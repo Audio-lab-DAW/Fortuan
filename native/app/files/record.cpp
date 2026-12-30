@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <set>
 
+#include "arrange/live_signs.h"
 #include "arrange/arrange.h"
 #include "arrange/bar_parts.h"
 #include "arrange/takes.h"
@@ -809,7 +810,8 @@ void FileServices::drawTake(SkCanvas* c, const SkRect& area) {
     if (ti < 0 || s.tracks[(size_t)ti].hidden) return;
     const float y = fArr->rowTop(ti) - v.y0 + 2, h = fArr->rowHeight(ti) - 4;
     if (y > area.bottom() || y + h < 0) return;
-    c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + h), body);
+    if (ui::stageLook.tracks) ui::drawStageTake(c, SkRect::MakeLTRB(X(from), y, X(to), y + h));
+    else c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + h), body);
     c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + 3), head);
     if (!notes) return;
     // fixed heights by pitch (seven octaves), so notes drawn before never move

@@ -1485,6 +1485,11 @@ class ArrangeScreen : public View, public ClipsHost {
   void buildLiveSigns(View* root);                    // over all of the window
   void setLiveLook(const LiveLook& l);                // Settings > Arrange > Live
   const LiveLook& liveLook() const { return fLiveLook; }
+  int stageBars() const;               // bars left to count on stage; 0 = none
+  std::string stageNext() const;       // the part that comes next; "" = none
+  float stageBlink() const { return fStageBlink; }  // 1 = the lit half of the beat
+  void stageLookTo();                  // the stage look follows Live and its switches
+  void stageBeatTo(double beat, bool playing);
   LiveSigns* liveSigns() const { return fLiveSigns; }
   LivePlate* livePlate() const { return fLivePlate; }
   std::string liveSays() const;                       // "Verse, 3 bars left", "Drop in 2", "ready"; "" = Live is off
@@ -1676,6 +1681,11 @@ class ArrangeScreen : public View, public ClipsHost {
   LiveSigns* fLiveSigns = nullptr;
   LivePlate* fLivePlate = nullptr;
   LiveLook fLiveLook;
+  int fStageBars = 0;
+  std::string fStageNext;
+  float fStageBlink = 1;
+  bool fStageRec = false;
+  std::string fStageMaster;
   bool fLiveSeen = false;
   std::string fLiveSaid;                               // liveSays() as it was last shown
   void liveSignsTo(double beat, bool playing);
@@ -2065,6 +2075,8 @@ class ArrTimeline : public View {
   void paintOverlay(SkCanvas* c, const Ctx& x) override;  // the playhead and the live value dots (task SPB; arrange/playhead_live.cpp)
   SkRect sectionLine(int end) const;  // the line at the start (1) or end (2) of the section under the pointer or in the hand; empty = none
   SkRect overlayArea() const override;  // the strip around the playhead, unless loops play too
+  SkRect stageBar() const;              // on stage: the bar that plays; empty = not marked
+  std::map<std::string, std::pair<double, std::string>> fStageSaid;  // a lane's value as written beside the playhead
   void playheadTo(double beat);   // moves the overlay by whole device pixels; paints nothing
   void heldTo();                  // Live: the held tracks' playheads moved
   // what the playhead's line crosses, row by row: looked up again only when the playhead leaves the stretch it holds for,
@@ -2436,6 +2448,8 @@ inline SongEdge* ArrangeScreen::edge() const { return &fTimeline->edge; }
 // a track's picture (folder, drum, wave, keys ...) as in the track list; also on the Mixer's channels. line = stroke width
 void drawTrackIcon(SkCanvas* c, const song::Track& t, SkRect box, SkColor col, float line = 1.4f);
 
+void drawHeldLock(SkCanvas* c, float left, float top, SkColor ground);  // HE5: the lock of a held track
+
 class ArrHeaders : public View {
  public:
   explicit ArrHeaders(ArrangeScreen* s) : fS(s) { clips = true; scrolls = 2; outset = 0; lightRoom = true; }
@@ -2472,6 +2486,9 @@ class ArrHeaders : public View {
   void hoverChanged() override { fEdgeHover = 0; fWidthOver = false; addHover(0, false); invalidate(); }
   bool addOpen() const { return fAddOpen == 1; }  // "+ Add track" shows its two halves
   SkRect meterRect(int track) const;
+  SkRect stageRect(int track, int which) const;  // on stage: 0 Mute, 1 Solo, 2 the level
+  void paintStage(SkCanvas* c, const Ctx& x, int track, class Lit& lit);
+  void paintStageMaster(SkCanvas* c, const Ctx& x);
   SkRect buttonRect(int track, int which) const;  // 0 mute, 1 solo, 2 record, 3 e (devices), 4 R (read), 5 automation, 6 lanes
   SkRect volRect(int track) const;                 // the volume box (drag sideways)
   SkRect nameRect(int track) const;

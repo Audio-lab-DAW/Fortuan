@@ -10,6 +10,7 @@
 #include "arrange/arrange.h"
 #include "arrange/live_row.h"
 #include "arrange/live_signs.h"
+#include "arrange/live_stage.h"
 #include "arrange/sections.h"
 #include "arrange/song_grid.h"
 #include "core/app_core.h"
@@ -343,7 +344,7 @@ int main(int argc, char** argv) {
     a.png("signs-on-1.png");
     a.settle(1.2);
     check(!E->wordShows() && E->drawn() == 1, "a second later the word is gone and the edge stands");
-    check(a.app->ui().theme().id == "stage", "everything is black");
+    check(a.app->ui().theme().id == a.app->frame().stageTheme(), "Live shows in its stage colours");
     check(ui::songGridStage, "the grid lines are clear");
     check(!Q->lit() && A->liveSays() == "ready", "the song stands: a hollow sign, \"ready\"");
     check(std::fabs(Q->winRect().left() + Q->plate().centerX() - a.W / 2.f) < 2, "the sign stands in the middle of the top row");
@@ -419,10 +420,10 @@ int main(int argc, char** argv) {
     a.png("signs-plain.png");
     for (const char* e : {"live.black", "live.bigParts", "live.stepBack"}) P.set(e, frame::Json(true));
     a.settle(0.4);
-    check(a.app->ui().theme().id == "stage" && A->liveRowH() > 50, "and on again");
+    check(a.app->ui().theme().id == a.app->frame().stageTheme() && A->liveRowH() > 50, "and on again");
     P.set("look.theme", frame::Json(theme0 == "light" ? "dark" : "light"));
     a.settle(0.2);
-    check(a.app->ui().theme().id != "stage", "a theme picked while Live is on shows");
+    check(a.app->ui().theme().id != a.app->frame().stageTheme(), "a theme picked while Live is on shows");
     P.set("look.theme", frame::Json(theme0));
     a.run("live.on");
     a.settle(0.3);
@@ -430,6 +431,53 @@ int main(int argc, char** argv) {
     a.run("live.on");
     L.setWhen("bar");
     A->play(0);
+    a.settle(0.4);
+  }
+
+  // ---- the stage look (Ilja's picks of 30 Dec 2026)
+  {
+    L.setWhen("end");
+    a.key(Key::Num1);
+    a.settle(2.6);
+    A->selectTrack(inst[1]);
+    const std::string held = S->tracks[(size_t)inst[0]].id;
+    if (!L.held(held)) L.hold(held, true);
+    a.click(a.part(2));
+    a.ev(PointerEvent::Move, {700, 600});
+    a.settle(0.4);
+    check(ui::stageLook.tracks && ui::stageLook.clips && ui::stageLook.parts, "the stage look is on with Live");
+    check(A->headers()->volRect(inst[0]).left() < -100 && A->headers()->buttonRect(inst[0], 0).width() >= 28, "a track: large Mute and Solo, no volume box");
+    check(A->stageBars() > 0 && !A->stageNext().empty(), "a countdown in bars: " + std::to_string(A->stageBars()) + ", then " + A->stageNext());
+    a.png("stage-dark.png");
+    const SkRect m = A->headers()->buttonRect(inst[1], 0), hw = A->headers()->winRect();
+    a.click({hw.left() + m.centerX(), hw.top() + m.centerY()});
+    check(S->tracks[(size_t)inst[1]].mute, "the large M mutes");
+    a.png("stage-muted.png");
+    a.app->ui().notify("Sound card is gone. Fortuan goes on with the speakers.", 2);
+    a.settle(0.6);
+    check(a.find("Big notice") != nullptr, "trouble shows large, in the middle");
+    a.png("stage-warning.png");
+    if (ui::View* n = a.find("Big notice")) a.click(mid(n->winRect()));
+    a.settle(0.6);
+    check(a.find("Big notice") == nullptr, "one press takes it away");
+    for (const char* mode : {"light", "amber"}) {
+      P.set("live.light", frame::Json(mode));
+      a.settle(0.5);
+      check(a.app->ui().theme().id == a.app->frame().stageTheme() && a.app->ui().theme().light == (std::string(mode) == "light"), std::string(mode) + " mode");
+      a.png(std::string("stage-") + mode + ".png");
+    }
+    P.set("live.light", frame::Json("dark"));
+    a.run("live.stage");
+    a.settle(0.5);
+    a.png("stage-window.png");
+    if (ui::LiveStage* w = static_cast<ui::LiveStage*>(A->stageWin)) w->close();
+    for (const char* e : {"live.countdown", "live.partSigns", "live.clips", "live.tracks", "live.lines", "live.dials", "live.warn"}) P.set(e, frame::Json(false));
+    a.settle(0.4);
+    check(!ui::stageLook.tracks && !ui::stageLook.clips && A->headers()->volRect(inst[0]).left() >= 0, "every part of it can be switched off");
+    a.png("stage-off.png");
+    for (const char* e : {"live.countdown", "live.partSigns", "live.clips", "live.tracks", "live.lines", "live.dials", "live.warn"}) P.set(e, frame::Json(true));
+    L.releaseAll();
+    L.setWhen("bar");
     a.settle(0.4);
   }
 

@@ -37,6 +37,8 @@
 #include "arrange/warp_bar.h"
 #include "arrange/clip_info.h"
 #include "arrange/draw_util.h"
+#include "arrange/live_signs.h"
+#include "include/core/SkPathBuilder.h"
 #include "arrange/measure.h"
 #include "arrange/quick.h"
 #include "core/ui/materials.h"
@@ -1290,6 +1292,17 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     p.setAntiAlias(true);
     p.setPathEffect(SkDashPathEffect::Make(iv, 0));
     c->drawRRect(rr(r.makeInset(1.25f, 1.25f), CR), p);
+  }
+  if (stageLook.clips) {  // on stage: what does not play stands far back, and a muted clip says so (Ilja, 30 Dec 2026: OT2, MU2)
+    double a = 0, b = 0;
+    if (fS->liveSpanOf(ti, a, b) && (k.start >= b - 1e-6 || k.start + k.len <= a + 1e-6)) fillClip(th.flat ? CR : 4, fillP(withAlpha(th.bg, 0.66f)));
+    const float left = std::max(r.left(), 0.f), room = std::min(r.right(), bounds().width()) - left;
+    if (dim && room >= 64 && r.height() >= 22) {
+      const float size = std::min(18.f, r.height() - 8), w = textW(x, "Muted", size) + 14;
+      const SkRect q = SkRect::MakeXYWH(std::round(left + (room - w) / 2), std::round(r.centerY() - size / 2 - 3), w, size + 6);
+      c->drawRRect(rr(q, 3), fillP(th.bg));
+      textAt(c, x, "Muted", q.left() + 7, q.centerY() + size * 0.36f, size, th.ink, false, true);
+    }
   }
 }
 
@@ -2734,15 +2747,15 @@ void ArrHeaders::paintSelection(SkCanvas* c, const SkRect& clip) {
     q.setAntiAlias(true);
     c->drawRRect(SkRRect::MakeRectXY(faceRect(t).makeOffset(0, fS->shiftOf(t)).makeInset(0.5f, 0.5f), 1, 1), q);
   }
-  SkPaint p = lineP(SK_ColorWHITE, 1);
+  SkPaint p = lineP(stageLook.tracks && fS->window()->theme().light ? SK_ColorBLACK : SK_ColorWHITE, stageLook.tracks ? 3.5f : 1);
   p.setAntiAlias(true);
   const float glow = 0.135f * fSwell.at(window() ? window()->now() : 0);  // just selected: a soft light that settles (swell)
   for (const Run& q : selectedRuns()) {
     if (q.r.bottom() < clip.top() || q.r.top() > clip.bottom()) continue;
-    const float k = TrackLook::kCorner - 0.5f;
+    const float k = TrackLook::kCorner - 0.5f, in = p.getStrokeWidth() / 2;
     const SkVector on{k, k}, off{0, 0}, corners[4] = {on, off, off, on};
     SkRRect rr;
-    rr.setRectRadii(q.r.makeInset(0.5f, 0.5f), corners);
+    rr.setRectRadii(q.r.makeInset(in, in), corners);
     if (glow > 0.002f) c->drawRRect(rr, fillP(withAlpha(SK_ColorWHITE, glow)));
     c->drawRRect(rr, p);
   }
@@ -2805,11 +2818,98 @@ bool ArrHeaders::hides(const SkRect& win) const {
   return in && !fS->laneSlide && fS->heldRow < 0;
 }
 
+// The Master on stage (MX5): LUFS large on top, a bar for each side with a dB scale under them
+void ArrHeaders::paintStageMaster(SkCanvas* c, const Ctx& x) {
+  const Theme& th = x.th;
+  const SkRect r = masterRect(0);
+  const float left = 26, right = r.right() - 14;
+  textAt(c, x, "Master", left, r.top() + 22, 13, th.ink, false, true);
+  const std::string lufs = loudNumber(fS->loud.S);
+  const float nw = textW(x, lufs, 22);
+  textAt(c, x, "LUFS", right - textW(x, "LUFS", 11), r.top() + 22, 11, th.lab);
+  textAt(c, x, lufs, right - textW(x, "LUFS", 11) - 5 - nw, r.top() + 23, 22, th.ink, false, true);
+  auto at = [&](float db) { return left + (std::clamp(db, -48.f, 6.f) + 48) / 54 * (right - left); };
+  const float lv[2] = {fS->fMasterNow.l, fS->fMasterNow.r};
+  for (int k = 0; k < 2; ++k) {
+    const float top = r.top() + 30 + k * 13, db = lv[k] > 1e-5f ? 20 * std::log10(lv[k]) : -99.f;
+    c->drawRect(SkRect::MakeLTRB(left, top, right, top + 11), fillP(th.well));
+    auto part = [&](float from, float to, SkColor col) { if (db > from) c->drawRect(SkRect::MakeLTRB(at(from), top, at(std::min(db, to)), top + 11), fillP(col)); };
+    part(-48, -12, th.meter[1]);
+    part(-12, 0, th.meter[2]);
+    part(0, 6, th.meter[3]);
+  }
+  c->drawRect(SkRect::MakeXYWH(at(0), r.top() + 28, 2, 28), fillP(th.ink));  // 0 dB
+  float end = 0;
+  for (int db : {-48, -36, -24, -12, -6, 0, 6}) {
+    const std::string s = std::to_string(db);
+    const float w = textW(x, s, 10), l = std::clamp(at((float)db) - w / 2, left, right - w);
+    if (l < end) continue;
+    textAt(c, x, s, l, r.top() + 66, 10, th.lab);
+    end = l + w + 4;
+  }
+}
+
+// HE5: a held track has a closed gold frame with a lock
+void drawHeldLock(SkCanvas* c, float left, float top, SkColor ground) {
+  c->drawRect(SkRect::MakeXYWH(left, top, 26, 24), fillP(0xffe0a92e));
+  SkPaint p = lineP(ground, 2.4f);
+  p.setAntiAlias(true);
+  SkPathBuilder a;
+  a.moveTo(left + 9, top + 11);
+  a.lineTo(left + 9, top + 9);
+  a.arcTo(SkRect::MakeXYWH(left + 9, top + 5, 8, 8), 180, 180, false);
+  a.lineTo(left + 17, top + 11);
+  c->drawPath(a.detach(), p);
+  c->drawRect(SkRect::MakeXYWH(left + 7, top + 11, 12, 9), fillP(ground));
+}
+
+// A track's header on stage (Ilja, 30 Dec 2026: HD1): its name, large Mute and Solo, its level. A track that records is red
+// as a whole (RC2), one that got too loud has a red frame and the word (CP1).
+void ArrHeaders::paintStage(SkCanvas* c, const Ctx& x, int i, Lit& lit) {
+  const song::Track& t = fS->fSong->tracks[(size_t)i];
+  const Theme& th = x.th;
+  const float h = fS->rowHeight(i);
+  const SkRect face = faceRect(i);
+  double from = 0;
+  const bool rec = fS->takeRunning && fS->takeRunning(from) && !t.group && !t.bus && fS->armed(t.id);
+  SkAutoCanvasRestore keep(c, true);
+  c->clipRRect(SkRRect::MakeRectXY(face, 2, 2), true);
+  c->drawRect(face, fillP(rec ? th.rec : th.bg));
+  c->drawRect(SkRect::MakeXYWH(face.left(), face.top(), TrackLook::kStrip, face.height()), fillP(t.mute ? th.dis : th.clipCol(t.color)));
+  const float left = face.left() + TrackLook::kStrip + 8, mid = face.centerY();
+  const bool tall = h >= 46;
+  const SkRect m = buttonRect(i, 0);
+  const float size = tall ? std::min(20.f, h * 0.3f) : 14, base = tall ? face.top() + size + 4 : mid + size * 0.36f;
+  const float end = tall ? meterRect(i).left() - 6 : m.left() - 6;
+  const SkColor ink = rec ? SK_ColorWHITE : t.mute ? th.mut : th.ink;
+  textAt(c, x, cutTo(x, fS->shownName(t.id, t.name), end - left, size), left, base, size, ink, false, true);
+  for (int k = 0; k < 2; ++k) {  // HD1: M and S large, with a face of their own when off
+    const SkRect r = buttonRect(i, k);
+    const bool on = k ? t.solo : t.mute;
+    c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(on ? (k ? kSoloLit : kMuteLit) : withAlpha(th.ink, 0.16f)));
+    const float ls = std::min(18.f, r.height() * 0.66f);
+    const char* l = k ? "S" : "M";
+    textAt(c, x, l, r.centerX() - textW(x, l, ls) / 2, r.centerY() + ls * 0.36f, ls, on ? (k ? 0xffffffff : 0xff101114) : ink, false, true);
+  }
+  c->drawRect(meterRect(i), fillP(th.well));
+  if (fS->livePlay().held(t.id)) c->drawRect(face.makeInset(1.5f, 1.5f), lineP(0xffe0a92e, 3));
+  if (fOver.count(t.id)) {
+    c->drawRect(face.makeInset(2, 2), lineP(th.meter[3], 4));
+    const float cw = textW(x, "CLIP", 12) + 10;
+    const SkRect q = SkRect::MakeXYWH(meterRect(i).left() - 6 - cw, face.bottom() - 21, cw, 17);
+    if (tall && q.left() > buttonRect(i, 1).right() + 2) {
+      c->drawRect(q, fillP(th.meter[3]));
+      textAt(c, x, "CLIP", q.left() + 5, q.top() + 12.5f, 12, SK_ColorWHITE, false, true);
+    }
+  }
+}
+
 // One track's header, without its lanes. In the flat look it is painted in the track's own theme (track_look.h).
 void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
   const song::Song* S = fS->fSong.get();
   const song::Track& t = S->tracks[(size_t)i];
   const bool calmLook = page.th.flat && TrackLook::calm();
+  if (stageLook.tracks) { lit.dress(nullptr); paintStage(c, page, i, lit); return; }  // the stage's own colours, not the track's
   const bool silent = t.mute || (calmLook && !S->audible(i, S->anySolo()));
   // under the pointer: one step more, as while it plays (a silent track too)
   const Theme& th = trackTheme(page.th, t.color, silent, fS->trackPicked(i), i == fRowOver ? 4 : silent ? 0 : sounding(i));
@@ -3136,7 +3236,7 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
       const HdrState s = fS->hdrState(k, part);
       lampOf(part, r, s);
     }
-    if (const HdrLayout* L = fS->hdrGrid(k)) {  // the extra buttons only a grid layout has (Ilja, 23 Dec 2026: phase was drawn on without its light)
+    if (const HdrLayout* L = stageLook.tracks ? nullptr : fS->hdrGrid(k)) {  // the extra buttons only a grid layout has (Ilja, 23 Dec 2026: phase was drawn on without its light)
       const HdrGrid g = HdrGrid::of(*L, SkRect::MakeXYWH(0, fS->fRowY[i] - fS->fV.y0, w, fS->rowHeight(k)), t.depth * 14.f);
       for (int part : {HpFreeze, HpByp, HpOut, HpSends, HpPhase, HpMono}) {
         if (!L->on[part]) continue;
@@ -3346,14 +3446,15 @@ void ArrHeaders::paint(SkCanvas* c, const Ctx& x) {
         c->drawArc(SkRect::MakeLTRB(cx - 7.5f, cy - 7.5f, cx + 7.5f, cy + 7.5f), 135, 90, false, sp);
         c->drawArc(SkRect::MakeLTRB(cx - 7.5f, cy - 7.5f, cx + 7.5f, cy + 7.5f), -45, 90, false, sp);
       }
-      {
+      if (stageLook.tracks) paintStageMaster(c, x);
+      else {
         labelAt(c, x, "Master", 26, mr.top() + 16, 12, th.flat ? th.ink : pageC(0xffc9ccd3));
         float lv = fS->masterLv;
         char d[16];
         std::snprintf(d, sizeof d, lv > 1e-5f ? "%.1f" : "-inf", lv > 1e-5f ? 20 * std::log10(lv) : 0.f);
         textAt(c, x, d, w - 22 - textW(x, d, 10.5f, true), mr.top() + 16, 10.5f, th.flat ? th.lab : pageC(0xff9a9ea7), true);
       }
-      {  // the master gain box (drag sideways; -60 dB = off .. +6 dB)
+      if (!stageLook.tracks) {  // the master gain box (drag sideways; -60 dB = off .. +6 dB)
         SkRect gr = masterRect(1);
         hdrWell(c, th, gr);
         lit.screen(gr, markCorner(3));

@@ -18,8 +18,19 @@ class ArrangeScreen;
 struct LiveLook {
   std::string edge = "runs";  // runs, line, corners, top, none
   bool thick = false, big = true, back = true, beat = true;
+  // Ilja's stage picks, 30 Dec 2026 (live-signs.md): the countdown, the part signs, the clips, the track headers, the automation
+  // lines, the Stage window's dials, the large warning
+  bool count = true, parts = true, clips = true, tracks = true, lines = true, dials = true, warn = true;
+  std::string mode = "dark";  // dark, light, amber
   bool operator==(const LiveLook&) const = default;
 };
+
+// what of the stage look is on right now (all off while Live is off): read where clips, headers and lines are painted
+struct StageLook { bool parts = false, clips = false, tracks = false, lines = false, dials = false; };
+inline StageLook stageLook;
+
+// RC1: the take being recorded on stage, a red striped clip over its track
+void drawStageTake(SkCanvas* c, const SkRect& r);
 
 class LivePlate : public View {
  public:

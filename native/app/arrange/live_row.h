@@ -36,6 +36,7 @@ class LiveRow : public View {
 
   void sync();                   // the song, or what plays, waits and is held, changed
   void beatTo(double beat);      // the playhead moved
+  void partChanged(const std::string& id);  // one button only (the stage look's waiting part)
   int count() const { return (int)fIds.size(); }
   SkRect partRect(int n) const;  // the n-th button (0 = key 1), in this view
   SkRect plusRect() const;

@@ -31,6 +31,8 @@ class Label : public View {
   Label& mono(bool m = true) { fMono = m; fP.reset(); relayout(); return *this; }    // a value or a number: digits of equal width
   Label& table(bool m = true) { fTable = m; fP.reset(); relayout(); return *this; }  // columns made with spaces, or code: the typewriter face
   Label& center() { fAlign = 1; fP.reset(); return *this; }
+  Label& scale(float by) { if (by != fScaled) { fScaled = by; fP.reset(); relayout(); } return *this; }  // larger than the four sizes: the stage look
+  float fScaled = 1;
   Label& lines(int n) { fMax = n; fP.reset(); relayout(); return *this; }
   // task CTX: never wraps (names, values, button and menu text): one line, and an ellipsis only when there is no room at all
   Label& oneLine() { return lines(1); }
@@ -210,6 +212,8 @@ class Dial : public ValueView {
   explicit Dial(std::string name, float size = 30);
   bool holdsPointer() const override { return true; }
   std::string hintAt(SkPoint) const override;
+  float heavy = 1;       // its ring and pointer this much thicker (the Stage window, MC1)
+  void setHeavy(bool on);  // thicker, with a large number
   bool bipolar = false;  // its rest is the middle: the arc grows from the top
   bool rev = false;      // the arc grows from the right end (a ceiling: what is cut away, not what is let through)
   SkColor color = 0;     // value arc colour (0 = the theme's accent): a device's own colour
@@ -535,5 +539,6 @@ View* openAsk(Window& w, const SkRect& near_, const std::string& title, const st
 // overlay pieces the Window makes itself
 std::unique_ptr<View> makeTooltip(const std::string& text);
 std::unique_ptr<View> makeToast(const std::string& text, int kind, std::vector<Window::NoteButton> buttons = {}, double seconds = 0);
+std::unique_ptr<View> makeBigNotice(const std::string& text, int kind);  // a warning on stage (Window::bigNotes)
 
 }  // namespace fn::ui

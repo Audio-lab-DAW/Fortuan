@@ -22,6 +22,7 @@ extern SongGridLook songGridLook;
 // Live is on (live_signs.cpp): the grid is read from a step away in a badly lit room. Beats are clear, bars stronger than
 // beats, four-bar lines strongest and two device pixels wide. Brightness 0 still hides it. Same lines, so it costs nothing
 extern bool songGridStage;
+extern bool songGridBars;  // on stage: bar lines only, no beats (GR2)
 
 // how much of a level is in at this line distance (points): 0 under 8, 1 from 16 on
 float gridFade(double px);

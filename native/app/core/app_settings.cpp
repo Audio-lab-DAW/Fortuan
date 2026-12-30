@@ -483,7 +483,8 @@ void AppCore::wireSettings() {
     fArr->songOverview()->byZoom = p.flag("arrange.overview");
     fArr->setGridAfter(p.text("arrange.gridAfter"));
     fArr->setLiveOptions(p.flag("live.zoom"), p.flag("live.lowLatency"));
-    fArr->setLiveLook({p.text("live.edge"), p.flag("live.edgeThick"), p.flag("live.bigParts"), p.flag("live.stepBack"), p.flag("live.beat")});
+    fArr->setLiveLook({p.text("live.edge"), p.flag("live.edgeThick"), p.flag("live.bigParts"), p.flag("live.stepBack"), p.flag("live.beat"),
+                       p.flag("live.countdown"), p.flag("live.partSigns"), p.flag("live.clips"), p.flag("live.tracks"), p.flag("live.lines"), p.flag("live.dials"), p.flag("live.warn"), p.text("live.light")});
   };
   if (const std::string b = p.text("clips.recordBars"); !b.empty()) fArr->hSlotRec().bars = std::clamp(std::atoi(b.c_str()), 0, 8);
   fArr->hSlotRec().overdub = p.text("clips.overdub") == "on";
@@ -750,7 +751,7 @@ void AppCore::wireSettings() {
       else if (id == "audio.hearInput")
         fUi.notify(p.flag(id) ? "Armed audio tracks play their input now. With speakers near the microphone it can howl: use headphones" : "Armed audio tracks no longer play their input", 0);
     } else if (id == "audio.armSetup") arming();
-    else if (id.rfind("arrange.", 0) == 0 || (id.rfind("live.", 0) == 0 && id != "live.pads" && id != "live.black")) wheel();
+    else if (id.rfind("arrange.", 0) == 0 || (id.rfind("live.", 0) == 0 && id != "live.pads" && id != "live.black" && id != "live.light" && id != "live.ground")) wheel();
     else if (id == "general.tooltips") fUi.tipsOn = p.flag(id);
     else if (id.rfind("comfort.", 0) == 0) fComfort->apply(id);
     else if (id == "general.hints") { fArr->hintLine()->on = p.flag(id); fArr->hintLine()->setHint("", 0); }

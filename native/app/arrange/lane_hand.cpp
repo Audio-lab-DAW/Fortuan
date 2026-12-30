@@ -7,6 +7,7 @@
 
 #include "arrange/auto_editor.h"
 #include "arrange/draw_util.h"
+#include "arrange/live_signs.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
@@ -1517,7 +1518,8 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
   const bool P = L.param;
   c->drawRect(SkRect::MakeLTRB(clipR.left(), y, clipR.right(), y + h), fillP(withAlpha(th.flat ? th.well : th.chrome, 0.55f)));  // flat: a well in its track
   const SkColor on = colour(t.id, L.key), col = L.off ? th.dis : on;
-  const float r = dotR(), a = h > 18 && dotA() >= 0.5f ? 1 : 0;  // the dots are there or not: a faint one looks like a glow on the line
+  const bool thick = stageLook.lines;  // on stage: a thick line with large dots (AL2)
+  const float r = dotR() + (thick ? 2.f : 0.f), a = h > 18 && (dotA() >= 0.5f || thick) ? 1 : 0;  // the dots are there or not: a faint one looks like a glow on the line
   auto Y = [&](double v) { return yOf(v, y, h, P); };
   // the line, a light fill under it, the dots and the bend diamonds of one list of dots
   drawTrim(c, x, ti, li, y, h);  // behind the line
@@ -1557,7 +1559,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
       f.close();
       c->drawPath(f, fillP(withAlpha(k, 0.10f)));
     }
-    hairPath(c, path, k);
+    hairPath(c, path, k, thick ? std::max(3, (int)std::lround(3 * c->getTotalMatrix().getScaleX())) : 1);
     const size_t j0 = lower(A - o - 1e-9);
     float px = -1e9f;
     if (a > 0)

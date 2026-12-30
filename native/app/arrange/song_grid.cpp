@@ -13,6 +13,7 @@ namespace fn::ui {
 
 SongGridLook songGridLook;
 bool songGridStage = false;
+bool songGridBars = false;
 
 float gridFade(double px) {
   const float t = (float)std::clamp(std::log2(std::max(px, 1e-3) / 8), 0.0, 1.0);
@@ -67,7 +68,7 @@ void paintSongGrid(SkCanvas* c, const song::SigMap* G, double x0, double ppb, do
   if (f1 <= 0.01f) while (step < 16384 && gridFade(step * bar) <= 0.01f) step *= 4;
   for (int i = barOf(b0) / step * step; barStart(i) <= b1; i += step) {
     barLine(i, barA * (f1 > 0.01f ? f1 : fb));
-    if (f1 <= 0.01f) continue;
+    if (f1 <= 0.01f || songGridBars) continue;
     const double s0 = barStart(i), s1 = barStart(i + 1), st = f5 > 0.01f ? 0.0625 : f4 > 0.01f ? 0.125 : f3 > 0.01f ? 0.25 : f2 > 0.01f ? 0.5 : 1;
     for (int k = 1; s0 + k * st < s1 - 1e-6; ++k) {
       const double b = s0 + k * st;

@@ -35,6 +35,24 @@ The Touch Bar (countdown, Live in place of esc) is in `touchbar/`.
 
 The same ones are in the menu of the Live button (`liveItems()`).
 
+## The stage look (Ilja's picks, 30 December 2026)
+
+Each group is a switch under How Live shows and in Live's menu. All are on as standard and none does anything while Live is off.
+
+| Id | What (the pick's code) |
+|---|---|
+| `live.light` | dark, light (DL2), amber for late nights |
+| `live.ground` | dark mode's ground: black, near black, dark grey as standard (BG2) |
+| `live.countdown` | one very large number of bars at the top left, "bars, then Drop" (CD1) |
+| `live.partSigns` | the waiting part is hollow with a number that counts down (WP2), its mark in the ruler blinks (NX1), the others step back (OP1) |
+| `live.clips` | stronger clip colours (CL1), bar lines only (GR2), the playing bar lighter (PB1), silent clips far back (OT2), "Muted" on muted clips (MU2) |
+| `live.tracks` | name, large M and S, wide level (HD1, ME2), too loud (CP1), recording red (RC2), thick selection (SE1), more space (LN2), gold frame and lock on a held track (HE5), master bars with a dB scale and LUFS (MX5) |
+| `live.lines` | thick automation with dots and the value now (AL2) |
+| `live.dials` | the Stage window's dials thicker, numbers larger (MC1) |
+| `live.warn` | a warning or error shows large in the middle until pressed (WA2) |
+
+While recording, `live.tracks` also draws the take as a red striped clip over its track (RC1).
+
 ## What it costs
 
 At rest nothing. The edge is an overlay of four strips of 10 points, one a side, so nothing under it is painted again and no layer of the window's size
