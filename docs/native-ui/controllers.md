@@ -145,6 +145,14 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 - **Scales** stays on when you go to Note; its button keeps glowing until it is pressed on its own page.
 - **Strum** (`arp.*`): Repeat page, knob 8 = strum time (Off, 5 to 250 ms), last knob = Mode (Arp, Arp + Strum, Strum). Pads the arpeggiator holds are dim
   green, the sounding note bright green. Switching Hold off ends the kept notes.
+- **Play a song** (`push1_song.cpp`, `song_pads.*`, the player itself in `native/perform/deck.*`): Shift + User opens it, User leaves it; also
+  the command "Play a song on Push". Play starts and stops a loop. While Record is lit it learns: the song plays as it is and you play
+  along on any pads. Press Record and the pads play the song: the same pads give the original back, pads beside them play variations.
+  Delete forgets, Left / Right choose the song. The strip and dial 1 share the speed (0 = the song's, 1 = yours, 2 = more than yours);
+  dial 2 how far the other pads go, 3 the rest of the song, 4 whether the song fills in for a pad you leave alone.
+  A hit goes from the MIDI thread to the sound thread (`DirectRoute::song`), never through the app's. The look of a pad is made in
+  `push_song_light.h` only. Loops are private folders in `Push songs` in the settings folder: song.json, variations.json, WAV files.
+  Test: `song_pads_test.cpp`, part of `fortuan_native_ctl_test`; `FN_PAD_SONG=<folder>` runs it with a real loop.
 - **Live on the Push** (`push1_live.cpp`; the parts: [live-engine.md](live-engine.md), [live-screen.md](live-screen.md)): Session = Live on and
   its page, again = Live off and back to the notes. The upper buttons under the display are the parts of the song, their names stand above
   them on the last line, `+` after the last one makes a new part (Shift + it = a copy of the playing one). Green = plays, yellow and
