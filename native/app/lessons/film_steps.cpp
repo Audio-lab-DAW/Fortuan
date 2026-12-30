@@ -115,16 +115,20 @@ const char* kNoFilm = "No film yet. Do it for me adds one.";
 
 void addFilmLessons(std::vector<LessonDef>& L) {
   L.push_back({"lm.musicToFilm", "Music to a film", 3, "Film", {
-    {"fm.film", "Add a film", "Click Practice film. Later drop your own film on the song."},
-    {"fm.mark", "Mark where music has to hit", "Go to that place in film and click Action. A flag stands there now."},
-    {"fm.must", "Say that it must land", "Tick Must land. Every other moment is only nice to have."},
-    {"fm.tempo", "Take a tempo that fits", "Open Tempo and click the first one: a beat falls on the hit. Film stays, music moves."},
-    {"fm.watch", "Watch it land", "Press Play. A ring on the picture fills until the hit.", true, true}}});
+    {"Mark a hit", "pin", {
+      {"fm.film", "Add a film", "Click Practice film. Later drop your own film on the song."},
+      {"fm.mark", "Mark where it hits", "Go to where music has to hit in film and click Action. A flag stands there now."},
+      {"fm.must", "Must land", "Tick Must land. Every other moment is only nice to have."}}},
+    {"Fit music", "clock", {
+      {"fm.tempo", "Take fitting tempo", "Open Tempo and click the first one: a beat falls on the hit. Film stays, music moves."},
+      {"fm.watch", "Watch it land", "Press Play. A ring on the picture fills until the hit.", true, true}}}}});
   L.push_back({"lm.finishFilm", "Speech, takes and export", 2, "Film", {
-    {"fm.speech", "Make room for speech", "Open Sounds and click Speech. Music goes down 4 dB in that shot."},
-    {"fm.take", "Try other music", "Click B on the picture: same film, its own music and tempo. A brings yours back.", true, true},
-    {"fm.level", "Choose where it will be seen", "Open Level and pick one. The export comes out as loud as it has to be.", true, true},
-    {"fm.export", "Put your mix into film", "Open Export. Put mix into film writes a copy with your music, picture as it was."}}});
+    {"Speech and takes", "speaker", {
+      {"fm.speech", "Room for speech", "Open Sounds and click Speech. Music goes down 4 dB in that shot."},
+      {"fm.take", "Try other music", "Click B on the picture: same film, its own music and tempo. A brings yours back.", true, true}}},
+    {"Level and export", "export", {
+      {"fm.level", "Set loudness", "Open Level and pick where it will be seen. Export comes out as loud as it has to be.", true, true},
+      {"fm.export", "Put mix into film", "Open Export. Put mix into film writes a copy with your music, picture as it was."}}}}});
 }
 
 void addFilmWorks(std::map<std::string, Work>& W) {

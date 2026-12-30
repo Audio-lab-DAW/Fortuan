@@ -264,7 +264,7 @@ bool Runner::handStep(double t) {
       const bool did = h.did;
       h.on = false;
       turn = h.show;
-      if (!did) app.ui().notify("This did not work here. Skip goes on.", 0);
+      if (!did) app.ui().notify("This did not work here. Use the arrow to go on.", 0);
       pass();
       return false;
     }
