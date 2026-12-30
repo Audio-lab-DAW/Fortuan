@@ -102,8 +102,8 @@ void layerPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
   static constexpr bool kBlack[12] = {false, true, false, true, false, false, true, false, true, false, true, false};
   c->drawRect(SkRect::MakeLTRB(G.x0, G.keys, G.x1, z.height() - 8), fill(white(.8f)));
   for (int k = 0; k < 128; ++k)
-    if (kBlack[k % 12]) c->drawRect(SkRect::MakeLTRB(G.x(k), G.keys, G.x(k + 1), z.height() - 14), fill(0xff1c1c20));
-  for (int k = 12; k < 128; k += 12) c->drawRect(SkRect::MakeXYWH(G.x(k) - .5f, G.keys, 1, 18), fill(0xff6b6b72));
+    if (kBlack[k % 12]) c->drawRect(SkRect::MakeLTRB(G.x(k), G.keys, G.x(k + 1), z.height() - 14), fill(0xff1c1c20));  // colour: a black key
+  for (int k = 12; k < 128; k += 12) c->drawRect(SkRect::MakeXYWH(G.x(k) - .5f, G.keys, 1, 18), fill(0xff6b6b72));  // colour: where an octave begins, on the white keys
   text(c, a, "Keys", G.x0 - 8, G.keys + 12, white(.5f), 9.5f, 2, false);
 }
 void layerMove(SkCanvas* c, SkSize z, const PicArgs& a) {
