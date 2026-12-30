@@ -619,7 +619,7 @@ std::vector<Catalog::Group> Catalog::groups(bool inst, bool all, bool soon) cons
   const auto& has = plugs().shared;
   auto hidden = [&](const DeviceDef& d) { return !all && has && !has(d); };
   // the plain ready sounds stand in their own list, after the whole instruments
-  Group ready{"Ready sounds", 0xff9aa4b8, {}};
+  Group ready{"Ready sounds", 0xff9aa4b8, {}};  // colour: a group's own mark, as in the catalog
   for (auto& d : inst ? fInst : fFx) {
     if ((!d.offered && !soon) || d.type == "vst3" || hidden(d)) continue;  // (the plug-ins themselves come below)
     if (inst) {

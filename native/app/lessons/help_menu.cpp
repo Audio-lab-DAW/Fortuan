@@ -44,7 +44,7 @@ class HelpLine : public View {
     height(30);
   }
   void drawPicture(SkCanvas* c) {
-    static const uint32_t hue[] = {0xff3ecf8e, 0xff4c8dff, 0xffff9a3c, 0xfff5c84c, 0xffff7ac8, 0xff4cc9f0, 0xffb583ff};
+    static const uint32_t hue[] = {0xff3ecf8e, 0xff4c8dff, 0xffff9a3c, 0xfff5c84c, 0xffff7ac8, 0xff4cc9f0, 0xffb583ff};  // colour: the tutorial pictures' own hues, the same in every theme
     const SkRect b = SkRect::MakeXYWH(27, bounds().height() / 2 - 9, 30, 18);
     const SkColor col = hue[fPic % 7];
     SkPaint f = fillOf(col), l = lineOf(col, 1.6f);

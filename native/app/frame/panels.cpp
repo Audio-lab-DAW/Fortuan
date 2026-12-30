@@ -72,7 +72,7 @@ class ListRow : public View {
 
 // the colours of a built-in new song's tracks, as core/templates.cpp lays them out
 std::vector<uint32_t> trackPicture(const std::string& key) {
-  constexpr uint32_t R = 0xffff6b6b, O = 0xffff9a3c, Y = 0xfff5c84c, G = 0xff3ecf8e, B = 0xff4c8dff, S = 0xff4cc9f0, P = 0xffff7ac8, M = 0xfff72585;
+  constexpr uint32_t R = 0xffff6b6b, O = 0xffff9a3c, Y = 0xfff5c84c, G = 0xff3ecf8e, B = 0xff4c8dff, S = 0xff4cc9f0, P = 0xffff7ac8, M = 0xfff72585;  // colour: the colours of the tracks in a new song, the same in every theme
   if (key == "beat") return {R, R, R, R, O, G, G, G, G, B, P};
   if (key == "band") return {R, R, R, R, R, R, O, Y, Y, Y, Y, G, B, B, B, B};
   if (key == "song") return {B, B, Y, G, R, O};

@@ -428,7 +428,7 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
       const double gain = masterGainOf(*song);
       const float mid = std::round((b.centerY() + (switches ? (switches->frame().bottom() - frame().top()) / 2 : 0)) * 1.f), half = std::max(6.f, b.bottom() - mid - 3);
       bool any = false;
-      SkPaint bar = fillP(SkColorSetARGB(150, 150, 160, 176));
+      SkPaint bar = fillP(SkColorSetARGB(150, 150, 160, 176));  // colour: the Map is dark in every theme, a faint grey reads on it
       for (float px0 = 0; px0 < b.width(); px0 += 2) {
         // the whole song fitted to the picture (the live view has nothing before its playhead yet)
         const double per = fS->master.cells() / (double)b.width();
