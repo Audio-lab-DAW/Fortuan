@@ -18,3 +18,18 @@ most new things first. Between big ones the order in the file counts.
 
 `python3 tools/native-app/check_notes.py` checks the lines, and native-ui.yml runs it at its start. `make_manifest.py` writes
 the lines without their signs as `notes` (copies up to 1.868 and the release page show those) and with them as `changes`.
+
+## How a big change works (Ilja, 28 Dec 2026)
+
+Every big change from 1.870 on has a guide in `native/app/res/update-guides.txt`: 2 to 4 steps, each a flat sign and a
+few words, shown side by side on its card, with a `Show me` button where one command or Settings page leads there.
+
+    == Double a vocal in one click
+    menu: Right-click a vocal clip
+    click: Pick Double vocal
+    listen: Play and set how loud
+    show: clip.vocalDouble
+
+The name after `==` is the note's name without its full stop. Signs: `add`, `click`, `menu` (right-click), `drag`,
+`play`, `stop`, `listen`, `settings`. A new sign is drawn in `frame/changes.cpp` and listed in `check_notes.py`,
+which fails a big change without its steps.
