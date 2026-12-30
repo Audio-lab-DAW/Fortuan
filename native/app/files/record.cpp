@@ -19,6 +19,7 @@
 #include "frame/frame.h"
 #include "frame/settings.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkPathBuilder.h"
 #include "midiwin/midiwin.h"
 #include "pianoroll/piano_roll.h"
 #include "song/engine.h"
@@ -446,6 +447,7 @@ void FileServices::startNotes() {
   fPass = 0;
   if (fArr->playing()) fArr->engine().heardBeat(0, &fPass);
   fDrawnTo = from;
+  fTakeLevels.clear();
   // a fixed length counts from the bar line closest to where Record was pressed. Punch has its own end
   fFixFrom = from; fFixPass = fPass; fFixLen = 0; fFixDone = false;
   if (fFrame.prefs.flag("rec.fixed") && !fPunch) {
@@ -767,6 +769,7 @@ void FileServices::recTick() {
     fPass = pass;
     writePass(false);
     fDrawnTo = s->loopA;
+    fTakeLevels.clear();
     tl->invalidate();
   } else if (s->loopOn && !fPiece && fNotes.pending() && b < s->loopB && s->tempo.span(b, s->loopB) < 0.35) {
     writePass(false);  // in time for the next pass
@@ -775,6 +778,7 @@ void FileServices::recTick() {
   const auto& v = fArr->view();
   const float x0 = float((std::min(fDrawnTo, b) - v.x0) * v.ppb) - 2, x1 = float((b - v.x0) * v.ppb) + 2;
   fDrawnTo = b;
+  if (!fRecAudio.empty() && (fTakeLevels.empty() || b > fTakeLevels.back().first)) fTakeLevels.push_back({b, std::max(0.f, fInLevel)});
   if (x1 < 0 || x0 > tl->bounds().width()) return;
   auto row = [&](const std::string& id) {
     const int ti = s->trackIndex(id);
@@ -802,9 +806,11 @@ void FileServices::drawTake(SkCanvas* c, const SkRect& area) {
   if (to <= from) return;
   auto X = [&](double b) { return float((b - v.x0) * v.ppb); };
   SkPaint body, head, ink;
-  body.setColor(SkColorSetARGB(60, 216, 64, 74));
-  head.setColor(SkColorSetARGB(190, 216, 64, 74));
-  ink.setColor(SkColorSetARGB(235, 255, 214, 214));
+  body.setColor(0xffa5332b);  // the whole clip is red (Ilja's pick RC1, 30 Dec 2026)
+  head.setColor(SkColorSetARGB(51, 0, 0, 0));
+  ink.setColor(0xffffd9d6);
+  ink.setAntiAlias(true);
+  const SkRect part = c->getLocalClipBounds();
   auto row = [&](const std::string& id, bool notes) {
     const int ti = s.trackIndex(id);
     if (ti < 0 || s.tracks[(size_t)ti].hidden) return;
@@ -812,12 +818,36 @@ void FileServices::drawTake(SkCanvas* c, const SkRect& area) {
     if (y > area.bottom() || y + h < 0) return;
     if (ui::stageLook.tracks) ui::drawStageTake(c, SkRect::MakeLTRB(X(from), y, X(to), y + h));
     else c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + h), body);
-    c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + 3), head);
-    if (!notes) return;
+    const float bar = h >= 34 ? 14 : 3;
+    c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + bar), head);
+    if (!notes) {  // how loud it came in so far, as a wave
+      const float mid = y + bar + (h - bar) / 2, half = (h - bar) / 2 - 3;
+      auto a = std::lower_bound(fTakeLevels.begin(), fTakeLevels.end(), v.x0 + (part.left() - 4) / v.ppb, [](const auto& q, double b) { return q.first < b; });
+      if (half < 2 || a == fTakeLevels.end()) return;
+      if (a != fTakeLevels.begin()) --a;
+      SkPathBuilder w;
+      std::vector<SkPoint> low;
+      float last = -1e9f, top = 0;
+      for (auto i = a; i != fTakeLevels.end(); ++i) {
+        const float px = X(i->first);
+        top = std::max(top, i->second);
+        if (px - last < 1 && i + 1 != fTakeLevels.end()) continue;
+        const float k = std::max(0.6f, top * top * half);
+        low.empty() ? w.moveTo(px, mid - k) : w.lineTo(px, mid - k);
+        low.push_back({px, mid + k});
+        last = px;
+        top = 0;
+        if (px > part.right() + 4) break;
+      }
+      for (auto i = low.rbegin(); i != low.rend(); ++i) w.lineTo(*i);
+      w.close();
+      c->drawPath(w.detach(), ink);
+      return;
+    }
     // fixed heights by pitch (seven octaves), so notes drawn before never move
     for (const RecNote& n : fNotes.notes()) {
       if (n.track != id || (fNotes.lanes && n.pass != fPass)) continue;
-      const float k = float(std::clamp(n.p, 24, 107) - 24) / 83.f, ny = y + 5 + (1 - k) * (h - 10);
+      const float k = float(std::clamp(n.p, 24, 107) - 24) / 83.f, ny = y + bar + 2 + (1 - k) * (h - bar - 7);
       c->drawRect(SkRect::MakeLTRB(X(n.s), ny, std::max(X(n.open ? to : n.e), X(n.s) + 2), ny + 2.5f), ink);
     }
   };

@@ -181,14 +181,21 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
       if (flat) {  // playing = its full colour, waiting = a dashed light line around it
         const SkColor ink = flatClip(c, th, cr, *clip, t.color, false, playing);
         miniNotes(c, cr.makeInset(6, 14).makeOffset(0, 5), *clip, playing ? withAlpha(ink, 0.8f) : ArrTimeline::clipInk(t.color, th, false));
-        (playing ? stopSign : playSign)(c, cr.left() + 10, cr.top() + 7.5f, ink);
+        const float dx = playing ? 3 : 0, dy = playing ? (picked || over ? 5.f : 3.f) : 0;  // the name keeps clear of the thick edge
+        (playing ? stopSign : playSign)(c, cr.left() + 10 + dx, cr.top() + 7.5f + dy, ink);
         const float tw = tag.empty() ? 0 : textW(x, tag, 9.5f) + 6;
         if (tw) textAt(c, x, tag, cr.right() - tw, cr.top() + 11.5f, 9.5f, ink);
         c->save();
         c->clipRect(SkRect::MakeLTRB(cr.left(), cr.top(), cr.right() - tw - 4, cr.bottom()));
-        textAt(c, x, clipLabel(*clip), cr.left() + 18, cr.top() + 11.5f, 10, ink, false, true);
+        textAt(c, x, clipLabel(*clip), cr.left() + 18 + dx, cr.top() + 11.5f + dy, 10, ink, false, true);
         c->restore();
         if (!clip->midi) textAt(c, x, "audio", cr.right() - 6 - textW(x, "audio", 9), cr.bottom() - 5, 9, playing ? ink : th.lab);
+        if (playing) {  // a thick white edge (Ilja's pick PL2, 30 Dec 2026), inside the outline of the selected slot
+          SkPaint p = lineP(SK_ColorWHITE, 3);
+          p.setAntiAlias(true);
+          const float in = picked || over ? 3.5f : 1.5f;
+          roundRect(c, cr.makeInset(in, in), cr4, p);
+        }
         if (queued) {
           SkPaint p = lineP(withAlpha(SK_ColorWHITE, 0.9f), 1.5f);
           const SkScalar on[] = {5, 4};  // dashed: it waits; inside the outline of the selected slot
@@ -201,6 +208,7 @@ void ClipsCanvas::paint(SkCanvas* c, const Ctx& x) {
       }
       SkColor col = clip->midi ? t.color : th.dis;
       roundRect(c, cr, 4, fillP(withAlpha(col, playing ? 0.95f : queued ? 0.6f : 0.42f)));
+      if (playing) roundRect(c, cr.makeInset(1.5f, 1.5f), 4, lineP(SK_ColorWHITE, 3));
       if (queued) roundRect(c, cr.makeInset(1, 1), 4, lineP(withAlpha(pageC(0xffffffff), 0.8f), 1.5f));
       miniNotes(c, cr.makeInset(6, 14).makeOffset(0, 4), *clip, withAlpha(playing ? 0xff0b0c10 : pageC(0xffffffff), 0.75f));
       textAt(c, x, std::string(playing ? "■ " : "▶ ") + clipLabel(*clip), cr.left() + 6, cr.top() + 11, 10, playing ? 0xff0b0c10 : th.ink, false, true);

@@ -2154,6 +2154,7 @@ class ArrTimeline : public View {
   float xOf(double beat) const { return float((beat - fS->fV.x0) * fS->fV.ppb); }
   double beatAt(float x) const { return fS->fV.x0 + x / fS->fV.ppb; }
   std::string emptyHint;  // the line an empty song shows now
+  SkRect emptyPlus = SkRect::MakeEmpty();  // its big plus: a click adds a track, or places a sound
   int picturesBuilt = 0, clipsDrawn = 0, warpMarks = 0;  // counted for the checks
   void paintPads(SkCanvas* c, const Ctx& x, const std::function<float(double beat)>& at);  // a Live page's pad slots
   SongEdge edge;                  // the space outside the song (song_edge.h)
