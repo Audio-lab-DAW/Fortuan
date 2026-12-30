@@ -312,7 +312,7 @@ struct RegisterInstrument {
     RegisterInstrument(const char* preset, InstrumentFactory f) { instrumentRegistry()[preset] = std::move(f); }
 };
 inline std::unique_ptr<Instrument> makeInstrument(const std::string& preset) {
-    auto it = instrumentRegistry().find(preset);
+    auto it = instrumentRegistry().find(preset.substr(0, preset.find('~')));   // "pcopy~<its dials>": the app reads the rest (devices/copy_def.h)
     return it == instrumentRegistry().end() ? nullptr : it->second();
 }
 #define AL_INST_CAT2(a, b) a##b

@@ -2511,7 +2511,7 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
     case HpRead: s.on = t.read; s.used = hasAutomation(ti); break;
     case HpWrite: s.on = t.autoArm; break;
     case HpLanes: s.used = hasAutomation(ti); s.on = !t.lanes.empty(); s.arrow = fHeaders->laneArrow(ti); break;
-    case HpFreeze: s.na = bus; s.on = t.frozen; break;
+    case HpFreeze: s.na = bus; s.on = t.frozen || t.copied; break;
     case HpByp: { const fm::Value v = raw().get("fxByp"); s.on = v.isBool() && v.boolean(); s.used = std::any_of(t.fx.begin(), t.fx.end(), [](auto& f) { return f.on; }); break; }
     case HpOut: s.na = ret; s.on = !t.grp.empty(); break;
     case HpSends: s.na = ret; s.on = std::any_of(t.sends.begin(), t.sends.end(), [](auto& q) { return q.second > 0; }); break;

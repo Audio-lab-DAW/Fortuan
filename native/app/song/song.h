@@ -176,6 +176,7 @@ struct Track {
   bool film = false;  // it stays with the film: its clips keep their seconds when the tempo changes (docs/native-ui/video.md)
   bool hidden = false;  // inside a folded group
   bool inst = false;    // it has an instrument (a frozen track keeps its own)
+  bool copied = false;  // its instrument is a changeable copy (song/copy_track.cpp)
   bool frozen = false;  // task RST-A: plays its recording (t.frz keeps the clips and effects it was made from)
   fm::Value hczd;       // task RST-A: this track's own moves in the header layout (arrange/hdr_layout.h), null = none
   std::vector<Lane> lanes;
@@ -1085,6 +1086,15 @@ class Song {
   int liveFxFrom(int track, Render mode, int upto = -1) const;                      // Post: the first effect that stays live
   bool freezeTrack(int track, Render mode, const std::string& buf, double gainDb, int upto = -1);
   bool unfreezeTrack(int track);
+  // Freeze that keeps dials (song/copy_track.cpp, docs/native-ui/changeable-copies.md): the instrument is a recorded copy whose
+  // dials still turn; the clips and effects stay as they are. The scene that records it: only this instrument, `inst` (the
+  // track's own, or another version of it), playing `notes`
+  struct CopyNote { int p = 60; double at = 0, len = 1, v = 0.8; };  // seconds
+  std::string copyScene(int track, const fm::Value& inst, const std::vector<CopyNote>& notes, double sampleRate) const;
+  bool isCopy(int track) const;
+  bool keepDials(int track, const fm::Value& copy);     // copy: the instrument to put there; the one before goes inside, as "orig"
+  // the real one back, with the dials as they stand now. moved: a plug-in's, which the app has to turn itself (key, 0..1)
+  bool dropCopy(int track, std::string* plug = nullptr, std::vector<std::pair<std::string, double>>* moved = nullptr);
   bool placeBounce(int track, const std::string& buf, double gainDb, std::string* id = nullptr);  // the original is muted
 
   // ---- the Stage's room ("Space" on the Mixer's Stage; docs/stage-space.md). The song keeps the room in S.space and each

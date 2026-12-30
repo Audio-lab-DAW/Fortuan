@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 6): see song.h.
 #include "song/auto_trim.h"
 #include "song/arrange_time.h"
+#include "devices/copy_def.h"
 #include "song/song.h"
 
 #include "song/echo_parts.h"
@@ -763,6 +764,7 @@ void Song::rebuild() {
     k.group = k.kind == "group";
     k.fold = truthy(t.get("fold"));
     k.frozen = t.get("frz").isObj();
+    k.copied = dev::isCopy(t.get("inst").get("preset").str());
     k.inst = !k.bus && t.get("inst").isObj();
     k.hczd = t.get("hczd");
     readVersions(t, k);
@@ -1824,6 +1826,11 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
           if (const std::string f = fileOf(text(inst.get(inst.get("sbuf").isStr() ? "sbuf" : "buf"))); !f.empty()) inst = fm::objWith(inst, fm::key("sfile"), Value::str(f));
         if (kind == "sampler") inst = withFiles(inst, "npz", "f");
         if (kind == "drums") inst = withFiles(inst, "pads", "buf");
+        if (dev::isCopy(kind)) {  // a changeable copy (song/copy_track.cpp): its recorded runs and its map; the engine needs nothing of the original
+          Value cp = withFiles(inst.get("cp"), "runs", "buf");
+          if (const std::string f = fileOf(text(cp.get("map").get("buf"))); !f.empty()) cp = fm::objWith(cp, fm::key("map"), fm::objWith(cp.get("map"), fm::key("file"), Value::str(f)));
+          inst = fm::objWithout(fm::objWith(inst, fm::key("cp"), cp), fm::key("orig"));
+        }
         return inst;
     };
     for (size_t i = 0; i < nodes.size(); ++i) {

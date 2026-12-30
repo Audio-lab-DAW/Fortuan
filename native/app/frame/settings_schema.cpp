@@ -269,6 +269,7 @@ std::vector<SettingTab> build() {
 #ifdef __linux__
     T("plugins.apart", "Keep plug-ins apart from Fortuan", true, "One that crashes stops alone and is loaded again. For plug-ins loaded from now on", "crash sandbox process separate bridge"),
 #endif
+    C("copies.size", "Copies that keep dials", "small", {"small|Small", "full|Full"}, "Freeze, Keep dials. Small keeps the sound of each dial's ends, Full of every step: about four times the space, a little closer", "freeze copy size megabytes changeable dials"),
     T("plugins.windowsFollow", "Open a plug-in's window with its track", true, "Its window opens by itself when its track is shown. One you closed stays closed", "vst window open automatically auto follow track"),
     T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: a plug-in in several formats shows once, VST3 first", "duplicate double vst au clap lv2"),
     T("audio.araClips", "ARA plug-ins edit audio clips", true, "Melodyne and other ARA plug-ins see the track's clips, play them and keep their edits in the song. Off: they work as plain effects", "melodyne ara pitch vocalign spectralayers"),

@@ -385,6 +385,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Previous take (lane above) | Cmd/Ctrl+↑ (arrangement) | `take.prev` |
 | Duplicate selected track |  | `track.duplicate` |
 | Freeze or unfreeze selected track | Cmd/Ctrl+Alt+Shift+F | `track.freeze` |
+| Freeze selected track and keep dials… |  | `track.keepDials` |
 | Bounce the selected track to a new audio track |  | `track.bounce` |
 | Note on selected track |  | `track.note` |
 | Pad and key pressure on or off |  | `midi.pressure` |

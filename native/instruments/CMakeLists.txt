@@ -23,6 +23,7 @@ add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp ac
   piano.cpp   # task PNO: Piano (pno), the modelled acoustic piano
   cortex.cpp   # task CX-E1: Cortex (cortex), the neural instrument
   catch_net.cpp   # the network of Catch's ear (catch_ear.h)
+  pcopy.cpp   # a changeable copy of an instrument (docs/native-ui/changeable-copies.md)
   synapse.cpp)   # task RV-E1: Synapse (snps), the RAVE-style neural device
 # ==== task CX-E1: Cortex's built-in models, compiled in from tools/cortex-lab/models/*.cortex (the files in the repository are
 # the only copy). Configure time: each file becomes an array of 32-bit words in cortex_builtin.inc (cortex_model.h reads it as
@@ -130,6 +131,10 @@ endif()
 add_executable(rest_check tests/rest_check.cpp $<TARGET_OBJECTS:al_instruments>)
 target_include_directories(rest_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
 target_compile_definitions(rest_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
+# Electrum: two instruments in one, and the four ways of Melt between them (26 Dec)
+add_executable(pcopy_check tests/pcopy_check.cpp $<TARGET_OBJECTS:al_instruments>)
+target_include_directories(pcopy_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
+target_compile_definitions(pcopy_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
 # Electrum: two instruments in one, and the four ways of Melt between them (26 Dec)
 add_executable(etrum_check tests/etrum_check.cpp $<TARGET_OBJECTS:al_instruments>)
 target_include_directories(etrum_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)

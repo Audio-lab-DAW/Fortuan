@@ -85,6 +85,8 @@ std::string Song::plugState(const std::string& key) const { return text(fFile.vi
 
 bool Song::setPlugState(const std::string& key, const std::string& st, bool byItself) {
   if (key.empty() || st.empty()) return false;
+  for (size_t i = 0; i < tracks.size(); ++i)  // a copy plays in its place: what it still reports is not the user's
+    if (tracks[i].copied) if (const Value p = dev::songPlug(trackValue((int)i).get("inst").get("orig")); p.isObj() && text(p.get("key")) == key) return false;
   const bool stays = byItself && !dirty();
   fPlugFrom.erase(key);
   std::vector<std::string> to{key};
