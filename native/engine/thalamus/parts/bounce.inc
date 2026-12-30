@@ -116,6 +116,9 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
     std::vector<std::unique_ptr<BounceRun>> runs;
     auto load = [&](const std::string& scene, const std::string& outp, bool hasAuto, const std::string& autoText) -> std::string {
         auto t0 = std::chrono::steady_clock::now();
+#ifdef AL_WITH_VST3
+        struct Offline { Offline() { vst3Offline(true); } ~Offline() { vst3Offline(false); } } offline;   // the song keeps its plug-ins
+#endif
         std::unique_ptr<BusGraph> g(new BusGraph());
         std::vector<std::string> skipped; std::string err; size_t sceneFrames = 0;
         SceneOpts o; o.lenient = true; o.sr = rate; o.quantum = 128; o.skipped = &skipped; o.cache = &E.audioCache;

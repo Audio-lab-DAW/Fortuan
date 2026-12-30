@@ -334,6 +334,8 @@ add_executable(alclaimcheck tests/claim_check.cpp engine/core/devices.cpp)
 target_compile_options(alclaimcheck PRIVATE -ffp-contract=off)
 target_link_libraries(alclaimcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments fortuan_model)
 add_executable(alaracheck tests/ara_check.cpp)   # its own stand-in plug-in: no SDK, nothing loaded
+add_executable(alplugratecheck tests/plugrate_check.cpp engine/plug/vst3_nodes.cpp engine/plug/ara_link.cpp engine/plug/plug_ui_other.cpp engine/plug/apart.cpp engine/plug/plug_snap.cpp host/scan.cpp)   # stand-ins: no SDK, nothing loaded
+target_link_libraries(alplugratecheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
 add_executable(alshutcheck tests/shutdown_check.cpp)
 al_link_thalamus(alshutcheck thalamus)
 if(APPLE)   # these two stand in for the system's calls, so no device is touched
