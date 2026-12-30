@@ -3,9 +3,10 @@
 # fresh computer needs minutes instead of half an hour.   tools/bugs/build.sh [--asan] TARGET...   -> build/ or build-asan/
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# SkASAN_DEFINED: Skia arrives compiled without the sanitizer, and its own sanitizer header would make its arrays 8 bytes bigger here than there.
 DIR=build; MORE=(-DFN_ENGINE=OFF)
-if [ "${1:-}" = --asan ]; then shift; DIR=build-asan; MORE+=("-DCMAKE_CXX_FLAGS=-fsanitize=address -fno-omit-frame-pointer -g1" "-DCMAKE_C_FLAGS=-fsanitize=address -g1"); fi
-command -v ccache ninja zstd > /dev/null || { sudo apt-get update -q; sudo apt-get install -y -q ninja-build libfontconfig1-dev fonts-dejavu-core ccache zstd; } > /dev/null
+if [ "${1:-}" = --asan ]; then shift; DIR=build-asan; MORE+=("-DCMAKE_CXX_FLAGS=-fsanitize=address -fno-omit-frame-pointer -g1 -DSkASAN_DEFINED" "-DCMAKE_C_FLAGS=-fsanitize=address -g1"); fi
+for t in ccache ninja zstd; do command -v $t; done > /dev/null || { sudo apt-get update -q; sudo apt-get install -y -q ninja-build libfontconfig1-dev fonts-dejavu-core ccache zstd; } > /dev/null
 export CCACHE_DIR="${CCACHE_DIR:-$HOME/.cache/fortuan-ccache}" CCACHE_BASEDIR="$PWD" CCACHE_NOHASHDIR=1 CCACHE_MAXSIZE=3G CCACHE_SLOPPINESS=time_macros
 export CCACHE_COMPILERCHECK=content
 if [ ! -d "$CCACHE_DIR" ]; then

@@ -26,7 +26,7 @@ void ArrTimeline::drawEarly(SkCanvas* c, const Ctx& x, int ti, int ci, float y, 
   double a, b;
   song::Track& t = fS->fSong->tracks[(size_t)ti];
   if (!fS->sel.count(t.clips[(size_t)ci].id) || !earlySpan(ti, ci, a, b)) return;
-  const SkRect r = SkRect::MakeLTRB(xOf(a) + 0.5f, y + 1.5f, xOf(b) - 0.5f, y + h - 1.5f);
+  const SkRect r = clipBox(a, b, y, h);
   if (r.width() < 2 || r.right() < 0 || r.left() > bounds().width()) return;
   const SkColor ink = x.th.clipCol(t.color);
   c->save();

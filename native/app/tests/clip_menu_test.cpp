@@ -313,16 +313,6 @@ void testMenus(Rig& R) {
   };
   sameList(open("Warp markers and quantize", "menu_warp"), {"Warp in arrangement", "Reset warp markers", "Clip BPM", "Warp mode", "[Auto]", "[Beats]", "[Complex]", "[Re-Pitch]", "[Tones]", "[Texture]", "[Smooth]",
     "Find hits", "Quantize audio: pull the hits onto the grid", "[1/4]", "[1/8]", "[1/16]", "[1/32]", "[1/4 · 50%]", "[1/8 · 50%]", "[1/16 · 50%]"}, "the Warp list");
-  {
-    const auto now = labels(R.app->ui().layers().back());
-    check(std::find(now.begin(), now.end(), "More warp tools") != now.end() || std::find(now.begin(), now.end(), "More Warp Tools") != now.end(), "what is coming stands there too");
-    const size_t open = R.app->ui().layers().size();
-    const SkRect r = R.findTop("More warp tools")->winRect();
-    R.at(PointerEvent::Down, r.centerX(), r.centerY());
-    R.at(PointerEvent::Up, r.centerX(), r.centerY());
-    R.settle(.1);
-    check(R.app->ui().layers().size() == open, "a click on it does nothing, the menu stays");
-  }
   sameList(open("Edit audio", "menu_edit"), {"Remove silence…", "Split at hits", "Crop", "Crop to clip", "Crop to selection"}, "the Edit audio list");
   sameList(open("Normalize", nullptr), {"Peak to −1 dBFS", "Peak to 0 dBFS", "Peak to −3 dBFS", "Peak to −6 dBFS"}, "the Normalize list");
   // no label wraps onto a second line: every row is one line high

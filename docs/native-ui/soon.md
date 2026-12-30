@@ -5,7 +5,7 @@ coming, and same for users". One look everywhere: a dashed line around it, a lit
 cannot be clicked, dragged or chosen with the keys, and it does not count in a group's number.
 
 **Code:** `core/ui/soon.*`.
-- A menu entry: `MenuItem::soon = true`.
+- A menu entry: `MenuItem::soon = true` (none in the app right now).
 - A row of a window: `add<SoonRow>("Name", "One short line")`.
 - An effect that is in the catalog but has no processor (`silentEffect`, devices/catalog.cpp): the Browser shows it as Soon by
   itself in every view, last in its group. Take it off that list when its processor lands and it becomes an ordinary effect.
@@ -25,6 +25,5 @@ cannot be clicked, dragged or chosen with the keys, and it does not count in a g
 | Cortex as an effect | Browser, Effects | docs/cortex-device.md: instrument and effect |
 | Google Drive, Dropbox, OneDrive | File > Cloud… | Ilja's pick, 27 Dec 2026 |
 | Fortuan account | File > Cloud… | Ilja, 28 Dec 2026: email link or Google |
-| More warp tools | clip menu > Warp markers and quantize | Ilja, 28 Dec 2026: transpose and the rest of warp editing |
 
 Not marked: the small "+ effect" search box, which is for adding something at once.

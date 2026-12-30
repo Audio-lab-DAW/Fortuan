@@ -1,10 +1,11 @@
 // The bug watch: a plain script, no AI (docs/bugs/README.md). It reads crash reports and what the nightly robots found, knows
-// from docs/bugs/ledger.json what was seen before, and opens a draft pull request `bug/<id>` for the most urgent new one. That
-// pull request is what starts a fix.
+// from docs/bugs/ledger.json what was seen before, and makes a branch `bug/<id>` for the most urgent new one. A repair run
+// picks that up and opens the pull request.
 //   node tools/bugs/watch.mjs reports OUT      WATCH_URL, WATCH_KEY: crash reports people sent -> OUT/<id>.json
 //   node tools/bugs/watch.mjs monkey OUT LOG   a failed random-clicks run -> OUT/<id>.json
 //   node tools/bugs/watch.mjs looks OUT DIR    findings.txt and changes.json of the picture run -> OUT/<id>.json
 //   node tools/bugs/watch.mjs open OUT         GITHUB_TOKEN, GITHUB_REPOSITORY: opens the first ones, within the day's limit
+//   node tools/bugs/watch.mjs text FILE        the pull request's text for docs/bugs/open/<id>.json
 //   node tools/bugs/watch.mjs check            the ledger is whole (every fixed bug has its test and its lesson)
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -14,7 +15,7 @@ import { symbolise, group } from '../../feedback/desk/crashes.js';
 import { names } from '../../feedback/tools/names.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-export const LIMIT = { open: 2, day: 3 };        // fixes waiting at once, and new ones in 24 hours: a flood cannot eat the usage
+export const LIMIT = { open: 2, day: 3 };        // findings nobody was on yet, and new ones in 24 hours: a flood cannot eat the usage
 const ENOUGH = { crash: 1, froze: 2, late: 3, slow: 3 };  // reports before it counts: slow sound can be one busy computer
 export const idOf = key => createHash('sha256').update(key).digest('hex').slice(0, 8);
 const hash12 = id => createHash('sha256').update(id).digest('hex').slice(0, 12);  // the id itself lets anyone delete the report
@@ -82,7 +83,7 @@ export function pick(groups, l) {
 export function monkey(log) {
   const seed = /seed[= ](\d+)/i.exec(log)?.[1], step = [...log.matchAll(/^step (\d+): .*$/gm)].at(-1)?.[0] || '';
   const kind = /ERROR: \w+Sanitizer: ([\w-]+)/.exec(log)?.[1] || /runtime error: ([^\n]{1,120})/.exec(log)?.[1] || /^FAIL .*$/m.exec(log)?.[0] || 'ended';
-  const frames = [...log.matchAll(/^\s*#\d+ 0x[0-9a-f]+ in (.+?) (\/\S+?)(:\d+)?(:\d+)?$/gm)].map(m => ({ fn: m[1], at: m[2].replace(/^.*\/native\//, 'native/') + (m[3] || '') }));
+  const frames = [...log.matchAll(/^\s*#\d+ 0x[0-9a-f]+ in (.+?) ((?:\.\.)?\/\S+?)(:\d+)?(:\d+)?$/gm)].map(m => ({ fn: m[1], at: m[2].replace(/^.*?\/native\//, 'native/') + (m[3] || '') }));
   const own = frames.filter(f => f.at.startsWith('native/')).slice(0, 3).map(f => f.fn);
   const key = JSON.stringify(['robot', kind.replace(/\d+/g, '#'), ...own]);
   return { id: idOf(key), key, tag: idOf(key), from: 'robot', kind, name: own.join(' < ') || kind, count: 1, seed, step, frames: frames.slice(0, 24).map(f => `${f.fn}  ${f.at}`) };
@@ -101,7 +102,7 @@ export function looks(text, before, changes) {
   return out;
 }
 
-// ---- the pull request
+// ---- the branch, and the text of its pull request
 export function text(f, run = '') {
   const list = (t, a) => a?.length ? `\n**${t}**\n\`\`\`\n${a.join('\n')}\n\`\`\`\n` : '';
   const from = { reports: `${f.count} crash report${f.count > 1 ? 's' : ''} from people`, robot: 'the nightly random clicks', looks: 'the nightly pictures' }[f.from];
@@ -115,14 +116,22 @@ export function text(f, run = '') {
 const rank = { crash: 0, froze: 1, 'out of reach': 3, late: 4, slow: 5, soft: 7, pictures: 6 };
 export const order = fs => [...fs].sort((a, b) => !!b.back - !!a.back || (rank[a.kind] ?? 2) - (rank[b.kind] ?? 2) || b.count - a.count);
 
+export const OWN = 'found by the bug watch';
 export async function open(findings, api, repo, run, now = Date.now()) {
   const prs = [];
   for (let page = 1; ; ++page) { const l = await api('GET', `/repos/${repo}/pulls?state=all&sort=created&direction=desc&per_page=100&page=${page}`); prs.push(...l); if (l.length < 100 || page > 2) break; }
   const bugs = prs.filter(p => p.head.ref.startsWith('bug/') && p.head.repo?.full_name === p.base.repo.full_name);
-  let waiting = bugs.filter(p => p.state === 'open').length, day = bugs.filter(p => now - Date.parse(p.created_at) < 864e5).length;
+  // a finding is a branch; whoever repairs it opens the pull request. Nobody was on it yet = its newest commit is still the watch's own
+  const fresh = [];
+  for (const r of await api('GET', `/repos/${repo}/git/matching-refs/heads/bug/`)) {
+    const c = await api('GET', `/repos/${repo}/git/commits/${r.object.sha}`);
+    if (c.message.includes(OWN)) fresh.push({ ref: r.ref.replace('refs/heads/', ''), at: Date.parse(c.committer.date) });
+  }
+  const today = new Set([...bugs.filter(p => now - Date.parse(p.created_at) < 864e5).map(p => p.head.ref), ...fresh.filter(b => now - b.at < 864e5).map(b => b.ref)]);
+  let waiting = fresh.length, day = today.size;  // a repaired one waits for the next update and holds nothing up
   const done = [], main = (await api('GET', `/repos/${repo}/git/ref/heads/main`)).object.sha;
   for (const f of order(findings)) {
-    if (bugs.some(p => p.head.ref === `bug/${f.id}` && (p.state === 'open' || (p.body || '').includes(`Tag: ${f.tag}`)))) continue;  // somebody is on it, or looked and closed it
+    if (fresh.some(b => b.ref === `bug/${f.id}`) || bugs.some(p => p.head.ref === `bug/${f.id}` && (p.state === 'open' || (p.body || '').includes(`Tag: ${f.tag}`)))) continue;  // somebody is on it, or looked and closed it
     if (waiting >= LIMIT.open || day >= LIMIT.day) { console.log(`waits: ${f.name}`); continue; }
     const ref = `bug/${f.id}`, base = await api('GET', `/repos/${repo}/git/commits/${main}`);
     const files = [];
@@ -131,11 +140,10 @@ export async function open(findings, api, repo, run, now = Date.now()) {
       files.push({ path: `docs/bugs/open/${f.id}-${i + 1}.png`, mode: '100644', type: 'blob', sha: blob.sha });
     }
     const tree = await api('POST', `/repos/${repo}/git/trees`, { base_tree: base.tree.sha, tree: [...files, { path: `docs/bugs/open/${f.id}.json`, mode: '100644', type: 'blob', content: JSON.stringify({ ...f, files: undefined }, null, 1) + '\n' }] });
-    const commit = await api('POST', `/repos/${repo}/git/commits`, { message: `Bug ${f.id}: found by the bug watch [skip ci]`, tree: tree.sha, parents: [main] });
+    const commit = await api('POST', `/repos/${repo}/git/commits`, { message: `Bug ${f.id}: ${OWN} [skip ci]`, tree: tree.sha, parents: [main] });
     await api('POST', `/repos/${repo}/git/refs`, { ref: 'refs/heads/' + ref, sha: commit.sha }).catch(() => api('PATCH', `/repos/${repo}/git/refs/heads/${ref}`, { sha: commit.sha, force: true }));
-    const pr = await api('POST', `/repos/${repo}/pulls`, { title: `Bug ${f.id}: ${f.name}`.slice(0, 120), head: ref, base: 'main', draft: true, body: text(f, run) });
-    console.log(`opened: #${pr.number} ${f.name}`);
-    done.push(pr.number); ++waiting; ++day;
+    console.log(`opened: ${ref} ${f.name}`);
+    done.push(ref); ++waiting; ++day;
   }
   return done;
 }
@@ -191,12 +199,14 @@ async function main([cmd, out, arg]) {
     };
     const list = readdirSync(out).filter(f => f.endsWith('.json')).map(f => JSON.parse(readFileSync(join(out, f), 'utf8')));
     if (list.length) await open(list, api, process.env.GITHUB_REPOSITORY, process.env.RUN_URL);
+  } else if (cmd === 'text') {
+    process.stdout.write(text(JSON.parse(readFileSync(out, 'utf8'))));
   } else if (cmd === 'check') {
     const cmake = readFileSync(join(ROOT, 'native/app/CMakeLists.txt'), 'utf8') + readFileSync(join(ROOT, 'native/CMakeLists.txt'), 'utf8');
     const bad = check(ledger(), t => { const [file, what] = t.split(': '); return existsSync(join(ROOT, file)) && !!what && readFileSync(join(ROOT, file), 'utf8').includes(what) && (!/_test\.cpp$/.test(file) || cmake.includes(file.split('/').at(-1))); });
     for (const b of bad) console.log('FAIL ' + b);
     if (bad.length) process.exit(1);
     console.log(`ok   ${ledger().bugs.length} bugs in the ledger`);
-  } else { console.error('reports, monkey, looks, open or check'); process.exit(1); }
+  } else { console.error('reports, monkey, looks, open, text or check'); process.exit(1); }
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));

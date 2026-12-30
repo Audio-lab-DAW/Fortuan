@@ -2,6 +2,7 @@
 // made-up WebDAV server, signing in, and the whole app with a second computer beside it.
 //   fortuan_native_cloud_test --out DIR [--dav URL USER KEY]      (exit 0 = every check passed)
 // --dav: the same rules on a real server, over the network
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -456,6 +457,24 @@ int main(int argc, char** argv) {
   check(win() && named("Nextcloud") && named("A folder"), "the window offers the places");
   check(named("Fortuan account") && named("Soon"), "what is coming is there too, marked Soon");
   shot("1-places");
+  {  // a menu says it the same way: shown, nothing to choose
+    bool ran = false;
+    ui::MenuItem ready, later;
+    ready.label = "Ready";
+    later.label = "Later";
+    later.soon = true;
+    later.run = [&] { ran = true; };
+    ui::View* menu = ui::openMenu(app->ui(), {ready, later}, {300, 300});
+    settle(0.3);
+    shot("1-menu-soon");
+    ui::View* row = findIn(menu, [](ui::View* x) { return x->describe() == "Later"; });
+    check(row != nullptr, "a menu shows what is coming");
+    if (row) { const SkRect r = row->winRect(); clickAt({r.centerX(), r.centerY()}); }
+    const auto& ls = app->ui().layers();
+    const bool open = std::find(ls.begin(), ls.end(), menu) != ls.end();
+    check(!ran && open, "a click on it does nothing");
+    if (open) { app->ui().closeLayer(menu); settle(0.2); }
+  }
   press("Pick…");
   done();
   check(C->on() && C->last() && fs::exists(u8(box + "/Fortuan Cloud/fortuan.json")), "a folder is picked");
