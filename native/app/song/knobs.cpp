@@ -96,7 +96,7 @@ Knob stageKnob(const Value& T, const Value& t, int ti, const std::string& id, co
 // the track's own Gain and Width: for the engine two 'util' devices of the scene, found by their ids (scene.h)
 const dev::ParamDef& ownDef(bool gain) {
   static const dev::ParamDef defs[2] = {
-      [] { dev::ParamDef d; d.k = "width"; d.label = "Width"; d.unit = "%"; d.lo = 0; d.hi = 200; d.def = 100; d.tip = "How wide the track is: 0 % is mono, 100 % as it was made"; return d; }(),
+      [] { dev::ParamDef d; d.k = "width"; d.label = "Stereo width"; d.unit = "%"; d.lo = 0; d.hi = 200; d.def = 100; d.tip = "How wide the track is: 0 % is mono, 100 % as it was made"; return d; }(),
       [] { dev::ParamDef d; d.k = "gain"; d.label = "Gain"; d.unit = "dB"; d.lo = -24; d.hi = 24; d.def = 0; d.tip = "How loud the track goes into its devices"; return d; }()};
   return defs[gain];
 }

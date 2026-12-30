@@ -15,6 +15,11 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 ## One panel engine (`panel.h`)
 - Ilja's standard: picture left (196 x 150, never grows), parameters right, presets top-left of the parameter side (prev, menu,
   next) with the tabs next to them. Header: power, Map button (modulators), fold, remove; device colour line on top.
+- **One job, one name** (Ilja, 29 Dec 2026, Dial Lab): dials that do the same job have the same name on every device, picked
+  by Ilja: Volume, Effect amount, Pitch, Fine pitch, Stereo width, Shuffle, LFO rate, Cutoff, Resonance ... The names and the
+  dials they stand on are in `tools/native-lab/dial_concepts.json`. A new device takes its names from there and adds its dials
+  to the list. `python3 tools/native-lab/dial_names.py` writes them into catalog.json: run it after a generator that writes
+  dial names (creative_*.py, echo_device.py) or a merge conflict there. Keys never change. The Echo (`ech`) has its own thread.
 - Dials sit on the stage 5 dial screens (`DialRow`, 6 per row); choices beside two rows of dials or under one row.
 - Values leave through `DeviceHost::changed(state, key)`; the song/engine wiring is the host's job (arrangement screen).
 - `DeviceChain`: instrument + effects + "+ Add effect" in one sideways-scrolling row, with the track's strip as its first card (`lead()`), from edge to edge of the window; track tabs above devices off by default.

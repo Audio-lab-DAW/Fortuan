@@ -1,3 +1,5 @@
+v1.871 [better Effects] One name for one job. Volume, Pitch, Effect amount and more are now called the same on every device.
+v1.871 [better Effects] Fewer dials that do the same. Limiter has one Stereo link, Bounce one Speed.
 v1.870 [better Clips] Colour that tells you more. Quiet notes are fainter, changes show in colour, muted clips are outlines.
 v1.870 [new! Look] New transport bar. One order, one size and one style for every part. Words on it are off at first, in Settings > Layout.
 v1.870 [new! Effects] New Limiter for the whole song. See the song from start to end, press Learn, and give each section its own loudness and character.

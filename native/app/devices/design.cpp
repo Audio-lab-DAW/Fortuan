@@ -23,7 +23,7 @@ const Line kLines[] = {
      "1 Catch: threshold! + ratio* + knee | 2 Shape: attack* ^ release* | 3 Level: makeup* + mix | Side chain: hpf= rms= look= | $Listen: c:@compare c:@diff"},
     {"mlim", false,
      "Main > 1 Loudness: gain! + ceil* / c:tp | 2 Character: c:alg | & {alg=own} Its sound: sty= c:aus | & {alg=velvet,glass,ember,flint} Its sound: smo* snp* wrm* bdy* | $Listen: c:@listen c:@diff"
-     " || Stages > Stages on: c:lvl / c:tips / c:pks | Timing: rls= | Left and right: lnk= lnb= | Extra: c:sub / c:live / ease="},
+     " || Stages > Stages on: c:lvl / c:tips / c:pks | Timing: rls= | Left and right: lnk= | Extra: c:sub / c:live / ease="},
     {"slim", false,
      "Limit: gain! + ceil* + rls* / c:tp"},
     {"limit", false,
@@ -395,7 +395,7 @@ const Line kLines[] = {
      "Source > Sample: c:buf / c:mode / c:zones | Range: c:rev c:loop / start [] end | Filter: c:ftype / cut! + res* fenv* | Envelope: a ^ d / s r | LFO: lfor / lfoa | ~Output: gain* / tune"
      " || Grains > Grains: pos! + size* dens* | Motion: scan* | Scatter: spray / prand"},
     {"bball", true,
-     "Ball > Ball: c:bmode / c:hold / grav! + fric* | Motion: speed* life / mass rdir | Rhythm: c:sync / c:ivl / c:auto | Height: vh"
+     "Ball > Ball: c:bmode / c:hold / speed! + fric* | Motion: life / mass rdir | Rhythm: c:sync / c:ivl / c:auto | Height: vh"
      " || Sound > Material: c:mat / hard! + bfol* | Ring: dec* dmp / clk dyn | Pitch: tune= fine= spr= | & Voices: voices seed"},
     {"emit", true,
      "Emitter 1 > Emitter: c:on1 / c:bip1 c:ym1 / ang1* wid1 | Force: frc1* fri1 | Flow: rate1* bur1 / spr1 grn1 | Grain: life1* pit1 / gl1 blur1 | Filter: fw1 / fq1 | Level: lv1*"

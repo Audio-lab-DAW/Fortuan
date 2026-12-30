@@ -155,7 +155,7 @@ ui::ValueKind ParamDef::kind() const {
   if (kPitch.count(unit) || (unit == "oct" && label != "Slope")) return K::Freq;
   // levels that are written in percent
   static const std::set<std::string> kNames = {"Level", "Gain", "Volume", "Output"};
-  if (kNames.count(label) || (label.size() > 6 && label.compare(label.size() - 6, 6, " level") == 0) || label.rfind("Level ", 0) == 0) return K::Level;
+  if (kNames.count(label) || (label.size() > 6 && label.compare(label.size() - 6, 6, " level") == 0) || (label.size() > 7 && label.compare(label.size() - 7, 7, " volume") == 0) || label.rfind("Level ", 0) == 0) return K::Level;
   return K::Amount;
 }
 
@@ -169,7 +169,7 @@ static std::string shownLabel(std::string l) {
 // the cap. The unit "n" alone does not say so: note numbers, velocities and semitones have it too, and stay smooth dials.
 static bool isCount(const ParamDef& p) {
   static const std::set<std::string> kCounts = {"Voices", "Hands", "Burst", "Grains", "Balls", "Steps", "Octave", "Lowest", "Highest", "Uni",
-                                                "Emissions", "Fission", "Seed", "Folds", "Loop", "Modes", "Ripples", "Hot spots", "Orbits",
+                                                "Emissions", "Fission", "Seed", "Shuffle", "Folds", "Loop", "Modes", "Ripples", "Hot spots", "Orbits",
                                                 "Octaves", "Pattern length", "Count", "Hits", "Rotate", "Echo repeats", "Bands", "Bounces", "Harmonics",
                                                 "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave", "Birds", "Flock",
                                                 "Branches", "Pieces"};  // group Ringing and feedback: Ceiba, Obsidian
@@ -191,7 +191,7 @@ bool DeviceDef::blends() const {
 bool DeviceDef::parts() const { return !inst && !midi && type != "spec" && type != "loud" && type != "tuner" && type != "measure" && type != "sdly"; }
 std::vector<const ParamDef*> DeviceDef::common() const {
   static const ParamDef gain{"og", "Gain", "dB", -24, 24, 0, false, true, false, "turns this device up or down, after everything it does"};
-  static const ParamDef mix{"omx", "Mix", "%", 0, 100, 100, false, true, false, "how much of the untouched sound comes back in"};
+  static const ParamDef mix{"omx", "Effect amount", "%", 0, 100, 100, false, true, false, "how much of the untouched sound comes back in"};
   static const ParamDef second = [] { ParamDef q = gain; q.label = "Device gain"; return q; }();  // the Limiter and others have a Gain of their own
   static const ParamDef low{"olc", "Effect low cut", "Hz", 20, 2000, 20, true, true, false, "cuts the effect's bass, the untouched sound keeps its own"};
   static const ParamDef high{"ohc", "Effect high cut", "Hz", 1000, 20000, 20000, true, true, false, "cuts the effect's treble, the untouched sound keeps its own"};
