@@ -361,7 +361,7 @@ std::vector<SettingTab> build() {
     T("arrange.phRecLook", "Recording", true, "Red while a take runs, with a red strip in the ruler over it", "playhead record red"),
     T("arrange.phLoopLook", "Loop", true, "Takes the loop's colour inside it. The marker shows at the loop's start just before the jump back", "playhead loop cycle ghost"),
     T("arrange.phStartMark", "Start mark", true, "A small mark where Play starts from", "playhead start position return"),
-    T("arrange.phCountIn", "Count-in on playhead", true, "Count-in beats above the marker; the line is dashed until the song starts", "playhead pre-roll"),
+    T("arrange.phCountIn", "Count-in on playhead", true, "A numbered block for each count-in beat; the line is dashed until the song starts", "playhead pre-roll"),
     T("arrange.phOffscreen", "Pointer when it is out of sight", true, "At the ruler's edge: which way and how far. A click shows the playhead", "playhead off-screen"),
     H("Playhead and mouse"),
     T("arrange.phReadout", "Read-out while dragging", true, "Bar and time over the marker while you drag it", "playhead drag position"),
