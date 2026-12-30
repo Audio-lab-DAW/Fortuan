@@ -2,7 +2,7 @@
 
 Files: `native/common/asio_host.*` (the drivers), `native/common/wasapi.cpp` (hands every call for an ASIO device over),
 `native/app/core/sound_page.cpp` and `sound_rank.cpp` (Settings > Audio). Check: `native/tests/asio_check.cpp` with the pretend
-driver `asio_fake.cpp`; it runs in native-ci's `windows` job, or under Wine.
+driver `asio_fake.cpp`; it runs in native-ci's `windows` job, or under Wine; `tools/native-lab/engine_asio_test.py` plays the whole engine through it.
 
 - **Path.** 421Thalamus renders on the driver's own real-time thread and its sound is written straight into the driver's
   buffer, in the driver's own sample format. No Windows mixer, no extra buffer, no resampling. Input comes from the same call.

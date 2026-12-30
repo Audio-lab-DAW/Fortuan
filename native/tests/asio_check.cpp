@@ -77,6 +77,7 @@ static double sampleOf(const unsigned char* p, int t) {
 
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "clean") { enter(false); return 0; }
+    if (argc > 1 && std::string(argv[1]) == "enter") { enter(true); return 0; }   // for tools/native-lab/engine_asio_test.py
     if (argc > 1 && std::string(argv[1]) == "marked") {   // a second run after a crash: the driver is listed and left alone at first
         const std::string uid = "asio:{5A0F4210-0001-4A51-8000-0000000000A1}"; bool listed = false;
         for (auto& d : listDevices()) if (d.uid == uid) listed = true;

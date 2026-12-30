@@ -436,6 +436,7 @@ jobs:
         run: |
           set -o pipefail
           build/Release/alasiocheck.exe 2>&1 | tee out/asiocheck.txt | grep -v '^ok' || { echo "::error::ASIO check failed"; exit 1; }
+          python tools/native-lab/engine_asio_test.py build/Release/alengine.exe build/Release/alasiocheck.exe
       - name: "W1b: alengine selftest, aldoc selftest and the document protocol against the page's side"
         run: |
           set -o pipefail
