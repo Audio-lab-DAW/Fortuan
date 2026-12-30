@@ -50,6 +50,21 @@ jobs:
           name: fortuan-push-mac-arm64
           path: Fortuan-Push-mac-arm64.zip
           retention-days: 14
+      - name: The whole app with a made-up Push and a made-up loop
+        run: |
+          set -euo pipefail
+          clang++ -std=c++20 -fobjc-arc tools/native-app/push_app_check.mm -framework CoreMIDI -framework AppKit -o push_app_check
+          D="$HOME/Library/Application Support/Fortuan Push"; rm -rf "$D"; python3 tools/native-app/made_push_loop.py "$D/Push songs/made"
+          mkdir -p shots; (i=0; while [ $i -lt 24 ]; do screencapture -x "shots/$(printf %02d $i).png" || true; i=$((i+1)); sleep 4; done) & S=$!
+          R=0; ./push_app_check "$PWD/build/Fortuan Push.app/Contents/MacOS/Fortuan Push" || R=$?
+          kill $S 2>/dev/null || true; cat "$D/controllers.log" || true; ls ~/Library/Logs/DiagnosticReports || true; exit $R
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fortuan-push-shots
+          path: shots
+          retention-days: 7
+          if-no-files-found: ignore
       - name: The Push's checks on a Mac (a made-up song, a virtual Push)
         run: |
           set -euo pipefail
