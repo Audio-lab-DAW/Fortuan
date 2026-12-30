@@ -454,8 +454,10 @@ int main(int argc, char** argv) {
   check(A->tabCloudBox(0).isEmpty() && !fs::exists(u8(host.dir + "/cloud.json")), "without a cloud: no sign, nothing kept");
   app->frame().cmds.run("cloud.open");
   settle(0.3);
-  check(win() && named("Nextcloud") && named("A folder"), "the window offers the places");
+  check(win() && named("Use a Folder You Already Have") && named("More ▾"), "the window offers the places");
+  press("More ▾");
   check(named("Fortuan account") && named("Soon"), "what is coming is there too, marked Soon");
+  press("Less ▴");
   shot("1-places");
   {  // a menu says it the same way: shown, nothing to choose
     bool ran = false;
@@ -589,7 +591,7 @@ int main(int argc, char** argv) {
   settle(0.3);
   press("Disconnect");
   done();
-  check(!app->cloudIf()->on() && fs::exists(u8(songs + "/Salt flats.421")) && named("Nextcloud"), "Disconnect: songs stay, the places are offered again");
+  check(!app->cloudIf()->on() && fs::exists(u8(songs + "/Salt flats.421")) && named("Use a Folder You Already Have"), "Disconnect: songs stay, the places are offered again");
 
   // Nextcloud and the own server in the window
   auto into = [&](const std::string& hint, const std::string& t) { ui::View* v = named(hint); check(v != nullptr, "field: " + hint); if (!v) return; const SkRect r = v->winRect(); clickAt({r.centerX(), r.centerY()}); type(t); };
