@@ -42,6 +42,7 @@ test('looks: only what is new or got softer', () => {
   assert.deepEqual(looks(good, good, { changes: [] }), []);
   const f = looks(good.replace('\t5', '\t6') + 'covered\tSolo\tMixer by Bar\t1\n', good, { changes: [{ in: ['a.png', 'b.png'], px: 9 }] });
   assert.deepEqual(f.map(x => x.kind), ['out of reach', 'soft', 'pictures']); assert.equal(f[1].frames[0], 'soft at 2 |  | Mixer: 5 -> 6');
+  assert.deepEqual(looks('soft at 2\t\tMixer, new name\t5\n', good, null), []);  // a renamed place is not a softer one
 });
 test('a flood opens no more than the day\'s limit, the worst first', async () => {
   const made = [], api = async (m, p, b) => {

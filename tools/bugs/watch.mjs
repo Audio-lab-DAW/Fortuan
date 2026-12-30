@@ -15,7 +15,7 @@ import { symbolise, group } from '../../feedback/desk/crashes.js';
 import { names } from '../../feedback/tools/names.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-export const LIMIT = { open: 2, day: 3 };        // fixes waiting at once, and new ones in 24 hours: a flood cannot eat the usage
+export const LIMIT = { open: 2, day: 3 };        // findings nobody was on yet, and new ones in 24 hours: a flood cannot eat the usage
 const ENOUGH = { crash: 1, froze: 2, late: 3, slow: 3 };  // reports before it counts: slow sound can be one busy computer
 export const idOf = key => createHash('sha256').update(key).digest('hex').slice(0, 8);
 const hash12 = id => createHash('sha256').update(id).digest('hex').slice(0, 12);  // the id itself lets anyone delete the report
@@ -94,10 +94,13 @@ export function looks(text, before, changes) {
   const out = [], read = t => new Map(t.split('\n').filter(Boolean).map(l => { const p = l.split('\t'); return [p.slice(0, 3).join('\t'), +p[3]]; }));
   const now = read(text), old = read(before);
   const fresh = [...now].filter(([k]) => !k.startsWith('soft') && !old.has(k));
-  const soft = [...now].filter(([k, n]) => k.startsWith('soft') && n > (old.get(k) || 0));
+  // soft edges: a place's own number moves when something beside it is renamed or a pixel wider, so only a size's sum counts
+  const sum = m => { const o = {}; for (const [k, n] of m) if (k.startsWith('soft')) { const at = k.split('\t')[0]; o[at] = (o[at] || 0) + n; } return o; };
+  const was = sum(old), is = sum(now), worse = Object.keys(is).filter(at => is[at] > (was[at] || 0) * 1.03);
+  const soft = [...now].filter(([k, n]) => worse.includes(k.split('\t')[0]) && n > (old.get(k) || 0)).sort((x, y) => y[1] - (old.get(y[0]) || 0) - x[1] + (old.get(x[0]) || 0)).slice(0, 40);
   const add = (kind, name, lines) => { const key = JSON.stringify(['looks', kind]); out.push({ id: idOf(key), key, tag: idOf(key + lines.join('\n')), from: 'looks', kind, name, count: lines.length, frames: lines }); };
   if (fresh.length) add('out of reach', `${fresh.length} controls cannot be clicked`, fresh.map(([k]) => k.replaceAll('\t', ' | ')));
-  if (soft.length) add('soft', `${soft.length} places draw soft edges`, soft.map(([k, n]) => `${k.replaceAll('\t', ' | ')}: ${old.get(k) || 0} -> ${n}`));
+  if (soft.length) add('soft', `More soft edges: ${worse.map(at => `${at}: ${was[at] || 0} -> ${is[at]}`).join(', ')}`, soft.map(([k, n]) => `${k.replaceAll('\t', ' | ')}: ${old.get(k) || 0} -> ${n}`));
   if (changes?.changes.length) add('pictures', `${changes.changes.length} changes in how Fortuan looks`, changes.changes.slice(0, 40).map((c, i) => `${i + 1}: ${c.in[0]}${c.in.length > 1 ? ` and ${c.in.length - 1} more` : ''}, ${c.px} px`));
   return out;
 }
@@ -128,7 +131,7 @@ export async function open(findings, api, repo, run, now = Date.now()) {
     if (c.message.includes(OWN)) fresh.push({ ref: r.ref.replace('refs/heads/', ''), at: Date.parse(c.committer.date) });
   }
   const today = new Set([...bugs.filter(p => now - Date.parse(p.created_at) < 864e5).map(p => p.head.ref), ...fresh.filter(b => now - b.at < 864e5).map(b => b.ref)]);
-  let waiting = new Set([...bugs.filter(p => p.state === 'open').map(p => p.head.ref), ...fresh.map(b => b.ref)]).size, day = today.size;
+  let waiting = fresh.length, day = today.size;  // a repaired one waits for the next update and holds nothing up
   const done = [], main = (await api('GET', `/repos/${repo}/git/ref/heads/main`)).object.sha;
   for (const f of order(findings)) {
     if (fresh.some(b => b.ref === `bug/${f.id}`) || bugs.some(p => p.head.ref === `bug/${f.id}` && (p.state === 'open' || (p.body || '').includes(`Tag: ${f.tag}`)))) continue;  // somebody is on it, or looked and closed it
@@ -189,7 +192,7 @@ async function main([cmd, out, arg]) {
     const read = p => existsSync(p) ? readFileSync(p, 'utf8') : '';
     const l = ledger();
     const sheets = readdirSync(arg).filter(f => /^sheet-\d\.png$/.test(f)).map(f => join(arg, f));
-    save(out, looks(read(join(arg, 'findings.txt')), read(join(arg, 'findings-good.txt')), JSON.parse(read(join(arg, 'changes.json')) || 'null')).filter(f => !inLedger(l, f.key)).map(f => f.kind === 'pictures' ? { ...f, files: sheets } : f));
+    save(out, looks(read(join(arg, 'findings.txt')), read(join(arg, 'findings-good.txt')), process.env.PICTURES === 'no' ? null : JSON.parse(read(join(arg, 'changes.json')) || 'null')).filter(f => !inLedger(l, f.key)).map(f => f.kind === 'pictures' ? { ...f, files: sheets } : f));
   } else if (cmd === 'open') {
     if (!existsSync(out)) return;
     const api = async (method, path, body) => {
