@@ -192,17 +192,23 @@ struct FxWork {
   std::vector<fc::Pair> out;    // what came back, for every run
   std::vector<std::string> bufs;
   std::vector<double> gains;
+  fc::Learned bent;             // learned from it as it stands: its filters serve the other steps too
   std::vector<fc::Learned> got;
   std::atomic<double> done{0};
   std::atomic<bool> stopped{false};
   double off = 0;
-  int no = 0;
 };
 double progress(const FxWork& w) { return w.done; }
 double offOf(const FxWork& w) { return w.off; }
 
 namespace {
 typedef std::shared_ptr<FxWork> W;
+// every file gets a name of its own: the engine remembers what it read under a name, and two Fortuans share the folder
+std::string unique() {
+  static const unsigned first = std::random_device{}();
+  static int no = 0;
+  return "-" + std::to_string(first) + "-" + std::to_string(++no);
+}
 void finish(AppCore& app, const W& w, const std::string& why) {
   if (w->ended) return;
   w->ended = true;
@@ -248,7 +254,7 @@ std::string lanes(const Song& S, const FxPlan& p, const std::vector<double>& x, 
 // bounces a scene and hands its sound over on the UI thread; `also` runs beside, on what came
 void sound(AppCore& app, const W& w, song::Engine::BounceJob j, std::function<void(fc::Pair&)> also, std::function<void(fc::Pair)> then) {
   j.rate = kRate;
-  j.out = rest::renderDir() + "/fxcopy-" + std::to_string(++w->no) + ".wav";
+  j.out = rest::renderDir() + "/fxcopy" + unique() + ".wav";
   if (app.arrangement()->playing()) app.arrangement()->stop();
   AppCore* ap = &app;
   rest::bouncePending(app, 1);
@@ -286,7 +292,7 @@ void through(AppCore& app, const W& w, int ti, const fc::Pair& x, const std::vec
   files::WriteOpts o;
   o.bits = 32;
   std::string err;
-  const std::string wav = rest::renderDir() + "/fxcopy-in-" + std::to_string(++w->no) + ".wav";
+  const std::string wav = rest::renderDir() + "/fxcopy-in" + unique() + ".wav";
   if (!files::writeAudio(wav, f, o, err)) { finish(app, w, err); return; }
   const double secs = (double)y.l.size() / kRate;
   song::Engine::BounceJob j;
@@ -371,7 +377,7 @@ void learned(AppCore& app, const W& w) {  // everything came back: it learns, be
     } else {
       std::vector<fc::Pair> ys;
       for (fc::Pair& y : w->out) ys.push_back({fc::late(y.l), fc::late(y.r)});
-      w->got = fc::learnBent(w->in, ys, kRate, [&](double p) { w->done = .5 + .45 * p; return !w->stopped; });
+      w->got = fc::learnBent(w->in, ys, kRate, [&](double p) { w->done = .5 + .45 * p; return !w->stopped; }, &w->bent);
     }
     w->out.clear();
     auto f = std::make_shared<Files>();
@@ -441,7 +447,7 @@ void first(AppCore& app, const W& w, const fc::Pair& own) {
       const fc::Pair in = rings(kRing), t = piece(w->test, 0, n), heard = piece(y, b, n), later{fc::late(heard.l), fc::late(heard.r)};
       w->in = train;
       const fc::Pair back = piece(y, a, train.l.size());
-      const fc::Learned bent = fc::learnBent(train, {{fc::late(back.l), fc::late(back.r)}}, kRate, [&](double) { return !w->stopped; })[0];
+      const fc::Learned& bent = w->bent = fc::learnBent(train, {{fc::late(back.l), fc::late(back.r)}}, kRate, [&](double) { return !w->stopped; })[0];
       w->off = fc::apart(later, fc::played(bent, t, kRate), 0, n);
       if (ring > 0) {
         const fc::Learned m = fc::learnLong(in, piece(y, 0, 2 * half), at(kNoise), half, at(ring));

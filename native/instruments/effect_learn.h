@@ -190,14 +190,15 @@ inline double apart(const Pair& a, const Pair& b, size_t from, size_t to) {
 }
 
 // everything for a short effect: the recordings ys of the same sound x (one for each place of the dials), each kPre frames late.
-// The same filters for all of them, so that the responses can be blended
-inline std::vector<Learned> learnBent(const Pair& x, const std::vector<Pair>& ys, double sr, const std::function<bool(double)>& tell = {}) {
+// The same filters for all of them, so that the responses can be blended. like: learned before for one of them, its filters fit
+inline std::vector<Learned> learnBent(const Pair& x, const std::vector<Pair>& ys, double sr, const std::function<bool(double)>& tell = {}, const Learned* like = nullptr) {
     std::vector<Learned> out(ys.size()); std::vector<int> filters; auto say = [&](double p) { return !tell || tell(p); };
     auto side = [&](int s, const std::vector<int>& f, int rounds) {
         const auto u = inputsOf(s ? x.r : x.l, s ? x.l : x.r, f, sr); BentLearner L; L.inputs(u); double worst = -300;
         for (size_t k = 0; k < ys.size(); k++) { double off; out[k].h[s] = L.learn(s ? ys[k].r : ys[k].l, rounds, &off); out[k].filters = f; out[k].off = s ? std::max(out[k].off, off) : off; worst = std::max(worst, off); }
         return worst;
     };
+    if (like) { side(0, like->filters, 3); if (say(.5)) side(1, like->filters, 3); return out; }
     const double plain = std::max(side(0, {}, 3), side(1, {}, 3));
     if (plain < -45 || !say(.1)) return out;   // nothing bends here: an EQ, a cabinet, width
     std::vector<const Vec*> some; for (size_t k = 0; k < ys.size(); k += std::max<size_t>(1, ys.size() / 4)) some.push_back(&ys[k].l);
