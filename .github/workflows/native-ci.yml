@@ -199,6 +199,14 @@ jobs:
           build-asan/alclaimcheck | tee out/claims-asan.txt
           build/alshutcheck | tee out/claims-shutdown.txt
           build-asan/alshutcheck | tee out/claims-shutdown-asan.txt
+          build/alaracheck | tee out/claims-ara.txt
+          build-asan/alaracheck | tee out/claims-ara-asan.txt
+          build/alplugratecheck | tee out/claims-plugrate.txt
+          build-asan/alplugratecheck | tee out/claims-plugrate-asan.txt
+          build/alautocheck | tee out/claims-auto.txt
+          build-asan/alautocheck | tee out/claims-auto-asan.txt
+          build/alhostlimitcheck | tee out/claims-hostlimit.txt
+          build-asan/alhostlimitcheck | tee out/claims-hostlimit-asan.txt
       - name: 'Song model change signals, id index, typed views and named edits (task NUI stage 2 T3)'
         if: ${{ !cancelled() }}
         run: |

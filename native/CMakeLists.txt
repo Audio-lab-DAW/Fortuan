@@ -348,6 +348,15 @@ if(NOT WIN32)   # the engine's own file compiled into the test
     target_link_libraries(alautocheck PRIVATE pthread)
   endif()
 endif()
+if(NOT WIN32)
+  add_executable(alhostlimitcheck tests/hostlimit_check.cpp host/scan.cpp host/lv2_parts.cpp)   # stand-ins: no SDK, nothing loaded
+  target_include_directories(alhostlimitcheck PRIVATE third_party/lv2)
+  if(APPLE)
+    target_link_libraries(alhostlimitcheck PRIVATE "-framework CoreFoundation")
+  else()
+    target_link_libraries(alhostlimitcheck PRIVATE pthread dl)
+  endif()
+endif()
 add_executable(alshutcheck tests/shutdown_check.cpp)
 al_link_thalamus(alshutcheck thalamus)
 if(APPLE)   # these two stand in for the system's calls, so no device is touched
