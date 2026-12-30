@@ -1503,7 +1503,8 @@ int main(int argc, char** argv) {
       p->showRemotes(true);
       r.settle();
       std::string bad;
-      check(p->remoteDial(0) && p->picture()->hidden() && inside(p, p->winRect(), bad), tag + ": Remote Controls fit, 8 pages too " + bad);
+      const bool fits = inside(p, p->winRect(), bad);
+      check(p->remoteDial(0) && p->picture()->hidden() && fits, tag + ": Remote Controls fit, 8 pages too " + bad);
       p->remoteDial(0)->setValue(0.8f, true);
       const ui::ValueView* own = p->dial(first);
       if (!own) own = p->slider(first);

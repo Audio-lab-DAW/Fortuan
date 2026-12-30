@@ -165,7 +165,7 @@ const Line kLines[] = {
      " || A and B > A: a1! a2! / aoct= / alev= / apan= | B: b1! b2! / boct= / blev= / bpan="},
     {"keybd", true,                                     // tools/native-lab/creative_keys.py
      "Keys > Keyboard: c:kind | & {kind=organ}Percussion: c:pt / perc* click* | {kind=organ}Drawbars: d1= / d2= / d3= / d4= / d5= | {kind=organ}Higher: d6= / d7= / d8= / d9= | {kind=organ}Scanner: c:vc / vdep*"
-     " | {kind=epiano}Struck: c:ep / ring! / bell* bark* | {kind=clav}String: c:pick / ring! / mute* bite* | {kind=tape}Tape: c:reel / age! / att c:ends | ~Output: gain*"
+     " | {kind=epiano}Struck: c:ep / ring! bell* bark* | {kind=clav}String: c:pick / ring! mute* bite* | {kind=tape}Tape: c:reel / age! att | {kind=tape}End: c:ends | ~Output: gain*"
      " || Sound > Amplifier: drive! + tone* | Speaker: c:spin / turn* | Sway: sway* / srate | Hand: vsens rel / width | Tune: tune= fine="},
     {"carou", true,                                     // tools/native-lab/creative_carousel.py
      "Wheel > Turning: c:step / turn! + pins* gap | Feel: acc* loose / miss | Bow: rub* / press | Ring: c:tun / c:ord / strs* reach | Chord: c:src / c:root c:scale c:srcT | ~Output: gain*"
