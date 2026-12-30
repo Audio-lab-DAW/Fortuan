@@ -138,7 +138,7 @@ add_library(fn_core STATIC
   devices/family.cpp devices/drag.cpp devices/quick_add.cpp devices/sketch_picker.cpp  # task W2-A
   ctl/ump.cpp  # MIDI 2.0
   ctl/direct.cpp  # what is played, straight to the engine
-  perform/shapes.cpp perform/links.cpp  # Push live performer: shapes on the pads, which pad is which sound
+  ../perform/shapes.cpp ../perform/links.cpp  # Push live performer: shapes on the pads, which pad is which sound
   keyboard/quick_keys.cpp  # and the computer's keys
   devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/fx_pics10.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
   devices/fx_pics_abac.cpp devices/fx_pics_colib.cpp devices/fx_pics_bsig.cpp devices/fx_pics_pcard.cpp  # creative devices, group Time
@@ -322,6 +322,7 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fn_version.h.in" "${CMAKE_BINA
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fn_preview.h.in" "${CMAKE_BINARY_DIR}/gen/fn_preview.h" @ONLY)
 target_include_directories(fn_core PUBLIC "${CMAKE_BINARY_DIR}/gen")
 target_include_directories(fn_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(fn_core PRIVATE ..)  # perform/: the Push live performer, shared with the engine
 target_link_libraries(fn_core PUBLIC fn_skia fn_yoga fn_model)
 # task NGP clipfx: audio clip devices (render-once pipeline, gain line, Clip FX, Slice & Rearrange, Remove silence, Bounce)
 target_sources(fn_core PRIVATE clipfx/audio.cpp clipfx/settings.cpp clipfx/effects.cpp clipfx/pitch.cpp clipfx/slices.cpp
@@ -430,8 +431,8 @@ target_sources(fn_core PRIVATE tips/tips.cpp tips/stage.cpp tips/demo_song.cpp t
 target_sources(fn_core PRIVATE workshop/workshop.cpp)  # task NGP5: Workshop
 # app frame checks (settings, palette, start screen, updater, crash guard...); not in the browser build
 if(NOT EMSCRIPTEN)
-  add_executable(fortuan_native_perform_test tests/perform_test.cpp perform/shapes.cpp perform/links.cpp)  # Push live performer; needs nothing else
-  target_include_directories(fortuan_native_perform_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  add_executable(fortuan_native_perform_test tests/perform_test.cpp ../perform/shapes.cpp ../perform/links.cpp)  # Push live performer; needs nothing else
+  target_include_directories(fortuan_native_perform_test PRIVATE ..)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
   target_link_libraries(fortuan_native_frame_test PRIVATE fn_core)
   add_executable(fortuan_native_video_frames_test tests/video_frames_test.cpp)  # real films, made with ffmpeg
