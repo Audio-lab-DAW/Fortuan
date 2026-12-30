@@ -2221,7 +2221,7 @@ void DevicePanel::build() {
         } else {
           cr = dialsCol->add<View>();
           cr->row().wrap().gap(4);
-          if (fD.type == "eq") { dialsCol->alignItems(0); cr->width(fBig ? 215 : 264); }  // two short rows, clear of the corner's numbers
+          if (fD.type == "eq") { dialsCol->alignItems(0); cr->width(fBig ? 215 : 276); }  // two short rows, clear of the corner's numbers
         }
         for (auto& k : s.choices) {
           const ChoiceDef* ch = fD.choice(k);
