@@ -118,6 +118,12 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
   std::vector<std::vector<double>> on(vs.size());
   for (size_t j = 0; j < vs.size(); ++j) for (auto& e : vs[j].ev) on[j].push_back(e.at), all.push_back(e.at);
   std::sort(all.begin(), all.end());
+  // nobody plays along with what can't be heard: next to nothing against the loudest of its stem
+  std::map<int, float> loud;
+  for (auto& x : s.slices) loud[x.stem] = std::max(loud[x.stem], x.gain);
+  std::vector<std::vector<char>> heard(vs.size());
+  for (size_t j = 0; j < vs.size(); ++j)
+    for (auto& e : vs[j].ev) heard[j].push_back(std::any_of(e.slices.begin(), e.slices.end(), [&](int i) { return s.slices[(size_t)i].gain > .05f * loud[s.slices[(size_t)i].stem]; }));
 
   // the player's lateness: where the pads together agree best with the sounds (each pad with the one it fits best). A little
   // lateness is more likely than a lot: at a fast tempo the next sixteenth is only 90 ms away
@@ -156,7 +162,9 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
       int n = 0;
       for (double x : h) f += close(nearest(on[j], x - off, s.len));
       f /= (double)h.size();
-      for (double o : on[j])
+      for (size_t e = 0; e < on[j].size(); ++e) {
+        const double o = on[j][e];
+        if (!heard[j][e]) continue;
         for (double t = o + s.len * std::ceil((first - o) / s.len); t <= last; t += s.len) {
           const auto k = std::lower_bound(h.begin(), h.end(), t + off);
           double m = 1e9;
@@ -164,6 +172,7 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
           if (k != h.begin()) m = std::min(m, t + off - *std::prev(k));
           g += close(m); ++n;
         }
+      }
       if (n) g /= n;
       agree[i][j] = f + g > 1e-9 ? 2 * f * g / (f + g) : 0;
       worth[i][j] = agree[i][j] * std::log1p((double)h.size());
@@ -233,6 +242,7 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
       if (taken.empty()) continue;
       for (size_t e = 0; e < vs[j].ev.size(); ++e) {  // a moment nobody hit goes with the one before it
         auto k = std::upper_bound(taken.begin(), taken.end(), e, [](size_t a, auto& b) { return a < b.first; });
+        if (!heard[j][e] && (k == taken.begin() || std::prev(k)->first != e)) continue;  // but what can't be heard stays the song's
         const int who = k == taken.begin() ? taken.back().second : std::prev(k)->second;
         for (int i : vs[j].ev[e].slices) if (owner[(size_t)i] < 0) owner[(size_t)i] = who, mine[(size_t)who].push_back(s.slices[(size_t)i].id);
       }
@@ -327,7 +337,7 @@ Plays Table::hit(int pad, double beat, float you, float reach) {
       e->round = r;
       const double wait = std::max(0., -d) * std::clamp((double)you, 0., 1.);
       out.kind = Plays::Song;
-      out.room = d < 0 ? e->early : e->late;
+      out.room = std::min(e->early, e->late);  // the same both ways: else early hits count less than late ones, and the song drags
       out.sure = p.sure;
       out.place = (double)r * fLen + e->at;
       for (int i = 0; i < e->n && out.n < Plays::MAX; ++i) out.play[(size_t)out.n++] = {fRun[(size_t)(e->first + i)].slice, -1, wait + fRun[(size_t)(e->first + i)].after};

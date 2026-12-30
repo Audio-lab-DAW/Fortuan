@@ -716,7 +716,7 @@ int main(int argc, char** argv) {
     Fake fresh;
     fresh.engine = true;
     songPadsChecks(fresh, out, [](bool ok, const std::string& what) { check(ok, what); });
-    if (std::getenv("FN_PAD_SONG")) return gFail ? 1 : 0;
+    if (std::getenv("FN_PAD_SONG")) return gFails ? 1 : 0;
   }
 
   Fake model;

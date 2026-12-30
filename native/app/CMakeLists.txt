@@ -322,7 +322,7 @@ configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fn_version.h.in" "${CMAKE_BINA
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/fn_preview.h.in" "${CMAKE_BINARY_DIR}/gen/fn_preview.h" @ONLY)
 target_include_directories(fn_core PUBLIC "${CMAKE_BINARY_DIR}/gen")
 target_include_directories(fn_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_include_directories(fn_core PRIVATE ..)  # perform/: the Push live performer, shared with the engine
+target_include_directories(fn_core PUBLIC ..)  # perform/: the Push live performer, shared with the engine
 target_link_libraries(fn_core PUBLIC fn_skia fn_yoga fn_model)
 # task NGP clipfx: audio clip devices (render-once pipeline, gain line, Clip FX, Slice & Rearrange, Remove silence, Bounce)
 target_sources(fn_core PRIVATE clipfx/audio.cpp clipfx/settings.cpp clipfx/effects.cpp clipfx/pitch.cpp clipfx/slices.cpp

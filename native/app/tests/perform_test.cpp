@@ -639,10 +639,12 @@ static void unclear() {
   ok(set != nullptr, "the loop is made");
   if (!set) return;
   float x[64], y[64];
+  double speed = 145;
   auto play = [&](double secs, const std::function<int(double t, double dt, double beat)>& hand, double& most) {
     Stage st; st.start(set.get()); st.fader(1);
     most = 145;
     for (double t = 0; t < secs; t += 64 / 44100.) {
+      speed = st.bpm();
       for (int n = hand(t, 64 / 44100., st.beat()); n; n >>= 8) st.hit((n & 255) - 1, 0);
       std::fill(x, x + 64, 0.f); std::fill(y, y + 64, 0.f);
       st.render(x, y, 64);
@@ -654,6 +656,20 @@ static void unclear() {
   // the bass pad once a beat, on the beat, where the bass has no note: by a clock of its own
   end = play(40, [&](double t, double dt, double) { const double p = 60 / 145.; return std::floor((t + dt) / p) > std::floor(t / p) ? 10 : 0; }, most);
   ok(std::fabs(most - 145) < 6, "one unclear pad for 40 seconds: at most " + num(most) + ", ends at " + num(end));
+  // three minutes together: the hand has a clock of its own and follows what it hears, 0.5 ms behind; the bass pad's moments are not evenly far apart
+  for (unsigned seed = 0; seed < 4; ++seed) {
+    Rng g{std::mt19937(seed)};
+    double own = 60 / 145., next = .0005, at = 0, slip = 0;
+    end = play(180, [&](double t, double, double b) {
+      if (next + slip > t) return 0;
+      const int q = (int)std::lround(std::fmod(at, 1.) * 4), bar = (int)std::floor(at);
+      const double off = next - .0005 - (t + (at - b) * 60 / speed);
+      own -= .0125 * off; next += own * .25 - .075 * off; at += .25; slip = g.n(.008);
+      return q ? 10 : bar % 2 ? 2 : 1;
+    }, most);
+    if (std::fabs(end - 145) > std::fabs(worst - 145)) worst = end;
+  }
+  ok(std::fabs(worst - 145) < 3, "three minutes together, four hands: ends at " + num(worst));
   // a fill, then a hand that follows what it hears
   for (int per : {4, 8}) {
     worst = 145;

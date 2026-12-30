@@ -39,7 +39,7 @@ struct Plays {
   static constexpr int MAX = 32;
   enum Kind : uint8_t { Nothing, Song, Variation } kind = Nothing;
   int n = 0;
-  double room = 0;   // Song: beats to half way to the pad's next moment on that side; the nearer to it, the less the place says
+  double room = 0;   // Song: beats to half way to the nearest other moment of the pad; the nearer to it, the less the place says
   float sure = 0;    // Song: of the pad's link
   double place = 0;  // Song: the beat in the song that was meant, for the clock that follows the player (follow_you.h)
   std::array<Play, MAX> play;

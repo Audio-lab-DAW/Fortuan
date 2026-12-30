@@ -17,13 +17,13 @@ class FollowYou {
   static Fader joined(float f) { f = std::clamp(f, 0.f, 2.f); return {f, std::max(0.f, 1 - f)}; }
 
   void start(double beat, double bpm) {
-    fNominal = fRate = fSong = fSlow = bpm / 60;
+    fNominal = fHome = fRate = fSong = fSlow = bpm / 60;
     fAt = fPlayer = beat;
     fPp = 1e-3; fPr = sq(.04 * fNominal); fPpr = 0;
-    fLean = 0; fSince = 0; fRun = 0; fLast = false; fA = fB = 0; fSpare = 0;
+    fLean = 0; fSince = 0; fRun = 0; fLast = false; fA = fB = 0; fSpare = fMoves = 0;
   }
   // the song at another speed, by a knob: from here on this is its own speed
-  void speed(double bpm) { fNominal = std::clamp(bpm, 20., 400.) / 60; fRate = fSlow = fNominal; fPlayer = fAt; }
+  void speed(double bpm) { fNominal = std::clamp(bpm, 20., 400.) / 60; fHome = fRate = fSlow = fNominal; fPlayer = fAt; }
   void fader(float song) { fFollow = std::clamp(song, 0.f, 2.f); }
 
   // the song goes on by dt seconds
@@ -37,6 +37,11 @@ class FollowYou {
     const double qr = sq(.005 * fNominal) * dt, qp = sq(.002 * fNominal) * dt;
     fPp += 2 * fPpr * dt + fPr * dt * dt + qp; fPpr += fPr * dt; fPr += qr;
     fPr = std::min(fPr, sq(.15 * fNominal)); fPp = std::min(fPp, sq(.25));
+    // Two who follow each other drift, a little in every bar (a loose hand: from 145 to 155 in three minutes). So a small difference leaks
+    // away, back to the speed that was last meant; a clear one is meant, and becomes that speed.
+    if (std::fabs(fRate / fHome - 1) > kMeant) fMoves = 4;
+    if ((fMoves = std::max(0., fMoves - dt)) > 0) fHome += (fRate - fHome) * std::min(1., dt / .7);
+    else fRate += (fHome - fRate) * std::min(1., dt / kLeak);
     fSlow += (fRate - fSlow) * std::min(1., dt / 4);
 
     const double g = std::min(1.f, fFollow), more = std::max(0.f, fFollow - 1);
@@ -90,6 +95,7 @@ class FollowYou {
   static constexpr double kPull = 3;  // 1/s: how fast the song closes up
   static constexpr double kHabit = 4;  // s
   static constexpr double kTurn = .02;
+  static constexpr double kMeant = .03, kLeak = 10;
   static constexpr double kFill = .8;  // s
   static double sq(double x) { return x * x; }
   double noise() {  // about normal, the same each time
@@ -97,7 +103,7 @@ class FollowYou {
     for (int i = 0; i < 4; ++i) { fSeed ^= fSeed << 13; fSeed ^= fSeed >> 7; fSeed ^= fSeed << 17; s += (double)(fSeed >> 40) / (double)(1 << 24) - .5; }
     return s * 1.732;
   }
-  double fNominal = 2, fRate = 2, fSong = 2, fSlow = 2, fAt = 0, fPlayer = 0;
+  double fHome = 2, fMoves = 0, fNominal = 2, fRate = 2, fSong = 2, fSlow = 2, fAt = 0, fPlayer = 0;
   double fPp = 1e-3, fPr = 1e-3, fPpr = 0;  // how unsure place and speed are
   double fSpare = 0, fLean = 0, fSince = 0, fA = 0, fB = 0;
   int fRun = 0;

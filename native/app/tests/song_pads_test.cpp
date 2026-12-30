@@ -100,13 +100,19 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
     }
   std::sort(hand.begin(), hand.end());
   hand.erase(std::unique(hand.begin(), hand.end()), hand.end());
-  auto differ = [&](int from) {
-    int n = 0;
+  auto differ = [&](int from, bool say = false) {
+    int n = 0, a0 = -1, a1 = 0;
+    float most = 0;
     for (int i = from; i < std::min((int)L.size(), turn - 200); ++i) {
       float l = 0, r = 0;
       for (auto& x : a.stem) { l += x.l[(size_t)(a.pre + i)]; r += (x.r.empty() ? x.l : x.r)[(size_t)(a.pre + i)]; }
-      n += l != L[(size_t)i] || r != R[(size_t)i];
+      if (l == L[(size_t)i] && r == R[(size_t)i]) continue;
+      ++n; most = std::max({most, std::fabs(l - L[(size_t)i]), std::fabs(r - R[(size_t)i])});
+      if (say && (a0 < 0 || i > a1 + 100)) std::printf("     differs from beat %.4f\n", i / (a.rate * 60 / loop->song.bpm));
+      if (a0 < 0) a0 = i;
+      a1 = i;
     }
+    if (say && n) std::printf("     by at most %g, to beat %.4f\n", most, a1 / (a.rate * 60 / loop->song.bpm));
     return n;
   };
   press(p1::Play);
@@ -136,7 +142,7 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
   lights = 0;
   for (auto& x : m.sent) lights += x.b.size() == 16;
   const int beat = (int)(a.rate * 60 / loop->song.bpm);
-  check(differ(beat) == 0, "the same pads give the original back (" + std::to_string(differ(beat)) + " samples differ)");
+  check(differ(beat, true) == 0, "the same pads give the original back (" + std::to_string(differ(beat)) + " samples differ)");
   std::printf("     lights sent while playing: %d a second\n", (int)std::lround(lights / (turn / a.rate)));
   int free = -1;
   for (auto& x : s.deck().learned().shapes) for (auto* v : {&x.holes, &x.around}) for (int i : *v) if (free < 0) free = i;
