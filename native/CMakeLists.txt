@@ -398,9 +398,9 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
 
   # task NL5: a test instrument that only sounds when the host gives its controller the processor's state and delivers
   # the controller's messages from a loader thread (as we suspect Phase Plant and Pigments need). Built only for the tests.
+  add_subdirectory(testapp/claptest)
   if(AL_SDK_EXAMPLES)
     add_subdirectory(testapp/strictsynth)
-    add_subdirectory(testapp/claptest)
     add_subdirectory(testapp/lv2test)
     add_subdirectory(testapp/badtest)
     add_subdirectory(testapp/apartcheck)

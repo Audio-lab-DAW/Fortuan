@@ -844,11 +844,11 @@ void pluginsAlone(const std::vector<std::string>& files) {
     (void)files;
 #endif
 }
-bool pluginProcess(unsigned long pid) {
+std::vector<unsigned long> pluginProcesses() {
 #ifdef AL_WITH_VST3
-    return apartHas(pid);
+    return apartPids();
 #else
-    (void)pid; return false;
+    return {};
 #endif
 }
 void pluginsOff(bool off) {

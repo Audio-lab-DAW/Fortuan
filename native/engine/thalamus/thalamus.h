@@ -85,7 +85,7 @@ void pluginsOff(bool off);
 // Each maker's plug-ins in a process of their own, so that one that crashes does not end the app (plug/apart.h). For plug-ins loaded from now on.
 void pluginsApart(bool on);
 void pluginsAlone(const std::vector<std::string>& files);   // "path|uid" of the ones that end often: each in a process of its own
-bool pluginProcess(unsigned long pid);   // is it one of those processes (the app counts as in front while a plug-in's window is)
+std::vector<unsigned long> pluginProcesses();   // their pids: the app counts as in front while a plug-in's window is
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line
 bool command(const std::string& line);   // one protocol line; false after "quit" (then call shutdown)
 bool pingLine(const std::string& line);  // any thread, never waits on a command: answers a {"cmd":"ping"} line; false if not one

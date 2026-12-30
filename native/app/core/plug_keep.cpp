@@ -350,7 +350,11 @@ void AppCore::settlePlugs() {
 // The picture in the device is the door: a click opens the window, the next one closes it. On the track that is shown the
 // windows of its plug-ins open by themselves; one that was closed by hand stays closed (the song keeps that), and the
 // windows go away with their track and are back with it.
-bool AppCore::pluginProcess(unsigned long pid) const { return pid && fPlug && fPlug->engine().pluginProcess(pid); }
+bool AppCore::pluginProcess(unsigned long pid) const {
+  if (!pid || !fPlug) return false;
+  const auto all = fPlug->engine().pluginProcesses();
+  return std::find(all.begin(), all.end(), pid) != all.end();
+}
 
 ui::View* AppCore::plugWindowOf(const std::string& key) const {
   for (ui::View* l : fUi.layers())

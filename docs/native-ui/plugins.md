@@ -234,13 +234,27 @@ folder, the code, else the words of the name. The search finds the shown and the
 - Settings > Plug-ins: `plugins.presets`, `plugins.tidyPresets`, and the card with the count and "Read again".
 - Cost: 50,000 presets take about 10 ms for a letter in the search; nothing runs once all are read.
 
-## Kept apart (Linux; engine/plug/apart.*)
-Setting `plugins.apart`. Each maker's plug-ins run in one process of their own: this same program started with
-`--al-plug-host`. The app holds a stand-in (`PluginInstance`): calls over a socket, sound through shared memory, one round trip a
-block, the plug-in's own X11 window inside the app's. A process that ends or hangs says `{"ev":"plug","k":"crash"}`; its
-plug-ins are loaded again in place with the settings last read (`vst3Revive`) while the song plays ("back"). One that ends again
-soon stays silent until somebody asks for it ("gone"). ARA plug-ins stay inside, because they share memory by design.
-What it costs on the 2017 MacBook Pro is not measured yet.
+## Kept apart (engine/plug/apart.*, apart_sys.h)
+Setting `plugins.apart` (Mac, Windows, Linux; on). Each maker's plug-ins run in one process of their own: this same program
+started with `--al-plug-host`. The app holds a stand-in (`PluginInstance`): calls over a socket, sound through shared memory, one
+round trip a block, so no delay is added. ARA plug-ins stay inside: they share memory with the app by design.
+- **Windows.** Linux: the plug-in's X11 window is put into the app's. Mac, Windows: a panel of the process's own lies over the
+  frame's hole (`win...()` in apart.h goes to whichever process holds the plug-in). While such a process is in front the app
+  counts as shown (`pluginProcesses`, `frontMoved` in main_mac.mm and main_win.cpp). Command shortcuts go to the app's menu.
+- **It ends or hangs** (3 s without an answer to a block): `{"ev":"plug","k":"crash"}`, then its plug-ins are loaded again in
+  place with the settings last read while the song plays (`vst3Revive`): "back". One that ends again within 30 s stays off:
+  "gone", until `plugrenew`; a change of the song does not load it. So does one that ends while it loads. `mine`: a thread was
+  inside this plug-in when the process ended; the maker's other plug-ins come back each time and are not counted.
+- **What is seen** (devices/plug_down.*): `PlugCover` over the device's body and in the window's frame, which stays where it is
+  and gets its view again when the plug-in is back. "Load Again" while it is off.
+- **Remembered:** `<settings>/plug-stops.json`, path|uid and when, 30 days. From 3 stops on (`PluginHost::kOften`) a plug-in gets
+  a process of its own (`apartAlone`), from its next load. The plug-ins window says how often each stopped.
+- **Broken sound:** a block that is not a number or louder than 80 dB over full scale is dropped (`plugSane`), inside or apart.
+- **Cost**, Mac mini (30 Dec 2026), microseconds per plug-in and block of 128: 1 plug-in 21 (inside 3), 8 of one maker 4.5 (1.1), 32 of
+  four makers 10 (0.7), which is 12 % of the time a block has. A process's threads look out up to 40 us for the next block
+  before they sleep, only where that has paid off. The 2017 MacBook Pro is not measured.
+- **Checked** by `.github/workflows/plugins-apart.yml` on all three systems (`al-apart-check` with the plug-in that misbehaves,
+  `testapp/badtest`: crash, hang, bad sound, on the audio and the main thread, while loading), times in its artifact.
 
 ## Recordings that stand in (song/standby.*, rest/standby.*, engine/mix/stand_in.h)
 Setting `plugins.standby`. While nothing plays, every track with a plug-in is rendered into the song's file
@@ -249,8 +263,8 @@ plug-in is not on this computer, and on Fortuan OS from the moment one fails unt
 notes played by hand have no recording. Groups, returns and the master have none.
 
 ## Checks
-- `build/fortuan_native_play_test --plugins-apart build/VST3/Release` (Linux): the same sound as inside, a killed process, back,
-  gone, and the recording that takes over. `build/fortuan_native_standby_test --out DIR --plugins FOLDER`, then `--again`: a
+- `build/fortuan_native_play_test --plugins-apart FOLDER` (one instrument): the same sound as inside, a killed process, back,
+  gone, loaded by hand, and the recording that takes over. `build/fortuan_native_standby_test --out DIR --plugins FOLDER`, then `--again`: a
   recording is made, saved, and heard where the plug-in is missing.
 - `build/fortuan_native_plug_pics_test --out DIR`: pretend plug-ins with every kind of picture, drawn to `plug-pics.png`;
   the kinds of 50 names, every mark, the logos from a pretend web, and a browser's worth of logo tiles in `plug-logos.png`.

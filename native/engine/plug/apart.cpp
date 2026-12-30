@@ -608,10 +608,10 @@ bool apartChild(int argc, char** argv, int& code) {
 bool apartSaysHand(const std::string& key) { if (gChild) gChild->say(opWinHand, 0, Out().s(key)); return gChild; }
 bool apartSaysDrag(const std::string& key, double dx, double dy, bool end) { if (gChild) gChild->say(opWinDrag, 0, Out().s(key).v(dx).v(dy).v(end)); return gChild; }
 
-bool apartHas(unsigned long pid) {
-    std::lock_guard<std::mutex> g(gProcM);
-    for (auto& kv : gProcs) if (auto p = kv.second.lock(); p && !p->dead.load() && (unsigned long)p->kid.pid == pid) return true;
-    return false;
+std::vector<unsigned long> apartPids() {
+    std::lock_guard<std::mutex> g(gProcM); std::vector<unsigned long> v;
+    for (auto& kv : gProcs) if (auto p = kv.second.lock(); p && !p->dead.load()) v.push_back((unsigned long)p->kid.pid);
+    return v;
 }
 
 std::string apartJson() {

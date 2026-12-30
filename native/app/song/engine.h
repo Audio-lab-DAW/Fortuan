@@ -237,7 +237,7 @@ class Engine {
   virtual PresetNames presetNames() const { return {}; }
   virtual void setPluginsApart(bool) {}                 // each maker's plug-ins in a process of their own (engine/plug/apart.h)
   virtual void setPluginsAlone(const std::vector<std::string>&) {}  // "path|uid" of the ones that stop often: each in one of its own
-  virtual bool pluginProcess(unsigned long) const { return false; }  // is it one of those processes
+  virtual std::vector<unsigned long> pluginProcesses() const { return {}; }  // the pids of those processes
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
   // Clip launching (the 'clips' command, switched on the frame, no reload): a track's clips replaced by nodeJson

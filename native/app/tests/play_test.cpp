@@ -4,10 +4,10 @@
 //   fortuan_native_play_test --ara <folder with an ARA VST3>        (task ARA: the app's ARA host with the real engine;
 //                            then --ara-again <folder>: the saved song in a new run)
 //   fortuan_native_play_test --plugins <folder with VST3 bundles>   (task NUI13: scan, load one, its parameters/presets)
-//   fortuan_native_play_test --plugins-apart <folder with an instrument>   (Linux: kept apart, a crash, the recording that takes over)
+//   fortuan_native_play_test --plugins-apart <folder with an instrument>   (kept apart, a crash, the recording that takes over)
 // Loads the song's scene into the in-process engine (null device on Linux CI), plays, and checks that the playhead
 // moves at the song's tempo and that meters come for the song's tracks. Prints one JSON line; exit 0 = all held.
-#ifdef __linux__
+#ifndef _WIN32
 #include <signal.h>
 #include <unistd.h>
 #endif
@@ -245,8 +245,7 @@ int pluginsCheck(const char* argv0, const std::string& folder) {
   return why.empty() ? 0 : 1;
 }
 
-#ifdef __linux__
-// Plug-ins kept apart (Linux, docs/native-ui/plugins.md): the same sound as inside, a crash that takes nothing with it, and the
+// Plug-ins kept apart (docs/native-ui/plugins.md): the same sound as inside, a crash that takes nothing with it, and the
 // recording that takes over. The folder: an instrument that sounds (al-strict-synth).
 int pluginsApart(const char* argv0, const std::string& folder) {
   using namespace fn::plug;
@@ -275,18 +274,7 @@ int pluginsApart(const char* argv0, const std::string& folder) {
   for (auto& p : h.list().plugins) if (p.inst && !f) f = &p;
   need(f, "an instrument is found " + err);
   if (!f) return 1;
-  auto children = [] {  // this program's own helpers that hold plug-ins
-    std::vector<int> v;
-    for (auto& d : std::filesystem::directory_iterator("/proc")) {
-      const int pid = std::atoi(d.path().filename().c_str());
-      if (pid <= 0) continue;
-      std::ifstream c(d.path() / "cmdline", std::ios::binary), st(d.path() / "stat");
-      std::string cmd((std::istreambuf_iterator<char>(c)), {}), s((std::istreambuf_iterator<char>(st)), {});
-      const size_t at = s.rfind(')');
-      if (cmd.find("--al-plug-host") != std::string::npos && at != std::string::npos && std::atoi(s.c_str() + at + 4) == (int)getpid()) v.push_back(pid);
-    }
-    return v;
-  };
+  auto children = [&] { return e->pluginProcesses(); };
   const std::string dir = (std::filesystem::temp_directory_path() / "fn-apart").string();
   std::filesystem::create_directories(dir);
   std::string key = "k1";
@@ -354,7 +342,14 @@ int pluginsApart(const char* argv0, const std::string& folder) {
   e->play(0);
   turn(1.5, nullptr);
   need(top > 0.01f, "it plays (" + std::to_string(top) + ")");
-  auto crash = [&] { told.clear(); for (int p : children()) kill(p, SIGKILL); };
+  auto crash = [&] { told.clear(); for (unsigned long p : children()) {
+#ifdef _WIN32
+      std::system(("taskkill /F /PID " + std::to_string(p) + " > NUL").c_str());
+#else
+      kill((pid_t)p, SIGKILL);
+#endif
+    }
+  };
   crash();
   need(turn(3, [&] { return !told.empty(); }) && told[0] == "k1 crash", "a crash is told");
   need(e->playing(), "the song plays on");
@@ -366,6 +361,15 @@ int pluginsApart(const char* argv0, const std::string& folder) {
   turn(0.6, nullptr);
   turn(0.6, nullptr);
   need(top < 0.001f && e->playing(), "it is silent then, the song still plays");
+  need(h.down("k1").state == fn::dev::PlugDown::Off && h.stops(f->path, f->uid) == 2, "it counts as off, and its two stops are remembered");
+  load(song(""));
+  need(children().empty() && h.down("k1").state == fn::dev::PlugDown::Off, "a change of the song does not load it again");
+  told.clear();
+  h.again("k1");
+  need(turn(10, [&] { return !told.empty(); }) && told.back() == "k1 back" && children().size() == 1, "a hand does");
+  e->play(0);
+  turn(1.2, nullptr);
+  need(top > 0.01f && h.down("k1").state == fn::dev::PlugDown::Fine, "and it sounds again (" + std::to_string(top) + ")");
   e->stop();
   key = "k2";  // another plug-in than the one that stays away
   load(song(dir + "/inside.wav"));
@@ -382,7 +386,6 @@ int pluginsApart(const char* argv0, const std::string& folder) {
   std::printf("{\"ok\":%s,\"why\":\"%s\"}\n", why.empty() ? "true" : "false", why.c_str());
   return why.empty() ? 0 : 1;
 }
-#endif
 
 // a lane on a plug-in's own level, for every synth and effect of a folder that has one: at 0 it is quieter than at 1, both ways
 int pluginLanes(const char* argv0, const std::string& folder) {
@@ -760,9 +763,7 @@ int main(int argc, char** argv) {
   }
   if (argc > 2 && std::string(argv[1]) == "--plugin-lanes") return pluginLanes(argv[0], argv[2]);
   if (argc > 2 && (std::string(argv[1]) == "--ara" || std::string(argv[1]) == "--ara-again")) return araCheck(argv[0], argv[2], std::string(argv[1]) == "--ara-again");
-#ifdef __linux__
   if (argc > 2 && std::string(argv[1]) == "--plugins-apart") return pluginsApart(argv[0], argv[2]);
-#endif
   if (argc > 2 && std::string(argv[1]) == "--plugins") return pluginsCheck(argv[0], argv[2]);
   if (argc > 1 && std::string(argv[1]) == "--reductions") return reductionsCheck();
   if (argc < 2) { std::fprintf(stderr, "usage: fortuan_native_play_test <song> [seconds]\n"); return 2; }

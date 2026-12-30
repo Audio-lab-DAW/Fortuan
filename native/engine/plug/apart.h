@@ -25,7 +25,7 @@ void apartAlone(std::set<std::string> files);   // "path|uid" of the ones that e
 std::unique_ptr<PluginInstance> apartCreate(const PluginInfo& info, const std::string& maker, std::string& err);
 bool apartChild(int argc, char** argv, int& code);   // first thing in main()
 std::string apartJson();     // [{"maker":..,"pid":..,"plugins":..}]: the processes that run now
-bool apartHas(unsigned long pid);   // one of those processes: the app counts as in front while one of its plug-ins is
+std::vector<unsigned long> apartPids();   // of those processes: the app counts as in front while one of them is
 
 // The plug-ins' windows, wherever they are: plug_ui.h's calls of the same name, for a plug-in in the app and for one apart
 bool winOpen(const std::string& key, const std::string& title, std::shared_ptr<PluginInstance> p, std::function<void()> onClosed,
