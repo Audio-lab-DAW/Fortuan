@@ -351,6 +351,13 @@ void installC(AppCore& app, Reg& C) {
       openOtherApp(*ap, paths[0]);
     });
   });
+  C("file.importBitwig", "Open Bitwig Studio project…", "File", "bitwig studio project bwproject import open other app daw", [ap] {
+    ap->host().openFileDialog([ap](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      if (imports::foreignApp(paths[0]) != "Bitwig Studio") { ap->ui().notify("Not a Bitwig Studio project (.bwproject)", 2); return; }
+      openOtherApp(*ap, paths[0]);
+    });
+  });
   C("file.bundle", "Send bundle and notes per bar", "File", "bundle send share notes bar collaborate", [ap] {
     if (!songOf(*ap)) return needSong(*ap);
     fillBundle(*ap, openSheet(*ap, "bundle", std::make_unique<Sheet>("Bundle and notes per bar", 480)));

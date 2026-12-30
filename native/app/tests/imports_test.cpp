@@ -18,6 +18,8 @@
 #include "json.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "../../dsp/al_fade.h"
+#include "../../dsp/al_mix.h"
 #include "tests/als_fixture.h"
 #include "zip.h"
 
@@ -188,6 +190,31 @@ int ownSet(const fs::path& out) {
   return 0;
 }
 
+// a small project saved by Bitwig Studio 6 (tests/data): five tracks, notes, two recordings that are not beside it
+int bitwigProject() {
+  const std::string file = (fs::u8path(FN_SOURCE_DIR) / "tests/data/truth.bwproject").string();
+  check(imports::isForeign(file) && imports::foreignApp(file) == "Bitwig Studio", "a .bwproject is a project of Bitwig Studio");
+  imports::Project p;
+  std::string err;
+  check(imports::readForeign(file, p, err), "it reads" + (err.empty() ? "" : ": " + err));
+  size_t clips = 0, notes = 0, autos = 0;
+  for (auto& t : p.tracks) { clips += t.clips.size(); autos += t.autos.size(); for (auto& c : t.clips) notes += c.notes.size(); }
+  check(p.tracks.size() == 5 && clips == 8 && notes == 17 && autos == 1, "5 tracks, 8 clips, 17 notes, 1 automation lane: " + std::to_string(p.tracks.size()) + ", " + std::to_string(clips) + ", " + std::to_string(notes) + ", " + std::to_string(autos));
+  check(p.panLaw == 1 && p.sameLevel, "it pans as Bitwig does, and is as loud");
+  imports::Built b;
+  check(imports::build(p, b, err) && b.song.get("panLaw").isArr(), "and a song is made from it");
+  return 0;
+}
+
+// what was measured from the exports of Ableton Live
+void measured() {
+  check(nearly(al::FadeS(0.5, 0.0).at(0.5f), 0.1651, 2e-4) && nearly(al::FadeS(-0.9, 0.8).at(0.25f), 0.869, 3e-4), "a fade of Live, moved and bent");
+  al::PanLaw law;
+  law.kind = al::PanLaw::Power;
+  law.k = std::sqrt(2.0);
+  check(nearly(law.at(0.25), 1.17588, 1e-4) && nearly(law.at(-0.25), 0.78569, 1e-4) && nearly(law.at(0), 1, 1e-9), "Live's pan: 3 dB up at a side");
+}
+
 // a song as a WAV file of 32 bit numbers, as its export makes it
 bool renderTo(song::Song& T, const fs::path& to, double beats, double rate) {
   song::useThalamus();
@@ -199,6 +226,23 @@ bool renderTo(song::Song& T, const fs::path& to, double beats, double rate) {
   std::string err;
   T.writeAudio(dir + "/sounds", err);
   j.scene = T.sceneJson(rate, dir + "/sounds");
+  // warped recordings are made first, as the app makes them
+  std::error_code ec;
+  fs::create_directories(dir + "/warp", ec);
+  bool warped = false;
+  for (const song::Track& t : T.tracks)
+    for (const song::Clip& c : t.clips) {
+      std::string key;
+      if (T.warpJob(c, dir + "/sounds", "", key).empty()) continue;
+      const std::string wav = dir + "/warp/" + song::Song::warpName(key) + ".wav", raw = wav + ".raw";
+      const auto au = T.audio.find(c.buf);
+      const int sr = au != T.audio.end() ? (int)std::lround(au->second.sr) : 48000;
+      if (e->runJob(T.warpJob(c, dir + "/sounds", raw, key)).find("\"ok\":true") == std::string::npos ||
+          !song::Song::warpRawToWav(raw, wav, std::strtod(key.c_str() + key.rfind(',') + 1, nullptr), sr)) { std::printf("     a warped sound was not made\n"); continue; }
+      T.warpWav[c.id] = wav;
+      warped = true;
+    }
+  if (warped) j.scene = T.sceneJson(rate, dir + "/sounds");
   std::ofstream(dir + "/scene.json") << j.scene;
   j.autoList = T.autoListJson();
   j.out = to.string();
@@ -253,7 +297,8 @@ int main(int argc, char** argv) {
   }
   if (!sets.empty()) return manySets(sets, save, beats, rate);
   fs::create_directories(out);
-  const int r = ownSet(out);
+  const int r = ownSet(out) + bitwigProject();
+  measured();
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return r || gFails ? 1 : 0;
 }

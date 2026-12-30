@@ -678,6 +678,7 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_imports_test tests/imports_test.cpp)
   if(FN_ENGINE)  # --render: the songs of other apps as sound, to compare with what those apps export
     target_link_libraries(fortuan_native_imports_test PRIVATE fn_engine_check)
+  target_compile_definitions(fortuan_native_imports_test PRIVATE FN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_include_directories(fortuan_native_imports_test PRIVATE ../engine/thalamus)
   else()
     target_link_libraries(fortuan_native_imports_test PRIVATE fn_core)

@@ -33,6 +33,7 @@ each device came, or check the result **by ear against the other program**. Thos
 
 ```
  .als ──► reader (als_read) ──► neutral project (foreign.h) ──► device rules (translate) ──► builder (build) ──► song
+ .bwproject ─► (bitwig_read) ─┤
  .dawproject ► (daw_read) ──┤                                                                └──► report
  .flp ──► reader (later)   ──┘
 ```
@@ -72,8 +73,30 @@ each device came, or check the result **by ear against the other program**. Thos
 
 ### Not carried yet (the report says so each time)
 
-Clip envelopes, note chance, MPE, take lanes, VST2 plug-ins, parallel rack chains, effects inside Drum Rack pads, Live's synths as their own sound, sidechain
+Clip envelopes, note chance, MPE, take lanes, VST2 plug-ins without a VST3 of the same maker installed, parallel rack chains, effects inside Drum Rack pads, Live's synths as their own sound, sidechain
 routing, input routing, Max for Live devices.
+
+## Bitwig Studio (30 Dec 2026)
+
+`bitwig_read.*` reads a `.bwproject` itself (File > Import > Bitwig Studio Project…, dropped, or from the Files tab): tracks and
+groups, notes, recordings with their warp markers, the launcher, automation with its curves and automation clips, tempo, markers,
+plug-ins (VST3, CLAP, and a VST2 whose VST3 is installed) with their settings. The file is a tree of numbered objects; what each
+number means was found by saving small projects and comparing. Tested against Bitwig's own DAWproject of the same song.
+
+## The mixer a song was made in (30 Dec 2026)
+
+The same song was exported from each program and from Fortuan, 32 bit float, and the two files subtracted. What differed was measured
+and copied, so an imported song keeps the sound of its own mixer (song key `panLaw`, clip keys `fis` / `fos` with numbers):
+
+| | Pan | Between two dots of volume | Fades | Clip edges |
+| --- | --- | --- | --- | --- |
+| Ableton Live | sine, 3 dB up at a side | 40 dB along the dial, below -18 dB a curve; Bezier curves | cubic S with skew and slope | 4 ms in and out, crossed where two clips touch |
+| Bitwig Studio | balance, 1.64 at a side | straight on the cube root of the level | S (sine) | none |
+
+The song is as loud as there: the room Settings leaves above (6 dB) comes back at the Master.
+Left over against the program's own export: pan, level and sends below -60 dB, fades below -110 dB (Live). Not the same: Bitwig
+glides its automation about 33 ms behind, and each program stretches recordings in its own way.
+`fortuan_native_imports_test --sets <folder> --save <folder> --render <beats> --rate <hz>` renders every project of a folder for this.
 
 ## DAWproject (27 Dec 2026)
 
