@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds the two framework maps from map.json: map.html (the owner's, with plans and open work) and
-about.html (the simple one: built things only). Usage: python3 build.py [out folder]"""
+about.html (the simple one: what is built, and what is coming marked Soon). Usage: python3 build.py [out folder]"""
 import datetime, json, pathlib, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
