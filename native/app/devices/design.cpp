@@ -208,7 +208,7 @@ const Line kLines[] = {
     {"nvel", false,
      "Curve: drive! + rnd | In: lo [] hi | Out: olo [] ohi | Outside: c:mode"},
     {"nfilt", false,
-     "Keys: lo* [] hi* | Velocity: vlo [] vhi | Keep: c:mode"},
+     "Notes: c:scale / c:root | Keys: lo* [] hi* | Velocity: vlo [] vhi | Action: c:mode / c:out"},
     {"nstrum", false,
      "Order: c:dir | Strum: c:sync / ms! + tilt* | Detail: grace="},
     {"nlen", false,

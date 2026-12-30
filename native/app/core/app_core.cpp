@@ -232,7 +232,7 @@ bool usesProjectKey(const song::Song& s) {
     for (size_t k = 0; k < M.size(); ++k) if (M.at(k).get("type").str() == "tide" && M.at(k).get("p").get("key").isBool() && M.at(k).get("p").get("key").boolean()) return true; else if (song::modKeyed(M.at(k)) == 1) return true;
     fm::Value F = T.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k) {
-      if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand" || ty == "nseq") && F.at(k).get("p").get("scale").str() == "project") return true;
+      if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand" || ty == "nseq" || ty == "nfilt") && F.at(k).get("p").get("scale").str() == "project") return true;
       if (keystoneInKey(F.at(k)) || bodyInKey(F.at(k).get("type").str(), F.at(k).get("p"))) return true;
     }
   }
