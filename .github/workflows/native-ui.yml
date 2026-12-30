@@ -866,7 +866,7 @@ jobs:
     # SAFETY: the Mac mini only for this repository, its owner, never a pull request (as in native-app.yml)
     if: github.event_name != 'workflow_dispatch' || (inputs.machine != 'own' && inputs.machine != 'own-quiet') || (inputs.machine == 'own' && github.repository_owner_id == '360039460' && github.repository_id == '1468147080')
     runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'own') && fromJSON('["self-hosted","macOS","ARM64"]') || (github.event_name == 'workflow_dispatch' && inputs.machine == 'intel') && 'macos-15-intel' || 'macos-15' }}
-    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && (inputs.machine == 'intel' || inputs.machine == 'own')) && 240 || 75 }}   # the Mac mini builds with two jobs only
+    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'intel') && 130 || 75 }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
@@ -1011,7 +1011,7 @@ jobs:
   mac-quiet:
     if: github.event_name == 'workflow_dispatch' && inputs.machine == 'own-quiet' && github.repository_owner_id == '360039460' && github.repository_id == '1468147080'
     runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 150
+    timeout-minutes: 45
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
@@ -1027,7 +1027,7 @@ jobs:
           df -m . | tail -1
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           FN_ARCHS=arm64 VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" nice -n 10 bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
-          nice -n 19 taskpolicy -b cmake --build build-arm64 -j 2 --target alvst3 > alvst3.txt 2>&1 || { grep -E 'error|Undefined|ld:' alvst3.txt | head -40; exit 1; }
+          nice -n 10 cmake --build build-arm64 --target alvst3 > alvst3.txt 2>&1 || { grep -E 'error|Undefined|ld:' alvst3.txt | head -40; exit 1; }
           df -m . | tail -1
       - name: Checks without a window and without sound
         run: |

@@ -4,17 +4,11 @@
 #   tools/native-app/build_mac.sh <skia cache dir> <out dir>
 # Leaves build-arm64/ and build-x64/ (the one of this machine's kind with the test programs of native-ui.yml's mac job: add a new one to TESTS) and <out>/Fortuan Native.app (ad hoc signed).
 set -euo pipefail
-# Ilja's own Mac mini (the self-hosted runner) is worked on while it builds: lowest priority and two jobs, never every core.
-# It froze under a build with one job per core on 30 Dec 2026. FN_JOBS=n sets another number.
-if [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ] && [ -z "${FN_GENTLE:-}" ]; then
-  export FN_GENTLE=1 FN_JOBS="${FN_JOBS:-2}" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
-  exec nice -n 19 taskpolicy -b bash "$0" "$@"
-fi
 CACHE="$1"; OUT="$2"
 HERE="$(cd "$(dirname "$0")/../.." && pwd)"
 TESTS="headless arrange_test plugins_test mixer_test pianoroll_test files_test play_test update_test crash_test"  # only what the Mac job runs: every program is big, and Linux and Windows build them all
 HOST=$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64)   # the test programs are built for the machine they run on
-J=${FN_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}
+J=${FN_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}   # FN_JOBS: set by the Mac mini's gate (tools/mac-gate)
 for A in ${FN_ARCHS:-arm64 x64}; do
   SK=$("$HERE/tools/native-app/fetch_skia.sh" "macos-Release-$A" "$CACHE")
   ARCH=$([ "$A" = x64 ] && echo x86_64 || echo arm64)
