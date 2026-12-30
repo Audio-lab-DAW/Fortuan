@@ -15,7 +15,7 @@ The mode is called Live, its colour is the theme's red. Code: `arrange/live_sign
   (bars, in the last bar beats), "ready". `liveTitle()` gives the piece for any other window's title.
 - **Switching on**: the big word (1.1 s), the edge that draws in (0.65 s) and the sign that drops in (0.45 s) start together. With Fewer animations
   everything is there at once, without the word.
-- **Grid lines** (Ilja, 30 Dec 2026): clear while Live is on. Beats clear, bars stronger, four-bar lines strongest and 2 px (`songGridStage`, song_grid.cpp).
+- **Grid lines** (Ilja, 30 Dec 2026): while Live is on, bars only and clear, no beats; four-bar lines strongest and 2 px (`songGridStage`, song_grid.cpp).
 - **The look**: black (the theme Stage, `AppFrame::partsLive`; a theme picked by hand while Live is on shows until Live goes off), larger parts
   (row 58 points high instead of 44) and the building tools a step back: the buttons over the tracks and those of the top row at 55 %, the whole
   row back at full strength under the pointer. Devices, macros, the Mixer and the transport bar stay as they are, and everything keeps working.
@@ -45,7 +45,7 @@ Each group is a switch under How Live shows and in Live's menu. All are on as st
 | `live.ground` | dark mode's ground: black, near black, dark grey as standard (BG2) |
 | `live.countdown` | one very large number of bars at the top left, "bars, then Drop" (CD1) |
 | `live.partSigns` | the waiting part is hollow with a number that counts down (WP2), its mark in the ruler blinks (NX1), the others step back (OP1) |
-| `live.clips` | stronger clip colours (CL1), bar lines only (GR2), the playing bar lighter (PB1), silent clips far back (OT2), "Muted" on muted clips (MU2) |
+| `live.clips` | stronger clip colours (CL1), the playing bar lighter (PB1), silent clips far back (OT2), "Muted" on muted clips (MU2) |
 | `live.tracks` | name, large M and S, wide level (HD1, ME2), too loud (CP1), recording red (RC2), thick selection (SE1), more space (LN2), gold frame and lock on a held track (HE5), master bars with a dB scale and LUFS (MX5) |
 | `live.lines` | thick automation with dots and the value now (AL2) |
 | `live.dials` | the Stage window's dials thicker, numbers larger (MC1) |

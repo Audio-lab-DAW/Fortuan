@@ -453,7 +453,6 @@ void ArrangeScreen::stageLookTo() {
   if (window()) window()->bigNotes = on && l.warn;
   if (was && rec == fStageRec) return;
   stageLook = to;
-  songGridBars = to.clips;
   fStageRec = rec;
   if (fSong) updateRows();  // the Master row is taller on stage (MX5)
   if (fHeaders) { fHeaders->placeMeters(); fHeaders->invalidate(); }

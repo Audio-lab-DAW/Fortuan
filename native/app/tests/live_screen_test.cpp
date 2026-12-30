@@ -17,6 +17,7 @@
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
 #include "frame/settings.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -346,6 +347,16 @@ int main(int argc, char** argv) {
     check(!E->wordShows() && E->drawn() == 1, "a second later the word is gone and the edge stands");
     check(a.app->ui().theme().id == a.app->frame().stageTheme(), "Live shows in its stage colours");
     check(ui::songGridStage, "the grid lines are clear");
+    {  // 40 points a beat: the second beat has no line, the second bar has a clear one
+      auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(400, 1));
+      s->getCanvas()->clear(SK_ColorBLACK);
+      ui::paintSongGrid(s->getCanvas(), nullptr, 0, 40, 0, 10, 0, 1, 1);
+      SkBitmap b;
+      b.allocPixels(s->imageInfo());
+      s->readPixels(b, 0, 0);
+      check(b.getColor(40, 0) == b.getColor(39, 0), "on stage: no line on a beat");
+      check(SkColorGetR(b.getColor(160, 0)) > SkColorGetR(b.getColor(159, 0)) + 60, "on stage: a clear line on a bar");
+    }
     check(!Q->lit() && A->liveSays() == "ready", "the song stands: a hollow sign, \"ready\"");
     check(std::fabs(Q->winRect().left() + Q->plate().centerX() - a.W / 2.f) < 2, "the sign stands in the middle of the top row");
     a.png("signs-ready.png");
