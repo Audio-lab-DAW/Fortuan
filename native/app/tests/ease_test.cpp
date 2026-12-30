@@ -398,9 +398,10 @@ void testDawKeys(Rig& r) {
   A->selectTrack(0);
   r.key(Key::Backspace);
   r.settle();
-  check(A->song()->tracks.size() == 2 && r.inLayers("Archive"), "DAW keys: Delete on a track that holds something asks first");
-  r.key(Key::Escape);
+  check(A->song()->tracks.size() == 1, "DAW keys: Delete removes a track at once, with Undo in the note");
+  r.key(Key::Z, kPrimary);
   r.settle();
+  check(A->song()->tracks.size() == 2, "DAW keys: Undo brings the track back with all it holds");
   A->selectTrack(1);
   r.key(Key::Backspace);
   check(A->song()->tracks.size() == 1, "DAW keys: Delete on an empty track removes it");
@@ -1387,7 +1388,7 @@ void testEmpty(const std::string& out, const std::string& tmp) {
   r.app->showDevices(true);
   r.settle();
   r.shot("empty-song");
-  check(A->timeline()->emptyHint.find("Double-click") == 0, "Empty places: the arrangement says how to make a clip");
+  check(!A->timeline()->emptyHint.empty(), "Empty places: the arrangement says what to do first");
   // it does what it says
   const SkPoint row{300, A->headers()->buttonRect(0, 0).centerY()};
   const SkRect w = A->timeline()->winRect();

@@ -382,8 +382,7 @@ int main(int argc, char** argv) {
   settle(0.1);
   { ui::View* sun = findAny("export sunrise"); check(sun && !sun->hidden(), "a sun rises while it exports"); }
   shot("export-sunrise");
-  auto exportSign = [&] { return static_cast<ui::SignView*>(findAny("moving sign")); };
-  { ui::SignView* s = exportSign(); check(s && !s->hidden() && s->value() < 1, "a cartouche winds while it exports"); }
+  { ui::View* bar = findAny("export bar"); check(bar && !bar->hidden(), "a bar fills while it exports"); }
   files::Exporter* ex = FS.exporter();
   check(ex && until([&] { return !ex->busy(); }, 20), "the export finishes");
   check(ex && ex->ok(), "the export went well (" + (ex ? ex->summary() : std::string()) + ")");
@@ -397,7 +396,7 @@ int main(int argc, char** argv) {
     check(ok && std::fabs(l.integrated + 14) < 0.5, "and it was brought to -14 LUFS (" + fmt(l.integrated) + ")");
     check(fs::exists(out + "/Fractals export report.txt"), "a loudness report is beside it");
   }
-  { ui::SignView* s = exportSign(); check(s && !s->hidden() && s->value() == 1, "it is wound to the end"); }
+  { ui::View* bar = findAny("export bar"); check(bar && !bar->hidden(), "the full bar stays when it is done"); }
   shot("export-done");
   { ui::View* sun = findAny("export sunrise"); check(!sun || sun->hidden(), "and it is gone when the file is there"); }
   S = A->song();

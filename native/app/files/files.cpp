@@ -16,6 +16,7 @@
 #include <set>
 
 #include "arrange/arrange.h"
+#include "arrange/draw_util.h"
 #include "clips/clips.h"
 #include "core/ui/live_sign.h"
 #include "core/ui/view.h"
@@ -646,6 +647,49 @@ class BigChoice : public View {
   bool fDown = false;
 };
 
+// how far an export is: a bar, the percent, the time that is left (Ilja's pick XP1, 30 Dec 2026). Drawn again only when one of them changes
+class ExportBar : public ui::View {
+ public:
+  explicit ExportBar(Exporter& ex) : fEx(ex) { height(34); }
+  void begin(double now) { fT0 = now; fQ = 0; fPct = "0 %"; fLeft.clear(); invalidate(); }
+  void step(double now) {
+    const double q = std::clamp(fEx.progress(), 0.0, 1.0);
+    if (now - fSaid >= 1 && now - fT0 >= 3 && q >= 0.03) {  // once a second, when there is something to reckon with
+      fSaid = now;
+      const double s = (now - fT0) * (1 - q) / q;
+      const int n = s < 10 ? (int)std::ceil(s) : s < 60 ? (int)std::ceil(s / 5) * 5 : (int)std::ceil(s / 60);
+      const std::string t = q >= 1 || n < 1 ? "" : std::to_string(n) + (s < 60 ? n == 1 ? " second left" : " seconds left" : n == 1 ? " minute left" : " minutes left");
+      if (t != fLeft) { fLeft = t; invalidate(); }
+    }
+    if (std::fabs(q - fQ) * bounds().width() < 0.5 && q < 1) return;
+    if (q == fQ) return;
+    fQ = q;
+    fPct = std::to_string((int)std::round(q * 100)) + " %";
+    invalidate();
+  }
+  void full() { fQ = 1; fPct = "100 %"; fLeft.clear(); invalidate(); }
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    const float W = bounds().width();
+    c->drawRect(SkRect::MakeXYWH(0, 0, W, 10), ui::fillP(x.th.display));
+    c->drawRect(SkRect::MakeXYWH(0, 0, std::round(W * (float)fQ), 10), ui::fillP(x.th.accentFill));
+    ui::textAt(c, x, fPct, 0, 28, 13, x.th.ink);
+    if (!fLeft.empty()) ui::textAt(c, x, fLeft, W - ui::textW(x, fLeft, 13), 28, 13, x.th.lab);
+  }
+  std::string describe() const override { return "export bar"; }
+  double shown() const { return fQ; }
+
+ private:
+  Exporter& fEx;
+  double fQ = 0, fT0 = 0, fSaid = 0;
+  std::string fPct = "0 %", fLeft;
+};
+// what it is doing, without the percent: the bar says it
+std::string doing(const Exporter& ex) {
+  const std::string s = ex.status();
+  const size_t at = ex.busy() ? s.rfind(" · ") : std::string::npos;
+  return at == std::string::npos ? s : s.substr(0, at);
+}
+
 class ExportPanel : public Box {
  public:
   ExportPanel(FileServices& fsv, frame::AppFrame& fr, Exporter& ex, bool stemsOnly, std::function<void(ExportPanel*)> go,
@@ -686,10 +730,10 @@ class ExportPanel : public Box {
     fCheck->gap(2);
     View* now = add<View>();
     now->row().alignItems(1).gap(12);
-    fSign = now->add<ui::SignView>(ui::Sign::Cartouche, 32);  // its tape winds from left to right with the export
-    fSign->setHidden(true);
     fStatus = now->add<Label>("", 2, Label::Lab);
     fStatus->shrink(1);
+    fBar = add<ExportBar>(fEx);
+    fBar->setHidden(true);
     View* row = add<View>();
     row->row().alignItems(1).gap(8);
     row->add<View>()->grow();
@@ -722,26 +766,24 @@ class ExportPanel : public Box {
     fAgain->setHidden(false);
     fAgain->tip = "Once more with these choices, as the next version";
     fSun->setHidden(!fFr.prefs.flag("look.sunrise"));
-    fStatus->setText(fEx.status());
-    fSign->setHidden(false);
-    fSign->value(0);
-    fSign->run(true);
+    fStatus->setText(doing(fEx));
+    fBar->setHidden(false);
+    fBar->begin(window() ? window()->now() : 0);
     animate();
   }
   bool tick(double now) override {
     fEx.poll();
-    if (fStatus->text() != fEx.status()) fStatus->setText(fEx.status());
+    if (const std::string s = doing(fEx); fStatus->text() != s) fStatus->setText(s);
     if (!fSun->hidden()) fSun->step();
-    if (fEx.busy()) fSign->value((float)fEx.progress());
+    if (fEx.busy()) fBar->step(now);
     if (fEx.busy()) {
       if (now - fWaveT > 0.1 && fEx.wave().read()) { fWaveT = now; fWave->invalidate(); }
       return true;
     }
     fClose->setText("Close");
     fSun->setHidden(true);
-    fSign->run(false);
-    if (fEx.ok()) fSign->value(1);  // wound to the end: it is done
-    else fSign->setHidden(true);
+    if (fEx.ok()) fBar->full();
+    else fBar->setHidden(true);
     return false;
   }
   bool key(const KeyEvent& e) override {
@@ -749,7 +791,6 @@ class ExportPanel : public Box {
     return false;
   }
   Label* status() const { return fStatus; }
-  ui::SignView* sign() const { return fSign; }
 
  private:
   frame::AppFrame& fFr;
@@ -762,7 +803,7 @@ class ExportPanel : public Box {
   Label* fStatus;
   Button *fClose, *fStart, *fAgain;
   WaveView* fWave;
-  ui::SignView* fSign;
+  ExportBar* fBar;
   SunView* fSun;
   double fWaveT = 0;
 };
@@ -774,25 +815,21 @@ class RenderBox : public Box {
     width(380).padding(16).gap(10);
     outset = 14;
     add<Label>(title, 1, Label::Ink);
-    View* now = add<View>();
-    now->row().alignItems(1).gap(12);
-    fSign = now->add<ui::SignView>(ui::Sign::Cartouche, 32);
-    fSign->value(0);
-    fSign->run(true);
-    fStatus = now->add<Label>(ex.status(), 2, Label::Lab);
+    fBar = add<ExportBar>(ex);
+    fStatus = add<Label>(doing(ex), 2, Label::Lab);
     fStatus->shrink(1);
     View* row = add<View>();
     row->row();
     row->add<View>()->grow();
     row->add<Button>("Cancel", [this] { fEx.cancel(); });
   }
-  void attached() { animate(); }
-  bool tick(double) override {
+  void attached() { fBar->begin(window()->now()); animate(); }
+  bool tick(double now) override {
     ui::Window* w = window();
     fEx.poll();  // may open the next window: this one is only closed after it
     if (!fEx.busy()) { w->closeLayer(this); return false; }
-    if (fStatus->text() != fEx.status()) fStatus->setText(fEx.status());
-    fSign->value((float)fEx.progress());
+    if (const std::string s = doing(fEx); fStatus->text() != s) fStatus->setText(s);
+    fBar->step(now);
     return true;
   }
   bool key(const KeyEvent& e) override {
@@ -803,7 +840,7 @@ class RenderBox : public Box {
  private:
   Exporter& fEx;
   Label* fStatus;
-  ui::SignView* fSign;
+  ExportBar* fBar;
 };
 void showRender(ui::Window& w, Exporter& ex, const std::string& title) {
   static_cast<RenderBox*>(w.openLayer(std::make_unique<RenderBox>(ex, title), {0, 0}, true))->attached();
