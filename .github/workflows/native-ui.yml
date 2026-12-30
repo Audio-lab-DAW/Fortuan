@@ -863,7 +863,7 @@ jobs:
     # SAFETY: the Mac mini only for this repository, its owner, never a pull request (as in native-app.yml)
     if: github.event_name != 'workflow_dispatch' || (inputs.machine != 'own' && inputs.machine != 'own-quiet') || (inputs.machine == 'own' && github.repository_owner_id == '360039460' && github.repository_id == '1468147080')
     runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'own') && fromJSON('["self-hosted","macOS","ARM64"]') || (github.event_name == 'workflow_dispatch' && inputs.machine == 'intel') && 'macos-15-intel' || 'macos-15' }}
-    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'intel') && 130 || 75 }}
+    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'intel') && 130 || 110 }}   # without a kept build, compiling alone took 66 minutes (30 Dec)
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
