@@ -52,6 +52,7 @@
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 #include "os/ask.h"
 #include "os/accents.h"
+#include "os/input.h"
 #include "os/system.h"
 #include "platform/fontmgr.h"
 #include "platform/linux/power_files.h"
@@ -435,6 +436,7 @@ class LinuxWindow : public fn::Host {
       case S::End: case S::Cancelled: d->swipeEnd(s.t, s.kind == S::Cancelled); break;
       case S::Left: d->step(-1); break;
       case S::Right: d->step(1); break;
+      case S::Up: d->all(); break;
     }
   }
   std::unique_ptr<fn::os::System> own;  // Fortuan OS: no desktop, so files, drives and their windows are ours
@@ -859,8 +861,16 @@ class LinuxWindow : public fn::Host {
   }
   fn::platform::Glide glide;  // Fortuan OS: no desktop does it for us
   SkPoint glideAt{0, 0};
+  // what X says about the two fingers (os/input_shared.h)
+  fn::platform::Glide::Fingers fingers() {
+    const FnInput* in = own->input().told();
+    if (!in) return {};
+    const uint32_t lifted = __atomic_load_n(&in->lifted, __ATOMIC_ACQUIRE);
+    return {true, lifted, in->touched, -in->flick[0], -in->flick[1], in->scrollTrack};
+  }
   void glideOn(double now) {
-    const auto g = glide.step(now, 0.75 / displayHz());
+    if (glide.next(now, 0) < 0) { glide.idle(fingers()); return; }
+    const auto g = glide.step(now, 0.75 / displayHz(), fingers());
     if (!g) return;
     fn::ScrollEvent s;
     s.x = glideAt.x();
@@ -965,9 +975,9 @@ class LinuxWindow : public fn::Host {
       case SDL_EVENT_PINCH_BEGIN: case SDL_EVENT_PINCH_UPDATE: case SDL_EVENT_PINCH_END: glide.stop(); pinch(e.pinch); break;
       case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP:
         glide.stop();
-        // Command + arrow: the next desktop. SwipeReader gets it only while another program has the keyboard
-        if (const bool left = e.key.scancode == SDL_SCANCODE_LEFT; swipes && (left || e.key.scancode == SDL_SCANCODE_RIGHT) && (mods() & (fn::kCmd | fn::kCtrl | fn::kAlt | fn::kShift)) == fn::kCmd) {
-          if (e.key.down && !e.key.repeat) swiped({left ? fn::platform::x11::Swipe::Left : fn::platform::x11::Swipe::Right});
+        // Command + arrow: the next desktop, up: all of them. SwipeReader gets it only while another program has the keyboard
+        if (const bool left = e.key.scancode == SDL_SCANCODE_LEFT, up = e.key.scancode == SDL_SCANCODE_UP; swipes && (left || up || e.key.scancode == SDL_SCANCODE_RIGHT) && (mods() & (fn::kCmd | fn::kCtrl | fn::kAlt | fn::kShift)) == fn::kCmd) {
+          if (e.key.down && !e.key.repeat) swiped({left ? fn::platform::x11::Swipe::Left : up ? fn::platform::x11::Swipe::Up : fn::platform::x11::Swipe::Right});
           break;
         }
         key(e.key);
@@ -1030,7 +1040,7 @@ class LinuxWindow : public fn::Host {
       if (quitting) break;
       timers();
       const double now = nowSec();
-      if (own) { own->look(); glideOn(now); pointerSize(now); pointerRest(now); }
+      if (own) { own->look(); own->input().scale(scale()); glideOn(now); pointerSize(now); pointerRest(now); }
       if (!core->needsFrame(now) && selftestDir.empty()) {
         lastFrame = -1;
         skipped = false;

@@ -2233,6 +2233,7 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 
 void AppCore::pointer(const PointerEvent& e) {
   // while two desktops pass by, nothing stands where it seems to; what is held already is let go as always
+  if (fDesktops && fDesktops->pointer(e)) return;
   if (fDesktops && fDesktops->sliding() && !fUi.captured() && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Move)) return;
   touched();
   if (fArr) fArr->acted(fUi.now());
@@ -2294,6 +2295,7 @@ bool AppCore::partKey(const KeyEvent& e) {
 
 void AppCore::key(const KeyEvent& ev) {
   KeyEvent e = ev;
+  if (fDesktops && fDesktops->key(e)) return;
   if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
   touched();
   if (fFillKey && !e.down && partKey(e)) return;
