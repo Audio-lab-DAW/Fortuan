@@ -131,6 +131,23 @@ void Song::restate(const Value& root) {
   if (saved) fSavedSeq = fStore.seq(), fSavedRoot = fStore.root();
 }
 
+void Song::layIn(const std::function<Value(const Value&)>& f) {
+  std::map<const void*, std::pair<Value, Value>> made;  // the steps of the history share most of their states
+  fStore.lay([&](fm::Tx& t) {
+    const Value was = t.root();
+    auto& m = made[was.node()];
+    if (!m.first.isObj()) m = {was, swapped(f(swapped(was, false)), pageShown(was))};
+    const Value now = m.second;
+    if (!now.isObj() || now.sameNode(was)) return;
+    for (uint32_t i = 0; i < now.obj()->size(); ++i) {
+      const fm::KeyId k = now.obj()->keyAt(i);
+      if (const Value* o = was.find(k); !o || !o->sameNode(now.obj()->valAt(i))) t.set({fm::Seg::key(k)}, now.obj()->valAt(i));
+    }
+    for (uint32_t i = 0; was.isObj() && i < was.obj()->size(); ++i)
+      if (!now.find(was.obj()->keyAt(i))) t.erase({}, was.obj()->keyAt(i));
+  });
+}
+
 Song::LivePads Song::livePads() const {
   const int n = livePages[liveCur].bars;
   double bars = n / 8.0;

@@ -242,6 +242,7 @@ Value shapeAudio(Value c, const ClipJob& j, double p, double len, double p1, dou
       const double low = r.front().b;  // the recording begins at beat 0 of the warp
       if (before >= -1e-6 && std::fabs(low) > 1e-9 && before < off - 1e-6) for (WarpPt& q : r) q.b -= low;
       c = with(c, "off", N(std::max(0.0, before < off - 1e-6 && before >= -1e-6 ? n0 - low : n0)));
+      carryKinds(w, r);
       c = with(c, "warp", without(without(without(with(W, "pts", Song::warpPtsValue(std::move(r))), "qg"), "qa"), "gr"));
     }
   }

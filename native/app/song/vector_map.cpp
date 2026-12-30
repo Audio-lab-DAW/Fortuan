@@ -34,7 +34,7 @@ const std::vector<VmKey>& vmKeys() {
       {"dri", "Drift", 0, 100, 30, '%', "How fast stream itself changes."},
       {"drag", "Drag", 0, 100, 0, '%', "How quickly particles slow down. Above 0 % with Forces, the movement dies down after a while. Keep 0 % for movement that lasts the whole song."},
       {"kick", "Start speed", 0, 100, 50, '%', "How fast particles start."},
-      {"seed", "Seed", 1, 99, 1, 'n', "Where the particles start: every number is another movement."}};
+      {"seed", "Shuffle", 1, 99, 1, 'n', "Where the particles start: every number is another movement."}};
   return K;
 }
 const VmKey& vmKey(const std::string& k) {
