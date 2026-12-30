@@ -3,10 +3,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 
 #include "core/ui/resources.h"
 #include "scene.h"
+#include "song/knobs.h"
 #include "vocals.h"
 
 namespace fn::song::vocals {
@@ -166,28 +168,37 @@ Value spread(const Value& clip, const std::vector<vox::Line>& lines) {
   return with(clip, "notes", fm::makeArr(std::move(ns)));
 }
 
-const vox::Person& singerOf(const Value& track) {
-  if (const vox::Person* p = vox::personOf(person(track))) return *p;
-  const double cm = num(track.get("inst").get("size"), 16);
-  const vox::Person* best = &vox::people()[0];
-  for (const vox::Person& p : vox::people())
-    if (std::fabs(p.cm - cm) < std::fabs(best->cm - cm)) best = &p;
-  return *best;
+// the syllables over the notes in time, a phrase a line, none split: what is left over waits
+Value relay(const Value& clip, const std::vector<vox::Line>& lines) {
+  const double off = num(clip.get("off")), len = clipLen(clip);
+  std::vector<Value> ns = items(clip.get("notes"));
+  std::vector<Spot> v = spots(ns, off, len, true);
+  std::vector<size_t> cut = phrases(v, lines);
+  for (size_t l = 0; l < lines.size(); ++l) {
+    const vox::Line& S = lines[l];
+    const size_t a = std::min(cut[l], v.size()), b = l + 1 < lines.size() ? std::min(cut[l + 1], v.size()) : v.size();
+    for (size_t i = a; i < b; ++i) {
+      const Value was = ns[v[i].at].get("ly");
+      ns[v[i].at] = with(ns[v[i].at], "ly", i - a < S.size() ? lyOf(S[i - a], (int)l, was) : held(was, (int)l));
+    }
+  }
+  return with(clip, "notes", fm::makeArr(std::move(ns)));
+}
+void sortNotes(std::vector<Value>& ns) {
+  std::stable_sort(ns.begin(), ns.end(), [](const Value& a, const Value& b) { return num(a.get("s")) != num(b.get("s")) ? num(a.get("s")) < num(b.get("s")) : num(a.get("p")) < num(b.get("p")); });
+}
+// the notes for these lines in clip beats, over `len` beats
+std::vector<vox::Sung> compose(const Song& s, const std::string& id, double len, const std::vector<vox::Line>& lines, bool rap, int idea, int seed, const std::string& like) {
+  const int ti = trackOf(s, id);
+  const vox::Person& who = singerOf(ti < 0 ? Value() : s.value().get("tracks").at((size_t)ti));
+  if (!rap) return vox::melody(lines, fitsAt(s, id, like), (vox::Idea)idea, who.lo, who.hi, 0, len, seed);
+  std::vector<vox::Sung> q = vox::flow(lines, (vox::FlowIdea)idea, who.talk, 0, seed);
+  if (const double room = len / 4 / (double)lines.size(); room < 1)  // more lines than bars: twice as fast, and again
+    for (vox::Sung& n : q) n.b *= room, n.l *= room;
+  return q;
 }
 Value write(const Song& s, const std::string& id, const Value& c, const std::vector<vox::Line>& lines, bool rap, int idea, int seed, const std::string& like) {
-  const int ti = trackOf(s, id);
-  const Value T = ti < 0 ? Value() : s.value().get("tracks").at((size_t)ti);
-  const vox::Person& who = singerOf(T);
-  const double len = clipLen(c), off = num(c.get("off"));
-  std::vector<vox::Sung> q;
-  if (rap) {
-    q = vox::flow(lines, (vox::FlowIdea)idea, who.talk, 0, seed);
-    if (const double room = len / 4 / (double)lines.size(); room < 1)  // more lines than bars: twice as fast, and again
-      for (vox::Sung& n : q) n.b *= room, n.l *= room;
-  } else {
-    q = vox::melody(lines, fitsAt(s, id, like), (vox::Idea)idea, who.lo, who.hi, 0, len, seed);
-  }
-  return with(c, "notes", notesValue(q, off));
+  return with(c, "notes", notesValue(compose(s, id, clipLen(c), lines, rap, idea, seed, like), num(c.get("off"))));
 }
 Value vocWith(const Value& clip, const char* k, Value v) { return with(clip, "voc", with(clip.get("voc"), k, std::move(v))); }
 std::string label(bool rap) { return rap ? "Rap words" : "Words"; }
@@ -393,6 +404,18 @@ bool setWord(Song& s, const std::string& clip, int note, const std::string& word
     return true;
   });
 }
+bool setAccent(Song& s, const std::string& clip, int note, bool on) {
+  return s.editClip(clip, "Accent", [&](Value& c) {
+    std::vector<Value> ns = items(c.get("notes"));
+    if (note < 0 || (size_t)note >= ns.size() || wordAt(c, note).accent == on) return false;
+    const Value y = ns[(size_t)note].get("ly");
+    Value n = with(ns[(size_t)note], "ly", on ? with(y.isObj() ? y : fm::emptyObj(), "ac", N(1)) : without(y, "ac"));
+    n = with(n, "p", N(std::clamp(std::round(num(n.get("p"), 60) + (on ? 2.4 : -2.4)), 0.0, 127.0)));
+    ns[(size_t)note] = with(n, "v", N(((on ? .95 : .72) - .42) / .55));  // the loudness of vox::flow's accented and plain syllables
+    c = with(c, "notes", fm::makeArr(std::move(ns)));
+    return true;
+  });
+}
 bool holdVowel(Song& s, const std::string& clip, int note) {
   return s.editClip(clip, "Hold vowel", [&](Value& c) {
     std::vector<Value> ns = items(c.get("notes"));
@@ -418,6 +441,72 @@ bool shapeNote(Song& s, const std::string& clip, int note, const NoteWord& to, b
     c = with(c, "notes", fm::makeArr(std::move(ns)));
     return true;
   }, live);
+}
+namespace {
+Value freed(const Value& note) {
+  Value n = note, x = n.get("nex");
+  if (n.get("ly").isObj()) n = with(n, "ly", without(without(n.get("ly"), "sc"), "vb"));
+  if (x.isObj()) {
+    for (const char* k : {"ps", "sk", "sa"}) x = without(x, k);
+    n = x.obj()->size() ? with(n, "nex", x) : without(n, "nex");
+  }
+  return n;
+}
+// the fewest points of p that stay within `off` of it
+void fewest(const Path& p, size_t a, size_t b, double off, std::vector<char>& keep) {
+  size_t at = 0;
+  double most = off;
+  for (size_t i = a + 1; i < b; ++i) {
+    const double y = p[a].second + (p[b].second - p[a].second) * (p[i].first - p[a].first) / std::max(1e-9, p[b].first - p[a].first), d = std::fabs(p[i].second - y);
+    if (d > most) most = d, at = i;
+  }
+  if (!at) return;
+  keep[at] = 1;
+  fewest(p, a, at, off, keep);
+  fewest(p, at, b, off, keep);
+}
+}  // namespace
+bool drawPitch(Song& s, const std::string& clip, int note, const Path& sung, const Path& stroke, bool live) {
+  if (stroke.empty()) return false;
+  Path q = stroke;
+  std::sort(q.begin(), q.end());
+  const double lo = q.front().first, hi = q.back().first;
+  for (const auto& p : sung)
+    if (p.first < lo || p.first > hi) q.push_back(p);
+  std::sort(q.begin(), q.end());
+  for (auto& [x, y] : q) x = std::clamp(x, 0.0, 1.0), y = std::clamp(y, -24.0, 24.0);
+  std::vector<char> keep(q.size(), 0);
+  keep.front() = keep.back() = 1;
+  fewest(q, 0, q.size() - 1, .04, keep);
+  return s.editClip(clip, "Draw pitch", [&](Value& c) {
+    std::vector<Value> ns = items(c.get("notes")), pts;
+    if (note < 0 || (size_t)note >= ns.size()) return false;
+    for (size_t i = 0; i < q.size(); ++i)
+      if (keep[i]) pts.push_back(fm::makeArr({N(q[i].first), N(q[i].second)}));
+    const Value n = freed(ns[(size_t)note]);
+    ns[(size_t)note] = with(n, "nex", with(n.get("nex"), "ps", fm::makeArr(std::move(pts))));
+    c = with(c, "notes", fm::makeArr(std::move(ns)));
+    return true;
+  }, live);
+}
+bool changed(const Value& clip, int note) {
+  const Value ns = clip.get("notes");
+  for (size_t i = 0; i < ns.size(); ++i) {
+    if (note >= 0 && (size_t)note != i) continue;
+    const Value n = ns.at(i), y = n.get("ly");
+    if (num(y.get("sc"), 1) != 1 || num(y.get("vb"), 1) != 1 || n.get("nex").get("ps").size()) return true;
+  }
+  return false;
+}
+bool asSung(Song& s, const std::string& clip, int note) {
+  return s.editClip(clip, "As sung", [&](Value& c) {
+    if (!changed(c, note)) return false;
+    std::vector<Value> ns = items(c.get("notes"));
+    for (size_t i = 0; i < ns.size(); ++i)
+      if (note < 0 || (size_t)note == i) ns[i] = freed(ns[i]);
+    c = with(c, "notes", fm::makeArr(std::move(ns)));
+    return true;
+  });
 }
 bool setSay(Song& s, const std::string& word, const std::string& sounds) {
   useWordList();
@@ -487,6 +576,18 @@ bool setCrew(Song& s, int track, const std::vector<Singer>& to, const char* labe
   };
   return s.editTrack(track, label, f, live);
 }
+std::string liveSinger(const std::string& track, int id, double x, double y) {
+  char b[128];
+  std::snprintf(b, sizeof b, "\",\"k\":\"inst\",\"p\":{\"vp.%d.x\":%.4f,\"vp.%d.y\":%.4f}}]", id, std::clamp(x, -1.0, 1.0), id, std::clamp(y, 0.0, 1.0));
+  return "[{\"n\":\"" + track + b;
+}
+bool storedSinger(const Song& s, const std::string& track, int id, double& x, double& y) {
+  const int t = s.trackIndex(track);
+  if (t < 0) return false;
+  for (const Singer& q : crew(s.value().get("tracks").at((size_t)t)))
+    if (q.id == id) return x = q.x, y = q.y, true;
+  return false;
+}
 std::vector<std::string> crewNames(bool rap) { return rap ? std::vector<std::string>{"Solo", "Rhymes doubled", "Double", "Hook"} : std::vector<std::string>{"Solo", "Double", "Pop chorus", "Choir"}; }
 std::vector<Singer> crewNamed(bool rap, const std::string& n) {
   struct Q { const char* k; double x, y; };
@@ -502,7 +603,7 @@ std::vector<Singer> crewNamed(bool rap, const std::string& n) {
 }
 
 const std::vector<Algorithm>& algorithms() {
-  static const std::vector<Algorithm> a{{"both", "SoulX + Scylla's Band"}, {"soulx", "SoulX"}, {"scylla", "Scylla's Band"}, {"sketch", "Quick sketch"}};
+  static const std::vector<Algorithm> a{{"soulx", "Real singer"}, {"sketch", "Robot effect"}};
   return a;
 }
 std::string algorithm(const Value& track) {
@@ -520,6 +621,7 @@ bool setAlgorithm(Song& s, int track, const std::string& id) {
     return true;
   });
 }
+bool robot(const Value& track) { return algorithm(track) == "sketch"; }
 
 vox::Fits fitsAt(const Song& s, const std::string& clip, const std::string& like) {
   vox::Fits F;
@@ -544,6 +646,133 @@ vox::Fits fitsAt(const Song& s, const std::string& clip, const std::string& like
   }
   return F;
 }
+bool addNote(Song& s, const std::string& clip, double at, double len, int pitch) {
+  useWordList();
+  const vox::Said own = saidIn(s.value());
+  return s.editClip(clip, "Add note", [&](Value& c) {
+    if (!c.get("notes").isArr()) return false;
+    std::vector<Value> ns = items(c.get("notes"));
+    const double off = num(c.get("off"));
+    Value n = with(with(with(with(fm::emptyObj(), "s", N(off + std::max(0.0, at))), "l", N(std::max(1.0 / 16, len))), "p", N(std::clamp(pitch, 0, 127))), "v", N(.8));
+    ns.push_back(n);
+    sortNotes(ns);
+    c = with(c, "notes", fm::makeArr(std::move(ns)));
+    const std::vector<vox::Line> lines = vox::linesOf(wordsOf(c).text, &own);
+    if (!lines.empty()) c = relay(c, lines);
+    return true;
+  });
+}
+bool removeNote(Song& s, const std::string& clip, int note) {
+  useWordList();
+  const vox::Said own = saidIn(s.value());
+  return s.editClip(clip, "Delete note", [&](Value& c) {
+    std::vector<Value> ns = items(c.get("notes"));
+    if (note < 0 || (size_t)note >= ns.size()) return false;
+    ns.erase(ns.begin() + note);
+    c = with(c, "notes", fm::makeArr(std::move(ns)));
+    const std::vector<vox::Line> lines = vox::linesOf(wordsOf(c).text, &own);
+    if (!lines.empty()) c = relay(c, lines);
+    return true;
+  });
+}
+bool moveNote(Song& s, const std::string& clip, int note, double at, double len, int pitch, bool live) {
+  return s.editClip(clip, "Move note", [&](Value& c) {
+    std::vector<Value> ns = items(c.get("notes"));
+    if (note < 0 || (size_t)note >= ns.size()) return false;
+    const double off = num(c.get("off"));
+    ns[(size_t)note] = with(with(with(ns[(size_t)note], "s", N(off + std::max(0.0, at))), "l", N(std::max(1.0 / 16, len))), "p", N(std::clamp(pitch, 0, 127)));
+    c = with(c, "notes", fm::makeArr(std::move(ns)));  // the order stays while it is dragged, so the place in the list stays its own
+    return true;
+  }, live);
+}
+bool splitNote(Song& s, const std::string& clip, int note) {
+  return s.editClip(clip, "Split note", [&](Value& c) {
+    std::vector<Value> ns = items(c.get("notes"));
+    if (note < 0 || (size_t)note >= ns.size()) return false;
+    const double l = num(ns[(size_t)note].get("l"), .25);
+    if (l < 1.0 / 8 - 1e-6) return false;
+    const Value y = ns[(size_t)note].get("ly");
+    ns[(size_t)note] = without(ns[(size_t)note], "nex");  // a drawn pitch does not fit a half
+    Value second = with(with(ns[(size_t)note], "s", N(num(ns[(size_t)note].get("s")) + l / 2)), "l", N(l / 2));
+    second = without(second, "id");
+    if (y.isObj()) second = with(second, "ly", held(y, (int)num(y.get("li"))));
+    ns[(size_t)note] = with(ns[(size_t)note], "l", N(l / 2));
+    ns.insert(ns.begin() + note + 1, second);
+    sortNotes(ns);
+    c = with(c, "notes", fm::makeArr(std::move(ns)));
+    return true;
+  });
+}
+bool clearNotes(Song& s, const std::string& clip) {
+  return s.editClip(clip, "Clear melody", [&](Value& c) {
+    if (!c.get("notes").size()) return false;
+    c = with(c, "notes", fm::makeArr({}));
+    return true;
+  });
+}
+int waiting(const Value& clip, const vox::Said& own) {
+  useWordList();
+  int want = 0, has = 0;
+  for (const vox::Line& l : vox::linesOf(wordsOf(clip).text, &own)) want += (int)l.size();
+  for (const Value& n : items(clip.get("notes")))
+    if (n.get("ly").get("ph").isStr()) ++has;
+  return std::max(0, want - has);
+}
+
+Drums drumMarks(const Song& s, const std::string& clip) {
+  Drums D;
+  const Value c = s.clipValue(clip);
+  const double start = num(c.get("start")), len = clipLen(c);
+  const Value T = s.value().get("tracks");
+  for (size_t t = 0; t < s.tracks.size() && D.at.empty(); ++t) {
+    const Value tv = T.at(t), inst = tv.get("inst");
+    if (s.tracks[t].mute || !playsAsKit(str(inst.get("preset")), s.tracks[t].name)) continue;
+    // what a note strikes: the kit's own pad kinds; without them the General MIDI places
+    const Value pads = inst.get("pads");
+    auto strikes = [&](int p) {  // 0 kick, 1 snare or clap, -1 something else
+      if (pads.isArr() && pads.size()) {
+        const std::string k = p >= 36 && (size_t)(p - 36) < pads.size() ? str(pads.at((size_t)(p - 36)).get("type")) : std::string();
+        return k == "kick" ? 0 : k == "snare" || k == "clap" ? 1 : -1;
+      }
+      return p == 35 || p == 36 ? 0 : p >= 38 && p <= 40 ? 1 : -1;
+    };
+    for (const Value& d : items(tv.get("clips"))) {
+      const double at = num(d.get("start")), off = num(d.get("off")), dl = clipLen(d);
+      if (fm::vocals::yes(d.get("mute")) || at >= start + len || at + dl <= start) continue;
+      for (const Value& n : items(d.get("notes"))) {
+        const double in = num(n.get("s")) - off, b = at + in - start;
+        const int what = strikes((int)num(n.get("p"), 60));
+        if (what >= 0 && !fm::vocals::yes(n.get("m")) && in >= 0 && in < dl && b > -1e-6 && b < len - 1e-6) D.at.push_back({std::max(0.0, b), what == 1});
+      }
+    }
+  }
+  D.real = !D.at.empty();
+  if (!D.real) {  // one and three, two and four
+    const double bar = std::max(1.0, s.barBeats(0));
+    for (double b = 0; b < len - 1e-6; b += 1) D.at.push_back({b, (std::lround(std::fmod(b, bar)) & 1) != 0});
+  }
+  std::sort(D.at.begin(), D.at.end(), [](const DrumMark& a, const DrumMark& b) { return std::fabs(a.b - b.b) > 1e-3 ? a.b < b.b : a.snare < b.snare; });
+  D.at.erase(std::unique(D.at.begin(), D.at.end(), [](const DrumMark& a, const DrumMark& b) { return a.snare == b.snare && std::fabs(a.b - b.b) <= 1e-3; }), D.at.end());
+  return D;
+}
+
+const vox::Person& singerOf(const Value& track) {
+  if (const vox::Person* p = vox::personOf(person(track))) return *p;
+  const double cm = num(track.get("inst").get("size"), 16);
+  const vox::Person* best = &vox::people()[0];
+  for (const vox::Person& p : vox::people())
+    if (std::fabs(p.cm - cm) < std::fabs(best->cm - cm)) best = &p;
+  return *best;
+}
+std::vector<vox::Sung> draft(const Song& s, const std::string& clip, bool rap, int idea, int seed, const std::string& like) {
+  useWordList();
+  const vox::Said own = saidIn(s.value());
+  const Value c = s.clipValue(clip);
+  const std::vector<vox::Line> lines = vox::linesOf(wordsOf(c).text, &own);
+  if (lines.empty()) return {};
+  return compose(s, clip, clipLen(c), lines, rap, idea, seed, like);
+}
+
 std::vector<vox::Sung> sungNotes(const Value& clip) {
   std::vector<vox::Sung> o;
   const std::vector<Value> ns = items(clip.get("notes"));

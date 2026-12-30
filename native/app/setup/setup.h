@@ -49,7 +49,7 @@ class Setup : public ui::View {
   bool covered(Cover c) const { return fCover[c].to > 0; }
   SkRect coverRect(Cover c) const;
 
-  void fitTo(SkSize s) override { width(s.width()); height(s.height()); }
+  void fitTo(SkSize s) override { if (s != fFit) { fFit = s; width(s.width()).height(s.height()); } }  // a size asks for a layout: said again in every layout, the window would draw for ever
   bool hitSelf(SkPoint p) const override;
   bool canFocus() const override { return true; }
   bool ownsSpace() const override { return true; }
@@ -65,6 +65,7 @@ class Setup : public ui::View {
   std::string describe() const override { return "Setup"; }
 
  private:
+  SkSize fFit{0, 0};
   void build();
   void buildAgain();
   void buildStep();

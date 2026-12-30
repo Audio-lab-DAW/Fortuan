@@ -121,7 +121,11 @@ Value moveDevices(const Value& list, int d, bool onlyKeystone) {
     }
     if (ty == "kstone" || fm::scene::songNotesFx(ty)) return text(p.get("src")) == "scale" ? root("root") : f;
     if (onlyKeystone) return f;
-    if (ty == "mutil" || ty == "nrand" || ty == "nseq") return scale.empty() || scale == "off" || scale == "project" ? f : root("root");
+    if (ty == "nfilt" && scale == "own") {   // the Note Filter's own picked notes move with the song
+      const int m = (int)p.get("notes").num();
+      return m > 0 && m < 4095 ? with(f, "p", with(p, "notes", Value::num(((m << pc(d)) | (m >> (12 - pc(d)))) & 4095))) : f;
+    }
+    if (ty == "mutil" || ty == "nrand" || ty == "nseq" || ty == "nfilt") return scale.empty() || scale == "off" || scale == "project" ? f : root("root");
     if (ty == "bnotes") return scale.empty() || scale == "chromatic" ? f : root("tonic");
     if (ty == "pcorr" || ty == "voice") {
       const Value mask = p.get("mask");

@@ -488,6 +488,33 @@ def _colib():
         return [F(f"M{n(x - 9)} {n(y - 1)}q6 -6 13 0l8 5l-9 -2q-6 4 -12 -3l-8 4z", C, a), F(f"M{n(x - 2)} {n(y - 3)}l-7 -10l11 8z", INK, .8 * a)]
     return out + bird(36, 17, 1) + bird(84, 22, .6)
 P["colib"] = _colib()
+def _move():   # a field in flat steps, the way through it and the dot
+    out = [R(2, 4 + i * 13, 100, 13, C, a) for i, a in enumerate((0, .55, .38, .22))]
+    return out + [S("M2 17H102", 2.4, C), S("M16 46Q52 40 88 12", 1.2, INK, .7, 2), D(16, 46, 2, INK, .6), D(66, 27, 6.5, INK)]
+P["move"] = _move()
+def _heat():   # before and after: grey hits, what they become over them
+    out = []
+    for i in range(24):
+        h = 24 * math.exp(-(i % 8) * .34)
+        out += [R(5 + i * 4, 30 - h, 3, 2 * h, GHOST), R(5 + i * 4, 30 - min(h, 13), 3, 2 * min(h, 13), C, 1 if h > 13 else .6)]
+    return out
+P["heat"] = _heat()
+P["widen"] = [S("M8 50H96", 1.2, GHOST), S("M20 50V22M84 50V16", 1.6, GHOST), S("M20 22L84 16", 1.4, C, .7), S(circ(20, 22, 9), 1.2, C, .5), S(circ(84, 16, 11), 1.2, C, .5), D(20, 22, 5, C), D(84, 16, 5, C), D(52, 50, 6, INK)]
+def _chop():   # three rows of pieces, each later than the one under it
+    out = []
+    for k, (x0, col, a) in enumerate(((4, INK, .9), (28, C, 1), (52, C, .55))):
+        y = 56 - k * 18
+        for i in range(4):
+            h = 14 * math.exp(-i * .45) * (1 - .15 * k)
+            out.append(R(x0 + i * 10, y - h, 8 if k else 9.6, h, col, a))
+    return out
+P["chop"] = _chop()
+def _catch():   # what is heard, thin and grey; what is played for it, thick, with its harmony
+    out = []
+    for x, y, w in ((4, 44, 26), (37, 36, 26), (70, 40, 30)):
+        out += [S(f"M{x} {y}h{w}", 1.4, GHOST), F(f"M{x} {y - 16}q4 -4.5 9 -4.5L{x + w} {y - 17}v2L{x + 9} {y - 11.5}q-5 0 -9 -4.5z", C), F(f"M{x} {y - 28}q4 -2.5 9 -2.5L{x + w} {y - 28.6}v1.2L{x + 9} {y - 25.5}q-5 0 -9 -2.5z", INK, .7)]
+    return out
+P["catch"] = _catch()
 def _bsig():   # a television, its card in blocks, a strip gone
     out = [S("M22 6h60a5 5 0 0 1 5 5v36a5 5 0 0 1-5 5h-60a5 5 0 0 1-5-5v-36a5 5 0 0 1 5-5z", 1.6, INK, .8)]
     for i in range(7):
@@ -681,6 +708,7 @@ L = {
     "pcard": [ls("M8 5h12v14H4V9z", 1.6), lf("M8 9h1.8v3.4H8zM11.5 13h1.8v3.4h-1.8zM15 9h1.8v3.4H15z", 1)],
     "loopr": [ls("M19.5 9A8.5 8.5 0 1 0 20.5 12", 2.6), lf("M21.8 4v7h-7z"), ld(12, 12, 3, 1)],
     "bsig": [ls("M4 5h16v12h-16z", 1.6), lf("M6 7h3v5h-3zM11 7h3v3h-3zM15 11h3v4h-3z", 1), ls("M8 20h8", 1.6, 0, .6)],
+    "catch": [ls("M3 18h6M9.5 14.5h5M15 17h6", 1.8, 0, .6), ls("M3 9.5h6M9.5 5.5h5M15 8h6", 3.4, 1)],
     "colib": [lf("M3 13q5-5 11-1l8 5-9-2q-5 4-9-1l-3 4z"), lf("M10 11L5 3l9 7z", 1)],
     # G3 spectrum
     "tala": [lf("M3 3h8.2a8.2 8.2 0 0 1 -8.2 8.2zM21 3v8.2a8.2 8.2 0 0 1 -8.2 -8.2zM3 21v-8.2a8.2 8.2 0 0 1 8.2 8.2zM21 21h-8.2a8.2 8.2 0 0 1 8.2 -8.2z"), lf("M12 8.4l3.6 3.6-3.6 3.6-3.6-3.6z", 1)],
@@ -694,6 +722,10 @@ L = {
     "thrt": [lf("M2.5 12C6 6 9.5 5 12 7.2C14.5 5 18 6 21.5 12C18 17.500 15 19 12 19C9 19 6 17.500 2.5 12ZM6.2 12C9 14.6 10.500 15.2 12 15.2C13.5 15.2 15 14.6 17.8 12C15 10 13.5 10 12 11C10.500 10 9 10 6.2 12Z")],
     "slim": [lr(2.5, 3.5, 19, 3, 1), lr(6, 9, 5, 12), lr(13, 9, 5, 12)],
     "mlim": [lr(2.5, 3.5, 19, 3, 1), lr(3.5, 9, 3.4, 12), lr(8, 9, 3.4, 12), lr(12.5, 13, 3.4, 8, 0, .6), lr(17, 9, 3.4, 12)],
+    "move": [ls("M4 18C9 18 13 6 20 5", 2.2, 0, .6), ld(13.5, 10.5, 4, 1)],
+    "heat": [ls("M3 12C5 3 8 3 10.5 7H13.5C16 7 14 17 17 17C19 17 20 15 21 12", 2.6)],
+    "widen": [ld(12, 16, 3.2, 1), ld(4.5, 9, 2.8), ld(19.5, 7, 2.8), ls("M7.3 8.700L16.7 7.4", 1.6, 0, .6)],
+    "chop": [lr(3, 15.5, 5, 5), lr(9.5, 9.5, 5, 5, 1), lr(16, 3.5, 5, 5)],
 }
 
 # every effect is a brand of its own, so the plates differ: 0 dark with the mark in the colour, 1 the solid colour with

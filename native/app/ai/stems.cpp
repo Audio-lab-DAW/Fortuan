@@ -1,13 +1,15 @@
 // Fortuan Native (task NUI stage 15): stem splitter (stems.h).
 #include "ai/stems.h"
 
+#include "ai/limits.h"
+#include "ai/unmix.h"
+
 #include "../../dsp/al_fft.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <complex>
-#include <thread>
 
 namespace fn::ai {
 
@@ -29,16 +31,19 @@ ModelFile mf(const std::string& id, const std::string& url, const std::string& f
 const std::vector<StemModel>& stemModels() {
   static const std::vector<StemModel> M = [] {
     std::vector<StemModel> v;
+    v.push_back({"um", "Unmix · 7 parts", "Several models in order", "Also takes out sax and brass. Parts add up to your song.", "Split a song",
+                 {"Vocals", "Drums", "Bass", "Guitar", "Piano", "Sax & Brass", "Other"},
+                 {0xffff6bb5, 0xfff5c84c, 0xff4c8dff, 0xffff9a3c, 0xffb583ff, 0xff4cd6e0, 0xff3ecf8e}, 3});  // colour: a part has the same colour in every theme
     StemModel n4{"n4", "Balanced · 4 stems", "Demucs v4 by Meta", "A solid all-rounder: drums, bass, vocals and the rest.",
                  "Split a song", {"Drums", "Bass", "Other", "Vocals"}, {0xfff5c84c, 0xff4c8dff, 0xff3ecf8e, 0xffff6bb5}, 1};
     n4.file = mf("n4", "https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx",
-                 "htdemucs_fp16weights.onnx", 166, "MIT");
+                 "htdemucs_fp16weights.onnx", 166, "no licence stated for the weights (code: MIT)");
     v.push_back(n4);
     StemModel n6{"n6", "Balanced · 6 stems", "Demucs v4 6s by Meta", "Adds guitar and piano. Guitar is usable; piano often has artifacts.",
                  "Split a song", {"Drums", "Bass", "Other", "Vocals", "Guitar", "Piano"},
                  {0xfff5c84c, 0xff4c8dff, 0xff3ecf8e, 0xffff6bb5, 0xffff9a3c, 0xffb583ff}, 1};
     n6.file = mf("n6", "https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/main/htdemucs_6s_fp16weights.onnx",
-                 "htdemucs_6s_fp16weights.onnx", 136, "MIT");
+                 "htdemucs_6s_fp16weights.onnx", 136, "no licence stated for the weights (code: MIT)");
     v.push_back(n6);
     StemModel vox{"vox", "Clean vocals", "Mel-Band RoFormer (Kim)", "The cleanest acapella and instrumental: for remixes, samples and backing tracks.",
                   "Split a song", {"Vocals", "Instrumental"}, {0xffff6bb5, 0xff3ecf8e}, 2};
@@ -48,7 +53,7 @@ const std::vector<StemModel>& stemModels() {
     StemModel sw6{"sw6", "Best quality · 6 stems", "BS-RoFormer SW", "The cleanest drums and bass, plus guitar and piano. Bigger and slower.",
                   "Split a song", {"Bass", "Drums", "Other", "Vocals", "Guitar", "Piano"},
                   {0xff4c8dff, 0xfff5c84c, 0xff3ecf8e, 0xffff6bb5, 0xffff9a3c, 0xffb583ff}, 2};
-    sw6.file = mf("sw6", UB + "bs_roformer_sw_fp32.onnx", "bs_roformer_sw_fp32.onnx", 668, "MIT");
+    sw6.file = mf("sw6", UB + "bs_roformer_sw_fp32.onnx", "bs_roformer_sw_fp32.onnx", 668, "no licence stated for the weights");
     sw6.L = 588800; sw6.hop = 512; sw6.ns = 6;
     v.push_back(sw6);
     StemModel q{"quick", "Quick (sketch)", "Built in", "Instant and rough: for finding a loop or an idea. Other instruments leak in.",
@@ -67,7 +72,15 @@ const std::vector<StemModel>& stemModels() {
 
 const StemModel* stemModel(const std::string& key) {
   for (auto& m : stemModels()) if (m.key == key) return &m;
-  return nullptr;
+  static const StemModel wind = [] {
+    StemModel w{"wind", "Sax & Brass", "BS-RoFormer, 53 instruments (ZFTurbo)", "", "", {"Sax & Brass", "Rest"}, {0xff4cd6e0, 0xff3ecf8e}, 2};  // colour: as in Unmix
+    w.file = mf("wind", "https://huggingface.co/noblebarkrr/BS-Roformer-MVSep-Mega-53-stems/resolve/0677941f9cdfd891a6bc3336229244e197035327/v1/bs_mega_53stem_wind_mvsep.ckpt",
+                "wind.ckpt", 74, "published in ZFTurbo's MIT repository, no separate licence stated for the weights");
+    w.file.sha256 = "c2ae2f8b7aa777dba3596fa8a8c0aec42b1bf3c493ebdc9aaf2daeffcab9d025";
+    w.L = 861 * 512; w.hop = 512; w.ns = 1; w.comp = true; w.wind = true;
+    return w;
+  }();
+  return key == "wind" ? &wind : nullptr;
 }
 
 // ---- STFT
@@ -167,9 +180,9 @@ bool StemSplitter::demucs(const StemModel& m, const ModelRun& run, const Audio& 
 // ---- RoFormer family: spectrogram chunks every 3/4 segment, triangular weights (unblend's apply_model, shifts=0)
 bool StemSplitter::roformer(const StemModel& m, const ModelRun& run, const Audio& a, const std::vector<bool>& keep,
                             std::vector<Audio>& out, const std::function<void(double)>& p, const std::atomic<bool>& cancel,
-                            std::string& err) {
+                            std::string& err, double step) {
   Stft S(m.nfft, m.hop, m.L);
-  const size_t total = a.frames(), Lc = (size_t)m.L, ST = (size_t)std::floor(Lc * .75);
+  const size_t total = a.frames(), Lc = (size_t)m.L, ST = (size_t)std::floor(Lc * std::clamp(step, .1, 1.));
   const int nso = m.comp ? 2 : m.ns, F = S.F, T = S.T;
   const size_t n = (size_t)F * T;
   std::vector<float> wt(Lc);
@@ -200,7 +213,7 @@ bool StemSplitter::roformer(const StemModel& m, const ModelRun& run, const Audio
       S.forward(seg[c].data(), xr.data.data() + c * n, xi.data.data() + c * n);
     }
     std::vector<float> OR, OI;
-    if (m.kara) {
+    if (m.kara || m.wind) {
       Tensor inp;
       inp.shape = {1, T, 4 * F};
       inp.data.assign(4 * n, 0.f);
@@ -213,14 +226,15 @@ bool StemSplitter::roformer(const StemModel& m, const ModelRun& run, const Audio
           }
       std::vector<Tensor> r;
       if (!run({{"", &inp}}, r, err)) return false;
-      if (r.empty() || r[0].count() < 4 * n) { err = "the karaoke model gave an unexpected shape"; return false; }
+      if (r.empty() || r[0].count() < 4 * n) { err = "the model gave an unexpected shape"; return false; }
       const float* mk = r[0].data.data();
       OR.resize(2 * n);
       OI.resize(2 * n);
       for (int c = 0; c < 2; ++c)
         for (int f = 0; f < F; ++f)
           for (int t = 0; t < T; ++t) {
-            const size_t s = c * n + (size_t)f * T + t, q = (((size_t)2 * f + c) * T + t) * 2;
+            const size_t s = c * n + (size_t)f * T + t;
+            const size_t q = m.wind ? ((size_t)t * 2 * F + (size_t)2 * f + c) * 2 : (((size_t)2 * f + c) * T + t) * 2;
             const float A = xr.data[s], B = xi.data[s], P = mk[q], V = mk[q + 1];
             OR[s] = A * P - B * V;
             OI[s] = A * V + B * P;
@@ -316,53 +330,72 @@ void StemSplitter::quick(const Audio& a, const std::vector<bool>& keep, std::vec
 }
 
 // ---- the whole thing
-bool StemSplitter::split(const std::string& key, const Audio& in, const std::vector<bool>& keep, SplitResult& out,
-                         const std::function<void(const SplitProgress&)>& prog, const std::atomic<bool>& cancel, std::string& err) {
-  const StemModel* m = stemModel(key);
-  if (!m) { err = "unknown model " + key; return false; }
+bool StemSplitter::ready(const SplitWant& w, double* mb) const {
+  double need = 0;
+  const auto models = modelsFor(w);
+  for (auto* m : models) if (!haveModel(fStore, *m)) need += m->file.mb;
+  const ModelFile rt = ModelStore::onnxRuntime(fPlat);
+  if (!models.empty() && !fStore.installed(rt)) need += rt.mb;
+  if (mb) *mb = need;
+  return need == 0;
+}
+
+bool StemSplitter::split(const SplitWant& w, const Audio& in, SplitResult& out, const std::function<void(const SplitProgress&)>& prog,
+                         const std::atomic<bool>& cancel, std::string& err) {
+  const StemModel* m = stemModel(w.key);
+  if (!m) { err = "unknown model " + w.key; return false; }
   const auto t0 = std::chrono::steady_clock::now();
-  auto say = [&](const char* ph, double f, double mb = 0) { if (prog) prog({ph, f, mb}); };
-  Audio a = resample(stereo(in), 44100);
+  auto say = [&](const char* ph, double f, double mb = 0, int step = 0, int steps = 1) { if (prog) prog({ph, f, mb, step, steps}); };
+  const Audio a = resample(stereo(in), 44100);
   out.names = m->stems;
+  const auto models = modelsFor(w);
   if (m->family == 0) {
-    quick(a, keep, out.stems, cancel);
+    quick(a, w.keep, out.stems, cancel);
+  } else if (models.empty()) {
+    out.stems.assign(m->stems.size(), Audio{});  // only Other was asked for: the song itself
   } else {
+    SplitFiles files;
     const ModelFile rt = ModelStore::onnxRuntime(fPlat);
-    if (!OnnxRuntime::loaded()) {
-      say("runtime", 0);
-      if (!fStore.fetch(rt, [&](double f, double mb) { say("runtime", f, mb); }, cancel, err)) return false;
-      if (!OnnxRuntime::load(fStore.pathOf(rt), err)) return false;
-    }
-    if (fLoaded != m->key || !fSess) {
-      fSess.reset();
-      say("download", 0);
-      if (!fStore.fetch(m->file, [&](double f, double mb) { say("download", f, mb); }, cancel, err)) return false;
-      say("load", 0);
-      const int threads = (int)std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
-      fSess = OnnxRuntime::loaded()->open(fStore.pathOf(m->file), threads, err);
-      if (!fSess) return false;
-      fLoaded = m->key;
-    }
-    OnnxSession* s = fSess.get();
-    ModelRun run = [s, m](const std::vector<std::pair<std::string, const Tensor*>>& in, std::vector<Tensor>& o, std::string& e) {
-      std::vector<std::pair<std::string, const Tensor*>> named = in;
-      std::vector<std::string> outs;
-      if (m->kara || m->family == 1) {  // first input / first output of the graph, whatever their names
-        named[0].first = s->inputs().at(0);
-        outs = {s->outputs().at(0)};
-      } else {
-        outs = {"out_spec_real", "out_spec_imag"};
+    if (!fStore.installed(rt)) say("runtime", 0);
+    if (!fStore.fetch(rt, [&](double f, double mb) { say("runtime", f, mb); }, cancel, err)) return false;
+    files.runtime = fStore.pathOf(rt);
+    for (auto* q : models) {
+      if (!haveModel(fStore, *q)) {
+        say("download", 0);
+        if (!fStore.fetch(q->file, [&](double f, double mb) { say("download", f, mb); }, cancel, err)) return false;
+        if (cancel) { err = "stopped"; return false; }
       }
-      return s->run(named, outs, o, e);
-    };
-    auto pr = [&](double f) { say("run", f); };
-    say("run", 0);
-    const bool ok = m->family == 1 ? demucs(*m, run, a, keep, out.stems, pr, cancel, err)
-                                   : roformer(*m, run, a, keep, out.stems, pr, cancel, err);
-    if (!ok) return false;
+      std::string path = fStore.pathOf(q->file);
+      if (q->wind) {
+        path = path.substr(0, path.find_last_of("/\\"));
+        if (!haveModel(fStore, *q) && !unpackWind(fStore.pathOf(q->file), path, err)) return false;
+      }
+      files.models.push_back({q->key, path});
+    }
+    say("load", 0);
+    const std::string program = ownProgram();
+    if (program.empty()) { err = "this build cannot run models"; return false; }
+    static std::atomic<int> count{0};
+    const std::string folder = fStore.root() + "/split-work-" + std::to_string(++count) + "-" +
+                               std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
+    if (!runSplitApart(program, folder, w, files, a, out.stems, [&](int k, int n, double f) { say("run", f, 0, k, n); }, cancel, err)) return false;
+  }
+  if (m->key == "um" && (w.keep.empty() || w.keep[kOther])) {
+    // Other at the song's own rate: what is left once every wanted part is taken away, so together they are the song again
+    Audio rest = stereo(in);
+    for (auto& s : out.stems) {
+      if (s.ch.empty()) continue;
+      s = resample(s, in.sr);
+      for (size_t c = 0; c < 2; ++c) {
+        s.ch[c].resize(rest.ch[c].size(), 0.f);
+        for (size_t i = 0; i < rest.ch[c].size(); ++i) rest.ch[c][i] -= s.ch[c][i];
+      }
+    }
+    out.stems[kOther] = std::move(rest);
   }
   out.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   say("done", 1);
+  if (cancel) err = "stopped";
   return !cancel;
 }
 

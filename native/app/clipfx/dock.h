@@ -26,7 +26,7 @@ struct ClipDockHooks {
   std::function<void(std::function<std::function<void()>()>)> work;  // runs off the UI thread, what it returns runs on it
   std::function<void(const std::vector<std::string>& ids)> normalize;
   std::function<void(const std::string& id)> warp;      // on / off
-  std::function<void(const std::string& id, const std::string& mode)> warpMode;
+  std::function<void(const std::string& id)> warpKinds;  // the card with the kinds
   std::function<void(const std::string& id)> warpTool;  // the warp view inside the clip
   std::function<void(const std::string& id, double grid, double strength)> quantize;
   std::function<void(const std::string& id)> pitchTool;

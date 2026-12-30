@@ -114,16 +114,28 @@ std::string Input::livePick() const {
   return fLive && k != "same" ? k : fP.text("sys.accelKind");
 }
 
+void Input::scale(float pixels) {
+  if (!fMap || !(pixels >= 0.5f && pixels <= 5) || pixels == fMap->scale) return;
+  fMap->scale = pixels;
+  keepSoon();
+}
+
 void Input::write() {
   if (!fMap) return;
   FnInput& m = *fMap;
-  // the slider's middle is "as it is", its ends a quarter and four times
+  // the slider's middle is the speed a Mac comes with, its end macOS's quickest. The other kinds of acceleration: the middle is
+  // "as it is", the ends a quarter and four times
+  auto track = [this](const char* id, double usual) { const double v = std::clamp(fP.number(id), 0.0, 100.0) / 50; return (float)(v <= 1 ? usual * v : usual + (3 - usual) * (v - 1)); };
   auto times = [this](const char* id) { return (float)std::pow(4.0, std::clamp(fP.number(id), 0.0, 100.0) / 50 - 1); };
   const uint32_t kind = accelOf(livePick());
-  m.to[FN_PAD] = {times("sys.padSpeed"), fP.flag("sys.padAccel") ? kind : (uint32_t)FN_ACCEL_OFF, fP.flag("sys.padNatural"), times("sys.scrollSpeed")};
-  // a mouse says no word about its dots an inch (400 to 30000), so its slider reaches further: from a twentieth to one and a
-  // quarter, a quarter in the middle. Another name than before: a 0 from the old slider would hardly move now
-  m.to[FN_MOUSE] = {(float)(0.25 * std::pow(5.0, std::clamp(fP.number("sys.mousePace"), 0.0, 100.0) / 50 - 1)), fP.flag("sys.mouseAccel") ? kind : (uint32_t)FN_ACCEL_OFF, fP.flag("sys.mouseNatural"), 1};
+  m.to[FN_PAD] = {times("sys.padSpeed"), fP.flag("sys.padAccel") ? kind : (uint32_t)FN_ACCEL_OFF, fP.flag("sys.padNatural"), 1, track("sys.padSpeed", 0.6875)};
+  if (m.to[FN_PAD].accel == FN_ACCEL_MAC) m.to[FN_PAD].speed = 1;
+  m.scrollTrack = track("sys.scrollSpeed", 0.3125);
+  // a mouse says no word about its dots an inch (400 to 30000), so its slider reaches further down than macOS's: a fifth of the way
+  // is macOS's slowest, which is what Ilja has on this mouse there; under it down to a tenth of that, over it up to macOS's quickest
+  const double mouse = std::clamp(fP.number("sys.mouseTrack"), 0.0, 100.0), less = mouse < 20 ? std::pow(10.0, mouse / 20 - 1) : 1;
+  const uint32_t mouseKind = fP.flag("sys.mouseAccel") ? kind : (uint32_t)FN_ACCEL_OFF;
+  m.to[FN_MOUSE] = {(float)(mouseKind == FN_ACCEL_MAC ? less : std::clamp(0.25 * std::pow(5.0, (mouse - 20) / 50), 0.05, 2.0)), mouseKind, fP.flag("sys.mouseNatural"), 1, (float)(std::max(0.0, mouse - 20) / 80 * 3)};
   for (int i = 0; i < FN_OWN_POINTS; ++i) m.own[i] = (float)std::clamp(fP.number("sys.own" + std::to_string(i + 1)), 0.1, 4.0);
   m.tap = fP.flag("sys.tap");
   m.grab = fP.flag("sys.grab");

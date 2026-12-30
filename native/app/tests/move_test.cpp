@@ -202,9 +202,12 @@ int main(int argc, char** argv) {
   away();
   r.png(out + "/loop-alone.png", lower);
   const bool loop0 = r.app->frame().cmds.find("transport.loop")->checked();
+  const double loopA0 = A->song()->loopA, loopB0 = A->song()->loopB;
   r.press(mid(view("transport.loop")));
   check(r.app->frame().cmds.find("transport.loop")->checked() != loop0, "and it still works there");
   r.press(mid(view("transport.loop")));
+  A->song()->loopA = loopA0;  // it took the bars at the playhead: put back, for the pictures below
+  A->song()->loopB = loopB0;
 
   // ---- from the shelf: a flexible gap, a fixed space pulled wider, undo
   m = start();

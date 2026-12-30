@@ -1,6 +1,6 @@
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 static void closeDeviceLocked(bool releaseHog);
-static void closeDevice(bool releaseHog) { std::lock_guard<std::mutex> g(E.devLock); closeDeviceLocked(releaseHog); NPK.place(0); }
+static void closeDevice(bool releaseHog) { std::lock_guard<std::mutex> g(E.devLock); closeDeviceLocked(releaseHog); if (gUp.dev) { upLeave(); E.stream.up.off(); } NPK.place(0); }
 static void closeDeviceLocked(bool releaseHog) {
     if (E.isOpen) { E.stream.stop(); E.isOpen = false; }
     if (releaseHog && E.hog && E.dev) { int o; std::string e; setHog(E.dev, false, o, e); E.hog = false; }
@@ -65,12 +65,14 @@ static void steadyBuffer(uint32_t dev) {
     if (d.buffer >= want) return;
     uint32_t now = 0; std::string e; setDeviceBuffer(dev, want, now, e);
 }
-// a chosen size, held within what the card takes (many Mac outputs stop at 4096, Windows' shared mode often has one size)
-static std::string chosenBuffer(uint32_t dev, uint32_t want) {
+// a chosen size, held within what the card takes (many Mac outputs stop at 4096, Windows' shared mode often has one size); f: the output is
+// upsampled that many times, the size is the engine's
+static std::string chosenBuffer(uint32_t dev, uint32_t size, uint32_t f) {
+    const uint32_t want = size * f;
     const DeviceInfo d = deviceInfo(dev);
     const uint32_t take = d.bufferMax && d.bufferMax >= d.bufferMin ? std::min(std::max(want, d.bufferMin), d.bufferMax) : want;
     uint32_t now = 0; std::string e; const bool ok = setDeviceBuffer(dev, take, now, e);
-    return ok && take == want ? "" : "buffer not set to " + std::to_string(want) + ", the device takes " + std::to_string(d.bufferMin) + " to " + std::to_string(d.bufferMax) + " and runs " + std::to_string(now) + " frames; ";
+    return ok && take == want ? "" : "buffer not set to " + std::to_string(size) + ", the device takes " + std::to_string((d.bufferMin + f - 1) / f) + " to " + std::to_string(d.bufferMax / f) + " and runs " + std::to_string(now / f) + " frames; ";
 }
 static std::string openDevice(const Msg& m) {
     auto t0 = std::chrono::steady_clock::now();
@@ -81,7 +83,10 @@ static std::string openDevice(const Msg& m) {
     const bool deepest = m.str("bits") == "deepest" || m.flag("deepest", false);   // task NB-N1c
     if (m.has("bits") && !deepest && !numArg(m, "bits", 8, 32, true, x, bad)) return "\"ok\":false,\"error\":" + jstr(bad);
     if (m.has("rate") && !numArg(m, "rate", 0, 10000000, false, x, bad)) return "\"ok\":false,\"error\":" + jstr(bad);
+    int upWant = 0; al::dsp::HqPreset upFilter; if (!upWish(m, upWant, upFilter, bad)) return "\"ok\":false,\"error\":" + jstr(bad);
+    if (upWant) al::dsp::HqFilter::get(upFilter);   // designed before anything stops
     std::lock_guard<std::mutex> dl(E.devLock);
+    if (upWant) gUp.asked = true;   // from here on a change of rate waits for this lock (watched)
     if (m.has("uid")) want = deviceByUid(m.str("uid"));
     else if (m.has("id")) want = (uint32_t)m.num("id");
     else want = defaultOutputDevice();
@@ -92,7 +97,7 @@ static std::string openDevice(const Msg& m) {
     if (strict) { std::lock_guard<std::mutex> g(E.chLock); E.chosenUid = m.str("uid"); E.chosenDefault = !m.has("uid") || m.str("uid").empty(); E.chosenName = m.str("name"); }
     if (strict && !want && m.has("uid") && !m.str("uid").empty() && !m.str("name").empty()) want = nbDeviceByName(m.str("name"));   // task NB 1.03: the uid changed
     if (strict && !want) {
-        E.strictRefusals++; stopRamp(); closeDeviceLocked(true); E.dev = 0;
+        E.strictRefusals++; stopRamp(); closeDeviceLocked(true); if (gUp.dev) { upLeave(); E.stream.up.off(); } E.dev = 0;
         std::string nm = m.str("name").empty() ? m.str("uid") : m.str("name");
         if (nm.rfind("missing:", 0) == 0) nm = nm.substr(8);
         const bool chosen = m.has("uid") && !m.str("uid").empty();
@@ -109,13 +114,16 @@ static std::string openDevice(const Msg& m) {
     if (!want) return "\"ok\":false,\"error\":\"no such device\"";
     std::string notes, err; lowForget();
     if (want != E.dev) stopRamp();
+    const int upBefore = want == E.dev ? upF() : 1;
     closeDeviceLocked(want != E.dev || !m.flag("exclusive"));
+    if (gUp.dev && gUp.dev != want) upLeave();   // the card before gets its own rate back
     E.dev = want; E.devGone = false; E.fallback = m.flag("fallback", true);
     DeviceInfo before = deviceInfo(want);
     if (before.outChannels < 1) return "\"ok\":false,\"error\":\"this device has no outputs\"";
     if (m.flag("exclusive") && !E.hog) { int owner = -1; std::string e; bool ok = setHog(want, true, owner, e); E.hog = ok; if (!ok) notes += "exclusive use not taken (" + (e.empty() ? "held by process " + std::to_string(owner) : e) + "); "; }
     double rate = m.num("rate", 0);
-    if (rate > 0 && rate != before.rate) { double now = 0; std::string e; if (!setDeviceRate(want, rate, now, e)) notes += "rate not set, the device runs " + jnum(now) + " Hz" + (e.empty() ? "" : " (" + e + ")") + "; "; }
+    int ups = upOpen(want, rate, upWant, upBefore);   // 1 = as ever
+    if (ups < 2 && rate > 0 && rate != (upWant || upBefore > 1 ? deviceRate(want) : before.rate)) { double now = 0; std::string e; if (!setDeviceRate(want, rate, now, e)) notes += "rate not set, the device runs " + jnum(now) + " Hz" + (e.empty() ? "" : " (" + e + ")") + "; "; }
     E.wantDeepest = deepest; E.deepMixable = !m.flag("integer");
     if (deepest) notes += applyDeepest(want);
     else if (m.has("bits")) {
@@ -124,9 +132,10 @@ static std::string openDevice(const Msg& m) {
     }
     E.deepBits = deepestIntegerBits(want, deviceInfo(want).rate, E.deepMixable.load());
     E.steady = !m.has("buffer");
-    if (E.steady) steadyBuffer(want);
-    else notes += chosenBuffer(want, (uint32_t)m.num("buffer"));
-    E.rate = deviceInfo(want).rate; NPQ.prepare(E.rate.load());
+    if (E.steady) { if (ups > 1) upBuffer(want); else steadyBuffer(want); }
+    else notes += chosenBuffer(want, (uint32_t)m.num("buffer"), (uint32_t)ups);
+    E.stream.up.ask(ups, upFilter);
+    E.rate = deviceInfo(want).rate / ups; NPQ.prepare(E.rate.load());
     if (NPR.sec() > 0 && NPR.from.load() == 0) NPR.set(NPR.sec(), E.rate.load());   // task RECB: the sound buffer at the device's rate
     if (E.source.load() == 3) E.rateOk = E.pageRate.load() == E.rate.load();   // another device or rate: the contract is checked again
     if (E.graph && E.graph->sr != E.rate.load() && E.doc.head) notes += "project reloaded at the device's rate: " + loadAgain(true) + "; ";   // task NB
@@ -135,7 +144,19 @@ static std::string openDevice(const Msg& m) {
     E.stream.dither16 = m.flag("dither", false);   // task NB-R4 (review C7): off unless asked for
     E.nonFinite = 0; E.clipped = 0;
     E.stream.each = leaderChannel; bool ok = E.stream.start(want, render, nullptr, err);
+    if (ups > 1 && (!ok || !E.stream.up.on())) {   // it does not start that way: as without upsampling
+        E.stream.stop(); gUp.note = "the output did not start at the higher rate" + (err.empty() ? std::string() : " (" + err + ")") + ", so nothing is upsampled"; err.clear();
+        upLeave(); ups = 1; E.stream.up.ask(1, upFilter); E.rate = deviceRate(want); NPQ.prepare(E.rate.load());
+        if (E.graph && E.graph->sr != E.rate.load() && E.doc.head) loadAgain(true);
+        ok = E.stream.start(want, render, nullptr, err);
+    }
+    gUp.asked = ups > 1; gUp.ms = ups > 1 ? E.stream.up.latency() / (E.rate.load() * ups) * 1000 : 0.0; if (!gUp.note.empty()) notes += gUp.note + "; ";
     E.isOpen = ok;
+    if (E.inOn.load() && inCard() && !E.recRun.load() && (E.input.down.on() || ups > 1 || gUp.inputToo) && std::fabs(deviceRate(E.input.dev) - E.input.rate * E.input.down.factor()) > 0.5) {   // the inputs of this card run at the new rate too
+        std::string e; const uint32_t in = E.input.dev; inAsk(); if (!E.input.start(in, onInput, nullptr, e)) E.inOn = false;
+    }
+    gUp.inputToo = false;
+    NPK.info = [](uint32_t d) { return d == E.dev ? outInfo() : deviceInfo(d); };   // the other cards keep in step with this one as it is heard, filter and all
     NPK.place(ok ? want : 0);
     E.watcher.watchDevice(want);
     { std::lock_guard<std::mutex> g(E.watchM); E.volSaid = -2; E.muteSaid = -1; E.bufSaid = deviceBuffer(want); }   // task VKS: a new device says its first real change
@@ -163,6 +184,7 @@ static void formatWorker() {
         {
             std::lock_guard<std::mutex> g(E.devLock);
             if (E.isOpen) {
+                if (const int f = upF(); f > 1) if (const double r = deviceRate(E.dev); r > 0 && std::fabs(r - E.rate.load() * f) > 0.5) { upLost(r); E.rate = r; NPQ.prepare(r); }   // never the old filters at a new rate
                 std::string now = virtualFormatText(E.dev);
                 if (now == E.stream.formatText) E.watchSame++;   // task VKS: the same format again: the stream keeps running, nothing to say
                 else {
@@ -215,7 +237,9 @@ static void nbPendWorker() {
     }
 }
 
+static void latencyFresh();
 static void watched(const std::string& w) {
+    if (w == "buffer" || w == "latency") latencyFresh();   // an ASIO driver's own window changes both while it runs
     if (w == "devices" || w == "alive" || w == "default-output") {   // task NB 1.03: the waiting open looks again (not on this thread)
         { std::lock_guard<std::mutex> g(E.pendLock); if (E.pending) E.pendWake = true; } E.pendCv.notify_all();
     }
@@ -240,8 +264,10 @@ static void watched(const std::string& w) {
         // task NB-R2: the device changed rate (the user, Audio MIDI Setup, another program). While the page sends at the
         // old rate the device plays silence; the page is told to make its context again at the new rate and send
         // "source" again. If the device comes back to the page's rate, sound resumes by itself.
+        std::unique_lock<std::mutex> ug(E.devLock, std::defer_lock); if (gUp.asked.load()) ug.lock();   // upsampling: not in the middle of an 'open'
         const double r = deviceRate(E.dev);
-        if (r > 0 && r == E.rate.load()) { E.watchSame++; return; }   // task VKS: a repeat at the same rate changes nothing
+        if (const int f = upF(); f > 1) { if (!(r > 0) || std::fabs(r - E.rate.load() * f) < 0.5) { E.watchSame++; return; } upLost(r); }
+        else if (r > 0 && r == E.rate.load() && !gUp.outside.load()) { E.watchSame++; return; }   // task VKS: a repeat at the same rate changes nothing
         E.rate = r; NPQ.prepare(r);
         if (E.steady.load()) steadyBuffer(E.dev);   // a headset back from its call mode had a smaller buffer there
         if (E.wantDeepest.load()) { { std::lock_guard<std::mutex> g(E.fmtM); E.deepReq = true; } E.fmtCv.notify_one(); }   // task NB-N1c, not on this thread
@@ -252,7 +278,7 @@ static void watched(const std::string& w) {
     else if (w == "buffer") {   // task VKS: said only when the size really changed
         const uint32_t b = deviceBuffer(E.dev);
         { std::lock_guard<std::mutex> g(E.watchM); if (b == E.bufSaid) { E.watchSame++; return; } E.bufSaid = b; }
-        say("{\"ev\":\"buffer\",\"value\":" + std::to_string(b) + "}");
+        say("{\"ev\":\"buffer\",\"value\":" + std::to_string(upDown(b)) + "}");
     }
     else if (w == "exclusive") { say("{\"ev\":\"exclusive\",\"owner\":" + std::to_string(deviceOwner(E.dev)) + "}"); }
     else if (w == "default-output") { say("{\"ev\":\"default-output\",\"id\":" + std::to_string(defaultOutputDevice()) + ",\"name\":" + jstr(deviceInfo(defaultOutputDevice()).name) + "}"); }

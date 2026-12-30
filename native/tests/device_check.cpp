@@ -389,9 +389,79 @@ static void echo() {
     const double v = dB(hiss(c1.l, .4, 2.9)); check("Echo: no click when throws open, close and chords change (dB, highs)", v < -46, v);
 }
 
+// the Rack's split (rack_split.h): the parts are the sound again, each chain hears its own, and what nobody hears still passes
+static double rms(const std::vector<float>& x, double a, double b) { double m = 0; size_t n = 0; for (size_t i = (size_t)(a * SR); i < (size_t)(b * SR) && i < x.size(); i++, n++) m += (double)x[i] * x[i]; return std::sqrt(m / std::max<size_t>(n, 1)); }
+static Sound rackRun(const std::string& p, const Sound& in, const std::string& next = "", size_t at = 0) {   // as a track runs it
+    RenderContext c; c.sampleRate = SR; c.quantum = 128; c.bpm = 120; Chain ch(c); std::string err; ch.add("ftrack", jv(p), err); Sound o = in;
+    for (size_t i = 0; i + 128 <= o.l.size(); i += 128) {
+        if (!next.empty() && i == at / 128 * 128) ch.slot(0).dev->set(jv(next));
+        c.currentFrame = (double)i; ch.process(&o.l[i], &o.r[i], 128);
+    }
+    return o;
+}
+static void rackSplit() {
+    uint32_t seed = 7; auto noise = [&seed](double) { seed = seed * 1664525u + 1013904223u; return .25 * ((double)seed / 4294967296. * 2 - 1); };
+    Sound in = make(1.5, noise); { Sound o = make(1.5, noise); in.r = o.l; }
+    auto rack = [](const std::string& split, const std::string& chains, const std::string& more = "") { return "{\"split\":\"" + split + "\",\"ch\":[" + chains + "]" + more + "}"; };
+    const std::string A = "{\"id\":\"a\",\"g\":0,\"fx\":[]}", B = "{\"id\":\"b\",\"g\":0,\"fx\":[]}", C = "{\"id\":\"c\",\"g\":0,\"fx\":[]}";
+    const std::string mA = "{\"id\":\"a\",\"g\":0,\"m\":true,\"fx\":[]}", mB = "{\"id\":\"b\",\"g\":0,\"m\":true,\"fx\":[]}";
+    auto apart = [&](const Sound& o, size_t late, double from) { double m = 0; for (size_t i = (size_t)(from * SR); i < o.l.size() - 256; i++) m = std::max({m, (double)std::fabs(o.l[i] - in.l[i - late]), (double)std::fabs(o.r[i] - in.r[i - late])}); return m; };
+    for (const char* how : {"ms", "lr", "hits"}) {
+        const size_t late = std::string(how) == "hits" ? 96 : 0;
+        const double two = apart(rackRun(rack(how, A + "," + B), in), late, .01), one = apart(rackRun(rack(how, A), in), late, .01);
+        check(std::string("Rack split ") + how + ": two empty chains are the sound again", two < 1e-6, two);
+        check(std::string("Rack split ") + how + ": a part without a chain passes untouched", one < 1e-6, one);
+    }
+    // crossovers: as loud as before at every frequency, whatever has a chain
+    double off = 0;
+    for (double f : {40., 120., 200., 330., 900., 2500., 4000., 12000.}) {
+        const Sound s = make(1, [f](double t) { return .3 * std::sin(2 * M_PI * f * t); });
+        for (const char* how : {"two", "three"}) for (const std::string& ch : {A, A + "," + B, how[1] == 'h' ? A + "," + B + "," + C : B}) off = std::max(off, std::fabs(dB(rms(rackRun(rack(how, ch), s).l, .5, .9) / rms(s.l, .5, .9))));
+    }
+    check("Rack split by pitch: every frequency as loud as before (dB off)", off < .1, off);
+    const Sound low = make(1, [](double t) { return .3 * std::sin(2 * M_PI * 50 * t); }), high = make(1, [](double t) { return .3 * std::sin(2 * M_PI * 3000 * t); });
+    const double lowLeft = dB(top(rackRun(rack("two", mA + "," + B), low).l, .5, .9) / .3), highLeft = dB(rms(rackRun(rack("two", mA + "," + B), high).l, .5, .9) / rms(high.l, .5, .9));
+    check("Rack split lows and highs: the lows' chain muted takes the lows away (dB)", lowLeft < -40, lowLeft);
+    check("Rack split lows and highs: and leaves the highs (dB)", std::fabs(highLeft) < .1, highLeft);
+    const double swapped = dB(top(rackRun(rack("two", "{\"id\":\"a\",\"g\":0,\"to\":\"2\",\"m\":true,\"fx\":[]}"), high).l, .5, .9) / .3);
+    check("Rack split: a chain hears the part it names (dB)", swapped < -40, swapped);
+    // middle and sides
+    Sound wide = make(1, [](double t) { return .3 * std::sin(2 * M_PI * 400 * t); }); for (float& v : wide.r) v = -v;
+    const double noSides = top(rackRun(rack("ms", A + "," + mB), wide).l, .1, .9), noMiddle = top(rackRun(rack("ms", mA + "," + B), low).l, .1, .9);
+    check("Rack split middle and sides: the sides' chain muted takes the sides away", noSides < 1e-6, noSides);
+    check("Rack split middle and sides: the middle's chain muted leaves nothing of a mono sound", noMiddle < 1e-6, noMiddle);
+    // hits and tails: a drum of a click and a long ring, twice a second
+    const Sound drum = make(2, [](double t) { const double u = std::fmod(t, .5); return .8 * std::exp(-u / .12) * std::sin(2 * M_PI * 180 * u) + (u < .004 ? .5 * std::sin(2 * M_PI * 3500 * u) : 0); });
+    const Sound hit = rackRun(rack("hits", A + "," + mB, ",\"len\":60"), drum), tail = rackRun(rack("hits", mA + "," + B, ",\"len\":60"), drum);
+    const double edge = dB(top(hit.l, 1, 1.02) / top(drum.l, 1, 1.02)), ring = dB(top(hit.l, 1.2, 1.45) / top(drum.l, 1.2, 1.45)), kept = dB(top(tail.l, 1.2, 1.45) / top(drum.l, 1.2, 1.45)), leak = dB(top(tail.l, 1, 1.02) / top(drum.l, 1, 1.02));
+    check("Rack split hits: the start of a drum is in the hits (dB)", edge > -.5, edge);
+    check("Rack split hits: its ring is not (dB)", ring < -40, ring);
+    check("Rack split tails: the ring is in the tails (dB)", kept > -.5, kept);
+    check("Rack split tails: the start is not (dB)", leak < -20, leak);
+    const double calm = top(rackRun(rack("hits", A + "," + mB), make(2, [](double t) { return .4 * std::sin(2 * M_PI * 45 * t); })).l, .5, 1.9);
+    check("Rack split hits: a steady bass has no hits in it", calm < 1e-4, calm);
+    // moved while it sounds: another part, another crossover, a mute
+    const Sound tone = make(1, [](double t) { return .3 * std::sin(2 * M_PI * 300 * t); });
+    const double still = kink(rackRun(rack("two", A + "," + mB), tone).l, .3, .7);
+    for (const auto& n : {std::string("{\"x1\":1200}"), "{\"ch\":[{\"id\":\"a\",\"g\":0,\"to\":\"2\",\"fx\":[]}," + mB + "]}", "{\"ch\":[" + mA + "," + mB + "]}"}) {
+        const double k = kink(rackRun(rack("two", A + "," + mB), tone, n, 24000).l, .3, .7);
+        check("Rack split: a change while it sounds makes no click (" + n.substr(0, 14) + ")", k < still + .012, k / still);
+    }
+    // late devices: the untouched part waits for the chain
+    const Sound tick = make(1, [](double t) { return t == .5 ? .5 : 0; });
+    const Sound late = rackRun(rack("ms", "{\"id\":\"a\",\"g\":0,\"to\":\"2\",\"fx\":[{\"id\":\"q\",\"type\":\"eq\",\"p\":{\"lin\":true}}]}"), tick);
+    RenderContext c; c.sampleRate = SR; c.quantum = 128; auto q = deviceRegistry().at("ftrack")(c); q->init(jv(rack("ms", "{\"id\":\"a\",\"g\":0,\"to\":\"2\",\"fx\":[{\"id\":\"q\",\"type\":\"eq\",\"p\":{\"lin\":true}}]}"))); q->ready();
+    const double at = where(late.l, .5, .7, .5);
+    check("Rack split: the untouched part comes as late as the Rack says (frames)", q->lookAhead() > 0 && at == q->lookAhead(), at - q->lookAhead());
+    // an old Rack is what it was
+    const double old = apart(rackRun("{\"ch\":[" + A + "]}", in), 0, 0);
+    check("Rack without a split: the sound as it came", old < 1e-6, old);
+}
+
 int main() {
-    registerCoreDevices(); echo();
-    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence(); limiter(); levels(); jumps();
+    registerCoreDevices(); if (getenv("ONLY_RACK")) { rackSplit(); return fails; }
+    echo();
+    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence(); limiter(); levels(); jumps(); rackSplit();
     printf("device_check: %d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;
 }

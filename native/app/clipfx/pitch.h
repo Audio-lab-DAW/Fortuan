@@ -12,5 +12,10 @@ void pitchShift(Buf& b, double semitones, double formant);
 // the whole recording laid on the clip's beats (seconds out = beats x secondsPerBeat)
 Buf warpRender(const Buf& src, const WarpSet& w, double secondsPerBeat, const song::TempoMap* tempo = nullptr, double songBeat0 = 0);
 Buf warpRender(const Buf& src, const ClipJob& j);  // with the song's tempo changes
+// the clip's pitch: st, ct, its pitch line and the formant. sungWarp: in one go with the stretching (a clip with a line);
+// sung: on the part it plays
+Buf sungWarp(const Buf& src, const ClipJob& j);
+void sung(Buf& b, const ClipJob& j);
+std::string autoTakes(const Buf& b);  // the kind Auto picks for this sound
 
 }  // namespace fn::clipfx

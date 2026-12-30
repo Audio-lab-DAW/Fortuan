@@ -200,6 +200,38 @@ void views(App& a) {
   check(B->view() == BrowseView::List && B->visibleCards().empty() && L->count() > 60 && !B->tableHead()->hidden(), "List: the effects as " + std::to_string(L->count()) + " lines under a heading");
   check(L->cols.slots(L->bounds().width()).size() == 5, "with name, kind, maker, presets and what it does");
   check(!a.dock()->chain()->parent()->hidden(), "the devices stay in view");
+  {  // what is planned but not built: last in its group, and nothing can be done with it
+    int soon = -1;
+    for (int i = 0; i < (int)L->count(); ++i) if (L->at(i)->soon) soon = i;
+    check(soon > 0 && !L->at(soon)->def->offered, "an effect that is coming stands in the list: " + (soon > 0 ? L->at(soon)->name : std::string("none")));
+    if (soon > 0) {
+      L->select(3);
+      a.click(a.at(L->row(soon)));
+      check(L->selected() == 3, "a click does not choose it");
+      L->select(soon - 1);
+      const int next = L->next(0, 1);
+      check(next != soon && (next < 0 || !L->at(next)->soon), "the arrow keys step over it");
+      int all = 0, said = 0;
+      for (auto& s : L->sections()) { all += (int)s.items.size(); said += s.count(); }
+      check(said < all, "the group's number leaves it out");
+    }
+    B->setQuery("cortex");
+    for (const char* v : {"Columns", "Pictures", "Gallery", "Overview", "List"}) {
+      a.press(v);
+      a.settle();
+      if (std::string(v) == "Columns") {
+        check(B->columns()->nodes(0).size() == 1 && B->columns()->nodes(0)[0].n == 0, "Columns: the group's number leaves it out");
+        B->columns()->open(0, 0);
+        a.settle();
+        const auto& n = B->columns()->nodes(1);
+        check(n.size() == 1 && n[0].it.soon && !n[0].item, "Columns: it is there and cannot be chosen");
+      }
+      a.png(std::string("40-soon-") + v + ".png");
+      for (auto* c : B->visibleCards()) check(!c->soon(), std::string(v) + ": it is not among the cards that can be chosen");
+    }
+    B->setQuery("");
+    a.settle();
+  }
   a.click(a.at(L->row(3)));
   check(L->selected() == 3 && B->preview()->shown().has && B->preview()->shown().it.name == L->at(3)->name && !B->preview()->hidden(), "a click shows it in the preview: " + B->preview()->shown().it.name);
   check(!B->preview()->shown().about.empty(), "with what it does");
@@ -1530,7 +1562,7 @@ void look(const std::string& out) {
   check(like(px(head.centerX(), head.top() + 2), t.strip) && !like(t.strip, t.panel), "it stands on its own tint");
   check(like(px(panel.left() + 3, B->searchField()->winRect().centerY()), t.panel), "the row of the search on the panel's ground");
   int all = 0;
-  for (auto& s : L->sections()) all += (int)s.items.size();
+  for (auto& s : L->sections()) all += s.count();
   check(B->partHead()->count() == all && all > 60 && B->tableHead()->count() == all && B->partHead()->name() == "Effects", "its badge says how many: " + std::to_string(all));
   // ---- rows
   check(std::fabs(L->row(2).top() - L->row(1).top() - 21) < 0.01f && std::fabs(L->row(2).height() - 21) < 0.01f, "a row is 21 high");

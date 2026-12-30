@@ -37,7 +37,7 @@ namespace {
 struct NullDev {
     uint32_t id; std::string name, uid; std::vector<double> rates; bool volume;
     double rate = 48000; uint32_t buffer = 256; double vol = 0.5; bool mute = false; int hogPid = -1; bool present = true;
-    int bits = 32; bool isFloat = true, mixable = true;
+    int bits = 32; bool isFloat = true, mixable = true, asio = false;
 };
 std::mutex gLock;
 std::vector<NullDev>& devs() {
@@ -70,7 +70,7 @@ static int infoChannels() { static const int n = getenv("AL_NULL_OUT_CH") ? std:
 static bool nullBt(const NullDev& d) { static const bool on = getenv("AL_NULL_BLUETOOTH") != nullptr; return on && d.id == 1; }
 static uint32_t nullMax(const NullDev& d) { return !nullBt(d) ? 8192 : d.rate <= 16000 ? 320 : 1024; }
 static DeviceInfo infoOf(const NullDev& d) {
-    DeviceInfo i; i.id = d.id; i.name = d.name; i.uid = d.uid; i.transport = nullBt(d) ? "Bluetooth" : "virtual"; i.manufacturer = "AudioLab";
+    DeviceInfo i; i.id = d.id; i.name = d.name; i.uid = d.uid; i.transport = d.asio ? "ASIO" : nullBt(d) ? "Bluetooth" : "virtual"; i.manufacturer = "AudioLab";
     i.outChannels = infoChannels(); i.rate = d.rate; i.rates = d.rates; i.rateSettable = true;
     i.buffer = d.buffer; i.bufferMin = 15; i.bufferMax = nullMax(d); i.bufferSettable = true;
     i.hasVolume = d.volume; i.volumeSettable = d.volume; i.volumeWhere = d.volume ? "main" : ""; i.volume = d.volume ? d.vol : -1; i.hasMute = d.volume;
@@ -225,9 +225,9 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     if (getenv("AL_NULL_INPUT_RATE") && atof(getenv("AL_NULL_INPUT_RATE")) > 0) r = atof(getenv("AL_NULL_INPUT_RATE"));
     dev = device; fn = f; user = u; channels = 2; rate = r; latencyFrames = buf;
     if (getenv("AL_NULL_INPUT_CHANNELS") && atoi(getenv("AL_NULL_INPUT_CHANNELS")) == 1) channels = 1;   // a one-channel microphone
-    const size_t cap = 16384; scratch.assign(cap * 2, 0.f); ptrs = { scratch.data(), scratch.data() + cap };
+    const size_t cap = 16384; scratch.assign(cap * 2, 0.f); ptrs = { scratch.data(), scratch.data() + cap }; rated((int)cap);
     std::lock_guard<std::mutex> g(gTap.m);
-    const size_t D = (size_t)buf /* the output's latencyFrames (its buffer) */ + latencyFrames
+    const size_t D = (size_t)buf /* the output's latencyFrames (its buffer) */ + buf
         + (getenv("AL_NULL_EXTRA_DELAY") ? (size_t)std::max(0, atoi(getenv("AL_NULL_EXTRA_DELAY"))) : 0);   // tests: a delay the device does not report
     gTap.dl[0].assign(D, 0.f); gTap.dl[1].assign(D, 0.f); gTap.w = 0; gTap.in = this;
     running = true;
@@ -242,17 +242,17 @@ static void nullLoop(uint32_t dev, const float* L, const float* R, uint32_t n) {
     std::lock_guard<std::mutex> g(gTap.m);
     InputStream* s = gTap.in;
     if (!s || s->dev != dev || !s->fn || gTap.dl[0].empty() || n > s->scratch.size() / 2) return;
-    const size_t D = gTap.dl[0].size(), cap = s->scratch.size() / 2; float* o0 = s->scratch.data(); float* o1 = o0 + cap;
+    const size_t D = gTap.dl[0].size(), cap = s->scratch.size() / 2; const double sr = s->rate * s->down.factor(); float* o0 = s->scratch.data(); float* o1 = o0 + cap;
     for (uint32_t i = 0; i < n; i++) { size_t w = gTap.w; o0[i] = gTap.dl[0][w]; o1[i] = gTap.dl[1][w]; gTap.dl[0][w] = L[i]; gTap.dl[1][w] = R[i]; gTap.w = (w + 1) % D; }
     // task NB, alengine 0.17 (input monitoring tests): AL_NULL_INPUT_TONE=<Hz> makes the input a sine at -12 dBFS on the
     // first channel (the second silent), so monitoring can be heard without a feedback loop
     const double toneHz = getenv("AL_NULL_INPUT_TONE") ? atof(getenv("AL_NULL_INPUT_TONE")) : 0.0; static double ph = 0;
-    if (toneHz > 0) for (uint32_t i = 0; i < n; i++) { o0[i] = (float)(0.25 * std::sin(ph * 6.283185307179586)); o1[i] = 0.f; ph += toneHz / s->rate; if (ph >= 1) ph -= 1; }
+    if (toneHz > 0) for (uint32_t i = 0; i < n; i++) { o0[i] = (float)(0.25 * std::sin(ph * 6.283185307179586)); o1[i] = 0.f; ph += toneHz / sr; if (ph >= 1) ph -= 1; }
     // task NP 13b (alengine 0.61, the Mouth Kit's checks): AL_NULL_INPUT_HITS=<ms> makes the input a mouth-sound pattern on the
     // first channel: every <ms> a hit, in turn a low "boom" (a kick), a short "ts" (a closed hat) and a long "tsss" (an open hat)
     const double hitMs = getenv("AL_NULL_INPUT_HITS") ? atof(getenv("AL_NULL_INPUT_HITS")) : 0.0; static uint64_t hf = 0; static uint32_t hs = 12345; static double z1 = 0, h1 = 0;
     if (hitMs > 0) for (uint32_t i = 0; i < n; i++, hf++) {
-        const uint64_t per = (uint64_t)(s->rate * hitMs / 1000); const uint64_t k = hf / per, f = hf % per; const double t = f / (double)s->rate;
+        const uint64_t per = (uint64_t)(sr * hitMs / 1000); const uint64_t k = hf / per, f = hf % per; const double t = f / (double)sr;
         hs = hs * 1103515245u + 12345u; const double z = ((hs >> 9) & 0xffff) / 32768.0 - 1;
         const double d1 = z - z1, d2 = d1 - h1; z1 = z; h1 = d1;   // a "ts" is bright: noise without its lows
         double y = 0; const int c = (int)(k % 3);
@@ -262,13 +262,12 @@ static void nullLoop(uint32_t dev, const float* L, const float* R, uint32_t n) {
     }
     if (getenv("AL_NULL_INPUT_RATE") && toneHz > 0) {   // task CXR: the tone at the input's own rate, its own frame count
         double outRate = 48000; { std::lock_guard<std::mutex> g2(gLock); NullDev* d = find(dev); if (d) outRate = d->rate; }
-        static double acc = 0; acc += n * s->rate / outRate; uint32_t m = (uint32_t)acc; acc -= m; static double ph2 = 0;
+        static double acc = 0; acc += n * sr / outRate; uint32_t m = (uint32_t)acc; acc -= m; static double ph2 = 0;
         if (m > cap) m = (uint32_t)cap;
-        for (uint32_t i = 0; i < m; i++) { o0[i] = (float)(0.25 * std::sin(ph2 * 6.283185307179586)); o1[i] = 0.f; ph2 += toneHz / s->rate; if (ph2 >= 1) ph2 -= 1; }
+        for (uint32_t i = 0; i < m; i++) { o0[i] = (float)(0.25 * std::sin(ph2 * 6.283185307179586)); o1[i] = 0.f; ph2 += toneHz / sr; if (ph2 >= 1) ph2 -= 1; }
         n = m;
     }
-    s->fn(s->user, s->ptrs.data(), s->channels, (int)n);
-    s->callbacks++; s->framesTotal += n;
+    s->hand((int)n);
 }
 
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
@@ -277,7 +276,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
     dev = device; fn = f; user = u; nextSample = -1;
     { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(device); bool in = d && nullInt(*d);
       vFloat = !in; vBits = in ? d->bits : 32; vBytes = in ? (d->bits == 16 ? 2 : 4) : 4; vAlignedHigh = true; vBigEndian = false; }
-    formatText = virtualFormatText(device);
+    formatText = virtualFormatText(device); up.begin(infoChannels(), 8192);
     std::lock_guard<std::mutex> g(gStreamLock);
     StreamRun* r = runOf(this); if (!r) { gStreams.emplace_back(this, std::unique_ptr<StreamRun>(new StreamRun())); r = gStreams.back().second.get(); }
     const char* rp = getenv("AL_NULL_RECORD");
@@ -299,16 +298,17 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             if (!here) { std::this_thread::sleep_for(std::chrono::milliseconds(5)); continue; }   // unplugged: the device's thread stops calling
             at += gClockJump.exchange(0); self->clock(at, n); at += n;
             auto t0 = clk::now();
-            self->fn(self->user, out, 2, (int)n);
+            const bool ups = self->up.on(); const uint32_t made = (uint32_t)self->render(ups, out, chans, (int)n);
+            if (ups) for (int c = 0; c < 2; c++) std::copy(self->up.out(outFirst(chans) + c), self->up.out(outFirst(chans) + c) + n, out[c]);   // what an integer format below reads
             uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
-            self->callbacks++; self->framesTotal += n; self->sumNs += ns;
+            self->callbacks++; self->framesTotal += made; self->sumNs += ns;
             if (ns > self->worstNs.load()) self->worstNs = ns;
-            if (n < self->minFrames.load()) self->minFrames = n;
-            if (n > self->maxFrames.load()) self->maxFrames = n;
+            if (made < self->minFrames.load()) self->minFrames = made;
+            if (made > self->maxFrames.load()) self->maxFrames = made;
             if (!self->vFloat) {   // task NB-R4: an integer format: the bytes are written as for the DAC, the recording is what they decode to
                 SampleFormat sf; sf.isFloat = false; sf.bits = self->vBits; sf.bytes = self->vBytes; sf.alignedHigh = true;
                 Dither dth; dth.s = self->ditherState; std::vector<uint8_t> by((size_t)n * sf.bytes * 2);
-                for (int c = 0; c < 2; c++) writeChannel(out[c], (int)n, by.data() + c * sf.bytes, sf.bytes * 2, sf, (sf.bits <= 16 && self->dither16) ? &dth : nullptr);
+                for (int c = 0; c < 2; c++) writeChannel(out[c], (int)n, by.data() + c * sf.bytes, sf.bytes * 2, sf, (sf.bits <= 16 && (self->dither16 || ups)) ? &dth : nullptr);
                 self->ditherState = dth.s;
                 double sc = (double)((int64_t)1 << (sf.bits - 1));
                 for (uint32_t i = 0; i < n; i++) for (int c = 0; c < 2; c++) {
@@ -320,7 +320,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             // every output of the device (speaker setups): what the channel function gives, else left and right on the chosen pair
             const int all = infoChannels(), c0 = outFirst(all); const ChannelFn ef = self->each.load(std::memory_order_relaxed);
             for (int c = 0; c < all; c++) {
-                const float* x = ef ? ef(self->user, c, all, (int)n) : nullptr;
+                const float* x = ups ? (c >= c0 && c < c0 + 2 ? nullptr : self->up.out(c)) : ef ? ef(self->user, c, all, (int)n) : nullptr;
                 if (!x && c >= c0 && c < c0 + 2) x = out[c - c0];
                 if (x) std::copy(x, x + n, wide[(size_t)c].begin()); else std::fill(wide[(size_t)c].begin(), wide[(size_t)c].begin() + n, 0.f);
             }
@@ -375,6 +375,7 @@ std::string nullExternal(const std::string& what, double value, uint32_t dev) {
       else if (what == "plug") { d->present = true; ev = "devices"; }
       else if (what == "default") { gDefault = d->id; ev = "default-output"; }   // task NB N0
       else if (what == "reuid") { d->uid = "al-null-" + std::to_string(d->id) + "-port" + std::to_string((int)value); ev = "devices"; }   // task NB 1.03: plugged into another port, a new uid
+      else if (what == "asio") { d->asio = value > 0; ev = "devices"; }   // it is (not) an ASIO driver's
       else if (what == "hog") { d->hogPid = (int)value; ev = "exclusive"; }
       // task VKS: the system's repeats with nothing changed (one per channel element on a volume step; rate, buffer and
       // format again when another program, such as the volume key's feedback click, starts its own sound on the device)

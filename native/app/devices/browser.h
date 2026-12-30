@@ -35,6 +35,7 @@ class DeviceCard : public ui::View {
   const DeviceDef& def() const { return fD; }
   bool selected = false;
   bool was = false;  // Change: the device that was there before
+  bool soon() const { return !fD.offered; }  // planned, not built yet (core/ui/soon.h): only to look at
   bool fav = false;
   unsigned tags = 0;  // its colours (tags.h)
   std::function<void(DeviceCard*, int clicks)> onClick;
@@ -124,6 +125,7 @@ class BrowserDrawer : public ui::View {
   void showSaved(const std::string& key);  // the Library tab, with this one chosen (as BrowseItem::key)
   void savedRenamed(const std::string& from, const std::string& to);  // its star and tags go along; to "" = it is gone
   std::function<std::vector<ui::MenuItem>(const DeviceDef&, const std::string& name)> ownMenu;  // rename and delete one of the user's own presets
+  void starKey(const std::string& key, bool on);  // a preset's star (key as BrowseItem::key, "inst:saw/<preset>")
   void marksChanged();                     // samples were marked elsewhere: the tabs' numbers, an open tab
   void ownPresetsChanged() { fAll.clear(); if (!deviceMode()) later(); }
   void plugPresetsMoved() { if (!cardsMode() && !pageMode()) later(); }  // plug-ins have other presets now (plug_presets.h)

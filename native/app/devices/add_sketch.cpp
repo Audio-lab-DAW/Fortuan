@@ -60,10 +60,11 @@ std::string_view deviceSounds(const std::string& type, bool inst) {
       {"ott", "Cx"}, {"side", "Cd"}, {"mlim", "Cs"}, {"slim", "Cs"}, {"limit", "Cs"}, {"glue", "Cs"}, {"duck", "Cw"}, {"gate", "Cd"}, {"mband", "Ct"}, {"deess", "Cv"},
       {"trans", "Dc"}, {"dbus", "Dx"}, {"ftvs", "Cw"}, {"drive", "X"}, {"clip", "Xc"}, {"sat", "X"}, {"crush", "Xn"}, {"bsig", "Xn"},
       {"obsid", "Xm"}, {"ech", "E"}, {"delay", "E"}, {"tdelay", "Ew"}, {"vdelay", "En"}, {"bdelay", "Ea"}, {"etape", "Ew"}, {"colib", "Eq"}, {"serp", "Ex"},
+      {"move", "Wt"}, {"heat", "Xc"}, {"widen", "Sw"}, {"chop", "En"},
       {"pcard", "Ea"}, {"loopr", "Eq"}, {"abac", "Et"}, {"tstop", "Ne"}, {"sdly", "Se"}, {"outbd", "Se"}, {"ndelay", "Ea"}, {"ncan", "Eav"}, {"nrep", "Ae"}, {"reverb", "R"},
       {"hall", "R"}, {"conv", "Rm"}, {"kstone", "Rk"}, {"bhole", "Rn"}, {"blur", "Rn"}, {"clouds", "Rn"}, {"tide", "Wr"}, {"ntide", "Aw"},
       {"chorus", "W"}, {"phaser", "W"}, {"shaper", "Wc"}, {"ftms", "Wt"}, {"ftsf", "Nd"}, {"fshift", "Wx"}, {"tala", "Wm"}, {"chim", "Wv"},
-      {"dune", "Wn"}, {"pshift", "Vw"}, {"pcorr", "V"}, {"voice", "V"}, {"vocoder", "Vl"}, {"thrt", "V"}, {"sing", "V"}, {"snps", "Vl"},
+      {"dune", "Wn"}, {"pshift", "Vw"}, {"catch", "Vl"}, {"pcorr", "V"}, {"voice", "V"}, {"vocoder", "Vl"}, {"thrt", "V"}, {"sing", "V"}, {"snps", "Vl"},
       {"cortex", "V"}, {"ceiba", "Mr"}, {"rmat", "Mq"}, {"fila", "Qv"}, {"latt", "Md"}, {"crk", "Dn"}, {"chord", "Ka"}, {"nharm", "Ak"},
       {"nstrum", "Qa"}, {"nlatch", "Ak"}, {"nbend", "Wa"}, {"nlfo", "Wa"}, {"nans", "Av"}};
   const auto& m = inst ? in : fx;

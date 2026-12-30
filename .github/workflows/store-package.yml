@@ -124,6 +124,7 @@ jobs:
           $p = Get-AppxPackage $id.Name
           if (!$p) { throw 'not installed' }
           "Installed: $($p.PackageFullName)"
+          if ((Test-Path "app/Fortuan Native/fortuan-singer.exe") -and !(Test-Path (Join-Path $p.InstallLocation 'fortuan-singer.exe'))) { throw 'fortuan-singer.exe is not in the package' }
           if ($p.PackageFamilyName -ne 'Fortuan.Fortuan_z97fkg825gvw6') { throw "Partner Center expects another identity than $($p.PackageFamilyName)" }
           Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Fortuan"
           Start-Sleep 25

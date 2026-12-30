@@ -469,7 +469,7 @@ class ClipPanel : public Win {
     });
     fWarpInfo = r->add<Label>("", 1, Label::Mut);
     p->add<Label>("Mode", 1, Label::Lab);
-    fWarpMode = choiceRow(p, {{"smooth", "Smooth"}, {"beats", "Beats"}, {"pitch", "Re-Pitch"}, {"cx", "Complex"}}, [this](const std::string& k) {
+    fWarpMode = choiceRow(p, {{"auto", "Auto"}, {"beats", "Drums"}, {"cx", "Full Mix"}, {"ton", "Solo"}, {"tex", "Texture"}, {"pitch", "Tape"}, {"smooth", "Smooth"}}, [this](const std::string& k) {
       Value w = clip().get("warp");
       M().setClip(fId, {{"warp", fm::objWith(w.isObj() ? w : fm::emptyObj(), fm::key("mode"), Value::str(k == "smooth" ? "" : k))}}, "Warp mode");
     });

@@ -11,24 +11,31 @@
 namespace fn::ai {
 std::unique_ptr<Http> (*testHttp)() = nullptr;
 
-// ---- Http::download default: one send() into memory (platforms override with a streamed file write)
+// ---- Http::download default: one send() into memory (platforms override with a streamed file write). send() cannot be
+// interrupted here, so `cancel` counts before and after it.
 HttpResponse Http::download(const std::string& url, const std::string& path,
-                            const std::function<void(int64_t, int64_t)>& progress) {
+                            const std::function<void(int64_t, int64_t)>& progress, const std::atomic<bool>* cancel) {
+  auto halted = [&] { return stop || (cancel && *cancel); };
+  if (halted()) return {0, {}, "stopped", {}};
   HttpRequest r;
   r.url = url;
   r.timeoutS = 3600;
   HttpResponse res = send(r);
+  if (halted()) return {0, {}, "stopped", {}};
   if (res.status / 100 != 2) return res;
-  const std::string part = path + ".part";
+  namespace fs = std::filesystem;
+  const fs::path part = fs::u8path(path + ".part");
+  std::error_code ec;
+  bool wrote = false;
   {
     std::ofstream f(part, std::ios::binary);
     f.write(res.body.data(), (std::streamsize)res.body.size());
-    if (!f) { res.status = 0; res.err = "could not write " + part; return res; }
+    wrote = (bool)f.flush();
   }
+  if (!wrote) { fs::remove(part, ec); res.status = 0; res.err = "could not write " + path; res.body.clear(); return res; }
   if (progress) progress((int64_t)res.body.size(), (int64_t)res.body.size());
-  std::error_code ec;
-  std::filesystem::rename(part, path, ec);
-  if (ec) { res.status = 0; res.err = ec.message(); }
+  fs::rename(part, fs::u8path(path), ec);
+  if (ec) { res.status = 0; res.err = ec.message(); fs::remove(part, ec); }
   res.body.clear();
   return res;
 }
@@ -197,12 +204,13 @@ std::string sha256(const void* data, size_t n) {
   s.add((const uint8_t*)data, n);
   return s.hex();
 }
-std::string sha256File(const std::string& path) {
-  std::ifstream f(path, std::ios::binary);
+std::string sha256File(const std::string& path, const std::atomic<bool>* cancel) {
+  std::ifstream f(std::filesystem::u8path(path), std::ios::binary);
   if (!f) return {};
   Sha s;
   std::vector<char> b(1 << 16);
   while (f) {
+    if (cancel && *cancel) return {};
     f.read(b.data(), (std::streamsize)b.size());
     if (f.gcount() > 0) s.add((const uint8_t*)b.data(), (size_t)f.gcount());
   }

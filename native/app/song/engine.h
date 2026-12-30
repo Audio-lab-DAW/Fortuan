@@ -182,6 +182,10 @@ class Engine {
   std::string outputUid;
   double outputRate = 0;
   int outputBuffer = 0;
+  // the sound card at 2, 4 or 8 times the engine's rate (0 = as the engine, -1 = the highest it takes) and with which filter
+  // (dsp/al_hqsrc.h); set before setOutput(), which opens the output with them. The buffer stays the engine's.
+  int outputUpsample = 0;
+  std::string outputUpsampleFilter;
   virtual bool playing() const = 0;
   virtual double beat(double now) = 0;        // the beat heard now (now = the UI frame clock, seconds)
   virtual double bpm() const = 0;
@@ -267,8 +271,13 @@ class Engine {
     double pct = 0, inst = 0, rest = 0;
     bool frozen = false;  // plays the engine's own background recording
     std::vector<std::pair<std::string, double>> fx;
+    double instTop = 0;          // the longest it took for one step of `step` ms since the last call, in ms
+    std::vector<double> fxTop;   // the same of each effect, in the order of fx
+    double step = 0;
   };
   virtual bool trackLoads(std::map<std::string, TrackLoad>& out) { (void)out; return false; }
+  virtual double upsampleMs() { return 0; }   // what upsampling to the sound card adds to the delay
+  virtual double blockMs() { return 0; }      // the same as a time: how long the engine has for one of them
   virtual int blockFrames() { return 0; }     // samples the sound card takes at once (0 = it has not played yet)
   virtual long long dropouts() { return 0; }  // buffers the engine was late for since the output opened
   // stage 7b: a job line (the engine's 'ajob' command, e.g. a warp render); runs on the engine's job threads, this call
@@ -520,6 +529,8 @@ class Engine {
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
   virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }
+  // A way to sound a key from a MIDI system's own thread, before the app's thread hears of it; empty = there is none.
+  virtual std::function<void(const std::string&, bool, int, float)> directNotes() { return {}; }
   // One finger of an MPE controller: channel 0..15, kind "on" | "off" | "bend" (semitones) | "press" (0..1). The finger's note
   // moves alone on a track of Song::mpeTracks; on any other track it plays without the bend.
   virtual void mpe(const std::string& trackId, const char* kind, int channel, int p, double v) { (void)trackId; (void)kind; (void)channel; (void)p; (void)v; }
