@@ -801,6 +801,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Live: Record makes layers when a track is armed, else a new song |  | `live.recordTo.auto` |
 | Live: Record makes always a new song, with what you play on the armed tracks |  | `live.recordTo.song` |
 | Live: Record makes always layers into the part |  | `live.recordTo.part` |
+| Live: split layers by play style |  | `live.splitStyles` |
 | Room correction |  | `room.correct` |
 
 ## Mixer

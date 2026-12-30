@@ -358,6 +358,7 @@ void FileServices::installRecord() {
         tick("Layers when a track is armed, else a new song", to.empty() || to == "auto", "live.recordTo.auto");
         tick("Always a new song, with the armed tracks in it", to == "song", "live.recordTo.song");
         tick("Always layers into part that plays", to == "part", "live.recordTo.part");
+        tick("Split layers by play style", fFrame.prefs.flag("live.splitStyles"), "live.splitStyles");
         { MenuItem m; m.label = "Make a song of what was just played"; m.disabled = fArr->liveLog.log.empty(); m.run = [this] { fFrame.cmds.run("live.keep"); }; items.push_back(m); }
         items.push_back({"-"});
       }

@@ -37,6 +37,7 @@ class NoteRec {
   double snap = 0.25;
   bool splitStyles = false;    // each play style goes to its own track: runs and repeats, chords and stabs, pads; a slow line stays (files/play_style.h, task PS1)
   style::Learner styles;       // the player's limits: read from the notes as they are written; the caller keeps them between recordings
+  bool styleMake = true;       // a style without a track yet gets one; false: its notes stay where they were played
 
   void begin(double from, bool loop, double a, double b);
   void punch(double a, double b);  // after begin(): only what is played in a..b counts
@@ -60,7 +61,7 @@ class NoteRec {
  private:
   bool writeTakes(song::Song& s, int track, std::vector<RecNote>& list, double end, int pass);
   void splitByStyle(song::Song& s, std::map<std::string, std::vector<RecNote>>& by);  // the notes of each track by play style, onto the style's own track
-  std::string styleTrack(song::Song& s, const std::string& from, const char* group);  // the track of a group made from `from` (made now, or found by its name)
+  std::string styleTrack(song::Song& s, const std::string& from, const char* group);  // the track of a group made from `from` (made now, or found by its "styleOf" mark); "" = none
   std::string clipFor(song::Song& s, int track, double beat);
   std::vector<RecNote> fNotes;
   std::map<std::string, std::string> fClip;  // track id -> the clip this recording made

@@ -123,6 +123,10 @@ void installLiveCommands(AppCore& app) {
   C("live.record", "Live: record what you play as a new song", "take capture parts performance arrangement", [rec](A*, song::Song*, L&) { rec()->toggleTake(); }, [rec](song::Song*, L&) { return rec()->takes(); });
   C("live.layers", "Live: record layers into the part, one a round", "loop overdub looper armed take", [rec](A*, song::Song*, L&) { rec()->toggleLayers(); }, [rec](song::Song*, L&) { return rec()->layers(); });
   C("live.keep", "Live: make a song of what was just played", "capture retroactive keep take", [rec](A*, song::Song*, L&) { rec()->keep(); });
+  C("live.splitStyles", "Live: split layers by play style", "record runs chords pads repeat stab fast slow track", [ap](A*, song::Song*, L&) {
+      const bool on = !ap->frame().prefs.flag("live.splitStyles");
+      ap->frame().prefs.set("live.splitStyles", frame::Json(on));
+    }, [ap](song::Song*, L&) { return ap->frame().prefs.flag("live.splitStyles"); });
   for (auto& [w, t] : {std::pair<const char*, const char*>{"auto", "layers when a track is armed, else a new song"}, {"song", "always a new song, with what you play on the armed tracks"}, {"part", "always layers into the part"}})
     C(std::string("live.recordTo.") + w, std::string("Live: Record makes ") + t, "record setting", [ap, w = std::string(w)](A*, song::Song*, L&) { ap->frame().prefs.set("live.recordTo", frame::Json(w)); },
       [ap, w = std::string(w)](song::Song*, L&) { const std::string to = ap->frame().prefs.text("live.recordTo"); return to == w || (w == "auto" && to.empty()); });

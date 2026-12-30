@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "arrange/takes.h"
+#include "song/knobs.h"
 
 namespace fn::files {
 
@@ -131,18 +132,23 @@ static const char* groupOf(style::Style st) {
 std::string NoteRec::styleTrack(song::Song& s, const std::string& from, const char* group) {
   const std::string key = from + "/" + group;
   if (auto it = fStyleTrack.find(key); it != fStyleTrack.end() && s.trackIndex(it->second) >= 0) return it->second;
+  // the mark on the track, not its name: a track of yours that happens to be called "... Pads" is never written to
+  for (int i = 0; i < (int)s.tracks.size(); ++i) {
+    const fm::Value m = s.trackValue(i).get("styleOf");
+    if (m.isStr() && m.str() == key) return fStyleTrack[key] = s.tracks[(size_t)i].id;
+  }
   const int ti = s.trackIndex(from);
-  if (ti < 0) return "";
+  if (ti < 0 || !styleMake) return "";
   const std::string base = s.tracks[(size_t)ti].name;
   const std::string name = (base.empty() ? "" : base + " ") + group;
-  for (auto& t : s.tracks)  // a group made by an earlier recording is kept and used again
-    if (t.name == name) { fStyleTrack[key] = t.id; return t.id; }
   joinUndo(s);
   const auto ids = s.duplicateTracks({ti});  // a copy with the instrument; its clips go, the new notes are its own
   if (ids.empty()) return "";
   const int ni = s.trackIndex(ids[0]);
   if (ni < 0) return "";
-  s.editTracks({ni}, "Split by play style", [](fm::Value& t) { t = fm::objWith(t, fm::key("clips"), fm::makeArr({})); });
+  s.editTracks({ni}, "Split by play style", [&key](fm::Value& t) {
+    t = fm::objWith(fm::objWith(t, fm::key("clips"), fm::makeArr({})), fm::key("styleOf"), fm::Value::str(key));
+  });
   s.renameTrack(ni, name);
   wrote(s);
   fStyleTrack[key] = ids[0];
@@ -153,7 +159,12 @@ std::string NoteRec::styleTrack(song::Song& s, const std::string& from, const ch
 void NoteRec::splitByStyle(song::Song& s, std::map<std::string, std::vector<RecNote>>& by) {
   std::map<std::string, std::vector<RecNote>> out;
   for (auto& [id, list] : by) {
-    if (s.trackIndex(id) < 0 || list.empty()) { out[id].insert(out[id].end(), list.begin(), list.end()); continue; }
+    const int from = s.trackIndex(id);
+    // a drum kit stays whole: hits struck together and rolls are how drums are played, not other sounds
+    if (from < 0 || list.empty() || song::playsAsKit(std::string(s.trackValue(from).get("inst").get("preset").str()), s.tracks[(size_t)from].name)) {
+      out[id].insert(out[id].end(), list.begin(), list.end());
+      continue;
+    }
     std::vector<style::Hit> hits;
     for (auto& r : list) hits.push_back({r.s, r.e, r.p, r.v});
     const std::vector<style::Style> st = style::classify(hits, styles.profile());

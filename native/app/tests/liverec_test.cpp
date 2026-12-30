@@ -1,6 +1,6 @@
 // Fortuan Native: recording while Live plays (files/live_rec.h, song/live_log.h, song/live_take.h, core/live_takes.cpp;
 // docs/native-ui/live-engine.md, "Recording"), headless.
-//   fortuan_native_liverec_test --out DIR [--engine 0 | take | stage | layers]   (0: without 421Thalamus; take, stage, layers: only that part with it; exit code 0 = every check passed)
+//   fortuan_native_liverec_test --out DIR [--engine 0 | take | stage | layers | split]   (0: without 421Thalamus; take, stage, layers, split: only that part with it; exit code 0 = every check passed)
 // The song made of what was played on the test clock, layers of notes and sound and their undo, the new tab, and with the engine
 // built the app with 421Thalamus: the new song's export against what was heard, and a sound recorded round by round.
 #include <algorithm>
@@ -477,6 +477,69 @@ void inApp(const std::string& dir) {
   check(eq(n95, 4, 0.1) && eq(n96, 9, 0.1), "they are in the new one: " + n3(n95) + " " + n3(n96));
 }
 
+// layers split by play style (task PS1): a run, a chord, a pad and a slow note, each where it belongs
+void splitLayers(const std::string& dir) {
+  std::printf("-- layers split by play style\n");
+  saveSong(dir + "/split.421");
+  Rig r(dir + "/home-split", false);
+  r.run(0.2);
+  check(r.app->openSong(dir + "/split.421"), "the song opens");
+  r.run(0.5);
+  ui::ArrangeScreen* A = r.A();
+  song::Song* S = A->song();
+  auto& L = A->livePlay();
+  auto& R = *r.app->fileServices().live();
+  const std::string base = S->tracks[0].name;
+  auto named = [&](const std::string& n) { for (int i = 0; i < (int)S->tracks.size(); ++i) if (S->tracks[(size_t)i].name == n) return i; return -1; };
+  auto notesOf = [&](int t) { int n = 0; if (t >= 0) for (auto& k : S->tracks[(size_t)t].clips) for (auto& q : k.notes) if (k.start + q.s >= 4 && k.start + q.s < 12) n += q.p >= 80; return n; };
+  check(!r.app->frame().prefs.flag("live.splitStyles"), "off until you switch it on");
+  r.cmd("live.splitStyles");
+  check(r.app->frame().prefs.flag("live.splitStyles"), "switched on");
+  const size_t had = S->tracks.size();
+  L.setOn(true, 4);
+  A->locate(4);
+  A->arm("t1", true);
+  const size_t before = S->history().undoSteps().size();
+  r.cmd("transport.record");
+  r.run(0.3);
+  struct K { int p; double at, len; };
+  auto play = [&](std::vector<K> keys) {  // each key goes down and up when the playhead passes it
+    std::vector<std::pair<double, std::pair<int, bool>>> ev;
+    for (const K& k : keys) { ev.push_back({k.at, {k.p, true}}); ev.push_back({k.at + k.len, {k.p, false}}); }
+    std::stable_sort(ev.begin(), ev.end(), [](auto& a, auto& b) { return a.first < b.first; });
+    for (auto& [at, e] : ev) {
+      r.until(8, [&] { return A->beatNow() >= at && A->beatNow() < at + 1; });
+      midiwin::hub().onNote("t1", e.first, e.second ? 0.8f : 0, e.second, at, 0);
+    }
+  };
+  std::vector<K> round;
+  for (int i = 0; i < 8; ++i) round.push_back({81 + i, 5 + i * 0.25, 0.2});  // a fast run
+  for (int p : {90, 94, 97}) round.push_back({p, 7.5, 0.5});                 // a chord
+  round.push_back({100, 8.5, 2.5});                                          // a pad
+  round.push_back({102, 11.2, 0.5});                                         // a slow single note
+  play(round);
+  r.until(8, [&] { return A->beatNow() < 5; });
+  r.run(0.5);
+  const int runs = named(base + " Runs"), chords = named(base + " Chords"), pads = named(base + " Pads");
+  check(runs >= 0 && chords >= 0 && pads >= 0 && S->tracks.size() == had + 3, "three tracks more: runs, chords, pads (" + std::to_string(S->tracks.size() - had) + ")");
+  check(notesOf(runs) == 8 && notesOf(chords) == 3 && notesOf(pads) == 1 && notesOf(0) == 1,
+        "each note on its own: " + std::to_string(notesOf(runs)) + " " + std::to_string(notesOf(chords)) + " " + std::to_string(notesOf(pads)) + ", stays " + std::to_string(notesOf(0)));
+  check(A->playing() && R.layers(), "and it plays on, still recording");
+  check(S->history().undoSteps().size() == before + 1, "one undo step (" + std::to_string(S->history().undoSteps().size() - before) + ")");
+  play({{103, 6, 2.5}});
+  r.until(8, [&] { return A->beatNow() < 5; });
+  r.run(0.5);
+  check(S->tracks.size() == had + 3 && notesOf(named(base + " Pads")) == 2, "the next round's pad goes onto the same track");
+  r.cmd("transport.record");
+  r.run(0.5);
+  S->undo();
+  S->undo();
+  A->edited(true);
+  check(S->tracks.size() == had, "Undo takes the layers and their tracks away (" + std::to_string(S->tracks.size() - had) + ")");
+  A->stop();
+  r.run(0.3);
+}
+
 // the Stage window's macros, pad and Fill in a take
 void hands(const std::string& dir) {
   std::printf("-- macros and the Fill in a take\n");
@@ -684,6 +747,45 @@ void realLayers(const std::string& home) {
 #endif
   (void)home;
 }
+// play styles with the engine (task PS1): the first pad makes a track while Live plays
+void realSplit(const std::string& home) {
+#ifndef _WIN32
+  song::useThalamus();
+  const std::string dir = home + "/real-split", file = dir + "/set.421";
+  fs::create_directories(dir);
+  std::printf("-- 421Thalamus, layers split by play style\n");
+  saveSong(file);
+  // play styles with the engine: the first pad makes a track while Live plays, and Live neither stops nor starts over
+  {
+    Real x(dir + "/home", file);
+    x.r.app->frame().prefs.set("live.splitStyles", frame::Json(true));
+    x.A->arm("t1", true);
+    x.A->locate(0);
+    const size_t had = x.S->tracks.size();
+    x.r.cmd("transport.record");
+    check(x.r.until(8, [&] { return x.A->beatNow() >= 0.5 && x.A->beatNow() < 1; }), "it plays");
+    midiwin::hub().onNote("t1", 88, 0.8f, true, 0.5, 0);
+    x.r.until(8, [&] { return x.A->beatNow() >= 3; });
+    midiwin::hub().onNote("t1", 88, 0, false, 3, 0);
+    check(x.r.until(10, [&] { return x.S->tracks.size() == had + 1; }), "a pad gets a track of its own");
+    double was = x.A->beatNow();
+    bool ran = true, moved = false;
+    for (int i = 0; i < 12; ++i) {  // three seconds over the reload
+      x.r.run(0.25);
+      const double now = x.A->beatNow();
+      ran = ran && x.A->playing() && x.A->livePlay().on();
+      moved = moved || now != was;
+      was = now;
+    }
+    check(ran && moved && x.A->stats.loadOk && !x.A->engine().loading(), "Live plays on with the new track loaded");
+    x.r.cmd("transport.record");
+    x.r.run(1);
+    x.A->stop();
+    x.r.run(0.3);
+  }
+#endif
+  (void)home;
+}
 #endif
 }  // namespace
 
@@ -693,11 +795,12 @@ int main(int argc, char** argv) {
   partsLive = true;
   fs::create_directories(out);
   out = fs::absolute(out).string();
-  if (engine == "0" || engine == "1") { takes(); inApp(out); hands(out); }
+  if (engine == "0" || engine == "1") { takes(); inApp(out); splitLayers(out); hands(out); }
 #if defined(FN_ENGINE)
   if (engine == "1" || engine == "take") realTake(out, false);
   else if (engine == "stage") realTake(out, true);
   else if (engine == "layers") realLayers(out);
+  else if (engine == "split") realSplit(out);
 #endif
   std::printf(gFails ? "liverec_test: %d FAILED\n" : "liverec_test: ok\n", gFails);
   return gFails ? 1 : 0;

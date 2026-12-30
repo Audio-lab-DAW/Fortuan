@@ -580,6 +580,7 @@
     {"Split in half", "Split in Half"},
     {"Split into Stems…", "Split Into Stems…"},
     {"Split into Tracks (by Voice or Drum)…", "Split Into Tracks (By Voice or Drum)…"},
+    {"Split layers by play style", "Split Layers by Play Style"},
     {"Stage window", "Stage Window"},
     {"Start integrated measurement again", "Start Integrated Measurement Again"},
     {"Start loudness measurement again", "Start Loudness Measurement Again"},
