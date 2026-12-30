@@ -27,7 +27,7 @@ class Guide : public ui::View {
   void act(Do a) { fDo = a; wakeAt(window()->now()); }  // on the next frame, never inside a button's own click
   void jumpTo(int step) { fJump = step; wakeAt(window()->now()); }
 
-  void fitTo(SkSize s) override { width(s.width()); height(s.height()); }
+  void fitTo(SkSize s) override { if (s != fFit) { fFit = s; width(s.width()).height(s.height()); } }  // a size asks for a layout: said again in every layout, the window would draw for ever
   bool hitSelf(SkPoint) const override { return false; }
   bool key(const KeyEvent& e) override;
   bool text(const TextEvent& e) override;
@@ -39,6 +39,7 @@ class Guide : public ui::View {
   std::string describe() const override { return "Tutorial"; }
 
  private:
+  SkSize fFit{0, 0};
   ui::View* below() const;      // the window under it: it still gets its keys
   void build();
   void words();

@@ -56,6 +56,9 @@ def main():
             s0 = stats()
         check(s0.get('frames', 0) >= 1 and not s0.get('looping', True),
               'the widget gallery draws, then the frame loop rests (%s)' % s0)
+        # a browser that never saw the page is a first start: Escape skips the setup that stands over the app
+        pg.keyboard.press('Escape')
+        time.sleep(1)
         # the page opens on the arrangement, where R records and Space plays: the text goes into the toolkit page's Name field
         pg.keyboard.press('Control+Alt+Shift+Digit1')
         time.sleep(1)

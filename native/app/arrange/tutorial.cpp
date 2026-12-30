@@ -137,9 +137,10 @@ class TutorialLayer : public View {
     wakeAt(fWin->now());
   }
   void fitTo(SkSize s) override {
-    width(s.width());
-    height(s.height());
-    if (s != fFit) { fFit = s; place(s); }
+    if (s == fFit) return;  // a size asks for a layout: said again in every layout, the window would draw for ever
+    fFit = s;
+    width(s.width()).height(s.height());
+    place(s);
   }
   bool hitSelf(SkPoint) const override { return false; }
   std::string describe() const override { return "Pointing"; }

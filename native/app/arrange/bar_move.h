@@ -42,6 +42,7 @@ class BarMover : public View {
   bool dragging() const { return fDrag; }
 
  private:
+  SkSize fFit{0, 0};
   struct Part {
     std::string id, name;
     View* view = nullptr;       // null = a room
