@@ -85,6 +85,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Close all floating windows |  | `view.closeWindows` |
 | Performance… |  | `view.performance` |
 | Frame-rate read-out |  | `view.hud` |
+| Scaling Lab… |  | `view.scaleLab` |
 | Workshop: every setting by its id |  | `view.workshop` |
 | What is changed |  | `view.whatIsChanged` |
 | Customise buttons… |  | `view.controls` |
@@ -944,4 +945,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-855 commands.
+856 commands.

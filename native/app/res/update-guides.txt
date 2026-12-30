@@ -1,0 +1,24 @@
+# How each big change works, shown on its card in What is new (docs/design/change-notes.md).
+# "== " and the note's name without its full stop, then 2 to 4 steps "sign: words", and "show: command" for the Show me button.
+# Signs: add, click, menu (right-click), drag, play, stop, listen, settings.
+
+== New transport bar
+settings: Open Settings, Layout
+click: Tick Words on transport bar
+show: settings:layout
+
+== New Limiter for the whole song
+add: Add Limiter to Master
+stop: Stop song, press Learn
+listen: Press Match and listen
+
+== Echo that knows your song
+add: Add Echo to a track
+click: Pick Slap, Groove or Throw
+drag: Turn up Make room
+
+== Double a vocal in one click
+menu: Right-click a vocal clip
+click: Pick Double vocal
+listen: Play and set how loud
+show: clip.vocalDouble

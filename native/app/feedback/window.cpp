@@ -489,6 +489,25 @@ void FeedbackWindow::shoot() {
 }
 }  // namespace
 
+void sendSearch(AppCore& app, const std::string& words, bool found, std::function<void(bool)> done) {
+  if (words.empty() || !app.ai() || !app.ai()->http) { if (done) done(false); return; }
+  Answer a;
+  a.text = (found ? "No tutorial for: " : "Nothing found for: ") + words;
+  a.area = "own:Search";
+  a.src = "search";
+  a.ver = FN_DAW_VERSION;
+  ai::HttpRequest r;
+  r.method = "POST";
+  r.url = server + "/api/answers";
+  r.body = bodyOf(a).dump();
+  r.timeoutS = 15;
+  r.headers = {{"Content-Type", "application/json"}};
+  app.ai()->work([http = app.ai()->http.get(), r, done](ai::Jobs::Cancel) -> std::function<void()> {
+    const bool ok = http->send(r).status / 100 == 2;
+    return [ok, done] { if (done) done(ok); };
+  });
+}
+
 void install(AppCore& app) {
   installCrash(app);
   auto desk = std::make_shared<Desk>(app);

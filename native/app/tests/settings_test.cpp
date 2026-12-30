@@ -6,6 +6,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -32,6 +34,7 @@
 #include "frame/settings_look.h"
 #include "frame/settings_mouse.h"
 #include "frame/settings_theme.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -1688,6 +1691,38 @@ void testNotesAndKeys() {
         "Snap: setting values in the arrangement's words");
 }
 
+// "What is new": a big change shows how it works, step by step, and its "Show me" leads somewhere
+void testHowItWorks(const std::string& out) {
+  const std::string dir = (fs::path(out) / "state" / "news").string();
+  fs::remove_all(dir);
+  Rig r(dir, out);
+  auto notes = parseUpdateNotes(embeddedUpdateNotes());
+  int guided = 0, shows = 0, lost = 0;
+  for (auto& n : notes) {
+    const ChangeGuide* g = guideFor(n.title);
+    if (!g) continue;
+    ++guided;
+    if (g->show.empty()) continue;
+    ++shows;
+    if (g->show.rfind("settings:", 0) != 0 && !r.fr().cmds.find(g->show)) { ++lost; std::printf("     no command %s\n", g->show.c_str()); }
+  }
+  check(guided >= 4 && shows >= 2 && !lost, "What is new: " + std::to_string(guided) + " big changes say how they work, every Show me leads somewhere");
+  r.fr().cmds.run("help.whatsNew");
+  r.settle(0.4);
+  check(r.findAny("step add") != nullptr && r.findAny("Add Limiter to Master") != nullptr && r.findAny("Show me") != nullptr, "What is new: steps with their signs and a Show me button");
+  r.shot("what-is-new");
+  if (View* b = r.findAny("Show me")) {
+    const SkRect w = b->winRect();
+    for (auto e : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up})
+      r.app->pointer({e, w.centerX() * r.win().zoom(), w.centerY() * r.win().zoom(), 0, 1, 0});
+    r.settle(0.4);
+    r.shot("what-is-new-show-me");
+    check(r.findAny("Words on transport bar") != nullptr, "What is new: Show me opens the Settings page of the change");
+  }
+  r.closeAll();
+  r.fr().shutdown();
+}
+
 void testWindows(const std::string& out) {
   std::string dir = (fs::path(out) / "state" / "app").string();
   fs::remove_all(dir);
@@ -2558,12 +2593,16 @@ void testPages(const std::string& out) {
   r.closeAll();
 }
 
+#include "settings_controls_checks.h"
+
 int main(int argc, char** argv) {
   std::string out = "settings-out", song;
-  bool pagesOnly = false, askOnly = false;
+  bool pagesOnly = false, askOnly = false, controlsOnly = false, newsOnly = false;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (std::string(argv[i]) == "--pages") pagesOnly = true;  // only the Settings pages, pictured (--pages 1)
+    else if (std::string(argv[i]) == "--controls") controlsOnly = true;  // only every control worked (--controls 1)
     else if (std::string(argv[i]) == "--closing") askOnly = true;  // only what happens to songs when they close (--closing 1)
+    else if (std::string(argv[i]) == "--news") newsOnly = true;  // only What is new (--news 1)
     else if (std::string(argv[i]) == "--theme") gPagesTheme = argv[i + 1];  // with --pages: pictured in this theme
     else (std::string(argv[i]) == "--song" ? song : out) = argv[i + 1];
   }
@@ -2571,6 +2610,8 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   out = fs::absolute(out).string();
   if (askOnly) { testComesBack(out); testTabs(out); testAskSave(out); testNeverLost(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
+  if (controlsOnly) { testEveryControl(out); if (!std::getenv("FORTUAN_SYSTEM")) testLive(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
+  if (newsOnly) { testNotesAndKeys(); testHowItWorks(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
   if (pagesOnly) { testPages(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
   testSchema(out);
   testWired();
@@ -2583,12 +2624,21 @@ int main(int argc, char** argv) {
   testNeverLost(out);
   testVersionsInFile(out);
   testNotesAndKeys();
+  testHowItWorks(out);
   testWindows(out);
   testHoverOfReusedView(out);
   testTools(out);
   testLastPage(out);
   testScreenRate(out);
   testPages(out);
+#ifdef __linux__  // drawing is the same code everywhere: one system works every control (ten minutes)
+  testEveryControl(out);
+  testLive(out);
+  {  // Fortuan OS has a page of its own, and the list of settings is made once a run: its controls in a run of their own
+    const std::string cmd = "FORTUAN_SYSTEM=1 \"" + std::string(argv[0]) + "\" --out \"" + out + "/os\" --controls 1";
+    check(std::system(cmd.c_str()) == 0, "Fortuan OS: every control of its Settings too");
+  }
+#endif
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }
