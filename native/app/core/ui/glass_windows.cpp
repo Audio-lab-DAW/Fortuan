@@ -63,7 +63,8 @@ const std::vector<GlassGroup>& glassGroups() {
           {"samples", "Samples", "Samples", false},
           {"stems", "Split into stems", "Split into stems", false},
           {"voices", "AI voices", "AI voices", false},
-          {"cortex", "Cortex models", "Cortex models", false}}},
+          {"cortex", "Cortex models", "Cortex models", false},
+          {"namelab", "Artist Name Lab", "Artist Name Lab", false}}},
       {"Notes, chords and rhythm", {
           {"capture", "Capture", "Capture", true},
           {"capturehistory", "Capture history", "Capture history", false},

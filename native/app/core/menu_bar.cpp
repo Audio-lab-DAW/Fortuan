@@ -543,6 +543,7 @@ const BarLine kBar[] = {
     item("Browser", "view.browser"),
     item("Presets", "view.presets"),
     item("Sound Lab", "view.soundPicker"),
+    item("Artist Name Lab", "view.nameLab"),
     item("Favourites", "view.favourites"),
     item("Samples", "view.samples"),
     item("Stash", "view.stash"),

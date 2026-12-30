@@ -660,6 +660,7 @@ void install(AppCore& app) {
   installBounce(app, C);
   installSongKey(app, C);
   installPicker(app, C);
+  installNames(app, C);
   installVoices(app, C);
   installTake(app, C);
   installSync(app, C);
