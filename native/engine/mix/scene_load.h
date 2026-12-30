@@ -32,6 +32,7 @@ struct SceneKeep {
     std::vector<uint8_t> dirty;          // by old node (the master last): it got values the old scene does not have
     std::vector<uint8_t> same, clips;    // by new node: the scene's node, or its clips, are the old ones
 };
+inline FadeS fadeS(const JValue& v) { if (v.t != JValue::Array) return FadeS(v.num(0) != 0); double d[3] = {}; const size_t n = std::min<size_t>(3, v.a.size()); for (size_t i = 0; i < n; i++) d[i] = v.a[i].num(0); return FadeS::of(d, n); }   // "si" / "so"
 struct SceneOpts {
     bool lenient = false;
     double sr = 0;                               // > 0: the graph runs at this rate whatever the scene says (the device's)
@@ -183,7 +184,7 @@ inline bool sceneAudioClips(const JValue& ac, double sr, double fpb, const std::
         // task NB, clip fades: "fi"/"fo" in seconds, "ki"/"ko" the curve exponents (1 = straight)
         a.fi = std::max(0L, std::min(a.len, std::lround(c["fi"].num(0) * sr))); a.fo = std::max(0L, std::min(a.len, std::lround(c["fo"].num(0) * sr)));
         a.ki = (float)std::max(0.05, std::min(20.0, c["ki"].num(1))); a.ko = (float)std::max(0.05, std::min(20.0, c["ko"].num(1)));
-        a.si = c["si"].num(0) != 0; a.so = c["so"].num(0) != 0;   // task CDS: S-shaped fades
+        a.si = fadeS(c["si"]); a.so = fadeS(c["so"]);   // task CDS: S-shaped fades
         if (c["env"].t == JValue::Object) {   // task NB 1.25: the clip's envelopes
             auto e = std::make_shared<ClipEnv>(); e->read(c, fpb, sr, false); e->at = a.at; e->len = a.len;
             if (e->active()) a.env = e;
@@ -212,7 +213,7 @@ inline void stSig(const JValue& v, std::string& o, bool skip = false) {
 // a text of an instrument that a playing one takes as a live value too (Instrument::liveText); "ppk" only names the pattern
 inline bool instTextLive(const std::string& preset, const std::string& key) { 
     return (preset == "psyb" && (key == "pat" || key == "poc" || key == "ppk")) ||
-           (preset == "etrum" && key == "way") ||
+           (preset == "etrum" && key == "way") || (preset == "thrt" && key == "vn") ||
            (preset == "canvs" && (key == "pic" || key == "len" || key == "way" || key == "rep" || key == "play" || key == "keys"));
 }
 // an instrument's entry without what reaches the playing one as live values
@@ -294,6 +295,8 @@ inline bool readScene(const std::string& path, SceneDoc& d, std::string& err) {
 inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vector<std::pair<std::string, std::vector<int>>> extraOrder, std::string& err, SceneOpts opt = SceneOpts()) {
     const JValue& s = *doc.head; const std::string& dir = doc.dir;
     g.sr = opt.sr > 0 ? opt.sr : s["sr"].num(48000); g.quantum = opt.quantum > 0 ? opt.quantum : (int)s["quantum"].num(512); g.master = (float)s["master"].num(1); frames = (size_t)s["frames"].num(0);
+    g.law = PanLaw();
+    if (const JValue& w = s["panLaw"]; w.a.size() >= 2) { g.law.kind = (PanLaw::Kind)std::max(0, std::min(5, (int)w.a[0].num(0))); g.law.k = std::max(1.0, std::min(4.0, w.a[1].num(1))); g.law.mid = w.a.size() > 2 ? std::max(0.5, std::min(2.0, w.a[2].num(1))) : 1; }
     g.ctx.sampleRate = g.sr; g.ctx.quantum = g.quantum; g.ctx.taps = opt.taps;   // task NB FX run 47
     g.ctx.bpm = s["bpm"].num(120); g.ctx.beat0 = s["beat0"].num(0);   // the song's tempo (task NB-N3g)
     // task NB tempo: the song's tempo map on the engine's line, [[line beat, song beat, bpm], ...] (w rising); not an array or
@@ -332,6 +335,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
         for (size_t j = 0; j < kf.ch->size() && j < kf.made->sig.size(); j++) {
             if (kf.used[j] || kf.made->sig[j] != sig || kf.ch->slot(j).type != type) continue;
             if (!opt.keep->live && (kf.dirty || !sameValue(kf.ch->slot(j).params, Chain::withDefaults(type, d["p"])))) continue;
+            if (innerListens(kf.ch->slot(j).dev->proc())) continue;   // a stand-in cannot say who inside listens to whom: made new
             kf.used[j] = 1; return (int)j;
         }
         return -1;
@@ -472,6 +476,25 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                 if (f.t == JValue::String && !f.s.empty()) I.setText(std::string(k) + "path", sceneRel(dir, f.s));
             }
             // ---- end task CX-E1 ----
+            // a changeable copy (instruments/pcopy.cpp): the recorded runs, and its map, whose numbers are read as they lie in the file
+            if (preset.compare(0, 5, "pcopy") == 0 && J["cp"].t == JValue::Object) {
+                const JValue& cp = J["cp"]; std::string ce;
+                if (cp["map"]["file"].t == JValue::String) {
+                    Wav w; const std::string f = sceneRel(dir, cp["map"]["file"].s);
+                    if (wavRead(f, w, ce) && w.ch > 0) {
+                        auto m = std::make_shared<std::vector<float>>(w.frames());
+                        for (size_t i = 0; i < m->size(); i++) (*m)[i] = w.data[i * w.ch];
+                        I.setSample(m, m); B.S.L = m; B.S.R = m;
+                    } else if (opt.skipped) opt.skipped->push_back("copy " + f + " (track " + b.id + "): " + ce);
+                }
+                const auto& U = cp["runs"].a;
+                for (size_t i = 0; i < U.size(); i++) {
+                    if (U[i]["file"].t != JValue::String) continue;
+                    SceneOpts::Buf ub;
+                    if (loadAudioFile(sceneRel(dir, U[i]["file"].s), g.sr, opt, ub, ce)) { I.setZoneSample(i, ub.L, ub.R); B.Z.push_back({i, ub}); }
+                    else if (opt.skipped) opt.skipped->push_back("copy " + U[i]["file"].s + " (track " + b.id + "): " + ce);
+                }
+            }
             // ---- task NP 2: the Sampler's zones ("npz": [{f|b, lo, hi, root, vlo, vhi}]); a zone's own file "f" is the
             // page's buffer key, written by the shell next to the scene as <safe key>.wav (the shell's safeKey, the same
             // rule as here), so the shell needs no change. A missing file: that zone is silent.

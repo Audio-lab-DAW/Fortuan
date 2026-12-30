@@ -86,6 +86,8 @@ void pluginsOff(bool off);
 void pluginsApart(bool on);
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line
 bool command(const std::string& line);   // one protocol line; false after "quit" (then call shutdown)
+// A key down or up for a track, from any thread: straight into the live queue, past the commands (which may be busy).
+void liveNote(const std::string& trackId, bool on, int pitch, float vel);
 bool pingLine(const std::string& line);  // any thread, never waits on a command: answers a {"cmd":"ping"} line; false if not one
 void shutdown();            // every engine thread ends, the device closes, every line said so far reaches the sink
 int selftest();             // the checks that need no sound card; says its line; 0 = all passed
@@ -98,7 +100,8 @@ std::string loadProject(const std::string& scenePath);   // as {"cmd":"project",
 // the call before). The engine takes over only what differs and keeps everything else playing: "way" in the answer says how
 // (none, values, clips, part, whole; parts/edit.inc). fresh: another song.
 std::string applyScene(const al::SceneDoc& doc, bool fresh = false);
-std::string openOutput(const std::string& uid, double rate = 0, int buffer = 0);   // as {"cmd":"open"}; 0 = the device's own
+std::string openOutput(const std::string& uid, double rate = 0, int buffer = 0,   // as {"cmd":"open"}; 0 = the device's own
+                       int upsample = 0, const std::string& filter = "");       // parts/upsample.inc: 0 = off
 void closeOutput();                                       // as {"cmd":"close"}
 std::string play(double beat = 0, double inMs = 0);       // as {"cmd":"play"}
 void stop(bool hush = false);                              // as {"cmd":"stop"}
@@ -223,6 +226,7 @@ std::string setTake(uint32_t id);
 // NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).
 double heardBeat(long long ns);
 void latencyRefresh();
+double upsampleMs();         // what upsampling adds to the output's delay; 0 = it is off
 
 // The notes one track's instrument gets while it plays (the song's, after its MIDI devices, and keys played live), for its picture.
 // Lock-free; one reader. vel 0 = the key was let go; seconds = the note's length when it is known, else 0.
@@ -240,8 +244,9 @@ Load load();
 // devices (by the song's effect id) and in the rest (gain, pan, sends, sums), as running totals over `frames` frames. `gen`
 // changes with a new graph, whose totals start at 0. frozen = it plays the engine's own background recording. false = no
 // song, or the engine is busy with a command: ask again later (it never waits). Any thread; not for the audio thread.
-struct TrackCost { std::string id; bool inst = false, frozen = false; uint64_t instNs = 0, restNs = 0, frames = 0; std::vector<std::pair<std::string, uint64_t>> devs; };
-struct TrackCosts { uint64_t gen = 0; double rate = 0; std::vector<TrackCost> tracks; };
+// instTopNs, devTopNs: the longest single quantum (`quantum` frames) since the last call, which sets them back: one caller.
+struct TrackCost { std::string id; bool inst = false, frozen = false; uint64_t instNs = 0, restNs = 0, frames = 0; std::vector<std::pair<std::string, uint64_t>> devs; uint64_t instTopNs = 0; std::vector<uint64_t> devTopNs; };
+struct TrackCosts { uint64_t gen = 0; double rate = 0; int quantum = 0; std::vector<TrackCost> tracks; };
 bool trackCosts(TrackCosts& out);
 
 }  // namespace thal
