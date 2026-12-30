@@ -95,7 +95,7 @@ struct Catch : Processor {
     // ---- the notes elsewhere
     bool sends() const { return toId[0] || port[0]; }
     void emit(uint8_t kind, int pitch, float val) {
-        if (toId[0]) send.push({kind, (uint8_t)pitch, val});
+        if (toId[0] && !send.lost.load(std::memory_order_relaxed)) send.push({kind, (uint8_t)pitch, val});
         if (!c.taps) return;                                  // an export's notes go to no MIDI output and no recording
         catchn::Told e; std::memcpy(e.to, toId, sizeof e.to); std::memcpy(e.port, port, sizeof e.port); e.serial = send.serial; e.kind = kind; e.pitch = (uint8_t)pitch; e.v = val; tell(e);
     }
@@ -259,7 +259,7 @@ struct Catch : Processor {
                 const double a = .5 * std::fabs((double)l + r); fast += (a - fast) * (a > fast ? fu : fd); slow += (a - slow) * (a > slow ? su : sd);
                 const double hit = std::clamp((fast / (slow + 1e-5) - 1.4) / 1.6, 0.0, 1.0); open += (hit - open) * (hit > open ? fu : gd);
                 const double x = mix.tick(), t = touch.tick(), dry = std::cos(x * M_PI / 2), wet = std::sin(x * M_PI / 2), keep = dry < 1e-9 ? 0 : dry;
-                const bool away = toId[0] != 0;                // another instrument plays: nothing of its own here
+                const bool away = toId[0] != 0 && !send.lost.load(std::memory_order_relaxed);              // another instrument plays: nothing of its own here
                 const float g = (float)(keep + (1 - keep) * open * (away ? 0 : t) * std::min(1.0, 4 * wet)); const float a1 = away ? 0.f : wl[(size_t)i], b1 = away ? 0.f : wr[(size_t)i]; wetPeak = std::max(wetPeak, std::fabs(a1));
                 oL[done + i] = (float)(l * g + a1 * wet); oR[done + i] = (float)(r * g + b1 * wet);
             }

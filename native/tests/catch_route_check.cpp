@@ -86,6 +86,17 @@ int main() {
     LOG.clear(); { auto g = load(to); play(*g, SR / 2); g->nodes[0].chain->slot(0).on = false; play(*g, SR, SR / 2); }
     ok(!LOG.empty() && balanced(LOG), "Catch switched off lets its note go: " + line(LOG));
 
+    // the track to play is gone: Catch sounds itself again; a bypassed one gets nothing and holds nothing
+    {
+        const auto loud = [&](const std::string& p) { LOG.clear(); auto g = load(p); std::vector<float> l((size_t)g->quantum), r((size_t)g->quantum); double e = 0;
+            for (long f = 0; f < N; f += g->quantum) { CLK = f; g->renderQuantum((size_t)f, l.data(), r.data()); for (float x : g->nodes[0].oL) e += (double)x * x; } return e; };
+        const double own = loud("\"release\":100"), played = loud(to), gone = loud("\"playT\":\"Z\",\"release\":100");
+        ok(std::fabs(gone - own) < 0.01 * own && std::fabs(played - own) > 0.05 * own, "a missing track: Catch sounds itself (" + std::to_string(own) + " " + std::to_string(played) + " " + std::to_string(gone) + ")");
+        LOG.clear(); auto g = load(to); play(*g, SR / 2); g->nodes[1].instByp = true; play(*g, SR * 7 / 10, SR / 2);
+        const bool none = !g->nodes[1].sentN; g->nodes[1].instByp = false; play(*g, SR * 9 / 10, SR * 7 / 10);   // before the pluck itself ends
+        ok(none && !LOG.empty() && balanced(LOG), "a bypassed instrument lets the note go: " + line(LOG));
+    }
+
     // the playing project also tells the app (MIDI out, Record and Capture); an export tells nothing
     { std::vector<catchn::Told> t; catchn::told(t); LOG.clear(); auto g = load(to); play(*g); catchn::told(t);
       ok(t.empty(), "an export tells the app nothing");

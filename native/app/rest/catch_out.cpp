@@ -44,11 +44,11 @@ struct Out {
   std::vector<Note> forUi;
   void send(const Send& to, int a, int b, int c) { const unsigned char x[3] = {(unsigned char)a, (unsigned char)b, (unsigned char)c}; to(x, 3); }
   void take() {
+    std::lock_guard<std::mutex> l(m);  // taken and sent in one go: the thread and catchPump() must not pass each other
     std::vector<al::catchn::Told> in;
     al::catchn::told(in);
     if (in.empty()) return;
     const auto now = Clock::now();
-    std::lock_guard<std::mutex> l(m);
     for (const auto& e : in) {
       if (e.to[0] && forUi.size() < 4096) forUi.push_back({e, now});
       const auto it = ports.find(e.port);
@@ -64,12 +64,14 @@ struct Out {
       }
     }
   }
-  void release() {
+  // ends what sounds out there, then takes the new ports, with no note able to start in between
+  void change(std::map<std::string, Send> use) {
     std::lock_guard<std::mutex> l(m);
     for (auto& [serial, port, key] : held)
       if (auto it = ports.find(port); it != ports.end()) send(it->second, 0x80, key, 0);
     for (auto& [name, to] : ports) send(to, 0xE0, 0, 64);
     held.clear();
+    ports = std::move(use);
   }
   void start() {
     if (run) return;
@@ -78,7 +80,7 @@ struct Out {
       while (run) { take(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
     });
   }
-  void stop() { if (run) { run = false; if (th.joinable()) th.join(); } release(); }
+  void stop() { if (run) { run = false; if (th.joinable()) th.join(); } change({}); }  // no port is kept: the MIDI system may go next
   ~Out() { run = false; if (th.joinable()) th.join(); }
 };
 Out& out() { static Out o; return o; }
@@ -157,7 +159,6 @@ void catchSong() {
   if (set == gSet) return;
   gSet = set;
   Out& o = out();
-  o.release();  // whatever sounded out there ends before anything changes
   std::map<std::string, Send> use;
   if (auto* M = midiOf(*gApp))
     for (auto& p : M->ports())
@@ -167,7 +168,7 @@ void catchSong() {
       }
   for (auto& sp : syncPorts())
     if (sp.send && ports.count(sp.name)) use[sp.name] = [send = sp.send](const unsigned char* b, int n) { send(b, n, 0); };
-  { std::lock_guard<std::mutex> l(o.m); o.ports = std::move(use); }
+  o.change(std::move(use));
   if (set.empty()) { o.stop(); return; }
   { std::vector<al::catchn::Told> old; al::catchn::told(old); }
   o.start();

@@ -244,6 +244,7 @@ struct BusNode : Ears {
     bool isSource() const { return inst || hasSrc || !aclips.empty() || stand; }
     // the tracks whose devices play this one's instrument (Catch), and the device that each sounding note of theirs came from
     std::vector<int> playedBy; uint32_t sentBy[128] = {}; int sentN = 0;
+    std::vector<uint64_t> playOk;  // as a player (Catch): the tracks of playNames that can be played
     uint8_t liveHeld[128] = {};              // task NB, live notes: keys held now (played live, not from clips)
     float livePress = 0;                     // how hard the pads or keys are pressed now, 0..1 (a Pressure modulator)
     uint8_t liveLast = 60;                   // the live key pressed last (a modulator that goes in key)
@@ -607,6 +608,8 @@ struct BusGraph {
             if (masterChain) eachDevice(*masterChain, quiet);
         }
         for (auto& n : nodes) { n.playedBy.clear(); for (auto& k : n.keys) if (k.first.slot == kNoSlot) n.playedBy.push_back(k.second); }   // one that would close a loop is not among them
+        for (auto& n : nodes) n.playOk.clear();
+        for (auto& n : nodes) if (n.inst) for (int from : n.playedBy) nodes[(size_t)from].playOk.push_back(NoteSend::key(n.id));
         // ---- task NB 0.84: a connection naming a device ("dev": its page fx id) takes that device's second output ----
         for (auto& n : nodes) n.aux.clear();
         auxAny = false;
@@ -1477,7 +1480,7 @@ struct BusGraph {
                 if (e.on == 2) nd.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOnE(off, e, e.len, Q, sr); else nd.nOffE(off, e, Q);   // task NB FX run 48: through the Chord
             }
             if (!nd.instByp) nd.singRun(monIn, monCh, monStride, Q, sr, w[3]);   // task SNG3: the Sing device's notes
-            if (!nd.instByp && (!nd.playedBy.empty() || nd.sentN)) sentRun(nd, Q, sr);
+            if (!nd.playedBy.empty() || nd.sentN) sentRun(nd, Q, sr);
             if (!nd.instByp) nd.noteFxRun(ctx, sr, Q, pos, !liveOnly);   // the Arpeggiator, MIDI Toolkit and Bouncy Notes
             nd.chordFlush(Q);
             if (nd.instByp) { for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f; } else
@@ -1612,6 +1615,9 @@ struct BusGraph {
         }
         const bool later = laterClips(nd, 0, sL, sR, Q, pos, rest, isLow(ni) ? nd.joined[0].late - nd.head : nd.joined[0].late);   // the clips that hold the effects already
         auto addLater = [&] { if (mono) { for (int i = 0; i < Q; i++) R[i] = L[i]; mono = false; } addInto(sL, L, Q); addInto(sR, R, Q); };
+        if (nd.chain && !nd.playNames.empty()) eachDevice(*nd.chain, [&](DevAt, ChainSlot& s) {   // a player with no instrument to play sounds itself
+            if (NoteSend* out = s.dev->proc().noteSend()) { const uint64_t to = out->to.load(std::memory_order_relaxed); out->lost.store(to && std::find(nd.playOk.begin(), nd.playOk.end(), to) == nd.playOk.end(), std::memory_order_relaxed); }
+        });
         if (nd.chain && (nd.chain->size() || !nd.chain->leavers.empty())) {
             bool anyOn = nd.chain->fading(); for (size_t k = 0; k < nd.chain->size(); k++) anyOn |= nd.chain->slot(k).on;
             if (later && !anyOn) addLater();
@@ -1685,6 +1691,11 @@ struct BusGraph {
                 NoteSend* out = s.on ? s.dev->proc().noteSend() : nullptr; if (!out || out->to.load(std::memory_order_relaxed) != me || n >= 16) return;
                 live[n++] = out->serial;
                 NoteSend::Ev e;
+                if (nd.instByp || out->over.exchange(false, std::memory_order_acquire)) {   // switched off, or some were lost: start clean
+                    while (out->pop(e)) {}
+                    n--;
+                    return;
+                }
                 while (out->pop(e)) {
                     const int p = e.pitch & 127;
                     if (e.kind == NoteSend::On) { if (!nd.sentBy[p]) nd.sentN++; else nd.nOff(0, p, Q); nd.sentBy[p] = out->serial; nd.nOn(0, p, e.v, -1, Q, sr); }
