@@ -78,6 +78,7 @@ const BarLine kBar[] = {
     item("Mix into Film…", "video.export"),
     item("Send Bundle and Notes per Bar", "file.bundle"),
     item("Take to Fortuan OS…", "plugins.take"),
+    item("Copies for Missing Plug-ins…", "plugins.copies"),
     line(),
     item("Mastering Page (Album Sequence)…", "album.page"),
     item("Export Album…", "album.export"),

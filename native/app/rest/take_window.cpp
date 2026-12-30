@@ -10,6 +10,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "copies/copies.h"
 #include "core/ui/face_button.h"
 #include "plugins/os_bag.h"
 #include "plugins/os_ways.h"
@@ -239,6 +240,7 @@ void installTake(AppCore& app, Reg& C) {
 #ifdef __EMSCRIPTEN__
   return;  // no plug-ins and no folders in the browser
 #endif
+  C("plugins.copies", "Copies for missing plug-ins…", "File", "vst plug-in copy other computer fortuan os collaborate producer", [&app] { copies::openAll(app); });
   if (std::getenv("FORTUAN_SYSTEM")) return;  // it is Fortuan OS
   app.frame().prefs.define(kPlace, frame::Json(std::string()));
   AppCore* ap = &app;

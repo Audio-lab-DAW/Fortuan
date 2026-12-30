@@ -378,7 +378,12 @@ void place(AppCore& app, const std::shared_ptr<Work>& w) {  // everything is mea
   I.set(fm::key("cp"), cp.build());
   for (const Dial& d : p.dials) I.set(fm::key(d.d.k), Value::num(d.d.def));
   asItWas(app, w);
-  if (!S->keepDials(ti, I.build())) { finish(app, w, "the track could not be changed"); return; }
+  if (!p.at.empty()) {
+    fm::ObjBuilder b;
+    for (const auto& [k, v] : p.at) b.set(fm::key(k), Value::num(std::round(v * 1e4) / 1e4));
+    I.set(fm::key("at"), b.build());
+  }
+  if (!(p.spare ? S->keepSpare(ti, I.build(), p.at) : S->keepDials(ti, I.build()))) { finish(app, w, "the track could not be changed"); return; }
   app.arrangement()->edited(true);
   finish(app, w, "");
 }
@@ -469,6 +474,7 @@ std::shared_ptr<Work> make(AppCore& app, Plan p, std::function<void(double, doub
     nextRuns(a, w);
   };
   if (w->p.plug.empty()) { go(app); return w; }
+  if (const dev::PlugFace* f = dev::plugFace(w->p.plug); f && w->p.at.empty()) w->p.at = f->v;
   AppCore* ap = &app;
   app.plugins().state(w->p.plug, [ap, w, go](std::string st) {
     if (w->ended) return;
@@ -490,22 +496,31 @@ namespace {
 // turns a plug-in's dials once the engine has the plug-in again, then goes
 class Later : public ui::View {
  public:
-  Later(AppCore& app, std::string plug, std::vector<std::pair<std::string, double>> to) : fA(app), fPlug(std::move(plug)), fTo(std::move(to)) { setHidden(true); wakeAt(now() + .3); }
+  Later(AppCore& app, std::string plug, std::vector<std::pair<std::string, double>> to) : fA(app), fPlug(std::move(plug)), fTo(std::move(to)) { setHidden(true); }
+  void start() { wakeAt(now() + .3); }  // (it has to stand in the window for that)
   bool hitSelf(SkPoint) const override { return false; }
   void wake(double t) override {
     if (fDone) return;
     const dev::PlugFace* f = dev::plugFace(fPlug);
     if (!fA.arrangement() || ++fTries > 100) { fDone = true; return; }
     if (fA.arrangement()->engine().loading() || !f || !f->def || f->v.empty()) { wakeAt(t + .2); return; }
-    fDone = true;
-    for (auto& [k, v] : fTo) dev::turnPlug(fPlug, k, v);
+    // a song that was just opened may put its own settings into the plug-in after this: looked at a few times more
+    if (fWas.empty()) for (auto& [k, v] : fTo) if (const auto it = f->v.find(k); it != f->v.end()) fWas[k] = it->second;
+    for (auto& [k, v] : fTo) {
+      const auto is = f->v.find(k);
+      const auto was = fWas.find(k);
+      if (is == f->v.end() || was == fWas.end() || std::fabs(is->second - was->second) > .002) continue;  // it has moved: ours, or the user's hand
+      dev::turnPlug(fPlug, k, v);
+    }
+    if (++fLooked >= 5) fDone = true; else wakeAt(t + .4 * fLooked);
   }
 
  private:
   AppCore& fA;
   std::string fPlug;
   std::vector<std::pair<std::string, double>> fTo;
-  int fTries = 0;
+  std::map<std::string, double> fWas;
+  int fTries = 0, fLooked = 0;
   bool fDone = false;
 };
 }  // namespace
@@ -518,9 +533,44 @@ bool unfreeze(AppCore& app, int ti) {
   app.arrangement()->edited(true);
   if (!plug.empty() && !moved.empty()) {  // once it is loaded again (an engine takes a value for a plug-in it has)
     if (dev::plugWanted) dev::plugWanted(plug);
-    app.ui().root()->add<Later>(app, plug, moved);
+    app.ui().root()->add<Later>(app, plug, moved)->start();
   }
   return true;
+}
+
+void follow(AppCore& app) {
+  Song* S = rest::songOf(app);
+  if (!S || gBusy) return;  // while one is recorded its plug-in is turned for it
+  for (int i = 0; i < (int)S->tracks.size(); ++i) {
+    if (!S->hasSpare(i)) continue;
+    const Value p = dev::songPlug(S->trackValue(i).get("inst"));
+    if (const dev::PlugFace* f = p.isObj() ? dev::plugFace(text(p.get("key"))) : nullptr; f && f->def) S->followSpare(i, f->v);
+  }
+}
+
+std::string stepIn(AppCore& app, bool fresh) {
+  Song* S = rest::songOf(app);
+  if (!S || gBusy || !Song::plugPlace || !app.arrangement() || app.arrangement()->recording()) return "";
+  std::vector<std::string> in, back;
+  auto add = [](std::vector<std::string>& to, const std::string& n) { if (std::find(to.begin(), to.end(), n) == to.end()) to.push_back(n); };
+  for (int i = 0; i < (int)S->tracks.size(); ++i) {
+    const Value I = S->trackValue(i).get("inst");
+    if (S->spareIn(i)) {
+      const std::string n = text(dev::songPlug(I.get("orig")).get("name"));
+      if (S->plugHere(i) && unfreeze(app, i)) add(back, n);
+    } else if (fresh && S->hasSpare(i) && !S->plugHere(i)) {
+      if (S->spareOld(i) && S->standbyHas(S->tracks[(size_t)i].id)) continue;  // its recording is truer than an old copy
+      const std::string n = text(dev::songPlug(I).get("name"));
+      if (S->useSpare(i)) add(in, n);
+    }
+  }
+  if (in.empty() && back.empty()) return "";
+  app.arrangement()->edited(true);
+  auto names = [](const std::vector<std::string>& v) { return v[0] + (v.size() == 1 ? "" : v.size() == 2 ? " and " + v[1] : ", " + v[1] + " and " + std::to_string(v.size() - 2) + " more"); };
+  std::string t;
+  if (!in.empty()) t = names(in) + (in.size() == 1 ? " is" : " are") + " not on this computer. " + (in.size() == 1 ? "Its copy plays, and its dials turn" : "Their copies play, and their dials turn");
+  if (!back.empty()) t += std::string(t.empty() ? "" : ". ") + names(back) + (back.size() == 1 ? " plays" : " play") + " again, with dials as you turned them on the copy";
+  return t;
 }
 
 }  // namespace fn::copies

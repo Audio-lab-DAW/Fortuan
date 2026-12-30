@@ -1792,6 +1792,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       return any ? fm::objWith(at, fm::key(list), fm::makeArr(std::move(o))) : at;
     };
     auto instFiles = [&](Value inst) {
+        if (inst.get("spare").isObj()) inst = fm::objWithout(inst, fm::key("spare"));  // a copy that waits until the plug-in is missing
         const std::string kind = text(inst.get("preset"));
         if (kind == "sampler" || kind == "emit" || kind == "vgrain" || kind == "canvs")
           if (const std::string f = fileOf(text(inst.get(inst.get("sbuf").isStr() ? "sbuf" : "buf"))); !f.empty()) inst = fm::objWith(inst, fm::key("sfile"), Value::str(f));

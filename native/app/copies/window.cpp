@@ -103,6 +103,14 @@ class KeepSheet : public Sheet {
     fSay = act->add<Label>("", 1, Label::Mut);
     fSay->oneLine().grow().shrink(1);
     fGo = act->add<ui::FaceButton>(ui::FaceButton::Main, "", "Record copy", [this] { go(); });
+    if (!fP.plug.empty()) {
+      View* u = body->add<View>();
+      u->row().alignItems(1).gap(6);
+      fNow = u->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Freeze track", [this] { fP.spare = false; show(); });
+      fNow->tip = "Track plays the copy from now on";
+      fRest = u->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Only where " + fP.name + " is missing", [this] { fP.spare = true; show(); });
+      fRest->tip = "The copy goes along with the song and plays on a computer without this plug-in";
+    }
     show();
   }
   ~KeepSheet() override { *fAlive = false; }
@@ -147,6 +155,7 @@ class KeepSheet : public Sheet {
     fFull->setOn(fP.full);
     fSmall->setEnabled(!fWork);
     fFull->setEnabled(!fWork);
+    for (ui::FaceButton* b : {fNow, fRest}) if (b) { b->setOn((b == fRest) == fP.spare); b->setEnabled(!fWork); }
     fGo->setText(fWork ? "Stop" : "Record copy");
     size();
     relayout();
@@ -229,6 +238,7 @@ class KeepSheet : public Sheet {
     if (const dev::PlugFace* f = fP.plug.empty() ? nullptr : dev::plugFace(fP.plug)) {
       const bool same = !fFirst.empty() && std::any_of(fP.versions.begin(), fP.versions.end(), [&](const Version& v) { const auto at = fPlugAt.find(std::string(v.inst.get("cpat").str())); return at != fPlugAt.end() && at->second == f->v; });
       fP.first = same ? fFirst : "";
+      fP.at = same ? fFirstAt : f->v;
       const std::map<std::string, double>& now = same ? fFirstAt : f->v;
       for (Dial& d : fP.dials) if (const auto it = now.find(d.d.k); it != now.end()) d.d.def = std::clamp(it->second * 100, 0.0, 100.0);
     }
@@ -239,8 +249,8 @@ class KeepSheet : public Sheet {
       if (!*alive) return;
       const int m = (int)std::ceil(left / 60);
       fSay->setText(std::to_string((int)std::lround(done * 100)) + "% · " + (left < 50 ? "less than a minute" : "about " + std::to_string(m) + (m == 1 ? " minute" : " minutes")) + " left");
-    }, [this, ap, alive = fAlive, name](std::string why) {
-      if (why.empty()) ap->ui().notify(name + " is frozen, its dials still turn. Unfreeze brings the real one back", 1);
+    }, [this, ap, alive = fAlive, name, spare = fP.spare](std::string why) {
+      if (why.empty()) ap->ui().notify(spare ? "Copy of " + name + " goes along with the song. It plays where " + name + " is missing" : name + " is frozen, its dials still turn. Unfreeze brings the real one back", 1);
       if (!*alive) { if (!why.empty() && why != "stopped") ap->ui().notify("Copy did not work: " + why, 3); return; }
       if (why.empty()) { close(); return; }
       fWork = nullptr;
@@ -264,10 +274,109 @@ class KeepSheet : public Sheet {
   bool fAsked = false, fGoes = false;  // a plug-in is telling its settings for a version; Record was pressed meanwhile
   int fNo = 0;
   View *fRows, *fVers, *fMore = nullptr;
-  ui::FaceButton *fSmall, *fFull, *fGo;
+  ui::FaceButton *fSmall, *fFull, *fGo, *fNow = nullptr, *fRest = nullptr;
   Label *fSize, *fSay;
 };
+
+// every plug-in instrument of the song: a copy each, for a computer that lacks it (Fortuan OS, another producer)
+class CarrySheet : public Sheet {
+ public:
+  explicit CarrySheet(AppCore& app) : Sheet("Copies for missing plug-ins", 480), fA(app) {
+    body->gap(8);
+    body->add<Label>("A copy goes along with the song and plays where its plug-in is missing. Its main dials still turn. Back here, the plug-in plays again with the dials as they were left.", 3, Label::Mut);
+    fRows = body->add<View>();
+    fRows->gap(4);
+    View* act = body->add<View>();
+    act->row().alignItems(1).gap(8);
+    fSay = act->add<Label>("", 1, Label::Mut);
+    fSay->oneLine().grow().shrink(1);
+    fGo = act->add<ui::FaceButton>(ui::FaceButton::Main, "", "Record", [this] { go(); });
+    follow(fA);
+    show();
+  }
+  ~CarrySheet() override { *fAlive = false; }  // (what is being recorded goes on, the next ones do not)
+  std::string describe() const override { return "Copies window"; }
+
+ private:
+  void show() {
+    song::Song* S = rest::songOf(fA);
+    fRows->clearChildren();
+    fTodo.clear();
+    double bytes = 0;
+    int all = 0;
+    for (int i = 0; S && i < (int)S->tracks.size(); ++i) {
+      const Value I = S->trackValue(i).get("inst"), p = dev::songPlug(S->isCopy(i) ? I.get("orig") : I);
+      if (!p.isObj()) continue;
+      ++all;
+      View* r = fRows->add<View>();
+      r->row().alignItems(1).gap(8);
+      r->add<Label>(S->tracks[(size_t)i].name + " · " + std::string(p.get("name").str()), 2, Label::Ink)->oneLine().grow().shrink(1);
+      std::string why;
+      const bool has = S->hasSpare(i), old = S->spareOld(i);
+      std::string is = S->isCopy(i) ? "Plays its copy" : has && !old ? "Has copy" : has ? "Copy is older than sound" : "";
+      if (is.empty() || (has && old)) {
+        if (!canCopy(*S, i, &why)) is = has ? is : why;
+        else if (dialsOf(*S, i).empty()) { if (dev::plugWanted) dev::plugWanted(std::string(p.get("key").str())); is = "Still being read"; }
+        else {
+          const double b = sizeOf(planFor(*S, i, fA.frame().prefs.text("copies.size") == "full")).bytes;
+          bytes += b;
+          fTodo.push_back(S->tracks[(size_t)i].id);
+          is = (has ? "Older than sound, " : "") + std::string("about ") + sizeText(b);
+        }
+      }
+      if (fWork && !fTodo.empty() && fTodo.back() == fNow) is = "Recording…";
+      r->add<Label>(is, 2, Label::Mut)->oneLine();
+      if (has && !fWork) r->add<ui::Button>("Remove", [this, id = S->tracks[(size_t)i].id] { if (song::Song* s = rest::songOf(fA)) if (s->dropSpare(s->trackIndex(id))) fA.arrangement()->edited(true); show(); });
+    }
+    if (!all) fRows->add<Label>("No track has a plug-in instrument", 2, Label::Mut);
+    fGo->setText(fWork ? "Stop" : fTodo.size() > 1 ? "Record " + std::to_string(fTodo.size()) + " copies" : "Record copy");
+    fGo->setEnabled(fWork || !fTodo.empty());
+    if (!fWork) fSay->setText(fTodo.empty() ? "" : "About " + sizeText(bytes));
+    relayout();
+  }
+  void go() {
+    if (fWork) { fStop = true; stop(fA, fWork); return; }
+    fStop = false;
+    fDid.clear();
+    next();
+  }
+  void next() {
+    song::Song* S = rest::songOf(fA);
+    int ti = -1;
+    for (const std::string& id : fTodo) if (std::find(fDid.begin(), fDid.end(), id) == fDid.end()) { ti = S ? S->trackIndex(id) : -1; fNow = id; break; }
+    if (ti < 0 || fStop) { fNow.clear(); show(); return; }
+    fDid.push_back(fNow);
+    Plan p = planFor(*S, ti, fA.frame().prefs.text("copies.size") == "full");
+    p.spare = true;
+    const std::string name = p.name;
+    fWork = make(fA, std::move(p), [this, alive = fAlive](double done, double) { if (*alive) fSay->setText(std::to_string((int)std::lround(done * 100)) + "%"); },
+                 [this, alive = fAlive, name, ap = &fA](std::string why) {
+                   if (!why.empty() && why != "stopped") ap->ui().notify("Copy of " + name + " did not work: " + why, 3);
+                   if (!*alive) return;
+                   fWork = nullptr;
+                   next();
+                 });
+    if (!busy()) fWork = nullptr;
+    show();
+  }
+
+  AppCore& fA;
+  std::shared_ptr<Work> fWork;
+  std::shared_ptr<bool> fAlive = std::make_shared<bool>(true);
+  std::vector<std::string> fTodo, fDid;
+  std::string fNow;
+  bool fStop = false;
+  View* fRows;
+  Label* fSay;
+  ui::FaceButton* fGo;
+};
+constexpr const char* kAll = "plug-copies";
 }  // namespace
+
+void openAll(AppCore& app) {
+  if (!rest::songOf(app)) { rest::needSong(app); return; }
+  rest::openSheet(app, kAll, std::make_unique<CarrySheet>(app));
+}
 
 void open(AppCore& app, int ti) {
   song::Song* S = rest::songOf(app);

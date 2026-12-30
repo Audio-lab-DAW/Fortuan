@@ -1077,6 +1077,17 @@ class Song {
   bool keepDials(int track, const fm::Value& copy);     // copy: the instrument to put there; the one before goes inside, as "orig"
   // the real one back, with the dials as they stand now. moved: a plug-in's, which the app has to turn itself (key, 0..1)
   bool dropCopy(int track, std::string* plug = nullptr, std::vector<std::pair<std::string, double>>* moved = nullptr);
+  // A copy that rests beside a plug-in ("spare" of the instrument) and plays where the plug-in is missing. `at`: where the
+  // plug-in's parameters stood (0..1). What the plug-in is turned to later is kept beside the song's history (view value
+  // "spares"): the kept dials follow, anything else makes the copy old.
+  bool hasSpare(int track) const;
+  bool spareOld(int track) const;
+  bool keepSpare(int track, const fm::Value& copy, const std::map<std::string, double>& at);
+  bool dropSpare(int track);
+  void followSpare(int track, const std::map<std::string, double>& now);
+  bool useSpare(int track);             // the plug-in is not here: the copy plays in its place, until the plug-in is back
+  bool spareIn(int track) const;        // it does
+  bool plugHere(int track) const;       // the plug-in this track's copy was made of is on this computer
   bool placeBounce(int track, const std::string& buf, double gainDb, std::string* id = nullptr);  // the original is muted
 
   // ---- the Stage's room ("Space" on the Mixer's Stage; docs/stage-space.md). The song keeps the room in S.space and each

@@ -21,6 +21,7 @@
 #include "core/note_name.h"
 #include "devices/catalog.h"
 #include "cloud/cloud.h"
+#include "copies/copies.h"
 #include "core/app_core.h"
 #include "core/ui/materials.h"
 #include "core/ui/glass_windows.h"
@@ -815,6 +816,7 @@ void AppCore::wireSettings() {
     return "“" + s->name + "”  ·  " + (s->path.empty() ? "not saved to a file yet" : s->path) + (s->dirty() ? "  ·  unsaved changes" : "  ·  saved");
   };
   song::Song::beforeSave = [this](const std::string& path) {
+    copies::follow(*this);
     versionsOutOfFile();
     backup(path, (int)fFrame->prefs.number("project.backups"), fFrame->prefs.flag("project.backupsInApp") ? backupFolder(path) : "");
   };

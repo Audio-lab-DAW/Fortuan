@@ -226,7 +226,7 @@ if(NOT MSVC AND NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
 endif()
 target_link_libraries(fn_core PUBLIC fn_shine)
 # a phone as a controller (docs/native-ui/phone.md)
-target_sources(fn_core PRIVATE devices/inst_pics_copy.cpp)  # the pad of a changeable copy
+target_sources(fn_core PRIVATE devices/inst_pics_copy.cpp copies/leave.cpp)  # the pad of a changeable copy
 target_sources(fn_core PRIVATE ctl/phone.cpp ctl/phone_net.cpp rest/phone_window.cpp)
 # QR Code generator (MIT, native/third_party/qrcodegen): the code a phone scans to be the microphone of room correction
 if(NOT EMSCRIPTEN)  # it throws, which the web build can't

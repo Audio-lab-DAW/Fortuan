@@ -266,6 +266,68 @@ int measurePlug(App& a, const std::string& name, const std::string& folder) {
   const double own = apart(real[0], heard(a), true);  // what the plug-in itself makes of its saved settings, without any copy
   std::printf("     its settings put back in: %.1f dB\n", own);
   a.settle(1);
+  if (std::getenv("COPY_CARRY")) {  // the copy goes along, plays where the plug-in is missing, and makes room when it is back
+    copies::openAll(*a.app);
+    a.settle(.5);
+    a.png("plug-carry.png");
+    check(a.pick("Record copy") && a.until([&] { return copies::busy(); }, 20) && a.until([&] { return !copies::busy(); }, 600), "the copy for a missing plug-in is recorded");
+    a.settle(.5);
+    a.png("plug-carried.png");
+    check(S.hasSpare(0) && !S.isCopy(0) && !S.spareOld(0), "it rests beside the plug-in, which plays on");
+    heard(a);
+    const double still = apart(real[0], heard(a), true);
+    check(still < std::max({1., twice * 1.5, own * 1.3}), "with its sound as before: " + n2(still) + " dB");
+    const std::string k0 = p.dials[0].d.k, k1 = p.dials[1].d.k;
+    dev::turnPlug("kcopy1", k0, .7);
+    a.settle(.5);
+    copies::follow(*a.app);
+    check(!S.spareOld(0), "a kept dial that is turned leaves the copy good");
+    std::string other;
+    double was = 0;
+    for (const auto& [k, v] : dev::plugFace("kcopy1")->v)
+      if (std::none_of(p.dials.begin(), p.dials.end(), [&, key = k](const copies::Dial& d) { return d.d.k == key; }) && v > .3 && v < .7) { other = k; was = v; }
+    if (!other.empty()) {
+      dev::turnPlug("kcopy1", other, was + .2);
+      a.settle(.5);
+      copies::follow(*a.app);
+      check(S.spareOld(0), "another one makes it old");
+      dev::turnPlug("kcopy1", other, was);
+      a.settle(.5);
+      copies::follow(*a.app);
+      check(!S.spareOld(0), "and back again it is good");
+    }
+    std::string err, now;
+    a.app->plugins().state("kcopy1", [&](std::string st) { now = std::move(st); });  // (as the app does before it saves)
+    a.until([&] { return !now.empty(); });
+    S.setPlugState("kcopy1", now, true);
+    check(S.save(a.out + "/carry.421", err), "the song saves " + err);
+    const auto place = song::Song::plugPlace;
+    song::Song::plugPlace = [](const std::string&, const std::string&, const std::string&) { song::PlugPlace x; x.here = false; return x; };  // a computer without it
+    fs::copy_file(a.out + "/carry.421", a.out + "/away.421", fs::copy_options::overwrite_existing);
+    check(a.app->openSong(a.out + "/away.421") && a.until([&] { return a.song() && a.song()->tracks.size() == 1 && a.song()->isCopy(0); }, 20), "where it is missing, the copy plays by itself");
+    song::Song& O = *a.song();
+    a.settle(.5);
+    a.png("plug-missing.png");
+    if (!O.isCopy(0)) return 1;
+    const Value I = O.trackValue(0).get("inst");
+    check(O.spareIn(0) && std::fabs(I.get(k0).num() - 70) < .1, "with the dial as it was left: " + n2(I.get(k0).num()));
+    heard(a);
+    O.editTracks({0}, "Dial", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key(k1), Value::num(33))); });
+    a.app->arrangement()->edited(true);
+    a.settle(.3);
+    check(O.save("", err), "it is saved there " + err);
+    song::Song::plugPlace = place;
+    fs::copy_file(a.out + "/away.421", a.out + "/home.421", fs::copy_options::overwrite_existing);
+    check(a.app->openSong(a.out + "/home.421") && a.until([&] { return a.song() && a.song()->tracks.size() == 1 && !a.song()->isCopy(0); }, 20), "back where the plug-in is, it takes over");
+    a.until([&] { const dev::PlugFace* q = dev::plugFace("kcopy1"); return q && q->v.count(k1) && std::fabs(q->v.at(k1) - .33) < .01; }, 30);
+    const dev::PlugFace* q = dev::plugFace("kcopy1");
+    if (q) for (const auto& [k, v] : q->v) if (k == k0 || k == k1) std::printf("     %s stands at %.2f\n", k.c_str(), v);
+    check(q && q->v.count(k1) && std::fabs(q->v.at(k1) - .33) < .01 && std::fabs(q->v.at(k0) - .7) < .01, "with the dials as they were turned on both computers");
+    a.settle(.5);
+    copies::follow(*a.app);
+    check(a.song()->hasSpare(0) && !a.song()->spareOld(0), "and the copy rests beside it again");
+    return gFails ? 1 : 0;
+  }
   if (std::getenv("COPY_VERSIONS")) {  // through the window: a second setting of the plug-in goes along, the copy starts from the first
     copies::open(*a.app, 0);
     a.settle(1);

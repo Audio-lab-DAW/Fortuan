@@ -3,6 +3,7 @@
 // track's place. window.cpp is the window for it.
 #pragma once
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -34,6 +35,8 @@ struct Plan {
   fm::Value inst;            // the instrument as it was when the plan was made
   std::string plug;          // a plug-in: its key
   std::string first;         // a plug-in: the settings to start from; empty = as it stands now
+  std::map<std::string, double> at;  // a plug-in: where all its parameters stand then, 0..1; empty = as they are
+  bool spare = false;        // a plug-in: the copy only goes along with the song, for where the plug-in is missing
   std::vector<Dial> dials;   // chosen
   std::vector<Version> versions;
   std::vector<int> notes;
@@ -59,6 +62,14 @@ void stop(AppCore& app, const std::shared_ptr<Work>& w);
 bool busy();
 
 void open(AppCore& app, int track);  // window.cpp: the window "Keep dials"
+void openAll(AppCore& app);          // window.cpp: copies of every plug-in instrument, for a computer that lacks them
 bool unfreeze(AppCore& app, int track);  // the real instrument back, a plug-in's dials too
+
+// copies that rest beside plug-ins (song/copy_track.cpp). follow: where the plug-ins stand now, for them. stepIn: they play where
+// the plug-in is missing, and make room where it is back; `fresh`: the song was just opened. What it did in words, "" = nothing
+void follow(AppCore& app);
+// leave.cpp: the song is about to go to somebody else. Asks once for each plug-in it holds a copy of; go: it may leave now
+void leave(AppCore& app, std::function<void(bool go)> then);
+std::string stepIn(AppCore& app, bool fresh);
 
 }  // namespace fn::copies
