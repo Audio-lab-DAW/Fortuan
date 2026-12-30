@@ -86,6 +86,8 @@ struct TestHost : Host {
   std::string backendName() override { return "CPU raster"; }
   double hz = 60;
   double displayHz() override { return hz; }
+  bool freeRun = false;
+  void freeFrames(bool on) override { freeRun = on; }
 };
 
 constexpr auto Keep = AppCore::Close::Keep;
@@ -328,6 +330,10 @@ void testApplied(const std::string& out) {
   const double t = a.ui().now();
   check(!a.frameDue(t + 1 / 60.0) && a.frameDue(t + 2 / 60.0), "Frame limit 30: every second refresh of a 60 Hz screen");
   P.reset("performance.frameLimit"); check(a.frameDue(t + 0.001), "No frame limit");
+  P.set("performance.frameLimit", Json("240")); check(!a.frameDue(t + 0.001) && a.frameDue(t + 1 / 240.0), "Frame limit 240");
+  P.set("performance.frameLimit", Json("none")); check(a.frameDue(t + 0.001) && r.host.freeRun, "No limit: frames do not wait for the display");
+  P.set("performance.lightest", Json(true)); check(!r.host.freeRun, "the lightest look keeps its own limit");
+  P.reset("performance.lightest"); P.reset("performance.frameLimit"); check(!r.host.freeRun, "back to the screen's rate");
   P.set("audio.output", Json("card-1")); P.set("audio.buffer", Json("128")); P.set("audio.sampleRate", Json("96000"));
   check(A->engine().outputUid == "card-1" && A->engine().outputBuffer == 128 && A->engine().outputRate == 96000, "Audio: card, buffer and rate reach the engine");
   P.set("arrange.zoomKey", Json("alt")); P.set("arrange.heightKey", Json("ctrl")); P.set("arrange.zoomInvert", Json(true));
@@ -549,6 +555,33 @@ void testTabs(const std::string& out) {
       for (float x = f.left() + 12; x > g.left() + 4; x -= 6) { a.pointer({PointerEvent::Move, x, f.centerY()}); r.frame(); }
       a.pointer({PointerEvent::Up, g.left() + 4, f.centerY(), 0, 1, 0});
       check(a.tab() == 0 && A->song()->bpm == 102, "Dragged to the front");
+    }
+    r.settle(0.4);
+    {  // as in a browser: the tab follows the hand along the row, the others make room, it lands where it is let go
+      View* one = r.find(r.win().root(), "tab • One");
+      View* next = one->parent()->children()[1].get();
+      const SkRect f = one->winRect(), n = next->winRect();
+      a.pointer({PointerEvent::Move, f.left() + 12, f.centerY()});
+      a.pointer({PointerEvent::Down, f.left() + 12, f.centerY(), 0, 1, 0});
+      const float over = f.left() + 12 + n.width() * 0.8f;
+      a.pointer({PointerEvent::Move, over, f.centerY() + 25});
+      r.settle(0.4);
+      r.shot("song-tabs-drag");
+      check(a.tab() == 0 && one->winRect().left() > f.left() + 20 && one->winRect().top() == f.top(), "the tab in the hand follows it sideways only, nothing moves in the list yet");
+      check(next->winRect().left() < n.left() - 20, "the tab it passed has slid out of the way");
+      a.pointer({PointerEvent::Move, over, f.centerY() + 200});
+      r.settle(0.4);
+      check(std::fabs(next->winRect().left() - n.left()) < 1, "the pointer far from the row: no place to drop, the others go back");
+      a.pointer({PointerEvent::Up, over, f.centerY() + 200, 0, 1, 0});
+      r.settle(0.4);
+      check(a.tab() == 0 && std::fabs(one->winRect().left() - f.left()) < 1, "let go far away: everything as before");
+      a.pointer({PointerEvent::Move, f.left() + 12, f.centerY()});
+      a.pointer({PointerEvent::Down, f.left() + 12, f.centerY(), 0, 1, 0});
+      a.pointer({PointerEvent::Move, over, f.centerY()});
+      a.pointer({PointerEvent::Up, over, f.centerY(), 0, 1, 0});
+      r.settle(0.4);
+      check(a.tab() == 1 && A->song()->bpm == 102 && r.find(r.win().root(), "tab • One") == next && next->shift() == 0 && one->shift() == 0, "let go: the song takes the ghost's place and every tab stands still");
+      a.moveTab(1, 0);
     }
     r.settle(0.1);
     r.click(r.find(r.win().root(), "tab • One"), 1);
@@ -1709,7 +1742,10 @@ void testHowItWorks(const std::string& out) {
   check(guided >= 4 && shows >= 2 && !lost, "What is new: " + std::to_string(guided) + " big changes say how they work, every Show me leads somewhere");
   r.fr().cmds.run("help.whatsNew");
   r.settle(0.4);
-  check(r.findAny("step add") != nullptr && r.findAny("Add Limiter to Master") != nullptr && r.findAny("Show me") != nullptr, "What is new: steps with their signs and a Show me button");
+  const ChangeGuide* newest = nullptr;  // the first big change of this version that says how it works
+  for (auto& n : notes)
+    if (!newest) newest = guideFor(n.title);
+  check(newest && r.findAny("step " + newest->steps[0].first) != nullptr && r.findAny(newest->steps[0].second) != nullptr && r.findAny("Show me") != nullptr, "What is new: steps with their signs and a Show me button");
   r.shot("what-is-new");
   if (View* b = r.findAny("Show me")) {
     const SkRect w = b->winRect();
@@ -2207,7 +2243,7 @@ void testScreenRate(const std::string& out) {
   openSettings(r.win(), r.fr().prefs, nullptr, "performance");
   r.settle(0.3);
   auto closed = [&](const char* row, const std::string& text) { View* v = r.findAny(row); return v && r.find(v, text + "  ▾"); };
-  check(closed("Frame limit", "As fast as screen (240 a second)") && closed("Mixer levels and pictures", "As fast as screen (240 a second)"),
+  check(closed("Frame limit", "As fast as screen (240 a second)") && closed("Mixer motion", "As fast as screen (240 a second)"),
         "Frame limit and Mixer levels: the closed button says the screen's rate");
   if (View* row = r.findAny("Frame limit")) if (View* drop = r.find(row, "As fast as screen (240 a second)  ▾")) r.click(drop);
   r.settle(0.3);

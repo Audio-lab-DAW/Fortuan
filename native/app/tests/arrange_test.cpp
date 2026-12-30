@@ -2563,7 +2563,7 @@ int main(int argc, char** argv) {
     check(S->setWarpMode(vid, "pitch") && clipOf(vid)->warpMode == "pitch" && clipOf(vid)->warpOn, "a warp mode can be picked (Re-Pitch)");
     A->edited();
     frame();
-    check(A->clipBar()->fMode->describe() == "Re-Pitch", "the bar shows the mode");
+    check(A->clipBar()->fMode->describe() == "Tape", "the bar shows the mode");
     shot("edit-clip-bar");
     {
       auto onWarp = [&](int button) {

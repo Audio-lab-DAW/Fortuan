@@ -4,6 +4,7 @@
 #include "core/ui/widgets.h"
 
 #include "core/ui/sharp.h"
+#include "core/ui/soon.h"
 #include "core/ui/type_value.h"
 #include "core/ui/notice_heard.h"
 #include "core/ui/materials.h"
@@ -2081,6 +2082,7 @@ class MenuView : public View {
 };
 
 MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std::move(it)) {
+  if (fIt.soon) fIt.disabled = true;
   tip = fIt.tip;
   if (sep()) {
     height(9);
@@ -2124,30 +2126,32 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     two->shrink(0);
     subBox = two;
     YGNodeStyleSetMargin(two->node(), YGEdgeLeft, lead);
-    auto* l = two->add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : Label::Ink, fIt.main ? 600 : 400);
+    auto* l = two->add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : fIt.soon ? Label::Mut : Label::Ink, fIt.main ? 600 : 400);
     if (fIt.danger) l->setColor(0xffff6b6b);
-    if (fIt.disabled) l->setEnabled(false);
+    if (fIt.disabled && !fIt.soon) l->setEnabled(false);
     l->lines(1).shrink(0);
     auto* s = two->add<Label>(fIt.sub, -1, Label::Mut);
     // short words; where they are longer than the menu is wide they go on over as many lines as they need (never cut)
     quiet(s);
     subLabel = s;
     sideRoom();
+    if (fIt.soon) add<Label>(kSoon, 1, Label::Mut, 500)->oneLine().shrink(0);
     if (!fIt.shortcut.empty()) keys(fIt.shortcut);
     if (fIt.onOff || fIt.check) add<View>()->width(Toggle::kSide + 2);  // the tick box, drawn
     if (!fIt.kids.empty()) add<View>()->width(8);  // the arrow, drawn
     return;
   }
   row().alignItems(1).height(24).padding(0, 10).gap(18);
-  auto* l = add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : Label::Ink, fIt.main ? 600 : 400);
+  auto* l = add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : fIt.soon ? Label::Mut : Label::Ink, fIt.main ? 600 : 400);
   if (fIt.danger) l->setColor(0xffff6b6b);
   // task CTX: grows from its own width, not from 0: the menu is as wide as its longest row, so no row wraps
   l->oneLine();
   YGNodeStyleSetFlexGrow(l->node(), 1);
   YGNodeStyleSetFlexShrink(l->node(), 1);
   YGNodeStyleSetMargin(l->node(), YGEdgeLeft, lead);  // room for the check mark or the picture
-  if (fIt.disabled) l->setEnabled(false);
+  if (fIt.disabled && !fIt.soon) l->setEnabled(false);
   sideRoom();
+  if (fIt.soon) add<Label>(kSoon, 1, Label::Mut, 500)->oneLine().shrink(0);
   if (!fIt.shortcut.empty()) keys(fIt.shortcut);
   if (!fIt.value.empty()) { Label* v = add<Label>(fIt.value, 2, Label::Lab); v->oneLine(); quiet(v); }
   if (fIt.onOff || fIt.check) add<View>()->width(Toggle::kSide + 2);  // the tick box, drawn
@@ -2255,6 +2259,7 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
     const float in = t.flat ? 4.f : 5.f, q = ctlCorner(5);
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(in, 0, bounds().width() - in, bounds().height()), q, q), fill(withAlpha(t.accent, 0.15f)));
   }
+  if (fIt.soon) drawSoonLine(c, t, bounds().makeInset(5, 1), ctlCorner(5));
   if (fSide) fIt.side(c, x, fSide->frame(), false);  // the highlight is grey: its own colours stay
   if (fIt.icon) fIt.icon(c, {px, cy}, fIt.disabled ? t.dis : fIt.danger ? 0xffff6b6b : t.accent);
   else if (fGlyph)

@@ -3,8 +3,10 @@
 // The song stays as it is. Only while it stands: during playback the engine renders nothing on the side.
 #pragma once
 #include <string>
+#include <vector>
 
 #include "devices/catalog.h"
+#include "song/song.h"
 #include "value.h"
 
 namespace fn {
@@ -15,5 +17,9 @@ namespace fn::rest {
 void hearPreset(AppCore& app, const dev::DeviceDef& d, const fm::Value& inst);  // null inst: its own sample would have to come into the song first
 void hushPreset(AppCore& app);  // stops it, also one that is still being rendered
 float presetPeak();             // tests: how loud the last one was rendered (linear), -1 = none yet
+
+// the short phrase a preset is heard in (also Sound Lab's)
+struct Phrase { std::vector<song::Song::ENote> notes; double beats; double tail; };
+Phrase phraseFor(const dev::DeviceDef& d, const std::string& kind);
 
 }  // namespace fn::rest

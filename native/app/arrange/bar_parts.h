@@ -143,6 +143,8 @@ class LoopButton : public TransportButton {
   float filled() const { return fFill; }  // points of its face, 0 = at rest
   float turned() const { return fTurn; }  // 0..1 of the way round
   void paint(SkCanvas* c, const Ctx& x) override;
+  std::function<void(bool)> onHover;  // the ruler shows what it would loop
+  void hoverChanged() override { TransportButton::hoverChanged(); if (onHover) onHover(hovered()); }
 
  private:
   void over(SkCanvas* c, const Ctx& x, bool on) override;

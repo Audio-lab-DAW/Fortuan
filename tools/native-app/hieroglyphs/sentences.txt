@@ -1,0 +1,15 @@
+# Real sentences, letter for letter as they stand in ancient texts (ORAEC corpus, https://oraec.github.io, CC BY-SA 4.0).
+# code | what it says | the text's own transliteration | place in the corpus | the signs in groups
+# In a group ":" goes under, "*" goes beside, brackets hold a part together; "-" starts the next group.
+# The corpus gives the signs one after the other; how they are grouped is set here, by the usual rules (docs/brand/hieroglyphs.md).
+thunder | Then I heard a thundering sound | ꜥḥꜥ.n sḏm.n=j ḫrw qrj | oraec115-50 | 𓊢-𓂝:𓈖-𓄔-𓅓:𓈖-𓀀-𓐍:𓂋-𓊤-𓃭:𓅱-𓀁-𓈎:𓂋-𓇋*𓃩-𓂡
+million | He makes millions into one | jrj=f ḥḥ m wꜥ | oraec62-47 | 𓁹:𓇋*𓇋-𓅱-𓆑-𓁨*𓏥-𓅓-𓌡:𓂝*𓏤
+wake | I will wake your house with the harp | nhzi=j pr=k m bjn.t | oraec5-99 | 𓈖:𓉔-𓄿-𓇋*𓋴-𓁺:𓏤-𓀀-𓉐:𓏤*𓎡-𓅓-𓃀*𓇋-𓈖:𓏏:𓆱
+sing | The two lands sing for you with joy | gw n=k tꜣ.wj m ršw.t | oraec5-132 | 𓎼-𓄿-𓍯-𓄿-𓀁-𓈖:𓎡-𓇾:𓇾-𓈇*𓈇:𓏤*𓏥-𓅓-𓂋:𓈙-𓇋*𓏏-𓂉:𓏛:𓏥
+day | Make a beautiful day | jr hrw nfr | oraec1689-9 | 𓁹-𓉔*𓂋:𓇳*𓏤-𓄤*𓆑:𓂋
+life | Given life, stability and power, like the sun | dj ꜥnḫ ḏd wꜣs mj rꜥ | oraec468-1 | 𓏙*𓋹-𓊽*𓌀-𓏇:𓇳
+ever | Living for ever | ꜥnḫ ḏ.t | oraec5104-1 | 𓋹-𓆓*𓏏:𓇾
+hear | Hear the voice | sḏm ḫrw | oraec26-78 | 𓄔-𓅓-𓊤*𓅱-𓀁
+rise | The sun rises | wbn rꜥ | oraec10-48 | 𓅱*𓃀-𓈖:𓇳-𓅆-𓇳-𓅆
+see | Seeing the beauty | mꜣꜣ nfr.w | oraec3353-3 | 𓌳:𓁹-𓄿-𓄿-𓄤*𓄤*𓄤
+eye | Horus appears, content with his eye | ḫꜥj ḥr.w ḥtp m jr.t=f | oraec8-100 | 𓈍:𓂝:𓏛-𓅃-𓅆-𓊵:𓏏*𓊪-𓅓-𓁹:𓏏*𓏤-𓆑

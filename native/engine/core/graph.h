@@ -310,17 +310,17 @@ public:
     // the choices and switches with which an effect's sound jumps (measured: a click above -40 dB), so that it fades over them (WorkletShell::set)
     static const char* jumps(const std::string& type) {
         static const char* const k[][2] = {
-            {"afilt", " type q "}, {"filter2", " model mode os "}, {"comb", " mode "}, {"tide", " mode bands "}, {"prism", " band dir "}, {"voice", " rg ch "},
+            {"afilt", " type q "}, {"filter2", " model mode os "}, {"comb", " mode "}, {"tide", " mode bands "}, {"prism", " band dir "}, {"voice", " rg ch one keep "},
             {"clip", " ph os tp delta "}, {"limit", " style tp "}, {"slim", " tp "}, {"mlim", " alg live sub tp lvl tips pks "}, {"mband", " mode "}, {"gate", " listen "}, {"deess", " listen "}, {"trans", " focus "}, {"dbus", " shape comp "},
             {"duck", " ls fo "}, {"util", " bmf "}, {"imager", " solo "}, {"crush", " shape "}, {"fshift", " mode dir "}, {"chorus", " mode shape "}, {"snps", " m "}, {"bsig", " edge kind "},
             {"shaper", " tgt "}, {"ftvs", " bs bnd "}, {"ftms", " on_flt "}, {"crk", " md "}, {"serp", " lap "}, {"bhole", " q pol "}, {"etape", " mach wtype "}, {"ech", " mach side "}, {"vdelay", " ft ty "},
-            {"fila", " knote len body bodyr "}, {"latt", " knote rtype edge gshape grid hifi "}};
+            {"catch", " time "}, {"fila", " knote len body bodyr "}, {"latt", " knote rtype edge gshape grid hifi "}};
         for (auto& t : k) if (type == t[0]) return t[1];
         return "";
     }
     // the effects that add a sound of their own to what goes in, so that all wet means none of the untouched sound
     static bool adds(const std::string& type) {
-        static const char* const k[] = {"ech", "bhole", "kstone", "abac", "serp", "colib", "pcard", "rmat", "fila", "latt", "ceiba"};
+        static const char* const k[] = {"ech", "bhole", "kstone", "abac", "serp", "colib", "pcard", "rmat", "fila", "latt", "ceiba", "chop"};
         for (const char* t : k) if (type == t) return true;
         return addsSound(type);
     }

@@ -1049,9 +1049,10 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
     fPill->addSideTool(std::move(t));
   }
   addPresets();
-  fBarW = fPill->fullWidth() + 2 * WinTab::kEnds;
+  addMeter();
+  fBarW = barNeeds();
   fitTo({0, 0});
-  fH.listen(fKey, this, {{}, [this](bool open, int w2, int h2) {
+  fH.listen(fKey, this, {[this](const std::string& k, uint32_t) { if ((k == "begin" || k == "preset") && fH.turnedIn) fH.turnedIn(fKey); }, [this](bool open, int w2, int h2) {
                            if (!open) { fH.unlisten(this); if (onClosed) onClosed(); if (window()) window()->closeLayer(this); return; }
                            if (w2 > 0 && h2 > 0) { setHoleSize(w2, h2); refit(); }
                          }, [this](float dx, float dy, bool end) { handMove(dx, dy, end); }});
@@ -1098,6 +1099,55 @@ std::vector<ui::MenuItem> EditorFrame::sizes() {
     out.push_back(std::move(two));
   }
   return out;
+}
+
+// Its CPU stands before the gear: the last seconds as thin bars, the number, and a word when something is wrong
+namespace { constexpr float kMeterWide = 124, kMeterBrief = 50; }
+
+float EditorFrame::barNeeds() const { return fPill->fullWidth() + 2 * WinTab::kEnds - (fMeter ? kMeterWide - kMeterBrief : 0); }  // a narrow plug-in shows the number alone
+
+void EditorFrame::addMeter() {
+  if (!fH.loadOf || !fH.openLoad || fH.loadOf(fKey).state == ui::DeviceLoad::Unknown && fH.onOf && fH.onOf(fKey) < 0) return;  // in no song: nothing to time
+  TabTool t;
+  t.name = "CPU";
+  t.wide = kMeterWide;
+  t.brief = kMeterBrief;
+  t.briefAt = 1;
+  t.run = [this] { if (fMeter) fH.openLoad(fKey, fMeter->winRect()); };
+  t.menu = t.run;
+  t.hint = [this] { return (fLoad.state == ui::DeviceLoad::Unknown || fLoad.state == ui::DeviceLoad::Stopped ? std::string() : "CPU: " + fLoad.number() + " of one processor core. ") + fLoad.sentence() + " Click for more"; };
+  t.draw = [this](SkCanvas* c, const SkRect& b, const Ctx& x, bool hot) {
+    const bool brief = b.width() < kMeterWide - 1, dim = fLoad.state == ui::DeviceLoad::Off || fLoad.state == ui::DeviceLoad::Unknown || fLoad.state == ui::DeviceLoad::Idle;
+    SkColor col = fLoad.colour(x.th);
+    if (hot && !fLoad.warns()) col = x.th.ink; else if (dim) col = ui::withAlpha(col, .6f);
+    const float my = b.centerY();
+    float at = b.left() + 4;
+    if (!brief) {
+      drawLoadBars(c, SkRect::MakeXYWH(at, b.top() + 1, 32, b.height() - 2), fH.loadTrace ? fH.loadTrace(fKey) : nullptr, x.th, 16);
+      at += 38;
+    }
+    auto text = [&](const std::string& s, float left, float room) {
+      auto t2 = x.text.paragraph(s, x.th.fs1, col, 80);
+      const float w = t2->getMaxIntrinsicWidth(), k = w > room ? room / w : 1;
+      c->save();
+      c->translate(left, my - t2->getHeight() * k / 2);
+      c->scale(k, k);
+      t2->paint(c, 0, 0);
+      c->restore();
+    };
+    drawLoadSign(c, {at + 6, my}, fLoad.state, col, ui::winBody(x.th.chrome));
+    const std::string word = fLoad.word();
+    if (brief) { text(fLoad.warns() && fLoad.state != ui::DeviceLoad::Heavy ? word : fLoad.number(), at + 14, b.right() - at - 15); return; }
+    text(fLoad.state == ui::DeviceLoad::Off || fLoad.state == ui::DeviceLoad::Stopped ? word : fLoad.number(), at + 15, 28);
+    if (!word.empty() && fLoad.state != ui::DeviceLoad::Off && fLoad.state != ui::DeviceLoad::Stopped) text(word, at + 45, b.right() - at - 46);
+  };
+  fMeter = fPill->addGearTool(std::move(t));
+}
+
+void EditorFrame::loadsIn() {
+  if (!fMeter) return;
+  fLoad = fH.loadOf(fKey);
+  fMeter->invalidate();
 }
 
 namespace {
@@ -1150,7 +1200,7 @@ bool EditorFrame::addPresets() {
   fPill->addSideTool(std::move(prev));
   fPill->addSideTool(std::move(name));
   fPill->addSideTool(std::move(next));
-  fBarW = fPill->fullWidth() + 2 * WinTab::kEnds;
+  fBarW = barNeeds();
   fitTo({0, 0});
   relayout();
   return true;

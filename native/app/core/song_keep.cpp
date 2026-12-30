@@ -433,6 +433,7 @@ bool AppCore::mayQuit(bool system) {
   // a restart and an update bring every song back as it is, so there is nothing to ask (unless Settings say that no song comes back)
   auto& up = fFrame->updater;
   const bool update = up.armed(), back = fFrame->prefs.flag("general.restoreSession") && !fFrame->safeMode();
+  if (!system && !update && fFrame->restart == frame::AppFrame::NoRestart && togetherHolds([this] { if (mayQuit()) { fFrame->shutdown(); fHost.quit(); } })) return false;
   if (!system && asksToSave() && fFrame->restart == frame::AppFrame::NoRestart && !(update && back)) {
     if (fDevices) fDevices->flush();  // a dial moved a moment ago
     if (!fArr->playing()) settlePlugs();

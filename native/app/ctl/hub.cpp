@@ -84,6 +84,7 @@ class Generic : public Surface {
     fOn.clear();
     letGo();
   }
+  std::vector<int> plainTracks() override { return channels() || (fNotes && fHub.mpe()) ? std::vector<int>{} : targets(); }
   void refresh() override {  // another track, another song, or the switch in Settings
     const bool on = fingers();
     if (!on) letGo();
@@ -113,8 +114,7 @@ class Generic : public Surface {
     if ((c == 0xA0 || c == 0xD0) && !fHub.pressure()) return true;
     auto tracks = targets();
     if (c == 0x90 && d2 > 0) {
-      for (int t : tracks) m.note(t, true, d1, v);
-      if (!tracks.empty()) fOn.emplace_back(d1, tracks[0]);
+      for (int t : tracks) m.note(t, true, d1, v), fOn.emplace_back(d1, t);  // every one of them lets go later
       return true;
     }
     if (c == 0x80 || c == 0x90) {
@@ -319,6 +319,7 @@ Hub::Hub(std::unique_ptr<MidiSystem> midi, Model& model, frame::Prefs* prefs, st
   if (fPrefs && fPrefs->get("midi.mpe").type == frame::Json::Bool) fPrefs->set("midi.mpe", frame::Json(fPrefs->get("midi.mpe").boolean() ? "on" : "auto"));  // it was a switch up to 1.868
   fMaps.onChanged = [this] {
     changed();
+    routeKeys();
     appChangedSoon();
   };
   fPushMap = std::make_unique<PushMap>(prefs);
@@ -327,7 +328,7 @@ Hub::Hub(std::unique_ptr<MidiSystem> midi, Model& model, frame::Prefs* prefs, st
     changed();
   };
   fFollow.say = fTemplates.say = [this](const std::string& t) { tell(t); };
-  fTemplates.onChanged = [this] { changed(); };
+  fTemplates.onChanged = [this] { routeKeys(); changed(); };
   fMaps.resolve = [this](const std::string& t) { return fFollow.resolve(t); };
   fMaps.command = [this](const std::string& c) { fFollow.command(c); };
   fMaps.pad = [this](const std::string& dev, int ch, int num, int pad, int raw) { return templatePad(dev, ch, num, pad, raw); };
@@ -422,6 +423,7 @@ void Hub::scan() {
            (d->s ? d->s->profile() : !d->halt.empty() ? "stopped, " + d->halt : fStopped ? "all stopped" : d->isVirtual ? "off, software" : "off");
     if (l != fLogged) log(fLogged = l);
   }
+  routeKeys();
   changed();
   rewake();
 }
@@ -473,6 +475,7 @@ void Hub::setOn(const std::string& name, bool on) {
   if (!on) stopSurface(*d);
   changed();
   rewake();
+  routeKeys();
 }
 
 void Hub::stopSurface(Device& d) {
@@ -486,6 +489,7 @@ void Hub::stopSurface(Device& d) {
   d.on = false;
   d.again.clear();
   fMidi->close(d.inId);
+  routeKeys();
 }
 
 void Hub::stopAll(bool stop) {
@@ -677,7 +681,9 @@ void Hub::message(const std::string& inId, const uint8_t* b, size_t n) {
       const bool done = fMaps.learnOn() && type == 'c' && profile == "push1" && b[1] == p1::User;  // the button that ends MIDI learn
       if (!touch && !done && learnInput(d->name, b, n)) return;
     }
+    const bool was = d->s->fingers();
     d->s->message(b, n);
+    if (d->s && d->s->fingers() != was) routeKeys();  // it has just said or shown that it plays MPE
     rewake();
     return;
   }
@@ -709,6 +715,7 @@ void Hub::tick() {
       if (d->s) d->s->refresh();
     if (fPractice) fPractice->refresh();
     paintApp();
+    routeKeys();
     if (fFbDue < 0) fFbDue = t;
   }
   if (fFbDue >= 0 && fFbDue <= t + 0.002) feedback(t);
@@ -755,6 +762,23 @@ double Hub::nextDue() const {
   return best;
 }
 
+// A port's keys go straight to the engine when nothing but "play these tracks" would happen to them on this thread.
+void Hub::routeKeys() {
+  if (!fMidi) return;
+  DirectNotes::Routes r;
+  if (!fStopped && !fMaps.learnOn() && fMaps.relearning().empty())
+    for (auto& d : fDevs) {
+      if (!d->s || (fTemplates.guiding() && fTemplates.guideDevice() == d->name)) continue;
+      bool linked = false;  // a key or pad of it is linked to a control
+      for (auto& m : fMaps.all()) linked |= m.type == 'n' && (m.dev == "*" || m.dev == d->name);
+      if (linked) continue;
+      std::vector<std::string> ids;
+      for (int t : d->s->plainTracks()) if (std::string id = fModel.soundId(t); !id.empty()) ids.push_back(std::move(id));
+      if (!ids.empty()) r[d->inId] = std::move(ids);
+    }
+  fMidi->direct->route(std::move(r), fModel.noteSink());
+}
+
 void Hub::rewake() {
   const double due = nextDue();
   if (due < 0 || !wakeAt) return;
@@ -769,6 +793,7 @@ void Hub::appChanged() {
   for (auto& d : fDevs)
     if (d->s) d->s->refresh();
   paintApp();
+  routeKeys();
   rewake();
 }
 
@@ -860,13 +885,19 @@ void VirtualMidi::inject(const std::string& inId, std::vector<uint8_t> msg) {
   if (isSyncMessage(msg.data(), msg.size())) {
     if (onSync) onSync(inId, msg.data(), msg.size());
   } else if (onMessage) {
+    const auto said = direct->play(inId, msg.data(), msg.size());
+    MidiSoundedBy sounded(said.get());
     onMessage(inId, msg.data(), msg.size());
   }
 }
 void VirtualMidi::injectUmp(const std::string& inId, const std::vector<uint32_t>& words) {
   std::vector<MidiIn> got;
   UmpReader().read(words.data(), words.size(), got);
-  for (const MidiIn& m : got) if (isOpen(inId)) deliver(inId, m, 0);
+  for (MidiIn& m : got) {
+    if (!isOpen(inId)) continue;
+    if (!m.b.empty()) m.sounded = direct->play(inId, m.b.data(), m.b.size(), m.fine);
+    deliver(inId, m, 0);
+  }
 }
 
 }  // namespace fn::ctl

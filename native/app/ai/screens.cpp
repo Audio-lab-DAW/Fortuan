@@ -12,8 +12,10 @@
 #include "ai/ai.h"
 #include "core/safe_text.h"
 #include "ai/studio.h"
+#include "ai/unmix.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
+#include "frame/settings_look.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkImage.h"
@@ -22,6 +24,7 @@
 #include "include/core/SkSurface.h"
 #include "include/effects/SkGradientShader.h"
 #include "core/ui/anim.h"
+#include "core/ui/label_text.h"
 #include "core/ui/live_sign.h"
 #include "core/ui/win_tab.h"
 #include "frame/axolotl.h"
@@ -615,6 +618,92 @@ class StemLane : public View {
   bool fDim = false;
 };
 
+// Unmix: the parts in the order they are taken out of the song. A row slides to its new place when the order changes, and
+// shows its state while the work runs. A click ticks a part on or off
+class UnmixList : public View {
+ public:
+  static constexpr float kRow = 25;
+  UnmixList(std::vector<bool>& keep, std::function<void()> changed) : fKeep(keep), fChanged(std::move(changed)) {
+    height(kRow * kUnmixParts).shrink(0);
+    cursor = fn::Cursor::Point;
+  }
+  void order(const std::vector<int>& o, bool move) {
+    fOrder = o;
+    for (size_t i = 0; i < o.size(); ++i) {
+      if (move) fY[o[i]].aim((float)i, 0.28);
+      else { fY[o[i]].to = (float)i; fY[o[i]].end(); }
+    }
+    if (move) animate();
+    invalidate();
+  }
+  void work(std::vector<int> now, std::vector<int> done) {  // both empty = at rest
+    if (now == fNow && done == fDone) return;
+    fNow = std::move(now);
+    fDone = std::move(done);
+    invalidate();
+  }
+  bool tick(double t) override {
+    bool on = false;
+    for (auto& y : fY) on |= y.step(t);
+    invalidate();
+    return on;
+  }
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    const StemModel& m = *stemModel("um");
+    const float w = bounds().width();
+    const bool busy = !fNow.empty() || !fDone.empty();
+    int nr = 0;
+    SkPaint p;
+    p.setAntiAlias(true);
+    for (int part : fOrder) {
+      const bool on = fKeep[(size_t)part], hot = part == fHot && !busy;
+      const bool now = std::count(fNow.begin(), fNow.end(), part), done = std::count(fDone.begin(), fDone.end(), part);
+      if (on) ++nr;
+      const float y = fY[part].at(x.now) * kRow, mid = y + kRow / 2;
+      if (now || hot) {
+        p.setColor(now ? SkColorSetA(m.colors[(size_t)part], 0x33) : ui::quietFace(x.th, true));
+        c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(0, y + 1, w, kRow - 2), ui::ctlCorner(5), ui::ctlCorner(5)), p);
+      }
+      const SkFont num = x.text.inter(600, 11), name = x.text.inter(500, 12.5f), small = x.text.inter(400, 11);
+      auto text = [&](const std::string& s, float at, const SkFont& f, SkColor col, bool right = false) {
+        p.setColor(col);
+        if (right) at -= f.measureText(s.data(), s.size(), SkTextEncoding::kUTF8);
+        c->drawSimpleText(s.data(), s.size(), SkTextEncoding::kUTF8, at, mid + 4, f, p);
+      };
+      if (on) text(std::to_string(nr), 20, num, x.th.mut, true);
+      ui::drawTick(c, x.th, SkRect::MakeXYWH(30, mid - 7, 14, 14), on ? 1.f : 0.f, hot);
+      p.setColor(SkColorSetA(m.colors[(size_t)part], on ? 0xff : 0x55));
+      c->drawCircle(57, mid, 4.5f, p);
+      text(m.stems[(size_t)part], 70, name, on ? x.th.ink : x.th.dis);
+      const std::string note = done ? "done" : now ? "working\u2026" : part == kOther ? "what is left" : on ? "" : "stays in Other";
+      if (!note.empty()) text(note, w - 10, small, x.th.mut, true);
+    }
+  }
+  bool pointer(const PointerEvent& e, SkPoint q) override {
+    const int row = (int)std::floor(q.y() / kRow), part = row >= 0 && row < (int)fOrder.size() ? fOrder[(size_t)row] : -1;
+    if (e.kind == PointerEvent::Move && part != fHot) { fHot = part; invalidate(); }
+    if (e.kind != PointerEvent::Down || e.button != 0) return e.kind == PointerEvent::Up;
+    if (part < 0 || !fNow.empty() || !fDone.empty()) return true;
+    fKeep[(size_t)part] = !fKeep[(size_t)part];
+    invalidate();
+    fChanged();
+    return true;
+  }
+  void hoverChanged() override { fHot = -1; invalidate(); }
+  std::string describe() const override {
+    std::string s = "unmix parts:";
+    for (int p : fOrder) if (fKeep[(size_t)p]) s += " " + stemModel("um")->stems[(size_t)p] + ",";
+    return s;
+  }
+
+ private:
+  std::vector<bool>& fKeep;
+  std::function<void()> fChanged;
+  std::vector<int> fOrder, fNow, fDone;
+  ui::Glide fY[kUnmixParts];
+  int fHot = -1;
+};
+
 class SplitView : public Panel {
  public:
   SplitView(AiServices& ai, const std::string& path, const std::string& clip) : Panel(560, "Split into stems"), fAi(ai), fPath(path), fClip(clip) {
@@ -625,16 +714,39 @@ class SplitView : public Panel {
     f->add<Button>("Choose audio…", [this] {
       window()->host().openFileDialog([this](std::vector<std::string> p) { if (!p.empty()) { fPath = p[0]; fClip.clear(); if (!fBusy) showParts({}); refresh(); } });
     });
+    fModels = add<View>();
+    fModels->gap(8);
     for (auto& m : stemModels()) {
-      View* row = add<View>();
+      View* row = fModels->add<View>();
       row->row().gap(8).alignItems(1);
-      auto* b = row->add<Button>(m.label, [this, k = m.key] { fKey = k; fKeep.clear(); refresh(); });
+      auto* b = row->add<Button>(m.label, [this, k = m.key] { if (fBusy || k == fKey) return; fKey = k; fKeep.clear(); refresh(); });
       b->width(210);
       fModelBtns.push_back({m.key, b});
       row->add<Label>(m.model + " · " + m.best, 1, Label::Mut)->grow().shrink(1);
     }
     fStems = add<View>();
     fStems->row().gap(10).wrap();
+    fUnmix = add<View>();
+    fUnmix->gap(6);
+    fKeep.assign(kUnmixParts, true);
+    fList = fUnmix->add<UnmixList>(fKeep, [this] { say(); });
+    fList->order(unmixOrder(fQuality, fHornsFirst), false);
+    View* opt = fUnmix->add<View>();
+    opt->row().gap(8).alignItems(1);
+    fFirst = opt->add<ui::Toggle>(fHornsFirst, [this](bool on) { fHornsFirst = on; fList->order(unmixOrder(fQuality, on), true); say(); });
+    fFirst->tip = "Try this when a sax or trumpet ends up in Vocals or Guitar. Off is cleaner for most songs";
+    opt->add<Label>("Sax & Brass first", 2, Label::Lab)->grow().shrink(1);
+    const std::vector<std::pair<std::string, std::string>> q = {{"0", "Fast"}, {"1", "Balanced"}, {"2", "High"}};
+    auto* seg = opt->add<frame::SegRow>(q, "quality", [this](const std::string& v) {
+      if (fBusy) return;
+      fQuality = v[0] - '0';
+      fSeg->setValue(v);
+      fList->order(unmixOrder(fQuality, fHornsFirst), true);
+      say();
+    });
+    seg->width(frame::SegRow::widthOf(q));
+    fSeg = seg;
+    fSeg->setValue("1");
     addWork(this, fSign, fPhase, fBar);
     View* bot = add<View>();
     bot->row().gap(6).justify(2);
@@ -644,59 +756,83 @@ class SplitView : public Panel {
     fListen->setHidden(true);
     refresh();
   }
-  ~SplitView() override { drop(); }
+  ~SplitView() override { *fCancel = true; drop(); }
+  bool folded() const { return fKey == "um" && !fParts.empty(); }
+  SplitWant want() const { return {fKey, fKeep, fQuality, fHornsFirst}; }
   void refresh() {
     fFile->setText(fPath.empty() ? "No audio chosen" : U8(fs::u8path(fPath).filename()));
     const StemModel* m = stemModel(fKey);
+    const bool um = fKey == "um";
     for (auto& [k, b] : fModelBtns) b->setOn(k == fKey);
     fStems->clearChildren();
+    fStems->setHidden(um);
+    fUnmix->setHidden(!um || folded());
     if (fKeep.size() != m->stems.size()) fKeep.assign(m->stems.size(), true);
-    for (size_t i = 0; i < m->stems.size(); ++i) {
+    for (size_t i = 0; i < m->stems.size() && !um; ++i) {
       View* s = fStems->add<View>();
       s->row().gap(4).alignItems(1);
       s->add<ui::Toggle>(fKeep[i], [this, i](bool on) { fKeep[i] = on; });
       s->add<Label>(m->stems[i], 2, Label::Lab);
     }
-    const bool rt = fAi.store.installed(ModelStore::onnxRuntime(fAi.platform)) || m->family == 0;
-    const bool have = m->family == 0 || fAi.store.installed(m->file);
-    fPhase->setText(m->family == 0 ? "Built in: nothing to download." :
-                    std::string(have ? "Model ready." : "Downloads " + f1(m->file.mb) + " MB once") + (rt ? "" : " + ONNX Runtime (" + f1(ModelStore::onnxRuntime(fAi.platform).mb) + " MB)") +
-                    ", then works offline.");
+    say();
     relayout();
   }
+  void say() {  // what this choice still has to download
+    if (fBusy) return;
+    double mb = 0;
+    const bool ready = fAi.splitter.ready(want(), &mb);
+    fPhase->setText(fKey == "quick" ? "Built in: nothing to download." : ready ? "Models ready." : "Downloads " + f1(mb) + " MB once, then works offline.");
+  }
   void go() {
-    if (fBusy) { fCancel = true; fGo->setText("Stopping…"); return; }
+    if (fBusy) { *fCancel = true; fGo->setText("Stopping…"); return; }
+    if (folded()) { showParts({}); return; }
     if (fPath.empty()) { window()->notify("Choose an audio file (WAV) first.", 2); return; }
+    if (std::count(fKeep.begin(), fKeep.end(), true) == 0) { window()->notify("Tick a part first.", 2); return; }
     showParts({});
     fBar->set(0);
     fBusy = true;
-    fCancel = false;
+    fCancel = std::make_shared<std::atomic<bool>>(false);  // the job keeps its own: this window may close before it ends
     fGo->setText("Stop");
+    fFirst->setEnabled(false);
+    fSeg->setEnabled(false);
     const std::string key = fKey, path = fPath, clip = fClip;
-    std::vector<bool> keep = fKeep;
+    const SplitWant ask = want();
     AiServices* A = &fAi;
     SplitView* self = this;
     Window* w = &fAi.win;  // not window(): a panel can start a job before it is attached (the constructor)
     auto alive = [w, self, l = life()] { return !l.expired() && w->hasLayer(self); };
-    fAi.work([A, key, path, clip, keep, self, w, alive, this](Jobs::Cancel) -> std::function<void()> {
+    fAi.work([A, key, path, clip, ask, self, w, alive, stop = fCancel](Jobs::Cancel) -> std::function<void()> {
       Audio in;
       std::string err;
       SplitResult res;
       bool ok = readWav(path, in, err);
       if (std::getenv("FN_VERBOSE")) std::printf("split job: read %d\n", (int)ok);
       if (ok)
-        ok = A->splitter.split(key, in, keep, res, [A, self, w, alive](const SplitProgress& p) {
-          A->jobs.post([self, p, alive] {
+        ok = A->splitter.split(ask, in, res, [A, self, ask, alive](const SplitProgress& p) {
+          A->jobs.post([self, p, ask, alive] {
             if (!alive()) return;
             self->fPhase->setText(p.phase == "runtime" ? "Getting ONNX Runtime… " + f1(p.mb) + " MB"
                                   : p.phase == "download" ? "Downloading model… " + f1(p.mb) + " MB"
-                                  : p.phase == "load" ? "Loading model…" : p.phase == "run" ? "Splitting…" : "Done");
-            self->fBar->set(p.frac);
+                                  : p.phase == "load" ? "Loading model…" : p.phase == "run" ? (p.steps > 1 ? "Step " + std::to_string(p.step + 1) + " of " + std::to_string(p.steps) + "…" : "Splitting…") : "Done");
+            self->fBar->set((p.step + p.frac) / std::max(1, p.steps));
+            if (ask.key == "um" && p.phase == "run") {
+              std::vector<int> now, done;
+              const auto plan = unmixPlan(ask.keep, ask.quality, ask.hornsFirst);
+              for (int k = (int)plan.size(); k-- > 0;)  // from the end: a part that a later step takes again is not done yet
+                for (int q : plan[(size_t)k].parts) {
+                  if (!ask.keep.empty() && !ask.keep[(size_t)q]) continue;
+                  if (k == p.step) now.push_back(q);
+                  else if (k < p.step && std::find(now.begin(), now.end(), q) == now.end()) done.push_back(q);
+                }
+              for (int k = p.step + 1; k < (int)plan.size(); ++k)
+                for (int q : plan[(size_t)k].parts) std::erase(done, q);
+              self->fList->work(now, done);
+            }
             if (p.phase == "runtime" || p.phase == "download") self->fSign->work(ui::Sign::Dish, (float)p.frac);
             else if (p.phase == "done") self->fSign->rest();
             else self->fSign->work(ui::Sign::Prism, p.phase == "run" ? (float)p.frac : 0.f);
           });
-        }, fCancel, err);
+        }, *stop, err);
       if (std::getenv("FN_VERBOSE")) std::printf("split job: split %d %s\n", (int)ok, err.c_str());
       std::vector<std::string> files;
       auto parts = std::make_shared<std::vector<Heard>>();
@@ -718,10 +854,13 @@ class SplitView : public Panel {
       const double secs = res.seconds;
       if (std::getenv("FN_VERBOSE")) std::printf("split job: wrote %d\n", (int)files.size());
       return [A, self, alive, ok, err, files, secs, path, clip, parts] {
-        A->lastSplitInfo = ok ? std::to_string(files.size()) + " stems in " + f1(secs) + " s" : err;
+        A->lastSplitInfo = ok ? std::to_string(files.size()) + (files.size() == 1 ? " stem in " : " stems in ") + f1(secs) + " s" : err;
         if (!alive()) return;
         self->fBusy = false;
         self->fSign->rest();
+        self->fList->work({}, {});
+        self->fFirst->setEnabled(true);
+        self->fSeg->setEnabled(true);
         self->fGo->setText("Split");
         if (!ok) { self->fPhase->setText(err == "stopped" ? "Stopped." : "Could not split: " + err); return; }
         self->fFolder = files.empty() ? A->dir : U8(fs::u8path(files[0]).parent_path());
@@ -743,6 +882,9 @@ class SplitView : public Panel {
     fAt = fFrom = 0;
     fAdd = nullptr;
     fListen->setHidden(fParts.empty());
+    fModels->setHidden(folded());  // seven parts to listen to and the choices together are taller than a small screen
+    fUnmix->setHidden(fKey != "um" || folded());
+    if (!fBusy) fGo->setText(folded() ? "Split again" : "Split");
     if (fParts.empty()) { relayout(); return; }
     fListen->add<Label>("Listen, then choose which ones become tracks", 2, Label::Ink, 600);
     float peak = 0;
@@ -851,13 +993,18 @@ class SplitView : public Panel {
   Bar* fBar;
   Button* fGo;
   bool fBusy = false;
-  std::atomic<bool> fCancel{false};
+  std::shared_ptr<std::atomic<bool>> fCancel = std::make_shared<std::atomic<bool>>(false);
 
  private:
   AiServices& fAi;
-  std::string fPath, fClip, fKey = "n4";  // fClip: the song's clip that plays fPath, "" = a file
+  std::string fPath, fClip, fKey = "um";  // fClip: the song's clip that plays fPath, "" = a file
   Label* fFile;
-  View* fStems;
+  View *fModels, *fStems, *fUnmix;
+  UnmixList* fList;
+  frame::SegRow* fSeg;
+  ui::Toggle* fFirst;
+  int fQuality = 1;
+  bool fHornsFirst = false;
   // after the split
   struct Row { Button* play = nullptr; StemLane* lane = nullptr; };
   std::vector<Heard> fParts;  // [0] = the original

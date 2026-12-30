@@ -26,7 +26,7 @@ static std::string earlyKeep(const JValue& tracks, const std::string& dir) {
         if (b <= a) continue;
         a = a > room ? a - room : 0; b = std::min(n, b + room);
         std::string safe; for (char c : t["id"].str()) safe += (isalnum((unsigned char)c) || c == '-' || c == '_') ? c : '_';
-        const std::string path = dir + "/kept-" + std::to_string(kept) + "-" + safe + ".wav";
+        const std::string path = al::freshWav(dir + "/kept-" + std::to_string(kept) + "-" + safe);
         FILE* f = fopen(path.c_str(), "wb"); if (!f) return "\"ok\":false,\"error\":" + jstr("cannot write " + path);
         recHeader(f, sr, b - a); const bool ok = fwrite(st.data() + 2 * a, sizeof(float), 2 * (b - a), f) == 2 * (b - a); fclose(f);
         if (!ok) return "\"ok\":false,\"error\":\"the disk refused the sound\"";

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <mutex>
 #include <fstream>
 #include <functional>
 #include <set>
@@ -695,6 +696,8 @@ std::string toSongFile(const std::string& path, std::string& err, Report* rep) {
   const fs::path dir = fs::temp_directory_path() / "fortuan-other-apps";
   fs::create_directories(dir, ec);
   const fs::path out = dir / (key + ".421");
+  static std::mutex once;  // Together asks from a worker (together/outside.cpp)
+  std::lock_guard<std::mutex> l(once);
   static std::unordered_map<std::string, Report> reports;
   if (fs::exists(out, ec) && fs::file_size(out, ec) > 0) {
     if (rep) if (auto r = reports.find(key); r != reports.end()) *rep = r->second;

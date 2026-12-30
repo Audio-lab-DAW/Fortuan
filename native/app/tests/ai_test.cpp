@@ -17,6 +17,9 @@
 #include "ai/ai.h"
 #include "ai/gen_maker.h"
 #include "ai/studio.h"
+#include "ai/unmix.h"
+#include "ai/limits.h"
+#include "ai/child.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/live_sign.h"
@@ -848,7 +851,97 @@ static void generateTests(const fs::path& root, const std::string& out) {
   r.closeAll();
 }
 
+// Unmix (ai/unmix.h): the order, parts that add up to the song, and a split beside the app that can never take it down
+void unmixTest(const std::string&, const fs::path& root) {
+  using V = std::vector<int>;
+  check(unmixOrder(1, true) == V{kHorns, kVocals, kDrums, kBass, kGuitar, kPiano, kOther} &&
+        unmixOrder(1, false) == V{kVocals, kDrums, kBass, kGuitar, kPiano, kHorns, kOther}, "Sax & Brass first puts them at the top of the list, else after the band");
+  auto models = [](const std::vector<bool>& keep, int q, bool first) { std::string s; for (auto& k : unmixPlan(keep, q, first)) s += k.model + (k.mean ? "+ " : " "); return s; };
+  check(models({}, 0, false) == "n6 wind " && models({}, 1, false) == "sw6 wind " && models({}, 1, true) == "wind sw6 " && models({}, 2, true) == "wind sw6 vox+ " && models({}, 2, false) == "sw6 wind sw6 vox+ ",
+        "Fast, Balanced and High use their own models: " + models({}, 2, false));
+  check(models({false, true, false, false, false, false, true}, 1, false) == "sw6 " && models({false, true, false, false, false, false, true}, 2, false) == "sw6 " &&
+        models({false, false, false, false, false, false, true}, 1, true).empty() && models({false, false, false, false, false, true, false}, 1, true) == "wind ", "parts that are not ticked cost no work");
+  { SplitWant w; w.quality = 2; check(modelsFor(w).size() == 3, "a model that works twice is downloaded once"); }
+  // stand-in models: each gives a fixed share of what it hears, so the outcome is known
+  Audio in = tone(220, 9, .4, 44100, 1500);
+  for (size_t i = 0; i < in.frames(); ++i) in.ch[1][i] *= .6f;
+  std::vector<std::string> opened;
+  const ModelOpen open = [&](const StemModel& m, std::string&) -> ModelRun {
+    opened.push_back(m.key);
+    return [&m](const std::vector<std::pair<std::string, const Tensor*>>& x, std::vector<Tensor>& o, std::string&) {
+      if (m.wind) {  // a mask of a quarter
+        Tensor t = *x[0].second;
+        for (size_t i = 0; i < t.data.size(); i += 2) { t.data[i] = .25f; t.data[i + 1] = 0; }
+        o = {t};
+        return true;
+      }
+      for (int k = 0; k < 2; ++k) {  // every stem a tenth
+        Tensor t;
+        t.shape = {1, m.ns, 2, x[0].second->shape[2], x[0].second->shape[3]};
+        for (int s = 0; s < m.ns; ++s) for (float v : x[(size_t)k].second->data) t.data.push_back(v * .1f);
+        o.push_back(std::move(t));
+      }
+      return true;
+    };
+  };
+  std::string err;
+  std::atomic<bool> no{false};
+  for (int q : {1, 2}) {
+    std::vector<Audio> o;
+    opened.clear();
+    SplitWant w;
+    w.quality = q;
+    int last = -1;
+    const bool ok = runSplit(w, in, open, o, [&](int k, int, double) { last = std::max(last, k); }, no, err);
+    auto share = [&](int part) { double a = 0, b = 0; for (size_t i = 44100; i < in.frames() - 44100; ++i) { a += (double)o[(size_t)part].ch[1][i] * in.ch[1][i]; b += (double)in.ch[1][i] * in.ch[1][i]; } return a / b; };
+    check(ok && opened.front() == "sw6" && opened.size() == (q == 1 ? 2u : 4u) && last == (int)opened.size() - 1, "quality " + std::to_string(q) + ": the models run in order " + err);
+    if (!ok) continue;
+    const double band = q == 1 ? .1 : .0875;  // High hears the band again without the horns
+    check(std::fabs(share(kHorns) - .125) < 1e-3 && std::fabs(share(kVocals) - band) < 1e-3 && std::fabs(share(kDrums) - band) < 1e-3 && std::fabs(share(kPiano) - band) < 1e-3 && o[kOther].ch.empty(),
+          "the horns are heard without the band, and in High the band without the horns");
+    w.keep.assign(kUnmixParts, false);
+    w.keep[kHorns] = true;
+    o.clear();
+    check(runSplit(w, in, open, o, [](int, int, double) {}, no, err) && std::fabs(share(kHorns) - .125) < 1e-3 && o[kVocals].ch.empty() && o[kDrums].ch.empty(), "only the horns: as clean, and the band stays in Other");
+  }
+  // memory: the rule, and what this computer says
+  const uint64_t G = 1ull << 30;
+  check(!tooMuch(5 * G, 4 * G, 16 * G) && tooMuch(10 * G, 4 * G, 16 * G) && tooMuch(1 * G, G / 2, 16 * G) && !tooMuch(9 * G, 0, 0), "a split that takes too much memory, or leaves too little, has to stop");
+  check(physicalMemory() > G / 2 && freeMemory() > 0 && freeMemory() <= physicalMemory(), "this computer's memory is known");
+  // beside the app: this test is the program that is started
+  const std::string me = ownProgram();
+  {
+    std::string got;
+    int code = -9;
+    {
+      std::atomic<bool> end{false};
+      Child c;
+      const bool on = c.start({me, "--split-work", (root / "nothing-here").string()}, "", [&](const std::string& l) { got = l; }, [&](int k) { code = k; end = true; });
+      while (on && !end) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    check(code == 1 && got.rfind("error ", 0) == 0, "a split without an order says so and ends (" + got + ")");
+  }
+  std::vector<Audio> o;
+  const std::string work = (root / "split-work-t").string();
+  SplitWant n4;
+  n4.key = "n4";
+  check(!runSplitApart(me, work, n4, {"/no/such/runtime", {{"n4", "/no/such/model"}}}, in, o, [](int, int, double) {}, no, err) && !err.empty() && !fs::exists(work),
+        "a split that fails is a message, and its files are gone: " + err);
+#if !defined(_WIN32)
+  check(!runSplitApart("/bin/false", work, n4, {}, in, o, [](int, int, double) {}, no, err) && err.find("your song are fine") != std::string::npos, "a split that crashes leaves the app alone: " + err);
+  std::atomic<bool> stop{false};
+  std::thread later([&] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); stop = true; });
+  const fs::path slow = root / "slow.sh";
+  { std::ofstream f(slow); f << "#!/bin/sh\nexec sleep 30\n"; }
+  fs::permissions(slow, fs::perms::owner_all);
+  const auto t0 = std::chrono::steady_clock::now();
+  check(!runSplitApart(fs::absolute(slow).string(), work, n4, {}, in, o, [](int, int, double) {}, stop, err) && err == "stopped" && ms(t0) < 3000, "Stop ends it at once (" + std::to_string((int)ms(t0)) + " ms) " + err);
+  later.join();
+#endif
+}
+
 int main(int argc, char** argv) {
+  if (int code = 0; splitChild(argc, argv, code)) return code;
   std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash on CI still shows how far it got
   std::string out = "ai-out", songPath;
   for (int i = 1; i + 1 < argc; ++i) {
@@ -889,7 +982,8 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < y.size(); ++i) e = std::max(e, (double)std::fabs(y[i] - x.ch[0][i]));
     check(e < 1e-4, "STFT -> iSTFT gives the input back (max error " + std::to_string(e) + ")");
   }
-  check(stemModels().size() == 6 && stemModel("n4") && stemModel("kar") && stemModel("quick"), "six stem choices in the drop-down");
+  unmixTest(argv[0], root);
+  check(stemModels().size() == 7 && stemModel("n4") && stemModel("kar") && stemModel("quick"), "seven stem choices in the drop-down");
   {
     const StemModel& m = *stemModel("n4");
     Audio in = noise(20, .3, 7);
@@ -1334,7 +1428,47 @@ int main(int argc, char** argv) {
     ui::View* sp = ai->openSplit((root / "song.wav").string());
     r.settle();
     r.shot("split");
-    for (auto& k : sp->children()) (void)k;
+    {  // Unmix: the switch moves Sax & Brass to the top, row by row, and only Other needs no model
+      std::function<ui::View*(ui::View*, const std::function<bool(ui::View*)>&)> first = [&](ui::View* v, const std::function<bool(ui::View*)>& is) -> ui::View* {
+        if (v->hidden()) return nullptr;
+        if (is(v)) return v;
+        for (auto& k : v->children()) if (auto* f = first(k.get(), is)) return f;
+        return nullptr;
+      };
+      auto starts = [](std::string s) { return [s](ui::View* v) { return v->describe().rfind(s, 0) == 0; }; };
+      auto click = [&](float x, float y) { r.app->pointer({PointerEvent::Down, x, y, 0, 1, 0}); r.app->pointer({PointerEvent::Up, x, y, 0, 1, 0}); };
+      ui::View* list = first(sp, starts("unmix parts"));
+      ui::View* sw = first(sp, [](ui::View* v) { return v->tip.rfind("Try this when a sax", 0) == 0; });
+      check(list && sw && list->describe() == "unmix parts: Vocals, Drums, Bass, Guitar, Piano, Sax & Brass, Other,", "Unmix opens with its seven parts, the horns after the band");
+      const SkRect s = sw->winRect(), l = list->winRect();
+      click(s.centerX(), s.centerY());
+      check(list->describe() == "unmix parts: Sax & Brass, Vocals, Drums, Bass, Guitar, Piano, Other,", "the switch puts Sax & Brass first: " + list->describe());
+      const double was = r.now;
+      while (r.now < was + .1) r.frame();
+      check(r.app->needsFrame(r.now + 1 / 60.0), "the rows are on their way");
+      auto now = [&](const std::string& name) {
+        r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
+        SkPixmap pm;
+        r.surf->peekPixels(&pm);
+        SkFILEWStream f((r.out + "/" + name + ".png").c_str());
+        SkPngEncoder::Encode(&f, pm, {});
+      };
+      now("split-moving");
+      r.settle(1);
+      check(!r.app->needsFrame(r.now + 1 / 60.0), "and come to rest");
+      r.shot("split-horns-first");
+      for (int i = 0; i < 6; ++i) click(l.left() + 100, l.top() + 25 * i + 12);
+      check(list->describe() == "unmix parts: Other,", "a click takes a part off the list: " + list->describe());
+      ui::View* go = first(sp, [](ui::View* v) { return v->describe() == "Split"; });
+      static_cast<ui::Button*>(go)->onClick();
+      for (int i = 0; i < 300 && ai->lastSplitInfo.empty(); ++i) r.waitJobs(.2);
+      check(ai->lastSplitInfo.rfind("1 stem in", 0) == 0 && list->parent()->hidden() && go->describe() == "Split again", "while listening the choices are folded away (" + ai->lastSplitInfo + ")");
+      r.shot("split-folded");
+      static_cast<ui::Button*>(go)->onClick();
+      r.settle();
+      check(!list->parent()->hidden() && go->describe() == "Split", "Split again brings them back");
+      ai->lastSplitInfo.clear();
+    }
     // pick Quick and run it through the screen's own button path
     {
       std::function<ui::View*(ui::View*, const std::string&)> byText = [&](ui::View* v, const std::string& s) -> ui::View* {

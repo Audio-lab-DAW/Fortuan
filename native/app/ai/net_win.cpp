@@ -8,6 +8,7 @@
 #include <winhttp.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 
@@ -27,9 +28,12 @@ struct H {
   ~H() { if (h) WinHttpCloseHandle(h); }
 };
 
-// Opens the request and sends it; returns the status (0 = failed, err set). sink(bytes, n, total) gets the body.
-int run(const HttpRequest& r, const std::function<bool(const char*, size_t, int64_t)>& sink, std::string& err,
-        std::vector<std::pair<std::string, std::string>>* headers = nullptr) {
+struct Req {
+  H ses, con, req;  // closed in the reverse order
+  std::wstring headers;
+};
+// Session, connection and request for r, not sent yet. flags: WINHTTP_FLAG_ASYNC or 0.
+bool open(const HttpRequest& r, DWORD flags, Req& q, std::string& err) {
   std::wstring url = wide(r.url);
   URL_COMPONENTS u{};
   u.dwStructSize = sizeof(u);
@@ -38,31 +42,51 @@ int run(const HttpRequest& r, const std::function<bool(const char*, size_t, int6
   u.lpszUrlPath = path; u.dwUrlPathLength = 4096;
   wchar_t extra[4096] = {};
   u.lpszExtraInfo = extra; u.dwExtraInfoLength = 4096;
-  if (!WinHttpCrackUrl(url.c_str(), 0, 0, &u)) { err = "bad address"; return 0; }
-  H ses{WinHttpOpen(L"Fortuan Native", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0)};
-  if (!ses.h) { err = "network not available"; return 0; }
+  if (!WinHttpCrackUrl(url.c_str(), 0, 0, &u)) { err = "bad address"; return false; }
+  q.ses.h = WinHttpOpen(L"Fortuan Native", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, flags);
+  if (!q.ses.h) { err = "network not available"; return false; }
   int to = (int)(r.timeoutS * 1000);
-  WinHttpSetTimeouts(ses.h, to, to, to, to);
-  H con{WinHttpConnect(ses.h, host, u.nPort, 0)};
-  if (!con.h) { err = "could not connect"; return 0; }
+  WinHttpSetTimeouts(q.ses.h, to, to, to, to);
+  q.con.h = WinHttpConnect(q.ses.h, host, u.nPort, 0);
+  if (!q.con.h) { err = "could not connect"; return false; }
   std::wstring obj = std::wstring(path) + extra;
-  H req{WinHttpOpenRequest(con.h, wide(r.method).c_str(), obj.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-                           u.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)};
-  if (!req.h) { err = "could not open the request"; return 0; }
+  q.req.h = WinHttpOpenRequest(q.con.h, wide(r.method).c_str(), obj.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+                               u.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
+  if (!q.req.h) { err = "could not open the request"; return false; }
   DWORD redir = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
-  WinHttpSetOption(req.h, WINHTTP_OPTION_REDIRECT_POLICY, &redir, sizeof(redir));
-  std::wstring hdr;
-  for (auto& h : r.headers) hdr += wide(h.first) + L": " + wide(h.second) + L"\r\n";
-  if (!WinHttpSendRequest(req.h, hdr.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : hdr.c_str(), (DWORD)-1L,
+  WinHttpSetOption(q.req.h, WINHTTP_OPTION_REDIRECT_POLICY, &redir, sizeof(redir));
+  for (auto& h : r.headers) q.headers += wide(h.first) + L": " + wide(h.second) + L"\r\n";
+  return true;
+}
+
+DWORD statusOf(HINTERNET req) {
+  DWORD status = 0, sz = sizeof(status);
+  WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &sz,
+                      WINHTTP_NO_HEADER_INDEX);
+  return status;
+}
+int64_t lengthOf(HINTERNET req) {
+  wchar_t lenBuf[32] = {};
+  DWORD lsz = sizeof(lenBuf);
+  if (WinHttpQueryHeaders(req, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, lenBuf, &lsz, WINHTTP_NO_HEADER_INDEX))
+    return _wtoi64(lenBuf);
+  return -1;
+}
+
+// Opens the request and sends it; returns the status (0 = failed, err set). sink(bytes, n, total) gets the body.
+int run(const HttpRequest& r, const std::function<bool(const char*, size_t, int64_t)>& sink, std::string& err,
+        std::vector<std::pair<std::string, std::string>>* headers = nullptr) {
+  Req q;
+  if (!open(r, 0, q, err)) return 0;
+  H& req = q.req;
+  if (!WinHttpSendRequest(req.h, q.headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : q.headers.c_str(), (DWORD)-1L,
                           r.body.empty() ? WINHTTP_NO_REQUEST_DATA : (LPVOID)r.body.data(), (DWORD)r.body.size(),
                           (DWORD)r.body.size(), 0) ||
       !WinHttpReceiveResponse(req.h, nullptr)) {
     err = "no answer (" + std::to_string(GetLastError()) + ")";
     return 0;
   }
-  DWORD status = 0, sz = sizeof(status);
-  WinHttpQueryHeaders(req.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &sz,
-                      WINHTTP_NO_HEADER_INDEX);
+  const DWORD status = statusOf(req.h);
   if (headers) {  // "Name: value" lines after the status line
     DWORD n = 0;
     WinHttpQueryHeaders(req.h, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX, WINHTTP_NO_OUTPUT_BUFFER, &n, WINHTTP_NO_HEADER_INDEX);
@@ -77,17 +101,76 @@ int run(const HttpRequest& r, const std::function<bool(const char*, size_t, int6
       }
     }
   }
-  wchar_t lenBuf[32] = {};
-  DWORD lsz = sizeof(lenBuf);
-  int64_t total = -1;
-  if (WinHttpQueryHeaders(req.h, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, lenBuf, &lsz, WINHTTP_NO_HEADER_INDEX))
-    total = _wtoi64(lenBuf);
+  const int64_t total = lengthOf(req.h);
   std::vector<char> b(1 << 16);
   for (;;) {
     DWORD got = 0;
     if (!WinHttpReadData(req.h, b.data(), (DWORD)b.size(), &got)) { err = "the download broke off"; return 0; }
     if (!got) break;
     if (!sink(b.data(), got, total)) { err = "could not write"; return 0; }
+  }
+  return (int)status;
+}
+
+// ---- a download can be ended at any moment, also while nothing arrives: it runs asynchronous, and this thread waits for
+// each step in slices of 0.1 s. (A synchronous request must not be closed from another thread.)
+struct Events {
+  HANDLE done = CreateEventW(nullptr, FALSE, FALSE, nullptr), closed = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  std::atomic<DWORD> error{0}, got{0};
+  ~Events() { CloseHandle(done); CloseHandle(closed); }
+};
+void CALLBACK onStatus(HINTERNET, DWORD_PTR ctx, DWORD code, LPVOID info, DWORD len) {
+  if (!ctx) return;
+  Events& e = *(Events*)ctx;
+  if (code == WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE || code == WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE) SetEvent(e.done);
+  else if (code == WINHTTP_CALLBACK_STATUS_READ_COMPLETE) { e.got = len; SetEvent(e.done); }
+  else if (code == WINHTTP_CALLBACK_STATUS_REQUEST_ERROR) { e.error = ((WINHTTP_ASYNC_RESULT*)info)->dwError ? ((WINHTTP_ASYNC_RESULT*)info)->dwError : 1; SetEvent(e.done); }
+  else if (code == WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING) SetEvent(e.closed);
+}
+// Closes the request and waits until WinHTTP has let go of the buffer and the events.
+struct Ending {
+  H& req;
+  Events& e;
+  ~Ending() {
+    if (!req.h) return;
+    WinHttpCloseHandle(req.h);
+    req.h = nullptr;
+    WaitForSingleObject(e.closed, INFINITE);
+  }
+};
+
+int fetch(const HttpRequest& r, const std::function<bool(const char*, size_t, int64_t)>& sink, const std::function<bool()>& halted,
+          std::string& err) {
+  Events e;
+  std::vector<char> b(1 << 16);
+  Req q;
+  if (!open(r, WINHTTP_FLAG_ASYNC, q, err)) return 0;
+  DWORD_PTR ctx = (DWORD_PTR)&e;
+  if (!WinHttpSetOption(q.req.h, WINHTTP_OPTION_CONTEXT_VALUE, &ctx, sizeof(ctx)) ||
+      WinHttpSetStatusCallback(q.req.h, onStatus, WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS | WINHTTP_CALLBACK_FLAG_HANDLES, 0) ==
+          WINHTTP_INVALID_STATUS_CALLBACK) {
+    err = "network not available";
+    return 0;
+  }
+  Ending ending{q.req, e};
+  auto step = [&](BOOL started) {
+    if (!started) { e.error = GetLastError(); return false; }
+    while (WaitForSingleObject(e.done, 100) == WAIT_TIMEOUT)
+      if (halted()) return false;
+    return !e.error && !halted();
+  };
+  auto failed = [&](const char* what) { err = halted() ? std::string("stopped") : what + std::to_string(e.error.load()) + ")"; return 0; };
+  if (!step(WinHttpSendRequest(q.req.h, q.headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : q.headers.c_str(), (DWORD)-1L,
+                               WINHTTP_NO_REQUEST_DATA, 0, 0, ctx)) ||
+      !step(WinHttpReceiveResponse(q.req.h, nullptr)))
+    return failed("no answer (");
+  const DWORD status = statusOf(q.req.h);
+  const int64_t total = lengthOf(q.req.h);
+  for (;;) {
+    e.got = 0;
+    if (!step(WinHttpReadData(q.req.h, b.data(), (DWORD)b.size(), nullptr))) return failed("the download broke off (");
+    if (!e.got) break;
+    if (!sink(b.data(), e.got, total)) { err = halted() ? "stopped" : "could not write"; return 0; }
   }
   return (int)status;
 }
@@ -100,8 +183,10 @@ class WinHttp : public Http {
     return out;
   }
   HttpResponse download(const std::string& url, const std::string& path,
-                        const std::function<void(int64_t, int64_t)>& progress) override {
+                        const std::function<void(int64_t, int64_t)>& progress, const std::atomic<bool>* cancel) override {
     HttpResponse out;
+    auto halted = [&] { return stop || (cancel && *cancel); };
+    if (halted()) { out.err = "stopped"; return out; }
     const std::string part = path + ".part";
     FILE* f = _wfopen(wide(part).c_str(), L"wb");
     if (!f) { out.err = "could not write " + part; return out; }
@@ -109,12 +194,12 @@ class WinHttp : public Http {
     HttpRequest r;
     r.url = url;
     r.timeoutS = 30;  // of silence, not of the whole download
-    out.status = run(r, [&](const char* p, size_t n, int64_t total) {
+    out.status = fetch(r, [&](const char* p, size_t n, int64_t total) {
       got += (int64_t)n;
       if (progress) progress(got, total);
-      return !stop && std::fwrite(p, 1, n, f) == n;
-    }, out.err);
-    std::fclose(f);
+      return !halted() && std::fwrite(p, 1, n, f) == n;
+    }, halted, out.err);
+    if (std::fclose(f) != 0 && out.status) { out.status = 0; out.err = "could not write"; }
     std::error_code ec;
     if (out.status / 100 == 2) {
       std::filesystem::rename(std::filesystem::u8path(part), std::filesystem::u8path(path), ec);

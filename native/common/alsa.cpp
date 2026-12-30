@@ -627,6 +627,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
         std::vector<uint8_t> buf(n * frame, 0);
         SampleFormat sf; sf.isFloat = p.f.isFloat; sf.bits = p.f.bits; sf.bytes = p.f.bytes; sf.alignedHigh = p.f.high;
         float* ch[2] = {scratch[0].data(), scratch[1].data()};
+        up.begin(p.ch, (int)n);
         Dither dth;
         auto fill = [&] {   // silence up to the brim, then it runs
             std::fill(buf.begin(), buf.end(), (uint8_t)0);
@@ -647,22 +648,22 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             if (room >= 0 && room < (snd_pcm_sframes_t)n) { const int w = snd_pcm_wait(p.h, 200); if (w >= 0) continue; room = w; }
             if (room < 0) { if (recover((int)room)) continue; lost(dev); break; }
             const auto t0 = std::chrono::steady_clock::now();
-            fn(user, ch, 2, (int)n);
-            WebIn::get().mix(ch, (int)n, p.rate);   // Fortuan OS: the video beside the song
+            const bool ups = up.on();   // the engine's frames are fewer then (live_rate.h)
+            const uint32_t made = (uint32_t)render(ups, ch, p.ch, (int)n, [&](float** x, int k) { WebIn::get().mix(x, k, ups ? p.rate / up.factor() : p.rate); });   // Fortuan OS: the video beside the song
             const uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
-            callbacks++; framesTotal += n; sumNs += ns;
+            callbacks++; framesTotal += made; sumNs += ns;
             if (ns > worstNs.load()) worstNs = ns;
-            if (n < minFrames.load()) minFrames = (uint32_t)n;
-            if (n > maxFrames.load()) maxFrames = (uint32_t)n;
+            if (made < minFrames.load()) minFrames = made;
+            if (made > maxFrames.load()) maxFrames = made;
             // left and right on the chosen pair, the other channels silent; a card with one channel gets the left
             std::fill(buf.begin(), buf.end(), (uint8_t)0);
             dth.s = ditherState;
             const int c0 = outFirst(p.ch);
             const ChannelFn ef = each.load(std::memory_order_relaxed);   // every output its own sound (speaker setups)
             for (int k = 0; k < p.ch; k++) {
-                const float* src = ef ? ef(user, k, p.ch, (int)n) : nullptr;
-                if (!src && k >= c0 && k < c0 + std::min(2, p.ch)) src = ch[k - c0];
-                if (src) writeChannel(src, (int)n, buf.data() + (size_t)k * p.f.bytes, (int)frame, sf, !p.f.isFloat && p.f.bits <= 16 && dither16 ? &dth : nullptr);
+                const float* src = ups ? up.out(k) : ef ? ef(user, k, p.ch, (int)n) : nullptr;
+                if (!ups && !src && k >= c0 && k < c0 + std::min(2, p.ch)) src = ch[k - c0];
+                if (src) writeChannel(src, (int)n, buf.data() + (size_t)k * p.f.bytes, (int)frame, sf, !p.f.isFloat && p.f.bits <= 16 && (dither16 || ups) ? &dth : nullptr);
             }
             ditherState = dth.s;
             bool ok = true;
@@ -690,6 +691,7 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
         channels = p.ch; rate = p.rate; latencyFrames = (uint32_t)(dev == kComputerAudioDevice || deviceOwner(dev) < 0 ? 2 * p.period : p.period);
         scratch.assign(cap * (size_t)p.ch, 0.f); ptrs.resize((size_t)p.ch);
         for (int k = 0; k < p.ch; k++) ptrs[(size_t)k] = scratch.data() + cap * (size_t)k;
+        rated((int)cap);
         std::vector<uint8_t> buf(cap * frame);
         const int s = snd_pcm_start(p.h); if (s < 0) { ready(why(s)); return; }
         ready("");
@@ -709,8 +711,7 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
                     o[i] = (float)((double)(int32_t)(v << (32 - (p.f.high ? 8 * p.f.bytes : p.f.bits))) / 2147483648.0);
                 }
             }
-            if (fn) fn(user, ptrs.data(), p.ch, (int)got);
-            callbacks++; framesTotal += (uint64_t)got;
+            if (fn) hand((int)got);
         }
         snd_pcm_drop(p.h);
     }, err);

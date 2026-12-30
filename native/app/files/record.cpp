@@ -490,8 +490,10 @@ void FileServices::toggleRecord() {
   fRecAudio.clear();
   fRecNotes.clear();
   std::string tracks;
+  bool refused = false;
   auto take = [&](int ti) {
     const std::string& id = s.tracks[(size_t)ti].id;
+    if (mayRecord && !mayRecord(id)) { refused = true; return; }
     if (holdsNotes(s, ti)) {
       fRecNotes.push_back(id);
       const std::string to = fVoice ? fVoice->target(s, ti) : "";  // a Mouth Kit that plays another track: the take goes there
@@ -508,6 +510,7 @@ void FileServices::toggleRecord() {
   if (tracks.empty() && fRecNotes.empty() && !recNewTrack && fArr->selTrack >= 0 && fArr->selTrack < (int)s.tracks.size() &&
       !(special && !audioTrack(s, fArr->selTrack)))
     take(fArr->selTrack);
+  if (refused && tracks.empty() && fRecNotes.empty()) return;
   if (tracks.empty() && fRecNotes.empty()) {
     fRecAudio = {"new"};
     tracks = "{\"id\":\"new\",\"ch\":[0,1]}";

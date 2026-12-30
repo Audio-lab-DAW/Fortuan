@@ -479,14 +479,13 @@ void testFunctions(Rig& r) {
   r.key(Key::T); r.key(Key::T); r.settle(); check(A->tool == Screen::Tool::Pointer && !r.app->ui().topLayer(), "Logic: T, T is the pointer");
   r.set("fortuan");
 
-  // view: the song stands on whole screen pixels, so a place is right to half of one at each end
+  // view
   const double ppb = A->view().ppb;
-  auto onPixel = [&](double a, double b) { return std::fabs(a - b) * A->view().ppb < 1.01; };
   run("view.zoom5"); r.settle(); const double in = A->view().ppb; run("view.zoom1"); r.settle(); check(in > A->view().ppb && in > ppb, "view.zoom1 to 5"); run("view.zoom4"); r.settle();
-  A->locate(30); run("view.playheadCentre"); check(onPixel(A->view().x0, 30 - A->timelineWidth() / A->view().ppb / 2), "view.playheadCentre");
+  A->locate(30); run("view.playheadCentre"); check(std::fabs(A->view().x0 - (30 - A->timelineWidth() / A->view().ppb / 2)) <= 1 / A->view().ppb, "view.playheadCentre");  // the view stands on whole pixels
   double x0 = A->view().x0; run("view.pageRight"); check(A->view().x0 > x0, "view.pageRight"); run("view.pageLeft"); check(A->view().x0 < x0 + 0.01, "view.pageLeft");
   x0 = A->view().x0; run("view.scrollRight"); check(A->view().x0 > x0, "view.scrollRight"); run("view.scrollLeft"); check(is(A->view().x0, x0), "view.scrollLeft");
-  A->select({"c2"}, false); run("view.toSelStart"); const double s0 = A->view().x0; run("view.toSelEnd"); check(onPixel(A->view().x0 - s0, 4), "view.toSelStart and toSelEnd");
+  A->select({"c2"}, false); run("view.toSelStart"); const double s0 = A->view().x0; run("view.toSelEnd"); check(std::fabs(A->view().x0 - s0 - 4) <= 1 / A->view().ppb, "view.toSelStart and toSelEnd");
   const float sc = A->trackScale(); run("view.tracksTall"); check(A->trackScale() > sc, "view.tracksTall"); run("view.tracksTall"); check(is(A->trackScale(), sc), "view.tracksTall again: as before");
   run("view.tracksSmall"); check(A->trackScale() < sc, "view.tracksSmall"); run("view.tracksSmall"); check(is(A->trackScale(), sc), "view.tracksSmall again: as before");
 

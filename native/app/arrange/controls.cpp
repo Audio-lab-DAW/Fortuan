@@ -40,7 +40,7 @@ class PickLayer : public View {
     movable = false;
     outset = 0;
   }
-  void fitTo(SkSize s) override { width(s.width()); height(s.height()); }
+  void fitTo(SkSize s) override { if (s != fFit) { fFit = s; width(s.width()).height(s.height()); } }  // a size asks for a layout: said again in every layout, the window would draw for ever
   std::string describe() const override { return "Pick a control"; }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Move) {
@@ -70,6 +70,7 @@ class PickLayer : public View {
   }
 
  private:
+  SkSize fFit{0, 0};
   static bool onScreen(const View* v) {
     for (; v; v = v->parent()) if (v->hidden()) return false;
     return true;

@@ -1,0 +1,3 @@
+/* Fortuan OS's web: without a compositor GTK draws a frame of 5 around the window, by which it is pulled. In the bar's colour, flat,
+   it is not seen as one. Copied to ~/.config/gtk-3.0 by fortuan-system/web, never over a file of somebody's own */
+.solid-csd decoration, .solid-csd decoration:backdrop { background: #2e3032; border-color: #2e3032; box-shadow: none; }

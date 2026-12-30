@@ -173,6 +173,10 @@ inline bool open(const std::string& path, Song& s, std::string& err) {
     return open421(std::move(b), s, err);
 }
 
+// A file with a track that cannot be read: the next save writes the song without it, and the three backups beside it rotate
+// out. So the file as it is now gets a copy of its own, once, beside it: "<name> damaged.421" (returned; empty: none was made).
+inline std::string keepDamaged(const std::string& path, const Song& s);
+
 // ---------------------------------------------------------------- the undo history in the file
 // history/index.json as the web app wrote it: {v:1, head, nodes:[{id,p,t,k,l,fav,st,r:{m,t}}], undo:[ids, oldest first, head
 // last], redo:[ids, nearest first]}. A node is one state of the song; its pieces are obj/ parts, shared with the song's own.
@@ -672,6 +676,14 @@ inline bool save(const std::string& path, const Value& song, const Value& view, 
     std::string bytes;
     if (!pack(song, view, old, info, cache, bytes, err)) return false;
     return writeFile(path, bytes, keepBackups, err);
+}
+
+inline std::string keepDamaged(const std::string& path, const Song& s) {
+    if (s.lost.empty()) return "";
+    const size_t dot = path.find_last_of('.'), slash = path.find_last_of("/\\");
+    const bool ext = dot != std::string::npos && (slash == std::string::npos || dot > slash + 1);
+    const std::string copy = (ext ? path.substr(0, dot) : path) + " damaged" + (ext ? path.substr(dot) : std::string());
+    return exists(copy) || copyFile(path, copy) ? copy : "";
 }
 
 }  // namespace pf

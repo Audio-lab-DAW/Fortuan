@@ -36,20 +36,11 @@ ClipBar::ClipBar(ArrangeScreen* s) : Box(Box::Panel2, 8, true), fS(s) {
   });
   fWarp->onRightClick = [this] { setWarp(!fWarp->on()); };
   fWarp->tip = "Warp view of this clip. Right-click: warp on or off";
-  fMode = add<Button>("Beats", [this] {
-    std::vector<MenuItem> items;
-    for (auto [m, l] : std::vector<std::pair<std::string, std::string>>{{"", "Smooth"}, {"beats", "Beats"}, {"pitch", "Re-Pitch"}, {"cx", "Complex"}}) {
-      MenuItem o; o.label = l; o.check = true; o.checked = fModeNow == m;
-      o.run = [this, m = m] { if (song::Song* S = fS->song(); S && S->setWarpMode(fId, m)) fS->edited(); };
-      items.push_back(o);
-    }
-    items.push_back({"-"});
-    MenuItem off; off.label = "Warp off"; off.run = [this] { setWarp(false); };
-    items.push_back(off);
-    SkRect r = fMode->winRect();
-    if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 2});
+  fMode = add<Button>("Drums", [this] {
+    const SkRect r = fMode->winRect();
+    if (fS->onKinds && !fId.empty()) fS->onKinds(fId, {}, {r.left(), r.bottom() + 2});
   })->drop();
-  fMode->tip = "Warp mode, and Warp off";
+  fMode->tip = "How clip is stretched";
   fMute = add<Button>("Mute", [this] { if (song::Song* S = fS->song(); S && S->muteClips({fId})) fS->edited(); });
   add<Button>("Split at hits", [this] {
     song::Song* S = fS->song();
@@ -85,8 +76,7 @@ void ClipBar::sync() {
   fFi->setValue(c.fi);
   fFo->setValue(c.fo);
   fWarp->setOn(c.warpOn);
-  fModeNow = c.warpMode == "smooth" ? "" : c.warpMode;
-  fMode->setText(fModeNow == "beats" ? "Beats" : fModeNow == "pitch" ? "Re-Pitch" : fModeNow == "cx" ? "Complex" : "Smooth");
+  fMode->setText(song::kindName(c.warpMode));
   fMode->setEnabled(c.warpOn);
   fMute->setOn(c.mute);
   fSync = false;

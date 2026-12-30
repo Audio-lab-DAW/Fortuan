@@ -234,13 +234,14 @@ class DeviceCorner::Jump : public View {
 DeviceCorner::DeviceCorner(const DeviceDef& d, bool bent) : fBent(bent) {
   row().alignItems(1).height(kH).shrink(0);
   fJump = add<Jump>(this);
+  fLoad = add<LoadMeter>();
   static const ParamDef gain{"og", "Gain", "dB", -24, 24, 0};
   const ParamDef* g = d.param("og");
   for (const ParamDef* q : d.common()) if (q->k == "omx") fMix = add<CornerValue>(*q, "Mix", kMixW, false);
   fGain = add<CornerValue>(g ? *g : gain, "Gain", kGainW, true);
 }
 
-float DeviceCorner::widest(const DeviceDef& d) { return kGainW + (d.blends() ? kMixW : 0) + (d.inst ? 0 : kJumpW); }
+float DeviceCorner::widest(const DeviceDef& d) { return LoadMeter::kW + kGainW + (d.blends() ? kMixW : 0) + (d.inst ? 0 : kJumpW); }
 
 bool DeviceCorner::jumps() const { return !fJump->hidden(); }
 
@@ -254,7 +255,8 @@ void DeviceCorner::paint(SkCanvas* c, const Ctx& x) {
   c->clipRRect(boxShape(bounds(), fBent), true);  // the faint fill keeps the bend
   auto line = [&](const View* v) { c->drawRect(SkRect::MakeXYWH(v->frame().left() - 0.5f, 4, 1, bounds().height() - 9), solid(withAlpha(x.th.ink, 0.14f))); };
   if (fMix) line(fGain);
-  if (!fJump->hidden()) line(fMix ? fMix : fGain);
+  if (!fLoad->hidden()) line(fMix ? fMix : fGain);
+  if (!fJump->hidden()) line(!fLoad->hidden() ? (View*)fLoad : fMix ? fMix : fGain);
 }
 
 // ------------------------------------------------------------------------------------------------- TouchPicture
@@ -398,7 +400,7 @@ CornerCard::CornerCard(DevicePanel& p, DeviceHost* host) : Box(Box::Panel, 6, tr
   mid->row().gap(12).alignItems(3);
   View* rows = mid->add<View>();
   rows->gap(5).grow(1);
-  for (const ParamDef* q : d.common()) if (q->k == "omx") addSlider(rows, q, "Mix");
+  for (const ParamDef* q : d.common()) if (q->k == "omx") addSlider(rows, q, "Effect amount");
   if (const ParamDef* g = d.param("og")) addSlider(rows, g, "Gain");
   if (fx) {
     View* b = rows->add<View>();

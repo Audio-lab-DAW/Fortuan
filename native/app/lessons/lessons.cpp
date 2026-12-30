@@ -12,31 +12,40 @@ const std::vector<LessonDef>& all() {
   static const std::vector<LessonDef> L = [] {
     std::vector<LessonDef> v = {
       {"lm.rollingBass", "A rolling bass", 3, "Sound", {
-        {"tempo", "Set tempo to 145", "Drag the big digits, or double-click and type 145."},
-        {"playing", "Press Play and keep it playing", "Space does it, too. Every step is heard at once."},
-        {"roll", "Fill three 16ths after each kick", "Double-click each green place. The kick plays on the beat, the bass between."},
-        {"decay", "Make each note shorter than a 16th", "Turn Decay down. Longer notes run into each other."},
-        {"cutoff", "Shape tone with Cutoff", "Lower is rounder, higher brings out the bite.", true, true}}},
+        {"Play at 145", "clock", {
+          {"tempo", "Tempo to 145", "Drag the big digits, or double-click and type 145."},
+          {"playing", "Play", "Keep it playing. Space does it, too: every change is heard at once."}}},
+        {"Fill gaps", "grid", {
+          {"roll", "Three notes a beat", "Double-click each green 16th. The kick plays on the beat, the bass between."}}},
+        {"Shape bass", "knob", {
+          {"decay", "Shorter notes", "Turn Decay down, under one 16th. Longer notes run into each other.", true, false, 2.5},
+          {"cutoff", "Change tone", "Turn Cutoff. Lower is rounder, higher brings out the bite.", true, true}}}}},
       {"lm.sidechain", "Sidechain kick and bass", 2, "Sound", {
-        {"playing", "Press Play", "Kick and bass share the low end. Listen to both."},
-        {"pumpOn", "Turn pump on", "Switch on Sidechain on the Bass track: each kick lowers the bass."},
-        {"depth", "Duck bass under kick", "Turn Depth to 50 to 80 %. It is the room the kick gets."},
-        {"release", "Let it come back in time", "Turn Shape until the bass is back after one 16th."},
-        {"compare", "Compare: off, then on", "Switch Sidechain off and on again.", true, true}}},
+        {"Kick ducks bass", "power", {
+          {"playing", "Play", "Kick and bass share the low end. Listen to both."},
+          {"pumpOn", "Pump on", "Switch on Sidechain on the Bass track: each kick lowers the bass.", true, false, 2.5},
+          {"depth", "Set Depth", "Turn Depth to 50 to 80 %. It is the room the kick gets.", true, false, 2.5}}},
+        {"Time it and compare", "curve", {
+          {"release", "Set Shape", "Turn Shape until the bass is back after one 16th."},
+          {"compare", "Off, then on", "Switch Sidechain off and on again.", true, true}}}}},
       {"lm.filterBuild", "A build with a filter sweep", 3, "Automation", {
-        {"loopBuild", "Loop Build", "Double-click Build section above tracks."},
-        {"dark", "Start dark", "Turn Cutoff of the Bass under 200 Hz."},
-        {"writeOn", "Turn on Automation write", "Every knob you move while the song plays is written now."},
-        {"playing", "Press Play", "It writes from the moment you move a knob."},
-        {"sweep", "Sweep Cutoff up across Build", "Turn it slowly from low to high while the Build plays."},
-        {"writeOff", "Turn write off and listen", "Click Automation again. Cutoff now moves by itself."}}},
+        {"Set up Build", "loop", {
+          {"loopBuild", "Loop Build", "Double-click Build section above tracks."},
+          {"dark", "Cutoff down", "Start dark: turn Cutoff of the Bass under 200 Hz."}}},
+        {"Record a sweep", "record", {
+          {"writeOn", "Write on", "Click Automation. Every knob you move while the song plays is written now."},
+          {"playing", "Play", "It writes from the moment you move a knob."},
+          {"sweep", "Turn Cutoff up", "Turn it slowly from low to high while the Build plays."},
+          {"writeOff", "Write off", "Click Automation again. Cutoff now moves by itself."}}}}},
       {"lm.mixDrop", "Mixing a drop", 4, "Mixing", {
-        {"loopDrop", "Loop Drop and play it", "Double-click the Drop section above the tracks, then press Play."},
-        {"soloKick", "Solo kick", "Everything else is set against it."},
-        {"kickLevel", "Kick peaks near -6 dBFS", "Drag its level until Master peaks between -8 and -4."},
-        {"unsolo", "Unsolo kick", "Click Solo again: the whole drop is back."},
-        {"bassFit", "Fit bass under kick", "Pull the bass 2 dB or more under the kick."},
-        {"pumpCheck", "Check pump", "Sidechain on, Depth at 30 % or more."}}},
+        {"Set kick level", "level", {
+          {"loopDrop", "Loop Drop and play", "Double-click the Drop section above the tracks, then press Play."},
+          {"soloKick", "Solo kick", "Everything else is set against it.", true, false, 2.5},
+          {"kickLevel", "Peak at -6 dB", "Drag the kick's level until Master peaks between -8 and -4."},
+          {"unsolo", "Solo off", "Click Solo again: the whole drop is back."}}},
+        {"Fit bass under kick", "sliders", {
+          {"bassFit", "Bass 2 dB lower", "Pull the bass 2 dB or more under the kick."},
+          {"pumpCheck", "Depth over 30 %", "Check pump: Sidechain on, Depth at 30 % or more."}}}}},
     };
     addMoreLessons(v);
     addFilmLessons(v);
@@ -59,6 +68,7 @@ std::vector<const LessonDef*> ordered() {
 }
 
 bool quick = false;
+bool goesOn = true;
 
 namespace { Runner* gRun = nullptr; }
 Runner* runner() { return gRun; }
@@ -80,26 +90,42 @@ bool Runner::filmAdded() const { return !film0 && app.video() && app.video()->sc
 
 // ---- the course of a tutorial
 void Runner::show() { if (guide) guide->refresh(); }
-void Runner::leaveStep() {
+void Runner::leaveAct() {
   stopHand();
   if (backAt >= 0) pumpBack();
   level = 0;
   turn = false;
-  if (inWork && inWork->leave && S()) inWork->leave(*this);
-  inWork = nullptr;
+}
+// what its actions opened or switched on goes only when the whole step ends: the notes stay open while they are looked at
+void Runner::leaveStep() {
+  leaveAct();
+  const auto L = std::move(entered);
+  entered.clear();
+  for (auto w = L.rbegin(); w != L.rend(); ++w) if ((*w)->leave && S()) (*w)->leave(*this);
 }
 void Runner::stepIn() {
-  leaveStep();
-  ok = false;
+  leaveAct();
+  ok = was = false;
   if (!S()) return;
-  inWork = work();
+  const Work* w = work();
   note.erase("aim");
   s0 = snap();
-  if (inWork && inWork->enter) inWork->enter(*this);
+  if (w && w->enter) w->enter(*this);
+  if (w && std::find(entered.begin(), entered.end(), w) == entered.end()) entered.push_back(w);
   const StepDef& st = step();
-  if (!st.mustAct && check(st.check)) { ok = true; did.insert(i); }
+  if (!st.mustAct && check(st.check)) { ok = was = true; did.insert(i); }
+  okAt = now();
   saveProgress(les->id, i);
   show();
+}
+int Runner::nextHere() const {  // the next action of this step that was not right yet; -1 = none
+  for (int k = i + 1, end = les->parts[(size_t)les->partAt(i)].end; k < end; ++k) if (!did.count(k)) return k;
+  return -1;
+}
+bool Runner::partDone(int part) const {
+  const PartDef& q = les->parts[(size_t)part];
+  for (int k = q.from; k < q.end; ++k) if (!did.count(k)) return false;
+  return true;
 }
 void Runner::pass() {
   if (!les) return;
@@ -115,7 +141,10 @@ void Runner::pass() {
     if (auto* n = clipOf(b)) s0.clip = n->id;
   goOn(t);
   while (!pk.empty() && pk.front().first < t - 3) pk.pop_front();
-  if (!ok && !hand.on && check(step().check)) { ok = true; turn = false; did.insert(i); }
+  if (!ok && !hand.on && check(step().check)) { ok = true; turn = stay = false; did.insert(i); okAt = t; }
+  // on to the next action, once its tick was seen. Not in the middle of a drag, nor over an open menu
+  if (ok && goesOn && !stay && !hand.on && t - okAt >= (was ? .4 : step().rest) && !app.ui().captured() && !app.ui().menuOpen(guide))
+    if (const int k = nextHere(); k >= 0) { jump(k); return; }
   show();
 }
 void Runner::saveProgress(const std::string& id, int n) {
@@ -158,6 +187,8 @@ bool start(const std::string& id, int at) {
   R->note.clear();
   R->num.clear();
   R->did.clear();
+  R->entered.clear();
+  R->stay = false;
   for (int k = 0; k < R->i; ++k) R->did.insert(k);  // gone on with later
   R->ended = R->finished = R->answered = false;
   R->atStart.clear();
@@ -187,6 +218,7 @@ bool running() { return gRun && gRun->les; }
 bool atEnd() { return running() && gRun->ended; }
 std::string current() { return running() ? gRun->les->id : ""; }
 int stepIndex() { return running() ? gRun->i : -1; }
+int partIndex() { return running() ? gRun->les->partAt(gRun->i) : -1; }
 bool stepOk() { return running() && gRun->ok; }
 std::string liveLine() { return running() ? gRun->live(gRun->step().check) : ""; }
 bool doIt() {
@@ -207,10 +239,30 @@ void next() {
 void back() { if (running() && gRun->i > 0) jump(gRun->i - 1); }
 void jump(int i) {
   if (!running() || gRun->ended || i < 0 || i >= (int)gRun->les->steps.size()) return;
-  gRun->leaveStep();
-  gRun->i = i;
-  gRun->stepIn();
+  Runner* R = gRun;
+  if (R->les->partAt(i) != R->les->partAt(R->i)) R->leaveStep();
+  R->stay = false;
+  R->i = i;
+  R->stepIn();
 }
+void lookAt(int i) {
+  if (!running() || gRun->ended) return;
+  const bool again = gRun->did.count(i) > 0;
+  jump(i);
+  if (running() && gRun->i == i) gRun->stay = again;
+}
+void toPart(int part) {
+  if (!running() || gRun->ended || part < 0 || part >= (int)gRun->les->parts.size()) return;
+  const PartDef& q = gRun->les->parts[(size_t)part];
+  for (int k = q.from; k < q.end; ++k) if (!gRun->did.count(k)) { jump(k); return; }
+  lookAt(q.from);
+}
+void nextPart() {
+  if (!running() || gRun->ended) return;
+  const int k = partIndex() + 1;
+  if (k >= (int)gRun->les->parts.size()) gRun->finish(); else toPart(k);
+}
+void backPart() { toPart(partIndex() - 1); }
 void tick() { if (running()) gRun->pass(); }
 void keep(bool yes) {
   if (!atEnd() || gRun->answered) return;
@@ -250,7 +302,12 @@ int progress(const std::string& id) {
   const frame::Json* j = all.find(les->id);
   if (!j) return 0;
   if (j->str() == "done") return (int)les->steps.size();
-  return std::min((int)les->steps.size(), (int)j->num(0));
+  return std::clamp((int)j->num(0), 0, (int)les->steps.size() - 1);  // one saved before a tutorial got shorter is not done by that
+}
+int resumeAt(const std::string& id) {
+  const LessonDef* les = find(id);
+  const int p = progress(id);
+  return !les || p >= (int)les->steps.size() ? 0 : les->parts[(size_t)les->partAt(p)].from;
 }
 int doneCount() { int n = 0; for (auto& l : all()) if (progress(l.id) == (int)l.steps.size()) ++n; return n; }
 
