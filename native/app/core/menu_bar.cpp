@@ -252,6 +252,7 @@ const BarLine kBar[] = {
     item("Synapse", "fx.snps.add"),
     item("Tide", "fx.tide.add"),
     item("Abacus", "fx.abac.add"),  // creative devices, group Time
+    item("Catch", "fx.catch.add"),
     item("Colibri", "fx.colib.add"),
     item("Bad Signal", "fx.bsig.add"),
     item("Punch Card", "fx.pcard.add"),

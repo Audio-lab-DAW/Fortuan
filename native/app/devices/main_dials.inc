@@ -147,6 +147,7 @@
     fx("dune", "trails", "wind");
     fx("serp", "bite", "climb");
     fx("colib", "birds", "oct");
+    fx("catch", "blend", "bright");
     fx("bsig", "clock", "crush");
     fx("pcard", "skip", "tears");
     fx("thrt", "size", "breath");

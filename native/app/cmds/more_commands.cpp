@@ -707,6 +707,7 @@ void installMoreCommands(AppCore& app) {
   C("fx.tide.add", "Add Tide to selected track", "Insert", "tide water waves filter pan", fxAdd("tide"));
   // creative devices, group Time
   C("fx.abac.add", "Add Abacus to selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
+  C("fx.catch.add", "Add Catch to selected track", "Insert", "catch guitar to synth notes harmony audio to midi voice polyphonic", fxAdd("catch"));
   C("fx.colib.add", "Add Colibri to selected track", "Insert", "colibri hummingbird loops grains", fxAdd("colib"));
   C("fx.bsig.add", "Add Bad Signal to selected track", "Insert", "bad signal bit crusher dither codec mp3 packet loss cd skip radio lo-fi glitch", fxAdd("bsig"));
   C("fx.pcard.add", "Add Punch Card to selected track", "Insert", "punch card beat repeat reverse half speed stutter roll glitch permute", fxAdd("pcard"));

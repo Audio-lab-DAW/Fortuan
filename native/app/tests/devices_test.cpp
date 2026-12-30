@@ -136,6 +136,13 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[40] = w; r[41] = 6; r[42] = 2; r[43] = -1; r[44] = 0x6c8c;
     return r;
   }
+  if (type == "catch") {  // two levels, how many notes, how many ring on; then eight notes: number, heard, played, loudness, two harmony notes
+    std::vector<float> r(52, 0.f);
+    if (quiet) return r;
+    r[0] = lin; r[1] = lin; r[2] = 3;
+    for (size_t i = 0; i < 3; ++i) { const float p = (float)(52 + 4 * i + 5 * ((int)(t * 2) % 3)), b = (float)(.3 * std::sin(t * 30)); const float q[6] = {(float)(1 + 3 * (int)(t * 2) + (int)i), p + b, p + 12 + b, lin * .6f, p + 16 + b, 0}; std::copy(q, q + 6, r.begin() + 4 + 6 * (long)i); }
+    return r;
+  }
   if (type == "colib") {  // 32 flowers, the sixteenth the song is at, then a flower, a speed and a level for each of four birds
     std::vector<float> r(45, 0.f);
     for (size_t i = 0; i < 32; ++i) r[i] = quiet ? 0.f : .05f + .3f * std::fabs((float)std::sin((double)i));

@@ -488,6 +488,12 @@ def _colib():
         return [F(f"M{n(x - 9)} {n(y - 1)}q6 -6 13 0l8 5l-9 -2q-6 4 -12 -3l-8 4z", C, a), F(f"M{n(x - 2)} {n(y - 3)}l-7 -10l11 8z", INK, .8 * a)]
     return out + bird(36, 17, 1) + bird(84, 22, .6)
 P["colib"] = _colib()
+def _catch():   # what is heard, thin and grey; what is played for it, thick, with its harmony
+    out = []
+    for x, y, w in ((4, 44, 26), (37, 36, 26), (70, 40, 30)):
+        out += [S(f"M{x} {y}h{w}", 1.4, GHOST), F(f"M{x} {y - 16}q4 -4.5 9 -4.5L{x + w} {y - 17}v2L{x + 9} {y - 11.5}q-5 0 -9 -4.5z", C), F(f"M{x} {y - 28}q4 -2.5 9 -2.5L{x + w} {y - 28.6}v1.2L{x + 9} {y - 25.5}q-5 0 -9 -2.5z", INK, .7)]
+    return out
+P["catch"] = _catch()
 def _bsig():   # a television, its card in blocks, a strip gone
     out = [S("M22 6h60a5 5 0 0 1 5 5v36a5 5 0 0 1-5 5h-60a5 5 0 0 1-5-5v-36a5 5 0 0 1 5-5z", 1.6, INK, .8)]
     for i in range(7):
@@ -669,6 +675,7 @@ L = {
     "abac": [ls("M6 3v18M12 3v18M18 3v18", 1.6, 0, .6), ld(6, 17, 2.9), ld(12, 11.5, 2.9), ld(18, 6, 2.9, 1)],
     "pcard": [ls("M8 5h12v14H4V9z", 1.6), lf("M8 9h1.8v3.4H8zM11.5 13h1.8v3.4h-1.8zM15 9h1.8v3.4H15z", 1)],
     "bsig": [ls("M4 5h16v12h-16z", 1.6), lf("M6 7h3v5h-3zM11 7h3v3h-3zM15 11h3v4h-3z", 1), ls("M8 20h8", 1.6, 0, .6)],
+    "catch": [ls("M3 18h6M9.5 14.5h5M15 17h6", 1.8, 0, .6), ls("M3 9.5h6M9.5 5.5h5M15 8h6", 3.4, 1)],
     "colib": [lf("M3 13q5-5 11-1l8 5-9-2q-5 4-9-1l-3 4z"), lf("M10 11L5 3l9 7z", 1)],
     # G3 spectrum
     "tala": [lf("M3 3h8.2a8.2 8.2 0 0 1 -8.2 8.2zM21 3v8.2a8.2 8.2 0 0 1 -8.2 -8.2zM3 21v-8.2a8.2 8.2 0 0 1 8.2 8.2zM21 21h-8.2a8.2 8.2 0 0 1 8.2 -8.2z"), lf("M12 8.4l3.6 3.6-3.6 3.6-3.6-3.6z", 1)],

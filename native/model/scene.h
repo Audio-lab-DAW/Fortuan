@@ -134,7 +134,7 @@ inline bool songNotesFx(std::string_view t) {
         // G1 notes
         "colny", "ncan", "nmet", "nhab", "nffl", "nans",
         // G2 time
-        "colib",
+        "colib", "catch",
         // G3 spectrum
         "tala",
         "chim", "dune",

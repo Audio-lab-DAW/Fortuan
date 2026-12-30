@@ -314,7 +314,7 @@ public:
             {"clip", " ph os tp delta "}, {"limit", " style tp "}, {"slim", " tp "}, {"mlim", " alg live sub tp lvl tips pks "}, {"mband", " mode "}, {"gate", " listen "}, {"deess", " listen "}, {"trans", " focus "}, {"dbus", " shape comp "},
             {"duck", " ls fo "}, {"util", " bmf "}, {"imager", " solo "}, {"crush", " shape "}, {"fshift", " mode dir "}, {"chorus", " mode shape "}, {"snps", " m "}, {"bsig", " edge kind "},
             {"shaper", " tgt "}, {"ftvs", " bs bnd "}, {"ftms", " on_flt "}, {"crk", " md "}, {"serp", " lap "}, {"bhole", " q pol "}, {"etape", " mach wtype "}, {"ech", " mach side "}, {"vdelay", " ft ty "},
-            {"fila", " knote len body bodyr "}, {"latt", " knote rtype edge gshape grid hifi "}};
+            {"catch", " time "}, {"fila", " knote len body bodyr "}, {"latt", " knote rtype edge gshape grid hifi "}};
         for (auto& t : k) if (type == t[0]) return t[1];
         return "";
     }

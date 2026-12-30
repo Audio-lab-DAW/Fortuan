@@ -707,6 +707,7 @@ void synapsePics(std::map<std::string, InstPic>& o);  // fx_pics9.cpp
 void waterPics(std::map<std::string, InstPic>& o);    // fx_pics10.cpp
 // creative devices, group Time
 void abacusPics(std::map<std::string, InstPic>& o);  // fx_pics_abac.cpp
+void catchPics(std::map<std::string, InstPic>& o);    // fx_pics_catch.cpp
 void colibriPics(std::map<std::string, InstPic>& o);  // fx_pics_colib.cpp
 void badSignalPics(std::map<std::string, InstPic>& o);  // fx_pics_bsig.cpp
 void punchCardPics(std::map<std::string, InstPic>& o);  // fx_pics_pcard.cpp
@@ -762,6 +763,7 @@ const InstPic* fxPic(const std::string& type) {
     bodyFxPics(o);
     // creative devices, group Time
     abacusPics(o);
+    catchPics(o);
     colibriPics(o);
     badSignalPics(o);
     punchCardPics(o);
