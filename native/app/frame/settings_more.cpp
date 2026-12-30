@@ -146,7 +146,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     C("mixer.panGhost", "Ghost of a moving pan", "flat", {"flat|Flat", "fading|Fading", "colour|Channel colour", "path|Whole path", "off|Off"}, "A faint trace behind the pan while automation or modulators move it", "automation lfo trail"),
     T("mixer.pinMaster", "Keep Master in view", true, "It lets go by itself in a narrow Mixer", "pin master"),
     T("mixer.sendsOnOpen", "Show sends when Mixer opens", false),
-    T("mixer.clipFlash", "Flash a channel red when it clips", true, "", "over clip peak"),
+    T("mixer.clipFlash", "Red triangle when a channel clips", true, "", "over clip peak"),
     H("Each channel shows"),
     T("mixer.notes", "Notes", false, "A line under each channel's name for a note to yourself. Click it in the Mixer to write", "note comment memo"),
     T("mixer.clashMarks", "Clash marks", true, "The number of the channel that fights this one for the same range", "clash mask fight frequency"),
@@ -206,7 +206,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   if (R* r = row(t, "export.bitDepth")) r->options = {"16|16-bit (CD)", "24|24-bit (studio)", "32|32-bit float (no rounding at all)"};
   if (R* r = row(t, "export.dither")) {
     r->kind = R::Choice; r->label = "Dither"; r->def = std::string("tpdf");
-    r->options = {"tpdf|TPDF (recommended)", "shaped|TPDF + noise shaping", "off|Off"};
+    r->options = {"tpdf|TPDF (recommended)", "shaped|Noise shaping, gentle", "strong|Noise shaping, strong", "off|Off"};
   }
   if (R* r = row(t, "export.normalize")) {
     r->kind = R::Choice; r->label = "Normalize"; r->def = std::string("off");

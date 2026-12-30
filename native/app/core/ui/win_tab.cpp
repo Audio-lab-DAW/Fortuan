@@ -38,6 +38,7 @@ class Piece : public Button {  // the gear, the full size sign, the X or a windo
     outset = 1;  // the line under a word that is on
     padding(0);
     tip = fT.tip;
+    if (fT.menu) { onRightClick = fT.menu; menuMark = false; }
     YGNodeStyleSetMinHeight(node(), 0);
     float w = kGlyph;
     if (fKind == Tool && !fT.icon && !fT.square) w = fT.wide > 0 ? fT.wide : 10 + .62f * kFont * (float)fT.name.size() + (fT.arrow ? kArrow : 0);
@@ -47,9 +48,15 @@ class Piece : public Button {  // the gear, the full size sign, the X or a windo
   }
   void setBrief(bool on) { if (on != fBrief) { fBrief = on; width(on ? fT.brief : fT.wide); invalidate(); } }
   std::string describe() const override { return fKind == Gear ? "Window menu" : fKind == Full ? "Full size" : fKind == Shut ? "Close" : fT.name; }
+  std::string hintAt(SkPoint p) const override { return fT.hint ? fT.hint() : Button::hintAt(p); }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect b = bounds();
     const Theme& th = x.th;
+    if (fT.draw) {
+      if (hovered()) patch(c, b, withAlpha(th.light ? th.ink : SK_ColorWHITE, .1f));
+      fT.draw(c, b, x, hovered());
+      return;
+    }
     const SkColor bright = th.light ? th.ink : SK_ColorWHITE;
     if (fT.lit) fOn = fT.lit();
     SkColor ink = hovered() ? bright : th.lab;
@@ -405,6 +412,19 @@ Button* WinTab::addEndTool(TabTool t) {
   }
   relayout();
   if (View::alive(rowRoom)) rowRoom->relayout();
+  return b;
+}
+
+Button* WinTab::addGearTool(TabTool t) {
+  Button* b = fBtnSeg->add<Piece>(Piece::Tool, t);
+  hold(b, fBtnSeg, std::move(t));
+  std::vector<View*> order;
+  for (const auto& k : fBtnSeg->children()) {
+    if (k.get() == gear) order.push_back(b);
+    if (k.get() != b) order.push_back(k.get());
+  }
+  fBtnSeg->orderChildren(order);
+  relayout();
   return b;
 }
 

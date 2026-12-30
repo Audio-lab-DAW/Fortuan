@@ -153,6 +153,10 @@ class SongModel : public Model {
   void syncKey();                              // the piano roll's key, when it has one
   std::string sceneId(int row);
   std::string idOf(int i);
+ public:
+  std::string soundId(int track) override { return idOf(track); }
+  std::function<void(const std::string&, bool, int, float)> noteSink() override;
+ private:
   std::string workClip(int track);             // the clip Double and the clip page work on ("" none)
   std::string fTurned;                         // the clip whose start, length or repeats a knob is turning
   std::string stepClip(int track, bool make);  // the MIDI clip the step lane edits ("" none)

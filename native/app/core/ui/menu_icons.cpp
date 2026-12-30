@@ -1,12 +1,18 @@
 #include "core/ui/menu_icons.h"
 
+#include "core/ui/sharp.h"
+
+#include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <iterator>
 #include <vector>
 #include <unordered_map>
 
 #include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkPathBuilder.h"
+#include "include/core/SkPathMeasure.h"
 #include "include/utils/SkParsePath.h"
 
 namespace fn::ui {
@@ -28,7 +34,7 @@ const Pic kPics[] = {
     {"drop", Family::View, "M8 2.5C8 2.5 4 6.8 4 9.6a4 4 0 0 0 8 0C12 6.8 8 2.5 8 2.5Z"},
     {"dry", Family::View, "M8 2.5C8 2.5 4 6.8 4 9.6a4 4 0 0 0 8 0C12 6.8 8 2.5 8 2.5ZM3 3L13 13"},
     {"equals", Family::View, "M3.5 6H12.5M3.5 10H12.5"},
-    {"back", Family::Plain, "M3.5 8a4.5 4.5 0 1 0 1.5 -3.4M3.2 2.6V5.2H5.8"},
+    {"back", Family::Plain, "M2.5 5.5H10a3.5 3.5 0 0 1 0 7H6M5.5 2.5L2.5 5.5L5.5 8.5"},
     {"eye", Family::View, "M1.8 8C3.4 5.2 5.5 4 8 4s4.6 1.2 6.2 4c-1.6 2.8 -3.7 4 -6.2 4s-4.6 -1.2 -6.2 -4ZM6.2 8a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0"},
     {"eyeoff", Family::View, "M1.8 8C3.4 5.2 5.5 4 8 4s4.6 1.2 6.2 4c-1.6 2.8 -3.7 4 -6.2 4s-4.6 -1.2 -6.2 -4ZM3.2 13L12.8 3"},
     {"move", Family::Plain, "M8 2.5V13.5M2.5 8H13.5M6.3 4.2L8 2.5L9.7 4.2M6.3 11.8L8 13.5L9.7 11.8M4.2 6.3L2.5 8L4.2 9.7M11.8 6.3L13.5 8L11.8 9.7"},
@@ -67,6 +73,8 @@ const Pic kPics[] = {
     {"target", Family::Sound, "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0M6 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"},
     {"lock", Family::Plain, "M4.5 7.5H11.5V13H4.5ZM6 7.5V5.5a2 2 0 0 1 4 0V7.5"},
     {"cross2", Family::Time, "M2.5 12.5C7 12.5 9 3.5 13.5 3.5M2.5 3.5C7 3.5 9 12.5 13.5 12.5"},
+    {"rankup", Family::Plain, "M4 10L8 6L12 10"},
+    {"rankdown", Family::Plain, "M4 6L8 10L12 6"},
     {"down", Family::Plain, "M8 2.5V10M5.2 7.4L8 10.2L10.8 7.4M3 13H13"},
     {"fit", Family::View, "M2.5 2.5V13.5M13.5 2.5V13.5M5 8H11M6.8 6.2L5 8L6.8 9.8M9.2 6.2L11 8L9.2 9.8"},
     {"fill", Family::Add, "M2.5 4H13.5V12H2.5ZM5 6.5H11M5 9.5H9"},
@@ -180,14 +188,30 @@ const std::pair<const char*, const char*> kWords[] = {
     {"preset", "star"}, {"take", "tracks"}, {"takes", "tracks"}, {"playhead", "play"}, {"start", "play"}, {"restart", "play"},
 };
 
+// the parts of a picture that close: they end where they began. A line that stays open (an arrow, a wave) gets no fill
+SkPath closedParts(const SkPath& p) {
+  SkPathBuilder out;
+  SkPathMeasure m(p, false);
+  do {
+    SkPoint a, z;
+    SkVector v;
+    const float l = m.getLength();
+    if (l < 6 || !m.getPosTan(0, &a, &v) || !m.getPosTan(l, &z, &v)) continue;
+    if (m.isClosed() || SkPoint::Distance(a, z) < 0.05f) m.getSegment(0, l, &out, true);
+  } while (m.nextContour());
+  return out.detach();
+}
+
 struct Table {
   std::unordered_map<std::string, Glyph> byName, byWord;
   std::vector<SkPath> paths;
   Table() {
-    paths.reserve(std::size(kPics) + 1 + 3 * std::size(kTabPics));
+    paths.reserve(2 * std::size(kPics) + 1 + 3 * std::size(kTabPics));
     for (auto& p : kPics) {
       paths.push_back(SkParsePath::FromSVGString(p.d).value_or(SkPath()));
-      byName[p.name] = Glyph{&paths.back(), p.family, false};
+      Glyph g{&paths.back(), p.family, false};
+      if (SkPath soft = closedParts(*g.path); !soft.isEmpty()) { paths.push_back(std::move(soft)); g.soft = &paths.back(); }
+      byName[p.name] = g;
     }
     const float k = 14.6f / 168;  // the mark is 168 high in its box
     paths.push_back(SkParsePath::FromSVGString(kSplice).value_or(SkPath()).makeTransform(SkMatrix::Translate(8, 8).preScale(k, k).preTranslate(-96, -96)));
@@ -247,13 +271,176 @@ SkColor familyColor(const Theme& t, Family f) {
   return mix(c, t.lab, 0.78f);  // quiet: the words stay the first thing read
 }
 
+// ---- pictures fitted to the screen's pixels (Ilja, 30 Dec 2026: icons are worked out again for every size). Straight lines and
+// the outer edges of round shapes are put on whole pixels; what lies between them follows. Equal gaps stay equal and a picture
+// that is the same on both sides stays so.
+namespace {
+
+struct Fit { SkPath path, body, parts, soft; float width = 1, side = 16; };
+
+struct Stops {
+  std::vector<float> at, to;  // units of the 16 x 16 drawing, and the pixels they go to
+  void add(float v) {
+    for (float a : at) if (std::fabs(a - v) < 0.12f) return;
+    at.push_back(v);
+  }
+  float solve(float k, float w, float side) {  // how far it had to go: 0 = nothing moved
+    std::sort(at.begin(), at.end());
+    const size_t n = at.size();
+    to.resize(n);
+    std::vector<float> want(n), low(n), best(n);
+    for (size_t i = 0; i < n; ++i) { want[i] = at[i] * side / 16 - w / 2; low[i] = std::floor(want[i]); best[i] = std::round(want[i]); }
+    float least = 0;
+    if (n && n <= 8) {
+      least = 1e9f;
+      std::vector<float> p(n);
+      for (unsigned m = 0; m < 1u << n; ++m) {
+        float e = 0;
+        for (size_t i = 0; i < n; ++i) { p[i] = low[i] + float(m >> i & 1); e += (p[i] - want[i]) * (p[i] - want[i]); }
+        bool ok = true;
+        for (size_t i = 1; i < n && ok; ++i) ok = p[i] > p[i - 1] || (at[i] - at[i - 1]) * k < 0.75f;
+        if (!ok) continue;
+        // a gap that could be seen stays open
+        for (size_t i = 1; i < n; ++i) if ((at[i] - at[i - 1]) * k > w + 0.5f && p[i] - p[i - 1] < w + 1) e += 4;
+        auto off = [&](float a) { e += 20 * a * a; };
+        for (size_t a = 0; a + 2 < n; ++a)
+          for (size_t b = a + 1; b + 1 < n; ++b)
+            if (std::fabs((at[a + 1] - at[a]) - (at[b + 1] - at[b])) < 0.06f) off((p[a + 1] - p[a]) - (p[b + 1] - p[b]));
+        for (size_t a = 0; a < n; ++a)
+          for (size_t b = a; b < n; ++b)
+            if (std::fabs(at[a] + at[b] - 16) < 0.06f) off(p[a] + p[b] - (side - w));
+        if (e < least - 1e-6f) { least = e; best = p; }
+      }
+    }
+    for (size_t i = 0; i < n; ++i) to[i] = best[i] + w / 2;
+    return least;
+  }
+  float map(float v, float k) const {
+    if (at.empty()) return v * k;
+    if (v <= at.front()) return to.front() + (v - at.front()) * k;
+    if (v >= at.back()) return to.back() + (v - at.back()) * k;
+    size_t i = 1;
+    while (at[i] < v) ++i;
+    return to[i - 1] + (to[i] - to[i - 1]) * (v - at[i - 1]) / (at[i] - at[i - 1]);
+  }
+};
+
+void findStops(const SkPath& p, Stops& xs, Stops& ys) {
+  SkPathBuilder one;
+  bool any = false;
+  auto shut = [&] {
+    if (!any) return;
+    const SkRect b = one.detach().computeTightBounds();
+    if (b.width() > 0.5f) xs.add(b.left()), xs.add(b.right());
+    if (b.height() > 0.5f) ys.add(b.top()), ys.add(b.bottom());
+    any = false;
+  };
+  SkPoint first{0, 0}, last{0, 0};
+  auto line = [&](SkPoint a, SkPoint b) {
+    if (std::fabs(a.x() - b.x()) < 0.02f && std::fabs(a.y() - b.y()) > 0.5f) xs.add(a.x());
+    if (std::fabs(a.y() - b.y()) < 0.02f && std::fabs(a.x() - b.x()) > 0.5f) ys.add(a.y());
+  };
+  SkPath::Iter it(p, false);
+  SkPoint q[4];
+  for (SkPath::Verb v; (v = it.next(q)) != SkPath::kDone_Verb;) switch (v) {
+    case SkPath::kMove_Verb: shut(); one.moveTo(q[0]); first = last = q[0]; break;
+    case SkPath::kLine_Verb: one.lineTo(q[1]); line(q[0], q[1]); last = q[1]; any = true; break;
+    case SkPath::kQuad_Verb: one.quadTo(q[1], q[2]); last = q[2]; any = true; break;
+    case SkPath::kConic_Verb: one.conicTo(q[1], q[2], it.conicWeight()); last = q[2]; any = true; break;
+    case SkPath::kCubic_Verb: one.cubicTo(q[1], q[2], q[3]); last = q[3]; any = true; break;
+    case SkPath::kClose_Verb: line(last, first); break;
+    default: break;
+  }
+  shut();
+}
+
+SkPath moved(const SkPath& p, const Stops& xs, const Stops& ys, float k) {
+  SkPathBuilder o;
+  auto P = [&](SkPoint a) { return SkPoint{xs.map(a.x(), k), ys.map(a.y(), k)}; };
+  SkPath::Iter it(p, false);
+  SkPoint q[4];
+  for (SkPath::Verb v; (v = it.next(q)) != SkPath::kDone_Verb;) switch (v) {
+    case SkPath::kMove_Verb: o.moveTo(P(q[0])); break;
+    case SkPath::kLine_Verb: o.lineTo(P(q[1])); break;
+    case SkPath::kQuad_Verb: o.quadTo(P(q[1]), P(q[2])); break;
+    case SkPath::kConic_Verb: o.conicTo(P(q[1]), P(q[2]), it.conicWeight()); break;
+    case SkPath::kCubic_Verb: o.cubicTo(P(q[1]), P(q[2]), P(q[3])); break;
+    case SkPath::kClose_Verb: o.close(); break;
+    default: break;
+  }
+  return o.detach();
+}
+
+const Fit& fitted(const Glyph& g, float side, float width) {
+  static std::unordered_map<std::string, Fit> kept;  // the UI thread only
+  const struct { const SkPath *a, *b, *c; int s, w; } id{g.path, g.body, g.parts, (int)side, (int)width};
+  std::string key;
+  for (const SkPath* p : {id.a, id.b, id.c}) key.append((const char*)&p, sizeof p);
+  key.append((const char*)&id.s, sizeof id.s).append((const char*)&id.w, sizeof id.w);
+  if (auto it = kept.find(key); it != kept.end()) return it->second;
+  if (kept.size() > 1500) kept.clear();
+  Stops xs, ys;
+  const float k = side / 16;
+  findStops(*g.path, xs, ys);
+  if (g.body) findStops(*g.body, xs, ys);
+  // a pixel more or less in size where the middle line would not stand in the middle otherwise
+  float all = side, least = 1e9f;
+  for (float t : {side, side - 1, side + 1})
+    if (const float e = xs.solve(k, width, t) + ys.solve(k, width, t) + 0.6f * (t - side) * (t - side); e < least - 1e-4f) least = e, all = t;
+  xs.solve(k, width, all);
+  ys.solve(k, width, all);
+  Fit f;
+  f.path = moved(*g.path, xs, ys, k);
+  if (g.body) f.body = moved(*g.body, xs, ys, k);
+  if (g.parts) f.parts = moved(*g.parts, xs, ys, k);
+  if (g.soft) f.soft = moved(*g.soft, xs, ys, k);
+  f.width = width;
+  f.side = all;
+  return kept[key] = f;
+}
+
+}  // namespace
+
 void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float size) {
   if (!g.path) return;
+  // on the screen itself, upright: with whole pixels. In a recorded picture nobody knows the pixels yet
+  if (const SkMatrix m = c->getTotalMatrix(); sharp.icons && !g.solid && c->getSurface() && m.isScaleTranslate() && m.getScaleX() > 0 && m.getScaleX() == m.getScaleY()) {
+    const float z = m.getScaleX(), side = std::round(size * z);
+    if (side >= 7 && side <= 96) {
+      const Fit& f = fitted(g, side, std::max(1.f, std::round(1.3f * z) + sharp.iconLine));
+      const SkPoint at = m.mapPoint(centre);
+      SkPaint s, p;
+      s.setAntiAlias(true);
+      s.setColor(col);
+      p = s;
+      s.setStyle(SkPaint::kStroke_Style);
+      s.setStrokeWidth(f.width + 0.02f);  // at exactly 1 Skia draws another kind of line, softer at one corner
+      s.setStrokeCap(SkPaint::kRound_Cap);
+      s.setStrokeJoin(SkPaint::kRound_Join);
+      c->save();
+      c->setMatrix(SkMatrix::Translate(std::round(at.x() - f.side / 2), std::round(at.y() - f.side / 2)));
+      if (g.body) {
+        SkPaint b = p;
+        b.setAlphaf(b.getAlphaf() * g.bodyFill);
+        c->drawPath(f.body, b);
+        c->drawPath(f.body, s);
+      }
+      if (g.soft) {
+        SkPaint b = p;
+        b.setAlphaf(b.getAlphaf() * 0.28f);
+        c->drawPath(f.soft, b);
+      }
+      c->drawPath(f.path, s);
+      if (g.parts) c->drawPath(f.parts, p);
+      c->restore();
+      return;
+    }
+  }
   SkPaint s;
   s.setAntiAlias(true);
   s.setColor(col);
   if (!g.solid) s.setStyle(SkPaint::kStroke_Style);
-  s.setStrokeWidth(1.4f * 16 / size);
+  s.setStrokeWidth((1.4f + 0.55f * sharp.iconLine) * 16 / size);
   s.setStrokeCap(SkPaint::kRound_Cap);
   s.setStrokeJoin(SkPaint::kRound_Join);
   c->save();
@@ -267,6 +454,11 @@ void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float s
     c->drawPath(*g.body, f);
     f.setColor(col);
     c->drawPath(*g.body, s);
+  }
+  if (g.soft && !g.solid) {
+    f.setAlphaf(f.getAlphaf() * 0.28f);
+    c->drawPath(*g.soft, f);
+    f.setColor(col);
   }
   c->drawPath(*g.path, s);
   if (g.parts) c->drawPath(*g.parts, f);

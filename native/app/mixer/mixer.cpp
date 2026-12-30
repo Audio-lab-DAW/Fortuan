@@ -344,6 +344,7 @@ std::string fxBrief(const std::string& t) {
     if (t == k && t != "vst3") return v;
   return "";
 }
+std::string instShortName(const std::string& t) { return t == "thrt" ? "Vocal" : fxShortName(t); }
 std::string fxShortName(const std::string& t) {
   const std::string s = fxBrief(t);
   return t == "vst3" ? "VST3" : s.empty() ? t.substr(0, 7) : s;
@@ -419,6 +420,10 @@ void MixerStrip::place(float h) {
     fm::Value ty = S->trackValue(fTrack).get("inst").get("preset");
     if (ty.isStr()) fInst = ty.str();
   }
+  fSingers = S && fTrack >= 0 && VocalQuick::vocal(*S, fTrack) ? (int)song::vocals::crew(S->trackValue(fTrack)).size() : 0;
+  fSingerRow = -1;
+  fVoice.clear();
+  fVoiceHead = SkRect::MakeEmpty();
   fFxRows = fSendRows = fInstRow = 0;
   fThrowR = fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fArm = fLoud = fPic = fPeak = fNum = fAvg = fReads = fTruePk = fTarget = fStereo = SkRect::MakeEmpty();
   fMonoR = fDimR = fSwapR = fGuardRst = fCol = fNote = fImpact = fMore = fOpenReads = fOpenInst = fOpenAdd = fOpenList = fFxBlock = fLevelBlock = SkRect::MakeEmpty();
@@ -428,6 +433,7 @@ void MixerStrip::place(float h) {
   fMeter->across = fRed->across = false;
   fPanPlain = false;
   fOpen = !master() && !o.meters && fP->openTrack() == fTrack ? fP->openSec() : 0;  // the opened channel (mixer/open_strip.cpp)
+  if (fOpen == MixerPanel::kSecVocal && !fSingers) fOpen = 0;  // another instrument was put in its place
   fOpenSends.clear();
   if (fOpen == MixerPanel::kSecFx) gatherOpen();
   else fOpenFx.clear();
@@ -581,6 +587,7 @@ MixerStrip::Hit MixerStrip::partAt(SkPoint p) const {
   for (int i = 0; i < (int)fChips.size(); ++i) if (in(fChips[(size_t)i])) return {FxSlot, i};
   if (fFxRows && in(fFxArea)) {
     int row = int((p.y() - fFxArea.top()) / kTileStep);
+    if (row == fSingerRow) return {Singers, -1};
     if (row < fInstRow) return {Name, -1};
     int i = row - fInstRow;
     int n = master() ? (int)fP->song()->masterFx.size() : (int)trk()->fx.size();
@@ -609,6 +616,19 @@ MixerStrip::Hit MixerStrip::partAt(SkPoint p) const {
   if (in(fName)) return {Name, -1};
   if (in(fPic)) return {Pic, -1};
   return {None, -1};
+}
+
+SkRect MixerStrip::signRect() const {  // the clip triangle: at the top of the level, in a row at the level's right end
+  const float s = 13;
+  const float cx = fFader.isEmpty() ? bounds().width() / 2 : slim() ? fFader.right() - s : fFader.centerX();
+  const float cy = fFader.isEmpty() ? s : slim() ? fFader.centerY() : fFader.top() + s;
+  return SkRect::MakeLTRB(cx - s * 0.58f - 2, cy - s / 2 - 2, cx + s * 0.58f + 2, cy + s / 2 + 2);
+}
+
+void MixerStrip::paintClip(SkCanvas* c) {
+  if (!fSign) return;
+  const SkRect r = signRect();
+  clipSign(c, r.centerX(), r.centerY(), r.height() - 4);
 }
 
 SkRect MixerStrip::clipRect() const {
@@ -720,7 +740,7 @@ void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
   else {
     if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(edgeBox(), corner(5, kBoxR), corner(5, kBoxR)), strokeP(x.th.accent, 2));
     paintLevelsOver(c, x);
-    if (fFlashT > 0) c->drawRRect(SkRRect::MakeRectXY(edgeBox(), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(calmFlash ? 0x80ff3b3b : 0xffff3b3b, 2));  // it clipped
+    paintClip(c);
   }
   if (master() && selected()) c->drawRect(bounds().makeInset(kPickW / 2, kPickW / 2), strokeP(pickC(), kPickW));
   // Ref: the reference song sounds in the mix's place, so the channels step back (their levels still show the mix)
@@ -738,6 +758,7 @@ void MixerStrip::knobSpots(std::vector<KnobSpot>& out) const {
   for (int i = 0; i < fSendRows && i < (int)rets.size(); ++i) out.push_back({t + "sd-" + S->tracks[rets[i]].id, fOpen == MixerPanel::kSecSends ? sendDialRect(i) : sendRect(i)});
   for (size_t i = 0; i < fOpenFx.size(); ++i)  // an opened channel's effect dials
     for (size_t k = 0; k < fOpenFx[i].dials.size(); ++k) if (openShows(fOpenFx[i].dials[k])) out.push_back({fOpenFx[i].pids[k], fOpenFx[i].dials[k]});
+  for (int k = 0; k < VocalQuick::kDials; ++k) if (!fVoice.dials[k].isEmpty()) out.push_back({VocalQuick::pid(*S, fTrack, k), fVoice.dials[k]});
 }
 
 void MixerStrip::actionSpots(std::vector<ActionSpot>& out) const {
@@ -1242,6 +1263,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
   const bool fine = e.mods & kShift;
   if (e.kind == PointerEvent::Move && fDrag == None) {  // the edge that sets the width lights up under the pointer, and only there
     gripLight(hit(p).part == Grip);
+    voiceHover(p);
   }
   if (e.kind == PointerEvent::Down) {
     Hit h = hit(p);
@@ -1260,6 +1282,10 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       P->openLater(tr, MixerPanel::kSecNone);
       if (P->goDevice) P->goDevice(tr, fid);
       return true;
+    }
+    if (e.clicks >= 2 && e.button == 0 && fP->openedJustNow() && fP->openSec() == MixerPanel::kSecVocal && fP->openTrack() >= 0) {
+      MixerPanel* P = fP;  // the same for "Singers": a double-click goes to the Vocal window
+      if (P->vocal) { const int tr = P->openTrack(); P->openLater(tr, MixerPanel::kSecNone); P->vocal(tr); return true; }
     }
     if (h.part == More) return moreDown(e, p);
     if (h.part == Impact_) {
@@ -1321,6 +1347,10 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       case Fold: fP->foldLater(fTrack); return true;
       case Note: fP->editNote(fTrack); return true;
       case Scale: fP->openLater(fTrack, MixerPanel::kSecLevel); return true;
+      case Singers:
+        if (!fP->isSelected(fTrack)) fP->selectOnly(fTrack);
+        fP->openLater(fTrack, MixerPanel::kSecVocal);
+        return true;
       case Arm: case Mute: case Solo: {  // held and moved on, the other channels follow (arrange/many_tracks.cpp)
         using Flag = ArrangeScreen::Flag;
         ArrangeScreen* A = fP->screen();
@@ -1607,7 +1637,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
 
 // what shows only while the pointer is here: "+ effect", and the dB numbers in full
 void MixerStrip::hoverChanged() {
-  if (!hovered()) fOnGrip = false;
+  if (!hovered()) fOnGrip = false, voiceHover({-1, -1});
   if (fP->opts.meters) return;
   invalidate();
 }
@@ -1683,8 +1713,17 @@ void MixerStrip::meter(const song::Meter& m) {
   if (std::fabs(m.corr - fCorr) > 0.01f) { fCorr = m.corr; if (!fStereo.isEmpty()) invalidate(fStereo); }
   if (master() && m.tp > fTpMax) { fTpMax = m.tp; if (!fTruePk.isEmpty()) invalidate(fTruePk); }
   if (master() && !fTarget.isEmpty() && std::fabs(m.lufsS - fLufsS) >= 0.05f) invalidate(fTarget);
-  if (fP->opts.clipFlash && std::max(topL, topR) > 1) { if (fFlashT <= 0) invalidate(); fFlashT = now(); }
-  else if (fFlashT > 0 && now() - fFlashT > 0.6) { fFlashT = 0; invalidate(); }
+  // over 0 dB: the triangle. Only the Master is really cut off there, so only its triangle blinks; it already stands from 1 dB below
+  const float top = std::max(topL, topR);
+  const bool warns = top > 1 || (master() && top > 0.891f);
+  if (fP->opts.clipFlash && warns) {
+    if (fFlashT <= 0) fFlashFrom = now();
+    fFlashT = now();
+    if (top > 1) fClipT = now();
+  } else if (fFlashT > 0 && now() - fFlashT > 0.6) fFlashT = 0;
+  const bool cut = master() && fClipT > 0 && now() - fClipT < 0.6 && !calmFlash;
+  const bool sign = fFlashT > 0 && !(cut && std::fmod(now() - fFlashFrom, 0.5) >= 0.3);
+  if (sign != fSign) { fSign = sign; invalidate(signRect()); }
   if (master() && !fLoud.isEmpty()) {  // the big number and the peak show one decimal: drawn again only when that changes
     auto tenth = [](float v) { return std::lround(std::clamp(v, -99.f, 99.f) * 10); };
     auto db = [](float v) { return v > 1e-6f ? 20 * std::log10(v) : -99.f; };
@@ -2449,7 +2488,7 @@ void MixerPanel::placeAll() {
     for (size_t i = 0; i < S->tracks.size(); ++i) {
       const song::Track& t = S->tracks[i];
       bool inst = t.kind != "group" && t.kind != "return" && S->trackValue((int)i).get("inst").get("preset").isStr();
-      fWellRows = std::max(fWellRows, std::min(6, (int)t.fx.size() + (inst ? 1 : 0) + 1));
+      fWellRows = std::max(fWellRows, std::min(6, (int)t.fx.size() + (inst ? VocalQuick::vocal(*S, (int)i) ? 2 : 1 : 0) + 1));
     }
   fBodyH = bodyH;
   for (MixerStrip* s : fStrips) s->place(bodyH);

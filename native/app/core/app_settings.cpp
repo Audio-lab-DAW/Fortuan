@@ -46,6 +46,7 @@
 #include "rest/standby.h"
 #include "rest/rest.h"
 #include "sha256.h"
+#include "singer/keeper.h"
 
 namespace fn {
 namespace fs = std::filesystem;
@@ -91,7 +92,10 @@ bool backup(const std::string& path, int keep, const std::string& appDir, const 
   char d[32];
   std::strftime(d, sizeof d, "%Y-%m-%d %H.%M.%S", std::localtime(&t));
   const std::string stem = str(p.stem()) + " backup ";
-  const bool ok = fs::copy_file(src, dir / u8(stem + d + str(src.extension())), fs::copy_options::overwrite_existing, ec) && !ec;
+  fs::path to = dir / u8(stem + d + str(src.extension()));
+  // a second save in the same second must not write over the state from before the first ('_' sorts after '.': newer)
+  for (int n = 2; fs::exists(to, ec) && n < 1000; ++n) to = dir / u8(stem + d + "_" + std::to_string(n) + str(src.extension()));
+  const bool ok = fs::copy_file(src, to, ec) && !ec;
   if (ok || from.empty()) pruneFiles(dir, stem, keep);
   return ok;
 }
@@ -156,6 +160,8 @@ void AppCore::sendListen() {
 void AppCore::openAudioDevice(bool say) {
   auto& p = fFrame->prefs;
   if (fSound) fSound->opening();  // a new or returning device comes in softly
+  fArr->engine().outputUpsample = fSound ? fSound->wantedUpsample() : 0;
+  fArr->engine().outputUpsampleFilter = p.text("audio.upsampleFilter");
   fArr->engine().setOutput(p.text("audio.output"), fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
                            [this, say](bool ok, std::string) {
     if (!ok) fUi.notify("The chosen output is not connected or did not open: Fortuan plays on the system's default output", 2);
@@ -180,6 +186,7 @@ void AppCore::applyRates() {
   ui::HistoryView::fps = least(back ? 8 : light ? 20 : 60);
   fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
+  fHost.freeFrames(p.text("performance.frameLimit") == "none" && !light && !back && fEnergy.frames() <= 0);
   ui::LightEngine::power = light ? 0.f : ui::LightEngine::kPower;
   ui::texturesOn = !light;
   ui::plainLook = fEnergy.plain();
@@ -531,7 +538,7 @@ void AppCore::wireSettings() {
   fArr->onHeadWidth = [this](float w) { if (fFrame->prefs.number("tracks.width") != w) fFrame->prefs.set("tracks.width", frame::Json((double)w)); };
   look();
   p.observe([this, look](const std::string& id) {
-    if (id != "look.density" && id != "look.trackColour" && id != "look.trackShade" && id.rfind("tracks.", 0) != 0 && id != "look.clipAlpha" && id != "look.clipFill" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.mixerButton" && id != "mixer.buttonColours" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
+    if (id != "look.density" && id != "look.trackColour" && id != "look.trackShade" && id.rfind("tracks.", 0) != 0 && id != "look.clipAlpha" && id != "look.clipFill" && id != "look.caliper" && id != "look.waveScale" && id != "look.waveTone" && id != "look.waveHover" && id != "look.noteContrast" && id != "look.sketches" && id != "look.lfoOrbit" && id != "look.loudSettle" && id != "look.barShrink" && id != "look.barMoreTab" && id != "look.barIslands" && id != "look.barWords" && id != "look.mixerButton" && id != "mixer.buttonColours" && id.rfind("look.grid", 0) != 0 && id.rfind("picker.", 0) != 0 && id != "performance.lightest") return;
     look();
     fUi.invalidateAll();
   });
@@ -669,7 +676,7 @@ void AppCore::wireSettings() {
     if (song::Song* s = fArr->song(); s && all) { s->readStandby(); fArr->sendAgain(); }
   };
   apart();
-  fArr->onSettle = [this] { fFreeze->look(); fStandby->look(); energyCopy(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
+  fArr->onSettle = [this] { fFreeze->look(); fStandby->look(); if (fSinger) fSinger->look(); energyCopy(); togetherSettled(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
   openAudioDevice(false);
   sendListen();
   applyRates();
@@ -699,6 +706,7 @@ void AppCore::wireSettings() {
     fSound->armed(any);
   };
   inputs();
+  fSound->taking = [this] { return fFiles2->recording(); };
   fSound->inputInUse = [this] { return fFiles2->recording() || fFiles2->monitorLine().size() > 0; };
   fArr->onArmed = [arming, then = fArr->onArmed] { arming(); if (then) then(); };  // first the device, then its input opens
   song::fixedSeed = p.flag("export.seedOn");
@@ -719,6 +727,7 @@ void AppCore::wireSettings() {
     if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
     if (id == "export.seedOn") song::fixedSeed = p.flag(id);
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(!fSound->switching());
+    else if (id == "audio.upsample" || (id == "audio.upsampleFilter" && p.text("audio.upsample") != "off")) { openAudioDevice(false); fSound->sayUpsampling(); }
     else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter" ||
              id == "audio.ceiling" || id == "audio.balance" || id == "audio.dcBlock") sendListen();
     else if (id == "audio.headroom" || id == "audio.bitPerfect") {
@@ -821,6 +830,7 @@ void AppCore::wireSettings() {
   song::Song::afterSave = [this](const song::Song& s) {
     dropKept(s);  // the song's own file is newer now
     if (fCloud) fCloud->saved(s.path);
+    togetherSaved(s);
     if (fFrame->prefs.flag("project.pngNext"))
       for (auto& [n, png] : files::songPreviews(s, fHost.fontMgr()))
         if (n == "preview/wide.png") frame::writeFileAtomic(str(u8(s.path).replace_extension(".png")), png);

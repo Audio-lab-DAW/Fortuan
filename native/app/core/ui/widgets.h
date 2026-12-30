@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/ui/dial_cap.h"
 #include "core/ui/anim.h"
 #include "core/ui/dial_ruler.h"
 #include "core/ui/view.h"
@@ -121,6 +122,9 @@ void drawListArrow(SkCanvas* c, SkPoint centre, SkColor ink);  // the one arrow 
 
 // a tick box, 0 = empty .. 1 = ticked (a Toggle's box; the Mixer's small channel draws its own)
 void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot);
+// a slide switch for what changes the sound (Ilja's picks KS8 and SW1, 30 Dec 2026): blue with its square at the right when on
+constexpr float kSwitchW = 24, kSwitchH = 13;
+void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot);
 // One option of a choice (Ilja's pick CH7, 28 Dec 2026): it lies in the dark well its row draws, with a short mark under it,
 // so a row reads as a switch and not as a screen. The chosen one is tinted in `col` and its mark is longer and in that
 // colour; the one under the pointer is a step lighter. Its words stand kChoiceLift points above the middle.
@@ -141,6 +145,7 @@ class Toggle : public View {
   bool enterPresses() const override { return true; }
   bool tick(double now) override;
   static constexpr float kSide = 14;  // the box, points
+  std::string describe() const override { return "switch"; }
 
  private:
   bool fOn;
@@ -158,6 +163,9 @@ class ValueView : public View {
   std::function<void()> onDone;                        // a slider drag (or its double-click reset) ended
   std::function<std::string(float)> format;            // "−6.0 dB"; unit after the last space is drawn amber
   std::function<void()> onLook;                        // the value changed, however it was set
+  std::string hear, often;                             // while it is turned: what one will hear; where it often is (nothing while a lane or a modulator moves it)
+  std::string heldHint() const override { return !fDragging || hear.empty() ? std::string() : often.empty() || movedBy() ? hear : hear + " · " + often; }
+  virtual bool movedBy() const { return false; }
   bool catchesLight = false;                           // its rim or its well catches the light of lit buttons and choices near it (devices)
   bool canFocus() const override { return true; }
   bool key(const KeyEvent& e) override;
@@ -214,6 +222,8 @@ class Dial : public ValueView {
   SkColor color = 0;     // value arc colour (0 = the theme's accent): a device's own colour
   ValueKind kind = ValueKind::None;  // what it sets: its arc and its number take that kind's colour in place of `color`
   enum Style { Auto, Cap, Lead, Scale, Count, Moved, Needle };
+  CapPic capPic = CapPic::None;  // a big dial draws what it does in its cap; its hand is then a dot at the rim
+  bool pictured() const { return capPic != CapPic::None && !endless && !moved() && face() == Lead; }
   static constexpr float kLead = 44, kStd = 30, kTrim = 22;
   static constexpr int kMarks = 12;  // a scale has a mark for each position up to here; more of them is a count
   static float sizeClass(float asked) { return asked >= 42 ? kLead : asked >= 27 ? kStd : kTrim; }
@@ -230,6 +240,7 @@ class Dial : public ValueView {
   void setSides(std::string left, std::string right);  // the two names a needle stands between
   const std::string& side(int i) const { return fSides[i ? 1 : 0]; }
   bool moved() const { return (fLook.lane && fLook.on) || fLook.mod; }
+  bool movedBy() const override { return moved(); }
   float snapped(float v) const { return steps > 1 ? std::round(std::clamp(v, 0.f, 1.f) * (steps - 1)) / (steps - 1) : v; }
   float size() const { return fSize; }  // the diameter of its ring (its centre: the middle of its width, top + 2 + size / 2)
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -326,6 +337,7 @@ class Slider : public ValueView {
   std::function<void()> onPress, onLetGo;
   std::function<void(SkPoint)> onMenu;  // in window points
   const DialLook& marks() const { return fMarks; }
+  bool movedBy() const override { return (fMarks.lane && fMarks.on) || fMarks.mod; }
   SkRect numberRect() const override;
   std::string numberText() const override;
   // the value counts when the mouse lets go (onChange); onDrag tells what it would be meanwhile
@@ -350,6 +362,7 @@ class Slider : public ValueView {
   int stepsNow() const override { return fLook == Blocks ? blocks() : steps; }
   void valueChanged() override;
   float nameCol() const;
+  bool track() const;  // drawn as a thin track with a handle; a narrow one stays a bar that fills
   int blocks() const;
   SkRect block(int k) const;
   Look fLook = Plain;
@@ -473,6 +486,7 @@ struct MenuItem {
   // what is drawn at the right end before the shortcut (small chips), so wide; lit = the row is the blue one
   float sideW = 0;
   std::function<void(SkCanvas* c, const Ctx& x, const SkRect& r, bool lit)> side;
+  bool soon = false;               // planned, not built yet: a dashed line, a little grey, "Soon" at its end; nothing to choose (soon.h)
   bool main = false;               // the one that counts among the checked ones: its row is tinted and its words are bold
 };
 // returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)
@@ -488,6 +502,7 @@ class ScrollView : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override;
   float offset() const { return -scrollOff.y(); }
   void scrollTo(float y);
+  std::string describe() const override { return "scroll"; }
 
  private:
   View* fContent;

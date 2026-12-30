@@ -2,6 +2,9 @@
 #include "core/ui/text_index.h"
 #include "core/ui/title_case.h"
 #include "core/ui/widgets.h"
+
+#include "core/ui/sharp.h"
+#include "core/ui/soon.h"
 #include "core/ui/type_value.h"
 #include "core/ui/notice_heard.h"
 #include "core/ui/materials.h"
@@ -356,6 +359,15 @@ void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot) {
   c->drawPath(pb.detach(), tick);
 }
 
+void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot) {
+  const float rad = std::min(t.radius, 2.f);
+  const SkColor lit = hot ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(on ? lit : fieldBg(t)));
+  if (!on) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(mix(t.lab, t.line, hot ? 0.85f : 0.6f), 1));
+  const float s = r.height() - 4, x = on ? r.right() - 2 - s : r.left() + 2;
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x, r.top() + 2, s, s), 1, 1), fill(on ? t.onAccent : hot ? t.ink : t.lab));
+}
+
 bool Toggle::pointer(const PointerEvent& e, SkPoint p) {
   if (e.button != 0) return false;
   if (e.kind == PointerEvent::Down) return true;
@@ -700,9 +712,11 @@ bool Dial::key(const KeyEvent& e) {
 void Dial::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   const Style f = face();
-  const float V = shown(), S = fCap, k = S / 30;
+  const float S = fCap, k = S / 30, dev = std::max(0.1f, pixelScale());
+  // the hand stands in as many places as its ring has pixels, so each step moves it one pixel (Ilja, 30 Dec 2026)
+  const float V = steps > 1 ? shown() : dialPlace(shown(), (endless ? 2.f : 1.5f) * kPi * 12.6f * k * dev);
   // the ring's box stands 2 points under the top, as it always did; a count's larger cap stands in the middle of its room
-  const float cx = bounds().width() / 2, cy = f == Count ? 2 + (fTop - 5) / 2 : 2 + S / 2;
+  const float cx = bounds().width() / 2, cy = std::round((f == Count ? 2 + (fTop - 5) / 2 : 2 + S / 2) * dev * 2) / (dev * 2);  // the middle of a pixel or its edge: the ring is equal on all sides
   const bool lead = fSize >= kLead, hot = hovered() || fDragging;
   // switched off it is grey; the change is a short fade
   const float on = fOn.at(x.now);
@@ -728,7 +742,8 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   };
   const float av = 135 + 270 * V, from = bipolar ? 270.f : rev ? 405.f : 135.f;
   // while the change stands inside the cap, the pointer is short and at the rim
-  const bool chg = fTurn > 0 && turnNumber && !fTurned.empty() && (f == Cap || f == Lead || f == Moved || f == Needle);
+  // (a picture in the cap changes by itself: no number over it)
+  const bool chg = fTurn > 0 && turnNumber && !pictured() && !fTurned.empty() && (f == Cap || f == Lead || f == Moved || f == Needle);
   const float pull = chg ? fTurn : 0;
   float capR = 0;  // the cap the change is written in (0 = none)
 
@@ -746,7 +761,10 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       arc(12.9f, 135, 405, roundCap(track, hairW));
       arc(12.9f, from, av, roundCap(acc, hairW));
       cap(capR = 10.6f);
-      ray(av, 5.8f + 1.6f * pull, 9.3f, roundCap(ink, ptrW));
+      if (pictured()) {
+        drawCapPic(c, capPic, {cx, cy}, 10.6f * k, shown(), acc, withAlpha(ink, 0.32f));
+        c->drawCircle(P(av, 9.1f), 1.05f * k, fill(ink));
+      } else ray(av, 5.8f + 1.6f * pull, 9.3f, roundCap(ink, ptrW));
       break;
     case Scale: {  // cap and scale: one mark for each position, the pointer on the chosen one
       const int n = std::max(1, steps - 1), at = std::clamp((int)std::lround(V * n), 0, n);
@@ -966,6 +984,8 @@ bool Dial::scroll(const ScrollEvent& e, SkPoint) {  // rolling up turns it up, a
 namespace {
 constexpr float kBarH = 16;     // every bar and every block
 constexpr float kNameGap = 8;   // between the name in front and the bar
+constexpr float kTrackH = 4, kHandleW = 9, kHandleH = 14;  // the thin track and what one takes hold of
+constexpr float kTrackNumber = 44, kTrackLeast = 30;       // the room of the number behind the track; a shorter track stays a bar
 float barR(const Theme& t) { return std::clamp(t.radius - 1, 1.f, 3.f); }
 
 // what a device's parameter shows on its slider, as on its dial: the red dot of its lane (hollow while the lane is off),
@@ -1040,13 +1060,18 @@ float Slider::nameCol() const { return fLook < Named || fName.empty() ? 0 : std:
 
 int Slider::blocks() const { return std::max(2, !options.empty() ? (int)options.size() : steps); }
 
+bool Slider::track() const {
+  if (fLook == Plain) return true;
+  return fLook == Named && bounds().width() - nameCol() - kTrackNumber >= kTrackLeast;
+}
+
 SkRect Slider::bar() const {
   const SkRect r = bounds();
   const float y = std::round((r.height() - kBarH) / 2);
   if (fLook == Plain) return SkRect::MakeLTRB(5, y, r.width() - 5, y + kBarH);  // its travel is where it always was: 7 points inside each end
   if (fLook == Text) return SkRect::MakeLTRB(0, y, r.width(), y + kBarH);
   if (fLook == Flat) return SkRect::MakeWH(r.width(), r.height());
-  const float l = std::min(nameCol(), r.width() - 24), e = r.width() - (fLook == Blocks && options.empty() ? numberRoom : 0);
+  const float l = std::min(nameCol(), r.width() - 24), e = r.width() - (fLook == Blocks && options.empty() ? numberRoom : track() ? kTrackNumber : 0);
   return SkRect::MakeLTRB(l, y, std::max(l + 8, e), y + kBarH);
 }
 
@@ -1181,7 +1206,38 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
     return;
   }
 
-  // the bar that fills (Plain, Named, and Text and Flat with the name inside)
+  if (track()) {
+    const float xv = l + (e - l) * V, y = b.centerY() - kTrackH / 2, h = std::clamp(xv, b.left() + kHandleW / 2, b.right() - kHandleW / 2);
+    const SkRect line = SkRect::MakeLTRB(b.left(), y, b.right(), y + kTrackH);
+    c->drawRRect(SkRRect::MakeRectXY(line, 1, 1), fill(quiet ? quietFace(t, hot) : well));
+    const float a = bipolar ? std::min(h, mid) : fromEnd ? h : b.left(), z = bipolar ? std::max(h, mid) : fromEnd ? b.right() : h;
+    if (z - a > 0.5f) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(a, y, z, y + kTrackH), 1, 1), fill(mix(kc, well, hot ? 0.9f : 0.78f)));
+    if (bipolar) c->drawRect(SkRect::MakeLTRB(mid - 0.5f, y - 3, mid + 0.5f, y + kTrackH + 3), fill(line2(t)));
+    if (steps > 2 && steps <= 24)  // it clicks: a faint mark at each state
+      for (int k = 0; k < steps; ++k) {
+        const float xs = l + (e - l) * k / (steps - 1);
+        c->drawRect(SkRect::MakeLTRB(xs - 0.5f, y + kTrackH + 1, xs + 0.5f, y + kTrackH + 4), fill(line2(t)));
+      }
+    if (catchesLight && !quiet) Lit(this, c, x).screen(line, 1);
+    const SkRect grip = SkRect::MakeXYWH(h - kHandleW / 2, b.centerY() - kHandleH / 2, kHandleW, kHandleH);
+    c->drawRRect(SkRRect::MakeRectXY(grip.makeOutset(1, 1), 3, 3), fill(withAlpha(SK_ColorBLACK, t.light ? 0.22f : 0.55f)));  // it stands clear of the track
+    c->drawRRect(SkRRect::MakeRectXY(grip, 2, 2), fill(fDragging || hot ? ink : mix(ink, t.lab, 0.6f)));
+    fNumL = fNumR = 0;
+    if (fLook == Named) {
+      const float w = fit(vf, read, kTrackNumber - 6);
+      utf8::draw(c, read, r.right() - w, base, vf, fill(num));
+      fNumL = r.right() - w, fNumR = r.right();
+    } else if (number && fDragging) {  // nothing beside it tells the number: it stands at the end the hand is not at
+      const float w = fit(vf, read, b.width() - 8), nl = V > 0.5f ? b.left() : b.right() - w - 8;
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(nl, b.top(), w + 8, b.height()), rad, rad), fill(well));
+      utf8::draw(c, read, nl + 4, base, vf, fill(num));
+      fNumL = nl + 4, fNumR = nl + 4 + w;
+    }
+    sliderMarks(c, t, fMarks, b, l, e, V, kc);
+    return;
+  }
+
+  // the bar that fills (Named in a narrow place, and Text and Flat with the name inside)
   const SkRRect rr = SkRRect::MakeRectXY(b, rad, rad);
   c->drawRRect(rr, fill(quiet ? quietFace(t, hot) : well));
   const float xv = V <= 0 ? b.left() : V >= 1 ? b.right() : l + (e - l) * V;  // empty at nothing, full at all
@@ -2026,6 +2082,7 @@ class MenuView : public View {
 };
 
 MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std::move(it)) {
+  if (fIt.soon) fIt.disabled = true;
   tip = fIt.tip;
   if (sep()) {
     height(9);
@@ -2069,30 +2126,32 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     two->shrink(0);
     subBox = two;
     YGNodeStyleSetMargin(two->node(), YGEdgeLeft, lead);
-    auto* l = two->add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : Label::Ink, fIt.main ? 600 : 400);
+    auto* l = two->add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : fIt.soon ? Label::Mut : Label::Ink, fIt.main ? 600 : 400);
     if (fIt.danger) l->setColor(0xffff6b6b);
-    if (fIt.disabled) l->setEnabled(false);
+    if (fIt.disabled && !fIt.soon) l->setEnabled(false);
     l->lines(1).shrink(0);
     auto* s = two->add<Label>(fIt.sub, -1, Label::Mut);
     // short words; where they are longer than the menu is wide they go on over as many lines as they need (never cut)
     quiet(s);
     subLabel = s;
     sideRoom();
+    if (fIt.soon) add<Label>(kSoon, 1, Label::Mut, 500)->oneLine().shrink(0);
     if (!fIt.shortcut.empty()) keys(fIt.shortcut);
     if (fIt.onOff || fIt.check) add<View>()->width(Toggle::kSide + 2);  // the tick box, drawn
     if (!fIt.kids.empty()) add<View>()->width(8);  // the arrow, drawn
     return;
   }
   row().alignItems(1).height(24).padding(0, 10).gap(18);
-  auto* l = add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : Label::Ink, fIt.main ? 600 : 400);
+  auto* l = add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : fIt.soon ? Label::Mut : Label::Ink, fIt.main ? 600 : 400);
   if (fIt.danger) l->setColor(0xffff6b6b);
   // task CTX: grows from its own width, not from 0: the menu is as wide as its longest row, so no row wraps
   l->oneLine();
   YGNodeStyleSetFlexGrow(l->node(), 1);
   YGNodeStyleSetFlexShrink(l->node(), 1);
   YGNodeStyleSetMargin(l->node(), YGEdgeLeft, lead);  // room for the check mark or the picture
-  if (fIt.disabled) l->setEnabled(false);
+  if (fIt.disabled && !fIt.soon) l->setEnabled(false);
   sideRoom();
+  if (fIt.soon) add<Label>(kSoon, 1, Label::Mut, 500)->oneLine().shrink(0);
   if (!fIt.shortcut.empty()) keys(fIt.shortcut);
   if (!fIt.value.empty()) { Label* v = add<Label>(fIt.value, 2, Label::Lab); v->oneLine(); quiet(v); }
   if (fIt.onOff || fIt.check) add<View>()->width(Toggle::kSide + 2);  // the tick box, drawn
@@ -2200,6 +2259,7 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
     const float in = t.flat ? 4.f : 5.f, q = ctlCorner(5);
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(in, 0, bounds().width() - in, bounds().height()), q, q), fill(withAlpha(t.accent, 0.15f)));
   }
+  if (fIt.soon) drawSoonLine(c, t, bounds().makeInset(5, 1), ctlCorner(5));
   if (fSide) fIt.side(c, x, fSide->frame(), false);  // the highlight is grey: its own colours stay
   if (fIt.icon) fIt.icon(c, {px, cy}, fIt.disabled ? t.dis : fIt.danger ? 0xffff6b6b : t.accent);
   else if (fGlyph)
