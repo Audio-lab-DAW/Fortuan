@@ -292,6 +292,10 @@ void ArrangeScreen::playRange() {
   if (playsRange()) { stop(); return; }
   if (!timeRange(a, b) || !rangeSpan(a, b) || rangeNarrow()) { if (window()) window()->notify("Draw a marquee first: this plays only what is in it.", 0); return; }
   if (fSong->liveOn) { if (window()) window()->notify("In Live the parts play. Switch Live off to hear a marquee.", 0); return; }
+  playSpan(a, b);
+}
+void ArrangeScreen::playSpan(double a, double b) {
+  if (!fSong || !(b > a)) return;
   if (playing()) stop();
   restLoop(true);
   play(a);

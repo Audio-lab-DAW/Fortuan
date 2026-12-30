@@ -117,5 +117,8 @@ The web and Electron versions are retired (21 Dec 2026). Fortuan Native brings o
 ## Code signing policy
 See [Code signing policy](docs/code-signing-policy.md) and [Privacy policy](PRIVACY.md).
 
-## Licence
-Fortuan is free software under the GNU General Public License v3 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for third-party parts.
+## Licence and credit
+Copyright 2026 Ilja V. Jakovliev. Fortuan is free software under the GNU General Public License v3 or later
+(`GPL-3.0-or-later`), with [additional terms](ADDITIONAL-TERMS.md) that keep the credit: if you build on Fortuan, say so.
+The [name and logo](TRADEMARK.md) are not part of that licence. See [LICENSE](LICENSE), [NOTICE.md](NOTICE.md) for
+third-party parts, [how to cite it](CITATION.cff) and [what was built when](docs/provenance.md).

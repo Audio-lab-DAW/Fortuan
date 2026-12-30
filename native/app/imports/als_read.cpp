@@ -48,6 +48,22 @@ bool yes(const XmlNode* n, const char* k, bool def = false) { const std::string 
 // a knob: <Volume><Manual Value="1"/>...</Volume>
 double manual(const XmlNode* knob, double def = 0) { return knob ? numOf(knob, "Manual", def) : def; }
 
+// Live's faders between two dots of automation, measured from its exports: 40 dB from end to end of the dial, and below 40 % of
+// the way down to silence on a curve. A dot is kept as a place on the dial (0 .. 1), so the line between two is Live's line.
+double faderGain(double n, double top) {  // top: the level at 1, in dB (a track 6, a send 0)
+  if (n <= 0) return 0;
+  const double low = std::max(0.0, 0.405 - n);
+  return std::pow(10, (40 * (n - 1) + top - 200 * low * low) / 20);
+}
+double faderPlace(double g, double top) {
+  if (g <= 0.000317) return 0;
+  const double at = (20 * std::log10(g) - top) / 40 + 1;
+  if (at >= 0.405) return at;
+  double a = 0, b = 0.405;
+  for (int i = 0; i < 40; ++i) { const double m = (a + b) / 2; (faderGain(m, top) < g ? a : b) = m; }
+  return (a + b) / 2;
+}
+
 constexpr double kBefore = -1e6;  // the event "before the song" (-63072000) only says where the knob stood
 
 // Live 10 to 12: 70 colours, 14 in a row
@@ -153,26 +169,55 @@ struct Reader {
   }
 
   // ---- automation
-  std::vector<FPt> events(const XmlNode* ev) {
+  struct Bend { double x1 = 0, y1 = 0, x2 = 1, y2 = 1; };  // a curved line to the next dot: two handles in its box
+  static double bent(const Bend& c, double x) {
+    double a = 0, b = 1;
+    for (int i = 0; i < 40; ++i) { const double u = (a + b) / 2, w = 1 - u; (3 * u * w * w * c.x1 + 3 * u * u * w * c.x2 + u * u * u < x ? a : b) = u; }
+    const double u = (a + b) / 2, w = 1 - u;
+    return 3 * u * w * w * c.y1 + 3 * u * u * w * c.y2 + u * u * u;
+  }
+  // target: a fader's dots become places on its dial, with a.conv back to a gain
+  std::vector<FPt> events(const XmlNode* ev, const std::string& target = "") {
+    const bool vol = target == "vol", send = target.rfind("send:", 0) == 0;
+    std::map<size_t, Bend> bends;
     std::vector<FPt> pts;
     if (!ev) return pts;
     bool any = false;
     double first = 0;
     for (auto& e : ev->kids) {
       if (e.name != "FloatEvent" && e.name != "BoolEvent" && e.name != "EnumEvent") continue;
-      const double t = e.num("Time"), v = toNum(e.attr("Value"));
+      const double t = e.num("Time");
+      double v = toNum(e.attr("Value"));
+      if (vol || send) v = faderPlace(v, vol ? 6 : 0);
       if (t < kBefore) { first = v; continue; }
       any = true;
+      if (!e.attr("CurveControl1X").empty()) bends[pts.size()] = {e.num("CurveControl1X"), e.num("CurveControl1Y"), e.num("CurveControl2X"), e.num("CurveControl2Y")};
       pts.push_back({std::max(0.0, t), v, e.name != "FloatEvent"});
     }
     if (!any) return {};
+    if (!bends.empty()) {
+      std::vector<FPt> r;
+      for (size_t i = 0; i < pts.size(); ++i) {
+        r.push_back(pts[i]);
+        const auto c = bends.find(i);
+        if (c == bends.end() || i + 1 == pts.size() || pts[i].hold || pts[i + 1].b - pts[i].b < 1 / 32.0 || pts[i + 1].v == pts[i].v) continue;
+        const int n = (int)std::clamp((pts[i + 1].b - pts[i].b) * 16, 12.0, 48.0);
+        for (int k = 1; k < n; ++k) { const double x = (double)k / n; r.push_back({pts[i].b + x * (pts[i + 1].b - pts[i].b), pts[i].v + bent(c->second, x) * (pts[i + 1].v - pts[i].v), false}); }
+      }
+      pts = std::move(r);
+    }
     if (pts.front().b > 1e-6) pts.insert(pts.begin(), FPt{0, first, pts.front().hold});
     return pts;
   }
+  static std::function<double(double)> unitOf(const std::string& target) {
+    if (target == "vol") return [](double n) { return faderGain(n, 6); };
+    if (target.rfind("send:", 0) == 0) return [](double n) { return faderGain(n, 0); };
+    return nullptr;
+  }
   // Live 8 and 9 keep a knob's automation inside the knob
   void inlineAuto(const XmlNode* knob, const std::string& target, std::vector<FAuto>& out) {
-    auto pts = events(at(knob, {"ArrangerAutomation", "Events"}));
-    if (pts.size() > 1 || (pts.size() == 1 && false)) out.push_back({target, std::move(pts)});
+    auto pts = events(at(knob, {"ArrangerAutomation", "Events"}), target);
+    if (pts.size() > 1) out.push_back({target, std::move(pts), unitOf(target)});
   }
   std::string knobId(const XmlNode* knob) { const XmlNode* t = knob ? knob->child("AutomationTarget") : nullptr; return t ? t->attr("Id") : ""; }
 
@@ -356,6 +401,8 @@ struct Reader {
         const double k = c.warped ? 1 : bps;
         c.fi = std::max(0.0, numOf(F, "FadeInLength", 0)) * k;
         c.fo = std::max(0.0, numOf(F, "FadeOutLength", 0)) * k;
+        c.fiS = al::FadeS(numOf(F, "FadeInCurveSkew", 0), numOf(F, "FadeInCurveSlope", 0));
+        c.foS = al::FadeS(-numOf(F, "FadeOutCurveSkew", 0), numOf(F, "FadeOutCurveSlope", 0));
       }
     }
     // a recording that is not warped keeps its loop and start in seconds
@@ -391,6 +438,36 @@ struct Reader {
     }
   }
 
+  // Live lets every recording begin and end within 4 ms, so nothing clicks; where two touch it crosses over the 4 ms before the
+  // border, and a cut that only parts a recording is not heard
+  void edges(std::vector<FClip>& all) {
+    const double E = 0.004 * bps;
+    const al::FadeS S(0.0, 0.0);
+    std::vector<FClip*> q;
+    for (auto& c : all) if (!c.midi && c.scene < 0 && !c.file.empty()) q.push_back(&c);
+    std::stable_sort(q.begin(), q.end(), [](const FClip* a, const FClip* b) { return a->start < b->start; });
+    std::vector<bool> open(q.size() + 1, true);  // before clip i there is an edge
+    std::vector<bool> cross(q.size() + 1, false);
+    for (size_t i = 1; i < q.size(); ++i) {
+      const FClip &a = *q[i - 1], &b = *q[i];
+      if (std::fabs(a.start + a.len - b.start) > 1e-4) continue;
+      const bool goesOn = a.file == b.file && a.warped == b.warped && a.pitch == b.pitch && a.gain == b.gain && !a.loop && !b.loop &&
+                          std::fabs(a.off + a.len - b.off) < 1e-4 && a.warp.size() == b.warp.size() && a.fo <= 0 && b.fi <= 0;
+      (goesOn ? open[i] = false : cross[i] = true);
+    }
+    for (size_t i = 0; i < q.size(); ++i) {
+      FClip& c = *q[i];
+      const bool in = open[i] && c.fi <= 0, out = (i + 1 == q.size() || open[i + 1]) && c.fo <= 0;
+      if (c.len < 2.5 * E) continue;
+      if (out) { c.fo = E; c.foS = S; }
+      if (in) {
+        c.fi = E;
+        c.fiS = S;
+        if (cross[i] && c.off - (c.loop ? c.loopA : 0) >= E) { c.start -= E; c.off -= E; c.len += E; }
+      }
+    }
+  }
+
   // ---- a track
   void mixer(const XmlNode* mx, FTrack& t, std::unordered_map<std::string, std::string>& targets) {
     if (!mx) return;
@@ -422,10 +499,11 @@ struct Reader {
     if (!E) return;
     for (auto& e : E->kids) {
       const std::string id = val(e.child("EnvelopeTarget"), "PointeeId");
-      auto pts = events(at(&e, {"Automation", "Events"}));
+      const auto t = targets.find(id);
+      const std::string target = t == targets.end() ? id : t->second;
+      auto pts = events(at(&e, {"Automation", "Events"}), target);
       if (id.empty() || pts.size() < 2) continue;
-      auto t = targets.find(id);
-      out.push_back({t == targets.end() ? id : t->second, std::move(pts)});
+      out.push_back({target, std::move(pts), unitOf(target)});
     }
   }
   void track(const XmlNode& n, std::unordered_map<std::string, int>& groupAt, std::vector<std::pair<int, std::string>>& wantsGroup) {
@@ -434,6 +512,7 @@ struct Reader {
     t.id = n.attr("Id");
     const XmlNode* nm = n.child("Name");
     t.name = val(nm, "EffectiveName", val(nm, "UserName"));
+    t.info = val(nm, "Annotation");
     t.color = colorOf(&n);
     const XmlNode* dc = n.child("DeviceChain");
     std::unordered_map<std::string, std::string> targets;
@@ -442,6 +521,7 @@ struct Reader {
     if (dc) devices(at(dc, {"DeviceChain", "Devices"}), t.devices, t.autos);
     if (dc && (t.kind == FTrack::Midi || t.kind == FTrack::Audio)) {
       clipsOf(dc->child("MainSequencer"), t.kind == FTrack::Midi, t.clips);
+      edges(t.clips);
       if (const XmlNode* fz = dc->child("FreezeSequencer")) { std::vector<FClip> x; clipsOf(fz, false, x); (void)x; }
     }
     if (yes(&n, "Freeze")) ++frozen;
@@ -457,6 +537,8 @@ struct Reader {
   bool run(const XmlNode& root, std::string& err) {
     if (root.name != "Ableton") { err = "is not an Ableton Live Set"; return false; }
     P.app = root.attr("Creator", "Ableton Live");
+    P.panLaw = 3;
+    P.panK = 1.4142135623730951;  // 3 dB up at a side
     const XmlNode* LS = root.child("LiveSet");
     if (!LS) { err = "holds no Live Set (a preset or a clip?)"; return false; }
     const XmlNode* master = LS->child("MainTrack");
@@ -541,6 +623,9 @@ struct Reader {
     if (takeLanes) P.notes.push_back(many(takeLanes, "take lane", "take lanes"));
     if (frozen) P.notes.push_back(many(frozen, "frozen track plays its devices again", "frozen tracks play their devices again"));
     if (mpe) P.notes.push_back("Note expression (MPE) of " + many(mpe, "clip", "clips"));
+    // a set Fortuan wrote (its tracks still say so, whoever saved it since): level and panning stay Fortuan's own
+    for (const FTrack& t : P.tracks)
+      if (t.info.find("fortuan:") != std::string::npos) { P.sameLevel = false; P.panLaw = 0; break; }
     return true;
   }
 };

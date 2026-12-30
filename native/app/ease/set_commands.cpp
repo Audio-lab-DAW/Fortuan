@@ -306,7 +306,8 @@ void transposeClips(AppCore* ap, Screen* a, Song* s, int semis) {
     }
     return any;
   });
-  if (!any) say(ap, "Transpose: select MIDI clips with notes first (an audio clip: its Pitch tool)");
+  if (const int n = s->transposeClips(a->selected(), semis); n) { a->edited(); any = true; }  // audio clips
+  if (!any) say(ap, "Transpose: select clips first");
 }
 
 // Logic's L and Pro Tools' Loop clip: the clip repeats up to the next one, else to the end of the song; again: it stands alone
@@ -695,10 +696,10 @@ void installSetCommands(AppCore& app) {
   C("clip.muteOff", "Unmute selected clips", "Edit", "unmute hear clip", S([ap](Screen* a, Song* s) { muteTo(ap, a, s, false); }));
   C("clip.gainUp", "Clip gain 1 dB louder", "Edit", "gain volume louder clip event", S([ap](Screen* a, Song* s) { gainBy(ap, a, s, 1); }));
   C("clip.gainDown", "Clip gain 1 dB softer", "Edit", "gain volume softer clip event", S([ap](Screen* a, Song* s) { gainBy(ap, a, s, -1); }));
-  C("clip.semiUp", "Transpose the selected MIDI clips up a semitone", "Edit", "transpose pitch up semitone", S([ap](Screen* a, Song* s) { transposeClips(ap, a, s, 1); }));
-  C("clip.semiDown", "Transpose the selected MIDI clips down a semitone", "Edit", "transpose pitch down semitone", S([ap](Screen* a, Song* s) { transposeClips(ap, a, s, -1); }));
-  C("clip.octUp", "Transpose the selected MIDI clips up an octave", "Edit", "transpose pitch up octave", S([ap](Screen* a, Song* s) { transposeClips(ap, a, s, 12); }));
-  C("clip.octDown", "Transpose the selected MIDI clips down an octave", "Edit", "transpose pitch down octave", S([ap](Screen* a, Song* s) { transposeClips(ap, a, s, -12); }));
+  C("clip.semiUp", "Transpose selected clips up a semitone", "Edit", "transpose pitch up semitone", S([ap](Screen* a, Song* s) { transposeClips(ap, a, s, 1); }));
+  C("clip.semiDown", "Transpose selected clips down a semitone", "Edit", "transpose pitch down semitone", S([ap](Screen* a, Song* s) { transposeClips(ap, a, s, -1); }));
+  C("clip.octUp", "Transpose selected clips up an octave", "Edit", "transpose pitch up octave", S([ap](Screen* a, Song* s) { transposeClips(ap, a, s, 12); }));
+  C("clip.octDown", "Transpose selected clips down an octave", "Edit", "transpose pitch down octave", S([ap](Screen* a, Song* s) { transposeClips(ap, a, s, -12); }));
   C("clip.loop", "Loop the clip: repeat it up to the next clip, or take the repeats away", "Edit", "loop region repeat fill", S([ap](Screen* a, Song* s) { loopClips(ap, a, s); }));
   C("clip.splitLoop", "Split clips at the edges of the range, or of the loop", "Edit", "split locators loop marquee", S([ap](Screen* a, Song* s) {
       double lo, hi;

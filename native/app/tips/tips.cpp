@@ -638,7 +638,7 @@ const std::vector<Tip>& all() {
          if (dev::DevicesDock* D = devicesOf(A)) D->difference = [](const std::string&, int, const std::string&, bool, std::function<void(bool)> done) { if (done) done(true); };
          gHeard = false;
        },
-       [](Act& a) { a.to(words("Difference")).down().up().wait(1.6).run([](Screen& A) { if (auto* D = devicesOf(A)) gHeard = D->differs(); }).down().up(); },
+       [](Act& a) { a.to(words("Delta")).down().up().wait(1.6).run([](Screen& A) { if (auto* D = devicesOf(A)) gHeard = D->differs(); }).down().up(); },
        [](Screen& A) { const auto* D = devicesOf(A); return std::exchange(gHeard, false) && D && !D->differs(); }, "fx.difference"},
       {"fx.fold", "Tracks", "Fold a device", "Double-click a device's side strip to fold or open it. With Alt held, all devices fold.",
        {{0, Key::Unknown, "double-click the side strip"}}, kWide,
@@ -899,7 +899,7 @@ const std::vector<Tip>& all() {
          a.wait(0.5).key(Key::Num1, kAlt | kShift, {}).wait(0.8).run([](Screen& A) { A.view().ppb = 12; A.view().x0 = 0; A.viewChanged(); A.toggleMixer(); }).wait(1.4);
          a.key(Key::Num1, kAlt, [](Screen& A) { A.toggleMixer(); A.view().ppb = 34; A.view().x0 = 8; A.viewChanged(); }).wait(0.8);
        },
-       [](Screen& A) { return A.view().ppb == 34 && A.view().x0 == 8 && A.mixer()->hidden(); }, "view.screen1"},
+       [](Screen& A) { return A.view().ppb == 34 && std::fabs(A.view().x0 - 8) < 0.02 && A.mixer()->hidden(); }, "view.screen1"},
       {"time.scrub", "Time", "Pull song along by hand", "Hold Y and drag on the ruler: you hear the song under the pointer, forwards and backwards.",
        {{0, Key::Y}, {0, Key::Unknown, "drag on the ruler"}}, kMid, {},
        [](Act& a) {

@@ -8,6 +8,7 @@
 #include "devices/song_link.h"
 #include "edits.h"
 #include "json.h"
+#include "song/song.h"
 
 namespace fn::clipfx {
 using fm::Value;
@@ -35,13 +36,22 @@ ClipJob parseClip(const Value& c, double bpm, const song::TempoMap* tempo, const
   j.gain = num(c.get("gain"));
   j.fi = num(c.get("fi")); j.fo = num(c.get("fo"));
   j.fic = num(c.get("fic")); j.foc = num(c.get("foc"));
-  j.fis = on(c.get("fis")); j.fos = on(c.get("fos"));
+  auto shape = [](const Value& v) {
+    if (!v.isArr()) return al::FadeS(on(v));
+    double d[3] = {};
+    const size_t n = std::min<size_t>(3, v.size());
+    for (size_t i = 0; i < n; ++i) d[i] = num(v.at(i));
+    return al::FadeS::of(d, n);
+  };
+  j.fis = shape(c.get("fis")); j.fos = shape(c.get("fos"));
   Value cd = c.get("cd");
   j.st = num(cd.get("st")); j.ct = num(cd.get("ct")); j.fm = num(cd.get("fm"));
   j.rev = on(cd.get("rev")); j.pol = on(cd.get("pol")); j.mono = on(cd.get("mono")); j.swap = on(cd.get("swap"));
   Value gl = cd.get("gl");
   for (size_t i = 0; i < gl.size(); ++i) j.gl.push_back({num(gl.at(i).get("x")), num(gl.at(i).get("v")), num(gl.at(i).get("c"))});
   std::sort(j.gl.begin(), j.gl.end(), [](const GainPt& a, const GainPt& b) { return a.x < b.x; });
+  j.pl = song::pitchLine(cd);
+  if (std::all_of(j.pl.begin(), j.pl.end(), [](const auto& p) { return std::fabs(p.second) < 1e-6; })) j.pl.clear();  // nothing to sing
   Value fx = cd.get("fx");
   for (size_t i = 0; i < fx.size(); ++i) {
     Value f = fx.at(i);
@@ -85,6 +95,8 @@ ClipJob parseClip(const Value& c, double bpm, const song::TempoMap* tempo, const
     Value P = W.get("pts");
     for (size_t i = 0; i < P.size(); ++i) j.warp.pts.push_back({num(P.at(i).get("s")), num(P.at(i).get("b"))});
     std::sort(j.warp.pts.begin(), j.warp.pts.end());
+    j.warp.kinds = song::kindsBySecond(song::Song::warpPts(W));
+    j.warp.how = song::warpHow(W);
     if (j.warp.pts.size() < 2) j.warp.on = false;
   }
   return j;
@@ -92,7 +104,7 @@ ClipJob parseClip(const Value& c, double bpm, const song::TempoMap* tempo, const
 
 bool builtinActive(const ClipJob& j) {
   // warp alone is rendered by the arrangement (stage 7b, Song::warpWav); with any device on, the render warps too
-  return j.st != 0 || j.ct != 0 || j.fm != 0 || j.rev || j.pol || j.mono || j.swap || !j.gl.empty() || j.fxOn() || j.sl.on;
+  return j.st != 0 || j.ct != 0 || j.fm != 0 || j.rev || j.pol || j.mono || j.swap || !j.gl.empty() || !j.pl.empty() || j.fxOn() || j.sl.on;
 }
 
 std::string tempoKey(const ClipJob& j) {
@@ -111,7 +123,7 @@ std::string tempoKey(const ClipJob& j) {
 std::string renderKey(const ClipJob& j) {
   std::string k = j.buf + "|" + fm::json::toText(N(j.off)) + "|" + fm::json::toText(N(j.len)) + "|" + fm::json::toText(j.clip.get("cd"));
   if (j.warp.on) k += "|w" + fm::json::toText(j.clip.get("warp")) + "|" + fm::json::toText(N(j.bpm));
-  else if (!j.gl.empty() || j.sl.on || j.tail > 0 || j.fxOn()) k += "|" + fm::json::toText(N(j.bpm));  // beats -> seconds
+  else if (!j.gl.empty() || !j.pl.empty() || j.sl.on || j.tail > 0 || j.fxOn()) k += "|" + fm::json::toText(N(j.bpm));  // beats -> seconds
   k += tempoKey(j);
   if (j.sl.on && j.sl.by == "bars" && j.bar != 4) k += "|b" + fm::json::toText(N(j.bar));
   if (j.fxOn()) k += "|thal1";  // Clip FX rendered by the engine's devices (a cached render of the older effects is not reused)

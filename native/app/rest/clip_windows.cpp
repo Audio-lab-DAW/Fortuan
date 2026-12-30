@@ -228,7 +228,7 @@ class AudioToMidi : public Sheet {
         fSide->add<Pick>("Key", [keys] { return keys; }, std::to_string(P.key), [this](const std::string& k) { P.key = std::atoi(k.c_str()); detect(); });
         choice("Scale", P.scale, {{"major", "Major"}, {"minor", "Minor"}, {"dorian", "Dorian"}, {"phrygian", "Phrygian"}, {"harmonic", "Harmonic minor"}, {"penta", "Pentatonic minor"}});
       }
-      slider("Transpose", P.tr, -24, 24, 1, " st", "");
+      slider("Pitch", P.tr, -24, 24, 1, " st", "");
     }
     fSide->add<Pick>("Velocity", [] { return Pick::Items{{"dyn", "From loudness"}, {"fix", "Fixed"}}; }, P.dyn ? "dyn" : "fix",
                      [this](const std::string& k) { P.dyn = k == "dyn"; detect(); sliders(); });

@@ -32,6 +32,7 @@
 #include "core/ui/glass_windows.h"
 #include "core/ui/live_sign.h"
 #include "core/ui/materials.h"
+#include "core/ui/anim.h"
 #include "core/ui/label_text.h"
 #include "arrange/loudness.h"
 #include "arrange/settings_mark.h"
@@ -188,9 +189,51 @@ class SongTab : public View {
   void setCloud(int v, const std::string& t) {
     cloudText = t;
     if (v == cloud) return;
-    if (!v != !cloud) { YGNodeStyleSetPadding(node(), YGEdgeRight, v ? 44 : 24); relayout(); }
+    const bool other = !v != !cloud;
     cloud = v;
+    if (other) room();
     invalidate();
+  }
+  // a song that is worked on together (together/): two people before the cloud. 1 all sent, 2 changes to send (a dot),
+  // 3 something new waits (an arrow down)
+  int mates = 0;
+  std::string matesText;
+  bool matesHot = false;
+  void setMates(int v, const std::string& t) {
+    matesText = t;
+    if (v == mates) return;
+    const bool other = !v != !mates;
+    mates = v;
+    if (other) room();
+    invalidate();
+  }
+  void room() { YGNodeStyleSetPadding(node(), YGEdgeRight, 24.f + (cloud ? 20 : 0) + (mates ? 21 : 0)); relayout(); }
+  SkRect matesRect() const {
+    const SkRect x = closeRect();
+    return mates ? SkRect::MakeXYWH(x.left() - 20 - (cloud ? 20 : 0), x.centerY() - 6, 18, 12) : SkRect::MakeEmpty();
+  }
+  void drawMates(SkCanvas* c, const Theme& th) {
+    if (!mates) return;
+    const SkRect r = matesRect();
+    const SkColor col = mates == 1 ? th.ok : mates == 2 ? th.warn : th.accent;
+    SkPaint f = fillP(matesHot ? mix(th.ink, col, 0.25f) : col);
+    f.setAntiAlias(true);
+    c->save();
+    c->clipRect(r, true);
+    for (const float cx : {r.left() + 4.f, r.left() + 10.5f}) {
+      c->drawCircle(cx, r.top() + 3.4f, 2.4f, f);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 3, r.top() + 7, cx + 3, r.bottom() + 4), 3, 3), f);
+    }
+    c->restore();
+    if (mates == 1) return;
+    const float ax = r.right() - 2.2f;
+    if (mates == 2) { c->drawCircle(ax, r.top() + 2.6f, 1.8f, f); return; }
+    SkPaint m = lineP(f.getColor(), 1.3f);
+    m.setAntiAlias(true);
+    m.setStrokeCap(SkPaint::kRound_Cap);
+    c->drawLine(ax, r.top() + 1, ax, r.bottom() - 1.5f, m);
+    c->drawLine(ax, r.bottom() - 1.5f, ax - 2, r.bottom() - 3.7f, m);
+    c->drawLine(ax, r.bottom() - 1.5f, ax + 2, r.bottom() - 3.7f, m);
   }
   SkRect cloudRect() const {
     const SkRect x = closeRect();
@@ -228,6 +271,7 @@ class SongTab : public View {
       paintFlat(c, x.th);
       drawSignOn(c, x.th);
       drawCloud(c, x.th);
+      drawMates(c, x.th);
       cross(c);
       return;
     }
@@ -245,6 +289,7 @@ class SongTab : public View {
     }
     drawSignOn(c, x.th);
     drawCloud(c, x.th);
+    drawMates(c, x.th);
     cross(c);
   }
   bool lit = false;  // the pointer is over it
@@ -295,6 +340,7 @@ class TabStrip : public View {
   }
   void themeChanged() override { gap(flatLook() ? 0 : 2); }  // flat tabs share the line between them
   Label* set(const std::vector<ArrangeScreen::TabInfo>& t, int shown) {
+    if (fDrag && (int)t.size() != fN) drop();  // a tab came or went under the hand
     while (fTabs.size() < t.size()) fTabs.push_back(add<SongTab>());
     fN = (int)t.size();
     for (size_t i = 0; i < fTabs.size(); ++i) {
@@ -310,6 +356,7 @@ class TabStrip : public View {
       v->wound = fWound;
       v->turned = fRun.turned();
       v->setCloud(t[i].cloud, t[i].cloudText);
+      v->setMates(t[i].mates, t[i].matesText);
       v->name->setText((t[i].dirty ? "• " : "") + t[i].name);
       v->name->setWeight(v->on && flatLook() ? 600 : 400);
       v->name->refresh();
@@ -322,7 +369,8 @@ class TabStrip : public View {
     const int i = at(p);
     const bool x = i >= 0 && fTabs[i]->closeRect().contains(p.x() - fTabs[i]->frame().left(), p.y());
     const bool cl = i >= 0 && fTabs[i]->cloudRect().makeOutset(2, 5).contains(p.x() - fTabs[i]->frame().left(), p.y());
-    hover(i, x, cl);
+    const bool mt = i >= 0 && fTabs[i]->matesRect().makeOutset(1, 5).contains(p.x() - fTabs[i]->frame().left(), p.y());
+    hover(i, x, cl, mt);
     auto tell = [&](int tab, ArrangeScreen::TabAct a, int to = -1) {
       const SkRect r = winRect();
       if (fS->onTab) fS->onTab(tab, a, {r.left() + p.x(), r.top() + p.y()}, to);
@@ -333,21 +381,26 @@ class TabStrip : public View {
       fDown = i;
       fX = x;
       fX0 = p.x();
-      fMoved = false;
+      fDrag = false;
+      fNear = true;
+      if (mt && e.button == 0) { fDown = -1; tell(i, ArrangeScreen::TabAct::Mates); return true; }
       if (cl && e.button == 0) { fDown = -1; tell(i, ArrangeScreen::TabAct::Cloud); return true; }
       if (!x && e.button == 0) tell(i, e.clicks == 2 ? ArrangeScreen::TabAct::Rename : ArrangeScreen::TabAct::Pick);
       return true;
     }
     if (e.kind == PointerEvent::Move && fDown >= 0 && !fX) {
-      if (std::fabs(p.x() - fX0) > 6) fMoved = true;
-      if (fMoved && i >= 0 && i != fDown) {  // over another tab's far half: they change places
-        const SkRect f = fTabs[i]->frame();
-        if (i > fDown ? p.x() > f.centerX() : p.x() < f.centerX()) { const int from = fDown; fDown = i; tell(from, ArrangeScreen::TabAct::Move, i); }
+      if (!fDrag && std::fabs(p.x() - fX0) > 6 && fN > 1) {
+        fDrag = true;
+        fTo = fDown;
+        fTabs[fDown]->lifted = true;
+        fSlides.assign(fTabs.size(), Glide());
       }
+      if (fDrag) dragTo(p);
       return true;
     }
     if (e.kind == PointerEvent::Up) {
       const int d = fDown;
+      if (fDrag) { drop(); return true; }
       fDown = -1;
       if (d >= 0 && fX && x && i == d) tell(i, ArrangeScreen::TabAct::Close);
       return true;
@@ -355,6 +408,33 @@ class TabStrip : public View {
     return e.kind == PointerEvent::Move;
   }
   void hoverChanged() override { if (!hovered()) hover(-1, false); }
+  // the place a tab in the hand would go to, while the pointer is near the row
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkRect g = ghost();
+    if (g.isEmpty()) return;
+    const SkRRect r = SkRRect::MakeRectXY(g.makeInset(1.5f, 3), ctlCorner(5), ctlCorner(5));
+    c->drawRRect(r, fillP(withAlpha(x.th.accent, 0.16f)));
+    SkPaint edge = lineP(withAlpha(x.th.accent, 0.8f), 1);
+    edge.setAntiAlias(true);
+    c->drawRRect(r, edge);
+  }
+  // the ghost's place in the row, empty while there is none (also for tests)
+  SkRect ghost() const {
+    if (!fDrag || !fNear) return SkRect::MakeEmpty();
+    const SkRect to = slot(fTo), own = slot(fDown);
+    const float left = fTo > fDown ? to.right() - own.width() : to.left();
+    return SkRect::MakeXYWH(left, own.top(), own.width(), own.height());
+  }
+  bool tick(double now) override {
+    bool more = false;
+    for (size_t i = 0; i < fSlides.size() && i < fTabs.size(); ++i) {
+      if ((int)i == fDown && fDrag) continue;  // that one is in the hand
+      more |= fSlides[i].step(now);
+      fTabs[i]->setShift(fSlides[i].at(now));
+    }
+    if (!more && !fDrag) for (SongTab* v : fTabs) v->lifted = false;
+    return more;
+  }
   // from the playhead's step, 30 a second at most: no frames of its own. part = how far the song is, 0..1
   void songAt(double part, double now, bool plays) {
     const bool turns = plays && fRun.step(now, true), other = plays != fPlays;
@@ -377,6 +457,11 @@ class TabStrip : public View {
     const SkRect w = fTabs[i]->winRect();
     return fTabs[i]->cloudRect().makeOffset(w.left(), w.top());
   }
+  SkRect matesBox(int i) const {
+    if (i < 0 || i >= fN || !fTabs[i]->mates) return SkRect::MakeEmpty();
+    const SkRect w = fTabs[i]->winRect();
+    return fTabs[i]->matesRect().makeOffset(w.left(), w.top());
+  }
   SkRect signBox() const {
     for (int i = 0; i < fN; ++i)
       if (fTabs[i]->sign) { const SkRect w = fTabs[i]->winRect(); return fTabs[i]->signBox().makeOffset(w.left(), w.top()); }
@@ -387,24 +472,74 @@ class TabStrip : public View {
   SignRun fRun;
   bool fPlays = false;
   float fWound = 0;
+  // where the layout put a tab, without the hand's or a slide's shift
+  SkRect slot(int i) const { return fTabs[i]->frame().makeOffset(-fTabs[i]->shift(), 0); }
+  // the tab in the hand follows the pointer along the row only; the others make room
+  void dragTo(SkPoint p) {
+    const SkRect own = slot(fDown);
+    const float left = std::clamp(own.left() + (p.x() - fX0), slot(0).left(), std::max(slot(0).left(), slot(fN - 1).right() - own.width()));
+    fTabs[fDown]->setShift(left - own.left());
+    const bool nearRow = p.y() > -kNearY && p.y() < kTabH + kNearY;
+    int to = fDown;
+    if (nearRow) {  // its front edge past another's middle: that one's place
+      for (int k = fDown + 1; k < fN; ++k) if (left + own.width() > slot(k).centerX()) to = k;
+      for (int k = fDown - 1; k >= 0; --k) if (left < slot(k).centerX()) to = k;
+    }
+    if (nearRow != fNear || to != fTo) invalidate();
+    fNear = nearRow;
+    if (to != fTo) {
+      fTo = to;
+      const float room = own.width() + (flatLook() ? 0 : 2);
+      for (int k = 0; k < fN; ++k)
+        if (k != fDown) fSlides[k].aim(k > fDown && k <= to ? -room : k < fDown && k >= to ? room : 0, kSlide);
+      animate();
+    }
+  }
+  // let go: the song takes the ghost's place, and its tab glides there from the hand
+  void drop() {
+    const int from = fDown, to = fNear ? fTo : fDown;
+    const float held = from >= 0 && from < (int)fTabs.size() ? fTabs[from]->frame().left() : 0;
+    const float landing = from == to ? 0 : ghost().left();
+    const float home = from >= 0 && from < fN ? slot(from).left() : 0;
+    fDrag = false;
+    fDown = -1;
+    invalidate();
+    for (SongTab* v : fTabs) { v->setShift(0); v->lifted = false; }
+    if (from < 0 || from >= fN || to < 0 || to >= fN) { fSlides.clear(); return; }
+    if (to != from) {
+      const SkRect r = winRect();
+      if (fS->onTab) fS->onTab(from, ArrangeScreen::TabAct::Move, {r.left(), r.top()}, to);
+    }
+    fSlides.assign(fTabs.size(), Glide());
+    const float off = held - (to == from ? home : landing);
+    fSlides[to].w.jump(off);
+    fSlides[to].to = off;
+    fSlides[to].aim(0, kSlide);
+    fTabs[to]->setShift(off);
+    fTabs[to]->lifted = true;
+    animate();
+  }
   int at(SkPoint p) const {
     for (int i = 0; i < fN; ++i) if (fTabs[i]->frame().contains(p.x(), std::clamp(p.y(), 1.f, kTabH - 1))) return i;
     return -1;
   }
  private:
   static constexpr const char* kTip = "Click: this song. Double-click: rename. Drag: move the tab. Right-click: save, copy, backups. ✕ closes it; unsaved work is kept";
-  void hover(int i, bool x, bool cl = false) {
-    tip = cl ? fTabs[i]->cloudText : kTip;
+  void hover(int i, bool x, bool cl = false, bool mt = false) {
+    tip = mt ? fTabs[i]->matesText : cl ? fTabs[i]->cloudText : kTip;
     for (int k = 0; k < fN; ++k) {
       const bool l = k == i, xh = l && x;
-      if (fTabs[k]->lit != l || fTabs[k]->xHover != xh || fTabs[k]->cloudHot != (l && cl)) { fTabs[k]->lit = l; fTabs[k]->xHover = xh; fTabs[k]->cloudHot = l && cl; fTabs[k]->invalidate(); }
+      if (fTabs[k]->lit != l || fTabs[k]->xHover != xh || fTabs[k]->cloudHot != (l && cl) || fTabs[k]->matesHot != (l && mt)) { fTabs[k]->lit = l; fTabs[k]->xHover = xh; fTabs[k]->cloudHot = l && cl; fTabs[k]->matesHot = l && mt; fTabs[k]->invalidate(); }
     }
   }
   ArrangeScreen* fS;
   std::vector<SongTab*> fTabs;
-  int fN = 0, fDown = -1;
-  bool fX = false, fMoved = false;
+  int fN = 0, fDown = -1, fTo = 0;
+  bool fX = false, fDrag = false, fNear = true;
   float fX0 = 0;
+  std::vector<Glide> fSlides;
+  static constexpr float kNearY = 40;    // so far above or below the row the tab still has a place to go
+  static constexpr double kSlide = 0.14;
 };
 
 const Icon& toolIcon(ArrangeScreen::Tool t) {
@@ -1028,6 +1163,10 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   utf8::draw(c, "BAR", 7, 10.3f, lab, fillP(amber));
   if (!drawWorn(c, worn, SkRect::MakeXYWH(6, 12.5f, 20, 11), ink)) drawTimeSign(c, x, {{12.5f, 18.3f}, {14.1f, 18.3f}, 2.9f, 7.5f}, fOrbit.at(fNow), turn, amber, ink);
   utf8::drawDigits(c, fBars, kW - 8 - utf8::digitsWidth(num, fBars), 11.5f, num, fillP(ink));
+  // one dot a beat of the bar, the one that sounds lit while the song plays (Ilja's pick, 30 Dec 2026)
+  const int inBar = std::clamp(fCells / std::max(1, fPer), 1, 8), sounds = standing() ? -1 : fSix / std::max(1, fPer);
+  const float apart = std::min(7.5f, 30.f / inBar);  // under BAR, between the sign and the time
+  for (int i = 0; i < inBar; ++i) c->drawCircle(32 + i * apart, 18, i == sounds ? 2.6f : 2.1f, fillP(i == sounds ? ink : flat ? x.th.dis : pageC(0xff4a4c50)));
   utf8::drawDigits(c, fTime, kW - 8 - utf8::digitsWidth(tf, fTime), 21.3f, tf, fillP(flat ? x.th.lab : pageC(0xffa9bdd6)));
   // the scrolling tick strip at the foot (a long tick = a bar, a short one = a beat)
   const SkRect r = strip();
@@ -1180,6 +1319,12 @@ void ArrangeScreen::tabSignTo(double beat, double now, bool playing) {
 }
 double ArrangeScreen::tabSignTurned() const { return static_cast<TabStrip*>(fTabStrip)->turned(); }
 SkRect ArrangeScreen::tabCloudBox(int tab) const { return static_cast<TabStrip*>(fTabStrip)->cloudBox(tab); }
+SkRect ArrangeScreen::tabMatesBox(int tab) const { return static_cast<TabStrip*>(fTabStrip)->matesBox(tab); }
+void ArrangeScreen::setHolders(std::map<std::string, std::string> byTrack) {
+  if (byTrack == fHolders) return;
+  fHolders = std::move(byTrack);
+  if (fHeaders) fHeaders->invalidate();
+}
 SkRect ArrangeScreen::tabSignBox() const { return static_cast<TabStrip*>(fTabStrip)->signBox(); }
 
 std::string ArrangeScreen::tabText() const { return fName ? fName->text() : ""; }
@@ -1656,10 +1801,12 @@ void ArrangeScreen::buildBottom() {
   home->first = true;
   home->tip = "Go to start";
   home->cmd = "transport.home";
-  auto* loop = fLoopSign = gt->add<LoopButton>([this] { toggleLoop(); });
+  auto* loop = fLoopSign = gt->add<LoopButton>([this] { loopKey(); });
   tset(loop, 34, 0xffc9ccd4);
   fLoopBtn = loop;
-  loop->tip = "Cycle: loop loop range";
+  loop->tip = "Loop the best bars at the playhead. Right-click: length, start, next best loop";
+  loop->onRightClick = [this, loop] { loopMenu(loop); };
+  loop->onHover = [this](bool in) { smartHint(in && smartLoopOn() && fSong && !fSong->loopOn ? smartBars() : -1); };
   loop->cmd = "transport.loop";
   // stopped: a green triangle. Playing: the square, dark on a green face. Stopped, pressed twice quickly: back to the start
   auto* playB = gt->add<PlayStop>(nullptr);

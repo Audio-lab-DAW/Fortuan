@@ -90,6 +90,24 @@ inline void panFixed(float pan, const float* inL, const float* inR, bool mono, f
     else { for (size_t i = 0; i < n; i++) { float a = inL[i], b = inR[i]; outL[i] = a * gl; outR[i] = b + a * gr; } }
 #endif
 }
+// A song that came from another program keeps that program's pan (scene "panLaw": [kind, k]): the left and the right channel
+// each keep their side and only their levels change. The law gives the level of the side the pan turns to, p = -1 .. 1, and
+// at -p the level of the other one; 1 in the middle. Measured from each program's own exports (docs/imports/README.md).
+struct PanLaw {
+    enum Kind { Own, Curve, Balance, Power, Logic, Cubase } kind = Own;   // Own: this app's (panFixed)
+    double k = 1, mid = 1;                   // the level at the end; Curve: the one beside the middle
+    double at(double p, bool mono = false) const {
+        const double x = (std::max(-1.0, std::min(1.0, p)) + 1) / 2;   // 0 .. 1
+        switch (kind) {
+            case Curve: return p == 0 ? 1 : (4 * mid - k) * x + (2 * k - 4 * mid) * x * x;   // through 0, the middle and the end
+            case Balance: return std::pow(std::min(1.0, 2 * x), k);     // the other side goes down, this one stays; k 2: Logic Pro
+            case Power: return k * std::pow(fdlibm::sin(x * 1.5707963267948966), 2 * std::log2(k));   // through 0, 1 and k, on a sine
+            case Logic: return mono ? PanLaw{Curve, 1.4125375446227544}.at(p) : PanLaw{Balance, 2}.at(p);   // its mono tracks: 3 dB up at a side
+            case Cubase: return (mono ? 0.7071067811865476 : 1) * PanLaw{Balance}.at(p);   // a mono sound is 3 dB down, also in the middle
+            default: return 1;
+        }
+    }
+};
 // Split stereo pan: the left and the right channel each have a place of their own between the speakers (-1 left .. 1 right,
 // equal power), and `pan` then moves both towards a side. With the left channel at -1 and the right one at 1 this is panFixed's
 // law exactly: a pan to the right carries the left channel over (-1 -> 2 pan - 1) and leaves the right one where it is.

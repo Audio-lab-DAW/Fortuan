@@ -18,66 +18,89 @@ namespace fn::lessons {
 void addMoreLessons(std::vector<LessonDef>& L) {
   L.insert(L.begin(), {
     {"lm.lookAround", "Look around", 2, "First steps", {
-      {"la.play", "Press Play", "Space does it, too. The song starts where the playhead stands."},
-      {"la.stop", "Stop it again", "Space again. Stop twice goes back to the start."},
-      {"la.notes", "Open a clip's notes", "Double-click a clip of an instrument track. Its notes open."},
-      {"la.devices", "Open Devices", "The button on a track shows its instrument and effects."},
-      {"la.browser", "Open Browser", "Instruments, effects, sounds and your files. Drag one onto a track."},
-      {"la.mixer", "Open Mixer", "One channel per track: level, pan, sends and effects."}}},
+      {"Play and stop", "play", {
+        {"la.play", "Play", "Space does it, too. The song starts where the playhead stands.", true, false, 2.5},
+        {"la.stop", "Stop", "Space again. Stop twice goes back to the start."}}},
+      {"Look inside a track", "keys", {
+        {"la.devices", "Open Devices", "The button on a track shows its instrument and effects."},
+        {"la.notes", "Open notes", "Double-click a clip of an instrument track. Its notes open."}}},
+      {"Find sounds and mix", "sliders", {
+        {"la.browser", "Open Browser", "Instruments, effects, sounds and your files. Drag one onto a track.", true, false, 1.5},
+        {"la.mixer", "Open Mixer", "One channel per track: level, pan, sends and effects."}}}}},
     {"lm.firstBeat", "Your first beat", 4, "First steps", {
-      {"fb.track", "Add a drum track", "Click + Instrument under the tracks and choose Drum kit."},
-      {"fb.clip", "Make an empty clip", "Double-click an empty place in the drum track."},
-      {"fb.kick", "Put a kick on every beat", "Double-click the clip, then double-click each green place."},
-      {"fb.snare", "Snare on beats 2 and 4", "Double-click both green places in the Snare row."},
-      {"fb.hats", "Hats between kicks", "Double-click the green places in the Closed hat row."},
-      {"fb.loop", "Loop it and listen", "Click the clip, press {loop.selection} to loop it, then press Play."}}},
+      {"Set up drums", "plus", {
+        {"fb.track", "Add drum kit", "Click + Instrument under the tracks and choose Drum kit."},
+        {"fb.clip", "Make empty clip", "Double-click an empty place in the drum track."}}},
+      {"Place a beat", "grid", {
+        {"fb.kick", "Kick on every beat", "Double-click the clip, then double-click each green place."},
+        {"fb.snare", "Snare, 2 and 4", "Double-click both green places in the Snare row."},
+        {"fb.hats", "Hats in between", "Double-click the green places in the Closed hat row."}}},
+      {"Loop and listen", "loop", {
+        {"fb.loop", "Loop it and play", "Click the clip, press {loop.selection} to loop it, then press Play."}}}}},
     {"lm.recordVoice", "Record your voice or a guitar", 4, "First steps", {
-      {"rv.track", "Add an audio track", "Click + Audio under tracks."},
-      {"rv.arm", "Arm it for recording", "Click the round record button on the track. Right-click it to choose the input."},
-      {"rv.count", "Turn count-in on", "Right-click the metronome and set Count-in bars to 1."},
-      {"rv.record", "Press Record and sing or play", "Use headphones, so the microphone does not hear the song."},
-      {"rv.take", "Stop: there is your take", "Press Record or Space again. The take lies on the track."}}},
+      {"Get ready", "mic.studio", {
+        {"rv.track", "Add audio track", "Click + Audio under tracks."},
+        {"rv.arm", "Arm track", "Click the round record button on the track. Right-click it to choose the input."},
+        {"rv.count", "Count-in on", "Right-click the metronome and set Count-in bars to 1."}}},
+      {"Record a take", "record", {
+        {"rv.record", "Start recording", "Press Record, sing or play. Use headphones, so the microphone does not hear the song.", true, false, 1.5},
+        {"rv.take", "Stop recording", "Press Record again when you are done. The take lies on the track."}}}}},
     {"lm.saveExport", "Save and export a song", 3, "First steps", {
-      {"se.save", "Save song", "Press {project.save} and give it a name."},
-      {"se.open", "Open Export", "Press {file.export}, or File > Export."},
-      {"se.preset", "Choose what it is for", "Streaming, Club or Archive sets format and loudness for you."},
-      {"se.stems", "One file per track, too", "Turn on Also export stems, for a mix or a remix elsewhere."},
-      {"se.write", "Export it", "Click Export… and choose a folder."}}},
+      {"Save song", "save", {
+        {"se.save", "Save", "Press {project.save} and give it a name."}}},
+      {"Make a file", "export", {
+        {"se.open", "Open Export", "Press {file.export}, or File > Export."},
+        {"se.preset", "Choose Streaming", "Streaming, Club or Archive sets format and loudness for you."},
+        {"se.write", "Export", "Click Export… and choose a folder. Also export stems adds one file per track."}}}}},
     {"lm.chords", "Chords that fit", 4, "Writing", {
-      {"ch.row", "Show chord lane", "View > Chord Lane, or type chord lane into the ? menu."},
-      {"ch.four", "Put in four chords", "Right-click the lane and choose Fill from the chord set. A double-click adds single ones."},
-      {"ch.track", "Let a track play them", "Right-click the lane: New track that follows > Chords."},
-      {"playing", "Press Play and listen", "Change a chord while it plays: the track follows."}}},
+      {"Write four chords", "note", {
+        {"ch.row", "Show chord lane", "View > Chord Lane, or type chord lane into the ? menu."},
+        {"ch.four", "Fill four chords", "Right-click the lane and choose Fill from the chord set. A double-click adds single ones."}}},
+      {"Let a track play", "keys", {
+        {"ch.track", "Add chord track", "Right-click the lane: New track that follows > Chords."},
+        {"playing", "Play", "Change a chord while it plays: the track follows."}}}}},
     {"lm.melody", "A melody over chords", 4, "Writing", {
-      {"me.clip", "Open an empty clip", "Double-click an empty place in an instrument track."},
-      {"me.notes", "Draw a short melody", "Double-click to place notes. The green ones fit the chords."},
-      {"me.velocity", "Some notes softer", "Drag the marks under the notes up or down."},
-      {"me.quantize", "Quantize timing", "Some notes sit a little off, as if you had played them. Click Quantize."},
-      {"playing", "Press Play and listen", "Drag a note up or down while it plays."}}},
+      {"Draw a melody", "pencil", {
+        {"me.clip", "Open empty clip", "Double-click an empty place in an instrument track."},
+        {"me.notes", "Draw notes", "Double-click to place notes. The green ones fit the chords."}}},
+      {"Give it feel", "groove", {
+        {"me.velocity", "Some notes softer", "Drag the marks under the notes up or down."},
+        {"me.quantize", "Quantize", "Some notes have loose timing, as if you had played them. Click Quantize."},
+        {"playing", "Play", "Drag a note up or down while it plays."}}}}},
     {"lm.synthBasics", "Synth basics", 5, "Sound", {
-      {"sy.play", "Play a synth", "Any synth with Cutoff and an envelope, and a few notes in the loop."},
-      {"sy.cutoff", "Move Cutoff", "Lower takes the bright part away, higher lets it through.", true, true},
-      {"sy.res", "Turn Resonance up", "A peak right at the cutoff. More gives a sharper tone."},
-      {"sy.pluck", "Make it a pluck", "Short Decay, no Sustain: every note fades at once."},
-      {"sy.pad", "Make it a pad", "Slow Attack, high Sustain, long Release: notes swell and stay."}}},
+      {"Brighter or darker", "curve", {
+        {"sy.play", "Play a synth", "Any synth with Cutoff and an envelope, and a few notes in the loop."},
+        {"sy.cutoff", "Move Cutoff", "Lower takes the bright part away, higher lets it through.", true, true, 2.5},
+        {"sy.res", "Resonance up", "A peak right at the cutoff. More gives a sharper tone.", true, false, 2.5}}},
+      {"Pluck or pad", "wave", {
+        {"sy.pluck", "Make a pluck", "Short Decay, no Sustain: every note fades at once.", true, false, 2.5},
+        {"sy.pad", "Make a pad", "Slow Attack, high Sustain, long Release: notes swell and stay."}}}}},
     {"lm.effects", "Effects: delay, reverb, EQ", 4, "Sound", {
-      {"ef.delay", "Add a delay", "Click + Add effect, type delay, press Enter."},
-      {"ef.mix", "Turn its Mix up", "Mix is how much of the echo you hear."},
-      {"ef.reverb", "Add a reverb behind it", "The same way: + Add effect, type reverb."},
-      {"ef.eq", "Cut lows with an EQ", "Double-click the first point to turn it on, then drag it to 150 Hz."},
-      {"ef.hear", "Hear only difference", "Click Difference on the reverb: only what it adds is heard."}}},
+      {"Add echo", "twin", {
+        {"ef.delay", "Add delay", "Click + Add effect, type delay, press Enter.", true, false, 2.5},
+        {"ef.mix", "Turn Mix up", "Mix is how much of the echo you hear."}}},
+      {"Add a room", "wave", {
+        {"ef.reverb", "Add reverb", "The same way: + Add effect, type reverb."},
+        {"ef.hear", "Hear only reverb", "Click Delta on the reverb: only what it adds is heard."}}},
+      {"Cut lows", "sliders", {
+        {"ef.eq", "Cut below 150 Hz", "+ Add effect, type EQ. Double-click the first point, then drag it to 150 Hz."}}}}},
     {"lm.loopToSong", "From loop to song", 5, "Arranging", {
-      {"ls.repeat", "Repeat your loop", "Select all clips and press {clip.duplicate} a few times."},
-      {"ls.sections", "Mark Intro, Main and End", "Drag along the strip above the tracks, once for each part."},
-      {"ls.intro", "Fewer tracks in first section", "Right-drag over the green clips, then right-click one of them and choose Mute."},
-      {"ls.end", "Fewer tracks in last one", "The same at the end: let parts leave one by one."},
-      {"ls.play", "Play it through, loop off", "Turn Loop off and play from the start."}}},
+      {"Lay out song", "bars", {
+        {"ls.repeat", "Repeat loop", "Select all clips and press {clip.duplicate} a few times."},
+        {"ls.sections", "Mark three parts", "Drag along the strip above the tracks, once each for Intro, Main and End."}}},
+      {"Build and fade", "curve", {
+        {"ls.intro", "Thin out start", "Fewer tracks in first section: right-drag green clips, right-click one, choose Mute."},
+        {"ls.end", "Thin out end", "The same at the end: let parts leave one by one."},
+        {"ls.play", "Play it, loop off", "Turn Loop off and play from the start."}}}}},
     {"lm.levels", "Levels, pan, sends and groups", 4, "Mixing", {
-      {"lv.open", "Open Mixer", "Every track has a channel, the Master stands apart."},
-      {"lv.level", "Pull a channel down 3 dB", "Drag its fader. Turning others down makes room for one."},
-      {"lv.pan", "Move it to one side", "Drag Pan. Kick and bass stay in the middle."},
-      {"lv.send", "Send it to a reverb", "Drag the send up. Many tracks can share one return."},
-      {"lv.group", "Group two tracks", "Shift-click two track names, then press {track.group}."}}},
+      {"Balance a track", "sliders", {
+        {"lv.open", "Open Mixer", "Every track has a channel, the Master stands apart."},
+        {"lv.level", "Down 3 dB", "Drag a channel's fader. Turning others down makes room for one."},
+        {"lv.pan", "To one side", "Drag Pan. Kick and bass stay in the middle."}}},
+      {"Share a reverb", "into", {
+        {"lv.send", "Send up", "Drag the send up. Many tracks can share one return."}}},
+      {"Group two tracks", "folder", {
+        {"lv.group", "Make a group", "Shift-click two track names, then press {track.group}."}}}}},
   });
 }
 
@@ -1129,7 +1152,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     auto rev = [](Runner& R) { const int t = soundTrk(R); int s = fxSlot(R, t, "reverb"); if (s < 0) s = fxSlot(R, t, "delay"); return s < 0 ? std::string() : T(R, t).fx[(size_t)s].id; };
     Work h;
     h.check = [](Runner& R) { return R.app.devicesDock()->differs(); };
-    h.live = [](Runner& R) { return std::string(R.app.devicesDock()->differs() ? "You hear only effect ✓" : R.playing() ? "You hear everything" : "Press Play, then Difference"); };
+    h.live = [](Runner& R) { return std::string(R.app.devicesDock()->differs() ? "You hear only effect ✓" : R.playing() ? "You hear everything" : "Press Play, then Delta"); };
     h.prepare = [rev](Runner& R) { const int t = needSound(R); if (rev(R).empty()) addEffect(R, t, "reverb"); };
     h.place = [rev](Runner& R) {
       const int t = soundTrk(R);
@@ -1138,7 +1161,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
       if (!p.first.empty() || rev(R).empty()) return p;
       for (dev::DevicePanel* d : R.app.devicesDock()->chain()->panels())
         if (d->state().id == rev(R))
-          if (SkRect r = viewRect(R, findView(d, [](ui::View* v) { return v->tip.find("ifference") != std::string::npos; })); !r.isEmpty()) p.r = r;
+          if (SkRect r = viewRect(R, findView(d, [](ui::View* v) { return v->tip.find("Delta") != std::string::npos; })); !r.isEmpty()) p.r = r;
       return p;
     };
     h.fix = [rev](Runner& R) {

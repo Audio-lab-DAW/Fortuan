@@ -103,10 +103,12 @@ void HintLine::setText(const std::string& s) {
 }
 
 void HintLine::setHint(const std::string& h, uint32_t mods) {
-  const std::string hint = on ? h : std::string();
+  const bool hear = on && !h.empty() && h[0] == kHearHint;
+  const std::string hint = !on ? std::string() : hear ? h.substr(1) : h;
   const auto lit = [&](uint32_t m) { int bits = 0, k = 0; for (auto& p : hintParts(hint, m)) bits |= (p.lit ? 1 : 0) << k++; return bits; };
-  const bool same = hint == fHint && (mods == fMods || lit(mods) == lit(fMods));
+  const bool same = hint == fHint && hear == fHear && (mods == fMods || lit(mods) == lit(fMods));
   fHint = hint;
+  fHear = hear;
   fMods = mods;
   if (!same) invalidate();
 }
@@ -118,6 +120,19 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
   const SkFont f = x.text.inter(400, 11);
   const float w = bounds().width();
   float at = 0;
+  if (fHear) {  // a small light bulb, grey: a hint, no rule (Ilja's pick, 30 Dec 2026)
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1.1f);
+    p.setColor(x.th.flat ? x.th.mut : pageC(0xff7d8292));
+    const float cx = 5, cy = (x.th.flat ? 17.5f : 19) - 5.5f;
+    c->drawArc(SkRect::MakeLTRB(cx - 3.6f, cy - 3.6f, cx + 3.6f, cy + 3.6f), 125, 290, false, p);
+    c->drawLine(cx - 2, cy + 3, cx - 1.6f, cy + 4.6f, p);
+    c->drawLine(cx + 2, cy + 3, cx + 1.6f, cy + 4.6f, p);
+    c->drawLine(cx - 1.8f, cy + 6.2f, cx + 1.8f, cy + 6.2f, p);
+    at = 15;
+  }
   for (size_t i = 0; i < parts.size() && at < w; ++i) {
     std::string t = parts[i].text;
     float tw = widthOf(f, t);
@@ -249,7 +264,13 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
     default: break;
   }
   const song::Clip& c = S->tracks[h.track].clips[h.clip];
-  if (tool == T::Warp && !c.midi) return "Drag: move or set a warp marker · Right-drag: pick several · Shift: slide the piece between two · Double-click: new marker · Alt: off the grid";
+  if (tool == T::Warp && !c.midi) {
+    if (const WarpRows q = warpRows(c, clipRect(h.track, h.clip)); q.on) {
+      if (p.y() >= q.hits) return "Drag: hit becomes a marker · Double-click: add a hit · Alt: remove a hit";
+      if (fS->pitchDraw && p.y() > q.top) return "Click: add a pitch dot · Drag: move · Shift: jump · Double-click: remove dot · Alt: finer";
+    }
+    return "Click: pick a piece · Drag: move or set a warp marker · Right-drag: pick several · Shift: slide the piece between two · Double-click: new marker · Alt: off the grid";
+  }
   if (tool == T::Pitch && !c.midi) return "Drag: change clip's pitch";
   return std::string("Drag: move · Shift: copy · Shift+Alt: slip · Shift+Alt+Mod: rotate · Shift+Mod: linked copy · Alt: click to cut, drag off the grid · Mod: add to selection · Double-click: ") +
          (c.midi ? "edit the notes · Right-click: menu, also Split into tracks" : "edit the audio · Right-click: menu");

@@ -69,6 +69,7 @@ struct AdCurve {
     double ad(double u) const {
         if (u >= kX) return t[2 * (size_t)(kN - 1)] + t[2 * (size_t)(kN - 1) + 1] * kPer * (u - kX);
         if (u <= -kX) return t[0] + t[1] * kPer * (u + kX);
+        if (u != u) return ad(0);   // not a number: no place in the table
         const double q = (u + kX) * kPer; int i = (int)q; if (i > kN - 2) i = kN - 2;
         const double a = q - i; const double* e = &t[2 * (size_t)i];
         const double p0 = e[0], m0 = e[1], p1 = e[2], m1 = e[3];
@@ -76,6 +77,7 @@ struct AdCurve {
     }
     // one first-order ADAA step (the curve itself, at the middle, when the input has hardly moved)
     double tick(AdState& s, double u) const {
+        if (!(u - u == 0)) u = 0;   // NaN or infinite (a plug-in gone wrong) must not stay in the state
         const double Fu = ad(u), d = u - s.x;
         const double y = (d > 1e-4 || d < -1e-4) ? (Fu - s.F) / d : fn(0.5 * (u + s.x));
         s.x = u; s.F = Fu; return y;

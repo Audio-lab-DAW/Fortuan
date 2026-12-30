@@ -22,10 +22,10 @@ Rules Ilja set:
   pill a little left of the middle with the end line on its right. The hieroglyphs stay faint and never run behind the pill.
   Ilja picked them on 28 Dec 2026: 16 real, famous signs (eye of Horus, eye, beetle, ankh, owl, jackal on its shrine, cat,
   lion, moon, water, double crown, Seth, Anubis, Ra, Heh, a seated god) and one dinosaur, the triceratops at the bottom right.
-  The start picture has the same signs (tools/native-app/splash-wall/README.md).
+  The start pictures of the app and of Fortuan OS have real sentences instead (hieroglyphs.md).
 - Colours: navy `#2c3284` to `#0f133d`, white `#ffffff` to `#cdd4fa`, gold `#ffe391` to `#e6a730` for the dots of 4:2:1 and the app icon's
   end line.
-- The axolotl is the assistant's picture, not the logo.
+- The assistant's animals (the axolotl and, from 30 Dec 2026, others: docs/assistant/team.md) are not the logo.
 
 Kept for other places, not used yet: the line cartouche and the rope cartouche (a double line), and the golden-ratio
 circles (three circles, each 1.618 times smaller than the last).

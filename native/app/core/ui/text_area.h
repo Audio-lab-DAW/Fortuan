@@ -18,6 +18,7 @@ class TextArea : public View {
   void setPlaceholder(const std::string& t) { if (t != fPlaceholder) { fPlaceholder = t; invalidate(); } }
   std::function<void(const std::string&)> onChange;
   std::function<void()> onSend;
+  float fontSize = 0;  // 0: the usual size
   std::string selected() const;
   size_t caret() const { return fCaret; }
   float scrolled() const { return fScroll; }

@@ -49,6 +49,7 @@ struct Post {
 struct InState {
   std::string id;
   std::shared_ptr<Shared> sh;
+  std::shared_ptr<DirectNotes> direct;  // keys are played from the MIDI thread
   uint8_t status = 0;
   std::vector<uint8_t> cur, sx;
   bool inSx = false;
@@ -115,7 +116,7 @@ class CoreMidi : public MidiSystem {
       return true;
     }
     if (fOpenIn.count(id)) return true;
-    auto* st = new InState{id, fSh};
+    auto* st = new InState{id, fSh, direct};
     SInt32 protocol = 0;
     MIDIObjectGetIntegerProperty(e, kMIDIPropertyProtocolID, &protocol);
     const MIDIPortRef port = fIn2 && protocol == kMIDIProtocol_2_0 ? fIn2 : fIn;
@@ -171,10 +172,14 @@ class CoreMidi : public MidiSystem {
     std::vector<MidiIn> got;
     const MIDIEventPacket* p = &l->packet[0];
     for (UInt32 k = 0; k < l->numPackets; k++, p = MIDIEventPacketNext(p)) st->ump.read(p->words, p->wordCount, got);
-    for (MidiIn& m : got) dispatch_async_f(dispatch_get_main_queue(), new Post{st->sh, st->id, std::move(m), false}, &CoreMidi::deliver);
+    for (MidiIn& m : got) {
+      if (!m.b.empty()) m.sounded = st->direct->play(st->id, m.b.data(), m.b.size(), m.fine);
+      dispatch_async_f(dispatch_get_main_queue(), new Post{st->sh, st->id, std::move(m), false}, &CoreMidi::deliver);
+    }
   }
   static void post(InState* st, std::vector<uint8_t> b) {
-    auto* p = new Post{st->sh, st->id, {std::move(b), {}, {}}, false};
+    auto said = st->direct->play(st->id, b.data(), b.size());  // first: the sound, then the app
+    auto* p = new Post{st->sh, st->id, {std::move(b), {}, {}, std::move(said)}, false};
     dispatch_async_f(dispatch_get_main_queue(), p, &CoreMidi::deliver);
   }
   static void notify(const MIDINotification* n, void* ctx) {

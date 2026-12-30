@@ -71,6 +71,7 @@ std::string AppCore::versionsKey(song::Song& s) { return s.path.empty() ? "unsav
 // another song is on screen; `back` = a tab that was open already
 void AppCore::songOpened(bool back) {
   if (fPicker) fPicker->cancel();  // its tracks are another song's
+  togetherSong();
   song::Song* s = fArr->song();
   fSnapT = fVersionDue = -1;
   fSeenSeq = fSaveSeq = ~0ull;
@@ -196,7 +197,7 @@ bool AppCore::keepVersion(const std::string& kind, const std::string& label) {
   if (!k.node.empty() && !s->versionInFile(k.node)) s->holdVersion(k.node, s->value());
   fSnapT = -1;
   s->versionSeq = seq;
-  return true;
+  return !k.node.empty();  // false: it could not be written
 }
 
 // a version some seconds after the last change, or 45 s into a long run of changes (the web app's rule); never while it
