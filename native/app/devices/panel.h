@@ -70,6 +70,8 @@ struct DeviceHost {
   // the Sampler: the song's own audio to choose from, and "Load a file" (done gets the new audio's id)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;
   std::function<void(std::function<void(const std::string& id)> done)> loadSample;
+  std::function<std::vector<std::pair<std::string, std::string>>()> toneSongs;  // the Pro EQ's Match (dock.h)
+  std::function<void(const std::string& id, const std::string& path, std::function<void(const std::vector<Band>&, const std::string& say)> done)> toneMatch;
   std::function<void(std::function<void(const std::string& sheet)> done)> loadPicture;  // Canvas: a photo from a file, as its sheet (canvas_paper.h)
   // Cortex: its Train page, the models made there (id, name), and one of them for the choice `key` ("ma".."md")
   std::function<const TrainLive*()> train;
@@ -407,6 +409,9 @@ class DevicePanel : public ui::View {
   void openCorner();                                // the card of their right click
   void setCommon(const std::string& k, double v);   // Gain, Mix, the cuts, Works on: the app's own, so the preset keeps its name
   void cornerBack();                                // all of them as they were, one undo step
+  void eqMatchMenu();                               // the Pro EQ: the tone of which song
+  void eqMatchTo(const std::string& path);
+  void eqMatched(const std::vector<Band>& bands, const std::string& say);
   void matchLevel();
   void matched(bool ok, double db, double was);     // it made the sound db louder with its Gain at `was`
   bool matching() const { return fMatching; }
@@ -618,7 +623,7 @@ class DevicePanel : public ui::View {
   void eqGraphMenu(SkPoint at, double hz, double db);
   void eqDisplayMenu();
   std::vector<ui::MenuItem> eqDisplayItems();
-  ui::Button* fEqDisplay = nullptr;
+  ui::Button *fEqDisplay = nullptr, *fEqMatch = nullptr;
   IconButton* fEqOn = nullptr;
   void wake(double now) override;
   bool fEqDirty = false;

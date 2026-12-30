@@ -652,6 +652,7 @@ void install(AppCore& app) {
   installC(app, C);
   installMix(app, C);
   installFair(app, C);
+  installMatchTone(app);
   installLimiter(app, C);
   installRacks(app, C);
   installSampled(app, C);

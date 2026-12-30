@@ -584,6 +584,40 @@ void DevicePanel::eqDisplayMenu() {
   openMenu(*window(), eqDisplayItems(), {r.left(), r.bottom() + 2});
 }
 
+// ---- Match: the tone of a song (eq_match.h)
+void DevicePanel::eqMatchMenu() {
+  std::vector<ui::MenuItem> items;
+  ui::MenuItem h;
+  h.label = "Match Tone Of";
+  h.head = true;
+  items.push_back(h);
+  for (auto& [path, name] : fHost->toneSongs()) items.push_back({name, [this, path = path] { eqMatchTo(path); }});
+  items.push_back({"Choose Song...", [this] { eqMatchTo(""); }});
+  const SkRect r = fEqMatch->winRect();
+  openMenu(*window(), items, {r.left(), r.bottom() + 2});
+}
+
+void DevicePanel::eqMatchTo(const std::string& path) {
+  if (!fEqMatch || !fEqMatch->enabled()) return;
+  fEqMatch->setEnabled(false);
+  if (!path.empty()) fEqMatch->setText("Listening\xE2\x80\xA6");
+  DeviceHost* h = fHost;
+  h->toneMatch(fS.id, path, [h, id = fS.id](const std::vector<Band>& b, const std::string& say) { if (DevicePanel* p = h->panelOf ? h->panelOf(id) : nullptr) p->eqMatched(b, say); });
+}
+
+void DevicePanel::eqMatched(const std::vector<Band>& bands, const std::string& say) {
+  if (fEqMatch) { fEqMatch->setEnabled(true); fEqMatch->setText("Match"); }
+  if (bands.empty()) { if (!say.empty() && window()) window()->notify(say, 0); return; }
+  fS.bands = bands;
+  fS.v["gs"] = 100;
+  fS.preset.clear();
+  fPic->eq()->sel = {0};
+  fPic->invalidate();
+  eqBands();
+  emit("bands");
+  if (window()) window()->notify("Tone matched with " + std::to_string(bands.size()) + (bands.size() == 1 ? " band" : " bands") + ". Scale sets how much of it you hear.", 1);
+}
+
 void DevicePanel::eqGraphMenu(SkPoint at, double hz, double db) {
   std::vector<ui::MenuItem> items;
   ui::MenuItem h;

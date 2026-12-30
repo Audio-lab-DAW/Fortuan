@@ -282,6 +282,10 @@ class DevicesDock : public ui::View {
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
+  // the Pro EQ's Match (rest/match_tone.cpp): the song's reference tracks (path, name), and the bands that bring the sound that goes
+  // into this effect to the tone of that file ("" = choose one). No bands: say tells why, "" = nothing was chosen
+  std::function<std::vector<std::pair<std::string, std::string>>()> toneSongs;
+  std::function<void(const std::string& track, const std::string& fx, const std::string& path, std::function<void(const std::vector<Band>&, const std::string& say)> done)> toneMatch;
   std::function<void(std::function<void(const std::string& sheet)>)> loadPicture;  // Canvas: a photo from a file, as its sheet
   std::function<void(const std::string& path, std::function<void(const std::string&)> done)> soundFile;  // a sound file into the song: its id
   std::function<void(const std::string& trackId)> zones, tablesEditor;         // the Sampler's Zones, Wavetable's and Ballistic's Tables
