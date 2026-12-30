@@ -80,6 +80,7 @@ std::vector<SettingTab> build() {
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
     T("general.hints", "Show in the top bar what the thing under the mouse does", true),
     T("general.tourButton", "Help button in top bar", true, "The question mark. F1 works without it too", "guided tour help"),
+    T("general.sendSearches", "Send searches without tutorial", false, "Words typed in search of the ? menu, when no tutorial fits. No name, no songs", "privacy help search wish tutorial"),
     T("crash.send", "Send crash reports", false, "Where in the program and your last steps. Never your songs or their names", "privacy report bug fault problem crashed"),
     C("trouble.reports", "Performance reports", "ask", {"ask|Ask each time", "always|Always", "never|Never"}, "When the sound had gaps or pictures came late. Fortuan says when it sends one", "privacy report performance dropout stutter lag"),
     H("Updates"),

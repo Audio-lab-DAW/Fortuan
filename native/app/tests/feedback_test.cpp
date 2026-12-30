@@ -510,6 +510,18 @@ int main(int argc, char** argv) {
   click(b);
   settle(0.5);
   shot("light");
+  {  // ---- a search of the ? menu that had no tutorial: the words and the version, nothing else
+    answers(200);
+    const size_t at = asked().size();
+    bool done = false, ok = false;
+    feedback::sendSearch(*app, "granular freeze", false, [&](bool w) { done = true; ok = w; });
+    check(until([&] { return done; }) && ok && asked().size() == at + 1, "a search is sent");
+    if (asked().size() == at + 1) {
+      const auto b = body(at);
+      check(b.get("text") == "Nothing found for: granular freeze" && b.get("src") == "search" && b.get("area") == "own:Search" && !b.get("ver").empty() && b.get("os").empty() && b.get("contact").empty(),
+            "with the words and the version only");
+    }
+  }
   app->frame().shutdown();
   app.reset();
   ai::testHttp = nullptr;
