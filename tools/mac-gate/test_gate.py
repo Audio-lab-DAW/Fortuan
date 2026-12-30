@@ -11,7 +11,8 @@ def ok(what, yes):
 clang = T + "/clang-421"; S = "/bin/sleep"; shutil.copy(S, clang)
 def names(): return [p for p in gate.procs().values() if p.name == "clang-421" and gate.path(p.pid).endswith(os.path.basename(T) + "/clang-421")]
 def go(sec, n=1, *opt): return subprocess.Popen(G + ["run", "--name", "test", *opt, "--", "/bin/bash", "-c", f"for i in $(seq {n}); do {clang} {sec} & done; wait"], stderr=subprocess.PIPE, text=True)
-def beat(): open(gate.BEAT, "w").close()
+def beat(): gate.tick({})  # the watchdog looks once
+def running(): return sum(not p.stopped for p in names())
 def until(f, s=12):
     t = time.time()
     while time.time() - t < s:
@@ -21,19 +22,22 @@ def until(f, s=12):
 try:
     set_(); beat()
     c = go(3, 1); ok("a job runs and ends with 0", c.wait(20) == 0)
-    c = go(30, 12); ok("12 compilers start", until(lambda: len(names()) == 12))
-    ok("only 4 of 12 may run", until(lambda: sum(not p.stopped for p in names()) == 4))
-    beat(); d = go(1, 1, "--wait", "0.05"); ok("a second job is refused while one runs", d.wait(20) == 75)
-    set_(idle=1); ok("Ilja comes back: all paused", until(lambda: all(p.stopped for p in names())))
-    set_(); ok("Ilja leaves: it goes on", until(lambda: sum(not p.stopped for p in names()) == 4))
-    set_(level=20); st = {}; gate.tick(st); ok("one low reading stops nothing", len(names()) == 12); gate.tick(st)
+    N, B = gate.CORES, gate.BESIDE
+    c = go(60, 14); ok("14 compilers start", until(lambda: len(names()) == 14))
+    ok(f"nobody there: {N} may run", until(lambda: beat() or running() == N))
+    d = go(1, 1, "--wait", "0.05"); ok("a second job is refused while one runs", d.wait(20) == 75)
+    for use, n in ((0, B), (3, min(B, N - 5)), (N - 3, 1), (N, 1), (1, B)):
+        set_(idle=1, use=use); ok(f"Ilja is there and uses {use} cores: {n} may run", until(lambda: beat() or running() == n))
+    set_(idle=1, level=33); ok("memory gets shorter: 2 may run", until(lambda: beat() or running() == 2))
+    set_(); ok("Ilja leaves: all of it again", until(lambda: beat() or running() == N))
+    set_(level=20); st = {}; gate.tick(st); ok("one low reading stops nothing", len(names()) == 14); gate.tick(st)
     ok("memory runs low: the job ends with 75", c.wait(25) == 75); ok("and nothing of it stays", until(lambda: not names(), 3))
     print("     said:", c.stderr.read().strip().splitlines()[-1])
-    for k, v in dict(level=30, disk=8 << 30, swap=3 << 30, idle=5).items():
+    for k, v in dict(level=30, disk=8 << 30, swap=3 << 30).items():
         set_(**{k: v}); beat(); ok(f"no start with {k} {v}", go(1, 1, "--wait", "0.02").wait(20) == 75)
-    set_(idle=5); beat(); c = go(6, 5, "--now"); ok("--now runs beside Ilja with 2 compilers", until(lambda: len(names()) == 5) and until(lambda: sum(not p.stopped for p in names()) == 2)); c.kill(); c.wait()
+    set_(idle=5, use=N - 4); beat(); c = go(6, 5); ok("a job starts beside Ilja with 2 compilers", until(lambda: len(names()) == 5) and until(lambda: beat() or running() == 2)); c.kill(); c.wait()
     ok("the gate itself is killed: the rest is left over", len(names()) == 5)
-    set_(); st = {}; gate.tick(st); ok("outside the gate: 2 compilers go on, the others are held", until(lambda: sum(not p.stopped for p in names()) == 2, 3))
+    st = {}; gate.tick(st); ok("outside the gate: 2 compilers go on, the others are held", until(lambda: sum(not p.stopped for p in names()) == 2, 3))
     ok("held ones follow until all are done", until(lambda: gate.tick(st) or not names(), 40))
     a = [subprocess.Popen([clang, "60"]) for _ in range(3)]; set_(level=20); st = {}; gate.tick(st); ok("memory low: all of them held first", until(lambda: len(names()) == 3 and all(p.stopped for p in names()), 3))
     for _ in range(3): gate.tick(st)
@@ -41,8 +45,8 @@ try:
     shutil.copy("/bin/bash", T + "/Runner.Worker"); beat()
     job = f'"{sys.executable}" "{gate.__file__}" runner-start --wait 0.05 || exit 9; for i in 1 2 3 4 5 6; do {clang} 30 & done; wait; exit 3'
     def runner(): return subprocess.Popen([T + "/Runner.Worker", "-c", job], stdout=subprocess.DEVNULL)
-    set_(idle=5); ok("a GitHub job is refused while Ilja is there", runner().wait(20) == 9)
-    set_(); beat(); w = runner(); ok("a GitHub job gets in, 4 of 6 compilers run", until(lambda: len(names()) == 6) and until(lambda: sum(not p.stopped for p in names()) == 4))
+    set_(idle=5); open(gate.OFF, "w").write("test"); ok("a GitHub job is refused while the gate is closed", runner().wait(20) == 9); os.remove(gate.OFF)
+    set_(idle=5, use=N - 6); beat(); w = runner(); ok("a GitHub job gets in beside Ilja, 4 of 6 compilers run", until(lambda: len(names()) == 6) and until(lambda: beat() or running() == 4))
     set_(level=5); gate.tick({}); ok("memory low: its compilers go, the runner itself lives on to report it", w.wait(25) == 3 and until(lambda: not names(), 8)); set_(); beat()
     os.utime(gate.BEAT, (0, 0)); ok("no watchdog, no job", go(1, 1, "--wait", "0.02").wait(20) == 75)
 finally:
