@@ -37,14 +37,14 @@ const std::vector<Kind>& kinds() {
     const Knob semi = n("semi", "Pitch", -24, 24, 0, "st");
     const std::vector<std::string> waves = {"sine", "triangle", "sawtooth", "square"};
     auto wave = [&](const char* def) { Knob q = w("wave", "Wave", waves); q.p.unit = def; return q; };  // unit: the word a new one has
-    auto res = [&](double lo, double hi, double def) { return n("res", "Reso", lo, hi, def, ""); };
+    auto res = [&](double lo, double hi, double def) { return n("res", "Resonance", lo, hi, def, ""); };
     auto sound = [&](const char* type, const char* name, const char* x, double x0, const char* y, double y0, const char* icon) {
       Kind k{type, name, kSounds, {"1st", "2nd"}, {"out"}, {n("x", x, 0, 100, x0, "%"), n("y", y, 0, 100, y0, "%"), semi}, 5, 3, icon};
       return k;
     };
     return std::vector<Kind>{
         {"note", "Note in", 0, {}, {"gate"}, {}, 3, 2, "M9 18V5l10-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM19 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"},
-        {"out", "Output", 0, {"in"}, {}, {n("lvl", "Level", 0, 1, .6, "x%")}, 3, 2, "M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"},
+        {"out", "Output", 0, {"in"}, {}, {n("lvl", "Volume", 0, 1, .6, "x%")}, 3, 2, "M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"},
         {"vel", "Velocity", 0, {}, {"cv"}, {}, 2, 2, "M4 20V14M9 20V10M14 20V7M19 20V4"},
         {"key", "Keytrack", 0, {}, {"cv"}, {n("amt", "Amount", 0, 1, .5, "x%")}, 3, 2, "M3 6h18v12H3zM8 6v7M13 6v7M18 6v7"},
         {"osc", "Oscillator", 1, {"fm"}, {"out"}, {wave("sawtooth"), semi, n("fm", "FM", 0, 100, 30, "%")}, 5, 3, "M2 12c2.5-7 5-7 7.5 0s5 7 7.5 0 3.5-5 5-5"},
@@ -59,7 +59,7 @@ const std::vector<Kind>& kinds() {
         {"ladder", "Ladder 24", 2, {"in", "cut"}, {"out"}, {n("cut", "Cutoff", 40, 16000, 900, "Hz", true), res(.1, 14, 3), n("mod", "Env", 0, 100, 60, "%")}, 5, 3,
          "M2 8h9c3 0 3-4 5 0l6 12M6 14h10M6 18h10"},
         {"morph", "Type filter", 2, {"in", "cv"}, {"out"},
-         {n("ty", "Type", 0, 100, 0, "type"), n("cut", "Cutoff", 40, 16000, 1200, "Hz", true), n("res", "Reso", 0, 100, 30, "%"), n("tmod", "To type", -100, 100, 50, "%"), n("mod", "To cut", 0, 100, 0, "%")},
+         {n("ty", "Type", 0, 100, 0, "type"), n("cut", "Cutoff", 40, 16000, 1200, "Hz", true), n("res", "Resonance", 0, 100, 30, "%"), n("tmod", "To type", -100, 100, 50, "%"), n("mod", "To cut", 0, 100, 0, "%")},
          7, 3, "M2 8h5c3 0 3-4 5 0l3 10M22 8h-5c-3 0-3-4-5 0L9 18"},
         {"comb", "Comb", 2, {"in"}, {"out"}, {n("ratio", "Ratio", .5, 4, 1, "x"), n("fb", "Feedback", 0, 98, 80, "%"), n("damp", "Damp", 500, 16000, 6000, "Hz", true)}, 4, 3,
          "M2 7l2 10 2-10 2 10 2-10 2 10 2-10 2 10 2-10 2 10"},
@@ -70,7 +70,7 @@ const std::vector<Kind>& kinds() {
         {"ring", "Ring mod", 3, {"in"}, {"out"}, {n("ratio", "Ratio", .25, 8, 1.5, "x")}, 4, 2, "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"},
         {"adsr", "Envelope", 4, {}, {"cv"}, {n("a", "A", .001, 3, .01, "s", true), n("d", "D", .01, 3, .3, "s", true), n("s", "S", 0, 1, .5, "x%"), n("r", "R", .01, 4, .4, "s", true)}, 6, 3,
          "M2 20 6 4l5 8h7l4 8"},
-        {"lfo", "LFO", 4, {}, {"cv"}, {n("rate", "Rate", .05, 20, 3, "Hz", true), wave("sine")}, 5, 3, "M2 12c3-8 6-8 9 0s6 8 9 0"},
+        {"lfo", "LFO", 4, {}, {"cv"}, {n("rate", "LFO rate", .05, 20, 3, "Hz", true), wave("sine")}, 5, 3, "M2 12c3-8 6-8 9 0s6 8 9 0"},
         {"ad", "AD env", 4, {}, {"cv"}, {n("a", "A", .001, 2, .005, "s", true), n("d", "D", .01, 4, .4, "s", true)}, 4, 3, "M2 20 6 4c3 10 8 15 16 16"},
         {"sh", "Sample & hold", 4, {}, {"cv"}, {n("rate", "Rate", .5, 40, 8, "Hz", true)}, 4, 2, "M2 15h4V8h4v9h4V5h4v7h4"},
         {"vca", "Amp", 5, {"in", "cv"}, {"out"}, {}, 2, 2, "M4 18 12 5l8 13zM9 14h6"},
@@ -78,10 +78,10 @@ const std::vector<Kind>& kinds() {
         {"atten", "Attenuvert", 5, {"in"}, {"out"}, {n("amt", "Amount", -1, 1, .5, "")}, 3, 2, "M4 20 20 4M7 7h4M5 9V5M15 17h4"},
         {"slew", "Slew", 5, {"in"}, {"out"}, {n("time", "Time", .002, 1, .08, "s", true)}, 3, 2, "M2 18h5l8-12h7"},
         {"delay", "Delay", 6, {"in"}, {"out"}, {n("time", "Time", .01, 1, .25, "s", true), n("fb", "Feedback", 0, 90, 40, "%")}, 4, 3, "M3 6v12M9 9v6M14 10.5v3M19 11.5v1"},
-        {"chorus", "Chorus", 6, {"in"}, {"out"}, {n("rate", "Rate", .05, 5, .6, "Hz", true), n("depth", "Depth", 0, 100, 40, "%"), n("mix", "Mix", 0, 100, 50, "%")}, 4, 3,
+        {"chorus", "Chorus", 6, {"in"}, {"out"}, {n("rate", "LFO rate", .05, 5, .6, "Hz", true), n("depth", "Depth", 0, 100, 40, "%"), n("mix", "Effect amount", 0, 100, 50, "%")}, 4, 3,
          "M2 12c3-6 6-6 9 0s6 6 9 0M2 15c3-6 6-6 9 0s6 6 9 0"},
         {"pan", "Pan", 6, {"in", "cv"}, {"out"}, {n("pan", "Pan", -1, 1, 0, ""), n("mod", "Env", 0, 100, 50, "%")}, 3, 3, "M4 18a8 8 0 0 1 16 0M12 18l4-7"},
-        {"verb", "Reverb", 6, {"in"}, {"out"}, {n("size", "Size", .3, 6, 1.8, "s", true), n("mix", "Mix", 0, 100, 35, "%")}, 4, 3, "M3 12h2M7 8v8M11 5v14M15 8v8M19 10v4"},
+        {"verb", "Reverb", 6, {"in"}, {"out"}, {n("size", "Size", .3, 6, 1.8, "s", true), n("mix", "Effect amount", 0, 100, 35, "%")}, 4, 3, "M3 12h2M7 8v8M11 5v14M15 8v8M19 10v4"},
         // eleven of Rosetta's sound engines (engine/core/macro_osc.h): two dials each, and a socket that moves each dial
         sound("swarm", "Swarm", "Wander", 30, "Spread", 20, "M2 16 7 9v7l5-9v9l5-11v11l5-7"),
         sound("bend", "Bend", "Bend", 40, "Tones", 40, "M2 12c2-9 4-9 5-2s2 8 4 2 2-9 4-2 2 10 7 0"),

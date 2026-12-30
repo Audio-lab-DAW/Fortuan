@@ -390,7 +390,7 @@ CornerCard::CornerCard(DevicePanel& p, DeviceHost* host) : Box(Box::Panel, 6, tr
   mid->row().gap(12).alignItems(3);
   View* rows = mid->add<View>();
   rows->gap(5).grow(1);
-  for (const ParamDef* q : d.common()) if (q->k == "omx") addSlider(rows, q, "Mix");
+  for (const ParamDef* q : d.common()) if (q->k == "omx") addSlider(rows, q, "Effect amount");
   if (const ParamDef* g = d.param("og")) addSlider(rows, g, "Gain");
   if (fx) {
     View* b = rows->add<View>();

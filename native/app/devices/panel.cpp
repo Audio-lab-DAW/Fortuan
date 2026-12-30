@@ -1077,7 +1077,7 @@ std::string shortChoiceName(const std::string& label) {
 // a balance between two names: 1 = dry and wet (a mix), 2 = left and right (a pan); 0 = an amount
 int balanceParam(const ParamDef& q) {
   // the names a balance of dry and wet goes by (Keystone and Drum Bus write "Dry/wet", Echo Tape "Blend")
-  if (q.label == "Mix" || q.label == "Wet" || q.label == "Dry/Wet" || q.label == "Dry/wet" || q.label == "Blend") return 1;
+  if (q.label == "Effect amount" || q.label == "Mix" || q.label == "Wet" || q.label == "Dry/Wet" || q.label == "Dry/wet" || q.label == "Blend") return 1;
   if ((q.label == "Pan" || q.label == "Balance") && q.lo < 0 && q.hi > 0) return 2;
   return 0;
 }
