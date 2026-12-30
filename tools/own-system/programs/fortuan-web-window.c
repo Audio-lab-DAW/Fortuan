@@ -79,9 +79,9 @@ static double points(void) { /* pixels in a point */
   }
   return (dpi < 48 ? 96 : dpi) / 96;
 }
-/* A window's corner runs round its outermost button (userChrome.css): 7 + 4 of space and half of 13 is the button's middle, and
-   that is the middle of the corner's circle too (Ilja, 29 Dec 2026). The small video has no such buttons: 12, as Fortuan's own */
-#define CORNER 17.5
+/* A window's corner runs round its outermost button: the frame's 5 (gtk.css), 7 + 4 of space and half of 13 (userChrome.css) is
+   the button's middle, and the middle of the corner's circle too (Ilja, 29 Dec 2026). The small video has no such buttons: 12, as Fortuan's own */
+#define CORNER 22.5
 #define CORNER_SMALL 12
 static void cut(Window w, int width, int height, double r) {
   int k = (int)ceil(r), n = 0; XRectangle *q;
