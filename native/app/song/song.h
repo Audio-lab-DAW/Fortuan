@@ -1094,7 +1094,16 @@ class Song {
   std::string fxCopyScene(int track, const fm::Value& fx, const std::string& wav, double secs, double sampleRate) const;  // `wav` through that effect alone
   int fxAt(int track, const std::string& fx) const;                      // its place in the list, -1 = not there
   bool isFxCopy(int track, const std::string& fx) const;
-  bool keepFx(int track, const std::string& fx, const std::string& type, const fm::Value& p);
+  // `at`: a plug-in's parameters as the copy heard them; spare: the plug-in plays on, the copy rests beside it as an instrument's
+  bool keepFx(int track, const std::string& fx, const std::string& type, const fm::Value& p, const std::map<std::string, double>& at = {}, bool spare = false);
+  bool hasFxSpare(int track, const std::string& fx) const;
+  bool fxSpareOld(int track, const std::string& fx) const;
+  bool dropFxSpare(int track, const std::string& fx);
+  void followFxSpare(int track, const std::string& fx, const std::map<std::string, double>& now);
+  bool useFxSpare(int track, const std::string& fx);
+  bool fxSpareIn(int track, const std::string& fx) const;
+  fm::Value fxPlug(int track, const std::string& fx) const;               // the plug-in it is, or that its copy was made of
+  bool fxPlugHere(int track, const std::string& fx) const;
   bool keepFxTakes(int track, const std::string& fx, const std::string& type, const fm::Value& p, const std::string& buf, double gainDb);
   struct FxMoved { std::string plug; std::vector<std::pair<std::string, double>> to; };  // a plug-in's dials (key, 0..1) that the app has to turn
   bool dropFxCopy(int track, const std::string& fx, FxMoved* moved = nullptr);
@@ -1328,6 +1337,8 @@ class Song {
   bool setClipGain(const std::string& clipId, double dB, bool live = false);
 
  private:
+  bool editFx(int track, const std::string& fx, const std::string& name, const std::function<fm::Value(const fm::Value&)>& to);
+  void noteSpare(const std::string& id, const std::string& type, const fm::Value& was, const std::map<std::string, double>& now);
   void rebuild();
   bool onlyFlags(const std::vector<fm::Op>& ops);  // a change of Mute / Solo flags alone: taken over without rebuild()
   void readTempo();

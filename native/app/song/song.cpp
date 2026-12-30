@@ -1789,8 +1789,10 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
         }
         if (dev::isFxCopy(text(f.get("type")))) {  // a copy of an effect (song/copy_fx.cpp): what it learned or recorded
           f = fm::objWith(fm::objWith(f, fm::key("type"), Value::str("fcopy")), fm::key("p"), fm::objWith(p, fm::key("fc"), withFiles(p.get("fc"), "runs", "buf")));
+          f = fm::objWithout(f, fm::key("orig"));
           any = true;
         }
+        if (f.get("spare").isObj()) { f = fm::objWithout(f, fm::key("spare")); any = true; }
         o.push_back(f);
       }
       return any ? fm::objWith(at, fm::key(list), fm::makeArr(std::move(o))) : at;

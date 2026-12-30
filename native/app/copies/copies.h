@@ -81,6 +81,8 @@ struct FxPlan {
   std::string plug;          // a plug-in: its key
   std::vector<Dial> dials;   // chosen
   bool takes = false;        // the track recorded through it, a take for each step: exact, but only for what the track plays now
+  bool spare = false;        // a plug-in: the copy only goes along with the song, for where the plug-in is missing
+  std::map<std::string, double> at;  // a plug-in: where all its parameters stand, 0..1; filled in when it is made
   bool anyway = false;       // also when the copy turns out only roughly like the effect
   double secs = 0;           // of the track, for its takes
 };

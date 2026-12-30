@@ -46,7 +46,7 @@
     {"id": "mixcheck","kind": "work","icon": "check","name": "Mix check","sub": "levels, clashes"},
     {"id": "similar","kind": "work","icon": "ear","name": "Similar sounds","sub": "listens to samples","code": ["native/app/similar"]},
     {"id": "generate","kind": "work","icon": "piano","name": "Generate and Sing","sub": "ideas, hum to notes"},
-    {"id": "copies","kind": "work","icon": "rec","name": "Keep dials","sub": "copies of instruments","code": ["native/app/copies"]}
+    {"id": "copies","kind": "work","icon": "rec","name": "Keep dials","sub": "copies of instruments, effects","code": ["native/app/copies"]}
    ]
   },
   {

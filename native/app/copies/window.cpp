@@ -2,6 +2,7 @@
 // after the freeze, in how many steps each (a row of dots; drag it), other versions of the sound, and how large the copy gets.
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 #include "arrange/arrange.h"
 #include "copies/copies.h"
@@ -275,18 +276,44 @@ class CarrySheet : public Sheet {
           is = (has ? "Older than sound, " : "") + std::string("about ") + sizeText(b);
         }
       }
-      if (fWork && !fTodo.empty() && fTodo.back() == fNow) is = "Recording…";
+      if (busyNow() && !fTodo.empty() && fTodo.back() == fNow) is = "Recording…";
       r->add<Label>(is, 2, Label::Mut)->oneLine();
-      if (has && !fWork) r->add<ui::Button>("Remove", [this, id = S->tracks[(size_t)i].id] { if (song::Song* s = rest::songOf(fA)) if (s->dropSpare(s->trackIndex(id))) fA.arrangement()->edited(true); show(); });
+      if (has && !busyNow()) r->add<ui::Button>("Remove", [this, id = S->tracks[(size_t)i].id] { if (song::Song* s = rest::songOf(fA)) if (s->dropSpare(s->trackIndex(id))) fA.arrangement()->edited(true); show(); });
     }
-    if (!all) fRows->add<Label>("No track has a plug-in instrument", 2, Label::Mut);
-    fGo->setText(fWork ? "Stop" : fTodo.size() > 1 ? "Record " + std::to_string(fTodo.size()) + " copies" : "Record copy");
-    fGo->setEnabled(fWork || !fTodo.empty());
-    if (!fWork) fSay->setText(fTodo.empty() ? "" : "About " + sizeText(bytes));
+    for (int i = 0; S && i < (int)S->tracks.size(); ++i)
+      for (const song::Fx& x : S->tracks[(size_t)i].fx) {
+        const Value p = S->fxPlug(i, x.id);
+        if (!p.isObj() || S->tracks[(size_t)i].frozen) continue;
+        ++all;
+        const std::string id = S->tracks[(size_t)i].id + "/" + x.id;
+        View* r = fRows->add<View>();
+        r->row().alignItems(1).gap(8);
+        r->add<Label>(S->tracks[(size_t)i].name + " · " + std::string(p.get("name").str()), 2, Label::Ink)->oneLine().grow().shrink(1);
+        const bool has = S->hasFxSpare(i, x.id), old = S->fxSpareOld(i, x.id);
+        std::string why, is = S->isFxCopy(i, x.id) ? "Plays its copy" : has && !old ? "Has copy" : fRough.count(id) ? "Moves, its track is recorded" : "";
+        if (is.empty()) {
+          if (!canCopyFx(*S, i, x.id, &why)) is = has ? "Copy is older than sound" : why;
+          else if (fxDialsOf(*S, i, x.id).empty()) { if (dev::plugWanted) dev::plugWanted(std::string(p.get("key").str())); is = "Still being read"; }
+          else {
+            const double b = sizeOf(fxPlanFor(*S, i, x.id)).bytes;
+            bytes += b;
+            fTodo.push_back(id);
+            is = (has ? "Older than sound, " : "") + std::string("at most ") + sizeText(b);
+          }
+        }
+        if (busyNow() && id == fNow) is = "Learning…";
+        r->add<Label>(is, 2, Label::Mut)->oneLine();
+        if (has && !busyNow()) r->add<ui::Button>("Remove", [this, id = S->tracks[(size_t)i].id, fx = x.id] { if (song::Song* s = rest::songOf(fA)) if (s->dropFxSpare(s->trackIndex(id), fx)) fA.arrangement()->edited(true); show(); });
+      }
+    if (!all) fRows->add<Label>("No track has a plug-in", 2, Label::Mut);
+    fGo->setText(busyNow() ? "Stop" : fTodo.size() > 1 ? "Record " + std::to_string(fTodo.size()) + " copies" : "Record copy");
+    fGo->setEnabled(busyNow() || !fTodo.empty());
+    if (!busyNow()) fSay->setText(fTodo.empty() ? "" : "About " + sizeText(bytes));
     relayout();
   }
   void go() {
     if (fWork) { fStop = true; stop(fA, fWork); return; }
+    if (fFx) { fStop = true; stop(fA, fFx); return; }
     fStop = false;
     fDid.clear();
     next();
@@ -294,9 +321,10 @@ class CarrySheet : public Sheet {
   void next() {
     song::Song* S = rest::songOf(fA);
     int ti = -1;
-    for (const std::string& id : fTodo) if (std::find(fDid.begin(), fDid.end(), id) == fDid.end()) { ti = S ? S->trackIndex(id) : -1; fNow = id; break; }
+    for (const std::string& id : fTodo) if (std::find(fDid.begin(), fDid.end(), id) == fDid.end()) { ti = S ? S->trackIndex(id.substr(0, id.find('/'))) : -1; fNow = id; break; }
     if (ti < 0 || fStop) { fNow.clear(); show(); return; }
     fDid.push_back(fNow);
+    if (const size_t cut = fNow.find('/'); cut != std::string::npos) { effect(*S, ti, fNow.substr(cut + 1)); return; }
     Plan p = planFor(*S, ti, fA.frame().prefs.text("copies.size") == "full");
     p.spare = true;
     const std::string name = p.name;
@@ -311,8 +339,34 @@ class CarrySheet : public Sheet {
     show();
   }
 
+  void effect(song::Song& S, int ti, const std::string& fx) {
+    FxPlan p = fxPlanFor(S, ti, fx);
+    p.spare = true;
+    fFx = make(fA, p, [this, alive = fAlive, name = p.name, ap = &fA, id = fNow](std::string why) {
+      const bool rough = why.rfind("rough", 0) == 0;
+      if (rough) ap->ui().notify(name + " moves, so a copy would not be like it. Where it is missing, its track plays from its recording", 1);
+      else if (!why.empty() && why != "stopped") ap->ui().notify("Copy of " + name + " did not work: " + why, 3);
+      if (!*alive) return;
+      if (rough) fRough.insert(id);
+      fFx = nullptr;
+      next();
+    });
+    if (!busy()) fFx = nullptr;
+    show();
+    if (fFx) wakeAt(now() + .3);
+  }
+  void wake(double t) override {
+    Sheet::wake(t);
+    if (!fFx) return;
+    fSay->setText(std::to_string((int)std::lround(progress(*fFx) * 100)) + "%");
+    wakeAt(t + .5);
+  }
+  bool busyNow() const { return fWork || fFx; }
+
   AppCore& fA;
   std::shared_ptr<Work> fWork;
+  std::shared_ptr<FxWork> fFx;
+  std::set<std::string> fRough;  // an effect that moves: no copy of it is like it
   std::shared_ptr<bool> fAlive = std::make_shared<bool>(true);
   std::vector<std::string> fTodo, fDid;
   std::string fNow;

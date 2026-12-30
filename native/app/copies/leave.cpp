@@ -24,12 +24,21 @@ bool strict(const Value& plug) {  // makers whose licence says no to passing on 
   return false;
 }
 // tracks whose copy was made here: one that came from somebody else went along already
-std::vector<int> mine(const song::Song& S) {
-  std::vector<int> v;
-  for (int i = 0; i < (int)S.tracks.size(); ++i) if ((S.isCopy(i) || S.hasSpare(i)) && S.plugHere(i)) v.push_back(i);
+struct Part { int track; std::string fx; };  // fx "": its instrument
+std::vector<Part> mine(const song::Song& S) {
+  std::vector<Part> v;
+  for (int i = 0; i < (int)S.tracks.size(); ++i) {
+    if ((S.isCopy(i) || S.hasSpare(i)) && S.plugHere(i)) v.push_back({i, ""});
+    if (S.tracks[(size_t)i].frozen) continue;  // takes of the track are its own sound
+    for (const song::Fx& x : S.tracks[(size_t)i].fx) if ((S.isFxCopy(i, x.id) || S.hasFxSpare(i, x.id)) && S.fxPlugHere(i, x.id)) v.push_back({i, x.id});
+  }
   return v;
 }
-Value plugOf(const song::Song& S, int i) { const Value I = S.trackValue(i).get("inst"); return dev::songPlug(S.isCopy(i) ? I.get("orig") : I); }
+Value plugOf(const song::Song& S, const Part& at) {
+  if (!at.fx.empty()) return S.fxPlug(at.track, at.fx);
+  const int i = at.track;
+  const Value I = S.trackValue(i).get("inst"); return dev::songPlug(S.isCopy(i) ? I.get("orig") : I);
+}
 }  // namespace
 
 void leave(AppCore& app, std::function<void(bool go)> then) {
@@ -38,7 +47,7 @@ void leave(AppCore& app, std::function<void(bool go)> then) {
   const Value said = S->viewValue(kSaid);
   std::vector<std::string> names;
   bool no = false;
-  for (int i : mine(*S)) {
+  for (const Part& i : mine(*S)) {
     const Value p = plugOf(*S, i);
     const std::string n = text(p.get("name"));
     if (!said.get(n).isNull() || std::find(names.begin(), names.end(), n) != names.end()) continue;
@@ -63,10 +72,15 @@ void leave(AppCore& app, std::function<void(bool go)> then) {
       S->setViewValue(kSaid, v, false);
     } else {
       bool played = false;
-      for (int i : mine(*S)) {
+      for (const Part& i : mine(*S)) {
         if (std::find(names.begin(), names.end(), text(plugOf(*S, i).get("name"))) == names.end()) continue;
-        if (S->isCopy(i)) played = unfreeze(*ap, i) || played;
-        S->dropSpare(i);
+        if (i.fx.empty()) {
+          if (S->isCopy(i.track)) played = unfreeze(*ap, i.track) || played;
+          S->dropSpare(i.track);
+        } else {
+          if (S->isFxCopy(i.track, i.fx)) played = realFxBack(*ap, i.track, i.fx) || played;
+          S->dropFxSpare(i.track, i.fx);
+        }
       }
       ap->arrangement()->edited(true);
       if (played) {  // the plug-ins have to load and get their dials first

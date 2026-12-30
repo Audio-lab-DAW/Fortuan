@@ -553,6 +553,8 @@ void follow(AppCore& app) {
   Song* S = rest::songOf(app);
   if (!S || gBusy) return;  // while one is recorded its plug-in is turned for it
   for (int i = 0; i < (int)S->tracks.size(); ++i) {
+    for (const song::Fx& x : S->tracks[(size_t)i].fx)
+      if (S->hasFxSpare(i, x.id)) if (const dev::PlugFace* f = dev::plugFace(text(S->fxPlug(i, x.id).get("key"))); f && f->def) S->followFxSpare(i, x.id, f->v);
     if (!S->hasSpare(i)) continue;
     const Value p = dev::songPlug(S->trackValue(i).get("inst"));
     if (const dev::PlugFace* f = p.isObj() ? dev::plugFace(text(p.get("key"))) : nullptr; f && f->def) S->followSpare(i, f->v);
@@ -573,6 +575,16 @@ std::string stepIn(AppCore& app, bool fresh) {
       if (S->spareOld(i) && S->standbyHas(S->tracks[(size_t)i].id)) continue;  // its recording is truer than an old copy
       const std::string n = text(dev::songPlug(I).get("name"));
       if (S->useSpare(i)) add(in, n);
+    }
+  }
+  for (int i = 0; i < (int)S->tracks.size(); ++i) {
+    std::vector<std::string> ids;  // (the list changes on the way)
+    for (const song::Fx& x : S->tracks[(size_t)i].fx) ids.push_back(x.id);
+    for (const std::string& id : ids) {
+      if (S->tracks[(size_t)i].frozen) break;
+      const std::string n = text(S->fxPlug(i, id).get("name"));
+      if (S->fxSpareIn(i, id)) { if (S->fxPlugHere(i, id) && realFxBack(app, i, id)) add(back, n); }
+      else if (fresh && S->hasFxSpare(i, id) && !S->fxPlugHere(i, id) && !(S->fxSpareOld(i, id) && S->standbyHas(S->tracks[(size_t)i].id)) && S->useFxSpare(i, id)) add(in, n);
     }
   }
   if (in.empty() && back.empty()) return "";

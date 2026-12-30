@@ -110,9 +110,12 @@ bool Song::dropSpare(int ti) {
 
 void Song::followSpare(int ti, const std::map<std::string, double>& now) {
   if (!hasSpare(ti) || now.empty()) return;
-  const Value S = trackValue(ti).get("inst").get("spare"), was = S.get("at");
+  const Value S = trackValue(ti).get("inst").get("spare");
+  noteSpare(tracks[(size_t)ti].id, std::string(S.get("preset").str()), S.get("at"), now);
+}
+void Song::noteSpare(const std::string& id, const std::string& type, const Value& was, const std::map<std::string, double>& now) {
   dev::CopyFace f;
-  if (!was.isObj() || !dev::readCopyType(std::string(S.get("preset").str()), f)) return;
+  if (!was.isObj() || !dev::readCopyType(type, f)) return;
   bool old = false;
   std::map<std::string, double> dials;
   for (const auto& [k, v] : now) {
@@ -125,7 +128,6 @@ void Song::followSpare(int ti, const std::map<std::string, double>& now) {
   b.set(fm::key("old"), Value::boolean(old));
   b.set(fm::key("at"), atValue(dials));
   const Value one = b.build(), V = fFile.view.get("spares");
-  const std::string id = tracks[(size_t)ti].id;
   if (fm::json::toText(V.get(id)) == fm::json::toText(one)) return;
   setViewValue("spares", fm::objWith(V.isObj() ? V : fm::emptyObj(), fm::key(id), one), false);
 }

@@ -17,6 +17,11 @@ using fm::Value;
 namespace {
 Value N(double d) { return Value::num(d); }
 Value with(const Value& o, const char* k, Value v) { return fm::objWith(o, fm::key(k), std::move(v)); }
+Value atValue(const std::map<std::string, double>& at) {
+  fm::ObjBuilder b;
+  for (const auto& [k, v] : at) b.set(fm::key(k), N(std::round(v * 1e4) / 1e4));
+  return b.build();
+}
 }  // namespace
 
 // the effect a copy was made of, with the dials as they stand on the copy; anything else as it is
@@ -32,11 +37,17 @@ Value realFx(const Value& f, Song::FxMoved* moved = nullptr) {
   }
   for (const dev::CopyDial& d : c.dials) {
     const Value v = P.get(d.k);
-    if (!v.isNum() || std::fabs(v.num() - d.def) <= 1e-6 * (d.hi - d.lo)) continue;  // not touched
+    const Value st = f.get("stands").get(d.k);  // where the plug-in itself stands: since the copy was made it was turned, too
+    if (!v.isNum() || std::fabs(v.num() - (st.isNum() ? d.lo + (d.hi - d.lo) * st.num() : d.def)) <= (st.isNum() ? 2e-4 : 1e-6) * (d.hi - d.lo)) continue;  // not touched
     if (plug.isObj()) { if (moved) moved->to.push_back({d.k, (v.num() - d.lo) / (d.hi - d.lo)}); }
     else o = with(o, "p", fm::objWith(o.get("p").isObj() ? o.get("p") : fm::emptyObj(), fm::key(d.k), v));
   }
   if (!f.get("on").isNull()) o = with(o, "on", f.get("on"));
+  if (plug.isObj() && f.get("at").isObj()) {  // a learned copy of a plug-in stays with it, for a computer without the plug-in
+    Value at = f.get("at");
+    for (const dev::CopyDial& d : c.dials) if (const Value v = P.get(d.k); v.isNum()) at = fm::objWith(at, fm::key(d.k), N((v.num() - d.lo) / (d.hi - d.lo)));
+    o = with(o, "spare", with(with(with(fm::emptyObj(), "type", f.get("type")), "p", P), "at", at));
+  }
   return o;
 }
 
@@ -85,18 +96,66 @@ std::string Song::fxCopyScene(int ti, const Value& fx, const std::string& wav, d
   return fm::json::toText(with(sc, "nodes", fm::makeArr(std::move(nodes))));
 }
 
-bool Song::keepFx(int ti, const std::string& fx, const std::string& type, const Value& p) {
+bool Song::editFx(int ti, const std::string& fx, const std::string& name, const std::function<Value(const Value&)>& to) {
   const int at = fxAt(ti, fx);
-  if (at < 0 || isFxCopy(ti, fx) || !p.isObj()) return false;
-  return editTracks({ti}, "Learned copy of effect", [&](Value& t) {
+  return at >= 0 && editTracks({ti}, name.c_str(), [&](Value& t) {
     std::vector<Value> F;
-    for (size_t i = 0; i < t.get("fx").size(); ++i) {
-      Value f = t.get("fx").at(i);
-      if ((int)i == at) f = with(with(with(f, "type", Value::str(type)), "p", p), "orig", f);
-      F.push_back(f);
-    }
+    for (size_t i = 0; i < t.get("fx").size(); ++i) F.push_back((int)i == at ? to(t.get("fx").at(i)) : t.get("fx").at(i));
     t = with(t, "fx", fm::makeArr(std::move(F)));
   });
+}
+
+bool Song::keepFx(int ti, const std::string& fx, const std::string& type, const Value& p, const std::map<std::string, double>& now, bool spare) {
+  const int i = fxAt(ti, fx);
+  if (i < 0 || isFxCopy(ti, fx) || !p.isObj()) return false;
+  if (spare) {
+    if (!editFx(ti, fx, "Copy for missing plug-in", [&](const Value& f) { return with(f, "spare", with(with(with(fm::emptyObj(), "type", Value::str(type)), "p", p), "at", atValue(now))); })) return false;
+    followFxSpare(ti, fx, now);
+    return true;
+  }
+  return editFx(ti, fx, "Learned copy of effect", [&](const Value& f) {
+    Value c = with(with(with(f, "type", Value::str(type)), "p", p), "orig", fm::objWithout(f, fm::key("spare")));
+    c = fm::objWithout(c, fm::key("spare"));
+    return now.empty() ? c : with(c, "at", atValue(now));
+  });
+}
+
+// ---- the learned copy that rests beside a plug-in effect, as an instrument's does (copy_track.cpp)
+bool Song::hasFxSpare(int ti, const std::string& fx) const {
+  const int i = fxAt(ti, fx);
+  return i >= 0 && trackValue(ti).get("fx").at((size_t)i).get("spare").isObj();
+}
+bool Song::dropFxSpare(int ti, const std::string& fx) {
+  return hasFxSpare(ti, fx) && editFx(ti, fx, "Remove copy", [](const Value& f) { return fm::objWithout(f, fm::key("spare")); });
+}
+void Song::followFxSpare(int ti, const std::string& fx, const std::map<std::string, double>& now) {
+  if (!hasFxSpare(ti, fx) || now.empty()) return;
+  const Value S = trackValue(ti).get("fx").at((size_t)fxAt(ti, fx)).get("spare");
+  noteSpare(tracks[(size_t)ti].id + "/" + fx, std::string(S.get("type").str()), S.get("at"), now);
+}
+bool Song::fxSpareOld(int ti, const std::string& fx) const { return hasFxSpare(ti, fx) && fm::scene::truthy(fFile.view.get("spares").get(tracks[(size_t)ti].id + "/" + fx).get("old")); }
+bool Song::useFxSpare(int ti, const std::string& fx) {
+  if (!hasFxSpare(ti, fx) || tracks[(size_t)ti].frozen) return false;
+  const Value at = fFile.view.get("spares").get(tracks[(size_t)ti].id + "/" + fx).get("at");
+  dev::CopyFace c;
+  if (!dev::readCopyType(std::string(trackValue(ti).get("fx").at((size_t)fxAt(ti, fx)).get("spare").get("type").str()), c)) return false;
+  return editFx(ti, fx, "Copy plays for missing plug-in", [&](const Value& f) {
+    const Value S = f.get("spare"), o = fm::objWithout(f, fm::key("spare"));
+    Value p = S.get("p");
+    for (const dev::CopyDial& d : c.dials) if (const Value v = at.get(d.k); v.isNum()) p = fm::objWith(p, fm::key(d.k), N(d.lo + (d.hi - d.lo) * std::clamp(v.num(), 0., 1.)));
+    return with(with(with(with(with(o, "type", S.get("type")), "p", p), "orig", o), "at", S.get("at")), "stands", at.isObj() ? at : fm::emptyObj());
+  });
+}
+bool Song::fxSpareIn(int ti, const std::string& fx) const { return isFxCopy(ti, fx) && trackValue(ti).get("fx").at((size_t)fxAt(ti, fx)).get("stands").isObj(); }
+Value Song::fxPlug(int ti, const std::string& fx) const {
+  const int i = fxAt(ti, fx);
+  if (i < 0) return {};
+  const Value f = trackValue(ti).get("fx").at((size_t)i);
+  return dev::songPlug(isFxCopy(ti, fx) ? f.get("orig") : f);
+}
+bool Song::fxPlugHere(int ti, const std::string& fx) const {
+  const Value p = fxPlug(ti, fx);
+  return p.isObj() && (!plugPlace || plugPlace(std::string(p.get("path").str()), std::string(p.get("uid").str()), std::string(p.get("name").str())).here);
 }
 
 bool Song::keepFxTakes(int ti, const std::string& fx, const std::string& type, const Value& p, const std::string& buf, double gainDb) {
@@ -119,11 +178,7 @@ bool Song::dropFxCopy(int ti, const std::string& fx, FxMoved* moved) {
   if (at < 0 || !isFxCopy(ti, fx) || tracks[(size_t)ti].frozen) return false;
   const Value real = realFx(trackValue(ti).get("fx").at((size_t)at), moved);
   if (dev::isFxCopy(real.get("type").str())) return false;
-  return editTracks({ti}, "Real effect back", [&](Value& t) {
-    std::vector<Value> F;
-    for (size_t i = 0; i < t.get("fx").size(); ++i) F.push_back((int)i == at ? real : t.get("fx").at(i));
-    t = with(t, "fx", fm::makeArr(std::move(F)));
-  });
+  return editFx(ti, fx, "Real effect back", [&](const Value&) { return real; });
 }
 
 std::vector<Song::FxMoved> Song::takesMoved(int ti) const {

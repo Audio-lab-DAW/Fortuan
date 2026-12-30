@@ -1,6 +1,7 @@
 // Copies of effects that still turn (docs/native-ui/changeable-copies.md) in the whole app with 421Thalamus' own sound: a learned
 // copy of an echo, a drive and an EQ against the real ones, before and after a dial is turned; one that moves is refused and recorded
 // instead; saving, unfreezing, the way back. --only TYPE: one effect, --dial KEY: the dial to keep, --any: whatever comes of it, with numbers.
+// --plug NAME [--folder DIR]: an installed plug-in effect instead, both kinds, with numbers.
 #ifdef __APPLE__
 #include <CoreFoundation/CoreFoundation.h>
 #endif
@@ -195,7 +196,8 @@ void dial(App& a, const std::string& key, double v) {
 }
 std::string openWith(App& a, const std::string& fx) {
   song::Song s; Value v; std::string err;
-  const std::string file = a.out + "/fx.421";
+  static int no = 0;  // a song that is open already is not opened again
+  const std::string file = a.out + "/fx" + std::to_string(++no) + ".421";
   if (!fm::json::read(songText(fx), v, err) || !s.openValue(v, "Fx") || !s.save(file, err) || !a.app->openSong(file)) return "no song " + err;
   a.app->showArrangement(true); a.app->showDevices(true); a.settle(.4);
   return "";
@@ -209,16 +211,129 @@ std::string make(App& a, const copies::FxPlan& p, double* off = nullptr) {
   std::printf("     %s: %.1f s, %s, off %.1f dB\n", p.name.c_str(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), why.empty() ? "made" : why.c_str(), copies::offOf(*w));
   return why;
 }
+#ifdef FN_ENGINE
+// --plug NAME [--folder DIR]: an installed plug-in effect, learned and as versions of the track, its first dial (or --dial LABEL) kept
+void plugFxCarry(App& a, const plug::Found& f);
+void plugFx(App& a, const std::string& name, const std::string& folder, const std::string& label) {
+  plug::PluginHost& H = a.app->plugins();
+  plug::Found f;
+  bool done = false;
+  H.scan([&](const std::string&) { done = true; }, folder.empty() ? std::vector<std::string>{} : std::vector<std::string>{folder});
+  a.until([&] { return done && !H.scanning(); }, 600);
+  for (const plug::Found& x : H.list().plugins) if (!x.inst && x.name.find(name) != std::string::npos && f.name.empty()) f = x;
+  check(!f.name.empty(), name + " is installed");
+  if (f.name.empty()) { for (const plug::Found& x : H.list().plugins) if (!x.inst) std::printf("     %s\n", x.name.c_str()); return; }
+  if (std::getenv("COPY_CARRY")) { plugFxCarry(a, f); return; }
+  for (const bool takes : {false, true}) {
+    const std::string key = takes ? "kfx2" : "kfx1";
+    fm::ObjBuilder p, e;
+    p.set(fm::key("name"), Value::str(f.name)); p.set(fm::key("key"), Value::str(key)); p.set(fm::key("path"), Value::str(f.path)); p.set(fm::key("uid"), Value::str(f.uid));
+    e.set(fm::key("id"), Value::str("e")); e.set(fm::key("type"), Value::str("vst3")); e.set(fm::key("on"), Value::boolean(true)); e.set(fm::key("p"), p.build());
+    check(openWith(a, fm::json::toText(e.build())).empty(), f.name + (takes ? ", versions of the track" : ", learned"));
+    song::Song& S = *a.song();
+    if (dev::plugWanted) dev::plugWanted(key);
+    check(a.until([&] { const dev::PlugFace* q = dev::plugFace(key); return q && q->def && !q->v.empty() && !a.app->arrangement()->engine().loading(); }, 120), "it loads and tells its dials");
+    a.settle(.5);
+    const auto all = copies::fxDialsOf(S, 0, "e");
+    std::printf("     it has:");
+    for (auto& d : all) std::printf(" %s (%.2f) |", d.d.label.c_str(), d.d.def);
+    std::printf("\n");
+    copies::FxPlan pl = copies::fxPlanFor(S, 0, "e");
+    if (!label.empty()) { pl.dials.clear(); for (auto& d : all) if (d.d.label == label) pl.dials = {d}; }
+    check(pl.dials.size() == 1, "one dial is kept");
+    if (pl.dials.size() != 1) return;
+    pl.takes = takes;
+    pl.anyway = true;
+    const copies::Dial d = pl.dials[0];
+    heard(a);
+    const files::Pcm real = heard(a);
+    const double twice = apart(real, heard(a));
+    if (make(a, pl) != "") { check(false, "a copy is made"); continue; }
+    check(S.isFxCopy(0, "e"), "the copy stands there");
+    std::printf("     the plug-in twice: %.1f dB, the copy: %.1f dB\n", twice, apart(real, heard(a)));
+    a.png(std::string("plug-") + (takes ? "takes.png" : "learned.png"));
+    const double x = d.place(d.d.def) < .5 ? .75 : .25;
+    dial(a, d.d.k, d.value(x));
+    const files::Pcm copied = heard(a);
+    check(takes ? cmds::unfreezeTracks(*a.app, {0}) : copies::realFxBack(*a.app, 0, "e"), "the plug-in comes back");
+    a.until([&] { const dev::PlugFace* q = dev::plugFace(key); return q && q->v.count(d.d.k) && std::fabs(q->v.at(d.d.k) - x) < .01; }, 20);
+    const dev::PlugFace* q = dev::plugFace(key);
+    check(q && q->v.count(d.d.k) && std::fabs(q->v.at(d.d.k) - x) < .01, "with " + d.d.label + " as it was left on the copy");
+    heard(a);
+    const files::Pcm turned = heard(a);
+    std::printf("     turned to a step: %.1f dB (without turning %.1f)\n", apart(turned, copied), apart(turned, real));
+  }
+}
+// the copy that rests beside a plug-in effect: it goes along with the song, plays where the plug-in is missing, makes room when it is back
+void plugFxCarry(App& a, const plug::Found& f) {
+  fm::ObjBuilder p, e;
+  p.set(fm::key("name"), Value::str(f.name)); p.set(fm::key("key"), Value::str("kfx3")); p.set(fm::key("path"), Value::str(f.path)); p.set(fm::key("uid"), Value::str(f.uid));
+  e.set(fm::key("id"), Value::str("e")); e.set(fm::key("type"), Value::str("vst3")); e.set(fm::key("on"), Value::boolean(true)); e.set(fm::key("p"), p.build());
+  check(openWith(a, fm::json::toText(e.build())).empty(), f.name + ", for where it is missing");
+  if (dev::plugWanted) dev::plugWanted("kfx3");
+  check(a.until([&] { const dev::PlugFace* q = dev::plugFace("kfx3"); return q && q->def && !q->v.empty() && !a.app->arrangement()->engine().loading(); }, 60), "it loads and tells its dials");
+  a.settle(.5);
+  song::Song& S = *a.song();
+  heard(a);
+  const files::Pcm real = heard(a);
+  const auto dials = copies::fxPlanFor(S, 0, "e").dials;
+  copies::openAll(*a.app);
+  a.settle(.5);
+  a.png("carry.png");
+  check(a.pick("Record copy") && a.until([&] { return copies::busy(); }, 20) && a.until([&] { return !copies::busy(); }, 300), "its copy is learned in the window");
+  a.settle(.5);
+  a.png("carried.png");
+  check(S.hasFxSpare(0, "e") && !S.isFxCopy(0, "e") && !S.fxSpareOld(0, "e"), "it rests beside the plug-in, which plays on");
+  if (!S.hasFxSpare(0, "e") || dials.empty()) return;
+  heard(a);
+  check(apart(real, heard(a)) < -60, "with its sound as before");
+  const std::string k = dials[0].d.k;
+  dev::turnPlug("kfx3", k, .5);
+  a.settle(.5);
+  std::string err, now;
+  a.app->plugins().state("kfx3", [&](std::string st) { now = std::move(st); });
+  a.until([&] { return !now.empty(); });
+  S.setPlugState("kfx3", now, true);
+  copies::follow(*a.app);
+  check(!S.fxSpareOld(0, "e"), "a kept dial that is turned leaves the copy good");
+  heard(a);
+  const files::Pcm half = heard(a);
+  check(S.save(a.out + "/carry.421", err), "the song saves " + err);
+  const auto place = song::Song::plugPlace;
+  song::Song::plugPlace = [](const std::string&, const std::string&, const std::string&) { song::PlugPlace x; x.here = false; return x; };  // a computer without it
+  fs::copy_file(a.out + "/carry.421", a.out + "/away.421", fs::copy_options::overwrite_existing);
+  check(a.app->openSong(a.out + "/away.421") && a.until([&] { return a.song()->isFxCopy(0, "e"); }, 20), "where it is missing, the copy plays by itself");
+  song::Song& O = *a.song();
+  if (!O.isFxCopy(0, "e")) return;
+  check(std::fabs(O.trackValue(0).get("fx").at(1).get("p").get(k).num() - 50) < .1, "with the dial as it was left");
+  std::printf("     it lies %.1f dB under the plug-in there\n", apart(half, heard(a)));
+  a.png("missing.png");
+  dial(a, k, 25);
+  check(O.save("", err), "it is saved there " + err);
+  song::Song::plugPlace = place;
+  fs::copy_file(a.out + "/away.421", a.out + "/home.421", fs::copy_options::overwrite_existing);
+  check(a.app->openSong(a.out + "/home.421") && a.until([&] { return !a.song()->isFxCopy(0, "e"); }, 20), "back where the plug-in is, it takes over");
+  const bool turned = a.until([&] { const dev::PlugFace* q = dev::plugFace("kfx3"); return q && q->v.count(k) && std::fabs(q->v.at(k) - .25) < .01; }, 30);
+  check(turned && a.song()->hasFxSpare(0, "e"), "with the dial as it was turned there, the copy beside it again");
+  bool went = false, gone = false;
+  copies::leave(*a.app, [&](bool go) { gone = true; went = go; });
+  a.settle(.4);
+  a.png("leave.png");
+  check(!gone && a.pick("Without copies") && gone && went && !a.song()->hasFxSpare(0, "e"), "before the song goes to somebody else it asks, and takes the copy out");
+}
+#endif
 }  // namespace
 
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
-  std::string out = "fx-copies-out", only, dialKey, err;
+  std::string out = "fx-copies-out", only, dialKey, plugIn, folder, err;
   bool any = false;
   for (int i = 1; i < argc; ++i) {
     if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
     else if (std::string(argv[i]) == "--only" && i + 1 < argc) only = argv[++i];
     else if (std::string(argv[i]) == "--any") any = true;
+    else if (std::string(argv[i]) == "--plug" && i + 1 < argc) plugIn = argv[++i];
+    else if (std::string(argv[i]) == "--folder" && i + 1 < argc) folder = argv[++i];
     else if (std::string(argv[i]) == "--dial" && i + 1 < argc) dialKey = argv[++i];
   }
 #ifdef FN_ENGINE
@@ -237,6 +352,7 @@ int main(int argc, char** argv) {
   else if (!only.empty() && only != "none") cases = {{only, "{}", dialKey, 60, 0, 0}};
   if (only == "none") cases.clear();  // only the one that moves
 #ifdef FN_ENGINE
+  if (!plugIn.empty()) { plugFx(a, plugIn, folder, dialKey); cases.clear(); only = "-"; }
   for (const Case& c : cases) {
     check(openWith(a, "{\"id\":\"e\",\"type\":\"" + c.type + "\",\"on\":true,\"p\":" + c.p + "}").empty(), c.type + " opens");
     song::Song& S = *a.song();

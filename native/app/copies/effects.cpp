@@ -345,7 +345,7 @@ void place(AppCore& app, const W& w, fm::ObjBuilder c) {
   for (const Dial& d : w->p.dials) { f.dials.push_back(d.d); P.set(fm::key(d.d.k), Value::num(d.d.def)); }
   P.set(fm::key("fc"), c.build());
   part::plugState(app, w->p.plug, w->state);
-  const bool ok = w->p.takes ? S->keepFxTakes(ti, w->p.fx, dev::copyType(f), P.build(), w->bufs[0], 20 * std::log10(w->gains[0])) : S->keepFx(ti, w->p.fx, dev::copyType(f), P.build());
+  const bool ok = w->p.takes ? S->keepFxTakes(ti, w->p.fx, dev::copyType(f), P.build(), w->bufs[0], 20 * std::log10(w->gains[0])) : S->keepFx(ti, w->p.fx, dev::copyType(f), P.build(), w->p.at, w->p.spare);
   if (!ok) { finish(app, w, "the track could not be changed"); return; }
   app.arrangement()->edited(true);
   finish(app, w, "");
@@ -577,6 +577,7 @@ std::shared_ptr<FxWork> make(AppCore& app, FxPlan p, std::function<void(std::str
     else dry(a, w);
   };
   if (w->p.plug.empty()) { go(app); return w; }
+  if (const dev::PlugFace* f = dev::plugFace(w->p.plug)) w->p.at = f->v;
   AppCore* ap = &app;
   app.plugins().state(w->p.plug, [ap, w, go](std::string st) {
     if (w->ended) return;
