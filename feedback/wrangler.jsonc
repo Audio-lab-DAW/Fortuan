@@ -9,5 +9,5 @@
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "4210", "simple": { "limit": 10, "period": 60 } }],
   // Every night: forget old contact details, pictures and crash reports.
   "triggers": { "crons": ["17 3 * * *"] }
-  // Secret to set once: OWNER_KEY (wrangler secret put OWNER_KEY)
+  // Secrets to set once (wrangler secret put NAME): OWNER_KEY, and WATCH_KEY, which only reads crash reports (docs/bugs/README.md)
 }
