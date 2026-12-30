@@ -59,7 +59,7 @@ class KeepSheet : public Sheet {
       View* u = body->add<View>();
       u->row().alignItems(1).gap(6);
       fNow = u->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Freeze track", [this] { fP.spare = false; show(); });
-      fNow->tip = "Track plays the copy from now on";
+      fNow->tip = "Track plays copy from now on";
       fRest = u->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Only where " + fP.name + " is missing", [this] { fP.spare = true; show(); });
       fRest->tip = "The copy goes along with the song and plays on a computer without this plug-in";
     }

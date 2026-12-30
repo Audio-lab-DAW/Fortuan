@@ -11,7 +11,7 @@ namespace fn::dev {
 using namespace pic;
 
 namespace {
-constexpr SkColor kGround = 0xff101319;
+constexpr SkColor kGround = 0xff101319;  // colour: the ground of every device picture
 constexpr SkColor kSounds[5] = {0xff8a93a6, 0xff63c5e6, 0xfff08a50, 0xff8fd17a, 0xffc792ea};  // colour: one for each sound, the same picture in every theme
 using Shares = std::array<double, 5>;  // how much of each sound, together 1
 

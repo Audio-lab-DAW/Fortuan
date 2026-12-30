@@ -48,6 +48,7 @@ using fm::Value;
 
 namespace {
 int gFails = 0, gChecks = 0;
+double gRate = 48000;  // --rate: what is heard and compared; copies are always learned at 48 kHz
 std::string gTheme;
 void check(bool ok, const std::string& what) {
   ++gChecks;
@@ -169,7 +170,8 @@ files::Pcm heard(App& a) {
   song::Engine::BounceJob j;
   const std::string out = a.out + "/heard.wav";
   song::Song& S = *a.song();
-  j.scene = S.trackRenderScene(0, song::Song::Render::Post, false, 48000);
+  j.scene = S.trackRenderScene(0, song::Song::Render::Post, false, gRate);
+  j.rate = gRate;
   j.autoList = cmds::recordingAuto(S, 0, true);
   j.to = 8; j.tail = 2; j.out = out; j.seed = 1;
   bool done = false, good = false; std::string why;
@@ -332,6 +334,7 @@ int main(int argc, char** argv) {
     if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
     else if (std::string(argv[i]) == "--only" && i + 1 < argc) only = argv[++i];
     else if (std::string(argv[i]) == "--any") any = true;
+    else if (std::string(argv[i]) == "--rate" && i + 1 < argc) gRate = std::atof(argv[++i]);
     else if (std::string(argv[i]) == "--plug" && i + 1 < argc) plugIn = argv[++i];
     else if (std::string(argv[i]) == "--folder" && i + 1 < argc) folder = argv[++i];
     else if (std::string(argv[i]) == "--dial" && i + 1 < argc) dialKey = argv[++i];
