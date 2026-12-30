@@ -274,7 +274,7 @@ void installA(AppCore& app, Reg& C) {
     ap->ui().notify(on ? "MPE input is on: every finger bends, presses and slides its own note" : "MPE input is off", 0);
   }, [pp] { return pp->get("midi.mpe").str("auto") != "off"; });
   tog("view.midiio", "MIDI In / Out display on or off", "View", "midi in out activity display", "view.midiio", true,
-      "MIDI In / Out display is on: two lights in the transport bar while a MIDI device is on", "MIDI In / Out display is off");
+      "MIDI In / Out display is on: two arrows in the transport bar while a MIDI device is on", "MIDI In / Out display is off");
   tog("rec.midiTakes", "Loop recording of notes: take lanes or one take", "Edit", "takes loop overdub comp", "midi.takesOverdub", false,
       "Loop recording of notes: every pass goes into one take (overdub)", "Loop recording of notes: every pass becomes its own take lane");
   // core/app_settings.cpp tells the engine

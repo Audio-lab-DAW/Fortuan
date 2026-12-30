@@ -7,6 +7,7 @@
 //   - the Map under it: map_panel.h
 // Look only: every control runs what the native app already does. Drawing rules (docs/perf/cpu-rules.md): no timers.
 #pragma once
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -237,13 +238,15 @@ class ArrClock : public View {
   SkRect strip() const;
 };
 
-// the native CPU meter (Ilja, 22 Dec: no box, floating text): CPU and one number, refreshed at most once a second by the app
+// the native CPU meter (Ilja, 30 Dec): its last seconds as a wave, CPU and one number under it; a new reading at most once a second
 class CpuMeter : public Button {
  public:
   static constexpr float kW = 62;
   CpuMeter() : Button("") { width(kW); height(28); fLabel->setHidden(true); }
   void set(double pct) { int v = (int)std::lround(pct); if (v != fV) { fV = v; invalidate(); } }
   int value() const { return fV; }  // -1 = nothing to measure
+  static constexpr int kPast = 27;  // readings in its wave, one a second, two points apart
+  int past(int ago) const { return ago < fCount ? fPast[(size_t)((fNext + kPast - 1 - ago) % kPast)] : -1; }  // 0 = the newest
   // the engine's load, 0..100 (-1 = none); asked at most once a second: while frames are drawn and a few seconds after Stop
   std::function<double()> read;
   void sample(bool playing);
@@ -255,11 +258,14 @@ class CpuMeter : public Button {
   std::string describe() const override { return "CPU " + (fV < 0 ? std::string("-") : std::to_string(fV) + "%"); }
 
  private:
+  void keep();
+  std::array<int, kPast> fPast{};
+  int fNext = 0, fCount = 0;
   int fV = -1, fLeft = 0;
   double fAt = -1;
 };
 
-// MIDI In / Out Display (Settings > Record and MIDI): two small words with a light each. In: a message came from a keyboard or
+// MIDI In / Out Display (Settings > Record and MIDI): an arrow down for in and one up for out, and MIDI under them. In: a message came from a keyboard or
 // controller. Out: one went to a control surface, or the MIDI clock runs. Drawn again only when a light goes on or off.
 class MidiLights : public Button {
  public:

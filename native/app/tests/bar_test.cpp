@@ -538,6 +538,38 @@ int main(int argc, char** argv) {
   A->cpuMeter()->read = [] { return 37.0; };
   A->cpuMeter()->set(37);
   bar("bar-cpu");
+  {  // the CPU's last seconds as a wave, and the MIDI arrows (Ilja's picks, 30 Dec 2026)
+    auto* cpu = A->cpuMeter();
+    int n = 0;
+    cpu->read = [&] { ++n; return 38.0 + 24 * std::sin(n * 0.55) + 8 * std::sin(n * 1.9); };
+    A->play(0);
+    r.frames(12 * 60);
+    check(n >= 8 && cpu->past(0) == cpu->value() && cpu->past(5) >= 0 && cpu->past(5) != cpu->past(0), "CPU: the last seconds are kept, " + std::to_string(n) + " readings in 12 s");
+    r.frames(18 * 60);
+    check(cpu->past(ui::CpuMeter::kPast - 1) >= 0 && cpu->past(ui::CpuMeter::kPast) == -1, "CPU: its wave is full after half a minute and grows no longer");
+    A->setPref("view.midiio", "1");
+    auto* midi = A->midiLights();
+    midi->setHidden(false);
+    r.frames(3);
+    midi->light(false);
+    r.frames(1);
+    check(midi->lit(false) && !midi->lit(true), "MIDI: notes coming in light the first arrow only");
+    const SkRect both = cpu->winRect().makeOutset(60, 4);
+    r.away();
+    r.png(out + "/cpu-wave.png", both);
+    bar("bar-cpu-wave");
+    cpu->read = [] { return 91.0; };
+    r.frames(80);
+    r.png(out + "/cpu-high.png", both);
+    A->stop();
+    r.frames(10 * 60);
+    check(r.frames(60) == 0, "CPU: standing still it draws nothing");
+    midi->setHidden(true);
+    cpu->read = [] { return 37.0; };
+    cpu->set(37);
+    A->play(64);
+    r.frames(60);
+  }
   A->setLatency(1);
   bar("bar-latency");
   A->setLatency(0);

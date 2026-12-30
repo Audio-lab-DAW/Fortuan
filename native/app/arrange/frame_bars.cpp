@@ -26,6 +26,7 @@
 #include "arrange/bar_parts.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
 #include "include/utils/SkParsePath.h"
@@ -1178,19 +1179,44 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   }
 }
 
-// no box: the word and the number float on the bar, over a thin line as long as the load (Ilja's pick, 28 Dec 2026)
+// How busy it was in the last half minute, as a small wave, with the word and the number under it (Ilja's pick, 30 Dec 2026)
 void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const bool hot = hovered(), flat = x.th.flat;
   const SkColor quiet = flat ? (hot ? x.th.lab : x.th.mut) : pageC(hot ? 0xffc9ccd4 : 0xff8a8f9c);
-  const SkColor col = fV < 0 ? quiet : fV >= 85 ? (flat ? x.th.over : pageC(0xffff6b6b)) : fV >= 60 ? (flat ? x.th.warn : pageC(0xfff5c84c)) : flat ? (hot ? x.th.ink : x.th.lab) : pageC(hot ? 0xffffffff : 0xffdcdee6);
+  const bool over = fV >= 85, warn = !over && fV >= 60;
+  const SkColor alarm = over ? (flat ? x.th.over : pageC(0xffff6b6b)) : (flat ? x.th.warn : pageC(0xfff5c84c));
+  const SkColor col = fV < 0 ? quiet : over || warn ? alarm : flat ? (hot ? x.th.ink : x.th.lab) : pageC(hot ? 0xffffffff : 0xffdcdee6);
+  const SkRect box = SkRect::MakeLTRB(2, 0, b.right() - 2, 28);
+  const float r = ctlCorner(4), foot = 17, high = 14;
+  if (flat) c->drawRRect(SkRRect::MakeRectXY(box, r, r), fillP(shaded(x.th.screen ? x.th.screen->well : x.th.well)));
+  else drawLcd(c, box);
+  if (fCount > 1) {
+    const float x1 = box.right() - 3;
+    auto y = [&](int ago) { return foot - std::max(0.75f, high * (float)std::clamp(past(ago), 0, 100) / 100); };
+    SkPathBuilder p;
+    p.moveTo(x1, foot);
+    for (int i = 0; i < fCount; ++i) p.lineTo(x1 - 2.f * (float)i, y(i));
+    p.lineTo(x1 - 2.f * (float)(fCount - 1), foot);
+    p.close();
+    SkPaint q = fillP(over || warn ? alarm : flat ? x.th.mut : quiet);
+    q.setAntiAlias(true);
+    c->drawPath(p.detach(), q);
+  }
   const std::string v = fV < 0 ? "\u2013" : std::to_string(fV) + "%";  // – = no sound engine to measure
-  const SkFont lab = x.text.inter(flat ? 400 : 500, 11), num = x.text.inter(flat ? 400 : 600, 11);
-  const float l = 3, w = b.width() - 6, y = 17;
-  utf8::draw(c, "CPU", l, y, lab, fillP(quiet));
-  utf8::draw(c, v, l + w - utf8::width(num, v), y, num, fillP(col));
-  c->drawRect(SkRect::MakeXYWH(l, 21, w, 1.5f), fillP(flat ? shaded(x.th.line) : pageC(SkColorSetARGB(40, 255, 255, 255))));
-  if (fV > 0) c->drawRect(SkRect::MakeXYWH(l, 21, w * std::min(fV, 100) / 100, 1.5f), fillP(col));
+  const SkFont f = x.text.inter(600, 8.25f);  // capitals exactly 6 pixels high, like every word on the bar
+  const float gap = 3, w = utf8::width(f, "CPU") + gap + utf8::width(f, v), at = std::round(box.centerX() - w / 2);
+  utf8::draw(c, "CPU", at, 25, f, fillP(flat ? x.th.lab : quiet));
+  utf8::draw(c, v, at + utf8::width(f, "CPU") + gap, 25, f, fillP(col));
+}
+
+// one more reading at the right end of the wave; without a sound engine it stands still
+void CpuMeter::keep() {
+  if (fV < 0) return;
+  fPast[(size_t)fNext] = fV;
+  fNext = (fNext + 1) % kPast;
+  fCount = std::min(fCount + 1, kPast);
+  invalidate();
 }
 
 void MidiLights::light(bool out) {
@@ -1213,16 +1239,25 @@ void MidiLights::wake(double now) {
   if (due > 0) wakeAt(due);
 }
 
+// Two small arrows, down = notes coming in, up = notes going out, with the word under them (Ilja's pick, 30 Dec 2026)
 void MidiLights::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const bool flat = x.th.flat, hot = hovered();
   const SkColor quiet = flat ? (hot ? x.th.lab : x.th.mut) : pageC(hot ? 0xffc9ccd4 : 0xff8a8f9c);
-  const SkFont f = x.text.inter(flat ? 400 : 500, 10);
+  const float mid = std::round(b.centerX()), y = 8.5f;
   for (int i = 0; i < 2; ++i) {
-    const float y = b.centerY() + (i ? 6.5f : -6.5f);
-    utf8::draw(c, i ? "Out" : "In", 6, y + 3.5f, f, fillP(fOn[i] ? (flat ? x.th.ink : pageC(0xffffffff)) : quiet));
-    c->drawCircle(b.right() - 8, y, 2.6f, fillP(fOn[i] ? pageC(0xff3ecf8e) : withAlpha(quiet, 0.35f)));
+    const float cx = mid + (i ? 7.f : -7.f), d = i ? 1.f : -1.f;
+    SkPathBuilder p;
+    p.moveTo(cx - 4, y + d * 3);
+    p.lineTo(cx + 4, y + d * 3);
+    p.lineTo(cx, y - d * 3.5f);
+    p.close();
+    SkPaint q = fillP(fOn[i] ? pageC(0xff3ecf8e) : withAlpha(quiet, 0.45f));
+    q.setAntiAlias(true);
+    c->drawPath(p.detach(), q);
   }
+  const SkFont f = x.text.inter(600, 8.25f);
+  utf8::draw(c, "MIDI", std::round(mid - utf8::width(f, "MIDI") / 2), 25, f, fillP(quiet));
 }
 
 void LinkSign::show(int others, bool waits) {
@@ -1252,6 +1287,7 @@ void CpuMeter::sample(bool playing) {
   if (!read || !window() || (fAt >= 0 && window()->now() - fAt < 0.95)) return;
   fAt = window()->now();
   set(read());
+  keep();
   const bool more = falls && falls();
   fLeft = playing ? (more ? 15 : 3) : std::max(0, fLeft - 1);  // after Stop: a few more readings, then the window rests again
   if (!more) fLeft = std::min(fLeft, 3);
