@@ -113,8 +113,8 @@ class ThalEngine : public Engine {
   }
   void setOutput(const std::string& uid, double rate, int buffer, std::function<void(bool, std::string)> done) override {
     outputUid = uid; outputRate = rate; outputBuffer = buffer;
-    post([this, uid, rate, buffer, done = std::move(done)] {
-      fUid = uid; fRate = rate; fBuffer = buffer;
+    post([this, uid, rate, buffer, up = outputUpsample, filter = outputUpsampleFilter, done = std::move(done)] {
+      fUid = uid; fRate = rate; fBuffer = buffer; fUp = up; fUpFilter = filter;
       fCardError.clear();
       std::string o;
       if (fOpen) o = openChosen();  // else the first load opens it
@@ -607,17 +607,20 @@ class ThalEngine : public Engine {
       const bool same = p.devs.size() == t.devs.size();
       TrackLoad& l = got[t.id];
       l.frozen = t.frozen;
+      l.step = 1000.0 * c.quantum / c.rate;
       const uint64_t frames = t.frames >= p.frames ? t.frames - p.frames : 0;
       if (!frames) continue;
       any = true;
       auto pct = [&](uint64_t a, uint64_t b) { return a > b ? (double)(a - b) / 1e7 / ((double)frames / c.rate) : 0.0; };
       l.inst = t.inst ? pct(t.instNs, p.instNs) : 0;
       l.rest = pct(t.restNs, p.restNs) + (t.inst ? 0 : pct(t.instNs, p.instNs));
+      l.instTop = t.inst ? (double)t.instTopNs / 1e6 : 0;
       l.pct = l.inst + l.rest;
       for (size_t k = 0; k < t.devs.size(); ++k) {
         // (nothing read before: since the graph began; a chain that changed: nothing until the next reading)
         const double v = pct(t.devs[k].second, p.id.empty() ? 0 : same ? p.devs[k].second : t.devs[k].second);
         l.fx.push_back({t.devs[k].first, v});
+        l.fxTop.push_back(k < t.devTopNs.size() ? (double)t.devTopNs[k] / 1e6 : 0);
         l.pct += v;
       }
     }
@@ -627,7 +630,9 @@ class ThalEngine : public Engine {
     if (any) out = std::move(got);
     return any;
   }
+  double upsampleMs() override { return thal::upsampleMs(); }
   int blockFrames() override { return thal::position().block; }
+  double blockMs() override { const double r = thal::load().rate; return r > 0 ? 1000.0 * thal::position().block / r : 0; }
   long long dropouts() override { return (long long)thal::load().overloads; }
   void whenReady(std::function<void()> ready) override { std::lock_guard<std::mutex> g(fM); fReady = std::move(ready); }
   void poll() override {
@@ -794,11 +799,11 @@ class ThalEngine : public Engine {
  private:
   // engine thread: the chosen card, else the default (fCardError says why)
   std::string openChosen() {
-    std::string o = thal::openOutput(fUid, fRate, fBuffer);
+    std::string o = thal::openOutput(fUid, fRate, fBuffer, fUp, fUpFilter);
     fOpen = o.rfind("\"ok\":true", 0) == 0;
     if (!fOpen && !fUid.empty()) {
       fCardError = o;
-      o = thal::openOutput("", 0, 0);
+      o = thal::openOutput("", 0, 0, fUp, fUpFilter);
       fOpen = o.rfind("\"ok\":true", 0) == 0;
     }
     return o;
@@ -825,7 +830,8 @@ class ThalEngine : public Engine {
   std::vector<thal::TrackCost> fCosts;  // the last reading of trackLoads
   std::string fUid, fCardError;
   double fRate = 0;
-  int fBuffer = 0;
+  int fBuffer = 0, fUp = 0;
+  std::string fUpFilter;
   std::string runJob(const std::string& job) override {
     if (job.size() < 2 || job[0] != '{') return "";
     std::string req = std::to_string(4210000000LL + ++fJobN);  // numbers the app's own lines never use

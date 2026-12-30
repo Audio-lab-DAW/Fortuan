@@ -338,6 +338,7 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   const bool seen = px >= area().left() - 8 && px <= area().right() + 8, live = S->liveOn;
   fOffR.setEmpty();
   if (!live) {
+    drawSmart(c, x);
     drawLoopFill(c, x.th, this, roundSpan(fS, fS->fV.x0, fS->fV.ppb), fS->fBeat, 0, R.a - 1);  // how far the pass has come
     if (n.rec) ph::recStrip(c, R, std::max(0.f, X(fS->phRecFrom())), std::min(W, px));  // what is recorded so far
     if (L.streak && F.jumpT >= 0) ph::streak(c, base, R, X(F.jumpFrom), X(F.jumpTo), 1 - float((x.now - F.jumpT) / ArrangeScreen::kPhStreak));

@@ -54,6 +54,7 @@
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlTypes.h"
 #include "platform/fontmgr.h"
+#include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "bench/b1.h"
 #include "platform/gpu_selftest.h"
@@ -304,6 +305,24 @@ Gpu gGpu;
 
 }  // namespace
 
+// the choice under a save dialog of what to save as: the file's ending follows it
+@interface FNSaveKind : NSObject
+@property(nonatomic, weak) NSSavePanel* panel;
+@property(nonatomic, strong) NSPopUpButton* menu;
+@property(nonatomic, copy) NSArray<NSString*>* ends;
+- (void)picked:(id)sender;
+@end
+@implementation FNSaveKind
+- (void)picked:(id)sender {
+  NSString* end = self.ends[(NSUInteger)std::max<NSInteger>(0, self.menu.indexOfSelectedItem)];
+  self.panel.nameFieldStringValue = [self.panel.nameFieldStringValue.stringByDeletingPathExtension stringByAppendingPathExtension:end];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  self.panel.allowedFileTypes = @[ end ];  // (allowedContentTypes knows no .421)
+#pragma clang diagnostic pop
+}
+@end
+
 // ---------------------------------------------------------------------------------------------------------------
 // One window: its host services, its core, its surface and its frame clock.
 class MacWindow : public fn::Host {
@@ -429,6 +448,34 @@ class MacWindow : public fn::Host {
     [p beginSheetModalForWindow:window
               completionHandler:^(NSModalResponse r) {
                 (*cb)(r == NSModalResponseOK && p.URL ? std::string(p.URL.path.UTF8String) : std::string());
+              }];
+  }
+  void saveFileDialog(const std::string& suggested, const std::vector<SaveKind>& kinds, std::function<void(std::string, int)> done) override {
+    if (kinds.empty()) return saveFileDialog(suggested, [done = std::move(done)](std::string p) { done(std::move(p), 0); });
+    NSSavePanel* p = [NSSavePanel savePanel];
+    NSString* s = nsText(suggested);
+    if ([s containsString:@"/"]) p.directoryURL = [NSURL fileURLWithPath:s.stringByDeletingLastPathComponent isDirectory:YES];
+    p.nameFieldStringValue = s.lastPathComponent;
+    p.canCreateDirectories = YES;
+    FNSaveKind* pick = [[FNSaveKind alloc] init];
+    NSMutableArray<NSString*>* ends = [NSMutableArray array];
+    pick.menu = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(20, 10, 260, 26) pullsDown:NO];
+    for (auto& k : kinds) {
+      [pick.menu addItemWithTitle:nsText(k.name)];
+      [ends addObject:nsText(k.ext)];
+    }
+    pick.panel = p;
+    pick.ends = ends;
+    pick.menu.target = pick;
+    pick.menu.action = @selector(picked:);
+    NSView* row = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 300, 46)];
+    [row addSubview:pick.menu];
+    p.accessoryView = row;
+    [pick picked:nil];
+    auto cb = std::make_shared<std::function<void(std::string, int)>>(std::move(done));
+    [p beginSheetModalForWindow:window
+              completionHandler:^(NSModalResponse r) {  // (keeps `pick`: a control does not keep its target)
+                (*cb)(r == NSModalResponseOK && p.URL ? std::string(p.URL.path.UTF8String) : std::string(), (int)pick.menu.indexOfSelectedItem);
               }];
   }
   std::function<void()> rebuildMenu;
@@ -1320,6 +1367,7 @@ int main(int argc, const char* argv[]) {
   {  // task IAU: the new version is this same program: it says its version, and swaps the files once the old app is closed
     int code = 0;
     if (fn::frame::updateChild(argc, argv, code)) return code;
+    if (fn::ai::splitChild(argc, argv, code)) return code;  // a stem split works beside the app, never in it
   }
   #ifdef FN_ENGINE
   {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program

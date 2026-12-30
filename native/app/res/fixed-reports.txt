@@ -1,0 +1,1 @@
+# Reported crashes that are fixed: "<report> <version> <what>". Whoever sent one is told once by their own app. docs/bugs/FIX.md

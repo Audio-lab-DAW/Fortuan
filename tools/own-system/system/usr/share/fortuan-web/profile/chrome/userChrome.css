@@ -4,6 +4,7 @@
 
 /* ---- the window: one calm bar, three buttons on the left */
 :root:not([windowtype="Toolkit:PictureInPicture"]) {
+  --tab-min-height: 30px !important;  /* the bar is so high that the buttons are as far from the top as from the side */
   --f-bar: #2e3032;
   --f-line: #1a1b1c;
   --f-text: #e4e5e7;

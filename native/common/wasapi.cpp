@@ -1,7 +1,8 @@
 // WASAPI shared mode (Windows): the same device layer as coreaudio.cpp, for 421Brain on Windows. Task NB N3 W2
 // (docs/native-windows-build.md). Built only into Windows' alengine (AL_WASAPI); alengine_null keeps the null device for
 // the checks on GitHub's Windows machine, which has no sound card. Exclusive mode (setHog: the device's own format and
-// rate, no Windows mixing, no fallback) came with W3 (see "task NB N3 W3" below); ASIO is W5.
+// rate, no Windows mixing, no fallback) came with W3 (see "task NB N3 W3" below). ASIO devices are in the same
+// list; every call about one goes to asio_host.cpp.
 //   devices   every active render endpoint, then every active capture endpoint, each with a number that stays the same
 //             for the life of the process (uid = the endpoint's id string, so a chosen output is found again by uid)
 //   rate      shared mode plays at the rate Windows' Sound settings give the device (the mix format): setDeviceRate
@@ -21,6 +22,7 @@
 #include <endpointvolume.h>
 #include <avrt.h>
 #include "coreaudio.h"
+#include "asio_host.h"
 #include "json.h"
 #include "nulldevice.h"
 #include "../engine/sample_convert.h"
@@ -255,7 +257,7 @@ DeviceInfo infoOf(IMMDevice* d, uint32_t id, bool capture, const std::wstring& d
 std::vector<DeviceInfo> listDevices() {
     deviceScans()++;
     ComInit ci; std::vector<DeviceInfo> out;
-    Com<IMMDeviceEnumerator> e; if (!enumerator(e)) return out;
+    Com<IMMDeviceEnumerator> e; if (!enumerator(e)) { asio::list(out); return out; }
     const std::wstring defOut = defaultEid(eRender), defIn = defaultEid(eCapture);
     for (int pass = 0; pass < 2; pass++) {
         Com<IMMDeviceCollection> col;
@@ -268,20 +270,22 @@ std::vector<DeviceInfo> listDevices() {
             out.push_back(infoOf(d.p, idFor(eid, pass == 1), pass == 1, defOut, defIn));
         }
     }
+    asio::list(out);
     return out;
 }
 uint32_t defaultOutputDevice() { ComInit ci; std::wstring e = defaultEid(eRender); return e.empty() ? 0 : idFor(e, false); }
 int micAccess(bool) { return 1; }   // Windows refuses when the input opens
 uint32_t defaultInputDevice() { ComInit ci; std::wstring e = defaultEid(eCapture); return e.empty() ? 0 : idFor(e, true); }
 DeviceInfo deviceInfo(uint32_t dev) {
+    if (asio::owns(dev)) return asio::info(dev);
     ComInit ci; Com<IMMDevice> d; if (!deviceOf(dev, d)) return DeviceInfo();
     return infoOf(d.p, dev, isCapture(dev), defaultEid(eRender), defaultEid(eCapture));
 }
 double deviceRate(uint32_t dev) { return deviceInfo(dev).rate; }
 uint32_t deviceBuffer(uint32_t dev) { return deviceInfo(dev).buffer; }
 int deviceOwner(uint32_t dev) { return deviceInfo(dev).hogPid; }
-bool deviceThere(uint32_t dev) { for (auto& d : listDevices()) if (d.id == dev) return true; return false; }
-uint32_t deviceByUid(const std::string& uid) { for (auto& d : listDevices()) if (d.uid == uid) return d.id; return 0; }
+bool deviceThere(uint32_t dev) { if (asio::owns(dev)) return asio::present(dev); for (auto& d : listDevices()) if (d.id == dev) return true; return false; }
+uint32_t deviceByUid(const std::string& uid) { if (asio::ownsUid(uid)) return asio::byUid(uid); for (auto& d : listDevices()) if (d.uid == uid) return d.id; return 0; }
 
 std::string deviceJson(const DeviceInfo& d) {
     std::string s = "{";
@@ -294,7 +298,7 @@ std::string deviceJson(const DeviceInfo& d) {
     s += ",\"latencyFrames\":" + std::to_string(d.latency) + ",\"safetyOffsetFrames\":0,\"streamLatencyFrames\":" + std::to_string(d.streamLatency);
     s += ",\"hasVolume\":" + std::string(d.hasVolume ? "true" : "false") + ",\"volumeSettable\":" + (d.volumeSettable ? "true" : "false") + ",\"volumeWhere\":" + jstr(d.volumeWhere) + ",\"volume\":" + jnum(d.volume);
     s += ",\"hasMute\":" + std::string(d.hasMute ? "true" : "false") + ",\"hogPid\":" + std::to_string(d.hogPid) + ",\"hogSettable\":" + (d.hogSettable ? "true" : "false");
-    s += ",\"physicalFormat\":" + jstr(d.physicalFormat) + ",\"physicalFormats\":" + std::to_string(d.physicalFormats) + ",\"backend\":\"wasapi\"}";
+    s += ",\"physicalFormat\":" + jstr(d.physicalFormat) + ",\"physicalFormats\":" + std::to_string(d.physicalFormats) + ",\"backend\":\"" + (asio::owns(d.id) ? "asio" : "wasapi") + "\"}";
     return s;
 }
 std::string devicesJson(const std::vector<DeviceInfo>& v) {
@@ -304,6 +308,7 @@ std::string devicesJson(const std::vector<DeviceInfo>& v) {
 }
 
 bool setDeviceRate(uint32_t dev, double rate, double& now, std::string& err) {
+    if (asio::owns(dev)) return asio::setRate(dev, rate, now, err);
     now = deviceInfo(dev).rate;
     if (now == rate) return true;
     Excl ex = exclOf(dev);
@@ -316,6 +321,7 @@ bool setDeviceRate(uint32_t dev, double rate, double& now, std::string& err) {
     now = rate; return true;   // the engine opens the stream again after this
 }
 bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& err) {
+    if (asio::owns(dev)) return asio::setBuffer(dev, frames, now, err);
     ComInit ci; Com<IMMDevice> d; if (!deviceOf(dev, d)) { err = "no such device"; now = 0; return false; }
     if (exclOf(dev).on) {   // task NB N3 W3: any size from the device's shortest period up, applied at the next start
         DeviceInfo i = deviceInfo(dev);
@@ -332,6 +338,7 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
 }
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     ownerPid = -1;
+    if (asio::owns(dev)) { if (take) ownerPid = (int)GetCurrentProcessId(); return true; }   // ASIO goes past Windows by itself
     if (!take) { std::lock_guard<std::mutex> g(gIdLock); gExcl[dev].on = false; return true; }
     if (isCapture(dev)) { err = "inputs always stay shared"; return false; }
     ComInit ci; Com<IMMDevice> d; Com<IAudioClient> c; WAVEFORMATEXTENSIBLE x; Fmt f;
@@ -343,6 +350,7 @@ bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     return true;
 }
 std::vector<PhysFormat> listPhysicalFormats(uint32_t dev) {
+    if (asio::owns(dev)) return asio::formats(dev);
     std::vector<PhysFormat> v;
     ComInit ci; Com<IMMDevice> d; Com<IAudioClient> c; if (!deviceOf(dev, d) || !clientOf(d.p, c)) return v;
     Fmt m; if (mixFormat(c.p, m)) { PhysFormat p; p.rate = m.rate; p.bits = 32; p.isFloat = true; p.mixable = true; p.channels = m.channels; v.push_back(p); }
@@ -366,6 +374,7 @@ static bool setExclFormat(uint32_t dev, double rate, int bits, bool isFloat, std
     now = fmtText(f, true); return true;
 }
 bool setPhysicalFormat(uint32_t dev, double rate, int bits, bool mixable, std::string& now, std::string& err) {
+    if (asio::owns(dev)) { now = deviceInfo(dev).physicalFormat; const int b = asio::bits(dev); if ((b ? b : 32) == bits || bits == 0) return true; err = "the ASIO driver has one format"; return false; }
     if (!mixable) return setExclFormat(dev, rate, bits ? bits : 32, bits == 0 || bits == 32, now, err);
     DeviceInfo i = deviceInfo(dev); now = i.physicalFormat;
     if (exclOf(dev).on) { err = "exclusive use is on: Windows does not mix this device"; return false; }
@@ -373,12 +382,14 @@ bool setPhysicalFormat(uint32_t dev, double rate, int bits, bool mixable, std::s
     err = "shared mode uses the format Windows mixes in"; return false;
 }
 int deepestIntegerBits(uint32_t dev, double rate, bool mixable) {
+    if (asio::owns(dev)) return asio::bits(dev);
     if (mixable || isCapture(dev)) return 0;   // Windows mixes in float only; integer means exclusive
     ComInit ci; Com<IMMDevice> d; Com<IAudioClient> c; if (!deviceOf(dev, d) || !clientOf(d.p, c)) return 0;
     for (int b : {32, 24, 16}) { WAVEFORMATEXTENSIBLE x; Fmt f; if (exFind(d.p, c.p, rate, b, false, x, f)) return b; }
     return 0;
 }
 bool setIntegerFormat(uint32_t dev, double rate, int bits, bool mixable, std::string& now, std::string& err) {
+    if (asio::owns(dev)) return setPhysicalFormat(dev, rate, bits, mixable, now, err);
     if (mixable) { now = deviceInfo(dev).physicalFormat; err = "Windows mixes in 32-bit float; integer formats need exclusive use"; return false; }
     return setExclFormat(dev, rate, bits, false, now, err);
 }
@@ -467,6 +478,7 @@ struct WatchCom {   // the system registrations, owned by the watcher's thread
 }  // namespace
 
 void Watcher::start(WatchFn f, void* u) {
+    asio::onChange(post);
     fn = f; user = u; system = true;
     std::lock_guard<std::mutex> g(gEv.m);
     if (gEv.run) return;
@@ -507,6 +519,7 @@ void Watcher::stop() {
     { std::lock_guard<std::mutex> g(gEv.m); if (!gEv.run) return; gEv.run = false; gEv.cv.notify_all(); }
     if (gEv.t.joinable()) gEv.t.join();
     gEv.q.clear(); gEv.w = nullptr;
+    asio::onChange(nullptr); asio::shutdown();
 }
 
 // ---- the streams: an event-driven thread each, in the "Pro Audio" MMCSS class ------------------------------
@@ -590,6 +603,7 @@ bool openClient(uint32_t dev, bool capture, Com<IAudioClient>& c, Fmt& f, HANDLE
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
     stop();
     dev = device; fn = f; user = u;
+    if (asio::owns(device)) return asio::startOut(this, err);
     for (auto& s : scratch) s.assign(8192, 0.f);
     Run* r = runFor(this, true);
     r->ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
@@ -607,6 +621,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
         const bool excl = exclOf(self->dev).on;   // task NB N3 W3
         self->formatText = fmtText(fm, excl);
         for (auto& v : self->scratch) if (v.size() < cap) v.assign(cap, 0.f);   // exclusive writes the whole buffer at once
+        self->up.begin(fm.channels, (int)self->scratch[0].size());
         SampleFormat sf; sf.isFloat = fm.isFloat; sf.bits = fm.bits; sf.bytes = fm.bytes; sf.alignedHigh = true;
         BYTE* buf = nullptr;   // the first buffer is silence, so the device starts on a full buffer
         if (SUCCEEDED(rc->GetBuffer(cap, &buf))) rc->ReleaseBuffer(cap, AUDCLNT_BUFFERFLAGS_SILENT);
@@ -627,21 +642,22 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
                 UINT32 n = std::min(avail, chunk);
                 if (FAILED(rc->GetBuffer(n, &buf))) break;
                 auto t0 = std::chrono::steady_clock::now();
-                self->fn(self->user, ch, 2, (int)n);
+                const bool ups = self->up.on();   // the engine's frames are fewer then (live_rate.h)
+                const UINT32 made = (UINT32)self->render(ups, ch, fm.channels, (int)n);
                 uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
-                self->callbacks++; self->framesTotal += n; self->sumNs += ns;
+                self->callbacks++; self->framesTotal += made; self->sumNs += ns;
                 if (ns > self->worstNs.load()) self->worstNs = ns;
-                if (n < self->minFrames.load()) self->minFrames = n;
-                if (n > self->maxFrames.load()) self->maxFrames = n;
+                if (made < self->minFrames.load()) self->minFrames = made;
+                if (made > self->maxFrames.load()) self->maxFrames = made;
                 // left and right on the first two channels, the others silent; a mono device gets the left
                 memset(buf, 0, (size_t)n * fm.block);
                 dth.s = self->ditherState;
                 const int c0 = outFirst(fm.channels);   // the chosen pair of outputs
                 const ChannelFn ef = self->each.load(std::memory_order_relaxed);   // every output its own sound (speaker setups)
                 for (int k = 0; k < fm.channels; k++) {
-                    const float* src = ef ? ef(self->user, k, fm.channels, (int)n) : nullptr;
-                    if (!src && k >= c0 && k < c0 + std::min(2, fm.channels)) src = ch[k - c0];
-                    if (src) writeChannel(src, (int)n, buf + (size_t)k * fm.bytes, fm.block, sf, (!fm.isFloat && fm.bits <= 16 && self->dither16) ? &dth : nullptr);
+                    const float* src = ups ? self->up.out(k) : ef ? ef(self->user, k, fm.channels, (int)n) : nullptr;
+                    if (!ups && !src && k >= c0 && k < c0 + std::min(2, fm.channels)) src = ch[k - c0];
+                    if (src) writeChannel(src, (int)n, buf + (size_t)k * fm.bytes, fm.block, sf, (!fm.isFloat && fm.bits <= 16 && (self->dither16 || ups)) ? &dth : nullptr);
                 }
                 self->ditherState = dth.s;
                 rc->ReleaseBuffer(n, 0);
@@ -654,7 +670,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
     if (!e.empty()) { if (r->t.joinable()) r->t.join(); CloseHandle(r->ev); r->ev = nullptr; err = e; running = false; return false; }
     running = true; return true;
 }
-void OutputStream::stop() { stopRun(this); running = false; }
+void OutputStream::stop() { asio::stopOut(this); stopRun(this); running = false; }
 
 // task NGP8 (rec.computer): the default output as a capture (loopback, shared mode, event driven: Windows 10 and later)
 static bool openLoopback(Com<IAudioClient>& c, Fmt& f, HANDLE ev, uint32_t& period, std::string& err) {
@@ -674,6 +690,7 @@ static bool openLoopback(Com<IAudioClient>& c, Fmt& f, HANDLE ev, uint32_t& peri
 bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     stop();
     dev = device; fn = f; user = u;
+    if (asio::owns(device)) return asio::startIn(this, err);
     Run* r = runFor(this, true);
     r->ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!r->ev) { err = "no event"; return false; }
@@ -693,6 +710,7 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
         const size_t cap = 16384;
         self->scratch.assign(cap * (size_t)self->channels, 0.f); self->ptrs.resize((size_t)self->channels);
         for (int k = 0; k < self->channels; k++) self->ptrs[(size_t)k] = self->scratch.data() + cap * (size_t)k;
+        self->rated((int)cap);
         if (FAILED(c->Start())) { r->run = false; ready->set_value("the device does not start"); return; }
         ready->set_value("");
         while (r->run.load()) {
@@ -714,8 +732,7 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
                     }
                 }
                 cc->ReleaseBuffer(n);
-                if (self->fn) self->fn(self->user, (const float* const*)self->ptrs.data(), self->channels, (int)m);
-                self->callbacks++; self->framesTotal += m;
+                if (self->fn) self->hand((int)m);
             }
         }
         c->Stop();
@@ -724,7 +741,7 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     if (!e.empty()) { if (r->t.joinable()) r->t.join(); CloseHandle(r->ev); r->ev = nullptr; err = e; running = false; return false; }
     running = true; return true;
 }
-void InputStream::stop() { stopRun(this); running = false; }
+void InputStream::stop() { asio::stopIn(this); stopRun(this); running = false; }
 
 namespace {
 struct Rec { std::mutex m; std::vector<float>* out; int ch = 0; };
@@ -745,7 +762,8 @@ bool recordInput(uint32_t dev, double seconds, std::vector<float>& interleaved, 
 bool joinDeviceWorkgroup(uint32_t dev, double, WorkgroupJoin& j, std::string& why) {
     if (j.joined) leaveDeviceWorkgroup(j);
     j.realtime = false;
-    { ComInit ci; Com<IMMDevice> d; if (!deviceOf(dev, d)) { why = "no device"; return false; } }
+    if (asio::owns(dev)) { if (!asio::present(dev)) { why = "no device"; return false; } }
+    else { ComInit ci; Com<IMMDevice> d; if (!deviceOf(dev, d)) { why = "no device"; return false; } }
     DWORD task = 0; HANDLE h = AvSetMmThreadCharacteristicsW(L"Pro Audio", &task);
     if (!h) { why = "MMCSS refused (" + std::to_string((unsigned long)GetLastError()) + ")"; return false; }
     AvSetMmThreadPriority(h, AVRT_PRIORITY_HIGH);
@@ -755,6 +773,7 @@ bool joinDeviceWorkgroup(uint32_t dev, double, WorkgroupJoin& j, std::string& wh
 void leaveDeviceWorkgroup(WorkgroupJoin& j) { if (j.wg) AvRevertMmThreadCharacteristics((HANDLE)j.wg); j.joined = false; j.wg = nullptr; }
 bool workgroupCancelled(const WorkgroupJoin& j) {   // an endpoint went away since the join: check (rarely) whether it was ours
     if (!j.joined) return false;
+    if (asio::owns(j.dev)) return !asio::present(j.dev);
     uint32_t tick; memcpy(&tick, j.token, sizeof tick);
     if (tick == gGoneTick.load()) return false;
     ComInit ci; Com<IMMDevice> d; return !deviceOf(j.dev, d);

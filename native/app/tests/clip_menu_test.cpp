@@ -31,6 +31,8 @@
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
 #include "platform/fontmgr.h"
+#include "rest/warp_kinds.h"
+#include "rest/warp_menu.h"
 #include "rest/audio_notes.h"
 #include "arrange/takes.h"
 #include "clipfx/dock.h"
@@ -300,7 +302,7 @@ void testMenus(Rig& R) {
   R.A->select({"c1"}, false);
   R.menu("c1");
   sameList(labels(R.app->ui().layers().back()), {"Loop · audio clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Lock", "Rotate what is in it", "Chords from this clip → chord lane", "Duplicate as linked copy",
-    "Warp", "Warp markers and quantize", "Groove", "Make tempo follow this clip…", "Line up with lead…", "Double vocal…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce", "Bounce with options…", "Pitch on clip", "Normalize", "Reverse",
+    "Warp", "Warp markers and quantize", "Groove", "Make tempo follow this clip…", "Lead song tempo", "Line up with lead…", "Double vocal…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce", "Bounce with options…", "Pitch on clip", "Normalize", "Reverse",
     "Remove fades", "Short fades at edges", "Crossfade with next clip", "Crossfade (linear)", "Join with next clip", "Reset clip gain", "Copy", "Cut", "Paste at playhead", "Stash", "Automation editor…", "Lock automation to song", "Show envelope"},
     "the audio clip's menu has every old entry in the old order");
   R.shot("menu_audio");
@@ -311,8 +313,8 @@ void testMenus(Rig& R) {
     if (pic) R.shot(pic);
     return labels(R.app->ui().layers().back());
   };
-  sameList(open("Warp markers and quantize", "menu_warp"), {"Warp in arrangement", "Reset warp markers", "Clip BPM", "Warp mode", "[Auto]", "[Beats]", "[Complex]", "[Re-Pitch]", "[Tones]", "[Texture]", "[Smooth]",
-    "Find hits", "Quantize audio: pull the hits onto the grid", "[1/4]", "[1/8]", "[1/16]", "[1/32]", "[1/4 · 50%]", "[1/8 · 50%]", "[1/16 · 50%]"}, "the Warp list");
+  sameList(open("Warp markers and quantize", "menu_warp"), {"Warp in arrangement", "Reset warp markers", "Clip BPM", "Kind of stretching", "[Auto]", "[Drums]", "[Full Mix]", "[Solo]", "[Texture]", "[Tape]",
+    "Kinds and settings\xE2\x80\xA6", "Find hits", "Quantize audio: pull the hits onto the grid", "[1/4]", "[1/8]", "[1/16]", "[1/32]", "[1/4 · 50%]", "[1/8 · 50%]", "[1/16 · 50%]"}, "the Warp list");
   sameList(open("Edit audio", "menu_edit"), {"Remove silence…", "Split at hits", "Crop", "Crop to clip", "Crop to selection"}, "the Edit audio list");
   sameList(open("Normalize", nullptr), {"Peak to −1 dBFS", "Peak to 0 dBFS", "Peak to −3 dBFS", "Peak to −6 dBFS"}, "the Normalize list");
   // no label wraps onto a second line: every row is one line high
@@ -526,16 +528,12 @@ void testAudio(Rig& R) {
   R.run("c1", "Warp markers and quantize > Warp in arrangement");
   check(R.clip("c1")->warpOn && R.A->tool == ui::ArrangeScreen::Tool::Warp, "Warp in arrangement");
   R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
-  for (auto [l, k] : {std::pair{"Complex", "cx"}, {"Tones", "ton"}, {"Texture", "tex"}, {"Re-Pitch", "pitch"}, {"Beats", "beats"}}) {
+  for (auto [l, k] : {std::pair{"Drums", "beats"}, {"Solo", "ton"}, {"Texture", "tex"}, {"Tape", "pitch"}, {"Full Mix", "cx"}}) {
     R.run("c1", std::string("Warp markers and quantize > ") + l);
     check(R.clip("c1")->warpMode == k, std::string("Warp mode ") + l);
-    if (std::string(k) == "cx") {
-      R.run("c1", "Warp markers and quantize > High");
-      check(R.val("c1").get("warp").get("q").isStr() && R.clip("c1")->warpQ == "h", "Complex quality High");
-    }
   }
   R.run("c1", "Warp markers and quantize > Auto");
-  check(R.val("c1").get("warp").get("au").isNum(), "Warp mode Auto");
+  check(R.clip("c1")->warpMode == "auto", "Warp mode Auto");
   R.run("c1", "Warp markers and quantize > Find hits");
   check(R.clip("c1")->warp.size() >= 8, "Find the hits: " + std::to_string(R.clip("c1")->warp.size()) + " markers");
   R.run("c1", "Warp markers and quantize > Reset warp markers");
@@ -1073,9 +1071,11 @@ void testEditor(Rig& R) {
   value(LN::VNorm, 1);
   check(R.findTop("Normalize: loudest peak to") && R.click("Peak to −3 dBFS") && std::fabs(20 * std::log10(peak(S, R.clip("c2")->buf)) + R.clip("c2")->gain + 3) < .2, "its right-click: other levels");
   value(LN::VStretch);
-  check(R.findTop("Re-Pitch") && R.click("Re-Pitch") && R.clip("c2")->warpOn && R.clip("c2")->warpMode == "pitch" && L->valueText(LN::VStretch) == "Re-Pitch", "Stretch on the clip: its modes");
-  value(LN::VStretch);
-  check(R.click("Off") && !R.clip("c2")->warpOn, "and off");
+  check(R.findTop("Tape") && R.click("Tape") && R.clip("c2")->warpOn && R.clip("c2")->warpMode == "pitch" && L->valueText(LN::VStretch) == "Tape", "Stretch on the clip: its kinds");
+  R.app->ui().closeLayersAbove(nullptr);
+  R.settle();
+  value(LN::VStretch, 1);
+  check(R.click("Warp") && !R.clip("c2")->warpOn, "and off");
   auto names = [](const std::vector<fn::ui::MenuItem>& m) { std::string o; for (auto& i : m) o += i.label + "|"; return o; };
   check(names(M->intoMenu()) == "To notes…|Stems…|To Sampler…|Find similar|", "Turn into: " + names(M->intoMenu()));
   press("How Bounce sounds");
@@ -1169,7 +1169,7 @@ void testWarpTools(Rig& R) {
   R.settle();
   std::string out;
   float last = 0;
-  for (const char* t : {"Mode: Beats", "Snap: Song grid", "Quantize: Off", "Find Hit Markers", "Clear all", "A", "B", "A\xE2\x86\x92" "B", "Reset", "Amount", "Sensitivity"}) {
+  for (const char* t : {"Kind: Drums", "Pitch: 0", "Snap: Song grid", "Quantize: Off", "Find Hit Markers", "Clear all", "A", "B", "A\xE2\x86\x92" "B", "Reset", "Amount", "Sensitivity"}) {
     ui::View* v = Rig::find(B, t);
     if (!v || v->winRect().left() < last || v->winRect().right() > B->winRect().right()) out += std::string(t) + " ";
     if (v) last = v->winRect().left();
@@ -1207,7 +1207,7 @@ void testWarpTools(Rig& R) {
   R.clickAt(x(3), y, 1);
   R.settle(.1);
   R.shot("warp_marker_menu");
-  check(R.click("Delete this warp marker"), "a right-click on a marker offers to delete it");
+  check(R.click("Remove Marker"), "a right-click on a marker offers to delete it");
   R.settle();
   gone("and does");
   R.clickAt((x(3) + x(4)) / 2, y);
@@ -1971,7 +1971,7 @@ void testStretch(Rig& R) {
   R.at(PointerEvent::Up, edge("c2", false).x(), edge("c2", false).y(), 0, 1, kShift);
   const song::Clip* c = R.clip("c2");
   check(same(c->len, 12) && c->warpOn && c->warp.size() == 2 && same(c->warp[1].b, 12) && same(c->warp[1].s, 4), "an audio clip: half as long again, its warp says so");
-  check(c->warpMode == "cx", "a tune gets Complex by itself (" + c->warpMode + ")");
+  check(c->warpMode == "cx", "a tune gets Full Mix by itself (" + c->warpMode + ")");
   {  // what is played: longer, at the same pitch
     clipfx::Buf rec;
     rec.sr = 48000;
@@ -1999,7 +1999,7 @@ void testStretch(Rig& R) {
   R.A->select({"c1", "c2", "c3"}, false);
   drag(edge("c3", false), 12, kShift);
   check(same(R.clip("c1")->len, 16) && same(R.clip("c3")->start, 16) && same(R.clip("c3")->len, 8) && same(R.clip("c3")->off, 4) && same(R.clip("c2")->len, 16), "several selected clips stretch as one block and stay together");
-  check(R.clip("c1")->warpMode == "beats", "a beat gets Beats by itself (" + R.clip("c1")->warpMode + ")");
+  check(R.clip("c1")->warpMode == "beats", "a beat gets Drums by itself (" + R.clip("c1")->warpMode + ")");
   check(R.A->sel.size() == 3, "they stay selected");
   R.shot("stretch_block");
   undo();
@@ -2981,6 +2981,231 @@ void testClipInfo(Rig& R) {
   R.shot("clip-info");
 }
 
+// each piece its own kind, the kinds' settings, the pitch line, hits by hand, a marker's menu, a clip that leads the tempo
+void testWarpKinds(Rig& R) {
+  using song::WarpPt;
+  auto fresh = [&] {
+    R.fresh();
+    std::vector<WarpPt> w = {{0, 0}, {1, 2.5}, {2, 4}, {4, 8}};
+    R.S->setWarp("c1", true, &w, false);
+    R.S->setWarpMode("c1", "beats");
+    R.A->openWarpView("c1");
+    R.A->edited();
+    R.settle(.5);
+  };
+  fresh();
+  song::Song*& S = R.S;
+  auto steps = [&] { return S->history().undoSteps().size(); };
+  auto job = [&] { std::string key; return S->warpJob(*R.clip("c1"), S->audioDir(), "x.raw", key); };
+  const SkRect T = R.A->timeline()->winRect();
+  auto X = [&](double beat) { return T.left() + (float)((beat - R.A->view().x0) * R.A->view().ppb); };
+  const auto rows = [&] { return R.A->timeline()->warpRows(*R.clip("c1"), R.A->timeline()->clipRect(0, 0)); };
+  check(rows().on, "the warp view has room for the kinds, the hits and the pitch line");
+  R.shot("kinds_view");
+
+  // a piece of its own kind, picked by a press between two markers and through the card
+  const float mid = T.top() + (rows().tags + rows().hits) / 2;
+  R.clickAt(X(3.2), mid);
+  R.settle(.4);
+  check(R.A->pickedPieces().size() == 1 && Rig::find(R.A->warpBar(), "Piece: Drums"), "a press between two markers picks that piece");
+  R.A->onKinds("c1", R.A->pickedPieces(), {500, 300});
+  R.settle();
+  R.until([&] { return rest::pendingBounces() == 0; }, 2);
+  for (int i = 0; i < 100; ++i) { R.frame(); std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+  R.shot("kinds_card");
+  size_t n = steps();
+  check(R.click("Texture") && steps() == n + 1, "Texture for it, one undo step");
+  R.settle();
+  check(R.clip("c1")->warpMode == "beats" && S->warpKindAt(*R.clip("c1"), 1.5) == "tex" && S->warpKindAt(*R.clip("c1"), .5) == "beats" && S->warpKindAt(*R.clip("c1"), 3) == "beats", "only the piece changes, the ones beside it stay Drums");
+  check(job().find("kinds") != std::string::npos, "and the engine is told");
+  R.shot("kinds_card_texture");
+  R.click("Whole Clip");
+  R.click("Full Mix");
+  check(R.clip("c1")->warpMode == "cx" , "Whole Clip: the clip's own kind");
+  R.app->ui().closeLayersAbove(nullptr);
+  R.settle(.4);
+  R.shot("kinds_pieces");
+  // settings
+  song::WarpHow h = R.clip("c1")->warpHow;
+  h.gap = "b"; h.env = 40; h.grain = 120; h.flux = .5; h.tones = 2; h.tight = .3;
+  check(S->setWarpHow("c1", h, "Settings", false) && R.clip("c1")->warpHow == h, "the kinds' settings are kept");
+  // hits by hand
+  h.add = {.75}; h.cut = {1.5};
+  S->setWarpHow("c1", h, "Hits", false);
+  // pitch
+  const song::PitchLine line = {{0, 0}, {3, 0}, {3, 5}, {6, -2}};
+  check(S->setPitchLine("c1", line, false) && R.clip("c1")->pitch == line, "a pitch line is kept, a jump in it too");
+  check(std::fabs(song::pitchAt(line, 4.5) - 1.5) < 1e-9 && song::pitchAt(line, 2) == 0 && song::pitchAt(line, 9) == -2, "between two dots it glides, after the last it stays");
+  // saved and opened again
+  {
+    song::Song b;
+    Value v;
+    std::string err;
+    fm::json::read(fm::json::toText(S->value()), v, err);
+    b.openValue(v, "again");
+    int t, c;
+    b.findClip("c1", t, c);
+    const song::Clip& k = b.tracks[t].clips[c];
+    check(k.warpHow == h && k.pitch == line && k.warpMode == "cx" && b.warpKindAt(k, 1.5) == "tex" && b.warpKindAt(k, .5) == "cx", "saved and opened again: kinds, settings, hits and pitch line are there");
+  }
+  // removing a marker keeps the kinds of the pieces that stay
+  {
+    std::vector<WarpPt> w = R.clip("c1")->warp;
+    song::eraseMarker(w, 2);
+    const auto k = song::pieceKinds(w);
+    check(k.size() == 2 && k[0].empty() && k[1] == "tex", "a marker taken away: the piece before it grows over, the others keep their kind");
+  }
+
+  // the whole way to sound: a pitch line an octave up in its second half
+  fresh();
+  {
+    std::vector<float> x(48000 * 2);
+    for (size_t i = 0; i < x.size(); ++i) x[i] = .4f * std::sin(2 * M_PI * 220 * (double)i / 48000);
+    clipfx::Buf in;
+    in.sr = 48000;
+    in.ch = {x, x};
+    clipfx::ClipJob j;
+    j.warp.on = true;
+    j.warp.mode = "ton";
+    j.warp.pts = {{0, 0}, {2, 4}};
+    j.pl = {{0, 0}, {2, 0}, {2, 12}, {4, 12}};
+    const auto out = clipfx::renderClip(j, in);
+    auto cycles = [&](double a, double z) { int k = 0; const auto& c = out.ch[0]; for (size_t i = (size_t)(a * 48000); i + 1 < (size_t)(z * 48000) && i + 1 < c.size(); ++i) k += c[i] < 0 && c[i + 1] >= 0; return k / (z - a); };
+    check(out.frames() > 90000 && std::fabs(cycles(.2, .8) - 220) < 8 && std::fabs(cycles(1.2, 1.8) - 440) < 14, "the pitch line is heard: " + std::to_string(cycles(.2, .8)) + ", then " + std::to_string(cycles(1.2, 1.8)) + " Hz");
+  }
+
+  // the keys: up a semitone, with Shift an octave
+  KeyEvent up;
+  up.down = true;
+  up.key = Key::Up;
+  auto semis = [&] { return S->clipValue("c1").get("cd").get("p").get("semi").isNum() ? S->clipValue("c1").get("cd").get("p").get("semi").num() : -99; };
+  R.A->select({"c1"}, false);
+  R.app->key(up);
+  R.settle();
+  const std::string one = Rig::find(R.A->warpBar(), "Pitch: +1") ? "" : "no pill +1 ";
+  up.mods = kShift;
+  R.app->key(up);
+  R.settle();
+  check(one.empty() && Rig::find(R.A->warpBar(), "Pitch: +13"), "Up: a semitone, Shift and Up: an octave " + one + std::to_string(semis()));
+  R.A->undo(); R.A->undo();
+  R.settle();
+  check(Rig::find(R.A->warpBar(), "Pitch: 0"), "two undo steps take them back");
+
+  // the pitch line drawn with the mouse
+  R.A->pitchDraw = true;
+  R.A->warpBar()->sync();
+  R.settle();
+  const float zero = T.top() + R.A->timeline()->pitchY(*R.clip("c1"), rows(), 0), five = T.top() + R.A->timeline()->pitchY(*R.clip("c1"), rows(), 5);
+  n = steps();
+  R.clickAt(X(4), zero);
+  check(steps() == n + 1 && !R.clip("c1")->pitch.empty(), "a press on the lane: a dot, one undo step");
+  R.at(PointerEvent::Move, X(6), zero);
+  R.at(PointerEvent::Down, X(6), zero);
+  R.at(PointerEvent::Move, X(6), (zero + five) / 2);
+  R.at(PointerEvent::Move, X(6), five);
+  R.frame();
+  R.shot("pitch_line_held");
+  R.at(PointerEvent::Up, X(6), five);
+  R.settle(.4);
+  check(steps() == n + 2 && std::fabs(R.clip("c1")->pitch.back().second - 5) < .01, "another one pulled up five semitones: one undo step (" + std::to_string(R.clip("c1")->pitch.back().second) + ")");
+  R.shot("pitch_line");
+  const size_t dots = R.clip("c1")->pitch.size();
+  R.clickAt(X(6), five);
+  R.clickAt(X(6), five, 0, 2);
+  check(R.clip("c1")->pitch.size() < dots, "a double-click takes a dot away");
+  R.A->pitchDraw = false;
+  R.A->warpBar()->sync();
+
+  // hits: teeth at the foot
+  fresh();
+  R.until([&] { return R.A->clipHits(R.clip("c1")->buf) != nullptr; });
+  R.settle();
+  const float foot = T.top() + rows().bottom - 4;
+  auto hits = [&] { return R.A->timeline()->hitMarks(*R.clip("c1")).size(); };
+  const size_t h0 = hits();
+  check(h0 >= 6, "the hits are shown: " + std::to_string(h0));
+  const double own = R.A->timeline()->hitMarks(*R.clip("c1"))[3].s, free = own + .23;
+  R.clickAt(X(S->beatOfSecond(*R.clip("c1"), free)), foot);
+  R.clickAt(X(S->beatOfSecond(*R.clip("c1"), free)), foot, 0, 2);
+  R.settle(.4);
+  check(hits() == h0 + 1 && R.clip("c1")->warpHow.add.size() == 1, "a double-click adds one");
+  R.shot("hits");
+  const float ox = X(S->beatOfSecond(*R.clip("c1"), own));
+  R.at(PointerEvent::Move, ox, foot);
+  R.at(PointerEvent::Down, ox, foot, 0, 1, kAlt);
+  R.at(PointerEvent::Up, ox, foot, 0, 1, kAlt);
+  R.settle(.4);
+  check(hits() == h0 && R.clip("c1")->warpHow.cut.size() == 1, "Alt and a press takes one away");
+  const size_t marks = R.clip("c1")->warp.size();
+  n = steps();
+  const float fx = X(S->beatOfSecond(*R.clip("c1"), free));
+  R.at(PointerEvent::Move, fx, foot);
+  R.at(PointerEvent::Down, fx, foot);
+  R.at(PointerEvent::Move, fx + 8, foot);
+  R.at(PointerEvent::Move, fx + 20, foot);
+  R.at(PointerEvent::Up, fx + 20, foot);
+  R.settle();
+  bool there = false;
+  for (const auto& w : R.clip("c1")->warp) there |= std::fabs(w.s - free) < .01;
+  check(R.clip("c1")->warp.size() == marks + 1 && there && steps() == n + 1, "a hit pulled becomes a marker");
+
+  // from a marker on
+  fresh();
+  R.clickAt(X(2.5), mid);
+  R.settle();
+  const SkRect b = R.A->timeline()->markerButton(*R.clip("c1"), rows());
+  check(!b.isEmpty(), "the picked marker has its small button");
+  R.shot("marker_button");
+  R.clickAt(T.left() + b.centerX(), T.top() + b.centerY());
+  R.settle();
+  R.shot("marker_menu");
+  check(R.findTop("Straight From Here") && R.findTop("This Is Beat 1") && R.findTop("Find Beats From Here") && R.findTop("Own Speed From Here"), "which opens its menu");
+  n = steps();
+  check(R.click("Straight From Here") && steps() == n + 1, "Straight From Here: one undo step");
+  check(R.clip("c1")->warp.size() == 3, "and the markers after it are gone (" + std::to_string(R.clip("c1")->warp.size()) + ")");
+  R.A->undo();
+  R.settle();
+  check(S->warpFrom("c1", 1, song::Song::From::Own), "Own Speed From Here");
+  {
+    const auto& w = R.clip("c1")->warp;
+    check(std::fabs((w.back().b - w[w.size() - 2].b) - (w.back().s - w[w.size() - 2].s) * 2) < 1e-6, "from there on as fast as it was recorded");
+  }
+  R.A->undo();
+  R.settle();
+  rest::beatsFrom(*R.app, "c1", 1);
+  n = steps();
+  R.until([&] { return steps() > n; }, 10);
+  {
+    double worst = 0;  // markers on a straight line are left out, so the hits themselves are asked
+    for (double t = 1; t < 3.9; t += .5) { const double at = S->beatOfSecond(*R.clip("c1"), t) - S->beatOfSecond(*R.clip("c1"), 1); worst = std::max(worst, std::fabs(at - std::round(at))); }
+    check(steps() == n + 1 && worst < .02 && S->beatOfSecond(*R.clip("c1"), 3) - S->beatOfSecond(*R.clip("c1"), 1) > 3.9, "Find Beats From Here: every hit after it on a beat (worst " + std::to_string(worst) + ")");
+  }
+
+  // a clip leads the song tempo
+  fresh();
+  const double was = S->bpm;
+  n = steps();
+  rest::leadTempo(*R.app, "c1");
+  R.settle();
+  check(S->tempoLeader() == "c1" && steps() == n + 1, "Lead song tempo: one undo step");
+  const double t0 = S->tempo.bpmAt(1), t1 = S->tempo.bpmAt(3);
+  check(std::fabs(t0 - 150) < .5 && std::fabs(t1 - 90) < .5, "the tempo goes by its markers: " + std::to_string(t0) + ", " + std::to_string(t1));
+  R.shot("tempo_leader");
+  {
+    std::vector<WarpPt> w = R.clip("c1")->warp;
+    w[1].b = 2;
+    S->setWarp("c1", true, &w, false);
+    check(std::fabs(S->tempo.bpmAt(1) - 120) < .5, "a marker moved: the song tempo goes along (" + std::to_string(S->tempo.bpmAt(1)) + ")");
+    S->undo();
+    check(std::fabs(S->tempo.bpmAt(1) - 150) < .5, "undo: both back");
+  }
+  rest::leadTempo(*R.app, "c1");
+  R.settle();
+  check(S->tempoLeader().empty() && std::fabs(S->tempo.bpmAt(1) - was) < 1e-6 && std::fabs(S->bpm - was) < 1e-6, "off: the song's own tempo comes back");
+  R.A->setTool(ui::ArrangeScreen::Tool::Pointer);
+  R.settle();
+}
+
 int main(int argc, char** argv) {
   gOut = "clip-menu-out";
   std::string only;  // dock: just the clip devices in the dock
@@ -3017,6 +3242,7 @@ int main(int argc, char** argv) {
       testWarpLive(R);
       testModes(R);
     }
+    if (only.empty() || only == "kinds" || only == "warp") testWarpKinds(R);
     if (only.empty() || only == "stretch") testStretch(R);
     if (only.empty() || only == "slip") testSlip(R);
     if (only.empty() || only == "handles") testHandles(R);
@@ -3035,7 +3261,7 @@ int main(int argc, char** argv) {
     if (only == "editor") { testEditor(R); testPitch(R); testModes(R); }
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "slices" && only != "stretch" && only != "slip" && only != "handles" && only != "turn" && only != "moves" && only != "repeats" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices" && only != "info" && only != "editor") testDock(R);
+    else if (only != "generate" && only != "kinds" && only != "slices" && only != "stretch" && only != "slip" && only != "handles" && only != "turn" && only != "moves" && only != "repeats" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices" && only != "info" && only != "editor") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

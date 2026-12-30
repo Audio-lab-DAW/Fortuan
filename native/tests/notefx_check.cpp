@@ -130,6 +130,9 @@ int main() {
     expect("velocity gate: only hard notes", ons(run(fx("nvel", "\"lo\":100,\"mode\":\"gate\""), N(60, 0, .5, .5) + "," + N(62, 1, .5, .9), 3)), "62@1.000");
     expect("note filter keeps a key range", ons(run(fx("nfilt", "\"lo\":60,\"hi\":64"), N(48, 0, .5) + "," + N(62, 1, .5) + "," + N(72, 2, .5), 4)), "62@1.000");
     expect("note filter removes soft notes' range", ons(run(fx("nfilt", "\"vhi\":60,\"mode\":\"remove\""), N(60, 0, .5, .3) + "," + N(62, 1, .5, .9), 3)), "62@1.000");
+    expect("note filter plays one picked note", ons(run(fx("nfilt", "\"scale\":\"own\",\"notes\":256"), N(56, 0, .5) + "," + N(62, 1, .5) + "," + N(68, 2, .5), 4)), "56@0.000 68@2.000");
+    expect("note filter keeps a scale from its root", ons(run(fx("nfilt", "\"scale\":\"major\",\"root\":2"), N(60, 0, .5) + "," + N(61, 1, .5), 3)), "61@1.000");
+    expect("note filter moves a blocked note to the nearest one, the lower first", ons(run(fx("nfilt", "\"scale\":\"major\",\"out\":\"move\""), N(61, 0, .5) + "," + N(66, 1, .5), 3)), "60@0.000 65@1.000");
     { auto v = run(fx("nmono", ""), N(60, 0, 2) + "," + N(64, .5, .5), 4); std::string s; for (auto& x : v) { char b[40]; snprintf(b, sizeof b, "%s%d@%.3f ", x.on ? "+" : "-", x.p, x.f / FPB); s += b; }
       ok(balanced(v) && (s == "+60@0.000 +64@0.500 -60@0.500 +60@1.000 -64@1.000 -60@2.000 " || s == "+60@0.000 +64@0.500 -60@0.500 -64@1.000 +60@1.000 -60@2.000 "), "mono last: the new key takes over, the old one comes back: " + s); }
     expect("mono lowest", ons(run(fx("nmono", "\"prio\":\"low\",\"back\":false"), N(60, 0, 2) + "," + N(64, .5, .5) + "," + N(55, 1, .5), 4)), "60@0.000 55@1.000");

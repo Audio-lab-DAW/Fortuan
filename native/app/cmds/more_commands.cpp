@@ -291,8 +291,9 @@ void installMoreCommands(AppCore& app) {
   // ---- transport and view (stage 6)
   C("transport.home", "Go to start", "Transport", "home beginning rewind", [A] { A->home(); });
   C("transport.stop", "Stop", "Transport", "stop pause", [A] { A->stopPress(); });
-  C("transport.loop", "Cycle (loop) on / off", "Transport", "loop cycle repeat", [A] { A->toggleLoop(); },
+  C("transport.loop", "Cycle (loop) on / off", "Transport", "loop cycle repeat smart playhead", [A] { A->loopKey(); },
     [A] { bool on = false; double a, b; return A->loopNow(on, a, b) && on; });
+  C("loop.smartNext", "Next best loop", "Transport", "smart loop cycle playhead other bars suggestion", [A] { A->smartNext(); });
   C("view.follow", "Follow playhead", "View", "follow scroll page", [A] { A->setFollow(!A->follow); }, [A] { return A->follow; });
   C("transport.metronome", "Metronome", "Transport", "click metronome tick", [ap] {
       auto& p = ap->frame().prefs;
@@ -707,9 +708,14 @@ void installMoreCommands(AppCore& app) {
   C("fx.tide.add", "Add Tide to selected track", "Insert", "tide water waves filter pan", fxAdd("tide"));
   // creative devices, group Time
   C("fx.abac.add", "Add Abacus to selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
+  C("fx.catch.add", "Add Catch to selected track", "Insert", "catch guitar to synth notes harmony audio to midi voice polyphonic", fxAdd("catch"));
   C("fx.colib.add", "Add Colibri to selected track", "Insert", "colibri hummingbird loops grains", fxAdd("colib"));
   C("fx.bsig.add", "Add Bad Signal to selected track", "Insert", "bad signal bit crusher dither codec mp3 packet loss cd skip radio lo-fi glitch", fxAdd("bsig"));
   C("fx.pcard.add", "Add Punch Card to selected track", "Insert", "punch card beat repeat reverse half speed stutter roll glitch permute", fxAdd("pcard"));
+  C("fx.move.add", "Add Move to selected track", "Insert", "move filter phaser pan tremolo wobble sweep", fxAdd("move"));
+  C("fx.heat.add", "Add Distort to selected track", "Insert", "distort saturate overdrive warm squash heat", fxAdd("heat"));
+  C("fx.widen.add", "Add Widen to selected track", "Insert", "widen wide stereo double detune", fxAdd("widen"));
+  C("fx.chop.add", "Add Chop to selected track", "Insert", "chop pieces slices pitch echo granular", fxAdd("chop"));
   C("fx.ceiba.add", "Add Ceiba to selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));
   C("fx.obsid.add", "Add Crystal Forest to selected track", "Insert", "crystal obsidian glass crack shatter distortion", fxAdd("obsid"));
   C("fx.serp.add", "Add Serpent to selected track", "Insert", "serpent snake feedback loop echo drone", fxAdd("serp"));

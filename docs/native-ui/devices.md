@@ -15,6 +15,11 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
 ## One panel engine (`panel.h`)
 - Ilja's standard: picture left (196 x 150, never grows), parameters right, presets top-left of the parameter side (prev, menu,
   next) with the tabs next to them. Header: power, Map button (modulators), fold, remove; device colour line on top.
+- **One job, one name** (Ilja, 29 Dec 2026, Dial Lab): dials that do the same job have the same name on every device, picked
+  by Ilja: Volume, Effect amount, Pitch, Fine pitch, Stereo width, Shuffle, LFO rate, Cutoff, Resonance ... The names and the
+  dials they stand on are in `tools/native-lab/dial_concepts.json`. A new device takes its names from there and adds its dials
+  to the list. `python3 tools/native-lab/dial_names.py` writes them into catalog.json: run it after a generator that writes
+  dial names (creative_*.py, echo_device.py) or a merge conflict there. Keys never change. The Echo (`ech`) has its own thread.
 - Dials sit on the stage 5 dial screens (`DialRow`, 6 per row); choices beside two rows of dials or under one row.
 - Values leave through `DeviceHost::changed(state, key)`; the song/engine wiring is the host's job (arrangement screen).
 - `DeviceChain`: instrument + effects + "+ Add effect" in one sideways-scrolling row, with the track's strip as its first card (`lead()`), from edge to edge of the window; track tabs above devices off by default.
@@ -133,6 +138,15 @@ Code: `native/app/devices/`. Check: `build/fortuan_native_devices_test --out DIR
   drawn on the picture, or belongs to the old app). So: a new setting in an engine needs a control in catalog.json and a
   place in `design.cpp`, or the check fails. A control that does nothing with the other settings as they are is drawn
   pale: say so in `vshape::idle` (vol_shape.cpp), for example FM6's ratio of an operator whose level is 0.
+- **Catch** (30 Dec 2026; `fx_pics_catch.cpp`, engine `native/engine/core/dev_catch.h`, its ear `native/instruments/catch_ear.h`, entry
+  and presets `tools/native-lab/catch_device.py`, run it again after a catalog.json conflict): hears the notes in any sound, chords
+  too, and plays them with another sound. The picture: lines of pitch that flow to the left, white what is heard, in colour what is
+  played, thickness is loudness, note names where they sound now. At rest three example notes carry the grab points Octave, Attack,
+  Release and Glide; under them sound A, sound B and the wave A to B makes of them, drawn from the engine's own overtones
+  (`catch_sounds.h`); a click on a sound opens its list. The ten sounds (A and B)
+  and the harmonies stand in the panel as tiles with their own small picture (`catch_panel.cpp`, cells `@snda`, `@sndb`, `@harm`). Its report: level in, level out, notes heard, notes ringing on, then for
+  each of eight notes its number (0: none), the pitch heard, the pitch played, its loudness and two harmony notes. The network it
+  hears with is `tools/catch-lab/catch.net`; how it is taught and measured: `tools/catch-lab/README.md`.
 - The creative devices, group Time (25 Dec 2026; engine in `native/engine/core/dev_*.h`, entries and presets made by
   `tools/native-lab/creative_time.py`, run it again after a catalog.json conflict):
   **Abacus** (`fx_pics_abac.cpp`): eight rods from bass to air; a bead as many steps up as its part of the sound comes later.
@@ -670,6 +684,27 @@ is no Gain fader any more, and no "Push" or input control (left out on purpose).
   when there is a Mix. devices_test (`--corner` alone: 10 s) says which control of which tab is covered.
 - Checks: tests/knobs_test.cpp (`testGainAndMix`), tests/extras_test.cpp, tools/native-lab/nb_device_gain_check.py, nb_vst3_late_add_check.py.
 
+## The CPU of every device (`load_meter.h`, `mixer/device_load.h`, 30 Dec 2026)
+
+Ilja, 29 Dec: "for every VST and for every device ... an indicator how much CPU it takes, with a warning if it's giving problems", near the
+Gain, with more on a right-click "without impacting CPU".
+
+- `LoadMeter` stands left of Mix and Gain in the corner of every device (note devices have no corner, and a device inside another one is not
+  timed by itself: none there). A plug-in's window has the same before its gear, with the last 8 seconds as bars (`EditorFrame::addMeter`,
+  `WinTab::addGearTool`); a narrow window shows the number alone.
+- % of one processor core, the Mixer's number. Grey below 15, yellow from 15, red from 40 (`Impact::heat`). Heavy keeps the number; Spikes,
+  Gaps, Stopped and Off say the word in its place, because there the number looks harmless. Asleep = not worked out just now, Frozen = its
+  track plays a recording.
+- Spikes: in at least 3 of the last 20 readings one step took 30 % of a sound card block and four times this device's usual. Gaps: the sound
+  came too late, told only to the device that took the longest, for ten seconds. Stopped: a plug-in whose own process ended (Linux).
+  On Windows and Mac plug-ins run inside the app: there is no such sign there.
+- `LoadCard` (click or right-click): one sentence, the last 30 seconds, Now, Longest, Gaps, Delay, what the last change of a knob cost, the
+  heaviest devices of the song (click = show it), and what helps: Freeze, Switch Off, Bigger Buffer, Load Again.
+- No measuring of its own: 421Thalamus times each device anyway (`thal::trackCosts`). New is only its longest step, one comparison per device
+  and step. `LoadBook` takes the Mixer's reading (`Impact`, at most twice a second, one reader for all: compare `serial`), and only
+  while a device or a plug-in's window is in sight (`core/load_feed.cpp`). Memory per plug-in cannot be told: they share the app's.
+- Checks: mixer_test `--only impact` (`deviceLoadChecks`), plugins_test, devices_test `--corner`.
+
 ## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)
 Duck (Sidechain, Ducker, Volume Shaper), Shaper (LFO Shaper, Multi Shaper), Filter (Low-pass, Auto, models), Saturate (Drive,
 Saturate), Multiband (OTT, Multiband Dynamics), Echo (Clean, Tape, Echo Tape's machines, Bounce Delay), Reverb (Room, Hall, Plate,
@@ -1082,6 +1117,26 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   lead: only how high it reads and its range are dials.
 - `fHeadMore`: buttons a device adds to its presets row must be counted there (Drum kit, the kick's Pitch, Amp, Draw,
   Reset), or the packer leaves the room under them empty.
+
+### Move, Distort, Widen, Chop, the plate's sheets, One note, Back in (28 Dec 2026)
+- Engine `dev_move.h`, `dev_heat.h` (Distort), `dev_widen.h`, `dev_chop.h`; the formulas the pictures share with it stand in
+  `move_plan.h`, `heat_curves.h`, `chop_plan.h`, `hall_sheets.h`. Change a formula there and both change. Dials, choices and
+  presets: `tools/native-lab/five_effects.py` writes them into catalog.json (run it again after a conflict).
+- Pictures `fx_pics_move.cpp`, `fx_pics_heat.cpp`, `fx_pics_widen.cpp`, `fx_pics_chop.cpp`, the plate in `fx_pics_plate.cpp`.
+  Nothing in them is decoration: every control has a shape, a colour or a movement of its own, and live numbers (`num_kit.h`) say
+  what the device does right now. They read `drRead`: the slots 0 and 1 are always the wet and the input level, a device's own
+  numbers begin with the third (`thalamus/parts/render.inc`).
+- A choice that is on or off in the song but has two names in the catalog (`chk` with two `o`) is shown as a choice of these two
+  (`ChoiceDef::tick`): Voice's Size, which is `keep`.
+- Distort `soft` (30 Dec, Ilja: "softer, but at the same time harder"): two followers compare what lies above 3.5 kHz before and after, a
+  shelf holds the difference down (`softAllow`, `softFloor` in heat_curves.h). Judge a new preset with the highs at or below the dry ones.
+- Voice `one` and `note`: every voiced sound goes to that note. Between two grains that stand apart it is silent (`Grains::norm`).
+- Rack `back` and `after`: `BackIn` in `dev_rack.h`. The chains run in pieces of at most 128 frames while it is on; what goes round
+  is held at the level that was played, and that level sinks over 3 s. At 0 the Rack takes its old way, sample for sample.
+- Rack `split` (30 Dec 2026, `rack_split.h`): `off two three ms lr hits`, with `x1 x2 sens len`. A chain's `to` is `"1"` to `"3"` or `"all"`;
+  without it the chains take the parts in turn, so take a chain out only after `racks::pinned` (`rack_parts.h`). A part no chain hears
+  passes, a muted chain keeps its part. `split` and the number of chains are part of the Rack's shape (the picture tells `"chains"`, not
+  `"ch"`, when it adds one); `to` and the dials are live. The parts' levels are the Rack's report (`drRead`).
 
 ### Tide and Tide Notes (25 Dec 2026, `fx_pics10.cpp`)
 - One law for all of them: `engine/core/water.h` (`Swell`: waves that are back at their start after every cycle; `Stones`: rings that run to

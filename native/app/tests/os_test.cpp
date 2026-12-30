@@ -567,10 +567,10 @@ void input(const std::string& out, const std::string& theme) {
   auto told = [&] { FnInput n; const std::string s = got(r.state / "input"); if (s.size() != sizeof n) return FnInput{}; std::memcpy(&n, s.data(), sizeof n); return n; };
   auto heard = [&](const std::string& t) { return r.until([&] { return got(r.base / "told").find(t + "\n") != std::string::npos; }, 4); };
   FnInput n = told();
-  check(n.magic == FN_INPUT_MAGIC && n.to[FN_PAD].speed == 1 && n.to[FN_PAD].accel == FN_ACCEL_MAC && n.to[FN_PAD].natural == 1 && !n.fix && !n.grab, "X hears the usual settings");
+  check(n.magic == FN_INPUT_MAGIC && n.to[FN_PAD].speed == 1 && n.to[FN_PAD].track == 0.6875f && n.scrollTrack == 0.3125f && n.to[FN_PAD].accel == FN_ACCEL_MAC && n.to[FN_PAD].natural == 1 && !n.fix && !n.grab, "X hears the usual settings");
   check(P.text("sys.layout") == "ch:fr_mac" && P.text("sys.zone") == "Europe/Zurich" && P.isDefault("sys.layout"), "Settings start from what the computer uses");
   P.set("sys.padSpeed", frame::Json(25.0));
-  check(std::fabs(told().to[FN_PAD].speed - 0.5) < 1e-6 && told().to[FN_MOUSE].speed == 0.25f && told().turn != n.turn, "a slider reaches X at once, the trackpad's alone");
+  check(std::fabs(told().to[FN_PAD].track - 0.34375) < 1e-6 && told().to[FN_MOUSE].track == 0 && told().to[FN_MOUSE].speed == 1 && told().turn != n.turn, "a slider reaches X at once, the trackpad's alone");
   check(heard("keep"), "and is kept a moment later");
   P.set("sys.grab", frame::Json(true));
   check(told().grab == 1 && heard("put TOUCH_GRAB on"), "three fingers grab, and the desktops hear of it");
@@ -770,9 +770,30 @@ void input(const std::string& out, const std::string& theme) {
   int steps = 0;
   bool ended = false;
   for (t += 0.045; !ended && steps < 1000; t += 0.016) { const auto s = g.step(t, 0.016); if (!s) break; way += s->dy; ended = s->ends; ++steps; }
-  check(ended && way > 350 && way < 800 && g.next(t, 0.016) < 0, "a flick glides on and ends (" + std::to_string((int)way) + " points, " + std::to_string(steps) + " steps)");
+  check(ended && way > 600 && way < 1200 && g.next(t, 0.016) < 0, "a flick glides on and ends (" + std::to_string((int)way) + " points, " + std::to_string(steps) + " steps)");
   for (int i = 0; i < 10; ++i) g.moved(0, 0.5, t += 0.01);
   check(!g.step(t + 0.045, 0.016) && g.next(t + 0.05, 0.016) < 0, "slow scrolling stays where it is");
+  // with fortuan-input.so: it says when they are lifted, how fast they were, and when they are back
+  platform::Glide::Fingers f{true, 7, 3, 0, 3000};
+  auto pull = [&] { for (int i = 0; i < 10; ++i) g.moved(0, 16, t += 0.008); };
+  auto flick = [&](double frame) {  // how far, and the places in between
+    std::vector<double> v;
+    g.idle(f); pull(); ++f.lifted; t += 0.005;
+    for (bool end = false; !end && v.size() < 2000; t += frame) { const auto s = g.step(t, frame, f); if (!s) break; v.push_back(s->dy); end = s->ends; }
+    return v;
+  };
+  auto sum = [](const std::vector<double>& v) { double s = 0; for (double x : v) s += x; return s; };
+  g.idle(f); pull();
+  check(!g.step(t + 0.1, 0.016, f) && !g.step(t + 0.2, 0.016, f) && g.next(t + 0.2, 0.016) < 0, "fingers that rest after a pull: nothing glides");
+  const auto a = flick(1 / 60.), quick = flick(1 / 144.);
+  bool even = true;
+  for (size_t i = 2; i + 2 < quick.size(); ++i) even &= quick[i] <= quick[i - 1] + 1e-6 && quick[i] >= 0;
+  check(sum(a) > 600 && sum(a) < 1200 && std::fabs(sum(a) - sum(quick)) < 2 && even, "a flick goes as far on every screen, and only ever slower (" + std::to_string(sum(a)) + ", " + std::to_string(sum(quick)) + " points, " + std::to_string(a.size() / 60.) + " s)");
+  g.idle(f); pull(); ++f.lifted;
+  check(g.step(t += 0.005, 0.016, f) && g.gliding(), "it glides the moment they are lifted");
+  ++f.touched;
+  const auto s = g.step(t += 0.004, 0.016, f);
+  check(s && s->ends && s->dy == 0 && !g.gliding(), "a touch holds it");
 }
 // the first start: found, chosen, asked; and starting fresh
 void firstStart(const std::string& out, const std::string& theme) {
@@ -787,18 +808,38 @@ void firstStart(const std::string& out, const std::string& theme) {
   r.settle();
   r.app->arrangement()->song()->addSection("Intro", 0, 16);
   r.app->arrangement()->livePlay().setOn(true, 0); r.sys->look(); r.settle();
-  check(!r.find("Is this right?", true), "never in Live");
+  check(!r.find("Set up this computer", true), "never in Live");
   r.app->arrangement()->livePlay().setOn(false, 0); r.sys->look(); r.settle();
-  check(r.find("Is this right?", true) && P.text("sys.layout") == "ch:fr_mac" && P.text("sys.zone") == "Europe/Zurich", "the first start asks, with the right ones chosen");
+  check(r.find("Set up this computer", true) && P.text("sys.layout") == "ch:fr_mac" && P.text("sys.zone") == "Europe/Zurich", "the first start asks, with the right ones chosen");
   check(r.until([&] { return told().find("put KEYBOARD ch:fr_mac") != std::string::npos && told().find("put TIMEZONE Europe/Zurich") != std::string::npos; }, 4), "and they are in use already");
-  check(r.find("Apple SPI Keyboard") && r.find("Apple SPI Touchpad") && r.find("Logitech G502") && r.find("Scarlett 2i2 USB") && r.find("Controller") && r.find("Ableton Push") && !r.find("Power Button"), "it lists what is plugged in");
-  r.png("first-start");
+  r.png("first-start-1");
   P.set("sys.layout", frame::Json("be"));
   r.settle();
-  check(r.find("Belgian") != nullptr, "another keyboard shows at once");
-  r.press("All right");
+  check(r.find("Belgian") != nullptr && r.find("English") && r.find("1 of 4"), "another keyboard shows at once");
+  r.press("Continue");
+  r.settle();
+  check(r.until([&] { return r.find("Stage") != nullptr; }) && r.find("Wi-Fi") && r.find("Bluetooth"), "the networks around, to choose from");
+  r.png("first-start-2");
+  r.press("Continue");
+  r.settle();
+  check(r.find("Trackpad") && r.find("Mouse") && r.find("Two-finger scroll"), "a speed for each that is there");
+  const bool tap = P.flag("sys.tap");
+  r.press("Tap to click");
+  check(P.flag("sys.tap") != tap, "and what the trackpad does");
+  r.png("first-start-3");
+  r.press("Continue");
+  r.settle();
+  check(r.find("4 of 4") && !r.find("Continue"), "four pages, no more");
+  check(r.find("Apple SPI Keyboard") && r.find("Apple SPI Touchpad") && r.find("Logitech G502") && r.find("Scarlett 2i2 USB") && r.find("Controller") && r.find("Ableton Push") && !r.find("Power Button"), "it lists what is plugged in");
+  r.png("first-start-4");
+  r.press("Back");
+  r.settle();
+  check(r.find("3 of 4") != nullptr, "back is possible");
+  r.press("Continue");
+  r.settle();
+  r.press("Start");
   r.sys->look(); r.settle();
-  check(!r.find("Is this right?", true) && P.flag("os.asked"), "asked once");
+  check(!r.find("Set up this computer", true) && P.flag("os.asked"), "asked once");
   r.app->frame().cmds.run("sys.fresh");
   r.settle();
   r.png("first-fresh");
@@ -842,6 +883,7 @@ void web(Rig& r) {
   r.click(button());
   check(r.until([&] { return A->webOpen; }) && asked() == "open\n", "a click opens the web, and the button lights up");
   check(got(r.base / "fortuan-web/rate").size() > 3, "it is told how fast the sound card runs");
+  check(got(r.base / "fortuan-web/buttons") == "left\n", "and that its window buttons are on the left");
   r.png("web-2-open");
   {  // two seconds of a tone, as the sound server writes them; heard at the volume, and gone when the web is
     const int fd = ::open((r.base / "fortuan-web/sound").c_str(), O_WRONLY | O_NONBLOCK);

@@ -12,6 +12,9 @@ browser or anything else. Only on Fortuan OS (`fn::os::here()`); on a Mac and on
 - The picture stays under the fingers, 70 mm for one desktop. It can be held, turned back, and caught again while it still moves.
   Let go past the middle, or with a flick, it goes on; else it goes back. One swipe is one desktop. Past the first and the last
   one it gives way a little.
+- The same fingers upwards show all desktops at once, small, as Mission Control does (Ilja, 29 Dec 2026): 45 mm all the way, held and
+  turned back like a slide. A click on one, or the arrows and Enter, goes there; Escape, a click beside them or fingers down go back.
+  Command + up arrow does it too. Song and Mixer stand still while they are small.
 - Closing the Mixer on its desktop slides back to the song. Where the Mixer stands over the song, and whether it is open there,
   is kept.
 - A smaller window of another program belongs to the desktop where it was seen last and slides with it.
@@ -23,6 +26,7 @@ browser or anything else. Only on Fortuan OS (`fn::os::here()`); on a Mac and on
 |---|---|
 | The desktops, the fingers' path, coming to rest, what is drawn | `core/desktops.*`, no window system in it |
 | Swipes and keys, other programs' windows and pictures | `platform/linux/desk_x11.*` |
+| All desktops at once | `core/desktops_all.cpp` |
 | The Mixer over the whole window | `MixerPanel::setDesk`, `ArrangeScreen::mixerDesk` |
 | Two pictures instead of one | `Window::slide`, `Window::still` (`core/ui/view.*`) |
 

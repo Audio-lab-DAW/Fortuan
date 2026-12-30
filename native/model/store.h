@@ -124,7 +124,7 @@ public:
     bool canUndo() const { return !undo_.empty(); }
     bool canRedo() const { return !redo_.empty(); }
     bool undo() {
-        if (undo_.empty()) return false;
+        if (undo_.empty() || !may(undo_.back().before)) return false;
         Step s = std::move(undo_.back()); undo_.pop_back(); bytes_ -= s.bytes;
         Value before = root_;
         root_ = s.before; seq_++; amendable_ = false;
@@ -134,7 +134,7 @@ public:
         return true;
     }
     bool redo() {
-        if (redo_.empty()) return false;
+        if (redo_.empty() || !may(redo_.back().after)) return false;
         Step s = std::move(redo_.back()); redo_.pop_back();
         Value before = root_;
         root_ = s.after; seq_++; amendable_ = false;
@@ -155,7 +155,7 @@ public:
     // such step any more (undone, or a song was loaded).
     bool redoStep(const Value& before, const std::function<void(Tx&)>& put, const std::string& label) {
         const size_t i = stepFrom(before);
-        if (i == undo_.size()) return false;
+        if (i == undo_.size() || (allow_ && !may(again(root_, put)))) return false;
         std::vector<Op> ops;
         again(before, put, &ops);
         Step& s = undo_[i];
@@ -173,6 +173,7 @@ public:
         const size_t i = stepFrom(before);
         if (i == undo_.size()) return false;
         const bool newest = i + 1 == undo_.size();
+        if (allow_ && !may(newest && redo_.empty() ? undo_[i].before : again(root_, back))) return false;
         const Value was = undo_[i].before;
         bytes_ -= undo_[i].bytes;
         undo_.erase(undo_.begin() + (std::ptrdiff_t)i);
@@ -192,14 +193,26 @@ public:
     // listeners run on the writing thread at the end of each commit, undo, redo and load
     // `fn` sees every edit just before it goes in and may add to it (the additions are part of the same step)
     void prepare(std::function<void(Tx&)> fn) { prepare_ = std::move(fn); }
+    // `fn` is asked before a commit, an undo or a redo goes in: false = the song stays as it is, and commit(), undo() or redo()
+    // says false (a track somebody else has, app/together). It sees the edit as it was made, before prepare() adds to it. It
+    // runs for every step of a drag, so it compares nodes and nothing else. nullptr = everything goes, at no cost
+    void allow(std::function<bool(const Value& now, const Value& next)> fn) { allow_ = std::move(fn); }
+    // what came from somewhere else lies under the whole history: `put` lays it into this song and into every undo and redo step,
+    // so Undo takes back one's own work and never what came. No step of its own, and allow() is not asked
+    void lay(const std::function<void(Tx&)>& put) {
+        relay(0, put);
+        for (auto* l : {&undo_, &redo_}) for (Step& s : *l) s.ops.clear();   // they name tracks by their place, which may be another now: the states count
+    }
     size_t listen(Listener fn) { listeners_.push_back(std::move(fn)); return listeners_.size() - 1; }
     void unlisten(size_t id) { if (id < listeners_.size()) listeners_[id] = nullptr; }
 
 private:
     friend class Tx;
     static double nowSec() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
+    bool may(const Value& next) const { return !allow_ || allow_(root_, next); }
     bool commitTx(Tx& tx) {
         if (tx.ops_.empty()) { tx.abort(); return true; }   // nothing changed: no step
+        if (!may(tx.root_)) { tx.abort(); tx.err_ = "not allowed"; amendable_ = false; return false; }  // (a drag that goes on starts a step of its own)
         if (prepare_) prepare_(tx);
         Value before = root_;
         root_ = tx.root_;
@@ -262,6 +275,7 @@ private:
     bool amendable_ = false;
     std::vector<Listener> listeners_;
     std::function<void(Tx&)> prepare_;
+    std::function<bool(const Value&, const Value&)> allow_;
 };
 
 inline bool Tx::commit() {

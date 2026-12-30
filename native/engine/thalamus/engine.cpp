@@ -212,6 +212,8 @@
 // alengine 1.91 (27 Dec, Ilja: "multiple sound cards, have a framework that you can sync them up"): {"cmd":"cards"}, {"cmd":"cardstat"},
 //   {"cmd":"cardline"}, {"cmd":"cardlinestop"} (mix/np_cards.h, dsp/al_follow.h): more outputs play the same sound beside the one that is
 //   open. With an empty list nothing changes. Checks: tests/follow_check.cpp, tools/native-lab/np_cards_check.py.
+// alengine 1.94 (29 Dec): 'open' takes "upsample" and "upsampleFilter" (parts/upsample.inc, common/live_rate.h): the engine at its own rate, the
+//   sound card at 2, 4 or 8 times it. 'running' and status say "upsample":{...}. Without them the output is as before. Check: tests/live_rate_check.cpp.
 // alengine 1.92 (27 Dec, Ilja: "a completely custom setup with, for instance, let's say 4 or 5 speakers, or maybe 3 only"): {"cmd":"speakers"},
 //   {"cmd":"speakerstat"}, {"cmd":"speakerfind"}, {"cmd":"speakerline"} (mix/np_cards.h, docs/native-ui/speaker-setups.md): every output of
 //   every card a speaker with its share of the song, level and delay. With an empty list nothing changes. Checks: tests/follow_check.cpp,
@@ -623,6 +625,7 @@
 #include <functional>
 #include "thalamus.h"
 #include "../mix/scene_load.h"   // task NB: the engine plays the project (the bridge)
+#include "../mix/take_name.h"
 #include "../mix/meters.h"       // task NB, meters from the engine
 #include "../core/dev_tap.h"     // task NB FX run 47, the analysis devices
 #include "../core/eqs_spec.h"    // task EQS S1: the Pro EQ's live spectrum
@@ -699,6 +702,9 @@ static SyncOutRing NPS;
 #include <climits>
 #include <cstdlib>
 #include "../../common/coreaudio.h"   // on the Mac Core Audio; elsewhere the null device (common/nulldevice.cpp, task NB-R2)
+#ifdef AL_WASAPI
+#include "../../common/asio_host.h"
+#endif
 #ifndef __APPLE__
 #include "../../common/nulldevice.h"
 #endif
@@ -715,6 +721,7 @@ using namespace al;
 #include "parts/out.inc"
 #include "parts/selftest.inc"
 #include "parts/state.inc"
+#include "parts/upsample.inc"
 #include "parts/values.inc"
 #include "parts/clips_live.inc"
 static double framesPerBeat();
@@ -891,9 +898,10 @@ std::string applyScene(const al::SceneDoc& doc, bool fresh) {
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
     return ::applyScene(doc, fresh);
 }
-std::string openOutput(const std::string& uid, double rate, int buffer) {
+std::string openOutput(const std::string& uid, double rate, int buffer, int upsample, const std::string& filter) {
     std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
     Msg m;
+    if (upsample) { m.v["upsample"] = std::to_string(upsample); m.v["upsampleFilter"] = filter; }
     if (!uid.empty()) m.v["uid"] = uid;
     if (rate > 0) m.v["rate"] = jnum(rate);
     if (buffer > 0) m.v["buffer"] = std::to_string(buffer);
@@ -1078,11 +1086,15 @@ bool trackCosts(TrackCosts& out) {
     if (!l.owns_lock()) return false;
     BusGraph* g = E.graph;
     if (!g || !g->timeCosts || !g->costs) return false;
-    out.gen = E.gen; out.rate = g->sr; out.tracks.clear(); out.tracks.reserve(g->costN + 1);
+    out.gen = E.gen; out.rate = g->sr; out.quantum = g->quantum; out.tracks.clear(); out.tracks.reserve(g->costN + 1);
     auto one = [&](const std::string& id, bool inst, bool frozen, BusGraph::CostAcc& c, size_t slots, const std::vector<std::string>& ids) {
         TrackCost t; t.id = id; t.inst = inst; t.frozen = frozen;
         t.frames = c.frames.load(std::memory_order_relaxed); t.instNs = c.inst.load(std::memory_order_relaxed); t.restNs = c.rest.load(std::memory_order_relaxed);
-        for (size_t k = 0; k < slots && k < BusGraph::kCostDevs; k++) t.devs.push_back({k < ids.size() ? ids[k] : std::string(), c.dev[k].load(std::memory_order_relaxed)});
+        t.instTopNs = c.instTop.exchange(0, std::memory_order_relaxed);
+        for (size_t k = 0; k < slots && k < BusGraph::kCostDevs; k++) {
+            t.devs.push_back({k < ids.size() ? ids[k] : std::string(), c.dev[k].load(std::memory_order_relaxed)});
+            t.devTopNs.push_back(c.devTop[k].exchange(0, std::memory_order_relaxed));
+        }
         out.tracks.push_back(std::move(t));
     };
     for (size_t i = 0; i < g->costN && i < g->nodes.size(); i++) { const BusNode& n = g->nodes[i]; one(n.id, !!n.inst, g->frzSay && g->frzSay[i].load(std::memory_order_acquire) != 0, g->costs[i], n.slotNs.size(), n.slotIds); }
@@ -1096,8 +1108,9 @@ double heardBeat(long long ns) {
     if (!E.playing.load() || pub < 0 || !(fpb > 0) || !(rate > 0)) return NAN;
     return ((double)pub + (double)(ns - at) * 1e-9 * rate - E.outLat.load() - E.graphLead.load()) / fpb;
 }
+double upsampleMs() { return gUp.ms.load(); }
 void latencyRefresh() {
-    const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo();
+    const DeviceInfo d = outInfo();
     E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames() + NPQ.leadFrames();
 }
 }  // namespace thal
