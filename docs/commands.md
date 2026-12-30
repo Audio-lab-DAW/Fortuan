@@ -158,6 +158,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Remove reference |  | `ref.remove` |
 | Map: reference song as a line |  | `ref.line` |
 | OSC remote control… |  | `osc.panel` |
+| Phone as controller… |  | `phone.panel` |
 | Energy arc on / off (loudness, tracks playing and brightness) |  | `ni.energyArc` |
 | Draw your energy line |  | `ni.drawArc` |
 | Harmonic ruler on / off (note names along every spectrum view) |  | `ni.harmonicRuler` |

@@ -648,6 +648,7 @@ const BarLine kBar[] = {
     item("Plug-ins…", "plugins.list"),
     item("Cortex Models…", "inst.cortex.models"),
     item("Tempo Orbit", "view.tempoOrbit"),
+    item("Phone as Controller…", "phone.panel"),
     item("OSC Remote Control…", "osc.panel"),
     line(),
     item("Notifications…", "view.notifications"),

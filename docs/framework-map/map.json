@@ -6,6 +6,7 @@
    "items": [
     {"id": "hands","kind": "notes","icon": "mouse","name": "Mouse and keys","sub": "the computer"},
     {"id": "midi","kind": "notes","icon": "keys","name": "MIDI controllers","sub": "keyboards, Push, MPE"},
+    {"id": "phone","kind": "net","icon": "net","name": "Phone","sub": "knobs, window, keys, mixer","list": ["Its browser opens a page Fortuan gives","Same Wi-Fi, or a cable with adb","Asks first"],"code": ["native/app/ctl/phone.cpp"]},
     {"id": "mic","kind": "sound","icon": "mic","name": "Mic and line in","sub": "recording"},
     {"id": "files","kind": "song","icon": "file","name": "Your files","sub": ".421 songs, samples"}
    ]
@@ -60,6 +61,7 @@
  "wires": [
   {"from": "hands","to": "screen","kind": "notes"},
   {"from": "midi","to": "screen","kind": "notes"},
+  {"from": "phone","to": "screen","kind": "net","both": true},
   {"from": "screen","to": "mod","kind": "notes"},
   {"from": "mic","to": "record","kind": "sound","lane": 1},
   {"from": "files","to": "song","kind": "song"},

@@ -578,6 +578,7 @@ const std::map<std::string, Entry>& table() {
       {"link.audio", {"Link Audio", [](const P& p) { for (int s = -1; s < 2; s += 2) { p.ring(s * 12.f, 0, 4.5f, s < 0 ? p.hi : p.acc, 1.6f); } for (int i = 0; i < 5; ++i) { const float h = i == 2 ? 7.f : i % 2 ? 4.5f : 2.f, x = -5 + i * 2.5f; p.line(x, -h, x, h, p.ok, 1.5f); } }}},
       {"link.startStop", {"Start and stop", [](const P& p) { p.arrow(-13, 0, -5, 0, p.ok, 2.8f); p.frame(3, -5, 10, 10, p.hi, 1.5f); for (int i = -1; i < 2; ++i) p.dot(-1 + i * 2.6f, 9, 1.f, p.lo); }}},
       {"midi.sync", {"MIDI clock…", [](const P& p) { p.ring(-7, 0, 8, p.hi, 1.5f); p.line(-7, 0, -7, -5, p.acc, 1.5f); p.line(-7, 0, -3.5f, 2, p.acc, 1.5f); p.arrow(5, -3, 16, -3, p.ok, 2.8f); p.arrow(16, 4, 5, 4, p.lo, 2.8f); }}},
+      {"phone.panel", {"Phone…", [](const P& p) { p.frame(-9, -11, 18, 22, p.hi, 3); for (int i = 0; i < 4; ++i) p.ring(-4 + (i % 2) * 8.f, -4 + (i / 2) * 8.f, 2.6f, i ? p.lo : p.acc, 1.5f); }}},
       {"osc.panel", {"OSC remote…", [](const P& p) { p.frame(-16, -10, 12, 20, p.hi, 2.5f); p.line(-12, 6.5f, -8, 6.5f, p.lo, 1.4f); for (int i = 0; i < 3; ++i) p.arc(-2, 0, 5 + i * 5.f, -40, 80, p.dim(p.acc, 1 - i * 0.25f), 1.5f); }}},
       {"help.assistant", {"Assistant", [](const P& p) { p.box(-15, -9, 30, 15, p.face, 4); p.poly({{-8, 5}, {-8, 11}, {-2, 5}}, p.face, 1, true); for (int i = 0; i < 3; ++i) p.dot(-7 + i * 7, -1.5f, 1.8f, i == 1 ? p.acc : p.hi); }}},
       {"midi.clickRec", {"Click: recording", [](const P& p) { click(p, 1); }}},
