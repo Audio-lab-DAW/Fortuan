@@ -649,7 +649,7 @@ static al::pv::Preview PVW;
 static al::ref::Reference RFT;
 #include "../mix/pv_scrub.h"   // the song's sound under the hand (the Listen tool on the ruler)
 static al::pv::Scrub SCR;
-static std::atomic<LiveSource*> gLiveSource{nullptr};   // the pads that play a song (liveSource)
+static std::atomic<thal::LiveSource*> gLiveSource{nullptr};   // the pads that play a song (liveSource)
 static std::mutex gPreviewLock;   // the previews' one writer at a time (command thread, typed calls); never the command lock
 #include "../mix/sp_test.h"   // the Stage's test sound: a sound of the room's own, past every meter (docs/stage-space.md)
 static al::sptest::Player SPT;

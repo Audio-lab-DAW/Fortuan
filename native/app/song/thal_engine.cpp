@@ -24,6 +24,7 @@
 
 #include "clipfx/effects.h"
 #include "ctl/midi.h"
+#include "perform/deck.h"
 #include "song/engine.h"
 #include "json.h"
 #include "thalamus.h"
