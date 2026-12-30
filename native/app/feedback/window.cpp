@@ -525,6 +525,7 @@ void sendSearch(AppCore& app, const std::string& words, bool found, std::functio
 
 void install(AppCore& app) {
   installCrash(app);
+  installTrouble(app);
   auto desk = std::make_shared<Desk>(app);
   frame::Registry& R = app.frame().cmds;
   auto C = [&](const char* id, const char* title, const char* src, const char* words) {
