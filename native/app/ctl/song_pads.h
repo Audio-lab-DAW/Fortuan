@@ -39,6 +39,11 @@ class SongPads {
   perform::Deck& deck() { return *fDeck; }
   const std::shared_ptr<perform::Deck>& shared() const { return fDeck; }
 
+  // which effect stands under which thin button: row 0 the upper, 1 the lower. An effect stays in its row and on one button only
+  perform::Macro slot(int dial, int row) const { return fSlot[(size_t)dial][(size_t)row]; }
+  int dialOf(perform::Macro m) const;
+  void put(int dial, int row, perform::Macro m);  // the two buttons change places; on or off stays with the button
+
   // the four dials
   static constexpr int DIALS = 4;
   static const char* dialName(int i);
@@ -62,6 +67,11 @@ class SongPads {
   float fFollow = 1, fReach = .5f;
   bool fBand = true, fRescue = false;  // Ilja, 30 Dec 2026: a part you leave stays silent
   int fClicks = 0;
+  std::array<std::array<perform::Macro, 2>, perform::kMacroDials> fSlot = [] {
+    std::array<std::array<perform::Macro, 2>, perform::kMacroDials> a{};
+    for (int d = 0; d < perform::kMacroDials; d++) a[(size_t)d] = {perform::macroAt(d, 0), perform::macroAt(d, 1)};
+    return a;
+  }();
   struct Known { int stem = -1; float sure = 0; bool linked = false; int ring = 0; std::vector<double> at; };
   std::array<Known, 64> fKnown;
   std::array<perform::Deck::Heard, 64> fSaid;

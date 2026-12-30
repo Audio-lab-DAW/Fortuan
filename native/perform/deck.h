@@ -60,6 +60,8 @@ class Deck {
 
   // ---- any thread
   void hit(int pad, float vel, int64_t ns);  // ns: steady clock, when the finger came down
+  // the pads of one column (pad % 8) choose an effect while its dial is held: they are not played. -1: all play
+  void pick(int col) { fPick.store(col, std::memory_order_relaxed); }
   void follow(float f) { fFollow.store(f, std::memory_order_relaxed); }   // 0 the player is pulled .. 1 the song follows .. 2 more than that
   void reach(float x) { fReach.store(x, std::memory_order_relaxed); }
   void band(bool on) { fBand.store(on, std::memory_order_relaxed); }
@@ -113,7 +115,7 @@ class Deck {
   std::atomic<float> fFollow{1}, fReach{.5f};
   std::atomic<double> fBeat{0}, fBpm{0};
   std::atomic<uint32_t> fSaid{0};
-  std::atomic<int> fLost{0}, fOpen{1}, fTarget{-1};
+  std::atomic<int> fLost{0}, fOpen{1}, fTarget{-1}, fPick{-1};
 
   // the sound thread
   Turn* fTurn = nullptr;

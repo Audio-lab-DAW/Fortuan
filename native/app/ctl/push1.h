@@ -418,6 +418,12 @@ class Push1 : public Surface {
   // a song on the pads (push1_song.cpp)
   void songPad(int i, bool on, int vel);
   void songDial(int i, int clicks);
+  // Ilja's pick: a dial held still shows eight effects under it, a hit puts one on its thin button
+  static constexpr double kHoldPick = .35;  // shorter is a turn that starts: the pads go on playing
+  void songTouch(int i, bool on);
+  void songPick(int i);                // -1: none
+  int fSongTouch = -1, fSongPick = -1, fSongPickRow = 0;
+  double fSongTouchT = 0;
   std::array<PadFrame, 64> fSongFrame{};
   int fSongHeld = -1;                  // the pad that is held: an effect switched on now goes to its part
   std::array<int, 8> fSongRow{};       // each dial's effect that was touched last: 0 the upper, 1 the lower

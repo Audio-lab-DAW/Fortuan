@@ -137,6 +137,7 @@ bool Deck::tick() {
 }
 
 void Deck::hit(int pad, float vel, int64_t ns) {
+  if (pad % 8 == fPick.load(std::memory_order_relaxed)) return;
   std::lock_guard<std::mutex> g(fHitM);
   if (!fIn.put({pad, vel, ns})) fLost.fetch_add(1, std::memory_order_relaxed);
 }

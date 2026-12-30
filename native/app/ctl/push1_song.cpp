@@ -1,7 +1,8 @@
 // Fortuan Native: a song played from the Push 1's pads (docs/native-ui/controllers.md, "Play a song"). Shift + User opens and leaves it.
 // Play starts and stops the loop, Record switches between learning (you play along) and playing, Delete forgets, the arrows choose
 // the song, the strip and Shift + the first dial share the speed between you and the song. The dials turn the effects, the two thin rows
-// switch them; with a pad held, the effect goes to that pad's part instead of the whole song. A hit goes to the sound on the MIDI thread
+// switch them; with a pad held, the effect goes to that pad's part instead of the whole song. A dial held still shows eight effects
+// under it: a hit there puts that one on the dial's thin button. A hit goes to the sound on the MIDI thread
 // (ctl/direct.h); here it is only shown.
 #include <algorithm>
 #include <cctype>
@@ -29,12 +30,36 @@ void Push1::showSong(bool on) {
     fHitT.fill(-100);
     fSongHeld = -1;
   }
+  fSongTouch = -1;
+  songPick(-1);
   s.show(on);
   paint();
   fHub.rewake();
 }
 
+void Push1::songPick(int i) {
+  fSongPick = i;
+  fHub.songPads().deck().pick(i);
+}
+void Push1::songTouch(int i, bool on) {
+  if (on && !fShift) fSongTouch = i, fSongTouchT = fHub.now(), songPick(-1);
+  else if (!on && i == fSongTouch) fSongTouch = -1, songPick(-1);
+  fHub.rewake();
+}
+
 void Push1::songPad(int i, bool on, int vel) {
+  if (on && fSongPick >= 0 && i % 8 == fSongPick) {  // the top pad is the first effect of the row
+    SongPads& s = fHub.songPads();
+    s.put(fSongPick, fSongPickRow, perform::macroAt(7 - i / 8, fSongPickRow));
+    const auto& m = s.deck().macros();
+    if (fSongMacro >= 0 && !m.on((perform::Macro)fSongMacro)) {
+      fSongMacro = -1;
+      for (int k = 0; k < perform::kMacros && fSongMacro < 0; k++) if (m.on((perform::Macro)k)) fSongMacro = k;
+    }
+    fSongRow[(size_t)fSongPick] = fSongPickRow;
+    fSongTurned = -1;
+    return;
+  }
   if (on) fSongHeld = i; else if (fSongHeld == i) fSongHeld = -1;
   if (!on || !fHub.songPads().ready()) return;
   if (!midiSounded()) fHub.songPads().deck().hit(i, vel / 127.f, midiNowNs());  // the Push window's pads
@@ -42,13 +67,14 @@ void Push1::songPad(int i, bool on, int vel) {
 
 void Push1::songDial(int i, int clicks) {
   SongPads& s = fHub.songPads();
+  if (i == fSongTouch) fSongTouch = -1, songPick(-1);  // turned: it is no longer held still
   if (fShift) { if (i < SongPads::DIALS) s.turn(i, clicks); return; }
   if (!s.ready()) return;
   fSongDialT = fHub.now();
   auto& m = s.deck().macros();
-  const bool up = m.on(perform::macroAt(i, 0)), low = m.on(perform::macroAt(i, 1));
+  const bool up = m.on(s.slot(i, 0)), low = m.on(s.slot(i, 1));
   // the one that is on. Both: the one switched on last (Ilja's pick). None: the last touched, so it can be set before it is heard
-  const auto x = perform::macroAt(i, up == low ? fSongRow[(size_t)i] : low);
+  const auto x = s.slot(i, up == low ? fSongRow[(size_t)i] : low);
   m.amount(x, m.amount(x) + .01f * (float)clicks), fSongTurned = (int)x, fSongTurnT = fHub.now();
 }
 
@@ -57,16 +83,17 @@ void Push1::songButton(int cc, bool down) {
   SongPads& s = fHub.songPads();
   if (const int row = cc >= Row1 && cc < Row1 + 8 ? 0 : cc >= Row2 && cc < Row2 + 8 ? 1 : -1; row >= 0) {
     if (!s.ready()) return;
+    if (const int i = cc - (row ? Row2 : Row1); i == fSongPick) { fSongPickRow = row; return; }  // the held dial: which of its two
     const int i = cc - (row ? Row2 : Row1), stem = fSongHeld < 0 ? -1 : s.pad(fSongHeld, 100).stem;
     auto& d = s.deck();
     auto& m = d.macros();
-    const auto x = perform::macroAt(i, row);
+    const auto x = s.slot(i, row);
     const bool moves = stem >= 0 && stem != d.target();  // already on, but for another part: it goes there
     bool any = false;
     for (int k = 0; k < perform::kMacros; k++) any |= m.on((perform::Macro)k);
     if (stem >= 0) d.target(stem); else if (!any) d.target(-1);
     m.on(x, moves || !m.on(x));
-    if (m.on(x) || !m.on(perform::macroAt(i, 1 - row))) fSongRow[(size_t)i] = row; else fSongRow[(size_t)i] = 1 - row;
+    if (m.on(x) || !m.on(s.slot(i, 1 - row))) fSongRow[(size_t)i] = row; else fSongRow[(size_t)i] = 1 - row;
     fSongDialT = fHub.now(); fSongTurned = -1;
     fSongMacro = m.on(x) ? (int)x : -1;
     for (int k = 0; k < perform::kMacros && fSongMacro < 0; k++) if (m.on((perform::Macro)k)) fSongMacro = k;
@@ -114,6 +141,10 @@ static void turnScreen(std::array<std::string, 4>& L, perform::Macro m, float v,
 
 void Push1::wantSongPads(Want& w) {
   SongPads& s = fHub.songPads();
+  if (fSongPick < 0 && fSongTouch >= 0 && s.ready() && fHub.now() - fSongTouchT >= kHoldPick) {
+    fSongPickRow = fSongRow[(size_t)fSongTouch];
+    songPick(fSongTouch);
+  }
   const auto& loop = s.deck().loop();
   const auto& mac = s.deck().macros();
   const double beat = s.deck().beat() + .01 * s.deck().bpm() / 60;  // half the time to the next look: as often early as late
@@ -136,6 +167,18 @@ void Push1::wantSongPads(Want& w) {
     if (move < 1 && p.stem == part && p.says == SongPads::Says::Linked) l.step = (int8_t)std::max(1, (int)std::lround(l.step * move));
     lit(w, i, l.rgb, l.step);
   }
+  if (fSongPick >= 0) {  // eight effects under the held dial, each moving like its sound; the upper ones amber, the one on the button green
+    for (int i = 0; i < 64; i++) lit(w, i, 0, 0), frame[(size_t)i] = {};
+    for (int k = 0; k < perform::kMacroDials; k++) {
+      const auto m = perform::macroAt(k, fSongPickRow);
+      const bool here = m == s.slot(fSongPick, fSongPickRow);
+      const uint32_t rgb = fSongPickRow ? macroColour(m) : here ? 0x20ff20 : 0xffa000;
+      const float x = s.deck().playing() ? macroPads(m, .7f, beat) : 1;
+      const int i = (7 - k) * 8 + fSongPick;
+      lit(w, i, rgb, std::max(1, (int)std::lround((here ? fLv.flash : fLv.mark) * x)));
+      frame[(size_t)i] = {here ? PadFrame::Next : PadFrame::Line, rgb};
+    }
+  }
   if (frame != fSongFrame) { fSongFrame = frame; fHub.paintPush(); }
   wantButtons(w);
   for (int cc = 0; cc < 128; cc++) if (w.btn[cc] != 255) w.btn[cc] = kOff;
@@ -152,8 +195,12 @@ void Push1::wantSongPads(Want& w) {
   if (s.songs().size() > 1) w.btn[Left] = w.btn[Right] = kFull;
   if (ready)
     for (int k = 0; k < perform::kMacros; k++) {
-      const auto m = (perform::Macro)k;
-      w.btn[(k & 1 ? Row2 : Row1) + k / 2] = macroButton(m, mac.on(m), mac.amount(m), beat, s.deck().playing(), fSongTurned >= 0 && fSongTurned / 2 == k / 2 && fHub.now() - fSongTurnT < 1.5);
+      const int d = k / 2, row = k & 1;
+      const auto m = s.slot(d, row);
+      const bool held = fSongTurned >= 0 && s.dialOf((perform::Macro)fSongTurned) == d && fHub.now() - fSongTurnT < 1.5;
+      uint8_t c = macroButton(m, mac.on(m), mac.amount(m), beat, s.deck().playing(), held);
+      if (fSongPick >= 0) c = d == fSongPick && row == fSongPickRow ? macroButton(m, true, 0, 0, false, true) : kOff;  // only the one that changes
+      w.btn[(row ? Row2 : Row1) + d] = c;
     }
 
   auto& L = w.line;
@@ -170,7 +217,7 @@ void Push1::wantSongPads(Want& w) {
       for (int i = 0; i < SongPads::DIALS; i++) { cell[1].push_back(SongPads::dialName(i)); cell[2].push_back(s.dialText(i)); }
     } else if (dials) {  // Ilja's pick: both names of a dial and how far, an arrow at what is on
       for (int k = 0; k < perform::kMacros; k++) {
-        const auto m = (perform::Macro)k;
+        const auto m = s.slot(k / 2, k & 1);
         cell[(size_t)(k & 1) * 2].push_back((mac.on(m) ? kSelGlyph : ' ') + std::string(perform::macroName(m)));
         cell[(size_t)(k & 1) * 2 + 1].push_back(mac.on(m) ? bar(mac.amount(m), perform::macroMiddle(m)) : "");
       }
@@ -179,7 +226,17 @@ void Push1::wantSongPads(Want& w) {
     L[3] = !d.playing() ? (d.learning() ? "  Play: start, then map pads by playing along" : "  Play: start. Record: back to Learn")
            : !d.learning() ? "  Free pads: variations. Record: Learn. Delete: clear mapping"
            : d.learned().links.empty() ? "  Play along to map pads" : "  " + n + (n == "1" ? " pad" : " pads") + " mapped. Record: Perform";
-    if (dials && !fShift) {
+    if (fSongPick >= 0) {
+      const auto now = s.slot(fSongPick, fSongPickRow);
+      std::vector<std::string> names;
+      for (int k = 0; k < perform::kMacroDials; k++) {
+        const auto m = perform::macroAt(k, fSongPickRow);
+        names.push_back((m == now ? kSelGlyph : ' ') + std::string(perform::macroName(m)));
+      }
+      L = {cells4({"Dial " + std::to_string(fSongPick + 1), fSongPickRow ? "Lower button" : "Upper button", perform::macroName(now), ""}), cells8(names),
+           "  First name: top pad. Thin buttons: upper or lower", "  Hit a pad under the dial. Let go when done"};
+    }
+    else if (dials && !fShift) {
       for (size_t i = 0; i < 4; i++) L[i] = cells8(cell[i]);
       if (fSongTurned >= 0 && fHub.now() - fSongTurnT < 2) turnScreen(L, (perform::Macro)fSongTurned, mac.amount((perform::Macro)fSongTurned), part < 0 ? "Whole song" : loop->stemNames[(size_t)part]);
     }

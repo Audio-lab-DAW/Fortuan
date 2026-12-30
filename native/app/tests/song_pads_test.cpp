@@ -218,6 +218,39 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
     const float f = s.follow();
     cc(p1::Shift, 127); cc(p1::Enc0, 5); cc(p1::Shift, 0);
     check(std::fabs(s.follow() - f - .1f) < 1e-4f, "Shift + the first dial: Follow");
+    // a dial held still: eight effects under it, a hit puts one on its thin button
+    using M = perform::Macro;
+    auto touch = [&](int d, bool on) { m.inject("in:p1", {0x90, (uint8_t)d, (uint8_t)(on ? 127 : 0)}); };
+    auto wait = [&](double secs) { now += secs; hub.tick(); };
+    now += 3; hub.tick();
+    touch(2, true); wait(.1);
+    check(p->lcd()[2].find("top pad") == std::string::npos, "a touch alone does not take the pads");
+    cc(p1::Enc0 + 2, 1); wait(1);
+    check(p->lcd()[2].find("top pad") == std::string::npos, "and a dial that turns does not either");
+    cc(p1::Enc0 + 2, 127); touch(2, false);
+    mac.on(M::Stutter, false);
+    touch(2, true); wait(.4);
+    check(p->lcd()[2].find("top pad") != std::string::npos && p->lcd()[0].find("Dial 3") == 0, "held still: " + p->lcd()[0]);
+    check(p->lcd()[1].find(std::string(1, p1::kSelGlyph) + "Pump") != std::string::npos, "an arrow at the one on the button: " + p->lcd()[1]);
+    check(p->padColor(7 * 8 + 2) && p->padColor(2) && !p->padColor(7 * 8 + 3) && p->button(p1::Row1 + 2) && !p->button(p1::Row1 + 3) && !p->button(p1::Row2 + 2), "only that column and that button are lit");
+    const size_t before = s.deck().hits();
+    pad(7 * 8 + 2); wait(.05); s.tick();  // the top pad of the column: Stutter, which sits on dial 1
+    check(s.slot(2, 0) == M::Stutter && s.slot(0, 0) == M::Pump, "the hit swaps them: Stutter here, Pump on dial 1");
+    check(s.deck().hits() == before, "and is not played");
+    press(p1::Row2 + 2); wait(.05);
+    check(p->lcd()[0].find("Lower button") != std::string::npos && !mac.on(M::Reverb), "the lower thin button chooses the lower one, without switching it");
+    pad(0 * 8 + 2); wait(.05);
+    check(s.slot(2, 1) == M::Freeze && s.slot(7, 1) == M::Reverb, "the bottom pad is the eighth");
+    touch(2, false); wait(.05);
+    check(p->lcd()[2].find("top pad") == std::string::npos, "letting go brings the song back");
+    press(p1::Row1 + 2);
+    check(mac.on(M::Stutter), "the thin button switches the new one");
+    press(p1::Row1 + 2);
+    s.put(2, 0, M::Pump); s.put(2, 1, M::Reverb);
+    check(s.slot(0, 0) == M::Stutter && s.slot(7, 1) == M::Freeze, "swapped back");
+    mac.on(M::Stutter, true); s.put(3, 0, M::Stutter);
+    check(mac.on(M::Slow) && !mac.on(M::Stutter) && s.slot(3, 0) == M::Stutter, "on or off stays with the button");
+    mac.clear(); s.put(0, 0, M::Stutter);
   }
   now += 3; hub.tick();
   m.inject("in:p1", {0xE0, 0, 64});
