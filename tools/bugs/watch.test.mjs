@@ -24,7 +24,7 @@ test('new, known, repaired and come back', () => {
 });
 test('made up places and single slow reports start nothing', () => {
   assert.equal(pick(group([crash({ stack: ['Fortuan+0x1', 'x.dll+0x5'] })]), none).length, 0);
-  const late = () => crash({ kind: 'late', what: '12 sound gaps in 3 min', stack: [] });
+  let n = 10; const late = () => crash({ kind: 'late', what: `${++n} sound gaps in 3 min`, now: `${n} tracks, stopped, Mixer open`, stack: [] });
   assert.equal(pick(group([late(), late()]), none).length, 0);
   assert.equal(pick(group([late(), late(), late()]), none).length, 1);
 });
