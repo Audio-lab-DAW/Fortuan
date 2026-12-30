@@ -232,7 +232,7 @@ void testGainAndMix() {
   std::string twice;
   for (const dev::DeviceDef& d : C.effects()) {
     both += d.blends();
-    for (auto& q : d.params) if (d.blends() && (q.label == "Mix" || q.label == "Blend" || q.label == "Wet")) twice += d.type + " ";
+    for (auto& q : d.params) if (d.blends() && (q.label == "Effect amount" || q.label == "Mix" || q.label == "Blend" || q.label == "Wet")) twice += d.type + " ";
   }
   check(both == 19 && twice.empty(), "the 18 effects without a balance of their own, and plug-ins (" + std::to_string(both) + ") " + twice);
   song::Song s;
@@ -853,7 +853,7 @@ int main(int argc, char** argv) {
     auto items = A->laneItems(1);
     std::string names;
     for (auto& m : items) names += m.label + (m.kids.empty() ? "" : "(" + std::to_string(m.kids.size()) + ")") + " ";
-    check(items.size() == 10 && items.back().label == "LFO 1" && items[0].label == "Volume" && items[2].label == "Gain" && items[3].label == "Width" && items[4].label == "Sends" && items[5].kids.size() > 3 && items[6].label == "Low-pass filter" && items[6].kids[0].checked, "the lane list: " + names);
+    check(items.size() == 10 && items.back().label == "LFO 1" && items[0].label == "Volume" && items[2].label == "Gain" && items[3].label == "Stereo width" && items[4].label == "Sends" && items[5].kids.size() > 3 && items[6].label == "Low-pass filter" && items[6].kids[0].checked, "the lane list: " + names);
     A->trackMenu(1, {60, 200});
     settle(0.1);
     png("track-menu.png");

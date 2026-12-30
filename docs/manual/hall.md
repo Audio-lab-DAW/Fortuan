@@ -17,7 +17,35 @@ Hall is a smooth algorithmic reverb that places any sound inside a warm room, a 
 
 Tip: Hall automatically sleeps when silent for a second (with **Freeze** off), so you can leave it on quiet tracks without wasting CPU.
 
+## Plate: the sheet
+With **Type** on **Plate** the picture is the metal sheet itself, with the wave one hit makes in it. Left to right is time, front to back is low to high notes, height is loudness. Every control has its own shape:
+
+| Control | On the sheet |
+|---|---|
+| **Decay** | how far the wave runs before it lies flat |
+| **Pre-delay** | the still part before the wave starts |
+| **Damping** | the back (high notes) goes flat sooner |
+| **Low cut** | the front (low notes) lies flat |
+| **Size** | how far apart the crests stand |
+| **Diffusion** | sharp single crests, or one smooth swell (a plate never goes under 60 %) |
+| **Modulation**, **Mod rate** | how far the crests bend, and how often |
+| **Shimmer** | violet teeth that climb towards the high notes |
+| **Duck** | the dent the hit presses into the sheet |
+| **Width** | how far apart the pickups L and R stand |
+| **Sheet** | the colour of the metal: **Steel**, **Gold foil**, **Tin**, **Bronze**, **Glass**, each with its own ring and tone |
+| **Swell** | the wave rises first: its highest crest comes later |
+| **Step aside** | the amber line: how far the tail goes down while you play |
+| **Mix** | the white post (the dry sound) against the wave |
+| **Output** | how high all of it stands |
+| **Freeze** | the wave runs on to the end without falling |
+
+Pull the shapes themselves for Mix, Pre-delay, Decay, Size, Low cut, Damping, Shimmer, Duck, Width, Swell and Step aside. The numbers at the top say how loud it goes in and how fast it dies away right now. The dotted line shows where each pitch has died away.
+
+While sound passes, the sheet itself moves: every hit runs down it as loud as it was, the crests sway as fast as **Mod rate** says, **Duck** presses as hard as it does at that moment, and the free end swings as far as the reverb is loud. When the sound has gone, the wave of the settings is back.
+
 ## Direct picture handles
+These are the ones of **Hall**.
+
 You can adjust the four core settings straight on the display:
 - **White dot (top of the vertical line):** drag sideways to set **Pre-delay** (`0 to 500 ms`).
 - **Cyan dot (bottom of the cyan curve):** drag sideways to set **Decay** (`0.2 to 30 s`).

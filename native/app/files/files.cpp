@@ -16,12 +16,14 @@
 #include <set>
 
 #include "arrange/arrange.h"
+#include "cmds/track_menu.h"
 #include "clips/clips.h"
 #include "core/ui/live_sign.h"
 #include "core/ui/view.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
 #include "frame/settings.h"
+#include "imports/unbuild.h"
 #include "include/codec/SkCodec.h"
 #include "include/codec/SkJpegDecoder.h"
 #include "include/codec/SkPngDecoder.h"
@@ -58,6 +60,12 @@ static double choiceNum(const frame::Prefs& p, const char* id, double def) {
   return e && e != s.c_str() ? d : def;
 }
 
+double ExportSettings::renderRate() const {
+  int n = std::max(render, 1);
+  while (n > 1 && rate * n > 384000) n /= 2;
+  return rate * n;
+}
+
 ExportSettings ExportSettings::fromPrefs(const frame::Prefs& p) {
   ExportSettings e;
   std::string f = p.text("export.format");
@@ -77,6 +85,10 @@ ExportSettings ExportSettings::fromPrefs(const frame::Prefs& p) {
   e.dither = p.text("export.dither");
   if (e.dither.empty()) e.dither = "tpdf";
   e.flacBest = p.text("export.flac") != "fast";
+  e.render = std::clamp((int)choiceNum(p, "export.render", 1), 1, 8);
+  e.cleanDevices = e.render > 1 || p.text("export.render") == "clean";
+  al::dsp::HqPreset hq;
+  if (al::dsp::hqPresetById(p.text("export.filter"), hq)) e.filter = p.text("export.filter");
   e.report = p.get("export.report").boolean(true);
   e.stems = p.flag("export.stems");
   e.midi = p.flag("export.midi");
@@ -89,7 +101,8 @@ ExportSettings ExportSettings::fromPrefs(const frame::Prefs& p) {
 namespace {
 using Values = std::vector<std::pair<std::string, Json>>;
 const char* const kKept[] = {"export.format", "export.bitDepth", "export.mp3", "export.rate", "export.range", "export.tail", "export.loudness",
-                             "export.normalize", "export.truePeak", "export.ceiling", "export.dither"};
+                             "export.normalize", "export.truePeak", "export.ceiling", "export.dither",
+                             "export.render", "export.filter"};
 constexpr const char* kOwn = "own:";  // a preset of your own: "own:<name>", its rows in the pref "export.own"
 
 Values presetValues(const frame::Prefs& p, const std::string& preset) {
@@ -273,6 +286,9 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
   if (fSong.tracks.empty()) { err = "the song is empty"; return false; }
   fES = es;
   exportRange(fSong, es, cursor, fFrom, fTo);
+  const double seconds = fSong.tempo.span(fFrom, fTo) + es.tail;
+  while (fES.render > 1 && seconds * fES.renderRate() * 8 > 4.0e9) { fES.render /= 2; fES.cleanDevices = true; }
+  if (seconds * fES.renderRate() * 8 > 4.0e9) { err = "song is too long for one file at this sample rate"; return false; }
   fMain = withExt(outPath, es.format);
   fJobs.clear();
   fWritten.clear();
@@ -284,7 +300,7 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
   const size_t first = fJobs.size();
   if (es.stems) {
     fs::path base(main);
-    const std::string dir = (base.parent_path() / (base.stem().string() + " stems")).string();
+    const std::string dir = es.stemDir.empty() ? (base.parent_path() / (base.stem().string() + " stems")).string() : es.stemDir;
     std::error_code ec;
     fs::create_directories(dir, ec);
     // which tracks each stem keeps: one per playing track, or one per top-level group (its members) and loose track
@@ -300,7 +316,14 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
     };
     for (int i = 0; i < (int)fSong.tracks.size(); ++i) {
       const song::Track& t = fSong.tracks[i];
-      if (t.bus || t.mute || !hasStem(fSong, i)) continue;
+      if (std::find(es.returns.begin(), es.returns.end(), t.id) != es.returns.end()) {
+        stems.push_back({t.id, {t.id}});
+        fJobs.push_back({t.name, "", {}, true});
+        continue;
+      }
+      if (es.only.empty() && !es.returns.empty()) continue;
+      if (!es.only.empty() && std::find(es.only.begin(), es.only.end(), t.id) == es.only.end()) continue;
+      if (t.bus || (t.mute && !es.preFader) || !hasStem(fSong, i)) continue;
       std::string key = es.stemsByGroup ? rootOf(t) : "";
       std::string name = t.name;
       if (!key.empty()) { int gi = fSong.trackIndex(key); name = gi >= 0 ? fSong.tracks[gi].name : key; }
@@ -352,25 +375,52 @@ void Exporter::next() {
   }
   const Job& j = fJobs[fAt];
   song::Engine::BounceJob b;
-  auto lanes = [&](const Job& x) { song::Song::AutoArgs a; a.only = x.only; return fSong.autoListJson(a); };  // a stem: no lane opens a muted track
-  b.scene = j.only.empty() ? fSong.sceneJson(fES.rate, fSong.audioDir()) : fSong.sceneJsonOnly(fES.rate, fSong.audioDir(), j.only);
+  const bool raw = fES.preFader;
+  auto lanes = [&](const Job& x) {
+    if (x.ret) {
+      song::Song::AutoArgs a;
+      for (auto& t : fSong.tracks) a.only.push_back(t.id);
+      return fSong.autoListJson(a);
+    }
+    if (raw && !x.only.empty()) return cmds::recordingAuto(fSong, fSong.trackIndex(x.only[0]), true);  // the lanes of its devices, not of its fader
+    song::Song::AutoArgs a;
+    a.only = x.only;
+    return fSong.autoListJson(a);  // a stem: no lane opens a muted track
+  };
+  // a high-quality render: every device's "clean" switch on, and the engine may play at a multiple of the file's rate
+  const double rate = fES.renderRate();
+  const bool cleaned = fES.cleanDevices || rate > fES.rate;
+  const fm::Value clean = cleaned ? fm::objWith(fSong.value(), fm::key("sq"), fm::Value::str("clean")) : fm::Value();
+  auto scene = [&](const Job& x) {
+    if (x.ret) return imports::returnScene(fSong, rate, fSong.audioDir(), x.only[0]);
+    if (raw && !x.only.empty()) {
+      song::Song::BouncePart p;
+      p.tracks = x.only;
+      p.level = p.sends = false;
+      return fSong.sceneJsonPart(rate, fSong.audioDir(), p);
+    }
+    if (cleaned) return fSong.sceneJsonOf(clean, rate, fSong.audioDir(), x.only);
+    return x.only.empty() ? fSong.sceneJson(rate, fSong.audioDir()) : fSong.sceneJsonOnly(rate, fSong.audioDir(), x.only);
+  };
+  b.scene = scene(j);
   b.autoList = lanes(j);
   b.out = bounceFile(0);
   // stems are made side by side, one on each core but one. A plug-in has one copy in the whole app: then one after the other
   fN = 1;
-  const size_t side = std::clamp<size_t>(std::thread::hardware_concurrency(), 2, 9) - 1;
+  // each stem is held whole in memory, several times longer in a high-quality render: then fewer at once
+  const size_t side = rate >= fES.rate * 4 ? 2 : std::clamp<size_t>(std::thread::hardware_concurrency(), 2, 9) - 1;
   if (!j.only.empty() && b.scene.find("\"vst3\"") == std::string::npos)
     for (; fN < side && fAt + fN < fJobs.size(); ++fN) {
       const Job& x = fJobs[fAt + fN];
-      b.more.push_back({fSong.sceneJsonOnly(fES.rate, fSong.audioDir(), x.only), bounceFile(fN), lanes(x)});
+      b.more.push_back({scene(x), bounceFile(fN), lanes(x)});
     }
   b.from = fFrom;
   b.to = fTo;
   b.tail = fES.tail;
-  b.rate = fES.rate;
+  b.rate = rate;
   b.seed = fSong.exportSeed();
   fState = Bouncing;
-  fWave.start(b.out, fSong.tempo.span(fFrom, fTo) * fES.rate + fES.tail * fES.rate);
+  fWave.start(b.out, fSong.tempo.span(fFrom, fTo) * rate + fES.tail * rate);
   fEngine.bounce(b, fWork, [this](bool ok, std::string res) { bounced(ok, res); });
 }
 
@@ -386,8 +436,11 @@ void Exporter::bounced(bool ok, const std::string& res) {
   for (size_t k = 0; k < fN; ++k) srcs.push_back(bounceFile(k));
   const ExportSettings es = fES;
   const long long seed = fSong.exportSeed();
+  std::vector<imports::Level> levels;
+  for (const Job& j : js) levels.push_back(es.level && es.preFader && !j.only.empty() && !j.ret ? imports::levelOf(fSong, j.only[0]) : imports::Level());
   const double allow = heldByMaster(fSong, fES.ceiling) ? .15 : 0;
-  fWorker = std::thread([this, js, es, srcs, seed, allow] {
+  const double played = es.renderRate();
+  fWorker = std::thread([this, js, es, srcs, seed, allow, levels, played] {
     // one file: read, finished and written; "" = done, else what went wrong
     auto write = [&](size_t k) -> std::string {
       const Job& j = js[k];
@@ -398,7 +451,22 @@ void Exporter::bounced(bool ok, const std::string& res) {
       bool ok = readAudio(src, pcm, err);
       std::error_code ec;
       fs::remove(src, ec);
+      if (ok && played > es.rate && std::lround(pcm.sr) != std::lround(es.rate)) {
+        // the render came at `played`: down to the file's rate, before the loudness, the limiter and the dither
+        al::dsp::HqPreset preset = al::dsp::HqPreset::reference;
+        al::dsp::hqPresetById(es.filter, preset);
+        al::dsp::HqConverter conv((int)std::lround(pcm.sr), (int)std::lround(es.rate), preset);
+        const size_t m = conv.frames(pcm.frames());
+        for (std::vector<float>* v : {&pcm.L, &pcm.R}) {
+          if (v->empty()) continue;
+          std::vector<float> down(m);
+          if (!conv.convert(v->data(), v->size(), 1, down.data(), 1, [this](double) { return !fCancel.load(); })) return std::string("cancelled");
+          v->swap(down);
+        }
+        pcm.sr = es.rate;
+      }
       if (ok) {
+        imports::applyLevel(levels[k], pcm);
         PostOpts po;
         // the loudness target and normalise act on the song only: stems keep their share of the mix
         po.lufsTarget = mainFile ? es.lufs : 0;
@@ -412,7 +480,7 @@ void Exporter::bounced(bool ok, const std::string& res) {
         wo.bits = es.bits;
         wo.mp3Kbps = es.mp3Kbps;
         wo.dither = es.dither != "off";
-        wo.shape = es.dither == "shaped";
+        wo.shape = shapeFor(es.dither, es.format, es.bits);
         wo.flacBest = es.flacBest;
         // the dither's noise: the song's own, or another one each time
         if (seed != 1) wo.seed = seed < 0 ? std::random_device{}() | 1u : (uint32_t)(seed * 2654435761u) | 1u;
@@ -426,15 +494,28 @@ void Exporter::bounced(bool ok, const std::string& res) {
           char b[160];
           std::snprintf(b, sizeof b, "%.1f LUFS, true peak %.1f dBTP", r.after.integrated, r.after.truePeak);
           fWorkErr = b;
+          if (played > es.rate) {
+            std::snprintf(b, sizeof b, ", rendered inside at %g kHz", played / 1000);
+            fWorkErr += b;
+          }
         }
       }
       return ok ? "" : j.out + ": " + (err.empty() ? "it did not work" : err);
     };
     std::atomic<size_t> next{0};
     std::vector<std::string> errs(js.size());
-    auto work = [&] { for (size_t k; (k = next++) < js.size();) errs[k] = write(k); };
+    auto work = [&] {
+      for (size_t k; (k = next++) < js.size();) {
+#if defined(__cpp_exceptions) || defined(_CPPUNWIND)   // the browser build has none
+        try { errs[k] = write(k); }
+        catch (const std::exception&) { errs[k] = js[k].out + ": not enough memory for a file this long"; }
+#else
+        errs[k] = write(k);
+#endif
+      }
+    };
     std::vector<std::thread> team;
-    for (size_t t = 1; t < std::min<size_t>({js.size(), 4, std::max(1u, std::thread::hardware_concurrency())}); ++t) team.emplace_back(work);  // at most 4: each holds its whole file in memory
+    for (size_t t = 1; t < std::min<size_t>({js.size(), played > es.rate ? 2u : 4u, std::max(1u, std::thread::hardware_concurrency())}); ++t) team.emplace_back(work);  // at most 4: each holds its whole file in memory
     work();
     for (auto& t : team) t.join();
     fWorkOk = true;
@@ -646,6 +727,113 @@ class BigChoice : public View {
   bool fDown = false;
 };
 
+// what a high-quality render does, in one line of boxes, and what the picked filter is for. Hidden while it is off.
+class RenderPath : public ui::View {
+ public:
+  explicit RenderPath(frame::Prefs& p) : fPrefs(p) {
+    gap(4);
+    View* row = add<View>();
+    row->row().alignItems(1).gap(6);
+    for (int i = 0; i < 4; ++i) {
+      if (i) row->add<Label>("→", 2, Label::Mut);
+      auto* box = row->add<Box>(Box::Panel, 6, true);
+      box->padding(6);
+      fStep[i] = box->add<Label>("", 1, i == 1 ? Label::Accent : Label::Ink);
+    }
+    fWhy = add<Label>("", 1, Label::Lab);
+    look();
+  }
+  void look() {
+    const ExportSettings es = ExportSettings::fromPrefs(fPrefs);
+    const double played = es.renderRate();
+    setHidden(played <= es.rate);
+    if (played <= es.rate) return;
+    char a[48], b[48];
+    std::snprintf(a, sizeof a, "Song plays at %g kHz", played / 1000);
+    std::snprintf(b, sizeof b, "File at %g kHz", es.rate / 1000);
+    al::dsp::HqPreset preset = al::dsp::HqPreset::reference;
+    al::dsp::hqPresetById(es.filter, preset);
+    const auto& f = al::dsp::hqPresetInfo(preset);
+    fStep[0]->setText("Your song");
+    fStep[1]->setText(a);
+    fStep[2]->setText(std::string(f.name) + " filter");
+    fStep[3]->setText(b);
+    fWhy->setText(f.line);
+  }
+
+ private:
+  frame::Prefs& fPrefs;
+  Label* fStep[4] = {};
+  Label* fWhy = nullptr;
+};
+
+// "Upsample and add detail": one finished file, the choices, one button. The work runs on the Improver's thread.
+class ImprovePanel : public Box {
+ public:
+  ImprovePanel(FileServices& fsv, frame::AppFrame& fr, Improver& im, const std::string& path)
+      : Box(Box::Panel2, 8, true), fFr(fr), fIm(im), fPath(path) {
+    width(560).padding(14).gap(8);
+    outset = 14;
+    View* top = add<View>();
+    top->row().alignItems(1).gap(10);
+    ui::addWinTab(this, top, "Upsample File", [this] { window()->closeLayer(this); }, [] { return std::vector<ui::MenuItem>{}; });
+    const auto name = fs::path(fs::u8path(path)).filename().u8string();
+    add<Label>(std::string(name.begin(), name.end()), 2, Label::Ink);
+    add<Label>("Your file stays. A new one is made beside it.", 1, Label::Lab);
+    auto* sv = add<ScrollView>();
+    sv->height(330);
+    sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"improve.rate", "improve.filter", "improve.detail", "improve.clarity", "improve.sharpen",
+                                                             "improve.air", "improve.texture", "improve.warmth", "improve.bits", "improve.format"},
+                                                    [this](const std::string& id) { fFr.cmds.run(id); }));
+    fStatus = add<Label>(fIm.busy() ? "Still making another file…" : "", 2, Label::Lab);
+    View* row = add<View>();
+    row->row().alignItems(1).gap(8);
+    row->add<Button>("Other file…", [&fsv, this] {
+      FileServices* f = &fsv;
+      window()->closeLayer(this);
+      f->openImprove();
+    });
+    row->add<View>()->grow();
+    fClose = row->add<Button>("Close", [this] {
+      if (fMine && fIm.busy()) fIm.cancel();
+      else window()->closeLayer(this);
+    });
+    fStart = row->add<Button>("Make new file", [this] {
+      if (fIm.busy()) return;
+      fIm.start(fPath, ImproveSettings::fromPrefs(fFr.prefs));
+      fMine = true;
+      fClose->setText("Cancel");
+      animate();
+    });
+    fStart->setOn(true);
+  }
+  bool tick(double) override {
+    if (!fMine) return false;
+    if (fIm.busy()) {
+      char b[32];
+      std::snprintf(b, sizeof b, "Working… %d %%", (int)(fIm.progress() * 100));
+      if (fStatus->text() != b) fStatus->setText(b);
+      return true;
+    }
+    if (fIm.done()) fStatus->setText(fIm.note());
+    fClose->setText("Close");
+    fMine = false;
+    return false;
+  }
+  bool key(const KeyEvent& e) override {
+    if (e.key == Key::Escape && !(fMine && fIm.busy())) { window()->closeLayer(this); return true; }
+    return false;
+  }
+
+ private:
+  frame::AppFrame& fFr;
+  Improver& fIm;
+  std::string fPath;
+  Label* fStatus = nullptr;
+  Button *fClose = nullptr, *fStart = nullptr;
+  bool fMine = false;
+};
+
 class ExportPanel : public Box {
  public:
   ExportPanel(FileServices& fsv, frame::AppFrame& fr, Exporter& ex, bool stemsOnly, std::function<void(ExportPanel*)> go,
@@ -672,12 +860,15 @@ class ExportPanel : public Box {
     sv->height(330);
     sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"export.preset", "export.format", "export.bitDepth", "export.flac", "export.mp3", "export.rate", "export.range",
                                                              "export.tail", "export.loudness", "export.normalize", "export.truePeak", "export.ceiling",
-                                                             "export.dither", "export.seedOn", "export.seed", "export.midi", "export.stems", "export.stemsByGroup", "export.report", "export.fileName"},
+                                                             "export.dither", "export.render", "export.filter", "export.seedOn", "export.seed", "export.midi", "export.stems", "export.stemsByGroup", "export.report", "export.fileName"},
                                                        [this](const std::string& id) { fFr.cmds.run(id); }));
     View* pre = add<View>();
     pre->row().gap(8);
     pre->add<Button>("Save as preset…", [this] { fFr.cmds.run("export.savePreset"); });
     pre->add<Button>("Delete preset", [this] { fFr.cmds.run("export.deletePreset"); });
+    pre->add<View>()->grow();
+    pre->add<Button>("Upsample file…", [this] { fFr.cmds.run("file.improve"); });
+    fPathView = add<RenderPath>(fr.prefs);
     fSun = add<SunView>(fEx);
     fSun->setHidden(true);
     fWave = add<WaveView>(fEx);
@@ -706,6 +897,7 @@ class ExportPanel : public Box {
     fObs = fr.prefs.observe([this](const std::string& id) {
       if (id.rfind("export.", 0) != 0) return;
       for (BigChoice* b : fBig) b->invalidate();
+      fPathView->look();
       if (!fEx.busy()) lookNow();
     });
   }
@@ -757,6 +949,7 @@ class ExportPanel : public Box {
   std::function<void(ExportPanel*)> fGo;
   std::function<std::vector<std::string>()> fLook;
   std::vector<BigChoice*> fBig;
+  RenderPath* fPathView = nullptr;
   int fObs = 0;
   View* fCheck;
   Label* fStatus;
@@ -805,8 +998,11 @@ class RenderBox : public Box {
   Label* fStatus;
   ui::SignView* fSign;
 };
-void showRender(ui::Window& w, Exporter& ex, const std::string& title) {
-  static_cast<RenderBox*>(w.openLayer(std::make_unique<RenderBox>(ex, title), {0, 0}, true))->attached();
+// asked: the command that started it must not end it when pressed again, only its own Cancel does
+void showRender(ui::Window& w, Exporter& ex, const std::string& title, bool asked = false) {
+  auto* box = static_cast<RenderBox*>(w.openLayer(std::make_unique<RenderBox>(ex, title), {0, 0}, true));
+  box->question = asked;
+  box->attached();
 }
 
 // an audio file as the song's own: WAV, FLAC, OGG, M4A and MP3 by their bytes, AIFF through the Sample browser's reader. It keeps its
@@ -843,7 +1039,11 @@ FileServices::FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, 
   if (fArr) installSound();
 }
 FileServices::~FileServices() {
+  fFrame.prefs.unobserve(fImproveObs);
+  fImprove.reset();  // waits for a file in the making
   frame::settingLive()["export.seed"] = {};
+  frame::settingLive()["export.filter"] = {};
+  frame::settingLive()["improve.filter"] = {};
   uninstallRecord();
   uninstallSound();
   if (fTracksDir.empty()) return;  // closed while the tracks were rendered
@@ -852,7 +1052,34 @@ FileServices::~FileServices() {
   fs::remove_all(fTracksDir, ec);
 }
 
+void FileServices::openImprove(const std::string& path) {
+  if (path.empty()) {
+    fHost.openFileDialog([this](std::vector<std::string> paths) {
+      if (!paths.empty()) openImprove(paths.front());
+    });
+    return;
+  }
+  if (!fImprove) fImprove = std::make_unique<Improver>();
+  fWin.openLayer(std::make_unique<ImprovePanel>(*this, fFrame, *fImprove, path), {0, 0}, true);
+}
+
 void FileServices::registerCommands() {
+  for (const char* id : {"export.filter", "improve.filter"}) {
+    frame::settingLive()[id].hint = [this, id] {
+      al::dsp::HqPreset p = al::dsp::HqPreset::reference;
+      al::dsp::hqPresetById(fFrame.prefs.text(id), p);
+      return std::string(al::dsp::hqPresetInfo(p).line);
+    };
+  }
+  // a picked detail preset fills the five sliders; a slider moved by hand makes it "my own"
+  fImproveObs = fFrame.prefs.observe([this](const std::string& id) {
+    if (fSettingDetail || id.rfind("improve.", 0) != 0) return;
+    fSettingDetail = true;
+    if (id == "improve.detail") applyDetailPreset(fFrame.prefs, fFrame.prefs.text("improve.detail"));
+    else if (id == "improve.clarity" || id == "improve.sharpen" || id == "improve.air" || id == "improve.texture" || id == "improve.warmth")
+      fFrame.prefs.set("improve.detail", Json("custom"));
+    fSettingDetail = false;
+  });
   auto C = [this](const char* id, const char* title, const char* group, std::function<void()> run, Key key = Key::Unknown, uint32_t mods = 0,
                   const char* kw = "") {
     frame::CommandDef d;
@@ -861,6 +1088,7 @@ void FileServices::registerCommands() {
   };
   C("file.saveAs", "Save As…", "File", [this] { saveAs(); }, Key::S, kPrimary | kShift, "save copy new name");
   C("file.export", "Export…", "File", [this] { openExport(false); }, Key::E, kPrimary | kShift, "bounce render mixdown wav flac mp3");
+  C("file.improve", "Upsample file…", "File", [this] { openImprove(); }, Key::Unknown, 0, "upsample resample clarity sharpen enhance detail wav hqplayer");
   C("file.quickMix", "Quick export: mixdown", "File", [this] { quickExport(false); }, Key::Unknown, 0, "bounce render fast");
   C("file.quickStems", "Quick export: stems", "File", [this] { quickExport(true); }, Key::Unknown, 0, "bounce render tracks fast");
   C("file.exportStems", "Export stems…", "File", [this] { openExport(true); }, Key::Unknown, 0, "bounce render tracks separately");
@@ -953,7 +1181,9 @@ void FileServices::runExport(Exporter* ex, ui::View* panel, const ExportSettings
   std::string err;
   if (!ex->start(es, out, fArr->cursor(), err)) { p->status()->setText("Could not start: " + err); return; }
   rememberExport(out, only);
-  ex->onDone = [this, ex] { fWin.notify(ex->summary(), ex->ok() ? 1 : 3); };
+  ex->onDone = [this, ex, note = exportNote ? exportNote() : std::string()] {
+    fWin.notify(ex->summary() + (ex->ok() && !note.empty() ? ". " + note : ""), !ex->ok() ? 3 : note.empty() ? 1 : 2);
+  };
   p->running();
 }
 
@@ -1007,7 +1237,9 @@ void FileServices::quickExport(bool stems) {
     if (fArr->playing()) fArr->stop();
     fExp = std::make_unique<Exporter>(*fArr->song(), fArr->engine(), work);
     Exporter* ex = fExp.get();
-    ex->onDone = [this, ex] { fWin.notify(ex->summary(), ex->ok() ? 1 : 3); };
+    ex->onDone = [this, ex, note = exportNote ? exportNote() : std::string()] {
+    fWin.notify(ex->summary() + (ex->ok() && !note.empty() ? ". " + note : ""), !ex->ok() ? 3 : note.empty() ? 1 : 2);
+  };
     std::string err;
     if (!ex->start(es, out, fArr->cursor(), err)) { fWin.notify("Could not start export: " + err, 3); return; }
     rememberExport(out, false);
@@ -1015,7 +1247,7 @@ void FileServices::quickExport(bool stems) {
   });
 }
 
-void FileServices::renderTracks(std::function<void(const std::vector<Exporter::Stem>&)> done) {
+void FileServices::renderTracks(const TrackRender& how, std::function<void(const std::vector<Exporter::Stem>&)> done) {
   if (!fArr || !fArr->song()) { fWin.notify("Open a song first", 2); return; }
   if (fExp && fExp->busy()) { fWin.notify("An export is running already", 2); return; }
   if (fArr->playing()) fArr->stop();
@@ -1023,6 +1255,13 @@ void FileServices::renderTracks(std::function<void(const std::vector<Exporter::S
   es.mix = es.report = es.limiter = false;
   es.stems = true;
   es.dither = "off";  // 24 bit; silence stays silence and takes no room
+  es.only = how.only;
+  es.preFader = how.preFader;
+  es.returns = how.returns;
+  es.level = how.level;
+  es.stemDir = how.dir;
+  if (how.flac) es.format = Format::Flac;
+  else if (how.level) es.bits = 32;  // a loud track is not cut
   const std::string dir = (fs::temp_directory_path() / ("fortuan-tracks-" + fm::edits::newId())).string();
   std::error_code ec;
   fs::create_directories(dir, ec);
@@ -1037,12 +1276,12 @@ void FileServices::renderTracks(std::function<void(const std::vector<Exporter::S
     fTracksDir.clear();
   };
   std::string err;
-  if (!ex->start(es, (fs::path(dir) / "song.wav").string(), 0, err)) {
+  if (!ex->start(es, (fs::path(dir) / (how.flac ? "song.flac" : "song.wav")).string(), 0, err)) {
     fs::remove_all(dir, ec);
     fWin.notify("Could not start export: " + err, 3);
     return done({});
   }
-  showRender(fWin, *ex, "Rendering tracks");
+  showRender(fWin, *ex, "Rendering tracks", true);
 }
 
 void FileServices::saveAs(std::function<void(bool)> done) {
@@ -1050,7 +1289,7 @@ void FileServices::saveAs(std::function<void(bool)> done) {
   song::Song& s = *fArr->song();
   std::string name = (s.name.empty() ? std::string("Song") : s.name) + ".421";
   std::string dir = s.path.empty() ? fFrame.prefs.text("project.folder") : fs::path(s.path).parent_path().string();
-  fHost.saveFileDialog(dir.empty() ? name : (fs::path(dir) / name).string(), [this, done](std::string p) {
+  auto save = [this, done](std::string p) {
     if (p.empty() || !fArr->song()) { if (done) done(false); return; }
     if (fs::path(p).extension() != ".421") p += ".421";
     std::string err;
@@ -1062,6 +1301,17 @@ void FileServices::saveAs(std::function<void(bool)> done) {
     fFrame.session.addRecent(p);
     fWin.notify("Saved " + fm::pf::baseOf(p), 1);
     if (done) done(true);
+  };
+  const std::string at = dir.empty() ? name : (fs::path(dir) / name).string();
+  if (done || !saveOther) return fHost.saveFileDialog(at, save);  // somebody waits for the song itself
+  const std::vector<Host::SaveKind> kinds = {{"Fortuan Song", "421"}, {"Save for Live (.als)", "als"}, {"DAWproject", "dawproject"}};
+  fHost.saveFileDialog(at, kinds, [this, save, kinds](std::string p, int kind) {
+    if (p.empty() || kind <= 0 || kind >= (int)kinds.size()) return save(std::move(p));
+    const std::string& ext = kinds[(size_t)kind].ext;
+    fs::path to(p);
+    if (to.extension() == ".421") to.replace_extension();
+    if (to.extension() != "." + ext) to += "." + ext;
+    saveOther(to.string(), ext);  // the song stays the one it is
   });
 }
 

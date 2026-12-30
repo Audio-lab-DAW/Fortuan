@@ -141,6 +141,8 @@ void Child::kill() {
   if (fS) TerminateProcess(fS->proc, 1);
 }
 
+int64_t Child::id() const { return fS && WaitForSingleObject(fS->proc, 0) == WAIT_TIMEOUT ? (int64_t)GetProcessId(fS->proc) : 0; }
+
 Child::~Child() {
   kill();
   if (fRead.joinable()) fRead.join();
@@ -168,6 +170,7 @@ struct Child::Sys {};
 bool Child::start(const std::vector<std::string>&, const std::string&, std::function<void(const std::string&)>, std::function<void(int)>) { return false; }
 void Child::say(const std::string&) {}
 void Child::kill() {}
+int64_t Child::id() const { return 0; }
 Child::~Child() = default;
 int Child::run(const std::vector<std::string>&, const std::atomic<bool>&) { return -1; }
 
@@ -261,6 +264,12 @@ void Child::kill() {
   if (!fS) return;
   std::lock_guard<std::mutex> l(fS->m);
   if (fS->pid > 0) ::kill(fS->pid, SIGKILL);
+}
+
+int64_t Child::id() const {
+  if (!fS) return 0;
+  std::lock_guard<std::mutex> l(fS->m);
+  return fS->pid;
 }
 
 Child::~Child() {

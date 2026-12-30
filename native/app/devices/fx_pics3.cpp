@@ -5,7 +5,7 @@
 //   Strum                     a chord going out note by note: the last note is the time, the bars under it who is loudest
 //   Quantize                  notes and the lines they are pulled to: how far, the swung line, the zone that is left alone
 //   Velocity                  how hard it is played to how hard it sounds: two corners and the bend between them
-//   Note Filter               a box over the keyboard: which keys, how hard
+//   Note Filter               twelve keys to pick notes, and a box over the keyboard: which keys, how hard
 //   Latch, Mono               every way it can work, drawn one under the other: click the one you want
 //   Randomize                 the band the notes may land in, and how many of them move
 //   Note Repeats, Accent      the row of hits: how long, how they fade, where the loud ones stand
@@ -23,6 +23,7 @@
 
 #include "devices/inst_pics_kit.h"
 #include "devices/pic_tools.h"
+#include "../../common/note_devices.h"
 
 namespace fn::dev {
 using namespace pic;
@@ -345,16 +346,47 @@ struct KeyBox {
   float L, R, T, B, kT, kB;
   double lo_, hi_, vlo, vhi;
   bool remove;
+  uint16_t mask;  // the picked note names, bit 0 = C
+  static constexpr float oT = 21, oB = 53;  // the octave of keys on top: click to pick
   KeyBox(const V& v, SkSize z) {
-    L = 12; R = z.width() - 12; T = 30; B = z.height() - 46; kT = z.height() - 40; kB = z.height() - 22;
+    L = 12; R = z.width() - 12; T = oB + 9; B = z.height() - 46; kT = z.height() - 40; kB = z.height() - 22;
     lo_ = v("lo", 0); hi_ = v("hi", 127); vlo = v("vlo", 1); vhi = v("vhi", 127);
     remove = v.text("mode", "keep") == "remove";
+    std::string scale = v.text("scale", "all");
+    int root = std::atoi(v.text("root", "0").c_str());
+    if (scale == "project") { root = picKeyRoot(); scale = root < 0 ? "all" : picKeyScale(); }
+    mask = al::midi::pickedNotes(scale, std::max(0, root), (int)v("notes", 4095));
   }
   float x(double k) const { return L + (R - L) * (float)clampd(k / 128, 0, 1); }
   float y(double q) const { return B - (B - T) * (float)clampd((q - 1) / 126, 0, 1); }
   double key(float px) const { return std::floor(clampd((px - L) / (R - L) * 128, 0, 127)); }
   double vel(float py) const { return std::round(1 + 126 * clampd((B - py) / (B - T), 0, 1)); }
+  bool lit(int k) const { return (mask >> (k % 12)) & 1; }
+  // one of the twelve keys on top, drawn as a piano octave
+  SkRect cell(int pc) const {
+    static constexpr int kAt[12] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
+    const float w = (R - 4 - L) / 7;   // (clear of the picture's two buttons at its top right)
+    if (!black(pc)) return SkRect::MakeXYWH(L + kAt[pc] * w, oT, w - 2, oB - oT);
+    return SkRect::MakeXYWH(L + (kAt[pc] + 1) * w - w * .34f - 1, oT, w * .68f, (oB - oT) * .58f);
+  }
+  static bool black(int pc) { return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10; }
+  int cellAt(SkPoint p) const {
+    for (int pc : {1, 3, 6, 8, 10, 0, 2, 4, 5, 7, 9, 11})
+      if (cell(pc).contains(p.x(), p.y())) return pc;
+    return -1;
+  }
 };
+const char* const kNames[12] = {"C", "C\u266f", "D", "D\u266f", "E", "F", "F\u266f", "G", "G\u266f", "A", "A\u266f", "B"};
+// what is picked, in a few words ("" = every note)
+std::string notesSay(const V& v, uint16_t mask) {
+  if (mask == 0xFFF) return "";
+  int n = 0;
+  std::string list;
+  for (int i = 0; i < 12; ++i)
+    if ((mask >> i) & 1) list += (n++ ? " " : "") + std::string(kNames[i]);
+  if (v.text("scale", "all") != "own") return std::string(kNames[std::atoi(v.text("root", "0").c_str()) % 12]) + " " + v.text("scale", "all");
+  return n <= 4 ? "only " + list : fmt("%.0f notes", (double)n);
+}
 // the whole keyboard, small: black keys, and the C of every second octave by name
 void keyboard(SkCanvas* c, const PicArgs& a, float L, float R, float T, float B, double from, double to, SkColor lit) {
   const float w = (R - L) / 128;
@@ -370,17 +402,47 @@ void nfiltPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   const KeyBox g(v, z);
   const double k0 = std::min(g.lo_, g.hi_), k1 = std::max(g.lo_, g.hi_), v0 = std::min(g.vlo, g.vhi), v1 = std::max(g.vlo, g.vhi);
-  head(c, a, g.remove ? "Removes" : "Keeps", noteName((int)k0) + " to " + noteName((int)k1) + fmt(", velocity %.0f to %.0f", v0, v1));
+  const SkColor col = g.remove ? kAmber : a.col;
+  std::string says = v.text("scale", "all") == "project" ? (picKeyRoot() < 0 ? "song has no key" : "song key") : notesSay(v, g.mask);
+  auto add = [&](const std::string& s) { says += (says.empty() ? "" : ", ") + s; };
+  if (k0 > 0 || k1 < 127) add(noteName((int)k0) + " to " + noteName((int)k1));
+  if (v0 > 1 || v1 < 127) add(fmt("velocity %.0f to %.0f", v0, v1));
+  head(c, a, g.remove ? "Blocks" : "Plays", says.empty() ? "every note" : says);
+  for (int pc : {0, 2, 4, 5, 7, 9, 11, 1, 3, 6, 8, 10}) {
+    const bool on = (g.mask >> pc) & 1, black = KeyBox::black(pc);
+    const SkRect r = g.cell(pc);
+    if (black) c->drawRRect(cornered(r.makeOutset(1.5f, 1.5f), 3), fill(SkColorSetARGB(230, 12, 12, 16)));   // colour: a piano's black key, the same in every theme
+    const float lit = g.mask == 0xFFF ? (black ? .5f : .38f) : (black ? 1.f : .85f);   // every note: calm; picks stand out
+    c->drawRRect(cornered(r, 3), fill(on ? withAlpha(col, lit) : white(black ? .07f : .13f)));
+    if (!black) text(c, a, kNames[pc], r.centerX(), r.bottom() - 4, on && g.mask != 0xFFF ? SkColorSetARGB(230, 0, 0, 0) : white(on ? .85f : .5f), 8.5f, 1, on);   // colour: black ink on a lit key
+  }
   const SkRect in = SkRect::MakeLTRB(g.x(k0), g.y(v1), g.x(k1 + 1), g.y(v0));
   c->drawRect(SkRect::MakeLTRB(g.L, g.T, g.R, g.B), fill(white(.03f)));
-  c->drawRRect(cornered(in, 3), fill(withAlpha(g.remove ? kAmber : a.col, .14f)));
-  c->drawRRect(cornered(in, 3), stroke(withAlpha(g.remove ? kAmber : a.col, .7f), 1.5f));
+  c->drawRRect(cornered(in, 3), fill(withAlpha(col, .14f)));
+  c->drawRRect(cornered(in, 3), stroke(withAlpha(col, .7f), 1.5f));
   for (int i = 0; i < 34; ++i) {  // notes as they come: where on the keyboard, how hard
     const double k = 14 + hash(i * 3 + 5) * 100, q = 12 + hash(i * 7 + 2) * 112;
-    const bool inside = k >= k0 && k < k1 + 1 && q >= v0 && q <= v1;
+    const bool inside = k >= k0 && k < k1 + 1 && q >= v0 && q <= v1 && g.lit((int)k);
     c->drawCircle(g.x(k), g.y(q), 2.4f, fill(inside != g.remove ? withAlpha(a.col, .95f) : white(.17f)));
   }
-  keyboard(c, a, g.L, g.R, g.kT, g.kB, k0, k1, g.remove ? kAmber : a.col);
+  keyboard(c, a, g.L, g.R, g.kT, g.kB, 0, -1, col);
+  const float w = (g.R - g.L) / 128;
+  for (int k = (int)k0; k <= (int)k1; ++k)
+    if (g.lit(k)) c->drawRect(SkRect::MakeXYWH(g.L + k * w, g.kT, w, g.kB - g.kT), fill(withAlpha(col, .5f)));
+}
+// a press on one of the twelve keys: from "every note" it picks just that one, after that each press adds or takes away
+bool nfiltTap(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  V v{d, s};
+  const KeyBox g(v, z);
+  const int pc = g.cellAt(p);
+  if (pc < 0) return false;
+  uint16_t m = g.mask == 0xFFF ? (uint16_t)(1 << pc) : (uint16_t)(g.mask ^ (1 << pc));
+  if (m == 0) m = 0xFFF;  // the last one taken away: every note again
+  s.s["scale"] = m == 0xFFF ? "all" : "own";
+  s.v["notes"] = m;
+  keys.push_back("notes");
+  keys.push_back("c:scale");
+  return true;
 }
 void nfiltHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
@@ -1284,6 +1346,8 @@ void noteFxPics(std::map<std::string, InstPic>& o) {
   add("nquant", 236, nquantPaint, nquantHandles);
   add("nvel", 196, nvelPaint, nvelHandles);
   add("nfilt", 236, nfiltPaint, nfiltHandles);
+  o["nfilt"].tap = nfiltTap;
+  o["nfilt"].tapFirst = true;
   add("nrand", 196, nrandPaint, nrandHandles);
   add("nrep", 236, nrepPaint, nrepHandles);
   add("nacc", 196, naccPaint, naccHandles);

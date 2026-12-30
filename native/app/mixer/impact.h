@@ -22,6 +22,9 @@ class Impact {
   // takes a new reading, at most twice a second (hurry: now). true = there are new numbers
   bool step(double now, bool hurry = false);
   const Load* of(const std::string& id) const { auto it = fNow.find(id); return it == fNow.end() ? nullptr : &it->second; }
+  const std::map<std::string, Load>& all() const { return fNow; }
+  int serial = 0;                       // one more with every reading: who shows it keeps the last one it saw (several places share the readings)
+  int late = 0;                         // gaps in the sound since the reading before
   int lately() const { return fGaps; }  // gaps in the sound during the last ten seconds
   int reads = 0;                        // tests
 
@@ -34,7 +37,7 @@ class Impact {
   std::map<std::string, Load> fNow;
   double fAt = -9, fGapAt = -99;
   long long fGapSeen = -1;
-  int fGaps = 0;
+  int fGaps = 0, fLate = 0;
 };
 
 }  // namespace fn::ui

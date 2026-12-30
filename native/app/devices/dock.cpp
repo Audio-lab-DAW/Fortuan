@@ -146,6 +146,7 @@ DevicesDock::DevicesDock() {
   fHost.similar = [this](const std::string& what, int dir, SkPoint at) { if (onSimilar && cur() >= 0) onSimilar(what, dir, at); };
   fHost.zones = [this] { if (zones && fTrack >= 0) zones(trackId()); };
   fHost.tablesEditor = [this] { if (tablesEditor && fTrack >= 0) tablesEditor(trackId()); };
+  fHost.vocal = [this] { if (vocal) vocal(); };
   fHost.rackWindow = [this](const std::string& id) { if (rackWindow && fTrack >= 0) { flush(); rackWindow(trackId(), id); } };
   fHost.tables = [this] { return tables ? tables() : std::vector<std::pair<std::string, std::string>>(); };
   fHost.casts = [this] { return casts ? casts() : std::vector<std::pair<std::string, std::string>>(); };
@@ -331,6 +332,7 @@ DevicesDock::DevicesDock() {
     fCornerCard = CornerCard::open(p, p.host(), at);
     fCornerTrack = trackId();
   };
+  fHost.openLoad = [this](const std::string& id, SkRect at) { if (openLoad) openLoad(trackId(), id, at); };
   fHost.cornerSync = [this](const std::string& id) { if (CornerCard* c = cornerCard(); c && c->deviceId() == id && fCornerTrack == trackId()) c->sync(); };
   fHost.differs = [this](const std::string& id) { return cur() >= 0 && differs(trackId(), id); };
   fHost.delay = [this](const std::string& id) -> std::string {
@@ -2540,6 +2542,7 @@ void DevicesDock::browserHeight(float h) {
 
 void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   if (cur() < 0) return;
+  if (touched) touched(trackId(), st.inst ? "inst" : st.id);
   DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
   fm::Value t = trackValue();
   if (s.type == "mlim" && key == "sty" && s.s["aus"] != "0") {  // a hand on Style: Learn leaves it alone from now on
@@ -2839,6 +2842,20 @@ void DevicesDock::setLevel(const std::string& track, const std::string& id, cons
   if (CornerCard* c = cornerCard(); c && c->deviceId() == id && fCornerTrack == track) c->setLevel(l);
 }
 
+void DevicesDock::setLoads(const std::function<DeviceLoad(const std::string&, const std::string&)>& of) {
+  auto idOf = [this](int t) { return t >= 0 && (size_t)t < fTracks.size() ? std::string(fTracks.at((size_t)t).get("id").str()) : std::string(); };
+  if (shows()) if (const std::string t = idOf(fTrack); !t.empty()) for (DevicePanel* p : fChain->panels()) if (p->corner()) p->setLoad(of(t, p->state().inst ? "inst" : p->state().id));
+  eachFloat([&](int t, DevicePanel& p) { if (p.corner()) p.setLoad(of(idOf(t), p.state().inst ? "inst" : p.state().id)); });
+}
+
+size_t DevicesDock::loadsKey() const {
+  size_t k = (size_t)fTrack + 7;
+  auto one = [&k](const DevicePanel* p) { k = (k * 31 + (size_t)p) * 2 + (p->state().on ? 1 : 0); };
+  if (shows()) for (DevicePanel* p : fChain->panels()) one(p);
+  eachFloat([&](int, DevicePanel& p) { one(&p); });
+  return k;
+}
+
 void DevicesDock::setReductions(const std::function<float(const std::string&)>& dB) {
   if (!shows()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsReduction()) p->setReduction(dB(p->state().id));
@@ -2943,6 +2960,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->panelOf = within(tid, fHost.panelOf);
   h->match = within(tid, fHost.match);
   h->openCorner = within(tid, fHost.openCorner);
+  h->openLoad = within(tid, fHost.openLoad);
   h->cornerSync = within(tid, fHost.cornerSync);
   h->trackId = within(tid, fHost.trackId);
   h->deviceValue = within(tid, fHost.deviceValue);

@@ -249,7 +249,13 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
     default: break;
   }
   const song::Clip& c = S->tracks[h.track].clips[h.clip];
-  if (tool == T::Warp && !c.midi) return "Drag: move or set a warp marker · Right-drag: pick several · Shift: slide the piece between two · Double-click: new marker · Alt: off the grid";
+  if (tool == T::Warp && !c.midi) {
+    if (const WarpRows q = warpRows(c, clipRect(h.track, h.clip)); q.on) {
+      if (p.y() >= q.hits) return "Drag: hit becomes a marker · Double-click: add a hit · Alt: remove a hit";
+      if (fS->pitchDraw && p.y() > q.top) return "Click: add a pitch dot · Drag: move · Shift: jump · Double-click: remove dot · Alt: finer";
+    }
+    return "Click: pick a piece · Drag: move or set a warp marker · Right-drag: pick several · Shift: slide the piece between two · Double-click: new marker · Alt: off the grid";
+  }
   if (tool == T::Pitch && !c.midi) return "Drag: change clip's pitch";
   return std::string("Drag: move · Shift: copy · Shift+Alt: slip · Shift+Alt+Mod: rotate · Shift+Mod: linked copy · Alt: click to cut, drag off the grid · Mod: add to selection · Double-click: ") +
          (c.midi ? "edit the notes · Right-click: menu, also Split into tracks" : "edit the audio · Right-click: menu");

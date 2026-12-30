@@ -718,7 +718,7 @@ void ballPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   text(c, a, std::string(kMatNames[mi]) + " · " + how + (v.text("hold", "r") == "n" ? " · stops at note end" : ""), G.L, 13, white(.5f), 9);
   text(c, a, "click to drop a ball", G.R, 13, white(.3f), 8.5f, 2);
   text(c, a, fmt("%.1f s", span), G.R, z.height() - 4, white(.35f), 8, 2);
-  const double u = std::log(v("grav", 1) / .2) / std::log(20.);
+  const double u = std::log(clampd(v("speed", 1), .25, 4) / .25) / std::log(16.);
   const float gy = G.y0 + (float)u * (G.y1 - G.y0);
   const SkPaint g = stroke(0x80ffd27a, 1.2f);
   c->drawLine(G.gx, G.y0 - 6, G.gx, gy + 12, g);
@@ -761,9 +761,9 @@ void ballMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // a bal
 void ballHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   BallBox G(z);
-  const double grav = clampd(v("grav", 1), .2, 4), spr = v("spr", 30);
-  o.push_back(handle("grav", G.gx, G.y0 + (float)(std::log(grav / .2) / std::log(20.)) * (G.y1 - G.y0), 0xffffd27a, "Gravity " + fmt("%.2fx", grav), {"grav"},
-                     [G](DeviceState& s, SkPoint p, SkPoint) { s.v["grav"] = clampd(.2 * std::pow(20., clampd((p.y() - G.y0) / (G.y1 - G.y0), 0, 1)), .2, 4); }));
+  const double speed = clampd(v("speed", 1), .25, 4), spr = v("spr", 30);
+  o.push_back(handle("speed", G.gx, G.y0 + (float)(std::log(speed / .25) / std::log(16.)) * (G.y1 - G.y0), 0xffffd27a, "Speed " + fmt("%.2fx", speed), {"speed"},
+                     [G](DeviceState& s, SkPoint p, SkPoint) { s.v["speed"] = clampd(.25 * std::pow(16., clampd((p.y() - G.y0) / (G.y1 - G.y0), 0, 1)), .25, 4); }));
   o.push_back(handle("spr", G.x(.5 + spr / 200), G.K + 5, SK_ColorWHITE, "Key spread " + pct(spr), {"spr"}, [G](DeviceState& s, SkPoint p, SkPoint) {
     s.v["spr"] = clampd(std::round(((p.x() - G.L) / (G.R - G.L) - .5) * 200), 0, 100);
   }));

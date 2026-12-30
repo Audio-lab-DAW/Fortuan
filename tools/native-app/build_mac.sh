@@ -8,7 +8,7 @@ CACHE="$1"; OUT="$2"
 HERE="$(cd "$(dirname "$0")/../.." && pwd)"
 TESTS="headless arrange_test plugins_test mixer_test pianoroll_test files_test play_test update_test crash_test"  # only what the Mac job runs: every program is big, and Linux and Windows build them all
 HOST=$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64)   # the test programs are built for the machine they run on
-J=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
+J=${FN_JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}   # FN_JOBS: set by the Mac mini's gate (tools/mac-gate)
 for A in ${FN_ARCHS:-arm64 x64}; do
   SK=$("$HERE/tools/native-app/fetch_skia.sh" "macos-Release-$A" "$CACHE")
   ARCH=$([ "$A" = x64 ] && echo x86_64 || echo arm64)
@@ -25,5 +25,11 @@ cp -R "build-arm64/Fortuan Native.app" "$OUT/"
 BIN="$OUT/Fortuan Native.app/Contents/MacOS/Fortuan Native"
 lipo -create "build-arm64/Fortuan Native.app/Contents/MacOS/Fortuan Native" "build-x64/Fortuan Native.app/Contents/MacOS/Fortuan Native" -output "$BIN"
 lipo -info "$BIN"
+# Vocal's real singers: the program beside the app, joined the same way and signed before the bundle that holds it
+S="Contents/MacOS/fortuan-singer"
+lipo -create "build-arm64/Fortuan Native.app/$S" "build-x64/Fortuan Native.app/$S" -output "$OUT/Fortuan Native.app/$S"
+lipo -info "$OUT/Fortuan Native.app/$S"
+lipo -info "$OUT/Fortuan Native.app/$S" | grep x86_64 | grep -q arm64
+codesign --force --sign - "$OUT/Fortuan Native.app/$S"
 codesign --force --deep --sign - "$OUT/Fortuan Native.app"
 codesign --verify --deep --strict "$OUT/Fortuan Native.app" && echo "signature valid (ad hoc)"

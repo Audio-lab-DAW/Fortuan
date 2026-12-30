@@ -159,6 +159,22 @@ void addFirstWorks(std::map<std::string, Work>& W) {
   add("soloKick", soloPlace, [](Runner& R) { R.needKick(); });
   add("unsolo", soloPlace);
   add("kickLevel", [](Runner& R) { return volPlace(R, false); }, [](Runner& R) { R.needKick(); });
+  W["kickLevel"].enter = [](Runner& R) { R.pk.clear(); };  // peaks of the whole drop must not finish it
+  // write and solo that were off when their action began: off again when the step is left
+  W["writeOn"].enter = [](Runner& R) { if (!R.num.count("write0")) R.num["write0"] = R.autoW(); };
+  W["writeOn"].leave = [](Runner& R) {
+    if (R.num.count("write0") && !R.num["write0"] && R.autoW()) R.A()->setAutoRec(ui::ArrangeScreen::AutoRec::Off);
+    R.num.erase("write0");
+  };
+  W["soloKick"].enter = [](Runner& R) {
+    const int k = R.trk("kick");
+    if (!R.num.count("solo0")) R.num["solo0"] = k >= 0 && R.S()->tracks[(size_t)k].solo;
+  };
+  W["soloKick"].leave = [](Runner& R) {
+    const int k = R.trk("kick");
+    if (R.num.count("solo0") && !R.num["solo0"] && k >= 0 && R.S()->tracks[(size_t)k].solo) R.A()->toggleTrack(k, "solo");
+    R.num.erase("solo0");
+  };
   add("bassFit", [](Runner& R) { return volPlace(R, true); }, needBoth);
   add("pumpCheck", [](Runner& R) { return pumpKnob(R, true); }, bass);
 }

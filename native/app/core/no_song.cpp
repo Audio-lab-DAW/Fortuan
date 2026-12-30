@@ -32,12 +32,12 @@ bool worksWithout(const std::string& id) {
       "file.start", "file.open", "file.importDawproject", "file.importAbleton", "file.importBitwig", "file.importReaper", "file.importElectron", "project.new", "project.newDefault", "project.open",
       "project.openAutosave", "view.themeNext", "view.themePick", "view.zoomIn", "view.zoomOut", "view.zoomReset", "view.fullScreen",
       "view.hud", "view.performance", "view.settings", "view.notifications", "view.workshop", "view.scaleLab", "view.whatIsChanged", "view.commandsTab",
-      "view.controls", "view.moveButtons", "view.controlsReset", "view.night", "view.lightMode", "view.closeWindows", "view.push", "mixer.customise",
+      "view.controls", "view.moveButtons", "view.controlsReset", "view.night", "view.lightMode", "view.closeWindows", "view.push", "view.nameLab", "mixer.customise",
       "export.savePreset", "export.deletePreset", "hdr.window", "hdr.reset", "smp.addFolder", "smp.rescan", "edit.settingsSearch"};
   static const std::set<std::string> no = {"help.tutorial", "help.assistant", "audio.splitStems", "audio.voiceAi", "plugins.add"};
   if (yes.count(id)) return true;
   if (no.count(id)) return false;
-  for (const char* p : {"app.", "cloud.open", "help.", "lm.", "settings.", "audio.", "customise.", "theme.", "comfort.", "look.", "general.", "performance.",
+  for (const char* p : {"app.", "cloud.open", "together.open", "help.", "lm.", "settings.", "audio.", "customise.", "theme.", "comfort.", "look.", "general.", "performance.",
                         "plugins.", "ctl.", "osc.", "workshop.", "bma.", "xlt."})
     if (id.rfind(p, 0) == 0) return true;
   return false;
