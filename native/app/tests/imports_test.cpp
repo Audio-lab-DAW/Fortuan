@@ -199,10 +199,10 @@ int bitwigProject() {
   check(imports::readForeign(file, p, err), "it reads" + (err.empty() ? "" : ": " + err));
   size_t clips = 0, notes = 0, autos = 0;
   for (auto& t : p.tracks) { clips += t.clips.size(); autos += t.autos.size(); for (auto& c : t.clips) notes += c.notes.size(); }
-  check(p.tracks.size() == 5 && clips == 8 && notes == 17 && autos == 1, "5 tracks, 8 clips, 17 notes, 1 automation lane: " + std::to_string(p.tracks.size()) + ", " + std::to_string(clips) + ", " + std::to_string(notes) + ", " + std::to_string(autos));
+  check(p.tracks.size() == 5 && clips == 5 && notes == 8 && autos == 1, "5 tracks, 5 clips, 8 notes, 1 automation lane: " + std::to_string(p.tracks.size()) + ", " + std::to_string(clips) + ", " + std::to_string(notes) + ", " + std::to_string(autos));
   check(p.panLaw == 1 && p.sameLevel, "it pans as Bitwig does, and is as loud");
   imports::Built b;
-  check(imports::build(p, b, err) && b.song.get("panLaw").isArr(), "and a song is made from it");
+  check(imports::build(p, b, err) && b.song.get("panLaw").isArr() && b.report.notesN == 17, "and a song is made from it, its loops played out: 17 notes, " + std::to_string(b.report.notesN));
   return 0;
 }
 
