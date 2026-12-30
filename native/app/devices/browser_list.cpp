@@ -1,6 +1,8 @@
 // Fortuan Native: the Browser's long lists (see browser_list.h).
 #include "devices/browser_list.h"
 
+#include "core/ui/soon.h"
+
 #include "devices/browse_part.h"
 #include "devices/fx_cards.h"
 
@@ -295,7 +297,7 @@ int BrowseList::hit(SkPoint p) const {
     }
     if (i >= shown(s)) return -1;
     const int f = fFirst[s] + i;
-    return row(f).contains(p.x() - (fView == BrowseView::Gallery ? fOff : 0), p.y()) ? f : -1;
+    return !at(f)->soon && row(f).contains(p.x() - (fView == BrowseView::Gallery ? fOff : 0), p.y()) ? f : -1;
   }
   return -1;
 }
@@ -321,18 +323,22 @@ bool BrowseList::scroll(const ScrollEvent& e, SkPoint) {
 }
 
 void BrowseList::select(int i) {
-  if (i == fSel) return;
+  if (i == fSel || (at(i) && at(i)->soon)) return;
   if (fSel >= 0) invalidate(row(fSel));
   fSel = i >= 0 && i < (int)fFlat.size() ? i : -1;
   if (fSel >= 0) invalidate(row(fSel));
 }
 
 int BrowseList::next(int dx, int dy) const {
+  int i = fSel < 0 ? (fFlat.empty() ? -1 : 0) : nextFrom(fSel, dx, dy);
+  while (i >= 0 && at(i)->soon) i = fSel < 0 ? (i + 1 < (int)fFlat.size() ? i + 1 : -1) : nextFrom(i, dx, dy);
+  return i;
+}
+
+int BrowseList::nextFrom(int from, int dx, int dy) const {
   const int n = (int)fFlat.size();
-  if (!n) return -1;
-  if (fSel < 0) return 0;
-  if (dx || fView == BrowseView::Gallery) { const int k = fSel + (dx ? dx : dy); return k >= 0 && k < n ? k : -1; }
-  const Place p = fFlat[(size_t)fSel];
+  if (dx || fView == BrowseView::Gallery) { const int k = from + (dx ? dx : dy); return k >= 0 && k < n ? k : -1; }
+  const Place p = fFlat[(size_t)from];
   auto lines = [&](int s) { return (shown((size_t)s) + fCols - 1) / fCols; };
   int s = p.s, ln = p.line + dy;
   if (ln < 0) { do --s; while (s >= 0 && !lines(s)); if (s < 0) return -1; ln = lines(s) - 1; }
@@ -369,13 +375,13 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
         const float hx = std::min(std::max(l, 0.f), std::max(l, r - 90));
         c->drawCircle(hx + 8, 13, 3.5f, fillP(S.color));
         const float w = browseWords(c, x, S.name, hx + 17, 13, r - hx - 50, x.th.fs2, x.th.ink, 600);
-        drawCount(c, x, hx + 24 + w, 13, (int)S.items.size());
+        drawCount(c, x, hx + 24 + w, 13, S.count());
       }
     } else {
       const float bottom = s + 1 < fS.size() ? fTop[s + 1] : bounds().height();
       if (bottom < clip.top() || fTop[s] > clip.bottom()) continue;
       if (fTop[s] + kHead > clip.top()) {
-        drawGroupHead(c, x, SkRect::MakeXYWH(0, fTop[s] + 2, fW, kHead - 4), S.name, (int)S.items.size(), !folded(S.name), (int)s == fHotHead, S.color);
+        drawGroupHead(c, x, SkRect::MakeXYWH(0, fTop[s] + 2, fW, kHead - 4), S.name, S.count(), !folded(S.name), (int)s == fHotHead, S.color);
       }
       from = std::max(0, (int)std::floor((clip.top() - fTop[s] - kHead) / line())) * fCols;
       end = std::min(n, ((int)std::floor((clip.bottom() - fTop[s] - kHead) / line()) + 1) * fCols);
@@ -396,12 +402,35 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
         c->drawRRect(SkRRect::MakeRectXY(r, 5, 5), fillP(sel ? withAlpha(x.th.accent, 0.24f) : withAlpha(x.th.ink, hot ? 0.09f : 0.035f)));
       }
       auto drawMarks = [&] {
-        if (!cols.marks) return;
+        if (!cols.marks || it.soon) return;
         const SkPoint o{star(f).left() - 10, star(f).centerY()};
         if (it.tags) drawTagDots(c, o, 4.5f, it.tags);
         else if (hot) drawTagDot(c, o, 4.5f, withAlpha(list ? ink : x.th.ink, 0.6f), false);
         if (it.fav || hot) drawBrowserStar(c, star(f).center(), 5.5f, it.fav ? kStarCol : withAlpha(list ? ink : x.th.ink, 0.6f), it.fav);
       };
+      if (it.soon) {  // planned: dashed and a little grey, its picture faint
+        const float in = list ? 1.f : 0.f;
+        ui::drawSoonLine(c, x.th, r.makeInset(in ? 2 : 0, in), ctlCorner(5));
+        if (list) {
+          const bool line = fView == BrowseView::List;
+          const float pw = line ? 30 : kPicW, ph = line ? 17 : kPicH, room = line ? slot[0].w : r.width();
+          const SkRect pic = SkRect::MakeXYWH(r.left() + (flush() ? 8 : 3), std::round(r.centerY() - ph / 2), pw, ph);
+          c->saveLayerAlphaf(&pic, ui::kSoonPicture);
+          fPics->draw(c, x, it, pic, true);
+          c->restore();
+          const float right = r.left() + room - 8, w = ui::drawSoonWord(c, x, right, r.centerY());
+          browseWords(c, x, it.name, pic.right() + 8, r.centerY(), right - w - pic.right() - 8, x.th.fs2, x.th.mut);
+        } else {
+          const float foot = !strip && tall(fSize) ? 36 : 25;
+          const SkRect pic = SkRect::MakeLTRB(r.left() + 4, r.top() + 4, r.right() - 4, r.bottom() - foot);
+          c->saveLayerAlphaf(&pic, ui::kSoonPicture);
+          fPics->draw(c, x, it, pic, false);
+          c->restore();
+          const float w = ui::drawSoonWord(c, x, r.right() - 6, r.bottom() - foot + 12.5f);
+          browseWords(c, x, it.name, r.left() + 5, r.bottom() - foot + 12.5f, r.width() - 11 - w, x.th.fs1, x.th.mut, 500);
+        }
+        continue;
+      }
       auto logo = [&](const SkRect& at) { return it.def && it.kind != BrowseItem::Saved && !it.def->inst && drawFxLogo(c, at, it.def->type, it.def->color); };
       if (!list) {  // a card: the picture, under it the name and where it comes from
         const bool big = !strip && tall(fSize);

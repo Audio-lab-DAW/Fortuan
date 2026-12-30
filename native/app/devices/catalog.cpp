@@ -612,12 +612,12 @@ void Catalog::setShared(std::function<bool(const DeviceDef&)> has) {
   ++plugs().version;  // the lists are made again
 }
 
-std::vector<Catalog::Group> Catalog::groups(bool inst, bool all) const {
+std::vector<Catalog::Group> Catalog::groups(bool inst, bool all, bool soon) const {
   std::vector<Group> g;
   const auto& has = plugs().shared;
   auto hidden = [&](const DeviceDef& d) { return !all && has && !has(d); };
   for (auto& d : inst ? fInst : fFx) {
-    if (!d.offered || d.type == "vst3" || hidden(d)) continue;  // (the plug-ins themselves come below)
+    if ((!d.offered && !soon) || d.type == "vst3" || hidden(d)) continue;  // (the plug-ins themselves come below)
     auto it = std::find_if(g.begin(), g.end(), [&](const Group& x) { return x.name == d.group; });
     if (it == g.end()) {
       g.push_back({d.group, d.color, {}});
@@ -625,6 +625,7 @@ std::vector<Catalog::Group> Catalog::groups(bool inst, bool all) const {
     }
     it->items.push_back(&d);
   }
+  if (soon) for (auto& x : g) std::stable_partition(x.items.begin(), x.items.end(), [](const DeviceDef* d) { return d->offered; });
   std::map<std::string, Group> p;
   for (auto* d : plugs().now)
     if (d->inst == inst && !hidden(*d)) {
