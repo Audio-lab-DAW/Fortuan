@@ -76,7 +76,7 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     if (ni >= Eng::TBN || !nd.planSource || nd.hasSrc) return "no instrument or clips";
     if (nd.plug || nd.ara) return "a plug-in";
     if (!nd.keys.empty() || !nd.keyNames.empty() || nd.head > 0) return "listens to another track";
-    if (!nd.aux.empty() || !nd.kinSlots.empty() || !nd.instNoteSrc.empty() || !nd.fol.empty()) return "tied to another track";
+    if (!nd.aux.empty() || !nd.kinSlots.empty() || !nd.instNoteSrc.empty() || !nd.fol.empty() || !nd.playNames.empty()) return "tied to another track";
     for (auto& c : nd.in) if (c.aux >= 0) return "tied to another track";
     if (!nd.nx.empty()) return "slides or pressure lanes";
     for (auto& c : J["clips"].a) for (auto& n : c["notes"].a) if (n["ch"].num(1) < 1 || !n["cd"].str().empty()) return "plays differently from round to round";

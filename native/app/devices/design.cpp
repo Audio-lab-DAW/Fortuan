@@ -446,8 +446,8 @@ const Line kLines[] = {
     {"chop", false,
      "1 Cut: c:cut / soft= / c:dir | 2 Lay: rep! + pitch* / c:after / scat= | 3 Room: room= / c:sides | ~Output: mix* | $Listen: c:@compare c:@diff"},
     {"catch", false,
-     "Sound > Sounds: c:@snda c:@sndb / blend* bright* width* attack* release* glide* follow* touch* | Add notes: c:@harm / hlev oct sub | ~Output: mix*"
-     " || Playing > Notes: c:hold / c:up2 / bend= | Hearing: c:time / sens= | Key: c:snap / c:src c:srcT / c:root c:scale"},
+     "Sound > Sounds: c:@snda c:@sndb / blend* bright* width* attack* release* glide* follow* touch* | Add notes: c:@harm / hlev oct sub | Notes go to: c:playT / c:mo | ~Output: mix*"
+     " || Playing > Notes: c:hold / c:up2 / bend= | Hearing: c:time / sens= floor= | Key: c:snap / c:src c:srcT / c:root c:scale"},
     {"colib", false,
      "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"
      " || Held > Each bird stays on: p1= p2= p3= p4="},

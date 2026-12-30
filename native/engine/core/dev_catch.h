@@ -10,6 +10,8 @@
 //   Its loudness that of the note it came from, weighed by how loud the ear finds each overtone; Follow says how closely it goes on
 //                following it after the strike.
 //   Touch        lets the pluck, the breath or the hammer of the original through, at once, so the wait for the note is covered.
+//   Plays        Its own sound, or the instrument of another track (note_send.h): then only the original comes through here.
+//                The same notes go to a MIDI output when one is picked. Faintest: notes under that loudness are not played.
 //   Timing       Live: a note starts about 15 to 20 ms after it was struck, nothing else is late. In time: for a recorded clip; the
 //                device looks 40 ms ahead (the delay compensation moves everything back), hears better and starts on the hit.
 #pragma once
@@ -21,6 +23,7 @@
 #include "../../dsp/al_fft.h"
 #include "../../dsp/al_smooth.h"
 #include "../../instruments/catch_ear.h"
+#include "../../instruments/catch_tell.h"
 #include "catch_sounds.h"
 #include "device.h"
 #include "song_notes.h"
@@ -40,7 +43,11 @@ struct Catch : Processor {
         double strike = 0, level = 0, amp = 0, env = 0, born = 0; float over[ear::kOver] = {};
         double ph[3] = {0, 0, 0}; std::vector<float> wave[2]; int now = 0; double cross = 1; double keyF = -1, keyL = -1, keyA = -1; int keyG = -1; bool drawn = false;
         float peak = 0;
+        uint32_t life = 0, sentLife = 0; int sent = -1;       // the key it has sent elsewhere, and for which note of its own
     } v[kVoices];
+    // Plays another track, or a MIDI output
+    NoteSend send; char toId[48] = "", port[96] = ""; uint8_t pressed[128] = {}; int sounding = 0; uint32_t struckN = 0; float bent = 0; double floorAt = 0;
+    uint32_t waiting[ear::kMost] = {};                        // struck under Faintest: played if it grows over it
     dsp::RealFft<float> fft{kWave}; std::vector<std::complex<float>> X; std::vector<float> amps; std::vector<std::complex<float>> turn;
     std::vector<float> dl, dr; size_t at = 0; int late = 0;    // the original, waiting for "In time"
     dsp::Smoother mix, touch, width, sub, wetIn; double fast = 0, slow = 0, open = 0, subPh = 0, subHz = 60, subAmp = 0;
@@ -70,6 +77,9 @@ struct Catch : Processor {
         const double s = num("sens", 50, 0, 100); ear.gate = std::pow(10, (-34 - .4 * s) / 20); ear.thr = std::exp2((50 - s) / 50); ear.sound = std::clamp(.5 + (50 - s) * .006, .1, .92);
         mix.set(num("mix", 100, 0, 100) / 100); touch.set(num("touch", 30, 0, 100) / 100); width.set(num("width", 40, 0, 100) / 100); sub.set(num("sub", 0, 0, 100) / 100);
         notes.read(p); gen++;
+        const double fl = num("floor", 0, 0, 100); floorAt = fl > 0 ? std::pow(10, (-60 + .5 * fl) / 20) : 0;
+        const std::string tt = p.orStr("playT", ""), mo = p.orStr("mo", "");
+        if (tt != toId || mo != port) { letGo(); std::snprintf(toId, sizeof toId, "%s", tt.c_str()); std::snprintf(port, sizeof port, "%s", mo.c_str()); send.to.store(NoteSend::key(toId), std::memory_order_relaxed); }
         if (first) for (auto* q : {&mix, &touch, &width, &sub}) q->snap(q->target);
     }
     static float sane(float x) { return std::fabs(x) < 1e4f ? x : 0.f; }                        // one bad number must not stay in the ear
@@ -77,9 +87,35 @@ struct Catch : Processor {
     void set(const JValue& np) override { Processor::set(np); read(); }
     int lookAhead() const override { return late; }
     bool runsOnSilence() const override { return true; }
-    double tailSleepSec() const override { return 3; }
+    double tailSleepSec() const override { return sounding ? 1e7 : 3; }      // a note held elsewhere must still get its end
+    NoteSend* noteSend() override { return &send; }
     void flushTiny() override {}
     double beatNow() const { const double b = double(c.bpm) > 1 ? double(c.bpm) : 120; return double(c.beat0) + (winStart + winOff) * b / 60 / sr; }
+
+    // ---- the notes elsewhere
+    bool sends() const { return toId[0] || port[0]; }
+    void emit(uint8_t kind, int pitch, float val) {
+        if (toId[0]) send.push({kind, (uint8_t)pitch, val});
+        if (!c.taps) return;                                  // an export's notes go to no MIDI output and no recording
+        catchn::Told e; std::memcpy(e.to, toId, sizeof e.to); std::memcpy(e.port, port, sizeof e.port); e.serial = send.serial; e.kind = kind; e.pitch = (uint8_t)pitch; e.v = val; tell(e);
+    }
+    void lift(Voice& q) { if (q.sent < 0) return; if (pressed[q.sent] && !--pressed[q.sent]) { sounding--; emit(NoteSend::Off, q.sent, 0.f); } q.sent = -1; }
+    void letGo() { for (auto& q : v) lift(q); if (bent != 0) { bent = 0; emit(NoteSend::Bend, 0, 0.f); } }
+    void pass() {                                             // after each look: what started and what ended
+        if (!sends()) return;
+        auto sounds = [](const Voice& q) { return q.on && (q.alive || q.held) && q.wait <= 0; };
+        auto keyOf = [](const Voice& q) { return std::clamp((int)std::lround(q.heard + q.shift), 0, 127); };
+        int active = 0; for (auto& q : v) active += sounds(q);
+        for (auto& q : v) if (q.sent >= 0 && (!sounds(q) || q.sentLife != q.life || (active > 1 && keyOf(q) != q.sent))) lift(q);
+        for (auto& q : v) if (sounds(q) && q.sent < 0) {
+            const int k = keyOf(q); const double loud = std::clamp(1 + std::log10(std::max(1e-5, q.level) / .5) / 1.8, .05, 1.0);
+            if (pressed[k]) emit(NoteSend::Off, k, 0.f); else sounding++;      // struck again
+            pressed[k]++; emit(NoteSend::On, k, (float)(q.kind ? loud * std::max(.02, hlev) : loud)); q.sent = k; q.sentLife = q.life;
+        }
+        float b = 0;                                          // a bend can only be told while one note sounds
+        if (sounding == 1) for (auto& q : v) if (q.sent >= 0) b = (float)(q.heard + q.shift + q.bend * bends - q.sent);
+        if (std::fabs(b - bent) > .04f || (b == 0 && bent != 0)) { bent = b; emit(NoteSend::Bend, 0, b); }
+    }
 
     // ---- notes
     uint16_t mask = 0xFFF;
@@ -115,7 +151,7 @@ struct Catch : Processor {
             if (!b) { b = &v[0]; for (auto& q : v) if (q.amp * q.env < b->amp * b->env) b = &q; }
             Voice& q = *b; q.on = q.alive = true; q.held = false; q.slot = s.slot; q.kind = kind; q.id = n.id; q.wait = wait; q.heard = n.note; q.bend = n.bend; place(q);
             q.pitch = glide > .001 && some ? from + (to - main) : q.to; q.strike = q.level = n.level; q.amp = 0; q.env = 0; q.born = 0; q.cross = 1; q.drawn = false; q.keyF = -1; q.peak = 0;
-            std::memcpy(q.over, n.over, sizeof q.over); q.ph[0] = 0; q.ph[1] = .37; q.ph[2] = .71;
+            std::memcpy(q.over, n.over, sizeof q.over); q.ph[0] = 0; q.ph[1] = .37; q.ph[2] = .71; q.life = ++struckN;
         }
         last = target(n.note); some = true;
     }
@@ -126,8 +162,17 @@ struct Catch : Processor {
             if (!n.on || n.id != q.id) { q.alive = false; q.held = hold; continue; }
             q.heard = n.note; q.bend = n.bend; place(q); q.level = n.level; if (n.age < 22) q.strike += (n.level - q.strike) * .25; std::memcpy(q.over, n.over, sizeof q.over);
         }
-        for (int i = 0; i < ear.strikes; i++) begin(ear.strike[i]);
+        for (int i = 0; i < ear.strikes; i++) {
+            const ear::Strike& s = ear.strike[i];
+            if (ear.note[s.slot].level >= floorAt) { waiting[s.slot] = 0; begin(s); } else waiting[s.slot] = ear.note[s.slot].id;
+        }
+        for (int i = 0; i < ear::kMost; i++) if (waiting[i]) {
+            const ear::Heard& n = ear.note[i];
+            if (!n.on || n.id != waiting[i] || n.age > 60) waiting[i] = 0;
+            else if (n.level >= floorAt) { waiting[i] = 0; begin({i, 0}); }
+        }
         if (!hold) for (auto& q : v) q.held = false;
+        pass();
         report();
     }
 
@@ -214,7 +259,8 @@ struct Catch : Processor {
                 const double a = .5 * std::fabs((double)l + r); fast += (a - fast) * (a > fast ? fu : fd); slow += (a - slow) * (a > slow ? su : sd);
                 const double hit = std::clamp((fast / (slow + 1e-5) - 1.4) / 1.6, 0.0, 1.0); open += (hit - open) * (hit > open ? fu : gd);
                 const double x = mix.tick(), t = touch.tick(), dry = std::cos(x * M_PI / 2), wet = std::sin(x * M_PI / 2), keep = dry < 1e-9 ? 0 : dry;
-                const float g = (float)(keep + (1 - keep) * open * t * std::min(1.0, 4 * wet)); const float a1 = wl[(size_t)i], b1 = wr[(size_t)i]; wetPeak = std::max(wetPeak, std::fabs(a1));
+                const bool away = toId[0] != 0;                // another instrument plays: nothing of its own here
+                const float g = (float)(keep + (1 - keep) * open * (away ? 0 : t) * std::min(1.0, 4 * wet)); const float a1 = away ? 0.f : wl[(size_t)i], b1 = away ? 0.f : wr[(size_t)i]; wetPeak = std::max(wetPeak, std::fabs(a1));
                 oL[done + i] = (float)(l * g + a1 * wet); oR[done + i] = (float)(r * g + b1 * wet);
             }
             done += m; if (full) { hopN = 0; look(); }

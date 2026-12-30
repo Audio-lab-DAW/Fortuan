@@ -23,6 +23,7 @@
 #include <string_view>
 #include <vector>
 #include "bars.h"
+#include "note_send.h"
 #include "jsmath.h"
 #include "params.h"
 #include "apprandom.h"
@@ -139,6 +140,8 @@ struct Processor {
     static const JValue& noChange() { static const JValue e = [] { JValue j; j.t = JValue::Object; return j; }(); return e; }
     virtual void setNum(int idx, double v) { JValue& x = p.v.o[(size_t)idx].second; x.t = JValue::Number; x.n = v; set(noChange()); }
     // ---- end task VE3 ----
+    // the notes it plays on another track's instrument (Catch); null: none
+    virtual NoteSend* noteSend() { return nullptr; }
     // true: the device puts its own Gain (p.og, dB) on its output; false: Chain::process does it after the device
     virtual bool ownGain() const { return false; }
     virtual void process(const float* L, const float* R, float* oL, float* oR, int n) = 0;
