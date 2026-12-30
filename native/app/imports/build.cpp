@@ -17,6 +17,7 @@
 #include "files/audio.h"
 #include "imports/als_read.h"
 #include "imports/bitwig_read.h"
+#include "imports/rpp_read.h"
 #include "imports/daw_read.h"
 #include "rest/rest.h"
 #include "samples/library.h"
@@ -87,17 +88,22 @@ void unstretch(const Project& P, FClip& c) {
   c.warp.clear();
 }
 
+constexpr double kLine = 0.0015;  // how far a straight piece may leave the line: 0.05 dB on most of a fader
+
 // a line between two dots of f (the file's value -> our dial's travel), as straight pieces
 void straight(const std::function<double(double)>& f, double a, double b, std::vector<double>& at, int depth = 0) {
   const double m = (a + b) / 2;
-  bool ok = depth >= 5 || b - a < 1 / 16.0;
-  if (!ok) ok = std::fabs(f(m) - (f(a) + f(b)) / 2) <= 0.01 && std::fabs(f((a + m) / 2) - (f(a) * 3 + f(b)) / 4) <= 0.01;
+  bool ok = depth >= 7 || b - a < 1 / 16.0;
+  if (!ok) ok = std::fabs(f(m) - (f(a) + f(b)) / 2) <= kLine && std::fabs(f((a + m) / 2) - (f(a) * 3 + f(b)) / 4) <= kLine;
   if (ok) { at.push_back(b); return; }
   straight(f, a, m, at, depth + 1);
   straight(f, m, b, at, depth + 1);
 }
 
-Value shapeOf(const al::FadeS& s) { return s.kind == al::FadeS::Cubic ? fm::makeArr({N(s.skew), N(s.slope)}) : Value::num(1); }
+Value shapeOf(const al::FadeS& s) {
+  if (s.kind == al::FadeS::S) return Value::num(1);
+  return s.kind == al::FadeS::Cubic ? fm::makeArr({N(s.skew), N(s.slope)}) : fm::makeArr({N(s.skew), N(s.slope), N(1)});
+}
 
 Value dots(const std::vector<FPt>& pts, const std::function<double(double)>& norm, double& end) {
   std::vector<Value> out;
@@ -658,13 +664,14 @@ std::unique_ptr<song::Song> makeSong(Built& B, const std::string& name, std::str
 std::string trackId(int index) { return "tim" + std::to_string(index); }
 
 bool isForeign(const std::string& path) { return !foreignApp(path).empty(); }
-std::string foreignApp(const std::string& path) { return isAbletonSet(path) ? "Ableton Live" : isDawproject(path) ? "DAWproject" : isBitwigProject(path) ? "Bitwig Studio" : ""; }
-std::string foreignKind(const std::string& path) { return isAbletonSet(path) ? "Ableton Live Set" : isBitwigProject(path) ? "Bitwig Studio project" : foreignApp(path); }
+std::string foreignApp(const std::string& path) { return isAbletonSet(path) ? "Ableton Live" : isDawproject(path) ? "DAWproject" : isBitwigProject(path) ? "Bitwig Studio" : isReaperProject(path) ? "REAPER" : ""; }
+std::string foreignKind(const std::string& path) { return isAbletonSet(path) ? "Ableton Live Set" : isBitwigProject(path) ? "Bitwig Studio project" : isReaperProject(path) ? "REAPER project" : foreignApp(path); }
 
 bool readForeign(const std::string& path, Project& out, std::string& err, bool deep) {
   if (isAbletonSet(path)) return readAbleton(path, out, err, deep);
   if (isDawproject(path)) return readDawproject(path, out, err, deep);
   if (isBitwigProject(path)) return readBitwig(path, out, err, deep);
+  if (isReaperProject(path)) return readReaper(path, out, err, deep);
   err = "is not a file of an app Fortuan reads";
   return false;
 }

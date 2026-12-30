@@ -1423,9 +1423,9 @@ struct BusGraph {
             panSplit(first ? g : splitGains(nd.panLNow, nd.panRNow, nd.panNow, mono), g, vL, vR, mono, nd.oL.data(), nd.oR.data(), (size_t)Q);
         }
         else if (law.kind != PanLaw::Own) {
-            const float l = (float)law.at(-pan), r = (float)law.at(pan); const float* vr = mono ? vL : vR;
+            const float l = (float)law.at(-pan, mono), r = (float)law.at(pan, mono); const float* vr = mono ? vL : vR;
             if (nd.panNow == pan || first) { gainFixed(l, vL, nd.oL.data(), Q); gainFixed(r, vr, nd.oR.data(), Q); }
-            else { gainGlide((float)law.at(-nd.panNow), l, vL, nd.oL.data(), Q); gainGlide((float)law.at(nd.panNow), r, vr, nd.oR.data(), Q); }
+            else { gainGlide((float)law.at(-nd.panNow, mono), l, vL, nd.oL.data(), Q); gainGlide((float)law.at(nd.panNow, mono), r, vr, nd.oR.data(), Q); }
         }
         else if (nd.panNow == pan || first) panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
         else {                           // a live pan change: the old and the new pan crossfaded over the quantum, no step

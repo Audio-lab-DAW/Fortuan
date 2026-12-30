@@ -110,6 +110,30 @@ void eq8(const FDevice& d, Ctx& c) {
   c.say(Grade::Close, d);
 }
 
+// ReaEQ -> Pro EQ: the bands with their kind, place, gain and width (octaves there, Q here)
+void reaEq(const FDevice& d, Ctx& c) {
+  Dev e("eq", false);
+  if (!e) return c.say(Grade::Left, d);
+  e.s.bands.clear();
+  for (int i = 0, n = (int)d.value("Bands"); i < n; ++i) {
+    const std::string p = "Bands." + std::to_string(i) + "/";
+    if (d.value(p + "On") == 0) continue;
+    const int type = (int)d.value(p + "Type", 8);
+    if (type == 5 || type == 7) { c.note("ReaEQ all pass and band pass bands not carried"); continue; }
+    dev::Band b;
+    b.t = type == 0 ? "lowshelf" : type == 1 ? "highshelf" : type == 3 ? "lowpass" : type == 4 ? "highpass" : type == 6 ? "notch" : "peaking";
+    b.sl = 12;
+    b.f = std::clamp(d.value(p + "Freq", 1000), 10.0, 22000.0);
+    b.g = b.t == "peaking" || b.t == "lowshelf" || b.t == "highshelf" ? dbOf(d.value(p + "Gain", 1)) : 0;
+    const double oct = std::clamp(d.value(p + "Bw", 2), 0.01, 4.0);
+    b.q = std::clamp(1 / (2 * std::sinh(std::log(2.0) / 2 * oct)), 0.1, 18.0);
+    e.s.bands.push_back(b);
+  }
+  e.num("out", dbOf(d.value("Out", 1)));
+  c.out.push_back(e.made(d));
+  c.say(Grade::Close, d);
+}
+
 // Compressor -> Compressor. Carried: threshold, ratio, attack, release, knee, make-up, dry / wet, look-ahead, peak or RMS.
 void compressor(const FDevice& d, Ctx& c) {
   Dev e("comp", false);
@@ -631,6 +655,7 @@ const std::unordered_map<std::string, Rule>& rules() {
       {"daw:plugin", plugin},
       {"bitwig:plugin", bitwigPlugin},
       {"bitwig:Tool", bitwigTool},
+      {"reaper:ReaEQ", reaEq},
   };
   return r;
 }

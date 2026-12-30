@@ -32,7 +32,7 @@ struct SceneKeep {
     std::vector<uint8_t> dirty;          // by old node (the master last): it got values the old scene does not have
     std::vector<uint8_t> same, clips;    // by new node: the scene's node, or its clips, are the old ones
 };
-inline FadeS fadeS(const JValue& v) { return v.t == JValue::Array && v.a.size() >= 2 ? FadeS(v.a[0].num(0), v.a[1].num(0)) : FadeS(v.num(0) != 0); }   // "si" / "so"
+inline FadeS fadeS(const JValue& v) { if (v.t != JValue::Array) return FadeS(v.num(0) != 0); double d[3] = {}; const size_t n = std::min<size_t>(3, v.a.size()); for (size_t i = 0; i < n; i++) d[i] = v.a[i].num(0); return FadeS::of(d, n); }   // "si" / "so"
 struct SceneOpts {
     bool lenient = false;
     double sr = 0;                               // > 0: the graph runs at this rate whatever the scene says (the device's)
@@ -296,7 +296,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
     const JValue& s = *doc.head; const std::string& dir = doc.dir;
     g.sr = opt.sr > 0 ? opt.sr : s["sr"].num(48000); g.quantum = opt.quantum > 0 ? opt.quantum : (int)s["quantum"].num(512); g.master = (float)s["master"].num(1); frames = (size_t)s["frames"].num(0);
     g.law = PanLaw();
-    if (const JValue& w = s["panLaw"]; w.a.size() >= 2) { g.law.kind = (PanLaw::Kind)std::max(0, std::min(3, (int)w.a[0].num(0))); g.law.k = std::max(1.0, std::min(4.0, w.a[1].num(1))); g.law.mid = w.a.size() > 2 ? std::max(0.5, std::min(2.0, w.a[2].num(1))) : 1; }
+    if (const JValue& w = s["panLaw"]; w.a.size() >= 2) { g.law.kind = (PanLaw::Kind)std::max(0, std::min(5, (int)w.a[0].num(0))); g.law.k = std::max(1.0, std::min(4.0, w.a[1].num(1))); g.law.mid = w.a.size() > 2 ? std::max(0.5, std::min(2.0, w.a[2].num(1))) : 1; }
     g.ctx.sampleRate = g.sr; g.ctx.quantum = g.quantum; g.ctx.taps = opt.taps;   // task NB FX run 47
     g.ctx.bpm = s["bpm"].num(120); g.ctx.beat0 = s["beat0"].num(0);   // the song's tempo (task NB-N3g)
     // task NB tempo: the song's tempo map on the engine's line, [[line beat, song beat, bpm], ...] (w rising); not an array or

@@ -35,7 +35,13 @@ ClipJob parseClip(const Value& c, double bpm, const song::TempoMap* tempo, const
   j.gain = num(c.get("gain"));
   j.fi = num(c.get("fi")); j.fo = num(c.get("fo"));
   j.fic = num(c.get("fic")); j.foc = num(c.get("foc"));
-  auto shape = [](const Value& v) { return v.isArr() && v.size() >= 2 ? al::FadeS(num(v.at(0)), num(v.at(1))) : al::FadeS(on(v)); };
+  auto shape = [](const Value& v) {
+    if (!v.isArr()) return al::FadeS(on(v));
+    double d[3] = {};
+    const size_t n = std::min<size_t>(3, v.size());
+    for (size_t i = 0; i < n; ++i) d[i] = num(v.at(i));
+    return al::FadeS::of(d, n);
+  };
   j.fis = shape(c.get("fis")); j.fos = shape(c.get("fos"));
   Value cd = c.get("cd");
   j.st = num(cd.get("st")); j.ct = num(cd.get("ct")); j.fm = num(cd.get("fm"));

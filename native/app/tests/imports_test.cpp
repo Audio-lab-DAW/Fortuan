@@ -206,13 +206,77 @@ int bitwigProject() {
   return 0;
 }
 
-// what was measured from the exports of Ableton Live
+// a small project as REAPER writes it: two tracks in a folder, notes, a volume line, a pan
+int reaperProject() {
+  const fs::path f = fs::temp_directory_path() / "fn-imports-rpr.rpp";
+  std::ofstream(f, std::ios::binary) << R"RPP(<REAPER_PROJECT 0.1 "7.30/macOS-arm64" 1798615585
+  TEMPO 128 4 4
+  MASTER_VOLUME 1 0 -1 -1 1
+  <TRACK
+    NAME Drums
+    VOLPAN 0.5 0 -1 -1 1
+    MUTESOLO 0 0 0
+    ISBUS 1 1
+  >
+  <TRACK
+    NAME Kick
+    VOLPAN 1 -0.5 -1 -1 1
+    MUTESOLO 0 0 0
+    ISBUS 2 -1
+    <VOLENV2
+      ACT 1 -1
+      PT 0 1 0
+      PT 2 0.5 0
+    >
+    <ITEM
+      POSITION 0
+      LENGTH 1.875
+      LOOP 0
+      MUTE 0 0
+      NAME Beat
+      VOLPAN 1 0 1 -1
+      <SOURCE MIDI
+        HASDATA 1 960 QN
+        E 0 90 24 64
+        E 480 80 24 00
+        E 480 90 26 50
+        E 480 80 26 00
+        E 2400 b0 7b 00
+      >
+    >
+  >
+>
+)RPP";
+  check(imports::isForeign(f.string()) && imports::foreignApp(f.string()) == "REAPER", "a .rpp is a project of REAPER");
+  imports::Project p;
+  std::string err;
+  const bool ok = imports::readForeign(f.string(), p, err);
+  check(ok, "it reads" + (err.empty() ? "" : ": " + err));
+  size_t clips = 0, notes = 0, autos = 0;
+  for (auto& t : p.tracks) { clips += t.clips.size(); autos += t.autos.size(); for (auto& c : t.clips) notes += c.notes.size(); }
+  check(p.tracks.size() == 2 && clips == 1 && notes == 2 && autos == 1, "2 tracks, 1 clip, 2 notes, 1 automation lane: " + std::to_string(p.tracks.size()) + ", " + std::to_string(clips) + ", " + std::to_string(notes) + ", " + std::to_string(autos));
+  check(p.panLaw == 2 && p.sameLevel, "it pans as REAPER does, and is as loud");
+  imports::Built b;
+  check(imports::build(p, b, err) && nearly(b.song.get("bpm").num(), 128, 1e-9), "and a song is made from it, at its tempo");
+  std::error_code ec;
+  fs::remove(f, ec);
+  return 0;
+}
+
+// what was measured from the exports of the other programs
 void measured() {
   check(nearly(al::FadeS(0.5, 0.0).at(0.5f), 0.1651, 2e-4) && nearly(al::FadeS(-0.9, 0.8).at(0.25f), 0.869, 3e-4), "a fade of Live, moved and bent");
   al::PanLaw law;
   law.kind = al::PanLaw::Power;
   law.k = std::sqrt(2.0);
   check(nearly(law.at(0.25), 1.17588, 1e-4) && nearly(law.at(-0.25), 0.78569, 1e-4) && nearly(law.at(0), 1, 1e-9), "Live's pan: 3 dB up at a side");
+  law = al::PanLaw{al::PanLaw::Balance};
+  check(nearly(law.at(-0.75), 0.25, 1e-9) && nearly(law.at(0.5), 1, 1e-9), "REAPER's pan and Cubase's: the other side goes down");
+  law = al::PanLaw{al::PanLaw::Cubase};
+  check(nearly(law.at(-0.5, true), 0.35355, 1e-5) && nearly(law.at(0, true), 0.70711, 1e-5) && nearly(law.at(-0.5), 0.5, 1e-9), "Cubase's mono sound: 3 dB down");
+  law = al::PanLaw{al::PanLaw::Logic};
+  check(nearly(law.at(-0.5), 0.25, 1e-9) && nearly(law.at(1, true), 1.41254, 1e-4) && nearly(law.at(0, true), 1, 1e-9), "Logic's pan: stereo squared, mono 3 dB up at a side");
+  check(nearly(al::FadeS::reaper(1, 0).at(0.5f), 0.75, 1e-6) && nearly(al::FadeS::reaper(0, 0.5).at(0.5f), 0.28125, 1e-6) && nearly(al::FadeS::reaper(5, 0).at(0.25f), 0.15625, 1e-6), "REAPER's fades, straight, fast and S");
 }
 
 // a song as a WAV file of 32 bit numbers, as its export makes it
@@ -297,7 +361,7 @@ int main(int argc, char** argv) {
   }
   if (!sets.empty()) return manySets(sets, save, beats, rate);
   fs::create_directories(out);
-  const int r = ownSet(out) + bitwigProject();
+  const int r = ownSet(out) + bitwigProject() + reaperProject();
   measured();
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return r || gFails ? 1 : 0;

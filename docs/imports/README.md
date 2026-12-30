@@ -34,6 +34,7 @@ each device came, or check the result **by ear against the other program**. Thos
 ```
  .als ──► reader (als_read) ──► neutral project (foreign.h) ──► device rules (translate) ──► builder (build) ──► song
  .bwproject ─► (bitwig_read) ─┤
+ .rpp ───────► (rpp_read) ───┤
  .dawproject ► (daw_read) ──┤                                                                └──► report
  .flp ──► reader (later)   ──┘
 ```
@@ -83,6 +84,13 @@ groups, notes, recordings with their warp markers, the launcher, automation with
 plug-ins (VST3, CLAP, and a VST2 whose VST3 is installed) with their settings. The file is a tree of numbered objects; what each
 number means was found by saving small projects and comparing. Tested against Bitwig's own DAWproject of the same song.
 
+## REAPER (30 Dec 2026)
+
+`rpp_read.*` reads a `.rpp` (File > Import > REAPER Project…, dropped, or from the Files tab): tracks, folders and buses, sends,
+items with their takes, fades and speed, notes, volume, pan, send and plug-in lines, tempo and time signatures, markers, VST3, CLAP,
+Audio Unit plug-ins and a VST2 whose VST3 is installed, with their settings. ReaEQ becomes Pro EQ. Not carried: the pan of one item, JS
+effects, its other own effects.
+
 ## The mixer a song was made in (30 Dec 2026)
 
 The same song was exported from each program and from Fortuan, 32 bit float, and the two files subtracted. What differed was measured
@@ -92,9 +100,13 @@ and copied, so an imported song keeps the sound of its own mixer (song key `panL
 | --- | --- | --- | --- | --- |
 | Ableton Live | sine, 3 dB up at a side | 40 dB along the dial, below -18 dB a curve; Bezier curves | cubic S with skew and slope | 4 ms in and out, crossed where two clips touch |
 | Bitwig Studio | balance, 1.64 at a side | straight on the cube root of the level | S (sine) | none |
+| REAPER | balance, straight | straight, or straight on its fader; bent lines are Bezier curves | seven shapes, each with a curve | none |
+| Logic Pro (measured, no reader yet) | stereo: the other side squared, whole steps of 64; mono: 3 dB up at a side | (v / 90) squared, v 0 to 127 | t / (t + (1 - t) k), k = 1 + curve / 10 | |
+| Cubase (measured, no reader yet) | balance, straight; a mono sound 3 dB down | dial d: 0.5 (d / 0.570306) squared up to 0.5, straight to 1 at 0.789087, straight to 2 at 1 | straight from the handles | |
 
 The song is as loud as there: the room Settings leaves above (6 dB) comes back at the Master.
-Left over against the program's own export: pan, level and sends below -60 dB, fades below -110 dB (Live). Not the same: Bitwig
+Left over against the program's own export: pan, level and sends below -60 dB, fades below -110 dB (Live). REAPER: pan, level and
+fades -77 to -129 dB, volume lines about -50 dB. Not the same: Bitwig
 glides its automation about 33 ms behind, and each program stretches recordings in its own way.
 `fortuan_native_imports_test --sets <folder> --save <folder> --render <beats> --rate <hz>` renders every project of a folder for this.
 
@@ -161,8 +173,8 @@ no rule has been matched by ear yet: the formulas come from the file's units and
 5. **A "missing sounds" step**: point at a folder once, every lost sound is found there by name.
 6. **Plug-in knob automation** from an `.als` (from a `.dawproject` it is there).
 7. **Drum Rack in full**: more than 16 pads, each pad's own effects, choke groups.
-9. **Next readers**: FL Studio (`.flp`, binary, documented by PyFLP), REAPER (`.rpp`, text), Bitwig (through
-    DAWproject), Logic and Cubase (through DAWproject or AAF: their own files are closed).
+9. **Next readers**: FL Studio (`.flp`, binary, documented by PyFLP), Logic and Cubase (their files are
+    closed, but tracks, notes and lines can be found in them; their mixers are measured, see above).
 10. **The way back**: write an `.als` from a Fortuan song (tracks, clips, notes, audio, automation), so a song can go
     to a collaborator who works in Live.
 

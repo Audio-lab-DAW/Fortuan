@@ -72,7 +72,17 @@ std::string text(const Value& v) {
   return "";
 }
 bool truthy(const Value& v) { return fm::scene::truthy(v); }
-al::FadeS fadeS(const Value& v) { return v.isArr() && v.size() >= 2 ? al::FadeS(num(v.at(0)), num(v.at(1))) : al::FadeS(truthy(v)); }
+Value fadeValue(const al::FadeS& s) {
+  if (s.kind == al::FadeS::S) return Value::num(1);
+  return s.kind == al::FadeS::Cubic ? fm::makeArr({Value::num(s.skew), Value::num(s.slope)}) : fm::makeArr({Value::num(s.skew), Value::num(s.slope), Value::num(1)});
+}
+al::FadeS fadeS(const Value& v) {
+  if (!v.isArr()) return al::FadeS(truthy(v));
+  double d[3] = {};
+  const size_t n = std::min<size_t>(3, v.size());
+  for (size_t i = 0; i < n; ++i) d[i] = num(v.at(i));
+  return al::FadeS::of(d, n);
+}
 
 std::vector<Pt> readPts(const Value& a) {
   std::vector<Pt> r;
@@ -1848,8 +1858,8 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             if (fo > 0) A.set(fm::key("fo"), Value::num(fo));
             if (c.fic != 0) A.set(fm::key("ki"), Value::num(std::pow(4.0, -c.fic)));  // the page's fadeK
             if (c.foc != 0) A.set(fm::key("ko"), Value::num(std::pow(4.0, -c.foc)));
-            if (c.fis) A.set(fm::key("si"), c.fis.kind == al::FadeS::Cubic ? fm::makeArr({Value::num(c.fis.skew), Value::num(c.fis.slope)}) : Value::num(1));
-            if (c.fos) A.set(fm::key("so"), c.fos.kind == al::FadeS::Cubic ? fm::makeArr({Value::num(c.fos.skew), Value::num(c.fos.slope)}) : Value::num(1));
+            if (c.fis) A.set(fm::key("si"), fadeValue(c.fis));
+            if (c.fos) A.set(fm::key("so"), fadeValue(c.fos));
             if (const Value E = env(T, c); E.isObj()) A.set(fm::key("env"), E);
             ac.push_back(A.build());
           }
