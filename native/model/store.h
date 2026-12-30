@@ -121,6 +121,10 @@ public:
         return Tx(this, root_, std::move(label), std::move(origin), !undo_.empty() && redo_.empty() && amendable_);
     }
 
+    // A change of how the song is shown, not of the music: no undo step. `put` lays it into the song and into every state
+    // the history holds, so Undo never takes it back.
+    void view(const std::function<void(Tx&)>& put) { relay(0, put); }
+
     bool canUndo() const { return !undo_.empty(); }
     bool canRedo() const { return !redo_.empty(); }
     bool undo() {

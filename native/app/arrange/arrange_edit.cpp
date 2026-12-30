@@ -1172,7 +1172,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     // a name that only says the track's again ("Kick 2" on Kick) leaves its room to the notes; the clip under the pointer
     // and a selected one say it
     std::string own = fS->shownName(head->id, head->name);
-    if (!seld && fHover.clipId != k.id && repeatsName(own, fS->shownName(t.id, t.name))) own.clear();
+    if (!seld && r.height() >= 30 && fHover.clipId != k.id && repeatsName(own, fS->shownName(t.id, t.name))) own.clear();  // a low clip has nothing else to go by
     std::string nm = !k.mute ? own : own.empty() ? std::string("muted") : "muted · " + own;
     float end = whole.right() - 13;  // clear of the corner at the other end
     if (const SkRect note = NoteMarks::has(*head) ? NoteMarks::clipMark(whole) : SkRect::MakeEmpty(); !note.isEmpty()) end = note.left() - 4;

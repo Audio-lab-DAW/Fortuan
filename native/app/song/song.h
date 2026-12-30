@@ -852,6 +852,7 @@ class Song {
   // every lane with a line drawn, else the volume lane
   bool toggleLanes(int track);
   bool setLanes(int track, const std::vector<std::string>& keys);
+  bool showLaneSets(const std::map<std::string, std::vector<std::string>>& byId, bool keepPrev);
   bool setAllLanes(const std::map<std::string, std::vector<std::string>>& byId);  // one step; tracks not named keep theirs
   std::vector<std::string> drawnLanes(int track) const;  // the keys of the track's lanes that hold points
   bool fxAB(int track, char act);                         // two versions of the track's devices (t.fxAB): 'a' / 'b' switch, 'c' copy to the other

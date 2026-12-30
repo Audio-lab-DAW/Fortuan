@@ -503,7 +503,14 @@ std::vector<std::string> KeyPiano::targets() const {
   if (!S) return r;
   auto inst = [](const song::Track& t) { return !t.bus && !t.group && t.kind != "audio"; };
   for (auto& t : S->tracks) if (fA->armed(t.id) && inst(t)) r.push_back(t.id);
-  if (r.empty() && fA->selTrack >= 0 && fA->selTrack < (int)S->tracks.size() && inst(S->tracks[fA->selTrack])) r.push_back(S->tracks[fA->selTrack].id);
+  if (r.empty()) {
+    // the picked track, else the instrument nearest to it (below first: a group's own come before its neighbours), so the
+    // first key always sounds (roast r2-piano)
+    const int n = (int)S->tracks.size(), at = std::clamp(fA->selTrack, 0, std::max(0, n - 1));
+    for (int d = 0; d < n && r.empty(); ++d)
+      for (int i : {at + d, at - d})
+        if (i >= 0 && i < n && inst(S->tracks[(size_t)i])) { r.push_back(S->tracks[(size_t)i].id); break; }
+  }
   return r;
 }
 
@@ -518,7 +525,7 @@ void KeyPiano::press(int id, int pitch, float vel, bool chord) {
       if (R && R->isOpen() && R->trackId == t) R->notePlayed(p, vel, true);
       h.notes.push_back({t, p});
     }
-  if (h.notes.empty() && window()) window()->notify("Select an instrument track to play it with the keyboard.", 0);
+  if (h.notes.empty() && window()) window()->notify("Add an instrument track to play it with the keyboard.", 0);
   fHeld.push_back(std::move(h));
   fBody->invalidate();
 }
@@ -678,7 +685,7 @@ void KeyPiano::sayOn() {
   if (S && !t.empty()) for (auto& k : S->tracks) if (k.id == t[0]) name = k.name;
   std::string k = window()->keyOf ? window()->keyOf("keyboard.play") : "";
   if (k.size() == 1) k = "Shift + " + k;  // the letter alone is a note now (AppCore::key)
-  window()->notify(name.empty() ? "Keyboard piano on: select an instrument track to play it." : "Keyboard piano on: playing " + name + "." + (k.empty() ? "" : " " + k + " turns it off."), 0);
+  window()->notify(name.empty() ? "Keyboard piano on: add an instrument track to play it." : "Keyboard piano on: playing " + name + "." + (k.empty() ? "" : " " + k + " turns it off."), 0);
 }
 
 void KeyPiano::setAway(bool v) {
@@ -788,7 +795,7 @@ void KeyPiano::refresh() {
   fChord->setText(cfg.chord >= 0 ? kp::chords()[cfg.chord].name : "Chord");
   fChord->setOn(cfg.chord >= 0);
   song::Song* S = fA->song();
-  std::string name = "select an instrument track";
+  std::string name = "add an instrument track";
   const std::vector<std::string> t = targets();
   if (S && !t.empty()) for (auto& k : S->tracks) if (k.id == t[0]) name = k.name;
   int lo = 200, hi = -200;
