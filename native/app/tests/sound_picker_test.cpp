@@ -1,0 +1,248 @@
+// Fortuan Native: Sound Lab in the whole app: a round, the four key systems, comparisons, what is kept.
+//   fortuan_native_soundpicker_test --out DIR [--engine]     (exit 0 = every check passed)
+// --engine (FN_ENGINE builds): with 421Thalamus: every sound of two rounds must be heard.
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <thread>
+
+#include "arrange/arrange.h"
+#include "core/ui/widgets.h"
+#include "core/app_core.h"
+#include "devices/dock.h"
+#include "frame/frame.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
+#include "json.h"
+#include "platform/fontmgr.h"
+#include "rest/sound_picker.h"
+#include "song/engine.h"
+#include "song/song.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using fm::Value;
+
+namespace {
+int gFails = 0, gChecks = 0;
+void check(bool ok, const std::string& what) {
+  ++gChecks;
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void saveFileDialog(const std::string& s, std::function<void(std::string)> done) override { done(dir + "/" + fs::path(s).filename().string()); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+
+struct App {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf;
+  std::string out;
+  double now = 0;
+  const int W, H = 940;
+  App(const std::string& o, const std::string& file, int width = 1500) : out(o), W(width) {
+    host.dir = o + "/state";
+    app = std::make_unique<AppCore>(host, 0, false);
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    settle(0.2);
+    check(app->openSong(file), "the app opens the song");
+    app->showArrangement(true);
+    app->showDevices(true);
+        settle(0.4);
+  }
+  void frame() {
+    now += 1 / 60.0;
+    if (!app->needsFrame(now)) return;
+    ++frames;
+    app->draw(surf->getCanvas(), W * 2, H * 2, 2, now);
+    app->frameDone({2.0, -1, 1000 / 60.0});
+  }
+  long frames = 0;
+  void settle(double s = 0.3) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
+  void click(SkPoint p) {
+    app->pointer({PointerEvent::Move, p.x(), p.y()});
+    app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+    app->pointer({PointerEvent::Up, p.x(), p.y(), 0, 1, 0});
+    settle(0.25);
+  }
+  bool pick(const std::string& label) {  // an entry of the open menu
+    std::function<ui::View*(ui::View*)> go = [&](ui::View* v) -> ui::View* {
+      if (v->hidden()) return nullptr;
+      if (v->describe().rfind(label, 0) == 0) return v;
+      for (auto& k : v->children()) if (ui::View* r = go(k.get())) return r;
+      return nullptr;
+    };
+    auto L = app->ui().layers();
+    for (size_t i = L.size(); i-- > 0;)
+      if (ui::View* v = go(L[i])) { const SkRect r = v->winRect(); click({r.centerX(), r.centerY()}); return true; }
+    return false;
+  }
+  void png(const std::string& n) {
+    SkPixmap pm;
+    SkFILEWStream f((out + "/" + n).c_str());
+    if (surf->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+  }
+};
+
+const char* kSong = R"({"bpm":120,"master":0.8,"mfx":[],"tracks":[
+ {"id":"ta","name":"Lead","kind":"inst","color":"#7a8bff","vol":0.8,"pan":0,"inst":{"preset":"saw"},"sends":{},"lanes":[],"clips":[],"fx":[]},
+ {"id":"tb","name":"Drums","kind":"inst","color":"#ff7a7a","vol":0.8,"pan":0,"inst":{"preset":"kick"},"sends":{},"lanes":[],"clips":[],"fx":[]}]})";
+
+std::string songFile(const std::string& out) {
+  song::Song s;
+  Value v;
+  std::string err;
+  check(fm::json::read(kSong, v, err), "the test song reads " + err);
+  s.openValue(v, "");
+  const std::string p = out + "/picker.421";
+  check(s.save(p, err), "and saves " + err);
+  return p;
+}
+
+void key(App& a, Key k, uint8_t pos = 0) {
+  KeyEvent e;
+  e.key = k;
+  e.pos = pos;
+  a.app->key(e);
+  a.settle(.1);
+}
+rest::PickerState st() { return rest::pickerState(); }
+// a comparison is answered with its third key, "same", so the checks after it meet a single sound
+void singles(App& a, Key same) { while (st().duel) key(a, same); }
+
+void run(const std::string& out) {
+  App a(out, songFile(out));
+  a.app->frame().cmds.run("view.soundPicker");
+  a.settle(.4);
+  check(st().open && st().size == 20 && st().at == 0, "the command opens a round of twenty");
+  check(st().system == 0, "a new user has Numbers");
+  a.png("picker.png");
+  auto rated = [&](Key k, uint8_t pos, const std::string& mark, const std::string& what) {
+    const auto before = st();
+    key(a, k, pos);
+    const auto after = st();
+    key(a, a.app->frame().prefs.number("picker.keys") == 1 ? Key::Backspace : Key::Left);
+    check(after.at == before.at + 1 && st().key == before.key && st().mark == mark, what + " (" + before.key + " = " + st().mark + ")");
+    key(a, a.app->frame().prefs.number("picker.keys") == 1 ? Key::Enter : Key::Right);
+    while (st().at < after.at) key(a, Key::Right);
+  };
+  rated(Key::Num4, 0, "a", "4 is Amazing");
+  rated(Key::Num3, 0, "g", "3 is Great");
+  rated(Key::Num2, 0, "o", "2 is Okay");
+  rated(Key::Num1, 0, "w", "1 is Weak");
+  while (!st().duel && !st().end) key(a, Key::Num2);
+  check(st().duel, "a comparison comes up");
+  a.png("picker-ab.png");
+  { const std::string first = st().key; key(a, Key::Tab); check(st().key != first, "Tab switches to B"); }
+  { const int at = st().at; key(a, Key::Num1); check(st().at == at + 1 && a.app->frame().prefs.text("picker.duels").find("\ta") != std::string::npos, "1 keeps A as better"); }
+  { const std::string k = st().key; key(a, Key::Q); check(st().open && st().key == k, "a key of the app does nothing in here"); }
+  // the key menu, with the mouse: its button is the first one under the keyboard
+  {
+    SkRect w = SkRect::MakeEmpty();
+    for (ui::View* v : a.app->ui().layers()) if (v->describe() == "sound lab") w = v->winRect();
+    a.click({w.left() + 70, w.bottom() - 20});
+    a.png("picker-menu.png");
+    check(a.pick("Arrows") && a.app->frame().prefs.number("picker.keys") == 1 && st().system == 1, "the key menu switches to Arrows");
+    singles(a, Key::Up);
+    const int at = st().at;
+    key(a, Key::Up);
+    check(st().at == at + 1, "Arrows: up is Amazing");
+  }
+  // the other systems
+  a.app->frame().prefs.set("picker.keys", frame::Json(2.0));
+  key(a, Key::Escape);
+  check(st().end, "Esc ends the round");
+  a.png("picker-end.png");
+  key(a, Key::Escape);
+  check(!st().open, "and Esc again closes");
+  a.app->frame().cmds.run("view.soundPicker");
+  a.settle(.3);
+  check(st().system == 2, "the chosen keys are kept");
+  singles(a, Key::D);
+  { const int at = st().at; key(a, Key::Unknown, 29); check(st().at == at + 1, "Left Hand goes by place: the F place is Amazing"); }
+  a.app->frame().prefs.set("picker.keys", frame::Json(3.0));
+  key(a, Key::Escape); key(a, Key::Escape);
+  a.app->frame().cmds.run("view.soundPicker");
+  a.settle(.3);
+  singles(a, Key::X);
+  { const int at = st().at; key(a, Key::Unknown, 48); check(st().at == at + 1, "Ilja's: the key left of Z is Amazing"); }
+  singles(a, Key::X);
+  { const int at = st().at; key(a, Key::Grave, 1); check(st().at == at + 1, "and the key under Esc too"); }
+  a.png("picker-own-keys.png");
+  key(a, Key::Slash, 0);
+  { KeyEvent e; e.key = Key::Slash; e.mods = kShift; a.app->key(e); a.settle(.2); a.png("picker-help.png"); a.app->key(e); }
+  a.app->frame().prefs.set("picker.keys", frame::Json(0.0));
+  key(a, Key::Escape); key(a, Key::Escape);
+  a.app->frame().cmds.run("view.soundPicker");
+  a.settle(.3);
+  while (!st().end) key(a, Key::Num3);
+  check(st().end, "the last answer ends the round");
+  key(a, Key::Enter);
+  check(!st().end && st().at == 0, "Return starts the next");
+}
+
+#ifdef FN_ENGINE
+void hear(const std::string& out) {
+  App a(out, songFile(out));
+  for (int i = 0; i < 100; ++i) { a.settle(0.05); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+  auto& e = a.app->arrangement()->engine();
+  a.app->frame().cmds.run("view.soundPicker");
+  int heard = 0, total = 0;
+  for (int round = 0; round < 2; ++round) {
+    for (int i = 0; i < 20 && !st().end; ++i) {
+      const auto t0 = std::chrono::steady_clock::now();
+      auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+      while (!st().playing && secs() < 15) { a.settle(0.02); e.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+      ++total;
+      if (st().playing) ++heard;
+      std::printf("     %-40s %s %5.0f ms\n", st().key.c_str(), st().playing ? "heard " : "SILENT", secs() * 1000);
+      if (round == 0 && i == 1) { a.settle(.6); a.png("picker-sound.png"); }
+      key(a, Key::Num2);
+    }
+    key(a, Key::Enter);
+  }
+  check(total > 30 && heard >= total - 2, std::to_string(heard) + " of " + std::to_string(total) + " sounds play");
+}
+#endif
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  std::string out = "soundpicker-out";
+  bool engine = false;
+  for (int i = 1; i < argc; ++i) {
+    if (std::string(argv[i]) == "--out" && i + 1 < argc) out = argv[++i];
+    else if (std::string(argv[i]) == "--engine") engine = true;
+  }
+  fs::remove_all(out + "/state");
+  fs::create_directories(out + "/state");
+  if (engine) {
+#ifdef FN_ENGINE
+    song::useThalamus(argv[0]);
+    hear(out);
+#else
+    check(false, "--engine needs a build with FN_ENGINE");
+#endif
+  } else
+    run(out);
+  std::printf("%d checks, %d failed\n", gChecks, gFails);
+  return gFails ? 1 : 0;
+}
