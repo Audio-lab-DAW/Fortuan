@@ -42,6 +42,7 @@
    "title": "On your computer, in the background",
    "items": [
     {"id": "stems", "kind": "work", "icon": "split", "name": "Unmix and stem split", "sub": "a program of its own", "code": ["native/app/ai/stems.h", "native/app/ai/unmix.h"]},
+    {"id": "rebuild", "kind": "work", "icon": "split", "name": "Rebuild Song", "sub": "a song back into tracks", "code": ["native/app/rebuild"]},
     {"id": "singer", "kind": "work", "icon": "mic", "name": "Real singer", "sub": "sings Vocal's lines", "code": ["native/app/singer"]},
     {"id": "mixcheck", "kind": "work", "icon": "check", "name": "Mix check", "sub": "levels, clashes"},
     {"id": "similar", "kind": "work", "icon": "ear", "name": "Similar sounds", "sub": "listens to samples", "code": ["native/app/similar"]},
