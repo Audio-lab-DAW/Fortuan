@@ -660,8 +660,6 @@
     {"View follows", "View Follows"},
     {"Visualizer window", "Visualizer Window"},
     {"Wait for right moment", "Wait for Right Moment"},
-    {"Warp mode", "Warp Mode"},
-    {"Warp off", "Warp Off"},
     {"Warp on", "Warp On"},
     {"Warped together: a marker moves in all of them", "Warped Together: a Marker Moves in All of Them"},
     {"What you played before…", "What You Played Before…"},
