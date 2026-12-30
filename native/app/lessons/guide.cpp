@@ -5,7 +5,10 @@
 
 #include "core/safe_text.h"
 #include "core/ui/anim.h"
+#include "core/ui/face_button.h"
+#include "core/ui/menu_icons.h"
 #include "include/core/SkPathBuilder.h"
+#include "lessons/pics.h"
 #include "tips/stage.h"
 #include "yoga/Yoga.h"
 
@@ -14,7 +17,7 @@ namespace fn::lessons {
 using namespace fn::ui;
 
 namespace {
-constexpr float kBox = 324, kGap = 32;  // the gap holds the arrow
+constexpr float kBox = 490, kMap = 148, kGap = 32;  // the gap holds the arrow
 constexpr float kLine = 1.9f, kRing = 4, kShort = 6;  // the line around box and arrow, the ring's distance, where the arrow stops before it
 constexpr double kSlide = .4;           // seconds; a long way takes up to half as long again, and the arrow going first a quarter
 
@@ -64,24 +67,26 @@ class Body : public Box {
 
 SkPaint fillOf(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
 SkPaint lineOf(SkColor c, float w) { SkPaint p = fillOf(c); p.setStyle(SkPaint::kStroke_Style); p.setStrokeWidth(w); p.setStrokeCap(SkPaint::kRound_Cap); p.setStrokeJoin(SkPaint::kRound_Join); return p; }
-void tickIn(SkCanvas* c, const SkRect& r, SkColor col) {
+void tickIn(SkCanvas* c, const SkRect& r, SkColor col, float w = 1.6f) {
   SkPathBuilder b;
   b.moveTo(r.left() + r.width() * .27f, r.top() + r.height() * .53f).lineTo(r.left() + r.width() * .44f, r.top() + r.height() * .69f).lineTo(r.left() + r.width() * .74f, r.top() + r.height() * .33f);
-  c->drawPath(b.detach(), lineOf(col, 1.6f));
+  c->drawPath(b.detach(), lineOf(col, w));
 }
 
-// one step in the list: a dot (green with a tick when it is done, the accent for the one now) and its name
+}  // namespace
+
+// one step in the list at the side: its picture (a green tick when it is done) and its name; the one now stands in the accent
 class StepRow : public View {
  public:
-  StepRow(Guide* g, int at, const char* title) : fG(g), fAt(at) {
-    row().alignItems(1).gap(7);
-    height(20);
-    YGNodeStyleSetPadding(node(), YGEdgeLeft, 21);
+  StepRow(Guide* g, int at, const PartDef& d) : fG(g), fAt(at), fIcon(glyphNamed(d.icon)) {
+    row().alignItems(1).height(30);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 31);
+    YGNodeStyleSetPadding(node(), YGEdgeRight, 5);
     cursor = Cursor::Point;
-    fL = add<Label>(title, 1, Label::Custom);
-    fL->oneLine();
+    fL = add<Label>(d.title, 2, Label::Custom);
+    fL->snug();
     fL->shrink(1);
-    fL->colorFn = [this](const Theme& t) { return fNow || hovered() ? t.ink : t.mut; };
+    fL->colorFn = [this](const Theme& t) { return fNow ? inkOn(t.accent) : hovered() ? t.ink : t.lab; };
   }
   void set(bool done, bool now) {
     if (done == fDone && now == fNow) return;
@@ -93,10 +98,53 @@ class StepRow : public View {
   }
   void hoverChanged() override { fL->refresh(); invalidate(); }
   void paint(SkCanvas* c, const Ctx& x) override {
-    const SkRect r = SkRect::MakeXYWH(1, bounds().height() / 2 - 6.5f, 13, 13);
-    if (fDone) { c->drawOval(r, fillOf(x.th.ok)); tickIn(c, r, inkOn(x.th.ok)); if (fNow) c->drawOval(r.makeOutset(1.5f, 1.5f), lineOf(x.th.accent, 1.2f)); }
-    else if (fNow) c->drawOval(r, fillOf(x.th.accent));
-    else c->drawOval(r.makeInset(.5f, .5f), lineOf(x.th.mut, 1));
+    if (fNow) c->drawRRect(SkRRect::MakeRectXY(bounds(), ctlCorner(4), ctlCorner(4)), fillOf(x.th.accent));
+    const SkPoint m{16, bounds().height() / 2};
+    const SkColor col = fNow ? inkOn(x.th.accent) : fDone ? x.th.ok : hovered() ? x.th.ink : x.th.lab;
+    if (fDone) tickIn(c, SkRect::MakeXYWH(m.x() - 9, m.y() - 9, 18, 18), col, 2);
+    else drawGlyph(c, fIcon, m, col, 15);
+  }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind == PointerEvent::Down && e.button == 0) return true;
+    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) { fG->goTo(fAt); return true; }
+    return e.kind == PointerEvent::Up;
+  }
+  std::string describe() const override { return fL->text(); }
+
+ private:
+  Guide* fG;
+  int fAt;
+  Glyph fIcon;
+  Label* fL;
+  bool fDone = false, fNow = false;
+};
+
+// under the step it is at: one of its actions
+class ActRow : public View {
+ public:
+  ActRow(Guide* g, int at, const char* title) : fG(g), fAt(at) {
+    row().alignItems(1).height(21);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 31);
+    YGNodeStyleSetPadding(node(), YGEdgeRight, 3);
+    cursor = Cursor::Point;
+    fL = add<Label>(title, 1, Label::Custom);
+    fL->snug();
+    fL->shrink(1);
+    fL->colorFn = [this](const Theme& t) { return fNow || hovered() ? t.ink : t.lab; };
+  }
+  void set(bool done, bool now) {
+    if (done == fDone && now == fNow) return;
+    fDone = done;
+    fNow = now;
+    fL->refresh();
+    invalidate();
+  }
+  void hoverChanged() override { fL->refresh(); invalidate(); }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkPoint m{20, bounds().height() / 2};
+    if (fDone) tickIn(c, SkRect::MakeXYWH(m.x() - 7, m.y() - 7, 14, 14), x.th.ok, 1.8f);
+    else if (fNow) c->drawCircle(m, 3.5f, fillOf(x.th.accent));
+    else c->drawCircle(m, 3, lineOf(x.th.mut, 1.2f));
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Down && e.button == 0) return true;
@@ -110,6 +158,187 @@ class StepRow : public View {
   int fAt;
   Label* fL;
   bool fDone = false, fNow = false;
+};
+
+// what an action does, as a small film: twice when its turn comes, again when the pointer comes to it, else it stands
+class Card : public View {
+  class Pic : public View {
+   public:
+    explicit Pic(const char* check) : fCheck(check) { screen = true; }
+    bool hitSelf(SkPoint) const override { return false; }
+    void run(int times) {
+      if (standing() || !window()) return;
+      fTimes = times;
+      fT0 = -1;
+      fOn = true;
+      animate();
+    }
+    void rest() { if (fOn) { fOn = false; invalidate(); } }
+    bool runs() const { return fOn; }
+    void dim(bool d) { if (d != fDim) { fDim = d; invalidate(); } }
+    bool tick(double now) override {
+      if (!fOn) return false;
+      if (fT0 < 0) fT0 = now;
+      const double t = (now - fT0) / kRound;
+      fP = std::min(1., (t - std::floor(t)) * kRound / kFilm);
+      if (t >= fTimes) fOn = false;
+      invalidate();
+      return fOn;
+    }
+    void stilled() override { fOn = false; }
+    void paint(SkCanvas* c, const Ctx& x) override {
+      const SkRect b = bounds();
+      const float q = std::max(0.f, ctlCorner(5) - 1);
+      const SkVector r[4] = {{q, q}, {q, q}, {0, 0}, {0, 0}};
+      SkRRect g;
+      g.setRectRadii(b, r);
+      c->drawRRect(g, fillOf(x.th.well));
+      const float k = std::min((b.width() - 6) / kPicW, (b.height() - 6) / kPicH);
+      const SkRect in = SkRect::MakeXYWH((b.width() - kPicW * k) / 2, (b.height() - kPicH * k) / 2, kPicW * k, kPicH * k);
+      if (fDim) c->saveLayerAlphaf(&b, .5f); else c->save();
+      c->clipRect(b);
+      c->translate(in.left(), in.top());
+      c->scale(k, k);
+      drawPic(c, x, fCheck, fOn ? fP : kPicRest, pixelScale() * k);
+      c->restore();
+    }
+
+   private:
+    static constexpr double kFilm = 2.6, kRound = 3.2;  // seconds: how long it moves, and with the pause after it
+    std::string fCheck;
+    int fTimes = 0;
+    double fT0 = -1, fP = kPicRest;
+    bool fOn = false, fDim = true;
+  };
+
+ public:
+  Card(Guide* g, int at, int no, const StepDef& d, int of) : fG(g), fAt(at), fNo(no) {
+    const float w = of == 1 ? 316.f : 153.5f;
+    width(w).height((of == 1 ? 100.f : of == 2 ? 88.f : 62.f) + 27).padding(1);
+    cursor = Cursor::Point;
+    outset = 3;
+    fPic = add<Pic>(d.check);
+    fPic->grow();
+    View* foot = add<View>();
+    foot->row().alignItems(1).height(25);
+    YGNodeStyleSetPadding(foot->node(), YGEdgeLeft, of == 1 ? 9 : 28);
+    YGNodeStyleSetPadding(foot->node(), YGEdgeRight, 5);
+    fNumber = of > 1;
+    fL = foot->add<Label>(d.title, 2, Label::Custom, 600);
+    fL->snug();
+    fL->shrink(1);
+    fL->colorFn = [this](const Theme& t) { return fNow || hovered() ? t.ink : t.lab; };
+  }
+  void set(bool done, bool now) {
+    if (done == fDone && now == fNow) return;
+    fDone = done;
+    fNow = now;
+    fPic->dim(!now);
+    if (!now) fPic->rest();
+    fL->refresh();
+    invalidate();
+  }
+  void run() { fPic->run(2); }
+  void rest() { fPic->rest(); }
+  bool runs() const { return fPic->runs(); }
+  void hoverWithin(bool in) override { if (in && !fPic->runs()) fPic->run(1); }
+  void hoverChanged() override { fL->refresh(); invalidate(); }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const float q = ctlCorner(5);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), q, q), fillOf(x.th.flat ? x.th.panel2 : x.th.panel));
+  }
+  void paintOver(SkCanvas* c, const Ctx& x) override {
+    const float q = ctlCorner(5);
+    if (fNow) c->drawRRect(SkRRect::MakeRectXY(bounds().makeOutset(.5f, .5f), q, q), lineOf(fDone ? x.th.ok : x.th.accent, 2));
+    else c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(.5f, .5f), q, q), lineOf(x.th.line, 1));
+    if (!fNumber) return;
+    const SkPoint m{15, bounds().height() - 13.5f};
+    const SkColor col = fDone ? x.th.ok : fNow ? x.th.accent : x.th.mut;
+    c->drawCircle(m, 8, fillOf(col));
+    if (fDone) { tickIn(c, SkRect::MakeXYWH(m.x() - 8, m.y() - 8, 16, 16), inkOn(col), 1.8f); return; }
+    const SkFont f = x.text.inter(700, 10.5f);
+    const std::string n = std::to_string(fNo);
+    utf8::draw(c, n, m.x() - utf8::width(f, n) / 2, m.y() + 3.8f, f, fillOf(inkOn(col)));
+  }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind == PointerEvent::Down && e.button == 0) return true;
+    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) { fG->jumpTo(fAt); return true; }
+    return e.kind == PointerEvent::Up;
+  }
+  std::string describe() const override { return "Picture: " + fL->text(); }
+
+ private:
+  Guide* fG;
+  Pic* fPic;
+  Label* fL;
+  int fAt, fNo;
+  bool fDone = false, fNow = false, fNumber = false;
+};
+
+// how much of it is there: fields that fill, or the green part to reach and the value
+class Bar : public View {
+ public:
+  Bar() { height(14); }
+  void set(const Meter& m, bool ok) { if (m == fM && ok == fOk) return; fM = m; fOk = ok; invalidate(); }
+  bool hitSelf(SkPoint) const override { return false; }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const Theme& t = x.th;
+    const float w = bounds().width(), y = 3, h = 8;
+    const SkColor rest = withAlpha(t.ink, .16f);
+    auto part = [&](float a, float b, SkColor col) { c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(a, y, b, y + h), 2, 2), fillOf(col)); };
+    if (fM.n > 0) {
+      const float one = (w + 3) / (float)fM.n;
+      for (int k = 0; k < fM.n; ++k) part(one * (float)k, one * (float)(k + 1) - 3, k < fM.at ? (fOk ? t.ok : t.accent) : rest);
+      return;
+    }
+    part(0, w, rest);
+    part(w * std::clamp(fM.a, 0.f, 1.f), w * std::clamp(fM.b, 0.f, 1.f), t.ok);
+    const float at = 2 + (w - 4) * fM.v;
+    const SkRRect mark = SkRRect::MakeRectXY(SkRect::MakeLTRB(at - 2, 0, at + 2, 14), 2, 2);
+    c->drawRRect(mark, lineOf(t.flat ? t.panel : t.panel2, 3));
+    c->drawRRect(mark, fillOf(t.ink));
+  }
+
+ private:
+  Meter fM;
+  bool fOk = false;
+};
+
+// step before, next step: the right one lights up when everything here is done
+class Arrow : public Button {
+ public:
+  Arrow(bool on, std::function<void()> go) : Button("", std::move(go)), fOnward(on) {
+    width(32).height(30);
+    menuMark = glows = false;
+    label()->setHidden(true);
+  }
+  void set(const std::string& says, bool lit) { if (says != fSays || lit != fLit) { fSays = says; tip = says; fLit = lit; invalidate(); } }
+  bool lit() const { return fLit; }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const Theme& t = x.th;
+    const float q = ctlCorner(4), k = fOnward ? 1 : -1;
+    const SkColor back = fLit ? t.ok : t.flat ? t.panel2 : t.panel;
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), q, q), fillOf(back));
+    if (hovered() && enabled()) c->drawRRect(SkRRect::MakeRectXY(bounds(), q, q), fillOf(withAlpha(t.ink, .12f)));
+    const SkPoint m{bounds().centerX(), bounds().centerY()};
+    SkPathBuilder b;
+    b.moveTo(m.x() - 3 * k, m.y() - 6).lineTo(m.x() + 3 * k, m.y()).lineTo(m.x() - 3 * k, m.y() + 6);
+    c->drawPath(b.detach(), lineOf(fLit ? inkOn(t.ok) : enabled() ? t.ink : t.dis, 2.2f));
+  }
+  std::string describe() const override { return fSays; }
+
+ private:
+  bool fOnward, fLit = false;
+  std::string fSays;
+};
+
+namespace {
+// "Show me": the pointer that will do it
+class HandButton : public FaceButton {
+ public:
+  using FaceButton::FaceButton;
+ protected:
+  void picture(SkCanvas* c, SkPoint centre, SkColor) override { tips::drawHand(c, Cursor::Arrow, {centre.x() - 4, centre.y() - 7}, .8f, pixelScale()); }
 };
 
 class Shut : public Button {
@@ -134,49 +363,69 @@ Guide::Guide(Runner& r) : R(r) {
   outset = 0;
   winId = "tutorial";
   fBox = add<Body>();
-  fBox->width(kBox).padding(11).gap(5);
+  fBox->width(kBox).row().alignItems(3);
   YGNodeStyleSetPositionType(fBox->node(), YGPositionTypeAbsolute);
   fBox->alpha = 0;  // until it has its place
-  View* head = fBox->add<View>();
-  head->row().alignItems(1).gap(6);
-  fName = head->add<Label>("", 1, Label::Mut, 600);
-  fName->grow();
-  fName->oneLine();
-  head->add<Shut>([this] { act(Close); });
-  fSteps = fBox->add<View>();
-  View* t = fBox->add<View>();
-  t->row().gap(6);
-  YGNodeStyleSetMargin(t->node(), YGEdgeTop, 3);
-  fTick = t->add<Label>("✓", 3, Label::Custom, 700);
+  // at the side: the steps, and the arrows at their foot
+  fMap = fBox->add<View>();
+  fMap->width(kMap).padding(10, 8);
+  fMap->shrink(0);
+  fName = fMap->add<Label>("", 1, Label::Mut, 600);
+  fName->snug();
+  YGNodeStyleSetMargin(fName->node(), YGEdgeLeft, 4);
+  YGNodeStyleSetMargin(fName->node(), YGEdgeBottom, 6);
+  fSteps = fMap->add<View>();
+  fSteps->gap(2);
+  fMap->add<View>()->grow();
+  fArrows = fMap->add<View>();
+  fArrows->row().justify(3);
+  YGNodeStyleSetMargin(fArrows->node(), YGEdgeTop, 9);
+  fBack = fArrows->add<Arrow>(false, [this] { act(Back); });
+  fNext = fArrows->add<Arrow>(true, [this] { act(Next); });
+  // beside it: the pictures, the words, the buttons
+  View* m = fBox->add<View>();
+  m->grow();
+  m->shrink(1);
+  m->padding(11, 13).gap(6);
+  View* t = m->add<View>();
+  t->row().alignItems(1).gap(6);
+  fTick = t->add<Label>("✓", 4, Label::Custom, 700);
   fTick->colorFn = [](const Theme& th) { return th.ok; };
-  fTitle = t->add<Label>("", 3, Label::Ink, 600);
-  fTitle->shrink(1);
-  fTitle->lines(2);
-  fHow = fBox->add<Label>("", 2, Label::Lab);
+  fTitle = t->add<Label>("", 4, Label::Ink, 600);
+  fTitle->grow();
+  fTitle->oneLine();
+  t->add<Shut>([this] { act(Close); });
+  fCards = m->add<View>();
+  fCards->row().wrap().gap(9);
+  YGNodeStyleSetMargin(fCards->node(), YGEdgeBottom, 2);
+  fHow = m->add<Label>("", 2, Label::Lab);
   fHow->lines(3);
-  fLive = fBox->add<Label>("", 2, Label::Custom);
+  fBar = m->add<Bar>();
+  fLive = m->add<Label>("", 2, Label::Custom);
   fLive->colorFn = [this](const Theme& th) { return R.ok ? th.ok : th.accent; };
   fLive->lines(2);
-  fRow = fBox->add<View>();
+  m->add<View>()->grow();
+  fRow = m->add<View>();
   fRow->row().gap(6).alignItems(1);
-  YGNodeStyleSetMargin(fRow->node(), YGEdgeTop, 5);
-  auto b = [&](const char* text, Do a, bool lit = false) {
-    Button* q = fRow->add<Button>(text, [this, a] { act(a); });
+  YGNodeStyleSetMinHeight(fRow->node(), 28);
+  YGNodeStyleSetMargin(fRow->node(), YGEdgeTop, 4);
+  auto as = [&](Button* q, bool lit = false) {
     q->glows = false;
     q->menuMark = false;
     q->setOn(lit);
     return q;
   };
-  fSkip = b("Skip", Skip);
-  fList = b("Tutorials", List);
-  fRow->add<View>()->grow();
-  fShow = b("Show me", Show);
-  fDoIt = b("Do it for me", DoIt);
+  auto b = [&](const char* text, Do a, bool lit = false) { return as(fRow->add<Button>(text, [this, a] { act(a); }), lit); };
+  fShow = as(fRow->add<HandButton>(FaceButton::Key, "select", "Show me", [this] { act(Show); }));
+  fDoIt = as(fRow->add<FaceButton>(FaceButton::Key, "wand", "Do it for me", [this] { act(DoIt); }));
   fStop = b("Stop", Stop);
+  fThen = fRow->add<Label>("", 2, Label::Custom);
+  fThen->oneLine();
+  fThen->colorFn = [](const Theme& th) { return th.ok; };
+  fList = b("Tutorials", List);
   fTake = b("Take away", Take);
   fKeep = b("Keep", Keep, true);
-  fNext = b("Next", Next, true);
-  fMore = b("", Next, true);
+  fMore = b("", More, true);
 }
 Guide::~Guide() {
   if (R.guide != this) return;
@@ -258,41 +507,81 @@ std::string wayOf(Runner& R, const Place& p) {
 
 void Guide::build() {
   fFor = R.les;
+  fCardsOf = fRan = -1;
   fSteps->clearChildren();
-  for (size_t k = 0; k < R.les->steps.size(); ++k) fSteps->add<StepRow>(this, (int)k, R.les->steps[k].title);
+  fRows.clear();
+  fActs.clear();
+  for (size_t k = 0; k < R.les->parts.size(); ++k) {
+    const PartDef& p = R.les->parts[k];
+    fRows.push_back(fSteps->add<StepRow>(this, (int)k, p));
+    for (int i = p.from; i < p.end; ++i) fActs.push_back(fSteps->add<ActRow>(this, i, R.les->steps[(size_t)i].title));
+  }
 }
 void Guide::words() {
   if (fFor != R.les) build();
+  auto role = [this](Label::Role r) { if (r != fRole) { fRole = r; fHow->setRole(r); } };  // only what changed is drawn again: this runs seven times a second
   const bool busy = R.hand.on, end = R.ended, film = R.filmAdded(), ask = end && !R.answered && (film || !R.added().empty());
+  const std::vector<PartDef>& parts = R.les->parts;
+  const int at = R.les->partAt(R.i), last = (int)parts.size() - 1;
+  const PartDef& part = parts[(size_t)at];
+  const bool through = R.partDone(at);
   fName->setText(R.les->title);
-  for (size_t k = 0; k < fSteps->children().size(); ++k) static_cast<StepRow*>(fSteps->children()[k].get())->set(R.did.count((int)k) > 0, !end && (int)k == R.i);
-  fSteps->setHidden(end);
+  for (int k = 0; k <= last; ++k) {
+    const PartDef& p = parts[(size_t)k];
+    const bool open = !end && k == at;
+    fRows[(size_t)k]->set(R.partDone(k), open);
+    for (int i = p.from; i < p.end; ++i) {
+      fActs[(size_t)i]->setHidden(!open || p.acts.size() < 2);
+      fActs[(size_t)i]->set(R.did.count(i) > 0, open && i == R.i);
+    }
+  }
+  fArrows->setHidden(end);
+  fBack->setEnabled(at > 0);
+  fBack->set("Step before", false);
+  fNext->set(at == last ? "Finish" : "Next step", through && !busy);
+  fCards->setHidden(end);
+  if (!end) {
+    if (fCardsOf != at) {
+      fCardsOf = at;
+      fRan = -1;
+      fCards->clearChildren();
+      fPics.clear();
+      for (int i = part.from; i < part.end; ++i) fPics.push_back(fCards->add<Card>(this, i, i - part.from + 1, R.les->steps[(size_t)i], part.end - part.from));
+    }
+    for (int i = part.from; i < part.end; ++i) fPics[(size_t)(i - part.from)]->set(R.did.count(i) > 0, i == R.i);
+    Card* c = fPics[(size_t)(R.i - part.from)];
+    if (busy) c->rest();  // the hand does the real thing: one thing moves at a time
+    else if (fRan != R.i && !fSlides && fSeen) { fRan = R.i; if (!R.ok) c->run(); }
+  }
   const StepDef& st = R.step();
-  fTick->setHidden(end ? !R.finished : !R.ok);
+  fTick->setHidden(end ? !R.finished : !through);
   if (end) {
     const size_t n = R.added().size();
     fTitle->setText(R.finished ? "Done" : "Tutorial closed");
     fHow->setText(ask ? (film ? std::string("It added practice film") + (n ? " and " + std::to_string(n) + (n == 1 ? " track" : " tracks") : "") + " to your song. Keep " + (n ? "them?" : "it?") : n == 1 ? "It added one track to your song. Keep it?" : "It added " + std::to_string(n) + " tracks to your song. Keep them?")
                   : R.answered ? (R.kept ? "What it added stays in your song." : "What it added is gone. Undo brings it back.") : "Every step stays in your song.");
-    fHow->setHidden(false);
+    role(Label::Lab);
     fLive->setHidden(true);
+    fBar->setHidden(true);
   } else {
-    fTitle->setText(st.title);
+    fTitle->setText(part.title);
     const bool first = !fPlace.first.empty() && !R.ok;
     fHow->setText(first ? fPlace.first : withKeys(R.app, st.body));
-    fHow->setRole(first ? Label::Ink : Label::Lab);
+    role(first ? Label::Ink : Label::Lab);
     const std::string l = R.live(st.check);
+    const Meter m = R.meter(fPlace, l);
+    fBar->set(m, R.ok);
+    fBar->setHidden(!m);
     fLive->setText(R.shows() ? "Watch the hand. It is put back after this" : (R.turn && !R.ok ? "Your turn · " : "") + l);
     fLive->setHidden(fLive->text().empty());
-    fLive->refresh();
+    if (R.ok != fLiveOk) { fLiveOk = R.ok; fLive->refresh(); }
   }
   const LessonDef* more = end && !ask && R.finished ? nextOf(R.les->id) : nullptr;
-  fSkip->setHidden(end || R.ok || busy);
   fShow->setHidden(end || R.ok || busy || !st.fix);
   fDoIt->setHidden(end || R.ok || busy || !st.fix);
   fStop->setHidden(end || !busy);
-  fNext->setHidden(end || !R.ok || busy);
-  fNext->setText(R.i + 1 == (int)R.les->steps.size() ? "Finish" : "Next");
+  fThen->setHidden(end || busy || !through || !R.ok);
+  fThen->setText(at == last ? "All steps done" : std::string("Done. Then: ") + parts[(size_t)at + 1].title);
   fKeep->setHidden(!ask);
   fTake->setHidden(!ask);
   fList->setHidden(!end || ask);
@@ -505,28 +794,29 @@ bool Guide::tick(double now) {
 
 void Guide::wake(double now) {
   const Do a = fDo;
-  const int j = fJump;
+  const int j = fJump, to = fPart;
   fDo = None;
-  fJump = -1;
+  fJump = fPart = -1;
   Runner& r = R;
   if (!r.les || r.guide != this) return;
   AppCore& app = r.app;
   switch (a) {  // some of them close this: only r and app from there on
     case Close: lessons::close(); break;
-    case Skip: lessons::next(); break;
+    case Back: lessons::backPart(); break;
+    case Next: lessons::nextPart(); break;
     case Show: lessons::showMe(); break;
     case DoIt: lessons::doIt(); break;
     case Stop: r.stopHand(); break;
     case Keep: case Take: lessons::keep(a == Keep); break;
     case List: lessons::end(); openList(app); return;
-    case Next:
-      if (!r.ended) { lessons::next(); break; }
-      if (const LessonDef* l = nextOf(r.les->id)) { const std::string id = l->id; const int p = progress(id); lessons::start(id, p); return; }
+    case More:
+      if (const LessonDef* l = nextOf(r.les->id)) { const std::string id = l->id; lessons::start(id, resumeAt(id)); return; }
       break;
     case None: break;
   }
   if (!r.les || r.guide != this) return;
-  if (j >= 0) lessons::jump(j);
+  if (j >= 0) lessons::lookAt(j);
+  if (to >= 0) lessons::toPart(to);
   r.pass();
   if (!r.les || r.guide != this) return;
   // a window that was opened over it: in front of that one again. A menu closes by itself
@@ -590,6 +880,13 @@ void Guide::paint(SkCanvas* c, const Ctx& x) {
   both(lineOf(SkColorSetARGB(t.light ? 36 : 72, 0, 0, 0), 13));
   both(lineOf(R.ok || (R.ended && R.finished) ? t.ok : t.accent, 2 * kLine));
   both(fillOf(t.flat ? t.panel : t.panel2));
+  // the steps stand on a darker ground, with the round corners of the box on their side
+  const SkRect side = SkRect::MakeXYWH(b.left(), b.top(), kMap, b.height());
+  const SkVector r[4] = {{k, k}, {0, 0}, {0, 0}, {k, k}};
+  SkRRect map;
+  map.setRectRadii(side, r);
+  c->drawRRect(map, fillOf(t.light ? t.chrome : t.well));
+  c->drawRect(SkRect::MakeXYWH(side.right() - 1, side.top(), 1, side.height()), fillOf(t.line));
 }
 void Guide::paintOver(SkCanvas* c, const Ctx& x) {
   if (!R.hand.on) return;

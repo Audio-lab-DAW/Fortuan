@@ -156,7 +156,7 @@ ui::ValueKind ParamDef::kind() const {
   if (kPitch.count(unit) || (unit == "oct" && label != "Slope")) return K::Freq;
   // levels that are written in percent
   static const std::set<std::string> kNames = {"Level", "Gain", "Volume", "Output"};
-  if (kNames.count(label) || (label.size() > 6 && label.compare(label.size() - 6, 6, " level") == 0) || label.rfind("Level ", 0) == 0) return K::Level;
+  if (kNames.count(label) || (label.size() > 6 && label.compare(label.size() - 6, 6, " level") == 0) || (label.size() > 7 && label.compare(label.size() - 7, 7, " volume") == 0) || label.rfind("Level ", 0) == 0) return K::Level;
   return K::Amount;
 }
 
@@ -170,7 +170,7 @@ static std::string shownLabel(std::string l) {
 // the cap. The unit "n" alone does not say so: note numbers, velocities and semitones have it too, and stay smooth dials.
 static bool isCount(const ParamDef& p) {
   static const std::set<std::string> kCounts = {"Voices", "Hands", "Burst", "Grains", "Balls", "Steps", "Octave", "Lowest", "Highest", "Uni",
-                                                "Emissions", "Fission", "Seed", "Folds", "Loop", "Modes", "Ripples", "Hot spots", "Orbits",
+                                                "Emissions", "Fission", "Seed", "Shuffle", "Folds", "Loop", "Modes", "Ripples", "Hot spots", "Orbits",
                                                 "Octaves", "Pattern length", "Count", "Hits", "Rotate", "Echo repeats", "Bands", "Bounces", "Harmonics",
                                                 "Unison", "A unison", "B unison", "A octave", "B octave", "Sub octave", "Birds", "Flock",
                                                 "Branches", "Pieces"};  // group Ringing and feedback: Ceiba, Obsidian
@@ -192,7 +192,7 @@ bool DeviceDef::blends() const {
 bool DeviceDef::parts() const { return !inst && !midi && type != "spec" && type != "loud" && type != "tuner" && type != "measure" && type != "sdly"; }
 std::vector<const ParamDef*> DeviceDef::common() const {
   static const ParamDef gain{"og", "Gain", "dB", -24, 24, 0, false, true, false, "turns this device up or down, after everything it does"};
-  static const ParamDef mix{"omx", "Mix", "%", 0, 100, 100, false, true, false, "how much of the untouched sound comes back in"};
+  static const ParamDef mix{"omx", "Effect amount", "%", 0, 100, 100, false, true, false, "how much of the untouched sound comes back in"};
   static const ParamDef second = [] { ParamDef q = gain; q.label = "Device gain"; return q; }();  // the Limiter and others have a Gain of their own
   static const ParamDef low{"olc", "Effect low cut", "Hz", 20, 2000, 20, true, true, false, "cuts the effect's bass, the untouched sound keeps its own"};
   static const ParamDef high{"ohc", "Effect high cut", "Hz", 1000, 20000, 20000, true, true, false, "cuts the effect's treble, the untouched sound keeps its own"};
@@ -309,8 +309,8 @@ static void makeTabs(DeviceDef& d, const Json* tabs, const Json* sec) {
   }
   // what no section holds: dials, then sliders, then choices
   std::vector<std::string> rest, restC;
-  for (auto& p : d.params) if (p.dial && !placed.count(p.k)) rest.push_back(p.k);
-  for (auto& p : d.params) if (!p.dial && !placed.count(p.k)) rest.push_back(p.k);
+  for (auto& p : d.params) if (p.dial && !p.apart && !placed.count(p.k)) rest.push_back(p.k);
+  for (auto& p : d.params) if (!p.dial && !p.apart && !placed.count(p.k)) rest.push_back(p.k);
   for (auto& c : d.choices) if (!placed.count("c:" + c.k)) restC.push_back(c.k);
   if (rest.empty() && restC.empty()) return;
   static const char* names[] = {"Main", "More", "Shape", "Detail", "Extra", "Fine", "Deep", "Last"};
@@ -392,6 +392,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
       q.label = x.get("l", q.k);
       q.tip = x.get("t");
       q.dial = x.find("dial") ? x.find("dial")->boolean(true) : true;
+      q.apart = x.find("apart") && x.find("apart")->boolean();
       if (auto* s = x.find("s"); s && s->a.size() >= 5) {
         q.lo = s->a[0].num();
         q.hi = s->a[1].num();
@@ -614,12 +615,12 @@ void Catalog::setShared(std::function<bool(const DeviceDef&)> has) {
   ++plugs().version;  // the lists are made again
 }
 
-std::vector<Catalog::Group> Catalog::groups(bool inst, bool all) const {
+std::vector<Catalog::Group> Catalog::groups(bool inst, bool all, bool soon) const {
   std::vector<Group> g;
   const auto& has = plugs().shared;
   auto hidden = [&](const DeviceDef& d) { return !all && has && !has(d); };
   for (auto& d : inst ? fInst : fFx) {
-    if (!d.offered || d.type == "vst3" || hidden(d)) continue;  // (the plug-ins themselves come below)
+    if ((!d.offered && !soon) || d.type == "vst3" || hidden(d)) continue;  // (the plug-ins themselves come below)
     auto it = std::find_if(g.begin(), g.end(), [&](const Group& x) { return x.name == d.group; });
     if (it == g.end()) {
       g.push_back({d.group, d.color, {}});
@@ -627,6 +628,7 @@ std::vector<Catalog::Group> Catalog::groups(bool inst, bool all) const {
     }
     it->items.push_back(&d);
   }
+  if (soon) for (auto& x : g) std::stable_partition(x.items.begin(), x.items.end(), [](const DeviceDef* d) { return d->offered; });
   std::map<std::string, Group> p;
   for (auto* d : plugs().now)
     if (d->inst == inst && !hidden(*d)) {
@@ -711,9 +713,11 @@ DeviceState DeviceState::begin(const DeviceDef& d, const std::string& id) {
 void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view skip) {
   const fm::ObjRep* r = o.obj();
   if (!r) return;
+  bool drive = false;
   for (uint32_t i = 0; i < r->size(); ++i) {
     const std::string& k = fm::keyText(r->keyAt(i));
     if (k == skip || k.empty() || k[0] == '_') continue;
+    drive = drive || k == "drive";
     if (inst && (k == "rc" || k == "noteLen")) continue;  // Remote Controls and note lengths: fields of their own (song_link)
     const fm::Value& x = r->valAt(i);
     if (x.isNull() && d.choice(k)) continue;  // "its own": the default stays
@@ -752,6 +756,9 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
   if (type == "drums") pads::load(*this);
   if (inst && type == "vxkit") mouth::load(*this);
   if (type == "sampler" && !o.get("loop").isBool()) s["loop"] = s["mode"] == "classic" ? "1" : "0";  // unset: Classic loops
+  // an Echo saved while one dial set wobble and distortion together (1.870)
+  if (d.type == "ech" && !drive)
+    if (auto it = v.find("str"); it != v.end()) v["drive"] = it->second;
 }
 
 Curve curveOf(const DeviceState& s, const std::string& key) {
@@ -804,6 +811,7 @@ void DeviceState::apply(const DeviceDef& d, const Preset& p) {
       for (const char* q : {"ms", "mt", "ma"}) for (int n = 0; n < 16; ++n) v[q + std::to_string(n)] = 0;
       nest.erase("mg");
     }
+    if (inst && type == "latt") s["high"] = "In tune";  // presets from before this choice
     if (inst && type == "fm6") for (const char* k : {"cv", "mf", "hf", "ks"}) v[k] = 0;  // presets from before these four play as they did
     read(d, p.full, "preset");
     s[type == "kick" ? "kp" : "ipk"] = p.id;

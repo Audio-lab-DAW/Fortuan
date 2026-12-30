@@ -206,7 +206,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   if (R* r = row(t, "export.bitDepth")) r->options = {"16|16-bit (CD)", "24|24-bit (studio)", "32|32-bit float (no rounding at all)"};
   if (R* r = row(t, "export.dither")) {
     r->kind = R::Choice; r->label = "Dither"; r->def = std::string("tpdf");
-    r->options = {"tpdf|TPDF (recommended)", "shaped|TPDF + noise shaping", "off|Off"};
+    r->options = {"tpdf|TPDF (recommended)", "shaped|Noise shaping, gentle", "strong|Noise shaping, strong", "off|Off"};
   }
   if (R* r = row(t, "export.normalize")) {
     r->kind = R::Choice; r->label = "Normalize"; r->def = std::string("off");

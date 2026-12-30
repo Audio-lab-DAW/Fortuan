@@ -1,8 +1,8 @@
 # The framework map
 
 How Fortuan is put together, on one screen. `map.json` is the only source; `build.py` makes two pages from it:
-`map.html` for Ilja (built, planned, being built) and `about.html`, the simple one that is meant for the About window later
-(built things only).
+`map.html` for Ilja (built, planned, being built, goals and next steps) and `about.html`, the simple one that is meant for the About window later
+(what is built, and what is coming, greyed and marked Soon; `about: false` keeps a box or wire off it).
 
 ## Keeping it current
 Change `map.json` in the same pull request when you add, remove or rewire a part of the app, or when something planned gets built.

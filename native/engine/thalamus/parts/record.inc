@@ -239,7 +239,7 @@ static void recWriter() {
                 for (auto& t : tr) {
                     RecFile f; f.id = t.id; f.name = t.name; f.n = n; f.c0 = t.c0; f.c1 = t.c1; f.beat = ev.beat;
                     std::string safe; for (char c : t.id) safe += (isalnum((unsigned char)c) || c == '-' || c == '_') ? c : '_';
-                    f.path = dir + "/take-" + std::to_string(n) + "-" + safe + ".wav";
+                    f.path = al::freshWav(dir + "/take-" + std::to_string(n) + "-" + safe);
                     f.f = fopen(f.path.c_str(), "wb");
                     if (f.f) recHeader(f.f, sr, 0); else E.recDisk++;
                     if (f.f && early && t.early) recEarlyWrite(f, ev.early);
@@ -300,7 +300,7 @@ static std::string inputCmd(const Msg& m) {
     { std::lock_guard<std::mutex> l(gEar.m); if (!gEarWant || gEarUid != m.str("uid") || gInUid != gEarUid) gEar.cut(); }
     NETIN.stop();
     if (net) { E.input.stop(); if (!netStart(err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); } }
-    else if (!E.input.start(dev, onInput, nullptr, err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); }
+    else if (inAsk(), !E.input.start(dev, onInput, nullptr, err)) { E.inOn = false; return "\"ok\":false,\"error\":" + jstr(err); }
     gInUid = m.str("uid");
     if (gEarWant && gInUid == gEarUid) { std::lock_guard<std::mutex> l(gEar.m); if (const uint64_t c = gEar.channels()) gEar.on = gEar.set(gEar.sec, E.input.rate, c); }   // the sound from before Record goes on
     if (retroInput() && gInUid == gRetroUid) gRetroIn = NPR.set(NPR.sec(), E.input.rate);   // the sound buffer goes on, at this input's rate
@@ -322,7 +322,7 @@ static std::string tripCmd(const Msg& m) {
     if (E.playing.load()) E.stopReq = true;
     const bool opened = !E.inOn.load();
     if (opened) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
-    const DeviceInfo d = deviceInfo(E.dev); const double outR = E.rate.load(), inR = E.input.rate;
+    const DeviceInfo d = outInfo(); const double outR = E.rate.load(), inR = E.input.rate;
     const double dev = (d.latency + d.safetyOffset + d.streamLatency + d.buffer) / outR * 1000 + E.input.latencyFrames / inR * 1000;
     const int ch = m.has("ch") ? (int)m.num("ch", -1) : -1;
     NPX.cancel = false; NPX.working = true;
@@ -349,7 +349,7 @@ static std::string tripCmd(const Msg& m) {
 }
 // room correction (np_room.h says what the lines mean)
 static std::atomic<bool> gRoomQuit{false};
-static void latencyFresh() { const DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames() + NPQ.leadFrames(); }
+static void latencyFresh() { const DeviceInfo d = outInfo(); E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames() + NPQ.leadFrames(); }
 static double dbOf(double v) { return std::round(200 * std::log10(std::max(1e-6, v))) / 10; }
 static std::string roomList(const std::vector<double>& v, size_t from = 0) { std::string t = "["; for (size_t i = from; i < v.size(); i++) t += (i > from ? "," : "") + jnum(std::round(v[i] * 100) / 100); return t + "]"; }
 static void roomFree() { NPW.listens = false; if (gRoomThread.joinable()) gRoomThread.join(); }   // whoever measures next has the thread
@@ -681,7 +681,7 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     E.monCnt[b] = (int)sl.size();
     E.monWant = !sl.empty() && E.inOn.load();
     if (E.monWant.load()) lowTick(true);   // the small buffer first
-    const DeviceInfo od = E.dev ? deviceInfo(E.dev) : DeviceInfo(); lowMargin(od.buffer);
+    const DeviceInfo od = outInfo(); lowMargin(od.buffer);
     E.monGen.store(ng, std::memory_order_release); frzMonitored();
     if (sl.empty()) inputIdle();
     const double rt = E.rate.load() > 0 ? E.rate.load() : 48000;

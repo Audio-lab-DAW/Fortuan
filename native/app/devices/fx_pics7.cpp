@@ -1,11 +1,14 @@
 // Fortuan Native: two pictures of 24 Dec 2026, the same touch engine as the other effects' (fx_pics3.cpp).
 //   Bouncy Notes   the ball's way and the notes it plays; the numbers are the engine's (native/engine/core/dev_midifx.h, Bouncy)
-//   Rack           its chains as they are added up: how loud, where, muted or alone, and what the macros move (dev_rack.h)
+//   Rack           its chains as they are added up: how loud, where, muted or alone, and what the macros move (dev_rack.h);
+//                  with a split the parts of the sound above them, and beside each chain the part it hears (rack_split.h)
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
-#include "devices/inst_pics_kit.h"
+#include "devices/live_kit.h"
+#include "devices/rack_parts.h"
+#include "edits.h"
 
 namespace fn::dev {
 using namespace pic;
@@ -297,16 +300,42 @@ void setChain(DeviceState& s, size_t i, const char* k, fm::Value v) {
   for (size_t q = 0; q < ch.size(); ++q) xs.push_back(q == i ? fm::objWith(ch.at(q), fm::key(k), v) : ch.at(q));
   s.nest["ch"] = fm::makeArr(std::move(xs));
 }
+// The line under the chains is the way back: it grows from their outputs on the right towards their start on the left. The
+// longer the way takes, the wider its dashes stand (After).
 struct RackBox {
+  static constexpr SkColor kPart[3] = {0xff6aa8ff, 0xffb79cf7, 0xff7fd6b4};  // colour: lows, middle, highs (and the two halves) on the pictures' dark ground
+  static constexpr float bL = 10, bR = 290, bT = 22, bB = 48;                // the split bar
+  static constexpr double fLo = 30, fHi = 16000;
+  std::string split;
+  std::vector<const char*> parts;
+  double x1, x2, len;
   static constexpr float gL = 172, gR = 244, pL = 256, pR = 290;
   fm::Value ch;
   size_t n, shown;
   bool alone = false;
-  float T = 22, h;
-  RackBox(const DeviceState& s, SkSize z) : ch(rackChains(s)), n(ch.size()), shown(std::min<size_t>(n, 7)) {
+  float T = 22, h, foot;
+  RackBox(const DeviceDef& d, const DeviceState& s, SkSize z) : ch(rackChains(s)), n(ch.size()), shown(std::min<size_t>(n, 7)) {
+    const V v{d, s};
+    split = v.text("split", "off");
+    parts = racks::partNames(split);
+    x1 = v("x1", 200), x2 = std::max(v("x2", 2500), x1 * 1.25), len = v("len", 80);
+    if (!parts.empty()) T = bB + 6;
     for (size_t i = 0; i < n; ++i) alone |= ch.at(i).get("s").boolean();
-    h = std::min(38.f, (z.height() - 22 - T) / std::max<size_t>(shown, 1));
+    foot = z.height() - 26;
+    h = std::min(38.f, (foot - 5 - T) / std::max<size_t>(shown, 1));
   }
+  static float fx(double hz) { return bL + (bR - bL) * (float)clampd(std::log(hz / fLo) / std::log(fHi / fLo), 0, 1); }
+  static double hzAt(float x) { return fLo * std::pow(fHi / fLo, clampd((x - bL) / (bR - bL), 0, 1)); }
+  static float lx(double ms) { return bL + 12 + 170 * (float)std::sqrt(clampd(ms / 400, 0, 1)); }  // the end of a hit
+  static double lenAt(float x) { const double u = clampd((x - bL - 12) / 170, 0, 1); return u * u * 400; }
+  SkRect part(size_t k) const {
+    const float c1 = split == "hits" ? lx(len) : split == "two" || split == "three" ? fx(x1) : (bL + bR) / 2, c2 = split == "three" ? fx(x2) : bR;
+    return SkRect::MakeLTRB(k == 0 ? bL : k == 1 ? c1 : c2, bT, k == 0 ? c1 : k == 1 ? c2 : bR, bB);
+  }
+  int partOf(size_t i) const { return racks::partOf(ch.at(i), i, parts.size()); }
+  bool taken(int k) const { for (size_t i = 0; i < n; ++i) if (const int q = partOf(i); q < 0 || q == k) return true; return false; }
+  SkRect word(size_t i) const { const SkRect r = row(i); return SkRect::MakeXYWH(gL - 48, r.centerY() - 7, 38, 14); }  // which part a chain hears
+  float nameR() const { return parts.empty() ? gL - 8 : gL - 52; }
   bool plays(size_t i) const { return alone ? ch.at(i).get("s").boolean() : !ch.at(i).get("m").boolean(); }
   SkRect row(size_t i) const { return SkRect::MakeLTRB(8, T + i * h, 294, T + (i + 1) * h - 3); }
   SkRect box(size_t i, int k) const { const SkRect r = row(i); return SkRect::MakeXYWH(14 + k * 16, r.centerY() - 7, 14, 14); }
@@ -315,6 +344,7 @@ struct RackBox {
   static double at(double db) { const double u = clampd((db + 60) / 72, 0, 1); return u * u; }
   static double db(double u) { return std::sqrt(clampd(u, 0, 1)) * 72 - 60; }
   float gx(size_t i) const { return gL + (gR - gL) * (float)at(chainNumber(ch.at(i), "g")); }
+  float bx(double back) const { return 290 - 260 * (float)clampd(back / 100, 0, 1); }
   float px(size_t i) const { return (pL + pR) / 2 + (pR - pL) / 2 * (float)clampd(chainNumber(ch.at(i), "pan"), -1, 1); }
 };
 std::string fxName(const fm::Value& d) {
@@ -325,12 +355,38 @@ std::string fxName(const fm::Value& d) {
 std::string dbSays(double g) { return g <= -60 ? "silent" : fmt("%+.1f dB", g); }
 std::string panSays(double p) { return std::fabs(p) < .005 ? "Centre" : fmt(p < 0 ? "Left %.0f" : "Right %.0f", std::fabs(p) * 100); }
 
+// the sound's parts, side by side: a name in each, a plus where no chain hears it (it passes unchanged)
+void splitBar(SkCanvas* c, const PicArgs& a, const RackBox& M) {
+  for (size_t k = 0; k < M.parts.size(); ++k) {
+    const SkRect r = M.part(k).makeInset(.75f, 0);
+    const SkColor col = RackBox::kPart[k];
+    const bool taken = M.taken((int)k);
+    c->drawRRect(cornered(r, 3), fill(withAlpha(col, taken ? .3f : .1f)));
+    if (M.split == "hits") {  // a strike that falls off, and the ring after it
+      const auto h = [&](float x) { return M.bB - (M.bB - M.bT - 3) * std::exp(-(x - RackBox::bL) / 70); };
+      SkPathBuilder p;
+      p.moveTo(r.left(), M.bB).lineTo(r.left(), h(r.left()));
+      for (float x = r.left() + 4; x < r.right(); x += 4) p.lineTo(x, h(x));
+      p.lineTo(r.right(), h(r.right())).lineTo(r.right(), M.bB).close();
+      c->drawPath(p.detach(), fill(withAlpha(col, taken ? .45f : .16f)));
+    }
+    const std::string name = taken ? M.parts[k] : std::string("+ ") + M.parts[k];
+    if (r.width() > 34) text(c, a, name, r.centerX(), r.centerY() + 3.5f, white(taken ? .95f : .75f), 9.5f, 1, true);
+    else if (!taken && r.width() > 9) text(c, a, "+", r.centerX(), r.centerY() + 3.5f, white(.75f), 9.5f, 1, true);
+  }
+}
+
 void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
-  const RackBox M(a.s, z);
+  const RackBox M(a.d, a.s, z);
   V v{a.d, a.s};
   const SkColor col = a.col;
   const float w = text(c, a, M.n == 0 ? "No chains" : M.n == 1 ? "1 chain" : fmt("%zu chains", M.n), 10, 14, col, 9.5f, 0, true);
-  text(c, a, M.n == 0 ? "the sound passes unchanged" : M.n > M.shown ? fmt("the first %zu shown", M.shown) : "side by side, added up", 10 + w + 7, 14, white(.55f), 9.5f);
+  text(c, a, M.n == 0 ? "the sound passes unchanged" : M.n > M.shown ? fmt("the first %zu shown", M.shown) : v("back", 0) > 0 ? "" : M.parts.empty() ? "side by side, added up" : "each hears its own part", 10 + w + 7, 14, white(.55f), 9.5f);
+  splitBar(c, a, M);
+  if (!M.n && !M.parts.empty()) {
+    text(c, a, "Click a part to give it its own effects", 150, 112, white(.6f), 10, 1);
+    return;
+  }
   if (!M.n) {
     for (int i = 0; i < 3; ++i) {  // where the chains will be
       const float y = 62 + i * 26, m = 112;
@@ -363,8 +419,16 @@ void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       c->drawRRect(cornered(b, 3), fill(set ? (k ? kAmber : withAlpha(kSoft, .9f)) : white(.08f)));
       text(c, a, k ? "S" : "M", b.centerX(), b.centerY() + 3.2f, set ? flatPage(SkColorSetARGB(230, 12, 13, 16)) : white(.55f), 8.5f, 1, true);
     }
+    if (!M.parts.empty()) {
+      const int k = M.partOf(i);
+      const SkColor pc = k < 0 ? kSoft : RackBox::kPart[k];
+      const SkRect b = M.word(i);
+      c->drawRect(SkRect::MakeLTRB(r.left(), r.top() + 2, r.left() + 3, r.bottom() - 2), fill(withAlpha(pc, lit)));
+      c->drawRRect(cornered(b, 3), fill(withAlpha(pc, .28f * lit)));
+      text(c, a, k < 0 ? "All" : M.parts[(size_t)k], b.centerX(), b.centerY() + 3.2f, white(.95f * lit), 8.5f, 1, true);
+    }
     c->save();
-    c->clipRect(SkRect::MakeLTRB(48, r.top(), RackBox::gL - 8, r.bottom()));
+    c->clipRect(SkRect::MakeLTRB(48, r.top(), M.nameR(), r.bottom()));
     std::string name(q.get("n").str());
     if (name.empty()) name = fmt("Chain %zu", i + 1);
     float x = 50;
@@ -374,14 +438,14 @@ void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     float X = two ? x : x + nw + 7;
     const float Y = two ? r.centerY() + 10 : y;
     if (!fx.size()) text(c, a, "dry", X, Y, white(.4f * lit), 9);
-    for (size_t k = 0; k < fx.size() && X < RackBox::gL; ++k) {
+    for (size_t k = 0; k < fx.size() && X < M.nameR() + 8; ++k) {
       const fm::Value d = fx.at(k);
       const bool runs = !(d.get("on").isBool() && !d.get("on").boolean());
       if (k && a.text) {  // the ones that have no room are counted
         fn::TextStyle st;
         st.size = 9;
         const float w = a.text->layout(fxName(d), st, 1000)->getMaxIntrinsicWidth() + 8, more = k + 1 < fx.size() ? 16 : 0;
-        if (X + w + more > RackBox::gL - 8) { text(c, a, fmt("+%zu", fx.size() - k), X, Y, white(.5f * lit), 9); break; }
+        if (X + w + more > M.nameR()) { text(c, a, fmt("+%zu", fx.size() - k), X, Y, white(.5f * lit), 9); break; }
       }
       if (k) X += text(c, a, "\xE2\x80\xBA", X, Y, white(.3f * lit), 9) + 4;
       X += text(c, a, fxName(d), X, Y, runs ? withAlpha(col, .95f * lit) : white(.28f * lit), 9);
@@ -400,6 +464,25 @@ void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
       text(c, a, dbSays(chainNumber(q, "g")), RackBox::gL, r.centerY() - 4, white(.6f * lit), 8.5f);
       const double p = chainNumber(q, "pan");
       text(c, a, std::fabs(p) < .005 ? "C" : fmt(p < 0 ? "L%.0f" : "R%.0f", std::fabs(p) * 100), (RackBox::pL + RackBox::pR) / 2, r.centerY() - 4, white(.6f * lit), 8.5f, 1);
+    }
+  }
+  // ---- back in
+  {
+    const double back = clampd(v("back", 0), 0, 100), after = clampd(v("after", 30), 5, 500);
+    const float y = M.foot, x0 = M.bx(back);
+    hline(c, y, 30, 290, stroke(white(.1f), 1));
+    if (back > 0) {
+      SkPaint p = stroke(kAmber, 2);
+      const float gap = 2 + 10 * (float)(std::log(after / 5) / std::log(100.));
+      const SkScalar dash[] = {6, gap};
+      p.setPathEffect(SkDashPathEffect::Make(dash, 0));
+      c->drawLine(290, y, x0 + 7, y, p);
+      vline(c, 290, y - 6, y, stroke(kAmber, 2));
+      SkPathBuilder t;  // which way it goes
+      t.moveTo(x0 + 6, y - 4).lineTo(x0 - 1, y).lineTo(x0 + 6, y + 4).close();
+      c->drawPath(t.detach(), fill(kAmber));
+      const std::string says = fmt("%.0f %% back in, ", back) + msText(after / 1000) + " later";
+      text(c, a, says, 294, 14, kAmber, 9.5f, 2);
     }
   }
   // ---- what the macros move
@@ -432,7 +515,34 @@ void rackPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   c->restore();
 }
 void rackHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
-  const RackBox M(s, z);
+  const RackBox M(d, s, z);
+  if (M.split == "two" || M.split == "three")
+    for (int k = 0; k < (int)M.parts.size() - 1; ++k) {
+      const char* key = k ? "x2" : "x1";
+      PicHandle q = handle(key, RackBox::fx(k ? M.x2 : M.x1), (RackBox::bT + RackBox::bB) / 2, SK_ColorWHITE, "Split at " + hzText(k ? M.x2 : M.x1), {key}, [k, three = M.split == "three"](DeviceState& s, SkPoint p, SkPoint) {
+        const double f = RackBox::hzAt(p.x());
+        auto of = [&](const char* q, double d) { auto it = s.v.find(q); return it == s.v.end() ? d : it->second; };
+        if (k) s.v["x2"] = std::round(clampd(f, std::max(200., of("x1", 200) * 1.25), 12000));
+        else s.v["x1"] = std::round(clampd(f, 40, three ? std::min(6000., of("x2", 2500) / 1.25) : 6000));
+      });
+      q.reach = 9;
+      o.push_back(std::move(q));
+    }
+  if (M.split == "hits") {
+    PicHandle q = handle("len", RackBox::lx(M.len), (RackBox::bT + RackBox::bB) / 2, SK_ColorWHITE, "A hit lasts " + msText(M.len / 1000), {"len"}, [](DeviceState& s, SkPoint p, SkPoint) {
+      s.v["len"] = std::round(clampd(RackBox::lenAt(p.x()), 10, 400));
+    });
+    q.reach = 9;
+    o.push_back(std::move(q));
+  }
+  if (M.n) {
+    const double back = V{d, s}("back", 0);
+    PicHandle b = handle("back", M.bx(back), M.foot, kAmber, back > 0 ? fmt("Back in %.0f %%", back) : "Back in: off", {"back"}, [](DeviceState& s, SkPoint p, SkPoint) {
+      s.v["back"] = clampd(std::round((290 - p.x()) / 2.6), 0, 100);
+    });
+    b.reach = 9;
+    o.push_back(std::move(b));
+  }
   for (size_t i = 0; i < M.shown; ++i) {
     const std::string n = std::to_string(i);
     const float y = M.barY(i);
@@ -450,8 +560,36 @@ void rackHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
     o.push_back(std::move(q));
   }
 }
-bool rackTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
-  const RackBox M(s, z);
+bool rackTap(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  const RackBox M(d, s, z);
+  for (size_t k = 0; k < M.parts.size(); ++k)
+    if (M.part(k).contains(p.x(), p.y())) {
+      if (M.taken((int)k)) { keys.push_back("menu:split"); return true; }
+      fm::ObjBuilder b;  // a chain of its own for the part nobody hears; "chains" is no live key: the engine builds the Rack anew
+      b.set(fm::key("id"), fm::Value::str("ch" + fm::edits::newId()));
+      b.set(fm::key("n"), fm::Value::str(M.parts[k]));
+      b.set(fm::key("g"), fm::Value::num(0));
+      b.set(fm::key("pan"), fm::Value::num(0));
+      b.set(fm::key("m"), fm::Value::boolean(false));
+      b.set(fm::key("s"), fm::Value::boolean(false));
+      b.set(fm::key("fx"), fm::emptyArr());
+      b.set(fm::key("to"), racks::partValue((int)k));
+      const fm::Value ch = racks::pinned(M.ch, M.parts.size());
+      std::vector<fm::Value> xs;
+      for (size_t i = 0; i < ch.size(); ++i) xs.push_back(ch.at(i));
+      xs.push_back(b.build());
+      s.nest["ch"] = fm::makeArr(std::move(xs));
+      keys.push_back("chains");
+      return true;
+    }
+  if (!M.parts.empty())
+    for (size_t i = 0; i < M.shown; ++i)
+      if (M.word(i).contains(p.x(), p.y())) {  // the next part, after the last one all of it
+        const int k = M.partOf(i) + 1;
+        setChain(s, i, "to", racks::partValue(k >= (int)M.parts.size() ? -1 : k));
+        keys.push_back("ch");
+        return true;
+      }
   for (size_t i = 0; i < M.shown; ++i)
     for (int k = 0; k < 2; ++k)
       if (M.box(i, k).contains(p.x(), p.y())) {
@@ -464,6 +602,18 @@ bool rackTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<
   keys.push_back("open:rack");
   return true;
 }
+// how loud each part is now
+bool rackTold(const std::vector<float>& r) { for (float v : r) if (v > kQuiet) return true; return false; }
+void rackMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const RackBox M(a.d, a.s, z);
+  std::vector<Drop> x;
+  for (size_t k = 0; k < M.parts.size(); ++k) x.push_back({litOf(a.heard->rep(k)), 1.6});
+  const auto& v = falling(a, x);
+  for (size_t k = 0; k < M.parts.size(); ++k) {
+    const SkRect r = M.part(k).makeInset(2, 0);
+    if (r.width() > 0 && v[k] > .01) c->drawRect(SkRect::MakeLTRB(r.left(), r.bottom() - 3, r.left() + r.width() * (float)v[k], r.bottom()), fill(white(.9f)));
+  }
+}
 }  // namespace
 
 void bounceAndRackPics(std::map<std::string, InstPic>& o) {
@@ -472,6 +622,8 @@ void bounceAndRackPics(std::map<std::string, InstPic>& o) {
   o["bnotes"] = p;
   InstPic r{300, rackPaint, rackHandles};
   r.tap = rackTap;
+  r.told = rackTold;
+  r.move = rackMove;
   o["ftrack"] = r;
 }
 }  // namespace fn::dev

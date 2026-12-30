@@ -221,6 +221,7 @@ bool Song::redoDouble(const std::string& id, const NewDouble& d) {
       const auto keep = [&](const WarpPt& m) { return std::none_of(old.spots.begin(), old.spots.end(), [&](const WordSpot& p) { return std::fabs(p.s - m.s) < .002; }); };
       std::vector<WarpPt> r;
       for (size_t i = 0; i < w.size(); ++i) if (i == 0 || i + 1 == w.size() || keep(w[i])) r.push_back(w[i]);
+      carryKinds(w, r);
       c = with(c, "warp", with(c.get("warp"), "pts", warpPtsValue(r)));
     }
     LinedUp k;

@@ -14,7 +14,7 @@
 namespace fn::crash {
 
 struct Report {
-  std::string kind;                 // "crash", or "froze": ended from outside in the middle of a command
+  std::string kind;                 // "crash", or "froze": ended from outside in the middle of a command; "late", "slow": feedback/trouble.cpp
   std::string what, thread;         // "SIGSEGV at 0x10"; "main", else the thread's name
   std::string ver, build, plat, os, gpu, now;
   int up = 0;                       // seconds the app ran
@@ -27,6 +27,7 @@ struct Report {
 void begin(const std::string& dir, const std::string& ver, const std::string& build, const std::string& plat);
 const Report* last();               // null: the last run ended well, or nothing is known
 void setLast(std::unique_ptr<Report> r);  // null: it was dealt with
+Report soFar(const std::string& kind, const std::string& what);  // this run up to now, which goes on: sound gaps, slow pictures
 void end();                         // this run ends as it should
 std::string bodyOf(const Report& r, const std::string& note);  // what is sent, JSON (feedback/src/worker.js: POST /api/crashes)
 std::string asText(const Report& r);  // the same for people

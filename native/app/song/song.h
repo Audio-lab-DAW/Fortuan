@@ -24,6 +24,7 @@
 #include "song/groove.h"
 #include "song/part_macros.h"
 #include "song/tempo.h"
+#include "song/warp_how.h"
 #include "../../model/store.h"  // by its place: on Windows a file of frame/ would find frame/store.h
 #include "value.h"
 
@@ -77,6 +78,7 @@ struct WarpPt {
   double s = 0, b = 0;
   double o = std::numeric_limits<double>::quiet_NaN();  // where it was before Quantize moved it (NaN = Quantize did not)
   bool hit = false;                                      // made by Find Hit Markers: Sensitivity takes it away again
+  std::string k = {};                                    // from here on another kind of stretching (song/warp_how.h)
   double base() const { return std::isnan(o) ? b : o; }
 };
 
@@ -106,6 +108,8 @@ struct Clip {
   bool warpOn = false;
   std::string warpMode, warpQ;  // warpQ: Complex quality, "l" light, "" normal, "h" high
   std::vector<WarpPt> warp;
+  WarpHow warpHow;         // the settings of its kinds, hits changed by hand
+  PitchLine pitch;         // its pitch line (c.cd.pl)
   double warpSens = -1;    // the Sensitivity its hit markers were found with
   double warpGrid = 0, warpAmount = 1;  // the warp view's Quantize: its grid in beats (0 = off) and how far it pulls
   std::shared_ptr<const Groove> groove;           // its groove (song/groove.h), null = none
@@ -259,6 +263,7 @@ struct Peaks {
   std::vector<int16_t> mm;  // 2N: min, max (value = sample * 32767)
   double frames = 0, sr = 48000;
   std::vector<uint8_t> tone;  // one per bin: 0 = all low .. 255 = all high (measured after opening, not saved; empty = not yet)
+  std::vector<uint8_t> pitches;  // the notes heard in it, for the smart loop (song/smart_loop.h pitchesOf; empty = not yet)
   int n() const { return (int)mm.size() / 2; }
   // the same waveform at every zoom, made from the decoded audio (not in the file); empty when the audio could not be read
   std::shared_ptr<const al::dsp::PeakLevels> levels;
@@ -355,6 +360,7 @@ class Song {
   bool openValue(const fm::Value& song, const std::string& name);  // a song value (tests, templates)
   bool empty() const { return tracks.empty(); }
 
+  std::string damaged;  // tracks that could not be read when the file was opened (what to say); empty: all of it read
   std::string path, name;
   std::string keepId;  // this open song's file in the autosave folder (core/song_keep.cpp), "" = none yet
   uint64_t keepSeq = 0;  // the state that file holds
@@ -881,6 +887,18 @@ class Song {
   void shareWarp(fm::Tx& t) const;                          // an edit's warp goes to its group and its repeats, before the commit
   std::vector<WarpPt> warpMarks(const Clip& c) const;       // its markers; none yet: the plain ones
   static std::vector<WarpPt> warpPts(const fm::Value& warp);
+  // ---- song/warp_edits.cpp: kinds, settings, the pitch line, from a marker on, a clip that leads the tempo
+  bool setWarpKind(const std::string& id, const std::vector<double>& pieces, const std::string& kind);  // the pieces around these seconds; none = the clip
+  std::string warpKindAt(const Clip& c, double sec) const;  // the kind of the piece there
+  bool setWarpHow(const std::string& id, const WarpHow& h, const char* label, bool live);
+  bool setPitchLine(const std::string& id, const PitchLine& l, bool live);
+  int transposeClips(const std::vector<std::string>& ids, double semis);  // audio clips; how many moved
+  enum class From { BeatOne, Straight, Own, Beats };
+  bool warpFrom(const std::string& id, double s, From what, const std::vector<double>* beats = nullptr);  // the marker at second s; Beats: the seconds of the beats after it
+  std::string tempoLeader() const;                          // the clip that leads the song tempo ("" = none)
+  bool setTempoLeader(const std::string& id);               // "" = none: the tempo from before comes back
+  void leadTempo(fm::Tx& t) const;                          // before every commit
+  static std::vector<TempoPt> ledTempo(const fm::Value& clip, double& a, double& z);
   static fm::Value warpPtsValue(std::vector<WarpPt> w);
   static std::vector<Pt> pointsFrom(const fm::Value& list);  // a lane's or an envelope's dots, in order
   // ---- the clip launcher (stage 11), each one undo step
@@ -1183,6 +1201,7 @@ class Song {
   int ownPictures() const;     // how many channels have their own
   void clearPictures();        // every channel follows the Mixer again
   void setFxOn(int track, int slot, bool on);
+  void setInstOn(int track, bool on);
   void addFx(int track, const std::string& type, const std::vector<std::pair<std::string, double>>& defaults, int at = -1);
   void addFx(int track, const fm::Value& fx, int at = -1);  // a whole effect as dev::newFx makes it: its choices, curve and steps too
   void removeFx(int track, int slot);
@@ -1464,6 +1483,10 @@ SkColor parseColor(std::string_view css, SkColor fallback);
 
 // the file of a Cortex's model: `id` as in inst.ma, `model` = the song's own one ({name, g, b64, p64}) or nothing; "" = none
 void setCortexFiles(std::function<std::string(const std::string& id, const fm::Value& model)> file);
+// Vocal's real voice (singer/keeper.h): the name of this track's finished lines on the engine's shelf, "" = the robot effect.
+// live: this is the scene of the song that plays (ArrangeScreen::reloadEngine), so what is missing may be sung
+void setSungLines(std::function<std::string(const std::string& track, const fm::Value& inst, const TempoMap& tempo, bool live)> lines);
+struct SungLive { SungLive(); ~SungLive(); };  // while it lives, scenes are made for the song that plays
 // task ARA: when set, the first effect on an audio track that the filter says offers ARA (by its bundle path and uid)
 // gets "ara":true in the scene and plays the track's clips itself (what stands before it in the chain is not heard).
 // Null = off.

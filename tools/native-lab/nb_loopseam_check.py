@@ -50,16 +50,18 @@ def done(E): E.cmd(cmd="close"); E.cmd(cmd="quit"); E.p.wait(10)
 
 EQ = {"type": "eq", "p": {"lin": True}}               # 2048 frames late
 ECHO = {"type": "delay", "p": {"time": 0.31, "feedback": 40, "mix": 50}}
-def loop(name, nodes, two=True, freeze=False, live=None):
+def loop(name, nodes, two=True, freeze=False, live=None, late=None):   # late: these ends are given while it plays, as L does (smart loop)
     E = engine(name); r = E.cmd(cmd="project", path=scene(name, nodes)); frozen = 0
-    E.cmd(cmd="twobuf", on=two, aheadMs=40, **({"live": json.dumps(live)} if live else {})); E.cmd(cmd="loop", on=True, a=4, b=8)
+    E.cmd(cmd="twobuf", on=two, aheadMs=40, **({"live": json.dumps(live)} if live else {})); E.cmd(cmd="loop", on=not late, a=4, b=8)
     if freeze:   # played once, so its cost is known, then recorded
         E.cmd(cmd="play", beat=4); time.sleep(1.5); E.cmd(cmd="stop"); time.sleep(0.2); os.remove(E.rec) if os.path.exists(E.rec) else None
         for _ in range(80):
             f = E.cmd(cmd="freeze", dir=os.path.join(out, name + ".frz"), min=0); frozen = f.get("frozen", 0)
             if f.get("idle"): break
             time.sleep(0.1)
-    E.cmd(cmd="play", beat=4, inMs=50); time.sleep(7.2); n = E.cmd(cmd="status").get("nonFinite", 0); E.cmd(cmd="stop"); time.sleep(0.1); done(E)
+    E.cmd(cmd="play", beat=4, inMs=50)
+    if late: time.sleep(0.5); E.cmd(cmd="loop", on=True, a=late[0], b=late[1])
+    time.sleep(7.2); n = E.cmd(cmd="status").get("nonFinite", 0); E.cmd(cmd="stop"); time.sleep(0.1); done(E)
     x = wav_read(E.rec)[:, 0]
     if freeze: x = x[int(1.9 * SR):]   # behind the first run
     on = np.nonzero(np.abs(x) > 1e-4)[0]; s, e = on[0] + int(1.6 * SR), min(on[-1] - 3000, on[0] + int(7.1 * SR))   # behind the echo's rise, three seams
@@ -70,7 +72,8 @@ def loop(name, nodes, two=True, freeze=False, live=None):
 check(LEN % 128 not in (0, 1, 127), "the loop ends inside a quantum", LEN % 128)
 tone = lambda *fx: [track("tone", TONE, 0, 10.9, *fx)]
 RUNS = [("plain", tone(), {}, "a bare track"), ("late", tone(EQ), {}, "through a linear-phase EQ"), ("late1", tone(EQ), {"two": False}, "the same on one path"), ("live", tone(EQ), {"live": ["tone"]}, "the same as a live track"),
-        ("wait", tone() + [track("other", HIT, 90, 1, EQ)], {}, "a bare track that waits for a late one"), ("echo", tone(ECHO), {}, "through an echo"), ("frozen", tone(EQ), {"freeze": True}, "the late track played from its recording")]
+        ("wait", tone() + [track("other", HIT, 90, 1, EQ)], {}, "a bare track that waits for a late one"), ("echo", tone(ECHO), {}, "through an echo"), ("frozen", tone(EQ), {"freeze": True}, "the late track played from its recording"),
+        ("smart", tone(), {"late": (3.98, 7.98)}, "switched on while it plays, ends a little before the beat")]
 with ThreadPoolExecutor(4) as ex: R = list(ex.map(lambda r: loop(r[0], r[1], **r[2]), RUNS))
 for (name, _, _, what), r in zip(RUNS, R):
     check(r["worst"] < 0.002 and r["level"] > 0.05 and (name != "frozen" or r["frozen"] == 1), "round the loop, no click: " + what, r)

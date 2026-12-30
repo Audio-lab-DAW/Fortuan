@@ -1,11 +1,11 @@
 // The Master Limiter (type `mlim`, 27 Dec 2026). The Limiter (`limit`, dev_dynamics.h) and the Clipper (`clip`, dev_md.h) stay as they were.
 // Its numbers: gain (the push) and ceil, sty 0 Clean, 1 Punch, 2 Loud and between, rls -100 faster to 100 slower,
-// lnk and lnb how much left and right move together (hits, body, %), ease (dB, a part of the song turned down before it is pushed),
+// lnk how much left and right move together (%, the body gets there twice as soon as the hits), ease (dB, a part of the song turned down before it is pushed),
 // tp true peak, sub a low cut at 25 Hz, live the quick version for playing.
 // lvl, tips, pks: the stages Level, Tips and Peaks, each on unless it says false. The Ceiling is always there.
 // alg: whose sound. "own" or nothing is ours (limiter_core.h); "zita", "adclip" and "calf" are by others (limiter_algos.h). They take
 // gain, ceil, tp, sub and ease, zita and calf rls too, and the Ceiling stands behind each of them, so nothing ever leaves above `ceil`.
-// sty, lnk, lnb, live and the stage switches are for ours alone. No Mix: with the untouched sound beside it the ceiling would not hold.
+// sty, lnk, live and the stage switches are for ours alone. No Mix: with the untouched sound beside it the ceiling would not hold.
 // "velvet", "glass", "ember" and "flint" are our characters (limiter_char.h): body and snap apart, one engine, four dials each 0 to 100
 // with 50 as the character is meant: smo (Smooth), snp (Snap), wrm (Warmth), bdy (Body). They take gain, ceil, tp, sub, ease, rls, live and the stage switches.
 // chr: the character as a number, for a song whose sections have different ones (it moves like a dial, `alg` does not): 0 ours, 1 velvet,
@@ -69,7 +69,7 @@ struct MasterLim : Processor {
         if (pair) { if (live != was) clear(); ran = alg; was = live; }
         else if (ran != alg || ((alg < 0 || alg >= kChar) && live != was)) { if (ran != -2 && !(ran >= kChar && alg >= kChar && live == was)) clear(); ran = alg; was = live; }   // from character to character nothing is thrown away
         mlim::Core& core = live ? quick : full; mlim::Char& chr = live ? cquick : cfull; mlim::Core& lim = live ? lquick : lfull;
-        mlim::Set s; s.style(num("sty", 1, 0, 2), num("rls", 0, -100, 100) / 100); s.linkHits = num("lnk", 50, 0, 100) / 100; s.linkBody = num("lnb", 100, 0, 100) / 100;
+        mlim::Set s; s.style(num("sty", 1, 0, 2), num("rls", 0, -100, 100) / 100); s.linkHits = num("lnk", 50, 0, 100) / 100; s.linkBody = std::min(1., 2 * s.linkHits);
         const mlim::Tone tone = mlim::kind(alg >= kChar ? alg - kChar : pair ? lastKind : 0).tone(num("smo", 50, 0, 100), num("snp", 50, 0, 100), num("wrm", 50, 0, 100), num("bdy", 50, 0, 100), s.rel);
         mlim::Set own = s;
         if (alg >= kChar || pair) { s.style(tone.sty, num("rls", 0, -100, 100) / 100); s.tips = tone.tips; s.peaks = tone.peaks; s.linkHits = s.linkBody = 1; }   // the limiter behind a character: its style, left and right as one

@@ -48,6 +48,7 @@
 #include "include/gpu/ganesh/d3d/GrD3DBackendContext.h"
 #include "include/gpu/ganesh/d3d/GrD3DTypes.h"
 #include "platform/fontmgr.h"
+#include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "platform/gpu_selftest.h"
 #include "platform/input_devices.h"
@@ -264,6 +265,8 @@ class WinWindow : public fn::Host {
   sk_sp<SkFontMgr> fm = fn::makeSystemFontMgr();
   gr_cp<IDXGISwapChain3> swap;
   HANDLE waitable = nullptr;
+  bool freeRun = false;  // Frame limit "No limit": a frame does not wait for the display
+  void freeFrames(bool on) override { freeRun = on; }
   gr_cp<ID3D12Resource> buffers[kBuffers];
   sk_sp<SkSurface> surfaces[kBuffers];
   gr_cp<ID3D12Fence> fence;
@@ -886,7 +889,7 @@ class WinWindow : public fn::Host {
     stamp(idx, true);
     gGpu.ctx->submit();
     stamp(idx, false);
-    swap->Present(1, 0);
+    swap->Present(freeRun ? 0 : 1, 0);
     gGpu.queue->Signal(fence.get(), ++fenceVal);
     bufferFence[idx] = fenceVal;
     gGpu.ctx->checkAsyncWorkCompletion();
@@ -1270,6 +1273,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   {  // task IAU: the new version is this same program: it says its version, and swaps the files once the old app is closed
     int code = 0;
     if (fn::frame::updateChild(__argc, av.data(), code)) return code;
+    if (fn::ai::splitChild(__argc, av.data(), code)) return code;  // a stem split works beside the app, never in it
   }
   #ifdef FN_ENGINE
   {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program

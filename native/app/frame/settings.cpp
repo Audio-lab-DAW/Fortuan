@@ -44,6 +44,7 @@ std::map<std::string, std::function<std::string()>>& settingNotes() {
 }
 std::map<std::string, SettingLive>& settingLive() { static std::map<std::string, SettingLive> m; return m; }
 std::function<void()>& settingsClosed() { static std::function<void()> f; return f; }
+std::map<std::string, std::function<void(ui::View*)>>& settingsTop() { static std::map<std::string, std::function<void(ui::View*)>> m; return m; }
 std::map<std::string, std::function<void(ui::View*)>>& settingsExtra() { static std::map<std::string, std::function<void(ui::View*)>> m; return m; }
 
 std::string optionText(const std::string& value, const std::string& label) {
@@ -838,6 +839,7 @@ class SettingsView : public Box {
         fRows.push_back(to->add<RowView>(r, fPrefs, fRun, PointFn([this](const SettingRow* row, const std::string& o) { point(row, o); })));
         return fRows.back();
       };
+      if (auto top = settingsTop().find(t.id + "/" + std::to_string(fSub)); top != settingsTop().end() && top->second) top->second(c);
       if (t.id == "mixer") addMixerPage(c, fPrefs, line);
       else if (t.id == "plugins") plug::addPluginsPage(c, fPrefs, line);
       else if (t.id == "arrange" && fSub < (int)subs.size() && subs[fSub] == "Playhead") addPlayheadPage(c, fPrefs, line);  // the small playhead that shows what its rows do

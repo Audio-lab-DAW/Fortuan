@@ -363,6 +363,7 @@ int main(int argc, char** argv) {
         const std::string a = G->tracks[(size_t)t].clips[0].id, b = G->tracks[(size_t)t].clips[1].id;
         R->openAutoEditor(t, l, a);
         if (R->autoEd) { R->autoEd->gen = "sine"; R->autoEd->bends = {{ui::AutoBend::Hill, 0.3, 0.5, 0.2}, {ui::AutoBend::Swing, 0.8, -0.4, 0.2}}; R->autoEd->apply(); R->autoEd->clipPicked(b); R->autoEd->gen = "tri"; R->autoEd->apply(); }
+        for (int i = 0; i < 8; ++i) A.settle();  // the zoom onto the lane lands: nothing is judged on the way there
         A.sweep("automation editor");
         if (ui::AutoEditor* E = R->autoEd) {
           E->unit = ui::AutoControls::PerBar;

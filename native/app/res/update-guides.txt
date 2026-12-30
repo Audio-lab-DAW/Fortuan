@@ -2,6 +2,26 @@
 # "== " and the note's name without its full stop, then 2 to 4 steps "sign: words", and "show: command" for the Show me button.
 # Signs: add, click, menu (right-click), drag, play, stop, listen, settings.
 
+== Real singer for Vocal
+add: Add Vocal to a track and write words
+click: Get the singer, a one-time download
+play: Press play to hear your words sung
+
+== Work on one song together
+menu: Choose File > Work Together
+click: Pick a folder you already share
+add: Take a track; it is yours to change
+
+== Warp each piece its own way
+menu: Right-click an audio clip
+click: Pick a warp kind for a piece
+listen: Press play and compare
+
+== Unmix a song into seven parts
+menu: Right-click an audio clip
+click: Pick Split into stems, then Unmix
+listen: Listen, then add tracks you want
+
 == New transport bar
 settings: Open Settings, Layout
 click: Tick Words on transport bar

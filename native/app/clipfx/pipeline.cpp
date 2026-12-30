@@ -65,13 +65,14 @@ double gainLineAt(const std::vector<GainPt>& p, double b) {
 
 Buf renderClip(const ClipJob& j, const Buf& rec) {
   // 10: stretch first (the whole recording on the clip's beats), then cut the used part
-  Buf whole = j.warp.on ? warpRender(rec, j) : rec;
+  const bool sings = !j.pl.empty();  // a pitch line is sung in one go with the stretching
+  Buf whole = !j.warp.on ? rec : sings ? sungWarp(rec, j) : warpRender(rec, j);
   const double sr = whole.sr;
   const double usedBeats = std::max(1 / 64.0, j.len - j.ring);
   size_t a = (size_t)std::llround(j.offSec() * sr), n = (size_t)std::llround(j.secAt(usedBeats) * sr);
   Buf x = whole.slice(a, n);
   if (x.ch.empty()) { x.ch.assign(1, std::vector<float>(n, 0.f)); x.sr = sr; }
-  if (j.st != 0 || j.ct != 0 || j.fm != 0) pitchShift(x, j.st + j.ct / 100.0, j.fm);
+  if ((j.st != 0 || j.ct != 0 || j.fm != 0 || sings) && !(sings && j.warp.on)) sung(x, j);
   const Buf base = x;
   StageCtx ctx{sr, j.bpm, j.offSec() / j.spb(), j.lenSec() / j.spb(), j.clip, base};
   std::vector<std::pair<int, Stage>> todo;

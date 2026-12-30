@@ -40,6 +40,8 @@ namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; class Standby; }
+namespace singer { class Keeper;
+class Network; }
 namespace video { class Scorer; }
 namespace plug { class PicKeeper; class PresetKeeper; }
 namespace picker { class System; }
@@ -139,6 +141,10 @@ class AppCore {
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
   rest::AutoFreeze* autoFreeze() { return fFreeze; }
+  singer::Keeper* singer() { return fSinger; }  // Vocal's real voice
+  void wireSinger();  // core/app_sing.cpp
+  void wireSinger(std::unique_ptr<singer::Network> net);  // a test gives its own network
+  void dropSinger();
   rest::Standby* standby() { return fStandby; }
   SoundPage* sound() { return fSound.get(); }  // Settings > Audio
   RoomFix& room() { return *fRoom; }           // room correction
@@ -200,6 +206,8 @@ class AppCore {
   places::Scanner* placesScanner() const;
   bool placeSound(const std::string& path, int track, double beat);  // a clip on that track (a group, a return, a frozen track: on a new one under it)
   bool placeTracks(const std::string& song, const std::vector<std::string>& ids, int at);  // tracks of another song in front of track `at` (-1 = under the selected one)
+  ui::DeviceLoad loadOf(const std::string& track, const std::string& id) const;  // the CPU of a device (id or "inst")
+  ui::LoadBook& loadBook() { return fLoads; }
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
   cloud::Cloud* cloudIf() { return fCloud.get(); }
@@ -515,6 +523,17 @@ class AppCore {
   bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
   void feedReports();
   void feedLevels();
+  // the CPU of every device (core/load_feed.cpp)
+  void wireLoads();
+  void wirePlugLoads();
+  void feedLoads();
+  void openLoadCard(const std::string& track, const std::string& id, SkRect from);
+  void switchDevice(const std::string& track, const std::string& id, bool on);
+  ui::LoadBook fLoads;
+  dev::LoadCard* fLoadCard = nullptr;
+  size_t fLoadSight = 0;
+  const song::Song* fLoadSong = nullptr;
+  std::set<std::string> fPlugDown;  // plug-ins that crashed and are being loaded again
   std::vector<song::Engine::DeviceLevel> fLevels;
   // the channel panel's "=" (Song::even): what a version adds to its track is heard while it plays, in seven seconds
   struct { std::string track; int v = 0; fm::Value fx; double t0 = -1, in = 0, out = 0; int n = 0, told = 0; } fEven;
@@ -545,6 +564,7 @@ class AppCore {
   FrameStats fStats;
   std::vector<std::string> fFiles;
   rest::Standby* fStandby = nullptr;    // Settings > Plug-ins: keep a recording of plug-in tracks
+  singer::Keeper* fSinger = nullptr;    // Vocal's real voice, line by line (a view of the window)
   rest::AutoFreeze* fFreeze = nullptr;  // Settings > Performance: freeze heavy tracks in the background (a view of the window)
   std::unique_ptr<SoundCards> fCards;  // several sound cards (core/sound_cards.cpp)
   std::unique_ptr<RoomFix> fRoom;     // room correction (core/room_fix.cpp)

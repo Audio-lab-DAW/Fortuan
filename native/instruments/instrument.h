@@ -69,9 +69,9 @@ private:
 
 class Instrument {
 public:
-    Instrument() { ev_.reserve(kMaxEvents); }
+    Instrument() { ev_.reserve(kMaxEvents + kReleaseRoom); }
     virtual ~Instrument() = default;
-    static constexpr size_t kMaxEvents = 1024;
+    static constexpr size_t kMaxEvents = 1024, kReleaseRoom = 256;
 
     // ---- control side (not the audio thread unless said) ----
     virtual void prepare(double sampleRate) { sr_ = sampleRate; for (auto& c : centre_) { c.reset(); c.setCutoff(5, sr_); } reset(); }
@@ -284,7 +284,8 @@ private:
     struct Ev { int off, kind, pitch; double vel; long len; };
     // kept in frame order (stable: same frame keeps arrival order), no allocation on the audio thread
     void queue(int off, int kind, int pitch, double vel, long len = -1) {
-        if (ev_.size() >= kMaxEvents) return;
+        const bool release = kind != 1 || vel <= 0;
+        if (ev_.size() >= (release ? kMaxEvents + kReleaseRoom : kMaxEvents)) return;
         Ev e{std::max(0, off), kind, pitch, vel, len};
         size_t i = ev_.size();
         ev_.push_back(e);

@@ -102,10 +102,8 @@
 16 frame/settings_look.cpp
 15 frame/settings_pics.cpp
 17 frame/settings_playhead.cpp
-3 frame/splash.cpp
 17 frame/time_machine.cpp
 72 frame/updater.cpp
-1 frame/wall.cpp
 1 keyboard/genie.cpp
 18 keyboard/key_piano.cpp
 9 keyboard/mini_push.cpp

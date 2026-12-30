@@ -52,10 +52,15 @@
 // ---- creative devices, group Time ----
 #include "dev_abac.h"    // Abacus
 #include "dev_colib.h"   // Colibri
+#include "dev_catch.h"   // Catch
 #include "dev_bsig.h"    // Bad Signal
 #include "dev_pcard.h"   // Punch Card
 #include "dev_thrt.h"    // Throat
 // ---- end group Time ----
+#include "dev_heat.h"    // Distort, the third way of Saturate
+#include "dev_move.h"    // Move, the third way of Shaper
+#include "dev_widen.h"   // Widen
+#include "dev_chop.h"    // Chop
 #include "dev_tala.h"    // G3 spectrum: Talavera
 #include "dev_chim.h"    // G3 spectrum: Chimera
 #include "dev_dune.h"    // G3 spectrum: Dune
@@ -189,10 +194,15 @@ void registerCoreDevices() {
     // ---- creative devices, group Time ----
     deviceRegistry()["abac"] = mk<abac::Abacus>();
     deviceRegistry()["colib"] = mk<colib::Colibri>();
+    deviceRegistry()["catch"] = mk<catchn::Catch>();
     deviceRegistry()["bsig"] = mk<bsig::BadSignal>();
     deviceRegistry()["pcard"] = mk<pcard::PunchCard>();
     // ---- end group Time ----
     // ==== G3 spectrum, 25 Dec 2026 ====
+    deviceRegistry()["heat"] = mk<heat::Heat>();
+    deviceRegistry()["move"] = mk<move::Move>();
+    deviceRegistry()["widen"] = mk<widen::Widen>();
+    deviceRegistry()["chop"] = mk<chop::Chop>();
     deviceRegistry()["tala"] = mk<tala::Talavera>();       // Talavera, a sound laid again out of pieces of others (dev_tala.h)
     deviceRegistry()["chim"] = mk<chim::Chimera>();       // Chimera, two sounds melted into one (dev_chim.h)
     deviceRegistry()["dune"] = mk<dune::Dune>();          // Dune, the sound as sand (dev_dune.h)

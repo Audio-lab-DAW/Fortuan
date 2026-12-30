@@ -175,6 +175,11 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const std::string& fx, std::function<void(bool ok, double db)> done)> added;
   std::string levelsOf() const;  // the track whose devices are in sight: the engine measures the level at each of them ("" = none)
   void setLevel(const std::string& track, const std::string& id, const LevelNow& l);
+  // the CPU of the devices in sight (core/load_feed.cpp): `of` gives each one's, loadsKey changes when others come into sight
+  void setLoads(const std::function<ui::DeviceLoad(const std::string& track, const std::string& id)>& of);
+  size_t loadsKey() const;
+  std::function<void(const std::string& track, const std::string& id, SkRect from)> openLoad;
+  std::function<void(const std::string& track, const std::string& id)> touched;  // the hand changed something in it
   CornerCard* cornerCard() const;  // the open card of a corner's numbers, or null
   // hear only what an effect changes (difference.cpp): the engine's side; at = the effect's place in the scene
   std::function<void(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool ok)> done)> difference;
@@ -286,6 +291,7 @@ class DevicesDock : public ui::View {
   std::function<void(std::function<void(const std::string& sheet)>)> loadPicture;  // Canvas: a photo from a file, as its sheet
   std::function<void(const std::string& path, std::function<void(const std::string&)> done)> soundFile;  // a sound file into the song: its id
   std::function<void(const std::string& trackId)> zones, tablesEditor;         // the Sampler's Zones, Wavetable's and Ballistic's Tables
+  std::function<void()> vocal;                                                  // the Vocal window (vocal/window.cpp)
   std::function<void(const std::string& trackId, const std::string& fxId)> rackWindow;  // a Rack's chains, devices and macros (rest/racks.cpp)
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;    // the song's own wavetables (number, name)
   void tablesChanged();  // a table has another name or shape, or a cast is being made: the instrument on show says so

@@ -6,6 +6,7 @@
 //    (its migrate folder, docs/native-migration.md section 4) and the arrangement picture saved in every .421 (preview/).
 // FileServices is owned by AppCore and registers its commands in the app frame's one command registry.
 #pragma once
+#include "files/improve.h"
 #include <atomic>
 #include <cstdio>
 #include <functional>
@@ -46,12 +47,16 @@ struct ExportSettings {
   double normPeak = 1;         // 1 = off
   bool limiter = true;
   double ceiling = -1;
-  std::string dither = "tpdf"; // tpdf | shaped | off
+  std::string dither = "tpdf"; // tpdf | shaped | strong | off
   bool mix = true;             // false = the stems alone
   bool report = true, stems = false, stemsByGroup = false;
   bool midi = false;           // the song's notes as a .mid beside the file
   std::string fileName = "{song}";
   bool flacBest = true;
+  int render = 1;              // high-quality render: the engine plays at this many times `rate`, then `filter` brings it down
+  bool cleanDevices = false;   // every device's "clean" switch on (always with render > 1): the mix stays, less aliasing
+  std::string filter = "reference";  // an id of al_hqsrc.h
+  double renderRate() const;   // the engine's rate for this export (never above 384 kHz)
   std::vector<std::string> only;  // stems of these tracks and no others; empty = every track that plays
   bool preFader = false;       // stems before the track's fader, pan and sends (after its devices)
   bool level = false;          // of these: volume, pan and VCA are put in afterwards. So a track sounds as it goes to its group or the Master
@@ -126,7 +131,8 @@ class Exporter {
   State fState = Idle;
   std::thread fWorker;
   std::atomic<bool> fWorkDone{false};
-  bool fWorkOk = false, fOk = false, fCancel = false;
+  bool fWorkOk = false, fOk = false;
+  std::atomic<bool> fCancel{false};
   std::string fWorkErr, fSummary;
   std::vector<std::string> fWritten;
 };
@@ -140,6 +146,9 @@ class FileServices {
   FileServices(Host& host, ui::Window& win, frame::AppFrame& frame, ui::ArrangeScreen* arr);
   ~FileServices();
   void openExport(bool stems, bool only = false);  // only = the stems without the mix
+  // "Upsample or add detail to a file": the window for one finished audio file ("" = asks for it)
+  void openImprove(const std::string& path = "");
+  Improver* improver() { return fImprove.get(); }  // tests
   void quickExport(bool stems);  // straight to the save dialog, with the settings the Export window has now
   // every track as it sounds, from the song's start, as WAV files in a folder of ours (Export as DAWproject). done: the files,
   // which are gone once it returns; none = it did not work, and the person knows why
@@ -156,6 +165,7 @@ class FileServices {
   std::function<bool(const std::string& track)> mayRecord;  // false: somebody else has that track (app/together), and it said so
   void exportAgain();  // the last export of this song once more, with the choices of now, under the next version number
   void saveAs(std::function<void(bool saved)> done = nullptr);
+  std::function<std::string()> exportNote;  // something the finished export should say too, "" = nothing (Vocal: lines still in the sketch voice)
   std::function<void(const std::string& path, const std::string& ext)> saveOther;  // Save As… for another program: "als", "dawproject" (rest/files_c.cpp)
   std::function<void()> onSavedAs;  // the song has a new name and place (its tab says so)
   void importAudio();
@@ -234,6 +244,9 @@ class FileServices {
   frame::AppFrame& fFrame;
   ui::ArrangeScreen* fArr;
   std::unique_ptr<Exporter> fExp;
+  std::unique_ptr<Improver> fImprove;
+  int fImproveObs = 0;
+  bool fSettingDetail = false;  // a detail preset is filling the sliders
   std::string fTracksDir;  // where renderTracks puts them, "" = none now
   enum Rec { RecOff, RecStarting, RecOn, RecStopping } fRec = RecOff;
   // ---- record.cpp

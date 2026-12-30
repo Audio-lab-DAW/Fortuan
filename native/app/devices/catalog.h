@@ -28,6 +28,7 @@ struct ParamDef {
   bool log = false, dial = true;
   bool count = false;  // whole numbers only (voices, steps ...)
   std::string tip;     // one line on what it does, for the tip (catalog.json: "t"); empty: its name says it all
+  bool apart = false;  // a knob like any other, but not on the device's card: other windows show it (catalog.json: "apart"; the Vocal's quick settings)
   std::string says() const { return tip.empty() ? label : label + ": " + tip; }
   double toNorm(double v) const;    // real value -> 0..1 (log scale where the page uses one)
   double fromNorm(double t) const;  // 0..1 -> real value
@@ -42,6 +43,7 @@ struct ChoiceDef {
   bool check = false;                                    // an on/off box instead of a list
   bool number = false;                                   // its values stand for numbers and the engine wants the number (its presets hold numbers)
   std::vector<std::pair<std::string, std::string>> opts;  // value, shown text
+  bool tick() const { return check && opts.size() != 2; }  // on or off; with two names it is a choice of these two
   bool action() const { return opts.size() == 1 && opts[0].first.size() > 1 && opts[0].first[0] == '@' && opts[0].first != "@load"; }  // a button, not a setting
   bool presets() const { return k == "ipre" || k == "kpre"; }  // the instrument's preset list, not a setting
 };
@@ -163,7 +165,7 @@ class Catalog {
   const std::vector<DeviceDef>& instruments() const { return fInst; }
   // the browser's groups in page order with their colours (offered devices only)
   struct Group { std::string name; SkColor color; std::vector<const DeviceDef*> items; };
-  std::vector<Group> groups(bool inst, bool all = false) const;  // all: also what "Shared only" hides
+  std::vector<Group> groups(bool inst, bool all = false, bool soon = false) const;  // all: also what "Shared only" hides; soon: also those the engine cannot play yet, last in their group (offered = false)
   // "Shared only" of a song several people work on (together/): groups() offers only these; null = all. UI thread
   static void setShared(std::function<bool(const DeviceDef&)> has);
   // the VST3 plug-ins found on this computer, after the app's own devices in groups() ("VST3 · EQ"), and by type through fx()

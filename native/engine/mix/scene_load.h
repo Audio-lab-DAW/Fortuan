@@ -212,7 +212,7 @@ inline void stSig(const JValue& v, std::string& o, bool skip = false) {
 // a text of an instrument that a playing one takes as a live value too (Instrument::liveText); "ppk" only names the pattern
 inline bool instTextLive(const std::string& preset, const std::string& key) { 
     return (preset == "psyb" && (key == "pat" || key == "poc" || key == "ppk")) ||
-           (preset == "etrum" && key == "way") ||
+           (preset == "etrum" && key == "way") || (preset == "thrt" && key == "vn") ||
            (preset == "canvs" && (key == "pic" || key == "len" || key == "way" || key == "rep" || key == "play" || key == "keys"));
 }
 // an instrument's entry without what reaches the playing one as live values
@@ -332,6 +332,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
         for (size_t j = 0; j < kf.ch->size() && j < kf.made->sig.size(); j++) {
             if (kf.used[j] || kf.made->sig[j] != sig || kf.ch->slot(j).type != type) continue;
             if (!opt.keep->live && (kf.dirty || !sameValue(kf.ch->slot(j).params, Chain::withDefaults(type, d["p"])))) continue;
+            if (innerListens(kf.ch->slot(j).dev->proc())) continue;   // a stand-in cannot say who inside listens to whom: made new
             kf.used[j] = 1; return (int)j;
         }
         return -1;
