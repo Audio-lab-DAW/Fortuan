@@ -175,7 +175,7 @@ std::string valuesOf(const std::vector<fm::Op>& ops) {
   std::string out;
   int more = 0;
   for (size_t i = ops.size(); i-- > 0;) {  // the newest first: a drag sets the same thing again and again
-    if (ops.size() - i > 64) { ++more; break; }
+    if (ops.size() - i > 16) break;
     const fm::Op& o = ops[i];
     std::string p;
     for (const fm::Seg& s : o.p) p += (p.empty() ? "" : ".") + (s.isIndex ? std::to_string(s.i) : fm::keyText(s.k));

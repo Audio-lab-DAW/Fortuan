@@ -42,12 +42,19 @@ std::string whatAt(Window& ui, SkPoint p) {
   int n = 0;
   for (const View* v = ui.viewAt(p); v && n < 4; v = v->parent()) {
     std::string d = v->describe();
+    if (d.empty()) d = v->tip.substr(0, v->tip.find_first_of(".\n"));
     if (const size_t dot = d.rfind('.'); dot != std::string::npos && dot && d.size() - dot >= 3 && d.size() - dot <= 6 && d.find(' ', dot) == std::string::npos) d = "(a file)";
     if (d.size() > 48) d.resize(48);
     if (!v->cmd.empty()) d += " [" + v->cmd + "]";
     if (d.empty() || (n && s.size() >= d.size() && s.compare(s.size() - d.size(), d.size(), d) == 0)) continue;
     s += (n++ ? " < " : "") + d;
   }
+  if (s.empty())
+    if (const View* v = ui.viewAt(p)) {  // the arrangement and the note editor paint their things themselves: what the help says of this one
+      SkRect r;
+      s = v->helpAt(v->toLocal(p), &r);
+      s = s.substr(0, std::min<size_t>(s.find_first_of(".\n"), 60));
+    }
   return s.empty() ? "the window" : s;
 }
 
