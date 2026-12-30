@@ -1224,7 +1224,7 @@ void testPanels(const std::string& out) {
   r.fr().shutdown();
 }
 
-// The splash is the loading screen: the loading runs in steps and the cartouche of the wall wakes while a step waits (a
+// The splash is the loading screen: the loading runs in steps and the wave draws itself while a step waits (a
 // song file being read on another thread), then the card stays a second and goes (Ilja, 23 and 24 Dec 2026).
 void testSplashLoading(const std::string& out) {
   Rig r(dirFor("splash-loading"), out);
@@ -1238,18 +1238,19 @@ void testSplashLoading(const std::string& out) {
     r.surf->peekPixels(&pm);
     return std::string((const char*)pm.addr(), pm.computeByteSize());
   };
-  // how bright the wall is beside the cartouche and in it (the window is 1280 wide or so, the card in its middle)
+  // how bright the signs above and below the logo are, and how golden the logo's end line (the card is 720 x 440, in the middle)
   auto light = [&] {
     picture();
     SkPixmap pm;
     r.surf->peekPixels(&pm);
-    double pill = 0, beside = 0;
-    for (int i = -30; i <= 30; i += 3) {
-      const SkColor p = pm.getColor(r.W / 2 - 68 + i, r.H / 2 - 71), b = pm.getColor(r.W / 2 + i, r.H / 2 - 92);
-      pill += SkColorGetG(p) / 21.0;
-      beside += SkColorGetG(b) / 21.0;
+    const int left = r.W / 2 - 360, top = r.H / 2 - 220;
+    double signs = 0, gold = 0;
+    for (int row : {38, 290}) for (int y = 0; y < 60; ++y) for (int x = 30; x < 690; ++x) signs += SkColorGetG(pm.getColor(left + x, top + row + y)) / (2.0 * 60 * 660);
+    for (int y = top + 160; y < top + 228; ++y) for (int x = r.W / 2 + 60; x < r.W / 2 + 125; ++x) {
+      const SkColor p = pm.getColor(x, y);
+      gold += SkColorGetR(p) > 200 && SkColorGetB(p) < 120;
     }
-    return std::pair<double, double>(pill, beside);
+    return std::pair<double, double>(signs, gold);
   };
   auto keep = [&](const char* name) {
     picture();
@@ -1274,8 +1275,8 @@ void testSplashLoading(const std::string& out) {
   check(r.findAny("Splash") != nullptr && !gone, "Splash: loaded, it stays for a second");
   const auto awake = light();
   keep("splash-awake");
-  check(awake.first > 225 && awake.first > asleep.first + 25 && awake.second > asleep.second + 25,
-        "Splash: the cartouche is awake by then and lights the wall (" + std::to_string((int)asleep.first) + " to " + std::to_string((int)awake.first) + ", beside it " +
+  check(awake.first > asleep.first + 8 && asleep.second == 0 && awake.second > 200,
+        "Splash: by then every sign is lit and the end line is gold (signs " + std::to_string((int)asleep.first) + " to " + std::to_string((int)awake.first) + ", gold " +
             std::to_string((int)asleep.second) + " to " + std::to_string((int)awake.second) + ")");
   r.settle(1.2);
   check(r.findAny("Splash") == nullptr && gone, "Splash: then it goes away");
@@ -1289,7 +1290,7 @@ void testStartup(const std::string& out) {
     Rig r(d, out, true);
     r.fr().prefs.set("setup.done", Json("done"));  // not the first start: no setup card
     r.settle(0.3);
-    // the splash shows first (the start-up work runs under it): Ilja's wall whose cartouche wakes (24 Dec 2026)
+    // the splash shows first (the start-up work runs under it): the blue start picture (Ilja, 28 Dec 2026)
     check(r.findAny("Splash") != nullptr && r.findAny("New project") == nullptr, "Start-up: the splash shows first");
     {
       r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
@@ -1298,9 +1299,9 @@ void testStartup(const std::string& out) {
       SkBitmap first;
       first.allocPixels(a.info());
       a.readPixels(first.pixmap());
-      int stone = 0, all = 0;
-      for (int y = r.H / 2 - 200; y < r.H / 2 + 200; y += 4) for (int x = r.W / 2 - 300; x < r.W / 2 + 300; x += 4) { const SkColor c = first.getColor(x, y); ++all; stone += SkColorGetR(c) > SkColorGetB(c) + 25; }
-      check(stone > all * 7 / 10, "Splash: the torch-lit wall is drawn (" + std::to_string(stone) + " of " + std::to_string(all) + ")");
+      int blue = 0, all = 0;
+      for (int y = r.H / 2 - 200; y < r.H / 2 + 200; y += 4) for (int x = r.W / 2 - 300; x < r.W / 2 + 300; x += 4) { const SkColor c = first.getColor(x, y); ++all; blue += SkColorGetB(c) > SkColorGetR(c) + 12; }
+      check(blue > all * 6 / 10, "Splash: the blue card is drawn (" + std::to_string(blue) + " of " + std::to_string(all) + ")");
       r.shot("splash");
       SkPixmap b;
       r.surf->peekPixels(&b);
