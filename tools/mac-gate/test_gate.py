@@ -49,6 +49,15 @@ try:
     set_(idle=5, use=N - 6); beat(); w = runner(); ok("a GitHub job gets in beside Ilja, 4 of 6 compilers run", until(lambda: len(names()) == 6) and until(lambda: beat() or running() == 4))
     set_(level=5); gate.tick({}); ok("memory low: its compilers go, the runner itself lives on to report it", w.wait(25) == 3 and until(lambda: not names(), 8)); set_(); beat()
     os.utime(gate.BEAT, (0, 0)); ok("no watchdog, no job", go(1, 1, "--wait", "0.02").wait(20) == 75)
+    real, stop, ended = gate.ai_loaded, gate.end, []; gate.ai_loaded = lambda ps: [1]; gate.end = lambda x, hard=False: ended.append(x)
+    gate.Load.look = lambda self, own: 0; gate.tree = lambda ps, x: []
+    def ai(n, **k):
+        ended.clear(); st = {}; set_(**k)
+        for _ in range(n): gate.tick(st)
+        return bool(ended)
+    ok("local AI, nobody there: a short dip passes", not ai(3, level=20)); ok("a longer one ends it", ai(4, level=20))
+    ok("really short ends it at once", ai(1, level=14)); ok("Ilja there: a dip ends it at once", ai(1, level=20, idle=1))
+    gate.ai_loaded, gate.end = real, stop
 finally:
     for p in names(): os.kill(p.pid, signal.SIGKILL)
     shutil.rmtree(T, ignore_errors=True)

@@ -344,8 +344,10 @@ def tick(state):
                 os.remove(os.path.join(HOME, f))
     # the local AI: never beside a job, and only with room for it
     here = idle() < AWAY
+    # loading the model takes memory for a moment: with nobody there it gets about 6 s, unless it is really short
+    dip = low and ai and not here and state["low"] < 4 and r["level"] >= 15 and r["pressure"] < 4 and r["disk"] >= DISK_STOP
     need = AI_BESIDE[bool(ai)] if here else 0 if ai else AI_LEVEL
-    ai_no = ("a build is running or waiting" if j or waiting else "too little memory or disk" if low else
+    ai_no = ("a build is running or waiting" if j or waiting else "too little memory or disk" if low and not dip else
              f"{r['level']} % of memory free, {need} needed" + (" while Ilja uses the Mac" if here else "") if r["level"] < need else "")
     if ai_no:
         with open(NOAI, "w") as f:
@@ -403,7 +405,7 @@ def watch():
                 log(f"watchdog: {e!r}")
             except OSError:
                 pass
-        time.sleep(1 if state.get("held") or state.get("busy") or state.get("low") else 5)
+        time.sleep(2 if state.get("low") else 1 if state.get("held") or state.get("busy") else 5)
 
 def status():
     j = job(); why = why_not(); r = reading()
