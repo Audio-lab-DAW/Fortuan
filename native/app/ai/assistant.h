@@ -97,6 +97,9 @@ class Assistant {
   std::function<size_t()> undoSteps;
   std::function<void(size_t since)> joinSteps;
   std::function<void(const std::string& skill)> answered;  // which skill did something just now
+  // One question outside the conversation, without tools (Artist Name Lab): done(answer, "") or done("", what went wrong) on the
+  // UI thread. The same AI, key, monthly stop and month total. false = it could not be sent, done was called at once.
+  bool ask(const std::string& text, std::function<void(std::string answer, std::string err)> done);
   bool undoLast();
   bool canUndo() const;                      // an answer changed the song and that is not undone yet
   double monthUsd() const { return fMonthUsd; }
@@ -116,6 +119,7 @@ class Assistant {
 
  private:
   void request();
+  HttpRequest post(const std::string& body, std::string& key) const;  // to the AI in use
   void beginChange();
   void endChange();                          // joins the answer's steps into one and marks it undoable
   void refuseTools(const Json& calls, const std::string& why);  // answers the calls without running them

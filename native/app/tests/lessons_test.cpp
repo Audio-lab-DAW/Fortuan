@@ -1,6 +1,8 @@
 // Fortuan Native: Tutorials and the ? menu (lessons/). Parts, so that they can run side by side (--only a,b; none = all):
 //   words    the texts, the commands, the ? menu, the Tutorials window, pointing
-//   course   the first four by hand and with "Do it for me", Next, the list of steps, progress, keep or take away at the end
+//   course   the first four by hand and with "Do it for me", the arrows, the list of steps, progress, keep or take away at the end
+//   flow     inside a step it goes on by itself, at the end of one it waits for the arrow; the pictures move and rest
+//   pics     every picture at five moments, on a sheet
 //   alone0 .. alone5   "Show me" then "Do it for me" on every step of every tutorial in one of six songs: shown and put back,
 //            done, as one undo step
 //   mouse    real presses where the ring and the green places are: they do the step
@@ -28,6 +30,7 @@
 #include "lessons/find.h"
 #include "lessons/guide.h"
 #include "lessons/lessons.h"
+#include "lessons/pics.h"
 #include "lessons/runner.h"
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
@@ -195,6 +198,7 @@ int main(int argc, char** argv) {
     settle(.3);
   };
   lessons::Runner* R = lessons::runner();
+  lessons::goesOn = false;  // the parts below look at every action; "flow" is about going on
 
   // "Show me" then "Do it for me" on every step, whatever the song holds: it adds the track, notes, pump or loop a step needs
   const std::string piano = R"({"id":"tp","name":"Grand","kind":"inst","vol":0.8,"inst":{"preset":"pno"},"fx":[],
@@ -275,10 +279,18 @@ int main(int argc, char** argv) {
       bool ok = ids.insert(l.id).second && C.find(l.id) && std::string(l.title).size() <= 40 && l.minutes > 0;
       for (auto& st : l.steps) {
         const lessons::Work* w = lessons::workOf(st.check);
-        ok = ok && w && w->place && std::string(st.title).size() <= 44 && std::string(st.body).size() <= 92;
-        if (!(w && w->place) || std::string(st.body).size() > 92 || std::string(st.title).size() > 44) std::printf("     %s: %zu %zu\n", st.check, std::string(st.title).size(), std::string(st.body).size());
+        ok = ok && w && w->place && lessons::hasPic(st.check) && std::string(st.title).size() <= 20 && std::string(st.body).size() <= 92;
+        if (!(w && w->place) || !lessons::hasPic(st.check) || std::string(st.body).size() > 92 || std::string(st.title).size() > 20) std::printf("     %s: %zu %zu\n", st.check, std::string(st.title).size(), std::string(st.body).size());
       }
-      check(ok, std::string(l.title) + ": its own id, short words, a place for every step");
+      int seen = 0;
+      for (auto& p : l.parts) {
+        const bool good = std::string(p.title).size() <= 22 && (ui::glyphNamed(p.icon).path || ui::glyphNamed(p.icon).body) && !p.acts.empty() && p.acts.size() <= 4 && p.from == seen && p.end == seen + (int)p.acts.size();
+        if (!good) std::printf("     %s: %s\n", l.id, p.title);
+        ok = ok && good;
+        seen = p.end;
+      }
+      ok = ok && seen == (int)l.steps.size() && l.parts.size() >= 2 && l.parts.size() <= 5;
+      check(ok, std::string(l.title) + ": its own id, few steps, short words, a place and a picture for every action");
     }
     check(lessons::all().size() == 16 && lessons::ordered().size() == 16, "sixteen tutorials, each under a goal");
     clean(lessonSong());
@@ -369,8 +381,10 @@ int main(int argc, char** argv) {
       if (byHand) byHand(); else lessons::doIt();
       settle(0.25);
       check(lessons::stepOk() && lessons::stepIndex() == i, lessons::current() + " step " + std::to_string(i + 1) + ": " + what + " (" + lessons::liveLine() + ")");
-      if (i + 1 == (int)lessons::find(lessons::current())->steps.size()) check(button("Finish") && lessons::atEnd(), "Finish ends it");
-      else check(button("Next") && lessons::stepIndex() == i + 1, "it waits, and Next goes on");
+      const lessons::LessonDef& l = *lessons::find(lessons::current());
+      if (i + 1 == (int)l.steps.size()) check(button("Finish") && lessons::atEnd(), "Finish ends it");
+      else if (l.partAt(i + 1) == l.partAt(i)) lessons::next();
+      else check(button("Next step") && lessons::stepIndex() == i + 1, "it waits, and the arrow goes on");
     };
     // ---- a rolling bass
     check(lessons::start("lm.rollingBass"), "A rolling bass starts");
@@ -397,8 +411,8 @@ int main(int argc, char** argv) {
     // ---- sidechain
     settle(0.3);
     check(lessons::stepIndex() == 0 && lessons::stepOk(), "Press Play is already done (it plays)");
-    button("Next");
-    check(lessons::stepIndex() == 1, "Next goes on");
+    lessons::next();
+    check(lessons::stepIndex() == 1, "the next action");
     doStep("a Sidechain device on the Bass");
     check(!S->tracks[1].fx.empty() && S->tracks[1].fx.back().type == "side", "the Bass has a Sidechain device");
     doStep("Depth 70 %");
@@ -443,12 +457,16 @@ int main(int argc, char** argv) {
     // ---- the list of steps, Skip, the X
     lessons::start("lm.rollingBass");
     settle(0.2);
-    if (ui::View* v = find(layer("tutorial"), "Make each note shorter than a 16th")) press(centre(v->winRect()));
-    settle(.2);
-    check(lessons::stepIndex() == 3, "a click on a step in the list goes there");
-    lessons::back();
-    check(lessons::stepIndex() == 2, "Back goes one step back");
-    settle(.2);
+    check(button("Shape bass") && lessons::partIndex() == 2 && lessons::stepIndex() == 3, "a click on a step in the list goes there (" + std::to_string(lessons::stepIndex()) + ")");
+    settle(1);
+    check(button("Change tone") && lessons::stepIndex() == 4, "a click on one of its actions goes to that");
+    settle(1);
+    check(button("Picture: Shorter notes") && lessons::stepIndex() == 3, "and a click on a picture");
+    settle(1);
+    check(button("Step before") && lessons::partIndex() == 1, "the left arrow goes one step back");
+    settle(1);
+    check(button("Next step") && lessons::partIndex() == 2, "the right one on, also when nothing is done yet");
+    settle(1);
     button("Close tutorial");
     settle(0.2);
     check(!lessons::running() && app->ui().topLayer() == nullptr, "X closes the box" + std::string(lessons::running() ? " (it runs)" : app->ui().topLayer() ? " (" + app->ui().topLayer()->describe() + ")" : ""));
@@ -490,6 +508,109 @@ int main(int argc, char** argv) {
     check(A->song()->tracks[0].fx.back().on, "closing the tutorial leaves the pump on");
     A->stop();
     lessons::quick = false;
+  }
+
+  // going on: inside a step by itself, at its end only by the arrow, never while the mouse is down
+  if (part("flow")) {
+    lessons::goesOn = true;
+    for (const char* id : {"lm.lookAround", "lm.recordVoice", "lm.sidechain", "lm.mixDrop"}) {
+      clean(lessonSong());
+      lessons::start(id);
+      settle(1);
+      const lessons::LessonDef& l = *lessons::find(id);
+      for (int p = 0; p < (int)l.parts.size(); ++p) {
+        const std::string what = std::string(id) + " step " + std::to_string(p + 1);
+        bool good = lessons::partIndex() == p;
+        for (int hop = 0; hop < 8 && !R->partDone(p) && lessons::partIndex() == p; ++hop) {
+          const int i = lessons::stepIndex();
+          if (!lessons::stepOk()) button("Do it for me");
+          double t = 0;
+          for (; t < 20 && lessons::stepIndex() == i && !R->partDone(p); t += 1 / 60.0) { frame(); hear(); }
+          good = good && (lessons::stepIndex() != i || R->partDone(p));
+        }
+        for (double t = 0; t < 4; t += 1 / 60.0) { frame(); hear(); }
+        check(good && R->partDone(p) && lessons::partIndex() == p && !lessons::atEnd(), what + ": its actions follow by themselves, then it waits (at " + std::to_string(lessons::stepIndex()) + ")");
+        shot("flow-" + std::string(id).substr(3) + "-" + std::to_string(p + 1));
+        check(button(p + 1 == (int)l.parts.size() ? "Finish" : "Next step"), what + ": the arrow");
+        settle(1);
+      }
+      check(lessons::atEnd(), std::string(id) + " comes to its end");
+      lessons::end();
+    }
+    // the mouse is down: it stays
+    clean(lessonSong());
+    lessons::start("lm.sidechain");
+    settle(1);
+    A->togglePlay();
+    PointerEvent e{PointerEvent::Down, 300, 300};
+    ui::View* own = find(layer("tutorial"), "Close tutorial");
+    const SkPoint at = centre(own->winRect());
+    e.x = at.x(); e.y = at.y();
+    e.clicks = 1;
+    app->pointer({PointerEvent::Move, at.x(), at.y()});
+    app->pointer(e);
+    settle(2.5);
+    check(lessons::stepOk() && lessons::stepIndex() == 0, "it does not go on while the mouse is down");
+    e.kind = PointerEvent::Up;
+    e.x = 700; e.y = 20;
+    app->pointer(e);
+    settle(1.5);
+    check(lessons::stepIndex() == 1, "and goes on when it is up");
+    // one that is done, looked at again, stays
+    check(button("Picture: Play") && lessons::stepIndex() == 0, "a click on what is done shows it again");
+    settle(3);
+    check(lessons::stepIndex() == 0, "and it stays there");
+    A->stop();
+    lessons::end();
+    // saved by an earlier version, when a tutorial had more steps or fewer
+    app->frame().prefs.set("lessons.progress", frame::Json("{\"lm.lookAround\":5,\"lm.rollingBass\":4,\"lm.sidechain\":\"done\",\"lm.levels\":9}"));
+    check(lessons::resumeAt("lm.rollingBass") == 3 && lessons::resumeAt("lm.sidechain") == 0 && lessons::doneCount() == 1, "progress goes on at the first action of its step, and done stays done");
+    for (auto& l : lessons::all()) { const int k = lessons::resumeAt(l.id); if (k < 0 || k >= (int)l.steps.size() || l.parts[(size_t)l.partAt(k)].from != k) check(false, std::string(l.id) + " goes on at the start of a step"); }
+    app->frame().prefs.set("lessons.progress", frame::Json("{}"));
+    // the picture moves twice, then nothing asks for another frame
+    clean(lessonSong());
+    lessons::start("lm.rollingBass");
+    settle(3);
+    auto painted = [&](double secs) { const auto a = app->ui().stats(); settle(secs); const auto b = app->ui().stats(); return std::pair<int, int>{(int)((b.framesDrawn - b.framesBlitOnly) - (a.framesDrawn - a.framesBlitOnly)), (int)(b.layouts - a.layouts)}; };
+    const auto moves = painted(1);
+    settle(6);
+    const auto rests = painted(2);
+    check(moves.first > 40 && moves.second < 4 && rests.first < 4 && rests.second < 3, "the picture moves (" + std::to_string(moves.first) + " pictures and " + std::to_string(moves.second) + " layouts a second), then all rests (" + std::to_string(rests.first) + " and " + std::to_string(rests.second) + " in two)");
+    lessons::end();
+    lessons::goesOn = false;
+  }
+
+  if (part("pics")) {
+    std::vector<std::pair<std::string, std::string>> L;
+    std::set<std::string> had;
+    for (auto& l : lessons::all()) for (auto& st : l.steps) if (had.insert(st.check).second) L.push_back({st.check, st.title});
+    const float k = 1.6f, w = lessons::kPicW * k + 8, h = lessons::kPicH * k + 22;
+    const int per = 12;
+    for (size_t from = 0; from < L.size(); from += per) {
+      auto sheet = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)(5 * w), (int)(per * h)));
+      SkCanvas* c = sheet->getCanvas();
+      const ui::Theme& th = app->ui().theme();
+      const ui::Ctx x{th.screen ? *th.screen : th, app->ui().text(), 0};
+      c->clear(x.th.bg);
+      for (size_t i = from; i < std::min(L.size(), from + per); ++i)
+        for (int q = 0; q < 5; ++q) {
+          c->save();
+          c->translate(q * w + 4, (float)(i - from) * h + 18);
+          SkPaint g; g.setColor(x.th.well);
+          c->drawRect(SkRect::MakeWH(lessons::kPicW * k, lessons::kPicH * k), g);
+          SkPaint ink; ink.setColor(x.th.ink);
+          if (!q) c->drawString((L[i].first + " · " + L[i].second).c_str(), 0, -5, x.text.inter(500, 12), ink);
+          c->clipRect(SkRect::MakeWH(lessons::kPicW * k, lessons::kPicH * k));
+          c->scale(k, k);
+          lessons::drawPic(c, x, L[i].first, std::vector<double>{.12, .36, .52, .7, lessons::kPicRest}[(size_t)q], k);
+          c->restore();
+        }
+      SkPixmap pm;
+      sheet->peekPixels(&pm);
+      SkFILEWStream f((out + "/pics-" + std::to_string(from / per) + ".png").c_str());
+      SkPngEncoder::Encode(&f, pm, {});
+    }
+    check(L.size() > 60, std::to_string(L.size()) + " pictures");
   }
 
   for (size_t k = 0; k < cases.size(); ++k)

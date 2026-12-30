@@ -164,7 +164,6 @@ public:
             {"ring", "Photon ring", "dB", -12, 12, 0, false}, {"orbits", "Orbits", "", 0, 6, 0, false}, {"pgap", "Gap", "ms", 5, 250, 40, false},
             {"pfade", "Fade", "dB", 3, 30, 12, false}, {"glow", "Glow", "%", 0, 100, 0, false},
             {"hawk", "Hawking", "dB", -90, 0, -90, false}, {"htemp", "Temperature", "%", 0, 100, 50, false}, {"hdel", "Delay", "ms", 0, 2000, 0, false},
-            {"hout", "Own output", "", 0, 1, 0, false},
             {"cap", "Capture", "%", 0, 100, 0, false}, {"oper", "Period", "ms", 20, 2000, 250, false}, {"odec", "Decay", "", 1, 24, 6, false},
             {"insp", "Inspiral", "%", 0, 100, 0, false},
             {"sp", "Space", "%", 0, 100, 0, false}, {"curve", "Curve", "%", -100, 100, 50, false}, {"exp", "Expansion", "%", 0, 100, 60, false},

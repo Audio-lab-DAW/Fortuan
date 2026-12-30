@@ -37,6 +37,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Stems by Group… `export.groupStems`
   - MIDI (Ctrl+Shift+E) `project.exportMidi`
   - Selected Track as a MIDI File `track.exportMidi`
+  - Ableton Live Set… `file.exportAbleton`
   - DAWproject (Bitwig, Studio One, Cubase)… `file.exportDawproject`
   - Mix into Film… `video.export`
   - Send Bundle and Notes per Bar `file.bundle`
@@ -206,9 +207,14 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Synapse `fx.snps.add`
   - Tide `fx.tide.add`
   - Abacus `fx.abac.add`
+  - Catch `fx.catch.add`
   - Colibri `fx.colib.add`
   - Bad Signal `fx.bsig.add`
   - Punch Card `fx.pcard.add`
+  - Move `fx.move.add`
+  - Distort `fx.heat.add`
+  - Widen `fx.widen.add`
+  - Chop `fx.chop.add`
   - Ceiba `fx.ceiba.add`
   - Crystal Forest `fx.obsid.add`
   - Serpent `fx.serp.add`

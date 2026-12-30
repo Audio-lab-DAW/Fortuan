@@ -9,6 +9,7 @@
 #include "../engine/jobs/aj_pitch.h"
 #include "ai/studio.h"
 #include "frame/frame.h"
+#include "singer/singer_files.h"
 #include "song/song.h"
 #include "edits.h"
 
@@ -141,6 +142,7 @@ void AiServices::registerCommands() {
   add("audio.splitStems", "Split into stems…", "Edit", "stems demucs roformer vocals drums bass karaoke separate", [this] { openSplit(); });
   add("audio.voiceAi", "AI voices: sing with another voice…", "Edit", "voice ai openvoice singer timbre convert clone", [this] { openVoices(); });
   add("smp.panel", "Sample browser: listen, find similar, fits this song…", "View", "samples similar fits key tempo library", [this] { openSamples(); });
+  add("inst.vocal.singer", "Real singer for Vocal (download)…", "View", "vocal voice soulx sing lyrics realistic network", [this] { singer::openDownload(*this, "soulx"); });
   add("inst.cortex.models", "Cortex models (download real instruments)…", "View", "cortex models nsynth strings brass", [this] { openCortex(); });
   auto addDev = [this](const std::string& type, bool newTrack) {
     const int t = bridge.selectedTrack ? bridge.selectedTrack() : -1;

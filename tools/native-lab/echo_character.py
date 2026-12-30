@@ -32,7 +32,22 @@ DIALS = {
 OPTIONS = {('etape', 'mach'): ['Oil', 'Ensemble', 'Drum', 'Portable', 'Phone', 'Radio', 'Press', 'Burnt', 'Rack'], ('etape', 'wtype'): ['Press', 'Burn', 'Bits']}
 CHOICES = {'etape': [{'chk': False, 'k': 'leanw', 'l': 'Lean moves', 'o': [['each', 'Each further'], ['row', 'All alike']]}]}   # the first is what songs before it have
 DESC = {'etape': 'Tape and analogue echo: sixteen machines, five ways of working, one of them with eight heads on one loop.'}
-GOOD = {}   # type: [(id, name, what differs from a new device)]
+GOOD = {   # type: [(id, name, what differs from a new device)]; Ilja's marks of 27 to 29 Dec 2026
+    'etape': [
+        ('c-walkman', 'Machines|A walkman answers', dict(mach='Portable', mode='Bounce', sync='dotted', note='1/8', noteR='1/16', rep=50, lowc=200, highc=9000, warm=45, spread=90, drag=45, blend=50)),
+        ('c-burnt', 'Machines|Burnt amp, laid back', dict(mach='Burnt', sync='note', note='1/4', swing=45, rep=48, lean=25, lowc=260, highc=5000, warm=70, spread=80, blend=47, leanw='row')),
+        ('c-pedal', 'Machines|Chorus pedal on the offbeat', dict(mach='Ensemble', sync='dotted', note='1/8', rep=42, lowc=260, highc=8000, warm=35, spread=130, blend=33)),
+        ('c-bloom', 'Colour|Only the middle stays', dict(mach='Reel', mode='Bounce', sync='note', note='1/8', noteR='1/4', rep=68, lowc=180, highc=12000, warm=30, el=-5, em=2, eh=-5, cfl=350, cfm=900, cfh=2600, spread=100, blend=42)),
+        ('c-sink', 'Colour|Sinking under water', dict(mach='Reel', sync='triplet', note='1/2', rep=62, lowc=240, highc=12000, warm=35, el=1, em=0, eh=-6, cfh=1800, drag=45, spread=110, blend=39)),
+    ],
+    'delay': [
+        ('g-sway-dark', 'Groove|Swaying answer, dark', dict(time=.25, feedback=58, mix=51, lowcut=60, highcut=2800, blo=160, bhi=900, blv=6, swing=60, sync='1/8 dotted', ping=True, part='band')),
+        ('g-sway-triplet', 'Groove|Swaying answer in triplets', dict(time=.25, feedback=58, mix=50, lowcut=20, highcut=20000, blo=320, bhi=2200, blv=6, swing=0, sync='1/4 triplet', ping=True, part='band')),
+    ],
+    'tdelay': [
+        ('g-push', 'Groove|Tape that pushes', dict(sync='1/4 triplet', feedback=27, lean=-25, lowcut=260, highcut=5000, drive=15, tape=40, wow=35, width=80, mix=32)),
+    ],
+}
 
 
 def main():
@@ -60,7 +75,7 @@ def main():
         have = {p['id'] for p in d['presets']}
         for i, name, v in GOOD.get(t, []):
             if i not in have:
-                d['presets'].append({'id': i, 'name': name, 'v': {**{q['k']: q['s'][2] for q in d['p']}, **{q['k']: q['o'][0][0] for q in CHOICES.get(t, [])}, **v}})
+                d['presets'].append({'id': i, 'name': name, 'v': {**{q['k']: q['s'][2] for q in d['p']}, **{q['k']: q.get('def', q['o'][0][0] if q['o'] else False) for q in d['sel'] if q['k'] != 'empty'}, **v}})
     out = json.dumps(cat, separators=(',', ':'), ensure_ascii=False)
     print('nothing to change' if out == text else 'would change it' if check else 'changed')
     if out != text and not check:

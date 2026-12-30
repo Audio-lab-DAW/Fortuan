@@ -20,8 +20,7 @@ P = [
     dial('wrm', 'Warmth', 0, 100, 50, '%', 'Low overtones for the body, never for the snaps'),
     dial('bdy', 'Body', 0, 100, 50, '%', 'How far quiet parts of the body are lifted'),
     dial('rls', 'Release', -100, 100, 0, '', 'How soon it lets go: below 0 faster, above 0 slower'),
-    dial('lnk', 'Link hits', 0, 100, 50, '%', 'How much left and right move together on hits'),
-    dial('lnb', 'Link body', 0, 100, 100, '%', 'How much left and right move together on the rest'),
+    dial('lnk', 'Stereo link', 0, 100, 50, '%', 'How much left and right move together'),
     dial('ease', 'Turn down', -24, 0, 0, 'dB', 'Pushes a part of the song less: automate it'),
 ]
 
@@ -44,7 +43,7 @@ SEL = [
 ]
 
 BASE = {'an': 'post', 'auto': False, 'gs': 100, 'lin': False, 'gain': 0, 'ceil': -1, 'sty': 1, 'smo': 50, 'snp': 50, 'wrm': 50, 'bdy': 50, 'rls': 0,
-        'lnk': 50, 'lnb': 100, 'ease': 0, 'alg': 'own', 'aus': True, 'tp': True, 'sub': False, 'live': False, 'lvl': True, 'tips': True, 'pks': True}
+        'lnk': 50, 'ease': 0, 'alg': 'own', 'aus': True, 'tp': True, 'sub': False, 'live': False, 'lvl': True, 'tips': True, 'pks': True}
 
 
 def preset(i, name, **v):

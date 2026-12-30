@@ -36,7 +36,7 @@ void check(bool ok, const std::string& what) {
   if (!ok) ++gFails;
 }
 struct TestHost : Host {
-  std::string dir, clip;
+  std::string dir, clip, page;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
   void requestFrame() override {}
   void setClipboardText(const std::string& s) override { clip = s; }
@@ -50,6 +50,7 @@ struct TestHost : Host {
   std::string backendName() override { return "CPU raster"; }
   std::string systemName() override { return "macOS 15.2"; }
   double displayHz() override { return 60; }
+  bool openUrl(const std::string& u) override { page = u; return true; }
 };
 
 // the server: what it was asked, and whether it is there
@@ -147,6 +148,8 @@ int main(int argc, char** argv) {
   if (!win()) return 1;
   check(win()->winRect().right() <= W && win()->winRect().left() >= 0 && win()->winRect().top() > b->winRect().bottom(), "it stands under its button");
   shot("open");
+  click(named("Wish list"));
+  check(host.page == feedback::server + "/wishes" && U.focused() && U.focused()->typing(), "Wish list opens the public list in the browser, the field keeps the keys");
   check(asked().empty(), "nothing goes out by opening it");
   const size_t steps = A->song()->history().undoSteps().size();
   TextArea* T = field();
@@ -233,6 +236,9 @@ int main(int argc, char** argv) {
   check(until([&] { return named("Thank you. It arrived.") != nullptr && asked().size() == 4; }), "Send: thank you");
   settle(0.3);
   shot("thanks");
+  host.page.clear();
+  click(named("Wish list"));
+  check(host.page == feedback::server + "/wishes", "and from the thank-you too");
   {
     const auto j = body(2);
     check(asked()[2].method == "POST" && asked()[2].url == feedback::server + "/api/answers", "it goes to the feedback page's server");
@@ -468,6 +474,44 @@ int main(int argc, char** argv) {
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
   settle(0.2);
   check(asked().size() == n && !fs::exists(unsent) && !prefs.flag("crash.send") && gone == 1, "without the tick nothing is sent, and it stays off");
+  // ---- sound gaps and slow pictures: one question, and nothing goes by itself
+  {
+    auto later = [&] { settle(0.3); now += 1.2; app->draw(surf->getCanvas(), W * 2, H * 2, 2, now, true); feedback::troubleFrame(*app, 1); settle(0.3); };  // (an idle window draws nothing)
+    auto slow = [&](int n) { for (int i = 0; i < n; ++i) feedback::troubleFrame(*app, 80); later(); };
+    auto any = [&](const std::string& n) -> View* { for (View* l : U.layers()) if (View* v = findIn(l, [&](View* x) { return x->describe() == n; })) return v; return nullptr; };
+    auto asks = [&] { return any("Never"); };
+    feedback::installTrouble(*app);
+    later();
+    n = asked().size();
+    slow(20);
+    check(!asks(), "a few slow pictures are no trouble");
+    slow(80);
+    check(asks() && asked().size() == n, "many: it asks, and nothing was sent");
+    shot("trouble-ask");
+    click(any("Show"));
+    settle(0.4);
+    View* tw = layer("Performance report");
+    check(tw != nullptr, "all that would be sent can be read");
+    shot("trouble-window");
+    if (tw) click(findIn(tw, [](View* v) { return v->describe() == "Send"; }));
+    check(until([&] { return asked().size() > n; }) && body(n).get("kind") == "slow" && body(n).get("what").find(" slow pictures in 1 min") != std::string::npos, "Send sends it: " + (asked().size() > n ? body(n).get("what") : ""));
+    settle(0.5);
+    feedback::installTrouble(*app);
+    later();
+    n = asked().size();
+    slow(80);
+    check(!asks() && asked().size() == n, "not a second time on the same day");
+    prefs.set("trouble.reports", frame::Json(std::string("always")));
+    feedback::installTrouble(*app);
+    later();
+    slow(80);
+    check(until([&] { return asked().size() > n; }), "Always: it goes, and says so");
+    settle(0.5);
+    shot("trouble-sent");
+    std::vector<std::string> sent = {"aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"};
+    const auto said = feedback::fixedFor("# x\naaaaaaaaaaaa 1.872 closing the Mixer\r\nbbbbbbbbbbbb 1.872 closing the Mixer\nnothing\n", sent);
+    check(said == std::vector<std::string>{"Fixed in 1.872: closing the Mixer"} && sent == std::vector<std::string>{"cccccccccccc"}, "a repaired crash is said once to who reported it");
+  }
   prefs.set("look.theme", frame::Json(std::string("light")));
   click(b);
   settle(0.5);

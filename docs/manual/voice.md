@@ -11,6 +11,8 @@ Voice is an all-in-one vocal workshop for singing and speech. It combines **live
 - Drag the start of the bold line for **Pitch**, its end towards the note for **Correct**, the point after the second note starts for **Speed**. Click a note's name to make it the key, the two words at the top for the character and the scale.
 - **Throat** is how loud a vowel is over its frequencies: thin before, bold after. Drag its peak for **Formant**, the ring for the spread between the voices.
 - **Stage** shows where every voice stands: left and right, the later ones further back. Drag the outer voice sideways for the width and up for how late they come, the number for how many, the ring for the **Doubler**.
+- **One note**: everything is sung on the one **Note** beside it, like a robot. Pitch still moves it, and the choir builds its chords on that note.
+- **Size**: with **Natural** the voice keeps its own size when the pitch moves. With **Tape speed** it grows and shrinks with the pitch, like a tape that runs slower or faster. (This was **Keep formant**, on and off.)
 - The rest of this guide was written for the old web app. Recording, note editing on the picture and AI voice are not in the native app's Voice.
 
 ## The idea in one minute

@@ -8,7 +8,9 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -45,6 +47,65 @@ struct MidiNoteMove {
   double v = 0;
 };
 
+// A key that the MIDI system's own thread already sounded on these tracks: the app's thread records it and shows it, and
+// does not sound it a second time there.
+struct MidiSounded {
+  bool on = false;
+  int pitch = 0;
+  std::vector<std::string> tracks;
+};
+inline const MidiSounded*& midiSounded() { static const MidiSounded* s = nullptr; return s; }  // app's thread
+struct MidiSoundedBy {  // for one message
+  explicit MidiSoundedBy(const MidiSounded* s) { midiSounded() = s; }
+  ~MidiSoundedBy() { midiSounded() = nullptr; }
+};
+
+// The direct way of a keyboard's notes to the engine, with nothing of the app's thread in it. That thread says which port
+// plays which tracks (route); the MIDI thread plays (play). A key that went down this way comes up this way, on the same
+// tracks, whatever changed in between.
+class DirectNotes {
+ public:
+  using Sink = std::function<void(const std::string& track, bool on, int pitch, float vel)>;
+  using Routes = std::map<std::string, std::vector<std::string>>;  // input port id -> engine track ids
+  void route(Routes r, Sink sink) {
+    std::lock_guard<std::mutex> g(fM);
+    fRoutes = std::move(r);
+    fSink = std::move(sink);
+  }
+  // one whole message; fine: its MIDI 2.0 value. Null: not a key that goes this way
+  std::shared_ptr<const MidiSounded> play(const std::string& port, const uint8_t* b, size_t n, MidiFine fine = {}) {
+    if (n != 3 || ((b[0] & 0xF0) != 0x90 && (b[0] & 0xF0) != 0x80)) return nullptr;
+    const bool on = (b[0] & 0xF0) == 0x90 && b[2] > 0;
+    const Key key{port, (b[0] & 15) << 8 | b[1]};
+    std::lock_guard<std::mutex> g(fM);
+    if (!fSink) return nullptr;
+    auto said = std::make_shared<MidiSounded>(MidiSounded{on, b[1], {}});
+    const auto held = fHeld.find(key);
+    if (!on) {
+      if (held == fHeld.end()) return nullptr;
+      said->tracks = std::move(held->second);
+      fHeld.erase(held);
+    } else {
+      const auto r = fRoutes.find(port);
+      if (r == fRoutes.end() || r->second.empty()) return nullptr;
+      said->tracks = r->second;
+      if (held != fHeld.end() && held->second != said->tracks)  // struck again after the tracks changed: the old ones let go
+        for (auto& t : held->second) fSink(t, false, b[1], 0);
+      fHeld[key] = said->tracks;
+    }
+    const float v = !on ? 0.f : fine.on ? (float)fine.v : b[2] / 127.f;
+    for (auto& t : said->tracks) fSink(t, on, b[1], v);
+    return said;
+  }
+
+ private:
+  using Key = std::pair<std::string, int>;  // port, channel and note
+  std::mutex fM;  // held for a lookup and the engine's queue, never while the app does anything else
+  Routes fRoutes;
+  Sink fSink;
+  std::map<Key, std::vector<std::string>> fHeld;
+};
+
 struct MidiPort {
   std::string id;        // stable while plugged in ("in:<uid>" / "out:<uid>")
   std::string name;      // "Ableton Push Live Port"
@@ -56,6 +117,7 @@ struct MidiPort {
 class MidiSystem {
  public:
   virtual ~MidiSystem() = default;
+  const std::shared_ptr<DirectNotes> direct = std::make_shared<DirectNotes>();  // shared: a MIDI thread may outlive this
   void deliver(const std::string& inId, const struct MidiIn& m, int64_t at);  // for the backends, UI thread: to the callback it belongs to (ctl/ump.h)
   virtual std::string name() const = 0;  // "Core MIDI", "Windows MIDI", "virtual"
   virtual std::string error() const { return {}; }  // why MIDI could not start ("" = running)

@@ -216,6 +216,7 @@ fm::Tx Song::tx(const char* label, bool live) {
 bool Song::done(fm::Tx& t, bool live) {
   shareWarp(t);    // clips warped together, repeats (song/warp_group.cpp)
   shareLinked(t);  // linked clips follow (song/links.cpp)
+  leadTempo(t);    // a clip leads the song tempo (song/warp_edits.cpp)
   bool ok = t.commit();
   if (live) fLive = true;
   return ok;

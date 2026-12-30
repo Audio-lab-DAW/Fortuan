@@ -76,11 +76,11 @@ static std::string costsJson(uint32_t buffer) {
     return o + "]";
 }
 static std::string statusJson() {
-    DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo();
+    DeviceInfo d = outInfo();
     uint64_t cb = E.stream.callbacks.load();
     double vol = -1; getVolume(E.dev, vol); bool mute = false; getMute(E.dev, mute);
     std::string ch; bool chDef; { std::lock_guard<std::mutex> g(E.chLock); ch = E.chosenUid; chDef = E.chosenDefault; }   // task NB N0
-    std::string s = std::string("\"open\":") + tf(E.isOpen.load()) + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) +
+    std::string s = std::string("\"open\":") + tf(E.isOpen.load()) + "," + upJson() + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) +
         ",\"chosenUid\":" + jstr(ch) + ",\"followsDefault\":" + tf(chDef) + ",\"onChosen\":" + tf(E.isOpen.load() && (chDef || ch == d.uid)) + ",\"strictRefusals\":" + std::to_string(E.strictRefusals.load()) + ",\"waitingForChosen\":" + tf([] { std::lock_guard<std::mutex> g(E.pendLock); return E.pending; }()) + ",\"openedAfterWaiting\":" + std::to_string(E.pendOpened.load()) + ",\"defaultUid\":" + jstr(deviceInfo(defaultOutputDevice()).uid) + ",\"rate\":" + jnum(d.rate) + ",\"buffer\":" + std::to_string(d.buffer) +
         ",\"exclusive\":" + tf(d.hogPid == (int)getpid()) + ",\"exclusiveOwner\":" + std::to_string(d.hogPid) + ",\"onTheWire\":" + jstr(d.physicalFormat) + ",\"handedToUs\":" + jstr(E.stream.formatText) +
         ",\"deepestIntegerBits\":" + std::to_string(E.deepBits.load()) + ",\"keepsDeepest\":" + tf(E.wantDeepest.load()) +

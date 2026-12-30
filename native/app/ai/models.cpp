@@ -153,29 +153,53 @@ bool ModelStore::fetch(const ModelFile& f, const Progress& prog, const std::atom
   std::error_code ec;
   const fs::path dir = P(fRoot) / P(f.id);
   fs::create_directories(dir, ec);
-  const std::string dl = U8(dir / P(f.member.empty() ? f.file : f.file + ".download"));
+  // a file that still has to be checked or unpacked arrives beside its name, so installed() never sees it half done
+  const std::string dl = U8(dir / P(f.member.empty() && f.sha256.empty() ? f.file : f.file + ".download"));
+  auto drop = [&] {  // nothing of a stopped, broken or wrong download stays
+    std::error_code e;
+    fs::remove(P(dl), e);
+    fs::remove(P(dl + ".part"), e);
+    fs::remove(P(pathOf(f) + ".part"), e);
+  };
+  drop();  // what a killed app left
+  if (f.mb >= 50) {  // a big one: is there room? (an archive needs room for what is inside it too)
+    const double need = f.mb * (f.member.empty() ? 1 : 3) + 100;
+    const auto sp = fs::space(dir, ec);
+    if (!ec && sp.available != static_cast<std::uintmax_t>(-1) && sp.available / 1048576.0 < need) {
+      err = "not enough disk space: " + std::to_string((long long)(need + .5)) + " MB needed";
+      return false;
+    }
+  }
   HttpResponse r = fHttp->download(f.url, dl, [&](int64_t got, int64_t total) {
     if (prog) prog(total > 0 ? (double)got / total : 0, got / 1048576.0);
-  });
-  if (cancel) { fs::remove(P(dl), ec); err = "stopped"; return false; }
+  }, &cancel);
+  if (cancel) { drop(); err = "stopped"; return false; }
   if (r.status / 100 != 2) {
-    fs::remove(P(dl), ec);
+    drop();
     err = r.status ? "the server answered " + std::to_string(r.status) : (r.err.empty() ? "you seem to be offline" : r.err);
     return false;
   }
-  if (!f.sha256.empty() && sha256File(dl) != f.sha256) {
-    fs::remove(P(dl), ec);
-    err = f.file + " did not match its checksum, so it was not used";
-    return false;
+  if (!f.sha256.empty()) {
+    if (prog) prog(1, f.mb);  // all here: what follows is the check
+    const std::string got = sha256File(dl, &cancel);
+    if (cancel) { drop(); err = "stopped"; return false; }
+    if (got != f.sha256) {
+      drop();
+      err = f.file + " did not match its checksum, so it was not used";
+      return false;
+    }
   }
   if (!f.member.empty()) {
     std::string arc = readAll(dl), one;
     fs::remove(P(dl), ec);
     if (!extractMember(arc, f.member, one, err)) return false;
     const std::string part = pathOf(f) + ".part";
-    if (!writeAll(part, one)) { err = "could not write " + part; return false; }
+    if (!writeAll(part, one)) { drop(); err = "could not write " + part; return false; }
     fs::rename(P(part), P(pathOf(f)), ec);
-    if (ec) { err = ec.message(); return false; }
+    if (ec) { drop(); err = ec.message(); return false; }
+  } else if (dl != pathOf(f)) {
+    fs::rename(P(dl), P(pathOf(f)), ec);
+    if (ec) { drop(); err = ec.message(); return false; }
   }
   if (prog) prog(1, f.mb);
   return installed(f);

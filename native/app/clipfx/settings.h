@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "song/tempo.h"
+#include "song/warp_how.h"
 #include "value.h"
 #include "../../dsp/al_fade.h"
 
@@ -33,7 +34,9 @@ struct SliceSet {
   double amt = 0;
 };
 struct WarpSet { bool on = false; std::string mode = "beats", q;  // as the clip has them (engine/jobs/aj_stretch.h)
-  std::vector<std::pair<double, double>> pts; };  // (seconds, beats)
+  std::vector<std::pair<double, double>> pts;          // (seconds, beats)
+  std::vector<std::pair<double, std::string>> kinds;  // pieces with a kind of their own
+  song::WarpHow how; };
 
 struct ClipJob {
   std::string clipId, buf, name;
@@ -43,6 +46,7 @@ struct ClipJob {
   double st = 0, ct = 0, fm = 0;
   bool rev = false, pol = false, mono = false, swap = false;
   std::vector<GainPt> gl;
+  song::PitchLine pl;  // the pitch line: beats of the clip's audio, semitones
   std::vector<FxSpec> fx;
   double tail = 0, ring = 0;
   SliceSet sl;

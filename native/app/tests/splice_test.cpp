@@ -319,7 +319,7 @@ struct FakeSplice : ai::Http {
     } else a.status = 404;
     return a;
   }
-  ai::HttpResponse download(const std::string& url, const std::string& path, const std::function<void(int64_t, int64_t)>&) override {
+  ai::HttpResponse download(const std::string& url, const std::string& path, const std::function<void(int64_t, int64_t)>&, const std::atomic<bool>*) override {
     std::lock_guard<std::mutex> l(gS.m);
     ai::HttpResponse a;
     ++gS.fetched;

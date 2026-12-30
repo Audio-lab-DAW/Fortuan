@@ -13,6 +13,7 @@
 #include "core/app_core.h"
 #include "core/set_list.h"
 #include "core/templates.h"
+#include "together/together.h"
 #include "devices/dock.h"
 #include "files/audio.h"
 #include "json.h"
@@ -56,6 +57,10 @@ void AppCore::showTabs() {
     if (fCloud && fCloud->on() && !path.empty()) {
       v.back().cloud = (int)fCloud->sign(path);
       v.back().cloudText = fCloud->signText(path);
+    }
+    if (fTogether && (int)i == fTab && !fNoSong && fTogether->on()) {
+      v.back().mates = (int)fTogether->sign();
+      v.back().matesText = fTogether->signText();
     }
   }
   fArr->setTabs(v, fTab);
@@ -254,6 +259,7 @@ bool AppCore::closeTab(int i, Close how) {
   const std::string name = s ? s->name : fTabs[i].name;
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;
   if (i == fTab && fFiles2 && fFiles2->recording()) { fUi.notify("Stop recording first (F9)", 2); return false; }
+  if (i == fTab && how == Close::Ask && togetherHolds([this, uid = fTabs[i].uid] { closeTab(tabAt(uid)); })) return false;
   if (dirty && how == Close::Ask && asksToSave()) {
     const int uid = fTabs[i].uid;
     askSave({uid}, [this, uid](bool) { closeTab(tabAt(uid), Close::Keep); });
@@ -492,6 +498,7 @@ void AppCore::tabMenu(int i, float x, float y) {
                                  {"Save a copy with all samples…", on([this] { saveACopy(); })},
                                  {"Find missing samples…", on([this] { findMissing(); })},
                                  {"Cloud…", run("cloud.open")},
+                                 {"Work together…", run("together.open")},
                                  open,
                                  {"-"},
                                  {"Rename…", [this, i] { renameTab(i); }},
@@ -515,6 +522,7 @@ void AppCore::tabMenu(int i, float x, float y) {
       {"Save project to templates…", "keep this setup to start new projects from; it shows under Templates"},
       {"Open a backup…", "an earlier save of this song"},
       {"Cloud…", "this song on your other computers, without an account"},
+      {"Work together…", "with others, in a folder you share"},
       {"Song info…", "title, artist, key, tags, notes and a cover picture"},
       {"Check file…", "read every part of the song file and check it"},
       {"Collect all samples", "everything inside the song file, so it can be sent"},
@@ -532,6 +540,7 @@ void AppCore::wireTabs() {
     else if (a == A::Close) closeTab(i);
     else if (a == A::Rename) renameTab(i);
     else if (a == A::Cloud) fFrame->cmds.run("cloud.open");
+    else if (a == A::Mates) { if (fTogether) fTogether->openOrTake(); }
     else if (a == A::Menu) tabMenu(i, at.x(), at.y());
     else if (a == A::Move) moveTab(i, to);
   };

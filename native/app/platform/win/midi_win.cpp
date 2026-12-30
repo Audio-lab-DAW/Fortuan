@@ -165,8 +165,9 @@ class WinMidi : public MidiSystem {
   }
   void queue(const std::string& id, std::vector<uint8_t> b) {
     {
+      auto said = direct->play(id, b.data(), b.size());  // first: the sound, then the app
       std::lock_guard<std::mutex> g(fQm);
-      fQ.push_back({id, std::move(b), midiNowNs()});
+      fQ.push_back({id, std::move(b), midiNowNs(), std::move(said)});
     }
     PostMessageW(fWnd, kDrain, 0, 0);
   }
@@ -176,9 +177,10 @@ class WinMidi : public MidiSystem {
       std::lock_guard<std::mutex> g(fQm);
       q.swap(fQ);
     }
-    for (auto& [id, b, at] : q) {
+    for (auto& [id, b, at, said] : q) {
       if (!fIn.count(id)) continue;
       MidiEventTime when(at);
+      MidiSoundedBy sounded(said.get());
       if (isSyncMessage(b.data(), b.size())) {
         if (onSync) onSync(id, b.data(), b.size());
       } else if (onMessage) {
@@ -223,7 +225,7 @@ class WinMidi : public MidiSystem {
   std::map<std::string, HMIDIOUT> fOut;
   std::mutex fOutM;
   std::mutex fQm;
-  struct Msg { std::string id; std::vector<uint8_t> b; int64_t at; };
+  struct Msg { std::string id; std::vector<uint8_t> b; int64_t at; std::shared_ptr<const MidiSounded> said; };
   std::vector<Msg> fQ;
 };
 

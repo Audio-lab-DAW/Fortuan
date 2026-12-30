@@ -56,8 +56,7 @@ BarMover::BarMover(ArrangeScreen* s) : fS(s) {
 
 // at every layout, after the bars got their places
 void BarMover::fitTo(SkSize s) {
-  width(s.width());
-  height(s.height());
+  if (s != fFit) { fFit = s; width(s.width()).height(s.height()); }  // said again in every layout, the window would draw for ever
   if (!fRead || fDrag) return;
   const SkRect was[2] = {fStrip[0].r, fStrip[1].r};
   strips();

@@ -55,6 +55,12 @@ std::string kickBassVerdict(double kickHz, double bassHz, double* fixSemis);
 // ---- part C (files_c.cpp, dawproject.h)
 // a project of another app (imports/): a new song made from it, then a window that says how close each part came
 bool openOtherApp(AppCore& app, const std::string& path);
+void showLeftOut(AppCore& app, const std::string& title, const std::vector<std::string>& left);  // nothing when there is nothing
+// ---- live_set.cpp: the song as an Ableton Live Set, with its sounds in a folder beside it. A file that is there already is
+// never written over: the next free name is taken, and said
+void exportLive(AppCore& app);                           // asks where to
+void saveForLive(AppCore& app, const std::string& path);
+std::vector<std::string> liveNote();                     // which versions of Live a set was tried with
 std::string hmacHex(const std::string& key, const std::string& msg);                   // HMAC-SHA256, lower-case hex
 std::string signingKey(const std::string& settingsDir);                                // this computer's key (made once)
 std::string signatureJson(const song::Song& s, const std::string& key);

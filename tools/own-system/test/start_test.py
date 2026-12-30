@@ -311,7 +311,7 @@ if 'swipe' in do and a.deb:   # desktops: three and four fingers on a pretended 
     m = Machine('swipe', check='fortuan.check=swipe')
     try:
         m.wait('the program', lambda r: r.get('program_up', -1) >= 8, 60); m.say('sendkey esc')
-        blue, shots, end = {}, {}, time.time() + 200 * slow
+        blue, shots, end = {}, {}, time.time() + 230 * slow
         def said(): return re.findall(r'\bCHECK swipe-(\S+) (\w*)', open(m.serial, errors='replace').read())
         while time.time() < end and m.p.poll() is None and 'end' not in dict(said()):
             for k, _ in said():
@@ -336,6 +336,8 @@ if 'swipe' in do and a.deb:   # desktops: three and four fingers on a pretended 
             check(0.25 < g('blue-held') < 0.8, 'held half way it is half seen', f"{g('blue-held'):.0%} of it")
             check(g('blue-back') > 0.97, 'let go there again it has the screen', f"{g('blue-back'):.0%} of it")
             check(g('grab-three') > 0.97 and 0 <= g('grab-four') < 0.02, 'with "three fingers grab" three do nothing and four slide', f"{g('grab-three'):.0%}, {g('grab-four'):.0%}")
+            check(0.03 < g('all') < 0.25 and other('grab-four', 'all') > 0.3, 'fingers up: all desktops at once, small', f"{g('all'):.0%} is the program")
+            check(0 <= g('all-back') < 0.02 and 0 <= other('grab-four', 'all-back') < 0.05, 'fingers down: back where one was', f"{other('grab-four', 'all-back'):.1%} changed")
             rest = int(dict(said()).get('rest') or -1); check(0 <= rest < 300, 'Fortuan at rest afterwards', f'{rest / 10:.1f} % of a processor')
     finally:
         m.end()

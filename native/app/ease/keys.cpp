@@ -58,6 +58,7 @@ const KeyLine kKeys[] = {
     {"set.next", Key::N, kShift, ""},
     {"arr.secNext", Key::Period, kAlt, ""}, {"arr.secPrev", Key::Comma, kAlt, ""},
     {"arr.secLoopSel", Key::L, kAlt, "arrange"}, {"arr.secRenameSel", Key::Enter, 0, "arrange"},
+    {"loop.smartNext", Key::L, kAlt | kShift, ""},
     {"loop.selection", Key::L, P, ""},
     {"loop.select", Key::L, PS, ""},
     {"transport.capture", Key::C, PS, ""},
