@@ -425,7 +425,7 @@ void MixerStrip::place(float h) {
   fVoice.clear();
   fVoiceHead = SkRect::MakeEmpty();
   fFxRows = fSendRows = fInstRow = 0;
-  fThrowR = fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fArm = fLoud = fPic = fPeak = fNum = fAvg = fReads = fTruePk = fTarget = fStereo = SkRect::MakeEmpty();
+  fThrowR = fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fArm = fRoute = fLoud = fPic = fPeak = fNum = fAvg = fReads = fTruePk = fTarget = fStereo = SkRect::MakeEmpty();
   fMonoR = fDimR = fSwapR = fGuardRst = fCol = fNote = fImpact = fMore = fOpenReads = fOpenInst = fOpenAdd = fOpenList = fFxBlock = fLevelBlock = SkRect::MakeEmpty();
   fOpenAll = 0;
   fChips.clear();
@@ -526,12 +526,6 @@ int MixerStrip::picture() const {
   return !master() && fP->opts.picture ? MixerOpts::picLive(fP->opts.pic) : -1;
 }
 
-const FaderLook* MixerStrip::look() const {
-  const int n = opt().fader;
-  if (fP->opts.meters || fShortMaster || ownFaderLook(n)) return nullptr;
-  return &faderLook(n);
-}
-
 SkRect MixerStrip::fxRect(int i) const {
   if (slim()) return i >= 0 && i < (int)fChips.size() ? fChips[(size_t)i] : SkRect::MakeEmpty();
   if (fOpen == MixerPanel::kSecFx && !fMore.isEmpty()) return i >= 0 && i < (int)fOpenFx.size() ? fOpenFx[i].head : fOpenAdd;  // opened: its name row
@@ -576,6 +570,7 @@ MixerStrip::Hit MixerStrip::partAt(SkPoint p) const {
   auto in = [&](const SkRect& r) { return !r.isEmpty() && r.contains(p.x(), p.y()); };
   if (in(fMute)) return {Mute, -1};
   if (in(fSolo)) return {Solo, -1};
+  if (in(fRoute)) return {Route, -1};
   if (in(fArm)) return {Arm, -1};
   if (in(fThrowR)) return {Throw, -1};
   for (Part q : {Mono, Dim, Swap, GuardReset})
@@ -768,6 +763,7 @@ void MixerStrip::actionSpots(std::vector<ActionSpot>& out) const {
   put("track:mute", "Mute", fMute);
   put("track:solo", "Solo", fSolo);
   put("track:arm", "Record arm", fArm);
+  put("strip:route", "Routing", fRoute);
   if (!fP->opts.meters && !slim()) put("strip:out", "Output", fOut);
 }
 
@@ -1199,7 +1195,7 @@ std::vector<MenuItem> MixerPanel::faderItems() {
   for (int i = 0; i < kFaderLooks; ++i) {
     const int n = faderAt(i);
     MenuItem m;
-    m.label = faderLook(n).name;
+    m.label = faderName(n);
     m.check = true;
     m.checked = opts.fader == n;
     m.run = [this, n] { opts.fader = n; optsChanged(); };
@@ -1247,6 +1243,39 @@ std::vector<MenuItem> MixerPanel::outputItems(int tr) {
     items.push_back(ng);
     for (MenuItem& nr : P->newReturnItems(tr)) items.push_back(std::move(nr));
   }
+  return items;
+}
+
+std::vector<MenuItem> MixerStrip::routeItems() {
+  std::vector<MenuItem> items = fP->outputItems(fTrack);
+  song::Song* S = fP->song();
+  if (items.empty() || !trk()) return items;
+  MixerPanel* P = fP;
+  const int tr = fTrack;
+  MenuItem to, from;
+  to.label = "Sends To";
+  for (int r : returnsFor(S, tr)) {
+    const std::string id = S->tracks[(size_t)r].id;
+    MenuItem m;
+    m.label = S->tracks[(size_t)r].name;
+    m.check = true;
+    m.checked = sendLevel(*trk(), id) > 0;
+    m.run = [P, tr, id, on = m.checked] { P->song()->setSend(tr, id, on ? 0 : 0.5); P->commit(true); };
+    to.checked |= m.checked;
+    to.kids.push_back(m);
+  }
+  from.label = "Receives From";
+  const std::string mine = trk()->id;
+  for (const song::Track& o : S->tracks)
+    if (o.id != mine && (o.out == mine || (o.out.empty() && o.grp == mine) || sendLevel(o, mine) > 0)) {
+      MenuItem m;
+      m.label = o.name;
+      m.disabled = true;
+      from.kids.push_back(m);
+    }
+  if (!to.kids.empty() || !from.kids.empty()) items.push_back({"-"});
+  if (!to.kids.empty()) items.push_back(to);
+  if (!from.kids.empty()) items.push_back(from);
   return items;
 }
 
@@ -1339,6 +1368,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       case Clip: fP->resetPeak("@master"); return true;
       case TruePk: fTpMax = 0; invalidate(fTruePk); return true;
       case Target: targetMenu(); return true;
+      case Route: fP->lastLayer = openMenu(*window(), routeItems(), SkPoint{wr.left() + fRoute.left(), wr.top() + fRoute.bottom() + 2}); return true;
       case Mono: case Dim: case Swap:
         if (fP->toggleCheck) fP->toggleCheck(h.part);
         invalidate();

@@ -1492,8 +1492,8 @@ int main(int argc, char** argv) {
     check(S->masterMxv.empty(), "Mixer menu: none on the Master");
     tap("On channels");
     tap("Fader and level drop-down");
-    tap("Number cap");
-    check(M->opts.fader == ui::kNumberCap, "Mixer menu: a fader design");
+    tap("Reaper Style");
+    check(M->opts.fader == ui::kFaderReaper, "Mixer menu: a fader design");
     shot("mixer-menu-changed");
     tap("Tools drop-down");
     shot("mixer-menu-tools");
@@ -1595,12 +1595,12 @@ int main(int argc, char** argv) {
         settle(0.2);
       };
       const SkRect r0 = menu->winRect();
-      check(!in(menu, "Number cap") && !in(menu, "Slow"), "Mixer menu: the choices stand behind their arrows");
+      check(!in(menu, "Reaper Style") && !in(menu, "Slow"), "Mixer menu: the choices stand behind their arrows");
       tap("Fader and level drop-down");
-      check(in(menu, "Number cap") && in(menu, "Two arrows") && menu->winRect().height() > r0.height() + 100 && menu->winRect().left() == r0.left() && whole() && covered() < 1, "Mixer menu: the fader designs open as pictures with names, and it grows where it stands");
+      check(in(menu, "Reaper Style") && in(menu, "Cap") && menu->winRect().height() > r0.height() + 100 && menu->winRect().left() == r0.left() && whole() && covered() < 1, "Mixer menu: the fader designs open as pictures with names, and it grows where it stands");
       shot("mixer-menu-faders");
       tap("Stereo picture in pan drop-down");
-      check(!in(menu, "Number cap") && in(menu, "By pitch"), "Mixer menu: the stereo pictures open, the fader designs close");
+      check(!in(menu, "Reaper Style") && in(menu, "By pitch"), "Mixer menu: the stereo pictures open, the fader designs close");
       shot("mixer-menu-scopes");
       tap("Picture over effects drop-down");
       shot("mixer-menu-pictures");
@@ -2752,12 +2752,12 @@ int main(int argc, char** argv) {
       shot("mixer-ab");
       press(0);
     }
-    {  // the fader designs: right-click a fader, 22 of them, the levels stay beside or behind the cap
+    {  // the fader designs: right-click a fader, Fortuan's three and one for each program, the levels stay beside or behind the cap
       const SkRect f0 = st(1)->faderRect();
       const double g0 = S->tracks[1].vol;
       auto items = M->faderItems();
-      check(items.size() == 37 && items[0].checked && items[0].label == "Column" && items[1].label == "Cap" && items[14].label == "Classic" && items[36].label == "Colour bars",
-            "37 fader designs: Column and its flat versions first, then the older ones; Column in use");
+      check(items.size() == 11 && items[0].checked && items[0].label == "Column" && items[1].label == "Cap" && items[2].label == "Lamps" && items[3].label == "Live Style" && items[10].label == "Studio One Style",
+            "11 fader designs: Fortuan's three, then one for each program; Column in use");
       bool inside = true;
       for (int n = 1; n <= (int)items.size(); ++n) {
         M->faderItems()[n - 1].run();
@@ -2773,6 +2773,20 @@ int main(int argc, char** argv) {
       M->faderItems()[0].run();
       settle(0.05);
       check(st(1)->faderRect() == f0 && S->tracks[1].vol == g0, "Column again: as before");
+      for (const ui::MixLike& like : ui::kMixLikes) {  // Settings > Mixer > Mixer like
+        app.frame().prefs.set("mixer.like", frame::Json(std::string(like.id)));
+        settle(0.1);
+        const SkRect m = st(1)->muteRect(), so = st(1)->soloRect(), arm = st(1)->armRect(), ro = st(1)->routeRect(), fr = st(1)->faderRect();
+        bool fits = M->opts.fader == like.fader && !m.isEmpty() && !so.isEmpty() && !arm.isEmpty() && !ro.isEmpty();
+        for (const SkRect& r : {m, so, arm, ro}) fits = fits && r.left() >= 0 && r.right() <= st(1)->stripW() && !SkRect::Intersects(r, fr);
+        fits = fits && !SkRect::Intersects(m, so) && !SkRect::Intersects(so, arm) && !SkRect::Intersects(arm, ro) && !SkRect::Intersects(m, ro);
+        fits = fits && (like.side ? m.left() > fr.right() : m.top() > fr.bottom());
+        check(fits, std::string("Mixer like ") + like.name + ": its fader, its buttons " + (like.side ? "beside the fader" : "under it") + ", nothing on top of another");
+        shot(std::string("like-") + like.id);
+      }
+      check(!st(1)->routeItems().empty(), "the route button has a menu");
+      app.frame().prefs.set("mixer.like", frame::Json(std::string("fortuan")));
+      settle(0.1);
       SkPoint q = at(st(1), st(1)->faderRect());
       click(q.x(), q.y(), 1, 1);
       settle(0.2);

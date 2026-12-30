@@ -293,7 +293,7 @@ std::vector<std::string> itemsOf(const std::string& group) {
 
 std::string lookOf(const std::string& program) {
   static const std::map<std::string, std::string> m = {{"live", "studio-ableton"}, {"logic", "studio-logic"}, {"fl", "studio-fl"}, {"cubase", "studio-cubase"},
-                                                       {"bitwig", "studio-bitwig"}, {"reaper", "studio-reaper"}, {"protools", "studio-protools"}};
+                                                       {"bitwig", "studio-bitwig"}, {"reaper", "studio-reaper"}, {"protools", "studio-protools"}, {"studioone", "studio-studioone"}};
   auto it = m.find(program);
   const std::vector<std::string> all = ui::Theme::ids();
   return it != m.end() && std::find(all.begin(), all.end(), it->second) != all.end() ? it->second : "";

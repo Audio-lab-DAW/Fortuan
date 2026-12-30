@@ -41,7 +41,12 @@ R X(std::string id, std::string label, std::string def, std::string hint = "") {
 }
 std::vector<std::string> faderDesigns() {
   std::vector<std::string> o;
-  for (int i = 0; i < ui::kFaderLooks; ++i) if (const int n = ui::faderAt(i); n > 0) o.push_back(std::to_string(n) + "|" + ui::faderLook(n).name);
+  for (int i = 0; i < ui::kFaderLooks; ++i) if (const int n = ui::faderAt(i); n > 0) o.push_back(std::to_string(n) + "|" + ui::faderName(n));
+  return o;
+}
+std::vector<std::string> mixerLikes() {
+  std::vector<std::string> o;
+  for (const ui::MixLike& l : ui::kMixLikes) o.push_back(std::string(l.id) + "|" + l.name);
   return o;
 }
 R H(std::string label) { R r; r.kind = R::Header; r.label = std::move(label); return r; }
@@ -158,6 +163,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
       "Above each channel's effects. Tone, Clash, Punch and Ride judge the sound, the others show it. Right-click a channel's picture to change only that one", "stereoscope spectrum waveform spectrogram tone clash punch ride"),
     C("mixer.stereoPicture", "Stereo picture", "cross", {"dots|Dots", "outline|Outline", "rays|Rays", "cross|Cross", "bar|Bar", "curve|Curve", "time|Over time", "pitch|By pitch"},
       "How the stereoscope draws the sound: small in every pan screen, large as the Stereoscope picture", "stereoscope goniometer vectorscope phase width correlation"),
+    C("mixer.like", "Mixer like", "fortuan", mixerLikes(), "Buttons, their colours and the fader as in a program you know", "ableton live reaper logic cubase fl studio bitwig pro tools one daw familiar"),
     C("mixer.fader", "Fader and meter design", "7", faderDesigns(), "Also: right-click a fader in Mixer", "look cap groove led zones vintage neon"),
     C("mixer.levelShows", "Levels show", "both", {"both|Peak and average", "peak|Peak", "rms|Average", "vu|VU", "ppm|PPM", "k14|K-14", "lufsfast|LUFS fast", "lufsslow|LUFS slow", "truepeak|True peak"},
       "Peak: where it clips. Average: how loud it feels. VU: slow classic needle. PPM: quick up, slow down. K-14: both, with a target mark. LUFS: streaming loudness over 0.4 or 3 seconds. True peak: also between samples", "rms meter level vu ppm k14 loudness lufs momentary short-term true peak"),
