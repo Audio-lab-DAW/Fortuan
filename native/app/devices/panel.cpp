@@ -558,14 +558,14 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     int i = handleAt(hs, p);
     const bool beside = i < 0;
     if (beside && fInst->tapFirst && fInst->tap(fD, fS, z, p, keys)) { sent(keys); return true; }
-    if (beside && fInst->jump != InstPic::No) {
+    PicHandle taken;
+    if (beside && fInst->jump != InstPic::No && !(fInst->pressFirst && fInst->press(fD, fS, z, p, taken))) {
       float best = 1e9f;
       for (int k = 0; k < (int)hs.size(); ++k) {
         const float gap = SkPoint::Distance({hs[k].x, hs[k].look == PicHandle::Line ? p.y() : hs[k].y}, p);
         if (gap < best) { best = gap; i = k; }
       }
     }
-    PicHandle taken;
     if (i < 0 && fInst->press && fInst->press(fD, fS, z, p, taken)) {
       fHeld = std::move(taken);
       fHot = fHeld.id;
