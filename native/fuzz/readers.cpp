@@ -10,6 +10,11 @@
 #include "files/audio.h"
 #include "imports/als_read.h"
 #include "imports/daw_read.h"
+#if __has_include("imports/bitwig_read.h")
+#include "imports/bitwig_read.h"
+#include "imports/rpp_read.h"
+#define HAVE_BITWIG_REAPER
+#endif
 #include "loops/sampled.h"
 #include "json.h"
 #include "pf421.h"
@@ -36,6 +41,10 @@ const struct { const char* name; Fn run; } kReaders[] = {
   {"sfz", [](const std::string& b) { fn::loops::Sampled s; std::string e; fn::loops::readSfz(asFile(b, ".sfz"), s, e); }},
   {"ableton", [](const std::string& b) { fn::imports::Project p; std::string e; fn::imports::readAbleton(asFile(b, ".als"), p, e); }},
   {"dawproject", [](const std::string& b) { fn::imports::Project p; std::string e; fn::imports::readDawproject(asFile(b, ".dawproject"), p, e); }},
+#ifdef HAVE_BITWIG_REAPER
+  {"bitwig", [](const std::string& b) { fn::imports::Project p; std::string e; fn::imports::readBitwig(asFile(b, ".bwproject"), p, e); }},
+  {"reaper", [](const std::string& b) { fn::imports::Project p; std::string e; fn::imports::readReaper(asFile(b, ".rpp"), p, e); }},
+#endif
 };
 Fn gRun = nullptr;
 }  // namespace

@@ -26,6 +26,11 @@ add_executable(fortuan_fuzz readers.cpp beside.cpp ${N}/model/deflate.cpp ${N}/t
   ${N}/app/loops/rex.cpp ${N}/app/loops/loop_info.cpp ${N}/app/loops/sampled.cpp
   ${N}/app/imports/als_read.cpp ${N}/app/imports/daw_read.cpp ${N}/app/rest/dawproject.cpp
   ${N}/app/pianoroll/midi_file.cpp ${N}/app/song/tempo.cpp)
+foreach(_f bitwig_read rpp_read plug_state)   # newer than the rest
+  if(EXISTS ${N}/app/imports/${_f}.cpp)
+    target_sources(fortuan_fuzz PRIVATE ${N}/app/imports/${_f}.cpp)
+  endif()
+endforeach()
 target_include_directories(fortuan_fuzz PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/shim ${N}/app ${N}/model ${N}/third_party ${N}/third_party/miniz)
 target_compile_options(fortuan_fuzz PRIVATE -w)
 target_compile_definitions(fortuan_fuzz PRIVATE MINIZ_NO_ARCHIVE_APIS MINIZ_NO_ZLIB_COMPATIBLE_NAMES MINIZ_NO_STDIO MINIZ_NO_TIME)

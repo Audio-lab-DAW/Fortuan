@@ -57,6 +57,58 @@ DAW = """<?xml version="1.0" encoding="UTF-8"?><Project version="1.0"><Applicati
 <Structure><Track contentType="notes" id="a" name="Bass" color="#ff0000"><Channel audioChannels="2" id="c" role="regular" destination="m"><Volume unit="linear" value="0.5" id="v"/><Pan unit="normalized" value="0.5"/></Channel></Track><Track id="mt" name="Master"><Channel id="m" role="master"/></Track></Structure>
 <Arrangement id="r"><Lanes timeUnit="beats"><Lanes track="a"><Clips><Clip time="0" duration="4" playStart="0"><Notes><Note time="0" duration="1" channel="0" key="48" vel="0.8"/></Notes></Clip></Clips><Points unit="linear"><Target parameter="v"/><RealPoint time="0" value="0.5"/><RealPoint time="3" value="0.1"/></Points></Lanes></Lanes></Arrangement></Project>"""
 
+RPP = b"""<REAPER_PROJECT 0.1 "7.0/linux" 1700000000
+  TEMPO 122 4 4
+  SAMPLERATE 48000 0 0
+  MASTER_VOLUME 1 0 -1 -1 1
+  <TEMPOENVEX
+    PT 0 122 1 262148 0 1
+    PT 4 90 0
+  >
+  <TRACK {A}
+    NAME "Bass one"
+    PEAKCOL 16576
+    VOLPAN 0.5 -0.2 -1 -1 1
+    MUTESOLO 0 0 0
+    ISBUS 1 1
+    AUXRECV 0 0 0.5 0 0 0 0 0 0 -1:U 0 -1 ''
+    <VOLENV2
+      ACT 1 -1
+      PT 0 1 0
+      PT 2 0.2 2 0 0 0 0.5
+    >
+    <ITEM
+      POSITION 0
+      LENGTH 2
+      LOOP 1
+      FADEIN 1 0.01 0 1 0 0 0
+      NAME a
+      <SOURCE MIDI
+        HASDATA 1 960 QN
+        E 0 90 30 64
+        E 480 80 30 00
+        <X 0 0
+          /wNhYmM=
+        >
+        E 480 b0 7b 00
+      >
+    >
+    <ITEM
+      POSITION 2
+      LENGTH 1
+      PLAYRATE 1.5 1 -2 -1 0 0.0025
+      SOFFS 0.1
+      <SOURCE SECTION
+        LENGTH 1
+        <SOURCE WAVE
+          FILE "a.wav"
+        >
+      >
+    >
+  >
+>
+"""
+
 def seeds(work):
     def put(kind, name, b):
         p = work / "seeds" / kind; p.mkdir(parents=True, exist_ok=True); (p / name).write_bytes(b)
@@ -89,6 +141,8 @@ def seeds(work):
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w") as z: z.writestr("project.xml", DAW); z.writestr("metadata.xml", "<MetaData/>")
     put("dawproject", "a.dawproject", b.getvalue())
+    put("reaper", "a.rpp", RPP)
+    for f in (NATIVE / "app/tests/data").glob("*.bwproject"): put("bitwig", f.name, f.read_bytes())
 
 def run(exe, reader, work, secs):
     own = work / reader
