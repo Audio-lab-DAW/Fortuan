@@ -303,6 +303,24 @@ Gpu gGpu;
 
 }  // namespace
 
+// the choice under a save dialog of what to save as: the file's ending follows it
+@interface FNSaveKind : NSObject
+@property(nonatomic, weak) NSSavePanel* panel;
+@property(nonatomic, strong) NSPopUpButton* menu;
+@property(nonatomic, copy) NSArray<NSString*>* ends;
+- (void)picked:(id)sender;
+@end
+@implementation FNSaveKind
+- (void)picked:(id)sender {
+  NSString* end = self.ends[(NSUInteger)std::max<NSInteger>(0, self.menu.indexOfSelectedItem)];
+  self.panel.nameFieldStringValue = [self.panel.nameFieldStringValue.stringByDeletingPathExtension stringByAppendingPathExtension:end];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  self.panel.allowedFileTypes = @[ end ];  // (allowedContentTypes knows no .421)
+#pragma clang diagnostic pop
+}
+@end
+
 // ---------------------------------------------------------------------------------------------------------------
 // One window: its host services, its core, its surface and its frame clock.
 class MacWindow : public fn::Host {
@@ -428,6 +446,34 @@ class MacWindow : public fn::Host {
     [p beginSheetModalForWindow:window
               completionHandler:^(NSModalResponse r) {
                 (*cb)(r == NSModalResponseOK && p.URL ? std::string(p.URL.path.UTF8String) : std::string());
+              }];
+  }
+  void saveFileDialog(const std::string& suggested, const std::vector<SaveKind>& kinds, std::function<void(std::string, int)> done) override {
+    if (kinds.empty()) return saveFileDialog(suggested, [done = std::move(done)](std::string p) { done(std::move(p), 0); });
+    NSSavePanel* p = [NSSavePanel savePanel];
+    NSString* s = nsText(suggested);
+    if ([s containsString:@"/"]) p.directoryURL = [NSURL fileURLWithPath:s.stringByDeletingLastPathComponent isDirectory:YES];
+    p.nameFieldStringValue = s.lastPathComponent;
+    p.canCreateDirectories = YES;
+    FNSaveKind* pick = [[FNSaveKind alloc] init];
+    NSMutableArray<NSString*>* ends = [NSMutableArray array];
+    pick.menu = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(20, 10, 260, 26) pullsDown:NO];
+    for (auto& k : kinds) {
+      [pick.menu addItemWithTitle:nsText(k.name)];
+      [ends addObject:nsText(k.ext)];
+    }
+    pick.panel = p;
+    pick.ends = ends;
+    pick.menu.target = pick;
+    pick.menu.action = @selector(picked:);
+    NSView* row = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 300, 46)];
+    [row addSubview:pick.menu];
+    p.accessoryView = row;
+    [pick picked:nil];
+    auto cb = std::make_shared<std::function<void(std::string, int)>>(std::move(done));
+    [p beginSheetModalForWindow:window
+              completionHandler:^(NSModalResponse r) {  // (keeps `pick`: a control does not keep its target)
+                (*cb)(r == NSModalResponseOK && p.URL ? std::string(p.URL.path.UTF8String) : std::string(), (int)pick.menu.indexOfSelectedItem);
               }];
   }
   std::function<void()> rebuildMenu;
@@ -631,6 +677,19 @@ class MacWindow : public fn::Host {
   bool volumeKeysAllowed() override { return AXIsProcessTrusted(); }
   void askVolumeKeys() override {
     if (selftestDir.empty()) AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge NSString*)kAXTrustedCheckOptionPrompt : @YES});
+  }
+  double pixelsPerMm() override {
+    NSScreen* s = window.screen ?: NSScreen.mainScreen;
+    const CGSize mm = CGDisplayScreenSize([s.deviceDescription[@"NSScreenNumber"] unsignedIntValue]);
+    return mm.width > 10 ? s.frame.size.width * s.backingScaleFactor / mm.width : 0;
+  }
+  std::string displayName() override {
+    NSScreen* s = window.screen ?: NSScreen.mainScreen;
+    CFUUIDRef u = CGDisplayCreateUUIDFromDisplayID([s.deviceDescription[@"NSScreenNumber"] unsignedIntValue]);
+    if (!u) return {};
+    NSString* t = CFBridgingRelease(CFUUIDCreateString(nullptr, u));
+    CFRelease(u);
+    return t.UTF8String;
   }
   double displayHz() override {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;

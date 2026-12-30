@@ -508,6 +508,25 @@ class WinWindow : public fn::Host {
     ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
     done(GetSaveFileNameW(&ofn) ? toUtf8(buf.data()) : std::string());
   }
+  void saveFileDialog(const std::string& suggested, const std::vector<SaveKind>& kinds, std::function<void(std::string, int)> done) override {
+    std::vector<wchar_t> buf(32768, 0);
+    std::wstring w = toWide(suggested), list;
+    for (wchar_t& c : w) if (c == L'/') c = L'\\';
+    std::copy(w.begin(), w.begin() + (long)std::min(w.size(), buf.size() - 1), buf.begin());
+    for (auto& k : kinds) { list += toWide(k.name); list += L'\0'; list += L"*." + toWide(k.ext); list += L'\0'; }
+    list += L'\0';
+    const std::wstring ext = kinds.empty() ? L"" : toWide(kinds[0].ext);
+    OPENFILENAMEW ofn = {sizeof(ofn)};
+    ofn.hwndOwner = hwnd;
+    ofn.lpstrFile = buf.data();
+    ofn.nMaxFile = (DWORD)buf.size();
+    ofn.lpstrFilter = list.c_str();
+    ofn.nFilterIndex = 1;
+    ofn.lpstrDefExt = ext.c_str();  // with one given, the dialog puts the picked kind's own ending on the name
+    ofn.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST;
+    const bool ok = GetSaveFileNameW(&ofn);
+    done(ok ? toUtf8(buf.data()) : std::string(), ok ? std::max(0, (int)ofn.nFilterIndex - 1) : 0);
+  }
   HMENU (*buildMenu)(const std::vector<fn::Menu>&) = nullptr;
   void menusChanged() override {
     if (!core || !buildMenu) return;

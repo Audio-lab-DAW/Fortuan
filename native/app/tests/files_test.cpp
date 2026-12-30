@@ -1609,6 +1609,57 @@ int main(int argc, char** argv) {
     settle(0.2);
   }
 
+  // Save for Live: the set, its sounds beside it; a file that is there stays as it is
+  {
+    song::Song brief;
+    std::string e2, err;
+    fm::Value v;
+    fm::json::read(R"({"bpm":120,"masterDb":-6,"tracks":[{"id":"a","kind":"inst","name":"Lead","vol":0.5,"pan":-1,"inst":{"type":"keys"},"fx":[],"sends":{"r":0.5},"clips":[{"id":"c1","start":0,"len":4,"notes":[{"p":60,"s":0,"l":4,"v":0.9}]}]},
+      {"id":"q","kind":"inst","name":"Quiet","vol":0.6,"pan":0.4,"inst":{"type":"keys"},"fx":[],"clips":[{"id":"c2","start":0,"len":4,"notes":[{"p":40,"s":0,"l":4,"v":0.9}]}]},
+      {"id":"r","kind":"return","name":"Hall","vol":0.8,"fx":[],"clips":[]}]})", v, e2);
+    fs::create_directories(out + "/live");
+    check(brief.openValue(v, "Live Song") && brief.saveCopy(out + "/live/Live Song.421", e2, false) && app->openSong(out + "/live/Live Song.421"), "a small song opens " + e2);
+    settle(0.3);
+    auto save = [&](const std::string& to, const char* cmd) {
+      host.nextSave = to;
+      fr.cmds.run(cmd);
+      settle(0.2);
+      shot("live-render");
+      until([&] { return !FS.exporter() || !FS.exporter()->busy(); }, 60);
+      until([&] { return findAny("OK") != nullptr; }, 20);
+      settle(0.3);
+    };
+    const std::string set = out + "/live/Mix.als";
+    save(set, "file.exportAbleton");
+    shot("live-left-out");
+    ui::View* fine = findAny("OK");
+    check(fine && fs::exists(set) && fs::exists(out + "/live/Mix Sounds"), "Export > Ableton Live Set writes the set and its sounds, a window says what stays behind");
+    if (fine) click(fine);
+    imports::Project back;
+    check(imports::readForeign(set, back, err), "it reads again " + err);
+    std::map<std::string, files::Pcm> heard;
+    std::string names;
+    for (auto& t : back.tracks) {
+      names += t.name + "|";
+      if (t.kind == imports::FTrack::Audio && t.clips.size() == 1) { std::string e; files::readAudio(t.clips[0].file, heard[t.name], e); }
+    }
+    check(names == "Lead|Lead notes|Quiet|Quiet notes|Hall|", "each track with an instrument goes as two, the return as its sound: " + names);
+    auto power = [](const std::vector<float>& x) { double s = 0; for (float f : x) s += f * f; return std::sqrt(s / std::max<size_t>(1, x.size())); };
+    const files::Pcm &lead = heard["Lead"], &quiet = heard["Quiet"], &hall = heard["Hall"];
+    check(power(lead.L) > 0.001 && power(lead.R) < power(lead.L) * 0.01, "the finished sound has the level and the pan (" + fmt(power(lead.L) * 1000) + ", " + fmt(power(lead.R) * 1000) + "e-3)");
+    const std::string first = [&] { std::ifstream f(set, std::ios::binary); return std::string((std::istreambuf_iterator<char>(f)), {}); }();
+    save(set, "file.saveAs");
+    if (ui::View* g = findAny("OK")) click(g);
+    const std::string again = [&] { std::ifstream f(set, std::ios::binary); return std::string((std::istreambuf_iterator<char>(f)), {}); }();
+    check(first == again && fs::exists(out + "/live/Mix 2.als") && fs::exists(out + "/live/Mix 2 Sounds"), "Save As… for Live: the set that is there stays, the new one is called Mix 2");
+    check(app->arrangement()->song()->path == out + "/live/Live Song.421", "and the song stays the one it is");
+    { std::ofstream(out + "/live/Ben.als") << "saved by Live"; }
+    save(out + "/live/Ben.als", "file.exportAbleton");
+    if (ui::View* g = findAny("OK")) click(g);
+    check(fs::file_size(out + "/live/Ben.als") == 13 && fs::exists(out + "/live/Ben 2.als"), "a set somebody saved in Live is never written over");
+    settle(0.2);
+  }
+
   app.reset();
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;

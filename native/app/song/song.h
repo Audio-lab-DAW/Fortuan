@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <memory>
+#include <optional>
 #include <algorithm>
 #include <string>
 #include <unordered_map>
@@ -340,6 +341,13 @@ struct Parked {
   double span = 0, times = 1;   // its length in the song with its repeats, and how many repeats that is
 };
 
+// a track's finished sound (from before its fader) as a sound file; still: does it still stand for the track in this song? (null = always)
+struct Finished {
+  std::string wav;
+  double secs = 0;
+  std::function<bool(const fm::Value& song, const std::string& track)> still;
+};
+
 class Song {
  public:
   Song();
@@ -471,6 +479,12 @@ class Song {
   bool standbyHas(const std::string& track, const std::string& sig = "") const;
   void putStandby(const std::string& track, const Standby& s);
   void readStandby();                                                    // after writeAudio, or when another plug-in went missing
+  // ---- a track's finished sound in place of its devices (song/finished.cpp). Only in the engine's scene: never in the song or its file
+  std::unordered_map<std::string, Finished> finished;                    // by track
+  struct Listen { std::string track; Finished sound; double vol = 1, pan = 0; };
+  std::optional<Listen> listenTo;                                        // a track as somebody offers it, until Stop
+  bool devicesMissing(int track) const;                                  // a plug-in or a device of it is not here
+  bool playsFinished(int track) const;
   void tidyStandby();                                                    // those of tracks that need none any more go
   // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from
   bool save(const std::string& path, std::string& err);
@@ -478,6 +492,14 @@ class Song {
   static int undoKeep;
   bool saveCopy(const std::string& path, std::string& err, bool history = true) const;  // the same file, but the song stays where and as it is (autosave)
   bool saveCopyOf(const fm::Value& song, const std::string& path, std::string& err, bool history = false) const;  // another state of this song, with its sounds
+  // ---- one song, several people (app/together): what came from the others, laid into the song and all its undo steps. f gets each
+  // state with the song's own clips on the tracks (a Live page that is shown comes back after it) and gives it back changed
+  void layIn(const std::function<fm::Value(const fm::Value&)>& f);
+  void restate(const fm::Value& root);                   // another root without an undo step; a saved song stays saved
+  static fm::Value songView(const fm::Value& root);      // the song's clips on the tracks, whatever was shown
+  static std::vector<std::string> plugKeysOf(const fm::Value& v);         // the plug-ins of a track, or of a list of effects
+  void takePlugStates(const std::map<std::string, std::string>& byKey);   // settings that came: loaded plug-ins get them too
+  std::string soundBytes(const std::string& id) const;                    // a sound as the file keeps it (FLAC or f32z), "" = not here
   void restore(const fm::Value& song, const std::string& label) { commitRoot(song, label.c_str()); }  // one undo step
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
@@ -953,7 +975,7 @@ class Song {
   std::vector<fm::Value> songClips(const std::string& track) const;               // a track's song clips as stored
   // the engine's node text {"clips":[...]} / {"aclips":[...]} for a track playing these clips; its own song clips
   std::string playNodeJson(const std::string& track, const std::vector<fm::Value>& clips) const;
-  std::string trackClipsJson(const std::string& track) const { return playNodeJson(track, heardClips(track)); }
+  std::string trackClipsJson(const std::string& track) const;
   std::vector<fm::Value> heardClips(const std::string& track) const;             // those the engine has: without the parts beside the song while Live is off
   bool dragging() const { return fLive; }  // between the first step of a drag and its end
   void endGesture() { if (fLive && sideFrom < kNoSide) { fLive = false; settleNow(); } fStore.closeStep(); fLive = false; fCarryRoot = {}; }
@@ -1227,6 +1249,8 @@ class Song {
   // Finder / Explorer thumbnail extensions), as {name, png}; set by the app's file services (empty = none)
   static std::function<std::vector<std::pair<std::string, std::string>>(const Song&)> previews;
   void setAudioCuts(const std::string& buf, std::vector<double> cuts);  // kept with the recording, in the song file too
+  bool wasRecorded(const std::string& buf) const { return fRecorded.count(buf) > 0; }  // in this run
+  size_t lostTracks() const { return fFile.lost.size(); }  // tracks of its file that could not be read
   bool hasNewAudio() const { return !fNewParts.empty(); }
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   // want: only these sounds (the tracks taken out of another song need no more), none given = all
@@ -1299,8 +1323,6 @@ class Song {
   void mutesOver();
   std::vector<Pt> partEdges(const std::vector<Pt>& pts, std::vector<al::RandPt>& rnd, double base) const;
   void readLive();
-  void restate(const fm::Value& root);
-  static fm::Value songView(const fm::Value& root);      // the song's clips on the tracks, whatever was shown
   static fm::Value cutAtPageEnd(const fm::Value& root);  // what plays of a shown Live page
   void commitRoot(const fm::Value& R, const char* label);
   bool fAmend = false;
@@ -1381,6 +1403,8 @@ class Song {
   void readEven();
   std::set<std::string> fRecorded;                    // the buffers addRecording made (this run)
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
+  fm::Value finishedInScene(const fm::Value& scene, const fm::Value& from, const std::function<bool(const std::string& track)>& launched) const;
+  fm::Value listenInScene(const fm::Value& scene) const;
   fm::Value sceneFrom(const fm::Value& song, double sr, const std::string& audioDir, const PlayClips* over = nullptr, const BouncePart* part = nullptr) const;
 };
 

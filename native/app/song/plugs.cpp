@@ -192,6 +192,32 @@ void Song::openPlugs(bool tidy) {
   fFile.view = with(fFile.view, "plugs", b.build());
 }
 
+std::vector<std::string> Song::plugKeysOf(const Value& v) {
+  std::unordered_set<const void*> seen;
+  std::set<std::string> keys;
+  keysIn(v, seen, keys);
+  return {keys.begin(), keys.end()};
+}
+
+// what somebody else set in the plug-ins of their tracks
+void Song::takePlugStates(const std::map<std::string, std::string>& byKey) {
+  Value P = fFile.view.get("plugs");
+  if (!P.isObj()) P = fm::emptyObj();
+  bool any = false, loaded = false;
+  for (auto& [key, st] : byKey) {
+    const Value one = P.get(key);
+    if (key.empty() || text(one.get("st")) == st) continue;
+    loaded |= one.isObj();
+    P = with(P, key.c_str(), with(one.isObj() ? one : fm::emptyObj(), "st", Value::str(st)));
+    fPlugFrom.erase(key);
+    any = true;
+  }
+  if (!any) return;
+  setViewValue("plugs", P);
+  if (loaded) openPlugs(false);  // the engine takes settings once per opened song: this is another one to it
+  else for (auto& [key, st] : byKey) fPlugKeys.insert(key);
+}
+
 // before an edit goes into the store: every plug-in has a key of its own, and one that brings its settings is a new plug-in
 void Song::settlePlugs(fm::Tx& tx) {
   struct At { std::string where, state; };

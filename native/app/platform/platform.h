@@ -213,6 +213,17 @@ class Host {
   virtual void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) {
     done(suggested.find_first_of("/\\") != std::string::npos ? suggested : settingsDir() + "/" + suggested);
   }
+  // The same with a choice of what to save as ("Fortuan Song", "421"); the first kind is the one `suggested` has. The callback
+  // gets which one it is too. A platform without the choice asks as above, and the ending of the name decides.
+  struct SaveKind { std::string name, ext; };
+  virtual void saveFileDialog(const std::string& suggested, const std::vector<SaveKind>& kinds, std::function<void(std::string path, int kind)> done) {
+    saveFileDialog(suggested, [kinds, done = std::move(done)](std::string p) {
+      int k = 0;
+      for (size_t i = 0; i < kinds.size(); ++i)
+        if (const std::string e = "." + kinds[i].ext; p.size() > e.size() && p.compare(p.size() - e.size(), e.size(), e) == 0) k = (int)i;
+      done(std::move(p), k);
+    });
+  }
   virtual void setCursor(Cursor c) {}  // called only when the shape changes
   virtual void pointersChanged() {}    // cursorPicture draws other pictures now: forget the ones that were made
   // A dial is being turned: the pointer goes out of sight and stays where it is, and moves go on without an edge (x and y add up
@@ -260,6 +271,8 @@ class Host {
   virtual void volumeKeys(bool on) {}
   virtual bool volumeKeysAllowed() { return true; }  // false: the computer wants to be asked first (the Mac: Accessibility)
   virtual void askVolumeKeys() {}
+  virtual double pixelsPerMm() { return 0; }          // the display's pixels in a real millimetre, as it says itself (0 = not known)
+  virtual std::string displayName() { return {}; }   // which display the window is on; the same name after a restart
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}

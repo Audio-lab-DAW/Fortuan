@@ -52,6 +52,11 @@ struct ExportSettings {
   bool midi = false;           // the song's notes as a .mid beside the file
   std::string fileName = "{song}";
   bool flacBest = true;
+  std::vector<std::string> only;  // stems of these tracks and no others; empty = every track that plays
+  bool preFader = false;       // stems before the track's fader, pan and sends (after its devices)
+  bool level = false;          // of these: volume, pan and VCA are put in afterwards. So a track sounds as it goes to its group or the Master
+  std::vector<std::string> returns;  // also these returns, each as it sounds, before the Master
+  std::string stemDir;         // where the stems go, "" = "<name> stems/" beside the file
   static ExportSettings fromPrefs(const frame::Prefs& p);
 };
 // presets of your own, kept in this computer's settings: under a name, deleted (false = none of yours is picked)
@@ -100,10 +105,11 @@ class Exporter {
   const std::string& summary() const { return fSummary; }
   struct Stem { std::string track, file; };
   std::vector<Stem> stems() const;  // the stems it was asked for: the (first) track in each, and its file
+  bool cancelled() const { return fCancel; }
   std::function<void()> onDone;
 
  private:
-  struct Job { std::string name, out; std::vector<std::string> only; };
+  struct Job { std::string name, out; std::vector<std::string> only; bool ret = false; };
   void next();
   void bounced(bool ok, const std::string& res);
   void finish(bool ok, const std::string& msg);
@@ -137,9 +143,20 @@ class FileServices {
   void quickExport(bool stems);  // straight to the save dialog, with the settings the Export window has now
   // every track as it sounds, from the song's start, as WAV files in a folder of ours (Export as DAWproject). done: the files,
   // which are gone once it returns; none = it did not work, and the person knows why
-  void renderTracks(std::function<void(const std::vector<Exporter::Stem>& files)> done);
+  void renderTracks(std::function<void(const std::vector<Exporter::Stem>& files)> done) { renderTracks({}, std::move(done)); }
+  struct TrackRender {  // as in ExportSettings
+    std::vector<std::string> only;      // none and returns = the returns alone
+    bool preFader = false, flac = false;  // flac: FLAC files
+    std::vector<std::string> returns;
+    bool level = false;
+    std::string dir;                    // the files go here and stay
+  };
+  void renderTracks(const TrackRender& how, std::function<void(const std::vector<Exporter::Stem>& files)> done);
+  bool renderCancelled() const { return fExp && fExp->cancelled(); }  // the last one, by the user
+  std::function<bool(const std::string& track)> mayRecord;  // false: somebody else has that track (app/together), and it said so
   void exportAgain();  // the last export of this song once more, with the choices of now, under the next version number
   void saveAs(std::function<void(bool saved)> done = nullptr);
+  std::function<void(const std::string& path, const std::string& ext)> saveOther;  // Save As… for another program: "als", "dawproject" (rest/files_c.cpp)
   std::function<void()> onSavedAs;  // the song has a new name and place (its tab says so)
   void importAudio();
   // "Load a file" of the Sampler: the file becomes the song's own audio, done gets its id (not called when nothing was loaded)

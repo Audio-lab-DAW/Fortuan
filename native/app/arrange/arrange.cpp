@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
+#include "core/ui/sharp.h"
 #include "core/parts_live.h"
 #include "crash/crash.h"
 #include "core/ui/notice_heard.h"
@@ -863,7 +864,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) 
   if (fSong && onSongLeaves) onSongLeaves();
   fSongOv->drop();
   if (scrubbing().on) scrubEnd();
-  if (fSong) fSong->hearClip.clear();
+  if (fSong) { fSong->hearClip.clear(); fSong->listenTo.reset(); }
   *fHear = HearOne();
   *fScrub = ScrubSound();
   boxBack.on = false;
@@ -1137,12 +1138,14 @@ void ArrangeScreen::viewChanged() {
   fV.y0 = std::clamp(fV.y0, loY, hiY);
   // the song moves by whole screen pixels, so lines, clips and waves keep the same pixels and never shift against each other
   // (Ilja, 30 Dec 2026). What is left over counts in the next scroll or zoom
-  if (const double k = fTimeline->pixelScale(); k > 0 && fV.ppb > 0) {
+  if (const double k = fTimeline->pixelScale(); sharp.scroll && k > 0 && fV.ppb > 0) {
     const double x = fV.x0, y = fV.y0;
     fV.x0 = std::round(x * fV.ppb * k) / (fV.ppb * k);
     fV.y0 = float(std::round(y * k) / k);
     fRestX = x - fV.x0;
     fRestY = float(y - fV.y0);
+  } else {
+    fRestX = 0, fRestY = 0;
   }
   fRoamLo = std::min(top, fV.y0);
   fRoamHi = std::max(maxY, fV.y0);
@@ -2273,7 +2276,7 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
   char kb[160];
   const double pairPx = bpb * fS->fV.ppb * std::max(0.1f, pxPerPoint);
   const bool thin = pairPx < 0.5;  // pairs under half a pixel wide
-  const bool crisp = pairPx < 1.5;  // about a pair for every pixel; closer in the wave is a curve and stays smooth
+  const bool crisp = sharp.wave && pairPx < 1.5;  // about a pair for every pixel; closer in the wave is a curve and stays smooth
   std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1, thin + 2 * crisp);
   WavePic& w = fWavePics[c.id];
   std::string key = c.buf + kb;

@@ -42,6 +42,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Mastering page (album sequence)… |  | `album.page` |
 | Export album… |  | `album.export` |
 | Export as DAWproject (for Bitwig, Studio One, Cubase and other apps)… |  | `file.exportDawproject` |
+| Save for Live (Ableton Live Set)… |  | `file.exportAbleton` |
 | Open a DAWproject (from Bitwig, Studio One, Cubase and other apps)… |  | `file.importDawproject` |
 | Open Ableton Live Set… |  | `file.importAbleton` |
 | Send bundle and notes per bar |  | `file.bundle` |
@@ -51,6 +52,11 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Cloud… |  | `cloud.open` |
 | Send to cloud now |  | `cloud.sendNow` |
 | Keep song out of cloud |  | `cloud.keepOut` |
+| Work together… |  | `together.open` |
+| Send changes |  | `together.send` |
+| Ask for track |  | `together.ask` |
+| Give track to anyone |  | `together.give` |
+| Take free track |  | `together.take` |
 | Save as template… |  | `project.saveTemplate` |
 | New song |  | `project.newDefault` |
 | Export settings… |  | `settings.export` |
@@ -85,6 +91,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Close all floating windows |  | `view.closeWindows` |
 | Performance… |  | `view.performance` |
 | Frame-rate read-out |  | `view.hud` |
+| Scaling Lab… |  | `view.scaleLab` |
 | Workshop: every setting by its id |  | `view.workshop` |
 | What is changed |  | `view.whatIsChanged` |
 | Customise buttons… |  | `view.controls` |
@@ -943,4 +950,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-852 commands.
+859 commands.

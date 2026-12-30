@@ -8,6 +8,7 @@
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
 #include "cloud/cloud.h"
+#include "together/together.h"
 #include "core/app_core.h"
 #include "loops/sampled.h"
 #include "core/desktops.h"
@@ -1131,6 +1132,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   setup::install(*this);             // the setup of a new app (help.setup)
   feedback::install(*this);          // the Feedback window (help.feedback, help.report)
   wireCloud();                       // the user's own cloud (cloud.open)
+  wireTogether();                    // several people on one song (together.open)
   tips::install(*this);              // the Tips window (help.tips)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
@@ -1694,6 +1696,7 @@ AppCore::~AppCore() {
   fDevices->clearDrawers();
   fDevices->browserHome();  // out of its own window: the windows go below
   dropBrowserStash();
+  dropTogether();
   dropCloud();
   dropBrowserSplice();
   dropBrowserFiles();
@@ -1759,6 +1762,7 @@ void AppCore::appShown(bool shown) {
   if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
   cloudShown(shown);
+  togetherShown(shown);
   if (shown && fDecks) fDecks->front();
   if (!shown) songTick(true);
   else if (!fStartup) fFrame->checkUpdatesQuietly();  // (before the first frame the start itself looks, once the splash is gone)
@@ -2099,6 +2103,7 @@ void AppCore::engineReady() {
   splicePump();  // Splice answered
   if (fRoom) fRoom->pump();  // a phone as microphone
   cloudPump();   // a song was sent, or one came
+  togetherPump();  // what the others sent, or a drag that was refused
   if (fVideo) fVideo->pump();  // a frame, the cuts or the sound of the film
 }
 

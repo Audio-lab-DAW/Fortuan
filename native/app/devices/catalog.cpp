@@ -540,6 +540,7 @@ struct Plugs {
   std::vector<const DeviceDef*> now;            // by name
   std::vector<const DeviceDef*> others;         // findable, not offered
   uint64_t version = 0;
+  std::function<bool(const DeviceDef&)> shared;  // Catalog::setShared
 };
 Plugs& plugs() { static Plugs p; return p; }
 const DeviceDef* plugOf(const std::string& t, bool inst) {
@@ -607,10 +608,17 @@ const DeviceDef* Catalog::inst(const std::string& t) const {
   return plugOf(t, true);
 }
 
-std::vector<Catalog::Group> Catalog::groups(bool inst) const {
+void Catalog::setShared(std::function<bool(const DeviceDef&)> has) {
+  plugs().shared = std::move(has);
+  ++plugs().version;  // the lists are made again
+}
+
+std::vector<Catalog::Group> Catalog::groups(bool inst, bool all) const {
   std::vector<Group> g;
+  const auto& has = plugs().shared;
+  auto hidden = [&](const DeviceDef& d) { return !all && has && !has(d); };
   for (auto& d : inst ? fInst : fFx) {
-    if (!d.offered || d.type == "vst3") continue;  // (the plug-ins themselves come below)
+    if (!d.offered || d.type == "vst3" || hidden(d)) continue;  // (the plug-ins themselves come below)
     auto it = std::find_if(g.begin(), g.end(), [&](const Group& x) { return x.name == d.group; });
     if (it == g.end()) {
       g.push_back({d.group, d.color, {}});
@@ -620,7 +628,7 @@ std::vector<Catalog::Group> Catalog::groups(bool inst) const {
   }
   std::map<std::string, Group> p;
   for (auto* d : plugs().now)
-    if (d->inst == inst) {
+    if (d->inst == inst && !hidden(*d)) {
       Group& x = p[d->group];
       x.name = d->group;
       x.color = d->color;
