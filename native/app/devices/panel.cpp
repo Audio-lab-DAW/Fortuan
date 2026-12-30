@@ -2213,10 +2213,6 @@ void DevicePanel::build() {
     auto* b = fChoices.back().second->parent()->add<Button>("Display...", [this] { eqDisplayMenu(); })->drop();
     b->tip = "Analyser display: speed, resolution, tilt, range and the peak line";
     fEqDisplay = b;
-    if (fHost && fHost->toneMatch && !fS.id.empty()) {
-      fEqMatch = b->parent()->add<Button>("Match", [this] { eqMatchMenu(); })->drop();
-      fEqMatch->tip = "Take over the tone of a finished song: the bands are set for you";
-    }
     if (!fBig && fHost && fHost->floatDevice && fS.pad < 0) {
       auto* w = b->parent()->add<Button>("Window", [this] { fHost->floatDevice(fS.id); });
       w->tip = "Open this EQ in its own large window. It stays while you work on other tracks";

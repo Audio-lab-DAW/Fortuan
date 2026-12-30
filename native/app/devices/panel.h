@@ -409,7 +409,7 @@ class DevicePanel : public ui::View {
   void openCorner();                                // the card of their right click
   void setCommon(const std::string& k, double v);   // Gain, Mix, the cuts, Works on: the app's own, so the preset keeps its name
   void cornerBack();                                // all of them as they were, one undo step
-  void eqMatchMenu();                               // the Pro EQ: the tone of which song
+  void eqMatchMenu(const SkPoint* at = nullptr);                               // the Pro EQ: the tone of which song
   void eqMatchTo(const std::string& path);
   void eqMatched(const std::vector<Band>& bands, const std::string& say);
   void matchLevel();
@@ -624,6 +624,7 @@ class DevicePanel : public ui::View {
   void eqDisplayMenu();
   std::vector<ui::MenuItem> eqDisplayItems();
   ui::Button *fEqDisplay = nullptr, *fEqMatch = nullptr;
+  bool fEqListens = false;                          // Match: a song is being listened to
   IconButton* fEqOn = nullptr;
   void wake(double now) override;
   bool fEqDirty = false;
