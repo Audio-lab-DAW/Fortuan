@@ -1,3 +1,4 @@
+v1.872 [better Live] Clear grid on stage. While Live is on the grid shows bars only, drawn clear, with no beat lines.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.
 v1.871 [new Look] Blue start picture. The wave draws itself inside the logo, between two real sentences in hieroglyphs.

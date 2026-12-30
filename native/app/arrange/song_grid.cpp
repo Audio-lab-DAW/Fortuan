@@ -29,7 +29,7 @@ void paintSongGrid(SkCanvas* c, const song::SigMap* G, double x0, double ppb, do
   dpr = std::max(1.f, dpr);
   const float strength = songGridLook.bright / 50 * std::clamp(std::sqrt(dpr / 1.75f), 0.7f, 1.15f) * k;
   const float live = songGridStage ? std::max(1.f, strength) * k : 0;  // never weaker than you set it
-  const float beat = live ? 0.28f * live : 0.092f * strength, six = live ? 0.13f * live : 0.053f * strength, band = 0.05f * strength;
+  const float beat = 0.092f * strength, six = 0.053f * strength, band = 0.05f * strength;
   const float barA = live ? 0.46f * live : beat, phrase = songGridLook.fourBars ? (live ? 0.78f * live : 0.22f * strength) : barA;
   auto snap = [&](double b) { return std::round(float((b - x0) * ppb) * dpr) / dpr; };
   SkPaint p;  // whole device pixels, no antialiasing
@@ -66,8 +66,8 @@ void paintSongGrid(SkCanvas* c, const song::SigMap* G, double x0, double ppb, do
   int step = 1;  // bars between drawn bar lines
   if (f1 <= 0.01f) while (step < 16384 && gridFade(step * bar) <= 0.01f) step *= 4;
   for (int i = barOf(b0) / step * step; barStart(i) <= b1; i += step) {
-    barLine(i, barA * (f1 > 0.01f ? f1 : fb));
-    if (f1 <= 0.01f) continue;
+    barLine(i, barA * (live || f1 <= 0.01f ? fb : f1));
+    if (live || f1 <= 0.01f) continue;  // on stage: bars only, no beats
     const double s0 = barStart(i), s1 = barStart(i + 1), st = f5 > 0.01f ? 0.0625 : f4 > 0.01f ? 0.125 : f3 > 0.01f ? 0.25 : f2 > 0.01f ? 0.5 : 1;
     for (int k = 1; s0 + k * st < s1 - 1e-6; ++k) {
       const double b = s0 + k * st;
