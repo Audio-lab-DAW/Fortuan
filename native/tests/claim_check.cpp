@@ -25,7 +25,7 @@ static void zipFarPart() {
     put(cd, 0x02014b50, 4); put(cd, 45, 2); put(cd, 45, 2); put(cd, 0, 2); put(cd, 0, 2); put(cd, 0, 4); put(cd, 0, 4); put(cd, 0, 4); put(cd, 0, 4);
     put(cd, 1, 2); put(cd, 12, 2); put(cd, 0, 2); put(cd, 0, 2); put(cd, 0, 2); put(cd, 0, 4); put(cd, 0xFFFFFFFFu, 4); cd += "a";
     put(cd, 1, 2); put(cd, 8, 2); put(cd, ~0ull - 19, 8);
-    b += cd; put(b, 0x06054b50, 4); put(b, 0, 2); put(b, 0, 2); put(b, 1, 2); put(b, 1, 2); put(b, cd.size(), 4); put(b, 0, 4); put(b, 0, 2);
+    b.assign(64, '\0'); b += cd; put(b, 0x06054b50, 4); put(b, 0, 2); put(b, 0, 2); put(b, 1, 2); put(b, 1, 2); put(b, cd.size(), 4); put(b, 64, 4); put(b, 0, 2);
     fm::zip::Reader r; std::string err;
     ok(!r.open(b, err), "a part placed outside the file is refused: " + err);
 }
