@@ -1,5 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { clean, cleanStep, pick, idOf, monkey, looks, open, check, order, LIMIT, newer } from './watch.mjs';
+import { clean, cleanStep, pick, idOf, monkey, looks, open, check, order, LIMIT, OWN, newer } from './watch.mjs';
 import { symbols, symbolise, group } from '../../feedback/desk/crashes.js';
 
 const table = symbols('100 Mixer::draw()\n200 Song::save(int)\n400 View::paint()\n');
@@ -33,6 +33,10 @@ test('the random clicks\' log', () => {
   assert.equal(f.name, 'fn::Mixer::draw(int)'); assert.equal(f.seed, '77'); assert.equal(f.kind, 'heap-use-after-free'); assert(f.step.startsWith('step 2'));
   assert.equal(f.frames[0], 'fn::Mixer::draw(int)  native/app/mixer/mixer.cpp:12');
 });
+test('places in our own code are found when the build names them from its folder', () => {
+  const f = monkey('==1==ERROR: AddressSanitizer: new-delete-type-mismatch on 0x1\n    #0 0x55 in std::x ../build-skia/a/include/x.h:1\n    #1 0x56 in fn::TextKit::~TextKit() ../native/app/core/text.h:31\n');
+  assert.equal(f.name, 'fn::TextKit::~TextKit()'); assert.equal(f.frames[1], 'fn::TextKit::~TextKit()  native/app/core/text.h:31');
+});
 test('looks: only what is new or got softer', () => {
   const good = 'covered\tMute\tMixer by Bar\t2\nsoft at 2\t\tMixer\t5\n';
   assert.deepEqual(looks(good, good, { changes: [] }), []);
@@ -40,14 +44,20 @@ test('looks: only what is new or got softer', () => {
   assert.deepEqual(f.map(x => x.kind), ['out of reach', 'soft', 'pictures']); assert.equal(f[1].frames[0], 'soft at 2 |  | Mixer: 5 -> 6');
 });
 test('a flood opens no more than the day\'s limit, the worst first', async () => {
-  const made = [], api = async (m, p, b) => { if (p.includes('/pulls?')) return made.map(ref => ({ state: 'open', created_at: new Date().toISOString(), head: { ref, repo: { full_name: 'o/r' } }, base: { repo: { full_name: 'o/r' } } })); if (m === 'POST' && p.endsWith('/pulls')) { made.push(b.head); return { number: made.length }; } return { sha: 's', object: { sha: 's' }, tree: { sha: 't' } }; };
+  const made = [], api = async (m, p, b) => {
+    if (p.includes('/pulls?')) return [];
+    if (p.includes('/matching-refs/')) return made.map(ref => ({ ref, object: { sha: 'w' } }));
+    if (p.endsWith('/commits/w')) return { message: `Bug x: ${OWN} [skip ci]`, committer: { date: new Date().toISOString() } };
+    if (m === 'POST' && p.endsWith('/refs')) made.push(b.ref);
+    return { sha: 's', object: { sha: 's' }, tree: { sha: 't' } };
+  };
   const f = Array.from({ length: 50 }, (_, i) => ({ id: idOf('k' + i), key: 'k' + i, tag: 't' + i, from: 'reports', kind: i ? 'late' : 'crash', name: 'n' + i, count: i }));
   await open(f, api, 'o/r'); await open(f, api, 'o/r');
-  assert.equal(made.length, LIMIT.open); assert.equal(made[0], 'bug/' + idOf('k0')); assert.equal(order(f)[1].count, 49);
+  assert.equal(made.length, LIMIT.open); assert.equal(made[0], 'refs/heads/bug/' + idOf('k0')); assert.equal(order(f)[1].count, 49);
 });
 test('one that was looked at and closed stays closed, until something about it is new', async () => {
   const old = { state: 'closed', created_at: '2026-01-01T00:00:00Z', body: 'Tag: aaaa', head: { ref: 'bug/x', repo: { full_name: 'o/r' } }, base: { repo: { full_name: 'o/r' } } };
-  let made = 0; const api = async (m, p) => { if (p.includes('/pulls?')) return [old]; if (p.endsWith('/pulls')) ++made; return { number: 1, sha: 's', object: { sha: 's' }, tree: { sha: 't' } }; };
+  let made = 0; const api = async (m, p) => { if (p.includes('/pulls?')) return [old]; if (p.includes('/matching-refs/')) return []; if (p.endsWith('/refs')) ++made; return { number: 1, sha: 's', object: { sha: 's' }, tree: { sha: 't' } }; };
   const f = { id: 'x', key: 'k', from: 'looks', kind: 'pictures', name: 'n', count: 1 };
   await open([{ ...f, tag: 'aaaa' }], api, 'o/r'); assert.equal(made, 0); await open([{ ...f, tag: 'bbbb' }], api, 'o/r'); assert.equal(made, 1);
 });

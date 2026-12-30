@@ -291,7 +291,7 @@ const std::vector<SubDef>& subDefs() {
       {"system", "Keyboard", {"Keys", "Double letters"}},
       {"system", "Wireless", {"Wireless"}},
       {"system", "Computer", {"Windows", "Fans", "Battery", "Clock", "Locked screen", "Start again"}},
-      {"developer", "", {"Workshop", "Help and repair"}},
+      {"developer", "", {"Sharpness and size", "Workshop", "Help and repair"}},
   };
   return v;
 }

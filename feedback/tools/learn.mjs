@@ -19,7 +19,13 @@ if (cmd === 'pull') {
   }
   mkdirSync(at('../data/'), { recursive: true });
   const set = existsSync(at('../data/set.json')) ? J('../data/set.json') : {};
-  const g = gist(all, themes, (await get('/api/page')).statements, { set });
+  // What was searched for in the app's ? menu and had no tutorial: counted by its words, apart from what people wrote.
+  const searches = {};
+  for (const a of all) if (a.src === 'search') searches[a.text] = (searches[a.text] || 0) + 1;
+  const asked = Object.entries(searches).sort((x, y) => y[1] - x[1]);
+  writeFileSync(at('../data/searches.json'), JSON.stringify(asked, null, 1));
+  for (const [text, n] of asked.slice(0, 30)) console.log(`${String(n).padStart(5)}  ${text}`);
+  const g = gist(all.filter(a => a.src !== 'search'), themes, (await get('/api/page')).statements, { set });
   writeFileSync(at('../data/gist.json'), JSON.stringify(g, null, 1));
   console.log(`${g.total} people, ${g.recent} in the last 14 days, ${g.repeats} repeats left out`);
   for (const p of g.points) console.log(`${String(p.people).padStart(5)}  ${p.name} (${p.tried} tried Fortuan, ${p.recent} new, ${p.prior} before)`);

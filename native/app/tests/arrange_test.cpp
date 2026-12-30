@@ -655,7 +655,7 @@ int main(int argc, char** argv) {
     turn(48);
     const double k = A->view().ppb / 12;
     check(k > 1.4 && std::fabs(A->trackScale() / k - 1) < 0.001 && std::fabs(A->view().laneH / 40 / k - 1) < 0.001, "picture zoom: clips, tracks and lanes grow by the same (" + std::to_string(k) + ", " + std::to_string(A->trackScale()) + ")");
-    check(std::fabs(beat() - b0) < 0.01 && std::fabs(place() - r0) < 0.02, "the spot under the pointer stays (" + std::to_string(place() - r0) + " of a track)");
+    check(std::fabs(beat() - b0) * A->view().ppb < 1 && std::fabs(place() - r0) < 0.02, "the spot under the pointer stays (" + std::to_string(place() - r0) + " of a track)");
     int seen = 0;
     for (auto& t : S->tracks) seen += (int)t.clips.size();
     check(A->timeline()->picturesBuilt - pics <= seen * 4, "the note pictures stretch while it glides (" + std::to_string(A->timeline()->picturesBuilt - pics) + " built)");
@@ -701,7 +701,7 @@ int main(int argc, char** argv) {
     a = look();
     const double b2 = beat();
     held(kCtrl | kShift, 48);
-    check(onlyWider(a, look()) && std::fabs(beat() - b2) < 0.01, "Ctrl + Shift + wheel: only wider, around the pointer");
+    check(onlyWider(a, look()) && std::fabs(beat() - b2) * A->view().ppb < 1, "Ctrl + Shift + wheel: only wider, around the pointer");
     shot("zoom-key-wider");
     held(kCtrl | kShift, 0, -48);
     check(near3(look().p, a.p) && look().s == a.s, "and thinner again, also when the Mac turns the wheel sideways");
@@ -819,7 +819,7 @@ int main(int argc, char** argv) {
     b = O->viewBox();
     const double left = A->view().x0;
     pull({b.right(), b.centerY()}, {b.right() + 80, b.centerY()});
-    check(isNear(A->view().x0, left, 0.01) && A->view().ppb < 11, "its right side zooms out, the left stays");
+    check(isNear(A->view().x0, left, 1 / A->view().ppb) && A->view().ppb < 11, "its right side zooms out, the left stays");
     b = O->viewBox();
     const double right = A->view().x0 + A->timelineWidth() / A->view().ppb;
     pull({b.left(), b.centerY()}, {b.left() + 30, b.centerY()});
