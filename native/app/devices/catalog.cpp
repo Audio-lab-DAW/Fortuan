@@ -600,6 +600,7 @@ uint64_t Catalog::pluginsVersion() { return plugs().version; }
 
 const DeviceDef* Catalog::fx(const std::string& t) const {
   for (auto& d : fFx) if (d.type == t) return &d;
+  if (isFxCopy(t)) return copyDef(t);
   return plugOf(t, false);
 }
 const DeviceDef* Catalog::inst(const std::string& t) const {

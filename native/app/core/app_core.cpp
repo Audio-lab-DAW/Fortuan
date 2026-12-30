@@ -53,6 +53,7 @@
 #include "devices/preset_wheel.h"
 #include "files/audio.h"
 #include "clips/clips.h"
+#include "copies/copies.h"
 #include "cmds/arrange_commands.h"
 #include "cmds/live_commands.h"
 #include "cmds/more_commands.h"
@@ -518,6 +519,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->voice = [this](const std::string& t) { return fFiles2 && fFiles2->voice() ? fFiles2->voice()->live(t) : nullptr; };
   fDevices->voiceAsk = [this](const std::string& t, dev::VoiceAsk what, SkPoint at) { if (fFiles2 && fFiles2->voice()) fFiles2->voice()->ask(t, what, at); };
+  fDevices->copyRows = [this](int t, const std::string& fx) { return copies::fxRows(*this, t, fx); };
   fDevices->freezeUpTo = [this](int t, const std::string& fx) { cmds::freezeUpTo(*this, t, fx); };
   fDevices->delay = [this](const std::string& t, int fx) {
     song::Engine& e = fArr->engine();

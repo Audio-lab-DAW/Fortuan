@@ -128,11 +128,14 @@ std::string sizeText(double b) {
 }
 
 std::vector<Dial> dialsOf(const Song& S, int ti) {
+  if (ti < 0 || ti >= (int)S.tracks.size()) return {};
+  return part::dialsOfDevice(S, ti, S.trackValue(ti).get("inst"), "");
+}
+std::vector<Dial> part::dialsOfDevice(const Song& S, int ti, const Value& I, const std::string& fx) {
   std::vector<Dial> out;
-  if (ti < 0 || ti >= (int)S.tracks.size()) return out;
-  const Value T = S.value().get("tracks"), I = S.trackValue(ti).get("inst"), P = dev::songPlug(I);
+  const Value T = S.value().get("tracks"), P = dev::songPlug(I);
   const bool plug = P.isObj();
-  const dev::DeviceDef* def = dev::defOf(I, true);
+  const dev::DeviceDef* def = dev::defOf(I, fx.empty());
   if (!def) return out;
   const std::string id = S.tracks[ti].id;
   std::vector<std::pair<int, Dial>> all;
@@ -180,7 +183,7 @@ std::vector<Dial> dialsOf(const Song& S, int ti) {
     ++at;
     if (q.hi <= q.lo || q.k == "og") continue;
     const std::string full = named(q);
-    const std::string pid = "i:" + id + ":" + q.k;
+    const std::string pid = (fx.empty() ? "i:" + id : "f:" + id + ":" + fx) + ":" + q.k;
     const song::Knob k = song::findKnob(T, pid);
     if (!k) continue;
     int rank = 1000 + at;
@@ -243,6 +246,16 @@ Plan planFor(const Song& S, int ti, bool full) {
 }
 
 bool busy() { return gBusy; }
+bool part::claim(bool on) {
+  if (on && gBusy) return false;
+  gBusy = on;
+  return true;
+}
+void part::plugState(AppCore& app, const std::string& plug, const std::string& state) {
+  if (state.empty()) return;
+  app.plugins().load(plug, state, [](std::string) {});
+  if (Song* S = rest::songOf(app)) S->setPlugState(plug, state, true);
+}
 
 // ---------------------------------------------------------------------------------------------------- the recording
 struct Work {
@@ -265,11 +278,7 @@ namespace {
 double nowSec() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 // a plug-in plays its own recording: its dials were turned for it
-void asItWas(AppCore& app, const std::shared_ptr<Work>& w) {
-  if (w->state.empty()) return;
-  app.plugins().load(w->p.plug, w->state, [](std::string) {});
-  if (Song* S = rest::songOf(app)) S->setPlugState(w->p.plug, w->state, true);
-}
+void asItWas(AppCore& app, const std::shared_ptr<Work>& w) { part::plugState(app, w->p.plug, w->state); }
 void finish(AppCore& app, const std::shared_ptr<Work>& w, std::string why) {
   if (w->ended) return;
   w->ended = true;
@@ -531,11 +540,13 @@ bool unfreeze(AppCore& app, int ti) {
   std::vector<std::pair<std::string, double>> moved;
   if (!S || !S->dropCopy(ti, &plug, &moved)) return false;
   app.arrangement()->edited(true);
-  if (!plug.empty() && !moved.empty()) {  // once it is loaded again (an engine takes a value for a plug-in it has)
-    if (dev::plugWanted) dev::plugWanted(plug);
-    app.ui().root()->add<Later>(app, plug, moved)->start();
-  }
+  turnBack(app, plug, moved);
   return true;
+}
+void turnBack(AppCore& app, const std::string& plug, const std::vector<std::pair<std::string, double>>& to) {
+  if (plug.empty() || to.empty()) return;
+  if (dev::plugWanted) dev::plugWanted(plug);  // once it is loaded again (an engine takes a value for a plug-in it has)
+  app.ui().root()->add<Later>(app, plug, to)->start();
 }
 
 void follow(AppCore& app) {

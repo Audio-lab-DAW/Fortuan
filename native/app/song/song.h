@@ -1062,7 +1062,8 @@ class Song {
   // the track's own gain, width and phase in it (Bounce). A group is recorded with its members.
   enum class Render { Post, Pre };
   // upto >= 0 (Post): only the effects up to and with this one, the later ones stay live ("Freeze up to here")
-  std::string trackRenderScene(int track, Render mode, bool mixer, double sampleRate, int upto = -1) const;
+  // as: the track's value in its place (a copy's takes: with a dial of an effect elsewhere)
+  std::string trackRenderScene(int track, Render mode, bool mixer, double sampleRate, int upto = -1, const fm::Value* as = nullptr) const;
   double trackEnd(int track) const;                                  // the last sounding clip's end (0 = nothing)
   double trackTail(int track, Render mode) const;                    // seconds to let it ring out
   int liveFxFrom(int track, Render mode, int upto = -1) const;                      // Post: the first effect that stays live
@@ -1088,6 +1089,16 @@ class Song {
   bool useSpare(int track);             // the plug-in is not here: the copy plays in its place, until the plug-in is back
   bool spareIn(int track) const;        // it does
   bool plugHere(int track) const;       // the plug-in this track's copy was made of is on this computer
+  // The same for one effect (song/copy_fx.cpp): the effect becomes a copy that learned how it answers ("fcopy", native/engine/core/
+  // dev_fcopy.h), or the track is frozen up to it as it was recorded with its dials at several places ("takes").
+  std::string fxCopyScene(int track, const fm::Value& fx, const std::string& wav, double secs, double sampleRate) const;  // `wav` through that effect alone
+  int fxAt(int track, const std::string& fx) const;                      // its place in the list, -1 = not there
+  bool isFxCopy(int track, const std::string& fx) const;
+  bool keepFx(int track, const std::string& fx, const std::string& type, const fm::Value& p);
+  bool keepFxTakes(int track, const std::string& fx, const std::string& type, const fm::Value& p, const std::string& buf, double gainDb);
+  struct FxMoved { std::string plug; std::vector<std::pair<std::string, double>> to; };  // a plug-in's dials (key, 0..1) that the app has to turn
+  bool dropFxCopy(int track, const std::string& fx, FxMoved* moved = nullptr);
+  std::vector<FxMoved> takesMoved(int track) const;                      // what unfreezeTrack will leave to the app
   bool placeBounce(int track, const std::string& buf, double gainDb, std::string* id = nullptr);  // the original is muted
 
   // ---- the Stage's room ("Space" on the Mixer's Stage; docs/stage-space.md). The song keeps the room in S.space and each

@@ -15,12 +15,14 @@ struct CopyDial {
   bool log = false;
 };
 struct CopyFace {
+  bool fx = false;  // of an effect: "fcopy~..." (song/copy_fx.cpp)
   std::string name;
   SkColor color = 0xff8a93a6;  // colour: its instrument's, kept in the song
   std::vector<CopyDial> dials;
   std::vector<std::string> versions;  // beside the first
 };
 bool isCopy(std::string_view type);  // "pcopy~..."
+bool isFxCopy(std::string_view type);  // "fcopy~..."
 std::string copyType(const CopyFace& f);
 bool readCopyType(const std::string& type, CopyFace& f);
 struct InstPic;

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/ui/widgets.h"
 #include "devices/copy_def.h"
 #include "value.h"
 
@@ -71,5 +72,39 @@ void follow(AppCore& app);
 // leave.cpp: the song is about to go to somebody else. Asks once for each plug-in it holds a copy of; go: it may leave now
 void leave(AppCore& app, std::function<void(bool go)> then);
 std::string stepIn(AppCore& app, bool fresh);
+
+// ---- effects (effects.cpp, window_fx.cpp): a copy that learned how the effect answers, or takes of the track through it
+struct FxPlan {
+  std::string track, fx, name;
+  SkColor color = 0;
+  fm::Value value;           // the effect as it was
+  std::string plug;          // a plug-in: its key
+  std::vector<Dial> dials;   // chosen
+  bool takes = false;        // the track recorded through it, a take for each step: exact, but only for what the track plays now
+  bool anyway = false;       // also when the copy turns out only roughly like the effect
+  double secs = 0;           // of the track, for its takes
+};
+constexpr double kRough = -11;  // dB: a copy whose error lies less than that under the sound is not like the effect
+std::vector<Dial> fxDialsOf(const song::Song& s, int track, const std::string& fx);
+bool canCopyFx(const song::Song& s, int track, const std::string& fx, std::string* why = nullptr);
+bool canTakeFx(const song::Song& s, int track, const std::string& fx, std::string* why = nullptr);
+FxPlan fxPlanFor(const song::Song& s, int track, const std::string& fx);
+Size sizeOf(const FxPlan& p);  // a learned copy: at most
+struct FxWork;
+// end("") = it is in the song; "rough <dB>" = nothing was changed, because it would not be close (make it again with `anyway`)
+std::shared_ptr<FxWork> make(AppCore& app, FxPlan p, std::function<void(std::string)> end);
+double progress(const FxWork& w);
+double offOf(const FxWork& w);  // how far under the sound the learned copy's error lies, dB; 0 = not measured
+void stop(AppCore& app, const std::shared_ptr<FxWork>& w);
+void openFx(AppCore& app, int track, const std::string& fx);
+std::vector<ui::MenuItem> fxRows(AppCore& app, int track, const std::string& fx);  // for the effect's menu
+bool realFxBack(AppCore& app, int track, const std::string& fx);
+void turnBack(AppCore& app, const std::string& plug, const std::vector<std::pair<std::string, double>>& to);  // a plug-in's dials, once it is loaded again
+
+namespace part {  // shared by both
+bool claim(bool on);  // one copy at a time
+void plugState(AppCore& app, const std::string& plug, const std::string& state);
+std::vector<Dial> dialsOfDevice(const song::Song& s, int track, const fm::Value& device, const std::string& fx);  // fx "": the instrument
+}  // namespace part
 
 }  // namespace fn::copies

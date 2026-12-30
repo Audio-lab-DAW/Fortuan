@@ -352,6 +352,22 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             }
             if (!L.empty()) ch.slot(ch.size() - 1).dev->proc().giveSound(L, R);
         }
+        else if (d["p"]["fc"]["runs"].t == JValue::Array) {   // a copy of an effect: responses as they lie in their files, takes at the song's rate
+            std::vector<Processor::Run> runs; const bool takes = d["p"]["fc"]["mode"].str() == "takes";
+            for (const JValue& r : d["p"]["fc"]["runs"].a) {
+                Processor::Run q; std::string e2; const std::string f = r["file"].t == JValue::String ? sceneRel(dir, r["file"].s) : "";
+                if (f.empty()) e2 = "no file";
+                else if (takes) { SceneOpts::Buf b; if (loadAudioFile(f, g.sr, opt, b, e2) && b.L) { q.l = b.L; q.r = b.R; q.sr = g.sr; } }
+                else if (Wav w; wavRead(f, w, e2) && w.ch > 0) {
+                    auto l = std::make_shared<std::vector<float>>(w.frames()), rr = std::make_shared<std::vector<float>>(w.frames());
+                    for (size_t i = 0; i < l->size(); i++) { (*l)[i] = w.data[i * (size_t)w.ch]; (*rr)[i] = w.data[i * (size_t)w.ch + (w.ch > 1 ? 1 : 0)]; }
+                    q.l = l; q.r = rr; q.sr = w.sr;
+                }
+                if (!q.l && opt.skipped) opt.skipped->push_back("copy " + f + ": " + e2);
+                runs.push_back(std::move(q));
+            }
+            ch.slot(ch.size() - 1).dev->proc().giveRuns(runs);
+        }
         gateOf(ch, d);
         made.sig.push_back(sig); made.from.push_back(j);
         return true;
