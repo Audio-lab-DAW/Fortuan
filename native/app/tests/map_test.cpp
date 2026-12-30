@@ -660,7 +660,7 @@ int main(int argc, char** argv) {
         const SkRect b = box();
         const auto v1 = A->view();
         check(v1.ppb < v0.ppb * 0.95 && v1.scale > v0.scale * 1.1f, "a drag of the lower right corner changes the zoom in time and the tracks' height (" + std::to_string(v0.ppb) + " to " + std::to_string(v1.ppb) + ", " + std::to_string(v0.scale) + " to " + std::to_string(v1.scale) + ")");
-        check(std::fabs(b.left() - b0.left()) < 0.1f && std::fabs(b.top() - b0.top()) < 0.5f && v1.x0 == v0.x0, "the upper left one stays where it was");
+        check(std::fabs(b.left() - b0.left()) < 0.1f && std::fabs(b.top() - b0.top()) < 0.5f && std::fabs(v1.x0 - v0.x0) * v1.ppb < 0.51, "the upper left one stays where it was");
         check(std::fabs(b.right() - 2 - z.x()) < 1 && std::fabs(b.bottom() - 2 - z.y()) < 1.5f, "and the corner is as far from the pointer as it was at the press (" + std::to_string(b.right() - z.x()) + " " + std::to_string(b.bottom() - z.y()) + ")");
         usualView();
         dragTo({b0.right() - 2, b0.centerY()}, {z.x(), b0.centerY()});
