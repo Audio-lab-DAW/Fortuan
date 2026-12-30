@@ -660,7 +660,7 @@ void AppCore::wireSettings() {
   };
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
   fStandby = fUi.root()->add<rest::Standby>(*this);
-  auto apart = [this] {  // Linux: the plug-ins in processes of their own; on Fortuan OS the recordings stand by for them
+  auto apart = [this] {  // the plug-ins in processes of their own; on Fortuan OS the recordings stand by for them
     const bool on = plug::apartHere() && fFrame->prefs.flag("plugins.apart");
     fArr->engine().setPluginsApart(on);
     const bool all = on && std::getenv("FORTUAN_SYSTEM") && fFrame->prefs.flag("plugins.standby");

@@ -79,9 +79,23 @@ const long long kSettleMs = 30000;   // a big sample library goes on loading tha
 std::mutex vrcOutM; std::function<void(const std::string&)> vrcOut;   // task VRC: where plug-in events go (the engine's writer)
 // task VPW (Ilja, 17 Dec 2026): a plug-in window the engine closes itself (its instance was let go: swapped while browsing,
 // removed) tells the page, so the page's frame for it goes too (it stayed as a black box with the old name)
-void vpwSayClosed(const std::string& key) {
+void vpwSayClosed(const std::string& key, bool ended = false) {
     std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
-    if (out) out("{\"ev\":\"editor\",\"key\":" + jstr(key) + ",\"open\":false}");
+    if (out) out("{\"ev\":\"editor\",\"key\":" + jstr(key) + ",\"open\":false" + (ended ? ",\"ended\":true}" : "}"));
+}
+// Plug-ins kept apart whose process ended. gDown: the app was told; at: when it last came back, -1 = off until a hand loads it again
+struct Down { bool told = false; long long at = 0; double open = 0; };   // open: in which opened song
+std::mutex gDownM; std::map<std::string, Down> gDown;
+bool isOff(const std::string& key, double open) { std::lock_guard<std::mutex> g(gDownM); const auto it = gDown.find(key); return it != gDown.end() && it->second.at < 0 && it->second.open == open; }
+void offIn(const std::string& key, double open) { std::lock_guard<std::mutex> g(gDownM); gDown[key].open = open; }
+// k: crash (it is loaded again), back, gone (off)
+std::string downSay(const std::string& key, const char* k, const std::string& why, const std::string& path, const std::string& uid, const std::string& name, bool mine) {
+    { std::lock_guard<std::mutex> g(gDownM); Down& d = gDown[key]; d.told = std::strcmp(k, "back") != 0; if (std::strcmp(k, "crash")) d.at = d.told ? -1 : steadyMs(); }
+    return "{\"ev\":\"plug\",\"key\":" + jstr(key) + ",\"k\":\"" + k + "\",\"why\":" + jstr(why) + ",\"path\":" + jstr(path) + ",\"uid\":" + jstr(uid) + ",\"name\":" + jstr(name) + ",\"mine\":" + (mine ? "true" : "false") + "}";
+}
+void sayOut(const std::string& line) {
+    std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
+    if (out) out(line);
 }
 std::mutex gM;
 std::map<std::string, Entry> gCache;
@@ -104,13 +118,17 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
     const double open = spec["open"].num(0);
     if (tAhead && it != gCache.end() && !it->second.ahead) { tClash = true; err = "the song that plays uses the same plug-in"; return nullptr; }   // (a copy of the song: its plug-ins have the same names)
     std::vector<uint8_t> carry;   // the settings of an instance that has to be made again (another sample rate), or of the one this is a copy of
+    if (isOff(key, open)) {   // it ended time after time: a change of the song (not opening it once more) does not load it again, a hand does (plugrenew)
+        if (it == gCache.end()) { err = "it stopped while it was loading"; return nullptr; }
+        if (it->second.path == path && it->second.uid == uid) { it->second.used = true; it->second.ahead = tAhead; if (linkOut) *linkOut = it->second.link; return it->second.p; }
+    }
     if (it != gCache.end() && it->second.p->dead()) {   // its process ended: made again, with the settings it was last read with
         std::shared_ptr<PluginInstance> old = it->second.p;
         if (st.empty()) b64dec(it->second.stateApplied, carry);
         gLog.push_back(plugLabel(spec) + " " + old->runState().why + ", loaded again");
         gCache.erase(it); it = gCache.end();
         bool was = false; plugUiSync([&] { was = winClose(key); old.reset(); });
-        if (was) vpwSayClosed(key);
+        if (was) vpwSayClosed(key, true);
     }
     if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra ||
                               (open > 0 && it->second.open > 0 && it->second.open != open && st.empty()))) {   // (another song, where it was never touched)
@@ -125,7 +143,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
     if (it == gCache.end()) {
         PluginFormat* F = formatOf(path);
         PluginInfo info; info.format = F->name(); info.path = path; info.uid = uid; info.name = spec["name"].str();
-        std::shared_ptr<PluginInstance> p; bool started = false;
+        std::shared_ptr<PluginInstance> p; bool started = false, ended = false;
         std::shared_ptr<AraLink> link; std::string araWhy;
         // 0.9: made and started on the main thread (the plug-in's UI thread), as VST3 plug-ins expect
         plugUiSync([&] {
@@ -136,8 +154,11 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
             // task ARA stage 2: bound to its ARA document before it is switched on (ARA's rule); refused: a plain VST3 effect
             if (p && wantAra) { link = AraLink::make(p, plugLabel(spec), araWhy); }
             if (p) started = p->prepare(sr, kMaxBlockPlug, false, err);
+            ended = p ? p->dead() : err.find("while it was loading") != std::string::npos;
             if (p && !started) { link.reset(); p.reset(); }
         });
+        if (!p && ended) { sayOut(downSay(key, "gone", err, path, uid, info.name, true)); offIn(key, open); }   // it would end again at each change of the song
+        else if (p) { bool told; { std::lock_guard<std::mutex> d(gDownM); const auto w = gDown.find(key); told = w != gDown.end() && w->second.told; } if (told) sayOut(downSay(key, "back", "", path, uid, info.name, false)); }
         if (!p) { if (err.empty()) err = (started ? "could not start " : "could not load ") + plugLabel(spec); return nullptr; }
         if (const std::string from = spec["from"].str(); carry.empty() && !from.empty() && from != key) {   // a duplicated device: as the first one is now
             auto o = gCache.find(from);
@@ -153,8 +174,12 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         {   // task VRC (alengine 1.55): gestures, restarts and preset loads from the plug-in tell the page to read its values again
             const std::string k = key;
             *it->second.setAt = steadyMs();
-            e.p->setEventSink([k, touched = it->second.touched, setAt = it->second.setAt](uint32_t kind, uint32_t arg) {
-                const char* w = kind == evGestureBegin ? "begin" : kind == evGestureEnd ? "end" : kind == evRestart ? "restart" : kind == evPresetLoaded ? "preset" : kind == evStateSet ? "state" : kind == evCrashed ? "crash" : nullptr;
+            e.p->setEventSink([k, touched = it->second.touched, setAt = it->second.setAt, path, uid, name = p->info().name, w8 = std::weak_ptr<PluginInstance>(p)](uint32_t kind, uint32_t arg) {
+                if (kind == evCrashed) {
+                    PluginInstance::RunState r; if (const auto q = w8.lock()) r = q->runState();
+                    return sayOut(downSay(k, "crash", r.why, path, uid, name, r.mine));
+                }
+                const char* w = kind == evGestureBegin ? "begin" : kind == evGestureEnd ? "end" : kind == evRestart ? "restart" : kind == evPresetLoaded ? "preset" : kind == evStateSet ? "state" : nullptr;
                 if (!w) return;
                 if (kind == evGestureBegin || kind == evGestureEnd || kind == evPresetLoaded) *touched = true;
                 std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
@@ -483,7 +508,7 @@ int vst3Sweep() {
         plugUiSync([&] { kv.second.reset(); });
     }
     std::vector<std::string> shut;   // task VPW: the windows that were open, so the page drops their frames
-    if (n) plugUiSync([&] { for (auto& kv : gone) if (winClose(kv.first)) shut.push_back(kv.first); goneL.clear(); gone.clear(); });
+    if (n) plugUiSync([&] { for (auto& kv : gone) { bool told; { std::lock_guard<std::mutex> d(gDownM); const auto w = gDown.find(kv.first); told = w != gDown.end() && w->second.told; if (w != gDown.end()) gDown.erase(w); } if (winClose(kv.first) || told) shut.push_back(kv.first); } goneL.clear(); gone.clear(); });
     for (const std::string& k : shut) vpwSayClosed(k);
     return n;
 }
@@ -541,6 +566,7 @@ std::string vst3Renew(const std::string& key) {
     {
         std::lock_guard<std::mutex> g(gM);
         auto it = gCache.find(key);
+        if (it == gCache.end()) { std::lock_guard<std::mutex> d(gDownM); const auto w = gDown.find(key); if (w != gDown.end()) w->second.at = 0; }   // (it ended while it loaded: the next scene tries it again)
         if (it == gCache.end()) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr("this plug-in is not in the engine's project");
         p = it->second.p; sr = it->second.sr;
     }
@@ -559,29 +585,32 @@ std::string vst3Renew(const std::string& key) {
 // they load). One that ends again within half a minute waits for a hand (plugrenew).
 std::vector<std::string> vst3Revive(const std::string& key) {
     struct D { std::string key, name; std::shared_ptr<PluginInstance> p; std::vector<uint8_t> state; };
-    static std::map<std::string, long long> last;   // gM
-    std::vector<D> all; std::vector<std::string> say;
+    std::vector<D> all; std::vector<std::string> say, off;
     {
         std::lock_guard<std::mutex> g(gM);
         for (auto& kv : gCache) {
             if ((!key.empty() && kv.first != key) || !kv.second.p->dead()) continue;
-            const auto was = last.find(kv.first);
-            if (key.empty() && was != last.end() && (was->second < 0 || steadyMs() - was->second < 30000)) {
-                if (was->second >= 0) { was->second = -1; say.push_back("{\"ev\":\"plug\",\"key\":" + jstr(kv.first) + ",\"k\":\"gone\",\"why\":" + jstr(kv.second.p->runState().why) + "}"); }
+            long long was = 0; { std::lock_guard<std::mutex> d(gDownM); const auto w = gDown.find(kv.first); if (w != gDown.end()) was = w->second.at; }
+            // (one that only shared its process with the one that ended comes back each time)
+            const PluginInstance::RunState r = kv.second.p->runState();
+            if (key.empty() && (was < 0 || (r.mine && was > 0 && steadyMs() - was < 30000))) {
+                if (was >= 0) { say.push_back(downSay(kv.first, "gone", r.why, kv.second.path, kv.second.uid, kv.second.p->info().name, r.mine)); offIn(kv.first, kv.second.open); off.push_back(kv.first); }
                 continue;
             }
             D d{kv.first, kv.second.p->info().name, kv.second.p, {}}; b64dec(kv.second.stateApplied, d.state); all.push_back(std::move(d));
         }
     }
+    for (const std::string& k : off) { bool shown = false; plugUiSync([&] { shown = winClose(k); }); if (shown) vpwSayClosed(k, true); }
     for (D& d : all) {
         bool shown = false; std::string err; plugUiSync([&] { shown = winClose(d.key); });
-        if (shown) vpwSayClosed(d.key);
-        const std::string why = d.p->runState().why;
+        if (shown) vpwSayClosed(d.key, true);
+        const std::string why = d.p->runState().why; const bool mine = d.p->runState().mine;
         const bool ok = d.p->revive(d.state, err);
         std::lock_guard<std::mutex> g(gM);
-        last[d.key] = ok ? steadyMs() : -1;
         gLog.push_back(d.name + " (" + d.key + ") " + why + (ok ? ", loaded again" : ", could not be loaded again: " + err));
-        say.push_back("{\"ev\":\"plug\",\"key\":" + jstr(d.key) + ",\"k\":\"" + (ok ? "back" : "gone") + "\",\"why\":" + jstr(ok ? why : err) + "}");
+        const auto e = gCache.find(d.key);
+        say.push_back(downSay(d.key, ok ? "back" : "gone", ok ? why : err, e == gCache.end() ? "" : e->second.path, e == gCache.end() ? "" : e->second.uid, d.name, mine));
+        if (!ok && e != gCache.end()) offIn(d.key, e->second.open);
     }
     return say;
 }

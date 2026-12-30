@@ -174,7 +174,7 @@ public:
     virtual const void* araFactory() { return nullptr; }
     virtual const void* araBind(void* documentControllerRef, uint32_t knownRoles, uint32_t assignedRoles) { (void)documentControllerRef; (void)knownRoles; (void)assignedRoles; return nullptr; }
     virtual bool araSuspend(bool off) { (void)off; return false; }
-    struct RunState { bool active = false, processing = false; uint64_t blocks = 0; int64_t lastProcessNs = 0; std::string why; };
+    struct RunState { bool active = false, processing = false; uint64_t blocks = 0; int64_t lastProcessNs = 0; std::string why; bool mine = true; };   // mine: dead by its own doing (not another plug-in of its process)
     virtual RunState runState() const { return RunState(); }
     // the plug-in asked the host to reload it (VST3 restartComponent kReloadComponent): deactivate and set up again
     virtual bool takeReloadAsked() { return false; }

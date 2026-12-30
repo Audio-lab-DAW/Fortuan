@@ -79,6 +79,9 @@ DevicesDock::DevicesDock() {
   fHost.changed = [this](const DeviceState& s, const std::string& k) { changed(s, k); };
   fHost.remove = [this](const std::string& id) { remove(id); };
   fHost.openPluginWindow = [this](const DeviceState& s) { if (openPluginWindow) openPluginWindow(s); };
+  auto keyOf = [](const DeviceState& s) { auto it = s.s.find("key"); return it == s.s.end() ? std::string() : it->second; };
+  fHost.pluginDown = [this, keyOf](const DeviceState& s) { return pluginDown ? pluginDown(keyOf(s)) : PlugDown{}; };
+  fHost.pluginAgain = [this, keyOf](const DeviceState& s) { if (pluginAgain) pluginAgain(keyOf(s)); };
   fHost.openPlugin = [this](const DeviceState& s) { if (openPlugin) openPlugin(s); };
   fHost.pluginWindowOpen = [this](const DeviceState& s) { return pluginWindowOpen && pluginWindowOpen(s); };
   fHost.sidechainName = [this](const DeviceState& s) {
@@ -979,6 +982,15 @@ void DevicesDock::plugMoved(const std::string& key, bool other) {
   if (cur() >= 0) for (DevicePanel* p : fChain->panels()) show(*p, trackValue());
   eachFloat([&](int t, DevicePanel& p) { if (t >= 0 && (size_t)t < fTracks.size()) show(p, fTracks.at((size_t)t)); });
   if (fTrack >= 0 && plugFace(key) && !plugFace(key)->def && !plugFace(key)->why.empty()) later();  // it could not be read: its card says so
+}
+
+void DevicesDock::plugDown(const std::string& key) {
+  auto show = [&](DevicePanel& p) {
+    auto k = p.state().s.find("key");
+    if (k != p.state().s.end() && k->second == key) p.showDown();
+  };
+  if (cur() >= 0) for (DevicePanel* p : fChain->panels()) show(*p);
+  eachFloat([&](int, DevicePanel& p) { show(p); });
 }
 
 std::string DevicesDock::trackId() const {

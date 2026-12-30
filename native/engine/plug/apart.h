@@ -9,6 +9,7 @@
 #pragma once
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 #include "plug_frame.h"
@@ -19,6 +20,7 @@ struct PluginInfo;
 
 bool apartOn();              // AL_PLUG_APART=1, or apartSet(true)
 void apartSet(bool on);      // for plug-ins loaded from now on
+void apartAlone(std::set<std::string> files);   // "path|uid" of the ones that end often: each in a process of its own, away from its maker's others
 // maker: whoever has the same one shares a process; "" = the file's own
 std::unique_ptr<PluginInstance> apartCreate(const PluginInfo& info, const std::string& maker, std::string& err);
 bool apartChild(int argc, char** argv, int& code);   // first thing in main()

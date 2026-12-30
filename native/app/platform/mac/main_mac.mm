@@ -1164,7 +1164,14 @@ static SEL editInSheet(fn::Command c) {
   if (!_main || !_main->core) return;
   _main->keys.front(false);
   _main->core->keysLost();
-  _main->core->appShown(false);
+  const pid_t to = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+  if (to != getpid() && !_main->core->pluginProcess((unsigned long)to)) _main->core->appShown(false);  // (else frontMoved: says what came to the front)
+}
+// The window of a plug-in belongs to a process of its own (engine/plug/apart.h). While that one is in front the app is still shown
+- (void)frontMoved:(NSNotification*)n {
+  if (!_main || !_main->core || NSApp.active) return;
+  const pid_t to = [(NSRunningApplication*)n.userInfo[NSWorkspaceApplicationKey] processIdentifier];
+  if (to != getpid() && !_main->core->pluginProcess((unsigned long)to)) _main->core->appShown(false);
 }
 - (void)applicationDidBecomeActive:(NSNotification*)n {
   if (!_main || !_main->core) return;
@@ -1403,6 +1410,7 @@ int main(int argc, const char* argv[]) {
     void (^looks)(NSNotification*) = ^(NSNotification*) { if (mw.core) mw.core->systemLookChanged(); };
     [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification
                                                                 object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserver:del selector:@selector(frontMoved:) name:NSWorkspaceDidActivateApplicationNotification object:nil];
     if (@available(macOS 13.3, *))
       [NSNotificationCenter.defaultCenter addObserverForName:(__bridge NSString*)kMADimFlashingLightsChangedNotification
                                                       object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];

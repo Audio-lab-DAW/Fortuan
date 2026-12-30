@@ -69,10 +69,10 @@ std::string formatOf(const std::string& path) {
 bool forWindows(const std::string& path) { return path.find("/yabridge/") != std::string::npos; }
 const char* formatName(const std::string& f) { return f == "au" ? "AU" : f == "clap" ? "CLAP" : f == "lv2" ? "LV2" : "VST3"; }
 bool apartHere() {
-#ifdef __linux__
-  return true;
-#else
+#ifdef __EMSCRIPTEN__
   return false;
+#else
+  return true;
 #endif
 }
 std::vector<std::string> formatsHere() {
@@ -202,6 +202,14 @@ PluginHost::PluginHost(song::Engine& e, std::string dir) : fE(e), fDir(std::move
       if (ok) fList = scanFromJson(j);
       offer();
     }
+    if (std::ifstream s(fDir + "/plug-stops.json", std::ios::binary); s) {
+      std::stringstream ss;
+      ss << s.rdbuf();
+      bool ok = false;
+      const Json j = Json::parse(ss.str(), &ok);
+      if (ok) for (auto& kv : j.o) for (auto& t : kv.second.a) fStops[kv.first].push_back((int64_t)t.num());
+      tellStops(false);
+    }
   }
 }
 
@@ -329,13 +337,82 @@ song::PlugPlace PluginHost::place(const std::string& path, const std::string& ui
   return {path, "", !fList.when || file};  // nothing was looked for yet: it is tried
 }
 
+namespace {
+constexpr int64_t kStopDays = 30 * 86400;
+int64_t today() { return (int64_t)std::time(nullptr); }
+}  // namespace
+
+int PluginHost::stops(const std::string& path, const std::string& uid) const {
+  auto it = fStops.find(path + "|" + uid);
+  if (it == fStops.end()) return 0;
+  return (int)std::count_if(it->second.begin(), it->second.end(), [since = today() - kStopDays](int64_t t) { return t > since; });
+}
+
+void PluginHost::stopped(const std::string& file) {
+  if (file.empty() || file == "|") return;
+  auto& v = fStops[file];
+  v.push_back(today());
+  if (v.size() > 50) v.erase(v.begin());
+  tellStops(true);
+}
+
+void PluginHost::tellStops(bool save) {
+  std::vector<std::string> often;
+  Json j = Json::object();
+  for (auto it = fStops.begin(); it != fStops.end();) {
+    auto& v = it->second;
+    v.erase(std::remove_if(v.begin(), v.end(), [since = today() - kStopDays](int64_t t) { return t <= since; }), v.end());
+    if (v.empty()) { it = fStops.erase(it); continue; }
+    if ((int)v.size() >= kOften) often.push_back(it->first);
+    Json a = Json::array();
+    for (int64_t t : v) a.a.push_back(Json((double)t));
+    j.set(it->first, std::move(a));
+    ++it;
+  }
+  fE.setPluginsAlone(often);
+  if (!save || fDir.empty()) return;
+  const std::string to = fDir + "/plug-stops.json", tmp = to + ".tmp";
+  { std::ofstream f(tmp, std::ios::binary); f << j.dump(true); }
+  std::error_code ec;
+  std::filesystem::rename(std::filesystem::path(std::u8string(tmp.begin(), tmp.end())), std::filesystem::path(std::u8string(to.begin(), to.end())), ec);
+}
+
+dev::PlugDown PluginHost::down(const std::string& key) const {
+  auto it = fDown.find(key);
+  if (it == fDown.end()) return {};
+  dev::PlugDown d;
+  d.state = it->second.state;
+  const auto cut = it->second.file.rfind('|');
+  if (cut != std::string::npos) d.times = stops(it->second.file.substr(0, cut), it->second.file.substr(cut + 1));
+  return d;
+}
+
+void PluginHost::setDown(const std::string& key, dev::PlugDown::State s) {
+  const auto it = fDown.find(key);
+  if ((it == fDown.end() ? dev::PlugDown::Fine : it->second.state) == s) return;
+  if (s == dev::PlugDown::Fine) fDown.erase(it);
+  else fDown[key].state = s;
+  if (onDown) onDown(key);
+  auto all = fListen;  // a listener may unlisten
+  for (auto& x : all) if (x.key == key && x.l.down) x.l.down(s);
+}
+
 void PluginHost::again() {
-  for (const std::string& k : std::exchange(fGone, {})) {
+  std::vector<std::string> off;
+  for (auto& d : fDown) if (d.second.state == dev::PlugDown::Off) off.push_back(d.first);
+  for (auto& k : off) again(k);
+}
+
+void PluginHost::again(const std::string& k) {
+  if (down(k).state != dev::PlugDown::Off) return;
+  setDown(k, dev::PlugDown::Loading);
+  {
     Json c = Json::object();
     c.set("cmd", Json("plugrenew")).set("key", Json(k));
     send(c, [this, k](const Json& a) {
       const Json* ok = a.find("ok");
       const bool back = ok && ok->boolean();
+      if (!back && a.get("error").find("not in the engine") != std::string::npos && onReload) return onReload();  // it stopped while it was loading: the song tries it again
       Json e = Json::object();
       e.set("ev", Json("plug")).set("key", Json(k)).set("k", Json(back ? "back" : "gone")).set("why", Json(a.get("error")));
       event(e.dump());
@@ -529,10 +606,13 @@ void PluginHost::event(const std::string& line) {
   }
   if (ev == "plug" && (e.get("k") == "crash" || e.get("k") == "back" || e.get("k") == "gone")) {
     const std::string k = e.get("k");
-    if (k == "gone") fGone.insert(key);
-    else fGone.erase(key);
-    if (k == "crash") { fTouched.erase(key); fItself.erase(key); }
-    if (onTrouble) onTrouble(key, k, e.get("why"));
+    const auto* m = e.find("mine");
+    const bool mine = !m || m->boolean(), knew = fDown.count(key);
+    if (k == "crash") { fTouched.erase(key); fItself.erase(key); fWindows.erase(key); }
+    if (mine && e.find("path") && (k == "crash" || (k == "gone" && !knew))) stopped(e.get("path") + "|" + e.get("uid"));
+    setDown(key, k == "crash" ? dev::PlugDown::Loading : k == "gone" ? dev::PlugDown::Off : dev::PlugDown::Fine);
+    if (k != "back" && e.find("path") && fDown.count(key)) fDown[key].file = e.get("path") + "|" + e.get("uid");
+    if (onTrouble && mine) onTrouble(key, k, e.get("why"));
     if (k != "back") return;
     e.set("k", Json("restart"));  // its knobs are read again
   }
@@ -550,7 +630,8 @@ void PluginHost::event(const std::string& line) {
     return;
   }
   if (ev == "editor" && e.find("hand")) { fQuiet.erase(key); touched(key); return; }
-  if (ev == "editor" && e.find("open") && !e.find("open")->boolean() && fWindows.erase(key)) windowGone(key);
+  if (ev == "editor" && e.find("ended")) return;  // it went with its process: its frame stays, grey
+  if (ev == "editor" && e.find("open") && !e.find("open")->boolean()) { fDown.erase(key); if (fWindows.erase(key)) windowGone(key); }
   auto copy = fListen;  // a listener may unlisten
   for (auto& x : copy) {
     if (x.key != key) continue;
@@ -1054,7 +1135,8 @@ EditorFrame::EditorFrame(PluginHost& host, std::string key, std::string name, in
   fH.listen(fKey, this, {{}, [this](bool open, int w2, int h2) {
                            if (!open) { fH.unlisten(this); if (onClosed) onClosed(); if (window()) window()->closeLayer(this); return; }
                            if (w2 > 0 && h2 > 0) { setHoleSize(w2, h2); refit(); }
-                         }, [this](float dx, float dy, bool end) { handMove(dx, dy, end); }});
+                         }, [this](dev::PlugDown::State s) { setDown(s); }, [this](float dx, float dy, bool end) { handMove(dx, dy, end); }});
+  if (const auto d = fH.down(fKey); d.state != dev::PlugDown::Fine) setDown(d.state);
 }
 
 EditorFrame::~EditorFrame() {
@@ -1301,6 +1383,43 @@ void EditorFrame::fitTo(SkSize) {
   if (to == fSized) return;
   fSized = to;
   width(to.width()).height(to.height());
+  layCover();
+}
+
+void EditorFrame::layCover() {
+  if (!fCover) return;
+  const SkRect h = holeRect();
+  YGNodeStyleSetPosition(fCover->node(), YGEdgeLeft, h.left());
+  YGNodeStyleSetPosition(fCover->node(), YGEdgeTop, h.top());
+  fCover->width(h.width()).height(h.height());
+}
+
+void EditorFrame::setDown(dev::PlugDown::State s) {
+  if (s != dev::PlugDown::Fine) {
+    if (!fCover) fCover = add<dev::PlugCover>(fName, [this] { return fH.down(fKey); }, [this] { fH.again(fKey); });
+    fCover->refresh();
+    layCover();
+    fOpening = 0;
+    fSentFrame = Json();
+    relayout();
+    return;
+  }
+  if (!fCover) return;
+  Json a = Json::object();
+  a.set("inapp", Json(true));
+  fH.editor(fKey, "open", a, [this, alive = fAlive](const Json& r) {
+    if (!*alive || fH.down(fKey).state != dev::PlugDown::Fine || !fCover) return;
+    if (!r.find("ok") || !r.find("ok")->boolean()) { close(); return; }
+    removeChild(std::exchange(fCover, nullptr));
+    const double z = fZoom;
+    if (fRoom) { fKeptW = fPW / std::max(0.1, z); fKeptH = fPH / std::max(0.1, z); }  // the size it had
+    fZoom = 1;
+    fSentFrame = Json();
+    setHoleSize((int)r.getNum("width", fPW), (int)r.getNum("height", fPH));
+    relayout();
+    begin(z);
+    place();
+  });
 }
 
 SkRect EditorFrame::holeRect() const {
@@ -1321,6 +1440,7 @@ void EditorFrame::setZoom(double z, bool keep) {
 
 // A drag asks for a size at every move of the mouse, and a plug-in may take long to lay itself out.
 void EditorFrame::ask(const std::string& action, Json a, bool keep) {
+  if (fCover) return;
   if (fAsked) {
     fWaits = true;
     fNext = action;
@@ -1355,7 +1475,7 @@ void EditorFrame::ask(const std::string& action, Json a, bool keep) {
 }
 
 void EditorFrame::place() {
-  if (!window()) return;
+  if (!window() || fCover) return;
   SkRect r = winRect();
   const SkRect hole = holeRect();
   float zx = window()->zoom();  // window points -> the platform's points
@@ -1466,7 +1586,7 @@ bool EditorFrame::pointer(const PointerEvent& e, SkPoint pt) {
   if (e.kind == PointerEvent::Down && e.button == 0) {
     fDown = {e.x, e.y};
     fOpening = 0;  // the user's hand decides from here
-    if (pt.x() > b.right() - 16 && pt.y() > b.bottom() - kGrip - 4) { fGrip = true; fGripStart = {(float)fPW, (float)fPH}; fGripZoom = fGripAt = fZoom; return true; }
+    if (pt.x() > b.right() - 16 && pt.y() > b.bottom() - kGrip - 4 && !fCover) { fGrip = true; fGripStart = {(float)fPW, (float)fPH}; fGripZoom = fGripAt = fZoom; return true; }
     fMove = foldTo > 0 || !holeRect().contains(pt.x(), pt.y());
     fMoveAt = {winRect().left(), winRect().top()};
     return true;
@@ -1679,8 +1799,10 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
     std::string kind = std::string(formatName(formatOf(p.path))) + "  \xC2\xB7  " + (p.inst ? "instrument" : "effect");
     if (p.ara) kind += " \xC2\xB7 ARA";
     if (forWindows(p.path)) kind += " \xC2\xB7 Windows, a test";
+    const int stops = fH.stops(p.path, p.uid);
+    if (stops) kind += " \xC2\xB7 stopped " + std::string(stops == 1 ? "once" : std::to_string(stops) + " times");
     auto* r = c->add<Row>(p.name, p.vendor + "  \xC2\xB7  " + kind, forWindows(p.path) ? 0xfff2c94c : p.inst ? 0xff5f8fd8 : 0xff9a7bd0);  // colour: the yellow mark of a test, the same in every theme
-    r->tip = p.path;
+    r->tip = stops >= PluginHost::kOften ? p.path + "\nStops often: runs apart from its maker's others" : p.path;
     if (onAdd && !fH.safeMode())
       r->add<Button>("Add", [this, p] { if (onAdd) onAdd(p); })->tip = p.inst ? "A new track with " + p.name : p.name + " on the selected track";
   }

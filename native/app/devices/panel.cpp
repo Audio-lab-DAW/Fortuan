@@ -2230,6 +2230,20 @@ void DevicePanel::build() {
   }
   applyShown();
   if (fRcOpen) buildRemotes();
+  fCover = nullptr;  // (the last build's went with it)
+  showDown();
+}
+
+void DevicePanel::showDown() {
+  if (fD.family != Family::Plugin || !fHost || !fHost->pluginDown || !fBody) return;
+  if (fHost->pluginDown(fS).state == PlugDown::Fine) {
+    if (fCover) { fBody->removeChild(std::exchange(fCover, nullptr)); invalidate(); }
+    return;
+  }
+  if (fCover) return fCover->refresh();
+  fCover = fBody->add<PlugCover>(fD.name, [this] { return fHost->pluginDown(fS); }, [this] { if (fHost->pluginAgain) fHost->pluginAgain(fS); });
+  for (YGEdge e : {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom}) YGNodeStyleSetPosition(fCover->node(), e, 2);
+  relayout();
 }
 
 // ---- Sample Delay: the value to type, one step earlier or later, and back in time

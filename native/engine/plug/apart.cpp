@@ -30,6 +30,7 @@ struct AutoVal { uint32_t id; double v; };
 struct Shared {
     std::atomic<uint32_t> req, ack, asleep, latChanged, reload;   // asleep: the app's thread sleeps until the block is done
     std::atomic<int32_t> latency, prio;       // prio: the real-time priority of the thread that asks (0: none)
+    std::atomic<uint32_t> plays, asked;       // a thread is inside the plug-in now (a block, a call): who it was when the process ends
     int32_t frames, inCh, outCh, nNotes, nAutos, ok;
     ProcessContext ctx;
     NoteEvent notes[kNotes];
@@ -116,6 +117,11 @@ struct Proc {
 std::mutex gProcM;
 std::map<std::string, std::weak_ptr<Proc>> gProcs;
 std::atomic<int> gOn{-1};
+std::mutex gAloneM; std::set<std::string> gAlone;   // path|uid: the plug-ins that end often
+std::string makerFor(const PluginInfo& i, const std::string& maker) {
+    const std::string me = i.path + "|" + i.uid; std::lock_guard<std::mutex> g(gAloneM);
+    return gAlone.count(me) ? "alone " + me : maker.empty() ? i.path : maker;
+}
 
 // a stand-in's plug-in in one process: another one takes its place after a crash (revive)
 struct Line {
@@ -131,7 +137,7 @@ public:
     std::shared_ptr<Line> ln() const { std::lock_guard<std::mutex> g(lineM); return line; }
     std::string maker; double sr = 0; int block = 0; bool off = false;
     PluginInfo pinfo; BusLayout bl; HostDiag d;
-    std::atomic<bool> prepared{false}, gone{false};   // gone: no sound comes from it now
+    std::atomic<bool> prepared{false}, gone{false}, blamed{false};   // gone: no sound comes from it now; blamed: its process ended by it
     mutable std::atomic<int> lat{0};                   // its latency as last seen: asked for by the audio thread
     std::atomic<uint64_t> blocks{0}; std::atomic<int64_t> lastNs{0};
     int64_t tail = 0;
@@ -196,7 +202,7 @@ public:
     // its process ended: a new one takes its place, while the song plays (the new one is loaded and set first)
     bool revive(const std::vector<uint8_t>& state, std::string& err) override {
         if (!dead()) return true;
-        std::shared_ptr<Line> l = lineOf(pinfo, maker, err, nullptr, nullptr); if (!l) return false;
+        std::shared_ptr<Line> l = lineOf(pinfo, makerFor(pinfo, maker), err, nullptr, nullptr); if (!l) return false;
         Setup s = setUp(*l, sr, block, off); err = s.err; if (!s.ok) return false;
         if (!state.empty()) { In r; l->proc->call(opSetState, l->id, Out().d(state), r, 60); }
         if (l->proc->dead.load()) { err = l->proc->why; return false; }
@@ -293,7 +299,7 @@ public:
     }
     RunState runState() const override {
         RunState s; s.active = s.processing = prepared.load() && !dead(); s.blocks = blocks.load(); s.lastProcessNs = lastNs.load();
-        if (dead()) s.why = ln()->proc->why; else if (!s.active) s.why = "being set up";
+        s.mine = blamed.load(); if (dead()) s.why = ln()->proc->why; else if (!s.active) s.why = "being set up";
         return s;
     }
     void event(uint32_t kind, uint32_t arg) { std::lock_guard<std::mutex> g(cbM); if (sink) sink(kind, arg); }
@@ -321,7 +327,10 @@ void Proc::read() {
     { std::lock_guard<std::mutex> g(replyM); } replyCv.notify_all();
     std::lock_guard<std::mutex> g(listM);
     for (auto& w : waits) { w.second.first->ack.fetch_xor(0x80000000u); w.second.second.wake(w.second.first->ack, 1); }   // whoever waits for a block goes on at once
-    for (auto& kv : list) if (kv.second) kv.second->event(evCrashed, 0);
+    // whose doing it was: the ones a thread was in. Nobody (a thread of a plug-in's own): any of them could be
+    auto in = [&](uint32_t id) { const auto w = waits.find(id); return w != waits.end() && (w->second.first->plays.load() || w->second.first->asked.load()); };
+    bool some = false; for (auto& w : waits) some |= in(w.first);
+    for (auto& kv : list) if (kv.second) { kv.second->blamed = !some || in(kv.first); kv.second->event(evCrashed, 0); }
 }
 Proc::~Proc() {
     { std::lock_guard<std::mutex> g(sendM); line.cut(); }   // it leaves when its line is cut; one that hangs is ended
@@ -358,7 +367,9 @@ struct Hosted {
         for (int i = 0; i < sh->nAutos; i++) p->automate(sh->autos[i].id, sh->autos[i].v);
         const float* in[kCh]; float* out[kCh];
         for (int k = 0; k < kCh; k++) { in[k] = sh->in[std::min(k, std::max(0, sh->inCh - 1))]; out[k] = sh->out[k]; }
+        sh->plays.store(1);
         sh->ok = p->process(in, sh->inCh, out, sh->outCh, sh->frames, sh->notes, sh->nNotes, sh->ctx) ? 1 : 0;
+        sh->plays.store(0, std::memory_order_release);
         sh->ack.store(r); if (sh->asleep.load()) mem.wake(sh->ack, 1);
     }
     void news() { if (!p) return; if (p->takeLatencyChanged()) { sh->latency = p->latencySamples(); sh->latChanged = 1; } if (p->takeReloadAsked()) sh->reload = 1; }
@@ -460,6 +471,7 @@ void Child::one(const Head& h, In& in, sys::Gift gift) {
     const auto it = list.find(h.id); Hosted* H = it == list.end() ? nullptr : it->second.get();
     if (!H) { if (h.op != opSet && h.op != opWinFrame && h.op != opWinClose) say(opReply, h.id, {}); return; }
     PluginInstance& p = *H->p; Out o; std::string err;
+    struct Inside { Shared* s; Inside(Shared* x) : s(x) { if (s) s->asked = 1; } ~Inside() { if (s) s->asked = 0; } } inside(h.op == opDestroy ? nullptr : H->sh);
     switch (h.op) {
         case opDestroy: { std::unique_ptr<Hosted> gone; { std::lock_guard<std::mutex> g(listM); gone = std::move(it->second); list.erase(it); } players.remove(gone.get()); break; }
         case opPrepare: {
@@ -562,10 +574,11 @@ bool apartOn() {
     return o > 0;
 }
 void apartSet(bool on) { gOn = on ? 1 : 0; }
+void apartAlone(std::set<std::string> files) { std::lock_guard<std::mutex> g(gAloneM); gAlone = std::move(files); }
 
 std::unique_ptr<PluginInstance> apartCreate(const PluginInfo& info, const std::string& maker, std::string& err) {
-    auto r = std::make_unique<Remote>(); r->maker = maker.empty() ? info.path : maker; r->pinfo = info;
-    r->line = Remote::lineOf(r->pinfo, r->maker, err, r.get(), &r->bl);
+    auto r = std::make_unique<Remote>(); r->maker = maker; r->pinfo = info;
+    r->line = Remote::lineOf(r->pinfo, makerFor(info, maker), err, r.get(), &r->bl);
     if (!r->line) return nullptr;
     r->lat = r->line->sh->latency.load();
     return r;

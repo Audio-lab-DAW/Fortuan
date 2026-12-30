@@ -837,6 +837,20 @@ void pluginsApart(bool on) {
     (void)on;
 #endif
 }
+void pluginsAlone(const std::vector<std::string>& files) {
+#ifdef AL_WITH_VST3
+    apartAlone({files.begin(), files.end()});
+#else
+    (void)files;
+#endif
+}
+bool pluginProcess(unsigned long pid) {
+#ifdef AL_WITH_VST3
+    return apartHas(pid);
+#else
+    (void)pid; return false;
+#endif
+}
 void pluginsOff(bool off) {
 #ifdef AL_WITH_VST3
     vst3Off = off;

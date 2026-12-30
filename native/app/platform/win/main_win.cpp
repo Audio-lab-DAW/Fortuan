@@ -579,6 +579,7 @@ class WinWindow : public fn::Host {
     return MAKELPARAM(p.x, p.y);
   }
   WPARAM ncDown = 0;       // the window button being pressed (HTMINBUTTON...)
+  HWINEVENTHOOK front = nullptr;  // while one of its plug-ins' windows is in front (frontMoved)
   bool altUsed = false;    // Alt was held for something else: letting go does not open the menu
 
   // ---- the window opens where it was left
@@ -956,6 +957,24 @@ static int heldOf(WPARAM wp) {  // PointerEvent::held
   return (wp & MK_LBUTTON ? 1 : 0) | (wp & MK_RBUTTON ? 2 : 0) | (wp & MK_MBUTTON ? 4 : 0) | (wp & MK_XBUTTON1 ? 8 : 0) | (wp & MK_XBUTTON2 ? 16 : 0);
 }
 
+static DWORD processOfThread(DWORD thread) {
+  DWORD pid = 0;
+  if (HANDLE t = thread ? OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, thread) : nullptr) { pid = GetProcessIdOfThread(t); CloseHandle(t); }
+  return pid;
+}
+// The window of a plug-in belongs to a process of its own (engine/plug/apart.h). While that one is in front the app is still
+// shown; what comes to the front next is told here (on the app's own thread)
+static void CALLBACK frontMoved(HWINEVENTHOOK, DWORD, HWND h, LONG, LONG, DWORD, DWORD) {
+  WinWindow* w = gMain;
+  if (!w || !w->core || !w->front) return;
+  DWORD pid = 0;
+  GetWindowThreadProcessId(h, &pid);
+  if (w->core->pluginProcess(pid)) return;
+  UnhookWinEvent(w->front);
+  w->front = nullptr;
+  if (pid != GetCurrentProcessId()) w->core->appShown(false);
+}
+
 static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   WinWindow* w = gMain;
   if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
@@ -1059,6 +1078,13 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (w->core) w->core->keysLost();
       break;
     case WM_ACTIVATEAPP:
+      if (w->front) { UnhookWinEvent(w->front); w->front = nullptr; }
+      if (!wp && w->core->pluginProcess(processOfThread((DWORD)lp))) {  // a click into the window of one of its own plug-ins: it stays shown
+        w->core->keysLost();
+        w->front =  // and it hears what comes to the front after that
+            SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, frontMoved, 0, 0, WINEVENT_OUTOFCONTEXT);
+        return 0;
+      }
       if (!wp) w->core->keysLost();
       w->core->appShown(wp != 0);
       if (wp) w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);

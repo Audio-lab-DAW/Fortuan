@@ -174,9 +174,9 @@ struct SlowBlocks {
         if (d <= ns[K - 1].load(std::memory_order_relaxed)) return;   // not slower than any kept one (nor than a near one)
         uint64_t n[K], s[K];
         for (int i = 0; i < K; i++) { n[i] = ns[i].load(std::memory_order_relaxed); s[i] = start[i].load(std::memory_order_relaxed); }
-        int near = -1;
-        for (int i = 0; i < K; i++) if (s[i] && (t0 > s[i] ? t0 - s[i] : s[i] - t0) < 100000000ull) { near = i; break; }
-        if (near >= 0) { if (d <= n[near]) return; for (int i = near; i < K - 1; i++) { n[i] = n[i + 1]; s[i] = s[i + 1]; } n[K - 1] = 0; s[K - 1] = 0; }
+        int beside = -1;
+        for (int i = 0; i < K; i++) if (s[i] && (t0 > s[i] ? t0 - s[i] : s[i] - t0) < 100000000ull) { beside = i; break; }
+        if (beside >= 0) { if (d <= n[beside]) return; for (int i = beside; i < K - 1; i++) { n[i] = n[i + 1]; s[i] = s[i + 1]; } n[K - 1] = 0; s[K - 1] = 0; }
         int pos = K - 1; while (pos > 0 && d > n[pos - 1]) pos--;
         for (int i = K - 1; i > pos; i--) { n[i] = n[i - 1]; s[i] = s[i - 1]; }
         n[pos] = d; s[pos] = t0;

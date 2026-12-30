@@ -161,6 +161,7 @@ add_library(fn_core STATIC
   plugins/settings_page.cpp
   plugins/faces.cpp
   plugins/pics.cpp plugins/pic_keeper.cpp plugins/preset_files.cpp plugins/preset_keeper.cpp devices/plug_presets.cpp plugins/logo_net.cpp devices/plug_pics.cpp devices/plug_marks.cpp
+  devices/plug_down.cpp
   devices/plug_face.cpp
   plugins/ara_host.cpp
   plugins/os_ways.cpp plugins/os_bag.cpp rest/take_window.cpp  # plug-ins and songs taken along to Fortuan OS
