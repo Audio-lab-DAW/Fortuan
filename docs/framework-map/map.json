@@ -53,7 +53,7 @@
     {"id": "assistant","kind": "net","icon": "chat","name": "Assistant","sub": "the service you choose"},
     {"id": "updates","kind": "net","icon": "down","name": "Updates","sub": "new versions"},
     {"id": "splice","kind": "net","icon": "net","name": "Splice","sub": "samples","code": ["native/app/splice"]},
-    {"id": "feedback","kind": "net","icon": "chat","name": "Feedback","sub": "reports to the makers"}
+    {"id": "feedback","kind": "net","icon": "chat","name": "Feedback","sub": "reports to the makers","code": ["native/app/feedback", "native/app/crash", "feedback", "tools/bugs"],"note": "Crash and performance reports go out only when you say so. A script puts the same ones together and opens what is new; that starts a repair."}
    ]
   }
  ],

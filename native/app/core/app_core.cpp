@@ -1394,6 +1394,7 @@ void AppCore::frameDone(const FrameTiming& t) {
   feedDock();
   fFrame->frameDone(t, fUi.stats().dirtyShare);
   fB1->frame(t, fUi.stats().dirtyShare);
+  if (!fB1->running()) feedback::troubleFrame(*this, t.cpuMs);
   if (fVersionDue >= 0 && fUi.now() >= fVersionDue) versionTick();
 }
 

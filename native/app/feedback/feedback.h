@@ -41,4 +41,12 @@ frame::Json bodyOf(const Answer& a);  // only what is filled in
 void install(AppCore& app);
 void installCrash(AppCore& app);  // the question after a crash, and its report (crash_window.cpp)
 
+
+// ---- trouble.cpp: sound gaps and slow pictures, reported if the person wants it, and "the crash you reported is fixed"
+void send(AppCore& app, const std::string& body, const std::string& said);  // to the server; `said` = the notice when it arrived, "" = none
+void installTrouble(AppCore& app);
+void troubleFrame(AppCore& app, double cpuMs);  // after every drawn picture; costs two additions
+void sayFixed(AppCore& app);                    // once: a crash this computer reported has its repair in this version
+std::vector<std::string> fixedFor(const std::string& list, std::vector<std::string>& sent);  // the lines of `list` for `sent`, which are taken out of it
+
 }  // namespace fn::feedback
