@@ -26,9 +26,9 @@ bool setCd(ClipModel& m, const std::string& id, const KeyEdits& keys, const char
   return m.setClip(id, {{"cd", cd}}, label, live);
 }
 
-double fadeShape(double u, double curve, bool s) {
+double fadeShape(double u, double curve, al::FadeS s) {
   u = std::clamp(u, 0.0, 1.0);
-  double x = s ? 0.5 - 0.5 * std::cos(kPi * u) : u;
+  const double x = std::clamp((double)s.at((float)u), 0.0, 1.0);
   return std::pow(x, std::pow(4.0, -curve));
 }
 

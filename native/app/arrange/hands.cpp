@@ -326,7 +326,7 @@ bool ArrTimeline::handleAt(const song::Clip& c, const SkRect& r, SkPoint p, ArrH
     const float a = std::fabs(p.x() - fadeX(c, r, true)), b = std::fabs(p.x() - fadeX(c, r, false));
     if (std::min(a, b) < 7 && p.x() > r.left() + 3 && p.x() < r.right() - 3) { *z = a <= b ? ArrHit::FadeIn : ArrHit::FadeOut; return true; }
   }
-  auto dot = [&](double beats, double curve, bool s, bool in) {
+  auto dot = [&](double beats, double curve, al::FadeS s, bool in) {
     const float w = float(beats * fS->fV.ppb);
     if (w <= 14 || h < 12) return false;
     const float x = in ? r.left() + w / 2 : r.right() - w / 2;
@@ -346,7 +346,7 @@ void ArrTimeline::drawHandles(SkCanvas* c, const Ctx& x, const song::Clip& k, co
   const SkColor white = pageC(0xffffffff);
   const float wi = float(k.fi * fS->fV.ppb), wo = float(k.fo * fS->fV.ppb);
   const bool faded[2] = {wi >= 1, wo >= 1};
-  auto fade = [&](float w, double curve, bool s, bool in, ArrHit::Zone z) {
+  auto fade = [&](float w, double curve, al::FadeS s, bool in, ArrHit::Zone z) {
     if (w < 1) return;
     SkPath line;
     const int n = std::clamp((int)(w / 3), 2, 48);
