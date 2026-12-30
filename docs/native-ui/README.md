@@ -68,6 +68,7 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 - [tips.md](tips.md): the Tips window, which plays every shortcut on a small real Fortuan. A new gesture or shortcut gets a tip there.
 - [energy-saver.md](energy-saver.md): Energy saver: what it switches, and the class every feature that costs energy asks.
 - [ableton-link.md](ableton-link.md): Ableton Link: tempo, beat, start and stop together with other apps on the network.
+- [changeable-copies.md](changeable-copies.md): Freeze that keeps dials: a recorded copy of an instrument that still turns.
 - [parity.md](parity.md): the parity list, one checkbox per line, grouped by stage, then the switch audit. Each stage thread starts
   with its own section.
 - [parity.json](parity.json): the same lines with ids, stage, area, source and `done`; switches with status and plan.

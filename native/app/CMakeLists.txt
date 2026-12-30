@@ -164,6 +164,7 @@ add_library(fn_core STATIC
   plugins/pics.cpp plugins/pic_keeper.cpp plugins/preset_files.cpp plugins/preset_keeper.cpp devices/plug_presets.cpp plugins/logo_net.cpp devices/plug_pics.cpp devices/plug_marks.cpp
   devices/plug_face.cpp
   plugins/ara_host.cpp
+  devices/copy_def.cpp song/copy_track.cpp copies/copies.cpp copies/window.cpp  # Freeze that keeps dials
   plugins/os_ways.cpp plugins/os_bag.cpp rest/take_window.cpp  # plug-ins and songs taken along to Fortuan OS
   bench/b1.cpp
   bench/heat.cpp
@@ -654,6 +655,13 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_limiter_app_test PRIVATE fn_core)
   endif()
+  add_executable(fortuan_native_copies_test tests/copies_test.cpp)  # Freeze that keeps dials
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_copies_test PRIVATE fn_engine_check)
+    target_compile_definitions(fortuan_native_copies_test PRIVATE FN_ENGINE=1)
+  else()
+    target_link_libraries(fortuan_native_copies_test PRIVATE fn_core)
+  endif()
   add_executable(fortuan_native_even_test tests/even_test.cpp)
   target_link_libraries(fortuan_native_even_test PRIVATE fn_core)
   add_executable(fortuan_native_master_test tests/master_test.cpp)  # the Master's effects in the devices dock
@@ -975,6 +983,7 @@ if(NOT EMSCRIPTEN)
   endif()
   add_test(NAME knobs COMMAND fortuan_native_knobs_test --out ${CMAKE_BINARY_DIR}/knobs-out)
   add_test(NAME limiter COMMAND fortuan_native_limiter_test)
+  add_test(NAME copies COMMAND fortuan_native_copies_test --out ${CMAKE_BINARY_DIR}/copies-out)
   add_test(NAME limiter_app COMMAND fortuan_native_limiter_app_test --out ${CMAKE_BINARY_DIR}/limiter-app-out)
   add_test(NAME even COMMAND fortuan_native_even_test --out ${CMAKE_BINARY_DIR}/even-out)
   add_test(NAME map COMMAND fortuan_native_map_test --out ${CMAKE_BINARY_DIR}/map-out)

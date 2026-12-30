@@ -472,6 +472,25 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                 if (f.t == JValue::String && !f.s.empty()) I.setText(std::string(k) + "path", sceneRel(dir, f.s));
             }
             // ---- end task CX-E1 ----
+            // a changeable copy (instruments/pcopy.cpp): the recorded runs, and its map, whose numbers are read as they lie in the file
+            if (preset.compare(0, 5, "pcopy") == 0 && J["cp"].t == JValue::Object) {
+                const JValue& cp = J["cp"]; std::string ce;
+                if (cp["map"]["file"].t == JValue::String) {
+                    Wav w; const std::string f = sceneRel(dir, cp["map"]["file"].s);
+                    if (wavRead(f, w, ce) && w.ch > 0) {
+                        auto m = std::make_shared<std::vector<float>>(w.frames());
+                        for (size_t i = 0; i < m->size(); i++) (*m)[i] = w.data[i * w.ch];
+                        I.setSample(m, m); B.S.L = m; B.S.R = m;
+                    } else if (opt.skipped) opt.skipped->push_back("copy " + f + " (track " + b.id + "): " + ce);
+                }
+                const auto& U = cp["runs"].a;
+                for (size_t i = 0; i < U.size(); i++) {
+                    if (U[i]["file"].t != JValue::String) continue;
+                    SceneOpts::Buf ub;
+                    if (loadAudioFile(sceneRel(dir, U[i]["file"].s), g.sr, opt, ub, ce)) { I.setZoneSample(i, ub.L, ub.R); B.Z.push_back({i, ub}); }
+                    else if (opt.skipped) opt.skipped->push_back("copy " + U[i]["file"].s + " (track " + b.id + "): " + ce);
+                }
+            }
             // ---- task NP 2: the Sampler's zones ("npz": [{f|b, lo, hi, root, vlo, vhi}]); a zone's own file "f" is the
             // page's buffer key, written by the shell next to the scene as <safe key>.wav (the shell's safeKey, the same
             // rule as here), so the shell needs no change. A missing file: that zone is silent.
