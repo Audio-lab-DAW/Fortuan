@@ -255,8 +255,8 @@ void SongOverview::pushed(double f, float x, float y, bool tall, bool arrived) {
   layRows();
   fRh = fInRow;
   fX0 = beatAt(tl.left() - me.left()) - fX0;  // beats from the plot's edge to the timeline's
-  fX0 = v.x0 - fX0;
-  fSy = fRows.empty() ? 0 : kTop - (tl.top() - me.top() + fS->rowTop(fRows[0].track) - v.y0);
+  fX0 = v.x0 + fS->fRestX - fX0;  // where the zoom really is, not the screen pixel the arrangement stands on: it grows on the way back in
+  fSy = fRows.empty() ? 0 : kTop - (tl.top() - me.top() + fS->rowTop(fRows[0].track) - v.y0 - fS->fRestY);
   // out until all tracks fit, and then some
   fMinPpb = bandEnd() * std::min(0.6, 0.95 * (tracksB() - kTop) / std::max(1.0, fTops.back() * fRh * std::exp(-kBand)));
   fAt = {x + tl.left() - me.left(), y + tl.top() - me.top()};

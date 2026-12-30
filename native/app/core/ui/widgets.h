@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/ui/dial_cap.h"
 #include "core/ui/anim.h"
 #include "core/ui/dial_ruler.h"
 #include "core/ui/view.h"
@@ -221,6 +222,8 @@ class Dial : public ValueView {
   SkColor color = 0;     // value arc colour (0 = the theme's accent): a device's own colour
   ValueKind kind = ValueKind::None;  // what it sets: its arc and its number take that kind's colour in place of `color`
   enum Style { Auto, Cap, Lead, Scale, Count, Moved, Needle };
+  CapPic capPic = CapPic::None;  // a big dial draws what it does in its cap; its hand is then a dot at the rim
+  bool pictured() const { return capPic != CapPic::None && !endless && !moved() && face() == Lead; }
   static constexpr float kLead = 44, kStd = 30, kTrim = 22;
   static constexpr int kMarks = 12;  // a scale has a mark for each position up to here; more of them is a count
   static float sizeClass(float asked) { return asked >= 42 ? kLead : asked >= 27 ? kStd : kTrim; }

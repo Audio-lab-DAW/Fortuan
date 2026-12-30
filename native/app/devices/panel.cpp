@@ -1328,7 +1328,24 @@ static std::pair<const char*, const char*> hearWords(const DeviceDef& d, const P
   return {"", ""};
 }
 
+// What the big dial draws in its cap (Ilja's pick, 30 Dec 2026). Only where the picture is true whatever the sound is: a filter
+// that can be of several types, or a dial that steers many things at once, keeps the plain hand.
+static CapPic capPicOf(const DeviceDef& d, const ParamDef& q) {
+  const std::string &l = q.label, &u = q.unit, &t = d.type;
+  if (d.plug() || t == "vst3") return CapPic::None;
+  if (l == "Threshold" || l == "Ceiling") return t == "gate" ? CapPic::Open : CapPic::Cut;
+  if (u == "dB" && (l == "Gain" || l == "Loudness" || l == "Input")) return CapPic::Louder;
+  if (l == "Drive") return CapPic::Drive;
+  if (l == "Cutoff" && u == "Hz" && t != "deess" && t != "afilt" && t != "filter2") return CapPic::Filter;
+  if ((l == "Feedback" && t != "fm6") || l == "Repeats") return u == "%" ? CapPic::Repeats : CapPic::None;
+  if (l == "Decay" || l == "Ring") return CapPic::Fall;
+  if (l == "Rate" && u == "Hz") return CapPic::Rate;
+  if (l == "Depth" && (t == "ftvs" || t == "ftms" || t == "shaper" || t == "nlfo")) return CapPic::Swing;
+  return CapPic::None;
+}
+
 void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
+  d->capPic = capPicOf(fD, *q);
   d->kind = kindFor(q, d->size() >= Dial::kLead);
   d->defaultValue = (float)q->toNorm(q->def);
   d->bipolar = q->lo < 0 && q->hi > 0;

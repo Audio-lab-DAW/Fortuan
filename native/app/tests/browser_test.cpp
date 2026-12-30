@@ -344,6 +344,11 @@ void looks(App& a) {
   a.settle();
   check(B->visibleCards()[0]->bounds().height() > 60 && !a.dock()->chain()->parent()->hidden(), "small pictures, the devices stay in view");
   a.png("21-effects-small.png");
+  {  // a card says in two or three words what it is (Ilja's pick, 30 Dec 2026)
+    std::string none;
+    for (auto* c : B->visibleCards()) if (const std::string l = dev::DeviceCard::shortLine(c->def()); l.empty() || l.size() > 16) none += c->def().type + " ";
+    check(none.empty(), "every card has its short line, 16 letters at most " + none);
+  }
   a.press("No groups");
   size(124);
   check(B->visibleCards()[0]->bounds().height() > 90 && !a.dock()->chain()->parent()->hidden(), "large pictures, the devices still there");

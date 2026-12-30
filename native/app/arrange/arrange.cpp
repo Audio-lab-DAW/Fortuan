@@ -1242,6 +1242,8 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   fSongOv->land();
   if (playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   if (editingAudio()) f = fAudioBar->zoom(f);
+  const double onX = fV.x0, restX = fRestX;
+  const float onY = fV.y0, restY = fRestY;
   fV.x0 += fRestX, beat += fRestX;
   fV.y0 += fRestY, y += fRestY;
   fRestX = 0, fRestY = 0;
@@ -1258,7 +1260,11 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   const double r = p / p0;
   const bool inSong = fV.x0 >= 0;
   const float inX = float((beat - fV.x0) * p0), inY = y - fV.y0;
-  if (std::fabs(std::log(r)) < (past < 1 ? 1e-5 : 1e-9)) { if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed, false); return; }
+  if (std::fabs(std::log(r)) < (past < 1 ? 1e-5 : 1e-9)) {
+    fV.x0 = onX, fV.y0 = onY, fRestX = restX, fRestY = restY;  // nothing zooms here: the view stays on its pixels
+    if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed, false);
+    return;
+  }
   const float w = timelineWidth(), h = std::max(1.f, fTimeline->frame().height());
   const double fx = std::clamp((beat - fV.x0) * p0 / w, 0.0, 1.0);
   const float fy = std::clamp((y - fV.y0) / h, 0.f, 1.f);

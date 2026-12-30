@@ -740,7 +740,8 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   };
   const float av = 135 + 270 * V, from = bipolar ? 270.f : rev ? 405.f : 135.f;
   // while the change stands inside the cap, the pointer is short and at the rim
-  const bool chg = fTurn > 0 && turnNumber && !fTurned.empty() && (f == Cap || f == Lead || f == Moved || f == Needle);
+  // (a picture in the cap changes by itself: no number over it)
+  const bool chg = fTurn > 0 && turnNumber && !pictured() && !fTurned.empty() && (f == Cap || f == Lead || f == Moved || f == Needle);
   const float pull = chg ? fTurn : 0;
   float capR = 0;  // the cap the change is written in (0 = none)
 
@@ -758,7 +759,10 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       arc(12.9f, 135, 405, roundCap(track, hairW));
       arc(12.9f, from, av, roundCap(acc, hairW));
       cap(capR = 10.6f);
-      ray(av, 5.8f + 1.6f * pull, 9.3f, roundCap(ink, ptrW));
+      if (pictured()) {
+        drawCapPic(c, capPic, {cx, cy}, 10.6f * k, shown(), acc, withAlpha(ink, 0.32f));
+        c->drawCircle(P(av, 9.1f), 1.05f * k, fill(ink));
+      } else ray(av, 5.8f + 1.6f * pull, 9.3f, roundCap(ink, ptrW));
       break;
     case Scale: {  // cap and scale: one mark for each position, the pointer on the chosen one
       const int n = std::max(1, steps - 1), at = std::clamp((int)std::lround(V * n), 0, n);

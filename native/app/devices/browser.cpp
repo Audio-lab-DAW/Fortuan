@@ -109,6 +109,14 @@ DeviceCard::DeviceCard(const DeviceDef& d, float w, float h, bool row) : fD(d), 
   cursor = Cursor::Point;
 }
 
+std::string DeviceCard::shortLine(const DeviceDef& d) {
+  static const struct { bool inst; const char *type, *words; } kLines[] = {
+#include "devices/card_lines.inc"
+  };
+  for (auto& l : kLines) if (l.inst == d.inst && d.type == l.type) return l.words;
+  return d.desc.size() <= 24 && d.desc != d.name ? d.desc : "";  // a plug-in
+}
+
 SkRect DeviceCard::star() const {
   const SkRect b = bounds();
   return fRow ? SkRect::MakeXYWH(b.right() - 26, b.centerY() - 10, 20, 20) : SkRect::MakeXYWH(b.right() - 25, 6, 20, 20);
@@ -164,15 +172,19 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
   p.setColor(x.th.flat ? x.th.strip : mix(x.th.panel, x.th.bg, hovered() ? 0.6f : 0.85f));
   c->drawRRect(rr, p);
   if (x.th.flat) drawBrowseCard(c, x.th, b, selected, hovered());
-  drawPicture(c, SkRect::MakeXYWH(5, 5, b.width() - 10, b.height() - 30), PicArgs{fD, fS, fD.color, x.th, true});
+  drawPicture(c, SkRect::MakeXYWH(5, 5, b.width() - 10, b.height() - 30 - kLine), PicArgs{fD, fS, fD.color, x.th, true});
+  const float nameY = b.height() - 21 - kLine;
   TextStyle one;  // one line, up to the colour mark
   one.size = x.th.fs1;
   one.color = x.th.ink;
   one.weight = 600;
   one.maxLines = 1;
-  const float lg = !fD.inst && drawFxLogo(c, SkRect::MakeXYWH(5, b.height() - 21, 16, 16), fD.type, fD.color) ? 20 : 0;
+  const float lg = !fD.inst && drawFxLogo(c, SkRect::MakeXYWH(5, nameY, 16, 16), fD.type, fD.color) ? 20 : 0;
   auto t = x.text.layout(fD.name, one, b.width() - 23 - lg);
-  t->paint(c, 6 + lg, b.height() - 21);
+  t->paint(c, 6 + lg, nameY);
+  one.color = x.th.mut;
+  one.weight = 400;
+  if (const std::string line = shortLine(fD); !line.empty()) x.text.layout(line, one, b.width() - 12)->paint(c, 6, b.height() - 5 - kLine);
   if (!x.th.flat || (was && !selected)) {
     p.setStyle(SkPaint::kStroke_Style);
     p.setStrokeWidth(selected ? 2 : 1);
@@ -181,7 +193,7 @@ void DeviceCard::paint(SkCanvas* c, const Ctx& x) {
   }
   p.setStyle(SkPaint::kFill_Style);
   p.setColor(fD.color);
-  c->drawRect(SkRect::MakeXYWH(b.width() - 14, b.height() - 15, 8, 3), p);
+  c->drawRect(SkRect::MakeXYWH(b.width() - 14, nameY + 6, 8, 3), p);
   star1();
 }
 
@@ -1376,7 +1388,8 @@ void BrowserDrawer::rebuild() {
     View* list = fGrid->add<View>();
     list->gap(6);
     const bool all = fQuery.empty() && fGroup.empty() && fOnly == All;
-    const SkSize card = BrowseList::card(fLook.size);
+    SkSize card = BrowseList::card(fLook.size);
+    card.fHeight += DeviceCard::kLine;
     const int per = std::max(1, (int)((win.width() - 32 + 8) / (card.width() + 8)));
     gs.insert(gs.end(), plugs.begin(), plugs.end());
     for (auto& g : gs) {

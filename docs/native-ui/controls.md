@@ -24,6 +24,9 @@ Every shape means one thing, so a dial is read before its name.
 | Needle (`Needle`) | a balance between two names; the hand points at the side that gets more, that name is brighter | `dryWet = true` (Dry, Wet) or `setSides("L", "R")` |
 
 - `Auto` (the default) chooses in this order: needle, scale, count, lead, moved, cap. `setStyle(face)` forces one.
+- **Living picture** (Ilja's pick, 30 Dec 2026): a lead draws in its cap what it does (`Dial::capPic`, core/ui/dial_cap.h), and its hand is a dot
+  at the rim. Only where the picture is true whatever the sound is (`capPicOf()` in devices/panel.cpp); while an automation lane or a
+  modulator moves the dial, the cap shows that wave instead.
 - **Three sizes only**: lead 44 (`kLead`), standard 30 (`kStd`), trim 22 (`kTrim`). The size asked for is rounded to the
   nearest (42 and up, 27 and up, less). A trim is a standard dial for what matters less; its number is as quiet as its
   name. A needle is never a trim.

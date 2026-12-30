@@ -1631,6 +1631,7 @@ int main(int argc, char** argv) {
     check(p->state().get(*d, "threshold") > before && last == "threshold", "comp: dragging the dial changes the value");
     check(r.win.stats().dirtyShare < 0.35, "comp: a dial drag redraws only part of the window (" +
           std::to_string((int)(r.win.stats().dirtyShare * 100)) + " %)");
+    check(thr->pictured() && thr->capPic == ui::CapPic::Cut, "comp: the big dial draws in its cap what goes");
     {  // while it turns: the change inside the ring, ticks under the value; both go when it is let go
       ui::Dial* ratio = p->dial("ratio");
       const SkPoint at = mid(ratio);
