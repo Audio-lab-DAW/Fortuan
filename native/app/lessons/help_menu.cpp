@@ -3,7 +3,9 @@
 // every tutorial by what it is for, and the short films (tips/) under them.
 #include "core/safe_text.h"
 #include "core/ui/win_tab.h"
+#include "feedback/feedback.h"
 #include "include/core/SkPathBuilder.h"
+#include "lessons/find.h"
 #include "lessons/runner.h"
 #include "tips/stage.h"
 #include "tips/tips_window.h"
@@ -123,10 +125,10 @@ class Door : public View {
   std::function<void()> fGo;
 };
 
-bool allIn(const std::string& where, const std::vector<std::string>& words) {
-  const std::string l = lower(where);
-  for (auto& w : words) if (l.find(w) == std::string::npos) return false;
-  return !words.empty();
+// words already sent in this run: the same search goes to the makers once
+std::set<std::string>& sentSearches() {
+  static std::set<std::string> s;
+  return s;
 }
 
 class HelpMenu : public Box {
@@ -140,6 +142,9 @@ class HelpMenu : public Box {
     fField->onChange = [this](const std::string& t) { find(t); };
     fHits = add<View>();
     fHits->setHidden(true);
+    fAsk = add<View>();
+    fAsk->gap(4);
+    fAsk->setHidden(true);
     fDoors = add<View>();
     fDoors->row().gap(10);
     fDoors->add<Door>(true, [this] { run("help.tutorial"); });
@@ -157,67 +162,122 @@ class HelpMenu : public Box {
   std::string describe() const override { return "Help"; }
   bool key(const KeyEvent& e) override {
     const int n = (int)fLines.size();
-    if (e.key == Key::Escape) { window()->closeLayer(this); return true; }
+    if (e.key == Key::Escape) { tell(); window()->closeLayer(this); return true; }
     if ((e.key == Key::Down || e.key == Key::Up) && n) { pick((fAt + (e.key == Key::Down ? 1 : n - 1)) % n); return true; }
     if (e.key == Key::Enter && n && window()->focused() == fField) { fLines[(size_t)fAt]->go(); return true; }
     return false;
   }
   void wake(double) override {  // never inside the line's own click
-    if (!fThen) return;
+    if (!fThen) {  // the typing has rested: a search without a tutorial may be told
+      if (auto again = std::move(fAgain)) { again(); relayout(); invalidate(); }
+      fAgain = nullptr;
+      if (fTellAt > 0 && window()->now() >= fTellAt - .05) tell();
+      else if (fTellAt > 0) wakeAt(fTellAt);
+      return;
+    }
     auto then = std::move(fThen);
     window()->closeLayer(this);
     then();
   }
 
  private:
-  void later(std::function<void()> f) { fThen = std::move(f); wakeAt(window()->now()); }
+  void later(std::function<void()> f) { tell(); fThen = std::move(f); wakeAt(window()->now()); }
+  // with "Always tell makers" on: the words of a search without a tutorial, once
+  void tell() {
+    fTellAt = 0;
+    if (fMissed.empty() || !app.frame().prefs.flag("general.sendSearches") || !sentSearches().insert(fMissed).second || sentSearches().size() > 20) return;
+    feedback::sendSearch(app, fMissed, fOther);
+  }
+  // under the hits, when no tutorial and no film was found: one press asks for it
+  void offer(const std::string& words) {
+    fAsk->clearChildren();
+    fAsk->setHidden(words.empty());
+    fMissed = words;
+    if (words.empty()) { fTellAt = 0; return; }
+    const bool always = app.frame().prefs.flag("general.sendSearches");
+    View* r = fAsk->add<View>();
+    r->row().gap(8).alignItems(1);
+    const bool told = sentSearches().count(words) > 0;
+    if (told) r->add<Label>("Makers have it. Thank you", 2, Label::Mut)->padding(5, 8);
+    else if (!always) {
+      r->add<Button>(fOther ? "Ask for tutorial" : "Ask for it", [this] {
+        const std::string w = fMissed;
+        sentSearches().insert(w);
+        AppCore* a = &app;
+        feedback::sendSearch(app, w, fOther, [a, w](bool ok) {
+          if (!ok) sentSearches().erase(w);
+          a->frame().notices.post(ok ? "Makers have it. Thank you" : "Not sent. No connection?", ok ? 1 : 2, frame::Notices::Loud);
+        });
+        then([this] { offer(fMissed); });
+      });
+      r->add<Label>("Sends only these words", 1, Label::Mut);
+    }
+    Button* t = fAsk->add<Button>(always ? "Always telling makers: stop" : "Always tell makers", [this, always] {
+      app.frame().prefs.set("general.sendSearches", frame::Json(!always));
+      then([this] { offer(fMissed); });
+    });
+    t->quiet = true;
+    t->menuMark = false;
+    if (always) { fTellAt = window()->now() + 3; wakeAt(fTellAt); }
+  }
+  void then(std::function<void()> again) { fAgain = std::move(again); wakeAt(window()->now()); }  // never inside a button's own click
   void run(const std::string& id) { AppCore* a = &app; later([a, id] { a->frame().cmds.run(id); }); }
   void pick(int k) { for (int i = 0; i < (int)fLines.size(); ++i) fLines[(size_t)i]->pick(i == k); fAt = k; }
   void find(const std::string& typed) {
-    std::vector<std::string> words;
-    std::string w;
-    for (char c : lower(typed) + " ") { if (c == ' ') { if (!w.empty()) words.push_back(w); w.clear(); } else w += c; }
+    const Query q = readQuery(typed);
     fLines.clear();
     fHits->clearChildren();
     auto line = [&](const std::string& n, const std::string& right, std::function<void()> go) { fLines.push_back(fHits->add<HelpLine>(n, right, std::move(go))); };
     AppCore* a = &app;
-    std::set<std::string> seen;
-    auto lessonsBy = [&](bool steps) {  // by name, or by what its steps teach
+    std::set<std::string> seen, films, cmds;
+    int k = 0;
+    auto lessonsBy = [&](bool steps, bool loose) {  // by name, or by what its steps teach
       for (const LessonDef* l : ordered()) {
         std::string in = l->title;
         if (steps) { in += std::string(" ") + l->goal; for (auto& s : l->steps) in += std::string(" ") + s.title; }
-        if (seen.size() < 3 && !seen.count(l->id) && allIn(in, words)) { seen.insert(l->id); line(l->title, "Tutorial · " + std::to_string(l->minutes) + " min", [this, id = std::string(l->id)] { run(id); }); }
+        if (seen.size() < 3 && !seen.count(l->id) && matches(q, in, loose)) { seen.insert(l->id); line(l->title, "Tutorial · " + std::to_string(l->minutes) + " min", [this, id = std::string(l->id)] { run(id); }); }
       }
     };
-    std::set<std::string> films;
-    auto filmsBy = [&](bool all) {
+    auto filmsBy = [&](bool all, bool loose) {
       for (auto& t : tips::all())
-        if (films.size() < 3 && !films.count(t.id) && allIn(std::string(t.title) + (all ? std::string(" ") + t.text : ""), words)) { films.insert(t.id); line(t.title, "Short film", [this, a, id = std::string(t.id)] { later([a, id] { tips::open(a->ui(), id); }); }); }
+        if (films.size() < 3 && !films.count(t.id) && matches(q, std::string(t.title) + (all ? std::string(" ") + t.text : ""), loose)) { films.insert(t.id); line(t.title, "Short film", [this, a, id = std::string(t.id)] { later([a, id] { tips::open(a->ui(), id); }); }); }
     };
-    lessonsBy(false);
-    filmsBy(false);
-    int k = 0;
-    if (!words.empty())
-      for (auto& m : app.frame().cmds.search(typed, 60)) {
-        if (k >= 4) break;
-        const std::string& id = m.cmd->id;
-        if (id.rfind("lm.", 0) == 0 || id == "help.menu" || !allIn(m.cmd->title + " " + m.cmd->keywords, words)) continue;
+    auto commandsBy = [&](bool loose) {
+      auto take = [&](const frame::CommandDef& c) {
+        if (k >= 4 || c.id.rfind("lm.", 0) == 0 || c.id == "help.menu" || cmds.count(c.id) || !matches(q, c.title + " " + c.keywords, loose)) return;
         ++k;
-        line(m.cmd->title, app.frame().cmds.keyText(id), [this, id] { run(id); });
-      }
-    lessonsBy(true);
-    filmsBy(true);
-    if (!words.empty() && fLines.empty()) fHits->add<Label>("Nothing found", 2, Label::Mut)->padding(5, 8);
-    fHits->setHidden(words.empty());
-    fDoors->setHidden(!words.empty());
-    fFoot->setHidden(!words.empty());
+        cmds.insert(c.id);
+        line(c.title, app.frame().cmds.keyText(c.id), [this, id = c.id] { run(id); });
+      };
+      for (auto& m : app.frame().cmds.search(typed, 60)) take(*m.cmd);  // the best ones first
+      for (auto& m : app.frame().cmds.search("", 4000)) take(*m.cmd);   // then what other words find
+    };
+    if (!q.empty()) {
+      lessonsBy(false, false);
+      filmsBy(false, false);
+      commandsBy(false);
+      lessonsBy(true, false);
+      filmsBy(true, false);
+      if (fLines.empty()) { lessonsBy(false, true); filmsBy(false, true); commandsBy(true); }  // a wrong letter
+    }
+    const bool taught = !seen.empty() || !films.empty();
+    fOther = !fLines.empty();
+    if (!q.empty() && fLines.empty()) fHits->add<Label>("Nothing found", 2, Label::Mut)->padding(5, 8);
+    fHits->setHidden(q.empty());
+    offer(q.empty() || taught ? std::string() : safeWords(typed));
+    fDoors->setHidden(!q.empty());
+    fFoot->setHidden(!q.empty());
     pick(0);
     relayout();
     invalidate();
   }
   AppCore& app;
   TextField* fField;
-  View *fHits, *fDoors, *fFoot;
+  View *fHits, *fAsk, *fDoors, *fFoot;
+  std::string fMissed;  // the words of the search, when no tutorial was found
+  bool fOther = false;  // something else was
+  double fTellAt = 0;
+  std::function<void()> fAgain;
   std::vector<HelpLine*> fLines;
   int fAt = 0;
   std::function<void()> fThen;
