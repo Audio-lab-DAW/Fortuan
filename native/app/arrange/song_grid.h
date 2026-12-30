@@ -12,7 +12,7 @@ class SkCanvas;
 namespace fn::ui {
 
 struct SongGridLook {
-  float bright = 30;        // 0..100 (look.gridBright)
+  float bright = 18;        // 0..100 (look.gridBright)
   bool sixteenths = true;   // thin ticks between beats
   bool fourBars = true;     // stronger lines every 4 bars
   bool fine = false;         // 1/32 and 1/64 lines close up (Smart snap goes to them)

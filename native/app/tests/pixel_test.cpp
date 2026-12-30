@@ -11,6 +11,7 @@
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/sharp.h"
+#include "core/ui/sharp_hand.h"
 #include "frame/frame.h"
 #include "frame/scale_lab.h"
 #include "core/ui/menu_icons.h"
@@ -91,7 +92,35 @@ static void glyphs(const std::string& out) {
   png(s.get(), out + "/glyphs.png");
 }
 
-// the Scaling Lab: every pick counts at once, comes back in other rounds, and is sure after two
+// a dial's hand: free while it turns, on one of the sharp places at rest, equally sharp and heavy at all of them
+void hands() {
+  int places = 0;
+  float last = -1e9f, gap = 0;
+  for (float d = 135; d <= 405; d += 0.01f)
+    if (const float p = ui::handPlace(d); std::fabs(p - last) > 0.01f) { if (places++) gap = std::max(gap, p - last); last = p; }
+  check(places == 61 && gap < 5.6f, "a dial has 60 steps, none over 5.6 degrees (" + std::to_string(places - 1) + ", " + std::to_string(gap) + ")");
+  for (float k : {1.f, 1.5f, 1.85f, 2.f, 2.7f}) {
+    float soft = 0, off = 0, lo = 9, hi = 0;
+    for (float d : {0.f, 5.194f, 10.f, 14.036f, 19.5f, 23.199f, 26.5f, 30.5f, 36.027f, 39.806f, 45.f}) {
+      const ui::HandLook l = ui::handLook(d, 4 * k, 8.5f * k, (int)std::max(2.f, std::round(1.8f * k)), 0.91f, 0.16f);
+      soft = std::max(soft, l.soft); off = std::max(off, l.uneven); lo = std::min(lo, l.light); hi = std::max(hi, l.light);
+    }
+    check(soft < 0.36f && off < 0.4f && lo > 0.9f && hi < 1.1f, "sharp and equally heavy at every place at " + std::to_string(k) + " (" + std::to_string(soft) + ", " + std::to_string(off) + ", " + std::to_string(lo) + " to " + std::to_string(hi) + ")");
+  }
+  ui::HandRest h;
+  h.put(200);
+  check(h.still() && h.at() == ui::handPlace(200), "set from elsewhere it stands on its place at once");
+  check(h.move(222, 1) && !h.changed, "turned it goes free");
+  double t = 1;
+  while (t < 1.1) h.step(t += 1 / 60.0, 0.15);
+  check(std::fabs(h.at() - 222) < 0.01f && !h.still(), "it stands exactly where it is turned");
+  int frames = 0;
+  while (h.step(t += 1 / 60.0, 0.15) && frames < 100) ++frames;
+  check(h.still() && h.at() == ui::handPlace(222) && frames < 24, "then it settles and asks for no more frames (" + std::to_string(frames) + ")");
+  check(!h.move(222.2f, t), "a change too small to see leaves it alone");
+}
+
+// the Scaling Lab: every pick counts at once, the questions follow from the picks and come to an end
 void lab(const std::string& out, const std::string& song) {
   const float z = 1.85f;
   TestHost host;
@@ -140,20 +169,33 @@ void lab(const std::string& out, const std::string& song) {
   run(0.2);
   press("Picks");
   int n = 0;
-  for (int round = 0; round < 2; ++round)
-    for (const char* o : {"Enlarged", "Bold", "Two pixels", "Clear", "Soft", "24 places", "In between"}) { shot(("/lab-" + std::to_string(++n) + ".png").c_str()); press(o); }
-  bool sure = true;
-  for (const char* q : {"IC", "IW", "LN", "GV", "WV", "DL", "MV"}) sure &= frame::scaleVotes(P, q).sure;
-  check(sure, "two equal picks in two rounds are sure");
-  check(!ui::sharp.icons && ui::sharp.iconLine == 1 && ui::sharp.line == 2 && !ui::sharp.wave && ui::sharp.dial == 24 && !ui::sharp.scroll && P.number("look.gridBright") == 60, "the picks count for the whole app");
+  auto go = [&](std::initializer_list<const char*> picks) { for (const char* o : picks) { shot(("/lab-" + std::to_string(++n) + ".png").c_str()); press(o); } };
+  P.set("scalelab.votes", [] { frame::Json all = frame::Json::object(), l = frame::Json::array(), v = frame::Json::object(); v.set("c", frame::Json("DL1")); l.push(v); all.set("DL", l); return all; }());  // the old dial question counts for nothing
+  go({"Enlarged", "Bold", "Two pixels", "Clear", "Soft", "Harder", "In between"});
+  check(at("Clearer") != nullptr, "a pick brings the question that follows from it");
+  go({"Clearer"});
+  check(at("Go through it again") != nullptr && P.number("scalelab.done") == 1, "every question answered: it ends");
+  shot("/lab-done.png");
+  check(!ui::sharp.icons && ui::sharp.iconLine == 1 && ui::sharp.line == 2 && !ui::sharp.wave && ui::sharp.hand == 3 && !ui::sharp.scroll && P.number("look.gridBright") == 85, "the picks count for the whole app");
+  press("Go through it again");
+  check(at("Fitted") != nullptr, "it begins again when asked to");
+  if (auto* f = static_cast<ui::TextField*>(at("Say something about this"))) {
+    f->setValue("too thin");
+    if (f->onChange) f->onChange("too thin");
+    check(P.get("scalelab.notes").get("IC") == "too thin", "words are kept with their question");
+  } else check(false, "there is a place for words");
   press("Not sure");
-  check(frame::scaleVotes(P, "IC").votes == 3 && frame::scaleVotes(P, "IC").best == "IC3", "Not sure keeps the pick and asks on");
+  check(frame::scaleVotes(P, "IC").votes == 2 && frame::scaleVotes(P, "IC").best == "IC3" && at("Medium"), "Not sure keeps the pick and goes on");
+  press("Back");
+  check(at("Fitted") != nullptr, "Back goes to the question before");
+  press("Fitted");
+  check(ui::sharp.icons, "picked again: the last pick counts");
   if (ui::View* c = at("Thin")) {
     const SkRect r = c->winRect();
     app.pointer({PointerEvent::Move, r.centerX() * z, r.centerY() * z, 0, 0, 0});
     run(0.1);
     check(ui::sharp.iconLine == -1, "pointing at an answer shows it in the whole app");
-  } else check(false, "round 3 begins by itself");
+  } else check(false, "the next question comes by itself");
   for (ui::View* l : app.ui().layers()) if (l->winId == "scalelab") app.ui().closeLayer(l);
   run(0.2);
   check(ui::sharp.iconLine == 1, "closed: back to what was picked");
@@ -232,6 +274,7 @@ int main(int argc, char** argv) {
     std::snprintf(n, sizeof n, "/song-%d.png", int(z * 100));
     png(surf.get(), out + n);
   }
+  hands();
   lab(out, song);
   std::printf("%d failed\n", gBad);
   return gBad != 0;

@@ -628,6 +628,7 @@ void Dial::valueChanged() {
     else if (!window()) { fStep.to = to; fStep.end(); }
   }
   fLastV = fV;
+  handMoved(fDragging || fWheel);
   if (!fDragging) return;
   if (!fTurning) {
     fTurning = true;
@@ -638,6 +639,13 @@ void Dial::valueChanged() {
   fTickLeft = std::clamp(fTickLeft + (fV - fTickV) * rulerPoints(), -36.f, 36.f);  // the ruler follows, and ends exactly at the value
   fTickV = fV;
   animate();
+}
+// the hand's angle is new: turned by hand or by a lane it goes free, set from elsewhere it stands on its place at once
+void Dial::handMoved(bool turned) {
+  if (steps > 1) return;
+  const float a = handDeg(shown());
+  if (!turned || !window()) fRest.put(a);
+  else if (fRest.move(a, now())) animate();
 }
 void Dial::turnStart() {
   fFrom = fValue->text();
@@ -664,8 +672,12 @@ bool Dial::tick(double t) {
   const float step = std::fabs(fTickLeft) < 0.05f || Tween::instant ? fTickLeft : std::clamp(fTickLeft * (1 - std::pow(0.78f, frames)), -3 * frames, 3 * frames);
   fTickLeft -= step;
   const bool stepping = fStep.step(t), fading = fOn.step(t);
-  invalidate();
-  return fTurn != to || fTickLeft != 0 || stepping || fading;
+  const bool resting = fRest.step(t, fWheel ? 0.15 : fDragging || (fLook.lane && fLook.on) ? 0.4 : 0.05);  // let go: it settles at once
+  if (!resting) fWheel = false;
+  const bool busy = fTurn != to || fTickLeft != 0 || step != 0 || stepping || fading;
+  if (busy || fBusy || fRest.changed) invalidate();  // a hand that only waits to settle paints nothing
+  fBusy = busy;
+  return busy || resting;
 }
 
 void Dial::setLook(const DialLook& l) {
@@ -680,6 +692,7 @@ void Dial::setLook(const DialLook& l) {
   const float v = fLook.v;
   fLook = l;
   if (!ruled) fLook.v = v;
+  if (ruled && !fDragging) handMoved(l.lane && l.on);
   if (ruled && !fDragging) refresh();
   const SkRect b = bounds();
   const bool was = fMovedFace;
@@ -702,12 +715,18 @@ bool Dial::key(const KeyEvent& e) {
 void Dial::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   const Style f = face();
-  const float S = fCap, k = S / 30, dev = std::max(0.1f, pixelScale());
-  // the hand stands in as many places as its ring has pixels, so each step moves it one pixel (Ilja, 30 Dec 2026)
-  const float V = steps > 1 ? shown() : dialPlace(shown(), (endless ? 2.f : 1.5f) * kPi * 12.6f * k * dev);
+  const float S = fCap, k = S / 30;
   // the ring's box stands 2 points under the top, as it always did; a count's larger cap stands in the middle of its room
-  const float cx = bounds().width() / 2, cy = std::round((f == Count ? 2 + (fTop - 5) / 2 : 2 + S / 2) * dev * 2) / (dev * 2);  // the middle of a pixel or its edge: the ring is equal on all sides
-  const bool lead = fSize >= kLead, hot = hovered() || fDragging;
+  const bool lead = fSize >= kLead;
+  const float ptrW = f == Needle ? std::max(1.2f, 1.5f * k) : lead ? 2.3f : std::max(1.4f, 1.8f * k);
+  // the middle of a pixel or its edge, as the hand's width needs it: ring and hand are equal on all sides
+  const SkPoint hub = handHub(c, {bounds().width() / 2, f == Count ? 2 + (fTop - 5) / 2 : 2 + S / 2}, ptrW);
+  const float cx = hub.x(), cy = hub.y();
+  // smooth while it turns, on the nearest sharp place when it stands still (Ilja, 30 Dec 2026)
+  const bool still = steps > 1 ? !(fStep.pend || fStep.w.running(x.now)) : fRest.still();
+  if (still && fRest.wants() != handDeg(shown())) fRest.put(handDeg(shown()));  // its first picture
+  const float V = steps > 1 ? shown() : std::clamp((fRest.at() - handDeg(0)) / (handDeg(1) - handDeg(0)), 0.f, 1.f);
+  const bool hot = hovered() || fDragging;
   // switched off it is grey; the change is a short fade
   const float on = fOn.at(x.now);
   const SkColor acc = ui::mix(kind != ValueKind::None ? kindColor(t, kind) : color ? color : t.accent, t.dis, on), ink = ui::mix(t.ink, t.mut, on);
@@ -716,7 +735,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   const SkColor face0 = capFace(t), capCol = hot ? ui::mix(face0, t.light ? SK_ColorBLACK : SK_ColorWHITE, 0.93f) : face0;
   // line widths in points: the page's, which are a little finer on the lead and never thinner than a hairline on a trim
   const float trW = lead ? 2.2f : std::max(1.4f, 1.8f * k), hairW = lead ? 1.7f : std::max(1.1f, 1.25f * k);
-  const float ptrW = lead ? 2.3f : std::max(1.4f, 1.8f * k), tkW = std::max(1.f, 1.1f * k);
+  const float tkW = std::max(1.f, 1.1f * k);
 
   auto P = [&](float deg, float r) { const float a = deg * kPi / 180; return SkPoint{cx + std::cos(a) * r * k, cy + std::sin(a) * r * k}; };
   auto arc = [&](float r, float a0, float a1, const SkPaint& p) {
@@ -725,6 +744,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
     c->drawArc(SkRect::MakeLTRB(cx - r * k, cy - r * k, cx + r * k, cy + r * k), a0, a1 - a0, false, p);
   };
   auto ray = [&](float deg, float r0, float r1, const SkPaint& p) { c->drawLine(P(deg, r0), P(deg, r1), p); };
+  auto hand = [&](float deg, float r0, float r1) { drawHand(c, hub, deg, r0 * k, r1 * k, ptrW, ink, capCol, still && (fTurn == 0 || fTurn == 1)); };
   auto cap = [&](float r) {
     c->drawCircle(cx, cy, r * k, fill(capCol));
     c->drawCircle(cx, cy, r * k, stroke(track, 1));
@@ -744,13 +764,13 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       for (int i = 0; i < n; ++i) ray(-90 + 360.f * i / n, 13.4f, 14.6f, stroke(withAlpha(ink, 0.45f * fTurn), 1));
     }
     cap(capR = 9.6f);
-    ray(a, 4 + 3 * pull, 8.5f, roundCap(ink, ptrW));
+    hand(a, 4 + 3 * pull, 8.5f);
   } else switch (f) {
     case Lead:  // notch and ring: the cap fills the dial, the value is a thread at its rim
       arc(12.9f, 135, 405, roundCap(track, hairW));
       arc(12.9f, from, av, roundCap(acc, hairW));
       cap(capR = 10.6f);
-      ray(av, 5.8f + 1.6f * pull, 9.3f, roundCap(ink, ptrW));
+      hand(av, 5.8f + 1.6f * pull, 9.3f);
       break;
     case Scale: {  // cap and scale: one mark for each position, the pointer on the chosen one
       const int n = std::max(1, steps - 1), at = std::clamp((int)std::lround(V * n), 0, n);
@@ -760,7 +780,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
         else ray(135 + 270.f * i / n, 11, 13.6f, roundCap(mark, tkW));
       }
       cap(8.6f);
-      ray(135 + 270 * shownAt / n, 2.8f, 7.4f, roundCap(ink, ptrW));
+      hand(135 + 270 * shownAt / n, 2.8f, 7.4f);
       break;
     }
     case Count: {  // the number in the cap, a dot on the ring for its place
@@ -780,13 +800,13 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       ray(135, 11.8f, 13.6f, roundCap(mark, tkW));
       ray(405, 11.8f, 13.6f, roundCap(mark, tkW));
       cap(capR = 9.3f);
-      ray(av, 4.4f + 2.6f * pull, capR - 1.1f, roundCap(ink, ptrW));
+      hand(av, 4.4f + 2.6f * pull, capR - 1.1f);
       break;
     case Needle: {  // a balance: no cap, a hand that points at the side that gets more; that side's name is the brighter one
       arc(11.4f, 135, 405, roundCap(track, trW));
       arc(11.4f, 270, av, roundCap(acc, trW));
       ray(270, 12.6f, 14.4f, roundCap(mark, tkW));
-      ray(av, 0, 9.6f, roundCap(ink, std::max(1.2f, 1.5f * k)));
+      hand(av, 0, 9.6f);
       c->drawCircle(cx, cy, 1.9f * k, fill(ink));
       const std::string& l = dryWet && fSides[0].empty() ? kDry : fSides[0];
       const std::string& r = dryWet && fSides[1].empty() ? kWet : fSides[1];
@@ -801,7 +821,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       arc(12.6f, 135, 405, roundCap(track, trW));
       arc(12.6f, from, av, roundCap(acc, trW));
       cap(capR = 9.6f);
-      ray(av, 4 + 3 * pull, 8.5f, roundCap(ink, ptrW));
+      hand(av, 4 + 3 * pull, 8.5f);
       break;
   }
 
@@ -814,16 +834,17 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       if (runs) c->drawCircle(P(135 + 270 * std::clamp(V + fLook.now, 0.f, 1.f), 14.6f), 2.1f, fill(mc));
     }
   } else if (mv) {  // the bar under the cap, in the foot of the ring: the whole travel; where it is set, how far it gets moved, where it is now
+    const float E = shown();  // the bar is exact
     const float bh = S < kStd ? 3 : 4, bw = std::min(40.f, bounds().width() - 4), x0 = cx - bw / 2, y0 = cy + S / 2 - 1 - bh;
     c->drawRect(SkRect::MakeXYWH(x0, y0, bw, bh), fill(wellOf(t)));
     if (fLook.mod) {
-      const float a = x0 + bw * std::clamp(V + fLook.lo, 0.f, 1.f), b = x0 + bw * std::clamp(V + fLook.hi, 0.f, 1.f);
+      const float a = x0 + bw * std::clamp(E + fLook.lo, 0.f, 1.f), b = x0 + bw * std::clamp(E + fLook.hi, 0.f, 1.f);
       c->drawRect(SkRect::MakeLTRB(a, y0, std::max(b, a + 1), y0 + bh), fill(withAlpha(mc, 0.38f)));
     }
-    const float xs = std::clamp(x0 + bw * V, x0 + 0.5f, x0 + bw - 0.5f);
+    const float xs = std::clamp(x0 + bw * E, x0 + 0.5f, x0 + bw - 0.5f);
     c->drawRect(SkRect::MakeLTRB(xs - 0.5f, y0 - 1, xs + 0.5f, y0 + bh), fill(ink));
     if (runs) {
-      const float xn = std::clamp(x0 + bw * std::clamp(V + fLook.now, 0.f, 1.f), x0 + 1.5f, x0 + bw - 1.5f);
+      const float xn = std::clamp(x0 + bw * std::clamp(E + fLook.now, 0.f, 1.f), x0 + 1.5f, x0 + bw - 1.5f);
       c->drawRect(SkRect::MakeLTRB(xn - 1.5f, y0, xn + 1.5f, y0 + bh), fill(mc));
     } else if (!fLook.mod) {  // a lane alone: it stands where the lane has it, and the bar is filled up to there
       c->drawRect(SkRect::MakeLTRB(x0, y0, xs, y0 + bh), fill(withAlpha(mc, 0.38f)));
@@ -954,6 +975,7 @@ bool Dial::press(const PointerEvent& e, SkPoint p) {
 
 bool Dial::scroll(const ScrollEvent& e, SkPoint) {  // rolling up turns it up, as in the web app
   takeShown();
+  fWheel = steps < 2;
   if (steps > 1) {  // a notch of the wheel is one state; a trackpad gathers travel until it is a state
     const float one = 1.f / (steps - 1);
     fScrollAcc += e.precise ? e.dy * 0.004f : (e.dy > 0 ? one : -one);

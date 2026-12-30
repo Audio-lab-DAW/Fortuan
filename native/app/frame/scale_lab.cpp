@@ -1,11 +1,14 @@
 #include "frame/scale_lab.h"
 
+#include <algorithm>
 #include <functional>
+#include <utility>
 
 #include "arrange/song_grid.h"
 #include "core/safe_text.h"
 #include "core/ui/menu_icons.h"
 #include "core/ui/sharp.h"
+#include "core/ui/sharp_hand.h"
 #include "core/ui/widgets.h"
 #include "core/ui/win_tab.h"
 #include "frame/frame.h"
@@ -20,11 +23,12 @@ namespace fn::frame {
 using namespace ui;
 namespace {
 
-constexpr const char* kVotes = "scalelab.votes";  // {"IC":[{"c":"IC1","size":1.85}, ...], ...}; c "" = not sure
+constexpr const char* kVotes = "scalelab.votes";  // {"IC":[{"c":"IC1","size":1.85}, ...], ...}; c "" = not sure; "DL" = the old dial question, decided 30 Dec 2026
 
-struct Look { Sharp s; float grid = 30; };
+struct Look { Sharp s; float grid = 18; };
 struct Opt { const char *code, *name; void (*put)(Look&); };
-struct Ask { const char *id, *name, *text; std::vector<Opt> o; bool moves = false; };
+// a question; `after` = it is only asked when that question was answered with one of those codes ("" = not sure)
+struct Ask { const char *id, *name, *text; std::vector<Opt> o; bool moves = false; const char* after = nullptr; std::vector<std::string> codes = {}; const char* like = nullptr; };
 
 const std::vector<Ask>& asks() {
   static const std::vector<Ask> v = {
@@ -33,8 +37,13 @@ const std::vector<Ask>& asks() {
       {"LN", "Thin lines", "How thick should thin lines be?", {{"LN1", "One pixel", [](Look& l) { l.s.line = 0; }}, {"LN3", "Two pixels", [](Look& l) { l.s.line = 2; }}}},
       {"GV", "Grid", "How clear should grid lines be?", {{"GV1", "Faint", [](Look& l) { l.grid = 18; }}, {"GV0", "Medium", [](Look& l) { l.grid = 30; }}, {"GV2", "Clear", [](Look& l) { l.grid = 60; }}}},
       {"WV", "Wave", "How should a wave end?", {{"WV1", "Sharp", [](Look& l) { l.s.wave = true; }}, {"WV2", "Soft", [](Look& l) { l.s.wave = false; }}}},
-      {"DL", "Dials", "How should a dial turn?", {{"DL1", "Pixel by pixel", [](Look& l) { l.s.dial = 0; }}, {"DL3", "24 places", [](Look& l) { l.s.dial = 24; }}, {"DL4", "12 places", [](Look& l) { l.s.dial = 12; }}}, true},
+      {"DH", "Dials", "Which dial hands look best?", {{"DH1", "Softer", [](Look& l) { l.s.hand = 1.4f; }}, {"DH2", "Balanced", [](Look& l) { l.s.hand = 2; }}, {"DH3", "Harder", [](Look& l) { l.s.hand = 3; }}}, true},
       {"MV", "Scrolling", "How should song move?", {{"MV2", "Whole pixels", [](Look& l) { l.s.scroll = true; }}, {"MV3", "In between", [](Look& l) { l.s.scroll = false; }}}, true},
+      // follow-ups: only where the choices can really be told apart, and only what the pick before left open. `like` = whose example
+      {"GF", "Faint grid", "How faint should grid lines be?", {{"GF1", "Fainter", [](Look& l) { l.grid = 10; }}, {"GF2", "Faint", [](Look& l) { l.grid = 18; }}, {"GF3", "Less faint", [](Look& l) { l.grid = 24; }}}, false, "GV", {"GV1"}, "GV"},
+      {"GC", "Clear grid", "How clear should grid lines be?", {{"GC1", "Less clear", [](Look& l) { l.grid = 44; }}, {"GC2", "Clear", [](Look& l) { l.grid = 60; }}, {"GC3", "Clearer", [](Look& l) { l.grid = 85; }}}, false, "GV", {"GV2"}, "GV"},
+      {"IX", "Icon lines", "Only these two: which is better?", {{"IX1", "Thin", [](Look& l) { l.s.iconLine = -1; }}, {"IX2", "Bold", [](Look& l) { l.s.iconLine = 1; }}}, false, "IW", {""}, "IW"},
+      {"DX", "Dials", "Only these two: which is better?", {{"DX1", "Softer", [](Look& l) { l.s.hand = 1.4f; }}, {"DX2", "Harder", [](Look& l) { l.s.hand = 3; }}}, true, "DH", {""}, "DH"},
   };
   return v;
 }
@@ -42,11 +51,23 @@ const Ask* askOf(const std::string& id) {
   for (auto& a : asks()) if (id == a.id) return &a;
   return nullptr;
 }
+bool aGrid(const Ask& a) { return a.id[0] == 'G'; }
+bool asked(const Prefs& p, const Ask& a) {  // whether this question is asked at all, after the picks so far
+  if (!a.after) return true;
+  const ScaleVotes v = scaleVotes(p, a.after);
+  return v.votes && std::find(a.codes.begin(), a.codes.end(), v.last) != a.codes.end();
+}
+bool answered(const Prefs& p, const Ask& a) { return scaleVotes(p, a.id).votes > (int)p.get("scalelab.from").getNum(a.id); }
+std::vector<int> openAsks(const Prefs& p) {
+  std::vector<int> r;
+  for (size_t i = 0; i < asks().size(); ++i) if (asked(p, asks()[i]) && !answered(p, asks()[i])) r.push_back((int)i);
+  return r;
+}
 Look picked(const Prefs& p) {
   Look l;
   l.grid = (float)p.number("look.gridBright");
   for (auto& a : asks()) {
-    if (a.id == std::string("GV")) continue;  // it has its own setting, which can also be moved by hand
+    if (aGrid(a) || !asked(p, a)) continue;  // the grid has its own setting, which can also be moved by hand
     const std::string b = scaleVotes(p, a.id).best;
     for (auto& o : a.o) if (b == o.code) o.put(l);
   }
@@ -106,22 +127,25 @@ void example(SkCanvas* c, const std::string& q, const Look& l, float k, float W,
   } else if (q == "WV") {
     c->drawRect(SkRect::MakeXYWH(0, 0, W, H), paintOf(kSound));
     drawWave(c, 0, std::round(H * 0.08f), W, std::round(H * 0.84f), 0.7, 1 / (46.0 * k), kWave, l.s.wave);
-  } else if (q == "DL") {
-    const float r = 12.5f * k;
+  } else if (q == "DH") {
+    // real dials at 30 points: each turns for a second, then stands still for three
+    const float r = 12.6f * k, w = 1.8f * k;
     int n = 0;
     for (float x = 19 * k; x < W + r; x += 36 * k, ++n) {
-      const float v = dialPlace(0.5f + 0.45f * (float)std::sin(t * 0.45 + n * 1.3), 1.5f * 3.14159265f * r), a = (135 + 270 * v) * 3.14159265f / 180;
-      const float cx = std::round(x), cy = mid;
+      const SkPoint hub = handHub(c, {x, mid}, w);
+      const double at = t / 4 + n * 0.23, turn = std::floor(at), part = std::min(1.0, (at - turn) * 4);
+      auto stop = [&](double i) { return 135 + 270 * float(0.5 + 0.46 * std::sin(i * 2.4 + n * 1.3)); };
+      const float ease = float(part * part * (3 - 2 * part)), rest = (float)std::clamp((at - turn) * 4 - 1.05, 0.0, 0.12) / 0.12f;
+      const float free = stop(turn) + (stop(turn + 1) - stop(turn)) * ease, a = free + (handPlace(free) - free) * rest;
       SkPaint p = paintOf(kRing, true);
       p.setStyle(SkPaint::kStroke_Style);
-      p.setStrokeWidth(std::round(2 * k));
-      p.setStrokeCap(SkPaint::kButt_Cap);
-      const SkRect box = SkRect::MakeLTRB(cx - r, cy - r, cx + r, cy + r);
+      p.setStrokeWidth(w);
+      p.setStrokeCap(SkPaint::kRound_Cap);
+      const SkRect box = SkRect::MakeLTRB(hub.x() - r, hub.y() - r, hub.x() + r, hub.y() + r);
       c->drawArc(box, 135, 270, false, p);
       p.setColor(kValue);
-      c->drawArc(box, 135, 270 * v, false, p);
-      p.setColor(kInk);
-      c->drawLine(cx + std::cos(a) * r * 0.25f, cy + std::sin(a) * r * 0.25f, cx + std::cos(a) * r * 0.75f, cy + std::sin(a) * r * 0.75f, p);
+      c->drawArc(box, 135, a - 135, false, p);
+      drawHand(c, hub, a, 4 * k, 8.5f * k, w, kInk, kBack, rest >= 1);
     }
   } else {  // MV
     const float shift = float(std::fmod(t * 9 * k, 45.2 * 40 * k)), at = l.s.scroll ? std::round(shift) : shift;
@@ -180,7 +204,7 @@ class Card : public View {
       auto put = [&](float w, float h, float at, float zoom) {
         auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)w, (int)h));
         if (!s) return;
-        example(s->getCanvas(), fA.id, fL, k, w, h, x.now);
+        example(s->getCanvas(), fA.like ? fA.like : fA.id, fL, k, w, h, x.now);
         c->save();
         c->clipRect(SkRect::MakeXYWH(1, 1, bounds().width() - 2, kH - 28));
         c->setMatrix(SkMatrix::Translate(X, Y + at));
@@ -277,12 +301,7 @@ class ScaleLab : public Box {
     if (const double v = fHost.pixelsPerMm(); v > 0) return v;
     return 110 / 25.4 * device();
   }
-  // the question with the fewest answers comes next: when all have one, the next round begins by itself
-  int nextAsk() const {
-    int best = 0, n = 1 << 30;
-    for (size_t i = 0; i < asks().size(); ++i) if (const int v = scaleVotes(fF.prefs, asks()[i].id).votes; v < n) n = v, best = (int)i;
-    return best;
-  }
+  int nextAsk() const { const std::vector<int> o = openAsks(fF.prefs); return o.empty() ? -1 : o[0]; }  // -1 = done
   void show(int t) { fPending.clear(); fTab = t; fill(); }
   void look(const Look& l) { use(l); fW.invalidateAll(); }
 
@@ -295,15 +314,18 @@ class ScaleLab : public Box {
     relayout();
   }
   void picks() {
+    const std::vector<int> open = openAsks(fF.prefs);
+    if (fNow < 0) { done(); return; }
     const Ask& a = asks()[(size_t)fNow];
     const ScaleVotes v = scaleVotes(fF.prefs, a.id);
     View* head = fBody->add<View>();
     head->row().alignItems(1).gap(8).wrap();
-    head->add<Label>("Round " + std::to_string(v.votes + 1), 2, Label::Mut)->oneLine();
     head->add<Label>(a.text, 4, Label::Ink, 600);
+    head->add<View>()->grow();
+    head->add<Label>(answered(fF.prefs, a) ? "Picked before" : open.size() == 1 ? "Last question" : std::to_string(open.size()) + " questions left", 2, Label::Mut)->oneLine();
     View* row = fBody->add<View>();
     row->row().gap(8);
-    // every round at another size and in another order, so a pick is not only right for one example
+    // gone through again: another size and another order, so a pick is not only right for one example
     static constexpr float kSizes[] = {1, 1.25f, 0.8f, 1.5f, 0.67f};
     const size_t n = a.o.size();
     for (size_t i = 0; i < n; ++i) {
@@ -319,14 +341,45 @@ class ScaleLab : public Box {
     foot->row().alignItems(1).gap(6).wrap();
     Label* say = foot->add<Label>("Point at one: all of Fortuan shows it. Press to pick.", 1, Label::Mut);
     say->grow().shrink(1);
+    if (fBack >= 0) foot->add<Button>("Back", [this] { fNext = std::exchange(fBack, -1); fPending = "go"; wakeAt(fW.now()); });
     foot->add<Button>("Not sure", [this, &a] { pick(a, ""); });
+    fNote = fBody->add<TextField>(fF.prefs.get("scalelab.notes").get(a.id), "Say something about this", 300);
+    fNote->onChange = [this, id = std::string(a.id)](const std::string& t) {
+      Json n = fF.prefs.get("scalelab.notes");
+      if (n.type != Json::Obj) n = Json::object();
+      n.set(id, Json(t));
+      fF.prefs.set("scalelab.notes", std::move(n));
+    };
+    saved();
+    list();
+  }
+  void saved() { fBody->add<Label>("Picks and words are saved by themselves, nothing to copy. Claude reads them on the Mac mini.", 1, Label::Mut); }
+  // every question was answered: it ends here, until there are new ones
+  void done() {
+    fBody->add<Label>("Done. No questions left", 4, Label::Ink, 600);
+    fBody->add<Label>("Your picks are in use everywhere. New questions come with an update.", 1, Label::Mut);
+    saved();
+    View* row = fBody->add<View>();
+    row->row();
+    row->add<Button>("Go through it again", [this] {
+      Json from = Json::object();
+      for (const Ask& a : asks()) from.set(a.id, Json((double)scaleVotes(fF.prefs, a.id).votes));
+      fF.prefs.set("scalelab.from", std::move(from));
+      fBack = fNext = -1;
+      fPending = "go";
+      wakeAt(fW.now());
+    });
+    list();
+  }
+  void list() {  // any question again
     View* all = fBody->add<View>();
     all->row().gap(6).wrap();
     for (size_t i = 0; i < asks().size(); ++i) {
-      const ScaleVotes q = scaleVotes(fF.prefs, asks()[i].id);
-      Button* b = all->add<Button>(std::string(q.sure ? "\u2713 " : "") + asks()[i].name, [this, i] { fNext = (int)i; fPending = "go"; wakeAt(fW.now()); });
+      if (!asked(fF.prefs, asks()[i])) continue;
+      const bool ok = answered(fF.prefs, asks()[i]);
+      Button* b = all->add<Button>(std::string(ok ? "\u2713 " : "") + asks()[i].name, [this, i] { fNext = (int)i; fPending = "go"; wakeAt(fW.now()); });
       b->setOn((int)i == fNow);
-      b->tip = q.sure ? "Sure: picked twice or more" : q.votes ? "Comes back in another example" : "Not picked yet";
+      b->tip = ok ? "Pick it again" : "Not picked yet";
     }
   }
   void pick(const Ask& a, const std::string& code) {
@@ -335,8 +388,10 @@ class ScaleLab : public Box {
     fNext = -1;
     scaleVote(fF.prefs, a.id, code, fW.zoom());
     for (Card* c : fCards) if (c->chosen = code == c->opt().code; c->chosen) c->invalidate();
-    if (a.id == std::string("GV"))
-      for (auto& o : a.o) if (scaleVotes(fF.prefs, "GV").best == o.code) { Look l; o.put(l); fF.prefs.set("look.gridBright", Json((double)l.grid)); }
+    fBack = fNow;
+    if (openAsks(fF.prefs).empty()) fF.prefs.set("scalelab.done", Json(fF.prefs.number("scalelab.done") + 1));  // what waits for it sees the end
+    if (aGrid(a))
+      for (auto& o : a.o) if (code == o.code) { Look l; o.put(l); fF.prefs.set("look.gridBright", Json((double)l.grid)); }
     look(picked(fF.prefs));
     wakeAt(fW.now() + 0.45);
   }
@@ -393,7 +448,8 @@ class ScaleLab : public Box {
   View* fBody = nullptr;
   std::vector<Card*> fCards;
   std::string fPending;
-  int fTab = 0, fNow = 0, fNext = -1;
+  int fTab = 0, fNow = 0, fNext = -1, fBack = -1;
+  TextField* fNote = nullptr;
   float fWide = 760;
 };
 
@@ -405,21 +461,11 @@ ScaleVotes scaleVotes(const Prefs& p, const std::string& q) {
   const Json all = p.get(kVotes);
   const Json* l = all.find(q);
   if (!a || !l) return r;
-  int second = 0;
   r.votes = (int)l->a.size();
-  for (auto& o : a->o) {
-    int n = 0;
-    for (auto& v : l->a) n += v.get("c") == o.code;
-    if (n > r.bestVotes) second = r.bestVotes, r.bestVotes = n, r.best = o.code;
-    else second = std::max(second, n);
+  for (auto& v : l->a) {
+    r.last = v.get("c");
+    for (auto& o : a->o) if (r.last == o.code) r.best = r.last;
   }
-  if (r.bestVotes && second == r.bestVotes)  // even: what was picked last
-    for (auto& v : l->a) {
-      int n = 0;
-      for (auto& w : l->a) n += w.get("c") == v.get("c");
-      if (!v.get("c").empty() && n == r.bestVotes) r.best = v.get("c");
-    }
-  r.sure = r.bestVotes > 1 && r.bestVotes > second;
   return r;
 }
 
