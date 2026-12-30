@@ -1,0 +1,14 @@
+s:absurd	-0.015
+s:cheeky	-0.327
+s:dark	-0.296
+s:dutch	-0.187
+s:genre	-0.079
+s:mystery	-0.399
+s:sentence	0.845
+s:serious	-0.062
+s:wordplay	0.047
+w:1	-0.189
+w:2	-0.207
+w:3	-0.128
+w:4	-0.243
+w:6	0.770

@@ -74,6 +74,7 @@ Value shape(Value e, double k) {
 // the clip's own devices: the gain line and the spectral edits count in beats, the Pitch Editor's notes in seconds after the warp
 Value devices(Value cd, double k) {
   if (cd.get("gl").isArr()) cd = with(cd, "gl", each(cd.get("gl"), [k](const Value& q) { return times(q, {"x"}, k); }));
+  if (cd.get("pl").isArr()) cd = with(cd, "pl", each(cd.get("pl"), [k](const Value& q) { return times(q, {"x"}, k); }));
   if (const Value pe = cd.get("pe"); pe.get("n").isArr()) cd = with(cd, "pe", with(pe, "n", each(pe.get("n"), [k](const Value& q) { return times(q, {"s", "e", "t"}, k); })));
   if (const Value sp = cd.get("sp"); sp.get("edits").isArr()) cd = with(cd, "sp", with(sp, "edits", each(sp.get("edits"), [k](const Value& e) { return shape(e, k); })));
   return cd;

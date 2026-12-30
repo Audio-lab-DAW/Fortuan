@@ -8,6 +8,7 @@
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
 #include "cloud/cloud.h"
+#include "together/together.h"
 #include "core/app_core.h"
 #include "loops/sampled.h"
 #include "core/desktops.h"
@@ -85,6 +86,7 @@
 #include "touchbar/place.h"
 #include "video/frames.h"
 #include "video/scorer.h"
+#include "vocal/window.h"
 
 namespace fn {
 
@@ -232,7 +234,7 @@ bool usesProjectKey(const song::Song& s) {
     for (size_t k = 0; k < M.size(); ++k) if (M.at(k).get("type").str() == "tide" && M.at(k).get("p").get("key").isBool() && M.at(k).get("p").get("key").boolean()) return true; else if (song::modKeyed(M.at(k)) == 1) return true;
     fm::Value F = T.at(i).get("fx");
     for (size_t k = 0; k < F.size(); ++k) {
-      if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand" || ty == "nseq") && F.at(k).get("p").get("scale").str() == "project") return true;
+      if (const auto ty = F.at(k).get("type").str(); (ty == "mutil" || ty == "nrand" || ty == "nseq" || ty == "nfilt") && F.at(k).get("p").get("scale").str() == "project") return true;
       if (keystoneInKey(F.at(k)) || bodyInKey(F.at(k).get("type").str(), F.at(k).get("p"))) return true;
     }
   }
@@ -415,6 +417,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->edited(false);
   };
   wireStrip();
+  wireLoads();
   fDevices->trackNow = [this](int t, double v, double p) {
     const song::Song* s = fArr->song();
     return s && t >= 0 && t < (int)s->tracks.size() ? std::pair{fArr->volNow(s->tracks[t]), fArr->panNow(s->tracks[t])} : std::pair{v, p};
@@ -572,6 +575,11 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fArr->engine().onNote = [this] { fArr->animate(); };  // a key played while the song stands: the pictures look at once
   // stage 9b: the dock follows the selected track (header and clip clicks), not only song changes
+  fArr->foldDevices = [this](bool fold) {
+    if (!fDevices || fDevices->hidden() || fDevices->folded() == fold || (fold && fDevices->choosing())) return false;
+    fDevices->setFolded(fold);
+    return true;
+  };
   fArr->devicesHeight = [this] { const float h = fDevices ? fDevices->frame().height() : 0; return h > 40 ? h : 242.f; };
   fArr->onEditTrack = [this](int) { showDevices(true); fDevices->showClip(false); };  // task WLP2: the header's e button
   fArr->onLiveOn = [this](bool on) { fFrame->partsLive(on); };
@@ -765,10 +773,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   fFrame->prefs.define("warp.amount", frame::Json(1.0));
   fFrame->prefs.define("warp.sensitivity", frame::Json(0.5));
+  fFrame->prefs.define("warp.inKey", frame::Json(true));
+  fArr->pitchInKey = fFrame->prefs.flag("warp.inKey");
   if (fArr->warpBar()) fArr->warpBar()->setTools(fFrame->prefs.number("warp.amount"), fFrame->prefs.number("warp.sensitivity"));
   fArr->onWarpPrefs = [this] {
     fFrame->prefs.set("warp.snap", frame::Json(fArr->wzSnap + (fArr->wzSnapHits ? ",1" : ",0")));
     fFrame->prefs.set("warp.amount", frame::Json(fArr->wzAmount));
+    fFrame->prefs.set("warp.inKey", frame::Json(fArr->pitchInKey));
     fFrame->prefs.set("warp.sensitivity", frame::Json(fArr->wzSens));
   };
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
@@ -1098,6 +1109,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     cpu->falls = [this] { return fEnergy.engineRests() && !fArr->engine().resting(); };
     fFrame->engineLoad = [cpu] { return cpu->value(); };
   }
+  fFrame->upsampleMs = [this] { return fArr->engine().upsampleMs(); };
   fFrame->engineBlock = [this] { return fArr->engine().blockFrames(); };
   fFrame->engineLines = [this]() -> std::vector<std::string> {
     if (!fArr->engine().hasSound()) return {};
@@ -1118,6 +1130,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   B("help.benchmarkStop", "Stop benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   wireTraining();
+  wireSinger();
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
   fSet = std::make_unique<SetList>(*this);  // before the Live commands: some are about it
   cmds::installLiveCommands(*this);     // Live with parts, behind core/parts_live.h
@@ -1129,11 +1142,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   setup::install(*this);             // the setup of a new app (help.setup)
   feedback::install(*this);          // the Feedback window (help.feedback, help.report)
   wireCloud();                       // the user's own cloud (cloud.open)
+  wireTogether();                    // several people on one song (together.open)
   tips::install(*this);              // the Tips window (help.tips)
   tpl::install(*this);               // templates, New song (core/templates.cpp)
   wireClipDock();
   library::install(*this);           // the user's library (core/library.cpp)
   trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
+  vocal::install(*this);             // the Vocal window (vocal/window.cpp)
   fComfort = std::make_unique<Comfort>(*this);
   ui::SettingsMark* mark = fArr->settingsMark();
   mark->front = [this] { return !fInBack && !fComfort->idle(); };
@@ -1394,6 +1409,7 @@ void AppCore::frameDone(const FrameTiming& t) {
   feedDock();
   fFrame->frameDone(t, fUi.stats().dirtyShare);
   fB1->frame(t, fUi.stats().dirtyShare);
+  if (!fB1->running()) feedback::troubleFrame(*this, t.cpuMs);
   if (fVersionDue >= 0 && fUi.now() >= fVersionDue) versionTick();
 }
 
@@ -1494,6 +1510,7 @@ void AppCore::feedDock() {
   feedMeasures();
   feedReports();
   feedLevels();
+  feedLoads();
   feedNotes();
   if (fArr->song()) fDevices->followSong(fArr->beatNow(), fArr->song()->tempo.bpmAt(fArr->beatNow()));
   if ((fDevices->shows() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials
@@ -1680,6 +1697,7 @@ AppCore::~AppCore() {
   frame::settingNotes().erase("project.save");
   fArr->engine().whenReady({});
   song::setCortexFiles({});
+  dropSinger();
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
   song::Song::previews = nullptr;  // it reads this app's settings
@@ -1692,6 +1710,7 @@ AppCore::~AppCore() {
   fDevices->clearDrawers();
   fDevices->browserHome();  // out of its own window: the windows go below
   dropBrowserStash();
+  dropTogether();
   dropCloud();
   dropBrowserSplice();
   dropBrowserFiles();
@@ -1759,6 +1778,7 @@ void AppCore::appShown(bool shown) {
   if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
   applyRates();
   cloudShown(shown);
+  togetherShown(shown);
   if (shown && fDecks) fDecks->front();
   if (!shown) songTick(true);
   else if (!fStartup) fFrame->checkUpdatesQuietly();  // (before the first frame the start itself looks, once the splash is gone)
@@ -1800,7 +1820,7 @@ void AppCore::wireClipDock() {
     }
     if (s->setWarp(id, false, nullptr, false)) fArr->edited();
   };
-  h.warpMode = [this](const std::string& id, const std::string& m) { if (song::Song* s = fArr->song(); s && s->setWarpMode(id, m)) fArr->edited(); };
+  h.warpKinds = [this](const std::string& id) { if (fArr->onKinds) fArr->onKinds(id, {}, fUi.pointerPos()); };
   h.warpTool = [this](const std::string& id) { rest::openWarp(*this, id); };
   h.quantize = [this](const std::string& id, double g, double a) { rest::quantizeAudio(*this, id, g, a); };
   h.pitchTool = [this, cmd](const std::string& id) {
@@ -1890,6 +1910,7 @@ bool AppCore::openSong(const std::string& p) {
     if (fArr->song() && fArr->song()->path.empty() && !fTabs.empty()) fArr->song()->path = fTabs[fTab].path;  // still the old one
     return false;
   }
+  if (fArr->song() && !fArr->song()->damaged.empty()) fUi.notify(fArr->song()->damaged, 3);
   return true;
 }
 
@@ -2099,6 +2120,7 @@ void AppCore::engineReady() {
   splicePump();  // Splice answered
   if (fRoom) fRoom->pump();  // a phone as microphone
   cloudPump();   // a song was sent, or one came
+  togetherPump();  // what the others sent, or a drag that was refused
   if (fVideo) fVideo->pump();  // a frame, the cuts or the sound of the film
 }
 
@@ -2224,6 +2246,7 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 
 void AppCore::pointer(const PointerEvent& e) {
   // while two desktops pass by, nothing stands where it seems to; what is held already is let go as always
+  if (fDesktops && fDesktops->pointer(e)) return;
   if (fDesktops && fDesktops->sliding() && !fUi.captured() && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Move)) return;
   touched();
   if (fArr) fArr->acted(fUi.now());
@@ -2285,6 +2308,7 @@ bool AppCore::partKey(const KeyEvent& e) {
 
 void AppCore::key(const KeyEvent& ev) {
   KeyEvent e = ev;
+  if (fDesktops && fDesktops->key(e)) return;
   if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
   touched();
   if (fFillKey && !e.down && partKey(e)) return;

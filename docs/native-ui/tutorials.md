@@ -10,37 +10,61 @@ Code: `native/app/lessons/`, `native/app/arrange/tutorial.cpp` (pointing). Test:
   value now. Esc or the chip at the top ends it. The words are the tips themselves (`tip`, `View::helpAt`), so a new button needs only its tip.
 - **Tutorials** (`help.lessons`): one window with all 16 tutorials by goal, and the short films (tips.md) under them. `help.tour` starts
   Look around.
-- **A tutorial**: a box beside the thing that never covers it. Box and arrow are one shape with one blue line around it (green when the step
-  is done). To the next thing it slides in about half a second: the arrow goes first, the box follows, the ring fades over (`Guide::aim`,
-  `glide`, `show`; at once with Fewer animations). All steps are listed and can be clicked. The step has a
-  title, one line, and a live line with the value it checks. A ring marks the thing, green shows the result, a chip says what the hand
-  does if it is not a plain click (Double-click, Right-click, a key).
-- **Show me** plays the step with a drawn hand and puts it back; **Do it for me** does it and keeps it. Both work in any open song, also
-  an empty one: missing tracks, notes, loops and sections are added first. Each is one undo step.
-- A step that is done gets a tick and waits for **Next**. At the end it asks to keep or take away the tracks it added.
-- Progress is a setting (`lessons.progress`).
+- **A tutorial**: a few steps, each with 1 to 4 actions. A step is what you learn and one stop in the list; an action is one thing
+  to do, with its own check (start and stop are two actions of one step).
+- **The box** stands beside the thing and never covers it. Box and arrow are one shape with one blue line around it (green when done).
+  To the next thing it slides in about half a second: the arrow goes first, the box follows, the ring fades over (`Guide::aim`,
+  `glide`, `show`; at once with Fewer animations). A ring marks the thing, green shows the result, a chip says what the hand does
+  if it is not a plain click (Double-click, Right-click, a key).
+- **The list at the side** of the box names the steps, each with its icon. Yours is open and shows its actions; done ones are ticked.
+  A click goes to that step.
+- **Pictures**: each action of the step has its own, side by side. Yours moves, done ones get a tick. Under them one line, and a live
+  line with the value it checks.
+- **The meter**: where a value has to be reached, a small bar with a green part shows how much is missing.
+- **Going on**: inside a step the next action follows by itself, after its tick has been seen (and the result heard), never while the
+  mouse button is held or a menu is open. From step to step only by the **arrows**. They are never greyed out; the right one turns
+  green when the step is done. After the last step comes the end.
+- **Show me** plays the action with a drawn hand and puts it back; **Do it for me** does it and keeps it. Both work in any open song,
+  also an empty one: missing tracks, notes, loops and sections are added first. Each is one undo step.
+- At the end it asks to keep or take away the tracks it added.
+- Progress is a setting (`lessons.progress`): the number of the action reached, or done. Going on starts at the first action of that
+  step (`resumeAt`). The list of tutorials says "Step 2 of 3".
 
 ## How it is built
-- `lessons.cpp` and `more_steps.cpp`: the texts (`LessonDef`, `StepDef`). `{file.export}` in a text becomes that command's key now.
+- `lessons.cpp`, `more_steps.cpp` and `film_steps.cpp`: the texts, nested: `LessonDef`, its steps (`PartDef`: title, icon, actions)
+  and their actions (`StepDef`: check, title, body, fix, mustAct, rest). `LessonDef::steps` is all actions in a row, and the runner
+  counts those; `partAt` says which step one belongs to. `{file.export}` in a text becomes that command's key now.
 - `runner.h`: the state of the running tutorial, the checks of the first four tutorials.
 - `Work` (one per check name): `check` done or not, `live` the live line, `place` where and how the hand does it, `fix` does it,
-  `prepare` adds what is missing, `enter` when the step begins. `first_steps.cpp` and `more_steps.cpp` fill them.
+  `prepare` adds what is missing, `enter` when the action begins, `leave` when its step is left (last action first).
+  `first_steps.cpp`, `more_steps.cpp` and `film_steps.cpp` fill them.
 - `Place`: the ring `r`, `act` (Click, Twice, Drag, Draw, Right, Sweep, Keys), `by` for a drag, `hold` where to grip, `ghost` the green
   result, `type` text to type, `around` a menu it stands in, `first` what has to happen before ("First open the clip").
   `place` is asked again and again, so a step with several presses returns the next one each time.
 - Helpers in `places.cpp`: a bar button, a track header, a device's dial, a clip, notes, an empty place, menu rows, adding a track or an
   effect; `helpPlace` for a command without a button. A place under the open note editor turns into closing the editor first.
+- `pics.cpp`: the pictures, one line for each check in `table()`: a scene (a button of the transport, a dial and its curve, notes to
+  place, a right-click ...) with its words and values. `drawPic` draws moment p from 0 to 1; a card shows it twice, then it stands.
 - `guide.cpp`: the box and the marks, a whole-window layer that lets clicks through. `hand.cpp`: the hand.
 - Checks run every 0.15 s through the box's `wakeAt`; nothing moves while nothing changes.
 
 ## A new tutorial
-Add its texts, its `Work` entries and its goal. Rules: it works in an empty song, a song with one piano track and a normal song; the
-ring stands where that very press does the step; one line of text per step, short. Then run:
+Add it to one of the three text files: id, title, minutes, goal, then its steps and in each 1 to 4 actions. Add its `Work` entries.
+- A step: 2 to 4 words (22 characters at most) and an icon from `core/ui/menu_icons.cpp`.
+- An action: a title of 20 characters at most and one line of 92 at most. The search reads both.
+- `rest` is .9 seconds; more (1.5, 2.5) for what has to be seen or heard before going on.
+- A step never opens with an action that is right by default (Stop, Solo off). One that is right before all its green places are
+  filled comes last in its step.
+- What an action opens or switches on and no later action switches off gets a `leave`.
+
+It works in an empty song, a song with one piano track and a normal song; the ring stands where that very press does the step. Then run:
 
 `fortuan_native_lessons_test --only words,course,mouse,mouseEmpty,mousePiano,look,alone0 --out DIR`
 
-- `mouse`, `mouseEmpty`, `mousePiano` do every step only by pressing where the ring stands.
+- `mouse`, `mouseEmpty`, `mousePiano` do every action only by pressing where the ring stands.
 - `alone0` to `alone5` do Show me and Do it for me in six different songs.
+- `flow` checks that a step goes on by itself inside and waits at its end, and that all rests once the pictures have moved; `pics` draws
+  every picture at five moments on sheets.
 - `slide` checks that the box never jumps, that its arrow is there first and that it comes to rest.
-- `look` makes a picture of every step (`--tut melody`, `--theme light`, `--size 1100 700`) and checks that the box never covers the thing.
+- `look` makes a picture of every action (`--tut melody`, `--theme light`, `--size 1100 700`) and checks that the box never covers the thing.
 - `--engine` runs the levels with the real sound engine.

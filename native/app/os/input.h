@@ -21,6 +21,8 @@ class Input {
   explicit Input(System& s);
   ~Input();
   void look();                        // UI thread, after every round of the main loop: Live began or ended, a text field got the keys
+  void scale(float pixels);           // UI thread: pixels for a point, for macOS's own speeds
+  const FnInput* told() const { return fMap; }  // the file itself: X writes there when fingers are lifted; null = there is none
   FnInput now() const;                // what X has been told (tests, the page's picture)
   std::string doubledText() const;    // "E 14, T 3", the worst first
   void forgetDoubled();

@@ -22,33 +22,10 @@ namespace {
 int gAsked = 0;  // only the last one asked for sounds
 float gPeak = -1;
 
-struct Phrase { std::vector<song::Song::ENote> notes; double beats; double tail; };
-
 song::Song::ENote note(double s, double l, int p, double v = 0.8) {
   song::Song::ENote n;
   n.s = s; n.l = l; n.p = p; n.v = v;
   return n;
-}
-
-// a few hits of a drum, a line for a bass, a chord and a run for the rest
-Phrase phraseFor(const dev::DeviceDef& d, const std::string& kind) {
-  const std::string& t = d.type;
-  auto is = [&](std::initializer_list<const char*> l) { return std::any_of(l.begin(), l.end(), [&](const char* k) { return t == k; }); };
-  if (is({"drums", "vxkit"}) || kind == "Drums") {
-    Phrase f{{}, 4, 0.8};
-    for (int b = 0; b < 4; ++b) {
-      f.notes.push_back(note(b, 0.25, 36, 0.95));
-      f.notes.push_back(note(b + 0.5, 0.25, 42, 0.6));
-      if (b % 2) f.notes.push_back(note(b, 0.25, 38, 0.85));
-    }
-    f.notes.push_back(note(3.5, 0.5, 46, 0.7));
-    return f;
-  }
-  if (d.group.find("rum") != std::string::npos || is({"kick", "zsnare", "zclap", "zhat", "ztom", "perc"}))
-    return {{note(0, 0.5, 60, 0.95), note(1, 0.5, 60, 0.8), note(1.5, 0.25, 60, 0.6), note(2, 0.75, 60, 0.95)}, 3, 1.0};
-  if (d.group.find("ass") != std::string::npos || is({"acid", "psyb"}) || kind == "Bass")
-    return {{note(0, 0.75, 33, 0.95), note(1, 0.4, 33), note(1.5, 0.4, 36), note(2, 0.4, 40), note(2.5, 1.2, 33, 0.95)}, 4, 0.6};
-  return {{note(0, 0.45, 57), note(0.5, 0.45, 60), note(1, 0.45, 64), note(1.5, 0.45, 69, 0.9), note(2, 2, 57), note(2, 2, 60), note(2, 2, 64)}, 4, 1.4};
 }
 
 // tries: a plug-in may still load its sounds; a silent one is asked again
@@ -71,6 +48,27 @@ void render(AppCore& app, const song::Engine::BounceJob& j, int me, const std::s
   });
 }
 }  // namespace
+
+// a few hits of a drum, a line for a bass, a chord and a run for the rest
+Phrase phraseFor(const dev::DeviceDef& d, const std::string& kind) {
+  const std::string& t = d.type;
+  auto is = [&](std::initializer_list<const char*> l) { return std::any_of(l.begin(), l.end(), [&](const char* k) { return t == k; }); };
+  if (is({"drums", "vxkit"}) || kind == "Drums") {
+    Phrase f{{}, 4, 0.8};
+    for (int b = 0; b < 4; ++b) {
+      f.notes.push_back(note(b, 0.25, 36, 0.95));
+      f.notes.push_back(note(b + 0.5, 0.25, 42, 0.6));
+      if (b % 2) f.notes.push_back(note(b, 0.25, 38, 0.85));
+    }
+    f.notes.push_back(note(3.5, 0.5, 46, 0.7));
+    return f;
+  }
+  if (d.group.find("rum") != std::string::npos || is({"kick", "zsnare", "zclap", "zhat", "ztom", "perc"}))
+    return {{note(0, 0.5, 60, 0.95), note(1, 0.5, 60, 0.8), note(1.5, 0.25, 60, 0.6), note(2, 0.75, 60, 0.95)}, 3, 1.0};
+  if (d.group.find("ass") != std::string::npos || is({"acid", "psyb"}) || kind == "Bass")
+    return {{note(0, 0.75, 33, 0.95), note(1, 0.4, 33), note(1.5, 0.4, 36), note(2, 0.4, 40), note(2.5, 1.2, 33, 0.95)}, 4, 0.6};
+  return {{note(0, 0.45, 57), note(0.5, 0.45, 60), note(1, 0.45, 64), note(1.5, 0.45, 69, 0.9), note(2, 2, 57), note(2, 2, 60), note(2, 2, 64)}, 4, 1.4};
+}
 
 float presetPeak() { return gPeak; }
 

@@ -132,6 +132,7 @@ class View {
   bool enabled() const { return fEnabled; }
   void setEnabled(bool e);
   std::string tip;           // tooltip text ("" = none)
+  bool tipAlways = false;     // a question mark that only explains: its tooltip shows also with tooltips off
   std::function<std::string()> tipFirst;  // a line above the tip, asked for when it shows (for what changes by itself)
   std::string cmd;           // the command this control runs: its tooltip and hint show that command's current key
   bool question = false;     // a question or a notice with its own answer buttons: it has no pill
@@ -196,6 +197,11 @@ class View {
   // layout of the whole window, and Yoga gets the same numbers so that the next layout agrees. For things that follow a
   // scroll (the track levels): a layout per scrolled frame was the biggest cost of scrolling (benchmark B1, 23 Dec 2026)
   void placeNow(SkRect r);
+  // Drawn and pressed this far to the side of where the layout put it, with all in it (a tab in the hand). No layout.
+  // lifted: painted after its brothers and sisters, so it goes over them.
+  void setShift(float dx);
+  float shift() const { return fShift; }
+  bool lifted = false;
   void animate();                       // tick(now) on every display frame until it returns false
   void wakeAt(double t);                // one frame at time t (seconds of the frame clock)
   void focus();
@@ -275,6 +281,7 @@ class View {
   float fUnder = 0, fUnderL = 0, fUnderR = 0, fOver = 0;
   SkRect widened(SkRect r, float s) const { r.fLeft -= fUnderL * s; r.fRight += fUnderR * s; r.fBottom += fUnder * s; r.fTop -= fOver * s; return r; }
   float fScale = 1;  // see fit(): my units to my parent's
+  float fShift = 0;  // see setShift()
   uint8_t fMark = 0;
   bool fHidden = false, fHover = false, fFocus = false, fEnabled = true;
 };

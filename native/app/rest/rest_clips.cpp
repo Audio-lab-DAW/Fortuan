@@ -626,7 +626,7 @@ const std::vector<std::string>& ids() {
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
     "ni.energyArc", "ni.drawArc", "ni.mixCheck", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.clipExplain", "ni.harmonicRuler", "help.tour",
     // part C
-    "file.exportDawproject", "file.importDawproject", "file.importAbleton", "file.importBitwig", "file.importReaper", "file.importSampled", "file.bundle", "share.sign", "osc.panel", "device.import", "smp.zones", "wz.tool",
+    "file.exportDawproject", "file.exportAbleton", "file.importDawproject", "file.importAbleton", "file.importBitwig", "file.importReaper", "file.importSampled", "file.bundle", "share.sign", "osc.panel", "device.import", "smp.zones", "wz.tool",
     "fx.rack", "fx.rackPreset", "fx.rackPanel", "cpt.tool", "midi.sync", "rec.computer",
   };
   return v;
@@ -659,6 +659,8 @@ void install(AppCore& app) {
   installClipMenu(app);
   installBounce(app, C);
   installSongKey(app, C);
+  installPicker(app, C);
+  installNames(app, C);
   installVoices(app, C);
   installTake(app, C);
   installSync(app, C);

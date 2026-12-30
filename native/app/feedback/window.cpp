@@ -179,7 +179,10 @@ class FeedbackWindow : public Box {
 
   void writePage() {
     clearPage();
-    fPage->add<Label>("What would you change?", 4, Label::Ink, 600);
+    View* head = fPage->add<View>();
+    head->row().alignItems(1).justify(3).gap(8);
+    head->add<Label>("What would you change?", 4, Label::Ink, 600);
+    wishButton(head);
     fText = fPage->add<TextArea>(fD->text, "", kIn, 104);
     fText->onChange = [this](const std::string& t) {
       fD->text = t;
@@ -263,6 +266,7 @@ class FeedbackWindow : public Box {
     auto quiet = [&](const char* name, std::function<void()> f) { Button* b = foot->add<Button>(name, std::move(f)); b->quiet = true; return b; };
     quiet("Write another", [this] { later([this] { writePage(); focusText(); }); });
     fBack = quiet("Take it back", [this] { fD->takeBack(); });
+    wishButton(foot);
     fSay = fPage->add<Label>("", 1, Label::Lab);
     fSay->setHidden(true);
     window()->focus(this);
@@ -314,6 +318,17 @@ class FeedbackWindow : public Box {
   std::string describe() const override { return "Feedback"; }
 
  private:
+  // the public wish list, in the browser: what others ask for, and a vote for it
+  void wishButton(View* into) {
+    Button* b = into->add<Button>("Wish list", [this] {
+      const std::string url = server + "/wishes";
+      if (!fD->app.ui().host().openUrl(url)) say(url);
+      focusText();  // the words being written keep the keys
+    });
+    b->quiet = true;
+    b->shrink(0);
+    b->tip = "Vote for what comes next. Opens in your browser";
+  }
   // one short statement at a time; a click answers and sends it
   void askNext() {
     fAsk->clearChildren();
@@ -510,6 +525,7 @@ void sendSearch(AppCore& app, const std::string& words, bool found, std::functio
 
 void install(AppCore& app) {
   installCrash(app);
+  installTrouble(app);
   auto desk = std::make_shared<Desk>(app);
   frame::Registry& R = app.frame().cmds;
   auto C = [&](const char* id, const char* title, const char* src, const char* words) {
