@@ -19,7 +19,7 @@ check(opened.startsWith('1'), 'the app listens');
 const browser = await chromium.launch();
 const errors = [];
 try {
-  const sizes = { phone: { width: 390, height: 780 }, fold: { width: 840, height: 740 }, tablet: { width: 1180, height: 760 } };
+  const sizes = { side: { width: 780, height: 390 }, phone: { width: 390, height: 780 }, fold: { width: 840, height: 740 }, tablet: { width: 1180, height: 760 } };
   for (const [name, viewport] of Object.entries(sizes)) {
     const ctx = await browser.newContext({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
@@ -38,13 +38,14 @@ try {
       await page.screenshot({ path: `${out}/page-${name}-${p}.png` });
       const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
       check(!wide, `${name}, ${p}: nothing sticks out`);
+      if (p === 'knobs') check(await page.evaluate(() => [...document.querySelectorAll('.knob')].every((k) => k.querySelector('.n').getBoundingClientRect().bottom <= k.querySelector('.t').getBoundingClientRect().top + 1)), `${name}: a knob's name and value have room`);
       if (p === 'window') check(await page.evaluate(() => { const i = document.querySelector('#shot img'); return i.naturalWidth > 100; }), `${name}: the device's window shows`);
     }
     if (name === 'phone') {
       const drag = async (sel, dx, dy) => { const b = await page.locator(sel).first().boundingBox(); const x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 }); await page.mouse.move(x + dx, y + dy, { steps: 4 }); await page.mouse.up(); await sleep(300); };
       let a = await state();
       await page.click('#tabs button[data-p=mix]');
-      await drag('.strip .fad', 0, 60);
+      await drag('.strip:nth-child(2) .fad', 0, 60);
       let b = await state();
       check(b.volume !== a.volume, `a fader moves the song's (${a.volume.toFixed(2)} to ${b.volume.toFixed(2)})`);
       await page.click('#tabs button[data-p=knobs]');

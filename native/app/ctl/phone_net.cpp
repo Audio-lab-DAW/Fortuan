@@ -203,7 +203,7 @@ struct Port::Line {
     c.in.erase(0, e + 4);
     const std::string host = field(head, "Host");
     const std::string path = head.compare(0, 4, "GET ") == 0 ? head.substr(4, head.find(' ', 4) - 4) : "";
-    if (!ownHost(host)) { c.out += answer("403 Forbidden", "text/plain", "Open the address that Fortuan shows."); c.ending = true; }
+    if (!ownHost(host)) { c.out += answer("403 Forbidden", "text/plain", "Open address that Fortuan shows."); c.ending = true; }
     else if (path == "/ws") {
       const std::string key = field(head, "Sec-WebSocket-Key");
       if (key.empty() || field(head, "Origin") != "http://" + host) { c.out += answer("403 Forbidden", "text/plain", "Not from here."); c.ending = true; }

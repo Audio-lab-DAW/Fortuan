@@ -34,6 +34,7 @@
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
+#include "json.h"
 #include "platform/fontmgr.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
@@ -50,6 +51,7 @@ void check(bool ok, const std::string& what) {
   std::fflush(stdout);
   if (!ok) ++gFails;
 }
+bool has(const Json& j, const char* k) { for (auto& [n, v] : j.o) if (n == k) return true; return false; }
 struct TestHost : Host {
   std::string dir;
   bool held = false;
@@ -175,6 +177,9 @@ int main(int argc, char** argv) {
   wait(100);
 
   if (serve) {
+    P.touch(0, 0, 0, 0);  // nothing is selected yet: nothing happens
+    P.touch(2, 0, 0, 0);
+    app->controllers()->osc().apply(osc::Msg("/track/5/select", 1.0));
     P.setPort(serve);
     P.setOn(true);
     std::printf("open %d %s\n", P.on(), P.error().c_str());
@@ -187,9 +192,9 @@ int main(int argc, char** argv) {
       std::vector<std::string> q;
       { std::lock_guard<std::mutex> l(mu); q.swap(in); }
       for (const std::string& s : q) {
-        if (s == "allow") for (auto& [id, d] : std::map<std::string, Phone::Dev>(P.devices())) { std::printf("code %s\n", d.code.c_str()); P.set(id, Phone::Is::Always); }
+        if (s == "allow") for (auto& [id, d] : std::map<std::string, Phone::Dev>(P.devices())) if (d.is == Phone::Is::Asks) { std::printf("code %s\n", d.code.c_str()); P.set(id, Phone::Is::Always); }
         if (s == "window") app->frame().cmds.run("phone.panel");
-        if (s == "play") A->play();
+        if (s == "play") app->frame().cmds.run("transport.play");
         if (s.rfind("shot ", 0) == 0) { wait(300); shot(s.substr(5)); std::printf("shot\n"); }
         if (s.rfind("mouse ", 0) == 0) { double x = 0, y = 0; int b = -1, e = -1; std::sscanf(s.c_str() + 6, "%lf %lf %d %d", &x, &y, &b, &e); std::printf("mouse %d\n", P.mouse(x, y, b, e)); }
         if (s == "state") {
@@ -255,7 +260,7 @@ int main(int argc, char** argv) {
   check(join(ph, R"({"key":"0123456789abcdef0123456789abcdef","name":"<b>Fold\n</b>"})"), "its own page can");
   auto h = hear(ph, 400);
   std::string key;
-  for (auto& s : h) if (const Json j = Json::parse(s); j.has("key")) key = j.get("key");
+  for (auto& s : h) if (const Json j = Json::parse(s); has(j, "key")) key = j.get("key");
   check(key.size() == 32 && key != "0123456789abcdef0123456789abcdef", "it gets a secret of ours, not one it chose");
   check(P.devices().size() == 1 && P.devices().begin()->second.is == Phone::Is::Asks && P.devices().begin()->second.name.find('\n') == std::string::npos, "and has to ask");
   const double v0 = M.param("hd:" + t0).norm;
@@ -274,8 +279,8 @@ int main(int argc, char** argv) {
   P.set(key, Phone::Is::Always);
   h = hear(ph, 500);
   Json all;
-  for (auto& s : h) if (const Json j = Json::parse(s); j.has("v")) for (auto& [k, v] : j.get("v").o) all.set(k, v);
-  check(code.size() == 4 && all.has("/track/1/name") && all.has("/knob/1/name") && all.has("/selected"), "allowed: it gets the whole picture");
+  for (auto& s : h) if (const Json j = Json::parse(s); has(j, "v")) for (auto& [k, v] : j.find("v")->o) all.set(k, v);
+  check(code.size() == 4 && has(all, "/track/1/name") && has(all, "/knob/1/name") && has(all, "/selected"), "allowed: it gets the whole picture");
   wait(150);
   shot("phone-allowed.png");
 
@@ -285,6 +290,8 @@ int main(int argc, char** argv) {
   wait(100);
   check(std::fabs(M.param("hd:" + t0).norm - .4) < .001, "its fader moves the song's");
   ph.say(R"(["/track/1/volume/z",0])");
+  ph.say(R"(["/track/5/select",1])");
+  wait(200);
   const auto d = app->controllers()->hub().follow().device();
   ph.say(R"(["/knob/1",0.3])");
   wait(100);
@@ -300,13 +307,28 @@ int main(int argc, char** argv) {
   ph.say(R"(["/key",0,40,0])");
 
   // ---- the device's window
+  ph.say(R"(["/track/5/select",1])");
+  wait(200);
   ph.say(R"(["/window",1,700])");
   h = hear(ph, 900);
   Json sh;
   std::string jpeg;
-  for (auto& s : h) { if (s[0] == '<') jpeg = s.substr(1); else if (const Json j = Json::parse(s); j.has("shot")) sh = j.get("shot"); }
-  check(jpeg.size() > 2000 && (unsigned char)jpeg[0] == 0xff && sh.get("w") == 700, "the selected device comes as a picture " + std::to_string((int)sh.get("w").num()) + " x " + std::to_string((int)sh.get("h").num()) + ", " + std::to_string(jpeg.size() / 1000) + " kB");
+  for (auto& s : h) { if (s[0] == '<') jpeg = s.substr(1); else if (const Json j = Json::parse(s); has(j, "shot")) sh = *j.find("shot"); }
+  check(jpeg.size() > 2000 && (unsigned char)jpeg[0] == 0xff && sh.getNum("w") == 700, "the selected device comes as a picture " + std::to_string((int)sh.getNum("w")) + " x " + std::to_string((int)sh.getNum("h")) + ", " + std::to_string(jpeg.size() / 1000) + " kB");
   { SkFILEWStream f((out + "/phone-device.jpg").c_str()); f.write(jpeg.data(), jpeg.size()); }
+  auto inst = [&] { return fm::json::toText(S->trackValue(4).get("inst")); };
+  const std::string was = inst();
+  int hits = 0;  // a finger drags over the whole panel, line by line: a dial has to move
+  for (int y = 1; y < 8 && !hits; ++y)
+    for (int x = 1; x < 16 && !hits; ++x) {
+      const std::string at = std::to_string(x / 16.) + "," + std::to_string(y / 8.);
+      ph.say("[\"/touch\",0," + at + "]");
+      ph.say("[\"/touch\",1," + std::to_string(x / 16.) + "," + std::to_string(std::max(0., y / 8. - .2)) + "]");
+      ph.say("[\"/touch\",2," + std::to_string(x / 16.) + "," + std::to_string(std::max(0., y / 8. - .2)) + "]");
+      wait(60);
+      hits += inst() != was;
+    }
+  check(hits > 0, "a finger on the picture turns a dial of the device");
   ph.say(R"(["/window",0])");
   h = hear(ph, 300);
   h = hear(ph, 500);
@@ -351,7 +373,7 @@ int main(int argc, char** argv) {
   join(again, "{\"key\":\"" + key + "\",\"name\":\"Fold\"}");
   h = hear(again, 400);
   bool ok = false;
-  for (auto& s : h) ok |= Json::parse(s).has("ok");
+  for (auto& s : h) ok |= has(Json::parse(s), "ok");
   check(ok && P.devices().size() == 1, "allowed always: it is known by its secret");
   P.forget(key);
   hear(again, 300);
@@ -359,7 +381,7 @@ int main(int argc, char** argv) {
   join(again, "{\"key\":\"" + key + "\",\"name\":\"Fold\"}");
   h = hear(again, 400);
   ok = false;
-  for (auto& s : h) ok |= Json::parse(s).has("ok");
+  for (auto& s : h) ok |= has(Json::parse(s), "ok");
   check(!ok, "and it has to ask again");
   P.setOn(false);
   Client late;

@@ -33,9 +33,12 @@ button.on { background: var(--blue); color: #fff }
 .knob i { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: var(--blue); opacity: .55; transform-origin: bottom }
 .knob div { position: absolute; left: 0; right: 0; text-align: center; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none }
 .knob .n { top: 8px; color: #cfd3d8 } .knob .t { bottom: 8px; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums }
+@media (max-height: 479px) and (orientation: landscape) { #knobs { grid-template-columns: repeat(4, 1fr) } }
 .knob.none { opacity: .25 }
 #shot { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: var(--well); border-radius: 12px; position: relative; overflow: hidden }
 #shot img { max-width: 100%; max-height: 100%; display: block; -webkit-user-drag: none; pointer-events: none }
+#shot small { position: absolute; bottom: 12px; color: var(--mut); display: none }
+@media (max-width: 500px) and (orientation: portrait) { #shot.has small { display: block } }
 #shot p { position: absolute; color: var(--mut); text-align: center; padding: 20px }
 #keys { flex: 1; min-height: 0; position: relative }
 #keys div { position: absolute; border-radius: 0 0 8px 8px; background: #e9ebee; border: 1px solid #0b0c0e; display: flex; align-items: flex-end; justify-content: center; color: #6b7077; padding-bottom: 8px; font-size: 12px; overflow: hidden }
@@ -72,7 +75,7 @@ button.on { background: var(--blue); color: #fff }
     <div class="head"><button data-say="/device/prev" aria-label="Previous device">‹</button><span id="dev"></span><button data-say="/device/next" aria-label="Next device">›</button><button data-say="/knobs/next" id="bank">1/1</button></div>
     <div id="knobs"></div>
   </section>
-  <section class="page" id="p-window"><div id="shot"><img alt=""><p>Select a track in Fortuan. Its devices show here.</p></div></section>
+  <section class="page" id="p-window"><div id="shot"><img alt=""><p>Select a track in Fortuan. Its devices show here.</p><small>Turn phone for a bigger picture</small></div></section>
   <section class="page" id="p-keys">
     <div class="head"><button id="down">Oct −</button><button id="up">Oct +</button><button id="inkey">In key</button><div id="bend"><i></i></div></div>
     <div id="keys"></div>
@@ -106,7 +109,7 @@ function connect() {
     if (m.no) { okd = false; over('Fortuan does not allow this phone'); }
     if (m.ok) { okd = true; over(''); pageSeen(); awake(); }
     if (m.v) { Object.assign(V, m.v); draw(m.v); }
-    if (m.shot) { shot = m.shot; if (!shot.w) { $('#shot img').removeAttribute('src'); $('#shot p').hidden = false; } }
+    if (m.shot) { shot = m.shot; if (!shot.w) { $('#shot img').removeAttribute('src'); $('#shot p').hidden = false; $('#shot').classList.remove('has'); } }
     if ('mouse' in m) mouse(m.mouse);
     if ('wheel' in m) wheel(m.wheel);
   };
@@ -115,7 +118,7 @@ function connect() {
 // ---- pages: one on a phone, two side by side once there is room (a foldable that is open, a tablet)
 let show = (keep('pages') || 'knobs,mix').split(',').filter((p) => $('#p-' + p));
 if (!show.length) show = ['knobs', 'mix'];
-const two = () => innerWidth >= 640 && innerWidth > innerHeight * .8;
+const two = () => innerWidth >= 640 && innerHeight >= 480 && innerWidth > innerHeight * .8;  // a phone on its side is low: one page, as big as it gets
 function pages() {
   const now = two() ? show.slice(0, 2) : show.slice(0, 1);
   for (const p of $$('.page')) { const i = now.indexOf(p.id.slice(2)); p.classList.toggle('show', i >= 0); p.style.order = i; }
@@ -198,6 +201,7 @@ function picture(b) {
   img.onerror = () => say('/seen');
   img.src = u;
   $('#shot p').hidden = true;
+  $('#shot').classList.add('has');
 }
 function on(e) { const r = $('#shot img').getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map((v) => +v.toFixed(4)); }
 let first = 0;
