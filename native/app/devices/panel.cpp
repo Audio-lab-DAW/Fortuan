@@ -2678,7 +2678,7 @@ void DevicePanel::act(const ChoiceDef& ch) {
     for (auto& [k, x] : fChoices) if (k == ch.k) b = x;
     if (b) placeMenu(melts::placeOf(ch.k[0]), what == "@ppre", {b->winRect().left(), b->winRect().bottom() + 2});
   } else if (what == "@popen") {
-    if (fHost && fHost->openPlace && melts::taken(fS, melts::placeOf(ch.k[0]))) fHost->openPlace(melts::placeOf(ch.k[0]);
+    if (fHost && fHost->openPlace && melts::taken(fS, melts::placeOf(ch.k[0]))) fHost->openPlace(melts::placeOf(ch.k[0]));
   } else if (what == "@pswap") {
     melts::swap(fS);
     fS.preset.clear();
