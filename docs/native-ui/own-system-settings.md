@@ -16,14 +16,20 @@ Fortuan OS has no desktop, so what a computer's own settings are elsewhere is a 
 - `fortuan-system/fans`: see Fans.
 
 ## Pointer
-- Speed: 50 = as it is, 0 = a quarter, 100 = four times. The acceleration is worked out from the finger's real speed (mm a second),
-  evened out over 15 ms; the curves are in `fnAccel` (input_shared.h), and Settings draws the same function. They are our own, the Mac
-  one too: made by feel, not measured. "Linux" is libinput's own. While Live is on another kind can be used (Two speeds).
+- "Mac" (the usual kind) is macOS's own: Apple's published rule (IOHIDFamily, IOHIDParametricAcceleration; written anew, their licence
+  is not ours) with the curves macOS 13.7.8 gives for Ilja's MacBook Pro 14,3 and the mouse on it (`hidutil dump services`, 30 Dec 2026), report by
+  report: `fnMacGain` in input_shared.h. Speed 50 is what a Mac comes with (tracking 0.6875), 100 its quickest (3). A mouse's 20 is macOS's
+  slowest, which Ilja uses there; below it there is more. A Mac's point is one of Fortuan's points (`scale`).
+- The other kinds: 50 = as it is, 0 = a quarter, 100 = four times, worked out from the finger's real speed (mm a second), evened out over
+  15 ms (`fnAccel`, made by feel). Settings draws the same functions. "Linux" is libinput's own.
+- Scrolling with two fingers has macOS's acceleration too (`fnScrollGain`, tracking 0.3125 at 50), so the browser has it as well. A mouse's
+  wheel is not Apple's: a notch is 48 points. While Live is on another kind can be used (Two speeds).
 - Three fingers grab is libinput's own three-finger drag. X's driver (1.5.0) has no switch for it, one reason for fortuan-input.so. The
   key TOUCH_GRAB says it to the desktops: they slide with four fingers then, with three when it is off (os-desktops).
 - The trackpad rests only while a text field has the keys: otherwise the keys play notes, and nothing may be blocked.
-- Glide after a flick (`platform/linux/glide.h`): X says nothing about lifted fingers, so 40 ms without movement count as lifted. It is
-  given on as momentum scrolling, which dials and faders leave alone as on the Mac.
+- Glide after a flick (`platform/linux/glide.h`): X says nothing about lifted fingers, but libinput does, so fortuan-input.so counts it in
+  the shared file with the fingers' speed, and counts touches, which stop a glide. It fades as WebKit has macOS's (0.975 every 8 ms, then
+  through the scrolling's acceleration). It is given on as momentum scrolling, which dials and faders leave alone as on the Mac.
 - Size (POINTER, in %) counts for Fortuan at once (`x11::cursorSize`) and for other programs from the next start (Xcursor.size). The
   shapes come from adwaita-icon-theme: without a theme X draws its old ones, 16 pixels on a sharp screen. Shaking: `platform/linux/shake.h`,
   four strokes of 45 points or more, each within 0.28 s; three times as big until 0.6 s after the last.

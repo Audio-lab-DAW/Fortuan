@@ -842,8 +842,16 @@ class LinuxWindow : public fn::Host {
   }
   fn::platform::Glide glide;  // Fortuan OS: no desktop does it for us
   SkPoint glideAt{0, 0};
+  // what X says about the two fingers (os/input_shared.h)
+  fn::platform::Glide::Fingers fingers() {
+    const FnInput* in = own->input().told();
+    if (!in) return {};
+    const uint32_t lifted = __atomic_load_n(&in->lifted, __ATOMIC_ACQUIRE);
+    return {true, lifted, in->touched, -in->flick[0], -in->flick[1], in->scrollTrack};
+  }
   void glideOn(double now) {
-    const auto g = glide.step(now, 0.75 / displayHz());
+    if (glide.next(now, 0) < 0) { glide.idle(fingers()); return; }
+    const auto g = glide.step(now, 0.75 / displayHz(), fingers());
     if (!g) return;
     fn::ScrollEvent s;
     s.x = glideAt.x();
@@ -1013,7 +1021,7 @@ class LinuxWindow : public fn::Host {
       if (quitting) break;
       timers();
       const double now = nowSec();
-      if (own) { own->look(); glideOn(now); pointerSize(now); pointerRest(now); }
+      if (own) { own->look(); own->input().scale(scale()); glideOn(now); pointerSize(now); pointerRest(now); }
       if (!core->needsFrame(now) && selftestDir.empty()) {
         lastFrame = -1;
         skipped = false;

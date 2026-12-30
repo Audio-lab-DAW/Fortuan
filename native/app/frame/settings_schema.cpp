@@ -472,7 +472,7 @@ std::vector<SettingTab> build() {
     T("sys.grab", "Three fingers grab", false, "Moves windows, clips and text. Desktops then change with four fingers", "trackpad drag gesture"),
     T("sys.palm", "Rests while you type a name", true, "Not while keys play notes", "trackpad palm typing"),
     H("Mouse"),
-    S("sys.mousePace", "Speed", 50, 0, 100, 1, "", "How far pointer goes", "mouse pointer sensitivity tracking"),
+    S("sys.mouseTrack", "Speed", 20, 0, 100, 1, "", "How far pointer goes", "mouse pointer sensitivity tracking"),
     T("sys.mouseAccel", "Acceleration", true, "Further when your hand is quick", "mouse pointer"),
     T("sys.mouseNatural", "Wheel moves page", false, "Off: wheel moves view", "natural scroll direction reverse"),
     H("Scrolling"),
