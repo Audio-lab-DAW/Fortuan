@@ -349,7 +349,7 @@ void LoudButton::paintMore(SkCanvas* c, const Ctx& x, const SkRect& b, bool soun
   const float l = b.left() + 5, r = b.right() - 5;
   if (fShows == Shows::Target) {
     const float y = b.bottom() - 4, mid = std::round((l + r) / 2);
-    c->drawRect(SkRect::MakeLTRB(l, y, r, y + 2), fillP(k.off));
+    c->drawRect(SkRect::MakeLTRB(l, y, r, y + 2), fillP(withAlpha(k.ink, 0.25f)));
     c->drawRect(SkRect::MakeLTRB(mid - 0.5f, y - 1.5f, mid + 0.5f, y + 3.5f), fillP(k.ink));
     if (!sounds) return;
     const float at = std::clamp(mid + (fM.S - fM.target().lufs) / 6 * (r - l) / 2, l + 1.5f, r - 1.5f);
