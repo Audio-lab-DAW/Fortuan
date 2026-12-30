@@ -2758,8 +2758,10 @@ ArrHeaders::Thin ArrHeaders::thin(int t) const {
   float nameR = T.btn[0].left() - 3;
   const bool vol = show[ArrangeScreen::HdrVolume] && !grp, pan = show[ArrangeScreen::HdrPan] && !tr.bus;  // as in a tall row a group's volume is not dragged here
   if (!two) {  // one line: a short fader where the name leaves room for it
-    const float fw = std::min(46.f, nameR - 1 - l - 56);
-    if ((vol || pan) && fw >= 26) {
+    float need = 0;  // about the name's width: the line gets shorter, or goes, before the name is cut
+    for (unsigned char ch : fS->shownName(tr.id, tr.name)) if ((ch & 0xC0) != 0x80) need += 6.6f;
+    const float fw = std::min(46.f, nameR - 1 - l - std::max(56.f, need + 8));
+    if ((vol || pan) && fw >= 18) {
       (vol ? T.vol : T.pan) = SkRect::MakeXYWH(nameR - 1 - fw, y1, fw, bh);
       nameR -= fw + 4;
     }

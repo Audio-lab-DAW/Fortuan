@@ -56,6 +56,28 @@
 namespace fn::ui {
 
 namespace {
+// the track's name, or that and a number
+// how many tracks a group holds: a dot each, three in a row, twelve at most (dots, so it is never read as a track number)
+void countDots(SkCanvas* c, float cx, float cy, int n, SkColor ink) {
+  SkPaint p = fillP(ink);
+  p.setAntiAlias(true);
+  n = std::min(n, 12);
+  for (int i = 0; i < n; ++i) {
+    const int row = i / 3, inRow = std::min(3, n - row * 3);
+    c->drawCircle(cx + (i % 3 - (inRow - 1) / 2.f) * 4.5f, cy + row * 4.5f, 1.5f, p);
+  }
+}
+bool repeatsName(const std::string& clip, const std::string& track) {
+  if (track.empty() || clip.compare(0, track.size(), track) != 0) return false;
+  size_t i = track.size();
+  if (i == clip.size()) return true;
+  if (clip[i++] != ' ' || i == clip.size()) return false;
+  for (; i < clip.size(); ++i) if (!std::isdigit((unsigned char)clip[i])) return false;
+  return true;
+}
+}  // namespace
+
+namespace {
 constexpr float kEdge = 6;     // the side-edge grab width (points)
 SkRRect rr(const SkRect& r, float k) { return SkRRect::MakeRectXY(r, k, k); }
 SkPath tri(SkPoint a, SkPoint b, SkPoint c) {
@@ -1147,7 +1169,11 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     // the lit corner shows while the pointer is on the clip: the name steps aside for it
     const bool corners = fTabTrack == ti && fTabClip >= 0 && fTabClip < (int)t.clips.size() && (fTabClip == ci || (chained && t.clips[(size_t)fTabClip].chain == k.chain));
     const float lx = nameLeft(ti, ci, whole) + (corners && whole.left() > -5 ? std::max(0.f, cornerSize(whole) - 4) : 0), ty = r.top() + 9 + 3 * tall;
-    std::string nm = (k.mute ? "muted · " : "") + fS->shownName(head->id, head->name);
+    // a name that only says the track's again ("Kick 2" on Kick) leaves its room to the notes; the clip under the pointer
+    // and a selected one say it
+    std::string own = fS->shownName(head->id, head->name);
+    if (!seld && fHover.clipId != k.id && repeatsName(own, fS->shownName(t.id, t.name))) own.clear();
+    std::string nm = !k.mute ? own : own.empty() ? std::string("muted") : "muted · " + own;
     float end = whole.right() - 13;  // clear of the corner at the other end
     if (const SkRect note = NoteMarks::has(*head) ? NoteMarks::clipMark(whole) : SkRect::MakeEmpty(); !note.isEmpty()) end = note.left() - 4;
     if (const SkRect turn = TurnMark::of(*head, whole); !turn.isEmpty()) end = turn.left() - 4;
@@ -2590,9 +2616,7 @@ void ArrHeaders::paintGridRow(SkCanvas* c, const Ctx& x, int i, const HdrLayout&
     int n = 0;
     const auto& T = fS->fSong->tracks;
     for (size_t j = i + 1; j < T.size() && T[j].depth > t.depth; ++j) n += T[j].depth == t.depth + 1;
-    const std::string cs = std::to_string(n);
-    if (x.th.flat) textAt(c, x, cs, r.centerX() - textW(x, cs, 11) / 2, y + 14, 11, ink, false, true);  // where a track has its number
-    else textAt(c, x, cs, r.centerX() - textW(x, cs, 12) / 2, y + h - 7, 12, ink, false, true);
+    countDots(c, r.centerX(), x.th.flat ? y + 10 : y + h - 11, n, ink);  // where a track has its number, but never one
   }
   if (t.group && x.th.flat) {
     drawFold(c, sideStrip ? x.th.plateInk : x.th.lab, foldRect(i), t.fold);
@@ -2871,9 +2895,8 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
       else c->drawPath(arrow, fillP(colInk));
       int n = 0;
       for (size_t j = (size_t)i + 1; j < S->tracks.size() && S->tracks[j].depth > t.depth; ++j) if (S->tracks[j].depth == t.depth + 1) ++n;
-      std::string cs = std::to_string(n);
-      if (th.flat) { if (h >= 38) textAt(c, x, cs, col.centerX() - textW(x, cs, 11) / 2, y + 14, 11, colInk, false, true); }  // where a track has its number
-      else if (h >= 52) textAt(c, x, cs, col.centerX() - textW(x, cs, 12) / 2, y + h - 7, 12, colInk, false, true);
+      if (th.flat) { if (h >= 38) countDots(c, col.centerX(), y + 10, n, colInk); }  // where a track has its number, but never one
+      else if (h >= 52) countDots(c, col.centerX(), y + h - 11, n, colInk);
     }
   }
   if (!grp || (th.flat && !t.group)) {  // the flat look numbers a return too: its picture stands in the box beside it
