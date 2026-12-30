@@ -22,6 +22,7 @@
 #include "dev_crk.h"
 #include "dev_dly2.h"
 #include "dev_sat.h"
+#include "dev_amp.h"
 #include "dev_conv.h"   // task NB FX run 44
 #include "dev_stft.h"   // task NB FX run 45
 #include "dev_voice.h"  // task NB FX run 46
@@ -84,7 +85,7 @@ void registerCoreDevices() {
     // task NB-N3f: Chromium's DynamicsCompressorNode
     deviceRegistry()["comp"] = mk<comp::Comp>();
     deviceRegistry()["side"] = mk<side::Side>();
-    deviceRegistry()["drive"] = mk<sat::Drive>();   // the Saturate core, one band
+    deviceRegistry()["drive"] = mk<amp::Drive>();   // the Saturate core, one band; or an amplifier
     deviceRegistry()["tdelay"] = mk<tdl::TDelay>();
     // task NB-N3i: the Space reverb (Chromium's ConvolverNode with the app's generated impulse)
     deviceRegistry()["reverb"] = mk<rvb::SpaceReverb>();

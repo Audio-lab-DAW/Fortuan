@@ -2960,6 +2960,52 @@ int main(int argc, char** argv) {
           looks.insert(std::move(px));
         }
         check(rational && looks.size() == 10, "Drive: ten curves to choose from, each with its own picture (" + std::to_string(looks.size()) + ")");
+        // the Drive as an amp: its picture has the tone, the wave and the loudspeaker to take hold of
+        {
+          const InstPic* pic = fxPic("drive");
+          const SkSize z = SkSize::Make(pic->width, 202);
+          auto page = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(6 * 206 * 2, 212 * 2, SkColorSpace::MakeSRGB()));
+          page->getCanvas()->clear(0xff1b1c1f);
+          page->getCanvas()->scale(2, 2);
+          std::set<std::vector<uint32_t>> seen;
+          int k = 0;
+          for (const char* amp : {"clean", "blues", "rock", "lead", "bass", "off"}) {
+            DeviceState m = DeviceState::fresh(dr, "t");
+            m.s["amp"] = amp;
+            PicArgs a{dr, m, dr.color, r.win.theme()};
+            a.text = &r.text;
+            auto one = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)z.width(), 202));
+            for (SkCanvas* q : {page->getCanvas(), one->getCanvas()}) {
+              q->save();
+              if (q == page->getCanvas()) q->translate(5.f + 206.f * k, 5);
+              q->drawRect(SkRect::MakeSize(z), SkPaint(SkColor4f::FromColor(0xff07080c)));
+              pic->paint(q, z, a, PicUi{});
+              q->restore();
+            }
+            ++k;
+            SkPixmap pm;
+            one->peekPixels(&pm);
+            seen.insert(std::vector<uint32_t>(pm.addr32(), pm.addr32() + pm.width() * 202));
+            std::vector<PicHandle> hs;
+            pic->handles(dr, m, z, PicUi{}, hs);
+            if (std::string(amp) == "off") continue;
+            check(hs.size() == 5, std::string("Drive as an amp: five things to take hold of, ") + amp);
+            for (auto& h : hs) {
+              DeviceState n = m;
+              h.set(n, {h.x - 9, h.y - 9}, {-6, -14});
+              check(h.x > 0 && h.x < z.width() && h.y > 14 && h.y < z.height() && n.v[h.id] != m.v[h.id], std::string("Drive as an amp: ") + h.id + " moves, " + amp);
+            }
+          }
+          check(seen.size() == 6, "Drive as an amp: every amp has its own picture");
+          SkPixmap pm;
+          page->peekPixels(&pm);
+          SkFILEWStream f((out + "/drive-amps.png").c_str());
+          check(SkPngEncoder::Encode(&f, pm, {}), "Drive as an amp: the page of pictures");
+          DeviceState m = DeviceState::fresh(dr, "t");
+          std::vector<std::string> ks;
+          check(pic->tap(dr, m, z, {20, 10}, ks) && ks == std::vector<std::string>{"menu:amp"}, "Drive: a click on its name opens the amps");
+          check(!pic->tap(dr, m, z, {100, 100}, ks), "Drive: a click on the wave is no tap");
+        }
         std::set<std::string> used;
         for (auto& pr : dr.presets) { DeviceState k = DeviceState::fresh(dr, "t"); k.s["mode"] = "none"; k.apply(dr, pr); used.insert(k.s["mode"]); }
         check(used.size() == 10 && !used.count("none"), "Drive: every preset brings its curve, and all ten are used");

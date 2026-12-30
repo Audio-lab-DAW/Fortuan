@@ -281,7 +281,7 @@ const Line kLines[] = {
      "Cutoff: freq! + res* / drive | Model: c:model / c:mode / vowel= | {model=dial}Dial: ty! | {model=crunch,switched}Dirt: dirt! | {model=ring}Plate: mat! | {model=ring}Key: c:src / c:root / c:scale / c:srcT | Quality: c:os | ~Output: mix* / out"},
     // ---- dirt
     {"drive", false,
-     "Drive: c:mode / drive! + bias | ~Output: tone out / mix*"},
+     "Drive: c:amp / drive! | & {amp=off}Curve: c:mode / bias tone | & {amp=clean,blues,rock,lead,bass}Tone: low* mid* high* | & {amp=clean,blues,rock,lead,bass}Cabinet: c:cab / mic | ~Output: out / mix*"},
     {"sat", false,
      "Low: c:m1 / d1* l1 | Mid: c:m2 / d2* l2 | High: c:m3 / d3* l3 | Colour: bias tone | Splits: x1= x2= | ~Output: mix* / out"},
     {"crush", false,
