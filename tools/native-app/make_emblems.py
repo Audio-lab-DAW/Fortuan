@@ -245,6 +245,10 @@ emblem("canvs", "Canvas", "#c8761c", "#ffe9b0", glow(.4),   # a stroke of the br
        ("S1.7", "M46 6V38"), ("F", "M54 11a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0Z"))
 
 # ------------------------------------------------------------------------------------------------- Physical (golds)
+emblem("keybd", "Keys", "#a85a18", "#ffd08a",   # three drawbars over three keys
+       ("F", rrect(16, 23, 11, 13, 2) + rrect(28.5, 23, 11, 13, 2) + rrect(41, 23, 11, 13, 2)),
+       ("S2.6", "M21.5 4V11M34 4V15M46.5 4V8"),
+       ("Fa", rrect(17.5, 10, 8, 5.4, 1.6) + rrect(30, 14, 8, 5.4, 1.6) + rrect(42.5, 7, 8, 5.4, 1.6)))
 emblem("carou", "Carousel", "#a8602a", "#ffd9ae",   # the ring from above, its strings, one arm with its pin
        ("S2.4", "M8 27a26 8.5 0 1 0 52 0a26 8.5 0 1 0-52 0Z"),
        ("S2.6", "M13 23V11M22.5 19.6V5M34 18.5V8.5M45.5 19.6V3M55 23V13"),

@@ -37,6 +37,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Butterfly](butterfly.md) — A synth that runs on chaos, on a leash: from a clean tuned tone to a growl to flying free, on one dial.
 - [Rosetta](rosetta.md) — Two whole sounds in one note, A and B, and one dial that melts one into the other.
 - [Electrum](electrum.md) — Melts any two of your instruments into one: one stands in A, one in B, and one dial turns the first into the second, with your hand or while the note lasts.
+- [Keys](keys.md) — Four old stage keyboards in one: a drawbar organ, an electric piano, a clav and tape strings.
 - [Carousel](carousel.md) — A turning drum that plucks a ring of strings, bells, wood, skins or glass; turned fast, the plucks melt into a bow.
 - [Vocal and Talk Box](throat.md) — A voice built from vocal folds, a throat, a tongue and lips that sings and talks; also an effect that any sound can speak through, copying a singer on another track.
 - [Canvas](canvas.md) — Paint the sound: left to right is time, up is pitch, bright is loud; free or on the song's notes, with a photo or a sound under the brush.
