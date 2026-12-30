@@ -704,12 +704,20 @@ void quickKeyChecks() {
   check(each, "every place has its key on both kinds of keyboard");
 }
 
+void songPadsChecks(Model& model, const std::string& out, const std::function<void(bool, const std::string&)>& check);  // song_pads_test.cpp
+
 int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 1 << 16);
   std::string out = "ctl-out";
   for (int i = 1; i + 1 < argc; i++)
     if (std::string(argv[i]) == "--out") out = argv[i + 1];
   fs::create_directories(out);
+  {
+    Fake fresh;
+    fresh.engine = true;
+    songPadsChecks(fresh, out, [](bool ok, const std::string& what) { check(ok, what); });
+    if (std::getenv("FN_PAD_SONG")) return gFail ? 1 : 0;
+  }
 
   Fake model;
   double now = 100;

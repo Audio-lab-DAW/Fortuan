@@ -12,6 +12,7 @@
 #include "ctl/grid.h"
 #include "ctl/mackie.h"
 #include "ctl/push1.h"
+#include "ctl/song_pads.h"
 #include "ctl/push_map.h"
 #include "ctl/ump.h"
 #include "frame/store.h"
@@ -663,11 +664,20 @@ void Hub::routeKeys() {
     if (!d->s) continue;
     DirectRoute& to = r[d->inId];
     d->s->direct(to);
-    if (!plays || (fTemplates.guiding() && fTemplates.guideDevice() == d->name)) to.tracks.clear();
+    if (!plays || (fTemplates.guiding() && fTemplates.guideDevice() == d->name)) { to.tracks.clear(); to.song.reset(); }
     for (auto& m : fMaps.all())
       if (m.dev == "*" || m.dev == d->name) to.linked.push_back(DirectRoute::control((m.type == 'n' ? 0x90 : m.type == 'p' ? 0xE0 : 0xB0) | m.ch, m.num));
   }
   fMidi->direct->route(std::move(r), fModel.liveSink());
+}
+
+SongPads& Hub::songPads() {
+  if (!fSongPads) {
+    fSongPads = std::make_unique<SongPads>(fPrefs ? fPrefs->dir() + "/Push songs" : std::string());
+    fSongPads->sounds = [this](std::shared_ptr<perform::Deck> d) { fModel.padSong(std::move(d)); };
+    fSongPads->routed = [this] { routeKeys(); };
+  }
+  return *fSongPads;
 }
 
 void Hub::rewake() {

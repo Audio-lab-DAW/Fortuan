@@ -6,6 +6,7 @@
 
 #include "ctl/direct.h"
 #include "ctl/push1.h"
+#include "ctl/song_pads.h"
 #include "keyboard/key_piano.h"
 
 namespace fn::ctl {
@@ -75,13 +76,14 @@ std::vector<int> Push1::bestChord(int pitch, int type) const {
 // ---- straight to the engine (ctl/direct.h): what the pads play is said ahead, whenever it changes
 bool Push1::padsPlay() const {
   const Mode m = mode();
-  return fAttached && !fArp.on && !fCheck.on() && fView == View::None && !setsOpen() && (fBrKind < 0 || fBrKind == 2) && (m == Mode::Note || m == Mode::Drum);
+  return fAttached && !songOn() && !fArp.on && !fCheck.on() && fView == View::None && !setsOpen() && (fBrKind < 0 || fBrKind == 2) && (m == Mode::Note || m == Mode::Drum);
 }
 float Push1::hitVel(int vel) const {
   const float v = vel / 127.f;
   return fAccent ? 1.f : fO.vel == 1 ? std::pow(v, .6f) : fO.vel == 2 ? std::pow(v, 1.6f) : fO.vel == 3 ? 100 / 127.f : v;
 }
 void Push1::direct(DirectRoute& r) {
+  if (songOn() && fAttached && !fCheck.on() && fHub.songPads().ready()) { r.song = fHub.songPads().shared(); return; }
   if (!padsPlay()) return;
   for (int t : playTracks()) if (std::string id = fM.soundId(t); !id.empty()) r.tracks.push_back(std::move(id));
   r.pressure = fO.pressure != 0 && fHub.pressure();
@@ -99,8 +101,8 @@ void Push1::direct(DirectRoute& r) {
   r.vel = std::move(vel);
 }
 void Push1::sayPads() {
-  std::vector<int> w = {padsPlay()};
-  if (w[0]) {
+  std::vector<int> w = {songOn() && !fCheck.on() ? 2 + fHub.songPads().ready() : padsPlay()};
+  if (w[0] == 1) {
     w.insert(w.end(), {(int)mode(), fOct, fO.rows, fO.inKey, fAccent, fO.vel, fO.strip, fO.pressure, fO.chord, fO.inversion, fM.keyRoot()});
     const auto sc = fM.scale();
     w.insert(w.end(), sc.begin(), sc.end());

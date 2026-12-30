@@ -126,6 +126,10 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
   R.add({"view.push", "Push window", "View", "ableton push 1 pads screen", Key::Unknown, 0, [this] { openPush(); }});
   R.add({"push.learn", "Learn Push, step by step", "Help", "ableton push 1 tutorial lessons teach how", Key::Unknown, 0, [this] { openPush()->showPage(PushView::Learn); }});
   R.add({"push.liveSetup", "Live setup: your songs, parts and dials for the Push", "View", "ableton push 1 live set macros prepare build", Key::Unknown, 0, [this] { openPush()->showPage(PushView::Live); }});
+  R.add({"push.song", "Play a song on the Push", "View", "ableton push 1 live perform loop learn pads", Key::Unknown, 0, [this] {
+           if (Push1* p = fHub->push()) p->showSong(!p->songOn());
+           else fWin.notify("No Push 1 is on");
+         }});
   R.add({"push.lightCheck", "Push: light check", "View", "ableton push 1 pads brightness steps", Key::Unknown, 0, [this] { openPush()->learn("light"); }});
   R.add({"ctl.pushEditor", "Push editor (what the buttons do and how they light)", "View", "ableton push 1 buttons colours lights remap", Key::Unknown, 0, [this] { openPushEditor(); }});
   R.add({"ctl.chordMatchPush", "Chord Match on the Push pads (Shift + Note)", "View", "chord match push pads chords", Key::Unknown, 0, [this] {

@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 12): Ableton Push 1 (see push1.h).
 #include "ctl/push1.h"
+#include "ctl/song_pads.h"
 #include "ctl/push_help.h"
 
 #include <algorithm>
@@ -638,6 +639,7 @@ void Push1::padMsg(int note, int vel, bool on) {
     return;
   }
   if (onPad) onPad(i, on);
+  if (songOn()) { songPad(i, on, vel); return; }
   if (on ? fView != View::None : fViewPads.count(i) > 0) {  // over what the pads play lies a view
     if (on) fViewPads.insert(i); else fViewPads.erase(i);
     viewPad(i, on, vel);
@@ -742,6 +744,7 @@ void Push1::encoder(int cc, int raw) {
   const int dl = raw < 64 ? raw : raw - 128;
   if (fView == View::Help) { fHelpId = cc == Tempo ? "encT" : cc == Swing ? "encS" : cc == MasterEnc ? "encM" : "enc" + std::to_string(cc - Enc0); return; }
   if (onTurn) onTurn(cc);
+  if (songOn()) { if (cc >= Enc0 && cc < Enc0 + SongPads::DIALS) fHub.songPads().turn(cc - Enc0, dl); return; }
   if (cc == Tempo && !setsOpen()) { leftDial(dl); return; }
   const Page pg = page();
   auto stepOf = [&](int k, int need) {  // menu knobs: a step per `need` clicks
@@ -1038,9 +1041,11 @@ void Push1::button(int cc, bool down) {
   }
   if (onButton) onButton(cc, down);
   if (down) fTurned.t = fDialT = -1;  // a dial's curve makes room for what the button shows
+  if (down && cc == User && fShift && !songOn()) { showSong(true); fHeldMod.clear(); return; }
   if (cc == Shift || !c) { press(cc, down); return; }  // Shift always is Shift
   if (cc == Select || cc == Delete) fHeldMod = down ? c->id : fHeldMod == c->id ? "" : fHeldMod;
   if (fCheck.on()) { if (down) stopLightCheck(); return; }
+  if (songOn()) { songButton(cc, down); return; }
   const Now was = now();
   if (!down) {
     auto it = fPressed.find(cc);
@@ -1544,6 +1549,7 @@ void Push1::stepChords(double now) {
 double Push1::period() const {
   double p = 0;
   auto take = [&](double v) { if (p == 0 || v < p) p = v; };
+  if (songOn()) { take(fHub.songPads().deck().playing() || fHub.songPads().loading() ? 0.04 : 0.2); return p; }
   if (fMode == Mode::Mixer) take(0.04);
   if (fFlashT >= 0) take(0.05);
   if (buttonsMove()) take(0.02);
@@ -1754,6 +1760,7 @@ void Push1::want(Want& w) {
     for (auto& l2 : w.line) l2.resize(68, ' ');
     return;
   }
+  if (songOn()) { fHub.songPads().tick(); wantSongPads(w); return; }
   wantPads(w);
   const bool lists = setsOpen() || (fBrKind >= 0 && fBrKind != 2);
   if (fView != View::None) {

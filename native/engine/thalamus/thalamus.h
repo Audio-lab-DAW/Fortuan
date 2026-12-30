@@ -141,6 +141,14 @@ void previewStop();          // every preview fades out
 void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from);
 void scrubTo(double sec);
 void scrubStop();
+// Something of the app's own that sounds beside the song, past every meter: the Push live performer (perform/deck.h). mix() adds to l and
+// r on the device's thread: no lock, no memory. ns: steady clock, now. It stays until the program ends; null = none.
+struct LiveSource {
+    virtual ~LiveSource() = default;
+    virtual bool active() const = 0;
+    virtual void mix(float* l, float* r, int frames, double rate, int64_t ns) = 0;
+};
+void liveSource(std::shared_ptr<LiveSource> s);
 bool previewPlaying();       // also lets go of the samples of finished previews
 // The Stage's test sound (mix/sp_test.h, docs/stage-space.md): one of the room's own sounds (dsp/al_stage_test.h: testSounds)
 // stands in the room at x, y, z (metres from the listener's ears: right, front, up) or goes round the listener, with a room

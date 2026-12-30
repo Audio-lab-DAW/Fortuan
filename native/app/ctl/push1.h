@@ -119,6 +119,8 @@ class Push1 : public Surface {
   int lastControl() const { return fLastCc; }   // the button pressed last, -1 none
   double lastControlAt() const { return fLastCcT; }
   bool shiftHeld() const { return fShift; }
+  bool songOn() const;
+  void showSong(bool on);            // a song on the pads (ctl/song_pads.h), also Shift + User
   // the light check (push_light.h): two pads, press the brighter one
   void startLightCheck();
   void stopLightCheck();
@@ -412,6 +414,10 @@ class Push1 : public Surface {
   int fPartBank = 0;        // the part of the first column
   bool liveShown() const { return fLive.can && fMode == Mode::Session; }
   bool partButtons() const { return liveShown() && fRow == 0; }  // the upper row picks parts; Mute or Solo takes it back
+  // a song on the pads (push1_song.cpp)
+  void songPad(int i, bool on, int vel);
+  void songButton(int cc, bool down);
+  void wantSongPads(Want& w);
   void livePress();         // the Session button
   void livePad(int x, int row);
   void livePart(int column);

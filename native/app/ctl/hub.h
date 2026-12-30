@@ -23,6 +23,8 @@ namespace fn::frame { class Prefs; }
 
 namespace fn::ctl {
 
+class SongPads;  // ctl/song_pads.h
+
 class Hub;
 struct DirectRoute;
 
@@ -79,6 +81,7 @@ class Hub {
   void setMidi(std::unique_ptr<MidiSystem> m);  // another MIDI system (tests: a VirtualMidi in the whole app)
   Model& model() { return fModel; }
   frame::Prefs* prefs() { return fPrefs; }
+  SongPads& songPads();  // a song played from the pads
   double now() const { return fClock(); }
 
   void scan();  // read the port list again (start, hot-plug)
@@ -166,6 +169,7 @@ class Hub {
   Model& fModel;
   frame::Prefs* fPrefs;
   std::unique_ptr<Push1> fPractice;
+  std::unique_ptr<SongPads> fSongPads;
   std::function<double()> fClock;
   std::vector<std::unique_ptr<Device>> fDevs;
   Maps fMaps;

@@ -156,6 +156,7 @@ class SongModel : public Model {
  public:
   std::string soundId(int track) override { return idOf(track); }
   song::LiveSink liveSink() override;
+  void padSong(std::shared_ptr<perform::Deck> d) override;
   bool canAhead() const override { return true; }
   void noteIn(double in, int track, bool on, int pitch, float vel) override;
  private:

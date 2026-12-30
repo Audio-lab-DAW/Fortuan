@@ -14,6 +14,7 @@
 #include "perform/follow_you.h"
 #include "perform/links.h"
 #include "perform/shapes.h"
+#include "perform/deck.h"
 #include "perform/stage.h"
 
 using namespace fn::perform;
@@ -373,9 +374,9 @@ static void following() {
 
 // ---- the sound ----------------------------------------------------------------------------------------------------------------------
 // 16 beats at 120: drums of noise (four to the beat, one pad per kind), a bass of notes that swell and go, a tone that never stops
-struct Loop { std::shared_ptr<Stems> a; Section s; std::vector<Vary> v; };
-static Loop made(bool drums, bool bass, bool tone) {
-  Loop m;
+struct MadeLoop { std::shared_ptr<Stems> a; Section s; std::vector<Vary> v; };
+static MadeLoop made(bool drums, bool bass, bool tone) {
+  MadeLoop m;
   const double R = 44100, fpb = R / 2, w = 2 * 3.14159265358979 / R;
   m.a = std::make_shared<Stems>();
   Stems& a = *m.a;
@@ -463,7 +464,7 @@ static double step(const std::vector<float>& x) { double m = 0; for (size_t i = 
 static std::vector<std::unique_ptr<Set>> gKeep;
 static void sound() {
   std::printf("\nthe sound\n");
-  const Loop m = made(true, true, true);
+  const MadeLoop m = made(true, true, true);
   const Learned none;
   auto free = Set::make(m.a, m.s, none, m.v, 8, 8);
   Stage st;
@@ -523,7 +524,7 @@ static void sound() {
 
   // a struck pad sounds at once
   st.start(set.get()); st.fader(1);
-  Loop alone = made(true, false, false);
+  MadeLoop alone = made(true, false, false);
   std::vector<Hit> dh;
   for (auto& s : alone.s.slices) dh.push_back({s.kind, s.at, 1});
   auto ds = Set::make(alone.a, alone.s, learn(alone.s, dh, 8, 8), {}, 8, 8);
@@ -534,9 +535,9 @@ static void sound() {
   ok(std::llabs((long long)first - std::llround(.5123 * 44100)) <= 1, "a pad sounds at the sample it is struck");
 
   // the song follows a player who slows down, and one who hurries
-  const Loop t = made(false, true, true), tone = made(false, false, true), low = made(false, true, false);
+  const MadeLoop t = made(false, true, true), tone = made(false, false, true), low = made(false, true, false);
   for (double to : {100., 138.}) {
-    auto play = [&](const Loop& w, bool byHand, Stage& s, double& worst) {
+    auto play = [&](const MadeLoop& w, bool byHand, Stage& s, double& worst) {
       std::vector<Hit> h;
       for (auto& x : w.s.slices) h.push_back({padOf(x) + (w.a->stem.size() == 1 ? 8 : 0), x.at, 1});
       auto z = Set::make(w.a, w.s, byHand ? learn(w.s, h, 8, 8) : none, w.v, 8, 8);
@@ -616,6 +617,160 @@ static void sound() {
   ok(!Set::make(nullptr, m.s, none, {}, 8, 8) && !Set::make(std::make_shared<Stems>(), m.s, none, {}, 8, 8), "stems that do not fit are refused");
 }
 
+// ---- hands that say little about the speed must not move it (found with the real loop, 30 Dec 2026)
+static void unclear() {
+  std::printf("\nhits that say little about the speed, a loop at 145\n");
+  auto a = std::make_shared<Stems>();
+  Section s; s.bpm = 145; s.len = 16;
+  Learned l;
+  Link kick, snare, bass;
+  kick.pad = 0; snare.pad = 1; bass.pad = 9; kick.sure = snare.sure = .9f; bass.sure = .47f;
+  kick.stem = snare.stem = 0; bass.stem = 1; kick.kind = 0; snare.kind = 1; bass.kind = 4;
+  int id = 0;
+  for (int b = 0; b < 16; ++b) {
+    const bool sn = b % 2;
+    s.slices.push_back({id, 0, sn, -1, (double)b, 1, 1}); (sn ? snare : kick).slices.push_back(id++);
+    for (int q = 0; q < 4; ++q) { s.slices.push_back({id, 1, 4, q ? 33 : -1, b + q * .25, .25, q ? 1.f : .01f}); if (q) bass.slices.push_back(id); ++id; }
+  }
+  a->rate = 44100; a->frames = std::llround(16 * 60 / 145. * 44100); a->seamless = true;
+  for (int i = 0; i < 2; ++i) { a->stem.emplace_back(); a->stem.back().l.assign((size_t)a->frames, .01f); }
+  l.links = {kick, snare, bass};
+  auto set = Set::make(a, s, l, {}, 8, 8);
+  ok(set != nullptr, "the loop is made");
+  if (!set) return;
+  float x[64], y[64];
+  auto play = [&](double secs, const std::function<int(double t, double dt, double beat)>& hand, double& most) {
+    Stage st; st.start(set.get()); st.fader(1);
+    most = 145;
+    for (double t = 0; t < secs; t += 64 / 44100.) {
+      for (int n = hand(t, 64 / 44100., st.beat()); n; n >>= 8) st.hit((n & 255) - 1, 0);
+      std::fill(x, x + 64, 0.f); std::fill(y, y + 64, 0.f);
+      st.render(x, y, 64);
+      if (std::fabs(st.bpm() - 145) > std::fabs(most - 145)) most = st.bpm();
+    }
+    return st.bpm();
+  };
+  double most = 0, worst = 145, end = 0;
+  // the bass pad once a beat, on the beat, where the bass has no note: by a clock of its own
+  end = play(40, [&](double t, double dt, double) { const double p = 60 / 145.; return std::floor((t + dt) / p) > std::floor(t / p) ? 10 : 0; }, most);
+  ok(std::fabs(most - 145) < 6, "one unclear pad for 40 seconds: at most " + num(most) + ", ends at " + num(end));
+  // a fill, then a hand that follows what it hears
+  for (int per : {4, 8}) {
+    worst = 145;
+    double last = 0;
+    for (unsigned seed = 0; seed < 24; ++seed) {
+      Rng g{std::mt19937(seed)};
+      double late = g.n(.008), next = 0;
+      const double end2 = play(30, [&](double, double, double b) {
+        if (b < next + late * 145 / 60) return 0;
+        const double at = next;
+        const bool fill = at >= 4 && at < 8;
+        next += fill ? 1. / per : 1; late = g.n(.008);
+        return (int)std::floor(at) % 2 ? 2 : 1;
+      }, most);
+      if (std::fabs(most - 145) > std::fabs(worst - 145)) worst = most;
+      if (std::fabs(end2 - 145) > std::fabs(last)) last = end2 - 145;
+    }
+    ok(std::fabs(worst - 145) < 12 && std::fabs(last) < 6, "a bar of " + std::string(per == 4 ? "16ths" : "32nds") + ", then the song, 24 hands: at most " + num(worst) + ", ends within " + num(std::fabs(last)));
+  }
+}
+
+// ---- the deck: the same, between a thread that hits and one that sounds
+static void deck() {
+  std::printf("\nthe deck between the pads and the sound card\n");
+  const MadeLoop m = made(true, true, true);
+  auto loop = std::make_shared<fn::perform::Loop>();
+  loop->stems = m.a; loop->song = m.s; loop->varied = m.v;
+  const auto wantL = sum(*m.a, false), wantR = sum(*m.a, true);
+  const double fpb = m.a->rate * 60 / m.s.bpm;
+  const int turn = (int)m.a->frames;
+  auto run = [&](Deck& d, int frames, double rate, const std::vector<std::pair<double, int>>& at, double early, std::vector<float>& l, std::vector<float>& r) {
+    l.assign((size_t)frames, 0); r = l;
+    size_t k = 0;
+    long long t = 1000000000;
+    static const int sizes[] = {64, 128, 37, 256, 480};
+    for (int i = 0, b = 0; i < frames; ++b) {
+      const int n = std::min(sizes[b % 5], frames - i);
+      while (k < at.size() && at[k].first * fpb - early * m.a->rate < i) {
+        const double off = i - (at[k].first * fpb - early * m.a->rate);
+        d.hit(at[k++].second, 1, t - (long long)(off / m.a->rate * 1e9));
+      }
+      d.mix(&l[(size_t)i], &r[(size_t)i], n, rate, t);
+      if (b % 8 == 0) d.tick();
+      i += n; t += (long long)(n / rate * 1e9);
+    }
+  };
+  auto differs = [&](const std::vector<float>& l, const std::vector<float>& r) { int n = 0; for (int i = 0; i < turn - 200; ++i) n += l[(size_t)i] != wantL[(size_t)i] || r[(size_t)i] != wantR[(size_t)i]; return n; };
+  // one pad per stem and kind, at every moment it sounds
+  std::map<std::pair<int, int>, int> pad;
+  std::vector<std::pair<double, int>> at;
+  for (auto& x : m.s.slices) {
+    const auto key = std::make_pair(x.stem, x.kind);
+    if (!pad.count(key)) { const int n = (int)pad.size(); pad[key] = n % 4 + n / 4 * 8; }
+    at.push_back({x.at, pad[key]});
+  }
+  std::sort(at.begin(), at.end());
+  at.erase(std::unique(at.begin(), at.end()), at.end());
+
+  Deck d;
+  std::vector<float> l, r;
+  run(d, 1000, m.a->rate, {{0, 1}}, 0, l, r);
+  ok(std::all_of(l.begin(), l.end(), [](float x) { return x == 0; }) && !d.active(), "nothing loaded: silence");
+  d.load(loop);
+  d.play(true);
+  run(d, turn, m.a->rate, at, 0, l, r);
+  ok(differs(l, r) == 0, "it learns: the song plays as it is, whatever is hit (" + std::to_string(differs(l, r)) + " samples differ)");
+  d.play(false);
+  run(d, 1000, m.a->rate, {}, 0, l, r);
+  run(d, 1000, m.a->rate, {}, 0, l, r);
+  ok(!d.active() && std::all_of(l.begin(), l.end(), [](float x) { return x == 0; }), "Stop: silent, and it costs nothing");
+  d.play(true);
+  run(d, turn, m.a->rate, at, 0, l, r);  // a second time, from the start again
+  ok(d.hits() == at.size() * 2 && d.lost() == 0, "every hit was kept: " + std::to_string(d.hits()));
+  d.learn(false);
+  size_t links = d.learned().links.size();
+  ok(links == pad.size(), "every pad got its sound: " + std::to_string(links) + " of " + std::to_string(pad.size()));
+  d.play(false);
+  run(d, 1000, m.a->rate, {}, 0, l, r);
+  d.follow(0);
+  d.play(true);
+  d.heard();
+  run(d, turn, m.a->rate, at, .015, l, r);
+  d.tick();
+  int song = 0, all = 0;
+  for (auto& h : d.heard()) ++all, song += h.kind == Plays::Song;
+  float top = 0;
+  for (float x : l) top = std::max(top, std::fabs(x));
+  ok(song == all && all > 0 && top > .1f, "the pads play the song: " + std::to_string(song) + " of " + std::to_string(all) + " hits");
+  {
+    int n = 0;
+    for (int i = (int)fpb; i < turn - 200; ++i) n += l[(size_t)i] != wantL[(size_t)i];
+    ok(n == 0, "pulled to the song, hits 15 ms early in blocks of any size: " + std::to_string(n) + " samples differ after the first beat");
+  }
+  d.forget();
+  ok(d.learning() && d.learned().links.empty() && d.hits() == 0, "forgotten: it learns again");
+
+  // another rate of the sound card
+  for (double to : {48000., 96000., 32000.}) {
+    auto s = std::make_shared<Stems>();
+    s->rate = 44100; s->frames = 44100; s->seamless = true;
+    s->stem.resize(1);
+    for (int i = 0; i < 44100; ++i) { const double x = i / 44100. * 2 * 3.14159265358979; s->stem[0].l.push_back((float)(.3 * std::sin(1000 * x) + .3 * std::sin(9000 * x))); }
+    auto one = std::make_shared<fn::perform::Loop>();
+    one->stems = s; one->song.bpm = 120; one->song.len = 2;
+    one->song.slices.push_back({0, 0, 0, -1, 0, 2, 1});
+    Deck e;
+    e.load(one); e.play(true);
+    run(e, (int)(to * 1.5), to, {}, 0, l, r);
+    double worst = 0;
+    for (int i = 2000; i < (int)(to * 1.5); ++i) {  // also over the loop's end
+      const double x = i / to * 2 * 3.14159265358979;
+      worst = std::max(worst, std::fabs(l[(size_t)i] - .3 * std::sin(1000 * x) - .3 * std::sin(9000 * x)));
+    }
+    ok(worst < 3e-4, "to " + num(to, 0) + " Hz: " + num(20 * std::log10(worst + 1e-12), 0) + " dB off at worst");
+  }
+}
+
 int main(int argc, char** argv) {
   int songs = 200;
   for (int i = 1; i + 1 < argc; ++i) if (!std::strcmp(argv[i], "--songs")) songs = std::atoi(argv[i + 1]);
@@ -625,6 +780,8 @@ int main(int argc, char** argv) {
   same();
   following();
   sound();
+  unclear();
+  deck();
   std::printf("\n%d checks, %d failed\n", gAll, gBad);
   return gBad ? 1 : 0;
 }

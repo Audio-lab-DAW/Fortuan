@@ -78,6 +78,12 @@ std::shared_ptr<const MidiSounded> DirectNotes::play(const std::string& port, co
     if (std::find(r.linked.begin(), r.linked.end(), DirectRoute::control(b[0], d1)) != r.linked.end()) return;
     const float v = fine.on ? (float)fine.v : c == 0xE0 ? (float)((d2 << 7 | d1) - 8192) / 8192.f : (float)(c == 0xD0 ? d1 : d2) / 127.f;
     if (!r.pads && p.read(ch, c, d1, d2, v, fine.on)) return;
+    if (r.song) {
+      if (c != 0x90 || !d2 || d1 < 36 || d1 > 99) return;
+      r.song->hit(d1 - 36, v, midiNowNs());
+      said->push_back({"", {E::On, d1, v}});  // the app's thread only shows it
+      return;
+    }
     if (r.tracks.empty()) return;
     if (c == 0x90 && d2) {
       if (!r.pads) strike(p, key, {r.tracks, {d1}}, v);

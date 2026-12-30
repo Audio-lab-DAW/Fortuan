@@ -20,7 +20,7 @@ class FollowYou {
     fNominal = fRate = fSong = fSlow = bpm / 60;
     fAt = fPlayer = beat;
     fPp = 1e-3; fPr = sq(.04 * fNominal); fPpr = 0;
-    fLean = 0; fSince = 0; fRun = 0; fLast = false; fA = fB = 0;
+    fLean = 0; fSince = 0; fRun = 0; fLast = false; fA = fB = 0; fSpare = 0;
   }
   // the song at another speed, by a knob: from here on this is its own speed
   void speed(double bpm) { fNominal = std::clamp(bpm, 20., 400.) / 60; fRate = fSlow = fNominal; fPlayer = fAt; }
@@ -30,6 +30,7 @@ class FollowYou {
   void go(double dt) {
     if (!(dt > 0)) return;
     fSince += dt;
+    fSpare = std::max(0., fSpare - dt);
     const double gap = fPlayer - fAt;
     fPlayer += fRate * dt;
     // a player drifts: speed by about 0.5 % in a second, place by about 2 ms (more when it shows, see hit)
@@ -51,10 +52,13 @@ class FollowYou {
 
   // a hit whose place in the song is known. sure: 0..1; late: seconds the player always is behind (Learned::late)
   // ago: seconds since the finger came down (a block is handled at its end)
-  void hit(double place, double sure = 1, double late = 0, double ago = 0) {
+  // room: beats to half way to the next place it could have meant. A hit near that says nothing about the speed
+  void hit(double place, double sure = 1, double late = 0, double ago = 0, double room = 1) {
     late += fLean;
     const double z = place + (late + ago) * fRate - fPlayer;
-    if (std::fabs(z) > .6 || sure <= 0) return;  // another place in the song: not a matter of speed
+    sure *= std::clamp((.8 - std::fabs(z) / std::max(room, 1e-3)) / .4, 0., 1.);
+    if (fSpare > 0) sure *= std::max(0., 1 - fSpare / kFill);
+    if (std::fabs(z) > .6 || sure <= .02) return;  // another place in the song: not a matter of speed
     if (fSince < .025 && fLast) return;          // fingers of one stroke
     const double R = sq(.016 * fNominal) / sq(std::max(.2, sure));
     // three or more on one side by more than chance: the speed really changes, believe it sooner
@@ -73,6 +77,8 @@ class FollowYou {
     fLean = std::clamp(fLean - off * std::min(1., fSince / kHabit) / (1 + sq(sq((fRate / fSlow - 1) / kTurn))), -.04, .04);
     fSince = 0; fLast = true;
   }
+  // a hit on a pad of the song that has no place in it: a fill. For a moment places are taken for chance
+  void spare() { fSpare = kFill; }
   double lean() const { return fLean; }  // seconds, on top of Learned::late
 
   double beat() const { return fAt; }               // of the song
@@ -84,6 +90,7 @@ class FollowYou {
   static constexpr double kPull = 3;  // 1/s: how fast the song closes up
   static constexpr double kHabit = 4;  // s
   static constexpr double kTurn = .02;
+  static constexpr double kFill = .8;  // s
   static double sq(double x) { return x * x; }
   double noise() {  // about normal, the same each time
     double s = 0;
@@ -92,7 +99,7 @@ class FollowYou {
   }
   double fNominal = 2, fRate = 2, fSong = 2, fSlow = 2, fAt = 0, fPlayer = 0;
   double fPp = 1e-3, fPr = 1e-3, fPpr = 0;  // how unsure place and speed are
-  double fLean = 0, fSince = 0, fA = 0, fB = 0;
+  double fSpare = 0, fLean = 0, fSince = 0, fA = 0, fB = 0;
   int fRun = 0;
   bool fLast = false;
   float fFollow = 1;

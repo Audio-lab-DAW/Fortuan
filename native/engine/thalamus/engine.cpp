@@ -649,6 +649,7 @@ static al::pv::Preview PVW;
 static al::ref::Reference RFT;
 #include "../mix/pv_scrub.h"   // the song's sound under the hand (the Listen tool on the ruler)
 static al::pv::Scrub SCR;
+static std::atomic<LiveSource*> gLiveSource{nullptr};   // the pads that play a song (liveSource)
 static std::mutex gPreviewLock;   // the previews' one writer at a time (command thread, typed calls); never the command lock
 #include "../mix/sp_test.h"   // the Stage's test sound: a sound of the room's own, past every meter (docs/stage-space.md)
 static al::sptest::Player SPT;
@@ -967,6 +968,12 @@ void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<con
     SCR.sound(std::move(L), std::move(R), rate, from);
 }
 void scrubTo(double sec) { SCR.to(sec); }
+void liveSource(std::shared_ptr<LiveSource> s) {
+    static std::vector<std::shared_ptr<LiveSource>> keep;   // the device's thread may still be in the one before
+    std::lock_guard<std::mutex> l(gPreviewLock);
+    gLiveSource.store(s.get(), std::memory_order_release);
+    if (s) keep.push_back(std::move(s));
+}
 void scrubStop() { std::lock_guard<std::mutex> l(gPreviewLock); SCR.stop(); }
 static al::sptest::Want roomWant(const RoomTest& t) {
     al::sptest::Want w; w.on = t.on; w.again = t.again; w.sound = t.sound;
