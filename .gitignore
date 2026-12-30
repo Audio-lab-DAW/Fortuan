@@ -17,3 +17,6 @@ __pycache__/
 /build-native/
 /build-web/
 native/pf-thumb/bin/
+# tools/bugs/build.sh
+/build-asan/
+/build-skia/

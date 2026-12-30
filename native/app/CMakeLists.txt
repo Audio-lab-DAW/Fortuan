@@ -73,6 +73,7 @@ foreach(f Inter-Regular.ttf Inter-SemiBold.ttf Inter-Bold.ttf JetBrainsMono-Regu
   list(APPEND _embed "fonts/${f}" "${_fontdir}/${f}")
 endforeach()
 list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-notes.txt")  # task NGP: What is new
+list(APPEND _embed "notes/update-guides.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-guides.txt")  # how each big change works
 list(APPEND _embed "feedback/questions.json" "${CMAKE_CURRENT_SOURCE_DIR}/../../feedback/public/questions.json")  # the feedback page's topics and statements
 list(APPEND _embed "plugins/plug_catalog.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/plug_catalog.txt")  # well-known plug-ins and what they do (devices/plug_marks.h)
 list(APPEND _embed "plugins/os_ways.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/os_ways.txt")  # how well-known plug-ins come along to Fortuan OS (plugins/os_ways.h)
@@ -419,7 +420,7 @@ if(WIN32)
   target_link_libraries(fn_core PRIVATE ws2_32)  # OSC over UDP (ctl/osc.cpp)
 endif()  # task NGP7: the last parity commands
 target_sources(fn_core PRIVATE setup/items.cpp setup/pics.cpp setup/example.cpp setup/setup.cpp)  # the setup of a new app, and "Set up again"
-target_sources(fn_core PRIVATE lessons/lessons.cpp lessons/guide.cpp lessons/hand.cpp lessons/places.cpp lessons/first_steps.cpp lessons/more_steps.cpp lessons/film_steps.cpp lessons/help_menu.cpp)  # Tutorials and the ? menu
+target_sources(fn_core PRIVATE lessons/lessons.cpp lessons/guide.cpp lessons/hand.cpp lessons/places.cpp lessons/first_steps.cpp lessons/more_steps.cpp lessons/film_steps.cpp lessons/help_menu.cpp lessons/find.cpp)  # Tutorials and the ? menu
 target_sources(fn_core PRIVATE core/ui/text_area.cpp feedback/feedback.cpp feedback/window.cpp feedback/screenshot.cpp feedback/crash_window.cpp crash/crash.cpp)  # Feedback: the window beside ?, its screenshot; crash reports
 target_sources(fn_core PRIVATE cloud/place.cpp cloud/keeper.cpp cloud/cloud.cpp cloud/window.cpp)  # songs in the user's own cloud
 target_sources(fn_core PRIVATE tips/tips.cpp tips/stage.cpp tips/demo_song.cpp tips/tips_window.cpp)  # Tips: every function on the real thing

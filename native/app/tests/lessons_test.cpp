@@ -25,6 +25,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
+#include "lessons/find.h"
 #include "lessons/guide.h"
 #include "lessons/lessons.h"
 #include "lessons/runner.h"
@@ -281,6 +282,13 @@ int main(int argc, char** argv) {
     }
     check(lessons::all().size() == 16 && lessons::ordered().size() == 16, "sixteen tutorials, each under a goal");
     clean(lessonSong());
+    // ---- the search reads what is meant
+    auto is = [](const char* typed, const char* text, bool loose = false) { return lessons::matches(lessons::readQuery(typed), text, loose); };
+    check(is("how do I record my voice", "Record a vocal") && is("drums", "Your first beat") && is("echo", "Delay and reverb") && is("verb", "Reverb"), "filler words, plurals and other words for the same thing");
+    check(!is("reverv", "Reverb") && is("reverb", "Reverb") && is("revreb", "Reverb", true) && is("reverv", "Reverb", true) && !is("granular", "Your first beat", true), "one wrong letter only when asked for");
+    check(!is("", "Reverb") && !is("voice", "Dynamics"), "nothing typed finds nothing; another word for it counts only where a word begins");
+    check(lessons::safeWords("  Granular freeze me@mail.com /Users/x/song 0472123456 ") == "granular freeze" && lessons::safeWords("a@b.c") == "" && lessons::safeWords(std::string(300, 'a') + " pad") == "pad",
+          "what may be sent: no addresses, paths or long numbers");
     // ---- the ? menu
     press(centre(A->helpButton()->winRect()));
     settle(.4);
@@ -291,10 +299,26 @@ int main(int argc, char** argv) {
     settle(.3);
     shot("menu-search");
     check(m && find(m, "Effects: delay, reverb, EQ") && !find(m, "Point at things"), "typing finds a tutorial by its name");
+    check(!find(layer("help.menu"), "Ask for tutorial") && !find(layer("help.menu"), "Ask for it"), "a search with a tutorial asks for nothing");
     app->key({true, false, Key::Enter});
     settle(.3);
     check(!layer("help.menu") && lessons::current() == "lm.effects", "Enter starts the first one found");
     lessons::end();
+    press(centre(A->helpButton()->winRect()));
+    settle(.3);
+    type("granular freeze");
+    settle(.3);
+    m = layer("help.menu");
+    check(m && find(m, "Ask for it") && find(m, "Always tell makers"), "nothing found: one press asks for it, or always");
+    shot("menu-ask");
+    if (ui::View* v = find(m, "Always tell makers")) press(centre(v->winRect()));
+    settle(.3);
+    check(app->frame().prefs.flag("general.sendSearches") && find(layer("help.menu"), "Always telling makers: stop"), "Always: the setting is on, with its way back");
+    if (ui::View* v = find(layer("help.menu"), "Always telling makers: stop")) press(centre(v->winRect()));
+    settle(.3);
+    check(!app->frame().prefs.flag("general.sendSearches"), "and off again");
+    app->key({true, false, Key::Escape});
+    settle(.2);
     press(centre(A->helpButton()->winRect()));
     settle(.3);
     app->key({true, false, Key::Escape});

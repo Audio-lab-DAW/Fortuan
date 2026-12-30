@@ -4,6 +4,7 @@
 // Nothing goes out before Send is pressed, not even a look for new questions: those come back with the thank-you.
 // Commands: help.feedback, help.report (the same window), assistant.report (about an answer of the assistant).
 #pragma once
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -39,6 +40,9 @@ struct Answer {
 frame::Json bodyOf(const Answer& a);  // only what is filled in
 
 void install(AppCore& app);
+// A search of the ? menu that found no tutorial (lessons/find.h safeWords): the words and the version, nothing else.
+// found: something else was found (a command), or nothing at all. done(true) = it arrived.
+void sendSearch(AppCore& app, const std::string& words, bool found, std::function<void(bool)> done = {});
 void installCrash(AppCore& app);  // the question after a crash, and its report (crash_window.cpp)
 
 }  // namespace fn::feedback

@@ -12,6 +12,8 @@ A page where people say what they would change in Fortuan. `public/` is the page
 Try it here: `npm i`, `npm run dev`.
 Put it online: `npx wrangler login`, `npm run deploy`, then once `npx wrangler secret put OWNER_KEY`.
 
+A search of the app's ? menu that found no tutorial arrives as an answer with `src` = `search` (the words and the version only); `npm run pull` counts them in `data/searches.json`.
+
 `desk/` and `tools/learn.mjs` group many answers into the main points (`npm run pull`); how that goes is in LEARN.md. `node tools/crashes.mjs pull` and `pictures` fetch crash reports and pictures. All of it lands in `data/`, which never goes into the repository. Tests: `npm test`.
 
 The font is Schibsted Grotesk (SIL Open Font License 1.1).
