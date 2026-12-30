@@ -49,7 +49,8 @@ class Table {
   Table() = default;
   Table(const Section& s, const Learned& l, const std::vector<Vary>& v, int cols, int rows);
   // you: 0..1, how much the player is pulled to the song: an early hit waits for its place, a late one sounds at once
-  Plays hit(int pad, double beat, float you = 0);
+  // reach: how far variations go from the song: 0 near, .5 as far as the pad lies from its shape, 1 far
+  Plays hit(int pad, double beat, float you = 0, float reach = .5f);
   const std::vector<int>& backing() const { return fBacking; }  // slices that no pad took over: they play on by themselves
   int leads(int pad) const { return pad >= 0 && pad < PADS ? fPad[(size_t)pad].lead : -1; }  // a variation pad: the linked pad it comes from
   void restart() { for (auto& e : fEvents) e.round = -1; }

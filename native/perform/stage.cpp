@@ -62,6 +62,18 @@ std::unique_ptr<Set> Set::make(std::shared_ptr<const Stems> a, Section s, const 
   }
   o->first.push_back((int)o->segs.size());
   std::sort(o->byId.begin(), o->byId.end());
+  for (auto& k : l.links) {  // whose is it, and how long are its pauses
+    if (k.pad < 0 || k.pad >= Table::PADS) continue;
+    std::vector<long long> at;
+    for (int id : k.slices) {
+      const auto it = std::lower_bound(o->byId.begin(), o->byId.end(), std::pair<int, int>{id, -1});
+      if (it != o->byId.end() && it->first == id) o->segs[(size_t)it->second].pad = k.pad, at.push_back(o->segs[(size_t)it->second].from);
+    }
+    std::sort(at.begin(), at.end());
+    long long most = at.empty() ? 0 : at.front() + a->frames - at.back();
+    for (size_t i = 1; i < at.size(); ++i) most = std::max(most, at[i] - at[i - 1]);
+    o->calm[(size_t)k.pad] = (float)std::max(4., 1.5 * (double)most / fpb);
+  }
   o->stems = std::move(a);
   o->song = std::move(s);
   return o;
@@ -72,6 +84,7 @@ void Stage::start(Set* s) {
   for (auto& x : fLane) x = {};
   fSplices = fHolds = fLost = fFrame = 0;
   fGain = 1; fSpeed = 1;
+  fLast.fill(-1e9);
   if (!s) return;
   // fast: loud songs have short peaks, and a slow way back would turn the whole song down after each
   fBack = 1 - std::exp(-1 / (.005 * s->stems->rate));
@@ -80,9 +93,9 @@ void Stage::start(Set* s) {
   for (int t = 0; t < (int)s->stems->stem.size(); ++t) {
     Lane& x = fLane[(size_t)t];
     x.next = s->first[(size_t)t];
-    if (s->segs[(size_t)x.next].taken) continue;  // the pad plays it
+    if ((s->segs[(size_t)x.next].taken && !fRescue) || !fBand) continue;  // the pad plays it
     begin(x, x.next, nullptr, false, 0, 0);
-    x.v[(size_t)x.now].in = 0;
+    x.v[(size_t)x.now].in = 0; x.v[(size_t)x.now].own = true;
     if (++x.next == s->first[(size_t)t + 1]) x.next = s->first[(size_t)t], ++x.round;
   }
 }
@@ -124,7 +137,11 @@ void Stage::begin(Lane& x, int seg, const Sound* var, bool onBeat, double ref, d
   if (c && !var && goesOn(*c, g, c->pos, lead)) {  // one sound with the one before
     if (c->to == a.frames && g.from == 0) c->pos -= a.frames, c->var0 -= a.frames;
     c->seg = seg; c->to = g.to; c->hold0 = g.hold0; c->hold1 = g.hold1; c->alike = g.alike;
-    c->ref = ref; c->slip = 0; c->ring = -1;
+    c->ref = ref; c->slip = 0; c->ring = -1; c->own = onBeat;
+    return;
+  }
+  if (c && c->on && c->own && !onBeat && !var && c->seg == seg && c->ring < 0 && !c->outLen && std::llabs(c->pos - g.from) < (long long)(.06 * a.rate)) {
+    c->own = false;  // the song had just begun it: the finger takes it over
     return;
   }
   const int in = std::max(2, onBeat && lead > 8 ? lead : (int)(kIn * a.rate)), out = std::max(in, (int)(kOut * a.rate));
@@ -138,7 +155,7 @@ void Stage::begin(Lane& x, int seg, const Sound* var, bool onBeat, double ref, d
   }
   Voice& v = x.v[(size_t)k];
   v = {};
-  v.on = true; v.seg = seg; v.var = var; v.var0 = g.from - a.lead;
+  v.on = true; v.own = onBeat; v.seg = seg; v.var = var; v.var0 = g.from - a.lead;
   v.pos = g.from - lead; v.to = g.to; v.ref = ref; v.slip = now + lead - ref;
   if (!onBeat && v.slip > 0 && v.slip <= kNear + 1) v.pos += std::llround(v.slip), v.slip = 0;  // hardly late: as if it had begun in its place
   v.hold0 = g.hold0; v.hold1 = g.hold1; v.alike = g.alike;
@@ -152,7 +169,9 @@ Stage::Said Stage::hit(int pad, int at) {
   if (!fSet) return said;
   at = std::max(0, at);
   const double sec = at / fSet->stems->rate, fpb = fSet->fpb, beat = fClock.beat() + sec * fClock.bpm() / 60;
-  const Plays p = fSet->table.hit(pad, beat, fYou);
+  const Plays p = fSet->table.hit(pad, beat, fYou, fReach);
+  if (pad >= 0 && pad < Table::PADS) fLast[(size_t)pad] = beat;
+  if (fStrict && p.kind == Plays::Variation && fSet->table.leads(pad) < 0) return said;
   said.kind = p.kind; said.beat = beat;
   for (int i = 0; i < p.n; ++i) {
     const Play& q = p.play[(size_t)i];
@@ -291,7 +310,8 @@ void Stage::lane(Lane& x, int stem, float* l, float* r, int n) {
     if (soon >= n) break;
     if ((int)soon > at) keepUp(x, stem, P + at * fSpeed, (int)soon - at), mix(x, stem, l, r, at, (int)soon), at = (int)soon;
     if (own) {
-      if (!g.taken) begin(x, x.next, nullptr, true, ref, P + at * fSpeed);
+      const bool left = g.taken && fRescue && g.pad >= 0 && fClock.beat() - fLast[(size_t)g.pad] > fSet->calm[(size_t)g.pad];
+      if ((!g.taken || left) && fBand) begin(x, x.next, nullptr, true, ref, P + at * fSpeed);
       if (++x.next == a1) x.next = a0, ++x.round;
     } else {
       begin(x, pad->seg, pad->var, false, pad->ref, P + at * fSpeed);

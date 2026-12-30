@@ -194,6 +194,14 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
     for (int p : sh.pads) for (size_t j = 0; j < vs.size(); ++j) if (vs[j].stem == stem) m[row(p)][j] *= 1.3;
   }
   auto got = pairs(m);
+  // a pad for "all the drums" beside pads that already are the drums makes no sense: then it is something else with that rhythm
+  for (size_t j = 0; j < vs.size(); ++j) {
+    if (!vs[j].whole) continue;
+    size_t have = 0;
+    for (size_t i = 0; i < pads.size(); ++i) if (got[i] >= 0 && !vs[(size_t)got[i]].whole && vs[(size_t)got[i]].stem == vs[j].stem) have += vs[(size_t)got[i]].ev.size();
+    if (have * 2 > vs[j].ev.size()) for (auto& r : m) r[j] = 0;
+  }
+  got = pairs(m);
   for (size_t i = 0; i < pads.size(); ++i) {  // a second pad may play the same sound (two fingers on the hats)
     const size_t top = (size_t)(std::max_element(m[i].begin(), m[i].end()) - m[i].begin());
     if (got[i] < 0 || agree[i][(size_t)got[i]] < .6 * agree[i][top]) got[i] = (int)top;
@@ -241,7 +249,9 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
     }
     out.links.push_back(std::move(l));
   }
-  out.shapes = shapesOf(pads, cols, rows, [&](int p) { const Link* l = out.of(p); return l && l->sure > .5f ? l->stem : -1; });
+  std::set<int> other;  // stems with something else than drums (kinds 0 to 3): the drums are one instrument, also when they come in two stems
+  for (auto& x : s.slices) if (x.kind < 0 || x.kind > 3) other.insert(x.stem);
+  out.shapes = shapesOf(pads, cols, rows, [&](int p) { const Link* l = out.of(p); return !l || l->sure <= .5f || l->stem < 0 ? -1 : other.count(l->stem) ? l->stem : 1000; });
   return out;
 }
 
@@ -297,7 +307,7 @@ Table::Table(const Section& s, const Learned& l, const std::vector<Vary>& v, int
   (void)rows;
 }
 
-Plays Table::hit(int pad, double beat, float you) {
+Plays Table::hit(int pad, double beat, float you, float reach) {
   Plays out;
   if (pad < 0 || pad >= PADS || !std::isfinite(beat)) return out;
   const Pad& p = fPad[(size_t)pad];
@@ -330,9 +340,10 @@ Plays Table::hit(int pad, double beat, float you) {
   out.kind = Plays::Variation;
   out.n = 1;
   out.play[0] = {slice, -1, 0};
+  const float want = reach < .5f ? p.amount * 2 * reach : p.amount + (1 - p.amount) * (2 * reach - 1);
   float best = p.lead >= 0 ? 1e9f : .1f;  // its own pad at another moment: the song's own sound, unless a very close one is there
   for (auto q = std::lower_bound(fVary.begin(), fVary.end(), slice, [](const Vary& a, int s) { return a.of < s; }); q != fVary.end() && q->of == slice; ++q)
-    if (const float d = std::fabs(q->amount - p.amount); d < best) best = d, out.play[0].vary = q->id;
+    if (const float d = std::fabs(q->amount - want); d < best) best = d, out.play[0].vary = q->id;
   return out;
 }
 

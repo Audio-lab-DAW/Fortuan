@@ -296,6 +296,16 @@ static std::string say(const Run& r) { return "typically " + num(r.typical) + " 
 
 // A player who listens: every stroke leans on what is heard, and in time the player's own speed does too. The song follows the player at the
 // same moment. told: how late the app thinks the hands are, against how late they are (20 ms early). Speed after three minutes.
+static void same() {
+  Section s;
+  s.len = 16; s.bpm = 124;
+  for (int i = 0; i < 32; ++i) s.slices.push_back({i, 0, i % 4 == 2 ? 1 : i % 2 ? 2 : 3, -1, i * .5, .5, 1}), s.slices.push_back({100 + i, 1, 6, -1, i * .5, .5, 1});
+  std::vector<Hit> h;
+  for (auto& x : s.slices) h.push_back({x.stem ? 20 : x.kind, x.at, 1});
+  const auto l = learn(s, h, 8, 8);
+  const Link* k = l.of(20);
+  ok(k && k->stem == 1 && k->slices.size() == 32, "a synth with the rhythm of all the drums is the synth, once the drums have their pads");
+}
 static double together(double told, double latency, unsigned seed) {
   FollowYou y;
   y.start(0, 124); y.fader(1);
@@ -491,6 +501,26 @@ static void sound() {
   for (size_t i = 48; i < quiet.l.size(); ++i) left = std::max(left, std::fabs((double)quiet.l[i] - bt[i % bt.size()]));
   ok(left < 1e-6, "a part the pads took is silent when nobody plays it");
 
+  // the song plays a part until its pad is touched, and again when the pad is left alone
+  st.rescue(true);
+  st.start(set.get()); st.fader(0);
+  d = differ(perform(st, 24, {}), *m.a);
+  ok(d == 0, "hands off, the song plays the parts of the pads too: " + std::to_string(d) + " samples differ");
+  auto later = when;
+  later.erase(std::remove_if(later.begin(), later.end(), [](auto& w) { return w.first < 8 || w.first >= 12; }), later.end());
+  st.start(set.get()); st.fader(0);
+  const Out back = perform(st, 24, later);
+  d = 0;
+  const auto whole = sum(*m.a, false);
+  for (size_t i = 0; i < back.l.size(); ++i) if (i < 44100 * 12 || i > 44100 * 20) d += back.l[i] != whole[i % whole.size()];
+  ok(d == 0, "hands on for two bars and off again: no sample differs, but for the pause before the song takes over");
+  st.rescue(false);
+  st.strict(true);
+  st.start(set.get()); st.fader(0);
+  const auto early = st.hit(1, 2000);  // the snare, far from any of its beats
+  ok(early.kind == Plays::Nothing && early.slice < 0 && st.hit(1, 22050).kind == Plays::Song, "strict: a pad away from its moments plays nothing");
+  st.strict(false);
+
   // a struck pad sounds at once
   st.start(set.get()); st.fader(1);
   Loop alone = made(true, false, false);
@@ -592,6 +622,7 @@ int main(int argc, char** argv) {
   shapes();
   links(songs);
   replay(songs);
+  same();
   following();
   sound();
   std::printf("\n%d checks, %d failed\n", gAll, gBad);
