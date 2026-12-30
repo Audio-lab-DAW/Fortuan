@@ -1302,16 +1302,16 @@ static std::pair<const char*, const char*> hearWords(const DeviceDef& d, const P
     if (l == "Makeup") return {"Brings back loudness you took away", ""};
   }
   if (d.type == "gate") {
-    if (l == "Threshold") return {"Higher: more of the quiet sound goes", ""};
+    if (l == "Threshold") return {"Higher: more quiet sound goes", ""};
     if (l == "Hold") return {"Longer: stays open after a sound", ""};
     if (l == "Floor") return {"Lower: closed gate is quieter", ""};
   } else if (q.unit == "dB" && l.find("hreshold") != std::string::npos) return {"Lower: more of the sound is held back", ""};
   if (l == "Ceiling" && q.unit == "dB") return {"Lower: peaks are cut sooner", ""};
   if (l == "Look-ahead") return {"Longer: catches fast hits better", ""};
-  if (l == "Mix" && !d.inst && q.unit == "%") return {"Lower: more of the untouched sound", ""};
+  if (l == "Mix" && !d.inst && q.unit == "%") return {"Lower: more dry sound", ""};
   if (l == "Low cut") return {"Higher: thinner, less bass", ""};
   if (l == "High cut") return {"Lower: darker, less air", ""};
-  if (l == "Pre-delay") return {"Longer: sound stays clear before the room", ""};
+  if (l == "Pre-delay") return {"Longer: sound stays clear before room", ""};
   if (l == "Feedback" && (d.type == "delay" || d.type == "tdelay" || d.type == "vdelay" || d.type == "bdelay")) return {"Higher: more repeats", ""};
   if (l == "Decay" && !d.inst && (d.type == "reverb" || d.type == "hall" || d.type == "conv" || d.type == "kstone")) return {"Longer: room rings on", ""};
   if (l == "Drive") return {"Higher: rougher and fuller", ""};
@@ -1320,8 +1320,8 @@ static std::pair<const char*, const char*> hearWords(const DeviceDef& d, const P
   if (l == "Attack") return {"Slower: sound fades in", ""};
   if (l == "Decay") return {"Shorter: more of a pluck", ""};
   if (l == "Sustain") return {"Lower: held notes get quieter", ""};
-  if (l == "Release") return {"Longer: rings on after the key", ""};
-  if (l == "Resonance") return {"Higher: a ring where the filter cuts", ""};
+  if (l == "Release") return {"Longer: rings on after you let go", ""};
+  if (l == "Resonance") return {"Higher: a ring where filter cuts", ""};
   if (l == "Detune") return {"Higher: wider, more out of tune", ""};
   if (l == "Glide") return {"Longer: notes slide into each other", ""};
   if (l == "Velocity") return {"Higher: soft keys sound softer", ""};
