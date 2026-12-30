@@ -9,6 +9,8 @@
 #include "../../host/plugin_api.h"
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <map>
 #include <vector>
 #ifdef _WIN32
 #include <psapi.h>
@@ -154,20 +156,43 @@ void timing(const PluginInfo& info, bool quick) {
         std::fflush(stdout);
     }
 }
+// The plug-ins of this computer, no window opened: each one runs apart, takes sound, gives its settings and takes them again.
+// No names are written: the log is public
+void real(const std::string& self, int seconds) {
+    const int64_t t0 = (int64_t)nowNs(); int n = 0, good = 0; std::map<std::string, int> why; double load = 0;
+    auto one = [&](const PluginInfo& i) {
+        std::string err, step = "load"; std::shared_ptr<PluginInstance> p; std::vector<uint8_t> st; bool ok = false; const int64_t t1 = (int64_t)nowNs(); ++n;
+        plugUiSync([&] { p = apartCreate(i, i.vendor, err); });
+        if (p) { step = "set up"; plugUiSync([&] { ok = p->prepare(48000, 512, false, err); }); load += ms(t1); }
+        if (ok) { step = "sound"; Sound s(kN); for (int k = 0; k < 50 && !p->dead(); k++) { s.block(*p, kN); rest(1); } ok = !p->dead(); }
+        if (ok) { step = "settings"; plugUiSync([&] { ok = p->getState(st) && p->setState(st); }); ok = ok && !p->dead(); }
+        if (ok) ++good; else ++why[i.format + ": " + step];
+        plugUiSync([&] { p.reset(); });
+    };
+    for (PluginFormat* F : pluginFormats()) {
+        if (F->listsAll()) { for (const ScanResult& r : F->listAll()) for (const PluginInfo& i : r.plugins) if (ms(t0) < seconds * 1e3 && i.vendor != "Apple") one(i); continue; }
+        for (const std::string& b : F->findBundles(F->defaultFolders())) {
+            if (ms(t0) > seconds * 1e3) break;
+            const ScanResult r = scanOutOfProcess(self, b, 20); if (r.ok && !r.plugins.empty()) one(r.plugins[0]);
+        }
+    }
+    std::printf("%d plug-ins of this computer: %d run apart, %.0f ms each to load\n", n, good, n ? load / n : 0.0);
+    for (auto& w : why) std::printf("     not: %s, %d\n", w.first.c_str(), w.second);
+}
 }  // namespace
 
 int main(int argc, char** argv) {
-    int code = 0; if (apartChild(argc, argv, code)) return code;
+    int code = 0; if (scannerChildMain(argc, argv, code) || apartChild(argc, argv, code)) return code;
     if (argc < 2) return 2;
     std::setvbuf(stdout, nullptr, _IOLBF, 1 << 12);
-    bool time = false, quick = false, bare = false; for (int i = 2; i < argc; i++) { time |= !std::strcmp(argv[i], "time"); quick |= !std::strcmp(argv[i], "quick"); bare |= !std::strcmp(argv[i], "nowindows"); }
-    const std::string path = argv[1];
+    bool all = false, time = false, quick = false, bare = false; for (int i = 2; i < argc; i++) { all |= !std::strcmp(argv[i], "real"); time |= !std::strcmp(argv[i], "time"); quick |= !std::strcmp(argv[i], "quick"); bare |= !std::strcmp(argv[i], "nowindows"); }
+    const std::string path = argv[1], self = std::filesystem::absolute(argv[0]).string();
     return plugUiMain([=] {
         setPluginMainPost([](std::function<void()> f) { plugUiPost(std::move(f)); });
         const ScanResult r = formatOf(path)->scanInProcess(path);
         if (!need(r.ok && !r.plugins.empty(), "found " + path + " " + r.error)) return 1;
         const PluginInfo info = r.plugins[0];
-        if (!time) { trouble(info, !quick); if (!bare) windows(info); } else timing(info, quick);
+        if (all) real(self, 100); else if (!time) { trouble(info, !quick); if (!bare) windows(info); } else timing(info, quick);
         std::printf("%s\n", bad ? "NOT OK" : "all good");
         std::fflush(stdout);
         return bad ? 1 : 0;
