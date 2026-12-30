@@ -1073,11 +1073,15 @@ bool trackCosts(TrackCosts& out) {
     if (!l.owns_lock()) return false;
     BusGraph* g = E.graph;
     if (!g || !g->timeCosts || !g->costs) return false;
-    out.gen = E.gen; out.rate = g->sr; out.tracks.clear(); out.tracks.reserve(g->costN + 1);
+    out.gen = E.gen; out.rate = g->sr; out.quantum = g->quantum; out.tracks.clear(); out.tracks.reserve(g->costN + 1);
     auto one = [&](const std::string& id, bool inst, bool frozen, BusGraph::CostAcc& c, size_t slots, const std::vector<std::string>& ids) {
         TrackCost t; t.id = id; t.inst = inst; t.frozen = frozen;
         t.frames = c.frames.load(std::memory_order_relaxed); t.instNs = c.inst.load(std::memory_order_relaxed); t.restNs = c.rest.load(std::memory_order_relaxed);
-        for (size_t k = 0; k < slots && k < BusGraph::kCostDevs; k++) t.devs.push_back({k < ids.size() ? ids[k] : std::string(), c.dev[k].load(std::memory_order_relaxed)});
+        t.instTopNs = c.instTop.exchange(0, std::memory_order_relaxed);
+        for (size_t k = 0; k < slots && k < BusGraph::kCostDevs; k++) {
+            t.devs.push_back({k < ids.size() ? ids[k] : std::string(), c.dev[k].load(std::memory_order_relaxed)});
+            t.devTopNs.push_back(c.devTop[k].exchange(0, std::memory_order_relaxed));
+        }
         out.tracks.push_back(std::move(t));
     };
     for (size_t i = 0; i < g->costN && i < g->nodes.size(); i++) { const BusNode& n = g->nodes[i]; one(n.id, !!n.inst, g->frzSay && g->frzSay[i].load(std::memory_order_acquire) != 0, g->costs[i], n.slotNs.size(), n.slotIds); }

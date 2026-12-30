@@ -68,7 +68,8 @@ Its C headers are in third_party/lv2 (ISC); the host is our own, without lilv an
   place (Mac points top-left of the main screen, Windows pixels); `place()` sends `frame` only when the place changed
   (layout, layer move, `AppCore::windowMoved` from windowDidMove / WM_MOVE).
 - The top of the window: the name, then (`WinTab::addSideTool`) on/off (`Song::plugOn`, `setPlugOn`) with the
-  preset arrows and list of a plug-in that has presets (they come when its face is read); gear and X.
+  preset arrows and list of a plug-in that has presets (they come when its face is read); its CPU
+  (devices.md, "The CPU of every device"), gear and X.
 - Opening (Ilja, 23 Dec 2026; core/plug_keep.cpp, "a plug-in's window and its device"): the device's picture shows the
   plug-in (`drawPlugPic`) and is the door (`PlugDoor` in devices/panel.cpp: a click opens, the next closes, an accent rim
   while open). On the track that is shown the windows of its plug-ins open by themselves (`AppCore::plugWindowsFollow`,

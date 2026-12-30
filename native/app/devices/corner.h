@@ -10,6 +10,7 @@
 #include "core/ui/anim.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
+#include "devices/load_meter.h"
 
 namespace fn::dev {
 struct DeviceHost;
@@ -64,6 +65,7 @@ class DeviceCorner : public ui::View {
   DeviceCorner(const DeviceDef& d, bool bent);
   CornerValue* gain() const { return fGain; }
   CornerValue* mix() const { return fMix; }  // null: the device has a balance of its own, or is no effect
+  LoadMeter* load() const { return fLoad; }  // its CPU
   void setLevel(const LevelNow& l);
   bool jumps() const;                        // the amber number shows: the device adds more than 6 dB
   std::function<void()> onMatch;
@@ -74,6 +76,7 @@ class DeviceCorner : public ui::View {
   class Jump;
   bool fBent;
   Jump* fJump = nullptr;
+  LoadMeter* fLoad = nullptr;
   CornerValue *fGain = nullptr, *fMix = nullptr;
 };
 

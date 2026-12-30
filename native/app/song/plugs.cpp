@@ -138,7 +138,11 @@ void Song::setPlugOn(const std::string& key, bool on) {
   bool was = true;
   if (!findPlug(fStore.root(), key, t, slot, was) || was == on) return;
   if (slot >= 0) { setFxOn(t, slot, on); return; }
-  mixSet(on ? "Instrument on" : "Instrument off", t, "inst", with(fStore.root().get("tracks").at((size_t)t).get("inst"), "on", Value::boolean(on)));
+  setInstOn(t, on);
+}
+
+void Song::setInstOn(int track, bool on) {
+  mixSet(on ? "Instrument on" : "Instrument off", track, "inst", with(fStore.root().get("tracks").at((size_t)track).get("inst"), "on", Value::boolean(on)));
 }
 
 double Song::plugZoom(const std::string& key) const { return fFile.view.get("plugs").get(key).get("zm").num(); }

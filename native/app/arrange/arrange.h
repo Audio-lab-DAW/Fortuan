@@ -2514,6 +2514,7 @@ class ArrHeaders : public View {
   int deviceCount(int track) const;
   SkRect loadRect(int track) const;             // how much of the processor it needs: a line under its picture
   void loadsChanged();                          // a new reading
+  int loadSeen = 0;
   void soundsStep(double now, bool playing);    // calm colours: tracks that play light up a little (track_look.h)
   int sounding(int track) const;                // 0 .. 4, how far
   // the headers' edge beside the arrangement: dragged, all tracks get wider or narrower

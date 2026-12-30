@@ -214,6 +214,7 @@ int main(int argc, char** argv) {
   };
   if (only == "impact") {
     mixerImpactChecks(rig);
+    deviceLoadChecks(rig);
     std::printf("%s: %d failed\n", gFails ? "FAIL" : "ok", gFails);
     return gFails ? 1 : 0;
   }
@@ -2872,6 +2873,7 @@ int main(int argc, char** argv) {
     mixerCompareChecks(rig);
     mixerSignChecks(rig);  // part 4: the live effect signs
     mixerImpactChecks(rig);  // the performance impact of the channels
+    deviceLoadChecks(rig);
     mixerLoudnessChecks(rig);  // LUFS and True peak of every channel
     mixerOpenChecks(rig);  // an opened channel with more effects than fit
     mixerFocusChecks(rig);  // part 6: the views on the pill, the Focus view

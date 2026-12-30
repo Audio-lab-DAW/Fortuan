@@ -174,6 +174,11 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const std::string& fx, std::function<void(bool ok, double db)> done)> added;
   std::string levelsOf() const;  // the track whose devices are in sight: the engine measures the level at each of them ("" = none)
   void setLevel(const std::string& track, const std::string& id, const LevelNow& l);
+  // the CPU of the devices in sight (core/load_feed.cpp): `of` gives each one's, loadsKey changes when others come into sight
+  void setLoads(const std::function<ui::DeviceLoad(const std::string& track, const std::string& id)>& of);
+  size_t loadsKey() const;
+  std::function<void(const std::string& track, const std::string& id, SkRect from)> openLoad;
+  std::function<void(const std::string& track, const std::string& id)> touched;  // the hand changed something in it
   CornerCard* cornerCard() const;  // the open card of a corner's numbers, or null
   // hear only what an effect changes (difference.cpp): the engine's side; at = the effect's place in the scene
   std::function<void(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool ok)> done)> difference;

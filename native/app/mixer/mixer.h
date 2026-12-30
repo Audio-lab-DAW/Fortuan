@@ -536,6 +536,7 @@ class MixerPanel : public View {
   // the performance impact of the channels (mixer/impact.cpp)
   ui::Impact impact;
   std::function<void(int track, bool on)> freeze;  // AppCore: freezes or unfreezes a track (its command asks and tells)
+  int fImpactSeen = 0;
   void impactStep(bool hurry = false);             // the app calls it with every frame; it reads twice a second, and only while it is shown
   void impactShow();
   std::vector<int> impactOf(int track) const;      // the tracks a channel stands for: a folded group shows what is in it
