@@ -5,11 +5,15 @@ software under the **GNU General Public License, version 3 or (at your option) a
 The full text is in [LICENSE](LICENSE). Ilja chose this licence on 21 December 2026 so that Fortuan can be fully open source and
 can use the ASIO SDK (GPLv3) on Windows.
 
+Copyright 2026 Ilja V. Jakovliev and the authors in [AUTHORS.md](AUTHORS.md). Additional terms under section 7 ask you to keep
+the credit: [ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md). Name and logo: [TRADEMARK.md](TRADEMARK.md).
+
 Parts of this repository and libraries it uses keep their own licences, all compatible with GPLv3:
 
 | Part | Where | Licence |
 | --- | --- | --- |
 | ARA API (Celemony) | `native/third_party/ara_api/` | Apache-2.0 ([LICENSE.txt](native/third_party/ara_api/LICENSE.txt)) |
+| Chromium's Web Audio nodes (The Chromium Authors; portions Google and Apple), ported to C++ statement by statement | `native/engine/core/` (`biquad.h`, `bufsrc.h`, `convolver.h`, `dyncomp.h`, `waveshaper.h`, `webnodes.h`, `timeline.h`, `nodes_auto.h`, `graph.h`), `native/dsp/al_mix.h` | BSD-3-Clause ([text](docs/licenses/chromium-LICENSE.txt)) |
 | LLVM libc maths | `native/third_party/llvm-libc/` | Apache-2.0 with LLVM exception ([LICENSE.TXT](native/third_party/llvm-libc/LICENSE.TXT)) |
 | fdlibm (Sun) | `native/third_party/fdlibm/` | Sun permissive notice ([LICENSE](native/third_party/fdlibm/LICENSE)) |
 | miniz 3.0.2 (deflate for `.421` files in the native app) | `native/third_party/miniz/` | MIT ([LICENSE](native/third_party/miniz/LICENSE)) |

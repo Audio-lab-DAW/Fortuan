@@ -1,5 +1,7 @@
 #include "core/ui/menu_icons.h"
 
+#include "core/ui/sharp.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -382,10 +384,10 @@ const Fit& fitted(const Glyph& g, float side, float width) {
 void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float size) {
   if (!g.path) return;
   // on the screen itself, upright: with whole pixels. In a recorded picture nobody knows the pixels yet
-  if (const SkMatrix m = c->getTotalMatrix(); !g.solid && c->getSurface() && m.isScaleTranslate() && m.getScaleX() > 0 && m.getScaleX() == m.getScaleY()) {
+  if (const SkMatrix m = c->getTotalMatrix(); sharp.icons && !g.solid && c->getSurface() && m.isScaleTranslate() && m.getScaleX() > 0 && m.getScaleX() == m.getScaleY()) {
     const float z = m.getScaleX(), side = std::round(size * z);
     if (side >= 7 && side <= 96) {
-      const Fit& f = fitted(g, side, std::max(1.f, std::round(1.3f * z)));
+      const Fit& f = fitted(g, side, std::max(1.f, std::round(1.3f * z) + sharp.iconLine));
       const SkPoint at = m.mapPoint(centre);
       SkPaint s, p;
       s.setAntiAlias(true);
@@ -413,7 +415,7 @@ void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float s
   s.setAntiAlias(true);
   s.setColor(col);
   if (!g.solid) s.setStyle(SkPaint::kStroke_Style);
-  s.setStrokeWidth(1.4f * 16 / size);
+  s.setStrokeWidth((1.4f + 0.55f * sharp.iconLine) * 16 / size);
   s.setStrokeCap(SkPaint::kRound_Cap);
   s.setStrokeJoin(SkPaint::kRound_Join);
   c->save();

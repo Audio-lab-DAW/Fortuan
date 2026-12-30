@@ -629,7 +629,7 @@ class ClipPanel : public Win {
     fSt->set(j.st); fCt->set(j.ct); fFm->set(j.fm); fGain->set(j.gain);
     fFi->set(j.fi); fFo->set(j.fo);
     for (auto& [k, b] : fToggles) b->setOn(fm::scene::truthy(c.get("cd").get(k)));
-    auto shape = [](double cv, bool s) { return s ? "s" : cv < 0 ? "slow" : cv > 0 ? "fast" : "lin"; };
+    auto shape = [](double cv, al::FadeS s) { return s ? "s" : cv < 0 ? "slow" : cv > 0 ? "fast" : "lin"; };
     fInShape.set(shape(j.fic, j.fis));
     fOutShape.set(shape(j.foc, j.fos));
     fWarpBtn->setOn(j.warp.on);

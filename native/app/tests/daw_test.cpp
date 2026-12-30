@@ -150,7 +150,7 @@ void look(const song::Song& s, const std::string& how) {
   ok(nearly(lead.vol, 0.8) && nearly(lead.pan, -0.5) && nearly(loops.vol, 0.501), "levels and pan");
   ok(loops.out == lead.id, "the loops play into the lead's channel");
   ok(lead.sends.size() == 1 && nearly(lead.sends[0].second, 0.5) && lead.sendPre.size() == 1, "the send, before the fader");
-  ok(nearly(s.masterDb, -6.02, 0.02), "the Master's level " + std::to_string(s.masterDb));
+  ok(nearly(s.masterDb, -6.02 - song::headroomDb(), 0.02), "the Master's level, as loud as there " + std::to_string(s.masterDb));
 
   const Value T0 = s.trackValue(0);
   const auto devs = dev::devicesOfTrack(T0);

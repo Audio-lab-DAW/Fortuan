@@ -10,6 +10,9 @@
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/ui/sharp.h"
+#include "frame/frame.h"
+#include "frame/scale_lab.h"
 #include "core/ui/menu_icons.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
@@ -88,6 +91,75 @@ static void glyphs(const std::string& out) {
   png(s.get(), out + "/glyphs.png");
 }
 
+// the Scaling Lab: every pick counts at once, comes back in other rounds, and is sure after two
+void lab(const std::string& out, const std::string& song) {
+  const float z = 1.85f;
+  TestHost host;
+  host.dir = out + "/lab";
+  fs::remove_all(host.dir);
+  fs::create_directories(host.dir);
+  AppCore app(host, 0, false);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(2600, 1500, SkColorSpace::MakeSRGB()));
+  double now = 0;
+  auto run = [&](double s) { for (double t = 0; t < s; t += 1 / 60.0) { now += 1 / 60.0; if (app.needsFrame(now)) { app.draw(surf->getCanvas(), 2600, 1500, 1, now); app.frameDone({1, -1, 16}); } } };
+  run(0.3);
+  frame::Prefs& P = app.frame().prefs;
+  P.set("look.zoom", frame::Json((double)z));
+  app.openSong(song);
+  run(1);
+  app.frame().cmds.run("view.scaleLab");
+  run(0.4);
+  std::function<ui::View*(ui::View*, const std::string&)> find = [&](ui::View* v, const std::string& n) -> ui::View* {
+    if (v->hidden()) return nullptr;
+    if (v->describe() == n && !v->asLabel()) return v;
+    for (auto& k : v->children()) if (ui::View* f = find(k.get(), n)) return f;
+    return nullptr;
+  };
+  auto at = [&](const std::string& n) -> ui::View* { for (ui::View* l : app.ui().layers()) if (l->winId == "scalelab") return find(l, n); return nullptr; };
+  auto press = [&](const std::string& n) {
+    ui::View* v = at(n);
+    if (!v) { check(false, "the Scaling Lab has " + n); return; }
+    const SkRect r = v->winRect();
+    const float px = r.centerX() * z, py = r.centerY() * z;
+    app.pointer({PointerEvent::Move, px, py, 0, 0, 0});
+    app.pointer({PointerEvent::Down, px, py, 0, 1, 0});
+    app.pointer({PointerEvent::Up, px, py, 0, 1, 0});
+    run(0.6);
+  };
+  auto shot = [&](const char* n) { app.draw(surf->getCanvas(), 2600, 1500, 1, now, true); png(surf.get(), out + n); };
+  check(at("Ruler") != nullptr, "a screen that was not measured starts with the ruler");
+  shot("/lab-ruler.png");
+  press("Longer");
+  const std::string screen = "scalelab.mm.screen";
+  check(P.number(screen) > 4.3 && P.number(screen) < 4.4, "Longer makes five centimetres one pixel longer (" + std::to_string(P.number(screen)) + ")");
+  press("It matches");
+  check(P.flag("scalelab.fits.screen"), "It matches is kept");
+  press("Bigger");
+  check(std::fabs(P.number("look.zoom") - 1.875) < 1e-6, "Bigger goes to the next size on whole pixels (" + std::to_string(P.number("look.zoom")) + ")");
+  P.set("look.zoom", frame::Json((double)z));
+  run(0.2);
+  press("Picks");
+  int n = 0;
+  for (int round = 0; round < 2; ++round)
+    for (const char* o : {"Enlarged", "Bold", "Two pixels", "Clear", "Soft", "24 places", "In between"}) { shot(("/lab-" + std::to_string(++n) + ".png").c_str()); press(o); }
+  bool sure = true;
+  for (const char* q : {"IC", "IW", "LN", "GV", "WV", "DL", "MV"}) sure &= frame::scaleVotes(P, q).sure;
+  check(sure, "two equal picks in two rounds are sure");
+  check(!ui::sharp.icons && ui::sharp.iconLine == 1 && ui::sharp.line == 2 && !ui::sharp.wave && ui::sharp.dial == 24 && !ui::sharp.scroll && P.number("look.gridBright") == 60, "the picks count for the whole app");
+  press("Not sure");
+  check(frame::scaleVotes(P, "IC").votes == 3 && frame::scaleVotes(P, "IC").best == "IC3", "Not sure keeps the pick and asks on");
+  if (ui::View* c = at("Thin")) {
+    const SkRect r = c->winRect();
+    app.pointer({PointerEvent::Move, r.centerX() * z, r.centerY() * z, 0, 0, 0});
+    run(0.1);
+    check(ui::sharp.iconLine == -1, "pointing at an answer shows it in the whole app");
+  } else check(false, "round 3 begins by itself");
+  for (ui::View* l : app.ui().layers()) if (l->winId == "scalelab") app.ui().closeLayer(l);
+  run(0.2);
+  check(ui::sharp.iconLine == 1, "closed: back to what was picked");
+  ui::sharp = {};
+}
+
 int main(int argc, char** argv) {
   std::string out = "pixel-out", song = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -160,6 +232,7 @@ int main(int argc, char** argv) {
     std::snprintf(n, sizeof n, "/song-%d.png", int(z * 100));
     png(surf.get(), out + n);
   }
+  lab(out, song);
   std::printf("%d failed\n", gBad);
   return gBad != 0;
 }
