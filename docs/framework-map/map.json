@@ -33,6 +33,7 @@
    "title": "You hear",
    "items": [
     {"id": "out","kind": "sound","icon": "out","name": "Speakers","sub": "or headphones","list": ["Mac: Core Audio","Windows: WASAPI","Linux: ALSA"],"code": ["native/common"]},
+    {"id": "gear", "kind": "sound", "icon": "plug", "name": "Your hardware", "sub": "effects and synths, through Outboard", "code": ["native/engine/mix"]},
     {"id": "asio","kind": "sound","icon": "out","name": "ASIO","sub": "Windows, for New Year","status": "planned","about": false}
    ]
   }
@@ -65,6 +66,7 @@
   {"from": "files","to": "song","kind": "song"},
   {"from": "screen","to": "song","kind": "song","both": true},
   {"from": "song","to": "playback","kind": "song"},
+  {"from": "effects", "to": "gear", "kind": "sound", "both": true},
   {"from": "mixgraph","to": "out","kind": "sound"},
   {"from": "midi","to": "instruments","kind": "notes","status": "planned","about": false,"lane": 0},
   {"from": "playback","to": "instruments","kind": "sound"},
