@@ -18,7 +18,6 @@ namespace {
 constexpr double kSame = 1e-6;
 constexpr float kHint = 0.5f;       // of the loop's colour: a loop that is only shown
 constexpr double kClean = 0.85, kSoft = 0.6;  // from here an end is not heard; from there softly
-constexpr int kLengths[] = {1, 2, 4, 8, 16};
 }  // namespace
 
 bool ArrangeScreen::smartLoopOn() const { return !pref || pref("arrange.loopAt") != "last"; }
@@ -175,8 +174,8 @@ void ArrangeScreen::smartMarksOff() { fSmart.marks.clear(); fSmart.still = -1; }
 
 // an end in the hand goes onto a mark it is close to
 double ArrangeScreen::smartPull(double beat, double free) const {
-  double to = free, near = 9 / fV.ppb;
-  for (const SmartMark& m : fSmart.marks) if (std::fabs(m.at - beat) < near) { near = std::fabs(m.at - beat); to = m.at; }
+  double to = free, reach = 9 / fV.ppb;
+  for (const SmartMark& m : fSmart.marks) if (std::fabs(m.at - beat) < reach) { reach = std::fabs(m.at - beat); to = m.at; }
   return to;
 }
 
