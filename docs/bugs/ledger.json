@@ -1,4 +1,6 @@
 {
  "_": "Every bug the bug watch brought in, and what was learned. Rules in docs/bugs/README.md; checked by tools/bugs/watch.mjs check. id = the branch bug/<id>; keys = what the watch calls it (one cause can have several); state = fixed, watching (not found yet, more is written down now) or notabug; test = \"file: a piece of the check's text\".",
- "bugs": []
+ "bugs": [
+  {"id": "8ae36371", "keys": ["[\"looks\",\"fit-height\"]"], "title": "Fit all tracks in view's height leaves tracks behind the device panel", "state": "watching", "why": "Not reproduced as a fault: at 1440x900 with the devices open, 2 to 12 tracks stay in view; from about 18 the rows are at their least height (24) and cannot all fit. A report now says whether the rows fitted."}
+ ]
 }
