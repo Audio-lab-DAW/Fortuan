@@ -135,7 +135,7 @@
     fx("ftrack", "m1", "m2");
     fx("sdly", "ms", "");
     fx("outbd", "send", "ret");
-    inst("outbi", "ret", "delay", "");
+    inst("outbi", "ret", "delay", "ret");
     fx("glue", "thr", "range");
     fx("dbus", "drive", "trans");
     fx("kstone", "decay", "size");

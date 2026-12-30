@@ -2870,7 +2870,7 @@ int main(int argc, char** argv) {
             surf->peekPixels(&pm);
             int in = 0, out = 0;
             for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) if (*pm.addr32(x, y) >> 24) ++(x >= kRim && x < w - kRim && y >= kRim && y < h - kRim ? in : out);
-            if (!in && name == (d.type == "filter2" ? "p4-plate" : "new")) still += " " + d.type;
+            if (!in && name == (d.type == "filter2" ? "p4-plate" : d.type == "outbd" ? "insert" : "new")) still += " " + d.type;
             if (out) over += " " + d.type + "/" + name;
           }
         }
