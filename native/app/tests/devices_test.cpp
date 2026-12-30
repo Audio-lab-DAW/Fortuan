@@ -63,6 +63,7 @@ void check(bool ok, const std::string& what) {
 // What the engine tells of an effect while a loud sound passes it, `t` seconds in, and (quiet) while none does: the numbers of
 // Processor::drRead in native/engine/core. Empty: this effect tells nothing that its picture shows.
 std::vector<float> madeReport(const std::string& type, double t, bool quiet = false) {
+  if (type == "chorus") return {(float)std::fmod(t * 6.7, 1.), (float)std::fmod(t * 5.7, 1.), 1, quiet ? 0.f : .4f, .4f};  // Rotary: its horn, its drum, how fast, what comes out and goes in
   const float w = .5f + .5f * (float)std::sin(t * 9), lin = quiet ? 0 : .3f + .5f * w, cut = quiet ? 0 : -3 - 9 * w;
   if (type == "comp") return {cut, lin};
   if (type == "limit") return {lin * 2, std::min(lin * 2, .98f), quiet ? 1 : 1 - .5f * w};
@@ -2868,7 +2869,7 @@ int main(int argc, char** argv) {
             surf->peekPixels(&pm);
             int in = 0, out = 0;
             for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) if (*pm.addr32(x, y) >> 24) ++(x >= kRim && x < w - kRim && y >= kRim && y < h - kRim ? in : out);
-            if (!in && name == (d.type == "filter2" ? "p4-plate" : "new")) still += " " + d.type;
+            if (!in && name == (d.type == "filter2" ? "p4-plate" : d.type == "chorus" ? "rot-fast" : "new")) still += " " + d.type;
             if (out) over += " " + d.type + "/" + name;
           }
         }
