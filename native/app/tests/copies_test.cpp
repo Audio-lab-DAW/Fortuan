@@ -227,7 +227,7 @@ int measurePlug(App& a, const std::string& name, const std::string& folder) {
   if (dev::plugWanted) dev::plugWanted("kcopy1");
   check(a.until([&] { const dev::PlugFace* q = dev::plugFace("kcopy1"); return q && q->def && !q->v.empty() && !a.app->arrangement()->engine().loading(); }, 120), "it loads and tells its dials");
   a.settle(1);
-  copies::Plan p = copies::planFor(S, 0, false);
+  copies::Plan p = copies::planFor(S, 0, std::getenv("COPY_FULL") != nullptr);
   const copies::Size z = copies::sizeOf(p);
   std::printf("     it has:");
   for (auto& d : copies::dialsOf(S, 0)) std::printf(" %s |", d.d.label.c_str());
@@ -260,6 +260,9 @@ int measurePlug(App& a, const std::string& name, const std::string& folder) {
   bool back = false;  // the dials as they were
   a.app->plugins().load("kcopy1", state, [&](std::string) { back = true; });
   a.until([&] { return back; });
+  heard(a);
+  const double own = apart(real[0], heard(a), true);  // what the plug-in itself makes of its saved settings, without any copy
+  std::printf("     its settings put back in: %.1f dB\n", own);
   a.settle(1);
   std::string why = "?";
   const auto t0 = std::chrono::steady_clock::now();
@@ -291,7 +294,7 @@ int measurePlug(App& a, const std::string& name, const std::string& folder) {
     a.app->arrangement()->edited(true);
     heard(a);  // the first after its settings came in is not to be trusted (copies.cpp)
     const double e = apart(real[0], heard(a), true);
-    check(e <= std::max(1., twice * 1.5), "with its sound as before: " + std::to_string(e) + " dB");
+    check(e <= std::max({1., twice * 1.5, own * 1.3}), "with its sound as before: " + std::to_string(e) + " dB");
   }
   S.undo();
   std::string err;
@@ -339,7 +342,7 @@ int main(int argc, char** argv) {
   }
   App a(out, file);
   song::Song& S = *a.song();
-  if (!plugName.empty()) return measurePlug(a, plugName, folder);
+  if (!plugName.empty()) { const int bad = measurePlug(a, plugName, folder); std::fflush(stdout); std::_Exit(bad); }  // as the app quits: without the plug-ins' own leftovers
   const std::string was = fm::json::toText(S.trackValue(0));
   {
     copies::Plan p = copies::planFor(S, 0, false);
