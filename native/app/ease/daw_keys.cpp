@@ -15,6 +15,7 @@
 #include "arrange/snap.h"
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"
+#include "crash/crash.h"
 #include "devices/browser.h"
 #include "devices/dock.h"
 #include "ease/ease.h"
@@ -284,6 +285,7 @@ void fitHeight(AppCore* ap) {
   }
   a->view().y0 = 0;
   a->viewChanged();
+  crash::step(a->contentHeight() - a->view().masterH > h ? "fit height: more rows than fit" : "fit height: all fit");  // bug 8ae36371
 }
 
 void zoomTime(AppCore* ap, double factor) {

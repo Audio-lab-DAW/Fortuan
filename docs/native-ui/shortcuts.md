@@ -31,7 +31,8 @@ the Bitwig Studio user guide and its shortcut lists.
 | F9 (also Shift+R) | Record | Live |
 | F10 | Back to arrangement | Live |
 | O | Metronome | Live |
-| L | Loop on / off | Fortuan |
+| L | Loop the best bars at the playhead / off (docs/native-ui/smart-loop.md) | Fortuan |
+| Alt+Shift+L | Next best loop | Fortuan |
 | Shift+L | Live on / off | Fortuan |
 | Alt+. and Alt+, | Next, previous section of the song: the playhead goes to its start and it is selected | Fortuan |
 | 1 to 9 while Live is on | The parts of the song (in the note editor they stay its tools) | Fortuan |

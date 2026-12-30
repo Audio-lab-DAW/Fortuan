@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <mutex>
 #include <fstream>
 #include <functional>
 #include <set>
@@ -16,6 +17,8 @@
 #include "edits.h"
 #include "files/audio.h"
 #include "imports/als_read.h"
+#include "imports/bitwig_read.h"
+#include "imports/rpp_read.h"
 #include "imports/daw_read.h"
 #include "rest/rest.h"
 #include "samples/library.h"
@@ -58,14 +61,49 @@ std::vector<Piece> pieces(const FClip& c) {
   return out;
 }
 
+// transposed without warping, a recording plays faster and higher, as a tape: Re-pitch with markers at that speed
+bool repitch(const Project& P, FClip& c) {
+  if (c.midi || c.warped || c.pitchOnly || std::fabs(c.pitch) <= 0.005 || !P.tempo.empty()) return false;
+  const double fast = std::pow(2, c.pitch / 12);
+  c.off /= fast;
+  c.loopA /= fast;
+  c.loopB /= fast;
+  if (c.scene >= 0) c.len /= fast;
+  c.warped = true;
+  c.warpMode = "pitch";
+  c.warp = {{0, 0}, {1, P.bpm / 60 / fast}};
+  c.pitch = 0;
+  return true;
+}
+
+// warp markers that only say "at its own speed" go away: the recording plays as it is instead of through the stretcher
+void unstretch(const Project& P, FClip& c) {
+  if (!c.warped || c.warp.size() < 2 || !P.tempo.empty() || std::fabs(c.pitch) > 0.005) return;
+  const double bps = P.bpm / 60, first = c.warp.front().beat - c.warp.front().sec * bps;
+  for (auto& w : c.warp) if (std::fabs(w.beat - w.sec * bps - first) > 5e-4) return;
+  if (c.off - first < -1e-6 || (c.loop && c.loopA - first < -1e-6)) return;
+  c.off -= first;
+  c.loopA -= first;
+  c.loopB -= first;
+  c.warped = false;
+  c.warp.clear();
+}
+
+constexpr double kLine = 0.0015;  // how far a straight piece may leave the line: 0.05 dB on most of a fader
+
 // a line between two dots of f (the file's value -> our dial's travel), as straight pieces
 void straight(const std::function<double(double)>& f, double a, double b, std::vector<double>& at, int depth = 0) {
   const double m = (a + b) / 2;
-  bool ok = depth >= 5 || b - a < 1 / 16.0;
-  if (!ok) ok = std::fabs(f(m) - (f(a) + f(b)) / 2) <= 0.01 && std::fabs(f((a + m) / 2) - (f(a) * 3 + f(b)) / 4) <= 0.01;
+  bool ok = depth >= 7 || b - a < 1 / 16.0;
+  if (!ok) ok = std::fabs(f(m) - (f(a) + f(b)) / 2) <= kLine && std::fabs(f((a + m) / 2) - (f(a) * 3 + f(b)) / 4) <= kLine;
   if (ok) { at.push_back(b); return; }
   straight(f, a, m, at, depth + 1);
   straight(f, m, b, at, depth + 1);
+}
+
+Value shapeOf(const al::FadeS& s) {
+  if (s.kind == al::FadeS::S) return Value::num(1);
+  return s.kind == al::FadeS::Cubic ? fm::makeArr({N(s.skew), N(s.slope)}) : fm::makeArr({N(s.skew), N(s.slope), N(1)});
 }
 
 Value dots(const std::vector<FPt>& pts, const std::function<double(double)>& norm, double& end) {
@@ -73,7 +111,7 @@ Value dots(const std::vector<FPt>& pts, const std::function<double(double)>& nor
   auto put = [&](double b, double n, bool hold) {
     fm::ObjBuilder o;
     o.set(K("b"), N(r6(std::max(0.0, b))));
-    o.set(K("v"), N(std::round(std::clamp(n, 0.0, 1.0) * 1e4) / 1e4));
+    o.set(K("v"), N(r6(std::clamp(n, 0.0, 1.0))));
     if (hold) o.set(K("s"), Value::str("h"));
     out.push_back(o.build());
     end = std::max(end, b);
@@ -239,10 +277,16 @@ bool build(const Project& P, Built& B, std::string& err) {
       for (auto& s : m.sounds) B.sounds.push_back({(int)ti, s});
       if (!m.plugKey.empty() && !m.plugState.empty()) B.plugStates.push_back({m.plugKey, m.plugState});
     }
-    if (t.kind == FTrack::Midi && !inst.isObj())
+    // a track that was silent there, with notes and no instrument, stays silent; one whose instrument is not here gets another
+    std::function<bool(const std::vector<FDevice>&)> plays = [&](const std::vector<FDevice>& L) {
+      for (auto& d : L) { if (d.instrument) return true; for (auto& ch : d.chains) if (plays(ch.devices)) return true; }
+      return false;
+    };
+    if (t.kind == FTrack::Midi && !inst.isObj() && !plays(t.devices)) {
+      if (std::any_of(t.clips.begin(), t.clips.end(), [](const FClip& c) { return c.midi && !c.notes.empty(); })) R.notes.push_back("\"" + t.name + "\" has no instrument, there and here");
+    } else if (t.kind == FTrack::Midi && !inst.isObj())
       if (const dev::DeviceDef* keysDef = dev::Catalog::get().inst("keys")) {
         inst = dev::newInst(*keysDef);
-        if (t.devices.empty()) R.notes.push_back("\"" + t.name + "\" had no instrument: plays Soft keys");
       }
     if (inst.isObj()) b.set(K("inst"), inst);
     b.set(K("fx"), fm::makeArr(std::vector<Value>(fx)));
@@ -253,6 +297,7 @@ bool build(const Project& P, Built& B, std::string& err) {
     if (t.kind == FTrack::Midi || t.kind == FTrack::Audio)
     for (const FClip& c0 : t.clips) {
       FClip c = c0;
+      if (!c.midi && !repitch(P, c)) unstretch(P, c);
       const bool slot = c.scene >= 0 && !layScenes;
       if (slot) {  // it goes round over its loop, or plays once
         if (c.loop && c.loopB - c.loopA > 1 / 64.0) { c.off = c.loopA; c.len = c.loopB - c.loopA; }
@@ -323,6 +368,8 @@ bool build(const Project& P, Built& B, std::string& err) {
         a.len = ps[i].len;
         a.off = ps[i].off + shift;
         a.fi = i == 0 ? c.fi : 0;
+        a.fiS = c.fiS;
+        a.foS = c.foS;
         a.fo = i + 1 == ps.size() ? c.fo : 0;
         a.mute = c.mute;
         a.gainDb = c.gain <= 1e-4 ? -80 : 20 * std::log10(c.gain);
@@ -420,7 +467,10 @@ bool build(const Project& P, Built& B, std::string& err) {
   fm::ObjBuilder S;
   S.set(K("bpm"), N(P.bpm));
   if (P.sigN != 4 || P.sigD != 4) { S.set(K("sigN"), N(P.sigN)); S.set(K("sigD"), N(P.sigD)); }
-  if (std::fabs(P.masterVol - 1) > 1e-4) S.set(K("master"), N(P.masterVol <= 0.001 ? -60 : std::clamp(20 * std::log10(P.masterVol), -60.0, 6.0)));
+  // as loud as it was there: what the headroom of Settings takes away comes back at the Master
+  const double masterDb = P.masterVol <= 0.001 ? -60 : std::clamp(20 * std::log10(P.masterVol) - (P.sameLevel ? song::headroomDb() : 0), -60.0, 6.0);
+  if (std::fabs(masterDb) > 1e-4) S.set(K("master"), N(masterDb));
+  if (P.panLaw) S.set(K("panLaw"), fm::makeArr({N(P.panLaw), N(P.panK), N(P.panMid)}));
   S.set(K("tracks"), fm::makeArr(std::move(tracks)));
   S.set(K("mixed"), N(1));  // its tracks may hold notes and audio (Song::silentAudio)
   if (rows) {
@@ -582,6 +632,8 @@ std::unique_ptr<song::Song> makeSong(Built& B, const std::string& name, std::str
       c = fm::objWith(c, fm::key("off"), Value::num(a.off));
       if (a.fi > 0) c = fm::objWith(c, fm::key("fi"), Value::num(a.fi));
       if (a.fo > 0) c = fm::objWith(c, fm::key("fo"), Value::num(a.fo));
+      if (a.fi > 0 && a.fiS) c = fm::objWith(c, fm::key("fis"), shapeOf(a.fiS));
+      if (a.fo > 0 && a.foS) c = fm::objWith(c, fm::key("fos"), shapeOf(a.foS));
       if (a.mute) c = fm::objWith(c, fm::key("mute"), Value::boolean(true));
       if (std::fabs(a.pitch) > 0.005) {
         const double st = std::clamp(std::round(a.pitch), -48.0, 48.0), ct = std::round((a.pitch - st) * 100);
@@ -612,13 +664,15 @@ std::unique_ptr<song::Song> makeSong(Built& B, const std::string& name, std::str
 
 std::string trackId(int index) { return "tim" + std::to_string(index); }
 
-bool isForeign(const std::string& path) { return isAbletonSet(path) || isDawproject(path); }
-std::string foreignApp(const std::string& path) { return isAbletonSet(path) ? "Ableton Live" : isDawproject(path) ? "DAWproject" : ""; }
-std::string foreignKind(const std::string& path) { return isAbletonSet(path) ? "Ableton Live Set" : foreignApp(path); }
+bool isForeign(const std::string& path) { return !foreignApp(path).empty(); }
+std::string foreignApp(const std::string& path) { return isAbletonSet(path) ? "Ableton Live" : isDawproject(path) ? "DAWproject" : isBitwigProject(path) ? "Bitwig Studio" : isReaperProject(path) ? "REAPER" : ""; }
+std::string foreignKind(const std::string& path) { return isAbletonSet(path) ? "Ableton Live Set" : isBitwigProject(path) ? "Bitwig Studio project" : isReaperProject(path) ? "REAPER project" : foreignApp(path); }
 
 bool readForeign(const std::string& path, Project& out, std::string& err, bool deep) {
   if (isAbletonSet(path)) return readAbleton(path, out, err, deep);
   if (isDawproject(path)) return readDawproject(path, out, err, deep);
+  if (isBitwigProject(path)) return readBitwig(path, out, err, deep);
+  if (isReaperProject(path)) return readReaper(path, out, err, deep);
   err = "is not a file of an app Fortuan reads";
   return false;
 }
@@ -642,6 +696,8 @@ std::string toSongFile(const std::string& path, std::string& err, Report* rep) {
   const fs::path dir = fs::temp_directory_path() / "fortuan-other-apps";
   fs::create_directories(dir, ec);
   const fs::path out = dir / (key + ".421");
+  static std::mutex once;  // Together asks from a worker (together/outside.cpp)
+  std::lock_guard<std::mutex> l(once);
   static std::unordered_map<std::string, Report> reports;
   if (fs::exists(out, ec) && fs::file_size(out, ec) > 0) {
     if (rep) if (auto r = reports.find(key); r != reports.end()) *rep = r->second;

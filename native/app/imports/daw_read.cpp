@@ -11,6 +11,7 @@
 #include <unordered_map>
 
 #include "edits.h"
+#include "imports/plug_state.h"
 #include "rest/dawproject.h"  // the XML reader
 #include "song/tempo.h"
 #include "zip.h"
@@ -190,11 +191,7 @@ struct Reader {
       d.plugId = n.attr("deviceID");
       if (deep) {
         const std::string state = part(n.child("State"));
-        if (d.plugFormat == "vst3") {
-          std::string id;
-          if (readVstPreset(state, id, d.plugState, d.plugControl) && d.plugId.empty()) d.plugId = id;
-          if (!state.empty() && d.plugState.empty()) d.text["state"] = "unread";
-        } else d.plugState = state;
+        readPlugState(state, d);
       }
       if (const XmlNode* L = n.child("Parameters"))
         for (auto& q : L->kids) {
@@ -705,6 +702,8 @@ bool readDawproject(const std::string& path, Project& out, std::string& err, boo
   if (root.name != "Project") { err = "is not a DAWproject"; return false; }
   const XmlNode* app = root.child("Application");
   out.app = app ? app->attr("name") + (app->attr("version").empty() ? "" : " " + app->attr("version")) : "";
+  if (out.app.rfind("Fortuan", 0) == 0) out.sameLevel = false;  // our own song: its Master already leaves the room above
+  if (out.app.rfind("Bitwig", 0) == 0) { out.panLaw = 1; out.panK = 1.6396; out.panMid = 1.00016; }  // as bitwig_read.cpp
   out.name = U(file.stem());
   out.file = path;
   out.folder = U(fs::absolute(file).parent_path());

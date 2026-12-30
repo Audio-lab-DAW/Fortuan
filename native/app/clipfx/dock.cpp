@@ -535,7 +535,7 @@ class Builder {
         x->tip = std::string(out ? "Fade out: " : "Fade in: ") + names[q];
         sync([d, x, out, q, v] {
           const ClipJob& j = d->job();
-          const bool S = out ? j.fos : j.fis;
+          const bool S = bool(out ? j.fos : j.fis);
           x->setOn(q == 3 ? S : !S && (out ? j.foc : j.fic) == v);
         });
       }
@@ -549,10 +549,9 @@ class Builder {
     View* r = line(s);
     button(r, J.warp.on ? "Warp on" : "Warp off", "Stretch the clip to the song tempo with warp markers", [d] { if (d->hooks().warp) d->hooks().warp(d->clipId()); })->setOn(J.warp.on);
     if (!J.warp.on) { note(s, "Turn warp on to fit the clip to the tempo, then move hits and markers."); return; }
-    for (auto& [k, name] : std::vector<std::pair<std::string, std::string>>{{"", "Smooth"}, {"beats", "Beats"}, {"pitch", "Re-Pitch"}, {"cx", "Complex"}}) {
-      Button* b = button(r, name, "Warp mode", [d, k = k] { if (d->hooks().warpMode) d->hooks().warpMode(d->clipId(), k); });
-      sync([d, b, k = k] { b->setOn(d->job().warp.mode == k || (k.empty() && d->job().warp.mode == "smooth")); });
-    }
+    Button* kind = button(r, "Drums", "How the clip is stretched, and its settings", [d] { if (d->hooks().warpKinds) d->hooks().warpKinds(d->clipId()); });
+    kind->drop();
+    sync([d, kind] { kind->setText(song::kindName(d->job().warp.mode)); });
     View* q = line(s, 10);
     Label* l = q->add<Label>("", 1, Label::Lab);
     sync([d, l] {

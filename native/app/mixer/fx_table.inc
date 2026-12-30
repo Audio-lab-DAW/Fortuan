@@ -3,16 +3,16 @@ static const FxCat kFxCats[] = {
   {"Dynamics", {"comp", "glue", "mlim", "slim", "limit", "gate", "ott", "mband", "trans", "deess", "side", "reson", "loud", "duck"}},
   {"EQ & filter", {"eq", "filter", "afilt", "comb", "tide"}},
   {"Space & time", {"ech", "delay", "tdelay", "reverb", "conv", "blur"}},
-  {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat"}},
-  {"Modulation", {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf"}},
-  {"Pitch & voice", {"pshift", "pcorr", "tuner", "vocoder"}},
+  {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat", "heat"}},
+  {"Modulation", {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf", "move"}},
+  {"Pitch & voice", {"pshift", "pcorr", "catch", "tuner", "vocoder"}},
   {"MIDI", {"chord", "arp", "mutil", "bnotes", "nrep", "nstrum", "nlatch", "nlen", "nquant", "nvel", "nfilt", "nmono", "nrand", "nacc", "ndelay", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"}},
   {"Utility", {"util", "imager", "spec"}},
   {"Delay & space", {"hall", "clouds", "vdelay", "bdelay", "etape", "bhole"}},
-  {"Stereo & utility", {"ftrot", "sdly"}},
+  {"Stereo & utility", {"ftrot", "sdly", "widen"}},
   {"More", {"prism"}},
   // creative devices, group Time
-  {"Time & glitch", {"abac", "colib", "bsig", "pcard", "tstop"}},
+  {"Time & glitch", {"abac", "colib", "bsig", "pcard", "tstop", "chop"}},
   {"Spectrum", {"tala", "chim", "dune"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
   {"Ringing & feedback", {"ceiba", "obsid", "serp"}},
@@ -21,9 +21,14 @@ static const FxCat kFxCats[] = {
 static const FxDef kFxDefs[] = {
   {"abac", "Abacus", "Abacus", {}},  // creative devices, group Time
   {"colib", "Colibri", "Colibri", {}},
+  {"catch", "Catch", "Catch", {}},
   {"bsig", "Bad Signal", "BadSig", {}},
   {"pcard", "Punch Card", "Punch", {}},
   {"thrt", "Talk Box", "Talk Box", {}},  // group G5
+  {"move", "Move", "Move", {}},
+  {"heat", "Distort", "Distort", {}},
+  {"widen", "Widen", "Widen", {}},
+  {"chop", "Chop", "Chop", {}},
   {"afilt", "Auto Filter", "AutoFlt", {}},
   {"arp", "Arpeggiator", "Arp", {}},
   {"bdelay", "Bounce Delay", "BncDly", {}},

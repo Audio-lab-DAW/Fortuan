@@ -1,9 +1,11 @@
 // Fortuan Native (task NUI stage 15): the stem splitter with the page's model drop-down (task SGM, six choices):
-//   n4   Balanced · 4 stems       HTDemucs v4 (Meta, MIT)         waveform in/out, 7.8 s chunks, 25 % linear cross-fades
-//   n6   Balanced · 6 stems       HTDemucs v4 6s (Meta, MIT)
+//   um   Unmix · 7 parts          several models in order (unmix.h)
+//   n4   Balanced · 4 stems       HTDemucs v4 (Meta)              waveform in/out, 7.8 s chunks, 25 % linear cross-fades
+//   n6   Balanced · 6 stems       HTDemucs v4 6s (Meta)
 //   vox  Clean vocals             Mel-Band RoFormer Kim           spectrogram in/out (unblend's ONNX contract)
 //   sw6  Best quality · 6 stems   BS-RoFormer SW
 //   quick Quick (sketch)          built in (no model): harmonic/percussive split + bands
+//   wind (inside um)              BS-RoFormer, 53 instruments (ZFTurbo): its head for wind instruments
 //   kar  Karaoke: lead / backing  Mel-Band RoFormer karaoke (aufr33, viperx): one complex mask over the input
 // Native runs the models on the CPU through ONNX Runtime (onnx.h), always the fp32 files of the RoFormer models (the page
 // needed WebGPU for them; ONNX Runtime on the CPU has no 4 GB limit). The STFT/iSTFT and chunking follow the page
@@ -30,14 +32,23 @@ struct StemModel {
   // kara = the karaoke file's packed input and complex-mask output
   int L = 0, nfft = 2048, hop = 512, ns = 1;
   bool comp = false, kara = false;
+  bool wind = false;             // packed input like kara, a mask of the same shape
 };
 
 const std::vector<StemModel>& stemModels();  // in the drop-down's order
-const StemModel* stemModel(const std::string& key);
+const StemModel* stemModel(const std::string& key);  // also those that only work inside Unmix
+
+struct SplitWant {
+  std::string key = "um";
+  std::vector<bool> keep;   // per stem, empty = all
+  int quality = 1;          // Unmix: 0 Fast, 1 Balanced, 2 High
+  bool hornsFirst = false;  // Unmix: Sax & Brass before everything else (after the band was 2 to 3 dB cleaner on three songs)
+};
 
 struct SplitProgress {
   std::string phase;  // "runtime", "download", "load", "run", "done"
   double frac = 0, mb = 0;
+  int step = 0, steps = 1;  // run: which model of how many
 };
 
 struct SplitResult {
@@ -52,23 +63,22 @@ using ModelRun = std::function<bool(const std::vector<std::pair<std::string, con
 class StemSplitter {
  public:
   StemSplitter(ModelStore& store, std::string platform) : fStore(store), fPlat(std::move(platform)) {}
-  // Blocking (job thread). keep[k] = build stem k (empty = all). Loads runtime + model on first use.
-  bool split(const std::string& key, const Audio& in, const std::vector<bool>& keep, SplitResult& out,
-             const std::function<void(const SplitProgress&)>& prog, const std::atomic<bool>& cancel, std::string& err);
+  // Blocking (job thread). Downloads the runtime and the models on first use, then works in a program of its own (unmix.h).
+  bool split(const SplitWant& want, const Audio& in, SplitResult& out, const std::function<void(const SplitProgress&)>& prog,
+             const std::atomic<bool>& cancel, std::string& err);
+  bool ready(const SplitWant& want, double* mb = nullptr) const;  // everything is on this computer; mb = what is still to come
   // The pieces, public for tests (run = a fake model):
   static bool demucs(const StemModel& m, const ModelRun& run, const Audio& in44, const std::vector<bool>& keep,
                      std::vector<Audio>& out, const std::function<void(double)>& p, const std::atomic<bool>& cancel,
                      std::string& err, int chunk = 343980);
   static bool roformer(const StemModel& m, const ModelRun& run, const Audio& in44, const std::vector<bool>& keep,
                        std::vector<Audio>& out, const std::function<void(double)>& p, const std::atomic<bool>& cancel,
-                       std::string& err);
+                       std::string& err, double step = .75);
   static void quick(const Audio& in44, const std::vector<bool>& keep, std::vector<Audio>& out, const std::atomic<bool>& cancel);
 
  private:
   ModelStore& fStore;
   std::string fPlat;
-  std::string fLoaded;
-  std::unique_ptr<OnnxSession> fSess;
 };
 
 // STFT the page's way (reflect padding, centred frames, Hann, irfft ignoring DC/Nyquist imaginary parts). Public for tests.

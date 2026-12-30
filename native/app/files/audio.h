@@ -32,14 +32,18 @@ struct WriteOpts {
   int bits = 24;            // 16, 24, 32 (= float, WAV only; FLAC takes 24)
   int mp3Kbps = 320;
   bool dither = true;       // TPDF when the bits go down (16 / 24 bit)
-  bool shape = false;       // + first-order noise shaping
+  int shape = 0;            // noise shaping on top: 0 = none, 1 = gentle, 2 = strong (al_noiseshape.h; not for MP3)
   bool flacBest = true;     // FLAC: the smaller file, a little slower
   uint32_t seed = 0x2f6b3a1u;  // the dither's noise (a fixed seed: the same export twice = the same file)
 };
+// whether that many frames fit a WAV file: its two size fields hold 32 bits
+bool wavFits(size_t frames, int channels, int bits);
 // encodes to bytes; false + err (MP3 at a rate it cannot take, ...)
 bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& bytes, std::string& err);
 bool writeAudio(const std::string& path, const Pcm& in, const WriteOpts& o, std::string& err);
 std::string formatExt(Format f);
+// the noise shaping (WriteOpts::shape) for a Dither choice "tpdf" | "shaped" | "strong" | "off": 16 bit only, never MP3
+int shapeFor(const std::string& dither, Format format, int bits);
 // FLAC alone (the song file's audio parts use it too)
 std::string encodeFlac(const Pcm& in, int bits);
 std::string encodeFlac(const Pcm& in, const WriteOpts& o);

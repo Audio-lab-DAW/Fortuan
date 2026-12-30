@@ -124,7 +124,7 @@ void ArrTimeline::drawWarp(SkCanvas* c, const Ctx& x, const song::Clip& k, const
     ty += 12;
   }
   if (!k.warpOn) return;
-  if (view) drawWarpPiece(c, x, k, ty, r.bottom());
+  if (view) { drawWarpMore(c, x, k, r); drawWarpPiece(c, x, k, ty, r.bottom()); }
   const bool dragging = fG == G::Warp && fClipId == k.id;
   // outside the warp view (Ilja, 24 Dec: hit markers, only on a warped clip): a short mark at every hit, a longer one with a head
   // where a marker was set by hand

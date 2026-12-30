@@ -18,13 +18,13 @@ wakes from the window's frame clock (settings are saved 0.5 s after the last cha
 
 ## The splash
 
-"The cartouche wakes" (Ilja, 24 Dec 2026, his pick M1): a torch-lit wall of hieroglyphs with the logo in the middle, and
-under it a dark band with "Fortuan", the version and "Starting Fortuan…" / "Ready" (`frame/splash.cpp`). It is the real
-loading screen: the last song opens under it in steps, one a frame. The cartouche wakes in 2.6 s while that runs, or
-within 0.75 s of being ready when the song opens faster; ready, the card stays one second and dives out. `frame/wall.h`
-mixes three pictures of the wall (torch, cartouche, lit signs) in one shader. The card is 720 x 459 at most (Ilja, 28 Dec
-2026: a little larger than Cubase's and Bitwig's; 960 x 612 before). Another wall: replace the three pictures,
-tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splash stays on the Settings card.
+Fortuan OS's start picture made small (Ilja, 28 Dec 2026: "the one with the blue glow"): on night blue the wave draws
+itself inside the logo, two rows of real hieroglyph sentences light up group by group, the gold line comes last. Under it a
+band with "Fortuan", the version and "Starting Fortuan…" / "Ready" (`frame/splash.cpp`). It is the real loading screen: the
+last song opens under it in steps, one a frame. The wave takes 2.6 s while that runs, or is complete within 0.75 s of being
+ready when the song opens faster; ready, the card stays one second and dives out. The card is 720 x 440 at most (Ilja, 28
+Dec 2026: a little larger than Cubase's and Bitwig's). Other sentences: docs/brand/hieroglyphs.md. The torch-lit wall it
+replaces (24 to 29 Dec 2026) is in git before 1.871, with its tools. The turning axolotl stays on the Settings card.
 
 ## Updates inside the app (task IAU, 22 Dec 2026)
 - **What is published:** `native-ui.yml` (job publish) adds `fortuan-native-manifest.json` to each release, made by `tools/native-app/make_manifest.py`:

@@ -171,9 +171,11 @@ bool needDevices(Runner& R, int track, Place& p) {
 
 Place knobPlace(Runner& R, const std::string& pid, double a, double b, double to, const std::string& goal, bool inMixer) {
   Place p;
+  p.mA = (float)a;
+  p.mB = (float)b;
   const int t = R.trackOf(pidTrackOf(pid));
   const bool own = pid.rfind("t:", 0) == 0;  // a track's own knob stands on its header or its channel
-  if (!inMixer && !own && needDevices(R, t, p)) return p;
+  if (!inMixer && !own && needDevices(R, t, p)) { p.mA = p.mB = -1; return p; }
   if (!knobSpot(R, pid, p.r, inMixer)) return Place{};
   p.act = Place::Drag;
   const SkPoint mid{p.r.centerX(), p.r.centerY()};
@@ -188,6 +190,7 @@ Place knobPlace(Runner& R, const std::string& pid, double a, double b, double to
   p.zoneB = (float)b;
   p.goal = goal;
   const double now = R.A()->knobNow(pid);
+  p.mV = (float)now;
   const float d = float(to - (now < 0 ? to : now));
   if (p.r.width() > 2.2f * p.r.height()) p.by = {d * p.r.width() * .8f, 0};
   else p.by = {0, -d * (p.r.height() > 2.2f * p.r.width() ? p.r.height() * .8f : 90)};

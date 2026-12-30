@@ -10,6 +10,8 @@ Feedback…, the command palette (`help.feedback`, `help.report`), and "Report a
 **Code:** `native/app/feedback/` (feedback.cpp: what is sent and read; window.cpp: the window), `core/ui/text_area.*` (the text
 field of several lines, for any window). Test: `fortuan_native_feedback_test`.
 
+**Wish list:** a button in the window, also after the thank-you, opens the public list (`<server>/wishes`) in the browser.
+
 **Rules**
 - Nothing goes out before Send, not even a look for new questions. Those are read after a send and kept in the setting
   `feedback.page`; until then the app uses `feedback/public/questions.json`, which is compiled in.
