@@ -114,7 +114,7 @@ void ArrangeScreen::loopMenu(View* at) {
     if (smart && free) m.hover = [this, n](bool in) { smartHint(in ? n : -1); };
   };
   choice("Best fit", 0);
-  choice("1 bar", 1);
+  choice("1 Bar", 1);
   choice("2 bars", 2);
   choice("4 bars", 4);
   choice("8 bars", 8);
