@@ -2984,6 +2984,37 @@ int main(int argc, char** argv) {
           check(lit == "1--2", "Echo: the first repeat lights up half a second after the hit, the second after a second (" + lit + ")");
           check(on && calm > 0 && !v->moving() && q.host.frames - after < 3, "Echo: its picture waits for the next repeat and then rests (" + std::to_string(calm) + " frames)");
         }
+        {  // the Chorus as a rotary speaker: its picture has Speed, Drive and a microphone to take hold of
+          const DeviceDef& ch = *Catalog::get().fx("chorus");
+          const InstPic* pic = fxPic("chorus");
+          const SkSize z = SkSize::Make(pic->width, 202);
+          DeviceState m = DeviceState::fresh(ch, "t");
+          m.s["mode"] = "rotary";
+          std::vector<PicHandle> hs;
+          pic->handles(ch, m, z, PicUi{}, hs);
+          check(hs.size() == 3, "Rotary: three things to take hold of");
+          for (auto& h : hs) {
+            DeviceState n = m;
+            h.set(n, {h.x + (h.id == "width" ? -40.f : 20.f), h.y - 20}, {20, -20});
+            check(h.x > 0 && h.x < z.width() && h.y > 14 && h.y < z.height() && n.v[h.id] != m.v[h.id], "Rotary: " + h.id + " moves");
+          }
+          auto page = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)z.width() * 4, 404, SkColorSpace::MakeSRGB()));
+          page->getCanvas()->scale(2, 2);
+          for (int k = 0; k < 2; ++k) {
+            if (k) { m.v["spin"] = 80; m.v["warm"] = 70; m.v["width"] = 30; }
+            PicArgs a{ch, m, ch.color, r.win.theme()};
+            a.text = &r.text;
+            page->getCanvas()->save();
+            page->getCanvas()->translate(k * z.width(), 0);
+            page->getCanvas()->drawRect(SkRect::MakeSize(z), SkPaint(SkColor4f::FromColor(0xff07080c)));
+            pic->paint(page->getCanvas(), z, a, PicUi{});
+            page->getCanvas()->restore();
+          }
+          SkPixmap pm;
+          page->peekPixels(&pm);
+          SkFILEWStream f((out + "/rotary.png").c_str());
+          check(SkPngEncoder::Encode(&f, pm, {}), "Rotary: its picture");
+        }
         // the Drive's picture bends its wave through the curve the engine uses
         const DeviceDef& dr = *Catalog::get().fx("drive");
         DeviceState s = DeviceState::fresh(dr, "t");

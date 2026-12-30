@@ -292,7 +292,7 @@ const Line kLines[] = {
     {"phaser", false,
      "Sweep: rate! + depth* | Colour: fb | ~Output: mix*"},
     {"chorus", false,
-     "Motion: c:sync / rate! + depth* delay | Mode: c:mode / c:shape | Colour: fb width | Wet tone: lowcut [] highcut | ~Output: mix*"},
+     "Mode: c:mode | {mode=chorus,ensemble,flanger,dimension}Motion: c:sync / rate! + depth* delay | {mode=chorus,ensemble,flanger,dimension}Colour: c:shape / fb | {mode=chorus,ensemble,flanger,dimension}Wet tone: lowcut [] highcut | {mode=rotary}Speaker: spin! + warm* | ~Output: width mix*"},
     {"fshift", false,
      "Mode: c:mode / c:dir | Shift: shift! + fb | LFO: lfoRate lfoDepth | ~Output: mix* / out"},
     {"pshift", false,
