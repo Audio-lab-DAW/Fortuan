@@ -89,10 +89,12 @@ struct DeviceHost {
   // the Grid: its big editor, and the part of the patch that shows (kept per track while the panels are made anew)
   bool placed = false;                      // an instrument inside another one: nothing to switch off, remove or map there
   std::function<void(int place)> openPlace;  // Electrum: the window of the instrument in A (0) or B (1) (melt_places.h)
-  std::function<void()> gridEditor;
-  std::function<bool()> gridOpen;
-  std::function<bool(SkRect&)> gridFrame;
-  std::function<GridLook*()> gridLook;
+  std::function<void(const std::string& id)> gridEditor;   // id: "inst", or a Grid FX device's
+  std::function<bool(const std::string& id)> gridOpen;
+  std::function<bool(const std::string& id, SkRect&)> gridFrame;
+  std::function<GridLook*(const std::string& id)> gridLook;
+  std::function<void(const std::string& name, const std::string& text)> saveDevice;  // a device file (grid_front.h)
+  std::function<void(std::function<void(const std::string& text)>)> openDevice;
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
   // a modulator's own dials (song/mod_dials.h ids): the same three
   std::function<ui::DialLook(const std::string& pid)> modLook;
@@ -434,6 +436,7 @@ class DevicePanel : public ui::View {
   int mappingRemote() const { return fRcMap; }
   View* remotesView() const { return fRc; }
   GridView* grid() const { return fGrid; }                       // the Grid's patch in the picture (null: another device)
+  bool isGrid() const { return fD.inst ? fD.type == "grid" : fD.type == "grfx"; }  // the instrument or the effect
   void editGrid(const fm::Value& g, const std::string& key);     // from the patch here or in the big editor
   void editPlace(int place, const DeviceState& in, const std::string& key);  // Electrum: the instrument in A or B, from its window ("cut", "preset")
   void placeMenu(int place, bool presets, SkPoint at);           // Electrum: the instruments that can stand there, or their presets
@@ -594,6 +597,8 @@ class DevicePanel : public ui::View {
   float picHeight() const;
   bool fBig = false;  // the Pro EQ in its own window: a large graph, the controls under it
   GridView* fGrid = nullptr;
+  FrontView* fFront = nullptr;   // the device's own front, over the patch once it has a dial
+  void frontShows();
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
   IconButton* fPower = nullptr;
   DeviceCorner* fCorner = nullptr;

@@ -45,6 +45,7 @@ const std::vector<Kind>& kinds() {
     return std::vector<Kind>{
         {"note", "Note in", 0, {}, {"gate"}, {}, 3, 2, "M9 18V5l10-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM19 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"},
         {"out", "Output", 0, {"in"}, {}, {n("lvl", "Volume", 0, 1, .6, "x%")}, 3, 2, "M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"},
+        {"in", "Sound In", 0, {}, {"out"}, {}, 3, 2, "M3 12h12M11 8l4 4-4 4M19 5v14"},
         {"vel", "Velocity", 0, {}, {"cv"}, {}, 2, 2, "M4 20V14M9 20V10M14 20V7M19 20V4"},
         {"key", "Keytrack", 0, {}, {"cv"}, {n("amt", "Amount", 0, 1, .5, "x%")}, 3, 2, "M3 6h18v12H3zM8 6v7M13 6v7M18 6v7"},
         {"osc", "Oscillator", 1, {"fm"}, {"out"}, {wave("sawtooth"), semi, n("fm", "FM", 0, 100, 30, "%")}, 5, 3, "M2 12c2.5-7 5-7 7.5 0s5 7 7.5 0 3.5-5 5-5"},
@@ -71,6 +72,8 @@ const std::vector<Kind>& kinds() {
         {"adsr", "Envelope", 4, {}, {"cv"}, {n("a", "A", .001, 3, .01, "s", true), n("d", "D", .01, 3, .3, "s", true), n("s", "S", 0, 1, .5, "x%"), n("r", "R", .01, 4, .4, "s", true)}, 6, 3,
          "M2 20 6 4l5 8h7l4 8"},
         {"lfo", "LFO", 4, {}, {"cv"}, {n("rate", "LFO rate", .05, 20, 3, "Hz", true), wave("sine")}, 5, 3, "M2 12c3-8 6-8 9 0s6 8 9 0"},
+        {"follow", "Follower", 4, {"in"}, {"cv"}, {n("a", "Attack", .001, .5, .005, "s", true), n("r", "Release", .01, 2, .15, "s", true), n("gain", "Amount", .5, 8, 2, "x")}, 5, 3,
+         "M2 20c3 0 4-14 7-14s5 10 13 12"},
         {"ad", "AD env", 4, {}, {"cv"}, {n("a", "A", .001, 2, .005, "s", true), n("d", "D", .01, 4, .4, "s", true)}, 4, 3, "M2 20 6 4c3 10 8 15 16 16"},
         {"sh", "Sample & hold", 4, {}, {"cv"}, {n("rate", "Rate", .5, 40, 8, "Hz", true)}, 4, 2, "M2 15h4V8h4v9h4V5h4v7h4"},
         {"vca", "Amp", 5, {"in", "cv"}, {"out"}, {}, 2, 2, "M4 18 12 5l8 13zM9 14h6"},
@@ -131,6 +134,7 @@ Patch Patch::read(const Value& g) {
     const Value c = C.at(i);
     p.cables.push_back({std::string(c.get("a").str()), std::string(c.get("b").str()), (int)c.get("ao").num(), (int)c.get("bi").num()});
   }
+  p.front = g.get("front");
   if (g.get("v").isNum() && g.get("v").num() == 3) return p;
   std::set<double> rows;
   for (auto& m : p.mods) rows.insert(m.y);
@@ -174,7 +178,54 @@ Value Patch::write() const {
   g.set(fm::key("mods"), fm::makeArr(std::move(ms)));
   g.set(fm::key("cables"), fm::makeArr(std::move(cs)));
   g.set(fm::key("v"), Value::num(3));
+  if (front.isObj()) g.set(fm::key("front"), front);
   return g.build();
+}
+
+std::vector<Patch::Front> Patch::frontItems() const {
+  std::vector<Front> out;
+  const Value items = front.get("items");
+  for (size_t i = 0; i < items.size() && out.size() < kFront; ++i) {
+    const Value x = items.at(i);
+    Front f{std::string(x.get("m").str()), std::string(x.get("k").str()), std::string(x.get("n").str())};
+    const int m = find(f.m);
+    const Kind* k = m >= 0 ? kind(mods[m].type) : nullptr;
+    const Knob* q = k ? k->knob(f.k) : nullptr;
+    if (q && !q->list()) out.push_back(std::move(f));
+  }
+  return out;
+}
+
+void Patch::setFront(const std::vector<Front>& items) {
+  std::vector<Value> v;
+  for (auto& f : items) {
+    fm::ObjBuilder o;
+    o.set(fm::key("m"), Value::str(f.m));
+    o.set(fm::key("k"), Value::str(f.k));
+    o.set(fm::key("n"), Value::str(f.n));
+    v.push_back(o.build());
+  }
+  if (!front.isObj()) front = fm::ObjBuilder().build();
+  front = fm::objWith(front, fm::key("items"), fm::makeArr(std::move(v)));
+}
+
+bool Patch::onFront(const std::string& m, const std::string& k) const {
+  for (auto& f : frontItems()) if (f.m == m && f.k == k) return true;
+  return false;
+}
+
+bool Patch::toggleFront(const std::string& m, const std::string& k) {
+  std::vector<Front> items = frontItems();
+  const auto n = std::erase_if(items, [&](const Front& f) { return f.m == m && f.k == k; });
+  if (!n) {
+    const int i = find(m);
+    const Kind* q = i >= 0 ? kind(mods[i].type) : nullptr;
+    const Knob* knob = q ? q->knob(k) : nullptr;
+    if (!knob || knob->list() || items.size() >= kFront) return false;
+    items.push_back({m, k, knob->p.label});
+  }
+  setFront(items);
+  return true;
 }
 
 int Patch::find(const std::string& id) const {

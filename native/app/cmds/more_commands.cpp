@@ -236,7 +236,7 @@ const std::vector<std::string>& moreCommandIds() {
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "inst.starl.add", "inst.bfly.add", "inst.thrt.add", "fx.thrt.add", "inst.canvs.add",  // group G5
     "inst.carou.add", "inst.meldo.add", "inst.etrum.add",
-    "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
+    "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.grfx.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
     "view.devices", "view.foldDevice", "view.foldDevices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
     "project.open", "project.saveAs", "project.export", "project.new", "project.exportMidi", "file.importMidi",
@@ -704,6 +704,7 @@ void installMoreCommands(AppCore& app) {
   C("fx.blackHole.add", "Add Black Hole to selected track", "Insert", "black hole reverb", fxAdd("bhole"));
   C("fx.fila.add", "Add Filament to selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to selected track", "Insert", "lattice", fxAdd("latt"));
+  C("fx.grfx.add", "Add Grid FX to selected track", "Insert", "grid fx own effect device builder patch modules make your own", fxAdd("grfx"));
   C("fx.prism.add", "Add Prism to selected track", "Insert", "prism", fxAdd("prism"));
   C("fx.tide.add", "Add Tide to selected track", "Insert", "tide water waves filter pan", fxAdd("tide"));
   // creative devices, group Time

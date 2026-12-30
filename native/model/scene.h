@@ -637,6 +637,7 @@ private:
         }
         if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane(p.get("kv").isNum() && p.get("kv").num() == 1)));   // Harmonize: the chord lane
         if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
+        if (f.get("type").str() == "grfx") p = gridInst(p);   // the Grid as an effect: its knobs' numbers beside the patch, as the instrument's
         if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
         if (songNotesFx(f.get("type").str())) p = songNotes(p, track);   // the notes it may use, and when they change
         if (f.get("type").str() == "ech") p = objWith(p, key("ev"), echoLine(track, std::string(p.get("feed").str())));   // Echo: which notes echo, and which of them the next chord does not hold

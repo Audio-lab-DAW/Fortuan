@@ -86,6 +86,7 @@
 {false, "rmat", "Struck materials"},
 {false, "fila", "Plucked strings"},
 {false, "latt", "Ringing springs"},
+{false, "grfx", "Your own effect"},
 {false, "ftrack", "Side by side"},
 {false, "sdly", "Tiny time shift"},
 {false, "glue", "Glues a mix"},

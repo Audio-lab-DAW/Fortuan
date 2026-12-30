@@ -42,9 +42,12 @@ struct Mod {
 };
 struct Cable { std::string a, b; int ao = 0, bi = 0; };
 
+// the device's own front (own devices): a name, a colour and the dials its maker chose, at most kFront (the Push has eight)
+constexpr size_t kFront = 8;
 struct Patch {
   std::vector<Mod> mods;
   std::vector<Cable> cables;
+  fm::Value front;  // {name, color, items:[{m: module id, k: knob, n: its name on the front}]}; not an object: no front yet
   static Patch read(const fm::Value& g);  // patches of older versions had rows of equal modules: they are spread out
   fm::Value write() const;
   int find(const std::string& id) const;  // -1 = none
@@ -54,6 +57,11 @@ struct Patch {
   void remove(int m);                                    // with its cables
   void plug(const std::string& a, int ao, const std::string& b, int bi);  // an input takes one cable
   SkRect bounds() const;  // of every module, points
+  struct Front { std::string m, k, n; };
+  std::vector<Front> frontItems() const;                    // those whose module and knob are still there
+  void setFront(const std::vector<Front>& items);
+  bool onFront(const std::string& m, const std::string& k) const;
+  bool toggleFront(const std::string& m, const std::string& k);  // false: the front is full or there is no such dial
 };
 
 // where the parts of a module sit, points of the patch

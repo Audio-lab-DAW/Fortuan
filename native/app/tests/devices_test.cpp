@@ -1649,7 +1649,7 @@ int main(int argc, char** argv) {
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
       const InstPic* ip = ownPic(d.type, inst);
-      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : inst && d.type == "grid" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
+      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : (inst && d.type == "grid") || d.type == "grfx" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
       if (p->mirrored()) check(pic.right() > box.right() - 8 && pic.left() > box.left() + 200, tag + ": picture on the right, the parameters left of it");
       else check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;

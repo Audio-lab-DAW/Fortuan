@@ -21,10 +21,15 @@ struct GridHost {
   std::function<void(int pitch, bool on)> hear;                          // a click on empty space, a new cable
   std::function<void()> bigEditor;                                       // the Editor button (small view only)
   std::function<bool()> bigOpen;
+  bool effect = false;                                                   // the Grid as an effect (grfx)
+  std::function<void(const std::string& name, const std::string& text)> saveFile;  // a device file; empty: no dialogs here
+  std::function<void(std::function<void(const std::string& text)>)> openFile;
 };
 
 // the part of the patch a view shows: its left top corner (points of the patch) and the zoom
 struct GridLook { float x = 0, y = 0, z = 0; };  // z 0: not looked at yet, fits by itself
+
+class FrontView;
 
 class GridView : public ui::View {
  public:
@@ -52,6 +57,7 @@ class GridView : public ui::View {
   const GridLook& look() const { return fLook; }
   void setLook(const GridLook& l) { fLook = l; invalidate(); }
   std::function<void()> onLook;     // it was moved or zoomed
+  std::function<void()> onEdited;   // this view changed the patch (the front above it reads it again)
   const grid::Patch& patch() const;
   SkPoint toView(SkPoint world) const { return {(world.x() - fLook.x) * fLook.z, (world.y() - fLook.y) * fLook.z}; }
   SkPoint toWorld(SkPoint local) const { return {local.x() / fLook.z + fLook.x, local.y() / fLook.z + fLook.y}; }
@@ -85,7 +91,7 @@ class GridView : public ui::View {
   Hit fHot, fHeld;
   std::string fHeldId;
   SkPoint fFrom{0, 0}, fTo{0, 0}, fGrab{0, 0};
-  double fNorm = 0;
+  double fNorm = 0, fTurnFrom = 0;
   bool fMoved = false;
   ui::Button* fEditor = nullptr;
 };
@@ -122,6 +128,7 @@ class GridWindow : public ui::View {
   bool corner(SkPoint p) const { return p.x() > bounds().width() - 16 && p.y() > bounds().height() - 16; }
   GridHost fHost;
   GridView* fView;
+  FrontView* fFront = nullptr;
   ui::WinTab* fTab;
   Link fDrawn;
   SkSize fSize, fSpace{0, 0};

@@ -1,5 +1,6 @@
 // Fortuan Native: the Grid's patch you can touch, see grid_view.h.
 #include "devices/grid_view.h"
+#include "devices/grid_front.h"
 #include "core/ui/materials.h"
 
 #include <yoga/Yoga.h>
@@ -319,7 +320,7 @@ GridView::GridView(GridHost host, bool big, GridLook look) : fHost(std::move(hos
   clips = true;
   if (big) return;
   auto below = [this](ui::View* v) { const SkRect r = v->winRect(); return SkPoint{r.left(), r.bottom() + 2}; };
-  auto* add = this->add<IconWord>(kAdd, "Add", "Add module: 42 modules, grouped by colour. You can also right-click empty space.", nullptr);
+  auto* add = this->add<IconWord>(kAdd, "Add", "Add module, grouped by colour. You can also right-click empty space.", nullptr);
   add->tint = 0xff3ecf8e;
   add->onClick = [this, add, below] { addMenu(below(add), false, {0, 0}); };
   put(add, -1, 8, 74, -1);
@@ -353,6 +354,7 @@ void GridView::edit(const Patch& p, const std::string& key) {
   fRead = p.write();
   if (fHost.edit) fHost.edit(fRead, key);
   invalidate();
+  if (onEdited) onEdited();
 }
 
 void GridView::looked() {
@@ -484,7 +486,7 @@ bool GridView::pointer(const PointerEvent& e, SkPoint p) {
       }
       if (e.clicks == 2) { q.set(h.mod, name, Value::num(c.k->p.def)); edit(q, "gk:" + std::to_string(h.mod) + ":" + name); return true; }
       fDrag = Turn;
-      fNorm = c.k->p.toNorm(m.num(*c.k));
+      fNorm = fTurnFrom = c.k->p.toNorm(m.num(*c.k));
       invalidate();
       return true;
     }
@@ -551,6 +553,19 @@ bool GridView::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind != PointerEvent::Up || fDrag == None) return false;
   const auto was = fDrag;
   fDrag = None;
+  if (was == Turn && fBig && p.y() < -8) {  // a dial dragged up out of the patch goes onto the front, its value as it was
+    Patch q = patch();
+    const int i = q.find(fHeldId);
+    const Kind* k = i >= 0 ? kind(q.mods[i].type) : nullptr;
+    if (k) {
+      const Ctl c = layout(q.mods[i], *k).ctls[fHeld.ctl];
+      const std::string key = c.k->p.k;
+      q.set(i, key, Value::num(c.k->p.fromNorm(fTurnFrom)));
+      edit(q, "gk:" + std::to_string(i) + ":" + key);
+      if (!q.onFront(fHeldId, key) && q.toggleFront(fHeldId, key)) edit(q, "gpos");
+    }
+    return true;
+  }
   if (was == Cable) {
     Patch q = patch();
     for (auto& m : q.mods) {
@@ -612,6 +627,16 @@ void GridView::moduleMenu(int m, SkPoint win, int ctl) {
     }, nullptr);
     if (!note.label.empty()) items.push_back(std::move(note));
   }
+  if (ctl >= 0 && ctl < (int)ctls.size() && ctls[ctl].what != Ctl::Opt) {
+    const std::string k = ctls[ctl].k->p.k;
+    const bool on = p.onFront(id, k);
+    ui::MenuItem front{on ? "Take Off Front" : "Put on Front", [this, id, k] {
+      Patch q = patch();
+      if (q.toggleFront(id, k)) edit(q, "gpos");
+    }};
+    front.disabled = !on && p.frontItems().size() >= grid::kFront;
+    items.push_back(std::move(front));
+  }
   items.push_back({"Duplicate", [this, id] {
     Patch q = patch();
     const int i = q.find(id);
@@ -639,6 +664,8 @@ void GridView::addMenu(SkPoint win, bool here, SkPoint cell) {
     const SkRect b = patch().bounds();
     cell = {std::round(b.left() / kCell), std::round(b.top() / kCell)};
   }
+  // the effect has no keys to follow; the instrument has no track coming in
+  auto fits = [this](const grid::Kind& k) { return fHost.effect ? k.type != "note" && k.type != "vel" && k.type != "key" : k.type != "in"; };
   auto card = std::make_unique<Card>("add module");
   Card* box = card.get();
   box->row().gap(6).alignItems(0);
@@ -646,13 +673,13 @@ void GridView::addMenu(SkPoint win, bool here, SkPoint cell) {
   int rows = 99;
   for (size_t ci = 0; ci < cats().size(); ++ci) {
     int n = 1;
-    for (auto& k : kinds()) if (k.cat == (int)ci) ++n;
+    for (auto& k : kinds()) if (k.cat == (int)ci && fits(k)) ++n;
     if (rows + n > 12) { col = box->add<ui::View>(); col->gap(1); rows = 0; }  // the next column
     rows += n;
     auto* h = col->add<ui::Label>(cats()[ci].name, 1, ui::Label::Mut, 600);
     h->margin(4);
     for (auto& k : kinds())
-      if (k.cat == (int)ci)
+      if (k.cat == (int)ci && fits(k))
         col->add<KindRow>(k, [this, W, box, cell, type = k.type] {
           W->closeLayer(box);
           if (!ui::View::alive(this)) return;
@@ -671,7 +698,7 @@ void GridView::help(SkPoint win) {
       {"Patch", "Drag from a coloured output dot to an input dot."},
       {"Unplug", "Pull a cable off an input to remove it."},
       {"Move", "Drag a module by its body. Hold Alt to place freely."},
-      {"Values", "Drag a knob up or down (Shift = fine, double-click = reset). Click a word to choose it."},
+      {"Values", "Drag a knob up or down (Shift = fine, double-click = reset). Right-click: Put on Front."},
       {"Navigate", "Drag empty space or scroll to move around. " 
 #if defined(__APPLE__)
                    "\xE2\x8C\x98-scroll or pinch to zoom."},
@@ -971,11 +998,18 @@ GridWindow::GridWindow(std::string title, GridHost host, SkSize size) : fHost(ho
 #endif
       0, ui::Label::Mut);
   note->lines(1).grow().shrink(1);
-  fTab = ui::addWinTab(this, head, "Grid \xC2\xB7 " + title, [this] { close(); }, [this] {
+  fTab = ui::addWinTab(this, head, (fHost.effect ? "Grid FX \xC2\xB7 " : "Grid \xC2\xB7 ") + title, [this] { close(); }, [this] {
     return std::vector<ui::MenuItem>{{"Fit: every module visible", [this] { fView->fit(); }}, {"Zoom in", [this] { fView->zoomStep(1); }}, {"Zoom out", [this] { fView->zoomStep(-1); }}};
   });
   fTab->canFill();
+  fFront = add<FrontView>(host, true);
+  fFront->height(fFront->empty() ? 46 : 92);
+  fFront->onFrontChanged = [this] {
+    fFront->height(fFront->empty() ? 46 : 92);
+    relayout();
+  };
   fView = add<GridView>(std::move(host), true);
+  fView->onEdited = [this] { fFront->refresh(); };
   fView->grow();
   fView->onLook = [this] {
     if (onLook) onLook();
@@ -984,7 +1018,7 @@ GridWindow::GridWindow(std::string title, GridHost host, SkSize size) : fHost(ho
 }
 GridWindow::~GridWindow() { if (onGone) onGone(); }
 
-void GridWindow::setTitle(const std::string& t) { fTab->setName("Grid \xC2\xB7 " + t); }
+void GridWindow::setTitle(const std::string& t) { fTab->setName((fHost.effect ? "Grid FX \xC2\xB7 " : "Grid \xC2\xB7 ") + t); }
 
 void GridWindow::close() {
   if (!window()) return;
@@ -995,6 +1029,7 @@ void GridWindow::close() {
 
 void GridWindow::refresh() {
   if (!fHost.patch().isObj()) { close(); return; }
+  fFront->refresh();
   fView->invalidate();
 }
 

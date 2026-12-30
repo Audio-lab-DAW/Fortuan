@@ -27,6 +27,7 @@
 #include "mixer/mixer.h"
 #include "spectral/view.h"
 
+#include <fstream>
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -538,6 +539,22 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->openPluginWindow = [this](const dev::DeviceState& s) { openPlugWindow(s, true); };
   fDevices->pluginWindowOpen = [this](const dev::DeviceState& s) { auto it = s.s.find("key"); return it != s.s.end() && plugWindowOf(it->second) != nullptr; };
+  fDevices->saveDevice = [this](const std::string& name, const std::string& text) {  // own devices (devices/grid_front.h)
+    fHost.saveFileDialog(name + ".421d", [text](std::string path) {
+      if (path.empty() || text.empty()) return;
+      std::ofstream(std::filesystem::u8path(path), std::ios::binary) << text;
+    });
+  };
+  fDevices->openDevice = [this](std::function<void(const std::string&)> done) {
+    fHost.openFileDialog([done = std::move(done)](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      std::ifstream f(std::filesystem::u8path(paths[0]), std::ios::binary);
+      std::string text(200001, '\0');  // a device file is small (grid_front.cpp takes no more)
+      f.read(text.data(), (std::streamsize)text.size());
+      text.resize((size_t)f.gcount());
+      done(text);
+    });
+  };
   fDevices->askName = [this](const std::string& title, const std::string& first, std::function<void(const std::string&)> done) {
     ui::askText(fUi, title, first, std::move(done));
   };

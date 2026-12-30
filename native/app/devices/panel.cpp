@@ -5,6 +5,7 @@
 #include "devices/pic_controls.h"
 #include "devices/note_lengths.h"
 #include "devices/panel.h"
+#include "devices/grid_front.h"
 #include "arrange/float_glass.h"
 #include "devices/add_sketch.h"
 #include "devices/cast.h"
@@ -389,7 +390,7 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
     }
     return;
   }
-  if (fD.type == "grid" && fD.inst) return;  // the patch lies over it (GridView)
+  if (fD.inst ? fD.type == "grid" : fD.type == "grfx") return;  // the patch lies over it (GridView)
   drawPicture(c, bounds(), args);
   if ((fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
     std::string t;
@@ -1231,16 +1232,25 @@ SkSize DevicePanel::bigEqWindow() { return {bigEq.width() + 2 * kPad + 26 + 10, 
 
 float DevicePanel::picWidth() const {
   if (fD.type == "eq") return fBig ? bigEq.width() : 440;
-  if (fD.type == "grid" && fD.inst) return 640;
+  if (isGrid()) return 640;
   const InstPic* ip = ownPic(fD.type, fD.inst);
   return ip ? ip->width : kPicW;
 }
 
 void DevicePanel::editGrid(const fm::Value& g, const std::string& key) {
   fS.nest["g"] = g;
-  if (!fS.preset.empty()) { fS.preset.clear(); sync(); }
+  if (!fS.preset.empty() && key != "gpos") { fS.preset.clear(); sync(); }
+  if (fFront) fFront->refresh();
+  if (fGrid) fGrid->invalidate();
   fPic->invalidate();
   emit(key);
+}
+
+void DevicePanel::frontShows() {
+  const bool front = fFront && !fFront->empty();
+  if (fFront) fFront->setHidden(!front);
+  if (fGrid) fGrid->setHidden(front);
+  relayout();
 }
 
 void DevicePanel::editPlace(int place, const DeviceState& in, const std::string& key) {
@@ -1262,14 +1272,21 @@ void DevicePanel::buildGrid() {
   h.patch = [this] { auto it = fS.nest.find("g"); return it != fS.nest.end() ? it->second : fD.start.get("g"); };
   h.edit = [this](const fm::Value& g, const std::string& key) { editGrid(g, key); };
   h.hear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(pitch, on); };
-  h.bigEditor = [this] { if (fHost && fHost->gridEditor) fHost->gridEditor(); };
-  h.bigOpen = [this] { return fHost && fHost->gridOpen && fHost->gridOpen(); };
-  GridLook* kept = fHost && fHost->gridLook ? fHost->gridLook() : nullptr;
+  h.bigEditor = [this] { if (fHost && fHost->gridEditor) fHost->gridEditor(fS.id); };
+  h.bigOpen = [this] { return fHost && fHost->gridOpen && fHost->gridOpen(fS.id); };
+  h.effect = !fD.inst;
+  if (fHost) { h.saveFile = fHost->saveDevice; h.openFile = fHost->openDevice; }
+  GridLook* kept = fHost && fHost->gridLook ? fHost->gridLook(fS.id) : nullptr;
   const bool open = h.bigOpen();
-  fGrid = fPic->add<GridView>(std::move(h), false, kept ? *kept : GridLook());
+  fGrid = fPic->add<GridView>(h, false, kept ? *kept : GridLook());
   fGrid->width(picWidth()).height(kPicH);
-  fGrid->frameOf = [this](SkRect& r) { return fHost && fHost->gridFrame && fHost->gridFrame(r); };
-  fGrid->onLook = [this] { if (GridLook* k = fHost && fHost->gridLook && !fHost->gridOpen() ? fHost->gridLook() : nullptr) *k = fGrid->look(); };
+  fGrid->frameOf = [this](SkRect& r) { return fHost && fHost->gridFrame && fHost->gridFrame(fS.id, r); };
+  fGrid->onLook = [this] { if (GridLook* k = fHost && fHost->gridLook && !fHost->gridOpen(fS.id) ? fHost->gridLook(fS.id) : nullptr) *k = fGrid->look(); };
+  fGrid->onEdited = [this] { if (fFront) fFront->refresh(); };
+  fFront = fPic->add<FrontView>(std::move(h), false);
+  fFront->width(picWidth()).height(kPicH);
+  fFront->onFrontChanged = [this] { frontShows(); };
+  frontShows();
   if (open) fGrid->bigChanged();
 }
 
@@ -2009,7 +2026,7 @@ void DevicePanel::build() {
   if (mirrored()) { YGNodeStyleSetFlexDirection(fBody->node(), YGFlexDirectionRowReverse); fBody->justify(2); }  // parameters | picture, both from the left edge on
   if (fBig) fBody->wrap().width(bigEq.width() + 2 * kPad);  // the graph takes the first line, the controls the second
   fPic = fBody->add<PictureView>(fD, fS, picWidth(), picHeight());
-  if (fD.type == "grid" && fD.inst) buildGrid();
+  if (isGrid()) buildGrid();
   fPic->onTouch = [this](const std::string& k) {
     if (k.rfind("menu:", 0) == 0) {
       const SkRect r = fPic->winRect();
@@ -3195,6 +3212,7 @@ void DevicePanel::applyShown() {
 
 void DevicePanel::sync() {
   fSyncing = true;
+  if (fFront) fFront->refresh();
   if (fCorner)
     for (CornerValue* v : {fCorner->gain(), fCorner->mix()})
       if (v && !v->held()) { auto it = fS.v.find(v->def().k); v->setReal(it == fS.v.end() ? v->def().def : it->second); }

@@ -141,7 +141,11 @@ class DevicesDock : public ui::View {
   void remove(const std::string& id);  // a device's bin button
   BrowserDrawer* browser() const { return fBrowser; }
   PlaceWindow* placeWindow(int place) const { return fMeltWins[place & 1]; }
-  void gridEditor();  // opens the Grid's big editor for this track, or closes it
+  // opens the big editor of this track's Grid (the instrument, or the Grid FX device with that id), or closes it
+  void gridEditor(const std::string& dev = "inst");
+  // a device file (own devices): the app's file dialogs
+  std::function<void(const std::string& name, const std::string& text)> saveDevice;
+  std::function<void(std::function<void(const std::string& text)>)> openDevice;
   void closeGrid();
   GridWindow* gridWindow() const { return fGridWin; }
 
@@ -342,6 +346,7 @@ class DevicesDock : public ui::View {
   GridView* gridView() const;
   GridWindow* fGridWin = nullptr;
   std::string fGridOn;       // that track's id
+  std::string fGridDev = "inst";  // and which device on it
   bool fAside = false;       // an edit of a track the dock does not show
   std::map<std::string, GridLook> fGridLooks;
   std::shared_ptr<int> fAlive = std::make_shared<int>(0);

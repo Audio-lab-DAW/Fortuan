@@ -13,8 +13,12 @@
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "frame/frame.h"
 #include "devices/catalog.h"
+#include "../../engine/core/device.h"
 #include "devices/dock.h"
+#include "devices/grid_front.h"
+#include "devices/grid_patch.h"
 #include "devices/grid_view.h"
 #include "devices/song_link.h"
 #include "include/core/SkCanvas.h"
@@ -25,6 +29,8 @@
 #include "platform/fontmgr.h"
 #include "song/engine.h"
 #include "song/song.h"
+
+namespace al { void registerCoreDevices(); }
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -56,6 +62,81 @@ Value parse(const std::string& t) { Value v; std::string e; if (!fm::json::read(
 Value track(const char* id, const Value& inst) {
   return fm::objWith(parse(std::string("{\"id\":\"") + id + "\",\"name\":\"" + id + "\",\"kind\":\"inst\",\"color\":\"#7a8bff\",\"vol\":0.8,\"pan\":0,\"fx\":[],\"sends\":{},\"lanes\":[],\"clips\":[]}"),
                      fm::key("inst"), inst);
+}
+// The Grid as an effect, straight through the engine's device: every starting device against a test tone
+void ownEffects(const dev::DeviceDef& d) {
+  al::registerCoreDevices();
+  const int N = 48000, Q = 128;
+  std::vector<float> L(N), R(N);
+  for (int i = 0; i < N; ++i) {  // a saw on the left, a sine on the right, in bursts so a follower has something to follow
+    const float on = (i / 12000) % 2 ? .2f : 1.f;
+    L[i] = on * .5f * (float)(2 * std::fmod(i * 110.0 / 48000, 1.0) - 1);
+    R[i] = on * .5f * (float)std::sin(i * 6.283185307 * 220 / 48000);
+  }
+  auto run = [&](const Value& g, double mix, std::vector<float>& oL, std::vector<float>& oR, const std::string& turn = "", double to = 0) {
+    fm::ObjBuilder p;
+    p.set(fm::key("g"), g);
+    p.set(fm::key("mix"), Value::num(mix));
+    const Value M = g.get("mods");
+    for (size_t i = 0; i < M.size(); ++i)
+      for (const auto& q : dev::grid::kind(std::string(M.at(i).get("type").str()))->knobs)
+        if (!q.list()) p.set(fm::key("g" + std::to_string(i) + "_" + q.p.k), M.at(i).get("p").get(q.p.k).isNum() ? M.at(i).get("p").get(q.p.k) : Value::num(q.p.def));
+    al::JValue j;
+    std::string e;
+    al::parseJson(fm::json::toText(p.build()), j, e);
+    al::RenderContext c;
+    c.sampleRate = 48000;
+    auto dv = al::deviceRegistry().at("grfx")(c);
+    dv->init(j);
+    dv->ready();
+    oL.assign(N, 0);
+    oR.assign(N, 0);
+    for (int at = 0; at < N; at += Q) {
+      if (!turn.empty() && at == N / 2 / Q * Q) {
+        al::JValue n;
+        al::parseJson("{\"" + turn + "\":" + std::to_string(to) + "}", n, e);
+        dv->set(n);
+      }
+      dv->process(L.data() + at, R.data() + at, oL.data() + at, oR.data() + at, std::min(Q, N - at));
+    }
+  };
+  auto diff = [&](const std::vector<float>& a, const std::vector<float>& b, int from = 0) {
+    double s = 0;
+    for (int i = from; i < N; ++i) s += (a[i] - b[i]) * (double)(a[i] - b[i]);
+    return std::sqrt(s / (N - from));
+  };
+  check(d.presets.size() >= 7, "Grid FX has its starting devices");
+  for (const auto& pr : d.presets) {
+    dev::DeviceState st = dev::DeviceState::fresh(d, "fx1");
+    st.apply(d, pr);
+    const Value g = st.nest["g"];
+    std::vector<float> oL, oR, dL, dR;
+    run(g, 100, oL, oR);
+    double peak = 0;
+    bool finite = true;
+    for (int i = 0; i < N; ++i) {
+      finite = finite && std::isfinite(oL[i]) && std::isfinite(oR[i]);
+      peak = std::max({peak, std::fabs((double)oL[i]), std::fabs((double)oR[i])});
+    }
+    check(finite && peak > .02 && peak < 4, pr.name + ": sounds (peak " + std::to_string(peak) + ")");
+    std::printf("  %-28s peak %.3f  change L %.4f R %.4f\n", pr.name.c_str(), peak, diff(oL, L), diff(oR, R));
+    if (pr.id == "empty") check(diff(oL, L) < 1e-6 && diff(oR, R) < 1e-6, "Empty passes the track's sound as it is, left and right");
+    else check(diff(oL, L) > .01, pr.name + ": changes the sound");
+    run(g, 0, dL, dR);
+    check(diff(dL, L) < 1e-6 && diff(dR, R) < 1e-6, pr.name + ": Effect amount 0 is the dry sound");
+    for (const auto& f : dev::grid::Patch::read(g).frontItems()) check(!f.n.empty(), pr.name + ": front dial named");
+    check(dev::grid::Patch::read(g).frontItems().size() == g.get("front").get("items").size(), pr.name + ": every front dial has its knob");
+    if (pr.id == "wobble") {
+      std::vector<float> tL, tR;
+      run(g, 100, tL, tR, "g1_cut", 6000);
+      check(diff(tL, oL, N / 2) > .01, "a knob turned while it plays changes the sound");
+      const std::string file = dev::deviceText(g, true);
+      std::string why;
+      check(fm::equal(dev::deviceFrom(file, true, &why), dev::grid::Patch::read(g).write()), "a device file opens as it was saved");
+      check(dev::deviceFrom(file, false, &why).isNull() && !why.empty(), "an effect's file is not opened as an instrument");
+      check(dev::deviceFrom("{\"mods\":1}", true, &why).isNull(), "another file is turned down");
+    }
+  }
 }
 }  // namespace
 
@@ -93,6 +174,7 @@ int main(int argc, char** argv) {
   app->showArrangement(true);
   app->showDevices(true);
   app->arrangement()->selectTrack(0);
+  ownEffects(*cat.fx("grfx"));
   auto* D = app->devicesDock();
   auto* S = app->arrangement()->song();
   auto& E = app->arrangement()->engine();
@@ -394,6 +476,59 @@ int main(int argc, char** argv) {
     button(V, "Editor");
     settle(0.2);
     check(D->gridWindow() != nullptr, "open again");
+  }
+
+  // ---- own devices: a Grid FX on the other track, its patch, its front
+  {
+    app->arrangement()->selectTrack(1);
+    ready();
+    check(app->frame().cmds.run("fx.grfx.add"), "Add Grid FX");
+    ready();
+    auto fx = [&] { return S->value().get("tracks").at(1).get("fx").at(0); };
+    check(fx().get("type").str() == "grfx" && fx().get("p").get("g").get("mods").size() >= 4, "the track has a Grid FX with its first patch");
+    const std::string id(fx().get("id").str());
+    auto* panel = D->chain()->panel(id);
+    check(panel && panel->grid(), "the effect shows in the device dock");
+    png("own-effect-device.png");
+    D->gridEditor(id);
+    ready();
+    check(D->gridWindow() != nullptr, "the big editor opens for the effect");
+    png("own-effect-editor.png");
+    dev::GridView* W = D->gridWindow()->view();
+    auto at = [&](SkPoint world) { const SkPoint q = W->toView(world); const SkRect r = W->winRect(); return SkPoint{r.left() + q.x(), r.top() + q.y()}; };
+    auto knobAt = [&](const char* type, const char* k) {
+      for (auto& m : W->patch().mods)
+        if (m.type == type)
+          for (auto& c : dev::grid::layout(m, *dev::grid::kind(m.type)).ctls) if (c.k->p.k == k) return at({c.x, c.y});
+      check(false, std::string("no knob ") + k);
+      return SkPoint{0, 0};
+    };
+    auto p = [&](const char* type, const char* k) {
+      const Value M = fx().get("p").get("g").get("mods");
+      for (size_t i = 0; i < M.size(); ++i) if (M.at(i).get("type").str() == type) return M.at(i).get("p").get(k).num();
+      return -1.0;
+    };
+    const auto front = [&] { return (int)fx().get("p").get("g").get("front").get("items").size(); };
+    const int had = front();
+    const double cut = p("filt", "cut");
+    const SkPoint a = knobAt("filt", "cut");
+    drag(a, {a.x(), a.y() - 40});
+    ready();
+    check(p("filt", "cut") > cut, "a knob in the effect's patch turns (" + std::to_string(p("filt", "cut")) + ")");
+    // drag a dial up out of the patch: onto the front, its value as it was
+    const double fb = p("lfo", "rate"), vol = p("out", "lvl");
+    const SkPoint b = knobAt("out", "lvl");
+    drag(b, {b.x(), W->winRect().top() - 30});
+    ready();
+    check(front() == had + 1 && std::fabs(p("out", "lvl") - vol) < 1e-6, "a dial dragged up goes onto the front and keeps its value");
+    check(std::fabs(p("lfo", "rate") - fb) < 1e-9, "nothing else moved");
+    png("own-effect-front.png");
+    D->gridEditor(id);
+    ready();
+    check(!D->gridWindow(), "the editor closes again");
+    png("own-effect-device-front.png");
+    app->arrangement()->selectTrack(0);
+    ready();
   }
 
   // every preset: drawn, all modules and cables known

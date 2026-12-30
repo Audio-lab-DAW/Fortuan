@@ -1,0 +1,42 @@
+// Fortuan Native: the front of an own device (a Grid instrument or effect): its name, its colour and the dials its maker
+// put there. Turning one turns the module's knob. It stands above the patch in the Grid's window, and in the device in
+// place of the patch once it has a dial. A device can be saved as a file and opened by another producer: the file is data
+// only (the patch and the front), never a program.
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "core/ui/widgets.h"
+#include "devices/grid_view.h"
+
+namespace fn::dev {
+
+// the device file (.421d): the text to write, and the patch read back. Empty text / a null value: not a device of this kind
+std::string deviceText(const fm::Value& g, bool effect);
+fm::Value deviceFrom(const std::string& text, bool effect, std::string* why);
+
+class FrontView : public ui::View {
+ public:
+  FrontView(GridHost host, bool inWindow);
+  void refresh();                          // the song changed
+  bool empty() const { return fCount == 0; }
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  std::string describe() const override { return "device front"; }
+  std::function<void()> onFrontChanged;    // a dial came or went: the device shows its front or its patch
+
+ private:
+  std::shared_ptr<int> fAlive = std::make_shared<int>(0);  // the menus and name boxes may outlive the view
+  void build();
+  void write(grid::Patch p, const std::string& key);
+  void fileMenu(SkPoint at);
+  void dialMenu(const std::string& m, const std::string& k, SkPoint at);
+  GridHost fHost;
+  bool fWindow;
+  std::string fShape;                      // what build() made, so a turned dial never builds anew
+  size_t fCount = 0;
+  std::vector<ui::Dial*> fDials;
+  SkColor fColor = 0;
+};
+
+}  // namespace fn::dev

@@ -156,15 +156,17 @@ DevicesDock::DevicesDock() {
   };
   fHost.castCan = [this](const std::string& what) { return castCan && castCan(what); };
   fHost.castBusy = [this](int osc) { return castBusy && fTrack >= 0 && castBusy(trackId(), osc); };
-  fHost.gridEditor = [this] { gridEditor(); };
+  fHost.gridEditor = [this](const std::string& id) { gridEditor(id); };
   fHost.openPlace = [this](int place) { openPlace(place); };
-  fHost.gridOpen = [this] { return fGridWin && fTrack >= 0 && trackId() == fGridOn; };
-  fHost.gridFrame = [this](SkRect& r) {
-    if (!fGridWin || trackId() != fGridOn) return false;
+  fHost.gridOpen = [this](const std::string& id) { return fGridWin && fTrack >= 0 && trackId() == fGridOn && id == fGridDev; };
+  fHost.gridFrame = [this](const std::string& id, SkRect& r) {
+    if (!fGridWin || trackId() != fGridOn || id != fGridDev) return false;
     r = fGridWin->shown();
     return !r.isEmpty();
   };
-  fHost.gridLook = [this] { return &fGridLooks[trackId()]; };
+  fHost.gridLook = [this](const std::string& id) { return &fGridLooks[id == "inst" ? trackId() : trackId() + ":" + id]; };
+  fHost.saveDevice = [this](const std::string& name, const std::string& text) { if (saveDevice) saveDevice(name, text); };
+  fHost.openDevice = [this](std::function<void(const std::string&)> done) { if (openDevice) openDevice(std::move(done)); };
   fHost.voice = [this](const DeviceState& s) { return voice && ((s.inst && s.pad < 0) || s.type == "sing") && fTrack >= 0 ? voice(trackId()) : nullptr; };
   fHost.voiceAsk = [this](const DeviceState&, VoiceAsk what, SkPoint at) {
     flush();  // a dial that was just turned goes into the song first
@@ -1165,13 +1167,18 @@ bool DevicesDock::castDrop(SkPoint win, const std::string& path) {
 
 // ---- the Grid's big editor: it stays on its track while the dock shows another one
 int DevicesDock::gridTrack() const {
-  for (size_t i = 0; i < fTracks.size(); ++i)
-    if (fTracks.at(i).get("id").str() == fGridOn && fTracks.at(i).get("inst").get("preset").str() == "grid") return (int)i;
+  for (size_t i = 0; i < fTracks.size(); ++i) {
+    if (fTracks.at(i).get("id").str() != fGridOn) continue;
+    if (fGridDev == "inst") return fTracks.at(i).get("inst").get("preset").str() == "grid" ? (int)i : -1;
+    const fm::Value F = fTracks.at(i).get("fx");
+    for (size_t k = 0; k < F.size(); ++k)
+      if (F.at(k).get("id").str() == fGridDev && F.at(k).get("type").str() == "grfx") return (int)i;
+  }
   return -1;
 }
 
 GridView* DevicesDock::gridView() const {
-  DevicePanel* p = fChain->panel("inst");
+  DevicePanel* p = fChain->panel(fGridDev);
   return p ? p->grid() : nullptr;
 }
 
@@ -1230,26 +1237,39 @@ void DevicesDock::syncPlaces() {
 
 void DevicesDock::closeGrid() { if (fGridWin) fGridWin->close(); }
 
-void DevicesDock::gridEditor() {
+void DevicesDock::gridEditor(const std::string& dev) {
   if (!window() || fTrack < 0) return;
   const std::string id = trackId();
-  const bool again = fGridWin && fGridOn == id;
+  const bool again = fGridWin && fGridOn == id && fGridDev == dev;
   closeGrid();
   if (again) return;
   fGridOn = id;
+  fGridDev = dev;
+  const bool effect = dev != "inst";
+  // the device as the song has it now, on whichever track the editor works
+  auto state = [this](int i, DeviceState& out) {
+    for (auto& s : devicesOfTrack(fTracks.at((size_t)i)))
+      if (s.id == fGridDev) { out = s; return true; }
+    return false;
+  };
   GridHost h;
-  h.patch = [this, w = std::weak_ptr<int>(fAlive)] {
+  h.effect = effect;
+  h.patch = [this, state, effect, w = std::weak_ptr<int>(fAlive)] {
     const int i = w.expired() ? -1 : gridTrack();
     if (i < 0) return fm::Value();
-    const fm::Value g = fTracks.at((size_t)i).get("inst").get("g");
-    return g.isObj() ? g : Catalog::get().inst("grid")->start.get("g");
+    DeviceState s;
+    if (state(i, s))
+      if (auto it = s.nest.find("g"); it != s.nest.end() && it->second.isObj()) return it->second;
+    const DeviceDef* d = effect ? Catalog::get().fx("grfx") : Catalog::get().inst("grid");
+    return effect ? DeviceState::begin(*d, fGridDev).nest["g"] : d->start.get("g");
   };
-  h.edit = [this](const fm::Value& g, const std::string& key) {
+  h.edit = [this, state](const fm::Value& g, const std::string& key) {
     const int i = gridTrack();
     if (i < 0) return;
-    DevicePanel* p = i == fTrack ? fChain->panel("inst") : nullptr;
+    DevicePanel* p = i == fTrack ? fChain->panel(fGridDev) : nullptr;
     if (p && p->grid()) { p->editGrid(g, key); return; }
-    DeviceState s = devicesOfTrack(fTracks.at((size_t)i)).at(0);  // another track shows in the dock
+    DeviceState s;  // another track shows in the dock
+    if (!state(i, s)) return;
     s.nest["g"] = g;
     const int shown = fTrack;
     fTrack = i;
@@ -1259,6 +1279,8 @@ void DevicesDock::gridEditor() {
     fTrack = shown;
   };
   h.hear = [this](int pitch, bool on) { if (hear) hear(fGridOn, pitch, on); };
+  h.saveFile = fHost.saveDevice;
+  h.openFile = fHost.openDevice;
   // above the devices, as large as fits
   const SkRect r = winRect();
   const SkSize W = window()->size();

@@ -1,0 +1,218 @@
+// Fortuan Native: the front of an own device, see grid_front.h.
+#include "devices/grid_front.h"
+
+#include <algorithm>
+
+#include "clips/clips.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkRRect.h"
+#include "value.h"
+
+namespace fn::dev {
+using namespace grid;
+using fm::Value;
+
+namespace {
+const SkColor kColors[] = {0xffb583ff, 0xff4cc9f0, 0xff3ecf8e, 0xffff9a3c, 0xffff4d6d, 0xfff5c84c};
+const char* const kColorNames[] = {"Violet", "Blue", "Green", "Orange", "Red", "Yellow"};
+constexpr size_t kMaxMods = 128, kMaxCables = 512, kMaxText = 200000;
+
+Value with(const Value& o, const char* k, Value v) {
+  return fm::objWith(o.isObj() ? o : fm::ObjBuilder().build(), fm::key(k), std::move(v));
+}
+int colorOf(const Value& front) {
+  const Value c = front.get("color");
+  return c.isNum() ? std::clamp((int)c.num(), 0, 5) : 0;
+}
+}  // namespace
+
+std::string deviceText(const Value& g, bool effect) {
+  if (!g.isObj()) return {};
+  fm::ObjBuilder o;
+  o.set(fm::key("fortuan"), Value::str("device"));
+  o.set(fm::key("v"), Value::num(1));
+  o.set(fm::key("kind"), Value::str(effect ? "effect" : "instrument"));
+  o.set(fm::key("g"), g);
+  return fm::json::toText(o.build());
+}
+
+Value deviceFrom(const std::string& text, bool effect, std::string* why) {
+  auto no = [&](const char* w) {
+    if (why) *why = w;
+    return Value();
+  };
+  Value j;
+  std::string err;
+  if (text.size() > kMaxText || !fm::json::read(text, j, err) || j.get("fortuan").str() != "device") return no("This is not a device file.");
+  if (j.get("v").num() != 1) return no("This device was made with a newer Fortuan.");
+  if ((j.get("kind").str() == "effect") != effect) return no(effect ? "This is an instrument. Open it in a Grid track." : "This is an effect. Open it in a Grid FX device.");
+  const Value g = j.get("g");
+  if (!g.get("mods").isArr() || !g.get("cables").isArr() || g.get("mods").size() > kMaxMods || g.get("cables").size() > kMaxCables)
+    return no("This device file is damaged.");
+  return Patch::read(g).write();
+}
+
+FrontView::FrontView(GridHost host, bool inWindow) : fHost(std::move(host)), fWindow(inWindow) {
+  row().padding(6, 10).gap(12).alignItems(1);
+  build();
+}
+
+void FrontView::write(Patch p, const std::string& key) {
+  if (fHost.edit) fHost.edit(p.write(), key);
+  refresh();
+}
+
+void FrontView::refresh() {
+  const Patch p = Patch::read(fHost.patch ? fHost.patch() : Value());
+  std::string shape = std::string(p.front.get("name").str()) + "\n" + std::to_string(colorOf(p.front));
+  const auto items = p.frontItems();
+  for (auto& f : items) shape += "\n" + f.m + " " + f.k + " " + f.n;
+  if (shape != fShape) {
+    const size_t had = fCount;
+    build();
+    if ((had == 0) != (fCount == 0) && onFrontChanged) onFrontChanged();
+    return;
+  }
+  for (size_t i = 0; i < items.size() && i < fDials.size(); ++i) {
+    const Mod& m = p.mods[p.find(items[i].m)];
+    const Knob& q = *kind(m.type)->knob(items[i].k);
+    if (!fDials[i]->held()) fDials[i]->setValue((float)q.p.toNorm(m.num(q)));
+  }
+  invalidate();
+}
+
+void FrontView::build() {
+  clearChildren();
+  fDials.clear();
+  const Patch p = Patch::read(fHost.patch ? fHost.patch() : Value());
+  const auto items = p.frontItems();
+  fCount = items.size();
+  fColor = kColors[colorOf(p.front)];
+  std::string name(p.front.get("name").str());
+  fShape = name + "\n" + std::to_string(colorOf(p.front));
+  for (auto& f : items) fShape += "\n" + f.m + " " + f.k + " " + f.n;
+
+  ui::View* left = add<ui::View>();
+  left->gap(4).width(124).shrink(0);
+  auto* title = left->add<ui::Button>(name.empty() ? std::string("Name Device") : name);
+  title->tip = "Rename this device";
+  title->onClick = [this, name] {
+    if (!window()) return;
+    ui::askText(*window(), "Device name", name, [this, w = std::weak_ptr<int>(fAlive)](const std::string& n) {
+      if (w.expired()) return;
+      Patch q = Patch::read(fHost.patch());
+      q.front = with(q.front, "name", Value::str(n.substr(0, 40)));
+      write(q, "gpos");
+    });
+  };
+  auto* file = left->add<ui::Button>("Device\xE2\x80\xA6");
+  file->tip = "Colour, save as a file, open a device file";
+  file->onClick = [this, file] { const SkRect r = file->winRect(); fileMenu({r.left(), r.bottom() + 2}); };
+  if (!fWindow) {
+    auto* in = left->add<ui::Button>("Inside", [this] { if (fHost.bigEditor) fHost.bigEditor(); });
+    in->tip = "Open patch behind this front";
+  }
+
+  if (items.empty()) {
+    auto* hint = add<ui::Label>("Right-click a dial in the patch and pick Put on Front. Or drag it up to here.", 0, ui::Label::Mut);
+    hint->lines(2).grow().shrink(1);
+  }
+  for (auto& f : items) {
+    const Mod& m = p.mods[p.find(f.m)];
+    const Knob& q = *kind(m.type)->knob(f.k);
+    const ParamDef def = q.p;
+    auto* d = add<ui::Dial>(f.n, ui::Dial::kStd);
+    d->color = fColor;
+    d->defaultValue = (float)def.toNorm(def.def);
+    d->setValue((float)def.toNorm(m.num(q)));
+    d->format = [def](float t) { return def.format(def.fromNorm(t)); };
+    d->refresh();
+    d->onChange = [this, id = f.m, def](float t) {
+      Patch g = Patch::read(fHost.patch());
+      const int i = g.find(id);
+      if (i < 0) return;
+      g.set(i, def.k, Value::num(def.fromNorm(t)));
+      if (fHost.edit) fHost.edit(g.write(), "gk:" + std::to_string(i) + ":" + def.k);
+    };
+    d->onMenu = [this, id = f.m, k = def.k](SkPoint at) { dialMenu(id, k, at); };
+    fDials.push_back(d);
+  }
+  invalidate();
+}
+
+void FrontView::dialMenu(const std::string& m, const std::string& k, SkPoint at) {
+  if (!window()) return;
+  auto change = [this, w = std::weak_ptr<int>(fAlive), m, k](int how, const std::string& name) {
+    if (w.expired()) return;
+    Patch q = Patch::read(fHost.patch());
+    auto items = q.frontItems();
+    const auto it = std::find_if(items.begin(), items.end(), [&](const Patch::Front& f) { return f.m == m && f.k == k; });
+    if (it == items.end()) return;
+    const size_t i = (size_t)(it - items.begin());
+    if (how == 0) it->n = name.substr(0, 16);
+    else if (how < 0 && i > 0) std::swap(items[i], items[i - 1]);
+    else if (how == 1 && i + 1 < items.size()) std::swap(items[i], items[i + 1]);
+    else if (how == 2) items.erase(it);
+    q.setFront(items);
+    write(q, "gpos");
+  };
+  std::string now;
+  for (auto& f : Patch::read(fHost.patch()).frontItems()) if (f.m == m && f.k == k) now = f.n;
+  std::vector<ui::MenuItem> items;
+  items.push_back({"Rename\xE2\x80\xA6", [this, change, now] {
+    if (window()) ui::askText(*window(), "Dial name", now, [change](const std::string& n) { change(0, n); });
+  }});
+  items.push_back({"Move Left", [change] { change(-1, {}); }});
+  items.push_back({"Move Right", [change] { change(1, {}); }});
+  items.push_back({"Take Off Front", [change] { change(2, {}); }});
+  openMenu(*window(), items, at);
+}
+
+void FrontView::fileMenu(SkPoint at) {
+  if (!window()) return;
+  std::vector<ui::MenuItem> items;
+  const int now = colorOf(Patch::read(fHost.patch()).front);
+  for (int i = 0; i < 6; ++i) {
+    ui::MenuItem it{kColorNames[i], [this, i] {
+      Patch q = Patch::read(fHost.patch());
+      q.front = with(q.front, "color", Value::num(i));
+      write(q, "gpos");
+    }};
+    it.checked = i == now;
+    items.push_back(std::move(it));
+  }
+  if (fHost.saveFile) items.push_back({"Save Device as File\xE2\x80\xA6", [this] {
+    const Value g = fHost.patch();
+    std::string name(g.get("front").get("name").str());
+    fHost.saveFile(name.empty() ? "My device" : name, deviceText(g, fHost.effect));
+  }});
+  if (fHost.openFile) items.push_back({"Open Device File\xE2\x80\xA6", [this, w = std::weak_ptr<int>(fAlive)] {
+    fHost.openFile([this, w](const std::string& text) {
+      if (w.expired()) return;
+      std::string why;
+      const Value g = deviceFrom(text, fHost.effect, &why);
+      if (g.isObj()) { if (fHost.edit) fHost.edit(g, "g"); refresh(); }
+      else if (window()) ui::openDialog(*window(), "Can't open device", why, {"OK"}, [](int) {});
+    });
+  }});
+  // picked for the builder, not built yet (docs/native-ui/soon.md)
+  for (const char* name : {"Steps View", "Formula Module", "Share Device"}) {
+    ui::MenuItem it{name, {}};
+    it.soon = true;
+    items.push_back(std::move(it));
+  }
+  openMenu(*window(), items, at);
+}
+
+void FrontView::paint(SkCanvas* c, const ui::Ctx& x) {
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(x.th.panel);
+  c->drawRRect(SkRRect::MakeRectXY(bounds(), 6, 6), p);
+  p.setColor(ui::withAlpha(fColor, .10f));
+  c->drawRRect(SkRRect::MakeRectXY(bounds(), 6, 6), p);
+  p.setColor(fColor);
+  c->drawRect(SkRect::MakeXYWH(6, 0, bounds().width() - 12, 2), p);
+}
+
+}  // namespace fn::dev

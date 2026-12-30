@@ -35,6 +35,7 @@
 #include "../engine/core/macro_osc.h"
 #include "../engine/core/filter_models.h"
 #include "grid_verb.h"
+#include "grid_fx.h"
 #include "instrument.h"
 
 namespace al {
@@ -43,7 +44,7 @@ namespace inst {
 namespace {
 enum MT { NOTE, VEL, KEY, OSC, SUB, WT, PULSE, SUPER, NOISE, FILT, LADDER, COMB, FMT, FOLD, DRIVE, CRUSH, RING, ADSR, AD, LFO, SH,
           VCA, MIX, ATTEN, SLEW, DELAY, CHORUS, PAN, VERB, OUT,
-          SOUND, SOUND_LAST = SOUND + 10, MORPH, NTYPES };   // SOUND on: Rosetta's sound engines (engine/core/macro_osc.h), one module each
+          SOUND, SOUND_LAST = SOUND + 10, MORPH, IN, FOLLOW, NTYPES };   // SOUND on: Rosetta's sound engines (engine/core/macro_osc.h), one module each
 const int kSound[] = {MacroOsc::Swarm, MacroOsc::Bend, MacroOsc::Arcade, MacroOsc::Endless, MacroOsc::KickStorm, MacroOsc::DustLoop, MacroOsc::Modem, MacroOsc::Rain, MacroOsc::ChordKey, MacroOsc::Reed, MacroOsc::Papel};
 const float kSoundGain[] = {2.0f, 1.6f, 1.9f, 1.9f, 1.9f, 1.3f, 1.9f, 4.0f, 2.0f, 2.7f, 2.2f};   // beside a saw of the Oscillator (tools/native-lab/grid_sounds_check.cpp)
 inline bool isSound(int t) { return t >= SOUND && t <= SOUND_LAST; }
@@ -85,7 +86,10 @@ const TDef kT[NTYPES] = {
     AL_SOUND("swarm", "Swarm", 30, 20), AL_SOUND("bend", "Bend", 40, 40), AL_SOUND("arcade", "Arcade", 55, 45), AL_SOUND("endless", "Endless", 70, 40),
     AL_SOUND("kick", "Kick storm", 20, 50), AL_SOUND("dust", "Dust loop", 60, 40), AL_SOUND("modem", "Modem", 40, 30), AL_SOUND("rain", "Rain", 40, 50),
     AL_SOUND("chord", "Chord key", 60, 0), AL_SOUND("reed", "Reed", 45, 40), AL_SOUND("papel", "Papel picado", 45, 30),
-    {"morph", "Type filter", 2, {0, 1}, {{"ty", 0, 100, 0}, {"cut", 40, 16000, 1200}, {"res", 0, 100, 30}, {"tmod", -100, 100, 50}, {"mod", 0, 100, 0}}}};
+    {"morph", "Type filter", 2, {0, 1}, {{"ty", 0, 100, 0}, {"cut", 40, 16000, 1200}, {"res", 0, 100, 30}, {"tmod", -100, 100, 50}, {"mod", 0, 100, 0}}},
+    // the two for the Grid as an effect (grid_fx.h): the track's sound, and how loud what comes in is
+    {"in", "Sound in", 0, {0, 0}, {{nullptr, 0, 0, 0}}},
+    {"follow", "Follower", 1, {0, 0}, {{"a", .001, .5, .005}, {"r", .01, 2, .15}, {"gain", .5, 8, 2}, {nullptr, 0, 0, 0}}}};
 #undef AL_SOUND
 int typeOf(const std::string& s) { for (int t = 0; t < NTYPES; t++) if (s == kT[t].name) return t; return -1; }
 int nParams(int t) { int n = 0; while (n < 5 && kT[t].p[n].k) n++; return n; }
@@ -184,6 +188,7 @@ protected:
                 if (mv) derive(m);
             }
             len = moving ? 1 : std::min(kRun, n - at);
+            inBase_ = at;
             double pm[kRun]; bool on[kRun] = {};
             for (int i = 0; i < len; i++) pm[i] = pitchMod(sr_);
             for (Bus& b : bus_) for (auto& x : b.x) std::fill(x, x + len * os_, 0.0);
@@ -197,7 +202,10 @@ protected:
         }
     }
 
-private:
+protected:
+    const float* inL_ = nullptr; const float* inR_ = nullptr;   // what Sound in reads, this call
+    int inBase_ = 0, at_ = 0;
+    double outScale_ = .4;   // an Output's volume: a synth voice keeps headroom, an effect passes 1 as 1
     static constexpr int kPoly = 16, kSlots = kPoly + 4, kFlush = 1024, kRun = 32;
     struct Mod {
         int t = -1, np = 0;
@@ -284,7 +292,7 @@ private:
                 const Mod& m = M_[j];
                 double xl = accL_[j], xr = accR_[j];
                 for (int s : m.sharedSrc) { xl += sh(s).oL; xr += sh(s).oR; }
-                const double lv = m.pv[0] * .4;
+                const double lv = m.pv[0] * outScale_;
                 oL += xl * lv; oR += xr * lv;
             }
             if (!any && std::fabs(oL) + std::fabs(oR) > 1e-7) quiet_ = 0;   // the tail still rings: keep going
@@ -362,7 +370,7 @@ private:
         // wide (stereo): Pan and Reverb make it, signal inputs pass it on
         for (int pass = 0; pass < nm + 1; pass++)
             for (int j = 0; j < nm; j++) {
-                bool w = M[j].t == PAN || M[j].t == VERB;
+                bool w = M[j].t == PAN || M[j].t == VERB || M[j].t == IN;
                 if (M[j].t >= 0) for (int b = 0; b < kT[M[j].t].nIn; b++) if (!kT[M[j].t].cvIn[b]) for (int s : M[j].src[b]) w = w || M[s].wide;
                 for (int s : M[j].sharedSrc) w = w || M[s].wide;
                 M[j].wide = w;
@@ -501,6 +509,7 @@ private:
     void runVoice(V& v, double pm, int at) {
         double *oL = v.oL.data(), *oR = v.oR.data();
         const int* s = src_.data();
+        at_ = at;
         for (const Op& op : ops_) {
             double a[2][2] = {{0, 0}, {0, 0}}, yl, yr;
             for (int b = 0; b < 2; b++) for (const int* e = s + op.n[b]; s != e; s++) { a[b][0] += oL[*s]; a[b][1] += oR[*s]; }
@@ -525,6 +534,7 @@ private:
             case FOLD: c[0] = 1 + P[0] / 100 * 6; c[1] = c[0] * dsp::kPi / 2; break;
             case DRIVE: c[0] = 1 + P[0] / 100 * 20; c[1] = std::tanh(c[0]); break;
             case CRUSH: c[0] = std::exp2(P[0]); break;
+            case FOLLOW: c[0] = 1 - std::exp(-1 / (std::max(.0005, P[0]) * sr)); c[1] = 1 - std::exp(-1 / (std::max(.0005, P[1]) * sr)); break;
             case ADSR: c[0] = 1 / std::max(1.0, P[0] * sr); c[1] = std::exp(-1 / ((P[1] / 3 + .001) * sr)); c[2] = std::exp(-1 / ((P[3] / 3 + .001) * sr)); break;
             case AD: c[0] = 1 / std::max(1.0, P[0] * sr); c[1] = std::exp(-1 / ((P[1] / 3 + .001) * sr)); break;
             default: break;
@@ -689,6 +699,15 @@ private:
                 s.sph += P[0] / sr;
                 yl = yr = s.hold; return;
             }
+            case IN: {   // the track's sound (the Grid as an effect; as an instrument: silence). The effect runs at the song's rate
+                if (inL_) { yl = inL_[inBase_ + at_]; yr = inR_[inBase_ + at_]; }
+                return;
+            }
+            case FOLLOW: {
+                const double x = .5 * (std::fabs(a[0][0]) + std::fabs(a[0][1]));
+                s.e += (x - s.e) * (x > s.e ? c[0] : c[1]); s.e = dsp::flush(s.e);
+                yl = yr = std::min(1.0, s.e * P[2]); return;
+            }
             case VCA: {
                 const double gn = m.src[1].empty() ? 1 : a[1][0];
                 yl = a[0][0] * gn; yr = a[0][1] * gn; return;
@@ -783,7 +802,27 @@ private:
     unsigned long age_ = 0;
 };
 
+class GridAsEffect : public Grid, public GridEffect {
+public:
+    void load(const JValue& p, double sampleRate) override {
+        outScale_ = 1;
+        setJson(p);
+        hq_ = -1;          // the song's rate: sample exact, nothing late
+        set("gain", 1);
+        prepare(sampleRate);
+        start(60, 1.0);    // the one voice, held for as long as the effect is there
+    }
+    void knob(const std::string& key, double v) override { set(key, v); }
+    void render(const float* L, const float* R, float* oL, float* oR, int n) override {
+        inL_ = L; inR_ = R;
+        renderSpan(oL, oR, n);
+        inL_ = inR_ = nullptr;
+    }
+};
+
 }  // namespace
+
+std::unique_ptr<GridEffect> makeGridEffect() { return std::make_unique<GridAsEffect>(); }
 
 REGISTER_AL_INSTRUMENT("grid", Grid);
 
