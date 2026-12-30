@@ -220,6 +220,7 @@ const std::vector<ArrTimeline::PhRow>& ArrTimeline::phRows() const {
 SkRect ArrTimeline::overlayArea() const {
   const SkRect a = area();
   if (!fS->fSong || fS->fSong->liveOn || fS->livePlay().anyHeld()) return a;
+  if (fS->phLook.countIn && fS->phFx.cinT >= 0) return a;  // the count-in's blocks
   const ph::Look& L = fS->phLook;
   const song::Song& S = *fS->fSong;
   // the veil over what has played, the loop's ghost, a jump's streak and the line under the pointer lie away from the playhead
@@ -256,7 +257,14 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
       ph::ghostLine(c, this, LinePos::snap(this, xOf(S->loopA)), 0, h, easeIn(1 - float((S->loopB - fS->fBeat) / 2)));
   }
   paintHeld(c, x);
-  if (px < ar.left() - 4 || px > ar.right() + 4) return;
+  // the count-in's blocks lie over the line, at the foot of what the floating panels leave free
+  const auto blocks = [&] {
+    if (live || !L.countIn || F.cinT < 0) return;
+    SkRect free = ar;
+    free.fBottom = std::max(ar.top(), ar.bottom() - fS->fFootH);
+    ph::countBlocks(c, x, free, F.cinBeats, F.cinAt);
+  };
+  if (px < ar.left() - 4 || px > ar.right() + 4) return blocks();
   const float a = ph::lineAlpha(L, n);
   const bool counting = L.countIn && F.cinT >= 0;
   ph::line(c, this, L, withAlpha(ph::lineColor(x.th, L, n), a), px, 0, h, counting);  // the chosen look (default a hairline)
@@ -300,6 +308,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
       hand().drawGrip(c, x, (int)i, (int)l, px, cy, ly, fS->laneHeight((int)i, (int)l));
     }
   }
+  blocks();
 }
 
 // ============================================================================================ the ruler
@@ -368,8 +377,7 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
     if (L.head == "flag") n.flag = fS->phFlagText(fS->fBeat);
     ph::head(c, x, L, n, R, px, W);
     if (live) return;
-    if (counting) ph::countIn(c, x, col, R, px, W, F.cinBeats, F.cinAt);
-    else if (fS->fPhHeld && L.readout) ph::readout(c, x, hc, R, px, W, fS->phReadText(fS->fBeat), fS->phOnBar(fS->fBeat));
+    if (!counting && fS->fPhHeld && L.readout) ph::readout(c, x, hc, R, px, W, fS->phReadText(fS->fBeat), fS->phOnBar(fS->fBeat));
     if (L.actions && F.act > 0.01f) ph::actions(c, x.th, actionsRect(), px, F.act, F.actHot);
   } else if (L.offscreen && !live) {  // out of sight: which way, how far; a click brings the view there
     bool left = false;
