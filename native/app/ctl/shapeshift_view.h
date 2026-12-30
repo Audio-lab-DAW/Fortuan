@@ -15,6 +15,7 @@ namespace fn::ctl {
 
 class Controllers;
 class Hub;
+class SongPads;
 struct PushControl;
 
 struct ShapeshiftCamera { float tilt = 0, turn = 0; };  // degrees: 0, 0 is straight from above
@@ -53,19 +54,40 @@ class ShapeshiftScene : public ui::View {
   bool fMoving = false;
 };
 
+// the song the pads play: a file is chosen or dropped here, its loudest bars become the loop, a click on its picture takes others
+class ShapeshiftSong : public ui::View {
+ public:
+  explicit ShapeshiftSong(Controllers& c);
+  std::string describe() const override { return "Song for pads"; }
+  void paint(SkCanvas* c, const ui::Ctx& x) override;
+  bool pointer(const PointerEvent& e, SkPoint p) override;
+  bool tick(double now) override;
+  void sync();
+
+ private:
+  SongPads& pads() const;
+  Controllers& fC;
+  ui::Button* fChoose = nullptr;
+  float fHot = -1;
+  int fWas = -1;
+};
+
 class ShapeshiftView : public ui::Box {
  public:
   explicit ShapeshiftView(Controllers& c);
   ~ShapeshiftView() override;
   std::string describe() const override { return "Shapeshift window"; }
   ShapeshiftScene* scene() const { return fScene; }
+  ShapeshiftSong* song() const { return fSong; }
 
  private:
   Controllers& fC;
   ShapeshiftScene* fScene = nullptr;
+  ShapeshiftSong* fSong = nullptr;
   bool fPractised = false, fShowed = false;  // what this window switched on goes off with it
 };
 
 ShapeshiftView* openShapeshift(Controllers& c);
+bool songDropped(Controllers& c, const std::string& path, SkPoint at);  // a sound file on the open window: true = taken
 
 }  // namespace fn::ctl

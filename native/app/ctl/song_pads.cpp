@@ -4,13 +4,17 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <utility>
 
 #include "clipfx/audio.h"
+#include "ctl/song_maker.h"
 #include "frame/json.h"
+#include "samples/library.h"
 
 namespace fn::ctl {
 namespace fs = std::filesystem;
@@ -91,7 +95,7 @@ std::vector<std::string> SongPads::songs() const {
   std::error_code ec;
   if (!fDir.empty())
     for (auto& e : fs::directory_iterator(fs::u8path(fDir), ec))
-      if (fs::exists(e.path() / "song.json", ec)) r.push_back(text(e.path()));
+      if (text(e.path().filename())[0] != '.' && fs::exists(e.path() / "song.json", ec)) r.push_back(text(e.path()));
   std::sort(r.begin(), r.end());
   return r;
 }
@@ -125,6 +129,59 @@ void SongPads::open(const std::string& folder) {
   });
 }
 
+SongPads::~SongPads() { fStopMake = true; }
+
+void SongPads::make(const std::string& file, double start) {
+  if (making()) return;
+  if (!split || fDir.empty()) { fErr = "Can't split songs here"; return; }
+  fErr.clear();
+  fStopMake = false;
+  fStep = (int)Step::Reading; fDone = 0;
+  const bool same = fSound && file == fSource.file;
+  fMake = std::async(std::launch::async, [this, file, start, dir = fDir, from = same ? fSource : Source{}, sound = same ? fSound : nullptr]() -> Made {
+    Made m;
+    m.from = from; m.sound = sound;
+    m.from.file = file;
+    if (!m.sound) {
+      smp::Pcm p;
+      if (!smp::decodeFile(file, p, 1200, &m.err)) { m.err = "This file can't be read"; return m; }
+      ai::Audio a;
+      a.sr = p.sr; a.ch = {std::move(p.L), std::move(p.R)};
+      if (a.ch[1].size() != a.ch[0].size()) a.ch[1] = a.ch[0];
+      m.sound = std::make_shared<const ai::Audio>(ai::resample(a, 44100));
+      m.from.name = text(fs::u8path(file).stem());
+      m.from.secs = m.sound->seconds();
+      const size_t n = m.sound->frames();
+      m.from.peaks.assign(600, 0);
+      for (size_t i = 0; i < n; ++i) { float& q = m.from.peaks[std::min<size_t>(599, i * 600 / n)]; q = std::max(q, std::max(std::fabs(m.sound->L()[i]), std::fabs(m.sound->R()[i]))); }
+    }
+    const std::string tmp = text(fs::u8path(dir) / fs::u8path(".making"));  // songs() sees it only with its name
+    SongCut cut{m.from.name, start};
+    SongGrid g;
+    const bool ok = makePadSong(*m.sound, cut, tmp, [this](const ai::Audio& in, std::vector<ai::Audio>& out, std::string& err) {
+      const bool r = split(in, out, [this](Step s, double d) { fStep = (int)s; fDone = (float)d; }, fStopMake, err);
+      fStep = (int)Step::Cutting; fDone = 0;
+      return r;
+    }, [this](double d) { if (d >= .65) fDone = (float)((d - .65) / .35); }, fStopMake, g, m.err);
+    std::error_code ec;
+    if (!ok) { fs::remove_all(fs::u8path(tmp), ec); if (m.err.empty()) m.err = "Song can't be used"; return m; }
+    m.from.from = g.first / 44100; m.from.bpm = g.bpm; m.from.to = m.from.from + g.bars * 240 / g.bpm;
+    // "Name 1-05": every place of a song is a loop of its own
+    std::string name;
+    for (char c : m.from.name) if ((unsigned char)c >= 32 && !std::strchr("/\\:*?\"<>|", c)) name += c;
+    while (!name.empty() && (name[0] == '.' || name[0] == ' ')) name.erase(0, 1);
+    if (name.empty()) name = "Song";
+    if (name.size() > 60) { name.resize(60); while (!name.empty() && ((unsigned char)name.back() & 0xC0) == 0x80) name.pop_back(); if (!name.empty() && (unsigned char)name.back() >= 0xC0) name.pop_back(); }
+    char at[16];
+    std::snprintf(at, sizeof at, " %d-%02d", (int)m.from.from / 60, (int)m.from.from % 60);
+    const fs::path to = fs::u8path(dir) / fs::u8path(name + at);
+    fs::remove_all(to, ec);
+    fs::rename(fs::u8path(tmp), to, ec);
+    if (ec) m.err = "Loop could not be saved"; else m.folder = text(to);
+    return m;
+  });
+}
+
 void SongPads::learned() {
   fKnown = {};
   const auto& l = fDeck->learned();
@@ -148,6 +205,18 @@ void SongPads::learned() {
 
 bool SongPads::tick() {
   bool news = false;
+  if (fMake.valid() && fMake.wait_for(std::chrono::seconds(0)) == std::future_status::ready && !loading()) {
+    Made m = fMake.get();
+    fStep = 0;
+    if (!m.err.empty()) { fErr = fStopMake ? "" : m.err; if (m.sound && fSource.file.empty()) fSource = m.from, fSound = m.sound; }
+    else {
+      fSource = std::move(m.from); fSound = std::move(m.sound);
+      open(m.folder);
+      const auto all = songs();
+      fAt = std::max(0, (int)(std::find(all.begin(), all.end(), m.folder) - all.begin()) % std::max(1, (int)all.size()));
+    }
+    news = true;
+  }
   if (fRead.valid() && fRead.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     auto [l, err] = fRead.get();
     fErr = err;

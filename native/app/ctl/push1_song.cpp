@@ -205,7 +205,7 @@ void Push1::wantSongPads(Want& w) {
 
   auto& L = w.line;
   if (!ready) {
-    L = {cells4({kSongPadsName, s.loading() ? "Reading" : "", "", ""}), "", s.loading() ? "" : "  " + (s.error().empty() ? "No song yet" : s.error()), "  User: back"};
+    L = {cells4({kSongPadsName, s.loading() ? "Reading" : "", "", ""}), "", s.loading() ? "" : s.making() ? "  Making the loop" : "  " + (s.error().empty() ? "No song yet" : s.error()), "  User: back"};
   } else {
     auto& d = s.deck();
     const int bars = std::max(1, (int)std::lround(loop->song.len / 4)), at = (int)std::floor(d.beat() / 4) % bars + 1;

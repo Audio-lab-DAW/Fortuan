@@ -19,6 +19,8 @@
 #include "core/sound_cards.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
+#include "ctl/shapeshift_view.h"
+#include "ctl/song_pads.h"
 #include "core/library.h"
 #include "core/parts_live.h"
 #include "core/live_setup.h"
@@ -1131,6 +1133,18 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   wireTraining();
   wireSinger();
+  // a song file for the pads (ctl/song_maker.h): split by the app's own four-part model, which it downloads once
+  fCtl->openFiles = [this](std::function<void(std::vector<std::string>)> f) { fHost.openFileDialog(std::move(f)); };
+  fCtl->hub().songPads().split = [A = fAi.get()](const ai::Audio& in, std::vector<ai::Audio>& out, const std::function<void(ctl::SongPads::Step, double)>& say, const std::atomic<bool>& stop, std::string& err) {
+    ai::SplitWant w;
+    w.key = "n4";
+    ai::SplitResult r;
+    if (!A->splitter.split(w, in, r, [&](const ai::SplitProgress& p) {
+          say(p.phase == "run" ? ctl::SongPads::Step::Splitting : ctl::SongPads::Step::Loading, p.frac);
+        }, stop, err)) return false;
+    out = std::move(r.stems);
+    return true;
+  };
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
   fSet = std::make_unique<SetList>(*this);  // before the Live commands: some are about it
   cmds::installLiveCommands(*this);     // Live with parts, behind core/parts_live.h
@@ -2384,6 +2398,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const std::string& p : paths) fAi->trainer.add(p);
     return;
   }
+  if (paths.size() == 1 && fCtl && ctl::songDropped(*fCtl, paths[0], SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) return;  // on the player's window: a song for the pads
   if (paths.size() == 1 && fVideo && video::isVideoFile(paths[0]) && fArr && !fArr->hidden() && fArr->song() && !none) { fVideo->dropped(paths[0]); return; }
   if (setListTakes(*this, paths, x / fUi.zoom(), y / fUi.zoom())) return;
   if (paths.size() == 1 && frame::onThemePage(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom())) && fFrame->themePicture(paths[0])) return;

@@ -144,6 +144,7 @@ add_library(fn_core STATIC
   song/devices_edit.cpp song/fx_groups.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/pad_slide.cpp song/plugs.cpp song/standby.cpp song/finished.cpp devices/song_link.cpp devices/note_lengths.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/dock_groups.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   devices/family.cpp devices/drag.cpp devices/quick_add.cpp devices/sketch_picker.cpp  # task W2-A
   ctl/ump.cpp  # MIDI 2.0
+  ctl/song_maker.cpp  # a song file cut into a loop for the pads
   ctl/direct.cpp  # what is played, straight to the engine
   ../perform/shapes.cpp ../perform/links.cpp ../perform/stage.cpp ../perform/deck.cpp ../perform/macros.cpp  # Push live performer: shapes on the pads, which pad is which sound
   keyboard/quick_keys.cpp  # and the computer's keys
@@ -450,6 +451,8 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_perform_test PRIVATE fn_core)
   add_executable(fortuan_native_macros_test tests/macros_test.cpp)  # the effects on the Push's dials
   target_link_libraries(fortuan_native_macros_test PRIVATE fn_core)
+  add_executable(fortuan_native_song_maker_test tests/song_maker_test.cpp)  # a song file to a loop for the pads
+  target_link_libraries(fortuan_native_song_maker_test PRIVATE fn_core)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
   target_link_libraries(fortuan_native_frame_test PRIVATE fn_core)
   add_executable(fortuan_native_video_frames_test tests/video_frames_test.cpp)  # real films, made with ffmpeg
