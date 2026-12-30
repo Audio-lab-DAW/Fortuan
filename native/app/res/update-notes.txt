@@ -1,3 +1,4 @@
+v1.872 [better Look] Buttons at the right end say what they are. Browser, Mixer, Lufs, Qwerty and Capture in one gray, blue while open.
 v1.872 [better Look] CPU shows its last half minute. A small wave with the number under it, and two arrows show notes coming in and going out.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.

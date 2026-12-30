@@ -538,6 +538,28 @@ int main(int argc, char** argv) {
   A->cpuMeter()->read = [] { return 37.0; };
   A->cpuMeter()->set(37);
   bar("bar-cpu");
+  {  // the five at the right end: one gray, one height, their words on one line (Ilja's pick, 30 Dec 2026)
+    auto* K = A->pianoButton();
+    auto* five = view("transport.loudness");
+    float top = -1, foot = -1;
+    bool same = true;
+    for (ui::View* v : {view("top.samples"), (ui::View*)M, five, (ui::View*)K, (ui::View*)C}) {
+      auto* b = static_cast<ui::WebButton*>(v);
+      const SkRect q = b->winRect();
+      if (top < 0) { top = q.top(); foot = q.bottom(); }
+      same &= b->captioned && b->worded() && std::fabs(q.top() - top) < 0.01f && std::fabs(q.bottom() - foot) < 0.01f;
+    }
+    check(same && std::fabs(foot - top - (ui::kBarTall - 2)) < 0.01f, "Browser, Mixer, Lufs, keyboard and Capture carry their word and are equally high (" + std::to_string(foot - top) + ")");
+    bar("bar-words");
+    const float wide = K->winRect().width();
+    A->keysNamed(false);
+    r.frames(3);
+    check(K->label()->text() == "Keyboard" && !K->qwerty() && K->winRect().width() == wide, "with the piano's keys it says Keyboard, and stays as wide");
+    bar("bar-words-piano");
+    A->keysNamed(true);
+    r.frames(3);
+    check(K->label()->text() == "Qwerty", "with the computer's own keys it says Qwerty");
+  }
   {  // the CPU's last seconds as a wave, and the MIDI arrows (Ilja's picks, 30 Dec 2026)
     auto* cpu = A->cpuMeter();
     int n = 0;

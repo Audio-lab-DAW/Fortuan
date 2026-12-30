@@ -54,7 +54,7 @@ std::string noteName(int n) {
 }  // namespace
 
 BarExtra::BarExtra(ArrangeScreen* s, const ExtraKind& k) : fS(s), fKind(k) {
-  height(28);
+  height(kBarTall);
   const std::string id = k.id;
   if (id == "gap") minWidth(4).grow(); else width(k.width);
   if (id == "tap" || id == "nav" || id == "clip") cursor = Cursor::Point;
@@ -132,7 +132,7 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
   };
   if (id == "tap" || id == "nav") {
     for (int i = 0; i < (id == "nav" ? 2 : 1); ++i) {
-      const SkRect r = id == "nav" ? SkRect::MakeXYWH(i * 26.f, 1, 24, 26) : b.makeInset(0, 1);
+      const SkRect r = id == "nav" ? SkRect::MakeXYWH(i * 26.f, 3, 24, 26) : b.makeInset(0, 1);
       c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(6), ctlCorner(6)), fillP(fOver == (id == "nav" ? (i ? 1 : -1) : 1) ? own(0xff3a3d46, mix(th.strip, SK_ColorWHITE, 0.94f)) : own(0xff2b2d34, th.strip)));
       if (id == "tap") { { const SkFont lf = labelFont(x.text, "Tap", 11); utf8::draw(c, "Tap", r.centerX() - utf8::width(lf, "Tap") / 2, cy + 4, lf, fillP(own(0xffdcdee6, th.ink))); } continue; }
       SkPath p;

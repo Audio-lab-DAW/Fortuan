@@ -8,6 +8,7 @@
 // Look only: every control runs what the native app already does. Drawing rules (docs/perf/cpu-rules.md): no timers.
 #pragma once
 #include <array>
+#include <cmath>
 #include <functional>
 #include <string>
 #include <vector>
@@ -44,6 +45,11 @@ struct BarLook {
 };
 bool drawWorn(SkCanvas* c, const BarLook& l, const SkRect& box, SkColor ink);  // false = there is none: the button draws its own
 
+// The transport bar's parts are all this high, and every word under a sign stands on one line: capitals exactly 6 points high and
+// whole points from the edge, so that no letter is blurred (Ilja's picks, 30 Dec 2026)
+constexpr float kBarTall = 32, kWordSize = 8.25f, kWordCap = 6;
+inline float wordLine(const SkRect& b) { return std::round(b.centerY()) + kBarTall / 2 - 3; }  // the word's foot in a part whose middle is the bar's
+
 class WebButton : public Button {
  public:
   enum Style { Seg, Lcd, Plain, Tab };
@@ -61,6 +67,9 @@ class WebButton : public Button {
   // The words (Settings > Look > Words on the bar). Off, as it comes (Ilja, 28 Dec 2026: "no words"): the picture alone, larger, in the
   // middle. A name the user gave stays in sight.
   static bool words;
+  // The five buttons at the right end (Ilja's pick, 30 Dec 2026): always with their word, in one gray; open = the whole face is blue
+  bool captioned = false, wordLeft = false;  // wordLeft: a word that changes begins at the same place
+  bool worded() const { return (words || named || captioned) && bounds().height() >= 24; }  // the top row has no room for words
   bool named = false;
   float signTall = 17;            // the picture's height without words
   SkColor tinyInk = 0xffa3a7b3;
@@ -101,6 +110,10 @@ class WebButton : public Button {
   const Icon* fIcon;
 };
 
+// the face and the word of the five buttons at the right end of the transport bar; b = the whole face
+void openFace(SkCanvas* c, const Theme& th, const SkRect& b, bool on, bool hot, bool down);
+SkColor wordInk(const Ctx& x);
+
 // the page's .cb button group: one rounded face, the buttons side by side with hairlines between
 class WebGroup : public View {
  public:
@@ -140,7 +153,7 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius = 9);
 // loop start / end read-out (bars. beats. sixteenths. ticks)
 class LocatorLcd : public View {
  public:
-  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { height(28); cursor = Cursor::SizeV; card = 9; themeChanged(); }
+  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { height(kBarTall); cursor = Cursor::SizeV; card = 9; themeChanged(); }
   void themeChanged() override { width(flatLook() ? kFlatW : kW); }
   static constexpr float kW = 124, kFlatW = 69;  // the flat look has no box around it
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -170,7 +183,7 @@ class TempoLcd : public NumberField {
   // the whole number large, always three decimals behind it, smaller and fainter, and every digit in a place of its own,
   // so nothing moves whatever the tempo is. A drag on the whole number moves whole BPM and leaves the decimals alone, a
   // drag on the decimals moves hundredths; Shift makes either ten times finer.
-  TempoLcd() : NumberField(120, 20, 999, "BPM", kDecimals) { screen = true; width(92); height(28); step = 1; }
+  TempoLcd() : NumberField(120, 20, 999, "BPM", kDecimals) { screen = true; width(92); height(kBarTall); step = 1; }
   static constexpr int kDecimals = 3;
   bool boxed = false;  // it stands in a box that draws the screen (with the metronome beside it)
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -206,7 +219,7 @@ std::string clockText(double seconds, const std::string& format);
 // width). The tick strip at the foot scrolls with the playhead.
 class ArrClock : public View {
  public:
-  static constexpr float kW = 138, kTall = 28;
+  static constexpr float kW = 138, kTall = kBarTall;
   ArrClock();
   BarLook worn;  // the sign before the time
   std::function<void()> onBar;  // a click on the BAR box
@@ -242,7 +255,7 @@ class ArrClock : public View {
 class CpuMeter : public Button {
  public:
   static constexpr float kW = 62;
-  CpuMeter() : Button("") { width(kW); height(28); fLabel->setHidden(true); }
+  CpuMeter() : Button("") { width(kW); height(kBarTall); fLabel->setHidden(true); }
   void set(double pct) { int v = (int)std::lround(pct); if (v != fV) { fV = v; invalidate(); } }
   int value() const { return fV; }  // -1 = nothing to measure
   static constexpr int kPast = 27;  // readings in its wave, one a second, two points apart
@@ -270,7 +283,7 @@ class CpuMeter : public Button {
 class MidiLights : public Button {
  public:
   static constexpr float kW = 40, kLit = 0.14f;  // seconds a light stays on after the last message
-  MidiLights() : Button("") { width(kW); height(28); fLabel->setHidden(true); menuMark = false; }
+  MidiLights() : Button("") { width(kW); height(kBarTall); fLabel->setHidden(true); menuMark = false; }
   void light(bool out);
   bool lit(bool out) const { return fOn[out]; }
   void wake(double now) override;
@@ -287,7 +300,7 @@ class MidiLights : public Button {
 class LinkSign : public Button {
  public:
   static constexpr float kW = 38;
-  LinkSign() : Button("") { width(kW); height(28); fLabel->setHidden(true); menuMark = false; }
+  LinkSign() : Button("") { width(kW); height(kBarTall); fLabel->setHidden(true); menuMark = false; }
   void show(int others, bool waits);
   int others() const { return fOthers; }
   bool waits() const { return fWaits; }

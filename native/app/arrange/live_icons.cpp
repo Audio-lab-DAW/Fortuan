@@ -349,12 +349,33 @@ void KeysButton::hold(uint32_t keys) {
   if (fShown != was) invalidate();
 }
 
+void KeysButton::setQwerty(bool on) {
+  if (on == fQwerty) return;
+  fQwerty = on;
+  setText(on ? "Qwerty" : "Keyboard");
+  invalidate();
+}
+
 // three solid white keys, the two black ones are the gaps between them (Ilja's pick, 28 Dec 2026)
 void KeysButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const {
-  Field f(c, r, 24, 0);
   static const char* const white[3] = {"M1 1h4.200v13h2.300v9H2.200A1.200 1.200 0 0 1 1 21.800z", "M10.300 1h3.400v13h1.800v9h-7v-9h1.800z", "M18.800 1H23v20.800a1.200 1.200 0 0 1-1.200 1.200h-5.300v-9h2.300z"};
   const bool on = onFn ? onFn() : fOn;
   const SkColor down = x.th.flat ? (on ? x.th.ink : x.th.accent) : pageC(0xff4cc9f0);
+  if (fQwerty) {  // a computer keyboard: whole points, so that every key is sharp
+    const float x0 = std::round(r.centerX()) - 12, y0 = std::round(r.centerY()) - 7;
+    SkPaint edge = fillP(ink);
+    edge.setAntiAlias(true);
+    edge.setStyle(SkPaint::kStroke_Style);
+    edge.setStrokeWidth(1);
+    c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x0 + 0.5f, y0 + 0.5f, 22, 13), 1.5f, 1.5f), edge);
+    for (int row = 0; row < 2; ++row)
+      for (int i = 0; i < 6; ++i) c->drawRect(SkRect::MakeXYWH(x0 + 3 + 3 * i, y0 + 3 + 3 * row, 2, 2), fillP(row == 1 && i < 5 && ((fShown >> i) & 1) ? down : ink));
+    c->drawRect(SkRect::MakeXYWH(x0 + 3, y0 + 9, 2, 2), fillP(ink));
+    c->drawRect(SkRect::MakeXYWH(x0 + 6, y0 + 9, 11, 2), fillP(ink));
+    c->drawRect(SkRect::MakeXYWH(x0 + 18, y0 + 9, 2, 2), fillP(ink));
+    return;
+  }
+  Field f(c, r, 24, 0);
   for (int i = 0; i < 3; ++i) c->drawPath(svg(white[i]), fillP((fShown >> i) & 1 ? down : ink));
   for (int i = 0; i < 2; ++i) if ((fShown >> (3 + i)) & 1) c->drawRect(SkRect::MakeXYWH(i ? 14.9f : 6.4f, 1, 2.7f, 11.8f), fillP(down));
 }

@@ -923,7 +923,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   window (`wantRoom()`). As they come, from the left: Browser, Mixer with its loudness | Keys with its arrow, Capture; centre:
   the transport | Automation with its arrow | metronome, tempo, clock | loop start, loop end; right: the assistant, Low latency
   (hidden until brought in), CPU; Live at the far right. `|` = a thin line, drawn between two groups (`BottomBar::groups`,
-  `lines()`). Parts are 28 high, corner 2. No words under the signs unless Settings > Look > Words on transport bar
+  `lines()`). Parts are 32 high (`kBarTall`), corner 2. Browser, Mixer, Lufs, keyboard and Capture are `captioned`: one gray, their word always under the picture on `wordLine()`, blue while open (Ilja, 30 Dec 2026). No words under the signs unless Settings > Look > Words on transport bar
   (`look.barWords`). The Settings cartouche is not here: it stands at the top left, before the song tabs.
   The glass is one pane (`FloatHolder::Panel::rim = 0`: no white hairline, the
   pane only gets darker at its very edge and has the soft shadow).

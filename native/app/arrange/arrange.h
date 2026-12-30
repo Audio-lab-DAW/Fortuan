@@ -532,6 +532,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void partsMenu(LocatorLcd* l, SkPoint at);
   void shrinkBar(bool on);                                // Settings > Layout > Shrink the transport bar
   void shelfTab(bool on);                                 // Settings > Layout > Bar's hover row
+  void keysNamed(bool qwerty);  // the keyboard button says and shows what the computer's keys are now
   void barWords(bool on);                                 // Settings > Look > Words on transport bar
   void barIslands(bool on);                               // Settings > Layout > Bar as three islands
   void midiSeen(int note);                                // a note came in from a keyboard or controller
