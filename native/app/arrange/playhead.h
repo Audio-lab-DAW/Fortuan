@@ -24,7 +24,7 @@ struct Look {
   bool recLook = true;     // red while recording, a red strip in the ruler over what is recorded
   bool loopLook = true;    // the marker in the loop's colour inside the loop, a ghost at the loop's start before the jump back
   bool startMark = true;   // a small mark where Play starts from
-  bool countIn = true;     // the count-in's beats over the marker
+  bool countIn = true;     // the count-in's blocks along the foot of the tracks
   bool offscreen = true;   // a pointer at the ruler's edge when the playhead is out of sight
   bool readout = true;     // bar and time over the marker while it is dragged
   bool skim = true;        // a faint line under the pointer in the ruler: where a click would put the playhead
@@ -81,8 +81,8 @@ void recStrip(SkCanvas* c, const Rows& r, float x0, float x1);
 void ghostLine(SkCanvas* c, const View* v, float px, float top, float bottom, float amount);
 // bar and time while dragging; onBar = it stands on a bar line
 void readout(SkCanvas* c, const Ctx& x, SkColor col, const Rows& r, float px, float viewW, const std::string& text, bool onBar);
-// the count-in: `beats` dots, the first `at + 1` lit
-void countIn(SkCanvas* c, const Ctx& x, SkColor col, const Rows& r, float px, float viewW, int beats, int at);
+// the count-in (Ilja's pick, 30 Dec 2026): one numbered block a beat along the foot of `area`; `at` = the beat that sounds, -1 = none yet
+void countBlocks(SkCanvas* c, const Ctx& x, const SkRect& area, int beats, int at);
 // the pointer at the ruler's edge: its place (for the click) and its drawing
 SkRect offRect(const Ctx& x, const Rows& r, bool left, float viewW, const std::string& text);
 void offPointer(SkCanvas* c, const Ctx& x, SkColor col, const SkRect& at, bool left, const std::string& text, bool hot);
