@@ -358,6 +358,12 @@ std::vector<SettingTab> build() {
     T("arrange.phSkim", "Faint line under pointer", true, "In the ruler: where a click would put the playhead", "playhead skimmer hover"),
     T("arrange.phActions", "Quick actions on marker", true, "Rest on the marker: split, new song part, loop start and end. Right-click the playhead for their names", "playhead split loop menu"),
     T("arrange.phStreak", "Streak after a jump", true, "A short streak from the old place to the new one", "playhead jump locate"),
+    H("Transport bar"),
+    C("arrange.loopShows", "Loop shows", "song", {"song|Whole song, loop lit in it", "boxes|One box per end"}, "Right-click loop box changes it too", "transport bar locator start end song part"),
+    C("arrange.barShows", "Bar counter shows", "part", {"all|Bar, beat, sixteenth, ticks", "beat|Bar and beat", "part|Bar, beat and song part", "lights|Bar and beat lights", "inpart|Bar inside song part"}, "Right-click bar counter changes it too", "transport bar position section"),
+    C("arrange.timeShows", "Time shows", "song", {"played|Time played", "left|Time left", "both|Played and left", "next|Next song part", "song|Place in song"}, "Right-click time changes it too", "transport bar clock remaining section"),
+    C("arrange.tempoShows", "Tempo box shows", "lights", {"number|Tempo", "lights|Tempo and beat lights"}, "Right-click tempo changes it too", "transport bar bpm beat"),
+    C("arrange.loudShows", "LUFS shows", "target", {"number|Number", "target|Number and target", "history|Number and last seconds"}, "Right-click LUFS changes it too", "transport bar loudness target"),
     H("Time clock"),
     C("arrange.clock", "Time clock shows", "hms", {"hms|Hours, minutes, seconds.milliseconds", "ms|Minutes and seconds.milliseconds", "tc|Timecode, 30 frames a second"}, "Right-click clock changes it too", "timecode smpte"),
   }});

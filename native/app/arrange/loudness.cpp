@@ -127,7 +127,7 @@ void LoudModel::reset() {
 
 std::string LoudModel::look() const {
   char t[96];
-  std::snprintf(t, sizeof t, "%s %d", loudNumber(S).c_str(), (int)std::lround(std::clamp((S - target().lufs + 18) / 24, 0.f, 1.f) * 72));
+  std::snprintf(t, sizeof t, "%s %d %d", loudNumber(S).c_str(), (int)std::lround(std::clamp((S - target().lufs + 18) / 24, 0.f, 1.f) * 72), history ? fHead / 2 : 0);
   return t;
 }
 
@@ -252,12 +252,15 @@ void LoudButton::paint(SkCanvas* c, const Ctx& x) {
   else if (on || hot) c->drawRRect(SkRRect::MakeRectXY(b, ctlCorner(4), ctlCorner(4)), fillP(on ? mix(x.th.accent, shaded(x.th.well), 0.24f) : mix(shaded(x.th.well), SK_ColorWHITE, 0.94f)));
   SkPaint p = fillP(!sounds ? (flat ? x.th.dis : pageC(0xff5d6270)) : fM.S > fM.target().lufs + 1 ? kAmber : kGreen);
   p.setAntiAlias(true);
-  c->drawCircle(b.left() + 6.5f, b.top() + 12, 2.2f, p);
+  if (fShows == Shows::History) paintMore(c, x, b, sounds, p.getColor());
+  const float up = fShows == Shows::Target ? 3 : 0;
+  c->drawCircle(b.left() + 6.5f, b.top() + 12 - up, 2.2f, p);
   const SkFont num = x.text.inter(600, 11.5f), unit = x.text.inter(600, 5.5f);
   const std::string t = loudNumber(fM.S);
   const SkColor ink = flat ? x.th.ink : SK_ColorWHITE;
-  utf8::draw(c, t, b.right() - 5 - utf8::width(num, t), b.top() + 16, num, fillP(sounds || hot ? ink : withAlpha(ink, 0.6f)));
-  utf8::draw(c, "LUFS", b.right() - 5 - utf8::width(unit, "LUFS"), b.top() + 23.3f, unit, fillP(flat ? x.th.lab : pageC(0xff8a8f9c)));
+  utf8::draw(c, t, b.right() - 5 - utf8::width(num, t), b.top() + 16 - up, num, fillP(sounds || hot ? ink : withAlpha(ink, 0.6f)));
+  utf8::draw(c, "LUFS", b.right() - 5 - utf8::width(unit, "LUFS"), b.top() + 23.3f - up, unit, fillP(flat ? x.th.lab : pageC(0xff8a8f9c)));
+  if (fShows == Shows::Target) paintMore(c, x, b, sounds, p.getColor());
 }
 
 // ============================================================================================ the window

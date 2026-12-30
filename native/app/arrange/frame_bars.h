@@ -140,12 +140,17 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius = 9);
 class LocatorLcd : public View {
  public:
   LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { height(28); cursor = Cursor::SizeV; card = 9; themeChanged(); }
-  void themeChanged() override { width(flatLook() ? kFlatW : kW); }
-  static constexpr float kW = 124, kFlatW = 69;  // the flat look has no box around it
+  void themeChanged() override { width(fBoth ? kBothW : flatLook() ? kFlatW : kW); }
+  static constexpr float kW = 124, kBothW = 196, kFlatW = 69;  // the flat look has no box around it
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
   bool holdsPointer() const override { return true; }
-  std::string describe() const override { return fEnd ? "loop end" : "loop start"; }
+  std::string describe() const override { return fBoth ? "loop in the song" : fEnd ? "loop end" : "loop start"; }
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;
+  // one box with the whole song, the loop lit in it (Ilja's picks LP 3 and LE 2, 30 Dec 2026); the right locator is put away
+  void setBoth(bool on);
+  bool both() const { return fBoth; }
+  SkPoint flagAt(bool end) const;  // the middle of an end's flag, local points
   double beat() const;
   const song::Section* part() const;  // the part of the song (section) it lies in, null = none
   std::function<void(SkPoint)> onMenu;  // right-click
@@ -155,6 +160,15 @@ class LocatorLcd : public View {
 
  private:
   void paintFlat(SkCanvas* c, const Ctx& x);
+  void paintBoth(SkCanvas* c, const Ctx& x);
+  bool pointerBoth(const PointerEvent& e, SkPoint p);
+  int hitBoth(SkPoint p) const;  // 1 / 2 = its start / end, 3 = the lit piece, 0 = beside it
+  SkRect songRect() const;
+  double span() const;
+  bool fBoth = false, fMoved = false;
+  int fHot = 0, fGrab = 0;
+  double fA0 = 0, fZ0 = 0, fEnd0 = 0;
+  SkPoint fDown{0, 0};
   ArrangeScreen* fS;
   bool fEnd;
   float fY0 = 0;
@@ -182,11 +196,19 @@ class TempoLcd : public NumberField {
   std::string hintAt(SkPoint) const override;
   std::function<void()> onGrab, onDrop;  // a drag starts and ends (one undo step)
   bool dragging() const;                 // the number is held: nothing else may write into it
+  // four lights walk along with the beat under the number (Ilja's pick VE 2, 30 Dec 2026); the ruler takes their place
+  void setLights(bool on);
+  bool lights() const { return fLights; }
+  void beatAt(int beat, int of);  // the beat of the bar at the playhead
   float pointX() const { return fPointX; }  // where the decimals start, from the box's left edge
   static constexpr float kStepW = 15;
   int hot = 0;  // -1 / 1: the pointer is over − / +
 
  private:
+  SkRect lightsRect() const;
+  void paintLights(SkCanvas* c, const Ctx& x, float alpha) const;
+  bool fLights = false;
+  int fBeat = 0, fOf = 4;
   double fShown = -1;   // the tempo the ruler shows; -1 = the tempo itself
   double fTickAt = -1;  // the last step's time
   double fDrawn = -1;   // where the ruler stood in the last picture
@@ -223,8 +245,32 @@ class ArrClock : public View {
   const std::string& format() const { return fFormat; }
   const std::string& timeText() const { return fTime; }
   const std::string& barText() const { return fBars; }
+  // ---- versions (bar_versions.cpp), from Settings > Arrange > Bar read-outs or the right-click menu
+  enum class Bar { All, Beat, Part, Lights, InPart };
+  enum class Time { Played, Left, Both, Next, Song };
+  static Bar barOf(const std::string& id);
+  static Time timeOf(const std::string& id);
+  void setShows(const std::string& bar, const std::string& time);
+  struct Piece { float a = 0, b = 0; SkColor col = 0; bool operator==(const Piece&) const = default; };  // a part of the song, 0..1 of it
+  struct Said {  // what the version shows now
+    std::string bar, name, of, played, left, next, in2;
+    SkColor col = 0, nextCol = 0;
+    int beat = 0, beats = 4, in = 0, place = 0;
+    std::vector<Piece> pieces;
+    bool operator==(const Said&) const = default;
+  };
+  Time timeShows() const { return fTimeAs; }
+  const Said& said() const { return fSaid; }
+  std::function<void(int beat, int of)> onBeat;  // the beat of the bar at the playhead
 
  private:
+  static constexpr float kFrom = 36;  // where the numbers begin when they do not end at the right
+  bool reckon(double beat, const song::Song* S);
+  void paintBar(SkCanvas* c, const Ctx& x) const;
+  void paintTime(SkCanvas* c, const Ctx& x) const;
+  Bar fBar = Bar::All;
+  Time fTimeAs = Time::Played;
+  Said fSaid;
   std::string fBars, fTime, fFormat = "hms";
   int fSix = 0, fCells = 16, fPer = 4;  // sixteenths in the bar, and in one of its beats
   // the tick strip (10 points a beat, a long tick every bar) scrolls with the playhead: it rolls by how far it moved, at most 3 points a frame (bigger steps would look like jitter or like running backwards)

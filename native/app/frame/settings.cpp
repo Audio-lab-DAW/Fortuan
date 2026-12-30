@@ -225,6 +225,7 @@ class RowView : public View {
         fSlider = ctl->add<Slider>(r.id == "look.zoom" ? 230.f : 150.f);  // the size of everything: a long bar, easy to set
         fSlider->setLook(Slider::Text);
         fSlider->quiet = true;
+        if (r.id == "comfort.nightLevel") fSlider->ramp = {0xffe9edf5, 0xffe8a850, 0xff5a2f18};  // colour: day, evening, night (Ilja's pick NS 2, 30 Dec 2026)
         // where a column is short of room the bar gives way, not the name: the name stays on one line and the bar still
         // begins in the column of the controls
         fSlider->shrink(1);

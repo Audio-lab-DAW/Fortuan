@@ -821,6 +821,7 @@ int LocatorLcd::look = LocatorLcd::Dot;
 // A quiet read-out (Ilja, 23 Dec): the box stays the dark screen of the other read-outs. The part of the song shows as its
 // name in grey with one small mark in its colour; nothing else takes the colour.
 void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
+  if (fBoth) return paintBoth(c, x);
   if (x.th.flat) { paintFlat(c, x); return; }
   SkRect b = bounds();
   drawLcd(c, b);
@@ -906,6 +907,7 @@ bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
     if (e.kind == PointerEvent::Up && onMenu && bounds().contains(p.x(), p.y())) onMenu({winRect().left() + p.x(), winRect().top() + p.y()});
     return true;
   }
+  if (fBoth) return pointerBoth(e, p);
   if (e.kind == PointerEvent::Down) {
     fY0 = p.y();
     const LoopSpan L = loopSpan(fS, 0, 1);
@@ -974,12 +976,13 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   const SkFont f = x.text.inter(flat ? 600 : 700, size), d = x.text.inter(flat ? 500 : 600, size * 0.77f);
   const SkFont u = x.text.inter(flat ? 400 : 600, flat ? 7.5f - open : 6.5f);
   const float cell = utf8::digitCell(f), room = cell * 3, dw = utf8::digitsWidth(d, dec), uw = utf8::width(u, "BPM");
-  const float x0 = b.centerX() - (room + dw + 2.5f + uw) / 2, base = b.centerY() + 4.6f - 4 * open;
+  const float x0 = b.centerX() - (room + dw + 2.5f + uw) / 2, base = b.centerY() + 4.6f - (fLights ? 3 + open : 4 * open);
   fPointX = x0 + room;
   utf8::drawDigits(c, whole, fPointX - cell * whole.size(), base, f, fillP(ink));
   const bool fine = fHeld ? fHeld == Decimals : hovered() && fOver == Decimals;  // clearer while the pointer is on them or turns them
   utf8::drawDigits(c, dec, fPointX, base, d, fillP(withAlpha(ink, fine ? 0.95f : 0.6f)));
   utf8::draw(c, "BPM", fPointX + dw + 2.5f, base, u, fillP(flat ? quiet : withAlpha(quiet, 0.8f)));
+  if (fLights && open < 0.99f) paintLights(c, x, 1 - open);
   if (open <= 0.01f) return;
   // the ruler under the number (Ilja's pick T3, 22 Dec 2026): one tick a BPM, a taller one every five; it scrolls as
   // the tempo changes and the mark in the middle is the tempo. It reaches from the − to the + and fades only in its last
@@ -1128,7 +1131,13 @@ void ArrClock::set(double beat, const song::Song* S) {
     cells = std::max(1, (int)std::lround(p.len * 4));
     per = std::max(1, 16 / p.sig->d);
   }
-  if (fBars != a || fTime != t || six != fSix || cells != fCells || per != fPer) { fBars = a; fTime = t; fSix = six; fCells = cells; fPer = per; invalidate(); }
+  // a version that leaves the ticks away is drawn anew only when something it shows is new
+  const bool plain = fBar == Bar::All && fTimeAs == Time::Played, said = reckon(beat, S);
+  const bool bars = fBar == Bar::All && fBars != a, time = fTimeAs == Time::Played && fTime != t;
+  const bool first = fBars.empty() || cells != fCells || per != fPer;
+  fBars = a; fTime = t; fSix = six; fCells = cells; fPer = per;
+  if (first || bars || time || (said && !plain)) invalidate();
+  if (onBeat) onBeat(fSaid.beat, fSaid.beats);
   const double tg = beat * 10;
   const float span = stripSpan();  // one bar on the strips
   if (!flat) {  // other time signatures: straight to the place in the bar
@@ -1161,9 +1170,12 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   drawLcd(c, bounds());
   const SkFont lab = x.text.inter(flat ? 600 : 700, 7.5f), num = x.text.inter(600, 13), tf = x.text.inter(600, 9.5f);
   utf8::draw(c, "BAR", 7, 10.3f, lab, fillP(amber));
-  if (!drawWorn(c, worn, SkRect::MakeXYWH(6, 12.5f, 20, 11), ink)) drawTimeSign(c, x, {{12.5f, 18.3f}, {14.1f, 18.3f}, 2.9f, 7.5f}, fOrbit.at(fNow), turn, amber, ink);
-  utf8::drawDigits(c, fBars, kW - 8 - utf8::digitsWidth(num, fBars), 11.5f, num, fillP(ink));
-  utf8::drawDigits(c, fTime, kW - 8 - utf8::digitsWidth(tf, fTime), 21.3f, tf, fillP(flat ? x.th.lab : pageC(0xffa9bdd6)));
+  if (fTimeAs != Time::Played && fTimeAs != Time::Both && fTimeAs != Time::Song) {}  // it has a sign of its own
+  else if (!drawWorn(c, worn, SkRect::MakeXYWH(6, 12.5f, 20, 11), ink)) drawTimeSign(c, x, {{12.5f, 18.3f}, {14.1f, 18.3f}, 2.9f, 7.5f}, fOrbit.at(fNow), turn, amber, ink);
+  if (fBar == Bar::All) utf8::drawDigits(c, fBars, kW - 8 - utf8::digitsWidth(num, fBars), 11.5f, num, fillP(ink));
+  else paintBar(c, x);
+  if (fTimeAs != Time::Played) paintTime(c, x);
+  else utf8::drawDigits(c, fTime, fBar == Bar::All ? kW - 8 - utf8::digitsWidth(tf, fTime) : kFrom, 21.3f, tf, fillP(flat ? x.th.lab : pageC(0xffa9bdd6)));
   // the scrolling tick strip at the foot (a long tick = a bar, a short one = a beat)
   const SkRect r = strip();
   SkAutoCanvasRestore ar(c, true);
@@ -1864,18 +1876,22 @@ void ArrangeScreen::buildBottom() {
       if (!k.empty()) { MenuItem l; l.label = "-"; m.push_back(l); for (auto& i : k) m.push_back(std::move(i)); }
     }
     addControlItems(m, "transport.tempo");
+    versionsFirst(m, {{"arrange.tempoShows", "Tempo shows"}});
     openBarMenu(fTempo, std::move(m));  // beside the bar, never over the number: tapping shows there
   };
   fClock = bar->add<ArrClock>();
   fClock->tip = "Position and time (T+). Right-click: how the time is shown";
   fClock->onMenu = [this](SkPoint at) {
     std::vector<MenuItem> m;
-    MenuItem h;
-    h.label = "Time clock shows";
-    h.disabled = true;
-    m.push_back(h);
+    const bool full = fClock->timeShows() == ArrClock::Time::Played;  // the other versions write minutes and seconds
+    if (full) {
+      MenuItem h;
+      h.label = "Time clock shows";
+      h.head = true;
+      m.push_back(h);
+    }
     static const char* const kinds[][2] = {{"hms", "Hours, minutes, seconds.milliseconds"}, {"ms", "Minutes and seconds.milliseconds"}, {"tc", "Timecode, 30 frames a second"}};
-    for (auto& k : kinds) {
+    if (full) for (auto& k : kinds) {
       MenuItem i;
       i.label = k[1];
       i.check = true;
@@ -1884,9 +1900,11 @@ void ArrangeScreen::buildBottom() {
       m.push_back(std::move(i));
     }
     addControlItems(m, "transport.clock");
+    versionsFirst(m, {{"arrange.barShows", "Bar counter shows"}, {"arrange.timeShows", "Time shows"}});
     openMenu(*window(), std::move(m), at);
   };
   fClock->onBar = [this] { askBar(); };
+  fClock->onBeat = [this](int beat, int of) { static_cast<TempoLcd*>(fTempo)->beatAt(beat, of); };
   bar->gapR = bar->add<View>();
   bar->gapR->grow();
   bar->gapR->minWidth(BottomBar::kTight);
@@ -1946,6 +1964,7 @@ void ArrangeScreen::buildBottom() {
   lb->onRightClick = [this, lb] {
     std::vector<MenuItem> m = loud.targetMenu();
     addControlItems(m, "transport.loudness");
+    versionsFirst(m, {{"arrange.loudShows", "LUFS shows"}});
     openBarMenu(lb, std::move(m));
   };
   lb->first = true;
@@ -2283,6 +2302,7 @@ void ArrangeScreen::partsMenu(LocatorLcd* l, SkPoint at) {
   row.run = [this] { if (runCmd) runCmd("view.sections"); };
   m.push_back(std::move(row));
   addControlItems(m, controlAt(l));
+  versionsFirst(m, {{"arrange.loopShows", "Loop shows"}});
   openMenu(*window(), std::move(m), at);
 }
 

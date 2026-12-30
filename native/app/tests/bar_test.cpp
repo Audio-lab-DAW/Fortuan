@@ -152,7 +152,9 @@ int main(int argc, char** argv) {
     r.frames(10);
   }
 
-  // ---- the loop's ends say which part of the song they are in
+  // ---- the loop's ends say which part of the song they are in (one box each here; the one box for both: "versions" at the end)
+  r.app->frame().prefs.set("arrange.loopShows", frame::Json(std::string("boxes")));
+  r.frames(10);
   while (!S->sections.empty()) S->removeSection(0);
   S->addSection("Intro", 0, 32);
   S->addSection("The big drop", 32, 64);
@@ -1913,6 +1915,88 @@ int main(int argc, char** argv) {
     sheet->peekPixels(&m);
     SkFILEWStream f((out + "/signs.png").c_str());
     SkPngEncoder::Encode(&f, m, {});
+  }
+  {  // ---- versions of the read-outs (Ilja's picks of 30 Dec 2026: LP 3, LE 2, VB 3, VP 5, VE 2, VL 2, VO 1)
+    auto& prefs = r.app->frame().prefs;
+    song::Song* S = A->song();
+    auto set = [&](const char* id, const char* v) { prefs.set(id, frame::Json(std::string(v))); r.frames(10); };
+    while (!r.app->ui().layers().empty()) { r.app->ui().closeLayer(r.app->ui().layers().back()); r.frames(3); }
+    A->stop();
+    r.size(1920, 900);
+    r.frames(30);
+    for (const char* id : {"arrange.loopShows", "arrange.barShows", "arrange.timeShows", "arrange.tempoShows", "arrange.loudShows"}) check(prefs.isDefault(id) || std::string(id) == "arrange.loopShows", std::string("Ilja's pick is what it starts with: ") + id);
+    set("arrange.loopShows", "song");
+    while (!S->sections.empty()) S->removeSection(0);
+    S->addSection("Intro", 0, 64, 0xff6f8fd8);
+    S->addSection("Build", 64, 32, 0xffd9a13a);
+    S->addSection("Drop", 96, 128, 0xffe0605e);
+    S->addSection("Outro", 224, 64, 0xff4fae86);
+    S->setLoop(true, 96, 224);
+    A->edited(false);
+    r.frames(10);
+    auto* Lo = static_cast<ui::LocatorLcd*>(view("transport.locatorLeft"));
+    auto* K = static_cast<ui::ArrClock*>(view("transport.clock"));
+    auto* T = static_cast<ui::TempoLcd*>(view("transport.tempo"));
+    check(Lo->both() && !Lo->hidden() && view("transport.locatorRight")->hidden() && Lo->winRect().width() == ui::LocatorLcd::kBothW, "one box has both ends of the loop");
+    auto at = [&](SkPoint p) { return SkPoint{Lo->winRect().left() + p.x(), Lo->winRect().top() + p.y()}; };
+    auto drag = [&](SkPoint a, SkPoint b) {
+      PointerEvent e;
+      e.button = 0; e.clicks = 1;
+      e.x = a.x(); e.y = a.y();
+      e.kind = PointerEvent::Move; r.app->pointer(e);
+      e.kind = PointerEvent::Down; r.app->pointer(e);
+      for (int i = 1; i <= 8; ++i) { e.x = a.x() + (b.x() - a.x()) * i / 8; e.y = a.y() + (b.y() - a.y()) * i / 8; e.kind = PointerEvent::Move; r.app->pointer(e); r.frames(1); }
+      e.kind = PointerEvent::Up; r.app->pointer(e);
+      r.frames(6);
+    };
+    const SkPoint a0 = at(Lo->flagAt(false)), z0 = at(Lo->flagAt(true));
+    check(a0.x() < z0.x(), "the start's flag is left of the end's");
+    bar("versions-bar");
+    drag(a0, {a0.x(), a0.y() - 12});  // two steps up: two bars later
+    check(S->loopA == 104 && S->loopB == 224, "a flag pulled up two steps: the loop starts two bars later (" + std::to_string(S->loopA) + ")");
+    drag(at(Lo->flagAt(false)), {a0.x(), a0.y()});
+    check(std::fabs(S->loopA - 96) <= 4 && std::fmod(S->loopA, 4) == 0 && S->loopB == 224, "pulled back along the song, it stands on a bar line (" + std::to_string(S->loopA) + ")");
+    S->setLoop(true, 96, 224);
+    A->edited(false);
+    r.frames(6);
+    const SkPoint m0{(a0.x() + z0.x()) / 2, a0.y()};
+    drag(m0, {m0.x() - 30, m0.y()});
+    check(S->loopB - S->loopA == 128 && S->loopA < 96, "the lit piece moves as a whole");
+    r.press({Lo->winRect().left() + 8, a0.y()});
+    check(S->loopOn && S->loopA == 0 && S->loopB == 64, "a click on another part loops it");
+    // the clock and the lights
+    A->locate(133);  // bar 34, beat 2, in the Drop
+    r.frames(10);
+    check(K->said().name == "Drop" && K->said().bar == "34. 2" && T->lights(), "bar, beat and song part (" + K->said().bar + " " + K->said().name + ")");
+    check(K->said().pieces.size() == 4 && K->said().beat == 1, "under them the time and the song's parts");
+    set("arrange.timeShows", "next");
+    check(K->said().next == "Outro" && K->said().in2.rfind("in 23 bars", 0) == 0, "what comes next, and when (" + K->said().next + " " + K->said().in2 + ")");
+    A->locate(240);
+    r.frames(10);
+    check(K->said().next == "End", "in the last part comes the end, not that part again (" + K->said().next + ")");
+    A->locate(133);
+    auto shot = [&](const char* id, const char* setting, std::initializer_list<const char*> vs) {
+      for (const char* v : vs) { set(setting, v); r.away(); r.png(out + "/version-" + (setting + 8) + "-" + v + ".png", around(view(id), 4)); }
+    };
+    shot("transport.clock", "arrange.barShows", {"all", "beat", "lights", "inpart", "part"});
+    shot("transport.clock", "arrange.timeShows", {"played", "left", "both", "next", "song"});
+    shot("transport.tempo", "arrange.tempoShows", {"number", "lights"});
+    shot("transport.loudness", "arrange.loudShows", {"number", "history", "target"});
+    for (const char* id : {"transport.clock", "transport.tempo", "transport.loudness", "transport.locatorLeft", "transport.mixer"}) {
+      r.press(mid(view(id)), 1);
+      check(!r.app->ui().layers().empty(), std::string("a right-click opens its versions: ") + id);
+      r.png(out + "/versions-menu-" + (id + 10) + ".png");
+      while (!r.app->ui().layers().empty()) { r.app->ui().closeLayer(r.app->ui().layers().back()); r.frames(3); }
+    }
+    for (int w : {1440, 1280}) {
+      r.size(w, 900);
+      r.frames(30);
+      bar("versions-bar-" + std::to_string(w));
+    }
+    A->play(132);
+    r.frames(40);
+    bar("versions-playing");
+    A->stop();
   }
   r.app.reset();
   std::printf("%d failed\n", gFails);

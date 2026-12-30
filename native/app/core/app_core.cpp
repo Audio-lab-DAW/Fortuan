@@ -72,6 +72,7 @@
 #include "frame/keyboard_pic.h"
 #include "frame/settings_mouse.h"
 #include "frame/settings_theme.h"
+#include "frame/settings_look.h"
 #include "frame/windows_more.h"  // task NGP settings
 #include "frame/axolotl.h"
 #include "frame/settings.h"
@@ -1077,6 +1078,25 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     frame::CommandDef d;
     d.id = id; d.title = title; d.group = "Help"; d.run = std::move(run); d.keywords = kw;
     fFrame->cmds.add(std::move(d));
+  };
+  fArr->prefPics = [this](const std::string& id, const std::vector<std::string>& only) {
+    ui::MenuItem m;
+    m.icons = true;
+    const frame::SettingRow* r = frame::findSetting(id);
+    if (!r) return m;
+    for (const std::string& o : r->options) {
+      const std::string value = o.substr(0, o.find('|')), key = id + "=" + value;
+      if (!only.empty() && std::find(only.begin(), only.end(), value) == only.end()) continue;
+      ui::MenuItem k;
+      k.label = frame::settingPicName(key);
+      k.tip = o.substr(o.find('|') + 1);
+      k.checked = fFrame->prefs.text(id) == value;
+      k.sideW = 66;
+      k.side = [key](SkCanvas* c, const ui::Ctx& x, const SkRect& b, bool lit) { frame::drawSettingPic(c, x, key, b, lit); };
+      k.run = [this, id, value] { fFrame->prefs.set(id, frame::Json(value)); };
+      m.kids.push_back(std::move(k));
+    }
+    return m;
   };
   fArr->prefItem = [this](const std::string& id, const std::string& label) {
     ui::MenuItem m;

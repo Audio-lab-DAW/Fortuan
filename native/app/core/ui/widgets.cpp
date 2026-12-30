@@ -1193,7 +1193,15 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
   c->save();
   c->clipRRect(rr, true);
   const float a = bipolar ? std::min(xv, mid) : fromEnd ? xv : b.left(), z = bipolar ? std::max(xv, mid) : fromEnd ? b.right() : xv;
-  if (z - a > 0.5f) c->drawRect(SkRect::MakeLTRB(a, b.top(), z, b.bottom()), fill(full));
+  if (ramp.size() > 1) {
+    const SkPoint ends[2] = {{b.left(), 0}, {b.right(), 0}};
+    SkPaint way = fill(SK_ColorWHITE);
+    way.setShader(SkGradientShader::MakeLinear(ends, ramp.data(), nullptr, (int)ramp.size(), SkTileMode::kClamp));
+    c->drawRect(SkRect::MakeLTRB(b.left(), b.bottom() - 5, b.right(), b.bottom()), way);
+    const float h = std::clamp(xv, b.left() + 1.5f, b.right() - 1.5f);
+    c->drawRect(SkRect::MakeLTRB(h - 2.5f, b.top(), h + 2.5f, b.bottom()), fill(well));
+    c->drawRect(SkRect::MakeLTRB(h - 1.5f, b.top(), h + 1.5f, b.bottom()), fill(ink));
+  } else if (z - a > 0.5f) c->drawRect(SkRect::MakeLTRB(a, b.top(), z, b.bottom()), fill(full));
   if (bipolar) c->drawRect(SkRect::MakeLTRB(mid - 0.5f, b.top(), mid + 0.5f, b.bottom()), fill(line2(t)));
   if (steps > 2 && steps <= 24)  // it clicks: a faint mark at each state
     for (int k = 1; k < steps - 1; ++k) {
@@ -2042,7 +2050,9 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
   // an entry with a tick gets a picture only in a menu of commands (where others have one), never in a plain list of choices
   if (!fIt.icon && !fIt.onOff && !fIt.head && !fIt.chips && !fIt.icons && fIt.swatches.empty() && (!fIt.check || lead > 14)) fGlyph = menuGlyph(fIt.label);
   if (fIt.icons) {
-    row().height(42).padding(0, 4);
+    const bool drawn = !fIt.kids.empty() && fIt.kids[0].side;
+    row().height(drawn ? 56 : 42).padding(0, 4);
+    if (drawn) gap(2);
     for (auto& k : fIt.kids) add<MenuIcon>(fMenu, k);
     return;
   }
@@ -2246,7 +2256,7 @@ MenuIcon::MenuIcon(MenuView* m, MenuItem it) : fMenu(m), fIt(std::move(it)) {
   tip = fIt.tip;
   if (fIt.shortcut.rfind('=', 0) == 0) cmd = fIt.shortcut.substr(1);  // its key goes behind the tip
   setEnabled(!fIt.disabled);
-  alignItems(1).shrink(0).height(40).padding(0, 6).minWidth(48).grow().justify(2);
+  alignItems(1).shrink(0).height(fIt.side ? 54 : 40).padding(0, 6).minWidth(fIt.side ? fIt.sideW : 48).grow().justify(2);
   YGNodeStyleSetPadding(node(), YGEdgeBottom, 4);
   auto* l = add<Label>(menuCaps(fIt.label), 1, Label::Custom);
   l->lines(1).shrink(0);
@@ -2258,6 +2268,17 @@ void MenuIcon::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   const float q = ctlCorner(4);
   if (hovered() && enabled()) c->drawRRect(SkRRect::MakeRectXY(bounds(), q, q), fill(withAlpha(t.ink, 0.12f)));
+  if (fIt.side) {
+    const SkRect r = SkRect::MakeLTRB(3, 4, bounds().width() - 3, 34);
+    c->drawRRect(SkRRect::MakeRectXY(r, q, q), fill(t.flat ? t.panel2 : withAlpha(t.ink, 0.06f)));
+    fIt.side(c, x, r.makeInset(3, 3), fIt.checked);
+    if (fIt.checked) {
+      SkPaint p = fill(t.accent);
+      p.setStyle(SkPaint::kStroke_Style);
+      p.setStrokeWidth(1.5f);
+      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.75f, 0.75f), q, q), p);
+    }
+  }
   if (fIt.icon) fIt.icon(c, {bounds().centerX(), 13}, !enabled() ? t.dis : fIt.danger ? 0xffff6b6b : fIt.checked ? t.accent : t.ink);
 }
 

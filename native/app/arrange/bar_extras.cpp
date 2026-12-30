@@ -13,6 +13,7 @@
 #include <thread>
 
 #include "yoga/Yoga.h"
+#include "include/effects/SkGradientShader.h"
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/frame_bars.h"
@@ -171,7 +172,14 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
     const SkRect t = SkRect::MakeXYWH(kNightMoon + 5, cy - 2, kNightTrack, 4);
     c->drawRRect(SkRRect::MakeRectXY(t, markCorner(2), markCorner(2)), fillP(own(SkColorSetARGB(60, 0, 0, 0), th.well)));
     const float at = t.left() + t.width() * fPart;
-    if (fPart > 0) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(t.left(), t.top(), at, t.bottom()), markCorner(2), markCorner(2)), fillP(th.accent));
+    {  // from day through evening to night (Ilja's pick NS 2, 30 Dec 2026)
+      SkPaint day = fillP(SK_ColorWHITE);
+      const SkPoint ends[2] = {{t.left(), cy}, {t.right(), cy}};
+      const SkColor cols[3] = {0xffe9edf5, 0xffe8a850, 0xff5a2f18};  // colour: day, evening, night, the same in every theme
+      day.setShader(SkGradientShader::MakeLinear(ends, cols, nullptr, 3, SkTileMode::kClamp));
+      c->drawRRect(SkRRect::MakeRectXY(t, markCorner(2), markCorner(2)), day);
+      c->drawCircle(at, cy, 6.5f, fillP(own(0xff2b2d34, th.strip)));
+    }
     p.setColor(own(0xffdcdee6, th.ink));
     c->drawCircle(at, cy, 5, p);
     textAt(c, x, fText, b.right() - 8 - textW(x, fText, 11, true), cy + 4, 11, value, true);

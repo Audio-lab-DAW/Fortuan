@@ -225,6 +225,7 @@ void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::str
   } else {
     items.push_back(line());
   }
+  if (id == "transport.mixer") versionsFirst(items, {{"look.mixerButton", "Mixer button shows"}}, {"skyline", "line", "bars"});
   if (id == "transport.mixer" && prefItem && static_cast<MixerButton*>(fMixerBtn)->look == MixerButton::Look::Skyline) items.push_back(prefItem("mixer.buttonColours", "Colours"));
   if (!barPictures(id).empty()) items.push_back(entry("Change picture…", [this, id] { if (const BarControl* b = findControl(id); b && b->view) choosePicture(id, b->view->winRect()); }));
   MenuItem h = entry("Hide the " + k->name, [this, id] { hideControl(id, true); });

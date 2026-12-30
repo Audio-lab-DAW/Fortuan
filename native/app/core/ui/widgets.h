@@ -316,6 +316,7 @@ class Slider : public ValueView {
   bool quiet = false;                // Plain, Text: the empty part is a faint tint, not a dark well (quietFace)
   float numberRoom = 30;             // Blocks without options: the room of the number behind the blocks
   static float nameRoom(std::string_view name);  // about how wide a name is written, before anything is drawn
+  std::vector<SkColor> ramp;         // what its way means, as colours along its foot from nothing to all (Night: day to night), with a handle
   std::vector<float> stops;          // smooth, but it clicks in at these places (0..1)
   float snapped(float v) const { return steps > 1 ? std::round(std::clamp(v, 0.f, 1.f) * (steps - 1)) / (steps - 1) : clicked(v); }
   float clicked(float v) const { for (float s : stops) if (std::fabs(v - s) < .04f) return s; return v; }
@@ -464,7 +465,7 @@ struct MenuItem {
   SkColor swatch = 0;
   std::function<void(SkColor)> pick;
   // the web app's clip menu: a row of icon buttons over their names (the kids), icons in front of entries, switches
-  bool icons = false;
+  bool icons = false;              // a kid with `side` instead of `icon` is a drawing in a small frame: the versions of a button (Ilja's pick VO 1, 30 Dec 2026)
   std::function<void(SkCanvas*, SkPoint, SkColor)> icon;  // paints it: canvas, centre, ink
   bool onOff = false;              // a switch at the right end, on when `checked`
   std::string tip;                 // what the entry does, as a tooltip

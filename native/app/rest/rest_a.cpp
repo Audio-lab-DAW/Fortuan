@@ -291,6 +291,10 @@ void installA(AppCore& app, Reg& C) {
   A->onClockFormat = [pp](const std::string& f) { pp->set("arrange.clock", Json(f)); };
   pp->observe([A, pp](const std::string& id) { if (id == "arrange.clock") A->setClockFormat(pp->text(id)); });
   A->setClockFormat(P.text("arrange.clock"));
+  for (const char* k : {"arrange.loopShows", "arrange.barShows", "arrange.timeShows", "arrange.tempoShows", "arrange.loudShows"}) {
+    pp->observe([A, pp, k = std::string(k)](const std::string& id) { if (id == k) A->barShows(k, pp->text(k)); });
+    A->barShows(k, P.text(k));
+  }
   // task RST-A: what the Master lane shows, its lines and its height
   P.define("arrange.master", Json(std::string("loud")));
   P.define("arrange.masterBeats", Json(true));
