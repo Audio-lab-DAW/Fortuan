@@ -7,6 +7,8 @@
 
 #include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
+#include "include/core/SkPathBuilder.h"
+#include "include/core/SkPathMeasure.h"
 #include "include/utils/SkParsePath.h"
 
 namespace fn::ui {
@@ -180,14 +182,30 @@ const std::pair<const char*, const char*> kWords[] = {
     {"preset", "star"}, {"take", "tracks"}, {"takes", "tracks"}, {"playhead", "play"}, {"start", "play"}, {"restart", "play"},
 };
 
+// the parts of a picture that close: they end where they began. A line that stays open (an arrow, a wave) gets no fill
+SkPath closedParts(const SkPath& p) {
+  SkPathBuilder out;
+  SkPathMeasure m(p, false);
+  do {
+    SkPoint a, z;
+    SkVector v;
+    const float l = m.getLength();
+    if (l < 6 || !m.getPosTan(0, &a, &v) || !m.getPosTan(l, &z, &v)) continue;
+    if (m.isClosed() || SkPoint::Distance(a, z) < 0.05f) m.getSegment(0, l, &out, true);
+  } while (m.nextContour());
+  return out.detach();
+}
+
 struct Table {
   std::unordered_map<std::string, Glyph> byName, byWord;
   std::vector<SkPath> paths;
   Table() {
-    paths.reserve(std::size(kPics) + 1 + 3 * std::size(kTabPics));
+    paths.reserve(2 * std::size(kPics) + 1 + 3 * std::size(kTabPics));
     for (auto& p : kPics) {
       paths.push_back(SkParsePath::FromSVGString(p.d).value_or(SkPath()));
-      byName[p.name] = Glyph{&paths.back(), p.family, false};
+      Glyph g{&paths.back(), p.family, false};
+      if (SkPath soft = closedParts(*g.path); !soft.isEmpty()) { paths.push_back(std::move(soft)); g.soft = &paths.back(); }
+      byName[p.name] = g;
     }
     const float k = 14.6f / 168;  // the mark is 168 high in its box
     paths.push_back(SkParsePath::FromSVGString(kSplice).value_or(SkPath()).makeTransform(SkMatrix::Translate(8, 8).preScale(k, k).preTranslate(-96, -96)));
@@ -267,6 +285,11 @@ void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float s
     c->drawPath(*g.body, f);
     f.setColor(col);
     c->drawPath(*g.body, s);
+  }
+  if (g.soft && !g.solid) {
+    f.setAlphaf(f.getAlphaf() * 0.28f);
+    c->drawPath(*g.soft, f);
+    f.setColor(col);
   }
   c->drawPath(*g.path, s);
   if (g.parts) c->drawPath(*g.parts, f);

@@ -428,7 +428,7 @@ CornerCard::CornerCard(DevicePanel& p, DeviceHost* host) : Box(Box::Panel, 6, tr
     b->tip = tip;
     fButtons.push_back({id, b});
   };
-  if (fx && host->difference) button("diff", "Difference", "Hear only what this effect changes: its sound minus what went into it", [this] { fHost->difference(fId); sync(); });
+  if (fx && host->difference) button("diff", "Delta", "Hear only what this effect changes: its sound minus what went into it", [this] { fHost->difference(fId); sync(); });
   if (fx && host->fair) button("compare", "Compare", "Switches the effect off at the same loudness, to hear what it does. Again: on", [this] { fHost->fair(fId); sync(); });
   if (host->knobMenu && d.automates()) button("auto", "Automate", "A lane or a modulator for one of these", [this] {
     DevicePanel* p = who();

@@ -964,6 +964,7 @@ class GroupTitle : public View {
   GroupTitle(std::string name, SkColor col, int step = 0) : fName(std::move(name)), fCol(col), fStep(step) {
     if (!fName.empty() && fName[0] >= 'a' && fName[0] <= 'z') fName[0] = (char)(fName[0] - 'a' + 'A');
     height(11).width(8 + 6.6f * (float)fName.size() + (step ? kNumber : 0)).shrink(0);
+    if (step) alignSelf(YGAlignStretch);
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
@@ -975,7 +976,12 @@ class GroupTitle : public View {
     if (const float w = utf8::width(f, fName), room = bounds().width() - 8 - left; w > room && w > 0) f.setSize(std::max(8.f, x.th.fs1 * room / w));  // a long name in a narrow group
     SkPaint t;
     t.setAntiAlias(true);
-    if (fStep) {  // the place in the order of work: a small light square with its number
+    if (fStep) {  // the place in the order of work: a ribbon that points to the next step (Ilja's pick ST4, 30 Dec 2026), a small light square with its number
+      const SkRect b = SkRect::MakeLTRB(0, -1, bounds().width(), 12);
+      SkPathBuilder rib;
+      rib.moveTo(b.left(), b.top()); rib.lineTo(b.right() - 6, b.top()); rib.lineTo(b.right(), b.centerY()); rib.lineTo(b.right() - 6, b.bottom()); rib.lineTo(b.left(), b.bottom()); rib.close();
+      t.setColor(withAlpha(x.th.ink, x.th.light ? 0.08f : 0.1f));
+      c->drawPath(rib.detach(), t);
       const SkRect q = SkRect::MakeWH(11, 11);
       t.setColor(x.th.lab);
       c->drawRRect(cornered(q, 1), t);
@@ -1338,7 +1344,7 @@ void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
 }
 
 // a choice as a button: a switch, a list, or something it does
-// Something that is on or off is a tick box. It stays a button where it belongs to the choice or slider beside it, and where
+// Something that is on or off is a small slide switch (KS8). It stays a button where it belongs to the choice or slider beside it, and where
 // it is for listening only (docs/native-ui/control-language.md, "Kinds of button").
 namespace {
 bool hearsOnly(const ChoiceDef& ch) { return ch.check && (ch.k == "listen" || ch.k == "ls" || ch.label == "Hear what is cut"); }
@@ -1351,7 +1357,7 @@ bool ticks(const ChoiceDef& ch, const std::vector<Cell>& row) {
 
 void DevicePanel::addChoice(View* cr, const ChoiceDef* ch, bool tick) {
   const std::string k = ch->k;
-  Button* b = tick ? cr->add<ui::FaceButton>(ui::FaceButton::Tick, "", ch->label, std::function<void()>()) : cr->add<Button>(ch->label);
+  Button* b = tick ? cr->add<ui::FaceButton>(ui::FaceButton::Switch, "", ch->label, std::function<void()>()) : cr->add<Button>(ch->label);
   if (tick) YGNodeStyleSetMargin(b->node(), YGEdgeLeft, -5);  // its box begins where the other controls of the group begin
   b->tip = ch->says();
   if (ch->check) {
@@ -1648,7 +1654,7 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
         fCompare = button("power", "Compare", "Compare: the song without this effect, at the same loudness. Again: with it", [this] { fHost->fair(fS.id); });
     } else if (cell.k == kDiffCell) {
       if (!fDiffBtn) continue;
-      fDiffFoot = button("difference", "Difference", "Difference: hear only what this effect adds and takes away. Click again for the song. Never saved or exported",
+      fDiffFoot = button("difference", "Delta", "Delta: hear only what this effect adds and takes away. Click again for the song. Never saved or exported",
                          [this] { fHost->difference(fS.id); });
       fDiffFoot->setOn(fDiffBtn->on);
     } else if (const ChoiceDef* ch = cell.choice ? fD.choice(cell.k) : nullptr) {
@@ -1879,7 +1885,7 @@ void DevicePanel::build() {
   if (fHost && fHost->placed) fPower->setHidden(true);  // Electrum switches both places together
   if (!fD.inst && !fD.midi && fS.pad < 0 && fHost && fHost->difference) {
     fDiffBtn = rail->add<IconButton>(IconButton::Difference, [this] { fHost->difference(fS.id); },
-                                     "Difference: hear only what this effect adds and takes away. Click again for the song. Never saved or exported");
+                                     "Delta: hear only what this effect adds and takes away. Click again for the song. Never saved or exported");
     fDiffBtn->width(22).height(20);
     fDiffBtn->on = fHost->differs && fHost->differs(fS.id);
   }

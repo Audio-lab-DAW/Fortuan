@@ -1196,8 +1196,8 @@ int main(int argc, char** argv) {
       walk(p);
       return all;
     };
-    auto cmp = shown("Compare"), dif = shown("Difference");
-    check(cmp.size() == 1 && dif.size() == 1, "listening strip: Compare and Difference stand there once");
+    auto cmp = shown("Compare"), dif = shown("Delta");
+    check(cmp.size() == 1 && dif.size() == 1, "listening strip: Compare and Delta stand there once");
     if (cmp.size() == 1 && dif.size() == 1) {
       const SkRect a = cmp[0]->winRect(), b = dif[0]->winRect(), box = p->winRect();
       check(a.top() == b.top() && a.right() < b.left() && a.top() > box.centerY() && b.bottom() <= box.bottom() - 7, "listening strip: in one row along the foot");
@@ -1205,13 +1205,13 @@ int main(int argc, char** argv) {
       r.click(b.center());
       check(fair == 1 && diff == 1, "listening strip: both buttons do their work");
       p->setDifference(true);
-      check(static_cast<ui::Button*>(dif[0])->on(), "listening strip: Difference is lit while it is heard");
+      check(static_cast<ui::Button*>(dif[0])->on(), "listening strip: Delta is lit while it is heard");
       p->setDifference(false);
     }
     p->showParams(false);
     r.settle(30);
-    dif = shown("Difference");
-    check(dif.size() == 1 && dif[0]->winRect().left() < p->winRect().left() + 40, "Difference goes back to the rail while the controls are hidden");
+    dif = shown("Delta");
+    check(dif.size() == 1 && dif[0]->winRect().left() < p->winRect().left() + 40, "Delta goes back to the rail while the controls are hidden");
     p->showParams(true);  // this is remembered for every Compressor after it
   }
   {  // folded, the same: the whole name where it fits, else the short one (Ilja, 27 Dec 2026). The buttons that say nothing make room
@@ -1238,8 +1238,8 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < ps.size(); ++i)
       check(brief(i) == want[i].second, "folded, " + cat.fx(want[i].first)->name + (want[i].second ? ": the short name" : ": the whole name"));
     View* diff = nullptr;
-    for (auto& k : ps[3]->children()[0]->children()) if (k->describe().rfind("Difference", 0) == 0) diff = k.get();
-    check(diff && diff->hidden(), "folded: no Difference button while it is off");
+    for (auto& k : ps[3]->children()[0]->children()) if (k->describe().rfind("Delta", 0) == 0) diff = k.get();
+    check(diff && diff->hidden(), "folded: no Delta button while it is off");
     ps[3]->setDifference(true);
     r.settle(6);
     check(diff && !diff->hidden() && diff->winRect().height() > 10, "folded: it shows while it plays, so it can be ended there");
