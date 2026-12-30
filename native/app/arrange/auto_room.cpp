@@ -147,6 +147,16 @@ void ArrangeScreen::autoSeen(double a, double b) {
 }
 
 // the timeline has another size: the lane and the controls take what there is
+// a window too low for the lane and its box: the devices panel folds while the editor is open. Only when it opens, so the
+// panel never moves by itself after that and one opened by hand stays open
+void ArrangeScreen::autoMakeRoom() {
+  constexpr float kNeeds = 360;     // the strip, a lane of the least height, the Bend band and the box without its pictures
+  constexpr float kLeastWin = 560;  // in a lower window folding does not make it fit, so the panel stays
+  if (fAutoFolded || !window() || !foldDevices) return;
+  const float L = fTimeline->frame().height();
+  if (L > 50 && L < kNeeds && window()->size().height() >= kLeastWin && foldDevices(true)) fAutoFolded = true;
+}
+
 void ArrangeScreen::autoPlace() {
   if (!autoEd || !fAutoSaved || fPicMove.on || fAutoT < 0) return;
   if (timelineWidth() == fAutoRoom.w && fTimeline->frame().height() == fAutoRoom.h && autoEd->fitted == autoEd->boxH(timelineWidth())) return;
@@ -185,6 +195,7 @@ void ArrangeScreen::openAutoEditor(int track, int lane, const std::string& clipI
   autoEd = fAutoHold->add<AutoEditor>(this, track, lane, clipId);
   window()->focus(autoEd);
   autoFollow(id, key, autoEd->r0, autoEd->r1);
+  autoMakeRoom();
 }
 
 void ArrangeScreen::closeAutoEditor(AutoEditor* e) {
@@ -196,6 +207,8 @@ void ArrangeScreen::closeAutoEditor(AutoEditor* e) {
     fAutoHold->setHidden(true);
   }
   autoFollow("", "", 0, 0);
+  if (fAutoFolded && foldDevices) foldDevices(false);
+  fAutoFolded = false;
   fTimeline->invalidate();
 }
 

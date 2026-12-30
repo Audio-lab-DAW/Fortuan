@@ -9,6 +9,7 @@
 #include <functional>
 #include <string>
 
+#include "look_probe.h"
 #include "arrange/auto_bend.h"
 #include "arrange/auto_editor.h"
 #include "arrange/auto_tile.h"
@@ -123,6 +124,44 @@ int main(int argc, char** argv) {
   lane(P0);
   A->locate(8);
   ui::AutoEditor* E = nullptr;
+
+  {  // a shape picked while it still zooms in makes the box higher: it must not end up behind the devices
+    app.showDevices(true);
+    settle(0.5);
+    A->openAutoEditor(pad, li, "");
+    frame();
+    if (A->autoEd) A->autoEd->pickShape("tri");
+    settle(0.8);
+    std::vector<SkRRect> box;
+    if (A->autoEd) A->autoEd->covers(box);
+    check(!box.empty() && box[0].rect().bottom() <= A->timeline()->winRect().bottom() + 0.5f, "a shape picked during the zoom: the box stays in the timeline");
+    shut(false);
+    app.showDevices(false);
+    settle(0.5);
+  }
+
+  {  // a window too low for the devices panel and the box: the panel folds, and comes back
+    size(960, 600);  // the usual window at 150 %
+    app.showDevices(true);
+    settle(0.5);
+    A->openAutoEditor(pad, li, "");
+    settle(0.6);
+    if (A->autoEd) A->autoEd->pickShape("tri");
+    settle(0.6);
+    std::vector<SkRRect> box;
+    if (A->autoEd) A->autoEd->covers(box);
+    check(app.devicesDock()->folded() && !box.empty() && box[0].rect().bottom() <= A->timeline()->winRect().bottom() + 0.5f, "a low window: the devices fold and the box is all in the timeline");
+    bool all = true;  // the Bend band lies under the box in so low a window, as meant
+    for (auto& f : fn::unreachable(app.ui())) all &= f.text == "Bend band" || f.where.find("Automation editor") == std::string::npos;
+    check(all, "and every control in the box can be clicked");
+
+    shot("0-low");
+    shut(false);
+    check(!app.devicesDock()->folded(), "and come back when the editor closes");
+    app.showDevices(false);
+    size(1440, 900);
+    settle(0.5);
+  }
 
   {  // it zooms in on the lane like the note editor on a clip, and back out
     A->view().ppb = 9; A->view().x0 = 3; A->rowsChanged();
