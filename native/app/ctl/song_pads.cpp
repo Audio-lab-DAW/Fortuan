@@ -184,11 +184,11 @@ SongPads::Pad SongPads::pad(int i, double sinceHit) const {
   return k.ring && k.ring <= fDeck->open() ? Pad{Says::Variation, 1, stem} : Pad{};
 }
 
-const char* SongPads::dialName(int i) { static const char* n[] = {"Follow", "Vary", "Rest", "Fill in"}; return n[i & 3]; }
+const char* SongPads::dialName(int i) { static const char* n[] = {"Follow", "Vary", "Backing", "Takeover"}; return n[i & 3]; }
 std::string SongPads::dialText(int i) const {
   switch (i) {
-    case 0: return fFollow < .005f ? "Song" : std::fabs(fFollow - 1) < .005f ? "You" : std::to_string((int)std::lround(fFollow * 100)) + "%";
-    case 1: { static const char* n[] = {"Close", "Near", "By pad", "Far", "Wild"}; return n[std::clamp((int)std::lround(fReach * 4), 0, 4)]; }
+    case 0: return fFollow < .005f ? "Grid" : std::fabs(fFollow - 1) < .005f ? "Player" : std::to_string((int)std::lround(fFollow * 100)) + "%";
+    case 1: return std::to_string((int)std::lround(fReach * 100)) + "%";
     case 2: return fBand ? "On" : "Off";
     default: return fRescue ? "On" : "Off";
   }

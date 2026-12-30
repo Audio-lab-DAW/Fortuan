@@ -158,7 +158,7 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
   for (float x : L) top = std::max(top, std::fabs(x));
   check(differ(beat) > 1000 && top <= 1.0001f && top > .1f, "another pad makes a variation (peak " + std::to_string(top) + ")");
   m.inject("in:p1", {0xE0, 0, 64});
-  check(p->lcd()[0].find("You play") != std::string::npos, "the screen: " + p->lcd()[0]);
+  check(p->lcd()[0].find("Perform") != std::string::npos, "the screen: " + p->lcd()[0]);
   press(p1::Delete);
   check(s.deck().learning() && s.deck().learned().links.empty(), "Delete forgets");
   press(p1::User);

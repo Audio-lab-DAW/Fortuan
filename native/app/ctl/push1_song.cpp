@@ -78,14 +78,14 @@ void Push1::wantSongPads(Want& w) {
   } else {
     auto& d = s.deck();
     const int bars = std::max(1, (int)std::lround(loop->song.len / 4)), bar = (int)std::floor(d.beat() / 4) % bars + 1;
-    L[0] = cells4({loop->name, d.learning() ? "Learning" : "You play", d.playing() ? std::to_string((int)std::lround(d.bpm())) + " bpm" : std::to_string((int)std::lround(loop->song.bpm)) + " bpm",
+    L[0] = cells4({loop->name, d.learning() ? "Learn" : "Perform", d.playing() ? std::to_string((int)std::lround(d.bpm())) + " bpm" : std::to_string((int)std::lround(loop->song.bpm)) + " bpm",
                    d.playing() ? "Bar " + std::to_string(bar) + " of " + std::to_string(bars) : "Stopped"});
     L[1] = cells8(names);
     L[2] = cells8(values);
     const auto n = std::to_string(d.learned().links.size());
-    L[3] = !d.playing() ? (d.learning() ? "  Play, then play along on any pads" : "  Play, then play your pads. Record: learn more")
-           : !d.learning() ? "  Play your pads, then others. Record: learn more. Delete: forget"
-           : d.learned().links.empty() ? "  Play along on any pads" : "  " + n + (n == "1" ? " pad" : " pads") + " known. Record: now you play the song";
+    L[3] = !d.playing() ? (d.learning() ? "  Play: start, then map pads by playing along" : "  Play: start. Record: back to Learn")
+           : !d.learning() ? "  Free pads: variations. Record: Learn. Delete: clear mapping"
+           : d.learned().links.empty() ? "  Play along to map pads" : "  " + n + (n == "1" ? " pad" : " pads") + " mapped. Record: Perform";
   }
   for (auto& l : L) { l.resize(68, ' '); for (auto& c : l) if ((unsigned char)c > 127) c = '?'; }
 }
