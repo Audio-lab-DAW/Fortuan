@@ -327,10 +327,10 @@ int main(int argc, char** argv) {
     E->apply();
     check(close(at(10), 1) && close(at(2), 0) && close(at(0), 0.25), "Slide: two beats later, what leaves comes back in (" + num(at(10)) + ", " + num(at(0)) + ")");
     E->reset();
-    E->shift = 0.4;
+    E->AutoControls::shift = 0.4;
     E->apply();
     check(S->pauto.at(pv).size() == 3 && close(S->pauto.at(pv)[1].b, 16 * std::sqrt(0.5), 0.01) && close(S->pauto.at(pv)[0].b, 0) && close(S->pauto.at(pv)[2].b, 16), "Timing: later, the ends stay (" + num(S->pauto.at(pv)[1].b) + ")");
-    E->shift = -0.4;
+    E->AutoControls::shift = -0.4;
     E->apply();
     check(close(S->pauto.at(pv)[1].b, 4, 0.01), "and earlier (" + num(S->pauto.at(pv)[1].b) + ")");
     shut(true);
