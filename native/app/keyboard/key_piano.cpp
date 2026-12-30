@@ -778,6 +778,7 @@ void KeyPiano::moveTo(float x, float y, bool snap) {
 
 void KeyPiano::refresh() {
   if (window()) fSizedFor = window()->size();
+  fA->keysNamed(mode != 0);
   setHidden(!visible());
   if (!visible() || !window()) return;
   window()->watchPointer(this);

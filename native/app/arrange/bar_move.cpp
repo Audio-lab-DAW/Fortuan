@@ -78,7 +78,7 @@ void BarMover::strips() {
     const float k = shown ? v[i]->winScale() : 1;
     s.x0 = s.r.left() + 8 * k;
     s.x1 = s.r.right() - 8 * k;
-    s.h = (i ? 28 : 21) * k;
+    s.h = (i ? kBarTall : 21) * k;
   }
 }
 
@@ -843,7 +843,7 @@ void BarMover::paint(SkCanvas* c, const Ctx& x) {
   }
   if (!fDrag) return;
   float px = fPt.x() - fHold.x();
-  const float h = 28;
+  const float h = kBarTall;
   bool stays = false;
   for (auto& id : fMoving) if (const Part* q = find(id)) {
     const float w = std::min(q->room ? 60.f : q->w, 260.f);

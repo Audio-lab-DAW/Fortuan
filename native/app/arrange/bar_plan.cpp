@@ -17,7 +17,7 @@ namespace fn::ui {
 
 namespace {
 
-constexpr float kTopH = 20, kTopMargin = 3, kBarH = 28;  // a button group on the top row, and on the transport bar
+constexpr float kTopH = 20, kTopMargin = 3, kBarH = kBarTall;  // a button group on the top row, and on the transport bar
 
 std::vector<std::string> split(const std::string& s, char by) {
   std::vector<std::string> v;

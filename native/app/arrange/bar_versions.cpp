@@ -142,8 +142,8 @@ void LocatorLcd::paintBoth(SkCanvas* c, const Ctx& x) {
   }
   for (int e = 0; e < 2; ++e) {
     const float at = std::round(e ? q : l);
-    if (!say[e].name.empty()) utf8::draw(c, say[e].name, at, 10.5f, f, fillP(say[e].col));
-    utf8::drawDigits(c, say[e].bar, at + say[e].nw, 10.5f, f, fillP(L.on ? k.ink : k.lab));
+    if (!say[e].name.empty()) utf8::draw(c, say[e].name, at, 12, f, fillP(say[e].col));
+    utf8::drawDigits(c, say[e].bar, at + say[e].nw, 12, f, fillP(L.on ? k.ink : k.lab));
   }
 }
 
@@ -276,26 +276,26 @@ void ArrClock::paintBar(SkCanvas* c, const Ctx& x) const {
   const Inks k = inks(x.th);
   const float right = kW - 8;
   const SkFont num = x.text.inter(600, fBar == Bar::Beat ? 14 : 12.5f), small = x.text.inter(600, 9);
-  utf8::drawDigits(c, fSaid.bar, kFrom, fBar == Bar::Beat ? 12 : 11.5f, num, fillP(k.ink));
+  utf8::drawDigits(c, fSaid.bar, kFrom, fBar == Bar::Beat ? kBarY + 0.5f : kBarY, num, fillP(k.ink));
   const float end = kFrom + utf8::digitsWidth(num, fSaid.bar);
   if (fBar == Bar::Part && !fSaid.name.empty()) {
     const std::string n = cutTo(x, fSaid.name, 10, right - end - 8);
     const SkFont f = x.text.inter(600, 10);
-    utf8::draw(c, n, right - utf8::width(f, n), 11, f, fillP(fSaid.col));
+    utf8::draw(c, n, right - utf8::width(f, n), kBarY - 0.5f, f, fillP(fSaid.col));
   } else if (fBar == Bar::Lights) {
     const float l = end + 9, gap = fSaid.beats > 8 ? 2 : 3, w = (right - l - gap * (fSaid.beats - 1)) / fSaid.beats;
-    for (int i = 0; i < fSaid.beats; ++i) c->drawRect(SkRect::MakeXYWH(l + i * (w + gap), 4.5f, w, 6), fillP(i != fSaid.beat ? k.off : i ? k.ink : k.amber));
+    for (int i = 0; i < fSaid.beats; ++i) c->drawRect(SkRect::MakeXYWH(l + i * (w + gap), 6, w, 6), fillP(i != fSaid.beat ? k.off : i ? k.ink : k.amber));
   } else if (fBar == Bar::InPart && !fSaid.of.empty()) {
-    utf8::draw(c, fSaid.of, end + 4, 11.5f, small, fillP(k.lab));
+    utf8::draw(c, fSaid.of, end + 4, kBarY, small, fillP(k.lab));
     const float l = end + 4 + utf8::width(small, fSaid.of) + 6;
-    c->drawRect(SkRect::MakeLTRB(l, 6, right, 10), fillP(k.off));
-    if (fSaid.in > 0) c->drawRect(SkRect::MakeLTRB(l, 6, l + (right - l) * fSaid.in / 100, 10), fillP(fSaid.col));
+    c->drawRect(SkRect::MakeLTRB(l, 7, right, 11), fillP(k.off));
+    if (fSaid.in > 0) c->drawRect(SkRect::MakeLTRB(l, 7, l + (right - l) * fSaid.in / 100, 11), fillP(fSaid.col));
   }
 }
 
 void ArrClock::paintTime(SkCanvas* c, const Ctx& x) const {
   const Inks k = inks(x.th);
-  const float y = 21.3f, right = kW - 8;
+  const float y = kTimeY, right = kW - 8;
   const SkFont f = x.text.inter(600, 9.5f), sign = x.text.inter(600, 8.5f);
   if (fTimeAs == Time::Left) {
     utf8::draw(c, "T\u2212", 7, y, sign, fillP(k.amber));
@@ -312,7 +312,7 @@ void ArrClock::paintTime(SkCanvas* c, const Ctx& x) const {
     utf8::draw(c, fSaid.in2, 7 + utf8::width(f, n) + 5, y, f, fillP(k.lab));
   } else if (fTimeAs == Time::Song) {
     utf8::drawDigits(c, fSaid.played, kFrom - 6, y, f, fillP(k.lab));
-    const SkRect r = SkRect::MakeLTRB(kFrom + 34, 16, right, 20.5f);
+    const SkRect r = SkRect::MakeLTRB(kFrom + 34, 18.5f, right, 23);
     songLine(c, x.th, fSaid.pieces, r, 0.9f, k.lab);
     const float px = r.left() + r.width() * fSaid.place / 200.f;
     c->drawRect(SkRect::MakeLTRB(px - 0.75f, r.top() - 1.5f, px + 0.75f, r.bottom() + 1), fillP(x.th.flat ? x.th.ink : SK_ColorWHITE));
@@ -348,7 +348,7 @@ void LoudButton::paintMore(SkCanvas* c, const Ctx& x, const SkRect& b, bool soun
   const Inks k = inks(x.th);
   const float l = b.left() + 5, r = b.right() - 5;
   if (fShows == Shows::Target) {
-    const float y = b.bottom() - 5, mid = std::round((l + r) / 2);
+    const float y = b.bottom() - 4, mid = std::round((l + r) / 2);
     c->drawRect(SkRect::MakeLTRB(l, y, r, y + 2), fillP(k.off));
     c->drawRect(SkRect::MakeLTRB(mid - 0.5f, y - 1.5f, mid + 0.5f, y + 3.5f), fillP(k.ink));
     if (!sounds) return;
@@ -357,7 +357,7 @@ void LoudButton::paintMore(SkCanvas* c, const Ctx& x, const SkRect& b, bool soun
     return;
   }
   const int n = std::min(int(r - l), fM.count() / 2);
-  const float top = b.top() + 3, foot = b.bottom() - 2, want = fM.target().lufs;
+  const float top = b.top() + 3, foot = b.bottom(), want = fM.target().lufs;
   SkPaint p = fillP(withAlpha(lamp, 0.35f));
   p.setAntiAlias(false);
   for (int i = 0; i < n; ++i) {

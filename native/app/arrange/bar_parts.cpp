@@ -601,7 +601,7 @@ void MetroButton::paint(SkCanvas* c, const Ctx& x) {
 TempoBox::TempoBox() {
   screen = true;
   row();
-  height(28);
+  height(kBarTall);
   card = 9;
   outset = 0;
 }
@@ -659,6 +659,8 @@ void AskButton::paint(SkCanvas* c, const Ctx& x) {
   p.lineTo(0, top + r);
   p.arcTo(SkRect::MakeLTRB(0, top, 2 * r, top + 2 * r), 180, 90, false);
   p.close();
+  SkAutoCanvasRestore low(c, true);
+  c->translate(0, 2);
   SkColor face = x.th.flat ? shaded(down ? x.th.panel2 : blend(x.th.strip, mix(x.th.strip, SK_ColorWHITE, 0.92f), t)) : pageC(down ? 0xff24262c : blend(0xff2a2c33, 0xff363944, t));
   if (on) face = mix(x.th.accent, face, down ? 0.24f : 0.34f);  // its window is open: a press closes it
   c->drawPath(p.detach(), fillP(face));
@@ -668,8 +670,8 @@ void AskButton::paint(SkCanvas* c, const Ctx& x) {
   const float cy = (top + bottom) / 2;
   const float size = words ? 17 : 22;
   if (words) {
-    const SkFont f = x.text.inter(600, 7.5f);
-    utf8::draw(c, "Ask", std::round(kW / 2 - utf8::width(f, "Ask") / 2) - 3, 26.5f, f, fillP(x.th.flat ? x.th.lab : calmC(pageC(tinyInk))));
+    const SkFont f = x.text.inter(600, kWordSize);
+    utf8::draw(c, "Ask", std::round(kW / 2 - utf8::width(f, "Ask") / 2) - 3, 27, f, fillP(x.th.flat ? x.th.lab : calmC(pageC(tinyInk))));
   }
   if (!drawWorn(c, worn, SkRect::MakeXYWH((kW - 28) / 2, cy - 9, 28, 18), ink))  // its drawing sits a little low in its box
     drawAxolotl(c, SkRect::MakeXYWH((kW - size) / 2, cy - size * 0.52f, size, size), ink, fMoves && fMove >= 0 ? (float)(fNow - fMove) : -1);
@@ -677,7 +679,7 @@ void AskButton::paint(SkCanvas* c, const Ctx& x) {
 
 // ============================================================================================ the automation pill
 
-AutoPill::AutoPill() : WebGroup(false) { height(28); }
+AutoPill::AutoPill() : WebGroup(false) { height(kBarTall); }
 
 void AutoPill::sync(bool force) {
   const int off = lanesOff ? lanesOff() : 0;

@@ -2,6 +2,8 @@ v1.872 [new Look] Night is one slider. In Settings > Look, or on the transport b
 v1.872 [new Look] Loop shows its place in the song. The whole song in one box, the loop lit in it, a flag at each end to drag.
 v1.872 [new Look] Transport bar says more. Song part beside the bar, beat lights under tempo, LUFS with its target.
 v1.872 [new Look] Pick what a button shows. Right-click bar counter, time, tempo, LUFS, loop or Mixer: small pictures to choose from.
+v1.872 [better Look] Buttons at the right end say what they are. Browser, Mixer, Lufs, Qwerty and Capture in one gray, blue while open.
+v1.872 [better Look] CPU shows its last half minute. A small wave with the number under it, and two arrows show notes coming in and going out.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.
 v1.871 [new Look] Blue start picture. The wave draws itself inside the logo, between two real sentences in hieroglyphs.

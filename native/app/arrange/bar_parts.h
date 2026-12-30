@@ -168,7 +168,7 @@ class KeysPart : public WebGroup {
  public:
   KeysPart();
   SkRect face() const override { return bounds().makeOutset(1, 1); }  // as high as a group of the bar
-  static constexpr float kMain = 34, kArrow = 15;
+  static constexpr float kMain = 45, kArrow = 15;
   KeysButton* play;
   WebButton* win;
   SkRect windowPlace() const { return win->winRect(); }  // window points

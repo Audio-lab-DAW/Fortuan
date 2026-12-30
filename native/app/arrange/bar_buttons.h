@@ -144,7 +144,7 @@ class CaptureButton : public WebButton {
  private:
   static constexpr float kHeard = 0.002f;  // -54 dBFS: quieter is no stretch of sound either (midiwin::SoundBuffer::parts)
   static constexpr double kLast = 0.4;     // a short note still shows, and the reel does not stutter between two looks
-  static constexpr float kReelX = 14.5f, kReel = 11.5f, kEnd = 99.5f, kSpeed = 24;  // the reel's middle and size; the tape's right end, points a second
+  static constexpr float kReelX = 12, kReel = 11.5f, kEnd = 99.5f, kSpeed = 24;  // the reel's middle and size; the tape's right end, points a second
   struct Level { double t; float v; SkColor c; };  // a moment of sound
   double time() const;
   void heard(float peak);
