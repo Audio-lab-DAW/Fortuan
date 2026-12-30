@@ -321,19 +321,20 @@ void Stage::lane(Lane& x, int stem, float* l, float* r, int n) {
   if (at < n) keepUp(x, stem, P + at * fSpeed, n - at), mix(x, stem, l, r, at, n);
 }
 
-void Stage::render(float* l, float* r, int frames) {
+void Stage::render(float* l, float* r, int frames, int apart, float* al, float* ar) {
   if (!fSet) return;
   const double rate = fSet->stems->rate;
   for (int f = 0; f < frames;) {
     const int n = std::min(CHUNK, frames - f);
-    float a[CHUNK] = {}, b[CHUNK] = {};
+    float a[CHUNK] = {}, b[CHUNK] = {}, c[CHUNK] = {}, d[CHUNK] = {};
     // the clock's speed over this chunk is known only after it: use the last one, the difference is far below a sample
     fSpeed = std::max(.05, fClock.bpm() / 60 * fSet->fpb / rate);
     if (std::fabs(fSpeed - 1) < 1e-9) fSpeed = 1;
-    for (int t = 0; t < (int)fSet->stems->stem.size(); ++t) lane(fLane[(size_t)t], t, a, b, n);
+    for (int t = 0; t < (int)fSet->stems->stem.size(); ++t) lane(fLane[(size_t)t], t, t == apart ? c : a, t == apart ? d : b, n);
     // never over full scale; below it nothing is touched. A plain clip: loud songs have short peaks, and a limiter without delay turned
     // the whole song down after each (measured by the sound part: 0.7 dB more lost, and three times the error in the highs)
     for (int i = 0; i < n; ++i) l[f + i] += std::clamp(a[i], -1.f, 1.f), r[f + i] += std::clamp(b[i], -1.f, 1.f);
+    if (apart >= 0) for (int i = 0; i < n; ++i) al[f + i] += c[i], ar[f + i] += d[i];
     fClock.go(n / rate);
     fFrame += n; f += n;
   }

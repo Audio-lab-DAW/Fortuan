@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "perform/macros.h"
 #include "perform/stage.h"
 
 namespace fn::perform {
@@ -65,6 +66,10 @@ class Deck {
   void rescue(bool on) { fRescue.store(on, std::memory_order_relaxed); }
   // free pads open up while you play: those beside yours first, a ring more after every 8 bars in which you played
   int open() const { return fOpen.load(std::memory_order_relaxed); }
+  Macros& macros() { return fMacros; }       // the effects on the dials
+  const Macros& macros() const { return fMacros; }
+  void target(int stem) { fTarget.store(stem, std::memory_order_relaxed); }  // what they work on: one part, or -1: the whole song
+  int target() const { return fTarget.load(std::memory_order_relaxed); }
   double beat() const { return fBeat.load(std::memory_order_relaxed); }   // of the song, goes on over the loop's end
   double bpm() const { return fBpm.load(std::memory_order_relaxed); }
   int lost() const { return fLost.load(std::memory_order_relaxed); }
@@ -77,6 +82,7 @@ class Deck {
  private:
   struct Turn { std::shared_ptr<const Loop> loop; std::unique_ptr<Set> set; std::unique_ptr<Rate> rate; bool fresh = false; };  // fresh: from the first beat
   void give(bool fresh);
+  void make(float* l, float* r, int n);
   template <class T, int N> struct Ring {
     std::array<T, N> v{};
     std::atomic<uint32_t> w{0}, r{0};
@@ -107,11 +113,13 @@ class Deck {
   std::atomic<float> fFollow{1}, fReach{.5f};
   std::atomic<double> fBeat{0}, fBpm{0};
   std::atomic<uint32_t> fSaid{0};
-  std::atomic<int> fLost{0}, fOpen{1};
+  std::atomic<int> fLost{0}, fOpen{1}, fTarget{-1};
 
   // the sound thread
   Turn* fTurn = nullptr;
   Stage fStage;
+  Macros fMacros;
+  int fApart = -1;      // the part the effects work on now
   float fGain = 0;
   uint32_t fStart = 0;
   static constexpr double OPENS = 32;  // beats

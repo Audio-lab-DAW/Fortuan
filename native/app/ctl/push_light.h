@@ -34,6 +34,12 @@ struct PadLight {
   bool operator==(const PadLight& o) const { return step == o.step && (step <= 0 || rgb == o.rgb); }
   bool operator!=(const PadLight& o) const { return !(*this == o); }
 };
+// what only a window can draw on a pad, the real one has just its light
+struct PadFrame {
+  enum Kind : uint8_t { None, Dashed, Line, Soon, Next } kind = None;  // can become a variation; known; and it comes in a beat, in half a beat
+  uint32_t rgb = 0;
+  bool operator==(const PadFrame& o) const { return kind == o.kind && (!kind || rgb == o.rgb); }
+};
 uint32_t padDrive(const PadLight& p, const LightEye& eye);  // the three values sent, 0xRRGGBB, linear
 uint32_t padShown(const PadLight& p);                       // what it looks like on a screen, 0xRRGGBB
 

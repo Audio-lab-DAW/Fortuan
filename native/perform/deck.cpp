@@ -63,6 +63,9 @@ Deck::~Deck() { delete fNext.load(); delete fBack.load(); delete fTurn; }
 void Deck::load(std::shared_ptr<const Loop> l) {
   fWant = false;
   fLoop = std::move(l);
+  fMacros.clear();
+  fTarget = -1;
+  if (fLoop) fMacros.make();
   forget();
 }
 
@@ -139,13 +142,34 @@ void Deck::hit(int pad, float vel, int64_t ns) {
 }
 
 // ---------------------------------------------------------------- the sound thread
+// the stage's sound with the effects on it, at the loop's rate
+void Deck::make(float* l, float* r, int n) {
+  constexpr int N = 256;
+  for (int at = 0; at < n; at += N) {
+    const int m = std::min(N, n - at);
+    const double beat = fStage.beat(), bpm = fStage.bpm(), rate = fTurn->set->stems->rate;
+    const int want = fTarget.load(std::memory_order_relaxed);
+    if (want != fApart && fMacros.hushed()) fApart = want;  // the effects go out before they move to another part
+    if (fApart < 0) {
+      fStage.render(l + at, r + at, m);
+      fMacros.run(l + at, r + at, m, beat, bpm, rate, want != fApart);
+    } else {
+      float a[N] = {}, b[N] = {};
+      fStage.render(l + at, r + at, m, fApart, a, b);
+      fMacros.run(a, b, m, beat, bpm, rate, want != fApart);
+      for (int i = 0; i < m; ++i) l[at + i] += a[i], r[at + i] += b[i];
+    }
+    if (!fMacros.resting()) for (int i = at; i < at + m; ++i) l[i] = std::clamp(l[i], -1.f, 1.f), r[i] = std::clamp(r[i], -1.f, 1.f);
+  }
+}
+
 void Deck::mix(float* l, float* r, int frames, double rate, int64_t ns) {
   if (!(rate > 0) || frames <= 0) return;
   const bool want = fWant.load(std::memory_order_acquire);
   if (!fBack.load(std::memory_order_acquire))  // the slot back is free: the next one may come in
     if (Turn* t = fNext.exchange(nullptr, std::memory_order_acq_rel)) {
       const bool same = fTurn && fTurn->loop == t->loop;
-      if (t->fresh || !same) { fStage.start(t->set.get()); fGain = 1; fPart = -1; fOpen.store(1, std::memory_order_relaxed); fStart = fSaid.load(std::memory_order_relaxed); }
+      if (t->fresh || !same) { fStage.start(t->set.get()); fMacros.silence(); fGain = 1; fPart = -1; fOpen.store(1, std::memory_order_relaxed); fStart = fSaid.load(std::memory_order_relaxed); }
       else { fStage.swap(t->set.get()); std::swap(t->rate, fTurn->rate); }  // its frames go on
       fBack.store(fTurn, std::memory_order_release);
       fTurn = t;
@@ -159,7 +183,7 @@ void Deck::mix(float* l, float* r, int frames, double rate, int64_t ns) {
   }
   fRuns.store(true, std::memory_order_relaxed);
   fStage.fader(fFollow.load(std::memory_order_relaxed));
-  fStage.reach(fReach.load(std::memory_order_relaxed));
+  fStage.reach(fMacros.on(Macro::Vary) ? fMacros.amount(Macro::Vary) : fReach.load(std::memory_order_relaxed));
   fStage.band(fBand.load(std::memory_order_relaxed));
   fStage.rescue(fRescue.load(std::memory_order_relaxed));
   Finger f;
@@ -181,8 +205,8 @@ void Deck::mix(float* l, float* r, int frames, double rate, int64_t ns) {
   for (int at = 0; at < frames; at += N) {
     const int n = std::min(N, frames - at);
     float a[N] = {}, b[N] = {};
-    if (std::fabs(rate - fTurn->set->stems->rate) < .5) fStage.render(a, b, n);
-    else fTurn->rate->run(a, b, n, rate, [&](float* x, float* y, int m) { fStage.render(x, y, m); });
+    if (std::fabs(rate - fTurn->set->stems->rate) < .5) make(a, b, n);
+    else fTurn->rate->run(a, b, n, rate, [&](float* x, float* y, int m) { make(x, y, m); });
     for (int i = 0; i < n; ++i) {
       l[at + i] += a[i] * fGain; r[at + i] += b[i] * fGain;
       if (down > 0) fGain = std::max(0.f, fGain - down);

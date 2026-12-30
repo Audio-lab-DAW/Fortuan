@@ -148,7 +148,8 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
   std::printf("     lights sent while playing: %d a second\n", (int)std::lround(lights / (turn / a.rate)));
   int free = -1;
   for (auto& x : s.deck().learned().shapes) for (auto* v : {&x.holes, &x.around}) for (int i : *v) if (free < 0) free = i;
-  check(free >= 0 && s.pad(free, 100).says == SongPads::Says::Variation, "a pad beside the shape is there for variations");
+  check(free >= 0 && s.pad(free, 100).says == SongPads::Says::Variation && p->padFrame(free).kind == PadFrame::Dashed && !p->padColor(free), "a pad beside the shape is there for variations: a dashed frame in the window, dark on the Push");
+  check(p->padFrame(hand[0].second).kind >= PadFrame::Line, "a known pad has a line in the window");
   // other pads: it sounds different, and nothing breaks
   auto other = early;
   for (size_t i = 0; i < other.size(); i += 3) other[i].second = std::max(0, free);
@@ -157,8 +158,71 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
   float top = 0;
   for (float x : L) top = std::max(top, std::fabs(x));
   check(differ(beat) > 1000 && top <= 1.0001f && top > .1f, "another pad makes a variation (peak " + std::to_string(top) + ")");
+  // the effects on the dials: the thin buttons switch them, their light does what they do, a held pad says where they work
+  {
+    auto& mac = s.deck().macros();
+    auto fresh = [&] { press(p1::Play); run(.05, {}); press(p1::Play); };
+    int seen[128][128] = {}, bt = 0, px = 0;
+    auto count = [&] { for (auto& row : seen) for (int& x : row) x = 0; bt = px = 0; for (auto& x : m.sent) { if (x.b.size() == 16) ++px; else if (x.b.size() == 3 && x.b[0] == 0xB0) bt += (x.b[1] >= p1::Row1 && x.b[1] < p1::Row1 + 8) || (x.b[1] >= p1::Row2 && x.b[1] < p1::Row2 + 8), ++seen[x.b[1]][x.b[2]]; } };
+    auto kinds = [&](int c) { int n = 0; for (int x : seen[c]) n += x > 0; return n; };
+    hub.tick(); m.sent.clear();
+    fresh(); run(1, early); count();
+    check(bt < 6, "all effects off: their buttons are still (" + std::to_string(bt) + " messages)");
+    check(kinds(p1::Play) == 3 && kinds(p1::Rec) <= 1, "Play dips slowly while it plays, Record stands");
+    check(p->button(p1::Row1) != p1::kOff && p->button(p1::Row2) != p1::kOff && p->button(p1::Row2 + 1) != p->button(p1::Row2), "and dim, each in its own colour");
+    cc(p1::Enc0 + 1, 40);
+    press(p1::Row1 + 1);
+    hub.tick();
+    const std::string gate = p->lcd()[0];
+    check(mac.on(perform::Macro::Gate) && std::fabs(mac.amount(perform::Macro::Gate) - .9f) < 1e-4f && s.deck().target() < 0, "dial 2 and its upper button: Gate, on the whole song");
+    fresh(); m.sent.clear(); run(1, early); count();
+    check(differ(beat) > turn / 8, "Gate is heard");
+    check(kinds(p1::Row1 + 1) == 2 && bt / (turn / a.rate) < 20, "its button goes on and off with it, " + std::to_string((int)(bt / (turn / a.rate))) + " messages a second");
+    check(gate.find(std::string(1, p1::kSelGlyph) + "Gate") != std::string::npos, "the screen names it: " + gate);
+    press(p1::Row1 + 1);
+    fresh(); run(1, early);
+    check(!mac.on(perform::Macro::Gate) && differ(beat) == 0, "off again: the original, sample for sample (" + std::to_string(differ(beat)) + " differ)");
+    // the screen while a dial turns: exact ones as a bar, patterns as a picture, the others under their dial
+    auto turned = [&](int k) { cc(p1::Enc0 + k / 2, 1); hub.tick(); cc(p1::Enc0 + k / 2, 127); return p->lcd(); };
+    auto full = [](const std::string& l) { return std::count_if(l.begin(), l.end(), [](char x) { return x == p1::kFullGlyph || x == p1::kEmptyGlyph || x == p1::kHalfGlyph; }); };
+    press(p1::Row2); press(p1::Row2);
+    check(full(turned(1)[1]) == 68, "Filter turns: one bar over the whole screen, " + p->lcd()[0]);
+    press(p1::Row1 + 1); press(p1::Row1 + 1);
+    check(turned(2)[0].find("Gate") == 1 && full(p->lcd()[3]) == 68, "Gate turns: its pattern fills the screen, " + p->lcd()[0]);
+    check(turned(10)[0].find("Drive") != std::string::npos && p->lcd()[0].find("Stutter") != std::string::npos, "Drive turns: only its own place, " + p->lcd()[0]);
+    check(p->button(p1::Row1 + 5) == p1::kGreenDim && p->button(p1::Row1 + 3) == p1::kAmberDim, "green is the dial in the hand, the others amber");
+    press(p1::Row1 + 2); press(p1::Row2 + 2);
+    const float pump = mac.amount(perform::Macro::Pump), room = mac.amount(perform::Macro::Reverb);
+    cc(p1::Enc0 + 2, 9);
+    check(mac.amount(perform::Macro::Pump) == pump && mac.amount(perform::Macro::Reverb) > room + .08f, "both of a dial on: it turns the one switched on last");
+    press(p1::Row2 + 2); press(p1::Row1 + 2);
+    // on one part only: the first pad held
+    const int hold = early[0].second, stem = s.pad(hold, 100).stem;
+    m.inject("in:p1", {0x90, (uint8_t)(36 + hold), 100});
+    press(p1::Row1 + 1);
+    m.inject("in:p1", {0x80, (uint8_t)(36 + hold), 0});
+    check(stem >= 0 && s.deck().target() == stem && mac.on(perform::Macro::Gate), "with a pad held it goes to that pad's part");
+    fresh(); m.sent.clear(); run(1, early); count();
+    float most = 0;
+    int still = 0, all = 0;
+    for (int i = beat; i < std::min((int)L.size(), turn - 200); ++i) {  // where that part is silent, the song is untouched
+      float l = 0, own = std::fabs(a.stem[(size_t)stem].l[(size_t)(a.pre + i)]);
+      for (auto& x : a.stem) l += x.l[(size_t)(a.pre + i)];
+      if (own == 0) ++all, still += L[(size_t)i] == l;
+      most = std::max(most, std::fabs(L[(size_t)i] - l) - own);
+    }
+    check(differ(beat) > 1000 && most < 1e-5f, "and only that part changes (" + std::to_string(still) + " of " + std::to_string(all) + " silent places the same, " + std::to_string(most) + ")");
+    std::printf("     with an effect on a part: %d pad lights, %d button lights a second\n", (int)std::lround(px / (turn / a.rate)), (int)std::lround(bt / (turn / a.rate)));
+    check(px / (turn / a.rate) < 60, "few messages while its pads move");
+    press(p1::Row1 + 1);
+    const float f = s.follow();
+    cc(p1::Shift, 127); cc(p1::Enc0, 5); cc(p1::Shift, 0);
+    check(std::fabs(s.follow() - f - .1f) < 1e-4f, "Shift + the first dial: Follow");
+  }
+  now += 3; hub.tick();
   m.inject("in:p1", {0xE0, 0, 64});
-  check(p->lcd()[0].find("Perform") != std::string::npos, "the screen: " + p->lcd()[0]);
+  hub.tick();
+  check(p->lcd()[0].find("Kick") != std::string::npos || own, "the screen lists the shapes: " + p->lcd()[0]);
   press(p1::Delete);
   check(s.deck().learning() && s.deck().learned().links.empty(), "Delete forgets");
   press(p1::User);

@@ -65,7 +65,8 @@ class Stage {
   void strict(bool on) { fStrict = on; }  // a linked pad away from its moments: nothing
   struct Said { Plays::Kind kind = Plays::Nothing; double beat = 0; int slice = -1, vary = -1; };
   Said hit(int pad, int at = 0, double ago = 0);  // at: frames into the next render(); ago: seconds since the finger came down
-  void render(float* l, float* r, int frames);  // adds to l and r
+  void render(float* l, float* r, int frames) { render(l, r, frames, -1, l, r); }  // adds to l and r
+  void render(float* l, float* r, int frames, int apart, float* al, float* ar);     // that stem to al and ar instead
   double beat() const { return fClock.beat(); }
   double bpm() const { return fClock.bpm(); }
   double ahead() const { return fClock.ahead(); }
