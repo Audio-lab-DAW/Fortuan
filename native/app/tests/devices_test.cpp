@@ -76,6 +76,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "drive") return {lin * 45, 1, lin * 45};  // into the curve: the Drive raises it first
   if (type == "sat") return {lin * 45, 1, lin * 45, lin * 9, lin * .6f};
   if (type == "side") return {quiet ? 1 : .2f + .7f * w};
+  if (type == "ftrack") return {lin, lin * .7f, lin * .4f};
   if (type == "reson") return {cut, cut / 4};
   if (type == "pcorr") return {quiet ? 0 : 220 * std::pow(2.f, (.6f * w - .3f) / 12), 57, std::pow(2.f, (.3f - .6f * w) / 12)};
   if (type == "dbus") return {lin, lin, lin * w, w * 3, 0, cut / 3};
@@ -3081,6 +3082,7 @@ int main(int argc, char** argv) {
           ++shown;
           if (pic->told({}) || pic->told(madeReport(d.type, 0, true)) || !pic->told(madeReport(d.type, .1))) mute += " " + d.type;
           std::vector<std::pair<std::string, DeviceState>> S = {{"new", DeviceState::fresh(d, "t")}};
+          if (d.type == "ftrack") S[0].second.s["split"] = "three";  // a Rack that splits nothing has no parts to light
           for (auto& pr : d.presets) { S.push_back({pr.id, S[0].second}); S.back().second.apply(d, pr); }
           for (double e : {0., 1.}) { S.push_back({e ? "all up" : "all down", S[0].second}); for (auto& q : d.params) S.back().second.v[q.k] = e ? q.hi : q.lo; }
           constexpr int kRim = 30;
