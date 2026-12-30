@@ -605,10 +605,10 @@ const DeviceDef* Catalog::inst(const std::string& t) const {
   return plugOf(t, true);
 }
 
-std::vector<Catalog::Group> Catalog::groups(bool inst) const {
+std::vector<Catalog::Group> Catalog::groups(bool inst, bool soon) const {
   std::vector<Group> g;
   for (auto& d : inst ? fInst : fFx) {
-    if (!d.offered || d.type == "vst3") continue;  // (the plug-ins themselves come below)
+    if ((!d.offered && !soon) || d.type == "vst3") continue;  // (the plug-ins themselves come below)
     auto it = std::find_if(g.begin(), g.end(), [&](const Group& x) { return x.name == d.group; });
     if (it == g.end()) {
       g.push_back({d.group, d.color, {}});
@@ -616,6 +616,7 @@ std::vector<Catalog::Group> Catalog::groups(bool inst) const {
     }
     it->items.push_back(&d);
   }
+  if (soon) for (auto& x : g) std::stable_partition(x.items.begin(), x.items.end(), [](const DeviceDef* d) { return d->offered; });
   std::map<std::string, Group> p;
   for (auto* d : plugs().now)
     if (d->inst == inst) {

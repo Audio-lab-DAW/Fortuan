@@ -718,6 +718,9 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
         m.add(std::string("Warp to tempo only") + t, [ap, id] { warpToBeats(*ap, id, false); }, "Stretched from its own tempo to the song's");
       }
     }
+  MenuItem& more = m.add("More warp tools", nullptr);
+  more.sub = "Transpose and more";
+  more.soon = true;
   return m;
 }
 

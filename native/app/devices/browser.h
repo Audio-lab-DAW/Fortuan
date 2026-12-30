@@ -35,6 +35,7 @@ class DeviceCard : public ui::View {
   const DeviceDef& def() const { return fD; }
   bool selected = false;
   bool was = false;  // Change: the device that was there before
+  bool soon() const { return !fD.offered; }  // planned, not built yet (core/ui/soon.h): only to look at
   bool fav = false;
   unsigned tags = 0;  // its colours (tags.h)
   std::function<void(DeviceCard*, int clicks)> onClick;

@@ -454,6 +454,7 @@ int main(int argc, char** argv) {
   app->frame().cmds.run("cloud.open");
   settle(0.3);
   check(win() && named("Nextcloud") && named("A folder"), "the window offers the places");
+  check(named("Fortuan account") && named("Soon"), "what is coming is there too, marked Soon");
   shot("1-places");
   press("Pick…");
   done();
