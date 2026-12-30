@@ -660,6 +660,7 @@ void Push1::teach(const std::string& line) {
 }
 
 std::string Push1::buttonText(int cc) const {
+  if (songOn()) return cc >= p1::Row1 && cc < p1::Row1 + 8 ? perform::macroName(perform::macroAt(cc - p1::Row1, 0)) : cc >= p1::Row2 && cc < p1::Row2 + 8 ? perform::macroName(perform::macroAt(cc - p1::Row2, 1)) : "";
   const auto ts = fM.tracks();
   if (cc >= p1::Row1 && cc < p1::Row1 + 8) {
     const int x = cc - p1::Row1;

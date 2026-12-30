@@ -744,7 +744,7 @@ void Push1::encoder(int cc, int raw) {
   const int dl = raw < 64 ? raw : raw - 128;
   if (fView == View::Help) { fHelpId = cc == Tempo ? "encT" : cc == Swing ? "encS" : cc == MasterEnc ? "encM" : "enc" + std::to_string(cc - Enc0); return; }
   if (onTurn) onTurn(cc);
-  if (songOn()) { if (cc >= Enc0 && cc < Enc0 + SongPads::DIALS) fHub.songPads().turn(cc - Enc0, dl); return; }
+  if (songOn()) { if (cc >= Enc0 && cc < Enc0 + 8) songDial(cc - Enc0, dl); return; }
   if (cc == Tempo && !setsOpen()) { leftDial(dl); return; }
   const Page pg = page();
   auto stepOf = [&](int k, int need) {  // menu knobs: a step per `need` clicks
@@ -1549,7 +1549,7 @@ void Push1::stepChords(double now) {
 double Push1::period() const {
   double p = 0;
   auto take = [&](double v) { if (p == 0 || v < p) p = v; };
-  if (songOn()) { take(fHub.songPads().deck().playing() || fHub.songPads().loading() ? 0.04 : 0.2); return p; }
+  if (songOn()) { take(fHub.songPads().deck().playing() && fSongMacro >= 0 ? 0.02 : fHub.songPads().deck().playing() || fHub.songPads().loading() ? 0.04 : 0.2); return p; }
   if (fMode == Mode::Mixer) take(0.04);
   if (fFlashT >= 0) take(0.05);
   if (buttonsMove()) take(0.02);

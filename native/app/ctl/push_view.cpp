@@ -12,6 +12,7 @@
 #include "ctl/push_editor.h"
 #include "ctl/push_help.h"
 #include "ctl/push_learn.h"
+#include "include/effects/SkDashPathEffect.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
@@ -60,6 +61,28 @@ SkColor pushButtonColor(int cc, uint8_t v) {
 }
 
 // the LCD: amber cells on a dark glass, four blocks of 17
+void paintPadFrame(SkCanvas* c, const SkRect& pad, float corner, const PadFrame& f) {
+  if (!f.kind) return;
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setStyle(SkPaint::kStroke_Style);
+  const float w = std::max(1.f, pad.width() * .028f);
+  p.setStrokeWidth(w);
+  p.setColor(rgbColor(f.rgb));
+  if (f.kind != PadFrame::Dashed) {
+    c->drawRRect(SkRRect::MakeRectXY(pad.makeInset(w / 2, w / 2), corner, corner), p);
+    if (f.kind == PadFrame::Line) return;
+    const float in = pad.width() * (f.kind == PadFrame::Soon ? .32f : .14f);  // it grows until it is time
+    p.setStrokeWidth(w * 1.6f);
+    p.setColor(SK_ColorWHITE);
+    c->drawRRect(SkRRect::MakeRectXY(pad.makeInset(in, in * pad.height() / pad.width()), corner, corner), p);
+    return;
+  }
+  const float d = std::max(2.f, pad.width() * .1f), iv[2] = {d, d};
+  p.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(iv, 2), 0));
+  c->drawRRect(SkRRect::MakeRectXY(pad.makeInset(d * .6f, d * .6f), corner, corner), p);
+}
+
 void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::Ctx& x) {
   const SkColor amber = SkColorSetRGB(255, 186, 72), glass = SkColorSetRGB(24, 20, 10);
   const float lh = (lcd.height() - 10) / 4;

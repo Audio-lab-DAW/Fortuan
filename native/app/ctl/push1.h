@@ -77,6 +77,7 @@ class Push1 : public Surface {
   bool wideLines() const { return fWide; }                                 // see p1::selSpans
   uint8_t pad(int i) const { return fSentPad[i]; }   // i 0..63, bottom-left first
   uint32_t padColor(int i) const { return padShown(fShown[(size_t)i]); }  // as the eye sees it, 0xRRGGBB
+  PadFrame padFrame(int i) const { return songOn() ? fSongFrame[(size_t)i] : PadFrame{}; }
   PadLight padLight(int i) const { return fShown[(size_t)i]; }
   uint8_t strip(int i) const { return fSentStrip[(size_t)i]; }  // the 24 lights beside the strip: 0, 1, 3
   // the picture that runs over the pads now (pic::None = none), and whether it stands for on
@@ -416,6 +417,14 @@ class Push1 : public Surface {
   bool partButtons() const { return liveShown() && fRow == 0; }  // the upper row picks parts; Mute or Solo takes it back
   // a song on the pads (push1_song.cpp)
   void songPad(int i, bool on, int vel);
+  void songDial(int i, int clicks);
+  std::array<PadFrame, 64> fSongFrame{};
+  int fSongHeld = -1;                  // the pad that is held: an effect switched on now goes to its part
+  std::array<int, 8> fSongRow{};       // each dial's effect that was touched last: 0 the upper, 1 the lower
+  int fSongTurned = -1;                // the effect that is turned, and when
+  double fSongTurnT = -100;
+  double fSongDialT = -100;            // when a dial or its buttons were touched: the screen shows them for two seconds
+  int fSongMacro = -1;                 // the one switched on last: the pads show it
   void songButton(int cc, bool down);
   void wantSongPads(Want& w);
   void livePress();         // the Session button

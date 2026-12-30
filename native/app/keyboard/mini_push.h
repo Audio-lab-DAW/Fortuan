@@ -7,6 +7,7 @@
 #include <functional>
 #include <string>
 
+#include "ctl/push_light.h"
 #include "core/ui/widgets.h"
 #include "ctl/hub.h"
 
@@ -32,7 +33,7 @@ class MiniPush : public View {
 
  private:
   struct Cell { int x = -1, r = -1; };
-  struct Look { uint32_t rgb = 0; std::string text; bool operator==(const Look& o) const { return rgb == o.rgb && text == o.text; } };
+  struct Look { uint32_t rgb = 0; ctl::PadFrame frame; std::string text; bool operator==(const Look& o) const { return rgb == o.rgb && frame == o.frame && text == o.text; } };
   Cell cellAt(SkPoint p) const;
   SkRect area() const;                          // the dark plate
   int track(int x) const { return fT0 + x < fTracks ? fT0 + x : -1; }

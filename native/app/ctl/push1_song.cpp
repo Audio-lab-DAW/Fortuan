@@ -1,11 +1,14 @@
 // Fortuan Native: a song played from the Push 1's pads (docs/native-ui/controllers.md, "Play a song"). Shift + User opens and leaves it.
 // Play starts and stops the loop, Record switches between learning (you play along) and playing, Delete forgets, the arrows choose
-// the song, the strip and the first dial share the speed between you and the song. A hit goes to the sound on the MIDI thread
+// the song, the strip and Shift + the first dial share the speed between you and the song. The dials turn the effects, the two thin rows
+// switch them; with a pad held, the effect goes to that pad's part instead of the whole song. A hit goes to the sound on the MIDI thread
 // (ctl/direct.h); here it is only shown.
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 #include "ctl/push1.h"
+#include "ctl/push_macro_light.h"
 #include "ctl/push_song_light.h"
 #include "ctl/song_pads.h"
 
@@ -24,6 +27,7 @@ void Push1::showSong(bool on) {
     endMotion();
     fArp.setOn(false, fHub.now());
     fHitT.fill(-100);
+    fSongHeld = -1;
   }
   s.show(on);
   paint();
@@ -31,13 +35,43 @@ void Push1::showSong(bool on) {
 }
 
 void Push1::songPad(int i, bool on, int vel) {
+  if (on) fSongHeld = i; else if (fSongHeld == i) fSongHeld = -1;
   if (!on || !fHub.songPads().ready()) return;
   if (!midiSounded()) fHub.songPads().deck().hit(i, vel / 127.f, midiNowNs());  // the Push window's pads
+}
+
+void Push1::songDial(int i, int clicks) {
+  SongPads& s = fHub.songPads();
+  if (fShift) { if (i < SongPads::DIALS) s.turn(i, clicks); return; }
+  if (!s.ready()) return;
+  fSongDialT = fHub.now();
+  auto& m = s.deck().macros();
+  const bool up = m.on(perform::macroAt(i, 0)), low = m.on(perform::macroAt(i, 1));
+  // the one that is on. Both: the one switched on last (Ilja's pick). None: the last touched, so it can be set before it is heard
+  const auto x = perform::macroAt(i, up == low ? fSongRow[(size_t)i] : low);
+  m.amount(x, m.amount(x) + .01f * (float)clicks), fSongTurned = (int)x, fSongTurnT = fHub.now();
 }
 
 void Push1::songButton(int cc, bool down) {
   if (!down) return;
   SongPads& s = fHub.songPads();
+  if (const int row = cc >= Row1 && cc < Row1 + 8 ? 0 : cc >= Row2 && cc < Row2 + 8 ? 1 : -1; row >= 0) {
+    if (!s.ready()) return;
+    const int i = cc - (row ? Row2 : Row1), stem = fSongHeld < 0 ? -1 : s.pad(fSongHeld, 100).stem;
+    auto& d = s.deck();
+    auto& m = d.macros();
+    const auto x = perform::macroAt(i, row);
+    const bool moves = stem >= 0 && stem != d.target();  // already on, but for another part: it goes there
+    bool any = false;
+    for (int k = 0; k < perform::kMacros; k++) any |= m.on((perform::Macro)k);
+    if (stem >= 0) d.target(stem); else if (!any) d.target(-1);
+    m.on(x, moves || !m.on(x));
+    if (m.on(x) || !m.on(perform::macroAt(i, 1 - row))) fSongRow[(size_t)i] = row; else fSongRow[(size_t)i] = 1 - row;
+    fSongDialT = fHub.now(); fSongTurned = -1;
+    fSongMacro = m.on(x) ? (int)x : -1;
+    for (int k = 0; k < perform::kMacros && fSongMacro < 0; k++) if (m.on((perform::Macro)k)) fSongMacro = k;
+    return;
+  }
   switch (cc) {
     case User: showSong(false); break;
     case Left: case Right: if (s.songs().size() > 1) s.choose(s.at() + (cc == Right ? 1 : -1)); break;
@@ -52,40 +86,117 @@ void Push1::songButton(int cc, bool down) {
   }
 }
 
+// a dial is turned. Ilja, 30 Dec 2026: one that has to be exact is one big bar, an effect that is a pattern in time draws it over the whole
+// screen, and with the others only the part under the dial changes
+static void turnScreen(std::array<std::string, 4>& L, perform::Macro m, float v, const std::string& on) {
+  using M = perform::Macro;
+  std::string far = std::to_string((int)std::lround(v * 100)) + "%";
+  if (m == M::Pitch) { const int n = perform::macroHalfSteps(v); far = (n > 0 ? "+" : "") + std::to_string(n) + " half steps"; }
+  if (m == M::Filter) far = std::fabs(v - .5f) < .015f ? "Open" : (v < .5f ? "Low " : "High ") + std::to_string((int)std::lround(std::fabs(v - .5f) * 200)) + "%";
+  if (m == M::Filter || m == M::Pitch || m == M::Swing) {
+    const double x = m == M::Pitch ? (perform::macroHalfSteps(v) + 12) / 24. : v;
+    const int half = (int)std::lround(x * 136), mid = perform::macroMiddle(m) ? 68 : 0, a = std::min(half, mid), b = std::max(half, mid);
+    std::string line(68, kEmptyGlyph);
+    for (int i = 0; i < 68; i++) if (i * 2 >= a / 2 * 2 && i * 2 < b) line[(size_t)i] = i * 2 + 1 < b ? kFullGlyph : kHalfGlyph;
+    L = {cells4({perform::macroName(m), far, "", on}), line, line, ""};
+  } else if (m == M::Stutter || m == M::Gate || m == M::Pump || m == M::Slow || m == M::Reverse || m == M::Build) {
+    for (auto& l : L) l.assign(68, ' ');
+    const double beats = m == M::Build ? 8 : 4;
+    for (size_t i = 0; i < 68; i++) {
+      const float h = perform::macroLight(m, (double)i / 68 * beats + .005, v) * 4;
+      for (size_t k = 0; k < 4; k++) L[3 - k][i] = h >= (float)k + .75f ? kFullGlyph : h >= (float)k + .3f ? kHalfGlyph : k ? ' ' : kEmptyGlyph;
+    }
+    std::string head = std::string(" ") + perform::macroName(m) + " " + far;
+    head.resize(17, ' ');
+    L[0].replace(0, 17, head);
+  }
+}
+
 void Push1::wantSongPads(Want& w) {
   SongPads& s = fHub.songPads();
   const auto& loop = s.deck().loop();
+  const auto& mac = s.deck().macros();
+  const double beat = s.deck().beat() + .01 * s.deck().bpm() / 60;  // half the time to the next look: as often early as late
+  const int part = s.deck().target();
+  const bool moves = s.deck().playing() && fSongMacro >= 0 && part >= 0 && mac.on((perform::Macro)fSongMacro);
+  const float move = moves ? macroPads((perform::Macro)fSongMacro, mac.amount((perform::Macro)fSongMacro), beat) : 1;
+  std::array<PadFrame, 64> frame{};
+  std::array<bool, 64> answers{};  // Ilja's pick: a hit is answered by its whole shape
+  for (auto& x : s.deck().learned().shapes)
+    if (std::any_of(x.pads.begin(), x.pads.end(), [&](int i) { return fHub.now() - fHitT[(size_t)i] < .12; })) for (int i : x.pads) answers[(size_t)i] = true;
   for (int i = 0; i < 64; i++) {
     const auto p = s.pad(i, fHub.now() - fHitT[(size_t)i]);
-    const PadLight l = songLight(p, songColour(loop && p.stem >= 0 ? loop->stemNames[(size_t)p.stem] : "", p.stem), fLv);
+    const uint32_t rgb = songColour(loop && p.stem >= 0 ? loop->stemNames[(size_t)p.stem] : "", p.stem);
+    PadLight l = songLight(p, rgb, fLv);
+    using S = SongPads::Says;
+    const auto kind = p.says == S::Variation ? PadFrame::Dashed : p.says == S::Next ? p.level < 1 ? PadFrame::Soon : PadFrame::Next
+                      : p.says == S::Linked || p.says == S::Learning || (p.says == S::Now && p.stem >= 0) ? PadFrame::Line : PadFrame::None;
+    frame[(size_t)i] = {kind, rgb};
+    if (answers[(size_t)i] && (p.says == SongPads::Says::Linked || p.says == SongPads::Says::Learning)) l.step = (int8_t)std::max<int>(l.step, fLv.info);
+    if (move < 1 && p.stem == part && p.says == SongPads::Says::Linked) l.step = (int8_t)std::max(1, (int)std::lround(l.step * move));
     lit(w, i, l.rgb, l.step);
   }
+  if (frame != fSongFrame) { fSongFrame = frame; fHub.paintPush(); }
   wantButtons(w);
   for (int cc = 0; cc < 128; cc++) if (w.btn[cc] != 255) w.btn[cc] = kOff;
   w.glow.clear();
   const bool ready = s.ready();
   w.btn[User] = kFull;
-  if (ready) w.btn[Play] = kFull;
-  if (ready) w.btn[Rec] = s.deck().learning() ? kFull : kDim;
+  if (ready) {  // Ilja's pick: all at full power, what is active dips slowly, down and up again in two beats
+    const double u = beat / 2 - std::floor(beat / 2);
+    const uint8_t dip = !s.deck().playing() || u >= .5 ? kFull : u < .125 || u >= .375 ? kLit : kDim;
+    w.btn[Play] = dip;
+    w.btn[Rec] = s.deck().learning() ? dip : kFull;
+  }
   if (ready && s.deck().hits()) w.btn[Delete] = kFull;
   if (s.songs().size() > 1) w.btn[Left] = w.btn[Right] = kFull;
+  if (ready)
+    for (int k = 0; k < perform::kMacros; k++) {
+      const auto m = (perform::Macro)k;
+      w.btn[(k & 1 ? Row2 : Row1) + k / 2] = macroButton(m, mac.on(m), mac.amount(m), beat, s.deck().playing(), fSongTurned >= 0 && fSongTurned / 2 == k / 2 && fHub.now() - fSongTurnT < 1.5);
+    }
 
-  std::vector<std::string> names, values;
-  for (int i = 0; i < SongPads::DIALS; i++) { names.push_back(SongPads::dialName(i)); values.push_back(s.dialText(i)); }
   auto& L = w.line;
   if (!ready) {
     L = {cells4({kSongPadsName, s.loading() ? "Reading" : "", "", ""}), "", s.loading() ? "" : "  " + (s.error().empty() ? "No song yet" : s.error()), "  User: back"};
   } else {
     auto& d = s.deck();
-    const int bars = std::max(1, (int)std::lround(loop->song.len / 4)), bar = (int)std::floor(d.beat() / 4) % bars + 1;
+    const int bars = std::max(1, (int)std::lround(loop->song.len / 4)), at = (int)std::floor(d.beat() / 4) % bars + 1;
     L[0] = cells4({loop->name, d.learning() ? "Learn" : "Perform", d.playing() ? std::to_string((int)std::lround(d.bpm())) + " bpm" : std::to_string((int)std::lround(loop->song.bpm)) + " bpm",
-                   d.playing() ? "Bar " + std::to_string(bar) + " of " + std::to_string(bars) : "Stopped"});
-    L[1] = cells8(names);
-    L[2] = cells8(values);
+                   d.playing() ? "Bar " + std::to_string(at) + " of " + std::to_string(bars) : "Stopped"});
+    const bool dials = fShift || fHub.now() - fSongDialT < 2;
+    std::array<std::vector<std::string>, 4> cell;
+    if (fShift) {
+      for (int i = 0; i < SongPads::DIALS; i++) { cell[1].push_back(SongPads::dialName(i)); cell[2].push_back(s.dialText(i)); }
+    } else if (dials) {  // Ilja's pick: both names of a dial and how far, an arrow at what is on
+      for (int k = 0; k < perform::kMacros; k++) {
+        const auto m = (perform::Macro)k;
+        cell[(size_t)(k & 1) * 2].push_back((mac.on(m) ? kSelGlyph : ' ') + std::string(perform::macroName(m)));
+        cell[(size_t)(k & 1) * 2 + 1].push_back(mac.on(m) ? bar(mac.amount(m), perform::macroMiddle(m)) : "");
+      }
+    }
     const auto n = std::to_string(d.learned().links.size());
     L[3] = !d.playing() ? (d.learning() ? "  Play: start, then map pads by playing along" : "  Play: start. Record: back to Learn")
            : !d.learning() ? "  Free pads: variations. Record: Learn. Delete: clear mapping"
            : d.learned().links.empty() ? "  Play along to map pads" : "  " + n + (n == "1" ? " pad" : " pads") + " mapped. Record: Perform";
+    if (dials && !fShift) {
+      for (size_t i = 0; i < 4; i++) L[i] = cells8(cell[i]);
+      if (fSongTurned >= 0 && fHub.now() - fSongTurnT < 2) turnScreen(L, (perform::Macro)fSongTurned, mac.amount((perform::Macro)fSongTurned), part < 0 ? "Whole song" : loop->stemNames[(size_t)part]);
+    }
+    else if (dials) L[1] = cells8(cell[1]), L[2] = cells8(cell[2]);
+    else if (!d.learned().shapes.empty()) {  // Ilja's pick: the shapes. Their sound, their form, how sure it is, what they do
+      for (auto& x : d.learned().shapes) {
+        const perform::Link* k = nullptr;
+        for (int i : x.pads) if (!k) k = d.learned().of(i);
+        if (!k || cell[0].size() == 4) continue;
+        std::string name = k->stem >= 0 ? loop->stemNames[(size_t)k->stem] : "several";
+        if (!name.empty()) name[0] = (char)std::toupper((unsigned char)name[0]);
+        const bool under = k->stem >= 0 && k->stem == part && fSongMacro >= 0;
+        cell[0].push_back(name); cell[1].push_back(x.name()); cell[2].push_back(bar(k->sure, false));
+        cell[3].push_back(under ? kSelGlyph + std::string(perform::macroName((perform::Macro)fSongMacro)) : "");
+      }
+      for (size_t i = 0; i < 4; i++) { cell[i].resize(4); L[i] = cells4(cell[i]); }
+    }
   }
   for (auto& l : L) { l.resize(68, ' '); for (auto& c : l) if ((unsigned char)c > 127) c = '?'; }
 }

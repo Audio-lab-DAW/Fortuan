@@ -24,10 +24,10 @@ inline PadLight songLight(const SongPads::Pad& p, uint32_t rgb, const PadLevels&
     case S::Empty: return at(0, 0);
     case S::Heard: return at(0xffffff, 1);                                           // hit, not known yet
     case S::Learning: return at(rgb, std::max(2, (int)std::lround(p.level * lv.info)));  // the surer, the brighter
-    case S::Linked: return at(rgb, lv.rest);
-    case S::Next: return at(rgb, p.level < 1 ? (lv.rest + lv.info + 1) / 2 : lv.info);  // it grows until it is time
-    case S::Now: return at(0xffffff, lv.flash);
-    case S::Variation: return at(rgb, 1);
+    case S::Linked: return at(rgb, std::max(2, (int)std::lround(p.level * lv.mark)));     // Ilja's pick: known well is bright, a guess is dim
+    case S::Next: return at(rgb, p.level < 1 ? lv.mark + 1 : lv.info + 1);              // it grows until it is time, brighter than any that waits
+    case S::Now: return at(p.stem < 0 ? 0xffffff : rgb, lv.flash);                    // Ilja's pick: the colour always says which part it is
+    case S::Variation: return at(0, 0);                                              // Ilja's pick: a dashed frame in the Push window, the real pad stays dark
     case S::OffSong: return at(0xffffff, 2);
   }
   return at(0, 0);
