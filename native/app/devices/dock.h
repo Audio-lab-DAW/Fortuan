@@ -140,7 +140,7 @@ class DevicesDock : public ui::View {
   DeviceChain* chain() const { return fChain; }
   void remove(const std::string& id);  // a device's bin button
   BrowserDrawer* browser() const { return fBrowser; }
-  PlaceWindow* placeWindow(int place) const { return fMeltWins[place & 1]; }
+  PlaceWindow* placeWindow(int place) const { return fMeltWins[place & 3]; }
   void gridEditor();  // opens the Grid's big editor for this track, or closes it
   void closeGrid();
   GridWindow* gridWindow() const { return fGridWin; }
@@ -381,8 +381,8 @@ class DevicesDock : public ui::View {
   DiceWindow* fDice = nullptr;
   void syncDice();
   // Electrum: the windows of the instruments in its two places; each stays on its track while the dock shows another one
-  PlaceWindow* fMeltWins[2] = {nullptr, nullptr};
-  std::string fPlaceOn[2];
+  PlaceWindow* fMeltWins[4] = {};
+  std::string fPlaceOn[4];
   void openPlace(int place);
   void closePlaces();
   void syncPlaces();

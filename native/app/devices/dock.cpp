@@ -1213,7 +1213,7 @@ void DevicesDock::openPlace(int place) {
     const int was = fTrack;
     fTrack = i;
     fAside = true;
-    changed(s, std::string(place ? "b:" : "a:") + key);
+    changed(s, melts::tag(place, key));
     fAside = false;
     fTrack = was;
   };
@@ -1227,9 +1227,9 @@ void DevicesDock::openPlace(int place) {
   window()->openLayer(std::move(win), p, false, false)->focus();
 }
 
-void DevicesDock::closePlaces() { for (int i = 0; i < 2; ++i) if (fMeltWins[i]) fMeltWins[i]->close(); }
+void DevicesDock::closePlaces() { for (int i = 0; i < 4; ++i) if (fMeltWins[i]) fMeltWins[i]->close(); }
 void DevicesDock::syncPlaces() {
-  for (int i = 0; i < 2; ++i)
+  for (int i = 0; i < 4; ++i)
     if (PlaceWindow* w = fMeltWins[i]) {
       if (const int t = trackIndex(fPlaceOn[i]); t >= 0) w->setTrack(std::string(fTracks.at((size_t)t).get("name").str()));
       w->refresh();
@@ -2824,7 +2824,7 @@ void DevicesDock::heard(const std::vector<NoteIn>& in, float level, bool stopped
   if (!shows()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsNotes()) p->heard(in, level, stopped, report);
   if (fGridWin && trackId() == fGridOn && !trackId().empty()) fGridWin->view()->heard(in, level, stopped);
-  for (int i = 0; i < 2; ++i) if (fMeltWins[i] && trackId() == fPlaceOn[i] && !trackId().empty()) fMeltWins[i]->heard(in, level, stopped);
+  for (int i = 0; i < 4; ++i) if (fMeltWins[i] && trackId() == fPlaceOn[i] && !trackId().empty()) fMeltWins[i]->heard(in, level, stopped);
 }
 
 bool DevicesDock::wantsLive() const {

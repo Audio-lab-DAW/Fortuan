@@ -1140,7 +1140,7 @@ private:
     // dial in a place reaches the engine while the song plays (native/instruments/etrum.cpp)
     Value etrumInst(const Value& I) const {
         Value o = I;
-        for (const char* k : {"a", "b"}) {
+        for (const char* k : {"a", "b", "c", "d"}) {
             if (!I.get(k).isObj() || I.get(k).get("preset").str() == "etrum") continue;
             const Value J = instOf(I.get(k)); ObjBuilder rest;
             for (uint32_t i = 0; J.isObj() && i < J.obj()->size(); i++) {

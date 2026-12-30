@@ -90,7 +90,7 @@ struct DeviceHost {
   std::function<bool(int osc)> castBusy;
   // the Grid: its big editor, and the part of the patch that shows (kept per track while the panels are made anew)
   bool placed = false;                      // an instrument inside another one: nothing to switch off, remove or map there
-  std::function<void(int place)> openPlace;  // Electrum: the window of the instrument in A (0) or B (1) (melt_places.h)
+  std::function<void(int place)> openPlace;  // Electrum: the window of the instrument in A (0) to D (3) (melt_places.h)
   std::function<void()> gridEditor;
   std::function<bool()> gridOpen;
   std::function<bool(SkRect&)> gridFrame;

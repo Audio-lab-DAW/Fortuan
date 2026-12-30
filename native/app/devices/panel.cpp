@@ -1243,13 +1243,22 @@ void DevicePanel::editPlace(int place, const DeviceState& in, const std::string&
   fS.preset.clear();
   sync();
   fPic->invalidate();
-  emit(std::string(place ? "b:" : "a:") + key);
+  emit(melts::tag(place, key));
 }
 
 void DevicePanel::placeMenu(int place, bool presets, SkPoint at) {
   if (!window()) return;
   auto pick = [this, place](DeviceState in) { editPlace(place, in, "preset"); };
-  openMenu(*window(), presets ? melts::presets(fS, place, pick) : melts::instruments(fS, place, pick), at);
+  auto items = presets ? melts::presets(fS, place, pick) : melts::instruments(fS, place, pick);
+  if (!presets && place > 1 && melts::taken(fS, place))
+    items.insert(items.begin(), ui::MenuItem{"Remove Layer", [this, place] {
+      melts::clear(fS, place);
+      fS.preset.clear();
+      sync();
+      fPic->invalidate();
+      emit("preset");
+    }});
+  openMenu(*window(), std::move(items), at);
 }
 
 void DevicePanel::buildGrid() {
@@ -1946,7 +1955,7 @@ void DevicePanel::build() {
     }
     if (k.rfind("place:", 0) == 0) {  // Electrum's picture: "place:a:inst", "place:a:preset", "place:a:open"
       const SkRect r = fPic->winRect();
-      const int at = k[6] == 'b';
+      const int at = melts::placeOf(k[6]);
       if (k.substr(8) != "open") placeMenu(at, k.substr(8) == "preset", {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
       else if (fHost && fHost->openPlace) fHost->openPlace(at);
       return;
@@ -2667,9 +2676,9 @@ void DevicePanel::act(const ChoiceDef& ch) {
   } else if (what == "@pin" || what == "@ppre") {  // Electrum's places
     const ui::Button* b = nullptr;
     for (auto& [k, x] : fChoices) if (k == ch.k) b = x;
-    if (b) placeMenu(ch.k[0] == 'b', what == "@ppre", {b->winRect().left(), b->winRect().bottom() + 2});
+    if (b) placeMenu(melts::placeOf(ch.k[0]), what == "@ppre", {b->winRect().left(), b->winRect().bottom() + 2});
   } else if (what == "@popen") {
-    if (fHost && fHost->openPlace) fHost->openPlace(ch.k[0] == 'b');
+    if (fHost && fHost->openPlace && melts::taken(fS, melts::placeOf(ch.k[0]))) fHost->openPlace(melts::placeOf(ch.k[0]);
   } else if (what == "@pswap") {
     melts::swap(fS);
     fS.preset.clear();
@@ -3185,11 +3194,12 @@ void DevicePanel::sync() {
         shown = ch->label;
         if (!v.empty()) shown += ": " + v;
         if (ch->opts[0].first == "@pin") {
-          const DeviceDef* in = melts::def(fS, ch->k[0] == 'b');
-          shown = (in ? in->name : ch->label) + " \xE2\x96\xBE";
+          const DeviceDef* in = melts::def(fS, melts::placeOf(ch->k[0]));
+          shown = (in ? in->name : "Add instrument") + " \xE2\x96\xBE";
         }
         if (ch->opts[0].first == "@ppre") {
-          const std::string name = melts::presetName(fS, ch->k[0] == 'b');
+          const std::string name = melts::presetName(fS, melts::placeOf(ch->k[0]));
+          b->setEnabled(melts::taken(fS, melts::placeOf(ch->k[0])));
           shown = (name.empty() ? "Presets" : name) + " \xE2\x96\xBE";
         }
         if (ch->opts[0].first == "@ab") {
