@@ -36,6 +36,8 @@ struct WriteOpts {
   bool flacBest = true;     // FLAC: the smaller file, a little slower
   uint32_t seed = 0x2f6b3a1u;  // the dither's noise (a fixed seed: the same export twice = the same file)
 };
+// whether that many frames fit a WAV file: its two size fields hold 32 bits
+bool wavFits(size_t frames, int channels, int bits);
 // encodes to bytes; false + err (MP3 at a rate it cannot take, ...)
 bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& bytes, std::string& err);
 bool writeAudio(const std::string& path, const Pcm& in, const WriteOpts& o, std::string& err);

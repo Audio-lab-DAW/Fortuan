@@ -160,7 +160,7 @@ struct Rack : Processor {
         bool numbers = true; for (auto& kv : np.o) numbers &= kv.second.t == JValue::Number;
         levels();
         if (numbers) { macros(); return; }        // the macros and the output: what a lane or a modulator moves
-        if (shape(p.v) != sig) return;            // the app reloads the track for a new shape
+        if (shape(p.v) != sig) { turns.clear(); return; }   // the app reloads the track for a new shape; the macro places are stale
         knobs(); findTurns();
     }
     // the devices whose settings changed get them (macros and the page's own values)

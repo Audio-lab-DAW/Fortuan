@@ -91,7 +91,10 @@ bool backup(const std::string& path, int keep, const std::string& appDir, const 
   char d[32];
   std::strftime(d, sizeof d, "%Y-%m-%d %H.%M.%S", std::localtime(&t));
   const std::string stem = str(p.stem()) + " backup ";
-  const bool ok = fs::copy_file(src, dir / u8(stem + d + str(src.extension())), fs::copy_options::overwrite_existing, ec) && !ec;
+  fs::path to = dir / u8(stem + d + str(src.extension()));
+  // a second save in the same second must not write over the state from before the first ('_' sorts after '.': newer)
+  for (int n = 2; fs::exists(to, ec) && n < 1000; ++n) to = dir / u8(stem + d + "_" + std::to_string(n) + str(src.extension()));
+  const bool ok = fs::copy_file(src, to, ec) && !ec;
   if (ok || from.empty()) pruneFiles(dir, stem, keep);
   return ok;
 }

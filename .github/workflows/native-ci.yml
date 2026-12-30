@@ -192,6 +192,11 @@ jobs:
           build-asan/almodel selftest | tee out/model-selftest-asan.txt
           build-asan/almodel fuzz out/model/psytrance.json out/model/shrine.json --runs 40 --steps 25 --seed 5 | tee out/model-fuzz-asan.txt
           for f in selftest fuzz fuzz-long selftest-asan fuzz-asan; do grep -q '^PASS' out/model-$f.txt || exit 1; done
+      - name: 'The bugs other AIs claimed that proved real (native/tests/claim_check.cpp)'
+        if: ${{ !cancelled() }}
+        run: |
+          build/alclaimcheck | tee out/claims.txt
+          build-asan/alclaimcheck | tee out/claims-asan.txt
       - name: 'Song model change signals, id index, typed views and named edits (task NUI stage 2 T3)'
         if: ${{ !cancelled() }}
         run: |

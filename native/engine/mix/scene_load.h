@@ -332,6 +332,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
         for (size_t j = 0; j < kf.ch->size() && j < kf.made->sig.size(); j++) {
             if (kf.used[j] || kf.made->sig[j] != sig || kf.ch->slot(j).type != type) continue;
             if (!opt.keep->live && (kf.dirty || !sameValue(kf.ch->slot(j).params, Chain::withDefaults(type, d["p"])))) continue;
+            if (innerListens(kf.ch->slot(j).dev->proc())) continue;   // a stand-in cannot say who inside listens to whom: made new
             kf.used[j] = 1; return (int)j;
         }
         return -1;
