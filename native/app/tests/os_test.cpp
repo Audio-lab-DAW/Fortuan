@@ -785,10 +785,10 @@ void input(const std::string& out, const std::string& theme) {
   auto sum = [](const std::vector<double>& v) { double s = 0; for (double x : v) s += x; return s; };
   g.idle(f); pull();
   check(!g.step(t + 0.1, 0.016, f) && !g.step(t + 0.2, 0.016, f) && g.next(t + 0.2, 0.016) < 0, "fingers that rest after a pull: nothing glides");
-  const auto a = flick(1 / 60.), b = flick(1 / 144.);
+  const auto a = flick(1 / 60.), quick = flick(1 / 144.);
   bool even = true;
-  for (size_t i = 2; i + 2 < b.size(); ++i) even &= b[i] <= b[i - 1] + 1e-6 && b[i] >= 0;
-  check(sum(a) > 600 && sum(a) < 1200 && std::fabs(sum(a) - sum(b)) < 2 && even, "a flick goes as far on every screen, and only ever slower (" + std::to_string(sum(a)) + ", " + std::to_string(sum(b)) + " points, " + std::to_string(a.size() / 60.) + " s)");
+  for (size_t i = 2; i + 2 < quick.size(); ++i) even &= quick[i] <= quick[i - 1] + 1e-6 && quick[i] >= 0;
+  check(sum(a) > 600 && sum(a) < 1200 && std::fabs(sum(a) - sum(quick)) < 2 && even, "a flick goes as far on every screen, and only ever slower (" + std::to_string(sum(a)) + ", " + std::to_string(sum(quick)) + " points, " + std::to_string(a.size() / 60.) + " s)");
   g.idle(f); pull(); ++f.lifted;
   check(g.step(t += 0.005, 0.016, f) && g.gliding(), "it glides the moment they are lifted");
   ++f.touched;
