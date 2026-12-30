@@ -55,6 +55,7 @@ inline bool wavRead(const std::string& path, Wav& w, std::string& err) {
         if (!memcmp(&b[p], "fmt ", 4)) {
             if (len < 16) { err = "the WAV file's format chunk is too short"; return false; }
             uint16_t ch; uint32_t sr; memcpy(&fmt, &b[p + 8], 2); memcpy(&ch, &b[p + 10], 2); memcpy(&sr, &b[p + 12], 4); memcpy(&bits, &b[p + 22], 2);
+            if (sr < 1000 || sr > 3072000) { err = "the WAV file's sample rate cannot be used"; return false; }
             w.ch = ch; w.sr = (int)sr;
         } else if (!memcmp(&b[p], "data", 4)) {
             if (fmt != 3 || bits != 32) { err = "only 32-bit float WAV is supported"; return false; }

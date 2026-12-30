@@ -197,6 +197,8 @@ jobs:
         run: |
           build/alclaimcheck | tee out/claims.txt
           build-asan/alclaimcheck | tee out/claims-asan.txt
+          build/alshutcheck | tee out/claims-shutdown.txt
+          build-asan/alshutcheck | tee out/claims-shutdown-asan.txt
       - name: 'Song model change signals, id index, typed views and named edits (task NUI stage 2 T3)'
         if: ${{ !cancelled() }}
         run: |

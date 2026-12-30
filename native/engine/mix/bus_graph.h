@@ -614,6 +614,7 @@ struct BusGraph {
         for (auto& c : masterIn) if (!auxRes(c, "the master")) return false;
         for (auto& n : nodes) for (auto& o : n.aux) { o.L.assign(quantum, 0.f); o.R.assign(quantum, 0.f); }
         auxForce.assign(nodes.size(), 0);
+        folAny = false; for (auto& n : nodes) folAny = folAny || !n.fol.empty();
         // task NB 1.24: pre-fader sends: their sources keep a pre-fader copy; like a second output, source and taker on one path
         for (auto& n : nodes) { n.preUsed = false; n.preL.clear(); n.preR.clear(); }
         for (auto& n : nodes) for (auto& c : n.in) if (c.pre) { if (!c.send) c.pre = false; else { nodes[c.from].preUsed = true; auxAny = true; } }
@@ -1719,9 +1720,9 @@ struct BusGraph {
     // want -> the live set: a wanted node, anything it feeds (connections and sends) and any device keyed by it
     // task NB 0.84: a device's second output is not queued, so its track runs on the same path as every track that takes it:
     // a live taker pulls its source onto the live path too (auxForce: the sources pulled, scratch sized in prepare())
-    bool auxAny = false; mutable std::vector<uint8_t> auxForce;
+    bool auxAny = false, folAny = false; mutable std::vector<uint8_t> auxForce;   // folAny: a track's notes play another track's instrument
     void liveClosure(const uint8_t* want, uint8_t* live) const {
-        const bool tie = auxAny && auxForce.size() == nodes.size();
+        const bool tie = (auxAny || folAny) && auxForce.size() == nodes.size();
         if (tie) { std::fill(auxForce.begin(), auxForce.end(), (uint8_t)0); for (auto& c : masterIn) if (c.aux >= 0) auxForce[c.from] = 1; for (auto& k : masterEars.keys) if (masterEars.keyPre(k.first)) auxForce[k.second] = 1; }   // the master is always live
         for (int pass = 0; pass < 16; pass++) {
             for (int ni : topo) {
@@ -1734,6 +1735,8 @@ struct BusGraph {
             bool more = false;
             for (int ni : topo) if (live[ni]) for (auto& k : nodes[ni].keys) if (nodes[ni].keyPre(k.first) && !live[k.second]) { auxForce[k.second] = 1; more = true; }
             for (int ni : topo) if (live[ni]) for (auto& c : nodes[ni].in) if ((c.aux >= 0 || c.pre) && !live[c.from]) { auxForce[c.from] = 1; more = true; }   // task NB 1.24: a pre-fader send too
+            // task KIN: the source calls its followers' instruments, so both are on the same path
+            if (folAny) for (int ni : topo) for (const BusNode* f : nodes[ni].fol) { const int fi = (int)(f - nodes.data()); if (live[ni] != live[fi]) { auxForce[live[ni] ? fi : ni] = 1; more = true; } }
             if (!more) return;
         }
     }
