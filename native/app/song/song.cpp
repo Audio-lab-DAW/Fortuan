@@ -1713,6 +1713,22 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             if (const std::string f = gCortex(id, own.get(id)); !f.empty()) inst = fm::objWith(inst, fm::key(std::string(k) + "file"), Value::str(f));
         n = fm::objWith(n, fm::key("inst"), inst);
       }
+      if (const Value fx = n.get("fx"); fx.size() > 0) {  // Cortex as an effect: the same files, in its settings (engine dev_cortex.h)
+        std::vector<Value> L;
+        bool any = false;
+        for (size_t j = 0; j < fx.size(); ++j) {
+          Value f = fx.at(j);
+          if (text(f.get("type")) == "cortex" && f.get("p").isObj()) {
+            Value p = f.get("p");
+            for (const char* k : {"ma", "mb", "mc", "md"})
+              if (const std::string id = text(p.get(k)); !id.empty())
+                if (const std::string fl = gCortex(id, own.get(id)); !fl.empty()) { p = fm::objWith(p, fm::key(std::string(k) + "file"), Value::str(fl)); any = true; }
+            f = fm::objWith(f, fm::key("p"), p);
+          }
+          L.push_back(f);
+        }
+        if (any) n = fm::objWith(n, fm::key("fx"), fm::makeArr(std::move(L)));
+      }
       out.push_back(n);
     }
     sc = fm::objWith(sc, fm::key("nodes"), fm::makeArr(std::move(out)));

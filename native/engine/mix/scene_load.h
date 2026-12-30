@@ -382,6 +382,22 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             }
             if (opt.lenient && !deviceRegistry().count(d["type"].str())) { if (opt.skipped) opt.skipped->push_back("device " + d["type"].str()); return true; }
             if (opt.lenient && d["on"].t == JValue::Bool && !d["on"].b) return true;
+            // Cortex as an effect: its models that are files ("mafile" to "mdfile", next to the scene) as absolute paths, as for the
+            // instrument (dev_cortex.h)
+            if (d["type"].str() == "cortex" && d["p"].t == JValue::Object) {
+                JValue cd = d;
+                for (auto& kv : cd.o) if (kv.first == "p") {
+                    for (const char* k : {"ma", "mb", "mc", "md"}) {
+                        const JValue& f = d["p"][std::string(k) + "file"];
+                        if (f.t != JValue::String || f.s.empty()) continue;
+                        JValue s; s.t = JValue::String; s.s = sceneRel(dir, f.s);
+                        kv.second.o.emplace_back(std::string(k) + "path", s);
+                    }
+                }
+                const bool ok = put(*ch, cd, sceneDevSig(d), made);
+                g.ctx.appRandom = nullptr;
+                return ok;
+            }
             const bool ok = put(*ch, d, sceneDevSig(d), made);
             g.ctx.appRandom = nullptr;
             if (!ok) return false;

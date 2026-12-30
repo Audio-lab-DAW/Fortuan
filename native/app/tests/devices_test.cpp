@@ -3561,7 +3561,7 @@ int main(int argc, char** argv) {
     check(all >= 60, "browser: every effect has a card (" + std::to_string(all) + ")");
     bool silent = false;
     for (auto* c : b->visibleCards()) silent |= silentEffect(c->def().type);
-    for (const char* t : {"rmat", "cortex"}) silent |= !cat.fx(t);  // still known: songs that hold one open
+    for (const char* t : {"rmat", "cortex"}) silent |= !cat.fx(t) || !cat.fx(t)->offered;  // offered: both have processors now
     check(!silent, "browser: effects without a processor are not offered, but stay in the catalog");
     r.png(out + "/browser-effects.png");
     b->setQuery("delay");

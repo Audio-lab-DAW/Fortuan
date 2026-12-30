@@ -40,6 +40,7 @@
 #include "dev_synapse.h"   // task RV-E1: Synapse
 #include "dev_kstone.h"    // task KST: Keystone
 #include "dev_fila.h"      // Filament and Resonant Matter as effects
+#include "dev_cortex.h"    // Cortex as an effect on audio tracks
 #include "dev_ceiba.h"     // group G4, ringing and feedback: Ceiba
 #include "dev_obsid.h"     // Crystal
 #include "dev_serp.h"      // Serpent
@@ -185,6 +186,7 @@ void registerCoreDevices() {
     // ==== end task PHY2 ====
     deviceRegistry()["glue"] = mk<gdb::Glue>();   // task GDB: the Glue Compressor (dev_gdb.h)
     deviceRegistry()["dbus"] = mk<gdb::Bus>();    // task GDB: the Drum Bus (dev_gdb.h)
+    deviceRegistry()["cortex"] = mk<cortexdev::Cortex>();   // Cortex as an effect: the track's sound plays its models (dev_cortex.h)
     deviceRegistry()["snps"] = mk<snpsdev::Synapse>();   // task RV-E1: Synapse, the RAVE-style neural effect (dev_synapse.h), built only in 421Thalamus
     deviceRegistry()["kstone"] = mk<kst::Keystone>();   // task KST: Keystone, the key-aware spectral reverb (dev_kstone.h)
     deviceRegistry()["latt"] = mk<lattdev::Lattice>();   // task LTC: Lattice as an effect (dev_latt.h; the instrument is native/instruments/latt.cpp)

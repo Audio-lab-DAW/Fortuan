@@ -215,7 +215,7 @@ static SkColor css(const std::string& s, SkColor d) {
   return d;
 }
 
-bool silentEffect(const std::string& t) { return t == "cortex"; }
+bool silentEffect(const std::string& t) { (void)t; return false; }  // every effect has its processor now (Cortex: dev_cortex.h)
 
 Family familyOf(const std::string& t, const std::string& g, bool inst) {
   auto in = [&](std::initializer_list<const char*> l) { for (auto* x : l) if (t == x) return true; return false; };
