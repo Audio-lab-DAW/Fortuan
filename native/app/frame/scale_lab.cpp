@@ -1,0 +1,452 @@
+#include "frame/scale_lab.h"
+
+#include <functional>
+
+#include "arrange/song_grid.h"
+#include "core/safe_text.h"
+#include "core/ui/menu_icons.h"
+#include "core/ui/sharp.h"
+#include "core/ui/widgets.h"
+#include "core/ui/win_tab.h"
+#include "frame/frame.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkPaint.h"
+#include "include/core/SkPathBuilder.h"
+#include "include/core/SkSurface.h"
+#include "yoga/Yoga.h"
+
+namespace fn::frame {
+using namespace ui;
+namespace {
+
+constexpr const char* kVotes = "scalelab.votes";  // {"IC":[{"c":"IC1","size":1.85}, ...], ...}; c "" = not sure
+
+struct Look { Sharp s; float grid = 30; };
+struct Opt { const char *code, *name; void (*put)(Look&); };
+struct Ask { const char *id, *name, *text; std::vector<Opt> o; bool moves = false; };
+
+const std::vector<Ask>& asks() {
+  static const std::vector<Ask> v = {
+      {"IC", "Icons", "Which icons look sharpest?", {{"IC1", "Fitted", [](Look& l) { l.s.icons = true; }}, {"IC3", "Enlarged", [](Look& l) { l.s.icons = false; }}}},
+      {"IW", "Icon lines", "How thick should icon lines be?", {{"IW1", "Thin", [](Look& l) { l.s.iconLine = -1; }}, {"IW2", "Medium", [](Look& l) { l.s.iconLine = 0; }}, {"IW3", "Bold", [](Look& l) { l.s.iconLine = 1; }}}},
+      {"LN", "Thin lines", "How thick should thin lines be?", {{"LN1", "One pixel", [](Look& l) { l.s.line = 0; }}, {"LN3", "Two pixels", [](Look& l) { l.s.line = 2; }}}},
+      {"GV", "Grid", "How clear should grid lines be?", {{"GV1", "Faint", [](Look& l) { l.grid = 18; }}, {"GV0", "Medium", [](Look& l) { l.grid = 30; }}, {"GV2", "Clear", [](Look& l) { l.grid = 60; }}}},
+      {"WV", "Wave", "How should a wave end?", {{"WV1", "Sharp", [](Look& l) { l.s.wave = true; }}, {"WV2", "Soft", [](Look& l) { l.s.wave = false; }}}},
+      {"DL", "Dials", "How should a dial turn?", {{"DL1", "Pixel by pixel", [](Look& l) { l.s.dial = 0; }}, {"DL3", "24 places", [](Look& l) { l.s.dial = 24; }}, {"DL4", "12 places", [](Look& l) { l.s.dial = 12; }}}, true},
+      {"MV", "Scrolling", "How should song move?", {{"MV2", "Whole pixels", [](Look& l) { l.s.scroll = true; }}, {"MV3", "In between", [](Look& l) { l.s.scroll = false; }}}, true},
+  };
+  return v;
+}
+const Ask* askOf(const std::string& id) {
+  for (auto& a : asks()) if (id == a.id) return &a;
+  return nullptr;
+}
+Look picked(const Prefs& p) {
+  Look l;
+  l.grid = (float)p.number("look.gridBright");
+  for (auto& a : asks()) {
+    if (a.id == std::string("GV")) continue;  // it has its own setting, which can also be moved by hand
+    const std::string b = scaleVotes(p, a.id).best;
+    for (auto& o : a.o) if (b == o.code) o.put(l);
+  }
+  return l;
+}
+void use(const Look& l) { sharp = l.s; songGridLook.bright = l.grid; }
+
+// ---- the examples, drawn in device pixels with the app's own rules; k = device pixels a point
+constexpr SkColor kBack = 0xff17191c;   // colour: the examples stay the same in every theme, so rounds can be compared
+constexpr SkColor kInk = 0xffe8eaed;    // colour: as above
+constexpr SkColor kClip = 0xff2f63c9;   // colour: as above
+constexpr SkColor kSound = 0xff0b6d86;  // colour: as above
+constexpr SkColor kWave = 0xffb5e9ff;   // colour: as above
+constexpr SkColor kRing = 0xff43474e;   // colour: as above
+constexpr SkColor kValue = 0xffff9f43;  // colour: as above
+SkPaint paintOf(SkColor c, bool aa = false) { SkPaint p; p.setColor(c); p.setAntiAlias(aa); return p; }
+
+float loud(double at) {  // a wave: a hit on every beat that dies away
+  const double q = at - std::floor(at);
+  return float(0.12 + 0.84 * std::exp(-5 * q)) * float(0.75 + 0.25 * std::sin(at * 91.7) * std::sin(at * 37.1));
+}
+void drawWave(SkCanvas* c, float x, float y, float w, float h, double from, double perPx, SkColor col, bool crisp) {
+  SkPathBuilder b;
+  const int n = (int)w;
+  for (int i = 0; i <= n; ++i) { const SkPoint p{x + i, y + h / 2 - h / 2 * loud(from + i * perPx)}; i ? b.lineTo(p) : b.moveTo(p); }
+  for (int i = n; i >= 0; --i) b.lineTo({x + i, y + h / 2 + h / 2 * loud(from + i * perPx)});
+  b.close();
+  c->drawPath(b.detach(), paintOf(col, !crisp));
+}
+void example(SkCanvas* c, const std::string& q, const Look& l, float k, float W, float H, double t) {
+  const Sharp was = sharp;
+  sharp = l.s;
+  c->clear(kBack);
+  const float mid = std::round(H / 2);
+  auto grid = [&](float shift, float alpha) {
+    const float step = 11.3f * k, w = hairline();
+    int i = (int)std::floor(shift / step);
+    for (float x = i * step - shift; x < W; x += step, ++i) c->drawRect(SkRect::MakeXYWH(l.s.scroll ? std::round(x) : x, 0, w, H), paintOf(SkColorSetA(SK_ColorWHITE, U8CPU(std::min(1.f, alpha * (i % 4 == 0 ? 2.4f : 1)) * 255)), !l.s.scroll));
+  };
+  if (q == "IC" || q == "IW") {
+    c->save();
+    c->scale(k, k);
+    float x = 13;
+    for (const char* n : {"scissors", "paste", "bin", "minus", "plus", "back", "eye", "split", "folder", "note", "loop", "grid", "sliders", "lock", "window", "copy", "find", "target", "save", "keys"}) {
+      if (x * k > W + 10 * k) break;
+      drawGlyph(c, glyphNamed(n), {x, H / k / 2}, kInk, 16);
+      x += 23;
+    }
+    c->restore();
+  } else if (q == "LN" || q == "GV") {
+    grid(0, l.grid / 50 * 0.3f);
+    const float w = hairline(), y = std::round(H * 0.3f), h = std::round(H * 0.45f), x0 = std::round(std::min(26 * k, W * 0.2f)), x1 = std::round(W * 0.8f);
+    c->drawRect(SkRect::MakeLTRB(x0, y, x1, y + h), paintOf(kClip));
+    for (float x = x0 + 22.6f * k; x < x1; x += 22.6f * k) c->drawRect(SkRect::MakeXYWH(std::round(x), y, w, h), paintOf(0x55000000));
+    c->drawRect(SkRect::MakeXYWH(x0, y + std::round(h / 2), x1 - x0, w), paintOf(0xaaffffff));
+    c->drawRect(SkRect::MakeXYWH(0, H - std::round(5 * k), W, w), paintOf(0x50ffffff));
+  } else if (q == "WV") {
+    c->drawRect(SkRect::MakeXYWH(0, 0, W, H), paintOf(kSound));
+    drawWave(c, 0, std::round(H * 0.08f), W, std::round(H * 0.84f), 0.7, 1 / (46.0 * k), kWave, l.s.wave);
+  } else if (q == "DL") {
+    const float r = 12.5f * k;
+    int n = 0;
+    for (float x = 19 * k; x < W + r; x += 36 * k, ++n) {
+      const float v = dialPlace(0.5f + 0.45f * (float)std::sin(t * 0.45 + n * 1.3), 1.5f * 3.14159265f * r), a = (135 + 270 * v) * 3.14159265f / 180;
+      const float cx = std::round(x), cy = mid;
+      SkPaint p = paintOf(kRing, true);
+      p.setStyle(SkPaint::kStroke_Style);
+      p.setStrokeWidth(std::round(2 * k));
+      p.setStrokeCap(SkPaint::kButt_Cap);
+      const SkRect box = SkRect::MakeLTRB(cx - r, cy - r, cx + r, cy + r);
+      c->drawArc(box, 135, 270, false, p);
+      p.setColor(kValue);
+      c->drawArc(box, 135, 270 * v, false, p);
+      p.setColor(kInk);
+      c->drawLine(cx + std::cos(a) * r * 0.25f, cy + std::sin(a) * r * 0.25f, cx + std::cos(a) * r * 0.75f, cy + std::sin(a) * r * 0.75f, p);
+    }
+  } else {  // MV
+    const float shift = float(std::fmod(t * 9 * k, 45.2 * 40 * k)), at = l.s.scroll ? std::round(shift) : shift;
+    grid(at, 0.14f);
+    const float y = std::round(H * 0.18f), h = std::round(H * 0.64f);
+    for (float x = 0; x < W + at; x += 90.4f * k) {
+      const float a = l.s.scroll ? std::round(x) - at : x - at, b = a + std::round(80 * k);
+      if (b < 0 || a > W) continue;
+      c->drawRect(SkRect::MakeLTRB(a, y, b, y + h), paintOf(kClip, !l.s.scroll));
+      c->save();
+      c->translate(a, 0);
+      drawWave(c, 0, y + std::round(2 * k), b - a, h - std::round(4 * k), 0, 1 / (22.6 * k), kWave, l.s.scroll);
+      c->restore();
+    }
+  }
+  sharp = was;
+}
+
+// ---- one answer: the real pixels on top, the same enlarged under them
+class Card : public View {
+ public:
+  Card(const Ask& a, const Opt& o, const Look& l, float size) : fA(a), fO(o), fL(l), fSize(size) {
+    height(kH).minWidth(0);
+    grow();
+    YGNodeStyleSetFlexBasis(node(), 0);
+    cursor = Cursor::Point;
+  }
+  static constexpr float kH = 236;
+  std::function<void()> onPick;
+  std::function<void(bool)> onLook;
+  bool chosen = false;
+  const Opt& opt() const { return fO; }
+  std::string describe() const override { return fO.name; }
+  bool canFocus() const override { return true; }
+  bool enterPresses() const override { return true; }
+  bool key(const KeyEvent& e) override {
+    if (e.key != Key::Enter && e.key != Key::Space) return false;
+    if (onPick) onPick();
+    return true;
+  }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (e.kind == PointerEvent::Down && e.button == 0) return true;
+    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) { if (onPick) onPick(); return true; }
+    return false;
+  }
+  void hoverChanged() override { if (onLook) onLook(hovered()); invalidate(); }
+  void laidOut() override { if (fA.moves) animate(); }
+  bool tick(double) override { invalidate(SkRect::MakeLTRB(1, 1, bounds().width() - 1, kH - 28)); return fA.moves; }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const float dev = pixelScale(), W = std::floor((bounds().width() - 2) * dev), small = std::round(52 * dev), z = std::max(3.f, std::round(3.4f * dev)), big = std::round((kH - 84) * dev);
+    c->drawRect(bounds(), paintOf(x.th.panel2));
+    if (W > 8) {
+      const float k = std::max(0.75f, std::round(dev * fSize * 8) / 8);  // the interface size now, and other sizes in later rounds
+      SkMatrix m = c->getTotalMatrix();
+      const float X = std::round(m.getTranslateX() + m.getScaleX()), Y = std::round(m.getTranslateY() + m.getScaleY());
+      auto put = [&](float w, float h, float at, float zoom) {
+        auto s = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)w, (int)h));
+        if (!s) return;
+        example(s->getCanvas(), fA.id, fL, k, w, h, x.now);
+        c->save();
+        c->clipRect(SkRect::MakeXYWH(1, 1, bounds().width() - 2, kH - 28));
+        c->setMatrix(SkMatrix::Translate(X, Y + at));
+        c->drawImageRect(s->makeImageSnapshot(), SkRect::MakeWH(std::ceil(w) * zoom, std::ceil(h) * zoom), SkSamplingOptions(SkFilterMode::kNearest));
+        c->restore();
+      };
+      put(W, small, 0, 1);
+      put(std::ceil(W / z), std::ceil(big / z), small + std::round(4 * dev), z);
+    }
+    SkPaint e = paintOf(chosen ? x.th.ink : hovered() ? x.th.mut : x.th.line, true);
+    e.setStyle(SkPaint::kStroke_Style);
+    e.setStrokeWidth(chosen ? 2 : 1);
+    c->drawRect(bounds().makeInset(chosen ? 1 : 0.5f, chosen ? 1 : 0.5f), e);
+    fn::utf8::draw(c, fO.name, 10, kH - 9, x.text.inter(600, 12.5f), paintOf(x.th.ink, true));
+  }
+
+ private:
+  const Ask& fA;
+  const Opt& fO;
+  Look fL;
+  float fSize;
+};
+
+// ---- five centimetres on the glass
+class RulerView : public View {
+ public:
+  explicit RulerView(std::function<double()> mm) : fMm(std::move(mm)) { height(kH); alignSelf(3); }
+  static constexpr float kH = 58;
+  std::string describe() const override { return "Ruler"; }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const double q = fMm();  // device pixels a millimetre
+    const float dev = pixelScale();
+    const SkMatrix m = c->getTotalMatrix();
+    const float X = std::round(m.getTranslateX() + 8 * dev), Y = std::round(m.getTranslateY());
+    c->drawRect(bounds(), paintOf(x.th.display));
+    c->save();
+    c->clipRect(bounds());
+    c->setMatrix(SkMatrix::Translate(X, Y));
+    const float right = bounds().width() * dev - 16 * dev;
+    for (int i = 0; std::round(i * q) <= right; ++i)
+      c->drawRect(SkRect::MakeXYWH((float)std::round(i * q), 0, 1, std::round((i % 10 == 0 ? 30 : i % 5 == 0 ? 22 : 14) * dev)), paintOf(x.th.ink));
+    c->drawRect(SkRect::MakeXYWH(0, 0, (float)std::round(50 * q) + 1, std::round(4 * dev)), paintOf(x.th.ink));
+    c->restore();
+    for (int i = 0; ; ++i) {
+      const float at = 8 + float(std::round(i * 10 * q)) / dev + 4;
+      if (at + 22 > bounds().width()) break;
+      fn::utf8::draw(c, std::to_string(i), at, 45, x.text.inter(i == 5 ? 700 : 500, 12), paintOf(x.th.ink, true));
+    }
+  }
+
+ private:
+  std::function<double()> fMm;
+};
+
+class ScaleLab : public Box {
+ public:
+  ScaleLab(AppFrame& f, Host& h, Window& w) : Box(Box::Panel2, 8, true), fF(f), fHost(h), fW(w) {
+    width(fWide).padding(14).gap(10);
+    outset = 14;
+    dimsUnder = false;
+    winId = "scalelab";
+    View* top = add<View>();
+    top->row().alignItems(1).gap(6);
+    fTabs[0] = top->add<Button>("Picks", [this] { show(0); });
+    fTabs[1] = top->add<Button>("Ruler and size", [this] { show(1); });
+    top->add<View>()->grow();
+    addWinTab(this, top, "Scaling Lab");
+    fBody = add<View>();
+    fBody->gap(10);
+    fTab = f.prefs.get("scalelab.fits." + screen()).isNull() ? 1 : 0;  // the ruler first on a screen that was not measured yet
+    fNow = nextAsk();
+    fill();
+  }
+  ~ScaleLab() override { use(picked(fF.prefs)); fW.invalidateAll(); }
+  void fitTo(SkSize s) override { if (const float w = std::min(760.f, s.width() - 16); w != fWide) width(fWide = w); }
+  bool key(const KeyEvent& e) override {
+    if (e.key != Key::Escape) return false;
+    window()->closeLayer(this);
+    return true;
+  }
+  void wake(double) override {
+    if (fPending.empty()) return;
+    fPending.clear();
+    fNow = fNext >= 0 ? fNext : nextAsk();
+    fNext = -1;
+    fill();
+  }
+
+ private:
+  std::string screen() const { const std::string n = fHost.displayName(); return n.empty() ? "screen" : n; }
+  float device() const { return fW.devicePixels(); }  // device pixels a point at 100 %
+  double mm() const {  // device pixels a millimetre: Ilja's own ruler, else what the screen says, else a guess
+    if (const double v = fF.prefs.number("scalelab.mm." + screen()); v > 0) return v;
+    if (const double v = fHost.pixelsPerMm(); v > 0) return v;
+    return 110 / 25.4 * device();
+  }
+  // the question with the fewest answers comes next: when all have one, the next round begins by itself
+  int nextAsk() const {
+    int best = 0, n = 1 << 30;
+    for (size_t i = 0; i < asks().size(); ++i) if (const int v = scaleVotes(fF.prefs, asks()[i].id).votes; v < n) n = v, best = (int)i;
+    return best;
+  }
+  void show(int t) { fPending.clear(); fTab = t; fill(); }
+  void look(const Look& l) { use(l); fW.invalidateAll(); }
+
+  void fill() {
+    for (int i = 0; i < 2; ++i) fTabs[i]->setOn(i == fTab);
+    fCards.clear();
+    fBody->clearChildren();
+    look(picked(fF.prefs));
+    fTab ? ruler() : picks();
+    relayout();
+  }
+  void picks() {
+    const Ask& a = asks()[(size_t)fNow];
+    const ScaleVotes v = scaleVotes(fF.prefs, a.id);
+    View* head = fBody->add<View>();
+    head->row().alignItems(1).gap(8).wrap();
+    head->add<Label>("Round " + std::to_string(v.votes + 1), 2, Label::Mut)->oneLine();
+    head->add<Label>(a.text, 4, Label::Ink, 600);
+    View* row = fBody->add<View>();
+    row->row().gap(8);
+    // every round at another size and in another order, so a pick is not only right for one example
+    static constexpr float kSizes[] = {1, 1.25f, 0.8f, 1.5f, 0.67f};
+    const size_t n = a.o.size();
+    for (size_t i = 0; i < n; ++i) {
+      const Opt& o = a.o[(i + (size_t)v.votes) % n];
+      Look l = picked(fF.prefs);
+      o.put(l);
+      Card* c = row->add<Card>(a, o, l, kSizes[v.votes % 5]);
+      c->onLook = [this, l](bool on) { if (fPending.empty()) look(on ? l : picked(fF.prefs)); };
+      c->onPick = [this, &a, &o] { pick(a, o.code); };
+      fCards.push_back(c);
+    }
+    View* foot = fBody->add<View>();
+    foot->row().alignItems(1).gap(6).wrap();
+    Label* say = foot->add<Label>("Point at one: all of Fortuan shows it. Press to pick.", 1, Label::Mut);
+    say->grow().shrink(1);
+    foot->add<Button>("Not sure", [this, &a] { pick(a, ""); });
+    View* all = fBody->add<View>();
+    all->row().gap(6).wrap();
+    for (size_t i = 0; i < asks().size(); ++i) {
+      const ScaleVotes q = scaleVotes(fF.prefs, asks()[i].id);
+      Button* b = all->add<Button>(std::string(q.sure ? "\u2713 " : "") + asks()[i].name, [this, i] { fNext = (int)i; fPending = "go"; wakeAt(fW.now()); });
+      b->setOn((int)i == fNow);
+      b->tip = q.sure ? "Sure: picked twice or more" : q.votes ? "Comes back in another example" : "Not picked yet";
+    }
+  }
+  void pick(const Ask& a, const std::string& code) {
+    if (!fPending.empty()) return;
+    fPending = "pick";
+    fNext = -1;
+    scaleVote(fF.prefs, a.id, code, fW.zoom());
+    for (Card* c : fCards) if (c->chosen = code == c->opt().code; c->chosen) c->invalidate();
+    if (a.id == std::string("GV"))
+      for (auto& o : a.o) if (scaleVotes(fF.prefs, "GV").best == o.code) { Look l; o.put(l); fF.prefs.set("look.gridBright", Json((double)l.grid)); }
+    look(picked(fF.prefs));
+    wakeAt(fW.now() + 0.45);
+  }
+
+  void ruler() {
+    fBody->add<Label>("Lay your ruler on screen", 4, Label::Ink, 600);
+    RulerView* r = fBody->add<RulerView>([this] { return mm(); });
+    fBody->add<Label>("Its 0 mark goes on this 0. The thick line has to be 5 cm long.", 1, Label::Mut);
+    View* row = fBody->add<View>();
+    row->row().alignItems(1).gap(6).wrap();
+    auto size = [this, r](double px) {  // px = how much the five centimetres change
+      fF.prefs.set("scalelab.mm." + screen(), Json(std::clamp(mm() + px / 50, 1.0, 40.0)));
+      r->invalidate();
+    };
+    row->add<Button>("Much shorter", [size] { size(-5); });
+    row->add<Button>("Shorter", [size] { size(-1); });
+    row->add<Button>("Longer", [size] { size(1); });
+    row->add<Button>("Much longer", [size] { size(5); });
+    fFits = row->add<Button>("It matches", [this] {
+      fF.prefs.set("scalelab.mm." + screen(), Json(mm()));
+      fF.prefs.set("scalelab.fits." + screen(), Json(true));
+      fFits->setOn(true);
+    });
+    fFits->setOn(fF.prefs.flag("scalelab.fits." + screen()));
+    fBody->add<Label>("Interface size", 4, Label::Ink, 600);
+    View* z = fBody->add<View>();
+    z->row().alignItems(1).gap(6).wrap();
+    z->add<Button>("Smaller", [this] { step(-1); });
+    z->add<Button>("Bigger", [this] { step(1); });
+    fSay = z->add<Label>("", 2, Label::Lab);
+    fSay->shrink(1);
+    say();
+  }
+  // a step is an eighth of a pixel a point: eight points are always a whole number of pixels, so equal parts stay equal
+  void step(int d) {
+    const float dev = device(), k = fW.zoom() * dev * 8, to = d > 0 ? std::floor(k + 1.001f) : std::ceil(k - 1.001f), z = to / 8 / dev;
+    if (z < Window::kZoomMin || z > Window::kZoomMax) return;
+    fF.prefs.set("look.zoom", Json((double)z));
+    say();
+  }
+  void say() {
+    char b[120];
+    const float k = fW.zoom() * device();
+    std::snprintf(b, sizeof b, "%.4g %%. A 30 point button is %.1f mm high%s", fW.zoom() * 100, 30 * k / mm(), std::fabs(k * 8 - std::round(k * 8)) < 0.01f ? ", on whole pixels" : "");
+    fSay->setText(b);
+  }
+
+  AppFrame& fF;
+  Host& fHost;
+  Window& fW;
+  Button* fTabs[2] = {};
+  Button* fFits = nullptr;
+  Label* fSay = nullptr;
+  View* fBody = nullptr;
+  std::vector<Card*> fCards;
+  std::string fPending;
+  int fTab = 0, fNow = 0, fNext = -1;
+  float fWide = 760;
+};
+
+}  // namespace
+
+ScaleVotes scaleVotes(const Prefs& p, const std::string& q) {
+  ScaleVotes r;
+  const Ask* a = askOf(q);
+  const Json all = p.get(kVotes);
+  const Json* l = all.find(q);
+  if (!a || !l) return r;
+  int second = 0;
+  r.votes = (int)l->a.size();
+  for (auto& o : a->o) {
+    int n = 0;
+    for (auto& v : l->a) n += v.get("c") == o.code;
+    if (n > r.bestVotes) second = r.bestVotes, r.bestVotes = n, r.best = o.code;
+    else second = std::max(second, n);
+  }
+  if (r.bestVotes && second == r.bestVotes)  // even: what was picked last
+    for (auto& v : l->a) {
+      int n = 0;
+      for (auto& w : l->a) n += w.get("c") == v.get("c");
+      if (!v.get("c").empty() && n == r.bestVotes) r.best = v.get("c");
+    }
+  r.sure = r.bestVotes > 1 && r.bestVotes > second;
+  return r;
+}
+
+void scaleVote(Prefs& p, const std::string& q, const std::string& code, double size) {
+  Json all = p.get(kVotes);
+  if (all.type != Json::Obj) all = Json::object();
+  Json l = all.find(q) ? *all.find(q) : Json::array();
+  Json v = Json::object();
+  v.set("c", Json(code)).set("size", Json(size));
+  l.push(std::move(v));
+  if (l.a.size() > 60) l.a.erase(l.a.begin());
+  all.set(q, std::move(l));
+  p.set(kVotes, std::move(all));
+}
+
+void applyScalePicks(const Prefs& p) { sharp = picked(p).s; }
+
+void openScaleLab(AppFrame& f, Host& host, Window& w) {
+  for (View* v : w.layers()) if (v->winId == "scalelab") return;
+  w.openLayer(std::make_unique<ScaleLab>(f, host, w), {std::max(8.f, w.size().width() - 776), std::max(8.f, w.size().height() * 0.42f)}, false, false);
+}
+
+void addScaleLab(AppFrame& f, Host& host, Window& w) {
+  applyScalePicks(f.prefs);
+  CommandDef d;
+  d.id = "view.scaleLab"; d.title = "Scaling Lab…"; d.group = "View"; d.keywords = "ruler size sharp pixel centimetre developer picks";
+  d.run = [&f, &host, &w] { openScaleLab(f, host, w); };
+  f.cmds.add(std::move(d));
+}
+}  // namespace fn::frame

@@ -260,6 +260,8 @@ class Host {
   virtual void volumeKeys(bool on) {}
   virtual bool volumeKeysAllowed() { return true; }  // false: the computer wants to be asked first (the Mac: Accessibility)
   virtual void askVolumeKeys() {}
+  virtual double pixelsPerMm() { return 0; }          // the display's pixels in a real millimetre, as it says itself (0 = not known)
+  virtual std::string displayName() { return {}; }   // which display the window is on; the same name after a restart
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}
