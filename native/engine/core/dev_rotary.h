@@ -11,11 +11,11 @@
 #include "../../dsp/al_biquad.h"
 #include "../../dsp/al_fracdelay.h"
 #include "device.h"
-#include "sat_curves.h"
 
 namespace al {
 namespace mod {
 
+inline double logCosh(double x) { const double a = std::fabs(x); return a + std::log1p(std::exp(-2 * a)) - .6931471805599453; }   // what tanh adds up to
 struct Rotary {
     static constexpr double TAU2 = 6.283185307179586;
     double sr; int M = 512, mask = 511, w = 0; std::vector<float> hi, lo; const dsp::FracKernel& K;
@@ -43,8 +43,8 @@ struct Rotary {
             ph += vh / sr; if (ph >= 1) ph -= 1;
             pd -= vd / sr; if (pd < 0) pd += 1;
             const double in = (L[i] + (R ? R[i] : L[i])) * .5, g = .5 + drive * .055;   // the valve, up to 15 dB into it
-            const double u = in * g, Fx = sat::FN(0, u), d = u - x0;
-            const double v = (std::fabs(d) > 1e-5 ? (Fx - F0) / d : sat::fN(0, .5 * (u + x0))) * std::exp(.115129 * (1.7 - .05 * drive)) / (g * (1 - .0052 * drive)); x0 = u; F0 = Fx;
+            const double u = in * g, Fx = logCosh(u), d = u - x0;
+            const double v = (std::fabs(d) > 1e-5 ? (Fx - F0) / d : std::tanh(.5 * (u + x0))) * std::exp(.115129 * (1.7 - .05 * drive)) / (g * (1 - .0052 * drive)); x0 = u; F0 = Fx;
             lo[(size_t)w] = (float)lp[1].run(lp[0].run(v)); hi[(size_t)w] = (float)horn.run(hp[1].run(hp[0].run(v)));
             if (const double e = std::fabs(in); e > top) top = e;
             const double half = wide * .0025;   // each microphone up to a quarter turn from the middle
