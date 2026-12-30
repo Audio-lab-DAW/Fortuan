@@ -12,9 +12,13 @@ automation and effects, ready to play live, and better all the time.
   sample, however good the split is. Exact at the file's own sample rate; at another rate it is resampled.
 - Tempo, first downbeat on a bar line (silence in front where needed), sections on the timeline.
 - Notes read from each part, on instrument tracks that are muted.
+- **Drums on a device** (`drumKit`): every kind of hit cut out of the drum part onto a pad of the Drum kit, the hits as
+  notes. The engine renders the kit, what it does not reproduce goes on a **Drum Leftover** track (floating point, and
+  checked against a render of the whole song until no 24-bit sample differs), and the drum audio is muted. If that cannot
+  be reached, the song stays on its audio. **Swap Drum Kit and Drum Audio** goes back and forth.
 
 ## What is not there yet
-- Drums played from the song's own hits.
+- Better hit sorting for dense drums: on a real song with the quick split the kit reached under half.
 - Closest preset per part, then synth settings and effect chains. The original patches cannot be promised: a finished
   song does not say which settings made it.
 - Automation (volume and filter first).
@@ -24,3 +28,9 @@ automation and effects, ready to play live, and better all the time.
 `tests/rebuild_test.cpp` scores the command on a song whose real parts are known (tempo, downbeat, sections, bass notes,
 kick hits) and renders the built project to check the samples. The floors in `kFloor` only ever go up. Add harder songs
 as the command learns. `fortuan_native_rebuild_test --song F` runs a real file through it.
+
+## The Rebuild panel (Ilja, 30 Dec 2026, planned)
+The exact rebuild stays untouched as the start. One panel, plugged into the whole framework: per part, choose how it is
+split (one kit or a track per drum, say) and which device plays it, raise fidelity or rework the sound with a few sliders
+and buttons, and go back to the original in one click. The choices are compared in the SDK picker. What the devices do not
+reproduce stays on a visible leftover track, so devices plus leftover equal the file.

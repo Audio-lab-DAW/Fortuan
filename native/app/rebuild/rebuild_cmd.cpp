@@ -14,6 +14,169 @@
 
 namespace fn::rebuild {
 
+namespace {
+constexpr const char* kKitTrack = "Drum Kit";
+constexpr const char* kLeftTrack = "Drum Leftover";
+constexpr const char* kDrumAudio = "Drums";
+
+int trackNamed(const song::Song& s, const char* name) {
+  for (size_t i = 0; i < s.tracks.size(); ++i)
+    if (s.tracks[i].name == name) return (int)i;
+  return -1;
+}
+// The sixteen pads of the track's Drum kit: the song's hits, the rest off.
+bool setPads(song::Song& s, int t, const Kit& K, std::string& err) {
+  std::vector<fm::Value> list;
+  auto num = [](double v) { return fm::Value::num(v); };
+  for (size_t i = 0; i < 16; ++i) {
+    const bool on = i < K.pads.size();
+    fm::ObjBuilder o;
+    o.set(fm::key("type"), fm::Value::str(on ? "smp" : "off"));
+    o.set(fm::key("name"), fm::Value::str(on ? K.pads[i].name : "Empty"));
+    for (auto [k, v] : {std::pair{"tune", 0.0}, {"dec", 1.0}, {"tone", .5}, {"lvl", 1.0}, {"pan", 0.0}}) o.set(fm::key(k), num(v));
+    o.set(fm::key("mute"), fm::Value::boolean(false));
+    if (on) {
+      // what the kit does to a centred pad (pan law, pad and kit level) is taken out of the sample beforehand
+      const float undo = (float)(1 / (std::sqrt(.5) * .9));
+      std::vector<float> L = K.pads[i].shot.ch[0], R = K.pads[i].shot.ch[1];
+      for (auto* c : {&L, &R})
+        for (float& v : *c) v *= undo;
+      const std::string buf = s.addAudio(L, R, K.pads[i].shot.sr, err);
+      if (buf.empty()) return false;
+      o.set(fm::key("buf"), fm::Value::str(buf));
+      o.set(fm::key("s"), num(0));
+      o.set(fm::key("e"), num((double)L.size() / K.pads[i].shot.sr));
+    }
+    list.push_back(o.build());
+  }
+  s.editTrack(t, "Drum kit from song", [&](fm::Value& v) {
+    fm::Value inst = fm::objWith(v.get("inst"), fm::key("pads"), fm::makeArr(std::move(list)));
+    inst = fm::objWith(fm::objWith(inst, fm::key("psel"), num(0)), fm::key("gain"), num(.9));
+    v = fm::objWith(fm::objWith(v, fm::key("inst"), inst), fm::key("vol"), num(1));
+    return true;
+  });
+  return true;
+}
+}  // namespace
+
+namespace {
+// One render of the song as it stands (or of one track alone) by the engine.
+void renderSong(AppCore& app, song::Song* s, int only, size_t frames, double bpm, double sr,
+                std::function<void(bool, std::string, ai::Audio)> done) {
+  std::vector<bool> was;
+  for (auto& t : s->tracks) was.push_back(t.mute);
+  if (only >= 0)
+    for (size_t i = 0; i < was.size(); ++i) s->setTrackFlag((int)i, "mute", (int)i != only);
+  song::Engine::BounceJob j;
+  j.scene = s->sceneJsonOf(s->value(), sr, s->audioDir());
+  j.autoList = s->autoListJson({});
+  if (only >= 0)
+    for (size_t i = 0; i < was.size(); ++i) s->setTrackFlag((int)i, "mute", was[i]);
+  const std::string dir = app.host().settingsDir();
+  j.out = dir + "/rebuild-kit.wav";
+  j.to = std::ceil((double)frames / sr * bpm / 60);
+  j.rate = (int)sr;
+  std::error_code ec;
+  std::filesystem::remove(j.out, ec);
+  app.arrangement()->engine().bounce(j, dir, [&app, s, out = j.out, done](bool ok, std::string why) {
+    ai::Audio got;
+    std::string err;
+    if (!ok || !ai::readWav(out, got, err)) return done(false, ok ? err : why, {});
+    std::error_code ec;
+    std::filesystem::remove(out, ec);
+    if (!app.arrangement() || app.arrangement()->song() != s) return done(false, "another song was opened", {});
+    done(true, "", std::move(got));
+  });
+}
+
+struct Leftover {
+  ai::Audio left, file;  // the leftover as it is now; what the whole song has to be (the parts added up, on the 24-bit grid)
+  size_t frames = 0;
+  double bpm = 120, sr = 48000;
+  int passes = 0;
+  std::function<void(bool, std::string)> done;
+};
+
+// The leftover onto its track, then the whole song rendered: where a sample still misses the file (the engine adds in
+// floating point, and a loud sample has no bits to spare), the leftover takes the difference and it is rendered again.
+void placeLeftover(AppCore& app, song::Song* s, std::shared_ptr<Leftover> L) {
+  const bool fades = song::Song::edgeFades;
+  const int bits = song::Song::recordBits;
+  song::Song::edgeFades = false;
+  song::Song::recordBits = 32;  // floating point: it holds what the kit's samples lack, to the last bit
+  std::string err;
+  const std::string buf = s->addRecording(L->left.ch[0], L->left.ch.back(), L->sr, err);
+  int t = -1;
+  const bool placed = !buf.empty() && !s->addAudioClip(-1, buf, 0, kLeftTrack, &t).empty() && t >= 0;
+  song::Song::edgeFades = fades;
+  song::Song::recordBits = bits;
+  if (!placed) return L->done(false, err);
+  s->setTrackNum(t, "vol", 1);
+  s->renameTrack(t, kLeftTrack);
+  const bool first = L->passes == 0;
+  if (first) swapDevices(app);
+  renderSong(app, s, -1, L->frames, L->bpm, L->sr, [&app, s, L](bool ok, std::string why, ai::Audio got) {
+    if (!ok) return L->done(false, why);
+    size_t off = 0;
+    for (size_t c = 0; c < L->left.ch.size(); ++c) {
+      const std::vector<float>& g = got.ch[std::min(c, got.ch.size() - 1)];
+      const std::vector<float>& f = L->file.ch[c];
+      for (size_t i = 0; i < f.size() && i < g.size(); ++i)
+        if (std::nearbyint(g[i] * 8388608.f) != f[i] * 8388608.f) { L->left.ch[c][i] += f[i] - g[i]; ++off; }
+    }
+    if (!off) return L->done(true, "");
+    if (++L->passes > 4) {  // never leave a song that is not the file: back to the drum audio, without a leftover
+      swapDevices(app);
+      if (const int t = trackNamed(*s, kLeftTrack); t >= 0) s->deleteTrack(t);
+      return L->done(false, std::to_string(off) + " samples would differ");
+    }
+    if (const int t = trackNamed(*s, kLeftTrack); t >= 0) s->deleteTrack(t);
+    placeLeftover(app, s, L);
+  });
+}
+}  // namespace
+
+void playDevices(AppCore& app, const Plan& P, double sr, std::function<void(bool, std::string)> done) {
+  song::Song* s = app.arrangement() ? app.arrangement()->song() : nullptr;
+  const Part* drums = nullptr;
+  for (auto& p : P.parts)
+    if (p.key == "drums") drums = &p;
+  const int kit = s ? trackNamed(*s, kKitTrack) : -1;
+  if (kit < 0 || !drums || trackNamed(*s, kLeftTrack) >= 0) return done(false, "no drum kit to put on");
+  auto L = std::make_shared<Leftover>();
+  L->left = drums->audio;
+  L->frames = P.frames;
+  L->bpm = P.bpm;
+  L->sr = sr;
+  L->done = std::move(done);
+  L->file = P.parts.front().audio;
+  for (size_t p = 1; p < P.parts.size(); ++p)
+    for (size_t c = 0; c < L->file.ch.size(); ++c)
+      for (size_t i = 0; i < L->file.ch[c].size(); ++i) L->file.ch[c][i] += P.parts[p].audio.ch[c][i];
+  // the kit alone, as the engine plays it
+  renderSong(app, s, kit, P.frames, P.bpm, sr, [&app, s, L](bool ok, std::string why, ai::Audio got) {
+    if (!ok) return L->done(false, why);
+    for (size_t c = 0; c < L->left.ch.size(); ++c) {
+      const std::vector<float>& g = got.ch[std::min(c, got.ch.size() - 1)];
+      for (size_t i = 0; i < L->left.ch[c].size() && i < g.size(); ++i) L->left.ch[c][i] -= g[i];
+    }
+    placeLeftover(app, s, L);
+  });
+}
+
+bool swapDevices(AppCore& app) {
+  song::Song* s = app.arrangement() ? app.arrangement()->song() : nullptr;
+  if (!s) return false;
+  const int kit = trackNamed(*s, kKitTrack), audio = trackNamed(*s, kDrumAudio), left = trackNamed(*s, kLeftTrack);
+  if (kit < 0 || audio < 0 || left < 0) return false;
+  const bool devices = s->tracks[(size_t)kit].mute;  // the audio now: over to the devices
+  s->setTrackFlag(kit, "mute", !devices);
+  s->setTrackFlag(left, "mute", !devices);
+  s->setTrackFlag(audio, "mute", devices);
+  app.arrangement()->edited(true);
+  return true;
+}
+
 std::string build(AppCore& app, const Plan& P, double sr) {
   if (!app.newSong("empty", P.bpm)) return "a new song could not be made";
   song::Song* s = app.arrangement() ? app.arrangement()->song() : nullptr;
@@ -26,8 +189,9 @@ std::string build(AppCore& app, const Plan& P, double sr) {
   std::string err;
   for (auto& p : P.parts) {
     const std::string buf = s->addAudio(p.audio.ch[0], p.audio.ch[1], sr, err);
+    const std::string name = p.key == "drums" ? kDrumAudio : p.name;
     int t = -1;
-    if (buf.empty() || s->addAudioClip(-1, buf, 0, p.name, &t).empty() || t < 0) { song::Song::edgeFades = fades; return err.empty() ? "no track for " + p.name : err; }
+    if (buf.empty() || s->addAudioClip(-1, buf, 0, name, &t).empty() || t < 0) { song::Song::edgeFades = fades; return err.empty() ? "no track for " + p.name : err; }
     s->setTrackNum(t, "vol", 1);
   }
   song::Song::edgeFades = fades;
@@ -37,13 +201,16 @@ std::string build(AppCore& app, const Plan& P, double sr) {
   for (auto& n : P.notes) {
     const int t = cmds::addInstrumentTrackAtEnd(app, n.inst);
     if (t < 0) continue;
-    s->renameTrack(t, n.name);
+    const bool kit = n.inst == "drums" && !P.kit.pads.empty();  // the drum part's own hits on the pads
+    const std::string name = kit ? kKitTrack : n.name;
+    if (kit && !setPads(*s, t, P.kit, err)) return err.empty() ? "no drum kit" : err;
+    s->renameTrack(t, name);
     s->setTrackFlag(t, "mute", true);  // heard when you say so: the audio tracks already are the song
     std::vector<ai::GNote> g;
-    for (auto& h : n.notes)
+    for (auto& h : kit ? P.kit.notes : n.notes)
       if (h.s >= 0 && h.s < len) g.push_back({h.s, h.l, h.p, h.v});
     double at = 0;
-    ai::writeNotesClip(*s, t, g, n.name, at);
+    ai::writeNotesClip(*s, t, g, name, at);
   }
   for (auto& x : P.sections) s->addSection(x.name, x.bar * 4.0, x.bars * 4.0);
   app.arrangement()->edited(true);
@@ -92,7 +259,10 @@ void run(AppCore& app, const std::string& path) {
                          std::to_string(notes) + " notes on muted tracks. ";
       said += off == 0 ? "Audio tracks add up to your file, sample for sample." : std::to_string(off) + " samples differ from your file.";
       if (!full) said += " Get Unmix's models (Split into Stems) for a split into instruments.";
-      app.ui().notify(said, off == 0 ? 1 : 2);
+      if (P->kit.pads.empty()) { app.ui().notify(said, off == 0 ? 1 : 2); return; }
+      playDevices(app, *P, sr, [&app, said, off](bool ok, std::string why) {
+        app.ui().notify(said + (ok ? " Drums play on a kit, with a leftover track." : " Drum kit stays muted: " + why), off == 0 && ok ? 1 : 2);
+      });
     };
   });
 }
@@ -110,6 +280,15 @@ void install(AppCore& app) {
     });
   };
   app.frame().cmds.add(std::move(d));
+  frame::CommandDef w;
+  w.id = "song.rebuildSwap";
+  w.title = "Swap Drum Kit and Drum Audio";
+  w.group = "Developer";
+  w.keywords = "rebuild device stems compare drums";
+  w.run = [&app] {
+    if (!swapDevices(app)) app.ui().notify("No rebuilt drums in this song.", 2);
+  };
+  app.frame().cmds.add(std::move(w));
 }
 
 }  // namespace fn::rebuild

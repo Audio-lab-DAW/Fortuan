@@ -36,7 +36,7 @@ void score(const char* what, double v, double floor) {
   check(v >= floor - 1e-9, b);
 }
 // The floors: what the rebuild reaches today on the song below. Only ever raised.
-constexpr struct { double tempo, downbeat, sections, bass, kicks; } kFloor{1, 1, 1, 1, 1};
+constexpr struct { double tempo, downbeat, sections, bass, kicks, kit; } kFloor{1, 1, 1, 1, 1, .85};
 
 struct TestHost : Host {
   std::string dir;
@@ -103,25 +103,29 @@ Truth make() {
   return T;
 }
 
-// the open song rendered by the engine at the file's rate, against the file
-void exact(AppCore& app, const std::function<void(double)>& frame, const ai::Audio& mix, const rebuild::Plan& P, const std::string& what) {
+// the open song rendered by the engine at the file's rate
+ai::Audio render(AppCore& app, const std::function<void(double)>& frame, const rebuild::Plan& P, double sr) {
   song::Song* s = app.arrangement()->song();
   std::string err;
   song::Engine::BounceJob j;
-  j.scene = s->sceneJsonOf(s->value(), mix.sr, s->audioDir());
+  j.scene = s->sceneJsonOf(s->value(), sr, s->audioDir());
   j.autoList = s->autoListJson({});
   const std::string dir = app.host().settingsDir();
   j.out = dir + "/exact.wav";
   j.from = 0;
-  j.to = std::ceil((double)P.frames / mix.sr * P.bpm / 60);
+  j.to = std::ceil((double)P.frames / sr * P.bpm / 60);
   j.tail = 0;
-  j.rate = (int)mix.sr;
+  j.rate = (int)sr;
   fs::remove(j.out);
   bool done = false, ok = false;
   app.arrangement()->engine().bounce(j, dir, [&](bool o, std::string why) { ok = o; done = true; if (!o) std::printf("     bounce: %s\n", why.c_str()); });
   for (int i = 0; i < 40000 && !done; ++i) { frame(.02); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
   ai::Audio got;
   if (ok) ai::readWav(j.out, got, err);
+  return got;
+}
+void exact(AppCore& app, const std::function<void(double)>& frame, const ai::Audio& mix, const rebuild::Plan& P, const std::string& what) {
+  const ai::Audio got = render(app, frame, P, mix.sr);
   size_t bad = 0;
   float worst = 0;
   const size_t len = mix.frames();
@@ -214,6 +218,39 @@ int main(int argc, char** argv) {
   check(s && s->tracks.size() == mine && mine == P.parts.size() + P.notes.size() && muted == P.notes.size(), "audio tracks and muted note tracks");
   if (s) {
     exact(app, frame, T.mix, P, "the made song at 48 kHz");
+    // ---- the drum kit made of the song's own hits, played by the real engine against the drum part
+    int kit = -1;
+    for (size_t i = 0; i < s->tracks.size(); ++i)
+      if (s->tracks[i].name == "Drum Kit") kit = (int)i;
+    check(kit >= 0 && !P.kit.pads.empty(), "a drum kit with pads from the song");
+    std::string pads;
+    for (auto& p : P.kit.pads) pads += p.name + ", ";
+    check(pads.find("Kick") != std::string::npos && pads.find("Hat") != std::string::npos, "kick and hat on their own pads: " + pads);
+    std::printf("     %zu pads, %zu hits, the plan's own figure %.0f %%\n", P.kit.pads.size(), P.kit.notes.size(), P.kit.closeness * 100);
+    if (kit >= 0) {
+      std::vector<bool> was;
+      for (auto& t : s->tracks) was.push_back(t.mute);
+      for (size_t i = 0; i < s->tracks.size(); ++i) s->setTrackFlag((int)i, "mute", (int)i != kit);
+      const ai::Audio got = render(app, frame, P, T.mix.sr);
+      const rebuild::Part* d = nullptr;
+      for (auto& p : P.parts)
+        if (p.key == "drums") d = &p;
+      ai::Audio cut = got;
+      for (auto& c : cut.ch) c.resize(P.frames, 0.f);
+      score("drum kit", d && got.frames() ? rebuild::closeness(d->audio, cut) : 0, kFloor.kit);
+      double a = 0, b = 0;
+      for (size_t i = 0; d && i < P.frames; ++i) { a += (double)d->audio.ch[0][i] * d->audio.ch[0][i]; b += (double)cut.ch[0][i] * cut.ch[0][i]; }
+      std::printf("     kit level against the drum part: %+.1f dB\n", 10 * std::log10((b + 1e-12) / (a + 1e-12)));
+      check(std::fabs(10 * std::log10((b + 1e-12) / (a + 1e-12))) < .5, "the kit plays at the level of the drum part");
+      for (size_t i = 0; i < s->tracks.size(); ++i) s->setTrackFlag((int)i, "mute", was[i]);
+      bool done = false, ok = false;
+      rebuild::playDevices(app, P, T.mix.sr, [&](bool o, std::string why) { done = true; ok = o; if (!o) std::printf("     %s\n", why.c_str()); });
+      for (int i = 0; i < 40000 && !done; ++i) { frame(.02); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+      check(ok && !s->tracks[(size_t)kit].mute, "the kit is on, with its leftover");
+      exact(app, frame, T.mix, P, "the song with the drum kit playing");
+      check(rebuild::swapDevices(app) && s->tracks[(size_t)kit].mute, "swap back to the drum audio");
+      exact(app, frame, T.mix, P, "the song on its drum audio again");
+    }
   }
   // ---- a file at 44.1 kHz, and any song given with --song (split by the built-in sketch)
   auto round = [&](const ai::Audio& mix, std::vector<rebuild::Part> parts, const std::string& what) {
@@ -223,6 +260,21 @@ int main(int argc, char** argv) {
     const std::string no = rebuild::build(app, Q, mix.sr);
     settle();
     check(no.empty(), what + " built " + no);
+    for (auto& p : Q.parts) {
+      float peak = 0;
+      for (auto& ch : p.audio.ch)
+        for (float v : ch) peak = std::max(peak, std::fabs(v));
+      std::printf("     %s: part %s peaks at %.2f\n", what.c_str(), p.name.c_str(), peak);
+    }
+    if (!Q.kit.pads.empty()) {
+      std::string pads;
+      for (auto& p : Q.kit.pads) pads += p.name + ", ";
+      std::printf("     %s: pads %s%zu hits, %.0f %%\n", what.c_str(), pads.c_str(), Q.kit.notes.size(), Q.kit.closeness * 100);
+      bool done = false, ok = false;
+      rebuild::playDevices(app, Q, mix.sr, [&](bool o, std::string why) { done = true; ok = o; if (!o) std::printf("     %s\n", why.c_str()); });
+      for (int i = 0; i < 40000 && !done; ++i) { frame(.02); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+      check(ok, what + ": the drum kit is on");
+    }
     const auto t0 = std::chrono::steady_clock::now();
     exact(app, frame, mix, Q, what);
     std::printf("     render took %.0f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
@@ -246,7 +298,11 @@ int main(int argc, char** argv) {
     ai::StemSplitter::quick(at44, {}, st, cancel);
     std::vector<rebuild::Part> parts;
     for (size_t i = 0; m && i < st.size() && i < m->stems.size(); ++i)
-      if (st[i].frames()) parts.push_back({m->stems[i], m->stems[i], 0xff4cc9f0, a.sr == 44100 ? st[i] : ai::resample(st[i], a.sr)});
+      if (st[i].frames()) {
+        std::string key = m->stems[i];
+        for (char& c : key) c = (char)std::tolower((unsigned char)c);
+        parts.push_back({key, m->stems[i], 0xff4cc9f0, a.sr == 44100 ? st[i] : ai::resample(st[i], a.sr)});
+      }
     rebuild::toGrid(a);
     round(a, std::move(parts), "your song");
   }

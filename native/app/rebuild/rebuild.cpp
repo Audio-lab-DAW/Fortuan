@@ -180,6 +180,184 @@ std::vector<Section> findSections(const std::vector<Part>& parts, double sr, dou
   return out;
 }
 
+double closeness(const ai::Audio& a, const ai::Audio& b) {
+  if (a.sr <= 0) return 0;
+  const size_t n = std::max(a.frames(), b.frames()), step = std::max<size_t>(1, (size_t)(a.sr / 100));
+  auto bands = [&](const ai::Audio& s) {
+    std::vector<double> out;
+    std::vector<float> x = ai::mono(s);
+    x.resize(n, 0.f);
+    const double kl = 1 - std::exp(-2 * ai::kPi * 150 / a.sr), kh = 1 - std::exp(-2 * ai::kPi * 4000 / a.sr);
+    double lo = 0, mid = 0, e[3] = {0, 0, 0};
+    for (size_t i = 0; i < n; ++i) {
+      lo += kl * (x[i] - lo);
+      mid += kh * (x[i] - mid);
+      const double v[3] = {lo, mid - lo, x[i] - mid};
+      for (int k = 0; k < 3; ++k) e[k] += v[k] * v[k];
+      if ((i + 1) % step == 0 || i + 1 == n)
+        for (double& q : e) { out.push_back(std::sqrt(q / (double)step)); q = 0; }
+    }
+    return out;
+  };
+  const std::vector<double> x = bands(a), y = bands(b);
+  double off = 0, all = 0;
+  for (size_t i = 0; i < x.size() && i < y.size(); ++i) { off += std::fabs(x[i] - y[i]); all += std::max(x[i], y[i]); }
+  return all > 1e-9 ? 1 - off / all : 0;
+}
+
+Kit drumKit(const ai::Audio& drums, const std::vector<rest::HeardNote>& heard, double bpm) {
+  Kit K;
+  const size_t n = drums.frames();
+  if (!n || drums.sr <= 0 || heard.empty()) return K;
+  const double sr = drums.sr, spb = 60 / bpm;
+  const std::vector<float> x = ai::mono(drums);
+  // where a hit really starts: the first sample near the read time that reaches a fifth of what follows
+  auto onset = [&](double sec) {
+    const size_t from = (size_t)std::max(0.0, (sec - .03) * sr), to = std::min(n, (size_t)std::max(0.0, (sec + .05) * sr));
+    float top = 0;
+    for (size_t i = from; i < to; ++i) top = std::max(top, std::fabs(x[i]));
+    for (size_t i = from; i < to; ++i)
+      if (std::fabs(x[i]) >= .2f * top) return i;
+    return from;
+  };
+  // low (under 150 Hz), middle and high (over 4 kHz), over the whole part
+  std::vector<float> band[3];
+  {
+    for (auto& b : band) b.resize(n);
+    const double kl = 1 - std::exp(-2 * ai::kPi * 150 / sr), kh = 1 - std::exp(-2 * ai::kPi * 4000 / sr);
+    double lo = 0, mid = 0;
+    for (size_t i = 0; i < n; ++i) {
+      lo += kl * (x[i] - lo);
+      mid += kh * (x[i] - mid);
+      band[0][i] = (float)lo;
+      band[1][i] = (float)(mid - lo);
+      band[2][i] = (float)(x[i] - mid);
+    }
+  }
+  auto energy = [&](const std::vector<float>& v, size_t from, size_t to) {
+    double e = 0;
+    for (size_t j = from; j < to; ++j) e += (double)v[j] * v[j];
+    return to > from ? e / (double)(to - from) : 0;
+  };
+  // Hits: what the reader heard, and every sudden rise in one of the bands (it misses quiet hats between loud kicks).
+  struct Event { size_t at = 0, end = 0; int kind = -1; double loud = 0, share[3] = {0, 0, 0}; };
+  std::vector<rest::HeardNote> in = heard;
+  std::sort(in.begin(), in.end(), [](const rest::HeardNote& a, const rest::HeardNote& b) { return a.s < b.s; });
+  std::vector<Event> ev;
+  std::vector<double> times;
+  for (auto& h : in) times.push_back(h.s * spb);
+  const size_t hop = std::max<size_t>(1, (size_t)(.005 * sr));
+  for (auto& b : band) {
+    std::vector<double> f;
+    for (size_t i = 0; i + hop <= n; i += hop) f.push_back(energy(b, i, i + hop));
+    const double top = f.empty() ? 0 : *std::max_element(f.begin(), f.end());
+    for (size_t i = 1; i < f.size(); ++i) {
+      double was = f[i - 1];
+      for (size_t j = i - std::min<size_t>(i, 6); j < i; ++j) was = std::max(was, f[j]);
+      if (f[i] > .03 * top && f[i] > 6 * was) times.push_back((double)(i * hop) / sr);
+    }
+  }
+  std::sort(times.begin(), times.end());
+  double last = -1;
+  for (double t : times) {
+    if (!ev.empty() && t - last < .045) continue;  // within 45 ms: one hit
+    const size_t at = onset(t);
+    if (at >= n || (!ev.empty() && at <= ev.back().at + (size_t)(.03 * sr))) continue;
+    last = t;
+    ev.push_back({at});
+  }
+  // What a hit is: what each band gains at its start, so that the tail of the hit before it does not count.
+  for (size_t i = 0; i < ev.size(); ++i) {
+    Event& e = ev[i];
+    const size_t next = i + 1 < ev.size() ? ev[i + 1].at : n;
+    e.end = std::min(next, e.at + (size_t)(1.2 * sr));
+    e.loud = std::sqrt(energy(x, e.at, std::min(e.end, e.at + (size_t)(.06 * sr))));
+    double sum = 0;
+    for (int k = 0; k < 3; ++k) {
+      const size_t before = e.at - std::min(e.at, (size_t)(.02 * sr));
+      e.share[k] = std::max(0.0, energy(band[k], e.at, std::min(e.end, e.at + (size_t)(.04 * sr))) - energy(band[k], before, e.at));
+      sum += e.share[k];
+    }
+    for (double& v : e.share) v = sum > 0 ? v / sum : 0;
+  }
+  double loudest = 0;  // what is 30 dB under the loudest hit is another part bleeding through, not a hit
+  for (auto& e : ev) loudest = std::max(loudest, e.loud);
+  ev.erase(std::remove_if(ev.begin(), ev.end(), [&](const Event& e) { return e.loud < .03 * loudest; }), ev.end());
+  // hits that share their make-up are one kind; sixteen pads at most
+  struct Kind { double share[3]; int count; };
+  std::vector<Kind> kinds;
+  for (auto& e : ev) {
+    if (e.loud <= 1e-4) continue;
+    int near = -1;
+    double d = 9;
+    for (size_t k = 0; k < kinds.size(); ++k) {
+      double v = 0;
+      for (int b = 0; b < 3; ++b) v += std::fabs(kinds[k].share[b] - e.share[b]);
+      if (v < d) { d = v; near = (int)k; }
+    }
+    if (near < 0 || (d > .45 && kinds.size() < 16)) { kinds.push_back({{e.share[0], e.share[1], e.share[2]}, 1}); e.kind = (int)kinds.size() - 1; continue; }
+    Kind& k = kinds[(size_t)near];
+    for (int b = 0; b < 3; ++b) k.share[b] += (e.share[b] - k.share[b]) / (k.count + 1);
+    ++k.count;
+    e.kind = near;
+  }
+  auto nameOf = [](const Kind& k) {
+    return std::string(k.share[0] > .6 ? "Kick" : k.share[2] > .5 ? "Hat" : k.share[1] > .5 ? "Snare" : k.share[0] > .25 && k.share[2] > .25 ? "Kick + Hat" : "Perc");
+  };
+  ai::Audio played;
+  played.sr = sr;
+  played.ch.assign(2, std::vector<float>(n, 0.f));
+  for (int kind = 0; kind < (int)kinds.size(); ++kind) {
+    std::vector<double> louds;
+    for (auto& e : ev)
+      if (e.kind == kind && e.loud > 1e-4) louds.push_back(e.loud);
+    if (louds.empty()) continue;
+    std::sort(louds.begin(), louds.end());
+    // the loudest hit but for the odd freak one: a few loud reads must not turn a whole pad up
+    const double mid = louds[louds.size() / 2], top = louds[(size_t)(.9 * (double)(louds.size() - 1))];
+    // The pad is as long as hits of its kind usually have room for: the kit plays a sample to its end, so longer ones
+    // would pile up on each other.
+    std::vector<size_t> lens;
+    for (auto& e : ev)
+      if (e.kind == kind && e.loud > 1e-4) lens.push_back(e.end - e.at);
+    std::sort(lens.begin(), lens.end());
+    const size_t len = std::min(lens[lens.size() / 2], (size_t)(.6 * sr));
+    const Event* best = nullptr;  // the hit to keep: that long at least, its level nearest the usual one
+    for (auto& e : ev)
+      if (e.kind == kind && e.loud > 1e-4 && e.end - e.at >= len && (!best || std::fabs(e.loud - mid) < std::fabs(best->loud - mid))) best = &e;
+    if (!best) continue;
+    Pad p;
+    const std::string base = nameOf(kinds[(size_t)kind]);
+    int same = 1;
+    for (auto& other : K.pads)
+      if (other.name.compare(0, base.size(), base) == 0 && (other.name.size() == base.size() || std::isdigit((unsigned char)other.name.back()))) ++same;
+    p.name = same > 1 ? base + " " + std::to_string(same) : base;
+    p.shot.sr = sr;
+    float peak = 0;
+    for (auto& ch : drums.ch)
+      for (size_t j = best->at; j < best->at + len; ++j) peak = std::max(peak, std::fabs(ch[j]));
+    const float gain = std::min((float)(top / best->loud), peak > 0 ? .99f / peak : 1.f);  // never past full scale
+    for (size_t c = 0; c < 2; ++c) {
+      const std::vector<float>& src = drums.ch[std::min(c, drums.ch.size() - 1)];
+      p.shot.ch.emplace_back(src.begin() + (long)best->at, src.begin() + (long)(best->at + len));
+      for (float& v : p.shot.ch.back()) v *= gain;
+    }
+    const int note = 36 + (int)K.pads.size();
+    for (auto& e : ev) {
+      if (e.kind != kind || e.loud <= 1e-4) continue;
+      const double v = std::min(1.0, std::max(.05, e.loud / top));
+      const double secs = (double)p.shot.frames() / sr;
+      K.notes.push_back({(double)e.at / sr / spb, secs / spb, v, note});
+      for (size_t c = 0; c < 2; ++c)
+        for (size_t j = 0; j < p.shot.frames() && e.at + j < n; ++j) played.ch[c][e.at + j] += (float)v * p.shot.ch[c][j];
+    }
+    K.pads.push_back(std::move(p));
+  }
+  std::sort(K.notes.begin(), K.notes.end(), [](const rest::HeardNote& a, const rest::HeardNote& b) { return a.s < b.s; });
+  if (!K.pads.empty()) K.closeness = closeness(drums, played);
+  return K;
+}
+
 Plan plan(const ai::Audio& song, std::vector<Part> parts, double silentDb) {
   Plan P;
   if (!song.frames() || song.sr <= 0) return P;
@@ -221,8 +399,10 @@ Plan plan(const ai::Audio& song, std::vector<Part> parts, double silentDb) {
       s.lo = r.lo;
       s.hi = r.hi;
       s.thr = -48;
+      if (s.mode == "drums") s.q = "off";  // hits where they are, not on the grid
       const rest::Heard h = rest::hear(p.audio.ch, song.sr, spb, beats);
       Notes n{r.name, r.inst, rest::audioNotes(h, s)};
+      if (p.key == "drums") P.kit = drumKit(p.audio, n.notes, P.bpm);
       if (!n.notes.empty()) P.notes.push_back(std::move(n));
     }
   return P;

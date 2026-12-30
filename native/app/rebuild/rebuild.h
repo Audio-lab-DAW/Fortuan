@@ -30,6 +30,22 @@ struct Notes {
   std::vector<rest::HeardNote> notes;  // beats from the song's start (the padded one)
 };
 
+// The drums as a device: every kind of hit cut out of the song itself, on a pad of the Drum kit. A kick with a hat on
+// top of it is a kind of its own, so that no sound is played twice.
+struct Pad {
+  std::string name;
+  ai::Audio shot;  // what the pad plays, at the level of the loudest hit of its kind
+};
+struct Kit {
+  std::vector<Pad> pads;               // pad i answers note 36 + i
+  std::vector<rest::HeardNote> notes;  // beats from the song's start (the padded one)
+  double closeness = 0;                // 0..1: how near the pads, played by the notes, come to the drum part
+};
+// drums: the drum part (pad included). heard: its hits as read (beats), the pitch says kick, snare or hat.
+Kit drumKit(const ai::Audio& drums, const std::vector<rest::HeardNote>& heard, double bpm);
+// 0..1: how alike two sounds are in loudness over time, in low, middle and high (10 ms steps).
+double closeness(const ai::Audio& a, const ai::Audio& b);
+
 struct Plan {
   double bpm = 120;
   size_t pad = 0;   // frames of silence in front, so that the first downbeat stands on a bar line
@@ -38,6 +54,7 @@ struct Plan {
   std::vector<Part> parts;  // audio tracks, the Rest last; all `frames` long, on the 24-bit grid
   std::vector<Section> sections;
   std::vector<Notes> notes;
+  Kit kit;  // empty without a drum part
 };
 
 // Every sample on the 24-bit grid (what a 16 or 24-bit file holds anyway), so that sums in the engine are exact.
