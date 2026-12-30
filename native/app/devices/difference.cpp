@@ -40,7 +40,7 @@ void DevicesDock::listenDifference(const std::string& id) {
   if (at < 0) {
     fDiffTrack = t0;
     fDiffFx = f0;
-    if (window()) window()->notify(name + " is off, so it changes nothing. Switch it on to hear its difference.", 0);
+    if (window()) window()->notify(name + " is off, so it changes nothing. Switch it on to hear its Delta.", 0);
     return;
   }
   if (diffFolded(tid, id)) foldGroup(song::fxTag(deviceValue(id)).id);  // the button that ends it must show
@@ -49,7 +49,7 @@ void DevicesDock::listenDifference(const std::string& id) {
     fDiffTrack.clear();
     fDiffFx.clear();
     differenceLooks();
-    if (window()) window()->notify("The difference of this effect can't be heard right now.", 2);
+    if (window()) window()->notify("The Delta of this effect can't be heard right now.", 2);
   });
   differenceLooks();
   if (window()) window()->notify("You hear only what " + name + " changes. Click Difference again to hear the song.", 0);
