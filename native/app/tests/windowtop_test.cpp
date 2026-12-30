@@ -258,7 +258,7 @@ int main(int argc, char** argv) {
     r.app->newSong("");
     r.settle();
     auto& prefs = r.app->frame().prefs;
-    prefs.set("ui.logoRight", frame::Json(false));
+    prefs.set("window.logoRight", frame::Json(false));
     prefs.set("ui.order.top", frame::Json(std::string("transport.logo,top.new,~tabs")));
     r.app.reset();
     r.app = std::make_unique<AppCore>(r.host, 200, false);

@@ -785,14 +785,13 @@ void AppCore::wireSettings() {
   fArr->setFlash(p.text("transport.flash"));
   // The logo moved to the right end of the top row (Ilja, 30 Dec 2026). An order kept from before would hold it at its old
   // place, so once it is put last in that order; the rest of the order stays.
-  p.define("ui.logoRight", frame::Json(false));
-  if (!p.flag("ui.logoRight")) {
+  if (!p.flag("window.logoRight")) {  // no setting of its own: "What is changed" does not list it
     std::string kept = "," + p.get("ui.order.top").str() + ",";
     if (const size_t at = kept.find(",transport.logo,"); at != std::string::npos) {
       kept.erase(at, std::string(",transport.logo").size());
       p.set("ui.order.top", frame::Json(kept.substr(1) + "transport.logo"));
     }
-    p.set("ui.logoRight", frame::Json(true));
+    p.set("window.logoRight", frame::Json(true));
   }
   fArr->controlsPage();
   fArr->applyControls();
