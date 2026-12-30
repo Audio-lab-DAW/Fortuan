@@ -524,7 +524,7 @@ void slicePaint(SkCanvas* c, const PicArgs& a, const SliceBox& G) {
     if (back) {
       SkPathBuilder p;
       p.moveTo(m + 3, G.rT + 3.5f).lineTo(m - 3.5f, (G.rT + G.rB) / 2).lineTo(m + 3, G.rB - 3.5f).close();
-      c->drawPath(p.detach(), fill(0xff14161a));
+      c->drawPath(p.detach(), fill(0xff14161a));  // colour: dark on the bright bar, in every theme
     }
     c->drawRect(SkRect::MakeLTRB(x0, G.pT, x1, G.pB), fill(white(k % 2 ? .035f : .06f)));
     const int cols = std::max(4, (int)(x1 - x0));
@@ -542,7 +542,7 @@ void slicePaint(SkCanvas* c, const PicArgs& a, const SliceBox& G) {
     c->drawRect(SkRect::MakeLTRB(x0, G.lT, x1, G.lB), fill(white(.07f)));
     const float ly = G.lB - (float)SliceBox::level(db) * (G.lB - G.lT);
     c->drawRect(SkRect::MakeLTRB(x0, ly, x1, G.lB), fill(withAlpha(kYellow, .85f)));
-    if (db != 0) text(c, a, db <= -100 ? "off" : fmt("%+.0f", db), m, G.lT + 9, db > -9 ? 0xff14161a : white(.8f), 8, 1);
+    if (db != 0) text(c, a, db <= -100 ? "off" : fmt("%+.0f", db), m, G.lT + 9, db > -9 ? 0xff14161a : white(.8f), 8, 1);  // colour: dark on the bright bar
   }
 }
 void sliceMove(SkCanvas* c, const PicArgs& a, const SliceBox& G) {  // the slices that sound now
