@@ -1,0 +1,16 @@
+# Visuals on a second screen
+
+View > Visuals on Second Screen (also in the command search). Mac only so far. It opens a full-screen window on the screen
+Fortuan is not on; with one screen, or with mirroring on, it says so. Unplugging the screen closes it.
+
+- What plays it: every note that is played live (Push, MIDI keyboard, computer keys). Kick: light from below and the picture
+  pushes closer. Snare: a flash from above, never more than 3 a second. Hats: sparks. Other notes: a light each, left to right
+  by pitch. "Dim flashing lights" of the computer dims it.
+- Pictures: PNG, JPEG or WebP files in the folder `Visuals` of the user library (Mac: Music/Fortuan/Visuals), by name, at most
+  12. The picture changes with the song's part (Sections), without sections every 8 bars. No pictures: light on black.
+- Rest: it draws while the song plays and for 8 seconds after the last note, then the picture stands and nothing is drawn.
+- Code: `native/app/visuals/` (show.cpp draws and knows nothing of the app, wall.cpp joins it to the app),
+  `FNWallView` in `platform/mac/main_mac.mm`. Test: `tests/visuals_test.cpp`.
+- Choices: SDK part `visuals` (Live & Push, 11 questions). What runs now are the starting answers, not Ilja's picks.
+- Not built: the Windows and Linux windows; the choices other than the starting answers; a preview on the own screen; opening
+  by itself when a screen is plugged in; the notes of the song's own clips (only played notes move it).

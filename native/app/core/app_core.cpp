@@ -53,6 +53,7 @@
 #include "devices/preset_wheel.h"
 #include "files/audio.h"
 #include "clips/clips.h"
+#include "visuals/wall.h"
 #include "cmds/arrange_commands.h"
 #include "cmds/live_commands.h"
 #include "cmds/more_commands.h"
@@ -1196,6 +1197,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     d.checked = [this] { return fArr->viz.state().on; };
     fFrame->cmds.add(std::move(d));
   }
+  fWall = std::make_unique<visuals::Wall>(*this);
+  fWall->install();
   // the tempo orbit: a switch in Settings > Look, its corner is kept
   fFrame->prefs.define("look.tempoOrbitCorner", frame::Json(std::string("tr")));
   auto orbit = [this] { fArr->orbit()->setCorner(fFrame->prefs.text("look.tempoOrbitCorner")); fArr->orbit()->show(fFrame->prefs.flag("look.tempoOrbit")); };
@@ -1679,6 +1682,7 @@ void AppCore::feedNotes() {
 }
 
 AppCore::~AppCore() {
+  fWall.reset();
   fPicker.reset();   // whatever is in the hand is let go while all of it is still there
   fDesktops.reset();
   fBar.reset();      // it reads the song and the sound page
@@ -2137,6 +2141,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fB1) fB1->frameBegins();
   fScale = scale;
   fDrawnAt = now;
+  if (fWall && fWall->on() && fArr && fArr->playing()) fHost.wallWake();  // the transport started: the second screen moves too
   // The frame-rate read-out asks for no frame of its own (until 24 Dec 2026 it had every display frame presented: on a
   // still screen that was 240 pictures a second for its number alone, and benchmark B1 counted them). It is drawn with
   // every frame that is presented anyway, and a frame nothing changed in is a frame kept up with.

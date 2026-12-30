@@ -1107,6 +1107,7 @@ class ArrangeScreen : public View, public ClipsHost {
   // a note was played (MIDI keyboard, Push, keyboard piano), `age` seconds ago: Capture and Record hear it
   void played(const std::string& track, int p, float v, bool on, double age);
   std::function<void(const std::string& track, int p, float v, bool on, double age)> onPlayed;
+  std::function<void(const std::string& track, int p, float v, double age)> onSeen;  // a played note, for the Visuals (visuals/wall.h)
   // a finger bent (semitones) or pressed (0..1) the note p it holds on an MPE controller
   std::function<void(const std::string& track, int p, char kind, float v, double age)> onPlayedExpr;
   // each played note at the song beat it was heard (latency taken off; not finite while stopped), before Record gets it;

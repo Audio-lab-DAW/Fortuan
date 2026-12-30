@@ -115,7 +115,7 @@ add_library(fn_core STATIC
   core/sound_page.cpp
   core/preset_sounds.cpp
   core/device_profiles.cpp
-  core/pointers.cpp core/ui/view.cpp core/ui/again.cpp core/ui/soon.cpp core/ui/widgets.cpp core/ui/type_value.cpp core/ui/dial_ruler.cpp core/ui/glass_windows.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/face_button.cpp core/ui/live_sign.cpp core/ui/theme.cpp core/ui/theme_maker.cpp
+  core/pointers.cpp visuals/show.cpp visuals/wall.cpp core/ui/view.cpp core/ui/again.cpp core/ui/soon.cpp core/ui/widgets.cpp core/ui/type_value.cpp core/ui/dial_ruler.cpp core/ui/glass_windows.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/face_button.cpp core/ui/live_sign.cpp core/ui/theme.cpp core/ui/theme_maker.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_layout.cpp frame/settings_pics.cpp frame/settings_visual.cpp frame/settings_mixer.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/settings_backup.cpp frame/settings_tools.cpp frame/scale_lab.cpp
   frame/updater.cpp frame/update_window.cpp frame/changes.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/axolotl.cpp frame/about.cpp frame/relaunch.cpp
@@ -696,6 +696,9 @@ if(NOT EMSCRIPTEN)
   else()
     target_link_libraries(fortuan_native_soundpicker_test PRIVATE fn_core)
   endif()
+  # the Visuals: what a second screen shows while somebody plays, and the command that opens it
+  add_executable(fortuan_native_visuals_test tests/visuals_test.cpp)
+  target_link_libraries(fortuan_native_visuals_test PRIVATE fn_core)
   # Artist Name Lab: marks, taste, taking a name, names from a fake AI
   add_executable(fortuan_native_namelab_test tests/name_lab_test.cpp)
   target_link_libraries(fortuan_native_namelab_test PRIVATE fn_core)
@@ -981,6 +984,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME link COMMAND fortuan_native_link_test --out ${CMAKE_BINARY_DIR}/link-out)
   add_test(NAME energy COMMAND fortuan_native_energy_test --out ${CMAKE_BINARY_DIR}/energy-out)
   add_test(NAME soundpicker COMMAND fortuan_native_soundpicker_test --out ${CMAKE_BINARY_DIR}/soundpicker-out)
+  add_test(NAME visuals COMMAND fortuan_native_visuals_test --out ${CMAKE_BINARY_DIR}/visuals-out)
   add_test(NAME namelab COMMAND fortuan_native_namelab_test --out ${CMAKE_BINARY_DIR}/namelab-out)
   add_test(NAME settings COMMAND fortuan_native_settings_test --out ${CMAKE_BINARY_DIR}/settings-out)
   add_test(NAME ctl COMMAND fortuan_native_ctl_test --out ${CMAKE_BINARY_DIR}/ctl-out)

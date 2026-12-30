@@ -60,6 +60,7 @@ namespace clipfx { class ClipFx; class ClipDock; }
 
 class SetList;
 
+namespace visuals { class Wall; }
 class AppCore {
  public:
   // startup = true: the first frame also runs the app frame's start-up (crash offer, session restore, start screen);
@@ -82,6 +83,7 @@ class AppCore {
   // Frame contract: draw only when needsFrame(now) is true. Everything is in points; scale = pixels per point.
   bool needsFrame(double now) const;
   video::Scorer* video() const { return fVideo.get(); }
+  visuals::Wall* visuals() const { return fWall.get(); }
   void engineReady();  // after Host::wakeFromThread(): the engine has answers or events, taken without a frame
   // full = redraw everything (tests compare it with the dirty-area result)
   // task SPB: the first half of a frame, before the platform takes a drawable: animation ticks and layout. false = nothing
@@ -431,6 +433,7 @@ class AppCore {
   std::string fListenMode = "stereo";
   bool fDim = false;  // the Mixer's Dim: speakers 15 dB down, until the app closes
   std::unique_ptr<Desktops> fDesktops;
+  std::unique_ptr<visuals::Wall> fWall;
   Host& fHost;
   TextKit fText;
   ui::Window fUi;

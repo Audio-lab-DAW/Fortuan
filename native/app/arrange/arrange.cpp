@@ -488,6 +488,7 @@ void ArrangeScreen::disarmAll() {
 }
 void ArrangeScreen::played(const std::string& track, int p, float v, bool on, double age) {
   if (onPlayed) onPlayed(track, p, v, on, age);
+  if (on && onSeen) onSeen(track, p, v, age);
   // the open piano roll's own Capture list (its Capture button counts them)
   if (fPiano && fPiano->isOpen() && fPiano->trackId == track) fPiano->notePlayed(p, v, on);
 }
