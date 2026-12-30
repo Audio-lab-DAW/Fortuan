@@ -29,6 +29,18 @@ struct ChangeOrder {
 };
 ChangeOrder orderChanges(const std::vector<NoteLine>& lines);
 
+// How a big change works (native/app/res/update-guides.txt, Ilja 28 Dec 2026: "explains new features, how they work and what
+// changed, with simple visuals"): 2 to 4 steps, each a sign for what the hand does and a few words. Every big change has
+// one, tools/native-app/check_notes.py fails without it.
+struct ChangeGuide {
+  std::string title;  // the note's name, without its full stop
+  std::string show;   // what "Show me" runs: a command, or "settings:<tab>" ("" = no button)
+  std::vector<std::pair<std::string, std::string>> steps;  // sign, words
+};
+std::vector<ChangeGuide> parseUpdateGuides(const std::string& text);
+const ChangeGuide* guideFor(const std::string& title);  // of the guides compiled in
+std::function<void(const std::string&)>& changeRunner();  // runs a guide's "Show me"
+
 void fillChanges(ui::View* into, std::vector<NoteLine> lines);           // clears `into` first
 void addEarlier(ui::View* into, const std::vector<NoteLine>& all, const std::string& before);  // a folded line per older version
 

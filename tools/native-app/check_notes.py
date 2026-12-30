@@ -43,10 +43,43 @@ def errors(text, first=(1, 863)):
     return bad + [f'v{v}: {n} big changes, at most {BIG}' for v, n in big.items() if n > BIG]
 
 
+GUIDES = os.path.join(ROOT, 'native', 'app', 'res', 'update-guides.txt')
+SIGNS = ('add', 'click', 'menu', 'drag', 'play', 'stop', 'listen', 'settings')
+WORDS = 40  # letters of a step
+
+
+def guide_errors(notes, text, first=(1, 870)):
+    """Every big change from 1.870 on says how it works."""
+    guides, name, bad = {}, None, []
+    for no, l in enumerate(text.split('\n'), 1):
+        if l.startswith('== '):
+            name = l[3:].strip()
+            guides[name] = []
+        elif l and not l.startswith('#'):
+            sign, _, words = l.partition(': ')
+            if name is None or not words:
+                bad.append('update-guides.txt %d: not "sign: words" under a "== name"' % no)
+            elif sign != 'show':
+                if sign not in SIGNS:
+                    bad.append('update-guides.txt %d: no sign "%s"' % (no, sign))
+                if len(words) > WORDS:
+                    bad.append('update-guides.txt %d: %d letters, %d at most' % (no, len(words), WORDS))
+                guides[name].append(words)
+    for l in notes.split('\n'):
+        m = re.match(r'v([\d.]+) \[(?:new|better|fixed)! [^\]]+\] (.*)', l)
+        if m and tuple(map(int, m[1].split('.'))) >= first:
+            title = m[2].split('. ')[0].rstrip('.')
+            if not 2 <= len(guides.get(title, [])) <= 4:
+                bad.append('update-guides.txt: the big change "%s" needs 2 to 4 steps that say how it works' % title)
+    return bad
+
+
 def main():
     with open(NOTES, encoding='utf-8') as f:
         text = f.read()
     bad = errors(text)
+    with open(GUIDES, encoding='utf-8') as f:
+        bad += guide_errors(text, f.read())
     for path, name in ((os.path.join(ROOT, 'native', 'app', 'frame', 'changes.cpp'), 'changes.cpp'), (os.path.join(ROOT, 'docs', 'design', 'change-notes.md'), 'change-notes.md')):
         with open(path, encoding='utf-8') as f:
             src = f.read()
