@@ -34,7 +34,7 @@ void PlugCover::refresh() {
 void PlugCover::paint(SkCanvas* c, const Ctx& x) {
   SkPaint p;
   p.setAntiAlias(true);
-  p.setColor(mix(x.th.bg, x.th.mut, 0.24f));
+  p.setColor(mix(x.th.mut, x.th.bg, 0.34f));
   c->drawRRect(cornered(bounds(), 6), p);
 }
 
