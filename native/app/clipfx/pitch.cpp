@@ -34,7 +34,14 @@ void pitchShift(Buf& b, double semis, double formant) {
   for (size_t c = 0; c < b.ch.size(); ++c) std::copy(out[c].begin() + (long)pad, out[c].begin() + (long)(pad + N), b.ch[c].begin());
 }
 
-Buf warpRender(const Buf& src, const WarpSet& w, double spb, const song::TempoMap* tempo, double og) {
+namespace {
+// the clip's pitch over time, seconds after `lead` seconds before the clip's start
+std::vector<al::aj::Pt> lineOf(const ClipJob& j, double lead) {
+  std::vector<al::aj::Pt> l;
+  for (const auto& [x, v] : j.pl) l.push_back({v + j.st + j.ct / 100, lead + j.secAt(x - j.off)});
+  return l;
+}
+Buf laid(const Buf& src, const WarpSet& w, double spb, const song::TempoMap* tempo, double og, const std::vector<al::aj::Pt>& line, double formant) {
   if (!w.on || w.pts.size() < 2 || src.frames() == 0) return src;
   std::vector<al::aj::Pt> pts;
   if (tempo && tempo->on()) {
@@ -47,8 +54,32 @@ Buf warpRender(const Buf& src, const WarpSet& w, double spb, const song::TempoMa
   for (auto& c : src.ch) chs.push_back(c.data());
   Buf b;
   b.sr = src.sr;
-  b.ch = al::aj::stretch(chs, src.frames(), src.sr, pts, w.mode, w.q);  // as the arrangement stretches it
+  al::aj::How h;  // as the arrangement stretches it
+  h.mode = w.mode; h.q = w.q; h.kinds = w.kinds;
+  h.gap = w.how.gap; h.env = w.how.env; h.grain = w.how.grain; h.flux = w.how.flux; h.tones = w.how.tones; h.tight = w.how.tight;
+  h.add = w.how.add; h.cut = w.how.cut;
+  h.line = line; h.formant = formant;
+  b.ch = al::aj::stretch(chs, src.frames(), src.sr, pts, h);
   return b;
+}
+}  // namespace
+
+Buf warpRender(const Buf& src, const WarpSet& w, double spb, const song::TempoMap* tempo, double og) { return laid(src, w, spb, tempo, og, {}, 0); }
+std::string autoTakes(const Buf& b) {
+  if (!b.frames()) return "cx";
+  std::vector<const float*> chs;
+  for (auto& c : b.ch) chs.push_back(c.data());
+  return al::aj::autoKind(chs, b.frames(), b.sr, al::aj::onsets(chs[0], chs.back(), b.frames(), b.sr), b.seconds() / 2);
+}
+Buf sungWarp(const Buf& src, const ClipJob& j) {
+  return laid(src, j.warp, j.spb(), &j.tempo, j.start - j.off, lineOf(j, j.offSec()), j.fm);
+}
+void sung(Buf& b, const ClipJob& j) {
+  if (j.pl.empty()) { pitchShift(b, j.st + j.ct / 100.0, j.fm); return; }
+  if (!b.frames()) return;
+  std::vector<const float*> chs;
+  for (auto& c : b.ch) chs.push_back(c.data());
+  b.ch = al::aj::shiftLine(chs, b.frames(), b.sr, lineOf(j, 0), j.fm);
 }
 Buf warpRender(const Buf& src, const ClipJob& j) { return warpRender(src, j.warp, j.spb(), &j.tempo, j.start - j.off); }
 

@@ -3,6 +3,7 @@
 // app's other open files, and ends with the app.
 #pragma once
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -23,6 +24,7 @@ class Child {
              std::function<void(int)> onEnd);
   void say(const std::string& line);
   void kill();
+  int64_t id() const;  // its process number, 0 = it does not run
   // Runs a program to its end; -1 = not started, or ended because `stop` went up.
   static int run(const std::vector<std::string>& args, const std::atomic<bool>& stop);
 

@@ -271,6 +271,14 @@ class AlsaMidi : public MidiSystem {
       // said at once: a box that is back a moment later is a new one, and is greeted again
       if (gone) platform::onMain([this, alive = fAlive] { if (*alive && onPortsChanged) onPortsChanged(); });
       if (got.empty()) continue;
+      for (Msg& m : got) {  // first: the sound, then the app
+        std::string id;
+        {
+          std::lock_guard g(fM);
+          if (const auto it = fFrom.find(m.from); it != fFrom.end()) id = it->second;
+        }
+        if (!id.empty() && !m.m.b.empty()) m.m.sounded = direct->play(id, m.m.b.data(), m.m.b.size(), m.m.fine);
+      }
       platform::onMain([this, alive = fAlive, got = std::move(got)] { if (*alive) hand(got); });
     }
     snd_midi_event_free(text);

@@ -14,6 +14,7 @@ struct MidiIn {  // one message, on its way from a system's MIDI thread to the a
   std::vector<uint8_t> b;  // empty: it is a move
   MidiFine fine;
   MidiNoteMove move;
+  std::shared_ptr<const MidiSounded> sounded;  // the MIDI thread played it already
 };
 
 class UmpReader {  // one for each input: a SysEx comes in pieces

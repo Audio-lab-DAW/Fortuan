@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "live_rate.h"
 
 namespace al {
 
@@ -112,6 +113,19 @@ struct OutputStream {
     bool vFloat = true, vAlignedHigh = true, vBigEndian = false; int vBits = 32, vBytes = 4;
     bool dither16 = false; uint32_t ditherState = 0x1234abcdu;   // task NB-R4 (review C7): off, so 16-bit material reaches a 16-bit DAC bit for bit
     std::string formatText;
+    // the engine at its own rate, the device at 2, 4 or 8 times it (live_rate.h). Off as it comes: up.ask() before start(). The
+    // numbers above count the engine's frames then. render: one callback of N frames of the device: the engine's part and, when it
+    // is on, the filters'; answers the frames the engine made. extra(ch, n): what is mixed to left and right before the filters
+    UpStage up;
+    template <class Extra> int render(bool ups, float** ch, int all, int N, Extra&& extra) {
+        if (!ups) { fn(user, ch, 2, N); extra(ch, N); return N; }
+        const int n = up.need(N); float** in = up.input();
+        if (n > 0) { fn(user, in, 2, n); extra(in, n); }
+        const int c0 = outFirst(all); const ChannelFn ef = each.load(std::memory_order_relaxed);
+        up.run(N, n, [&](int c) -> const float* { if (c >= all) return nullptr; if (const float* x = ef ? ef(user, c, all, n) : nullptr) return x; return c >= c0 && c < c0 + 2 ? in[c - c0] : nullptr; });
+        return n;
+    }
+    int render(bool ups, float** ch, int all, int N) { return render(ups, ch, all, N, [](float**, int) {}); }
     bool start(uint32_t device, RenderFn f, void* u, std::string& err);
     void stop();
 };
@@ -130,6 +144,15 @@ struct InputStream {
     std::atomic<uint64_t> callbacks{0}, framesTotal{0};
     std::vector<float> scratch; std::vector<const float*> ptrs;   // planar copies (sized at start; never grown on the device's thread)
     bool running = false;
+    // while the output is upsampled a card's inputs run as fast as its outputs: brought back to the engine's rate here (live_rate.h).
+    // rated() at every start once rate, channels and latencyFrames are known; hand() for each block, on the input's thread
+    DownStage down;
+    void rated(int most) { if (const int k = down.begin(rate, channels, most); k > 1) { rate /= k; latencyFrames = latencyFrames / (uint32_t)k + (uint32_t)down.delay(); } }
+    void hand(int frames) {
+        if (down.on()) { frames = down.run(ptrs.data(), channels, frames); if (frames > 0) fn(user, down.out(), channels, frames); }
+        else fn(user, ptrs.data(), channels, frames);
+        callbacks++; framesTotal += (uint64_t)frames;
+    }
     bool start(uint32_t device, InputFn f, void* u, std::string& err);
     void stop();
 };

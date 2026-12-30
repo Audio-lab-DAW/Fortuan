@@ -83,6 +83,7 @@ std::vector<WarpPt> derive(const Value& L, const Value& m) {
   for (size_t i = r.size() - 1; i-- > 1;)  // the leader's own ends are only needed where the line bends there
     if (std::count(ends.begin(), ends.end(), r[i].s) && std::fabs(r[i - 1].b + (r[i + 1].b - r[i - 1].b) * (r[i].s - r[i - 1].s) / (r[i + 1].s - r[i - 1].s) - r[i].b) < 1e-5)
       r.erase(r.begin() + (long)i);
+  carryKinds(P, r, sh);
   return r;
 }
 bool together(const Value& a, const Value& b) {
@@ -96,7 +97,7 @@ std::vector<WarpPt> Song::warpPts(const Value& warp) {
   std::vector<WarpPt> w;
   for (size_t i = 0; i < P.size(); ++i) {
     const Value q = P.at(i);
-    w.push_back({num(q.get("s")), num(q.get("b")), num(q.get("o"), NAN), num(q.get("h")) > 0});
+    w.push_back({num(q.get("s")), num(q.get("b")), num(q.get("o"), NAN), num(q.get("h")) > 0, text(q.get("k"))});
   }
   inOrder(w);
   return w;
@@ -110,6 +111,7 @@ Value Song::warpPtsValue(std::vector<WarpPt> w) {
     x.set(fm::key("b"), Value::num(q.b));
     if (!std::isnan(q.o)) x.set(fm::key("o"), Value::num(q.o));
     if (q.hit) x.set(fm::key("h"), Value::num(1));
+    if (!q.k.empty()) x.set(fm::key("k"), Value::str(q.k));
     a.push_back(x.build());
   }
   return fm::makeArr(std::move(a));
@@ -216,7 +218,7 @@ int Song::setWarpHits(const std::string& id, const std::vector<double>& secs, do
   for (size_t i = w.size() - 1; i-- > 1;) {
     // pressed anew: markers that move nothing go as well; the ones moved by hand stay, so the clip keeps its timing
     const bool idle = fresh && std::fabs(w[i - 1].b + (w[i + 1].b - w[i - 1].b) * (w[i].s - w[i - 1].s) / std::max(1e-9, w[i + 1].s - w[i - 1].s) - w[i].b) < .005;
-    if (w[i].hit || idle) w.erase(w.begin() + (long)i);
+    if (w[i].hit || idle) eraseMarker(w, i);
   }
   const std::vector<WarpPt> own = w;
   int n = 0;
@@ -352,8 +354,10 @@ void Song::followWarp(fm::Tx& t, const std::string& lead) const {
       const Value m = C.at(j);
       if (text(m.get("wg").get("g")) != g || text(m.get("id")) == lead || !together(L, m)) continue;
       Value W = m.get("warp").isObj() ? m.get("warp") : fm::emptyObj();
-      for (const char* k : {"on", "mode", "mp", "q", "tg", "bp", "qg", "qa", "gr", "hs"}) W = put(W, k, L.get("warp").get(k));  // set on one, set on all
+      for (const char* k : {"on", "mode", "mp", "q", "tg", "bp", "qg", "qa", "gr", "hs", "gap", "env", "gz", "fl", "tn", "ti"}) W = put(W, k, L.get("warp").get(k));  // set on one, set on all
       W = put(W, "au", Value());
+      WarpHow how = shifted(song::warpHow(L.get("warp")), placeOf(L).o - placeOf(m).o);
+      W = withHow(W, how);
       if (const auto P = derive(L, m); P.size() > 1) W = put(W, "pts", warpPtsValue(P));
       if (!W.get("pts").isArr() || fm::equal(W, m.get("warp"))) continue;
       t.set(clipPath(i, j), warpSwitched(m, put(m, "warp", W), tempo));

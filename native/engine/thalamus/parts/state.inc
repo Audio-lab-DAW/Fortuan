@@ -147,6 +147,7 @@ struct Eng {
     struct LiveEv { char id[48]; int kind = 0, a = 0; float v = 0; int64_t ns = 0; };
     static constexpr size_t LIVEN = 1024;
     LiveEv liveQ[LIVEN]; std::atomic<uint64_t> lvW{0}, lvR{0};
+    std::mutex lvPushM;   // one writer of liveQ at a time: the commands, and liveNote (thalamus.h) from a MIDI thread
     std::atomic<uint64_t> liveIn{0}, liveApplied{0}, liveDropped{0}, liveUnknown{0}, liveWaitMaxUs{0}, liveWaitSumUs{0};
     long long liveIdle = 0; int liveHeldN = 0; bool wasLiveOnly = false, liveStopped = true;
     // task NB RL1 (the user, 1 Dec 13:09: Serum 2 added into an open song said 'Audio processing disabled' and stayed

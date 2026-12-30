@@ -6,6 +6,7 @@
 #include "arrange/arrange.h"
 #include "cloud/cloud.h"
 #include "core/app_core.h"
+#include "core/ui/soon.h"
 #include "rest/rest_util.h"
 
 namespace fn {
@@ -109,6 +110,8 @@ class CloudWindow : public rest::Sheet {
         show();
       })->shrink(0);
     }
+    body->add<SoonRow>("Google Drive, Dropbox, OneDrive", "Straight from Fortuan, without their apps");
+    body->add<SoonRow>("Fortuan account", "Sign in with an email link or Google");
   }
   void form() {
     const bool next = fForm == "nextcloud", own = fForm == "own";

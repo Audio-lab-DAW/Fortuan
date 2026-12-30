@@ -480,6 +480,7 @@ struct MenuItem {
   // what is drawn at the right end before the shortcut (small chips), so wide; lit = the row is the blue one
   float sideW = 0;
   std::function<void(SkCanvas* c, const Ctx& x, const SkRect& r, bool lit)> side;
+  bool soon = false;               // planned, not built yet: a dashed line, a little grey, "Soon" at its end; nothing to choose (soon.h)
   bool main = false;               // the one that counts among the checked ones: its row is tinted and its words are bold
 };
 // returns the menu layer. from = the open layer it belongs to: that one stays open (default: the window just pressed)

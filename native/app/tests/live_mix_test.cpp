@@ -671,7 +671,7 @@ void screen(const std::string& out, const std::string& theme) {
   A->modsEdited(0, parse("[]"), false);  // (a modulator goes on by the clock while the song stands)
   A->modsEdited(0, parse("[]"), true);
   A->stop();
-  a.settle(1.5);
+  a.settle(4);  // the CPU meter reads up to three more times after Stop, a second apart
   const int still = a.drawn;
   a.settle(1);
   check(a.drawn - still <= 2, "it stands still and draws nothing (" + std::to_string(a.drawn - still) + ")");

@@ -124,7 +124,7 @@ inline bool soundsWithoutClips(const Value& track) {
     return false;
 }
 // a note device that can follow the song's key (its choice "scale" says "project")
-inline bool keyedNoteFx(std::string_view t) { return t == "mutil" || t == "nrand" || t == "nseq"; }
+inline bool keyedNoteFx(std::string_view t) { return t == "mutil" || t == "nrand" || t == "nseq" || t == "nfilt"; }
 // The devices that follow the song's notes the general way (engine/core/song_notes.h): p.src says where the allowed notes come
 // from ("song" the song's key, "scale" an own one in p.scale and p.root, "chords" the chord lane, "track" the notes of the track
 // p.srcT, "off" any note) and the scene puts p.kp, p.kr and p.tl beside it (songNotes below). Effects, note devices and
@@ -134,7 +134,7 @@ inline bool songNotesFx(std::string_view t) {
         // G1 notes
         "colny", "ncan", "nmet", "nhab", "nffl", "nans",
         // G2 time
-        "colib",
+        "colib", "catch",
         // G3 spectrum
         "tala",
         "chim", "dune",

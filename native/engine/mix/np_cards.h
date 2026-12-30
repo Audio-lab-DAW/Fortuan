@@ -155,6 +155,7 @@ struct Cards {
     void buses() { std::lock_guard<std::mutex> g(m); feed.more(); for (auto& c : cards) c->stage.makeBus(); }
     void find(int who, double seconds, double level) { findWho = who; findLevel = (float)level; findUntil = seconds > 0 ? clock() + seconds : 0; }
     std::vector<Speaker> speakers;                                  // m
+    DeviceInfo (*info)(uint32_t) = deviceInfo;                      // the leader's rate and delays as the engine counts them (upsampling, thalamus/parts/upsample.inc)
     // ---- the leader's thread
     void begin() { lead.fresh = false; }                           // first thing in its callback: one that does not come to run() is silent
     const float* channel(int ch, int chans, int n) { return spN.load(std::memory_order_relaxed) > 0 ? lead.channel(ch, chans, n) : nullptr; }
@@ -163,7 +164,7 @@ struct Cards {
 private:
     void placeAll(uint32_t leader) {
         if (!leader) { for (auto& c : cards) { c->stream.stop(); c->open = false; c->error = "no output is open"; } on = false; delay = 0; extra = 0; resolve(0); return; }
-        const DeviceInfo L = deviceInfo(leader); const double lead = latencyOf(L); double wait = 0; bool any = false;
+        const DeviceInfo L = info(leader); const double lead = latencyOf(L); double wait = 0; bool any = false;
         for (size_t i = 0; i < cards.size(); i++) {
             Card& c = *cards[i]; c.all = this; const uint32_t dev = deviceByUid(c.want.uid); const DeviceInfo d = dev ? deviceInfo(dev) : DeviceInfo();
             const bool can = dev && dev != leader && d.outChannels > 0 && d.rate > 0;

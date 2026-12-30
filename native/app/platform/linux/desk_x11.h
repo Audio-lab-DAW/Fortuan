@@ -12,7 +12,7 @@
 namespace fn::platform::x11 {
 
 struct Swipe {
-  enum Kind { Begin, Move, End, Cancelled, Left, Right } kind;  // Left, Right: the keys (Command + arrow)
+  enum Kind { Begin, Move, End, Cancelled, Left, Right, Up } kind;  // Left, Right, Up: the keys (Command + arrow)
   float dx = 0, dy = 0;  // millimetres on the trackpad
   double t = 0;          // seconds of the X server's clock
 };

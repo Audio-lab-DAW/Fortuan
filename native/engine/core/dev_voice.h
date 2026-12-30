@@ -129,7 +129,8 @@ struct Grains {
         }
         return w2;
     }
-    void norm(double w2, double& o, double al) { ws += al * (w2 - ws); const double g = w2 > 1e-3 ? std::sqrt(std::max(ws, .25)) / w2 : 0; o *= g; }
+    // open: between two grains that stand apart (a high voice on a low note) it is silent, as between two pulses of a low voice
+    void norm(double w2, double& o, double al, bool open) { ws += al * (w2 - ws); const double lv = std::sqrt(std::max(ws, .25)); o *= w2 <= 1e-3 ? 0 : open && ws < 1 ? 1 / (lv * std::max(w2, 1.0)) : lv / (open ? std::max(w2, 1.0) : w2); }
 };
 
 struct Voice : Processor {
@@ -147,6 +148,7 @@ struct Voice : Processor {
     Grains vox[12]; Lane L[12]; double gC = 0;   // 0 to 7 the voices, 8 and 9 the doubler; a lane that is not on fades out with its last settings
     // the knobs
     std::string rg = "n", ch = "none"; double corr = 0, spd = 0, tune = 0; int key = 0; std::vector<int> sc, hsc; bool keep = true, idw = true;
+    bool one = false; double note = 48;   // One note: every voiced sound is sung on this note, whatever the key says
     Smoother mixS, pitS, fmS, wvS;
     bool first = true;
     explicit Voice(RenderContext& c) : sr(c.sampleRate) {
@@ -182,6 +184,7 @@ struct Voice : Processor {
         hsc = sc.size() < 12 ? sc : std::vector<int>{0, 2, 4, 5, 7, 9, 11};
         const JValue& kp = p.at("keep"); keep = !(kp.t == JValue::Bool && !kp.b) && !(kp.t == JValue::String && kp.s == "false");
         ch = p.orStr("ch", "none");
+        one = Params::truthy(p.at("one")); note = clampd(p.orNum("note", 48), 24, 84);
         const double pitch = clampd(p.orNum("pitch", 0), -48, 48), fm = clampd(p.orNum("fm", 0), -24, 24);
         const double mix = clampd(p.nnNum("mix", 100), 0, 100) / 100;
         // the voices: lead, choir, doubler
@@ -207,7 +210,7 @@ struct Voice : Processor {
             const double nz = 1 / std::sqrt(1 + 2 * std::pow(db * .8, 2)); for (Lane& q : NL) q.g *= nz;
         }
         for (Lane& q : NL) { const double pa = (q.pan + 1) * kPi / 4; q.cs = std::cos(pa) * std::sqrt(2.0); q.sn = std::sin(pa) * std::sqrt(2.0); }
-        idw = !(corr > 0) && !pitch && !fm && !(ch != "none") && nv == 1 && !(db > 0);
+        idw = !one && !(corr > 0) && !pitch && !fm && !(ch != "none") && nv == 1 && !(db > 0);
         // each lane's level glides (10 ms): a voice added or taken away fades, the others move to their new share
         // and so does its place
         for (Lane& q : L) { q.g = 0; q.on = false; }
@@ -262,7 +265,8 @@ struct Voice : Processor {
         double s2 = 0, tg = 0;
         if (vo) {
             const double m = midiOf(sr / T); mm[i] = (float)m;
-            if (ch == "robot") { const double mr = key + 12 * std::round(((mhz ? midiOf(mhz) : m) - key) / 12); tg = mr; sh = mr - m; s2 = sh; }
+            if (one) { tg = note; sh = tg + tune / 100 - m; s2 = sh; }
+            else if (ch == "robot") { const double mr = key + 12 * std::round(((mhz ? midiOf(mhz) : m) - key) / 12); tg = mr; sh = mr - m; s2 = sh; }
             else {
                 tg = snap(m, key, sc, ptg, .15); ptg = tg; const double want = (tg + tune / 100 - m) * corr;
                 if (!mv[(h - 1) & M] || spd <= .5) sh = want; else sh += (want - sh) * (1 - std::exp(-T / sr * 1000 / spd));
@@ -314,7 +318,7 @@ struct Voice : Processor {
                 Q.r = Q.sn + (Q.r - Q.sn) * gC; if (std::fabs(Q.r - Q.sn) < 1e-9) Q.r = Q.sn;
                 const double t = (double)(n - 1 - D - Q.dv);
                 if (t >= gx.due) gx.feed(t, MK, [&](int64_t k, double& rr2, double& F) { par(Q, k, rr2, F); });
-                const double ws = gx.tick(t, X.data(), XM, o); gx.norm(ws, o, .002);
+                const double ws = gx.tick(t, X.data(), XM, o); gx.norm(ws, o, .002, one);
                 const double s = o * Q.gv; sL += s * Q.l; sR += s * Q.r;
             }
             const double m = mix * wv;

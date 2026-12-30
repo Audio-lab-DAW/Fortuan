@@ -578,7 +578,11 @@ void AutoEditor::buildShape() {
 
 bool AutoEditor::twoRows(float w) const { return !gen.empty() || w - 16 < kBoxOne; }
 float AutoEditor::boxW(float w) const { return std::min(w - 16, (!fStash.empty() ? kBoxBack : twoRows(w) ? kBoxTwo : kBoxOne) + (flat() ? kEndW + 6 : 0)); }
-float AutoEditor::boxH(float w) const { return kRow + (twoRows(w) ? 2 * (kRowH + fPic) + 8 : kRowH + fPic) + 10; }
+float AutoEditor::boxH(float w) const {
+  // flat and narrow: Reset and Apply wrap onto a line of their own, which is part of the box
+  const bool wraps = flat() && w - 16 < (!fStash.empty() ? kBoxBack : twoRows(w) ? kBoxTwo : kBoxOne) + kEndW + 6;
+  return kRow + (twoRows(w) ? 2 * (kRowH + fPic) + 8 : kRowH + fPic) + 10 + (wraps ? kGroupH + 34 + 8 : 0);
+}
 
 void AutoEditor::fit(float width, float space, float least) {
   const float rows = twoRows(width) ? 2 : 1;

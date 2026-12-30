@@ -104,6 +104,7 @@ struct FTrack {
   enum Kind { Midi, Audio, Group, Return } kind = Midi;
   std::string id;            // the file's own id
   std::string name;
+  std::string info;          // its info text (Live): a set of ours says there which track of the song it is
   uint32_t color = 0;
   int parent = -1;           // the group it sits in: an index into Project::tracks
   double vol = 1, pan = 0;

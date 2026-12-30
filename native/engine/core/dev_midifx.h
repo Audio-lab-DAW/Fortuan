@@ -51,15 +51,6 @@ inline double noteBeats(const std::string& s) {
     return 0;
 }
 // a scale as a 12-bit mask from its root; 0: no scale. The Toolkit's short names and the song key's long ones
-inline uint16_t scaleMask(const std::string& s) {
-    static const struct { const char* k; uint16_t m; } T[] = {
-        {"major", 0xAB5}, {"minor", 0x5AD}, {"dorian", 0x6AD}, {"phrygian", 0x5AB}, {"lydian", 0xAD5}, {"mixolydian", 0x6B5}, {"locrian", 0x56B},
-        {"harmonic", 0x9AD}, {"harmonic minor", 0x9AD}, {"melodic", 0xAAD}, {"melodic minor", 0xAAD}, {"pentmaj", 0x295}, {"major pentatonic", 0x295},
-        {"pentmin", 0x4A9}, {"minor pentatonic", 0x4A9}, {"blues", 0x4E9}, {"whole", 0x555}, {"whole tone", 0x555},
-        {"dim", 0xB6D}, {"phrygdom", 0x5B3}, {"hungarian", 0x9CD}};
-    for (auto& t : T) if (s == t.k) return t.m;
-    return 0;
-}
 inline bool inScale(int q, uint16_t m, int root) { return (m >> ((((q - root) % 12) + 12) % 12)) & 1; }
 inline int snapScale(int q, uint16_t m, int root) {   // the nearest scale note, the lower one when two are as near
     if (!m) return q;
