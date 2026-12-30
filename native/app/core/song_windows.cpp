@@ -333,6 +333,9 @@ void AppCore::openSongInfo() {
     fs->push_back({k, f});
   };
   row("title", "Title", text("title"), s->name);
+  Button* idea = right->add<Button>("Find a song name", [this, done] { done(); rest::openNames(*this, true); });
+  idea->quiet = true;
+  idea->alignSelf(0);
   row("artist", "Artist", text("artist").empty() ? rest::artistName(*this) : text("artist"), "Who made it");
   Button* find = right->add<Button>("Find an artist name", [this, done] { done(); rest::openNames(*this); });
   find->quiet = true;

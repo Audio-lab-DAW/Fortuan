@@ -172,6 +172,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Why is this clipping? (where it clipped) |  | `ni.clipExplain` |
 | Sound Lab |  | `view.soundPicker` |
 | Artist Name Lab |  | `view.nameLab` |
+| Song Name Ideas |  | `view.songNames` |
 | Visualizer |  | `view.visualizer` |
 | Master loudness |  | `view.loudness` |
 | Analyser | Shift+V | `view.spectrum` |
@@ -943,4 +944,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-854 commands.
+855 commands.

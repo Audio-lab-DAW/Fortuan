@@ -1,4 +1,5 @@
 // Fortuan Native: the window of Artist Name Lab. See name_lab.h; the names and what is learned are in name_bank.h.
+// Two halves, artist names and song names: the same window over another bank. A song name is taken as the open song's title.
 // At the left the sections, at the top the name that is up in a cartouche (the logo's ring: Egyptians drew it round a king's
 // name), under it the names. Nothing leaves the computer until "Write new names" or "Look it up" is pressed.
 #include "rest/name_lab.h"
@@ -39,7 +40,9 @@ class NamesWindow;
 struct Lab : std::enable_shared_from_this<Lab> {
   explicit Lab(AppCore& a) : app(a) {}
   AppCore& app;
-  names::Bank bank;
+  names::Bank banks[2];  // for artists, for songs
+  bool songs = false;    // which half is up
+  names::Bank& bank() { return banks[songs]; }
   bool ready = false, writing = false;
   std::string about, say;  // the line at the foot
   NamesWindow* win = nullptr;
@@ -48,17 +51,52 @@ struct Lab : std::enable_shared_from_this<Lab> {
   void load() {
     if (ready) return;
     ready = true;
-    bank = names::Bank::builtIn();
-    bank.readWritten(prefs().text("names.written"));
-    bank.readMarks(prefs().text("names.marks"));
-    bank.learn();
+    for (int i = 0; i < 2; ++i) {
+      banks[i] = names::Bank::builtIn(i == 1);
+      banks[i].readWritten(prefs().text(kWritten[i]));
+      banks[i].readMarks(prefs().text(kMarks[i]));
+      banks[i].learn();
+    }
+  }
+  static constexpr const char* kMarks[2] = {"names.marks", "names.songMarks"};
+  static constexpr const char* kWritten[2] = {"names.written", "names.songWritten"};
+  // what the open song feels like; true: it is another feel than before
+  bool listen() {
+    names::Feel f;
+    if (song::Song* s = songOf(app)) {
+      const Value I = s->value().get("info"), T = I.get("tags"), K = s->value().get("prKey");
+      std::string words, key;
+      for (size_t i = 0; i < T.size(); ++i) if (T.at(i).isStr()) words += std::string(T.at(i).str()) + " ";
+      for (auto& t : s->tracks) words += t.name + " ";
+      if (I.get("key").isStr()) key = std::string(I.get("key").str());
+      if (K.isObj() && K.get("scale").isStr() && K.get("scale").str() != "none" && key.empty()) key = std::string(K.get("scale").str());
+      for (char& c : key) c = (char)std::tolower((unsigned char)c);
+      auto in = [&](const char* w) { return key.find(w) != std::string::npos; };
+      f = names::feelOf(s->bpm, in("maj") || in("lyd") || in("ionian") ? 0 : in("min") || in("aeol") || in("phry") || in("dor") ? 1 : -1, words);
+    }
+    if (f == banks[1].feel) return false;
+    banks[1].feel = f;
+    return true;
   }
   void mark(const std::string& n, char m) {
-    bank.setMark(n, bank.mark(n) == m ? 0 : m);
-    bank.learn();
-    prefs().set("names.marks", frame::Json(bank.marksText()));
+    bank().setMark(n, bank().mark(n) == m ? 0 : m);
+    bank().learn();
+    prefs().set(kMarks[songs], frame::Json(bank().marksText()));
   }
-  std::string mine() { return prefs().text("names.mine"); }
+  std::string info(const char* k) {
+    song::Song* s = songOf(app);
+    const Value v = s ? s->value().get("info").get(k) : Value();
+    return v.isStr() ? std::string(v.str()) : "";
+  }
+  std::string mine() { return songs ? info("title") : prefs().text("names.mine"); }
+  void title(const std::string& to) {
+    song::Song* s = songOf(app);
+    if (!s) return;
+    Value I = s->value().get("info");
+    if (!I.isObj()) I = fm::emptyObj();
+    s->setSongKey("info", fm::objWith(I, fm::key("title"), Value::str(to)));
+    app.arrangement()->edited(false);
+  }
   // the artist in the open song's info, only where it is empty or still says the name from here
   bool intoSong(const std::string& from, const std::string& to) {
     song::Song* s = songOf(app);
@@ -74,15 +112,29 @@ struct Lab : std::enable_shared_from_this<Lab> {
     return true;
   }
   void take(const std::string& n) {
+    if (songs) {
+      if (mine() != took) before = mine();
+      took = n;
+      title(n);
+      if (bank().mark(n) != 'l') mark(n, 'l');
+      say = songOf(app) ? "In Song info too" : "";
+      return;
+    }
     const std::string was = mine();
     prefs().set("names.mine", frame::Json(n));
-    if (bank.mark(n) != 'l') mark(n, 'l');
+    if (bank().mark(n) != 'l') mark(n, 'l');
     say = intoSong(was, n) ? "Artist of this song too" : "";
   }
+  std::string took, before;  // the song name taken last, and the title it took the place of
   void drop() {
+    if (songs) { title(mine() == took ? before : ""); took.clear(); before.clear(); say.clear(); return; }
     intoSong(mine(), "");
     prefs().set("names.mine", frame::Json(std::string()));
     say.clear();
+  }
+  std::string feelText() {
+    song::Song* s = songOf(app);
+    return s ? "For " + std::to_string((int)std::lround(s->bpm)) + " BPM " + names::groupName(banks[1].feel.group) : "";
   }
   void write(int section);
   void changed(bool fresh = false);  // fresh: other names, the list starts anew
@@ -147,12 +199,12 @@ class Rail : public View {
     };
     auto head = [&](const char* t) { textAt(c, x, t, 9, y + 19, 11, x.th.mut); y += 27; };
     int n[names::kSections] = {}, all = 0;
-    for (auto& a : fL.bank.all) if (fL.bank.mark(a.name) != 'n') { ++n[a.section]; ++all; }
-    row(kLiked, "Liked", kHeart, fL.bank.liked());
+    for (auto& a : fL.bank().all) if (fL.bank().mark(a.name) != 'n') { ++n[a.section]; ++all; }
+    row(kLiked, "Liked", kHeart, fL.bank().liked());
     row(kAll, "All", x.th.ink, all);
     for (bool funny : {true, false}) {
       head(funny ? "Funny" : "For real");
-      for (int i = 0; i < names::kSections; ++i) if (names::kSection[i].funny == funny) row(i, names::kSection[i].name, names::kSection[i].color, n[i]);
+      for (int i = 0; i < names::kSections; ++i) if (fL.bank().sec(i).funny == funny) row(i, fL.bank().sec(i).name, fL.bank().sec(i).color, n[i]);
     }
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
@@ -181,13 +233,13 @@ class Hero : public View {
   explicit Hero(Lab& l) : fL(l) { height(132); shrink(0); }
   int at = -1;
   bool mine = false;
-  std::string describe() const override { return at < 0 ? "No name" : fL.bank.all[at].name; }
+  std::string describe() const override { return at < 0 ? "No name" : fL.bank().all[at].name; }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect r = bounds();
     c->drawRRect(SkRRect::MakeRectXY(r, ui::cardCorner(8), ui::cardCorner(8)), fillP(x.th.well));
     if (at < 0) return;
-    const names::Name& n = fL.bank.all[at];
-    const SkColor col = inkOf(x.th, names::kSection[n.section].color);
+    const names::Name& n = fL.bank().all[at];
+    const SkColor col = inkOf(x.th, fL.bank().sec(n.section).color);
     const float room = r.width() - 110;
     std::vector<std::string> lines;
     float size = 38;
@@ -239,9 +291,9 @@ class NameGrid : public View {
     for (int i = 0; i < (int)list.size(); ++i) {
       const SkRect r = cell(i);
       if (!SkRect::Intersects(r, clip)) continue;
-      const names::Name& n = fL.bank.all[list[i]];
-      const SkColor col = names::kSection[n.section].color;
-      const bool on = list[i] == sel, hot = i == fHot, liked = fL.bank.mark(n.name) == 'l';
+      const names::Name& n = fL.bank().all[list[i]];
+      const SkColor col = fL.bank().sec(n.section).color;
+      const bool on = list[i] == sel, hot = i == fHot, liked = fL.bank().mark(n.name) == 'l';
       const SkRRect rr = SkRRect::MakeRectXY(r, ui::cardCorner(6), ui::cardCorner(6));
       c->drawRRect(rr, fillP(on ? ui::mix(col, x.th.panel, 0.22f) : hot ? ui::mix(x.th.ink, x.th.panel, 0.08f) : ui::mix(x.th.ink, x.th.panel, 0.035f)));
       c->save();
@@ -289,7 +341,17 @@ class NamesWindow : public ui::Box {
     View* mid = add<View>();
     mid->row().gap(14).grow().shrink(1);
     mid->minWidth(0);
-    fRail = mid->add<Rail>(*fL, [this](int s) { section(s); });
+    View* left = mid->add<View>();
+    left->gap(10).width(172);
+    left->shrink(0);
+    View* half = left->add<View>();
+    half->row().gap(4);
+    for (int i = 0; i < 2; ++i) {
+      fHalf[i] = half->add<Button>(i ? "Songs" : "Artists", [this, i] { later([this, i] { songs(i == 1); }); });
+      fHalf[i]->tip = i ? "Names for this song" : "Names for you";
+      fHalf[i]->grow();
+    }
+    fRail = left->add<Rail>(*fL, [this](int s) { section(s); });
     View* right = mid->add<View>();
     right->gap(10).grow().shrink(1);
     fHero = right->add<Hero>(*fL);
@@ -314,9 +376,20 @@ class NamesWindow : public ui::Box {
     fSay = foot->add<Label>("", 1, Label::Lab);
     fSay->oneLine().grow().shrink(1);
     fSection = kAll;
+    fRail->grow();
     fRail->at = fSection;
     list();
-    if (const int m = fL->bank.find(fL->mine()); m >= 0) fUp = m;
+    own();
+    sync();
+  }
+  // the other half of the window
+  void songs(bool on) {
+    if (on) fL->listen();
+    fL->songs = on;
+    fL->say.clear();
+    fUp = fGone = -1;
+    section(kAll);
+    own();
     sync();
   }
   ~NamesWindow() override { if (fL->win == this) fL->win = nullptr; }
@@ -326,8 +399,8 @@ class NamesWindow : public ui::Box {
   NamesState state() const {
     NamesState s;
     s.open = true; s.asking = fAsk; s.writing = fL->writing; s.section = fSection;
-    s.shown = (int)fGrid->list.size(); s.liked = fL->bank.liked(); s.total = (int)fL->bank.all.size();
-    s.at = fUp < 0 ? "" : fL->bank.all[fUp].name; s.taken = fL->mine(); s.say = fL->say;
+    s.shown = (int)fGrid->list.size(); s.liked = fL->bank().liked(); s.total = (int)fL->bank().all.size();
+    s.at = fUp < 0 ? "" : fL->bank().all[fUp].name; s.taken = fL->mine(); s.say = fL->say; s.songs = fL->songs;
     return s;
   }
   void section(int s) {
@@ -347,8 +420,10 @@ class NamesWindow : public ui::Box {
     sync();
   }
   void sync() {
+    for (int i = 0; i < 2; ++i) fHalf[i]->setOn(fL->songs == (i == 1));
+    fAbout->setPlaceholder(fL->songs ? "About this song: a place, a mood, a memory" : "About you: a food, your town, your genre");
     fHero->at = fUp;
-    fHero->mine = fUp >= 0 && fL->bank.all[fUp].name == fL->mine();
+    fHero->mine = fUp >= 0 && fL->bank().all[fUp].name == fL->mine();
     fGrid->sel = fUp;
     fHero->invalidate();
     fGrid->invalidate();
@@ -402,14 +477,15 @@ class NamesWindow : public ui::Box {
   }
 
  private:
+  void own() { if (const int m = fL->mine().empty() ? -1 : fL->bank().find(fL->mine()); m >= 0) fUp = m; }
   void later(std::function<void()> f) { fThen = std::move(f); wakeAt(window()->now()); }  // never inside a button's own click
   void list() {
     if (fSection == kLiked) {
       std::vector<int> v;
-      for (size_t i = fL->bank.order.size(); i-- > 0;)
-        if (const std::string& n = fL->bank.order[i]; fL->bank.mark(n) == 'l') if (const int at = fL->bank.find(n); at >= 0) v.push_back(at);
+      for (size_t i = fL->bank().order.size(); i-- > 0;)
+        if (const std::string& n = fL->bank().order[i]; fL->bank().mark(n) == 'l') if (const int at = fL->bank().find(n); at >= 0) v.push_back(at);
       fGrid->set(std::move(v));
-    } else fGrid->set(fL->bank.sorted(fSection, fSeed));
+    } else fGrid->set(fL->bank().sorted(fSection, fSeed));
     if (fUp < 0 && !fGrid->list.empty()) fUp = fGrid->list.front();
   }
   void pick(int i) {
@@ -421,15 +497,15 @@ class NamesWindow : public ui::Box {
   }
   void like() {
     if (fUp < 0) return;
-    fL->mark(fL->bank.all[fUp].name, 'l');
+    fL->mark(fL->bank().all[fUp].name, 'l');
     later([this] { sync(); });
   }
   // not for me: it leaves the list and the next one comes up
   void no() {
     if (fUp < 0 || fHero->mine) return;
     auto l = fGrid->list;
-    const std::string n = fL->bank.all[fUp].name;
-    if (fL->bank.mark(n) != 'n') fL->mark(n, 'n');
+    const std::string n = fL->bank().all[fUp].name;
+    if (fL->bank().mark(n) != 'n') fL->mark(n, 'n');
     const auto it = std::find(l.begin(), l.end(), fUp);
     const size_t at = (size_t)(it - l.begin());
     fGone = fUp;
@@ -441,21 +517,21 @@ class NamesWindow : public ui::Box {
   }
   void bringBack() {
     if (fGone < 0) return;
-    fL->mark(fL->bank.all[fGone].name, 'n');  // the same mark again takes it away
+    fL->mark(fL->bank().all[fGone].name, 'n');  // the same mark again takes it away
     fUp = fGone;
     fGone = -1;
     list();
     sync();
   }
   void yes() {
-    fL->take(fL->bank.all[fUp].name);
+    fL->take(fL->bank().all[fUp].name);
     fAsk = false;
     sync();
   }
   void acts() {
     fActs->clearChildren();
     if (fUp < 0) { relayout(); return; }
-    const names::Name& n = fL->bank.all[fUp];
+    const names::Name& n = fL->bank().all[fUp];
     auto btn = [&](const std::string& t, std::function<void()> f, const std::string& tip = "") {
       Button* b = fActs->add<Button>(t, [this, f] { later(f); });
       b->tip = tip;
@@ -464,38 +540,40 @@ class NamesWindow : public ui::Box {
     };
     auto words = [&](const std::string& t, Label::Role r) { Label* l = fActs->add<Label>(t, 2, r); l->oneLine().shrink(1); return l; };
     if (fHero->mine) {
-      words("Your artist name", Label::Ink)->setWeight(600);
+      words(fL->songs ? "Name of this song" : "Your artist name", Label::Ink)->setWeight(600);
       btn("Copy", [this] { window()->host().setClipboardText(fL->mine()); });
       btn("Give it back", [this] { fL->drop(); sync(); }, "Pick another whenever you like");
     } else if (fAsk) {
-      words("Use this as your artist name?", Label::Ink)->setWeight(600);
-      btn("Yes, take it", [this] { yes(); }, "New songs get it as Artist")->setOn(true);
+      words(fL->songs ? "Use it as title of this song?" : "Use this as your artist name?", Label::Ink)->setWeight(600);
+      btn("Yes, take it", [this] { yes(); }, fL->songs ? "It goes into Song info. Your file keeps its name" : "New songs get it as Artist")->setOn(true);
       btn("Keep looking", [this] { fAsk = false; sync(); });
     } else {
       btn("Take this name", [this] { fAsk = true; sync(); }, "Enter")->setOn(true);
-      btn(fL->bank.mark(n.name) == 'l' ? "Liked" : "Like", [this] { like(); }, "L. Names like it come first");
+      btn(fL->bank().mark(n.name) == 'l' ? "Liked" : "Like", [this] { like(); }, "L. Names like it come first");
       btn("Not for me", [this] { no(); }, "Backspace. It goes away");
-      if (fGone >= 0) btn("Bring back", [this] { bringBack(); }, fL->bank.all[fGone].name);
+      if (fGone >= 0) btn("Bring back", [this] { bringBack(); }, fL->bank().all[fGone].name);
     }
     View* room = fActs->add<View>();
     room->grow();
-    words(n.free ? "No artist found with this name" : "Not looked up yet", Label::Mut);
-    btn("Look it up", [this] { look(); }, "Opens artists with this name in your browser");
+    if (fL->songs) words(fL->feelText(), Label::Mut);
+    else words(n.free ? "No artist found with this name" : "Not looked up yet", Label::Mut);
+    btn("Look it up", [this] { look(); }, fL->songs ? "Opens songs with this name in your browser" : "Opens artists with this name in your browser");
     relayout();
   }
   void look() {
     static const char* hex = "0123456789ABCDEF";
     std::string u = "https://open.spotify.com/search/";
-    for (unsigned char c : fL->bank.all[fUp].name)
+    for (unsigned char c : fL->bank().all[fUp].name)
       if (std::isalnum(c)) u += (char)c;
       else { u += '%'; u += hex[c >> 4]; u += hex[c & 15]; }
-    window()->host().openUrl(u + "/artists");
+    window()->host().openUrl(u + (fL->songs ? "/tracks" : "/artists"));
   }
   std::shared_ptr<Lab> fL;
   Rail* fRail = nullptr;
   Hero* fHero = nullptr;
   NameGrid* fGrid = nullptr;
   View* fActs = nullptr;
+  Button* fHalf[2] = {};
   ui::ScrollView* fScroll = nullptr;
   ui::TextField* fAbout = nullptr;
   Button *fWrite = nullptr, *fSet = nullptr;
@@ -517,16 +595,18 @@ void Lab::write(int section) {
   if (!a) return;
   writing = true;
   say.clear();
-  a->assistant.ask(bank.brief(about, section, kWrite), [me = shared_from_this()](std::string text, std::string err) {
+  if (songs) listen();
+  a->assistant.ask(bank().brief(about, section, kWrite), [me = shared_from_this(), half = songs](std::string text, std::string err) {
     me->writing = false;
     int n = 0;
     if (err.empty()) {
       // the newest stand first in their section: nothing says yet that they are worse than the rest
-      for (auto& x : me->bank.readAnswer(text)) n += me->bank.add(std::move(x));
+      names::Bank& b = me->banks[half];  // the user may look at the other half by now
+      for (auto& x : b.readAnswer(text)) n += b.add(std::move(x));
       me->say = n ? std::to_string(n) + (n == 1 ? " new name" : " new names") : "No usable names came back. Try again";
-      if (n) me->prefs().set("names.written", frame::Json(me->bank.writtenText()));
+      if (n) me->prefs().set(kWritten[half], frame::Json(b.writtenText()));
     } else me->say = err;
-    me->changed(n > 0);
+    me->changed(n > 0 && half == me->songs);
   });
   a->kick();
   changed();
@@ -537,12 +617,19 @@ void Lab::write(int section) {
 NamesState namesState() { return gLab && gLab->win ? gLab->win->state() : NamesState{}; }
 std::string artistName(AppCore& app) { return app.frame().prefs.text("names.mine"); }
 
-void openNames(AppCore& app) {
+void openNames(AppCore& app, bool songs) {
   if (!gLab || &gLab->app != &app) gLab = std::make_shared<Lab>(app);
   gLab->load();
   ui::Window& w = app.ui();
-  if (gLab->win && w.hasLayer(gLab->win)) { w.bringBack(gLab->win); w.focus(gLab->win); return; }
+  if (gLab->win && w.hasLayer(gLab->win)) {
+    if (songs || gLab->songs) gLab->win->songs(songs);
+    w.bringBack(gLab->win);
+    w.focus(gLab->win);
+    return;
+  }
   gLab->say.clear();
+  gLab->songs = songs;
+  gLab->listen();
   auto v = std::make_unique<NamesWindow>(gLab);
   gLab->win = v.get();
   const SkSize s = w.size();
@@ -552,9 +639,10 @@ void openNames(AppCore& app) {
 
 void installNames(AppCore& app, Reg& C) {
   auto& p = app.frame().prefs;
-  for (const char* k : {"names.marks", "names.written", "names.mine"}) p.define(k, frame::Json(std::string()));
+  for (const char* k : {"names.marks", "names.written", "names.mine", "names.songMarks", "names.songWritten"}) p.define(k, frame::Json(std::string()));
   AppCore* ap = &app;
   C("view.nameLab", "Artist Name Lab", "View", "dj name stage name band alias pseudonym funny generator find idea artist", [ap] { openNames(*ap); });
+  C("view.songNames", "Song Name Ideas", "View", "title track name suggest suggestion generator find idea what to call this song", [ap] { openNames(*ap, true); });
 }
 
 }  // namespace fn::rest

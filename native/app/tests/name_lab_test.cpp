@@ -123,6 +123,7 @@ struct App {
   void type(const std::string& s) { for (char c : s) { TextEvent e; e.utf8 = std::string(1, c); app->text(e); } settle(0.1); }
   template <class F> bool until(F&& f) { for (int i = 0; i < 400 && !f(); ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(5)); settle(0.05); } settle(0.1); return f(); }
   void open() { app->frame().cmds.run("view.nameLab"); settle(0.4); }
+  std::string info(const char* k) { const fm::Value v = app->arrangement()->song()->value().get("info").get(k); return v.isStr() ? std::string(v.str()) : ""; }
   std::string artist() { const fm::Value v = app->arrangement()->song()->value().get("info").get("artist"); return v.isStr() ? std::string(v.str()) : ""; }
 };
 rest::NamesState st() { return rest::namesState(); }
@@ -168,6 +169,26 @@ int main(int argc, char** argv) {
     const std::string q = b.brief("cheese \"from\" Ghent", dark, 24);
     check(q.find("cheese") != std::string::npos && q.find("all in the section dark") != std::string::npos && q.find(b.order[0]) != std::string::npos, "the question holds the wish, the section and the marks");
     check(b.readAnswer("**dark** | \"Tax Choir\" | singing auditors | office, church\nx|y").size() == 1, "an answer with signs around it is read");
+  }
+
+  {  // ---- song names and what the song feels like
+    using rest::names::feelOf;
+    Bank b = Bank::builtIn(true);
+    int n[rest::names::kSections] = {};
+    for (auto& x : b.all) ++n[x.section];
+    check(b.all.size() > 150 && *std::min_element(n, n + rest::names::kSections) >= 5, std::to_string(b.all.size()) + " song names come with the app, some of every kind");
+    check(feelOf(145, 1, "Kick Bass").group == "psy" && feelOf(174, -1, "").group == "heavy" && feelOf(125, 0, "").group == "groove" && feelOf(145, -1, "my trap demo").group == "heavy", "tempo and words tell the kind of music");
+    auto shared = [&](const rest::names::Feel& f) {
+      b.feel = f;
+      const auto l = b.sorted(-1, 3);
+      int k = 0;
+      for (int i = 0; i < 20; ++i) for (auto& t : b.all[l[i]].topics) if (t == "fast" || t == "trippy") ++k;
+      return k;
+    };
+    const int psy = shared(feelOf(145, 1, "psytrance")), slow = shared(feelOf(80, 1, "ambient"));
+    check(psy > slow + 8, "a fast trippy song gets other names than a slow one (" + std::to_string(psy) + " against " + std::to_string(slow) + ")");
+    check(b.brief("the sea", -1, 24).find("slow music") != std::string::npos, "the question says what the song is like");
+    check(b.readAnswer("place | Frog Airport | they all jump | trippy funny fast slow").size() == 1 && b.readAnswer("wordplay | X Y | z | fast").empty(), "its own kinds are read");
   }
 
   ai::testHttp = []() -> std::unique_ptr<ai::Http> { return std::make_unique<FakeHttp>(); };
@@ -228,6 +249,29 @@ int main(int argc, char** argv) {
     a.click("Look it up");
     check(a.host.url.rfind("https://open.spotify.com/search/", 0) == 0 && a.host.url.find(' ') == std::string::npos, "Look it up opens the browser");
 
+    // names for the song
+    a.click("Songs");
+    check(st().songs && st().taken.empty() && !st().at.empty() && st().at != took, "Songs: names for the open song");
+    a.shot("songs");
+    const std::string tune = st().at;
+    a.key(Key::Enter);
+    check(st().asking, "it asks first too");
+    a.shot("songs-ask");
+    a.key(Key::Enter);
+    check(st().taken == tune && a.info("title") == tune && a.artist() == took, "yes: it is the song's title, the artist stays");
+    a.shot("songs-taken");
+    a.key(Key::Right);
+    const std::string other = st().at;
+    a.click("Take this name");
+    a.click("Yes, take it");
+    a.click("Give it back");
+    check(a.info("title").empty() && other != tune, "Give it back: the title from before any suggestion");
+    a.app->arrangement()->song()->undo();
+    a.settle(0.2);
+    check(a.info("title") == other, "and Undo works on it");
+    a.click("Artists");
+    check(!st().songs && st().at == took && st().taken == took && st().liked >= 1, "Artists: back at the own name");
+
     // names from the AI
     a.app->ai()->assistant.settings.provider = "ollama";
     a.click("About you: a food, your town, your genre");
@@ -263,6 +307,12 @@ int main(int argc, char** argv) {
     for (View* l : a.app->ui().layers()) if (!f) f = findIn(l, [&](View* v) { return v->typing() && static_cast<TextField*>(v)->value() == took; });
     check(f != nullptr, "a new song's info has the name as Artist");
     a.shot("song-info");
+    View* find = nullptr;
+    for (View* l : a.app->ui().layers()) if (!find) find = findIn(l, [](View* v) { return v->describe() == "Find a song name"; });
+    check(find != nullptr, "Song info has a button for a song name");
+    if (find) { const SkRect r = find->winRect(); a.at({r.centerX(), r.centerY()}); }
+    a.settle(0.3);
+    check(st().open && st().songs, "and it opens the song names");
   }
   {
     App a(out, "light", 1000, 640);
