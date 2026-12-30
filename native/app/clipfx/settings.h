@@ -13,6 +13,7 @@
 #include "song/tempo.h"
 #include "song/warp_how.h"
 #include "value.h"
+#include "../../dsp/al_fade.h"
 
 namespace fn::clipfx {
 
@@ -41,7 +42,7 @@ struct ClipJob {
   std::string clipId, buf, name;
   double bpm = 120, off = 0, len = 4, dur = 0;  // beats, beats, beats, seconds of the recording
   double gain = 0, fi = 0, fo = 0, fic = 0, foc = 0;
-  bool fis = false, fos = false;
+  al::FadeS fis, fos;
   double st = 0, ct = 0, fm = 0;
   bool rev = false, pol = false, mono = false, swap = false;
   std::vector<GainPt> gl;

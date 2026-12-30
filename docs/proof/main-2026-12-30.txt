@@ -1,0 +1,3 @@
+Fortuan by Ilja V. Jakovliev, https://github.com/Fortuan421/Fortuan
+commit 1c8570fbbb763c6c498c47f8e81991b1a798dcd6
+tree de1b6f3d676ed1a8df55efeb0db46ff1c31e9ae1
