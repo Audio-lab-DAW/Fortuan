@@ -98,7 +98,8 @@ std::string loadProject(const std::string& scenePath);   // as {"cmd":"project",
 // the call before). The engine takes over only what differs and keeps everything else playing: "way" in the answer says how
 // (none, values, clips, part, whole; parts/edit.inc). fresh: another song.
 std::string applyScene(const al::SceneDoc& doc, bool fresh = false);
-std::string openOutput(const std::string& uid, double rate = 0, int buffer = 0);   // as {"cmd":"open"}; 0 = the device's own
+std::string openOutput(const std::string& uid, double rate = 0, int buffer = 0,   // as {"cmd":"open"}; 0 = the device's own
+                       int upsample = 0, const std::string& filter = "");       // parts/upsample.inc: 0 = off
 void closeOutput();                                       // as {"cmd":"close"}
 std::string play(double beat = 0, double inMs = 0);       // as {"cmd":"play"}
 void stop(bool hush = false);                              // as {"cmd":"stop"}
@@ -223,6 +224,7 @@ std::string setTake(uint32_t id);
 // NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).
 double heardBeat(long long ns);
 void latencyRefresh();
+double upsampleMs();         // what upsampling adds to the output's delay; 0 = it is off
 
 // The notes one track's instrument gets while it plays (the song's, after its MIDI devices, and keys played live), for its picture.
 // Lock-free; one reader. vel 0 = the key was let go; seconds = the note's length when it is known, else 0.

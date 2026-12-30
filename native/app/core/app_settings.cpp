@@ -156,6 +156,8 @@ void AppCore::sendListen() {
 void AppCore::openAudioDevice(bool say) {
   auto& p = fFrame->prefs;
   if (fSound) fSound->opening();  // a new or returning device comes in softly
+  fArr->engine().outputUpsample = fSound ? fSound->wantedUpsample() : 0;
+  fArr->engine().outputUpsampleFilter = p.text("audio.upsampleFilter");
   fArr->engine().setOutput(p.text("audio.output"), fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
                            [this, say](bool ok, std::string) {
     if (!ok) fUi.notify("The chosen output is not connected or did not open: Fortuan plays on the system's default output", 2);
@@ -719,6 +721,7 @@ void AppCore::wireSettings() {
     if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
     if (id == "export.seedOn") song::fixedSeed = p.flag(id);
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(!fSound->switching());
+    else if (id == "audio.upsample" || (id == "audio.upsampleFilter" && p.text("audio.upsample") != "off")) { openAudioDevice(false); fSound->sayUpsampling(); }
     else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter" ||
              id == "audio.ceiling" || id == "audio.balance" || id == "audio.dcBlock") sendListen();
     else if (id == "audio.headroom" || id == "audio.bitPerfect") {

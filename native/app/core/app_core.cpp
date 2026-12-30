@@ -1098,6 +1098,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     cpu->falls = [this] { return fEnergy.engineRests() && !fArr->engine().resting(); };
     fFrame->engineLoad = [cpu] { return cpu->value(); };
   }
+  fFrame->upsampleMs = [this] { return fArr->engine().upsampleMs(); };
   fFrame->engineBlock = [this] { return fArr->engine().blockFrames(); };
   fFrame->engineLines = [this]() -> std::vector<std::string> {
     if (!fArr->engine().hasSound()) return {};

@@ -70,6 +70,8 @@ const BarLine kBar[] = {
     item("Stems, One File per Track…", "file.exportStemsOnly"),
     item("Stems by Group…", "export.groupStems"),
     line(),
+    item("Upsample File…", "file.improve"),
+    line(),
     item("MIDI", "project.exportMidi"),
     item("Selected Track as a MIDI File", "track.exportMidi"),
     item("DAWproject (Bitwig, Studio One, Cubase)…", "file.exportDawproject"),

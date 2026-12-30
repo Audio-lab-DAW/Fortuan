@@ -182,6 +182,10 @@ class Engine {
   std::string outputUid;
   double outputRate = 0;
   int outputBuffer = 0;
+  // the sound card at 2, 4 or 8 times the engine's rate (0 = as the engine, -1 = the highest it takes) and with which filter
+  // (dsp/al_hqsrc.h); set before setOutput(), which opens the output with them. The buffer stays the engine's.
+  int outputUpsample = 0;
+  std::string outputUpsampleFilter;
   virtual bool playing() const = 0;
   virtual double beat(double now) = 0;        // the beat heard now (now = the UI frame clock, seconds)
   virtual double bpm() const = 0;
@@ -269,6 +273,7 @@ class Engine {
     std::vector<std::pair<std::string, double>> fx;
   };
   virtual bool trackLoads(std::map<std::string, TrackLoad>& out) { (void)out; return false; }
+  virtual double upsampleMs() { return 0; }   // what upsampling to the sound card adds to the delay
   virtual int blockFrames() { return 0; }     // samples the sound card takes at once (0 = it has not played yet)
   virtual long long dropouts() { return 0; }  // buffers the engine was late for since the output opened
   // stage 7b: a job line (the engine's 'ajob' command, e.g. a warp render); runs on the engine's job threads, this call

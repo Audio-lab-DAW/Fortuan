@@ -607,6 +607,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
         const bool excl = exclOf(self->dev).on;   // task NB N3 W3
         self->formatText = fmtText(fm, excl);
         for (auto& v : self->scratch) if (v.size() < cap) v.assign(cap, 0.f);   // exclusive writes the whole buffer at once
+        self->up.begin(fm.channels, (int)self->scratch[0].size());
         SampleFormat sf; sf.isFloat = fm.isFloat; sf.bits = fm.bits; sf.bytes = fm.bytes; sf.alignedHigh = true;
         BYTE* buf = nullptr;   // the first buffer is silence, so the device starts on a full buffer
         if (SUCCEEDED(rc->GetBuffer(cap, &buf))) rc->ReleaseBuffer(cap, AUDCLNT_BUFFERFLAGS_SILENT);
@@ -627,21 +628,22 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
                 UINT32 n = std::min(avail, chunk);
                 if (FAILED(rc->GetBuffer(n, &buf))) break;
                 auto t0 = std::chrono::steady_clock::now();
-                self->fn(self->user, ch, 2, (int)n);
+                const bool ups = self->up.on();   // the engine's frames are fewer then (live_rate.h)
+                const UINT32 made = (UINT32)self->render(ups, ch, fm.channels, (int)n);
                 uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
-                self->callbacks++; self->framesTotal += n; self->sumNs += ns;
+                self->callbacks++; self->framesTotal += made; self->sumNs += ns;
                 if (ns > self->worstNs.load()) self->worstNs = ns;
-                if (n < self->minFrames.load()) self->minFrames = n;
-                if (n > self->maxFrames.load()) self->maxFrames = n;
+                if (made < self->minFrames.load()) self->minFrames = made;
+                if (made > self->maxFrames.load()) self->maxFrames = made;
                 // left and right on the first two channels, the others silent; a mono device gets the left
                 memset(buf, 0, (size_t)n * fm.block);
                 dth.s = self->ditherState;
                 const int c0 = outFirst(fm.channels);   // the chosen pair of outputs
                 const ChannelFn ef = self->each.load(std::memory_order_relaxed);   // every output its own sound (speaker setups)
                 for (int k = 0; k < fm.channels; k++) {
-                    const float* src = ef ? ef(self->user, k, fm.channels, (int)n) : nullptr;
-                    if (!src && k >= c0 && k < c0 + std::min(2, fm.channels)) src = ch[k - c0];
-                    if (src) writeChannel(src, (int)n, buf + (size_t)k * fm.bytes, fm.block, sf, (!fm.isFloat && fm.bits <= 16 && self->dither16) ? &dth : nullptr);
+                    const float* src = ups ? self->up.out(k) : ef ? ef(self->user, k, fm.channels, (int)n) : nullptr;
+                    if (!ups && !src && k >= c0 && k < c0 + std::min(2, fm.channels)) src = ch[k - c0];
+                    if (src) writeChannel(src, (int)n, buf + (size_t)k * fm.bytes, fm.block, sf, (!fm.isFloat && fm.bits <= 16 && (self->dither16 || ups)) ? &dth : nullptr);
                 }
                 self->ditherState = dth.s;
                 rc->ReleaseBuffer(n, 0);
@@ -693,6 +695,7 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
         const size_t cap = 16384;
         self->scratch.assign(cap * (size_t)self->channels, 0.f); self->ptrs.resize((size_t)self->channels);
         for (int k = 0; k < self->channels; k++) self->ptrs[(size_t)k] = self->scratch.data() + cap * (size_t)k;
+        self->rated((int)cap);
         if (FAILED(c->Start())) { r->run = false; ready->set_value("the device does not start"); return; }
         ready->set_value("");
         while (r->run.load()) {
@@ -714,8 +717,7 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
                     }
                 }
                 cc->ReleaseBuffer(n);
-                if (self->fn) self->fn(self->user, (const float* const*)self->ptrs.data(), self->channels, (int)m);
-                self->callbacks++; self->framesTotal += m;
+                if (self->fn) self->hand((int)m);
             }
         }
         c->Stop();

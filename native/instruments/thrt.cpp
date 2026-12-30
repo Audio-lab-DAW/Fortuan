@@ -266,7 +266,7 @@ protected:
             double pm = 1; for (int q = 0; q < m; q++) pm = pitchMod(sr_);
             pmSt_ = pm == 1 ? 0 : 12 * std::log2(pm);
             for (int q = 0; q < m; q++) { wet_ += ((g_[SPACE].t > 0) - wet_) * kc_; send[q] = .7 * wet_ * wet_ * (L[i + q] + R[i + q]); space_ += (g_[SPACE].t / 100 - space_) * kc_; ret[q] = space_ < 1e-5 ? 0 : space_ * 1.2; }
-            room_.process(send, ret, L + i, R + i, m);
+            for (int q = 0; q < m; q += SpaceRoom::kChunk) room_.process(send + q, ret + q, L + i + q, R + i + q, std::min(SpaceRoom::kChunk, m - q));   // the room takes 64 at a time; above 130 kHz m is longer
             const double gt = gainT();
             for (int q = 0; q < m; q++) { gain_ += (gt - gain_) * kc_; L[i + q] *= (float)gain_; R[i + q] *= (float)gain_; }
             if (!words) done_ = 0;

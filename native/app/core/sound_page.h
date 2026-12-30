@@ -49,10 +49,13 @@ class SoundPage {
   bool quietStart() const { return fLow; }
   bool tone() const { return fTone; }
   double wantedRate() const;   // to open the output with; 0 = the rate the sound card has
+  int wantedUpsample() const;  // and how many times that the card runs at: 0 = as the engine, -1 = the highest it takes
+  void sayUpsampling();        // what came of it, once the output is open
   bool measuring() const { return fMeasuring; }
 
  private:
-  struct Now { bool known = false, open = false; std::string device, wire; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0; };
+  struct Now { bool known = false, open = false; std::string device, wire; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0;
+               int ups = 1; double cardRate = 0, upsMs = 0; long long over = 0; bool outside = false; std::string upsNote; };  // rate, buffer and latency are the engine's; cardRate is what the card runs at
   struct Device { std::string uid, name, transport; int outs = 0, ins = 0; bool defOut = false, defIn = false, pretend = false; double rate = 0, delayMs = 0; int bufMin = 0, bufMax = 0;
                   std::vector<double> rates; bool rateSettable = false, volumeSettable = false; double volume = -1; int owner = -1; std::string wire; };
   struct Pair { std::string out, in; };             // of a setup: "" = the system default
@@ -71,7 +74,7 @@ class SoundPage {
   // the group "Interface and DAC": about the output in use
   const DeviceProfile* known() const;               // its profile, or null for a model that is not in the list
   bool interfaceMode() const;
-  std::string whatItIs() const, tipsText() const, modeText() const, recommendedText() const, rateText() const, volumeText() const, bufferText() const;
+  std::string whatItIs() const, tipsText() const, modeText() const, recommendedText() const, rateText() const, volumeText() const, bufferText() const, upsampleText() const;
   std::string bitCheck(std::string* why) const;     // the verdict, and what it is made of
   void recommended();
   void setDeviceVolume(double percent);
@@ -106,6 +109,7 @@ class SoundPage {
   mutable std::string fKnownFor = "?";
   mutable DeviceProfile fKnown;
   mutable bool fIsKnown = false;
+  bool fUpPaused = false;  // another program changed the card's rate: no upsampling until the user chooses again
   bool fShowing = false, fLoose = false;  // the slider is being set from the device; the chosen rate is not asked for (keepRate off)
   double fLookT = 0, fKeepT = -100;
   std::string fDropWho;              // the heaviest track at the last dropout, and its share
