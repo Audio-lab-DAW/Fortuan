@@ -1093,6 +1093,8 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   numbers begin with the third (`thalamus/parts/render.inc`).
 - A choice that is on or off in the song but has two names in the catalog (`chk` with two `o`) is shown as a choice of these two
   (`ChoiceDef::tick`): Voice's Size, which is `keep`.
+- Distort `soft` (30 Dec, Ilja: "softer, but at the same time harder"): two followers compare what lies above 3.5 kHz before and after, a
+  shelf holds the difference down (`softAllow`, `softFloor` in heat_curves.h). Judge a new preset with the highs at or below the dry ones.
 - Voice `one` and `note`: every voiced sound goes to that note. Between two grains that stand apart it is silent (`Grains::norm`).
 - Rack `back` and `after`: `BackIn` in `dev_rack.h`. The chains run in pieces of at most 128 frames while it is on; what goes round
   is held at the level that was played, and that level sinks over 3 s. At 0 the Rack takes its old way, sample for sample.

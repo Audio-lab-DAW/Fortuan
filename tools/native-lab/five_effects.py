@@ -46,9 +46,6 @@ MOVE = device(
      ('hitphase', 'Hits|Hits turn the phaser', dict(drv='hits', edge=45, fil=0, pha=80, pan=40, warm=10)),
      ('tiny', 'Steps|Tiny steps', dict(drv='steps', rate='1/16', edge=12, fil=50, vol=70, freq=1650, res=40, warm=30, opp='1', swing=30)),
      ('gate', 'Steps|Chopped in eighths', dict(drv='steps', rate='1/8', edge=5, fil=0, pan=0, vol=100, warm=10, **steps(100, 0, 100, 100, 0, 100, 0, 100))),
-     ('stairs', 'Steps|Up the stairs', dict(drv='steps', rate='1/8', edge=20, fil=70, pan=0, freq=1200, res=45, **steps(0, 14, 28, 42, 57, 71, 85, 100))),
-     ('bounce', 'Steps|Side to side in triplets', dict(drv='steps', rate='1/8T', edge=20, fil=20, pan=80, freq=4000, warm=10, **steps(0, 100, 0, 100, 30, 70, 0, 100))),
-     ('loudopen', 'Follows you|Opens when it’s loud', dict(drv='loud', edge=35, fil=50, pan=0, freq=1850, res=50, warm=35)),
      ('loudphase', 'Follows you|Loud turns the phaser', dict(drv='loud', edge=50, fil=0, pha=90, pan=0, warm=20)),
      ('lamp', 'Chance|Loose lamp', dict(drv='chance', rate='1/8', edge=40, fil=45, pha=50, pan=60, vol=25, freq=1650, res=35, warm=15)),
      ('dice', 'Chance|A new place every beat', dict(drv='chance', rate='1/4', edge=15, fil=60, pan=50, freq=1700, res=45))],
@@ -57,27 +54,28 @@ MOVE = device(
 # -------------------------------------------------------------------------------------------- Distort (dev_heat.h)
 HEAT = device(
     'heat', 'Distort', '#ff9a3c', 'Colour & distortion',
-    'Squash, then heat, then tone: five metals bend the sound, the loudness stays put and the lows can stay clean',
-    [dial('squash', 'Squash', 0, 100, 20, '%'), dial('heat', 'Heat', 0, 100, 40, '%'),
+    'Squash, then heat, then tone: five metals bend the sound, the loudness stays put, the highs stay soft and the lows can stay clean',
+    [dial('squash', 'Squash', 0, 100, 20, '%'), dial('heat', 'Heat', 0, 100, 40, '%'), dial('soft', 'Soft highs', 0, 100, 60, '%'),
      dial('low', 'Low', -12, 12, 0, 'dB'), dial('mid', 'Middle', -12, 12, 0, 'dB'), dial('high', 'High', -12, 12, 0, 'dB'),
      dial('mix', 'Mix', 0, 100, 100, '%'), dial('out', 'Output', -24, 24, 0, 'dB')],
     [choice('rel', 'Lets go', [('fast', 'Fast'), ('slow', 'Slow')], 'fast'),
      choice('metal', 'Metal', [('clay', 'Clay'), ('iron', 'Iron'), ('copper', 'Copper'), ('glass', 'Glass'), ('coal', 'Coal')], 'clay'),
      tick('lows', 'Keep lows clean', False, 'Nothing below 130 Hz is bent or squashed')],
-    [('warm', 'Warm|Warm hands', dict(squash=35, heat=55, low=1.5, high=2, out=-1.5)),
-     ('desk', 'Warm|Old copper desk', dict(squash=30, rel='slow', heat=55, metal='copper', low=1.5, mid=-.7, high=1)),
-     ('blanket', 'Warm|Under a wool blanket', dict(squash=25, rel='slow', heat=45, low=2, high=-5)),
-     ('voice', 'Voice|Voice in front', dict(squash=55, rel='slow', heat=35, metal='iron', low=-1.5, mid=1.5, high=2.4, mix=80)),
-     ('whisper', 'Voice|A whisper up close', dict(squash=85, heat=20, metal='glass', low=-3, high=4, mix=60)),
-     ('radio', 'Voice|Through a small radio', dict(squash=60, heat=65, metal='iron', low=-12, mid=7, high=-6, out=-2)),
-     ('room', 'Drums|Room falls down', dict(squash=90, heat=55, metal='coal', lows='1', mid=1.2, high=-1, mix=60, out=-1)),
-     ('snap', 'Drums|Louder sticks', dict(squash=45, heat=30, metal='glass', lows='1', mid=2, high=3, mix=70)),
-     ('brick', 'Drums|Pressed into a brick', dict(squash=80, heat=45, metal='iron', lows='1', mix=75, out=-.5)),
-     ('edge', 'Whole song|Bright edge', dict(squash=25, heat=50, metal='glass', lows='1', high=2, mix=45)),
-     ('dust', 'Whole song|A little dust', dict(squash=15, heat=55, metal='copper', high=1.5, mix=80)),
-     ('growl', 'Bass|Growl above the bass', dict(squash=35, heat=70, metal='coal', lows='1', mid=3, high=-4, out=-1.5)),
-     ('fuzz', 'Bass|Everything burns', dict(squash=40, heat=100, metal='coal', low=2, high=-6)),
-     ('clean', 'Clean|Only the squash', dict(squash=65, rel='slow', heat=0, out=-1))],
+    # Ilja, 30 Dec: the first ones were sharp and hissed; softer on top and at the same time harder. So: more heat, less middle, Soft highs
+    [('warm', 'Warm|Warm hands', dict(squash=40, heat=70, low=2, mid=.5, soft=55, out=-2)),
+     ('desk', 'Warm|Old copper desk', dict(squash=30, rel='slow', heat=78, metal='copper', low=1.5, soft=55, out=-1)),
+     ('blanket', 'Warm|Under a wool blanket', dict(squash=35, rel='slow', heat=65, low=2, high=-3, soft=70, out=-1)),
+     ('voice', 'Voice|Voice in front', dict(squash=50, rel='slow', heat=48, metal='iron', low=1, mid=-.5, soft=65, out=-2)),
+     ('whisper', 'Voice|A whisper up close', dict(squash=88, heat=55, low=3.5, mid=-2.5, soft=65, mix=85, out=-2.5)),
+     ('radio', 'Voice|Through a small radio', dict(squash=60, heat=75, metal='iron', low=-12, mid=5, high=-5, soft=80, out=-5)),
+     ('room', 'Drums|Room falls down', dict(squash=90, heat=68, metal='coal', lows='1', low=1, mid=-3, soft=60, mix=65, out=-1.5)),
+     ('snap', 'Drums|Thick snare', dict(squash=50, heat=58, metal='iron', lows='1', low=1, mid=-1.5, soft=55, mix=80, out=-1.5)),
+     ('brick', 'Drums|Pressed into a brick', dict(squash=80, heat=72, lows='1', low=2, mid=-4, soft=60, mix=85, out=-2)),
+     ('edge', 'Whole song|A firm hand', dict(squash=30, heat=62, metal='iron', lows='1', soft=55, mix=65, out=-1.5)),
+     ('dust', 'Whole song|A little dust', dict(squash=25, heat=88, metal='coal', lows='1', mid=1, soft=65, mix=50, out=-1.5)),
+     ('growl', 'Bass|Growl above the bass', dict(squash=35, heat=82, metal='coal', lows='1', mid=-.5, high=-1, soft=70, out=-2.5)),
+     ('fuzz', 'Bass|Everything burns', dict(squash=40, heat=100, metal='coal', low=3, mid=-1, high=-2, soft=60, out=-2)),
+     ('clean', 'Clean|Only the squash', dict(squash=95, heat=0, low=1, soft=60, out=-1.5))],
     'warm')
 
 # -------------------------------------------------------------------------------------------- Widen (dev_widen.h)
@@ -94,9 +92,7 @@ WIDEN = device(
      ('keys', 'Chords|Keys with wide arms', dict(width=70, cents=8, gap=12, above=220)),
      ('sea', 'Chords|Slow and seasick', dict(width=90, cents=30, gap=35, above=250, how='drift')),
      ('hits', 'Drums|No two hits alike', dict(width=85, cents=18, gap=17, above=230, how='hits')),
-     ('sticks', 'Drums|Only the sticks', dict(width=90, cents=5, gap=8, above=2500, how='hits')),
      ('air', 'Whole song|Air on both sides', dict(width=75, cents=7, gap=11, above=620)),
-     ('sheen', 'Whole song|Only the very top', dict(width=100, cents=4, gap=7, above=3000)),
      ('double', 'Clear|A clear double', dict(width=70, cents=2, gap=42, above=150)),
      ('huge', 'Clear|As wide as it goes', dict(width=85, cents=14, gap=22, above=120))],
     'voice')
@@ -114,16 +110,12 @@ CHOP = device(
     [('sparks', 'Up|Sparks above', dict(soft=20, scat=35, rep=30, room=30, mix=30)),
      ('glitter', 'Up|Glitter on a voice', dict(cut='1/16d', soft=60, scat=15, rep=50, room=55, mix=28)),
      ('fifths', 'Up|Climbing fifths', dict(cut='1/8', soft=80, pitch=7, after='1/4', rep=60, mix=36)),
-     ('ladder', 'Up|Three steps up', dict(cut='1/16', soft=40, pitch=3, after='1/8', rep=70, room=45, mix=32)),
      ('dustup', 'Up|Dust in the light', dict(cut='1/32', soft=70, scat=60, rep=55, after='1/4', room=60, mix=28)),
      ('halo', 'Up|Far above, two beats later', dict(cut='1/4', soft=90, after='1/2', rep=55, room=60, mix=30)),
      ('floor', 'Down|Sinking floor', dict(cut='1/4', soft=70, pitch=-12, after='1/4', rep=35, room=50, sides=False, mix=26)),
      ('slide', 'Down|Two steps down each time', dict(cut='1/8', soft=60, pitch=-2, after='1/8d', rep=65, room=50, mix=30)),
      ('onlycut', 'Same pitch|Only the cut', dict(soft=15, pitch=0, after='1/8T', scat=60, rep=20, room=20, mix=36)),
-     ('echo', 'Same pitch|An echo in crumbs', dict(cut='1/32', soft=25, pitch=0, after='1/8d', rep=55, mix=34)),
-     ('answer', 'Same pitch|Answers a bar later', dict(cut='1/8', soft=30, pitch=0, scat=20, after='1', rep=25, room=70, mix=45)),
      ('third', 'Chords|Adds a third and keeps going', dict(cut='1/8', soft=70, pitch=4, after='1/8d', rep=30, room=35, mix=30)),
-     ('fourth', 'Chords|Fourths in triplets', dict(cut='1/16T', soft=50, pitch=5, after='1/8T', rep=50, room=45, mix=30)),
      ('gone', 'Alone|Only the pieces', dict(cut='1/16', soft=35, scat=25, pitch=12, after='1/8', rep=50, room=0, mix=100))],
     'sparks')
 
@@ -168,7 +160,6 @@ UPGRADES = [
         ('p-tinslap', 'Sheets|Tin behind the snare', plate(sheet='tin', pdl=25, lowcut=300, decay=1.1, mix=35, out=1.5)),
         ('p-bronze', 'Sheets|Long bronze, out of the way', plate(sheet='bronze', pdl=22, lowcut=205, decay=8.8, swell=20, aside=75, mix=36)),
         ('p-bronzedark', 'Sheets|Dark bronze', plate(sheet='bronze', damp=3500, lowcut=140, decay=3.5, mix=30)),
-        ('p-glass', 'Sheets|Thin glass', plate(sheet='glass', damp=14000, lowcut=350, decay=1.6, mix=30, out=2)),
         ('p-glasswide', 'Sheets|Wide glass above it all', plate(sheet='glass', damp=16000, lowcut=600, decay=3.2, width=160, aside=30, mix=28, out=1.5)),
         ('p-tide', 'Swell|Tide coming in', plate(sheet='glass', pdl=0, lowcut=140, decay=6.3, swell=100, aside=30, mix=33)),
         ('p-breathe', 'Swell|Drums breathe in', plate(pdl=0, lowcut=300, decay=1.6, swell=85, aside=20, mix=50, out=2.5)),
@@ -177,6 +168,9 @@ UPGRADES = [
         ('p-words', 'Out of the way|Between the words', plate(sheet='gold', pdl=30, decay=3, lowcut=250, aside=85, duck=25, mix=36, out=2.5))]),
 ]
 DEVICES = [MOVE, HEAT, WIDEN, CHOP]
+# Ilja marked these Weak in the sound picker, 29 and 30 Dec 2026 (sheen was the same sound as sticks): never bring them back.
+# move stairs bounce loudopen, chop answer echo ladder fourth, widen sticks sheen, and out of a device that was there before:
+GONE = {'hall': ['p-glass']}
 
 
 def main():
@@ -197,6 +191,10 @@ def main():
         put(at(d['type']), d)
     for t, *more in UPGRADES:
         put(at(t), upgrade(cat['fx'][at(t)], *more))
+    for t, ids in GONE.items():
+        d = cat['fx'][at(t)]
+        if any(q['id'] in ids for q in d['presets']):
+            put(at(t), {**d, 'presets': [q for q in d['presets'] if q['id'] not in ids]})
     print(('would change: ' if check else 'changed: ') + (', '.join(changed) or 'nothing'))
     if changed and not check:
         open(PATH, 'w', encoding='utf-8').write(json.dumps(cat, separators=(',', ':'), ensure_ascii=False))

@@ -23,6 +23,9 @@ inline double cl(double v, double a, double b) { return v < a ? a : v > b ? b : 
 inline double db2g(double d) { return std::exp(d * 0.11512925464970229); }
 inline double driveOf(double heat01) { return heat01 <= 0 ? 0 : db2g(-24 + 57 * std::sqrt(heat01)); }   // what goes into the curve; 0: the curve is out
 inline double squashDb(double levelDb, double sq) { const double th = -4 - 34 * sq, ov = levelDb - th; return ov > 0 ? -ov * (1 - 1 / (1 + 14 * sq)) : 0; }
+// Soft highs (0 to 1): how much of what came in above 3.5 kHz may come out again, as power. 50 %: just as much; 100 %: 9 dB less
+inline double softAllow(double s) { return db2g(2 * (s < .5 ? 30 * (.5 - s) : -18 * (s - .5))); }
+inline double softFloor(double s) { return db2g(2 * (-20 - 10 * s)); }   // and always this much of the whole sound's power
 // the gain that gives a noise of -18 dB (the squash hears it at about -12) back its loudness after squash and curve
 inline double level(int m, double drive, double bias, double sq) {
     const double rms = .126, s = db2g(squashDb(-12, sq)); double a = 0, b = 0, w = 0;

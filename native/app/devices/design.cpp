@@ -440,7 +440,7 @@ const Line kLines[] = {
      "Main > 1 Mover: c:drv / c:rate / edge= swing= | 2 What moves: fil= pha= pan= vol= | 3 Tone: freq! + res= warm= / c:opp"
      " || Steps > Steps: s1* s2* s3* s4* s5* s6* s7* s8*"},
     {"heat", false,
-     "1 Squash: squash! / c:rel | 2 Heat: heat! / c:metal / c:lows | 3 Tone: low* mid* high* | ~Output: mix* / out | $Listen: c:@compare c:@diff"},
+     "1 Squash: squash! / c:rel | 2 Heat: heat! + soft* / c:metal / c:lows | 3 Tone: low* mid* high* | ~Output: mix* / out | $Listen: c:@compare c:@diff"},
     {"widen", false,
      "1 Copies: width! / c:how | 2 How different: cents* gap* | 3 Where: c:safe / above= | $Listen: c:@compare c:@diff"},
     {"chop", false,
