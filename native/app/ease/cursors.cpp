@@ -22,6 +22,7 @@ namespace ui {
 // ---- the arrangement
 
 Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
+  if (fG == G::None && emptyPlus.contains(p.x(), p.y())) return Cursor::Point;
   if (Cursor q; fS->clipWork && fG == G::None && fS->clipWork->cursor(p, q)) return q;
   const bool own = fS->ownHand() && fS->toolShown() != ArrangeScreen::Tool::Pointer;  // a tool by its own key or button: it comes before all else
   const Aim aim = fG == G::None && !fRangeG ? aimAt(p) : Aim();
