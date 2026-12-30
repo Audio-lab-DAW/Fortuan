@@ -19,7 +19,7 @@ static void check(const std::string& name, bool ok, double v) { total++; if (!ok
 static JValue jv(const std::string& s) { JValue v; std::string e; if (!parseJson(s, v, e)) { fprintf(stderr, "bad json %s\n", s.c_str()); exit(2); } return v; }
 typedef std::vector<float> Buf;
 static void run(const std::string& init, const Buf& l, const Buf& r, Buf& oL, Buf& oR, int block = 128, std::function<void(amp::Drive&, size_t)> hook = nullptr, double sr = SR) {
-    RenderContext c; c.sampleRate = sr; c.bpm = 120; amp::Drive d(c); d.set(jv(init)); oL.assign(l.size(), 0); oR.assign(l.size(), 0);
+    RenderContext c; c.sampleRate = sr; c.bpm = 120; amp::Drive d(c); d.init(jv(init)); d.ready();   /* as a loaded song makes it */  oL.assign(l.size(), 0); oR.assign(l.size(), 0);
     for (size_t i = 0; i < l.size(); i += (size_t)block) { if (hook) hook(d, i); c.currentFrame = (double)i; d.process(&l[i], &r[i], &oL[i], &oR[i], (int)std::min<size_t>((size_t)block, l.size() - i)); d.flushTiny(); }
 }
 static std::string P(const char* a, double drive, const std::string& more = "") { return "{\"amp\":\"" + std::string(a) + "\",\"drive\":" + std::to_string(drive) + ",\"low\":50,\"mid\":50,\"high\":50,\"mic\":45,\"cab\":\"own\",\"mix\":100,\"out\":-7.4" + (more.empty() ? "" : "," + more) + "}"; }
