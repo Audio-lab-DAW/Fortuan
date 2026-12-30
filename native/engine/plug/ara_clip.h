@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "../../dsp/al_fade.h"
 
 namespace al {
 struct AraClip {   // one clip, in frames at the graph's rate (the buffers are already at that rate)
@@ -15,13 +16,12 @@ struct AraClip {   // one clip, in frames at the graph's rate (the buffers are a
     std::string id;    // the clip's own id in the song ("id" in the scene; may be empty): selection and notes name clips by it
     // the clip's own level, laid over what the plug-in plays (the plug-in reads the raw file): gain and the two fades,
     // the same numbers and curve as AClip::level (mix/bus_graph.h), so a song sounds the same with and without ARA
-    float gain = 1; long fi = 0, fo = 0; float ki = 1, ko = 1; bool si = false, so = false;
+    float gain = 1; long fi = 0, fo = 0; float ki = 1, ko = 1; FadeS si, so;
     bool flat() const { return gain == 1.f && fi <= 0 && fo <= 0; }
-    static float sShape(float x) { return 0.5f - 0.5f * std::cos(3.14159265358979f * x); }
     float level(long r) const {
         float g = 1.f;
-        if (fi > 0 && r < fi) { float x = (float)r / (float)fi; if (si) x = sShape(x); g = ki == 1.f ? x : std::pow(x, ki); }
-        if (fo > 0 && r > len - fo) { float x = std::max(0.f, (float)(len - r) / (float)fo); if (so) x = sShape(x); const float h = ko == 1.f ? x : std::pow(x, ko); if (h < g) g = h; }
+        if (fi > 0 && r < fi) { float x = (float)r / (float)fi; if (si) x = si.at(x); g = ki == 1.f ? x : std::pow(x, ki); }
+        if (fo > 0 && r > len - fo) { float x = std::max(0.f, (float)(len - r) / (float)fo); if (so) x = so.at(x); const float h = ko == 1.f ? x : std::pow(x, ko); if (h < g) g = h; }
         return g * gain;
     }
 };

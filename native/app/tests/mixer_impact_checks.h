@@ -112,7 +112,7 @@ inline void mixerImpactChecks(MixRig& R) {
   ui::View* menu = cpuMenu();
   check(menu && find(menu, "CPU: 41%") && find(menu, "Heaviest tracks") && find(menu, S->tracks[(size_t)a].name), "right-click on CPU opens a menu with the load and the heaviest tracks");
   bool every = menu != nullptr;
-  for (const char* n : {"Performance impact in Mixer", "Buffer", "Processing threads", "Low latency mode", "Freeze heavy tracks", "Frame limit", "Mixer levels", "Lightest look", "CPU and frame box", "CPU per track", "Performance settings"})
+  for (const char* n : {"Performance impact in Mixer", "Buffer", "Processing threads", "Low latency mode", "Freeze heavy tracks", "Frame limit", "Mixer motion", "Lightest look", "CPU and frame box", "CPU per track", "Performance settings"})
     if (!find(menu, n)) { every = false; std::printf("     missing: %s\n", n); }
   check(every, "and every setting that matters for it");
   pic("impact-cpu-menu", nullptr);

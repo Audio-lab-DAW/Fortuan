@@ -1779,7 +1779,7 @@ std::string Song::autoListJson(const AutoArgs& a) const {
       const double g = k.kind == Knob::Vol ? vcaGain(t) / (a.live ? 1 : fairGain(t.id)) : 1;
       o += ",\"map\":[";
       const bool line = keyed && k.def->unit != "Hz";  // a note has to be met exactly: whole semitones have no table of rounded ones between them
-      const int last = line ? 1 : keyed ? 256 : 64;
+      const int last = line ? 1 : k.kind == Knob::Vol ? 500 : keyed ? 256 : 64;  // a level: 0 dB and the bends of the fader lie on a place of it
       for (int j = 0; j <= last; ++j) {
         if (j) o += ',';
         const double v = (line ? (j ? k.def->hi : k.def->lo) : k.real(j / double(last))) * g;

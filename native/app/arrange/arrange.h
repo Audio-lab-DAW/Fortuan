@@ -957,7 +957,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool canOverview() const;             // no editor is open in a clip and the tracks are shown
   void toggleSongOverview();            // Shift+O
   void overviewOpened();
-  void overviewBack(const ArrView& v);  // the view as it was before it
+  void overviewBack(const ArrView& v, double restX, float restY);  // the view as it was before it
   // the view it leaves to: this scale and row height, with the place in the song under that point of the window
   void overviewTo(double ppb, float rowPts, double beat, int track, float inRow, SkPoint win, bool lanes = false);  // lanes: inRow counts the open lanes too
   void playheadShown();
@@ -1570,6 +1570,8 @@ class ArrangeScreen : public View, public ClipsHost {
   ArrView fV;
   double fRestX = 0;  // beats and points the view is away from where it was sent: under one screen pixel
   float fRestY = 0;
+  double fSnapX = 0, fSnapPpb = 0;  // the view as viewChanged last left it
+  float fSnapY = 0;
   std::vector<float> fRowY;
   ViewState fFitBack;
   struct Tall { float shown = 0; double raw = 0; } fTallRow, fTallLane;  // picture zoom: the heights without their limits

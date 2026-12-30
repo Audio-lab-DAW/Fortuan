@@ -1742,7 +1742,10 @@ void testHowItWorks(const std::string& out) {
   check(guided >= 4 && shows >= 2 && !lost, "What is new: " + std::to_string(guided) + " big changes say how they work, every Show me leads somewhere");
   r.fr().cmds.run("help.whatsNew");
   r.settle(0.4);
-  check(r.findAny("step add") != nullptr && r.findAny("Add Limiter to Master") != nullptr && r.findAny("Show me") != nullptr, "What is new: steps with their signs and a Show me button");
+  const ChangeGuide* newest = nullptr;  // the first big change of this version that says how it works
+  for (auto& n : notes)
+    if (!newest) newest = guideFor(n.title);
+  check(newest && r.findAny("step " + newest->steps[0].first) != nullptr && r.findAny(newest->steps[0].second) != nullptr && r.findAny("Show me") != nullptr, "What is new: steps with their signs and a Show me button");
   r.shot("what-is-new");
   if (View* b = r.findAny("Show me")) {
     const SkRect w = b->winRect();
