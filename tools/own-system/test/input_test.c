@@ -1,5 +1,6 @@
 // The checks of programs/fortuan-input.c: a pretended libinput hands out events, and this program asks for them as X's driver
 // does. test/input_test.sh builds and runs it; no screen, no trackpad, one second.
+#include <stddef.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -143,6 +144,7 @@ int main(void) {
 #define LL {0, 1}, {60, 0}, {110, 1}, {170, 0}                     /* a real double letter, typed fast */
   int off = PRESSES(TWICE);
   check(off == 2 && s->doubled[18] == 1, "off: nothing is dropped, but it is counted", off, s->doubled[18]);
+  check(offsetof(FnInput, doubled) == 340, "the counters stand where fortuan-system/report reads them ([340:1364])", (int)offsetof(FnInput, doubled), 340);
   s->fix = 1;
   int before = thrown, one = PRESSES(TWICE);
   check(one == 1 && thrown - before == 2, "on: one letter", one, thrown - before);

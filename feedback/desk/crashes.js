@@ -25,6 +25,7 @@ export const symbolise = (stack, table) => stack.map((raw, i) => {
 
 const step = t => (t || '').replace(/^-[0-9.]+s /, '');
 function parts(c) {
+  if (c.kind === 'late' || c.kind === 'slow') return [(c.now || '').replace(/\d+ /g, '')];
   if (c.kind === 'froze') return [step(c.trail.at(-1))];
   const own = c.frames.filter(f => f.mod === APP && f.name && !SKIP.test(f.name)).slice(0, 3).map(f => f.name);
   if (own.length) return own;
