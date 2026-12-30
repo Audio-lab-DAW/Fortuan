@@ -15,6 +15,8 @@ namespace fn {
 class AppCore;
 }
 
+namespace fn { struct PointerEvent; struct KeyEvent; struct ScrollEvent; struct FrameTiming; }
+
 namespace fn::feedback {
 
 extern std::string server;  // "https://..." without a slash at the end; tests put their own here

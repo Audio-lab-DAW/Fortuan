@@ -67,7 +67,7 @@ bool openFile() {
     if (it->path().extension() == ".use") old.push_back(it->path());
   std::sort(old.begin(), old.end());  // their names begin with the time
   for (size_t i = 0; i + kFiles <= old.size(); ++i) std::filesystem::remove(old[i], ec);
-  char part[16];
+  char part[24];
   std::snprintf(part, sizeof part, "-%03d.use", ++gPart);
   gFile = gDir + "/" + gStem + part;
   gFd = ::open(gFile.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
