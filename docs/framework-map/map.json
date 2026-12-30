@@ -55,7 +55,7 @@
     {"id": "assistant", "kind": "net", "icon": "chat", "name": "Assistant", "sub": "the service you choose"},
     {"id": "updates", "kind": "net", "icon": "down", "name": "Updates", "sub": "new versions"},
     {"id": "splice", "kind": "net", "icon": "net", "name": "Splice", "sub": "samples", "code": ["native/app/splice"]},
-    {"id": "feedback", "kind": "net", "icon": "chat", "name": "Feedback", "sub": "reports to the makers", "code": ["native/app/feedback", "native/app/crash", "feedback", "tools/bugs"], "note": "Crash and performance reports go out only when you say so. A script puts the same ones together and opens what is new; that starts a repair."},
+    {"id": "feedback", "kind": "net", "icon": "chat", "name": "Feedback", "sub": "reports to the makers", "code": ["native/app/feedback", "native/app/crash", "native/app/share", "feedback", "tools/bugs"], "note": "Crash and performance reports, and what Fortuan learned from playing (counts only), go out only when you say so. A script puts the same ones together and opens what is new; that starts a repair."},
     {"id": "together", "kind": "song", "icon": "file", "name": "Work together", "sub": "a folder you share", "list": ["Take turns, or send and accept", "Finished sound where a plug-in is missing", "Sets for and from Ableton Live"], "code": ["native/app/together", "native/app/song/finished.cpp", "native/app/imports/als_write.cpp"]}
    ]
   }

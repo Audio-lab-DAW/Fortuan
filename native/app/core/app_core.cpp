@@ -65,6 +65,7 @@
 #include "lessons/lessons.h"
 #include "setup/setup.h"
 #include "feedback/feedback.h"
+#include "share/learned.h"
 #include "tips/tips_window.h"
 #include "workshop/workshop.h"
 #include "include/core/SkCanvas.h"
@@ -1141,6 +1142,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   setup::install(*this);             // the setup of a new app (help.setup)
   feedback::install(*this);          // the Feedback window (help.feedback, help.report)
+  share::install(*this);             // what is learned from playing, and sharing it (help.learned)
   wireCloud();                       // the user's own cloud (cloud.open)
   wireTogether();                    // several people on one song (together.open)
   tips::install(*this);              // the Tips window (help.tips)
@@ -1410,6 +1412,7 @@ void AppCore::frameDone(const FrameTiming& t) {
   fFrame->frameDone(t, fUi.stats().dirtyShare);
   fB1->frame(t, fUi.stats().dirtyShare);
   if (!fB1->running()) feedback::troubleFrame(*this, t.cpuMs);
+  if (!fB1->running()) share::frame(*this);
   if (fVersionDue >= 0 && fUi.now() >= fVersionDue) versionTick();
 }
 

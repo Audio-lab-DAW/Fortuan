@@ -67,6 +67,7 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 - [together.md](together.md): one song, several people, in a folder they share (all 3 parts are built; Save for Live waits for a check in Live).
 - [feedback.md](feedback.md): the Feedback window beside ?, what it sends and when.
 - [crash-reports.md](crash-reports.md): what is kept while the app runs, what a crash report holds and who reads it.
+- [sharing.md](sharing.md): what Fortuan learns from playing and how a person shares it.
 - [tips.md](tips.md): the Tips window, which plays every shortcut on a small real Fortuan. A new gesture or shortcut gets a tip there.
 - [energy-saver.md](energy-saver.md): Energy saver: what it switches, and the class every feature that costs energy asks.
 - [ableton-link.md](ableton-link.md): Ableton Link: tempo, beat, start and stop together with other apps on the network.

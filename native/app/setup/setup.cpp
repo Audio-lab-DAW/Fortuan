@@ -513,6 +513,12 @@ void Setup::buildLast() {
   Block* b = fScroll->content()->add<Block>(this, "");
   b->gap(0);
   for (auto& s : steps()) for (auto& id : s.items) if (const Item& i = item(id); counts(fApp, i)) b->add<Answer>(fApp, i);
+  // sharing what is learned (share/learned.h): a tick that starts empty, on the last card so that it is no step of its own
+  View* r = fScroll->content()->add<View>();
+  r->row().alignItems(1).gap(7);
+  r->add<Toggle>(fApp.frame().prefs.text("share.how") == "always", [this](bool on) { fApp.frame().prefs.set("share.how", Json(std::string(on ? "always" : "ask"))); });
+  r->add<Label>("Share what Fortuan learns", 2, Label::Ink)->oneLine();
+  fScroll->content()->add<Label>("How you play: timing and touch. Never your music or name", 1, Label::Lab)->lines(2);
 }
 
 void Setup::build() {

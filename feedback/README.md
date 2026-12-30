@@ -14,6 +14,8 @@ Put it online: `npx wrangler login`, `npm run deploy`, then once `npx wrangler s
 
 A search of the app's ? menu that found no tutorial arrives as an answer with `src` = `search` (the words and the version only); `npm run pull` counts them in `data/searches.json`.
 
+The app also shares what it learned from playing, when a person says yes (`/api/lessons`: counts only, no name, id or address, only the day). `node tools/lessons.mjs` adds it all up into `data/lessons.json`. See docs/native-ui/sharing.md.
+
 `desk/` and `tools/learn.mjs` group many answers into the main points (`npm run pull`); how that goes is in LEARN.md. `node tools/crashes.mjs pull` and `pictures` fetch crash reports and pictures. All of it lands in `data/`, which never goes into the repository. Tests: `npm test`.
 
 The font is Schibsted Grotesk (SIL Open Font License 1.1).

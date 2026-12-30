@@ -42,6 +42,8 @@ class Hub {
   void noteOff(const std::string& track, int p, double age = 0);
   // task RECB: every note also goes here with the song beat it was heard at (NaN = stopped) and the loop's pass (Record)
   std::function<void(const std::string& track, int p, float v, bool on, double beat, int pass)> onNote;
+  // what is learned from playing (share/learned.h) hears every note too
+  std::function<void(const std::string& track, int p, float v, bool on, double beat)> heard;
   void control(const std::string& track, const std::string& label, int cc, double value);
   double now() const { return clock ? clock() : 0; }
   PlayedChord played;                     // for "Use what I just played"
