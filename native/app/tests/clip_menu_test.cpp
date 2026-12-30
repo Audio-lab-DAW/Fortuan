@@ -302,7 +302,7 @@ void testMenus(Rig& R) {
   R.A->select({"c1"}, false);
   R.menu("c1");
   sameList(labels(R.app->ui().layers().back()), {"Loop · audio clip", "[Rename]", "[Duplicate]", "[Split]", "[Mute]", "[Delete]", "Lock", "Rotate what is in it", "Chords from this clip → chord lane", "Duplicate as linked copy",
-    "Warp", "Warp markers and quantize", "Groove", "Make tempo follow this clip…", "Line up with lead…", "Double vocal…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce", "Bounce with options…", "Pitch on clip", "Normalize", "Reverse",
+    "Warp", "Warp markers and quantize", "Groove", "Make tempo follow this clip…", "Lead song tempo", "Line up with lead…", "Double vocal…", "Split into stems…", "Convert to MIDI…", "Slice…", "Find similar samples", "Edit audio", "Consolidate", "Bounce", "Bounce with options…", "Pitch on clip", "Normalize", "Reverse",
     "Remove fades", "Short fades at edges", "Crossfade with next clip", "Crossfade (linear)", "Join with next clip", "Reset clip gain", "Copy", "Cut", "Paste at playhead", "Stash", "Automation editor…", "Lock automation to song", "Show envelope"},
     "the audio clip's menu has every old entry in the old order");
   R.shot("menu_audio");

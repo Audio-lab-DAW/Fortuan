@@ -36,7 +36,7 @@ SkColor stretchTint(double rate) {
   const double a = std::log2(std::max(1e-3, rate));
   if (std::fabs(a) < .02) return 0;
   const float t = (float)std::min(1.0, std::fabs(a));
-  const SkColor c = a > 0 ? mix(0xffff5a46, 0xffffd24a, t) : mix(0xffa868ff, 0xff4aa8ff, t);
+  const SkColor c = a > 0 ? mix(0xffff5a46, 0xffffd24a, t) : mix(0xffa868ff, 0xff4aa8ff, t);  // colour: tells slow from fast, the same in every theme
   return SkColorSetA(c, (U8CPU)(255 * std::min(1.f, .4f + t)));
 }
 

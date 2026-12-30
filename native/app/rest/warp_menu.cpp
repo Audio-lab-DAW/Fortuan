@@ -172,9 +172,9 @@ void leadTempo(AppCore& app, const std::string& id) {
   song::Song* S = songOf(app);
   if (!S || !clipOf(S, id)) return;
   const bool on = S->tempoLeader() != id;
-  if (!S->setTempoLeader(on ? id : "")) { app.ui().notify("This clip can't lead the tempo", 1); return; }
+  if (!S->setTempoLeader(on ? id : "")) { app.ui().notify("This clip can't lead tempo", 1); return; }
   app.arrangement()->edited(true);
-  app.ui().notify(on ? "The song tempo follows this clip now. Move its markers and the tempo goes along" : "The song has its own tempo again", 0);
+  app.ui().notify(on ? "The song tempo follows this clip now. Move its markers and the tempo goes along" : "Song has its own tempo again", 0);
 }
 
 std::vector<MenuItem> markerItems(AppCore& app, const std::string& id, double s) {

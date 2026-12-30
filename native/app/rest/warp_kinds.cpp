@@ -16,6 +16,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/utils/SkParsePath.h"
 #include "rest/analysis.h"
+#include "rest/clip_modes.h"
 #include "rest/rest_util.h"
 
 namespace fn::rest {
@@ -154,12 +155,20 @@ class KindsCard : public Box {
     View* r = add<View>();
     r->row().gap(6).alignItems(1);
     fWarp = r->add<Toggle>(c && c->warpOn, [this](bool on) { if (S() && S()->setWarp(fId, on, nullptr, false)) A()->edited(); build(); });
-    fWarp->tip = "Warp: the clip follows the song's tempo";
+    fWarp->tip = "Warp: clip follows song's tempo";
     r->add<Label>("Warp", 1);
     if (fPart) {
       r->add<View>()->width(10);
       fScope[0] = r->add<Button>(fPieces.size() > 1 ? "These Pieces" : "This Piece", [this] { fPart = true; build(); });
       fScope[1] = r->add<Button>("Whole Clip", [this] { fPart = false; build(); });
+    }
+    if (A()->tool != ArrangeScreen::Tool::Warp) {
+      r->add<View>()->grow(1);
+      r->add<Button>("Large warp view", [this] {
+        const std::string id = fId;
+        if (window()) window()->closeLayer(this);
+        if (ModeBar* M = clipModes()) M->open(ModeBar::Warp, id);
+      })->tip = "Move its markers, hits and pitch line";
     }
     View* row = nullptr;
     size_t n = 0;
@@ -230,7 +239,7 @@ class KindsCard : public Box {
     if (fWarp) fWarp->setOn(c->warpOn);
     for (Tile* t : fTiles) {
       t->on = k == t->kind.key;
-      const SkColor col = [&] { int a, b; return S()->findClip(fId, a, b) ? S()->tracks[(size_t)a].color : SkColor(0xff4cc9f0); }();
+      const SkColor col = [&] { int a, b; return S()->findClip(fId, a, b) ? S()->tracks[(size_t)a].color : SkColor(0xff4cc9f0); }();  // colour: only when its track is gone
       t->color = col;
       t->invalidate();
     }
@@ -239,7 +248,7 @@ class KindsCard : public Box {
     fShown = k;
     fSet->clearChildren();
     if (k == "beats" || k == "auto") {
-      choice("Gaps", {{"", "Repeat", "The end of each hit goes on"}, {"b", "Back and Forth", "It goes on backwards, then forwards"}, {"o", "Silence", "Nothing between hits"}},
+      choice("Gaps", {{"", "Repeat", "End of each hit goes on"}, {"b", "Back and Forth", "It goes on backwards, then forwards"}, {"o", "Silence", "Nothing between hits"}},
              [this] { return clip() ? clip()->warpHow.gap : std::string(); }, [](song::WarpHow& h, const std::string& v) { h.gap = v; }, "Gaps");
       slide("Ring", "How long each hit rings before it dies away", 0, 100, 100, [](const song::WarpHow& h) { return h.env; }, [](song::WarpHow& h, double v) { h.env = v; }, "%.0f%%");
     }
@@ -247,7 +256,7 @@ class KindsCard : public Box {
     if (k == "ton") slide("Grain", "Short follows fast playing, long keeps low notes clean", .25, 4, 1, [](const song::WarpHow& h) { return h.tones; }, [](song::WarpHow& h, double v) { h.tones = v; }, "\xC3\x97%.2f", true);
     if (k == "tex") {
       slide("Grain", "Size of the pieces the sound is made of", 10, 400, 60, [](const song::WarpHow& h) { return h.grain; }, [](song::WarpHow& h, double v) { h.grain = v; }, "%.0f ms", true);
-      slide("Scatter", "How far the grains are thrown about", 0, 1, .25, [](const song::WarpHow& h) { return h.flux; }, [](song::WarpHow& h, double v) { h.flux = v; }, "%.0f%%", false, 100);
+      slide("Scatter", "How far grains are thrown about", 0, 1, .25, [](const song::WarpHow& h) { return h.flux; }, [](song::WarpHow& h, double v) { h.flux = v; }, "%.0f%%", false, 100);
     }
     if (k != "off") slide("Tighten", "The sound between two hits dies away: drier, tighter", 0, 1, 0, [](const song::WarpHow& h) { return h.tight; }, [](song::WarpHow& h, double v) { h.tight = v; }, "%.0f%%", false, 100);
     relayout();

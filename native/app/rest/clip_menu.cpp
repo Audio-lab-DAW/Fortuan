@@ -864,12 +864,13 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     drop(own, "Warp");
     m.sub("Warp markers and quantize", warpMenu(ap, id));
     m.sub("Groove", Menu{grooveMenu(ap, id, sel)}).tip = kGrooveTip;
-    {
+    auto lead = [&] {
       MenuItem& l = m.add("Lead song tempo", [ap, id] { leadTempo(*ap, id); }, "The song tempo follows this clip's markers, from now on");
       l.onOff = true;
       l.checked = songOf(*ap)->tempoLeader() == id;
-    }
+    };
     m.add("Make tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats of a free recording and moves the song's bars onto them", "=clip.tempoFollow");
+    lead();
     m.add("Line up with lead…", [ap, id] { timing::openLineUp(*ap, id); }, "Moves this clip's words onto the lead's; the lead stays as it is", "=clip.lineUp");
     m.add("Double vocal…", [ap, id] { timing::openDouble(*ap, id); }, "Two doubles from this take, or its other takes lined up", "=clip.vocalDouble");
     m.sep();
