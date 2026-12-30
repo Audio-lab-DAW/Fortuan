@@ -68,7 +68,7 @@ pick VS5 in Design Lab, 30 Dec 2026). Narrow places keep a bar that fills, the n
 | Look | Means | Height |
 |---|---|---|
 | `Plain` (the default) | the track alone, its texts stand beside it (Settings rows, tool windows) | 18 |
-| `Named` | the standard slider of a device: the name in front, the track, the number behind it. Where the track would be shorter than 48 points: the bar with the number inside | 18 |
+| `Named` | the standard slider of a device: the name in front, the track, the number behind it. Where the track would be shorter than 30 points: the bar with the number inside | 18 |
 | `Under` | two ways from the middle: the number over a thin line that grows out of the middle mark | 18 |
 | `Blocks` | a choice: one well with a mark under each of `options`, the chosen one tinted (`drawChoiceCell`). Without options an amount in `steps` steps: the blocks fill up to the value, the number stands behind them | 18 |
 | `Text` | narrow places: the name inside the bar | 18 |
