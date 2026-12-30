@@ -1613,6 +1613,48 @@ int main(int argc, char** argv) {
         check(onPage == 2 && lp->dial(pages[0].s[0]), "remotes: the first page holds the dials, then the sliders (" + std::to_string(onPage) + ")");
         r.root->removeChild(lp);
       }
+      // Easy: every device with tabs has a second face with its main dials, large; the picture and the rest are away
+      {
+        std::map<std::string, int> kept;
+        auto oldShown = host.shownView;
+        auto oldKeep = host.setShownView;
+        host.shownView = [&](const std::string& id) { return kept.count(id) ? kept[id] : 0; };
+        host.setShownView = [&](const std::string& id, int bits) { kept[id] = bits; };
+        std::string bad;
+        int n = 0;
+        for (const auto* list : {&cat.effects(), &cat.instruments()})
+          for (const DeviceDef& d : *list) {
+            if (d.tabs.size() < 2 || !d.designed) continue;
+            ++n;
+            const std::string id = "easy-" + d.type + (d.inst ? "i" : "f");
+            auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, id), &host);
+            r.settle();
+            const float full = p->bounds().width();
+            p->showEasy(true);
+            r.settle();
+            const auto& ds = p->easyDialsShown();
+            bool ok = p->easy() && p->easyView() && !p->easyView()->hidden() && p->picture()->hidden() && ds.size() >= 2 && ds.size() <= 4 && p->bounds().width() < full;
+            for (auto& [k, dial] : ds) {
+              const float to = dial->value() > .5f ? .2f : .8f;
+              dial->setValue(to, true);
+              const double now = p->state().get(d, k);
+              ok = ok && std::fabs(d.param(k)->toNorm(now) - to) < .2 && std::fabs(now - DeviceState::fresh(d, "q").get(d, k)) > 1e-9;
+            }
+            ok = ok && (kept[id] & 16);
+            if (!ok) bad += " " + d.type + (d.inst ? "(i)" : "(f)");
+            if (d.type == "venom" || d.type == "bhole") r.png(out + "/devices/easy-" + d.type + ".png", SkIRect::MakeXYWH(0, 0, 900, 240));
+            auto* again = r.root->add<DevicePanel>(d, p->state(), &host);
+            if (!again->easy()) bad += " " + d.type + "(forgotten)";
+            r.root->removeChild(again);
+            p->showEasy(false);
+            r.settle();
+            if (p->easy() || p->picture()->hidden() || std::fabs(p->bounds().width() - full) > 1) bad += " " + d.type + "(back)";
+            r.root->removeChild(p);
+          }
+        check(n > 40 && bad.empty(), "Easy: " + std::to_string(n) + " devices have their main dials alone, and come back as they were:" + bad);
+        host.shownView = oldShown;
+        host.setShownView = oldKeep;
+      }
       host.touch = oldTouch;
       host.knobMenu = oldMenu;
       host.remotesView = nullptr;

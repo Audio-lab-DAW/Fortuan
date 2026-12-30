@@ -427,6 +427,11 @@ class DevicePanel : public ui::View {
   int remotePage() const { return fRcPage; }
   void setRemotePage(int i);
   std::vector<RemotePage> remotes() const { return fS.rc.empty() ? fRcFirst : fS.rc; }
+  // Easy (easy_view.h): the device's three or four main dials and its presets, large, in place of all the rest
+  void showEasy(bool on);
+  bool easy() const { return fEasyOn; }
+  View* easyView() const { return fEasy; }  // null: a small device
+  const std::vector<std::pair<std::string, ui::Dial*>>& easyDialsShown() const { return fEasyDials; }
   ui::Dial* remoteDial(int slot) const;  // null = a free one
   void mapRemote(int slot);              // the next dial clicked in this device goes there; the same slot again or -1 = stop
   int mappingRemote() const { return fRcMap; }
@@ -625,6 +630,13 @@ class DevicePanel : public ui::View {
   // Remote Controls
   class RemoteMap;
   void buildRemotes();
+  ui::Dial* standIn(ui::DialRow* r, const std::string& key, const ParamDef* q, float size);
+  void buildEasy();
+  void syncEasy();
+  View* fEasy = nullptr;
+  ui::Label* fEasyPreset = nullptr;
+  std::vector<std::pair<std::string, ui::Dial*>> fEasyDials;
+  bool fEasyOn = false;
   void remotesLater() { fRcDirty = true; wakeAt(now()); }
   void syncRemotes();
   void editRemotes(const std::function<void(std::vector<RemotePage>&)>& f);
