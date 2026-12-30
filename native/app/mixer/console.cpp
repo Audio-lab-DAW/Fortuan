@@ -941,7 +941,7 @@ void MixerStrip::paintConsoleOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(r, fillP(0xe60b0c10));
     drawTxt(c, x, n, r.centerX(), r.bottom() - 2.7f, 9, 0xffff4b6a, 99, true, true, true);
   }
-  if (fFlashT > 0) c->drawRRect(SkRRect::MakeRectXY(edgeBox(), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(calmFlash ? 0x80ff3b3b : 0xffff3b3b, 2));  // it clipped
+  paintClip(c);
   if ((fOnGrip || fDrag == Grip) && !gripRect().isEmpty()) c->drawRect(SkRect::MakeLTRB(fW - kIn, 0, fW, fH), fillP(withAlpha(th.accent, fDrag == Grip ? 1.f : 0.7f)));  // the edge that sets the width: beside the controls
 }
 

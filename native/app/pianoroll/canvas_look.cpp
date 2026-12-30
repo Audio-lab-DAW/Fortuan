@@ -341,8 +341,8 @@ void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb, Lit& lit) {
     const SkColor face = down ? th.accent : blk ? K.black : K.white;
     m.quad(0, PW, t, b - line, face, face, face, face);
     if (keyed && in) { const SkColor k = root ? amber : K.lamp; m.quad(KEYW - 4, KEYW - 1, t + 1, std::max(t + 1.5f, b - 1), k, k, k, k); }
-    // the white keys and the key's own rows say their names; rows too low for that leave it to the root (the C without a key)
-    if ((rowH >= 8.5f && (!blk || (keyed && in))) || (rowH >= 3 && (keyed ? root : p % 12 == 0))) {
+    // every key says its name (Ilja's pick KN2, 30 Dec 2026); rows too low for that leave it to the root (the C without a key)
+    if (rowH >= 8.5f || (rowH >= 3 && (keyed ? root : p % 12 == 0))) {
       const float fs = std::clamp(rowH - 1.5f, 8.f, 10.f);
       const std::string nm = pr::noteName(p);
       say(c, x, nm, KEYW - 8 - widthOf(x, nm, fs, 500), y + rowH / 2 + fs * 0.36f, fs, 500, root ? amber : withAlpha(p % 12 == 0 ? K.c : K.name, in ? 1 : 0.55f));

@@ -298,6 +298,7 @@ class FileServices {
   double fLoopA = 0, fLoopB = 0;
   double fDrawnTo = 0;
   bool fOutbOpen = false;
+  std::vector<std::pair<double, float>> fTakeLevels;  // beat and input level of the running pass, for the wave in the red clip
   std::string fMonSent;                           // the monitor list the engine has
 };
 
