@@ -21,6 +21,7 @@ struct AudioAsk {
   int track = 0;
   std::string file, name;
   double start = 0, len = 4, off = 0, fi = 0, fo = 0, gainDb = 0;
+  al::FadeS fiS, foS;  // the shapes of the fades
   bool mute = false, warped = false;
   std::string mode;
   std::vector<FWarp> warp;

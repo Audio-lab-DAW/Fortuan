@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "song/plug_place.h"
+#include "../../dsp/al_fade.h"
 #include "../../dsp/al_peaks.h"
 #include "include/core/SkColor.h"
 #include "pf421.h"
@@ -86,8 +87,8 @@ struct Clip {
   double start = 0, len = 4, off = 0, dur = 0, gain = 0;
   double fi = 0, fo = 0;       // fade in / out, beats (audio clips)
   int ef = 0;                  // short fades where it cuts into its recording (c.ef): 1, and 2 = at the recording's own ends too
-  double fic = 0, foc = 0;     // fade curves (-1..1, exponent 4^-v) and S shapes (task NGP clipfx: played by the engine)
-  bool fis = false, fos = false;
+  double fic = 0, foc = 0;     // fade curves (-1..1, exponent 4^-v) and shapes, dsp/al_fade.h (task NGP clipfx: played by the engine)
+  al::FadeS fis, fos;
   std::string rg;              // repeat chain id (corner-notch / Logic-edge repeats: one clip made of repeats)
   double rgL = 0;              // the chain's repeat length
   int chain = -1, repI = 0, repN = 0;  // repeats of one rg that touch end to start: which chain of the song (-1 = none), the place in it, how many

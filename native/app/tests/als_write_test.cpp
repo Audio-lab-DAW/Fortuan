@@ -290,7 +290,12 @@ bool sameClip(const FClip& a, const FClip& b, std::string& why) {
     return true;
   }
   if (fs::path(a.file).lexically_normal() != fs::path(b.file).lexically_normal()) return no("file");
-  if (a.warped != b.warped || !nearly(a.gain, b.gain, 1e-5) || !nearly(a.pitch, b.pitch, 1e-3) || !nearly(a.fi, b.fi, 1e-5) || !nearly(a.fo, b.fo, 1e-5)) return no("gain, pitch, fades");
+  // our reader reads a set as Live plays it: 4 ms at an open end, and a transposed recording that is not warped as Re-Pitch
+  const bool tape = !a.warped && std::fabs(a.pitch) > 0.005 && b.warped && b.warpMode == "pitch";
+  auto edge = [](double was, double is) { return nearly(was, is, 1e-5) || (was == 0 && is > 0 && is <= 0.0101); };
+  if (!nearly(a.gain, b.gain, 1e-5) || !edge(a.fi, b.fi) || !edge(a.fo, b.fo)) return no("gain, fades");
+  if (tape) return true;
+  if (a.warped != b.warped || !nearly(a.pitch, b.pitch, 1e-3)) return no("warp, pitch");
   if (a.warped) {
     if (a.warpMode != b.warpMode || b.warp.size() < a.warp.size()) return no("warp");
     for (size_t i = 0; i < a.warp.size(); ++i) if (!nearly(a.warp[i].sec, b.warp[i].sec) || !nearly(a.warp[i].beat, b.warp[i].beat)) return no("a marker");
