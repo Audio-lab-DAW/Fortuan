@@ -85,6 +85,19 @@ AiServices::AiServices(ui::Window& w, frame::AppFrame& f, SongBridge b, std::uni
   std::ifstream in(fs::u8path(dir + "/samples.json"));
   if (in) samples.load(frame::Json::parse(std::string((std::istreambuf_iterator<char>(in)), {})));
   registerCommands();
+  plan = std::make_unique<PlanChat>(dir + "/claude", [this, h = &w.host()](std::function<void()> ui) {
+    jobs.post(std::move(ui));
+    h->wakeFromThread();
+  });
+  plan->program = claudeCodeProgram();
+  plan->app = ownProgram();
+  assistant.planAsk = [this](const std::string& text, const std::string& system) {
+    connectClaude();
+    plan->ask(text, system, assistant.settings.model,
+              [this](const std::string& t) { assistant.planSays(t); }, [this](const std::string& e) { assistant.planEnded(e); });
+  };
+  assistant.planStop = [this] { plan->stop(); };
+  assistant.planForget = [this] { plan->forget(); };
   if (f.prefs.flag("claude.connected")) connectClaude();
 }
 
@@ -140,16 +153,43 @@ void AiServices::addToClaudeCode(std::function<void(std::string)> said) {
   });
 }
 
+void AiServices::chatOnPlan(std::function<void(std::string)> said) {
+  if (plan->program.empty()) plan->program = claudeCodeProgram();  // installed since the app started
+  if (plan->program.empty()) {
+    win.host().openUrl("https://code.claude.com/docs/en/setup");
+    said("Install Claude Code first, then press again.");
+    return;
+  }
+  said("Sign in opens in your browser, if needed\xE2\x80\xA6");
+  plan->signIn([this, said](bool in) {
+    if (!in) { said("Not signed in. Press to try again."); return; }
+    assistant.settings.provider = "claude-plan";
+    assistant.settings.model = "";
+    frame.prefs.set("assistant.provider", Json("claude-plan"));
+    frame.prefs.set("assistant.model", Json(""));
+    connectClaude();
+    said("Signed in.");
+    openAssistant();
+  });
+}
+
 void AiServices::disconnectClaude() {
+  plan->stop();
+  if (assistant.settings.provider == "claude-plan") {
+    assistant.stop();
+    assistant.settings.provider = "claude";
+    frame.prefs.set("assistant.provider", Json("claude"));
+  }
   frame.prefs.set("claude.connected", Json(false));
   claude.reset();
   std::error_code ec;
-  for (const char* f : {"/claude/tools.json", "/claude/program.txt", "/claude/Fortuan.mcpb"}) fs::remove(fs::u8path(dir + f), ec);
+  for (const char* f : {"/claude/tools.json", "/claude/program.txt", "/claude/Fortuan.mcpb", "/claude/chat-mcp.json", "/claude/chat-errors.txt"}) fs::remove(fs::u8path(dir + f), ec);
   const std::string cli = claudeCodeProgram();
   if (!cli.empty()) work([cli](Jobs::Cancel c) -> std::function<void()> { Child::run(claudeCodeRemove(cli), c); return [] {}; });
 }
 
 AiServices::~AiServices() {
+  plan.reset();
   claude.reset();  // first: no call of Claude's may come into an app that is going
   if (http) http->stop = true;
   jobs.cancelAll();

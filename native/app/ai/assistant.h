@@ -90,6 +90,13 @@ class Assistant {
   bool external(const std::string& tool, const Json& input, std::function<void(std::string)> done);
   // Sends a message. Without a key (or with a skill that answers locally) the answer comes at once.
   void send(const std::string& text);
+  // The AI "Claude (your plan)" is not called from here: the app hands the question to the user's own Claude Code
+  // (ai/plan_chat.h), whose tools come back through external(). text + what it says, then the end ("" = fine).
+  std::function<void(const std::string& text, const std::string& system)> planAsk;
+  std::function<void()> planStop;    // the user pressed Stop
+  std::function<void()> planForget;  // the conversation was cleared
+  void planSays(const std::string& text);
+  void planEnded(const std::string& err);
   bool busy() const { return fBusy; }
   void stop();                               // also ends an answer that is still listening
   void clear();
@@ -130,6 +137,7 @@ class Assistant {
   void toolDone(const std::string& out);
   bool closeTools();                         // the calls' answers go into the conversation; false = they go outside, done
   std::function<void(std::string)> fOutside;  // a call from outside is running
+  bool fPlan = false;                        // the user's own Claude is answering
   void localDone(const std::string& text);
   void dropWait();
   void loadUsage();

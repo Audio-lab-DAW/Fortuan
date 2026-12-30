@@ -31,12 +31,21 @@ The API key assistant stays ("Use API key instead").
 [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance): a third-party app may not offer a Claude.ai login or
 send requests with a user's plan credentials. This design does neither: Claude is the program that asks, Fortuan only answers.
 
-**Chat inside Fortuan (marked Soon).** Allowed by the same page only as: the user's own, unmodified Claude Code, signed in
-through Anthropic's own screens, its sign-in ways left as they are, Fortuan never touching a token, no resold usage, and the
-maker of the product agreeing to Anthropic's Commercial Terms. Claude Code's name is not used in a product or feature name.
+## Chat inside Fortuan
+
+Help > Connect Claude… > **Chat here**. Each question runs the user's own, unmodified Claude Code (`claude -p`, `ai/plan_chat.*`)
+with no built-in tools and only Fortuan's song tools, so this chat can touch the open song and nothing else. Signing in is Claude
+Code's own (`claude auth login`, Anthropic's page in the browser); its sign-in ways are left as they are, Fortuan never touches a
+token, and usage is the user's own. Claude Code's name is not used in a product or feature name. One answer is one undo step.
+
+Anthropic requires the maker of a product that runs Claude Code to agree to the
+[Commercial Terms](https://www.anthropic.com/legal/commercial-terms). **Ilja agreed on 30 Dec 2026** (decision card, "I agree").
+
+Clicks: **Chat here** (1), then Anthropic's page in the browser the first time. Without Claude Code the button opens its install page.
 
 ## Not tried yet
 
 - The install on a real Mac or Windows computer with Claude's desktop app.
 - The Microsoft Store build (its settings folder may not be where a program outside the package looks).
+- Chat here on a real Mac or Windows computer (sign-in included).
 - Claude's desktop app has no Linux version in its extension list: on Linux only Claude Code.

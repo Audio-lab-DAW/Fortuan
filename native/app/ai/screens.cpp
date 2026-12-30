@@ -24,7 +24,6 @@
 #include "include/core/SkSurface.h"
 #include "include/effects/SkGradientShader.h"
 #include "core/ui/anim.h"
-#include "core/ui/soon.h"
 #include "core/ui/label_text.h"
 #include "core/ui/live_sign.h"
 #include "core/ui/win_tab.h"
@@ -316,7 +315,11 @@ class ConnectView : public Panel {
         fAi.addToClaudeCode([this, alive = life()](std::string s) { if (!alive.expired()) say(s); });
         fOff->setHidden(false);
       });
-    add<ui::SoonRow>("Chat here with Claude", "Your plan, in this window");
+    add<Button>("Chat here", [this] {
+      say("");
+      fAi.chatOnPlan([this, alive = life()](std::string s) { if (!alive.expired()) say(s); });
+    });
+    add<Label>("Sign in once. Counts against your plan.", 1, Label::Mut);
     fSaid = add<Label>("", 1, Label::Lab);
     View* r = add<View>();
     r->row().gap(6);

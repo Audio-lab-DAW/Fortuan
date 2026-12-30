@@ -981,6 +981,27 @@ void connectTest(const std::string& dir, const std::string& out) {
   r.settle();
   check(ai->connectView && r.find(ai->connectView, "Add to Claude"), "connect: the window offers Add to Claude");
   r.shot("connect-claude");
+  // chat here: a stand-in for Claude Code, the lines it prints, one answer in the chat
+  {
+    const PlanLine a = planLine(R"({"type":"assistant","session_id":"s1","message":{"content":[{"type":"text","text":"Hello"},{"type":"tool_use","name":"x"}]}})");
+    check(a.session == "s1" && a.texts.size() == 1 && a.texts[0] == "Hello" && !a.done, "chat: what Claude says");
+    const PlanLine e = planLine(R"({"type":"result","subtype":"success","is_error":true,"result":"Please run /login"})");
+    check(e.done && e.error == "Please run /login", "chat: an error is said");
+    check(planSignedIn(R"({"loggedIn": true})") && !planSignedIn("{}"), "chat: signed in or not");
+    const auto args = planArgs("claude", "c.json", "sys", "s1", "");
+    check(std::find(args.begin(), args.end(), "--strict-mcp-config") != args.end() && args.back() == "s1", "chat: only Fortuan's tools, same conversation");
+#ifndef _WIN32
+    const std::string fake = fs::absolute(out + "/claude").string();
+    std::ofstream(fake) << "#!/bin/sh\ncat > /dev/null\necho '{\"type\":\"assistant\",\"session_id\":\"s2\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"On it\"}]}}'\necho '{\"type\":\"result\",\"subtype\":\"success\"}'\n";
+    fs::permissions(fake, fs::perms::owner_all);
+    ai->plan->program = fake;
+    ai->assistant.settings.provider = "claude-plan";
+    ai->assistant.send("Tell me about this song, please, in one line");
+    for (int i = 0; i < 1000 && ai->assistant.busy(); ++i) { ai->jobs.pump(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+    const auto& m = ai->assistant.messages();
+    check(!ai->assistant.busy() && !m.empty() && m.back().text == "On it", "chat: the answer stands in the chat");
+#endif
+  }
   ai->disconnectClaude();
   check(!ai->claude && !fs::exists(folder + "/link.json"), "connect: disconnect closes the line");
 }
