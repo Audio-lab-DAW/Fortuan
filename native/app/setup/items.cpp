@@ -168,12 +168,10 @@ bool holds(const frame::Prefs& p, const Option& o) {
 
 const std::vector<Step>& steps() {
   static const std::vector<Step> v = {
-      {"from", "Coming from", "Which program do you know?", "you", {"keys"}, {}},
-      {"look", "Look", "How should it look?", "you", {"theme", "zoom"}, {"look"}},
+      {"you", "You", "Which program, and which look?", "you", {"keys", "theme", "zoom"}, {"look"}},
       {"tracks", "Tracks", "What do you want on a track?", "song", {"hdr", "density", "layout"}, {"layout", "tracks", "clips"}},
-      {"tools", "Tools", "How do you pick a tool?", "song", {"picker", "trigger"}, {"mouse"}},
-      {"notes", "Notes", "Where do notes open?", "song", {"noteplace"}, {"notes", "play"}},
-      {"sound", "Sound", "Where should sound go?", "sound", {"output", "input"}, {"rec", "sound", "files"}}};
+      {"tools", "Tools and notes", "Tools and notes", "song", {"picker", "trigger", "noteplace"}, {"mouse", "notes", "play"}},
+      {"sound", "Sound", "Is your sound right?", "sound", {"output", "input"}, {"rec", "sound", "files"}}};
   return v;
 }
 const std::vector<Group>& groups() {
