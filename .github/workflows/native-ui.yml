@@ -1183,10 +1183,12 @@ jobs:
           gh release create "$T" dist/fortuan-native-manifest.json $(ls dist/Fortuan-Native-linux-x64.* 2>/dev/null) --latest --title "$N" --notes "$B" --target "$GITHUB_SHA"
           # the builds this one replaces move into the one release "Older versions", for Revert to older version in the app
           python3 src/tools/native-app/keep_older.py --repo "$GH_REPO" --link-repo "$LINK_REPO" --new "$T" || echo "::warning title=Older versions::not updated this time"
-          # Ilja 21 Dec: the old app's releases are deleted, so the page shows one app. Only those, by their tags (native-app-*
-          # and v<number>): every other release holds something the app or a tool downloads
-          for t in $(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -x -e 'native-app-.*' -e 'v[0-9].*' || true); do
-            gh release delete "$t" --yes --cleanup-tag || true
+          # Ilja 21 Dec: every other old release is deleted (Electron/web app native-app-*, v*, lab tests), so the page shows one app;
+          # the cortex-* model releases stay (the app downloads models from them)
+          for round in 1 2 3 4 5 6 7 8 9 10; do
+            tags=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -v -x -e "$T" -e 'cortex-.*' -e older-versions -e crash-symbols -e singer-models -e app-pictures -e 'fortuan-[0-9.]*-build[0-9]*' || true)
+            [ -z "$tags" ] && break
+            for t in $tags; do gh release delete "$t" --yes --cleanup-tag || true; done
           done
           echo "Published: https://github.com/$GH_REPO/releases/tag/$T" >> "$GITHUB_STEP_SUMMARY"
           # the installers, short names and the page's text (downloads.yml); a failure there leaves the release as it is
