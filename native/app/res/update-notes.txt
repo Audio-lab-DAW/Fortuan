@@ -1,4 +1,5 @@
 v1.872 [new Help] Record what I do. Settings > Developer keeps a small log on your computer, to find what went wrong. Off until you switch it on.
+v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.
 v1.871 [new Look] Blue start picture. The wave draws itself inside the logo, between two real sentences in hieroglyphs.
 v1.871 [new Help] Fortuan asks before it reports. After sound gaps or slow pictures: Send, Show or Never. Fixed crashes you reported are announced.

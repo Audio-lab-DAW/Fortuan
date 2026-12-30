@@ -23,6 +23,7 @@
 #include "seam.h"
 #include "stand_in.h"
 #include "../../dsp/al_mix.h"
+#include "../../dsp/al_fade.h"
 #include "../core/graph.h"
 #include "../core/chance.h"
 #include "../core/eqs_spec.h"   // task RST-A: a track's live spectrum
@@ -77,13 +78,12 @@ struct AClip { long at = 0, off = 0, len = 0; float gain = 1; std::shared_ptr<co
     std::string id;    // task ARA: the clip's id in the song ("id" in the scene), for ARA selection and notes; may be empty
     std::shared_ptr<ClipEnv> env;   // task NB 1.25: the clip's envelopes (mix/clip_env.h), null when none drawn
     long fi = 0, fo = 0; float ki = 1, ko = 1;   // task NB, clip fades: lengths in frames, curve exponents (the page's fadeK)
-    bool si = false, so = false;   // task CDS: S-shaped fade in / out (raised cosine, then the curve exponent; the page's cdsF)
-    static float sShape(float x) { return 0.5f - 0.5f * std::cos(3.14159265358979f * x); }
+    al::FadeS si, so;   // task CDS: the shape of the fade in / out (dsp/al_fade.h, then the curve exponent; the page's cdsF)
     // the clip's level at frame r from its start: the fade in and the fade out, the lower one wins (as the web engine)
     float level(long r) const {
         float g = 1.f;
-        if (fi > 0 && r < fi) { float x = (float)r / (float)fi; if (si) x = sShape(x); g = ki == 1.f ? x : std::pow(x, ki); }
-        if (fo > 0 && r > len - fo) { float x = std::max(0.f, (float)(len - r) / (float)fo); if (so) x = sShape(x); const float h = ko == 1.f ? x : std::pow(x, ko); if (h < g) g = h; }
+        if (fi > 0 && r < fi) { float x = (float)r / (float)fi; if (si) x = si.at(x); g = ki == 1.f ? x : std::pow(x, ki); }
+        if (fo > 0 && r > len - fo) { float x = std::max(0.f, (float)(len - r) / (float)fo); if (so) x = so.at(x); const float h = ko == 1.f ? x : std::pow(x, ko); if (h < g) g = h; }
         return g * gain;
     }
 };
@@ -1261,6 +1261,7 @@ struct BusGraph {
         return false;   // every node's output (a pan) is stereo
     }
 
+    PanLaw law;                              // how a pan turns the sound (al_mix.h): this app's own, or the one of the program the song came from
     // scratch for one quantum, sized in prepare() so the live engine never allocates on the device's thread
     std::vector<float> wL, wR, wtL, wtR, wvL, wvR, wsL, wsR;
     bool fresh = true;                       // the first quantum since prepare(): pans are set, not glided
@@ -1425,6 +1426,11 @@ struct BusGraph {
         else if (split) {
             const SplitGains g = splitGains(nd.panL, nd.panR, pan, mono);
             panSplit(first ? g : splitGains(nd.panLNow, nd.panRNow, nd.panNow, mono), g, vL, vR, mono, nd.oL.data(), nd.oR.data(), (size_t)Q);
+        }
+        else if (law.kind != PanLaw::Own) {
+            const float l = (float)law.at(-pan, mono), r = (float)law.at(pan, mono); const float* vr = mono ? vL : vR;
+            if (nd.panNow == pan || first) { gainFixed(l, vL, nd.oL.data(), Q); gainFixed(r, vr, nd.oR.data(), Q); }
+            else { gainGlide((float)law.at(-nd.panNow, mono), l, vL, nd.oL.data(), Q); gainGlide((float)law.at(nd.panNow, mono), r, vr, nd.oR.data(), Q); }
         }
         else if (nd.panNow == pan || first) panFixed(pan, vL, vR, mono, nd.oL.data(), nd.oR.data(), Q, first);   // pan.value set at the start: the first quantum is sample-accurate
         else {                           // a live pan change: the old and the new pan crossfaded over the quantum, no step

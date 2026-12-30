@@ -906,7 +906,7 @@ void testUpdater(const std::string& out) {
         for (auto& k : v->children()) walk(k.get());
       };
       View* row = nullptr;  // the big changes stand above the columns, so scroll until a line of a column is in the middle
-      for (int i = 0; i < 12 && !row; ++i) {
+      for (int i = 0; i < 60 && !row; ++i) {
         q.app->scroll({(float)q.centre(w).x(), (float)q.centre(w).y() + 60, 0, i ? -100.f : -300.f, true});
         q.settle(0.5);
         rows.clear();

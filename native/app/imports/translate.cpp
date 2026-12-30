@@ -10,6 +10,7 @@
 #include "devices/catalog.h"
 #include "devices/song_link.h"
 #include "edits.h"
+#include "imports/plug_state.h"
 
 namespace fn::imports {
 namespace {
@@ -106,6 +107,30 @@ void eq8(const FDevice& d, Ctx& c) {
   m.links = {link("GlobalGain", "out"), link("Scale", "gs", [](double v) { return v * 100; })};
   c.out.push_back(std::move(m));
   if (split && d.value("Mode") == 1) c.note("EQ Eight left / right mode: both sides get all bands");
+  c.say(Grade::Close, d);
+}
+
+// ReaEQ -> Pro EQ: the bands with their kind, place, gain and width (octaves there, Q here)
+void reaEq(const FDevice& d, Ctx& c) {
+  Dev e("eq", false);
+  if (!e) return c.say(Grade::Left, d);
+  e.s.bands.clear();
+  for (int i = 0, n = (int)d.value("Bands"); i < n; ++i) {
+    const std::string p = "Bands." + std::to_string(i) + "/";
+    if (d.value(p + "On") == 0) continue;
+    const int type = (int)d.value(p + "Type", 8);
+    if (type == 5 || type == 7) { c.note("ReaEQ all pass and band pass bands not carried"); continue; }
+    dev::Band b;
+    b.t = type == 0 ? "lowshelf" : type == 1 ? "highshelf" : type == 3 ? "lowpass" : type == 4 ? "highpass" : type == 6 ? "notch" : "peaking";
+    b.sl = 12;
+    b.f = std::clamp(d.value(p + "Freq", 1000), 10.0, 22000.0);
+    b.g = b.t == "peaking" || b.t == "lowshelf" || b.t == "highshelf" ? dbOf(d.value(p + "Gain", 1)) : 0;
+    const double oct = std::clamp(d.value(p + "Bw", 2), 0.01, 4.0);
+    b.q = std::clamp(1 / (2 * std::sinh(std::log(2.0) / 2 * oct)), 0.1, 18.0);
+    e.s.bands.push_back(b);
+  }
+  e.num("out", dbOf(d.value("Out", 1)));
+  c.out.push_back(e.made(d));
   c.say(Grade::Close, d);
 }
 
@@ -532,12 +557,14 @@ bool isClap(const dev::DeviceDef& x) { return x.path.size() > 5 && lower(x.path.
 void plugin(const FDevice& d, Ctx& c) {
   const dev::DeviceDef *hit = nullptr, *twin = nullptr;
   const std::string hex = hexOnly(d.plugId), name = lower(d.name);
+  const uint32_t code = d.plugFormat == "vst2" ? vst2Code(d.plugId) : 0;
   for (const dev::DeviceDef* def : dev::Catalog::installed()) {
     const dev::DeviceDef& x = *def;
     const bool named = !name.empty() && lower(x.name) == name;
     const bool it = d.plugFormat == "vst3" ? !isAu(x) && !isClap(x) && hex.size() == 32 && hexOnly(x.uid) == hex
                   : d.plugFormat == "clap" ? isClap(x) && (d.plugId.empty() ? named : x.uid == d.plugId)
-                  : d.plugFormat == "au" ? isAu(x) && (named || (hex.size() == 24 && hexOnly(x.path.substr(3)) == hex)) : false;
+                  : d.plugFormat == "au" ? isAu(x) && (named || (hex.size() == 24 && hexOnly(x.path.substr(3)) == hex))
+                  : code ? !isAu(x) && !isClap(x) && vst3Follows(hexOnly(x.uid), code) : false;
     if (it && !hit) hit = &x;
     if (named && !twin && x.inst == d.instrument) twin = &x;
   }
@@ -566,9 +593,10 @@ void plugin(const FDevice& d, Ctx& c) {
   else if (isAu(*hit)) m.plugState = "ALAU" + d.plugState;
   else {  // the engine's own packing: "ALV3", the sound part, the window part, each with its length
     auto put = [&](uint32_t v) { for (int i = 0; i < 4; ++i) m.plugState.push_back((char)(v >> (8 * i))); };
+    const std::string sound = code ? vst2ForVst3(d.plugState) : d.plugState;
     m.plugState = "ALV3";
-    put((uint32_t)d.plugState.size());
-    m.plugState += d.plugState;
+    put((uint32_t)sound.size());
+    m.plugState += sound;
     put((uint32_t)d.plugControl.size());
     m.plugState += d.plugControl;
   }
@@ -577,6 +605,30 @@ void plugin(const FDevice& d, Ctx& c) {
   const bool asSaved = d.str("state") != "unread" && !(d.plugState.empty() && d.plugControl.empty());
   if (!other && !asSaved) c.note(d.name + " opens with its start settings");
   c.say(!other && asSaved ? Grade::Same : Grade::Close, d);
+}
+
+void chainInto(const std::vector<FDevice>& chain, bool wantsInstrument, Ctx& c, int depth);
+
+// Bitwig: a plug-in has a place for devices behind it
+void bitwigPlugin(const FDevice& d, Ctx& c) {
+  plugin(d, c);
+  if (d.on) for (auto& ch : d.chains) if (!ch.mute) chainInto(ch.devices, false, c, 1);
+}
+
+// Tool -> Utility. Its Gain counts in dB, its Volume dial is the cube root of a gain
+void bitwigTool(const FDevice& d, Ctx& c) {
+  Dev e("util", false);
+  if (!e) return c.say(Grade::Left, d);
+  const double v = std::max(0.0, d.value("VOLUME", 1));
+  e.num("gain", d.value("AMPLITUDE") + dbOf(v * v * v));
+  e.num("pan", d.value("PAN"));
+  e.num("width", d.value("WIDTH", 1) * 100);
+  e.box("phl", d.value("INVERT_LEFT") != 0);
+  e.box("phr", d.value("INVERT_RIGHT") != 0);
+  c.out.push_back(e.made(d));
+  const bool plain = d.value("PAN_SWAP") == 0;
+  if (!plain) c.note("Tool with left and right swapped: not carried");
+  c.say(plain ? Grade::Same : Grade::Close, d);
 }
 
 const std::unordered_map<std::string, Rule>& rules() {
@@ -601,6 +653,9 @@ const std::unordered_map<std::string, Rule>& rules() {
       {"daw:NoiseGate", dawGate},
       {"daw:Limiter", dawLimiter},
       {"daw:plugin", plugin},
+      {"bitwig:plugin", bitwigPlugin},
+      {"bitwig:Tool", bitwigTool},
+      {"reaper:ReaEQ", reaEq},
   };
   return r;
 }

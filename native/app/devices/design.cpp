@@ -264,7 +264,7 @@ const Line kLines[] = {
     {"loud", false,
      "Target: target! + tpmax"},
     {"ftrack", false,
-     "Macros: m1* m2* m3* m4* | Split: c:split | & {split=two,three}At: x1 | & {split=three}And at: x2 | & {split=hits}Hits: sens len | Back in: back* after= | ~Output: out"},
+     "Macros: m1* m2* m3* m4* | Split: c:split | Output: out | & {split=two,three}At: x1 | & {split=three}And at: x2 | & {split=hits}Hits: sens len | Back in: back* after="},
     // ---- rooms
     {"reverb", false,
      "Space: decay! + predelay c:psync | Tone: lowcut [] damp | ~Output: mix* / duck"},
@@ -446,7 +446,7 @@ const Line kLines[] = {
     {"chop", false,
      "1 Cut: c:cut / soft= / c:dir | 2 Lay: rep! + pitch* / c:after / scat= | 3 Room: room= / c:sides | ~Output: mix* | $Listen: c:@compare c:@diff"},
     {"catch", false,
-     "Sound > Sounds: c:@snda c:@sndb / blend* bright* width* attack* release* glide* follow* touch* | Add notes: c:@harm / hlev* oct* sub* | ~Output: mix*"
+     "Sound > Sounds: c:@snda c:@sndb / blend* bright* width* attack* release* glide* follow* touch* | Add notes: c:@harm / hlev oct sub | ~Output: mix*"
      " || Playing > Notes: c:hold / c:up2 / bend= | Hearing: c:time / sens= | Key: c:snap / c:src c:srcT / c:root c:scale"},
     {"colib", false,
      "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"
