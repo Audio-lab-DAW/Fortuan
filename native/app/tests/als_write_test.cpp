@@ -501,6 +501,7 @@ int main(int argc, char** argv) {
   fs::path out = fs::temp_directory_path() / "fortuan-als-write";
   for (int i = 1; i + 1 < argc; ++i) if (!std::strcmp(argv[i], "--out")) out = argv[i + 1];
   std::error_code ec;
+  out = fs::absolute(out);  // the reader gives whole paths, and the checks say which files are meant
   fs::create_directories(out / "sets", ec);
   fs::create_directories(out / "work", ec);
   sixSets(out / "sets");
