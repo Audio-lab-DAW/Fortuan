@@ -22,7 +22,7 @@ extern char** environ;
 using Clock = std::chrono::steady_clock;
 static std::mutex gM;
 static std::string gLine[4], gHead[4];
-static long gLights = 0;
+static long gLights = 0, gBtn[128] = {};  // pads lit; how often each button's light changed
 static std::vector<std::pair<int, Clock::time_point>> gPads;  // which pad was lit, when
 static std::vector<uint8_t> gSys;
 static bool gInSys = false;
@@ -38,6 +38,8 @@ static void one(uint8_t b) {
       for (size_t i = gSys.size() - 68; i < gSys.size(); ++i) t += gSys[i] >= 32 ? (char)gSys[i] : '#';
       gLine[gSys[4] - 24] = t;
     }
+    if (gSys.size() >= 7 && gSys[1] == 0x47 && gSys[4] >= 28 && gSys[4] <= 31) gLine[gSys[4] - 28] = std::string(68, ' ');  // an empty line
+    if (gSys.size() == 15 && gSys[1] == 0x47 && gSys[4] == 4) { ++gLights; gPads.push_back({gSys[7] + 36, Clock::now()}); }  // a pad in its exact colour
     return;
   }
   if (b >= 0xF8) return;
@@ -46,6 +48,7 @@ static void one(uint8_t b) {
   if (n < ((st & 0xF0) == 0xC0 || (st & 0xF0) == 0xD0 ? 1 : 2)) return;
   n = 0;
   if ((st & 0xF0) == 0x90 && d[0] >= 36 && d[0] < 100) { ++gLights; gPads.push_back({d[0], Clock::now()}); }
+  if ((st & 0xF0) == 0xB0) ++gBtn[d[0]];
 }
 static void got(const MIDIPacketList* l, void*, void*) {
   std::lock_guard<std::mutex> g(gM);
@@ -67,6 +70,12 @@ static std::string screen() { std::lock_guard<std::mutex> g(gM); return gLine[0]
 static void show(const char* when) { std::lock_guard<std::mutex> g(gM); std::printf("  screen, %s\n", when); for (auto& l : gLine) std::printf("    [%s]\n", l.c_str()); }
 static bool until(const std::function<bool()>& f, double sec) { const auto t = Clock::now(); while (!f()) { if (std::chrono::duration<double>(Clock::now() - t).count() > sec) return false; ms(5); } return true; }
 static bool says(const std::string& w, double sec) { return until([&] { return screen().find(w) != std::string::npos; }, sec); }
+static bool moves(int cc) {  // its light goes down and up with the beat
+  long was; { std::lock_guard<std::mutex> g(gM); was = gBtn[cc]; }
+  ms(2500);
+  std::lock_guard<std::mutex> g(gM);
+  return gBtn[cc] - was > 2;
+}
 static bool gAll = true;
 static bool need(bool c, const std::string& w) { std::printf("%s %s\n", c ? "ok  " : "FAIL", w.c_str()); std::fflush(stdout); gAll &= c; return c; }
 
@@ -110,11 +119,12 @@ int main(int argc, char** argv) {
     }
   };
   beats(32, 36, 4);
-  need(says("mapped", 3), "played along: pads are mapped");
+  need(says("Row of 4", 3), "played along: the shape and its sound are on the screen");
+  need(moves(85) && moves(86), "Learn: Play and Record move with the beat");
   show("Learn");
   if (!lit.empty()) { std::sort(lit.begin(), lit.end()); std::printf("  a hit is answered by its pad's light: %zu of 32, middle %.0f ms, slowest %.0f ms\n", lit.size(), lit[lit.size() / 2], lit.back()); }
   press(86);
-  need(says("Perform", 3), "Record: Perform");
+  need(!moves(86) && moves(85), "Record: Perform (its light stands still)");
   long was; { std::lock_guard<std::mutex> g(gM); was = gLights; }
   const auto t0 = Clock::now();
   beats(16, 36, 4);
@@ -132,9 +142,10 @@ int main(int argc, char** argv) {
   beats(8, 36, 4);
   { std::lock_guard<std::mutex> g(gM); need(gLights - was > 8, "with its window hidden the lights go on (" + std::to_string(gLights - was) + " in 4 s)"); }
   press(85);
-  need(says("Stopped", 3), "Play again: it stops");
+  ms(500);
+  need(!moves(85), "Play again: it stops");
   press(59);
-  need(until([&] { return screen().find("Stopped") == std::string::npos; }, 4), "User: back to the Push as before");
+  need(until([&] { return screen().find("Row of 4") == std::string::npos; }, 4), "User: back to the Push as before");
   show("the end");
   need(lives(), "the app still runs");
   return end();
