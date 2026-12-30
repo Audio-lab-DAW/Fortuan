@@ -42,6 +42,7 @@ class MapWave : public View {
   // the master's newest samples (interleaved L R), which end where the playhead is now
   void record(const std::vector<int16_t>& lr, double rate, bool playing, double now);
   void clear();        // another song
+  void songEdited() { if (!fLive && fSongT.chunks.empty()) invalidate(); }  // the shape drawn before Play follows the song
   void setFollow(bool on);
   void changed();      // a switch, the style, the place or the zoom changed: draw everything again
   void playheadMoved();
