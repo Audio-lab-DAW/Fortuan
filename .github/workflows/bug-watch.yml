@@ -1,5 +1,5 @@
 name: Bug watch
-# Plain scripts, no AI: docs/bugs/README.md. What they find becomes a draft pull request bug/<id>, and that starts a repair.
+# Plain scripts, no AI: docs/bugs/README.md. What they find becomes a branch bug/<id>, which a repair run picks up.
 on:
   schedule:
     - cron: '23 */3 * * *'
@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      pull-requests: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - run: node --test tools/bugs/watch.test.mjs && node tools/bugs/watch.mjs check
@@ -46,7 +46,7 @@ jobs:
     timeout-minutes: 300
     permissions:
       contents: write
-      pull-requests: write
+      pull-requests: read
     defaults:
       run:
         shell: bash
@@ -61,14 +61,13 @@ jobs:
           python3 tools/bugs/test_pictures.py
       - uses: actions/cache@v4
         with:
-          path: ~/ccache-asan
-          key: bug-watch-asan-${{ github.run_id }}
-          restore-keys: bug-watch-asan-
+          path: ~/.cache/fortuan-ccache
+          key: bug-watch-both-${{ github.run_id }}
+          restore-keys: bug-watch-both-
       - name: Build
         run: |
           tools/bugs/build.sh fortuan_native_layout_test
-          mkdir -p ~/ccache-asan
-          CCACHE_DIR=~/ccache-asan tools/bugs/build.sh --asan fortuan_native_monkey_test
+          tools/bugs/build.sh --asan fortuan_native_monkey_test
       - name: What was compiled, so that a repair starts in minutes
         run: |
           gh release view app-pictures > /dev/null 2>&1 || gh release create app-pictures --prerelease --title "Pictures of the app" --notes "For the bug watch (docs/bugs/README.md): the approved pictures, the newest ones, and compiled files for quick repairs."
