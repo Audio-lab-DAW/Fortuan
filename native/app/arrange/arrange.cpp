@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 6): the arrangement screen (see arrange.h).
+#include "core/ui/sharp.h"
 #include "core/parts_live.h"
 #include "crash/crash.h"
 #include "core/ui/notice_heard.h"
@@ -1136,6 +1137,17 @@ void ArrangeScreen::viewChanged() {
   fRoam = fRoamY = fRoamTop = false;
   fV.x0 = std::clamp(fV.x0, lo, (fSong ? fSong->allEnd : 64) + kPastEnd);
   fV.y0 = std::clamp(fV.y0, loY, hiY);
+  // the song moves by whole screen pixels, so lines, clips and waves keep the same pixels and never shift against each other
+  // (Ilja, 30 Dec 2026). What is left over counts in the next scroll or zoom
+  if (const double k = fTimeline->pixelScale(); sharp.scroll && k > 0 && fV.ppb > 0) {
+    const double x = fV.x0, y = fV.y0;
+    fV.x0 = std::round(x * fV.ppb * k) / (fV.ppb * k);
+    fV.y0 = float(std::round(y * k) / k);
+    fRestX = x - fV.x0;
+    fRestY = float(y - fV.y0);
+  } else {
+    fRestX = 0, fRestY = 0;
+  }
   fRoamLo = std::min(top, fV.y0);
   fRoamHi = std::max(maxY, fV.y0);
   if (fSong && fSong->liveOn) clampLive();
@@ -1192,10 +1204,10 @@ void ArrangeScreen::scrollBy(double beats, float dy) {
   fSongOv->land();
   if (beats != 0 && playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   if (dy != 0) endNameEdit();
-  fV.x0 += beats;
+  fV.x0 += beats + fRestX;
   if (beats != 0) roam();
   if (dy != 0) roamTop();
-  fV.y0 += dy;
+  fV.y0 += dy + fRestY;
   viewChanged();
 }
 
@@ -1234,6 +1246,9 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   fSongOv->land();
   if (playing() && follow) { fUserScrollT = now(); if (!followResume) fFollowHeld = true; }
   if (editingAudio()) f = fAudioBar->zoom(f);
+  fV.x0 += fRestX, beat += fRestX;
+  fV.y0 += fRestY, y += fRestY;
+  fRestX = 0, fRestY = 0;
   const double p0 = fV.ppb;
   const bool over = canOverview();  // zooming out ends where the song overview begins
   if (tall && !collapsed) tallFrom(p0);
@@ -2261,8 +2276,10 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
   }
   const SkColor ink = clipInk(t.color, th, (t.mute && !mixHidden()) || c.mute);
   char kb[160];
-  const bool thin = bpb * fS->fV.ppb * std::max(0.1f, pxPerPoint) < 0.5;  // pairs under half a pixel wide
-  std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1, thin);
+  const double pairPx = bpb * fS->fV.ppb * std::max(0.1f, pxPerPoint);
+  const bool thin = pairPx < 0.5;  // pairs under half a pixel wide
+  const bool crisp = sharp.wave && pairPx < 1.5;  // about a pair for every pixel; closer in the wave is a curve and stays smooth
+  std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1, thin + 2 * crisp);
   WavePic& w = fWavePics[c.id];
   std::string key = c.buf + kb;
   if (back) key += "|back";
@@ -2336,6 +2353,7 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     for (size_t i = 1; i < p.size(); ++i) path.lineTo(p[i]);
     path.close();
     SkPaint solid = fillP(ink);
+    solid.setAntiAlias(!crisp);  // Ilja's pick WV1 (30 Dec 2026): the wave ends on whole pixels
     if (fade) solid.setShader(loudShade(xs, loud, i0, i1));
     pc->drawPath(path, solid);
   }

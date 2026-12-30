@@ -121,6 +121,8 @@ jobs:
         run: |
           build/fortuan_native_energy_test --out nui-out/energy | tee energy.txt
           { echo "### Linux energy saver"; echo; echo '```'; tail -3 energy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Whole pixels - the song scrolls by them, icons are fitted to them
+        run: build/fortuan_native_pixel_test --out nui-out/pixel
       - name: Arrangement (stage 6) - Fractals with its vocals, drawn, played on the test clock, zoomed, muted
         run: |
           cmake --build build --target almodel

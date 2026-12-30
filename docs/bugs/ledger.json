@@ -1,0 +1,4 @@
+{
+ "_": "Every bug the bug watch brought in, and what was learned. Rules in docs/bugs/README.md; checked by tools/bugs/watch.mjs check. id = the branch bug/<id>; keys = what the watch calls it (one cause can have several); state = fixed, watching (not found yet, more is written down now) or notabug; test = \"file: a piece of the check's text\".",
+ "bugs": []
+}
