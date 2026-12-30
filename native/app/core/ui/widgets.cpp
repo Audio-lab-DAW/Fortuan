@@ -2,6 +2,8 @@
 #include "core/ui/text_index.h"
 #include "core/ui/title_case.h"
 #include "core/ui/widgets.h"
+
+#include "core/ui/sharp.h"
 #include "core/ui/type_value.h"
 #include "core/ui/notice_heard.h"
 #include "core/ui/materials.h"
@@ -700,9 +702,11 @@ bool Dial::key(const KeyEvent& e) {
 void Dial::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   const Style f = face();
-  const float V = shown(), S = fCap, k = S / 30;
+  const float S = fCap, k = S / 30, dev = std::max(0.1f, pixelScale());
+  // the hand stands in as many places as its ring has pixels, so each step moves it one pixel (Ilja, 30 Dec 2026)
+  const float V = steps > 1 ? shown() : dialPlace(shown(), (endless ? 2.f : 1.5f) * kPi * 12.6f * k * dev);
   // the ring's box stands 2 points under the top, as it always did; a count's larger cap stands in the middle of its room
-  const float cx = bounds().width() / 2, cy = f == Count ? 2 + (fTop - 5) / 2 : 2 + S / 2;
+  const float cx = bounds().width() / 2, cy = std::round((f == Count ? 2 + (fTop - 5) / 2 : 2 + S / 2) * dev * 2) / (dev * 2);  // the middle of a pixel or its edge: the ring is equal on all sides
   const bool lead = fSize >= kLead, hot = hovered() || fDragging;
   // switched off it is grey; the change is a short fade
   const float on = fOn.at(x.now);

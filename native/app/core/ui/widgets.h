@@ -141,6 +141,7 @@ class Toggle : public View {
   bool enterPresses() const override { return true; }
   bool tick(double now) override;
   static constexpr float kSide = 14;  // the box, points
+  std::string describe() const override { return "switch"; }
 
  private:
   bool fOn;
@@ -488,6 +489,7 @@ class ScrollView : public View {
   void paintOver(SkCanvas* c, const Ctx& x) override;
   float offset() const { return -scrollOff.y(); }
   void scrollTo(float y);
+  std::string describe() const override { return "scroll"; }
 
  private:
   View* fContent;

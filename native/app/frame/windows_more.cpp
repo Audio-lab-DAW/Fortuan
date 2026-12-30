@@ -1,4 +1,5 @@
 #include "frame/windows_more.h"
+#include "frame/changes.h"
 
 #include <algorithm>
 #include <cctype>
@@ -142,6 +143,10 @@ void installMore(AppFrame& f, MoreHooks h) {
                  },
                  [F] { F->cmds.run("view.performance"); });
     }, "cpu load fps dropped performance");
+  changeRunner() = [F](const std::string& what) {  // "Show me" of a big change
+    if (what.rfind("settings:", 0) == 0) openSettings(F->window(), F->prefs, [F](const std::string& id) { F->cmds.run(id); }, what.substr(9));
+    else F->cmds.run(what);
+  };
   C("help.whatsNew", "What is new", "Help", [F] {
       openChanges(F->window(), F->updater);
     }, "update notes release changes changelog");
