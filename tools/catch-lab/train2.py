@@ -20,10 +20,16 @@ def labels(n,a,L):
         s[max(0,i+3):max(0,int(e*fr)+3-a),k]=1
     return y,s
 if __name__=='__main__':
-    tr=sorted(p for p in glob.glob('gs/*.f.npy') if p[3:5] in('00','01','02','96','98','99'))
-    X=[];N=[];w=[];G={'0':3.,'6':1.8,'8':.9,'9':.45}
-    for p in tr:
-        X.append(np.log(1e-4+np.load(p).astype('f4')).astype('f2')); N.append(np.load(p.replace('.f.npy','.npz'))['n']); w.append(len(X[-1])*G['0' if p[3]=='0' else p[4]])
+    tr=sorted(p for p in glob.glob('gs/*.f.npy') if p[3:5] in('00','01','02','03','95','96','98','99'))
+    X=[];N=[];w=[];G={'0':3.,'6':1.8,'5':2.4,'8':.9,'9':.45}
+    import os   # all looks in one file on disk (log, half size): the memory holds only what is in use
+    sz=[np.load(p,mmap_mode='r').shape for p in tr]; tot=sum(z[0] for z in sz); at=0; F='/tmp/catch-looks.bin'
+    if not (os.path.exists(F) and os.path.getsize(F)==tot*sz[0][1]*2):
+        with open(F,'wb') as f:
+            for p in tr: f.write(np.log(1e-4+np.load(p).astype('f4')).astype('f2').tobytes())
+    big=np.memmap(F,'f2','r',shape=(tot,sz[0][1]))
+    for p,z in zip(tr,sz):
+        X.append(big[at:at+z[0]]); at+=z[0]; N.append(np.load(p.replace('.f.npy','.npz'))['n']); w.append(len(X[-1])*G['0' if p[3]=='0' else p[4]])
     allx=np.concatenate([x[::37] for x in X]).astype('f4'); mu,sd=allx.mean(0),allx.std(0)+.1
     old=torch.load(sys.argv[4],weights_only=False) if len(sys.argv)>4 else None   # goes on from a saved net
     if old: mu,sd=old['mu'],old['std']
