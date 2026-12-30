@@ -21,6 +21,7 @@ struct Glyph {
   const SkPath* body = nullptr;   // the tabs' pictures ("tab.*"): a closed shape filled `bodyFill` strong under the lines
   const SkPath* parts = nullptr;  // and solid pieces
   float bodyFill = 0;
+  const SkPath* soft = nullptr;   // the closed shapes of `path`, filled lightly under the line (Ilja's pick IF2, 30 Dec 2026)
   explicit operator bool() const { return path != nullptr; }
 };
 
