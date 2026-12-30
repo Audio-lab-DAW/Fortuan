@@ -1389,7 +1389,7 @@ void hear(const std::string& out) {
   std::set<const dev::DeviceDef*> seen;
   for (int i = 0; i < (int)a.B()->list()->count(); ++i) {  // one preset of every instrument
     const dev::BrowseItem it = *a.B()->list()->at(i);
-    if (!seen.insert(it.def).second) continue;
+    if (!seen.insert(it.def).second || it.def->type == "outbi") continue;  // Outboard: its sound is the synth on the desk
     const int64_t f0 = e.previewFrames;
     const auto t0 = std::chrono::steady_clock::now();
     auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
