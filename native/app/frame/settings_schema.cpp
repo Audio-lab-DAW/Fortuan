@@ -466,7 +466,7 @@ std::vector<SettingTab> build() {
     S("performance.speed", "Quiet to Fast", 2, 0, 2, 1, "", "Quiet: slow pictures, cool computer. Fast: as your screen can. Sound never changes", "fps frames battery fan old computer"),
     T("performance.more", "More", false, "Every small setting of this page", "advanced frames fps"),
     C("performance.frameLimit", "Frame limit", "display", {"display|As fast as screen", "none|No limit", "240|240 a second", "120|120 a second", "60|60 a second (saves battery)", "30|30 a second"}),
-    C("performance.mixerRate", "Mixer levels and pictures", "display", {"display|As fast as screen", "240|240 a second", "120|120 a second", "60|60 a second", "30|30 a second"},
+    C("performance.mixerRate", "Mixer motion", "display", {"display|As fast as screen", "240|240 a second", "120|120 a second", "60|60 a second", "30|30 a second"},
       "How often the Mixer's levels and pictures move. The sound is still measured 60 times a second", "mixer levels and pictures speed of the levels level speed meter updates smooth mixer frame rate fps scopes"),
     T("performance.hud", "Frame-rate read-out on screen", false, "Drag it anywhere; double-click switches simple and full", "fps counter hud"),
     C("performance.hudStyle", "Read-out shows", "full", {"simple|Only frame rate", "full|Everything: frame time, UI ms, GPU ms, graph"}, "", "fps counter simple"),
