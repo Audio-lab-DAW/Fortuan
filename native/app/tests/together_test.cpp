@@ -177,7 +177,8 @@ void theApp(const std::string& out) {
   ana.press("Choose folder…");
   ana.done();
   const std::string box = ana.drop + "/Tide Together";
-  check(ana.T()->on() && ana.T()->folder() == box && fs::exists(u8(box + "/Fortuan/together.json")) && fs::exists(u8(box + "/Read Me.txt")), "the folder is made");
+  std::error_code ec;  // one folder, however it is spelled (Windows joins with a backslash)
+  check(ana.T()->on() && fs::equivalent(u8(ana.T()->folder()), u8(box), ec) && fs::exists(u8(box + "/Fortuan/together.json")) && fs::exists(u8(box + "/Read Me.txt")), "the folder is made");
   check(ana.T()->sign() == Sign::InPlace && !ana.A()->tabMatesBox(ana.app->tab()).isEmpty(), "everything is sent, the tab shows two people");
   check(ana.holds("Bass") && ana.holds("Guitar") && ana.holds("song"), "Ana has every track");
   check(ana.renders >= 2, "with a finished sound of the audio tracks");
