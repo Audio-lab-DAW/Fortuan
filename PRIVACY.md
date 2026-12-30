@@ -30,6 +30,8 @@ On Linux the app does not look for new versions by itself.
 
 What you send in the app or on the feedback page is kept with the day and time and where it came from (the app, or which link): what you wrote, what you ticked, and an email or name if you gave one. Your IP address is not kept, and there are no cookies, ads or tracking.
 
+Settings > Developer > "Record what I do" (off unless you switch it on) keeps a log of presses, keys, commands and edits with their new values, messages, slow pictures and sound gaps in Fortuan's settings folder, 40 MB at most. It is never sent. What you type, names of songs, tracks and clips, and sound are not in it.
+
 Screenshots are kept for 180 days and crash reports for a year at most, then they are deleted. Only the makers of Fortuan can see them.
 An email or name is deleted after a year. You can take an answer back right after sending it, in the app and on the page; later, open an issue with its words and the day.
 Crash and performance reports are read by a program that puts the same ones together, and an AI helps to repair what it finds. Fortuan is made in public, so the names of the program's functions, the kinds of steps, the version and the kind of computer (such as "mac-arm64") can appear there. What you wrote never does.

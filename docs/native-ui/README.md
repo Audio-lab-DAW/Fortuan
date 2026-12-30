@@ -66,6 +66,7 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 - [cloud.md](cloud.md): songs in a folder, on Nextcloud or an own server, the same on every computer, without an account.
 - [together.md](together.md): one song, several people, in a folder they share (all 3 parts are built; Save for Live waits for a check in Live).
 - [feedback.md](feedback.md): the Feedback window beside ?, what it sends and when.
+- [use-log.md](use-log.md): the use log: everything done in the app, kept small on this computer, and the script that looks for trouble in it.
 - [crash-reports.md](crash-reports.md): what is kept while the app runs, what a crash report holds and who reads it.
 - [tips.md](tips.md): the Tips window, which plays every shortcut on a small real Fortuan. A new gesture or shortcut gets a tip there.
 - [energy-saver.md](energy-saver.md): Energy saver: what it switches, and the class every feature that costs energy asks.

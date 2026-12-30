@@ -43,6 +43,15 @@ void install(AppCore& app);
 // A search of the ? menu that found no tutorial (lessons/find.h safeWords): the words and the version, nothing else.
 // found: something else was found (a command), or nothing at all. done(true) = it arrived.
 void sendSearch(AppCore& app, const std::string& words, bool found, std::function<void(bool)> done = {});
+// ---- use.cpp: the use log (crash/use_log.h), written only while Settings > Developer > "Record what I do" is on
+void installUse(AppCore& app);
+void useSwitched(AppCore& app);      // the setting changed: it starts or ends at once
+std::string useFolder(AppCore& app);
+void usePointer(AppCore& app, const PointerEvent& e);  // before the window gets it: a press may take away what it was on
+void useKey(AppCore& app, const KeyEvent& e);
+void useScroll(AppCore& app, const ScrollEvent& e);
+void useFrame(AppCore& app, const FrameTiming& t);     // after every drawn picture
+
 void installCrash(AppCore& app);  // the question after a crash, and its report (crash_window.cpp)
 
 

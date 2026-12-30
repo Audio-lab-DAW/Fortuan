@@ -557,6 +557,7 @@ std::vector<SettingTab> build() {
     H("Workshop"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
     H("Help and repair"),
+    T("developer.useLog", "Record what I do", false, "Every press, key and edit, to find bugs. Stays on this computer, 40 MB at most. No typed text, no names", "log recorder history trace privacy"),
     A("help.safeMode", "Restart in safe mode"),
     A("help.showFolder", "Show settings folder"),
   }});

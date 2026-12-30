@@ -64,6 +64,7 @@
 #include "imports/build.h"
 #include "lessons/lessons.h"
 #include "setup/setup.h"
+#include "crash/use_log.h"
 #include "feedback/feedback.h"
 #include "tips/tips_window.h"
 #include "workshop/workshop.h"
@@ -1410,6 +1411,7 @@ void AppCore::frameDone(const FrameTiming& t) {
   fFrame->frameDone(t, fUi.stats().dirtyShare);
   fB1->frame(t, fUi.stats().dirtyShare);
   if (!fB1->running()) feedback::troubleFrame(*this, t.cpuMs);
+  feedback::useFrame(*this, t);
   if (fVersionDue >= 0 && fUi.now() >= fVersionDue) versionTick();
 }
 
@@ -2134,6 +2136,7 @@ void AppCore::noteAwake() {
 bool AppCore::needsFrame(double now) const { return fUi.needsFrame(now) || (fDesktops && fDesktops->moving()); }
 
 bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
+  const use::Busy busy("getting a picture ready");
   if (fB1) fB1->frameBegins();
   fScale = scale;
   fDrawnAt = now;
@@ -2157,6 +2160,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
 }
 
 void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double now, bool full) {
+  const use::Busy busy("drawing");
   fScale = scale;
   fDrawnAt = now;
   fViewW = widthPx / scale;
@@ -2243,6 +2247,8 @@ bool AppCore::hudPointer(const PointerEvent& e) {
 }
 
 void AppCore::pointer(const PointerEvent& e) {
+  const use::Busy busy(e.kind == PointerEvent::Down ? "a press" : e.kind == PointerEvent::Up ? "letting go" : "a move");
+  feedback::usePointer(*this, e);
   // while two desktops pass by, nothing stands where it seems to; what is held already is let go as always
   if (fDesktops && fDesktops->pointer(e)) return;
   if (fDesktops && fDesktops->sliding() && !fUi.captured() && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Move)) return;
@@ -2259,6 +2265,8 @@ void AppCore::pointer(const PointerEvent& e) {
   if (e.kind == PointerEvent::Up) syncClipDock();
 }
 void AppCore::scroll(const ScrollEvent& e) {
+  const use::Busy busy("the wheel");
+  feedback::useScroll(*this, e);
   touched();
   if (fArr) { fArr->acted(fUi.now()); fArr->picLand(); }
   if (fPicker && fPicker->scroll(e)) return;
@@ -2277,6 +2285,8 @@ void AppCore::pinch(const PinchEvent& e) {
   s.mods = kCtrl | (e.mods & (kShift | kAlt)) | (e.mods & kCtrl ? kCmd : 0);  // kCmd here = Control is held (ArrangeScreen::zoomBy)
   s.pinch = true;
   s.precise = true;
+  const use::Busy busy("a pinch");
+  feedback::useScroll(*this, s);
   fUi.scroll(s);
 }
 
@@ -2305,6 +2315,8 @@ bool AppCore::partKey(const KeyEvent& e) {
 }
 
 void AppCore::key(const KeyEvent& ev) {
+  const use::Busy busy("a key");
+  feedback::useKey(*this, ev);
   KeyEvent e = ev;
   if (fDesktops && fDesktops->key(e)) return;
   if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }

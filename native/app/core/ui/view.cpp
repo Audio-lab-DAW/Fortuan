@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 4): see view.h.
 #include "core/pointers.h"
 #include "crash/crash.h"
+#include "crash/use_log.h"
 #include "core/ui/view.h"
 
 #include "include/effects/SkGradientShader.h"
@@ -2393,6 +2394,7 @@ void Window::placeLayer(View* v, SkPoint at, bool byHand) {
 }
 
 void Window::notify(const std::string& text, int kind) {
+  if (use::on()) use::clean("says", std::to_string(kind) + " " + text);
   View* t = openLayer(makeToast(text, kind), {0, 0}, false, false);
   fToasts.push_back(t);
   t->animate();
@@ -2406,6 +2408,7 @@ void Window::dropNote(const std::string& key) {
 }
 
 void Window::notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons, double seconds) {
+  if (use::on()) use::clean("says", std::to_string(kind) + " " + text);
   dropNote(key);
   View* t = openLayer(makeToast(text, kind, std::move(buttons), seconds), {0, 0}, false, false);
   fToasts.push_back(t);
