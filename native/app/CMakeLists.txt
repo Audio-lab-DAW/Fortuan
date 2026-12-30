@@ -138,7 +138,7 @@ add_library(fn_core STATIC
   devices/family.cpp devices/drag.cpp devices/quick_add.cpp devices/sketch_picker.cpp  # task W2-A
   ctl/ump.cpp  # MIDI 2.0
   ctl/direct.cpp  # what is played, straight to the engine
-  ../perform/shapes.cpp ../perform/links.cpp ../perform/stage.cpp  # Push live performer: shapes on the pads, which pad is which sound
+  ../perform/shapes.cpp ../perform/links.cpp ../perform/stage.cpp ../perform/deck.cpp  # Push live performer: shapes on the pads, which pad is which sound
   keyboard/quick_keys.cpp  # and the computer's keys
   devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/fx_pics10.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
   devices/fx_pics_abac.cpp devices/fx_pics_colib.cpp devices/fx_pics_bsig.cpp devices/fx_pics_pcard.cpp  # creative devices, group Time
@@ -148,7 +148,7 @@ add_library(fn_core STATIC
   devices/inst_pics.cpp devices/inst_pics2.cpp devices/drum_pads.cpp devices/inst_sound.cpp devices/inst_sound_psy.cpp devices/inst_sound_wt.cpp devices/inst_sound_ball.cpp
   devices/inst_pics3.cpp devices/inst_pics4.cpp devices/inst_pics5.cpp devices/inst_pics6.cpp devices/inst_pics7.cpp devices/inst_pics8.cpp devices/inst_pics9.cpp devices/inst_pics_meldo.cpp devices/inst_pics_etrum.cpp devices/wave_stack.cpp devices/mouth_kit.cpp devices/inst_sound_emit.cpp devices/inst_sound_grain.cpp devices/inst_sound_echo.cpp devices/inst_sound_sing.cpp devices/inst_sound_field.cpp devices/inst_sound_topo.cpp
   devices/grid_patch.cpp devices/grid_view.cpp
-  ctl/push1_sets.cpp ctl/push1_cues.cpp ctl/push1_chords.cpp ctl/push1_live.cpp ctl/push1_second.cpp
+  ctl/push1_sets.cpp ctl/push1_cues.cpp ctl/push1_chords.cpp ctl/push1_live.cpp ctl/push1_song.cpp ctl/song_pads.cpp ctl/push1_second.cpp
   ctl/push_light.cpp ctl/push_pics.cpp ctl/push_help.cpp ctl/push_learn.cpp
   ctl/push_map.cpp ctl/push_editor.cpp
   ctl/push_list.cpp ctl/focus_box.cpp
@@ -431,7 +431,7 @@ target_sources(fn_core PRIVATE tips/tips.cpp tips/stage.cpp tips/demo_song.cpp t
 target_sources(fn_core PRIVATE workshop/workshop.cpp)  # task NGP5: Workshop
 # app frame checks (settings, palette, start screen, updater, crash guard...); not in the browser build
 if(NOT EMSCRIPTEN)
-  add_executable(fortuan_native_perform_test tests/perform_test.cpp ../perform/shapes.cpp ../perform/links.cpp ../perform/stage.cpp)  # Push live performer; needs nothing else
+  add_executable(fortuan_native_perform_test tests/perform_test.cpp ../perform/shapes.cpp ../perform/links.cpp ../perform/stage.cpp ../perform/deck.cpp)  # Push live performer; needs nothing else
   target_include_directories(fortuan_native_perform_test PRIVATE ..)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
   target_link_libraries(fortuan_native_frame_test PRIVATE fn_core)
@@ -469,7 +469,7 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_settings_test tests/settings_test.cpp)
   target_link_libraries(fortuan_native_settings_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_settings_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
-  add_executable(fortuan_native_ctl_test tests/ctl_test.cpp tests/push_app_test.cpp tests/push_window_test.cpp tests/mini_push_app_test.cpp tests/learn_app_test.cpp tests/surfaces_app_test.cpp tests/osc_app_test.cpp tests/midi_app_test.cpp)
+  add_executable(fortuan_native_ctl_test tests/ctl_test.cpp tests/song_pads_test.cpp tests/push_app_test.cpp tests/push_window_test.cpp tests/mini_push_app_test.cpp tests/learn_app_test.cpp tests/surfaces_app_test.cpp tests/osc_app_test.cpp tests/midi_app_test.cpp)
   target_link_libraries(fortuan_native_ctl_test PRIVATE fn_core)
   add_executable(fortuan_native_devices_test tests/devices_test.cpp)
   target_link_libraries(fortuan_native_devices_test PRIVATE fn_core)

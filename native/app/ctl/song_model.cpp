@@ -231,6 +231,7 @@ std::vector<CDevice> SongModel::devices(int track) {
   return r;
 }
 
+void SongModel::padSong(std::shared_ptr<perform::Deck> d) { fArr.engine().padSong(std::move(d)); }
 song::LiveSink SongModel::liveSink() { return fArr.engine().liveSink(); }
 
 void SongModel::note(int track, bool on, int pitch, float vel) { noteIn(0, track, on, pitch, vel); }

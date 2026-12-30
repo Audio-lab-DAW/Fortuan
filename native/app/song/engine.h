@@ -20,6 +20,8 @@
 namespace al::mm {
 struct Result;
 }
+namespace fn::perform { class Deck; }  // perform/deck.h
+
 namespace fn::song {
 
 struct Meter {
@@ -431,6 +433,7 @@ class Engine {
   virtual void playScrub(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from) { (void)L; (void)R; (void)rate; (void)from; }
   virtual void moveScrub(double sec) { (void)sec; }
   virtual void endScrub() {}
+  virtual void padSong(std::shared_ptr<perform::Deck> d) { (void)d; }  // a song played from the pads sounds beside this one
   // the reference track (rest/references.cpp): from `at` seconds, past the meters and before the listening modes; L null = stop.
   // referenceLevel: true = the reference is heard and the mix runs on unheard
   using Samples = std::shared_ptr<const std::vector<float>>;

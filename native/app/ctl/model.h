@@ -13,6 +13,8 @@
 
 namespace fn::midiwin { class Hub; }
 
+namespace fn::perform { class Deck; }  // perform/deck.h
+
 namespace fn::ctl {
 
 struct CTrack {
@@ -147,6 +149,7 @@ class Model {
   // the engine's id of a track, and the way to play it from any thread ("" / empty: everything goes through the app's thread)
   virtual std::string soundId(int track) { (void)track; return {}; }
   virtual song::LiveSink liveSink() { return {}; }
+  virtual void padSong(std::shared_ptr<perform::Deck> d) { (void)d; }  // sounds beside the song (ctl/song_pads.h)
   // a note that is known ahead of time (an arpeggiator's): the engine sounds it `in` seconds from now
   virtual bool canAhead() const { return false; }
   virtual void noteIn(double in, int track, bool on, int pitch, float vel) { (void)in; note(track, on, pitch, vel); }

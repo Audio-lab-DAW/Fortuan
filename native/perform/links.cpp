@@ -266,6 +266,7 @@ Table::Table(const Section& s, const Learned& l, const std::vector<Vary>& v, int
   for (auto& k : l.links) {
     if (k.pad < 0 || k.pad >= PADS || k.stem < 0) continue;
     Pad& p = fPad[(size_t)k.pad];
+    p.sure = std::min(1.f, .4f + .6f * k.sure);
     std::vector<const Slice*> mine;
     for (int id : k.slices) if (const auto it = byId.find(id); it != byId.end()) mine.push_back(it->second), taken.insert(id);
     std::sort(mine.begin(), mine.end(), [](auto* a, auto* b) { return a->at < b->at; });
@@ -326,6 +327,8 @@ Plays Table::hit(int pad, double beat, float you, float reach) {
       e->round = r;
       const double wait = std::max(0., -d) * std::clamp((double)you, 0., 1.);
       out.kind = Plays::Song;
+      out.room = d < 0 ? e->early : e->late;
+      out.sure = p.sure;
       out.place = (double)r * fLen + e->at;
       for (int i = 0; i < e->n && out.n < Plays::MAX; ++i) out.play[(size_t)out.n++] = {fRun[(size_t)(e->first + i)].slice, -1, wait + fRun[(size_t)(e->first + i)].after};
       return out;

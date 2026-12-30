@@ -63,7 +63,7 @@ class Stage {
   void rescue(bool on) { fRescue = on; }  // a part whose pad is left alone for a while is played by the song again, until the next hit
   void strict(bool on) { fStrict = on; }  // a linked pad away from its moments: nothing
   struct Said { Plays::Kind kind = Plays::Nothing; double beat = 0; int slice = -1, vary = -1; };
-  Said hit(int pad, int at = 0);       // at: frames into the next render()
+  Said hit(int pad, int at = 0, double ago = 0);  // at: frames into the next render(); ago: seconds since the finger came down
   void render(float* l, float* r, int frames);  // adds to l and r
   double beat() const { return fClock.beat(); }
   double bpm() const { return fClock.bpm(); }

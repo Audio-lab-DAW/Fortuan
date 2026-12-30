@@ -1,0 +1,117 @@
+// Push live performer: a loop between the pads and the sound card. The app's thread loads, learns and shows; whoever has the hit (the
+// MIDI system's own thread) says so with hit(); the sound thread runs mix(). Nothing waits for anything: a hit goes through one ring,
+// a newly learned Set through one slot and the one before back through another, what sounded comes back through a second ring.
+// While it learns, the song plays as it is and the pads are silent. Then the pads play it.
+#pragma once
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "perform/stage.h"
+
+namespace fn::perform {
+
+struct Loop {
+  std::string name;
+  std::shared_ptr<const Stems> stems;
+  Section song;
+  std::vector<Vary> varied;
+  std::vector<std::string> stemNames;
+};
+
+// The loop's rate to the sound card's: 64 points of a windowed sinc, .7 ms. At the same rate nothing goes through it.
+class Rate {
+ public:
+  void make(double from);   // app's thread: takes memory
+  void clear();
+  // `more(l, r, n)` fills n frames of the loop's rate
+  template <class F> void run(float* l, float* r, int n, double to, F&& more);
+
+ private:
+  static constexpr int TAPS = 64, PHASES = 256, SIZE = 256;  // SIZE > TAPS + CHUNK
+  static constexpr int CHUNK = 32;
+  std::array<std::vector<float>, 2> fTable;  // to a higher rate, to a lower one
+  std::array<float, SIZE * 2> fL{}, fR{};    // twice, so a stretch never wraps
+  double fFrom = 44100, fPos = 0;            // of the next frame, behind fRead
+  int fHave = 0, fAt = 0;                    // frames ready from fAt
+};
+
+class Deck {
+ public:
+  // ---- app's thread
+  void load(std::shared_ptr<const Loop> l);  // stops; what was learned belongs to the loop before
+  const std::shared_ptr<const Loop>& loop() const { return fLoop; }
+  void play(bool on);                        // from the loop's first beat
+  bool playing() const { return fWant.load(std::memory_order_relaxed); }
+  void learn(bool on);                       // on: the song as it is, hits are kept; off: the pads play
+  bool learning() const { return fLearning; }
+  void forget();
+  bool tick();                               // now and then: takes what was hit, learns; true: links or shapes are new
+  const Learned& learned() const { return fLearned; }
+  size_t hits() const { return fHits.size(); }
+  struct Heard { int pad = 0; float vel = 0; double beat = 0; Plays::Kind kind = Plays::Nothing; int slice = -1, vary = -1; };
+  std::vector<Heard> heard();                // since the last call
+
+  // ---- any thread
+  void hit(int pad, float vel, int64_t ns);  // ns: steady clock, when the finger came down
+  void follow(float f) { fFollow.store(f, std::memory_order_relaxed); }   // 0 the player is pulled .. 1 the song follows .. 2 more than that
+  void reach(float x) { fReach.store(x, std::memory_order_relaxed); }
+  void band(bool on) { fBand.store(on, std::memory_order_relaxed); }
+  void rescue(bool on) { fRescue.store(on, std::memory_order_relaxed); }
+  double beat() const { return fBeat.load(std::memory_order_relaxed); }   // of the song, goes on over the loop's end
+  double bpm() const { return fBpm.load(std::memory_order_relaxed); }
+  int lost() const { return fLost.load(std::memory_order_relaxed); }
+
+  // ---- the sound thread
+  bool active() const { return fWant.load(std::memory_order_relaxed) || fRuns.load(std::memory_order_relaxed); }
+  void mix(float* l, float* r, int frames, double rate, int64_t ns);  // adds; ns: now, or 0
+  ~Deck();
+
+ private:
+  struct Turn { std::shared_ptr<const Loop> loop; std::unique_ptr<Set> set; std::unique_ptr<Rate> rate; bool fresh = false; };  // fresh: from the first beat
+  void give(bool fresh);
+  template <class T, int N> struct Ring {
+    std::array<T, N> v{};
+    std::atomic<uint32_t> w{0}, r{0};
+    bool put(const T& x) { const uint32_t a = w.load(std::memory_order_relaxed); if (a - r.load(std::memory_order_acquire) >= N) return false; v[a % N] = x; w.store(a + 1, std::memory_order_release); return true; }
+    bool take(T& x) { const uint32_t a = r.load(std::memory_order_relaxed); if (a == w.load(std::memory_order_acquire)) return false; x = v[a % N]; r.store(a + 1, std::memory_order_release); return true; }
+  };
+  struct Finger { int pad = 0; float vel = 0; int64_t ns = 0; };
+
+  // app's thread
+  std::shared_ptr<const Loop> fLoop;
+  std::vector<Hit> fHits;
+  std::vector<Heard> fHeard;
+  Learned fLearned;
+  bool fLearning = true;
+  double fFrom = 0;     // added to the hits of this start, so that they do not lie on those before
+  size_t fLearnedAt = 0;
+  double fLearnBeat = 0;
+  int fNextShape = 1;
+  uint32_t fStarts = 0;
+
+  // between
+  std::mutex fHitM;     // two keyboards at once; never the sound thread
+  Ring<Finger, 256> fIn;
+  struct Told { Heard h; uint32_t start = 0; };
+  Ring<Told, 512> fOut;
+  std::atomic<Turn*> fNext{nullptr}, fBack{nullptr};
+  std::atomic<bool> fWant{false}, fRuns{false}, fBand{true}, fRescue{false};
+  std::atomic<float> fFollow{1}, fReach{.5f};
+  std::atomic<double> fBeat{0}, fBpm{0};
+  std::atomic<uint32_t> fSaid{0};
+  std::atomic<int> fLost{0};
+
+  // the sound thread
+  Turn* fTurn = nullptr;
+  Stage fStage;
+  float fGain = 0;
+  uint32_t fStart = 0;
+};
+
+}  // namespace fn::perform

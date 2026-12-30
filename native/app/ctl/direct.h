@@ -13,6 +13,7 @@
 
 #include "ctl/fingers.h"
 #include "ctl/midi.h"
+#include "perform/deck.h"
 #include "song/live_event.h"
 
 namespace fn::ctl {
@@ -25,6 +26,7 @@ struct DirectRoute {
   bool cc = false, pressure = false;
   enum Wheel : uint8_t { None, Bend, Mod } wheel = None;  // what the pitch wheel or a touch strip moves
   Mpe mpe;                      // keyboards
+  std::shared_ptr<perform::Deck> song;  // a song is played from the pads (ctl/song_pads.h): a hit is only that
   std::vector<int> linked;      // controls that move something else (control()): the app's thread has them
   static int control(int status, int num) { return ((status & 0xF0) == 0x80 ? status + 0x10 : status) << 8 | ((status & 0xF0) == 0xE0 ? 0 : num); }
 };

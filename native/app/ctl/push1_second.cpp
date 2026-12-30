@@ -9,6 +9,7 @@
 #include <cstdlib>
 
 #include "ctl/push1.h"
+#include "ctl/song_pads.h"
 #include "ctl/push_help.h"
 #include "frame/store.h"
 #include "midiwin/midiwin.h"
@@ -683,6 +684,7 @@ void Push1::stripMsg(float v) {
   fStripV = v;
   if (onStrip && fStripDown) onStrip();
   if (fView == View::Help) { fHelpId = "strip"; return; }
+  if (songOn()) { if (fStripDown) fHub.songPads().follow(v + 1); return; }
   if (mode() == Mode::Chord && !setsOpen() && fM.chordMatch()->cm.harm() && fStripDown) {  // the strip strums the chord that is held
     const auto n = fM.chordMatch()->strumNotes();  // none = no chord is held: the strip bends
     if (!n.empty()) {

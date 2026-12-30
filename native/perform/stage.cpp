@@ -164,12 +164,12 @@ void Stage::begin(Lane& x, int seg, const Sound* var, bool onBeat, double ref, d
   x.now = k;
 }
 
-Stage::Said Stage::hit(int pad, int at) {
+Stage::Said Stage::hit(int pad, int at, double ago) {
   Said said;
   if (!fSet) return said;
   at = std::max(0, at);
   const double sec = at / fSet->stems->rate, fpb = fSet->fpb, beat = fClock.beat() + sec * fClock.bpm() / 60;
-  const Plays p = fSet->table.hit(pad, beat, fYou, fReach);
+  const Plays p = fSet->table.hit(pad, beat - ago * fClock.bpm() / 60, fYou, fReach);
   if (pad >= 0 && pad < Table::PADS) fLast[(size_t)pad] = beat;
   if (fStrict && p.kind == Plays::Variation && fSet->table.leads(pad) < 0) return said;
   said.kind = p.kind; said.beat = beat;
@@ -190,7 +190,7 @@ Stage::Said Stage::hit(int pad, int at) {
     if (p.kind == Plays::Song) {
       const double after = q.after - p.play[0].after;  // what follows the hit comes in its place of the song
       d.ref = (p.place + after) * fpb;
-      d.at = i ? d.ref : here + q.after * fpb;
+      d.at = i ? d.ref : here + std::max(0., q.after - ago * fClock.bpm() / 60) * fpb;  // the time since the finger came down is waited already
       if (std::fabs(d.at - d.ref) <= kNear) d.at = d.ref;
       if (d.at <= here) d.frame = fFrame + at;
     } else {
@@ -207,7 +207,8 @@ Stage::Said Stage::hit(int pad, int at) {
     if (twice) continue;
     if (room) *room = d; else ++fLost;
   }
-  if (p.kind == Plays::Song) fClock.hit(p.place, 1, fSet->late, -sec);
+  if (p.kind == Plays::Song) fClock.hit(p.place, p.sure, fSet->late, ago - sec, p.room);
+  else if (p.kind == Plays::Variation && fSet->table.leads(pad) < 0) fClock.spare();
   return said;
 }
 
