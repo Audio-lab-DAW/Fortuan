@@ -709,9 +709,11 @@ DeviceState DeviceState::begin(const DeviceDef& d, const std::string& id) {
 void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view skip) {
   const fm::ObjRep* r = o.obj();
   if (!r) return;
+  bool drive = false;
   for (uint32_t i = 0; i < r->size(); ++i) {
     const std::string& k = fm::keyText(r->keyAt(i));
     if (k == skip || k.empty() || k[0] == '_') continue;
+    drive = drive || k == "drive";
     if (inst && (k == "rc" || k == "noteLen")) continue;  // Remote Controls and note lengths: fields of their own (song_link)
     const fm::Value& x = r->valAt(i);
     if (x.isNull() && d.choice(k)) continue;  // "its own": the default stays
@@ -750,6 +752,9 @@ void DeviceState::read(const DeviceDef& d, const fm::Value& o, std::string_view 
   if (type == "drums") pads::load(*this);
   if (inst && type == "vxkit") mouth::load(*this);
   if (type == "sampler" && !o.get("loop").isBool()) s["loop"] = s["mode"] == "classic" ? "1" : "0";  // unset: Classic loops
+  // an Echo saved while one dial set wobble and distortion together (1.870)
+  if (d.type == "ech" && !drive)
+    if (auto it = v.find("str"); it != v.end()) v["drive"] = it->second;
 }
 
 Curve curveOf(const DeviceState& s, const std::string& key) {
