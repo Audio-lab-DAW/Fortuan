@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "core/safe_text.h"
 #include "core/ui/win_tab.h"
@@ -18,6 +19,7 @@
 #include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
+#include "samples/library.h"
 
 namespace fn::ctl {
 namespace {
@@ -353,13 +355,109 @@ bool ShapeshiftScene::scroll(const ScrollEvent& e, SkPoint p) {
   return true;
 }
 
+// ---------------------------------------------------------------- the song
+static std::string clock(double s) { char b[24]; std::snprintf(b, sizeof b, "%d:%02d", (int)s / 60, (int)s % 60); return b; }
+constexpr float kSongX = 150;  // the button stands left of the picture
+
+ShapeshiftSong::ShapeshiftSong(Controllers& c) : fC(c) {
+  height(46).row().alignItems(1);
+  fChoose = add<ui::Button>("Choose Song…", [this] {
+    if (pads().making()) { pads().stopMaking(); return; }
+    if (!fC.openFiles) return;
+    fC.openFiles([c = &fC](std::vector<std::string> f) {  // the file window can outlive this one
+      if (f.empty()) return;
+      c->hub().songPads().make(f[0]);
+      if (auto* v = openShapeshift(*c)->song()) v->sync();
+    });
+  });
+  sync();
+}
+SongPads& ShapeshiftSong::pads() const { return fC.hub().songPads(); }
+void ShapeshiftSong::sync() {
+  fChoose->setText(pads().making() ? "Stop" : "Choose Song…");
+  if (pads().making()) animate();
+  invalidate();
+}
+bool ShapeshiftSong::tick(double) {
+  SongPads& s = pads();
+  s.tick();
+  const int now = (s.making() ? 1000 * (int)s.step() + (int)(s.done() * 100) : 0) + (s.loading() ? 50000 : 0);
+  if (now != fWas) { fWas = now; sync(); }
+  if (Push1* q = fC.hub().push(); q && !s.making() && !s.loading()) q->refresh(), fC.hub().rewake();  // another song: its pads and its screen
+  return s.making() || s.loading();
+}
+void ShapeshiftSong::paint(SkCanvas* c, const ui::Ctx& x) {
+  const SongPads& s = pads();
+  const auto& src = s.source();
+  const SkRect r = SkRect::MakeLTRB(kSongX, 2, bounds().width(), bounds().height() - 2);
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(ui::withAlpha(x.th.ink, .06f));
+  c->drawRect(r, p);
+  SkFont f = x.text.ui();
+  f.setSize(11);
+  auto say = [&](const std::string& t) { p.setColor(x.th.ink); utf8::draw(c, t, r.left() + 10, r.centerY() + 4, f, p); };
+  if (s.making()) {
+    using S = SongPads::Step;
+    const S st = s.step();
+    const char* what = st == S::Reading ? "Reading" : st == S::Loading ? "Getting the stem model, once" : st == S::Splitting ? "Splitting into stems" : "Cutting parts and variations";
+    p.setColor(ui::withAlpha(x.th.accent, .3f));
+    c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width() * (float)std::clamp(s.done(), 0., 1.), r.height()), p);
+    say(std::string(what) + (s.done() > 0 ? " " + std::to_string((int)(s.done() * 100)) + "%" : ""));
+    return;
+  }
+  if (!s.error().empty()) { say(s.error()); return; }
+  if (src.peaks.empty()) { say("Drop a song here: its loudest 8 bars become the loop"); return; }
+  const float mid = r.centerY(), k = r.width() / (float)src.peaks.size();
+  const float a = r.left() + r.width() * (float)(src.from / src.secs), b = r.left() + r.width() * (float)(src.to / src.secs);
+  p.setColor(ui::withAlpha(x.th.accent, .3f));
+  c->drawRect(SkRect::MakeLTRB(a, r.top(), std::max(b, a + 2), r.bottom()), p);
+  for (size_t i = 0; i < src.peaks.size(); ++i) {
+    const float X = r.left() + (float)i * k, h = src.peaks[i] * (r.height() / 2 - 2);
+    p.setColor(ui::withAlpha(x.th.ink, X >= a && X <= b ? .95f : .45f));
+    c->drawRect(SkRect::MakeLTRB(X, mid - h, X + std::max(k * .7f, .6f), mid + h + .5f), p);
+  }
+  if (fHot >= 0) {
+    p.setColor(x.th.ink);
+    c->drawRect(SkRect::MakeXYWH(fHot, r.top(), 1, r.height()), p);
+    const std::string t = "Loop from " + clock((fHot - r.left()) / r.width() * src.secs);
+    const float w = utf8::width(f, t), X = std::min(fHot + 6, r.right() - w - 8);
+    p.setColor(x.th.panel);
+    c->drawRect(SkRect::MakeXYWH(X - 3, r.top() + 1, w + 6, 14), p);
+    p.setColor(x.th.ink);
+    utf8::draw(c, t, X, r.top() + 12, f, p);
+  }
+}
+bool ShapeshiftSong::pointer(const PointerEvent& e, SkPoint p) {
+  const auto& src = pads().source();
+  const bool on = !pads().making() && !src.peaks.empty() && pads().error().empty() && p.x() >= kSongX && bounds().contains(p.x(), p.y()) && e.kind != PointerEvent::Leave;
+  if (const float h = on ? p.x() : -1; h != fHot) fHot = h, invalidate();
+  if (on && e.kind == PointerEvent::Down && e.button == 0) {
+    pads().again((p.x() - kSongX) / (bounds().width() - kSongX) * src.secs);
+    sync();
+  }
+  return on && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Up);
+}
+
+bool songDropped(Controllers& c, const std::string& path, SkPoint at) {
+  if (!smp::isAudioFile(path)) return false;
+  for (ui::View* l : c.window().layers())
+    if (l->describe() == "Shapeshift window" && l->winRect().contains(at.x(), at.y())) {
+      if (!c.hub().songPads().making()) c.hub().songPads().make(path);
+      static_cast<ShapeshiftView*>(l)->song()->sync();
+      return true;
+    }
+  return false;
+}
+
 ShapeshiftView::ShapeshiftView(Controllers& c) : ui::Box(ui::Box::Panel, 10, true), fC(c) {
   padding(14).gap(8);
   View* top = add<View>();
   top->row().alignItems(1).height(ui::WinTab::kH);
   ui::addWinTab(this, top, kSongPadsName);
+  fSong = add<ShapeshiftSong>(c);
   const SkSize win = c.window().size();
-  fScene = add<ShapeshiftScene>(c, std::clamp(std::min((win.width() - 60) / kPushW, (win.height() - 150) / kPushH), 1.1f, 2.4f));
+  fScene = add<ShapeshiftScene>(c, std::clamp(std::min((win.width() - 60) / kPushW, (win.height() - 204) / kPushH), 1.1f, 2.4f));
   add<ui::Label>("Push is a trademark of Ableton AG", 1, ui::Label::Mut);
   if (!c.hub().push()) c.hub().practise(true), fPractised = true;
   if (Push1* p = c.hub().push(); p && !p->songOn()) p->showSong(true), fShowed = true;

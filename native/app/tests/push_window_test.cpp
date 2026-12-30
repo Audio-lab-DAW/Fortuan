@@ -11,6 +11,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "clipfx/audio.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "devices/song_link.h"
@@ -420,6 +421,50 @@ int pushWindowChecks(const std::string& out) {
       wait(.8);
       shot("shapeshift.png");
       check(!d.learned().shapes.empty(), "shapes are found: " + std::to_string(d.learned().shapes.size()));
+    }
+    {  // a song file dropped on it becomes a loop (a made-up split: everything is drums)
+      clipfx::Buf w;
+      w.sr = 48000;
+      w.ch.assign(2, std::vector<float>(48000 * 60, 0.f));
+      for (int k = 0; k < 120; ++k)
+        for (int i = 0; i < 9000; ++i)
+          for (auto& c : w.ch) c[(size_t)(k * 24000 + 3000 + i)] = (float)((k > 40 && k < 90 ? .6 : .25) * std::exp(-i / 2500.) * std::sin(i * .0075 * (k % 4 ? 1 : 1.5)));
+      const std::string file = out + "/../A new song.wav";
+      clipfx::writeWav(file, w);
+      songs.split = [](const ai::Audio& in, std::vector<ai::Audio>& o, const std::function<void(SongPads::Step, double)>& say, const std::atomic<bool>&, std::string&) {
+        say(SongPads::Step::Splitting, .4);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        ai::Audio none = in;
+        for (auto& c : none.ch) std::fill(c.begin(), c.end(), 0.f);
+        o = {in, none, none, none};
+        return true;
+      };
+      const SkRect at0 = W3->winRect();
+      const size_t was = songs.songs().size();
+      const float z = app->ui().zoom();
+      app->filesDropped({file}, (at0.left() + 60) * z, (at0.top() + 60) * z);
+      check(songs.making(), "a song dropped on the window: it becomes a loop");
+      until([&] { return songs.step() == SongPads::Step::Splitting; });
+      shot("shapeshift-making.png");
+      until([&] { return !songs.making() && !songs.loading(); });
+      const auto& src = songs.source();
+      frames(2);
+      check(q && songs.deck().learned().links.empty() && q->lcd()[0].find("A new song") == 0, "the Push shows it, nothing mapped yet");
+      check(songs.error().empty() && songs.ready() && songs.songs().size() == was + 1, "it is among the songs " + songs.error());
+      check(std::fabs(src.bpm - 120) < .01 && src.from > 18 && src.to < 46, "120 bpm, its loud bars (" + std::to_string(src.from) + " to " + std::to_string(src.to) + " s)");
+      ShapeshiftSong* strip = W3->song();
+      ui::View* sv = strip;
+      const float X = 150 + (sv->bounds().width() - 150) * .1f;
+      at(sv, {X, 20}, PointerEvent::Move);
+      shot("shapeshift-song.png");
+      at(sv, {X, 20}, PointerEvent::Down); at(sv, {X, 20}, PointerEvent::Up);
+      check(songs.making(), "a click on its picture: the loop from there");
+      until([&] { return !songs.making() && !songs.loading(); });
+      check(std::fabs(songs.source().from - 6) < .6 && songs.songs().size() == was + 2, "from " + std::to_string(songs.source().from) + " s, beside the first");
+      app->filesDropped({out + "/../gone.wav"}, (at0.left() + 60) * z, (at0.top() + 60) * z);
+      until([&] { return !songs.making(); });
+      check(!songs.error().empty() && songs.ready(), "a file that can't be read says so, the loop stays: " + songs.error());
+      frames(2);
     }
     const SkPoint near0 = sc->where(kPushW / 2, kPushH), grab{8 * sc->bounds().width() / kPushW, sc->bounds().height() * .5f};
     at(sc, grab, PointerEvent::Move); at(sc, grab, PointerEvent::Down);

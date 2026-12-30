@@ -167,6 +167,8 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   itself, then its gaps fill up and it rises. Without a Push it opens a practice one. The player's name is `kSongPadsName`, its sign
   `shapeshift_sign.h`: each is written once. Not done: the shapes as small pads on the Push's display (its half-block signs are not
   checked on a real one). Loops are private folders in `Push songs` in the settings folder: song.json, variations.json, WAV files.
+  Any song: Choose Song in the Shapeshift window, or drop a file on it (`ctl/song_maker.*`): speed and beat 1, four stems with the app's own model, parts and
+  variations. Its loudest 8 bars become the loop; a click on its waveform takes others, as a loop of its own. One steady tempo is assumed. The Push's arrows choose.
   Tests: `macros_test.cpp` (the effects alone, needs nothing else) and `song_pads_test.cpp`, part of `fortuan_native_ctl_test`; `FN_PAD_SONG=<folder>` runs it with a real loop.
 - **Live on the Push** (`push1_live.cpp`; the parts: [live-engine.md](live-engine.md), [live-screen.md](live-screen.md)): Session = Live on and
   its page, again = Live off and back to the notes. The upper buttons under the display are the parts of the song, their names stand above
