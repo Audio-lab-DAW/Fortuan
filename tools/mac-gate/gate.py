@@ -8,7 +8,7 @@ Exit 75 = the gate did not start the job, or stopped it: use GitHub's Mac, or tr
 import ctypes, ctypes.util, fcntl, json, os, re, signal, struct, subprocess, sys, time
 
 HOME = os.environ.get("GATE_HOME") or os.path.expanduser("~/.fortuan-gate")
-LOCK, JOB, LOG, NOAI, BEAT, OFF = (os.path.join(HOME, f) for f in ("lock", "job.json", "gate.log", "no-ai", "beat", "closed"))
+LOCK, JOB, LOG, NOAI, BEAT, OFF, ROOM = (os.path.join(HOME, f) for f in ("lock", "job.json", "gate.log", "no-ai", "beat", "closed", "room.json"))
 FAKE = os.environ.get("GATE_FAKE")  # tests only: a JSON file with made-up readings
 GB = 1 << 30
 
@@ -16,12 +16,14 @@ START_LEVEL = 45      # % of memory that must be free before a job starts (16 GB
 STOP_LEVEL = 25       # below this the watchdog stops our work; macOS itself warns far later
 KILL_LEVEL = 12       # below this it is ended without waiting for a clean exit
 AI_LEVEL = 55         # the local model takes 6 GB: it is loaded only above this while Ilja is away
-AI_BESIDE = 75, 40    # while Ilja uses the Mac: % free to load it, % free to keep it
+AI_BESIDE = 70, 30    # while Ilja uses the Mac: % free to load it (it takes about 36), % free to keep it
 SWAP_START, SWAP_STOP = 2 * GB, 5 * GB
 DISK_START, DISK_STOP = 12 * GB, 5 * GB
 AI_IN = "the local AI is still in memory"
-AWAY = 600            # seconds without mouse or keyboard = Ilja is away
-MAX_PAUSE = 1200      # a job paused because Ilja came back is ended after this long
+AWAY = 300            # seconds without mouse or keyboard = nobody uses the Mac: our work may take all of it
+CORES = os.cpu_count() or 8
+SPARE = 2             # cores kept free on top of what Ilja's programs use, so a sudden need never waits
+BESIDE = max(2, CORES - 4)  # at most this many beside Ilja: the big cores (4) stay theirs
 
 HEAVY = re.compile(r"^(clang(\+\+)?(-\d+)?|cc1(plus)?|ld|ld64(\..*)?|lld|gnumake|gmake|make|cmake|ctest|ninja|cargo|rustc|swiftc|"
                    r"swift-(frontend|build|driver)|xcodebuild|dsymutil|lipo|rust-objcopy|wasm-ld|wasm-opt|pluginval|auval|auvaltool|"
@@ -83,6 +85,50 @@ def footprint(pid):  # what Activity Monitor shows, compressed memory included
     b = (ctypes.c_uint64 * 64)()
     return b[9] if libc.proc_pid_rusage(pid, 0, b) == 0 else 0
 
+def cpu(pid):  # seconds of processor time so far
+    b = (ctypes.c_uint64 * 64)()
+    return (b[2] + b[3]) * TICK if libc.proc_pid_rusage(pid, 0, b) == 0 else 0
+
+def timebase():
+    b = (ctypes.c_uint32 * 2)(); libc.mach_timebase_info(b); return b[0] / b[1] / 1e9
+TICK = timebase()
+
+class Load:
+    """How many cores everything except our own work uses. Up at once, down slowly, so a short quiet moment frees nothing."""
+    def __init__(self):
+        self.t, self.busy, self.own, self.use = None, 0, {}, CORES
+    def look(self, own):
+        if FAKE:
+            return fake().get("use", 0)
+        b, n = (ctypes.c_uint32 * 4)(), ctypes.c_uint32(4)
+        libc.host_statistics(HOST, 3, b, ctypes.byref(n))  # HOST_CPU_LOAD_INFO: user, system, idle, nice in 1/100 s, all cores
+        t, busy = time.time(), (b[0] + b[1] + b[3]) / 100
+        new = {(p.pid, p.start): cpu(p.pid) for p in own}
+        if self.t and t > self.t:
+            mine = sum(max(0, c - self.own.get(k, 0 if k[1] >= self.t - 1 else c)) for k, c in new.items())
+            now = min(CORES, max(0, busy - self.busy - mine) / (t - self.t))
+            self.use = now if now > self.use else self.use * 0.7 + now * 0.3
+        self.t, self.busy, self.own = t, busy, new
+        return self.use
+HOST = libc.mach_host_self()
+
+def share(use, away, r):  # how many cores our work may use at this moment
+    n = CORES - use if away else min(BESIDE, CORES - SPARE - use)
+    if r["level"] < STOP_LEVEL + 10:
+        n = min(n, 2)  # memory gets short: fewer compilers long before anything has to be ended
+    return max(1, int(n + 0.5))
+
+def room():  # the watchdog's latest answer: (cores, nobody there)
+    try:
+        if time.time() - os.path.getmtime(ROOM) < 20:
+            d = json.load(open(ROOM)); return d["cores"], d["away"]
+    except (OSError, ValueError, KeyError):
+        pass
+    return 1, False
+
+def rank(pid, away):  # background class = small cores and slow disk only; off while nobody is there
+    libc.setpriority(4, pid, 0 if away else 0x1000)  # PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG
+
 def chain(ps, pid):  # the process and its parents
     seen = 0
     while pid in ps and pid > 1 and seen < 60:
@@ -142,7 +188,7 @@ def job():  # the job inside the gate, or None
 def ai_loaded(ps):  # the model itself is the 'runner' child of 'ollama serve'
     return [p for p in ps.values() if p.name == "ollama" and p.ppid in ps and ps[p.ppid].name == "ollama"]
 
-def why_not(now):  # reasons a job may not start at this moment
+def why_not():  # reasons a job may not start at this moment
     r, out = reading(), []
     if os.path.exists(OFF):
         out.append("the gate is closed: " + open(OFF).read().strip())
@@ -152,8 +198,6 @@ def why_not(now):  # reasons a job may not start at this moment
         out.append(f"{r['swap'] / GB:.1f} GB swapped out")
     if r["disk"] < DISK_START:
         out.append(f"only {r['disk'] / GB:.0f} GB of disk free, {DISK_START // GB} needed")
-    if not now and idle() < AWAY:
-        out.append("Ilja is using the Mac")
     if time.time() - (os.path.getmtime(BEAT) if os.path.exists(BEAT) else 0) > 60:
         out.append("the watchdog is not running")
     if ai_loaded(procs()):
@@ -161,10 +205,10 @@ def why_not(now):  # reasons a job may not start at this moment
     return out
 
 class Gate:
-    """Holds the lock and looks after one job: its size, its number of compilers, and Ilja coming back."""
-    def __init__(self, name, now=False, jobs=4, mem=6, wait=8):
-        self.name, self.now, self.mem = name, now, min(mem, 6) * GB
-        self.jobs = max(1, min(jobs, 2 if now else 4)); self.wait = wait * 60
+    """Holds the lock and looks after one job: its size, and as many compilers as the Mac can spare each second."""
+    def __init__(self, name, jobs=CORES, mem=6, wait=8):
+        self.name, self.mem = name, min(mem, 6) * GB
+        self.jobs = max(1, min(jobs, CORES)); self.wait = wait * 60
         self.fd = None
 
     def enter(self):  # "" when inside, else the reason
@@ -178,7 +222,7 @@ class Gate:
                 except OSError:
                     mine = False
                 if mine:
-                    why = why_not(self.now)
+                    why = why_not()
                     if why == [AI_IN]:
                         open(ask, "w").close()
                     if not why:
@@ -197,37 +241,31 @@ class Gate:
 
     def look_after(self, root, alive, group):
         """Until alive() is False. group: end everything under root (our own command); else only its heavy programs (the runner)."""
-        json.dump({"gate": os.getpid(), "root": root, "name": self.name, "since": time.time(), "now": self.now}, open(JOB + ".new", "w"))
+        json.dump({"gate": os.getpid(), "root": root, "name": self.name, "since": time.time()}, open(JOB + ".new", "w"))
         os.rename(JOB + ".new", JOB)
         if os.path.exists(os.path.join(HOME, "stop")):
             os.remove(os.path.join(HOME, "stop"))  # meant for an earlier job
-        log(f"start: {self.name} ({self.jobs} compile jobs, {self.mem / GB:.0f} GB{', Ilja waits for it' if self.now else ''})")
-        t0, peak, paused, over, looked, back, reason, mine = time.time(), 0, 0, 0, 0, False, "", {}
+        log(f"start: {self.name} (up to {self.jobs} compile jobs, {self.mem / GB:.0f} GB)")
+        t0, peak, over, reason, mine, was, most, least = time.time(), 0, 0, "", {}, None, 0, CORES
         try:
             while alive():
                 ps = procs(); kids = tree(ps, root)
                 own = kids + ([ps[root]] if group and root in ps else [])
                 mine = {p.pid: p.start for p in own if group or HEAVY.match(p.name)}
                 size = sum(footprint(p.pid) for p in own); peak = max(peak, size)
-                if not self.now and time.time() - looked > 5:
-                    looked = time.time(); back = idle() < AWAY
-                    if back and not paused:
-                        paused = time.time(); log(f"paused: {self.name}, Ilja is back")
-                    elif not back and paused:
-                        log(f"goes on: {self.name}"); paused = 0
+                cores, away = room()
+                if away != was:
+                    was = away; log(f"{self.name}: " + ("nobody at the Mac, all it can give" if away else f"beside Ilja, {cores} cores now"))
+                for p in own:
+                    rank(p.pid, away)
                 comp = sorted((p for p in own if COMPILER.match(p.name)), key=lambda p: (p.start, p.pid))
                 over = (over or time.time()) if size > self.mem else 0
-                may = 0 if paused else 1 if over else self.jobs
+                may = 1 if over or size > self.mem * 0.8 else min(self.jobs, cores); most, least = max(most, may), min(least, may)
                 for i, p in enumerate(comp):  # the oldest go on, the others wait: 'make -j' cannot flood the Mac
                     if (i >= may) != p.stopped:
                         send(p.pid, signal.SIGSTOP if i >= may else signal.SIGCONT)
-                for p in own:
-                    if not COMPILER.match(p.name) and p.name.startswith("fortuan_native_") and bool(paused) != p.stopped:
-                        send(p.pid, signal.SIGSTOP if paused else signal.SIGCONT)
                 if over and time.time() - over > 15:
                     reason = f"it used {size / GB:.1f} GB, {self.mem / GB:.0f} allowed"
-                elif paused and time.time() - paused > MAX_PAUSE:
-                    reason = "Ilja is using the Mac"
                 elif os.path.exists(os.path.join(HOME, "stop")):
                     reason = open(os.path.join(HOME, "stop")).read().strip() or "stopped by the watchdog"
                 if reason:
@@ -242,19 +280,19 @@ class Gate:
                 if os.path.exists(f):
                     os.remove(f)
             print(log(f"{'STOPPED' if reason else 'end'}: {self.name}{', ' + reason if reason else ''} "
-                      f"({(time.time() - t0) / 60:.1f} min, at most {peak / GB:.1f} GB)"), file=sys.stderr, flush=True)
+                      f"({(time.time() - t0) / 60:.1f} min, at most {peak / GB:.1f} GB, {least} to {most} compilers)"), file=sys.stderr, flush=True)
         return reason
 
 def run(a):
     if os.environ.get("FORTUAN_GATE"):  # already inside
         os.execvp(a.command[0], a.command)
-    g = Gate(a.name or os.path.basename(a.command[0]), a.now, a.jobs, a.mem, a.wait)
+    g = Gate(a.name or os.path.basename(a.command[0]), a.jobs, a.mem, a.wait)
     why = g.enter()
     if why:
         print("gate: NOT started, " + why + ". Use GitHub's Mac, or try later.", file=sys.stderr); return 75
     env = {**os.environ, "FORTUAN_GATE": "1", "CMAKE_BUILD_PARALLEL_LEVEL": str(g.jobs), "CARGO_BUILD_JOBS": str(g.jobs), "FN_JOBS": str(g.jobs)}
-    # background class: only the small cores and slow disk access, so the screen and the sound always go first
-    c = subprocess.Popen(["/usr/sbin/taskpolicy", "-b", "/usr/bin/nice", "-n", "15"] + a.command, env=env, start_new_session=True)
+    c = subprocess.Popen(["/usr/bin/nice", "-n", "15"] + a.command, env=env, start_new_session=True)
+    rank(c.pid, room()[1])  # beside Ilja the screen and the sound always go first; what it starts inherits this
     def leave(*_):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, leave); signal.signal(signal.SIGHUP, leave)
@@ -282,7 +320,7 @@ def runner_start(a):
     print("gate: this job is in"); return 0
 
 def runner_hold(worker, w, name, wait):
-    libc.setpriority(4, worker, 0x1000)  # PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG: the job and all it starts are background work
+    rank(worker, False)
     g = Gate(name, wait=wait); why = g.enter()
     os.write(w, (why or "ok").encode()); os.close(w)
     if not why:
@@ -305,11 +343,12 @@ def tick(state):
             except (OSError, ValueError):
                 os.remove(os.path.join(HOME, f))
     # the local AI: never beside a job, and only with room for it
-    if time.time() - state.get("looked", 0) > 30:
-        state["looked"], state["here"] = time.time(), idle() < AWAY
-    need = AI_BESIDE[bool(ai)] if state["here"] else 0 if ai else AI_LEVEL
-    ai_no = ("a build is running or waiting" if j or waiting else "too little memory or disk" if low else
-             f"{r['level']} % of memory free, {need} needed" + (" while Ilja uses the Mac" if state["here"] else "") if r["level"] < need else "")
+    here = idle() < AWAY
+    # loading the model takes memory for a moment: with nobody there it gets about 6 s, unless it is really short
+    dip = low and ai and not here and state["low"] < 4 and r["level"] >= 15 and r["pressure"] < 4 and r["disk"] >= DISK_STOP
+    need = AI_BESIDE[bool(ai)] if here else 0 if ai else AI_LEVEL
+    ai_no = ("a build is running or waiting" if j or waiting else "too little memory or disk" if low and not dip else
+             f"{r['level']} % of memory free, {need} needed" + (" while Ilja uses the Mac" if here else "") if r["level"] < need else "")
     if ai_no:
         with open(NOAI, "w") as f:
             f.write(ai_no)
@@ -320,12 +359,19 @@ def tick(state):
     # heavy programs of ours that did not come through the gate
     inside = {p.pid for p in tree(ps, j["root"])} | {j["root"]} if j else set()
     stray = [p for p in ps.values() if HEAVY.match(p.name) and p.pid not in inside and (FAKE or p.name != "clang-421") and ours(ps, p)]  # clang-421: the test's stand-in
-    # held back, not ended: it may be the build of a chat Ilja works in. All of them together get 2 compilers (1 beside a job)
-    may = 0 if low else 1 if j else 2
+    # what Ilja's programs use right now decides how much ours may take
+    use = state.setdefault("load", Load()).look([p for p in ps.values() if p.pid in inside] + stray + ai)
+    cores = share(use, not here, r)
+    with open(ROOM + ".new", "w") as f:  # ai: the part of the time the local AI may work
+        json.dump({"cores": cores, "away": not here, "use": round(use, 1), "ai": 1.0 if not here else round(min(0.8, max(0.2, 1 - (use + SPARE) / CORES)), 2)}, f)
+    os.replace(ROOM + ".new", ROOM)
+    state["busy"] = bool(j or stray or ai)
+    # held back, not ended: it may be the build of a chat Ilja works in. All of them together get what is free (1 beside a job)
+    may = 0 if low else 1 if j else cores
     comp = sorted((p for p in stray if COMPILER.match(p.name)), key=lambda p: (p.start, p.pid))
     state["held"] = [p.pid for p in comp[may:]]
     for n, p in enumerate(comp):
-        libc.setpriority(4, p.pid, 0x1000)  # PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG
+        rank(p.pid, not here)
         if (n >= may) != p.stopped:
             send(p.pid, signal.SIGSTOP if n >= may else signal.SIGCONT)
     where = {cwd(p.pid) for p in comp[:1]}
@@ -359,11 +405,12 @@ def watch():
                 log(f"watchdog: {e!r}")
             except OSError:
                 pass
-        time.sleep(1 if state.get("held") else 2 if state.get("low") else 5)
+        time.sleep(2 if state.get("low") else 1 if state.get("held") or state.get("busy") else 5)
 
 def status():
-    j = job(); why = why_not(False); r = reading()
+    j = job(); why = why_not(); r = reading()
     print(f"{r['level']} % memory free, pressure {r['pressure']}, {r['swap'] / GB:.1f} GB swapped, {r['disk'] / GB:.0f} GB disk free")
+    c, away = room(); print(f"our work may use {c} of {CORES} cores now, " + ("nobody is at the Mac" if away else "beside Ilja"))
     print(f"running: {j['name']}" if j else "running: nothing"); print("a job may start: " + ("no, " + "; ".join(why) if why else "yes"))
     if os.path.exists(LOG):
         print("".join(open(LOG).readlines()[-8:]), end="")
@@ -373,8 +420,8 @@ def main():
     if sys.argv[1:2] == ["runner-hold"]:
         return runner_hold(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], float(sys.argv[5]))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); sub = ap.add_subparsers(dest="do", required=True)
-    s = sub.add_parser("run"); s.add_argument("--name"); s.add_argument("--now", action="store_true", help="Ilja is waiting for this result: runs beside Ilja, 2 compile jobs")
-    s.add_argument("--jobs", type=int, default=4); s.add_argument("--mem", type=float, default=6); s.add_argument("--wait", type=float, default=8, help="minutes")
+    s = sub.add_parser("run"); s.add_argument("--name"); s.add_argument("--now", action="store_true", help="no longer needed: every job runs beside Ilja now")
+    s.add_argument("--jobs", type=int, default=CORES); s.add_argument("--mem", type=float, default=6); s.add_argument("--wait", type=float, default=8, help="minutes")
     s.add_argument("command", nargs=argparse.REMAINDER)
     s = sub.add_parser("runner-start"); s.add_argument("--wait", type=float, default=10)
     sub.add_parser("status"); sub.add_parser("watch"); a = ap.parse_args()

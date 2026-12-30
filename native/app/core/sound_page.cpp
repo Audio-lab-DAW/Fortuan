@@ -231,7 +231,7 @@ void SoundPage::changed(const std::string& id) {
     if (id == "audio.output") { fGone.clear(); fUi.dropNote("unplug"); }
     if (id == "audio.input") { fArr.engine().inputIsNetwork = p.text(id) == "link"; fTested.clear(); if (fTesting) testInput(false); }
     oneAsio(id == "audio.output");
-    if (!fBusy) keepChoice();
+    if (!fBusy) { keepChoice(); if (byRank()) learnPick(id == "audio.output"); }
     findDevices(false, [this] { checkOutput(); });
   }
   else if (id == "audio.buffer" || id == "audio.sampleRate") { fHeard = false; fMeasured.clear(); }
@@ -328,7 +328,7 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
     }
     if (byRank()) mergeLists();
     if (then) then();
-    if (onRanks) onRanks();
+    ranksChanged();
     if (onVolume) onVolume();
     if (onKeys) onKeys();
   });
@@ -438,13 +438,16 @@ void SoundPage::setByRank(bool on) {
   fBestOut.clear();
   fBestIn.clear();
   if (on) findDevices(false, [this] { applyRanks(true, true); });
-  if (onRanks) onRanks();
+  ranksChanged();
 }
 
 std::vector<PresentDevice> SoundPage::present(bool out) const {
   std::vector<PresentDevice> here;
   for (auto& d : fDevices)  // Bluetooth, programs in between and an ASIO driver that nobody chose yet start unticked
-    if ((out ? d.outs : d.ins) > 0) here.push_back({d.uid, d.name, !isAsio(d.transport) && (d.pretend || !(bluetooth(d.transport, d.name) || passesOn(d.transport, d.name)))});
+    if ((out ? d.outs : d.ins) > 0) here.push_back({d.uid, d.name, !isAsio(d.transport) && (d.pretend || !(bluetooth(d.transport, d.name) || passesOn(d.transport, d.name))),
+                                                   isAsio(d.transport) ? 0 : deviceScore(d.name, d.transport, d.ins, d.outs, out, out ? d.defOut : d.defIn)});
+  if (std::none_of(here.begin(), here.end(), [](const PresentDevice& p) { return p.on; }))  // only Bluetooth here: it is what there is
+    for (auto& p : here) p.on = p.score >= 10;
   return here;
 }
 
@@ -487,7 +490,79 @@ void SoundPage::applyRanks(bool forceOut, bool forceIn) {
     fBusy = true;  // not a choice made by hand: the setups keep theirs, and the line below says it
     p.set(id, frame::Json(b));
     fBusy = busy;
-    fUi.notify(out ? "rankOut" : "rankIn", (out ? "Plays through " : "Records from ") + nameOf(b, out), 1, {}, 4);
+    if (!fPicking) fUi.notify(out ? "rankOut" : "rankIn", (out ? "Plays through " : "Records from ") + nameOf(b, out), 1, {}, 4);
+  }
+}
+
+// ---- the right one without asking, and learning from what is picked
+
+void SoundPage::ranksChanged() {
+  std::erase_if(fRankWatch, [](const std::function<bool()>& f) { return !f(); });
+}
+
+void SoundPage::autoPick(bool again) {
+  auto& p = fFrame.prefs;
+  if (!again && (p.flag("state.audio.autoPicked") || !p.text("audio.output").empty() || !p.text("audio.input").empty())) return;
+  p.set("state.audio.autoPicked", frame::Json(true));
+  findDevices(false, [this] {
+    auto& p = fFrame.prefs;
+    for (const bool out : {true, false}) {
+      std::vector<PresentDevice> here = present(out);
+      std::stable_sort(here.begin(), here.end(), [](const PresentDevice& a, const PresentDevice& b) { return a.on != b.on ? a.on : a.score > b.score; });
+      std::vector<RankedDevice> list;
+      mergeRanks(list, here);
+      p.set(out ? "state.audio.rankOut" : "state.audio.rankIn", frame::Json(ranksText(list)));
+    }
+    p.set("state.audio.byRank", frame::Json(true));
+    fPicking = true;
+    applyRanks(true, true);
+    fPicking = false;
+    ranksChanged();
+  });
+}
+
+void SoundPage::learnPick(bool out) {
+  auto& p = fFrame.prefs;
+  const std::string key = out ? "state.audio.rankOut" : "state.audio.rankIn", mem = out ? "state.audio.learnOut" : "state.audio.learnIn";
+  const std::string c = p.text(out ? "audio.output" : "audio.input");
+  std::vector<RankedDevice> list = parseRanks(p.text(key));
+  const std::string best = bestRank(list, present(out));
+  auto at = [&](const std::string& uid) { return std::find_if(list.begin(), list.end(), [&](const RankedDevice& d) { return d.uid == uid; }); };
+  auto pick = at(c), top = at(best);
+  if (pick == list.end() || top == list.end() || pick == top || (pick->on && pick < top)) return;
+  if (p.text(mem) != c + "\t" + best) { p.set(mem, frame::Json(c + "\t" + best)); return; }  // once may be by chance
+  RankedDevice d = *pick;
+  d.on = true;
+  list.erase(pick);
+  list.insert(at(best), d);
+  p.set(key, frame::Json(ranksText(list)));
+  p.set(mem, frame::Json(std::string()));
+  (out ? fBestOut : fBestIn) = c;
+  fUi.notify("rankLearn", d.name + " is ranked higher now: you picked it twice", 1, {}, 5);
+  ranksChanged();
+}
+
+SoundPage::Heard SoundPage::heard(bool out) const {
+  const std::string uid = fFrame.prefs.text(out ? "audio.output" : "audio.input");
+  if (!out && uid == "link") return {"Ableton Link Audio", "Over network", true};
+  const Device* d = device(uid, out);
+  const bool gone = !d && !uid.empty();
+  if (!d) d = device("", out);
+  if (!d) return {out ? "No speakers" : "No microphone", out ? "Plug some in" : "Recording needs one", false};
+  if (gone) return {d->name, "Chosen one is unplugged", false};
+  if (out) if (const std::string w = trouble(*d, true); !w.empty()) return {d->name, w, false};
+  DeviceProfile prof;
+  const DeviceKind k = d->pretend ? DeviceKind::Other : deviceKind(d->name, d->transport, d->ins, d->outs, deviceProfile(d->name, "", prof) ? &prof : nullptr);
+  switch (k) {
+    case DeviceKind::Interface: return {d->name, "Your interface", true};
+    case DeviceKind::Dac: return {d->name, "Your DAC", true};
+    case DeviceKind::Usb: return {d->name, "Plugged in by USB", true};
+    case DeviceKind::Headphones: return {d->name, "Headphones", true};
+    case DeviceKind::BuiltIn: return {d->name, "Built into computer", true};
+    case DeviceKind::Display: return {d->name, "Screen's sound", true};
+    case DeviceKind::Bluetooth: return {d->name, out ? "Bluetooth: sound comes late" : "Bluetooth mic: low quality", false};
+    case DeviceKind::Virtual: return {d->name, "Other software in between", false};
+    default: return {d->name, (out ? d->defOut : d->defIn) ? "Computer's choice" : "Connected", true};
   }
 }
 
@@ -543,7 +618,7 @@ void SoundPage::asioGo() {
   }
   p.set("audio.output", frame::Json(uid));
   if (both) p.set("audio.input", frame::Json(uid));
-  if (onRanks) onRanks();
+  ranksChanged();
 }
 
 void SoundPage::oneAsio(bool outLeads) {
@@ -567,7 +642,7 @@ void SoundPage::rankMove(bool out, const std::string& uid, int by) {
     }
   fFrame.prefs.set(key, frame::Json(ranksText(list)));
   applyRanks(out, !out);
-  if (onRanks) onRanks();
+  ranksChanged();
 }
 
 void SoundPage::rankOn(bool out, const std::string& uid, bool on) {
@@ -576,7 +651,7 @@ void SoundPage::rankOn(bool out, const std::string& uid, bool on) {
   for (auto& d : list) if (d.uid == uid) d.on = on;
   fFrame.prefs.set(key, frame::Json(ranksText(list)));
   applyRanks(out, !out);
-  if (onRanks) onRanks();
+  ranksChanged();
 }
 
 std::vector<SoundPage::RankRow> SoundPage::ranks(bool out) const {

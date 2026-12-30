@@ -1,4 +1,7 @@
 v1.872 [new Help] Share what Fortuan learns. Only counts of your timing and touch, and only if you say yes.
+v1.872 [new Sound] Speakers and microphone picked. The first start chooses them, shows why, and switches by rank.
+v1.872 [better Sound] Sound devices learn. Pick one twice over a higher one and it moves up.
+v1.872 [better Help] Setup in four steps. Program and look, tracks, tools and notes, sound.
 v1.872 [new Playing] Beat dots at the top. One dot a beat beside the bar number.
 v1.872 [better Playing] Count-in in four big blocks. One numbered block a beat, along the foot of the tracks.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
