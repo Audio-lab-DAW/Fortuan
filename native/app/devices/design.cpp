@@ -140,7 +140,7 @@ const Line kLines[] = {
     {"latt", true,
      "Surface > Grid: c:grid / c:gshape / c:edge | Material: tens! / stiff + loss* / hiloss | Rattle: c:rtype / rattle* gap"
      " || Play > Exciter: c:exc / hard* noise bpres bspd | Strike: sx= sy= | Pick-up: px= py= pwid="
-     " || Keys > Voices and tune: c:hifi / voices= tune= fine= | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / gain"},
+     " || Keys > Voices and tune: c:hifi / c:high / voices= tune= fine= | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / gain"},
     // ---- group G5, the creative instruments (tools/native-lab/creative_g5.py)
     {"starl", true,
      "Flock > Flight: c:sky / tog! + rest* rng | Landing: c:lsync / c:start / land* glide | Birds: birds* oct / det vib | Chord: c:src / c:play / c:root c:scale c:srcT | ~Output: gain*"

@@ -44,6 +44,7 @@ static const char* const kRTypes[] = {"Snare wires", "Loose plate", "Sitar buzz"
 static const char* const kExcs[] = {"Mallet", "Pluck", "Bow", "Audio"};
 static const char* const kModes[] = {"Instrument", "Effect"};
 static const char* const kHifis[] = {"Off", "On"};
+static const char* const kHighs[] = {"In tune", "Lowered"};   // a note too high for the grid: more steps a sample, or as low as the grid needs (as before 1.868, Sheet cymbal)
 // Hi-Fi: the grid runs at twice the rate and a 7-tap half-band filter brings it back (cleaner rattle and high notes; twice the work)
 static const double HB[7] = {-0.0322, 0, 0.2822, 0.5, 0.2822, 0, -0.0322};
 // the lowest mode (D1, the smallest eigenvalue above 0) and the highest (Dm) of K for each shape x grid x edge
@@ -175,6 +176,7 @@ public:
         else if (key == "exc") { if ((i = nameIdx(kExcs, s)) >= 0) exA_ = i; }
         else if (key == "mode") { if ((i = nameIdx(kModes, s)) >= 0) moA_ = i; }
         else if (key == "hifi") { if ((i = nameIdx(kHifis, s)) >= 0) hqA_ = i; }
+        else if (key == "high") { if ((i = nameIdx(kHighs, s)) >= 0) lowA_ = i; }
         else if (key == "knote") { if ((i = noteOfName(s.c_str())) >= 0) vals_[P_KNOTE] = i; }
         else return false;
         dirty_ = true; return true;
@@ -188,6 +190,7 @@ public:
         else if (key == "exc") exA_ = (int)clampd(f, 0, 3);
         else if (key == "mode") moA_ = (int)clampd(f, 0, 1);
         else if (key == "hifi") hqA_ = (int)clampd(f, 0, 1);
+        else if (key == "high") lowA_ = (int)clampd(f, 0, 1);
         else return false;
         dirty_ = true; return true;
     }
@@ -249,7 +252,7 @@ public:
 private:
     // ---- settings ----
     double sr_ = 48000, vals_[kNPar];
-    int grA_ = 1, shA_ = 0, edA_ = 0, rtA_ = 0, exA_ = 0, moA_ = 0, hqA_ = 0, hq_ = 0; bool dirty_ = true; double ir_ = 48000, hbL_[7] = {}, hbR_[7] = {};
+    int grA_ = 1, shA_ = 0, edA_ = 0, rtA_ = 0, exA_ = 0, moA_ = 0, hqA_ = 0, hq_ = 0, lowA_ = 0; bool dirty_ = true; double ir_ = 48000, hbL_[7] = {}, hbR_[7] = {};
     void clearHb() { for (int j = 0; j < 7; j++) { hbL_[j] = 0; hbR_[j] = 0; } }
     int gr_ = 1, sh_ = 0, ed_ = 0, rt_ = 0, ex_ = 0, mo_ = 0, gKey_ = -1; long rKey_ = -1;
     int C_ = 1, R_ = 1, n_ = 0, nr_ = 0, si_ = 0, ns_ = 0, pL_ = 0, pR_ = 0, knote_ = 48;
@@ -341,7 +344,7 @@ private:
     double noteHz(int n) const { return 440 * kpow2((n - 69 + tune_ + fine_ / 100) / 12) * kpow2((tens_ - 50) / 50); }
     // the per-note part: tension and stiffness from the note, the stability limit, the force and output scales
     void design(Voice& v) {
-        int k = 1; while (!design(v, k) && n_ <= (k == 1 ? 288 : k == 2 ? 72 : 0)) k *= 2;   // two steps up to half the largest grid, four on the smallest ones and the string
+        int k = 1; while (!design(v, k) && !lowA_ && n_ <= (k == 1 ? 288 : k == 2 ? 72 : 0)) k *= 2;   // two steps up to half the largest grid, four on the smallest ones and the string
         if (k != v.sub) {   // another number of steps a sample while it sounds: the same speed, in steps of the new length
             const double q = (double)v.sub / k; double *u = v.cur ? v.ub : v.ua, *up = v.cur ? v.ua : v.ub, *Lc = v.cur ? v.lb : v.la, *Lp = v.cur ? v.la : v.lb;
             for (int i = 0; i < kMaxP; i++) { up[i] = u[i] + (up[i] - u[i]) * q; Lp[i] = Lc[i] + (Lp[i] - Lc[i]) * q; }
@@ -357,8 +360,9 @@ private:
         const double As1 = s1 * D1, w0 = 2 * kPi * f / sr, q = std::sqrt((1 + s0) * (1 - s0 - As1));
         const double A1 = 2 - As1 - 2 * kcos(w0) * q, a0 = ed_ == 1 ? .01 * A1 : 0, Ap = A1 - a0, sg = 8 * stiff_ * stiff_ * D1 / Dm;
         double l2 = Ap / (D1 * (1 + sg)), m2 = l2 * sg / D1; const double top = l2 * Dm + m2 * Dm * Dm, room = kBudget - a0 - 2 * s1 * Dm; v.cap = 0;
-        const bool fits = top <= room; if (k == 1) v.over = fits ? 1 : std::sqrt(top / room);
-        if (!fits) {   // less Stiffness, the same note; without any left the note is lowered
+        const bool fits = top <= room; if (k == 1) v.over = fits || lowA_ ? 1 : std::sqrt(top / room);
+        if (!fits && lowA_) { const double c = room / top; l2 *= c; m2 *= c; v.cap = 1; }   // the note is lowered, Stiffness stays
+        else if (!fits) {   // less Stiffness, the same note; without any left the note is lowered
             m2 = (room - Ap * Dm / D1) / (Dm * (Dm - D1));
             if (m2 >= 0) l2 = Ap / D1 - m2 * D1; else { m2 = 0; l2 = room / Dm; v.cap = 1; }
         }
