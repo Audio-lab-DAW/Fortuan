@@ -323,6 +323,7 @@ class EditorFrame : public ui::View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "editor " + fName; }
   Json lastFrame() const { return fSentFrame; }  // tests
+  dev::PlugCover* cover() const { return fCover; }
 
  private:
   PluginHost& fH;

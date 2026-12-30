@@ -1303,8 +1303,8 @@ int main(int argc, char** argv) {
       r.settle(30);
       check(host->down("k1").state == dev::PlugDown::Off && panel()->cover(), "stopped: it could not be loaded: it stays grey");
       static_cast<FakeEngine*>(gEngine)->renews = true;
-      for (View* v : window()->children().empty() ? std::vector<View*>{} : std::vector<View*>{window()->children().back().get()})
-        if (auto* c = dynamic_cast<dev::PlugCover*>(v)) r.click(c->button());
+      check(window()->cover() != nullptr, "stopped: its window has the button too");
+      if (window()->cover()) r.click(window()->cover()->button());
       r.settle(30);
       check(host->down("k1").state == dev::PlugDown::Fine && !panel()->cover() && window() && std::fabs(window()->zoom() - z) < 0.01, "stopped: the button in its window does the same, and it is back");
     }
