@@ -1,19 +1,22 @@
 // Fortuan Native: projects of other programs. The test writes a small Ableton Live Set of its own (the way Live 12 writes
 // one: gzip of XML) with a recording beside it, opens it and looks at every part of the song that comes out.
 //   fortuan_native_imports_test --out DIR          (exit 0 = every check passed)
-//   fortuan_native_imports_test --sets DIR [--save DIR]   reads every .als under DIR and says what it found (a tool:
+//   fortuan_native_imports_test --sets DIR [--save DIR]   reads every project under DIR and says what it found (a tool:
 //                                                  --save writes each as a .421)
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "imports/als_read.h"
 #include "imports/build.h"
 #include "json.h"
+#include "song/engine.h"
 #include "song/song.h"
 #include "tests/als_fixture.h"
 #include "zip.h"
@@ -185,11 +188,32 @@ int ownSet(const fs::path& out) {
   return 0;
 }
 
-int manySets(const std::string& dir, const std::string& save) {
+// a song as a WAV file of 32 bit numbers, as its export makes it
+bool renderTo(song::Song& T, const fs::path& to, double beats, double rate) {
+  song::useThalamus();
+  auto e = song::makeEngine();
+  e->setTempo(T.tempo);
+  const std::string dir = to.parent_path().string();
+  song::Engine::BounceJob j;
+  j.rate = rate;
+  std::string err;
+  T.writeAudio(dir + "/sounds", err);
+  j.scene = T.sceneJson(rate, dir + "/sounds");
+  std::ofstream(dir + "/scene.json") << j.scene;
+  j.autoList = T.autoListJson();
+  j.out = to.string();
+  j.to = beats;
+  bool done = false, ok = false;
+  e->bounce(j, dir, [&](bool o, std::string s) { done = true; ok = o; if (!o) std::printf("render: %s\n", s.c_str()); });
+  for (int i = 0; i < 12000 && !done; ++i) { e->poll(); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+  return ok;
+}
+
+int manySets(const std::string& dir, const std::string& save, double beats, double rate) {
   int n = 0, bad = 0;
   std::vector<fs::path> files;
   for (auto& e : fs::recursive_directory_iterator(fs::u8path(dir), fs::directory_options::skip_permission_denied))
-    if (e.is_regular_file() && imports::isAbletonSet(e.path().string())) files.push_back(e.path());
+    if (e.is_regular_file() && imports::isForeign(e.path().string())) files.push_back(e.path());
   std::sort(files.begin(), files.end());
   if (!save.empty()) fs::create_directories(save);
   for (auto& f : files) {
@@ -208,6 +232,7 @@ int manySets(const std::string& dir, const std::string& save) {
       else {
         song::Song again;
         if (!again.open(to, e2)) { ++bad; std::printf("FAIL opening %s again: %s\n", to.c_str(), e2.c_str()); }
+        else if (beats > 0 && !renderTo(again, fs::u8path(save) / (f.stem().string() + ".wav"), beats, rate)) { ++bad; std::printf("FAIL rendering\n"); }
       }
     }
   }
@@ -218,12 +243,15 @@ int manySets(const std::string& dir, const std::string& save) {
 
 int main(int argc, char** argv) {
   std::string out = "imports-out", sets, save;
+  double beats = 0, rate = 48000;  // --render <beats>, with --save: each song's sound too
   for (int i = 1; i + 1 < argc; i += 2) {
     if (!std::strcmp(argv[i], "--out")) out = argv[i + 1];
     else if (!std::strcmp(argv[i], "--sets")) sets = argv[i + 1];
+    else if (!std::strcmp(argv[i], "--rate")) rate = std::atof(argv[i + 1]);
+    else if (!std::strcmp(argv[i], "--render")) beats = std::atof(argv[i + 1]);
     else if (!std::strcmp(argv[i], "--save")) save = argv[i + 1];
   }
-  if (!sets.empty()) return manySets(sets, save);
+  if (!sets.empty()) return manySets(sets, save, beats, rate);
   fs::create_directories(out);
   const int r = ownSet(out);
   std::printf("%d checks, %d failed\n", gChecks, gFails);

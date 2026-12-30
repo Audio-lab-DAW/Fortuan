@@ -72,6 +72,7 @@ std::string text(const Value& v) {
   return "";
 }
 bool truthy(const Value& v) { return fm::scene::truthy(v); }
+al::FadeS fadeS(const Value& v) { return v.isArr() && v.size() >= 2 ? al::FadeS(num(v.at(0)), num(v.at(1))) : al::FadeS(truthy(v)); }
 
 std::vector<Pt> readPts(const Value& a) {
   std::vector<Pt> r;
@@ -613,8 +614,8 @@ Clip Song::clipFrom(const Value& c) {
   x.ef = std::clamp((int)num(c.get("ef")), 0, 2);
   x.fic = std::clamp(num(c.get("fic")), -1.0, 1.0);
   x.foc = std::clamp(num(c.get("foc")), -1.0, 1.0);
-  x.fis = truthy(c.get("fis"));
-  x.fos = truthy(c.get("fos"));
+  x.fis = fadeS(c.get("fis"));
+  x.fos = fadeS(c.get("fos"));
   x.join = std::clamp((int)num(c.get("join")), 0, 2);
   if (const Value t = c.get("turn"); t.isObj()) {
     x.front = x.turns = t.get("back").size() > 0;
@@ -1847,8 +1848,8 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
             if (fo > 0) A.set(fm::key("fo"), Value::num(fo));
             if (c.fic != 0) A.set(fm::key("ki"), Value::num(std::pow(4.0, -c.fic)));  // the page's fadeK
             if (c.foc != 0) A.set(fm::key("ko"), Value::num(std::pow(4.0, -c.foc)));
-            if (c.fis) A.set(fm::key("si"), Value::num(1));
-            if (c.fos) A.set(fm::key("so"), Value::num(1));
+            if (c.fis) A.set(fm::key("si"), c.fis.kind == al::FadeS::Cubic ? fm::makeArr({Value::num(c.fis.skew), Value::num(c.fis.slope)}) : Value::num(1));
+            if (c.fos) A.set(fm::key("so"), c.fos.kind == al::FadeS::Cubic ? fm::makeArr({Value::num(c.fos.skew), Value::num(c.fos.slope)}) : Value::num(1));
             if (const Value E = env(T, c); E.isObj()) A.set(fm::key("env"), E);
             ac.push_back(A.build());
           }
