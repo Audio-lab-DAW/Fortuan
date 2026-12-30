@@ -159,14 +159,14 @@ void timing(const PluginInfo& info, bool quick) {
 // The plug-ins of this computer, no window opened: each one runs apart, takes sound, gives its settings and takes them again.
 // No names are written: the log is public
 void real(const std::string& self, int seconds) {
-    const int64_t t0 = (int64_t)nowNs(); int n = 0, good = 0; std::map<std::string, int> why; double load = 0;
+    const int64_t t0 = (int64_t)nowNs(); int n = 0, good = 0; std::map<std::string, int> why; std::vector<PluginInfo> not_; double load = 0;
     auto one = [&](const PluginInfo& i) {
         std::string err, step = "load"; std::shared_ptr<PluginInstance> p; std::vector<uint8_t> st; bool ok = false; const int64_t t1 = (int64_t)nowNs(); ++n;
         plugUiSync([&] { p = apartCreate(i, i.vendor, err); });
         if (p) { step = "set up"; plugUiSync([&] { ok = p->prepare(48000, 512, false, err); }); load += ms(t1); }
         if (ok) { step = "sound"; Sound s(kN); for (int k = 0; k < 50 && !p->dead(); k++) { s.block(*p, kN); rest(1); } ok = !p->dead(); }
         if (ok) { step = "settings"; plugUiSync([&] { ok = p->getState(st) && p->setState(st); }); ok = ok && !p->dead(); }
-        if (ok) ++good; else ++why[i.format + ": " + step];
+        if (ok) ++good; else { ++why[i.format + ": " + step]; not_.push_back(i); }
         plugUiSync([&] { p.reset(); });
     };
     for (PluginFormat* F : pluginFormats()) {
@@ -178,6 +178,12 @@ void real(const std::string& self, int seconds) {
     }
     std::printf("%d plug-ins of this computer: %d run apart, %.0f ms each to load\n", n, good, n ? load / n : 0.0);
     for (auto& w : why) std::printf("     not: %s, %d\n", w.first.c_str(), w.second);
+    std::fflush(stdout);
+    for (const PluginInfo& i : not_) {   // do they do better inside?
+        std::string err; bool made = false, set = false, got = false, took = false; std::vector<uint8_t> st;
+        plugUiSync([&] { std::shared_ptr<PluginInstance> p = formatOf(i.path)->create(i, err); made = p != nullptr; set = p && p->prepare(48000, 512, false, err); got = set && p->getState(st); took = got && p->setState(st); });
+        std::printf("     inside: made %d, set up %d, settings read %d, taken %d\n", made, set, got, took); std::fflush(stdout);
+    }
 }
 }  // namespace
 
