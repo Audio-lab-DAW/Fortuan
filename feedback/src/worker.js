@@ -4,6 +4,8 @@ const MAX = { text: 4000, more: 2000, contact: 200, daw: 60, ver: 20, os: 60 };
 // So D1's free 500 MB cannot fill: only the newest are kept.
 const KEEP = { pictures: 450, crashes: 5000 }, PIC = 700000, FRESH = 15 * 60e3, DAY = 864e5;
 const FRAME = /^[^+\n]{1,90}\+0x[0-9a-f]{1,16}$/;
+// A crash, a run ended from outside in a command, sound that came too late, pictures that came too late.
+const KINDS = ['crash', 'froze', 'late', 'slow'];
 const USED = ['', 'no', 'looked', 'made', 'often'];
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 const str = (v, max) => typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max) : '';
@@ -18,7 +20,8 @@ async function same(a, b) {
   let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
   return d === 0;
 }
-const owner = async (req, env) => !!env.OWNER_KEY && same(req.headers.get('authorization') || '', 'Bearer ' + env.OWNER_KEY);
+const has = async (req, key) => !!key && same(req.headers.get('authorization') || '', 'Bearer ' + key);
+const owner = (req, env) => has(req, env.OWNER_KEY);
 
 const count = (env, votes, by) => Object.entries(votes).map(([id, v]) =>
   env.DB.prepare(`INSERT INTO tally (id, ${v}) VALUES (?1, MAX(?2, 0)) ON CONFLICT(id) DO UPDATE SET ${v} = MAX(${v} + ?2, 0)`).bind(id, by));
@@ -71,7 +74,7 @@ async function takeBack(id, env) {
 
 async function crash(req, env) {
   const { b, no } = await body(req, env); if (no) return no;
-  if (b.kind !== 'crash' && b.kind !== 'froze') return json({ error: 'That could not be read.' }, 400);
+  if (!KINDS.includes(b.kind)) return json({ error: 'That could not be read.' }, 400);
   const list = (v, n, len) => (Array.isArray(v) ? v.slice(0, n) : []).map(s => str(s, len)).filter(Boolean);
   const id = crypto.randomUUID();
   await env.DB.batch([
@@ -170,6 +173,11 @@ export default {
       if (pic && m === 'PUT') return await addPicture(pic[1], req, env);
       const rep = path.match(/^\/api\/crashes\/([0-9a-f-]{36})$/);
       if (rep && m === 'DELETE') return json({ gone: !!(await env.DB.prepare('DELETE FROM crashes WHERE id = ?').bind(rep[1]).run()).meta.changes });
+      // The bug watch's (tools/bugs/watch.mjs): crash reports without what people wrote, and nothing else. A key of its own.
+      if (path === '/api/watch' && m === 'GET' && await has(req, env.WATCH_KEY)) {
+        const results = await since('crashes', 'SELECT id,at,kind,what,thread,ver,build,plat,up,now,stack,trail FROM crashes', req.url, env);
+        return json({ crashes: results.map(r => ({ ...r, stack: JSON.parse(r.stack), trail: JSON.parse(r.trail) })) });
+      }
       // The owner's: read answers, pictures and crashes, change the questions.
       if (path.startsWith('/api/')) {
         if (!await owner(req, env)) return json({ error: 'Not found' }, 404);
