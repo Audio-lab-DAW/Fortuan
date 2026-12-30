@@ -13,7 +13,7 @@ using namespace grid;
 using fm::Value;
 
 namespace {
-const SkColor kColors[] = {0xffb583ff, 0xff4cc9f0, 0xff3ecf8e, 0xffff9a3c, 0xffff4d6d, 0xfff5c84c};
+const SkColor kColors[] = {0xffb583ff, 0xff4cc9f0, 0xff3ecf8e, 0xffff9a3c, 0xffff4d6d, 0xfff5c84c};  // colour: the 6 front colours a maker picks, the same in every theme
 const char* const kColorNames[] = {"Violet", "Blue", "Green", "Orange", "Red", "Yellow"};
 constexpr size_t kMaxMods = 128, kMaxCables = 512, kMaxText = 200000;
 
