@@ -148,12 +148,12 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
     if (parts[i].keys.empty()) show.push_back(i);
   std::sort(show.begin(), show.end());
   const float base = x.th.flat ? 17.5f : 19;  // on the line of the Browser button's name
-  const SkFont small = x.text.inter(600, 9);
+  const SkFont keyFont = x.text.inter(600, 9);
   for (size_t n = 0; n < show.size() && at < w; ++n) {
     const HintPart& q = parts[show[n]];
     const SkColor col = q.lit ? x.th.ink : x.th.flat ? x.th.mut : pageC(0xff7d8292);
     float keysW = 0;
-    for (const std::string& k : q.keys) keysW += widthOf(small, k) + 12;
+    for (const std::string& k : q.keys) keysW += widthOf(keyFont, k) + 12;
     std::string t = q.keys.empty() ? q.text : q.rest;
     float tw = widthOf(f, t);
     if (at + keysW + tw > w) {  // no room: a whole part goes, only the first one is cut
@@ -169,13 +169,13 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
     p.setAntiAlias(true);
     p.setColor(col);
     for (const std::string& k : q.keys) {
-      const float kw = widthOf(small, k) + 8;
+      const float kw = widthOf(keyFont, k) + 8;
       SkPaint cap = p;
       cap.setStroke(true);
       cap.setStrokeWidth(1);
       c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(at + .5f, base - 10.5f, kw, 14), 3, 3), cap);
       c->drawLine(at + 2, base + 4.5f, at + kw - 1, base + 4.5f, cap);  // the key's lower edge
-      utf8::draw(c, k, at + 4.5f, base - .5f, small, p);
+      utf8::draw(c, k, at + 4.5f, base - .5f, keyFont, p);
       at += kw + 4;
     }
     utf8::draw(c, t, at, base, f, p);

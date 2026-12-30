@@ -306,11 +306,11 @@ void StagePane::project() {
       for (size_t j = i + 1; j < fBalls.size(); ++j) {
         if (rads[i] <= 0 || rads[j] <= 0) continue;
         SkPoint d = (at[j] + off[j]) - (at[i] + off[i]);
-        const float near = (rads[i] + rads[j]) * .9f, len = d.length();
-        if (len >= near) continue;
+        const float reach = (rads[i] + rads[j]) * .9f, len = d.length();
+        if (len >= reach) continue;
         if (len < .5f) d = {std::cos((float)j * 2.4f), std::sin((float)j * 2.4f)};  // on one spot: each its own way
         else d.scale(1 / len);
-        d.scale((near - len) * .5f);
+        d.scale((reach - len) * .5f);
         off[i] -= d;
         off[j] += d;
       }
