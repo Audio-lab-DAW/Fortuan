@@ -16,8 +16,12 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-15
-    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-15, macos-15-intel]   # GitHub is short of Apple Silicon Macs on some evenings; an Intel one builds the same app, but can't start it
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - uses: actions/cache@v4
@@ -28,6 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
+          rustup target add aarch64-apple-darwin
           SK=$(tools/native-app/fetch_skia.sh macos-Release-arm64 "$HOME/skia")
           cmake -S native/app -B build -DSKIA_DIR="$SK" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release \
             -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=OFF -DFN_BUILD_NUMBER="${{ github.run_number }}" \
@@ -39,18 +44,20 @@ jobs:
           A="build/Fortuan Push.app"; B="$A/Contents/MacOS/Fortuan Push"
           codesign --force --deep --sign - "$A"; codesign --verify --deep --strict "$A"
           plutil -p "$A/Contents/Info.plist" | grep -E 'Identifier|BundleName'
+          ditto -c -k --keepParent "$A" Fortuan-Push-mac-arm64.zip; shasum -a 256 Fortuan-Push-mac-arm64.zip
+          [ "$(uname -m)" = arm64 ] || exit 0
           "$B" --selftest out/gpu || { cat out/gpu/summary.json; grep -q 'no GPU context' out/gpu/summary.json; }
           mkdir -p out/window
           "$B" --selftest-window "$PWD/out/window" & P=$!; sleep 25; kill $P 2>/dev/null || true; R=0; wait $P || R=$?
           echo "window ended with $R"; cat out/window/window.json || true
           case $R in 132|133|134|136|138|139) exit 1;; esac
-          ditto -c -k --keepParent "$A" Fortuan-Push-mac-arm64.zip; shasum -a 256 Fortuan-Push-mac-arm64.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
-          name: fortuan-push-mac-arm64
+          name: fortuan-push-mac-arm64-${{ matrix.on }}
           path: Fortuan-Push-mac-arm64.zip
           retention-days: 14
       - name: The whole app with a made-up Push and a made-up loop
+        if: matrix.on == 'macos-15'
         run: |
           set -euo pipefail
           clang++ -std=c++20 -fobjc-arc tools/native-app/push_app_check.mm -framework CoreMIDI -framework AppKit -o push_app_check
@@ -59,13 +66,14 @@ jobs:
           R=0; ./push_app_check "$PWD/build/Fortuan Push.app/Contents/MacOS/Fortuan Push" || R=$?
           kill $S 2>/dev/null || true; cat "$D/controllers.log" || true; ls ~/Library/Logs/DiagnosticReports || true; exit $R
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        if: always()
+        if: always() && matrix.on == 'macos-15'
         with:
           name: fortuan-push-shots
           path: shots
           retention-days: 7
           if-no-files-found: ignore
       - name: The Push's checks on a Mac (a made-up song, a virtual Push)
+        if: matrix.on == 'macos-15'
         run: |
           set -euo pipefail
           cmake --build build --target fortuan_native_ctl_test -j "$(sysctl -n hw.ncpu)" > test-build.txt 2>&1 || { tail -30 test-build.txt; exit 1; }
