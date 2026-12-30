@@ -13,6 +13,7 @@
 
 #include "core/text.h"
 #include "core/ui/view.h"
+#include "keyboard/quick_keys.h"
 #include "ctl/hub.h"
 #include "frame/store.h"
 #include "ctl/push1.h"
@@ -603,6 +604,104 @@ void directKeyChecks() {
   send({0x90, 66, 90});
   check(model.direct.empty(), "controllers stopped: nothing sounds");
   model.direct.clear();
+}
+
+// everything else that is played: moves of a keyboard, the pads of a Push and a Launchpad
+void directMoveChecks() {
+  using V = std::vector<std::string>;
+  auto text = [](const V& v) { std::string s; for (auto& x : v) s += (s.empty() ? "" : ", ") + x; return s; };
+  Fake model;
+  model.engine = true;
+  double now = 10;
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& m = *vm;
+  Hub hub(std::move(vm), model, nullptr, [&] { return now; });
+  m.plug({"in:kb", "Keystation 49 MIDI In", "M-Audio", true, false}, {});
+  auto send = [&](const char* port, std::vector<uint8_t> b) { model.direct.clear(); model.notes.clear(); model.saidAlready = 0; m.inject(port, b); return model.direct; };
+  auto is = [&](const V& got, const V& want, const std::string& what) { check(got == want, what + (got == want ? "" : " (" + text(got) + ")")); };
+  is(send("in:kb", {0xE0, 0, 96}), {"t0 bend 0"}, "the pitch wheel goes straight to the engine");
+  check(std::fabs(model.strength - .5f) < .01f && std::fabs(model.bent - .5f) < .01f, "bent as far as the app shows it");
+  is(send("in:kb", {0xB0, 1, 64}), {"t0 cc 1"}, "the mod wheel, too");
+  is(send("in:kb", {0xD0, 100}), {"t0 press 0"}, "and how hard the keys are pressed");
+  is(send("in:kb", {0xD0, 0}), {"t0 press 0"}, "and let go");
+
+  model.engine = false;
+  hub.appChanged();
+  is(send("in:kb", {0x90, 60, 100}), {}, "no engine: the app plays");
+  check(model.notes.size() == 1 && !model.saidAlready, "and is not told it sounded");
+  send("in:kb", {0x80, 60, 0});
+  model.engine = true;
+  hub.appChanged();
+
+  m.plug({"in:p1", "Ableton Push Live Port", "Ableton", true, false}, {"out:p1", "Ableton Push Live Port", "Ableton", false, false});
+  if (!hub.push()) { check(false, "the Push is there"); return; }
+  hub.appChanged();
+  now += 3;
+  hub.tick();
+  const V down = send("in:p1", {0x90, 36, 100});
+  check(down.size() == 1 && down[0].rfind("t0 on ", 0) == 0 && model.notes.size() == 1 && model.saidAlready == 1 && down[0] == "t0 on " + std::to_string(model.notes[0].p),
+        "a pad of the Push: the engine hears it first, the same note as the app's (" + text(down) + ")");
+  const V up = send("in:p1", {0x80, 36, 0});
+  check(up.size() == 1 && up[0].rfind("t0 off ", 0) == 0, "and its release");
+  model.sel = 5;
+  hub.appChanged();
+  const V other = send("in:p1", {0x90, 36, 100});
+  check(other.size() == 1 && other[0].rfind("t5 on ", 0) == 0, "another track: its pads at once");
+  send("in:p1", {0x80, 36, 0});
+}
+
+// the computer's keys: the thread that reads them and the window say the same key, in either order
+void quickKeyChecks() {
+  ui::QuickKeys q;
+  std::vector<std::string> out;
+  auto sink = [&](const std::string& t, const song::LiveEvent& e) { out.push_back(t + (e.kind == song::LiveEvent::On ? " on " : " off ") + std::to_string(e.a)); };
+  auto route = [&](std::vector<int> notes) {
+    DirectRoute r;
+    r.tracks = {"a"};
+    auto p = std::make_shared<DirectRoute::Pads>();
+    (*p)[37] = std::move(notes);
+    r.pads = std::move(p);
+    return r;
+  };
+  using V = std::vector<std::string>;
+  q.key(37, true);
+  check(out.empty(), "quick keys: nothing to play, nothing sounds");
+  q.key(37, false);
+  q.plays(route({60, 64}), sink);
+  q.key(37, true);
+  q.key(37, true);
+  check(out == V{"a on 60", "a on 64"}, "a key sounds its chord once, however often it repeats");
+  auto s = q.took(37, true);
+  check(s && s->has("a", {song::LiveEvent::On, 64, .5f}) && !q.took(37, true), "the window's key hears that it sounded, once");
+  q.plays(route({62}), sink);
+  out.clear();
+  q.key(37, false);
+  check(out == V{"a off 60", "a off 64"} && q.took(37, false), "it lets go of what it struck, whatever the key plays now");
+  out.clear();
+  check(!q.took(37, true), "the window's key came first: the app sounds it");
+  q.key(37, true);
+  check(out.empty() && q.late == 1, "and this way does not sound it again");
+  q.key(37, false);
+  q.took(37, false);
+  q.key(37, true);
+  check(out == V{"a on 62"}, "the next press comes straight again");
+  q.plays({}, nullptr);
+  check(out == V{"a on 62", "a off 62"}, "the window is no longer in front: nothing hangs");
+  q.plays(route({62}), sink);
+  out.clear();
+  q.mod(2, true);
+  q.key(37, true);
+  check(out.empty(), "Ctrl and a key is a shortcut");
+  q.key(37, false);
+  q.mod(2, false);
+  q.key(38, true);
+  check(out.empty(), "a key without a note");
+  check(ui::QuickKeys::placeOfScan(0x2C) == 37 && ui::QuickKeys::placeOfHid(0x1D) == 37 && ui::QuickKeys::placeOfScan(0x1E) == 26 && ui::QuickKeys::placeOfHid(0x04) == 26 &&
+        ui::QuickKeys::placeOfScan(0x10) == 14 && ui::QuickKeys::placeOfHid(0x14) == 14 && ui::QuickKeys::placeOfScan(0x0D) == 13 && ui::QuickKeys::placeOfHid(0x2E) == 13 &&
+        ui::QuickKeys::placeOfScan(0x35) == 46 && ui::QuickKeys::placeOfHid(0x38) == 46 && !ui::QuickKeys::placeOfScan(0x1C), "Z, A, Q, = and / where they are, Enter nowhere");
+  bool each = true;
+  for (int p = 1; p <= 48; ++p) { int a = 0, b = 0; for (int c = 0; c < 256; ++c) { a += ui::QuickKeys::placeOfScan(c) == p; b += ui::QuickKeys::placeOfHid(c) == p; } each &= a == 1 && b >= 1; }
+  check(each, "every place has its key on both kinds of keyboard");
 }
 
 int main(int argc, char** argv) {
@@ -1673,6 +1772,8 @@ int main(int argc, char** argv) {
 
   switchOnChecks();
   directKeyChecks();
+  directMoveChecks();
+  quickKeyChecks();
   mpeChecks(out);
   gFails += pushAppChecks(out + "/app");
   gFails += pushWindowChecks(out + "/app");

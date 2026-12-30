@@ -13,13 +13,13 @@ void DirectNotes::say(const std::string& t, const E& e) {
 
 void DirectNotes::route(Routes r, song::LiveSink sink) {
   std::lock_guard<std::mutex> g(fM);
-  fSink = std::move(sink);
   for (auto it = fPorts.begin(); it != fPorts.end();) {  // gone or stopped: nothing of it hangs
     if (r.count(it->first)) { ++it; continue; }
     it->second.letHeldGo();
     it->second.letGo();
     it = fPorts.erase(it);
   }
+  fSink = std::move(sink);  // now: what was let go still needed the one before
   for (auto& [id, to] : r) {
     Port& p = fPorts[id];
     p.all = this;

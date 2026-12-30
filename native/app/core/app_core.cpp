@@ -779,7 +779,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->overNotes = fKeys;
   fFrame->prefs.define("keyboard.state", frame::Json(std::string()));
   fKeys->onSettings = [this] { if (const std::string s = fKeys->settings(); fFrame->prefs.text("keyboard.state") != s) fFrame->prefs.set("keyboard.state", frame::Json(s)); };
-  fKeys->onState = [this] { fArr->frameStateChanged(); };
+  fKeys->onState = [this] { sayKeys(); fArr->frameStateChanged(); };
   fKeys->askKeyboard = [this] { return frame::keyboardInUse(fUi.host(), fFrame->prefs); };
   fKeys->chooseKeyboard = [this](SkPoint at) { frame::openKeyboardList(fUi, fFrame->prefs, at, fKeys); };
   fKeys->keyboardChanged();
