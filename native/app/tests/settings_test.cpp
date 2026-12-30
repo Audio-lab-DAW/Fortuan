@@ -1912,7 +1912,7 @@ void testWindows(const std::string& out) {
     tap("Level speed: Slow");
     check(P.text("mixer.meterBallistics") == "slow" && ui::MeterView::fall == 0.7f, "Mixer page: the speed of the levels is the first line on it");
     for (auto [t, id, v] : {std::tuple{"Hold peaks", "mixer.peakHold", "false"}, {"Level meters view", "mixer.levelWells", "true"}, {"Keep Master in view", "mixer.pinMaster", "false"},
-                            {"Flash a channel red when it clips", "mixer.clipFlash", "false"}, {"Group colour band", "mixer.groupBand", "true"}, {"EQ curve", "mixer.picture", "\"8\""}, {"Neon", "mixer.fader", "\"10\""},
+                            {"Red triangle when a channel clips", "mixer.clipFlash", "false"}, {"Group colour band", "mixer.groupBand", "true"}, {"EQ curve", "mixer.picture", "\"8\""}, {"Neon", "mixer.fader", "\"10\""},
                             {"New sends are: Pre-fader", "mixer.sendMode", "\"pre\""}, {"Show sends when Mixer opens", "mixer.sendsOnOpen", "true"}, {"Compact", "mixer.compact", "true"}}) {
       tap(t);
       check(P.get(id).dump() == v, std::string("Mixer page: ") + t);

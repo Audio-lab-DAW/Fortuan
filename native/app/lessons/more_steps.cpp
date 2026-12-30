@@ -81,7 +81,7 @@ void addMoreLessons(std::vector<LessonDef>& L) {
         {"ef.mix", "Turn Mix up", "Mix is how much of the echo you hear."}}},
       {"Add a room", "wave", {
         {"ef.reverb", "Add reverb", "The same way: + Add effect, type reverb."},
-        {"ef.hear", "Hear only reverb", "Click Difference on the reverb: only what it adds is heard."}}},
+        {"ef.hear", "Hear only reverb", "Click Delta on the reverb: only what it adds is heard."}}},
       {"Cut lows", "sliders", {
         {"ef.eq", "Cut below 150 Hz", "+ Add effect, type EQ. Double-click the first point, then drag it to 150 Hz."}}}}},
     {"lm.loopToSong", "From loop to song", 5, "Arranging", {
@@ -1152,7 +1152,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
     auto rev = [](Runner& R) { const int t = soundTrk(R); int s = fxSlot(R, t, "reverb"); if (s < 0) s = fxSlot(R, t, "delay"); return s < 0 ? std::string() : T(R, t).fx[(size_t)s].id; };
     Work h;
     h.check = [](Runner& R) { return R.app.devicesDock()->differs(); };
-    h.live = [](Runner& R) { return std::string(R.app.devicesDock()->differs() ? "You hear only effect ✓" : R.playing() ? "You hear everything" : "Press Play, then Difference"); };
+    h.live = [](Runner& R) { return std::string(R.app.devicesDock()->differs() ? "You hear only effect ✓" : R.playing() ? "You hear everything" : "Press Play, then Delta"); };
     h.prepare = [rev](Runner& R) { const int t = needSound(R); if (rev(R).empty()) addEffect(R, t, "reverb"); };
     h.place = [rev](Runner& R) {
       const int t = soundTrk(R);
@@ -1161,7 +1161,7 @@ void addMoreWorks(std::map<std::string, Work>& W) {
       if (!p.first.empty() || rev(R).empty()) return p;
       for (dev::DevicePanel* d : R.app.devicesDock()->chain()->panels())
         if (d->state().id == rev(R))
-          if (SkRect r = viewRect(R, findView(d, [](ui::View* v) { return v->tip.find("ifference") != std::string::npos; })); !r.isEmpty()) p.r = r;
+          if (SkRect r = viewRect(R, findView(d, [](ui::View* v) { return v->tip.find("Delta") != std::string::npos; })); !r.isEmpty()) p.r = r;
       return p;
     };
     h.fix = [rev](Runner& R) {

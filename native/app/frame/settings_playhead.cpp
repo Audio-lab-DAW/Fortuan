@@ -377,7 +377,7 @@ class PlayheadPreview : public View {
         }
       if (L.head == "flag") n.flag = flagText(L, q.beat);
       ph::head(c, x, L, n, R, px, W);
-      if (counting) ph::countIn(c, x, col, R, px, W, 4, q.cinAt);
+      if (counting) ph::countBlocks(c, x, SkRect::MakeLTRB(0, R.h, W, H), 4, q.cinAt);
       else if (q.held && L.readout) {
         const std::string bar = ph::barText(int(q.beat / 4) + 1, int(std::fmod(q.beat, 4.0)) + 1), time = ph::timeText(q.beat * 0.5);
         const bool flag = L.head == "flag";
