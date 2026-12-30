@@ -136,6 +136,8 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     if (quiet) r[0] = 0;
     return r;
   }
+  if (type == "outbi") return {3, quiet ? 0.f : .6f, quiet ? 0.f : .3f};  // a key is down, and the synth comes back
+  if (type == "outbd") return {11, quiet ? 0.f : .4f, quiet ? 0.f : .3f};  // both ways are there; what goes out and comes back
   if (type == "pcard") return {(float)std::fmod(t * 4, 16.), (float)((int)(t * 3) % 4 == 1 ? 8 : (int)(t * 3) % 4 == 2 ? 65 : 0), 1.5f, -1.f, quiet ? 0.f : .3f * w, quiet ? 0.f : .3f};  // the place on the card, its holes, how far back, the speed, two levels
   if (type == "bsig") {  // bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station, the level; then 32 bands; the crusher, its clock, its bits, a wrong bit
     std::vector<float> r(45, 1.f);
@@ -337,7 +339,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 51 && n == 2162, "instrument presets: 2162 in 51 instruments");
+  check(with == 53 && n == 2189, "instrument presets: 2189 in 53 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {

@@ -53,14 +53,14 @@ std::string_view deviceSounds(const std::string& type, bool inst) {
       {"kick", "Db"}, {"wtab", "Lwp"}, {"zsnare", "Dn"}, {"zclap", "Dv"}, {"zhat", "Dnm"}, {"ztom", "Dm"}, {"growl", "Bvx"}, {"emit", "Nwr"},
       {"vgrain", "Nwp"}, {"vfm", "Lmw"}, {"fm6", "Kml"}, {"orb", "Law"}, {"sbass", "Br"}, {"bball", "Mad"}, {"psyb", "Bax"}, {"crk", "Bda"},
       {"vxsyn", "Vl"}, {"vxkit", "Dv"}, {"venom", "Lxb"}, {"rmat", "Mq"}, {"fila", "Qv"}, {"mlth", "Mbd"}, {"latt", "Mdq"}, {"topo", "Pwl"},
-      {"pno", "Kqm"}, {"acen", "Bnl"}, {"quasar", "Dnb"}, {"cortex", "Vq"}, {"carou", "Mak"}, {"keybd", "Kdm"}, {"starl", "Pwl"}, {"bfly", "Lwn"}, {"thrt", "Vl"},
+      {"pno", "Kqm"}, {"acen", "Bnl"}, {"quasar", "Dnb"}, {"cortex", "Vq"}, {"outbi", "Ok"}, {"carou", "Mak"}, {"keybd", "Kdm"}, {"starl", "Pwl"}, {"bfly", "Lwn"}, {"thrt", "Vl"},
       {"canvs", "Pnl"}, {"vst3", "Lkpq"}};
   static const std::map<std::string, const char*, std::less<>> fx = {
       {"eq", "Ts"}, {"filter", "Tw"}, {"afilt", "Twa"}, {"filter2", "Tx"}, {"comb", "Tm"}, {"reson", "Tc"}, {"prism", "Tr"}, {"comp", "Cs"},
       {"ott", "Cx"}, {"side", "Cd"}, {"mlim", "Cs"}, {"slim", "Cs"}, {"limit", "Cs"}, {"glue", "Cs"}, {"duck", "Cw"}, {"gate", "Cd"}, {"mband", "Ct"}, {"deess", "Cv"},
       {"trans", "Dc"}, {"dbus", "Dx"}, {"ftvs", "Cw"}, {"drive", "X"}, {"clip", "Xc"}, {"sat", "X"}, {"crush", "Xn"}, {"bsig", "Xn"},
       {"obsid", "Xm"}, {"ech", "E"}, {"delay", "E"}, {"tdelay", "Ew"}, {"vdelay", "En"}, {"bdelay", "Ea"}, {"etape", "Ew"}, {"colib", "Eq"}, {"serp", "Ex"},
-      {"pcard", "Ea"}, {"loopr", "Eq"}, {"abac", "Et"}, {"tstop", "Ne"}, {"sdly", "Se"}, {"ndelay", "Ea"}, {"ncan", "Eav"}, {"nrep", "Ae"}, {"reverb", "R"},
+      {"pcard", "Ea"}, {"loopr", "Eq"}, {"abac", "Et"}, {"tstop", "Ne"}, {"sdly", "Se"}, {"outbd", "Ou"}, {"ndelay", "Ea"}, {"ncan", "Eav"}, {"nrep", "Ae"}, {"reverb", "R"},
       {"hall", "R"}, {"conv", "Rm"}, {"kstone", "Rk"}, {"bhole", "Rn"}, {"blur", "Rn"}, {"clouds", "Rn"}, {"tide", "Wr"}, {"ntide", "Aw"},
       {"chorus", "W"}, {"phaser", "W"}, {"shaper", "Wc"}, {"ftms", "Wt"}, {"ftsf", "Nd"}, {"fshift", "Wx"}, {"tala", "Wm"}, {"chim", "Wv"},
       {"dune", "Wn"}, {"pshift", "Vw"}, {"pcorr", "V"}, {"voice", "V"}, {"vocoder", "Vl"}, {"thrt", "V"}, {"sing", "V"}, {"snps", "Vl"},

@@ -235,7 +235,7 @@ const std::vector<std::string>& moreCommandIds() {
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "inst.starl.add", "inst.bfly.add", "inst.thrt.add", "fx.thrt.add", "inst.canvs.add",  // group G5
-    "inst.carou.add", "inst.meldo.add", "inst.etrum.add", "inst.keybd.add",
+    "inst.carou.add", "inst.meldo.add", "inst.etrum.add", "inst.outbi.add", "inst.keybd.add",
     "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
     "view.devices", "view.foldDevice", "view.foldDevices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
@@ -710,6 +710,8 @@ void installMoreCommands(AppCore& app) {
   C("fx.abac.add", "Add Abacus to selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
   C("fx.colib.add", "Add Colibri to selected track", "Insert", "colibri hummingbird loops grains", fxAdd("colib"));
   C("fx.bsig.add", "Add Bad Signal to selected track", "Insert", "bad signal bit crusher dither codec mp3 packet loss cd skip radio lo-fi glitch", fxAdd("bsig"));
+  C("inst.outbi.add", "Add an Outboard track (plays a hardware synth over MIDI)", "Insert", "outboard hardware external synth midi out", instAdd("outbi"));
+  C("fx.outbd.add", "Add Outboard to selected track", "Insert", "outboard hardware external send return insert synth outputs inputs", fxAdd("outbd"));
   C("fx.loopr.add", "Add Looper to selected track", "Insert", "looper loop pedal record overdub live layers foot switch", fxAdd("loopr"));
   C("fx.pcard.add", "Add Punch Card to selected track", "Insert", "punch card beat repeat reverse half speed stutter roll glitch permute", fxAdd("pcard"));
   C("fx.ceiba.add", "Add Ceiba to selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));

@@ -2244,5 +2244,11 @@
 {"id":"tapechoir","name":"Tape Choir","g":"Tape","p":{"d1":8,"d2":6,"d3":8,"d4":4,"d5":0,"d6":0,"d7":0,"d8":0,"d9":0,"perc":0,"click":35,"vdep":0,"bell":40,"bark":40,"ring":60,"mute":0,"bite":55,"age":30,"att":0.12,"rel":0.4,"tone":90,"drive":6,"sway":0,"srate":5,"turn":70,"vsens":30,"width":70,"tune":0,"fine":0,"gain":-3.9,"kind":"tape","pt":"2","vc":"chorus","ep":"tine","pick":"both","reel":"choir","ends":"false","spin":"off"}},
 {"id":"ghostchoir","name":"Choir in a Speaker","g":"Tape","p":{"d1":8,"d2":6,"d3":8,"d4":4,"d5":0,"d6":0,"d7":0,"d8":0,"d9":0,"perc":0,"click":35,"vdep":0,"bell":40,"bark":40,"ring":60,"mute":0,"bite":55,"age":62,"att":0.3,"rel":0.9,"tone":60,"drive":28,"sway":0,"srate":5,"turn":60,"vsens":30,"width":70,"tune":0,"fine":0,"gain":-5.2,"kind":"tape","pt":"2","vc":"chorus","ep":"tine","pick":"both","reel":"choir","ends":"false","spin":"slow"}},
 {"id":"tapeflute","name":"Tape Flute","g":"Tape","p":{"d1":8,"d2":6,"d3":8,"d4":4,"d5":0,"d6":0,"d7":0,"d8":0,"d9":0,"perc":0,"click":35,"vdep":0,"bell":40,"bark":40,"ring":60,"mute":0,"bite":55,"age":38,"att":0.04,"rel":0.18,"tone":90,"drive":8,"sway":0,"srate":5,"turn":70,"vsens":30,"width":70,"tune":0,"fine":0,"gain":-5.6,"kind":"tape","pt":"2","vc":"chorus","ep":"tine","pick":"both","reel":"flute","ends":"false","spin":"off"}}
+]},
+"outbi":{"def":"start","new":{"ch":1,"ret":0,"delay":0,"in":"off","port":"off"},"list":[
+{"id":"start","name":"Not Connected Yet","g":"Hardware","p":{"ch":1,"ret":0,"delay":0,"in":"off"}},
+{"id":"one","name":"Synth on Input 1 + 2","g":"Hardware","p":{"ch":1,"ret":0,"delay":0,"in":"p1"}},
+{"id":"two","name":"Synth on Input 3 + 4","g":"Hardware","p":{"ch":1,"ret":0,"delay":0,"in":"p2"}},
+{"id":"mono","name":"Mono Synth on Input 1","g":"Hardware","p":{"ch":1,"ret":0,"delay":0,"in":"m1"}}
 ]}
 }

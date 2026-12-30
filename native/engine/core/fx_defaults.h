@@ -68,6 +68,7 @@ static const FxDefault kFxDefaults[] = {
     {"abac", "b0", 0}, {"abac", "b1", 0}, {"abac", "b2", 0}, {"abac", "b3", 0}, {"abac", "b4", 0}, {"abac", "b5", 0}, {"abac", "b6", 0}, {"abac", "b7", 0}, {"abac", "slide", 100}, {"abac", "rep", 0}, {"abac", "width", 50}, {"abac", "mix", 100},
     {"colib", "birds", 2}, {"colib", "oct", 50}, {"colib", "rev", 0}, {"colib", "seed", 1}, {"colib", "lo", 90}, {"colib", "width", 70}, {"colib", "mix", 45}, {"colib", "p1", 0}, {"colib", "p2", 0}, {"colib", "p3", 0}, {"colib", "p4", 0},
     {"loopr", "go", 0}, {"loopr", "halt", 0}, {"loopr", "undo", 0}, {"loopr", "wipe", 0}, {"loopr", "keep", 100}, {"loopr", "early", 0}, {"loopr", "lev", 0}, {"loopr", "dry", 100},
+    {"outbd", "send", 0}, {"outbd", "ret", 0}, {"outbd", "delay", 0}, {"outbd", "mix", 100},
     {"pcard", "tears", 0}, {"pcard", "slack", 5}, {"pcard", "skip", 0}, {"pcard", "seed", 1}, {"pcard", "hit", -60}, {"pcard", "mix", 100},
     {"bsig", "squeeze", 60}, {"bsig", "lost", 25}, {"bsig", "jump", 20}, {"bsig", "recep", 85}, {"bsig", "crush", 0}, {"bsig", "clock", 8000}, {"bsig", "hop", 0}, {"bsig", "flips", 0}, {"bsig", "ride", 50}, {"bsig", "low", 150}, {"bsig", "seed", 1}, {"bsig", "hold", 0}, {"bsig", "mix", 100},
     {"tala", "size", 80}, {"tala", "layers", 4}, {"tala", "faith", 100}, {"tala", "stick", 40}, {"tala", "rhythm", 100}, {"tala", "pitch", 0}, {"tala", "rev", 0}, {"tala", "keep", 0}, {"tala", "width", 100}, {"tala", "seed", 1}, {"tala", "mix", 100},   // G3 spectrum

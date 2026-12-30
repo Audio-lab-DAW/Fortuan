@@ -118,6 +118,7 @@ struct InstPic {
   double (*tail)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds it goes on moving after a note's end; null: its release
   bool mirror = false;   // the picture stands right of the parameters, not left (Throat: its mouth looks at them)
 };
+void addPicsOutboard(std::map<std::string, InstPic>& o);  // Outboard, the instrument (fx_pics_outb.cpp)
 void addPics2(std::map<std::string, InstPic>& o);  // FX, Percussion, Plant, Sampler, Wavetable, Bounce (inst_pics2.cpp)
 void addPics3(std::map<std::string, InstPic>& o);  // Emit, Vector Grain, Vector FM, Orbit (inst_pics3.cpp)
 void addPics4(std::map<std::string, InstPic>& o);  // Resonant Matter, Filament, Monolith, Lattice, Topograph, Piano (inst_pics4.cpp)

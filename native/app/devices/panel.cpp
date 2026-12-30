@@ -2220,16 +2220,16 @@ void DevicePanel::build() {
     auto* b = fChoices.back().second->parent()->add<Button>("Display...", [this] { eqDisplayMenu(); })->drop();
     b->tip = "Analyser display: speed, resolution, tilt, range and the peak line";
     fEqDisplay = b;
-    if (fHost && fHost->toneMatch && !fS.id.empty()) {
-      fEqMatch = b->parent()->add<Button>("Match", [this] { eqMatchMenu(); })->drop();
-      fEqMatch->tip = "Take over the tone of a finished song: the bands are set for you";
-    }
     if (!fBig && fHost && fHost->floatDevice && fS.pad < 0) {
       auto* w = b->parent()->add<Button>("Window", [this] { fHost->floatDevice(fS.id); });
       w->tip = "Open this EQ in its own large window. It stays while you work on other tracks";
     }
   }
   if (twoFaces) buildEasy();
+  if ((fD.type == "outbd" || fD.type == "outbi") && !fChoices.empty() && fHost && fHost->hardware && !fS.id.empty()) {
+    fMeasure = fChoices.back().second->parent()->add<Button>("Measure", [this] { measureWay(); });
+    fMeasure->tip = fD.inst ? "Play six short notes on your synth and set Delay to the time they take" : "Send six short chirps through your hardware and set Delay to the time they take";
+  }
   selectTab(0);
   sync();
   int bits = fHost && fHost->shownView && !fS.id.empty() ? fHost->shownView(fS.id) : -1;
@@ -2487,6 +2487,7 @@ std::string DevicePanel::choiceSays(const ChoiceDef* ch) const {
     if (fHost && fHost->samples) for (auto& [id, name] : fHost->samples()) if (id == ids[0]) return name;
     return "missing sound";
   }
+  if (portChoice(ch->k)) return v == "off" ? std::string() : v;
   if (!ownList(ch->k) || fD.type != "ftvs") return {};
   if (ch->k == "nf") {
     if (v.empty()) return {};
@@ -2505,6 +2506,7 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
   if (ownList(ch->k) && !trackChoice(ch->k) && window()) {
     std::vector<std::pair<std::string, std::string>> opts = ch->opts;
     const std::string says = choiceSays(ch);
+    if (portChoice(ch->k) && fHost && fHost->midiOuts) for (auto& n : fHost->midiOuts()) opts.push_back({n, n});
     if (ch->k == "nf" && fHost && fHost->trackNotes)
       for (auto& [p, name] : fHost->trackNotes(fS.keySrc)) opts.push_back({std::to_string(p), name});
     if (ch->k == "bs" && vshape::bands(fS) == 2)
@@ -3319,6 +3321,28 @@ void DevicePanel::setLevel(const LevelNow& l) {
 }
 
 // Match level: the Gain that makes the device as loud as without it. Heard in the song while it plays, else measured in it
+void DevicePanel::measureWay() {
+  if (!fMeasure || !fMeasure->enabled()) return;
+  auto off = [this](const char* k) { const auto it = fS.s.find(k); return it == fS.s.end() || it->second.empty() || it->second == "off"; };
+  if (off(fD.inst ? "port" : "out") || off("in")) { if (window()) window()->notify(fD.inst ? "Choose MIDI output and Input first." : "Choose Output and Input first.", 0); return; }
+  fMeasure->setEnabled(false);
+  fMeasure->setText("Measuring\xE2\x80\xA6");
+  DeviceHost* h = fHost;
+  h->hardware(fD.inst ? std::string() : fS.id, [h, id = fS.id](bool ok, double ms, const std::string& why) { if (DevicePanel* p = h->panelOf ? h->panelOf(id) : nullptr) p->wayMeasured(ok, ms, why); });
+}
+
+void DevicePanel::wayMeasured(bool ok, double ms, const std::string& why) {
+  if (fMeasure) { fMeasure->setEnabled(true); fMeasure->setText("Measure"); }
+  if (ok) {
+    fS.v["delay"] = std::round(ms * 100) / 100;
+    emit("delay");
+    sync();
+  }
+  char b[96];
+  std::snprintf(b, sizeof b, "Your hardware takes %.1f ms. Delay makes up for it.", ms);
+  if (window()) window()->notify(ok ? std::string(b) : why, ok ? 1 : 2);
+}
+
 void DevicePanel::matchLevel() {
   if (fMatching || !fS.on || fD.inst || !fHost || !fHost->match || !fHost->panelOf) return;
   auto it = fS.v.find("og");

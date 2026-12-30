@@ -10,6 +10,7 @@
 #include "dev_fshift.h"
 #include "dev_tstop.h"
 #include "dev_looper.h"
+#include "dev_outboard.h"
 #include "dev_side.h"
 #include "dev_tdelay.h"
 #include "dev_nb.h"
@@ -195,6 +196,7 @@ void registerCoreDevices() {
     deviceRegistry()["bsig"] = mk<bsig::BadSignal>();
     deviceRegistry()["pcard"] = mk<pcard::PunchCard>();
     deviceRegistry()["loopr"] = mk<loopr::Looper>();
+    deviceRegistry()["outbd"] = mk<outb::Outboard>();
     // ---- end group Time ----
     // ==== G3 spectrum, 25 Dec 2026 ====
     deviceRegistry()["tala"] = mk<tala::Talavera>();       // Talavera, a sound laid again out of pieces of others (dev_tala.h)

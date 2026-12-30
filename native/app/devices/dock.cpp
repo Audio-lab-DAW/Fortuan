@@ -332,6 +332,11 @@ DevicesDock::DevicesDock() {
     const bool known = p && p->levelNow().in > -70 && p->levelNow().out > -90;
     done(known, known ? p->levelNow().louder : 0);
   };
+  fHost.midiOuts = [this] { return midiOuts ? midiOuts() : std::vector<std::string>(); };
+  fHost.hardware = [this](const std::string& id, std::function<void(bool, double, const std::string&)> done) {
+    flush();
+    if (hardware) hardware(id.empty() ? trackId() : id, id.empty(), std::move(done)); else done(false, 0, "Audio engine is off.");
+  };
   fHost.openCorner = [this](DevicePanel& p, SkRect at) {
     fCornerCard = CornerCard::open(p, p.host(), at);
     fCornerTrack = trackId();
@@ -2948,6 +2953,7 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->panelOf = within(tid, fHost.panelOf);
   h->match = within(tid, fHost.match);
   h->toneMatch = within(tid, fHost.toneMatch);
+  h->hardware = within(tid, fHost.hardware);
   h->openCorner = within(tid, fHost.openCorner);
   h->cornerSync = within(tid, fHost.cornerSync);
   h->trackId = within(tid, fHost.trackId);

@@ -281,6 +281,8 @@ class DevicesDock : public ui::View {
   const decltype(DeviceHost::noteTracks)& noteTracks() const { return fHost.noteTracks; }
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
+  std::function<std::vector<std::string>()> midiOuts;
+  std::function<void(const std::string& name, bool synth, std::function<void(bool ok, double ms, const std::string& why)> done)> hardware;  // Outboard's Measure (files/outboard.cpp)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
   // the Pro EQ's Match (rest/match_tone.cpp): the song's reference tracks (path, name), and the bands that bring the sound that goes
   // into this effect to the tone of that file ("" = choose one). No bands: say tells why, "" = nothing was chosen
