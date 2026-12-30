@@ -1281,10 +1281,59 @@ ui::ValueKind DevicePanel::kindFor(const ParamDef* q, bool lead) const {
   return q->kind();
 }
 
+// What takes sound away from the top fills from the top down (Ilja's pick, 30 Dec 2026): the coloured part is what goes. A gate and a
+// low cut take from below, so they fill the usual way.
+static bool takesFromTop(const DeviceDef& d, const ParamDef& q) {
+  auto has = [&](const char* w) { return q.label.find(w) != std::string::npos; };
+  if (q.unit == "dB") return d.type != "gate" && q.hi <= 0 && (has("hreshold") || has("Ceiling"));
+  return q.unit == "Hz" && (has("igh cut") || has("igh Cut"));
+}
+
+// What one hears while a control is turned, and where it often is (Ilja's pick, 30 Dec 2026). Only where it is true whatever the
+// song is; never where it must stand. Settings > General switches all hints off.
+static std::pair<const char*, const char*> hearWords(const DeviceDef& d, const ParamDef& q) {
+  const std::string& l = q.label;
+  if (d.type == "vst3" || d.plug()) return {"", ""};
+  if (d.type == "comp") {
+    if (l == "Attack") return {"Slower: start of a hit comes through", "On vocals often 5 to 20 ms"};
+    if (l == "Release") return {"Faster: sound comes back up sooner", "On vocals often 60 to 150 ms"};
+    if (l == "Ratio") return {"Higher: takes more away", "On vocals often 2:1 to 4:1"};
+    if (l == "Knee") return {"Higher: starts more softly", ""};
+    if (l == "Makeup") return {"Brings back loudness you took away", ""};
+  }
+  if (d.type == "gate") {
+    if (l == "Threshold") return {"Higher: more of the quiet sound goes", ""};
+    if (l == "Hold") return {"Longer: stays open after a sound", ""};
+    if (l == "Floor") return {"Lower: closed gate is quieter", ""};
+  } else if (q.unit == "dB" && l.find("hreshold") != std::string::npos) return {"Lower: more of the sound is held back", ""};
+  if (l == "Ceiling" && q.unit == "dB") return {"Lower: peaks are cut sooner", ""};
+  if (l == "Look-ahead") return {"Longer: catches fast hits better", ""};
+  if (l == "Mix" && !d.inst && q.unit == "%") return {"Lower: more of the untouched sound", ""};
+  if (l == "Low cut") return {"Higher: thinner, less bass", ""};
+  if (l == "High cut") return {"Lower: darker, less air", ""};
+  if (l == "Pre-delay") return {"Longer: sound stays clear before the room", ""};
+  if (l == "Feedback" && (d.type == "delay" || d.type == "tdelay" || d.type == "vdelay" || d.type == "bdelay")) return {"Higher: more repeats", ""};
+  if (l == "Decay" && !d.inst && (d.type == "reverb" || d.type == "hall" || d.type == "conv" || d.type == "kstone")) return {"Longer: room rings on", ""};
+  if (l == "Drive") return {"Higher: rougher and fuller", ""};
+  if (l == "Swing") return {"Higher: every second step comes later", ""};
+  if (!d.inst) return {"", ""};
+  if (l == "Attack") return {"Slower: sound fades in", ""};
+  if (l == "Decay") return {"Shorter: more of a pluck", ""};
+  if (l == "Sustain") return {"Lower: held notes get quieter", ""};
+  if (l == "Release") return {"Longer: rings on after the key", ""};
+  if (l == "Resonance") return {"Higher: a ring where the filter cuts", ""};
+  if (l == "Detune") return {"Higher: wider, more out of tune", ""};
+  if (l == "Glide") return {"Longer: notes slide into each other", ""};
+  if (l == "Velocity") return {"Higher: soft keys sound softer", ""};
+  return {"", ""};
+}
+
 void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
   d->kind = kindFor(q, d->size() >= Dial::kLead);
   d->defaultValue = (float)q->toNorm(q->def);
   d->bipolar = q->lo < 0 && q->hi > 0;
+  if (takesFromTop(fD, *q)) d->rev = true;
+  std::tie(d->hear, d->often) = hearWords(fD, *q);
   if (q->count && q->hi - q->lo < 128) d->steps = (int)std::lround(q->hi - q->lo) + 1;  // it clicks in its states
   // a balance between two names is a needle (docs/native-ui/controls.md): dry and wet, left and right
   d->dryWet = balanceParam(*q) == 1;
@@ -1325,6 +1374,8 @@ void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
   s->kind = kindFor(q, false);
   s->defaultValue = (float)q->toNorm(q->def);
   s->bipolar = q->lo < 0 && q->hi > 0;
+  s->fromEnd = takesFromTop(fD, *q);
+  std::tie(s->hear, s->often) = hearWords(fD, *q);
   s->format = [this, q](float t) { return valueText(*q, t); };
   s->tip = q->says() + mainNote(fD, q->k);
   s->onChange = [this, q](float t) {

@@ -611,6 +611,19 @@ MixerStrip::Hit MixerStrip::partAt(SkPoint p) const {
   return {None, -1};
 }
 
+SkRect MixerStrip::signRect() const {  // the clip triangle: at the top of the level, in a row at the level's right end
+  const float s = 13;
+  const float cx = fFader.isEmpty() ? bounds().width() / 2 : slim() ? fFader.right() - s : fFader.centerX();
+  const float cy = fFader.isEmpty() ? s : slim() ? fFader.centerY() : fFader.top() + s;
+  return SkRect::MakeLTRB(cx - s * 0.58f - 2, cy - s / 2 - 2, cx + s * 0.58f + 2, cy + s / 2 + 2);
+}
+
+void MixerStrip::paintClip(SkCanvas* c) {
+  if (!fSign) return;
+  const SkRect r = signRect();
+  clipSign(c, r.centerX(), r.centerY(), r.height() - 4);
+}
+
 SkRect MixerStrip::clipRect() const {
   return master() && !fLoud.isEmpty() ? SkRect::MakeLTRB(fLoud.right() - 12, fLoud.top() - 1, fLoud.right() + 2, fLoud.top() + 13) : SkRect::MakeEmpty();
 }
@@ -720,7 +733,7 @@ void MixerStrip::paintOver(SkCanvas* c, const Ctx& x) {
   else {
     if (fP->focused(fTrack)) c->drawRRect(SkRRect::MakeRectXY(edgeBox(), corner(5, kBoxR), corner(5, kBoxR)), strokeP(x.th.accent, 2));
     paintLevelsOver(c, x);
-    if (fFlashT > 0) c->drawRRect(SkRRect::MakeRectXY(edgeBox(), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(calmFlash ? 0x80ff3b3b : 0xffff3b3b, 2));  // it clipped
+    paintClip(c);
   }
   if (master() && selected()) c->drawRect(bounds().makeInset(kPickW / 2, kPickW / 2), strokeP(pickC(), kPickW));
   // Ref: the reference song sounds in the mix's place, so the channels step back (their levels still show the mix)
@@ -1683,8 +1696,17 @@ void MixerStrip::meter(const song::Meter& m) {
   if (std::fabs(m.corr - fCorr) > 0.01f) { fCorr = m.corr; if (!fStereo.isEmpty()) invalidate(fStereo); }
   if (master() && m.tp > fTpMax) { fTpMax = m.tp; if (!fTruePk.isEmpty()) invalidate(fTruePk); }
   if (master() && !fTarget.isEmpty() && std::fabs(m.lufsS - fLufsS) >= 0.05f) invalidate(fTarget);
-  if (fP->opts.clipFlash && std::max(topL, topR) > 1) { if (fFlashT <= 0) invalidate(); fFlashT = now(); }
-  else if (fFlashT > 0 && now() - fFlashT > 0.6) { fFlashT = 0; invalidate(); }
+  // over 0 dB: the triangle. Only the Master is really cut off there, so only its triangle blinks; it already stands from 1 dB below
+  const float top = std::max(topL, topR);
+  const bool warns = top > 1 || (master() && top > 0.891f);
+  if (fP->opts.clipFlash && warns) {
+    if (fFlashT <= 0) fFlashFrom = now();
+    fFlashT = now();
+    if (top > 1) fClipT = now();
+  } else if (fFlashT > 0 && now() - fFlashT > 0.6) fFlashT = 0;
+  const bool cut = master() && fClipT > 0 && now() - fClipT < 0.6 && !calmFlash;
+  const bool sign = fFlashT > 0 && !(cut && std::fmod(now() - fFlashFrom, 0.5) >= 0.3);
+  if (sign != fSign) { fSign = sign; invalidate(signRect()); }
   if (master() && !fLoud.isEmpty()) {  // the big number and the peak show one decimal: drawn again only when that changes
     auto tenth = [](float v) { return std::lround(std::clamp(v, -99.f, 99.f) * 10); };
     auto db = [](float v) { return v > 1e-6f ? 20 * std::log10(v) : -99.f; };

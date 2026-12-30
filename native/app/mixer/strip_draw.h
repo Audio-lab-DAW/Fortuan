@@ -169,6 +169,19 @@ inline void tri(SkCanvas* c, float cx, float cy, float s, bool down, SkColor col
   p.close();
   c->drawPath(p, fillP(col));
 }
+// The sign for a sound that clips (Ilja's pick, 30 Dec 2026): a red triangle with a mark in it, on a dark edge so it reads on every colour
+inline void clipSign(SkCanvas* c, float cx, float cy, float h) {
+  const float w = h * 0.58f, t = cy - h / 2, b = cy + h / 2;
+  SkPath p;
+  p.moveTo(cx, t); p.lineTo(cx + w, b); p.lineTo(cx - w, b);
+  p.close();
+  SkPaint edge = strokeP(0xff111214, 3);
+  edge.setStrokeJoin(SkPaint::kRound_Join);
+  c->drawPath(p, edge);
+  c->drawPath(p, fillP(0xffff3b3b));
+  c->drawRect(SkRect::MakeLTRB(cx - 1, t + h * 0.36f, cx + 1, t + h * 0.68f), fillP(0xff111214));
+  c->drawRect(SkRect::MakeLTRB(cx - 1, t + h * 0.77f, cx + 1, t + h * 0.9f), fillP(0xff111214));
+}
 // A send's bar with its name inside (the pick VS4: a slider in a narrow place), clear of the pre switch at the right end
 inline SkRect sendBar(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + 1, r.right() - 16, r.bottom() - 1); }
 // The dial of the dial system, cap and pointer, drawn by a channel itself (ui::Dial is a view of its own). `from` and `to`

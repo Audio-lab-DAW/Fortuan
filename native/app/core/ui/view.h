@@ -33,6 +33,7 @@ class SkSurface;
 typedef struct YGNode* YGNodeRef;
 
 namespace fn::ui {
+inline constexpr char kHearHint = 1;  // a hint that begins with it says what one will hear while a dial is turned (View::heldHint)
 
 class Window;
 class Label;
@@ -148,6 +149,7 @@ class View {
   // the hint line: one line for the thing at this point, in parts divided by " · "; a part that begins with "Shift: ",
   // "Mod: " (Cmd / Ctrl) or "Alt: " lights up while that key is held. "" = what helpAt says
   virtual std::string hintAt(SkPoint local) const { return {}; }
+  virtual std::string heldHint() const { return {}; }  // while the hand turns it: what one will hear (empty: the hint stays as it was)
   bool dimsUnder = true;     // a modal layer darkens the window under it
   bool clips = false;        // clip children to the bounds
   // task CTX: this view moves its content by scrolling or zooming, so text may be cut at its edges: 1 = sideways, 2 = up and

@@ -1648,6 +1648,12 @@ std::string Window::tipText(const View* v) const {
 
 void Window::updateHint() {
   if (!onHint) return;
+  if (const View* v = View::alive(fCapture) ? fCapture : nullptr; v && !fMove)
+    if (std::string held = v->heldHint(); !held.empty()) {
+      held.insert(0, 1, kHearHint);
+      if (held != fHint) { fHint = std::move(held); fHintMods = fMods; onHint(fHint, fMods); }
+      return;
+    }
   if (!fCapture && !fMove) {  // while something is dragged its hint stays
     std::string hint;
     for (const View* v = View::alive(fHover) && shown(fHover) ? fHover : nullptr; v && hint.empty(); v = v->fParent) {

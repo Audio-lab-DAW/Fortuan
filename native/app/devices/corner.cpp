@@ -85,6 +85,7 @@ void CornerValue::setLevel(float peak) {
   if (at > 0 && fTold <= 0) wakeAt(now() + 0.4);
   if (at > 0) fTold = now();
   if (at == fLevel && hot == fHot) return;
+  if (hot != fHot) invalidate();  // the triangle comes or goes
   fLevel = at;
   fHot = hot;
   invalidate(line().makeOutset(1, 1));
@@ -122,6 +123,15 @@ void CornerValue::paint(SkCanvas* c, const Ctx& x) {
   auto n = x.text.paragraph(fName, x.th.fs2, x.th.lab, 80);
   const float y = std::round((b.height() - 3 - n->getHeight()) / 2);
   n->paint(c, kPadX, y);
+  if (fHot) {  // over 0 dB: a small red triangle after the name (Ilja's pick, 30 Dec 2026). It stands still: nothing is cut off inside a song
+    const float cx = kPadX + n->getMaxIntrinsicWidth() + 9, cy = y + n->getHeight() / 2, h = 9;
+    SkPath p;
+    p.moveTo(cx, cy - h / 2); p.lineTo(cx + 5.2f, cy + h / 2); p.lineTo(cx - 5.2f, cy + h / 2);
+    p.close();
+    c->drawPath(p, solid(x.th.over));
+    c->drawRect(SkRect::MakeLTRB(cx - 0.6f, cy - 1.4f, cx + 0.6f, cy + 1.6f), solid(x.th.panel));
+    c->drawRect(SkRect::MakeLTRB(cx - 0.6f, cy + 2.4f, cx + 0.6f, cy + 3.6f), solid(x.th.panel));
+  }
   const double r = fQ.fromNorm(v);
   auto t = x.text.paragraph(fQ.unit == "dB" ? signedDb(r) : fQ.format(r), x.th.fs2, ink, 80);
   t->paint(c, b.width() - kPadX - 2 - t->getMaxIntrinsicWidth(), y);

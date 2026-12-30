@@ -162,6 +162,9 @@ class ValueView : public View {
   std::function<void()> onDone;                        // a slider drag (or its double-click reset) ended
   std::function<std::string(float)> format;            // "−6.0 dB"; unit after the last space is drawn amber
   std::function<void()> onLook;                        // the value changed, however it was set
+  std::string hear, often;                             // while it is turned: what one will hear; where it often is (nothing while a lane or a modulator moves it)
+  std::string heldHint() const override { return !fDragging || hear.empty() ? std::string() : often.empty() || movedBy() ? hear : hear + " · " + often; }
+  virtual bool movedBy() const { return false; }
   bool catchesLight = false;                           // its rim or its well catches the light of lit buttons and choices near it (devices)
   bool canFocus() const override { return true; }
   bool key(const KeyEvent& e) override;
@@ -234,6 +237,7 @@ class Dial : public ValueView {
   void setSides(std::string left, std::string right);  // the two names a needle stands between
   const std::string& side(int i) const { return fSides[i ? 1 : 0]; }
   bool moved() const { return (fLook.lane && fLook.on) || fLook.mod; }
+  bool movedBy() const override { return moved(); }
   float snapped(float v) const { return steps > 1 ? std::round(std::clamp(v, 0.f, 1.f) * (steps - 1)) / (steps - 1) : v; }
   float size() const { return fSize; }  // the diameter of its ring (its centre: the middle of its width, top + 2 + size / 2)
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -330,6 +334,7 @@ class Slider : public ValueView {
   std::function<void()> onPress, onLetGo;
   std::function<void(SkPoint)> onMenu;  // in window points
   const DialLook& marks() const { return fMarks; }
+  bool movedBy() const override { return (fMarks.lane && fMarks.on) || fMarks.mod; }
   SkRect numberRect() const override;
   std::string numberText() const override;
   // the value counts when the mouse lets go (onChange); onDrag tells what it would be meanwhile

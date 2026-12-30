@@ -948,6 +948,35 @@ void testHints(Rig& r) {
     A->setMode(ui::ArrangeScreen::Mode::Arrangement);
     r.settle();
   }
+  {  // while a dial is turned the line says what one will hear, and goes back when the hand lets go
+    ui::Dial* D = nullptr;
+    std::function<void(View*)> look = [&](View* v) {
+      if (D || v->hidden()) return;
+      if (v->describe() == "dial") {
+        auto* d = static_cast<ui::Dial*>(v);
+        const SkRect at = d->winRect();
+        if (!d->hear.empty() && !d->moved() && W.viewAt(SkPoint::Make(at.centerX(), at.top() + 14)) == v) { D = d; return; }
+      }
+      for (auto& k : v->children()) look(k.get());
+    };
+    look(W.root());
+    check(D != nullptr, "Hints: a device's dial knows what one will hear");
+    if (D) {
+      const SkPoint p{D->winRect().centerX(), D->winRect().top() + 14};
+      const std::string hear = D->hear;
+      at(p);
+      check(!hint(hear.c_str()), "Hints: a dial at rest says how it is turned");
+      r.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+      r.app->pointer({PointerEvent::Move, p.x(), p.y() - 12, 0, 0, 0});
+      r.frame();
+      check(hint(hear.c_str()), "Hints: turned, what one will hear: " + A->hintLine()->hint());
+      r.shot("hint-hear");
+      r.app->pointer({PointerEvent::Up, p.x(), p.y() - 12, 0, 1, 0});
+      r.frame();
+      at(p);
+      check(!hint(hear.c_str()), "Hints: gone when the hand lets go");
+    }
+  }
   // the tooltip shows the key the command has now
   frame::Registry& R = r.app->frame().cmds;
   View* play = A->playButton();

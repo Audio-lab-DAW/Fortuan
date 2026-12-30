@@ -2041,7 +2041,8 @@ int main(int argc, char** argv) {
     // a clip flashes the channel red for a moment
     q.l = q.r = 1.2f;
     M->metersIn({{S->tracks[1].id, q}});
-    check(M->strips()[1]->flashing(), "a channel that clips flashes red");
+    check(M->strips()[1]->flashing(), "a channel that clips shows its triangle");
+    settle(0.05); shot("mixer-clips");
     q.l = q.r = 0.3f;
     for (int i = 0; i < 12; ++i) { settle(0.1); M->metersIn({{S->tracks[1].id, q}}); }
     check(!M->strips()[1]->flashing(), "and stops after a moment");
