@@ -52,6 +52,7 @@
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 #include "os/ask.h"
 #include "os/accents.h"
+#include "os/input.h"
 #include "os/system.h"
 #include "platform/fontmgr.h"
 #include "platform/linux/power_files.h"

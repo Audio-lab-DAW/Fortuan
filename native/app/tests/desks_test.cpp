@@ -273,7 +273,7 @@ int main(int argc, char** argv) {
   bool shrinks = true;
   for (int k = 0; k < 90 && d.sliding(); ++k) { r.frame(); shrinks &= d.back() <= was0 + 1e-9 && d.back() >= 0; was0 = d.back(); }
   r.settle();
-  check(shrinks && !d.sliding() && d.place() == 1 && r.mix()->onDesk() && !r.mix()->hidden(), "it grows until it fills the screen");
+  check(shrinks && !d.sliding() && d.place() == 1 && r.mix()->onDesk() && !r.mix()->hidden(), "it grows until it fills the screen (" + std::to_string(shrinks) + std::to_string(d.sliding()) + " " + std::to_string(d.place()) + " " + std::to_string(d.back()) + ")");
   r.app->arrangement()->toggleMixer();
   r.settle();
   check(d.place() == 0, "back on the song");

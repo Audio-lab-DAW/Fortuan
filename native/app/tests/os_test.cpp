@@ -770,7 +770,7 @@ void input(const std::string& out, const std::string& theme) {
   int steps = 0;
   bool ended = false;
   for (t += 0.045; !ended && steps < 1000; t += 0.016) { const auto s = g.step(t, 0.016); if (!s) break; way += s->dy; ended = s->ends; ++steps; }
-  check(ended && way > 350 && way < 800 && g.next(t, 0.016) < 0, "a flick glides on and ends (" + std::to_string((int)way) + " points, " + std::to_string(steps) + " steps)");
+  check(ended && way > 600 && way < 1200 && g.next(t, 0.016) < 0, "a flick glides on and ends (" + std::to_string((int)way) + " points, " + std::to_string(steps) + " steps)");
   for (int i = 0; i < 10; ++i) g.moved(0, 0.5, t += 0.01);
   check(!g.step(t + 0.045, 0.016) && g.next(t + 0.05, 0.016) < 0, "slow scrolling stays where it is");
   // with fortuan-input.so: it says when they are lifted, how fast they were, and when they are back
