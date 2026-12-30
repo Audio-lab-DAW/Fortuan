@@ -10,7 +10,7 @@ if (!env.ORIGIN) throw new Error('Set ORIGIN');
 createServer(async (q, r) => {
   try {
     const parts = []; let size = 0;
-    for await (const c of q) { if ((size += c.length) > 16000) { r.writeHead(413).end(); return; } parts.push(c); }
+    for await (const c of q) { if ((size += c.length) > 200000) { r.writeHead(413).end(); return; } parts.push(c); }
     const headers = new Headers(Object.entries(q.headers).filter(([, v]) => typeof v === 'string'));
     // Never trust what a caller says its address is.
     headers.set('cf-connecting-ip', q.socket.remoteAddress || 'local');

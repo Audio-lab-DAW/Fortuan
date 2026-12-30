@@ -1,6 +1,7 @@
 // One way in for everything: the app asks, the person signs in in the browser, the app collects its key.
 import { MIN, HOUR, DAY, address, allow, b64, bytes, esc, json, page, random, sha, sql, str } from './util.js';
 import * as mail from './mail.js';
+import { hooked, hook } from './hooks.js';
 import { SERVICES, keys, ready, identify } from './services.js';
 import * as passkey from './passkey.js';
 
@@ -75,7 +76,7 @@ async function waiting(env, req) {
   const k = /^Bearer ([\w-]{43})$/.exec(req.headers.get('authorization') || '')?.[1];
   const r = k && await sql(env, 'SELECT * FROM requests WHERE wait = ? AND until > ?', await sha(k), Date.now()).first();
   if (!r) return json({ state: 'gone' }, 410);
-  if (!r.approved) return json({ state: 'waiting' });
+  if (!r.approved) return json({ state: 'waiting', mail: await chase(env, req, r) });
   // Handed out once.
   const took = await sql(env, 'DELETE FROM requests WHERE id = ? RETURNING approved', r.id).first();
   if (!took) return json({ state: 'gone' }, 410);
@@ -98,32 +99,65 @@ async function sendLink(env, req, id, to) {
   if (share >= 1) return { error: 'Mail is not available right now. Use another way in.', status: 503 };
   const answer = { ok: true, busy: share >= BUSY };
   if (share >= RESERVE && !await sql(env, 'SELECT 1 FROM accounts WHERE email = ?', to).first()) return answer;
-  const link = `${origin(env, req)}/l/${await ticket(env, r.id, 'mail', to, to)}`;
-  const by = await mail.send(env, {
-    to, subject: 'Sign in to Fortuan',
-    text: `Sign in on ${r.computer}:\n${link}\n\nWorks once, for 15 minutes. Not you? Do nothing.`,
-    html: `<p><a href="${link}">Sign in on ${esc(r.computer)}</a></p><p>Works once, for 15 minutes. Not you? Do nothing.</p>`
-  });
+  // "Send again" goes through another service than the last one.
+  const by = await linkMail(env, req, r, to, { after: (await last(env, r.id))?.provider });
   if (!by) return { error: 'Mail did not go out. Try again or use another way in.', status: 503 };
   await warn(env);
   return answer;
 }
 
+async function linkMail(env, req, r, to, how) {
+  const link = `${origin(env, req)}/l/${await ticket(env, r.id, 'mail', to, to)}`;
+  return mail.send(env, {
+    to, request: r.id, subject: 'Sign in to Fortuan',
+    text: `Sign in on ${r.computer}:\n${link}\n\nWorks once, for 15 minutes. Not you? Do nothing.`,
+    html: `<p><a href="${link}">Sign in on ${esc(r.computer)}</a></p><p>Works once, for 15 minutes. Not you? Do nothing.</p>`
+  }, how);
+}
+
+const last = (env, request) => sql(env, 'SELECT * FROM sends WHERE request = ? ORDER BY at DESC, rowid DESC LIMIT 1', request).first();
+
+// Where the mail stands. Called while the app or the page waits: not delivered after 30 s,
+// the same sign-in goes once more, through the other group.
+async function chase(env, req, r) {
+  const s = await last(env, r.id); if (!s) return 'none';
+  if (s.state !== 'sent') return s.state;
+  if (s.retried || !hooked(env, s.provider) || Date.now() - s.at < 30e3) return 'sent';
+  // Only one asker gets to do it.
+  const claim = await sql(env, "UPDATE sends SET retried = 1 WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM sends WHERE request = ?2 AND retried = 1)", s.id, r.id).run();
+  const k = claim.meta.changes && await sql(env, "SELECT email FROM tickets WHERE request = ? AND kind = 'mail' AND until > ?", r.id, Date.now()).first();
+  if (k) {
+    await linkMail(env, req, r, k.email, { after: s.provider, extra: true });
+    if (await mail.judge(env, s.provider)) await alarm(env, 'late:' + s.provider, `${s.provider} brings sign-in mail late. It rests for 30 minutes.`);
+  }
+  return 'sent';
+}
+
+// The owner hears of it, at most once a day each.
+async function alarm(env, key, text) {
+  if (!env.OWNER_EMAIL || !await allow(env, key, 1, DAY)) return;
+  await mail.send(env, { to: env.OWNER_EMAIL, subject: 'Fortuan sign-in mail', text, html: `<p>${esc(text)}</p>` });
+}
+
 // Tells the owner once a day when 80 % of the day's mail is used.
 async function warn(env) {
-  if (!env.OWNER_EMAIL || mail.used(await mail.state(env)) < RESERVE || !await allow(env, 'warn', 1, DAY)) return;
-  const text = "80 % of today's sign-in mail is used.";
-  await mail.send(env, { to: env.OWNER_EMAIL, subject: 'Fortuan sign-in mail: 80 %', text, html: `<p>${text}</p>` });
+  if (mail.used(await mail.state(env)) >= RESERVE) await alarm(env, 'warn', "80 % of today's sign-in mail is used.");
 }
 
 // ---- the browser ----
 
+// The mail page asks how the mail is doing, so a refused address shows at once.
+const WATCH = id => `const said=document.getElementById('said'),t=setInterval(async()=>{try{const s=await(await fetch('/api/sent?r=${encodeURIComponent(id)}')).json();
+if(s.mail==='bounced')said.textContent='That address refused the mail. Check it or use another way.';if(s.mail==='delivered')said.textContent='Delivered. Look in spam too.';if(s.mail==='gone')clearInterval(t)}catch{}},5000);`;
+
 async function chooser(env, id) {
   const r = await open(env, id); if (!r) return gone();
-  const q = encodeURIComponent(id), body = `<p class="q">${r.adding ? 'Add a way in' : 'On ' + esc(r.computer)}</p>
-<form method="post" action="/in"><input type="hidden" name="r" value="${esc(id)}"><input type="email" name="email" placeholder="Email" autocomplete="email" required><button class="main">Email me a link</button></form>
-${ready(env).map(p => `<a class="b" href="/auth/${p}?r=${q}">${SERVICES[p].name}</a>`).join('')}
-${r.adding ? '' : `<button id="pk" data-t="${esc(id)}">Passkey</button>`}<p id="said" class="q"></p>`;
+  const q = encodeURIComponent(id);
+  const email = `<form method="post" action="/in"><input type="hidden" name="r" value="${esc(id)}"><input type="email" name="email" placeholder="Email" autocomplete="email" required><button class="main">Email me a link</button></form>`;
+  const other = ready(env).map(p => `<a class="b" href="/auth/${p}?r=${q}">${SERVICES[p].name}</a>`).join('') + (r.adding ? '' : `<button id="pk" data-t="${esc(id)}">Passkey</button>`);
+  // After two mails, the ways that need none come first.
+  const { n } = await sql(env, 'SELECT COUNT(*) AS n FROM sends WHERE request = ?', r.id).first();
+  const body = `<p class="q">${r.adding ? 'Add a way in' : 'On ' + esc(r.computer)}</p>${n >= 2 ? other + email : email + other}<p id="said" class="q"></p>`;
   return page('Sign in', body, { script: r.adding ? '' : passkey.SCRIPT });
 }
 
@@ -249,6 +283,15 @@ async function remove(env, id) {
 
 async function route(req, env) {
   const url = new URL(req.url), path = url.pathname, m = req.method;
+  // Delivery reports come first: a service sends many from one address.
+  const report = /^\/hook\/(resend|mailjet|smtp2go|brevo|ahasend)(?:\/([\w-]+))?$/.exec(path);
+  if (report && m === 'POST') {
+    const changed = await hook(env, req, report[1], report[2]);
+    if (changed === null) return json({ error: 'Not found' }, 404);
+    if (changed && await mail.judge(env, report[1])) await alarm(env, 'late:' + report[1], `${report[1]} brings sign-in mail late. It rests for 30 minutes.`);
+    return json({ ok: true });
+  }
+  if (path === '/api/sent' && m === 'GET') { const r = await open(env, url.searchParams.get('r') || ''); return json({ mail: r ? await chase(env, req, r) : 'gone' }); }
   if (env.LIMIT && m !== 'GET' && !(await env.LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || 'local' })).success) return json({ error: 'Too many at once. Wait a minute.' }, 429);
   if (path === '/api/start' && m === 'POST') return start(env, req);
   if (path === '/api/wait' && m === 'GET') return waiting(env, req);
@@ -258,7 +301,9 @@ async function route(req, env) {
   if (path === '/in' && m === 'POST') {
     const b = await input(req), a = await sendLink(env, req, str(b.r, 60), address(b.email));
     if (a.error) return page('Not sent', `<p>${a.error}</p><a class="b" href="/in?r=${encodeURIComponent(str(b.r, 60))}">Back</a>`, { status: a.status });
-    return page('Check your mail', `<p>Link sent. It works for 15 minutes.</p>${a.busy ? '<p class="q">Mail is busy today. Nothing after 2 minutes? Use another way in.</p>' : ''}`);
+    const id = str(b.r, 60);
+    return page('Check your mail', `<p>Link sent. It works for 15 minutes.</p><p id="said" class="q">${a.busy ? 'Mail is busy today. Nothing after 2 minutes? Use another way in.' : ''}</p>
+<a class="b" href="/in?r=${encodeURIComponent(id)}">Send again or use another way</a>`, { script: WATCH(id) });
   }
   const auth = /^\/auth\/(google|microsoft|discord|github)(\/back)?$/.exec(path);
   if (auth && m === 'GET' && ready(env).includes(auth[1])) return auth[2] ? back(env, req, auth[1], url) : away(env, req, auth[1], url.searchParams.get('r') || '');
@@ -297,7 +342,7 @@ export default {
     await env.DB.batch([
       sql(env, 'DELETE FROM requests WHERE until < ?', now), sql(env, 'DELETE FROM tickets WHERE until < ?', now),
       sql(env, 'DELETE FROM hits WHERE at < ?', now - DAY), sql(env, 'DELETE FROM sessions WHERE seen < ?', now - YEAR),
-      sql(env, 'DELETE FROM mail WHERE day < ?', new Date(now - 62 * DAY).toISOString().slice(0, 10))
+      sql(env, 'DELETE FROM sends WHERE at < ?', now - DAY), sql(env, 'DELETE FROM mail WHERE day < ?', new Date(now - 62 * DAY).toISOString().slice(0, 10))
     ]);
   }
 };
