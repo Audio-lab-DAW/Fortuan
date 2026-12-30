@@ -1176,7 +1176,7 @@ GridView* DevicesDock::gridView() const {
 // ---- Electrum's places
 void DevicesDock::openPlace(int place) {
   if (!window() || cur() < 0) return;
-  place &= 1;
+  place &= 3;
   const std::string id = trackId();
   if (PlaceWindow* w = fMeltWins[place]) {
     if (fPlaceOn[place] == id) { w->close(); return; }
