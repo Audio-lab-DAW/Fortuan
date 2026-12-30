@@ -486,6 +486,8 @@ void looks(App& a) {
 void whole(const std::string& out) {
   const std::string file = songFile(out);
   std::string favName, blueName;
+  // every effect is built now; views() checks how a planned one shows, so Cortex stands in for one here
+  if (auto* cx = dev::Catalog::get().fx("cortex")) const_cast<dev::DeviceDef*>(cx)->offered = false;
   {
     App a(out, file);
     // ---- the button at the left end of the transport bar
