@@ -255,9 +255,9 @@ void Macros::run(float* l, float* r, int n, double beat, double bpm, double rate
     float loud = 0;
     {
       const float a = wet(M::Echo), again = .35f + .5f * val(M::Echo);
-      const float far = (float)std::min((double)kEcho - 4, .75 * fpb);
-      if (fDelay <= 0) fDelay = far;
-      fDelay += (far - fDelay) * .0002f;  // the tempo moves: like a tape
+      const float away = (float)std::min((double)kEcho - 4, .75 * fpb);
+      if (fDelay <= 0) fDelay = away;
+      fDelay += (away - fDelay) * .0002f;  // the tempo moves: like a tape
       const double p = (double)fW - fDelay;
       const int64_t j = (int64_t)std::floor(p);
       const float t = (float)(p - (double)j);

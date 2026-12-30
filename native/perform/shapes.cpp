@@ -176,15 +176,15 @@ std::vector<Shape> shapesOf(std::vector<int> pads, int cols, int rows, const std
     for (auto& [x, y] : p.c) s.pads.push_back(y * cols + x);
     std::sort(s.pads.begin(), s.pads.end());
     for (auto& [x, y] : hullCells(p)) if (!played.count(y * cols + x)) s.holes.push_back(y * cols + x);
-    std::set<int> near;
+    std::set<int> beside;
     for (auto& [x, y] : p.c)
       for (int dy = -1; dy <= 1; ++dy)
         for (int dx = -1; dx <= 1; ++dx) {
           const int nx = x + dx, ny = y + dy, b = ny * cols + nx;
-          if (nx >= 0 && ny >= 0 && nx < cols && ny < rows && !played.count(b) && !std::count(s.holes.begin(), s.holes.end(), b)) near.insert(b);
+          if (nx >= 0 && ny >= 0 && nx < cols && ny < rows && !played.count(b) && !std::count(s.holes.begin(), s.holes.end(), b)) beside.insert(b);
         }
-    s.around.assign(near.begin(), near.end());
-    for (int b : near) ++touched[b];
+    s.around.assign(beside.begin(), beside.end());
+    for (int b : beside) ++touched[b];
     for (int b : s.holes) touched[b] += 2;
     out.push_back(std::move(s));
   }

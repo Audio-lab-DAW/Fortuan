@@ -210,7 +210,7 @@ void ShapeshiftScene::drawPush(SkCanvas* c, const ui::Ctx& x, ShapeshiftCamera c
           if (wide > r.width() - 2) g.setSize(g.getSize() * (r.width() - 2) / wide);
           auto line = [&](const std::string& t, float y) { utf8::draw(c, t, r.centerX() - utf8::width(g, t) / 2, y, g, fillOf(lit)); };
           if (b.empty()) line(a, r.centerY() + g.getSize() * .36f);
-          else line(a, r.centerY() - g.getSize() * .12f), line(b, r.centerY() + g.getSize() * .9f);
+          else line(a, r.centerY() - g.getSize() * .22f), line(b, r.centerY() + g.getSize() * 1.0f);
         }
       });
     }

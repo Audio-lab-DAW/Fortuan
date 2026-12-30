@@ -117,15 +117,15 @@ void Push1::songButton(int cc, bool down) {
 // screen, and with the others only the part under the dial changes
 static void turnScreen(std::array<std::string, 4>& L, perform::Macro m, float v, const std::string& on) {
   using M = perform::Macro;
-  std::string far = std::to_string((int)std::lround(v * 100)) + "%";
-  if (m == M::Pitch) { const int n = perform::macroHalfSteps(v); far = (n > 0 ? "+" : "") + std::to_string(n) + " half steps"; }
-  if (m == M::Filter) far = std::fabs(v - .5f) < .015f ? "Open" : (v < .5f ? "Low " : "High ") + std::to_string((int)std::lround(std::fabs(v - .5f) * 200)) + "%";
+  std::string much = std::to_string((int)std::lround(v * 100)) + "%";
+  if (m == M::Pitch) { const int n = perform::macroHalfSteps(v); much = (n > 0 ? "+" : "") + std::to_string(n) + " half steps"; }
+  if (m == M::Filter) much = std::fabs(v - .5f) < .015f ? "Open" : (v < .5f ? "Low " : "High ") + std::to_string((int)std::lround(std::fabs(v - .5f) * 200)) + "%";
   if (m == M::Filter || m == M::Pitch || m == M::Swing) {
     const double x = m == M::Pitch ? (perform::macroHalfSteps(v) + 12) / 24. : v;
     const int half = (int)std::lround(x * 136), mid = perform::macroMiddle(m) ? 68 : 0, a = std::min(half, mid), b = std::max(half, mid);
     std::string line(68, kEmptyGlyph);
     for (int i = 0; i < 68; i++) if (i * 2 >= a / 2 * 2 && i * 2 < b) line[(size_t)i] = i * 2 + 1 < b ? kFullGlyph : kHalfGlyph;
-    L = {cells4({perform::macroName(m), far, "", on}), line, line, ""};
+    L = {cells4({perform::macroName(m), much, "", on}), line, line, ""};
   } else if (m == M::Stutter || m == M::Gate || m == M::Pump || m == M::Slow || m == M::Reverse || m == M::Build) {
     for (auto& l : L) l.assign(68, ' ');
     const double beats = m == M::Build ? 8 : 4;
@@ -133,7 +133,7 @@ static void turnScreen(std::array<std::string, 4>& L, perform::Macro m, float v,
       const float h = perform::macroLight(m, (double)i / 68 * beats + .005, v) * 4;
       for (size_t k = 0; k < 4; k++) L[3 - k][i] = h >= (float)k + .75f ? kFullGlyph : h >= (float)k + .3f ? kHalfGlyph : k ? ' ' : kEmptyGlyph;
     }
-    std::string head = std::string(" ") + perform::macroName(m) + " " + far;
+    std::string head = std::string(" ") + perform::macroName(m) + " " + much;
     head.resize(17, ' ');
     L[0].replace(0, 17, head);
   }

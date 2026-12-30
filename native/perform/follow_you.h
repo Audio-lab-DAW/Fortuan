@@ -68,8 +68,8 @@ class FollowYou {
     if (fSince < .025 && fLast) return;          // fingers of one stroke
     const double R = sq(.016 * fNominal) / sq(std::max(.2, sure));
     // three or more on one side by more than chance: the speed really changes, believe it sooner
-    const double far = z / std::sqrt(fPp + R);
-    fRun = far > .8 ? std::max(1, fRun + 1) : far < -.8 ? std::min(-1, fRun - 1) : 0;
+    const double beyond = z / std::sqrt(fPp + R);
+    fRun = beyond > .8 ? std::max(1, fRun + 1) : beyond < -.8 ? std::min(-1, fRun - 1) : 0;
     if (std::abs(fRun) >= 3) { fPr += sq(.03 * fNominal); fPp += sq(.01 * fNominal); }
     const double S = fPp + R, kp = fPp / S, kr = fPpr / S;
     fPlayer += kp * z;
