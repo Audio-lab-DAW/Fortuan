@@ -103,7 +103,7 @@ struct Rig {
     return nullptr;
   }
   SkRect tab() { return place("tab "); }
-  SkRect first() { return points(app->arrangement()->settingsMark()); }  // the row begins with the Settings button, the song tabs follow it
+  SkRect logo() { return points(app->arrangement()->settingsMark()); }  // the row ends with the Settings button
   SkRect place(const char* name) { return points(named(app->arrangement(), name)); }
   SkRect points(ui::View* t) {  // platform points
     if (!t) return SkRect::MakeEmpty();
@@ -163,9 +163,9 @@ int main(int argc, char** argv) {
     r.settle(1);
     const SkRect t = r.tab();
     check(r.host.topH == 27, "Mac: the row keeps its height");
-    const SkRect b0 = r.first();
-    check(b0.left() >= 72 && b0.left() < 90, "Mac: the Settings button begins right after the window's buttons (" + std::to_string(b0.left()) + ")");
-    check(t.left() >= b0.right() && t.left() < b0.right() + 16, "and the first tab right after it (" + std::to_string(t.left()) + ")");
+    const SkRect b0 = r.logo();
+    check(t.left() >= 72 && t.left() < 90, "Mac: the first tab begins right after the window's buttons (" + std::to_string(t.left()) + ")");
+    check(b0.right() <= W && b0.right() > W - 16, "and the Settings button stands in the top right corner (" + std::to_string(b0.right()) + ")");
     check(r.at(t.centerX()) == WindowPart::None, "a tab does not move the window");
     check(r.at(30) == WindowPart::Drag && r.free() > 200, "the empty places do (" + std::to_string(r.free()) + " points)");
     check(r.app->windowPart(t.centerX(), 60) == WindowPart::None, "below the row nothing does");
@@ -183,7 +183,7 @@ int main(int argc, char** argv) {
     r.host.top = {};
     r.app->windowTopChanged();
     r.settle();
-    check(r.first().left() < 12 && r.at(400) == WindowPart::None && r.free() == 0, "full screen: the row begins at the edge, nothing moves the window");
+    check(r.tab().left() < 12 && r.at(400) == WindowPart::None && r.free() == 0, "full screen: the row begins at the edge, nothing moves the window");
     r.shot("mac-full-screen", 120);
     r.host.top = mac;
     r.app->windowTopChanged();
@@ -201,7 +201,7 @@ int main(int argc, char** argv) {
     for (float z : {0.5f, 1.5f, 2.f}) {
       r.app->ui().setZoom(z);
       r.settle();
-      check(r.host.topH >= 22 && std::fabs(r.host.topH - std::max(22.f, 27 * z)) < 0.1f && r.first().left() >= 72 && r.first().left() < 72 + 10 * z + 2 && r.tab().left() >= r.first().right(),
+      check(r.host.topH >= 22 && std::fabs(r.host.topH - std::max(22.f, 27 * z)) < 0.1f && r.tab().left() >= 72 && r.tab().left() < 72 + 10 * z + 2 && r.logo().right() <= W && r.logo().left() > r.tab().right(),
             "interface size " + std::to_string((int)(z * 100)) + " %: the buttons fit, the row begins after them");
       r.shot("mac-size-" + std::to_string((int)(z * 100)), 120);
     }
@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
     Rig r(out, mac, 640, 400);
     r.app->newSong("");
     r.settle(1);
-    check(r.first().left() >= 72, "Mac, 640 points wide: the row stays clear of the buttons (" + std::to_string(r.first().left()) + ")");
+    check(r.tab().left() >= 72 && r.logo().right() <= 640, "Mac, 640 points wide: the row stays clear of the buttons and the logo stays inside (" + std::to_string(r.logo().right()) + ")");
     r.shot("mac-narrow");
   }
   WindowTop win;
@@ -239,6 +239,7 @@ int main(int argc, char** argv) {
     check(r.at(17) == WindowPart::None && r.tab().left() >= 34, "Windows: the menu button before the first tab");
     for (auto k : {PointerEvent::Move, PointerEvent::Down, PointerEvent::Up}) { PointerEvent e; e.kind = k; e.x = 17; e.y = 13; r.app->pointer(e); r.settle(0.05); }
     check(r.host.menus == 1, "Windows: a click on it opens the menu bar");
+    check(r.logo().right() <= w - 138 && r.logo().right() > w - 154, "Windows: the Settings button stands just before the three window buttons (" + std::to_string(r.logo().right()) + ")");
     r.shot("win-window");
     r.app->windowButton(WindowPart::Close, false);
     r.shot("win-close-hover", 120);
@@ -252,11 +253,24 @@ int main(int argc, char** argv) {
     check(r.at(w - 20) != WindowPart::Close, "Windows, full screen: no window buttons");
     r.shot("win-full-screen", 120);
   }
+  {  // an order of the top row kept from before the logo moved: it goes to the right, the rest of the order stays
+    Rig r(out, {}, W, H);
+    r.app->newSong("");
+    r.settle();
+    auto& prefs = r.app->frame().prefs;
+    prefs.set("ui.logoRight", frame::Json(false));
+    prefs.set("ui.order.top", frame::Json(std::string("transport.logo,top.new,~tabs")));
+    r.app.reset();
+    r.app = std::make_unique<AppCore>(r.host, 200, false);
+    r.app->newSong("");
+    r.settle(1);
+    check(r.app->frame().prefs.get("ui.order.top").str() == "top.new,~tabs,transport.logo" && r.logo().right() > W - 16, "an old kept order: the logo goes to the right all the same (" + r.app->frame().prefs.get("ui.order.top").str() + ")");
+  }
   {  // a platform with an ordinary title bar (tests, browser): nothing changes
     Rig r(out, {}, W, H);
     r.app->newSong("");
     r.settle();
-    check(r.first().left() < 12 && r.free() == 0, "with an ordinary title bar the row is as it was");
+    check(r.tab().left() < 12 && r.free() == 0 && r.logo().right() > W - 16, "with an ordinary title bar: tabs at the left edge, the logo at the right");
   }
   std::printf("%s\n", gFails ? "FAILED" : "all passed");
   return gFails ? 1 : 0;

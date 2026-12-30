@@ -1,11 +1,11 @@
-// Fortuan Native: the Settings button at the left end of the top bar (Ilja, 28 Dec 2026; before that in the transport bar) is the
+// Fortuan Native: the Settings button at the right end of the top bar (Ilja, 30 Dec 2026; before that at its left end) is the
 // logo's pill: the solid
 // pill with the wave cut out of it is the whole button, with no button face around it. arrange/fortuan_logo.h draws it;
 // docs/brand/README.md has the logo's other versions.
 // The logo's end line stands beside it in gold, always. Under the pointer the line bends to the pill's round end and the wave
 // becomes the kept version, every part as tall as the others, and runs. While Settings is open the line goes on round the pill
 // and closes as a gold rim ("the line goes into the pill, not a glow"); it goes back when Settings closes, however it was closed.
-// A press makes it a little smaller.
+// A press makes it a little smaller. Under the pointer a small arrow comes beside it: a right-click has more.
 // Cost: nothing while it stands still (no frame; ArrangeScreen::nowAndThen waits on the platform for the soft wave). It is an overlay (View::paintOverlay), so the short moves paint
 // nothing under it, and it moves inside its own fixed room: its neighbours never move. With Fewer animations, the
 // lightest look or the computer's Reduce motion the states change at once; behind another app it does not move either.
@@ -45,7 +45,7 @@ class SettingsMark : public WebButton {
   void stilled() override;
   void laidOut() override;               // a window opened or closed: Settings may be one of them
 
-  static constexpr float kWidth = 35, kTall = 24;  // its room in the bar: the pill, and the line round it
+  static constexpr float kWidth = 43, kTall = 24;  // its room in the bar: the pill, the line round it and the arrow
   static constexpr float kBend = 0.3f;             // the line's way under the pointer: bent, not yet going round
 
  private:
