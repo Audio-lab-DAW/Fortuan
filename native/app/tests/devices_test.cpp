@@ -2957,9 +2957,10 @@ int main(int argc, char** argv) {
             pic->handles(st, m, z, PicUi{}, hs);
             check(!hs.empty(), std::string("Strip, ") + job + ": " + std::to_string(hs.size()) + " things to take hold of");
             for (auto& h : hs) {
-              DeviceState n = m;
+              DeviceState n = m, o = m;  // (a dial at its end moves one way only)
               h.set(n, {h.x + 12, h.y - 12}, {12, -12});
-              check(h.x > 0 && h.x < z.width() && h.y > 14 && h.y < z.height() && n.v != m.v, std::string("Strip, ") + job + ": " + h.id + " moves");
+              h.set(o, {h.x - 12, h.y + 12}, {-12, 12});
+              check(h.x > 0 && h.x < z.width() && h.y > 14 && h.y < z.height() && (n.v != m.v || o.v != m.v), std::string("Strip, ") + job + ": " + h.id + " moves");
             }
             PicArgs a{st, m, st.color, r.win.theme()};
             a.text = &r.text;
