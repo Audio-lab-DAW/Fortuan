@@ -675,7 +675,8 @@ struct VoiceBox {
   static constexpr double kLen = .6, kTurn = .25;  // seconds shown, and when the second note starts
   static constexpr double kLate = 80;              // ms: as late as a voice can come
   float L = 10, R, T = 26, B = 116, bT = 142, bB, fR, sL;
-  double corr, speed, pitch, fm, nv, spr, wd, dbl, charPitch = 0, charFm = 0, bot, top;
+  double corr, speed, pitch, fm, nv, spr, wd, dbl, charPitch = 0, charFm = 0, size = 0, bot, top;  // size: how far the throat goes along with the notes (Tape speed)
+  bool one = false;  // One note
   std::string ch;
   ScaleNotes notes;
   double sung_[kN + 1], lead[kN + 1];
@@ -686,6 +687,8 @@ struct VoiceBox {
     corr = clampd(v("corr", 0), 0, 100) / 100; speed = std::max(0., v("spd", 40)); pitch = v("pitch", 0); fm = v("fm", 0);
     nv = clampd(std::round(v("nv", 1)), 1, 8); spr = clampd(v("spr", 0), 0, kLate); wd = clampd(v("wd", 80), 0, 100) / 100; dbl = clampd(v("dbl", 0), 0, 100) / 100;
     ch = v.text("ch", "none");
+    one = v.text("one", "0") == "1";
+    const double single = std::round(v("note", 48));
     const int key = std::atoi(v.text("key", "0").c_str());
     notes = ScaleNotes(key, v.text("scaleN", "chrom"));
     // the character: whole octaves and a throat, from a low (0) or a high voice (1). Not said which: from the other kind
@@ -706,19 +709,21 @@ struct VoiceBox {
     for (int i = 0; i <= kN; ++i) {
       const double t = kLen * i / kN, u = clampd((t - kTurn) / .03, 0, 1), g = u * u * (3 - 2 * u);
       const double m = sung_[i] = 60.36 + 2.02 * g + .09 * std::sin(t * 38);
-      if (ch == "robot") shift = key + 12 * std::round((61 - key) / 12.) - m;
+      if (one) shift = single + tune - m;
+      else if (ch == "robot") shift = key + 12 * std::round((61 - key) / 12.) - m;
       else {
         const double want = (notes.nearest(m) + tune - m) * corr;
         shift = !i || speed <= .5 ? want : shift + (want - shift) * (1 - std::exp(-dt / speed));
       }
       lead[i] = m + shift + pitch + charPitch;
     }
+    if (v.text("keep", "1") == "0") size = one || ch == "robot" ? lead[kN] - sung_[kN] : pitch + charPitch;
     // the choir and the doubler
     const std::string harm = v.text("harm", "uni");
     ScaleNotes steps = notes;
     if (steps.mask == 0xfff) steps.mask = 0xab5;  // on the chromatic scale the choir counts in major
     auto up = [&](int n) {  // n notes of the scale from the note it is tuned to
-      int k = (int)notes.nearest(62), c = 0;
+      int k = one ? (int)single : (int)notes.nearest(62), c = 0;
       const int from = k;
       for (int g = 0; c < std::abs(n) && g < 48; ++g) { k += n > 0 ? 1 : -1; if (steps.in(k)) ++c; }
       return (double)(k - from);
@@ -749,7 +754,7 @@ struct VoiceBox {
   double perPoint() const { return (top - bot) / (B - T); }
   static int at(double t) { return (int)std::lround(clampd(t, 0, kLen) / kLen * kN); }
   // the throat
-  double moved() const { return fm + charFm; }
+  double moved() const { return fm + charFm + size; }
   float fx(double hz) const { return L + (fR - L) * (float)(std::log(clampd(hz, 150, 9000) / 150) / std::log(60.)); }
   double hz(float px) const { return 150 * std::pow(60., clampd((px - L) / (fR - L), 0, 1)); }
   float fy(double lv) const { return bB - (bB - bT) * .92f * (float)lv; }
@@ -771,7 +776,7 @@ std::string voxSays(const DeviceDef& d, const DeviceState& s, const char* k) {  
 void voxPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const VoiceBox M(a.d, a.s, z);
   text(c, a, voxSays(a.d, a.s, "ch"), M.L, 13, a.col, 9.5f, 0, true);
-  text(c, a, voxSays(a.d, a.s, "key") + " " + voxSays(a.d, a.s, "scaleN"), M.word(1).left(), 13, withAlpha(kSoft, .95f), 9.5f);
+  text(c, a, M.one ? "On " + noteName((int)std::lround(V{a.d, a.s}("note", 48))) + " only" : voxSays(a.d, a.s, "key") + " " + voxSays(a.d, a.s, "scaleN"), M.word(1).left(), 13, withAlpha(kSoft, .95f), 9.5f);
   // ---- the notes
   const bool close = M.top - M.bot < 16;
   for (int n = (int)std::ceil(M.bot); n <= (int)std::floor(M.top); ++n) {
@@ -798,7 +803,7 @@ void voxPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   auto card = [&](const SkRect& r) { c->drawRRect(cornered(r, 4), fill(white(.035f))); };
   card(SkRect::MakeLTRB(M.L, M.bT, M.fR, M.bB));
   float w = text(c, a, "Throat", M.L, M.bT - 5, kTone, 9.5f, 0, true);
-  text(c, a, M.moved() == 0 ? "as it is" : M.moved() < 0 ? fmt("larger by %.3g st", -M.moved()) : fmt("smaller by %.3g st", M.moved()), M.L + w + 6, M.bT - 5, white(.5f), 9);
+  text(c, a, std::fabs(M.moved()) < .05 ? "as it is" : M.moved() < 0 ? fmt("larger by %.3g st", -M.moved()) : fmt("smaller by %.3g st", M.moved()), M.L + w + 6, M.bT - 5, white(.5f), 9);
   auto shape = [&](double st, bool full, const SkPaint& p) {
     SkPathBuilder b;
     for (int i = 0; i <= 70; ++i) {
@@ -832,7 +837,11 @@ void voxHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
   // ---- the tuning
   o.push_back(handle("pitch", M.x(.03), M.y(M.lead[VoiceBox::at(.03)] + M.all[0].step), d.color, fmt("Pitch %+.3g st", M.pitch), {"pitch"},
                      [M](DeviceState& s, SkPoint, SkPoint m) { s.v["pitch"] = clampd(std::round(M.pitch - m.y() * M.perPoint()), -24, 24); }));
-  if (M.ch != "robot") {
+  if (M.one) {
+    const double was = std::round(v("note", 48));
+    ring(handle("note", M.x(.4), M.y(M.lead[VoiceBox::at(.4)] + M.all[0].step), kAmber, "Note " + noteName((int)was), {"note"},
+                [M, was](DeviceState& s, SkPoint, SkPoint m) { s.v["note"] = clampd(std::round(was - m.y() * M.perPoint()), 24, 84); }), 10);
+  } else if (M.ch != "robot") {
     const double te = VoiceBox::kLen * .95;
     const int i = VoiceBox::at(te);
     const double sign = M.notes.nearest(M.sung_[i]) < M.sung_[i] ? 1 : -1;  // towards the note is more
@@ -847,7 +856,7 @@ void voxHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
   // ---- the throat
   const double peak = 620 * std::pow(2., M.moved() / 12);
   o.push_back(handle("fm", M.fx(peak), M.fy(throat(620)), kTone, fmt("Formant %+.3g st", M.fm), {"fm"}, [M](DeviceState& s, SkPoint p, SkPoint) {
-    s.v["fm"] = clampd(std::round((12 * std::log2(M.hz(p.x()) / 620) - M.charFm) * 2) / 2, -12, 12);
+    s.v["fm"] = clampd(std::round((12 * std::log2(M.hz(p.x()) / 620) - M.charFm - M.size) * 2) / 2, -12, 12);
   }));
   if (M.nv > 1)
     ring(handle("fsp", M.fx(peak * std::pow(2., .6 + v("fsp", 0) / 12)), M.fy(.42), kTone, fmt("Formant spread %.1f st", v("fsp", 0)), {"fsp"},
@@ -875,7 +884,7 @@ void voxHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
 bool voxTap(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
   const VoiceBox M(d, s, z);
   for (int i = 0; i < 2; ++i)
-    if (M.word(i).contains(p.x(), p.y())) { keys.push_back(i ? "menu:scaleN" : "menu:ch"); return true; }
+    if (M.word(i).contains(p.x(), p.y()) && !(i && M.one)) { keys.push_back(i ? "menu:scaleN" : "menu:ch"); return true; }
   for (int n = (int)std::ceil(M.bot); n <= (int)std::floor(M.top); ++n)  // a note's name becomes the key
     if (p.x() < M.L + 15 && std::fabs(p.y() - M.y(n)) < std::min(5., .5 / M.perPoint())) { s.s["key"] = std::to_string(((n % 12) + 12) % 12); keys.push_back("c:key"); return true; }
   return false;

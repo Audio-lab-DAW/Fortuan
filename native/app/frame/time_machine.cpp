@@ -151,7 +151,8 @@ Snapshot TimeMachine::add(Snapshot s, const std::string& data, double now) {
   Snapshot* head = nullptr;
   for (auto& q : fSnaps) if (q.head && q.song == s.song) head = &q;
   if (head && head->hash == s.hash) {  // nothing changed since: the version there is keeps its place
-    if (s.kind == "manual") { head->kind = "manual"; if (!s.label.empty()) head->label = s.label; saveIndex(); }
+    if (s.kind == "manual" || (s.kind == "before" && head->kind != "manual")) { head->kind = s.kind;  // kept longer from now on
+      if (!s.label.empty()) head->label = s.label; saveIndex(); }
     return *head;
   }
   s.id = fNext++;

@@ -13,6 +13,8 @@ rm -rf "$T"
 
 install -Dm755 "$B/fortuan" "$T/usr/lib/fortuan/fortuan"
 strip "$T/usr/lib/fortuan/fortuan"
+install -Dm755 "$B/fortuan-singer" "$T/usr/lib/fortuan/fortuan-singer"   # Vocal's real singers: the app looks for it beside itself
+strip "$T/usr/lib/fortuan/fortuan-singer"
 cp -r "$B/bench" "$T/usr/lib/fortuan/"   # the benchmark's songs
 install -m644 "$B"/*-OFL.txt "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$T/usr/lib/fortuan/"
 mkdir -p "$T/usr/bin" && ln -s ../lib/fortuan/fortuan "$T/usr/bin/fortuan"

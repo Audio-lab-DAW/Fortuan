@@ -40,12 +40,15 @@ namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; class Standby; }
+namespace singer { class Keeper;
+class Network; }
 namespace video { class Scorer; }
 namespace plug { class PicKeeper; class PresetKeeper; }
 namespace picker { class System; }
 namespace places { struct Drag; class FilesPage; class Scanner; }
 namespace splice { class SplicePage; class Client; }
 namespace cloud { class Cloud; }
+namespace together { class Together; }
 namespace dev { class DragMark; }
 namespace ui { class StashPage; }
 class SoundPage;
@@ -134,6 +137,10 @@ class AppCore {
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
   rest::AutoFreeze* autoFreeze() { return fFreeze; }
+  singer::Keeper* singer() { return fSinger; }  // Vocal's real voice
+  void wireSinger();  // core/app_sing.cpp
+  void wireSinger(std::unique_ptr<singer::Network> net);  // a test gives its own network
+  void dropSinger();
   rest::Standby* standby() { return fStandby; }
   SoundPage* sound() { return fSound.get(); }  // Settings > Audio
   RoomFix& room() { return *fRoom; }           // room correction
@@ -195,9 +202,12 @@ class AppCore {
   places::Scanner* placesScanner() const;
   bool placeSound(const std::string& path, int track, double beat);  // a clip on that track (a group, a return, a frozen track: on a new one under it)
   bool placeTracks(const std::string& song, const std::vector<std::string>& ids, int at);  // tracks of another song in front of track `at` (-1 = under the selected one)
+  ui::DeviceLoad loadOf(const std::string& track, const std::string& id) const;  // the CPU of a device (id or "inst")
+  ui::LoadBook& loadBook() { return fLoads; }
   void showDevices(bool on);  // the devices dock under the arrangement (Shift+D)
   void showArrangement(bool on);
   cloud::Cloud* cloudIf() { return fCloud.get(); }
+  together::Together* togetherIf() { return fTogether.get(); }
   SetList* setListIf() { return fSet.get(); }  // null while the app closes: windows go after it
   SetList& setList() { return *fSet; }      // songs in a row for a show (core/set_list.h)
   bool openSong(const std::string& path);   // false: not a song, or it could not be read (said in a notification)
@@ -315,6 +325,19 @@ class AppCore {
   void cloudTimeUp();
   void cloudShown(bool front);
   bool cloudHolds(std::function<void()> then);  // Quit waits for a song that is going out
+  // one song, several people, a folder they share (together/); null in the web build and while the app closes
+  friend class together::Together;
+  std::unique_ptr<together::Together> fTogether;
+  void wireTogether();
+  void dropTogether();
+  void togetherPump();
+  void togetherTouched();
+  void togetherShown(bool front);
+  void togetherSaved(const song::Song& s);
+  void togetherSong();                 // another song is on screen
+  void togetherSettled();              // Stop, an edit, a value
+  void togetherPlugs();                // a scan found other plug-ins
+  bool togetherHolds(std::function<void()> then);  // unsent changes: "Send changes first?"
   std::unique_ptr<SetList> fSet;
   // a song of the set list, on screen: read already (own), waiting in a tab, or now = the engine plays it
   void showSetSong(std::unique_ptr<song::Song> own, const song::Song* tab, const ui::ArrangeScreen::Adopted* now);
@@ -379,7 +402,7 @@ class AppCore {
   void energyLater();        // the time asked for with callLater is over
   void energyAsk();          // the next look at the power supply, if one is needed
   void readPower();
-  void touched() { fEnergy.touched(); fComfort->input(); cloudTouched(); }  // any key, click, move, scroll or controller
+  void touched() { fEnergy.touched(); fComfort->input(); cloudTouched(); togetherTouched(); }  // any key, click, move, scroll or controller
   bool fInBack = false, fKeepFailed = false, fQuitWaits = false;
   double fMoveDue = 0;      // when nowAndThen() has something to do; 0 = nothing waits
   bool fSessionLive = false;  // the last session was looked at, or a song was opened: from now on this run writes it
@@ -496,6 +519,17 @@ class AppCore {
   bool isMasterAt(int t) const;  // the dock counts the Master as one more track behind the song's
   void feedReports();
   void feedLevels();
+  // the CPU of every device (core/load_feed.cpp)
+  void wireLoads();
+  void wirePlugLoads();
+  void feedLoads();
+  void openLoadCard(const std::string& track, const std::string& id, SkRect from);
+  void switchDevice(const std::string& track, const std::string& id, bool on);
+  ui::LoadBook fLoads;
+  dev::LoadCard* fLoadCard = nullptr;
+  size_t fLoadSight = 0;
+  const song::Song* fLoadSong = nullptr;
+  std::set<std::string> fPlugDown;  // plug-ins that crashed and are being loaded again
   std::vector<song::Engine::DeviceLevel> fLevels;
   // the channel panel's "=" (Song::even): what a version adds to its track is heard while it plays, in seven seconds
   struct { std::string track; int v = 0; fm::Value fx; double t0 = -1, in = 0, out = 0; int n = 0, told = 0; } fEven;
@@ -526,6 +560,7 @@ class AppCore {
   FrameStats fStats;
   std::vector<std::string> fFiles;
   rest::Standby* fStandby = nullptr;    // Settings > Plug-ins: keep a recording of plug-in tracks
+  singer::Keeper* fSinger = nullptr;    // Vocal's real voice, line by line (a view of the window)
   rest::AutoFreeze* fFreeze = nullptr;  // Settings > Performance: freeze heavy tracks in the background (a view of the window)
   std::unique_ptr<SoundCards> fCards;  // several sound cards (core/sound_cards.cpp)
   std::unique_ptr<RoomFix> fRoom;     // room correction (core/room_fix.cpp)

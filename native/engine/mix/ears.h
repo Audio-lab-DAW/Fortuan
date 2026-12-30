@@ -33,6 +33,14 @@ template <class F> void eachDevice(Chain& c, F&& f) {
     }
 }
 
+// whether a device inside this one (a Rack's, a Serpent's) listens to another track: a key or notes
+inline bool innerListens(Processor& p);
+// every sidechain pointer of a device and of those inside it: the old graph's sound goes away with that graph
+inline void dropKeys(Processor& p) {
+    p.keyL = nullptr; p.keyR = nullptr;
+    for (int i = 0;; i++) { ChainSlot* s = p.inner((size_t)i).slot; if (!s) break; dropKeys(s->dev->proc()); }
+}
+
 struct Ears {
     std::vector<std::pair<DevAt, std::string>> keyNames; std::vector<std::pair<DevAt, int>> keys;   // sidechain keys: the device, the track whose sound is its key (its name, its node)
     std::vector<DevAt> keyPreSlots;          // the devices whose key is taken before the source's fader ("sc":{"src","tap":"fx"}), so a track turned down or muted still drives them
@@ -67,5 +75,12 @@ struct Ears {
         });
     }
 };
+
+inline bool innerListens(Processor& p) {
+    for (int i = 0;; i++) {
+        ChainSlot* s = p.inner((size_t)i).slot; if (!s) return false;
+        if (!Ears::keyOf(s->type, s->params).empty() || !Ears::notesOf(s->type, s->params).empty() || innerListens(s->dev->proc())) return true;
+    }
+}
 
 }  // namespace al

@@ -213,7 +213,7 @@ inline void stSig(const JValue& v, std::string& o, bool skip = false) {
 // a text of an instrument that a playing one takes as a live value too (Instrument::liveText); "ppk" only names the pattern
 inline bool instTextLive(const std::string& preset, const std::string& key) { 
     return (preset == "psyb" && (key == "pat" || key == "poc" || key == "ppk")) ||
-           (preset == "etrum" && key == "way") ||
+           (preset == "etrum" && key == "way") || (preset == "thrt" && key == "vn") ||
            (preset == "canvs" && (key == "pic" || key == "len" || key == "way" || key == "rep" || key == "play" || key == "keys"));
 }
 // an instrument's entry without what reaches the playing one as live values
@@ -335,6 +335,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
         for (size_t j = 0; j < kf.ch->size() && j < kf.made->sig.size(); j++) {
             if (kf.used[j] || kf.made->sig[j] != sig || kf.ch->slot(j).type != type) continue;
             if (!opt.keep->live && (kf.dirty || !sameValue(kf.ch->slot(j).params, Chain::withDefaults(type, d["p"])))) continue;
+            if (innerListens(kf.ch->slot(j).dev->proc())) continue;   // a stand-in cannot say who inside listens to whom: made new
             kf.used[j] = 1; return (int)j;
         }
         return -1;
@@ -475,6 +476,25 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                 if (f.t == JValue::String && !f.s.empty()) I.setText(std::string(k) + "path", sceneRel(dir, f.s));
             }
             // ---- end task CX-E1 ----
+            // a changeable copy (instruments/pcopy.cpp): the recorded runs, and its map, whose numbers are read as they lie in the file
+            if (preset.compare(0, 5, "pcopy") == 0 && J["cp"].t == JValue::Object) {
+                const JValue& cp = J["cp"]; std::string ce;
+                if (cp["map"]["file"].t == JValue::String) {
+                    Wav w; const std::string f = sceneRel(dir, cp["map"]["file"].s);
+                    if (wavRead(f, w, ce) && w.ch > 0) {
+                        auto m = std::make_shared<std::vector<float>>(w.frames());
+                        for (size_t i = 0; i < m->size(); i++) (*m)[i] = w.data[i * w.ch];
+                        I.setSample(m, m); B.S.L = m; B.S.R = m;
+                    } else if (opt.skipped) opt.skipped->push_back("copy " + f + " (track " + b.id + "): " + ce);
+                }
+                const auto& U = cp["runs"].a;
+                for (size_t i = 0; i < U.size(); i++) {
+                    if (U[i]["file"].t != JValue::String) continue;
+                    SceneOpts::Buf ub;
+                    if (loadAudioFile(sceneRel(dir, U[i]["file"].s), g.sr, opt, ub, ce)) { I.setZoneSample(i, ub.L, ub.R); B.Z.push_back({i, ub}); }
+                    else if (opt.skipped) opt.skipped->push_back("copy " + U[i]["file"].s + " (track " + b.id + "): " + ce);
+                }
+            }
             // ---- task NP 2: the Sampler's zones ("npz": [{f|b, lo, hi, root, vlo, vhi}]); a zone's own file "f" is the
             // page's buffer key, written by the shell next to the scene as <safe key>.wav (the shell's safeKey, the same
             // rule as here), so the shell needs no change. A missing file: that zone is silent.

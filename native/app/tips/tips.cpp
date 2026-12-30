@@ -899,7 +899,7 @@ const std::vector<Tip>& all() {
          a.wait(0.5).key(Key::Num1, kAlt | kShift, {}).wait(0.8).run([](Screen& A) { A.view().ppb = 12; A.view().x0 = 0; A.viewChanged(); A.toggleMixer(); }).wait(1.4);
          a.key(Key::Num1, kAlt, [](Screen& A) { A.toggleMixer(); A.view().ppb = 34; A.view().x0 = 8; A.viewChanged(); }).wait(0.8);
        },
-       [](Screen& A) { return A.view().ppb == 34 && A.view().x0 == 8 && A.mixer()->hidden(); }, "view.screen1"},
+       [](Screen& A) { return A.view().ppb == 34 && std::fabs(A.view().x0 - 8) < 0.02 && A.mixer()->hidden(); }, "view.screen1"},
       {"time.scrub", "Time", "Pull song along by hand", "Hold Y and drag on the ruler: you hear the song under the pointer, forwards and backwards.",
        {{0, Key::Y}, {0, Key::Unknown, "drag on the ruler"}}, kMid, {},
        [](Act& a) {

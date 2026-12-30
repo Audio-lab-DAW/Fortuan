@@ -5,6 +5,7 @@
 // in the settings (lessons.progress). Commands: help.menu (the ? menu), help.lessons (the list), lm.<id> (start one).
 #pragma once
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fn {
@@ -19,6 +20,17 @@ struct StepDef {
   const char* body;    // one line: how. {file.export} = that command's key
   bool fix = true;     // has "Show me" and "Do it for me"
   bool mustAct = false;  // already true at the start does not count: the step wants a change
+  double rest = .9;      // seconds its tick is seen (and the result heard) before the box goes on to the next action
+};
+
+// Few steps, each with its actions (Ilja, 27 Dec 2026: start and stop are one step). A step is what you learn and one stop in the
+// list at the side of the box; an action is one StepDef, with its own check, place and hand. The box goes from one action to the
+// next by itself, from step to step by the arrows. The runner counts actions: LessonDef::steps is all of them in a row
+struct PartDef {
+  const char* title;
+  const char* icon;  // a name for ui::glyphNamed
+  std::vector<StepDef> acts;
+  int from = 0, end = 0;  // its actions in LessonDef::steps: [from, end)
 };
 
 struct LessonDef {
@@ -26,7 +38,16 @@ struct LessonDef {
   const char* title;
   int minutes;
   const char* goal;  // what for: one of goals()
-  std::vector<StepDef> steps;
+  std::vector<PartDef> parts;  // the steps
+  std::vector<StepDef> steps;  // their actions, all in a row
+  LessonDef(const char* i, const char* t, int m, const char* g, std::vector<PartDef> p) : id(i), title(t), minutes(m), goal(g), parts(std::move(p)) {
+    for (auto& q : parts) {
+      q.from = (int)steps.size();
+      steps.insert(steps.end(), q.acts.begin(), q.acts.end());
+      q.end = (int)steps.size();
+    }
+  }
+  int partAt(int action) const { for (size_t k = 0; k < parts.size(); ++k) if (action < parts[k].end) return (int)k; return (int)parts.size() - 1; }
 };
 
 const std::vector<LessonDef>& all();
@@ -40,6 +61,7 @@ class Runner;
 Runner* install(AppCore& app);
 Runner* runner();
 extern bool quick;       // tests: the hand does everything at once
+extern bool goesOn;      // from one action of a step to the next by itself (tests that look at every action turn it off)
 
 bool start(const std::string& id, int at = 0);
 void close();            // the X: asks first when tracks were added
@@ -48,17 +70,23 @@ bool running();
 bool atEnd();            // the last step is done: the box shows the end
 void keep(bool yes);     // there: the tracks it added stay, or go (one undo step)
 std::string current();   // tutorial id ("" = none)
-int stepIndex();
-bool stepOk();           // the current step's check passed
+int stepIndex();         // the action it is at
+int partIndex();         // the step it is at
+bool stepOk();           // the current action's check passed
 std::string liveLine();  // the current step's live line
 bool doIt();             // "Do it for me" for the current step
 bool showMe();           // "Show me"
 bool handBusy();         // the hand is at it
-void next();             // skip / go on
+void next();             // the next action
 void back();
-void jump(int step);
+void jump(int action);
+void lookAt(int action); // a click on it: one that is done stays, to be seen again
+void toPart(int part);   // that step: its first action that is not done yet
+void nextPart();         // the arrows. Past the last step: the end
+void backPart();
 void tick();             // one check pass now (the box does it every 0.15 s)
-int progress(const std::string& id);  // steps done (steps.size() = done)
+int progress(const std::string& id);  // actions done (steps.size() = done)
+int resumeAt(const std::string& id);  // where to go on: the first action of the step it was in (0 when it is done)
 int doneCount();
 void notePeak(double dbfs);           // a master peak reading (the arrangement's meters feed it)
 

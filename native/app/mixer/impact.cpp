@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 #include "arrange/arrange.h"
 #include "arrange/frame_bars.h"
@@ -26,6 +27,7 @@ bool Impact::step(double now, bool hurry) {
     const long long g = gaps();
     if (fGapSeen < 0 || g < fGapSeen) fGapSeen = g;  // the first reading, or the output opened again
     if (now - fGapAt > 10) fGaps = 0;
+    fLate += (int)std::min<long long>(g - fGapSeen, 999);
     if (g > fGapSeen) { fGaps += (int)std::min<long long>(g - fGapSeen, 999); fGapAt = now; }
     fGapSeen = g;
   }
@@ -45,6 +47,8 @@ bool Impact::step(double now, bool hurry) {
     }
   }
   fNow = std::move(next);
+  late = std::exchange(fLate, 0);
+  ++serial;
   return true;
 }
 
@@ -97,7 +101,8 @@ double MixerPanel::impactPct(int track) const {
 
 void MixerPanel::impactStep(bool hurry) {
   if (!opts.impact || hidden() || !window()) return;
-  if (impact.step(now(), hurry) || hurry) impactShow();
+  impact.step(now(), hurry);
+  if (std::exchange(fImpactSeen, impact.serial) != impact.serial || hurry) impactShow();  // (the devices take readings too)
   else if (fMaster) fMaster->impactIn(0);  // the Master's number is the one in the transport bar
 }
 
@@ -200,7 +205,7 @@ void MixerPanel::impactMenu(int track, SkPoint at) {
   }
   items.push_back(ruled());
   if (!ms && freeze && S->tracks[(size_t)track].kind != "return") {
-    const bool on = S->tracks[(size_t)track].frozen;
+    const bool on = S->tracks[(size_t)track].frozen || S->tracks[(size_t)track].copied;
     MenuItem m;
     m.label = on ? "Unfreeze this track" : all.size() > 1 || S->tracks[(size_t)track].group ? "Freeze group's tracks\xE2\x80\xA6" : "Freeze this track\xE2\x80\xA6";
     m.sub = on ? "It plays live and can be edited again" : "It plays a recording and needs almost nothing";

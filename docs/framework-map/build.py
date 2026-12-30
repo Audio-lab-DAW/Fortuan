@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds the two framework maps from map.json: map.html (the owner's, with plans and open work) and
-about.html (the simple one: built things only). Usage: python3 build.py [out folder]"""
+about.html (the simple one: what is built, and what is coming marked Soon). Usage: python3 build.py [out folder]"""
 import datetime, json, pathlib, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
@@ -35,6 +35,9 @@ for name, (about, title, lead, search) in pages.items():
     d.pop("_", None)
     if about:
         d.pop("next", None)
+        d.pop("goals", None)   # and no goals or next steps in the About window
+        for k in ("columns", "rows"):
+            d[k] = [dict(g, items=[{f: v for f, v in n.items() if f not in ("now", "goal", "next", "step")} for n in g["items"]]) for g in d[k]]
     page = template.replace("__TITLE__", title).replace("__LEAD__", lead).replace("__SEARCH__", search)
     (out / name).write_text(page.replace("__DATA__", json.dumps(d).replace("</", "<\\/")))
     print(out / name)

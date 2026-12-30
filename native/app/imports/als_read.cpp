@@ -512,6 +512,7 @@ struct Reader {
     t.id = n.attr("Id");
     const XmlNode* nm = n.child("Name");
     t.name = val(nm, "EffectiveName", val(nm, "UserName"));
+    t.info = val(nm, "Annotation");
     t.color = colorOf(&n);
     const XmlNode* dc = n.child("DeviceChain");
     std::unordered_map<std::string, std::string> targets;
@@ -622,6 +623,9 @@ struct Reader {
     if (takeLanes) P.notes.push_back(many(takeLanes, "take lane", "take lanes"));
     if (frozen) P.notes.push_back(many(frozen, "frozen track plays its devices again", "frozen tracks play their devices again"));
     if (mpe) P.notes.push_back("Note expression (MPE) of " + many(mpe, "clip", "clips"));
+    // a set Fortuan wrote (its tracks still say so, whoever saved it since): level and panning stay Fortuan's own
+    for (const FTrack& t : P.tracks)
+      if (t.info.find("fortuan:") != std::string::npos) { P.sameLevel = false; P.panLaw = 0; break; }
     return true;
   }
 };

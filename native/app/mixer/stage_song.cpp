@@ -85,6 +85,54 @@ void mixOf(Spot2 p, const RoomSize& r, double& pan, double& gain) {
   gain = std::pow(10, (kLoud - away * (kLoud - kQuiet)) / 20);
 }
 
+// ============================================================================================ the singers of a Vocal
+
+double toWall(const al::stage::Room& r, Spot2 p, double ux, double uy) {
+  const RoomSize s = sizeOf(r);
+  const double m = r.open ? .5 : .15, ex = p.x + (r.open ? 0 : r.ear.x), ey = p.y + (r.open ? 0 : r.ear.y);
+  double d = 1e9;
+  if (std::fabs(ux) > 1e-9) d = std::min(d, (ux > 0 ? s.w / 2 - m - ex : -s.w / 2 + m - ex) / ux);
+  if (std::fabs(uy) > 1e-9) d = std::min(d, (uy > 0 ? s.d / 2 - m - ey : -s.d / 2 + m - ey) / uy);
+  return d;
+}
+
+// Near a wall the area keeps its width: it gives up some of its depth, then comes towards the listener on the same line, so the
+// middle stays in the channel's direction. All of it moves evenly with the channel: nobody jumps while that is dragged
+CrewArea crewArea(const al::stage::Room& r, Spot2 at, double wide) {
+  constexpr double kLeast = 1, kMost = 3, kCome = .65;  // metres deep; how much of the way to the listener it may come
+  CrewArea a;
+  const double d = std::hypot(at.x, at.y);
+  a.away = d > .05 ? Spot2{at.x / d, at.y / d} : Spot2{0, 1};
+  a.right = {a.away.y, -a.away.x};
+  // a sound that is all on one side comes from a loudspeaker, 30 degrees from the middle
+  const double want = .55 * std::max(d, .8) * wide;
+  auto on = [&](double f) { return Spot2{at.x + a.away.x * f, at.y + a.away.y * f}; };
+  auto free = [&](double f, double deep) {  // to each side, over the whole depth
+    double m = 1e9;
+    for (const Spot2 p : {on(f), on(f + deep)})
+      for (const double s : {-1., 1.}) m = std::min(m, toWall(r, p, s * a.right.x, s * a.right.y));
+    return m;
+  };
+  auto fits = [&](double f, double deep) { return toWall(r, on(f), a.away.x, a.away.y) >= deep && free(f, deep) >= want; };
+  auto edge = [](double yes, double no, auto&& ok) { for (int i = 0; i < 24; ++i) { const double m = (yes + no) / 2; (ok(m) ? yes : no) = m; } return yes; };
+  double f = 0;
+  if (!fits(0, kLeast)) f = fits(-kCome * d, kLeast) ? edge(-kCome * d, 0, [&](double m) { return fits(m, kLeast); }) : -kCome * d;
+  a.at = on(f);
+  a.deep = std::clamp(toWall(r, a.at, a.away.x, a.away.y), 0.0, kMost);
+  if (!fits(f, a.deep)) a.deep = fits(f, kLeast) ? edge(kLeast, a.deep, [&](double m) { return fits(f, m); }) : std::min(a.deep, kLeast);
+  a.half = std::clamp(free(f, a.deep), 0.0, want);
+  return a;
+}
+Spot2 crewSpot(const CrewArea& a, double x, double y) {
+  const double s = x * a.half, f = y * a.deep;
+  return {a.at.x + a.right.x * s + a.away.x * f, a.at.y + a.right.y * s + a.away.y * f};
+}
+void crewFrom(const CrewArea& a, Spot2 p, double& x, double& y) {
+  const double dx = p.x - a.at.x, dy = p.y - a.at.y, s = dx * a.right.x + dy * a.right.y, f = dx * a.away.x + dy * a.away.y;
+  if (a.half > .05) x = std::clamp(s / a.half, -1.0, 1.0);
+  if (a.deep > .05) y = std::clamp(f / a.deep, 0.0, 1.0);
+}
+
 // ============================================================================================ placements
 
 const char* placeName(int p) {
