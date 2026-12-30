@@ -287,6 +287,9 @@ int main(int argc, char** argv) {
     check(is("how do I record my voice", "Record a vocal") && is("drums", "Your first beat") && is("echo", "Delay and reverb") && is("verb", "Reverb"), "filler words, plurals and other words for the same thing");
     check(!is("reverv", "Reverb") && is("reverb", "Reverb") && is("revreb", "Reverb", true) && is("reverv", "Reverb", true) && !is("granular", "Your first beat", true), "one wrong letter only when asked for");
     check(!is("", "Reverb") && !is("voice", "Dynamics"), "nothing typed finds nothing; another word for it counts only where a word begins");
+    auto near = [](const char* typed, const char* title, const char* text) { return lessons::nearness(lessons::readQuery(typed), title, text); };
+    check(near("can i stretch my sound to fit", "Stretch a clip", "Sound and notes get slower or faster.") > near("can i stretch my sound to fit", "Sound check", "") && near("granular freeze", "Stretch a clip", "") == 0,
+          "when no text has every word, the nearest one comes first; nothing near stays nothing");
     check(lessons::safeWords("  Granular freeze me@mail.com /Users/x/song 0472123456 ") == "granular freeze" && lessons::safeWords("a@b.c") == "" && lessons::safeWords(std::string(300, 'a') + " pad") == "pad",
           "what may be sent: no addresses, paths or long numbers");
     // ---- the ? menu
