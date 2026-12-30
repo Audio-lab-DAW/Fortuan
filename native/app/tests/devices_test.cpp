@@ -899,6 +899,7 @@ static void bothWaves(const std::string& out) {
     r.drag(at(from), at(from + SkPoint{300, -200}));
     check(val(k) > .99, std::string("rail of ") + k + ": pulled to the far end it is the last wave");
     const SkPoint back = find(std::string(k) + "rail");
+            // (a dial's number may be a little wider now than before)
     r.drag(at(back), at(back + SkPoint{-300, 200}));
     check(val(k) < .01, std::string("rail of ") + k + ": pulled to the near end it is the first wave");
     const SkPoint front = find(std::string(k) + "rail"), mid{(front.x() + back.x()) / 2, (front.y() + back.y()) / 2};
