@@ -128,6 +128,12 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[48] = 1 - w; r[50] = w; r[51] = r[52] = quiet ? -120.f : -20; r[55] = std::floor((float)t);
     return r;
   }
+  if (type == "loopr") {  // it plays, where, seconds, nothing taken back, nothing waits, eight beats, a layer, then 48 peaks
+    std::vector<float> r{3, (float)std::fmod(t / 4, 1.), 4, 0, 0, 8, 1};
+    for (int i = 0; i < 48; ++i) r.push_back(quiet ? 0 : .5f * std::fabs(std::sin((float)i * .7f)));
+    if (quiet) r[0] = 0;
+    return r;
+  }
   if (type == "pcard") return {(float)std::fmod(t * 4, 16.), (float)((int)(t * 3) % 4 == 1 ? 8 : (int)(t * 3) % 4 == 2 ? 65 : 0), 1.5f, -1.f, quiet ? 0.f : .3f * w, quiet ? 0.f : .3f};  // the place on the card, its holes, how far back, the speed, two levels
   if (type == "bsig") {  // bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station, the level; then 32 bands; the crusher, its clock, its bits, a wrong bit
     std::vector<float> r(45, 1.f);

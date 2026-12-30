@@ -149,4 +149,5 @@
     fx("colib", "birds", "oct");
     fx("bsig", "clock", "crush");
     fx("pcard", "skip", "tears");
+    fx("loopr", "lev", "keep");
     fx("thrt", "size", "breath");

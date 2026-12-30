@@ -433,6 +433,9 @@ const Line kLines[] = {
     {"pcard", false,
      "Card tools: c:@tools | Card: c:step c:roll / tears! slack! | ~Output: mix*"
      " || More > Holes: c:row c:mode / skip seed | Reverse: c:curve / hit"},
+    {"loopr", false,
+     "Loop > Loop: c:sync c:speed / c:rev | On top: keep* | Level: lev! dry"
+     " || Foot Switch > For a pad, a pedal or a lane: go halt / undo wipe | Microphone: early="},
     {"bsig", false,
      "Crusher > Crusher: c:kind c:dith / crush! clock! | Sound: c:edge / ride low | Time: c:comes / hop flips | ~Output: mix*"
      " || Faults > Faults: squeeze! lost! jump! recep! | Chance: c:when c:turn / seed hold"},

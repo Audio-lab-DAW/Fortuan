@@ -255,6 +255,7 @@ const BarLine kBar[] = {
     item("Colibri", "fx.colib.add"),
     item("Bad Signal", "fx.bsig.add"),
     item("Punch Card", "fx.pcard.add"),
+    item("Looper", "fx.loopr.add"),
     item("Ceiba", "fx.ceiba.add"),  // creative devices, group Ringing and feedback
     item("Crystal Forest", "fx.obsid.add"),
     item("Serpent", "fx.serp.add"),

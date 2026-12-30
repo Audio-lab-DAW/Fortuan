@@ -505,6 +505,14 @@ def _pcard():   # a card with a cut corner, its holes
             out.append(R(x, y, 3.4, 6.2, INK, 1) if (k, r) in holes else R(x + .9, y + 2, 1.6, 2.2, INK, .3))
     return out
 P["pcard"] = _pcard()
+def _loopr():   # a ring of sound with its hand, and the button in the middle
+    out, r = [], Rnd(11)
+    for k in range(30):
+        q = 2 * math.pi * k / 30
+        h = 3 + 7 * r()
+        out.append(S(f"M{n(52 + 17 * math.sin(q))} {n(30 - 17 * math.cos(q))}L{n(52 + (17 + h) * math.sin(q))} {n(30 - (17 + h) * math.cos(q))}", 2.2, C if k < 21 else GHOST, 1))
+    return out + [S("M52 30L35.8 34.2", 1.6, INK), D(52, 30, 8, C)]
+P["loopr"] = _loopr()
 # ---- G3 spectrum (25 Dec 2026)
 def _tala():
     """the sound going in as a grey outline, laid again out of tiles"""
@@ -668,6 +676,7 @@ L = {
     # creative devices, group Time
     "abac": [ls("M6 3v18M12 3v18M18 3v18", 1.6, 0, .6), ld(6, 17, 2.9), ld(12, 11.5, 2.9), ld(18, 6, 2.9, 1)],
     "pcard": [ls("M8 5h12v14H4V9z", 1.6), lf("M8 9h1.8v3.4H8zM11.5 13h1.8v3.4h-1.8zM15 9h1.8v3.4H15z", 1)],
+    "loopr": [ls("M19.5 9A8.5 8.5 0 1 0 20.5 12", 2.6), lf("M21.8 4v7h-7z"), ld(12, 12, 3, 1)],
     "bsig": [ls("M4 5h16v12h-16z", 1.6), lf("M6 7h3v5h-3zM11 7h3v3h-3zM15 11h3v4h-3z", 1), ls("M8 20h8", 1.6, 0, .6)],
     "colib": [lf("M3 13q5-5 11-1l8 5-9-2q-5 4-9-1l-3 4z"), lf("M10 11L5 3l9 7z", 1)],
     # G3 spectrum
