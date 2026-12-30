@@ -69,7 +69,7 @@ public:
         uint64_t n = rd16(b_.data() + e + 10), cdSize = rd32(b_.data() + e + 12), cdOff = rd32(b_.data() + e + 16);
         if (e >= 20 && rd32(b_.data() + e - 20) == 0x07064b50) {          // zip64 end locator
             uint64_t z = rd64(b_.data() + e - 20 + 8);
-            if (z + 56 > b_.size() || rd32(b_.data() + z) != 0x06064b50) return fail(err, "has a damaged zip64 directory");
+            if (z > b_.size() || b_.size() - z < 56 || rd32(b_.data() + z) != 0x06064b50) return fail(err, "has a damaged zip64 directory");
             n = rd64(b_.data() + z + 32); cdSize = rd64(b_.data() + z + 40); cdOff = rd64(b_.data() + z + 48);
         }
         if (n > kMaxEntries) return fail(err, "has too many parts");
@@ -110,7 +110,7 @@ public:
         for (size_t k = 0; k < order.size(); k++) {
             Entry& en = entries_[order[k].second];
             uint64_t limit = k + 1 < order.size() ? order[k + 1].first : cdOff;
-            if (en.local + 30 > limit) return fail(err, "has a damaged part " + en.name);
+            if (en.local > limit || limit - en.local < 30) return fail(err, "has a damaged part " + en.name);
             const char* h = b_.data() + en.local;
             if (rd32(h) != 0x04034b50) return fail(err, "has a damaged part " + en.name);
             uint16_t nl = rd16(h + 26), xl = rd16(h + 28);

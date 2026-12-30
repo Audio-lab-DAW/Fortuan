@@ -90,7 +90,7 @@ struct Reader {
     static constexpr int MB = 160, SEG = 4;
     double tau = 0, old = 0, fade = 1; bool begun = false; float turn[MB], rot[MB], g[MB], pitch[MB]; size_t hit = 0;   // turn: the band's own carrier; rot: how far it was turned away from where the sound has it
 
-    void start() { begun = false; fade = 1; for (int k = 0; k < MB; k++) { turn[k] = rot[k] = g[k] = 0; pitch[k] = 1; } }
+    void start() { begun = false; fade = 1; hit = 0; for (int k = 0; k < MB; k++) { turn[k] = rot[k] = g[k] = 0; pitch[k] = 1; } }
 
     // CT samples more. c: where the line is, 0..1; dx: how far it went in them; tr: semitones up; mask: how open each row is; notes: the allowed ones, 0 = as they are
     void play(const Sound& S, double level, double c, double dx, double dt, int CT, double sr, double tr, double lo, double rs, const float* mask, int notes, float* oL, float* oR) {
@@ -103,7 +103,7 @@ struct Reader {
         if (moves) {
             float m[MB], f[MB]; const double half = tau + .5 * go;
             for (int k = 0; k < n; k++) { const auto& b = S.band[(size_t)k]; std::complex<float> a[2], z[2]; const double e = .2 / b.rate; S.at(b, half - e, a); S.at(b, half + e, z); const std::complex<float> q = std::conj(a[0]) * z[0] + std::conj(a[1]) * z[1]; m[k] = std::abs(q); f[k] = (float)(b.hz + (m[k] > 1e-14f ? std::arg(q) / (6.283185307 * 2 * e) : 0)); }
-            bool struck = false; if (v > 0) { while (hit > 0 && S.hits[std::min(hit, S.hits.size()) - 1] >= tau) hit--; while (hit < S.hits.size() && S.hits[hit] < tau) hit++; struck = hit < S.hits.size() && S.hits[hit] < tau + go; }
+            bool struck = false; if (v > 0) { hit = std::min(hit, S.hits.size()); while (hit > 0 && S.hits[hit - 1] >= tau) hit--; while (hit < S.hits.size() && S.hits[hit] < tau) hit++; struck = hit < S.hits.size() && S.hits[hit] < tau + go; }
             const float pull = (float)(1 - std::exp(-dt / .012)), pk = (float)(1 - std::exp(-dt / .015));
             for (int a = 0; a < n;) {   // from valley to valley
                 int p = a; while (p + 1 < n && m[p + 1] >= m[p]) p++; int e = p + 1; while (e < n && m[e] <= m[e - 1] && !(e + 1 < n && m[e + 1] > m[e])) e++; if (e < n && e > p + 1 && m[e] <= m[e - 1]) e++;

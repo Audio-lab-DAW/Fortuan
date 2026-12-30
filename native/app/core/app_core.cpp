@@ -1903,6 +1903,7 @@ bool AppCore::openSong(const std::string& p) {
     if (fArr->song() && fArr->song()->path.empty() && !fTabs.empty()) fArr->song()->path = fTabs[fTab].path;  // still the old one
     return false;
   }
+  if (fArr->song() && !fArr->song()->damaged.empty()) fUi.notify(fArr->song()->damaged, 3);
   return true;
 }
 

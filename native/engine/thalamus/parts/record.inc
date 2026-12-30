@@ -239,7 +239,7 @@ static void recWriter() {
                 for (auto& t : tr) {
                     RecFile f; f.id = t.id; f.name = t.name; f.n = n; f.c0 = t.c0; f.c1 = t.c1; f.beat = ev.beat;
                     std::string safe; for (char c : t.id) safe += (isalnum((unsigned char)c) || c == '-' || c == '_') ? c : '_';
-                    f.path = dir + "/take-" + std::to_string(n) + "-" + safe + ".wav";
+                    f.path = al::freshWav(dir + "/take-" + std::to_string(n) + "-" + safe);
                     f.f = fopen(f.path.c_str(), "wb");
                     if (f.f) recHeader(f.f, sr, 0); else E.recDisk++;
                     if (f.f && early && t.early) recEarlyWrite(f, ev.early);

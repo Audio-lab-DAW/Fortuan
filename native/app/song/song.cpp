@@ -259,6 +259,12 @@ bool Song::open(const std::string& p, std::string& err) {
   if (!fm::pf::open(p, s, err)) return false;
   if (!s.newer.empty()) { err = s.newer; return false; }
   path = p;
+  damaged.clear();
+  if (!s.lost.empty()) {
+    for (const std::string& t : s.lost) damaged += (damaged.empty() ? "" : ", ") + t;
+    const std::string copy = fm::pf::keepDamaged(p, s);
+    damaged = "Could not read: " + damaged + (copy.empty() ? "" : ". Copy kept: " + fm::pf::baseOf(copy));
+  }
   std::string n = fm::pf::baseOf(p);
   size_t dot = n.find_last_of('.');
   if (dot != std::string::npos && dot > 0) n = n.substr(0, dot);

@@ -625,6 +625,7 @@
 #include <functional>
 #include "thalamus.h"
 #include "../mix/scene_load.h"   // task NB: the engine plays the project (the bridge)
+#include "../mix/take_name.h"
 #include "../mix/meters.h"       // task NB, meters from the engine
 #include "../core/dev_tap.h"     // task NB FX run 47, the analysis devices
 #include "../core/eqs_spec.h"    // task EQS S1: the Pro EQ's live spectrum

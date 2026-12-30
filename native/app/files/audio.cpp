@@ -395,6 +395,11 @@ int shapeFor(const std::string& dither, Format format, int bits) {
 
 std::string formatExt(Format f) { return f == Format::Flac ? ".flac" : f == Format::Mp3 ? ".mp3" : ".wav"; }
 
+bool wavFits(size_t frames, int channels, int bits) {
+  const uint64_t each = (uint64_t)channels * (bits >= 32 ? 4 : bits <= 16 ? 2 : 3);
+  return each == 0 || frames <= (0xffffffffull - 36) / each;
+}
+
 bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& b, std::string& err) {
   b.clear();
   const int ch = in.channels();
@@ -439,6 +444,7 @@ bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& b, std::string&
   // WAV
   const bool flt = o.bits >= 32;
   const int bits = flt ? 32 : o.bits <= 16 ? 16 : 24;
+  if (!wavFits(n, (int)ch, bits)) { err = "WAV cannot hold over 4 GB. Export FLAC or a shorter stretch"; return false; }
   const uint32_t bps = (uint32_t)bits / 8, dl = (uint32_t)(n * ch * bps);
   b.reserve(44 + dl);
   b += "RIFF";
