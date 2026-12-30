@@ -1117,6 +1117,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     std::snprintf(b, sizeof b, "Late buffers     %6lld", fArr->engine().dropouts());
     std::vector<std::string> l{b};
     if (fArr->engine().resting()) l.push_back("Engine           resting");
+    if (fBar) for (auto& s : fBar->report()) l.push_back(std::move(s));
     return l;
   };
   std::function<void()> frameBench;  // the app frame's own scripted steps (tests set benchmarkSteps) stay as they were
