@@ -1,0 +1,197 @@
+// Fortuan Native: every screen is recognised, gets the size that fits it and lines of one real thickness (Ilja, 30 Dec 2026).
+//   fortuan_native_screens_test --out DIR [--all FILE]     (FILE: many EDIDs, each with its length in four bytes in front)
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "core/app_core.h"
+#include "core/screen_find.h"
+#include "core/ui/sharp.h"
+#include "frame/frame.h"
+#include "platform/fontmgr.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+using ui::Dots;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) { std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str()); gFails += !ok; }
+
+// as three real screens send them, without their serial numbers
+constexpr const char* kQd = "00ffffffffffff004c2d35e00000000000000104b54627783b3495af4e3abb250c505425cf00714f81c0810081809500a9c0b300d1c04dd000a0f0703e8030203500b9882100001a000000fd0c30f0ffffea010a202020202020000000fc004f647973736579204738305344000000ff00300a202020202020202020202000b2";
+constexpr const char* kLg = "00ffffffffffff0006b3f4320000000000000104b54628783b5da5ad523faf250e5054254a008140818081c0a940d1c00101010101014dd000a0f0703e8030203500bb8b2100001a000000fd0c30f0ffffea010a202020202020000000fc0050473332554344500a20202020000000ff00300a20202020202020202020200090";
+constexpr const char* kLcd = "00ffffffffffff0010acff410000000000000103803c2278eab9a5a356509f260e5054a54b00714f8180a9c0d1c00101010101010101023a801871382d40582c450056502100001e000000ff00300a2020202020202020202020000000fc0044454c4c2053323732314e580a000000fd00304b1e5312000a20202020202000f3";
+std::vector<uint8_t> bytes(const std::string& h) {
+  std::vector<uint8_t> b;
+  for (size_t i = 0; i + 1 < h.size(); i += 2) b.push_back((uint8_t)std::stoi(h.substr(i, 2), nullptr, 16));
+  return b;
+}
+
+struct TestHost : Host {
+  std::string dir;
+  ScreenInfo screen;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+  ScreenInfo screenInfo() override { return screen; }
+};
+
+ScreenInfo desk() { ScreenInfo s; s.id = "desk"; s.name = "Odyssey G80SD"; s.edid = bytes(kQd); s.pxPerMm = 5.47; s.scale = 1; return s; }
+ScreenInfo book() { ScreenInfo s; s.id = "book"; s.name = "Built-in Retina Display"; s.lcd = s.laptop = true; s.pxPerMm = 8.9; s.scale = 2; return s; }
+ScreenInfo odd() { ScreenInfo s; s.id = "odd"; s.name = "Nobody 9000"; s.pxPerMm = 3.7; s.scale = 1; return s; }
+
+void reading() {
+  const Readout q = readEdid(bytes(kQd));
+  check(q.ok && q.code == "SAME035" && q.name == "Odyssey G80SD" && q.px == 3840 && q.py == 2160 && std::fabs(q.mmW - 697) < 1, "the QD-OLED's readout: maker, model, name, pixels, size");
+  ScreenInfo s;
+  s.edid = bytes(kQd);
+  ScreenKind k = screenKind(s);
+  check(k.dots == Dots::Triangle && k.sure == Sure::Yes && k.name == "Odyssey G80SD", "a Samsung QD-OLED is known");
+  s.edid = bytes(kLg);
+  k = screenKind(s);
+  check(k.dots == Dots::White && k.sure == Sure::Yes, "an OLED with LG's panel is known, and is another kind");
+  s.edid = bytes(kLcd);
+  k = screenKind(s);
+  check(k.dots == Dots::Stripe && k.sure == Sure::Yes, "an LCD is known");
+  s = {};
+  s.code = codeOf(0x4c2d, 0xe035);
+  check(s.code == "SAME035" && screenKind(s).dots == Dots::Triangle, "a Mac's two numbers are enough");
+  s.code = "ZZZ9999";
+  check(screenKind(s).sure == Sure::No, "a screen nobody knows is not guessed");
+  std::vector<uint8_t> e = bytes(kQd);
+  e[8] = 0x7f, e[9] = 0xff, e[93] = 'X', e[94] = 'X';  // the same colours under a maker and a name that are on no list
+  for (size_t i = 95; i < 108; ++i) e[i] = 'X';
+  e[127] = 0;
+  uint8_t sum = 0;
+  for (uint8_t b : e) sum = uint8_t(sum + b);
+  e[127] = uint8_t(-sum);
+  s = {};
+  s.edid = e;
+  k = screenKind(s);
+  check(k.dots == Dots::Triangle && k.sure == Sure::Likely, "QD-OLED's colours are recognised on an unlisted screen, and called likely only");
+  e[60] ^= 1;
+  s.edid = e;
+  check(!readEdid(e).ok && screenKind(s).sure == Sure::No, "a damaged readout is not used");
+  s.edid.resize(60);
+  check(!readEdid(s.edid).ok, "nor a short one");
+  check(knownScreens() > 18000, "the list holds " + std::to_string(knownScreens()) + " models");
+}
+
+void lines() {
+  const auto was = ui::screenProfile;
+  auto at = [](float q) { ui::screenProfile.pxPerMm = q; return ui::hairline(); };
+  check(at(0) == 1 && ui::hairlineLight() == 1, "no size known: one pixel, as picked");
+  check(at(5.47f) == 1 && ui::hairlineLight() > 0.99f, "the 4K screen: one pixel, as picked");
+  check(at(8.9f) == 2 && at(10) == 2 && at(15) == 3, "a MacBook: two pixels, a phone's density: three");
+  bool same = true;
+  for (float q = 3; q < 20; q += 0.01f) {  // thickness times strength is what the eye adds up
+    const float n = at(q), ink = n * ui::hairlineLight() / q * ui::kPickedOn;
+    same = same && n == std::floor(n) && std::fabs(ink - 1) < 0.001f;
+  }
+  check(same, "every density: whole pixels, and thickness times strength as picked");
+  ui::screenProfile = was;
+}
+
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  Rig(const std::string& d, const ScreenInfo& s) {
+    fs::create_directories(d);
+    host.dir = d;
+    host.screen = s;
+    ui::screenProfile = {};
+    app = std::make_unique<AppCore>(host, 50, false);
+  }
+  ~Rig() { app->frame().shutdown(); }
+  double zoom() { return app->frame().prefs.number("look.zoom"); }
+  void go(const ScreenInfo& s) { host.screen = s; app->screenMaybeChanged(); }
+};
+bool near(double a, double b) { return std::fabs(a - b) < 1e-6; }
+
+void inTheApp(const std::string& out) {
+  for (const char* d : {"a", "b", "c", "none"}) fs::remove_all(out + "/" + d);
+  {
+    Rig r(out + "/a", desk());
+    check(ui::screenProfile.dots == Dots::Triangle && ui::screenProfile.verified, "the app knows its screen at the start");
+    check(!r.app->frame().screens.asks(), "and asks nothing");
+    r.app->frame().prefs.set("look.zoom", frame::Json(1.875));
+    r.go(book());
+    const double mm = 1.875 / 5.47, z = r.zoom();
+    check(std::fabs(z * 2 / 8.9 - mm * 0.92) < 1 / 16.0 / 8.9 + 1e-6, "on the MacBook everything has the same real size, a little smaller for a laptop: " + std::to_string(z));
+    check(near(std::round(z * 16), z * 16), "in a step of whole eighths of a pixel");
+    check(ui::screenProfile.dots == Dots::Stripe && ui::hairline() == 2, "an LCD there, lines two pixels");
+    r.app->frame().prefs.set("look.zoom", frame::Json(1.25));
+    r.go(desk());
+    check(near(r.zoom(), 1.875) && ui::hairline() == 1, "back on the desk its own size again");
+    r.go(book());
+    check(near(r.zoom(), 1.25), "and the MacBook kept the one picked there");
+    ScreenInfo s = book();
+    s.resampled = true;
+    r.go(s);
+    check(!ui::screenProfile.verified, "a picture the computer rescales is never called verified");
+  }
+  {
+    Rig r(out + "/b", odd());
+    check(r.app->frame().screens.asks() && !ui::screenProfile.verified, "an unknown screen: the setup asks");
+    r.app->frame().prefs.set("screen.kind", frame::Json("lgoled"));
+    check(ui::screenProfile.dots == Dots::White && ui::screenProfile.verified, "the answer counts");
+    r.go(desk());
+    check(ui::screenProfile.dots == Dots::Triangle && r.app->frame().prefs.text("screen.kind") == "auto", "for that screen only");
+    r.go(odd());
+    check(ui::screenProfile.dots == Dots::White, "and is kept for it");
+    check(near(r.zoom(), 1), "a usual screen keeps the usual size");
+  }
+  {
+    fs::create_directories(out + "/c");
+    { Rig r(out + "/c", {}); r.app->frame().prefs.set("look.zoom", frame::Json(1.85)); }
+    Rig r(out + "/c", desk());
+    check(near(r.zoom(), 1.85), "a size picked before this stays as it was");
+  }
+  {
+    Rig r(out + "/none", {});
+    check(near(r.zoom(), 1) && ui::screenProfile == ui::ScreenProfile{} && !r.app->frame().screens.asks(), "a computer that tells nothing: all as before");
+  }
+}
+
+void all(const std::string& file) {  // not in CI: the whole collection
+  std::ifstream f(file, std::ios::binary);
+  std::map<std::string, int> n;
+  uint8_t h[4];
+  while (f.read((char*)h, 4)) {
+    ScreenInfo s;
+    s.edid.resize(size_t(h[0] | h[1] << 8 | h[2] << 16));
+    f.read((char*)s.edid.data(), (std::streamsize)s.edid.size());
+    const ScreenKind k = screenKind(s);
+    const char* w[] = {"unknown", "stripe", "triangle", "white", "diamond"};
+    ++n[!readEdid(s.edid).ok ? "damaged" : std::string(w[(int)k.dots]) + (k.sure == Sure::Likely ? " likely" : "")];
+  }
+  for (auto& [a, b] : n) std::printf("%s: %d\n", a.c_str(), b);
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "screens-out", many;
+  for (int i = 1; i + 1 < argc; ++i) { if (!std::strcmp(argv[i], "--out")) out = argv[i + 1]; if (!std::strcmp(argv[i], "--all")) many = argv[i + 1]; }
+  fs::create_directories(out);
+  if (!many.empty()) { all(many); return 0; }
+  reading();
+  lines();
+  inTheApp(out);
+  std::printf("%d failed\n", gFails);
+  return gFails ? 1 : 0;
+}

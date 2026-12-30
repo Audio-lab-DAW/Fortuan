@@ -79,6 +79,7 @@ std::vector<Item> make() {
   add("clipfill", "Clip colour", of("look.clipFill", {{"pure", "Pure light"}, {"head", "Strong header"}, {"full", "Full colour"}}), "pure", "Settings > Look");
   add("grid", "Grid lines", numbers("look.gridBright", {{10, "Faint"}, {30, "Normal"}, {70, "Bright"}}), "30", "Settings > Look");
   add("snap", "Snap", of("arrange.snap", {{"auto", "Smart"}, {"bar", "Bar"}, {"off", "Off"}}), "auto", "Grid button over tracks", "top.snap");
+  add("screen", "Kind of screen", of("screen.kind", {{"lcd", "LCD"}, {"qdoled", "QD-OLED"}, {"lgoled", "LG OLED"}, {"auto", "Not sure"}}), "auto", "Settings > Look");
   add("scroll", "Zoom", of("arrange.zoomStyle", {{"picture", "Like a picture"}, {"wide", "Wider only"}}), "picture", "Settings > Arrange");
   add("around", "Zoom around", of("arrange.zoomAround", {{"mouse", "Mouse"}, {"playhead", "Playhead"}}), "mouse", "Settings > Arrange");
   add("righttool", "Right button", {O("menu", "Menu", {{"arrange.toolRight", S("")}}), O("pencil", "Pencil", {{"arrange.toolRight", S("pencil")}}),
@@ -169,7 +170,7 @@ bool holds(const frame::Prefs& p, const Option& o) {
 const std::vector<Step>& steps() {
   static const std::vector<Step> v = {
       {"from", "Coming from", "Which program do you know?", "you", {"keys"}, {}},
-      {"look", "Look", "How should it look?", "you", {"theme", "zoom"}, {"look"}},
+      {"look", "Look", "How should it look?", "you", {"theme", "zoom", "screen"}, {"look"}},
       {"tracks", "Tracks", "What do you want on a track?", "song", {"hdr", "density", "layout"}, {"layout", "tracks", "clips"}},
       {"tools", "Tools", "How do you pick a tool?", "song", {"picker", "trigger"}, {"mouse"}},
       {"notes", "Notes", "Where do notes open?", "song", {"noteplace"}, {"notes", "play"}},
@@ -188,12 +189,19 @@ const Item& item(const std::string& id) {
 }
 
 bool counts(AppCore& app, const Item& i) {
+  if (i.id == "screen") return app.frame().screens.asks();
   const size_t eq = i.when.find('=');
   return eq == std::string::npos || valueOf(app, item(i.when.substr(0, eq))) == i.when.substr(eq + 1);
 }
 
 std::vector<Option> optionsOf(AppCore& app, const Item& i) {
   if (i.id == "picker" && !kWays<ui::ArrangeScreen>) return {i.options[0], i.options[1]};
+  if (i.id == "zoom" && !app.frame().screens.info().id.empty()) {  // small, normal and large for this screen
+    const frame::Screens& S = app.frame().screens;
+    std::vector<Option> o = i.options;
+    for (auto& q : o) for (auto& [id, v] : q.writes) v = Json(S.step(v.num() * S.natural()));
+    return o;
+  }
   if (i.id != "output" && i.id != "input") return i.options;
   const std::string id = i.id == "output" ? "audio.output" : "audio.input", now = app.frame().prefs.text(id);
   std::vector<Option> o = {{"", "System default", {{id, Json(std::string())}}}};

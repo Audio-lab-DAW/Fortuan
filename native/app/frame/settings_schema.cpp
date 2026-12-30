@@ -107,6 +107,8 @@ std::vector<SettingTab> build() {
     T("look.accentTrack", "Accent follows track", false, "Values and lit buttons take the colour of the selected track", "highlight colour hue"),
     T("look.recolourTracks", "Also recolour tracks in this project", false, "When you pick the colours of another DAW", "daw style colours"),
     A("theme.fromPicture", "Theme from a picture…", "Its lightness, its greys and its strongest colour become a theme. A picture dropped on the Theme page does the same", "Choose…", "image photo cover art colours"),
+    H("Screen"),
+    C("screen.kind", "Kind of screen", "auto", {"auto|Found by itself", "lcd|LCD", "qdoled|QD-OLED", "lgoled|LG OLED", "other|Something else"}, "How its red, green and blue dots stand. Every screen keeps its own", "monitor display oled lcd pixel subpixel sharp"),
     H("Glass windows"),  // one switch a window: put in below, from glassGroups()
     H("Clips"),
     C("look.clipFill", "Clip colour", "pure", {"pure|Pure light", "head|Strong header", "full|Full colour"}, "How much of its track's colour a clip has", "clips pure light strong header solid fill track"),
