@@ -14,6 +14,7 @@
 #include <set>
 #include <thread>
 
+#include "ctl/direct.h"
 #include "ctl/ump.h"
 #include "platform/linux/main_thread.h"
 

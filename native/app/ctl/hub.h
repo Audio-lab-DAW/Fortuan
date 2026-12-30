@@ -24,6 +24,7 @@ namespace fn::frame { class Prefs; }
 namespace fn::ctl {
 
 class Hub;
+struct DirectRoute;
 
 // A profile working one device (the Push 1 Live Port, a keyboard...)
 class Surface {
@@ -40,7 +41,17 @@ class Surface {
   virtual bool saysAgain() const { return false; }   // the box may still be starting up at attach(): sayAgain() a few times after it
   virtual void sayAgain() {}                         // everything once more
   virtual void refresh() {}                          // the app changed: repaint what differs
-  virtual std::vector<int> plainTracks() { return {}; }  // tracks its keys play as they are, note for note (none: they mean more)
+  virtual void direct(DirectRoute&) {}               // what it plays by itself, without this thread (ctl/direct.h)
+
+ protected:
+  bool padsMoved(std::vector<int> what) {  // everything its pads' notes depend on: true when that is not what it was
+    if (what == fPadsAre) return false;
+    fPadsAre = std::move(what);
+    return true;
+  }
+
+ private:
+  std::vector<int> fPadsAre;
 };
 
 struct Device {
@@ -88,8 +99,8 @@ class Hub {
   void tick();
   double nextDue() const;
   std::function<void(double due)> wakeAt;  // ask for one tick at hub time `due`
-  void rewake();
-  void routeKeys();  // tells the MIDI thread which keys it may play by itself (DirectNotes)                            // a surface's next due time may have moved
+  void rewake();     // a surface's next due time may have moved
+  void routeKeys();  // tells the MIDI thread what it may play by itself (ctl/direct.h)
 
   void appChanged();  // the song or a selection changed: controllers repaint (only what differs is sent)
 

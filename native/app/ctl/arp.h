@@ -30,12 +30,13 @@ class Arp {
   };
   Set set;
   bool on = false;
+  double ahead = 0;  // seconds (0: the notes sound when they are stepped)
 
   explicit Arp(Model& m) : fM(m) {}
   void setOn(bool o, double now);
   void press(int track, int pitch, float vel, double now);
   void release(int track, int pitch);
-  void allOff();
+  void allOff() { allOff(0); }
   void step(double now);
   double due() const;  // -1 nothing to do
   int sounding() const { return fNow; }  // pitch playing now (-1)
@@ -49,12 +50,13 @@ class Arp {
   double flashSec() const { return fFlashSec; }
 
  private:
+  void allOff(double in);  // in = seconds from now
   struct Held { int track, pitch; float vel; int pads; };  // pads = how many of them hold it (chords share notes)
   struct Event { double at; int pitch; bool on; };         // a strum's notes, each with its own start and end
   double beatAt(double now) const;
   double stepStart(long n) const;
   bool strums() const { return set.mode == NotesStrum && set.strum > 0; }
-  void strumStep(double now, bool newStep, double gateSec);
+  void strumStep(double now, double start, bool newStep, double gateSec);
   void heard(std::vector<int> notes, double sec);
   std::vector<int> order() const;
   Model& fM;
@@ -62,6 +64,7 @@ class Arp {
   bool fLatched = false;  // hold: the held list is kept after release
   int fPressed = 0;       // pads down now
   long fStep = -1;        // last step played
+  double fStepAt = -1;    // and when it starts
   double fT0 = 0, fB0 = 0;  // free clock: time and beat at start
   int fNow = -1, fNowTrack = -1;
   double fOffAt = -1, fNextAt = -1;

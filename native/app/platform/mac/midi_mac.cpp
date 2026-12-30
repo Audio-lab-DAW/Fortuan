@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 
+#include "ctl/direct.h"
 #include "ctl/ump.h"
 
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"  // MIDIInputPortCreate / MIDISend: still the simplest path

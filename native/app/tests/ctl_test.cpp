@@ -102,14 +102,22 @@ struct Fake : Model {
   bool engine = false;  // the direct way exists
   int saidAlready = 0;
   std::string soundId(int t) override { return engine ? ts[(size_t)t].id : std::string(); }
-  std::function<void(const std::string&, bool, int, float)> noteSink() override {
+  song::LiveSink liveSink() override {
     if (!engine) return {};
-    return [this](const std::string& t, bool on, int p, float) { direct.push_back(t + (on ? " on " : " off ") + std::to_string(p)); };
+    return [this](const std::string& t, const song::LiveEvent& e) {
+      static const char* k[] = {"on", "off", "cc", "bend", "press", "f-on", "f-off", "f-bend", "f-press", "f-slide"};
+      direct.push_back(t + " " + k[e.kind] + " " + std::to_string(e.a));
+      strength = e.v;
+    };
   }
+  float strength = 0;
   void note(int t, bool on, int p, float v) override { notes.push_back({t, on, p, v}); saidAlready += midiSounded() != nullptr; }
   void pressure(int t, int p, float v) override { press.push_back({p, v}); }
   void bend(int t, float v) override { bent = v; }
-  void mpe(int t, const char* k, int ch, int p, float v) override { fingers.push_back({k, t, ch, p, v}); }
+  void mpe(int t, const song::LiveEvent& e) override {
+    static const char* k[] = {"on", "off", "bend", "press", "slide"};
+    fingers.push_back({k[e.kind - song::LiveEvent::FingerOn], t, e.ch, e.a, e.v});
+  }
   void mpeTracks(const std::vector<int>& ts) override { voices = ts; }
   int keyRoot() override { return root; }
   std::string scaleName() override { return sc; }

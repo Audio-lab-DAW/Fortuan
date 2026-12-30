@@ -6,6 +6,7 @@
 #include <cmath>
 #include <regex>
 
+#include "ctl/direct.h"
 #include "ctl/push1.h"  // the same 128-colour palette
 
 namespace fn::ctl {
@@ -153,6 +154,9 @@ void Grid::paint() {
   // a queued clip starts without a change in the song: look 4 times a second while it plays
   fPaintAt = fM.playing() ? fPainted + 0.25 : -1;
   if (fMode == Mode::Session) paintSession(); else paintNotes();
+  std::vector<int> pads = fMode == Mode::Keys ? fM.scale() : std::vector<int>();
+  pads.push_back(fM.keyRoot());
+  if (padsMoved(std::move(pads))) fHub.routeKeys();
   paintSide();
   if (fChanged) { fChanged = false; fHub.paintPush(); }
 }
@@ -270,6 +274,7 @@ void Grid::setMode(Mode m) {
   if (fMode == m) m = Mode::Session;
   releaseAll();
   fMode = m;
+  fHub.routeKeys();
   const auto ts = fM.tracks();
   const int s = fM.selectedTrack();
   if (m != Mode::Session && (s < 0 || s >= (int)ts.size() || !ts[s].inst) && fHub.say) fHub.say("Select an instrument track to play the pads.");
@@ -277,13 +282,29 @@ void Grid::setMode(Mode m) {
 void Grid::play(int x, int r, int vel) {
   const int n = noteOf(x, r);
   auto h = fHeld.find(n);
-  if (h != fHeld.end()) { fM.note(h->second.first, false, h->second.second, 0); fHeld.erase(h); }
+  if (h != fHeld.end()) {
+    const auto was = h->second;
+    fHeld.erase(h);
+    if (std::none_of(fHeld.begin(), fHeld.end(), [&](auto& x) { return x.second == was; })) fM.note(was.first, false, was.second, 0);  // another pad may still hold it
+  }
   if (!vel) return;
   const int m = pitch(x, 7 - r), t = fM.selectedTrack();
   const auto ts = fM.tracks();
   if (m < 0 || t < 0 || t >= (int)ts.size() || !ts[t].inst) return;
+  if (std::any_of(fHeld.begin(), fHeld.end(), [&](auto& x) { return x.second == std::make_pair(t, m); })) fM.note(t, false, m, 0);
   fHeld[n] = {t, m};
   fM.note(t, true, m, vel / 127.f);
+}
+void Grid::direct(DirectRoute& r) {
+  const int t = fM.selectedTrack();
+  const auto ts = fM.tracks();
+  if (!fG->launchpad || fMode == Mode::Session || t < 0 || t >= (int)ts.size() || !ts[(size_t)t].inst) return;
+  if (std::string id = fM.soundId(t); !id.empty()) r.tracks = {std::move(id)};
+  auto pads = std::make_shared<DirectRoute::Pads>();
+  for (int x = 0; x < 8; ++x)
+    for (int y = 0; y < 8; ++y)
+      if (const int m = pitch(x, 7 - y); m >= 0) (*pads)[(size_t)(noteOf(x, y) & 127)] = {m};
+  r.pads = std::move(pads);
 }
 
 std::string Grid::faderId(int i) {

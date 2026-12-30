@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "song/live_event.h"
+
 namespace fn::midiwin { class Hub; }
 
 namespace fn::ctl {
@@ -142,15 +144,17 @@ class Model {
 
   // ---- notes played live (the engine's live queue; recorded when recording)
   virtual void note(int track, bool on, int pitch, float vel) = 0;
-  // the engine's id of a track, and a way to sound a key from any thread ("" / empty: keys go through the app's thread)
+  // the engine's id of a track, and the way to play it from any thread ("" / empty: everything goes through the app's thread)
   virtual std::string soundId(int track) { (void)track; return {}; }
-  virtual std::function<void(const std::string&, bool, int, float)> noteSink() { return {}; }
+  virtual song::LiveSink liveSink() { return {}; }
+  // a note that is known ahead of time (an arpeggiator's): the engine sounds it `in` seconds from now
+  virtual bool canAhead() const { return false; }
+  virtual void noteIn(double in, int track, bool on, int pitch, float vel) { (void)in; note(track, on, pitch, vel); }
   virtual void pressure(int track, int pitch, float v) {}   // pitch -1 = the whole channel
   virtual void bend(int track, float v) {}                  // -1..1
   virtual void cc(int track, int num, float v) {}           // 0..1 (mod wheel = 1)
   virtual void allNotesOff() {}
-  // MPE: a finger (channel 0..15) with its own bend ("bend", semitones) and pressure ("press", 0..1); "on" and "off" are its note
-  virtual void mpe(int track, const char* kind, int channel, int pitch, float v) {}
+  virtual void mpe(int track, const song::LiveEvent& e) { (void)track; (void)e; }  // one finger of an MPE controller (LiveEvent::Finger*)
   virtual void mpeTracks(const std::vector<int>& tracks) {}  // the tracks the fingers play from now on ({} = MPE is off)
 
   // ---- key of the song (pads in key)

@@ -13,6 +13,7 @@
 #include <mutex>
 #include <vector>
 
+#include "ctl/direct.h"
 #include "ctl/midi.h"
 
 #pragma comment(lib, "winmm.lib")

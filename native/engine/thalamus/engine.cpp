@@ -846,9 +846,17 @@ void pluginsOff(bool off) {
 }
 void start() { startEngine(); }
 bool command(const std::string& line) { return commandLine(line); }
-void liveNote(const std::string& id, bool on, int pitch, float vel) {
-    if (id.empty() || id.size() >= sizeof(Eng::LiveEv::id)) return;
-    pushLive(id, on ? LV_ON : LV_OFF, pitch, on ? vel : 0.f);
+void live(const std::string& id, Live kind, int a, float v, int channel, int64_t at) {
+    static_assert((int)Live::Panic == LV_PANIC && (int)Live::FingerSlide == LV_MSLIDE);
+    if (id.empty() || id.size() >= sizeof(Eng::LiveEv::id) || !std::isfinite(v)) return;
+    if (kind >= Live::FingerOn) a = (a & 127) | (channel & 15) << 8;
+    if (kind == Live::FingerBend) v = std::max(-48.f, std::min(48.f, v));
+    else if (kind > Live::Panic) v = std::max(0.f, std::min(1.f, v));
+    pushLive(id, (int)kind, a, v, at);
+}
+bool hasTrack(const std::string& id) {
+    std::lock_guard<std::mutex> l(E.mtIdM);
+    return std::find(E.mtIdL.begin(), E.mtIdL.end(), id) != E.mtIdL.end();
 }
 bool pingLine(const std::string& line) {
     if (line.find("\"ping\"") == std::string::npos) return false;

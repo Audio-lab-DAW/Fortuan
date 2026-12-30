@@ -178,7 +178,10 @@ constexpr double kHit = .1;             // how long a pressed pad flashes
 constexpr double kViewHold = .25, kRunStep = .12;  // as in push1_second.cpp
 constexpr double kSaySec = 1.8;  // how long a line about what just happened stays on the screen
 
-Push1::Push1(Hub& hub, Send send) : fHub(hub), fM(hub.model()), fSend(std::move(send)), fArp(hub.model()) { loadOpts(); }
+Push1::Push1(Hub& hub, Send send) : fHub(hub), fM(hub.model()), fSend(std::move(send)), fArp(hub.model()) {
+  if (fM.canAhead()) fArp.ahead = .04;
+  loadOpts();
+}
 // Chord Match tells the Push when its pads change (a preset picked in the window, a pad played there)
 struct Push1::CmSink : midiwin::PadSink {
   Push1& p;
@@ -704,13 +707,8 @@ void Push1::padMsg(int note, int vel, bool on) {
     pitch = padPitch(x, y);
     if (pitch < 0) return;
   }
-  float v = vel / 127.f;
-  if (fAccent) v = 1;
-  else if (fO.vel == 1) v = std::pow(v, .6f);
-  else if (fO.vel == 2) v = std::pow(v, 1.6f);
-  else if (fO.vel == 3) v = 100 / 127.f;
   auto ts = playTracks();
-  if (!ts.empty()) pressPad(note, pitch, v, ts, md == Mode::Note);
+  if (!ts.empty()) pressPad(note, pitch, hitVel(vel), ts, md == Mode::Note);
 }
 
 void Push1::touch(int note, bool on) {
@@ -1582,7 +1580,7 @@ double Push1::nextDue() const {
   if (fSelectT >= 0) take(fSelectT + kViewHold);
   if (fHitEnd >= 0) take(fHitEnd);
   if (fNoteFlashEnd >= 0) take(fNoteFlashEnd);
-  for (auto& s : fStrum) take(s.at);
+  for (auto& s : fStrum) take(s.at - fArp.ahead);
   if (fSayT >= 0) take(fSayT + kSaySec);
   return best;
 }
@@ -1669,6 +1667,7 @@ void Push1::paint() {
   }
   if (!fArp.active() || !fArp.set.hold)  // the arpeggiator let its kept notes go
     fLamps.erase(std::remove_if(fLamps.begin(), fLamps.end(), [](const Lamp& l) { return !l.down; }), fLamps.end());
+  sayPads();
   Want w;
   want(w);
   bool changed = false;

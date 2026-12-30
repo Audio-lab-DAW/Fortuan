@@ -70,6 +70,7 @@ class Push1 : public Surface {
   void tick(double now) override;
   double nextDue() const override;
   void refresh() override { paint(); }
+  void direct(DirectRoute& r) override;
 
   // ---- what the Push shows now (the app's Push window mirrors it cell for cell)
   const std::array<std::string, 4>& lcd() const { return fSentLine; }
@@ -350,8 +351,11 @@ class Push1 : public Surface {
   struct Held { std::vector<int> tracks, notes; std::vector<bool> on; bool arp = false; };  // on = which of them sound already (strum)
   struct Lamp { int pad; std::vector<int> notes; bool down; };
   struct StrumNote { double at; int pad, i; float v; };
-  std::vector<int> nextChord(int pitch, int type);
-  void noteOn(int track, int pitch, float v);
+  void sayPads();                // tells the MIDI thread, when that changed
+  bool padsPlay() const;         // a pad sounds its notes when it is hit, and nothing else
+  float hitVel(int vel) const;   // how strong, by the velocity curve
+  std::vector<int> bestChord(int pitch, int type) const;  // Auto: the inversion closest to the chord before
+  void noteOn(int track, int pitch, float v, double in = 0);
   void noteOff(int track, int pitch);
   void pressPad(int note, int pitch, float v, const std::vector<int>& tracks, bool chords);
   void releasePad(int note);

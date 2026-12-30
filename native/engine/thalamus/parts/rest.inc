@@ -46,7 +46,7 @@ static bool restMay() {
     auto off = [](const std::atomic<bool>& a) { return !a.load(std::memory_order_relaxed); };
     if (!RST.want.load(std::memory_order_relaxed) || E.source.load() != 4) return false;
     if (const uint32_t p = RST.poke.load(std::memory_order_acquire); p != RST.seen) { RST.seen = p; return false; }
-    if (E.lvR.load(std::memory_order_relaxed) != E.lvW.load(std::memory_order_acquire)) return false;   // a key, a controller
+    if (E.lvR.load(std::memory_order_relaxed) != E.lvW.load(std::memory_order_acquire) || E.lvLaterN.load(std::memory_order_relaxed)) return false;   // a key, a controller
     const int tb = E.tbState.load(std::memory_order_relaxed);
     return !E.playing.load() && E.seekReq.load() < 0 && E.fade == 0 && off(E.stopReq) && off(E.hushReq) && !E.hushPend && tb != 2 && tb != 3
         && E.liveIdle <= 0 && E.liveHeldN == 0 && E.liveGain <= 0.f && off(E.monLive) && off(E.monWant) && E.plArm.load(std::memory_order_relaxed) == 0

@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "song/live_event.h"
 #include "song/measure.h"
 #include "song/tempo.h"
 
@@ -187,7 +188,7 @@ class Engine {
   virtual double bpm() const = 0;
   // The beat heard `age` seconds ago (the output's latency taken off): where a note played then belongs. NaN = not playing.
   // pass = how often the loop had come round by then (0 = the first time through) since playback started.
-  virtual double heardBeat(double age, int* pass = nullptr) { (void)age; if (pass) *pass = 0; return NAN; }
+  /* age < 0: what sounds soon */ virtual double heardBeat(double age, int* pass = nullptr) { (void)age; if (pass) *pass = 0; return NAN; }
   virtual uint32_t pass() { return 0; }       // which pass of the song plays (thal::pass), for dots with a random range
   virtual void refreshLatency() {}            // a recording starts: the output's latency is read again
   // Per track id, the meters since the last call; false when nothing new arrived. The master comes as id "@master".
@@ -515,13 +516,10 @@ class Engine {
   // the takes as far as they are on the disk now, while the recording goes on: the same answer as recordStop's
   virtual void recordNow(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
-  // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
-  virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }
-  // A way to sound a key from a MIDI system's own thread, before the app's thread hears of it; empty = there is none.
-  virtual std::function<void(const std::string&, bool, int, float)> directNotes() { return {}; }
-  // One finger of an MPE controller: channel 0..15, kind "on" | "off" | "bend" (semitones) | "press" (0..1). The finger's note
-  // moves alone on a track of Song::mpeTracks; on any other track it plays without the bend.
-  virtual void mpe(const std::string& trackId, const char* kind, int channel, int p, double v) { (void)trackId; (void)kind; (void)channel; (void)p; (void)v; }
+  // What is played live, the app's thread: a finger's note moves alone on a track of Song::mpeTracks, on any other it plays without the bend.
+  virtual void live(const std::string& trackId, const LiveEvent& e) { (void)trackId; (void)e; }
+  // The same from any thread, before the app's thread hears of it (a MIDI system's own); empty = there is none.
+  virtual LiveSink liveSink() { return {}; }
 
  protected:
   TempoMap fMap;

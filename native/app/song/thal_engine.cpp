@@ -143,18 +143,26 @@ class ThalEngine : public Engine {
     if (j.size() < 2) return;
     postOf([q = "{\"cmd\":\"autobase\"," + j.substr(1)] { thal::command(q); });
   }
-  void liveNote(const std::string& track, bool on, int p, float v) override { noteNow(track, on, p, v); }
-  // A key, without the engine thread's queue while that has nothing to do. With work waiting it goes behind it, so that a
-  // track just added is there when its first note comes.
-  void noteNow(const std::string& track, bool on, int p, float v) {
+  void liveNote(const std::string& track, bool on, int p, float v) override { live(track, {on ? LiveEvent::On : LiveEvent::Off, p, v}); }
+  // Straight into the engine's live queue. Only the notes of a track that the engine does not have yet wait, behind the scene that brings it.
+  void live(const std::string& track, const LiveEvent& e) override {
     {
       std::lock_guard<std::mutex> g(fQM);
-      if (fQ.empty() && !fWorking) { thal::liveNote(track, on, p, v); return; }
+      if (!fLiveWaits.count(track) && ((fQ.empty() && !fWorking) || thal::hasTrack(track))) { toEngine(track, e); return; }
+      ++fLiveWaits[track];
     }
-    post([track, on, p, v] { thal::liveNote(track, on, p, v); });
+    post([this, track, e] {
+      std::lock_guard<std::mutex> g(fQM);
+      toEngine(track, e);
+      if (--fLiveWaits[track] <= 0) fLiveWaits.erase(track);
+    });
   }
-  std::function<void(const std::string&, bool, int, float)> directNotes() override {  // a MIDI thread's way in
-    return [](const std::string& track, bool on, int p, float v) { thal::liveNote(track, on, p, v); };
+  LiveSink liveSink() override { return &ThalEngine::toEngine; }
+  static void toEngine(const std::string& track, const LiveEvent& e) {
+    static constexpr thal::Live kinds[] = {thal::Live::On, thal::Live::Off, thal::Live::Cc, thal::Live::Bend, thal::Live::Press,
+                                           thal::Live::FingerOn, thal::Live::FingerOff, thal::Live::FingerBend, thal::Live::FingerPress, thal::Live::FingerSlide};
+    const int64_t at = e.in > 0 ? (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + (int64_t)(e.in * 1e9) : 0;
+    thal::live(track, kinds[e.kind], e.a, e.v, e.ch, at);
   }
   // task NGP2: the preview voice (lock-free hand-over in the engine, never the command lock: straight from the UI thread)
   void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) override { thal::previewPlay(L, R, rate, gain); }
@@ -312,24 +320,6 @@ class ThalEngine : public Engine {
     round = (int)r;
     return true;
   }
-  void live(const std::string& id, const char* kind, int p, double v) override {
-    const bool on = std::strcmp(kind, "on") == 0;
-    if (on || std::strcmp(kind, "off") == 0) { noteNow(id, on, p, (float)v); return; }
-    std::string q;  // a track id is plain text (letters, digits, '-', '_'); quotes and backslashes are dropped
-    for (char c : id) if (c != '"' && c != '\\') q += c;
-    char b[64];
-    std::snprintf(b, sizeof b, "\",\"p\":%d,\"v\":%.4f}", p, v);
-    std::string cmd = std::string("{\"cmd\":\"live\",\"n\":\"") + q + "\",\"t\":\"" + kind + b;
-    post([cmd] { thal::command(cmd); });
-  }
-  void mpe(const std::string& id, const char* kind, int channel, int p, double v) override {
-    std::string q;
-    for (char c : id) if (c != '"' && c != '\\') q += c;
-    char b[80];
-    std::snprintf(b, sizeof b, "\",\"c\":%d,\"p\":%d,\"v\":%.4f}", channel, p, v);
-    std::string cmd = std::string("{\"cmd\":\"mpe\",\"n\":\"") + q + "\",\"t\":\"" + kind + b;
-    post([cmd] { thal::command(cmd); });
-  }
   void watchNotes(const std::string& track) override {
     thal::watchNotes(track);
     std::lock_guard<std::mutex> g(fM);
@@ -377,11 +367,11 @@ class ThalEngine : public Engine {
   double heardBeat(double age, int* pass) override {
     const long long now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     countPass(thal::position());
-    if (fParts) if (const thal::PartsNow n = thal::partsNow(now - (long long)(std::max(0.0, age) * 1e9)); n.on && !n.rest) {
+    if (fParts) if (const thal::PartsNow n = thal::partsNow(now - (long long)(std::max(-0.25, age) * 1e9)); n.on && !n.rest) {
       if (pass) *pass = (int)n.pass - 1;
       return thal::position().playing ? fHeard.unline(n.beat) : NAN;
     }
-    double b = thal::heardBeat(now - (long long)(std::max(0.0, age) * 1e9));
+    double b = thal::heardBeat(now - (long long)(std::max(-0.25, age) * 1e9));
     int k = fPass;
     if (std::isfinite(b)) b = fHeard.unline(b);
     if (fLoop && k > 0 && b < fLoopA) { b += fLoopB - fLoopA; --k; }  // heard: still the end of the pass before
@@ -1055,6 +1045,7 @@ class ThalEngine : public Engine {
   std::mutex fQM;
   std::condition_variable fQC;
   std::deque<std::function<void()>> fQ;
+  std::map<std::string, int> fLiveWaits;  // under fQM: notes in fQ, by track
   bool fWorking = false;  // under fQM: the engine thread is in a job
   std::shared_ptr<std::string> fKnobs;  // under fQM: the values of the last job in fQ, when that is one of params()
   bool fQuit = false;
