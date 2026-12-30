@@ -192,13 +192,13 @@ class FirstSheet : public rest::Sheet {
     r->add<ui::Label>("Fast", 1, ui::Label::Mut)->oneLine();
   }
   void tick(const std::string& name, const std::string& id) {
-    ui::FaceButton* b = fPage->add<ui::FaceButton>(ui::FaceButton::Tick, "", name, nullptr);
+    ui::FaceButton* b = row("")->add<ui::FaceButton>(ui::FaceButton::Tick, "", name, nullptr);
     b->setOn(fP.flag(id));
     b->onClick = [this, b, id] { fP.set(id, Json(!fP.flag(id))); b->setOn(fP.flag(id)); };
   }
   void pointer() {
     const bool pad = has("Trackpad"), mouse = has("Mouse") || !pad;
-    fPage->add<ui::Label>("Both start as on a Mac. Try them here, they count at once", 1, ui::Label::Mut)->oneLine();
+    fPage->add<ui::Label>("Starts as on a Mac. Changes count at once", 1, ui::Label::Mut)->oneLine();
     if (pad) speed("Trackpad", "sys.padSpeed");
     if (pad) speed("Two-finger scroll", "sys.scrollSpeed");
     if (mouse) speed("Mouse", "sys.mouseTrack");
