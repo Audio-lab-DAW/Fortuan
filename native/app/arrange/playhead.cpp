@@ -250,9 +250,9 @@ void countBlocks(SkCanvas* c, const Ctx& x, const SkRect& area, int beats, int a
   const SkFont f = x.text.inter(700, std::min(22.f, h * 0.55f));
   for (int d = 0; d < beats; ++d) {
     const float bx = x0 + d * (w + gap);
-    c->drawRect(SkRect::MakeXYWH(bx, y, w, h), fillP(d == at ? kRec : d < at ? 0xff5a2a27 : 0xff2c2d31));
+    c->drawRect(SkRect::MakeXYWH(bx, y, w, h), fillP(d == at ? kRec : d < at ? withAlpha(kRec, 0.34f) : withAlpha(SK_ColorWHITE, 0.12f)));
     const std::string n = std::to_string(d + 1);
-    if (w >= 14) utf8::draw(c, n, bx + (w - utf8::width(f, n)) / 2, y + h / 2 + f.getSize() * 0.36f, f, fillP(d <= at ? SK_ColorWHITE : 0xff8a8c92));
+    if (w >= 14) utf8::draw(c, n, bx + (w - utf8::width(f, n)) / 2, y + h / 2 + f.getSize() * 0.36f, f, fillP(withAlpha(SK_ColorWHITE, d <= at ? 1 : 0.5f)));
   }
 }
 
