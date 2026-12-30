@@ -17,7 +17,7 @@
 
 namespace fs = std::filesystem;
 using namespace fn;
-using ui::Dots;
+using ui::ScreenDots;
 
 namespace {
 int gFails = 0;
@@ -61,16 +61,16 @@ void reading() {
   ScreenInfo s;
   s.edid = bytes(kQd);
   ScreenKind k = screenKind(s);
-  check(k.dots == Dots::Triangle && k.sure == Sure::Yes && k.name == "Odyssey G80SD", "a Samsung QD-OLED is known");
+  check(k.dots == ScreenDots::Triangle && k.sure == Sure::Yes && k.name == "Odyssey G80SD", "a Samsung QD-OLED is known");
   s.edid = bytes(kLg);
   k = screenKind(s);
-  check(k.dots == Dots::White && k.sure == Sure::Yes, "an OLED with LG's panel is known, and is another kind");
+  check(k.dots == ScreenDots::White && k.sure == Sure::Yes, "an OLED with LG's panel is known, and is another kind");
   s.edid = bytes(kLcd);
   k = screenKind(s);
-  check(k.dots == Dots::Stripe && k.sure == Sure::Yes, "an LCD is known");
+  check(k.dots == ScreenDots::Stripe && k.sure == Sure::Yes, "an LCD is known");
   s = {};
   s.code = codeOf(0x4c2d, 0xe035);
-  check(s.code == "SAME035" && screenKind(s).dots == Dots::Triangle, "a Mac's two numbers are enough");
+  check(s.code == "SAME035" && screenKind(s).dots == ScreenDots::Triangle, "a Mac's two numbers are enough");
   s.code = "ZZZ9999";
   check(screenKind(s).sure == Sure::No, "a screen nobody knows is not guessed");
   std::vector<uint8_t> e = bytes(kQd);
@@ -83,7 +83,7 @@ void reading() {
   s = {};
   s.edid = e;
   k = screenKind(s);
-  check(k.dots == Dots::Triangle && k.sure == Sure::Likely, "QD-OLED's colours are recognised on an unlisted screen, and called likely only");
+  check(k.dots == ScreenDots::Triangle && k.sure == Sure::Likely, "QD-OLED's colours are recognised on an unlisted screen, and called likely only");
   e[60] ^= 1;
   s.edid = e;
   check(!readEdid(e).ok && screenKind(s).sure == Sure::No, "a damaged readout is not used");
@@ -127,14 +127,14 @@ void inTheApp(const std::string& out) {
   for (const char* d : {"a", "b", "c", "none"}) fs::remove_all(out + "/" + d);
   {
     Rig r(out + "/a", desk());
-    check(ui::screenProfile.dots == Dots::Triangle && ui::screenProfile.verified, "the app knows its screen at the start");
+    check(ui::screenProfile.dots == ScreenDots::Triangle && ui::screenProfile.verified, "the app knows its screen at the start");
     check(!r.app->frame().screens.asks(), "and asks nothing");
     r.app->frame().prefs.set("look.zoom", frame::Json(1.875));
     r.go(book());
     const double mm = 1.875 / 5.47, z = r.zoom();
     check(std::fabs(z * 2 / 8.9 - mm * 0.92) < 1 / 16.0 / 8.9 + 1e-6, "on the MacBook everything has the same real size, a little smaller for a laptop: " + std::to_string(z));
     check(near(std::round(z * 16), z * 16), "in a step of whole eighths of a pixel");
-    check(ui::screenProfile.dots == Dots::Stripe && ui::hairline() == 2, "an LCD there, lines two pixels");
+    check(ui::screenProfile.dots == ScreenDots::Stripe && ui::hairline() == 2, "an LCD there, lines two pixels");
     r.app->frame().prefs.set("look.zoom", frame::Json(1.25));
     r.go(desk());
     check(near(r.zoom(), 1.875) && ui::hairline() == 1, "back on the desk its own size again");
@@ -149,11 +149,11 @@ void inTheApp(const std::string& out) {
     Rig r(out + "/b", odd());
     check(r.app->frame().screens.asks() && !ui::screenProfile.verified, "an unknown screen: the setup asks");
     r.app->frame().prefs.set("screen.kind", frame::Json("lgoled"));
-    check(ui::screenProfile.dots == Dots::White && ui::screenProfile.verified, "the answer counts");
+    check(ui::screenProfile.dots == ScreenDots::White && ui::screenProfile.verified, "the answer counts");
     r.go(desk());
-    check(ui::screenProfile.dots == Dots::Triangle && r.app->frame().prefs.text("screen.kind") == "auto", "for that screen only");
+    check(ui::screenProfile.dots == ScreenDots::Triangle && r.app->frame().prefs.text("screen.kind") == "auto", "for that screen only");
     r.go(odd());
-    check(ui::screenProfile.dots == Dots::White, "and is kept for it");
+    check(ui::screenProfile.dots == ScreenDots::White, "and is kept for it");
     check(near(r.zoom(), 1), "a usual screen keeps the usual size");
   }
   {

@@ -10,22 +10,22 @@
 #include "platform/platform.h"
 
 namespace fn::frame {
-using ui::Dots;
+using ui::ScreenDots;
 namespace {
 constexpr const char* kOwn = "screen.own";  // {"<screen>": {"zoom": 1.875, "kind": "qdoled", "mm": 0.343, "lap": false, "told": "..."}, "last": "<screen>"}
 constexpr double kLaptop = 0.92;            // a laptop is looked at from a little nearer: Ilja's own two sizes, 185 % and 135 %, differ by this
 constexpr double kPoint = 0.24;             // millimetres a point for somebody who picked no size yet, at arm's length
 
-const char* wordOf(Dots d) {
+const char* wordOf(ScreenDots d) {
   switch (d) {
-    case Dots::Stripe: return "LCD";
-    case Dots::Triangle: return "QD-OLED";
-    case Dots::White: return "LG OLED";
-    case Dots::Diamond: return "OLED laptop";
+    case ScreenDots::Stripe: return "LCD";
+    case ScreenDots::Triangle: return "QD-OLED";
+    case ScreenDots::White: return "LG OLED";
+    case ScreenDots::Diamond: return "OLED laptop";
     default: return "";
   }
 }
-Dots dotsOf(const std::string& kind) { return kind == "lcd" ? Dots::Stripe : kind == "qdoled" ? Dots::Triangle : kind == "lgoled" ? Dots::White : Dots::Unknown; }
+ScreenDots dotsOf(const std::string& kind) { return kind == "lcd" ? ScreenDots::Stripe : kind == "qdoled" ? ScreenDots::Triangle : kind == "lgoled" ? ScreenDots::White : ScreenDots::Unknown; }
 }  // namespace
 
 void Screens::define(Prefs& p) { p.define(kOwn, Json::object()); }
@@ -120,8 +120,8 @@ void Screens::apply() {
   p.name = fFound.name;
   p.pxPerMm = (float)fInfo.pxPerMm;
   p.resampled = fInfo.resampled;
-  p.dots = kind != "auto" ? dotsOf(kind) : fFound.sure == Sure::Yes ? fFound.dots : Dots::Unknown;
-  p.verified = p.dots != Dots::Unknown && !p.resampled;
+  p.dots = kind != "auto" ? dotsOf(kind) : fFound.sure == Sure::Yes ? fFound.dots : ScreenDots::Unknown;
+  p.verified = p.dots != ScreenDots::Unknown && !p.resampled;
   if (!(p == ui::screenProfile)) {
     ui::screenProfile = p;
     fWin.invalidateAll();
@@ -148,7 +148,7 @@ std::string Screens::line() const {
   if (fInfo.id.empty()) return "Not known";
   const ui::ScreenProfile& p = ui::screenProfile;
   std::string s = p.name.empty() ? "Screen" : p.name;
-  s += p.dots == Dots::Unknown ? (fFound.sure == Sure::Likely ? ", looks like QD-OLED" : ", kind not known") : std::string(", ") + wordOf(p.dots);
+  s += p.dots == ScreenDots::Unknown ? (fFound.sure == Sure::Likely ? ", looks like QD-OLED" : ", kind not known") : std::string(", ") + wordOf(p.dots);
   char b[60];
   if (p.pxPerMm > 0) { std::snprintf(b, sizeof b, ", %.0f pixels an inch", p.pxPerMm * 25.4f); s += b; }
   return s + (p.resampled ? ", rescaled by the computer" : p.verified ? ", verified" : "");

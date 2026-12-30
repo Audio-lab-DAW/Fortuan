@@ -32,7 +32,7 @@ struct Readout {              // an EDID, read
 Readout readEdid(const std::vector<uint8_t>& e);
 
 enum class Sure { No, Likely, Yes };  // Likely: only its colours say so
-struct ScreenKind { ui::Dots dots = ui::Dots::Unknown; Sure sure = Sure::No; std::string name; };
+struct ScreenKind { ui::ScreenDots dots = ui::ScreenDots::Unknown; Sure sure = Sure::No; std::string name; };
 ScreenKind screenKind(const ScreenInfo& s);
 int knownScreens();
 std::string codeOf(uint32_t maker, uint32_t model);  // the numbers a system gives: "SAME030"

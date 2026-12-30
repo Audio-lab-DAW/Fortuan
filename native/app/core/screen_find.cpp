@@ -10,7 +10,7 @@
 
 namespace fn {
 namespace {
-using ui::Dots;
+using ui::ScreenDots;
 
 uint32_t wordOf(const std::string& k) {  // as in res/screens/lcd.bin
   if (k.size() != 7) return 0;
@@ -49,17 +49,17 @@ struct Lists {
 const Lists& lists() { static const Lists l; return l; }
 
 // models newer than the collection, and the same model under another country's code: by a part of the name
-struct Named { const char* part; Dots dots; };
+struct Named { const char* part; ScreenDots dots; };
 constexpr Named kNamed[] = {
     // QD-OLED with stripes (2026) before the older ones whose names begin alike
-    {"PG34WCDN", Dots::Stripe}, {"XG34WCDMS", Dots::Stripe}, {"341CQR", Dots::Stripe}, {"PG32UCWM", Dots::Stripe}, {"PG27UCWM", Dots::Stripe},
-    {"G80SD", Dots::Triangle}, {"G81SF", Dots::Triangle}, {"G80SF", Dots::Triangle}, {"G85SB", Dots::Triangle}, {"G85SD", Dots::Triangle}, {"G60SD", Dots::Triangle}, {"G61SD", Dots::Triangle},
-    {"G60SF", Dots::Triangle}, {"G91SD", Dots::Triangle}, {"G93SC", Dots::Triangle}, {"G93SD", Dots::Triangle}, {"G95SC", Dots::Triangle}, {"G95SD", Dots::Triangle},
-    {"AW3423DW", Dots::Triangle}, {"AW3425DW", Dots::Triangle}, {"AW3225QF", Dots::Triangle}, {"AW2725DF", Dots::Triangle}, {"AW2725Q", Dots::Triangle},
-    {"PG32UCDM", Dots::Triangle}, {"PG27UCDM", Dots::Triangle}, {"PG27AQDPR", Dots::Triangle}, {"XG27AQDMES", Dots::Triangle}, {"XG27UQDMS", Dots::Triangle}, {"PG49WCD", Dots::Triangle},
-    {"272URX", Dots::Triangle}, {"322URX", Dots::Triangle}, {"321URX", Dots::Triangle}, {"FO27Q", Dots::Triangle}, {"FO32U", Dots::Triangle},
-    {"PG27AQWP", Dots::White}, {"XG27AQWMG", Dots::White}, {"PG32UCDP", Dots::White}, {"XG32UCWMG", Dots::White}, {"PG27AQDM", Dots::White}, {"PG34WCDM", Dots::White},
-    {"PG42UQ", Dots::White}, {"PG48UQ", Dots::White}};
+    {"PG34WCDN", ScreenDots::Stripe}, {"XG34WCDMS", ScreenDots::Stripe}, {"341CQR", ScreenDots::Stripe}, {"PG32UCWM", ScreenDots::Stripe}, {"PG27UCWM", ScreenDots::Stripe},
+    {"G80SD", ScreenDots::Triangle}, {"G81SF", ScreenDots::Triangle}, {"G80SF", ScreenDots::Triangle}, {"G85SB", ScreenDots::Triangle}, {"G85SD", ScreenDots::Triangle}, {"G60SD", ScreenDots::Triangle}, {"G61SD", ScreenDots::Triangle},
+    {"G60SF", ScreenDots::Triangle}, {"G91SD", ScreenDots::Triangle}, {"G93SC", ScreenDots::Triangle}, {"G93SD", ScreenDots::Triangle}, {"G95SC", ScreenDots::Triangle}, {"G95SD", ScreenDots::Triangle},
+    {"AW3423DW", ScreenDots::Triangle}, {"AW3425DW", ScreenDots::Triangle}, {"AW3225QF", ScreenDots::Triangle}, {"AW2725DF", ScreenDots::Triangle}, {"AW2725Q", ScreenDots::Triangle},
+    {"PG32UCDM", ScreenDots::Triangle}, {"PG27UCDM", ScreenDots::Triangle}, {"PG27AQDPR", ScreenDots::Triangle}, {"XG27AQDMES", ScreenDots::Triangle}, {"XG27UQDMS", ScreenDots::Triangle}, {"PG49WCD", ScreenDots::Triangle},
+    {"272URX", ScreenDots::Triangle}, {"322URX", ScreenDots::Triangle}, {"321URX", ScreenDots::Triangle}, {"FO27Q", ScreenDots::Triangle}, {"FO32U", ScreenDots::Triangle},
+    {"PG27AQWP", ScreenDots::White}, {"XG27AQWMG", ScreenDots::White}, {"PG32UCDP", ScreenDots::White}, {"XG32UCWMG", ScreenDots::White}, {"PG27AQDM", ScreenDots::White}, {"PG34WCDM", ScreenDots::White},
+    {"PG42UQ", ScreenDots::White}, {"PG48UQ", ScreenDots::White}};
 
 // "AW2725Q" is OLED, "AW2725QF" is not: what follows a part must not go on with a letter or a figure, but for the ends makers add
 bool hasModel(const std::string& name, const char* part) {
@@ -124,14 +124,14 @@ ScreenKind screenKind(const ScreenInfo& s) {
   const Lists& l = lists();
   if (const auto it = l.oled.find(code); it != l.oled.end()) {
     const char d = it->second.first;
-    return {d == 'T' ? Dots::Triangle : d == 'W' ? Dots::White : d == 'D' ? Dots::Diamond : Dots::Stripe, Sure::Yes, name.empty() ? it->second.second : name};
+    return {d == 'T' ? ScreenDots::Triangle : d == 'W' ? ScreenDots::White : d == 'D' ? ScreenDots::Diamond : ScreenDots::Stripe, Sure::Yes, name.empty() ? it->second.second : name};
   }
   for (const Named& n : kNamed) if (hasModel(name, n.part) || hasModel(r.name, n.part)) return {n.dots, Sure::Yes, name};
-  if (s.lcd || r.tech == 1 || l.isLcd(wordOf(code))) return {Dots::Stripe, Sure::Yes, name};
+  if (s.lcd || r.tech == 1 || l.isLcd(wordOf(code))) return {ScreenDots::Stripe, Sure::Yes, name};
   // the colours of QD-OLED are its own but for a few LCD screens with quantum dots, so this alone is not certain
   const bool qd = r.ok && r.rx >= 0.682f && r.ry <= 0.308f && r.gx >= 0.22f && r.gx <= 0.252f && r.gy >= 0.705f;
-  if (qd) return {Dots::Triangle, r.tech == 2 ? Sure::Yes : Sure::Likely, name};
-  return {Dots::Unknown, Sure::No, name};
+  if (qd) return {ScreenDots::Triangle, r.tech == 2 ? Sure::Yes : Sure::Likely, name};
+  return {ScreenDots::Unknown, Sure::No, name};
 }
 
 }  // namespace fn

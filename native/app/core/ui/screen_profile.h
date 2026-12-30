@@ -6,7 +6,7 @@
 namespace fn::ui {
 
 // where red, green and blue stand inside one pixel
-enum class Dots {
+enum class ScreenDots {
   Unknown,
   Stripe,    // side by side: LCD screens, new OLEDs with stripes
   Triangle,  // green above, red and blue below it: Samsung's QD-OLED
@@ -15,12 +15,12 @@ enum class Dots {
 };
 
 struct ScreenProfile {
-  Dots dots = Dots::Unknown;
+  ScreenDots dots = ScreenDots::Unknown;
   std::string name;        // "Odyssey G80SD"
   float pxPerMm = 0;       // 0 = not known
   bool resampled = false;  // the system enlarges or shrinks the finished picture: no drawing can be exact
   bool verified = false;   // known for sure and shown pixel by pixel
-  bool perColour() const { return dots == Dots::Triangle && !resampled; }
+  bool perColour() const { return dots == ScreenDots::Triangle && !resampled; }
   bool operator==(const ScreenProfile&) const = default;
 };
 inline ScreenProfile screenProfile;
