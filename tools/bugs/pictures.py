@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """What changed between two sets of pictures of the app, without AI (docs/bugs/README.md).
 
-    pictures.py GOOD NEW OUT [--again NEW2]
+    pictures.py GOOD NEW OUT [--again NEW2 [--moves FILE]]
 
 GOOD = the last approved pictures, NEW = this build's, NEW2 = this build's once more: what differs between NEW and NEW2 moves
-by itself (a clock, a glow) and is left out. Pictures are compared pixel by pixel at full size, never resized.
+by itself (a clock, a random drawing) and is left out. FILE remembers those places from night to night. Pictures are compared pixel by pixel at full size, never resized.
 The same change in many windows counts once. OUT gets changes.json and sheet-N.png: before, after and the difference side by
 side, cut to the changed part at full sharpness. Exit code 0 = compared; the number of changes is in changes.json."""
 import argparse
@@ -49,7 +49,20 @@ def boxes(grid):
     return out
 
 
-def compare(good, new, again=None):
+def moving(new, again, known):
+    """Places that differ between two runs of the same build, added to the ones known before: {picture: [[y, x] of a block]}"""
+    for p in sorted(new.rglob("*.png")):
+        name, q = str(p.relative_to(new)), again / p.relative_to(new)
+        if not q.exists() or p.read_bytes() == q.read_bytes():
+            continue
+        b, c = load(p), load(q)
+        if b.shape == c.shape:
+            had = {tuple(x) for x in known.get(name, [])}
+            known[name] = sorted(had | {(int(y), int(x)) for y, x in zip(*np.nonzero(blocks((b != c).any(axis=2))))})
+    return known
+
+
+def compare(good, new, moves=None):
     olds = {str(p.relative_to(good)): p for p in sorted(good.rglob("*.png"))}
     news = {str(p.relative_to(new)): p for p in sorted(new.rglob("*.png"))}
     changes, same = {}, 0
@@ -59,11 +72,8 @@ def compare(good, new, again=None):
             changes[name] = {"in": [name], "size": [list(a.shape[1::-1]), list(b.shape[1::-1])], "px": a.shape[0] * a.shape[1]}
             continue
         mask = (a != b).any(axis=2)
-        if again and mask.any() and (again / name).exists():
-            c = load(again / name)
-            if c.shape == b.shape:
-                moves = blocks((b != c).any(axis=2))
-                mask &= ~np.kron(moves, np.ones((BLOCK, BLOCK), bool))[: mask.shape[0], : mask.shape[1]]
+        for y, x in (moves or {}).get(name, []):
+            mask[y * BLOCK : (y + 1) * BLOCK, x * BLOCK : (x + 1) * BLOCK] = False
         if not mask.any():
             same += 1
             continue
@@ -119,7 +129,13 @@ if __name__ == "__main__":
     ap.add_argument("new", type=pathlib.Path)
     ap.add_argument("out", type=pathlib.Path)
     ap.add_argument("--again", type=pathlib.Path)
+    ap.add_argument("--moves", type=pathlib.Path)
     o = ap.parse_args()
-    r = compare(o.good, o.new, o.again)
+    known = json.loads(o.moves.read_text()) if o.moves and o.moves.exists() else {}
+    if o.again:
+        known = moving(o.new, o.again, known)
+    if o.moves:
+        o.moves.write_text(json.dumps(known))
+    r = compare(o.good, o.new, known)
     sheets(o.good, o.new, r, o.out)
     print(f"{r['same']} pictures the same, {len(r['changes'])} different changes, {len(r['new'])} new, {len(r['gone'])} gone")

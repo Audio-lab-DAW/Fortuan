@@ -52,8 +52,6 @@ jobs:
         shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
-      CCACHE_DIR: /home/runner/ccache
-      CCACHE_MAXSIZE: 3G
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: Tools
@@ -63,21 +61,19 @@ jobs:
           python3 tools/bugs/test_pictures.py
       - uses: actions/cache@v4
         with:
-          path: ~/skia
-          key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
-      - uses: actions/cache@v4
-        with:
-          path: ~/ccache
-          key: bug-watch-${{ github.run_id }}
-          restore-keys: bug-watch-
+          path: ~/ccache-asan
+          key: bug-watch-asan-${{ github.run_id }}
+          restore-keys: bug-watch-asan-
       - name: Build
         run: |
-          SK=$(tools/native-app/fetch_skia.sh linux-Release-x64 ~/skia)
-          C="-G Ninja -DSKIA_DIR=$SK -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_C_COMPILER_LAUNCHER=ccache"
-          cmake -S native/app -B build $C > /dev/null
-          cmake --build build --target fortuan_native_layout_test | tail -1
-          cmake -S native/app -B build-asan $C -DFN_ENGINE=OFF -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-fsanitize=address -fno-omit-frame-pointer -g1" "-DCMAKE_C_FLAGS=-fsanitize=address -g1" > /dev/null
-          cmake --build build-asan --target fortuan_native_monkey_test | tail -1
+          tools/bugs/build.sh fortuan_native_layout_test
+          mkdir -p ~/ccache-asan
+          CCACHE_DIR=~/ccache-asan tools/bugs/build.sh --asan fortuan_native_monkey_test
+      - name: What was compiled, so that a repair starts in minutes
+        run: |
+          gh release view app-pictures > /dev/null 2>&1 || gh release create app-pictures --prerelease --title "Pictures of the app" --notes "For the bug watch (docs/bugs/README.md): the approved pictures, the newest ones, and compiled files for quick repairs."
+          tar -C ~/.cache/fortuan-ccache -cf - . | zstd -q -3 -o compiled.tar.zst; ls -la compiled.tar.zst
+          gh release upload app-pictures compiled.tar.zst --clobber
       - name: Random clicks, six runs with new seeds
         run: |
           export ASAN_OPTIONS=detect_leaks=0:detect_container_overflow=0:detect_odr_violation=0
@@ -94,12 +90,13 @@ jobs:
           build/fortuan_native_layout_test --look 1 --out looks2 | tail -1
           rm -rf looks/state looks2/state
           tar -C looks -cf - . | zstd -q -10 -o latest.tar.zst
-          gh release view app-pictures > /dev/null 2>&1 || gh release create app-pictures --prerelease --title "Pictures of the app" --notes "For the bug watch (docs/bugs/README.md): the approved pictures and the newest ones."
           gh release upload app-pictures latest.tar.zst --clobber
           mkdir -p good diff
           if gh release download app-pictures -p good.tar.zst; then
             zstd -qdc good.tar.zst | tar -C good -xf -
-            python3 tools/bugs/pictures.py good looks diff --again looks2 | tee -a "$GITHUB_STEP_SUMMARY"
+            gh release download app-pictures -p moves.json || true
+            python3 tools/bugs/pictures.py good looks diff --again looks2 --moves moves.json | tee -a "$GITHUB_STEP_SUMMARY"
+            gh release upload app-pictures moves.json --clobber
             cp looks/findings.txt diff/; cp good/findings.txt diff/findings-good.txt
             node tools/bugs/watch.mjs looks found diff
           else

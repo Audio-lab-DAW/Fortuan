@@ -30,7 +30,7 @@ def main():
             Image.fromarray(n).save(t / "b" / f"{i}.png")
             Image.fromarray(m).save(t / "c" / f"{i}.png")
         Image.fromarray(im).save(t / "b" / "extra.png")
-        r = pictures.compare(t / "a", t / "b", t / "c")
+        r = pictures.compare(t / "a", t / "b", pictures.moving(t / "b", t / "c", {}))
         assert [c["in"] for c in r["changes"]] == [["0.png", "1.png"], ["3.png"]], r
         assert r["same"] == 1 and r["new"] == ["extra.png"] and not r["gone"], r
         pictures.sheets(t / "a", t / "b", r, t / "out")
