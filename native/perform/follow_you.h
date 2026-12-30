@@ -20,14 +20,17 @@ class FollowYou {
     fNominal = fRate = fSong = fSlow = bpm / 60;
     fAt = fPlayer = beat;
     fPp = 1e-3; fPr = sq(.04 * fNominal); fPpr = 0;
-    fSince = 0; fRun = 0; fLast = false; fA = fB = 0;
+    fLean = 0; fSince = 0; fRun = 0; fLast = false; fA = fB = 0;
   }
+  // the song at another speed, by a knob: from here on this is its own speed
+  void speed(double bpm) { fNominal = std::clamp(bpm, 20., 400.) / 60; fRate = fSlow = fNominal; fPlayer = fAt; }
   void fader(float song) { fFollow = std::clamp(song, 0.f, 2.f); }
 
   // the song goes on by dt seconds
   void go(double dt) {
     if (!(dt > 0)) return;
     fSince += dt;
+    const double gap = fPlayer - fAt;
     fPlayer += fRate * dt;
     // a player drifts: speed by about 0.5 % in a second, place by about 2 ms (more when it shows, see hit)
     const double qr = sq(.005 * fNominal) * dt, qp = sq(.002 * fNominal) * dt;
@@ -36,7 +39,7 @@ class FollowYou {
     fSlow += (fRate - fSlow) * std::min(1., dt / 4);
 
     const double g = std::min(1.f, fFollow), more = std::max(0.f, fFollow - 1);
-    double r = fNominal + g * (fRate - fNominal) + g * std::clamp((fPlayer - fAt) * kPull, -.12 * fNominal, .12 * fNominal);
+    double r = fNominal + g * (fRate - fNominal) + g * std::clamp(gap * kPull, -.12 * fNominal, .12 * fNominal);
     if (more > 0) {  // two slow waves that never line up, a random walk in each, and the player's own leaning made larger
       fA += -fA * dt / 1.7 + noise() * std::sqrt(dt / 1.7); fB += -fB * dt / .45 + noise() * std::sqrt(dt / .45);
       r += more * fNominal * std::clamp(1.5 * (fRate / fSlow - 1) + .016 * fA + .013 * fB, -.08, .08);
@@ -49,6 +52,7 @@ class FollowYou {
   // a hit whose place in the song is known. sure: 0..1; late: seconds the player always is behind (Learned::late)
   // ago: seconds since the finger came down (a block is handled at its end)
   void hit(double place, double sure = 1, double late = 0, double ago = 0) {
+    late += fLean;
     const double z = place + (late + ago) * fRate - fPlayer;
     if (std::fabs(z) > .6 || sure <= 0) return;  // another place in the song: not a matter of speed
     if (fSince < .025 && fLast) return;          // fingers of one stroke
@@ -62,8 +66,14 @@ class FollowYou {
     fRate = std::clamp(fRate + kr * z, .45 * fNominal, 2. * fNominal);
     const double pp = fPp, ppr = fPpr;
     fPp = (1 - kp) * pp; fPpr = (1 - kp) * ppr; fPr = std::max(1e-9, fPr - kr * ppr);
+    // Two who follow each other run away together: a hand that is always 10 ms early, taken for haste, doubles the speed in three
+    // minutes, because the player follows the song in turn. So what stays the same for seconds is a habit of the hand, not a wish;
+    // unless the speed itself is changing: then being early or late is the message.
+    const double off = (place + (late + ago) * fRate - fAt) / fSong;
+    fLean = std::clamp(fLean - off * std::min(1., fSince / kHabit) / (1 + sq(sq((fRate / fSlow - 1) / kTurn))), -.04, .04);
     fSince = 0; fLast = true;
   }
+  double lean() const { return fLean; }  // seconds, on top of Learned::late
 
   double beat() const { return fAt; }               // of the song
   double bpm() const { return fSong * 60; }
@@ -72,6 +82,8 @@ class FollowYou {
 
  private:
   static constexpr double kPull = 3;  // 1/s: how fast the song closes up
+  static constexpr double kHabit = 4;  // s
+  static constexpr double kTurn = .02;
   static double sq(double x) { return x * x; }
   double noise() {  // about normal, the same each time
     double s = 0;
@@ -80,7 +92,7 @@ class FollowYou {
   }
   double fNominal = 2, fRate = 2, fSong = 2, fSlow = 2, fAt = 0, fPlayer = 0;
   double fPp = 1e-3, fPr = 1e-3, fPpr = 0;  // how unsure place and speed are
-  double fSince = 0, fA = 0, fB = 0;
+  double fLean = 0, fSince = 0, fA = 0, fB = 0;
   int fRun = 0;
   bool fLast = false;
   float fFollow = 1;

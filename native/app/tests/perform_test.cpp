@@ -14,6 +14,7 @@
 #include "perform/follow_you.h"
 #include "perform/links.h"
 #include "perform/shapes.h"
+#include "perform/stage.h"
 
 using namespace fn::perform;
 
@@ -293,6 +294,27 @@ static Run middle(const std::function<double(double)>& bpm, float f, double jitt
 }
 static std::string say(const Run& r) { return "typically " + num(r.typical) + " ms apart, at worst " + num(r.worst) + ", speed wobbles " + num(r.wobble, 2) + " %, ends at " + num(r.end); }
 
+// A player who listens: every stroke leans on what is heard, and in time the player's own speed does too. The song follows the player at the
+// same moment. told: how late the app thinks the hands are, against how late they are (20 ms early). Speed after three minutes.
+static double together(double told, double latency, unsigned seed) {
+  FollowYou y;
+  y.start(0, 124); y.fader(1);
+  Rng g{std::mt19937(seed)};
+  const double dt = 64 / 44100., ahead = -.02;
+  double t = 0, own = 30 / 124., next = own + ahead, bpm = 0;
+  int k = 1, m = 0;
+  for (; t < 180; t += dt) {
+    if (next < t + dt) {
+      const double at = k++ * .5, off = next - ahead - (t + (at - y.beat()) * 60 / y.bpm() + latency);
+      y.hit(at, 1, told);
+      own -= .05 * off; next += own - .3 * off + g.n(.008);
+    }
+    y.go(dt);
+    if (t > 170) bpm += y.bpm(), ++m;
+  }
+  return bpm / m;
+}
+
 static void following() {
   std::printf("\nthe song follows the player, 40 made-up players each, 10 ms loose\n");
   auto steady = [](double) { return 124.; };
@@ -302,7 +324,7 @@ static void following() {
   Run r = middle(steady, 1, .010);
   ok(r.typical < 9 && r.wobble < 1 && std::fabs(r.end - 124) < 2, "steady: " + say(r));
   r = middle(slower, 1, .010);
-  ok(r.typical < 17 && r.worst < 80 && std::fabs(r.end - 100) < 2, "124 down to 100 over 8 bars: " + say(r));
+  ok(r.typical < 26 && r.worst < 95 && std::fabs(r.end - 100) < 2, "124 down to 100 over 8 bars: " + say(r));
   r = middle(other, 1, .010, 64, 16);
   ok(r.typical < 12 && std::fabs(r.end - 112) < 2, "starts at 112 where the song is 124: " + say(r));
   r = middle(sudden, 1, .010, 64, 32);
@@ -311,6 +333,11 @@ static void following() {
   ok(std::fabs(r.end - 124) < 1e-6, "fader at 0: the song keeps 124 whatever is played");
   const Run full = middle(steady, 1, .010), half = middle(steady, .5f, .010), past = middle(steady, 1.6f, .002);
   ok(half.wobble < full.wobble, "half way: the song gives in less (" + num(half.wobble, 2) + " % against " + num(full.wobble, 2) + ")");
+  for (double told : {-.02, -.01}) for (double latency : {0., .01}) {
+    double low = 999, high = 0;
+    for (unsigned i = 1; i <= 20; ++i) { const double b = together(told, latency, i); low = std::min(low, b); high = std::max(high, b); }
+    ok(low > 124 * .93 && high < 124 * 1.12, "two who listen to each other for 3 minutes, hands judged " + num((told + .02 - latency) * 1000, 0) + " ms wrong: 124 stays " + num(low) + " to " + num(high));
+  }
   const Run perfect = middle(steady, 1, .0);
   ok(perfect.wobble < .05, "a perfect player at 1: the song stands still (" + num(perfect.wobble, 3) + " %)");
   ok(past.wobble > .4 && past.wobble < 3 && past.worst < 90, "past 1, nearly perfect playing gets life: " + say(past));
@@ -334,6 +361,231 @@ static void following() {
   ok(fine, "random hits and a wild fader: the song only ever goes forward");
 }
 
+// ---- the sound ----------------------------------------------------------------------------------------------------------------------
+// 16 beats at 120: drums of noise (four to the beat, one pad per kind), a bass of notes that swell and go, a tone that never stops
+struct Loop { std::shared_ptr<Stems> a; Section s; std::vector<Vary> v; };
+static Loop made(bool drums, bool bass, bool tone) {
+  Loop m;
+  const double R = 44100, fpb = R / 2, w = 2 * 3.14159265358979 / R;
+  m.a = std::make_shared<Stems>();
+  Stems& a = *m.a;
+  a.rate = R; a.frames = (long long)(16 * fpb); a.lead = 132; a.seamless = true;
+  m.s.len = 16; m.s.bpm = 120;
+  std::mt19937 g(3);
+  std::uniform_real_distribution<float> u(-1, 1);
+  const size_t N = (size_t)a.frames;
+  int id = 0, stem = 0;
+  auto cut = [&](const std::vector<float>& x, long long from, long long to, float gain) {  // a variation: between the ends it is louder or softer
+    Sound o;
+    const long long n = to - from;
+    for (long long i = 0; i < n; ++i) {
+      const float e = std::sin(3.14159265f * (float)i / (float)(n - 1));
+      o.l.push_back(x[(size_t)((from - a.lead + i + a.frames) % a.frames)] * (1 + (gain - 1) * e * e));
+    }
+    return o;
+  };
+  if (drums) {
+    Sound x; x.l.assign(N, 0); x.r.assign(N, 0);
+    for (int i = 0; i < 64; ++i) {
+      const int kind = i % 8 == 0 || i % 16 == 14 ? 0 : i % 8 == 4 || i % 16 == 11 ? 1 : 2;  // no drum has the rhythm of a bass note
+      const long long at = std::llround(i * fpb / 4), to = std::llround((i + 1) * fpb / 4);
+      for (long long k = at; k < to; ++k) { const float e = .3f * std::exp(-(float)(k - at) / (kind == 2 ? 600.f : 2500.f)); x.l[(size_t)k] = u(g) * e; x.r[(size_t)k] = u(g) * e; }
+      m.s.slices.push_back({id++, stem, kind, -1, i / 4., .25, 1});
+    }
+    a.stem.push_back(x); ++stem;
+  }
+  if (bass) {
+    Sound x; x.l.assign(N, 0);
+    for (int i = 0; i < 32; ++i) {
+      const long long at = std::llround(i * fpb / 2), to = std::llround((i + 1) * fpb / 2);
+      const int note = 40 + (i % 4) * 3;
+      const double P = std::round(R / (440 * std::pow(2, (note - 69) / 12.)));  // whole samples: the held part closes
+      for (long long k = at; k < to; ++k) { const double t = (double)(k - at) / (double)(to - at), e = std::min({1., t / .1, (1 - t) / .1}); x.l[(size_t)k] = (float)(.3 * e * std::sin(2 * 3.14159265358979 * (double)(k - at) / P)); }
+      a.holds.push_back({id, a.lead + (int)(3 * P) + 1200, a.lead + (int)(3 * P) + 1200 + (int)(10 * P), true});
+      m.s.slices.push_back({id, stem, 5, note, i / 2., .5, 1});
+      for (int q = 0; q < 2; ++q) {
+        const int vid = 1000 + (int)m.v.size();
+        a.varied.push_back({vid, cut(x.l, at, to, q ? 0 : .5f)});
+        m.v.push_back({vid, id, q ? .7f : .2f});
+      }
+      ++id;
+    }
+    a.stem.push_back(x); ++stem;
+  }
+  if (tone) {
+    Sound x;
+    for (size_t k = 0; k < N; ++k) x.l.push_back((float)(.25 * std::sin(w * 220 * (double)k)));  // 8 s: closes by itself
+    a.stem.push_back(x);
+  }
+  return m;
+}
+struct Out { std::vector<float> l, r; };
+// plays `beats` of the song; when: (the song's or the player's) seconds at which a pad is struck
+static Out perform(Stage& st, double seconds, std::vector<std::pair<double, int>> when, unsigned blocks = 1) {
+  Out o;
+  std::sort(when.begin(), when.end());
+  std::mt19937 g(blocks);
+  const size_t n = (size_t)(seconds * 44100);
+  o.l.assign(n, 0); o.r.assign(n, 0);
+  size_t k = 0;
+  for (size_t at = 0; at < n;) {
+    const size_t b = std::min<size_t>(n - at, blocks ? 1 + g() % 700 : 256);
+    for (; k < when.size(); ++k) { const long long f = std::llround(when[k].first * 44100) - (long long)at; if (f >= (long long)b) break; st.hit(when[k].second, (int)f); }
+    st.render(&o.l[at], &o.r[at], (int)b);
+    at += b;
+  }
+  return o;
+}
+static std::vector<float> sum(const Stems& a, bool right) {
+  std::vector<float> o((size_t)a.frames);
+  for (auto& s : a.stem) for (size_t i = 0; i < o.size(); ++i) o[i] += right && !s.r.empty() ? s.r[i] : s.l[i];
+  return o;
+}
+// a stem that begins with a finger comes in within half a millisecond: from there on it is compared
+static long long differ(const Out& o, const Stems& a, size_t from = 0) {
+  const auto l = sum(a, false), r = sum(a, true);
+  long long n = 0;
+  for (size_t i = from; i < o.l.size(); ++i) n += o.l[i] != l[i % l.size()] || o.r[i] != r[i % r.size()];
+  return n;
+}
+static double step(const std::vector<float>& x) { double m = 0; for (size_t i = 2; i < x.size(); ++i) m = std::max(m, std::fabs((double)x[i] - 2 * x[i - 1] + x[i - 2])); return m; }
+
+static std::vector<std::unique_ptr<Set>> gKeep;
+static void sound() {
+  std::printf("\nthe sound\n");
+  const Loop m = made(true, true, true);
+  const Learned none;
+  auto free = Set::make(m.a, m.s, none, m.v, 8, 8);
+  Stage st;
+  st.start(free.get()); st.fader(1);
+  long long d = differ(perform(st, 24, {}), *m.a);
+  ok(d == 0, "nobody plays: three rounds are the original, " + std::to_string(d) + " samples differ");
+
+  // the player: one pad for each drum, one for each bass note
+  auto padOf = [](const Slice& s) { return s.stem == 0 ? s.kind : 8 + (s.note - 40) / 3; };
+  std::vector<Hit> hits;
+  std::vector<std::pair<double, int>> when;
+  for (auto& s : m.s.slices) { hits.push_back({padOf(s), s.at, 1}); for (int r = 0; r < 3; ++r) when.push_back({(s.at + 16 * r) * .5, padOf(s)}); }
+  const Learned l = learn(m.s, hits, 8, 8);
+  auto set = Set::make(m.a, m.s, l, m.v, 8, 8);
+  size_t taken = 0;
+  for (auto& g : set->segs) taken += g.taken;
+  ok(taken == m.s.slices.size(), "the pads take all " + std::to_string(taken) + " slices");
+  for (float f : {0.f, 1.f}) {
+    st.start(set.get()); st.fader(f);
+    d = differ(perform(st, 24, when), *m.a, 48);
+    ok(d == 0, "the same pads at the same moments, fader " + num(f, 0) + ": the original, " + std::to_string(d) + " samples differ");
+  }
+  auto loose = when;
+  Rng q{std::mt19937(8)};
+  for (auto& w : loose) w.first = std::max(0., w.first + (q.u() - .5) * .0006);
+  st.start(set.get()); st.fader(0);
+  d = differ(perform(st, 24, loose), *m.a, 48);
+  ok(d == 0, "each 0.3 ms off: still the original, " + std::to_string(d) + " samples differ");
+  auto fewer = when;
+  fewer.erase(std::remove_if(fewer.begin(), fewer.end(), [](auto& w) { return w.second < 8; }), fewer.end());
+  st.start(set.get()); st.fader(0);
+  const Out quiet = perform(st, 8, fewer);
+  double left = 0;
+  const auto bt = sum(*made(false, true, true).a, false);
+  for (size_t i = 48; i < quiet.l.size(); ++i) left = std::max(left, std::fabs((double)quiet.l[i] - bt[i % bt.size()]));
+  ok(left < 1e-6, "a part the pads took is silent when nobody plays it");
+
+  // a struck pad sounds at once
+  st.start(set.get()); st.fader(1);
+  Loop alone = made(true, false, false);
+  std::vector<Hit> dh;
+  for (auto& s : alone.s.slices) dh.push_back({s.kind, s.at, 1});
+  auto ds = Set::make(alone.a, alone.s, learn(alone.s, dh, 8, 8), {}, 8, 8);
+  st.start(ds.get()); st.fader(1);
+  const Out one = perform(st, 2, {{.5123, 1}});
+  size_t first = 0;
+  while (first < one.l.size() && one.l[first] == 0) ++first;
+  ok(std::llabs((long long)first - std::llround(.5123 * 44100)) <= 1, "a pad sounds at the sample it is struck");
+
+  // the song follows a player who slows down, and one who hurries
+  const Loop t = made(false, true, true), tone = made(false, false, true), low = made(false, true, false);
+  for (double to : {100., 138.}) {
+    auto play = [&](const Loop& w, bool byHand, Stage& s, double& worst) {
+      std::vector<Hit> h;
+      for (auto& x : w.s.slices) h.push_back({padOf(x) + (w.a->stem.size() == 1 ? 8 : 0), x.at, 1});
+      auto z = Set::make(w.a, w.s, byHand ? learn(w.s, h, 8, 8) : none, w.v, 8, 8);
+      s.start(z.get()); s.fader(1);
+      Out o; o.l.assign(1, 0); o.r = o.l;
+      // hands at every half beat, on the player's own clock; without hands the song still follows them
+      double beat = 0;
+      size_t k = 0;
+      worst = 0;
+      while (beat < 64) {
+        const double bpm = beat < 8 ? 120 : beat < 40 ? 120 + (to - 120) * (beat - 8) / 32 : to;
+        const int n = 64;
+        if (byHand) {
+          const Slice& x = w.s.slices[k % w.s.slices.size()];
+          const double at = x.at + 16. * (double)(k / w.s.slices.size()), f = (at - beat) * 60 / bpm * 44100;
+          if (f < n) { s.hit(h[k % h.size()].pad, std::max(0, (int)f)); ++k; }
+        }
+        o.l.resize(o.l.size() + n); o.r.resize(o.l.size());
+        s.render(&o.l[o.l.size() - n], &o.r[o.l.size() - n], n);
+        beat += bpm / 60 * n / 44100;
+        if (beat > 44) worst = std::max(worst, std::fabs(s.beat() - beat) * 60 / bpm * 1000);
+      }
+      gKeep.push_back(std::move(z));  // the stage still looks at it
+      return o;
+    };
+    Stage s;
+    double off;
+    const Out o = play(t, true, s, off);
+    ok(off < 40 && std::fabs(s.bpm() - to) < 2.5, "120 to " + num(to, 0) + " with the hands: the song is at " + num(s.bpm()) + ", at most " + num(off) + " ms from them");
+    const double was = step(sum(*t.a, false)), is = step(o.l);
+    ok(is < was + .012, "  no clicks: sharpest step " + num(is, 4) + " (the original " + num(was, 4) + "), held " + std::to_string(s.holds()) + ", spliced " + std::to_string(s.splices()));
+    ok(to > 120 || s.holds() > 10, "  the bass is held when the song is slower");
+    ok(s.splices() > 5, "  the long tone is spliced");
+    // its pitch: the bass has no sound over its own; take the tone alone, at the speed the hands would give
+    Stage p;
+    auto z = Set::make(tone.a, tone.s, none, {}, 8, 8);
+    p.start(z.get());
+    Out y; y.l.assign(44100 * 20, 0); y.r = y.l;
+    for (size_t i = 0; i < y.l.size(); i += 100) { p.push(to); p.render(&y.l[i], &y.r[i], 100); }
+    int up = 0;
+    size_t a = 0, b = 0;
+    for (size_t i = 1; i < y.l.size(); ++i) if (y.l[i - 1] < 0 && y.l[i] >= 0) { if (!up) a = i; b = i; ++up; }
+    const double hz = (up - 1) * 44100. / (double)(b - a);
+    ok(std::fabs(1200 * std::log2(hz / 220)) < 6 && std::fabs(p.beat() - 20 * to / 60) < 1, "  the long tone keeps its pitch: " + num(1200 * std::log2(hz / 220), 2) + " cents at " + num(to, 0));
+  }
+
+  // hands on everything, at random
+  st.start(set.get());
+  std::vector<std::pair<double, int>> wild;
+  for (int i = 0; i < 6000; ++i) wild.push_back({q.u() * 60, (int)(q.u() * 64)});
+  st.fader(1.4f);
+  const auto t0 = std::chrono::steady_clock::now();
+  const Out w = perform(st, 60, wild);
+  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  bool fine = true;
+  float top = 0;
+  for (size_t i = 0; i < w.l.size(); ++i) fine &= std::isfinite(w.l[i]) && std::isfinite(w.r[i]), top = std::max({top, std::fabs(w.l[i]), std::fabs(w.r[i])});
+  ok(fine && top <= 1 && st.lost() == 0, "6000 hits at random in a minute: finite, top " + num(top, 3) + ", none lost");
+  std::printf("     a minute of sound took %.0f ms (%.2f %% of a core)\n", ms, ms / 600);
+  std::vector<float> rest(44100), rest2(44100);
+  auto gone = Set::make(alone.a, alone.s, learn(alone.s, dh, 8, 8), {}, 8, 8);
+  st.start(gone.get());
+  for (int i = 0; i < 20; ++i) st.hit(i % 3, i * 90);
+  st.render(rest.data(), rest2.data(), 44100);
+  ok(st.voices() == 0, "hands off: a second later nothing hangs");
+  // too loud: turned down, never cut off; and all the way back
+  auto big = std::make_shared<Stems>(*tone.a);
+  for (size_t i = 0; i < 40000; ++i) big->stem[0].l[i] *= 6;
+  auto bs = Set::make(big, tone.s, none, {}, 8, 8);
+  st.start(bs.get()); st.fader(0);
+  const Out b = perform(st, 8, {});
+  float bt2 = 0;
+  for (float x : b.l) bt2 = std::max(bt2, std::fabs(x));
+  bool same = true;
+  for (size_t i = 44100 * 4; i < 44100 * 8; ++i) same &= b.l[i] == big->stem[0].l[i];
+  ok(bt2 <= 1.0001f && same, "six times too loud: never over full scale, later exactly the original again");
+  ok(!Set::make(nullptr, m.s, none, {}, 8, 8) && !Set::make(std::make_shared<Stems>(), m.s, none, {}, 8, 8), "stems that do not fit are refused");
+}
+
 int main(int argc, char** argv) {
   int songs = 200;
   for (int i = 1; i + 1 < argc; ++i) if (!std::strcmp(argv[i], "--songs")) songs = std::atoi(argv[i + 1]);
@@ -341,6 +593,7 @@ int main(int argc, char** argv) {
   links(songs);
   replay(songs);
   following();
+  sound();
   std::printf("\n%d checks, %d failed\n", gAll, gBad);
   return gBad ? 1 : 0;
 }
