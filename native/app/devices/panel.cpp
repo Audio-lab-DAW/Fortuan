@@ -17,6 +17,7 @@
 #include "devices/plug_face.h"
 #include "devices/dev_mods.h"
 #include "devices/duck.h"
+#include "devices/easy_view.h"
 #include "devices/echo_cells.h"
 #include "devices/echo_song.h"
 #include "devices/family.h"
@@ -2066,6 +2067,12 @@ void DevicePanel::build() {
     b->shrink(0);
     b->tip = "Sidechain window: every setting with a live picture. It stays while you work on other tracks";
   }
+  const bool twoFaces = !fBig && fS.pad < 0 && !easyDials(fD).empty();
+  if (twoFaces) {
+    auto* b = fTabsBar->add<Button>("Easy", [this] { showEasy(true); });
+    b->tip = "Easy: only its main dials, large, and the presets";
+    YGNodeStyleSetMargin(b->node(), YGEdgeRight, 6);  // another face, not a tab
+  }
   for (int i = 0; i < (int)fD.tabs.size() && fD.tabs.size() > 1; ++i) {
     auto* b = fTabsBar->add<Button>(fD.tabs[i].name, [this, i] { selectTab(i); });
     b->tip = fD.tabs[i].tip;
@@ -2218,6 +2225,7 @@ void DevicePanel::build() {
       w->tip = "Open this EQ in its own large window. It stays while you work on other tracks";
     }
   }
+  if (twoFaces) buildEasy();
   selectTab(0);
   sync();
   int bits = fHost && fHost->shownView && !fS.id.empty() ? fHost->shownView(fS.id) : -1;
@@ -2225,7 +2233,9 @@ void DevicePanel::build() {
   if (bits > 0) {  // (0 = never folded)
     fShowVis = bits & 1;
     fShowPar = bits & 2;
-    if (bits >> 2) fBefore = bits >> 2;
+    if (bits >> 2 & 3) fBefore = bits >> 2 & 3;
+    fEasyOn = fEasy && (bits & kEasyBit);
+    if (fEasyOn) syncEasy();
     if (folded() && fHost && fHost->floating && fHost->floating(fS.id)) { fShowVis = fBefore & 1; fShowPar = fBefore & 2; }  // a window of its own opens open
   }
   applyShown();
@@ -2942,7 +2952,7 @@ void DevicePanel::showParams(bool on) { show(fShowVis, on); }
 
 void DevicePanel::keepShown() {
   if (fS.id.empty()) return;
-  const int bits = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0) | fBefore << 2;
+  const int bits = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0) | fBefore << 2 | (fEasyOn ? kEasyBit : 0);
   shownMemo()[fS.id] = bits;
   if (fHost && fHost->setShownView) fHost->setShownView(fS.id, bits);
 }
@@ -3077,15 +3087,18 @@ void DevicePanel::setBeat(double beat) {
 }
 
 void DevicePanel::applyShown() {
-  fPic->setHidden(!fShowVis || fRcOpen);
+  const bool easy = fEasyOn && fShowPar;  // it stands for both halves
+  if (fEasy) fEasy->setHidden(!easy);
+  fPic->setHidden(!fShowVis || fRcOpen || easy);
   if (fRc) {
-    fRc->setHidden(!fShowVis || !fRcOpen);
+    fRc->setHidden(!fShowVis || !fRcOpen || easy);
     fRcBtn->on = fRcOpen;
     fRcBtn->tip = std::string(fRcOpen ? "Hide" : "Show") + " Remote Controls (8 dials you map to any dial of this device)";
     fRcBtn->invalidate();
     if (fRcMap >= 0 && fRc->hidden()) mapRemote(-1);
   }
-  fSide->setHidden(!fShowPar);
+  fSide->setHidden(!fShowPar || easy);
+  if (!fBig) fTwin->setHidden(easy);
   const bool ctl = fShowVis && !fShowPar && !fRcOpen;
   fCtl->setHidden(!ctl);
   if (ctl) {
@@ -3244,6 +3257,7 @@ void DevicePanel::sync() {
   if (fD.type == "ech") syncEcho();
   if (fPresetLabel) fPresetLabel->setText(presetText());
   syncRemotes();
+  syncEasy();
   if (fCompare) fCompare->setOn(!fS.on);
   fPower->on = fS.on;
   fPower->invalidate();
@@ -3333,6 +3347,7 @@ void DevicePanel::emit(const std::string& k) {
   volShaped(k);
   tilesPicked(k);
   syncRemotes();
+  syncEasy();
   if (fHost && fHost->changed) fHost->changed(fS, k);
 }
 
@@ -3474,6 +3489,13 @@ void DevicePanel::setFolded(bool f) {
 void DevicePanel::updateLooks(bool moving) {
   fModsMove = false;
   if (!fHost || !fHost->look || (moving && fFolded)) return;
+  if (fEasyOn)
+    for (auto& [k, d] : fEasyDials)
+      if (!moving || d->look().lane || d->look().mod) {
+        ++looksAsked;
+        d->setLook(fHost->look(fS.id, k));
+        fModsMove = fModsMove || (d->look().mod && (d->look().live || d->look().shown));
+      }
   if (fRcOpen && fShowVis) {
     const auto pages = remotes();
     for (int i = 0; i < 8; ++i)
@@ -3562,6 +3584,7 @@ void DevicePanel::eachDial(const std::function<void(const std::string&, const Vi
     for (const View* v = s; v && v != this; v = v->parent()) shown = shown && !v->hidden();
     if (shown) f(k, s);
   }
+  if (fEasyOn && fShowPar) { for (auto& [k, d] : fEasyDials) f(k, d); return; }
   if (!fRcOpen || !fShowVis) return;
   const auto pages = remotes();
   for (int i = 0; i < 8; ++i) if (fRcDials[i]) f(pages[fRcPage].s[i], fRcDials[i]);

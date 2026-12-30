@@ -1,0 +1,14 @@
+// Fortuan Native: Easy, the second face of a big device (Ilja, 29 and 30 Dec 2026): three or four large dials and the presets in place
+// of the picture, the tabs and all the rest. Every dial is one of the device's own, so its lane, modulators, presets and undo stay as they
+// are; nothing in the sound changes. The picture is away, so it costs nothing while it shows.
+#pragma once
+#include <string>
+#include <vector>
+
+#include "devices/catalog.h"
+
+namespace fn::dev {
+// its large dials, the one that changes the sound the most first; none: a small device, one face is enough
+const std::vector<std::string>& easyDials(const DeviceDef& d);
+constexpr int kEasyBit = 16;  // in the shown bits a device keeps (DeviceHost::shownView): 1 picture, 2 parameters, 4 and 8 before it was folded
+}  // namespace fn::dev
