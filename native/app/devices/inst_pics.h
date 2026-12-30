@@ -88,6 +88,7 @@ struct InstPic {
   bool (*press)(const DeviceDef&, const DeviceState&, SkSize, SkPoint, PicHandle& held) = nullptr;  // a press beside the grab points that takes hold of something
   bool (*tap)(const DeviceDef&, DeviceState&, SkSize, SkPoint, std::vector<std::string>& keys) = nullptr;  // a click beside the grab points; true: it changed something. The key "menu:k" opens choice k's list there
   bool (*paper)(SkSize, SkPoint) = nullptr;  // a press there beside the grab points paints (sheetStroke)
+  bool pressFirst = false;  // with jump: what press() takes hold of goes before the nearest grab point
   bool tapFirst = false;  // with jump: a press beside the grab points is that click where there is something to click, and takes the nearest one along elsewhere
   const char* (*turns)(const DeviceState&, SkSize, SkPoint) = nullptr;  // a drag there turns the picture (the pointer is an open hand): what to say about it; null: it does not
   const char* (*says)(const DeviceState&, SkSize, SkPoint) = nullptr;    // what a click there does, as a tooltip; null: nothing
