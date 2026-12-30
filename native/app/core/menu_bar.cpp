@@ -214,7 +214,7 @@ const BarLine kBar[] = {
     item("Proxima Centauri", "inst.acen.add"),
     item("Quasar", "inst.quasar.add"),
     item("Resonant Matter", "inst.rmat.add"),
-    item("Starlings", "inst.starl.add"), item("Butterfly", "inst.bfly.add"), item("Vocal", "inst.thrt.add"), item("Canvas", "inst.canvs.add"), item("Carousel", "inst.carou.add"), item("Rosetta", "inst.meldo.add"), item("Electrum", "inst.etrum.add"),
+    item("Starlings", "inst.starl.add"), item("Butterfly", "inst.bfly.add"), item("Vocal", "inst.thrt.add"), item("Canvas", "inst.canvs.add"), item("Carousel", "inst.carou.add"), item("Rosetta", "inst.meldo.add"), item("Electrum", "inst.etrum.add"), item("Outboard", "inst.outbi.add"),
     item("Topograph", "inst.topo.add"),
     end(),
     item("Track Presets…", "track.presets"),
@@ -255,6 +255,7 @@ const BarLine kBar[] = {
     item("Colibri", "fx.colib.add"),
     item("Bad Signal", "fx.bsig.add"),
     item("Punch Card", "fx.pcard.add"),
+    item("Outboard", "fx.outbd.add"),
     item("Ceiba", "fx.ceiba.add"),  // creative devices, group Ringing and feedback
     item("Crystal Forest", "fx.obsid.add"),
     item("Serpent", "fx.serp.add"),

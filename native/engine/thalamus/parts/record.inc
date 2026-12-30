@@ -92,6 +92,7 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
     for (int c = 0; c < ch && c < 8; c++) for (int i = 0; i < frames; i++) { const float a = std::fabs(in[c][i]); if (a > pk) pk = a; }
     E.inPeak.store(pk, std::memory_order_relaxed);
     if (E.monWant.load(std::memory_order_relaxed)) {   // alengine 0.17: input monitoring
+        outb::hub().heard(E.monW.load(std::memory_order_relaxed), frames, nowNs, E.rate.load(std::memory_order_relaxed));
         const int C = std::min(ch, E.monCh.load(std::memory_order_relaxed)), M = Eng::MONS; const uint64_t w = E.monW.load(std::memory_order_relaxed), r = E.monR.load(std::memory_order_acquire);
         const double ir = E.input.rate, orr = E.rate.load(std::memory_order_relaxed); const bool net = NETIN.on(); const float* const* heard = in;
         const float* const* in = net ? NETIN.live() : heard;   // the network's sound for these tracks comes ahead of what is recorded
@@ -346,6 +347,27 @@ static std::string tripCmd(const Msg& m) {
         NPX.working = false;
     });
     return "\"ok\":true,\"seconds\":" + jnum(al::np::RoundTrip::SECONDS);
+}
+// {"cmd":"outboard","id":the device's name[,"synth":true: the instrument, id its track's]}: the way through the hardware of this Outboard, measured in the device itself with six chirps
+// (3 s). The answer comes when it is done: "ms", or "error" ("silent": nothing came back; "lost": something else did; "busy")
+static std::string outboardCmd(const Msg& m, const std::string& re) {
+    if (E.recArmed.load() || E.recRun.load() || E.bouncing.load() || NPX.working.load() || NPW.working.load() || NPK.working.load()) return "\"ok\":false,\"error\":\"busy\"";
+    if (!E.isOpen.load() || !E.inOn.load() || !outb::hub().ready.load()) return "\"ok\":false,\"error\":\"closed\"";
+    if (gTripThread.joinable()) gTripThread.join();
+    outb::Hub& H = outb::hub(); H.who = outb::numberOf(m.str("id")); NPX.cancel = false; NPX.working = true;
+    const double sr = E.rate.load(); const bool synth = m.flag("synth");   // synth: the instrument, measured with six notes
+    gTripThread = std::thread([&H, re, sr, synth] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));   // the input may have opened just now: its clock is compared first
+        if (synth) H.notes.arm(sr); else H.trip.arm(sr, sr, -1);
+        for (int k = 0; k < 600 && !(synth ? H.notes.finished.load() : H.trip.done()) && !NPX.cancel.load(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        H.trip.disarm(); H.notes.disarm(); H.who = 0;
+        if (!NPX.cancel.load()) {
+            const al::np::RoundTrip::Result r = synth ? H.notes.measure() : H.trip.measure();
+            say(re + "\"ok\":" + tf(r.ok) + ",\"ms\":" + jnum(std::round(r.ms * 1000) / 1000) + ",\"found\":" + std::to_string(r.found) + ",\"level\":" + jnum(r.level) + ",\"error\":" + jstr(r.ok ? "" : r.level < 1e-4 ? "silent" : "lost") + "}");
+        }
+        NPX.working = false;
+    });
+    return "";
 }
 // room correction (np_room.h says what the lines mean)
 static std::atomic<bool> gRoomQuit{false};
@@ -656,7 +678,7 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     JValue a; std::string err;
     const std::string ts = m.has("tracks") ? m.str("tracks") : "[]";
     if (!parseJson(ts, a, err) || a.t != JValue::Array) return "\"ok\":false,\"error\":\"tracks: a list of {id, ch, mode, armed}\"";
-    std::vector<Eng::MonSlot> sl;
+    std::vector<Eng::MonSlot> sl; const bool keep = m.flag("open", false);   // open: an Outboard takes from the input, whoever else listens
     for (auto& t : a.a) {
         Eng::MonSlot x; const std::string id = t["id"].str(), md = t["mode"].str("in");
         if (id.empty() || id.size() >= sizeof(x.id)) return "\"ok\":false,\"error\":\"a track without a usable id\"";
@@ -669,9 +691,9 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
         if (c0 < 0 || c1 < 0 || c0 > 63 || c1 > 63) return "\"ok\":false,\"error\":\"ch: input channels from 0\"";
         x.c0 = c0; x.c1 = c1; if (sl.size() < 64) sl.push_back(x);
     }
-    if (!sl.empty() && !E.inOn.load()) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    if ((!sl.empty() || keep) && !E.inOn.load()) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
     if (E.inOn.load()) for (auto& x : sl) if (x.c1 >= E.input.channels && x.c0 < E.input.channels) x.c1 = x.c0;   // a one-channel microphone: both sides
-    const bool rsOn = !sl.empty() && std::fabs(E.input.rate - E.rate.load()) > 0.5;   // task CXR (alengine 1.57): converted on the input's thread, no longer refused
+    const bool rsOn = (!sl.empty() || keep) && std::fabs(E.input.rate - E.rate.load()) > 0.5;   // task CXR (alengine 1.57): converted on the input's thread, no longer refused
     if (rsOn && !E.monWant.load()) gCxrReset.store(true);
     // the table the device's thread is not reading: wait (at most 400 ms, a big buffer is 186) until it has taken the last one
     const bool live = E.isOpen.load() && E.source.load() == 4;
@@ -679,11 +701,11 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     const uint32_t ng = E.monGen.load() + 1; const int b = (int)(ng & 1);
     for (size_t i = 0; i < sl.size(); i++) E.monCfg[b][i] = sl[i];
     E.monCnt[b] = (int)sl.size();
-    E.monWant = !sl.empty() && E.inOn.load();
+    E.monWant = (!sl.empty() || keep) && E.inOn.load();
     if (E.monWant.load()) lowTick(true);   // the small buffer first
     const DeviceInfo od = E.dev ? deviceInfo(E.dev) : DeviceInfo(); lowMargin(od.buffer);
     E.monGen.store(ng, std::memory_order_release); frzMonitored();
-    if (sl.empty()) inputIdle();
+    if (sl.empty() && !keep) inputIdle();
     const double rt = E.rate.load() > 0 ? E.rate.load() : 48000;
     const double in = inLate() * (rsOn && E.input.rate > 0 ? rt / E.input.rate : 1.0) + (rsOn ? CxrRs::HALF : 0) + E.monMargin.load();   // "inMs": from the microphone to the instrument
     const double lat = in + (double)(od.latency + od.safetyOffset + od.streamLatency + od.buffer);

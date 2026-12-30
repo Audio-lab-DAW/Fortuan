@@ -452,7 +452,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             else if (!b.inst && opt.lenient) { if (opt.skipped) opt.skipped->push_back("instrument " + preset + " (track " + b.id + ")"); }
             else if (!b.inst) { err = "no native instrument for the preset '" + preset + "' (track " + b.id + ")"; return false; }
             b.instByp = n["inst"]["byp"].t == JValue::Bool && n["inst"]["byp"].b;   // task NB, item 5
-            if (b.inst) { b.inst->prepare(g.sr); b.inst->setTempo(g.ctx.lineBpm()); b.inst->setJson(n["inst"]); b.inst->keyNotes(n["inst"]);
+            if (b.inst) { b.inst->prepare(g.sr); b.inst->setTempo(g.ctx.lineBpm()); if (b.inst->hardware()) b.inst->setText("_nbid", b.id); b.inst->setJson(n["inst"]); b.inst->keyNotes(n["inst"]);
             // the files an instrument plays; what was read stays in B, for the expression lanes. An instrument that holds others: each place its own
             struct InstBufs { SceneOpts::Buf S; std::vector<std::pair<size_t, SceneOpts::Buf>> Z, P; };
             InstBufs bufs[3];

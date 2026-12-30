@@ -333,7 +333,11 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
                 }
                 nullLoop(self->dev, mic.data(), mic.data(), n);
             } else
-            nullLoop(self->dev, L.data(), R.data(), n);   // task NB, recording: the loop-back input
+            {   // tests of the Outboard: AL_NULL_CABLE=<output, from 0> puts the cable on that output and the next instead of 1 and 2
+                const int cable = getenv("AL_NULL_CABLE") ? std::max(0, atoi(getenv("AL_NULL_CABLE"))) : 0;
+                if (cable > 0 && cable + 1 < all) nullLoop(self->dev, wide[(size_t)cable].data(), wide[(size_t)cable + 1].data(), n);
+                else nullLoop(self->dev, L.data(), R.data(), n);   // task NB, recording: the loop-back input
+            }
             if (r->recording && recAll) { r->rec.sr = (int)rate; r->rec.ch = all; for (uint32_t i = 0; i < n; i++) for (int c = 0; c < all; c++) r->rec.data.push_back(wide[(size_t)c][i]); }
             else if (r->recording) { r->rec.sr = (int)rate; for (uint32_t i = 0; i < n; i++) { r->rec.data.push_back(L[i]); r->rec.data.push_back(R[i]); } }
             static const double off2 = getenv("AL_NULL_PPM2") ? atof(getenv("AL_NULL_PPM2")) * 1e-6 : 0;   // tests: the second card's crystal is this much faster

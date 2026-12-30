@@ -107,6 +107,8 @@ struct DeviceHost {
   std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
   std::function<bool(const std::string& id)> fairHere;       // false: not here (the Master's effects have no fair compare); empty = everywhere
   std::function<void(const std::string& id, std::function<void(bool ok, double db)> done)> match;  // how much louder this effect makes the sound
+  std::function<std::vector<std::string>()> midiOuts;  // the MIDI outputs there are now
+  std::function<void(const std::string& id, std::function<void(bool ok, double ms, const std::string& why)> done)> hardware;  // Outboard: how long the way through its gear takes
   std::function<void(DevicePanel& p, SkRect corner)> openCorner;  // the card of the corner's numbers
   std::function<void(const std::string& id)> cornerSync;          // that device changed: the open card follows
   std::function<void(const std::string& id)> difference;     // hear only what this effect changes, or the song again (difference.cpp)
@@ -407,6 +409,8 @@ class DevicePanel : public ui::View {
   void openCorner();                                // the card of their right click
   void setCommon(const std::string& k, double v);   // Gain, Mix, the cuts, Works on: the app's own, so the preset keeps its name
   void cornerBack();                                // all of them as they were, one undo step
+  void measureWay();                                // Outboard: six chirps through the hardware set its Delay
+  void wayMeasured(bool ok, double ms, const std::string& why);
   void matchLevel();
   void matched(bool ok, double db, double was);     // it made the sound db louder with its Gain at `was`
   bool matching() const { return fMatching; }
@@ -516,8 +520,9 @@ class DevicePanel : public ui::View {
   // a choice whose list or whose words come from the song or from the other settings: a track, the notes of the Volume
   // Shaper's track, the bands it has. Its words now ("" = the plain ones), and whether its list is one of these
   std::string choiceSays(const ChoiceDef* ch) const;
-  bool ownList(const std::string& k) const { return trackChoice(k) || soundsChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
+  bool ownList(const std::string& k) const { return trackChoice(k) || soundsChoice(k) || portChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
   // Talavera's My sounds: any number of the song's sounds, their ids with commas between
+  bool portChoice(const std::string& k) const { return fD.type == "outbi" && k == "port"; }  // Outboard, the instrument: a MIDI output by its name
   bool soundsChoice(const std::string& k) const { return fD.type == "tala" && !fD.inst && k == "own"; }
   void soundsMenu(const ChoiceDef* ch, SkPoint at);
   void tilesPicked(const std::string& key);            // Talavera: Another track asks for the track, My sounds for the sounds
@@ -618,7 +623,7 @@ class DevicePanel : public ui::View {
   void eqGraphMenu(SkPoint at, double hz, double db);
   void eqDisplayMenu();
   std::vector<ui::MenuItem> eqDisplayItems();
-  ui::Button* fEqDisplay = nullptr;
+  ui::Button *fEqDisplay = nullptr, *fMeasure = nullptr;
   IconButton* fEqOn = nullptr;
   void wake(double now) override;
   bool fEqDirty = false;

@@ -227,6 +227,10 @@ emblem("etrum", "Electrum", "#b08a24", "#dfe6ee", glow(.4),   # two coins, one g
        ("F", circ(26, 20, 13)),
        ("Fa@.9", circ(43, 20, 13)),
        ("S1.6@.6", circ(26, 20, 9.4)), ("S1.6@.6", circ(43, 20, 9.4)))
+emblem("outbi", "Outboard", "#7d6238", "#ffdf9e", glow(.4),   # a small synth, and the cable that comes back from it
+       ("F", rrect(12, 20, 44, 16, 3)),
+       ("Fa", rrect(16, 28, 5, 6, 1) + rrect(23, 28, 5, 6, 1) + rrect(30, 28, 5, 6, 1) + rrect(37, 28, 5, 6, 1) + rrect(44, 28, 5, 6, 1)),
+       ("S2.6", "M20 20V13C20 4 48 4 48 13V20"))
 # the path of the weather model itself (Lorenz), and the point that flies along it
 def lorenz():
     x, y, z, out = 1., 1., 20., []

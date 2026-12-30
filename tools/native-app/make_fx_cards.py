@@ -505,6 +505,8 @@ def _pcard():   # a card with a cut corner, its holes
             out.append(R(x, y, 3.4, 6.2, INK, 1) if (k, r) in holes else R(x + .9, y + 2, 1.6, 2.2, INK, .3))
     return out
 P["pcard"] = _pcard()
+P["outbd"] = [S("M6 30H26M78 30H98", 2.2, C), F("M22 25L30 30L22 35Z", C), F("M92 25L100 30L92 35Z", C), S("M34 14h40v32h-40z", 1.8, INK),
+              S("M43 26m-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M61 26m-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0", 1.6, INK), S("M43 26L40 22M61 26L64 22", 1.6, C), S("M42 39H66", 1.6, GHOST)]
 # ---- G3 spectrum (25 Dec 2026)
 def _tala():
     """the sound going in as a grey outline, laid again out of tiles"""
@@ -667,6 +669,7 @@ L = {
     "snps": [ls("M5 6l7 6-7 6M19 6l-7 6 7 6", 1.4, 0, .6), ld(5, 6, 2.6), ld(5, 18, 2.6), ld(12, 12, 2.9, 1), ld(19, 6, 2.6), ld(19, 18, 2.6)],
     # creative devices, group Time
     "abac": [ls("M6 3v18M12 3v18M18 3v18", 1.6, 0, .6), ld(6, 17, 2.9), ld(12, 11.5, 2.9), ld(18, 6, 2.9, 1)],
+    "outbd": [ls("M7 6h10v12H7z", 1.8), ls("M1 12h4M19 12h4", 2.2, 1), ld(12, 12, 2.4, 1)],
     "pcard": [ls("M8 5h12v14H4V9z", 1.6), lf("M8 9h1.8v3.4H8zM11.5 13h1.8v3.4h-1.8zM15 9h1.8v3.4H15z", 1)],
     "bsig": [ls("M4 5h16v12h-16z", 1.6), lf("M6 7h3v5h-3zM11 7h3v3h-3zM15 11h3v4h-3z", 1), ls("M8 20h8", 1.6, 0, .6)],
     "colib": [lf("M3 13q5-5 11-1l8 5-9-2q-5 4-9-1l-3 4z"), lf("M10 11L5 3l9 7z", 1)],

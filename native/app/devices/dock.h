@@ -281,6 +281,8 @@ class DevicesDock : public ui::View {
   const decltype(DeviceHost::noteTracks)& noteTracks() const { return fHost.noteTracks; }
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
+  std::function<std::vector<std::string>()> midiOuts;
+  std::function<void(const std::string& name, bool synth, std::function<void(bool ok, double ms, const std::string& why)> done)> hardware;  // Outboard's Measure (files/outboard.cpp)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
   std::function<void(std::function<void(const std::string& sheet)>)> loadPicture;  // Canvas: a photo from a file, as its sheet
   std::function<void(const std::string& path, std::function<void(const std::string&)> done)> soundFile;  // a sound file into the song: its id

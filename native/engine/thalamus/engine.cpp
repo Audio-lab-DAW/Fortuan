@@ -624,6 +624,7 @@
 #include "thalamus.h"
 #include "../mix/scene_load.h"   // task NB: the engine plays the project (the bridge)
 #include "../mix/meters.h"       // task NB, meters from the engine
+#include "../core/dev_outboard.h"   // hardware on other outputs and inputs
 #include "../core/dev_tap.h"     // task NB FX run 47, the analysis devices
 #include "../core/eqs_spec.h"    // task EQS S1: the Pro EQ's live spectrum
 #include "../core/np_sg_out.h"   // task NP 21: the read-outs of user and script devices
@@ -663,7 +664,11 @@ static al::np::RoomSweep NPW;
 static std::thread gRoomThread;
 #include "../mix/np_cards.h"   // several sound cards in step
 static al::np::Cards NPK;
-static const float* leaderChannel(void*, int ch, int chans, int n) { return NPK.channel(ch, chans, n); }   // speakers: each output of the open device
+namespace outb = al::outb;
+static const float* leaderChannel(void*, int ch, int chans, int n) {   // speakers: each output of the open device; the pairs that Outboards send to are theirs
+    if (const float* x = outb::hub().channel(ch, chans, n, al::outFirst(chans))) return x;
+    return NPK.channel(ch, chans, n);
+}
 #include "../mix/np_buses.h"   // a track or group to speakers of its own
 static al::np::Buses NPB;
 static al::np::Buses LKB{true};                // copies of tracks for the network (mix/np_link_audio.h)
@@ -986,6 +991,12 @@ double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks) {
 void syncOut(bool on, bool clock, bool mtc, double fps) {
     NPS.clock = clock; NPS.mtc = mtc; NPS.fps = fps == 24 || fps == 25 || fps == 30 || std::fabs(fps - 29.97) < 0.01 ? fps : 25;
     NPS.gen++; NPS.on = on;
+}
+size_t hardwareDrain(std::vector<HardwareNote>& out) {
+    static std::vector<outb::Hub::Note> v; v.clear(); outb::Hub& H = outb::hub();   // one thread of the app asks
+    if (!H.take(v)) return 0;
+    for (const auto& n : v) { HardwareNote x; x.ns = n.ns; x.port = H.portName(n.port); std::copy(n.b, n.b + 3, x.b); out.push_back(std::move(x)); }
+    return v.size();
 }
 size_t syncDrain(std::vector<SyncEvent>& out) {
     size_t n = 0;

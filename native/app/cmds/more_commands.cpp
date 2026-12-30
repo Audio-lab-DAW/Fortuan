@@ -235,7 +235,7 @@ const std::vector<std::string>& moreCommandIds() {
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "inst.starl.add", "inst.bfly.add", "inst.thrt.add", "fx.thrt.add", "inst.canvs.add",  // group G5
-    "inst.carou.add", "inst.meldo.add", "inst.etrum.add",
+    "inst.carou.add", "inst.meldo.add", "inst.etrum.add", "inst.outbi.add",
     "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
     "view.devices", "view.foldDevice", "view.foldDevices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
@@ -701,6 +701,8 @@ void installMoreCommands(AppCore& app) {
   };
   C("fx.thrt.add", "Add Talk Box to selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
   C("fx.blackHole.add", "Add Black Hole to selected track", "Insert", "black hole reverb", fxAdd("bhole"));
+  C("inst.outbi.add", "Add an Outboard track (plays a hardware synth over MIDI)", "Insert", "outboard hardware external synth midi out", instAdd("outbi"));
+  C("fx.outbd.add", "Add Outboard to selected track", "Insert", "outboard hardware external send return insert synth outputs inputs", fxAdd("outbd"));
   C("fx.fila.add", "Add Filament to selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to selected track", "Insert", "lattice", fxAdd("latt"));
   C("fx.prism.add", "Add Prism to selected track", "Insert", "prism", fxAdd("prism"));

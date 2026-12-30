@@ -312,6 +312,10 @@ const Line kLines[] = {
      "Level: gain! + pan* width* | Tone: tone* | Sides: c:bmf / c:mono / c:phl / c:phr"},
     {"ftrot", false,
      "Phase: deg! + hz="},
+    {"outbi", true,
+     "Way: c:port ch / c:in / delay! | ~Output: ret*"},
+    {"outbd", false,
+     "Way: c:out c:in / delay! | ~Output: mix*"},
     {"sdly", false,
      "Delay: c:u / ms!"},
     // ---- clouds and resonators

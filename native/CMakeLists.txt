@@ -272,6 +272,10 @@ add_executable(alfollowcheck tests/follow_check.cpp)   # several sound cards in 
 add_executable(alcrkcheck tests/crk_check.cpp)
 target_link_libraries(alcrkcheck PRIVATE al_jsmath al_fdlibm)
 # task NB FX run 43: Saturate and the Drive (dev_sat.h)
+add_executable(aloutboardcheck tests/outboard_hub_check.cpp $<TARGET_OBJECTS:al_instruments>)   # Outboard: its clocks, its measuring, the synth's notes
+target_include_directories(aloutboardcheck PRIVATE third_party/llvm-libc third_party/llvm-libc/include)
+target_compile_definitions(aloutboardcheck PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
+target_link_libraries(aloutboardcheck PRIVATE al_jsmath al_fdlibm)
 add_executable(alsatcheck tests/sat_check.cpp)
 target_link_libraries(alsatcheck PRIVATE al_jsmath al_fdlibm)
 # task NB FX run 44: the Convolution reverb (dev_conv.h)
