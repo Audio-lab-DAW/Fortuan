@@ -17,7 +17,7 @@ class ArrangeScreen;
 // Settings > Arrange > Live
 struct LiveLook {
   std::string edge = "runs";  // runs, line, corners, top, none
-  bool thick = false, big = true, back = true;
+  bool thick = false, big = true, back = true, beat = true;
   bool operator==(const LiveLook&) const = default;
 };
 
@@ -36,12 +36,17 @@ class LivePlate : public View {
   SkRect plate() const;                    // where it stands, in this view
   float light() const { return fLight; }   // 1 = fully lit
   bool lit() const { return fPlays; }      // false = the song stands: only its outline
+  // the beat lamps beside it, one a beat of the bar (Ilja's pick, 30 Dec 2026)
+  SkRect lamp(int i) const;                // in this view
+  int lamps() const;                       // how many show; 0 = switched off, or no room
+  int beatLit() const { return fBeat; }    // the lit one, -1 = none
 
  private:
   ArrangeScreen* fS;
   Glide fDrop;
   float fLight = 1;
   bool fPlays = false;
+  int fBeat = -1, fBeats = 4;
 };
 
 // Over the whole window, and it takes no press. Its line is four thin overlays, one a side: nothing under it is painted again

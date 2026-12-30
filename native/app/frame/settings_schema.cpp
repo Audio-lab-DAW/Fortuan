@@ -327,6 +327,7 @@ std::vector<SettingTab> build() {
     H("How Live shows"),
     C("live.edge", "Window edge", "runs", {"runs|Runs with part", "line|Thin line", "corners|Corners", "top|Line on top", "none|None"}, "A red line round the window while Live is on. Runs with part: once round for each part", "live sign indicator red border frame"),
     T("live.edgeThick", "Thick edge", false, "", "live sign border wide tick"),
+    T("live.beat", "Beat lamps", true, "A lamp for each beat, beside Live sign", "live beat count metronome lights visual"),
     T("live.black", "Black", true, "Everything goes black while Live is on. Your theme comes back afterwards", "live dark stage theme look"),
     T("live.bigParts", "Larger parts", true, "Parts over tracks are larger", "live big buttons size"),
     T("live.stepBack", "Building tools step back", true, "Editing buttons are fainter while Live is on. They come back under the pointer", "live dim quiet tools"),

@@ -352,6 +352,21 @@ int main(int argc, char** argv) {
     a.settle(1);
     check(Q->lit() && E->around() > at, "playing: the sign is lit, the edge runs with the part");
     check(A->liveSays().find("Verse, ") == 0 && A->liveSays().find(" left") != std::string::npos, "it says what plays: " + A->liveSays());
+    int lamp = Q->beatLit(), turns = 0;
+    bool order = Q->lamps() == 4 && lamp >= 0;
+    for (int i = 0; i < 130; ++i) {
+      a.settle(1 / 60.0);
+      if (Q->beatLit() == lamp) continue;
+      order = order && Q->beatLit() == (lamp + 1) % 4;
+      lamp = Q->beatLit();
+      ++turns;
+    }
+    check(order && turns >= 3, "four lamps beside the sign take turns on the beat");
+    P.set("live.beat", frame::Json(false));
+    a.settle(0.1);
+    check(Q->lamps() == 0, "Beat lamps off: they are gone");
+    P.set("live.beat", frame::Json(true));
+    a.settle(0.1);
     a.ev(PointerEvent::Move, {700, 600});
     a.png("signs-playing.png");
     L.setWhen("end");

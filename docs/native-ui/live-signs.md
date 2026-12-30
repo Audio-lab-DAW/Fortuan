@@ -7,6 +7,8 @@ The mode is called Live, its colour is the theme's red. Code: `arrange/live_sign
 
 - **The sign** (`LivePlate`): a red plate "Live" in the middle of the top row, where the hints stand otherwise. Only its outline while the song
   stands. It is still while a part plays, and blinks on the beat while another part waits. Click = Live's menu.
+- **The beat lamps** (Ilja's pick, 30 Dec 2026, `live.beat`): a lamp for each beat of the bar, right of the sign. The one of the beat that plays is
+  lit, the others are dim. As many as the bar has beats; none while there is no room in the row. All dim while the song stands.
 - **The window's edge** (`LiveSigns`): a red line along the inside of the window, over the Mixer too. As standard it runs with the part: once round
   the window, clockwise from the top left corner, from the part's start to its end, over a faint line all the way round.
 - **The titles** of the Mixer and of the Notes window: a red dot, "Live" and `ArrangeScreen::liveSays()`: "Verse, 3 bars left", "Drop in 2"
@@ -25,6 +27,7 @@ The Touch Bar (countdown, Live in place of esc) is in `touchbar/`.
 |---|---|---|
 | `live.edge` | `runs` | `runs`, `line`, `corners`, `top`, `none` |
 | `live.edgeThick` | off | 7 points in place of 3, for every edge |
+| `live.beat` | on | the beat lamps |
 | `live.black` | on | |
 | `live.bigParts` | on | |
 | `live.stepBack` | on | |
@@ -34,7 +37,7 @@ The same ones are in the menu of the Live button (`liveItems()`).
 ## What it costs
 
 At rest nothing. The edge is an overlay of four strips of 10 points, one a side, so nothing under it is painted again and no layer of the window's size
-is ever needed; it moves with the meters, 30 times a second at most. The sign is painted again only while a part waits. Switching on
+is ever needed; it moves with the meters, 30 times a second at most. The sign is painted again only while a part waits, and two lamps once a beat. Switching on
 changes the theme once.
 
 Test: `fortuan_native_live_screen_test --out DIR` (pictures `signs-*.png`).

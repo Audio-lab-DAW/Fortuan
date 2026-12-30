@@ -196,7 +196,7 @@ std::vector<MenuItem> ArrangeScreen::liveItems() {
       e.kids.push_back(choice(label, fLiveLook.edge == id, [this, w = std::string(id)] { if (onPref) onPref("live.edge", w); }));
     v.push_back(std::move(e));
     v.push_back(headRow("Look while Live is on"));
-    for (auto& [id, label] : {std::pair<const char*, const char*>{"live.edgeThick", "Thick edge"}, {"live.black", "Black"}, {"live.bigParts", "Larger parts"}, {"live.stepBack", "Building tools step back"}}) {
+    for (auto& [id, label] : {std::pair<const char*, const char*>{"live.edgeThick", "Thick edge"}, {"live.beat", "Beat lamps"}, {"live.black", "Black"}, {"live.bigParts", "Larger parts"}, {"live.stepBack", "Building tools step back"}}) {
       MenuItem k = prefItem(id, label);
       k.onOff = k.keep = true;
       v.push_back(std::move(k));

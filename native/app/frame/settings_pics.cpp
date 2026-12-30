@@ -646,6 +646,7 @@ const std::map<std::string, Entry>& table() {
       {"live.edge=top", {"Line on top", [](const P& p) { liveEdge(p, 3, 1.6f); }}},
       {"live.edge=none", {"None", [](const P& p) { liveEdge(p, 4, 1.6f); }}},
       {"live.edgeThick", {"Thick edge", [](const P& p) { liveEdge(p, 0, 3.4f); }}},
+      {"live.beat", {"Beat lamps", [](const P& p) { for (int i = 0; i < 4; ++i) p.box(-19 + i * 10, -5, 8, 10, i == 1 ? p.hi : p.lo, 1); }}},
       {"live.black", {"Black", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-13, -6, 12, 5, p.trk, 1); p.box(1, 1, 12, 5, p.org, 1); }}},
       {"live.bigParts", {"Larger parts", [](const P& p) { p.box(-19, -8, 11, 16, p.lo); p.box(-6, -8, 12, 16, p.org); p.box(8, -8, 11, 16, p.lo); }}},
       {"live.stepBack", {"Tools step back", [](const P& p) { for (int i = 0; i < 4; ++i) p.box(-18 + i * 9.5f, -11, 7.5f, 5, p.dim(p.lo, 0.35f)); p.box(-18, -2, 20, 5, p.trk); p.box(-6, 6, 24, 5, p.org); }}},

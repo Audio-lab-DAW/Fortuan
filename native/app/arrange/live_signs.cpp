@@ -1,9 +1,11 @@
 // See live_signs.h. Cost (docs/perf/cpu-rules.md): nothing while the song stands. While it plays the line moves with the meters,
-// 30 times a second at most, as an overlay of four thin strips; the plate is painted again only while a part waits.
+// 30 times a second at most, as an overlay of four thin strips; the plate is painted again only while a part waits, and of the
+// beat lamps two are painted again, once a beat.
 #include "arrange/live_signs.h"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
@@ -22,7 +24,7 @@ namespace fn::ui {
 namespace {
 
 constexpr double kDropT = 0.45, kEdgeT = 0.65, kWordT = 1.1;
-constexpr float kStrip = 10, kThin = 3, kThick = 7, kPlateW = 52, kPlateH = 18;
+constexpr float kStrip = 10, kThin = 3, kThick = 7, kPlateW = 52, kPlateH = 18, kLampW = 18, kLampGap = 5, kLampOff = 14;
 
 void place(View* v, float l, float t, float r, float b, float w, float h) {  // below 0: that side is free
   YGNodeStyleSetPositionType(v->node(), YGPositionTypeAbsolute);
@@ -83,9 +85,19 @@ SkRect LivePlate::plate() const {
   return SkRect::MakeXYWH(x, 5, std::min(kPlateW, w), kPlateH);
 }
 
+SkRect LivePlate::lamp(int i) const {
+  const SkRect q = plate();
+  return SkRect::MakeXYWH(q.right() + kLampOff + (float)i * (kLampW + kLampGap), q.top(), kLampW, kPlateH);
+}
+
+int LivePlate::lamps() const {
+  return fS->liveLook().beat && lamp(fBeats - 1).right() <= bounds().width() ? fBeats : 0;
+}
+
 void LivePlate::show(bool on) {
   if (on != hidden()) return;
   fLight = 1;
+  fBeat = -1;
   setHidden(!on);
   fDrop.end();
   if (on) {
@@ -105,6 +117,21 @@ bool LivePlate::tick(double now) {
 
 void LivePlate::beatTo(double beat, bool playing) {
   if (hidden()) return;
+  // the lamps: which beat of the bar it is
+  int beats = 4, at = -1;
+  if (const song::Song* S = fS->song()) {
+    const song::SigMap::Pos p = S->sigs.pos(std::max(0.0, beat) + 1e-6);
+    beats = p.sig ? std::clamp(p.sig->n, 1, 16) : 4;
+    if (playing) at = std::clamp((int)(p.in / p.len * beats), 0, beats - 1);
+  }
+  if (beats != fBeats) {
+    fBeats = beats;
+    fBeat = at;
+    invalidate();
+  } else if (at != fBeat) {
+    const int was = std::exchange(fBeat, at);
+    if (lamps()) for (int i : {was, at}) if (i >= 0) invalidate(lamp(i).makeOutset(1, 1));
+  }
   const song::LivePlay& L = fS->livePlay();
   const bool waits = playing && (!L.waiting().empty() || L.songWaits());
   float to = 1;
@@ -133,6 +160,11 @@ void LivePlate::paint(SkCanvas* c, const Ctx& x) {
   }
   const SkColor ink = !fPlays ? red : fLight > 0.6f ? inkOn(red) : th.ink;
   textAt(c, x, "Live", std::round(q.centerX() - textW(x, "Live", 12) / 2), q.centerY() + 4.5f, 12, ink, false, true);
+  for (int i = 0, n = lamps(); i < n; ++i) {
+    SkRect l = lamp(i);
+    l.offset(0, q.top() - plate().top());
+    c->drawRRect(SkRRect::MakeRectXY(l, r, r), fillP(withAlpha(th.ink, i == fBeat ? 1.f : 0.18f)));
+  }
 }
 
 bool LivePlate::pointer(const PointerEvent& e, SkPoint) {
@@ -294,6 +326,7 @@ void ArrangeScreen::setLiveLook(const LiveLook& l) {
   const bool size = l.big != fLiveLook.big;
   fLiveLook = l;
   if (fLiveSigns) fLiveSigns->look();
+  if (fLivePlate) fLivePlate->invalidate();
   if (size && fLiveRow) {
     fLiveRow->sync();
     fLiveCell->invalidate();
