@@ -9,7 +9,7 @@ void testTuning(Rig& R) {
   const auto steps = [&] { return S->history().undoSteps().size(); };
   const auto tun = [&] { return S->value().get("tun"); };
   const auto text = [&](const char* id) {  // what the engine is told about a track
-    const fm::Value l = S->sceneLive(48000, "").get("tracks");
+    const fm::Value l = S->sceneLive(48000, "").get("nodes");
     for (size_t i = 0; i < l.size(); ++i) if (l.at(i).get("id").str() == id) return std::string(l.at(i).get("inst").get("tun").str());
     return std::string("no such track");
   };

@@ -68,8 +68,8 @@ class Keys : public ui::View {
       const float round = std::min(ui::ctlCorner(4), r.width() / 3);
       c->drawRoundRect(r, round, round, p);
       const SkColor ink = lit ? x.th.onAccent : black ? x.th.ink : x.th.display;
-      if (r.width() >= 15) middle(c, x, name(i), r.centerX(), r.bottom() - 9, r.width() >= 24 ? 12 : 10, ink);
-      if (r.width() >= 24 && off) middle(c, x, cents(t.off(i), true), r.centerX(), r.top() + 15, 11, ink);
+      if (r.width() >= 13) middle(c, x, name(i), r.centerX(), r.bottom() - 9, r.width() >= 24 ? 12 : 10, ink);
+      if (r.width() >= 24 && off) middle(c, x, cents(t.off(i), true), r.centerX(), r.bottom() - 26, 11, ink);
     }
     // where the keys usually stand
     SkPaint l;
