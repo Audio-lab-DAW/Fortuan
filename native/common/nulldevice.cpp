@@ -37,7 +37,7 @@ namespace {
 struct NullDev {
     uint32_t id; std::string name, uid; std::vector<double> rates; bool volume;
     double rate = 48000; uint32_t buffer = 256; double vol = 0.5; bool mute = false; int hogPid = -1; bool present = true;
-    int bits = 32; bool isFloat = true, mixable = true;
+    int bits = 32; bool isFloat = true, mixable = true, asio = false;
 };
 std::mutex gLock;
 std::vector<NullDev>& devs() {
@@ -70,7 +70,7 @@ static int infoChannels() { static const int n = getenv("AL_NULL_OUT_CH") ? std:
 static bool nullBt(const NullDev& d) { static const bool on = getenv("AL_NULL_BLUETOOTH") != nullptr; return on && d.id == 1; }
 static uint32_t nullMax(const NullDev& d) { return !nullBt(d) ? 8192 : d.rate <= 16000 ? 320 : 1024; }
 static DeviceInfo infoOf(const NullDev& d) {
-    DeviceInfo i; i.id = d.id; i.name = d.name; i.uid = d.uid; i.transport = nullBt(d) ? "Bluetooth" : "virtual"; i.manufacturer = "AudioLab";
+    DeviceInfo i; i.id = d.id; i.name = d.name; i.uid = d.uid; i.transport = d.asio ? "ASIO" : nullBt(d) ? "Bluetooth" : "virtual"; i.manufacturer = "AudioLab";
     i.outChannels = infoChannels(); i.rate = d.rate; i.rates = d.rates; i.rateSettable = true;
     i.buffer = d.buffer; i.bufferMin = 15; i.bufferMax = nullMax(d); i.bufferSettable = true;
     i.hasVolume = d.volume; i.volumeSettable = d.volume; i.volumeWhere = d.volume ? "main" : ""; i.volume = d.volume ? d.vol : -1; i.hasMute = d.volume;
@@ -371,6 +371,7 @@ std::string nullExternal(const std::string& what, double value, uint32_t dev) {
       else if (what == "plug") { d->present = true; ev = "devices"; }
       else if (what == "default") { gDefault = d->id; ev = "default-output"; }   // task NB N0
       else if (what == "reuid") { d->uid = "al-null-" + std::to_string(d->id) + "-port" + std::to_string((int)value); ev = "devices"; }   // task NB 1.03: plugged into another port, a new uid
+      else if (what == "asio") { d->asio = value > 0; ev = "devices"; }   // it is (not) an ASIO driver's
       else if (what == "hog") { d->hogPid = (int)value; ev = "exclusive"; }
       // task VKS: the system's repeats with nothing changed (one per channel element on a volume step; rate, buffer and
       // format again when another program, such as the volume key's feedback click, starts its own sound on the device)

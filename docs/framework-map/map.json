@@ -32,8 +32,8 @@
   {
    "title": "You hear",
    "items": [
-    {"id": "out","kind": "sound","icon": "out","name": "Speakers","sub": "or headphones","list": ["Mac: Core Audio","Windows: WASAPI","Linux: ALSA"],"code": ["native/common"]},
-    {"id": "asio","kind": "sound","icon": "out","name": "ASIO","sub": "Windows, for New Year","status": "planned","about": false}
+    {"id": "out","kind": "sound","icon": "out","name": "Speakers","sub": "or headphones","list": ["Mac: Core Audio","Windows: WASAPI, ASIO","Linux: ALSA"],"code": ["native/common"]},
+    {"id": "asio","kind": "sound","icon": "out","name": "ASIO","sub": "Windows, past the mixer","list": ["Driver of the card maker","Joins the ranked devices"],"code": ["native/common/asio_host.cpp"]}
    ]
   }
  ],
@@ -74,7 +74,6 @@
  ],
  "platforms": "Mac, Windows, Linux and Fortuan OS",
  "next": [
-  {"name": "Direct key path","what": "MIDI and computer keys go straight to the engine. Today they pass the screen first. Wanted for New Year, not built yet.","status": "planned"},
-  {"name": "ASIO on Windows","what": "For New Year, well built in.","status": "planned"}
+  {"name": "Direct key path","what": "MIDI and computer keys go straight to the engine. Today they pass the screen first. Wanted for New Year, not built yet.","status": "planned"}
  ]
 }

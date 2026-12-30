@@ -17,5 +17,8 @@ std::string ranksText(const std::vector<RankedDevice>& list);
 void mergeRanks(std::vector<RankedDevice>& list, const std::vector<PresentDevice>& here);
 std::string bestRank(const std::vector<RankedDevice>& list, const std::vector<PresentDevice>& here);  // "" = none of them
 
+bool passesAsioOn(const std::string& name);  // an ASIO driver that is no card's own: it goes through Windows after all
+bool sameMaker(const std::string& a, const std::string& b);  // "Speakers (Focusrite USB Audio)" and "Focusrite USB ASIO"
+void addAsioBox(ui::View* page, SoundPage& sound);  // under it, while there is an ASIO driver
 void addRankBox(ui::View* page, SoundPage& sound);  // the box at the top of Settings > Audio
 }  // namespace fn

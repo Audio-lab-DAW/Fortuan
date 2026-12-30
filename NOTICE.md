@@ -37,6 +37,7 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | How a Logitech receiver is asked which mouse it belongs to, after Solaar | `native/app/platform/logi_receiver.cpp` | GPL-2.0-or-later |
 | How macro devices talk (Settings > Shortcuts > Macro devices), written anew after: node-elgato-stream-deck, node-loupedeck and node-logitech-mx-creative-console (Julian Waller and contributors), loupedeck (foxxyz), mx-creative-console (Shen Shen), tuxbox (AndyCappDev), ShuttleControlUSB (hopejr), xkeys (SuperFly.tv); mirajazz; opendeck-akp03 and opendeck-akp153 (4ndv) | `native/app/decks/proto.cpp`, `native/app/decks/models.cpp` | MIT; MPL-2.0; GPL-3.0 |
 | Ableton Link 4.1.1 (Ableton AG): tempo, beat, start and stop shared on the local network | fetched at build time | GPL-2.0-or-later (or a licence from Ableton) |
+| ASIO SDK 2.3.5, its three interface headers (Steinberg Media Technologies GmbH). ASIO is a registered trademark of Steinberg Media Technologies GmbH | `native/third_party/asio/`, in the Windows app | GPL-3.0 (chosen from its dual licence) |
 | Asio, the version without Boost (Christopher M. Kohlhoff), the network layer of Ableton Link | fetched at build time with it | BSL-1.0 |
 | VST3 SDK (Steinberg) | fetched at build time | MIT |
 | CLAP 1.2 plug-in interface headers (Alexandre Bique) | `native/third_party/clap/` | MIT ([LICENSE](native/third_party/clap/LICENSE)) |

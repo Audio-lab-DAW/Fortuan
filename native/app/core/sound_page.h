@@ -36,6 +36,10 @@ class SoundPage {
   std::vector<RankRow> ranks(bool out) const;
   void rankMove(bool out, const std::string& uid, int by);
   void rankOn(bool out, const std::string& uid, bool on);
+  // ASIO (Windows): what its box in Settings > Audio says and does
+  struct Asio { bool any = false; std::string text, button; };
+  Asio asio() const;
+  void asioGo();                     // the driver's own window, or change to the ASIO driver of the card in use
   std::function<void()> onRanks;     // the lists or what is connected changed
   std::function<bool()> taking;      // while it says true, a device that is still there is not swapped
   std::function<bool()> inputInUse;  // a track plays or records the input: the test leaves it open
@@ -78,6 +82,8 @@ class SoundPage {
   void mergeLists();                                // what is connected goes into the two ranked lists
   void applyRanks(bool forceOut, bool forceIn);     // to the best of each list, when the best one changed
   std::string fBestOut, fBestIn;
+  const Device* asioFor() const;                    // the ASIO driver of the card that plays through Windows now
+  void oneAsio(bool outLeads);                      // one ASIO card at a time: the other side comes along
   std::string inputHint();     // of the input test; asks for the next level while it runs
   void cameBack();
   void checkOutput();

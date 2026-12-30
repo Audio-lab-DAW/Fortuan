@@ -848,6 +848,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Command | Key | Id |
 |---|---|---|
 | Connect main device by itself: on or off |  | `audio.byRank` |
+| ASIO: driver settings, or use sound card's ASIO driver |  | `audio.asio` |
 | Look for sound cards again |  | `audio.refresh` |
 | Stop all sound |  | `audio.panic` |
 | Restart audio engine |  | `audio.restartEngine` |

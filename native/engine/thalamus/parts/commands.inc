@@ -149,6 +149,13 @@ static bool commandLine(const std::string& line) {
     else if (c == "formats") { double x = 0; std::string e; if (m.has("id") && !m.has("uid") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         uint32_t d = m.has("uid") ? deviceByUid(m.str("uid")) : m.has("id") ? (uint32_t)x : E.dev.load(); say(re + "\"formats\":" + formatsJson(d) + "}"); }
     else if (c == "open") say(re + openDevice(m) + "}");
+    else if (c == "asiopanel") {   // the ASIO driver's own window; Windows only
+        std::string e = "this is not an ASIO device"; bool ok = false;
+#ifdef AL_WASAPI
+        const uint32_t d = m.has("uid") ? deviceByUid(m.str("uid")) : E.dev.load(); if (asio::owns(d)) ok = asio::panel(d, e);
+#endif
+        say(re + "\"ok\":" + tf(ok) + (ok ? "" : ",\"error\":" + jstr(e)) + "}");
+    }
     else if (c == "close") { { std::lock_guard<std::mutex> g(E.pendLock); E.pending = false; E.pendGen++; } closeDevice(true); say(re + "\"ok\":true}"); }   // task NB 1.03: ends a wait
     else if (c == "volume") {
         // task NB-R4 (review C6): a ramp, never a jump; louder than the device has been only with "confirm":true

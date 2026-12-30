@@ -273,6 +273,36 @@ void rankChecks(Rig& r, const std::string& out) {
   r.run(1);
 }
 
+// the second pretend card says that it is an ASIO driver
+void asioChecks(Rig& r, const std::string& out) {
+  check(sameMaker("Speakers (Focusrite USB Audio)", "Focusrite USB ASIO") && !sameMaker("Speakers (USB Audio Device)", "Yamaha Steinberg USB ASIO") && !sameMaker("Speakers (High Definition Audio)", "RME ASIO"), "ASIO: a card and its driver are matched by the maker's name");
+  check(passesAsioOn("ASIO4ALL v2") && passesAsioOn("FL Studio ASIO") && !passesAsioOn("ASIO Fireface USB") && !passesAsioOn("Focusrite USB ASIO"), "ASIO: drivers that go through Windows are known");
+  Prefs& P = r.app->frame().prefs;
+  SoundPage* S = r.app->sound();
+  auto open = [&] { openSettings(r.app->ui(), P, [&](const std::string& id) { r.app->frame().cmds.run(id); }, "audio"); r.run(1.2); };
+  auto shut = [&] { r.app->ui().closeLayer(r.app->ui().layers().back()); r.run(0.3); };
+  P.set("audio.output", Json("al-null-1"));
+  r.run(1);
+  check(!S->asio().any, "ASIO: no driver, nothing said");
+  std::string two, name;
+  for (auto& x : S->ranks(true)) if (x.uid != "al-null-1") { two = x.uid; name = x.name; }
+  open();
+  check(!r.named("ASIO is a registered trademark of Steinberg Media Technologies GmbH"), "ASIO: no driver, no box");
+  shut();
+  r.ask("{\"cmd\":\"null\",\"change\":\"asio\",\"id\":2,\"value\":1}");
+  check(r.until(5, [&] { return S->asio().any; }), "ASIO: a driver is seen");
+  check(P.text("audio.output") == "al-null-1", "ASIO: a new driver does not take the output");
+  open();
+  check(r.named("ASIO is a registered trademark of Steinberg Media Technologies GmbH") != nullptr, "ASIO: the box is on the Sound card page");
+  P.set("audio.output", Json(two));
+  check(r.until(4, [&] { return r.named("Driver settings") != nullptr; }), "ASIO: in use, its own window is one press away");
+  r.shot(out + "/asio.png");
+  shut();
+  r.ask("{\"cmd\":\"null\",\"change\":\"asio\",\"id\":2,\"value\":0}");
+  P.reset("audio.output");
+  r.run(1);
+}
+
 int main(int argc, char** argv) {
   std::string out = "sound-out";
   bool bt = false;
@@ -916,6 +946,7 @@ int main(int argc, char** argv) {
   }
 
   rankChecks(r, out);
+  asioChecks(r, out);
 
   r.app->frame().cmds.run("audio.panic");
   r.run(0.3);
