@@ -964,6 +964,7 @@ class GroupTitle : public View {
   GroupTitle(std::string name, SkColor col, int step = 0) : fName(std::move(name)), fCol(col), fStep(step) {
     if (!fName.empty() && fName[0] >= 'a' && fName[0] <= 'z') fName[0] = (char)(fName[0] - 'a' + 'A');
     height(11).width(8 + 6.6f * (float)fName.size() + (step ? kNumber : 0)).shrink(0);
+    if (step) alignSelf(YGAlignStretch);
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     SkPaint p;
@@ -975,7 +976,12 @@ class GroupTitle : public View {
     if (const float w = utf8::width(f, fName), room = bounds().width() - 8 - left; w > room && w > 0) f.setSize(std::max(8.f, x.th.fs1 * room / w));  // a long name in a narrow group
     SkPaint t;
     t.setAntiAlias(true);
-    if (fStep) {  // the place in the order of work: a small light square with its number
+    if (fStep) {  // the place in the order of work: a ribbon that points to the next step (Ilja's pick ST4, 30 Dec 2026), a small light square with its number
+      const SkRect b = SkRect::MakeLTRB(0, -1, bounds().width(), 12);
+      SkPathBuilder rib;
+      rib.moveTo(b.left(), b.top()); rib.lineTo(b.right() - 6, b.top()); rib.lineTo(b.right(), b.centerY()); rib.lineTo(b.right() - 6, b.bottom()); rib.lineTo(b.left(), b.bottom()); rib.close();
+      t.setColor(withAlpha(x.th.ink, x.th.light ? 0.08f : 0.1f));
+      c->drawPath(rib.detach(), t);
       const SkRect q = SkRect::MakeWH(11, 11);
       t.setColor(x.th.lab);
       c->drawRRect(cornered(q, 1), t);
@@ -1275,10 +1281,76 @@ ui::ValueKind DevicePanel::kindFor(const ParamDef* q, bool lead) const {
   return q->kind();
 }
 
+// What takes sound away from the top fills from the top down (Ilja's pick, 30 Dec 2026): the coloured part is what goes. A gate and a
+// low cut take from below, so they fill the usual way.
+static bool takesFromTop(const DeviceDef& d, const ParamDef& q) {
+  auto has = [&](const char* w) { return q.label.find(w) != std::string::npos; };
+  if (q.unit == "dB") return d.type != "gate" && q.hi <= 0 && (has("hreshold") || has("Ceiling"));
+  return q.unit == "Hz" && (has("igh cut") || has("igh Cut"));
+}
+
+// What one hears while a control is turned, and where it often is (Ilja's pick, 30 Dec 2026). Only where it is true whatever the
+// song is; never where it must stand. Settings > General switches all hints off.
+static std::pair<const char*, const char*> hearWords(const DeviceDef& d, const ParamDef& q) {
+  const std::string& l = q.label;
+  if (d.type == "vst3" || d.plug()) return {"", ""};
+  if (d.type == "comp") {
+    if (l == "Attack") return {"Slower: start of a hit comes through", "On vocals often 5 to 20 ms"};
+    if (l == "Release") return {"Faster: sound comes back up sooner", "On vocals often 60 to 150 ms"};
+    if (l == "Ratio") return {"Higher: takes more away", "On vocals often 2:1 to 4:1"};
+    if (l == "Knee") return {"Higher: starts more softly", ""};
+    if (l == "Makeup") return {"Brings back loudness you took away", ""};
+  }
+  if (d.type == "gate") {
+    if (l == "Threshold") return {"Higher: more quiet sound goes", ""};
+    if (l == "Hold") return {"Longer: stays open after a sound", ""};
+    if (l == "Floor") return {"Lower: closed gate is quieter", ""};
+  } else if (q.unit == "dB" && l.find("hreshold") != std::string::npos) return {"Lower: more of the sound is held back", ""};
+  if (l == "Ceiling" && q.unit == "dB") return {"Lower: peaks are cut sooner", ""};
+  if (l == "Look-ahead") return {"Longer: catches fast hits better", ""};
+  if (l == "Mix" && !d.inst && q.unit == "%") return {"Lower: more dry sound", ""};
+  if (l == "Low cut") return {"Higher: thinner, less bass", ""};
+  if (l == "High cut") return {"Lower: darker, less air", ""};
+  if (l == "Pre-delay") return {"Longer: sound stays clear before room", ""};
+  if (l == "Feedback" && (d.type == "delay" || d.type == "tdelay" || d.type == "vdelay" || d.type == "bdelay")) return {"Higher: more repeats", ""};
+  if (l == "Decay" && !d.inst && (d.type == "reverb" || d.type == "hall" || d.type == "conv" || d.type == "kstone")) return {"Longer: room rings on", ""};
+  if (l == "Drive") return {"Higher: rougher and fuller", ""};
+  if (l == "Swing") return {"Higher: every second step comes later", ""};
+  if (!d.inst) return {"", ""};
+  if (l == "Attack") return {"Slower: sound fades in", ""};
+  if (l == "Decay") return {"Shorter: more of a pluck", ""};
+  if (l == "Sustain") return {"Lower: held notes get quieter", ""};
+  if (l == "Release") return {"Longer: rings on after you let go", ""};
+  if (l == "Resonance") return {"Higher: a ring where filter cuts", ""};
+  if (l == "Detune") return {"Higher: wider, more out of tune", ""};
+  if (l == "Glide") return {"Longer: notes slide into each other", ""};
+  if (l == "Velocity") return {"Higher: soft keys sound softer", ""};
+  return {"", ""};
+}
+
+// What the big dial draws in its cap (Ilja's pick, 30 Dec 2026). Only where the picture is true whatever the sound is: a filter
+// that can be of several types, or a dial that steers many things at once, keeps the plain hand.
+static CapPic capPicOf(const DeviceDef& d, const ParamDef& q) {
+  const std::string &l = q.label, &u = q.unit, &t = d.type;
+  if (d.plug() || t == "vst3") return CapPic::None;
+  if (l == "Threshold" || l == "Ceiling") return t == "gate" ? CapPic::Open : CapPic::Cut;
+  if (u == "dB" && (l == "Gain" || l == "Loudness" || l == "Input")) return CapPic::Louder;
+  if (l == "Drive") return CapPic::Drive;
+  if (l == "Cutoff" && u == "Hz" && t != "deess" && t != "afilt" && t != "filter2") return CapPic::Filter;
+  if ((l == "Feedback" && t != "fm6") || l == "Repeats") return u == "%" ? CapPic::Repeats : CapPic::None;
+  if (l == "Decay" || l == "Ring") return CapPic::Fall;
+  if (l == "Rate" && u == "Hz") return CapPic::Rate;
+  if (l == "Depth" && (t == "ftvs" || t == "ftms" || t == "shaper" || t == "nlfo")) return CapPic::Swing;
+  return CapPic::None;
+}
+
 void DevicePanel::wireDial(Dial* d, const ParamDef* q) {
+  d->capPic = capPicOf(fD, *q);
   d->kind = kindFor(q, d->size() >= Dial::kLead);
   d->defaultValue = (float)q->toNorm(q->def);
   d->bipolar = q->lo < 0 && q->hi > 0;
+  if (takesFromTop(fD, *q)) d->rev = true;
+  std::tie(d->hear, d->often) = hearWords(fD, *q);
   if (q->count && q->hi - q->lo < 128) d->steps = (int)std::lround(q->hi - q->lo) + 1;  // it clicks in its states
   // a balance between two names is a needle (docs/native-ui/controls.md): dry and wet, left and right
   d->dryWet = balanceParam(*q) == 1;
@@ -1319,6 +1391,8 @@ void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
   s->kind = kindFor(q, false);
   s->defaultValue = (float)q->toNorm(q->def);
   s->bipolar = q->lo < 0 && q->hi > 0;
+  s->fromEnd = takesFromTop(fD, *q);
+  std::tie(s->hear, s->often) = hearWords(fD, *q);
   s->format = [this, q](float t) { return valueText(*q, t); };
   s->tip = q->says() + mainNote(fD, q->k);
   s->onChange = [this, q](float t) {
@@ -1338,7 +1412,7 @@ void DevicePanel::wireSlider(Slider* s, const ParamDef* q) {
 }
 
 // a choice as a button: a switch, a list, or something it does
-// Something that is on or off is a tick box. It stays a button where it belongs to the choice or slider beside it, and where
+// Something that is on or off is a small slide switch (KS8). It stays a button where it belongs to the choice or slider beside it, and where
 // it is for listening only (docs/native-ui/control-language.md, "Kinds of button").
 namespace {
 bool hearsOnly(const ChoiceDef& ch) { return ch.check && (ch.k == "listen" || ch.k == "ls" || ch.label == "Hear what is cut"); }
@@ -1351,7 +1425,7 @@ bool ticks(const ChoiceDef& ch, const std::vector<Cell>& row) {
 
 void DevicePanel::addChoice(View* cr, const ChoiceDef* ch, bool tick) {
   const std::string k = ch->k;
-  Button* b = tick ? cr->add<ui::FaceButton>(ui::FaceButton::Tick, "", ch->label, std::function<void()>()) : cr->add<Button>(ch->label);
+  Button* b = tick ? cr->add<ui::FaceButton>(ui::FaceButton::Switch, "", ch->label, std::function<void()>()) : cr->add<Button>(ch->label);
   if (tick) YGNodeStyleSetMargin(b->node(), YGEdgeLeft, -5);  // its box begins where the other controls of the group begin
   b->tip = ch->says();
   if (ch->tick()) {
@@ -1648,7 +1722,7 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
         fCompare = button("power", "Compare", "Compare: the song without this effect, at the same loudness. Again: with it", [this] { fHost->fair(fS.id); });
     } else if (cell.k == kDiffCell) {
       if (!fDiffBtn) continue;
-      fDiffFoot = button("difference", "Difference", "Difference: hear only what this effect adds and takes away. Click again for the song. Never saved or exported",
+      fDiffFoot = button("difference", "Delta", "Delta: hear only what this effect adds and takes away. Click again for the song. Never saved or exported",
                          [this] { fHost->difference(fS.id); });
       fDiffFoot->setOn(fDiffBtn->on);
     } else if (const ChoiceDef* ch = cell.choice ? fD.choice(cell.k) : nullptr) {
@@ -1879,7 +1953,7 @@ void DevicePanel::build() {
   if (fHost && fHost->placed) fPower->setHidden(true);  // Electrum switches both places together
   if (!fD.inst && !fD.midi && fS.pad < 0 && fHost && fHost->difference) {
     fDiffBtn = rail->add<IconButton>(IconButton::Difference, [this] { fHost->difference(fS.id); },
-                                     "Difference: hear only what this effect adds and takes away. Click again for the song. Never saved or exported");
+                                     "Delta: hear only what this effect adds and takes away. Click again for the song. Never saved or exported");
     fDiffBtn->width(22).height(20);
     fDiffBtn->on = fHost->differs && fHost->differs(fS.id);
   }
@@ -2147,7 +2221,7 @@ void DevicePanel::build() {
         } else {
           cr = dialsCol->add<View>();
           cr->row().wrap().gap(4);
-          if (fD.type == "eq") { dialsCol->alignItems(0); cr->width(fBig ? 215 : 264); }  // two short rows, clear of the corner's numbers
+          if (fD.type == "eq") { dialsCol->alignItems(0); cr->width(fBig ? 215 : 276); }  // two short rows, clear of the corner's numbers
         }
         for (auto& k : s.choices) {
           const ChoiceDef* ch = fD.choice(k);

@@ -638,7 +638,7 @@ const std::vector<Tip>& all() {
          if (dev::DevicesDock* D = devicesOf(A)) D->difference = [](const std::string&, int, const std::string&, bool, std::function<void(bool)> done) { if (done) done(true); };
          gHeard = false;
        },
-       [](Act& a) { a.to(words("Difference")).down().up().wait(1.6).run([](Screen& A) { if (auto* D = devicesOf(A)) gHeard = D->differs(); }).down().up(); },
+       [](Act& a) { a.to(words("Delta")).down().up().wait(1.6).run([](Screen& A) { if (auto* D = devicesOf(A)) gHeard = D->differs(); }).down().up(); },
        [](Screen& A) { const auto* D = devicesOf(A); return std::exchange(gHeard, false) && D && !D->differs(); }, "fx.difference"},
       {"fx.fold", "Tracks", "Fold a device", "Double-click a device's side strip to fold or open it. With Alt held, all devices fold.",
        {{0, Key::Unknown, "double-click the side strip"}}, kWide,

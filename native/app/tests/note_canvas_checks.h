@@ -60,7 +60,7 @@ void noteCanvasChecks(T t) {
   // ---- names on notes and keys, light only on what is not selected
   check(C->notesDrawn == 7 && C->namesDrawn >= 4, "every note is drawn and wide ones say their name (" + std::to_string(C->namesDrawn) + ")");
   const int rowsSeen = (int)((C->gridBottom() - PrCanvas::RUL) / C->rowH);
-  check(C->rowH < 8.5f || (C->keyNames >= rowsSeen * 7 / 12 && C->keyNames < rowsSeen), "the white keys say their names, the black ones don't (" + std::to_string(C->keyNames) + " of " + std::to_string(rowsSeen) + " rows)");
+  check(C->rowH < 8.5f || (C->keyNames >= rowsSeen - 1), "every key says its name (" + std::to_string(C->keyNames) + " of " + std::to_string(rowsSeen) + " rows)");
   shot("canvas-window");
   // ---- soft on the eyes: a note stands out by its body, its hairline is never near white, whatever the clip's colour
   {

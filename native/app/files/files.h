@@ -301,6 +301,7 @@ class FileServices {
   double fixedSeconds(double from) const;            // how long a take that began at `from` is
   double fLoopA = 0, fLoopB = 0;
   double fDrawnTo = 0;
+  std::vector<std::pair<double, float>> fTakeLevels;  // beat and input level of the running pass, for the wave in the red clip
   std::string fMonSent;                           // the monitor list the engine has
 };
 

@@ -12,6 +12,7 @@
 #include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
+#include "include/core/SkPathMeasure.h"
 #include "include/utils/SkParsePath.h"
 
 namespace fn::ui {
@@ -187,14 +188,30 @@ const std::pair<const char*, const char*> kWords[] = {
     {"preset", "star"}, {"take", "tracks"}, {"takes", "tracks"}, {"playhead", "play"}, {"start", "play"}, {"restart", "play"},
 };
 
+// the parts of a picture that close: they end where they began. A line that stays open (an arrow, a wave) gets no fill
+SkPath closedParts(const SkPath& p) {
+  SkPathBuilder out;
+  SkPathMeasure m(p, false);
+  do {
+    SkPoint a, z;
+    SkVector v;
+    const float l = m.getLength();
+    if (l < 6 || !m.getPosTan(0, &a, &v) || !m.getPosTan(l, &z, &v)) continue;
+    if (m.isClosed() || SkPoint::Distance(a, z) < 0.05f) m.getSegment(0, l, &out, true);
+  } while (m.nextContour());
+  return out.detach();
+}
+
 struct Table {
   std::unordered_map<std::string, Glyph> byName, byWord;
   std::vector<SkPath> paths;
   Table() {
-    paths.reserve(std::size(kPics) + 1 + 3 * std::size(kTabPics));
+    paths.reserve(2 * std::size(kPics) + 1 + 3 * std::size(kTabPics));
     for (auto& p : kPics) {
       paths.push_back(SkParsePath::FromSVGString(p.d).value_or(SkPath()));
-      byName[p.name] = Glyph{&paths.back(), p.family, false};
+      Glyph g{&paths.back(), p.family, false};
+      if (SkPath soft = closedParts(*g.path); !soft.isEmpty()) { paths.push_back(std::move(soft)); g.soft = &paths.back(); }
+      byName[p.name] = g;
     }
     const float k = 14.6f / 168;  // the mark is 168 high in its box
     paths.push_back(SkParsePath::FromSVGString(kSplice).value_or(SkPath()).makeTransform(SkMatrix::Translate(8, 8).preScale(k, k).preTranslate(-96, -96)));
@@ -259,7 +276,7 @@ SkColor familyColor(const Theme& t, Family f) {
 // that is the same on both sides stays so.
 namespace {
 
-struct Fit { SkPath path, body, parts; float width = 1, side = 16; };
+struct Fit { SkPath path, body, parts, soft; float width = 1, side = 16; };
 
 struct Stops {
   std::vector<float> at, to;  // units of the 16 x 16 drawing, and the pixels they go to
@@ -376,6 +393,7 @@ const Fit& fitted(const Glyph& g, float side, float width) {
   f.path = moved(*g.path, xs, ys, k);
   if (g.body) f.body = moved(*g.body, xs, ys, k);
   if (g.parts) f.parts = moved(*g.parts, xs, ys, k);
+  if (g.soft) f.soft = moved(*g.soft, xs, ys, k);
   f.width = width;
   f.side = all;
   return kept[key] = f;
@@ -407,6 +425,11 @@ void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float s
         c->drawPath(f.body, b);
         c->drawPath(f.body, s);
       }
+      if (g.soft) {
+        SkPaint b = p;
+        b.setAlphaf(b.getAlphaf() * 0.28f);
+        c->drawPath(f.soft, b);
+      }
       c->drawPath(f.path, s);
       if (g.parts) c->drawPath(f.parts, p);
       c->restore();
@@ -431,6 +454,11 @@ void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float s
     c->drawPath(*g.body, f);
     f.setColor(col);
     c->drawPath(*g.body, s);
+  }
+  if (g.soft && !g.solid) {
+    f.setAlphaf(f.getAlphaf() * 0.28f);
+    c->drawPath(*g.soft, f);
+    f.setColor(col);
   }
   c->drawPath(*g.path, s);
   if (g.parts) c->drawPath(*g.parts, f);
