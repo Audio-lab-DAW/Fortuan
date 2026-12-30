@@ -636,6 +636,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Go to start | Home | `transport.home` |
 | Stop |  | `transport.stop` |
 | Cycle (loop) on / off | L | `transport.loop` |
+| Next best loop | Alt+Shift+L | `loop.smartNext` |
 | Metronome | O | `transport.metronome` |
 | Count-in on / off |  | `transport.countIn` |
 | Tap tempo |  | `transport.tapTempo` |
@@ -941,4 +942,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-852 commands.
+853 commands.
