@@ -4,79 +4,48 @@
 #include "../../host/live_tools.h"
 #include "../../host/plugin_api.h"
 
-#ifndef __linux__
-namespace al {
-bool apartOn() { return false; }
-void apartSet(bool) {}
-std::unique_ptr<PluginInstance> apartCreate(const PluginInfo&, const std::string&, std::string& err) { err = "only on Linux"; return nullptr; }
-bool apartChild(int, char**, int&) { return false; }
-std::string apartJson() { return "[]"; }
-}  // namespace al
-#else
-#include <fcntl.h>
-#include <linux/futex.h>
-#include <poll.h>
-#include <pthread.h>
-#include <sched.h>
-#include <signal.h>
-#include <spawn.h>
-#include <sys/eventfd.h>
-#include <sys/mman.h>
-#include <sys/resource.h>
-#include <sys/socket.h>
-#include <sys/syscall.h>
-#include <sys/uio.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#include "apart_sys.h"
+#include "plug_snap.h"
 
 #include <algorithm>
-#include <atomic>
-#include <cerrno>
-#include <climits>
 #include <condition_variable>
-#include <cstdlib>
-#include <cstring>
 #include <deque>
 #include <map>
-#include <mutex>
+#include <utility>
 #include <set>
-#include <thread>
 
 #include "../../common/json.h"
-
-extern char** environ;
+#ifdef __linux__
+#include <poll.h>
+#include <sys/eventfd.h>
+#endif
 
 namespace al {
 namespace {
-constexpr int kFrames = 4096, kCh = 2, kNotes = 1024, kAutos = 256, kSock = 3;
+constexpr int kFrames = 4096, kCh = 2, kNotes = 1024, kAutos = 256;
 constexpr int64_t kHungNs = 3000000000ll;   // a block that is not back by then: the plug-in hangs
 
 struct AutoVal { uint32_t id; double v; };
 // one plug-in's place in shared memory. req: the app has put a block there; ack: the plug-in is done with it
 struct Shared {
-    std::atomic<uint32_t> req, ack, latChanged, reload;
+    std::atomic<uint32_t> req, ack, asleep, latChanged, reload;   // asleep: the app's thread sleeps until the block is done
     std::atomic<int32_t> latency, prio;       // prio: the real-time priority of the thread that asks (0: none)
-    int32_t frames, inCh, outCh, nNotes, nAutos, ok, quit;
+    int32_t frames, inCh, outCh, nNotes, nAutos, ok;
     ProcessContext ctx;
     NoteEvent notes[kNotes];
     AutoVal autos[kAutos];
     float in[kCh][kFrames], out[kCh][kFrames];
 };
-static_assert(std::atomic<uint32_t>::is_always_lock_free);
-
-void futexWake(std::atomic<uint32_t>& a) { syscall(SYS_futex, (uint32_t*)&a, FUTEX_WAKE, INT_MAX, nullptr, nullptr, 0); }
-void futexWait(std::atomic<uint32_t>& a, uint32_t is, int64_t ns) {
-    timespec t{(time_t)(ns / 1000000000), (long)(ns % 1000000000)};
-    syscall(SYS_futex, (uint32_t*)&a, FUTEX_WAIT, is, ns > 0 ? &t : nullptr, nullptr, 0);
-}
-Shared* mapShared(int fd) {
-    void* p = mmap(nullptr, sizeof(Shared), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    return p == MAP_FAILED ? nullptr : (Shared*)p;
-}
-
+// What a process's sound threads wait at. Waking a thread costs far more than most plug-ins do in a block, so one that has just
+// finished a block looks out for the next a moment longer, where that has paid off before: the plug-ins of a track come one after
+// the other. bell: counts the blocks put anywhere; awake: threads that look out; asleep: threads to wake.
+struct Door { std::atomic<uint32_t> bell, awake, asleep; };
+constexpr int64_t kLookNs = 40000;
 // ---- the lines on the socket: length, kind, the plug-in's number, then the values in order
-enum Op : uint32_t { opReply = 1, opEvent, opSize, opCreate, opDestroy, opPrepare, opParams, opVals, opSet, opText, opGetState, opSetState,
-                     opHasEditor, opOpen, opClose, opCanResize, opResize, opScale, opPresets, opLoadPreset, opStats, opTouched };
+enum Op : uint32_t { opReply = 1, opEvent, opSize, opDoor, opCreate, opDestroy, opPrepare, opParams, opVals, opSet, opText, opGetState, opSetState,
+                     opHasEditor, opOpen, opClose, opCanResize, opResize, opScale, opPresets, opLoadPreset, opStats, opTouched,
+                     // the windows, where they are the process's own (Mac, Windows)
+                     opWinOpen, opWinClose, opWinFrame, opWinApp, opWinSize, opWinZoom, opWinSnap, opWinSized, opWinHand, opWinDrag, opWinShut, opWinKey };
 struct Out {
     std::vector<uint8_t> b;
     template <class T> Out& v(const T& x) { const uint8_t* p = (const uint8_t*)&x; b.insert(b.end(), p, p + sizeof x); return *this; }
@@ -91,45 +60,16 @@ struct In {
 };
 struct Head { uint32_t size, op, id; };
 
-bool sendAll(int fd, const Head& h, const std::vector<uint8_t>& body, int pass) {
+bool sendMsg(sys::Line& l, const Head& h, const std::vector<uint8_t>& body, const sys::Gift* g) {
     std::vector<uint8_t> all(sizeof h + body.size());
     std::memcpy(all.data(), &h, sizeof h);
     if (!body.empty()) std::memcpy(all.data() + sizeof h, body.data(), body.size());
-    for (size_t at = 0; at < all.size();) {
-        iovec io{all.data() + at, all.size() - at};
-        msghdr m{}; m.msg_iov = &io; m.msg_iovlen = 1;
-        alignas(cmsghdr) char ctl[CMSG_SPACE(sizeof(int))] = {};
-        if (pass >= 0 && at == 0) {   // the shared memory goes along with the first byte
-            m.msg_control = ctl; m.msg_controllen = sizeof ctl;
-            cmsghdr* c = CMSG_FIRSTHDR(&m); c->cmsg_level = SOL_SOCKET; c->cmsg_type = SCM_RIGHTS; c->cmsg_len = CMSG_LEN(sizeof(int));
-            std::memcpy(CMSG_DATA(c), &pass, sizeof pass);
-        }
-        const ssize_t n = sendmsg(fd, &m, MSG_NOSIGNAL);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return false;
-        at += (size_t)n;
-    }
-    return true;
+    return l.send(all.data(), all.size(), g);
 }
-bool readAll(int fd, void* to, size_t n, int* got) {
-    for (size_t at = 0; at < n;) {
-        iovec io{(char*)to + at, n - at};
-        msghdr m{}; m.msg_iov = &io; m.msg_iovlen = 1;
-        alignas(cmsghdr) char ctl[CMSG_SPACE(sizeof(int))] = {};
-        m.msg_control = ctl; m.msg_controllen = sizeof ctl;
-        const ssize_t k = recvmsg(fd, &m, MSG_CMSG_CLOEXEC);
-        if (k < 0 && errno == EINTR) continue;
-        if (k <= 0) return false;
-        for (cmsghdr* c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c))
-            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) { int f = -1; std::memcpy(&f, CMSG_DATA(c), sizeof f); if (got) *got = f; else close(f); }
-        at += (size_t)k;
-    }
-    return true;
-}
-bool readMsg(int fd, Head& h, In& in, int* got) {
-    if (!readAll(fd, &h, sizeof h, got) || h.size > (1u << 30)) return false;
+bool readMsg(sys::Line& l, Head& h, In& in, sys::Gift* g) {
+    if (!l.read(&h, sizeof h, g) || h.size > (1u << 30)) return false;
     in = In(); in.b.resize(h.size);
-    return !h.size || readAll(fd, in.b.data(), h.size, got);
+    return !h.size || l.read(in.b.data(), h.size, g);
 }
 void put(Out& o, const PluginInfo& i) { o.s(i.format).s(i.path).s(i.uid).s(i.name).s(i.vendor).s(i.version).s(i.categories).s(i.sdk).v(i.isInstrument).v(i.isEffect); }
 PluginInfo getInfo(In& in) {
@@ -139,26 +79,27 @@ PluginInfo getInfo(In& in) {
 
 // ================================================================ the app's side
 class Remote;
+void winSaid(uint32_t op, In in);
 // one process, for one maker's plug-ins. The last stand-in that lets go of it ends it
 struct Proc {
     std::string maker;
-    int fd = -1; pid_t pid = -1;
+    sys::Line line; sys::Kid kid; sys::Mem doorMem; Door* door = nullptr;
     std::atomic<bool> dead{false};
     std::string why;                     // written before dead
     std::mutex sendM, callM, replyM, listM;
     std::condition_variable replyCv;
     bool replied = false; In reply;
     std::map<uint32_t, Remote*> list;    // listM; null: still being set up
-    std::set<Shared*> waits;             // listM: their shared memory
+    std::map<uint32_t, std::pair<Shared*, sys::Mem>> waits;   // listM: their shared memory
     std::thread reader;
 
-    bool send(uint32_t op, uint32_t id, const Out& o, int pass = -1) {
+    bool send(uint32_t op, uint32_t id, const Out& o, const sys::Gift* pass = nullptr) {
         if (dead.load()) return false;
         std::lock_guard<std::mutex> g(sendM);
-        return sendAll(fd, {(uint32_t)o.b.size(), op, id}, o.b, pass);
+        return line.open() && sendMsg(line, {(uint32_t)o.b.size(), op, id}, o.b, pass);
     }
     // a call that waits for its answer; one that takes longer than `secs` ends the process
-    bool call(uint32_t op, uint32_t id, const Out& o, In& r, int secs, int pass = -1) {
+    bool call(uint32_t op, uint32_t id, const Out& o, In& r, int secs, const sys::Gift* pass = nullptr) {
         std::lock_guard<std::mutex> one(callM);
         { std::lock_guard<std::mutex> g(replyM); replied = false; }
         if (!send(op, id, o, pass)) return false;
@@ -167,7 +108,7 @@ struct Proc {
         if (!replied) return false;
         r = std::move(reply); return true;
     }
-    void end(const char* w) { bool no = false; if (stopping.compare_exchange_strong(no, true)) { stopWhy = w; kill(pid, SIGKILL); } }
+    void end(const char* w) { bool no = false; if (stopping.compare_exchange_strong(no, true)) { stopWhy = w; kid.kill(); } }
     std::atomic<bool> stopping{false}; std::string stopWhy;
     void read();
     ~Proc();
@@ -178,10 +119,10 @@ std::atomic<int> gOn{-1};
 
 // a stand-in's plug-in in one process: another one takes its place after a crash (revive)
 struct Line {
-    std::shared_ptr<Proc> proc; uint32_t id = 0; Shared* sh = nullptr;
+    std::shared_ptr<Proc> proc; uint32_t id = 0; Shared* sh = nullptr; sys::Mem mem;
     ~Line() {
-        if (proc) { { std::lock_guard<std::mutex> g(proc->listM); proc->list.erase(id); proc->waits.erase(sh); } if (!proc->dead.load()) { In r; proc->call(opDestroy, id, {}, r, 10); } }
-        if (sh) munmap(sh, sizeof *sh);
+        if (proc) { { std::lock_guard<std::mutex> g(proc->listM); proc->list.erase(id); proc->waits.erase(id); } if (!proc->dead.load()) { In r; proc->call(opDestroy, id, {}, r, 10); } }
+        mem.end(sizeof(Shared));
     }
 };
 class Remote : public PluginInstance {
@@ -197,7 +138,7 @@ public:
     bool maps[130] = {}; int fingers = 0;
     // audio thread
     AutoVal autos[kAutos]; int nAutos = 0;
-    std::mutex blockM; bool pending = false; int64_t sentAt = 0; int32_t prioSet = -1;
+    std::mutex blockM; bool pending = false; int64_t sentAt = 0; int32_t prioSet = -1; bool wasOffline = false; int64_t usual = 0;   // usual: how long a block has taken of late
     // the parameters as the plug-in last told them
     mutable std::mutex valM; mutable std::vector<ParamInfo> par; mutable int parAt = -1; mutable std::map<uint32_t, double> vals; mutable int64_t valsAt = 0;
     std::mutex cbM; std::function<void(uint32_t, uint32_t)> sink; std::function<void(int, int)> onSize; std::shared_ptr<int> alive = std::make_shared<int>(0);
@@ -280,7 +221,7 @@ public:
             if (sh->ack.load(std::memory_order_acquire) != was) { if ((int64_t)nowNs() - sentAt > kHungNs) proc->end("does not answer"); return false; }
             pending = false;
         }
-        if (prioSet < 0) { int pol = 0; sched_param sp{}; pthread_getschedparam(pthread_self(), &pol, &sp); prioSet = pol == SCHED_FIFO || pol == SCHED_RR ? sp.sched_priority : 0; sh->prio = prioSet; }
+        if (prioSet < 0 || c.offline != wasOffline) { wasOffline = c.offline; prioSet = sys::urgency(c.offline); sh->prio = prioSet; }
         inCh = std::min(inCh, kCh); const int oc = std::min(outCh, kCh);
         sh->frames = frames; sh->inCh = inCh; sh->outCh = oc; sh->ctx = c;
         sh->nNotes = std::min(noteCount, kNotes); if (sh->nNotes > 0) std::memcpy(sh->notes, notes, sizeof(NoteEvent) * (size_t)sh->nNotes);
@@ -288,15 +229,21 @@ public:
         nAutos = 0;
         for (int k = 0; k < inCh; k++) std::memcpy(sh->in[k], in[k], sizeof(float) * (size_t)frames);
         const uint32_t my = was + 1; sentAt = (int64_t)nowNs();
-        sh->req.store(my, std::memory_order_release); futexWake(sh->req);
+        sh->req.store(my); proc->door->bell.fetch_add(1);
+        if (!proc->door->awake.load() && proc->door->asleep.load()) proc->doorMem.wake(proc->door->bell, 0, false);
         const int64_t until = sentAt + (c.offline ? 30000000000ll : std::max<int64_t>(25000000, (int64_t)(4e9 * frames / c.sampleRate)));
-        for (int spin = 0;; spin++) {
+        const int64_t look = sentAt + (usual < kLookNs ? std::max<int64_t>(4000, usual * 3 / 2) : 4000);   // a short one is not worth a sleep
+        for (;;) {
             const uint32_t a = sh->ack.load(std::memory_order_acquire); if (a == my) break;
             if (dead()) return false;
-            if (spin < 300) { __builtin_ia32_pause(); continue; }   // a few microseconds: most effects are done by then
-            const int64_t left = until - (int64_t)nowNs(); if (left <= 0) { pending = true; return false; }
-            futexWait(sh->ack, a, left);
+            const int64_t now = (int64_t)nowNs();
+            if (now < look) { for (int i = 0; i < 8; i++) sys::pause(); continue; }
+            if (now >= until) { pending = true; return false; }
+            sh->asleep = 1;
+            if (sh->ack.load() == a) line->mem.wait(sh->ack, a, until - now, 1);
+            sh->asleep = 0;
         }
+        usual += ((int64_t)nowNs() - sentAt - usual) / 8;
         if (dead()) return false;
         for (int k = 0; k < outCh; k++) std::memcpy(out[k], sh->out[std::min(k, kCh - 1)], sizeof(float) * (size_t)frames);
         blocks.fetch_add(1, std::memory_order_relaxed); lastNs.store((int64_t)nowNs(), std::memory_order_relaxed); say.ok = true;
@@ -355,8 +302,9 @@ public:
 void Proc::read() {
     for (;;) {
         Head h{}; In in;
-        if (!readMsg(fd, h, in, nullptr)) break;
+        if (!readMsg(line, h, in, nullptr)) break;
         if (h.op == opReply) { { std::lock_guard<std::mutex> g(replyM); reply = std::move(in); replied = true; } replyCv.notify_all(); continue; }
+        if (h.op >= opWinSized) { winSaid(h.op, std::move(in)); continue; }
         std::lock_guard<std::mutex> g(listM);
         const auto it = list.find(h.id); if (it == list.end() || !it->second) continue;
         Remote* r = it->second;
@@ -366,77 +314,115 @@ void Proc::read() {
             plugUiPost([r, w, hh, a = std::weak_ptr<int>(r->alive)] { if (a.expired()) return; std::function<void(int, int)> f; { std::lock_guard<std::mutex> c(r->cbM); f = r->onSize; } if (f) f(w, hh); });
         }
     }
-    int st = 0; siginfo_t si{};
-    waitid(P_PID, (id_t)pid, &si, WEXITED | WNOWAIT);   // its number stays its own until nobody can send it a signal any more
+    kid.ended();
     { bool no = false; stopping.compare_exchange_strong(no, true); }
-    waitpid(pid, &st, 0);
-    why = !stopWhy.empty() ? stopWhy : WIFSIGNALED(st) ? "crashed (signal " + std::to_string(WTERMSIG(st)) + ")" : "ended by itself";
+    why = kid.why(); if (!stopWhy.empty()) why = stopWhy;
     dead = true;
     { std::lock_guard<std::mutex> g(replyM); } replyCv.notify_all();
     std::lock_guard<std::mutex> g(listM);
-    for (Shared* s : waits) { s->ack.fetch_xor(0x80000000u); futexWake(s->ack); }   // whoever waits for a block goes on at once
+    for (auto& w : waits) { w.second.first->ack.fetch_xor(0x80000000u); w.second.second.wake(w.second.first->ack, 1); }   // whoever waits for a block goes on at once
     for (auto& kv : list) if (kv.second) kv.second->event(evCrashed, 0);
 }
 Proc::~Proc() {
-    if (fd >= 0) shutdown(fd, SHUT_RDWR);   // it leaves when its line is cut; one that hangs is ended
-    if (pid > 0) {
+    { std::lock_guard<std::mutex> g(sendM); line.cut(); }   // it leaves when its line is cut; one that hangs is ended
+    if (kid.lives()) {
         for (int i = 0; i < 100 && !dead.load(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
         if (!dead.load()) end("closed");
     }
     if (reader.joinable()) { if (reader.get_id() == std::this_thread::get_id()) reader.detach(); else reader.join(); }
-    if (fd >= 0) close(fd);
+    line.end(); doorMem.end(sizeof(Door));
 }
 
 std::shared_ptr<Proc> procOf(const std::string& maker, std::string& err) {
     std::lock_guard<std::mutex> g(gProcM);
     if (auto it = gProcs.find(maker); it != gProcs.end()) if (auto p = it->second.lock(); p && !p->dead.load() && !p->stopping.load()) return p;
-    int sv[2];
-    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv)) { err = "could not start its process"; return nullptr; }
-    int theirs = sv[1];
-    if (theirs == kSock) { theirs = fcntl(sv[1], F_DUPFD_CLOEXEC, 10); close(sv[1]); }   // dup2 onto itself would keep it closed for the child
-    char self[4096]; const ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;
-    posix_spawn_file_actions_t fa; posix_spawn_file_actions_init(&fa);
-    posix_spawn_file_actions_adddup2(&fa, theirs, kSock);
-    std::string name = "--al-plug-host", who = maker;   // the maker's name shows in a list of processes
-    char* av[] = {self, name.data(), who.data(), nullptr};
-    pid_t pid = -1;
-    const int e = posix_spawn(&pid, "/proc/self/exe", &fa, nullptr, av, environ);
-    posix_spawn_file_actions_destroy(&fa); close(theirs);
-    if (e) { close(sv[0]); err = "could not start its process"; return nullptr; }
-    auto p = std::make_shared<Proc>(); p->maker = maker; p->fd = sv[0]; p->pid = pid;
+    auto p = std::make_shared<Proc>(); p->maker = maker;
+    if (!p->doorMem.make(sizeof(Door))) { err = "no shared memory"; return nullptr; }
+    p->door = (Door*)p->doorMem.p;
+    if (!p->kid.start(p->line, maker)) { err = "could not start its process"; return nullptr; }
     Proc* raw = p.get(); p->reader = std::thread([raw] { raw->read(); });
+    const sys::Gift pass = p->kid.give(p->doorMem); Out o;
+#ifdef _WIN32
+    o.v(pass.h[0]).v(pass.h[1]).v(pass.h[2]);
+#endif
+    p->send(opDoor, 0, o, &pass); p->doorMem.shared();
     gProcs[maker] = p;
     return p;
 }
 
 // ================================================================ the plug-ins' side
 struct Hosted {
-    std::unique_ptr<PluginInstance> p; Shared* sh = nullptr; std::thread audio; uint32_t id = 0;
-    void run() {   // the plug-in's sound: one block for each the app asks for
-        uint32_t last = sh->ack.load(); int32_t prio = 0;
+    std::shared_ptr<PluginInstance> p; Shared* sh = nullptr; sys::Mem mem; uint32_t id = 0; std::string key;   // key: its open window's
+    std::atomic<uint32_t> taken{0}; int place = -1;   // taken: the block a thread has begun
+    void block(uint32_t r) {
+        for (int i = 0; i < sh->nAutos; i++) p->automate(sh->autos[i].id, sh->autos[i].v);
+        const float* in[kCh]; float* out[kCh];
+        for (int k = 0; k < kCh; k++) { in[k] = sh->in[std::min(k, std::max(0, sh->inCh - 1))]; out[k] = sh->out[k]; }
+        sh->ok = p->process(in, sh->inCh, out, sh->outCh, sh->frames, sh->notes, sh->nNotes, sh->ctx) ? 1 : 0;
+        sh->ack.store(r); if (sh->asleep.load()) mem.wake(sh->ack, 1);
+    }
+    void news() { if (!p) return; if (p->takeLatencyChanged()) { sh->latency = p->latencySamples(); sh->latChanged = 1; } if (p->takeReloadAsked()) sh->reload = 1; }
+    ~Hosted() { if (!key.empty()) plugUiClose(key); p.reset(); mem.end(sizeof(Shared)); }
+};
+// the threads that play a process's plug-ins: whichever is free takes the next block, of whatever plug-in
+struct Players {
+    struct Place { std::atomic<Hosted*> h{nullptr}; std::atomic<int> in{0}; } at[512];
+    std::atomic<int> top{0}; int threads = 0; sys::Mem mem; Door* door = nullptr;
+    static bool waits(Hosted* h) { return h->sh->req.load() != h->taken.load(); }
+    bool any() { for (int i = 0, n = top.load(); i < n; i++) { ++at[i].in; Hosted* h = at[i].h.load(); const bool w = h && waits(h); --at[i].in; if (w) return true; } return false; }
+    bool play(int32_t& prio) {
+        for (int i = 0, n = top.load(); i < n; i++) {
+            Place& a = at[i]; ++a.in; Hosted* h = a.h.load(); uint32_t was = h ? h->taken.load() : 0; const uint32_t r = h ? h->sh->req.load() : 0;
+            const bool mine = h && r != was && h->taken.compare_exchange_strong(was, r);
+            if (mine) {
+                --door->awake; if (door->asleep.load() && any()) mem.wake(door->bell, 0, false);   // there is work for another one
+                if (const int32_t want = h->sh->prio.load(); want != prio) { prio = want; sys::beUrgent(want, h->sh->frames / std::max(1.0, h->sh->ctx.sampleRate)); }
+                h->block(r); ++door->awake;
+            }
+            --a.in; if (mine) return true;
+        }
+        return false;
+    }
+    void run() {
+        int32_t prio = 0; int paid = 0, turn = 0;   // paid: how often looking out has found something of late
+        ++door->awake;
         for (;;) {
-            uint32_t r;
-            while ((r = sh->req.load(std::memory_order_acquire)) == last) futexWait(sh->req, last, 0);
-            if (sh->quit) return;
-            if (const int32_t want = sh->prio.load(); want != prio) { prio = want; sched_param sp{}; sp.sched_priority = want; pthread_setschedparam(pthread_self(), want > 0 ? SCHED_FIFO : SCHED_OTHER, &sp); }
-            for (int i = 0; i < sh->nAutos; i++) p->automate(sh->autos[i].id, sh->autos[i].v);
-            const float* in[kCh]; float* out[kCh];
-            for (int k = 0; k < kCh; k++) { in[k] = sh->in[std::min(k, std::max(0, sh->inCh - 1))]; out[k] = sh->out[k]; }
-            sh->ok = p->process(in, sh->inCh, out, sh->outCh, sh->frames, sh->notes, sh->nNotes, sh->ctx) ? 1 : 0;
-            last = r; sh->ack.store(r, std::memory_order_release); futexWake(sh->ack);
+            while (play(prio)) {}
+            if (paid > 0 || ++turn % 256 == 0) {
+                const int64_t end = (int64_t)nowNs() + kLookNs; bool got = false;
+                while (!got && (int64_t)nowNs() < end) { for (int i = 0; i < 8; i++) sys::pause(); got = play(prio); }
+                paid = std::clamp(paid + (got ? 2 : -1), 0, 8);
+                if (got) continue;
+            }
+            const uint32_t b = door->bell.load(); ++door->asleep; --door->awake;
+            if (!any()) mem.wait(door->bell, b, 0, 0);
+            ++door->awake; --door->asleep;
         }
     }
-    void stop() { if (!audio.joinable()) return; sh->quit = 1; sh->req.fetch_add(1); futexWake(sh->req); audio.join(); sh->quit = 0; sh->ack.store(sh->req.load()); }
-    void news() { if (!p) return; if (p->takeLatencyChanged()) { sh->latency = p->latencySamples(); sh->latChanged = 1; } if (p->takeReloadAsked()) sh->reload = 1; }
-    ~Hosted() { stop(); p.reset(); if (sh) munmap(sh, sizeof *sh); }
+    void add(Hosted* h) {   // main thread
+        h->taken = h->sh->req.load();
+        if (h->place < 0) for (int i = 0; i < 512 && h->place < 0; i++) if (!at[i].h.load() && !at[i].in.load()) h->place = i;
+        if (h->place < 0) return;
+        at[h->place].h = h; if (top.load() <= h->place) top = h->place + 1;
+        int have = 0; for (int i = 0; i < top.load(); i++) have += at[i].h.load() != nullptr;
+        for (const int most = std::max(2, (int)std::thread::hardware_concurrency()); threads < std::min(have, most); threads++) std::thread([this] { run(); }).detach();
+    }
+    void remove(Hosted* h) {   // when it returns no thread is in the plug-in
+        if (h->place < 0) return;
+        Place& a = at[h->place]; a.h = nullptr; while (a.in.load()) std::this_thread::sleep_for(std::chrono::microseconds(200));
+        h->place = -1; h->sh->ack.store(h->sh->req.load()); if (h->sh->asleep.load()) h->mem.wake(h->sh->ack, 1);
+    }
 };
 struct Child {
-    int wake = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-    std::mutex qM, sendM; std::deque<std::function<void()>> q;
-    std::map<uint32_t, std::unique_ptr<Hosted>> list;
+    Players players;
+    sys::Line line; std::mutex sendM;
+    std::map<uint32_t, std::unique_ptr<Hosted>> list; std::mutex listM; std::condition_variable listCv;   // listM: news() on its own thread
+#ifdef __linux__
+    int wake = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC); std::mutex qM; std::deque<std::function<void()>> q;
     void post(std::function<void()> f) { { std::lock_guard<std::mutex> g(qM); q.push_back(std::move(f)); } const uint64_t one = 1; const ssize_t n = write(wake, &one, sizeof one); (void)n; }
-    void say(uint32_t op, uint32_t id, const Out& o) { std::lock_guard<std::mutex> g(sendM); if (!sendAll(kSock, {(uint32_t)o.b.size(), op, id}, o.b, -1)) _exit(0); }
-    void one(const Head& h, In& in, int fd);
+#endif
+    void say(uint32_t op, uint32_t id, const Out& o) { std::lock_guard<std::mutex> g(sendM); if (!sendMsg(line, {(uint32_t)o.b.size(), op, id}, o.b, nullptr)) sys::leave(0); }
+    void one(const Head& h, In& in, sys::Gift gift);
     int run();
 };
 Out layout(PluginInstance& p, bool ok, const std::string& err) {
@@ -445,31 +431,42 @@ Out layout(PluginInstance& p, bool ok, const std::string& err) {
     const HostDiag d = p.diag(); o.v((uint32_t)d.setup.size()); for (auto& l : d.setup) o.s(l);
     return o;
 }
-void Child::one(const Head& h, In& in, int fd) {
+void Child::one(const Head& h, In& in, sys::Gift gift) {
     if (h.op == opCreate) {
         const PluginInfo info = getInfo(in); std::string err;
-        auto H = std::make_unique<Hosted>(); H->id = h.id; H->sh = mapShared(fd); if (fd >= 0) close(fd);
+#ifdef _WIN32
+        for (uint64_t& x : gift.h) x = in.v<uint64_t>();
+#endif
+        auto H = std::make_unique<Hosted>(); H->id = h.id; if (H->mem.take(gift, sizeof(Shared))) H->sh = (Shared*)H->mem.p;
         if (H->sh) H->p = formatOf(info.path)->create(info, err); else err = "no shared memory";
         const bool ok = H->p != nullptr; Out o; o.v(ok).s(err);
         if (ok) {
             put(o, H->p->info()); o.v(H->p->buses());
             const uint32_t id = h.id; H->sh->latency = H->p->latencySamples();
             H->p->setEventSink([this, id](uint32_t k, uint32_t a) { say(opEvent, id, Out().v(k).v(a)); });
-            list[id] = std::move(H);
+            { std::lock_guard<std::mutex> g(listM); list[id] = std::move(H); }
+            listCv.notify_all();
         }
         return say(opReply, h.id, o);
     }
-    if (fd >= 0) close(fd);
+    if (h.op == opDoor) {
+#ifdef _WIN32
+        for (uint64_t& x : gift.h) x = in.v<uint64_t>();
+#endif
+        if (!players.mem.take(gift, sizeof(Door))) sys::leave(1);
+        players.door = (Door*)players.mem.p; return;
+    }
+    if (h.op == opWinApp) { const bool shown = in.v<bool>(), behind = in.v<bool>(); plugUiBehind(behind); plugUiApp(shown); return; }
     const auto it = list.find(h.id); Hosted* H = it == list.end() ? nullptr : it->second.get();
-    if (!H) { if (h.op != opSet) say(opReply, h.id, {}); return; }
+    if (!H) { if (h.op != opSet && h.op != opWinFrame && h.op != opWinClose) say(opReply, h.id, {}); return; }
     PluginInstance& p = *H->p; Out o; std::string err;
     switch (h.op) {
-        case opDestroy: list.erase(it); break;
+        case opDestroy: { std::unique_ptr<Hosted> gone; { std::lock_guard<std::mutex> g(listM); gone = std::move(it->second); list.erase(it); } players.remove(gone.get()); break; }
         case opPrepare: {
             const double sr = in.v<double>(); const int block = in.v<int>(); const bool off = in.v<bool>();
-            H->stop(); const bool ok = p.prepare(sr, std::min(block, kFrames), off, err);
+            players.remove(H); const bool ok = p.prepare(sr, std::min(block, kFrames), off, err);
             H->sh->latency = p.latencySamples(); H->sh->prio = 0;
-            if (ok) H->audio = std::thread([H] { H->run(); });
+            if (ok) players.add(H);
             o = layout(p, ok, err); break;
         }
         case opParams: { const auto v = p.params(); o.v((uint32_t)v.size()); for (auto& i : v) o.v(i.id).s(i.name).s(i.units).v(i.defaultValue).v(i.steps).v(i.automatable).v(i.readOnly).v(i.isBypass).v(i.hidden); break; }
@@ -492,32 +489,66 @@ void Child::one(const Head& h, In& in, int fd) {
         case opLoadPreset: { PresetInfo i; i.name = in.s(); i.source = in.s(); i.index = in.v<int>(); const bool ok = p.loadPreset(i, err); o.v(ok).s(err); break; }
         case opStats: o.v(p.editStats()); break;
         case opTouched: { const auto t = p.takeTouchedParams(); o.v((uint32_t)t.size()); for (uint32_t i : t) o.v(i); break; }
+        case opWinOpen: {
+            const std::string key = in.s(), title = in.s(); int w = 0, y = 0;
+            const bool ok = plugUiOpen(key, title, H->p, [this, H, key] { H->key.clear(); say(opWinShut, 0, Out().s(key)); }, w, y, err, true);
+            if (ok) H->key = key;
+            o.v(ok).v(w).v(y).s(err).v(ok && plugUiCanResize(key)).v(ok && plugUiHasRoom(key)); break;
+        }
+        case opWinClose: if (!H->key.empty()) plugUiClose(std::exchange(H->key, "")); return;
+        case opWinFrame: { PlugFrame f; f.x = in.v<double>(); f.y = in.v<double>(); f.w = in.v<double>(); f.h = in.v<double>(); f.show = in.v<bool>(); f.cuts = in.s(); int w, y; plugUiFrame(H->key, f, w, y, err); return; }
+        case opWinSize: { int w = in.v<int>(), y = in.v<int>(); const bool ok = plugUiResize(H->key, w, y, err); o.v(ok).v(w).v(y).s(err).v(plugUiZoomOf(H->key)); break; }
+        case opWinZoom: { int w = 0, y = 0; const bool ok = plugUiZoom(H->key, in.v<double>(), w, y, err); o.v(ok).v(w).v(y).s(err).v(plugUiZoomOf(H->key)); break; }
         default: break;
     }
     say(opReply, h.id, o);
 }
 int Child::run() {
+#ifdef __linux__
     for (;;) {
-        pollfd f[2] = {{kSock, POLLIN, 0}, {wake, POLLIN, 0}};
+        pollfd f[2] = {{line.fd, POLLIN, 0}, {wake, POLLIN, 0}};
         if (poll(f, 2, list.empty() ? -1 : 200) < 0 && errno != EINTR) return 0;
         if (f[1].revents) { uint64_t x; const ssize_t n = ::read(wake, &x, sizeof x); (void)n; }
         std::deque<std::function<void()>> now; { std::lock_guard<std::mutex> g(qM); now.swap(q); }
         for (auto& c : now) c();
-        if (f[0].revents) { Head h{}; In in; int fd = -1; if (!readMsg(kSock, h, in, &fd)) return 0; one(h, in, fd); }
+        if (f[0].revents) { Head h{}; In in; sys::Gift g; if (!readMsg(line, h, in, &g)) return 0; one(h, in, g); }
         for (auto& kv : list) kv.second->news();
     }
+#else   // the main thread runs the window loop (plugUiMain); this one reads what the app asks and hands it over
+    std::thread([this] {
+        for (std::unique_lock<std::mutex> l(listM);;) {
+            if (list.empty()) listCv.wait(l);
+            for (auto& kv : list) kv.second->news();
+            l.unlock(); std::this_thread::sleep_for(std::chrono::milliseconds(200)); l.lock();
+        }
+    }).detach();
+    for (;;) {
+        Head h{}; In in; sys::Gift g;
+        if (!readMsg(line, h, in, &g)) sys::leave(0);
+        if (h.op == opWinSnap) {   // not on the main thread: the Mac's window server answers there
+            const std::string key = in.s(), file = in.s(); std::string err;
+            const bool ok = plugSnapOpen(key, file, err, [](const std::function<void()>& f) { plugUiSync(f); });
+            say(opReply, h.id, Out().v(ok).s(err)); continue;
+        }
+        plugUiSync([&] { one(h, in, g); });
+    }
+#endif
 }
+Child* gChild = nullptr;
 // a plug-in made in its maker's process; `to`: whom its events go to from the start
 std::shared_ptr<Line> Remote::lineOf(PluginInfo& info, const std::string& maker, std::string& err, Remote* to, BusLayout* bl) {
     auto proc = procOf(maker, err); if (!proc) return nullptr;
-    const int fd = memfd_create("fortuan-plug", MFD_CLOEXEC);
-    Shared* sh = fd < 0 || ftruncate(fd, sizeof(Shared)) ? nullptr : mapShared(fd);
-    if (!sh) { if (fd >= 0) close(fd); err = "no shared memory"; return nullptr; }
+    sys::Mem mem;
+    if (!mem.make(sizeof(Shared))) { mem.end(sizeof(Shared)); err = "no shared memory"; return nullptr; }
     static std::atomic<uint32_t> next{0};
-    auto l = std::make_shared<Line>(); l->proc = proc; l->id = ++next; l->sh = sh;
-    { std::lock_guard<std::mutex> g(proc->listM); proc->list[l->id] = to; proc->waits.insert(sh); }
+    auto l = std::make_shared<Line>(); l->proc = proc; l->id = ++next; l->sh = (Shared*)mem.p; l->mem = mem;
+    { std::lock_guard<std::mutex> g(proc->listM); proc->list[l->id] = to; proc->waits[l->id] = {l->sh, mem}; }
     Out o; put(o, info); In in;
-    const bool said = proc->call(opCreate, l->id, o, in, 120, fd); close(fd);
+    const sys::Gift g = proc->kid.give(mem);
+#ifdef _WIN32
+    o.v(g.h[0]).v(g.h[1]).v(g.h[2]);
+#endif
+    const bool said = proc->call(opCreate, l->id, o, in, 120, &g); l->mem.shared();
     if (!said) { err = proc->dead.load() ? proc->why + " while it was loading" : "it ended while it was loading"; return nullptr; }
     const bool ok = in.v<bool>(); err = in.s(); if (!ok) return nullptr;
     info = getInfo(in); const BusLayout b = in.v<BusLayout>(); if (bl) *bl = b;
@@ -542,24 +573,114 @@ std::unique_ptr<PluginInstance> apartCreate(const PluginInfo& info, const std::s
 
 bool apartChild(int argc, char** argv, int& code) {
     if (argc < 2 || std::strcmp(argv[1], "--al-plug-host")) return false;
-    rlimit none{0, 0}; setrlimit(RLIMIT_CORE, &none);
-    fcntl(kSock, F_SETFD, FD_CLOEXEC);
     static Child c;   // never taken apart: many plug-ins crash while they are unloaded
+    code = 1;
+    if (!sys::childLine(argc, argv, c.line)) return true;
+    gChild = &c;
+    sys::watchApp(c.line);
+#ifdef __linux__
     setPluginMainPost([](std::function<void()> f) { c.post(std::move(f)); });
     plugUiAttach();   // (X11's error messages do not end this process)
-    std::thread([] { for (;;) { pollfd f{kSock, POLLRDHUP, 0}; if (poll(&f, 1, -1) > 0 && (f.revents & (POLLRDHUP | POLLHUP | POLLERR | POLLNVAL))) { std::this_thread::sleep_for(std::chrono::milliseconds(300)); _exit(0); } } }).detach();   // the app is gone, whatever a plug-in is doing
+    std::thread([] { for (;;) { pollfd f{c.line.fd, POLLRDHUP, 0}; if (poll(&f, 1, -1) > 0 && (f.revents & (POLLRDHUP | POLLHUP | POLLERR | POLLNVAL))) { std::this_thread::sleep_for(std::chrono::milliseconds(300)); _exit(0); } } }).detach();   // the app is gone, whatever a plug-in is doing
     code = c.run();
-    _exit(code);
+#else
+    setPluginMainPost([](std::function<void()> f) { plugUiPost(std::move(f)); });
+    plugUiSizeSink([](const std::string& k, int w, int h) { c.say(opWinSized, 0, Out().s(k).v(w).v(h)); });
+    plugUiGuest([](const PlugKey& k) { c.say(opWinKey, 0, Out().v(k.vk).v(k.mods).v(k.rep).s(k.chars)); });
+    code = plugUiMain([] { return c.run(); });
+#endif
+    sys::leave(code);
     return true;
+}
+bool apartSaysHand(const std::string& key) { if (gChild) gChild->say(opWinHand, 0, Out().s(key)); return gChild; }
+bool apartSaysDrag(const std::string& key, double dx, double dy, bool end) { if (gChild) gChild->say(opWinDrag, 0, Out().s(key).v(dx).v(dy).v(end)); return gChild; }
+
+bool apartHas(unsigned long pid) {
+    std::lock_guard<std::mutex> g(gProcM);
+    for (auto& kv : gProcs) if (auto p = kv.second.lock(); p && !p->dead.load() && (unsigned long)p->kid.pid == pid) return true;
+    return false;
 }
 
 std::string apartJson() {
     std::lock_guard<std::mutex> g(gProcM); std::string s = "["; bool first = true;
     for (auto& kv : gProcs) if (auto p = kv.second.lock(); p && !p->dead.load()) {
         std::lock_guard<std::mutex> l(p->listM);
-        s += std::string(first ? "" : ",") + "{\"maker\":" + jstr(kv.first) + ",\"pid\":" + std::to_string(p->pid) + ",\"plugins\":" + std::to_string(p->list.size()) + "}"; first = false;
+        s += std::string(first ? "" : ",") + "{\"maker\":" + jstr(kv.first) + ",\"pid\":" + std::to_string(p->kid.pid) + ",\"plugins\":" + std::to_string(p->list.size()) + "}"; first = false;
     }
     return s + "]";
 }
+
+// ================================================================ the windows, seen from the app (main thread)
+namespace {
+// one whose window is in its own process; the others are plug_ui.h's
+struct Far { std::shared_ptr<PluginInstance> p; Remote* r; std::function<void()> onClosed; int w = 0, h = 0; bool resize = false, room = false; double zoom = 1; };
+std::map<std::string, Far> gFar;
+bool gFarShown = true, gFarBehind = false, gFarSheet = false;
+std::function<void(const std::string&, int, int)> gFarSize;
+Far* far_(const std::string& key) { const auto it = gFar.find(key); return it == gFar.end() ? nullptr : &it->second; }
+void tellState(Proc& p) { p.send(opWinApp, 0, Out().v(gFarShown && !gFarSheet).v(gFarBehind)); }
+int tellAll() {
+    std::set<std::shared_ptr<Proc>> to; for (auto& kv : gFar) to.insert(kv.second.r->ln()->proc);
+    for (auto& p : to) tellState(*p);
+    return (int)gFar.size();
+}
+void winSaid(uint32_t op, In in) {   // the reader's thread
+    const std::string key = op == opWinKey ? "" : in.s();
+    if (op == opWinSized) { const int w = in.v<int>(), h = in.v<int>(); plugUiPost([=] { if (Far* f = far_(key)) { f->w = w; f->h = h; if (gFarSize) gFarSize(key, w, h); } }); }
+    else if (op == opWinHand) plugUiPost([=] { if (far_(key)) plugUiHand(key); });
+    else if (op == opWinDrag) { const double x = in.v<double>(), y = in.v<double>(); const bool end = in.v<bool>(); plugUiPost([=] { if (far_(key)) plugUiDrag(key, x, y, end); }); }
+    else if (op == opWinShut) plugUiPost([=] { const auto it = gFar.find(key); if (it == gFar.end()) return; const auto f = std::move(it->second.onClosed); gFar.erase(it); if (f) f(); });
+    else if (op == opWinKey) { PlugKey k; k.down = true; k.vk = in.v<int>(); k.mods = in.v<unsigned>(); k.rep = in.v<bool>(); k.chars = in.s(); plugUiPost([k] { plugUiMenuKey(k); }); }
+}
+bool farSized(Far& f, uint32_t op, const Out& o, int& w, int& h, std::string& err) {
+    In r; if (!f.r->ask(op, o, r, 30)) { err = "this plug-in has stopped"; return false; }
+    const bool ok = r.v<bool>(); const int a = r.v<int>(), b = r.v<int>(); err = r.s(); f.zoom = r.v<double>();
+    if (ok) { f.w = w = a; f.h = h = b; }
+    return ok;
+}
+}  // namespace
+
+bool winOpen(const std::string& key, const std::string& title, std::shared_ptr<PluginInstance> p, std::function<void()> onClosed, int& w, int& h, std::string& err, bool inApp) {
+    Remote* r = sys::kOwnWindows && plugUiWindows() ? dynamic_cast<Remote*>(p.get()) : nullptr;
+    if (!r) return plugUiOpen(key, title, std::move(p), std::move(onClosed), w, h, err, inApp);
+    if (Far* f = far_(key)) { w = f->w; h = f->h; return true; }
+    tellState(*r->ln()->proc);
+    In a; if (!r->ask(opWinOpen, Out().s(key).s(title), a, 60)) { err = "it ended while its window opened"; return false; }
+    const bool ok = a.v<bool>(); w = a.v<int>(); h = a.v<int>(); err = a.s(); if (!ok) return false;
+    Far f; f.p = std::move(p); f.r = r; f.onClosed = std::move(onClosed); f.w = w; f.h = h; f.resize = a.v<bool>(); f.room = a.v<bool>();
+    gFar[key] = std::move(f);
+    return true;
+}
+bool winClose(const std::string& key) {
+    const auto it = gFar.find(key); if (it == gFar.end()) return plugUiClose(key);
+    const Far f = std::move(it->second); gFar.erase(it);
+    const auto l = f.r->ln(); l->proc->send(opWinClose, l->id, {});
+    return true;
+}
+void winCloseAll() { for (const std::string& k : winOpenKeys()) winClose(k); }
+std::vector<std::string> winOpenKeys() { std::vector<std::string> v = plugUiOpenKeys(); for (auto& kv : gFar) v.push_back(kv.first); return v; }
+int winBehind(bool b) { gFarBehind = b; return plugUiBehind(b) + tellAll(); }
+int winApp(bool shown) { gFarShown = shown; return plugUiApp(shown) + tellAll(); }
+void winSheet(bool up) { gFarSheet = up; tellAll(); }
+bool winFrame(const std::string& key, const PlugFrame& f, int& w, int& h, std::string& err) {
+    Far* q = far_(key); if (!q) return plugUiFrame(key, f, w, h, err);
+    if (!plugFrameOk(f, err)) return false;
+    const auto l = q->r->ln(); w = q->w; h = q->h;   // (nothing to wait for: a size that changes is told)
+    if (!l->proc->send(opWinFrame, l->id, Out().v(f.x).v(f.y).v(f.w).v(f.h).v(f.show).s(f.cuts))) { err = "this plug-in has stopped"; return false; }
+    return true;
+}
+bool winResize(const std::string& key, int& w, int& h, std::string& err) { Far* f = far_(key); return f ? farSized(*f, opWinSize, Out().v(w).v(h), w, h, err) : plugUiResize(key, w, h, err); }
+bool winZoom(const std::string& key, double z, int& w, int& h, std::string& err) { Far* f = far_(key); return f ? farSized(*f, opWinZoom, Out().v(z), w, h, err) : plugUiZoom(key, z, w, h, err); }
+bool winCanResize(const std::string& key) { Far* f = far_(key); return f ? f->resize : plugUiCanResize(key); }
+bool winHasRoom(const std::string& key) { Far* f = far_(key); return f ? f->room : plugUiHasRoom(key); }
+double winZoomOf(const std::string& key) { Far* f = far_(key); return f ? f->zoom : plugUiZoomOf(key); }
+bool winSnap(const std::string& key, const std::string& file, std::string& err, const std::function<void(const std::function<void()>&)>& onMain) {
+    std::shared_ptr<PluginInstance> p; Remote* r = nullptr;
+    onMain([&] { if (Far* f = far_(key)) { p = f->p; r = f->r; } });
+    if (!r) return plugSnapOpen(key, file, err, onMain);
+    In a; const bool ok = r->ask(opWinSnap, Out().s(key).s(file), a, 20) && a.v<bool>(); err = a.s();
+    onMain([&] { p.reset(); });   // (if it was the last to hold it)
+    return ok;
+}
+void winSizeSink(std::function<void(const std::string&, int, int)> f) { gFarSize = f; plugUiSizeSink(std::move(f)); }
 }  // namespace al
-#endif

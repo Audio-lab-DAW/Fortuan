@@ -109,7 +109,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         if (st.empty()) b64dec(it->second.stateApplied, carry);
         gLog.push_back(plugLabel(spec) + " " + old->runState().why + ", loaded again");
         gCache.erase(it); it = gCache.end();
-        bool was = false; plugUiSync([&] { was = plugUiClose(key); old.reset(); });
+        bool was = false; plugUiSync([&] { was = winClose(key); old.reset(); });
         if (was) vpwSayClosed(key);
     }
     if (it != gCache.end() && (it->second.path != path || it->second.uid != uid || it->second.sr != sr || it->second.araWanted != wantAra ||
@@ -119,7 +119,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         gCache.erase(it); it = gCache.end();
         bool was = false;
         if (same) { BusyMark bm; plugUiSync([&] { if (!old->getState(carry)) carry.clear(); }); }
-        plugUiSync([&] { was = plugUiClose(key); oldL.reset(); old.reset(); });   // its window closes, and it is let go on the main thread
+        plugUiSync([&] { was = winClose(key); oldL.reset(); old.reset(); });   // its window closes, and it is let go on the main thread
         if (was) vpwSayClosed(key);   // task VPW
     }
     if (it == gCache.end()) {
@@ -255,7 +255,7 @@ protected:
         if (c.playing) c.beat = beat0_ + (double)at_ * bpm_ / 60 / sr_;
         barsOf(c);
         NodeFloatState fs;
-        if (!p_->process(nullptr, 0, out, 2, n, notes_.data(), (int)notes_.size(), c)) { std::memset(L, 0, sizeof(float) * n); std::memset(R, 0, sizeof(float) * n); }
+        if (!p_->process(nullptr, 0, out, 2, n, notes_.data(), (int)notes_.size(), c) || !plugSane(out, 2, n)) { std::memset(L, 0, sizeof(float) * n); std::memset(R, 0, sizeof(float) * n); }
         notes_.clear(); pos_ += n; at_ += n;
     }
 private:
@@ -310,7 +310,7 @@ public:
             c.samplePos = (int64_t)std::llround((double)RenderContext::ThreadFrame());
         }
         NodeFloatState fs;
-        if (!p_->process(in, 2, out, 2, n, nullptr, 0, c)) { std::memcpy(oL, L, sizeof(float) * n); std::memcpy(oR, in[1], sizeof(float) * n); }
+        if (!p_->process(in, 2, out, 2, n, nullptr, 0, c) || !plugSane(out, 2, n)) { std::memcpy(oL, L, sizeof(float) * n); std::memcpy(oR, in[1], sizeof(float) * n); }
         if (link_) { link_->levels(oL, oR, n, c.samplePos); link_->leave(); }   // task ARA: the clips' own gain and fades
         pos_ += n;
     }
@@ -421,7 +421,7 @@ void vst3AraShutdown() {
             it = gCache.erase(it);
         }
     }
-    plugUiSync([&] { for (auto& kv : gone) plugUiClose(kv.first); goneL.clear(); gone.clear(); araShutdown(); });
+    plugUiSync([&] { for (auto& kv : gone) winClose(kv.first); goneL.clear(); gone.clear(); araShutdown(); });
 }
 // ---- end task ARA ----
 
@@ -483,7 +483,7 @@ int vst3Sweep() {
         plugUiSync([&] { kv.second.reset(); });
     }
     std::vector<std::string> shut;   // task VPW: the windows that were open, so the page drops their frames
-    if (n) plugUiSync([&] { for (auto& kv : gone) if (plugUiClose(kv.first)) shut.push_back(kv.first); goneL.clear(); gone.clear(); });
+    if (n) plugUiSync([&] { for (auto& kv : gone) if (winClose(kv.first)) shut.push_back(kv.first); goneL.clear(); gone.clear(); });
     for (const std::string& k : shut) vpwSayClosed(k);
     return n;
 }
@@ -493,7 +493,7 @@ std::string vst3TakeLog() { std::lock_guard<std::mutex> g(gM); std::string s = "
 std::string vst3StateJson(const std::string& key, bool all) {
     std::lock_guard<std::mutex> g(gM);
     std::string s = "\"states\":{"; bool first = true;
-    std::vector<std::string> open; plugUiSync([&] { open = plugUiOpenKeys(); });
+    std::vector<std::string> open; plugUiSync([&] { open = winOpenKeys(); });
     const auto now = std::chrono::steady_clock::now();
     for (auto& kv : gCache) {
         if (!key.empty() && kv.first != key) continue;
@@ -574,7 +574,7 @@ std::vector<std::string> vst3Revive(const std::string& key) {
         }
     }
     for (D& d : all) {
-        bool shown = false; std::string err; plugUiSync([&] { shown = plugUiClose(d.key); });
+        bool shown = false; std::string err; plugUiSync([&] { shown = winClose(d.key); });
         if (shown) vpwSayClosed(d.key);
         const std::string why = d.p->runState().why;
         const bool ok = d.p->revive(d.state, err);
@@ -639,7 +639,7 @@ std::string vst3ScanJson(const std::string& selfExe, const PlugScan& w) {
 // 0.9: the plug-in's own window. action "open" (brings it to the front when open), "close", "list" (what is open).
 std::string vst3EditorJson(const std::string& key, const std::string& action, std::function<void(const std::string&)> onClosed, const PlugEditorArgs& ex) {
     if (action == "list") {
-        std::vector<std::string> k; plugUiSync([&] { k = plugUiOpenKeys(); });
+        std::vector<std::string> k; plugUiSync([&] { k = winOpenKeys(); });
         std::string s = "\"ok\":true,\"windows\":" + std::string(plugUiWindows() ? "true" : "false") + ",\"open\":[";
         for (size_t i = 0; i < k.size(); i++) s += (i ? "," : "") + jstr(k[i]);
         return s + "]";
@@ -651,42 +651,42 @@ std::string vst3EditorJson(const std::string& key, const std::string& action, st
         if (it != gCache.end()) { p = it->second.p; name = p->info().name; if (action == "open") *it->second.touched = true; }
     }
     if (action == "close") {
-        bool was = false; plugUiSync([&] { was = plugUiClose(key); });
+        bool was = false; plugUiSync([&] { was = winClose(key); });
         return "\"ok\":true,\"key\":" + jstr(key) + ",\"open\":false,\"wasOpen\":" + (was ? "true" : "false");
     }
     if (action == "behind" || action == "front") {   // task NB: Settings open / closed
-        int n = 0; plugUiSync([&] { n = plugUiBehind(action == "behind"); });
+        int n = 0; plugUiSync([&] { n = winBehind(action == "behind"); });
         return "\"ok\":true,\"changed\":" + std::to_string(n);
     }
     if (action == "app") {   // task NB N1 part 2: the app went to the background, was hidden or minimised (false), or is back (true)
-        int n = 0; plugUiSync([&] { n = plugUiApp(ex.shown); });
+        int n = 0; plugUiSync([&] { n = winApp(ex.shown); });
         return "\"ok\":true,\"changed\":" + std::to_string(n);
     }
     if (action == "frame") {   // task NB N1 part 2: the page's hole moved, showed or hid
         int w = 0, h = 0; std::string err; bool ok = false;
-        plugUiSync([&] { ok = plugUiFrame(key, ex.fr, w, h, err); });
+        plugUiSync([&] { ok = winFrame(key, ex.fr, w, h, err); });
         if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err);
-        bool rz = false; double z = 1; plugUiSync([&] { rz = plugUiCanResize(key); z = plugUiZoomOf(key); });
+        bool rz = false; double z = 1; plugUiSync([&] { rz = winCanResize(key); z = winZoomOf(key); });
         return "\"ok\":true,\"key\":" + jstr(key) + ",\"inApp\":true,\"shown\":" + (ex.fr.show ? "true" : "false") + ",\"resizable\":" + (rz ? "true" : "false") + ",\"zoom\":" + jnum(z) + ",\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
     }
     if (action == "size") {   // task VF: the page's corner grip (w, h in points), for a plug-in that allows resizing
         if (!std::isfinite(ex.fr.w) || !std::isfinite(ex.fr.h) || ex.fr.w < 1 || ex.fr.h < 1 || ex.fr.w > 16384 || ex.fr.h > 16384)
             return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"the size is 1 to 16384 points\"";
         int w = (int)std::lround(ex.fr.w), h = (int)std::lround(ex.fr.h); std::string err; bool ok = false;
-        double z = 1; plugUiSync([&] { ok = plugUiResize(key, w, h, err); z = plugUiZoomOf(key); });
+        double z = 1; plugUiSync([&] { ok = winResize(key, w, h, err); z = winZoomOf(key); });
         if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"resizable\":false,\"error\":" + jstr(err);
         return "\"ok\":true,\"key\":" + jstr(key) + ",\"inApp\":true,\"resizable\":true,\"zoom\":" + jnum(z) + ",\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
     }
     if (action == "zoom") {   // task VPW: the window tab's zoom menu
         if (!std::isfinite(ex.zoom) || ex.zoom < 0.25 || ex.zoom > 4) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":\"the zoom is 0.5 to 3\"";
         int w = 0, h = 0; std::string err; bool ok = false; double z = 1;
-        plugUiSync([&] { ok = plugUiZoom(key, ex.zoom, w, h, err); z = plugUiZoomOf(key); });
+        plugUiSync([&] { ok = winZoom(key, ex.zoom, w, h, err); z = winZoomOf(key); });
         if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err);
         return "\"ok\":true,\"key\":" + jstr(key) + ",\"inApp\":true,\"zoom\":" + jnum(z) + ",\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
     }
     if (action == "snap") {   // a small picture of the open window, for the Browser (plug_snap.h)
         std::string err; double ms = 0;   // ms: what the main thread waited for the plug-in
-        const bool ok = plugSnapOpen(key, ex.file, err, [&ms](const std::function<void()>& f) {
+        const bool ok = winSnap(key, ex.file, err, [&ms](const std::function<void()>& f) {
             const auto t0 = std::chrono::steady_clock::now();
             plugUiSync(f);
             ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -696,13 +696,13 @@ std::string vst3EditorJson(const std::string& key, const std::string& action, st
     if (action != "open") return "\"ok\":false,\"error\":\"action is open, close, list, behind, front, frame, size, zoom, snap or app\"";
     if (!p) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr("this plug-in is not loaded in the engine: turn on the native engine first");
     int w = 0, h = 0; std::string err; bool ok = false;
-    BusyMark bm; plugUiSync([&] { ok = plugUiOpen(key, name.empty() ? std::string("Plug-in") : name, p, [key, onClosed] { if (onClosed) onClosed(key); }, w, h, err, ex.inApp); });
+    BusyMark bm; plugUiSync([&] { ok = winOpen(key, name.empty() ? std::string("Plug-in") : name, p, [key, onClosed] { if (onClosed) onClosed(key); }, w, h, err, ex.inApp); });
     if (!ok) return "\"ok\":false,\"key\":" + jstr(key) + ",\"error\":" + jstr(err);
-    bool rz = false, room = false; if (ex.inApp) plugUiSync([&] { rz = plugUiCanResize(key); room = plugUiHasRoom(key); });   // task VF
+    bool rz = false, room = false; if (ex.inApp) plugUiSync([&] { rz = winCanResize(key); room = winHasRoom(key); });   // task VF
     return "\"ok\":true,\"key\":" + jstr(key) + ",\"open\":true," + (ex.inApp ? std::string("\"inApp\":true,\"resizable\":") + (rz ? "true," : "false,") + "\"room\":" + (room ? "true," : "false,") : std::string()) + "\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h);
 }
 
-void vst3CloseAllWindows() { plugUiSync([] { plugUiCloseAll(); }); }
+void vst3CloseAllWindows() { plugUiSync([] { winCloseAll(); }); }
 
 // 0.9: the plug-ins whose latency changed since the last call (they said so, kLatencyChanged): "" when none, else a
 // JSON array of {key, latency}; the engine then loads the project again so delay compensation takes the new value
@@ -822,8 +822,9 @@ std::string vst3PresetJson(const std::string& key, int index, const std::string&
     e->stamp = -1; *e->touched = true; e->vrcRestarts = p->editStats().restarts; p->takeTouchedParams();
     return "\"ok\":true,\"key\":" + jstr(key) + (ref.empty() ? ",\"i\":" + std::to_string(index) : ",\"ref\":" + jstr(ref)) + ",\"vals\":" + s;
 }
-void plugUiHand(const std::string& key) { sayHand(key); }
+void plugUiHand(const std::string& key) { if (!apartSaysHand(key)) sayHand(key); }
 void plugUiDrag(const std::string& key, double dx, double dy, bool end) {
+    if (apartSaysDrag(key, dx, dy, end)) return;
     std::function<void(const std::string&)> out; { std::lock_guard<std::mutex> g(vrcOutM); out = vrcOut; }
     if (out) out("{\"ev\":\"editor\",\"key\":" + jstr(key) + ",\"drag\":" + (end ? "false" : "true") + ",\"dx\":" + jnum(dx) + ",\"dy\":" + jnum(dy) + "}");
 }

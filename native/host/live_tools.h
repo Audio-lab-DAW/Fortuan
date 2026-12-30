@@ -22,6 +22,13 @@ namespace al {
 // One clock for the audio thread and the window: steady_clock (on macOS mach time, read without a lock or a system call).
 inline uint64_t nowNs() { return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
+// What a plug-in gave is sound: numbers, and none 80 dB over full scale. One block that is not would ring on in every echo after it
+inline bool plugSane(const float* const* out, int channels, int frames) {
+    bool ok = true;
+    for (int c = 0; c < channels; c++) for (int i = 0; i < frames; i++) ok &= std::fabs(out[c][i]) < 1e4f;   // (a number that is none is not smaller either)
+    return ok;
+}
+
 // ---- text --------------------------------------------------------------------------------------------------
 // Narrow and no-break spaces become spaces, the minus sign and dashes a hyphen-minus, and so on (the same table as the
 // app's own text since 0.5). Letters outside ASCII (an accented name) stay as they are, in UTF-8; whoever writes the
