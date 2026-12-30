@@ -25,9 +25,21 @@ svg.ic{width:24px;height:24px;fill:none;stroke:var(--c);stroke-width:1.7;stroke-
 .work-list{margin-top:34px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px}
 .work-list ul{margin:0;padding:0;list-style:none}.work-list li{padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--sub) 25%,transparent)}
 .work-list span{color:var(--sub)}
-@media(max-width:920px){.rows{grid-template-columns:1fr}}
+.goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:0 0 14px}
+.goal{background:var(--card);border-radius:6px;padding:10px 12px}.goal b{display:block;font-size:30px;line-height:1.1}.goal p{margin:2px 0 8px;font-size:12.5px;color:var(--sub)}
+.goal em{display:block;font-style:normal;font-weight:600;color:var(--work)}.goal.measured em{color:var(--sound)}.goal small{color:var(--sub)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:0 0 18px}
+button{font:inherit;color:inherit;text-align:left;cursor:pointer}.steps button{background:var(--card);border:1.5px solid var(--sound);border-radius:6px;padding:10px 12px}
+.n{display:inline-block;min-width:18px;height:18px;border-radius:9px;background:var(--sound);color:var(--page);font-size:12px;font-weight:700;text-align:center;line-height:18px;margin-right:7px}
+.card .n{position:absolute;top:-9px;right:-7px;margin:0}
+.card.more{cursor:pointer}.card.more:focus-visible,.card.open{outline:2px solid var(--ink);outline-offset:2px}
+.card dl{grid-column:1/-1;margin:8px 0 0;display:none;font-size:12.5px}.card.open dl{display:block}
+.card dt{color:var(--c);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-top:6px}.card dd{margin:0}
+details summary{cursor:pointer;color:var(--sub)}
+@media(max-width:920px){.rows{grid-template-columns:1fr}}@media(max-width:520px){.row{grid-template-columns:1fr 1fr}body{padding:16px}}
 </style></head><body><main>
 <h1>__TITLE__</h1><p class="lead">__LEAD__</p>
+<div class="goals" id="goals"></div><div class="steps" id="steps"></div>
 <div class="scroll"><div id="map"><div class="cols" id="cols"></div><svg id="wires" aria-hidden="true"></svg></div></div>
 <div class="rows" id="rows"></div><div class="key" id="key"></div><div class="work-list" id="work"></div>
 </main><script>
@@ -39,7 +51,13 @@ function card(n){const c=el('div',`card ${n.kind} ${n.status||'built'}`);c.id='n
   c.innerHTML=`<svg class="ic" viewBox="0 0 24 24"><path d="${ICONS[n.icon]}"/></svg>`;
   const d=el('div');d.append(el('b','',n.name),el('small','',n.sub));c.append(d);
   if(n.list){const u=el('ul');n.list.forEach(s=>u.append(el('li','',s)));c.append(u)}
-  if(!about&&n.note)c.append(el('p','',n.note));return c}
+  if(!about&&n.note&&!n.now)c.append(el('p','',n.note));
+  if(!about&&n.goal){const l=el('dl');for(const [k,t] of [['Now',n.now],['Goal',n.goal],['Next',n.next]])l.append(el('dt','',k),el('dd','',t));c.append(l);
+    c.classList.add('more');c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-expanded','false');
+    const flip=()=>c.setAttribute('aria-expanded',c.classList.toggle('open'));c.onclick=flip;
+    c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}};
+    if(n.step)c.append(el('span','n',n.step))}
+  return c}
 for(const [where,list,cls] of [['cols',D.columns,'col'],['rows',D.rows,'row']])for(const g of list){
   const s=el('section'),b=el('div',cls);g.items.filter(shown).forEach(n=>b.append(card(n)));
   if(cls==='col'){b.prepend(el('h2','',g.title));$(where).append(b)}else{s.append(el('h2','',g.title),b);$(where).append(s)}}
@@ -57,9 +75,14 @@ function draw(){const s=$('wires'),o=$('map').getBoundingClientRect(),NS='http:/
     const p=document.createElementNS(NS,'path');p.setAttribute('d',d);p.setAttribute('class',`${w.kind} ${w.status||''}`);p.setAttribute('marker-end',`url(#m-${w.kind})`);if(w.both)p.setAttribute('marker-start',`url(#m-${w.kind})`);s.append(p)}}
 new ResizeObserver(draw).observe($('map'));document.fonts.ready.then(draw);
 for(const [k,t] of [['sound','Sound'],['notes','Notes and dials'],['song','Your song'],['screen','What you see'],['work','Background work'],['net','Online']]){const e=el('span',k);e.append(el('i'),t);$('key').append(e)}
-if(!about)$('key').append(el('span','','Dashed: planned, not built'));
+if(!about)$('key').append(el('span','','Dashed: planned. Dotted: being built. Tap a box for now, goal and next. 1 to 3: best next steps.'));
 $('key').append(el('span','','Runs on '+D.platforms));
 function listing(title,rows){const s=el('section'),u=el('ul');rows.forEach(([n,w])=>{const li=el('li');li.append(el('b','',n));if(w)li.append(el('span','','  '+w));u.append(li)});s.append(el('h2','',title),u);$('work').append(s)}
-if(!about){listing('Planned',D.next.map(x=>[x.name,x.what]));
-  if(D.prs.length)listing(`Being built (open work on ${D.date})`,D.prs.map(p=>[p.title,p.isDraft?'':'ready to merge']))}
+if(!about){listing('Also planned',D.next.map(x=>[x.name,x.what]));
+  if(D.prs.length){listing(`Being built (open work on ${D.date})`,D.prs.map(p=>[p.title,p.isDraft?'':'ready to merge']));
+    const s=$('work').lastChild,x=el('details');x.append(el('summary','',D.prs.length+' things being built'),s.querySelector('ul'));s.append(x)}
+  for(const g of D.goals){const t=el('div','goal'+(g.measured?' measured':''));t.append(el('b','',g.big),el('p','',g.what),el('small','','Now'),el('em','',g.now));if(g.how)t.append(el('small','',g.how));$('goals').append(t)}
+  for(const n of D.columns.concat(D.rows).flatMap(g=>g.items).filter(n=>n.step).sort((a,b)=>a.step-b.step)){
+    const b=el('button');b.append(el('span','n',n.step),el('b','',n.name),el('div','',n.next));
+    b.onclick=()=>{const c=$('n-'+n.id);if(!c.classList.contains('open'))c.click();c.scrollIntoView({block:'center',behavior:'smooth'})};$('steps').append(b)}}
 </script></body></html>
