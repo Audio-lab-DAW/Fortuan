@@ -33,7 +33,7 @@
    "title": "You hear",
    "items": [
     {"id": "out", "kind": "sound", "icon": "out", "name": "Speakers", "sub": "or headphones", "list": ["Mac: Core Audio", "Windows: WASAPI, ASIO", "Linux: ALSA", "Upsampling to DAC, off at start"], "code": ["native/common"], "now": "No end-to-end time measured yet.", "goal": "Key to sound under 3 ms on Fortuan OS with a fast sound card.", "next": "Measure it with a cable from the output back to the input.", "step": 2},
-    {"id": "asio", "kind": "sound", "icon": "out", "name": "ASIO", "sub": "Windows, past the mixer", "list": ["Driver of the card maker", "Joins the ranked devices"], "code": ["native/common/asio_host.cpp"], "now": "Missing.", "goal": "The shortest way to the sound card on Windows.", "next": "Build it for New Year."}
+    {"id": "asio", "kind": "sound", "icon": "out", "name": "ASIO", "sub": "Windows, past the mixer", "list": ["Driver of the card maker", "Joins the ranked devices"], "code": ["native/common/asio_host.cpp"], "now": "Built. Not yet tried with a real sound card.", "goal": "The shortest way to the sound card on Windows.", "next": "Try it on a Windows PC with an audio interface."}
    ]
   }
  ],
