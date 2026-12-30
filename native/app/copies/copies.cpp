@@ -1,6 +1,7 @@
 #include "copies/copies.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -63,7 +64,7 @@ Dial dialOf(const dev::ParamDef& q, double now, bool plug) {
 // not worth a recording: they only say how loud or how high, or the copy has its own
 bool dull(const std::string& label) {
   const std::string s = lower(label);
-  for (const char* w : {"bypass", "output", "volume", "gain", "level", "pan", "tune", "pitch", "transpose", "bend", "midi", "polyphony", "voices", "octave", "semi", "preset", "program"}) if (s.find(w) != std::string::npos) return true;
+  for (const char* w : {"bypass", "output", "volume", " vol", "gain", "level", "pan", "tun", "pitch", "fine", "coarse", "master", "main ", "transpose", "bend", "midi", "polyphony", "voices", "octave", "semi", "preset", "program"}) if (s.find(w) != std::string::npos) return true;
   return false;
 }
 }  // namespace
@@ -142,14 +143,19 @@ std::vector<Dial> dialsOf(const Song& S, int ti) {
     for (const Recipe& r : kRecipes)
       if (words.empty() && name.find(r.plug) != std::string::npos)
         for (std::string s = r.dials; !s.empty();) { const size_t e = s.find('|'); words.push_back(s.substr(0, e)); s = e == std::string::npos ? "" : s.substr(e + 1); }
-    if (words.empty()) words = {"cutoff", "vcf freq", "filter freq", "flt freq", "macro 1", "macro 2", "macro 3", "macro 4", "attack", "env att", "release", "env rel", "resonance", "vcf reso", "brightness", "tone", "shape"};
+    if (words.empty()) words = {"cutoff", "vcf freq", "filter 1 freq", "filter freq", "flt freq", "wt pos", "env 1 attack", "attack", "env att", "env 1 release", "release", "env rel", "resonance", "vcf reso", "filter 1 res", "macro 1", "macro 2", "macro 3", "macro 4", "brightness", "tone", "shape"};
   }
   const dev::MainDials& M = dev::mainDials(*def);
   const std::vector<std::string> mod = song::modulatedPids(T);
   std::map<std::string, std::string> part;  // a plug-in's dials are named without the part they are in
   if (plug)
     for (const dev::Tab& t : def->tabs)
-      if (t.name.rfind("Main", 0) != 0) for (const dev::Section& c : t.sections) for (const std::string& k : c.params) part[k] = t.name;
+      if (t.name.rfind("Main", 0) != 0) {
+        std::string g = t.name;  // "Filter 1 2" is the second page of "Filter 1"
+        const size_t n = g.size();
+        if (n > 4 && g[n - 2] == ' ' && isdigit((unsigned char)g[n - 1]) && isdigit((unsigned char)g[n - 3])) g.resize(n - 2);
+        for (const dev::Section& c : t.sections) for (const std::string& k : c.params) part[k] = g;
+      }
   int at = 0;
   for (const dev::ParamDef& q : def->params) {
     ++at;
@@ -238,16 +244,18 @@ struct Work {
 namespace {
 double nowSec() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
+// a plug-in plays its own recording: its dials were turned for it
+void asItWas(AppCore& app, const std::shared_ptr<Work>& w) {
+  if (w->state.empty()) return;
+  app.plugins().load(w->p.plug, w->state, [](std::string) {});
+  if (Song* S = rest::songOf(app)) S->setPlugState(w->p.plug, w->state, true);
+}
 void finish(AppCore& app, const std::shared_ptr<Work>& w, std::string why) {
   if (w->ended) return;
   w->ended = true;
   gBusy = false;
   if (app.arrangement()) app.arrangement()->making("");
-  if (!w->state.empty()) {
-    Song* S = rest::songOf(app);
-    if (S) S->setPlugState(w->p.plug, w->state, true);
-    if (!why.empty()) app.plugins().load(w->p.plug, w->state, [](std::string) {});
-  }
+  if (!why.empty()) asItWas(app, w);
   w->end(why);
 }
 
@@ -349,6 +357,7 @@ void place(AppCore& app, const std::shared_ptr<Work>& w) {  // everything is mea
   I.set(fm::key("preset"), Value::str(dev::copyType(f)));
   I.set(fm::key("cp"), cp.build());
   for (const Dial& d : p.dials) I.set(fm::key(d.d.k), Value::num(d.d.def));
+  asItWas(app, w);
   if (!S->keepDials(ti, I.build())) { finish(app, w, "the track could not be changed"); return; }
   app.arrangement()->edited(true);
   finish(app, w, "");
