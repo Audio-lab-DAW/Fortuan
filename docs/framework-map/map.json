@@ -52,6 +52,7 @@
   {
    "title": "Online, only when used",
    "items": [
+    {"id": "claude", "kind": "net", "icon": "chat", "name": "Your Claude", "sub": "works on your song", "code": ["native/app/ai"], "note": "Claude on this computer uses the assistant's tools, on the user's own plan. Off until added."},
     {"id": "assistant", "kind": "net", "icon": "chat", "name": "Assistant", "sub": "the service you choose"},
     {"id": "updates", "kind": "net", "icon": "down", "name": "Updates", "sub": "new versions"},
     {"id": "splice", "kind": "net", "icon": "net", "name": "Splice", "sub": "samples", "code": ["native/app/splice"]},

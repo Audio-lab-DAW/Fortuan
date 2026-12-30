@@ -154,7 +154,7 @@ Assistant::Answer Assistant::later() {
     if (at >= 0 && at < (int)fMsgs.size()) fMsgs[(size_t)at].text = text;
     if (fTools) {
       toolDone(text);
-      if (stepTools()) { closeTools(); request(); }
+      if (stepTools() && closeTools()) request();
     } else {
       localDone(text);
       fBusy = false;
@@ -522,7 +522,7 @@ bool Assistant::handleResponse(int status, const std::string& body, std::string&
   fAt = 0;
   fTools = true;
   beginChange();
-  if (stepTools()) { closeTools(); request(); }
+  if (stepTools() && closeTools()) request();
   return false;
 }
 
@@ -563,12 +563,38 @@ void Assistant::toolDone(const std::string& out) {
   ++fAt;
 }
 
-void Assistant::closeTools() {
+bool Assistant::external(const std::string& tool, const Json& input, std::function<void(std::string)> done) {
+  if (fBusy || !fSkills.tool(tool)) return false;
+  Json c = Json::object(), calls = Json::array();
+  c.set("type", "tool_use").set("id", "outside").set("name", tool).set("input", input);
+  calls.push(c);
+  fCalls = calls;
+  fRes = Json::array();
+  fAt = 0;
+  fTools = fBusy = true;
+  fStopped = fOpen = false;
+  fOutside = std::move(done);
+  beginChange();
+  if (stepTools()) closeTools();
+  if (changed) changed();
+  return true;
+}
+
+bool Assistant::closeTools() {
   endChange();
+  if (fOutside) {
+    const std::function<void(std::string)> done = std::move(fOutside);
+    fOutside = nullptr;
+    fTools = fBusy = false;
+    fLocal += "Claude, outside app, used " + fCalls.a[0].get("name") + ".\n";
+    done(fRes.a.empty() ? "" : fRes.a[0].get("content"));
+    return false;
+  }
   Json m = Json::object();
   m.set("role", "user").set("content", fRes);
   fConv.push_back(m);
   fTools = false;
+  return true;
 }
 
 void Assistant::loadUsage() {

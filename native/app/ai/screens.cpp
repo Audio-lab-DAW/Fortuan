@@ -24,6 +24,7 @@
 #include "include/core/SkSurface.h"
 #include "include/effects/SkGradientShader.h"
 #include "core/ui/anim.h"
+#include "core/ui/soon.h"
 #include "core/ui/label_text.h"
 #include "core/ui/live_sign.h"
 #include "core/ui/win_tab.h"
@@ -301,6 +302,44 @@ class AxoBehind : public frame::AxolotlCard {
   float fDrawn = -1e9f;  // the angle in the kept picture
 };
 
+// Connect Claude: the user's own Claude works on the open song (ai/connect.h). Nothing here asks for a login or a key.
+class ConnectView : public Panel {
+ public:
+  explicit ConnectView(AiServices& ai) : Panel(400, "Connect Claude"), fAi(ai) {
+    add<Label>("Claude works on your open song.", 2, Label::Ink);
+    add<Label>("Uses your own Claude plan. No API key.", 1, Label::Mut);
+    add<Button>("Add to Claude", [this] { say(fAi.addToClaude()); });
+    add<Label>("Claude's desktop app asks once: press Install.", 1, Label::Mut);
+    if (!claudeCodeProgram().empty())
+      add<Button>("Add to Claude Code", [this] {
+        say("Adding…");
+        fAi.addToClaudeCode([this, alive = life()](std::string s) { if (!alive.expired()) say(s); });
+        fOff->setHidden(false);
+      });
+    add<ui::SoonRow>("Chat here with Claude", "Your plan, in this window");
+    fSaid = add<Label>("", 1, Label::Lab);
+    View* r = add<View>();
+    r->row().gap(6);
+    r->add<Button>("Use API key instead", [this] { fAi.frame.cmds.run("help.assistant"); });
+    fOff = r->add<Button>("Disconnect", [this] {
+      fAi.disconnectClaude();
+      say("Disconnected. In Claude, remove Fortuan in Settings.");
+    });
+    fOff->setHidden(!fAi.frame.prefs.flag("claude.connected"));
+  }
+  ~ConnectView() override { if (fAi.connectView == this) fAi.connectView = nullptr; }
+
+ private:
+  void say(const std::string& s) {
+    fSaid->setText(s);
+    fOff->setHidden(!fAi.frame.prefs.flag("claude.connected"));
+    relayout();
+  }
+  AiServices& fAi;
+  Label* fSaid = nullptr;
+  Button* fOff = nullptr;
+};
+
 class AssistantView : public Panel {
  public:
   explicit AssistantView(AiServices& ai) : Panel(430, "axolotl", 0xff101116), fAi(ai) {
@@ -465,6 +504,7 @@ class AssistantView : public Panel {
   }
   void buildSettings() {
     auto& st = fAi.assistant.settings;
+    fSettings->add<Button>("Connect Claude, no API key…", [this] { fAi.openConnect(); });
     View* r1 = fSettings->add<View>();
     r1->row().gap(6).alignItems(1);
     r1->add<Label>("AI", 2, Label::Custom)->colorFn = [](const ui::Theme& t) { return t.flat ? t.lab : 0xffb8bcc8; };
@@ -524,6 +564,14 @@ class AssistantView : public Panel {
   Button *fProvBtn = nullptr, *fModelBtn = nullptr;
 };
 }  // namespace
+
+View* AiServices::openConnect() {
+  if (connectView && win.hasLayer(connectView)) {
+    win.bringBack(connectView);
+    return connectView;
+  }
+  return connectView = win.openLayer(std::make_unique<ConnectView>(*this), {90, 70}, false, true);
+}
 
 View* AiServices::openAssistant(const std::string& text) {
   if (assistantView && win.hasLayer(assistantView)) {

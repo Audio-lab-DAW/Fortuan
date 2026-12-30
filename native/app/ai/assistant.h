@@ -85,6 +85,9 @@ class Assistant {
   bool setKey(const std::string& key);       // checks the shape first
   std::string keyWhere() const { return fKeys ? fKeys->where() : "nowhere"; }
 
+  // A tool asked for from outside (Connect Claude): run as one of the assistant's own, shown in the chat, one undo step.
+  // done may come later (listening to the song). false = busy with an answer of its own, or no such tool.
+  bool external(const std::string& tool, const Json& input, std::function<void(std::string)> done);
   // Sends a message. Without a key (or with a skill that answers locally) the answer comes at once.
   void send(const std::string& text);
   bool busy() const { return fBusy; }
@@ -125,7 +128,8 @@ class Assistant {
   void refuseTools(const Json& calls, const std::string& why);  // answers the calls without running them
   bool stepTools();                          // runs the open calls; false = one of them answers later
   void toolDone(const std::string& out);
-  void closeTools();                         // the calls' answers go into the conversation
+  bool closeTools();                         // the calls' answers go into the conversation; false = they go outside, done
+  std::function<void(std::string)> fOutside;  // a call from outside is running
   void localDone(const std::string& text);
   void dropWait();
   void loadUsage();
