@@ -6,6 +6,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -32,6 +34,7 @@
 #include "frame/settings_look.h"
 #include "frame/settings_mouse.h"
 #include "frame/settings_theme.h"
+#include "include/core/SkBitmap.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -2558,11 +2561,14 @@ void testPages(const std::string& out) {
   r.closeAll();
 }
 
+#include "settings_controls_checks.h"
+
 int main(int argc, char** argv) {
   std::string out = "settings-out", song;
-  bool pagesOnly = false, askOnly = false;
+  bool pagesOnly = false, askOnly = false, controlsOnly = false;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (std::string(argv[i]) == "--pages") pagesOnly = true;  // only the Settings pages, pictured (--pages 1)
+    else if (std::string(argv[i]) == "--controls") controlsOnly = true;  // only every control worked (--controls 1)
     else if (std::string(argv[i]) == "--closing") askOnly = true;  // only what happens to songs when they close (--closing 1)
     else if (std::string(argv[i]) == "--theme") gPagesTheme = argv[i + 1];  // with --pages: pictured in this theme
     else (std::string(argv[i]) == "--song" ? song : out) = argv[i + 1];
@@ -2571,6 +2577,7 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   out = fs::absolute(out).string();
   if (askOnly) { testComesBack(out); testTabs(out); testAskSave(out); testNeverLost(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
+  if (controlsOnly) { testEveryControl(out); if (!std::getenv("FORTUAN_SYSTEM")) testLive(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
   if (pagesOnly) { testPages(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
   testSchema(out);
   testWired();
@@ -2589,6 +2596,14 @@ int main(int argc, char** argv) {
   testLastPage(out);
   testScreenRate(out);
   testPages(out);
+#ifdef __linux__  // drawing is the same code everywhere: one system works every control (ten minutes)
+  testEveryControl(out);
+  testLive(out);
+  {  // Fortuan OS has a page of its own, and the list of settings is made once a run: its controls in a run of their own
+    const std::string cmd = "FORTUAN_SYSTEM=1 \"" + std::string(argv[0]) + "\" --out \"" + out + "/os\" --controls 1";
+    check(std::system(cmd.c_str()) == 0, "Fortuan OS: every control of its Settings too");
+  }
+#endif
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }
