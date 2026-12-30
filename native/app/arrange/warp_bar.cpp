@@ -239,8 +239,12 @@ void WarpBar::sync() {
 // the texts of the pills; in a narrow window the short ones, so every button stays in view
 void WarpBar::fit() {
   fFitW = fS->timeline()->winRect().width();
-  for (bool tight : {false, true}) {
+  for (int step : {0, 1, 2}) {  // 2: the sliders without their names too
+    const bool tight = step > 0;
     fTight = tight;
+    fBare = step == 2;
+    fAmountName->setHidden(fBare);
+    fSensName->setHidden(fBare);
     const float w = tight ? kHitsTight : kHitsW;  // the hits' text grows while the slider beside it moves: its width stays
     if (fHits->minW != w) { fHits->minW = w; YGNodeStyleSetMinWidth(fHits->node(), w); }
     fAmountName->setText(tight ? "Amt" : "Amount");
@@ -271,7 +275,7 @@ void WarpBar::syncTools() {
   if (!fAmount->dragging()) fAmount->setValue((float)fS->wzAmount);
   if (!fSens->dragging()) fSens->setValue((float)fS->wzSens);
   const std::string own = clipBpmText(fS, fId);
-  fBpm->setText(own.empty() ? (fTight ? "BPM" : "Clip BPM") : fTight ? own : "Clip: " + own + " BPM");
+  fBpm->setText(own.empty() ? (fTight ? "BPM" : "Clip BPM") : fTight ? own : own + " BPM");
   std::string q = "Off";
   for (auto [v, l] : kGrids) if (std::fabs(c.warpGrid - v) < 1e-9 && v > 0) q = l;
   if (c.groove) q = "Groove";
@@ -354,7 +358,7 @@ void WarpBar::setTools(double amount, double sensitivity) {
   fSens->setValue((float)fS->wzSens);
 }
 
-float WarpBar::barWidth() const { return picBarWidth(fPills, 3) + (fTight ? kAmountTight + kSensTight : kAmountW + kSensW) + 2 * kSlide + 4 * 4; }
+float WarpBar::barWidth() const { return picBarWidth(fPills, 3) + (fBare ? 0 : fTight ? kAmountTight + kSensTight : kAmountW + kSensW) + 2 * kSlide + 4 * 4; }
 
 bool WarpBar::span(float& top, float& bottom) const {
   if (fId.empty() || fTrack < 0) return false;

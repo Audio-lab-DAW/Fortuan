@@ -44,6 +44,7 @@ ClipJob parseClip(const Value& c, double bpm, const song::TempoMap* tempo, const
   for (size_t i = 0; i < gl.size(); ++i) j.gl.push_back({num(gl.at(i).get("x")), num(gl.at(i).get("v")), num(gl.at(i).get("c"))});
   std::sort(j.gl.begin(), j.gl.end(), [](const GainPt& a, const GainPt& b) { return a.x < b.x; });
   j.pl = song::pitchLine(cd);
+  if (std::all_of(j.pl.begin(), j.pl.end(), [](const auto& p) { return std::fabs(p.second) < 1e-6; })) j.pl.clear();  // nothing to sing
   Value fx = cd.get("fx");
   for (size_t i = 0; i < fx.size(); ++i) {
     Value f = fx.at(i);

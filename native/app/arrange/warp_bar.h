@@ -76,7 +76,7 @@ class WarpBar : public View {
   size_t warped();                        // the clip's warp on, before a command that needs it; how many undo steps there were
   void step(size_t steps, const char* label);  // with that, one undo step
   void fit();
-  bool fTight = false;
+  bool fTight = false, fBare = false;
   PicPill* fShut = nullptr;
   float fFitW = 0;                        // the timeline's width the texts were fitted to
   void quantizeMenu();

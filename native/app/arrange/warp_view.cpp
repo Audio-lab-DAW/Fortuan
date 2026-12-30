@@ -114,9 +114,9 @@ void ArrTimeline::drawWarpMore(SkCanvas* c, const Ctx& x, const song::Clip& k, c
     }
     const double rate = rateOf(*fS->song(), k, i);
     const std::string name = kinds.size() > 1 || !kinds[i].empty() ? song::kindName(kinds[i].empty() ? k.warpMode : kinds[i]) : "";
-    std::string far;
-    if (std::fabs(rate - 1) >= .005) { char t[24]; std::snprintf(t, sizeof t, "\xC3\x97%.2f", rate); far = t; }
-    const float nw = name.empty() ? 0 : textW(x, name, 9.5f), fw = far.empty() ? 0 : textW(x, far, 9.5f);
+    std::string times;
+    if (std::fabs(rate - 1) >= .005) { char t[24]; std::snprintf(t, sizeof t, "\xC3\x97%.2f", rate); times = t; }
+    const float nw = name.empty() ? 0 : textW(x, name, 9.5f), fw = times.empty() ? 0 : textW(x, times, 9.5f);
     float at = a + 6;
     const float y = q.top + 10.5f;
     const SkColor back = SkColorSetARGB(0x80, 0, 0, 0);
@@ -129,7 +129,7 @@ void ArrTimeline::drawWarpMore(SkCanvas* c, const Ctx& x, const song::Clip& k, c
     if (fw && (both || (!nw && fw + 10 < z - a))) {
       if (!sel) c->drawRect(SkRect::MakeXYWH(at - 3, q.top + 1, fw + 6, kTag - 2), fillP(back));
       const SkColor t = stretchTint(rate);
-      textAt(c, x, far, at, y, 9.5f, sel ? inkOn(x.th.accent) : t ? SkColorSetA(t, 0xff) : pageC(0xb0ffffff));
+      textAt(c, x, times, at, y, 9.5f, sel ? inkOn(x.th.accent) : t ? SkColorSetA(t, 0xff) : pageC(0xb0ffffff));
     }
   }
   // the hits, as teeth along the foot; the ones set by hand in the accent colour
@@ -266,8 +266,9 @@ bool ArrTimeline::warpPress(const PointerEvent& e, SkPoint p, const song::Clip& 
         const double was = song::pitchAt(fPitch0, at);
         size_t i = 0;
         while (i < fPitch0.size() && fPitch0[i].first <= at) ++i;
-        fPitch0.insert(fPitch0.begin() + (long)i, {{at, was}, {at, v}});
-        fDotIdx = (int)i + 1;
+        if (std::fabs(was - v) > 1e-6) fPitch0.insert(fPitch0.begin() + (long)i++, {at, was});
+        fPitch0.insert(fPitch0.begin() + (long)i, {at, v});
+        fDotIdx = (int)i;
       } else {
         size_t i = 0;
         while (i < fPitch0.size() && fPitch0[i].first <= at) ++i;

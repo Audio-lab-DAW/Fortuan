@@ -20,7 +20,7 @@
   {
    "title": "Sound engine · 421Thalamus",
    "items": [
-    {"id": "playback","kind": "sound","icon": "song","name": "Playback","sub": "clips, tempo, warping","code": ["native/engine/thalamus"]},
+    {"id": "playback","kind": "sound","icon": "song","name": "Playback","sub": "clips, tempo, warping by kind and piece","code": ["native/engine/thalamus"]},
     {"id": "instruments","kind": "sound","icon": "piano","name": "Instruments","sub": "49 built in","code": ["native/instruments"]},
     {"id": "effects","kind": "sound","icon": "fx","name": "Effects and MIDI tools","sub": "100 built in","code": ["native/engine/core"]},
     {"id": "plugins","kind": "sound","icon": "plug","name": "Your plug-ins","sub": "VST3, CLAP, LV2, with ARA","code": ["native/engine/plug","native/host"],"note": "Run inside the app: one that crashes can take Fortuan down. The first scan runs apart."},

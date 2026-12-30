@@ -2121,6 +2121,7 @@ class ArrTimeline : public View {
   struct WarpPiece { std::string clipId; int k = -1; bool operator==(const WarpPiece&) const = default; } fPiece;  // k = its left marker
   WarpPiece warpPieceAt(SkPoint p, uint32_t mods) const;
   void hoverPiece(SkPoint p, uint32_t mods);
+ public:
   // ---- warp_view.cpp
   struct WarpRows { bool on = false; float top = 0, tags = 0, hits = 0, bottom = 0; };  // the names, the sound, the row of hits
   struct HitMark { double s; bool mine; };
@@ -2130,6 +2131,7 @@ class ArrTimeline : public View {
   float pitchY(const song::Clip& k, const WarpRows& q, double v) const;
   double pitchV(const song::Clip& k, const WarpRows& q, float y) const;
   SkRect markerButton(const song::Clip& k, const WarpRows& q) const;
+ private:
   void drawWarpMore(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r);
   bool warpPress(const PointerEvent& e, SkPoint p, const song::Clip& k, const SkRect& r);
   void pitchDrag(SkPoint p, uint32_t mods);

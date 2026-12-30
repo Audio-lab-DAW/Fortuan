@@ -136,7 +136,7 @@ PitchLine pitchLine(const Value& cd) {
 }
 Value pitchLineValue(PitchLine l) {
   std::stable_sort(l.begin(), l.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-  if (std::all_of(l.begin(), l.end(), [](const auto& p) { return std::fabs(p.second) < 1e-6; })) return Value();
+  if (l.empty()) return Value();
   std::vector<Value> a;
   for (const auto& [x, v] : l) {
     fm::ObjBuilder o;

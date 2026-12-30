@@ -84,6 +84,7 @@ jobs:
           build/alfollowcheck > out/follow.txt || { cat out/follow.txt; exit 1; }; tail -1 out/follow.txt   # several sound cards in step
           build/alhallcheck > out/hall.txt || { cat out/hall.txt; exit 1; }; tail -1 out/hall.txt   # the Hall on the same ring
           build-asan/alhallcheck > out/hall-asan.txt || { cat out/hall-asan.txt; exit 1; }
+          build/alwarpcheck > out/warp.txt || { cat out/warp.txt; exit 1; }; tail -1 out/warp.txt   # the warp kinds and their settings
           build/instruments/space_check > out/space.txt || { cat out/space.txt; exit 1; }; tail -1 out/space.txt   # the room built into Plant and FX, the ring's light form: as long and as loud as the old room, any block size, sleep (docs/space-room.md)
           build-asan/instruments/space_check > out/space-asan.txt || { cat out/space-asan.txt; exit 1; }
           build/instruments/grid_verb_check > out/gridverb.txt || { cat out/gridverb.txt; exit 1; }; tail -1 out/gridverb.txt   # the Grid's Reverb module on the same ring, against its old eight lines
@@ -404,7 +405,7 @@ jobs:
           al_win_cmake native build out/cmake.txt || exit 1
           cmake --build build --config Release --parallel 4 -- -m 2>&1 | tee out/build.txt | grep -E ' error |error:|LNK[0-9]+' | head -80 || true
           B=build/Release
-          for t in alengine alengine_null aldoc alrender albus almix alnodes aldspcheck aletapecheck almbcheck alfx2check alfiltcheck altidecheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck aldevicecheck; do
+          for t in alengine alengine_null aldoc alrender albus almix alnodes aldspcheck aletapecheck almbcheck alfx2check alfiltcheck alwarpcheck altidecheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck aldevicecheck; do
             test -f $B/$t.exe && echo "built $t" || echo "MISSING $t"
           done | tee out/built.txt
           for t in inst_check room_check space_check grid_verb_check; do
@@ -415,7 +416,7 @@ jobs:
         run: |
           B=build/Release; fails=""
           $B/aldspcheck > out/dspcheck.json || fails="$fails aldspcheck"; tail -c 300 out/dspcheck.json; echo
-          for t in almbcheck alfx2check alfiltcheck altidecheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck aldevicecheck; do
+          for t in almbcheck alfx2check alfiltcheck alwarpcheck altidecheck alhallcheck alringcheck alcrkcheck alsatcheck alconvcheck alstftcheck alvoicecheck altapcheck alcldcheck aleqdyncheck aleqlincheck alduckcheck aldevicecheck; do
             $B/$t > out/$t.txt 2>&1 || fails="$fails $t"; tail -1 out/$t.txt
           done
           ETAPE_CPU_SLACK=3 $B/aletapecheck > out/etapecheck.txt 2>&1 || fails="$fails aletapecheck"; tail -1 out/etapecheck.txt

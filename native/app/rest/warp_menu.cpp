@@ -119,26 +119,44 @@ bool beatsFrom(AppCore& app, const std::string& id, double s) {
   const auto b = c ? soundOf(c->buf) : nullptr;
   if (!b) { app.ui().notify("This clip's audio is not loaded", 2); return false; }
   const double song = S->tempo.bpmAt(S->beatOfSecond(*c, s));
+  double before = 0;  // the speed of the piece before the marker
+  for (size_t i = 1; i < c->warp.size(); ++i)
+    if (std::fabs(c->warp[i].s - s) < 1e-3 && c->warp[i].s - c->warp[i - 1].s > .1) before = 60 * (c->warp[i].b - c->warp[i - 1].b) / (c->warp[i].s - c->warp[i - 1].s);
   AppCore* ap = &app;
-  background(app, [ap, b, id, s, song]() -> std::function<void()> {
+  background(app, [ap, b, id, s, song, before]() -> std::function<void()> {
     const size_t a = std::min(b->frames(), (size_t)std::max(0.0, (s - .05) * b->sr));
     std::vector<timing::Press> P = timing::pressesIn(b->ch[0].data() + a, b->ch.back().data() + a, b->frames() - a, b->sr);
     const double pin = s - (double)a / b->sr;
     timing::BeatAsk q;
     q.pins = {pin};
-    const timing::Beats B = timing::findBeats(P, q);
-    std::vector<double> at;
-    if (B.found) for (double t : B.at) if (t > pin + .05) at.push_back(t + (double)a / b->sr);
-    if (at.size() > 1) {  // half or twice as fast as the song: counted the song's way
-      const double bpm = 60 * (double)(at.size() - 1) / (at.back() - at.front());
-      std::vector<double> r;
-      if (bpm > song * 1.5) { for (size_t i = 1; i < at.size(); i += 2) r.push_back(at[i]); at = r; }
-      else if (bpm < song / 1.5) {
-        double was = s;
-        for (double t : at) { r.push_back((was + t) / 2); r.push_back(t); was = t; }
-        at = r;
+    // a short piece can be counted several ways: tried freely, at the speed before the marker and at the song's; the count whose
+    // beats have hits, and whose hits are on beats, wins
+    timing::Beats B;
+    double top = 0;
+    for (double bpm : {0.0, before, song}) {
+      if (bpm < 0 || (bpm > 0 && (bpm < 40 || bpm > 260))) continue;
+      q.bpm = bpm;
+      timing::Beats C = timing::findBeats(P, q);
+      if (!C.found || C.at.size() < 3) continue;
+      double on = 0, all = 0, full = 0;
+      for (const timing::Press& p : P) {
+        all += p.w;
+        for (double t : C.at) if (std::fabs(t - p.t) < .035) { on += p.w; break; }
+      }
+      for (double t : C.at) if (std::any_of(P.begin(), P.end(), [&](const timing::Press& p) { return std::fabs(t - p.t) < .035; })) ++full;
+      const double x = on / std::max(1e-9, all), y = full / (double)C.at.size(), v = 2 * x * y / std::max(1e-9, x + y);
+      if (v > top + .02) { top = v; B = C; }
+    }
+    if (B.found && B.at.size() > 2) {  // half or twice as fast as the song: counted the song's way
+      const double bpm = 60 * (double)(B.at.size() - 1) / (B.at.back() - B.at.front());
+      const double by = bpm > song * 1.5 ? .5 : bpm < song / 1.5 ? 2 : 1;
+      if (by != 1) {
+        q.bpm = bpm * by;
+        if (timing::Beats C = timing::findBeats(P, q); C.found) B = C;
       }
     }
+    std::vector<double> at;
+    if (B.found) for (double t : B.at) if (t > pin + .05) at.push_back(t + (double)a / b->sr);
     return [ap, id, s, at] {
       song::Song* S = songOf(*ap);
       if (!clipOf(S, id)) return;
