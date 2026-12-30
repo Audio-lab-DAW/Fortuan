@@ -306,6 +306,12 @@ class LinuxWindow : public fn::Host {
   float fromPoints(float v) const { return v * scale() / density(); }
 
   // ---- fn::Host ----
+  bool freeRun = false;  // Frame limit "No limit": a frame does not wait for the display
+  void freeFrames(bool on) override {
+    if (on == freeRun) return;
+    freeRun = on;
+    if (SDL_GL_GetCurrentContext()) SDL_GL_SetSwapInterval(on ? 0 : 1);
+  }
   void requestFrame() override {}  // only called on this thread, and the loop asks needsFrame() before it sleeps
   void wakeFromThread() override { gEngineReady = true; wake(); }
   std::vector<SDL_Cursor*> cursors = std::vector<SDL_Cursor*>(32);
@@ -1054,7 +1060,7 @@ class LinuxWindow : public fn::Host {
       if (!core->frameDue(now)) { rest(0.003); continue; }  // Settings > Performance > Frame limit
       // nothing was swapped last time, or the driver does not wait for the display: one refresh, then again
       const double left = frameStart + (skipped ? 1.0 : 0.7) / displayHz() - now;
-      if (left > 0.001) { rest(left); continue; }
+      if (left > 0.001 && !freeRun) { rest(left); continue; }
       render();
     }
   }

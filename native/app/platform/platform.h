@@ -197,6 +197,7 @@ class Host {
   virtual std::vector<MouseDevice> mice() { return {}; }
   virtual KeyboardInfo keyboard() { return {}; }
   virtual void requestFrame() = 0;  // something changed: draw at the next display refresh
+  virtual void freeFrames(bool on) {}  // Frame limit "No limit": do not wait for the display (the Mac always does)
   // The one call that may come from any thread: runs AppCore::engineReady() on the UI thread soon, without drawing.
   virtual void wakeFromThread() {}
   virtual void setClipboardText(const std::string& utf8) = 0;

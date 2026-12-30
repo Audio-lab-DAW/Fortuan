@@ -264,6 +264,8 @@ class WinWindow : public fn::Host {
   sk_sp<SkFontMgr> fm = fn::makeSystemFontMgr();
   gr_cp<IDXGISwapChain3> swap;
   HANDLE waitable = nullptr;
+  bool freeRun = false;  // Frame limit "No limit": a frame does not wait for the display
+  void freeFrames(bool on) override { freeRun = on; }
   gr_cp<ID3D12Resource> buffers[kBuffers];
   sk_sp<SkSurface> surfaces[kBuffers];
   gr_cp<ID3D12Fence> fence;
@@ -886,7 +888,7 @@ class WinWindow : public fn::Host {
     stamp(idx, true);
     gGpu.ctx->submit();
     stamp(idx, false);
-    swap->Present(1, 0);
+    swap->Present(freeRun ? 0 : 1, 0);
     gGpu.queue->Signal(fence.get(), ++fenceVal);
     bufferFence[idx] = fenceVal;
     gGpu.ctx->checkAsyncWorkCompletion();

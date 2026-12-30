@@ -200,8 +200,8 @@ Ilja: the settings stand next to the Mixer when there is room, so everything one
 Ilja: "the way the mixer updates, it should probably be at maximum frame rate, unless you want it lower ... a different menu where
 you can pick 120 or 60 or 30 ... and it should be more hidden."
 - `ui::MixerRate::hz` (core/ui/materials.h): 0 = with every frame the screen shows (the window's frame limit still applies), else
-  times a second. One drop-down, Settings > Performance > Drawing > "Mixer levels and pictures" (`performance.mixerRate`: As fast
-  as the screen, 120, 60, 30). The 10 to 60 slider `performance.meterRate` and the "Updates" slider of the ⚙ menu are gone; a value
+  times a second. One drop-down, Settings > Performance > Drawing > "Mixer motion" (`performance.mixerRate`: As fast
+  as the screen, 240, 120, 60, 30). The 10 to 60 slider `performance.meterRate` and the "Updates" slider of the ⚙ menu are gone; a value
   stored for the old row is not read. Lightest look: 15 a second; resting in the back: 8.
 - It governs the Mixer's own views only: the strips' meters, gain reduction bars and stereo dots (`MeterView::mixer`), the
   scrolling pictures (`HistoryView::mixer`) and `PicView`. Every other meter keeps 30 a second on the window's beat

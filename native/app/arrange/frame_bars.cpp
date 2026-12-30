@@ -32,6 +32,7 @@
 #include "core/ui/glass_windows.h"
 #include "core/ui/live_sign.h"
 #include "core/ui/materials.h"
+#include "core/ui/anim.h"
 #include "core/ui/label_text.h"
 #include "arrange/loudness.h"
 #include "arrange/settings_mark.h"
@@ -339,6 +340,7 @@ class TabStrip : public View {
   }
   void themeChanged() override { gap(flatLook() ? 0 : 2); }  // flat tabs share the line between them
   Label* set(const std::vector<ArrangeScreen::TabInfo>& t, int shown) {
+    if (fDrag && (int)t.size() != fN) drop();  // a tab came or went under the hand
     while (fTabs.size() < t.size()) fTabs.push_back(add<SongTab>());
     fN = (int)t.size();
     for (size_t i = 0; i < fTabs.size(); ++i) {
@@ -379,22 +381,26 @@ class TabStrip : public View {
       fDown = i;
       fX = x;
       fX0 = p.x();
-      fMoved = false;
+      fDrag = false;
+      fNear = true;
       if (mt && e.button == 0) { fDown = -1; tell(i, ArrangeScreen::TabAct::Mates); return true; }
       if (cl && e.button == 0) { fDown = -1; tell(i, ArrangeScreen::TabAct::Cloud); return true; }
       if (!x && e.button == 0) tell(i, e.clicks == 2 ? ArrangeScreen::TabAct::Rename : ArrangeScreen::TabAct::Pick);
       return true;
     }
     if (e.kind == PointerEvent::Move && fDown >= 0 && !fX) {
-      if (std::fabs(p.x() - fX0) > 6) fMoved = true;
-      if (fMoved && i >= 0 && i != fDown) {  // over another tab's far half: they change places
-        const SkRect f = fTabs[i]->frame();
-        if (i > fDown ? p.x() > f.centerX() : p.x() < f.centerX()) { const int from = fDown; fDown = i; tell(from, ArrangeScreen::TabAct::Move, i); }
+      if (!fDrag && std::fabs(p.x() - fX0) > 6 && fN > 1) {
+        fDrag = true;
+        fTo = fDown;
+        fTabs[fDown]->lifted = true;
+        fSlides.assign(fTabs.size(), Glide());
       }
+      if (fDrag) dragTo(p);
       return true;
     }
     if (e.kind == PointerEvent::Up) {
       const int d = fDown;
+      if (fDrag) { drop(); return true; }
       fDown = -1;
       if (d >= 0 && fX && x && i == d) tell(i, ArrangeScreen::TabAct::Close);
       return true;
@@ -402,6 +408,33 @@ class TabStrip : public View {
     return e.kind == PointerEvent::Move;
   }
   void hoverChanged() override { if (!hovered()) hover(-1, false); }
+  // the place a tab in the hand would go to, while the pointer is near the row
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkRect g = ghost();
+    if (g.isEmpty()) return;
+    const SkRRect r = SkRRect::MakeRectXY(g.makeInset(1.5f, 3), ctlCorner(5), ctlCorner(5));
+    c->drawRRect(r, fillP(withAlpha(x.th.accent, 0.16f)));
+    SkPaint edge = lineP(withAlpha(x.th.accent, 0.8f), 1);
+    edge.setAntiAlias(true);
+    c->drawRRect(r, edge);
+  }
+  // the ghost's place in the row, empty while there is none (also for tests)
+  SkRect ghost() const {
+    if (!fDrag || !fNear) return SkRect::MakeEmpty();
+    const SkRect to = slot(fTo), own = slot(fDown);
+    const float left = fTo > fDown ? to.right() - own.width() : to.left();
+    return SkRect::MakeXYWH(left, own.top(), own.width(), own.height());
+  }
+  bool tick(double now) override {
+    bool more = false;
+    for (size_t i = 0; i < fSlides.size() && i < fTabs.size(); ++i) {
+      if ((int)i == fDown && fDrag) continue;  // that one is in the hand
+      more |= fSlides[i].step(now);
+      fTabs[i]->setShift(fSlides[i].at(now));
+    }
+    if (!more && !fDrag) for (SongTab* v : fTabs) v->lifted = false;
+    return more;
+  }
   // from the playhead's step, 30 a second at most: no frames of its own. part = how far the song is, 0..1
   void songAt(double part, double now, bool plays) {
     const bool turns = plays && fRun.step(now, true), other = plays != fPlays;
@@ -439,6 +472,53 @@ class TabStrip : public View {
   SignRun fRun;
   bool fPlays = false;
   float fWound = 0;
+  // where the layout put a tab, without the hand's or a slide's shift
+  SkRect slot(int i) const { return fTabs[i]->frame().makeOffset(-fTabs[i]->shift(), 0); }
+  // the tab in the hand follows the pointer along the row only; the others make room
+  void dragTo(SkPoint p) {
+    const SkRect own = slot(fDown);
+    const float left = std::clamp(own.left() + (p.x() - fX0), slot(0).left(), std::max(slot(0).left(), slot(fN - 1).right() - own.width()));
+    fTabs[fDown]->setShift(left - own.left());
+    const bool nearRow = p.y() > -kNearY && p.y() < kTabH + kNearY;
+    int to = fDown;
+    if (nearRow) {  // its front edge past another's middle: that one's place
+      for (int k = fDown + 1; k < fN; ++k) if (left + own.width() > slot(k).centerX()) to = k;
+      for (int k = fDown - 1; k >= 0; --k) if (left < slot(k).centerX()) to = k;
+    }
+    if (nearRow != fNear || to != fTo) invalidate();
+    fNear = nearRow;
+    if (to != fTo) {
+      fTo = to;
+      const float room = own.width() + (flatLook() ? 0 : 2);
+      for (int k = 0; k < fN; ++k)
+        if (k != fDown) fSlides[k].aim(k > fDown && k <= to ? -room : k < fDown && k >= to ? room : 0, kSlide);
+      animate();
+    }
+  }
+  // let go: the song takes the ghost's place, and its tab glides there from the hand
+  void drop() {
+    const int from = fDown, to = fNear ? fTo : fDown;
+    const float held = from >= 0 && from < (int)fTabs.size() ? fTabs[from]->frame().left() : 0;
+    const float landing = from == to ? 0 : ghost().left();
+    const float home = from >= 0 && from < fN ? slot(from).left() : 0;
+    fDrag = false;
+    fDown = -1;
+    invalidate();
+    for (SongTab* v : fTabs) { v->setShift(0); v->lifted = false; }
+    if (from < 0 || from >= fN || to < 0 || to >= fN) { fSlides.clear(); return; }
+    if (to != from) {
+      const SkRect r = winRect();
+      if (fS->onTab) fS->onTab(from, ArrangeScreen::TabAct::Move, {r.left(), r.top()}, to);
+    }
+    fSlides.assign(fTabs.size(), Glide());
+    const float off = held - (to == from ? home : landing);
+    fSlides[to].w.jump(off);
+    fSlides[to].to = off;
+    fSlides[to].aim(0, kSlide);
+    fTabs[to]->setShift(off);
+    fTabs[to]->lifted = true;
+    animate();
+  }
   int at(SkPoint p) const {
     for (int i = 0; i < fN; ++i) if (fTabs[i]->frame().contains(p.x(), std::clamp(p.y(), 1.f, kTabH - 1))) return i;
     return -1;
@@ -454,9 +534,12 @@ class TabStrip : public View {
   }
   ArrangeScreen* fS;
   std::vector<SongTab*> fTabs;
-  int fN = 0, fDown = -1;
-  bool fX = false, fMoved = false;
+  int fN = 0, fDown = -1, fTo = 0;
+  bool fX = false, fDrag = false, fNear = true;
   float fX0 = 0;
+  std::vector<Glide> fSlides;
+  static constexpr float kNearY = 40;    // so far above or below the row the tab still has a place to go
+  static constexpr double kSlide = 0.14;
 };
 
 const Icon& toolIcon(ArrangeScreen::Tool t) {

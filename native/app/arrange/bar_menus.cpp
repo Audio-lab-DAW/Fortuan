@@ -297,7 +297,7 @@ void ArrangeScreen::cpuMenu() {
   setting("Freeze heavy tracks in background", "performance.freeze");
   v.push_back(line());
   setting("Frame limit", "performance.frameLimit");
-  setting("Mixer levels and pictures", "performance.mixerRate");
+  setting("Mixer motion", "performance.mixerRate");
   setting("Lightest look", "performance.lightest");
   setting("Energy saver", "energy.mode");
   v.push_back(line());
