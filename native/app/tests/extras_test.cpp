@@ -3695,7 +3695,7 @@ int main(int argc, char** argv) {
       push("Window");
       a.settle(0.6);
       dev::FloatWindow* W = D->floatWindow("ta", "q1");
-      check(W && !D->chain()->panel("q1") && W->panel()->picture()->winRect().width() >= 880 && W->panel()->picture()->winRect().height() >= 360, "Window opens the EQ in its own window with a large graph" + (W ? " " + std::to_string(W->panel()->picture()->winRect().width()) + " x " + std::to_string(W->panel()->picture()->winRect().height()) : std::string(" none")));
+      check(W && !D->chain()->panel("q1") && W->panel()->picture()->winRect().width() >= 880 && W->panel()->picture()->winRect().height() >= 360, "Window opens the EQ in its own window with a large graph");
       if (W) {
         check(W->winRect().right() <= a.app->ui().size().width() + 1 && W->winRect().bottom() <= a.app->ui().size().height() + 1 && W->winRect().top() >= 0, "the whole window is on the screen");
         auto* pic = W->panel()->picture();

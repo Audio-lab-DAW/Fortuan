@@ -140,7 +140,7 @@ void FileServices::measureOutboard(const std::string& name, bool synth, std::fun
     const Json* o = j.find("ok");
     if (ok && o && o->boolean()) return done(true, j.getNum("ms"), "");
     const std::string e = ok ? j.get("error") : "";
-    done(false, 0, e == "silent" ? synth ? "Your synth was not heard. Check its MIDI channel, the cables, Input and the input device in Settings > Audio."
+    done(false, 0, e == "silent" && synth ? "Your synth was not heard. Check its MIDI channel, the cables, Input and the input device in Settings > Audio."
                  : e == "silent" ? "Nothing came back. Check the cables, Output, Input and the input device in Settings > Audio."
                  : e == "lost" && synth ? "The notes came back at different times. Choose a short, sharp sound without echo on your synth while you measure."
                  : e == "lost" ? "Sound came back, but not the chirps. Turn echo and heavy distortion on your hardware off while you measure."
