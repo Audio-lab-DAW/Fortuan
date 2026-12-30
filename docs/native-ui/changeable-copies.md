@@ -58,6 +58,9 @@ How far the copy's error lies under the real effect in a song (`fortuan_native_f
 | Hall (moves) | 14 | | Compressor | 10, refused |
 | OTT | 9, refused | | Chorus | 7, refused |
 
+At 44.1 and 96 kHz the numbers are lower (Drive 38 and 24, Space reverb 27 and 26): copies are learned at 48 kHz, and the effects
+themselves sound a little different at another rate. `--rate` in the test.
+
 Dial between two steps: Drive 35, Space reverb 57. Versions of the track: 137, that is the same sound. A drive with five steps takes 40 s
 to make, a reverb 16 s. In the song: 0.1 to 5 MB, for versions the track's length times the steps.
 
