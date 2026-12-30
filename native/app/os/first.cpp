@@ -109,7 +109,7 @@ class FirstSheet : public rest::Sheet {
     foot->row().alignItems(1).gap(8);
     foot->add<ui::View>()->grow();
     foot->add<ui::FaceButton>(ui::FaceButton::Main, "", "All right", [this] { close(); });
-    fObs = fP.observe([this](const std::string& id) { if (id == "sys.layout" || id == "sys.zone" || id == "sys.padSpeed") show(); });
+    fObs = fP.observe([this](const std::string& id) { if (id == "sys.layout" || id == "sys.zone" || id == "sys.padSpeed" || id == "sys.mousePace") show(); });
     show();
   }
   ~FirstSheet() override { fP.unobserve(fObs); }
@@ -137,11 +137,18 @@ class FirstSheet : public rest::Sheet {
     char at[8];
     std::strftime(at, sizeof at, "%H:%M", &m);
     line("Place", nameOf("sys.zone", fP.text("sys.zone")) + ", " + at, "Another…", 4);
-    line("Pointer", "Speed " + std::to_string((int)fP.number("sys.padSpeed")), "Change…", 0);
+    // the speed of what is there: a trackpad and a mouse each have their own (Ilja, 28 Dec 2026: the number did not move)
+    const std::vector<Gear> found = gear();
+    auto has = [&](const char* kind) { return std::any_of(found.begin(), found.end(), [&](const Gear& g) { return g.kind == kind; }); };
+    auto speed = [&](const char* id) { return std::to_string((int)fP.number(id)); };
+    const std::string pointer = !has("Mouse") ? "Speed " + speed("sys.padSpeed")
+                              : !has("Trackpad") ? "Speed " + speed("sys.mousePace")
+                                                 : "Trackpad " + speed("sys.padSpeed") + " · Mouse " + speed("sys.mousePace");
+    line("Pointer", pointer, "Change…", 0);
     line("Wi-Fi", "Off until you switch it on", "Choose…", 3);
     fGear->clearChildren();
     fGear->add<ui::Label>("Found and ready", 1, ui::Label::Mut)->oneLine();
-    for (const Gear& g : gear()) {
+    for (const Gear& g : found) {
       ui::View* r = fGear->add<ui::View>();
       r->row().alignItems(1).gap(8);
       r->add<ui::Label>(g.kind, 2, ui::Label::Lab)->oneLine().width(92);
