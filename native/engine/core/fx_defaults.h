@@ -12,7 +12,7 @@ static const FxDefault kFxDefaults[] = {
     {"blur", "size", 0.35}, {"blur", "blur", 70}, {"blur", "hold", 40}, {"blur", "tone", 5000}, {"blur", "mix", 40},
     {"bnotes", "grav", 1}, {"bnotes", "mass", 1}, {"bnotes", "fric", 20}, {"bnotes", "speed", 1}, {"bnotes", "voices", 8}, {"bnotes", "life", 8}, {"bnotes", "vh", 50}, {"bnotes", "vfade", 70}, {"bnotes", "len", 120}, {"bnotes", "rlen", 0}, {"bnotes", "rdir", 0}, {"bnotes", "range", 24}, {"bnotes", "seed", 1},
     {"chord", "strum", 0}, {"chord", "vel", 85},
-    {"chorus", "rate", 0.6}, {"chorus", "depth", 50}, {"chorus", "delay", 8}, {"chorus", "fb", 0}, {"chorus", "width", 80}, {"chorus", "mix", 50}, {"chorus", "lowcut", 20}, {"chorus", "highcut", 20000},
+    {"chorus", "rate", 0.6}, {"chorus", "depth", 50}, {"chorus", "delay", 8}, {"chorus", "fb", 0}, {"chorus", "width", 80}, {"chorus", "spin", 0}, {"chorus", "warm", 20}, {"chorus", "mix", 50}, {"chorus", "lowcut", 20}, {"chorus", "highcut", 20000},
     {"clip", "gain", 0}, {"clip", "ceil", -0.3}, {"clip", "knee", 25}, {"clip", "mix", 100}, {"clip", "out", 0},
     {"clouds", "pos", 400}, {"clouds", "size", 120}, {"clouds", "dens", 20}, {"clouds", "pitch", 0}, {"clouds", "scat", 30}, {"clouds", "pj", 0}, {"clouds", "rev", 0}, {"clouds", "smooth", 80}, {"clouds", "chaos", 50}, {"clouds", "spread", 70}, {"clouds", "fb", 20}, {"clouds", "mix", 50}, {"clouds", "out", 0},
     {"comb", "freq", 220}, {"comb", "fb", 85}, {"comb", "damp", 8000}, {"comb", "spread", 20}, {"comb", "mod", 0}, {"comb", "rate", 0.5}, {"comb", "drive", 0}, {"comb", "mix", 50}, {"comb", "out", 0},

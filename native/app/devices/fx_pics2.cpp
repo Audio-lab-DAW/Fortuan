@@ -483,8 +483,71 @@ struct WaveBox {
   float top() const { return mid - amp * (float)(depth / 100); }
 };
 
+// The Chorus as a rotary speaker, seen from above: the horn, the drum around it that turns the other way, and the two microphones before
+// it. While it plays the two stand where the engine has them (dev_rotary.h).
+struct SpinBox {
+  static constexpr SkColor kDrum = 0xff6aa8ff;  // colour: the drum, on the pictures' dark ground
+  float cx, cy, r, sL, sR, sY, dX = 13, dT = 34, dB;
+  double spin, warm, wide;
+  SpinBox(const V& v, SkSize z) {
+    cx = z.width() / 2 + 6; r = z.height() * .27f; cy = 28 + r;
+    sL = 42; sR = z.width() - 42; sY = z.height() - 15; dB = cy + r;
+    spin = clampd(v("spin", 0), 0, 100); warm = clampd(v("warm", 20), 0, 100); wide = clampd(v("width", 80), 0, 100);
+  }
+  static bool on(const V& v) { return v.text("mode", "chorus") == "rotary"; }
+  double turn() const { return wide / 100 * 1.5707963; }  // how far a microphone stands from the middle
+  SkPoint mic(int side) const { const float R = r + 13; return {cx + side * R * (float)std::sin(turn()), cy + R * (float)std::cos(turn())}; }
+  float sx() const { return sL + (sR - sL) * (float)(spin / 100); }
+  float dy() const { return dB - (dB - dT) * (float)(warm / 100); }
+  void wheels(SkCanvas* c, SkColor col, double horn, double drum) const {  // 0 = towards you, in turns
+    const float a = 90 - (float)drum * 360;
+    SkPaint d = stroke(kDrum, 6);
+    c->drawArc(SkRect::MakeXYWH(cx - r + 5, cy - r + 5, 2 * r - 10, 2 * r - 10), a - 50, 100, false, d);
+    c->save();
+    c->translate(cx, cy);
+    c->rotate(-(float)horn * 360);
+    SkPathBuilder p;  // the bell towards you; the other end is only there to balance it
+    const float q = r - 14;
+    p.moveTo(-3, 0).lineTo(-13, q).lineTo(13, q).lineTo(3, 0).lineTo(3, -q * .55f).lineTo(-3, -q * .55f).close();
+    c->drawPath(p.detach(), fill(col));
+    c->restore();
+    c->drawCircle(cx, cy, 5, fill(wellGround(0xff15171b)));
+  }
+};
+void spinPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
+  const SpinBox W(V{a.d, a.s}, z);
+  c->drawCircle(W.cx, W.cy, W.r, fill(white(.05f)));
+  c->drawCircle(W.cx, W.cy, W.r, stroke(white(.25f), 1));
+  if (!a.under) W.wheels(c, a.col, .06, .44);
+  for (int s : {-1, 1}) { const SkPoint m = W.mic(s); c->drawCircle(m.x(), m.y(), 4, fill(white(.9f))); }
+  c->drawRect(SkRect::MakeLTRB(W.dX - 2, W.dT, W.dX + 2, W.dB), fill(white(.1f)));
+  c->drawRect(SkRect::MakeLTRB(W.dX - 2, W.dy(), W.dX + 2, W.dB), fill(kAmber));
+  hline(c, W.sY, W.sL, W.sR, stroke(white(.2f), 1.5f));
+  hline(c, W.sY, W.sL, W.sx(), stroke(a.col, 2.5f));
+  text(c, a, "Slow", W.sL - 8, W.sY + 3, white(.6f), 9, 2);
+  text(c, a, "Fast", W.sR + 8, W.sY + 3, white(.6f), 9);
+  const double u = W.spin / 100, hz = .8 * std::pow(6.7 / .8, u);
+  const float w = text(c, a, "Rotary", 10, 13, a.col, 9.5f, 0, true);
+  text(c, a, fmt("%.1f turns a second", hz), 10 + w + 6, 13, white(.5f), 9);
+}
+void spinHandles(const DeviceDef& d, const DeviceState& s, SkSize z, std::vector<PicHandle>& o) {
+  const SpinBox W(V{d, s}, z);
+  o.push_back(handle("spin", W.sx(), W.sY, d.color, "Speed " + pct(W.spin), {"spin"}, [W](DeviceState& s, SkPoint p, SkPoint) { s.v["spin"] = std::round(clampd((p.x() - W.sL) / (W.sR - W.sL) * 100, 0, 100)); }));
+  o.push_back(handle("warm", W.dX, W.dy(), kAmber, "Drive " + pct(W.warm), {"warm"}, [W](DeviceState& s, SkPoint p, SkPoint) { s.v["warm"] = std::round(clampd((W.dB - p.y()) / (W.dB - W.dT) * 100, 0, 100)); }));
+  const SkPoint m = W.mic(1);
+  o.push_back(handle("width", m.x(), m.y(), SK_ColorWHITE, "Width " + pct(W.wide), {"width"}, [W](DeviceState& s, SkPoint p, SkPoint) {
+    s.v["width"] = std::round(clampd(std::atan2(std::max(0.f, p.x() - W.cx), p.y() - W.cy) / 1.5707963 * 100, 0, 100));
+  }));
+}
+bool spinTold(const std::vector<float>& r) { return r.size() >= 5 && r[3] > kQuiet; }
+void spinMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const V v{a.d, a.s};
+  if (SpinBox::on(v)) SpinBox(v, z).wheels(c, a.col, a.heard->rep(0), a.heard->rep(1));
+}
+
 void wavePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
+  if (SpinBox::on(v)) { spinPaint(c, z, a); return; }
   WaveBox W(a.d, v, z);
   const SkColor col = a.col;
   const bool tri = v.text("shape", "sine") == "triangle";
@@ -508,6 +571,7 @@ void wavePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
 
 void waveHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
+  if (SpinBox::on(v)) { spinHandles(d, s, z, o); return; }
   WaveBox W(d, v, z);
   const double dLo = lo(d, "depth", 0), dHi = hi(d, "depth", 100);
   // the first crest: up and down is the depth
@@ -2874,6 +2938,7 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   shows("gate", gateTold, gateMove);
   shows("glue", glueTold, glueMove);
   shows("drive", driveTold, driveMove);
+  shows("chorus", spinTold, spinMove);
   shows("deess", deessTold, deessMove);
   shows("mband", bandsTold, mbandMove);
   shows("ott", bandsTold, ottMove);
