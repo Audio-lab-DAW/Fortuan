@@ -246,7 +246,10 @@ int splitWork(const std::string& folder) {
     std::_Exit(3);
   }).detach();
   auto line = [](const std::string& s) { std::fputs((s + "\n").c_str(), stdout); std::fflush(stdout); };
-  auto fail = [&](const std::string& s) { line("error " + s); return 1; };
+  auto fail = [&](const std::string& s) {  // the models' library says it in its own way
+    line("error " + (s.find("bad_alloc") != std::string::npos ? "not enough memory. Close other programs, or pick Fast" : s));
+    return 1;
+  };
   const Json j = Json::parse(readAll(dir / "work.json"));
   SplitWant w;
   w.key = j.get("key");
