@@ -1,0 +1,464 @@
+#include "copies/copies.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <set>
+
+#include "../instruments/pcopy_map.h"
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "devices/catalog.h"
+#include "devices/main_dials.h"
+#include "devices/plug_face.h"
+#include "devices/song_link.h"
+#include "files/audio.h"
+#include "json.h"
+#include "rest/analysis.h"
+#include "rest/rest_util.h"
+#include "song/knobs.h"
+#include "song/song.h"
+
+namespace fn::copies {
+using fm::Value;
+using song::Song;
+namespace fs = std::filesystem;
+
+namespace {
+constexpr double kRate = 48000, kLead = .25, kGap = .1;  // seconds before the first note, and of silence between two
+bool gBusy = false;
+
+std::string text(const Value& v) { return v.isStr() ? std::string(v.str()) : std::string(); }
+std::string lower(std::string s) { for (char& c : s) if (c >= 'A' && c <= 'Z') c += 32; return s; }
+Value nums(const std::vector<double>& v) {
+  std::vector<Value> o;
+  for (double x : v) o.push_back(Value::num(std::round(x * 1e6) / 1e6));
+  return fm::makeArr(std::move(o));
+}
+double slot(const Plan& p) { return p.held + p.rel + kGap; }
+
+struct Recipe { const char *plug, *dials; };
+const Recipe kRecipes[] = {
+#define RECIPE(a, b) {a, b},
+#include "copies/recipes.inc"
+#undef RECIPE
+};
+
+Dial dialOf(const dev::ParamDef& q, double now, bool plug) {
+  Dial o;
+  o.d.k = q.k;
+  o.d.label = q.label;
+  // a plug-in's own numbers are 0 to 1 and its words for them are only known while it is there: its copy says percent
+  o.d.unit = plug ? "%" : q.unit;
+  o.d.lo = plug ? 0 : q.lo;
+  o.d.hi = plug ? 100 : q.hi;
+  o.d.log = !plug && q.log;
+  o.d.def = std::clamp(plug ? now * 100 : now, o.d.lo, o.d.hi);
+  if (q.count) o.steps = std::clamp((int)std::lround(q.hi - q.lo) + 1, 2, kSteps);
+  return o;
+}
+// not worth a recording: they only say how loud or how high, or the copy has its own
+bool dull(const std::string& label) {
+  const std::string s = lower(label);
+  for (const char* w : {"bypass", "output", "volume", "gain", "level", "pan", "tune", "pitch", "transpose", "bend", "midi", "polyphony", "voices", "octave", "semi"}) if (s.find(w) != std::string::npos) return true;
+  return false;
+}
+}  // namespace
+
+double Dial::place(double v) const {
+  v = std::clamp(v, d.lo, d.hi);
+  return d.log ? std::log(v / d.lo) / std::log(d.hi / d.lo) : (v - d.lo) / (d.hi - d.lo);
+}
+double Dial::value(double at) const { return d.log ? d.lo * std::pow(d.hi / d.lo, at) : d.lo + (d.hi - d.lo) * at; }
+
+std::vector<Run> runsOf(const Plan& p) {
+  std::vector<Run> out;
+  const size_t D = p.dials.size();
+  Run base;
+  for (const Dial& d : p.dials) base.at.push_back(d.place(d.d.def));
+  out.push_back(base);
+  Run soft = base;
+  soft.vel = .3;
+  soft.keeps = p.full;
+  out.push_back(soft);
+  for (size_t i = 0; i < D; ++i)
+    for (int s = 0; s < p.dials[i].steps; ++s) {
+      Run r = base;
+      r.at[i] = s / double(p.dials[i].steps - 1);
+      if (std::fabs(r.at[i] - base.at[i]) < .06) continue;  // that is where it stands: recorded already
+      r.keeps = p.full || s == 0 || s == p.dials[i].steps - 1;
+      out.push_back(r);
+    }
+  for (size_t v = 0; v < p.versions.size(); ++v) {
+    Run r = base;
+    for (size_t i = 0; i < D && i < p.versions[v].at.size(); ++i) r.at[i] = p.versions[v].at[i];
+    r.version = (int)v + 1;
+    out.push_back(r);
+  }
+  // several dials at once, spread evenly: a dial does something else when the others stand elsewhere
+  static const double step[5] = {.8566748838545029, .733891856627126, .6287067210378087, .5385972572236101, .4614016778604};
+  if (D > 1)
+    for (size_t n = 1; n <= std::min<size_t>(16, 4 * D); ++n) {
+      Run r;
+      for (size_t i = 0; i < D; ++i) r.at.push_back(std::fmod(.5 + step[i] * (double)n, 1.0));
+      r.vel = .3 + .6 * std::fmod(.5 + step[4] * (double)n, 1.0);
+      r.keeps = p.full;
+      out.push_back(r);
+    }
+  return out;
+}
+
+Size sizeOf(const Plan& p) {
+  Size s;
+  for (const Run& r : runsOf(p)) { ++s.runs; s.kept += r.keeps; }
+  // 16 bits, two sides, packed without loss to about six tenths; the map to about half
+  s.bytes = s.kept * (double)p.notes.size() * p.held * kRate * 4 * .6 + s.runs * (double)p.notes.size() * al::pcopy::kCell * 2 * .5;
+  s.seconds = s.runs * (kLead + (double)p.notes.size() * slot(p));
+  return s;
+}
+std::string sizeText(double b) {
+  char t[32];
+  if (b >= 1e9) std::snprintf(t, sizeof t, "%.1f GB", b / 1e9);
+  else if (b >= 1e7) std::snprintf(t, sizeof t, "%d MB", (int)std::lround(b / 1e6));
+  else std::snprintf(t, sizeof t, "%.1f MB", b / 1e6);
+  return t;
+}
+
+std::vector<Dial> dialsOf(const Song& S, int ti) {
+  std::vector<Dial> out;
+  if (ti < 0 || ti >= (int)S.tracks.size()) return out;
+  const Value T = S.value().get("tracks"), I = S.trackValue(ti).get("inst"), P = dev::songPlug(I);
+  const bool plug = P.isObj();
+  const dev::DeviceDef* def = dev::defOf(I, true);
+  if (!def) return out;
+  const std::string id = S.tracks[ti].id;
+  std::vector<std::pair<int, Dial>> all;
+  std::vector<std::string> words;
+  if (plug) {
+    const std::string name = lower(text(P.get("name")));
+    for (const Recipe& r : kRecipes)
+      if (words.empty() && name.find(r.plug) != std::string::npos)
+        for (std::string s = r.dials; !s.empty();) { const size_t e = s.find('|'); words.push_back(s.substr(0, e)); s = e == std::string::npos ? "" : s.substr(e + 1); }
+    if (words.empty()) words = {"cutoff", "macro 1", "filter freq", "attack", "release", "macro 2", "macro 3", "resonance", "mix"};
+  }
+  const dev::MainDials& M = dev::mainDials(*def);
+  const std::vector<std::string> mod = song::modulatedPids(T);
+  int at = 0;
+  for (const dev::ParamDef& q : def->params) {
+    ++at;
+    if (q.hi <= q.lo || q.k == "og") continue;
+    const std::string pid = "i:" + id + ":" + q.k;
+    const song::Knob k = song::findKnob(T, pid);
+    if (!k) continue;
+    int rank = 1000 + at;
+    const auto lane = S.pauto.find(pid);
+    if ((lane != S.pauto.end() && !lane->second.empty()) || std::count(mod.begin(), mod.end(), pid)) rank = at;
+    else if (dull(q.label)) rank = 5000 + at;
+    else if (plug) { const std::string l = lower(q.label); for (size_t w = 0; w < words.size(); ++w) if (l.find(words[w]) != std::string::npos) { rank = 100 + (int)w * 10; break; } }
+    else if (q.k == M.a) rank = 100;
+    else if (q.k == M.b) rank = 101;
+    else { const std::string l = lower(q.label); if (l == "attack") rank = 110; else if (l == "release") rank = 111; else if (l == "resonance") rank = 112; }
+    all.push_back({rank, dialOf(q, plug ? (k.known ? k.value : q.def) : k.value, plug)});
+  }
+  std::stable_sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.first < b.first; });
+  for (auto& [r, d] : all) out.push_back(std::move(d));
+  return out;
+}
+
+namespace {
+std::vector<int> notesOf(const Song& S, int ti) {  // the notes the track plays, at most kMostNotes of them, spread over all
+  std::set<int> used;
+  const Value t = S.trackValue(ti), C = t.get("clips");
+  for (size_t i = 0; i < C.size(); ++i) { const Value n = C.at(i).get("notes"); for (size_t k = 0; k < n.size(); ++k) if (n.at(k).get("p").isNum()) used.insert(std::clamp((int)std::lround(n.at(k).get("p").num()), 0, 127)); }
+  bool changes = false;  // an arpeggiator or a chord plays notes that are not in the clips
+  for (const song::Fx& f : S.tracks[ti].fx) { const dev::DeviceDef* d = dev::Catalog::get().fx(f.type); changes = changes || (f.on && d && d->midi); }
+  if (changes && !used.empty()) { const int a = std::max(0, *used.begin() - 12), b = std::min(127, *used.rbegin() + 12); for (int p = a; p <= b; p += 4) used.insert(p); }
+  std::vector<int> v(used.begin(), used.end()), o;
+  if ((int)v.size() <= kMostNotes) return v;
+  for (int i = 0; i < kMostNotes; ++i) o.push_back(v[(size_t)std::lround(i * double(v.size() - 1) / (kMostNotes - 1))]);
+  return o;
+}
+}  // namespace
+
+bool canCopy(const Song& S, int ti, std::string* why) {
+  auto no = [why](const char* s) { if (why) *why = s; return false; };
+  if (ti < 0 || ti >= (int)S.tracks.size() || S.tracks[ti].bus || S.tracks[ti].group) return no("Only for tracks with an instrument");
+  const Value I = S.trackValue(ti).get("inst");
+  if (!I.isObj() || !I.get("preset").isStr()) return no("Only for tracks with an instrument");
+  if (S.tracks[ti].frozen || S.isCopy(ti)) return no("Track is frozen already");
+  const std::string p = text(I.get("preset"));
+  for (const char* k : {"vxsyn", "vxkit", "thrt"}) if (p == k) return no("This instrument listens or sings, so a copy can't hold it");
+  if (notesOf(S, ti).empty()) return no("Track has no notes yet");
+  return true;
+}
+
+Plan planFor(const Song& S, int ti, bool full) {
+  Plan p;
+  const Value I = S.trackValue(ti).get("inst"), P = dev::songPlug(I);
+  p.track = S.tracks[ti].id;
+  p.inst = I;
+  p.plug = text(P.get("key"));
+  const dev::DeviceDef* d = dev::defOf(I, true);
+  p.name = P.isObj() ? text(P.get("name")) : d ? d->name : "Instrument";
+  p.color = d ? d->color : 0xff5f8fd8;  // colour: the copy keeps its instrument's
+  p.full = full;
+  p.notes = notesOf(S, ti);
+  p.dials = dialsOf(S, ti);
+  if (p.dials.size() > kDials) p.dials.resize(kDials);
+  return p;
+}
+
+bool busy() { return gBusy; }
+
+// ---------------------------------------------------------------------------------------------------- the recording
+struct Work {
+  Plan p;
+  std::vector<Run> runs;
+  std::function<void(double, double)> step;
+  std::function<void(std::string)> end;
+  size_t next = 0, read = 0;                 // runs that were started, and measured
+  bool stopped = false, ended = false;
+  std::string wrong;
+  double began = 0;
+  struct Out { std::vector<float> map; std::shared_ptr<files::Pcm> pcm; std::string flac; double gain = 1; std::vector<double> loops; };
+  std::vector<Out> out;
+};
+namespace {
+double nowSec() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+void finish(AppCore& app, const std::shared_ptr<Work>& w, std::string why) {
+  if (w->ended) return;
+  w->ended = true;
+  gBusy = false;
+  if (app.arrangement()) app.arrangement()->making("");
+  w->end(why);
+}
+
+// one recorded run: every note measured, and its sound kept if it is one of those
+bool measureRun(const std::string& file, const Plan& p, const Run& r, Work::Out& o, std::string& err) {
+  files::Pcm in;
+  if (!files::readAudio(file, in, err)) return false;
+  if (in.R.empty()) in.R = in.L;
+  const size_t n = (size_t)std::lround((p.held + p.rel) * in.sr), h = (size_t)std::lround(p.held * in.sr);
+  in.L.resize(std::max(in.L.size(), (size_t)((kLead + (double)p.notes.size() * slot(p)) * in.sr) + 8), 0.f);
+  in.R.resize(in.L.size(), 0.f);
+  al::pcopy::Meter m(in.sr);
+  float cell[al::pcopy::kCell];
+  auto keep = std::make_shared<files::Pcm>();
+  keep->sr = in.sr;
+  float peak = 0;
+  for (size_t i = 0; i < p.notes.size(); ++i) {
+    const size_t a = (size_t)std::lround((kLead + (double)i * slot(p)) * in.sr);
+    const float *l = in.L.data() + a, *q = in.R.data() + a;
+    m.measure(l, q, n, p.held, p.rel, cell);
+    for (float v : cell) o.map.push_back((float)(v * al::pcopy::kMapScale));
+    if (!r.keeps) continue;
+    const al::pcopy::Loop lp = al::pcopy::findLoop(l, q, h);
+    o.loops.push_back((double)lp.from / in.sr);
+    o.loops.push_back((double)lp.to / in.sr);
+    keep->L.insert(keep->L.end(), l, l + h);
+    keep->R.insert(keep->R.end(), q, q + h);
+  }
+  if (!r.keeps) return true;
+  for (auto* c : {&keep->L, &keep->R}) for (float v : *c) peak = std::max(peak, std::fabs(v));
+  if (peak > 1e-6f) {
+    o.gain = peak / .98;
+    for (auto* c : {&keep->L, &keep->R}) for (float& v : *c) v = (float)(v / o.gain);
+  }
+  o.flac = files::encodeFlac(*keep, 16);
+  o.pcm = keep;
+  return true;
+}
+
+void place(AppCore& app, const std::shared_ptr<Work>& w) {  // everything is measured: into the song
+  Song* S = rest::songOf(app);
+  const int ti = S ? S->trackIndex(w->p.track) : -1;
+  if (ti < 0) { finish(app, w, "the track is gone"); return; }
+  if (!S->trackValue(ti).get("inst").sameNode(w->p.inst)) { finish(app, w, "the instrument changed meanwhile"); return; }
+  const Plan& p = w->p;
+  std::string err;
+  std::vector<Value> runs;
+  std::vector<float> map;
+  for (size_t i = 0; i < w->runs.size(); ++i) {
+    const Run& r = w->runs[i];
+    Work::Out& o = w->out[i];
+    map.insert(map.end(), o.map.begin(), o.map.end());
+    std::vector<double> at = r.at;
+    at.push_back(r.vel);
+    for (size_t v = 0; v < p.versions.size(); ++v) at.push_back(r.version == (int)v + 1 ? 1 : 0);
+    fm::ObjBuilder b;
+    b.set(fm::key("x"), nums(at));
+    if (o.pcm) {
+      const std::string buf = S->addAudio(o.pcm->L, o.pcm->R, o.pcm->sr, err, std::move(o.flac));
+      if (buf.empty()) { finish(app, w, err); return; }
+      b.set(fm::key("buf"), Value::str(buf));
+      b.set(fm::key("g"), Value::num(o.gain));
+      b.set(fm::key("lp"), nums(o.loops));
+      o.pcm.reset();
+    }
+    runs.push_back(b.build());
+  }
+  files::Pcm m;
+  m.L = map;
+  const std::string mb = S->addAudio(m.L, {}, kRate, err, files::encodeFlac(m, 16));
+  if (mb.empty()) { finish(app, w, err); return; }
+  dev::CopyFace f;
+  f.name = p.name;
+  f.color = p.color;
+  std::vector<Value> ds;
+  fm::ObjBuilder I;
+  for (const Dial& d : p.dials) {
+    f.dials.push_back(d.d);
+    fm::ObjBuilder b;
+    b.set(fm::key("k"), Value::str(d.d.k));
+    b.set(fm::key("lo"), Value::num(d.d.lo));
+    b.set(fm::key("hi"), Value::num(d.d.hi));
+    b.set(fm::key("def"), Value::num(d.d.def));
+    b.set(fm::key("log"), Value::boolean(d.d.log));
+    ds.push_back(b.build());
+  }
+  for (const Version& v : p.versions) f.versions.push_back(v.name);
+  std::vector<double> roots(p.notes.begin(), p.notes.end());
+  fm::ObjBuilder mapv, cp;
+  mapv.set(fm::key("buf"), Value::str(mb));
+  cp.set(fm::key("held"), Value::num(p.held));
+  cp.set(fm::key("rel"), Value::num(p.rel));
+  cp.set(fm::key("vel"), Value::num(1));
+  cp.set(fm::key("nv"), Value::num((double)p.versions.size()));
+  cp.set(fm::key("roots"), nums(roots));
+  cp.set(fm::key("d"), fm::makeArr(std::move(ds)));
+  cp.set(fm::key("runs"), fm::makeArr(std::move(runs)));
+  cp.set(fm::key("map"), mapv.build());
+  I.set(fm::key("preset"), Value::str(dev::copyType(f)));
+  I.set(fm::key("cp"), cp.build());
+  for (const Dial& d : p.dials) I.set(fm::key(d.d.k), Value::num(d.d.def));
+  if (!S->keepDials(ti, I.build())) { finish(app, w, "the track could not be changed"); return; }
+  app.arrangement()->edited(true);
+  finish(app, w, "");
+}
+
+void nextRuns(AppCore& app, const std::shared_ptr<Work>& w) {
+  Song* S = rest::songOf(app);
+  const int ti = S ? S->trackIndex(w->p.track) : -1;
+  if (w->stopped) { finish(app, w, "stopped"); return; }
+  if (!w->wrong.empty()) { finish(app, w, w->wrong); return; }
+  if (ti < 0) { finish(app, w, "the track is gone"); return; }
+  if (w->next >= w->runs.size()) { if (w->read >= w->runs.size()) place(app, w); return; }
+  const Plan& p = w->p;
+  const Value T = S->value().get("tracks");
+  song::Engine::BounceJob j;
+  j.rate = kRate;
+  j.from = 0;
+  j.to = S->tempo.beatOf(kLead + (double)p.notes.size() * slot(p));
+  static int no = 0;
+  std::vector<std::string> outs;
+  const size_t first = w->next, many = p.plug.empty() ? 4 : 1;  // one plug-in is one plug-in; our own play side by side
+  for (size_t k = 0; k < many && w->next < w->runs.size(); ++k, ++w->next) {
+    const Run& r = w->runs[w->next];
+    std::vector<Song::CopyNote> notes;
+    for (size_t i = 0; i < p.notes.size(); ++i) notes.push_back({p.notes[i], kLead + (double)i * slot(p), p.held, r.vel});
+    Value inst = r.version ? p.versions[(size_t)r.version - 1].inst : p.inst;
+    std::string lanes = "[";
+    for (size_t i = 0; i < p.dials.size() && !(r.version); ++i) {
+      const Dial& d = p.dials[i];
+      const double v = d.value(r.at[i]);
+      if (p.plug.empty()) { inst = fm::objWith(inst, fm::key(d.d.k), Value::num(v)); continue; }
+      const song::Knob q = song::findKnob(T, "i:" + p.track + ":" + d.d.k);  // a plug-in is turned by a lane that stands still
+      if (!q) continue;
+      char b[64];
+      std::snprintf(b, sizeof b, ",\"pts\":[0,%.6g,0],\"map\":[0,1]}", r.at[i]);
+      lanes += (lanes.size() > 1 ? ",{" : "{") + song::knobAddress(q) + b;
+    }
+    const std::string scene = S->copyScene(ti, inst, notes, kRate), out = rest::renderDir() + "/copy-" + std::to_string(++no) + ".wav";
+    outs.push_back(out);
+    if (k == 0) { j.scene = scene; j.out = out; j.autoList = lanes + "]"; }
+    else j.more.push_back({scene, out, lanes + "]"});
+  }
+  if (app.arrangement()->playing()) app.arrangement()->stop();
+  AppCore* ap = &app;
+  rest::bouncePending(app, 1);
+  app.arrangement()->engine().bounce(j, rest::renderDir(), [ap, w, outs, first](bool ok, std::string res) {
+    rest::bouncePending(*ap, -1);
+    if (!ok) { if (!w->stopped) w->wrong = res.substr(0, 160); nextRuns(*ap, w); return; }
+    rest::background(*ap, [ap, w, outs, first]() -> std::function<void()> {
+      auto err = std::make_shared<std::string>();
+      auto got = std::make_shared<std::vector<Work::Out>>(outs.size());
+      for (size_t i = 0; i < outs.size(); ++i) {
+        if (err->empty()) measureRun(outs[i], w->p, w->runs[first + i], (*got)[i], *err);
+        std::error_code ec;
+        fs::remove(outs[i], ec);
+      }
+      return [ap, w, err, got, first] {
+        if (w->ended) return;
+        if (!err->empty()) w->wrong = *err;
+        for (size_t i = 0; i < got->size(); ++i) w->out[first + i] = std::move((*got)[i]);
+        w->read += got->size();
+        const double done = (double)w->read / (double)w->runs.size(), spent = nowSec() - w->began;
+        w->step(done, done > 0 ? spent / done * (1 - done) : -1);
+        nextRuns(*ap, w);
+      };
+    });
+  });
+}
+}  // namespace
+
+std::shared_ptr<Work> make(AppCore& app, Plan p, std::function<void(double, double)> step, std::function<void(std::string)> end) {
+  auto w = std::make_shared<Work>();
+  w->p = std::move(p);
+  w->runs = runsOf(w->p);
+  w->out.resize(w->runs.size());
+  w->step = std::move(step);
+  w->end = std::move(end);
+  if (gBusy) { w->ended = true; w->end("another copy is being made"); return w; }
+  gBusy = true;
+  w->began = nowSec();
+  app.arrangement()->making(w->p.track, ui::Sign::Crystal);
+  nextRuns(app, w);
+  return w;
+}
+void stop(AppCore& app, const std::shared_ptr<Work>& w) {
+  if (!w || w->ended) return;
+  w->stopped = true;
+  app.arrangement()->engine().cancelBounce();
+}
+
+namespace {
+// turns a plug-in's dials once the engine has the plug-in again, then goes
+class Later : public ui::View {
+ public:
+  Later(AppCore& app, std::string plug, std::vector<std::pair<std::string, double>> to) : fA(app), fPlug(std::move(plug)), fTo(std::move(to)) { setHidden(true); wakeAt(now() + .3); }
+  bool hitSelf(SkPoint) const override { return false; }
+  void wake(double t) override {
+    if (fDone) return;
+    const dev::PlugFace* f = dev::plugFace(fPlug);
+    if (!fA.arrangement() || ++fTries > 100) { fDone = true; return; }
+    if (fA.arrangement()->engine().loading() || !f || !f->def || f->v.empty()) { wakeAt(t + .2); return; }
+    fDone = true;
+    for (auto& [k, v] : fTo) dev::turnPlug(fPlug, k, v);
+  }
+
+ private:
+  AppCore& fA;
+  std::string fPlug;
+  std::vector<std::pair<std::string, double>> fTo;
+  int fTries = 0;
+  bool fDone = false;
+};
+}  // namespace
+
+bool unfreeze(AppCore& app, int ti) {
+  Song* S = rest::songOf(app);
+  std::string plug;
+  std::vector<std::pair<std::string, double>> moved;
+  if (!S || !S->dropCopy(ti, &plug, &moved)) return false;
+  app.arrangement()->edited(true);
+  if (!plug.empty() && !moved.empty()) {  // once it is loaded again (an engine takes a value for a plug-in it has)
+    if (dev::plugWanted) dev::plugWanted(plug);
+    app.ui().root()->add<Later>(app, plug, moved);
+  }
+  return true;
+}
+
+}  // namespace fn::copies

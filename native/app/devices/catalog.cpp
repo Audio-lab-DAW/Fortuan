@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 9): the device catalog (see catalog.h).
 #include "devices/catalog.h"
+#include "devices/copy_def.h"
 #include "devices/design.h"
 
 #include <algorithm>
@@ -602,6 +603,7 @@ const DeviceDef* Catalog::fx(const std::string& t) const {
 }
 const DeviceDef* Catalog::inst(const std::string& t) const {
   for (auto& d : fInst) if (d.type == t) return &d;
+  if (isCopy(t)) return copyDef(t);
   return plugOf(t, true);
 }
 

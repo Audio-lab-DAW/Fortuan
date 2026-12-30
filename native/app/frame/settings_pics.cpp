@@ -865,6 +865,7 @@ const std::map<std::string, Entry>& table() {
       {"look.nightTheme", {"", [](const P& p) { p.moon(0, 0, 8.5f, p.hi); }}},
       {"comfort.nightFrom", {"", [](const P& p) { p.moon(-6, 0, 8, p.hi); p.arrow(6, 0, 16, 0, p.acc, 3.4f, 1.6f); }}},
       {"comfort.nightTo", {"", [](const P& p) { p.arrow(-17, 0, -7, 0, p.acc, 3.4f, 1.6f); p.moon(5, 0, 8, p.hi); }}},
+      {"copies.size", {"Size", [](const P& p) { p.ring(0, 0, 9, p.hi, 1.5f); for (int i = 0; i < 5; ++i) { const float a = 2.36f + (float)i * 1.18f; p.box(std::cos(a) * 13 - 1.5f, std::sin(a) * 13 - 1.5f, 3, 3, p.acc, 1.5f); } }}},
       {"plugins.standby", {"Keep recordings", [](const P& p) { p.ring(0, 0, 9, p.hi, 1.5f); p.ring(0, 0, 3.5f, p.acc, 3); }}},
       {"plugins.apart", {"Keep apart", [](const P& p) { p.ring(-8, 0, 6, p.hi, 1.5f); p.ring(8, 0, 6, p.acc, 1.5f); }}},
       {"plugins.scanAtStart", {"Look at each start", [](const P& p) { p.magnifier(-6, -2, 7, p.hi); p.turn(11, -3, 5, p.acc); }}},
