@@ -15,7 +15,7 @@ import { symbolise, group } from '../../feedback/desk/crashes.js';
 import { names } from '../../feedback/tools/names.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-export const LIMIT = { open: 2, day: 3 };        // fixes waiting at once, and new ones in 24 hours: a flood cannot eat the usage
+export const LIMIT = { open: 2, day: 3 };        // findings nobody was on yet, and new ones in 24 hours: a flood cannot eat the usage
 const ENOUGH = { crash: 1, froze: 2, late: 3, slow: 3 };  // reports before it counts: slow sound can be one busy computer
 export const idOf = key => createHash('sha256').update(key).digest('hex').slice(0, 8);
 const hash12 = id => createHash('sha256').update(id).digest('hex').slice(0, 12);  // the id itself lets anyone delete the report
@@ -128,7 +128,7 @@ export async function open(findings, api, repo, run, now = Date.now()) {
     if (c.message.includes(OWN)) fresh.push({ ref: r.ref.replace('refs/heads/', ''), at: Date.parse(c.committer.date) });
   }
   const today = new Set([...bugs.filter(p => now - Date.parse(p.created_at) < 864e5).map(p => p.head.ref), ...fresh.filter(b => now - b.at < 864e5).map(b => b.ref)]);
-  let waiting = new Set([...bugs.filter(p => p.state === 'open').map(p => p.head.ref), ...fresh.map(b => b.ref)]).size, day = today.size;
+  let waiting = fresh.length, day = today.size;  // a repaired one waits for the next update and holds nothing up
   const done = [], main = (await api('GET', `/repos/${repo}/git/ref/heads/main`)).object.sha;
   for (const f of order(findings)) {
     if (fresh.some(b => b.ref === `bug/${f.id}`) || bugs.some(p => p.head.ref === `bug/${f.id}` && (p.state === 'open' || (p.body || '').includes(`Tag: ${f.tag}`)))) continue;  // somebody is on it, or looked and closed it
