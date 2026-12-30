@@ -10,6 +10,7 @@
 #include <iostream>
 #include <iterator>
 #include <mutex>
+#include <new>
 #include <set>
 #include <thread>
 
@@ -284,13 +285,16 @@ int splitWork(const std::string& folder) {
   };
   std::vector<Audio> out;
   const std::atomic<bool> never{false};
-  try {
-    if (!runSplit(w, in, open, out, [&](int k, int n, double p) {
-          char t[64];
-          std::snprintf(t, sizeof t, "step %d %d %.4f", k, n, p);
-          line(t);
-        }, never, err)) return fail(err);
-  } catch (const std::bad_alloc&) { return fail("not enough memory. Close other programs, or pick Fast"); }
+  std::set_new_handler([] {  // no memory left (the browser build has no exceptions)
+    std::fputs("error not enough memory. Close other programs, or pick Fast\n", stdout);
+    std::fflush(stdout);
+    std::_Exit(1);
+  });
+  if (!runSplit(w, in, open, out, [&](int k, int n, double p) {
+        char t[64];
+        std::snprintf(t, sizeof t, "step %d %d %.4f", k, n, p);
+        line(t);
+      }, never, err)) return fail(err);
   for (size_t i = 0; i < out.size(); ++i)
     if (!out[i].ch.empty() && !writeWav(U(dir / ("stem-" + std::to_string(i) + ".wav")), out[i], err)) return fail(err);
   line("ok");
