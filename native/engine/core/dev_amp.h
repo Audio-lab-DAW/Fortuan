@@ -132,6 +132,8 @@ struct Drive : Processor {
     bool ownGain() const override { return true; }
     sat::Core curve; Amp amp; bool amped = false, was = false, first = true;
     explicit Drive(RenderContext& c) : curve(c, true), amp(c), step(1 / (.02 * c.sampleRate)) {}
+    // made with its settings (Processor::init only stores them): the ones inside get them here, before the first block
+    void ready() override { const JValue all = p.v; set(all); pv = 0; }
     void set(const JValue& np) override {
         Processor::set(np); amped = ampOf(p.at("amp").str()) >= 0;
         curve.set(np); amp.set(np);
