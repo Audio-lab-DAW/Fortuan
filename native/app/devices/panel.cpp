@@ -361,6 +361,20 @@ void PictureView::told(const std::vector<float>& report) {
   animate();
 }
 
+void PictureView::showSound(bool on) {
+  if (on == fSoundOn) return;
+  fSoundOn = on;
+  fSound.clear();
+  if (on) {
+    for (auto& k : children())
+      if (!k->hidden()) { fUnder.push_back(k.get()); k->setHidden(true); }
+  } else {
+    for (ui::View* k : fUnder) k->setHidden(false);
+    fUnder.clear();
+  }
+  View::invalidate();
+}
+
 void PictureView::soundTold(const std::vector<float>& report, float louder) {
   if (!fSoundOn || !window()) return;
   fLouder = louder;

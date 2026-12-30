@@ -464,7 +464,7 @@ public:
             if (heard) watchAdd(watchOut, L, R, n);
             if (lv) s.level.after(L, R, n);
             if (df) df->out(L, R);
-            if (lv) s.scope.after(L, R, n, std::max(pr.lookAhead(), pr.addedLatency()));   // while Delta is heard: the difference
+            if (lv) s.scope.after(df ? df->L.data() : L, df ? df->R.data() : R, n, std::max(pr.lookAhead(), pr.addedLatency()));   // while Delta is heard: the difference (L and R stay the device's own)
             if (tap) tap->slot(si, L, R, n);
         }
         if (stand && standAt >= slots_.size()) stand->mix(L, R, n, m);

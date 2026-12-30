@@ -1194,6 +1194,17 @@ int main(int argc, char** argv) {
         for (size_t i = 1; i + 3 < v.size(); i += 4) { in = std::max({in, -v[i], v[i + 1]}); out = std::max({out, -v[i + 2], v[i + 3]}); }
         check(v.size() == 61 && v[0] > 15 && in > .002f && std::fabs(20 * std::log10(out / in) - 6) < .6, "the sound picture: what goes in and, 6 dB higher, what comes out (" + std::to_string(v.size()) + ", " + std::to_string(in) + ", " + std::to_string(out) + ")");
       }
+      {  // Delta on f2: the picture's "out" is the difference. 6 dB louder than what went in = twice it, so the difference is as high as what went in
+        e->stop();
+        e->play(0);
+        e->send(R"({"cmd":"difference","n":"ts","i":1,"fx":"f2","on":true})", [](const std::string&) {});
+        listen();
+        const std::vector<float> v = of("f2").sound;
+        float in = 0, out = 0;
+        for (size_t i = 1; i + 3 < v.size(); i += 4) { in = std::max({in, -v[i], v[i + 1]}); out = std::max({out, -v[i + 2], v[i + 3]}); }
+        check(in > .002f && std::fabs(20 * std::log10(out / in)) < .6, "the sound picture with Delta on draws the difference, not the output (" + std::to_string(in) + ", " + std::to_string(out) + ")");
+        e->send(R"({"cmd":"difference","n":"","i":-1,"on":false})", [](const std::string&) {});
+      }
       e->showLevels("");
       listen();
       listen();

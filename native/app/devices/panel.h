@@ -203,7 +203,7 @@ class PictureView : public ui::View {
   // a report of the live spectrum (the EQ's picture then moves until it has fallen away)
   void setSpectrum(const std::vector<float>& post, const std::vector<float>& pre, const std::vector<float>& moves);
   // an effect's sound picture in place of its own (sound_view.h): shown, what the engine measured, and whether Delta is heard
-  void showSound(bool on) { if (on != fSoundOn) { fSoundOn = on; fSound.clear(); View::invalidate(); } }
+  void showSound(bool on);
   bool soundShown() const { return fSoundOn; }
   void soundTold(const std::vector<float>& report, float louder);
   void soundDelta(bool on) { if (on != fDelta) { fDelta = on; if (fSoundOn) { fSound.clear(); View::invalidate(); } } }
@@ -276,6 +276,7 @@ class PictureView : public ui::View {
   Moving fMove;
   StillCopy fStill;
   SoundView fSound;
+  std::vector<ui::View*> fUnder;  // what lies over the picture (a Grid's patch), put away while the sound picture shows
   bool fSoundOn = false, fDelta = false;
   float fLouder = 0;
   int fPaints = 0;
