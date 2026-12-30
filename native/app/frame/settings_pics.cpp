@@ -999,7 +999,7 @@ const std::map<std::string, std::string>& briefs() {
       {"export.deletePreset", "Delete preset"},
       {"file.exportStemsOnly", "Export stems"},
       {"mixer.sendsOnOpen", "Sends open with Mixer"},
-      {"mixer.clipFlash", "Flash red on clipping"},
+      {"mixer.clipFlash", "Red triangle on clipping"},
       {"glass.devices", "Glass: Devices"},
       {"glass.cpu", "Glass: CPU per track"},
       {"glass.clock", "Glass: MIDI clock"},

@@ -145,6 +145,7 @@ class HintLine : public View {
  private:
   std::string fStatus, fHint;
   uint32_t fMods = 0;
+  bool fHear = false;  // the hint says what a turned dial does to the sound: a small grey bulb before it
 };
 
 // the page's .lcd: a dark sunk-in read-out
@@ -242,7 +243,7 @@ std::string clockText(double seconds, const std::string& format);
 // width). The tick strip at the foot scrolls with the playhead.
 class ArrClock : public View {
  public:
-  static constexpr float kW = 138, kTall = kBarTall;
+  static constexpr float kW = 150, kTall = kBarTall;
   ArrClock();
   BarLook worn;  // the sign before the time
   std::function<void()> onBar;  // a click on the BAR box
@@ -280,6 +281,8 @@ class ArrClock : public View {
 
  private:
   static constexpr float kBarY = 13, kTimeY = 24;  // the two lines the numbers stand on
+  static constexpr float kDotsW = 30;  // the room of the beat dots
+  bool dotted() const { return fBar != Bar::Lights && fTimeAs != Time::Both && fTimeAs != Time::Next; }
   static constexpr float kFrom = 36;  // where the numbers begin when they do not end at the right
   bool reckon(double beat, const song::Song* S);
   void paintBar(SkCanvas* c, const Ctx& x) const;

@@ -299,7 +299,7 @@ void ArrClock::paintTime(SkCanvas* c, const Ctx& x) const {
   const SkFont f = x.text.inter(600, 9.5f), sign = x.text.inter(600, 8.5f);
   if (fTimeAs == Time::Left) {
     utf8::draw(c, "T\u2212", 7, y, sign, fillP(k.amber));
-    utf8::drawDigits(c, fSaid.left, kFrom, y, f, fillP(k.lab));
+    utf8::drawDigits(c, fSaid.left, right - utf8::digitsWidth(f, fSaid.left), y, f, fillP(k.lab));
   } else if (fTimeAs == Time::Both) {
     utf8::drawDigits(c, fSaid.played, kFrom - 6, y, f, fillP(k.lab));
     const float l = right - utf8::digitsWidth(f, fSaid.left);
@@ -311,8 +311,9 @@ void ArrClock::paintTime(SkCanvas* c, const Ctx& x) const {
     utf8::draw(c, n, 7, y, f, fillP(fSaid.nextCol ? fSaid.nextCol : k.ink));
     utf8::draw(c, fSaid.in2, 7 + utf8::width(f, n) + 5, y, f, fillP(k.lab));
   } else if (fTimeAs == Time::Song) {
-    utf8::drawDigits(c, fSaid.played, kFrom - 6, y, f, fillP(k.lab));
-    const SkRect r = SkRect::MakeLTRB(kFrom + 34, 18.5f, right, 23);
+    const float from = dotted() ? 32 + kDotsW - 2 : kFrom - 6;
+    utf8::drawDigits(c, fSaid.played, from, y, f, fillP(k.lab));
+    const SkRect r = SkRect::MakeLTRB(from + utf8::digitsWidth(f, fSaid.played) + 6, 18.5f, right, 23);
     songLine(c, x.th, fSaid.pieces, r, 0.9f, k.lab);
     const float px = r.left() + r.width() * fSaid.place / 200.f;
     c->drawRect(SkRect::MakeLTRB(px - 0.75f, r.top() - 1.5f, px + 0.75f, r.bottom() + 1), fillP(x.th.flat ? x.th.ink : SK_ColorWHITE));

@@ -398,9 +398,10 @@ void testDawKeys(Rig& r) {
   A->selectTrack(0);
   r.key(Key::Backspace);
   r.settle();
-  check(A->song()->tracks.size() == 2 && r.inLayers("Archive"), "DAW keys: Delete on a track that holds something asks first");
-  r.key(Key::Escape);
+  check(A->song()->tracks.size() == 1, "DAW keys: Delete removes a track at once, with Undo in the note");
+  r.key(Key::Z, kPrimary);
   r.settle();
+  check(A->song()->tracks.size() == 2, "DAW keys: Undo brings the track back with all it holds");
   A->selectTrack(1);
   r.key(Key::Backspace);
   check(A->song()->tracks.size() == 1, "DAW keys: Delete on an empty track removes it");
@@ -947,6 +948,35 @@ void testHints(Rig& r) {
     A->setMode(ui::ArrangeScreen::Mode::Arrangement);
     r.settle();
   }
+  {  // while a dial is turned the line says what one will hear, and goes back when the hand lets go
+    ui::Dial* D = nullptr;
+    std::function<void(View*)> look = [&](View* v) {
+      if (D || v->hidden()) return;
+      if (v->describe() == "dial") {
+        auto* d = static_cast<ui::Dial*>(v);
+        const SkRect at = d->winRect();
+        if (!d->hear.empty() && !d->moved() && W.viewAt(SkPoint::Make(at.centerX(), at.top() + 14)) == v) { D = d; return; }
+      }
+      for (auto& k : v->children()) look(k.get());
+    };
+    look(W.root());
+    check(D != nullptr, "Hints: a device's dial knows what one will hear");
+    if (D) {
+      const SkPoint p{D->winRect().centerX(), D->winRect().top() + 14};
+      const std::string hear = D->hear;
+      at(p);
+      check(!hint(hear.c_str()), "Hints: a dial at rest says how it is turned");
+      r.app->pointer({PointerEvent::Down, p.x(), p.y(), 0, 1, 0});
+      r.app->pointer({PointerEvent::Move, p.x(), p.y() - 12, 0, 0, 0});
+      r.frame();
+      check(hint(hear.c_str()), "Hints: turned, what one will hear: " + A->hintLine()->hint());
+      r.shot("hint-hear");
+      r.app->pointer({PointerEvent::Up, p.x(), p.y() - 12, 0, 1, 0});
+      r.frame();
+      at(p);
+      check(!hint(hear.c_str()), "Hints: gone when the hand lets go");
+    }
+  }
   // the tooltip shows the key the command has now
   frame::Registry& R = r.app->frame().cmds;
   View* play = A->playButton();
@@ -1394,7 +1424,7 @@ void testEmpty(const std::string& out, const std::string& tmp) {
   r.app->showDevices(true);
   r.settle();
   r.shot("empty-song");
-  check(A->timeline()->emptyHint.find("Double-click") == 0, "Empty places: the arrangement says how to make a clip");
+  check(!A->timeline()->emptyHint.empty(), "Empty places: the arrangement says what to do first");
   // it does what it says
   const SkPoint row{300, A->headers()->buttonRect(0, 0).centerY()};
   const SkRect w = A->timeline()->winRect();

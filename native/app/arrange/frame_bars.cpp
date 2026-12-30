@@ -1200,7 +1200,14 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   if (fBar == Bar::All) utf8::drawDigits(c, fBars, kW - 8 - utf8::digitsWidth(num, fBars), kBarY, num, fillP(ink));
   else paintBar(c, x);
   if (fTimeAs != Time::Played) paintTime(c, x);
-  else utf8::drawDigits(c, fTime, fBar == Bar::All ? kW - 8 - utf8::digitsWidth(tf, fTime) : kFrom, kTimeY, tf, fillP(flat ? x.th.lab : pageC(0xffa9bdd6)));
+  else utf8::drawDigits(c, fTime, kW - 8 - utf8::digitsWidth(tf, fTime), kTimeY, tf, fillP(flat ? x.th.lab : pageC(0xffa9bdd6)));
+  // one dot a beat of the bar, the one that sounds lit while the song plays (Ilja's pick, 30 Dec 2026). Under BAR, between the
+  // sign and the time; not where the line is full of words or the bar counter has lights of its own
+  if (dotted()) {
+    const int inBar = std::clamp(fCells / std::max(1, fPer), 1, 8), sounds = standing() ? -1 : fSix / std::max(1, fPer);
+    const float apart = std::min(7.5f, kDotsW / inBar);
+    for (int i = 0; i < inBar; ++i) c->drawCircle(32 + i * apart, 20.5f, i == sounds ? 2.6f : 2.1f, fillP(i == sounds ? ink : flat ? x.th.dis : pageC(0xff4a4c50)));
+  }
   // the scrolling tick strip at the foot (a long tick = a bar, a short one = a beat)
   const SkRect r = strip();
   SkAutoCanvasRestore ar(c, true);

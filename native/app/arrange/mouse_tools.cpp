@@ -589,6 +589,10 @@ void ArrTimeline::moreChanged() {
 
 bool ArrTimeline::pointer(const PointerEvent& in, SkPoint p) {
   const bool down = in.kind == PointerEvent::Down, up = in.kind == PointerEvent::Up;
+  if (down && in.button == 0 && emptyPlus.contains(p.x(), p.y()) && fS->runCmd) {  // an empty song's big plus
+    if (in.clicks < 2) fS->runCmd(fS->song()->tracks.empty() ? "track.newAudio" : "arr.placeAudio");
+    return true;
+  }
   const int i = down ? moreAt(p, in.mods, in.button) : -1;
   if (fS->clipWork && fG == G::None && !(down ? i >= 0 && ownTrigger(fS->moreTools()[(size_t)i].on) : fS->fMoreDown >= 0) && fS->clipWork->pointer(in, p)) return true;
   PointerEvent e = in;
