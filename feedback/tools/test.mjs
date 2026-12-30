@@ -40,7 +40,7 @@ const DB = proxy.env.DB, sql = (q, ...v) => DB.prepare(q).bind(...v), num = asyn
 for (const f of readdirSync(new URL('../migrations/', import.meta.url)).sort())
   for (const q of readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8').replace(/--.*$/gm, '').split(';')) if (q.trim()) await sql(q).run();
 let open = true;
-const env = { DB, OWNER_KEY: 'k', LIMIT: { limit: async () => ({ success: open }) } };
+const env = { DB, OWNER_KEY: 'k', WATCH_KEY: 'w', LIMIT: { limit: async () => ({ success: open }) } };
 const call = (method, path, body, headers = {}) => worker.fetch(new Request('https://x' + path, { method, body, headers }), env);
 const key = { authorization: 'Bearer k' }, none = '00000000-0000-0000-0000-000000000000';
 const jpeg = (n = 100) => { const b = new Uint8Array(n).fill(7); b.set([0xff, 0xd8, 0xff]); return b; };
@@ -73,6 +73,13 @@ test('bad or too many crash reports are refused', async () => {
   await refused(await report({ kind: 'other' }), 400); await refused(await report('{'), 400); await refused(await report('null'), 400);
   await refused(await report({ kind: 'crash', note: 'x'.repeat(20000) }), 413);
   open = false; await refused(await report({ kind: 'crash' }), 429); open = true;
+});
+test('the bug watch reads crashes without people\'s words, and nothing else', async () => {
+  await report({ kind: 'late', what: '9 sound gaps in 2 min', note: 'my secret', os: 'my os', trail: ['-1.0s play'] });
+  const w = { authorization: 'Bearer w' }, t = await (await call('GET', '/api/watch', undefined, w)).text();
+  assert(t.includes('9 sound gaps') && t.includes('-1.0s play') && !t.includes('my secret') && !t.includes('my os'));
+  for (const p of ['/api/crashes', '/api/answers']) await refused(await call('GET', p, undefined, w), 404);
+  await refused(await call('GET', '/api/watch', undefined, key), 404); await refused(await call('GET', '/api/watch'), 404);
 });
 test('a crash report can be taken back', async () => {
   const { id } = await (await report({ kind: 'crash' })).json();

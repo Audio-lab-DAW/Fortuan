@@ -1541,6 +1541,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::unique_ptr<song::Engine> fEngine;
   std::unique_ptr<song::Song> fSong;
   ArrView fV;
+  double fRestX = 0;  // beats and points the view is away from where it was sent: under one screen pixel
+  float fRestY = 0;
   std::vector<float> fRowY;
   ViewState fFitBack;
   struct Tall { float shown = 0; double raw = 0; } fTallRow, fTallLane;  // picture zoom: the heights without their limits
@@ -2058,6 +2060,7 @@ class ArrTimeline : public View {
   Aim aimAt(SkPoint p) const;
   const Aim& lit() const { return fAim; }  // what the pointer is on
   SkRect clipRect(int track, int clip) const;
+  SkRect clipBox(double from, double to, float y, float h) const;  // its edges on whole screen pixels, one point between two clips
   // How much of a clip's name strip there is: 1 on a clip of the usual height, 0 on a low one, where the notes, the wave and the
   // automation have the whole clip and the name floats over them, small (Ilja, 25 Dec 2026). In between it goes gradually.
   static float headShare(const SkRect& r) { const float k = std::clamp((r.height() - 30) / 24, 0.f, 1.f); return k * k * (3 - 2 * k); }
