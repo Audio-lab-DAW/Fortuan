@@ -140,7 +140,13 @@ inline std::string run(const Msg& m) {
         const std::vector<double> pv = numList(m.str("pts"));
         if (pv.size() < 4 || pv.size() % 2 || !(pv[pv.size() - 1] * sr < 2147483647.0) || pv[pv.size() - 1] < 0) return "\"ok\":false,\"error\":\"pts\"";
         std::vector<Pt> pts; for (size_t i = 0; i + 1 < pv.size(); i += 2) pts.push_back({pv[i], pv[i + 1]});
-        const Chs W = stretch(chs, len, sr, pts, m.str("mode"), m.str("q"));
+        How h; h.mode = m.str("mode"); h.q = m.str("q"); h.gap = m.str("gap"); h.env = m.num("env", 100); h.grain = m.num("grain", 60); h.flux = m.num("flux", .25);
+        h.tones = m.num("tones", 1); h.tight = m.num("tight", 0); h.add = numList(m.str("ha")); h.cut = numList(m.str("hc"));
+        const std::string all = m.str("kinds");
+        for (size_t at = 0; at < all.size();) {   // "0:beats,1.5:cx": from this second of the recording on
+            const size_t e = std::min(all.find(',', at), all.size()), c = all.find(':', at); if (c < e) h.kinds.push_back({strtod(all.c_str() + at, nullptr), all.substr(c + 1, e - c - 1)}); at = e + 1;
+        }
+        const Chs W = stretch(chs, len, sr, pts, h);
         for (size_t c = 0; c < W.size(); c++) o.add("O" + std::to_string(c), W[c]);
     } else if (kind == "warp") {   // stage 3: Smooth / Tones / Texture, Beats, Re-Pitch renders (mode "", "beats", "pitch"; pts "s,t,s,t,...")
         const std::vector<double> pv = numList(m.str("pts"));

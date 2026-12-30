@@ -62,7 +62,7 @@ class WarpBar : public View {
   WinTab* fPill = nullptr;
   std::string fId;
   int fTrack = -1;
-  Button *fBpm = nullptr, *fMode = nullptr, *fQ = nullptr, *fA = nullptr, *fB = nullptr, *fSnap = nullptr;
+  Button *fBpm = nullptr, *fMode = nullptr, *fPitch = nullptr, *fQ = nullptr, *fA = nullptr, *fB = nullptr, *fSnap = nullptr;
   PicPill *fHits = nullptr, *fClear = nullptr, *fLink = nullptr;
   View* fShutSep = nullptr;
   Slider *fAmount = nullptr, *fSens = nullptr;

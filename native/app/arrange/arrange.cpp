@@ -2004,6 +2004,10 @@ bool ArrangeScreen::key(const KeyEvent& e) {
   fTimeline->stopGlide();
   if (fTimeline->hand().key(e)) return true;  // selected automation dots or envelopes
   // the keys that run a command (copy, split, the tools ...) are in the registry: one table, own keys work here too
+  if ((e.key == Key::Up || e.key == Key::Down) && !(e.mods & (kPrimary | kAlt)) && fSong && fWarpBar && !fWarpBar->clipId().empty()) {  // the warp view and the clip editor: transpose
+    if (fSong->transposeClips(fWarpBar->clips(), (e.key == Key::Up ? 1 : -1) * ((e.mods & kShift) ? 12 : 1))) edited();
+    return true;
+  }
   if (areaKey && areaKey(e)) return true;
   if (e.mods & kPrimary) return false;
   const bool alt = e.mods & kAlt;
@@ -2020,6 +2024,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
       if (clipDrawEnd && clipDrawEnd()) return true;
       if (inClip && inClip->escape()) return true;
       if (editingAudio()) { fAudioBar->close(); return true; }
+      if (tool == Tool::Warp && (pitchDraw || !warpPieces.empty())) { pitchDraw = false; warpPieces.clear(); fWarpBar->sync(); fTimeline->invalidate(); return true; }
       if (tool == Tool::Warp && warpPicks.size() > 1) { warpPicks.clear(); fTimeline->invalidate(); return true; }  // the picked markers first
       setTool(Tool::Pointer); setRange({}); select({}, false); return true;
     case Key::Left:
@@ -2288,6 +2293,8 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     for (const song::TempoPt& q : tm.pts) { std::snprintf(kb, sizeof kb, "|%.4f,%.3f%s", q.b, q.bpm, q.ramp ? "r" : ""); key += kb; }
   }
   if (W) for (const song::WarpPt& q : *W) key.append((const char*)&q.s, sizeof q.s).append((const char*)&q.b, sizeof q.b);
+  const auto tints = back ? std::vector<std::pair<SkRect, SkColor>>() : wavePieces(c);
+  for (const auto& [at, tint] : tints) key += "|" + std::to_string(tint);
   if (w.pic && w.key == key) return w.pic;
   SkPictureRecorder rec;
   SkCanvas* pc = rec.beginRecording(SkRect::MakeWH((float)c.len, 1));
@@ -2350,7 +2357,14 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     SkPaint solid = fillP(ink);
     solid.setAntiAlias(!crisp);  // Ilja's pick WV1 (30 Dec 2026): the wave ends on whole pixels
     if (fade) solid.setShader(loudShade(xs, loud, i0, i1));
-    pc->drawPath(path, solid);
+    if (tints.empty()) pc->drawPath(path, solid);
+    else for (const auto& [at, tint] : tints) {  // the warp view: each piece in the colour of how far it is stretched
+      solid.setColor(tint ? mix(SkColorSetA(tint, 0xff), ink, SkColorGetA(tint) / 255.f) : ink);
+      pc->save();
+      pc->clipRect(at);
+      pc->drawPath(path, solid);
+      pc->restore();
+    }
   }
   w.key = std::move(key);
   w.pic = rec.finishRecordingAsPicture();

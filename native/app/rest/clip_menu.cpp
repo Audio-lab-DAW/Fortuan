@@ -28,6 +28,8 @@
 #include "rest/groove_window.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "rest/warp_kinds.h"
+#include "rest/warp_menu.h"
 #include "samples/install.h"
 #include "similar/install.h"
 #include "timing/timing_util.h"
@@ -117,7 +119,7 @@ bool warpAuto(AppCore& app, const std::string& id) {
   });
   S->squashSince(steps, "Warp");
   app.arrangement()->edited(true);
-  app.ui().notify(drums ? "Drums found in " + name + ": Auto picked Beats so every hit stays sharp" : "Auto picked Complex: it keeps voices, chords and full mixes whole", 0);
+  app.ui().notify(drums ? "Drums found in " + name + ": Auto picked Drums so every hit stays sharp" : "Auto picked Full Mix: it keeps voices, chords and full mixes whole", 0);
   return true;
 }
 
@@ -274,18 +276,23 @@ bool cropAudio(AppCore& app, const std::string& id) {
     v = song::turnCropped(v, off);
     v = with(with(with(v, "buf", Value::str(buf)), "off", Value::num(0)), "dur", Value::num((double)n / a.sr));
     if (warped) {
-      std::vector<Value> p;
-      auto pt = [&](double s, double at) { p.push_back(with(with(fm::emptyObj(), "s", Value::num(s)), "b", Value::num(at))); };
+      std::vector<song::WarpPt> p;
+      auto pt = [&](double s, double at) { p.push_back({s, at}); };
       pt(0, 0);
       for (auto& q : P) if (q.s > s0 + .002 && q.s < s1 - .002) pt(q.s - s0, q.b - off);
       pt(s1 - s0, len);
-      v = with(v, "warp", with(v.get("warp"), "pts", fm::makeArr(std::move(p))));
+      song::carryKinds(P, p, s0);
+      v = with(v, "warp", song::withHow(with(v.get("warp"), "pts", song::Song::warpPtsValue(p)), song::shifted(song::warpHow(v.get("warp")), s0)));
     } else v = without(v, "warp");
     Value cd = v.get("cd"), pe = cd.get("pe"), N = pe.get("n"), gl = cd.get("gl");
     if (N.isArr()) {  // the pitch notes count in seconds of the recording, the gain line in its beats
       std::vector<Value> o;
       for (size_t i = 0; i < N.size(); ++i) o.push_back(with(with(N.at(i), "s", Value::num(N.at(i).get("s").num() - s0)), "e", Value::num(N.at(i).get("e").num() - s0)));
       cd = with(cd, "pe", with(pe, "n", fm::makeArr(std::move(o))));
+    }
+    if (song::PitchLine pl = song::pitchLine(cd); !pl.empty()) {
+      for (auto& q : pl) q.first -= off;
+      cd = with(cd, "pl", song::pitchLineValue(pl));
     }
     if (gl.isArr()) {
       std::vector<Value> o;
@@ -672,7 +679,7 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
   ui::ArrangeScreen* A = ap->arrangement();
   const song::Clip& c = *clipOf(S, id);
   const Value w = S->clipValue(id).get("warp");
-  const bool on = c.warpOn, au = on && w.get("au").isNum() && !w.get("mp").isStr();
+  const bool on = c.warpOn;
   const std::string mode = c.warpMode == "smooth" ? "" : c.warpMode;
   Menu m;
   m.add("Warp in arrangement", [ap, id] { openWarp(*ap, id); }, "Open the warp view inside the clip: drag the hits, quantize, find hits", "W");
@@ -680,24 +687,15 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
   MenuItem& bpm = m.sub("Clip BPM", Menu{ui::clipBpmItems(A, id)});
   bpm.value = ui::clipBpmText(A, id);
   bpm.tip = "The recording's own tempo. The song tempo stays";
-  m.head("Warp mode");
-  std::vector<MenuItem> modes{chip("Auto", au, [ap, id] { warpAuto(*ap, id); })};
-  for (auto [k, l] : {std::pair{"beats", "Beats"}, {"cx", "Complex"}, {"pitch", "Re-Pitch"}, {"ton", "Tones"}, {"tex", "Texture"}, {"", "Smooth"}})
-    modes.push_back(chip(l, on && !au && mode == k, [ap, A, id, k = std::string(k)] {
+  m.head("Kind of stretching");
+  std::vector<MenuItem> kinds;
+  for (const WarpKind& k : warpKinds())
+    if (*k.key || (on && mode.empty())) kinds.push_back(chip(k.name, on && mode == k.key, [ap, A, id, k = std::string(k.key)] {
       song::Song* S = songOf(*ap);
       if (S && S->setWarpMode(id, k)) A->edited();
     }));
-  m.row(modes).tip = "Auto = Beats for drums, Complex for everything else";
-  if (on && mode == "cx") {
-    m.head("Complex quality");
-    std::vector<MenuItem> q;
-    for (auto [k, l] : {std::pair{"l", "Light"}, {"", "Normal"}, {"h", "High"}})
-      q.push_back(chip(l, c.warpQ == k, [ap, A, id, k = std::string(k)] {
-        songOf(*ap)->editClip(id, "Complex quality", [&](Value& v) { v = with(v, "warp", k.empty() ? without(v.get("warp"), "q") : with(v.get("warp"), "q", Value::str(k))); return true; });
-        A->edited();
-      }));
-    m.row(q);
-  }
+  m.row(kinds).tip = "Auto listens: Drums for drums, Full Mix for everything else";
+  m.add("Kinds and settings\xE2\x80\xA6", [ap, id] { openWarpKinds(*ap, id, {}, ap->ui().pointerPos()); }, "See this clip as each kind makes it");
   m.add("Find hits", [ap, id] { warpToHits(*ap, id); }, "A marker on every hit, nothing moves yet");
   m.head("Quantize audio: pull the hits onto the grid");
   for (double str : {1.0, .5}) {
@@ -866,6 +864,11 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     drop(own, "Warp");
     m.sub("Warp markers and quantize", warpMenu(ap, id));
     m.sub("Groove", Menu{grooveMenu(ap, id, sel)}).tip = kGrooveTip;
+    {
+      MenuItem& l = m.add("Lead song tempo", [ap, id] { leadTempo(*ap, id); }, "The song tempo follows this clip's markers, from now on");
+      l.onOff = true;
+      l.checked = songOf(*ap)->tempoLeader() == id;
+    }
     m.add("Make tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats of a free recording and moves the song's bars onto them", "=clip.tempoFollow");
     m.add("Line up with lead…", [ap, id] { timing::openLineUp(*ap, id); }, "Moves this clip's words onto the lead's; the lead stays as it is", "=clip.lineUp");
     m.add("Double vocal…", [ap, id] { timing::openDouble(*ap, id); }, "Two doubles from this take, or its other takes lined up", "=clip.vocalDouble");

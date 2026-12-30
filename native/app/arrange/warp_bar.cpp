@@ -108,25 +108,15 @@ WarpBar::WarpBar(ArrangeScreen* s) : fS(s) {
     fPills.push_back(b);
     return b;
   };
-  auto mode = [this](const char* m) {
-    return [this, m] { if (song::Song* S = fS->song(); S && !fId.empty() && S->setWarpMode(fId, m)) fS->edited(); };
+  fMode = pill(Ic::None, "Kind: Drums", true, nullptr, "How clip is stretched. Click between two markers first: only that piece");
+  fMode->onClick = [this] {
+    const SkRect r = fMode->winRect();
+    if (fS->onKinds && !fId.empty()) fS->onKinds(fId, fS->pickedPieces(), {r.left(), r.bottom() + 4});
   };
-  fMode = pill(Ic::None, "Mode: Beats", true, nullptr, "Warp mode: how clip is stretched");
-  fMode->onClick = [this, mode] {
-    std::vector<MenuItem> items;
-    song::Song* S = fS->song();
-    int a, b;
-    std::string now;
-    if (S && S->findClip(fId, a, b)) now = S->tracks[a].clips[b].warpMode == "smooth" ? "" : S->tracks[a].clips[b].warpMode;
-    for (auto [m, l, t] : std::vector<std::tuple<const char*, const char*, const char*>>{
-             {"beats", "Beats", "keeps the hits sharp (drums, loops)"}, {"", "Smooth", "tonal sounds (vocals, pads)"},
-             {"pitch", "Re-Pitch", "speed and pitch together, like tape"}, {"cx", "Complex", "whole mixes"},
-             {"ton", "Tones", "one voice or instrument, note by note"}, {"tex", "Texture", "noise, crowds, soundscapes"}}) {
-      MenuItem o; o.label = std::string(l) + "  ·  " + t; o.check = true; o.checked = now == m; o.run = mode(m);
-      items.push_back(o);
-    }
-    SkRect r = fMode->winRect();
-    if (window()) openMenu(*window(), items, {r.left(), r.bottom() + 4});
+  fPitch = pill(Ic::None, "Pitch: 0", true, nullptr, "Clip pitch. Keys: \xE2\x86\x91 \xE2\x86\x93 a semitone, with Shift an octave");
+  fPitch->onClick = [this] {
+    const SkRect r = fPitch->winRect();
+    if (window() && !fId.empty()) openMenu(*window(), fS->pitchItems(fId), {r.left(), r.bottom() + 4});
   };
   fBpm = pill(Ic::None, "Clip BPM", true, nullptr, "Clip BPM: the recording's own tempo. The song tempo stays");
   fBpm->onClick = [this] {
@@ -212,7 +202,7 @@ void WarpBar::sync() {
     for (const std::string& k : S->warpGroup(id))
       if (int ka, kb; S->findClip(k, ka, kb) && (k == id || !S->tracks[ka].hidden)) { ids.push_back(k); tracks.push_back(ka); }
   const bool set = ids != fIds, other = id != fId, rows = other || set || tracks != fTracks;
-  if (id != fId && !fId.empty()) fS->timeline()->invalidate();
+  if (id != fId && !fId.empty()) { fS->timeline()->invalidate(); if (fS->onWarpLeft) fS->onWarpLeft(fId); }
   fId = id;
   fTrack = track;
   fIds = std::move(ids);
@@ -222,7 +212,7 @@ void WarpBar::sync() {
     std::erase_if(fOrg, [&](const auto& o) { return !has(o.first); });
     keep(fIds);
   }
-  if (set) fS->warpPicks.clear();
+  if (set) { fS->warpPicks.clear(); fS->warpPieces.clear(); }
   if (id.empty() || !own) fS->wzFollow("");
   else if (set) fS->wzFollow(id);  // task WLP5c: the clip in view, its loop, and the view back on leave (the page's wzEnter/wzLeave)
   if (id.empty()) { if (!hidden()) setHidden(true); if (fPill && !fPill->hidden()) fPill->setHidden(true); return; }
@@ -269,8 +259,15 @@ void WarpBar::syncTools() {
   int a, b;
   if (!S || !S->findClip(fId, a, b)) return;
   const song::Clip& c = S->tracks[a].clips[b];
-  const std::string m = c.warpMode == "smooth" ? "" : c.warpMode;
-  fMode->setText(std::string(fTight ? "" : "Mode: ") + (m == "beats" ? "Beats" : m == "pitch" ? "Re-Pitch" : m == "cx" ? "Complex" : m == "ton" ? "Tones" : m == "tex" ? "Texture" : "Smooth"));
+  const std::vector<double> part = fS->pickedPieces();
+  fMode->setText(std::string(fTight ? "" : part.size() > 1 ? "Pieces: " : part.size() ? "Piece: " : "Kind: ") + song::kindName(part.empty() ? c.warpMode : S->warpKindAt(c, part[0])));
+  fMode->setOn(!part.empty());
+  const fm::Value cd = S->clipValue(fId).get("cd");
+  const double st = (cd.get("st").isNum() ? cd.get("st").num() : 0) + (cd.get("ct").isNum() ? cd.get("ct").num() : 0) / 100;
+  char pt[32];
+  std::snprintf(pt, sizeof pt, st == 0 ? "0" : std::fabs(st - std::round(st)) < 1e-6 ? "%+.0f" : "%+.2f", st);
+  fPitch->setText(std::string(fTight ? "P: " : "Pitch: ") + pt + (c.pitch.empty() ? "" : " ~"));
+  fPitch->setOn(fS->pitchDraw);
   if (!fAmount->dragging()) fAmount->setValue((float)fS->wzAmount);
   if (!fSens->dragging()) fSens->setValue((float)fS->wzSens);
   const std::string own = clipBpmText(fS, fId);
@@ -439,6 +436,9 @@ std::vector<double> WarpBar::hits() const {
     if (auto pk = S->peaks.find(k->buf); pk != S->peaks.end()) loudStarts(pk->second, fS->wzSens, S->warpShift(*k, L), all);
   std::sort(all.begin(), all.end());
   for (double s : all) if (out.empty() || s - out.back() >= 0.09) out.push_back(s);
+  std::erase_if(out, [&](double s) { return std::any_of(L.warpHow.cut.begin(), L.warpHow.cut.end(), [&](double c) { return std::fabs(c - s) < .05; }); });  // changed by hand
+  for (double s : L.warpHow.add) if (std::none_of(out.begin(), out.end(), [&](double q) { return std::fabs(q - s) < .03; })) out.push_back(s);
+  std::sort(out.begin(), out.end());
   return out;
 }
 
@@ -651,6 +651,7 @@ bool ArrangeScreen::deletePickedWarp() {
   std::vector<song::WarpPt> w;
   for (size_t i = 0; i < c.warp.size(); ++i)
     if (i == 0 || i + 1 == c.warp.size() || !warpPicked(c, c.warp[i].s)) w.push_back(c.warp[i]);
+  song::carryKinds(c.warp, w);
   if (w.size() == c.warp.size()) return false;
   warpPicks.clear();
   if (!fSong->setWarp(fWarpBar->clipId(), true, &w, false)) return false;
@@ -665,7 +666,7 @@ bool ArrangeScreen::deleteWarpMarker(const std::string& id, double s) {
   std::sort(w.begin(), w.end(), [](const song::WarpPt& a, const song::WarpPt& b) { return a.s < b.s; });
   for (size_t i = 1; i + 1 < w.size(); ++i) {
     if (std::fabs(w[i].s - s) > 1e-6) continue;
-    w.erase(w.begin() + (long)i);
+    song::eraseMarker(w, i);
     warpPicks.clear();
     if (!fSong->setWarp(id, true, &w, false)) return false;
     edited();

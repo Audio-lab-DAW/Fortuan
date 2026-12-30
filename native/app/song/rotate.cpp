@@ -226,9 +226,16 @@ bool Song::turnSound(const Turn& t, double by, const ReadSound& read, std::strin
       }
       c = with(c, "cd", with(c.get("cd"), "gl", fm::makeArr(std::move(r))));
     }
+    if (const PitchLine pl = pitchLine(c.get("cd")); !pl.empty()) {
+      std::vector<Pt> g;
+      for (const auto& [x, v] : pl) { Pt q; q.b = x; q.v = v; g.push_back(q); }
+      PitchLine r;
+      for (const Pt& q : turnedLine(g, p.a, len, d)) if (q.b > p.a - 1e-6 && q.b < p.a + len + 1e-6) r.push_back({q.b - p.a, q.v});
+      c = with(c, "cd", with(c.get("cd"), "pl", pitchLineValue(r)));
+    }
     c = with(with(with(c, "buf", Value::str(m.buf)), "dur", Value::num(m.secs)), "off", N(num(c.get("off")) - p.a));
     if (c.get("rgO").isNum()) c = with(c, "rgO", N(num(c.get("rgO")) - p.a));
-    if (warped) c = with(c, "warp", without(without(without(with(c.get("warp"), "pts", warpPtsValue(m.warp)), "qg"), "qa"), "gr"));
+    if (warped) c = with(c, "warp", without(without(without(with(without(without(c.get("warp"), "ha"), "hc"), "pts", warpPtsValue(m.warp)), "qg"), "qa"), "gr"));
     else if (c.get("warp").isObj()) c = with(c, "warp", without(c.get("warp"), "pts"));
     c = turnDropped(without(c, "wg"));
     if (const std::string l = text(c.get("link")); !l.empty()) { keys.back() = l + key; ++links[keys.back()].first; }

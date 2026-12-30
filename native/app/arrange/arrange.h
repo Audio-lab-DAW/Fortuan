@@ -99,7 +99,7 @@ class ClipBar : public Box {
   void setWarp(bool on);
   ArrangeScreen* fS;
   Label* fName = nullptr;
-  std::string fId, fModeNow;
+  std::string fId;
   bool fSync = false;
 };
 
@@ -640,6 +640,17 @@ class ArrangeScreen : public View, public ClipsHost {
   // Delete removes them. Kept in seconds of the clips' shared recording time (Clip::wgO), so one pick counts for all of them
   std::vector<double> warpPicks;
   bool warpPicked(const song::Clip& c, double s) const;
+  // ---- arrange/warp_view.cpp: the picked pieces between two markers (a second inside each, counted like warpPicks), the pitch line
+  std::vector<double> warpPieces;
+  bool pieceSelected(const song::Clip& c, size_t i) const;
+  void pickPiece(const song::Clip& c, double beat, bool more);   // beat of the clip's audio; more = in or out
+  std::vector<double> pickedPieces() const;                      // seconds of the open clip's recording
+  bool pitchDraw = false, pitchInKey = true;                     // the hand draws the pitch line; it takes the song key's steps
+  std::vector<MenuItem> pitchItems(const std::string& id);
+  std::function<unsigned()> keySteps;                            // the song key's half steps from its root, 12 bits (none = all)
+  std::function<const std::vector<double>*(const std::string& buf)> clipHits;                       // the hits of a recording, null = still listening
+  std::function<void(const std::string& id)> onWarpLeft;                                             // its warp view closed
+  std::function<std::vector<MenuItem>(const std::string& id, double s)> markerItems;                // from this marker on (rest/warp_menu.cpp)
   void pickWarp(const song::Clip& c, double s, bool toggle);        // toggle = in or out, else only this one; an end of the clip picks none
   void pickWarpBetween(const song::Clip& c, double b0, double b1, const std::vector<double>& with);  // song beats
   bool deletePickedWarp();                                           // one undo step
@@ -1045,6 +1056,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSound;                    // task W1-E: what the song sounds like changed (any edit, the Mixer, undo, the loop)
   std::function<void()> onAutoChanged;              // a line of automation was drawn or taken away: the devices' dials look at their lanes again
   std::function<void()> onSelection;                // other clips are selected (the Groove window follows)
+  std::function<void(const std::string&, const std::vector<double>&, SkPoint)> onKinds;  // the card with the kinds of stretching (rest/warp_kinds.h)
   std::function<void()> onGroove;                   // opens the Groove window (rest/groove_window.cpp)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
   std::function<void(bool otherSong)> onBeforeLoad; // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
@@ -2109,6 +2121,19 @@ class ArrTimeline : public View {
   struct WarpPiece { std::string clipId; int k = -1; bool operator==(const WarpPiece&) const = default; } fPiece;  // k = its left marker
   WarpPiece warpPieceAt(SkPoint p, uint32_t mods) const;
   void hoverPiece(SkPoint p, uint32_t mods);
+  // ---- warp_view.cpp
+  struct WarpRows { bool on = false; float top = 0, tags = 0, hits = 0, bottom = 0; };  // the names, the sound, the row of hits
+  struct HitMark { double s; bool mine; };
+  WarpRows warpRows(const song::Clip& k, const SkRect& r) const;
+  std::vector<HitMark> hitMarks(const song::Clip& k) const;
+  std::vector<std::pair<SkRect, SkColor>> wavePieces(const song::Clip& k) const;  // the wave's colour where it is stretched
+  float pitchY(const song::Clip& k, const WarpRows& q, double v) const;
+  double pitchV(const song::Clip& k, const WarpRows& q, float y) const;
+  SkRect markerButton(const song::Clip& k, const WarpRows& q) const;
+  void drawWarpMore(SkCanvas* c, const Ctx& x, const song::Clip& k, const SkRect& r);
+  bool warpPress(const PointerEvent& e, SkPoint p, const song::Clip& k, const SkRect& r);
+  void pitchDrag(SkPoint p, uint32_t mods);
+  void hoverHit(SkPoint p);
   void drawWarpPiece(SkCanvas* c, const Ctx& x, const song::Clip& k, float top, float bottom);
   void keysChanged(SkPoint p, uint32_t mods) override { if (fG == G::None) { hoverPiece(p, mods); moreHover(p, mods); } }
   bool sideButtons() const override { return true; }
@@ -2189,7 +2214,7 @@ class ArrTimeline : public View {
   // the gesture in progress
   struct Orig { std::string id; double start, len, fi, fo; int track; };
   enum class G { None, Playhead, Pan, Move, ResizeR, ResizeL, Repeat, RepeatL, ChainR, ChainL, Seam, FadeIn, FadeOut, Marquee, Range, RightPress, Warp, Hook, Take, Hand, Cut, FadeCurve, Gain, Slide, Line, WarpPiece, StretchR, StretchL, Slip,
-                 Turn, Held, Blend, Hear, Scrub, ZoomBox, Chop, PaintCopies, DrawClip, Lasso, Lanes } fG = G::None;
+                 Turn, Held, Blend, Hear, Scrub, ZoomBox, Chop, PaintCopies, DrawClip, Lasso, Lanes, PitchDot } fG = G::None;
   // ---- quick.cpp
   bool quickDown(const PointerEvent& e, SkPoint p);
   bool quickDrag(const PointerEvent& e, SkPoint p, bool free);
@@ -2291,6 +2316,9 @@ class ArrTimeline : public View {
   void dropped();
   std::vector<std::string> fSlide;    // Glue: the clips the pointer has passed
   std::vector<song::WarpPt> fWarp0;
+  song::PitchLine fPitch0;                // the line as the hand has it
+  bool fHitPress = false;                 // the press is on a hit: a click there picks no piece
+  float fHitHot = -1e9f;                  // the hit under the pointer, its place
   double fWarpNew = 0;                    // a press away from every marker: the clip's beat where a drag sets a new one
   SkRect fBox = SkRect::MakeEmpty();
   std::vector<SkPoint> fLasso;            // the loose shape the Lasso draws

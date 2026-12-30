@@ -765,10 +765,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   fFrame->prefs.define("warp.amount", frame::Json(1.0));
   fFrame->prefs.define("warp.sensitivity", frame::Json(0.5));
+  fFrame->prefs.define("warp.inKey", frame::Json(true));
+  fArr->pitchInKey = fFrame->prefs.flag("warp.inKey");
   if (fArr->warpBar()) fArr->warpBar()->setTools(fFrame->prefs.number("warp.amount"), fFrame->prefs.number("warp.sensitivity"));
   fArr->onWarpPrefs = [this] {
     fFrame->prefs.set("warp.snap", frame::Json(fArr->wzSnap + (fArr->wzSnapHits ? ",1" : ",0")));
     fFrame->prefs.set("warp.amount", frame::Json(fArr->wzAmount));
+    fFrame->prefs.set("warp.inKey", frame::Json(fArr->pitchInKey));
     fFrame->prefs.set("warp.sensitivity", frame::Json(fArr->wzSens));
   };
   fFrame->prefs.define("pianoroll.state", frame::Json(std::string()));
@@ -1798,7 +1801,7 @@ void AppCore::wireClipDock() {
     }
     if (s->setWarp(id, false, nullptr, false)) fArr->edited();
   };
-  h.warpMode = [this](const std::string& id, const std::string& m) { if (song::Song* s = fArr->song(); s && s->setWarpMode(id, m)) fArr->edited(); };
+  h.warpKinds = [this](const std::string& id) { if (fArr->onKinds) fArr->onKinds(id, {}, fUi.pointerPos()); };
   h.warpTool = [this](const std::string& id) { rest::openWarp(*this, id); };
   h.quantize = [this](const std::string& id, double g, double a) { rest::quantizeAudio(*this, id, g, a); };
   h.pitchTool = [this, cmd](const std::string& id) {
