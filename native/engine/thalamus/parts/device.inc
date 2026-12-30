@@ -237,7 +237,9 @@ static void nbPendWorker() {
     }
 }
 
+static void latencyFresh();
 static void watched(const std::string& w) {
+    if (w == "buffer" || w == "latency") latencyFresh();   // an ASIO driver's own window changes both while it runs
     if (w == "devices" || w == "alive" || w == "default-output") {   // task NB 1.03: the waiting open looks again (not on this thread)
         { std::lock_guard<std::mutex> g(E.pendLock); if (E.pending) E.pendWake = true; } E.pendCv.notify_all();
     }

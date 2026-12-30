@@ -140,10 +140,10 @@ if(WIN32)   # task NB W1b: alengine on Windows with the null device; the sound s
 # task NB N3 W2: alengine plays through WASAPI (shared mode, common/wasapi.cpp); alengine_null keeps the null device for
 # the checks on GitHub's Windows machine (no sound card there)
 # task NUI1: two libraries, 'thalamus' (WASAPI) and 'thalamus_null' (the null device); each program is the same thin main
-add_library(thalamus STATIC engine/thalamus/engine.cpp engine/thalamus/render_fx.cpp engine/plat_win.cpp common/coreaudio.cpp common/wasapi.cpp engine/core/devices.cpp)
+add_library(thalamus STATIC engine/thalamus/engine.cpp engine/thalamus/render_fx.cpp engine/plat_win.cpp common/coreaudio.cpp common/wasapi.cpp common/asio_host.cpp engine/core/devices.cpp)
 target_include_directories(thalamus PUBLIC engine/thalamus)
 target_compile_definitions(thalamus PUBLIC AL_WASAPI)
-target_link_libraries(thalamus PUBLIC al_jsmath al_fdlibm al_rustfft al_instruments ole32 avrt)
+target_link_libraries(thalamus PUBLIC al_jsmath al_fdlibm al_rustfft al_instruments ole32 avrt user32 advapi32)
 al_add_link(thalamus)
 add_library(thalamus_null STATIC engine/thalamus/engine.cpp engine/thalamus/render_fx.cpp engine/plat_win.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
 target_include_directories(thalamus_null PUBLIC engine/thalamus)
@@ -153,6 +153,13 @@ add_executable(alengine engine/alengine_main.cpp)   # plat_win.cpp comes with th
 al_link_thalamus(alengine thalamus)
 add_executable(alengine_null engine/alengine_main.cpp)
 al_link_thalamus(alengine_null thalamus_null)
+# ASIO against a pretend driver (tests/asio_fake.cpp, a DLL that the check enters in the registry and takes out again)
+add_library(asio_fake SHARED tests/asio_fake.cpp)
+target_link_libraries(asio_fake PRIVATE ole32)
+add_executable(alasiocheck tests/asio_check.cpp common/wasapi.cpp common/asio_host.cpp)
+target_compile_definitions(alasiocheck PRIVATE AL_WASAPI)
+target_link_libraries(alasiocheck PRIVATE ole32 avrt user32 advapi32)
+add_dependencies(alasiocheck asio_fake)
 add_executable(thaltest tests/thal_play.cpp)   # task NUI1: a song played through the library in-process
 al_link_thalamus(thaltest thalamus_null)
 endif()

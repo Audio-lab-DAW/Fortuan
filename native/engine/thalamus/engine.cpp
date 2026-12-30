@@ -701,6 +701,9 @@ static SyncOutRing NPS;
 #include <climits>
 #include <cstdlib>
 #include "../../common/coreaudio.h"   // on the Mac Core Audio; elsewhere the null device (common/nulldevice.cpp, task NB-R2)
+#ifdef AL_WASAPI
+#include "../../common/asio_host.h"
+#endif
 #ifndef __APPLE__
 #include "../../common/nulldevice.h"
 #endif
