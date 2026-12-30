@@ -258,6 +258,7 @@ struct Peaks {
   std::vector<int16_t> mm;  // 2N: min, max (value = sample * 32767)
   double frames = 0, sr = 48000;
   std::vector<uint8_t> tone;  // one per bin: 0 = all low .. 255 = all high (measured after opening, not saved; empty = not yet)
+  std::vector<uint8_t> pitches;  // the notes heard in it, for the smart loop (song/smart_loop.h pitchesOf; empty = not yet)
   int n() const { return (int)mm.size() / 2; }
   // the same waveform at every zoom, made from the decoded audio (not in the file); empty when the audio could not be read
   std::shared_ptr<const al::dsp::PeakLevels> levels;

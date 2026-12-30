@@ -266,6 +266,7 @@ jobs:
           build/fortuan_native_clip_menu_test --out nui-out/clip-menu --engine | tee clip-menu.txt
           build/fortuan_native_groove_test --out nui-out/groove --engine | tee groove.txt
           build/fortuan_native_loops_test --out nui-out/loops --engine | tee loops.txt
+          build/fortuan_native_smart_loop_test --out nui-out/smart-loop | tee smart-loop.txt
           build/fortuan_native_video_frames_test --out nui-out/video-frames | tee video-frames.txt   # music to picture; without ffmpeg only the sums
           build/fortuan_native_video_test --out nui-out/video --engine | tee video.txt
           { echo "### Linux clip menu"; echo; echo '```'; tail -4 clip-menu.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -718,6 +719,7 @@ jobs:
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
           build/Release/fortuan_native_groove_test.exe --out nui-out/groove --engine || bad="$bad groove"
           build/Release/fortuan_native_loops_test.exe --out nui-out/loops --engine || bad="$bad loops"
+          build/Release/fortuan_native_smart_loop_test.exe --out nui-out/smart-loop || bad="$bad smart_loop"
           build/Release/fortuan_native_video_frames_test.exe --out nui-out/video-frames || bad="$bad video_frames"
           build/Release/fortuan_native_video_test.exe --out nui-out/video --engine || bad="$bad video"
           build/Release/fortuan_native_clipfx_test.exe --out nui-out/clipfx || bad="$bad clipfx"

@@ -397,6 +397,8 @@ target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_men
 # projects of other programs (Ableton Live first): read into one neutral model, translated device by device, built as a song
 target_sources(fn_core PRIVATE imports/als_read.cpp imports/daw_read.cpp imports/translate.cpp imports/build.cpp imports/als_write.cpp imports/unbuild.cpp)
 target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp song/range_shape.cpp arrange/range.cpp arrange/range_box.cpp arrange/marquee_draw.cpp arrange/range_stretch.cpp arrange/snap.cpp arrange/loop_hand.cpp arrange/kept_loops.cpp arrange/places.cpp song/kept_loops.cpp arrange/live_row.cpp arrange/live_screen.cpp arrange/live_signs.cpp arrange/live_paint.cpp song/links.cpp song/warp_group.cpp song/groove.cpp song/stretch.cpp song/turn.cpp song/echo_parts.cpp devices/echo_cells.cpp devices/echo_panel.cpp devices/fx_pics_echo.cpp song/lane_carry.cpp song/auto_trim.cpp song/try_clips.cpp song/clip_hold.cpp song/clip_group.cpp song/blend.cpp song/rotate.cpp arrange/clip_marks.cpp arrange/clip_blend.cpp song/pieces.cpp song/repeats.cpp arrange/clip_repeats.cpp song/track_versions.cpp arrange/track_versions.cpp arrange/rename_many.cpp arrange/notes_mark.cpp arrange/turn_mark.cpp arrange/tool_aim.cpp)
+target_sources(fn_core PRIVATE imports/als_read.cpp imports/daw_read.cpp imports/translate.cpp imports/build.cpp)
+target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp song/range_shape.cpp arrange/range.cpp arrange/range_box.cpp arrange/marquee_draw.cpp arrange/range_stretch.cpp arrange/snap.cpp arrange/loop_hand.cpp arrange/kept_loops.cpp arrange/places.cpp song/kept_loops.cpp song/smart_loop.cpp arrange/smart_loop.cpp arrange/live_row.cpp arrange/live_screen.cpp arrange/live_signs.cpp arrange/live_paint.cpp song/links.cpp song/warp_group.cpp song/groove.cpp song/stretch.cpp song/turn.cpp song/echo_parts.cpp devices/echo_cells.cpp devices/echo_panel.cpp devices/fx_pics_echo.cpp song/lane_carry.cpp song/auto_trim.cpp song/try_clips.cpp song/clip_hold.cpp song/clip_group.cpp song/blend.cpp song/rotate.cpp arrange/clip_marks.cpp arrange/clip_blend.cpp song/pieces.cpp song/repeats.cpp arrange/clip_repeats.cpp song/track_versions.cpp arrange/track_versions.cpp arrange/rename_many.cpp arrange/notes_mark.cpp arrange/turn_mark.cpp arrange/tool_aim.cpp)
 target_sources(fn_core PRIVATE arrange/track_look.cpp)  # the tracks in full colour
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE song/vocals.cpp ../singing/words.cpp)  # words that are sung or rapped
@@ -913,6 +915,9 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_monkey_test tests/monkey_test.cpp)
   target_link_libraries(fortuan_native_monkey_test PRIVATE fn_core)
   # names full of special characters in every window: text that is cut in the middle of a character ends the app on the Mac
+  add_executable(fortuan_native_smart_loop_test tests/smart_loop_test.cpp)  # L: the bars at the playhead that go round best
+  target_compile_definitions(fortuan_native_smart_loop_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  target_link_libraries(fortuan_native_smart_loop_test PRIVATE fn_core)
   add_executable(fortuan_native_names_test tests/names_test.cpp)
   target_compile_definitions(fortuan_native_names_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   target_link_libraries(fortuan_native_names_test PRIVATE fn_core)
@@ -992,6 +997,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME bar COMMAND fortuan_native_bar_test --out ${CMAKE_BINARY_DIR}/bar-out)
   add_test(NAME metro COMMAND fortuan_native_metro_test --out ${CMAKE_BINARY_DIR}/metro-out)
   add_test(NAME theme COMMAND fortuan_native_theme_test --out ${CMAKE_BINARY_DIR}/theme-out)
+  add_test(NAME smart_loop COMMAND fortuan_native_smart_loop_test --out ${CMAKE_BINARY_DIR}/smart-loop-out)
   add_test(NAME names COMMAND fortuan_native_names_test --out ${CMAKE_BINARY_DIR}/names-out)
   add_test(NAME monkey COMMAND fortuan_native_monkey_test --out ${CMAKE_BINARY_DIR}/monkey-out --steps 400)
   add_test(NAME update COMMAND fortuan_native_update_test --out ${CMAKE_BINARY_DIR}/update-out)

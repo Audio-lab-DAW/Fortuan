@@ -291,8 +291,9 @@ void installMoreCommands(AppCore& app) {
   // ---- transport and view (stage 6)
   C("transport.home", "Go to start", "Transport", "home beginning rewind", [A] { A->home(); });
   C("transport.stop", "Stop", "Transport", "stop pause", [A] { A->stopPress(); });
-  C("transport.loop", "Cycle (loop) on / off", "Transport", "loop cycle repeat", [A] { A->toggleLoop(); },
+  C("transport.loop", "Cycle (loop) on / off", "Transport", "loop cycle repeat smart playhead", [A] { A->loopKey(); },
     [A] { bool on = false; double a, b; return A->loopNow(on, a, b) && on; });
+  C("loop.smartNext", "Next best loop", "Transport", "smart loop cycle playhead other bars suggestion", [A] { A->smartNext(); });
   C("view.follow", "Follow playhead", "View", "follow scroll page", [A] { A->setFollow(!A->follow); }, [A] { return A->follow; });
   C("transport.metronome", "Metronome", "Transport", "click metronome tick", [ap] {
       auto& p = ap->frame().prefs;

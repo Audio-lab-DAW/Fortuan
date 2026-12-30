@@ -1797,10 +1797,12 @@ void ArrangeScreen::buildBottom() {
   home->first = true;
   home->tip = "Go to start";
   home->cmd = "transport.home";
-  auto* loop = fLoopSign = gt->add<LoopButton>([this] { toggleLoop(); });
+  auto* loop = fLoopSign = gt->add<LoopButton>([this] { loopKey(); });
   tset(loop, 34, 0xffc9ccd4);
   fLoopBtn = loop;
-  loop->tip = "Cycle: loop loop range";
+  loop->tip = "Loop the best bars at the playhead. Right-click: length, start, next best loop";
+  loop->onRightClick = [this, loop] { loopMenu(loop); };
+  loop->onHover = [this](bool in) { smartHint(in && smartLoopOn() && fSong && !fSong->loopOn ? smartBars() : -1); };
   loop->cmd = "transport.loop";
   // stopped: a green triangle. Playing: the square, dark on a green face. Stopped, pressed twice quickly: back to the start
   auto* playB = gt->add<PlayStop>(nullptr);

@@ -47,6 +47,7 @@
 #include "song/knobs.h"
 #include "arrange/hdr_layout.h"
 #include "arrange/master_map.h"
+#include "song/smart_loop.h"
 #include "song/song.h"
 
 namespace fn::video { class FilmRow; class FilmHead; }
@@ -256,6 +257,14 @@ class ArrangeScreen : public View, public ClipsHost {
   void home();       // Go to start: the playhead and the view
   void stopPress();  // the Stop button and its key: stops; stopped already, twice quickly: back to the start
   void toggleLoop();
+  // smart loop (arrange/smart_loop.cpp): the bars at the playhead that go round best
+  void loopKey();            // L and the loop button
+  struct SmartMark { double at; int bars; double seam; bool best; };
+  const std::vector<SmartMark>& smartMarkList() const { return fSmart.marks; }  // tests
+  void smartNext();          // the next best ones
+  void smartLeave(double beat);  // the playhead was put there: outside a loop that L made, the loop is off
+  void smartHint(int bars);  // the ruler shows what L would take (0 = best fit), -1 = no longer
+  bool smartLoopOn() const;
   void loopTo(bool on, double a, double b);  // the loop around these beats, in one go
   // what both rulers' loop does: the loop as shown (loopNow) goes there, part of a drag until loopDone(). b <= a: no loop.
   // While a clip is open its own loop moves (no undo step, the song's loop stays as it is and comes back on close)
@@ -1796,7 +1805,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::vector<std::thread> fWarpThreads;
   // the waves' low / mid / high tint: measured once per audio file on one worker thread after opening
   struct ToneJob {
-    struct Item { std::string buf, wav; int n; std::vector<uint8_t> tone; };
+    struct Item { std::string buf, wav; int n; std::vector<uint8_t> tone, pitches; bool wave = true; };
     std::vector<Item> items;
     const song::Song* song = nullptr;
     std::atomic<bool> stop{false}, done{false};
@@ -1804,6 +1813,26 @@ class ArrangeScreen : public View, public ClipsHost {
     ~ToneJob() { stop = true; if (th.joinable()) th.join(); }
   };
   std::unique_ptr<ToneJob> fTone;
+  struct SmartNow {
+    std::vector<song::SmartLoop> found;  // the best first
+    int at = 0;                          // the one taken
+    double a = 0, b = 0;                 // where it lay
+    double drawnA = 0, drawnB = 0;       // the loop drawn by hand that it took the place of
+    double hintA = 0, hintB = 0;
+    bool pitches = false;                // recordings are listened to for their notes, also without the waves' colours
+    double still = -1;                   // the marks were made for this end
+    bool right = true;
+    std::vector<SmartMark> marks;
+  } fSmart;
+  bool smartWaits() const;
+  int smartBars() const;
+  bool isSmart() const;                  // the song's loop is one that L made
+  std::vector<song::SmartLoop> smartFind(int bars) const;
+  void smartTake(int n);
+  void smartMarks(double still, bool right);
+  void smartMarksOff();
+  double smartPull(double beat, double free) const;
+  void loopMenu(View* at);
   std::set<std::string> fToneTried;
   void measureTones();
   void takeTones();
@@ -2641,6 +2670,7 @@ class ArrRuler : public View {
   bool fZoom = false;
   static constexpr int kPh = 4;
   int takes(SkPoint p) const;  // what a press there takes: 1 / 2 the loop's start / end, 3 its band, kPh the playhead, 0 the ruler itself
+  void drawSmart(SkCanvas* c, const Ctx& x);  // smart_loop.cpp
   LoopGlow fGlow;        // the loop's ends and band under the pointer or in the hand
   void glowAt(int at);
   double fPpb0 = 0;

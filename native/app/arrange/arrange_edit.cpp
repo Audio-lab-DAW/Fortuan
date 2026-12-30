@@ -3889,11 +3889,15 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
       fS->viewChanged();
       return true;
     }
-    fHand.drag(fS, p.x(), v.ppb, b, [&](double at) { return fS->snapBeat(at, free); }, std::max(fS->snapStep(), 1 / 16.0));
+    if (fHand.d == LoopHand::D::EdgeB) fS->smartMarks(L.a, true);
+    else if (fHand.d == LoopHand::D::EdgeA) fS->smartMarks(L.b, false);
+    else if (fHand.d == LoopHand::D::NewLoop) { const double a0 = fS->snapBeat(fHand.beat0, free); fS->smartMarks(a0, b >= fHand.beat0); }
+    fHand.drag(fS, p.x(), v.ppb, b, [&](double at) { return free ? fS->snapBeat(at, true) : fS->smartPull(at, fS->snapBeat(at, false)); }, std::max(fS->snapStep(), 1 / 16.0));
     glowAt(fHand.hot());
     return true;
   }
   if (e.kind == PointerEvent::Up) {
+    fS->smartMarksOff();
     if (fZoom) { fZoom = false; return true; }
     if (fKept.up(fS, fHand.moved || fHand.d == LoopHand::D::NewLoop)) { fHand.d = LoopHand::D::None; glowAt(0); return true; }
     if (fHand.up(fS) == LoopHand::D::Pending) fS->locate(fS->snapBeat(fHand.beat0, free));  // a click locates
