@@ -44,7 +44,7 @@ static const FxDef kFxDefs[] = {
   {"comp", "Compressor", "Comp", {{"threshold", -18.0}, {"ratio", 4.0}, {"attack", 10.0}, {"release", 200.0}, {"makeup", 3.0}, {"knee", 6.0}, {"rms", 0.0}, {"hpf", 20.0}, {"mix", 100.0}}},
   {"conv", "Convolution Reverb", "ConvVrb", {}},
   {"crush", "Bitcrusher", "BitCrsh", {}},
-  {"dbus", "Drum Bus", "DrumBus", {}},
+  {"dbus", "Strip", "Strip", {}},
   {"deess", "De-Esser", "DeEsser", {}},
   {"ech", "Echo", "Echo", {}},
   {"delay", "Echo delay", "EchoDly", {{"time", 0.25}, {"feedback", 40.0}, {"mix", 25.0}, {"lowcut", 150.0}, {"highcut", 7000.0}}},

@@ -41,7 +41,8 @@ const Line kLines[] = {
     {"deess", false,
      "Sibilance: c:mode / freq! + q | Reduce: thr* ratio range | Times: att ^ rel | ~Output: c:listen / out"},
     {"dbus", false,
-     "Drive: c:shape / drive! + crunch | Shape: c:comp / trans damp | Boom: boom* freq decay | ~Output: mix* / out"},
+     "Chain: c:job | {job=drums}Drive: c:shape / drive! + crunch | {job=drums}Shape: c:comp / trans damp | {job=drums}Boom: boom* freq decay"
+     " | {job=vocal}Vocal: clean* ess* even* / body* air* room* | {job=master}Master: low* tilt* glue* / warm* wide* loud* | ~Output: mix* / out"},
     {"duck", false,
      "Duck: amt! + cv | Trigger: c:fo / th gain ff | Times: at ^ rl | Detail: hd= la= | Listen: c:ls / c:bd / bq="},
     {"side", false,
