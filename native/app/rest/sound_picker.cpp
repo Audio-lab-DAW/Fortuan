@@ -71,7 +71,7 @@ const System kSystems[4] = {
       key(Key::Left), key(Key::Right)},
      {at(26), at(27), at(28), at(29)}},
     {"Ilja's", "Bottom row, numbers for A or B and the loop",
-     {at(39), at(38), at(37), at(48, 1), at(41), at(3), at(4), at(5), at(6), at(40), at(16), at(33), at(42), at(43), at(34),
+     {at(39), at(38), at(37), at(48, 1), at(41), at(3, 34), at(4), at(5), at(6), at(40), at(16), at(33), at(42), at(43), at(32),
       key(Key::Left), key(Key::Right)},
      {at(48, 1), at(37), at(38), at(39)}},
 };
