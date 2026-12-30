@@ -39,6 +39,7 @@
 #include "samples/library.h"
 #include "song/engine.h"
 #include "song/song.h"
+#include "pf421.h"
 #include "zip.h"
 
 namespace fs = std::filesystem;
@@ -271,6 +272,50 @@ int main(int argc, char** argv) {
     np.limiter = false;
     files::PostReport r3 = files::postProcess(n, np);
     check(std::fabs(r3.after.samplePeak + 0.1) < 0.02, "peak normalise to -0.1 dBFS (" + fmt(r3.after.samplePeak) + ")");
+  }
+
+  // ---- bugs other AIs claimed that proved real (30 Dec 2026)
+  {
+    check(files::wavFits(48000 * 3600, 2, 32) && !files::wavFits((size_t)192000 * 3600, 2, 32), "a WAV over 4 GB is refused, not written with wrong sizes");
+    TestHost h;
+    h.dir = out + "/claims";
+    fs::create_directories(h.dir);
+    auto app = std::make_unique<AppCore>(h, 0, false);
+    const std::string song = h.dir + "/Claims.421";
+    std::string err;
+    app->newSong("");
+    app->frame().cmds.run("inst.fila.add");
+    app->frame().prefs.set("project.backupsInApp", frame::Json(false));
+    ui::ArrangeScreen* A = app->arrangement();
+    auto save = [&] { check(A->song()->save(song, err), "saved " + err); };
+    save();
+    app->frame().cmds.run("inst.fila.add");
+    save();
+    app->frame().cmds.run("inst.fila.add");
+    save();
+    size_t backups = 0;
+    std::error_code ec;
+    for (auto& e : fs::directory_iterator(h.dir + "/song backups", ec)) if (e.path().filename().string().rfind("Claims backup ", 0) == 0) ++backups;
+    check(backups == 2, "two saves in one second keep both earlier states (" + std::to_string(backups) + " copies)");
+
+    // the same file with one track's piece gone
+    std::ifstream in(song, std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(in)), {});
+    in.close();
+    fm::pf::Song whole;
+    check(fm::pf::open421(bytes, whole, err), "the song reads: " + err);
+    const std::string gone = "obj/" + std::string(whole.manifest.get("root").get("t").at(0).str());
+    fm::zip::Reader z;
+    fm::zip::Writer w;
+    z.open(bytes, err);
+    for (auto& en : z.entries()) if (en.name != gone) w.addRaw(en, z.raw(en));
+    w.finish();
+    const std::string hurt = h.dir + "/Hurt.421";
+    std::ofstream(hurt, std::ios::binary) << w.bytes();
+    app->openSong(hurt);
+    bool told = false;
+    for (auto& n : app->frame().notices.history()) told = told || n.text.rfind("Could not read: ", 0) == 0;
+    check(told && fs::exists(h.dir + "/Hurt damaged.421"), "a track that cannot be read is told, and the file is kept");
   }
 
   // ---- the app: Fractals open, export window, stems, save as, new audio, recording (test clock)
