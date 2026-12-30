@@ -2060,6 +2060,20 @@ int main(int argc, char** argv) {
         const bool m1 = mp1 && mp1->tap && mp1->tap(*mo, me1, zn, {90, 90}, keys), m2 = m1 && mp1->tap(*mo, me1, zn, {40, 180}, keys);
         const fm::Value mv = mo ? fxValue(newFx(*mo, "m1"), me1).get("p") : fm::Value();
         check(m2 && keys == std::vector<std::string>{"c:prio", "c:back"} && mv.get("prio").str() == "low" && !(mv.get("back").isBool() ? mv.get("back").boolean() : mv.get("back").str() == "1"), "Mono: a click picks the key that wins, and the box under them");
+        {  // Note Filter: the twelve keys on top of its picture
+          const DeviceDef* nf = Catalog::get().fx("nfilt");
+          const InstPic* fp = fxPic("nfilt");
+          const SkSize zf = SkSize::Make(236, 202);
+          DeviceState fe = nf ? DeviceState::fresh(*nf, "f1") : DeviceState();
+          const SkPoint gis{12 + 5 * (220.f / 7) - 1, 28}, cKey{20, 48};  // the G sharp key, the C key
+          auto tap = [&](SkPoint p) { keys.clear(); return fp && fp->tap && fp->tap(*nf, fe, zf, p, keys); };
+          check(tap(gis) && fe.s["scale"] == "own" && fe.v["notes"] == 256 && keys == std::vector<std::string>{"notes", "c:scale"}, "Note Filter: from every note, one press picks one note");
+          check(tap(cKey) && fe.v["notes"] == 257, "Note Filter: the next press adds a note");
+          const fm::Value fv = nf ? fxValue(newFx(*nf, "f1"), fe).get("p") : fm::Value();
+          check(fv.get("scale").str() == "own" && fv.get("notes").num() == 257, "Note Filter: the song keeps the picked notes");
+          check(tap(cKey) && tap(gis) && fe.s["scale"] == "all" && fe.v["notes"] == 4095, "Note Filter: the last note taken away gives every note again");
+          check(!tap({100, 120}), "Note Filter: a press on the box below picks no note");
+        }
         // a time that is set to a note value takes the nearest one when it is dragged, and leaves the dial's ms alone
         const DeviceDef* nd = Catalog::get().fx("ndelay");
         const InstPic* np = fxPic("ndelay");
