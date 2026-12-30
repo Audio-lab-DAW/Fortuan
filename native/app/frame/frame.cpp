@@ -11,6 +11,7 @@
 #include "core/ui/theme_maker.h"
 #include "frame/splash.h"
 #include "frame/settings_theme.h"
+#include "frame/scale_lab.h"
 #include "frame/settings_tools.h"
 #include "frame/update_install.h"
 #include "yoga/Yoga.h"
@@ -550,6 +551,7 @@ void AppFrame::registerCommands() {
       openPerformance(fWin, perf, [this] { return reportHeader(); }, [this] { cmds.run("help.benchmark"); }); }, Key::Unknown, 0, "cpu gpu fps report");
   C("view.hud", "Frame-rate read-out", "View", [this] { prefs.set("performance.hud", Json(!prefs.flag("performance.hud"))); }, Key::H, kPrimary | kShift)
       .checked = [this] { return prefs.flag("performance.hud"); };
+  addScaleLab(*this, fHost, fWin);  // the ruler, sizes in whole pixels, how sharp things are drawn
   addSettingsTools(*this, fHost, fWin);  // the Workshop: every setting by id, what is changed, backups, resets
   C("view.fullScreen", "Full screen", "View", [this] { fHost.toggleFullScreen(); }, Key::F, kPrimary | kShift);
   C("help.checkUpdates", "Check for updates…", "Help", [this] {
