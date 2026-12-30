@@ -1791,7 +1791,7 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
       if (inst.isObj()) {
         inst = instFiles(inst);
         if (text(inst.get("preset")) == "etrum")  // the instruments in its places have sounds of their own
-          for (const char* k : {"a", "b"}) if (inst.get(k).isObj()) inst = fm::objWith(inst, fm::key(k), instFiles(inst.get(k)));
+          for (const char* k : {"a", "b", "c", "d"}) if (inst.get(k).isObj()) inst = fm::objWith(inst, fm::key(k), instFiles(inst.get(k)));
         n = fm::objWith(n, fm::key("inst"), inst);
       }
       n = ownSounds(n, "fx");

@@ -161,8 +161,9 @@ const Line kLines[] = {
      " || Play > Copies: c:stk / uni* det* / width | Glide: c:play c:gst / glide* | Pitch: c:pst / tune vsens | Notes: c:src / c:root c:scale c:srcT | Room: space!"},
     // any two instruments melted into each other (tools/native-lab/creative_etrum.py)
     {"etrum", true,
-     "Melt > Melt: c:way / melt! | By playing: hard* long* / after | A: c:apin / c:apre / c:aopen | B: c:bpin / c:bpre / c:bopen | ~Output: gain* / c:swap"
-     " || A and B > A: a1! a2! / aoct= / alev= / apan= | B: b1! b2! / boct= / blev= / bpan="},
+     "Melt > Melt: c:way / melt! | {!way=layer}By playing: hard* long* / after | A: c:apin / c:apre / c:aopen | B: c:bpin / c:bpre / c:bopen | {way=layer}C: c:cpin / c:cpre / c:copen | {way=layer}D: c:dpin / c:dpre / c:dopen | ~Output: gain* / c:swap"
+     " || A and B > A: a1! a2! / aoct= / alev= / apan= | {way=layer}A keys: alo ahi | B: b1! b2! / boct= / blev= / bpan= | {way=layer}B keys: blo bhi"
+     " || C and D > {way=layer}C: c1! c2! / coct= / clev= / cpan= | {way=layer}C keys: clo chi | {way=layer}D: d1! d2! / doct= / dlev= / dpan= | {way=layer}D keys: dlo dhi"},
     {"carou", true,                                     // tools/native-lab/creative_carousel.py
      "Wheel > Turning: c:step / turn! + pins* gap | Feel: acc* loose / miss | Bow: rub* / press | Ring: c:tun / c:ord / strs* reach | Chord: c:src / c:root c:scale c:srcT | ~Output: gain*"
      " || Sound > Made of: c:mat / c:mat2 / c:pin | Touch: hard! + place* bright* | Ringing: ring! + stiff / bend wear | Letting go: rel* damp | Case: case* size / tick drone | Hand: vsens="
