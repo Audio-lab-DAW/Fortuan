@@ -168,14 +168,15 @@ class T1Strip final : public Strip {
     q.level = v = std::clamp(v, 0.f, 1.f);
     q.want = v <= 0.004f ? (w == (int)Light::Screen ? 1 : 0) : std::max(1, (int)std::lround(v * v * 100));
   }
-  struct Lit { int finger; SkIRect r; std::vector<uint32_t> was; };
-  // A new finger on a button lights it at once; lifted before the bar drew anything, it is as it was again
+  struct Lit { std::vector<int> fingers; SkIRect r; std::vector<uint32_t> was; };
+  // A new finger on a button lights it at once; the last one lifted before the bar drew anything, it is as it was again
   void light(const Input& in) {
     if (fPic.empty()) return;
     const size_t w = (size_t)fSize.width();
     const auto there = [&](int id) { return std::any_of(in.down.begin(), in.down.end(), [&](const Finger& f) { return f.id == id; }); };
     for (auto it = fLit.begin(); it != fLit.end();) {
-      if (there(it->finger)) { ++it; continue; }
+      std::erase_if(it->fingers, [&](int id) { return !there(id); });
+      if (!it->fingers.empty()) { ++it; continue; }
       const SkIRect& r = it->r;
       for (int y = r.top(), i = 0; y < r.bottom(); ++y, i += r.width()) std::memcpy(&fPic[(size_t)y * w + (size_t)r.left()], &it->was[(size_t)i], (size_t)r.width() * 4);
       fChanged.op(r, SkRegion::kUnion_Op);
@@ -185,7 +186,9 @@ class T1Strip final : public Strip {
       if (fDark || fSliding || std::find(fHeld.begin(), fHeld.end(), f.id) != fHeld.end()) continue;
       for (SkIRect r : fButtons) {
         if (f.x < (float)r.left() || f.x >= (float)r.right() || !r.intersect(SkIRect::MakeSize(fSize))) continue;
-        Lit q{f.id, r, {}};
+        const auto lit = std::find_if(fLit.begin(), fLit.end(), [&](const Lit& l) { return l.r == r; });
+        if (lit != fLit.end()) { lit->fingers.push_back(f.id); break; }  // lit already: what was there is kept once
+        Lit q{{f.id}, r, {}};
         for (int y = r.top(); y < r.bottom(); ++y)
           for (int x = r.left(); x < r.right(); ++x) {
             uint32_t& p = fPic[(size_t)y * w + (size_t)x];

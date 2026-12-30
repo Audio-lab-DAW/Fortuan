@@ -890,6 +890,16 @@ void testService() {
     until(r, [] { return false; }, .2);
     r.A->stop();
     check(until(r, [&] { return sameGlass(r, s); }), "and the glass is the bar's picture again");
+    s.touch({{8, (float)x, 30}});
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    s.touch({{8, (float)x, 30}, {9, (float)x + 4, 30}});  // a second finger on the same button
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    s.touch({{9, (float)x + 4, 30}});
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    s.touch({});
+    until(r, [] { return false; }, .2);
+    r.A->stop();
+    check(until(r, [&] { return sameGlass(r, s); }), "two fingers on one button leave no light behind");
   }
   {  // the glass is timed once after the start, and Help > Performance report says it
     const auto said = [&] { std::string t; for (auto& l : r.app->touchBar()->report()) t += l + "\n"; return t; };
