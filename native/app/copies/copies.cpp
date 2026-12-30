@@ -156,6 +156,7 @@ std::vector<Dial> dialsOf(const Song& S, int ti) {
         if (n > 4 && g[n - 2] == ' ' && isdigit((unsigned char)g[n - 1]) && isdigit((unsigned char)g[n - 3])) g.resize(n - 2);
         for (const dev::Section& c : t.sections) for (const std::string& k : c.params) part[k] = g;
       }
+  std::set<size_t> taken;
   int at = 0;
   for (const dev::ParamDef& q : def->params) {
     ++at;
@@ -169,7 +170,7 @@ std::vector<Dial> dialsOf(const Song& S, int ti) {
     const auto lane = S.pauto.find(pid);
     if ((lane != S.pauto.end() && !lane->second.empty()) || std::count(mod.begin(), mod.end(), pid)) rank = at;
     else if (dull(full)) rank = 5000 + at;
-    else if (plug) { const std::string l = lower(full); for (size_t w = 0; w < words.size(); ++w) if (l.find(words[w]) != std::string::npos) { rank = 100 + (int)w * 10; break; } }
+    else if (plug) { const std::string l = lower(full); for (size_t w = 0; w < words.size(); ++w) if (l.find(words[w]) != std::string::npos) { rank = (taken.insert(w).second ? 100 : 700) + (int)w * 10; break; } }  // one dial a word: not four attacks
     else if (q.k == M.a) rank = 100;
     else if (q.k == M.b) rank = 101;
     else { const std::string l = lower(q.label); if (l == "attack") rank = 110; else if (l == "release") rank = 111; else if (l == "resonance") rank = 112; }
