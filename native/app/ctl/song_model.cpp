@@ -232,15 +232,12 @@ std::vector<CDevice> SongModel::devices(int track) {
 }
 
 song::LiveSink SongModel::liveSink() { return fArr.engine().liveSink(); }
-void SongModel::toEngine(const std::string& id, const song::LiveEvent& e) {  // the MIDI thread may have sounded it already
-  if (const MidiSounded* s = midiSounded(); !s || !s->has(id, e)) fArr.engine().live(id, e);
-}
 
 void SongModel::note(int track, bool on, int pitch, float vel) { noteIn(0, track, on, pitch, vel); }
 void SongModel::noteIn(double in, int track, bool on, int pitch, float vel) {
   const std::string id = idOf(track);
   if (id.empty()) return;
-  toEngine(id, {on ? song::LiveEvent::On : song::LiveEvent::Off, pitch, vel, 0, in});
+  fArr.engine().live(id, {on ? song::LiveEvent::On : song::LiveEvent::Off, pitch, vel, 0, in});
   if (!on && fPress.count(id) && fPress[id].count(pitch)) pressure(track, pitch, 0);  // a pad that was let go presses no more
   if (on) fArr.midiSeen(pitch);  // the transport bar's MIDI light
   fArr.played(id, pitch, vel, on, in > 0 ? -in : midiEventAge());  // Capture and Record hear it too
@@ -254,7 +251,7 @@ void SongModel::pressure(int track, int pitch, float v) {
   auto most = [&] { float m = 0; for (auto& [p, x] : held) m = std::max(m, x); return m; };
   const float before = most();
   if (v > 0) held[pitch] = v; else held.erase(pitch);
-  if (const float now = most(); now != before) toEngine(id, {song::LiveEvent::Press, std::max(0, pitch), now});
+  if (const float now = most(); now != before) fArr.engine().live(id, {song::LiveEvent::Press, std::max(0, pitch), now});
 }
 // The first firm press on an instrument gives its track a Pressure modulator on the knob that suits it, once (the old app's way).
 // Taken out or undone it stays out: the track remembers ("przNo"), and so does this run.
@@ -280,13 +277,13 @@ void SongModel::addPressure(int track, const std::string& id) {
 }
 void SongModel::bend(int track, float v) {
   const std::string id = idOf(track);
-  if (!id.empty()) toEngine(id, {song::LiveEvent::Bend, 0, v});
+  if (!id.empty()) fArr.engine().live(id, {song::LiveEvent::Bend, 0, v});
 }
 void SongModel::mpe(int track, const song::LiveEvent& e) {
   using E = song::LiveEvent;
   const std::string id = idOf(track);
   if (id.empty()) return;
-  toEngine(id, e);
+  fArr.engine().live(id, e);
   if (e.kind == E::FingerOn) fArr.midiSeen(e.a);
   if (e.kind == E::FingerOn || e.kind == E::FingerOff) fArr.played(id, e.a, e.v, e.kind == E::FingerOn, midiEventAge());
   else if (fArr.onPlayedExpr) fArr.onPlayedExpr(id, e.a, e.kind == E::FingerBend ? 'b' : e.kind == E::FingerPress ? 'p' : 's', e.v, midiEventAge());
@@ -310,7 +307,7 @@ void SongModel::mpeTracks(const std::vector<int>& tracks) {
 }
 void SongModel::cc(int track, int num, float v) {
   const std::string id = idOf(track);
-  if (!id.empty()) toEngine(id, {song::LiveEvent::Cc, num, v});
+  if (!id.empty()) fArr.engine().live(id, {song::LiveEvent::Cc, num, v});
 }
 
 // ---- the key: the piano roll's. Without one there the pads keep their own (C major to start with)

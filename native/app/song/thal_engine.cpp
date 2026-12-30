@@ -23,6 +23,7 @@
 #include <unordered_map>
 
 #include "clipfx/effects.h"
+#include "ctl/midi.h"
 #include "song/engine.h"
 #include "json.h"
 #include "thalamus.h"
@@ -146,6 +147,7 @@ class ThalEngine : public Engine {
   void liveNote(const std::string& track, bool on, int p, float v) override { live(track, {on ? LiveEvent::On : LiveEvent::Off, p, v}); }
   // Straight into the engine's live queue. Only the notes of a track that the engine does not have yet wait, behind the scene that brings it.
   void live(const std::string& track, const LiveEvent& e) override {
+    if (const auto* s = ctl::midiSounded(); s && s->has(track, e)) return;  // the thread it came in on did it already
     {
       std::lock_guard<std::mutex> g(fQM);
       if (!fLiveWaits.count(track) && ((fQ.empty() && !fWorking) || thal::hasTrack(track))) { toEngine(track, e); return; }

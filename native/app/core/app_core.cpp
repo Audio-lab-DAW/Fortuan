@@ -925,7 +925,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   setTouchBar(startup ? tbar::makeStrip() : nullptr);
   fArr->onHeard = [this] { fDevices->invalidate(); };
-  fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
+  fArr->onState = [this] { sayKeys(); trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     if (fG.files) fG.files->setText("Opened 1 file: " + p);
@@ -2220,7 +2220,14 @@ bool AppCore::hudPointer(const PointerEvent& e) {
   return true;
 }
 
+// the computer's keys may mean something else after what was just done
+void AppCore::sayKeys() {
+  if (fKeys) fKeys->sayKeys(!fNoSong && !fUi.keyCapture && !(fUi.focused() && fUi.focused()->typing()) && !fUi.dialogOpen());
+}
+namespace { struct After { std::function<void()> f; ~After() { f(); } }; }
+
 void AppCore::pointer(const PointerEvent& e) {
+  const After said{[this, move = e.kind == PointerEvent::Move] { if (!move) sayKeys(); }};
   // while two desktops pass by, nothing stands where it seems to; what is held already is let go as always
   if (fDesktops && fDesktops->sliding() && !fUi.captured() && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Move)) return;
   touched();
@@ -2257,7 +2264,7 @@ void AppCore::pinch(const PinchEvent& e) {
   fUi.scroll(s);
 }
 
-void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); }
+void AppCore::capsLock(bool lit) { if (fKeys) { fKeys->capsLock(lit && !fNoSong); sayKeys(); } }
 
 // While Live is on 1 to 9 play the parts and 0 is the Fill for as long as it is held, unless something is typed or asked, or the
 // note editor has the keyboard (there they are its tools)
@@ -2282,6 +2289,7 @@ bool AppCore::partKey(const KeyEvent& e) {
 }
 
 void AppCore::key(const KeyEvent& ev) {
+  const After said{[this] { sayKeys(); }};
   KeyEvent e = ev;
   if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
   touched();
@@ -2332,6 +2340,7 @@ void AppCore::key(const KeyEvent& ev) {
 void AppCore::pickerMods(uint32_t mods) { if (fPicker) fPicker->mods(mods); }
 
 void AppCore::keysLost() {
+  if (fKeys) fKeys->sayKeys(false);
   if (fPicker) fPicker->lost();
   fUi.keysLost();  // the press in the hand first: it ends with the tool it began with
   if (heldLost) heldLost();

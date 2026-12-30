@@ -79,6 +79,7 @@ class KeyPiano : public View {
   // Alt they are shortcuts as ever. Settings > Shortcuts > Advanced lets some through:
   bool shiftKeys = false;            // Shift + a key runs the shortcut of the key alone
   std::string keepKeys;              // these stay shortcuts and play nothing: "AFK"
+  void sayKeys(bool front);          // to the thread that reads the keyboard; front: a key now would be a note (nothing is typed, no question is open)
   bool owns(const KeyEvent& e) const;  // this press is the piano's and no shortcut
   bool shiftRuns(const KeyEvent& e) const;  // this press with Shift is the shortcut of the key alone
   std::function<KeyboardInfo()> askKeyboard;  // the keyboard in use, its shape and letters
@@ -127,6 +128,9 @@ class KeyPiano : public View {
   SkSize fSizedFor = {0, 0};
   struct Held { int id; std::vector<std::pair<std::string, int>> notes; std::vector<int> pitches; };
   std::vector<std::string> targets() const;
+  bool plainKey(const KeyEvent& e, int pos);
+  std::vector<std::string> fSaidTracks;
+  std::vector<std::vector<int>> fSaidPads;
   void changed();
   bool nearIt(SkPoint win) const;    // the pointer is on the window or close to it
   bool inUse() const;                // something in it is being dragged or held
