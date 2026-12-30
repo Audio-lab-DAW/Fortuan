@@ -1,0 +1,13 @@
+{
+ "id": "8ae36371",
+ "key": "[\"looks\",\"fit-height\"]",
+ "tag": "8ae36371",
+ "from": "looks",
+ "kind": "out of reach",
+ "name": "Fit all tracks in view's height leaves tracks behind the device panel",
+ "count": 1,
+ "frames": [
+  "seen in 1.870 with the device panel open: after the command the last tracks lie under the floating device panel",
+  "fitHeight  native/app/ease/daw_keys.cpp"
+ ]
+}
