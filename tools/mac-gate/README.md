@@ -22,8 +22,9 @@ wanted 32 GB. The screen's own process got no turn for 40 seconds, and macOS end
 Exit code **75**: the gate did not start the job, or stopped it. Use GitHub's Mac or try later; never go around it.
 
 **The watchdog** (LaunchAgent `com.fortuan.gate`) looks every 5 seconds. It ends our job when free memory falls below 25 %, unloads the local AI
-when a job wants in, memory is short or Ilja needs it, and stops compilers and test programs that one of our threads started without the
-gate (after 10 seconds; at once when there are more than three). It never touches a program Ilja started, or an app.
+when a job wants in, memory is short or Ilja needs it, and holds back builds that did not come through the gate, also those of a chat Ilja works
+in: all of them together get 2 compilers at background priority (1 beside a job), the others are held until it is their turn. They are ended only
+when memory or disk stays short. It never touches a program Ilja started, or an app.
 
 **GitHub's runner** calls `runner-start.sh` before each job, so `machine: own` and `own-quiet` pass the same gate. Refused = the job fails
 with the reason; start it with `machine: github`.

@@ -21,7 +21,6 @@ SWAP_START, SWAP_STOP = 2 * GB, 5 * GB
 DISK_START, DISK_STOP = 12 * GB, 5 * GB
 AI_IN = "the local AI is still in memory"
 AWAY = 600            # seconds without mouse or keyboard = Ilja is away
-GRACE = 10            # seconds a compiler outside the gate may live (a one-file test passes)
 MAX_PAUSE = 1200      # a job paused because Ilja came back is ended after this long
 
 HEAVY = re.compile(r"^(clang(\+\+)?(-\d+)?|cc1(plus)?|ld|ld64(\..*)?|lld|gnumake|gmake|make|cmake|ctest|ninja|cargo|rustc|swiftc|"
@@ -321,12 +320,20 @@ def tick(state):
     # heavy programs of ours that did not come through the gate
     inside = {p.pid for p in tree(ps, j["root"])} | {j["root"]} if j else set()
     stray = [p for p in ps.values() if HEAVY.match(p.name) and p.pid not in inside and (FAKE or p.name != "clang-421") and ours(ps, p)]  # clang-421: the test's stand-in
-    many = sum(bool(COMPILER.match(p.name)) for p in stray) > 3
-    if not low and not many and not any(time.time() - p.start > GRACE for p in stray):
-        stray = []
-    if stray:
-        log(f"STOPPED, not started through the gate: {', '.join(sorted({p.name for p in stray}))} in {cwd(stray[0].pid)} ({text})")
-        end(stray, hard=low)
+    # held back, not ended: it may be the build of a chat Ilja works in. All of them together get 2 compilers (1 beside a job)
+    may = 0 if low else 1 if j else 2
+    comp = sorted((p for p in stray if COMPILER.match(p.name)), key=lambda p: (p.start, p.pid))
+    state["held"] = [p.pid for p in comp[may:]]
+    for n, p in enumerate(comp):
+        libc.setpriority(4, p.pid, 0x1000)  # PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG
+        if (n >= may) != p.stopped:
+            send(p.pid, signal.SIGSTOP if n >= may else signal.SIGCONT)
+    where = {cwd(p.pid) for p in comp[:1]}
+    if comp and time.time() - state.get("told", 0) > 300:
+        state["told"] = time.time(); log(f"held to {may} compilers, not started through the gate: {where.pop()} ({text})")
+    if stray and (state["low"] >= 4 or r["level"] < KILL_LEVEL):
+        log(f"STOPPED, memory or disk is short: {', '.join(sorted({p.name for p in stray}))} in {cwd(stray[0].pid)} ({text})")
+        end(stray, hard=True)
     # memory runs low: our job goes, long before the Mac slows down
     if j and (state["low"] >= 2 or r["level"] < KILL_LEVEL):
         with open(os.path.join(HOME, "stop"), "w") as f:
@@ -337,6 +344,11 @@ def tick(state):
 
 def watch():
     os.makedirs(HOME, exist_ok=True); log("watchdog started"); state = {}
+    def leave(*_):  # nothing stays held when the watchdog is taken away
+        for pid in state.get("held", []):
+            send(pid, signal.SIGCONT)
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, leave)
     while True:
         try:
             tick(state)
@@ -347,7 +359,7 @@ def watch():
                 log(f"watchdog: {e!r}")
             except OSError:
                 pass
-        time.sleep(2 if state.get("low") else 5)
+        time.sleep(1 if state.get("held") else 2 if state.get("low") else 5)
 
 def status():
     j = job(); why = why_not(False); r = reading()
