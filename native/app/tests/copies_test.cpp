@@ -1,5 +1,8 @@
 // Freeze that keeps dials (docs/native-ui/changeable-copies.md) in the whole app, with 421Thalamus' own sound (--engine): the
 // question, the window, the recording, a copy that sounds like the instrument and follows its dials, saving, undo, Unfreeze.
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#endif
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -142,7 +145,11 @@ struct App {
       if (std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() > most) return false;
       frame();
       if (app->arrangement()) app->arrangement()->engine().poll();  // this program has no loop of its own that does
+#ifdef __APPLE__
+      CFRunLoopRunInMode(kCFRunLoopDefaultMode, .004, false);  // the engine does some of its work, and a plug-in most of it, on this thread
+#else
       std::this_thread::sleep_for(std::chrono::milliseconds(4));
+#endif
     }
     settle(.2);
     return true;
