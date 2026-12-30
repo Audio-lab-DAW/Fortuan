@@ -174,11 +174,8 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         {   // task VRC (alengine 1.55): gestures, restarts and preset loads from the plug-in tell the page to read its values again
             const std::string k = key;
             *it->second.setAt = steadyMs();
-            e.p->setEventSink([k, touched = it->second.touched, setAt = it->second.setAt, path, uid, name = p->info().name, w8 = std::weak_ptr<PluginInstance>(p)](uint32_t kind, uint32_t arg) {
-                if (kind == evCrashed) {
-                    PluginInstance::RunState r; if (const auto q = w8.lock()) r = q->runState();
-                    return sayOut(downSay(k, "crash", r.why, path, uid, name, r.mine));
-                }
+            e.p->setEventSink([k, touched = it->second.touched, setAt = it->second.setAt, path, uid, name = p->info().name](uint32_t kind, uint32_t arg) {
+                if (kind == evCrashed) return sayOut(downSay(k, "crash", "", path, uid, name, arg != 0));
                 const char* w = kind == evGestureBegin ? "begin" : kind == evGestureEnd ? "end" : kind == evRestart ? "restart" : kind == evPresetLoaded ? "preset" : kind == evStateSet ? "state" : nullptr;
                 if (!w) return;
                 if (kind == evGestureBegin || kind == evGestureEnd || kind == evPresetLoaded) *touched = true;

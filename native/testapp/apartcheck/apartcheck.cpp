@@ -70,6 +70,19 @@ void trouble(const PluginInfo& info, bool all) {
     plugUiSync([&] { need(!p->revive(std::vector<uint8_t>(poison.begin(), poison.end()), err), "and with them it does not come back (" + err + ")"); });
     plugUiSync([&] { p.reset(); other.reset(); });
     need(apartJson() == "[]", "no process is left");
+    // two of one maker: whose doing it was, and one that ends often in a process of its own
+    std::shared_ptr<PluginInstance> a, b; bool set = false;
+    plugUiSync([&] { a = apartCreate(info, "One maker", err); b = apartCreate(info, "One maker", err); set = a && b && a->prepare(48000, 512, false, err) && b->prepare(48000, 512, false, err); });
+    need(set && apartPids().size() == 1, "two of one maker share a process " + err);
+    a->setParam(1, 1 / 7.0);
+    for (int i = 0; i < 500 && !a->dead(); i++) { s.block(*a, kN); if (!a->dead()) t.block(*b, kN); rest(2); }
+    rest(50);
+    need(a->dead() && b->dead() && a->runState().mine && !b->runState().mine, "both end, and it is known which one did it");
+    apartAlone({info.path + "|" + info.uid});
+    plugUiSync([&] { set = a->revive({}, err) && b->revive({}, err); a.reset(); });
+    plugUiSync([&] { a = apartCreate(info, "One maker", err); });
+    need(set && a && apartJson().find("alone ") != std::string::npos, "one that ends often gets a process of its own " + err);
+    apartAlone({}); plugUiSync([&] { a.reset(); b.reset(); });
 }
 
 void windows(const PluginInfo& info) {
@@ -91,7 +104,7 @@ void windows(const PluginInfo& info) {
 #ifdef _WIN32
     HWND at = FindWindowW(L"FortuanPlugPanel", nullptr); RECT r{}; if (at) GetWindowRect(at, &r);
     DWORD pid = 0; if (at) GetWindowThreadProcessId(at, &pid);
-    need(at && IsWindowVisible(at) && r.left == 299 && r.top == 200 && apartHas(pid), "it stands where the app wants it, in the other process");
+    need(at && IsWindowVisible(at) && r.left == 299 && r.top == 200 && apartPids() == std::vector<unsigned long>{pid}, "it stands where the app wants it, in the other process");
     plugUiSync([] { winApp(false); }); rest(300); need(!IsWindowVisible(at), "it hides with the app");
     plugUiSync([] { winApp(true); }); rest(300); need(IsWindowVisible(at), "and comes back with it");
 #endif

@@ -252,7 +252,8 @@ round trip a block, so no delay is added. ARA plug-ins stay inside: they share m
 - **Broken sound:** a block that is not a number or louder than 80 dB over full scale is dropped (`plugSane`), inside or apart.
 - **Cost**, Mac mini (30 Dec 2026), microseconds per plug-in and block of 128: 1 plug-in 21 (inside 3), 8 of one maker 4.5 (1.1), 32 of
   four makers 10 (0.7), which is 12 % of the time a block has. A process's threads look out up to 40 us for the next block
-  before they sleep, only where that has paid off. The 2017 MacBook Pro is not measured.
+  before they sleep, only where that has paid off. Windows (hosted machine): 0.8, 0.8 and 5. The 2017 MacBook Pro
+  is not measured.
 - **Checked** by `.github/workflows/plugins-apart.yml` on all three systems (`al-apart-check` with the plug-in that misbehaves,
   `testapp/badtest`: crash, hang, bad sound, on the audio and the main thread, while loading), times in its artifact.
 

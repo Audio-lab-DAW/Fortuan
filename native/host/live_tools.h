@@ -126,7 +126,7 @@ struct SafetyLimiter {
 enum EventKind : uint32_t {
     evNone = 0, evWindowOpened, evWindowClosed, evPresetLoaded, evRestart, evStateSet, evGestureBegin, evGestureEnd,
     evDeviceSwitch, evPluginLoaded, evPatternOn, evPatternOff, evMouseInWindow, evParamFromHost, evFormatChanged, evRateChanged, evBufferChanged, evProbe,
-    evCrashed   // the process this plug-in ran in ended (engine/plug/apart.h)
+    evCrashed   // the process this plug-in ran in ended (engine/plug/apart.h); arg 1: by its own doing
 };
 struct EventRing {
     static const int N = 1024;

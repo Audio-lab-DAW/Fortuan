@@ -330,7 +330,7 @@ void Proc::read() {
     // whose doing it was: the ones a thread was in. Nobody (a thread of a plug-in's own): any of them could be
     auto in = [&](uint32_t id) { const auto w = waits.find(id); return w != waits.end() && (w->second.first->plays.load() || w->second.first->asked.load()); };
     bool some = false; for (auto& w : waits) some |= in(w.first);
-    for (auto& kv : list) if (kv.second) { kv.second->blamed = !some || in(kv.first); kv.second->event(evCrashed, 0); }
+    for (auto& kv : list) if (kv.second) { const bool mine = !some || in(kv.first); kv.second->blamed = mine; kv.second->event(evCrashed, mine); }
 }
 Proc::~Proc() {
     { std::lock_guard<std::mutex> g(sendM); line.cut(); }   // it leaves when its line is cut; one that hangs is ended
