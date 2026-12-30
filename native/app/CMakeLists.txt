@@ -443,10 +443,10 @@ target_sources(fn_core PRIVATE tips/tips.cpp tips/stage.cpp tips/demo_song.cpp t
 target_sources(fn_core PRIVATE workshop/workshop.cpp)  # task NGP5: Workshop
 # app frame checks (settings, palette, start screen, updater, crash guard...); not in the browser build
 if(NOT EMSCRIPTEN)
-  add_executable(fortuan_native_perform_test tests/perform_test.cpp ../perform/shapes.cpp ../perform/links.cpp ../perform/stage.cpp ../perform/deck.cpp ../perform/macros.cpp)  # Push live performer; needs nothing else
-  target_include_directories(fortuan_native_perform_test PRIVATE ..)
-  add_executable(fortuan_native_macros_test tests/macros_test.cpp ../perform/macros.cpp)  # the effects on the Push's dials; needs nothing else
-  target_include_directories(fortuan_native_macros_test PRIVATE ..)
+  add_executable(fortuan_native_perform_test tests/perform_test.cpp)  # Push live performer
+  target_link_libraries(fortuan_native_perform_test PRIVATE fn_core)
+  add_executable(fortuan_native_macros_test tests/macros_test.cpp)  # the effects on the Push's dials
+  target_link_libraries(fortuan_native_macros_test PRIVATE fn_core)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
   target_link_libraries(fortuan_native_frame_test PRIVATE fn_core)
   add_executable(fortuan_native_video_frames_test tests/video_frames_test.cpp)  # real films, made with ffmpeg

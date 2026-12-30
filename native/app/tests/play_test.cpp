@@ -1,6 +1,7 @@
 // Fortuan Native (task NUI stage 6): a song through the linked 421Thalamus (the window app's engine link), headless.
 //   fortuan_native_play_test <song.421|.audiolab> [seconds=2]
 //   fortuan_native_play_test --reductions   (what the gain reduction bars read, one effect after the other)
+//   fortuan_native_play_test --pads <song>  (Shapeshift: a loop from the pads through the real engine, also out of its rest)
 //   fortuan_native_play_test --ara <folder with an ARA VST3>        (task ARA: the app's ARA host with the real engine;
 //                            then --ara-again <folder>: the saved song in a new run)
 //   fortuan_native_play_test --plugins <folder with VST3 bundles>   (task NUI13: scan, load one, its parameters/presets)
@@ -28,11 +29,15 @@
 #include <fstream>
 #include <iterator>
 
+#include "ctl/song_pads.h"
+#include "perform/deck.h"
 #include "plugins/ara_host.h"
 #include "plugins/plugins.h"
 #include "devices/plug_face.h"
 #include "song/knobs.h"
 #include "song/song.h"
+
+namespace thal { bool resting(); }
 
 namespace {
 // task NUI13: the plug-in path through the linked engine: scan (child processes = this program), load the first plug-in
@@ -790,6 +795,103 @@ int stopCheck(const std::string& path) {
   return ok ? 0 : 1;
 }
 
+// a loop played from the pads: the way from a hit to the sound card's callback, with the engine asleep before it. FN_PAD_SONG = a
+// loop's folder; without it one of sixteen notes at 120.
+int padsCheck(const std::string& path) {
+  using Clock = std::chrono::steady_clock;
+  using namespace fn::perform;
+  auto ms = [](double x) { std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(x)); };
+  auto now = [] { return (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count(); };
+  std::string err, dir = (std::filesystem::temp_directory_path() / "fn-pads-test").string();
+  std::filesystem::create_directories(dir);
+  bool all = true;
+  auto need = [&](bool c, const std::string& w) { std::printf("%s %s\n", c ? "ok  " : "FAIL", w.c_str()); all &= c; };
+  std::shared_ptr<const Loop> loop;
+  if (const char* f = std::getenv("FN_PAD_SONG")) loop = fn::ctl::readPadSong(f, err);
+  else {
+    auto m = std::make_shared<Loop>();
+    auto a = std::make_shared<Stems>();
+    a->rate = 44100; a->frames = 16 * 22050; a->lead = 132; a->seamless = true;
+    Sound x;
+    for (int i = 0; i < 16; ++i) {
+      for (int k = 0; k < 22050; ++k) x.l.push_back((float)(.3 * std::exp(-k / 4000.) * std::sin(k * .0142476 * (4 + i % 4))));
+      m->song.slices.push_back({i, 0, 5, 40 + i % 4, (double)i, 1, 1});
+    }
+    a->stem.push_back(x);
+    m->song.len = 16; m->song.bpm = 120; m->name = "made"; m->stems = a; m->stemNames = {"notes"};
+    loop = m;
+  }
+  need(loop != nullptr, "the loop is there " + err);
+  if (!loop) return 1;
+  fn::song::Song s;
+  need(s.open(path, err), "the song opens " + err);
+  s.writeAudio(dir + "/audio", err);
+  fn::song::useThalamus();
+  auto e = fn::song::makeEngine();
+  bool loaded = false;
+  e->load(s.sceneJson(48000, dir + "/audio"), dir, [&](bool, std::string) { loaded = true; });
+  for (int i = 0; i < 1200 && !loaded; ++i) { e->poll(); ms(50); }
+  need(loaded, "the engine has the song, which stands");
+  e->rest(true);
+  auto d = std::make_shared<Deck>();
+  d->load(loop);
+  e->padSong(d);
+  auto sleeps = [&] { for (int i = 0; i < 1500 && !thal::resting(); ++i) { e->poll(); ms(10); } return thal::resting(); };
+  need(sleeps(), "the engine rests");
+  auto comes = [&] { const auto t = Clock::now(); while (d->beat() <= 0 && Clock::now() - t < std::chrono::seconds(3)) ms(.5); return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); };
+  d->play(true);
+  const double woke = comes();
+  need(woke < 120, "Play sounds after " + std::to_string((int)woke) + " ms, out of the rest");
+  // learn: one pad on every beat
+  const double fpb = 60. / loop->song.bpm;
+  auto along = [&](double beats, double& late, int& sent) {
+    const double from = std::ceil(d->beat() + .5);
+    std::vector<Deck::Heard> got;
+    std::vector<double> at;
+    for (double b = from; b < from + beats; ++b) {
+      while (d->beat() < b) ms(.5);
+      const int pad = (int)b % 4;
+      const auto t = Clock::now();
+      const size_t was = got.size();
+      d->hit(pad, 1, now());
+      ++sent;
+      while (got.size() == was && Clock::now() - t < std::chrono::milliseconds(300)) { d->tick(); for (auto& h : d->heard()) got.push_back(h); ms(.5); }
+      late = std::max(late, std::chrono::duration<double, std::milli>(Clock::now() - t).count());
+    }
+    return got;
+  };
+  double late = 0;
+  int sent = 0;
+  const double b0 = d->beat();
+  const auto t0 = Clock::now();
+  const double laps = loop->song.len;
+  auto got = along(laps, late, sent);
+  const double went = d->beat() - b0, want = std::chrono::duration<double>(Clock::now() - t0).count() / fpb;
+  need(std::fabs(went - want) < .4, "Learn: the loop runs at its tempo (" + std::to_string(went) + " of " + std::to_string(want) + " beats)");
+  need((int)got.size() == sent && !d->lost(), "every hit arrives (" + std::to_string(got.size()) + " of " + std::to_string(sent) + "), the slowest after " + std::to_string((int)late) + " ms");
+  d->learn(false);
+  need(!d->learned().shapes.empty(), "it has learned the pads");
+  ms(100);
+  late = 0; sent = 0;
+  got = along(8, late, sent);
+  int plays = 0;
+  for (auto& h : got) plays += h.slice >= 0;
+  need(plays == sent, "Perform: every pad plays its part (" + std::to_string(plays) + " of " + std::to_string(sent) + "), the slowest after " + std::to_string((int)late) + " ms");
+  d->play(false);
+  ms(200);
+  need(!d->active(), "Stop: it ends");
+  need(sleeps(), "and the engine rests again");
+  const double was = d->beat();
+  d->play(true);
+  ms(300);
+  need(d->beat() > 0 && d->beat() < was, "Play again: from the first beat");
+  d->play(false);
+  ms(100);
+  e->padSong(nullptr);
+  ms(100);
+  return all ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
   {
     int code = 0;
@@ -802,6 +904,7 @@ int main(int argc, char** argv) {
 #endif
   if (argc > 2 && std::string(argv[1]) == "--plugins") return pluginsCheck(argv[0], argv[2]);
   if (argc > 1 && std::string(argv[1]) == "--reductions") return reductionsCheck();
+  if (argc > 2 && std::string(argv[1]) == "--pads") return padsCheck(argv[2]);
   if (argc > 2 && std::string(argv[1]) == "--stop") return stopCheck(argv[2]);
   if (argc < 2) { std::fprintf(stderr, "usage: fortuan_native_play_test <song> [seconds]\n"); return 2; }
   const double secs = argc > 2 ? std::atof(argv[2]) : 2;
