@@ -283,7 +283,9 @@ const Line kLines[] = {
     {"drive", false,
      "Drive: c:mode / drive! + bias | ~Output: tone out / mix*"},
     {"sat", false,
-     "Low: c:m1 / d1* l1 | Mid: c:m2 / d2* l2 | High: c:m3 / d3* l3 | Colour: bias tone | Splits: x1= x2= | ~Output: mix* / out"},
+     "{route=bands}Low: c:m1 / d1* l1 | {route=row}First: c:m1 / d1* l1 | {route=side}One: c:m1 / d1* l1 | {route=ms}Middle: c:m1 / d1* l1 | {route=bands}Mid: c:m2 / d2* l2 | {route=row}Second: c:m2 / d2* l2 | "
+     "{route=side}Two: c:m2 / d2* l2 | {route=bands}High: c:m3 / d3* l3 | {route=row}Third: c:m3 / d3* l3 | {route=side}Three: c:m3 / d3* l3 | {route=ms}Sides: c:m3 / d3* l3 | "
+     "Order: c:route | Feedback: fb* / fbn | Colour: bias tone | {route=bands}Splits: x1= x2= | ~Output: mix* / out"},
     {"crush", false,
      "Crush: c:shape / bits! + rate* | Dirt: drive jit dith | Filters: aa= post= | ~Output: mix* / out"},
     {"clip", false,
@@ -483,7 +485,17 @@ bool hasTools(const DeviceDef& d) {
 // the line as tabs; bad: what it names that the device does not have, or names twice
 std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<std::string>* bad) {
   std::vector<Tab> tabs;
-  std::map<std::string, std::string> seen;  // a control, and when its group shows ("" = always)
+  std::map<std::string, std::vector<std::string>> seen;  // a control, and when its groups show ("" = always)
+  // two groups that are never on screen together: k=v and !k=v, or k=a,b and k=c
+  auto apart = [](const std::string& a, const std::string& b) {
+    if (a.empty() || b.empty()) return false;
+    if ("!" + a == b || "!" + b == a) return true;
+    const size_t e = a.find('=');
+    if (e == std::string::npos || a[0] == '!' || b.compare(0, e + 1, a, 0, e + 1)) return false;
+    const std::string all = "," + b.substr(e + 1) + ",";
+    for (size_t i = e + 1, j; i <= a.size(); i = j + 1) { j = std::min(a.find(',', i), a.size()); if (all.find("," + a.substr(i, j - i) + ",") != std::string::npos) return false; }
+    return true;
+  };
   for (auto& tabText : split(text, "||")) {
     Tab tab;
     std::string body = tabText;
@@ -530,12 +542,11 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             const bool there = ear ? !d.inst && !d.midi : w == kToolsCell ? hasTools(d) : echoCell(w) ? d.type == "ech" : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;
             if (!there) { if (bad) bad->push_back(d.type + ": no control '" + id + "'"); continue; }
-            if (auto [was, first] = seen.emplace(id, sec.when); !first) {
-              const bool never = !sec.when.empty() && !was->second.empty() && ("!" + sec.when == was->second || "!" + was->second == sec.when);
-              if (!never) { if (bad) bad->push_back(d.type + ": '" + id + "' stands twice"); continue; }  // twice on screen
-            }
+            auto& before = seen[id];
+            if (!std::all_of(before.begin(), before.end(), [&](const std::string& w) { return apart(w, sec.when); })) { if (bad) bad->push_back(d.type + ": '" + id + "' stands twice"); continue; }  // twice on screen
+            before.push_back(sec.when);
             if (w != kToolsCell && !ear && !echoCell(w)) (cell.choice ? sec.choices : sec.params).push_back(w);
-            if (w == "@pads") seen.emplace("c:mach", sec.when);  // the six characters and the list of the others are that choice
+            if (w == "@pads") seen["c:mach"].push_back(sec.when);  // the six characters and the list of the others are that choice
             row.push_back(cell);
           }
           if (!row.empty()) col.push_back(row);
