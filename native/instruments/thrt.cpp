@@ -50,8 +50,8 @@ struct Voice {
     double f1[2][2] = {}, g = 0, subPh = 0, subInc = 0, subG = 0, out = 0; int pos = CMAX; float oL[CMAX] = {}, oR[CMAX] = {};
 
     double sizeNow(const Now& N) const { return dsp::clamp(N.v[SIZE] * std::exp2(-(note - 57) / 12 * N.v[KEYF] / 100), 4, 60); }
-    void begin(const Now& N, int ky, double vl, unsigned long b, double fromNote) {
-        on = true; rel = kill = false; key = ky; vel = vl; born = b; t = 0; killG = 1; noteT = ky; note = fromNote - N.v[SCOOP]; if (N.v[SCOOP] == 0) note = fromNote; pos = CMAX; fresh = true; limbs.first = true;
+    void begin(const Now& N, int ky, double vl, unsigned long b, double fromNote, double to) {
+        on = true; rel = kill = false; key = ky; vel = vl; born = b; t = 0; killG = 1; noteT = to; note = fromNote - N.v[SCOOP]; if (N.v[SCOOP] == 0) note = fromNote; pos = CMAX; fresh = true; limbs.first = true;
         L = 1; amp = 0; subPh = subInc = subG = 0; std::memset(f1, 0, sizeof f1); seed = tract::dice((uint32_t)b * 2654435761u + (uint32_t)N.v[SEED]);
         nSing = std::max(1, std::min(CHOIR, (int)std::lround(N.v[SINGERS]))); size = sizeNow(N); press = N.v[PRESS] / 100;
         // one or two singers: 44 pieces at twice the rate (the tube's clock between 73 and 150 kHz). A choir: half as many at half the rate, a quarter of the work each
@@ -233,19 +233,19 @@ protected:
         for (int i = 0; i < nh_; i++) if (held_[i] == pitch) { for (int j = i + 1; j < nh_; j++) held_[j - 1] = held_[j]; nh_--; break; }
         if (nh_ < 32) held_[nh_++] = pitch;
         fill();
-        const double was = lastNote_ >= 0 && nh_ > 1 && g_[GLIDE].t > .001 ? lastNote_ : pitch; lastNote_ = pitch;
-        if (mono_) for (Voice& v : v_) if (v.on && !v.rel && !v.kill) { v.noteT = pitch; v.key = pitch; if (g_[GLIDE].t < .001) v.note = pitch; return; }
+        const double at = tuned(pitch), was = lastNote_ >= 0 && nh_ > 1 && g_[GLIDE].t > .001 ? lastNote_ : at; lastNote_ = at;
+        if (mono_) for (Voice& v : v_) if (v.on && !v.rel && !v.kill) { v.noteT = at; v.key = pitch; if (g_[GLIDE].t < .001) v.note = at; return; }
         int busy = 0; Voice* old = nullptr;
         for (Voice& v : v_) if (v.on && !v.kill) { if (v.key == pitch || mono_) { v.kill = true; continue; } busy++; if (!old || (v.rel && !old->rel) || (v.rel == old->rel && v.born < old->born)) old = &v; }
         if (busy >= VOICES && old) old->kill = true;
         Voice* b = nullptr; for (Voice& v : v_) if (!v.on && v.pos >= CMAX) { b = &v; break; }
         if (!b) { b = &v_[0]; for (Voice& v : v_) if (v.killG < b->killG) b = &v; }
-        b->begin(now_, pitch, vel, ++age_, was);
+        b->begin(now_, pitch, vel, ++age_, was, at);
     }
     void onNoteOff(int pitch) override {
         for (auto& l : keys_) if (l.key == pitch) { l.keyUp(hand_ + (double)done_ * bpf_); l.key = -1; }
         for (int i = 0; i < nh_; i++) if (held_[i] == pitch) { for (int j = i + 1; j < nh_; j++) held_[j - 1] = held_[j]; nh_--; break; }
-        if (mono_ && nh_) { for (Voice& v : v_) if (v.on && !v.rel && !v.kill && v.key == pitch) { v.key = held_[nh_ - 1]; v.noteT = v.key; lastNote_ = v.key; if (g_[GLIDE].t < .001) v.note = v.key; } return; }
+        if (mono_ && nh_) { for (Voice& v : v_) if (v.on && !v.rel && !v.kill && v.key == pitch) { v.key = held_[nh_ - 1]; v.noteT = lastNote_ = tuned(v.key); if (g_[GLIDE].t < .001) v.note = v.noteT; } return; }
         for (Voice& v : v_) if (v.on && v.key == pitch) v.rel = true;
     }
     void onAllOff() override { for (auto& l : lines_) l.stop(); for (auto& l : keys_) { l.stop(); l.key = -1; } placed_ = false; nh_ = 0; for (Voice& v : v_) if (v.on) v.rel = v.kill = true; }

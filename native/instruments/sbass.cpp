@@ -107,7 +107,7 @@ protected:
     void setExtra(const std::string& key, double v) override { (void)key; (void)v; }   // the page's own keys (r, ipk, kOpen, ...)
 
     void onNoteOn(int pitch, double vel) override {
-        const double lt = kL440 + (pitch + 12 * std::lround(p("oc")) - 69) / 12.0;
+        const double lt = kL440 + (tuned(pitch) + 12 * std::lround(p("oc")) - 69) / 12.0;
         V* c = cur_;
         if (gm_ && c && c->on && c->st < 2 && c->nh > 0) {   // legato: the held note glides on
             if (c->nh < kHeld) { c->hp[c->nh] = pitch; c->hl[c->nh] = lt; c->nh++; }

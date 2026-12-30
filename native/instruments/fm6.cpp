@@ -136,7 +136,7 @@ protected:
         }
         V& v = *slot;
         v = V();
-        v.on = true; v.held = true; v.born = ++age_; v.pitch = pitch; v.vel = std::max(0.0, std::min(1.5, vel)); v.hz = dsp::mtof(pitch);
+        v.on = true; v.held = true; v.born = ++age_; v.pitch = pitch; v.vel = std::max(0.0, std::min(1.5, vel)); v.hz = dsp::mtof(tuned(pitch));
         for (int k = 0; k < kOps; k++) v.mf[k] = keyMod(v);
         v.falls = ks_.v > 0;
         voiceInc(v);

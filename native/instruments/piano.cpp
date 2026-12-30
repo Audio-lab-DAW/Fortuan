@@ -305,7 +305,7 @@ private:
         eqC_.peak(sr, 2600, .7, 8 * (bright_ - .65));
         eqD_.shelfHi(sr, 5000, 16 * (bright_ - .65));
         if (prepared_ != sr_ || sizeK_ != size_ || roomK_ != room_ || susK_ != sus_) setupSpaces();
-        const double sk = fine_ + 1e3 * stretch_ + 1e6 * inh_;
+        const double sk = fine_ + 1e3 * stretch_ + 1e6 * inh_ + 1e9 * tuning().turn;
         if (syKey_ != sk || sySr_ != sr_) setupSympathy();
     }
     void setupSpaces() {
@@ -329,7 +329,7 @@ private:
     }
     double keyHz(int key) const {
         // stretch: Railsback's curve, octaves widened to match the strings' stiffness
-        const double m = key, st = stretch_ * (m >= 60 ? 32 * std::pow((m - 60) / 48, 2.2) : -28 * std::pow((60 - m) / 39, 2.2));
+        const double m = tuning().on ? tuned(key - tuneSt_) + tuneSt_ : key, st = stretch_ * (m >= 60 ? 32 * std::pow((m - 60) / 48, 2.2) : -28 * std::pow((60 - m) / 39, 2.2));
         const double old = age_ * 14 * (hash01((uint32_t)key * 2654435761u + 7) - .5);   // an old piano: each key a little off
         return 440 * std::pow(2, (m - 69 + (st + old + fine_) / 100) / 12);
     }
@@ -456,7 +456,7 @@ private:
     }
     // ---------------- the free strings ----------------
     void setupSympathy() {
-        syKey_ = fine_ + 1e3 * stretch_ + 1e6 * inh_; sySr_ = sr_; syOn_ = syLow_ = false; syDirty_ = true;
+        syKey_ = fine_ + 1e3 * stretch_ + 1e6 * inh_ + 1e9 * tuning().turn; sySr_ = sr_; syOn_ = syLow_ = false; syDirty_ = true;
         for (int i = 0; i < kSy; i++) { sZr_[i] = sZi_[i] = sPr_[i] = sPi_[i] = sGl_[i] = sGr_[i] = sIn_[i] = 0; sD_[i] = 0; sWc_[i] = sWs_[i] = 0; }
         for (int k = 0; k < kSyKeys; k++) {
             const int key = kKey0 + k; const double f0 = keyHz(key), B = std::pow(10, key >= 48 ? -4.0 + .038 * (key - 48) : -4.0 + .02 * (48 - key)) * inh_;

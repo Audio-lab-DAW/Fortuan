@@ -61,6 +61,7 @@ struct Paper {
 };
 
 struct Now {
+    const KeyTuning* keys = nullptr;
     double v[kN]; double sr = 48000, dt = 0, pmSt = 0, len = 4; int ct = 32, way = 0; bool once = false, song = false, free = true, fixed = false, held = false; uint16_t mask = 0xFFF; double beat = 0, bpf = 0, lenBeats = 4; bool rolling = false;
 };
 
@@ -112,12 +113,12 @@ struct Voice {
           const float fo = (float)N.v[FOCUS] / 100; if (fo > 0) { float s2[NR]; for (int r = 0; r < NR; r++) { const float nb = std::max(raw[r], raw[r + 2]), m = a[r] + 1e-9f, d = (m - nb) / m; s2[r] = d > .15f ? 1.f : d < -.05f ? 0.f : (d + .05f) * 5.f; } for (int r = 0; r < NR; r++) a[r] *= 1 - fo * (1 - s2[r]); } }
         // ---- which tones that is. Free: a row is a tone. In notes: the tones are keys, and each row goes to the nearest one that is allowed
         const uint16_t mask_ = N.held ? keys : N.mask; if (mask_ != was_) { since = was_ ? 0 : 9; was_ = mask_; } else since += dt;
-        const double lo = N.v[LOW], rs = N.v[RANGE] / H, tr = (fixed ? 0 : key - 60) + N.v[TUNE] + N.v[FINE] / 100 + N.pmSt; float g[NR] = {}, sd[NR] = {}, cent[NR] = {};
+        const double lo = N.v[LOW], rs = N.v[RANGE] / H, tr = (fixed ? 0 : N.keys->at(key) - 60) + N.v[TUNE] + N.v[FINE] / 100 + N.pmSt; float g[NR] = {}, sd[NR] = {}, cent[NR] = {};
         if (free) {
             const float ln = (float)N.v[LINE] / 100;
             for (int r = 0; r < NR; r++) { g[r] = a[r]; sd[r] = side[r]; const float s3 = raw[r] + raw[r + 1] + raw[r + 2]; cent[r] = s3 > 1e-6f ? ln * (raw[r + 2] - raw[r]) / s3 : 0.f; }
         } else for (int r = 0; r < NR; r++) if (a[r] > 1e-5f) {
-            const int k = SongNotes::snap((int)std::lround(lo + r * rs + (fixed ? 0 : key - 60)), mask_); if (k >= 0 && k < 128 && a[r] > g[k]) { g[k] = a[r]; sd[k] = side[r]; }
+            const int k = SongNotes::snap((int)std::lround(lo + r * rs + (fixed ? 0 : N.keys->at(key) - 60)), mask_); if (k >= 0 && k < 128 && a[r] > g[k]) { g[k] = a[r]; sd[k] = side[r]; }
         }
         // ---- the loudness each tone goes to
         const float ring = (float)N.v[RING], pl = (float)N.v[PLUCK] / 100, up = (float)(1 - std::exp(-dt / .0007)), dn = ring < .002f ? up : 0, tilt = (float)(N.v[TILT] / 6.0206 / 12), rough = (float)N.v[ROUGH] / 100, drift = (float)N.v[DRIFT] / 100;
@@ -127,7 +128,7 @@ struct Voice {
         const float nk = (float)(1 - std::exp(-dt * 6.2831853 * 14));
         for (int r = 0; r < NR; r++) {
             if (g[r] < 1e-5f && lev[r] < 1e-5f && gl[r] == 0 && gr[r] == 0) { lev[r] = 0; runs[r] = false; was[r] = 0; e[r] = 0; continue; }
-            const float nom = free ? (float)(lo + r * rs) : (float)r;
+            const float nom = free ? (float)(lo + r * rs) : (float)N.keys->at(r);
             // a stroke begins: Pluck strikes the tone, which then rings out
             if (g[r] > was[r]) e[r] = runs[r] ? 1 - (1 - e[r]) * (was[r] + .01f) / (g[r] + .01f) : 1;   // the same strike however many pieces the edge falls into
             was[r] = g[r] > was[r] ? g[r] : was[r] + (g[r] - was[r]) * up;
@@ -291,7 +292,7 @@ private:
     void look() { const double c = std::exp(-ct_ / (.012 * sr_)); kc_ = 1 - std::exp(-1 / (.01 * sr_)); for (Glide& g : g_) g.go(c); }
     void fill() {
         for (int i = 0; i < kN; i++) now_.v[i] = g_[i].v;
-        now_.sr = sr_; now_.ct = ct_; now_.dt = ct_ / sr_; now_.pmSt = pmSt_; now_.way = way_; now_.once = once_ && !song_; now_.song = song_; now_.free = free_ && !held_; now_.fixed = fixed_; now_.held = held_; now_.rolling = rolling_;
+        now_.keys = &tuning(); now_.sr = sr_; now_.ct = ct_; now_.dt = ct_ / sr_; now_.pmSt = pmSt_; now_.way = way_; now_.once = once_ && !song_; now_.song = song_; now_.free = free_ && !held_; now_.fixed = fixed_; now_.held = held_; now_.rolling = rolling_;
         now_.lenBeats = lenBeats_ > 0 ? lenBeats_ : std::max(.05, now_.v[SECS]) * bpm_ / 60; now_.len = lenBeats_ > 0 ? lenBeats_ * 60 / bpm_ : now_.v[SECS];
         now_.beat = beat_ + (double)at_ * bpf_; now_.bpf = bpf_; now_.mask = free_ || semis_ ? 0xFFF : notes_.at(now_.beat);
     }

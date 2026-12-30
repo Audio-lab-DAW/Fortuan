@@ -211,8 +211,8 @@ inline void stSig(const JValue& v, std::string& o, bool skip = false) {
     }
 }
 // a text of an instrument that a playing one takes as a live value too (Instrument::liveText); "ppk" only names the pattern
-inline bool instTextLive(const std::string& preset, const std::string& key) { 
-    return (preset == "psyb" && (key == "pat" || key == "poc" || key == "ppk")) ||
+inline bool instTextLive(const std::string& preset, const std::string& key) {
+    return key == "tun" || (preset == "psyb" && (key == "pat" || key == "poc" || key == "ppk")) ||
            (preset == "etrum" && key == "way") || (preset == "thrt" && key == "vn") ||
            (preset == "canvs" && (key == "pic" || key == "len" || key == "way" || key == "rep" || key == "play" || key == "keys"));
 }

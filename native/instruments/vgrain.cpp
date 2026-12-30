@@ -209,7 +209,7 @@ protected:
             F_.ref[s]++; v.g[v.ng++].s = s;
         } else for (int s = 0; s < P.n; s++) { F_.ref[s]++; v.g[v.ng++].s = s; }
         nv_++;
-        v.pitch = pitch; v.rate = kf_ ? std::exp2((pitch - 60) / 12.0) : 1; v.vel = std::max(0.0, std::min(1.5, vel)); v.born = cnt_++;
+        v.pitch = pitch; v.rate = kf_ ? std::exp2((tuned(pitch) - 60) / 12.0) : 1; v.vel = std::max(0.0, std::min(1.5, vel)); v.born = cnt_++;
         v.buf = mono_;
     }
     void onNoteOff(int pitch) override { for (int i = 0; i < nv_; i++) if (vo_[i].pitch == pitch && !vo_[i].rel) { vo_[i].rel = true; break; } }

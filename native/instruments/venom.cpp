@@ -616,7 +616,7 @@ private:
         const int mono_ = Pi(mono);
         v.on = true; v.note = note; v.vel = vel; v.age = 0; v.rel = v.fast = false;
         v.es1 = v.es2 = v.es3 = v.es4 = 0; v.e1 = v.e2 = v.e3 = v.e4 = 0; v.mgi = 0; v.ac = 0; v.fmA = v.fmB = 0; v.cn = 0;
-        v.fq = (mono_ && P(gl) > 0) ? last_ : note; v.ps = 0; v.first = true; v.cv[0] = v.cv[1] = CV();
+        v.fq = tuned((mono_ && P(gl) > 0) ? (int)last_ : note); v.ps = 0; v.first = true; v.cv[0] = v.cv[1] = CV();
         v.os[0].init(); v.os[1].init(); std::memset(v.s, 0, sizeof v.s); std::memset(v.cbL, 0, 2048 * sizeof(float)); std::memset(v.cbR, 0, 2048 * sizeof(float)); v.cw = 0;
         const double T = (double)t_ / sr_;
         v.lp1 = Pi(l1m) ? fr1(T * lr(1)) : P(l1p) / 360; v.lp2 = Pi(l2m) ? fr1(T * lr(2)) : P(l2p) / 360;
@@ -954,7 +954,7 @@ private:
         if (step) {
             if (us_ & 96) { v.x1 = std::exp2(mo[23] * 3); v.x2 = std::exp2(mo[24] * 3); }   // an LFO's speed: three octaves at 100 %
             const double gcf = P(gl) > 0 ? 1 - std::exp(-3 / (P(gl) * sr)) : 1;
-            if (const KeyGlide* kg = keyGlide()) kg->go(v.kp, v.fq, v.note, gcf); else v.fq += (v.note - v.fq) * gcf;
+            if (const KeyGlide* kg = keyGlide()) kg->go(v.kp, v.fq, tuned(v.note), gcf); else v.fq += (tuned(v.note) - v.fq) * gcf;
             const double base = v.fq, pAll = mo[10] * 24; double pA = mo[8] * 24 + pAll, pB = mo[9] * 24 + pAll;
             v.st0A = pA; v.st0B = pB;
             if (cA) { cast(v, 0, *cA, mo[4], mo[21], base + Pi(aoc) * 12 + Pi(ase) + P(afi) / 100 + pA - cA->root); pA += v.cv[0].st * P(acp); } else if (v.cv[0].of) v.cv[0] = CV();

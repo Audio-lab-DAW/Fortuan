@@ -141,6 +141,7 @@ const BarLine kBar[] = {
     item("Turn Clip Around", "clip.turn"),
     line(),
     item("Song Key…", "song.key"),
+    item("Tuning…", "song.tuning"),
     sub("Time"),
     item("Insert Silence", "time.insert"),
     item("Delete Time", "time.delete"),

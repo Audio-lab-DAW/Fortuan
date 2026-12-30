@@ -48,7 +48,7 @@ protected:
         const bool slide = on_ && (!held_.empty() || sinceOff_ < (long)(.012 * fs));
         held_.erase(std::remove(held_.begin(), held_.end(), pitch), held_.end());
         if (held_.size() < 64) held_.push_back(pitch);
-        const double f = dsp::mtof(pitch);
+        const double f = dsp::mtof(tuned(pitch));
         if (slide) {
             glideC_ = std::exp(-1.0 / (std::max(.001, p("slide")) / 3 * fs));   // most of the way in Slide seconds
         } else {
@@ -84,7 +84,7 @@ protected:
         if (!on_) return;
         if (held_.empty()) { rel_ = true; relStep_ = std::max(amp_, 1e-9) / (.018 * 2 * sr_); }
         else if (cur) {   // back to the note still held: slide to it
-            target_ = dsp::mtof(held_.back());
+            target_ = dsp::mtof(tuned(held_.back()));
             glideC_ = std::exp(-1.0 / (std::max(.001, p("slide")) / 3 * 2 * sr_));
         }
     }

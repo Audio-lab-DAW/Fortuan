@@ -134,7 +134,7 @@ protected:
         V& v = *slot;
         const int ki = multi_ ? kindIndex(kMulti[((pitch % 12) + 12) % 12]) : kind_;
         const Kind& K = kKinds[ki];
-        v.on = true; v.k = &K; v.pitch = pitch; v.born = ++age_; v.pk = vel; v.fn = dsp::mtof(pitch);
+        v.on = true; v.k = &K; v.pitch = pitch; v.born = ++age_; v.pk = vel; v.fn = dsp::mtof(tuned(pitch));
         v.pc.make(!multi_ && hasPc_ ? pc_ : K.pc); v.ac.make(!multi_ && hasAc_ ? ac_ : K.ac);
         v.u = 0; v.n = 0; v.rel = false; v.relN = 0; v.fade = 0;
         v.known = lenFrames > 0;

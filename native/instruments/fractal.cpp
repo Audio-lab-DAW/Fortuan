@@ -92,7 +92,7 @@ protected:
         if (!v) { v = &v_[0]; for (V& u : v_) if (u.n < v->n) v = &u; }
         const double was = v->on ? v->lv : 0;
         V nv;
-        nv.on = true; nv.n = ++nn_; nv.pitch = pitch; nv.f = dsp::mtof(pitch + 12 * oc_); nv.lv = nv.l0 = was;
+        nv.on = true; nv.n = ++nn_; nv.pitch = pitch; nv.f = dsp::mtof(tuned(pitch) + 12 * oc_); nv.lv = nv.l0 = was;
         nv.amp = (1 - p("vs") / 100) + p("vs") / 100 * std::min(1.5, vel);
         nv.ia = 1 / std::max(1.0, p("att") * sr_);
         nv.ns = ((uint32_t)(pitch + 1) * 7919u ^ (uint32_t)(nn_ * 104729u) ^ 0x5bd1e995u);

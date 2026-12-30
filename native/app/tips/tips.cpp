@@ -35,6 +35,7 @@
 #include "song/shape.h"
 #include "song/song.h"
 #include "song/song_key.h"
+#include "rest/tuning_window.h"
 #include "tips/demo_song.h"
 #include "tips/stage.h"
 #include "timing/windows.h"
@@ -811,6 +812,11 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.to(words("song key number")).drag(moved(0, -42), 1.6).wait(0.8).drag(moved(0, -28), 1.2); },
        [](Screen& A) { return song::keyMoved(A.song()->value()) == 5; }, "song.key"},
+      {"song.tuning", "Notes", "Own tuning", "Edit, Tuning: drag a key up or down and the whole song plays it there. Or load a Scala scale file.",
+       {{0, Key::Unknown, "drag a key"}}, kWide,
+       [](Screen& A) { A.setTrackScale(1.2f); A.window()->openLayer(rest::tuningWindow(&A), {410, 44}, false, false); },
+       [](Act& a) { a.to(words("tuning keys")).drag(moved(0, 24), 1.6).wait(0.8).drag(moved(0, -9), 1.2); },
+       [](Screen& A) { return !A.song()->value().get("tun").isNull(); }, "song.tuning"},
       // ---- the marquee (arrange/range_box.h)
       {"marquee.transform", "Marquee", "Transform it like a picture", "Draw it and its handles show. Sides stretch, top and bottom make it stronger or weaker, corners tilt.",
        {{0, Key::Unknown, "pull a handle"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.4}, {4, 0.7}, {8, 0.4}, {24, 0.4}}); marquee(A); },

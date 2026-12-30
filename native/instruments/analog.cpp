@@ -57,7 +57,7 @@ protected:
         V& v = *slot;
         v = V();
         v.on = true; v.pitch = pitch; v.born = ++age_;
-        const double f = dsp::mtof(pitch), det = detS_.v;
+        const double f = dsp::mtof(tuned(pitch)), det = detS_.v;
         v.f0 = f; v.det = det;
         v.o[0].setFreq(f * std::pow(2.0, -det / 1200.0), sr_);
         v.o[1].setFreq(f * std::pow(2.0, det / 1200.0), sr_);

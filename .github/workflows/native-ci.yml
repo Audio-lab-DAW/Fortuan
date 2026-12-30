@@ -161,6 +161,7 @@ jobs:
           python3 tools/native-lab/nb_export_check.py build-asan/alengine build-asan/albus out/export-asan | tee out/engine-export-asan.txt
           # edits while the song plays: only what changed is made, the rest plays on sample for sample (task W2-C)
           python3 tools/native-lab/nb_edit_check.py build/alengine build/albus out/edit | tee out/engine-edit.txt; grep -q ' 0 failed' out/engine-edit.txt
+          python3 tools/native-lab/nb_tuning_check.py build/alengine build/albus out/tuning | tee out/engine-tuning.txt; grep -q ' 0 failed' out/engine-tuning.txt   # the song's own tuning, changed while it plays (30 Dec)
           AL_EDIT_ASAN=1 python3 tools/native-lab/nb_edit_check.py build-asan/alengine build-asan/albus out/edit-asan | tee out/engine-edit-asan.txt; grep -q ' 0 failed' out/engine-edit-asan.txt
           # task NB-N1c: the deepest integer format on the wire ("bits":"deepest"), kept after a rate change
           python3 tools/native-lab/engine_deepest_test.py build/alengine | tee out/engine-deepest.txt

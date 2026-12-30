@@ -347,7 +347,7 @@ private:
             v.cth[k] = std::cos(th); v.c1[k] = 2 * r * v.cth[k]; v.sn[k] = std::sin(th); v.gin[k] = v.sn[k] * v.gs[k];
         }
     }
-    double noteHz(int note) const { return 440.0 * std::pow(2.0, (note - 69 + tune_ + fine_ / 100) / 12.0); }   // MIDI note (69 = A 440 Hz)
+    double noteHz(int note) const { return 440.0 * std::pow(2.0, (tuned(note) - 69 + tune_ + fine_ / 100) / 12.0); }   // MIDI note (69 = A 440 Hz)
     void start(Voice& v, int note, double vel, double from) {
         v.on = true; v.held = true; v.note = note; v.vel = vel; v.born = count_; v.fade = v.turn = 0; v.xprev = 0; v.top = kTop;
         v.f0 = noteHz(note); v.fGo = v.f0; v.fNow = (glideMs_ > 0 && from > 0) ? from : v.f0;
