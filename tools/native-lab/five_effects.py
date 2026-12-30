@@ -38,15 +38,10 @@ MOVE = device(
      tick('opp', 'Opposite sides', False, 'The right side moves the other way')],
     [('river', 'Slow|Slow river', dict(rate='1', edge=90, pha=45, pan=30, freq=1300)),
      ('tidepool', 'Slow|Two bars open', dict(rate='2', edge=100, fil=60, pan=0, freq=1600, res=25)),
-     ('drift', 'Slow|Past both ears', dict(rate='2', edge=100, fil=0, pha=0, pan=80, warm=0)),
      ('opposite', 'Slow|One ear opens, one closes', dict(rate='1', edge=90, fil=45, pan=0, freq=1800, opp='1')),
      ('gaps', 'Slow|Three gaps wander', dict(rate='1', edge=100, fil=0, pha=75, pan=0, warm=10)),
-     ('hitside', 'Hits|Every hit changes side', dict(drv='hits', edge=12, fil=12, pan=85, freq=4600, res=20, warm=25)),
-     ('hitopen', 'Hits|Hits open and close', dict(drv='hits', edge=25, fil=50, pan=0, freq=2200, res=40)),
      ('hitphase', 'Hits|Hits turn the phaser', dict(drv='hits', edge=45, fil=0, pha=80, pan=40, warm=10)),
-     ('tiny', 'Steps|Tiny steps', dict(drv='steps', rate='1/16', edge=12, fil=50, vol=70, freq=1650, res=40, warm=30, opp='1', swing=30)),
      ('gate', 'Steps|Chopped in eighths', dict(drv='steps', rate='1/8', edge=5, fil=0, pan=0, vol=100, warm=10, **steps(100, 0, 100, 100, 0, 100, 0, 100))),
-     ('loudphase', 'Follows you|Loud turns the phaser', dict(drv='loud', edge=50, fil=0, pha=90, pan=0, warm=20)),
      ('lamp', 'Chance|Loose lamp', dict(drv='chance', rate='1/8', edge=40, fil=45, pha=50, pan=60, vol=25, freq=1650, res=35, warm=15)),
      ('dice', 'Chance|A new place every beat', dict(drv='chance', rate='1/4', edge=15, fil=60, pan=50, freq=1700, res=45))],
     'river')
@@ -93,7 +88,6 @@ WIDEN = device(
      ('sea', 'Chords|Slow and seasick', dict(width=90, cents=30, gap=35, above=250, how='drift')),
      ('hits', 'Drums|No two hits alike', dict(width=85, cents=18, gap=17, above=230, how='hits')),
      ('air', 'Whole song|Air on both sides', dict(width=75, cents=7, gap=11, above=620)),
-     ('double', 'Clear|A clear double', dict(width=70, cents=2, gap=42, above=150)),
      ('huge', 'Clear|As wide as it goes', dict(width=85, cents=14, gap=22, above=120))],
     'voice')
 
@@ -107,17 +101,12 @@ CHOP = device(
      choice('after', 'After', NOTES, '1/8d'),
      choice('dir', 'Runs', [('forward', 'Forward'), ('back', 'Back'), ('both', 'Both')], 'forward'),
      tick('sides', 'Left and right', True, 'The pieces land left and right in turn')],
-    [('sparks', 'Up|Sparks above', dict(soft=20, scat=35, rep=30, room=30, mix=30)),
-     ('glitter', 'Up|Glitter on a voice', dict(cut='1/16d', soft=60, scat=15, rep=50, room=55, mix=28)),
+    [('glitter', 'Up|Glitter on a voice', dict(cut='1/16d', soft=60, scat=15, rep=50, room=55, mix=28)),
      ('fifths', 'Up|Climbing fifths', dict(cut='1/8', soft=80, pitch=7, after='1/4', rep=60, mix=36)),
      ('dustup', 'Up|Dust in the light', dict(cut='1/32', soft=70, scat=60, rep=55, after='1/4', room=60, mix=28)),
-     ('halo', 'Up|Far above, two beats later', dict(cut='1/4', soft=90, after='1/2', rep=55, room=60, mix=30)),
-     ('floor', 'Down|Sinking floor', dict(cut='1/4', soft=70, pitch=-12, after='1/4', rep=35, room=50, sides=False, mix=26)),
-     ('slide', 'Down|Two steps down each time', dict(cut='1/8', soft=60, pitch=-2, after='1/8d', rep=65, room=50, mix=30)),
      ('onlycut', 'Same pitch|Only the cut', dict(soft=15, pitch=0, after='1/8T', scat=60, rep=20, room=20, mix=36)),
-     ('third', 'Chords|Adds a third and keeps going', dict(cut='1/8', soft=70, pitch=4, after='1/8d', rep=30, room=35, mix=30)),
      ('gone', 'Alone|Only the pieces', dict(cut='1/16', soft=35, scat=25, pitch=12, after='1/8', rep=50, room=0, mix=100))],
-    'sparks')
+    'glitter')
 
 # -------------------------------------------------------------------------------------------- the plate's sheets (dev_hall.h), in Hall
 PLATE = {'an': 'post', 'mode': 'plate', 'damp': 9000, 'decay': 2, 'diff': 80, 'duck': 0, 'freeze': 0, 'lowcut': 180, 'mix': 32, 'mod': 25, 'out': 0, 'pdl': 10, 'rate': .6,
@@ -144,9 +133,7 @@ UPGRADES = [
      [{'chk': True, 'k': 'keep', 'l': 'Size', 'o': [['1', 'Natural'], ['0', 'Tape speed']], 'def': '1',
        't': 'When the pitch moves: the voice keeps its own size, or it grows and shrinks with it, like a tape that runs slower or faster'},
       tick('one', 'One note', False, 'Everything is sung on the one note of the dial beside it')], [
-        ('o-robot', 'One note|Every word on one note', voice(one=True)),
         ('o-low', 'One note|Low and large', voice(one=True, note=36, fm=-4)),
-        ('o-high', 'One note|High little machine', voice(one=True, note=60, fm=3, dbl=25)),
         ('o-chord', 'One note|One word, a whole chord', voice(one=True, note=48, nv=6, harm='triad', scaleN='minor', spr=12, det=6, wd=90)),
         ('t-slow', 'Tape speed|Slower tape', voice(keep=False, pitch=-5)),
         ('t-night', 'Tape speed|Slow double behind you', voice(keep=False, pitch=-12, dbl=30, mix=45)),
@@ -155,22 +142,17 @@ UPGRADES = [
     ('hall', [dial('swell', 'Swell', 0, 100, 0, '%'), dial('aside', 'Step aside', 0, 100, 0, '%')],
      [choice('sheet', 'Sheet', [('steel', 'Steel'), ('gold', 'Gold foil'), ('tin', 'Tin'), ('bronze', 'Bronze'), ('glass', 'Glass')], 'steel')], [
         ('p-gold', 'Sheets|Gold on a voice', plate(sheet='gold', pdl=40, lowcut=205, aside=40, out=2)),
-        ('p-goldlong', 'Sheets|Gold for slow songs', plate(sheet='gold', pdl=60, decay=4.5, lowcut=220, aside=60, mix=28, out=1.5)),
-        ('p-tin', 'Sheets|Short tin room', plate(sheet='tin', pdl=1, lowcut=205, decay=.65, mix=42, out=2)),
-        ('p-tinslap', 'Sheets|Tin behind the snare', plate(sheet='tin', pdl=25, lowcut=300, decay=1.1, mix=35, out=1.5)),
         ('p-bronze', 'Sheets|Long bronze, out of the way', plate(sheet='bronze', pdl=22, lowcut=205, decay=8.8, swell=20, aside=75, mix=36)),
         ('p-bronzedark', 'Sheets|Dark bronze', plate(sheet='bronze', damp=3500, lowcut=140, decay=3.5, mix=30)),
         ('p-glasswide', 'Sheets|Wide glass above it all', plate(sheet='glass', damp=16000, lowcut=600, decay=3.2, width=160, aside=30, mix=28, out=1.5)),
-        ('p-tide', 'Swell|Tide coming in', plate(sheet='glass', pdl=0, lowcut=140, decay=6.3, swell=100, aside=30, mix=33)),
         ('p-breathe', 'Swell|Drums breathe in', plate(pdl=0, lowcut=300, decay=1.6, swell=85, aside=20, mix=50, out=2.5)),
-        ('p-cloud', 'Swell|A cloud behind chords', plate(sheet='gold', pdl=0, lowcut=200, decay=5, swell=60, aside=50, mix=34, out=1.5)),
-        ('p-polite', 'Out of the way|Short while you play, long after', plate(decay=6, lowcut=180, aside=100, mix=34, out=1.5)),
         ('p-words', 'Out of the way|Between the words', plate(sheet='gold', pdl=30, decay=3, lowcut=250, aside=85, duck=25, mix=36, out=2.5))]),
 ]
 DEVICES = [MOVE, HEAT, WIDEN, CHOP]
 # Ilja marked these Weak in the sound picker, 29 and 30 Dec 2026 (sheen was the same sound as sticks): never bring them back.
-# move stairs bounce loudopen, chop answer echo ladder fourth, widen sticks sheen, and out of a device that was there before:
-GONE = {'hall': ['p-glass']}
+# move stairs bounce loudopen drift hitopen hitside loudphase tiny, chop answer echo ladder fourth floor halo slide sparks third,
+# widen sticks sheen double, voice o-high o-robot, hall p-glass p-cloud p-goldlong p-polite p-tide p-tin p-tinslap.
+GONE = {'hall': ['p-glass', 'p-cloud', 'p-goldlong', 'p-polite', 'p-tide', 'p-tin', 'p-tinslap'], 'voice': ['o-high', 'o-robot']}
 
 
 def main():
