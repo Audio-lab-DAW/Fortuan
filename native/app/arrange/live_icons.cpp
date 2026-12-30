@@ -295,7 +295,7 @@ bool HistoryButton::tick(double now) {
 void HistoryButton::picture(SkCanvas* c, const Ctx&, const SkRect& r, SkColor ink) const {
   Field f(c, r, 25, 1);
   const SkPaint line = round(ink, 2.2f);
-  c->drawPath(svg("M4.5 7.5A10 10 0 1 1 3 12.5M4 2.5V8H9.5"), line);
+  c->drawPath(svg("M3.5 12.5A9.5 9.5 0 1 0 6.28 5.78L4.1 7.96M4.1 2.9V7.96H9.2"), line);
   c->translate(13, 12.5f);
   const float a = fLeft * 2 * kPi, b = 2.1f + 0.9f * std::sin(std::min(fLeft, 1.f) * kPi);  // the long hand and the short one
   c->drawLine(0, 0, 6 * std::sin(a), -6 * std::cos(a), line);
