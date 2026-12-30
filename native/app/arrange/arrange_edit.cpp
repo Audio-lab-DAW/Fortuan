@@ -994,10 +994,19 @@ void ArrangeScreen::laneRemoveAsk(int ti, int li, SkPoint at) {
 
 // ============================================================================================ timeline: drawing
 
+SkRect ArrTimeline::clipBox(double from, double to, float y, float h) const {
+  const float k = std::max(0.1f, pixelScale());
+  // a hair more, so an edge right between two pixels goes the same way every time
+  auto at = [k](float v) { return std::floor(v * k + 0.502f); };
+  const float gap = std::max(1.f, std::round(k)), first = std::ceil(gap / 2), inset = std::round(1.5f * k);
+  const float l = at(xOf(from)) + first, r = std::max(l + 1, at(xOf(to)) - (gap - first)), t = at(y) + inset, b = std::max(t + 1, at(y + h) - inset);
+  return SkRect::MakeLTRB(l / k, t / k, r / k, b / k);
+}
+
 SkRect ArrTimeline::clipRect(int ti, int ci) const {
   const song::Clip& k = fS->fSong->tracks[ti].clips[ci];
   float y = fS->fRowY[ti] - fS->fV.y0, h = fS->rowHeight(ti);
-  return SkRect::MakeLTRB(xOf(k.start) + 0.5f, y + 1.5f, xOf(k.start + k.len) - 0.5f, y + h - 1.5f);
+  return clipBox(k.start, k.start + k.len, y, h);
 }
 
 float clipTint = 1;
@@ -1027,7 +1036,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   const song::Track& t = fS->fSong->tracks[ti];
   const song::Clip& k = t.clips[ci];
   ++clipsDrawn;
-  SkRect r = SkRect::MakeLTRB(xOf(k.start) + 0.5f, y + 1.5f, xOf(k.start + k.len) - 0.5f, y + h - 1.5f);
+  SkRect r = clipBox(k.start, k.start + k.len, y, h);
   const bool dim = (t.mute && !mixHidden()) || k.mute, seld = fS->sel.count(k.id) > 0;
   // repeats are drawn as one clip (Ilja, 24 Dec 2026: RL1): one strip and one name, a notch at the top and the bottom where it
   // starts again, how many at the end. Every repeat draws its own piece of that, so only what shows is drawn
@@ -1046,8 +1055,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       if (q.repI + 1 == q.repN) to = q.start + q.len;
     }
     info.repeats = k.repN;
-    whole.fLeft = xOf(from) + 0.5f;
-    whole.fRight = xOf(to) - 0.5f;
+    whole = clipBox(from, to, y, h);
     if (later) r.fLeft = std::round(xOf(k.start) * dpr) / dpr;  // seams on whole pixels: the pieces touch
     if (more) r.fRight = std::round(xOf(k.start + k.len) * dpr) / dpr;
   }
@@ -1123,7 +1131,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   const bool empty = hollow(th, t, k);  // a muted clip of the flat look: an outline only, drawn with the edge
   const float bpx = float(4 * fS->fV.ppb);
   if (bpx >= 14)  // the clip's own bar lines, faint
-    for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b) * dpr) / dpr, bodyTop(r), 1, r.bottom() - bodyTop(r)), fillP(SkColorSetARGB(26, 0, 0, 0)));  // on the song grid's own pixels
+    for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b) * dpr) / dpr, bodyTop(r), 1 / dpr, r.bottom() - bodyTop(r)), fillP(SkColorSetARGB(26, 0, 0, 0)));  // on the song grid's own pixels
   if (chained) drawNoNotes(c, k, r);
   auto nameRow = [&] {
     if (whole.width() <= 24 || r.height() < 8) return;
@@ -1190,12 +1198,12 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       fS->clipWork->drawClip(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);
     } else {
       // the page's centre line under the wave (shade(col, -.4))
-      c->drawRect(SkRect::MakeXYWH(r.left(), std::round(body.centerY()), r.width(), 1), fillP(mix(base, 0xff000000, 0.6f)));
+      c->drawRect(SkRect::MakeXYWH(r.left(), std::round(body.centerY() * dpr) / dpr, r.width(), 1 / dpr), fillP(mix(base, 0xff000000, 0.6f)));
       drawWarpGrid(c, k, snd);
       double turn = 0, ta = 0, tl = 0;
       const bool turned = turning(k, &turn, &ta, &tl);
       sk_sp<SkPicture> pic = wavePicture(ti, ci, th, c->getTotalMatrix().getScaleX());
-      SkMatrix m = SkMatrix::Translate(xOf(k.start), body.top());
+      SkMatrix m = SkMatrix::Translate(std::round(xOf(k.start) * dpr) / dpr, std::round(body.top() * dpr) / dpr);  // the wave keeps the same pixels while the song moves
       m.preScale((float)fS->fV.ppb, body.height());
       if (const float z = waveZoom(k.id) * gainShare(k); z != 1) m.preConcat(SkMatrix::ScaleTranslate(1, z, 0, 0.5f - 0.5f * z));
       c->save();

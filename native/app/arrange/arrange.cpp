@@ -2271,8 +2271,10 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
   }
   const SkColor ink = clipInk(t.color, th, (t.mute && !mixHidden()) || c.mute);
   char kb[160];
-  const bool thin = bpb * fS->fV.ppb * std::max(0.1f, pxPerPoint) < 0.5;  // pairs under half a pixel wide
-  std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1, thin);
+  const double pairPx = bpb * fS->fV.ppb * std::max(0.1f, pxPerPoint);
+  const bool thin = pairPx < 0.5;  // pairs under half a pixel wide
+  const bool crisp = pairPx < 1.5;  // about a pair for every pixel; closer in the wave is a curve and stays smooth
+  std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1, thin + 2 * crisp);
   WavePic& w = fWavePics[c.id];
   std::string key = c.buf + kb;
   if (back) key += "|back";
@@ -2346,6 +2348,7 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
     for (size_t i = 1; i < p.size(); ++i) path.lineTo(p[i]);
     path.close();
     SkPaint solid = fillP(ink);
+    solid.setAntiAlias(!crisp);  // Ilja's pick WV1 (30 Dec 2026): the wave ends on whole pixels
     if (fade) solid.setShader(loudShade(xs, loud, i0, i1));
     pc->drawPath(path, solid);
   }
