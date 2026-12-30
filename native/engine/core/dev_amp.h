@@ -137,6 +137,8 @@ struct Drive : Processor {
         curve.set(np); amp.set(np);
         if (first) { was = amped; first = false; }
     }
+    // a dial turned while it plays comes as one number at its place (param_table.h): the two inside hold the same settings in the same order
+    void setNum(int idx, double v) override { Processor::setNum(idx, v); curve.setNum(idx, v); amp.setNum(idx, v); }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         Processor &now = amped ? (Processor&)amp : curve, &old = amped ? (Processor&)curve : amp;
         if (amped != was) { was = amped; over = 1 - over; }   // from the one to the other in 20 ms, both of them playing

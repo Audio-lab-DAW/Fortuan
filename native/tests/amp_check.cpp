@@ -112,6 +112,11 @@ int main(int argc, char** argv) {
     { Buf hot = gtr; for (float& v : hot) v *= 16; run(P("lead", 100), hot, hot, l, r); double p = 0; for (float v : l) p = std::max(p, (double)std::fabs(v)); check("16 times too loud stays bounded", finite(l) && p < 4, p); }
     for (double sr : {44100., 96000., 192000.}) { const Buf t = sine(330, 1, .2, sr); run(P("rock", 80), t, t, l, r, 128, nullptr, sr); check("runs at " + std::to_string((int)sr), finite(l) && rms(l) > .01, rms(l)); }
     { const auto t0 = std::chrono::steady_clock::now(); for (int i = 0; i < 5; i++) run(P("lead", 70), gtr, gtr, l, r); const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); printf("     one lead amp, alike on both sides: %.2f %% of a core\n", s / 30 * 100); }
+    {   // a dial as the parameter table brings it: one number at its place
+        const std::string b = P("blues", 20); Buf l3, r3; run(b.substr(0, b.size() - 1) + ",\"low\":100,\"drive\":80}", gtr, gtr, l, r);
+        run(b.substr(0, b.size() - 1) + ",\"low\":50}", gtr, gtr, l3, r3, 128, [&](amp::Drive& d, size_t i) { if (!i) { d.setNum(d.numIdx("low"), 100); d.setNum(d.numIdx("drive"), 80); } });
+        const size_t h = l.size() / 2; double e = 0; for (size_t i = h; i < l.size(); i++) e = std::max(e, (double)std::fabs(l[i] - l3[i])); check("a dial turned while it plays reaches the amp", e < 2e-3, e);
+    }
     printf("%d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;
 }
