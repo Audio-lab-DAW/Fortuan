@@ -184,7 +184,7 @@ const std::pair<const char*, const char*> kWords[] = {
     {"waveform", "wave"}, {"spectrum", "wave"}, {"spectral", "wave"}, {"strip", "crop"}, {"about", "info"}, {"help", "info"},
     {"what", "info"}, {"where", "find"}, {"window", "window"}, {"master", "bars"}, {"favourite", "star"}, {"star", "star"},
     {"merge", "box"}, {"join", "box"}, {"glue", "box"}, {"audio", "wave"}, {"midi", "keys"}, {"presets", "star"},
-    {"preset", "star"}, {"take", "tracks"}, {"takes", "tracks"}, {"playhead", "play"}, {"start", "play"}, {"restart", "play"},
+    {"preset", "star"}, {"file", "save"}, {"clip", "crop"}, {"transport", "play"}, {"mix", "sliders"}, {"view", "eye"}, {"take", "tracks"}, {"takes", "tracks"}, {"playhead", "play"}, {"start", "play"}, {"restart", "play"},
 };
 
 struct Table {

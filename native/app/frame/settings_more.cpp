@@ -116,7 +116,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     T("midi.recQuantize", "Quantize while recording", false, "Uses the piano roll's Quantize settings. Back to played timing undoes it", "record quantise snap input"),
     T("midi.takesOverdub", "Loop recording adds to one take", false, "On: every pass of the loop goes into the same clip. Off: every pass becomes a take of its own", "overdub takes lanes comp loop"),
     H("Where recording stops"),
-    T("rec.punch", "Punch in and out", false, "Record keeps only what lies between the left and the right locator", "record punch range drop in"),
+    T("rec.punch", "Record only inside loop", false, "What you play outside the loop is not kept", "record punch in out range drop locators"),
     T("rec.fixed", "Stop by itself", false, "A recording ends after the length below, the song plays on", "fixed length recording bars"),
     C("rec.fixedBars", "After", "4", {"1|1 bar", "2|2 bars", "4|4 bars", "8|8 bars", "16|16 bars", "32|32 bars"}, "The length of a recording that stops by itself", "fixed length recording bars"),
     H("Recording automation"),

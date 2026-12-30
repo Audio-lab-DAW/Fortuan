@@ -5,6 +5,9 @@
 #include <cmath>
 #include <tuple>
 
+#include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
+
 #include "arrange/arrange.h"
 #include "arrange/range_box.h"
 #include "arrange/notes_mark.h"
@@ -118,6 +121,20 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
   const SkFont f = x.text.inter(400, 11);
   const float w = bounds().width();
   float at = 0;
+  if (fHint.empty() && fStatus == kSoundOn) {  // a small speaker in front: the sound is on
+    const SkColor col = x.th.flat ? x.th.mut : pageC(0xff7d8292);
+    const float y = x.th.flat ? 13.5f : 15;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(col);
+    SkPathBuilder b;
+    b.moveTo(0, y - 2.5f).lineTo(2.5f, y - 2.5f).lineTo(6, y - 5.5f).lineTo(6, y + 5.5f).lineTo(2.5f, y + 2.5f).lineTo(0, y + 2.5f).close();
+    c->drawPath(b.detach(), p);
+    p.setStroke(true);
+    p.setStrokeWidth(1.2f);
+    c->drawArc(SkRect::MakeLTRB(4, y - 3.5f, 11, y + 3.5f), -50, 100, false, p);
+    at = 15;
+  }
   for (size_t i = 0; i < parts.size() && at < w; ++i) {
     std::string t = parts[i].text;
     float tw = widthOf(f, t);

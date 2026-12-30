@@ -2240,6 +2240,7 @@ void testScreenRate(const std::string& out) {
   Rig r(dir, out);
   r.host.hz = 240;
   r.app->newSong("");
+  r.fr().prefs.set("performance.more", Json(true));  // the rows looked at stand behind More
   openSettings(r.win(), r.fr().prefs, nullptr, "performance");
   r.settle(0.3);
   auto closed = [&](const char* row, const std::string& text) { View* v = r.findAny(row); return v && r.find(v, text + "  ▾"); };
@@ -2277,6 +2278,7 @@ void testPages(const std::string& out) {
   const float k = 2;
   r.host.hz = 240;  // the widest text of the Frame limit
   r.fr().prefs.set("general.splash", Json(false));
+  r.fr().prefs.set("performance.more", Json(true));  // every row has its place
   if (!gPagesTheme.empty()) r.fr().prefs.set("look.theme", Json(gPagesTheme));
   r.app->newSong("");
   r.settle(0.3);

@@ -327,11 +327,11 @@ void FileServices::installRecord() {
     });
   C("rec.keepPlayed", "Keep what was just played or sung (armed audio tracks)", "record capture before early pre retroactive missed take sound audio input", [this] { keepPlayed(); });
   C("rec.disarmAll", "Disarm all tracks", "record arm off", [this] { fArr->disarmAll(); });
-  C("rec.punch", "Punch in and out: record only between the locators", "record punch range drop in", [this] {
+  C("rec.punch", "Record only inside loop", "record punch in out range drop locators", [this] {
       const bool on = !fFrame.prefs.flag("rec.punch");
       fFrame.prefs.set("rec.punch", Json(on));
       fArr->timeline()->invalidate();
-      fWin.notify(on ? "Punch is on: Record keeps only what lies between the left and right locator" : "Punch is off", 0);
+      fWin.notify(on ? "Record keeps only what is inside the loop" : "Record keeps everything again", 0);
     }, [this] { return fFrame.prefs.flag("rec.punch"); });
   C("rec.fixed", "Fixed length recording on or off", "record length bars stop by itself push", [this] {
       const bool on = !fFrame.prefs.flag("rec.fixed");
@@ -347,8 +347,8 @@ void FileServices::installRecord() {
         m.label = label; m.check = true; m.checked = on; m.run = [this, cmd] { fFrame.cmds.run(cmd); };
         items.push_back(m);
       };
-      tick("Punch in and out: only between the locators", fFrame.prefs.flag("rec.punch"), "rec.punch");
-      tick("Fixed length: stop recording by itself", fFrame.prefs.flag("rec.fixed"), "rec.fixed");
+      tick("Record Only Inside Loop", fFrame.prefs.flag("rec.punch"), "rec.punch");
+      tick("Stop Recording by Itself", fFrame.prefs.flag("rec.fixed"), "rec.fixed");
       tick("Quantize notes while recording", fFrame.prefs.flag("midi.recQuantize"), "rec.quantize");
       tick("Loop recording of notes: one take lane per pass", !fFrame.prefs.flag("midi.takesOverdub"), "rec.midiTakes");
       items.push_back({"-"});

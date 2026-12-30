@@ -1086,7 +1086,7 @@ void ArrangeScreen::reloadEngine() {
     if (fSong) { hRestoreLoop(); fPartPlay.refresh(true); if (fLaunch.sent != fSentAtLoad) fLaunch.resend(); pushAuto(true); sendSectionMix(true); }
     hearLoaded();
     if (size_t p = res.find("\"rate\":"); ok && p != std::string::npos) dev::setSoundRate(std::atof(res.c_str() + p + 7));
-    fStatus->setText(ok ? fEngine->name() + (fEngine->hasSound() ? ": ready" : "") : "Sound: " + utf8::cut(res, 120));
+    fStatus->setText(ok ? fEngine->hasSound() ? std::string(HintLine::kSoundOn) : fEngine->name() : "Sound: " + utf8::cut(res, 120));
     if (!ok && window()) window()->notify("421Thalamus could not load the song: " + utf8::cut(res, 200), kMustSee);
     if (fReloadAgain) { fReloadAgain = false; reloadEngine(); }
   });
