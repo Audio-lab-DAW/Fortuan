@@ -1,6 +1,8 @@
 // Fortuan Native (task RST-B): see song_grid.h.
 #include "arrange/song_grid.h"
 
+#include "core/ui/sharp.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -56,7 +58,7 @@ void paintSongGrid(SkCanvas* c, const song::SigMap* G, double x0, double ppb, do
   auto barLine = [&](int i, float plain) {
     const int n = level(i);
     const double b = barStart(i);
-    if (b >= b0 - 1 / ppb) rect(b, snap(b), 1 / dpr, n ? phrase * gridFade(n * bar) : plain);
+    if (b >= b0 - 1 / ppb) rect(b, snap(b), hairline() / dpr, n ? phrase * gridFade(n * bar) : plain);
   };
   int step = 1;  // bars between drawn bar lines
   if (f1 <= 0.01f) while (step < 16384 && gridFade(step * bar) <= 0.01f) step *= 4;
@@ -70,7 +72,7 @@ void paintSongGrid(SkCanvas* c, const song::SigMap* G, double x0, double ppb, do
       if (b > b1) break;
       const bool whole = std::fabs(b - std::round(b)) < 1e-6, half = std::fabs(b * 2 - std::round(b * 2)) < 1e-6;
       const bool sixteenth = std::fabs(b * 4 - std::round(b * 4)) < 1e-6, third = std::fabs(b * 8 - std::round(b * 8)) < 1e-6;
-      rect(b, snap(b), 1 / dpr, whole ? beat * f1 : half ? six * 1.3f * f2 : sixteenth ? six * f3 : six * (third ? 0.8f * f4 : 0.65f * f5));
+      rect(b, snap(b), hairline() / dpr, whole ? beat * f1 : half ? six * 1.3f * f2 : sixteenth ? six * f3 : six * (third ? 0.8f * f4 : 0.65f * f5));
     }
   }
 }
