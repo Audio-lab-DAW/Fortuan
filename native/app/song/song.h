@@ -1120,6 +1120,7 @@ class Song {
   int ownPictures() const;     // how many channels have their own
   void clearPictures();        // every channel follows the Mixer again
   void setFxOn(int track, int slot, bool on);
+  void setInstOn(int track, bool on);
   void addFx(int track, const std::string& type, const std::vector<std::pair<std::string, double>>& defaults, int at = -1);
   void addFx(int track, const fm::Value& fx, int at = -1);  // a whole effect as dev::newFx makes it: its choices, curve and steps too
   void removeFx(int track, int slot);

@@ -165,6 +165,7 @@ void AppCore::wirePlugs(bool atStart) {
   fPlug->watch(this, [this] { fDevices->browser()->scanMoved(); });
   song::Song::plugPlace = [this](const std::string& path, const std::string& uid, const std::string& name) { return fPlug->place(path, uid, name); };
   fPlug->onTrouble = [this](const std::string& key, const std::string& k, const std::string& why) {
+    if (k == "crash") fPlugDown.insert(key); else fPlugDown.erase(key);
     std::string name = "A plug-in", vendor, type;
     bool inst = false;
     if (fFaces && fFaces->onName) fFaces->onName(key, name, vendor, inst, type);
@@ -235,6 +236,7 @@ void AppCore::wirePlugs(bool atStart) {
   fPlug->keepZoom = [this](const std::string& key, double z) {
     if (song::Song* s = fArr->song(); s && s->knowsPlug(key)) s->setPlugZoom(key, z);
   };
+  wirePlugLoads();
   fPlug->onOf = [this](const std::string& key) { return fArr->song() ? fArr->song()->plugOn(key) : -1; };
   fPlug->setOn = [this](const std::string& key, bool on) { if (song::Song* s = fArr->song()) s->setPlugOn(key, on); };
   prefs.define("plugwin.looks", frame::Json(std::string()));  // {"Kick 3":{"z":1.5,"drag":"zoom"}}

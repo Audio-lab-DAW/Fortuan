@@ -240,8 +240,9 @@ Load load();
 // devices (by the song's effect id) and in the rest (gain, pan, sends, sums), as running totals over `frames` frames. `gen`
 // changes with a new graph, whose totals start at 0. frozen = it plays the engine's own background recording. false = no
 // song, or the engine is busy with a command: ask again later (it never waits). Any thread; not for the audio thread.
-struct TrackCost { std::string id; bool inst = false, frozen = false; uint64_t instNs = 0, restNs = 0, frames = 0; std::vector<std::pair<std::string, uint64_t>> devs; };
-struct TrackCosts { uint64_t gen = 0; double rate = 0; std::vector<TrackCost> tracks; };
+// instTopNs, devTopNs: the longest single quantum (`quantum` frames) since the last call, which sets them back: one caller.
+struct TrackCost { std::string id; bool inst = false, frozen = false; uint64_t instNs = 0, restNs = 0, frames = 0; std::vector<std::pair<std::string, uint64_t>> devs; uint64_t instTopNs = 0; std::vector<uint64_t> devTopNs; };
+struct TrackCosts { uint64_t gen = 0; double rate = 0; int quantum = 0; std::vector<TrackCost> tracks; };
 bool trackCosts(TrackCosts& out);
 
 }  // namespace thal

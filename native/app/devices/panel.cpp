@@ -1672,9 +1672,9 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
 // them. devices_test finds the ones that need it ("cover no control in any tab").
 static float cornerRoom(const DeviceDef& d, int tab) {
   static const struct { const char* type; bool inst; int tab; float room; } k[] = {
-      {"crush", false, 0, 34}, {"pshift", false, 0, 56}, {"prism", false, 0, 18}, {"tala", false, 0, 22}, {"sdly", false, 0, 44},
-      {"pcorr", false, 0, 18}, {"bball", true, 1, 16},
-      {"acen", true, 7, 50}, {"meldo", true, 1, 12}, {"meldo", true, 2, 12}};
+      {"crush", false, 0, 86}, {"pshift", false, 0, 90}, {"prism", false, 0, 70}, {"tala", false, 0, 70}, {"sdly", false, 0, 94},
+      {"pcorr", false, 0, 18}, {"spec", false, 0, 38}, {"ftrack", false, 0, 57}, {"bball", true, 1, 59},
+      {"acen", true, 7, 108}, {"meldo", true, 1, 62}, {"meldo", true, 2, 62}};
   for (auto& q : k) if (d.type == q.type && d.inst == q.inst && tab == q.tab) return q.room;
   return 0;
 }
@@ -2147,7 +2147,7 @@ void DevicePanel::build() {
         } else {
           cr = dialsCol->add<View>();
           cr->row().wrap().gap(4);
-          if (fD.type == "eq") { dialsCol->alignItems(0); cr->width(215); }  // two short rows
+          if (fD.type == "eq") { dialsCol->alignItems(0); cr->width(fBig ? 215 : 264); }  // two short rows, clear of the corner's numbers
         }
         for (auto& k : s.choices) {
           const ChoiceDef* ch = fD.choice(k);
@@ -2216,6 +2216,16 @@ void DevicePanel::build() {
     if (!fBig && fHost && fHost->floatDevice && fS.pad < 0) {
       auto* w = b->parent()->add<Button>("Window", [this] { fHost->floatDevice(fS.id); });
       w->tip = "Open this EQ in its own large window. It stays while you work on other tracks";
+      // always two rows, however long the Analyser's text is: the switches of the graph, then the phase with the two windows
+      View* row = b->parent();
+      View* br = row->add<View>();
+      br->height(0);
+      YGNodeStyleSetWidthPercent(br->node(), 100);
+      View* lin = nullptr;
+      for (auto& [k, v] : fChoices) if (k == "lin") lin = v;
+      std::vector<View*> order;
+      for (const auto& k : row->children()) if (k.get() != br) { if (k.get() == lin) order.push_back(br); order.push_back(k.get()); }
+      if (lin) row->orderChildren(order); else br->setHidden(true);
     }
   }
   selectTab(0);
@@ -3277,7 +3287,12 @@ void DevicePanel::buildCorner(View* to) {
     v->onMenu = [this](SkPoint) { openCorner(); };
   }
   fCorner->onMatch = [this] { matchLevel(); };
+  LoadMeter* m = fCorner->load();
+  if (!fHost || !fHost->openLoad || fHost->placed || fS.pad >= 0) { m->setHidden(true); return; }  // the engine times whole devices of a track
+  m->onOpen = [this, m] { if (fHost && fHost->openLoad) fHost->openLoad(fS.id, m->winRect()); };
 }
+
+void DevicePanel::setLoad(const ui::DeviceLoad& l) { if (fCorner) fCorner->load()->set(l); }
 
 CornerValue* DevicePanel::gain() const { return fCorner ? fCorner->gain() : nullptr; }
 

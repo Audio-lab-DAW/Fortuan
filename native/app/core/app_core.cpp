@@ -415,6 +415,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     fArr->edited(false);
   };
   wireStrip();
+  wireLoads();
   fDevices->trackNow = [this](int t, double v, double p) {
     const song::Song* s = fArr->song();
     return s && t >= 0 && t < (int)s->tracks.size() ? std::pair{fArr->volNow(s->tracks[t]), fArr->panNow(s->tracks[t])} : std::pair{v, p};
@@ -1494,6 +1495,7 @@ void AppCore::feedDock() {
   feedMeasures();
   feedReports();
   feedLevels();
+  feedLoads();
   feedNotes();
   if (fArr->song()) fDevices->followSong(fArr->beatNow(), fArr->song()->tempo.bpmAt(fArr->beatNow()));
   if ((fDevices->shows() || fDevices->floats()) && fArr->song()) fDevices->updateLooks(fArr->beatNow());  // automated and modulated dials

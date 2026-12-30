@@ -267,8 +267,12 @@ class Engine {
     double pct = 0, inst = 0, rest = 0;
     bool frozen = false;  // plays the engine's own background recording
     std::vector<std::pair<std::string, double>> fx;
+    double instTop = 0;          // the longest it took for one step of `step` ms since the last call, in ms
+    std::vector<double> fxTop;   // the same of each effect, in the order of fx
+    double step = 0;
   };
   virtual bool trackLoads(std::map<std::string, TrackLoad>& out) { (void)out; return false; }
+  virtual double blockMs() { return 0; }      // the same as a time: how long the engine has for one of them
   virtual int blockFrames() { return 0; }     // samples the sound card takes at once (0 = it has not played yet)
   virtual long long dropouts() { return 0; }  // buffers the engine was late for since the output opened
   // stage 7b: a job line (the engine's 'ajob' command, e.g. a warp render); runs on the engine's job threads, this call

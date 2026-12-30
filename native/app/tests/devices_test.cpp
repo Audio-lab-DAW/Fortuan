@@ -947,6 +947,8 @@ static void cornersClear() {
       root->padding(10).alignItems(0);
       DeviceHost dev;
       dev.modeItems = [](const std::string&) { return std::vector<ui::MenuItem>{{"One", [] {}}}; };
+      dev.openLoad = [](const std::string&, SkRect) {};
+      dev.floatDevice = [](const std::string&) {};
       auto* p = root->add<DevicePanel>(d, DeviceState::fresh(d, "d1"), &dev);
       win.setRoot(std::move(root));
       double at = 0;

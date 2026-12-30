@@ -1904,7 +1904,10 @@ bool ArrangeScreen::tick(double now) {
     if (changed) { ++stats.meterUpdates; fHeaders->peaksIn(); }
     fHeaders->soundsStep(now, pl);
     // the load line under a track's picture (Settings > Look > Tracks): the Mixer's reading, twice a second, only while the song plays
-    if (TrackLook::load && pl && flatLook() && fMixer->impact.step(now)) fHeaders->loadsChanged();
+    if (TrackLook::load && pl && flatLook()) {
+      fMixer->impact.step(now);
+      if (std::exchange(fHeaders->loadSeen, fMixer->impact.serial) != fMixer->impact.serial) fHeaders->loadsChanged();
+    }
     if (fSongOv->isOpen()) fHeaders->metersBehind |= changed;
     else if (changed || fHeaders->metersBehind) fHeaders->metersChanged();
     if (onMeters) onMeters(fBeat, pl, lines && !m.empty() ? &m : nullptr);  // task NGP: clip log, idle listening

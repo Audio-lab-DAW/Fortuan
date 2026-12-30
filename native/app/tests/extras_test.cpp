@@ -3635,7 +3635,7 @@ int main(int argc, char** argv) {
     };
     auto wheel = [&](SkPoint p, float dy) { ScrollEvent s; s.x = p.x(); s.y = p.y(); s.dy = dy; a.app->scroll(s); a.settle(0.6); };
     auto button = [&](const char* l) { ui::View* v = nullptr; std::function<void(ui::View*)> go = [&](ui::View* x) { if (x->hidden() || v) return; if (x->describe() == l) { v = x; return; } for (auto& k : x->children()) go(k.get()); }; go(P()); return v; };
-    auto push = [&](const char* l) { ui::View* v = button(l); if (!v) { std::printf("     no button \"%s\"\n", l); return; } SkRect r = v->winRect(); a.click({r.centerX(), r.centerY()}); a.settle(0.4); };
+    auto push = [&](const char* l) { ui::View* v = button(l); if (!v) { std::printf("     no button \"%s\"\n", l); return; } if (v->winRect().right() > a.app->ui().size().width()) { a.app->devicesDock()->showDevice(P()->state().id); a.settle(0.6); } SkRect r = v->winRect(); a.click({r.centerX(), r.centerY()}); a.settle(0.4); };
 
     check(P()->dial("band.f") && button("48"), "the first band shows its slope");
     a.click(dot(1));

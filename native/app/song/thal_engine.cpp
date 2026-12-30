@@ -608,17 +608,20 @@ class ThalEngine : public Engine {
       const bool same = p.devs.size() == t.devs.size();
       TrackLoad& l = got[t.id];
       l.frozen = t.frozen;
+      l.step = 1000.0 * c.quantum / c.rate;
       const uint64_t frames = t.frames >= p.frames ? t.frames - p.frames : 0;
       if (!frames) continue;
       any = true;
       auto pct = [&](uint64_t a, uint64_t b) { return a > b ? (double)(a - b) / 1e7 / ((double)frames / c.rate) : 0.0; };
       l.inst = t.inst ? pct(t.instNs, p.instNs) : 0;
       l.rest = pct(t.restNs, p.restNs) + (t.inst ? 0 : pct(t.instNs, p.instNs));
+      l.instTop = t.inst ? (double)t.instTopNs / 1e6 : 0;
       l.pct = l.inst + l.rest;
       for (size_t k = 0; k < t.devs.size(); ++k) {
         // (nothing read before: since the graph began; a chain that changed: nothing until the next reading)
         const double v = pct(t.devs[k].second, p.id.empty() ? 0 : same ? p.devs[k].second : t.devs[k].second);
         l.fx.push_back({t.devs[k].first, v});
+        l.fxTop.push_back(k < t.devTopNs.size() ? (double)t.devTopNs[k] / 1e6 : 0);
         l.pct += v;
       }
     }
@@ -629,6 +632,7 @@ class ThalEngine : public Engine {
     return any;
   }
   int blockFrames() override { return thal::position().block; }
+  double blockMs() override { const double r = thal::load().rate; return r > 0 ? 1000.0 * thal::position().block / r : 0; }
   long long dropouts() override { return (long long)thal::load().overloads; }
   void whenReady(std::function<void()> ready) override { std::lock_guard<std::mutex> g(fM); fReady = std::move(ready); }
   void poll() override {

@@ -108,6 +108,7 @@ struct DeviceHost {
   std::function<bool(const std::string& id)> fairHere;       // false: not here (the Master's effects have no fair compare); empty = everywhere
   std::function<void(const std::string& id, std::function<void(bool ok, double db)> done)> match;  // how much louder this effect makes the sound
   std::function<void(DevicePanel& p, SkRect corner)> openCorner;  // the card of the corner's numbers
+  std::function<void(const std::string& id, SkRect from)> openLoad;  // the card of its CPU (load_meter.h)
   std::function<void(const std::string& id)> cornerSync;          // that device changed: the open card follows
   std::function<void(const std::string& id)> difference;     // hear only what this effect changes, or the song again (difference.cpp)
   std::function<void(const std::string& id, ListenKeys::Press k)> ear;  // Match and Dry (listen_keys.h)
@@ -406,6 +407,7 @@ class DevicePanel : public ui::View {
   CornerValue* gain() const;
   void openCorner();                                // the card of their right click
   void setCommon(const std::string& k, double v);   // Gain, Mix, the cuts, Works on: the app's own, so the preset keeps its name
+  void setLoad(const ui::DeviceLoad& l);            // how much of the processor it needs
   void cornerBack();                                // all of them as they were, one undo step
   void matchLevel();
   void matched(bool ok, double db, double was);     // it made the sound db louder with its Gain at `was`

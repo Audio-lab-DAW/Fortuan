@@ -670,6 +670,27 @@ is no Gain fader any more, and no "Push" or input control (left out on purpose).
   when there is a Mix. devices_test (`--corner` alone: 10 s) says which control of which tab is covered.
 - Checks: tests/knobs_test.cpp (`testGainAndMix`), tests/extras_test.cpp, tools/native-lab/nb_device_gain_check.py, nb_vst3_late_add_check.py.
 
+## The CPU of every device (`load_meter.h`, `mixer/device_load.h`, 30 Dec 2026)
+
+Ilja, 29 Dec: "for every VST and for every device ... an indicator how much CPU it takes, with a warning if it's giving problems", near the
+Gain, with more on a right-click "without impacting CPU".
+
+- `LoadMeter` stands left of Mix and Gain in the corner of every device (note devices have no corner, and a device inside another one is not
+  timed by itself: none there). A plug-in's window has the same before its gear, with the last 8 seconds as bars (`EditorFrame::addMeter`,
+  `WinTab::addGearTool`); a narrow window shows the number alone.
+- % of one processor core, the Mixer's number. Grey below 15, yellow from 15, red from 40 (`Impact::heat`). Heavy keeps the number; Spikes,
+  Gaps, Stopped and Off say the word in its place, because there the number looks harmless. Asleep = not worked out just now, Frozen = its
+  track plays a recording.
+- Spikes: in at least 3 of the last 20 readings one step took 30 % of a sound card block and four times this device's usual. Gaps: the sound
+  came too late, told only to the device that took the longest, for ten seconds. Stopped: a plug-in whose own process ended (Linux).
+  On Windows and Mac plug-ins run inside the app: there is no such sign there.
+- `LoadCard` (click or right-click): one sentence, the last 30 seconds, Now, Longest, Gaps, Delay, what the last change of a knob cost, the
+  heaviest devices of the song (click = show it), and what helps: Freeze, Switch Off, Bigger Buffer, Load Again.
+- No measuring of its own: 421Thalamus times each device anyway (`thal::trackCosts`). New is only its longest step, one comparison per device
+  and step. `LoadBook` takes the Mixer's reading (`Impact`, at most twice a second, one reader for all: compare `serial`), and only
+  while a device or a plug-in's window is in sight (`core/load_feed.cpp`). Memory per plug-in cannot be told: they share the app's.
+- Checks: mixer_test `--only impact` (`deviceLoadChecks`), plugins_test, devices_test `--corner`.
+
 ## Merged devices: one device, several modes (`family.h`, 22 Dec 2026)
 Duck (Sidechain, Ducker, Volume Shaper), Shaper (LFO Shaper, Multi Shaper), Filter (Low-pass, Auto, models), Saturate (Drive,
 Saturate), Multiband (OTT, Multiband Dynamics), Echo (Clean, Tape, Echo Tape's machines, Bounce Delay), Reverb (Room, Hall, Plate,
