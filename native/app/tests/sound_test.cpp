@@ -294,7 +294,8 @@ void asioChecks(Rig& r, const std::string& out) {
   check(P.text("audio.output") == "al-null-1", "ASIO: a new driver does not take the output");
   open();
   check(r.named("ASIO is a registered trademark of Steinberg Media Technologies GmbH") != nullptr, "ASIO: the box is on the Sound card page");
-  P.set("audio.output", Json(two));
+  r.shot(out + "/asio-offer.png");
+  check(r.click(r.named("Use ASIO")) && P.text("audio.output") == two && S->ranks(true)[0].uid == two && S->ranks(true)[0].on, "ASIO: Use ASIO takes the card's own driver and ranks it first");
   check(r.until(4, [&] { return r.named("Driver settings") != nullptr; }), "ASIO: in use, its own window is one press away");
   r.shot(out + "/asio.png");
   shut();
