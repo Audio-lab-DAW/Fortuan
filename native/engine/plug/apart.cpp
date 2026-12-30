@@ -209,10 +209,11 @@ public:
         { std::lock_guard<std::mutex> g(l->proc->listM); l->proc->list[l->id] = this; }
         {
             std::lock_guard<std::mutex> b(blockM); std::lock_guard<std::mutex> g(lineM);
-            line.swap(l); take(s); lat = line->sh->latency.load(); gone = false; pending = false; prioSet = -1; nAutos = 0; prepared = true;
+            const int before = lat;
+            line.swap(l); take(s); lat = line->sh->latency.load(); if (lat != before) line->sh->latChanged = 1;   // (a new plan of the delays only when it is needed)
+            gone = false; pending = false; prioSet = -1; nAutos = 0; prepared = true;
         }
         { std::lock_guard<std::mutex> g(valM); valsAt = 0; parAt = -1; }
-        ln()->sh->latChanged = 1;
         return true;   // (the old line ends here, off the audio thread)
     }
     static std::shared_ptr<Line> lineOf(PluginInfo& info, const std::string& maker, std::string& err, Remote* to, BusLayout* bl);

@@ -172,6 +172,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
         n.round = o.round;
         n.volNow = o.volNow; n.panNow = o.panNow; n.panLNow = o.panLNow; n.panRNow = o.panRNow; n.fresh = o.fresh; n.monG = o.monG;   // the faders glide on from where they are
         if (again) { n.vol = o.vol; n.pan = o.pan; n.panL = o.panL; n.panR = o.panR; }
+        if (auto &s = g->nodes[(size_t)p.ni].stand, &was = old->nodes[(size_t)p.oi].stand; s && was) s->take(*was);
         if (heard(p.oi)) stSeams(old, g, p, at, rolling);
         if (n.oL.size() == o.oL.size()) { n.oL = o.oL; n.oR = o.oR; } if (n.preL.size() == o.preL.size()) { n.preL = o.preL; n.preR = o.preR; }   // its last block, for an edit that comes before the next one
         const int devs = p.slot.empty() ? 0 : stDevices(*o.chain, *n.chain, p.slot, p.ni, all, again, ghost, msgs);

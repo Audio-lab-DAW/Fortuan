@@ -283,7 +283,7 @@ int pluginsApart(const char* argv0, const std::string& folder) {
   auto children = [&] { return e->pluginProcesses(); };
   const std::string dir = (std::filesystem::temp_directory_path() / "fn-apart").string();
   std::filesystem::create_directories(dir);
-  std::string key = "k1";
+  std::string key = "k1", vol = "0.8";
   auto inJson = [](std::string p) {  // (a Windows path)
     for (size_t at = 0; (at = p.find('\\', at)) != std::string::npos; at += 2) p.insert(at, 1, '\\');
     return p;
@@ -293,7 +293,7 @@ int pluginsApart(const char* argv0, const std::string& folder) {
     for (int i = 0; i < 64; ++i) notes += std::string(i ? "," : "") + "{\"p\":" + std::to_string(48 + i % 12) + ",\"s\":" + std::to_string(i) + ",\"l\":0.9,\"v\":0.9}";
     fm::Value v;
     std::string er;
-    fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"A\",\"kind\":\"inst\",\"vol\":0.8,\"pan\":0,\"fx\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":{\"path\":\"" + inJson(f->path) + "\",\"uid\":\"" + f->uid + "\",\"name\":\"" + f->name +
+    fm::json::read("{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"A\",\"kind\":\"inst\",\"vol\":" + vol + ",\"pan\":0,\"fx\":[],\"inst\":{\"preset\":\"vst3\",\"vst3\":{\"path\":\"" + inJson(f->path) + "\",\"uid\":\"" + f->uid + "\",\"name\":\"" + f->name +
                        "\",\"key\":\"" + key + "\"}},\"clips\":[{\"id\":\"c\",\"name\":\"C\",\"start\":0,\"len\":64,\"off\":0,\"notes\":[" + notes + "]}]}]}", v, er);
     fn::song::Song s;
     s.openValue(v, "Apart");
@@ -334,11 +334,14 @@ int pluginsApart(const char* argv0, const std::string& folder) {
 
   std::vector<std::string> told;
   h.onTrouble = [&](const std::string& k, const std::string& what, const std::string&) { told.push_back(k + " " + what); };
-  auto load = [&](std::string sc) {
-    // the master is shut: a check on somebody's Mac is not heard (the track's own meter comes before it)
+  auto shut = [&](std::string sc) {  // the master is shut: a check on somebody's Mac is not heard (the track's own meter comes before it)
     const size_t at = sc.rfind("\"master\":"), num = at + 9;
     if (at != std::string::npos) sc.replace(num, sc.find_first_of(",}", num) - num, "0");
     need(at != std::string::npos, "the speakers stay silent");
+    return sc;
+  };
+  auto load = [&](const std::string& scene) {
+    const std::string sc = shut(scene);
     bool ok = false;
     std::string res;
     done = false;
@@ -389,13 +392,37 @@ int pluginsApart(const char* argv0, const std::string& folder) {
   key = "k2";  // another plug-in than the one that stays away
   load(song(dir + "/inside.wav"));
   e->play(0);
-  turn(1.2, nullptr);
+  turn(1.5, nullptr);  // it comes back just after a note began: half a second to the next one
   const float own = top;
   crash();
   turn(3, [&] { return !told.empty(); });
-  float least = 9;
-  for (int i = 0; i < 4 && (told.empty() || told.back() != "k2 back"); ++i) { turn(0.25, nullptr); least = std::min(least, top); }
-  need(own > 0.01f && least > own * 0.3f, "with a recording the track sounds on (" + std::to_string(own) + ", " + std::to_string(least) + ")");
+  // every report from the crash until it is back, not windows of time: loading it can hold this thread longer than one
+  int reports = 0;
+  double held = 0, silent = 0, since = -1;
+  const auto t0 = std::chrono::steady_clock::now();
+  auto last = t0;
+  auto secs = [](auto a, auto b) { return std::chrono::duration<double>(b - a).count(); };
+  for (double back = -1; secs(t0, last) < 6 && (back < 0 || secs(t0, last) - back < 0.6);) {
+    e->poll();
+    const auto now = std::chrono::steady_clock::now();
+    held = std::max(held, secs(last, now));
+    if (e->meters(m)) {
+      ++reports;
+      for (auto& [id, v] : m) if (id == "t1") {
+        const float l = std::max(v.l, v.r);
+        if (l > own * 0.3f) since = -1; else { if (since < 0) since = secs(t0, now); silent = std::max(silent, secs(t0, now) - since); }
+      }
+    }
+    last = now;
+    if (back < 0 && !told.empty() && told.back() == "k2 back") {
+      back = secs(t0, now);
+      vol = "0.7";  // and the song changes just then: the recording goes on
+      e->load(shut(song(dir + "/inside.wav")), dir, [](bool, std::string) {});
+    }
+    e->waitFor([] { return false; }, 0.006);
+  }
+  std::printf("     %d reports, silent for %.3f s at most, this thread held for %.3f s at most\n", reports, silent, held);
+  need(own > 0.01f && reports > 10 && silent < 0.15, "with a recording the track sounds on (" + std::to_string(own) + ")");
   e->stop();
   h.onTrouble = nullptr;
   std::printf("{\"ok\":%s,\"why\":\"%s\"}\n", why.empty() ? "true" : "false", why.c_str());
