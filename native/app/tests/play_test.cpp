@@ -332,7 +332,8 @@ int pluginsApart(const char* argv0, const std::string& folder) {
     turn(30, [&] { return done; });
     need(ok && res.find("not loaded") == std::string::npos, "the song goes into the engine");
   };
-  load(song(""));
+  const std::string opened = song("");
+  load(opened);
   need(children().size() == 1, "one process holds the plug-in");
   std::vector<Param> ps;
   done = false;
@@ -362,7 +363,7 @@ int pluginsApart(const char* argv0, const std::string& folder) {
   turn(0.6, nullptr);
   need(top < 0.001f && e->playing(), "it is silent then, the song still plays");
   need(h.down("k1").state == fn::dev::PlugDown::Off && h.stops(f->path, f->uid) == 2, "it counts as off, and its two stops are remembered");
-  load(song(""));
+  load(opened);  // (the same opening of the song: its number is in the scene)
   need(children().empty() && h.down("k1").state == fn::dev::PlugDown::Off, "a change of the song does not load it again");
   told.clear();
   h.again("k1");
