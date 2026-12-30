@@ -83,7 +83,7 @@ struct SingerImpl final : Singer {
     if (!main) main = cpu;
     gguf_init_params gp{true, &weights};
     gguf_context* g = gguf_init_from_file(path.c_str(), gp);
-    if (!g) { err = "The voice network could not be read."; return false; }
+    if (!g) { err = "Voice network could not be read."; return false; }
     const int64_t key = gguf_find_key(g, "soulx.meanflow");
     fewStep = key >= 0 && gguf_get_val_bool(g, key);
     weightsBuf = ggml_backend_alloc_ctx_tensors(weights, main);
@@ -105,7 +105,7 @@ struct SingerImpl final : Singer {
     }
     if (f) fclose(f);
     gguf_free(g);
-    if (!ok || basis.empty()) { err = "The voice network file is not complete."; return false; }
+    if (!ok || basis.empty()) { err = "Voice network file is not complete."; return false; }
     ggml_backend_t both[2] = {main, cpu};
     sched = ggml_backend_sched_new(both, nullptr, main == cpu ? 1 : 2, 8192, false, true);
     tm.load = now() - t0;
@@ -185,16 +185,26 @@ struct SingerImpl final : Singer {
     return t;
   }
 
+  static int32_t stepOf(float hz) { return hz > 0 ? std::clamp((int32_t)std::nearbyint(60 * std::log2(std::max(hz, 32.7031956625f) / 32.7031956625f) + 1), 1, 360) : 0; }  // 20 cents a step from C1
+
   // Notes and phonemes of voice + song -> what the decoder listens to, one row a frame.
   bool condition(const Score& s, std::vector<float>& out, std::string& err) {
     auto join = [](std::vector<int32_t> a, const std::vector<int32_t>& b, int add) { for (int x : b) a.push_back(x + add); return a; };
     const auto ph = join(voice.phoneme, s.phoneme, 0), pi = join(voice.pitch, s.pitch, 0), ty = join(voice.type, s.type, 0),
                fr = join(voice.frame, s.frame, (int)voice.phoneme.size());
+    // along a drawn pitch the notes say nothing (as SoulX learned it), and the voice sample needs its own pitch too
+    const bool along = !s.f0.empty();
+    const std::vector<int32_t> none(pi.size(), 0);
+    std::vector<int32_t> f0(1, 0);
+    if (along) {
+      f0.clear();
+      for (const Score* o : {(const Score*)&voice, &s})
+        for (size_t i = 0; i < o->frame.size(); ++i) f0.push_back(stepOf(i < o->f0.size() ? o->f0[i] : 0));
+    }
     const std::vector<float> zero(512 * 3, 0.f);
-    const int32_t none = 0;
     return run([&](C c, std::vector<In>& in) {
       const int64_t n = (int64_t)ph.size();
-      T x = ggml_add(c, ggml_add(c, ggml_get_rows(c, W("note_pitch_encoder.weight"), input(c, in, GGML_TYPE_I32, n, 0, pi.data())),
+      T x = ggml_add(c, ggml_add(c, ggml_get_rows(c, W("note_pitch_encoder.weight"), input(c, in, GGML_TYPE_I32, n, 0, along ? none.data() : pi.data())),
                                  ggml_get_rows(c, W("note_type_encoder.weight"), input(c, in, GGML_TYPE_I32, n, 0, ty.data()))),
                      ggml_get_rows(c, W("note_text_encoder.weight"), input(c, in, GGML_TYPE_I32, n, 0, ph.data())));
       T z = input(c, in, GGML_TYPE_F32, 512, 3, zero.data());
@@ -208,7 +218,7 @@ struct SingerImpl final : Singer {
         x = ggml_add(c, x, linear(c, p + "pwconv2", h));
       }
       x = ggml_get_rows(c, x, input(c, in, GGML_TYPE_I32, (int64_t)fr.size(), 0, fr.data()));
-      x = ggml_add(c, x, ggml_get_rows(c, W("f0_encoder.weight"), input(c, in, GGML_TYPE_I32, 1, 0, &none)));
+      x = ggml_add(c, x, ggml_get_rows(c, W("f0_encoder.weight"), input(c, in, GGML_TYPE_I32, (int64_t)f0.size(), 0, f0.data())));
       return mlp(c, "d.cond_mlp", linear(c, "cond_emb", x));
     }, out, err);
   }
@@ -291,12 +301,13 @@ struct SingerImpl final : Singer {
   }
 
   bool setVoice(const std::vector<float>& wav, const Score& what, std::string& err) override {
-    if (wav.size() < kFft) { err = "The voice sample is too short."; return false; }
+    if (wav.size() < kFft) { err = "Voice sample is too short."; return false; }
     voiceMel = melOf(wav);
     voice = what;
     const size_t F = std::min(voiceMel.size() / kMels, voice.frame.size());
     voiceMel.resize(F * kMels);
     voice.frame.resize(F);
+    if (!voice.f0.empty()) voice.f0.resize(F);
     return true;
   }
   bool sing(const Score& notes, const Options& o, std::vector<float>& wav, std::string& err, const std::function<bool()>& keepGoing) override {

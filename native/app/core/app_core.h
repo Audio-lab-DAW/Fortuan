@@ -40,6 +40,8 @@ namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
 namespace rest { class AutoFreeze; class Standby; }
+namespace singer { class Keeper;
+class Network; }
 namespace video { class Scorer; }
 namespace plug { class PicKeeper; class PresetKeeper; }
 namespace picker { class System; }
@@ -134,6 +136,10 @@ class AppCore {
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
   rest::AutoFreeze* autoFreeze() { return fFreeze; }
+  singer::Keeper* singer() { return fSinger; }  // Vocal's real voice
+  void wireSinger();  // core/app_sing.cpp
+  void wireSinger(std::unique_ptr<singer::Network> net);  // a test gives its own network
+  void dropSinger();
   rest::Standby* standby() { return fStandby; }
   SoundPage* sound() { return fSound.get(); }  // Settings > Audio
   RoomFix& room() { return *fRoom; }           // room correction
@@ -526,6 +532,7 @@ class AppCore {
   FrameStats fStats;
   std::vector<std::string> fFiles;
   rest::Standby* fStandby = nullptr;    // Settings > Plug-ins: keep a recording of plug-in tracks
+  singer::Keeper* fSinger = nullptr;    // Vocal's real voice, line by line (a view of the window)
   rest::AutoFreeze* fFreeze = nullptr;  // Settings > Performance: freeze heavy tracks in the background (a view of the window)
   std::unique_ptr<SoundCards> fCards;  // several sound cards (core/sound_cards.cpp)
   std::unique_ptr<RoomFix> fRoom;     // room correction (core/room_fix.cpp)

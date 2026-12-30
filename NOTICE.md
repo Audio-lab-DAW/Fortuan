@@ -13,7 +13,9 @@ Parts of this repository and libraries it uses keep their own licences, all comp
 | LLVM libc maths | `native/third_party/llvm-libc/` | Apache-2.0 with LLVM exception ([LICENSE.TXT](native/third_party/llvm-libc/LICENSE.TXT)) |
 | fdlibm (Sun) | `native/third_party/fdlibm/` | Sun permissive notice ([LICENSE](native/third_party/fdlibm/LICENSE)) |
 | miniz 3.0.2 (deflate for `.421` files in the native app) | `native/third_party/miniz/` | MIT ([LICENSE](native/third_party/miniz/LICENSE)) |
-| SoulX-Singer (Soul-AILab), the network's layout rewritten in C++; its weights are not in the repository. ggml (MIT) is fetched when the lab program is built. Not in the app yet | `tools/soulx-lab/` | Apache-2.0 |
+| SoulX-Singer (Soul-AILab), the network's layout rewritten in C++; its weights are not in the repository: the app offers them as a download with a pinned SHA-256 | `native/app/singer/` (the program `fortuan-singer` beside the app), `tools/soulx-lab/` | Apache-2.0 |
+| ggml (the ggml authors), which runs that network | in `fortuan-singer`, fetched at build time (pinned commit) | MIT |
+| VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), the short voice samples the singers take their voices from | `native/app/singer/voices/`, part of `fortuan-singer` | CC BY 4.0 |
 | VocalSet, singer f3 (Wilkins, Seetharaman, Wahl, Pardo), a voice sample for the timing test | `tools/soulx-lab/case-f3.gguf` | CC BY 4.0 |
 | ONNX Runtime 1.22.0 C API header (Microsoft); the runtime library itself is downloaded on first use with a pinned SHA-256 | `native/third_party/onnxruntime/` (stem split, Cortex in the native app) | MIT ([LICENSE](native/third_party/onnxruntime/LICENSE)) |
 | CMU Pronouncing Dictionary (Carnegie Mellon University): how English words sound, packed | `native/singing/words.bin` (made by `tools/singing/make_words.py`) | BSD-2-Clause style ([LICENSE](native/singing/LICENSE-cmudict)) |

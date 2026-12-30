@@ -1148,7 +1148,9 @@ void FileServices::runExport(Exporter* ex, ui::View* panel, const ExportSettings
   std::string err;
   if (!ex->start(es, out, fArr->cursor(), err)) { p->status()->setText("Could not start: " + err); return; }
   rememberExport(out, only);
-  ex->onDone = [this, ex] { fWin.notify(ex->summary(), ex->ok() ? 1 : 3); };
+  ex->onDone = [this, ex, note = exportNote ? exportNote() : std::string()] {
+    fWin.notify(ex->summary() + (ex->ok() && !note.empty() ? ". " + note : ""), !ex->ok() ? 3 : note.empty() ? 1 : 2);
+  };
   p->running();
 }
 
@@ -1202,7 +1204,9 @@ void FileServices::quickExport(bool stems) {
     if (fArr->playing()) fArr->stop();
     fExp = std::make_unique<Exporter>(*fArr->song(), fArr->engine(), work);
     Exporter* ex = fExp.get();
-    ex->onDone = [this, ex] { fWin.notify(ex->summary(), ex->ok() ? 1 : 3); };
+    ex->onDone = [this, ex, note = exportNote ? exportNote() : std::string()] {
+    fWin.notify(ex->summary() + (ex->ok() && !note.empty() ? ". " + note : ""), !ex->ok() ? 3 : note.empty() ? 1 : 2);
+  };
     std::string err;
     if (!ex->start(es, out, fArr->cursor(), err)) { fWin.notify("Could not start export: " + err, 3); return; }
     rememberExport(out, false);

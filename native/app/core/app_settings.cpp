@@ -46,6 +46,7 @@
 #include "rest/standby.h"
 #include "rest/rest.h"
 #include "sha256.h"
+#include "singer/keeper.h"
 
 namespace fn {
 namespace fs = std::filesystem;
@@ -671,7 +672,7 @@ void AppCore::wireSettings() {
     if (song::Song* s = fArr->song(); s && all) { s->readStandby(); fArr->sendAgain(); }
   };
   apart();
-  fArr->onSettle = [this] { fFreeze->look(); fStandby->look(); energyCopy(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
+  fArr->onSettle = [this] { fFreeze->look(); fStandby->look(); if (fSinger) fSinger->look(); energyCopy(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
   openAudioDevice(false);
   sendListen();
   applyRates();

@@ -14,6 +14,7 @@ constexpr int kRate = 24000, kHop = 480, kMels = 128;
 struct Score {
   std::vector<int32_t> phoneme, pitch, type;  // same length; pitch is a MIDI note, 0 = rest
   std::vector<int32_t> frame;                 // index into the rows above, one per frame
+  std::vector<float> f0;                      // a pitch to follow, Hz, one per frame, 0 = no pitch. Empty: the notes, sung the network's own way
 };
 
 struct Options {

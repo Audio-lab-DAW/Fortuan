@@ -77,7 +77,7 @@ struct DeviceHost {
   std::function<std::vector<std::pair<std::string, std::string>>()> models;
   std::function<void(const DeviceState&, const std::string& key, const std::string& id)> useModel;
   // the Sampler's Zones window; the editor of the song's own wavetables, and their names (number, name)
-  std::function<void()> zones, tablesEditor;
+  std::function<void()> zones, tablesEditor, vocal;
   std::function<void(const std::string& id)> rackWindow;  // the Rack window of this Rack
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;
   // Ballistic's casts (cast.h): the song's, the newest last (number, name); what the list asks for oscillator osc:

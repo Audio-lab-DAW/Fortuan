@@ -122,7 +122,7 @@ add_library(fn_core STATIC
   song/track_ops.cpp song/split_pan.cpp arrange/split_pan.cpp arrange/master_map.cpp arrange/map_peek.cpp arrange/map_docks.cpp arrange/song_overview.cpp arrange/hdr_layout.cpp arrange/hdr_window.cpp
   mixer/fader_looks.cpp mixer/levels.cpp mixer/impact.cpp mixer/console.cpp mixer/cables.cpp mixer/mixer_look.cpp mixer/mixer_menu.cpp
   arrange/song_grid.cpp arrange/measure.cpp
-  core/ui/pic_colors.cpp mixer/pic_view.cpp mixer/pic_menu.cpp mixer/compare.cpp mixer/open_strip.cpp mixer/focus.cpp mixer/pan_screen.cpp mixer/row.cpp
+  core/ui/pic_colors.cpp mixer/pic_view.cpp mixer/pic_menu.cpp mixer/compare.cpp mixer/open_strip.cpp mixer/vocal_quick.cpp mixer/focus.cpp mixer/pan_screen.cpp mixer/row.cpp
   mixer/stage.cpp mixer/stage_panel.cpp mixer/stage_song.cpp
   arrange/analyser.cpp arrange/tempo_orbit.cpp
   arrange/throw.cpp
@@ -155,7 +155,7 @@ add_library(fn_core STATIC
   song/vector_map.cpp devices/vector_map.cpp
   song/sigil.cpp song/weather.cpp song/web.cpp song/morph.cpp song/mod_dials.cpp devices/sigil.cpp devices/weather.cpp devices/web.cpp devices/morph.cpp devices/mods_move.cpp song/tide_mod.cpp devices/tide_mod.cpp devices/mods_tide.cpp
   devices/pic_controls.cpp
-  devices/wave_table.cpp devices/cast.cpp devices/cast_sounds.cpp devices/train_box.cpp core/app_train.cpp
+  devices/wave_table.cpp devices/cast.cpp devices/cast_sounds.cpp devices/train_box.cpp core/app_train.cpp core/app_sing.cpp
   devices/heard.cpp
   plugins/plugins.cpp
   plugins/settings_page.cpp
@@ -171,7 +171,7 @@ add_library(fn_core STATIC
   pianoroll/note_moves.cpp pianoroll/moves_window.cpp pianoroll/moves_canvas.cpp
   pianoroll/several_clips.cpp pianoroll/quiet_tools.cpp pianoroll/note_snap.cpp pianoroll/wave_ghost.cpp pianoroll/canvas_look.cpp pianoroll/note_calm.cpp pianoroll/canvas_glide.cpp pianoroll/glide.cpp pianoroll/drum_rows.cpp pianoroll/canvas_drums.cpp pianoroll/canvas_lane.cpp pianoroll/feel.cpp pianoroll/feel_windows.cpp pianoroll/note_bars.cpp pianoroll/note_boxes.cpp pianoroll/select_box.cpp pianoroll/pick_notes.cpp pianoroll/sing.cpp pianoroll/sing_window.cpp pianoroll/chord_lane.cpp pianoroll/chord_window.cpp keyboard/key_piano.cpp keyboard/genie.cpp keyboard/glissando.cpp keyboard/mini_push.cpp
   ai/net.cpp ai/audio.cpp ai/onnx.cpp ai/models.cpp ai/child.cpp ai/train.cpp ai/stems.cpp ai/voice.cpp ai/listen.cpp ai/mix.cpp ai/assistant.cpp ai/generate.cpp
-  ai/gen_maker.cpp ai/generate_window.cpp
+  ai/gen_maker.cpp ai/generate_window.cpp vocal/window.cpp vocal/parts.cpp vocal/roll.cpp vocal/flow.cpp
   ai/skills.cpp ai/screens.cpp ai/ai.cpp
   ai/rx.cpp ai/song_edit.cpp ai/studio.cpp ai/measure.cpp ai/ear.cpp ai/moves.cpp ai/skills_listen.cpp ai/skills_checks.cpp ai/skills_fixit.cpp ai/skills_mix.cpp ai/skills_arrange.cpp ai/skills_write.cpp
   "${CMAKE_BINARY_DIR}/fn_resources.cpp")
@@ -395,6 +395,7 @@ target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp 
 target_sources(fn_core PRIVATE arrange/track_look.cpp)  # the tracks in full colour
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE song/vocals.cpp ../singing/words.cpp)  # words that are sung or rapped
+target_sources(fn_core PRIVATE singer/singer_files.cpp singer/download_window.cpp singer/soulx_score.cpp singer/lines.cpp singer/pitch.cpp singer/shape.cpp singer/sung_file.cpp singer/keeper.cpp singer/network_soulx.cpp)  # singing networks: download and its window
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE rest/link_sync.cpp)  # Ableton Link
 target_sources(fn_core PRIVATE song/section_mix.cpp song/limiter_sections.cpp song/limiter_measure.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
@@ -776,6 +777,25 @@ if(NOT EMSCRIPTEN)
   endif()
   add_executable(fortuan_native_vocals_test tests/vocals_test.cpp)  # words that are sung or rapped
   target_link_libraries(fortuan_native_vocals_test PRIVATE fn_core)
+  add_executable(fortuan_native_vocal_window_test tests/vocal_window_test.cpp)  # the Vocal window, used by hand
+  target_link_libraries(fortuan_native_vocal_window_test PRIVATE fn_core)
+  add_executable(fortuan_native_singer_test tests/singer_test.cpp singer/graft.cpp)  # Vocal's real voice, line by line (a stand-in network)
+  target_compile_definitions(fortuan_native_singer_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  if(FN_ENGINE)  # --real: the lines in a real song, by hand
+    target_link_libraries(fortuan_native_singer_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_singer_test PRIVATE fn_core)
+  endif()
+  add_executable(fortuan_native_singer_dl_test tests/singer_dl_test.cpp)  # singing networks: download and its window
+  target_link_libraries(fortuan_native_singer_dl_test PRIVATE fn_core)
+  if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)  # Linux: the real libcurl layer in place of the headless one, so its stop is checked too
+    find_package(CURL QUIET)
+    if(CURL_FOUND)
+      target_sources(fortuan_native_singer_dl_test PRIVATE platform/linux/net_linux.cpp)
+      target_include_directories(fortuan_native_singer_dl_test PRIVATE ${CURL_INCLUDE_DIRS})
+      target_compile_definitions(fortuan_native_singer_dl_test PRIVATE FN_TEST_CURL=1)
+    endif()
+  endif()
   add_executable(fortuan_native_ngp7_test tests/ngp7_test.cpp)  # task NGP7: the last parity commands (rest/)
   target_compile_definitions(fortuan_native_ngp7_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   target_link_libraries(fortuan_native_ngp7_test PRIVATE fn_core)
@@ -964,6 +984,9 @@ if(NOT EMSCRIPTEN)
   add_test(NAME keysets COMMAND fortuan_native_keysets_test --out ${CMAKE_BINARY_DIR}/keysets-out)
   add_test(NAME mix COMMAND fortuan_native_mix_test --out ${CMAKE_BINARY_DIR}/mix-out)
   add_test(NAME vocals COMMAND fortuan_native_vocals_test --out ${CMAKE_BINARY_DIR}/vocals-out)
+  add_test(NAME vocal_window COMMAND fortuan_native_vocal_window_test --out ${CMAKE_BINARY_DIR}/vocal-window-out)
+  add_test(NAME singer COMMAND fortuan_native_singer_test --out ${CMAKE_BINARY_DIR}/singer-out)
+  add_test(NAME singer_dl COMMAND fortuan_native_singer_dl_test --out ${CMAKE_BINARY_DIR}/singer-dl-out)
   add_test(NAME ngp7 COMMAND fortuan_native_ngp7_test --out ${CMAKE_BINARY_DIR}/ngp7-out)
   if(FN_ENGINE)
     add_test(NAME ngp8 COMMAND fortuan_native_ngp8_test --out ${CMAKE_BINARY_DIR}/ngp8-out --engine)
@@ -1105,4 +1128,18 @@ if(TARGET fortuan_native AND NOT EMSCRIPTEN)
   add_custom_command(TARGET fortuan_native POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "${_b1dir}"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_b1} "${_b1dir}/")
+endif()
+
+# Vocal's real singers: the program that runs the network, beside the app (singer/CMakeLists.txt)
+option(FN_SINGER "Build fortuan-singer, which runs the singing networks" ON)
+if(FN_SINGER AND NOT EMSCRIPTEN)
+  if(APPLE)
+    enable_language(OBJC)  # ggml's part for Apple's graphics chips; a language has to be on above the folder that uses it
+  endif()
+  add_subdirectory(singer)
+  if(TARGET fortuan_native)
+    add_dependencies(fortuan_native fortuan_singer)
+    add_custom_command(TARGET fortuan_native POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:fortuan_singer>" "$<TARGET_FILE_DIR:fortuan_native>/")
+  endif()
 endif()

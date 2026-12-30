@@ -2660,6 +2660,8 @@ void DevicePanel::act(const ChoiceDef& ch) {
     sync();
     fPic->invalidate();
     emit("c:swap");
+  } else if (what == "@vocal") {  // the Vocal window
+    if (fHost && fHost->vocal) fHost->vocal();
   } else if (what == "@zones") {
     if (fHost && fHost->zones) fHost->zones();
   } else if (what == "@tables") {

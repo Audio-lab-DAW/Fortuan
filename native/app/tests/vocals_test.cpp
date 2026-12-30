@@ -10,8 +10,11 @@
 #include <string>
 
 #include "json.h"
+#include "mixer/stage_song.h"
 #include "scene.h"
+#include "song/knobs.h"
 #include "song/vocals.h"
+#include "vocals.h"
 
 namespace fs = std::filesystem;
 using namespace fn::song;
@@ -168,11 +171,103 @@ int main(int argc, char** argv) {
   check(crew.size() == 6 && crew[0].kind == "lead" && crew[1].x == -.8, "a pop chorus and where they stand");
   step(s, "One singer's level", [&] { auto c = crew; c[1].vol = 60; return vocals::setCrew(s, 0, c, "Level"); });
   check(vocals::crew(s.value().get("tracks").at(0))[1].vol == 60 && vocals::crew(s.value().get("tracks").at(0))[2].vol == 100, "a level of its own for each singer");
-  check(vocals::algorithm(s.value().get("tracks").at(0)) == "both", "both networks are the first choice");
+  check(vocals::algorithm(s.value().get("tracks").at(0)) == "soulx", "a real singer is the first choice");
   step(s, "Algorithm", [&] { return vocals::setAlgorithm(s, 0, "sketch"); });
   check(vocals::algorithm(s.value().get("tracks").at(0)) == "sketch" && !vocals::setAlgorithm(s, 0, "none"), "the choice is kept, only a known one");
+  {
+    auto track = [&] { return s.value().get("tracks").at(0); };
+    const auto was = vocals::crew(track());
+    check(vocals::robot(track()), "the Robot effect sings");
+    check(vocals::setAlgorithm(s, 0, "soulx") && !vocals::robot(track()), "a real singer does");
+    double x = 9, y = 9;
+    check(vocals::storedSinger(s, track().get("id").str().data(), was[1].id, x, y) && x == was[1].x && y == was[1].y && !vocals::storedSinger(s, "nobody", 1, x, y), "the place the song has for a singer");
+    vocals::setAlgorithm(s, 0, "sketch");
+  }
   for (bool rap : {false, true})
     for (const std::string& n : vocals::crewNames(rap)) check(vocals::crewNamed(rap, n).size() == 1 || n != "Solo", "crew " + n);
+
+  // ---- the quick settings are knobs like any other: found by their ids, with a lane that reaches the engine
+  {
+    bool all = true;
+    for (const char* k : {"vlead", "vdbl", "vhar", "width", "vdist", "vess", "vans", "vtune", "vair"}) {
+      const Knob n = findKnob(s.shown().get("tracks"), std::string("i:v:") + k);
+      all = all && n && n.def && n.text(n.base()).find('%') != std::string::npos;
+      if (!n) check(false, std::string("no knob ") + k);
+    }
+    check(all, "every quick setting is a knob, shown in percent");
+    const Knob d = findKnob(s.shown().get("tracks"), "i:v:vdbl");
+    check(d.value == 100 && std::fabs(d.base() - .5) < 1e-9 && d.real(1) == 200, "Doubles stands at 100 of 200 %");
+    Pt a, b;
+    a.b = 0, a.v = .5, b.b = 16, b.v = .1;
+    step(s, "A lane on Doubles", [&] { return s.setPoints(0, "p:i:v:vdbl", "", {a, b}, false, "Lane"); });
+    const std::string scene = s.autoListJson();
+    const size_t at = scene.find("\"vdbl\"");
+    check(at != std::string::npos, "reaches the engine: " + (at == std::string::npos ? std::string("no") : scene.substr(at > 60 ? at - 60 : 0, 140)));
+    s.undo();
+  }
+
+  // ---- where the singers are heard, and where they show in the Mixer's room
+  {
+    bool same = true, back = true;
+    for (double w : {5.0, 35.0, 70.0, 100.0})
+      for (double d : {0.0, .4, .9})
+        for (double x : {-1.0, -.4, 0.0, .7})
+          for (double y : {0.0, .3, 1.0}) {
+            const fm::vocals::Heard h = fm::vocals::heardAt(x, y, w, d);
+            same = same && std::fabs(y + (1 - y) * d - h.y) < 1e-9 && std::fabs(std::clamp(x * (w / 70), -1.0, 1.0) - h.x) < 1e-9;  // as sung::Part::away and thrt.cpp's pan
+            const fm::vocals::Heard r = fm::vocals::writtenAt(h, {x, y}, w, d);
+            back = back && (std::fabs(x * w / 70) > 1 || std::fabs(r.x - x) < 1e-9) && std::fabs(r.y - y) < 1e-9;
+          }
+    check(same, "a singer is heard where the engine's sum puts it, for every Width and Distance");
+    check(back, "and back again to what the song says");
+    const fm::vocals::Heard k = fm::vocals::writtenAt({.8, .9}, {-.3, .2}, 2, 1);
+    check(k.x == -.3 && k.y == .2, "without Width, or with all the Distance, a drag leaves that side as it was");
+    namespace st = fn::ui::stage;
+    int rooms = 0, tried = 0;
+    const auto* R = al::stage::rooms(rooms);
+    double worst = 0, out_ = 0;
+    for (int r = 0; r < rooms; ++r) {
+      al::stage::Room room;
+      room.make(r, 0, 1, 1);
+      const st::RoomSize z = st::sizeOf(room);
+      for (double cx : {-.45, -.1, 0.0, .3, .47})
+        for (double cy : {-.4, .05, .3, .48})
+          for (double wide : {.2, 1.0})
+            for (double x : {-1.0, -.35, 0.0, .8})
+              for (double y : {0.0, .5, 1.0}) {
+                const st::CrewArea a = st::crewArea(room, {cx * z.w, cy * z.d}, wide);
+                const st::Spot2 p = st::crewSpot(a, x, y);
+                double x1 = x, y1 = y;
+                st::crewFrom(a, p, x1, y1);
+                worst = std::max({worst, std::fabs(x1 - x), std::fabs(y1 - y)});
+                if (st::toWall(room, {cx * z.w, cy * z.d}, 1, 0) > 0 && st::toWall(room, {cx * z.w, cy * z.d}, -1, 0) > 0 && st::toWall(room, {cx * z.w, cy * z.d}, 0, 1) > 0 && st::toWall(room, {cx * z.w, cy * z.d}, 0, -1) > 0)
+                  for (int q = 0; q < 4; ++q) out_ = std::min(out_, st::toWall(room, p, q == 0 ? 1 : q == 1 ? -1 : 0, q == 2 ? 1 : q == 3 ? -1 : 0));
+                ++tried;
+              }
+    }
+    (void)R;
+    check(tried > 500 && worst < 1e-6, "from the room and back a singer stands where it stood, in " + std::to_string(rooms) + " rooms");
+    check(out_ > -1e-6, "none stands in a wall");
+    const st::CrewArea front = st::crewArea(st::roomOf(s), {0, 2}, 1);
+    check(st::crewSpot(front, 1, 0).x > .5 && st::crewSpot(front, -1, 0).x < -.5 && st::crewSpot(front, 0, 1).y > 2.2, "right is right, and the back is further away");
+    // beside a wall and in a corner the area moves instead of getting narrow, and it moves evenly with the channel
+    const st::RoomSize z = st::sizeOf(st::roomOf(s));
+    double least = 1, jump = 0;
+    st::Spot2 last[3];
+    int step_ = 0;
+    for (double t = -1; t <= 1; t += .005, ++step_) {  // along the right wall, from corner to corner
+      const st::Spot2 at{z.w / 2 - .2, t * (z.d / 2 - .2)};
+      const st::CrewArea a = st::crewArea(st::roomOf(s), at, .7);
+      least = std::min(least, a.half / (.55 * std::hypot(at.x, at.y) * .7));
+      const st::Spot2 now_[3] = {st::crewSpot(a, -1, 0), st::crewSpot(a, 0, .5), st::crewSpot(a, 1, 1)};
+      for (int k = 0; k < 3; ++k) {
+        if (step_) jump = std::max(jump, std::hypot(now_[k].x - last[k].x, now_[k].y - last[k].y));
+        last[k] = now_[k];
+      }
+    }
+    check(least > .98, "at a wall the singers keep their width (" + std::to_string(least) + ")");
+    check(jump < .25, "and none jumps while the channel goes along it (" + std::to_string(jump) + " m a step)");
+  }
 
   // ---- the score
   const Value I = instOf(s.sceneLive(48000, out), "thrt");
@@ -204,6 +299,43 @@ int main(int argc, char** argv) {
     const Value N = s.clipValue(id2).get("notes");
     for (size_t i = 0; i < N.size(); ++i) end = std::max(end, N.at(i).get("s").num() + N.at(i).get("l").num());
     check(end <= 16.01, "four lines in four bars");
+  }
+  // ---- the rap grid's three calls: the steps of a flow, an accent by hand, kick and snare under the clip
+  {
+    for (auto idea : {vox::ON_BEAT, vox::OFF_BEAT, vox::TRIPLETS}) {
+      vocals::writeFlow(s, id2, idea, 0);
+      check(vox::tripletGrid(vocals::sungNotes(s.clipValue(id2))) == (idea == vox::TRIPLETS), "flow " + std::to_string((int)idea) + " is counted in " + (idea == vox::TRIPLETS ? "threes" : "fours"));
+    }
+    check(!vox::tripletGrid({}), "no notes: fours");
+    vocals::writeFlow(s, id2, vox::ON_BEAT, 0);
+    for (const bool stressed : {true, false}) {
+      int i = 0;
+      while (i + 1 < (int)s.clipValue(id2).get("notes").size() && vocals::wordAt(s.clipValue(id2), i).accent != stressed) ++i;
+      const std::string was = text(s.clipValue(id2).get("notes"));
+      const Value n = s.clipValue(id2).get("notes").at((size_t)i);
+      step(s, "Accent", [&] { return vocals::setAccent(s, id2, i, !stressed); });
+      const Value m = s.clipValue(id2).get("notes").at((size_t)i);
+      const double up = stressed ? -2 : 2;
+      check(m.get("p").num() == n.get("p").num() + up && (stressed ? m.get("v").num() < n.get("v").num() : m.get("v").num() > n.get("v").num()) && vocals::wordAt(s.clipValue(id2), i).accent != stressed, "an accent is higher and louder, without one lower and softer");
+      check(!vocals::setAccent(s, id2, i, !stressed), "as it is already: nothing to do");
+      vocals::setAccent(s, id2, i, stressed);
+      check(text(s.clipValue(id2).get("notes")) == was, "switched twice gives the note back");
+    }
+    // no kit: a plain backbeat
+    const vocals::Drums plain = vocals::drumMarks(s, id2);
+    check(!plain.real && plain.at.size() == (size_t)s.clipValue(id2).get("len").num() && plain.at[0].b == 0 && !plain.at[0].snare && plain.at[1].b == 1 && plain.at[1].snare, "no kit plays: one and three kick, two and four snare");
+    Song d;
+    d.restore(parse(R"({"bpm":120,"tracks":[
+      {"id":"v","name":"Voice","type":"synth","inst":{"preset":"thrt","type":"thrt"},"clips":[]},
+      {"id":"k","name":"Drums","type":"synth","inst":{"preset":"drums","type":"drums"},"clips":[]}]})"), "start");
+    const std::string v = d.addMidiClip(0, 8, 8), k = d.addMidiClip(1, 4, 8);
+    d.setClipNotes(k, enotes({{0, .2, 36}, {4, .2, 36}, {4, .2, 42}, {5, .2, 38}, {5.75, .2, 36}, {7, .2, 39}}), false);
+    const vocals::Drums m = vocals::drumMarks(d, v);
+    std::string got;
+    for (const vocals::DrumMark& q : m.at) got += (q.snare ? "s" : "k") + std::to_string((int)std::lround(q.b * 4)) + " ";
+    check(m.real && got == "k0 s4 k7 s12 ", "the kit's kick, snare and clap under the clip, in its beats: " + got);
+    d.editTrack(1, "Mute", [](Value& t) { t = fm::objWith(t, fm::key("mute"), Value::boolean(true)); return true; });
+    check(!vocals::drumMarks(d, v).real, "a muted kit is not heard");
   }
   step(s, "Sing", [&] { return vocals::setRap(s, id2, false); });
 

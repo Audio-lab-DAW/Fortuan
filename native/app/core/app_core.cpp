@@ -85,6 +85,7 @@
 #include "touchbar/place.h"
 #include "video/frames.h"
 #include "video/scorer.h"
+#include "vocal/window.h"
 
 namespace fn {
 
@@ -1119,6 +1120,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   B("help.benchmarkStop", "Stop benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   wireTraining();
+  wireSinger();
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
   fSet = std::make_unique<SetList>(*this);  // before the Live commands: some are about it
   cmds::installLiveCommands(*this);     // Live with parts, behind core/parts_live.h
@@ -1135,6 +1137,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   wireClipDock();
   library::install(*this);           // the user's library (core/library.cpp)
   trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
+  vocal::install(*this);             // the Vocal window (vocal/window.cpp)
   fComfort = std::make_unique<Comfort>(*this);
   ui::SettingsMark* mark = fArr->settingsMark();
   mark->front = [this] { return !fInBack && !fComfort->idle(); };
@@ -1681,6 +1684,7 @@ AppCore::~AppCore() {
   frame::settingNotes().erase("project.save");
   fArr->engine().whenReady({});
   song::setCortexFiles({});
+  dropSinger();
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
   song::Song::previews = nullptr;  // it reads this app's settings

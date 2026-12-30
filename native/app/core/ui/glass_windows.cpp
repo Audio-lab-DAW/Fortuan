@@ -27,6 +27,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"pitch", "Pitch Editor", "Pitch Editor", false},
           {"clip", "Audio Clip", "Audio Clip", false},
           {"grid", "Grid", "Grid", false},
+          {"vocal", "Vocal", "Vocal", false},
           {"zones", "Sampler zones", "Sampler zones", false},
           {"wavetable", "Wavetable editor", "Wavetable editor", false},
           {"cast", "Ballistic cast editor", "Edit |Blend two", false},

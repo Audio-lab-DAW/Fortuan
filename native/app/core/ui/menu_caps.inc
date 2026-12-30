@@ -553,6 +553,7 @@
     {"Show whole clip", "Show Whole Clip"},
     {"Sign out of Splice", "Sign Out of Splice"},
     {"Simplify recorded moves", "Simplify Recorded Moves"},
+    {"Sing words", "Sing Words"},
     {"Skip this range when playing", "Skip This Range When Playing"},
     {"Slices of file", "Slices of File"},
     {"Slide on pads", "Slide on Pads"},

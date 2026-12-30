@@ -170,7 +170,7 @@ const Line kLines[] = {
      " || Places > Places: c:fill | One to six: s1 s2 s3 / s4 s5 s6 | Seven to twelve: s7 s8 s9 / s10 s11 s12 | Room: space! + width* whirl | Tune: tune= fine="},
     {"thrt", true,
      "Mouth > Tongue: front! open* / tip nose | Lips: lips* / sqz | Throat: size! / walls keyf | ~Output: gain*"
-     " || Words > Word: c:word c:tsync / c:once / talk! trate | Way: slide*"
+     " || Words > Lyrics: c:lyr | Word: c:word c:tsync / c:once / talk! trate | Way: slide*"
      " || Voice > Folds: press! / voice rasp | Breath: breath* human | Vibrato: vib* / vrate vdel | Choir: sing* spread / width seed="
      " || Play > Envelope: att ^ dec / sus rel | Keys: c:play / glide* scoop= / vsens | Sound: cut sub | Room: space! | Tune: tune= fine="},
     {"canvs", true,
@@ -551,7 +551,7 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
   more.name = "More";
   std::vector<Cell> dials, picks;
   for (auto& p : d.params)
-    if (!seen.count(p.k)) { dials.push_back({p.k, 2, false, 0}); more.params.push_back(p.k); if (bad) bad->push_back(d.type + ": '" + p.k + "' has no place"); }
+    if (!p.apart && !seen.count(p.k)) { dials.push_back({p.k, 2, false, 0}); more.params.push_back(p.k); if (bad) bad->push_back(d.type + ": '" + p.k + "' has no place"); }
   for (auto& c : d.choices) {
     if (c.presets()) continue;  // the instrument's preset list: the presets button at the card's top left is that list
     // Vector FM and Orbit: the catalog lists Carrier and Mod a second time under their tip text as the key, which

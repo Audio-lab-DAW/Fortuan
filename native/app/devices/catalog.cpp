@@ -308,8 +308,8 @@ static void makeTabs(DeviceDef& d, const Json* tabs, const Json* sec) {
   }
   // what no section holds: dials, then sliders, then choices
   std::vector<std::string> rest, restC;
-  for (auto& p : d.params) if (p.dial && !placed.count(p.k)) rest.push_back(p.k);
-  for (auto& p : d.params) if (!p.dial && !placed.count(p.k)) rest.push_back(p.k);
+  for (auto& p : d.params) if (p.dial && !p.apart && !placed.count(p.k)) rest.push_back(p.k);
+  for (auto& p : d.params) if (!p.dial && !p.apart && !placed.count(p.k)) rest.push_back(p.k);
   for (auto& c : d.choices) if (!placed.count("c:" + c.k)) restC.push_back(c.k);
   if (rest.empty() && restC.empty()) return;
   static const char* names[] = {"Main", "More", "Shape", "Detail", "Extra", "Fine", "Deep", "Last"};
@@ -391,6 +391,7 @@ static DeviceDef readDef(const Json& j, bool inst) {
       q.label = x.get("l", q.k);
       q.tip = x.get("t");
       q.dial = x.find("dial") ? x.find("dial")->boolean(true) : true;
+      q.apart = x.find("apart") && x.find("apart")->boolean();
       if (auto* s = x.find("s"); s && s->a.size() >= 5) {
         q.lo = s->a[0].num();
         q.hi = s->a[1].num();

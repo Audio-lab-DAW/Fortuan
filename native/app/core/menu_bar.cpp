@@ -649,6 +649,7 @@ const BarLine kBar[] = {
     item("Sampler Zones and Round Robin…", "smp.zones"),
     item("Plug-ins…", "plugins.list"),
     item("Cortex Models…", "inst.cortex.models"),
+    item("Real Singer for Vocal…", "inst.vocal.singer"),
     item("Tempo Orbit", "view.tempoOrbit"),
     item("OSC Remote Control…", "osc.panel"),
     line(),
