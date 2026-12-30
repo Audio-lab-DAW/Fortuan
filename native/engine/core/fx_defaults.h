@@ -32,7 +32,7 @@ static const FxDefault kFxDefaults[] = {
     {"filter2", "freq", 1200}, {"filter2", "res", 25}, {"filter2", "drive", 0}, {"filter2", "vowel", 0}, {"filter2", "mix", 100}, {"filter2", "out", 0},
     {"fshift", "shift", 0}, {"fshift", "fb", 0}, {"fshift", "mix", 100}, {"fshift", "lfoRate", 0}, {"fshift", "lfoDepth", 0}, {"fshift", "out", 0},
     {"ftms", "depth", 100}, {"ftms", "soft", 2}, {"ftms", "phase", 0}, {"ftms", "res", 0.8},
-    {"ftrack", "m1", 0}, {"ftrack", "m2", 0}, {"ftrack", "m3", 0}, {"ftrack", "m4", 0}, {"ftrack", "out", 0}, {"ftrack", "back", 0}, {"ftrack", "after", 30},
+    {"ftrack", "m1", 0}, {"ftrack", "m2", 0}, {"ftrack", "m3", 0}, {"ftrack", "m4", 0}, {"ftrack", "out", 0}, {"ftrack", "back", 0}, {"ftrack", "after", 30}, {"ftrack", "x1", 200}, {"ftrack", "x2", 2500}, {"ftrack", "sens", 50}, {"ftrack", "len", 80},
     {"ftrot", "deg", 0}, {"ftrot", "hz", 50},
     {"ftsf", "mix", 100}, {"ftsf", "hit", -60},
     {"ftvs", "depth", 100}, {"ftvs", "soft", 1}, {"ftvs", "phase", 0},

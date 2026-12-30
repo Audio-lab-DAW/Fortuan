@@ -1244,7 +1244,12 @@ static void extrasPics(const std::string& out) {
   rack(3, 0, 30);
   rack(3, 40, 30);
   rack(7, 85, 400);
-  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(3 * (W + 10) * 2, 2 * (H + 10) * 2, SkColorSpace::MakeSRGB()));
+  const auto split = [&](const char* how, int n) { rack(n, 0, 30); looks.back().second.s["split"] = how; };
+  split("three", 3);
+  split("hits", 1);
+  split("ms", 0);
+  split("two", 6);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(3 * (W + 10) * 2, (int)((looks.size() + 2) / 3) * (H + 10) * 2, SkColorSpace::MakeSRGB()));
   SkCanvas* c = surf->getCanvas();
   c->clear(0xff1b1c1f);
   c->scale(2, 2);
@@ -2929,6 +2934,35 @@ int main(int argc, char** argv) {
           tr.set(fm::key("fx"), fm::makeArr({fxValue(fm::Value(), u)}));
           const auto back = devicesOfTrack(tr.build());
           check(back.size() == 1 && fm::equal(back[0].nest.at("ch"), u.nest["ch"]), "Rack: the song keeps the chains");
+          // split: the parts above the chains, a word beside each chain, a click on a free part gives it a chain
+          DeviceState w = DeviceState::fresh(ra, "w");
+          ks2.clear();
+          w.s["split"] = "three";
+          check(grabs(ra, w, "split, no chains") == 2, "Rack: three parts have two borders to drag");
+          for (int k = 0; k < 3; ++k) {
+            const double at[3] = {30, 120, 270};
+            ks2.clear();
+            check(rack->tap(ra, w, box, {(float)at[k], 35}, ks2) && ks2 == std::vector<std::string>{"chains"} && w.nest["ch"].size() == (size_t)k + 1, "Rack: a click on a free part adds its chain");
+          }
+          check(w.nest["ch"].at(0).get("to").str() == "1" && w.nest["ch"].at(1).get("to").str() == "2" && w.nest["ch"].at(2).get("to").str() == "3" && w.nest["ch"].at(2).get("n").str() == "Highs", "Rack: each part has a chain with its name");
+          check(!liveText(w, "chains") && paramsEntry("t1", 0, w, "x1").find("\"x1\"") != std::string::npos, "Rack: a new chain builds it anew, a border moves live");
+          ks2.clear();
+          check(rack->tap(ra, w, box, {30, 35}, ks2) && ks2 == std::vector<std::string>{"menu:split"} && ra.choice("split"), "Rack: a click on a part that has a chain opens the ways to split");
+          const std::optional<PicHandle> b1 = has(ra, w, "x1"), b2 = has(ra, w, "x2");
+          DeviceState m = w;
+          if (b1) b1->set(m, {b2 ? b2->x + 40 : 200, b1->y}, {0, 0});
+          check(b1 && b2 && m.v["x1"] * 1.2 < w.v["x2"], "Rack: the lower border stays under the upper one");
+          bool cycled = false;
+          for (float y = 56; y < 110 && !cycled; y += 4) {
+            DeviceState q = w;
+            ks2.clear();
+            cycled = rack->tap(ra, q, box, {140, y}, ks2) && ks2 == std::vector<std::string>{"ch"} && q.nest["ch"].at(0).get("to").str() == "2";
+          }
+          check(cycled, "Rack: a click on a chain's part gives it the next one");
+          for (const char* how : {"two", "ms", "lr", "hits"}) {
+            w.s["split"] = how;
+            check(grabs(ra, w, how) == 7 + (std::string(how) == "two" || std::string(how) == "hits"), std::string("Rack: split by ") + how);
+          }
         }
         // ---- Sing: the picture of a made-up voice, and what the engine gets to stay in key
         const DeviceDef& si = *Catalog::get().fx("sing");

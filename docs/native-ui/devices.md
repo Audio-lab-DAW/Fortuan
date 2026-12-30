@@ -1098,6 +1098,10 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
 - Voice `one` and `note`: every voiced sound goes to that note. Between two grains that stand apart it is silent (`Grains::norm`).
 - Rack `back` and `after`: `BackIn` in `dev_rack.h`. The chains run in pieces of at most 128 frames while it is on; what goes round
   is held at the level that was played, and that level sinks over 3 s. At 0 the Rack takes its old way, sample for sample.
+- Rack `split` (30 Dec 2026, `rack_split.h`): `off two three ms lr hits`, with `x1 x2 sens len`. A chain's `to` is `"1"` to `"3"` or `"all"`;
+  without it the chains take the parts in turn, so take a chain out only after `racks::pinned` (`rack_parts.h`). A part no chain hears
+  passes, a muted chain keeps its part. `split` and the number of chains are part of the Rack's shape (the picture tells `"chains"`, not
+  `"ch"`, when it adds one); `to` and the dials are live. The parts' levels are the Rack's report (`drRead`).
 
 ### Tide and Tide Notes (25 Dec 2026, `fx_pics10.cpp`)
 - One law for all of them: `engine/core/water.h` (`Swell`: waves that are back at their start after every cycle; `Stones`: rings that run to

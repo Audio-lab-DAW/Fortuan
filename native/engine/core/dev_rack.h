@@ -5,7 +5,9 @@
 // Settings (the page's p): ch = [{id, n, g (dB), pan (-1..1), m (mute), s (solo), fx: [{id, type, on, p}]}], out (dB, the rack's
 // output), m1..m4 (macros, 0..100), mm = [{d (device id), k (knob), m (macro 1..4), lo, hi (0..1 of the knob's range),
 // s: [min, max, log] (the knob's range, added by the app from the device catalog)}], back (0..100 %, how much of the chains' sum
-// goes into them again), after (5..500 ms, how much later).
+// goes into them again), after (5..500 ms, how much later), split ("", two, three, ms, lr, hits: rack_split.h), x1, x2 (its
+// crossovers, Hz), sens (0..100), len (ms). With a split a chain hears one part, named by its own "to" ("1".."3", "all"; missing: the
+// chains take the parts in turn), and a part that no chain hears goes past them untouched, so nothing goes missing.
 //
 // Each chain hears the rack's input, runs its devices in series, then its gain (g dB x out dB) and pan; the chains are summed.
 // With a soloed chain only soloed chains play; otherwise every chain that is not muted. A rack with no chains passes its input
@@ -21,6 +23,7 @@
 #include <vector>
 #include "graph.h"
 #include "delay_ring.h"
+#include "rack_split.h"
 #include "dev_midifx.h"
 #include "../../dsp/al_dsp.h"
 #include "../../dsp/al_mix.h"
@@ -72,7 +75,7 @@ inline JValue effective(const JValue& rp, const JValue& dev) {
 
 // The rack's shape: chains and their playing devices, by id and type (on/off counts: an off device is not built)
 inline std::string shape(const JValue& rp) {
-    std::string o;
+    std::string o = std::to_string((int)Split::of(rp["split"].str()));
     const JValue& ch = rp["ch"];
     if (ch.t != JValue::Array) return o;
     for (auto& c : ch.a) {
@@ -149,6 +152,8 @@ struct Rack : Processor {
         float gain = 1, pan = 0; bool on = true;
         float was = -1;                // the level the last block ended at (-1: none yet): a moved level or M / S glides over one block
         std::vector<float> L, R;
+        int part = -1;                 // what it hears of a split sound (-1: all of it)
+        float hears[3] = {1, 1, 1};    // how much of each part it was fed at the end of the last block: another part fades over one block
         DelayRing pad; int want = 0;   // a chain with less look-ahead than the longest one waits for it (the page's ftF33Lat)
     };
     std::vector<Branch> br;
@@ -157,12 +162,15 @@ struct Rack : Processor {
     struct Turn { size_t chain, dev, map; JValue one; };
     std::vector<Turn> turns;
     static int latOf(const Branch& b, size_t upTo = (size_t)-1) { int l = 0; for (size_t k = 0; b.chain && k < b.chain->size() && k < upTo; k++) l += b.chain->slot(k).dev->proc().lookAhead(); return l; }
-    int lookAhead() const override { int l = 0; for (auto& b : br) l = std::max(l, latOf(b)); return l; }
+    Split split;
+    struct Rest { float was[3] = {0, 0, 0}, goal[3] = {0, 0, 0}; DelayRing pad; std::vector<float> L, R; } rest;   // the parts no chain hears
+    int longest() const { int l = 0; for (auto& b : br) l = std::max(l, latOf(b)); return l; }   // of the chains
+    int lookAhead() const override { return br.empty() ? 0 : longest() + split.late; }
     Inner inner(size_t i) override {
-        for (auto& b : br) { if (i < b.chain->size()) return {&b.chain->slot(i), latOf(b, i)}; i -= b.chain->size(); }
+        for (auto& b : br) { if (i < b.chain->size()) return {&b.chain->slot(i), latOf(b, i) + split.late}; i -= b.chain->size(); }
         return {};
     }
-    void pads() { const int l = lookAhead(); for (auto& b : br) b.want = l - latOf(b); }
+    void pads() { const int l = longest(); for (auto& b : br) b.want = l - latOf(b); }
     float outG = 1, outWas = 1;
     BackIn loop;
     std::string sig;
@@ -189,11 +197,18 @@ struct Rack : Processor {
                 b.L.assign(kMaxBlock, 0.f); b.R.assign(kMaxBlock, 0.f);
                 br.push_back(std::move(b));
             }
+        const Split::Mode how = br.empty() ? Split::Whole : Split::of(p.v["split"].str());
+        split.want(p.orNum("x1", 200), p.orNum("x2", 2500), p.nnNum("sens", 50), p.orNum("len", 80));
+        split.make(how, ctx.sampleRate, kMaxBlock);
         loop.make(ctx.sampleRate); levels(); outWas = outG; pads(); findTurns();
-        if (br.size() > 1) {   // room for the look-ahead knobs and linear-phase switches of the devices in it
-            int room = lookAhead() + (int)(ctx.sampleRate * .03);
+        for (auto& b : br) for (int k = 0; k < 3; k++) b.hears[k] = b.part < 0 || b.part == k ? 1.f : 0.f;
+        for (int k = 0; k < 3; k++) rest.was[k] = rest.goal[k];
+        rest.L.assign(how ? kMaxBlock : 0, 0.f); rest.R.assign(how ? kMaxBlock : 0, 0.f);
+        if (br.size() > 1 || how) {   // room for the look-ahead knobs and linear-phase switches of the devices in it
+            int room = longest() + (int)(ctx.sampleRate * .03);
             for (auto& b : br) for (size_t k = 0; k < b.chain->size(); k++) if (b.chain->slot(k).type == "eq") room += 2048;
             for (auto& b : br) { b.pad.make(room); b.pad.start(b.want); }
+            if (how) { rest.pad.make(room); rest.pad.start(longest()); }
         }
     }
     void levels() {
@@ -201,14 +216,19 @@ struct Rack : Processor {
         outG = dbGain(Params::toNumber(p.v["out"]));
         const JValue& ch = p.v["ch"]; if (ch.t != JValue::Array) return;
         bool solo = false; for (auto& c : ch.a) solo |= c.t == JValue::Object && Params::truthy(c["s"]);
+        split.want(p.orNum("x1", 200), p.orNum("x2", 2500), p.nnNum("sens", 50), p.orNum("len", 80));
+        bool heard[3] = {false, false, false};
         for (size_t i = 0; i < br.size() && i < ch.a.size(); i++) {
             const JValue& c = ch.a[i];
+            br[i].part = split.mode ? Split::partOf(c["to"].str(), i, split.n) : -1;
+            for (int k = 0; k < 3; k++) heard[k] |= br[i].part < 0 || br[i].part == k;
             const double g = Params::toNumber(c["g"]);
             br[i].gain = dbGain(std::isfinite(g) ? g : 0);
             double pn = Params::toNumber(c["pan"]); if (!std::isfinite(pn)) pn = 0;
             br[i].pan = (float)(pn < -1 ? -1 : pn > 1 ? 1 : pn);
             br[i].on = c.t == JValue::Object && (solo ? Params::truthy(c["s"]) : !Params::truthy(c["m"]));
         }
+        for (int k = 0; k < 3; k++) rest.goal[k] = split.mode && k < split.n && !heard[k] && !solo ? 1.f : 0.f;   // a muted chain still has its part
     }
     void set(const JValue& np) override {
         Processor::set(np);
@@ -259,7 +279,7 @@ struct Rack : Processor {
         if (!loop.runs) { chainsOf(L, R, oL, oR, n, outG, keyPos, monoIn); outWas = outG; return; }
         // the chains in pieces that are shorter than the way back; the rack's own level comes after them
         const float was = outWas, k = outG; const double f0 = ctx.currentFrame;
-        for (auto& b : br) if (b.was > 0 && !round) b.was = was > 1e-6f ? b.was / was : -1;
+        if (!round) { for (auto& b : br) if (b.was > 0) b.was = was > 1e-6f ? b.was / was : -1; restWas = 1; }
         round = true;
         float iL[kMaxBlock], iR[kMaxBlock];
         for (int i = 0; i < n;) {
@@ -272,19 +292,25 @@ struct Rack : Processor {
         ctx.currentFrame = f0;
         for (int i = 0; i < n; i++) { const float g = was + (k - was) * (float)(i + 1) / (float)n; oL[i] *= g; oR[i] *= g; }
         outWas = k;
-        if (!loop.runs) { round = false; for (auto& b : br) if (b.was > 0) b.was *= k; }
+        if (!loop.runs) { round = false; for (auto& b : br) if (b.was > 0) b.was *= k; restWas = k; }
     }
+    float restWas = -1;   // the level the untouched parts had at the end of the last block
     bool round = false;   // the last block went the way with the loop: a chain's level is kept without the rack's own
     void chainsOf(const float* L, const float* R, float* oL, float* oR, int n, float outG, int keyAt, bool monoIn) {
         for (int i = 0; i < n; i++) { oL[i] = 0; oR[i] = 0; }
         float pL[kMaxBlock], pR[kMaxBlock];
+        if (split.mode) { split.run(L, R, n); measure(n); }
         for (auto& b : br) {
             const float to = b.on ? b.gain * outG : 0.f, from = b.was < 0 ? to : b.was;
             b.was = to;
             if (!b.on && from == 0.f) continue;
             float* bl = b.L.data(); float* bR = b.R.data();
-            for (int i = 0; i < n; i++) { bl[i] = L[i]; bR[i] = R[i]; }
             bool mono = monoIn;
+            if (!split.mode) for (int i = 0; i < n; i++) { bl[i] = L[i]; bR[i] = R[i]; }
+            else {
+                float to3[3]; for (int k = 0; k < 3; k++) to3[k] = b.part < 0 || b.part == k ? 1.f : 0.f;
+                partsInto(bl, bR, n, b.hears, to3); mono = monoIn && split.mode != Split::LR;
+            }
             for (size_t k = 0; k < b.chain->size(); k++) b.chain->slot(k).dev->callOff = keyAt;   // their keys are the track's whole block
             b.chain->process(bl, bR, n, &mono);
             b.pad.run(bl, bR, n, b.want, std::max(64, (int)(ctx.sampleRate * .02)));
@@ -292,7 +318,33 @@ struct Rack : Processor {
             if (from == to) for (int i = 0; i < n; i++) { oL[i] += pL[i] * to; oR[i] += pR[i] * to; }
             else for (int i = 0; i < n; i++) { const float g = from + (to - from) * (float)(i + 1) / (float)n; oL[i] += pL[i] * g; oR[i] += pR[i] * g; }
         }
+        if (split.mode) {   // the parts nobody hears, as late as the chains and at the rack's level
+            float* l = rest.L.data(); float* r = rest.R.data();
+            partsInto(l, r, n, rest.was, rest.goal); rest.pad.run(l, r, n, longest(), std::max(64, (int)(ctx.sampleRate * .02)));
+            const float a = restWas < 0 ? outG : restWas; restWas = outG;
+            for (int i = 0; i < n; i++) { const float g = a + (outG - a) * (float)(i + 1) / (float)n; oL[i] += l[i] * g; oR[i] += r[i] * g; }
+        }
     }
+    // the parts, each as much as asked, gliding there over the block
+    void partsInto(float* l, float* r, int n, float* was, const float* to) {
+        for (int i = 0; i < n; i++) l[i] = r[i] = 0;
+        for (int k = 0; k < split.n; k++) {
+            const float a = was[k], b = to[k]; was[k] = b;
+            if (a == 0.f && b == 0.f) continue;
+            const float *x = split.L[k].data(), *y = split.R[k].data();
+            if (a == b) for (int i = 0; i < n; i++) { l[i] += x[i] * b; r[i] += y[i] * b; }
+            else for (int i = 0; i < n; i++) { const float g = a + (b - a) * (float)(i + 1) / (float)n; l[i] += x[i] * g; r[i] += y[i] * g; }
+        }
+    }
+    // how loud each part is, for the picture: the peak of a window of 1024 frames
+    float top[3] = {0, 0, 0}, told[3] = {0, 0, 0}; int topN = 0; uint32_t topSeq = 0;
+    void measure(int n) {
+        for (int k = 0; k < split.n; k++) for (int i = 0; i < n; i++) top[k] = std::max(top[k], std::max(std::fabs(split.L[k][(size_t)i]), std::fabs(split.R[k][(size_t)i])));
+        if ((topN += n) < 1024) return;
+        for (int k = 0; k < 3; k++) { told[k] = std::isfinite(top[k]) ? top[k] : 0.f; top[k] = 0; }
+        topN = 0; topSeq++;
+    }
+    int drRead(float* o, uint32_t& seq) const override { if (!split.mode) return 0; seq = topSeq; for (int k = 0; k < 3; k++) o[k] = told[k]; return 3; }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"chains", (double)br.size()}}; }
 };
 

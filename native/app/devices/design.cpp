@@ -264,7 +264,7 @@ const Line kLines[] = {
     {"loud", false,
      "Target: target! + tpmax"},
     {"ftrack", false,
-     "Macros: m1* m2* m3* m4* | Back in: back* after= | ~Output: out"},
+     "Macros: m1* m2* m3* m4* | Split: c:split | & {split=two,three}At: x1 | & {split=three}And at: x2 | & {split=hits}Hits: sens len | Back in: back* after= | ~Output: out"},
     // ---- rooms
     {"reverb", false,
      "Space: decay! + predelay c:psync | Tone: lowcut [] damp | ~Output: mix* / duck"},

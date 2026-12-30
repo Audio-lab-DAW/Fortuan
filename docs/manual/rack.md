@@ -13,6 +13,9 @@ Rack lives under **Stereo & utility** in the left **Effects** browser, and you c
 - A small number at a device is the macro that moves it. The line at the foot says which dials each of the four macros moves.
 - Click a chain's name or its devices to open the **Rack window**: there you add and remove chains and devices, choose what the macros move and how far, and save the rack.
 - **Back in** sends the end of the Rack back into its start, **After** says how much later (5 to 500 ms). The amber line under the chains grows from the outputs towards the start; drag its tip. What goes round is never louder than what you play, so it sings on and then dies away. At 0 % the Rack sounds as it always did.
+- **Split** gives each chain its own part of the sound in place of the whole: **Lows and highs**, **Lows, middle, highs**, **Middle and sides**, **Left and right**, or **Hits and tails** (the start of every hit, and what rings on after it). The parts are the coloured bar at the top of the picture. Drag a border to move it. Click a part marked **+** to give it a chain; until then it passes unchanged. The word beside a chain says which part it hears; click it for the next part or **All**.
+- With **Hits and tails**, **Sensitivity** says how much louder than the sound before it a hit has to be, and **Hit length** how long it lasts. This split makes the track 2 ms later, which Fortuan makes up for.
+- **Together** is the Rack as it always was: every chain hears everything.
 - With two Racks on a track the window belongs to the one you clicked.
 - The rest of this guide was written for the old web app; what it says about the panel can look different here.
 

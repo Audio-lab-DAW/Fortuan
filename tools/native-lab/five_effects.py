@@ -138,7 +138,11 @@ UPGRADES = [
         ('t-slow', 'Tape speed|Slower tape', voice(keep=False, pitch=-5)),
         ('t-night', 'Tape speed|Slow double behind you', voice(keep=False, pitch=-12, dbl=30, mix=45)),
         ('t-fast', 'Tape speed|A little too fast', voice(keep=False, pitch=3))]),
-    ('ftrack', [dial('back', 'Back in', 0, 100, 0, '%'), dial('after', 'After', 5, 500, 30, 'ms', 1)], [], []),
+    ('ftrack', [dial('back', 'Back in', 0, 100, 0, '%'), dial('after', 'After', 5, 500, 30, 'ms', 1),
+                dial('x1', 'Split at', 40, 6000, 200, 'Hz', 1), dial('x2', 'Upper split', 200, 12000, 2500, 'Hz', 1),
+                dial('sens', 'Sensitivity', 0, 100, 50, '%'), dial('len', 'Hit length', 10, 400, 80, 'ms', 1)],
+     [{**choice('split', 'Split', [('off', 'Together'), ('two', 'Lows and highs'), ('three', 'Lows, middle, highs'), ('ms', 'Middle and sides'), ('lr', 'Left and right'), ('hits', 'Hits and tails')], 'off'),
+       't': 'What each chain hears: the whole sound, or its own part of it'}], []),
     ('hall', [dial('swell', 'Swell', 0, 100, 0, '%'), dial('aside', 'Step aside', 0, 100, 0, '%')],
      [choice('sheet', 'Sheet', [('steel', 'Steel'), ('gold', 'Gold foil'), ('tin', 'Tin'), ('bronze', 'Bronze'), ('glass', 'Glass')], 'steel')], [
         ('p-gold', 'Sheets|Gold on a voice', plate(sheet='gold', pdl=40, lowcut=205, aside=40, out=2)),
