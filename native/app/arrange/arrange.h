@@ -435,6 +435,8 @@ class ArrangeScreen : public View, public ClipsHost {
   // ---- the bars' right-click menus (bar_menus.cpp): hooks set by AppCore
   std::function<bool(const std::string&)> hasCmd;        // the app has this command
   std::function<std::string(const std::string&)> pref;   // a setting as text ("" = its default)
+  std::function<float()> nightNow;  // Night, 0 (off) to 100: the slider of Settings > Look, and of the bar's Night part
+  std::function<void(float)> setNight;
   std::function<void(const std::string&, const std::string&)> setPref;  // "" = back to the default
   std::function<MenuItem(const std::string& id, const std::string& label)> prefItem;  // a setting as a menu row: a tick, or a list of its choices
   void cpuMenu();  // the arrow beside CPU: the heaviest tracks, the Mixer's performance impact and every setting that changes the load

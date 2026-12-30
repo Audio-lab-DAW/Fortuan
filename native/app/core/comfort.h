@@ -19,6 +19,9 @@ class Comfort {
   void later();        // the time asked for with callLater is over
   void frame();        // once per frame: playing ends the dimming too
   bool night() const;  // Night is on and it is its time of day
+  float level() const;  // the Night slider, 0 (off) to 100
+  void setLevel(float v);
+  void flipNight();  // off, or back to where the slider stood
   bool idle() const { return fIdle; }
   bool focus() const { return fFocus; }
   void setFocus(bool on);

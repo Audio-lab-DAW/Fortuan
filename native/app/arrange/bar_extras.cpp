@@ -32,7 +32,8 @@ const std::vector<ExtraKind>& extraKinds() {
       {"sect", "Section", "The section at the playhead, and the next one", 104},
       {"nav", "Previous and next section", "Two buttons that jump from section to section", 52},
       {"midi", "MIDI light", "Lights up when a note comes in, and names it", 50},
-      {"clip", "Clip counter", "How often the master went over 0 dB. Click: back to 0", 52}};
+      {"clip", "Clip counter", "How often the master went over 0 dB. Click: back to 0", 52},
+      {"night", "Night", "Darker, warmer screen. Click to open its slider", 30}};
   return k;
 }
 const ExtraKind* extraKind(const std::string& id) {
@@ -48,6 +49,7 @@ std::string hm(double s) {
   else std::snprintf(b, sizeof b, "%ld min", m);
   return b;
 }
+constexpr float kNightMoon = 30, kNightTrack = 76, kNightOpen = 154;  // the Night part: its moon, its slider, all of it opened
 std::string noteName(int n) {
   return n < 0 ? "–" : fn::noteName(n);
 }
@@ -57,7 +59,7 @@ BarExtra::BarExtra(ArrangeScreen* s, const ExtraKind& k) : fS(s), fKind(k) {
   height(28);
   const std::string id = k.id;
   if (id == "gap") minWidth(4).grow(); else width(k.width);
-  if (id == "tap" || id == "nav" || id == "clip") cursor = Cursor::Point;
+  if (id == "tap" || id == "nav" || id == "clip" || id == "night") cursor = Cursor::Point;
   if (id != "gap" && id != "space" && id != "line") tip = std::string(k.name) + ": " + k.hint;
 }
 
@@ -109,6 +111,10 @@ void BarExtra::step(double now) {
   } else if (id == "clip") {
     t = std::to_string(fS->extraState.clips);
     hot = fS->extraState.clips > 0;
+  } else if (id == "night") {
+    const int v = fS->nightNow ? (int)std::lround(fS->nightNow()) : 0;
+    part = v / 100.f;
+    t = v ? std::to_string(v) + " %" : "Off";
   }
   if (t == fText && sub == fSub && part == fPart && hot == fHot && ink == fInk) return;
   fText = t; fSub = sub; fPart = part; fHot = hot; fInk = ink;
@@ -151,6 +157,26 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
     textAt(c, x, fText, r.right() - textW(x, fText, 9), cy + 11, 9, word);
     return;
   }
+  if (id == "night") {  // a moon; opened, its slider beside it
+    const SkRect r = b.makeInset(0, 1);
+    c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(6), ctlCorner(6)), fillP(fOver ? own(0xff3a3d46, mix(th.strip, SK_ColorWHITE, 0.94f)) : own(0xff2b2d34, th.strip)));
+    const SkPoint m{kNightMoon / 2, cy};
+    SkPaint p = fillP(fPart > 0 ? th.accent : own(0xffc9ccd4, th.lab));
+    p.setAntiAlias(true);
+    c->save();
+    c->clipPath(SkPath::Circle(m.x() + 3.5f, m.y() - 2.5f, 5.5f), SkClipOp::kDifference, true);
+    c->drawCircle(m.x(), m.y(), 7, p);
+    c->restore();
+    if (!fBig) return;
+    const SkRect t = SkRect::MakeXYWH(kNightMoon + 5, cy - 2, kNightTrack, 4);
+    c->drawRRect(SkRRect::MakeRectXY(t, markCorner(2), markCorner(2)), fillP(own(SkColorSetARGB(60, 0, 0, 0), th.well)));
+    const float at = t.left() + t.width() * fPart;
+    if (fPart > 0) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(t.left(), t.top(), at, t.bottom()), markCorner(2), markCorner(2)), fillP(th.accent));
+    p.setColor(own(0xffdcdee6, th.ink));
+    c->drawCircle(at, cy, 5, p);
+    textAt(c, x, fText, b.right() - 8 - textW(x, fText, 11, true), cy + 4, 11, value, true);
+    return;
+  }
   if (x.th.screen) {
     const ScreenColours dark;
     return paint(c, Ctx{*x.th.screen, x.text, x.now});
@@ -178,11 +204,20 @@ void BarExtra::paint(SkCanvas* c, const Ctx& x) {
   }
 }
 
+void BarExtra::slide(float x) {
+  if (fS->setNight) fS->setNight(100 * std::clamp((x - kNightMoon - 5) / kNightTrack, 0.f, 1.f));
+  step(window()->now());
+}
+
 bool BarExtra::pointer(const PointerEvent& e, SkPoint p) {
   const std::string id = fKind.id;
+  if (id == "night" && fHeld) {
+    if (e.kind == PointerEvent::Move) { slide(p.x()); return true; }
+    if (e.kind == PointerEvent::Up) fHeld = false;
+  }
   if (e.kind == PointerEvent::Move || e.kind == PointerEvent::Leave) {
     const int o = e.kind == PointerEvent::Leave ? 0 : id == "nav" && p.x() < 25 ? -1 : 1;
-    if (o != fOver) { fOver = o; if (id == "tap" || id == "nav") invalidate(); }
+    if (o != fOver) { fOver = o; if (id == "tap" || id == "nav" || id == "night") invalidate(); }
     return false;
   }
   if (e.kind != PointerEvent::Down) return e.kind == PointerEvent::Up;
@@ -190,6 +225,8 @@ bool BarExtra::pointer(const PointerEvent& e, SkPoint p) {
   if (id == "tap") { if (fS->runCmd) fS->runCmd("transport.tapTempo"); }
   else if (id == "clip") { fS->extraState.clips = 0; step(window()->now()); }
   else if (id == "work" && e.clicks == 2) { fBig = !fBig; width(fBig ? 176.f : fKind.width); step(window()->now()); relayout(); }
+  else if (id == "night" && fBig && p.x() > kNightMoon) { fHeld = true; slide(p.x()); }
+  else if (id == "night") { fBig = !fBig; width(fBig ? kNightOpen : fKind.width); invalidate(); relayout(); }
   else if (id == "nav" && fS->song()) {
     const double at = fS->beatNow();
     double to = -1;

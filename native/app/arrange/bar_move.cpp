@@ -40,7 +40,7 @@ std::string capital(std::string s) {
   return s;
 }
 const char* sample(const std::string& kind) {  // what a tile of the shelf shows
-  static const std::map<std::string, const char*> s = {{"tod", "12:20"}, {"prog", "36 %"}, {"tap", "Tap"}, {"sel", "Loop 16 bars"}, {"work", "1:42h"}, {"sect", "Drop"}, {"midi", "C#3"}, {"clip", "3"}};
+  static const std::map<std::string, const char*> s = {{"tod", "12:20"}, {"prog", "36 %"}, {"tap", "Tap"}, {"sel", "Loop 16 bars"}, {"work", "1:42h"}, {"sect", "Drop"}, {"midi", "C#3"}, {"clip", "3"}, {"night", "40 %"}};
   auto it = s.find(kind);
   return it == s.end() ? "" : it->second;
 }

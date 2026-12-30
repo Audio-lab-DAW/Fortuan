@@ -1505,6 +1505,28 @@ int main(int argc, char** argv) {
       bool starts = false;
       for (auto& q : S->sections) starts |= std::fabs(q.start - at1) < 1e-6;
       check(at1 > at0 && starts, "the arrow jumps to the next section");
+      {  // Night: its moon opens the slider, a drag moves the setting, the moon closes it
+        auto press = [&](float x, float y, float to) {
+          app.pointer({PointerEvent::Down, x, y, 0, 1, 0});
+          if (to != x) app.pointer({PointerEvent::Move, to, y, 0, 1, 0});
+          app.pointer({PointerEvent::Up, to, y, 0, 0, 0});
+          settle(0.3);
+        };
+        ui::BarExtra* n = part("night");
+        const float shut = n->winRect().width();
+        press(n->winRect().left() + 12, n->winRect().centerY(), n->winRect().left() + 12);
+        const SkRect o = n->winRect();
+        check(o.width() > shut + 100 && n->text() == "Off", "the Night part opens its slider");
+        press(o.left() + 40, o.centerY(), o.left() + 35 + 38);
+        check(P.number("comfort.nightLevel") == 50 && n->text() == "50 %", "dragging it sets Night (" + n->text() + ")");
+        P.set("comfort.nightLevel", frame::Json(20.0));
+        settle(0.3);
+        check(n->text() == "20 %", "and it follows Settings");
+        shot("bar-night");
+        P.reset("comfort.nightLevel");
+        press(o.left() + 12, o.centerY(), o.left() + 12);
+        check(std::fabs(n->winRect().width() - shut) < 1, "its moon closes it");
+      }
       A->midiSeen(60);
       check(part("midi")->text() == "C3", "the MIDI light names the note");
       A->extraState.worked = 3725;

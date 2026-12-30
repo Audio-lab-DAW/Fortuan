@@ -1135,6 +1135,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   library::install(*this);           // the user's library (core/library.cpp)
   trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
   fComfort = std::make_unique<Comfort>(*this);
+  fArr->nightNow = [this] { return fComfort->level(); };
+  fArr->setNight = [this](float v) { fComfort->setLevel(v); };
   ui::SettingsMark* mark = fArr->settingsMark();
   mark->front = [this] { return !fInBack && !fComfort->idle(); };
   frame::axolotlHost().later = [this](double s) { fHost.callLater(s); };  // the turning axolotl of the Settings card
@@ -1754,7 +1756,7 @@ void AppCore::appShown(bool shown) {
   if (shown && fComfort) nowAndThen();
   if (fFiles2) fFiles2->hear();
   if (shown && fComfort) readPower();
-  if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
+  if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.nightLevel"); }  // the computer may have slept past the hour
   applyRates();
   cloudShown(shown);
   if (shown && fDecks) fDecks->front();
