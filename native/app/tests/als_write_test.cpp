@@ -365,8 +365,12 @@ void never(const fs::path& out) {
   p.tracks = {track(FTrack::Midi, "A", 0xffffffff, "a")};
   std::string err;
   check(!writeAbleton(p, file, err) && err == "is there already", "a file that is there is never written over");
-  std::ifstream in(file, std::ios::binary);
-  check(std::string((std::istreambuf_iterator<char>(in)), {}) == "a set somebody saved" && !fs::exists(file + ".part"), "it is as it was");
+  std::string now;
+  {  // closed before it is removed: Windows does not remove an open file
+    std::ifstream in(file, std::ios::binary);
+    now.assign(std::istreambuf_iterator<char>(in), {});
+  }
+  check(now == "a set somebody saved" && !fs::exists(file + ".part"), "it is as it was");
   fs::remove(file);
 }
 
@@ -498,6 +502,7 @@ void aSong(const fs::path& out) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);  // every line is out even if a check brings the program down
   fs::path out = fs::temp_directory_path() / "fortuan-als-write";
   for (int i = 1; i + 1 < argc; ++i) if (!std::strcmp(argv[i], "--out")) out = argv[i + 1];
   std::error_code ec;
