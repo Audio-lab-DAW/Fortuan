@@ -231,7 +231,7 @@ void installTuningMenus(AppCore& app, Reg& C) {
   const auto add = [&](const std::string& id, const std::string& title, const std::string& words, std::function<bool()> run) {
     C(id.c_str(), title.c_str(), "Edit", words.c_str(), [ap, a, run] {
       if (!songIn(a)) { needSong(*ap); return; }
-      if (run()) { const Tuning t = now(a); ap->ui().notify("Tuning: " + t.name + ", A " + tunedKey(t, 69).substr(tunedKey(t, 69).find('=') + 2), 0); }
+      if (run()) { const Tuning t = now(a); char b[24]; std::snprintf(b, sizeof b, "%.5g", t.a4); ap->ui().notify("Tuning: " + t.name + ", A " + b + " Hz", 0); }
     });
   };
   const auto idOf = [](const std::string& s) { std::string o; for (char c : s) if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) o += c; else if (c >= 'A' && c <= 'Z') o += (char)(c + 32); return o; };

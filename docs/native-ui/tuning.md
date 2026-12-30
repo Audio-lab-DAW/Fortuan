@@ -29,6 +29,19 @@ Plug-ins that know MPE get each note's pitch as its own bend (`engine/plug/finge
 Drums and slices, audio, sung words, effects that follow notes (Comb, Lattice), plug-ins without MPE. A note slide between two keys
 covers the usual distance between them.
 
+## Ready-made ones and special pitches
+
+`readyTunings()` and `readyPitches()` in `song/tuning.cpp` are the lists: add a line there and it is in every menu and in search.
+Groups: Middle East, Asia, Pure and Historic, More Notes, Moods. A scale starts on the song's key, unless the line names its own.
+What is played differs by town and player: the numbers are theory or measured averages, a place to start.
+A pitch either sets A (432) or makes the nearest key sound exactly that frequency (`Tuning::hear`, C = 528, Om 136.1).
+**A label says what the number is, never what it does to people.** No health claims.
+
+`rest/tuning_menu.cpp` builds the menus and the search commands (`tuning.<id>`, `pitch.<id>`). It keeps two settings:
+`tuning.mine` (own presets) and `tuning.new` (the tuning every new song starts with, `withNewTuning`).
+Where it shows: Edit, search, and one quiet "Tuning" row at the end of the scale menus of the note editor (`moreKey`) and the
+keyboard (`moreScale`). Nothing else, until Ilja picks more in the SDK (part `tuning`).
+
 ## Checks
 
 `tuning_check` (instruments), `tools/native-lab/nb_tuning_check.py` (while playing), `fortuan_native_clip_menu_test --only tuning` (files, window, undo).
