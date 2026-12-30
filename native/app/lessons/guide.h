@@ -1,7 +1,9 @@
 // Fortuan Native: what a tutorial puts on the screen: a ring around the thing the step is about, the result in green (notes to
 // place, the part of a dial, the number to reach), a hand while it shows or does the step, and the box that stands beside that
 // thing and never covers it. Box and arrow are one shape with one line around it, and it slides to the next thing: the arrow
-// goes first, the box follows (Ilja's pick of 28 Dec 2026). A layer over the whole window that lets every press through except on its box.
+// goes first, the box follows. In the box, at its side: the steps with the actions of the one it is at, and the two arrows at
+// their foot; beside them: a moving picture for each action (pics.h), one line, a bar for the value, "Show me" and "Do it for
+// me" (Ilja's picks of 28 Dec 2026). A layer over the whole window that lets every press through except on its box.
 #pragma once
 #include <string>
 #include <vector>
@@ -23,9 +25,11 @@ class Guide : public ui::View {
   char side() const { return fSide; }  // where the box stands to the thing: b(elow) a(bove) r(ight) l(eft), 0 = free
   bool slides() const { return fSlides; }
   SkPoint tip() const { return fAt.tip; }  // where the arrow points now
-  enum Do { None, Skip, Show, DoIt, Close, Stop, Keep, Take, Next, List };
+  enum Do { None, Back, Next, Show, DoIt, Close, Stop, Keep, Take, More, List };
   void act(Do a) { fDo = a; wakeAt(window()->now()); }  // on the next frame, never inside a button's own click
-  void jumpTo(int step) { fJump = step; wakeAt(window()->now()); }
+  void jumpTo(int action) { fJump = action; wakeAt(window()->now()); }
+  void goTo(int part) { fPart = part; wakeAt(window()->now()); }
+  ui::View* sideColumn() const { return fMap; }
 
   void fitTo(SkSize s) override { if (s != fFit) { fFit = s; width(s.width()).height(s.height()); } }  // a size asks for a layout: said again in every layout, the window would draw for ever
   bool hitSelf(SkPoint) const override { return false; }
@@ -62,10 +66,18 @@ class Guide : public ui::View {
   SkRect shape() const;         // what box and arrow cover
   Runner& R;
   ui::Box* fBox;
-  ui::View *fSteps, *fRow;
-  ui::Label *fName, *fTick, *fTitle, *fHow, *fLive;
-  ui::Button *fSkip, *fShow, *fDoIt, *fNext, *fStop, *fKeep, *fTake, *fMore, *fList;
+  ui::View *fMap, *fSteps, *fArrows, *fCards, *fRow;
+  ui::Label *fName, *fTick, *fTitle, *fHow, *fLive, *fThen;
+  ui::Button *fShow, *fDoIt, *fStop, *fKeep, *fTake, *fMore, *fList;
+  class Arrow *fBack, *fNext;
+  class Bar* fBar;
+  std::vector<class StepRow*> fRows;   // one for each step
+  std::vector<class ActRow*> fActs;    // one for each action
+  std::vector<class Card*> fPics;      // the actions of the step it is at
   const LessonDef* fFor = nullptr;
+  ui::Label::Role fRole = ui::Label::Lab;
+  bool fLiveOk = false;
+  int fCardsOf = -1, fRan = -1;        // the step the cards are of; the action whose picture has moved
   Place fPlace;
   std::string fChip;
   SkRect fStands = SkRect::MakeEmpty(), fHandWas = SkRect::MakeEmpty();
@@ -79,7 +91,7 @@ class Guide : public ui::View {
   double fGo = -1, fNow = 0, fSecs = 0;
   double fFresh = 0;            // something moved then: it looks at every frame for a moment
   Do fDo = None;
-  int fJump = -1;
+  int fJump = -1, fPart = -1;
 };
 
 }  // namespace fn::lessons

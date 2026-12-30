@@ -234,7 +234,13 @@ class HelpMenu : public Box {
     auto lessonsBy = [&](bool steps, bool loose) {  // by name, or by what its steps teach
       for (const LessonDef* l : ordered()) {
         std::string in = l->title;
-        if (steps) { in += std::string(" ") + l->goal; for (auto& s : l->steps) in += std::string(" ") + s.title; }
+        if (steps) {
+          in += std::string(" ") + l->goal;
+          for (auto& p : l->parts) {
+            in += std::string(" ") + p.title;
+            for (auto& s : p.acts) in += std::string(" ") + s.title + " " + s.body;
+          }
+        }
         if (seen.size() < 3 && !seen.count(l->id) && matches(q, in, loose)) { seen.insert(l->id); line(l->title, "Tutorial · " + std::to_string(l->minutes) + " min", [this, id = std::string(l->id)] { run(id); }); }
       }
     };
@@ -303,8 +309,8 @@ class ListWin : public Box {
         if (std::string(l.goal) != g) continue;
         const int p = progress(l.id), n = (int)l.steps.size();
         const std::string id = l.id;
-        L->add<HelpLine>(l.title, p > 0 && p < n ? "Step " + std::to_string(p + 1) + " of " + std::to_string(n) : std::to_string(l.minutes) + " min",
-                     [this, id, p, n] { later([id, p, n] { lessons::start(id, p < n ? p : 0); }); }, p >= n ? HelpLine::Done : HelpLine::Open);
+        L->add<HelpLine>(l.title, p > 0 && p < n ? "Step " + std::to_string(l.partAt(p) + 1) + " of " + std::to_string(l.parts.size()) : std::to_string(l.minutes) + " min",
+                     [this, id] { later([id] { lessons::start(id, lessons::resumeAt(id)); }); }, p >= n ? HelpLine::Done : HelpLine::Open);
       }
     }
     AppCore* ap = &app;

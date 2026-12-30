@@ -59,9 +59,18 @@ struct Place {
   float zoneA = -1, zoneB = -1;     // the green part of a knob's travel, 0..1
   SkRect dial = SkRect::MakeEmpty();  // a dial's round face, when it is one
   std::string goal;                 // a word or number beside it: "145"
+  float mA = -1, mB = -1, mV = 0;   // a knob: the part to reach and where it stands, 0..1 (the meter in the box)
   bool operator==(const Place& o) const {
     return r == o.r && first == o.first && act == o.act && keys == o.keys && type == o.type && way == o.way && around == o.around && ghost == o.ghost && zoneA == o.zoneA && zoneB == o.zoneB && goal == o.goal;
   }
+};
+
+// the small bar under the pictures: n fields, `at` of them filled; or a part to reach (a to b) and where the value stands (v)
+struct Meter {
+  int n = 0, at = 0;
+  float a = -1, b = -1, v = 0;
+  explicit operator bool() const { return n > 0 || b > a; }
+  bool operator==(const Meter& o) const { return n == o.n && at == o.at && a == o.a && b == o.b && v == o.v; }
 };
 
 class Runner;
@@ -108,7 +117,10 @@ class Runner {
     for (ui::View* l : app.ui().layers()) if (l->winId != "tutorial" && !app.ui().isNotice(l)) L.insert(l);
     return L;
   }
-  const Work* inWork = nullptr;  // the step that was entered
+  std::vector<const Work*> entered;  // the actions of this step that were begun: their `leave` runs when the step ends
+  double okAt = 0;              // since when the action is right
+  bool was = false;             // it was right already when it began
+  bool stay = false;            // looked at again by a click: it does not go on by itself
   std::set<std::string> atStart;  // the tracks the song had when the tutorial began
   std::vector<std::string> added() const {
     std::vector<std::string> v;
@@ -401,6 +413,28 @@ class Runner {
     if (c == "playing") return playing() ? "Playing ✓" : "Stopped";
     if (c == "soloKick" || c == "unsolo") return k < 0 ? "No Kick track yet. Do it for me adds one." : soloOnly(k) ? S()->tracks[k].name + " plays alone" : noSolo() ? "Nothing soloed" : "Another track is soloed";
     return "";
+  }
+
+  // the value of the live line as a picture
+  Meter meter(const Place& p, const std::string& line) const {
+    Meter m;
+    if (!les || !S()) return m;
+    const std::string c = step().check;
+    auto part = [&](double lo, double hi, double a, double b, double v) { m.a = float((a - lo) / (hi - lo)); m.b = float((b - lo) / (hi - lo)); m.v = (float)std::clamp((v - lo) / (hi - lo), 0.0, 1.0); };
+    Span sp;
+    Lane L;
+    if (c == "tempo") part(100, 160, 143, 147, S()->bpm);
+    else if (c == "kickLevel") part(-24, 0, -8, -4, peak());
+    else if (c == "sweep") { if (span(false, sp)) part(0, 1, .4, 1, lane(trk("bass"), sp, L) ? L.cover : 0); }
+    else if (c == "me.notes") { m.n = 5; m.at = std::min(5, std::atoi(line.c_str())); }
+    else if (p.mB > p.mA && p.mA >= 0) { m.a = p.mA; m.b = p.mB; m.v = std::clamp(p.mV, 0.f, 1.f); }
+    else if (const size_t of = line.find(" of "); of != std::string::npos && of + 4 < line.size() && std::isdigit((unsigned char)line[of + 4])) {  // "3 of 12 placed"
+      size_t k = of;
+      while (k > 0 && std::isdigit((unsigned char)line[k - 1])) --k;
+      const int n = std::atoi(line.c_str() + of + 4);
+      if (k < of && n > 0 && n <= 16) { m.n = n; m.at = std::clamp(std::atoi(line.c_str() + k), 0, n); }
+    }
+    return m;
   }
 
   // ---- LM_FIX (each one undo step)
@@ -753,7 +787,10 @@ class Runner {
     return s;
   }
   void stepIn();
+  void leaveAct();
   void leaveStep();
+  int nextHere() const;
+  bool partDone(int part) const;
   void pass();
   void finish();
   void show();
