@@ -13,12 +13,13 @@ Pro EQ is a visual parametric equaliser for shaping the tone of any track, clear
 Tip: while hovering over empty space on the graph with the spectrum on, Pro EQ highlights the strongest peak under your pointer with its exact frequency (Hz), musical note name, and level (dBFS) — making it easy to spot a ringing resonance before you cut it.
 
 ## Match: the tone of a finished song (in Fortuan)
-**Match**, beside **Display...**, sets the bands so that your sound gets the tone of a song you like.
+**Match**, beside the numbers of the bands, sets the bands so that your sound gets the tone of a song you like.
 - Its menu lists the song's reference tracks and **Choose Song...** for any other sound file.
 - Fortuan listens to what goes into this EQ, over the loop when it is on, else over the whole song. Play is not needed.
 - You get up to eight ordinary bands, no more than 9 dB each way, to move and change as you like. They take the place of the bands that were there; Undo brings those back.
 - **Scale** sets how much of it you hear: 50 % is half the way.
 - Loudness is not matched, and a part of the spectrum your sound does not have is left alone.
+- With more than seven bands the button gives way: right-click the graph for **Match Tone...**
 - It works on tracks, groups and the Master.
 
 ## The eight filter shapes
