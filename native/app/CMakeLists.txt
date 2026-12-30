@@ -74,7 +74,7 @@ foreach(f Inter-Regular.ttf Inter-SemiBold.ttf Inter-Bold.ttf JetBrainsMono-Regu
 endforeach()
 list(APPEND _embed "notes/update-notes.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/update-notes.txt")  # task NGP: What is new
 list(APPEND _embed "feedback/questions.json" "${CMAKE_CURRENT_SOURCE_DIR}/../../feedback/public/questions.json")  # the feedback page's topics and statements
-foreach(_n names songs song_fit)  # Artist Name Lab (rest/name_bank.h)
+foreach(_n names name_fit songs song_fit)  # Artist Name Lab (rest/name_bank.h)
   list(APPEND _embed "names/${_n}.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/names/${_n}.txt")
 endforeach()
 list(APPEND _embed "plugins/plug_catalog.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/plug_catalog.txt")  # well-known plug-ins and what they do (devices/plug_marks.h)

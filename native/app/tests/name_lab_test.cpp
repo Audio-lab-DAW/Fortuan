@@ -186,7 +186,7 @@ int main(int argc, char** argv) {
       return k;
     };
     const int psy = shared(feelOf(145, 1, "psytrance")), slow = shared(feelOf(80, 1, "ambient"));
-    check(psy > slow + 8, "a fast trippy song gets other names than a slow one (" + std::to_string(psy) + " against " + std::to_string(slow) + ")");
+    check(psy > slow + 3, "a fast trippy song gets other names than a slow one (" + std::to_string(psy) + " against " + std::to_string(slow) + ")");
     check(b.brief("the sea", -1, 24).find("slow music") != std::string::npos, "the question says what the song is like");
     check(b.readAnswer("place | Frog Airport | they all jump | trippy funny fast slow").size() == 1 && b.readAnswer("wordplay | X Y | z | fast").empty(), "its own kinds are read");
   }

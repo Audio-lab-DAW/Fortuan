@@ -67,7 +67,7 @@ struct Bank {
  private:
   double fits(const Name& n) const;  // how well it suits the song's feel
   Name readLine(const std::string& line) const;
-  std::map<std::string, double> fW, fFit;  // fFit: res/names/song_fit.txt, what the picks on the rating page taught
+  std::map<std::string, double> fW, fFit;  // fFit: res/names/song_fit.txt or name_fit.txt, what the picks on the rating page taught
   double fBase = 0;
 };
 std::vector<std::string> traits(const Name& n, bool song = false);

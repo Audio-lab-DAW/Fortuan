@@ -178,3 +178,81 @@ one	Hallelujah-ish	Nearly	bright funny warm
 one	Turbine	Keeps spinning	machine fast hard
 one	Ozone	The smell after lightning	space bright fast
 one	Drizzle	Belgian weather	sad slow funny
+sentence	I Left the Oven on in 2009	It is still going	funny warm slow
+sentence	My Shoes Went Without Me	They had a great time	funny night warm
+sentence	The Lighthouse Is Looking for You	Round and round	night dark dream
+sentence	Somebody Taught the Fridge to Sing	It only knows one note	funny machine warm
+sentence	We Are All Just Tall Fish	With jobs	trippy funny warm
+sentence	I Borrowed This Face for the Weekend	Back on Monday	trippy night dark
+sentence	The Bus Driver Knows the Ending	He won't tell	night sad slow
+sentence	Everyone in This Lift Is My Cousin	Awkward until floor nine	funny warm fast
+sentence	The Trees Asked Us to Turn It Down	Around sunrise	trippy fast funny
+sentence	It Was Only a Small Volcano	Hardly worth mentioning	hard funny fast
+sentence	I Think the Door Likes You	It never opens for me	funny warm night
+sentence	This Is Not My Beautiful Goat	And you may ask yourself	funny trippy fast
+sentence	The Radio Dreams About Us	All night, softly	dream night warm
+sentence	My Other Head Is a Subwoofer	It nods for both	hard funny machine
+sentence	Tell the Satellites I Said Goodnight	They never sleep	space dream slow
+sentence	Somewhere a Printer Is Crying	Out of cyan	machine sad funny
+place	Museum of Lost Umbrellas	Mostly black ones	sad slow warm
+place	Karaoke Bar on Neptune	Everyone sings in blue	space funny night
+place	The Room Behind the Speakers	Nobody comes back the same	dark night hard
+place	Campsite at the End of Time	Please bring your own water	trippy space night
+place	Laundromat in Heaven	Everything comes out white	dream warm bright
+place	Border Control for Dreams	Anything to declare	dream machine night
+place	Snack Bar in the Black Hole	The fries take forever	space funny dark
+place	Greenhouse After Dark	The plants talk about you	night warm trippy
+place	Bicycle Shed of the Gods	No locks needed	funny bright warm
+place	Motorway in a Teacup	Small but busy	trippy fast funny
+science	The Jellyfish Was First	No brain, no worries	trippy space warm
+science	Bees Can Count to Four	A kick drum is enough	funny fast bright
+science	Your Atoms Are Older Than You	And more patient	space dream slow
+science	Octopus Password	Eight characters	trippy funny machine
+science	Weather Inside a Speaker	Wind from the cone	hard machine warm
+science	Moss Has No Hurry	Half a millimetre a year	slow warm trippy
+science	Artificial Sunrise	Switched on at five	bright machine dream
+science	The Snail Has a Compass	It goes home	funny slow trippy
+science	Electric Porridge	What we all came from	trippy funny machine
+science	Dust From a Louder Star	That is you	space hard bright
+absurd	Hippo in Business Class	He took both armrests	funny warm slow
+absurd	Soup for the Robots	No spoons	funny machine warm
+absurd	Thirteen Nervous Accordions	They breathe too much	funny fast hard
+absurd	Lasagna Hotline	Open all layers	funny night warm
+absurd	Turbo Grandfather	He knows a shortcut	funny fast hard
+absurd	Penguins With a Plan	Step one: walk	funny fast bright
+absurd	A Very Fast Cheese	Downhill	funny fast trippy
+absurd	Moustache Weather	Bring a comb	funny warm slow
+absurd	Kangaroo Tax Office	Straight in the pouch	funny fast hard
+absurd	Invisible Trousers	Very comfortable	funny trippy night
+absurd	The Duck Is in Charge	Since last Thursday	funny fast bright
+absurd	Nine Brave Pancakes	One fell	funny warm bright
+feeling	Shoes by the Door	Somebody is home	warm sad slow
+feeling	Someone Left the Light On	For you	warm night dream
+feeling	The Year We Stayed Up	All of it	warm night bright
+feeling	Loud Enough to Forget	That was the idea	hard night fast
+feeling	Nobody Leaves Yet	Five more minutes	night fast warm
+feeling	Quiet Like a Friend	No need to talk	slow warm dream
+feeling	Dancing With My Coat On	Nearly left, didn't	night funny warm
+feeling	Until the Birds Start	That late, or that early	night dream bright
+trip	My Hands Are Far Away	And waving	trippy space dream
+trip	The Frog Has a Synthesizer	One oscillator, green	trippy funny fast
+trip	Wallpaper With Intentions	It moved again	trippy dark night
+trip	Conversation With a Pinecone	Good listener	trippy warm funny
+trip	Seven Suns, One Sock	Day four	trippy funny bright
+trip	The Tent Is Bigger Inside	There is a second floor	trippy night space
+trip	Lizard Weather Report	Hot, then hot	trippy fast funny
+trip	Tea With the Pattern	It repeats itself politely	trippy dream slow
+word	Bach to the Future	88 miles per hour	funny bright machine
+word	Kickstarter Pistol	Bang, funded	hard fast funny
+word	Snare Necessities	Forget about your worries	funny warm fast
+word	Synth City	The comic book, with cables	night machine funny
+word	Gate Expectations	Short release	funny hard machine
+word	Mild Mild West	No guns, some sauce	funny warm slow
+dark	The Janitor Has Seen It	And mopped it up	dark night funny
+dark	A Choir of Fridges	Humming in the cellar	dark machine slow
+dark	Don't Name the Shadow	It will come when called	dark night hard
+dark	The Last Shop on the Left	They only sell keys	dark night funny
+one	Gremlin	Not after midnight	funny hard fast
+one	Snorkel	Half under	funny trippy slow
+one	Overgrown	The garden won	trippy warm dark
+one	Zwaailicht	Blue light on wet walls	fast night hard

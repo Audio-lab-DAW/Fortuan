@@ -141,8 +141,8 @@ Bank Bank::builtIn(bool songs) {
     return f ? split(std::string((const char*)f->data, f->size), '\n') : std::vector<std::string>();
   };
   for (auto& line : lines(songs ? "names/songs.txt" : "names/names.txt")) if (!trim(line).empty()) b.add(b.readLine(line));
-  if (songs)
-    for (auto& line : lines("names/song_fit.txt")) if (const auto f = split(line, '\t'); f.size() == 2) b.fFit[f[0]] = std::atof(f[1].c_str());
+  for (auto& line : lines(songs ? "names/song_fit.txt" : "names/name_fit.txt"))
+    if (const auto f = split(line, '\t'); f.size() == 2) b.fFit[f[0]] = std::atof(f[1].c_str());
   return b;
 }
 bool Bank::add(Name n) {
@@ -240,7 +240,11 @@ double Bank::fits(const Name& n) const {
 }
 double Bank::score(const Name& n) const {
   double z = songs ? fits(n) : 0;
-  for (auto& t : traits(n, songs)) if (auto w = fW.find(t); w != fW.end()) z += w->second;
+  const double start = 8.0 / (8 + (double)order.size());  // the taste it comes with makes way for the user's own
+  for (auto& t : traits(n, songs)) {
+    if (auto w = fW.find(t); w != fW.end()) z += w->second;
+    if (auto w = fFit.find(t); !songs && w != fFit.end()) z += start * w->second;
+  }
   return z;
 }
 

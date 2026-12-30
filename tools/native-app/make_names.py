@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the names Artist Name Lab comes with (native/app/res/names: names.txt, songs.txt, song_fit.txt).
+"""Writes the names Artist Name Lab comes with (native/app/res/names: names.txt and name_fit.txt, songs.txt and song_fit.txt).
 
     make_names.py NAMES.json [--ratings RATINGS.json]
     make_names.py SONGNAMES.json --songs FIT.json
@@ -43,6 +43,19 @@ rank = {"amazing": 0, "great": 1, None: 2, "okay": 3}
 rows = [x for x in names if not x.get("x") and x["n"] not in OUT and marks.get(ident(x["n"])) != "weak"]
 rows.sort(key=lambda x: rank[marks.get(ident(x["n"]))])
 lines = ["\t".join([x["s"], clean(x["n"]), first(clean(x.get("w"))), " ".join(x.get("t", [])), "1" if x.get("x") == "" else ""]) for x in rows]
+# what the marks say about sections and lengths: where the taste of a new user starts
+import math
+seen, good = {}, {}
+for x in names:
+    m = marks.get(ident(x["n"]))
+    if not m: continue
+    k = len(re.findall(r"[\w']+", x["n"]))
+    for t in ("s:" + x["s"], "w:" + (str(k) if k < 4 else "4" if k < 6 else "6")):
+        seen[t] = seen.get(t, 0) + 1
+        good[t] = good.get(t, 0) + (m in ("amazing", "great"))
+n, g = sum(v for t, v in seen.items() if t[0] == "s"), sum(v for t, v in good.items() if t[0] == "s")
+odds = lambda a, b: math.log((a + 1) / (b - a + 1))
+(res / "name_fit.txt").write_text("".join(f"{t}\t{0.5 * (odds(good[t], seen[t]) - odds(g, n)) * seen[t] / (seen[t] + 6):.3f}\n" for t in sorted(seen)), encoding="utf-8")
 to = res / "names.txt"
 to.write_text("\n".join(lines) + "\n", encoding="utf-8")
 print(len(lines), "names in", to)
