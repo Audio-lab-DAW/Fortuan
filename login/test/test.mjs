@@ -3,13 +3,21 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import worker from '../src/worker.js';
 import { send, state, SERVICES } from '../src/mail.js';
 
-process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false'; process.env.WRANGLER_SEND_METRICS = 'false';
-const { getPlatformProxy } = await import('wrangler');
-const proxy = await getPlatformProxy({ configPath: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)), persist: false, remoteBindings: false });
-after(() => proxy.dispose());
-const DB = proxy.env.DB, q = (s, ...v) => DB.prepare(s).bind(...v);
-for (const f of readdirSync(new URL('../migrations/', import.meta.url)).sort())
-  for (const s of readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8').replace(/--.*$/gm, '').split(';')) if (s.trim()) await q(s).run();
+// The same tests run on a local D1 and, with STORE=sqlite, on the other host's store.
+let DB;
+// AbortSignal.timeout alone does not keep Node running; the local D1 does, plain SQLite does not.
+const alive = setInterval(() => {}, 1000); after(() => clearInterval(alive));
+if (process.env.STORE === 'sqlite') DB = (await import('../src/sqlite.js')).open(':memory:');
+else {
+  process.env.CLOUDFLARE_CF_FETCH_ENABLED = 'false'; process.env.WRANGLER_SEND_METRICS = 'false';
+  const { getPlatformProxy } = await import('wrangler');
+  const proxy = await getPlatformProxy({ configPath: fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)), persist: false, remoteBindings: false });
+  after(() => proxy.dispose());
+  DB = proxy.env.DB;
+  for (const f of readdirSync(new URL('../migrations/', import.meta.url)).sort())
+    for (const s of readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8').replace(/--.*$/gm, '').split(';')) if (s.trim()) await DB.prepare(s).run();
+}
+const q = (s, ...v) => DB.prepare(s).bind(...v);
 
 // Stand-ins for every outside service.
 let mails = [], down = {}, people = {}, jwt = {};
@@ -122,7 +130,9 @@ test('a signed-in computer lets a new one in, without mail', async () => {
   assert.deepEqual(await (await call('POST', '/api/letin', { number: r.number }, bearer(a.key))).json(), { computer: 'Studio PC' });
   assert.equal((await wait(r)).state, 'waiting');
   await call('POST', '/api/letin', { number: r.number, yes: true }, bearer(a.key));
-  assert.equal((await wait(r)).state, 'in'); assert.equal(mails.length, sent);
+  assert.equal((await wait(r)).state, 'in');
+  // No link was mailed; only the notice of a new computer.
+  assert.equal(mails.length, sent + 1); assert(mails.at(-1).body.includes('New sign-in'));
 });
 test('a passkey is made after a link and then signs in without mail', async () => {
   for (const [type, alg, options] of [['ec', -7, { namedCurve: 'P-256' }], ['rsa', -257, { modulusLength: 2048 }]]) {
@@ -158,4 +168,20 @@ test('a mail problem or a broken server never signs anyone out', async () => {
 test('a computer\'s name cannot put code on the page', async () => {
   const r = await start(null, '<script>x</script>'); await ask(r, 'a@b.co');
   assert(!(await (await call('GET', link())).text()).includes('<script>x'));
+});
+test('the pass can be checked without the server', async () => {
+  const pair = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
+  ENV.PASS_KEY = JSON.stringify(await crypto.subtle.exportKey('jwk', pair.privateKey));
+  const [body, sig] = (await signIn()).pass.split('.');
+  delete ENV.PASS_KEY;
+  assert(await crypto.subtle.verify('Ed25519', pair.publicKey, Buffer.from(sig, 'base64url'), Buffer.from(body)));
+  assert.equal(JSON.parse(Buffer.from(body, 'base64url')).email, 'a@b.co');
+});
+test('a new computer is told by mail and can be signed out from it', async () => {
+  const first = await signIn(); assert.equal(mails.length, 1);
+  const second = await signIn(); assert.equal(mails.length, 3);
+  const l = /https:\/\/id\.test(\/out\/[\w-]+)/.exec(mails.at(-1).body)[1], me = k => call('GET', '/api/me', null, bearer(k)).then(r => r.status);
+  await call('GET', l); assert.equal(await me(second.key), 200);
+  await call('POST', l); assert.equal(await me(second.key), 401); assert.equal(await me(first.key), 200);
+  assert.equal((await call('POST', l)).status, 410);
 });

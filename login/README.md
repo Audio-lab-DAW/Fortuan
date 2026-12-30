@@ -21,10 +21,15 @@ Also: `/api/me`, `/api/signout`, `/api/signout-all`, `DELETE /api/account`, `/ap
 - The four services, passkeys and letting in from another computer need no mail.
 - A signed-in computer keeps its key for a year. Any server fault answers 503, never "signed out": the app
   must keep its key on anything but 401, and never make opening a song wait for this server.
-- Not covered: the one server and database at Cloudflare. While it is down, nobody new can sign in.
+- With `PASS_KEY` (an Ed25519 private key as JWK) the app gets a signed pass it can check by itself.
+- A new computer on an account that has others: a mail with "sign it out".
+- The same code runs on any machine with Node 22 and SQLite: `npm run node` (`src/sqlite.js`, `node.js`).
+- Not built: copying accounts to a second server, a second address in the app, daily encrypted copies, a guard
+  that tries a sign-in. A backup without a disk (Amazon Lambda) would need another store than SQLite.
+  Until then, while Cloudflare is down, nobody new can sign in.
 
 ## Secrets (`wrangler secret put NAME`, on the Mac mini, never in a file or a chat)
-`ORIGIN` (the server's own address), `MAIL_FROM`, `OWNER_EMAIL`, `OWNER_KEY`,
+`ORIGIN` (the server's own address), `PASS_KEY`, `MAIL_FROM`, `OWNER_EMAIL`, `OWNER_KEY`,
 `RESEND_KEY`, `MAILJET_KEY`, `MAILJET_SECRET`, `SMTP2GO_KEY`, `BREVO_KEY`,
 `GOOGLE_ID`, `GOOGLE_SECRET`, `MICROSOFT_ID`, `MICROSOFT_SECRET`, `DISCORD_ID`, `DISCORD_SECRET`, `GITHUB_ID`, `GITHUB_SECRET`.
 Return address to register with each service: `ORIGIN/auth/google/back` (same for the others).

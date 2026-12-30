@@ -31,9 +31,36 @@ async function ticket(env, request, kind, subject, email, life = LIFE) {
   await sql(env, 'INSERT INTO tickets (key, request, kind, subject, email, until) VALUES (?,?,?,?,?,?)', await sha(t), request, kind, subject, email || null, Date.now() + life).run();
   return t;
 }
-const find = async (env, t, kind) => sql(env, `SELECT * FROM tickets WHERE key = ? AND until > ? AND kind ${kind ? '= ?' : "NOT IN ('state','challenge','enrol')"}`, ...[await sha(String(t)), Date.now(), ...(kind ? [kind] : [])]).first();
+const find = async (env, t, kind) => sql(env, `SELECT * FROM tickets WHERE key = ? AND until > ? AND kind ${kind ? '= ?' : "NOT IN ('state','challenge','enrol','out')"}`, ...[await sha(String(t)), Date.now(), ...(kind ? [kind] : [])]).first();
 // Takes a ticket away; only the one who gets it back may use it.
 const spend = async (env, key) => sql(env, 'DELETE FROM tickets WHERE key = ? RETURNING *', key).first();
+
+// A signed pass Fortuan can check by itself, so a server that is away signs nobody out.
+async function pass(env, account, email, computer) {
+  if (!env.PASS_KEY) return undefined;
+  const now = Math.floor(Date.now() / 1000), body = b64(bytes(JSON.stringify({ account, email, computer, from: now, until: now + YEAR / 1000 })));
+  const key = await crypto.subtle.importKey('jwk', JSON.parse(env.PASS_KEY), { name: 'Ed25519' }, false, ['sign']);
+  return body + '.' + b64(await crypto.subtle.sign('Ed25519', key, bytes(body)));
+}
+
+// Tells the person about a new computer, with a way to sign it out. Only while mail is plentiful.
+async function tell(env, req, account, email, computer, session) {
+  const others = await sql(env, 'SELECT 1 FROM sessions WHERE account = ? AND key != ?', account, session).first();
+  if (!email || !others || mail.used(await mail.state(env)) >= BUSY) return;
+  const link = `${origin(env, req)}/out/${await ticket(env, account, 'out', session, email, 7 * DAY)}`;
+  await mail.send(env, {
+    to: email, subject: 'New sign-in to Fortuan',
+    text: `New sign-in: ${computer}\n\nNot you? Sign it out:\n${link}`,
+    html: `<p>New sign-in: ${esc(computer)}</p><p><a href="${link}">Not you? Sign it out</a></p>`
+  });
+}
+
+async function out(env, t, press) {
+  const k = await find(env, t, 'out'); if (!k) return gone();
+  if (!press) return page('Sign it out?', '<form method="post"><button class="main">Sign out that computer</button></form>');
+  await sql(env, 'DELETE FROM sessions WHERE key = ?', k.subject).run(); await spend(env, k.key);
+  return page('Signed out', '<p>That computer is signed out.</p>');
+}
 
 // ---- the app ----
 
@@ -54,8 +81,11 @@ async function waiting(env, req) {
   if (!took) return json({ state: 'gone' }, 410);
   if (r.adding) return json({ state: 'added' });
   const key = random(), now = Date.now();
-  await sql(env, 'INSERT INTO sessions (key, account, computer, at, seen) VALUES (?,?,?,?,?)', await sha(key), took.approved, r.computer, now, now).run();
-  return json({ state: 'in', key, email: (await sql(env, 'SELECT email FROM accounts WHERE id = ?', took.approved).first())?.email || '' });
+  const hash = await sha(key), email = (await sql(env, 'SELECT email FROM accounts WHERE id = ?', took.approved).first())?.email || '';
+  await sql(env, 'INSERT INTO sessions (key, account, computer, at, seen) VALUES (?,?,?,?,?)', hash, took.approved, r.computer, now, now).run();
+  // A mail problem never stops a sign-in that is already proven.
+  await tell(env, req, took.approved, email, r.computer, hash).catch(e => console.warn('tell', e.message));
+  return json({ state: 'in', key, email, pass: await pass(env, took.approved, email, r.computer) });
 }
 
 // Always the same answer, whether the address has an account or not.
@@ -203,13 +233,14 @@ async function me(env, s) {
     sql(env, 'SELECT computer, at, seen FROM sessions WHERE account = ? ORDER BY seen DESC', s.account),
     sql(env, 'SELECT at FROM passkeys WHERE account = ?', s.account)
   ]);
-  return json({ email: a.results[0]?.email || '', since: a.results[0]?.at, ways: w.results, computers: c.results, passkeys: p.results });
+  return json({ pass: await pass(env, s.account, a.results[0]?.email || '', s.computer), email: a.results[0]?.email || '', since: a.results[0]?.at, ways: w.results, computers: c.results, passkeys: p.results });
 }
 
 async function remove(env, id) {
   await env.DB.batch([
     sql(env, 'DELETE FROM tickets WHERE request IN (SELECT id FROM requests WHERE adding = ?1 OR approved = ?1) OR (kind = \'enrol\' AND subject = ?1)', id),
     sql(env, 'DELETE FROM requests WHERE adding = ?1 OR approved = ?1', id),
+    sql(env, "DELETE FROM tickets WHERE kind = 'out' AND request = ?", id),
     ...['ways', 'passkeys', 'sessions'].map(t => sql(env, `DELETE FROM ${t} WHERE account = ?`, id)),
     sql(env, 'DELETE FROM accounts WHERE id = ?', id)
   ]);
@@ -234,6 +265,8 @@ async function route(req, env) {
   const link = /^\/l\/([\w-]{43})$/.exec(path);
   if (link && m === 'GET') return confirm(env, link[1]);
   if (link && m === 'POST') return approve(env, link[1]);
+  const bye = /^\/out\/([\w-]{43})$/.exec(path);
+  if (bye && (m === 'GET' || m === 'POST')) return out(env, bye[1], m === 'POST');
   if (path === '/passkey/challenge' && m === 'POST') return challenge(env, req);
   if (path === '/passkey/add' && m === 'POST') return addPasskey(env, req);
   if (path === '/passkey/use' && m === 'POST') return usePasskey(env, req);
