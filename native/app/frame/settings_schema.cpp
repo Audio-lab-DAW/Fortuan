@@ -80,6 +80,7 @@ std::vector<SettingTab> build() {
     T("general.tooltips", "Show tooltips with short explanations when hovering", true),
     T("general.hints", "Show in the top bar what the thing under the mouse does", true),
     T("general.tourButton", "Help button in top bar", true, "The question mark. F1 works without it too", "guided tour help"),
+    T("general.sendSearches", "Send searches without tutorial", false, "Words typed in search of the ? menu, when no tutorial fits. No name, no songs", "privacy help search wish tutorial"),
     T("crash.send", "Send crash reports", false, "Where in the program and your last steps. Never your songs or their names", "privacy report bug fault problem crashed"),
     H("Updates"),
     T("general.checkUpdates", "Look for new versions by itself", true, "Tells you when a new version is out", "update upgrade version"),
@@ -522,6 +523,8 @@ std::vector<SettingTab> build() {
     A("sys.fresh", "Start fresh", "Every setting as it came. Songs, sounds and plug-ins stay", "Start…"),
   }});
   t.push_back({"developer", "Developer", {
+    H("Sharpness and size"),
+    A("view.scaleLab", "Scaling Lab…", "A ruler for this screen, and picks of how sharp Fortuan is drawn", "Open"),
     H("Workshop"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
     H("Help and repair"),

@@ -10,6 +10,7 @@
 #include "core/ui/materials.h"
 #include "core/ui/resources.h"
 #include "frame/settings_look.h"
+#include "mixer/mixer_look.h"
 #include "frame/updater.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPathBuilder.h"
@@ -255,6 +256,104 @@ class NoteRow : public View {
   NoteBox* fBox;
 };
 
+// what the hand does in a step, in one flat sign; the step's number stands at its corner
+class StepSign : public View {
+ public:
+  StepSign(std::string sign, int number) : fSign(std::move(sign)), fNumber(std::to_string(number)) { width(52).height(34).shrink(0); }
+  bool hitSelf(SkPoint) const override { return false; }
+  std::string describe() const override { return "step " + fSign; }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const Theme& t = x.th;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(quietFace(t));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ctlCorner(6), ctlCorner(6)), p);
+    lookText(c, x, fNumber, 4, 11, t.fs1, t.mut, 12);
+    const float X = bounds().centerX() + 3, Y = bounds().centerY();
+    SkPaint ink = p, hit = p;
+    ink.setStyle(SkPaint::kStroke_Style);
+    ink.setStrokeWidth(1.8f);
+    ink.setStrokeCap(SkPaint::kRound_Cap);
+    ink.setStrokeJoin(SkPaint::kRound_Join);
+    ink.setColor(t.ink);
+    hit.setColor(t.accent);
+    SkPaint mark = ink;
+    mark.setColor(t.accent);
+    auto line = [&](float a, float b, float d, float e, const SkPaint& q) { c->drawLine(X + a, Y + b, X + d, Y + e, q); };
+    auto pointer = [&](float dx, float dy) {
+      SkPathBuilder b;
+      b.moveTo(X + dx, Y + dy).lineTo(X + dx, Y + dy + 15).lineTo(X + dx + 4, Y + dy + 11).lineTo(X + dx + 7, Y + dy + 17).lineTo(X + dx + 10, Y + dy + 15.5f)
+          .lineTo(X + dx + 7, Y + dy + 10).lineTo(X + dx + 12, Y + dy + 10).close();
+      SkPaint f = p;
+      f.setColor(t.ink);
+      c->drawPath(b.detach(), f);
+    };
+    if (fSign == "add") {
+      line(-8, 0, 8, 0, mark);
+      line(0, -8, 0, 8, mark);
+    } else if (fSign == "click") {
+      c->drawCircle(X - 4, Y - 5, 6, mark);
+      pointer(-4, -5);
+    } else if (fSign == "menu") {  // a mouse with its right button lit
+      const SkRect m = SkRect::MakeXYWH(X - 8, Y - 12, 16, 24);
+      SkAutoCanvasRestore keep(c, true);
+      c->save();
+      c->clipRect(SkRect::MakeLTRB(X, m.top(), m.right(), Y - 2));
+      c->drawRRect(SkRRect::MakeRectXY(m, 8, 8), hit);
+      c->restore();
+      c->drawRRect(SkRRect::MakeRectXY(m, 8, 8), ink);
+      line(-8, -2, 8, -2, ink);
+      line(0, -12, 0, -2, ink);
+    } else if (fSign == "drag") {
+      line(-12, -7, 12, -7, mark);
+      line(-12, -7, -8, -11, mark);
+      line(-12, -7, -8, -3, mark);
+      line(12, -7, 8, -11, mark);
+      line(12, -7, 8, -3, mark);
+      pointer(-3, -4);
+    } else if (fSign == "play") {
+      SkPathBuilder b;
+      b.moveTo(X - 6, Y - 9).lineTo(X + 9, Y).lineTo(X - 6, Y + 9).close();
+      c->drawPath(b.detach(), hit);
+    } else if (fSign == "stop") {
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(X - 8, Y - 8, 16, 16), 2, 2), hit);
+    } else if (fSign == "listen") {  // a speaker and two waves
+      SkPathBuilder b;
+      b.moveTo(X - 12, Y - 4).lineTo(X - 7, Y - 4).lineTo(X - 1, Y - 10).lineTo(X - 1, Y + 10).lineTo(X - 7, Y + 4).lineTo(X - 12, Y + 4).close();
+      c->drawPath(b.detach(), ink);
+      c->drawArc(SkRect::MakeXYWH(X - 3, Y - 5, 10, 10), -55, 110, false, mark);
+      c->drawArc(SkRect::MakeXYWH(X - 7, Y - 10, 20, 20), -55, 110, false, mark);
+    } else {  // "settings": three sliders
+      for (int i = 0; i < 3; ++i) {
+        line(-10, -8 + i * 8, 10, -8 + i * 8, ink);
+        c->drawCircle(X + (i == 1 ? 4 : -4), Y - 8 + i * 8, 3, hit);
+      }
+    }
+  }
+
+ private:
+  std::string fSign, fNumber;
+};
+
+// a big change that says how it works: the card takes the whole width, its steps side by side
+void addGuide(View* card, const ChangeGuide& g) {
+  View* steps = card->add<View>();
+  steps->row().gap(8);
+  int n = 0;
+  for (auto& [sign, words] : g.steps) {
+    View* s = steps->add<View>();
+    s->grow().shrink(1).gap(5);
+    s->width(0);
+    s->add<StepSign>(sign, ++n);
+    s->add<Label>(words, 2, Label::Ink)->lines(3);
+  }
+  if (g.show.empty()) return;
+  View* foot = card->add<View>();
+  foot->row();
+  foot->add<View>()->grow();
+  foot->add<Button>("Show me", [show = g.show] { if (changeRunner()) changeRunner()(show); });
+}
+
 // a big change: its picture, its name large, and the sentence about it
 void addCard(View* to, const NoteLine& n) {
   View* card = to->add<Box>(Box::Panel, 7, true);  // a grey outline: the standard for a group
@@ -273,6 +372,7 @@ void addCard(View* to, const NoteLine& n) {
   kind->add<Label>(n.area, 1, Label::Mut)->oneLine();
   words->add<Label>(n.title, 3, Label::Ink, 600)->lines(3);
   if (!n.detail.empty()) card->add<Label>(n.detail, 2, Label::Lab)->lines(5);
+  if (const ChangeGuide* g = guideFor(n.title)) addGuide(card, *g);
 }
 
 std::string count(size_t n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
@@ -304,6 +404,35 @@ std::vector<NoteLine> parseUpdateNotes(const std::string& text) {
   }
   std::stable_sort(out.begin(), out.end(), [](const NoteLine& a, const NoteLine& b) { return compareVersions(a.version, b.version) > 0; });
   return out;
+}
+
+std::vector<ChangeGuide> parseUpdateGuides(const std::string& text) {
+  std::vector<ChangeGuide> out;
+  std::istringstream in(text);
+  std::string line;
+  while (std::getline(in, line)) {
+    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+    if (line.rfind("== ", 0) == 0) { out.push_back({line.substr(3), "", {}}); continue; }
+    const size_t at = line.find(": ");
+    if (out.empty() || at == std::string::npos || line[0] == '#') continue;
+    if (line.substr(0, at) == "show") out.back().show = line.substr(at + 2);
+    else out.back().steps.push_back({line.substr(0, at), line.substr(at + 2)});
+  }
+  return out;
+}
+
+const ChangeGuide* guideFor(const std::string& title) {
+  static const std::vector<ChangeGuide> all = [] {
+    const res::Blob* b = res::find("notes/update-guides.txt");
+    return b ? parseUpdateGuides(std::string((const char*)b->data, b->size)) : std::vector<ChangeGuide>();
+  }();
+  for (auto& g : all) if (g.title == title) return &g;
+  return nullptr;
+}
+
+std::function<void(const std::string&)>& changeRunner() {
+  static std::function<void(const std::string&)> f;
+  return f;
 }
 
 std::string embeddedUpdateNotes() {
@@ -343,9 +472,16 @@ void fillChanges(View* c, std::vector<NoteLine> given) {
   const auto lines = std::make_shared<std::vector<NoteLine>>(std::move(given));
   const ChangeOrder o = orderChanges(*lines);
   View* pair = nullptr;  // two beside each other; a last one alone takes the whole width
-  for (size_t i = 0; i < o.big.size(); ++i) {
-    if (i % 2 == 0) { pair = c->add<View>(); pair->row().gap(8); }
-    addCard(pair, *o.big[i]);
+  int beside = 0;
+  for (const NoteLine* n : o.big) {
+    if (guideFor(n->title)) {  // with its steps: a card of the whole width
+      View* own = c->add<View>();
+      own->row();
+      addCard(own, *n);
+      continue;
+    }
+    if (beside++ % 2 == 0) { pair = c->add<View>(); pair->row().gap(8); }
+    addCard(pair, *n);
   }
   View* columns = nullptr;
   NoteBox* box = nullptr;

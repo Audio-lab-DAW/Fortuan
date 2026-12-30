@@ -326,6 +326,7 @@ class Window {
   static constexpr float kZoomMin = 0.5f, kZoomMax = 2.f;
   void setZoom(float z);
   float zoom() const { return fTheme.zoom; }
+  float devicePixels() const { return fScale; }  // of the screen, for a point at 100 %
   const TextKit& text() const { return fText; }
   Host& host() { return fHost; }
 

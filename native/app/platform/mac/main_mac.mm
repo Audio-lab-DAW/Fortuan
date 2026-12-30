@@ -678,6 +678,19 @@ class MacWindow : public fn::Host {
   void askVolumeKeys() override {
     if (selftestDir.empty()) AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge NSString*)kAXTrustedCheckOptionPrompt : @YES});
   }
+  double pixelsPerMm() override {
+    NSScreen* s = window.screen ?: NSScreen.mainScreen;
+    const CGSize mm = CGDisplayScreenSize([s.deviceDescription[@"NSScreenNumber"] unsignedIntValue]);
+    return mm.width > 10 ? s.frame.size.width * s.backingScaleFactor / mm.width : 0;
+  }
+  std::string displayName() override {
+    NSScreen* s = window.screen ?: NSScreen.mainScreen;
+    CFUUIDRef u = CGDisplayCreateUUIDFromDisplayID([s.deviceDescription[@"NSScreenNumber"] unsignedIntValue]);
+    if (!u) return {};
+    NSString* t = CFBridgingRelease(CFUUIDCreateString(nullptr, u));
+    CFRelease(u);
+    return t.UTF8String;
+  }
   double displayHz() override {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;
     if (@available(macOS 12.0, *)) return (double)s.maximumFramesPerSecond;

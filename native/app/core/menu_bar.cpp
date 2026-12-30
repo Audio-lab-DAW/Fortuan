@@ -653,6 +653,7 @@ const BarLine kBar[] = {
     item("OSC Remote Control…", "osc.panel"),
     line(),
     item("Notifications…", "view.notifications"),
+    item("Scaling Lab…", "view.scaleLab"),
     item("Workshop: Every Setting by Its Id", "view.workshop"),
     item("Workshop: Commands, Macros and My Toolbar", "view.commandsTab"),
     item("What Is Changed", "view.whatIsChanged"),

@@ -4,6 +4,8 @@ const MAX = { text: 4000, more: 2000, contact: 200, daw: 60, ver: 20, os: 60 };
 // So D1's free 500 MB cannot fill: only the newest are kept.
 const KEEP = { pictures: 450, crashes: 5000 }, PIC = 700000, FRESH = 15 * 60e3, DAY = 864e5;
 const FRAME = /^[^+\n]{1,90}\+0x[0-9a-f]{1,16}$/;
+// A crash, a run ended from outside in a command, sound that came too late, pictures that came too late.
+const KINDS = ['crash', 'froze', 'late', 'slow'];
 const USED = ['', 'no', 'looked', 'made', 'often'];
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
 const str = (v, max) => typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max) : '';
@@ -18,7 +20,8 @@ async function same(a, b) {
   let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
   return d === 0;
 }
-const owner = async (req, env) => !!env.OWNER_KEY && same(req.headers.get('authorization') || '', 'Bearer ' + env.OWNER_KEY);
+const has = async (req, key) => !!key && same(req.headers.get('authorization') || '', 'Bearer ' + key);
+const owner = (req, env) => has(req, env.OWNER_KEY);
 
 const count = (env, votes, by) => Object.entries(votes).map(([id, v]) =>
   env.DB.prepare(`INSERT INTO tally (id, ${v}) VALUES (?1, MAX(?2, 0)) ON CONFLICT(id) DO UPDATE SET ${v} = MAX(${v} + ?2, 0)`).bind(id, by));
@@ -71,7 +74,7 @@ async function takeBack(id, env) {
 
 async function crash(req, env) {
   const { b, no } = await body(req, env); if (no) return no;
-  if (b.kind !== 'crash' && b.kind !== 'froze') return json({ error: 'That could not be read.' }, 400);
+  if (!KINDS.includes(b.kind)) return json({ error: 'That could not be read.' }, 400);
   const list = (v, n, len) => (Array.isArray(v) ? v.slice(0, n) : []).map(s => str(s, len)).filter(Boolean);
   const id = crypto.randomUUID();
   await env.DB.batch([
@@ -118,6 +121,40 @@ async function since(table, pick, url, env) {
   return results;
 }
 
+// The wish list with each wish's points: a first choice counts 3, a second 2, a third 1.
+async function wishes(env) {
+  const [list, all] = await env.DB.batch([
+    env.DB.prepare(`SELECT w.id, w.title, w.about, w.icon, w.state, COALESCE(SUM(v.pts), 0) AS points, COUNT(v.id) AS people FROM wishes w
+      LEFT JOIN (SELECT a AS id, 3 AS pts FROM ballots UNION ALL SELECT b, 2 FROM ballots UNION ALL SELECT c, 1 FROM ballots) v ON v.id = w.id
+      WHERE w.state != 'hidden' GROUP BY w.id ORDER BY points DESC, people DESC, w.at, w.rowid`),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM ballots')
+  ]);
+  return json({ wishes: list.results, voters: all.results[0].n });
+}
+
+// A new top three replaces the one this browser sent before; an empty one takes it away.
+async function ballot(req, env) {
+  const { b, no } = await body(req, env); if (no) return no;
+  const voter = str(b.voter, 36);
+  if (!/^[0-9a-f-]{36}$/.test(voter) || !Array.isArray(b.picks)) return json({ error: 'That could not be read.' }, 400);
+  const { results } = await env.DB.prepare("SELECT id FROM wishes WHERE state IN ('open','building')").all();
+  const open = new Set(results.map(r => r.id)), picks = [...new Set(b.picks)].filter(id => open.has(id)).slice(0, 3);
+  if (!picks.length) await env.DB.prepare('DELETE FROM ballots WHERE voter = ?').bind(voter).run();
+  else await env.DB.prepare('INSERT INTO ballots (voter,at,a,b,c) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(voter) DO UPDATE SET at=?2, a=?3, b=?4, c=?5')
+    .bind(voter, Date.now(), picks[0], picks[1] || '', picks[2] || '').run();
+  return json({ picks });
+}
+
+// The owner's: add or change wishes. One that is left out stays as it is; 'hidden' takes it off the page.
+async function putWishes(req, env) {
+  const list = await req.json().catch(() => null);
+  const ok = w => /^[a-z0-9-]{1,40}$/.test(w?.id) && str(w.title, 60) && ['open', 'building', 'done', 'hidden'].includes(w.state);
+  if (!Array.isArray(list) || !list.length || !list.every(ok)) return json({ error: 'Not a wish list' }, 400);
+  await env.DB.batch(list.map(w => env.DB.prepare('INSERT INTO wishes (id,at,title,about,icon,state) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO UPDATE SET title=?3, about=?4, icon=?5, state=?6')
+    .bind(w.id, Date.now(), str(w.title, 60), str(w.about, 140), str(w.icon, 20), w.state)));
+  return json({ ok: true });
+}
+
 export default {
   async fetch(req, env) {
     const path = new URL(req.url).pathname, m = req.method;
@@ -126,6 +163,8 @@ export default {
         const { results } = await env.DB.prepare('SELECT * FROM tally').all();
         return json({ ...await page(env), tally: Object.fromEntries(results.map(({ id, ...t }) => [id, t])) });
       }
+      if (path === '/api/wishes' && m === 'GET') return await wishes(env);
+      if (path === '/api/ballot' && m === 'PUT') return await ballot(req, env);
       if (path === '/api/answers' && m === 'POST') return await send(req, env);
       if (path === '/api/crashes' && m === 'POST') return await crash(req, env);
       const one = path.match(/^\/api\/answers\/([0-9a-f-]{36})$/);
@@ -134,6 +173,11 @@ export default {
       if (pic && m === 'PUT') return await addPicture(pic[1], req, env);
       const rep = path.match(/^\/api\/crashes\/([0-9a-f-]{36})$/);
       if (rep && m === 'DELETE') return json({ gone: !!(await env.DB.prepare('DELETE FROM crashes WHERE id = ?').bind(rep[1]).run()).meta.changes });
+      // The bug watch's (tools/bugs/watch.mjs): crash reports without what people wrote, and nothing else. A key of its own.
+      if (path === '/api/watch' && m === 'GET' && await has(req, env.WATCH_KEY)) {
+        const results = await since('crashes', 'SELECT id,at,kind,what,thread,ver,build,plat,up,now,stack,trail FROM crashes', req.url, env);
+        return json({ crashes: results.map(r => ({ ...r, stack: JSON.parse(r.stack), trail: JSON.parse(r.trail) })) });
+      }
       // The owner's: read answers, pictures and crashes, change the questions.
       if (path.startsWith('/api/')) {
         if (!await owner(req, env)) return json({ error: 'Not found' }, 404);
@@ -146,6 +190,7 @@ export default {
           const results = await since('crashes', 'SELECT * FROM crashes', req.url, env);
           return json({ crashes: results.map(r => ({ ...r, stack: JSON.parse(r.stack), trail: JSON.parse(r.trail) })) });
         }
+        if (path === '/api/wishes' && m === 'PUT') return await putWishes(req, env);
         if (path === '/api/page' && m === 'PUT') {
           const q = await req.json();
           if (!Array.isArray(q?.areas) || !Array.isArray(q?.statements) || !q.statements.every(s => /^[a-z0-9-]{1,40}$/.test(s.id) && typeof s.text === 'string')) return json({ error: 'Not a page' }, 400);
