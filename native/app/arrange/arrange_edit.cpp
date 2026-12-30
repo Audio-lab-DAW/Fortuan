@@ -1302,7 +1302,9 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
   for (int j = (int)S->tracks[ti].clips.size() - 1; j >= 0; --j) {
     const SkRect r = clipRect(ti, j);
     if (p.y() < r.top() || p.y() >= r.bottom()) continue;
-    const float d = std::max({r.left() - p.x(), p.x() - r.right(), 0.f});
+    // from where the clip is in the song: drawn it stands on whole pixels, up to a point further in
+    const song::Clip& k = S->tracks[ti].clips[j];
+    const float d = std::max({std::min(r.left(), xOf(k.start) + 0.5f) - p.x(), p.x() - std::max(r.right(), xOf(k.start + k.len) - 0.5f), 0.f});
     if (p.x() >= r.left() && p.x() < r.right()) { at = j; break; }
     if (d < off || (d == off && at < 0)) { off = d; at = j; }
   }
