@@ -15,6 +15,8 @@
 #include "pianoroll/piano_roll.h"
 #include "rest/analysis.h"
 #include "rest/clip_lanes.h"
+#include "rest/warp_kinds.h"
+#include "rest/warp_menu.h"
 #include "rest/double_bar.h"
 #include "rest/pitch_bar.h"
 #include "rest/rest_util.h"
@@ -683,6 +685,8 @@ void installClipModes(AppCore& app, PitchBar* pitch) {
   auto* sp = A->add<SpectralBar>(app, A);
   auto* si = A->add<SilenceBar>(app, A);
   installClipLanes(app);
+  installWarpKinds(app);
+  installWarpMenu(app);
   ModeBar* M = gModes = A->add<ModeBar>(app, A, pitch, gSlices, sp, si, installDoubleBar(app, A));
   A->onInClip = [M] { M->sync(); };
 }

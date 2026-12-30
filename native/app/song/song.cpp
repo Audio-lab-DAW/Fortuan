@@ -647,10 +647,12 @@ Clip Song::clipFrom(const Value& c) {
     x.warpMode = text(W.get("mode"));
     x.warpQ = text(W.get("q"));
     x.warp = Song::warpPts(W);
+    x.warpHow = song::warpHow(W);
     x.warpGrid = num(W.get("qg"));
     if (const Value h = W.get("hs"); h.tag() == Value::Num) x.warpSens = h.num();
     if (const Value a = W.get("qa"); a.tag() == Value::Num) x.warpAmount = a.num();
   }
+  x.pitch = pitchLine(c.get("cd"));
   if (const Value g = c.get("wg"); g.isObj()) {
     x.wg = text(g.get("g"));
     x.wgO = num(g.get("o"));
@@ -1936,10 +1938,19 @@ std::string Song::warpJob(const Clip& c, const std::string& audioDir, const std:
     fm::json::writeNumber(b, std::round(std::max(0.0, t) * 1e6) / 1e6);
     pts += a + "," + b;
   }
-  const bool cx = c.warpMode == "cx", rp = c.warpMode == "pitch";
-  key = c.buf + "|" + c.warpMode + (cx ? c.warpQ : rp ? "2" : "") + "|" + pts;  // Re-Pitch 2: read with the long sinc
+  std::string kinds;
+  bool cx = c.warpMode == "cx" || c.warpMode == "auto";
+  for (const auto& [s, k] : kindsBySecond(c.warp)) {
+    std::string a;
+    fm::json::writeNumber(a, std::round(s * 1e6) / 1e6);
+    kinds += (kinds.empty() ? "" : ",") + a + ":" + k;
+    cx = cx || k == "cx" || k == "auto";
+  }
+  const std::string how = howJob(c.warpHow) + (kinds.empty() ? "" : ",\"kinds\":\"" + kinds + "\"");
+  // Re-Pitch 2: read with the long sinc. e: a piece that is not stretched is the recording itself
+  key = c.buf + "|" + c.warpMode + (cx ? c.warpQ + "e" : "") + (c.warpMode == "pitch" ? "2" : "") + "|" + how + "|" + pts;
   std::string j = "{\"cmd\":\"ajob\",\"kind\":\"stretch\",\"mode\":" + fm::json::toText(Value::str(c.warpMode)) + ",\"q\":" + fm::json::toText(Value::str(cx ? c.warpQ : ""));
-  j += ",\"in\":" + fm::json::toText(Value::str(audioDir + "/" + w->second)) + ",\"out\":" + fm::json::toText(Value::str(outRaw)) +
+  j += ",\"in\":" + fm::json::toText(Value::str(audioDir + "/" + w->second)) + ",\"out\":" + fm::json::toText(Value::str(outRaw)) + how +
        ",\"pts\":\"" + pts + "\"}";
   return j;
 }

@@ -14,6 +14,7 @@
 #include "pianoroll/pic_look.h"
 #include "rest/clip_menu.h"
 #include "rest/pitch_bar.h"
+#include "rest/warp_kinds.h"
 #include "yoga/Yoga.h"
 
 namespace fn::rest {
@@ -27,12 +28,6 @@ float gWave = 0.56f, gGain = 0.20f;                 // the shares of the wave an
 constexpr float kWave0 = 0.56f, kGain0 = 0.20f;
 Lanes* gLanes = nullptr;
 
-struct Mode { const char *key, *name; };
-constexpr Mode kStretch[] = {{"beats", "Beats"}, {"", "Smooth"}, {"pitch", "Re-Pitch"}, {"cx", "Complex"}, {"ton", "Tones"}, {"tex", "Texture"}};
-const char* stretchName(const std::string& m) {
-  for (const Mode& k : kStretch) if (m == k.key) return k.name;
-  return "Smooth";
-}
 std::string signedText(const char* f, double v) {  // with a real minus
   char t[24];
   std::snprintf(t, sizeof t, f, std::fabs(v));
@@ -201,7 +196,7 @@ std::string Lanes::valueText(int v) const {
       const double st = cd.get("st").num() + cd.get("ct").num() / 100;
       return st == 0 ? "0 st" : signedText(std::fabs(st - std::round(st)) < 1e-6 ? "%.0f st" : "%.2f st", st);
     }
-    case VStretch: return c->warpOn ? stretchName(c->warpMode == "smooth" ? "" : c->warpMode) : "Off";
+    case VStretch: return c->warpOn ? song::kindName(c->warpMode) : "Off";
     case VReverse: return "Reverse";
     default: return "Normalize";
   }
@@ -241,7 +236,8 @@ void Lanes::click(int v, bool right, const SkRect& b) {
   const SkPoint at{w.left() + b.left(), w.top() + b.bottom() + 3};
   song::Song* S = fS->song();
   const std::string id = fId;
-  if (v == VStretch) stretchMenu(at);
+  if (v == VStretch && !right) openWarpKinds(fApp, id, fS->pickedPieces(), at);
+  else if (v == VStretch) stretchMenu(at);
   else if (v == VReverse) runEntry(fS, id, "Reverse");
   else if (v == VNorm && !right) runEntry(fS, id, "Normalize", 0);
   else if (v == VNorm) {
@@ -261,21 +257,13 @@ void Lanes::stretchMenu(SkPoint at) {
   const song::Clip* c = clip();
   if (!c || !fS->window()) return;
   std::vector<MenuItem> items;
-  const std::string now = c->warpMode == "smooth" ? "" : c->warpMode, id = fId;
-  const bool on = c->warpOn;
-  auto put = [this, id](bool to, const std::string& mode) {
-    song::Song* S = fS->song();
-    const size_t n = S->history().undoSteps().size();
-    int t, k;
-    if (!S->findClip(id, t, k)) return;
-    bool did = S->tracks[t].clips[k].warpOn != to && S->setWarp(id, to, nullptr, false);
-    if (to) did = S->setWarpMode(id, mode) || did;
-    S->squashSince(n, "Stretch");
-    if (did) fS->edited();
-  };
-  auto choice = [&](const std::string& l, bool is, std::function<void()> f) { MenuItem m; m.label = l; m.check = true; m.checked = is; m.run = std::move(f); items.push_back(m); };
-  choice("Off", !on, [put] { put(false, ""); });
-  for (const Mode& k : kStretch) choice(k.name, on && now == k.key, [put, m = std::string(k.key)] { put(true, m); });
+  const std::string id = fId;
+  MenuItem on;
+  on.label = "Warp";
+  on.check = true;
+  on.checked = c->warpOn;
+  on.run = [this, id, to = !c->warpOn] { if (fS->song()->setWarp(id, to, nullptr, false)) fS->edited(); };
+  items.push_back(on);
   items.push_back({"-"});
   MenuItem big;
   big.label = "Large warp view";
@@ -435,7 +423,7 @@ std::string Lanes::hint(SkPoint p, const SkRect& r) const {
       switch (valueAt(p, r)) {
         case VGain: return "Clip gain · Drag up or down · Shift: finer · Double-click: 0 dB";
         case VPitch: return "Clip pitch · Drag up or down: semitones · Shift: cents · Double-click: 0";
-        case VStretch: return "How the clip is stretched when it is warped";
+        case VStretch: return "How the clip is stretched, and its settings \xC2\xB7 Right-click: warp on or off";
         case VReverse: return "Play clip backwards";
         case VNorm: return "Click: loudest peak to −1 dBFS · Right-click: other levels";
         default: return {};

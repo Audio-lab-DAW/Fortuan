@@ -24,6 +24,7 @@
 #include "song/groove.h"
 #include "song/part_macros.h"
 #include "song/tempo.h"
+#include "song/warp_how.h"
 #include "../../model/store.h"  // by its place: on Windows a file of frame/ would find frame/store.h
 #include "value.h"
 
@@ -77,6 +78,7 @@ struct WarpPt {
   double s = 0, b = 0;
   double o = std::numeric_limits<double>::quiet_NaN();  // where it was before Quantize moved it (NaN = Quantize did not)
   bool hit = false;                                      // made by Find Hit Markers: Sensitivity takes it away again
+  std::string k = {};                                    // from here on another kind of stretching (song/warp_how.h)
   double base() const { return std::isnan(o) ? b : o; }
 };
 
@@ -106,6 +108,8 @@ struct Clip {
   bool warpOn = false;
   std::string warpMode, warpQ;  // warpQ: Complex quality, "l" light, "" normal, "h" high
   std::vector<WarpPt> warp;
+  WarpHow warpHow;         // the settings of its kinds, hits changed by hand
+  PitchLine pitch;         // its pitch line (c.cd.pl)
   double warpSens = -1;    // the Sensitivity its hit markers were found with
   double warpGrid = 0, warpAmount = 1;  // the warp view's Quantize: its grid in beats (0 = off) and how far it pulls
   std::shared_ptr<const Groove> groove;           // its groove (song/groove.h), null = none
@@ -882,6 +886,18 @@ class Song {
   void shareWarp(fm::Tx& t) const;                          // an edit's warp goes to its group and its repeats, before the commit
   std::vector<WarpPt> warpMarks(const Clip& c) const;       // its markers; none yet: the plain ones
   static std::vector<WarpPt> warpPts(const fm::Value& warp);
+  // ---- song/warp_edits.cpp: kinds, settings, the pitch line, from a marker on, a clip that leads the tempo
+  bool setWarpKind(const std::string& id, const std::vector<double>& pieces, const std::string& kind);  // the pieces around these seconds; none = the clip
+  std::string warpKindAt(const Clip& c, double sec) const;  // the kind of the piece there
+  bool setWarpHow(const std::string& id, const WarpHow& h, const char* label, bool live);
+  bool setPitchLine(const std::string& id, const PitchLine& l, bool live);
+  int transposeClips(const std::vector<std::string>& ids, double semis);  // audio clips; how many moved
+  enum class From { BeatOne, Straight, Own, Beats };
+  bool warpFrom(const std::string& id, double s, From what, const std::vector<double>* beats = nullptr);  // the marker at second s; Beats: the seconds of the beats after it
+  std::string tempoLeader() const;                          // the clip that leads the song tempo ("" = none)
+  bool setTempoLeader(const std::string& id);               // "" = none: the tempo from before comes back
+  void leadTempo(fm::Tx& t) const;                          // before every commit
+  static std::vector<TempoPt> ledTempo(const fm::Value& clip, double& a, double& z);
   static fm::Value warpPtsValue(std::vector<WarpPt> w);
   static std::vector<Pt> pointsFrom(const fm::Value& list);  // a lane's or an envelope's dots, in order
   // ---- the clip launcher (stage 11), each one undo step

@@ -436,7 +436,7 @@ struct Export {
     if (wav.empty() || !fs::exists(fs::u8path(wav)) || au == s.audio.end()) { ++missing; return; }
     const Value cd = v.get("cd");
     const double st = cd.get("st").isNum() ? cd.get("st").num() : 0, ct = cd.get("ct").isNum() ? cd.get("ct").num() : 0, pitch = st + ct / 100;
-    for (const char* k : {"rev", "pe", "sp", "fx", "gl", "fm", "mono", "swap", "pol"})
+    for (const char* k : {"rev", "pe", "sp", "fx", "gl", "pl", "fm", "mono", "swap", "pol"})
       if (const Value q = cd.get(k); q.isObj() ? q.size() > 0 : q.isArr() ? q.size() > 0 : on(q)) { ++edited; break; }
     std::string zn = "audio/" + c.buf + ".wav";
     for (char& ch : zn) if (!(std::isalnum((unsigned char)ch) || ch == '/' || ch == '.' || ch == '_' || ch == '-')) ch = '_';
