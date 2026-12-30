@@ -330,7 +330,11 @@ int pluginsApart(const char* argv0, const std::string& folder) {
 
   std::vector<std::string> told;
   h.onTrouble = [&](const std::string& k, const std::string& what, const std::string&) { told.push_back(k + " " + what); };
-  auto load = [&](const std::string& sc) {
+  auto load = [&](std::string sc) {
+    // the master is shut: a check on somebody's Mac is not heard (the track's own meter comes before it)
+    const size_t at = sc.rfind("\"master\":"), num = at + 9;
+    if (at != std::string::npos) sc.replace(num, sc.find_first_of(",}", num) - num, "0");
+    need(at != std::string::npos, "the speakers stay silent");
     bool ok = false;
     std::string res;
     done = false;
