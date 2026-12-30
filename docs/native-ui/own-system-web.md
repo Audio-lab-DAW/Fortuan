@@ -25,7 +25,7 @@ with the pointer. It floats by itself when the window is put away while somethin
   pulling, so nothing to press may lie there. `fortuan-web-window` keeps the picture's shape while an edge is pulled
   (Firefox does not do that on X11). Its page takes no pictures but Firefox's own, so our icons are drawn as shapes (`clip-path`).
 - **Window buttons.** The Mac's red, yellow and green, always in colour; the signs in them come with the pointer. Round
-  corners, and the top always stays (Ilja's pick WB1 WC1 WT1 VC2, 27 Dec).
+  corners (17.5 points: round the middle of the outermost button), and the top always stays (Ilja's pick WB1 WC1 WT1 VC2, 27 Dec).
 - **Windows.** openbox puts a focused "fullscreen" window over everything, also over windows "above". So Fortuan fills the
   screen there as a maximized window without a frame. There is no compositor: corners are cut hard, without a shadow.
 - **Downloads.** Sounds go to Samples, songs to Songs, a zip with sounds becomes a folder in Samples. A plug-in is added

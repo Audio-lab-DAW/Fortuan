@@ -501,6 +501,8 @@ std::vector<SettingTab> build() {
     S("sys.fixMs", "Sooner than", 40, 15, 90, 1, " ms", "Higher stops more. Too high eats real double letters", "butterfly keyboard chatter"),
     I("sys.doubled", "Doubled so far", "butterfly keyboard chatter"),
     A("sys.forget", "Count again from zero", "After cleaning keys", "Reset"),
+    H("Windows"),
+    C("sys.windowButtons", "Buttons", "left", {"left|Left", "right|Right"}, "Close, put away and full screen, on windows beside Fortuan. Counts when web opens next", "close minimize maximize red yellow green traffic lights web browser"),
     H("Wireless"),
     T("sys.wifiStart", "Wi-Fi from start", false, "Known networks connect by themselves. Off: once you switch it on", "wifi network internet bluetooth headphones"),
     H("Fans"),
@@ -518,7 +520,7 @@ std::vector<SettingTab> build() {
     A("sys.lockNew", "New password", "", "Choose…"),
     A("sys.lockForget", "No password", "", "Take away"),
     H("Start again"),
-    A("sys.first", "Questions of first start", "Keyboard, place, pointer, what is plugged in", "Open"),
+    A("sys.first", "Set up this computer", "Keyboard, time zone, Wi-Fi, pointer", "Open"),
     A("sys.fresh", "Start fresh", "Every setting as it came. Songs, sounds and plug-ins stay", "Start…"),
   }});
   t.push_back({"developer", "Developer", {

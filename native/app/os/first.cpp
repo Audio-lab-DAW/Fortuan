@@ -96,62 +96,126 @@ std::vector<Gear> gear() {
 }
 
 namespace {
+// Four short pages (Ilja, 29 Dec 2026: a small setup of its own, as macOS, Windows and Linux have): language, keyboard and
+// place; wireless; pointer; what was found. Everything is chosen already and counts at once, so "Continue" is enough.
 class FirstSheet : public rest::Sheet {
  public:
-  explicit FirstSheet(System& s) : Sheet("Is this right?", 460), fS(s), fP(s.app.frame().prefs) {
-    fRows = body->add<ui::View>();
-    fRows->gap(10);
-    body->add<ui::Label>("Type something to try your keyboard", 1, ui::Label::Mut)->oneLine();
-    body->add<ui::TextField>("", "é ? @ ;", 420);
-    fGear = body->add<ui::View>();
-    fGear->gap(4);
+  explicit FirstSheet(System& s) : Sheet("Set up this computer", 520), fS(s), fP(s.app.frame().prefs), fGear(gear()) {
+    fPage = body->add<ui::View>();
+    fPage->gap(10);
     ui::View* foot = body->add<ui::View>();
     foot->row().alignItems(1).gap(8);
-    foot->add<ui::View>()->grow();
-    foot->add<ui::FaceButton>(ui::FaceButton::Main, "", "All right", [this] { close(); });
-    fObs = fP.observe([this](const std::string& id) { if (id == "sys.layout" || id == "sys.zone" || id == "sys.padSpeed") show(); });
-    show();
+    fAt = foot->add<ui::Label>("", 1, ui::Label::Mut);
+    fAt->oneLine().grow();
+    fBack = foot->add<ui::FaceButton>(ui::FaceButton::Key, "", "Back", [this] { go(fNow - 1); });
+    fNext = foot->add<ui::FaceButton>(ui::FaceButton::Main, "", "Continue", [this] { if (fNow + 1 < kPages) go(fNow + 1); else close(); });
+    fDone = foot->add<ui::FaceButton>(ui::FaceButton::Main, "", "Start", [this] { close(); });
+    fObs = fP.observe([this](const std::string& id) { if (fNow == 0 && (id == "sys.layout" || id == "sys.zone")) names(); });
+    go(0);
   }
   ~FirstSheet() override { fP.unobserve(fObs); }
 
  private:
-  void line(const std::string& k, const std::string& v, const std::string& word, int page) {
-    ui::View* r = fRows->add<ui::View>();
+  static constexpr int kPages = 4;
+  bool has(const char* kind) const { return std::any_of(fGear.begin(), fGear.end(), [&](const Gear& g) { return g.kind == kind; }); }
+  void go(int page) {
+    fNow = std::clamp(page, 0, kPages - 1);
+    fPlace = fKeys = nullptr;
+    fPage->clearChildren();
+    static const char* const heads[kPages] = {"Language, keyboard and place", "Wi-Fi and Bluetooth", "Pointer and scrolling", "Found and ready"};
+    fPage->add<ui::Label>(heads[fNow], 3, ui::Label::Ink, 600)->oneLine();
+    if (fNow == 0) where();
+    else if (fNow == 1) { fPage->add<ui::Label>("Not needed for music. You can switch it on later in Settings", 1, ui::Label::Mut)->oneLine(); addRadioPage(fPage, fS.radio()); }
+    else if (fNow == 2) pointer();
+    else found();
+    fAt->setText(std::to_string(fNow + 1) + " of " + std::to_string(kPages));
+    fBack->setHidden(fNow == 0);
+    fNext->setHidden(fNow + 1 == kPages);
+    fDone->setHidden(fNow + 1 < kPages);
+  }
+  ui::View* row(const std::string& name) {
+    ui::View* r = fPage->add<ui::View>();
     r->row().alignItems(1).gap(8);
-    ui::Label* l = r->add<ui::Label>(k, 2, ui::Label::Lab);
-    l->oneLine().width(92);
-    r->add<ui::Label>(v, 2, ui::Label::Ink, 600)->oneLine().grow().shrink(1);
-    if (page >= 0) r->add<ui::FaceButton>(ui::FaceButton::Key, "", word, [this, page] { settings(page); });
+    r->add<ui::Label>(name, 2, ui::Label::Lab)->oneLine().width(120);
+    return r;
   }
-  void settings(int page) {
-    const auto& tabs = frame::settingsSchema();
-    for (size_t i = 0; i < tabs.size(); ++i) if (tabs[i].id == "system") fP.run["settings.page." + std::to_string(i)] = page;
-    frame::openSettings(fS.app.ui(), fP, [this](const std::string& c) { fS.app.frame().cmds.run(c); }, "system");
+  // a list that opens under its button, the chosen one ticked
+  ui::FaceButton* list(const std::string& name, const std::string& id) {
+    ui::View* r = row(name);
+    ui::FaceButton* b = r->add<ui::FaceButton>(ui::FaceButton::Drop, "", nameOf(id, fP.text(id)), nullptr);
+    b->onClick = [this, b, id] {
+      std::vector<ui::MenuItem> v;
+      for (const std::string& c : frame::settingChoices()[id]) {
+        const size_t cut = c.find('|');
+        if (cut == std::string::npos) continue;
+        ui::MenuItem m;
+        m.label = c.substr(cut + 1);
+        m.check = true;
+        m.checked = c.substr(0, cut) == fP.text(id);
+        m.run = [this, id, v = c.substr(0, cut)] { fP.set(id, Json(v)); };
+        v.push_back(std::move(m));
+      }
+      const SkRect at = b->winRect();
+      if (!v.empty()) ui::openMenu(*window(), std::move(v), {at.left(), at.bottom() + 2}, b);
+    };
+    return b;
   }
-  void show() {  // only from a setting that changed: never from a button of its own rows
-    fRows->clearChildren();
-    line("Keyboard", nameOf("sys.layout", fP.text("sys.layout")), "Another…", 2);
+  void where() {
+    row("Language")->add<ui::Label>("English", 2, ui::Label::Ink, 600)->oneLine();
+    fKeys = list("Keyboard", "sys.layout");
+    ui::View* r = row("Try it");
+    r->add<ui::TextField>("", "é ? @ ;", 260);
+    fPlace = list("Time zone", "sys.zone");
+    fClock = row("Time now")->add<ui::Label>("", 2, ui::Label::Ink, 600);
+    fClock->oneLine();
+    names();
+  }
+  void names() {
+    if (!fKeys || !fPlace) return;
+    fKeys->setText(nameOf("sys.layout", fP.text("sys.layout")));
+    fPlace->setText(nameOf("sys.zone", fP.text("sys.zone")));
     const std::time_t t = std::time(nullptr);
     std::tm m{};
     localtime_r(&t, &m);
     char at[8];
     std::strftime(at, sizeof at, "%H:%M", &m);
-    line("Place", nameOf("sys.zone", fP.text("sys.zone")) + ", " + at, "Another…", 4);
-    line("Pointer", "Speed " + std::to_string((int)fP.number("sys.padSpeed")), "Change…", 0);
-    line("Wi-Fi", "Off until you switch it on", "Choose…", 3);
-    fGear->clearChildren();
-    fGear->add<ui::Label>("Found and ready", 1, ui::Label::Mut)->oneLine();
-    for (const Gear& g : gear()) {
-      ui::View* r = fGear->add<ui::View>();
-      r->row().alignItems(1).gap(8);
-      r->add<ui::Label>(g.kind, 2, ui::Label::Lab)->oneLine().width(92);
-      r->add<ui::Label>(g.name, 2, ui::Label::Ink)->oneLine().grow().shrink(1);
-    }
+    fClock->setText(at);
+  }
+  void speed(const std::string& name, const std::string& id) {
+    ui::View* r = row(name);
+    r->add<ui::Label>("Slow", 1, ui::Label::Mut)->oneLine();
+    ui::Slider* s = r->add<ui::Slider>(220.f);
+    s->defaultValue = id == "sys.mouseTrack" ? 0.2f : 0.5f;
+    s->format = [](float v) { return std::to_string((int)std::lround(v * 100)); };
+    s->setValue((float)std::clamp(fP.number(id) / 100, 0.0, 1.0));
+    s->onChange = [this, id](float v) { fP.set(id, Json(std::round(v * 100.0))); };
+    r->add<ui::Label>("Fast", 1, ui::Label::Mut)->oneLine();
+  }
+  void tick(const std::string& name, const std::string& id) {
+    ui::FaceButton* b = fPage->add<ui::FaceButton>(ui::FaceButton::Tick, "", name, nullptr);
+    b->setOn(fP.flag(id));
+    b->onClick = [this, b, id] { fP.set(id, Json(!fP.flag(id))); b->setOn(fP.flag(id)); };
+  }
+  void pointer() {
+    const bool pad = has("Trackpad"), mouse = has("Mouse") || !pad;
+    fPage->add<ui::Label>("Both start as on a Mac. Try them here, they count at once", 1, ui::Label::Mut)->oneLine();
+    if (pad) speed("Trackpad", "sys.padSpeed");
+    if (pad) speed("Two-finger scroll", "sys.scrollSpeed");
+    if (mouse) speed("Mouse", "sys.mouseTrack");
+    if (pad) tick("Tap to click", "sys.tap");
+    if (pad) tick("Page follows your fingers", "sys.padNatural");
+  }
+  void found() {
+    for (const Gear& g : fGear) row(g.kind)->add<ui::Label>(g.name, 2, ui::Label::Ink)->oneLine().grow().shrink(1);
+    fPage->add<ui::Label>("All of this can be changed in Settings > System", 1, ui::Label::Mut)->oneLine();
   }
   System& fS;
   frame::Prefs& fP;
-  ui::View *fRows = nullptr, *fGear = nullptr;
-  int fObs = 0;
+  const std::vector<Gear> fGear;
+  ui::View* fPage = nullptr;
+  ui::Label *fAt = nullptr, *fClock = nullptr;
+  ui::FaceButton *fBack = nullptr, *fNext = nullptr, *fDone = nullptr, *fKeys = nullptr, *fPlace = nullptr;
+  int fNow = 0, fObs = 0;
 };
 }  // namespace
 
@@ -162,7 +226,7 @@ First::First(System& s) : fSys(s) {
   frame::CommandDef c;
   c.group = "Settings";
   c.id = "sys.first";
-  c.title = "Questions of first start…";
+  c.title = "Set up this computer…";
   c.keywords = "keyboard found gear peripherals setup welcome";
   c.run = [this] { open(); };
   s.app.frame().cmds.add(c);

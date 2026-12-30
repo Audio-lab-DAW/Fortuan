@@ -78,7 +78,8 @@ udev notes what is plugged in; Fortuan asks what it is for. In Live nothing is a
 The page for the stage is a small program that draws only when a line in `fortuan.stage` or the clock changes.
 
 ## First start and Start fresh (`os/first.*`)
-Asked once, never in Live. The keyboard comes from the Mac's own memory (`prev-lang:kbd`, for example `fr-BE:6`: a language and Apple's
+Asked once, never in Live: four short pages (language, keyboard and place; Wi-Fi and Bluetooth; pointer and scrolling; what was found).
+Everything is chosen already and counts at once. Settings > System > Computer opens it again. The keyboard comes from the Mac's own memory (`prev-lang:kbd`, for example `fr-BE:6`: a language and Apple's
 number of the layout; only read). The place follows from the country, not where a country has several times. A guess never replaces
 what somebody chose. Start fresh leaves a mark in `data/fresh`; the next start puts settings.env, networks and Bluetooth back as they came.
 

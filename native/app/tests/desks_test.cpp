@@ -239,10 +239,78 @@ int main(int argc, char** argv) {
   check(d.place() == 0 && !d.sliding(), "a dialog holds everything where it is");
   r.sys->seen = 0;
 
+  // ---- all desktops at once
+  const auto lift = [&](float mm, double secs) {  // up is less than 0
+    const int n = std::max(1, (int)std::lround(secs * 60));
+    for (int k = 0; k < n; ++k) { r.finger += 1 / 60.0; d.swipeMove(0, mm / n, r.finger); r.frame(); }
+  };
+  const auto point = [&](PointerEvent::Kind kind, SkPoint p) { r.app->pointer({kind, p.x(), p.y(), 0, 1, 0}); };
+  r.sys->full = {500};
+  r.settle();
+  const std::vector<SkColor> plain = r.row(500);
+  r.down();
+  lift(-1.6f, .03);
+  lift(-22.5f, .4);
+  check(d.showsAll() && about(d.back(), .5), "fingers up: half way after 22 mm (" + std::to_string(d.back()) + ")");
+  r.png("4-all-half");
+  lift(-30, .3);
+  r.up(.2);
+  r.settle();
+  check(d.showsAll() && d.back() == 1 && !d.moving(), "all desktops stand there");
+  r.png("5-all");
+  r.frames = 0;
+  r.settle(1);
+  check(r.frames <= 2, "and ask for no frames (" + std::to_string(r.frames) + ")");
+  const SkRect c0 = d.card(0), c1 = d.card(1), c2 = d.card(2), whole = SkRect::MakeWH(Rig::W, Rig::H);
+  check(d.count() == 3 && whole.contains(c0) && whole.contains(c1) && whole.contains(c2) && !SkRect::Intersects(c0, c1) && !SkRect::Intersects(c1, c2) && !SkRect::Intersects(c0, c2), "side by side, none over another");
+  check(about(c0.width() / c0.height(), (double)Rig::W / Rig::H, .01), "in the window's shape");
+  check(r.at((int)c2.centerX(), (int)c2.centerY()) == kWeb, "the program's own picture");
+  point(PointerEvent::Move, c1.center());
+  point(PointerEvent::Down, c1.center());
+  point(PointerEvent::Up, c1.center());
+  check(d.sliding() && d.picked() == 1, "a click chooses the Mixer");
+  double was0 = d.back();
+  bool shrinks = true;
+  for (int k = 0; k < 90 && d.sliding(); ++k) { r.frame(); shrinks &= d.back() <= was0 + 1e-9 && d.back() >= 0; was0 = d.back(); }
+  r.settle();
+  check(shrinks && !d.sliding() && d.place() == 1 && r.mix()->onDesk() && !r.mix()->hidden(), "it grows until it fills the screen");
+  r.app->arrangement()->toggleMixer();
+  r.settle();
+  check(d.place() == 0, "back on the song");
+  d.all();
+  r.settle();
+  r.app->key({true, false, Key::Right, 0});
+  r.app->key({true, false, Key::Right, 0});
+  check(d.picked() == 2, "arrows choose too");
+  r.app->key({true, false, Key::Enter, 0});
+  r.settle();
+  check(d.place() == 2 && r.sys->seen == 500 && d.covered(), "Enter goes to the program");
+  r.sys->full = {};
+  r.sys->seen = 0;
+  d.seen();
+  r.settle();
+  if (r.mix()->onDesk()) { r.app->arrangement()->toggleMixer(); r.settle(); }
+  d.all();
+  r.settle();
+  r.app->key({true, false, Key::Escape, 0});
+  r.settle();
+  check(!d.sliding() && d.place() == 0 && r.mix()->hidden() && r.sys->begins == r.sys->ends, "Escape goes back to where one was");
+  r.down();
+  lift(-1.6f, .03);
+  lift(-10, .3);
+  r.up(.2);
+  r.settle();
+  check(!d.sliding() && d.place() == 0, "let go before the middle: back as well");
+  r.settle();
+  const std::vector<SkColor> again = r.row(500);
+  int equal = 0;
+  for (size_t k = 0; k < plain.size(); ++k) equal += plain[k] == again[k];
+  check(equal > (int)plain.size() * .97, "and the song looks as before (" + std::to_string(equal) + " of " + std::to_string(plain.size()) + ")");
+
   // ---- what is not ours
   r.down();
-  for (int k = 0; k < 10; ++k) { d.swipeMove(-.5f, -5, r.finger += 1 / 60.0); r.frame(); }
-  check(!d.sliding(), "a swipe upwards does nothing");
+  for (int k = 0; k < 10; ++k) { d.swipeMove(-.5f, 5, r.finger += 1 / 60.0); r.frame(); }
+  check(!d.sliding(), "a swipe downwards does nothing");
   r.up();
   d.swipeMove(-50, 0, r.finger);
   check(!d.sliding(), "without fingers nothing moves");
