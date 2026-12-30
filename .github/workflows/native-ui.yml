@@ -806,6 +806,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           build/Release/fortuan_native_files_test.exe --out nui-out/files | tail -3
+      - name: Pulled-out sound card and a recording after a power cut
+        if: ${{ !cancelled() }}
+        run: |
+          build/Release/fortuan_native_stage_safe_test.exe --out nui-out/stage-safe
       - name: Controller checks
         if: ${{ !cancelled() }}
         run: |
@@ -928,6 +932,7 @@ jobs:
           run mixer --song tools/test-songs/Fractals_remake.audiolab
           run pianoroll --song tools/test-songs/Fractals_remake.audiolab
           ( set -o pipefail; $TB/fortuan_native_files_test --out nui-out/files | tail -3 )
+          $TB/fortuan_native_stage_safe_test --out nui-out/stage-safe   # a pulled-out card, a recording after a power cut
           $TB/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)
         run: |

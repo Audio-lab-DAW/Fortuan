@@ -67,7 +67,7 @@ static void startEngine() {
     E.noteThread = std::thread(watchWorker);
     E.watcher.start(onWatch, nullptr);
     E.mtRun = true; E.mtThread = std::thread(meterLoop);   // task NB, meters
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(AL_NULL_CARD)
     const char* backend = "coreaudio";
 #elif defined(AL_WASAPI)
     const char* backend = "wasapi";   // task NB N3 W2: Windows' shared mode (common/wasapi.cpp)
@@ -449,7 +449,7 @@ static bool commandLine(const std::string& line) {
         say(re + r + "}");
     }
 #endif
-#ifndef __APPLE__
+#if !defined(__APPLE__) || defined(AL_NULL_CARD)
     // the null device only: change a pretend device as another program would ({"change":"rate","value":96000})
     else if (c == "null") { double x = 0; std::string e; if (m.has("id") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         e = nullExternal(m.str("change"), m.num("value", 0), m.has("id") ? (uint32_t)x : E.dev.load()); say(re + "\"ok\":" + tf(e.empty()) + ",\"error\":" + jstr(e) + "}"); }

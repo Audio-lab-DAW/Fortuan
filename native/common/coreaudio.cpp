@@ -1,7 +1,7 @@
 // Core Audio (HAL) device list and output stream. Task NM1. Uses the HAL directly (AudioObject properties and
 // an IOProc on the device), the lowest public level: the same level that gives exclusive use, the device's
 // real formats and its own buffer size.
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(AL_NULL_CARD)
 #include "coreaudio.h"
 #include "json.h"
 #include "../engine/sample_convert.h"

@@ -712,7 +712,7 @@ static SyncOutRing NPS;
 #ifdef AL_WASAPI
 #include "../../common/asio_host.h"
 #endif
-#ifndef __APPLE__
+#if !defined(__APPLE__) || defined(AL_NULL_CARD)
 #include "../../common/nulldevice.h"
 #endif
 #ifdef _WIN32
@@ -876,7 +876,7 @@ bool pingLine(const std::string& line) {
 void shutdown() { shutdownEngine(); if (gLinkEnd) gLinkEnd(); }
 int selftest() { return ::selftest(); }
 std::string devicesLine() {
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(AL_NULL_CARD)
     const char* backend = "coreaudio";
 #elif defined(AL_WASAPI)
     const char* backend = "wasapi";

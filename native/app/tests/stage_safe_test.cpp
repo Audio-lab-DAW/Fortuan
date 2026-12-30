@@ -29,7 +29,13 @@
 #include "song/engine.h"
 #include "song/song.h"
 
-#ifndef _WIN32
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
 #include <csignal>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -142,6 +148,47 @@ int recordUntilKilled(const std::string& dir, bool saved) {
   r.run(20);
   return 5;  // nobody killed it
 }
+// the same program as an app of its own, which is ended without a word, as a power cut does
+struct Other {
+#ifdef _WIN32
+  PROCESS_INFORMATION p{};
+  bool start(const std::string& dir, bool saved) {
+    wchar_t exe[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring line = L"\"" + std::wstring(exe) + L"\" --record \"" + fs::path(dir).wstring() + L"\" --saved " + (saved ? L"1" : L"0");
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    return CreateProcessW(exe, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &p) != 0;
+  }
+  bool ended(int& code) {
+    if (WaitForSingleObject(p.hProcess, 0) != WAIT_OBJECT_0) return false;
+    DWORD c = 0;
+    GetExitCodeProcess(p.hProcess, &c);
+    code = (int)c;
+    return true;
+  }
+  void kill() { TerminateProcess(p.hProcess, 1); WaitForSingleObject(p.hProcess, 10000); }
+  ~Other() { if (p.hThread) CloseHandle(p.hThread); if (p.hProcess) CloseHandle(p.hProcess); }
+#else
+  pid_t pid = -1;
+  std::string exe;
+  bool start(const std::string& dir, bool saved) {
+    pid = fork();
+    if (!pid) {
+      execl(exe.c_str(), exe.c_str(), "--record", dir.c_str(), "--saved", saved ? "1" : "0", (char*)nullptr);
+      _exit(9);
+    }
+    return pid > 0;
+  }
+  bool ended(int& code) {
+    int st = 0;
+    if (waitpid(pid, &st, WNOHANG) != pid) return false;
+    code = WIFEXITED(st) ? WEXITSTATUS(st) : -WTERMSIG(st);
+    return true;
+  }
+  void kill() { int st = 0; ::kill(pid, SIGKILL); waitpid(pid, &st, 0); }
+#endif
+};
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -219,26 +266,24 @@ int main(int argc, char** argv) {
     check(r.until(3, [&] { return !A->playing(); }), "Stop and ask: it stops");
   }
 
-#ifndef _WIN32
   // ---- the power goes in the middle of a recording
   for (const bool ownFile : {true, false}) {
     const std::string dir = out + (ownFile ? "/killed-saved" : "/killed-new"), what = ownFile ? "A saved song: " : "A song that was never saved: ";
     fs::create_directories(dir);
-    const pid_t pid = fork();
-    if (!pid) {
-      execl(argv[0], argv[0], "--record", dir.c_str(), "--saved", ownFile ? "1" : "0", (char*)nullptr);
-      _exit(9);
-    }
-    int st = 0;
-    bool dead = false;
-    for (int i = 0; i < 600 && !fs::exists(dir + "/now") && !dead; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); dead = waitpid(pid, &st, WNOHANG) == pid; }
-    check(!dead, what + "it records" + (dead ? " (it ended with " + std::to_string(WEXITSTATUS(st)) + ")" : ""));
+    Other app;
+#ifndef _WIN32
+    app.exe = argv[0];
+#endif
+    int code = 0;
+    bool dead = !app.start(dir, ownFile);
+    for (int i = 0; i < 600 && !fs::exists(dir + "/now") && !dead; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); dead = app.ended(code); }
+    check(!dead && fs::exists(dir + "/now"), what + "it records" + (dead ? " (it ended with " + std::to_string(code) + ")" : ""));
     if (dead) continue;
-    kill(pid, SIGKILL);
-    waitpid(pid, &st, 0);
+    app.kill();
     std::string wav;
     for (auto& e : fs::recursive_directory_iterator(dir + "/takes")) if (e.path().extension() == ".wav") wav = e.path().string();
     check(!wav.empty(), what + "its sound lies in the settings folder");
+    if (wav.empty()) continue;
     {  // the last header was written up to a second ago; make it as bad as it gets
       std::fstream f(wav, std::ios::in | std::ios::out | std::ios::binary);
       const char zero[4] = {};
@@ -275,7 +320,6 @@ int main(int argc, char** argv) {
     r.start(dir);
     check(r.app->fileServices().safe.lost().empty(), what + "and nothing comes back twice");
   }
-#endif
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

@@ -37,4 +37,5 @@ unplugged card, recording files or any code that reads a file.
 - `clap.thread-pool` (`host/clap_format.cpp`): a plug-in may compute on up to 4 threads of Fortuan, one plug-in at a time. It is refused
   where the system gives no sound priority. Check: `tools/native-lab/clap_pool_check.py`.
 
-Test of the app side: `fortuan_native_stage_safe_test` (pulls the card, kills a recording app and starts it again).
+Test of the app side: `fortuan_native_stage_safe_test` (pulls the card, kills a recording app and starts it again), on Linux, Windows and the Mac.
+The Mac test links `thalamus_null`, the engine with the pretend card (`AL_NULL_CARD`); the app itself always has Core Audio.
