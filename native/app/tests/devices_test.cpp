@@ -2984,7 +2984,6 @@ int main(int argc, char** argv) {
           check(lit == "1--2", "Echo: the first repeat lights up half a second after the hit, the second after a second (" + lit + ")");
           check(on && calm > 0 && !v->moving() && q.host.frames - after < 3, "Echo: its picture waits for the next repeat and then rests (" + std::to_string(calm) + " frames)");
         }
-<<<<<<< HEAD
         {  // the Chorus as a rotary speaker: its picture has Speed, Drive and a microphone to take hold of
           const DeviceDef& ch = *Catalog::get().fx("chorus");
           const InstPic* pic = fxPic("chorus");
@@ -3004,7 +3003,18 @@ int main(int argc, char** argv) {
           for (int k = 0; k < 2; ++k) {
             if (k) { m.v["spin"] = 80; m.v["warm"] = 70; m.v["width"] = 30; }
             PicArgs a{ch, m, ch.color, r.win.theme()};
-=======
+            a.text = &r.text;
+            page->getCanvas()->save();
+            page->getCanvas()->translate(k * z.width(), 0);
+            page->getCanvas()->drawRect(SkRect::MakeSize(z), SkPaint(SkColor4f::FromColor(0xff07080c)));
+            pic->paint(page->getCanvas(), z, a, PicUi{});
+            page->getCanvas()->restore();
+          }
+          SkPixmap pm;
+          page->peekPixels(&pm);
+          SkFILEWStream f((out + "/rotary.png").c_str());
+          check(SkPngEncoder::Encode(&f, pm, {}), "Rotary: its picture");
+        }
         {  // a Sampler of slices: turn one backwards, change its pitch and its level in the picture; more than 16 stand on pages
           const DeviceDef& sm = *Catalog::get().inst("sampler");
           const InstPic* pic = instPic("sampler");
@@ -3035,7 +3045,6 @@ int main(int argc, char** argv) {
           for (int k = 0; k < 2; ++k) {
             if (k) check(pic->tap(sm, m, z, {286, 9}, keys) && keys.empty(), "Slices: the next page changes nothing in the song");
             PicArgs a{sm, m, sm.color, r.win.theme()};
->>>>>>> sampler-slices
             a.text = &r.text;
             page->getCanvas()->save();
             page->getCanvas()->translate(k * z.width(), 0);
@@ -3043,12 +3052,6 @@ int main(int argc, char** argv) {
             pic->paint(page->getCanvas(), z, a, PicUi{});
             page->getCanvas()->restore();
           }
-<<<<<<< HEAD
-          SkPixmap pm;
-          page->peekPixels(&pm);
-          SkFILEWStream f((out + "/rotary.png").c_str());
-          check(SkPngEncoder::Encode(&f, pm, {}), "Rotary: its picture");
-=======
           PicHandle h;
           check(pic->press(sm, m, z, {20, 100}, h) && (h.set(m, {20, 130}, {0, 30}), at(16, "ct").num() < 0), "Slices: the second page changes its own");
           check(pic->twice(sm, m, z, {20, 100}, keys) && at(16, "ct").num() == 0 && keys.size() == 1, "Slices: a double-click puts the pitch back");
@@ -3058,7 +3061,6 @@ int main(int argc, char** argv) {
           check(SkPngEncoder::Encode(&f, pm, {}), "Slices: their picture");
           m.nest["npz"] = fm::makeArr({fm::objWith(m.nest["npz"].at(0), fm::key("hi"), fm::Value::num(60))});
           check(!pic->press(sm, m, z, {20, 100}, h), "Slices: zones over several keys keep the Sampler's own picture");
->>>>>>> sampler-slices
         }
         // the Drive's picture bends its wave through the curve the engine uses
         const DeviceDef& dr = *Catalog::get().fx("drive");
