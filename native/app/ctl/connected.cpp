@@ -35,7 +35,7 @@ class Lamp : public View {
   void paint(SkCanvas* c, const ui::Ctx& x) override {
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(flash ? x.th.accent : fLive ? SkColorSetRGB(0x3c, 0xc4, 0x6a) : SkColorSetRGB(0x80, 0x80, 0x80));
+    p.setColor(flash ? x.th.accent : fLive ? x.th.ok : x.th.dis);
     c->drawCircle(bounds().width() / 2, bounds().height() / 2, flash ? 5 : 3.5f, p);
   }
   bool hitSelf(SkPoint) const override { return false; }
