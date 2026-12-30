@@ -97,17 +97,15 @@ void Screens::look() {
     fSwitching = true;
     fPrefs.set("look.zoom", Json(z->num()));
     fSwitching = false;
-  } else if (first && !all.find("last") && !fPrefs.isDefault("look.zoom")) {
+  } else if (first && all.o.empty() && !fPrefs.isDefault("look.zoom")) {
     changed("look.zoom");  // a size from before every screen had its own: it was picked here
-  } else if (!first || all.find("last") || fInfo.pxPerMm > 0) {
-    // new here: the same real size as elsewhere. On the very first screen the usual size stays unless it would be tiny
+  } else {  // the same real size as elsewhere; before any pick the usual size, unless it would be tiny here
     const double z = natural();
-    if (all.find("last") || z > step(1) * 1.2) {
-      fSwitching = true;
-      fPrefs.set("look.zoom", Json(z));
-      fSwitching = false;
-    }
+    fSwitching = true;
+    fPrefs.set("look.zoom", Json(all.find("last") || z > step(1) * 1.2 ? z : step(1)));
+    fSwitching = false;
   }
+  if (!o.find("seen")) keep("seen", Json(true));
   fSwitching = true;
   fPrefs.set("screen.kind", o.find("kind") ? *o.find("kind") : Json("auto"));
   fSwitching = false;

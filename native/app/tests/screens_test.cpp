@@ -13,6 +13,12 @@
 #include "core/screen_find.h"
 #include "core/ui/sharp.h"
 #include "frame/frame.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkColorSpace.h"
+#include "include/core/SkPixmap.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
 
 namespace fs = std::filesystem;
@@ -119,6 +125,17 @@ struct Rig {
   }
   ~Rig() { app->frame().shutdown(); }
   double zoom() { return app->frame().prefs.number("look.zoom"); }
+  void shot(const std::string& file) {  // two seconds of the app, then a picture of it
+    auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1440, 900, SkColorSpace::MakeSRGB()));
+    app->frame().prefs.set("general.splash", frame::Json(false));
+    app->showArrangement(true);
+    app->newSong("");
+    for (int i = 1; i <= 120; ++i) { app->draw(surf->getCanvas(), 1440, 900, 1, i / 60.0, i == 120); app->frameDone({2.0, -1, 16.7}); }
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    SkFILEWStream f(file.c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  }
   void go(const ScreenInfo& s) { host.screen = s; app->screenMaybeChanged(); }
 };
 bool near(double a, double b) { return std::fabs(a - b) < 1e-6; }
@@ -157,11 +174,22 @@ void inTheApp(const std::string& out) {
     check(near(r.zoom(), 1), "a usual screen keeps the usual size");
   }
   {
+    Rig r(out + "/b", desk());
+    check(r.zoom() > 1.2, "a dense one gets a size that can be read: " + std::to_string(r.zoom()));
+  }
+  {
+    Rig r(out + "/b", odd());  // started on the other screen: the size the dense one got by itself was no pick
+    check(near(r.zoom(), 1) && ui::screenProfile.dots == ScreenDots::White, "started again elsewhere, each still has its own");
+  }
+  {
     fs::create_directories(out + "/c");
     { Rig r(out + "/c", {}); r.app->frame().prefs.set("look.zoom", frame::Json(1.85)); }
     Rig r(out + "/c", desk());
     check(near(r.zoom(), 1.85), "a size picked before this stays as it was");
   }
+  for (const char* d : {"p1", "p2"}) fs::remove_all(out + "/" + d);
+  { Rig r(out + "/p1", desk()); r.shot(out + "/known.png"); }
+  { Rig r(out + "/p2", odd()); r.shot(out + "/unknown.png"); }
   {
     Rig r(out + "/none", {});
     check(near(r.zoom(), 1) && ui::screenProfile == ui::ScreenProfile{} && !r.app->frame().screens.asks(), "a computer that tells nothing: all as before");
