@@ -308,6 +308,16 @@ void drawCover(SkCanvas* c, const SkImage* im, const SkRect& to, float r) {
 }
 }  // namespace
 
+KeyFit fittingKey(const song::Song& s) {
+  const fm::Value v = s.value().get("info").get("key");
+  const std::string named = v.isStr() ? std::string(v.str()) : std::string();
+  const Key k = keyOf(s, named);
+  std::string low = k.name;
+  for (char& c : low) c = (char)std::tolower((unsigned char)c);
+  const bool minor = low.find("min") != std::string::npos || (low.size() > 1 && low.back() == 'm');
+  return {k.root, minor, named.empty()};
+}
+
 std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& s, sk_sp<SkFontMgr> fonts) {
   static const TextKit kit(fonts);
   const fm::Value I = s.value().get("info");
@@ -354,7 +364,7 @@ std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& 
     p.text("BPM", 22 + bw + 6, base, 700, 13, kYellow);
     struct Col { std::string label, value, small; bool keys = false; };
     std::vector<Col> cols;
-    if (!key.name.empty()) cols.push_back({"Key", key.name, "", true});
+    if (!key.name.empty()) cols.push_back({info("key").empty() ? "Key, guessed" : "Key", key.name, "", true});
     cols.push_back({"Length", clock(endBeat > 0 ? s.tempo.secOf(endBeat) : 0), ""});
     cols.push_back({"Bars", std::to_string(std::max(0, bars)), std::to_string((int)s.sigs.at(0).n) + "/" + std::to_string((int)s.sigs.at(0).d)});
     cols.push_back({"Tracks", std::to_string(tracks), wide && audio ? std::to_string(audio) + " audio" : ""});

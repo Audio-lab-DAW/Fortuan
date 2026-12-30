@@ -348,6 +348,7 @@ class PianoRoll : public View {
   int chordSel = -1;                    // the picked chord (chord row, Chords window)
   pr::Key7 laneKey7() const;
   std::string keyName() const;          // "A Minor"
+  std::string laneKeyName() const;      // the key the chords go by: picked, else the song's ("A Minor (guessed)")
   void writeLane(pr::Lane l, const char* label, double selectAt = -1);
   void setLaneChord(int i, const pr::LaneChord& c, const char* label);
   void deleteChord(int i);
