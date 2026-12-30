@@ -134,6 +134,7 @@ class Toggle : public View {
   bool on() const { return fOn; }
   void setOn(bool on, bool animate = true);
   std::function<void(bool)> onChange;
+  bool grey = false;  // ticked, but it has no say now (the Energy saver's rows while it is off)
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;

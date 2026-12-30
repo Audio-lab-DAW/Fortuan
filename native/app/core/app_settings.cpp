@@ -564,6 +564,17 @@ void AppCore::wireSettings() {
   pointers();
   p.observe([pointers](const std::string& id) { if (id.rfind("pointer.", 0) == 0 || id.rfind("sys.look", 0) == 0) pointers(); });
 
+  // ---- Performance > Quiet to Fast: one step sets the three small rows under More
+  p.observe([this](const std::string& id) {
+    if (id != "performance.speed") return;
+    auto& p = fFrame->prefs;
+    const int k = (int)std::lround(p.number(id));
+    const char* rate = k <= 0 ? "30" : k == 1 ? "60" : "display";
+    p.set("performance.frameLimit", frame::Json(rate));
+    p.set("performance.mixerRate", frame::Json(rate));
+    p.set("performance.lightest", frame::Json(k <= 0));
+  });
+
   // ---- Look > Theme > Glass windows
   // The parts of the main view joined the list on 26 Dec 2026: who had everything glass before has them too, once.
   static const char* const parts[] = {"glass.tracks", "glass.devices", "glass.bar"};

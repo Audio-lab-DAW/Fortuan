@@ -83,6 +83,7 @@ static std::string valueText(const SettingRow& r, const Json& v) {
       }
       return v.str();
     case SettingRow::Slider: case SettingRow::Number:
+      if (r.id == "performance.speed") return v.num() < 0.5 ? "Quiet" : v.num() < 1.5 ? "Steady" : "Fast";
       std::snprintf(b, sizeof b, std::fabs(r.step - std::round(r.step)) < 1e-9 ? "%.0f" : "%.2f", v.num());
       return std::string(b) + r.unit;
     default: return v.str();
@@ -350,11 +351,42 @@ class RowView : public View {
     sync();
   }
   // the control shows the stored value (called after any change, also from outside)
+  // Settings > Performance: small rows stand behind More (in the pages only, search finds them always); the Energy
+  // saver's own rows are grey while it is off
+  bool small_() const {
+    static const char* const ids[] = {"performance.frameLimit", "performance.mixerRate", "performance.hud", "performance.hudStyle",
+        "performance.halfRes", "performance.lightest", "performance.backgroundRest", "energy.frames", "energy.meters",
+        "energy.look", "energy.motion", "energy.engineRest", "energy.jobs", "energy.lowBattery", "energy.sign"};
+    return std::any_of(std::begin(ids), std::end(ids), [&](const char* id) { return fRow.id == id; });
+  }
+  bool saverOff() const { return fRow.id.rfind("energy.", 0) == 0 && fRow.id != "energy.mode" && fPrefs.text("energy.mode") == "off"; }
+  // Export: a row that says nothing about the file being made is not there (FLAC and MP3 rows while WAV is picked)
+  bool noUse() const {
+    const std::string& id = fRow.id;
+    if (id.rfind("export.", 0) != 0) return false;
+    const std::string f = fPrefs.text("export.format");
+    if (id == "export.flac") return f != "flac";
+    if (id == "export.mp3") return f != "mp3";
+    if (id == "export.bitDepth") return f == "mp3";
+    if (id == "export.dither") return f == "mp3" || fPrefs.text("export.bitDepth") == "32";
+    if (id == "export.normalize") return fPrefs.text("export.loudness") != "off";
+    if (id == "export.ceiling") return !fPrefs.flag("export.truePeak") && fPrefs.text("export.loudness") == "off";
+    if (id == "export.seed") return !fPrefs.flag("export.seedOn");
+    if (id == "export.stemsByGroup") return !fPrefs.flag("export.stems");
+    return false;
+  }
+  bool onlyUsed = false;  // the pages and the Export window; a search finds every row
   void sync() {
     Json v = fPrefs.get(fRow.id);
+    if (fCompact || onlyUsed) setHidden((fCompact && small_() && !fPrefs.flag("performance.more")) || noUse());
+    if (fRow.id.rfind("energy.", 0) == 0 && fRow.id != "energy.mode") {
+      alpha = saverOff() ? 0.4f : 1;
+      if (fToggle) fToggle->grey = saverOff();
+      invalidate();
+    }
     if (fNote && fHint) { const std::string n = fNote(); if (fHint->text() != n) fHint->setText(n); }
     if (fToggle && fToggle->on() != v.boolean()) fToggle->setOn(v.boolean(), false);
-    if (fToggle && fName) fName->setRole(v.boolean() ? Label::Ink : Label::Lab);  // compact: an off switch's name steps back
+    if (fToggle && fName) fName->setRole(v.boolean() && !saverOff() ? Label::Ink : Label::Lab);  // compact: an off switch's name steps back
     for (auto& s : fSegs) s.second->setOn(s.first == v.str());
     if (fSeg) fSeg->setValue(v.str());
     syncChoice(v);
@@ -980,7 +1012,11 @@ class SettingsList : public View {
   SettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run, bool withIds) : fPrefs(p) {
     gap(0);
     for (auto& id : ids)
-      if (const SettingRow* r = findSetting(id)) fRows.push_back(add<RowView>(*r, fPrefs, run, withIds ? id + " · default " + settingText(id, r->def) : ""));
+      if (const SettingRow* r = findSetting(id)) {
+        fRows.push_back(add<RowView>(*r, fPrefs, run, withIds ? id + " · default " + settingText(id, r->def) : ""));
+        fRows.back()->onlyUsed = !withIds;
+        fRows.back()->sync();
+      }
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
   }
   ~SettingsList() override { fPrefs.unobserve(fObs); }
