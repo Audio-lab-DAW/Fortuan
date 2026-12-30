@@ -15,8 +15,9 @@ script found something new.**
 All of it is `.github/workflows/bug-watch.yml` on GitHub's free machines, with `tools/bugs/watch.mjs` and `pictures.py`.
 
 **From finding to repair**
-1. The script opens a draft pull request `bug/<id>` with the finding: at most 2 waiting and 3 a day, the worst first. The rest waits.
-2. That starts one Claude run, which follows [FIX.md](FIX.md): a test that shows the bug first, then the repair, then the lesson.
+1. The script makes a branch `bug/<id>` with the finding: at most 2 waiting and 3 a day, the worst first. The rest waits.
+2. One Claude run a day (the project's scheduled task "Bug watch: repair what was found") takes the oldest branch nobody was on yet,
+   opens its pull request and follows [FIX.md](FIX.md): a test that shows the bug first, then the repair, then the lesson.
 3. The repair goes out with the next update. A crash that comes back in a version with its repair opens again by itself.
 4. Who sent the report is told by their own app, once: "Fixed: the crash you reported" (`native/app/res/fixed-reports.txt`).
 
