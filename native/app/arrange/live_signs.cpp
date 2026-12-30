@@ -8,6 +8,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/live_row.h"
+#include "arrange/song_grid.h"
 #include "core/ui/flat.h"
 #include "core/ui/win_tab.h"
 #include "include/core/SkPathBuilder.h"
@@ -354,6 +355,8 @@ void ArrangeScreen::liveSignsTo(double beat, bool playing) {
   const bool on = fPartPlay.on();
   if (on != fLiveSeen) {
     fLiveSeen = on;
+    songGridStage = on;
+    invalidate();  // the grid changes with it
     liveBackViews();
     fLivePlate->show(on);
     fLiveSigns->show(on);

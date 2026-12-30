@@ -13,6 +13,7 @@ The mode is called Live, its colour is the theme's red. Code: `arrange/live_sign
   (bars, in the last bar beats), "ready". `liveTitle()` gives the piece for any other window's title.
 - **Switching on**: the big word (1.1 s), the edge that draws in (0.65 s) and the sign that drops in (0.45 s) start together. With Fewer animations
   everything is there at once, without the word.
+- **Grid lines** (Ilja, 30 Dec 2026): clear while Live is on. Beats clear, bars stronger, four-bar lines strongest and 2 px (`songGridStage`, song_grid.cpp).
 - **The look**: black (the theme Stage, `AppFrame::partsLive`; a theme picked by hand while Live is on shows until Live goes off), larger parts
   (row 58 points high instead of 44) and the building tools a step back: the buttons over the tracks and those of the top row at 55 %, the whole
   row back at full strength under the pointer. Devices, macros, the Mixer and the transport bar stay as they are, and everything keeps working.

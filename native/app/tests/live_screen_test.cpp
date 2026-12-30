@@ -11,6 +11,7 @@
 #include "arrange/live_row.h"
 #include "arrange/live_signs.h"
 #include "arrange/sections.h"
+#include "arrange/song_grid.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
 #include "frame/frame.h"
@@ -334,7 +335,7 @@ int main(int argc, char** argv) {
     A->stop();
     a.settle(0.4);
     const std::string theme0 = a.app->ui().theme().id;
-    check(!L.on() && Q->hidden() && E->hidden() && theme0 != "stage", "off: no sign, no edge, your theme");
+    check(!L.on() && Q->hidden() && E->hidden() && theme0 != "stage" && !ui::songGridStage, "off: no sign, no edge, your theme, your grid");
     a.png("signs-off.png");
     a.app->frame().cmds.run("live.on");
     a.settle(0.25);
@@ -343,6 +344,7 @@ int main(int argc, char** argv) {
     a.settle(1.2);
     check(!E->wordShows() && E->drawn() == 1, "a second later the word is gone and the edge stands");
     check(a.app->ui().theme().id == "stage", "everything is black");
+    check(ui::songGridStage, "the grid lines are clear");
     check(!Q->lit() && A->liveSays() == "ready", "the song stands: a hollow sign, \"ready\"");
     check(std::fabs(Q->winRect().left() + Q->plate().centerX() - a.W / 2.f) < 2, "the sign stands in the middle of the top row");
     a.png("signs-ready.png");
