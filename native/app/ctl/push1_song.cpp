@@ -74,7 +74,7 @@ void Push1::wantSongPads(Want& w) {
   for (int i = 0; i < SongPads::DIALS; i++) { names.push_back(SongPads::dialName(i)); values.push_back(s.dialText(i)); }
   auto& L = w.line;
   if (!ready) {
-    L = {cells4({"Play a song", s.loading() ? "Reading" : "", "", ""}), "", s.loading() ? "" : "  " + (s.error().empty() ? "No song yet" : s.error()), "  User: back"};
+    L = {cells4({kSongPadsName, s.loading() ? "Reading" : "", "", ""}), "", s.loading() ? "" : "  " + (s.error().empty() ? "No song yet" : s.error()), "  User: back"};
   } else {
     auto& d = s.deck();
     const int bars = std::max(1, (int)std::lround(loop->song.len / 4)), bar = (int)std::floor(d.beat() / 4) % bars + 1;

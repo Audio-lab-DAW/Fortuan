@@ -16,6 +16,8 @@ namespace fn::ctl {
 // null and `err` when it can't be used
 std::shared_ptr<const perform::Loop> readPadSong(const std::string& folder, std::string& err);
 
+inline constexpr const char* kSongPadsName = "Shapeshift";  // working name (Ilja, 30 Dec 2026), may change: written here only
+
 class SongPads {
  public:
   explicit SongPads(std::string dir) : fDir(std::move(dir)) {}

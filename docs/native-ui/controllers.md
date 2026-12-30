@@ -146,7 +146,7 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 - **Strum** (`arp.*`): Repeat page, knob 8 = strum time (Off, 5 to 250 ms), last knob = Mode (Arp, Arp + Strum, Strum). Pads the arpeggiator holds are dim
   green, the sounding note bright green. Switching Hold off ends the kept notes.
 - **Play a song** (`push1_song.cpp`, `song_pads.*`, the player itself in `native/perform/deck.*`): Shift + User opens it, User leaves it; also
-  the command "Play a song on Push". Play starts and stops a loop. While Record is lit it learns: the song plays as it is and you play
+  the command "Shapeshift: play a song on Push" (a working name, `kSongPadsName`). Play starts and stops a loop. While Record is lit it learns: the song plays as it is and you play
   along on any pads. Press Record and the pads play the song: the same pads give the original back, pads beside them play variations.
   Delete forgets, Left / Right choose the song. The strip and dial 1 share the speed (0 = the song's, 1 = yours, 2 = more than yours);
   dial 2 how far the other pads go (0 to 100 % in five steps), 3 the rest of the song, 4 whether the song fills in for a pad you leave
