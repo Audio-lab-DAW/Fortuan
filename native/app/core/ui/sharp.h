@@ -5,7 +5,7 @@ namespace fn::ui {
 
 struct Sharp {
   bool icons = true;   // menu and tab pictures fitted to whole pixels; false = only enlarged
-  int iconLine = 0;    // their lines: -1 a pixel thinner, 1 a pixel thicker
+  int iconLine = -1;   // their lines: -1 a pixel thinner (Ilja, 30 Dec 2026), 0 as drawn, 1 a pixel thicker
   int line = 0;        // thin lines of the song: 0 = one pixel at every size, 2 = always two pixels
   bool wave = true;    // waves end on whole pixels; false = a soft last pixel
   float hand = 2;      // edges of a resting dial's hand: 1 = as soft as they fall, 3 = nearly hard (core/ui/sharp_hand.h)

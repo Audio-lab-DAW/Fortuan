@@ -111,7 +111,7 @@ Best search(float deg, float r0, float r1, int w, const Tone& t) {  // deg: 0..4
       for (float longer : {0.f, -0.25f, 0.25f}) {
         cover(b.h, s, wide, longer, 4, m);
         const HandLook k = measure(b.h, m, t, s, wide);
-        const float bad = k.soft + k.uneven + 3 * std::fabs(k.light / area - 1) + 0.15f * std::fabs(s);
+        const float bad = k.soft + k.uneven + 8 * std::fabs(k.light / area - 1) + 0.15f * std::fabs(s);
         if (bad < least) least = bad, b.shift = s, b.wide = wide, b.longer = longer;
       }
   cover(b.h, b.shift, b.wide, b.longer, 12, b.m);
