@@ -9,9 +9,27 @@
 namespace fn::ui {
 class ArrangeScreen;
 }
+namespace fn::song {
+struct Tuning;
+}
 namespace fn::rest {
 
+// what the menus need from the app's settings; without it (a lesson) there are no own presets
+struct TuningKeep {
+  std::function<std::string(const char* id)> get;
+  std::function<void(const char* id, const std::string&)> set;
+  std::function<void(const std::string&)> say;
+};
+TuningKeep tuningKeep(AppCore& app);
+// tuning_menu.cpp: ready-made tunings in groups, your own, concert pitch. after: something was chosen
+void addTunings(std::vector<ui::MenuItem>& to, ui::ArrangeScreen* a, const TuningKeep& keep, std::function<void()> after = {});
+void addPitches(std::vector<ui::MenuItem>& to, ui::ArrangeScreen* a, const TuningKeep& keep, std::function<void()> after = {});
+std::string tunedKey(const song::Tuning& t, int key);     // "C4 = 528 Hz"
+fm::Value withNewTuning(AppCore& app, fm::Value song);    // a new song in the tuning picked for new songs
+void installTuningMenus(AppCore& app, Reg& C);
+
 struct TuningHooks {
+  TuningKeep keep;
   std::function<void()> load, save;                    // the file dialogs
   std::function<void(const std::string&)> say;
 };

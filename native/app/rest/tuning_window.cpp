@@ -155,7 +155,10 @@ class TuningSheet : public TuningWindow {
     fRoot->drop();
     fRoot->tip = "Key the scale starts on. It keeps its usual pitch";
     fRoot->width(64).shrink(0);
-    foot->add<Label>("Concert pitch A", 1, Label::Lab)->shrink(0);
+    fPitchB = foot->add<ui::Button>("Concert pitch A", [this] { pitches(); });
+    fPitchB->drop();
+    fPitchB->tip = "432 Hz, C = 528 Hz, Om and other pitches";
+    fPitchB->shrink(0);
     fA4 = foot->add<ui::NumberField>(440, fm::tuning::kA4Low, fm::tuning::kA4High, "Hz", 1);
     fA4->tip = "440 Hz is usual. Moves every key";
     fA4->width(84).shrink(0);
@@ -262,20 +265,18 @@ class TuningSheet : public TuningWindow {
     if (fSaid >= fT.steps()) fSaid = -1;
     const double off = fSaid < 0 ? 0 : fT.off(fSaid);
     fLine->setText(fSaid < 0 ? std::to_string(fT.steps()) + (fT.steps() == 1 ? " note" : " notes") + ", again after " + cents(fT.round(), false) + " cents"
-                             : fKeys->name(fSaid) + ": " + (std::fabs(off) < 0.05 ? "usual place" : cents(std::fabs(off), false) + (off > 0 ? " cents higher" : " cents lower")));
+                             : fKeys->name(fSaid) + ": " + (std::fabs(off) < 0.05 ? "usual place" : cents(std::fabs(off), false) + (off > 0 ? " cents higher" : " cents lower")) + ". " + tunedKey(fT, std::min(127, 60 + fT.root + fSaid)));
   }
   void menu() {
     std::vector<ui::MenuItem> m;
-    for (const song::ReadyTuning& r : song::readyTunings()) {
-      ui::MenuItem i;
-      i.label = r.name;
-      i.sub = r.what;
-      i.check = true;
-      i.checked = fT.name == r.name;
-      i.run = [this, make = r.make] { Tuning t = make(); t.root = fT.root; t.a4 = fT.a4; fSaid = -1; give(t, false); };
-      m.push_back(std::move(i));
-    }
+    addTunings(m, fA, fH.keep, [this] { fSaid = -1; changed(); });
     const SkRect r = fScale->winRect();
+    ui::openMenu(*window(), std::move(m), {r.left(), r.bottom() + 2});
+  }
+  void pitches() {
+    std::vector<ui::MenuItem> m;
+    addPitches(m, fA, fH.keep, [this] { changed(); });
+    const SkRect r = fPitchB->winRect();
     ui::openMenu(*window(), std::move(m), {r.left(), r.bottom() + 2});
   }
   void roots() {
@@ -302,7 +303,7 @@ class TuningSheet : public TuningWindow {
   long fSong = 0;
   Tuning fT;
   Keys* fKeys;
-  ui::Button *fScale, *fSave, *fRoot, *fReset;
+  ui::Button *fScale, *fSave, *fRoot, *fReset, *fPitchB;
   ui::NumberField* fA4;
   Label* fLine;
   std::string fTrack;
@@ -319,6 +320,7 @@ void openTuning(AppCore& app, const std::string& scalaFile) {
   auto* w = static_cast<TuningWindow*>(findSheet("tuning"));
   if (!w || scalaFile.empty()) {
     TuningHooks h;
+    h.keep = tuningKeep(app);
     h.say = [ap](const std::string& s) { ap->ui().notify(s, 2); };
     h.load = [ap] {
       ap->host().openFileDialog([](std::vector<std::string> p) {  // the dialog can outlive the window
@@ -337,6 +339,7 @@ void openTuning(AppCore& app, const std::string& scalaFile) {
 
 void installTuning(AppCore& app, Reg& C) {
   AppCore* ap = &app;
+  installTuningMenus(app, C);
   C("song.tuning", "Tuning\xE2\x80\xA6", "Edit", "own tuning scale file scala scl microtonal cents just intonation pythagorean quarter tones 432 concert pitch keys", [ap] { openTuning(*ap); });
   auto before = app.arrangement()->onSongChanged;
   app.arrangement()->onSongChanged = [before] {

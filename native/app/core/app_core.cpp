@@ -1920,7 +1920,7 @@ bool AppCore::newSong(const std::string& key, double bpm) {
     if (key.rfind(tpl::kMine, 0) == 0)  // one of your own: it opens as a new song, the template's file stays as it is
       return fArr->open(fHost.settingsDir() + "/templates/" + key.substr(3), err, [](song::Song& s) { s.name = "Untitled"; s.path.clear(); });
     auto s = std::make_unique<song::Song>();
-    return s->openValue(tpl::builtin(key, bpm), "Untitled") && fArr->openSong(std::move(s));
+    return s->openValue(rest::withNewTuning(*this, tpl::builtin(key, bpm)), "Untitled") && fArr->openSong(std::move(s));
   }, key.empty());
   if (!err.empty()) fUi.notify("Template " + err, 3);
   return ok;

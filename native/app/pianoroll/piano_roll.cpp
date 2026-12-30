@@ -717,6 +717,7 @@ std::vector<MenuItem> PianoRoll::keyItems() {
     for (int i : s) notes[i].p = pr::snapToScale(notes[i].p, root, pr::scales()[scale].mask);
     commit("Fit notes into key");
   }});
+  if (moreKey) moreKey(items);
   return items;
 }
 

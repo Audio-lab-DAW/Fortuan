@@ -52,7 +52,7 @@ void testTuning(Rig& R) {
   R.at(PointerEvent::Up, x, y + 8.4f);
   R.settle();
   check(near(Tuning::of(tun()).at(4), 386) && steps() == s0 + 1 && S->undoLabel() == "Tuning", "the drag is one undo step, in whole cents");
-  check(R.findTop("E: 14 cents lower"), "the window says where the key is");
+  check(R.findTop("E: 14 cents lower. " + rest::tunedKey(Tuning::of(tun()), 64)), "the window says where the key is");
   R.shot("tuning_drag");
   check(!text("l").empty() && text("l") == text("m") && text("l").substr(0, 3) == "60 ", "every instrument track hears of it: " + text("l"));
   // saved and opened again
@@ -62,7 +62,7 @@ void testTuning(Rig& R) {
     song::Song b;
     check(b.open(file, err) && fm::equal(b.value().get("tun"), tun()), "a saved song opens with its tuning"); }
   S->undo(); R.A->edited(true); R.settle();
-  check(fm::json::toText(S->value()) == file0 && fm::json::toText(S->sceneLive(48000, "")) == plain && !R.findTop("E: 14 cents lower"), "one Undo and the song is as it was, letter for letter");
+  check(fm::json::toText(S->value()) == file0 && fm::json::toText(S->sceneLive(48000, "")) == plain && Tuning::of(tun()).usual(), "one Undo and the song is as it was, letter for letter");
   S->redo(); R.A->edited(true); R.settle();
   check(near(Tuning::of(tun()).at(4), 386), "Redo");
   // never past its neighbour
@@ -80,7 +80,60 @@ void testTuning(Rig& R) {
   { std::ofstream f(R.dir + "/bad.scl"); f << "no scale\n"; }
   const fm::Value was = tun();
   check(!W->loadFile(R.dir + "/bad.scl") && !W->loadFile(R.dir + "/none.scl") && fm::equal(tun(), was), "a file that is no scale changes nothing");
-  { Tuning t = song::readyTunings()[8].make(); S->setTuning(t.value(), false); R.A->edited(true); R.settle(); R.shot("tuning_many"); }
-  { Tuning t = song::readyTunings()[1].make(); t.root = 2; t.a4 = 432; S->setTuning(t.value(), false); R.A->edited(true); R.settle(); R.shot("tuning_pure"); }
+  { Tuning t = song::readyTuning("Equal 31")->make(); S->setTuning(t.value(), false); R.A->edited(true); R.settle(); R.shot("tuning_many"); }
+  { Tuning t = song::readyTuning("Pure major")->make(); t.root = 2; t.a4 = 432; S->setTuning(t.value(), false); R.A->edited(true); R.settle(); R.shot("tuning_pure"); }
+  // ready-made scales, special pitches, your own, new songs
+  { std::set<std::string> names;
+    bool good = true;
+    for (auto& r : song::readyTunings()) {
+      const Tuning x = r.make();
+      good = good && names.insert(r.name).second && x.name == r.name && x.at(0) == 0;
+      for (int i = 1; i <= x.steps(); ++i) good = good && x.c[(size_t)i - 1] >= x.at(i - 1);
+    }
+    check(good, "every ready-made scale rises, and has a name of its own");
+    bool hit = true;
+    std::string all;
+    for (auto& p : song::readyPitches()) if (p.hz > 0) { Tuning t = Tuning::equal(); const int k = t.hear(p.hz); hit = hit && k >= 0 && near(t.hz(k), p.hz); all += rest::tunedKey(t, k) + " A" + std::to_string(t.a4).substr(0, 6) + ", "; }
+    check(hit, "a key gets the very frequency: " + all);
+    Tuning t = Tuning::equal();
+    check(noteClass(t.hear(528)) == std::string("C") && near(t.a4, 443.99) && t.hear(1) < 0 && t.hear(NAN) < 0 && near(t.a4, 443.99), "528 Hz is a C, and a wrong number changes nothing");
+    Tuning sl = song::readyTuning("Slendro (gamelan)")->make();
+    check(sl.hear(300) >= 0 && near(sl.hz(sl.hear(300)), 300), "in an uneven scale too");
+  }
+  auto run = [&](const char* id) { R.app->frame().cmds.run(id); R.settle(); return Tuning::of(tun()); };
+  S->setTuning(fm::Value(), false); R.A->edited(true);
+  const size_t s1 = steps();
+  Tuning t = run("tuning.bayatiarabic");
+  check(t.name == "Bayati (Arabic)" && t.root == S->value().get("prKey").get("root").num() && near(t.at(2), 150) && steps() == s1 + 1, "a scale from the search starts on the song's key, one undo step");
+  t = run("pitch.c528hz");
+  check(t.name == "Bayati (Arabic)" && t.a4 > 440 && t.a4 < 480, "a special pitch keeps the scale");
+  t = run("tuning.slendrogamelan");
+  check(t.root == 0 && t.a4 > 440, "a scale for the white keys starts on C, the pitch stays");
+  auto find = [](const std::vector<ui::MenuItem>& m, const std::string& l) -> const ui::MenuItem* { for (auto& i : m) if (i.label == l) return &i; return nullptr; };
+  const rest::TuningKeep keep = rest::tuningKeep(*R.app);
+  std::vector<ui::MenuItem> m;
+  rest::addTunings(m, R.A, keep);
+  check(find(m, "Asia") && find(m, "Asia")->value == "Slendro (gamelan)" && find(m, "Middle East")->value.empty() && !find(m, "My Tunings") && find(m, "Concert Pitch"), "the menu has groups, and the closed group names the scale in use");
+  find(m, "Use for New Songs")->run();
+  const fm::Value fresh = rest::withNewTuning(*R.app, fm::ObjBuilder().build());
+  check(fm::equal(fresh.get("tun"), tun()), "a new song starts in the tuning picked for new songs");
+  m.clear(); rest::addTunings(m, R.A, keep);
+  check(find(m, "Use for New Songs")->checked, "and the menu shows it");
+  find(m, "Use for New Songs")->run();
+  check(rest::withNewTuning(*R.app, fm::ObjBuilder().build()).get("tun").isNull(), "off again: new songs are as usual");
+  { Tuning own = Tuning::of(tun()); own.name = "Mine"; keep.set("tuning.mine", "[" + fm::json::toText(own.value()) + "]"); }
+  m.clear(); rest::addTunings(m, R.A, keep);
+  check(find(m, "My Tunings") && find(m, "My Tunings")->kids.size() == 3, "own tunings have their group");
+  find(m, "My Tunings")->kids[0].run();
+  check(Tuning::of(tun()).name == "Mine", "and one click puts one on");
+  find(find(m, "My Tunings")->kids[2].kids, "Mine")->run();
+  m.clear(); rest::addTunings(m, R.A, keep);
+  check(!find(m, "My Tunings"), "deleted, the group is gone");
+  std::vector<ui::MenuItem> none;
+  if (R.A->pianoRoll()->moreKey) R.A->pianoRoll()->moreKey(none);
+  check(none.size() == 2 && none[1].label == "Tuning", "the note editor's key menu ends with one quiet row");
+  run("tuning.rastarabic");
+  R.click("Rast (Arabic)"); R.settle(); R.shot("tuning_menu");
+  R.click("Middle East"); R.settle(); R.shot("tuning_menu_east");
   R.closeAll();
 }

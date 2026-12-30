@@ -31,9 +31,16 @@ struct Tuning {
   // a Scala file; false: err says why, and nothing was changed. The key it starts on and the concert pitch stay
   bool readScala(const std::string& text, const std::string& fileName, std::string& err);
   std::string scala() const;
+  double hz(int key) const;     // how high a key (0..127) sounds, as the engine plays it
+  int hear(double hz);          // moves concert pitch so that the nearest key sounds at so many hertz; that key, or -1: out of reach
 };
 
-struct ReadyTuning { const char* name; const char* what; Tuning (*make)(); };
+// group: "" = none. key: where it usually starts, -1 = anywhere, 12 = always C (its steps lie on the white keys). words: for the search
+struct ReadyTuning { const char *name, *what, *group; int key; const char* words; Tuning (*make)(); };
 const std::vector<ReadyTuning>& readyTunings();
+const ReadyTuning* readyTuning(const std::string& name);
+// concert pitch: a4, or a frequency that some key gets (hz)
+struct ReadyPitch { const char *name, *what; double a4, hz; };
+const std::vector<ReadyPitch>& readyPitches();
 
 }  // namespace fn::song
