@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -180,6 +181,7 @@ files::Pcm heard(App& a, const std::string& more = "") {  // more: lanes that ho
   files::Pcm p;
   check(good && files::readAudio(out, p, why), "the track can be heard " + (good ? "" : why));
   if (p.R.empty()) p.R = p.L;
+  if (std::getenv("COPY_TRACE")) { static int no = 0; std::error_code e; fs::copy_file(out, a.out + "/heard" + std::to_string(++no) + ".wav", fs::copy_options::overwrite_existing, e); }
   return p;
 }
 
@@ -352,16 +354,20 @@ int main(int argc, char** argv) {
     auto turn = [&](double hz) { S.editTracks({0}, "Cutoff", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key("cut"), Value::num(hz))); }); a.app->arrangement()->edited(true); a.settle(.3); };
     turn(500);
     const files::Pcm dark = heard(a);
+    if (std::getenv("COPY_TRACE")) {
+      std::printf("     again %s", n2(apart(dark, heard(a))).c_str());
+      auto lev = [](const files::Pcm& p) { for (int k = 0; k < 8; ++k) { double e = 0; for (int i = 0; i < 24000; ++i) { const float v = p.L[(size_t)(k * 24000 + i)]; e += v * v; } std::printf(" %.1f", 10 * std::log10(e / 24000 + 1e-12)); } std::printf("\n"); };
+      std::printf("\n     real"); lev(real); std::printf("     dark"); lev(dark);
+      for (double hz : {3000., 2500., 1500., 1000., 700., 500., 200.}) { turn(hz); const files::Pcm q = heard(a); std::printf("     %g Hz: from real %s", hz, n2(apart(real, q)).c_str()); lev(q); }
+      turn(500);
+    }
     check(S.save(out + "/again.421", err), "it saves " + err);
     std::printf("     the song file is %.1f MB\n", (double)fs::file_size(out + "/again.421") / 1e6);
-    {
-      App b(out + "/b", out + "/again.421");
-      check(b.song()->isCopy(0) && apart(dark, heard(b)) < .5, "and opens again with the same sound");
-    }
     check(cmds::unfreezeTracks(*a.app, {0}), "Unfreeze");
     a.settle(.4);
     check(!S.isCopy(0) && S.trackValue(0).get("inst").get("preset").str() == "wtab" && S.trackValue(0).get("inst").get("cut").num() == 500, "the real one is back, with the dial as it was turned");
     const files::Pcm rd = heard(a);
+    if (std::getenv("COPY_TRACE")) fs::copy_file(a.out + "/heard.wav", a.out + "/real500.wav", fs::copy_options::overwrite_existing);
     const double off = apart(rd, dark), none = apart(rd, real);
     check(off < none * .6, "a turned dial does what the real one does: " + n2(off) + " dB apart (not turned: " + n2(none) + ")");
     for (int i = 0; i < 3; ++i) a.keyZ();
@@ -372,6 +378,10 @@ int main(int argc, char** argv) {
     check(a.pick("Record copy"), "once more");
     a.settle(.2);
     check(a.pick("Stop") && a.until([&] { return !copies::busy(); }, 60) && fm::json::toText(S.trackValue(0)) == was, "Stop changes nothing");
+    check(a.app->openSong(out + "/again.421") && a.until([&] { return a.song() && a.song()->tracks.size() == 1; }), "the saved song opens");
+    a.settle(.6);
+    const double back = apart(dark, heard(a));
+    check(a.song()->isCopy(0) && back < .5, "with the copy, and the same sound: " + n2(back) + " dB apart");
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

@@ -182,6 +182,7 @@ private:
         const float *a = c + i * kBands, *b = a + kBands;
         if (add) for (int q = 0; q < kBands; q++) o[q] += a[q] * g + b[q] * f; else for (int q = 0; q < kBands; q++) o[q] = a[q] * g + b[q] * f;
     }
+    static float most(float has) { return std::max(6.f, std::min(36.f, 36 + (has + 80) * 1.5f)); }   // dB a band can be lifted: what is nearly nothing is noise
     // the weights of the runs for this voice, and which run it reads
     void aim(V& v, double heldAt) {
         double x[kAxes] = {};
@@ -191,14 +192,18 @@ private:
         weights_.at(x, v.w.data());
         v.velGain = vel_ ? 1 : std::max(0.0, std::min(1.0, v.vel)) / .8;
         v.seen = moved_;
-        float want[kBands], has[kBands];
-        want_(v, heldAt, want);
+        // looked at now and a little later: at its very start every sound is next to nothing
+        const double when[2] = {heldAt, std::min<double>(kHeld - 1, std::max(heldAt + 4, 10.0))};
+        float want[2][kBands], has[kBands];
+        for (int m = 0; m < 2; m++) want_(v, when[m], want[m]);
         int best = -1; double bd = 1e18, cur = 1e18;
         for (int r = 0; r < (int)runs_.size(); r++) {
             if (!runs_[(size_t)r].L) continue;
-            levels(cell(r, v.root), heldAt, has, 1, false);
             double d = 0;
-            for (int q = 0; q < kBands; q++) { const double e = (want[q] - has[q]) * 128; if (want[q] * 128 > -80 || has[q] * 128 > -80) d += e > 0 ? 1.5 * e * e : e * e; }   // lifting a band brings up what is not in it
+            for (int m = 0; m < 2; m++) { levels(cell(r, v.root), when[m], has, 1, false); for (int q = 0; q < kBands; q++) {   // taking away is clean; lifting brings noise along, and what is not there can't be lifted at all
+                const float h = has[q] * 128, e = std::max(want[m][q] * 128, -90.f) - std::max(h, -90.f);
+                d += e <= 0 ? .6 * e * e : 1.5 * e * e + 12 * std::pow(std::max(0.f, e - most(h)), 2);
+            } }
             if (r == v.run) cur = d;
             if (d < bd) { bd = d; best = r; }
         }
@@ -296,7 +301,7 @@ private:
             return;
         }
         float g[kBands];
-        for (int q = 0; q < kBands; q++) { const float most = has[q] * 128 < -80 ? 6.f : 36.f; g[q] = std::exp(std::max(-90.f, std::min(most, db[q])) * .115129255f); }
+        for (int q = 0; q < kBands; q++) { g[q] = std::exp(std::max(-90.f, std::min(most(has[q] * 128), db[q])) * .115129255f); }
         for (int i = 0; i < kFft; i++) { re_[(size_t)i] = v.hL[(size_t)i] * (float)w[(size_t)i]; im_[(size_t)i] = v.hR[(size_t)i] * (float)w[(size_t)i]; }
         fft_.run(re_.data(), im_.data(), false);
         for (int k = 0; k <= kFft / 2; k++) {   // left in the real part, right in the imaginary: the same real gain on a bin and its mirror
