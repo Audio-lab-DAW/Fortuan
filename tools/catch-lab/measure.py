@@ -21,7 +21,7 @@ def score(name, ps, hi):
     for E, q in zip(EV, ps):
         n = np.load(q)['n']; n = n[(n[:, 2] >= 27.5) & (n[:, 2] <= 96.4)]; a, b, g = match(E, n, -.02, hi); tp += a; ne += len(E); nn += len(n); dl += b; gh += g
     P, R = tp / max(ne, 1), tp / max(nn, 1); print(f'{name:22s} F {200*P*R/max(P+R,1e-9):5.1f}  right {100*P:5.1f}  found {100*R:5.1f}  overtones {100*gh/max(ne,1):4.1f}  median delay {1000*np.median(dl) if dl else 0:5.1f} ms  ({len(ps)} files)', flush=True)
-def files(a, k=1): return sorted(p for p in glob.glob(d + '/*.npz') if os.path.basename(p)[:2] in a and '.amp' not in p)[::k]
+def files(a, k=1): return sorted(p for p in glob.glob(d + '/*.npz') if os.path.basename(p)[:2] in a and '.amp' not in p)[(int(os.environ.get('OFF', 0)) if k > 1 else 0)::k]
 hi = .08 if 'late' in os.environ.get('MODE', '') else .05
 t = files(('04', '05'), 5); score('guitar', t, hi); score('guitar, chords', [p for p in t if 'comp' in p], hi); score('guitar, solo', [p for p in t if 'solo' in p], hi)
 score("Fortuan's instruments", files(('97',)), hi); print(hear.info.strip())

@@ -206,6 +206,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
   - Synapse `fx.snps.add`
   - Tide `fx.tide.add`
   - Abacus `fx.abac.add`
+  - Catch `fx.catch.add`
   - Colibri `fx.colib.add`
   - Bad Signal `fx.bsig.add`
   - Punch Card `fx.pcard.add`

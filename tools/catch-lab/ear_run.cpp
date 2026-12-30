@@ -1,4 +1,4 @@
-// What Catch hears in a sound: ear_run RATE HEAD LATE THR SOUND HOLD < mono f32 > lines of text: "on time key id", "off time id", and with a 7th
+// What Catch hears in a sound: ear_run RATE THR SOUND HOLD UP DOWN < mono f32 > lines of text: "on time key id", "off time id", and with a 7th
 // argument every step's notes "at time id pitch level". Used by measure.py.
 #include "../../native/instruments/catch_ear.h"
 #include <chrono>
@@ -6,11 +6,10 @@
 #include <cstdlib>
 int main(int c, char** a) {
     const double sr = c > 1 ? atof(a[1]) : 48000; al::ear::Ear e; e.make(); if (!e.works()) { fprintf(stderr, "no network\n"); return 1; }
-    if (c > 2) e.head = atoi(a[2]);
-    if (c > 3) e.lateBy = atoi(a[3]);
-    if (c > 4) e.thr = atof(a[4]);
-    if (c > 5) e.sound = atof(a[5]);
-    if (c > 6) e.hold = atoi(a[6]);
+    if (c > 2) e.thr = atof(a[2]);
+    if (c > 3) e.sound = atof(a[3]);
+    if (c > 4) e.hold = atoi(a[4]);
+    if (c > 6) { e.up = 1 / atof(a[5]); e.down = 1 / atof(a[6]); }
     al::ear::Down d; d.make(sr); float b[al::ear::kHop], y, x; int n = 0; long t = 0; uint32_t was[al::ear::kMost] = {}; double ms = 0, worst = 0;
     while (fread(&x, 4, 1, stdin) == 1) {
         t++; if (!d.push(x, y)) continue;

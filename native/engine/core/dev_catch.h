@@ -66,15 +66,13 @@ struct Catch : Processor {
         glide = num("glide", 0, 0, 1000) * .001; bends = num("bend", 100, 0, 100) / 100; oct = (int)std::lround(num("oct", 0, -3, 3)); hlev = num("hlev", 70, 0, 100) / 100;
         const std::string h = p.orStr("harm", "off"); harm = h == "3" ? 1 : h == "5" ? 2 : h == "35" ? 3 : h == "3dn" ? 4 : h == "8" ? 5 : h == "8dn" ? 6 : 0;
         snap = p.truthy("snap"); hold = p.truthy("hold"); const bool in = p.is("time", "clip"); if (in != clip) { clip = in; std::fill(dl.begin(), dl.end(), 0.f); std::fill(dr.begin(), dr.end(), 0.f); at = 0; }
-        late = clip ? (int)(.04 * sr) : 0; ear.head = clip ? 3 : 1; ear.lateBy = clip ? 6 : 3;
-        const double s = num("sens", 50, 0, 100); ear.gate = std::pow(10, (-34 - .4 * s) / 20); ear.thr = clamp01(kThr + (50 - s) * .006); ear.sound = clamp01(kSound + (50 - s) * .006);
+        late = clip ? (int)(.04 * sr) : 0;
+        const double s = num("sens", 50, 0, 100); ear.gate = std::pow(10, (-34 - .4 * s) / 20); ear.thr = std::exp2((50 - s) / 50); ear.sound = std::clamp(.5 + (50 - s) * .006, .1, .92);
         mix.set(num("mix", 100, 0, 100) / 100); touch.set(num("touch", 30, 0, 100) / 100); width.set(num("width", 40, 0, 100) / 100); sub.set(num("sub", 0, 0, 100) / 100);
         notes.read(p); gen++;
         if (first) for (auto* q : {&mix, &touch, &width, &sub}) q->snap(q->target);
     }
     static float sane(float x) { return std::fabs(x) < 1e4f ? x : 0.f; }                        // one bad number must not stay in the ear
-    static double clamp01(double x) { return std::clamp(x, .1, .92); }
-    static constexpr double kThr = .4, kSound = .5;
     void ready() override { read(); first = false; }
     void set(const JValue& np) override { Processor::set(np); read(); }
     int lookAhead() const override { return late; }
@@ -193,7 +191,7 @@ struct Catch : Processor {
     double wNow = 0, wEnd = 0, hlNow = .7, hlEnd = .7, evNow = 1, evEnd = 1; float midNow = 1, midEnd = 1, sideNow = 0, sideEnd = 0;   // Width and the harmony's level, from the start to the end of this piece
     void render(int n) {
         wNow = wEnd; midNow = midEnd; sideNow = sideEnd; hlNow = hlEnd; evNow = evEnd; for (int i = 0; i < n; i++) wEnd = width.tick();
-        const double soon = 1 - std::exp(-n / (.012 * sr)), even = 1 / std::sqrt(1 + (harm == 0 ? 0 : harm == 3 ? 2 : 1) * hlev * hlev);   // as loud with harmony as without
+        const double soon = 1 - std::exp(-n / (.012 * sr)), even = std::pow(1 + (harm == 0 ? 0 : harm == 3 ? 2 : 1) * hlev * hlev, -.4);   // as loud with harmony as without
         evEnd += (even - evEnd) * soon; hlEnd += (hlev * even - hlEnd) * soon; midEnd = (float)std::sqrt(std::max(.2, 1 - .8 * wEnd)); sideEnd = (float)(.62 * std::sqrt(wEnd));
         std::fill(wl.begin(), wl.begin() + n, 0.f); std::fill(wr.begin(), wr.begin() + n, 0.f);
         const Voice* low = nullptr; for (auto& q : v) if (q.on) { sing(q, wl.data(), wr.data(), n); if (q.on && q.kind == 0 && q.wait <= 0 && (q.alive || q.held) && (!low || q.to < low->to)) low = &q; }

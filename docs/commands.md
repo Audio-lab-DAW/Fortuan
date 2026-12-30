@@ -573,6 +573,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add Prism to selected track |  | `fx.prism.add` |
 | Add Tide to selected track |  | `fx.tide.add` |
 | Add Abacus to selected track |  | `fx.abac.add` |
+| Add Catch to selected track |  | `fx.catch.add` |
 | Add Colibri to selected track |  | `fx.colib.add` |
 | Add Bad Signal to selected track |  | `fx.bsig.add` |
 | Add Punch Card to selected track |  | `fx.pcard.add` |

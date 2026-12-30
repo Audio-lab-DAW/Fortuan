@@ -71,12 +71,12 @@ struct Ear {
                   struct Band { int at, n, w; }; std::vector<Band> bands; std::vector<float> weights; };
     View view[3]; std::vector<float> ring, line, feat; int w = 0; long steps = 0;
     std::shared_ptr<const Net> net; crx::Buf x0, x1, cat, h; std::vector<float> gi, gh, out;
-    float struck[kNotes] = {}, sounds[kNotes] = {};
+    float struck[kNotes] = {}, sounds[kNotes] = {}; int since[kNotes] = {};    // how surely it was struck (1: enough) and how many steps ago
     int run[kNotes] = {}, low[kNotes] = {}; bool armed[kNotes] = {};
     Heard note[kMost]; Strike strike[kMost]; int strikes = 0; uint32_t ids = 0;
-    double loud = 0, heardFor = 0; float hop = 0, lately[8] = {}, top = 0; int quiet = 1000000; bool resting = true;
+    double loud = 0, heardFor = 0, up = 1 / 400.0, down = 1 / 1200.0; float hop = 0, lately[8] = {}, top = 0; int quiet = 1000000; bool resting = true;
     // settings
-    double gate = 1e-3, thr = .4, sound = .4; int head = 1, hold = 2, lateBy = 3;
+    double gate = 1e-3, thr = 1, sound = .5; int hold = 2;                       // thr: 1 as measured best, less hears more
 
     void make() {
         net = Net::get();
@@ -120,11 +120,11 @@ struct Ear {
         e /= kHop; hop = (float)std::sqrt(e); strikes = 0; steps++;
         lately[steps & 7] = hop; top = *std::max_element(lately, lately + 8);          // no note is louder than all of it
         quiet = hop > gate ? 0 : std::min(quiet + 1, 1000000);
-        if (quiet > 60 && !count()) { if (!resting) { const auto keep = ring; reset(); ring = keep; } return; }   // rests: nothing to hear
+        if (quiet > 60 && !count()) { if (!resting) { const auto keep = ring; const double l = loud, f = std::min(heardFor, 200.0); reset(); ring = keep; loud = l; heardFor = f; } return; }   // rests: nothing to hear
         resting = false;
         if (!works()) return;
         // how loud this player plays: the network was taught at one loudness
-        if (hop > gate) { heardFor += 1; const double c = std::max(1 / heardFor, e > loud ? 1 / 100.0 : 1 / 1200.0); loud += (e - loud) * c; }
+        if (hop > gate) { heardFor += 1; const double c = std::max(1 / heardFor, e > loud ? up : down); loud += (e - loud) * c; }
         const float g = (float)(.05 / std::sqrt(std::max(loud, 1e-9)));
         size_t f = 0;
         for (auto& v : view) {
@@ -151,8 +151,12 @@ private:
             h.p[j] = (1 - z) * c + z * h.p[j]; cat.p[H + j] = h.p[j];
         }
         n.o.apply(cat.p, n.bo.data(), out.data());
-        const int at = std::min(head, n.heads - 2) * kNotes, last = (n.heads - 1) * kNotes;
-        for (int k = 0; k < kNotes; k++) { struck[k] = crx::sigm(out[(size_t)(at + k)]); sounds[k] = crx::sigm(out[(size_t)(last + k)]); }
+        // it answers three times, 15, 20 and 30 ms after the strike, each time more surely: the first answer that is sure enough counts
+        static constexpr double kNeed[3] = {.6, .5, .4}; static constexpr int kSteps[3] = {3, 4, 6}; const int last = (n.heads - 1) * kNotes;
+        for (int k = 0; k < kNotes; k++) {
+            sounds[k] = crx::sigm(out[(size_t)(last + k)]); struck[k] = 0;
+            for (int j = 0; j < 3; j++) { const float p = crx::sigm(out[(size_t)((j + 1) * kNotes + k)]) / (float)kNeed[j]; if (p > struck[k]) { struck[k] = p; since[k] = kSteps[j]; } }
+        }
     }
     double at(const Heard& n) const { return n.note + n.bend; }
     // overtone c of a view: how loud, and how many cents beside `hzAt`
@@ -212,11 +216,11 @@ private:
             if (quiet > 20) continue;
             if (i < 0) {                                                          // a neighbour bent up or down into this key?
                 bool came = false;
-                for (int j = 0; j < kMost && !came; j++) { Heard& n = note[j]; const int d = k + kLow - n.note; if (!n.on || std::abs(d) > 1 || !d || n.age < 8 || n.bend * d < .3f || (hit && p > .85)) continue;
+                for (int j = 0; j < kMost && !came; j++) { Heard& n = note[j]; const int d = k + kLow - n.note; if (!n.on || std::abs(d) > 1 || !d || n.age < 8 || n.bend * d < .3f || (hit && p > 1.7)) continue;
                     n.note += d; n.bend -= (float)d; low[k] = -8; came = true; }
                 if (came) continue;
             }
-            low[k] = -8; begin(k + kLow, hit ? lateBy : 0);
+            low[k] = -8; begin(k + kLow, hit ? since[k] : 0);
         }
         for (int i = 0; i < kMost; i++) if (note[i].on) {                          // bent out of its key and nobody took over
             Heard& n = note[i]; if (std::fabs(n.bend) > .75f) { const int d = n.bend > 0 ? 1 : -1; if (slotOf(n.note + d) < 0) { n.note += d; n.bend -= (float)d; if (n.note - kLow >= 0 && n.note - kLow < kNotes) low[n.note - kLow] = -8; } else end(i); }
