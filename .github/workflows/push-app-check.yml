@@ -1,0 +1,27 @@
+# The built "Fortuan Push.app" of an earlier run, started with a made-up Push. Only on the branch push-live-check.
+name: Fortuan Push check
+on:
+  push:
+    branches: [push-live-check]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: The whole app with a made-up Push and a made-up loop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${{ github.repository }}/actions/artifacts/18284605442/zip" > a.zip
+          mkdir app && ditto -x -k a.zip app && find app -maxdepth 2 | head
+          Z=$(find app -maxdepth 2 -name '*.zip' | head -1); if [ -n "$Z" ]; then ditto -x -k "$Z" app; fi
+          A=$(find app -maxdepth 3 -name 'Fortuan Push.app' | head -1)
+          chmod +x "$A/Contents/MacOS/"* || true
+          clang++ -std=c++20 -fobjc-arc tools/native-app/push_app_check.mm -framework CoreMIDI -framework AppKit -o push_app_check
+          D="$HOME/Library/Application Support/Fortuan Push"; rm -rf "$D"; python3 tools/native-app/made_push_loop.py "$D/Push songs/made"
+          ./push_app_check "$PWD/$A/Contents/MacOS/Fortuan Push"
