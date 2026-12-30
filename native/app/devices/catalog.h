@@ -4,6 +4,7 @@
 // One panel engine (panel.h) builds every device from this description; only the picture is per family (pictures.h).
 #pragma once
 #include <array>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -163,7 +164,9 @@ class Catalog {
   const std::vector<DeviceDef>& instruments() const { return fInst; }
   // the browser's groups in page order with their colours (offered devices only)
   struct Group { std::string name; SkColor color; std::vector<const DeviceDef*> items; };
-  std::vector<Group> groups(bool inst) const;
+  std::vector<Group> groups(bool inst, bool all = false) const;  // all: also what "Shared only" hides
+  // "Shared only" of a song several people work on (together/): groups() offers only these; null = all. UI thread
+  static void setShared(std::function<bool(const DeviceDef&)> has);
   // the VST3 plug-ins found on this computer, after the app's own devices in groups() ("VST3 · EQ"), and by type through fx()
   // and inst(). UI thread. The descriptions of an older list stay valid: a card or a menu may still hold one.
   // others: not offered (the CLAP of a plug-in that is there as VST3), but found by type: a list by format can add them.

@@ -188,9 +188,51 @@ class SongTab : public View {
   void setCloud(int v, const std::string& t) {
     cloudText = t;
     if (v == cloud) return;
-    if (!v != !cloud) { YGNodeStyleSetPadding(node(), YGEdgeRight, v ? 44 : 24); relayout(); }
+    const bool other = !v != !cloud;
     cloud = v;
+    if (other) room();
     invalidate();
+  }
+  // a song that is worked on together (together/): two people before the cloud. 1 all sent, 2 changes to send (a dot),
+  // 3 something new waits (an arrow down)
+  int mates = 0;
+  std::string matesText;
+  bool matesHot = false;
+  void setMates(int v, const std::string& t) {
+    matesText = t;
+    if (v == mates) return;
+    const bool other = !v != !mates;
+    mates = v;
+    if (other) room();
+    invalidate();
+  }
+  void room() { YGNodeStyleSetPadding(node(), YGEdgeRight, 24.f + (cloud ? 20 : 0) + (mates ? 21 : 0)); relayout(); }
+  SkRect matesRect() const {
+    const SkRect x = closeRect();
+    return mates ? SkRect::MakeXYWH(x.left() - 20 - (cloud ? 20 : 0), x.centerY() - 6, 18, 12) : SkRect::MakeEmpty();
+  }
+  void drawMates(SkCanvas* c, const Theme& th) {
+    if (!mates) return;
+    const SkRect r = matesRect();
+    const SkColor col = mates == 1 ? th.ok : mates == 2 ? th.warn : th.accent;
+    SkPaint f = fillP(matesHot ? mix(th.ink, col, 0.25f) : col);
+    f.setAntiAlias(true);
+    c->save();
+    c->clipRect(r, true);
+    for (const float cx : {r.left() + 4.f, r.left() + 10.5f}) {
+      c->drawCircle(cx, r.top() + 3.4f, 2.4f, f);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 3, r.top() + 7, cx + 3, r.bottom() + 4), 3, 3), f);
+    }
+    c->restore();
+    if (mates == 1) return;
+    const float ax = r.right() - 2.2f;
+    if (mates == 2) { c->drawCircle(ax, r.top() + 2.6f, 1.8f, f); return; }
+    SkPaint m = lineP(f.getColor(), 1.3f);
+    m.setAntiAlias(true);
+    m.setStrokeCap(SkPaint::kRound_Cap);
+    c->drawLine(ax, r.top() + 1, ax, r.bottom() - 1.5f, m);
+    c->drawLine(ax, r.bottom() - 1.5f, ax - 2, r.bottom() - 3.7f, m);
+    c->drawLine(ax, r.bottom() - 1.5f, ax + 2, r.bottom() - 3.7f, m);
   }
   SkRect cloudRect() const {
     const SkRect x = closeRect();
@@ -228,6 +270,7 @@ class SongTab : public View {
       paintFlat(c, x.th);
       drawSignOn(c, x.th);
       drawCloud(c, x.th);
+      drawMates(c, x.th);
       cross(c);
       return;
     }
@@ -245,6 +288,7 @@ class SongTab : public View {
     }
     drawSignOn(c, x.th);
     drawCloud(c, x.th);
+    drawMates(c, x.th);
     cross(c);
   }
   bool lit = false;  // the pointer is over it
@@ -310,6 +354,7 @@ class TabStrip : public View {
       v->wound = fWound;
       v->turned = fRun.turned();
       v->setCloud(t[i].cloud, t[i].cloudText);
+      v->setMates(t[i].mates, t[i].matesText);
       v->name->setText((t[i].dirty ? "• " : "") + t[i].name);
       v->name->setWeight(v->on && flatLook() ? 600 : 400);
       v->name->refresh();
@@ -322,7 +367,8 @@ class TabStrip : public View {
     const int i = at(p);
     const bool x = i >= 0 && fTabs[i]->closeRect().contains(p.x() - fTabs[i]->frame().left(), p.y());
     const bool cl = i >= 0 && fTabs[i]->cloudRect().makeOutset(2, 5).contains(p.x() - fTabs[i]->frame().left(), p.y());
-    hover(i, x, cl);
+    const bool mt = i >= 0 && fTabs[i]->matesRect().makeOutset(1, 5).contains(p.x() - fTabs[i]->frame().left(), p.y());
+    hover(i, x, cl, mt);
     auto tell = [&](int tab, ArrangeScreen::TabAct a, int to = -1) {
       const SkRect r = winRect();
       if (fS->onTab) fS->onTab(tab, a, {r.left() + p.x(), r.top() + p.y()}, to);
@@ -334,6 +380,7 @@ class TabStrip : public View {
       fX = x;
       fX0 = p.x();
       fMoved = false;
+      if (mt && e.button == 0) { fDown = -1; tell(i, ArrangeScreen::TabAct::Mates); return true; }
       if (cl && e.button == 0) { fDown = -1; tell(i, ArrangeScreen::TabAct::Cloud); return true; }
       if (!x && e.button == 0) tell(i, e.clicks == 2 ? ArrangeScreen::TabAct::Rename : ArrangeScreen::TabAct::Pick);
       return true;
@@ -377,6 +424,11 @@ class TabStrip : public View {
     const SkRect w = fTabs[i]->winRect();
     return fTabs[i]->cloudRect().makeOffset(w.left(), w.top());
   }
+  SkRect matesBox(int i) const {
+    if (i < 0 || i >= fN || !fTabs[i]->mates) return SkRect::MakeEmpty();
+    const SkRect w = fTabs[i]->winRect();
+    return fTabs[i]->matesRect().makeOffset(w.left(), w.top());
+  }
   SkRect signBox() const {
     for (int i = 0; i < fN; ++i)
       if (fTabs[i]->sign) { const SkRect w = fTabs[i]->winRect(); return fTabs[i]->signBox().makeOffset(w.left(), w.top()); }
@@ -393,11 +445,11 @@ class TabStrip : public View {
   }
  private:
   static constexpr const char* kTip = "Click: this song. Double-click: rename. Drag: move the tab. Right-click: save, copy, backups. ✕ closes it; unsaved work is kept";
-  void hover(int i, bool x, bool cl = false) {
-    tip = cl ? fTabs[i]->cloudText : kTip;
+  void hover(int i, bool x, bool cl = false, bool mt = false) {
+    tip = mt ? fTabs[i]->matesText : cl ? fTabs[i]->cloudText : kTip;
     for (int k = 0; k < fN; ++k) {
       const bool l = k == i, xh = l && x;
-      if (fTabs[k]->lit != l || fTabs[k]->xHover != xh || fTabs[k]->cloudHot != (l && cl)) { fTabs[k]->lit = l; fTabs[k]->xHover = xh; fTabs[k]->cloudHot = l && cl; fTabs[k]->invalidate(); }
+      if (fTabs[k]->lit != l || fTabs[k]->xHover != xh || fTabs[k]->cloudHot != (l && cl) || fTabs[k]->matesHot != (l && mt)) { fTabs[k]->lit = l; fTabs[k]->xHover = xh; fTabs[k]->cloudHot = l && cl; fTabs[k]->matesHot = l && mt; fTabs[k]->invalidate(); }
     }
   }
   ArrangeScreen* fS;
@@ -1180,6 +1232,12 @@ void ArrangeScreen::tabSignTo(double beat, double now, bool playing) {
 }
 double ArrangeScreen::tabSignTurned() const { return static_cast<TabStrip*>(fTabStrip)->turned(); }
 SkRect ArrangeScreen::tabCloudBox(int tab) const { return static_cast<TabStrip*>(fTabStrip)->cloudBox(tab); }
+SkRect ArrangeScreen::tabMatesBox(int tab) const { return static_cast<TabStrip*>(fTabStrip)->matesBox(tab); }
+void ArrangeScreen::setHolders(std::map<std::string, std::string> byTrack) {
+  if (byTrack == fHolders) return;
+  fHolders = std::move(byTrack);
+  if (fHeaders) fHeaders->invalidate();
+}
 SkRect ArrangeScreen::tabSignBox() const { return static_cast<TabStrip*>(fTabStrip)->signBox(); }
 
 std::string ArrangeScreen::tabText() const { return fName ? fName->text() : ""; }

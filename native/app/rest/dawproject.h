@@ -16,9 +16,21 @@ class Song;
 
 namespace fn::rest {
 
-struct DawStem { int track = 0; std::string wav; double secs = 0, rate = 48000; int channels = 2; };  // a track as it sounds, from the song's start
-struct DawExtra { std::vector<DawStem> stems; };  // in a group of their own; the tracks they come from are muted
+struct DawStem { int track = 0; std::string wav; double secs = 0, rate = 48000; int channels = 2; double vol = 1; bool mute = false; };  // a track as it sounds, from the song's start
+struct DawExtra {
+  std::vector<DawStem> stems;  // in a group of their own; the tracks they come from are muted
+  bool beforeMaster = false;   // the stems were made before the Master (imports/unbuild.h), so it works on them here
+};
 bool exportDawproject(const song::Song& s, const std::string& path, std::string& err, std::vector<std::string>* left = nullptr, const DawExtra& extra = {});
+
+// the same in two steps: what is read of the song, then the file, which any thread can write. The sounds need not be there before
+struct DawPack {
+  struct Sound { std::string name, disk, bytes; };
+  std::string xml, title;
+  std::vector<Sound> sounds;
+};
+DawPack buildDawproject(const song::Song& s, std::vector<std::string>* left = nullptr, const DawExtra& extra = {});
+bool packDawproject(const DawPack& p, const std::string& path, std::string& err);
 
 // a minimal XML reader (elements, attributes, text; comments, <?...?> and <!DOCTYPE> skipped), also for tests
 struct XmlNode {

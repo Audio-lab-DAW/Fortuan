@@ -232,13 +232,16 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onSongDue;             // Live came to rest for the next song of the set list
   std::function<void(std::unique_ptr<song::Song>)> onPark;  // openSong hands over the song that was shown (else it is gone)
   // the song tabs of the top bar (core/song_tabs.cpp owns the songs)
-  struct TabInfo { std::string name; bool dirty = false; int cloud = 0; std::string cloudText = {}; };  // cloud: cloud::Sign, 0 = no sign
-  enum class TabAct { Pick, Close, Rename, Menu, Move, Cloud };
+  struct TabInfo { std::string name; bool dirty = false; int cloud = 0; std::string cloudText = {}; int mates = 0; std::string matesText = {}; };  // cloud: cloud::Sign, mates: together::Sign, 0 = no sign
+  enum class TabAct { Pick, Close, Rename, Menu, Move, Cloud, Mates };
   void setTabs(const std::vector<TabInfo>& tabs, int shown);
   double tabSignTurned() const;  // seconds the cartouche in the open song's tab has run (tests)
   SkRect tabSignBox() const;     // where it stands, window points; empty = the tab is too narrow for it
   SkRect tabCloudBox(int tab) const;  // the cloud in a song's tab, window points; empty = none
+  SkRect tabMatesBox(int tab) const;  // the two people in the tab of a song that is worked on together; empty = none
   std::string tabText() const;  // what the shown song's tab says
+  void setHolders(std::map<std::string, std::string> byTrack);  // who else has a track (app/together): a still chip in its header
+  const std::string& holderOf(const std::string& track) const { static const std::string none; auto i = fHolders.find(track); return i == fHolders.end() ? none : i->second; }
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
   bool hasAutomation(int track) const;            // a line is drawn for one of its controls or devices
@@ -1820,6 +1823,7 @@ class ArrangeScreen : public View, public ClipsHost {
   MixerPanel* fMixer = nullptr;
   Button* fMixerBtn = nullptr;
   View* fTabStrip = nullptr;
+  std::map<std::string, std::string> fHolders;  // track -> who has it, when that is somebody else
   Label* fName = nullptr;
   HintLine* fStatus = nullptr;  // the engine's state, or what is under the pointer (task EASE)
   // task WLP: the frame bars (frame_bars.cpp)

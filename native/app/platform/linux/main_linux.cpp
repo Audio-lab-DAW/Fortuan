@@ -397,8 +397,9 @@ class LinuxWindow : public fn::Host {
   bool openUrl(const std::string& url) override { return url.rfind("https://", 0) == 0 && SDL_OpenURL(url.c_str()); }
 
   // the desktop's own dialogs (its portal, or zenity); the answer may come on another thread
-  struct Asked { std::function<void(std::vector<std::string>)> done; LinuxWindow* w; };
-  static void answered(void* u, const char* const* files, int) {
+  struct Asked { std::function<void(std::vector<std::string>)> done; LinuxWindow* w; std::shared_ptr<int> kind = nullptr; };
+  static void answered(void* u, const char* const* files, int filter) {
+    if (auto k = ((Asked*)u)->kind) *k = filter;  // -1: the desktop's dialog does not say
     std::vector<std::string> out;
     const bool failed = !files;
     const std::string why = failed ? SDL_GetError() : "";
@@ -455,6 +456,22 @@ class LinuxWindow : public fn::Host {
     if (at.find('/') == std::string::npos)
       if (const char* d = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) at = d + at;
     SDL_ShowSaveFileDialog(answered, new Asked{first(std::move(done)), this}, win, nullptr, 0, at.c_str());
+  }
+  void saveFileDialog(const std::string& suggested, const std::vector<SaveKind>& kinds, std::function<void(std::string, int)> done) override {
+    if (own) return Host::saveFileDialog(suggested, kinds, std::move(done));
+    std::string at = suggested;
+    if (at.find('/') == std::string::npos)
+      if (const char* d = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) at = d + at;
+    struct Kept { std::vector<SaveKind> kinds; std::vector<SDL_DialogFileFilter> list; };  // the dialog reads it while it is open
+    auto k = std::make_shared<Kept>();
+    k->kinds = kinds;
+    for (auto& x : k->kinds) k->list.push_back({x.name.c_str(), x.ext.c_str()});
+    auto kind = std::make_shared<int>(-1);
+    SDL_ShowSaveFileDialog(answered, new Asked{first([k, kind, done = std::move(done)](std::string p) {
+      int i = std::max(0, *kind);
+      for (size_t n = 0; n < k->kinds.size(); ++n) if (fs::path(p).extension() == "." + k->kinds[n].ext) i = (int)n;  // the typed ending counts
+      done(std::move(p), i);
+    }), this, kind}, win, k->list.data(), (int)k->list.size(), at.c_str());
   }
 
   void toggleFullScreen() override {

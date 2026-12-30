@@ -2467,6 +2467,7 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
   const song::Track& t = fSong->tracks[ti];
   const bool bus = t.group || t.bus, ret = t.kind == "return";
   s.name = shownName(t.id, t.name);
+  if (const std::string& who = holderOf(t.id); !who.empty()) s.name += "  ·  " + who;
   s.color = window() ? window()->theme().clipCol(t.color) : t.color;
   s.mute = t.mute;
   s.group = flatLook() ? t.group : bus;  // a group has its count and fold arrow where a track has its number
@@ -2913,13 +2914,23 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
     nx += 15;
   }
   if (const auto g = fS->trackSign(t.id); g.on && !signInPicture(i)) nx += signBefore(c, nx, nameRect(i), g, th.onTrack ? th.ink : 0);
-  c->clipRect(SkRect::MakeLTRB(nx - 2, y, mb.left() - 3, y + h));
+  float right = mb.left();
+  if (const std::string& who = fS->holderOf(t.id); !who.empty()) {  // somebody else has this track (File > Work together): their name, still
+    const float room = std::min(64.f, (right - nx) * 0.45f);
+    const std::string n = cutTo(x, who, room - 8, 10);
+    const float cw = textW(x, n, 10) + 8;
+    const SkRect chip = SkRect::MakeXYWH(right - 5 - cw, nb - 11.5f, cw, 15);
+    c->drawRRect(SkRRect::MakeRectXY(chip, markCorner(3), markCorner(3)), fillP(th.strip));
+    textAt(c, x, n, chip.left() + 4, chip.centerY() + 3.5f, 10, th.ink);
+    right = chip.left();
+  }
+  c->clipRect(SkRect::MakeLTRB(nx - 2, y, right - 3, y + h));
   std::string nm = fS->shownName(t.id, t.name);
-  if (textW(x, nm, ns) > mb.left() - 5 - nx) {  // cut with an ellipsis like the web (Kick & B...)
-    while (!nm.empty() && textW(x, nm + "...", ns) > mb.left() - 5 - nx) utf8::pop(nm);
+  if (textW(x, nm, ns) > right - 5 - nx) {  // cut with an ellipsis like the web (Kick & B...)
+    while (!nm.empty() && textW(x, nm + "...", ns) > right - 5 - nx) utf8::pop(nm);
     nm += "...";
   }
-  if (const float at = nx + textW(x, nm, ns) + 6, room = mb.left() - 6 - at; th.flat && room >= 20)  // what plays, where the name leaves room for it
+  if (const float at = nx + textW(x, nm, ns) + 6, room = right - 6 - at; th.flat && room >= 20)  // what plays, where the name leaves room for it
     if (std::string in = fS->instrumentOf(i); !in.empty() && in != nm && (room >= 44 || textW(x, in, 10) <= room)) textAt(c, x, cutTo(x, std::move(in), room, 10), at, nb - 0.3f, 10, th.mut);
   if (th.flat) textMid(c, x, nm, nx, nb, ns, t.mute ? th.lab : th.ink);
   else textAt(c, x, nm, nx, y + 19, 13, t.mute ? th.dis : pageC(0xfff1f2f5), false, true);

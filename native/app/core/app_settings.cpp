@@ -672,7 +672,7 @@ void AppCore::wireSettings() {
     if (song::Song* s = fArr->song(); s && all) { s->readStandby(); fArr->sendAgain(); }
   };
   apart();
-  fArr->onSettle = [this] { fFreeze->look(); fStandby->look(); if (fSinger) fSinger->look(); energyCopy(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
+  fArr->onSettle = [this] { fFreeze->look(); fStandby->look(); if (fSinger) fSinger->look(); energyCopy(); togetherSettled(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
   openAudioDevice(false);
   sendListen();
   applyRates();
@@ -825,6 +825,7 @@ void AppCore::wireSettings() {
   song::Song::afterSave = [this](const song::Song& s) {
     dropKept(s);  // the song's own file is newer now
     if (fCloud) fCloud->saved(s.path);
+    togetherSaved(s);
     if (fFrame->prefs.flag("project.pngNext"))
       for (auto& [n, png] : files::songPreviews(s, fHost.fontMgr()))
         if (n == "preview/wide.png") frame::writeFileAtomic(str(u8(s.path).replace_extension(".png")), png);

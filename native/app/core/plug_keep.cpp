@@ -176,6 +176,7 @@ void AppCore::wirePlugs(bool atStart) {
   // A song opened before the first look plays its ARA plug-ins as plain effects: it is not known yet that they are ARA
   fPlug->onList = [this](const plug::ScanList& was) {
     if (fStandby) fStandby->plugsChanged();
+    togetherPlugs();
     song::Song* s = fArr->song();
     if (!s || !fPlug->araClips()) return;
     auto ara = [](const plug::ScanList& l, const std::string& path, const std::string& uid) {
