@@ -52,7 +52,7 @@ static const FxDefault kFxDefaults[] = {
     {"pshift", "pitch", 0}, {"pshift", "fine", 0}, {"pshift", "formant", 0},
     {"reson", "depth", 50}, {"reson", "sel", 1}, {"reson", "sharp", 8}, {"reson", "lo", 80}, {"reson", "hi", 12000}, {"reson", "att", 10}, {"reson", "rel", 120}, {"reson", "max", 18},
     {"reverb", "decay", 2.2}, {"reverb", "predelay", 15}, {"reverb", "damp", 6000}, {"reverb", "lowcut", 120}, {"reverb", "mix", 25}, {"reverb", "duck", 0},
-    {"sat", "x1", 150}, {"sat", "x2", 2500}, {"sat", "d1", 20}, {"sat", "d2", 20}, {"sat", "d3", 20}, {"sat", "l1", 0}, {"sat", "l2", 0}, {"sat", "l3", 0}, {"sat", "bias", 0}, {"sat", "tone", 20000}, {"sat", "mix", 100}, {"sat", "out", 0},
+    {"sat", "x1", 150}, {"sat", "x2", 2500}, {"sat", "d1", 20}, {"sat", "d2", 20}, {"sat", "d3", 20}, {"sat", "l1", 0}, {"sat", "l2", 0}, {"sat", "l3", 0}, {"sat", "bias", 0}, {"sat", "tone", 20000}, {"sat", "fb", 0}, {"sat", "fbn", 45}, {"sat", "mix", 100}, {"sat", "out", 0},
     {"shaper", "depth", 100}, {"shaper", "rate", 1}, {"shaper", "phase", 0}, {"shaper", "fbase", 16000},
     {"side", "depth", 80}, {"side", "shape", 45}, {"side", "punch", 0}, {"side", "sustain", 0},
     {"spec", "top", -6}, {"spec", "floor", -96}, {"spec", "slope", 3}, {"spec", "smooth", 55}, {"spec", "decay", 0.35}, {"spec", "lo", 20}, {"spec", "hi", 20000},

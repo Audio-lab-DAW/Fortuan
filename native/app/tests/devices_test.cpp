@@ -3062,6 +3062,38 @@ int main(int argc, char** argv) {
           m.nest["npz"] = fm::makeArr({fm::objWith(m.nest["npz"].at(0), fm::key("hi"), fm::Value::num(60))});
           check(!pic->press(sm, m, z, {20, 100}, h), "Slices: zones over several keys keep the Sampler's own picture");
         }
+        {  // Saturate's four orders: what each picture lets you take hold of, and the feedback's dot over them
+          const DeviceDef& sat = *Catalog::get().fx("sat");
+          const InstPic* pic = fxPic("sat");
+          const SkSize z = SkSize::Make(pic->width, 202);
+          static const std::pair<const char*, size_t> kWays[] = {{"bands", 9}, {"row", 7}, {"side", 7}, {"ms", 5}};
+          auto page = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)z.width() * 4, 808, SkColorSpace::MakeSRGB()));
+          page->getCanvas()->scale(2, 2);
+          for (int k = 0; k < 4; ++k) {
+            DeviceState m = DeviceState::fresh(sat, "t");
+            m.s["route"] = kWays[k].first;
+            if (k) { m.v["fb"] = 25 * k; m.v["fbn"] = 36 + 12 * k; m.v["d1"] = 60; m.v["d3"] = 40; }
+            std::vector<PicHandle> hs;
+            pic->handles(sat, m, z, PicUi{}, hs);
+            check(hs.size() == kWays[k].second, std::string("Saturate, ") + kWays[k].first + ": " + std::to_string(hs.size()) + " things to take hold of");
+            for (auto& h : hs) {
+              DeviceState n = m;
+              h.set(n, {h.x + 12, h.y - 12}, {12, -12});
+              check(h.x > 0 && h.x < z.width() && h.y > 14 && h.y < z.height() && n.v != m.v, std::string("Saturate, ") + kWays[k].first + ": " + h.id + " moves");
+            }
+            PicArgs a{sat, m, sat.color, r.win.theme()};
+            a.text = &r.text;
+            page->getCanvas()->save();
+            page->getCanvas()->translate(k % 2 * z.width(), k / 2 * z.height());
+            page->getCanvas()->drawRect(SkRect::MakeSize(z), SkPaint(SkColor4f::FromColor(0xff07080c)));
+            pic->paint(page->getCanvas(), z, a, PicUi{});
+            page->getCanvas()->restore();
+          }
+          SkPixmap pm;
+          page->peekPixels(&pm);
+          SkFILEWStream f((out + "/saturate.png").c_str());
+          check(SkPngEncoder::Encode(&f, pm, {}), "Saturate: its picture");
+        }
         // the Drive's picture bends its wave through the curve the engine uses
         const DeviceDef& dr = *Catalog::get().fx("drive");
         DeviceState s = DeviceState::fresh(dr, "t");

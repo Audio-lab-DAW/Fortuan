@@ -23,6 +23,7 @@
 #include "dev_dly2.h"
 #include "dev_sat.h"
 #include "dev_amp.h"
+#include "dev_satroute.h"
 #include "dev_conv.h"   // task NB FX run 44
 #include "dev_stft.h"   // task NB FX run 45
 #include "dev_voice.h"  // task NB FX run 46
@@ -123,7 +124,7 @@ void registerCoreDevices() {
     deviceRegistry()["bdelay"] = mk<dly2::BounceDelay>();
     deviceRegistry()["vdelay"] = mk<dly2::VectorDelay>();
     // task NB FX run 43: Saturate (lane L SND-16a)
-    deviceRegistry()["sat"] = mk<sat::Saturate>();
+    deviceRegistry()["sat"] = mk<sat::Ways>();
     deviceRegistry()["conv"] = mk<cvr::ConvReverb>();   // task NB FX run 44: Convolution reverb with True stereo
     // task NB FX run 45: the spectral three on one STFT base (2048 frames late, as the page's fxLat already compensates)
     deviceRegistry()["reson"] = mk<stft::Reson>();
