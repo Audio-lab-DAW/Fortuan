@@ -584,37 +584,25 @@ SkRect ArrangeScreen::trackSpot(int ti) const {
 }
 void ArrangeScreen::deleteTracksAsk(std::vector<std::string> ids) {
   if (!fSong || !window()) return;
-  bool holds = false;
-  int first = -1;
-  for (const std::string& id : ids) {
-    const int i = fSong->trackIndex(id);
-    if (i < 0) continue;
-    if (first < 0 || i == selTrack) first = i;
-    const song::Track& t = fSong->tracks[i];
-    holds |= t.group || !t.clips.empty() || !t.fx.empty() || !t.lanes.empty();
-  }
-  if (first < 0) return;
+  // gone at once, with Undo in the note (Ilja's pick DL2, 30 Dec 2026); Archive is in the track's menu
   const bool one = ids.size() == 1;
-  auto gone = [this, ids, one](bool archive) {  // by id: the song may have changed while the question was open
-    if (!fSong) return;
-    const size_t steps = fSong->history().undoSteps().size();
-    int n = 0;
-    for (auto it = ids.rbegin(); it != ids.rend(); ++it) {
-      const int i = fSong->trackIndex(*it);
-      if (i < 0) continue;
-      if (archive ? fSong->archiveTrack(i) : !one && fSong->tracks[i].group ? fSong->ungroup(i) : fSong->deleteTrack(i)) ++n;
-    }
-    if (!n) return;
-    if (!one) { fSong->squashSince(steps, archive ? "Archive tracks" : "Delete tracks"); setTrackSel({}); }
-    edited();
-    if (window()) window()->notify(archive ? "Archived. Bring it back with the Archive button at the top." : one ? "Track deleted. Press \u2318Z to undo." : "The tracks are deleted. Press \u2318Z to undo.", 1);
-  };
-  if (!holds) { gone(false); return; }
-  const song::Track& t = fSong->tracks[first];
-  openAsk(*window(), trackSpot(first), !one ? "Delete " + std::to_string(ids.size()) + " tracks?" : t.group ? "Delete this group?" : "Delete this track?",
-          one ? "\u201c" + t.name + "\u201d has " + (t.group ? "tracks in it, and they go with it" : "clips, effects or automation on it") + ". Archive keeps it, silent, for later."
-              : "They have clips, effects or automation on them. Archive keeps them, silent, for later.",
-          {"Keep", "Archive", "Delete"}, [gone](int b) { if (b > 0) gone(b == 1); });
+  const size_t steps = fSong->history().undoSteps().size();
+  std::string name;
+  int n = 0;
+  for (auto it = ids.rbegin(); it != ids.rend(); ++it) {
+    const int i = fSong->trackIndex(*it);
+    if (i < 0) continue;
+    name = fSong->tracks[i].name;
+    if (!one && fSong->tracks[i].group ? fSong->ungroup(i) : fSong->deleteTrack(i)) ++n;
+  }
+  if (!n) return;
+  if (!one) { fSong->squashSince(steps, "Delete tracks"); setTrackSel({}); }
+  edited();
+  const size_t after = fSong->history().undoSteps().size();
+  window()->notify("track gone", one ? name + " deleted" : std::to_string(n) + " tracks deleted", 1, {{"Undo", [this, after] {
+    if (fSong && fSong->history().undoSteps().size() == after) undo();  // something else was done since: that is not taken back
+    else if (window()) window()->notify("Other changes came after it. Press \u2318Z step by step", 0);
+  }}}, 8);
 }
 void ArrangeScreen::duplicateSelection() {
   if (rangeDuplicate()) return;
@@ -1352,7 +1340,9 @@ ArrHit ArrTimeline::hitAt(SkPoint p) const {
   for (int j = (int)S->tracks[ti].clips.size() - 1; j >= 0; --j) {
     const SkRect r = clipRect(ti, j);
     if (p.y() < r.top() || p.y() >= r.bottom()) continue;
-    const float d = std::max({r.left() - p.x(), p.x() - r.right(), 0.f});
+    // from where the clip is in the song: drawn it stands on whole pixels, up to a point further in
+    const song::Clip& k = S->tracks[ti].clips[j];
+    const float d = std::max({std::min(r.left(), xOf(k.start) + 0.5f) - p.x(), p.x() - std::max(r.right(), xOf(k.start + k.len) - 0.5f), 0.f});
     if (p.x() >= r.left() && p.x() < r.right()) { at = j; break; }
     if (d < off || (d == off && at < 0)) { off = d; at = j; }
   }
@@ -1480,16 +1470,6 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
   if (!S) return e.kind == PointerEvent::Down;
   if (e.kind == PointerEvent::Down || e.kind == PointerEvent::Up) { fHeld = e.kind == PointerEvent::Down; waveTargets(); }
   const bool free = e.mods & kAlt;  // no snap while it is held
-  // the empty song's three big buttons (roast r1-empty)
-  if (e.kind == PointerEvent::Move && fG == G::None) {
-    if (const int hot = emptyAt(p); hot != emptyHot) { emptyHot = hot; invalidate(); }
-  } else if (e.kind == PointerEvent::Down && e.button == 0) {
-    if (const int hit = emptyAt(p); hit >= 0 && fS->runCmd) {
-      static const char* cmd[3] = {"transport.record", "arr.placeAudio", "track.newInstrument"};
-      fS->runCmd(cmd[hit]);
-      return true;
-    }
-  }
   if (!fMark.empty()) {  // the press was on a clip's two arrows: it turns around when they are let go there
     if (e.kind != PointerEvent::Up) return true;
     const std::string id = std::exchange(fMark, {});

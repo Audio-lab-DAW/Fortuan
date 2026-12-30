@@ -2540,54 +2540,26 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
   }
   // an empty song: what to do first (task EASE), under the last track, else in the middle of the rows
   emptyHint.clear();
-  for (SkRect& r : emptyBtn) r.setEmpty();
+  emptyPlus = SkRect::MakeEmpty();
   if (!S->liveOn && !fS->recording() && !fS->recordingAudio && std::none_of(S->tracks.begin(), S->tracks.end(), [](const song::Track& t) { return !t.clips.empty(); })) {
     const SkRect room = SkRect::MakeLTRB(std::max(0.f, xOf(0)), 0, bounds().width(), std::min(bounds().height(), fS->masterTop() - v.y0));
     const float end = fS->fRowY[S->tracks.size()] - v.y0;
-    const std::string say = S->tracks.empty() ? "Right-click here to add a track" : "Double-click an instrument track for a clip, or drop a sound on a track";
-    const bool under = emptyLine(c, x, say, room, end + 40);
-    if (under || emptyLine(c, x, say, room, room.centerY())) emptyHint = say;
-    // the three buttons stand below that line, where the room has place for them
-    constexpr float kW = 148, kH = 92, kGap = 14;
-    const float below = under ? end + 52 : room.centerY() + 22;
-    const bool low = below + kH > room.bottom() - 10;  // little room: the picture stands beside the word
-    const float high = low ? 40 : kH, top = low ? below : std::max(below, room.centerY() - kH / 2);
-    if (S->tracks.size() <= 4 && fS->runCmd && room.width() >= 3 * kW + 2 * kGap + 24 && top + high <= room.bottom() - 6) {
-      static const char* name[3] = {"Record", "Drop a Sound", "Pick an Instrument"};
-      const SkColor ink = th.lk ? th.lkRulerTxt : th.ink;
-      float bx = std::round(room.centerX() - (3 * kW + 2 * kGap) / 2);
-      for (int i = 0; i < 3; ++i, bx += kW + kGap) {
-        const SkRect r = emptyBtn[i] = SkRect::MakeXYWH(bx, std::round(top), kW, high);
-        SkPaint face = fillP(withAlpha(ink, i == emptyHot ? 0.16f : 0.08f));
-        face.setAntiAlias(true);
-        c->drawRRect(SkRRect::MakeRectXY(r, 10, 10), face);
-        const float cx = low ? r.left() + 22 : r.centerX(), cy = low ? r.centerY() : r.top() + 36;
-        c->save();
-        if (low) { c->translate(cx, cy); c->scale(0.55f, 0.55f); c->translate(-cx, -cy); }
-        SkPaint line = lineP(ink, 2.5f);
-        line.setAntiAlias(true);
-        if (i == 0) {  // the red record dot in its ring
-          SkPaint dot = fillP(th.rec);
-          dot.setAntiAlias(true);
-          c->drawCircle(cx, cy, 11, dot);
-          c->drawCircle(cx, cy, 18, line);
-        } else if (i == 1) {  // an arrow that drops a wave onto a line
-          c->drawLine(cx, cy - 19, cx, cy - 4, line);
-          c->drawLine(cx - 7, cy - 11, cx, cy - 4, line);
-          c->drawLine(cx + 7, cy - 11, cx, cy - 4, line);
-          const float h[9] = {3, 7, 4, 10, 6, 9, 3, 6, 2};
-          for (int k = 0; k < 9; ++k) c->drawLine(cx - 20 + k * 5, cy + 10 - h[k] * 0.8f, cx - 20 + k * 5, cy + 10 + h[k] * 0.8f, line);
-        } else {  // a few piano keys
-          c->drawRect(SkRect::MakeXYWH(cx - 22, cy - 15, 44, 30), line);
-          for (int k = 1; k < 4; ++k) {
-            c->drawLine(cx - 22 + k * 11, cy - 15, cx - 22 + k * 11, cy + 15, line);
-            c->drawRect(SkRect::MakeXYWH(cx - 25 + k * 11, cy - 15, 6, 17), fillP(ink));
-          }
-        }
-        c->restore();
-        textAt(c, x, name[i], low ? r.left() + 38 : std::round(cx - textW(x, name[i], 12) / 2), low ? r.centerY() + 4 : r.bottom() - 14, 12, ink);
-      }
+    // one big plus (Ilja's pick EM1, 30 Dec 2026), under the Master, where it lies on no track; else one line
+    const float under = std::max(0.f, std::max(fS->contentHeight(), fS->masterTop() + fS->fV.masterH) - v.y0), free = bounds().height() - under;
+    if (room.width() >= 240 && free >= 170) {
+      const float cy = under + std::min(free / 2, 180.f);
+      emptyPlus = SkRect::MakeXYWH(std::round(room.centerX() - 100), std::round(cy - 75), 200, 150);
+      c->drawRRect(SkRRect::MakeRectXY(emptyPlus, 3, 3), fillP(th.panel));
+      c->drawRRect(SkRRect::MakeRectXY(emptyPlus.makeInset(0.5f, 0.5f), 3, 3), lineP(th.line));
+      const float px = emptyPlus.centerX(), py = emptyPlus.top() + 58;
+      c->drawRect(SkRect::MakeLTRB(px - 26, py - 2, px + 26, py + 2), fillP(th.ink));
+      c->drawRect(SkRect::MakeLTRB(px - 2, py - 26, px + 2, py + 26), fillP(th.ink));
+      emptyHint = S->tracks.empty() ? "Add a track" : "Drop a sound here";
+      textAt(c, x, emptyHint, std::round(px - textW(x, emptyHint, 15) / 2), emptyPlus.top() + 122, 15, th.ink);
     }
+    const std::string say = S->tracks.empty() ? "Right-click here to add a track" : "Double-click an instrument track for a clip, or drop a sound on a track";
+    if (!emptyPlus.isEmpty()) {}
+    else if (emptyLine(c, x, say, room, end + 40) || emptyLine(c, x, say, room, room.centerY())) emptyHint = say;
   }
   // the Automation editor on a lane: what is above and under it a little darker, in the same way
   if (const SkRect slot = fS->autoSlot(); !slot.isEmpty()) {

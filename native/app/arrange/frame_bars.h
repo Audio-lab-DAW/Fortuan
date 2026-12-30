@@ -132,6 +132,7 @@ class HintLine : public View {
  private:
   std::string fStatus, fHint;
   uint32_t fMods = 0;
+  bool fHear = false;  // the hint says what a turned dial does to the sound: a small grey bulb before it
 };
 
 // the page's .lcd: a dark sunk-in read-out

@@ -397,7 +397,11 @@ class MixerStrip : public View {
   SkRect fThrowR{0, 0, 0, 0};
   SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fLoud, fPic, fPeak, fNum, fTruePk, fTarget, fStereo;
   float fTpMax = 0;
-  double fFlashT = 0;       // since when it flashes red (it clipped), 0 = not
+  double fFlashT = 0;       // when it was last too loud, 0 = not: the red triangle stands (it clipped)
+  double fFlashFrom = 0, fClipT = 0;  // since when it stands; when it last went over 0 dB
+  bool fSign = false;       // the triangle shows now (the Master's blinks while it is cut off)
+  SkRect signRect() const;
+  void paintClip(SkCanvas* c);
   float fPanPk = 0;         // the pan box's stereoscope: the recent peak it is scaled to
   float fBal = -9;          // where the sound really sits, -1..1 (-9 = silence)
   int panKind() const;

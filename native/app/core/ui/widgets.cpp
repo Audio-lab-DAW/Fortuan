@@ -365,6 +365,15 @@ void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot) {
   c->drawPath(pb.detach(), tick);
 }
 
+void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot) {
+  const float rad = std::min(t.radius, 2.f);
+  const SkColor lit = hot ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(on ? lit : fieldBg(t)));
+  if (!on) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(mix(t.lab, t.line, hot ? 0.85f : 0.6f), 1));
+  const float s = r.height() - 4, x = on ? r.right() - 2 - s : r.left() + 2;
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x, r.top() + 2, s, s), 1, 1), fill(on ? t.onAccent : hot ? t.ink : t.lab));
+}
+
 bool Toggle::pointer(const PointerEvent& e, SkPoint p) {
   if (e.button != 0) return false;
   if (e.kind == PointerEvent::Down) return true;
@@ -739,7 +748,8 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   };
   const float av = 135 + 270 * V, from = bipolar ? 270.f : rev ? 405.f : 135.f;
   // while the change stands inside the cap, the pointer is short and at the rim
-  const bool chg = fTurn > 0 && turnNumber && !fTurned.empty() && (f == Cap || f == Lead || f == Moved || f == Needle);
+  // (a picture in the cap changes by itself: no number over it)
+  const bool chg = fTurn > 0 && turnNumber && !pictured() && !fTurned.empty() && (f == Cap || f == Lead || f == Moved || f == Needle);
   const float pull = chg ? fTurn : 0;
   float capR = 0;  // the cap the change is written in (0 = none)
 
@@ -757,7 +767,10 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       arc(12.9f, 135, 405, roundCap(track, hairW));
       arc(12.9f, from, av, roundCap(acc, hairW));
       cap(capR = 10.6f);
-      ray(av, 5.8f + 1.6f * pull, 9.3f, roundCap(ink, ptrW));
+      if (pictured()) {
+        drawCapPic(c, capPic, {cx, cy}, 10.6f * k, shown(), acc, withAlpha(ink, 0.32f));
+        c->drawCircle(P(av, 9.1f), 1.05f * k, fill(ink));
+      } else ray(av, 5.8f + 1.6f * pull, 9.3f, roundCap(ink, ptrW));
       break;
     case Scale: {  // cap and scale: one mark for each position, the pointer on the chosen one
       const int n = std::max(1, steps - 1), at = std::clamp((int)std::lround(V * n), 0, n);
@@ -977,6 +990,8 @@ bool Dial::scroll(const ScrollEvent& e, SkPoint) {  // rolling up turns it up, a
 namespace {
 constexpr float kBarH = 16;     // every bar and every block
 constexpr float kNameGap = 8;   // between the name in front and the bar
+constexpr float kTrackH = 4, kHandleW = 9, kHandleH = 14;  // the thin track and what one takes hold of
+constexpr float kTrackNumber = 44, kTrackLeast = 30;       // the room of the number behind the track; a shorter track stays a bar
 float barR(const Theme& t) { return std::clamp(t.radius - 1, 1.f, 3.f); }
 
 // what a device's parameter shows on its slider, as on its dial: the red dot of its lane (hollow while the lane is off),
@@ -1051,13 +1066,18 @@ float Slider::nameCol() const { return fLook < Named || fName.empty() ? 0 : std:
 
 int Slider::blocks() const { return std::max(2, !options.empty() ? (int)options.size() : steps); }
 
+bool Slider::track() const {
+  if (fLook == Plain) return true;
+  return fLook == Named && bounds().width() - nameCol() - kTrackNumber >= kTrackLeast;
+}
+
 SkRect Slider::bar() const {
   const SkRect r = bounds();
   const float y = std::round((r.height() - kBarH) / 2);
   if (fLook == Plain) return SkRect::MakeLTRB(5, y, r.width() - 5, y + kBarH);  // its travel is where it always was: 7 points inside each end
   if (fLook == Text) return SkRect::MakeLTRB(0, y, r.width(), y + kBarH);
   if (fLook == Flat) return SkRect::MakeWH(r.width(), r.height());
-  const float l = std::min(nameCol(), r.width() - 24), e = r.width() - (fLook == Blocks && options.empty() ? numberRoom : 0);
+  const float l = std::min(nameCol(), r.width() - 24), e = r.width() - (fLook == Blocks && options.empty() ? numberRoom : track() ? kTrackNumber : 0);
   return SkRect::MakeLTRB(l, y, std::max(l + 8, e), y + kBarH);
 }
 
@@ -1192,7 +1212,38 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
     return;
   }
 
-  // the bar that fills (Plain, Named, and Text and Flat with the name inside)
+  if (track()) {
+    const float xv = l + (e - l) * V, y = b.centerY() - kTrackH / 2, h = std::clamp(xv, b.left() + kHandleW / 2, b.right() - kHandleW / 2);
+    const SkRect line = SkRect::MakeLTRB(b.left(), y, b.right(), y + kTrackH);
+    c->drawRRect(SkRRect::MakeRectXY(line, 1, 1), fill(quiet ? quietFace(t, hot) : well));
+    const float a = bipolar ? std::min(h, mid) : fromEnd ? h : b.left(), z = bipolar ? std::max(h, mid) : fromEnd ? b.right() : h;
+    if (z - a > 0.5f) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(a, y, z, y + kTrackH), 1, 1), fill(mix(kc, well, hot ? 0.9f : 0.78f)));
+    if (bipolar) c->drawRect(SkRect::MakeLTRB(mid - 0.5f, y - 3, mid + 0.5f, y + kTrackH + 3), fill(line2(t)));
+    if (steps > 2 && steps <= 24)  // it clicks: a faint mark at each state
+      for (int k = 0; k < steps; ++k) {
+        const float xs = l + (e - l) * k / (steps - 1);
+        c->drawRect(SkRect::MakeLTRB(xs - 0.5f, y + kTrackH + 1, xs + 0.5f, y + kTrackH + 4), fill(line2(t)));
+      }
+    if (catchesLight && !quiet) Lit(this, c, x).screen(line, 1);
+    const SkRect grip = SkRect::MakeXYWH(h - kHandleW / 2, b.centerY() - kHandleH / 2, kHandleW, kHandleH);
+    c->drawRRect(SkRRect::MakeRectXY(grip.makeOutset(1, 1), 3, 3), fill(withAlpha(SK_ColorBLACK, t.light ? 0.22f : 0.55f)));  // it stands clear of the track
+    c->drawRRect(SkRRect::MakeRectXY(grip, 2, 2), fill(fDragging || hot ? ink : mix(ink, t.lab, 0.6f)));
+    fNumL = fNumR = 0;
+    if (fLook == Named) {
+      const float w = fit(vf, read, kTrackNumber - 6);
+      utf8::draw(c, read, r.right() - w, base, vf, fill(num));
+      fNumL = r.right() - w, fNumR = r.right();
+    } else if (number && fDragging) {  // nothing beside it tells the number: it stands at the end the hand is not at
+      const float w = fit(vf, read, b.width() - 8), nl = V > 0.5f ? b.left() : b.right() - w - 8;
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(nl, b.top(), w + 8, b.height()), rad, rad), fill(well));
+      utf8::draw(c, read, nl + 4, base, vf, fill(num));
+      fNumL = nl + 4, fNumR = nl + 4 + w;
+    }
+    sliderMarks(c, t, fMarks, b, l, e, V, kc);
+    return;
+  }
+
+  // the bar that fills (Named in a narrow place, and Text and Flat with the name inside)
   const SkRRect rr = SkRRect::MakeRectXY(b, rad, rad);
   c->drawRRect(rr, fill(quiet ? quietFace(t, hot) : well));
   const float xv = V <= 0 ? b.left() : V >= 1 ? b.right() : l + (e - l) * V;  // empty at nothing, full at all

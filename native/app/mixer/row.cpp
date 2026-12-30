@@ -26,7 +26,6 @@ namespace {
 constexpr float kH = MixerPanel::kRowH, kPart = 18, kTop = (kH - 1 - kPart) / 2;  // a part's height, over the row's line
 constexpr float kBand = 8;  // the level
 constexpr SkColor kArmed = 0xffef4b4b, kArmDot = 0xffc2484c;  // colour: record is red in every theme
-constexpr SkColor kClipped = 0xffff3b3b;                       // colour: and so is a sound that clipped
 
 // a device's whole name: there is room for it here
 std::string fullName(const std::string& type, bool inst) {
@@ -214,7 +213,7 @@ void MixerStrip::paintRowOver(SkCanvas* c, const Ctx& x) {
   const SkColor ink = fDrag == Fader || th.light || (selected() && !master()) ? th.accent : pageC(0xfff2f3f7);
   c->drawRect(SkRect::MakeLTRB(cap.centerX() - 1.5f, cap.top(), cap.centerX() + 1.5f, cap.bottom()), fillP(ink));
   if (!fPan.isEmpty()) paintPan(c, x);
-  if (fFlashT > 0) c->drawRect(edgeBox(), strokeP(calmFlash ? withAlpha(kClipped, 0.5f) : kClipped, 2));  // it clipped
+  paintClip(c);
 }
 
 // the names over the columns
