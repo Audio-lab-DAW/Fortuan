@@ -5,6 +5,8 @@
 // Then the whole app with a song open: every command's window or view, every menu with its submenus, every Settings tab, every
 // button that opens something, and every device with all its tabs, at three window sizes and eight interface sizes. A text
 // probe (text_probe.h) sees each text drawn, also those painted by hand, and fails on text that is cut, breaks or overlaps.
+//   --look 1: instead of the text checks one whole picture of each of those views at a retina screen's real pixels, and the
+// checks of look_probe.h (controls out of reach, soft edges) into findings.txt. The bug watch compares both (docs/bugs/README.md).
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -30,6 +32,7 @@
 #include "devices/catalog.h"
 #include "devices/panel.h"
 #include "platform/fontmgr.h"
+#include "look_probe.h"
 #include "text_probe.h"
 
 namespace fs = std::filesystem;
@@ -207,6 +210,8 @@ struct AppRig {
   double now = 0;
   Sweep& S;
   std::string song, only, pngs;
+  bool look = false;
+  std::map<std::string, int> found;  // look: a finding and how often
   AppRig(Sweep& s, const std::string& dir, const std::string& songPath) : S(s), song(songPath) {
     fs::create_directories(dir);
     host.dir = dir;
@@ -216,6 +221,7 @@ struct AppRig {
     app.reset();
     fs::remove_all(host.dir);
     fs::create_directories(host.dir);
+    if (look) now = 0;  // a new command in the list must not move the clock of the pictures after it
     app = std::make_unique<AppCore>(host, 0, false);
     at({1440, 900, 1});
     if (!app->openSong(song)) check(false, "the song opens");
@@ -229,11 +235,43 @@ struct AppRig {
     S.probe.end(w());
   }
   void settle() { for (int i = 0; i < 4; ++i) at({1440, 900, 1}); }
+  static std::string fileOf(std::string f) {
+    for (char& c : f) if (!std::isalnum((unsigned char)c) && c != '.' && c != '-') c = '_';
+    return f;
+  }
+  void shoot(const std::string& name, int W, int H, float k) {
+    auto big = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)std::lround(W * k), (int)std::lround(H * k), SkColorSpace::MakeSRGB()));
+    app->draw(big->getCanvas(), big->width(), big->height(), k, now += 0.02, true);
+    SkPixmap pm;
+    big->peekPixels(&pm);
+    SkFILEWStream o((pngs + "/" + fileOf(name) + ".png").c_str());
+    SkPngEncoder::Encode(&o, pm, {});
+  }
+  // screens as they are sold, and sizes people set (the pixel-exact scaling steps in eighths among them)
+  void lookAt(const std::string& name) {
+    shoot(name, 1440, 900, 2);
+    for (auto z : {Sweep::Size{1440, 900, 1}, Sweep::Size{1024, 680, 1}, Sweep::Size{1440, 900, 1.5f}}) {
+      at(z);
+      at(z);
+      for (auto& f : unreachable(w())) ++found[f.kind + "\t" + f.text + "\t" + f.where];
+    }
+    settle();
+    for (float k : {1.f, 1.375f, 1.85f, 2.f, 2.125f}) {
+      SoftProbe p;
+      p.begin(w());
+      app->draw(surf->getCanvas(), (int)std::lround(1440 * k), (int)std::lround(900 * k), k, now += 0.02, true);
+      SoftProbe::end(w());
+      char b[24];
+      std::snprintf(b, sizeof b, "soft at %g", k);
+      for (auto& [who, n] : p.soft) { int& m = found[std::string(b) + "\t\t" + who]; m = std::max(m, n); }
+    }
+  }
   bool sweep(const std::string& name) {  // false: this state was looked at before
     settle();
     if (!only.empty() && name.find(only) == std::string::npos) return false;
     if (!S.seen.insert(S.hash()).second) return false;
     ++S.states;
+    if (look) { lookAt(name); settle(); return true; }
     for (auto& z : Sweep::sizes()) {
       at(z);
       at(z);
@@ -283,13 +321,14 @@ struct AppRig {
 
 int main(int argc, char** argv) {
   std::string out = "layout-out", song = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab", part, only;
-  bool png = false;
+  bool png = false, look = false;
   for (int i = 1; i + 1 < argc; i += 2) {
     std::string a = argv[i];
     if (a == "--out") out = argv[i + 1];
     else if (a == "--song") song = argv[i + 1];
     else if (a == "--part") part = argv[i + 1];
     else if (a == "--only") only = argv[i + 1];
+    else if (a == "--look") look = std::string(argv[i + 1]) != "0";
     else if (a == "--png") png = std::string(argv[i + 1]) != "0";
   }
   std::setvbuf(stdout, nullptr, _IONBF, 0);  // (Windows ends the program for a line buffer of size 0)
@@ -297,7 +336,7 @@ int main(int argc, char** argv) {
   out = fs::absolute(out).string();
   auto T0 = std::chrono::steady_clock::now();
   auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - T0).count(); };
-  if (part.empty() || part == "controls") controls(out);
+  if (!look && (part.empty() || part == "controls")) controls(out);
   Sweep S;
   {
     TestHost h;
@@ -308,7 +347,8 @@ int main(int argc, char** argv) {
   if (part.empty() || part == "app") {
     AppRig A(S, out + "/state", song);
     A.only = only;
-    if (png) A.pngs = out;
+    if (png || look) A.pngs = out;
+    A.look = look;
     A.sweep("arrangement");
     {  // the Automation editor, opened from a lane, with everything it can show
       ui::ArrangeScreen* R = A.app->arrangement();
@@ -356,11 +396,18 @@ int main(int argc, char** argv) {
       A.app->frame().cmds.run(id);
       if (A.sweep(id)) A.submenus(id);
       A.closeAll();
-      if (state() != base) { A.fresh(); ++renewed; }  // it changed the song or the view: the next command starts clean
+      if (look || state() != base) { A.fresh(); ++renewed; }  // it changed the song or the view: the next command starts clean
       if (secs() - t > 4) std::printf("     (%s took %.1f s)\n", id.c_str(), secs() - t);
     }
+    if (look)
+      if (FILE* f = std::fopen((out + "/findings.txt").c_str(), "wb")) {
+        for (auto& [k, n] : A.found) std::fprintf(f, "%s\t%d\n", k.c_str(), n);
+        std::fclose(f);
+      }
   }
   if (part.empty() || part == "devices") {
+    std::error_code ec;
+    if (look) fs::create_directories(out + "/devices", ec);
     const dev::Catalog& cat = dev::Catalog::get();
     TestHost h;
     TextKit text(h.fm);
@@ -378,6 +425,16 @@ int main(int argc, char** argv) {
         ++S.states;
         for (int t = 0; t < p->tabCount(); ++t) {
           p->selectTab(t);
+          if (look) {
+            for (int i = 0; i < 2; ++i) w.draw(surf->getCanvas(), 3600, 480, 2, now += 0.02);
+            auto big = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(3600, 480, SkColorSpace::MakeSRGB()));
+            w.draw(big->getCanvas(), 3600, 480, 2, now += 0.02, true);
+            SkPixmap pm;
+            big->peekPixels(&pm);
+            SkFILEWStream o((out + "/devices/" + AppRig::fileOf(d.type + "-" + std::to_string(t + 1)) + ".png").c_str());
+            SkPngEncoder::Encode(&o, pm, {});
+            continue;
+          }
           for (float z : {1.f, 0.5f, 0.75f, 0.9f, 1.1f, 1.25f, 1.5f, 2.f}) {
             w.setZoom(z);
             const Sweep::Size sz{(int)(1800 * z), (int)(240 * z), z};
@@ -391,6 +448,7 @@ int main(int argc, char** argv) {
         }
       }
   }
+  if (look) { std::printf("%d views and devices, %.0f s\n", S.states, secs()); return gFails ? 1 : 0; }
   std::map<std::string, std::vector<const Sweep::Hit*>> by;
   for (auto& [k, h] : S.hits) by[h.f.kind].push_back(&h);
   for (const char* kind : {"breaks", "cut", "overlap", "short"}) {
