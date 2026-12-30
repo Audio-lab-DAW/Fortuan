@@ -256,6 +256,16 @@ void View::placeNow(SkRect r) {
   fLastWin = w;
   laidOut();
 }
+void View::setShift(float dx) {
+  if (dx == fShift) return;
+  fFrame.offset(dx - fShift, 0);
+  fShift = dx;
+  if (!fWin || fHidden || fLastWin.isEmpty()) return;
+  const SkRect w = winArea();
+  fWin->invalidateFrom(this, fLastWin.makeOutset(outset, outset));
+  fWin->invalidateFrom(this, w.makeOutset(outset, outset));
+  fLastWin = w;
+}
 void View::animate() { if (fWin) fWin->animate(this); }
 void View::wakeAt(double t) { if (fWin) fWin->wakeAt(this, t); }
 void View::useOverlay() { if (fWin) fWin->useOverlay(this); }
@@ -602,6 +612,7 @@ void Window::collectMoved(View* v, float ox, float oy, float scale, double ax, d
   ax += YGNodeLayoutGetLeft(v->fNode);  // exact, from the top of this layout
   ay += YGNodeLayoutGetTop(v->fNode);
   if (v->fScale != 1) f = SkRect::MakeXYWH(f.x(), f.y(), f.width() * v->fScale, f.height() * v->fScale);
+  if (v->fShift != 0) f.offset(v->fShift, 0);
   v->fFrame = f;
   const SkPoint at{ox + f.x() * scale, oy + f.y() * scale};
   const SkRect w = v->widened(SkRect::MakeXYWH(at.x(), at.y(), f.width() * scale, f.height() * scale), v->fScale * scale);
@@ -869,7 +880,9 @@ void Window::paintTree(View* v, SkCanvas* c, const Ctx& x, const SkRect& clip) {
     c->translate(v->scrollOff.x(), v->scrollOff.y());
     cl.offset(-v->scrollOff.x(), -v->scrollOff.y());
     if (!cl.isEmpty())
-      for (auto& k : v->fKids) if (k.get() != ear) paintTree(k.get(), c, x, cl);
+      for (auto& k : v->fKids) if (k.get() != ear && !k->lifted) paintTree(k.get(), c, x, cl);
+    if (!cl.isEmpty())
+      for (auto& k : v->fKids) if (k.get() != ear && k->lifted) paintTree(k.get(), c, x, cl);
     c->restore();
     if (ear) {
       c->save();

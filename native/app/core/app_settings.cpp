@@ -180,6 +180,7 @@ void AppCore::applyRates() {
   ui::HistoryView::fps = least(back ? 8 : light ? 20 : 60);
   fFrameLimit = std::atof(p.text("performance.frameLimit").c_str());  // "display" = 0
   if (light && (fFrameLimit <= 0 || fFrameLimit > 60)) fFrameLimit = 60;
+  fHost.freeFrames(p.text("performance.frameLimit") == "none" && !light && !back && fEnergy.frames() <= 0);
   ui::LightEngine::power = light ? 0.f : ui::LightEngine::kPower;
   ui::texturesOn = !light;
   ui::plainLook = fEnergy.plain();

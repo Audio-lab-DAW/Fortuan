@@ -398,6 +398,23 @@ void skylinePic(const P& p, SkColor low, SkColor warm, SkColor hot) {
   for (int i = 0; i < 2; ++i) p.box(12 + i * 3.2f, -3 + i, 2.4f, 11.f - i, p.dim(warm, 1), 0);
 }
 
+// the two frame rows say at a glance which part they limit: a screen = all of it, faders = the Mixer
+void screenRate(const P& p, const char* rate) {
+  p.frame(-18, -13, 36, 21, p.hi, 2.5f, 1.4f);
+  p.line(-7, 12, 7, 12, p.hi, 1.6f);
+  p.line(0, 8, 0, 12, p.hi, 1.6f);
+  p.text(rate, 0, 2.5f, 11, p.ok, true, 30);
+}
+void mixerRate(const P& p, const char* rate) {
+  static const float cap[3] = {3, -7, -2};
+  for (int i = 0; i < 3; ++i) {
+    const float x = -20 + i * 7.0f;
+    p.line(x, -11, x, 11, p.lo, 1.4f);
+    p.box(x - 2.5f, cap[i], 5, 4, p.hi, 1);
+  }
+  p.text(rate, 11, 4, 11, p.ok, true, 22);
+}
+
 const std::map<std::string, Entry>& table() {
   static const std::map<std::string, Entry> m = {
       // ------------------------------------------------------------------------------------------------ General
@@ -742,14 +759,17 @@ const std::map<std::string, Entry>& table() {
       {"energy.jobs", {"Jobs wait", [](const P& p) { p.box(-16, -5, 16, 10, p.face, 3); p.line(-10, -9, -10, -5, p.hi, 1.6f); p.line(-5, -9, -5, -5, p.hi, 1.6f); p.line(0, 0, 8, 0, p.acc, 1.6f); p.ring(13, 0, 4, p.acc, 1.5f); }}},
       {"energy.lowBattery", {"Under 20 %", [](const P& p) { p.poly({{-15, -7}, {12, -7}, {12, 7}, {-15, 7}, {-15, -7}}, p.hi, 1.5f); p.box(13.5f, -3, 2.5f, 6, p.hi, 1); p.box(-13, -5, 5, 10, p.org, 1); }}},
       {"energy.sign", {"Sign", [](const P& p) { p.poly({{-9, 8}, {-7, -3}, {2, -8}, {10, -9}, {8, 0}, {2, 7}, {-9, 8}}, p.ok, 1.6f); p.line(-12, 11, 3, -3, p.ok, 1.6f); }}},
-      {"performance.frameLimit=display", {"", [](const P& p) { p.num("Max", "as the screen"); }}},
-      {"performance.frameLimit=120", {"", [](const P& p) { p.num("120", "a second"); }}},
-      {"performance.frameLimit=60", {"", [](const P& p) { p.num("60", "a second"); }}},
-      {"performance.frameLimit=30", {"", [](const P& p) { p.num("30", "a second"); }}},
-      {"performance.mixerRate=display", {"", [](const P& p) { p.num("Max", "as the screen"); }}},
-      {"performance.mixerRate=120", {"", [](const P& p) { p.num("120", "a second"); }}},
-      {"performance.mixerRate=60", {"", [](const P& p) { p.num("60", "a second"); }}},
-      {"performance.mixerRate=30", {"", [](const P& p) { p.num("30", "a second"); }}},
+      {"performance.frameLimit=display", {"", [](const P& p) { screenRate(p, "Hz"); }}},
+      {"performance.frameLimit=none", {"", [](const P& p) { screenRate(p, "\xE2\x88\x9E"); }}},
+      {"performance.frameLimit=240", {"", [](const P& p) { screenRate(p, "240"); }}},
+      {"performance.frameLimit=120", {"", [](const P& p) { screenRate(p, "120"); }}},
+      {"performance.frameLimit=60", {"", [](const P& p) { screenRate(p, "60"); }}},
+      {"performance.frameLimit=30", {"", [](const P& p) { screenRate(p, "30"); }}},
+      {"performance.mixerRate=display", {"", [](const P& p) { mixerRate(p, "Hz"); }}},
+      {"performance.mixerRate=240", {"", [](const P& p) { mixerRate(p, "240"); }}},
+      {"performance.mixerRate=120", {"", [](const P& p) { mixerRate(p, "120"); }}},
+      {"performance.mixerRate=60", {"", [](const P& p) { mixerRate(p, "60"); }}},
+      {"performance.mixerRate=30", {"", [](const P& p) { mixerRate(p, "30"); }}},
       {"performance.hud", {"Frame rate", [](const P& p) { p.win(); p.box(2, -6, 16, 9, p.dsp, 2); p.text("60", 10, 1, 7.5f, p.ok, true); }}},
       {"performance.hudStyle=simple", {"Frame rate only", [](const P& p) { p.box(-12, -7, 24, 14, p.dsp, 3); p.text("60", 0, 4, 11, p.ok, true); }}},
       {"performance.hudStyle=full", {"Everything", [](const P& p) { p.box(-19, -11, 38, 22, p.dsp, 3); p.text("60", -10, -1, 9, p.ok, true); p.noise(-16, 16, 6, 2, 2, p.ok); p.line(2, -7, 15, -7, p.lo, 1.4f); p.line(2, -3, 11, -3, p.lo, 1.4f); }}},
