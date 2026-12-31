@@ -126,7 +126,7 @@ void addPicsCicadas(std::map<std::string, InstPic>& o) {
   p.paint = paint;
   p.handles = handles;
   p.move = move;
-  p.told = [](const std::vector<float>& r) { return r.size() > 1 && r[1] > 3e-4f; };  // it sings without notes too
+  p.alone = [](const std::vector<float>& r) { return r.size() > 1 && r[1] > 3e-4f; };  // it sings without notes too
   p.hear = true;
   p.hearPitch = 60;
 }

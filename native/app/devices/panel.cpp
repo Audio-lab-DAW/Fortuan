@@ -409,7 +409,10 @@ double PictureView::tail() const {
 }
 
 void PictureView::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
-  if (!moves() || !fMove.feed(in, level, stopped, report, now())) return;
+  if (!moves()) return;
+  static const std::vector<NoteIn> begin{{60, 1}};
+  const bool alone = in.empty() && !fMove.on && !stopped && report && fInst->alone && fInst->alone(*report);
+  if (!fMove.feed(alone ? begin : in, level, stopped, report, now())) return;
   fStill.stale = true;
   animate();
 }
