@@ -198,6 +198,11 @@ def main():
                        'at': time.strftime('%Y-%m-%dT%H:%M:%S%z')},
                       open(os.path.join(a.out, 'progress.json'), 'w'))
         progress(0)
+        if os.path.exists(res) and os.path.getsize(res):     # a run ended mid-line: start on a fresh one
+            with open(res, 'rb+') as fh:
+                fh.seek(-1, os.SEEK_END)
+                if fh.read(1) != b'\n':
+                    fh.write(b'\n')
         with ProcessPoolExecutor(a.jobs) as ex, open(res, 'a', encoding='utf-8') as fh:
             it = iter([(a.root, *f, a.ffmpeg) for f in todo])
             running, n = set(), 0
