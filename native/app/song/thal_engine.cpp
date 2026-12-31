@@ -25,6 +25,7 @@
 #include <thread>
 #include <unordered_map>
 
+#include "../../common/daw_bridge_dev.h"
 #include "clipfx/effects.h"
 #include "ctl/midi.h"
 #include "perform/deck.h"
@@ -378,6 +379,10 @@ class ThalEngine : public Engine {
     for (const auto& e : n) out.push_back({e.pitch, e.vel, e.seconds});
   }
   bool playing() const override { return thal::position().playing; }
+  DawNow dawNow() override { const al::daw::State s = al::daw::state(); return {s.there, s.playing, s.bpm}; }
+  void dawListen(void (*wake)(void*), void* user) override { al::daw::listen(wake, user); }
+  void dawHear(void (*heard)(void*, const uint8_t*, int), void* user) override { al::daw::midiHook(heard, user); }
+  void dawSend(const uint8_t* b, int n) override { al::daw::sendMidi(b, n); }
   double beat(double now) override {
     thal::Position p = thal::position();
     if (p.framesPerBeat <= 0) return 0;

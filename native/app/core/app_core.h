@@ -284,6 +284,8 @@ class AppCore {
   void setDesktops(std::unique_ptr<DeskSystem> s);
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
+  void openAudioDevice(bool say);  // the output of Settings > Sound, or the DAW Fortuan sits in
+
  private:
   decks::Actions::App actionApp();  // what a macro key or a slot of the Tool Picker works on
   void pickerMods(uint32_t mods);
@@ -300,7 +302,6 @@ class AppCore {
   void trashOlderCopies(const std::vector<frame::AppCopy>& old);  // and says so
   void wireUpdates();  // core/app_update.cpp: updates inside the app
   void applyRates();
-  void openAudioDevice(bool say);
   // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
   void wireKeep();
   double fKeepDue = -1;       // when the autosave looks again by itself (steady clock, timeUp), -1 = not asked for

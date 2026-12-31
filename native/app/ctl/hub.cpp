@@ -40,6 +40,7 @@ bool isPush1(const std::string& portName) {
 
 bool isVirtualPort(const MidiPort& p) {
   if (p.isVirtual) return true;
+  if (p.id == "in:fortuan-bridge") return false;  // the DAW Fortuan sits in: listed only while it is there, and then on
   const std::string n = lower(p.name), m = lower(p.maker);
   if (m.find("apple") != std::string::npos) return true;  // IAC, Network Session
   for (const char* k : {"iac", "network session", "loopmidi", "to cubase", "fortuan", "virtual", "midi through", "bus "})

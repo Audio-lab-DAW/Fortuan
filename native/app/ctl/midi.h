@@ -79,6 +79,7 @@ struct MidiPort {
 class MidiSystem {
  public:
   MidiSystem();
+  explicit MidiSystem(std::shared_ptr<DirectNotes> d) : direct(std::move(d)) {}  // for one that holds another: they play through one
   virtual ~MidiSystem() = default;
   const std::shared_ptr<DirectNotes> direct;  // shared: a MIDI thread may outlive this
   void deliver(const std::string& inId, const struct MidiIn& m, int64_t at);  // for the backends, UI thread: to the callback it belongs to (ctl/ump.h)

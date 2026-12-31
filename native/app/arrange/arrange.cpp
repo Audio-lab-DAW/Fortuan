@@ -1413,6 +1413,18 @@ void ArrangeScreen::play(double beat) {
   wake();
   if (onPlace) onPlace();
 }
+void ArrangeScreen::engineStarted() {
+  if (!fSong) return;
+  fStarting = true;  // its first answer is on the way
+  fStartingAt = -1;
+  fFresh = false;
+  fLaunch.transport = fPartPlay.transport = true;
+  fPlayBtn->setOn(true);
+  fPlayBtn->setText("❚❚ Stop");
+  frameStateChanged();
+  phKick();
+  wake();
+}
 void ArrangeScreen::clipOnly() {
   if (!fSong || playing() || fLaunch.only()) return;
   fLaunch.enterOnly();

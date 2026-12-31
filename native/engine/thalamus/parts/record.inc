@@ -305,6 +305,7 @@ static bool otherInput(const Msg& m) {
     if (!E.inOn.load() || !m.has("uid")) return false;
     const std::string u = m.str("uid"); if (!u.empty() && u == gInUid) return false;
     if (u == "link" || u == "computer" || !inCard()) return u != gInUid;
+    if (al::daw::owns(E.dev) && al::daw::owns(E.input.dev)) return false;   // the DAW is the card: its audio is the input
     return (u.empty() ? defaultInputDevice() : deviceByUid(u)) != E.input.dev;
 }
 static std::string inputCmd(const Msg& m) {
@@ -314,7 +315,7 @@ static std::string inputCmd(const Msg& m) {
     }
     if (E.recRun.load()) return "\"ok\":false,\"error\":\"recording: send record off first\"";
     const bool net = m.str("uid") == "link", comp = m.str("uid") == "computer";   // task NGP8: the computer's own sound (coreaudio.h, kComputerAudioDevice)
-    uint32_t dev = net ? 0 : comp ? kComputerAudioDevice : m.has("uid") && !m.str("uid").empty() ? deviceByUid(m.str("uid")) : defaultInputDevice();
+    uint32_t dev = net ? 0 : comp ? kComputerAudioDevice : al::daw::owns(E.dev) ? al::daw::DEVICE : m.has("uid") && !m.str("uid").empty() ? deviceByUid(m.str("uid")) : defaultInputDevice();
     if (!dev && !net) return m.has("uid") && !m.str("uid").empty() ? "\"ok\":false,\"error\":\"the chosen input is not connected\"" : "\"ok\":false,\"error\":\"no input is connected\"";
     std::string err;
     gRetroIn = false;

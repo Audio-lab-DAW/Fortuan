@@ -207,10 +207,11 @@ void AppCore::sendListen() {
 void AppCore::openAudioDevice(bool say) {
   auto& p = fFrame->prefs;
   if (fSound) fSound->opening();  // a new or returning device comes in softly
-  fArr->engine().outputUpsample = fSound ? fSound->wantedUpsample() : 0;
-  fArr->engine().outputDirect = fSound ? fSound->wantedDirect() : 0;
+  const bool daw = fArr->engine().dawNow().there;  // Fortuan sits in another DAW: that is the output, the chosen one is kept
+  fArr->engine().outputUpsample = fSound && !daw ? fSound->wantedUpsample() : 0;
+  fArr->engine().outputDirect = fSound && !daw ? fSound->wantedDirect() : 0;
   fArr->engine().outputUpsampleFilter = p.text("audio.upsampleFilter");
-  fArr->engine().setOutput(p.text("audio.output"), fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
+  fArr->engine().setOutput(daw ? std::string(fArr->engine().dawUid()) : p.text("audio.output"), daw ? 0 : fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
                            [this, say](bool ok, std::string) {
     if (!ok) fUi.notify("The chosen output is not connected or did not open: Fortuan plays on the system's default output", 2);
     else if (say) fUi.notify("Audio output changed", 1);

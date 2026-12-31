@@ -771,6 +771,7 @@ using namespace al;
 #include "parts/values.inc"
 #include "parts/clips_live.inc"
 static double framesPerBeat();
+#include "../../common/daw_bridge_dev.h"
 #include "../mix/np_link.h"   // Ableton Link
 #include "../mix/np_link_audio.h"   // and sound with it
 al::link::Sync& linkSync() { static al::link::Sync s; return s; }   // the network's half (thalamus/link.cpp) finds it here
@@ -783,6 +784,7 @@ void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: 
 #include "parts/rest.inc"
 static void renderProject(float* L, float* R, int frames);
 #include "parts/link.inc"
+#include "parts/daw_follow.inc"   // Fortuan Bridge: the song keeps the place of the DAW it is in
 #include "parts/render.inc"
 #include "parts/shield.inc"   // a block that is late is not heard as a hole
 #include "parts/meters.inc"

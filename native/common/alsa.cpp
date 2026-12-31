@@ -25,6 +25,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #include "coreaudio.h"
+#include "daw_bridge_dev.h"
 #include "json.h"
 #include "nulldevice.h"
 #include "web_in.h"
@@ -250,7 +251,13 @@ void addVolume(DeviceInfo& i, int card) {
 }
 }  // namespace
 
+static std::vector<DeviceInfo> listCards();
 std::vector<DeviceInfo> listDevices() {
+    std::vector<DeviceInfo> v = listCards();
+    if (daw::listed()) v.push_back(daw::info());
+    return v;
+}
+static std::vector<DeviceInfo> listCards() {
     deviceScans()++;
     std::vector<DeviceInfo> v; std::vector<int> cards;
     {
@@ -261,6 +268,7 @@ std::vector<DeviceInfo> listDevices() {
     return v;
 }
 DeviceInfo deviceInfo(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info();
     DeviceInfo i; int card = -1;
     { std::lock_guard<std::mutex> g(gLock); scan(false); Dev* d = find(dev); if (!d) return i; i = infoOf(*d, dev); card = d->card; }
     addVolume(i, card); return i;
@@ -273,11 +281,15 @@ static uint32_t firstWith(bool in) {   // the system's own, else the first card
 uint32_t defaultOutputDevice() { return firstWith(false); }
 uint32_t defaultInputDevice() { return firstWith(true); }
 int micAccess(bool) { return 1; }
-double deviceRate(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); Dev* d = find(dev); return d ? d->rate : 0; }
-uint32_t deviceBuffer(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); Dev* d = find(dev); return d ? d->buffer : 0; }
+double deviceRate(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info().rate; std::lock_guard<std::mutex> g(gLock); Dev* d = find(dev); return d ? d->rate : 0; }
+uint32_t deviceBuffer(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info().buffer; std::lock_guard<std::mutex> g(gLock); Dev* d = find(dev); return d ? d->buffer : 0; }
 int deviceOwner(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); Dev* d = find(dev); return d && d->hog ? (int)getpid() : -1; }
-bool deviceThere(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); return find(dev) != nullptr; }
+bool deviceThere(uint32_t dev) {
+    if (daw::owns(dev)) return true; std::lock_guard<std::mutex> g(gLock); return find(dev) != nullptr; }
 uint32_t deviceByUid(const std::string& uid) {
+    if (uid == daw::UID) return daw::DEVICE;
     std::lock_guard<std::mutex> g(gLock); scan(false);
     for (size_t i = 0; i < gDevs.size(); i++) if (gDevs[i].there && gDevs[i].uid == uid) return (uint32_t)i + 1;
     return 0;
@@ -427,6 +439,7 @@ void watchLoop() {
 }
 }  // namespace
 void Watcher::start(WatchFn f, void* u) {
+    daw::watch(f, u);
     fn = f; user = u; system = true;
     std::lock_guard<std::mutex> g(gEv.m);
     if (gEv.run) return;
@@ -639,6 +652,8 @@ template <class Body> bool launch(const void* self, Body body, std::string& err)
 }  // namespace
 
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
+    if (daw::owns(device)) { stop(); dev = device; fn = f; user = u; return daw::startOut(this, err); }
+    if (daw::owns(dev)) stop();
     stop();
     dev = device; fn = f; user = u;
     running = launch(this, [this](Run& r, auto ready) {
@@ -707,9 +722,12 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
     }, err);
     return running;
 }
-void OutputStream::stop() { stopRun(this); running = false; }
+void OutputStream::stop() {
+    if (daw::owns(dev)) { daw::stopOut(this); return; } stopRun(this); running = false; }
 
 bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
+    if (daw::owns(device)) { stop(); dev = device; fn = f; user = u; return daw::startIn(this, err); }
+    if (daw::owns(dev)) stop();
     stop();
     dev = device; fn = f; user = u;
     running = launch(this, [this](Run& r, auto ready) {
@@ -745,7 +763,8 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     }, err);
     return running;
 }
-void InputStream::stop() { stopRun(this); running = false; }
+void InputStream::stop() {
+    if (daw::owns(dev)) { daw::stopIn(this); return; } stopRun(this); running = false; }
 
 bool recordInput(uint32_t dev, double seconds, std::vector<float>& interleaved, double& rate, std::string& err) {
     interleaved.clear(); InputStream s;
