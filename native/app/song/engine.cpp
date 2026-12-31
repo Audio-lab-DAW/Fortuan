@@ -488,7 +488,7 @@ class SimEngine : public Engine {
   double bounceProgress() const override { return 1; }
   void send(const std::string& line, std::function<void(const std::string&)> done) override {
     const bool early = line.find("\"cmd\":\"early\"") != std::string::npos;
-    if (!early && line.find("\"cmd\":\"difference\"") == std::string::npos) { Engine::send(line, std::move(done)); return; }
+    if (!early) { Engine::send(line, std::move(done)); return; }
     if (gSimLines) gSimLines(line);
     std::string takes;
     if (early && line.find("\"keep\"") != std::string::npos) {  // one take for the first track, as the engine answers
@@ -498,6 +498,10 @@ class SimEngine : public Engine {
       takes = ",\"takes\":[{\"id\":\"" + part("\\\"id\\\":\\\"") + "\",\"path\":\"" + jsonPath(path) + "\",\"frames\":144000,\"rate\":48000}]";
     }
     if (done) fLater.push_back([done, takes] { done("{\"ok\":true" + takes + "}"); });
+  }
+  void difference(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool)> done) override {
+    if (gSimLines) gSimLines("difference " + track + " " + std::to_string(at) + " " + fx + (on ? " on" : " off"));
+    if (done) fLater.push_back([done] { done(true); });
   }
   void recordStart(const std::string& tracks, const std::string& dir, std::function<void(bool, std::string)> done) override {
     fRecTracks = tracks;

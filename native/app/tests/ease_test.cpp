@@ -1686,6 +1686,43 @@ int main(int argc, char** argv) {
     Rig r(out + "/state", out);
     r.open();
     check(!r.app->frame().cmds.recent().empty(), "Palette: the last used commands are there after a restart");
+    // what is used often comes first, and what is not used any more steps back (frame/often.h)
+    frame::Registry& R = r.app->frame().cmds;
+    auto first = [&] { auto m = R.search("", 1); return m.empty() ? std::string() : m[0].cmd->id; };
+    R.often.from(nullptr);
+    for (int i = 0; i < 5; ++i) R.often.used("view.mixer");
+    R.used("edit.undo");
+    check(first() == "view.mixer", "Often: a command that was used five times stands over the one that ran last (" + first() + ")");
+    for (int i = 0; i < 3; ++i) R.runKey("view.themeNext");
+    check(R.often.score("view.themeNext") == 0, "Often: what runs by its key does not count");
+    for (int i = 0; i < 2; ++i) R.tap("view.themeNext");
+    check(R.often.score("view.themeNext") > 1.4, "Often: from a button or a menu it does");
+    const size_t all = R.search("", 9999).size();
+    for (int i = 0; i < 400; ++i) R.often.used(i % 2 ? "clip.duplicate" : "clip.split");
+    check(R.often.score("view.mixer") == 0 && R.search("", 9999).size() == all, "Often: an old habit steps back, and every command is still in the list");
+    frame::Often again;
+    const frame::Json kept = R.often.toJson();
+    again.from(&kept);
+    check(again.top(8) == R.often.top(8), "Often: kept as it is in the session file");
+    // Settings: a page of its own over the tabs once three were changed more than once
+    frame::Often& O = frame::oftenSettings();
+    O.from(nullptr);
+    auto& P = r.app->frame().prefs;
+    auto shut = [&] { for (View* l : std::vector<View*>(r.app->ui().layers())) if (l->winId == "settings") r.app->ui().closeLayer(l); };
+    auto open = [&](const std::string& tab) { P.run.clear(); shut(); frame::openSettings(r.app->ui(), P, {}, tab); r.settle(); };
+    open("");
+    check(!r.inLayers("Often used"), "Settings: no page of often used ones as long as there are none");
+    for (int k = 0; k < 2; ++k)
+      for (const char* id : {"look.zoom", "midi.countIn", "project.autosave"}) O.used(id);
+    open("");
+    check(r.inLayers("Often used") != nullptr, "Settings: opens on what you change most");
+    r.shot("settings-often");
+    open("project");
+    const double before = O.score("project.autosave");
+    P.set("project.autosave", frame::Json(false));
+    P.set("project.autosave", frame::Json(true));
+    check(O.score("project.autosave") > before + 0.5 && O.score("project.autosave") < before + 1.5, "Settings: a change by hand counts once each time the window is open");
+    shut();
   }
   std::printf("%s\n", gFails ? "FAILED" : "PASS");
   return gFails ? 1 : 0;

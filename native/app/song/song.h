@@ -508,6 +508,18 @@ class Song {
   static bool undoInFile;  // Settings > Project: the undo history goes into the song file, this many steps of it
   static int undoKeep;
   bool saveCopy(const std::string& path, std::string& err, bool history = true) const;  // the same file, but the song stays where and as it is (autosave)
+  // the same file made by another thread: everything it needs is taken along here (shared, nothing big is copied), then write() may run
+  // beside whatever happens to the song. Plug-ins and ARA are not asked for their newest settings (beforeWrite), so nothing stops for it
+  struct CopyJob {
+    fm::Value song;
+    fm::pf::Song file;
+    bool hasFile = false;
+    fm::pf::SaveInfo info;
+    fm::pf::History history;
+    bool withHistory = false;
+    bool pack(std::string& bytes, fm::pf::PieceCache& pieces, std::string& err);
+  };
+  CopyJob copyJob() const;
   bool saveCopyOf(const fm::Value& song, const std::string& path, std::string& err, bool history = false) const;  // another state of this song, with its sounds
   // ---- one song, several people (app/together): what came from the others, laid into the song and all its undo steps. f gets each
   // state with the song's own clips on the tracks (a Live page that is shown comes back after it) and gives it back changed

@@ -1440,7 +1440,7 @@ void ArrangeScreen::pressPlay() {
 }
 void ArrangeScreen::stop() {
   crash::step("stop");
-  if (!playing()) fEngine->send("{\"cmd\":\"stop\",\"hush\":true}", nullptr);  // Stop again ends every tail and held note (Ilja 14 Dec 2026)
+  if (!playing()) fEngine->hush();  // Stop again ends every tail and held note (Ilja 14 Dec 2026)
   fEngine->stop();
   fStarting = false;
   phFx.cinT = -1;

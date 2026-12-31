@@ -753,7 +753,7 @@ void SoundPage::opening() {
   const bool fade = p.flag("audio.fadeIn");
   fUi.dropNote("quiet");
   if (fHush) return hush(true);
-  fArr.engine().send("{\"cmd\":\"outlevel\",\"from\":0,\"level\":" + num(fLevel, 3) + ",\"sec\":" + (fade ? "1.5" : "0.05") + "}", nullptr);
+  fArr.engine().outLevel(fLevel, fade ? 1.5 : 0.05, 0);
   if (fQuiet) fUi.notify("quiet", nameOf(to, true) + " is new here: it starts at " + num(level * 100) + " %", 0, {{"Normal level", [this] { normalLevel(); }}}, 10);
 }
 
@@ -992,8 +992,7 @@ void SoundPage::endPull() {
 
 void SoundPage::sendTone() {
   auto& p = fFrame.prefs;
-  fArr.engine().send("{\"cmd\":\"tone\",\"on\":" + std::string(fTone ? "true" : "false") + ",\"type\":" + quoted(p.text("audio.toneKind")) +
-                     ",\"hz\":" + num(std::clamp(p.number("audio.toneHz"), 20.0, 20000.0), 2) + ",\"db\":" + num(std::clamp(p.number("audio.toneDb"), -60.0, 0.0), 2) + "}", nullptr);
+  fArr.engine().testTone(fTone, p.text("audio.toneKind"), std::clamp(p.number("audio.toneHz"), 20.0, 20000.0), std::clamp(p.number("audio.toneDb"), -60.0, 0.0));
 }
 
 void SoundPage::toneOn(bool on) {
@@ -1325,14 +1324,14 @@ void SoundPage::setVolume(double v) {
 
 void SoundPage::hush(bool on) {
   fHush = on;
-  fArr.engine().send(on ? "{\"cmd\":\"outlevel\",\"from\":0,\"level\":0,\"sec\":0}" : "{\"cmd\":\"outlevel\",\"from\":0,\"level\":" + num(fLevel, 4) + ",\"sec\":1.5}", nullptr);
+  fArr.engine().outLevel(on ? 0 : fLevel, on ? 0 : 1.5, 0);
 }
 
 void SoundPage::ownLevel(double v, double sec) {
   fLevel = v;
   fLow = v < 0.995;  // Settings > Audio offers the normal level again
   if (!fLow) fQuiet = false;
-  if (!fHush) fArr.engine().send("{\"cmd\":\"outlevel\",\"level\":" + num(v, 4) + ",\"sec\":" + num(sec, 2) + "}", nullptr);
+  if (!fHush) fArr.engine().outLevel(std::clamp(v, 0.0, 1.0), sec);
   if (volume().bluetooth) keepLevel(outputNow(), v);
 }
 

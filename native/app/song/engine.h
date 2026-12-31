@@ -225,10 +225,23 @@ class Engine {
   // poll()). Plug-in events ({"ev":"editor"}, {"ev":"plug"}) reach onEvent on the UI thread. Builds without a plug-in
   // host answer {"ok":false,"error":...} at once.
   virtual void send(const std::string& line, std::function<void(const std::string& answer)> done) {
-    if (line.rfind("{\"cmd\":\"click\"", 0) == 0) lastClick = line;  // the test clock keeps the metronome's last line
     if (done) done("{\"ok\":false,\"error\":\"this build has no plug-in host\"}");
   }
-  std::string lastClick;
+  // ---- what sounds, as plain calls (thalamus.h has the numbers). The engine keeps up with them in the order they are made; the ones
+  // marked * reach the sound at once, also while a song is loading. Here: kept for the checks.
+  struct Clicks { std::vector<float> sound[4]; std::vector<double> at; std::vector<uint8_t> level; double gain = 0.5; };
+  virtual void click(Clicks c) { lastClick = std::move(c); lastClickNew = true; }           // the metronome; no beats = off
+  virtual void clickGain(double gain) { lastClick.gain = gain; lastClickNew = false; }      // *
+  virtual void countIn(Clicks c) { lastCountIn = std::move(c); }                             // before playIn; at: seconds before the start
+  struct Listening { std::string mode = "stereo"; bool mono = false, swap = false, dim = false, dc = false; int balance = 0; double ceil = 0, trim = 0; bool hasCeil = false; };
+  virtual void listen(const Listening& l) { lastListen = l; }                                // *
+  virtual void outLevel(double level, double sec, double from = -1) { (void)level; (void)sec; (void)from; }  // *
+  virtual void testTone(bool on, const std::string& type, double hz, double db) { (void)on; (void)type; (void)hz; (void)db; }  // *
+  // done on the UI thread, from poll(): whether that effect is there
+  virtual void difference(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool)> done) { (void)track; (void)at; (void)fx; (void)on; if (done) done(false); }
+  Clicks lastClick, lastCountIn;
+  bool lastClickNew = false;  // the last word about the metronome was a set of clicks, not its level alone
+  Listening lastListen;
   std::function<void(const std::string& line)> onEvent;
   // The UI thread waits for answers (a song is being saved and wants its plug-ins' settings): poll() until ready() says so, at
   // most `seconds`. The plug-in calls that need this thread go on meanwhile, nothing else of the window does. False = too long.

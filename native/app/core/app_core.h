@@ -14,6 +14,7 @@
 #include "core/comfort.h"
 #include "core/energy.h"
 #include "core/hud.h"
+#include "core/keep_beside.h"
 #include "core/text.h"
 #include "core/ui/gallery.h"
 #include "core/ui/view.h"
@@ -308,6 +309,10 @@ class AppCore {
   void keepTimeUp();
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
   int backupSongs(bool& ok);     // a copy of every open song now, where the backups of its saves are; how many
+  bool keepBeside(song::Song& s);  // the same while the song plays: written by a thread of its own (core/keep_beside.h)
+  void besidePump();               // that copy is there
+  std::string keptText(const song::Song& s) const;  // what stands beside such a file
+  KeepBeside& beside() { return fBeside; }
   bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written
   bool keepAll();               // the shown one and the ones in the other tabs
   static int nextTab() { static int n = 0; return ++n; }
@@ -431,6 +436,7 @@ class AppCore {
   double fMoveDue = 0;      // when nowAndThen() has something to do; 0 = nothing waits
   bool fSessionLive = false;  // the last session was looked at, or a song was opened: from now on this run writes it
   double fFileSaveT = -1, fAutosaveT = -1, fSnapT = -1;
+  KeepBeside fBeside;
   // the Time Machine (core/song_versions.cpp): fSnapT = when the changes since the last version began, fSeenT = the last one
   bool keepVersion(const std::string& kind, const std::string& label);
   void versionTick();

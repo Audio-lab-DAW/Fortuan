@@ -46,6 +46,10 @@ unplugged card, recording files or any code that reads a file.
 
 ## Songs that must not get lost (bug hunt, 31 Dec 2026)
 - The autosave asks for one call when its copy is due (`keepLater`, `core/song_keep.cpp`): nothing needs to move for it, and no frame is drawn.
+- While the song plays the copy is written beside the sound (`core/keep_beside.h`): the screen's thread takes hold of the song as it is
+  (values and recordings are shared, nothing is copied), a quiet thread packs it, writes it and puts it in its place. Plug-ins are not
+  asked for their newest settings then; the next copy after Stop does. Not while recording: takes are safe on their own (`files/take_safe.h`).
+  A Save or a newer copy meanwhile: the older one never reaches its place. Your own file is never written while the song plays.
 - A song counts as empty only with no tracks, no file and nothing in the archive (`Song::nothing()`).
 - Unsaved work that comes back while its file was saved elsewhere since becomes a song of its own (`AppCore::apartFromNewer`).
 - A version of the Time Machine names the settings inside the plug-ins by their hash (`plugStates`); each different one lies once in

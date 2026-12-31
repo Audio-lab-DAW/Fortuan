@@ -13,7 +13,9 @@ Code: `native/engine/thalamus/parts/shield.inc`, `native/engine/mix/carry_on.h`,
 - **Causes removed** (31 Dec 2026, `allatecheck`), so there is less to cover. Metro with "again: never" worked out every step since the
   song's start at each jump (18 ms three hours in): it catches up in parts and keeps marks on the way (`core/dev_notefx5.h`). The reverb
   of an own device was made on the sound thread at each turn of its time (17 to 21 ms): made beside it now (`aside.h`), the old one
-  rings out. A reload that keeps the card's thread waiting too long is carried on like a late block. An LV2 plug-in's messages are read up
+  rings out. An edited song takes over
+  between two blocks (`swapMoment`, `parts/twobuf.inc`): the thread that loaded it waits for the right moment, the sound thread for nothing.
+  Until v1.872 a block that met the change stood still for up to 5 ms. If one still meets it, it is carried on like a late block. An LV2 plug-in's messages are read up
   to where they stood when the block began. With several cards only the main one plays Fortuan OS's web sound: its pipe has one reader.
 - **Not shielded:** Ableton Link, Outboards, tracks with speakers of their own, several cards at once. They are bound to the card's moment.
 - **Counting.** `status` has `shield` (holes, late, withBand, eased) and `memory`. A hole that was covered still counts as a drop where the

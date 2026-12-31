@@ -1,3 +1,7 @@
+v1.873 [better Sound] Edits never hold up the sound. While a song plays, the new version takes over between two blocks, so nothing waits.
+v1.873 [better Files] Safety copy also while the song plays. Written quietly beside the sound, every 2 minutes, as set in Settings > Project.
+v1.873 [better Speed] What you use often comes first. In the command list, and on a new page in Settings, Often used.
+v1.873 [better Playing] Metronome and count-in go straight to the sound. No text in between, also for clips, the test tone and what you listen to.
 v1.872 [new Live] Ready check at the Live button. Sound card, late buffers, controllers, samples and power, green or orange, then Go live. Off in Settings, under Live.
 v1.872 [better Files] Save and open side by side. One Save button, with Save as behind its arrow, and recent songs you can pin, under Settings, Project.
 v1.872 [better Look] Settings in order. Group names over the pages, Live on its own page, rarely used rows folded away.
