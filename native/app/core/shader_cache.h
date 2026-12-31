@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task ONE, 22 Dec 2026): the shaders Skia made, kept between runs in <settings>/shader-cache.bin, so a
 // panel or effect seen in an earlier run does not hitch when it is drawn for the first time in this one.
 // Metal: warm() builds the pipelines of the last run before the first frame. Direct3D: the made HLSL is reused.

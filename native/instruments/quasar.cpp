@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Quasar ('quasar'), task QS2 (lane QS2, the engine side): the black hole instrument, built only in 421Thalamus. It makes its
 // own sound from black hole physics and sends each note through the Black Hole effect's sections (lane BH2's code, reused as
 // it is: native/engine/core/dev_blackhole.h). Contract: docs/quasar-instrument.md (ids, ranges, defaults); exact numbers:

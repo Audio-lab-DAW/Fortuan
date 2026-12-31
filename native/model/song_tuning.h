@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The song's own tuning (30 Dec 2026, the Roast Room's "own tunings: load a scale file, or drag a key up or down").
 // The song keeps it as S.tun; a song without it plays as ever and its file does not change:
 //   {name, root, a4, c0, c: [cents, cents, ..., the octave]}

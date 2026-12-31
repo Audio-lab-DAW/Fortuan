@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Vector Map modulator in a song, {type: "vmap", p: {...}, routes: [{pid, d, pt, at}]}. The particles are the
 // engine's (engine/core/vector_map.h); here are its settings: the web app's keys, ranges and ready-made movements.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Tests: a recorded sound for Ballistic's picture, made up here (number 1: 64 cycles, 2.6 s, a 24 ms attack, a slide with a
 // vibrato, a swell that dies away). Its cycles stand closer together at the start, as the ones of a real sound do.
 #pragma once

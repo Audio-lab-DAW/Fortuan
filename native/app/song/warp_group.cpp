@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task CWB): what the warp bar does to a clip, and clips warped together (the page's tasks WFX and WGM).
 //
 // A groove (c.warp.gr, song/groove.h) is Quantize with other lines: every 1/16 where the groove has it.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: one click on an instrument's preset in the Browser plays it. A short phrase that suits the sound is
 // rendered in the background, with none of the song's tracks, effects or Master, and played by the engine's preview voice.
 // The song stays as it is. Only while it stands: during playback the engine renders nothing on the side.

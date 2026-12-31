@@ -6,11 +6,15 @@ Ilja chose it on 23 December 2026. It replaces the 4-2-1 rings.
 drew around a name. The wave doubles its pitch at each third of the pill and gets quieter as it rises: half a wave, one
 wave, two waves, each half as tall as the one before. That is 4 : 2 : 1 twice over.
 
+**Measures (Ilja, 30 and 31 Dec 2026):** `tools/native-app/make_logo.py` holds them and writes every picture; `--check` finds one
+that differs. The wave and the end line always have the same thickness: the pill's height / 12, up to 64 px / 9. The end line
+is always gold: light gold on dark, deep gold `#c48a1c` on light.
+
 | Where | Version | File |
 |---|---|---|
 | Shortcut icon (Dock, desktop, taskbar, Finder, Explorer) | the cartouche with a gold end line over faint hieroglyphs in columns (Ilja, 26 Dec 2026) | `fortuan-app-icon.svg` |
-| The same icon up to 64 px | the cartouche larger, its end line and wave a little thicker, without the hieroglyphs | `fortuan-app-icon-small.svg` |
-| The logo alone | the cartouche | `fortuan-logo.svg` |
+| The same icon up to 64 px | the cartouche larger, its one line a little thicker, without the hieroglyphs | `fortuan-app-icon-small.svg` |
+| The logo alone | the cartouche | `fortuan-logo.svg`; navy on a light ground: `fortuan-logo-light.svg` |
 | Inside the software | the cartouche with dots under it: four, two, one | `fortuan-logo-dots.svg`; drawn live by `ui::drawFortuanLogo` with `dots = true` (`native/app/arrange/fortuan_logo.h`) |
 | The logo with the name (an extra version, it replaces nothing; Ilja, 27 Dec 2026) | the cartouche with a gold end line, then "Fortuan"; used on the feedback page | `fortuan-wordmark.svg` for dark backgrounds, `fortuan-wordmark-navy.svg` with its own navy one; `.png` of both |
 | Settings button, left end of the transport bar | the pill alone is the whole button; under the pointer it goes a little sideways and the end line comes out in gold, and it stays so while Settings is open | `native/app/arrange/settings_mark.cpp` |
@@ -35,6 +39,6 @@ The dinosaur is drawn for Fortuan.
 
 The name in the wordmark is Schibsted Grotesk, weight 600 (SIL Open Font License 1.1), stored as paths too.
 
-The icon's files: `python3 tools/native-app/make_icon.py` builds `native/app/res/icon/icon.icns`, `icon.ico` and
+The logo's files: `python3 tools/native-app/make_logo.py`. The icon's files after it: `python3 tools/native-app/make_icon.py` builds `native/app/res/icon/icon.icns`, `icon.ico` and
 `fortuan-app-icon.png` from `fortuan-app-icon-master.png` and
 `fortuan-app-icon-small-master.png`, and `python3 tools/store/make_assets.py` the Store's pictures; `python3 tools/native-app/check_icon.py` checks them.

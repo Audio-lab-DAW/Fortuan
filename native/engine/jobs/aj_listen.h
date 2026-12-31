@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task CPP stage 2 (Ilja, 20 Dec 2026: "translate it to C++ and implement it seamlessly"): the page's listening maths in
 // 421Thalamus, each a port of index.html operation for operation, so the answers are the page's to the bit:
 //   onsets  = wrpOnsets(x0,x1,sr)        hit times of a clip's source (warp markers, Beats mode, split at hits)

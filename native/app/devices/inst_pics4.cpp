@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the own pictures of Resonant Matter, Filament, Monolith, Lattice, Topograph and the Piano (see inst_pics.h),
 // drawn after the web app's. Each shows the instrument at rest, from its values.
 #include <array>

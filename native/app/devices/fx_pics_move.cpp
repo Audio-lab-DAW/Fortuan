@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Move's picture (Ilja's pick, 28 Dec 2026: "dot in a field", then "sleek and flat, no glowing, easier to see some of
 // the gradients, some numbers"). Up and down is pitch on a real scale, left to right is where you hear it. The coloured part is what
 // the filter lets through, in six flat steps from blue (low) to violet (high). One colour for each thing that moves:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What Material (dev_matr.h) is made of: the tones a struck thing of each material rings with. A file of its own because the
 // device's picture (native/app/devices/fx_pics_matr.cpp) draws the same numbers.
 #pragma once

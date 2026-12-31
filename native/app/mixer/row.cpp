@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a channel as one row (Ilja's pick of 25 Dec 2026: the Focus view shows every channel as a row, the Master
 // last, and the panel for the picked one stands under them, mixer/focus.cpp). Left to right: a group's arrow, the name,
 // M S and record, stereo and pan, the level with its fader lying down, the volume, the highest peak, the effects, where
@@ -166,7 +169,7 @@ void MixerStrip::paintRow(SkCanvas* c, const Ctx& x, Lit& lit) {
     char a[16] = "-";
     if (fLufsS > -69) std::snprintf(a, sizeof a, "%.1f", fLufsS);
     drawTxt(c, x, a, fLoud.left(), fLoud.centerY() + 4.4f, 13, ink, fLoud.width(), false, true, true);
-    drawTxt(c, x, "LUFS", fLoud.left() + txtW(x, a, 13, true, true) + 5, fLoud.centerY() + 4.4f, 9, lab, 40);
+    drawTxt(c, x, fLoud.width() >= txtW(x, a, 13, true, true) + 5 + txtW(x, "LUFS now", 9) ? "LUFS now" : "LUFS", fLoud.left() + txtW(x, a, 13, true, true) + 5, fLoud.centerY() + 4.4f, 9, lab, 60);
   }
   // the scale, then the well the level stands in
   for (double db : {6., 0., -12., -24., -40.}) {

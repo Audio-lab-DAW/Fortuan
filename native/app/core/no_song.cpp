@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: no song is open (Ilja, 23 Dec 2026). After ✕ on the last tab the window is plain grey, as in other DAWs:
 // no tracks, devices, transport or tab, until a project is made or opened (start screen, menu bar, keys, a dropped .421).
 // The arrangement is hidden and holds a song without tracks, so nothing in the app has to do without one. Commands that

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Percussion (preset "perc"), native (task NI): the app's modal model (percModes / percPlay). Written fresh in C++ on
 // native/dsp. A hit rings a set of modes, the partials of a struck body (Beam, Marimba, String, Membrane, Plate,
 // Pipe, Tube: the app's ratio tables); Inharmonic stretches them. Each mode's level comes from the Hit point (a sine

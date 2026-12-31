@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Tips, the list (see stage.h). One entry per function: its words, its keys, and what the hand does on the
 // demo song. A new function gets its tip here, in the same change that adds it; tests/tips_test.cpp plays every one of them and
 // asks its proof.

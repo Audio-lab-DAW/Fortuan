@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Live on the arrange screen (docs/native-ui/live-screen.md): the row of parts slides in, the view may go to the
 // playing part, the menus. song::LivePlay plays; ArrangeScreen::livePartsChanged() is the one place that hears of every change.
 #include <algorithm>
@@ -196,7 +199,13 @@ std::vector<MenuItem> ArrangeScreen::liveItems() {
       e.kids.push_back(choice(label, fLiveLook.edge == id, [this, w = std::string(id)] { if (onPref) onPref("live.edge", w); }));
     v.push_back(std::move(e));
     v.push_back(headRow("Look while Live is on"));
-    for (auto& [id, label] : {std::pair<const char*, const char*>{"live.edgeThick", "Thick edge"}, {"live.black", "Black"}, {"live.bigParts", "Larger parts"}, {"live.stepBack", "Building tools step back"}}) {
+    MenuItem mode = entry("Dark or light", {});
+    mode.chips = true;
+    for (auto& [id, label] : {std::pair<const char*, const char*>{"dark", "Dark"}, {"light", "Light"}, {"amber", "Amber"}})
+      mode.kids.push_back(choice(label, fLiveLook.mode == id, [this, w = std::string(id)] { if (onPref) onPref("live.light", w); }));
+    v.push_back(std::move(mode));
+    for (auto& [id, label] : {std::pair<const char*, const char*>{"live.edgeThick", "Thick edge"}, {"live.beat", "Beat lamps"}, {"live.black", "Stage colours"}, {"live.countdown", "Large countdown"}, {"live.partSigns", "Part signs"},
+                              {"live.clips", "Clear song"}, {"live.tracks", "Stage tracks"}, {"live.lines", "Clear automation"}, {"live.dials", "Bold dials"}, {"live.warn", "Large warnings"}, {"live.bigParts", "Larger parts"}, {"live.stepBack", "Building tools step back"}}) {
       MenuItem k = prefItem(id, label);
       k.onOff = k.keep = true;
       v.push_back(std::move(k));

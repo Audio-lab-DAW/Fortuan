@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7 part B): renders through 421Thalamus and the measurements behind the listening windows
 // (reference tracks, albums, phrases). What the tracks of the song sound like is measured by the store (mixstore.h), not here. Renders go one after the other through the engine's offline bounce; the maths run on the AI
 // job threads and come back on the UI thread.

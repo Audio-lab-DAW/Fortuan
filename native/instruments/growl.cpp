@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Growl (preset "growl"), native (task NI run 6): the app's growl bass for dubstep, EDM, drum and bass and psytrance.
 // Written fresh in C++ on native/dsp after the app's grwRender (index.html, 'Growl (instrument, v0.168)'). The app works
 // every note out once as a buffer; here every voice runs in real time with the same steps:

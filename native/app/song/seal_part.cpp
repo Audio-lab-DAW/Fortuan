@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Sound seal in the song's file (docs/sound-seal.md): part "seal/song.seal", the fingerprint of what the
 // song plays (dsp/al_seal.h). It belongs to the song as it was saved: once something was changed the next save leaves it out,
 // and rest/seal.cpp makes a new one. It is no part of the undo history, and making one is no edit of the song.

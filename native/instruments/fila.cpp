@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Filament ('fila'), task PHY2: a digital waveguide string and tube, an instrument (and an effect: audio in as the exciter),
 // built only in 421Thalamus. Contract: docs/physical-devices.md sections 0 and 3. Exact DSP: docs/physical-dsp.md section 3
 // (task PHY1, tools/phy-lab/waveguide.py; it wins over the contract). Shared parts: phy_kit.h (Part 3 added with this file).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: moves that rewrite the selected notes (Ilja's picks of 24 Dec 2026, numbers 20, 21, 22 and 27): a chord
 // becomes an arpeggio, pitches (loudness, lengths) change places, the notes get faster or slower towards the end, small
 // notes come before the hits. Pure functions over one clip's notes; `sel` is parallel to `ns`, none selected = every note.

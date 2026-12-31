@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: songs in the user's own cloud, the part without windows (keeper.h, docs/native-ui/cloud.md).
 #include "cloud/keeper.h"
 

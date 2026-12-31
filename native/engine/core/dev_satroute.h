@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Saturate's ways (30 Dec 2026): how its three curves stand to each other, and a tuned feedback loop around them.
 //   route  bands  each curve its own part of the spectrum (dev_sat.h, as it always was)
 //          row    one after the other: Low's curve into Mid's into High's, the whole sound through each
@@ -12,6 +15,7 @@
 #include <memory>
 #include <vector>
 #include "dev_sat.h"
+#include "shelf.h"
 
 namespace al {
 namespace sat {
@@ -23,6 +27,7 @@ struct Ways : Processor {
     static constexpr double kLow = 24, kHigh = 84;   // the note's range: 33 Hz to 1 kHz
 
     bool ownGain() const override { return true; }
+    struct Three { std::unique_ptr<Core> st[3], dry[3]; }; Brought<Three> three;
     Core bands; std::unique_ptr<Core> st[3], dry[3]; RenderContext& ctx; const double sr;
     int way = Bands, made = -1; bool first = true;
     double mix = 1, mixT = 1, out = 1, outT = 1, fb = 0, fbT = 0, len = 100, lenT = 100, a = 0, aLen = 0;
@@ -37,18 +42,29 @@ struct Ways : Processor {
     static JValue numbers(const char* mode, const JValue& sq) {
         JValue j; j.t = JValue::Object; const auto num = [&](const char* k, double v) { JValue x; x.t = JValue::Number; x.n = v; j.o.push_back({k, x}); };
         num("drive", 20); num("bias", 0); num("tone", 20000); num("mix", 100); num("out", 0);
-        JValue m; m.t = JValue::String; m.s = mode; j.o.push_back({"mode", m}); if (sq.t == JValue::String) j.o.push_back({"_sq", sq}); return j;
+        JValue m; m.t = JValue::String; m.s = mode; j.o.push_back({"mode", m}); JValue q; if (sq.t == JValue::String) { q.t = sq.t; q.s = sq.s; } j.o.push_back({"_sq", q}); return j;
     }
+    std::unique_ptr<Three> makeThree() const {
+        auto t = std::make_unique<Three>();
+        for (int i = 0; i < 3; i++) {
+            t->st[i] = std::make_unique<Core>(ctx, true); t->dry[i] = std::make_unique<Core>(ctx, true);
+            JValue d = numbers("clip", JValue()); d.o[3].second.n = 0; t->st[i]->init(numbers("tube", JValue())); t->dry[i]->init(d); t->dry[i]->set(noChange());
+        }
+        return t;
+    }
+    void bring(const JValue& np) override { const JValue& r = np["route"]; if (r.t == JValue::String && wayOf(r.s) != Bands) three.bring([&] { return makeThree(); }); }
     static void put(Core& c, int i, double v) { if (c.numGet(i) != v) c.setNum(i, v); }
     void set(const JValue& np) override {
         Processor::set(np); bands.set(np);
         way = wayOf(p.at("route").str());
-        if (way != Bands) for (int i = 0; i < 3; i++) {   // (a text came with it: never on the audio thread's way for numbers)
-            if (!np.o.empty() || !st[i]) {
-                const char* mk[3] = {"m1", "m2", "m3"}; std::string m = p.at(mk[i]).str(); if (m.empty()) m = "tube";
-                if (!st[i]) { st[i] = std::make_unique<Core>(ctx, true); dry[i] = std::make_unique<Core>(ctx, true); JValue d = numbers("clip", p.at("_sq")); d.o[3].second.n = 0; dry[i]->init(d); dry[i]->set(noChange()); }
-                st[i]->set(numbers(m.c_str(), p.at("_sq"))); dry[i]->set(numbers("clip", p.at("_sq"))); dry[i]->setNum(3, 0);
-            }
+        if (way != Bands && !st[0]) {
+            std::unique_ptr<Three> own; Three* t = three.take(); if (!t) { own = makeThree(); t = own.get(); }
+            for (int i = 0; i < 3; i++) { st[i] = std::move(t->st[i]); dry[i] = std::move(t->dry[i]); }
+        }
+        if (way != Bands) for (int i = 0; i < 3; i++) {
+            static const JValue tube = [] { JValue t; t.t = JValue::String; t.s = "tube"; return t; }();
+            const char* mk[3] = {"m1", "m2", "m3"}; const JValue& m = p.at(mk[i]); const JValue& sq = p.at("_sq");
+            st[i]->word("mode", m.t == JValue::String && !m.s.empty() ? m : tube); st[i]->word("_sq", sq); dry[i]->word("_sq", sq);
         }
         targets();
     }

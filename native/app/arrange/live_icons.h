@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the buttons of the top row and the transport bar whose picture moves (Ilja's picks, 25 Dec 2026,
 // docs/native-ui/design-language.md "Moving buttons"). The rule behind all of them: they stand still, and move only when
 // there is a reason: a snap, a note, a message, a change, the pointer.
@@ -153,6 +156,8 @@ class KeysButton : public MovingButton {
   static uint32_t keyOf(int pitch);  // the bit of the key that stands for a note: 0 to 2 the white ones, 3 and 4 the black ones
   void hold(uint32_t keys);
   uint32_t shown() const { return fShown; }
+  void setQwerty(bool on);  // a computer keyboard, or the keys of a piano: its picture and its word
+  bool qwerty() const { return fQwerty; }
 
  protected:
   void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const override;
@@ -160,6 +165,7 @@ class KeysButton : public MovingButton {
 
  private:
   uint32_t fHeld = 0, fShown = 0;
+  bool fQwerty = true;
 };
 
 // Low latency: a solid bolt. While the mode acts, two streaks pass it now and then

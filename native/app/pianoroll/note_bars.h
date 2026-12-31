@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the note editor's controls (Ilja's picks of 23 Dec 2026: islands on top, boxes at the right, one bar at
 // the clip's foot with the boxes inside its track). One set of controls, two places for each:
 //   NoteBar    the keys. In the window: named groups Tools, Grid, Key, Timing and Show along its top, beside the pill. In

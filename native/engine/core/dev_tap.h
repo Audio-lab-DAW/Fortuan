@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB FX run 47: the analysis devices in the native engine: Loudness ('loud'), Spectrum ('spec'), Tuner ('tuner') and
 // Meter ('measure'). The sound passes through untouched (output = input, bit for bit). Each device copies what passes into
 // its own ring; the engine's meter thread (engine_main.cpp, ~60 lines a second) reads every ring of the playing project and

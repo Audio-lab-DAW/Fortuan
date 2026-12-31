@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7): what the rest/ files share (not part of the app's API).
 #pragma once
 #include <functional>
@@ -72,6 +75,7 @@ void installC(AppCore& app, Reg& C);      // files_c.cpp: DAWproject, bundle, si
 void installRefs(AppCore& app, Reg& C);   // references.cpp: reference tracks
 void refsPlaced(AppCore& app);            // the playhead was moved, started or stopped
 void installOsc(AppCore& app, Reg& C);    // osc_window.cpp: phones, tablets, lights and visuals over OSC
+void installPhone(AppCore& app, Reg& C);  // phone_window.cpp: a phone as a controller, and the mouse that walks over to it
 void installLimiter(AppCore& app, Reg& C);  // limiter_scan.cpp: the whole song in the Limiter's picture, Learn and Fix
 void installMatchTone(AppCore& app);     // match_tone.cpp: the Pro EQ takes over the tone of a song
 void installFair(AppCore& app, Reg& C);   // fair.cpp: a bypass with the level matched

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a song whose names are all special characters, over every window and menu.
 //   fortuan_native_names_test --out DIR [--song FILE]   (exit 0 = no text was cut in the middle of a character)
 // 1.821 ended on the Mac when it opened a song with a long track name with a "·" in it: the name was cut one byte at a

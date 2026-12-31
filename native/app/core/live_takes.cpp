@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what was played in Live as a new song (Ilja, 25 Dec 2026, extra LX3: "a new song tab"). It never interrupts: the
 // tab appears beside the others and waits there, the song you play from stays on screen and as it is.
 #include <algorithm>
@@ -28,7 +31,14 @@ std::string AppCore::tabName(int i) const {
 
 void AppCore::wireLiveTakes() {
   fArr->onSongLeaves = [this] { writeLiveTakes(); };
+  fArr->onGone = [this](std::unique_ptr<song::Song> s) { songGone(std::move(s)); };
   if (fFiles2 && fFiles2->live()) fFiles2->live()->onTake = [this](fm::Value root) { return addLiveTake(std::move(root)); };
+}
+
+void AppCore::songGone(std::unique_ptr<song::Song> s) {
+  if (!s || std::none_of(fLiveTakes.begin(), fLiveTakes.end(), [&](const LiveTake& t) { return t.from == s.get(); })) return;
+  const std::shared_ptr<song::Song> own = std::move(s);
+  for (LiveTake& t : fLiveTakes) if (t.from == own.get()) t.own = own;
 }
 
 std::string AppCore::addLiveTake(fm::Value root) {

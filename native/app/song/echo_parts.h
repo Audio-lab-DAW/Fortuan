@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Echo (type ech) and the song. Its engine reads which notes echo from the scene (native/model/scene.h,
 // echoLine); this finds the words in a recording, gives its picture the bars it shows, and writes the notes picked by hand.
 #pragma once

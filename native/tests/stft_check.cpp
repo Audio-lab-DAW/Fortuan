@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB FX
 // The spectral effects (dev_stft.h, task NB FX run 45): Resonance Suppressor, Pitch Shifter, Pitch Correction.
 // Every preset of the page: finite, not silent, a sane level, no click at the start; the output is exactly 2048 frames

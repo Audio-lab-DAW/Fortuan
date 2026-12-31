@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The native instruments' interface and registry (task NB2, lane NB2: native/instruments/).
 //
 // An instrument takes notes and writes a stereo block. Notes land on the exact frame given (offset inside the next
@@ -81,12 +84,14 @@ public:
     // a number in the app's units; clamped to the knob's range
     void set(const std::string& key, double v) {
         for (const ParamInfo& p : params())
-            if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); vals_[key] = v; quiet_ = 0; changed(key); return; }
+            if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); placeOf(key) = v; quiet_ = 0; changed(key); return; }
         if (key == "og") { outDb_ = std::max(-24.0, std::min(24.0, v)); return; }   // the device's Gain fader, for an instrument with no "og" of its own
         if (key == "gkey") key_.on = v >= .5;
         else if (key == "kp") key_.notes.base = (uint16_t)(((int)v & 0xFFF) ? (int)v & 0xFFF : 0xFFF);   // the song's key moved
         quiet_ = 0; setExtra(key, v);
     }
+    // on the loading thread, once its settings are in: room for every number it has not been given yet
+    void places() { for (const ParamInfo& p : params()) if (!vals_.count(p.key)) spare_[p.key] = p.def; }
     // Glide in steps of the key: the notes it may use, from the instrument's settings (scene_load), and the song's beat
     void keyNotes(const JValue& o) { if (o["tun"].t == JValue::String) setTuning(o["tun"].s); if (o["gkey"].t == JValue::Undefined) return; Params q; q.v = o; key_.notes.read(q); }
     // where the song's keys sound ("tun", engine/core/key_tuning.h; empty: as ever). Also while it plays, on the audio thread: the next
@@ -130,6 +135,13 @@ public:
     // an expression lane takes the switches and texts that params() does not list from the track's own instrument (the same
     // class; audio thread, no allocation)
     virtual void follow(const Instrument& main) { (void)main; }
+    // command thread, the audio threads off: the same plug-in (shared()) goes on under a new graph; the keys that are down go along, or
+    // nobody would let them go
+    void takeHeld(Instrument& was) {
+        std::copy(was.held_, was.held_ + 128, held_); nHeld_ = was.nHeld_; heldFrom(was);
+        for (const Ev& e : was.ev_) queue(0, e.kind, e.pitch, e.vel, e.len);   // what it was told and has not played yet
+        was.ev_.clear();
+    }
     virtual void setSample(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R) { (void)L; (void)R; }
     // task NP 2: zone i's sample of the Sampler's key and velocity zones ("npz" in the project: scene_load reads zone i's
     // file "f" the same way as "sfile" and hands it here, after setJson; built-in zones "b" the Sampler makes itself)
@@ -264,6 +276,7 @@ protected:
     virtual void onNoteOnLen(int pitch, double vel, long lenFrames) { (void)lenFrames; onNoteOn(pitch, vel); }
     virtual void onNoteOff(int pitch) = 0;
     virtual void onAllOff() = 0;
+    virtual void heldFrom(Instrument& was) { (void)was; }   // takeHeld: the same class
     virtual void renderSpan(float* L, float* R, int n) = 0;
     // true: its waves can sit beside zero (phase modulation by whole ratios does that). The offset is taken away (5 Hz): it only
     // eats headroom and thumps when a note ends
@@ -288,6 +301,12 @@ protected:
 
     double sr_ = 48000, bpm_ = 120;
     std::map<std::string, double> vals_;
+    std::map<std::string, double> spare_;   // a place for every number that has none yet: the first move of a knob takes no memory
+    double& placeOf(const std::string& key) {
+        auto it = vals_.find(key); if (it != vals_.end()) return it->second;
+        if (auto h = spare_.extract(key)) return vals_.insert(std::move(h)).position->second;
+        return vals_[key];
+    }
     double bendT_ = 0, bend_ = 0, modT_ = 0, pressT_ = 0, depth_ = 0, lfo_ = 0, pmRate_ = 0, pmC_ = 0, pmInc_ = 0;
 
 private:

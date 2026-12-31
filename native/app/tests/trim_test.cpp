@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a whole automation line up or down, and typing a value (Ilja, 25 Dec 2026), on the real arrangement with pointer
 // events: the fader in the lane's header, the trim line and its dots, the grip at the playhead, the number that can be typed;
 // saving, undo, edits in between, time that moves; then the same way of typing on dials, sliders and number fields.
