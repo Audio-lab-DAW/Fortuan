@@ -1038,3 +1038,4 @@ v1.872 [new Notes] Own tunings. Edit, Tuning: maqam, makam, gamelan, moods, 432 
 v1.872 [fixed Files] A power cut no longer loses your settings. A damaged file gives way to the last good one.
 v1.872 [new Files] Second place for song backups. Each save is also copied to a folder on another drive, in Settings > Project.
 v1.872 [better Plug-ins] A slow plug-in no longer stops the song. It is left out for a moment, everything else plays on.
+v1.872 [better Controllers] Push 1 pads light at once. The light goes out with the note, not after the screen.
