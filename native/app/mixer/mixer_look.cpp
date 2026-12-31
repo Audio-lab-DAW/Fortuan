@@ -225,61 +225,24 @@ void drawScopeLook(SkCanvas* c, const Theme& t, const Inks& k, int kind, const S
   c->restore();
 }
 
-// Column, Twin column and Colour bars: the level in the channel's colour, the average solid under the lighter peak
-static void drawColumnDesign(SkCanvas* c, const Theme& t, int n, const SkRect& r, bool lit) {
+void drawFaderDesign(SkCanvas* c, const Theme& t, const Inks&, int n, const SkRect& r, bool lit) {
   const ColumnSize cs = columnSize(n, false);
   c->save();
   c->clipRect(r);
   if (!lit) c->saveLayerAlphaf(&r, 0.6f);
-  const float s = 0.8f;
+  const float s = 0.7f;  // a whole cap and its bars fit
   c->translate(r.left(), r.top());
   c->scale(s, s);
-  const float w = r.width() / s, h = r.height() / s, mw = 2 * cs.bar + cs.gap, x0 = std::round((w - mw) / 2), y = h * 0.42f;
-  const SkColor well = mix(kTrack, t.display, 0.13f);
-  if (n == kTwinColumn) for (float x : {x0, x0 + cs.bar + cs.gap}) box(c, x, 1, cs.bar, h - 2, well, 3.5f);
-  else box(c, x0 - 1, 1, mw + 2, h - 2, well, n == kColourBars ? 2 : 4);
+  const float w = r.width() / s, h = r.height() / s, mw = 2 * cs.bar + cs.gap, y = h * 0.42f;
+  const float mid = std::round(w / 2 + (cs.left - cs.right) / 2);
+  const ColumnInks k{mix(kTrack, t.display, 0.13f), 0xff5a5f6b, 0xffd0d3db, 0xfff2f3f7, 0xff494e5a, 0xff0b0c10, kTrack, 0xff15171b};  // colour: a small drawing on its own dark ground
+  paintColumnGround(c, n, false, mid, 1, h - 1, y, k);
   for (int i = 0; i < 2; ++i) {
-    const float x = x0 + i * (cs.bar + cs.gap), top = h * (0.34f + 0.07f * i), avg = top + h * 0.16f;
+    const float x = mid - mw / 2 + i * (cs.bar + cs.gap), top = h * (0.34f + 0.07f * i), avg = top + h * 0.16f;
     box(c, x, top, cs.bar, avg - top, withAlpha(kTrack, 0.34f), 0);
     box(c, x, avg, cs.bar, h - 1 - avg, kTrack, 0);
   }
-  if (n == kColourBars) {  // the bar with a pointer
-    box(c, x0 - 5, y - 2.5f, mw + 8, 5, 0xfff1f2f5, 1);
-    SkPathBuilder p;
-    p.moveTo(x0 + mw + 2, y).lineTo(x0 + mw + 9, y - 4.5f).lineTo(x0 + mw + 9, y + 4.5f).close();
-    c->drawPath(p.detach(), ink(0xfff1f2f5));
-  } else box(c, x0 - 8, y - 1, mw + 16, 2, 0xfff2f3f7, 0);  // a plain line
-  if (!lit) c->restore();
-  c->restore();
-}
-
-void drawFaderDesign(SkCanvas* c, const Theme& t, const Inks& k, int n, const SkRect& r, bool lit) {
-  if (ownFaderLook(n)) { drawColumnDesign(c, t, n, r, lit); return; }
-  const FaderLook& l = faderLook(n);
-  // drawn at 80 %, so a whole cap fits
-  c->save();
-  c->clipRect(r);
-  if (!lit) c->saveLayerAlphaf(&r, 0.6f);
-  const float s = 0.8f;
-  c->translate(r.left(), r.top());
-  c->scale(s, s);
-  const float w = r.width() / s, h = r.height() / s;
-  const float lane = l.side ? l.capW : std::max(l.bars, l.capW), all = lane + (l.side ? 3 + l.bars : 0);
-  const float x0 = (w - all) / 2, y = h * 0.42f;
-  const SkRect ln = SkRect::MakeXYWH(x0, 2, lane, h - 4);
-  box(c, x0, 0, lane, h, withAlpha(t.display, 0.8f), 2);
-  paintFaderGroove(c, l, ln, y, kTrack);
-  const float bx = l.side ? ln.right() + 3 : ln.centerX() - l.bars / 2;
-  for (int i = 0; i < 2; ++i) {
-    const float x = i ? bx + l.bars - l.bar : bx, top = h * (0.3f + 0.08f * i), step = l.segOn > 0 ? l.segOn + l.segGap : 2;
-    for (float yy = h - 2 - step; yy > 2; yy -= step) {
-      const float at = 1 - yy / h;
-      const SkColor col = yy < top ? withAlpha(k.lo, 0.18f) : l.tint == 2 ? t.meter[1] : at > 0.62f ? t.meter[2] : t.meter[1];
-      box(c, x, yy, l.bar, l.segOn > 0 ? l.segOn : step + 0.3f, col, 0);
-    }
-  }
-  const SkRect cap = SkRect::MakeXYWH(ln.centerX() - l.capW / 2, y - l.capH / 2, l.capW, l.capH);
-  paintFaderCap(c, l, cap, kTrack, false);
+  paintColumnSign(c, n, mid, y, k);
   if (!lit) c->restore();
   c->restore();
 }
@@ -1013,13 +976,13 @@ void addScopeTiles(View* to, const MixBind& b, float w) {
     addChoice(r, b, "mixer.stereoPicture", PicView::scopeId(k), "scope." + std::to_string(k), PicView::scopeName(k), PicView::scopeTip(k), w);
 }
 
-// first: only the flat ones a channel starts with; the others are in Settings > Mixer and under a right-click on a fader
-void addFaderTiles(View* to, const MixBind& b, float w, bool named, bool first) {
+// the same list as under a right-click on a fader
+void addFaderTiles(View* to, const MixBind& b, float w, bool named) {
   View* r = tileRow(to);
   r->gap(4);
-  for (int k = 0; k < (first ? (int)std::size(kFirstLooks) : kFaderLooks); ++k) {
+  for (int k = 0; k < kFaderLooks; ++k) {
     const int i = faderAt(k);
-    LookTile* q = addChoice(r, b, "mixer.fader", std::to_string(i), "fader." + std::to_string(i), faderLook(i).name, faderLook(i).name, w);
+    LookTile* q = addChoice(r, b, "mixer.fader", std::to_string(i), "fader." + std::to_string(i), faderName(i), faderName(i), w);
     q->named = named;
     q->height(named ? 58 : 46);
   }
