@@ -108,6 +108,8 @@ std::vector<SettingTab> build() {
     T("look.accentTrack", "Accent follows track", false, "Values and lit buttons take the colour of the selected track", "highlight colour hue"),
     T("look.recolourTracks", "Also recolour tracks in this project", false, "When you pick the colours of another DAW", "daw style colours"),
     A("theme.fromPicture", "Theme from a picture…", "Its lightness, its greys and its strongest colour become a theme. A picture dropped on the Theme page does the same", "Choose…", "image photo cover art colours"),
+    H("Screen"),
+    C("screen.kind", "Kind of screen", "auto", {"auto|Found by itself", "lcd|LCD", "qdoled|QD-OLED", "lgoled|LG OLED", "other|Something else"}, "How its red, green and blue dots stand. Every screen keeps its own", "monitor display oled lcd pixel subpixel sharp"),
     H("Glass windows"),  // one switch a window: put in below, from glassGroups()
     H("Clips"),
     C("look.clipFill", "Clip colour", "pure", {"pure|Pure light", "head|Strong header", "full|Full colour"}, "How much of its track's colour a clip has", "clips pure light strong header solid fill track"),
@@ -196,6 +198,8 @@ std::vector<SettingTab> build() {
   t.push_back({"audio", "Audio", {
     H("Sound card"),
     C("audio.output", "Output device", "", {"|System default"}, "", "sound card speakers headphones"),
+    C("audio.direct", "Straight to DAC", "auto", {"auto|Automatic: on for DACs", "on|On", "mixed|On, system makes numbers", "off|Off"}, "Only Fortuan plays on it, in its own bits. Other programs are silent there. No sound? Choose the third one", "exclusive hog integer bit-perfect direct dac ifi unmixed wasapi"),
+    I("audio.directIs", "What reaches it now", "direct dac exclusive bits khz proof signal path"),
     C("audio.outPair", "Output channels", "0", {"0|1 + 2"}, "Which two outputs of the sound card play", "pair headphones 3 4"),
     C("audio.input", "Input device", "", {"|System default"}, "For recording", "microphone"),
     C("audio.inputChannels", "Input channels", "1+2", {"1+2|Stereo: inputs 1 + 2", "1|Input 1 only", "2|Input 2 only"}, "A track can have its own: right-click its record button. One input = one microphone", "mono stereo left right"),
@@ -446,6 +450,7 @@ std::vector<SettingTab> build() {
     S("improve.air", "New highs", 0, 0, 300, 5, " %", "New treble above file's top. Pick a higher rate"),
     S("improve.texture", "Inner detail", 0, 0, 300, 5, " %", "Brings up tails, breaths and rooms"),
     S("improve.warmth", "Warmth", 0, 0, 300, 5, " %", "Gentle even harmonics"),
+    S("improve.crunch", "Crunch", 0, 0, 300, 5, " %", "New grain above notes"),
     C("improve.bits", "Bit depth of new file", "24", {"16|16 bit", "24|24 bit", "32|32-bit float"}),
     C("improve.format", "Format of new file", "wav", {"wav|WAV", "flac|FLAC (up to 192 kHz)"}),
   }});
@@ -552,10 +557,14 @@ std::vector<SettingTab> build() {
     A("sys.fresh", "Start fresh", "Every setting as it came. Songs, sounds and plug-ins stay", "Start…"),
   }});
   t.push_back({"developer", "Developer", {
-    H("Sharpness and size"),
+    H("Labs"),
+    A("dev.soundLab", "Sound Lab…", "Pick sounds, straight through your sound card", "Open"),
+    A("dev.sdk", "Desktop SDK…", "Pick how Fortuan looks and works", "Open"),
     A("view.scaleLab", "Scaling Lab…", "A ruler for this screen, and picks of how sharp Fortuan is drawn", "Open"),
+    A("view.nameLab", "Artist Name Lab…", "Find a stage name", "Open"),
     H("Workshop"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
+    A("song.rebuild", "Rebuild Song from Audio…", "A WAV becomes tracks, sections and notes that add up to it exactly", "Choose…"),
     H("Help and repair"),
     A("help.safeMode", "Restart in safe mode"),
     A("help.showFolder", "Show settings folder"),

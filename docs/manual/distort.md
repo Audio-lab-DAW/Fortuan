@@ -20,12 +20,18 @@ Grey is the sound going in, the colour is what comes out, both at the same momen
 - **Metal**: **Clay** is soft and round, **Iron** bends the lows first and a little uneven, **Copper** bends early and slowly and rounds the top off, **Glass** stays clean for long and then turns hard, the highs first, **Coal** is uneven and dark.
 - **Keep lows clean**: nothing below 130 Hz is bent or squashed.
 - **Low**, **Middle**, **High**: broad tone after the heat, up to 12 dB each.
-- **Mix**, **Output**: how much of it you hear, and how loud.
+- **Effect amount**, **Volume**: how much of it you hear, and how loud.
 - **Compare**, **Difference**: the song without it, and only what it changes.
+
+## Crush and Echo
+Two more tabs. Both rest at zero.
+- **Note crush**: steps the sound in tune with the **Note** you pick. **Grit**: fewer levels, like an old phone line. **Shadow**: a soft tone under the sound, on its own pitch.
+- **Echo** and **Echo time**: an echo in time with the song. **Bend** sends the echo back into the heat, where it bends what you play now. **Repeats** sets how long it goes; it never runs away.
+- A lot of the crush is high sound: turn **Soft highs** down to hear more of it.
 
 ## Good to know
 - **A bass loses its weight?** Switch on **Keep lows clean**.
 - **Sharp, or an s hisses?** Turn **Soft highs** up before you turn **Heat** down.
-- **Too much?** Turn **Mix** down before you turn **Heat** down: the hits come back first.
+- **Too much?** Turn **Effect amount** down before you turn **Heat** down: the hits come back first.
 
 See also: [Drive](drive.md), [Saturate](saturate.md), [Drum Bus](drum-bus.md).

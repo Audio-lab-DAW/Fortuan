@@ -45,6 +45,7 @@ struct Ears {
     std::vector<std::pair<DevAt, std::string>> keyNames; std::vector<std::pair<DevAt, int>> keys;   // sidechain keys: the device, the track whose sound is its key (its name, its node)
     std::vector<DevAt> keyPreSlots;          // the devices whose key is taken before the source's fader ("sc":{"src","tap":"fx"}), so a track turned down or muted still drives them
     std::vector<std::pair<DevAt, std::string>> noteNames; std::vector<std::pair<DevAt, int>> kinSlots;   // the device, the track whose newest note it reads
+    std::vector<std::string> playNames;      // the tracks a device here plays (Catch's "playT")
     struct KeyLine { int late = 0; DelayRing dl; std::vector<float> L, R; };
     std::vector<KeyLine> keyLines;           // delay compensation: a key that arrives early waits (one for each of `keys`)
     bool keyPre(const DevAt& a) const { return std::find(keyPreSlots.begin(), keyPreSlots.end(), a) != keyPreSlots.end(); }
@@ -67,10 +68,11 @@ struct Ears {
         return {};
     }
     void read(Chain& c) {   // the loader: who listens to whom
-        keyNames.clear(); keyPreSlots.clear(); noteNames.clear();
+        keyNames.clear(); keyPreSlots.clear(); noteNames.clear(); playNames.clear();
         eachDevice(c, [&](DevAt at, ChainSlot& s) {
             if (std::string k = keyOf(s.type, s.params); !k.empty()) keyNames.push_back({at, std::move(k)});
             if (std::string k = notesOf(s.type, s.params); !k.empty()) noteNames.push_back({at, std::move(k)});
+            if (s.type == "catch" && s.params["playT"].t == JValue::String && !s.params["playT"].s.empty()) playNames.push_back(s.params["playT"].s);
             if (s.params["sc"].t == JValue::Object && s.params["sc"]["tap"].str() == "fx") keyPreSlots.push_back(at);
         });
     }

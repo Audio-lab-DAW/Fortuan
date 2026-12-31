@@ -34,7 +34,8 @@ struct Past {
 };
 
 // what falling() and past() need from one frame to the next
-struct LiveKept { std::vector<double> v; double t = 0; Past past; };
+struct Level { double t; float in, cut; };  // one moment of a level history: 0..1 each
+struct LiveKept { std::vector<double> v; double t = 0; Past past; std::vector<Level> hist; };
 inline LiveKept& liveKept(const PicArgs& a) {
   if (!a.heard->kept) a.heard->kept = std::make_shared<LiveKept>();
   return *std::static_pointer_cast<LiveKept>(a.heard->kept);

@@ -112,8 +112,8 @@ class ThalEngine : public Engine {
   }
   void setOutput(const std::string& uid, double rate, int buffer, std::function<void(bool, std::string)> done) override {
     outputUid = uid; outputRate = rate; outputBuffer = buffer;
-    post([this, uid, rate, buffer, up = outputUpsample, filter = outputUpsampleFilter, done = std::move(done)] {
-      fUid = uid; fRate = rate; fBuffer = buffer; fUp = up; fUpFilter = filter;
+    post([this, uid, rate, buffer, up = outputUpsample, filter = outputUpsampleFilter, direct = outputDirect, done = std::move(done)] {
+      fUid = uid; fRate = rate; fBuffer = buffer; fUp = up; fUpFilter = filter; fDirect = direct;
       fCardError.clear();
       std::string o;
       if (fOpen) o = openChosen();  // else the first load opens it
@@ -121,6 +121,7 @@ class ThalEngine : public Engine {
       if (done) toUi([done, ok = (!fOpen || o.rfind("\"ok\":true", 0) == 0) && fCardError.empty(), e = fCardError.empty() ? o : fCardError] { done(ok, ok ? "" : e); });
     });
   }
+  void playPull(std::function<void(float*, float*, int)> f) override { if (f) thal::pullPlay(std::move(f)); else thal::pullStop(); }
   bool loading() const override { return fLoading; }
   bool launch(const std::string& track, const std::string& node, double at) override {
     char a[48];
@@ -181,6 +182,12 @@ class ThalEngine : public Engine {
     for (auto& e : ev) out.push_back({e.ns, std::move(e.bytes)});
     return n;
   }
+  size_t hardwareDrain(std::vector<HardwareNote>& out) override {
+    std::vector<thal::HardwareNote> v;
+    thal::hardwareDrain(v);
+    for (auto& n : v) out.push_back({n.ns, std::move(n.port), {n.b[0], n.b[1], n.b[2]}});
+    return v.size();
+  }
   void linkSet(const LinkWant& w) override { thal::linkSet({w.on, w.startStop, w.bpm, w.bar, w.offsetMs}); }
   LinkNow linkNow() override {
     const thal::LinkNow n = thal::linkNow();
@@ -205,8 +212,8 @@ class ThalEngine : public Engine {
     return r;
   }
   void linkTempo(double bpm) override { thal::linkTempo(bpm); }
-  void play(double beat) override { postOf([beat = fMap.line(beat)] { thal::play(std::max(0.0, beat)); }); restartPass(); }
-  void playIn(double beat, double inMs) override { lastCountInMs = inMs; postOf([beat = fMap.line(beat), inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); restartPass(); }
+  void play(double beat) override { if (beforePlay) beforePlay(); postOf([beat = fMap.line(beat)] { thal::play(std::max(0.0, beat)); }); restartPass(); }
+  void playIn(double beat, double inMs) override { if (beforePlay) beforePlay(); lastCountInMs = inMs; postOf([beat = fMap.line(beat), inMs] { thal::play(std::max(0.0, beat), std::max(0.0, inMs)); }); restartPass(); }
   void stop() override { post([] { thal::stop(); }); }
   void hush() override { ++hushes; post([] { thal::stop(true); }); }
   void setLoop(bool on, double a, double b) override { fLoop = on && b > a; fLoopA = a; fLoopB = b; postOf([on = on && b > a, a = fMap.line(a), b = fMap.line(b)] { thal::loop(on && b > a, a, b); }); }
@@ -807,7 +814,7 @@ class ThalEngine : public Engine {
  private:
   // engine thread: the chosen card, else the default (fCardError says why)
   std::string openChosen() {
-    std::string o = thal::openOutput(fUid, fRate, fBuffer, fUp, fUpFilter);
+    std::string o = thal::openOutput(fUid, fRate, fBuffer, fUp, fUpFilter, fUid.empty() ? 0 : fDirect);
     fOpen = o.rfind("\"ok\":true", 0) == 0;
     if (!fOpen && !fUid.empty()) {
       fCardError = o;
@@ -838,7 +845,7 @@ class ThalEngine : public Engine {
   std::vector<thal::TrackCost> fCosts;  // the last reading of trackLoads
   std::string fUid, fCardError;
   double fRate = 0;
-  int fBuffer = 0, fUp = 0;
+  int fBuffer = 0, fUp = 0, fDirect = 0;
   std::string fUpFilter;
   std::string runJob(const std::string& job) override {
     if (job.size() < 2 || job[0] != '{') return "";

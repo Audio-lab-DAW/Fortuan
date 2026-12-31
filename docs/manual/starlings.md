@@ -40,7 +40,7 @@ The flight is a real one: every bird looks at its seven nearest neighbours, as s
 - **Release** (`0.01 to 15 s`, starts at `1.8`): after the keys.
 - **Fly off** (`0 to 100 %`, starts at `0`): the birds leave the notes when the keys are let go, in the time of Release.
 - **Air** (`0 to 100 %`, starts at `10`): the noise of the wings, louder the faster they fly.
-- **Ground** (`0 to 100 %`, starts at `20`): a pure low tone under the flock, on the lowest note.
+- **Sub** (`0 to 100 %`, starts at `20`): a pure low tone under the flock, on the lowest note.
 - **Voice** (`0 to 100 %`, starts at `0`): the sound a singing mouth lets through.
 - **Vowel** (`0 to 100 %`, starts at `50`): oo, oh, ah, eh, ee.
 - **Width** (`0 to 100 %`, starts at `85`): how far left and right.

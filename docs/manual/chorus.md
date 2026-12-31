@@ -6,6 +6,14 @@ Chorus / Flanger is a four-in-one stereo modulation effect: **Chorus** for warm 
 
 (Source of every name, range, and default below: the Chorus / Flanger panel, presets, display, and `al-chorus` worklet in `index.html`, and the native engine in `native/engine/core/dev_modulation.h`. The recipes are starting points to tune by ear.)
 
+## Rotary, the organ's turning speaker (in Fortuan)
+**Mode > Rotary** puts the sound through a cabinet with two speakers that turn: a horn for the highs and, the other way round, a drum for the lows.
+- **Speed**: 0 % is slow (0.8 turns a second), 100 % fast (6.7). Neither gets there at once: the horn takes about a second, the heavy drum four. Automate it for the well-known swell.
+- **Drive**: how hot the valve before the speakers runs. It stays about as loud.
+- **Width**: how far the two microphones stand apart. At 0 % there is one.
+- The picture shows the cabinet from above. The horn and the drum turn where they are in the sound. Drag a microphone for Width, the bar at the left for Drive, the line below for Speed.
+- **Mix** at 100 % is only the speaker, without the dry sound that the other modes keep.
+
 ## The idea in one minute
 1. **Pick a preset or drag on the display.** A newly added Chorus / Flanger loads **Chorus > Classic chorus** (`Mode: Chorus`, `Rate: 0.60 Hz`, `Depth: 45%`, `Delay: 10.0 ms`, `Feedback: 0%`, `Width: 85%`, `Mix: 50%`) for instant stereo thickening. Open **Preset** for 24 starting points across five groups, or drag the four coloured dots right on the canvas.
 2. **Read the two-pane display:**
