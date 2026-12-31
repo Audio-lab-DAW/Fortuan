@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Ogg Vorbis files in (stb_vorbis). Shared by the song's import and the Sample browser.
 #pragma once
 #include <cstdint>

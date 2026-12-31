@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Live's clip dials (Ilja's picks PL3 and WH3, 31 Dec 2026; docs/native-ui/live-clip-dials.md): beside each track's Hold
 // button, always in the same place, four dials for the clip that plays there. Every clip has its own four: which knobs they
 // are is kept with the clip ("dials": four knob ids), the knobs themselves are the song's (song/knobs.h), so a turn does what

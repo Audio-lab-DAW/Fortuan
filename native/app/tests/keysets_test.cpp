@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the shortcuts of other DAWs (ease/key_sets.h, ease/set_commands.cpp).
 //   fortuan_native_keysets_test --out DIR      (exit 0 = every check passed; pictures of the setting and of the window in DIR)
 // Every line of every table is pressed as a key, once with the table of the Mac and once with that of Windows, and has to

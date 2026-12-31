@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: keys that mean more while they are held (Ilja, 24 Dec 2026).
 //   a tool's key: tapped it switches the tool as always; held (half a second, or any use of the mouse while it is down) it lends
 //     the tool, and letting go brings the one before back. In the arrangement and in the note editor

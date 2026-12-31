@@ -1,0 +1,37 @@
+name: Key delay on a real Mac
+
+# Measures what IOCycleUsage gives (tools/key-delay). Silent; leaves a device alone that another program uses.
+# own = the Mac mini (through its gate), github = a hosted Mac with a virtual device.
+on:
+  push:
+    branches: [key-to-ear]
+    paths: ['tools/key-delay/**', '.github/workflows/key-delay.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  own:
+    if: github.repository_owner_id == '360039460' && github.repository_id == '1468147080'
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - name: Build and list
+        run: |
+          clang++ -std=c++17 -O2 -Wall tools/key-delay/cycle_usage.cpp -framework CoreAudio -framework CoreFoundation -o "$RUNNER_TEMP/cu"
+          sw_vers; sysctl -n machdep.cpu.brand_string; "$RUNNER_TEMP/cu" list
+      - name: Measure every idle output
+        run: bash tools/key-delay/run.sh "$RUNNER_TEMP/cu"
+  github:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - run: |
+          brew install --cask blackhole-2ch > /dev/null 2>&1 || true
+          sudo killall coreaudiod || true; sleep 5
+          clang++ -std=c++17 -O2 -Wall tools/key-delay/cycle_usage.cpp -framework CoreAudio -framework CoreFoundation -o "$RUNNER_TEMP/cu"
+          sw_vers; "$RUNNER_TEMP/cu" list
+          bash tools/key-delay/run.sh "$RUNNER_TEMP/cu"

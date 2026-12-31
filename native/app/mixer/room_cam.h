@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the camera of the Mixer's Stage view (mixer/stage.h). A room is a box in metres; this turns its points into
 // points on the screen and back, cuts lines and faces where they pass behind the eye, and nothing else: no state of the
 // song, no drawing of its own.

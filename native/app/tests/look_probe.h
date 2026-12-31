@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: two checks on a drawn window that need no picture and no AI (docs/bugs/README.md).
 //   SoftProbe: straight edges that do not sit on whole device pixels, so they come out soft on a screen.
 //   unreachable(): controls that are shown but cannot be clicked: something lies over them, or they are off the window.

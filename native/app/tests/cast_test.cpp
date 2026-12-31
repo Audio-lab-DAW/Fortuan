@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: casts for Ballistic (devices/cast.h). Three sounds made here from scratch are heard, played back by the real
 // instrument and compared with the original, blended, changed cycle by cycle, kept in a song, undone, saved, and played by
 // 421Thalamus (null device).

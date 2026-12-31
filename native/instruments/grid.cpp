@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Grid (preset "grid"), native (task NI run 11): the app's modular patch (gridPlay / gridPlay2, the GM module set).
 // Written fresh in C++ on native/dsp; not a translation of the Web Audio graph. A patch is the project's own
 // inst.g = {mods:[{id,type,p}], cables:[{a,ao,b,bi}]}. Every note runs its own copy of the patch (a voice), as the app
@@ -477,7 +480,7 @@ private:
             if (!slot) { slot = old; slot->on = false; }
         }
         V& v = *slot;
-        v.on = true; v.fade = 0; v.pitch = pitch; v.vel = vel; v.f0 = dsp::mtof(pitch); v.age = 0; v.off = -1; v.born = ++age_;
+        v.on = true; v.fade = 0; v.pitch = pitch; v.vel = vel; v.f0 = dsp::mtof(tuned(pitch)); v.age = 0; v.off = -1; v.born = ++age_;
         v.end = 1LL << 60;
         for (int j : voiceOrder_) {
             MS& s = v.st[j]; clearState(s);
@@ -756,7 +759,7 @@ private:
                 Sound& q = *s.sound;
                 if (q.at >= Sound::kPiece) {
                     MacroOsc::In in; in.engine = kSound[m.t - SOUND]; in.x = (float)(P[0] / 100 + a[0][0]); in.y = (float)(P[1] / 100 + a[1][0]);
-                    in.hz = std::min(.42 * sr_, f * c[0]); in.note = v->pitch + P[2]; in.mask = key_;
+                    in.hz = std::min(.42 * sr_, f * c[0]); in.note = tuned(v->pitch) + P[2]; in.mask = key_;
                     q.osc.render(in, q.b, Sound::kPiece); q.at = 0;
                 }
                 yl = yr = q.b[q.at++] * kSoundGain[m.t - SOUND]; return;

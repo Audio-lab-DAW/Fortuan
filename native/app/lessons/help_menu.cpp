@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the small menu under the ? button and the Tutorials window (Ilja's picks HM3, HJ1 and LS2 of 26 Dec 2026). The
 // menu: a search that finds tutorials, short films and commands, then the two ways: point at things, or tutorials. The window:
 // every tutorial by what it is for, and the short films (tips/) under them.
@@ -37,10 +40,61 @@ class HelpLine : public View {
     if (!right.empty()) { Label* r = add<Label>(right, 1, Label::Mut); r->oneLine(); r->shrink(0); }
   }
   void pick(bool on) { if (on != fPicked) { fPicked = on; invalidate(); } }
+  // a small picture of what the tutorial is about: `kind` = its goal's place in goals(), `seed` varies it (roast r2-tutorials)
+  void picture(int kind, size_t seed) {
+    fPic = kind;
+    fSeed = seed;
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 66);
+    height(30);
+  }
+  void drawPicture(SkCanvas* c) {
+    static const uint32_t hue[] = {0xff3ecf8e, 0xff4c8dff, 0xffff9a3c, 0xfff5c84c, 0xffff7ac8, 0xff4cc9f0, 0xffb583ff};  // colour: the tutorial pictures' own hues, the same in every theme
+    const SkRect b = SkRect::MakeXYWH(27, bounds().height() / 2 - 9, 30, 18);
+    const SkColor col = hue[fPic % 7];
+    SkPaint f = fillOf(col), l = lineOf(col, 1.6f);
+    f.setAntiAlias(true);
+    l.setAntiAlias(true);
+    c->drawRRect(SkRRect::MakeRectXY(b, 3, 3), fillOf(withAlpha(col, .16f)));
+    const float x = b.left() + 3, y = b.top() + 3, w = b.width() - 6, h = b.height() - 6;
+    auto at = [&](int i) { return (float)((fSeed >> (i * 3)) % 7) / 6.f; };  // 0 .. 1
+    SkPathBuilder p;
+    switch (fPic % 7) {
+      case 0:  // Play
+        p.moveTo(x + 7, y).lineTo(x + 18, y + h / 2).lineTo(x + 7, y + h).close();
+        c->drawPath(p.detach(), f);
+        break;
+      case 1:  // notes
+        for (int i = 0; i < 4; ++i) c->drawRect(SkRect::MakeXYWH(x + i * 6, y + at(i) * (h - 3), 5, 3), f);
+        break;
+      case 2:  // a wave
+        p.moveTo(x, y + h / 2);
+        for (int i = 1; i <= 8; ++i) p.lineTo(x + w * i / 8, y + h / 2 + (i % 2 ? -1 : 1) * (h / 2) * (0.35f + 0.65f * at(i % 4)) * (i < 8));
+        c->drawPath(p.detach(), l);
+        break;
+      case 3:  // clips on tracks
+        for (int i = 0; i < 3; ++i) c->drawRect(SkRect::MakeXYWH(x + at(i) * 9, y + i * 4.5f, 9 + at(i + 1) * 6, 3), f);
+        break;
+      case 4:  // a drawn line that moves
+        p.moveTo(x, y + h).lineTo(x + w * .35f, y + h - h * at(1)).lineTo(x + w * .65f, y + h * at(2)).lineTo(x + w, y);
+        c->drawPath(p.detach(), l);
+        break;
+      case 5:  // faders
+        for (int i = 0; i < 4; ++i) {
+          const float fx = x + 3 + i * 6;
+          c->drawRect(SkRect::MakeXYWH(fx, y, 1, h), f);
+          c->drawRect(SkRect::MakeXYWH(fx - 2, y + at(i) * (h - 3), 5, 3), f);
+        }
+        break;
+      default:  // film
+        c->drawRect(SkRect::MakeXYWH(x, y + 2, w, h - 4), l);
+        for (int i = 0; i < 5; ++i) { c->drawRect(SkRect::MakeXYWH(x + 1 + i * 5, y - 1, 3, 2), f); c->drawRect(SkRect::MakeXYWH(x + 1 + i * 5, y + h - 1, 3, 2), f); }
+    }
+  }
   void go() { if (fGo) fGo(); }
   void paint(SkCanvas* c, const Ctx& x) override {
     if (hovered() || fPicked) c->drawRRect(SkRRect::MakeRectXY(bounds(), ctlCorner(5), ctlCorner(5)), fillOf(withAlpha(x.th.ink, fPicked ? .13f : .08f)));
     const SkRect r = SkRect::MakeXYWH(8, bounds().height() / 2 - 6, 12, 12);
+    if (fPic >= 0) drawPicture(c);
     if (fMark == Open) c->drawOval(r.makeInset(.5f, .5f), lineOf(x.th.mut, 1));
     if (fMark == Done) {
       c->drawOval(r, fillOf(x.th.ok));
@@ -66,6 +120,8 @@ class HelpLine : public View {
   Mark fMark;
   Label* fName;
   bool fPicked = false;
+  int fPic = -1;
+  size_t fSeed = 0;
 };
 
 // one of the two ways: a small picture, its name and a line under it
@@ -321,6 +377,15 @@ class ListWin : public Box {
     View* L = fList->content();
     YGNodeStyleSetPadding(L->node(), YGEdgeRight, 10);  // the scroll bar's own room
     auto head = [&](const std::string& t) { L->add<Label>(t, 1, Label::Mut, 600)->padding(8, 8); };
+    for (const LessonDef* l : ordered()) {  // one big button for the next tutorial not yet done
+      const int p = progress(l->id), n = (int)l->steps.size();
+      if (p >= n) continue;
+      auto* go = L->add<Button>(std::string("Start Here: ") + l->title, [this, id = std::string(l->id)] { later([id] { lessons::start(id, lessons::resumeAt(id)); }); });
+      go->setOn(true);
+      go->height(42);
+      break;
+    }
+    int kind = 0;
     for (auto* g : goals()) {
       head(g);
       for (auto& l : all()) {
@@ -328,8 +393,10 @@ class ListWin : public Box {
         const int p = progress(l.id), n = (int)l.steps.size();
         const std::string id = l.id;
         L->add<HelpLine>(l.title, p > 0 && p < n ? "Step " + std::to_string(l.partAt(p) + 1) + " of " + std::to_string(l.parts.size()) : std::to_string(l.minutes) + " min",
-                     [this, id] { later([id] { lessons::start(id, lessons::resumeAt(id)); }); }, p >= n ? HelpLine::Done : HelpLine::Open);
+                     [this, id] { later([id] { lessons::start(id, lessons::resumeAt(id)); }); }, p >= n ? HelpLine::Done : HelpLine::Open)
+            ->picture(kind, std::hash<std::string>{}(id));
       }
+      ++kind;
     }
     AppCore* ap = &app;
     std::string area;

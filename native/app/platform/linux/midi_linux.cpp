@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: MIDI on Linux (ALSA's sequencer) for ctl::MidiSystem. One thread sleeps until a message comes or a device is
 // plugged in or out (the sequencer announces it); both go to the main thread at once. Ports are named as Windows names them,
 // because the controller profiles know those names: a box's first port has the box's name, the next ones are "MIDIIN2 (box)".
@@ -14,6 +17,8 @@
 #include <set>
 #include <thread>
 
+#include "ctl/direct.h"
+#include "ctl/midi_held.h"
 #include "ctl/ump.h"
 #include "platform/linux/main_thread.h"
 
@@ -220,6 +225,7 @@ class AlsaMidi : public MidiSystem {
     snd_midi_event_no_status(text, 1);  // every message whole
     std::map<At, std::vector<uint8_t>> sysex;
     std::map<At, UmpReader> whole;
+    HeldKeys<At> down;
     const size_t n1 = (size_t)snd_seq_poll_descriptors_count(fIn.h, POLLIN), n2 = fIn2.h ? (size_t)snd_seq_poll_descriptors_count(fIn2.h, POLLIN) : 0;
     std::vector<pollfd> f(1 + n1 + n2);
     bool changed = false;
@@ -235,9 +241,14 @@ class AlsaMidi : public MidiSystem {
       std::vector<Msg> got;
       bool gone = false;
       const int64_t now = midiNowNs();
+      auto add = [&](const At& from, MidiIn m) { down.see(from, m.b); got.push_back({from, std::move(m), now}); };
+      auto lost = [&] {  // too much came at once, some of it is gone: nothing may hang on a release that never comes
+        sysex.clear();
+        for (auto& [from, b] : down.letGo()) got.push_back({from, {std::move(b), {}, {}}, now});
+      };
       for (snd_seq_event_t* ev = nullptr;;) {
         const int e = snd_seq_event_input(fIn.h, &ev);
-        if (e == -ENOSPC) continue;  // too much came at once: some is lost, go on
+        if (e == -ENOSPC) { lost(); continue; }
         if (e < 0 || !ev) break;
         const At from{ev->source.client, ev->source.port};
         if (ev->source.client == SND_SEQ_CLIENT_SYSTEM) {
@@ -256,17 +267,17 @@ class AlsaMidi : public MidiSystem {
         uint8_t b[16];
         const long n = snd_midi_event_decode(text, b, sizeof b, ev);
         if (n <= 0 || b[0] == 0xFE || b[0] == 0xFF) continue;  // active sensing
-        got.push_back({from, {std::vector<uint8_t>(b, b + n), {}, {}}, now});
+        add(from, {std::vector<uint8_t>(b, b + n), {}, {}});
       }
       for (Ump::Event* ev = nullptr; fIn2.h;) {
         const int e = fUmp.input(fIn2.h, &ev);
-        if (e == -ENOSPC) continue;
+        if (e == -ENOSPC) { lost(); continue; }
         if (e < 0 || !ev) break;
         if (!(ev->flags & Ump::kFlag)) continue;
         const At from{ev->source.client, ev->source.port};
         std::vector<MidiIn> in;
         whole[from].read(ev->words, UmpReader::length(ev->words[0]), in);
-        for (MidiIn& m : in) got.push_back({from, std::move(m), now});
+        for (MidiIn& m : in) add(from, std::move(m));
       }
       // said at once: a box that is back a moment later is a new one, and is greeted again
       if (gone) platform::onMain([this, alive = fAlive] { if (*alive && onPortsChanged) onPortsChanged(); });

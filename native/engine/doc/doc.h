@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The project document in the engine (task NB-R7, review RN5 A10): the state the engine will own.
 //
 // The document is the app's project object `S` exactly as JSON carries it. It changes only through numbered edits,

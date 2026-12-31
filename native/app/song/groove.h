@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: grooves of a clip (24 Dec 2026). A groove says for each 1/16 of one, two or four bars how much earlier or
 // later it plays and how loud it is. It is read out of a clip, notes or audio (grooveFrom), kept in the song's own list
 // (S.grooves), and put on any clip as a setting:

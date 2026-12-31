@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Title Case for menu entries and headings (Ilja's pick CS2, 26 Dec 2026). The code keeps sentence case; a menu row
 // paints what the table says. Only the app's own words are in the table, so a name the user typed stays as typed.
 #pragma once

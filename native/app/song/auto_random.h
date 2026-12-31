@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a random range on an automation dot (Pt::r). Every pass of the song (Play, a jump, each round of the loop)
 // picks another value between v - r and v + r, inside 0 to 100 %. 421Thalamus picks (engine/core/rand_range.h); the same sum here
 // shows what it picked. A dot goes to it as its lowest value and a weight, and the plain dots a shaped line becomes lean on

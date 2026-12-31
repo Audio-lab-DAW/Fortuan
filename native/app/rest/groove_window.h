@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: grooves in the arrangement (24 Dec 2026, song/groove.h). Right-click a clip to read its groove, put it on
 // any other clip, and see in the Groove window what that did: every 1/16 with how early or late it is, and the clip under it
 // before and after. The groove is a setting of the clip, so there is nothing to commit and it comes off again at any time.

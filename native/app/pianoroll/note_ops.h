@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 10): what the piano roll does to notes, without any drawing. Pure functions over
 // song::Song::ENote lists so the headless tests check them directly: quantize (the page's PQZ: grid, triplet/dotted/5/7,
 // strength, swing, starts/ends/lengths, non-quantize range, looser off-beats, keep feel, strums kept together, Back to

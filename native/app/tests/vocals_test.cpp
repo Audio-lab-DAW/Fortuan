@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: checks of the words that are sung and rapped (song/vocals.h, model/vocals.h, singing/). No picture, no sound.
 //   fortuan_native_vocals_test --out DIR   (exit 0 = every check passed)
 // The word list; words over notes, split and held notes, melody and flow, a word on one note, takes, shapes, the song's own way to

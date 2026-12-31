@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NP 13b (lane V, alengine 0.61): the Mouth Kit's beatbox detector and classifier in 421Brain.
 // The engine hands a monitored Mouth Kit track's input to the native Mouth Kit (vx_kit.cpp, wantsInput), which finds each hit,
 // measures it, picks the pad from the examples the page sends and plays it at once. Two small doors to the engine:

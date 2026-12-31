@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): Clip FX, the effects chain rendered into a clip (stage 80). The effects are 421Thalamus's
 // own devices, the same as on a track: the engine library renders the chain over the clip's audio (thal::renderFx), handed
 // in through setFxRenderer by the program that links the engine (song::useThalamus). Without an engine (toolkit tests, the

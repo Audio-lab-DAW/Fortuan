@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // dsp_check (task NB, N1/N5): 'does it work' checks of the shared DSP toolkit (native/dsp/). No references, no
 // sound card. Prints one JSON object; exit code 1 when any check fails.
 #include "../dsp/al_dsp.h"

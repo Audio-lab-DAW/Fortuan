@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A whole-sample stereo delay that can change its length without a click: the delay compensation's lines (mix/bus_graph.h) and
 // the Rack's (core/dev_rack.h). run() plays the frames `want` frames late; when `want` changes, the two places in the line are
 // crossfaded over 20 ms, as soon as the line holds that much sound. No allocation in run(): make() and grow() (the loading or command thread) set the longest delay.

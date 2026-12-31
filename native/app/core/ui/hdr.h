@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: light above white on HDR screens (Ilja, 31 Dec 2026; docs/native-ui/hdr.md).
 //
 // The whole interface stays as it is: what was white stays exactly that white. Only what asks through shine() is drawn

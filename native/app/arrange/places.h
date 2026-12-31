@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: every named place of the song in one list (Ilja's pick LS2, 26 Dec 2026): sections, markers and the loops kept by
 // name, by their position. Opened by the list button over the track headers and by arr.places.
 #pragma once

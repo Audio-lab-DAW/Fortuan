@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Outboard, the instrument (30 Dec 2026): plays a synth that stands on the desk. The track's notes, the bend and the wheels go to a MIDI
 // output, each at the moment its sample plays; what the synth plays comes back from the sound card's inputs. `delay` is how long all
 // of that takes (Measure: six short notes), latency() tells delay compensation, so the synth stands on the song like any other sound.

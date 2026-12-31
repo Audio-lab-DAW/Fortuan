@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task SOV): the song overview, as in the web app. The whole song over the arrangement: every track as one
 // row, the clips with their notes and waves faint, all automation as clear hairlines over each other, and the master's
 // loudness as a simple row at the very bottom. It opens by zooming out past the far end, or with Shift+O.

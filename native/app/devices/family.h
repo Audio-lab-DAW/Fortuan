@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W2-A): devices that do nearly the same job are one device with a mode switch.
 // The song keeps the type each mode always had ("side", "duck", "ftvs"...), so old songs, their sound, presets, racks and
 // controller pages stay as they are; the switch puts another type in the same place and carries over what both have.

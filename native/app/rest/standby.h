@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: makes the recordings of tracks with plug-ins that lie in the song (song/standby.cpp), one at a time and only
 // while the song stands: a few seconds after the last Play, edit or selection. Play, an edit or an export stops the one being
 // made. Settings > Plug-ins, "Keep a recording of plug-in tracks". It also says when a song's plug-ins are not on this computer.

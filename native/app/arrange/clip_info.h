@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the facts at the right end of a clip's name strip (Ilja's picks of 26 Dec 2026, TX3 IC2 MO1 LK1 PL0 WN2, and
 // CN2 of 27 Dec): its kind, what was changed on it, how long it is, and how many repeats it has. One quiet line in one size and one ink,
 // only what was changed in the colour of its kind on a dark chip (his pick CH2 of 28 Dec 2026).

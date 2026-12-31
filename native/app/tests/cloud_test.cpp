@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: songs in the user's own cloud (cloud/): the rules between two computers without windows, a folder and a
 // made-up WebDAV server, signing in, and the whole app with a second computer beside it.
 //   fortuan_native_cloud_test --out DIR [--dav URL USER KEY]      (exit 0 = every check passed)
@@ -454,8 +457,10 @@ int main(int argc, char** argv) {
   check(A->tabCloudBox(0).isEmpty() && !fs::exists(u8(host.dir + "/cloud.json")), "without a cloud: no sign, nothing kept");
   app->frame().cmds.run("cloud.open");
   settle(0.3);
-  check(win() && named("Nextcloud") && named("A folder"), "the window offers the places");
+  check(win() && named("Use a Folder You Already Have") && named("More ▾"), "the window offers the places");
+  press("More ▾");
   check(named("Fortuan account") && named("Soon"), "what is coming is there too, marked Soon");
+  press("Less ▴");
   shot("1-places");
   {  // a menu says it the same way: shown, nothing to choose
     bool ran = false;
@@ -475,7 +480,7 @@ int main(int argc, char** argv) {
     check(!ran && open, "a click on it does nothing");
     if (open) { app->ui().closeLayer(menu); settle(0.2); }
   }
-  press("Pick…");
+  press("Use a Folder You Already Have");
   done();
   check(C->on() && C->last() && fs::exists(u8(box + "/Fortuan Cloud/fortuan.json")), "a folder is picked");
   check(C->sign(mine) == Sign::InPlace && !A->tabCloudBox(0).isEmpty(), "the open song went along, its tab has the sign");
@@ -589,11 +594,11 @@ int main(int argc, char** argv) {
   settle(0.3);
   press("Disconnect");
   done();
-  check(!app->cloudIf()->on() && fs::exists(u8(songs + "/Salt flats.421")) && named("Nextcloud"), "Disconnect: songs stay, the places are offered again");
+  check(!app->cloudIf()->on() && fs::exists(u8(songs + "/Salt flats.421")) && named("Use a Folder You Already Have"), "Disconnect: songs stay, the places are offered again");
 
   // Nextcloud and the own server in the window
   auto into = [&](const std::string& hint, const std::string& t) { ui::View* v = named(hint); check(v != nullptr, "field: " + hint); if (!v) return; const SkRect r = v->winRect(); clickAt({r.centerX(), r.centerY()}); type(t); };
-  auto row = [&](const std::string& n) { ui::View* v = named(n); if (v) v = findIn(v->parent()->parent(), [](ui::View* x) { return x->describe() == "Sign in"; }); check(v != nullptr, "row: " + n); if (v) { const SkRect r = v->winRect(); clickAt({r.centerX(), r.centerY()}); } settle(0.2); };
+  auto row = [&](const std::string& n) { if (!named(n)) press("More ▾"); ui::View* v = named(n); if (v) v = findIn(v->parent()->parent(), [](ui::View* x) { return x->describe() == "Sign in"; }); check(v != nullptr, "row: " + n); if (v) { const SkRect r = v->winRect(); clickAt({r.centerX(), r.centerY()}); } settle(0.2); };
   row("Your own server");
   shot("8-own-server");
   into("Address", "http://cloud.test");
