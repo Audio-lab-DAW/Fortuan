@@ -1,6 +1,7 @@
 // The About window (Ilja, 25 Dec 2026: "make it clean", the main features and the rest behind a button). Left a picture:
 // the wireframe axolotl of the old About picture, drawn live, swimming in flat water. Right the name, the version and six
-// features; "More features" turns that side to the whole list with the facts about this copy under it.
+// features; "More features" turns that side to the whole list with the facts about this copy under it, "How it works" turns
+// the whole window to the framework map (about_map.cpp).
 // Sizes are points on a window 900 wide; a smaller app window makes all of it smaller (u), a narrow one leaves the picture out.
 // At rest only the axolotl and the bubbles move: an overlay, 20 pictures a second (frame/axolotl.h, docs/perf/cpu-rules.md).
 #include <algorithm>
@@ -11,7 +12,7 @@
 #include "arrange/fortuan_logo.h"
 #include "arrange/frame_bars.h"
 #include "core/safe_text.h"
-#include "core/ui/anim.h"
+#include "frame/about_parts.h"
 #include "frame/axolotl.h"
 #include "frame/panels.h"
 #include "frame/splash.h"
@@ -215,23 +216,6 @@ class AboutButton : public Button {
   Kind fKind;
 };
 
-// ---- one of the two sides of the text: it fades in when it comes
-class Side : public View {
- public:
-  bool hitSelf(SkPoint) const override { return false; }
-  void come() { setHidden(false); alpha = Tween::instant ? 1 : 0; fT0 = -1; if (!Tween::instant) animate(); }
-  bool tick(double now) override {
-    if (fT0 < 0) { fT0 = now; fIn.start(0, 1, now, 0.18); }
-    alpha = fIn.at(now);
-    invalidate();
-    return fIn.running(now);
-  }
-
- private:
-  Tween fIn;
-  double fT0 = -1;
-};
-
 class AboutView : public View {
  public:
   AboutView(Window& w, const AboutInfo& i) {
@@ -256,7 +240,10 @@ class AboutView : public View {
     fFacts = {{"Build date", i.build.empty() ? "–" : i.build}, {"System", plat}, {"Sound engine", i.engine},
               {"Created by", "Ilja V. Jakovliev"}, {"Licence", "Open source, GPL-3.0"}, {"Plug-ins found", i.plugins < 0 ? "Not looked yet" : std::to_string(i.plugins)}};
     const std::string info = "Fortuan " + (i.product.empty() ? i.version : i.product + " (app " + i.version + ")") + " · " + i.engine + " · " + i.platform + " · " + i.build;
-    fMore = add<AboutButton>("More features", AboutButton::Bare, [this] { turn(!fTurned); });
+    fMap = addAboutMap(*this, i);
+    fMore = add<AboutButton>("More features", AboutButton::Bare, [this] { turn(fTurned == Main ? All : Main); });
+    fHow = add<AboutButton>("How it works", AboutButton::Bare, [this] { turn(Map); });
+    fHow->tip = "Fortuan's parts, from your hands to your ears";
     fCopy = fAll->add<AboutButton>("Copy details", AboutButton::Face, [win, info] { win->host().setClipboardText(info); win->notify("Copied", 1); });
     fCopy->tip = "Copies the version, the system and the build, for a report";
     fUpd = add<AboutButton>("Check for updates", AboutButton::Main, [this, win, f = i.checkUpdates] { win->closeLayer(this); if (f) f(); });
@@ -265,6 +252,7 @@ class AboutView : public View {
     fX->tip = "Close (Esc)";
     fPic = add<AboutPicture>();  // last: what moves in it is drawn only where no later part of the window lies
     fAll->setHidden(true);
+    fMap->setHidden(true);
     fit(w);
   }
   std::string describe() const override { return "Fortuan 4:2:1 " + artVersionLine(); }
@@ -280,6 +268,7 @@ class AboutView : public View {
     const SkRect b = bounds();
     const float rad = winCorner(14), l = fLeft + kPad * fU, u = fU;
     c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fill(x.th.panel));
+    if (fTurned == Map) return;  // the map draws its own side
     // the logo and the name are one mark, as on the Settings card: the pill as tall as the capitals, on the name's baseline
     const SkFont name = x.text.inter(700, 34 * u);
     const float base = 74 * u, lu = 34 * u * 0.727f / 390;
@@ -293,7 +282,7 @@ class AboutView : public View {
     draw(c, x.text.inter(400, 13.5f * u), artVersionLine(), l, base + 30 * u, x.th.lab);
     const float right = b.right() - kPad * u;
     c->drawRect(SkRect::MakeLTRB(l, b.bottom() - 80 * u, right, b.bottom() - 80 * u + 1), fill(x.th.line));
-    if (!fTurned) return;
+    if (fTurned == Main) return;
     const float cw = (right - l) / 3;
     for (size_t i = 0; i < columns().size(); ++i) draw(c, x.text.inter(600, 12 * u), columns()[i].title, l + cw * float(i), 150 * u, x.th.lab);
     for (size_t i = 0; i < fFacts.size(); ++i) {
@@ -308,23 +297,26 @@ class AboutView : public View {
   }
 
  private:
-  void turn(bool all) {
-    fTurned = all;
-    fMain->setHidden(all);
-    fAll->setHidden(!all);
-    (all ? fAll : fMain)->come();
-    fMore->setText(all ? "Back" : "More features");
-    fMore->back = all;
+  enum Page { Main, All, Map };
+  void turn(Page p) {
+    fTurned = p;
+    Side* sides[3] = {fMain, fAll, fMap};
+    for (int k = 0; k < 3; ++k) if (k != p) sides[k]->setHidden(true);
+    sides[p]->come();
+    fMore->setText(p == Main ? "More features" : "Back");
+    fMore->back = p != Main;
+    fHow->setHidden(p != Main);
+    fUpd->setHidden(p == Map);
     fit(*window());
     relayout();
     invalidate();
   }
   void fit(Window& win) {
     const SkSize ws = fFor = win.size();
-    const bool pic = ws.width() * 0.94f >= 620;
-    const float full = pic ? kW : kW - kArt;
-    fU = std::max(0.45f, std::min({1.f, ws.width() * 0.94f / full, ws.height() * 0.92f / kH}));
-    const float u = fU, w = std::round(full * u), h = std::round(kH * u);
+    const bool map = fTurned == Map, pic = !map && ws.width() * 0.94f >= 620;
+    const float full = map ? kMapW : ws.width() * 0.94f >= 620 ? kW : kW - kArt, tall = map ? kMapH : kH;
+    fU = std::max(0.45f, std::min({1.f, ws.width() * 0.94f / full, ws.height() * 0.92f / tall}));
+    const float u = fU, w = std::round(full * u), h = std::round(tall * u);
     fLeft = pic ? std::round(kArt * u) : 0;
     width(w).height(h);
     fPic->setHidden(!pic);
@@ -332,6 +324,8 @@ class AboutView : public View {
     place(fPic, 0, 0, std::max(1.f, fLeft), h);
     place(fMain, 0, 0, w, h);
     place(fAll, 0, 0, w, h);
+    place(fMap, 0, 0, w, h);
+    fMap->layoutMap(u);
     const float l = fLeft + kPad * u, room = w - kPad * u - l;
     for (size_t i = 0; i < fFeats.size(); ++i) {
       fFeats[i]->u = u;
@@ -343,20 +337,23 @@ class AboutView : public View {
         fItems[n]->u = u;
         place(fItems[n], l + float(k) * room / 3, (160 + 25 * float(i)) * u, room / 3 - 6 * u, 23 * u);
       }
-    for (AboutButton* b : {fMore, fCopy, fUpd, fX}) b->u = u;
+    for (AboutButton* b : {fMore, fHow, fCopy, fUpd, fX}) b->u = u;
     const float by = h - 54 * u, bh = 28 * u, uw = fUpd->need(win.text()), cw = fCopy->need(win.text());
-    place(fMore, l, by, fMore->need(win.text()), bh);
+    const float bl = map ? 32 * u : l, mw = fMore->need(win.text());
+    place(fMore, bl, map ? h - 40 * u : by, mw, bh);
+    place(fHow, l + mw + 22 * u, by, fHow->need(win.text()), bh);
     place(fUpd, w - kPad * u - uw, by, uw, bh);
     place(fCopy, w - kPad * u - uw - 8 * u - cw, by, cw, bh);
     place(fX, w - 40 * u, 12 * u, 28 * u, 28 * u);
   }
   AboutPicture* fPic;
   Side *fMain, *fAll;
+  MapSide* fMap;
   std::vector<FeatView*> fFeats;
   std::vector<ItemView*> fItems;
   std::vector<std::pair<std::string, std::string>> fFacts;
-  AboutButton *fMore, *fCopy, *fUpd, *fX;
-  bool fTurned = false;
+  AboutButton *fMore, *fHow, *fCopy, *fUpd, *fX;
+  Page fTurned = Main;
   float fU = 1, fLeft = 0;
   SkSize fFor{0, 0};
 };
