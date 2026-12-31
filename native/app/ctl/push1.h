@@ -428,6 +428,7 @@ class Push1 : public Surface {
   static constexpr double kHoldPick = .35;  // shorter is a turn that starts: the pads go on playing
   void songTouch(int i, bool on);
   void songPick(int i);                // -1: none
+  bool fSongSelect = false, fSongFixed = false;  // Select is down; every hit as loud as the original (Accent)
   int fSongTouch = -1, fSongPick = -1, fSongPickRow = 0;
   double fSongTouchT = 0;
   std::array<PadFrame, 64> fSongFrame{};
