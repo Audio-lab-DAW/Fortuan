@@ -445,6 +445,15 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the titl
   and reopen, names, Match loudness with a fed Master meter, Switch on the bar, Blind test, Keep as a version, Ref, the
   history with its window, notes, the marks and their switch. The engine's trim: `tools/native-lab/np_listen_check.py`.
 
+## More effects than slots (31 Dec 2026, Ilja's pick)
+
+The effects scroll inside their slots with the wheel; the strip, the instrument and the row of channels stay. A thin mark over
+the first and the last slot says how many are out of view on that side ("3 more" with an arrow) and is there only while some
+are. A click on a mark brings the effects on that side, a right-click lists them by name, an effect held over a mark while it is
+dragged scrolls them. "+ effect" is the last row of the list. Code: `MixerStrip::fxListRect`, `fxMark`, `fxHidden`,
+`scrollFx`; the place of each channel is kept in `MixerPanel::fxViews`. The rows of the Focus view keep "+N more". A wheel
+that has just moved the channels sideways does not catch on the slots for a quarter of a second.
+
 ## An opened channel (24 Dec 2026, Mixer redesign part 3)
 
 A click on a section of a channel opens that channel: it stands 134 points wide (`MixerPanel::handWidth`) and shows that
