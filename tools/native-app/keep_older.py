@@ -15,6 +15,7 @@ import argparse, hashlib, json, os, re, subprocess, sys, tempfile
 
 TAG, INDEX, MANIFEST = 'older-versions', 'older-versions.json', 'fortuan-native-manifest.json'
 MAC, WIN = 'Fortuan-Native-mac-universal.zip', 'Fortuan-Native-windows-x64.zip'
+LINUX = 'Fortuan-Native-linux-x64.AppImage'  # on "Older versions" from the start, as the zips are
 FIRST = (1, 811)  # versions before this one cannot take part in an update
 
 
@@ -126,6 +127,9 @@ def keep_older(gh, repo, new_tag, target, keep):  # repo: the name the download 
                             entry['macx64'] = e
                         else:
                             entry['win'] = e
+                    there = named(LINUX, version, build)
+                    if 'linux' in m and there in names:  # the app on Linux updates itself from 1.873 on
+                        entry['linux'] = {'url': f'{base}/{there}', 'size': m['linux']['size'], 'sha256': m['linux']['sha256']}
                     lower = [e['version'] for e in kept + added if num(e['version']) < num(version)]
                     entry['notes'] = own_notes(m['notes'], version, max(lower, key=num) if lower else None)
                     added.append(entry)
@@ -139,13 +143,13 @@ def keep_older(gh, repo, new_tag, target, keep):  # repo: the name the download 
             with open(path, 'w', encoding='utf-8') as f:
                 json.dump({'versions': versions}, f, ensure_ascii=False, indent=1)
             gh.upload(TAG, path)
-            used = {e[k]['url'].rsplit('/', 1)[1] if k else e['url'].rsplit('/', 1)[1] for e in versions for k in ('', 'win')}
+            used = {b['url'].rsplit('/', 1)[1] for e in versions for b in (e, e['win'], e.get('linux')) if b}
             try:  # what installed copies are being offered right now
                 for r in rel:
                     if r['tag'] not in moved and re.fullmatch(r'fortuan-\d+(\.\d+)+-build\d+', r['tag']) and MANIFEST in gh.assets(r['tag']):
                         with open(gh.download(r['tag'], MANIFEST, tmp), encoding='utf-8') as f:
                             m = json.load(f)
-                        used |= {m['url'].rsplit('/', 1)[1], m['win']['url'].rsplit('/', 1)[1]}
+                        used |= {b['url'].rsplit('/', 1)[1] for b in (m, m['win'], m.get('linux')) if b}
                 for name in gh.assets(TAG):
                     if name != INDEX and name not in used:
                         gh.drop_asset(TAG, name)

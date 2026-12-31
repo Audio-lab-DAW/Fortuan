@@ -1,6 +1,6 @@
 // Fortuan Native (task NUI stage 14, connected in task IAU): the native app's updater.
 // Feed = fortuan-native-manifest.json of the newest release (tools/native-app/make_manifest.py): version, build, notes, and
-// url, size, sha256 per platform (top level = Apple Silicon, blocks `macx64` and `win`). The network, the worker thread and
+// url, size, sha256 per platform (top level = Apple Silicon, blocks `macx64`, `win` and `linux`, the AppImage). The network, the worker thread and
 // the file work are injected (core/app_update.cpp connects them), so everything here runs headless:
 // check -> available -> download -> checked (size, sha256), unpacked, tried out -> ready -> install.
 // One click does it all (Ilja, 26 Dec 2026): "Update and restart" downloads, and the app closes as soon as it may
@@ -29,7 +29,7 @@ struct Manifest {
   int build = 0;
   bool valid = false;
   std::string label() const { return version + (build ? " (build " + std::to_string(build) + ")" : ""); }
-  // platform = "mac-arm64" | "mac-x64" | "win-x64": picks the matching block of the manifest (like forPlat in native-update.js)
+  // platform = "mac-arm64" | "mac-x64" | "win-x64" | "linux-x64": picks the matching block of the manifest (like forPlat in native-update.js)
   static Manifest parse(const Json& j, const std::string& platform);
 };
 
@@ -44,6 +44,7 @@ struct UpdateIO {
   std::function<bool(const std::string& zip, const Manifest& m, std::string* payload, std::string* err)> prepare;
   std::function<double()> appSize;                       // worker thread: bytes of this copy of the app
   std::function<std::string()> whyNot;                   // "" = this copy of the app can be replaced
+  bool tellOnly = false;                                 // a Linux package: a new version is only a line, never a window by itself
   std::function<std::string()> notNow;                   // "" = the app may close now ("Stop the recording first")
   std::function<std::string()> waitFor;                  // "" = it may close by itself now; else what it waits for ("Restarts when song stops.")
   std::function<void()> beforeInstall;                   // keeps a version of the song
@@ -104,6 +105,7 @@ class Updater {
   const std::string& file() const { return fFile; }
   const std::string& current() const { return fCur; }
   std::string whyNot() const { return fIO.whyNot ? fIO.whyNot() : ""; }
+  bool tellOnly() const { return fIO.tellOnly; }
   double progress() const { return fShare; }  // of the download, 0..1
   bool newer(const Manifest& m) const;
   // what the window's boxes show

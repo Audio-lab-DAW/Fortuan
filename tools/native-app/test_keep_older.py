@@ -2,7 +2,7 @@
 """keep_older.py against a page of releases that is a folder in memory."""
 import hashlib, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from keep_older import FIRST, INDEX, MAC, MANIFEST, TAG, WIN, keep_older, named
+from keep_older import FIRST, INDEX, LINUX, MAC, MANIFEST, TAG, WIN, keep_older, named
 
 NOTES = '\n'.join(f'v1.{n} Change {n}' for n in range(880, 800, -1))
 
@@ -88,5 +88,23 @@ have = set(g.page[TAG])
 keep_older(g, 'o/r', n5, 'main', 1)
 check(have <= set(g.page[TAG]), 'when the newest manifest cannot be read, no file is deleted')
 Fake.download = real
+
+# Linux: the AppImage is on "Older versions" from the start, and stays with its version
+g = Fake()
+g.page[TAG] = {}
+def linux(n, build):
+    t = g.app(n, build, apart=True)
+    there, data = named(LINUX, f'1.{n}', build), b'lin%d' % build
+    g.page[TAG][there] = data
+    m = json.loads(g.page[t][MANIFEST])
+    m['linux'] = {'url': f'https://github.com/o/r/releases/download/{TAG}/{there}', 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+    g.page[t][MANIFEST] = json.dumps(m).encode()
+    return t, there
+_, a = linux(873, 600)
+t, b = linux(874, 610)
+keep_older(g, 'o/r', t, 'main', 30)
+v = g.list()[0]
+check(v['version'] == '1.873' and v['linux']['url'].endswith(a), 'an older version can be gone back to on Linux too')
+check(a in g.page[TAG] and b in g.page[TAG], 'both AppImages stay')
 print(f'{fails} failed')
 sys.exit(fails > 0)

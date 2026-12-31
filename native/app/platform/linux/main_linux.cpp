@@ -648,6 +648,13 @@ class LinuxWindow : public fn::Host {
     const char* d = ownSettings.empty() ? SDL_GetUserFolder(SDL_FOLDER_MUSIC) : nullptr;
     return d ? std::string(d) + "Fortuan/User Library" : fn::Host::libraryDir();
   }
+  bool installed = false;  // not a self-test or a benchmark: only then updates look (task IAU)
+  std::string appPath() override {
+    if (!installed || fn::os::here()) return "";  // Fortuan OS has its own update
+    std::error_code ec;
+    const std::string exe = utf8(fs::read_symlink("/proc/self/exe", ec));
+    return ec ? "" : fn::frame::linuxApp(exe, envText("APPIMAGE"), envText("APPDIR"), !envText("SNAP").empty());
+  }
   std::string settingsDir() override {
     if (ownSettings.empty()) return fn::platform::settingsFolder();
     std::error_code ec;
@@ -969,6 +976,7 @@ class LinuxWindow : public fn::Host {
       case SDL_EVENT_USER: called(); break;
       case SDL_EVENT_QUIT:  // the end of the session, or a signal: nothing can be asked
         keepPlace();
+        core->frame().systemEnds = true;  // an update that is ready waits for the next run
         core->endNow();
         quitting = true;
         break;
@@ -1184,6 +1192,7 @@ int main(int argc, char** argv) {
 #endif
 #endif
   const bool installed = selftestWindow.empty() && bench.empty();
+  w.installed = installed;
   if (installed && fn::frame::swapRunning(w.settingsDir())) return 0;  // its files are being replaced: the new version opens in a moment
   w.setSmallest();
   if (const auto d = LinuxWindow::displays(); installed && !d.empty()) {  // the self-tests and benchmarks measure a window of a known size

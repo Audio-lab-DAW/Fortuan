@@ -111,8 +111,8 @@ Manifest Manifest::parse(const Json& j, const std::string& platform) {
   Manifest m;
   if (j.type != Json::Obj) return m;
   const Json* src = &j;
-  const char* alt = platform == "win-x64" ? "win" : platform == "mac-x64" ? "macx64" : nullptr;
-  if (alt) {  // an Intel Mac or Windows app reads only its own block, never the Apple Silicon zip
+  const char* alt = platform == "win-x64" ? "win" : platform == "mac-x64" ? "macx64" : platform == "linux-x64" ? "linux" : nullptr;
+  if (alt) {  // Intel Mac, Windows and Linux read only their own block, never the Apple Silicon zip
     src = j.find(alt);
     if (!src || src->type != Json::Obj) return m;
   }
