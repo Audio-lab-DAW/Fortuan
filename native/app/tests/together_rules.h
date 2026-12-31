@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The rules of working together without the app (together_test.cpp): several people, each with a song, notes and a folder of
 // their own, and a sync program between the folders that brings files late, in any order, and halves of them.
 #pragma once

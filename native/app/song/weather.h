@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Weather modulator in a song, {type: "weather", p: {...}, routes: [{pid, d, c, s, at}]}: one small sky that moves
 // several knobs together. The sky is the engine's (engine/core/weather.h); here are its settings.
 //   p: sky (its number), syn, sync (beats for one low), hz, rt, lo (drops not quite on their grid), dg (that grid, beats), and its dials

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // alseal: the Sound seal of a scene (dsp/al_seal.h), and two seals against each other. No sound card.
 //   alseal take scene.json out.seal [seconds=0: the scene's own frames]
 // Compared by tools/native-lab/seal_compare.cpp. The scenes of the check across computers come from tools/native-lab/seal_songs.py.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB FX
 // The Hall reverb (dev_hall.h, task NB FX run 40; rebuilt on the reverbs' ring, dsp/al_ring.h, docs/reverb-ring.md):
 // Hall and Plate ring after a burst for about the set decay and stay finite; Freeze holds the tail, for a minute too;

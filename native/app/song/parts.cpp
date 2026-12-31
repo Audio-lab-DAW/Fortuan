@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the parts Live plays (Ilja, 25 Dec 2026; docs/native-ui/live-engine.md). A part is a section of the song. One
 // with `side` stands beside the song: behind its end, on the same tracks and the same time line, so every tool of the arrangement
 // works on it. Normal Play and every export know nothing of it (withoutSides); only while Live is on the engine has it too.

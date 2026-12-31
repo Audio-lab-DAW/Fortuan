@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // AudioLab VST3 test (task NM1, test C). A small native Mac app, not the DAW:
 // it lists the VST3 plug-ins found on this Mac (each bundle is scanned in a separate process), loads one,
 // opens the plug-in's own window, plays notes from the computer keyboard or a test pattern through the

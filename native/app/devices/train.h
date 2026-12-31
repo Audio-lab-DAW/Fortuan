@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Cortex's Train page, what it shows and what its controls ask for. ai/train.cpp fills it, devices/train_box.cpp
 // draws it. One training at a time for the whole app, so every Cortex shows the same page. Not in the song.
 #pragma once

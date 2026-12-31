@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Double (the Push's button and the command clip.double). A MIDI clip or loop becomes twice as long with its
 // notes, controllers and envelopes written out a second time; an audio clip, or a clip that is repeated already, gets as many
 // repeats again. Nothing that comes after it on the track is moved or covered: without room it stays as it is.

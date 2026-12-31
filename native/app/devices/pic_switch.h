@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: PicSwitch, a small button that stands on a device's picture.
 // The buttons that change what a drag on the picture does stand on the picture itself, at its top left, as small signs
 // (Ilja, 26 Dec 2026; rules MT1 to MT3 in docs/native-ui/design-language.md): the pencil is a step away from the curve it

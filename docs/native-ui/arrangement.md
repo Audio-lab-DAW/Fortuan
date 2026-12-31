@@ -468,6 +468,10 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
 - The lane (`arrange/tempo_row.{h,cpp}`, 44 points under the ruler, setting `arrange.tempoLane`, command `view.tempoLane`): double-click adds, drag a dot or a signature, double-click a dot to type, right-click for the rest. The transport's BPM field has the same choices on right-click and shows the tempo at the playhead while playing.
 - Bars: ruler, grid, Snap 1 bar, BAR read-out, metronome and count-in follow the time signatures. New code asks `song->sigs`, never `beat / 4`.
 - Skipped part: command `arrange.skip`, or right-click the BPM field or the red band. The playhead jumps when it comes from before the part; not while audio records.
+- Versions of the bar's read-outs (30 Dec 2026, `arrange/bar_versions.cpp`): `arrange.loopShows` (one box with the whole
+  song, or a box for each end), `arrange.barShows`, `arrange.timeShows`, `arrange.tempoShows`, `arrange.loudShows` and
+  `look.mixerButton`. The right-click menu of each shows them first, as the drawings of Settings (`prefPics`, `versionsFirst`).
+  With one loop box `transport.locatorRight` is `gone`. A version without ticks is drawn only when something it shows is new.
 - Clock: setting `arrange.clock` (hms, ms, tc), or right-click the clock.
 - What follows since task W2-F: warp between two markers (`song::warpLine` breaks the straight lines at every change and every 1/2 beat of a glide), clip device renders (`ClipJob::secAt / beatsAt / offSec / lenSec`, `tempoKey` in the render key), MIDI clock out (`al::sync::BeatMap`, handed to the device's thread through a try-lock slot), MIDI time code and clock in, MIDI file export and import, DAWproject, Capture, the arpeggiator, the Mackie counter, and the bar numbers and new clips of every window (`SigMap::barAt / barEnd / bar / barBeat`).
 - Rule: `Clip::off` counts song beats when the clip is warped and beats of the first tempo when it is not. Ask `Song::offSec`, `Song::recStart`, `Song::beatsFor`, never `off * 60 / bpm`. Switching warp converts it (`Song::warpSwitched`).
@@ -923,7 +927,7 @@ they come), `arrange/map_peek.cpp` (the Map coming up and sliding in), `buildBot
   window (`wantRoom()`). As they come, from the left: Browser, Mixer with its loudness | Keys with its arrow, Capture; centre:
   the transport | Automation with its arrow | metronome, tempo, clock | loop start, loop end; right: the assistant, Low latency
   (hidden until brought in), CPU; Live at the far right. `|` = a thin line, drawn between two groups (`BottomBar::groups`,
-  `lines()`). Parts are 28 high, corner 2. No words under the signs unless Settings > Look > Words on transport bar
+  `lines()`). Parts are 32 high (`kBarTall`), corner 2. Browser, Mixer, Lufs, keyboard and Capture are `captioned`: one gray, their word always under the picture on `wordLine()`, blue while open (Ilja, 30 Dec 2026). No words under the signs unless Settings > Look > Words on transport bar
   (`look.barWords`). The Settings cartouche is not here: it stands at the top left, before the song tabs.
   The glass is one pane (`FloatHolder::Panel::rim = 0`: no white hairline, the
   pane only gets darker at its very edge and has the soft shadow).

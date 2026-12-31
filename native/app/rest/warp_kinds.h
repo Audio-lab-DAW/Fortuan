@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how a clip is stretched, picked by its own sound (Ilja's warp page, 30 Dec 2026): a card with one picture per
 // kind, each showing this clip as that kind makes it, and the few settings of the one that is on. docs/native-ui/warp-kinds.md
 #pragma once

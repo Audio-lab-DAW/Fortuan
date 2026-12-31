@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the controls of the Weather, the Web and the Morph pad, and what they share: ready-made settings, tabs, dials
 // from the list of knobs (song/mod_dials.h), one row per output, and a hand in the picture that moves dials (ModulatorsView::pull).
 #include <algorithm>

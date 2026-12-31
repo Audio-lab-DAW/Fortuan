@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the flat look's corners and grounds for code that draws its own shapes (docs/native-ui/design-language.md).
 // Every other theme gets back what the caller names, so a part is written once: its own look and, in the flat theme, the
 // language's. Call it while painting, never for a stored value: the theme can change.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Tutorials and the ? menu (lessons/). Parts, so that they can run side by side (--only a,b; none = all):
 //   words    the texts, the commands, the ? menu, the Tutorials window, pointing
 //   course   the first four by hand and with "Do it for me", the arrows, the list of steps, progress, keep or take away at the end

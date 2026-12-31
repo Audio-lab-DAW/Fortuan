@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Map's view box, the way the old app worked. The box is what the arrangement shows, in time and in
 // tracks. Drag it to move, drag a side to zoom that way, a corner for both at once, press beside it to jump there, turn the
 // wheel to zoom around the pointer (tracks and time together, or time alone: Settings > Arrange > Zoom style), double-click

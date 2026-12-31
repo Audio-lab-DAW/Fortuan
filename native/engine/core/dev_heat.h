@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Distort ('heat', the third way of Saturate, 28 Dec 2026): squash, then heat, then a broad tone, in the order people chain them.
 //
 //   Squash   one very fast compressor for both sides (1.2 ms to grab, 140 or 700 ms to let go): threshold and ratio go together.

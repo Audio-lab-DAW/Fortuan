@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task IAU): updates from the download to the swapped files, with real processes.
 //   fortuan_native_update_test --out DIR                    this program plays both the old and the new app
 //   fortuan_native_update_test --out DIR --net              the real download code (Mac, Windows)

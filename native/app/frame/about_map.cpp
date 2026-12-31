@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The About window's "How it works" (Ilja, 29 and 30 Dec 2026): the simple framework map, from the hands to the ears. The parts,
 // their names and what is coming come from docs/framework-map/map.json, compiled in, so the map changes with the program.
 // The plan is fixed, so that no lines cross (as on the map's pages): what you play, the engine and what you hear on one line;

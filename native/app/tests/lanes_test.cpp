@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: automation by hand (arrange/lane_hand.h), driven with real pointer and key events, no sound.
 //   fortuan_native_lanes_test --out DIR [--song FILE]   (exit code 0 = every check passed; PNGs in DIR)
 // The pencil, dots, bends, the trim handle, the shape menu's preview, the selection box, clip envelopes as blocks.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Vocal's real voice in the app (singer/keeper.h does the work): what it asks the app, and when it goes on.
 #include <algorithm>
 #include <thread>

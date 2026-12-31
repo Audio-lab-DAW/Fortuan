@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser's Stash tab in the whole app: clips dragged out of the song into it and back onto a track, heard,
 // renamed, put back where they were, saved with the song. Pictures at retina size.
 //   fortuan_native_stash_test --out DIR [--theme NAME]     (exit 0 = every check passed)

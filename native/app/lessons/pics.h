@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the small moving pictures of the tutorials, one for each action (Ilja's pick of 28 Dec 2026: "the hand does it").
 // A picture is 186 x 106 points, drawn from the theme's colours: p runs from 0 to 1, a hand comes, does it, and the result stands.
 #pragma once

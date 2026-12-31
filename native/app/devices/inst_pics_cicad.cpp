@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the picture of Cicadas (type "cicad"; instruments/cicad.cpp). A field at dusk: every cicada sits on its stem where it is
 // heard, left to right, as high as its note, smaller when it is further away (core/cicada_place.h, the same seats as the sound). While one
 // sings its wings are lit, as loud as it sounds. The bar at the foot is one call: how long it lasts and the steps it is cut into.

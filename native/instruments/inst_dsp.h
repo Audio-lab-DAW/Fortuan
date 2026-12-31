@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Small building blocks for the native instruments (task NB2). NB's shared toolkit (native/dsp/) has no filters,
 // oscillators or envelopes yet; until it does, the instruments use these. When native/dsp/ has them, the
 // instruments switch over and this file shrinks (see docs/lanes/nb2-next.md). Written fresh for AudioLab; the

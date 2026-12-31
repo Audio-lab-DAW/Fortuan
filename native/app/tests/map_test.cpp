@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Map (Ilja's picks of 25 Dec 2026, "Song first"). Real pointer events on the five pictures: the song's
 // picture grows with the song up to its limit, the switches inside the pictures, every look in colour and in black and
 // white, the pictures' order and widths by hand, a part by a click, the places last worked on, what comes next, the

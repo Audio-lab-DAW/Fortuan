@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB W1 (421Brain on Windows): forced into every Windows compile by CMakeLists.txt. The vendored LLVM libc
 // asks math_errhandling whether to touch the floating-point exception flags; Windows' C library (and MinGW) may not
 // define it. Without it the flags and errno are simply left alone: every result is the same.

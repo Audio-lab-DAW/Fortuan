@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the moves of the notes draw on them and take from the pointer: the number beside a note whose
 // velocity is dragged on the note itself, and the speed curve over the selected notes (moves_edit.h) with its dot.
 #include <algorithm>
