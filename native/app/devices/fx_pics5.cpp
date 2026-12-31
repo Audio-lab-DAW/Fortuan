@@ -394,12 +394,12 @@ void tapeHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
     const float x2 = E.x(std::min(TapeBox::kMax, second));
     const float y2 = E.high(E.rep * E.down);
     if (E.bounce) {  // on the right side: its place is the right side's time
-      o.push_back(handle("rep", x2, E.mid + y2, col, "Repeats " + pct(E.rep * 100) + " \xC2\xB7 " + E.says(true), {"rep", "timeR", "c:noteR"}, [E, at, sh](DeviceState& s, SkPoint p, SkPoint m) {
+      o.push_back(handle("rep", x2, E.mid + y2, col, "Feedback " + pct(E.rep * 100) + " \xC2\xB7 " + E.says(true), {"rep", "timeR", "c:noteR"}, [E, at, sh](DeviceState& s, SkPoint p, SkPoint m) {
         s.v["rep"] = clampd(E.level(p.y() - E.mid) / E.down * 100, 0, 120);
         if (std::fabs(m.x()) > 3) at(s, E.t(p.x()) - E.tL - sh - E.lean - E.each, "timeR", "noteR");
       }));
     } else {
-      o.push_back(handle("rep", x2, E.mid - y2, col, "Repeats " + pct(E.rep * 100), {"rep"},
+      o.push_back(handle("rep", x2, E.mid - y2, col, "Feedback " + pct(E.rep * 100), {"rep"},
                          [E](DeviceState& s, SkPoint p, SkPoint) { s.v["rep"] = clampd(E.level(E.mid - p.y()) / E.down * 100, 0, 120); }));
       if (E.two)
         o.push_back(handle("timeR", E.x(E.tR + E.lean), E.mid + E.high(E.up), col, "Time right " + E.says(true), {"timeR", "c:noteR"},
@@ -416,7 +416,7 @@ void tapeHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   }
   const float mid = (E.fT + E.fB) / 2 + 2;
   o.push_back(handle("lo", E.fx(v("lowc", 100)), mid, kTone, "Cut low " + hzText(v("lowc", 100)), {"lowc"}, [E](DeviceState& s, SkPoint p, SkPoint) { s.v["lowc"] = clampd(E.hz(p.x()), 20, 1000); }));
-  o.push_back(handle("hi", E.fx(v("highc", 6000)), mid, kTone, "Cut high " + hzText(v("highc", 6000)), {"highc"}, [E](DeviceState& s, SkPoint p, SkPoint) { s.v["highc"] = clampd(E.hz(p.x()), 1000, 20000); }));
+  o.push_back(handle("hi", E.fx(v("highc", 6000)), mid, kTone, "High cut " + hzText(v("highc", 6000)), {"highc"}, [E](DeviceState& s, SkPoint p, SkPoint) { s.v["highc"] = clampd(E.hz(p.x()), 1000, 20000); }));
 }
 
 // Pattern: a double-click on an echo takes it away, elsewhere it puts a new one there, as loud as the pointer is high
