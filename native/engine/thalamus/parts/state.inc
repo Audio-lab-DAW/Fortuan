@@ -16,6 +16,7 @@ struct Eng {
     std::atomic<double> pageRate{0}; std::atomic<bool> rateOk{true}; std::atomic<uint64_t> mismatchFrames{0};
     // task NB-R2, the hand-shake that replaces the 30 ms sleep (review C1): the device's thread marks itself inside render
     std::atomic<int> inRender{0};
+    int gapAt = -1;                                                  // the block being rendered is silent from this frame on: the queue ran dry (parts/shield.inc)
     // task SM: while a reload swaps the graph (a few hundred microseconds), a callback that finds the project off waits for it
     // (inSpin: it touches no graph meanwhile, so quiesce() need not wait for it) instead of playing a gap of silence
     std::atomic<bool> stSwap{false}; std::atomic<int> inSpin{0}; std::atomic<uint64_t> stWaits{0}, stGaps{0};
