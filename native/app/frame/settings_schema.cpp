@@ -566,6 +566,7 @@ std::vector<SettingTab> build() {
     A("view.scaleLab", "Scaling Lab…", "A ruler for this screen, and picks of how sharp Fortuan is drawn", "Open"),
     H("Workshop"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
+    A("song.rebuild", "Rebuild Song from Audio…", "A WAV becomes tracks, sections and notes that add up to it exactly", "Choose…"),
     H("Help and repair"),
     A("help.safeMode", "Restart in safe mode"),
     A("help.showFolder", "Show settings folder"),
