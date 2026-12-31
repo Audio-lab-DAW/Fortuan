@@ -13,7 +13,7 @@
   {
    "title": "The app",
    "items": [
-    {"id": "screen", "kind": "screen", "icon": "screen", "name": "Screen", "sub": "drawn with Skia", "list": ["Arrange", "Clip launcher (Live)", "Piano roll", "Vocal window: words to singing, rap flow grid", "Devices", "Mixer and 3D room, with each singer", "Automation", "Browser", "Help and tutorials", "Sound Lab", "Artist Name Lab, with names for songs"], "code": ["native/app/arrange", "native/app/mixer", "native/app/pianoroll", "native/app/vocal", "native/app/devices", "native/app/lessons"], "now": "Drawn with Skia at the screen's own rate, up to 240. Dropped pictures are not counted yet.", "goal": "240 a second, none dropped, every edge sharp at any size.", "next": "Build your UI scaling pick, then count dropped pictures."},
+    {"id": "screen", "kind": "screen", "icon": "screen", "name": "Screen", "sub": "drawn with Skia", "list": ["Knows its screen, fits size and lines to it", "Arrange", "Clip launcher (Live)", "Piano roll", "Vocal window: words to singing, rap flow grid", "Devices", "Mixer and 3D room, with each singer", "Automation", "Browser", "Help and tutorials", "Sound Lab", "Artist Name Lab, with names for songs"], "code": ["native/app/core/screen_find.cpp", "native/app/arrange", "native/app/mixer", "native/app/pianoroll", "native/app/vocal", "native/app/devices", "native/app/lessons"], "now": "Drawn with Skia at the screen's own rate, up to 240. Dropped pictures are not counted yet.", "goal": "240 a second, none dropped, every edge sharp at any size.", "next": "Build your UI scaling pick, draw per colour on QD-OLED, then count dropped pictures."},
     {"id": "song", "kind": "song", "icon": "song", "name": "The song", "sub": "one model of everything", "list": ["Undo and Time Machine", "Autosave", "Save, open and export", "High-quality render", "Upsample File"], "code": ["native/model"]}
    ]
   },
@@ -22,7 +22,7 @@
    "items": [
     {"id": "playback", "kind": "sound", "icon": "song", "name": "Playback", "sub": "clips, tempo, warping by kind and piece", "code": ["native/engine/thalamus"], "now": "128 samples at a time while you play: 2.7 ms at 48 kHz.", "goal": "64 samples or fewer, without a click.", "next": "Reserve a processor core for sound on Fortuan OS, then try 64."},
     {"id": "instruments", "kind": "sound", "icon": "piano", "name": "Instruments", "sub": "49 built in", "code": ["native/instruments"]},
-    {"id": "effects", "kind": "sound", "icon": "fx", "name": "Effects and MIDI tools", "sub": "104 built in", "code": ["native/engine/core"]},
+    {"id": "effects", "kind": "sound", "icon": "fx", "name": "Effects and MIDI tools", "sub": "105 built in", "code": ["native/engine/core"]},
     {"id": "plugins", "kind": "sound", "icon": "plug", "name": "Your plug-ins", "sub": "VST3, CLAP, LV2, with ARA", "code": ["native/engine/plug", "native/host"], "note": "Run inside the app: one that crashes can take Fortuan down. The first scan runs apart.", "now": "Mac and Windows: inside the app, so one crash closes Fortuan. Linux: kept apart.", "goal": "A broken plug-in never stops the music.", "next": "Keep plug-ins apart on Mac and Windows too.", "step": 3},
     {"id": "mixgraph", "kind": "sound", "icon": "mix", "name": "Mixer", "sub": "tracks, groups, sends, master", "code": ["native/engine/mix"]},
     {"id": "mod", "kind": "notes", "icon": "mod", "name": "Modulation", "sub": "moves any dial"},
@@ -34,6 +34,7 @@
    "items": [
     {"id": "visuals", "kind": "screen", "icon": "screen", "name": "Second screen", "sub": "visuals, Mac", "code": ["native/app/visuals"], "now": "Light and your pictures follow the notes you play.", "goal": "One cable to a projector, synced to the song.", "next": "Your picks in the SDK: Visuals on HDMI.", "step": 1},
     {"id": "out", "kind": "sound", "icon": "out", "name": "Speakers", "sub": "or headphones", "list": ["Mac: Core Audio", "Windows: WASAPI, ASIO", "Linux: ALSA", "Upsampling to DAC, off at start"], "code": ["native/common"], "now": "No end-to-end time measured yet.", "goal": "Key to sound under 3 ms on Fortuan OS with a fast sound card.", "next": "Measure it with a cable from the output back to the input.", "step": 2},
+    {"id": "gear", "kind": "sound", "icon": "plug", "name": "Your hardware", "sub": "effects and synths, through Outboard", "code": ["native/engine/mix"]},
     {"id": "asio", "kind": "sound", "icon": "out", "name": "ASIO", "sub": "Windows, past the mixer", "list": ["Driver of the card maker", "Joins the ranked devices"], "code": ["native/common/asio_host.cpp"], "now": "Missing.", "goal": "The shortest way to the sound card on Windows.", "next": "Build it for New Year."}
    ]
   }
@@ -45,7 +46,7 @@
     {"id": "stems", "kind": "work", "icon": "split", "name": "Unmix and stem split", "sub": "a program of its own", "code": ["native/app/ai/stems.h", "native/app/ai/unmix.h"]},
     {"id": "rebuild", "kind": "work", "icon": "split", "name": "Rebuild Song", "sub": "a song back into tracks", "code": ["native/app/rebuild"]},
     {"id": "singer", "kind": "work", "icon": "mic", "name": "Real singer", "sub": "sings Vocal's lines", "code": ["native/app/singer"]},
-    {"id": "mixcheck", "kind": "work", "icon": "check", "name": "Mix check", "sub": "levels, clashes"},
+    {"id": "mixcheck", "kind": "work", "icon": "check", "name": "Mix check", "sub": "levels, clashes, Start my mix"},
     {"id": "similar", "kind": "work", "icon": "ear", "name": "Similar sounds", "sub": "listens to samples", "code": ["native/app/similar"]},
     {"id": "generate", "kind": "work", "icon": "piano", "name": "Generate and Sing", "sub": "ideas, hum to notes"},
     {"id": "copies", "kind": "work", "icon": "rec", "name": "Keep dials", "sub": "copies of instruments", "code": ["native/app/copies"]}
@@ -71,6 +72,7 @@
   {"from": "files", "to": "song", "kind": "song"},
   {"from": "screen", "to": "song", "kind": "song", "both": true},
   {"from": "song", "to": "playback", "kind": "song"},
+  {"from": "effects", "to": "gear", "kind": "sound", "both": true},
   {"from": "mixgraph", "to": "out", "kind": "sound"},
   {"from": "midi", "to": "instruments", "kind": "notes", "status": "building", "about": false, "lane": 0},
   {"from": "playback", "to": "instruments", "kind": "sound"},

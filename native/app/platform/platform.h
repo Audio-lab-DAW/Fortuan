@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "core/screen_find.h"
 #include "include/core/SkRefCnt.h"
 
 class SkFontMgr;
@@ -279,6 +280,7 @@ class Host {
   virtual bool wallCan() { return false; }  // false: no such window on this platform yet
   virtual void wallWake() {}
   virtual std::string displayName() { return {}; }   // which display the window is on; the same name after a restart
+  virtual ScreenInfo screenInfo() { return {}; }     // what that display is (core/screen_find.h). Another one: AppCore::screenMaybeChanged()
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}
