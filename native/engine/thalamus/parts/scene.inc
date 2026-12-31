@@ -291,6 +291,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     stDrain();   // task SM: the frames rendered ahead are played out first
     E.stSwap = true; struct SW { ~SW() { E.stSwap = false; } } swGuard;   // task SM: a callback in the swap waits for it
     quiesce(); stDrained();
+    if (const int us = SHD.swapUs.exchange(0)) std::this_thread::sleep_for(std::chrono::microseconds(us));   // a check: a swap that takes too long
     const auto tq = std::chrono::steady_clock::now();
     if (mrs) E.mrSpec = mrs;   // task RST-A: the device's thread is off here
     BusGraph* old = E.graph;

@@ -366,6 +366,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "pmap") say(re + pmapCmd(m) + "}");
     else if (c == "shield") {   // the dropout shield (parts/shield.inc)
         if (m.has("on")) SHD.on = m.flag("on", true);
+        if (m.has("swapMs")) SHD.swapUs = (int)(std::max(0.0, std::min(500.0, m.num("swapMs", 0))) * 1000);
         if (m.has("stallMs")) { SHD.stallEvery = (int)m.num("every", 0); SHD.stallUs = (int)(std::max(0.0, std::min(500.0, m.num("stallMs", 0))) * 1000); }
         if (m.has("memory")) { gMemStays = m.flag("memory", true); memStays(); }
         say(re + "\"ok\":true,\"shield\":" + shieldJson() + ",\"memory\":" + memJson() + "}");
