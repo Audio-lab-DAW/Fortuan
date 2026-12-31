@@ -10,6 +10,8 @@
 #include "cloud/cloud.h"
 #include "together/together.h"
 #include "core/app_core.h"
+#include "core/project_page.h"
+#include "core/ready_check.h"
 #include "loops/sampled.h"
 #include "core/desktops.h"
 #include "core/preset_sounds.h"
@@ -860,6 +862,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   wirePlugs(startup);
   wireAra();
   fFrame->fillAbout = [this](frame::AboutInfo& a) {
+    if (fFrame->cmds.find("ctl.pushEditor")) a.openPush = [this] { fFrame->cmds.run("ctl.pushEditor"); };
     if (a.build.empty()) {  // "Dec 22 2026" -> "22 December 2026"
       static const char* full[12] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
       const std::string d = __DATE__;
@@ -1136,6 +1139,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
   fSet = std::make_unique<SetList>(*this);  // before the Live commands: some are about it
   cmds::installLiveCommands(*this);     // Live with parts, behind core/parts_live.h
+  installProjectPage(*this);  // Settings > Project: this song and the songs to open (core/project_page.h)
+  if (partsLive) installReadyCheck(*this);  // the Live button asks first (core/ready_check.h)
   cmds::installArrangeCommands(*this);  // task W1-C: sections, markers, scenes as a song
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
@@ -1698,6 +1703,7 @@ void AppCore::armKeys(bool front) {
 
 AppCore::~AppCore() {
   fDirectKeys->stop();
+  removeProjectPage();
   fPicker.reset();   // whatever is in the hand is let go while all of it is still there
   fDesktops.reset();
   fBar.reset();      // it reads the song and the sound page
@@ -2189,6 +2195,13 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   fViewW = widthPx / scale;
   fViewH = heightPx / scale;
   if (fArr) fArr->stepExtras(now);
+  // Play pressed while the start-up sound still rings: it fades out, the song is heard alone
+  if (fStartSound && fArr) {
+    song::Engine& e = fArr->engine();
+    const bool rings = e.previewsPlayed == fStartSound && e.previewing();  // it, not a sound heard since
+    if (rings && e.playing()) e.previewStop();
+    if (!rings || e.playing()) fStartSound = 0;
+  }
   if (fSet) fSet->frame();
   noteAwake();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
