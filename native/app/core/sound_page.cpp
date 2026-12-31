@@ -1019,8 +1019,18 @@ void SoundPage::dropped(const frame::Json& j) {
   else fUi.notify("dropout", "The sound drops out. The heaviest track is \xE2\x80\x9C" + name + "\xE2\x80\x9D: it needs " + std::to_string(share) + " % of the time" + (j.find("live") && j.find("live")->boolean() ? " while it plays live" : " of one core"), 0, {}, 8);
 }
 
+struct SoundPage::LastLook : ui::View {
+  explicit LastLook(SoundPage& p) : page(p) { setHidden(true); }
+  void wake(double) override { page.rateChanged(); }
+  SoundPage& page;
+};
+
 void SoundPage::rateChanged() {
-  if (fUi.now() - fFollowT < 2 && wantedRate() <= 0 && wantedUpsample() == 0) return;  // never in a loop with a program that sets it back
+  if (fUi.now() - fFollowT < 2 && wantedRate() <= 0 && wantedUpsample() == 0) {  // never in a loop with a program that sets it back: one last look when it has settled
+    if (!fLook) fLook = fUi.root()->add<LastLook>(*this);
+    fLook->wakeAt(fFollowT + 2.05);
+    return;
+  }
   askNow([this] {
     if (!fNow.open || fNow.songRate <= 0) return;
     for (auto& d : fDevices) if (d.uid == outputNow()) d.rate = fNow.rate * fNow.ups;

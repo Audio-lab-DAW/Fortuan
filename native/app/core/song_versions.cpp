@@ -88,7 +88,7 @@ void AppCore::songOpened(bool back) {
 
 void AppCore::versionLeave() {
   song::Song* s = fArr->song();
-  if (!s || s->empty() || !s->dirty() || fArr->playing() || fFiles2->recording() || !fFrame->prefs.flag("project.timeMachine")) return;
+  if (!s || s->empty() || !s->dirty() || fArr->playing() || fFiles2->taking() || !fFrame->prefs.flag("project.timeMachine")) return;
   if (s->versionSeq != s->store().seq()) keepVersion("auto", "");
 }
 
@@ -215,7 +215,7 @@ void AppCore::versionTick() {
     fSeenT = t;
     if (fSnapT < 0) fSnapT = t;
   }
-  if (!fArr->playing() && !fFiles2->recording() && (t - fSeenT >= 5 || t - fSnapT >= 45)) keepVersion("auto", "");
+  if (!fArr->playing() && !fFiles2->taking() && (t - fSeenT >= 5 || t - fSnapT >= 45)) keepVersion("auto", "");
   else fVersionDue = t + 5;
 }
 

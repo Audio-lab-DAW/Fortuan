@@ -30,6 +30,7 @@ void FileServices::slotSoundStart(const std::string& track, std::function<void(b
       fWin.notify("Recording did not start. " + recordProblem(res), 3);
     }
     started(ok);
+    if (!ok) if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }
   });
 }
 
@@ -54,6 +55,7 @@ void FileServices::slotSoundStop(std::function<void(ui::SlotSound&&)> done) {
     }
     done(std::move(out));
     safe.ended();
+    if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }  // Quit waits for it
   });
 }
 

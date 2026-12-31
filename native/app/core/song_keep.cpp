@@ -100,8 +100,8 @@ std::string AppCore::giveKeepId(song::Song& s) {
 bool AppCore::keepSong(song::Song& song) {
   song::Song* s = &song;
   if (s == fArr->song()) settlePlugs();
-  auto held = [&] { if (fFiles2 && !fFiles2->recording()) fFiles2->safe.onDisk(*s); return true; };  // the files of its recordings are not needed any more
-  if (s->empty() || !s->dirty()) return held();
+  auto held = [&] { if (fFiles2 && !fFiles2->taking()) fFiles2->safe.onDisk(*s); return true; };  // the files of its recordings are not needed any more
+  if (s->nothing() || !s->dirty()) return held();
   std::error_code ec;
   const fs::path dir = u8(fHost.settingsDir()) / "autosave";
   fs::create_directories(dir, ec);
@@ -137,7 +137,7 @@ bool AppCore::keepSong(song::Song& song) {
 // A recording that a crash or a power cut left behind (files/take_safe.h): into its song when that song is on screen. At
 // the start also those whose song is not open: never saved = a new song with the recording in it.
 void AppCore::takesBack(bool start) {
-  if (!fFiles2 || fReading || fFrame->safeMode() || fFiles2->recording()) return;
+  if (!fFiles2 || fReading || fFrame->safeMode() || fFiles2->taking()) return;
   std::vector<files::LostTakes>& L = fFiles2->safe.lost();
   auto place = [&](size_t i) {
     files::LostTakes l = std::move(L[i]);
@@ -214,7 +214,7 @@ void AppCore::noteSession() {
 }
 
 void AppCore::dropKept(const song::Song& s) {
-  if (fFiles2 && !fFiles2->recording()) fFiles2->safe.onDisk(s);
+  if (fFiles2 && !fFiles2->taking()) fFiles2->safe.onDisk(s);
   if (!fArr->song() || &s != fArr->song()) return;
   if (!s.keepId.empty()) removeKept(u8(fHost.settingsDir()) / "autosave" / u8(s.keepId + ".421"));
   fArr->song()->keepId.clear();
@@ -250,6 +250,7 @@ std::vector<AppCore::SongTab> AppCore::lastTabs(int& cur) {
     if (!t.kept.empty() && !fs::exists(u8(fHost.settingsDir()) / "autosave" / u8(t.kept + ".421"), ec)) t.kept.clear();
     if (t.kept.empty() && (t.path.empty() || !fs::exists(u8(t.path), ec))) return;
     t.dirty = !t.kept.empty();
+    if (const std::string was = t.name; apartFromNewer(t)) fUi.notify("“" + was + "” was saved again elsewhere. Your unsaved work is in a song of its own.", ui::kMustSee);
     if (shown) cur = (int)tabs.size();
     tabs.push_back(std::move(t));
   };
@@ -404,7 +405,27 @@ void AppCore::sweepKept() {
     if (k.at > 0 && k.days <= 0 && fHost.moveToTrash(k.file)) forgetKept(k.file);
 }
 
+// The one wake the autosave asks for (songTick), a hidden view of the window's root. No timer: a frame when it is due.
+struct AppCore::KeepClock : ui::View {
+  explicit KeepClock(AppCore& a) : app(a) { setHidden(true); }
+  void in(double s) { wakeAt(now() + s); }
+  void wake(double) override { app.songTick(false); }
+  AppCore& app;
+};
+
+// The song's own file was saved again after this copy of it was kept (another computer, a shared folder): the copy becomes a
+// song of its own, so that a Save never writes over the newer one.
+bool AppCore::apartFromNewer(SongTab& t) const {
+  std::error_code ec;
+  const fs::path kept = u8(fHost.settingsDir()) / "autosave" / u8(t.kept + ".421");
+  if (t.kept.empty() || t.path.empty() || !fs::exists(kept, ec) || !fs::exists(u8(t.path), ec) || writtenAt(u8(t.path)) <= writtenAt(kept) + 1) return false;
+  t.path.clear();
+  t.name += " (unsaved)";
+  return true;
+}
+
 void AppCore::wireKeep() {
+  fKeepClock = fUi.root()->add<KeepClock>(*this);
   auto before = fArr->onSongChanged;
   fArr->onSongChanged = [this, before] { if (before) before(); songTick(false); };
   fFrame->mayQuit = [this] { return mayQuit(); };
@@ -430,8 +451,8 @@ void AppCore::wireKeep() {
 void AppCore::songTick(bool leaving) {
   if (!fLiveTakes.empty() && (leaving || !fArr->playing())) writeLiveTakes();
   song::Song* s = fArr->song();
-  if (!s || s->empty()) return;
-  if (!s->dirty() && fFiles2 && !fFiles2->recording()) fFiles2->safe.onDisk(*s);
+  if (!s || s->nothing()) return;
+  if (!s->dirty() && fFiles2 && !fFiles2->taking()) fFiles2->safe.onDisk(*s);
   if (leaving) {
     if (!fArr->playing()) settlePlugs();
     versionLeave();
@@ -441,8 +462,14 @@ void AppCore::songTick(bool leaving) {
   const double t = wall();
   const uint64_t seq = s->keepMark();
   if (fAutosaveT < 0) fAutosaveT = t;
-  if (!s->dirty() || fArr->playing() || fFiles2->recording()) return;  // never while it plays: writing a big song takes a moment
-  if (p.flag("project.autosave") && seq != s->keepSeq && (leaving || t - fAutosaveT >= 60 * p.number("project.autosaveMin"))) {
+  if (!s->dirty()) return;
+  // the last edit has nothing behind it that would look again: one wake when the copy is due, and while it plays or records soon after
+  const bool wants = p.flag("project.autosave") && seq != s->keepSeq;
+  const double due = fAutosaveT + 60 * p.number("project.autosaveMin") - t;
+  const bool busy = fArr->playing() || fFiles2->taking();
+  if (wants && !leaving && fKeepClock && (busy || due > 0)) fKeepClock->in(std::max(due, busy ? 5.0 : 0.0) + 0.05);
+  if (busy) return;  // never while it plays: writing a big song takes a moment
+  if (wants && (leaving || due <= 0)) {
     keepSong(*s);
     fAutosaveT = t;
   }
@@ -476,14 +503,20 @@ void AppCore::endNow() {
 bool AppCore::mayQuit(bool system) {
   if (fFrame->down()) return true;
   fFrame->systemEnds = system;
-  if (fFiles2 && fFiles2->recording() && !fQuitWaits) {  // the take becomes a clip first; a second Quit does not wait
+  if (fFiles2 && !fFiles2->taking()) fQuitWaits = false;
+  if (fFiles2 && fFiles2->taking() && !fQuitWaits) {  // the take becomes a clip first; a second Quit does not wait
     fQuitWaits = true;
     fUi.notify("Keeping recording, then closing…", 0);
     fFiles2->onRecorded = [this, prev = std::move(fFiles2->onRecorded)](int t) {
       if (prev) prev(t);
+      fQuitWaits = false;  // Cancel in the question that follows: the next recording is waited for again
       if (mayQuit()) { fFrame->shutdown(); fHost.quit(); }
     };
-    fFiles2->toggleRecord();
+    if (fFiles2->recording()) fFiles2->toggleRecord();
+    else {  // a take for a slot of the Clips view: what is there now goes into it
+      fArr->hSlotRec().end();
+      if (fArr->playing()) fArr->stop();
+    }
     return false;
   }
   // a restart and an update bring every song back as it is, so there is nothing to ask (unless Settings say that no song comes back)

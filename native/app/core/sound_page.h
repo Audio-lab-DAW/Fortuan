@@ -145,6 +145,8 @@ class SoundPage {
   std::string fTested;             // what the input test found
   Now fNow;
   bool fTone = false, fMeasuring = false, fAsking = false, fHeard = false;
+  struct LastLook;
+  LastLook* fLook = nullptr;  // a hidden view of the window's root
   double fExtra = 0, fAskT = -1, fFollowT = -10;
   std::string fMeasured, fTrouble;
   std::vector<Device> fDevices;

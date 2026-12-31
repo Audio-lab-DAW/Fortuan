@@ -792,7 +792,7 @@ class ThalEngine : public Engine {
       if (mic <= 0) { done(false, std::string("\"ok\":false,\"error\":\"") + (mic < 0 ? "microphone refused" : "microphone asked") + "\""); return; }
     }
     ask("{\"cmd\":\"record\",\"tracks\":\"" + esc(tracks) + "\",\"dir\":\"" + esc(dir) + "\"" +
-        (recordInput.empty() ? std::string() : ",\"uid\":\"" + esc(recordInput) + "\"") + "}", std::move(done));
+        ",\"uid\":\"" + esc(recordInput) + "\"}", std::move(done));  // "" = the default input, also when another one is open
   }
   void hear(bool on, const std::string& uid, std::function<void(bool, std::string)> done) override {
     ask(on ? "{\"cmd\":\"hear\",\"on\":true" + (uid.empty() ? std::string() : ",\"uid\":\"" + esc(uid) + "\"") + "}" : std::string("{\"cmd\":\"hear\",\"on\":false}"),

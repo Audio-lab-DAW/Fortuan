@@ -135,8 +135,6 @@ namespace {
 struct CpuJob {
   std::atomic<bool> done{false};
   std::string json;
-  std::thread th;
-  ~CpuJob() { if (th.joinable()) th.join(); }
 };
 class CpuSheet : public Sheet {
  public:
@@ -150,10 +148,11 @@ class CpuSheet : public Sheet {
   }
   void measure() {
     if (fJob && !fJob->done) return;
+    if (fTh.joinable()) fTh.join();
     fJob = std::make_shared<CpuJob>();
     std::shared_ptr<CpuJob> j = fJob;
     song::Engine* e = &fApp.arrangement()->engine();
-    j->th = std::thread([j, e] { j->json = e->statusJson(); j->done = true; });
+    fTh = std::thread([j, e] { j->json = e->statusJson(); j->done = true; });
     fList->setText("Measuring…");
     if (window()) wakeAt(window()->now() + 0.1);
   }
@@ -199,9 +198,11 @@ class CpuSheet : public Sheet {
     if (t >= 0) for (auto& f : S->tracks[t].fx) if (f.id == dv) return f.type;
     return dv;
   }
+  ~CpuSheet() override { if (fTh.joinable()) fTh.join(); }  // the sheet ends its own thread: a thread cannot wait for itself
   int shown = -1;
 
  private:
+  std::thread fTh;
   AppCore& fApp;
   ui::ValueTable* fList;
   std::shared_ptr<CpuJob> fJob;

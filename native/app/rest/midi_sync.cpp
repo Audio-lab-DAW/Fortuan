@@ -287,6 +287,11 @@ void installSync(AppCore& app, Reg& C) {
   P.define("midi.sync.inPort", Json(std::string()));
   P.define("midi.sync.follow", Json(false));
   if (P.flag("midi.sync.out") || P.flag("midi.sync.follow")) apply(app);
+  if (auto* c = app.controllers())   // a device that comes back gets the clock again
+    c->hub().onPorts = [ap](bool there) {
+      if (!there) { sender().setPorts({}); return; }
+      if (ap->frame().prefs.flag("midi.sync.out") || ap->frame().prefs.flag("midi.sync.follow")) apply(*ap);
+    };
   C("midi.sync", "MIDI clock and time code\u2026", "Transport", "midi clock sync time code mtc follow send external", [ap] {
     apply(*ap);
     fillSync(*ap, openSheet(*ap, "midisync", std::make_unique<Sheet>("MIDI clock and time code", 520)));

@@ -18,6 +18,7 @@ struct SongBridge {
     // open: the old song is in the tail, the next one not in its place yet: a callback need not wait for that
     // the tail: the song before, at rest. The device's thread renders it until a tenth of a second lies ready, then its own thread does
     static constexpr size_t RN = 1u << 16;
+    std::mutex tailM;   // the command thread looks into the tail under it; the tail's thread takes the tail away under it, then lets go of it. Never the device's thread
     struct Tail {
         std::unique_ptr<BusGraph> g; Eng::AutoSet* as = nullptr; PartNow pn; PartCfg cfg; uint32_t pass = 1; uint64_t quanta = 0;
         std::vector<float> L = std::vector<float>(RN, 0.f), R = std::vector<float>(RN, 0.f), qL, qR; std::atomic<uint64_t> w{0}, r{0};
@@ -87,7 +88,7 @@ struct SongBridge {
                 const uint64_t r = t->r.load(std::memory_order_acquire), have = t->w.load(std::memory_order_relaxed) - r;
                 if (t->g1 <= 0) t->out = true;   // stopped
                 if (t->out) { if (!have || t->g1 <= 0) {   // it is over: let go as soon as no callback looks at it
-                    t->who.store(2); tail.store(nullptr); bool out = false; for (int i = 0; i < 4000 && !out; i++) { out = !E.inRender.load(); if (!out) std::this_thread::sleep_for(std::chrono::microseconds(50)); }
+                    { std::lock_guard<std::mutex> l(tailM); t->who.store(2); tail.store(nullptr); } bool out = false; for (int i = 0; i < 4000 && !out; i++) { out = !E.inRender.load(); if (!out) std::this_thread::sleep_for(std::chrono::microseconds(50)); }
                     if (out) delete t;
                     return; } }
                 else if (have < (uint64_t)(0.2 * t->g->sr)) { quantum(*t); continue; }

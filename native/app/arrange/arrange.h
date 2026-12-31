@@ -1422,6 +1422,7 @@ class ArrangeScreen : public View, public ClipsHost {
   } liveNext;
   void setLiveNext(const LiveNext& n);
   void frames() { wake(); }                            // something it shows is about to change: draw again
+  std::function<void(std::unique_ptr<song::Song>)> onGone;  // the song that was shown closes (nobody took it with onPark)
   std::function<void()> onSongLeaves;                 // another song is about to take this one's place
   struct LiveRec { bool take = false, layers = false; double seconds = 0; int layerCount = 0; } liveRec;  // recording in Live (files/live_rec.cpp keeps it); onParts when it changes
   song::LiveLogger liveLog;                           // what Live plays, written down while it plays (song/live_log.h)

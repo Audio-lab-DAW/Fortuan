@@ -124,6 +124,7 @@ static std::string openDevice(const Msg& m) {
     const bool stood = STAND.stop();   // from here to the start of the stream nothing calls render(), as ever
     if (m.flag("exclusive") && (!E.hog || deviceOwner(want) != (int)getpid())) { int owner = -1; std::string e; bool ok = setHog(want, true, owner, e); E.hog = ok; if (!ok) notes += "exclusive use not taken (" + (e.empty() ? "held by process " + std::to_string(owner) : e) + "); "; }
     double rate = m.num("rate", 0);
+    if (E.recRun.load() && rate > 0 && inCard() && std::fabs(rate - deviceRate(want)) > 0.5) { notes += "the rate stays while a take is recording; "; rate = 0; }
     int ups = upOpen(want, rate, upWant, upBefore);   // 1 = as ever
     if (ups < 2 && rate > 0 && rate != (upWant || upBefore > 1 ? deviceRate(want) : before.rate)) { double now = 0; std::string e; if (!setDeviceRate(want, rate, now, e)) notes += "rate not set, the device runs " + jnum(now) + " Hz" + (e.empty() ? "" : " (" + e + ")") + "; "; }
     E.wantDeepest = deepest; E.deepMixable = !m.flag("integer");
@@ -145,6 +146,7 @@ static std::string openDevice(const Msg& m) {
     { double v0 = -1; if (getVolume(want, v0)) { std::lock_guard<std::mutex> g(E.ceilLock); if (!E.ceiling.count(want)) E.ceiling[want] = v0; } }
     E.stream.dither16 = m.flag("dither", false);   // task NB-R4 (review C7): off unless asked for
     E.nonFinite = 0; E.clipped = 0;
+    if (E.monWant.load()) { E.monPrimed = false; lowMargin(upDown(deviceBuffer(want))); }   // a bigger buffer takes more of the input at once
     if (stood) STAND.catchUp();
     E.stream.each = leaderChannel; bool ok = E.stream.start(want, render, nullptr, err);
     if (ups > 1 && (!ok || !E.stream.up.on())) {   // it does not start that way: as without upsampling

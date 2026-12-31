@@ -328,7 +328,9 @@ bool Song::open(const std::string& p, std::string& err) {
 // Undo and Redo as they were when the file was written
 void Song::putHistory(const fm::pf::History& h) {
   std::vector<fm::Step> undo, redo;
-  auto step = [](const fm::pf::History::State& s, const Value& before, const Value& after) {
+  // (an older song's silent clips stay silent on the way back too, as openValue() keeps them)
+  auto step = [](const fm::pf::History::State& s, const Value& b, const Value& a) {
+    const Value before = silentAudio(b), after = silentAudio(a);
     fm::Step o;
     o.label = s.label;
     o.origin = "file";
@@ -476,6 +478,8 @@ void Song::setViewValue(const char* key, Value v, bool unsaved) {
   fFile.view = fm::objWith(fFile.view.isObj() ? fFile.view : fm::emptyObj(), fm::key(key), std::move(v));
   if (unsaved) fViewDirty = true, ++otherEdits;
 }
+
+bool Song::nothing() const { return tracks.empty() && path.empty() && !(value().get("arch").isArr() && value().get("arch").size()); }
 
 bool Song::saveCopy(const std::string& p, std::string& err, bool history) const { return saveCopyOf(value(), p, err, history); }
 bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bool history) const {

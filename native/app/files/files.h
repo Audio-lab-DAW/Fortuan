@@ -222,6 +222,7 @@ class FileServices {
   bool inputWanted() const;
   std::function<bool()> front;  // the app is in front
   bool recording() const { return fRec != RecOff || (fLive && fLive->on()); }
+  bool taking() const { return recording() || fSlotSound; }  // or sound goes into a slot of the Clips view: the song has to stay until it is in
   LiveRecorder* live() { return fLive.get(); }  // recording while Live plays (live_rec.h)
   ui::View* tickView() { return fTick.get(); }  // the wake that recording uses
   bool fDiscard = false;  // the recording that ends now is thrown away (rec.discard)

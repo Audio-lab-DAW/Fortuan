@@ -714,7 +714,7 @@ void AppCore::wireSettings() {
     fSound->armed(any);
   };
   inputs();
-  fSound->taking = [this] { return fFiles2->recording(); };
+  fSound->taking = [this] { return fFiles2->taking(); };
   fSound->inputInUse = [this] { return fFiles2->recording() || fFiles2->monitorLine().size() > 0; };
   fArr->onArmed = [arming, then = fArr->onArmed] { arming(); if (then) then(); };  // first the device, then its input opens
   song::fixedSeed = p.flag("export.seedOn");
