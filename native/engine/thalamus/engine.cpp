@@ -735,6 +735,12 @@ static SyncOutRing NPS;
 #include "../plug/apart.h"
 #include "../plug/plug_snap.h"
 #include "../plug/plug_ui.h"      // task NB, VST3 part 3: the plug-ins' windows
+#else
+namespace al {   // no plug-ins here (web, the engine's own checks): nobody waits for one
+static thread_local int64_t tlNoDue = 0;
+static int64_t& apartDue() { return tlNoDue; }
+static void apartDueAhead(int64_t) {}
+}
 #endif
 #include <climits>
 #ifdef _WIN32
