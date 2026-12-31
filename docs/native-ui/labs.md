@@ -24,6 +24,9 @@ Order that must hold: Link writes a pick to the web, then `in.json` with it insi
 So a pick is always in one of the two, also when either program is closed. Without Link everything works; the picks wait.
 On a clash the newer `at` wins; for `now/*` (the running round) the last write.
 
+Fortuan Link: https://claude.ai/artifact/JbMoKMYscfuNqXuErRJYGU (source and test: project files, labs-link/page/). It is changed rarely: a
+new version asks for its permission again. Fortuan starts it in the background when a Lab opens and it does not run.
+
 In each web page `link.js` answers Link's questions; its protocol stands at the top of that file.
 
 ## In the app (native/app/labs/)

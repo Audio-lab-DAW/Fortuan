@@ -206,6 +206,20 @@ static std::map<std::string, FNLab*>& labsOpen() { static auto* m = new std::map
 
 namespace fn::mac {
 
+// Fortuan Link, when it is installed and does not run: started behind Fortuan, so the picks go to the web without a thought
+static bool checking = false;  // --lab-check: only the window
+static void startLink() {
+  #pragma clang diagnostic push
+  #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  NSString* p = [NSWorkspace.sharedWorkspace fullPathForApplication:@"Fortuan Link"];  // the only way by name; its bundle id is Claude's to choose
+  #pragma clang diagnostic pop
+  if (!p) return;
+  NSWorkspaceOpenConfiguration* c = [NSWorkspaceOpenConfiguration configuration];
+  c.activates = NO;
+  c.addsToRecentItems = NO;
+  [NSWorkspace.sharedWorkspace openApplicationAtURL:[NSURL fileURLWithPath:p] configuration:c completionHandler:nil];
+}
+
 bool openLab(const LabWindow& w) {
   auto& all = labsOpen();
   if (auto it = all.find(w.id); it != all.end() && it->second.window) {
@@ -213,6 +227,7 @@ bool openLab(const LabWindow& w) {
     [it->second.window makeKeyAndOrderFront:nil];
     return true;
   }
+  if (const double age = w.desk->folder().linkAge(); !checking && (age < 0 || age > 90)) startLink();
   FNLab* l = [FNLab new];
   l.lab = w;
   all[w.id] = l;
@@ -247,6 +262,7 @@ int labCheck(const std::string& dir, const std::string& id, const std::string& o
       std::this_thread::sleep_for(std::chrono::duration<double>(512 / rate));
     }
   }).detach();
+  checking = true;
   LabWindow w;
   w.id = id; w.title = "Lab"; w.before = LabDesk::before(48000, true);
   w.desk = std::make_shared<LabDesk>(dir, id, true, std::move(o));
