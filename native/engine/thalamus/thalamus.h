@@ -13,6 +13,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -90,6 +91,13 @@ void pluginsApart(bool on);
 // "path|uid": those that each have a process of their own, and the proven ones, which share one. {"ev":"plugran","list":[...]}, once a
 // minute while plug-ins run, says how long each has and how heavy it is
 void pluginsRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven);
+// the helper computer (docs/native-ui/helper.md): which plug-ins (path|uid) run on it, finding it, and being one.
+// here: uid\npath -> path of this computer's plug-ins
+constexpr int kHelperPort = 4213;
+void pluginsHelper(const std::string& host, const std::string& key, const std::vector<std::string>& files);
+std::vector<std::string> pluginsHelpers();   // "name\taddress"
+std::string pluginsHelperKey();
+bool pluginsServe(bool on, const std::string& key, const std::map<std::string, std::string>& here, std::string& err);
 std::vector<unsigned long> pluginProcesses();   // their pids: the app counts as in front while a plug-in's window is
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line
 bool command(const std::string& line);   // one protocol line; false after "quit" (then call shutdown)

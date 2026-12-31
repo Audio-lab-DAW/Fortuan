@@ -50,6 +50,12 @@ jobs:
           set -o pipefail
           C=$(find build-apart -type f \( -name al-apart-check -o -name al-apart-check.exe \) | head -1); P=$(find build-apart -name 'Fortuan Trouble.clap' | head -1)
           "$C" "$P" ${{ matrix.on == 'own' && 'nowindows' || '' }} | tee out/trouble.txt
+      - name: On a helper computer (both ends on this one)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          C=$(find build-apart -type f \( -name al-apart-check -o -name al-apart-check.exe \) | head -1); P=$(find build-apart -name 'Fortuan Trouble.clap' | head -1)
+          "$C" "$P" helper | tee out/helper.txt
       - name: Time
         if: success() || failure()
         run: |
