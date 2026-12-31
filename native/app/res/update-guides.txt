@@ -7,6 +7,7 @@ drag: Mark the build over its track
 menu: Right-click the marked part
 click: Pick Keep Going Into Drop
 play: Play across the drop and compare
+show: tool.range
 
 == Start my mix
 menu: Choose Mix > Start My Mix
