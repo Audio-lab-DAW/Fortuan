@@ -394,6 +394,27 @@ void installC(AppCore& app, Reg& C) {
       openOtherApp(*ap, paths[0]);
     });
   });
+  C("file.importFlStudio", "Open FL Studio project…", "File", "fl studio fruity loops project flp import open other app daw", [ap] {
+    ap->host().openFileDialog([ap](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      if (imports::foreignApp(paths[0]) != "FL Studio") { ap->ui().notify("Not an FL Studio project (.flp)", 2); return; }
+      openOtherApp(*ap, paths[0]);
+    });
+  });
+  C("file.importStudioOne", "Open Studio One song…", "File", "studio one presonus fender song import open other app daw", [ap] {
+    ap->host().openFileDialog([ap](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      if (imports::foreignApp(paths[0]) != "Studio One") { ap->ui().notify("Not a Studio One song (.song)", 2); return; }
+      openOtherApp(*ap, paths[0]);
+    });
+  });
+  C("file.importProTools", "Open Pro Tools session…", "File", "pro tools session ptx ptf avid import open other app daw", [ap] {
+    ap->host().openFileDialog([ap](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      if (imports::foreignApp(paths[0]) != "Pro Tools") { ap->ui().notify("Not a Pro Tools session (.ptx, .ptf)", 2); return; }
+      openOtherApp(*ap, paths[0]);
+    });
+  });
   C("file.bundle", "Send bundle and notes per bar", "File", "bundle send share notes bar collaborate", [ap] {
     if (!songOf(*ap)) return needSong(*ap);
     fillBundle(*ap, openSheet(*ap, "bundle", std::make_unique<Sheet>("Bundle and notes per bar", 480)));

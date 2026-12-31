@@ -266,6 +266,60 @@ int reaperProject() {
   return 0;
 }
 
+// FL Studio, Studio One and Pro Tools: small public projects (tests/data/imports)
+void otherPrograms() {
+  struct Want { const char* file; const char* app; size_t tracks, clips, notes; };
+  const Want all[] = {{"pyflp.flp", "FL Studio", 13, 64, 192}, {"ccprobe.song", "Studio One", 1, 1, 1}, {"TestPTX.ptx", "Pro Tools", 6, 6, 29}, {"goodplaylists2.ptf", "Pro Tools", 4, 13, 0}};
+  for (const Want& w : all) {
+    const std::string file = (fs::u8path(FN_SOURCE_DIR) / "tests/data/imports" / w.file).string();
+    check(imports::isForeign(file) && imports::foreignApp(file) == w.app, std::string(w.file) + " is a project of " + w.app);
+    imports::Project p;
+    std::string err;
+    const bool ok = imports::readForeign(file, p, err);
+    check(ok, std::string(w.file) + " reads" + (err.empty() ? "" : ": " + err));
+    size_t clips = 0, notes = 0;
+    for (auto& t : p.tracks) { clips += t.clips.size(); for (auto& c : t.clips) notes += c.notes.size(); }
+    std::printf("%s: %s, %.2f bpm, %zu tracks, %zu clips, %zu notes\n", w.file, p.app.c_str(), p.bpm, p.tracks.size(), clips, notes);
+    check(p.tracks.size() == w.tracks && clips == w.clips && notes == w.notes, std::string(w.file) + ": tracks, clips and notes");
+    imports::Built b;
+    check(ok && imports::build(p, b, err), std::string(w.file) + ": a song is made from it");
+    imports::Report rep;
+    check(imports::openForeign(file, rep, err) != nullptr, std::string(w.file) + " opens" + (err.empty() ? "" : ": " + err));
+    for (auto& l : rep.lines()) std::printf("  %s\n", l.c_str());
+  }
+}
+
+// a Studio One song with a recording, an effect channel and a send, written here: the public one holds a single note
+void studioOneAudio(const std::string& dir) {
+  const fs::path at = fs::u8path(dir) / "s1";
+  std::error_code ec;
+  fs::create_directories(at, ec);
+  std::ofstream(at / "beat.wav", std::ios::binary) << "RIFF";  // only its name matters here
+  const std::string song = "\xEF\xBB\xBF<?xml version=\"1.0\"?><Song><Attributes x:id=\"Root\"><Attributes x:id=\"timeContext\"><TempoMap x:id=\"tempoMap\">"
+      "<TempoMapSegment start=\"0\" tempo=\"0.4\"/></TempoMap></Attributes><List x:id=\"Tracks\"><MediaTrack mediaType=\"Audio\" name=\"Drums\" color=\"FF112233\">"
+      "<UID x:id=\"channelID\" uid=\"{A}\"/><List x:id=\"Events\"><AudioEvent clipID=\"{W}\" start=\"4\" length=\"0.8\" offset=\"0.4\" timeFormat=\"0\"/></List></MediaTrack></List></Attributes></Song>";
+  const std::string pool = "<MediaPool><Attributes x:id=\"rootFolder\"><AudioClip mediaID=\"{W}\"><Url x:id=\"path\" url=\"file:///gone/beat.wav\"/></AudioClip></Attributes></MediaPool>";
+  const std::string mixer = "<AudioMixer><Attributes x:id=\"channels\"><ChannelGroup name=\"AudioTrack\"><AudioTrackChannel gain=\"0.5\" pan=\"0.75\"><UID x:id=\"uniqueID\" uid=\"{A}\"/>"
+      "<Attributes x:id=\"Sends\"><Attributes name=\"Send01\" level=\"0.25\" prefader=\"1\"><Connection x:id=\"destination\" objectID=\"{F}/Input\"/></Attributes></Attributes>"
+      "</AudioTrackChannel></ChannelGroup><ChannelGroup name=\"AudioEffect\"><AudioEffectChannel gain=\"1\" label=\"Room\"><UID x:id=\"uniqueID\" uid=\"{F}\"/></AudioEffectChannel></ChannelGroup></Attributes></AudioMixer>";
+  fm::zip::Writer w;
+  w.add("Song/song.xml", song, true);
+  w.add("Song/mediapool.xml", pool, true);
+  w.add("Devices/audiomixer.xml", mixer, false);
+  w.finish();
+  const std::string file = (at / "made.song").string();
+  std::ofstream(file, std::ios::binary) << w.take();
+  imports::Project p;
+  std::string err;
+  const bool ok = imports::readForeign(file, p, err);
+  check(ok && p.tracks.size() == 2 && nearly(p.bpm, 150, 1e-9), "a Studio One song with an effect channel: 2 tracks at 150 bpm " + err);
+  if (!ok || p.tracks.size() != 2 || p.tracks[0].clips.size() != 1 || p.tracks[0].sends.size() != 1) { check(false, "its clip and send"); return; }
+  const imports::FTrack& t = p.tracks[0];
+  const imports::FClip& c = t.clips[0];
+  check(nearly(c.start, 4, 1e-9) && nearly(c.len, 2, 1e-9) && nearly(c.off, 1, 1e-9) && !c.file.empty(), "seconds become beats, the recording is found beside the song");
+  check(nearly(t.vol, 0.5, 1e-9) && nearly(t.pan, 0.5, 1e-9) && nearly(t.sends[0], 0.25, 1e-9) && t.sendPre[0] && t.color == 0xff112233u, "level, pan, send and colour");
+}
+
 // what was measured from the exports of the other programs
 // a Logic project made by hand (the layout in imports/logic_read.cpp), and damaged Cubase files
 int otherProjects() {
@@ -477,6 +531,8 @@ int main(int argc, char** argv) {
   if (!sets.empty()) return manySets(sets, save, beats, rate);
   fs::create_directories(out);
   const int r = ownSet(out) + bitwigProject() + reaperProject() + otherProjects();
+  otherPrograms();
+  studioOneAudio(out);
   measured();
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return r || gFails ? 1 : 0;

@@ -6,6 +6,7 @@
 //   <library>/Device chains/   some devices of a track, saved with the floppy disk of a group
 //   <library>/Tracks/          whole tracks without their clips
 //   <library>/Channels/        a channel's effects, sends and pan
+//   <library>/Snapshots/       a track with its recorded copy of an instrument (copies/), added as a new track
 // The folder is Music/Fortuan/User Library (Host::libraryDir). Each thing is a small .421 song with its sounds inside, so a
 // file put there by hand is in the library too. The user's presets of single devices stay in the app's settings
 // (devices/own_presets.h); the Browser's Library tab shows them with the rest.
@@ -16,10 +17,11 @@ namespace fn {
 class AppCore;
 namespace library {
 
-enum Kind { Chains, Tracks, Channels };
+enum Kind { Chains, Tracks, Channels, Snapshots };
 std::string folder(AppCore& app, Kind k);
 std::string keyOf(Kind k, const std::string& name);  // what its star and tags are kept under (devices/tags.h)
 void saved(AppCore& app, const std::string& file);   // it is new or replaced: a note with the way there, the open tab shows it
+void keepSnapshot(AppCore& app, int track, const std::string& name);  // that track, frozen, as a new one in Snapshots
 void moved(AppCore& app, const std::string& from, const std::string& to);  // "" = deleted
 void install(AppCore& app);
 
