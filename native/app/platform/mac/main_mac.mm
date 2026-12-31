@@ -11,6 +11,7 @@
 #import <ColorSync/ColorSync.h>
 #import <CoreAudio/CoreAudio.h>
 #import <CoreVideo/CoreVideo.h>
+#import <IOKit/IOKitLib.h>
 #import <IOKit/ps/IOPSKeys.h>
 #import <IOKit/ps/IOPowerSources.h>
 #import <MediaAccessibility/MediaAccessibility.h>
@@ -21,6 +22,8 @@
 #include <signal.h>
 #include <spawn.h>
 #include <crt_externs.h>
+#include <dlfcn.h>
+#include <sys/sysctl.h>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -28,9 +31,12 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "fn_version.h"
 #include "crash/crash.h"
@@ -53,6 +59,7 @@
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlTypes.h"
 #include "platform/fontmgr.h"
+#include "ai/connect.h"
 #include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "bench/b1.h"
@@ -403,6 +410,7 @@ class MacWindow : public fn::Host {
     NSURL* u = [NSURL URLWithString:nsText(url)];
     return u && [NSWorkspace.sharedWorkspace openURL:u];
   }
+  bool openFile(const std::string& path) override { return [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:nsText(path)]]; }
   std::string clipboardText() override {
     NSString* s = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
     return s ? std::string(s.UTF8String) : std::string();
@@ -691,6 +699,75 @@ class MacWindow : public fn::Host {
     NSString* t = CFBridgingRelease(CFUUIDCreateString(nullptr, u));
     CFRelease(u);
     return t.UTF8String;
+  }
+  // what the screen under the window is (core/screen_find.h). Public numbers do for every screen on the list; the EDID, where the
+  // system hands it out, tells the colours of the others
+  fn::ScreenInfo screenInfo() override {
+    fn::ScreenInfo r;
+    NSScreen* s = window.screen ?: NSScreen.mainScreen;
+    if (!s) return r;
+    const CGDirectDisplayID d = [s.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
+    r.id = displayName();
+    r.pxPerMm = pixelsPerMm();
+    r.scale = (float)s.backingScaleFactor;
+    r.laptop = CGDisplayIsBuiltin(d);
+    if (@available(macOS 10.15, *)) r.name = s.localizedName.UTF8String ?: "";
+    const uint32_t maker = CGDisplayVendorNumber(d), model = CGDisplayModelNumber(d);
+    if (!r.laptop) r.code = fn::codeOf(maker, model);
+    if (r.laptop) {  // every Mac with a screen of its own up to the M5 has an LCD; Apple's OLED came later
+      char hw[64] = {};
+      size_t n = sizeof hw - 1;
+      if (sysctlbyname("hw.model", hw, &n, nullptr, 0) == 0) {
+        const char* num = std::strpbrk(hw, "0123456789");
+        r.lcd = std::strncmp(hw, "Mac", 3) != 0 || std::strncmp(hw, "MacBook", 7) == 0 || std::strncmp(hw, "Macmini", 7) == 0 || (num && std::atoi(num) <= 17);
+      }
+    } else r.edid = edidOf(maker, model);
+    // the screen's own pixels against those the picture is made in
+    size_t own = 0;
+    NSDictionary* all = @{(__bridge NSString*)kCGDisplayShowDuplicateLowResolutionModes : @YES};
+    if (CFArrayRef list = CGDisplayCopyAllDisplayModes(d, (__bridge CFDictionaryRef)all)) {
+      for (CFIndex i = 0; i < CFArrayGetCount(list); ++i) {
+        CGDisplayModeRef m = (CGDisplayModeRef)CFArrayGetValueAtIndex(list, i);
+        if (CGDisplayModeGetIOFlags(m) & 0x02000000 /* kDisplayModeNativeFlag */) own = std::max(own, CGDisplayModeGetPixelWidth(m));
+      }
+      CFRelease(list);
+    }
+    if (const fn::Readout e = fn::readEdid(r.edid); !own && e.ok) own = (size_t)e.px;
+    if (CGDisplayModeRef m = CGDisplayCopyDisplayMode(d)) {
+      if (own) r.resampled = CGDisplayModeGetPixelWidth(m) != own;
+      CGDisplayModeRelease(m);
+    }
+    return r;
+  }
+  // the EDID of an outside screen: Intel Macs keep it in the registry, the others give it on request
+  static std::vector<uint8_t> edidOf(uint32_t maker, uint32_t model) {
+    std::vector<uint8_t> out;
+    auto fits = [&](CFDataRef x) {
+      if (!x || CFGetTypeID(x) != CFDataGetTypeID() || CFDataGetLength(x) < 128 || !out.empty()) return;
+      const uint8_t* b = CFDataGetBytePtr(x);
+      if (uint32_t(b[8] << 8 | b[9]) == maker && uint32_t(b[11] << 8 | b[10]) == model) out.assign(b, b + CFDataGetLength(x));
+    };
+    using Make = CFTypeRef (*)(CFAllocatorRef, io_service_t);
+    using Copy = IOReturn (*)(CFTypeRef, CFDataRef*);
+    static const Make make = (Make)dlsym(RTLD_DEFAULT, "IOAVServiceCreateWithService");
+    static const Copy copy = (Copy)dlsym(RTLD_DEFAULT, "IOAVServiceCopyEDID");
+    for (const char* kind : {"IODisplayConnect", "DCPAVServiceProxy"}) {
+      io_iterator_t it = 0;
+      if (IOServiceGetMatchingServices(MACH_PORT_NULL, IOServiceMatching(kind), &it) != KERN_SUCCESS) continue;
+      for (io_service_t s; (s = IOIteratorNext(it)); IOObjectRelease(s)) {
+        if (kind[0] == 'I') {
+          if (CFTypeRef x = IORegistryEntryCreateCFProperty(s, CFSTR("IODisplayEDID"), nullptr, 0)) { fits((CFDataRef)x); CFRelease(x); }
+        } else if (make && copy) {
+          if (CFTypeRef av = make(nullptr, s)) {
+            CFDataRef x = nullptr;
+            if (copy(av, &x) == kIOReturnSuccess && x) { fits(x); CFRelease(x); }
+            CFRelease(av);
+          }
+        }
+      }
+      IOObjectRelease(it);
+    }
+    return out;
   }
   double displayHz() override {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;
@@ -1192,8 +1269,13 @@ static SEL editInSheet(fn::Command c) {
   if (!_main) return;
   _main->updateDrawableSize();
   [_main->view clockOfScreen];
+  if (_main->core) _main->core->screenMaybeChanged();
 }
-- (void)applicationDidChangeScreenParameters:(NSNotification*)n { if (_main) [_main->view clockOfScreen]; }  // another rate chosen in System Settings
+- (void)applicationDidChangeScreenParameters:(NSNotification*)n {  // another rate or resolution chosen in System Settings
+  if (!_main) return;
+  [_main->view clockOfScreen];
+  if (_main->core) _main->core->screenMaybeChanged();
+}
 // task NUI13: plug-in panels follow the window and hide while the app is in the background
 - (void)windowDidMove:(NSNotification*)n { if (_main && _main->core) { _main->core->windowMoved(); _main->placeMoved(); } }
 - (void)windowDidResize:(NSNotification*)n {
@@ -1367,6 +1449,7 @@ int main(int argc, const char* argv[]) {
     int code = 0;
     if (fn::frame::updateChild(argc, argv, code)) return code;
     if (fn::ai::splitChild(argc, argv, code)) return code;  // a stem split works beside the app, never in it
+    if (fn::ai::mcpChild(argc, argv, code)) return code;  // Claude's line to the app (ai/connect.h)
   }
   #ifdef FN_ENGINE
   {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program

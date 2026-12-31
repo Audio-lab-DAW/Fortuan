@@ -52,8 +52,13 @@ HEAT = device(
     'Squash, then heat, then tone: five metals bend the sound, the loudness stays put, the highs stay soft and the lows can stay clean',
     [dial('squash', 'Squash', 0, 100, 20, '%'), dial('heat', 'Heat', 0, 100, 40, '%'), dial('soft', 'Soft highs', 0, 100, 60, '%'),
      dial('low', 'Low', -12, 12, 0, 'dB'), dial('mid', 'Middle', -12, 12, 0, 'dB'), dial('high', 'High', -12, 12, 0, 'dB'),
-     dial('mix', 'Mix', 0, 100, 100, '%'), dial('out', 'Output', -24, 24, 0, 'dB')],
-    [choice('rel', 'Lets go', [('fast', 'Fast'), ('slow', 'Slow')], 'fast'),
+     dial('mix', 'Mix', 0, 100, 100, '%'), dial('out', 'Output', -24, 24, 0, 'dB'),
+     # Crush and Echo (30 Dec 2026, heat_crush.h): all rest at 0
+     dial('crush', 'Note crush', 0, 100, 0, '%'), dial('grit', 'Grit', 0, 100, 0, '%'), dial('shadow', 'Shadow', 0, 100, 0, '%'),
+     dial('echo', 'Echo', 0, 100, 0, '%'), dial('bend', 'Bend', 0, 100, 0, '%'), dial('feed', 'Repeats', 0, 100, 35, '%')],
+    [choice('note', 'Note', [(n.lower().replace('#', 's'), n) for n in ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B')], 'c'),
+     choice('etime', 'Echo time', [('1/16', '1/16'), ('1/8T', '1/8 triplet'), ('1/8', '1/8'), ('1/8d', '1/8 dotted'), ('1/16d', '1/16 dotted'), ('1/4', '1/4'), ('1/2', '1/2')], '1/8d'),
+     choice('rel', 'Lets go', [('fast', 'Fast'), ('slow', 'Slow')], 'fast'),
      choice('metal', 'Metal', [('clay', 'Clay'), ('iron', 'Iron'), ('copper', 'Copper'), ('glass', 'Glass'), ('coal', 'Coal')], 'clay'),
      tick('lows', 'Keep lows clean', False, 'Nothing below 130 Hz is bent or squashed')],
     # Ilja, 30 Dec: the first ones were sharp and hissed; softer on top and at the same time harder. So: more heat, less middle, Soft highs
@@ -70,7 +75,12 @@ HEAT = device(
      ('dust', 'Whole song|A little dust', dict(squash=25, heat=88, metal='coal', lows='1', mid=1, soft=65, mix=50, out=-1.5)),
      ('growl', 'Bass|Growl above the bass', dict(squash=35, heat=82, metal='coal', lows='1', mid=-.5, high=-1, soft=70, out=-2.5)),
      ('fuzz', 'Bass|Everything burns', dict(squash=40, heat=100, metal='coal', low=3, mid=-1, high=-2, soft=60, out=-2)),
-     ('clean', 'Clean|Only the squash', dict(squash=95, heat=0, low=1, soft=60, out=-1.5))],
+     ('clean', 'Clean|Only the squash', dict(squash=95, heat=0, low=1, soft=60, out=-1.5)),
+     ('tuned', 'Crush|Tuned to C', dict(squash=20, heat=25, soft=30, crush=55, out=-1)),
+     ('phoneline', 'Crush|Old line, quiet parts clear', dict(squash=30, heat=20, soft=40, grit=65, out=0)),
+     ('under', 'Crush|A second voice under it', dict(squash=25, heat=55, soft=55, shadow=55, crush=20, out=-1)),
+     ('bender', 'Echo|The echo bends it', dict(squash=25, heat=60, soft=50, echo=30, bend=55, feed=45, out=0)),
+     ('swamp', 'Echo|Falling down a pipe', dict(squash=30, heat=55, metal='coal', soft=45, crush=45, echo=40, bend=75, feed=70, etime='1/16d', out=-1))],
     'warm')
 
 # -------------------------------------------------------------------------------------------- Widen (dev_widen.h)
@@ -96,7 +106,7 @@ CHOP = device(
     'chop', 'Chop', '#f06292', 'Delay & space',
     'Cuts what you just played into small pieces and lays them after it, higher or lower; each repeat is cut and moved again, so it climbs or sinks',
     [dial('soft', 'Edges', 0, 100, 50, '%'), dial('pitch', 'Pitch', -12, 12, 12, 'st'), dial('scat', 'Scatter', 0, 100, 0, '%'), dial('rep', 'Repeats', 0, 100, 45, '%'),
-     dial('room', 'Make room', 0, 100, 40, '%'), dial('mix', 'Mix', 0, 100, 35, '%')],
+     dial('room', 'Duck', 0, 100, 40, '%'), dial('mix', 'Mix', 0, 100, 35, '%')],
     [choice('cut', 'Piece', [('1/32', '1/32'), ('1/16T', '1/16 triplet'), ('1/16', '1/16'), ('1/16d', '1/16 dotted'), ('1/8', '1/8'), ('1/4', '1/4')], '1/16'),
      choice('after', 'After', NOTES, '1/8d'),
      choice('dir', 'Runs', [('forward', 'Forward'), ('back', 'Back'), ('both', 'Both')], 'forward'),

@@ -1540,6 +1540,7 @@ int main(int argc, char** argv) {
       double rms = 0, top = 0;
       const bool ok = hear(I, drum ? 36 : 48, rms, top);
       ++heard;
+      if (d.type == "outbi") { check(ok && top == 0, who + ": silent without the synth on the desk"); continue; }
       check(ok && rms > 1e-4 && top < 8, who + " sounds (level " + std::to_string(rms) + ", peak " + std::to_string(top) + ")");
     }
   }

@@ -146,6 +146,7 @@ struct ArchEntry {
 struct Fx {  // one effect slot (the page's t.fx[i]: {id, type, on, p})
   std::string id, type;
   bool on = true;
+  std::string name;  // a third-party plug-in's product name, "" for Fortuan's own
 };
 
 // How a pan carries a place along: to the right it closes the gap to the right speaker, to the left the one to the left

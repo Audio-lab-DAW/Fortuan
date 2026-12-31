@@ -103,10 +103,12 @@ void HintLine::setText(const std::string& s) {
 }
 
 void HintLine::setHint(const std::string& h, uint32_t mods) {
-  const std::string hint = on ? h : std::string();
+  const bool hear = on && !h.empty() && h[0] == kHearHint;
+  const std::string hint = !on ? std::string() : hear ? h.substr(1) : h;
   const auto lit = [&](uint32_t m) { int bits = 0, k = 0; for (auto& p : hintParts(hint, m)) bits |= (p.lit ? 1 : 0) << k++; return bits; };
-  const bool same = hint == fHint && (mods == fMods || lit(mods) == lit(fMods));
+  const bool same = hint == fHint && hear == fHear && (mods == fMods || lit(mods) == lit(fMods));
   fHint = hint;
+  fHear = hear;
   fMods = mods;
   if (!same) invalidate();
 }
@@ -118,6 +120,19 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
   const SkFont f = x.text.inter(400, 11);
   const float w = bounds().width();
   float at = 0;
+  if (fHear) {  // a small light bulb, grey: a hint, no rule (Ilja's pick, 30 Dec 2026)
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1.1f);
+    p.setColor(x.th.flat ? x.th.mut : pageC(0xff7d8292));
+    const float cx = 5, cy = (x.th.flat ? 17.5f : 19) - 5.5f;
+    c->drawArc(SkRect::MakeLTRB(cx - 3.6f, cy - 3.6f, cx + 3.6f, cy + 3.6f), 125, 290, false, p);
+    c->drawLine(cx - 2, cy + 3, cx - 1.6f, cy + 4.6f, p);
+    c->drawLine(cx + 2, cy + 3, cx + 1.6f, cy + 4.6f, p);
+    c->drawLine(cx - 1.8f, cy + 6.2f, cx + 1.8f, cy + 6.2f, p);
+    at = 15;
+  }
   for (size_t i = 0; i < parts.size() && at < w; ++i) {
     std::string t = parts[i].text;
     float tw = widthOf(f, t);
@@ -467,7 +482,10 @@ std::string MixerStrip::hintAt(SkPoint p) const {
       song::Engine& e = fP->engine();
       e.askLatencies();
       const std::string d = e.delayOf(master() ? "@master" : fP->song()->tracks[(size_t)fTrack].id, hit(p).index);
-      return "Effect · " + (d.empty() ? d : d + " · ") + "Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
+      const std::vector<song::Fx>& list = master() ? fP->song()->masterFx : trk()->fx;
+      const int i = hit(p).index;
+      const std::string who = i >= 0 && i < (int)list.size() && !list[(size_t)i].name.empty() ? list[(size_t)i].name : "Effect";  // (whole, where the slot cuts it short)
+      return who + " · " + (d.empty() ? d : d + " · ") + "Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
     }
     case Out: return "Output · Click: where the sound goes · Drag: a cable to a group or return · Alt: a send";
     case Impact_: return impactHint();

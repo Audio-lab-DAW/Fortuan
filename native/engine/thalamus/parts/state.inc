@@ -135,7 +135,7 @@ struct Eng {
     // thread maps the slots to the graph's nodes (again after a reload) and says so in monAck.
     static constexpr int MONS = 8; static constexpr size_t MONCAP = 65536;
     std::vector<float> monRing = std::vector<float>(MONCAP * MONS, 0.f), monBuf = std::vector<float>(4096 * MONS, 0.f);
-    std::atomic<uint64_t> monW{0}, monR{0}, monDrop{0}, monUnder{0}, monSkip{0}; std::atomic<bool> monWant{false}, monLive{false}; std::atomic<int> monCh{0};
+    std::atomic<uint64_t> monW{0}, monR{0}, monDrop{0}, monUnder{0}, monSkip{0}; std::atomic<bool> monWant{false}, monLive{false}; bool hwLive = false;   /* the device's thread: an Outboard in the song */ std::atomic<int> monCh{0};
     struct MonSlot { char id[48] = {}; int c0 = 0, c1 = 0, mode = 0; bool armed = false; float gain = 1.f; };   // task NP 25: mode 3 = "add", gain
     MonSlot monCfg[2][64]; int monCnt[2] = {0, 0}; std::atomic<uint32_t> monGen{0}, monAck{0}; std::atomic<int> monMargin{384};
     uint32_t monSeen = 0; const void* monGraph = nullptr; int monMap[64] = {}; int monMapN = 0; std::atomic<bool> monPrimed{false};
@@ -303,7 +303,7 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live);
 static void applyParams(BusGraph* g) { applyParamsOwn(g, false, nullptr); }
 // task NB 0.91: after a knob reached a track's device, does that track's latency still match the delay compensation?
 // (the audio thread that just set it: the device's values are read on their own thread)
-static uint64_t devLatNow() { return E.devLatSeq.load() + WorkletShell::latMoved.load(); }
+static uint64_t devLatNow() { return E.devLatSeq.load() + WorkletShell::latMoved.load() + al::outb::hub().moved.load(); }
 static inline void devLatCheck(BusGraph* g, int node) {
     if (!g || g != E.graph || node >= (int)g->nodes.size()) return;   // an export's own graph: never
     if (node < 0) { if (g->masterLatOf() != g->masterLat) E.devLatSeq.fetch_add(1, std::memory_order_relaxed); return; }

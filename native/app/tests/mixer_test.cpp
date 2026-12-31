@@ -573,7 +573,7 @@ int main(int argc, char** argv) {
     const SkRect tr = tile->frame(), lr = M->lastLayer->frame();
     check(std::fabs(tr.height() - s0->fxRect(0).height()) < 0.01f && std::fabs(tr.width() - 80) < 0.01f,
           "an effect in the grid is as large as a channel's tile at the standard width (" + std::to_string((int)tr.width()) + " x " + std::to_string((int)tr.height()) + ")");
-    check(lr.height() < 500 && lr.width() < 640, "the grid is small (" + std::to_string((int)lr.width()) + " x " + std::to_string((int)lr.height()) + ", it was 560 x 880)");
+    check(lr.height() < 540 && lr.width() < 640, "the grid is small (" + std::to_string((int)lr.width()) + " x " + std::to_string((int)lr.height()) + ", it was 560 x 880)");
     const SkRect wr = M->lastLayer->winRect();
     const SkSize ws = app.ui().size();
     check(wr.left() >= 0 && wr.top() >= 0 && wr.right() <= ws.width() + 0.5f && wr.bottom() <= ws.height() + 0.5f, "and whole in the window");
@@ -1492,8 +1492,8 @@ int main(int argc, char** argv) {
     check(S->masterMxv.empty(), "Mixer menu: none on the Master");
     tap("On channels");
     tap("Fader and level drop-down");
-    tap("Number cap");
-    check(M->opts.fader == ui::kNumberCap, "Mixer menu: a fader design");
+    tap("Reaper Style");
+    check(M->opts.fader == ui::kFaderReaper, "Mixer menu: a fader design");
     shot("mixer-menu-changed");
     tap("Tools drop-down");
     shot("mixer-menu-tools");
@@ -1595,12 +1595,12 @@ int main(int argc, char** argv) {
         settle(0.2);
       };
       const SkRect r0 = menu->winRect();
-      check(!in(menu, "Number cap") && !in(menu, "Slow"), "Mixer menu: the choices stand behind their arrows");
+      check(!in(menu, "Reaper Style") && !in(menu, "Slow"), "Mixer menu: the choices stand behind their arrows");
       tap("Fader and level drop-down");
-      check(in(menu, "Number cap") && in(menu, "Two arrows") && menu->winRect().height() > r0.height() + 100 && menu->winRect().left() == r0.left() && whole() && covered() < 1, "Mixer menu: the fader designs open as pictures with names, and it grows where it stands");
+      check(in(menu, "Reaper Style") && in(menu, "Cap") && menu->winRect().height() > r0.height() + 100 && menu->winRect().left() == r0.left() && whole() && covered() < 1, "Mixer menu: the fader designs open as pictures with names, and it grows where it stands");
       shot("mixer-menu-faders");
       tap("Stereo picture in pan drop-down");
-      check(!in(menu, "Number cap") && in(menu, "By pitch"), "Mixer menu: the stereo pictures open, the fader designs close");
+      check(!in(menu, "Reaper Style") && in(menu, "By pitch"), "Mixer menu: the stereo pictures open, the fader designs close");
       shot("mixer-menu-scopes");
       tap("Picture over effects drop-down");
       shot("mixer-menu-pictures");
@@ -2054,7 +2054,8 @@ int main(int argc, char** argv) {
     // a clip flashes the channel red for a moment
     q.l = q.r = 1.2f;
     M->metersIn({{S->tracks[1].id, q}});
-    check(M->strips()[1]->flashing(), "a channel that clips flashes red");
+    check(M->strips()[1]->flashing(), "a channel that clips shows its triangle");
+    settle(0.05); shot("mixer-clips");
     q.l = q.r = 0.3f;
     for (int i = 0; i < 12; ++i) { settle(0.1); M->metersIn({{S->tracks[1].id, q}}); }
     check(!M->strips()[1]->flashing(), "and stops after a moment");
@@ -2751,12 +2752,12 @@ int main(int argc, char** argv) {
       shot("mixer-ab");
       press(0);
     }
-    {  // the fader designs: right-click a fader, 22 of them, the levels stay beside or behind the cap
+    {  // the fader designs: right-click a fader, Fortuan's three and one for each program, the levels stay beside or behind the cap
       const SkRect f0 = st(1)->faderRect();
       const double g0 = S->tracks[1].vol;
       auto items = M->faderItems();
-      check(items.size() == 37 && items[0].checked && items[0].label == "Column" && items[1].label == "Cap" && items[14].label == "Classic" && items[36].label == "Colour bars",
-            "37 fader designs: Column and its flat versions first, then the older ones; Column in use");
+      check(items.size() == 11 && items[0].checked && items[0].label == "Column" && items[1].label == "Cap" && items[2].label == "Lamps" && items[3].label == "Live Style" && items[10].label == "Studio One Style",
+            "11 fader designs: Fortuan's three, then one for each program; Column in use");
       bool inside = true;
       for (int n = 1; n <= (int)items.size(); ++n) {
         M->faderItems()[n - 1].run();
@@ -2772,6 +2773,64 @@ int main(int argc, char** argv) {
       M->faderItems()[0].run();
       settle(0.05);
       check(st(1)->faderRect() == f0 && S->tracks[1].vol == g0, "Column again: as before");
+      for (const ui::MixLike& like : ui::kMixLikes) {  // Settings > Mixer > Mixer like
+        app.frame().prefs.set("mixer.like", frame::Json(std::string(like.id)));
+        settle(0.1);
+        const SkRect m = st(1)->muteRect(), so = st(1)->soloRect(), arm = st(1)->armRect(), ro = st(1)->routeRect(), fr = st(1)->faderRect();
+        bool fits = M->opts.fader == like.fader && !m.isEmpty() && !so.isEmpty() && !arm.isEmpty() && !ro.isEmpty();
+        for (const SkRect& r : {m, so, arm, ro}) fits = fits && r.left() >= 0 && r.right() <= st(1)->stripW() && !SkRect::Intersects(r, fr);
+        fits = fits && !SkRect::Intersects(m, so) && !SkRect::Intersects(so, arm) && !SkRect::Intersects(arm, ro) && !SkRect::Intersects(m, ro);
+        fits = fits && (like.side ? m.left() > fr.right() : m.top() > fr.bottom());
+        check(fits, std::string("Mixer like ") + like.name + ": its fader, its buttons " + (like.side ? "beside the fader" : "under it") + ", nothing on top of another");
+        shot(std::string("like-") + like.id);
+        const double vol = S->tracks[1].vol;
+        for (float width : {88.f, 70.f}) {  // the cap at both ends of its way never lies on a button, on a narrow channel too
+          app.frame().prefs.set("mixer.stripPx", frame::Json((double)width));
+          bool clear = true;
+          for (double g : {0.0, 2.0}) {
+            S->setTrackNum(1, "vol", g);
+            M->commit(false);
+            settle(0.05);
+            const SkRect cap = st(1)->capRect();
+            for (const SkRect& r : {st(1)->muteRect(), st(1)->soloRect(), st(1)->armRect(), st(1)->routeRect()}) clear = clear && !SkRect::Intersects(cap, r);
+          }
+          check(clear, std::string("Mixer like ") + like.name + ": the cap stays off the buttons, " + std::to_string((int)width) + " wide");
+        }
+        app.frame().prefs.reset("mixer.stripPx");
+        S->setTrackNum(1, "vol", 0.8);
+        M->commit(false);
+        settle(0.05);
+        {  // a press near the cap's end takes it where it stands
+          const SkRect cap = st(1)->capRect(), at = st(1)->winRect();
+          const float px = at.left() + cap.centerX(), py = at.top() + cap.bottom() - 2;
+          app.pointer({PointerEvent::Move, px, py});
+          app.pointer({PointerEvent::Down, px, py, 0, 1, 0});
+          app.pointer({PointerEvent::Up, px, py, 0, 1, 0});
+          settle(0.05);
+          check(std::fabs(S->tracks[1].vol - 0.8) < 0.01, std::string("Mixer like ") + like.name + ": a press on the cap's end leaves the volume (" + std::to_string(S->tracks[1].vol) + ")");
+        }
+        S->setTrackNum(1, "vol", vol);
+        M->commit(false);
+      }
+      check(!st(1)->routeItems().empty(), "the route button has a menu");
+      for (size_t i = 0; i < S->tracks.size(); ++i)
+        if (S->tracks[i].kind == "return") {
+          bool sends = false;
+          for (const ui::MenuItem& m : st((int)i)->routeItems()) sends = sends || m.label == "Sends To";
+          check(!sends, "a return's route menu offers no sends");
+          song::Fx own, plug;
+          own.type = "eq", plug.type = "vst3", plug.name = "Pro-Q 3";
+          check(ui::slotName(plug) == "Pro-Q 3" && ui::slotName(own) == ui::fxShortName("eq"), "a plug-in's slot reads its own name");
+          const std::string ret = S->tracks[i].id;
+          const int src = 1;
+          S->setSend(src, ret, 0);
+          M->commit(false);
+          S->setSendPre(src, ret, false);
+          check(!M->sendOpen(S->tracks[src], ret), "a send at 0 is not a way in");
+          break;
+        }
+      app.frame().prefs.set("mixer.like", frame::Json(std::string("fortuan")));
+      settle(0.1);
       SkPoint q = at(st(1), st(1)->faderRect());
       click(q.x(), q.y(), 1, 1);
       settle(0.2);

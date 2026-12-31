@@ -26,7 +26,6 @@ namespace {
 constexpr float kH = MixerPanel::kRowH, kPart = 18, kTop = (kH - 1 - kPart) / 2;  // a part's height, over the row's line
 constexpr float kBand = 8;  // the level
 constexpr SkColor kArmed = 0xffef4b4b, kArmDot = 0xffc2484c;  // colour: record is red in every theme
-constexpr SkColor kClipped = 0xffff3b3b;                       // colour: and so is a sound that clipped
 
 // a device's whole name: there is room for it here
 std::string fullName(const std::string& type, bool inst) {
@@ -112,9 +111,9 @@ void MixerStrip::placeRow() {
     x += w + 4;
     return r;
   };
-  if (!fInst.empty()) fOpenInst = chip(fullName(fInst, true), false);
+  if (!fInst.empty()) fOpenInst = chip((fInst == "vst3" ? fInstName : fullName(fInst, true)), false);
   for (const song::Fx& f : *fx) {
-    const SkRect r = chip(fullName(f.type, false), true);
+    const SkRect r = chip((f.name.empty() ? fullName(f.type, false) : f.name), true);
     if (r.isEmpty()) break;
     fChips.push_back(r);
   }
@@ -186,7 +185,7 @@ void MixerStrip::paintRow(SkCanvas* c, const Ctx& x, Lit& lit) {
   if (!fOpenInst.isEmpty()) {
     c->drawRect(fOpenInst, fillP(pageC(kRow)));
     c->drawRect(SkRect::MakeXYWH(fOpenInst.left() + 5, fOpenInst.centerY() - 3, 6, 6), fillP(col));
-    drawTxt(c, x, fullName(fInst, true), fOpenInst.left() + 15, fOpenInst.centerY() + 3.6f, 10, ink, fOpenInst.width() - 17);
+    drawTxt(c, x, (fInst == "vst3" ? fInstName : fullName(fInst, true)), fOpenInst.left() + 15, fOpenInst.centerY() + 3.6f, 10, ink, fOpenInst.width() - 17);
   }
   const std::vector<song::Fx>* fx = master() ? (S ? &S->masterFx : nullptr) : t ? &t->fx : nullptr;
   for (size_t i = 0; fx && i < fChips.size() && i < fx->size(); ++i) {
@@ -195,7 +194,7 @@ void MixerStrip::paintRow(SkCanvas* c, const Ctx& x, Lit& lit) {
     const song::Fx& f = (*fx)[i];
     c->drawRect(r, fillP(pageC(kRow)));
     c->drawCircle(r.left() + 6, r.centerY(), 2, fillP(f.on ? th.ok : th.dis));
-    drawTxt(c, x, fullName(f.type, false), r.left() + 12, r.centerY() + 3.6f, 10, f.on ? ink : lab, r.width() - 33);
+    drawTxt(c, x, (f.name.empty() ? fullName(f.type, false) : f.name), r.left() + 12, r.centerY() + 3.6f, 10, f.on ? ink : lab, r.width() - 33);
     const SkRect g = SkRect::MakeXYWH(r.right() - 20, r.centerY() - 4, 15, 8);
     if (const LiveEq* q = liveEq((int)i)) drawLiveEq(c, g, *q, f.on);
     else glyph(c, f.type, g, withAlpha(pageC(0xff8a8e9b), f.on ? 1.f : 0.5f));
@@ -214,7 +213,7 @@ void MixerStrip::paintRowOver(SkCanvas* c, const Ctx& x) {
   const SkColor ink = fDrag == Fader || th.light || (selected() && !master()) ? th.accent : pageC(0xfff2f3f7);
   c->drawRect(SkRect::MakeLTRB(cap.centerX() - 1.5f, cap.top(), cap.centerX() + 1.5f, cap.bottom()), fillP(ink));
   if (!fPan.isEmpty()) paintPan(c, x);
-  if (fFlashT > 0) c->drawRect(edgeBox(), strokeP(calmFlash ? withAlpha(kClipped, 0.5f) : kClipped, 2));  // it clipped
+  paintClip(c);
 }
 
 // the names over the columns

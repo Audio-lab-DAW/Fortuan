@@ -1240,6 +1240,7 @@ const InstPic* instPic(const std::string& type) {
     o["psyb"].tap = psyTap;
     o["drums"].move = [](SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) { pads::light(c, z, a); };
     o["drums"].tail = [](const DeviceDef&, const DeviceState&) { return .35; };
+    addPicsOutboard(o);
     addPics2(o);
     addPics3(o);
     addPics4(o);
@@ -1250,6 +1251,8 @@ const InstPic* instPic(const std::string& type) {
     addPics9(o);
     addPicsMeldo(o);
     addPicsEtrum(o);
+    addPicsKeys(o);
+    addPicsCicadas(o);
     return o;
   }();
   auto it = m.find(type);

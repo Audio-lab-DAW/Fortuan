@@ -83,7 +83,7 @@ SkColor litColor(const Theme& t, SkColor own) {
 SkColor kindColor(const Theme& t, ValueKind k) {
   switch (k) {
     case ValueKind::Level: return t.light ? 0xff9a6200 : 0xffe7ba5a;
-    case ValueKind::Time: return t.light ? 0xff1f62c8 : 0xff6aa8ff;
+    case ValueKind::Time: return t.light ? 0xff0b7a6c : 0xff35c9b0;  // turquoise: blue means switched on (Ilja's pick, 30 Dec 2026)
     case ValueKind::Freq: return t.light ? 0xff7445cf : 0xffb79cf7;
     case ValueKind::Amount: return mix(t.ink, t.lab, 0.5f);
     case ValueKind::None: break;
@@ -203,7 +203,8 @@ Theme Theme::load(const std::string& want) {
       {"studio-fl", {0xff7fa6b8, 0xff6fbf8f, 0xffc98aa0, 0xffd6a565, 0xff8f9fe0, 0xffb18fd6, 0xffd97b7b, 0xff6fc2c9}},
       {"studio-logic", {0xff3d8fe0, 0xff4fc267, 0xffe5c344, 0xffe0574f, 0xffe8873d, 0xffa5d04c, 0xff3dc6c0, 0xff6a73e0, 0xffb065d6, 0xffd95c9f}},
       {"studio-protools", {0xff4a6fd6, 0xff3fa65a, 0xff9b5bc9, 0xffc94f9b, 0xffc8423a, 0xffe0a23a, 0xff3fb5c4, 0xff8bc34a, 0xffd66b3a}},
-      {"studio-reaper", {0xff818989, 0xff8f9a9a, 0xff7c8c88, 0xff9a9790, 0xff868c9a, 0xff958a8f, 0xff79908f, 0xffa0a096}}};
+      {"studio-reaper", {0xff818989, 0xff8f9a9a, 0xff7c8c88, 0xff9a9790, 0xff868c9a, 0xff958a8f, 0xff79908f, 0xffa0a096}},
+      {"studio-studioone", {0xff4f8fe0, 0xff45b0c8, 0xff55b97e, 0xff9ec25a, 0xffe2c24e, 0xffe68f45, 0xffd9605c, 0xffc964a8, 0xff8f72d0, 0xff8c9bb0}}};
   if (const auto it = pals.find(t.id); it != pals.end()) t.palette = it->second;
   return t;
 }

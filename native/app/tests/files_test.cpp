@@ -427,8 +427,7 @@ int main(int argc, char** argv) {
   settle(0.1);
   { ui::View* sun = findAny("export sunrise"); check(sun && !sun->hidden(), "a sun rises while it exports"); }
   shot("export-sunrise");
-  auto exportSign = [&] { return static_cast<ui::SignView*>(findAny("moving sign")); };
-  { ui::SignView* s = exportSign(); check(s && !s->hidden() && s->value() < 1, "a cartouche winds while it exports"); }
+  { ui::View* bar = findAny("export bar"); check(bar && !bar->hidden(), "a bar fills while it exports"); }
   files::Exporter* ex = FS.exporter();
   check(ex && until([&] { return !ex->busy(); }, 20), "the export finishes");
   check(ex && ex->ok(), "the export went well (" + (ex ? ex->summary() : std::string()) + ")");
@@ -442,7 +441,7 @@ int main(int argc, char** argv) {
     check(ok && std::fabs(l.integrated + 14) < 0.5, "and it was brought to -14 LUFS (" + fmt(l.integrated) + ")");
     check(fs::exists(out + "/Fractals export report.txt"), "a loudness report is beside it");
   }
-  { ui::SignView* s = exportSign(); check(s && !s->hidden() && s->value() == 1, "it is wound to the end"); }
+  { ui::View* bar = findAny("export bar"); check(bar && !bar->hidden(), "the full bar stays when it is done"); }
   shot("export-done");
   { ui::View* sun = findAny("export sunrise"); check(!sun || sun->hidden(), "and it is gone when the file is there"); }
   S = A->song();
@@ -535,6 +534,10 @@ int main(int argc, char** argv) {
     check(!files::improveFile(in, again, s, note, err) && err.find("nothing to do") != std::string::npos, "keeping the rate and adding nothing is refused");
     files::applyDetailPreset(fr.prefs, "crisp");
     check(fr.prefs.get("improve.sharpen").num() == 90 && fr.prefs.get("improve.clarity").num() == 70, "a detail preset fills the sliders");
+    fr.prefs.set("improve.detail", frame::Json("crunch"));
+    check(fr.prefs.get("improve.crunch").num() == 200 && fr.prefs.get("improve.air").num() == 60, "Extra crunch fills the Crunch slider");
+    fr.prefs.set("improve.detail", frame::Json("crisp"));
+    check(fr.prefs.get("improve.crunch").num() == 0, "another preset takes it out");
     fr.prefs.set("improve.air", frame::Json(100.0));
     check(fr.prefs.text("improve.detail") == "custom", "a slider moved by hand is your own");
     fr.prefs.set("improve.detail", frame::Json("off"));

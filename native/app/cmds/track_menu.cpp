@@ -566,7 +566,7 @@ struct Menu {
       const int k = m.each(ids, "Archive tracks", [&](int t) { return m.S()->archiveTrack(t); });
       if (k) m.ap->ui().notify("The tracks are archived. Bring them back with the Archive button at the top.", 1);
     }, "Silent, back from Archive at top"));
-    MenuItem del = item("Delete " + n + "…", [m = *this, ids] { m.A()->deleteTracksAsk(ids); });
+    MenuItem del = item("Delete " + n, [m = *this, ids] { m.A()->deleteTracksAsk(ids); });
     del.danger = true;
     r.end.push_back(del);
     return r;
@@ -678,7 +678,7 @@ struct Menu {
       m.A()->edited(true);
       m.ap->ui().notify("Archived. Bring it back with the Archive button at the top.", 1);
     }), "Silent, back from Archive at top"));
-    MenuItem del = item(t.group ? "Delete group (with its tracks)…" : "Delete track…", on(id, [m = *this](int t) { m.A()->deleteTracksAsk({m.S()->tracks[t].id}); }));
+    MenuItem del = item(t.group ? "Delete group and its tracks" : "Delete track", on(id, [m = *this](int t) { m.A()->deleteTracksAsk({m.S()->tracks[t].id}); }));
     del.danger = true;
     r.end.push_back(del);
     return r;
