@@ -363,19 +363,19 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
 }
 // task W2-C: which tracks got values the scene does not have (parts/edit.inc reads it), and the way to the audio threads
 enum { DT_MIX = 1, DT_DEV = 2 };
-static void dtlMoved(int node, int kind, int slot);   // parts/detail.inc
-static void dtlNow();
-static void dtlTick();
 // valM guards what a value needs to find its place: which graph plays (E.graph, E.gen), E.dirty, E.mgLast and the slots (parts/slots.inc).
 // The command thread holds it only while it swaps or marks, never while it loads; an audio thread never takes it. Order: cmdM, valM, parM
 static std::mutex valM;
-static void dirtyMarkIn(int node, int kind, int slot) {   // valM held
+static void dtlMoved(int node, int kind, int slot);   // parts/detail.inc
+static void dtlNow();
+static void dtlTick();
+static void dirtyMarkIn(int node, int kind, int slot = -1) {   // valM held
     BusGraph* g = E.graph; if (!g) return;
     dtlMoved(node, kind, slot);
     const size_t i = node == -2 ? g->nodes.size() : (size_t)std::max(0, node);
     if (i < E.dirty.size()) E.dirty[i] |= kind == PK_FX || kind == PK_INST ? DT_DEV : DT_MIX;
 }
-static void dirtyMark(int node, int kind, int slot) { std::lock_guard<std::mutex> l(valM); dirtyMarkIn(node, kind, slot); }
+static void dirtyMark(int node, int kind, int slot = -1) { std::lock_guard<std::mutex> l(valM); dirtyMarkIn(node, kind, slot); }
 // messages for the audio threads; what they are done with is let go here, never there
 static void parSend(std::vector<Eng::ParMsg>& q, uint64_t seq) {
     std::vector<Eng::ParMsg> done;

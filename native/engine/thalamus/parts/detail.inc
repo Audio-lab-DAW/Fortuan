@@ -125,19 +125,22 @@ static void dtlTick() {
 
 // ---- what is heard always fits the song: after every new scene, every new automation and every value on its way (command thread)
 static std::atomic<uint64_t> dtlEpoch{0};
+static void valsMoved();   // parts/slots.inc
 static void dtlNow() {
     BusGraph* g = E.graph; const std::vector<DtlAt> v = dtlAll(g); if (v.empty()) return;
     dtlEpoch.fetch_add(1); const JValue lanes = dtlLanes(E.autoText); bool put = false;
-    for (auto& a : v) {
-        const std::string sig = E.pgOn ? std::string() : dtlSig(g, a, E.doc, lanes); std::shared_ptr<al::detail::Take> t, w;
+    std::vector<std::string> sigs; for (auto& a : v) sigs.push_back(E.pgOn ? std::string() : dtlSig(g, a, E.doc, lanes));   // a dial may move meanwhile: it does not wait for this
+    std::unique_lock<std::mutex> vl(valM);
+    for (size_t i = 0; i < v.size(); i++) {
+        const DtlAt& a = v[i]; const std::string& sig = sigs[i]; std::shared_ptr<al::detail::Take> t, w;
         { std::lock_guard<std::mutex> l(a.dev->st->m); t = a.dev->st->take; w = a.dev->st->was; }
         if (t && t->rec->sig == sig) continue;
         const bool back = w && !sig.empty() && w->rec->sig == sig; a.dev->st->put(back ? w : nullptr); put |= back;
     }
-    valsMoved();   // parts/slots.inc
+    valsMoved(); vl.unlock();   // the dials that this scene does not have yet
     if (put) DTLW.wake();
 }
-static void dtlMoved(int node, int kind, int slot) {
+static void dtlMoved(int node, int kind, int slot) {   // valM held, any thread but an audio one
     BusGraph* g = E.graph; if (al::detail::registry().none()) return;
     for (auto& a : dtlAll(g)) {
         if (node == a.node ? !(kind == PK_INST || (kind == PK_FX && slot < a.slot) || (node < 0 && kind == PK_MASTER) || kind == PK_SEND) : node < 0 || (a.node >= 0 && dtlAlone(g->nodes[(size_t)a.node]))) continue;
@@ -241,6 +244,8 @@ static std::string detailCmd(const Msg& m, const std::string& re) {
     if (!g || !E.doc.head || E.doc.nodes.size() != g->nodes.size() || E.source.load() != 4 || E.lvOn.load()) return busy;
     if (E.playing.load() || E.recRun.load() || E.bouncing.load() || steadyNs() - E.liveLastNs.load() < 1000000000LL) return busy;
     if (E.pgOn) return idle;
+    const uint64_t epoch = dtlEpoch.load();   // before the look at what moved: a dial from here on makes this recording void
+    std::vector<uint8_t> marks; { std::lock_guard<std::mutex> l(valM); marks = E.dirty; }
     const auto v = dtlAll(g); if (v.empty()) return idle;
     const JValue lanes = dtlLanes(E.autoText); std::vector<std::string> sig(v.size()); std::vector<size_t> now; bool waits = false, dirty = false; size_t held = 0;
     std::vector<uint8_t> miss(v.size(), 0);
@@ -261,7 +266,7 @@ static std::string detailCmd(const Msg& m, const std::string& re) {
         }
         if (!first) continue;
         // values that the scene does not have: on the way to this device, or its own
-        const auto need = dtlFeeds(g, v[i].node); bool d = v[i].node < 0 && E.dirty.size() && E.dirty.back(); for (size_t k = 0; k < need.size() && k < E.dirty.size(); k++) d |= need[k] && E.dirty[k];
+        const auto need = dtlFeeds(g, v[i].node); bool d = v[i].node < 0 && marks.size() && marks.back(); for (size_t k = 0; k < need.size() && k < marks.size(); k++) d |= need[k] && marks[k];
         if (d) { dirty = true; continue; }
         now.push_back(i);
     }
@@ -279,7 +284,7 @@ static std::string detailCmd(const Msg& m, const std::string& re) {
     bool plug = false; for (auto& nd : G->nodes) plug |= nd.plug; if (al::Chain* c = G->masterChain.get()) for (size_t k = 0; k < c->size(); k++) plug |= c->slot(k).type == "vst3";
     const double maxMB = m.num("maxMB", 1024); const size_t room = (size_t)std::max(0.0, maxMB * 1048576.0 - (double)held) / (4 * sizeof(float));
     if (E.bounceThread.joinable()) E.bounceThread.join();
-    E.bounceShares = plug; E.bounceBg = true; E.bounceCancel = false; E.bouncing = true; const uint64_t epoch = dtlEpoch.load();
+    E.bounceShares = plug; E.bounceBg = true; E.bounceCancel = false; E.bouncing = true;
     E.bounceThread = std::thread([=]() mutable {
         al::aj::lowPriority(); const auto t0 = std::chrono::steady_clock::now(); bool cancelled = false; int made = 0;
         std::vector<std::shared_ptr<al::detail::Rec>> rec; const std::string why = dtlRecord(G.get(), AS.get(), at, rec, room, nullptr, 1, cancelled);
@@ -287,6 +292,7 @@ static std::string detailCmd(const Msg& m, const std::string& re) {
         if (!cancelled) for (size_t i = 0; i < sg.size(); i++) {
             if (i >= rec.size() || !rec[i]->plan.ok()) { std::lock_guard<std::mutex> l(dtlNoM); dtlNo[sg[i]] = why.empty() ? "silent" : why; continue; }
             rec[i]->sig = sg[i]; auto t = std::make_shared<al::detail::Take>(rec[i]);
+            std::lock_guard<std::mutex> l(valM);
             if (dtlEpoch.load() == epoch) { to[i]->put(t); made++; }   // an edit in between waits for this thread (bounceYield) and looks again (dtlNow)
         }
         to.clear(); E.bouncing = false; if (made) DTLW.wake();
