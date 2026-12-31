@@ -64,13 +64,19 @@ async function out(env, t, press) {
   return page('Signed out', '<p>That computer is signed out.</p>');
 }
 
+// The network a call comes from: the IPv4 address, or an IPv6 /64.
+function net(req) {
+  const a = req.headers.get('cf-connecting-ip') || '';
+  return a.includes(':') ? a.split('::')[0].split(':').slice(0, 4).join(':') : a;
+}
+
 // ---- the app ----
 
 async function start(env, req) {
   const b = await input(req), computer = str(b.computer, 40) || 'Computer', s = await session(env, req);
   const id = random(), wait = random(), number = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
   const port = Number.isInteger(b.port) && b.port >= 1024 && b.port <= 65535 ? b.port : null;
-  await sql(env, 'INSERT INTO requests (id, wait, number, computer, until, adding, port) VALUES (?,?,?,?,?,?,?)', await sha(id), await sha(wait), number, computer, Date.now() + LIFE, s?.account || null, port).run();
+  await sql(env, 'INSERT INTO requests (id, wait, number, computer, until, adding, port, ip, polled) VALUES (?,?,?,?,?,?,?,?,?)', await sha(id), await sha(wait), number, computer, Date.now() + LIFE, s?.account || null, port, net(req), Date.now()).run();
   return json({ id, wait, number, open: `${origin(env, req)}/in?r=${id}` });
 }
 
@@ -78,6 +84,8 @@ async function waiting(env, req) {
   const k = /^Bearer ([\w-]{43})$/.exec(req.headers.get('authorization') || '')?.[1];
   const r = k && await sql(env, 'SELECT * FROM requests WHERE wait = ? AND until > ?', await sha(k), Date.now()).first();
   if (!r) return json({ state: 'gone' }, 410);
+  // Written at most every 20 s, though the app asks every 2 s.
+  await sql(env, 'UPDATE requests SET polled = ?1 WHERE id = ?2 AND polled < ?1 - 20000', Date.now(), r.id).run();
   if (!r.approved) return json({ state: 'waiting', mail: await chase(env, req, r) });
   // Handed out once.
   const took = await sql(env, 'DELETE FROM requests WHERE id = ? RETURNING approved', r.id).first();
@@ -120,9 +128,14 @@ async function signInMail(env, req, r, to, how) {
 // Opening the button's page changes nothing, so a mail scanner cannot use it up.
 async function openApp(env, req, t) {
   const k = await find(env, t, 'open'); if (!k) return gone();
-  const r = await sql(env, 'SELECT port FROM requests WHERE id = ? AND until > ? AND approved IS NULL', k.request, Date.now()).first(); if (!r?.port) return gone();
-  if (/Android|iPhone|iPad|Mobile/i.test(req.headers.get('user-agent') || '')) return page('Use the code', '<p>Type the code from the mail in Fortuan on your computer.</p>');
-  return new Response(null, { status: 302, headers: { location: `http://127.0.0.1:${r.port}/signin?t=${t}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+  const r = await sql(env, 'SELECT port, computer, ip, polled FROM requests WHERE id = ? AND until > ? AND approved IS NULL', k.request, Date.now()).first(); if (!r?.port) return gone();
+  const app = `http://127.0.0.1:${r.port}/signin?t=${t}`, on = esc(r.computer), say = `<p>Type the code from the mail in Fortuan on ${on}.</p>`;
+  if (/Android|iPhone|iPad|Mobile/i.test(req.headers.get('user-agent') || '')) return page('Use the code', say);
+  // Sent on blindly, another computer or a closed app would show the browser's own error page. Only the same kind of
+  // address is compared, and the link stays: a wrong guess costs one press, never the way in.
+  const here = net(req), elsewhere = here && r.ip && here.includes(':') === r.ip.includes(':') && here !== r.ip;
+  if (elsewhere || Date.now() - r.polled > 60e3) return page('Use the code', `${say}<p class="q"><a class="b" href="${esc(app)}">On ${on}, Fortuan open? Sign in</a></p>`);
+  return new Response(null, { status: 302, headers: { location: app, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
 }
 
 // Fortuan, having received the button's key: both keys must belong to the same sign-in.

@@ -292,7 +292,7 @@ test('the button leads to the app on the same computer and signs it in, once', a
   const r = await startAt(51234); await ask(r, 'a@b.co');
   const t = button(), body = mails.at(-1).body;
   const html = JSON.parse(body).Content.Simple.Body.Html.Data;
-  assert(html.indexOf('Sign in to Fortuan</a>') < html.indexOf('Other device, or button not working?'));
+  assert(html.indexOf('Sign in to Fortuan</a>') < html.indexOf('Button not working? Type this code in Fortuan'));
   // A scanner may open it as often as it likes.
   for (let i = 0; i < 3; i++) assert.equal((await call('GET', '/o/' + t)).headers.get('location'), 'http://127.0.0.1:51234/signin?t=' + t);
   assert.equal((await wait(r)).state, 'waiting');
@@ -310,6 +310,20 @@ test('a tricked press lets nobody else in', async () => {
   assert.equal((await call('POST', '/l/' + t)).status, 410);
   assert.equal((await wait(attacker)).state, 'waiting');
   assert.equal((await press(attacker, t)).status, 200);
+});
+test('pressed elsewhere, or with Fortuan closed, the button shows our page', async () => {
+  const from = ip => ({ 'cf-connecting-ip': ip });
+  const r = await (await call('POST', '/api/start', { computer: 'MacBook', port: 51234 }, from('203.0.113.5'))).json(); await ask(r, 'a@b.co');
+  const t = button(), open = headers => call('GET', '/o/' + t, null, headers);
+  const other = await open(from('198.51.100.9')), text = await other.text();
+  assert.equal(other.status, 200); assert(text.includes('in Fortuan on MacBook')); assert(text.includes('http://127.0.0.1:51234/signin?t=' + t));
+  // The same address, or one of the other kind, goes straight on.
+  assert.equal((await open(from('203.0.113.5'))).status, 302);
+  assert.equal((await open(from('2001:db8::1'))).status, 302);
+  await ENV.DB.prepare('UPDATE requests SET polled = ?').bind(Date.now() - 120e3).run();
+  assert.equal((await open(from('203.0.113.5'))).status, 200);
+  await wait(r);
+  assert.equal((await open(from('203.0.113.5'))).status, 302);
 });
 test('on a phone the button says to use the code, and a bad port gives no button', async () => {
   const r = await startAt(51234); await ask(r, 'a@b.co');
