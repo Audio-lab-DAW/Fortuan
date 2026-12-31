@@ -57,6 +57,7 @@
 #include "cmds/live_commands.h"
 #include "cmds/more_commands.h"
 #include "rest/clip_menu.h"
+#include "rebuild/rebuild_cmd.h"
 #include "cmds/track_menu.h"
 #include "rest/analysis.h"
 #include "rest/rest_util.h"
@@ -502,6 +503,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     }
     return o;
   };
+  fDevices->hardware = [this](const std::string& name, bool synth, std::function<void(bool, double, const std::string&)> done) { fileServices().measureOutboard(name, synth, std::move(done)); };
   fDevices->loadSample = [this](std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done)); };
   fDevices->soundFile = [this](const std::string& path, std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done), path); };
   fDevices->loadPicture = [this](std::function<void(const std::string&)> done) {
@@ -1149,6 +1151,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   library::install(*this);           // the user's library (core/library.cpp)
   trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
   vocal::install(*this);             // the Vocal window (vocal/window.cpp)
+  rebuild::install(*this);           // Rebuild Song from Audio (rebuild/rebuild_cmd.cpp)
   fComfort = std::make_unique<Comfort>(*this);
   ui::SettingsMark* mark = fArr->settingsMark();
   mark->front = [this] { return !fInBack && !fComfort->idle(); };
@@ -1245,6 +1248,12 @@ ai::SongBridge AppCore::songBridge() {
   b.edited = [this] { fArr->edited(true); };
   b.selectTrack = [this](int t) { if (fArr->song() && t >= 0 && t < (int)fArr->song()->tracks.size()) fArr->selectTrack(t); };
   b.selectedClips = [this] { return fArr->selected(); };
+  b.markedRange = [this](song::RangeSel& r) {
+    double a, z;
+    if (!fArr->song() || !fArr->timeRange(a, z)) return false;
+    r = fArr->rangeSel();
+    return true;
+  };
   b.openClip = [this] { return fArr->pianoRoll() && fArr->pianoRoll()->isOpen() ? fArr->pianoRoll()->clipId : std::string(); };
   b.noteKey = [this]() -> std::pair<int, int> { auto* r = fArr->pianoRoll(); return r ? std::pair{r->root, r->scale} : std::pair{0, 0}; };
   b.selectedNotes = [this] { auto* r = fArr->pianoRoll(); return r && r->isOpen() ? r->selected() : std::vector<int>(); };
@@ -1407,6 +1416,7 @@ ai::SongBridge AppCore::songBridge() {
 void AppCore::frameDone(const FrameTiming& t) {
   fStats.add(t);
   feedDock();
+  if (ui::hdr.on && fHdrGuard.feed(t.gpuMs, 1000 / (fHost.displayHz() > 0 ? fHost.displayHz() : 60))) hdrLook();
   fFrame->frameDone(t, fUi.stats().dirtyShare);
   fB1->frame(t, fUi.stats().dirtyShare);
   if (!fB1->running()) feedback::troubleFrame(*this, t.cpuMs);
@@ -1711,6 +1721,7 @@ AppCore::~AppCore() {
   song::Song::afterSave = nullptr;
   song::Song::previews = nullptr;  // it reads this app's settings
   song::Song::versionsForFile = nullptr;
+  rest::catchShutdown();
   rest::syncShutdown();  // task NGP8: the MIDI clock thread sends through the controllers' MIDI and reads the engine
   // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
   // destroyed in an order the C++ library picks (libc++: last first), so the pages go now
@@ -1744,6 +1755,12 @@ void AppCore::themeTrack() {  // Settings > Look > Accent follows the track
   const song::Song* s = fArr->song();
   const int t = fArr->selTrack;
   fFrame->trackColor(s && fArr->trackShown(t) && t >= 0 && t < (int)s->tracks.size() ? s->tracks[(size_t)t].color : 0);
+}
+
+void AppCore::screenMaybeChanged() {
+  if (!fFrame) return;
+  fFrame->screens.look();
+  hdrLook();  // also when it is the same screen: HDR may have been switched in the system
 }
 
 void AppCore::systemLookChanged() {
@@ -1918,6 +1935,7 @@ bool AppCore::openSong(const std::string& p) {
     return false;
   }
   if (fArr->song() && !fArr->song()->damaged.empty()) fUi.notify(fArr->song()->damaged, 3);
+  fArr->revealTracks();
   return true;
 }
 
@@ -2195,7 +2213,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
       fHudFpsT = now;
     }
     const ui::DrawStats& d = fUi.stats();
-    HudInfo hi{fHost.backendName(), fHost.displayHz(), shapeCount(), animating(), scale, widthPx, heightPx};
+    HudInfo hi{ui::hdr.on ? fHost.backendName() + " HDR" : fHost.backendName(), fHost.displayHz(), shapeCount(), animating(), scale, widthPx, heightPx};
     hi.dirtyShare = d.dirtyShare;
     hi.dirtyRects = d.dirtyRects;
     hi.views = d.viewsPainted;

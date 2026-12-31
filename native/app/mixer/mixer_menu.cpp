@@ -173,9 +173,9 @@ class MixerMenu : public View {
     // ---- what is chosen now, each behind its arrow
     LookDrop* f = drop(section(a, "Fader and level"), Fader, "Fader and level");
     f->look = [this] { return "fader." + get("mixer.fader"); };
-    f->name = [this] { return std::string(faderLook(fP->opts.fader).name); };
+    f->name = [this] { return std::string(faderName(fP->opts.fader)); };
     if (View* p = panel(Fader, a)) {
-      addFaderTiles(p, fB, tileW(shape == Tall ? 5 : shape == Low ? 7 : 6, 4), true, true);
+      addFaderTiles(p, fB, tileW(shape == Tall ? 5 : shape == Low ? 7 : 6, 4), true);
       View* levels = section(p, "Levels show");  // nine kinds of one setting, in two rows
       const std::string kinds = "Both: peak and average. VU: slow classic needle. PPM: quick up, slow down. K-14: both, with a target mark. LUFS: streaming loudness over 0.4 or 3 seconds. True peak: also between samples";
       addSegments(levels, fB, "mixer.levelShows", {{"both", "Both"}, {"peak", "Peak"}, {"rms", "Average"}, {"vu", "VU"}, {"ppm", "PPM"}}, kinds);
@@ -324,6 +324,7 @@ class MixerMenu : public View {
       q->tip = tip;
       q->click = [this, run] { leave(run); };
     };
+    if (fP->runCmd) tool("tool.start", "Start my mix", "Proposes levels, EQ and dynamics. You accept or undo", [p = fP] { p->runCmd("mix.start"); });
     if (fP->runCmd) tool("tool.fit", "Fit to headroom", "Sets the whole mix to a safe level", [p = fP] { p->runCmd("mix.mfit"); });
     tool("tool.vca", "VCA faders", "One fader that moves several channels together", [p = fP] { p->openVca(); });
     tool("tool.snapshots", "Snapshots", "Keep the mix as it is now and come back to it", [p = fP] { p->openSnapshots(); });

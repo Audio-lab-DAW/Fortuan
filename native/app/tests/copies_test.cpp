@@ -344,6 +344,7 @@ int main(int argc, char** argv) {
   song::Song& S = *a.song();
   if (!plugName.empty()) { const int bad = measurePlug(a, plugName, folder); std::fflush(stdout); std::_Exit(bad); }  // as the app quits: without the plug-ins' own leftovers
   const std::string was = fm::json::toText(S.trackValue(0));
+  Value gClips;
   {
     copies::Plan p = copies::planFor(S, 0, false);
     std::string names;
@@ -354,6 +355,18 @@ int main(int argc, char** argv) {
     const copies::Size f = copies::sizeOf(p);
     p.dials[0].steps = 9;
     check(z.bytes > 0 && f.bytes > z.bytes * 2 && copies::sizeOf(p).bytes > f.bytes, "the size is known before: " + copies::sizeText(z.bytes) + ", full " + copies::sizeText(f.bytes));
+    double was = 0;
+    for (int i = 0; i < copies::kDetailCount; ++i) {
+      copies::Plan w = copies::planFor(S, 0, false, true);
+      w.detail = i;
+      w.notes = copies::notesOf(S, 0, true, i);
+      const copies::Size n = copies::sizeOf(w);
+      int runs = 0;
+      for (const copies::Run& r : copies::runsOf(w)) runs += r.keeps;
+      check(w.notes.front() <= copies::kLow && w.notes.back() >= copies::kHigh - copies::kDetails[i].every && n.bytes > was && runs == n.kept && w.notes.size() <= 128 && n.runs <= 160,
+            std::string("the whole keyboard, ") + copies::kDetails[i].name + ": " + std::to_string(w.notes.size()) + " keys, " + copies::sizeText(n.bytes));
+      was = n.bytes;
+    }
   }
   // the question and the window
   a.app->arrangement()->selectTrack(0);
@@ -422,6 +435,91 @@ int main(int argc, char** argv) {
     check(a.pick("Record copy"), "once more");
     a.settle(.2);
     check(a.pick("Stop") && a.until([&] { return !copies::busy(); }, 60) && fm::json::toText(S.trackValue(0)) == was, "Stop changes nothing");
+    {  // the whole keyboard: a key the track never played sounds as the instrument does there
+      auto high = [&] {
+        S.editTracks({0}, "Other keys", [&](Value& t) {
+          fm::json::read("[{\"id\":\"cb\",\"name\":\"Bass\",\"start\":0,\"len\":8,\"off\":0,\"notes\":[{\"s\":0,\"l\":1.5,\"p\":64,\"v\":0.8},{\"s\":2,\"l\":0.5,\"p\":72,\"v\":0.4},{\"s\":4,\"l\":3,\"p\":60,\"v\":1}]}]", gClips, err);
+          t = fm::objWith(t, fm::key("clips"), gClips);
+        });
+        a.app->arrangement()->edited(true);
+        const files::Pcm q = heard(a);
+        S.undo();
+        a.app->arrangement()->edited(true);
+        return q;
+      };
+      const files::Pcm want = high();
+      copies::open(*a.app, 0);
+      a.settle(.3);
+      const std::string standard = std::string("★ Standard · ") + copies::sizeText(copies::sizeOf(copies::planFor(S, 0, false, true)).bytes);
+      check(a.pick("Live") && a.find("★ Fine · 102 MB"), "for Live it recommends Fine");
+      check(a.pick("Sending") && a.find("★ Light · 38 MB"), "for Sending it recommends Light");
+      check(a.pick("Instrument") && a.find(standard) && a.find("Every key · 340 MB"), "the window shows each closeness with its size");
+      a.png("5-keys.png");
+      check(a.pick("Snapshot") && !a.find("Add sound as it is now"), "a snapshot is samples only: no dials, no versions");
+      a.png("6-snapshot.png");
+      check(a.pick("Dynamic snapshot") && a.find("Add sound as it is now"), "a dynamic snapshot has them again");
+      if (rest::Sheet* sh = rest::findSheet("keep-dials")) sh->close();
+      a.settle(.3);
+      {  // a snapshot records and plays with no dial at all
+        std::string done = "?";
+        copies::Plan still = copies::planFor(S, 0, false, false);
+        still.dials.clear();
+        copies::make(*a.app, still, [](double, double) {}, [&](std::string e) { done = e; });
+        check(a.until([&] { return !copies::busy(); }, 150) && done.empty() && S.isCopy(0), "a snapshot is recorded " + done);
+        if (S.isCopy(0)) {
+          const double d = apart(real, heard(a));
+          check(d < 2.5, "and sounds like the instrument: " + n2(d) + " dB apart");
+          S.undo();
+          a.app->arrangement()->edited(true);
+        }
+      }
+      {  // eight dials, the most a dynamic snapshot keeps
+        copies::Plan many = copies::planFor(S, 0, false, false);
+        for (const copies::Dial& d : copies::dialsOf(S, 0))
+          if ((int)many.dials.size() < copies::kDials && std::none_of(many.dials.begin(), many.dials.end(), [&](const copies::Dial& o) { return o.d.k == d.d.k; })) many.dials.push_back(d);
+        std::string done = "?";
+        const size_t n = many.dials.size();
+        for (copies::Dial& d : many.dials) d.steps = std::min(d.steps, 3);
+        copies::make(*a.app, many, [](double, double) {}, [&](std::string e) { done = e; });
+        check(n == 8 && a.until([&] { return !copies::busy(); }, 400) && done.empty() && S.isCopy(0), "eight dials are recorded " + done);
+        if (S.isCopy(0)) {
+          dev::CopyFace face;
+          check(dev::readCopyType(std::string(S.trackValue(0).get("inst").get("preset").str()), face) && face.dials.size() == 8, "the copy has all eight");
+          const double d = apart(real, heard(a));
+          check(d < 3, "untouched it sounds like the instrument: " + n2(d) + " dB apart");
+          S.undo();
+          a.app->arrangement()->edited(true);
+        }
+      }
+      {  // several tracks in one go, one after the other
+        S.duplicateTracks({0});
+        a.app->arrangement()->edited(true);
+        a.settle(.3);
+        check(S.tracks.size() == 2 && copies::plugTracks(S).empty(), "two tracks, neither with a plug-in");
+        int made = -1, last = 0;
+        std::string end = "?";
+        std::vector<copies::Plan> two{copies::planFor(S, 0, false, false), copies::planFor(S, 1, false, false)};
+        copies::makeAll(*a.app, two, [&](int i, double, double) { last = std::max(last, i); }, [&](int n, std::string e) { made = n; end = e; });
+        check(a.until([&] { return made >= 0; }, 400) && made == 2 && end.empty() && last == 1 && S.isCopy(0) && S.isCopy(1), "both are recorded in one go " + end);
+        for (int i = 0; i < 3; ++i) S.undo();
+        a.app->arrangement()->edited(true);
+        a.settle(.3);
+        check(S.tracks.size() == 1 && !S.isCopy(0), "undo takes it back");
+      }
+      std::string why = "?";
+      const copies::Plan p = copies::planFor(S, 0, false, true);
+      const auto t1 = std::chrono::steady_clock::now();
+      copies::make(*a.app, p, [](double, double) {}, [&](std::string e) { why = e; });
+      check(a.until([&] { return !copies::busy(); }, 600) && why.empty() && S.isCopy(0), "the whole keyboard is recorded " + why);
+      std::printf("     it took %.1f s, expected %s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count(), copies::sizeText(copies::sizeOf(p).bytes).c_str());
+      if (S.isCopy(0)) {
+        const double e = apart(want, high());
+        check(e < 4, "keys it never played sound like the instrument: " + n2(e) + " dB apart");
+        check(S.save(out + "/keys.421", err), "it saves " + err);
+        std::printf("     the song file is %.1f MB\n", (double)fs::file_size(out + "/keys.421") / 1e6);
+        S.undo();
+      }
+    }
     fs::copy_file(out + "/again.421", out + "/third.421", fs::copy_options::overwrite_existing);  // under its own name it is the song that is open
     check(a.app->openSong(out + "/third.421") && a.until([&] { return a.song() && a.song()->tracks.size() == 1 && a.song()->isCopy(0); }), "the saved song opens");
     a.settle(.6);

@@ -163,7 +163,7 @@ void ArrangeScreen::refreshButtons() {
   historySeen();
   static_cast<BoxButton*>(fArchBtn)->holds(fSong->arch.size());
   fArchBtn->setText(fSong->arch.empty() ? "Archive" : "Archive (" + std::to_string(fSong->arch.size()) + ")");
-  fName->setText((fSong->dirty() ? "• " : "") + fSong->name);
+  showSaved(fSong->dirty());
   frameStateChanged();
 }
 
@@ -1128,7 +1128,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   const bool empty = hollow(th, t, k);  // a muted clip of the flat look: an outline only, drawn with the edge
   const float bpx = float(4 * fS->fV.ppb);
   if (bpx >= 14)  // the clip's own bar lines, faint
-    for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b) * dpr) / dpr, bodyTop(r), hairline() / dpr, r.bottom() - bodyTop(r)), fillP(SkColorSetARGB(26, 0, 0, 0)));  // on the song grid's own pixels
+    for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b) * dpr) / dpr, bodyTop(r), hairline() / dpr, r.bottom() - bodyTop(r)), fillP(SkColorSetARGB(U8CPU(26 * hairlineLight() + 0.5f), 0, 0, 0)));  // on the song grid's own pixels
   if (chained) drawNoNotes(c, k, r);
   auto nameRow = [&] {
     if (whole.width() <= 24 || r.height() < 8) return;
@@ -1195,7 +1195,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       fS->clipWork->drawClip(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);
     } else {
       // the page's centre line under the wave (shade(col, -.4))
-      c->drawRect(SkRect::MakeXYWH(r.left(), std::round(body.centerY() * dpr) / dpr, r.width(), hairline() / dpr), fillP(mix(base, 0xff000000, 0.6f)));
+      c->drawRect(SkRect::MakeXYWH(r.left(), std::round(body.centerY() * dpr) / dpr, r.width(), hairline() / dpr), fillP(mix(base, 0xff000000, 1 - 0.4f * hairlineLight())));
       drawWarpGrid(c, k, snd);
       double turn = 0, ta = 0, tl = 0;
       const bool turned = turning(k, &turn, &ta, &tl);
@@ -2942,10 +2942,12 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
     nm += "...";
   }
   if (const float at = nx + textW(x, nm, ns) + 6, room = right - 6 - at; th.flat && room >= 20)  // what plays, where the name leaves room for it
-    if (std::string in = fS->instrumentOf(i); !in.empty() && in != nm && (room >= 44 || textW(x, in, 10) <= room)) textAt(c, x, cutTo(x, std::move(in), room, 10), at, nb - 0.3f, 10, th.mut);
+    if (t.frozen) textAt(c, x, cutTo(x, "Frozen", room, 10), at, nb - 0.3f, 10, th.onTrack ? th.ink : pageC(0xff7fd0ff));  // a word, nothing greyed (Ilja, 31 Dec 2026)
+    else if (std::string in = fS->instrumentOf(i); !in.empty() && in != nm && (room >= 44 || textW(x, in, 10) <= room)) textAt(c, x, cutTo(x, std::move(in), room, 10), at, nb - 0.3f, 10, th.mut);
   if (th.flat) textMid(c, x, nm, nx, nb, ns, t.mute ? th.lab : th.ink);
   else textAt(c, x, nm, nx, y + 19, 13, t.mute ? th.dis : pageC(0xfff1f2f5), false, true);
   c->restore();
+  if (fS->armed(t.id)) c->drawRect(nameRect(i).makeInset(0.75f, 0.75f), lineP(th.rec, 1.5f));  // ready to record
   // M S record
   hdrButton(lit, c, x, buttonRect(i, 0), "M", t.mute, kMuteLit, 0xff101114);
   hdrButton(lit, c, x, buttonRect(i, 1), "S", t.solo, kSoloLit, 0xffffffff);

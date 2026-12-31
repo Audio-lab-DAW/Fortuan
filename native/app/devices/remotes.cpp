@@ -194,7 +194,6 @@ void DevicePanel::buildRemotes() {
     r->row().padding(3, 4).gap(2);
     for (int i = row * 4; i < row * 4 + 4; ++i) {
       const std::string& key = P.s[(size_t)i];
-      const Dial* own = key.empty() ? nullptr : dial(key);
       const ParamDef* q = key.empty() ? nullptr : key.rfind("band.", 0) == 0 ? &eqBandParam(key) : fD.param(key);
       if (!q || fRcMap == i) {
         auto* f = r->add<FreeSlot>(fRcMap == i);
@@ -202,29 +201,9 @@ void DevicePanel::buildRemotes() {
         f->onMenu = [this, i](SkPoint at) { remoteMenu(i, at); };
         continue;
       }
-      Dial* d = r->addDial(q->label, own && own->color ? own->color : fD.color, 32);
+      Dial* d = standIn(r, key, q, 32);
       d->width(kCell);
-      d->defaultValue = (float)q->toNorm(q->def);
-      d->bipolar = q->lo < 0 && q->hi > 0;
-      d->format = [this, q, key, plug = fD.type == "vst3" && fS.s.count("key") ? fS.s.at("key") : ""](float t) {
-        return plug.empty() ? key.rfind("band.", 0) == 0 ? q->format(q->fromNorm(t)) : valueText(*q, t) : plugText(plug, q->k, t);  // the plug-in's own words
-      };
-      d->refresh();
       d->tip = q->label + ". Right-click to map it to another dial";
-      // everything goes through the device's own dial, or the one-line slider the layout has in its place
-      d->onPress = [this, d, key] {
-        if (Dial* o = dial(key)) { o->setValue(d->value()); if (o->onPress) o->onPress(); }
-        else if (Slider* s = slider(key)) { s->setValue(d->value()); if (s->onPress) s->onPress(); }
-      };
-      d->onRelease = [this, key] {
-        if (Dial* o = dial(key)) { if (o->onRelease) o->onRelease(); }
-        else if (Slider* s = slider(key); s && s->onLetGo) s->onLetGo();
-      };
-      d->onChange = [this, key](float t) {
-        if (fSyncing) return;
-        if (Dial* o = dial(key)) { o->setValue(t); o->refresh(); if (o->onChange) o->onChange(o->value()); }
-        else if (Slider* s = slider(key)) { s->setValue(t); if (s->onChange) s->onChange(s->value()); }
-      };
       d->onMenu = [this, i](SkPoint at) { remoteMenu(i, at); };
       fRcDials[(size_t)i] = d;
     }
@@ -232,6 +211,33 @@ void DevicePanel::buildRemotes() {
   syncRemotes();
   updateLooks(false);
   fRc->relayout();
+}
+
+// a dial somewhere else on the device that turns one of its own
+Dial* DevicePanel::standIn(DialRow* r, const std::string& key, const ParamDef* q, float size) {
+  const Dial* own = dial(key);
+  Dial* d = r->addDial(q->label, own && own->color ? own->color : fD.color, size);
+  d->defaultValue = (float)q->toNorm(q->def);
+  d->bipolar = q->lo < 0 && q->hi > 0;
+  d->format = [this, q, key, plug = fD.type == "vst3" && fS.s.count("key") ? fS.s.at("key") : ""](float t) {
+    return plug.empty() ? key.rfind("band.", 0) == 0 ? q->format(q->fromNorm(t)) : valueText(*q, t) : plugText(plug, q->k, t);  // the plug-in's own words
+  };
+  d->refresh();
+  // everything goes through the device's own dial, or the one-line slider the layout has in its place
+  d->onPress = [this, d, key] {
+    if (Dial* o = dial(key)) { o->setValue(d->value()); if (o->onPress) o->onPress(); }
+    else if (Slider* s = slider(key)) { s->setValue(d->value()); if (s->onPress) s->onPress(); }
+  };
+  d->onRelease = [this, key] {
+    if (Dial* o = dial(key)) { if (o->onRelease) o->onRelease(); }
+    else if (Slider* s = slider(key); s && s->onLetGo) s->onLetGo();
+  };
+  d->onChange = [this, key](float t) {
+    if (fSyncing) return;
+    if (Dial* o = dial(key)) { o->setValue(t); o->refresh(); if (o->onChange) o->onChange(o->value()); }
+    else if (Slider* s = slider(key)) { s->setValue(t); if (s->onChange) s->onChange(s->value()); }
+  };
+  return d;
 }
 
 void DevicePanel::syncRemotes() {

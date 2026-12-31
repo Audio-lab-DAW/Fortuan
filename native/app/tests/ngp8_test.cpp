@@ -23,7 +23,12 @@
 #include "json.h"
 #include "../../engine/jobs/aj_pitch.h"
 #include "../../engine/mix/np_sync.h"
+#include "../../engine/core/note_send.h"
+#include "../../instruments/catch_tell.h"
+#include "midiwin/midiwin.h"
+#include <mutex>
 #include "platform/fontmgr.h"
+#include "rest/midi_due.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "files/files.h"
@@ -398,6 +403,32 @@ int main(int argc, char** argv) {
     check(A->tool == ui::ArrangeScreen::Tool::Pointer, "and off again");
   }
 
+  // ---- MIDI clock on its way out: early to an output that keeps the time, at the moment to any other
+  {
+    constexpr int64_t ms = 1000000, t = 5000 * ms;
+    std::vector<std::pair<int, int64_t>> a, b;  // byte, its time
+    bool can = true;
+    auto ports = std::make_shared<const rest::SyncPorts>(rest::SyncPorts{
+        {"Exact", [&](const unsigned char* m, int, int64_t at) { b.push_back({m[0], at}); }, [&](const unsigned char* m, int, int64_t at) { if (can) a.push_back({m[0], at}); return can; }},
+        {"Plain", [&](const unsigned char* m, int, int64_t at) { b.push_back({m[0], at}); }}});
+    rest::DueMessages q;
+    q.add(t + 5 * ms, {0xFA}); q.add(t + 10 * ms, {0xF8}); q.add(t + 60 * ms, {0xF8});
+    q.step(t, ports, false); q.step(t + ms, ports, false);
+    check(a.size() == 2 && a[0] == std::make_pair(0xFA, t + 6 * ms) && a[1] == std::make_pair(0xF8, t + 11 * ms) && b.empty(), "an output that keeps the time gets the clock early, once, with its time");
+    q.step(t + 5 * ms, ports, false);
+    check(b.size() == 1 && b[0].first == 0xFA && a.size() == 2, "any other gets it at the moment");
+    q.step(t + 10 * ms, ports, false);
+    can = false;
+    q.step(t + 45 * ms, ports, false);
+    check(b.size() == 2 && q.waiting() == 1, "one that cannot take it early");
+    q.step(t + 60 * ms, ports, false);
+    check(b.size() == 4 && a.size() == 2 && !q.waiting(), "gets it at the moment too");
+    q.add(t + 100 * ms, {0xF8}); q.step(t + 100 * ms, ports, true);
+    check(b.size() == 4 && !q.waiting(), "while the clock is held nothing goes out");
+    q.add(t + 9000000 * ms, {0xF8}); q.step(t + 100 * ms, ports, false);
+    check(b.size() == 6 && !q.waiting(), "a broken time is not waited for");
+  }
+
   // ---- MIDI clock window, ports and follow
   {
     std::vector<std::vector<unsigned char>> got;
@@ -424,6 +455,57 @@ int main(int argc, char** argv) {
     rest::syncFollowApply(*app);
     settle(0.05);
     P.set("midi.sync.follow", frame::Json(false));
+    rest::syncPorts().clear();
+  }
+
+  // ---- Catch: its notes to a MIDI output, and to Record and Capture of the track it plays (rest/catch_out.cpp)
+  {
+    std::mutex gm;
+    std::vector<std::vector<unsigned char>> got;
+    rest::syncPorts().push_back({"Virtual out", [&](const unsigned char* b, int n, int64_t) { std::lock_guard<std::mutex> l(gm); got.emplace_back(b, b + n); }});
+    const auto saw = [&](std::vector<unsigned char> m) {
+      for (int i = 0; i < 200; ++i) {
+        { std::lock_guard<std::mutex> l(gm); if (std::find(got.begin(), got.end(), m) != got.end()) return true; }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      }
+      return false;
+    };
+    const auto names = rest::midiOutNames();
+    check(std::find(names.begin(), names.end(), "Virtual out") != names.end(), "Catch offers the MIDI outputs");
+    const std::string to = S->tracks[0].id;
+    const Value before = S->trackValue(0).get("fx");
+    S->setTrackDevices(0, "fx", parse("[{\"id\":\"cx\",\"type\":\"catch\",\"on\":true,\"p\":{\"mo\":\"Virtual out\",\"playT\":\"" + to + "\"}}]"), false);
+    A->edited(false);
+    settle(0.1);
+    const auto told = [&](uint8_t kind) {
+      al::catchn::Told e{};
+      std::snprintf(e.to, sizeof e.to, "%s", to.c_str());
+      std::snprintf(e.port, sizeof e.port, "Virtual out");
+      e.serial = 77; e.kind = kind; e.pitch = 60; e.v = kind == al::NoteSend::On ? 0.5f : 0.f;
+      al::catchn::tell(e);
+    };
+    std::vector<std::string> notes;
+    auto& tap = midiwin::hub().onNote;
+    const auto was = tap;
+    tap = [&](const std::string& tr, int pitch, float, bool on, double, int) { notes.push_back(tr + (on ? " on " : " off ") + std::to_string(pitch)); };
+    if (!A->playing()) R.run("transport.play");
+    A->engine().beat(now);
+    settle(0.2);
+    told(al::NoteSend::On);
+    check(saw({0x90, 60, 64}), "Catch's note goes out on the picked MIDI output");
+    settle(0.2);
+    check(std::find(notes.begin(), notes.end(), to + " on 60") != notes.end(), "and reaches Record and Capture of the track it plays");
+    told(al::NoteSend::Off);
+    check(saw({0x80, 60, 0}), "its end goes out too");
+    { std::lock_guard<std::mutex> l(gm); got.clear(); }
+    told(al::NoteSend::On);
+    check(saw({0x90, 60, 64}), "the next note goes out");
+    S->setTrackDevices(0, "fx", before, false);
+    A->edited(false);
+    settle(0.1);
+    check(saw({0x80, 60, 0}), "Catch taken away: the note it held ends");
+    A->stop();
+    tap = was;
     rest::syncPorts().clear();
   }
 

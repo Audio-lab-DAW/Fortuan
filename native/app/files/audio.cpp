@@ -400,7 +400,55 @@ bool wavFits(size_t frames, int channels, int bits) {
   return each == 0 || frames <= (0xffffffffull - 36) / each;
 }
 
+namespace {
+void addMadeBy(std::string& b, Format format) {
+  const std::string name = kMadeBy;
+  auto le32 = [](std::string& s, uint32_t v) { for (int i = 0; i < 4; ++i) s += (char)(v >> (8 * i)); };
+  if (format == Format::Flac) {  // a Vorbis comment block after STREAMINFO, which is then not the last one
+    if (b.size() < 42) return;
+    const std::string entry = "ENCODER=" + name;
+    std::string body;
+    le32(body, (uint32_t)name.size());
+    body += name;
+    le32(body, 1);
+    le32(body, (uint32_t)entry.size());
+    body += entry;
+    const uint32_t len = (uint32_t)body.size();
+    const std::string head = {(char)0x84, (char)(len >> 16), (char)(len >> 8), (char)len};
+    b[4] = (char)(b[4] & 0x7f);
+    b.insert(42, head + body);
+  } else if (format == Format::Mp3) {  // ID3v2.4, one text frame (sizes under 128: plain bytes)
+    std::string frame = "TSSE";
+    frame += std::string{0, 0, 0, (char)(name.size() + 1), 0, 0, 3};
+    frame += name;
+    b.insert(0, std::string{'I', 'D', '3', 4, 0, 0, 0, 0, 0, (char)frame.size()} + frame);
+  } else {  // WAV: a LIST INFO chunk after the sound
+    std::string text = name;
+    text += '\0';
+    if (text.size() & 1) text += '\0';
+    std::string list = "INFOISFT";
+    le32(list, (uint32_t)name.size() + 1);
+    list += text;
+    if ((uint64_t)b.size() + list.size() + 9 > 0xffffffffull) return;
+    if (b.size() & 1) b += '\0';
+    b += "LIST";
+    le32(b, (uint32_t)list.size());
+    b += list;
+    const uint32_t riff = (uint32_t)b.size() - 8;
+    for (int i = 0; i < 4; ++i) b[4 + i] = (char)(riff >> (8 * i));
+  }
+}
+bool encodeSound(const Pcm& in, const WriteOpts& o, std::string& b, std::string& err);
+}  // namespace
+
 bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& b, std::string& err) {
+  if (!encodeSound(in, o, b, err)) return false;
+  if (o.madeBy) addMadeBy(b, o.format);
+  return true;
+}
+
+namespace {
+bool encodeSound(const Pcm& in, const WriteOpts& o, std::string& b, std::string& err) {
   b.clear();
   const int ch = in.channels();
   const size_t n = in.frames();
@@ -478,6 +526,7 @@ bool encodeAudio(const Pcm& in, const WriteOpts& o, std::string& b, std::string&
     }
   return true;
 }
+}  // namespace
 
 bool writeAudio(const std::string& path, const Pcm& in, const WriteOpts& o, std::string& err) {
   std::string b;

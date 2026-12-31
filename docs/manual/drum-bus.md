@@ -1,4 +1,25 @@
-# Drum Bus: a plain-language guide
+# Strip (before: Drum Bus): a plain-language guide
+
+Strip is a whole chain in one device. **Chain** says which: **Drums**, **Vocal** or **Master**. Drums is the Drum Bus you know, with the same sound, and songs made with it open as they were. The rest of this page after the two new chains is about Drums.
+
+## Vocal
+One dial for each step, in the order the sound goes through them. At 0 a step is away. In the picture: pull a tile up or down.
+- **Clean**: takes the rumble away and makes the room quieter between the words.
+- **De-Ess**: softens sharp S sounds, the same on loud and quiet words.
+- **Even**: brings loud and quiet words closer together.
+- **Body**: more or less warmth in the chest of the voice.
+- **Air**: opens the top.
+- **Space**: a small room beside the voice.
+
+## Master
+- **Low**: puts the lows in the middle and lifts them a little.
+- **Tilt**: darker to the left, brighter to the right.
+- **Glue**: a slow compressor that holds the song together.
+- **Warm**: a soft curve that adds body.
+- **Wide**: opens the sides, the lows stay where they are.
+- **Loud**: up to 12 dB louder into a limiter that never goes over -1 dB. Master is a few milliseconds late because of it; Fortuan lines the tracks up again.
+
+# Drums (the Drum Bus)
 
 Drum Bus is an **all-in-one drum character and weight processor** built to make a whole drum group — or a single kick, snare, loop, or hi-hat track — feel dense, punchy, and unified. In one compact panel it combines an optional **fixed pre-compressor**, three-shape **Drive** (auto level-matched), upper-band **Crunch**, a smooth **Damp** low-pass, stereo-linked **Transients** shaping, a mono tuned sub-bass **Boom** resonator, clean **Output** trim, and parallel **Dry/wet** blending. It has **zero latency**, runs identically in both **421Thalamus** and the **web engine** (including exports, freezes, and bounces), and appears under **Colour & distortion** in the **Effects browser** and **＋ Add effect** menus (short mixer name: **`DrumBus`**).
 

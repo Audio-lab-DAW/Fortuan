@@ -40,7 +40,7 @@ Tips:
 
 ### Built-in carrier synth dials
 - **Carrier note** (`24 to 84`, `C0` to `C5`, default `48` / `C2`; new device starts at `45` / `A1` via *Classic robot*, dial): sets the root pitch of the built-in carrier synth in MIDI note numbers (the purple keyboard and readout show the musical note name). Lower notes (`C1`–`A1`) give deep, warm, full-spectrum vocoder buzz; higher notes (`C3`–`F3`) sound thinner, brighter, and more choir-like or alien.
-- **Oct** (`−2 to +2 oct`, default `0 oct`, dial): shifts the entire carrier synth and its chord down or up by up to two octaves without moving your **Carrier note** marker — handy for instant octave jumps in a chorus or drop.
+- **Octave** (`−2 to +2 oct`, default `0 oct`, dial): shifts the entire carrier synth and its chord down or up by up to two octaves without moving your **Carrier note** marker — handy for instant octave jumps in a chorus or drop.
 - **Detune** (`0 to 50 ct`, default `8 ct`, dial): thickens chords by nudging alternating chord voices apart by `+detune` and `−detune` cents (`100 ct` = `1` semitone) for a lush, beating chorus width. *(On **Single note**, raising **Detune** slightly flattens that single voice by `−detune` cents — keep it at `0` to `8 ct` when matching a tight bassline on a single note.)*
 - **Noise carrier** (`0 to 100%`, default `12%`, dial): crossfades the carrier synth from pure pitched tone (`0%`) to pure white noise (`100%`).
   - **`0%`**: strictly pitched synth robot with no breathiness.

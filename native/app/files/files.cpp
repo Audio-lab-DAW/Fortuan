@@ -483,6 +483,7 @@ void Exporter::bounced(bool ok, const std::string& res) {
         wo.dither = es.dither != "off";
         wo.shape = shapeFor(es.dither, es.format, es.bits);
         wo.flacBest = es.flacBest;
+        wo.madeBy = true;
         // the dither's noise: the song's own, or another one each time
         if (seed != 1) wo.seed = seed < 0 ? std::random_device{}() | 1u : (uint32_t)(seed * 2654435761u) | 1u;
         ok = writeAudio(j.out, pcm, wo, err);
@@ -826,7 +827,7 @@ class ImprovePanel : public Box {
     auto* sv = add<ScrollView>();
     sv->height(330);
     sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"improve.rate", "improve.filter", "improve.detail", "improve.clarity", "improve.sharpen",
-                                                             "improve.air", "improve.texture", "improve.warmth", "improve.bits", "improve.format"},
+                                                             "improve.air", "improve.texture", "improve.warmth", "improve.crunch", "improve.bits", "improve.format"},
                                                     [this](const std::string& id) { fFr.cmds.run(id); }));
     fStatus = add<Label>(fIm.busy() ? "Still making another file…" : "", 2, Label::Lab);
     View* row = add<View>();

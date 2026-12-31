@@ -14,6 +14,7 @@
 #include <set>
 #include <thread>
 
+#include "samples/sound_model.h"
 #include "ai/ai.h"
 #include "ai/gen_maker.h"
 #include "ai/studio.h"
@@ -282,7 +283,7 @@ void skillsTest(const std::string& dir, const std::string& out) {
     for (auto& m : k.menu) {
       if (m.section == "Check") continue;  // measures; tested above
       ++lines;
-      if (k.id == "listen" || k.id == "checks" || k.id == "fixit") {  // these listen first (what they hear and do: listen_test); here a test tone
+      if (k.id == "hear" || k.id == "listen" || k.id == "checks" || k.id == "fixit") {  // these listen first (what they hear and do: listen_test); here a test tone
         const std::string was = text(root());
         const size_t before = s->store().undoSteps().size();
         r.app->arrangement()->selectTrack(0);
@@ -309,8 +310,14 @@ void skillsTest(const std::string& dir, const std::string& out) {
           });
         s->restore(e.build(), "Longer");
       }
-      const std::string was = text(root());
       r.app->arrangement()->selectTrack(0);
+      if (m.section == "Marked part") {  // the first four bars of the first track are marked
+        std::string row;
+        for (size_t t = 0; t < s->tracks.size() && row.empty(); ++t)
+          if (!s->tracks[t].clips.empty()) row = s->tracks[t].id + "|";
+        r.app->arrangement()->setRange({0, 16, row, row});
+      }
+      const std::string was = text(root());
       if (m.section == "Variations") for (auto& t : s->tracks) if (t.name == "Lead") r.app->arrangement()->select({t.clips[0].id}, false);
       const size_t before = s->store().undoSteps().size();
       a.send(m.phrase);
@@ -326,6 +333,7 @@ void skillsTest(const std::string& dir, const std::string& out) {
       if (steps) { a.undoLast(); if (text(root()) != was) why += " undo leaves something"; }
       check(why.empty(), "\"" + m.phrase + "\"" + why + " -> " + said.substr(0, 160));
       if (std::getenv("FN_VERBOSE")) std::printf("  [%s / %s] %s\n    %s\n", m.tab.c_str(), m.section.c_str(), m.phrase.c_str(), said.c_str());
+      r.app->arrangement()->setRange({});
       reset();
     }
   check(lines > 70, "the lists hold " + std::to_string(lines) + " sentences");
@@ -380,6 +388,31 @@ void skillsTest(const std::string& dir, const std::string& out) {
   ask("Another one");
   check(text(root()) != one, "another one: a new melody (" + a.messages().back().text.substr(0, 90) + ")");
   reset();
+  // what do you hear: measured always; with the sound model (a stand-in here) also what it sounds like, and the song stays
+  {
+    const std::string was = text(root());
+    std::string said = ask("What do you hear?");
+    check(said.find("LUFS") != std::string::npos && said.find("Search by sound") != std::string::npos && text(root()) == was, "hearing without the model: numbers only -> " + said.substr(0, 120));
+    struct StandIn : fn::smp::SoundModel {
+      StandIn() : SoundModel("", "linux-x64", nullptr) {}
+      bool installed() const override { return true; }
+      bool ready(const fn::ai::Progress&, const std::atomic<bool>&, std::string&) override { return true; }
+      bool hearMono(const std::vector<float>&, const std::function<bool()>&, std::vector<float>& v, std::string&) override { v.assign(fn::smp::kSoundDim, 0.f); v[0] = 1; return true; }
+      bool readQuery(const std::string& w, std::vector<float>& v, std::string&) override {
+        v.assign(fn::smp::kSoundDim, 0.f);
+        v[0] = w == "drum beat" || w == "techno" || w == "dark" ? .9f : .1f;
+        return true;
+      }
+    };
+    fn::smp::testSoundModel = []() -> std::shared_ptr<fn::smp::SoundModel> { return std::make_shared<StandIn>(); };
+    said = ask("What do you hear?");
+    fn::smp::testSoundModel = nullptr;
+    check(said.find("drum beat") != std::string::npos && said.find("techno") != std::string::npos && said.find("dark") != std::string::npos && text(root()) == was, "hearing with the model -> " + said.substr(0, 200));
+    std::string name;
+    for (auto& t : s->tracks) if (name.empty() && !t.clips.empty()) name = t.name;
+    said = ask("What does the " + name + " sound like?");
+    check(!name.empty() && said.find("I listened to " + name + ",") == 0, "hearing one named track -> " + said.substr(0, 120));
+  }
   ask("Lock bass to kick");
   check(ai->studio->set() && text(root()) != startText, "bass lock gives versions");
   reset();
@@ -940,8 +973,74 @@ void unmixTest(const std::string&, const fs::path& root) {
 #endif
 }
 
+// Connect Claude: the whole line, as Claude walks it: MCP messages, the port with its token, a tool in the app, one undo step.
+void connectTest(const std::string& dir, const std::string& out) {
+  Rig r(dir, out);
+  AiServices* ai = r.app->ai();
+  check(r.app->newSong("empty"), "a new song for Claude");
+  r.settle();
+  const std::string folder = ai->connectClaude();
+  check(ai->claude && ai->claude->isOpen(), "connect: the app listens");
+  auto call = [&](const std::string& n, const Json& in, std::string& text) { bool ok = false; return linkAsk(folder, n, in, text, ok) && ok; };
+  // as Claude's side does it, from its own thread; the app answers on this one
+  auto send = [&](const std::string& line) {
+    std::string reply;
+    std::atomic<bool> done{false};
+    std::thread t([&] { reply = mcpReply(line, folder, call); done = true; });
+    while (!done) { r.waitJobs(5); ai->jobs.pump(); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+    t.join();
+    return Json::parse(reply);
+  };
+  const Json init = send(R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}})");
+  check(init.find("result") && init.find("result")->get("protocolVersion") == "2025-06-18", "connect: initialize");
+  const Json list = send(R"({"jsonrpc":"2.0","id":2,"method":"tools/list"})");
+  const Json* tools = list.find("result") ? list.find("result")->find("tools") : nullptr;
+  check(tools && tools->a.size() > 5, "connect: Claude sees the tools");
+  const size_t before = r.app->arrangement()->song()->history().undoSteps().size();
+  const Json got = send(R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_song","arguments":{}}})");
+  const Json* res = got.find("result");
+  check(res && !res->find("isError")->boolean() && res->find("content")->a[0].get("text").find("bpm") != std::string::npos, "connect: Claude reads the song");
+  check(!ai->assistant.busy() && r.app->arrangement()->song()->history().undoSteps().size() == before, "connect: reading changes nothing");
+  check(mcpReply(R"({"jsonrpc":"2.0","method":"notifications/initialized"})", folder, call).empty(), "connect: a notification gets no answer");
+  // a wrong token gets nothing
+  { std::ifstream in(folder + "/link.json"); Json j = Json::parse(std::string((std::istreambuf_iterator<char>(in)), {}));
+    fs::create_directories(folder + "/wrong");
+    j.set("token", "no");
+    std::ofstream(folder + "/wrong/link.json") << j.dump();
+    std::string text; bool ok = false;
+    check(!linkAsk(folder + "/wrong", "get_song", Json::object(), text, ok), "connect: a wrong token gets no answer"); }
+  check(writeExtension(out + "/Fortuan.mcpb", folder, "/x/Fortuan", "1.871"), "connect: the extension is written");
+  ai->openConnect();
+  r.settle();
+  check(ai->connectView && r.find(ai->connectView, "Add to Claude"), "connect: the window offers Add to Claude");
+  r.shot("connect-claude");
+  // chat here: a stand-in for Claude Code, the lines it prints, one answer in the chat
+  {
+    const PlanLine a = planLine(R"({"type":"assistant","session_id":"s1","message":{"content":[{"type":"text","text":"Hello"},{"type":"tool_use","name":"x"}]}})");
+    check(a.session == "s1" && a.texts.size() == 1 && a.texts[0] == "Hello" && !a.done, "chat: what Claude says");
+    const PlanLine e = planLine(R"({"type":"result","subtype":"success","is_error":true,"result":"Please run /login"})");
+    check(e.done && e.error == "Please run /login", "chat: an error is said");
+    check(planSignedIn(R"({"loggedIn": true})") && !planSignedIn("{}"), "chat: signed in or not");
+    const auto args = planArgs("claude", "c.json", "sys", "s1", "");
+    check(std::find(args.begin(), args.end(), "--strict-mcp-config") != args.end() && args.back() == "s1", "chat: only Fortuan's tools, same conversation");
+#ifndef _WIN32
+    const std::string fake = fs::absolute(out + "/claude").string();
+    std::ofstream(fake) << "#!/bin/sh\ncat > /dev/null\necho '{\"type\":\"assistant\",\"session_id\":\"s2\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"On it\"}]}}'\necho '{\"type\":\"result\",\"subtype\":\"success\"}'\n";
+    fs::permissions(fake, fs::perms::owner_all);
+    ai->plan->program = fake;
+    ai->assistant.settings.provider = "claude-plan";
+    ai->assistant.send("Tell me about this song, please, in one line");
+    for (int i = 0; i < 1000 && ai->assistant.busy(); ++i) { ai->jobs.pump(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+    const auto& m = ai->assistant.messages();
+    check(!ai->assistant.busy() && !m.empty() && m.back().text == "On it", "chat: the answer stands in the chat");
+#endif
+  }
+  ai->disconnectClaude();
+  check(!ai->claude && !fs::exists(folder + "/link.json"), "connect: disconnect closes the line");
+}
 int main(int argc, char** argv) {
   if (int code = 0; splitChild(argc, argv, code)) return code;
+  if (int code = 0; mcpChild(argc, argv, code)) return code;
   std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash on CI still shows how far it got
   std::string out = "ai-out", songPath;
   for (int i = 1; i + 1 < argc; ++i) {
@@ -951,12 +1050,19 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   const fs::path root = fs::absolute(out);
   std::atomic<bool> no{false};
+  if (argc > 1 && !std::strcmp(argv[argc - 1], "--connect")) {
+    connectTest((root / "connect").string(), out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
   if (argc > 1 && !std::strcmp(argv[argc - 1], "--skills")) {  // only the assistant's skills (a few seconds)
     talkTest();
     skillsTest((root / "skills").string(), out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
+
+  connectTest((root / "connect-all").string(), out);
 
   // ---- SHA-256 and archives
   check(sha256("abc", 3) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 of 'abc'");
