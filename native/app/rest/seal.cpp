@@ -1,6 +1,7 @@
 // Fortuan Native: the Sound seal, see seal.h.
 #include "rest/seal.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -130,13 +131,27 @@ Sealer::Want Sealer::want(Song& s) {
   return known(fm::Sha256::hex(had).substr(0, 24) + " " + version()) ? Nothing : Compare;
 }
 
-void Sealer::look() {
-  fQuietAt = now() + quietSec;
-  if (fRunning || !fApp.frame().prefs.flag("project.seal")) return;
-  wakeAt(now() + std::min(openSec, quietSec));
+// The waits come from Host::callLater, so they draw no frame: a pending wakeAt() keeps the whole frame clock running.
+static double steady() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+void Sealer::waitFor(double s) {
+  const double at = steady() + s;
+  if (fDue > steady() && fDue <= at) return;  // it is asked for already
+  fDue = at;
+  fApp.host().callLater(s);
+}
+void Sealer::timeUp() {
+  if (fDue < 0 || steady() < fDue - 0.02) return;
+  fDue = -1;
+  next();
 }
 
-void Sealer::wake(double t) {
+void Sealer::look() {
+  fQuietAt = steady() + quietSec;
+  if (fRunning || !fApp.frame().prefs.flag("project.seal")) return;
+  waitFor(std::min(openSec, quietSec));
+}
+
+void Sealer::next() {
   ui::ArrangeScreen* A = fApp.arrangement();
   Song* s = songOf(fApp);
   if (!A || !s || fRunning || A->playing() || A->recording() || !fApp.frame().prefs.flag("project.seal")) return;  // Stop calls look()
@@ -145,8 +160,8 @@ void Sealer::wake(double t) {
   const Want w = want(*s);
   if (w == Nothing) return;
   const double at = w == Compare ? fQuietAt - quietSec + openSec : fQuietAt;  // one that was just opened is answered soon
-  if (t < at) return wakeAt(at);
-  if (A->engine().loading() || pendingBounces()) return wakeAt(now() + 1);
+  if (const double t = steady(); t < at - 0.02) return waitFor(at - t);
+  if (A->engine().loading() || pendingBounces()) return waitFor(1);
   render(*s, w, false);
 }
 
