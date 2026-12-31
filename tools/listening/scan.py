@@ -5,9 +5,10 @@
 
 ROOT is the drive. Results go to OUTDIR/results.jsonl (one line a file) and
 OUTDIR/progress.json. Nothing under ROOT is changed except OUTDIR.
-rights: "mine" (listed in mine.txt beside this script: clearly Ilja's own, may train),
-"study" (never train; the default, also for everything in ROOT/Ilja's Picks),
-"ask" (project folders, owner not confirmed; treated as study until then).
+rights, by the folder in ROOT/Ilja's Picks: "Ilja's Music" = "mine" (may train), "Suno and ChatGPT" and
+"Music I Like" = "study" (never train). A file in "Ilja's Music" that carries a Suno or ChatGPT mark (name, tags,
+download source) is "ask": not trained until Ilja says. Elsewhere: "ask" for project folders, else "study".
+mine.txt beside this script adds files or folders (ending /) Ilja has said are their own.
 """
 import argparse, json, os, re, subprocess, sys, time
 from concurrent.futures import ProcessPoolExecutor, FIRST_COMPLETED, wait
@@ -18,6 +19,8 @@ SR = 44100
 MAX_S = 600            # a longer file is measured on its first ten minutes
 FIRST = ["Ilja's Picks", 'Music', 'Downloads', 'Cubase Projects', 'Bitwig Projects']
 ASK = ('Cubase Projects/', 'Bitwig Projects/')
+OWN = "Ilja's Picks/Ilja's Music/"
+AI_MARK = re.compile(r'suno|chatgpt|openai|udio\.com')
 MINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mine.txt')
 NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 MAJ = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
@@ -28,8 +31,11 @@ BANDS = [('sub', 20, 60), ('bass', 60, 200), ('lowmid', 200, 800), ('mid', 800, 
 
 def rights(rel):
     low = rel.lower()
-    if 'suno' in low or 'chatgpt' in low:
-        return 'study'
+    own = rel.startswith(OWN)
+    if AI_MARK.search(os.path.basename(low) if own else low):
+        return 'ask' if own else 'study'
+    if own:
+        return 'mine'
     if os.path.exists(MINE):               # one path a line, relative to ROOT; a folder ends with /
         for line in open(MINE, encoding='utf-8'):
             m = line.strip()
@@ -44,6 +50,17 @@ def db(x):
     return round(float(20 * np.log10(max(x, 1e-9))), 2)
 
 
+def where_from(path):
+    """macOS notes where a download came from; '' elsewhere or when there is no note."""
+    if sys.platform != 'darwin':
+        return ''
+    p = subprocess.run(['xattr', '-px', 'com.apple.metadata:kMDItemWhereFroms', path], capture_output=True, text=True)
+    try:
+        return bytes.fromhex(''.join(p.stdout.split())).decode('latin-1').lower()
+    except ValueError:
+        return ''
+
+
 def measure(path, ffmpeg):
     p = subprocess.run([ffmpeg, '-hide_banner', '-nostats', '-nostdin', '-threads', '1', '-t', str(MAX_S),
                         '-i', path, '-map', '0:a:0', '-af', 'ebur128=peak=true:framelog=verbose',
@@ -55,6 +72,10 @@ def measure(path, ffmpeg):
     a = np.nan_to_num(a[:a.size // 2 * 2].reshape(-1, 2))
     log = p.stderr.decode('utf-8', 'replace')
     out = {}
+    head = log[:log.find('Output #0')] if 'Output #0' in log else log     # the file's own tags
+    tags = '\n'.join(x for x in head.splitlines() if not x.startswith(('Input #', '[')))  # not its path
+    if AI_MARK.search(tags.lower()) or AI_MARK.search(where_from(path)):
+        out['ai_mark'] = True
     tail = log[log.rfind('Summary:'):] if 'Summary:' in log else ''
     for key, pat in (('lufs', r'I:\s+(-?[\d.]+) LUFS'), ('lra', r'LRA:\s+(-?[\d.]+) LU'),
                      ('truepeak', r'Peak:\s+(-?[\d.]+) dBFS')):
@@ -139,6 +160,8 @@ def one(args):
         rec.update(measure(os.path.join(root, rel), ffmpeg))
     except Exception as e:
         rec['error'] = f'{type(e).__name__}: {e}'[:200]
+    if rec['rights'] == 'mine' and (rec.get('ai_mark') or 'error' in rec):
+        rec['rights'] = 'ask'
     return rec
 
 
