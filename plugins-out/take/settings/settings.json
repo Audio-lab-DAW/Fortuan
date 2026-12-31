@@ -1,8 +1,0 @@
-{
-  "version": 1,
-  "values": {
-    "arrange.holdKeys": true,
-    "take.place": "plugins-out/take/Stick",
-    "window.mixerCalm": true
-  }
-}

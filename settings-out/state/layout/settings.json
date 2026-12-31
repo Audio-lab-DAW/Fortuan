@@ -1,9 +1,0 @@
-{
-  "version": 1,
-  "values": {
-    "arrange.holdKeys": true,
-    "layout.map": false,
-    "layout.mapHeight": 150,
-    "window.mixerCalm": true
-  }
-}
