@@ -73,7 +73,7 @@ class ThalEngine : public Engine {
     if (fresh) fSong = ++gSongs;
     fNames = scene;
     ++fComing;
-    post([this, scene, dir, fresh, map = fMap, ids = liveIds, armed = liveArmed, low = lowMonitor, of = fShown, song = fSong, upto = gStamp.load(), done = std::move(done)] {
+    post([this, scene, dir, fresh, map = fMap, ids = liveIds, armed = liveArmed, low = lowMonitor, slow = slowMs, of = fShown, song = fSong, upto = gStamp.load(), done = std::move(done)] {
       struct Came { std::atomic<int>& n; ~Came() { --n; } } came{fComing};
       std::string res;
       if (of != fPlays && fresh) {  // the next song of a set took over, but the app opened another one: that is the song now

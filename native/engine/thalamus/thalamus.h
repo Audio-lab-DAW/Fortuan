@@ -159,8 +159,8 @@ bool click(Clicks c);
 bool countIn(Clicks c);
 // Hear only what an effect changes (parts/difference.inc): track or "@master", the effect by its place and its id. false: no such effect
 bool difference(const std::string& track, int at, const std::string& fx, bool on);
-// Tracks that may be played and those about to be (armed): rendered as late as possible (parts/twobuf.inc). lowWay: reduced latency; slowMs: their effects with a longer
-// delay are skipped, 0 = none
+// Tracks that may be played and those about to be (armed): rendered as late as possible (parts/twobuf.inc). lowWay: reduced latency;
+// slowMs: their effects with a longer delay are skipped, 0 = none
 void liveTracks(const std::vector<std::string>& ids, const std::vector<std::string>& armed, bool lowWay, double slowMs = 0);
 // These wait for nothing, from any thread, also while a song is loading: the metronome's level; the listening stage (np_listen.h; mode
 // stereo, mono, side, sub or small; trim in dB, 0 = none; ceil in dB when hasCeil); the output's own level, 0..1, gliding there in sec from
