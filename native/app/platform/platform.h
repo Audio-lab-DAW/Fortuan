@@ -10,11 +10,13 @@
 #include <vector>
 
 #include "core/screen_find.h"
+#include "core/ui/hdr.h"
 #include "include/core/SkRefCnt.h"
 
 class SkFontMgr;
 
 namespace fn {
+namespace labs { struct LabWindow; }
 
 enum Mod : uint32_t { kShift = 1, kCtrl = 2, kAlt = 4, kCmd = 8 };  // kCmd = Command on Mac, Windows key on Windows
 
@@ -201,10 +203,13 @@ class Host {
   virtual void freeFrames(bool on) {}  // Frame limit "No limit": do not wait for the display (the Mac always does)
   // The one call that may come from any thread: runs AppCore::engineReady() on the UI thread soon, without drawing.
   virtual void wakeFromThread() {}
+  virtual bool openLab(const labs::LabWindow& w) { return false; }  // a window with a Lab's page (labs/labs.h); false = none here
   virtual void setClipboardText(const std::string& utf8) = 0;
   virtual std::string clipboardText() = 0;
   // opens an https page in the user's web browser; false = it could not (tests, headless, the browser build)
   virtual bool openUrl(const std::string& url) { return false; }
+  // opens a file of our own with the program the system has for it; false = it has none
+  virtual bool openFile(const std::string& path) { return false; }
   // Opens the platform's file dialog; the callback gets the chosen paths (empty when cancelled).
   virtual void openFileDialog(std::function<void(std::vector<std::string>)> done) = 0;
   // The platform's window to choose one folder: files cannot be picked in it. The callback gets the folder ("" = cancelled).
@@ -273,6 +278,8 @@ class Host {
   virtual void volumeKeys(bool on) {}
   virtual bool volumeKeysAllowed() { return true; }  // false: the computer wants to be asked first (the Mac: Accessibility)
   virtual void askVolumeKeys() {}
+  // What the screen under the window can show above white (core/ui/hdr.h). A change: AppCore::hdrLook()
+  virtual ui::ScreenLight screenLight() { return {}; }
   virtual double pixelsPerMm() { return 0; }          // the display's pixels in a real millimetre, as it says itself (0 = not known)
   virtual std::string displayName() { return {}; }   // which display the window is on; the same name after a restart
   virtual ScreenInfo screenInfo() { return {}; }     // what that display is (core/screen_find.h). Another one: AppCore::screenMaybeChanged()

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "core/ui/hdr.h"
 #include "core/comfort.h"
 #include "core/energy.h"
 #include "core/hud.h"
@@ -39,7 +40,7 @@ namespace fn {
 namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
-namespace rest { class AutoFreeze; class Standby; }
+namespace rest { class AutoFreeze; class DetailRun; class Standby; class Sealer; }
 namespace singer { class Keeper;
 class Network; }
 namespace video { class Scorer; }
@@ -138,11 +139,13 @@ class AppCore {
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
   rest::AutoFreeze* autoFreeze() { return fFreeze; }
+  rest::DetailRun* detailRun() { return fDetail; }
   singer::Keeper* singer() { return fSinger; }  // Vocal's real voice
   void wireSinger();  // core/app_sing.cpp
   void wireSinger(std::unique_ptr<singer::Network> net);  // a test gives its own network
   void dropSinger();
   rest::Standby* standby() { return fStandby; }
+  rest::Sealer* sealer() { return fSealer; }
   SoundPage* sound() { return fSound.get(); }  // Settings > Audio
   RoomFix& room() { return *fRoom; }           // room correction
   SoundCards& cards() { return *fCards; }      // several sound cards at once
@@ -169,6 +172,7 @@ class AppCore {
   Comfort& comfort() { return *fComfort; }
   Energy& energy() { return fEnergy; }  // is it saving, and what each part does then: ask this, never the battery
   void powerChanged();                   // the platform: battery, plug or the computer's low power mode changed
+  void hdrLook();                        // the screen under the window, a setting or the Energy saver changed: is HDR drawn? (hdr_app.cpp)
   void browserRoom();            // what the Browser stands in is there: call it before opening the Browser
   void showBrowserTab(int tab);  // dev::BrowserDrawer::Tab; the shown one again closes it
   void browserSounds();
@@ -390,6 +394,7 @@ class AppCore {
   bool wholeDue(double now) const { const double f = fEnergy.frames(); return f <= 0 || now < fWholeAt || now - fWholeAt >= 1.0 / f - 0.002; }
   // Energy saver (core/energy_app.cpp)
   Energy fEnergy;
+  ui::HdrGuard fHdrGuard;  // HDR goes off if frames get too slow with it
   double fPowerAskAt = -1;   // when the computer is asked again (Host::powerAsked)
   void wireEnergy();
   void energyPrefs();        // its settings, or the way the app starts
@@ -560,8 +565,10 @@ class AppCore {
   bool fStartup = false;
   FrameStats fStats;
   std::vector<std::string> fFiles;
+  rest::Sealer* fSealer = nullptr;      // Settings > Project: Sound seal
   rest::Standby* fStandby = nullptr;    // Settings > Plug-ins: keep a recording of plug-in tracks
   singer::Keeper* fSinger = nullptr;    // Vocal's real voice, line by line (a view of the window)
+  rest::DetailRun* fDetail = nullptr;    // renders the Detail devices of the song
   rest::AutoFreeze* fFreeze = nullptr;  // Settings > Performance: freeze heavy tracks in the background (a view of the window)
   std::unique_ptr<SoundCards> fCards;  // several sound cards (core/sound_cards.cpp)
   std::unique_ptr<RoomFix> fRoom;     // room correction (core/room_fix.cpp)

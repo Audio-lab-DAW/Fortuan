@@ -1,6 +1,7 @@
 // Fortuan Native (task NTE): editing the song's chord lane, as in the old app (its CLN and FTC blocks). Pure: no window, no song.
 // A chord is a LaneChord {b start beat, l beats, r root 0..11, q quality}; bars are 4 beats, as everywhere in the native app.
 #pragma once
+#include "include/core/SkColor.h"
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,6 +24,7 @@ struct Key7 { int root = 0; bool minor = false; std::vector<int> steps; };
 Key7 key7(int root, int scale);          // scale = index in scales()
 LaneChord degree(const Key7& k, int deg, bool sevenths = false);
 std::string roman(const Key7& k, const LaneChord& c);  // "vi", "bVII", "vii°"
+SkColor chordColor(int root);                          // a colour for each chord (Ilja's pick, 31 Dec 2026), neighbours in fifths apart
 int chordJob(const Key7& k, const LaneChord& c);        // 0 home, 1 away, 2 tension, 3 outside the key: the lane's colours
 
 struct Progression { const char* name; int deg[4]; bool minor = false; };

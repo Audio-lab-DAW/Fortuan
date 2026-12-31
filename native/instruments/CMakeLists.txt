@@ -9,6 +9,13 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 set(AL_NATIVE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+# dsp/al_same.h: the same maths on every computer; every target links it
+if(NOT TARGET al_fdlibm)
+  add_library(al_fdlibm STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fdlibm/ieee754.cc)
+  target_compile_options(al_fdlibm PRIVATE -ffp-contract=off)
+endif()
+link_libraries(al_fdlibm)
+
 # an OBJECT library, so the linker keeps every instrument's registration
 add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp acid.cpp
   plant.cpp quasar.cpp sfx.cpp pzdrums.cpp sbass.cpp perc.cpp sampler.cpp venom.cpp wtab.cpp growl.cpp fractal.cpp particle_fm.cpp bounce.cpp emit.cpp vgrain.cpp grid.cpp fm6.cpp vx_synth.cpp vx_kit.cpp xs_inst.cpp
@@ -19,6 +26,7 @@ add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp ac
   topo.cpp   # task TPG: Topograph (topo), wave terrain + scanned synthesis
   starl.cpp bfly.cpp thrt.cpp canvs.cpp   # 25 Dec 2026, the creative instruments of group G5
   carou.cpp   # and of group G4: Carousel (carou)
+  cicad.cpp   # Cicadas (cicad), a chorus that sings with the song (31 Dec 2026)
   meldo.cpp etrum.cpp keybd.cpp outbi.cpp   # 25 Dec 2026: the two-part synth (meldo), two sounds that melt into each other
   piano.cpp   # task PNO: Piano (pno), the modelled acoustic piano
   cortex.cpp   # task CX-E1: Cortex (cortex), the neural instrument
@@ -143,6 +151,10 @@ target_compile_definitions(etrum_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
 add_executable(keybd_check tests/keybd_check.cpp $<TARGET_OBJECTS:al_instruments>)
 target_include_directories(keybd_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
 target_compile_definitions(keybd_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
+# Cicadas: in tune with the song, on its beat, blocks, rest, rates, cost (31 Dec 2026)
+add_executable(cicad_check tests/cicad_check.cpp $<TARGET_OBJECTS:al_instruments>)
+target_include_directories(cicad_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
+target_compile_definitions(cicad_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
 # Throat sings words (28 Dec 2026, vox.h)
 add_executable(vox_check tests/vox_check.cpp $<TARGET_OBJECTS:al_instruments>)
 target_include_directories(vox_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)

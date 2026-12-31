@@ -48,6 +48,7 @@
     inst("meldo", "melt", "into", "melt");
     inst("etrum", "melt", "long", "melt");
     inst("keybd", "tone", "drive", "tone");
+    inst("cicad", "many", "tog", "cut");
     inst("starl", "cut", "land", "cut");
     inst("bfly", "cut", "place", "cut");
     inst("thrt", "size", "open", "open");
@@ -155,6 +156,7 @@
     fx("heat", "heat", "squash");
     fx("widen", "width", "cents");
     fx("wear", "wobble", "wear");
+    fx("detail", "amt", "cla");
     fx("chop", "rep", "pitch");
     fx("catch", "blend", "bright");
     fx("bsig", "clock", "crush");

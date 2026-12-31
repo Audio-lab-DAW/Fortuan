@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
+#include "rest/rest.h"
 #include "scene.h"
 #include "core/ui/face_button.h"
 #include "core/ui/materials.h"
@@ -409,7 +410,10 @@ double PictureView::tail() const {
 }
 
 void PictureView::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
-  if (!moves() || !fMove.feed(in, level, stopped, report, now())) return;
+  if (!moves()) return;
+  static const std::vector<NoteIn> begin{{60, 1}};
+  const bool alone = in.empty() && !fMove.on && !stopped && report && fInst->alone && fInst->alone(*report);
+  if (!fMove.feed(alone ? begin : in, level, stopped, report, now())) return;
   fStill.stale = true;
   animate();
 }
@@ -815,6 +819,17 @@ void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
     ui::Lit(this, c, x).screen(well, 0);  // its wall catches the light of the choices beside it
   }
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f)), 1));
+}
+
+// Bypassed: everything but the rail stands back, so it reads at a glance and the power button stays clear (Ilja, 31 Dec 2026)
+void DevicePanel::paintOver(SkCanvas* c, const Ctx& x) {
+  if (fS.on) return;
+  const SkRect b = bounds();
+  SkAutoCanvasRestore keep(c, true);
+  c->clipRRect(SkRRect::MakeRectXY(b.makeInset(1, 1), cardCorner(10), cardCorner(10)), true);
+  SkPaint p;
+  p.setColor(withAlpha(cardBody(pageC(0xff0c0d11)), 0.5f));
+  c->drawRect(mirrored() ? SkRect::MakeLTRB(b.left(), b.top(), b.right() - kRailW, b.bottom()) : SkRect::MakeLTRB(kRailW, b.top(), b.right(), b.bottom()), p);
 }
 
 // what is picked in the chain: the rail on a tint of the accent, no line around the device (Ilja, 23 Dec 2026)
@@ -2627,11 +2642,18 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
   }
   if (trackChoice(ch->k) && fHost && fHost->noteTracks && window()) {  // the song's tracks that play notes
     auto now = fS.s.find(ch->k);
-    openMenu(*window(), fHost->noteTracks(now == fS.s.end() ? std::string() : now->second, fD.type == "kstone" || fD.type == "tide" || fD.type == "ntide" || fm::scene::songNotesFx(fD.type), [this, ch](std::string id) {
+    auto items = fHost->noteTracks(now == fS.s.end() ? std::string() : now->second, fD.type == "kstone" || fD.type == "tide" || fD.type == "ntide" || fm::scene::songNotesFx(fD.type), [this, ch](std::string id) {
       fS.s[ch->k] = std::move(id);
       sync();
       emit("c:" + ch->k);
-    }), at);
+    });
+    if (ch->k == "playT") {  // back to its own sound
+      ui::MenuItem m{"Own Sound", [this, ch] { fS.s[ch->k].clear(); sync(); emit("c:" + ch->k); }};
+      m.check = true;
+      m.checked = fS.s[ch->k].empty();
+      items.insert(items.begin(), std::move(m));
+    }
+    openMenu(*window(), std::move(items), at);
     return;
   }
   std::vector<ui::MenuItem> items;
