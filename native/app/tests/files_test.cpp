@@ -17,6 +17,7 @@
 #include <string>
 #include <thread>
 
+#include "../../common/wav64.h"
 #include "cmds/more_commands.h"
 #include "tests/sound_samples.h"
 #include "core/app_core.h"
@@ -28,6 +29,7 @@
 #include "devices/song_link.h"
 #include "core/ui/live_sign.h"
 #include "files/files.h"
+#include "files/take_safe.h"
 #include "files/voice_in.h"
 #include "json.h"
 #include "value.h"
@@ -296,6 +298,51 @@ int main(int argc, char** argv) {
     np.limiter = false;
     files::PostReport r3 = files::postProcess(n, np);
     check(std::fabs(r3.after.samplePeak + 0.1) < 0.02, "peak normalise to -0.1 dBFS (" + fmt(r3.after.samplePeak) + ")");
+  }
+
+  // ---- recordings over 4 GB (common/wav64.h). The big file is a hole, it takes no room on the disk
+  {
+    namespace w64 = al::wav64;
+    const std::string dir = out + "/long", run = dir + "/takes/1/1";
+    fs::remove_all(dir);
+    fs::create_directories(run);
+    auto take = [&](const std::string& name, uint64_t frames, uint64_t said, bool room) {
+      uint8_t h[w64::kRoom];
+      const size_t n = w64::head(h, 48000, 2, said, room);
+      const std::string f = run + "/" + name;
+      std::ofstream(f + ".wav", std::ios::binary).write((const char*)h, (std::streamsize)n);
+      std::error_code ec;
+      fs::resize_file(f + ".wav", n + frames * 8, ec);
+      std::ofstream(f + ".json") << "{\"id\":\"" << name << "\",\"name\":\"" << name << "\",\"take\":1,\"rate\":48000}";
+      return !ec;
+    };
+    const uint64_t four = 4ull * 3600 * 48000, two = 2 * 48000;  // four hours: 5.5 GB
+    check(take("a", four, four - 48000, true) && take("b", four, 1000, true) && take("c", two, 0, true) && take("d", two, 0, false) && take("e", four, 1000, false), "takes as a power cut leaves them");
+    files::WavInfo w;
+    check(files::wavInfo(run + "/a.wav", w) && std::fabs(w.secs - (4 * 3600 - 1)) < 0.01 && w.channels == 2, "a WAV of 5.5 GB says how long it is");
+    {
+      files::TakeSafe safe;
+      safe.open(dir);
+      double s[5] = {};
+      for (auto& l : safe.lost()) for (auto& t : l.takes) s[t.track[0] - 'a'] = t.seconds;
+      check(s[0] == 4 * 3600 && s[1] == 4 * 3600, "a recording of four hours comes back whole: " + fmt(s[0]) + ", " + fmt(s[1]));
+      check(s[2] == 2 && s[3] == 2, "a short one too, also one of an earlier version");
+      check(s[4] > 11000 && s[4] < 11200, "a long one of an earlier version: the first 4 GB");
+    }
+    char tag[5] = {};
+    std::ifstream(run + "/b.wav", std::ios::binary).read(tag, 4);
+    check(std::string(tag) == "RF64" && files::wavInfo(run + "/b.wav", w) && w.secs == 4 * 3600, "its file says so afterwards");
+    // the same header on a small file, read by everything that reads sound
+    uint8_t h[w64::kRoom];
+    w64::head(h, 48000, 2, 1ull << 30, true);
+    std::string b((const char*)h, sizeof h);
+    const float x[6] = {.5f, -.5f, .25f, -.25f, .125f, -.125f};
+    b.append((const char*)x, sizeof x);
+    files::Pcm p;
+    std::string err;
+    check(files::readAudioBytes(b, p, err) && p.L == std::vector<float>{.5f, .25f, .125f} && p.R == std::vector<float>{-.5f, -.25f, -.125f}, "an RF64 file is read, as far as it goes " + err);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
   }
 
   // ---- bugs other AIs claimed that proved real (30 Dec 2026)
