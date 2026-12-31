@@ -550,7 +550,7 @@ static void shutdownEngine() {
     setShutdown();   // the set list: the next song's thread and the one that rings out
     quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join(); E.tbPool.reset();   // task NB H26
     delete E.pvTab.exchange(nullptr); E.pvOld.clear();   // task VE3
-    delete E.graph; E.graph = nullptr;
+    { std::lock_guard<std::mutex> l(valM); delete E.graph; E.graph = nullptr; }
 #ifdef AL_WITH_VST3
     vst3AraShutdown();   // task ARA: documents, their plug-ins, then uninitializeARA (nothing without an ARA plug-in)
 #endif

@@ -150,7 +150,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
     StKept k; const int Q = g->quantum; const bool again = how == SC_AGAIN, rolling = E.playing.load();
     const bool live = !rolling && (E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load());   // stopped, and keys or the input still sound
     auto heard = [&](int oi) { return !again && (rolling || (live && oi < Eng::TBN && E.ovsMask[oi])); };
-    auto isDirty = [&](size_t oi) { return how == SC_EDIT && oi < dirty.size() && dirty[oi]; };
+    auto isDirty = [&](size_t oi) { return !again && oi < dirty.size() && (dirty[oi] & DT_DEV); };   // 31 Dec: also when everything is made anew (a dial that moved and was undone)
     g->follow(*old);   // the devices kept from it hear this graph's tempo changes
     auto ears = [&](Ears& n, Ears& o) {   // the lines of the keys they have in common
         for (size_t q = 0; q < n.keys.size(); q++) for (size_t j = 0; j < o.keys.size(); j++)
@@ -288,6 +288,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     std::vector<StPlan> stP; std::vector<int> stM; const bool stOk = !head && (keep.live || how != SC_LOAD) && stPlan(E.graph, g.get(), stP, stM, how == SC_EDIT && !keep.live, keep.dirty);   // task SM: another song starts clean when stopped
     if (how == SC_EDIT && !stOk) return loadDoc(doc, SC_LOAD);   // its stand-ins would have nothing to stand in for (applyScene does not ask for this)
     stDrain();   // task SM: the frames rendered ahead are played out first
+    std::unique_lock<std::mutex> vl(valM);   // from here to the end of the swap no value looks for its place (before the callbacks are held: none waits for a dial)
     E.stSwap = true; struct SW { ~SW() { E.stSwap = false; } } swGuard;   // task SM: a callback in the swap waits for it
     quiesce(); stDrained();
     const auto tq = std::chrono::steady_clock::now();
@@ -326,6 +327,12 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     { std::map<std::string, const void*> sp; for (auto& nd : E.graph->nodes) sp[nd.id] = &nd; al::sptap::bind(std::move(sp)); }   // the app's analyser finds its tracks in the new graph
     E.autoW.store(nullptr); delete E.autoDefer; E.autoDefer = nullptr;   // task NB H26: the playback thread is off too (quiesce)
     delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
+    {   // the values that came while this song was made, and those it did not have (parts/slots.inc)
+        std::vector<Eng::ParMsg> mine; valsNewer(E.graph, mine); valBases(AS, 0);
+        for (auto& m : mine) dirtyMarkIn(m.node, m.kind);
+        if (!mine.empty()) parSend(mine, 0);
+    }
+    vl.unlock();
     if (head) setJoin(*head);
     else if (!E.lvText.empty()) { std::string e; partsSet(E.lvText, e); partsTake(E.lvDevCfg); }   // Live with parts: the held tracks by their new numbers
     E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; E.graph->lowWay = &E.lowWay; plResolve();   // reduced latency
@@ -368,7 +375,7 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
     o.taps = true;   // task NB FX run 47: the analysis devices of the playing project report (an export's do not)
     // task W2-C: an edit makes only what it changed; everything else is a stand-in that the playing part takes the place of in the
     // swap. Stopped, a device with other numbers is made again (nothing sounds); playing, it gets them as live values.
-    SceneKeep keep; keep.old = E.graph; keep.live = E.playing.load(); keep.dirty = E.dirty; keep.same = same; keep.clips = clips;
+    SceneKeep keep; keep.old = E.graph; keep.live = E.playing.load(); { std::lock_guard<std::mutex> l(valM); keep.dirty = E.dirty; } keep.same = same; keep.clips = clips;
     if (how == SC_EDIT) o.keep = &keep;
     if (!loadScene(doc, *g, frames, {}, err, o)) return "\"ok\":false,\"error\":" + jstr(err);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -378,11 +385,12 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
 static std::string loadProject(const std::string& path) {
     SceneDoc d; std::string err;
     if (!readScene(path, d, err)) return "\"ok\":false,\"error\":" + jstr(err);
+    valPlan(VS.song, UINT64_MAX);
     std::string r = loadDoc(d, SC_LOAD);
     if (r.compare(0, 9, "\"ok\":true") == 0) E.projPath = path;
     return r;
 }
-static std::string loadAgain(bool rate = false) { const SceneDoc d = E.doc; return loadDoc(d, rate ? SC_LOAD : SC_AGAIN); }
+static std::string loadAgain(bool rate = false) { valPlan(VS.song, 0); const SceneDoc d = E.doc; return loadDoc(d, rate ? SC_LOAD : SC_AGAIN); }
 #include "edit.inc"
 static bool numArg(const Msg& m, const char* k, double lo, double hi, bool whole, double& out, std::string& err);
 static double framesPerBeat() { BusGraph* g = E.graph; const double bpm = g ? g->ctx.lineBpm() : 120; return (g ? g->sr : E.rate.load()) * 60.0 / bpm; }
