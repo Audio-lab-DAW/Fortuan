@@ -2149,6 +2149,7 @@ void testSlip(Rig& R) {
 #include "timing_checks.h"
 #include "repeat_checks.h"
 #include "clip_handle_checks.h"
+#include "edit_group_checks.h"
 #include "turn_checks.h"
 // automation goes with the clips, tied and locked clips, rotating (24 Dec 2026, numbers 1, 9, 24 and 16 of the advanced gestures)
 void testMoves(Rig& R) {
@@ -3260,6 +3261,7 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "stretch") testStretch(R);
     if (only.empty() || only == "slip") testSlip(R);
     if (only.empty() || only == "handles") testHandles(R);
+    if (only.empty() || only == "groups") testEditGroups(R);
     if (only.empty() || only == "turn") testTurn(R);
     if (only.empty() || only == "moves") testMoves(R);
     if (only.empty() || only == "repeats") testRepeats(R);
@@ -3276,7 +3278,7 @@ int main(int argc, char** argv) {
     if (only == "editor") { testEditor(R); testPitch(R); testModes(R); }
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "kinds" && only != "slices" && only != "stretch" && only != "slip" && only != "handles" && only != "turn" && only != "moves" && only != "repeats" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "tuning" && only != "voices" && only != "info" && only != "editor") testDock(R);
+    else if (only != "generate" && only != "kinds" && only != "slices" && only != "stretch" && only != "slip" && only != "handles" && only != "groups" && only != "turn" && only != "moves" && only != "repeats" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "tuning" && only != "voices" && only != "info" && only != "editor") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
