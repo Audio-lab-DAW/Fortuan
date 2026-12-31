@@ -118,13 +118,13 @@ struct Dune : Processor {
             if (n) { Grain& o = g[(size_t)n - 1]; int v = o.p; for (int j = o.p; j <= k; j++) if (q[j] < q[v]) v = j; o.b = from = v; }
             Grain& o = g[(size_t)n++]; o = Grain(); o.live = true; o.a = from; o.b = NV; o.p = k;
         }
-        for (int i = 0; i < nWas; i++) byF[(size_t)i] = i; std::sort(byF.begin(), byF.begin() + nWas, [&](int a, int b) { return was[(size_t)a].f < was[(size_t)b].f; });
+        for (int i = 0; i < nWas; i++) byF[(size_t)i] = i; std::sort(byF.begin(), byF.begin() + nWas, [&](int a, int b) { const double x = was[(size_t)a].f, y = was[(size_t)b].f; return x != y ? x < y : a < b; });
         const int live = n; for (int i = 0, w = 0; i < live; i++) meet(g[(size_t)i], w, adv);
         choose(live, dt);
         // what goes on after its line: every grain of before that no line took over
         const double t60 = held(); int c0 = 0; auto high = [&](int a) { return was[(size_t)a].hl + was[(size_t)a].hr; };
         for (int i = 0; i < nWas; i++) if (was[(size_t)i].p >= 0 && high(i) > 4e-5f) order[(size_t)c0++] = i;
-        if (c0 > kTrail) { std::nth_element(order.begin(), order.begin() + kTrail, order.begin() + c0, [&](int a, int b) { return high(a) > high(b); }); c0 = kTrail; }
+        if (c0 > kTrail) { std::nth_element(order.begin(), order.begin() + kTrail, order.begin() + c0, [&](int a, int b) { const double x = high(a), y = high(b); return x != y ? x > y : a < b; }); c0 = kTrail; std::sort(order.begin(), order.begin() + c0); }   // in their own order again: how nth_element leaves them is each library's choice, and the flashes draw their luck grain by grain
         for (int i = 0; i < c0 && n < (int)g.size(); i++) { Grain& t = g[(size_t)n++]; t = was[(size_t)order[(size_t)i]]; t.live = false; t.open = true; t.l = t.r = 0; t.out += t.hf - t.f; t.f = t.hf; }
         fade(live, t60, dt);
         places_(live, dt);
@@ -175,7 +175,7 @@ struct Dune : Processor {
         const bool few = keep < live;
         if (few) {
             for (int i = 0; i < live; i++) { Grain& o = g[(size_t)i]; const double v = ln(P[(size_t)o.p] * ear[o.p] * ear[o.p] + 1e-20f) + (o.open ? 1.4 : 0); o.rank = (float)(o.rank == 0 ? v : o.rank + (v - o.rank) * .35); order[(size_t)i] = i; }
-            const int k = std::max(1, (int)std::lround(keep)); std::nth_element(order.begin(), order.begin() + k, order.begin() + live, [&](int a, int b) { return g[(size_t)a].rank > g[(size_t)b].rank; });
+            const int k = std::max(1, (int)std::lround(keep)); std::nth_element(order.begin(), order.begin() + k, order.begin() + live, [&](int a, int b) { const float x = g[(size_t)a].rank, y = g[(size_t)b].rank; return x != y ? x > y : a < b; });
             for (int i = 0; i < live; i++) g[(size_t)order[(size_t)i]].open = i < k;
         }
         for (int i = 0; i < live; i++) {
