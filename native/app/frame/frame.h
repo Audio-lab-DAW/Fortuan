@@ -101,6 +101,7 @@ class AppFrame {
   // (look.follow), with what is laid over it (look.safe, look.accentTrack).
   void applyLook();
   void liveView(bool on);           // the Live view opened or closed
+  std::string stageTheme() const;   // the theme Live shows in
   void partsLive(bool on);          // Live with parts went on or off: black, while live.black says so
   void trackColor(uint32_t color);  // the selected track's colour (0 = none is selected)
   void useThemeCode(const ui::ThemeCode& c, const std::string& said);  // the theme of a code, with a line that says so

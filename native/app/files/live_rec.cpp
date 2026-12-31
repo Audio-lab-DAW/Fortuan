@@ -1,4 +1,5 @@
 // Fortuan Native: see live_rec.h.
+#include "arrange/live_signs.h"
 #include "files/live_rec.h"
 
 #include <algorithm>
@@ -554,7 +555,8 @@ void LiveRecorder::draw(SkCanvas* c, const SkRect& area) const {
       const auto d = fDrawn.find(t);
       const double a = std::max(r.t0, fLayers ? fFrom : fT0) > r.t0 ? place(std::max(r.t0, fLayers ? fFrom : fT0)) : r.a, z = d == fDrawn.end() ? place(tickNow()) : d->second;
       if (z <= a) continue;
-      c->drawRect(SkRect::MakeLTRB(X(a), y, X(z), y + h), body);
+      if (ui::stageLook.tracks) ui::drawStageTake(c, SkRect::MakeLTRB(X(a), y, X(z), y + h));
+      else c->drawRect(SkRect::MakeLTRB(X(a), y, X(z), y + h), body);
       c->drawRect(SkRect::MakeLTRB(X(a), y, X(z), y + 3), head);
       if (list == &fAudio) continue;
       for (const Note& n : fPlayed) {

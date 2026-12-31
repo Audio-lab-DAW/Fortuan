@@ -132,8 +132,8 @@ void AppFrame::begin() {
     }
     if (id == "look.follow" || id == "look.dayTheme" || id == "look.nightTheme") followDay(true);
     if (id == "look.ownThemes") offerThemes();
-    if (id == "look.stageLive" || id == "live.black") fLiveOwn = false;
-    if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "live.black" || id == "look.safe" || id == "look.accentTrack") applyLook();
+    if (id == "look.stageLive" || id == "live.black" || id == "live.light") fLiveOwn = false;
+    if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "live.black" || id == "live.light" || id == "live.ground" || id == "live.clips" || id == "look.safe" || id == "look.accentTrack") applyLook();
     if (fClock) static_cast<ClockView*>(fClock)->saveSoon();
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
@@ -190,10 +190,23 @@ void AppFrame::followDay(bool now) {
   fSwitching = false;
 }
 
+// The look of Live (Ilja, 30 Dec 2026): dark or light, how dark the ground is, and stronger clip colours (CL1: the theme's
+// vivid clips and full track colours)
+std::string AppFrame::stageTheme() const {
+  const bool clips = prefs.flag("live.clips");
+  if (prefs.text("live.light") == "light") return clips ? "FT-100.80.0.100.262.4" : "light";
+  if (prefs.text("live.light") == "amber") return clips ? "FT-17.40.75.60.60" : "FT-17.32.75.45.60";  // warm, not red: all still reads
+  const std::string g = prefs.text("live.ground");
+  const int b = g == "black" ? 0 : g == "near" ? 17 : 25;
+  if (!clips && b == 0) return "stage";
+  return "FT-" + std::to_string(b) + ".32.0." + (clips ? "100.262.4" : "52.262");
+}
+
 void AppFrame::applyLook() {
   followDay(false);
   std::string id = prefs.text("look.theme");
-  if (!fLiveOwn && ((fLive && prefs.flag("look.stageLive")) || (fParts && prefs.flag("live.black")))) id = "stage";
+  if (!fLiveOwn && fLive && prefs.flag("look.stageLive")) id = "stage";
+  if (!fLiveOwn && fParts && prefs.flag("live.black")) id = stageTheme();
   const ThemeFlags f{prefs.flag("look.safe"), prefs.flag("look.accentTrack") ? fHue : -1};
   if (id != fWin.theme().id || !(f == themeFlags)) {
     themeFlags = f;

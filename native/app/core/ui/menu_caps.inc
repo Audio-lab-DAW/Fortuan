@@ -167,6 +167,7 @@
     {"Customise top row", "Customise Top Row"},
     {"Customise transport bar", "Customise Transport Bar"},
     {"Cut loop recording into takes", "Cut Loop Recording Into Takes"},
+    {"Dark or light", "Dark or Light"},
     {"Default (its group)", "Default (Its Group)"},
     {"Delete band", "Delete Band"},
     {"Delete chord", "Delete Chord"},

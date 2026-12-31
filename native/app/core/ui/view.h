@@ -480,6 +480,7 @@ class Window {
   View* tooltip() const { return fTip; }  // the tooltip layer showing now (or null)
   bool keyCapture = false;  // the top window waits for a new shortcut: menu keys go to it too
   void notify(const std::string& text, int kind = 0);  // 0 info, 1 ok, 2 warning, 3 error
+  bool bigNotes = false;  // on stage: a warning or an error shows large, in the middle, until it is pressed (Live, WA2)
   // Notices stack up from the bottom right, and never lie on this band of the window (top and bottom, window points; both 0 =
   // none): the transport bar, whose right end is there. A notice that would touch it stands above it.
   float noteAvoidTop = 0, noteAvoidBottom = 0;

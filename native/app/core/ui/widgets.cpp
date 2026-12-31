@@ -105,7 +105,7 @@ void Label::build(const Ctx* x, float w) {
   if (!win) return;
   const Theme& t = win->theme();
   TextStyle st;
-  st.size = fsOf(t, fSize);
+  st.size = fsOf(t, fSize) * fScaled;
   st.weight = fWeight;
   st.mono = fMono;
   st.typewriter = fTable;
@@ -559,6 +559,14 @@ void Dial::setSides(std::string left, std::string right) {
 }
 
 const std::string& Dial::read() const { return fValue->text(); }
+void Dial::setHeavy(bool on) {
+  if (on == (heavy > 1)) return;
+  heavy = on ? 1.8f : 1.f;
+  fValue->scale(on ? 1.6f : 1.f);
+  fValue->height((fAsked >= kLead ? kLeadValueH : kValueH) * (on ? 1.5f : 1.f));
+  relayout();
+  invalidate();
+}
 
 void Dial::setName(const std::string& n) { fName->setText(n); }
 
@@ -734,7 +742,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   const float S = fCap, k = S / 30;
   // the ring's box stands 2 points under the top, as it always did; a count's larger cap stands in the middle of its room
   const bool lead = fSize >= kLead;
-  const float ptrW = f == Needle ? std::max(1.2f, 1.5f * k) : lead ? 2.3f : std::max(1.4f, 1.8f * k);
+  const float ptrW = (f == Needle ? std::max(1.2f, 1.5f * k) : lead ? 2.3f : std::max(1.4f, 1.8f * k)) * heavy;
   // the middle of a pixel or its edge, as the hand's width needs it: ring and hand are equal on all sides
   const SkPoint hub = handHub(c, {bounds().width() / 2, f == Count ? 2 + (fTop - 5) / 2 : 2 + S / 2}, ptrW);
   const float cx = hub.x(), cy = hub.y();
@@ -750,7 +758,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   const SkColor mc = ui::mix(fLook.color ? fLook.color : color ? color : t.accent, t.dis, on);  // what moves it
   const SkColor face0 = capFace(t), capCol = hot ? ui::mix(face0, t.light ? SK_ColorBLACK : SK_ColorWHITE, 0.93f) : face0;
   // line widths in points: the page's, which are a little finer on the lead and never thinner than a hairline on a trim
-  const float trW = lead ? 2.2f : std::max(1.4f, 1.8f * k), hairW = lead ? 1.7f : std::max(1.1f, 1.25f * k);
+  const float trW = (lead ? 2.2f : std::max(1.4f, 1.8f * k)) * heavy, hairW = (lead ? 1.7f : std::max(1.1f, 1.25f * k)) * heavy;
   const float tkW = std::max(1.f, 1.1f * k);
 
   auto P = [&](float deg, float r) { const float a = deg * kPi / 180; return SkPoint{cx + std::cos(a) * r * k, cy + std::sin(a) * r * k}; };
@@ -2617,7 +2625,43 @@ class Toast : public Box {
   double fSeconds;
   double fT0 = -1, fOut = -1;
 };
+// A warning on stage: large words in a thick frame, gone with one press. It takes no key.
+class BigNotice : public Box {
+ public:
+  BigNotice(const std::string& text, int kind) : Box(Box::None), fKind(kind) {
+    cursor = Cursor::Point;
+    alignItems(1).gap(12).padding(28, 36);
+    YGNodeStyleSetMaxWidth(node(), 640);
+    YGNodeStyleSetMinWidth(node(), 420);
+    auto* l = add<Label>(text, 4, Label::Ink, 700);
+    l->scale(2.0f);
+    l->lines(5).center();
+    add<Label>("Press to close", 3, Label::Lab);
+    outset = 8;
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const Theme& t = x.th;
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), t.radiusL, t.radiusL), fill(t.panel));
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(3, 3), t.radiusL, t.radiusL), stroke(fKind == 2 ? t.warn : t.over, 6));
+  }
+  bool pointer(const PointerEvent& e, SkPoint) override {
+    if (e.kind == PointerEvent::Down) window()->closeLayer(this);
+    return true;
+  }
+  bool hitSelf(SkPoint) const override { return true; }
+  std::string describe() const override { return "Big notice"; }
+
+ private:
+  int fKind;
+};
 }  // namespace
+
+std::unique_ptr<View> makeBigNotice(const std::string& text, int kind) {
+  if (noticeHeard) noticeHeard(text, kind);
+  auto v = std::make_unique<BigNotice>(text, kind);
+  v->movable = false;
+  return v;
+}
 
 View* openDialog(Window& w, const std::string& title, const std::string& body, std::vector<std::string> buttons,
                  std::function<void(int)> done) {

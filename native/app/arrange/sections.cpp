@@ -11,6 +11,7 @@
 #include "arrange/arrange.h"
 #include "arrange/section_name.h"
 #include "arrange/draw_util.h"
+#include "arrange/live_signs.h"
 #include "arrange/live_row.h"
 #include "arrange/loop_hand.h"
 #include "arrange/swatches.h"
@@ -194,8 +195,11 @@ void ArrSectionRow::paintTab(SkCanvas* c, const Ctx& x, int i, SkRect r, bool he
   const float pad = kTabL + (go.isEmpty() ? 0 : kPlayW), most = r.right() - 8 - a;  // 8: a piece of the line and the tick
   const std::string name = most > pad + kTabR ? fitName(x, s.name, kTabFont, most - pad - kTabR) : "";
   fShown[(size_t)i] = name;
-  const float w = name.empty() ? std::min(4.f, r.right() - a) : pad + textW(x, name, kTabFont) + kTabR;
+  float w = name.empty() ? std::min(4.f, r.right() - a) : pad + textW(x, name, kTabFont) + kTabR;
   if (w <= 0) return;
+  // NX 1: the waiting part's mark blinks over the song
+  const bool blinks = stageLook.parts && fS->livePlay().waiting() == s.id && fS->stageBlink() > 0.5f;
+  if (blinks) c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.bottom()), fillP(withAlpha(s.color, 0.75f)));
   SkRRect tab;
   const SkVector corner[4] = {{0, 0}, {0, 0}, {2, 2}, {0, 0}};
   tab.setRectRadii(SkRect::MakeXYWH(a, r.top(), w, r.height()), corner);

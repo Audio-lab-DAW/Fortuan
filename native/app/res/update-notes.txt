@@ -12,6 +12,12 @@ v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what
 v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.
 v1.872 [new Look] New About page. Eight moving wire pictures, an axolotl lit from one side, and 21 features by what they do.
 v1.872 [better Effects] Compressor characters. Clean, FET, Optical, Tube and Pumping, with a level history.
+v1.872 [new Live] Stage look. While Live is on, tracks, parts, automation and dials stand large and clear. Each has its own switch.
+v1.872 [new Live] Dark, light or amber on stage. Choose in Live's menu, or under How Live shows.
+v1.872 [new Live] Big countdown. Bars left and next part, very large. The waiting part blinks and counts down.
+v1.872 [new Live] Large warnings. A warning stays in the middle until pressed. A recording is a red striped clip.
+v1.872 [better Live] Clear grid on stage. While Live is on the grid shows bars only, drawn clear, with no beat lines.
+v1.872 [new Live] Beat lamps. In Live, a lamp for each beat lights up beside the Live sign.
 v1.872 [better Effects] Same names for the same dials. Feedback, Threshold, Duck, Sub, Pan and Velocity on every device that has them.
 v1.872 [new Playing] Measure key to ear. Settings > Audio: play six keys and see the real time from key to sound.
 v1.872 [better Playing] Quicker keys on Mac. The sound card waits a little longer for what you play, so it is heard sooner.

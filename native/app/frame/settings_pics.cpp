@@ -491,7 +491,21 @@ const std::map<std::string, Entry>& table() {
       {"live.edge=top", {"Line on top", [](const P& p) { liveEdge(p, 3, 1.6f); }}},
       {"live.edge=none", {"None", [](const P& p) { liveEdge(p, 4, 1.6f); }}},
       {"live.edgeThick", {"Thick edge", [](const P& p) { liveEdge(p, 0, 3.4f); }}},
+      {"live.beat", {"Beat lamps", [](const P& p) { for (int i = 0; i < 4; ++i) p.box(-19 + i * 10, -5, 8, 10, i == 1 ? p.hi : p.lo, 1); }}},
       {"live.black", {"Black", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-13, -6, 12, 5, p.trk, 1); p.box(1, 1, 12, 5, p.org, 1); }}},
+      {"live.light=dark", {"Dark", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-11, -3, 22, 5, p.org, 1); }}},
+      {"live.light=light", {"Light", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorWHITE, 2); p.box(-11, -3, 22, 5, p.org, 1); }}},
+      {"live.light=amber", {"Amber", [](const P& p) { p.box(-17, -11, 34, 22, 0xff1d150a, 2); p.box(-11, -3, 22, 5, 0xffe0a92e, 1); }}},  // colour: the picture shows that very ground, whatever the theme
+      {"live.ground=black", {"Black", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},
+      {"live.ground=near", {"Near black", [](const P& p) { p.box(-17, -11, 34, 22, 0xff0e0f11, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},  // colour: the picture shows that very ground, whatever the theme
+      {"live.ground=grey", {"Dark grey", [](const P& p) { p.box(-17, -11, 34, 22, 0xff1b1c1f, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},  // colour: the picture shows that very ground, whatever the theme
+      {"live.countdown", {"Countdown", [](const P& p) { p.box(-18, -10, 12, 20, p.hi, 1); p.box(-2, -6, 20, 4, p.lo, 1); p.box(-2, 2, 16, 6, p.org, 1); }}},
+      {"live.partSigns", {"Part signs", [](const P& p) { p.box(-19, -8, 11, 16, p.org); p.box(-6, -8, 12, 16, p.hi); p.box(-3, -5, 6, 10, SK_ColorBLACK); p.box(8, -8, 11, 16, p.dim(p.lo, 0.35f)); }}},
+      {"live.clips", {"Clear song", [](const P& p) { p.box(-18, -9, 18, 8, p.org, 1); p.box(0, 1, 18, 8, p.dim(p.lo, 0.35f), 1); }}},
+      {"live.tracks", {"Stage tracks", [](const P& p) { p.box(-18, -10, 20, 5, p.hi, 1); p.box(-18, -1, 9, 11, p.org, 1); p.box(-7, -1, 9, 11, p.lo, 1); p.box(11, -10, 6, 20, p.trk, 1); }}},
+      {"live.lines", {"Clear lines", [](const P& p) { p.box(-18, -2, 36, 4, p.org, 1); for (int i = 0; i < 3; ++i) p.box(-16 + i * 13, -4, 8, 8, p.org, 4); }}},
+      {"live.dials", {"Bold dials", [](const P& p) { p.box(-18, -9, 14, 14, p.org, 7); p.box(4, -9, 14, 14, p.org, 7); p.box(-18, 7, 14, 5, p.hi, 1); p.box(4, 7, 14, 5, p.hi, 1); }}},
+      {"live.warn", {"Large warnings", [](const P& p) { p.box(-18, -10, 36, 20, p.trk, 2); p.box(-13, -5, 26, 4, p.org, 1); p.box(-13, 2, 18, 3, p.hi, 1); }}},
       {"live.bigParts", {"Larger parts", [](const P& p) { p.box(-19, -8, 11, 16, p.lo); p.box(-6, -8, 12, 16, p.org); p.box(8, -8, 11, 16, p.lo); }}},
       {"live.stepBack", {"Tools step back", [](const P& p) { for (int i = 0; i < 4; ++i) p.box(-18 + i * 9.5f, -11, 7.5f, 5, p.dim(p.lo, 0.35f)); p.box(-18, -2, 20, 5, p.trk); p.box(-6, 6, 24, 5, p.org); }}},
       {"arrange.phStyle=logic", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1, 0); }}},

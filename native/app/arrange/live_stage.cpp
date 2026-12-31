@@ -10,6 +10,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "arrange/live_row.h"
+#include "arrange/live_signs.h"
 #include "arrange/loop_hand.h"
 #include "core/ui/win_tab.h"
 #include "include/core/SkRRect.h"
@@ -473,6 +474,7 @@ void LiveStage::sync() {
 void LiveStage::hands() {
   const song::Song* S = fS->song();
   if (!S) return;
+  for (Dial* d : fDials) d->setHeavy(stageLook.dials);
   const int p = part();
   const bool any = p >= 0;
   const std::string name = any ? S->sections[(size_t)p].name : "no part";
