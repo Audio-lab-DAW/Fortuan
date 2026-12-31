@@ -21,10 +21,14 @@ Ilja's picks, 28 Dec 2026: a short card beside the part of the app each question
 
 ## The questions
 
-Four, in three groups: You (from which program, look), Song (tracks; tools and notes), Sound (speakers and microphone).
-"More" opens the other settings of a question's chapters. Every option is a setting the app has anyway (`Option::writes`),
-so an answer and a change in Settings are the same thing. Picking takes effect at once. Under the pointer an option's drawing
-slides in over the current one.
+Four, in three groups: You (what was used before, theme), Song (track controls and layout; tools and where notes are
+written), Sound (speakers and microphone). Each shows its main choices only. "More choices" adds the rest under its own
+heading, one group at a time. Every option is a setting the app has anyway (`Option::writes`), so an answer and a change in
+Settings are the same thing. Picking takes effect at once.
+
+On top of a question stands a large moving picture with its parts named (`setup/stage.cpp`). The pointer on an option plays
+it there; the app itself changes only on a click (Ilja, 31 Dec 2026: hovering must not move big parts around). The card
+glides only a little between pages, and the line to its part is bright on a new page and then quiet.
 
 ## Sound
 

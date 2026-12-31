@@ -281,6 +281,30 @@ void testAllAtOnce() {
   }
 }
 
+// the moving picture of each kind, at its end (pictures to look at)
+void testStages() {
+  Rig r(fresh("stages"), true);
+  r.settle(1);
+  if (!r.S()) return;
+  auto see = [&](int step, const char* id, const char* value) {
+    r.S()->go(step);
+    r.settle(.5);
+    r.S()->chosen(id, value);
+    r.settle(2.5);
+    r.shot(std::string("stage-") + id + "-" + value, r.S()->cardRect());
+  };
+  see(0, "keys", "cubase");
+  see(1, "hdr", "all");
+  see(1, "layout", "right");
+  see(2, "picker", "bar");
+  see(2, "picker", "half");
+  see(2, "picker", "logic");
+  see(2, "noteplace", "clip");
+  see(2, "noteplace", "window");
+  r.S()->act(Setup::Close);
+  r.settle(1);
+}
+
 void testNotes() {
   Rig r(fresh("notes"), true);
   r.settle(1);
@@ -363,6 +387,7 @@ int main(int argc, char** argv) {
   testAgain();
   testUnasked();
   testAllAtOnce();
+  testStages();
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

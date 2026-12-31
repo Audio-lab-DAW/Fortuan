@@ -48,6 +48,7 @@ struct Step {
 struct Group { std::string id, name; };
 
 const std::vector<Step>& steps();
+const std::vector<Chapter>& chapterList();  // what "More choices" opens, a group at a time
 const std::vector<Group>& groups();  // You, Song, Sound: what "Set up again" keeps or puts back
 const Item& item(const std::string& id);
 bool counts(AppCore& app, const Item& i);                // its `when` is met

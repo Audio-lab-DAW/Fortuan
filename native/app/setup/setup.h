@@ -20,6 +20,7 @@ namespace fn::setup {
 void install(AppCore& app);  // the commands and the first start
 
 class Tiles;
+class Stage;
 class Setup;
 Setup* openSetup(AppCore& app, bool first, bool unasked = false);  // first: with the example song and the covers; else "Set up again"
 Setup* current();                            // the open one, or null
@@ -106,11 +107,15 @@ class Setup : public ui::View {
   ui::ScrollView* fScroll = nullptr;
   SkRect fStands = SkRect::MakeEmpty(), fSeen = SkRect::MakeEmpty(), fPart = SkRect::MakeEmpty(), fLater = SkRect::MakeEmpty();
   ui::Glide fCover[kCovers];
-  double fFresh = 0;
+  ui::Glide fMoveX, fMoveY, fCue;  // the card gliding to its place; the pointer line: 1 = new, 0 = quiet
+  double fFresh = 0, fCueAt = 0;  // when the bright line starts to fade
+  int fCued = -9;
   int fReached = 0;
   ui::View* fFlow = nullptr;  // whose children stand in the columns
   float fFlowPad = 0;
-  int fCols = 1;
+  int fCols = 1, fChapter = 0;
+  Stage* fStage = nullptr;
+  ui::Toggle* fRemember = nullptr;  // "Remember where I wrote last"
   bool fDrag = false, fByHand = false;  // the card under the hand, and whether it was ever moved by it
   SkPoint fGrab{0, 0}, fHand{0, 0};
 };

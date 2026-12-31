@@ -1,3 +1,4 @@
+v1.873 [better Help] Setup shows what each choice does. A large moving picture names the parts, with fewer choices first.
 v1.873 [fixed Help] Setup buttons always stay on screen. The window is larger, shows its choices side by side and can be dragged.
 v1.873 [better Help] Set up again reads at once. Each changed setting shows Yours beside Standard. When it opens by itself, Done closes it.
 v1.873 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.
