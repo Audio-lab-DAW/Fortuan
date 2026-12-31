@@ -25,6 +25,7 @@ v1.872 [new! Instruments] Keys. Organ, electric piano, clav and tape strings in 
 v1.872 [new Instruments] Cicadas. A swarm in the background that sings your chords, on your beat.
 v1.872 [new Effects] Strip, a whole chain in one device. Drum Bus grew: Drums, Vocal or Master, one dial a step.
 v1.872 [new Effects] Outboard. Hardware effects and synths in your song, in time.
+v1.872 [new Files] Crunch in Upsample File. New grain for sharper, denser detail, saved as a new file.
 v1.872 [new Instruments] Layer instruments in Electrum. Up to four at once, each on its own keys.
 v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [new Help] How it works, in About. Fortuan's parts on one screen, from your hands to your ears.
