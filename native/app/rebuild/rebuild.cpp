@@ -291,18 +291,18 @@ Kit drumKit(const ai::Audio& drums, const std::vector<rest::HeardNote>& heard, d
   std::vector<Kind> kinds;
   for (auto& e : ev) {
     if (e.loud <= 1e-4) continue;
-    int near = -1;
+    int nearest = -1;
     double d = 9;
     for (size_t k = 0; k < kinds.size(); ++k) {
       double v = 0;
       for (int b = 0; b < 3; ++b) v += std::fabs(kinds[k].share[b] - e.share[b]);
-      if (v < d) { d = v; near = (int)k; }
+      if (v < d) { d = v; nearest = (int)k; }
     }
-    if (near < 0 || (d > .45 && kinds.size() < 16)) { kinds.push_back({{e.share[0], e.share[1], e.share[2]}, 1}); e.kind = (int)kinds.size() - 1; continue; }
-    Kind& k = kinds[(size_t)near];
+    if (nearest < 0 || (d > .45 && kinds.size() < 16)) { kinds.push_back({{e.share[0], e.share[1], e.share[2]}, 1}); e.kind = (int)kinds.size() - 1; continue; }
+    Kind& k = kinds[(size_t)nearest];
     for (int b = 0; b < 3; ++b) k.share[b] += (e.share[b] - k.share[b]) / (k.count + 1);
     ++k.count;
-    e.kind = near;
+    e.kind = nearest;
   }
   auto nameOf = [](const Kind& k) {
     return std::string(k.share[0] > .6 ? "Kick" : k.share[2] > .5 ? "Hat" : k.share[1] > .5 ? "Snare" : k.share[0] > .25 && k.share[2] > .25 ? "Kick + Hat" : "Perc");

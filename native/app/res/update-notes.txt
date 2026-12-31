@@ -1,14 +1,27 @@
-v1.873 [better Mixer] Focus shows a device once. With the devices open below, Focus gives their room to the picture. Click a name to see that device below.
-v1.873 [new Mixer] Fold the lower half of Focus. A small arrow beside the name puts it away, so more of the song fits. It stays as you left it.
-v1.873 [better Clips] Groove takes a whole track. Without a selected clip it uses all clips of the selected track. The list shows whole rows.
-v1.873 [better Controllers] Practise Push by pressing its picture. Without a Push, any pad or button of the picture starts it.
-v1.873 [better Notes] Generate shows its timing. The box draws the first two beats, so you see hits drift from Tight to Loose.
-v1.873 [better Sound] Delay in large numbers. The milliseconds to your ears stand on top of Audio in Settings, live while you change it.
-v1.873 [better Updates] News in one sentence each. It stands under every name, and only changes for your system are listed.
-v1.873 [better Help] One question after a crash. A large Send report button, or never and always in Settings.
-v1.873 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
-v1.873 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
-v1.873 [new Look] Dutch, Spanish, German and French. The 200 most seen words, under Settings, General, Language.
+v1.873 [new Clips] Edit a group's tracks together. Move, cut, slip, trim or warp one drum microphone and the others follow. Right-click the group to switch it on.
+v1.873 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.
+v1.873 [better Clips] Filled curves. Automation lines on clips have their ground filled.
+v1.873 [better Browser] Similar names. A sample search that finds nothing offers names spelled alike.
+v1.873 [better Updates] Update button. It waits at the top when a new version is out.
+v1.873 [better Updates] Calmer Updates window. Big changes stand alone, the whole list is under All changes, and the step line shows only while updating.
+v1.873 [fixed Mouse and keys] Mouse wheel scrolls lists a small step again. One notch no longer jumps a whole page.
+v1.873 [new Sound] Skip slow effects while you play. You hear yourself sooner. Choose over 3, 6 or 12 ms under Settings, Audio.
+v1.873 [new Live] Split layers by play style. Runs, chords and pads each get a track. Switch it on in the Record button's right-click menu.
+v1.873 [better Sound] Cleaner recordings at another rate. A 44.1 kHz file in a 48 or 96 kHz song is converted with 25 dB less error.
+v1.873 [better Instruments] 79 more sounds. Mouth Kit, Cortex, Sing Synth, Piano and Carousel now have at least 24 each, and Mouth Kit plays the drum designers.
+v1.872 [fixed Files] Recordings over 4 GB stay whole. Very long takes are saved, repaired after a crash and opened again.
+v1.872 [better Files] Clear words for a blocked plug-in. When Windows will not load one, Fortuan says why.
+v1.872 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
+v1.872 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
+v1.872 [new Look] Dutch, Spanish, German and French. The 200 most seen words, under Settings, General, Language.
+v1.872 [better Mixer] Focus shows a device once. With the devices open below, Focus gives their room to the picture. Click a name to see that device below.
+v1.872 [new Mixer] Fold the lower half of Focus. A small arrow beside the name puts it away, so more of the song fits. It stays as you left it.
+v1.872 [better Clips] Groove takes a whole track. Without a selected clip it uses all clips of the selected track. The list shows whole rows.
+v1.872 [better Controllers] Practise Push by pressing its picture. Without a Push, any pad or button of the picture starts it.
+v1.872 [better Notes] Generate shows its timing. The box draws the first two beats, so you see hits drift from Tight to Loose.
+v1.872 [better Sound] Delay in large numbers. The milliseconds to your ears stand on top of Audio in Settings, live while you change it.
+v1.872 [better Updates] News in one sentence each. It stands under every name, and only changes for your system are listed.
+v1.872 [better Help] One question after a crash. A large Send report button, or never and always in Settings.
 v1.872 [new Sound] Your own setups. Name the sound as it is now, Club or Rehearsal, and switch with one click: Settings, Audio, Setups.
 v1.872 [new Live] Ready check at the Live button. Sound card, late buffers, controllers, samples and power, green or orange, then Go live. Off in Settings, under Live.
 v1.872 [better Files] Save and open side by side. One Save button, with Save as behind its arrow, and recent songs you can pin, under Settings, Project.

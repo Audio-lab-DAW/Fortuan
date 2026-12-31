@@ -421,6 +421,7 @@ class ArrangeScreen : public View, public ClipsHost {
   BarShelf* shelf() const { return fShelf; }
   ShelfGrip* shelfGrip() const { return fShelfGrip; }
   MapHandle* mapHandle() const { return fMapHandle; }
+  void showUpdate(const std::string& version);  // the Update button of the top row; "" = no new version
   View* topRow() const { return fTopRow; }  // the song tabs and the app window's own buttons
   View* overNotes = nullptr;                // what stands over the note window in the root (the keyboard piano)
   MetroButton* metronomeButton() const { return fMetro; }
@@ -1982,6 +1983,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::map<std::string, std::vector<double>> fOvers;
   int fSongsOpened = 0;
   CaptureButton* fCapture = nullptr;
+  View* fUpdateBtn = nullptr;
   View *fTopRow = nullptr, *fTopLeft = nullptr, *fTopRight = nullptr;  // around the top bar: the window's buttons
   Label* fTopName = nullptr;  // the song's name while Focus hides the bar and the window's buttons stay
   View *fTopBar = nullptr, *fBottom = nullptr, *fTransport = nullptr;
@@ -2329,6 +2331,8 @@ class ArrTimeline : public View {
   void landed();
   void copiesOfHeld(std::vector<song::Song::ClipMove>& m);
   void drawMarks(SkCanvas* c, const song::Clip& k, const SkRect& r) const;
+  void drawMissing(SkCanvas* c, const Ctx& x, const SkRect& body) const;  // a clip whose sound file is gone
+  bool findPressed(const song::Clip& k, const SkRect& clip, SkPoint p) const;
   // ---- clip_blend.cpp: one drag for all selected clips, and the crossfade at the border of two
   song::Song::Group fGroup;
   bool fGroupOn = false;                     // the edge, fade, bend or gain in the hand counts for all of fGroup
