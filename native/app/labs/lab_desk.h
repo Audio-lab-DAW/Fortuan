@@ -15,9 +15,11 @@ namespace fn::labs {
 
 using Render = std::function<void(float* L, float* R, int n)>;
 
-// The way to the sound output, given by the app. take() may answer later; `real` is the rate the output truly runs at.
+// The way to the sound output, given by the app (core/sound_page.h, takeOutput). take() may answer later and may be called again
+// while it is held, for another rate; `real` is the rate the output truly runs at, 0 = there is no output.
+// ended: it was given back by itself (the song plays, the device is gone).
 struct LabOutput {
-  std::function<void(double rate, Render render, std::function<void(double real)> done)> take;
+  std::function<void(double rate, Render render, std::function<void(double real)> done, std::function<void()> ended)> take;
   std::function<void()> give;  // after it returns, render is not called any more
 };
 
@@ -43,6 +45,7 @@ class LabDesk {
   std::vector<std::string> tick();            // about 30 times a second: script lines for the page
   bool sounding() const { return fHeld; }
   void lost();                                // the output was taken away (the song plays, the device is gone)
+  void front();                               // the window is used again: takes the output back
   static std::string before(double outputRate, bool sound);  // what is put in before the page's own scripts
 
  private:

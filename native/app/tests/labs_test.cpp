@@ -27,7 +27,7 @@ static int page(const std::string& dir, const std::string& id, const std::string
   Render pull;
   double rate = 48000;
   bool over = false;
-  LabDesk k(dir, id, true, {[&](double r, Render f, std::function<void(double)> done) { std::fprintf(stderr, "output %.0f\n", r); pull = std::move(f); rate = r; done(r); }, [&] { pull = nullptr; }});
+  LabDesk k(dir, id, true, {[&](double r, Render f, std::function<void(double)> done, std::function<void()>) { std::fprintf(stderr, "output %.0f\n", r); pull = std::move(f); rate = r; done(r); }, [&] { pull = nullptr; }});
   std::thread sound([&] {
     std::ofstream f(wav, std::ios::binary);
     std::vector<float> L(512), R(512);
@@ -160,7 +160,8 @@ int main(int argc, char** argv) {
     double asked = 0, real = 48000;
     int gave = 0;
     std::function<void(double)> say;
-    LabDesk k(d.string(), "sound", true, {[&](double r, Render f, std::function<void(double)> done) { asked = r; pull = std::move(f); done(real); }, [&] { ++gave; pull = nullptr; }});
+    std::function<void()> over;
+    LabDesk k(d.string(), "sound", true, {[&](double r, Render f, std::function<void(double)> done, std::function<void()> ended) { asked = r; pull = std::move(f); say = done; over = std::move(ended); }, [&] { ++gave; pull = nullptr; }});
     CHECK(k.tick().empty());
     k.message(R"({"hello":1})");
     auto js = k.tick();
@@ -177,6 +178,9 @@ int main(int argc, char** argv) {
     k.message(R"({"c":1,"ops":"[[\"s\",6,5,0,0,0,false,0,0]]"})");
     CHECK(asked == 48000 && k.sounding());
     float L[512], R[512];
+    pull(L, R, 4);
+    CHECK(L[0] == 0 && k.tick()[0].find("(1,0.000000,[])") != std::string::npos);  // silent, and its clock stands, until the output has said its rate
+    say(real);
     pull(L, R, 4);
     CHECK(L[0] == 1 && L[1] == -2 && L[2] == 0);
     js = k.tick();
@@ -197,7 +201,14 @@ int main(int argc, char** argv) {
     for (int i = 1000; i < 19000; ++i) err = std::max(err, std::abs(l[i] - std::sin(2 * 3.14159265358979323846 * 1000 * (2.0 * i + 31) / 96000.0)));
     CHECK(err < 1e-4);
     k.message(R"({"c":2,"ops":"[[\"b\",7,1,9,96000],[\"s\",8,7,0,0,0,false,0,0]]"})");
-    CHECK(asked == 96000 && gave == 1);
+    CHECK(asked == 96000 && gave == 0);  // another rate: taken again, not given back between
+    say(96000);
+    over();  // the song plays
+    CHECK(!k.sounding());
+    asked = 0;
+    k.front();
+    CHECK(k.sounding() && asked == 96000 && gave == 0);
+    say(96000);
     k.message(R"({"close":2})");
     pull(L, R, 512); pull(L, R, 512);
     k.tick();

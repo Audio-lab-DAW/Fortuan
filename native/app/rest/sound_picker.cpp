@@ -950,7 +950,7 @@ void installPicker(AppCore& app, Reg& C) {
   p.define("picker.dry", frame::Json(false));
   p.define("picker.body", frame::Json(false));
   AppCore* ap = &app;
-  C("view.soundPicker", "Sound Lab", "View", "sound picker rate presets sounds listen compare favourite stars round", [ap] { openPicker(*ap); });
+  C("view.soundPicker", "Sound Lab: Fortuan's own presets", "Developer", "sound picker rate presets sounds listen compare favourite stars round", [ap] { openPicker(*ap); });
 }
 
 }  // namespace fn::rest

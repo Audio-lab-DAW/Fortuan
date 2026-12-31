@@ -91,9 +91,8 @@ std::string LabDesk::before(double rate, bool sound) {
 
 void LabDesk::render(float* L, float* R, int n) {
   LabMixer* m = fNow.load(std::memory_order_acquire);
-  if (m) {
-    const double real = fReal.load(std::memory_order_relaxed);
-    fFeed.set(m->rate(), real > 0 ? real : m->rate());
+  if (const double real = fReal.load(std::memory_order_acquire); m && real > 0) {  // silence until the output's rate is known
+    fFeed.set(m->rate(), real);
     fFeed.render(*m, L, R, n);
   } else {
     std::memset(L, 0, sizeof(float) * n);
@@ -105,6 +104,11 @@ void LabDesk::render(float* L, float* R, int n) {
 void LabDesk::lost() {
   fHeld = false;
   fHeldRate = 0;
+  fReal.store(0, std::memory_order_release);
+}
+
+void LabDesk::front() {
+  if (!fHeld && fActive) hear(fActive);
 }
 
 void LabDesk::hear(int ctx) {
@@ -113,14 +117,14 @@ void LabDesk::hear(int ctx) {
   const double rate = it->second->rate();
   fActive = ctx;
   if (fHeld && fHeldRate == rate) { fNow.store(it->second.get(), std::memory_order_release); return; }
-  if (fHeld && fOut.give) fOut.give();
+  fReal.store(0, std::memory_order_release);
   fNow.store(it->second.get(), std::memory_order_release);
-  fReal.store(rate, std::memory_order_relaxed);
   fHeld = true;
   fHeldRate = rate;
   if (fOut.take)
     fOut.take(rate, [this](float* L, float* R, int n) { render(L, R, n); },
-              [this, rate, alive = fAlive](double real) { if (*alive && fHeldRate == rate) fReal.store(real, std::memory_order_relaxed); });
+              [this, rate, alive = fAlive](double real) { if (*alive && fHeldRate == rate) fReal.store(real, std::memory_order_release); },
+              [this, alive = fAlive] { if (*alive) lost(); });
 }
 
 void LabDesk::message(const std::string& text) {

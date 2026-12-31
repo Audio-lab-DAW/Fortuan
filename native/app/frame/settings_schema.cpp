@@ -556,8 +556,11 @@ std::vector<SettingTab> build() {
     A("sys.fresh", "Start fresh", "Every setting as it came. Songs, sounds and plug-ins stay", "Start…"),
   }});
   t.push_back({"developer", "Developer", {
-    H("Sharpness and size"),
+    H("Labs"),
+    A("dev.soundLab", "Sound Lab…", "Pick sounds, straight through your sound card", "Open"),
+    A("dev.sdk", "Desktop SDK…", "Pick how Fortuan looks and works", "Open"),
     A("view.scaleLab", "Scaling Lab…", "A ruler for this screen, and picks of how sharp Fortuan is drawn", "Open"),
+    A("view.nameLab", "Artist Name Lab…", "Find a stage name", "Open"),
     H("Workshop"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
     A("song.rebuild", "Rebuild Song from Audio…", "A WAV becomes tracks, sections and notes that add up to it exactly", "Choose…"),

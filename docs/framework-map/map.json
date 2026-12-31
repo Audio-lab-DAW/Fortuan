@@ -58,6 +58,7 @@
     {"id": "updates", "kind": "net", "icon": "down", "name": "Updates", "sub": "new versions", "code": ["tools/release-watch"], "note": "Daily: what is ready by midday is out in the evening, and a script on GitHub checks that it arrived and starts failed steps again."},
     {"id": "splice", "kind": "net", "icon": "net", "name": "Splice", "sub": "samples", "code": ["native/app/splice"]},
     {"id": "feedback", "kind": "net", "icon": "chat", "name": "Feedback", "sub": "reports to the makers", "code": ["native/app/feedback", "native/app/crash", "feedback", "tools/bugs"], "note": "Crash and performance reports go out only when you say so. A script puts the same ones together and opens what is new; that starts a repair."},
+    {"id": "labs", "kind": "net", "icon": "net", "name": "Labs", "sub": "sound and design picks", "about": false, "list": ["Sound Lab, straight to the DAC", "Desktop SDK", "The same picks on phone, web and here"], "code": ["native/app/labs"]},
     {"id": "together", "kind": "song", "icon": "file", "name": "Work together", "sub": "a folder you share", "list": ["Take turns, or send and accept", "Finished sound where a plug-in is missing", "Sets for and from Ableton Live"], "code": ["native/app/together", "native/app/song/finished.cpp", "native/app/imports/als_write.cpp"]}
    ]
   }
