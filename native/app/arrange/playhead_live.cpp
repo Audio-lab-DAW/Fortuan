@@ -221,6 +221,7 @@ SkRect ArrTimeline::overlayArea() const {
   const SkRect a = area();
   if (!fS->fSong || fS->fSong->liveOn || fS->livePlay().anyHeld()) return a;
   if (fS->phLook.countIn && fS->phFx.cinT >= 0) return a;  // the count-in's blocks
+  if (fS->revealT >= 0) return a;
   const ph::Look& L = fS->phLook;
   const song::Song& S = *fS->fSong;
   // the veil over what has played, the loop's ghost, a jump's streak and the line under the pointer lie away from the playhead
@@ -257,6 +258,13 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
       ph::ghostLine(c, this, LinePos::snap(this, xOf(S->loopA)), 0, h, easeIn(1 - float((S->loopB - fS->fBeat) / 2)));
   }
   paintHeld(c, x);
+  if (fS->revealT >= 0)  // the rows still to come: an empty lane over each
+    for (int i = std::max(0, fS->revealed); i < (int)S->tracks.size() && i + 1 < (int)fS->fRowY.size(); ++i) {
+      if (!fS->rowShown(i)) continue;
+      const float y = fS->fRowY[i] - fS->fV.y0, y1 = fS->fRowY[i + 1] - fS->fV.y0;
+      if (y1 < 0 || y > h) continue;
+      c->drawRect(SkRect::MakeLTRB(ar.left(), y + 1, ar.right(), y1 - 1), fillP(x.th.lk ? x.th.lkLane : x.th.bg));
+    }
   // the count-in's blocks lie over the line, at the foot of what the floating panels leave free
   const auto blocks = [&] {
     if (live || !L.countIn || F.cinT < 0) return;
@@ -417,6 +425,13 @@ bool ArrRuler::tick(double now) {
       if (at != F.cinAt) { F.cinAt = at; changed = true; }
       busy = true;
     }
+  }
+  if (fS->revealT >= 0) {  // the opened song's rows, one every 50 ms; past the twelfth they come together
+    if (fS->revealed < 0) { fS->revealT = now; fS->revealed = 0; changed = true; }
+    const int rows = std::max(0, (int)((now - fS->revealT) / 0.05));
+    if (rows != fS->revealed) { fS->revealed = rows; changed = true; }
+    if (rows > 12 || !fS->fSong || rows >= (int)fS->fSong->tracks.size()) { fS->revealT = -1; changed = true; }
+    else busy = true;
   }
   if (fS->fStarting) busy = true;  // Play was pressed and the engine has not answered yet
   if (changed) fS->playheadLookChanged();

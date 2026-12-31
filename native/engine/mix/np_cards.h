@@ -181,7 +181,7 @@ private:
             c.follow.lag = wait + c.want.ms / 1000 + lead - c.latency;
         }
         on.store(any);
-        for (auto& p : cards) if (Card& c = *p; c.error.empty() && !c.open) { c.follow.state = follow::Follower::waiting; if (!speakers.empty()) { c.stage.make(true); if (feed.nx.load()) c.stage.makeBus(); } c.stream.each = Card::channel; c.open = c.stream.start(c.dev, Card::render, &c, c.error); if (!c.open && c.error.empty()) c.error = "it did not open"; }
+        for (auto& p : cards) if (Card& c = *p; c.error.empty() && !c.open) { c.follow.state = follow::Follower::waiting; if (!speakers.empty()) { c.stage.make(true); if (feed.nx.load()) c.stage.makeBus(); } c.stream.web = false; c.stream.each = Card::channel; c.open = c.stream.start(c.dev, Card::render, &c, c.error); if (!c.open && c.error.empty()) c.error = "it did not open"; }
         resolve(leader, &L);
     }
     // which card and output each speaker is, for the cards' threads

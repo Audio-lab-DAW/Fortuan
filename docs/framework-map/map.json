@@ -5,7 +5,7 @@
    "title": "You",
    "items": [
     {"id": "hands", "kind": "notes", "icon": "mouse", "name": "Mouse and keys", "sub": "the computer", "now": "Computer keys pass the screen part. From 1.871 they skip the engine's waiting line.", "goal": "Heard as fast as a MIDI key.", "next": "Fortuan OS reads the keyboard beside the screen."},
-    {"id": "midi", "kind": "notes", "icon": "keys", "name": "MIDI controllers", "sub": "keyboards, Push, MPE", "now": "Built for 1.871: keys go to the engine before the screen hears of them. 0.03 ms typical on the Mac mini.", "goal": "Under 0.1 ms, also with a busy screen.", "next": "Time it with your own keyboard. Then bend and pressure the same way.", "step": 1},
+    {"id": "midi", "kind": "notes", "icon": "keys", "name": "MIDI controllers", "sub": "keyboards, Push, MPE", "now": "Built for 1.871: keys go to the engine before the screen hears of them. 0.03 ms typical on the Mac mini.", "goal": "Under 0.1 ms, also with a busy screen.", "next": "Time it with your own keyboard. Then bend and pressure the same way. Windows MIDI Services is built in and starts by itself once Windows has it (2027).", "step": 1},
     {"id": "mic", "kind": "sound", "icon": "mic", "name": "Mic and line in", "sub": "recording"},
     {"id": "files", "kind": "song", "icon": "file", "name": "Your files", "sub": ".421 songs, samples"}
    ]
@@ -32,7 +32,7 @@
   {
    "title": "You hear and see",
    "items": [
-    {"id": "visuals", "kind": "screen", "icon": "screen", "name": "Second screen", "sub": "visuals, Mac", "code": ["native/app/visuals"], "now": "Light follows the notes you play.", "goal": "One cable to a projector, video synced to the song.", "next": "Video clips in time with your playing.", "step": 1},
+    {"id": "visuals", "kind": "screen", "icon": "screen", "name": "Second screen", "sub": "visuals, Mac", "code": ["native/app/visuals"], "now": "Your videos follow the tempo and start on your sounds. Not tried on a real second screen.", "goal": "One cable to a projector, video synced to the song.", "next": "Try it on your screen.", "step": 1},
     {"id": "out", "kind": "sound", "icon": "out", "name": "Speakers", "sub": "or headphones", "list": ["Mac: Core Audio", "Windows: WASAPI, ASIO", "Linux: ALSA", "Straight to DAC, nothing mixed in", "Upsampling to DAC, off at start"], "code": ["native/common"], "now": "Straight to DAC tried on pretend sound cards only. No end-to-end time measured yet.", "goal": "Key to sound under 3 ms on Fortuan OS with a fast sound card.", "next": "Measure it with a cable from the output back to the input.", "step": 2},
     {"id": "gear", "kind": "sound", "icon": "plug", "name": "Your hardware", "sub": "effects and synths, through Outboard", "code": ["native/engine/mix"]},
     {"id": "asio", "kind": "sound", "icon": "out", "name": "ASIO", "sub": "Windows, past the mixer", "list": ["Driver of the card maker", "Joins the ranked devices"], "code": ["native/common/asio_host.cpp"], "now": "Missing.", "goal": "The shortest way to the sound card on Windows.", "next": "Build it for New Year."}
@@ -47,6 +47,7 @@
     {"id": "rebuild", "kind": "work", "icon": "split", "name": "Rebuild Song", "sub": "a song back into tracks", "code": ["native/app/rebuild"]},
     {"id": "singer", "kind": "work", "icon": "mic", "name": "Real singer", "sub": "sings Vocal's lines", "code": ["native/app/singer"]},
     {"id": "mixcheck", "kind": "work", "icon": "check", "name": "Mix check", "sub": "levels, clashes, Start my mix"},
+    {"id": "seal", "kind": "work", "icon": "check", "name": "Sound seal", "sub": "same sound on every computer", "about": false, "code": ["native/app/rest/seal.cpp", "native/dsp/al_seal.h", "native/dsp/al_same.h"], "now": "Every save keeps a fingerprint of each device. Opened elsewhere, Fortuan says if it sounds the same.", "next": "Two computers on stage that check each other: Hot twin."},
     {"id": "ears", "kind": "work", "icon": "ear", "name": "Fortuan Ears", "sub": "says what it hears", "code": ["native/app/ai/ears.h", "tools/listening"], "note": "Measures a track or the song and, with the sound search model, says what it sounds like. The assistant asks it."},
     {"id": "similar", "kind": "work", "icon": "ear", "name": "Similar sounds", "sub": "listens to samples", "code": ["native/app/similar"]},
     {"id": "generate", "kind": "work", "icon": "piano", "name": "Generate and Sing", "sub": "ideas, hum to notes"},

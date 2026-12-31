@@ -363,14 +363,14 @@ static void renderBlock(float** out, int frames) {
     NPK.begin();   // speakers (np_cards.h): a callback that ends early is silent on every output
     { const int64_t ns = askedNs; E.cbInNs.store(ns, std::memory_order_relaxed); E.cbAtNs.store(ns, std::memory_order_relaxed); E.cbFrames.store(frames, std::memory_order_relaxed); }   // task OVS: the watchdog's 'ping' sees a callback that never ends
     E.inRender.store(1);
-    int src = E.source.load();
+    int src = E.source.load(); bool cut = false;
     if (src == 0 && E.stSwap.load()) {   // task SM: a reload is swapping the graph in: wait for it (at most 5 ms, with a big buffer a quarter of it: a gap would be as long as the buffer), then play on
         E.inSpin.store(1);
         const auto t0 = std::chrono::steady_clock::now();
         const double lim = std::max(0.005, 0.25 * frames / std::max(1.0, E.rate.load(std::memory_order_relaxed)));
         while (E.stSwap.load() && E.source.load() == 0 && !BRG.open.load() && std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < lim) {}
         src = E.source.load(); E.inSpin.store(0);
-        if (src == 4) E.stWaits++; else if (!BRG.open.load()) E.stGaps++;
+        if (src == 4) E.stWaits++; else if (!BRG.open.load()) { E.stGaps++; cut = E.playing.load(std::memory_order_relaxed); }   // it took too long: the shield carries the sound on
     }
     const bool link = src == 4 && linkBegin(frames);   // Ableton Link (parts/link.inc): a relaxed load when it is off
     if (src == 1) {
@@ -464,7 +464,7 @@ static void renderBlock(float** out, int frames) {
     if (link) LNK.end(E.playing.load(std::memory_order_relaxed));
     if (RST.want.load(std::memory_order_relaxed)) restCount(frames, pk < 1e-7f);   // (what the lines above add keeps it awake by itself)
     else RST.quiet = 0;
-    shieldSide(src); E.inRender.store(0);
+    shieldSide(src); if (cut) E.gapAt = 0; E.inRender.store(0);
     E.cbOutNs.store(steadyNs(), std::memory_order_relaxed); E.cbInNs.store(0, std::memory_order_relaxed);   // task OVS
 }
 

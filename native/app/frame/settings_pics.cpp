@@ -277,6 +277,7 @@ const std::map<std::string, Entry>& table() {
   static const std::map<std::string, Entry> m = {
       // ------------------------------------------------------------------------------------------------ General
       {"general.splash", {"Splash screen", [](const P& p) { p.win(); p.box(-10, -2, 20, 8, p.acc, 4); p.line(-5, 2, 3, 2, p.t.bg, 1.5f); }}},
+      {"general.startSound", {"Start sound", [](const P& p) { p.win(); p.dot(-7, 4, 3, p.acc); p.line(-4, 4, -4, -6, p.acc, 1.8f); p.line(-4, -6, 4, -8, p.acc, 1.8f); p.line(4, -8, 4, 2, p.acc, 1.8f); p.dot(1, 2, 3, p.acc); }}},
       {"general.fullScreen", {"Full screen", [](const P& p) { p.frame(-19, -12, 38, 24, p.lo, 3); p.arrow(-4, -2.5f, -14, -8.5f, p.hi); p.arrow(4, 2.5f, 14, 8.5f, p.hi); }}},
       {"general.startScreen", {"Start screen", [](const P& p) { p.win(); for (int i = 0; i < 3; ++i) p.box(-15.5f + i * 11, -4, 9, 12, i == 0 ? p.acc : p.dim(p.hi, 0.55f), 2); }}},
       {"general.tooltips", {"Tooltips", [](const P& p) { p.pointer(-15, -2, p.hi); p.box(-5, -11, 24, 13, p.unit, 3); p.line(-1, -7, 14, -7, p.t.bg, 1.4f); p.line(-1, -3, 9, -3, p.t.bg, 1.4f); }}},
@@ -556,6 +557,8 @@ const std::map<std::string, Entry>& table() {
       {"project.openBackup", {"Open a backup…", [](const P& p) { p.sheet(-14, -10); p.clock(8, 2, 7, p.acc); }}},
       {"project.songInfo", {"Song info…", [](const P& p) { p.sheet(-14, -10); p.dot(9, -6, 1.6f, p.acc); p.line(9, -2, 9, 8, p.acc, 2); }}},
       {"project.checkFile", {"Check file…", [](const P& p) { p.sheet(-14, -10); p.check(9, 2, 6, p.ok); }}},
+      {"project.checkSound", {"Check sound", [](const P& p) { p.bars(-15, 5, 5, 3.4f, 2, p.trk, 9, 1); p.check(10, 2, 6, p.ok); }}},
+      {"project.seal", {"Sound seal", [](const P& p) { p.sheet(-14, -10); p.ring(9, 2, 6.5f, p.acc, 1.8f); p.dot(9, 2, 2.4f, p.acc); }}},
       {"project.collectSamples", {"Collect samples", [](const P& p) { p.box(-9, -2, 18, 12, p.face, 2); p.bars(-6, 4, 4, 3.4f, 2, p.trk, 6, 1); p.arrow(-17, -10, -9, -4, p.acc, 2.6f); p.arrow(17, -10, 9, -4, p.acc, 2.6f); p.arrow(0, -12, 0, -5, p.acc, 2.6f); }}},
       {"project.missingSamples", {"Find missing…", [](const P& p) { p.magnifier(-3, -2, 7.5f, p.hi); p.text("?", -3, 1.8f, 10, p.org, true); }}},
       {"project.autosave", {"Autosave", [](const P& p) { p.sheet(-14, -10); p.turn(9, 1, 7, p.ok); }}},

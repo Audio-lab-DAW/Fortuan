@@ -64,6 +64,11 @@ class Tests(unittest.TestCase):
         self.assertEqual(r.actions, [])
         self.assertIn('3 times', r.problems[0])
 
+    def test_missing_macbook_app_starts_only_its_workflow(self):
+        w = World()
+        w.files.remove('Fortuan-OS-MacBook.pkg')
+        self.assertEqual(watch.look(w).actions, [('dispatch', 'own-system-mac-app.yml', {'release_tag': 'fortuan-1.871-build9'})])
+
     def test_wrong_zip(self):
         w = World()
         w.zips[ZIPS[1]] = {'size': 5, 'digest': 'sha256:bb'}

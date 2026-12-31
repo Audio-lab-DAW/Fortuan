@@ -861,6 +861,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   wirePlugs(startup);
   wireAra();
   fFrame->fillAbout = [this](frame::AboutInfo& a) {
+    if (fFrame->cmds.find("ctl.pushEditor")) a.openPush = [this] { fFrame->cmds.run("ctl.pushEditor"); };
     if (a.build.empty()) {  // "Dec 22 2026" -> "22 December 2026"
       static const char* full[12] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
       const std::string d = __DATE__;
@@ -1931,6 +1932,7 @@ bool AppCore::openSong(const std::string& p) {
     return false;
   }
   if (fArr->song() && !fArr->song()->damaged.empty()) fUi.notify(fArr->song()->damaged, 3);
+  fArr->revealTracks();
   return true;
 }
 
@@ -2185,6 +2187,13 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   fViewW = widthPx / scale;
   fViewH = heightPx / scale;
   if (fArr) fArr->stepExtras(now);
+  // Play pressed while the start-up sound still rings: it fades out, the song is heard alone
+  if (fStartSound && fArr) {
+    song::Engine& e = fArr->engine();
+    const bool rings = e.previewsPlayed == fStartSound && e.previewing();  // it, not a sound heard since
+    if (rings && e.playing()) e.previewStop();
+    if (!rings || e.playing()) fStartSound = 0;
+  }
   if (fSet) fSet->frame();
   noteAwake();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
