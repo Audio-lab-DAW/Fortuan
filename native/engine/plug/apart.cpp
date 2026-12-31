@@ -120,11 +120,12 @@ struct Proc {
     void read();
     ~Proc();
 };
-std::mutex gProcM;
-std::map<std::string, std::weak_ptr<Proc>> gProcs;
+// never destroyed: a process's watcher may still lock them while the app quits (the Mac ends such a program)
+std::mutex& gProcM = *new std::mutex;
+std::map<std::string, std::weak_ptr<Proc>>& gProcs = *new std::map<std::string, std::weak_ptr<Proc>>;
 std::atomic<int> gOn{-1};
 // path|uid. gSplit: ended, or may have, since the app started
-std::mutex gRoomM; std::set<std::string> gAlone, gProven, gSplit; bool gMixed = false;
+std::mutex& gRoomM = *new std::mutex; std::set<std::string>& gAlone = *new std::set<std::string>; std::set<std::string>& gProven = *new std::set<std::string>; std::set<std::string>& gSplit = *new std::set<std::string>; bool gMixed = false;
 std::string fileOf(const PluginInfo& i) { return i.path + "|" + i.uid; }
 std::string roomFor(const PluginInfo& i, const std::string& maker) {
     const std::string me = fileOf(i), own = "new " + me;
