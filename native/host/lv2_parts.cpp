@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // See lv2_parts.h.
 #include "lv2_parts.h"
 #include "lv2/atom/util.h"
@@ -126,7 +129,8 @@ LV2_Worker_Status Worker::ask(uint32_t n, const void* d) {
 void Worker::answers() {
     if (!i_) return;
     uint32_t a, b, n;
-    if (i_->work_response) while (done_.get(a, b, n, mine_.data())) i_->work_response(h_, n, mine_.data());
+    const size_t upTo = done_.now();
+    if (i_->work_response) while (done_.get(a, b, n, mine_.data(), upTo)) i_->work_response(h_, n, mine_.data());
     if (i_->end_run) i_->end_run(h_);
 }
 

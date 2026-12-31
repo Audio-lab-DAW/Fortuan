@@ -31,6 +31,8 @@ cp build/hda/codecs/cirrus/snd-hda-codec-cs8409.ko "$MODS/"
 
 echo "== T1 chip (Touch Bar)"   # without its camera and fingerprint parts: Fortuan needs neither
 cd /src/t1bridge
+# fingers and pictures on threads of their own, no finger report lost (Ilja, 30 Dec 2026: "it cannot lag ever")
+patch -s -p1 < touchbar.patch
 for m in t1-cfgsel appletbdrm-t1; do make -s "$J" -C kernel/$m KDIR="$KDIR"; done
 cp kernel/t1-cfgsel/t1_cfgsel.ko kernel/appletbdrm-t1/appletbdrm.ko "$MODS/"
 cargo build -q --locked --offline --release -p t1-touchbar-hw --bin t1-touchbar-hw --features service
@@ -43,6 +45,16 @@ patch -s -p1 < trackpad.patch
 printf 'obj-m := applespi-tap.o\napplespi-tap-y := applespi.o\nccflags-y += -I$(src)\n' > Kbuild
 make -s "$J" -C "$KDIR" M="$PWD" modules
 cp applespi-tap.ko "$MODS/"
+
+echo "== USB sound cards, with a short queue"
+# The kernel's own driver hands up to twelve pieces of sound to the USB controller ahead of time, on top of the program's
+# buffer, and a key waits behind them. usb-queue.patch adds a limit in time (etc/modprobe.d/fortuan.conf sets it)
+mkdir -p /src/usb; tar --strip-components=3 -xjf "/usr/src/linux-source-$BASE.tar.bz2" -C /src/usb "linux-source-$BASE/sound/usb"
+cd /src/usb
+patch -s -p1 < ../usb-queue.patch
+sed -i '/^obj-/d' Makefile; echo 'obj-m := snd-usb-audio.o' >> Makefile
+make -s "$J" -C "$KDIR" M="$PWD" modules
+cp snd-usb-audio.ko "$MODS/"
 
 for m in "$MODS"/*.ko; do
   strip --strip-debug "$m"

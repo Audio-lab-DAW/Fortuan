@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task CPP (Ilja, 20 Dec 2026): analysis and render jobs that the page used to compute itself, run by 421Thalamus.
 //   {"cmd":"ajob","kind":"wave","in":"/.../<key>.wav","out":"/.../job-<n>.f32","n":<bins>,"peaks":true,"bands":true,"fc0":200,"fc1":2500}
 // The command answers at once that the job is queued ("queued":true) only when it carries no "req"; with "req" the answer comes
@@ -65,30 +68,20 @@ inline bool readPlanar(const std::string& path, std::vector<std::vector<float>>&
     FILE* f = fopenUtf8(path, "rb");
     if (!f) { err = "cannot open " + path; return false; }
     struct C { FILE* f; ~C() { fclose(f); } } closer{f};
-    uint8_t h[12]; if (fread(h, 1, 12, f) != 12 || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVE", 4)) { err = "not a WAV file"; return false; }
-    uint16_t fmt = 0, bits = 0, ch = 0;
-    for (;;) {
-        uint8_t c[8]; if (fread(c, 1, 8, f) != 8) { err = "no data in WAV file"; return false; }
-        uint32_t len; memcpy(&len, c + 4, 4);
-        if (!memcmp(c, "fmt ", 4)) {
-            if (len < 16 || len > 65536) { err = "the WAV file's format chunk has a wrong size"; return false; }
-            std::vector<uint8_t> b(len + (len & 1)); if (fread(b.data(), 1, b.size(), f) != b.size()) { err = "short WAV file"; return false; }
-            uint32_t r; memcpy(&fmt, &b[0], 2); memcpy(&ch, &b[2], 2); memcpy(&r, &b[4], 4); memcpy(&bits, &b[14], 2); sr = (int)r;
-        } else if (!memcmp(c, "data", 4)) {
-            if (fmt != 3 || bits != 32 || ch < 1) { err = "only 32-bit float WAV is supported"; return false; }
-            const long here = ftell(f); fseek(f, 0, SEEK_END); const long end = ftell(f); fseek(f, here, SEEK_SET);
-            const size_t have = end > here ? (size_t)(end - here) : 0, bytes = std::min<size_t>(len, have), frames = bytes / (4u * ch);
-            const int nc = std::min<int>(2, ch); out.assign((size_t)nc, std::vector<float>(frames));
-            std::vector<float> buf((size_t)ch * 16384); size_t at = 0;
-            while (at < frames) {
-                const size_t n = std::min<size_t>(16384, frames - at);
-                if (fread(buf.data(), 4u * ch, n, f) != n) { err = "short WAV file"; return false; }
-                for (int k = 0; k < nc; k++) { float* o = out[k].data() + at; for (size_t i = 0; i < n; i++) o[i] = buf[i * ch + k]; }
-                at += n;
-            }
-            return true;
-        } else if (fseek(f, (long)len + (len & 1), SEEK_CUR) != 0) { err = "no data in WAV file"; return false; }
+    wav64::Info w;
+    if (const char* e = wav64::find(f, w)) { err = e; return false; }
+    if (w.fmt != 3 || w.bits != 32 || w.ch < 1) { err = "only 32-bit float WAV is supported"; return false; }
+    sr = (int)w.sr;
+    const size_t ch = (size_t)w.ch, frames = (size_t)(w.len / (4u * ch)); const int nc = std::min<int>(2, w.ch);
+    out.assign((size_t)nc, std::vector<float>(frames));
+    std::vector<float> buf(ch * 16384); size_t at = 0;
+    while (at < frames) {
+        const size_t n = std::min<size_t>(16384, frames - at);
+        if (fread(buf.data(), 4u * ch, n, f) != n) { err = "short WAV file"; return false; }
+        for (int k = 0; k < nc; k++) { float* o = out[k].data() + at; for (size_t i = 0; i < n; i++) o[i] = buf[i * ch + k]; }
+        at += n;
     }
+    return true;
 }
 
 // a JSON number as JavaScript would parse it back to the same double; NaN and the infinities as strings (the page reads them with Number)
@@ -140,7 +133,13 @@ inline std::string run(const Msg& m) {
         const std::vector<double> pv = numList(m.str("pts"));
         if (pv.size() < 4 || pv.size() % 2 || !(pv[pv.size() - 1] * sr < 2147483647.0) || pv[pv.size() - 1] < 0) return "\"ok\":false,\"error\":\"pts\"";
         std::vector<Pt> pts; for (size_t i = 0; i + 1 < pv.size(); i += 2) pts.push_back({pv[i], pv[i + 1]});
-        const Chs W = stretch(chs, len, sr, pts, m.str("mode"), m.str("q"));
+        How h; h.mode = m.str("mode"); h.q = m.str("q"); h.gap = m.str("gap"); h.env = m.num("env", 100); h.grain = m.num("grain", 60); h.flux = m.num("flux", .25);
+        h.tones = m.num("tones", 1); h.tight = m.num("tight", 0); h.add = numList(m.str("ha")); h.cut = numList(m.str("hc"));
+        const std::string all = m.str("kinds");
+        for (size_t at = 0; at < all.size();) {   // "0:beats,1.5:cx": from this second of the recording on
+            const size_t e = std::min(all.find(',', at), all.size()), c = all.find(':', at); if (c < e) h.kinds.push_back({strtod(all.c_str() + at, nullptr), all.substr(c + 1, e - c - 1)}); at = e + 1;
+        }
+        const Chs W = stretch(chs, len, sr, pts, h);
         for (size_t c = 0; c < W.size(); c++) o.add("O" + std::to_string(c), W[c]);
     } else if (kind == "warp") {   // stage 3: Smooth / Tones / Texture, Beats, Re-Pitch renders (mode "", "beats", "pitch"; pts "s,t,s,t,...")
         const std::vector<double> pv = numList(m.str("pts"));

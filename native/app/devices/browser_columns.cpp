@@ -1,5 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser's Columns (see browser_columns.h).
 #include "devices/browser_columns.h"
+
+#include "core/ui/soon.h"
 
 #include <algorithm>
 #include <cmath>
@@ -271,6 +276,16 @@ void ColumnsView::paint(SkCanvas* c, const Ctx& x) {
       } else drawBrowseRow(c, x.th, r, false, hot);
       const float cy = r.centerY();
       const SkColor ink = browseInk(x.th, now, x.th.ink), quiet = browseQuiet(x.th, now, x.th.mut);
+      if (n.it.soon) {  // planned, not built yet
+        ui::drawSoonLine(c, x.th, r.makeInset(3, 1), ctlCorner(5));
+        const SkRect pic = SkRect::MakeXYWH(r.left() + 8, std::round(cy - 8.5f), 30, 17);
+        c->saveLayerAlphaf(&pic, ui::kSoonPicture);
+        fPics->draw(c, x, n.it, pic, true);
+        c->restore();
+        const float w = ui::drawSoonWord(c, x, r.right() - 9, cy);
+        browseWords(c, x, n.name, pic.right() + 8, cy, r.right() - 9 - w - pic.right() - 8, x.th.fs2, x.th.mut);
+        continue;
+      }
       if (n.note) { browseWords(c, x, n.name, r.left() + 8, cy, r.width() - 14, x.th.fs1, x.th.mut); continue; }
       float tx = r.left() + 10, end = r.right() - 9;
       if (n.item && n.icon.empty()) {

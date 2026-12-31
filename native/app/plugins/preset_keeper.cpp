@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: keeps the plug-ins' presets up to date (preset_keeper.h).
 #include "plugins/preset_keeper.h"
 
@@ -77,7 +80,7 @@ void PresetKeeper::list() {
   const ScanList& L = fH.list();
   std::vector<PresetWant> all;
   for (bool inst : {true, false})
-    for (auto& g : dev::Catalog::get().groups(inst))
+    for (auto& g : dev::Catalog::get().groups(inst, true))  // (also what a song hides)
       for (const dev::DeviceDef* d : g.items) {
         if (!d->plug() || fNames.count(d->type)) continue;
         const Found* f = fH.find(d->path, d->uid);

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task WCN): the title on every window. Opens each window in turn; it must have its name at the left and the
 // gear, full size (where the window can use the room) and the X at the right, all in one line inside the window, always there,
 // with nothing under them. Then each one is used: the gear and a right-click open the window's menu, a drag by the name moves
@@ -203,7 +206,7 @@ int main(int argc, char** argv) {
            "mix.mfit,mix.routing,mix.snaps,mix.vca,mix.whereClipped,ni.clashes,ni.clipExplain,ni.drawArc,ni.freqMap,ni.gainStaging,"
            "ni.hpHints,ni.kickBass,ni.levelJourney,ni.mixCheck,ni.monoLoss,note.chance,note.expr,note.generate,note.quantizeWindow,"
            "osc.panel,plugins.list,project.new,project.songInfo,project.timeMachine,ref.panel,smp.panel,view.chordMemory,"
-           "view.commandsTab,view.cpu,view.cpuPer,view.loudness,view.performance,view.push,view.workshop,view.spectrum,app.settings";
+           "view.commandsTab,view.cpu,view.cpuPer,view.loudness,view.nameLab,view.performance,view.push,view.scaleLab,view.workshop,view.spectrum,vocal.window,app.settings";
   }
   if (all && scan) {
     Rig s(out + "/scan");

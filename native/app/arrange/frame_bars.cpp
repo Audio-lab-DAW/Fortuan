@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task WLP stream 1): the web app's tab bar, transport bar and Map in the native app (see frame_bars.h).
 // Colours and sizes are the page's (8264f85b, measured in the page with Fractals open at 1440 x 900).
 #include "keyboard/genie.h"
@@ -26,12 +29,14 @@
 #include "arrange/bar_parts.h"
 #include "arrange/draw_util.h"
 #include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkGradientShader.h"
 #include "include/utils/SkParsePath.h"
 #include "core/ui/glass_windows.h"
 #include "core/ui/live_sign.h"
 #include "core/ui/materials.h"
+#include "core/ui/anim.h"
 #include "core/ui/label_text.h"
 #include "arrange/loudness.h"
 #include "arrange/settings_mark.h"
@@ -153,9 +158,15 @@ class SongTab : public View {
     name->colorFn = [this](const Theme& th) { return th.flat ? (on ? th.ink : th.lab) : on ? pageC(SK_ColorWHITE) : pageC(0xffaeb1ba); };
     name->lines(1);
     name->shrink(1);
+    state = add<Label>("", 1, Label::Custom, 400);
+    state->colorFn = [this](const Theme& th) { return unsaved ? th.warn : th.mut; };
+    state->setHidden(true);
+    YGNodeStyleSetMargin(state->node(), YGEdgeLeft, 8);
     stand();
   }
   Label* name = nullptr;
+  Label* state = nullptr;  // the open song: "Saved" or "Not saved" in words (Ilja's pick SV 1, 31 Dec 2026)
+  bool unsaved = false;
   bool on = false, xHover = false;
   // the open song's tab: a cartouche before the name. It turns while the song plays, and its tape is wound as far as the
   // song is; stopped it stands. Always there, so no tab moves when Play is pressed.
@@ -188,9 +199,51 @@ class SongTab : public View {
   void setCloud(int v, const std::string& t) {
     cloudText = t;
     if (v == cloud) return;
-    if (!v != !cloud) { YGNodeStyleSetPadding(node(), YGEdgeRight, v ? 44 : 24); relayout(); }
+    const bool other = !v != !cloud;
     cloud = v;
+    if (other) room();
     invalidate();
+  }
+  // a song that is worked on together (together/): two people before the cloud. 1 all sent, 2 changes to send (a dot),
+  // 3 something new waits (an arrow down)
+  int mates = 0;
+  std::string matesText;
+  bool matesHot = false;
+  void setMates(int v, const std::string& t) {
+    matesText = t;
+    if (v == mates) return;
+    const bool other = !v != !mates;
+    mates = v;
+    if (other) room();
+    invalidate();
+  }
+  void room() { YGNodeStyleSetPadding(node(), YGEdgeRight, 24.f + (cloud ? 20 : 0) + (mates ? 21 : 0)); relayout(); }
+  SkRect matesRect() const {
+    const SkRect x = closeRect();
+    return mates ? SkRect::MakeXYWH(x.left() - 20 - (cloud ? 20 : 0), x.centerY() - 6, 18, 12) : SkRect::MakeEmpty();
+  }
+  void drawMates(SkCanvas* c, const Theme& th) {
+    if (!mates) return;
+    const SkRect r = matesRect();
+    const SkColor col = mates == 1 ? th.ok : mates == 2 ? th.warn : th.accent;
+    SkPaint f = fillP(matesHot ? mix(th.ink, col, 0.25f) : col);
+    f.setAntiAlias(true);
+    c->save();
+    c->clipRect(r, true);
+    for (const float cx : {r.left() + 4.f, r.left() + 10.5f}) {
+      c->drawCircle(cx, r.top() + 3.4f, 2.4f, f);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 3, r.top() + 7, cx + 3, r.bottom() + 4), 3, 3), f);
+    }
+    c->restore();
+    if (mates == 1) return;
+    const float ax = r.right() - 2.2f;
+    if (mates == 2) { c->drawCircle(ax, r.top() + 2.6f, 1.8f, f); return; }
+    SkPaint m = lineP(f.getColor(), 1.3f);
+    m.setAntiAlias(true);
+    m.setStrokeCap(SkPaint::kRound_Cap);
+    c->drawLine(ax, r.top() + 1, ax, r.bottom() - 1.5f, m);
+    c->drawLine(ax, r.bottom() - 1.5f, ax - 2, r.bottom() - 3.7f, m);
+    c->drawLine(ax, r.bottom() - 1.5f, ax + 2, r.bottom() - 3.7f, m);
   }
   SkRect cloudRect() const {
     const SkRect x = closeRect();
@@ -228,6 +281,7 @@ class SongTab : public View {
       paintFlat(c, x.th);
       drawSignOn(c, x.th);
       drawCloud(c, x.th);
+      drawMates(c, x.th);
       cross(c);
       return;
     }
@@ -245,6 +299,7 @@ class SongTab : public View {
     }
     drawSignOn(c, x.th);
     drawCloud(c, x.th);
+    drawMates(c, x.th);
     cross(c);
   }
   bool lit = false;  // the pointer is over it
@@ -295,6 +350,7 @@ class TabStrip : public View {
   }
   void themeChanged() override { gap(flatLook() ? 0 : 2); }  // flat tabs share the line between them
   Label* set(const std::vector<ArrangeScreen::TabInfo>& t, int shown) {
+    if (fDrag && (int)t.size() != fN) drop();  // a tab came or went under the hand
     while (fTabs.size() < t.size()) fTabs.push_back(add<SongTab>());
     fN = (int)t.size();
     for (size_t i = 0; i < fTabs.size(); ++i) {
@@ -310,7 +366,13 @@ class TabStrip : public View {
       v->wound = fWound;
       v->turned = fRun.turned();
       v->setCloud(t[i].cloud, t[i].cloudText);
-      v->name->setText((t[i].dirty ? "• " : "") + t[i].name);
+      v->setMates(t[i].mates, t[i].matesText);
+      v->name->typed(t[i].name != "Untitled");  // a song's name stays as typed
+      v->name->setText((!song && t[i].dirty ? "• " : "") + t[i].name);
+      v->unsaved = t[i].dirty;
+      v->state->setHidden(!song);
+      v->state->setText(t[i].dirty ? "Not saved" : "Saved");
+      v->state->refresh();
       v->name->setWeight(v->on && flatLook() ? 600 : 400);
       v->name->refresh();
       v->invalidate();
@@ -318,11 +380,22 @@ class TabStrip : public View {
     relayout();
     return fTabs[std::clamp(shown, 0, (int)fTabs.size() - 1)]->name;
   }
+  void unsaved(bool dirty) {  // the open song was changed or saved
+    for (SongTab* v : fTabs)
+      if (v->on) {
+        v->unsaved = dirty;
+        v->state->setText(dirty ? "Not saved" : "Saved");
+        v->state->refresh();
+        v->invalidate();
+      }
+    relayout();
+  }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     const int i = at(p);
     const bool x = i >= 0 && fTabs[i]->closeRect().contains(p.x() - fTabs[i]->frame().left(), p.y());
     const bool cl = i >= 0 && fTabs[i]->cloudRect().makeOutset(2, 5).contains(p.x() - fTabs[i]->frame().left(), p.y());
-    hover(i, x, cl);
+    const bool mt = i >= 0 && fTabs[i]->matesRect().makeOutset(1, 5).contains(p.x() - fTabs[i]->frame().left(), p.y());
+    hover(i, x, cl, mt);
     auto tell = [&](int tab, ArrangeScreen::TabAct a, int to = -1) {
       const SkRect r = winRect();
       if (fS->onTab) fS->onTab(tab, a, {r.left() + p.x(), r.top() + p.y()}, to);
@@ -333,21 +406,26 @@ class TabStrip : public View {
       fDown = i;
       fX = x;
       fX0 = p.x();
-      fMoved = false;
+      fDrag = false;
+      fNear = true;
+      if (mt && e.button == 0) { fDown = -1; tell(i, ArrangeScreen::TabAct::Mates); return true; }
       if (cl && e.button == 0) { fDown = -1; tell(i, ArrangeScreen::TabAct::Cloud); return true; }
       if (!x && e.button == 0) tell(i, e.clicks == 2 ? ArrangeScreen::TabAct::Rename : ArrangeScreen::TabAct::Pick);
       return true;
     }
     if (e.kind == PointerEvent::Move && fDown >= 0 && !fX) {
-      if (std::fabs(p.x() - fX0) > 6) fMoved = true;
-      if (fMoved && i >= 0 && i != fDown) {  // over another tab's far half: they change places
-        const SkRect f = fTabs[i]->frame();
-        if (i > fDown ? p.x() > f.centerX() : p.x() < f.centerX()) { const int from = fDown; fDown = i; tell(from, ArrangeScreen::TabAct::Move, i); }
+      if (!fDrag && std::fabs(p.x() - fX0) > 6 && fN > 1) {
+        fDrag = true;
+        fTo = fDown;
+        fTabs[fDown]->lifted = true;
+        fSlides.assign(fTabs.size(), Glide());
       }
+      if (fDrag) dragTo(p);
       return true;
     }
     if (e.kind == PointerEvent::Up) {
       const int d = fDown;
+      if (fDrag) { drop(); return true; }
       fDown = -1;
       if (d >= 0 && fX && x && i == d) tell(i, ArrangeScreen::TabAct::Close);
       return true;
@@ -355,6 +433,33 @@ class TabStrip : public View {
     return e.kind == PointerEvent::Move;
   }
   void hoverChanged() override { if (!hovered()) hover(-1, false); }
+  // the place a tab in the hand would go to, while the pointer is near the row
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const SkRect g = ghost();
+    if (g.isEmpty()) return;
+    const SkRRect r = SkRRect::MakeRectXY(g.makeInset(1.5f, 3), ctlCorner(5), ctlCorner(5));
+    c->drawRRect(r, fillP(withAlpha(x.th.accent, 0.16f)));
+    SkPaint edge = lineP(withAlpha(x.th.accent, 0.8f), 1);
+    edge.setAntiAlias(true);
+    c->drawRRect(r, edge);
+  }
+  // the ghost's place in the row, empty while there is none (also for tests)
+  SkRect ghost() const {
+    if (!fDrag || !fNear) return SkRect::MakeEmpty();
+    const SkRect to = slot(fTo), own = slot(fDown);
+    const float left = fTo > fDown ? to.right() - own.width() : to.left();
+    return SkRect::MakeXYWH(left, own.top(), own.width(), own.height());
+  }
+  bool tick(double now) override {
+    bool more = false;
+    for (size_t i = 0; i < fSlides.size() && i < fTabs.size(); ++i) {
+      if ((int)i == fDown && fDrag) continue;  // that one is in the hand
+      more |= fSlides[i].step(now);
+      fTabs[i]->setShift(fSlides[i].at(now));
+    }
+    if (!more && !fDrag) for (SongTab* v : fTabs) v->lifted = false;
+    return more;
+  }
   // from the playhead's step, 30 a second at most: no frames of its own. part = how far the song is, 0..1
   void songAt(double part, double now, bool plays) {
     const bool turns = plays && fRun.step(now, true), other = plays != fPlays;
@@ -377,6 +482,11 @@ class TabStrip : public View {
     const SkRect w = fTabs[i]->winRect();
     return fTabs[i]->cloudRect().makeOffset(w.left(), w.top());
   }
+  SkRect matesBox(int i) const {
+    if (i < 0 || i >= fN || !fTabs[i]->mates) return SkRect::MakeEmpty();
+    const SkRect w = fTabs[i]->winRect();
+    return fTabs[i]->matesRect().makeOffset(w.left(), w.top());
+  }
   SkRect signBox() const {
     for (int i = 0; i < fN; ++i)
       if (fTabs[i]->sign) { const SkRect w = fTabs[i]->winRect(); return fTabs[i]->signBox().makeOffset(w.left(), w.top()); }
@@ -387,24 +497,74 @@ class TabStrip : public View {
   SignRun fRun;
   bool fPlays = false;
   float fWound = 0;
+  // where the layout put a tab, without the hand's or a slide's shift
+  SkRect slot(int i) const { return fTabs[i]->frame().makeOffset(-fTabs[i]->shift(), 0); }
+  // the tab in the hand follows the pointer along the row only; the others make room
+  void dragTo(SkPoint p) {
+    const SkRect own = slot(fDown);
+    const float left = std::clamp(own.left() + (p.x() - fX0), slot(0).left(), std::max(slot(0).left(), slot(fN - 1).right() - own.width()));
+    fTabs[fDown]->setShift(left - own.left());
+    const bool nearRow = p.y() > -kNearY && p.y() < kTabH + kNearY;
+    int to = fDown;
+    if (nearRow) {  // its front edge past another's middle: that one's place
+      for (int k = fDown + 1; k < fN; ++k) if (left + own.width() > slot(k).centerX()) to = k;
+      for (int k = fDown - 1; k >= 0; --k) if (left < slot(k).centerX()) to = k;
+    }
+    if (nearRow != fNear || to != fTo) invalidate();
+    fNear = nearRow;
+    if (to != fTo) {
+      fTo = to;
+      const float room = own.width() + (flatLook() ? 0 : 2);
+      for (int k = 0; k < fN; ++k)
+        if (k != fDown) fSlides[k].aim(k > fDown && k <= to ? -room : k < fDown && k >= to ? room : 0, kSlide);
+      animate();
+    }
+  }
+  // let go: the song takes the ghost's place, and its tab glides there from the hand
+  void drop() {
+    const int from = fDown, to = fNear ? fTo : fDown;
+    const float held = from >= 0 && from < (int)fTabs.size() ? fTabs[from]->frame().left() : 0;
+    const float landing = from == to ? 0 : ghost().left();
+    const float home = from >= 0 && from < fN ? slot(from).left() : 0;
+    fDrag = false;
+    fDown = -1;
+    invalidate();
+    for (SongTab* v : fTabs) { v->setShift(0); v->lifted = false; }
+    if (from < 0 || from >= fN || to < 0 || to >= fN) { fSlides.clear(); return; }
+    if (to != from) {
+      const SkRect r = winRect();
+      if (fS->onTab) fS->onTab(from, ArrangeScreen::TabAct::Move, {r.left(), r.top()}, to);
+    }
+    fSlides.assign(fTabs.size(), Glide());
+    const float off = held - (to == from ? home : landing);
+    fSlides[to].w.jump(off);
+    fSlides[to].to = off;
+    fSlides[to].aim(0, kSlide);
+    fTabs[to]->setShift(off);
+    fTabs[to]->lifted = true;
+    animate();
+  }
   int at(SkPoint p) const {
     for (int i = 0; i < fN; ++i) if (fTabs[i]->frame().contains(p.x(), std::clamp(p.y(), 1.f, kTabH - 1))) return i;
     return -1;
   }
  private:
   static constexpr const char* kTip = "Click: this song. Double-click: rename. Drag: move the tab. Right-click: save, copy, backups. ✕ closes it; unsaved work is kept";
-  void hover(int i, bool x, bool cl = false) {
-    tip = cl ? fTabs[i]->cloudText : kTip;
+  void hover(int i, bool x, bool cl = false, bool mt = false) {
+    tip = mt ? fTabs[i]->matesText : cl ? fTabs[i]->cloudText : kTip;
     for (int k = 0; k < fN; ++k) {
       const bool l = k == i, xh = l && x;
-      if (fTabs[k]->lit != l || fTabs[k]->xHover != xh || fTabs[k]->cloudHot != (l && cl)) { fTabs[k]->lit = l; fTabs[k]->xHover = xh; fTabs[k]->cloudHot = l && cl; fTabs[k]->invalidate(); }
+      if (fTabs[k]->lit != l || fTabs[k]->xHover != xh || fTabs[k]->cloudHot != (l && cl) || fTabs[k]->matesHot != (l && mt)) { fTabs[k]->lit = l; fTabs[k]->xHover = xh; fTabs[k]->cloudHot = l && cl; fTabs[k]->matesHot = l && mt; fTabs[k]->invalidate(); }
     }
   }
   ArrangeScreen* fS;
   std::vector<SongTab*> fTabs;
-  int fN = 0, fDown = -1;
-  bool fX = false, fMoved = false;
+  int fN = 0, fDown = -1, fTo = 0;
+  bool fX = false, fDrag = false, fNear = true;
   float fX0 = 0;
+  std::vector<Glide> fSlides;
+  static constexpr float kNearY = 40;    // so far above or below the row the tab still has a place to go
+  static constexpr double kSlide = 0.14;
 };
 
 const Icon& toolIcon(ArrangeScreen::Tool t) {
@@ -517,6 +677,8 @@ void WebButton::light(SkCanvas* c, const Ctx& x, bool on, float rad) {
   l.edge(bounds(), x.th.flat ? rad : std::max(rad, 4.f));
 }
 
+SkColor wordInk(const Ctx& x) { return x.th.flat ? mix(x.th.ink, shaded(x.th.strip), 0.92f) : pageC(0xffd4d5d8); }
+
 SkRect WebButton::flatCell() const {
   SkRect b = bounds().makeOutset(0, 1);
   if (first) b.fLeft -= 1;
@@ -530,6 +692,10 @@ void WebButton::flatPaint(SkCanvas* c, const Theme& th, bool on) {
   SkRect b = bounds();
   if (style == Lcd) { drawLcd(c, b, 6); return; }
   const bool hot = hovered() && enabled(), down = fPressed && hovered(), alone = style == Plain && ground == Own;
+  if (captioned) {
+    if (on || hot || down) openFace(c, th, b.makeOutset(1, 1), on, hot, down);
+    return;
+  }
   if (signLit) on = false;
   if (style == Seg && ground == Own) b = flatCell();
   const SkColor rest = shaded(ground == Well ? th.well : th.strip);
@@ -537,6 +703,22 @@ void WebButton::flatPaint(SkCanvas* c, const Theme& th, bool on) {
   if (down) face = mix(face, SK_ColorBLACK, 0.86f);
   if (on || hot || down || alone) c->drawRRect(SkRRect::MakeRectXY(b, ctlCorner(4), ctlCorner(4)), fillP(face));
   if (style == Seg && !first && ground == Own) c->drawRect(SkRect::MakeXYWH(b.left(), b.top(), 1, b.height()), fillP(shaded(th.panel)));
+}
+
+// the five at the right end: their gray, a little lighter under the pointer; open: all of it blue, with a blue edge
+void openFace(SkCanvas* c, const Theme& th, const SkRect& b, bool on, bool hot, bool down) {
+  const SkColor rest = th.flat ? shaded(th.strip) : pageC(0xff30313a);
+  SkColor face = on ? mix(th.accent, rest, 0.42f) : rest;
+  if (hot || down) face = mix(face, th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.94f);
+  if (down) face = mix(face, SK_ColorBLACK, 0.86f);
+  const float r = ctlCorner(4);
+  SkPaint p = fillP(face);
+  p.setAntiAlias(true);
+  c->drawRRect(SkRRect::MakeRectXY(b, r, r), p);
+  if (!on) return;
+  SkPaint e = lineP(th.accent, 1);
+  e.setAntiAlias(true);
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), std::max(0.f, r - 0.5f), std::max(0.f, r - 0.5f)), e);
 }
 
 SkColor WebButton::flatOn(const Theme& th) const {
@@ -593,23 +775,24 @@ void WebButton::content(SkCanvas* c, const Ctx& x, bool on) {
   const bool flat = x.th.flat, solid = flat && on && style != Lcd && !signLit, art = fIcon || pictured;
   const SkColor onCol = solid ? (signOn ? signOn : inkOn(flatOn(x.th))) : onInk && SkColorGetA(litTop) == 255 ? onInk : pageC(onInk);  // an ink on its own lamp stays
   // flat: writing on a bar is the label grey and comes up to the text's own under the pointer; a colour of its own stays
-  const bool lights = flat && on && signLit, quiet = flat && !on && chroma(ink) < 40;
+  const bool lights = flat && on && signLit && !captioned, quiet = flat && (!on || captioned) && chroma(ink) < 40;
   const SkColor quietInk = hovered() || ground == Own ? x.th.ink : x.th.lab;
   SkColor ic = calmC(lights ? x.th.accent : on && (onInk || solid) ? onCol : quiet ? quietInk : pageC(ink));
   if (!enabled()) ic = withAlpha(ic, 0.4f);
   if (stacked && art) {
     if (extra) extra(c, x, b);
     const float cx = b.centerX();
-    if (!words && !named) {
+    if (!worded()) {
       if (!drawWorn(c, worn, SkRect::MakeXYWH(cx - 14, b.centerY() - 9, 28, 18), ic)) picture(c, x, SkRect::MakeXYWH(cx - signTall / 2, b.centerY() - signTall / 2, signTall, signTall), ic);
       return;
     }
-    if (!drawWorn(c, worn, SkRect::MakeXYWH(cx - 12, b.centerY() - 13, 24, 15), ic)) picture(c, x, SkRect::MakeXYWH(std::round(cx - 7), b.centerY() - 12, 14, 14), ic);
+    const float base = wordLine(b), room = base - kWordCap - 2 - (b.centerY() - 13);  // the picture's height over the word
+    if (!drawWorn(c, worn, SkRect::MakeXYWH(cx - 13, b.centerY() - 13, 26, room), ic)) picture(c, x, SkRect::MakeXYWH(std::round(cx - room / 2), b.centerY() - 13, room, room), ic);
     if (const std::string& name = fLabel->text(); !name.empty()) {
-      const SkFont tf = x.text.inter(600, 7.5f);
-      SkColor tc = on && (onInk || solid) ? onCol : flat ? x.th.lab : calmC(pageC(tinyInk));
+      const SkFont tf = x.text.inter(600, kWordSize);
+      SkColor tc = captioned ? wordInk(x) : on && (onInk || solid) ? onCol : flat ? x.th.lab : calmC(pageC(tinyInk));
       if (!enabled()) tc = withAlpha(tc, 0.4f);
-      utf8::draw(c, name, std::round(cx - utf8::width(tf, name) / 2), b.centerY() + 10.4f, tf, fillP(tc));
+      utf8::draw(c, name, wordLeft ? 3 : std::round(cx - utf8::width(tf, name) / 2), base, tf, fillP(tc));
     }
     return;
   }
@@ -686,6 +869,7 @@ int LocatorLcd::look = LocatorLcd::Dot;
 // A quiet read-out (Ilja, 23 Dec): the box stays the dark screen of the other read-outs. The part of the song shows as its
 // name in grey with one small mark in its colour; nothing else takes the colour.
 void LocatorLcd::paint(SkCanvas* c, const Ctx& x) {
+  if (fBoth) return paintBoth(c, x);
   if (x.th.flat) { paintFlat(c, x); return; }
   SkRect b = bounds();
   drawLcd(c, b);
@@ -741,15 +925,11 @@ void LocatorLcd::paintFlat(SkCanvas* c, const Ctx& x) {
   const song::Section* sec = part();
   const bool live = loopSpan(fS, 0, 1).on;
   if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b, ctlCorner(4), ctlCorner(4)), fillP(shaded(th.strip)));
+  c->translate(0, 2);
   const float left = 4, right = b.right() - 3;
   float nx = left;
-  if (sec) {
-    SkPaint p = fillP(sec->color);
-    p.setAntiAlias(true);
-    if (look == Line) { c->drawRect(SkRect::MakeXYWH(nx, 4, 2, 8), p); nx += 6; }
-    else if (look == Flag) { drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(nx - 1, 3, 10, 10), sec->color); nx += 12; }
-    else { c->drawCircle(nx + 2.5f, 8, 2.5f, p); nx += 9; }
-  }
+  // the sign of a start or an end stands beside the part's name, so two ends in the same part are never alike
+  if (sec) { drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(nx - 1, 3, 10, 10), sec->color); nx += 12; }
   std::string n = sec ? sec->name : fEnd ? "Loop end" : "Loop start";
   const SkFont nf = x.text.inter(400, 10);
   if (const float room = right - nx; utf8::width(nf, n) > room) {
@@ -771,6 +951,7 @@ bool LocatorLcd::pointer(const PointerEvent& e, SkPoint p) {
     if (e.kind == PointerEvent::Up && onMenu && bounds().contains(p.x(), p.y())) onMenu({winRect().left() + p.x(), winRect().top() + p.y()});
     return true;
   }
+  if (fBoth) return pointerBoth(e, p);
   if (e.kind == PointerEvent::Down) {
     fY0 = p.y();
     const LoopSpan L = loopSpan(fS, 0, 1);
@@ -839,12 +1020,13 @@ void TempoLcd::paint(SkCanvas* c, const Ctx& x) {
   const SkFont f = x.text.inter(flat ? 600 : 700, size), d = x.text.inter(flat ? 500 : 600, size * 0.77f);
   const SkFont u = x.text.inter(flat ? 400 : 600, flat ? 7.5f - open : 6.5f);
   const float cell = utf8::digitCell(f), room = cell * 3, dw = utf8::digitsWidth(d, dec), uw = utf8::width(u, "BPM");
-  const float x0 = b.centerX() - (room + dw + 2.5f + uw) / 2, base = b.centerY() + 4.6f - 4 * open;
+  const float x0 = b.centerX() - (room + dw + 2.5f + uw) / 2, base = b.centerY() + 4.6f - (fLights ? 3 + open : 4 * open);
   fPointX = x0 + room;
   utf8::drawDigits(c, whole, fPointX - cell * whole.size(), base, f, fillP(ink));
   const bool fine = fHeld ? fHeld == Decimals : hovered() && fOver == Decimals;  // clearer while the pointer is on them or turns them
   utf8::drawDigits(c, dec, fPointX, base, d, fillP(withAlpha(ink, fine ? 0.95f : 0.6f)));
   utf8::draw(c, "BPM", fPointX + dw + 2.5f, base, u, fillP(flat ? quiet : withAlpha(quiet, 0.8f)));
+  if (fLights && open < 0.99f) paintLights(c, x, 1 - open);
   if (open <= 0.01f) return;
   // the ruler under the number (Ilja's pick T3, 22 Dec 2026): one tick a BPM, a taller one every five; it scrolls as
   // the tempo changes and the mark in the middle is the tempo. It reaches from the − to the + and fades only in its last
@@ -993,7 +1175,13 @@ void ArrClock::set(double beat, const song::Song* S) {
     cells = std::max(1, (int)std::lround(p.len * 4));
     per = std::max(1, 16 / p.sig->d);
   }
-  if (fBars != a || fTime != t || six != fSix || cells != fCells || per != fPer) { fBars = a; fTime = t; fSix = six; fCells = cells; fPer = per; invalidate(); }
+  // a version that leaves the ticks away is drawn anew only when something it shows is new
+  const bool plain = fBar == Bar::All && fTimeAs == Time::Played, said = reckon(beat, S);
+  const bool bars = fBar == Bar::All && fBars != a, time = fTimeAs == Time::Played && fTime != t;
+  const bool first = fBars.empty() || cells != fCells || per != fPer;
+  fBars = a; fTime = t; fSix = six; fCells = cells; fPer = per;
+  if (first || bars || time || (said && !plain)) invalidate();
+  if (onBeat) onBeat(fSaid.beat, fSaid.beats);
   const double tg = beat * 10;
   const float span = stripSpan();  // one bar on the strips
   if (!flat) {  // other time signatures: straight to the place in the bar
@@ -1025,10 +1213,20 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   const float turn = standing() ? 0 : (float)std::fmod(fBeat / 16, 1.0);  // once round in four bars
   drawLcd(c, bounds());
   const SkFont lab = x.text.inter(flat ? 600 : 700, 7.5f), num = x.text.inter(600, 13), tf = x.text.inter(600, 9.5f);
-  utf8::draw(c, "BAR", 7, 10.3f, lab, fillP(amber));
-  if (!drawWorn(c, worn, SkRect::MakeXYWH(6, 12.5f, 20, 11), ink)) drawTimeSign(c, x, {{12.5f, 18.3f}, {14.1f, 18.3f}, 2.9f, 7.5f}, fOrbit.at(fNow), turn, amber, ink);
-  utf8::drawDigits(c, fBars, kW - 8 - utf8::digitsWidth(num, fBars), 11.5f, num, fillP(ink));
-  utf8::drawDigits(c, fTime, kW - 8 - utf8::digitsWidth(tf, fTime), 21.3f, tf, fillP(flat ? x.th.lab : pageC(0xffa9bdd6)));
+  utf8::draw(c, "BAR", 7, 12.3f, lab, fillP(amber));
+  if (fTimeAs != Time::Played && fTimeAs != Time::Both && fTimeAs != Time::Song) {}  // it has a sign of its own
+  else if (!drawWorn(c, worn, SkRect::MakeXYWH(6, 14.5f, 20, 11), ink)) drawTimeSign(c, x, {{12.5f, 20.8f}, {14.1f, 20.8f}, 2.9f, 7.5f}, fOrbit.at(fNow), turn, amber, ink);
+  if (fBar == Bar::All) utf8::drawDigits(c, fBars, kW - 8 - utf8::digitsWidth(num, fBars), kBarY, num, fillP(ink));
+  else paintBar(c, x);
+  if (fTimeAs != Time::Played) paintTime(c, x);
+  else utf8::drawDigits(c, fTime, kW - 8 - utf8::digitsWidth(tf, fTime), kTimeY, tf, fillP(flat ? x.th.lab : pageC(0xffa9bdd6)));
+  // one dot a beat of the bar, the one that sounds lit while the song plays (Ilja's pick, 30 Dec 2026). Under BAR, between the
+  // sign and the time; not where the line is full of words or the bar counter has lights of its own
+  if (dotted()) {
+    const int inBar = std::clamp(fCells / std::max(1, fPer), 1, 8), sounds = standing() ? -1 : fSix / std::max(1, fPer);
+    const float apart = std::min(7.5f, kDotsW / inBar);
+    for (int i = 0; i < inBar; ++i) c->drawCircle(32 + i * apart, 20.5f, i == sounds ? 2.6f : 2.1f, fillP(i == sounds ? ink : flat ? x.th.dis : pageC(0xff4a4c50)));
+  }
   // the scrolling tick strip at the foot (a long tick = a bar, a short one = a beat)
   const SkRect r = strip();
   SkAutoCanvasRestore ar(c, true);
@@ -1043,19 +1241,49 @@ void ArrClock::paint(SkCanvas* c, const Ctx& x) {
   }
 }
 
-// no box: the word and the number float on the bar, over a thin line as long as the load (Ilja's pick, 28 Dec 2026)
+// How busy it was in the last half minute, as a small wave, with the word and the number under it (Ilja's pick, 30 Dec 2026)
 void CpuMeter::paint(SkCanvas* c, const Ctx& x) {
+  if (x.th.screen) {  // a small dark screen in a light theme too
+    const ScreenColours dark;
+    return paint(c, Ctx{*x.th.screen, x.text, x.now});
+  }
   const SkRect b = bounds();
   const bool hot = hovered(), flat = x.th.flat;
   const SkColor quiet = flat ? (hot ? x.th.lab : x.th.mut) : pageC(hot ? 0xffc9ccd4 : 0xff8a8f9c);
-  const SkColor col = fV < 0 ? quiet : fV >= 85 ? (flat ? x.th.over : pageC(0xffff6b6b)) : fV >= 60 ? (flat ? x.th.warn : pageC(0xfff5c84c)) : flat ? (hot ? x.th.ink : x.th.lab) : pageC(hot ? 0xffffffff : 0xffdcdee6);
+  const bool over = fV >= 85, warn = !over && fV >= 60;
+  const SkColor alarm = over ? (flat ? x.th.over : pageC(0xffff6b6b)) : (flat ? x.th.warn : pageC(0xfff5c84c));
+  const SkColor col = fV < 0 ? quiet : over || warn ? alarm : flat ? (hot ? x.th.ink : x.th.lab) : pageC(hot ? 0xffffffff : 0xffdcdee6);
+  const SkRect box = SkRect::MakeLTRB(2, 0, b.right() - 2, kBarTall);
+  const float r = ctlCorner(4), base = wordLine(b), foot = base - kWordCap - 2, high = foot - 3;
+  if (flat) c->drawRRect(SkRRect::MakeRectXY(box, r, r), fillP(shaded(x.th.well)));
+  else drawLcd(c, box);
+  if (fCount < 2) c->drawRect(SkRect::MakeLTRB(box.left() + 3, foot - 1, box.right() - 3, foot), fillP(flat ? x.th.mut : quiet));  // nothing measured yet: a line at rest
+  else {
+    const float x1 = box.right() - 3;
+    auto y = [&](int ago) { return foot - std::max(0.75f, high * (float)std::clamp(past(ago), 0, 100) / 100); };
+    SkPathBuilder p;
+    p.moveTo(x1, foot);
+    for (int i = 0; i < fCount; ++i) p.lineTo(x1 - 2.f * (float)i, y(i));
+    p.lineTo(x1 - 2.f * (float)(fCount - 1), foot);
+    p.close();
+    SkPaint q = fillP(over || warn ? alarm : flat ? x.th.mut : quiet);
+    q.setAntiAlias(true);
+    c->drawPath(p.detach(), q);
+  }
   const std::string v = fV < 0 ? "\u2013" : std::to_string(fV) + "%";  // – = no sound engine to measure
-  const SkFont lab = x.text.inter(flat ? 400 : 500, 11), num = x.text.inter(flat ? 400 : 600, 11);
-  const float l = 3, w = b.width() - 6, y = 17;
-  utf8::draw(c, "CPU", l, y, lab, fillP(quiet));
-  utf8::draw(c, v, l + w - utf8::width(num, v), y, num, fillP(col));
-  c->drawRect(SkRect::MakeXYWH(l, 21, w, 1.5f), fillP(flat ? shaded(x.th.line) : pageC(SkColorSetARGB(40, 255, 255, 255))));
-  if (fV > 0) c->drawRect(SkRect::MakeXYWH(l, 21, w * std::min(fV, 100) / 100, 1.5f), fillP(col));
+  const SkFont f = x.text.inter(600, kWordSize);  // capitals exactly 6 pixels high, like every word on the bar
+  const float gap = 3, room = utf8::digitsWidth(f, "00%"), at = std::round(box.centerX() - (utf8::width(f, "CPU") + gap + room) / 2);  // it stands still while the digits change
+  utf8::draw(c, "CPU", at, base, f, fillP(flat ? x.th.lab : quiet));
+  utf8::drawDigits(c, v, at + utf8::width(f, "CPU") + gap, base, f, fillP(col));
+}
+
+// one more reading at the right end of the wave; without a sound engine it stands still
+void CpuMeter::keep() {
+  if (fV < 0) return;
+  fPast[(size_t)fNext] = fV;
+  fNext = (fNext + 1) % kPast;
+  fCount = std::min(fCount + 1, kPast);
+  invalidate();
 }
 
 void MidiLights::light(bool out) {
@@ -1078,16 +1306,25 @@ void MidiLights::wake(double now) {
   if (due > 0) wakeAt(due);
 }
 
+// Two small arrows, down = notes coming in, up = notes going out, with the word under them (Ilja's pick, 30 Dec 2026)
 void MidiLights::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds();
   const bool flat = x.th.flat, hot = hovered();
   const SkColor quiet = flat ? (hot ? x.th.lab : x.th.mut) : pageC(hot ? 0xffc9ccd4 : 0xff8a8f9c);
-  const SkFont f = x.text.inter(flat ? 400 : 500, 10);
+  const float mid = std::round(b.centerX()), y = 10.5f;
   for (int i = 0; i < 2; ++i) {
-    const float y = b.centerY() + (i ? 6.5f : -6.5f);
-    utf8::draw(c, i ? "Out" : "In", 6, y + 3.5f, f, fillP(fOn[i] ? (flat ? x.th.ink : pageC(0xffffffff)) : quiet));
-    c->drawCircle(b.right() - 8, y, 2.6f, fillP(fOn[i] ? pageC(0xff3ecf8e) : withAlpha(quiet, 0.35f)));
+    const float cx = mid + (i ? 7.f : -7.f), d = i ? 1.f : -1.f;
+    SkPathBuilder p;
+    p.moveTo(cx - 4, y + d * 3);
+    p.lineTo(cx + 4, y + d * 3);
+    p.lineTo(cx, y - d * 3.5f);
+    p.close();
+    SkPaint q = fillP(fOn[i] ? pageC(0xff3ecf8e) : withAlpha(quiet, 0.45f));
+    q.setAntiAlias(true);
+    c->drawPath(p.detach(), q);
   }
+  const SkFont f = x.text.inter(600, kWordSize);
+  utf8::draw(c, "MIDI", std::round(mid - utf8::width(f, "MIDI") / 2), wordLine(b), f, fillP(quiet));
 }
 
 void LinkSign::show(int others, bool waits) {
@@ -1117,6 +1354,7 @@ void CpuMeter::sample(bool playing) {
   if (!read || !window() || (fAt >= 0 && window()->now() - fAt < 0.95)) return;
   fAt = window()->now();
   set(read());
+  keep();
   const bool more = falls && falls();
   fLeft = playing ? (more ? 15 : 3) : std::max(0, fLeft - 1);  // after Stop: a few more readings, then the window rests again
   if (!more) fLeft = std::min(fLeft, 3);
@@ -1170,6 +1408,11 @@ void ArrangeScreen::shrinkBar(bool on) {
   b->animate();
 }
 
+void ArrangeScreen::showSaved(bool dirty) {
+  fName->setText(fSong->name);
+  static_cast<TabStrip*>(fTabStrip)->unsaved(dirty);
+  if (fTopName) fTopName->setText((dirty ? "• " : "") + fSong->name);
+}
 void ArrangeScreen::setTabs(const std::vector<TabInfo>& tabs, int shown) {
   fName = static_cast<TabStrip*>(fTabStrip)->set(tabs, shown);
   if (shown >= 0 && shown < (int)tabs.size()) fTopName->setText((tabs[(size_t)shown].dirty ? "• " : "") + tabs[(size_t)shown].name);
@@ -1180,6 +1423,18 @@ void ArrangeScreen::tabSignTo(double beat, double now, bool playing) {
 }
 double ArrangeScreen::tabSignTurned() const { return static_cast<TabStrip*>(fTabStrip)->turned(); }
 SkRect ArrangeScreen::tabCloudBox(int tab) const { return static_cast<TabStrip*>(fTabStrip)->cloudBox(tab); }
+SkRect ArrangeScreen::tabMatesBox(int tab) const { return static_cast<TabStrip*>(fTabStrip)->matesBox(tab); }
+void ArrangeScreen::setHolders(std::map<std::string, std::string> byTrack) {
+  if (byTrack == fHolders) return;
+  fHolders = std::move(byTrack);
+  if (fHeaders) fHeaders->invalidate();
+}
+void ArrangeScreen::setKeyMarks(const std::map<std::string, std::string>& byTrack) {
+  if (byTrack == fKeyMarks) return;
+  fKeyMarks = byTrack;
+  if (fHeaders) fHeaders->invalidate();
+  syncLiveTracks();
+}
 SkRect ArrangeScreen::tabSignBox() const { return static_cast<TabStrip*>(fTabStrip)->signBox(); }
 
 std::string ArrangeScreen::tabText() const { return fName ? fName->text() : ""; }
@@ -1211,16 +1466,6 @@ void ArrangeScreen::buildTopBar() {
     marginTop(g, 3);
     return g;
   };
-  // the app's own button in the corner (Ilja's pick, 28 Dec 2026): a click opens Settings, a right-click the quick actions
-  auto* logo = fMark = bar->add<SettingsMark>([this] { if (runCmd) runCmd("view.settings"); });
-  logo->style = WebButton::Plain;
-  logo->width(SettingsMark::kWidth);
-  logo->height(SettingsMark::kTall);
-  marginTop(logo, 1);
-  logo->tip = "Settings. Right-click: quick actions and Low latency mode. A blue dot: Low latency mode is on";
-  logo->onRightClick = [this, logo] { logoMenu(logo); };
-  logo->lowLatency = [this] { return latency == 0 ? 0 : latencyActive() ? 2 : 1; };
-  barControl("transport.logo", "Fortuan menu button", logo, SettingsMark::kWidth, true, logo);
   auto* tabs = bar->add<TabStrip>(this);
   fTabStrip = tabs;
   fName = tabs->set({{"No song open", false}}, 0);
@@ -1341,6 +1586,18 @@ void ArrangeScreen::buildTopBar() {
   bell->grow();
   bell->tip = "Recent notifications. Right-click: which ones show as cards";
   bell->onRightClick = [this, bell] { bellMenu(bell); };
+  // the app's own button, last in the row: in the top right corner (Ilja, 30 Dec 2026: signs are read towards it, and it no
+  // longer stands beside the song tab's cassette). A click opens Settings, a right-click the quick actions
+  auto* logo = fMark = bar->add<SettingsMark>([this] { if (runCmd) runCmd("view.settings"); });
+  logo->style = WebButton::Plain;
+  logo->menuMark = false;  // no corner mark on the logo: it shows its own arrow beside the pill, under the pointer
+  logo->width(SettingsMark::kWidth);
+  logo->height(SettingsMark::kTall);
+  marginTop(logo, 1);
+  logo->tip = "Settings. Right-click: quick actions and Low latency mode. A blue dot: Low latency mode is on";
+  logo->onRightClick = [this, logo] { logoMenu(logo); };
+  logo->lowLatency = [this] { return latency == 0 ? 0 : latencyActive() ? 2 : 1; };
+  barControl("transport.logo", "Fortuan menu button", logo, SettingsMark::kWidth, true, logo);
   for (WebButton* b : std::initializer_list<WebButton*>{leaf, un, re, tm, hp, fb, bell}) b->ground = WebButton::Ghost;
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
@@ -1532,7 +1789,7 @@ void ArrangeScreen::buildFloats() {
   for (auto& k : fBarControls) if (k.id == "top.drag" || k.id == "top.archive") k.rename = false;  // their text is a state
 }
 
-// The transport bar (Ilja's pick of 28 Dec 2026): one bar of smoked glass with no outline, in one system. Every part is 28 high;
+// The transport bar (Ilja's pick of 28 Dec 2026): one bar of smoked glass with no outline, in one system. Every part is 32 high;
 // buttons stand on the control grey, read-outs on the dark screen, other text on the bar itself; a thin line stands between two groups.
 // Left: the windows (Browser, Mixer with its loudness), then Keys and Capture. Centre: the transport, automation, tempo with the
 // metronome in it and the position, the loop's ends. Right: the assistant and CPU, then Live at the end. The three parts have free
@@ -1567,21 +1824,17 @@ void ArrangeScreen::buildBottom() {
   auto group = [&](float w) {
     auto* g = bar->add<WebGroup>(false);
     g->width(w);
-    g->height(28);
+    g->height(kBarTall);
     return g;
   };
   // The Browser (devices/dock.h: instruments, effects, presets, samples, favourites and tags): its books float on the bar, right
   // under the arrow that folds the devices
   WebGroup* gb = group(42);
-  gb->bare = true;
-  gb->card = 0;
-  gb->ground = WebButton::Ghost;
   auto* smp = fShelfB = gb->add<ShelfButton>("Browser", [this] { if (onSamples) onSamples(); });
   smp->onFn = smp->isOpen = [this] { return cmdOn && cmdOn("view.browser"); };
   smp->heard = [this] { return fEngine && fEngine->previewing(); };
   smp->first = smp->stacked = smp->signLit = true;
-  smp->ground = WebButton::Ghost;
-  smp->signTall = 22;
+  smp->captioned = true;
   smp->ink = 0xffcfd3db;
   smp->onInk = 0xff8fb8ff;
   smp->grow();
@@ -1589,7 +1842,7 @@ void ArrangeScreen::buildBottom() {
   // the assistant: a speech bubble with the axolotl in it
   auto* ai = fAsk = bar->add<AskButton>([this] { if (runCmd) runCmd("help.assistant"); });
   ai->style = WebButton::Plain;
-  ai->height(28);
+  ai->height(kBarTall);
   ai->tip = "Ask Axolotl, the assistant. A second press closes it";
   ai->onFn = [this] { return cmdOn && cmdOn("help.assistant"); };
   bar->gapL = bar->add<View>();
@@ -1603,6 +1856,7 @@ void ArrangeScreen::buildBottom() {
   cap->first = true;
   cap->grow();
   cap->tinted = true;
+  cap->captioned = true;
   cap->menuMark = false;  // the tape runs to its edge
   cap->onFn = [this] { return cmdOn && cmdOn("capture.window"); };
   cap->tip = "Capture: the notes you just played, ready to become a clip. Right-click: what you played before, and the button's picture and place";
@@ -1615,7 +1869,7 @@ void ArrangeScreen::buildBottom() {
     openBarMenu(cap, std::move(m));
   };
   // the computer's keys play notes, and the arrow beside it for the window with the keys
-  WebGroup* gk = group(51);
+  WebGroup* gk = group(KeysPart::kMain + KeysPart::kArrow + 2);
   gk->bare = true;  // the part draws its face
   gk->card = 0;
   auto* kb = fKeysPart = gk->add<KeysPart>();
@@ -1632,9 +1886,8 @@ void ArrangeScreen::buildBottom() {
   fKeysLit = kb->play;
   runs(kb->play, "keyboard.play", "Keys play notes: on / off");
   runs(kb->win, "view.keyboard", "Keyboard piano window");
-  kb->play->setText("Keys");
-  kb->play->stacked = true;
-  kb->play->signTall = 22;
+  kb->play->setText("Qwerty");
+  kb->play->stacked = kb->play->captioned = kb->play->wordLeft = true;
   fLocL = bar->add<LocatorLcd>(this, false);
   fLocR = bar->add<LocatorLcd>(this, true);
   fLocL->tip = "Loop start, and its song part. Drag up or down: whole bars. Right-click: loop a part of the song";
@@ -1646,7 +1899,7 @@ void ArrangeScreen::buildBottom() {
     b->showText = false;  // the screen still writes "▶ Play" / "❚❚ Stop" into the play button's label
     b->outset = 1;        // the flat face is a point bigger than its place in the group (flatCell)
     b->width(w);
-    b->height(26);
+    b->height(kBarTall - 2);
     b->ink = ink;
     return b;
   };
@@ -1656,10 +1909,12 @@ void ArrangeScreen::buildBottom() {
   home->first = true;
   home->tip = "Go to start";
   home->cmd = "transport.home";
-  auto* loop = fLoopSign = gt->add<LoopButton>([this] { toggleLoop(); });
+  auto* loop = fLoopSign = gt->add<LoopButton>([this] { loopKey(); });
   tset(loop, 34, 0xffc9ccd4);
   fLoopBtn = loop;
-  loop->tip = "Cycle: loop loop range";
+  loop->tip = "Loop the best bars at the playhead. Right-click: length, start, next best loop";
+  loop->onRightClick = [this, loop] { loopMenu(loop); };
+  loop->onHover = [this](bool in) { smartHint(in && smartLoopOn() && fSong && !fSong->loopOn ? smartBars() : -1); };
   loop->cmd = "transport.loop";
   // stopped: a green triangle. Playing: the square, dark on a green face. Stopped, pressed twice quickly: back to the start
   auto* playB = gt->add<PlayStop>(nullptr);
@@ -1686,7 +1941,7 @@ void ArrangeScreen::buildBottom() {
   auto* tbox = bar->add<TempoBox>();
   auto* click = tbox->add<MetroButton>([this] { if (runCmd) runCmd("transport.metronome"); frameStateChanged(); });
   fMetro = click;
-  click->height(28);
+  click->height(kBarTall);
   click->onFn = [this] { return cmdOn && cmdOn("transport.metronome"); };
   click->tip = "Metronome. Its arm swings in time while the song plays. Right-click: volume, sound, count-in, tap tempo and the advanced settings";
   click->cmd = "transport.metronome";
@@ -1721,18 +1976,22 @@ void ArrangeScreen::buildBottom() {
       if (!k.empty()) { MenuItem l; l.label = "-"; m.push_back(l); for (auto& i : k) m.push_back(std::move(i)); }
     }
     addControlItems(m, "transport.tempo");
+    versionsFirst(m, {{"arrange.tempoShows", "Tempo shows"}});
     openBarMenu(fTempo, std::move(m));  // beside the bar, never over the number: tapping shows there
   };
   fClock = bar->add<ArrClock>();
   fClock->tip = "Position and time (T+). Right-click: how the time is shown";
   fClock->onMenu = [this](SkPoint at) {
     std::vector<MenuItem> m;
-    MenuItem h;
-    h.label = "Time clock shows";
-    h.disabled = true;
-    m.push_back(h);
+    const bool full = fClock->timeShows() == ArrClock::Time::Played;  // the other versions write minutes and seconds
+    if (full) {
+      MenuItem h;
+      h.label = "Time clock shows";
+      h.head = true;
+      m.push_back(h);
+    }
     static const char* const kinds[][2] = {{"hms", "Hours, minutes, seconds.milliseconds"}, {"ms", "Minutes and seconds.milliseconds"}, {"tc", "Timecode, 30 frames a second"}};
-    for (auto& k : kinds) {
+    if (full) for (auto& k : kinds) {
       MenuItem i;
       i.label = k[1];
       i.check = true;
@@ -1741,9 +2000,11 @@ void ArrangeScreen::buildBottom() {
       m.push_back(std::move(i));
     }
     addControlItems(m, "transport.clock");
+    versionsFirst(m, {{"arrange.barShows", "Bar counter shows"}, {"arrange.timeShows", "Time shows"}});
     openMenu(*window(), std::move(m), at);
   };
   fClock->onBar = [this] { askBar(); };
+  fClock->onBeat = [this](int beat, int of) { static_cast<TempoLcd*>(fTempo)->beatAt(beat, of); };
   bar->gapR = bar->add<View>();
   bar->gapR->grow();
   bar->gapR->minWidth(BottomBar::kTight);
@@ -1790,12 +2051,11 @@ void ArrangeScreen::buildBottom() {
   mx->grow();
   mx->textInk = 0xffdcdee6;
   mx->onInk = 0xff8fb8ff;
+  mx->captioned = true;
   mx->cmd = "view.mixer";
   mx->tip = "Show / hide the Mixer. Right-click: the master volume. Scroll: turn it up or down";
   // the master's loudness: a button of its own
   WebGroup* gl = group(48);
-  gl->bare = true;
-  gl->ground = WebButton::Well;
   bar->linkA = gx;
   bar->linkB = gl;
   auto* lb = gl->add<LoudButton>(loud, [this] { toggleLoudness(); });
@@ -1803,10 +2063,11 @@ void ArrangeScreen::buildBottom() {
   lb->onRightClick = [this, lb] {
     std::vector<MenuItem> m = loud.targetMenu();
     addControlItems(m, "transport.loudness");
+    versionsFirst(m, {{"arrange.loudShows", "LUFS shows"}});
     openBarMenu(lb, std::move(m));
   };
   lb->first = true;
-  lb->ground = WebButton::Well;
+  lb->captioned = true;
   lb->grow();
   fCpu = bar->add<CpuMeter>();
   fCpu->tip = "CPU: how busy 421Thalamus is. Near 100 % sound breaks up. Click: CPU and frame box. Right-click: the heaviest tracks and related settings";
@@ -1837,7 +2098,7 @@ void ArrangeScreen::buildBottom() {
   auto dress = [](WebButton* b, float w) {
     b->stacked = true;
     b->width(w);
-    b->height(26);
+    b->height(kBarTall - 2);
     b->ink = 0xffaeb3bf;
     b->onInk = 0xff8fb8ff;
     b->signLit = true;
@@ -1864,7 +2125,7 @@ void ArrangeScreen::buildBottom() {
   WebGroup* gv = nullptr;
   if (partsLive) {
     gv = group(52);
-    auto* lv = gv->add<LiveButton>([this] { if (runCmd) runCmd("live.on"); });
+    auto* lv = gv->add<LiveButton>([this] { if (runCmd) runCmd("live.ready"); });  // first the ready check (core/ready_check.h)
     fLiveBtn = lv;
     lv->first = true;
     lv->grow();
@@ -1904,7 +2165,7 @@ void ArrangeScreen::buildBottom() {
   auto* mh = fMapHandle = newDock(nullptr).tab;
   mh->cmd = "view.map";
   // ---- a narrow window: these take their small form or go to the second row, one after the other, until the bar fits
-  const size_t mixFold = 3;
+  const size_t mixFold = 4;  // its place in the list below
   auto fit = [bar, mx, gx, mixFold] {
     gx->width(mx->room() + 2);
     if (mixFold < bar->folds.size()) bar->folds[mixFold].saves = mx->room(false) - mx->room(true);  // each look has its own width
@@ -1932,6 +2193,8 @@ void ArrangeScreen::buildBottom() {
   away({fLinkSign});
   bar->folds.push_back({0, [mx, fit](bool on) { mx->small = on; fit(); }});
   fit();
+  fLoopFold = bar->folds.size();
+  bar->folds.push_back({0, [this](bool on) { fLocL->setNarrow(on); }});
   away({fLocL, fLocR});
   away({fCpu});
   away({gl});
@@ -2140,6 +2403,7 @@ void ArrangeScreen::partsMenu(LocatorLcd* l, SkPoint at) {
   row.run = [this] { if (runCmd) runCmd("view.sections"); };
   m.push_back(std::move(row));
   addControlItems(m, controlAt(l));
+  versionsFirst(m, {{"arrange.loopShows", "Loop shows"}});
   openMenu(*window(), std::move(m), at);
 }
 

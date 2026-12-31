@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+#include "core/lang.h"
 #include "frame/frame.h"
 #include "crash/crash.h"
 #include "frame/settings_keys.h"
@@ -11,6 +15,7 @@
 #include "core/ui/theme_maker.h"
 #include "frame/splash.h"
 #include "frame/settings_theme.h"
+#include "frame/scale_lab.h"
 #include "frame/settings_tools.h"
 #include "frame/update_install.h"
 #include "yoga/Yoga.h"
@@ -50,6 +55,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
     : prefs(host.settingsDir()),
       guard(host.settingsDir()),
       notices(win, prefs),
+      screens(host, win, prefs, notices),
       updater(i.product.empty() ? i.version : i.product, i.platform, host.settingsDir(), {}),
       timeMachine(host.settingsDir() + "/timemachine", 50),
       info(std::move(i)),
@@ -58,11 +64,13 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
       fBench(win, perf) {
   defineSettings(prefs);
   setArtVersion(info.product.empty() ? info.version : info.product, info.release);  // task SPN
+  Screens::define(prefs);
   prefs.define("updates.later", Json(""));   // the version the user said Later to, and when
   prefs.define("updates.laterAt", Json(0));
   prefs.define("updates.olderStayed", Json(""));  // the older copies of the app that could not go to the Trash
   prefs.define("updates.refused", Json(""));  // a version that could not be put in place: Automatic updates leaves it to a click
   prefs.define("updates.checked", Json(0));  // when the update page last answered
+  prefs.define("live.splitStyles", Json(false));  // layers go to a track for each play style (files/play_style.h)
   prefs.define("live.recordTo", Json("auto"));  // what Record does while Live is on: auto, song or part (files/live_rec.h)
   prefs.define("updates.skip", Json(""));    // the version the user went back from: not offered by itself any more
   prefs.define("look.ownThemes", Json::array());  // the saved themes of Settings > Look > Theme
@@ -106,12 +114,14 @@ void AppFrame::begin() {
   std::error_code ec;
   if (std::filesystem::remove(safeNextFile(), ec)) fSafe = true;  // the last run asked for it
   prefs.load();
+  if (lang::set(prefs.text("look.language"))) fWin.wordsChanged();
   carryOldLook(prefs);
   offerThemes();
   bool found = false;
   session = loadSession(host().settingsDir(), &found);
   fNewcomer = !found && !prefs.changedCount();
   perf.setDisplayHz(fHost.displayHz());
+  screens.begin();
   if (fSafe) fWin.setTheme(Theme::kDefault);
   else applyLook();
   prefs.observe([this](const std::string& id) {
@@ -128,8 +138,9 @@ void AppFrame::begin() {
     }
     if (id == "look.follow" || id == "look.dayTheme" || id == "look.nightTheme") followDay(true);
     if (id == "look.ownThemes") offerThemes();
-    if (id == "look.stageLive" || id == "live.black") fLiveOwn = false;
-    if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "live.black" || id == "look.safe" || id == "look.accentTrack") applyLook();
+    if (id == "look.stageLive" || id == "live.black" || id == "live.light") fLiveOwn = false;
+    if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "live.black" || id == "live.light" || id == "live.ground" || id == "live.clips" || id == "look.safe" || id == "look.accentTrack") applyLook();
+    if (id == "look.language" && lang::set(prefs.text("look.language"))) fWin.wordsChanged();
     if (fClock) static_cast<ClockView*>(fClock)->saveSoon();
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
@@ -186,16 +197,29 @@ void AppFrame::followDay(bool now) {
   fSwitching = false;
 }
 
+// The look of Live (Ilja, 30 Dec 2026): dark or light, how dark the ground is, and stronger clip colours (CL1: the theme's
+// vivid clips and full track colours)
+std::string AppFrame::stageTheme() const {
+  const bool clips = prefs.flag("live.clips");
+  if (prefs.text("live.light") == "light") return clips ? "FT-100.80.0.100.262.4" : "light";
+  if (prefs.text("live.light") == "amber") return clips ? "FT-17.40.75.60.60" : "FT-17.32.75.45.60";  // warm, not red: all still reads
+  const std::string g = prefs.text("live.ground");
+  const int b = g == "black" ? 0 : g == "near" ? 17 : 25;
+  if (!clips && b == 0) return "stage";
+  return "FT-" + std::to_string(b) + ".32.0." + (clips ? "100.262.4" : "52.262");
+}
+
 void AppFrame::applyLook() {
   followDay(false);
   std::string id = prefs.text("look.theme");
-  if (!fLiveOwn && ((fLive && prefs.flag("look.stageLive")) || (fParts && prefs.flag("live.black")))) id = "stage";
+  if (!fLiveOwn && fLive && prefs.flag("look.stageLive")) id = "stage";
+  if (!fLiveOwn && fParts && prefs.flag("live.black")) id = stageTheme();
   const ThemeFlags f{prefs.flag("look.safe"), prefs.flag("look.accentTrack") ? fHue : -1};
   if (id != fWin.theme().id || !(f == themeFlags)) {
     themeFlags = f;
     fWin.setTheme(id);
   }
-  float z = (float)prefs.number("look.zoom");
+  float z = (float)screens.step(prefs.number("look.zoom"));
   if (z >= Window::kZoomMin && z <= Window::kZoomMax) fWin.setZoom(z);
 }
 
@@ -267,6 +291,7 @@ void AppFrame::openFromSystem(const std::string& path) {
 }
 
 void AppFrame::showStartup() {
+  if (prefs.recovered) notices.post("Settings file was damaged. Your last good settings are back", 3, Notices::Loud), prefs.recovered = false;
   if (fCrashed || crash::last()) {  // a crash while closing: the guard had finished already
     std::string body = "Fortuan did not close properly last time.";
     if (fSafe) body += " It has happened " + std::to_string(guard.consecutiveCrashes()) + " times in a row, so it started in safe mode: the default look and no plug-ins.";
@@ -279,6 +304,10 @@ void AppFrame::showStartup() {
     if (!askCrash || !askCrash(body, go)) openDialog(fWin, "Start in safe mode?", body, {"Safe mode", "Start normally"}, go);
     fCrashed = false;  // asked once
     return;
+  }
+  if (!fSoundPlayed && !fSafe && prefs.flag("general.startSound") && playStartSound) {  // with the splash or without it
+    fSoundPlayed = true;
+    playStartSound();
   }
   fStarting = true;  // the system says "in front" while the splash still covers the window
   auto reopened = std::make_shared<bool>(false);
@@ -307,6 +336,7 @@ void AppFrame::showStartup() {
     else if (!*reopened && !fSafe && firstSetup && firstSetup()) {}
     else if (!*reopened && (prefs.flag("general.startScreen") || (noSong && noSong())) && !fSafe) cmds.run("file.start");
     fStarting = false;
+    if (started) started();
     showNews(true);
     checkUpdatesQuietly();
     if (sendWaiting) sendWaiting();
@@ -423,7 +453,10 @@ void AppFrame::shutdown() {
   if (relaunch) relaunch();
 }
 
-void AppFrame::frameDone(const FrameTiming& t, double dirtyShare) { perf.frame(t, dirtyShare); }
+void AppFrame::frameDone(const FrameTiming& t, double dirtyShare) {
+  perf.frame(t, dirtyShare);
+  if (fStarted && !fStarting && !fWin.topLayer()) screens.tellSoon();
+}
 
 ReportHeader AppFrame::reportHeader() {
   ReportHeader h;
@@ -539,7 +572,15 @@ void AppFrame::registerCommands() {
         if (!p.empty() && !themePicture(p[0])) notices.post("That picture could not be read. PNG, JPEG and WebP work", 2, Notices::Loud);
       });
     }, Key::Unknown, 0, "image photo colours look");
-  auto zoomBy = [this](float d) { float z = std::round((float)(d == 0 ? 1.0 : prefs.number("look.zoom") + d) * 20) / 20; prefs.set("look.zoom", Json(std::clamp(z, Window::kZoomMin, Window::kZoomMax))); };
+  auto zoomBy = [this](float d) {
+    if (!screens.info().id.empty()) {  // a known screen: steps of whole pixels, and back to the size that fits it
+      const double z = std::clamp(screens.step(prefs.number("look.zoom")) + (d > 0 ? 0.125 : -0.125), (double)Window::kZoomMin, (double)Window::kZoomMax);
+      prefs.set("look.zoom", Json(d == 0 ? screens.natural() : screens.step(z)));
+      return;
+    }
+    float z = std::round((float)(d == 0 ? 1.0 : prefs.number("look.zoom") + d) * 20) / 20;
+    prefs.set("look.zoom", Json(std::clamp(z, Window::kZoomMin, Window::kZoomMax)));
+  };
   C("view.zoomIn", "Bigger interface", "View", [zoomBy] { zoomBy(0.1f); }, Key::Plus, kPrimary);
   C("view.zoomOut", "Smaller interface", "View", [zoomBy] { zoomBy(-0.1f); }, Key::Minus, kPrimary);
   C("view.zoomReset", "Actual size", "View", [zoomBy] { zoomBy(0); }, Key::Num0, kPrimary);
@@ -550,6 +591,7 @@ void AppFrame::registerCommands() {
       openPerformance(fWin, perf, [this] { return reportHeader(); }, [this] { cmds.run("help.benchmark"); }); }, Key::Unknown, 0, "cpu gpu fps report");
   C("view.hud", "Frame-rate read-out", "View", [this] { prefs.set("performance.hud", Json(!prefs.flag("performance.hud"))); }, Key::H, kPrimary | kShift)
       .checked = [this] { return prefs.flag("performance.hud"); };
+  addScaleLab(*this, fHost, fWin);  // the ruler, sizes in whole pixels, how sharp things are drawn
   addSettingsTools(*this, fHost, fWin);  // the Workshop: every setting by id, what is changed, backups, resets
   C("view.fullScreen", "Full screen", "View", [this] { fHost.toggleFullScreen(); }, Key::F, kPrimary | kShift);
   C("help.checkUpdates", "Check for updates…", "Help", [this] {

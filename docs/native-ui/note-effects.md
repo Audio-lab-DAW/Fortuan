@@ -27,6 +27,7 @@ plug-ins, Cubase's MIDI inserts.
 ## What Fortuan has
 - Before 23 Dec: Chord, Arpeggiator, MIDI Toolkit (scale, transpose, range, velocity, humanize, harmony, strum of its harmonies, echo), Bouncy Notes, Sing.
 - Added 23 Dec: Note Repeats (with bursts and Euclid rhythms), Strum, Latch, Note Length, Quantize (with swing), Velocity, Note Filter, Note Delay, Randomize (in the song's key).
+- 30 Dec: Note Filter picks notes too: twelve keys on its picture, a scale or the song's key, and a blocked note can move to the nearest one instead of being dropped.
 - Own ideas, added 23 Dec: Mono (a bass line or a top line out of chords), Accent (a pulse of harder and softer notes by the place in the bar).
 - Left out because Fortuan has it under another name: Echo and Humanize (MIDI Toolkit), Multi-note (Chord), Dribble and Ricochet (Bouncy Notes), Key Filter and Transpose (MIDI Toolkit).
 

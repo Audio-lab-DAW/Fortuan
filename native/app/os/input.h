@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan OS, Settings > System: the trackpad, mice, the keyboard, and what the system's own switches do. Ilja's pick, 27 Dec
 // 2026; docs/native-ui/own-system-settings.md. Prefs ("sys.") are the truth. What a finger should feel at once goes into a file
 // in memory that X reads itself (input_shared.h); the rest goes to fortuan-system/settings, which keeps it in data/settings.env.
@@ -21,6 +24,8 @@ class Input {
   explicit Input(System& s);
   ~Input();
   void look();                        // UI thread, after every round of the main loop: Live began or ended, a text field got the keys
+  void scale(float pixels);           // UI thread: pixels for a point, for macOS's own speeds
+  const FnInput* told() const { return fMap; }  // the file itself: X writes there when fingers are lifted; null = there is none
   FnInput now() const;                // what X has been told (tests, the page's picture)
   std::string doubledText() const;    // "E 14, T 3", the worst first
   void forgetDoubled();

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-E): fair compare, as in the old app. Alt + click on an effect's on/off switches it off and lifts or
 // lowers its track by the level the effect was adding, so you judge its sound and not its loudness. The level is measured on
 // this track over the loop (or 8 bars around the playhead), after the effect against before it; while the song plays it is
@@ -162,7 +165,7 @@ void installFair(AppCore& app, Reg& C) {
     if (t < 0 || t >= (int)S->tracks.size() || S->tracks[t].fx.empty()) { ap->ui().notify("The selected track has no effect to compare", 2); return; }
     fairCompare(*ap, t, S->tracks[t].fx.back().id);
   });
-  C("fx.difference", "Difference: hear only what the last effect changes, or the song again", "Edit", "delta difference listen effect only wet dry change adds takes away", [ap] {
+  C("fx.difference", "Delta: hear only what the last effect changes, or the song again", "Edit", "delta difference listen effect only wet dry change adds takes away", [ap] {
     song::Song* S = songOf(*ap);
     if (!S) return needSong(*ap);
     dev::DevicesDock* D = ap->devicesDock();

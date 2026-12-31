@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): clip edit commands over ClipModel: Bounce in place
 // and Consolidate (#bncWin), Commit / Uncommit of the clip devices (c.cdu), copy / paste of a Clip FX chain.
 #pragma once
@@ -15,7 +18,7 @@ namespace fn::clipfx {
 Buf clipSound(ClipModel& m, const std::string& clipId, bool withLevel);
 Buf clipSound(ClipModel& m, const fm::Value& clip, bool withLevel);
 // the page's cdsF: fade shape (u 0..1, curve -1..1, S-shape)
-double fadeShape(double u, double curve, bool s);
+double fadeShape(double u, double curve, al::FadeS s);
 
 struct BounceOpts { bool consolidate = false; bool withLevel = true; };
 // Bounce in place: each clip becomes new audio (devices, gain, fades baked); Consolidate: the clips of one track become

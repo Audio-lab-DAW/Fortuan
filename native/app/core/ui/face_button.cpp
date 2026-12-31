@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the buttons of the flat design language (see face_button.h).
 #include "core/ui/face_button.h"
 #include "core/ui/materials.h"
@@ -60,7 +63,7 @@ void FaceButton::room() {
     return;
   }
   const bool flat = flatNow();
-  YGNodeStyleSetPadding(node(), YGEdgeLeft, fPic || (flat && fFace == Tick) ? 27 : 9);
+  YGNodeStyleSetPadding(node(), YGEdgeLeft, flat && fFace == Switch ? 37 : fPic || (flat && fFace == Tick) ? 27 : 9);
   YGNodeStyleSetPadding(node(), YGEdgeRight, flat && fFace == Drop ? 21 : 9);
   relayout();
 }
@@ -85,7 +88,7 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
   const bool hot = hovered() && enabled(), down = fPressed && hovered();
   const float rad = t.radius + 1;
   // on = a lamp, where on fills its face (a tab has a line, a tick box its tick). Main is always blue: an action, not a state
-  const bool chip = fFace == Tick && fBrief;
+  const bool chip = (fFace == Tick || fFace == Switch) && fBrief;
   Lit lit(this, c, x);
   if (fOn && (chip || fFace == Drop)) lit.lamp(chip ? b.makeInset(2, 2) : b, t.accentFill);
   lit.ready();
@@ -103,6 +106,7 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
       drawChoiceCell(c, t, b.makeInset(2, 2), t.accent, fOn, hot);
       break;
     case Tick:
+    case Switch:
       if (fBrief) {  // no room for the box: the picture on the chosen colour
         if (fOn) box(c, b.makeInset(2, 2), t.radius, hot ? mix(t.accentFill, SK_ColorWHITE, 0.92f) : t.accentFill);
         else if (hot) box(c, b.makeInset(2, 2), t.radius, withAlpha(t.ink, down ? 0.12f : 0.07f));
@@ -110,7 +114,8 @@ void FaceButton::paint(SkCanvas* c, const Ctx& x) {
         picture(c, {cx, b.centerY()}, fOn ? t.onAccent : ink(t));
         return;
       }
-      drawTick(c, t, SkRect::MakeXYWH(7, b.centerY() - 7, 14, 14), fOn ? 1 : 0, hot);
+      if (fFace == Switch) drawSwitch(c, t, SkRect::MakeXYWH(7, std::round(b.centerY() - kSwitchH / 2), kSwitchW, kSwitchH), fOn, hot);
+      else drawTick(c, t, SkRect::MakeXYWH(7, b.centerY() - 7, 14, 14), fOn ? 1 : 0, hot);
       return;
     case Main:
     case Drop: {

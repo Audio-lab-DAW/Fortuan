@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: feedback from inside the app (Ilja, 27 Dec 2026: "so the user needs to do the least amount of work and the
 // least amount of clicks"). The button beside ? opens a small window that is ready to be written in; Cmd/Ctrl + Enter sends.
 // It talks to the same small server as the feedback page (feedback/ in the repository), so all answers are read together.
@@ -14,6 +17,8 @@
 namespace fn {
 class AppCore;
 }
+
+namespace fn { struct PointerEvent; struct KeyEvent; struct ScrollEvent; struct FrameTiming; }
 
 namespace fn::feedback {
 
@@ -43,6 +48,23 @@ void install(AppCore& app);
 // A search of the ? menu that found no tutorial (lessons/find.h safeWords): the words and the version, nothing else.
 // found: something else was found (a command), or nothing at all. done(true) = it arrived.
 void sendSearch(AppCore& app, const std::string& words, bool found, std::function<void(bool)> done = {});
+// ---- use.cpp: the use log (crash/use_log.h), written only while Settings > Developer > "Record what I do" is on
+void installUse(AppCore& app);
+void useSwitched(AppCore& app);      // the setting changed: it starts or ends at once
+std::string useFolder(AppCore& app);
+void usePointer(AppCore& app, const PointerEvent& e);  // before the window gets it: a press may take away what it was on
+void useKey(AppCore& app, const KeyEvent& e);
+void useScroll(AppCore& app, const ScrollEvent& e);
+void useFrame(AppCore& app, const FrameTiming& t);     // after every drawn picture
+
 void installCrash(AppCore& app);  // the question after a crash, and its report (crash_window.cpp)
+
+
+// ---- trouble.cpp: sound gaps and slow pictures, reported if the person wants it, and "the crash you reported is fixed"
+void send(AppCore& app, const std::string& body, const std::string& said);  // to the server; `said` = the notice when it arrived, "" = none
+void installTrouble(AppCore& app);
+void troubleFrame(AppCore& app, double cpuMs);  // after every drawn picture; costs two additions
+void sayFixed(AppCore& app);                    // once: a crash this computer reported has its repair in this version
+std::vector<std::string> fixedFor(const std::string& list, std::vector<std::string>& sent);  // the lines of `list` for `sent`, which are taken out of it
 
 }  // namespace fn::feedback

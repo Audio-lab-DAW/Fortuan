@@ -1,0 +1,4 @@
+
+/* ---- Settings > System > Windows > Buttons: Right. Added to userChrome.css by fortuan-system/web; red stays outermost */
+.titlebar-buttonbox-container { order: 100 !important; margin: 0 7px 0 6px !important; }
+.titlebar-close { order: 2 !important; } .titlebar-min { order: 0 !important; } .titlebar-max, .titlebar-restore { order: 1 !important; }

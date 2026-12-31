@@ -92,6 +92,7 @@ Tips:
 - **Tune** (`−36 to +36 st`, integer, default `0 st`): transposes the surface in semitones.
 - **Fine** (`−100 to +100 ct`, default `0 ct`): fine-tunes in cents (`±1` semitone).
 - **Hi-Fi** (`Off` or `On`, default **`Off`**): runs the entire mass-spring grid at **twice the sample rate** (`2×`) and downsamples cleanly through a 7-tap half-band filter. Produces cleaner rattle collisions, smoother high overtones, and doubles the highest note the grid can play before lowering — at **`2×` the CPU**.
+- **High notes** (`In tune` or `Lowered`, default **`In tune`**): what happens to a note too high for the grid. **`In tune`** keeps its pitch with extra steps. **`Lowered`** lets it sink to the highest pitch the grid can ring, so all high notes sound alike, long and metallic. The preset **Sheet cymbal** uses it.
 
 ### `Output` box (`Voice` tab — Instrument) / `Lattice` column (Effect)
 - **Volume** (`−24 to +12 dB`, default `0 dB`): output level after the surface (passes through a gentle safety soft limiter at `0.9–1.0` so extreme rattles never clip harshly).

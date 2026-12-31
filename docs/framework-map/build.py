@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds the two framework maps from map.json: map.html (the owner's, with plans and open work) and
-about.html (the simple one: built things only). Usage: python3 build.py [out folder]"""
+about.html (the simple one: what is built, and what is coming marked Soon). Usage: python3 build.py [out folder]"""
 import datetime, json, pathlib, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
@@ -16,7 +16,7 @@ if gone or bad or len(ids) != len(set(ids)):
     sys.exit(f"map.json is out of date. Missing code paths: {gone}. Bad wires: {bad}. Ids must be unique.")
 
 try:  # what is being built comes from the open pull requests, so it needs no hand upkeep
-    prs = json.loads(subprocess.run(["gh", "pr", "list", "--limit", "40", "--json", "title,isDraft"],
+    prs = json.loads(subprocess.run(["gh", "api", "repos/{owner}/{repo}/pulls?per_page=100", "--jq", "[.[]|{title,isDraft:.draft}]"],
                                     cwd=root, capture_output=True, text=True, check=True).stdout)
 except (OSError, subprocess.CalledProcessError):
     prs = []
@@ -35,6 +35,9 @@ for name, (about, title, lead, search) in pages.items():
     d.pop("_", None)
     if about:
         d.pop("next", None)
+        d.pop("goals", None)   # and no goals or next steps in the About window
+        for k in ("columns", "rows"):
+            d[k] = [dict(g, items=[{f: v for f, v in n.items() if f not in ("now", "goal", "next", "step")} for n in g["items"]]) for g in d[k]]
     page = template.replace("__TITLE__", title).replace("__LEAD__", lead).replace("__SEARCH__", search)
     (out / name).write_text(page.replace("__DATA__", json.dumps(d).replace("</", "<\\/")))
     print(out / name)

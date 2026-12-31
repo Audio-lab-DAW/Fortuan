@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // More note effects inside 421Thalamus (Ilja, 23 Dec 2026: a place before the instrument for every kind of note effect).
 // Each is a small NoteFx (dev_midifx.h), so clips, live keys and Push go through them in the chain's order and the same
 // rules hold: one voice per pitch, every random choice comes from the note and its beat, fixed-size state, no allocation.
@@ -7,7 +10,8 @@
 //   nstrum  Strum           a chord's notes one after the other: up, down, to and fro, by chance
 //   nquant  Quantize        played notes wait for the next line of the grid (never earlier), with swing
 //   nvel    Velocity        a curve for how hard notes are played, with a range in and a range out
-//   nfilt   Note Filter     only the notes of a key range and a velocity range pass (or only the others)
+//   nfilt   Note Filter     only picked notes (a scale or single ones) in a key and velocity range pass (or only the others);
+//                           a note that does not pass is dropped or moved to the nearest one that does
 //   nmono   Mono            one note at a time: the last, the lowest or the highest key
 //   nrand   Randomize       by chance a note moves some steps, kept in a scale
 //   nrep    Note Repeats    a held note is played again and again: a burst, or a Euclid rhythm
@@ -138,15 +142,23 @@ struct Velocity : NoteFx {
 struct NoteFilter : NoteFx {
     explicit NoteFilter(RenderContext& c) : NoteFx(c) {}
  protected:
-    int lo = 0, hi = 127; double vlo = 0, vhi = 1; bool remove = false;
+    int lo = 0, hi = 127; double vlo = 0, vhi = 1; bool remove = false, move = false; uint16_t mask = 0xFFF;
     void parse() override {
         lo = whole("lo", 0, 0, 127); hi = whole("hi", 127, 0, 127); if (hi < lo) std::swap(lo, hi);
         vlo = num("vlo", 1, 1, 127) / 127; vhi = num("vhi", 127, 1, 127) / 127; if (vhi < vlo) std::swap(vlo, vhi);
-        remove = text("mode", "keep") == "remove";
+        remove = text("mode", "keep") == "remove"; move = text("out", "drop") == "move";
+        mask = pickedNotes(scaleText("all"), whole("root", 0, 0, 11), whole("notes", 4095, 0, 4095));
+    }
+    bool passes(int k, double v) const {
+        const bool in = k >= lo && k <= hi && ((mask >> (k % 12)) & 1) && v >= vlo - 1e-9 && v <= vhi + 1e-9;
+        return in != remove;
     }
     void keyOn(long t, int k, double v, long len) override {
-        const bool in = k >= lo && k <= hi && v >= vlo - 1e-9 && v <= vhi + 1e-9;
-        if (in != remove) sound(t, k, v, len, k, 0, k);
+        if (passes(k, v)) { sound(t, k, v, len, k, 0, k); return; }
+        if (!move) return;
+        for (int d = 1; d < 128; d++)   // the nearest key that passes, the lower one when two are as near
+            for (int x : {k - d, k + d})
+                if (x >= 0 && x <= 127 && passes(x, v)) { sound(t, x, v, len, k, 0, k); return; }
     }
 };
 
@@ -175,7 +187,7 @@ struct Randomize : NoteFx {
  protected:
     double chance = .5; int range = 12, dir = 0, root = 0, seed = 1; uint16_t scale = 0;
     void parse() override {
-        chance = num("chance", 50, 0, 100) / 100; range = whole("range", 12, 1, 36); root = whole("root", 0, 0, 11); seed = whole("seed", 1, 1, 99); scale = scaleMask(text("scale", "off"));
+        chance = num("chance", 50, 0, 100) / 100; range = whole("range", 12, 1, 36); root = whole("root", 0, 0, 11); seed = whole("seed", 1, 1, 99); scale = scaleMask(scaleText("off"));
         const std::string d = text("dir", "both"); dir = d == "up" ? 1 : d == "down" ? 2 : 0;
     }
     void keyOn(long t, int k, double v, long len) override {

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Performance impact in the Mixer (Ilja, 24 Dec 2026: "just like Ableton has ... but better, show more information in a
 // simple way"): how much of the processor every channel needs, at the foot of the channel (docs/native-ui/mixer.md,
 // "Performance impact"). The numbers are 421Thalamus' own times (song::Engine::trackLoads), read twice a second and only
@@ -22,6 +25,9 @@ class Impact {
   // takes a new reading, at most twice a second (hurry: now). true = there are new numbers
   bool step(double now, bool hurry = false);
   const Load* of(const std::string& id) const { auto it = fNow.find(id); return it == fNow.end() ? nullptr : &it->second; }
+  const std::map<std::string, Load>& all() const { return fNow; }
+  int serial = 0;                       // one more with every reading: who shows it keeps the last one it saw (several places share the readings)
+  int late = 0;                         // gaps in the sound since the reading before
   int lately() const { return fGaps; }  // gaps in the sound during the last ten seconds
   int reads = 0;                        // tests
 
@@ -34,7 +40,7 @@ class Impact {
   std::map<std::string, Load> fNow;
   double fAt = -9, fGapAt = -99;
   long long fGapSeen = -1;
-  int fGaps = 0;
+  int fGaps = 0, fLate = 0;
 };
 
 }  // namespace fn::ui

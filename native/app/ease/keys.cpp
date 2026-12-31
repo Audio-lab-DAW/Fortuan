@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task EASE): keys, the palette's finders and docs/commands.md. See ease.h.
 #include <algorithm>
 #include <cmath>
@@ -58,6 +61,7 @@ const KeyLine kKeys[] = {
     {"set.next", Key::N, kShift, ""},
     {"arr.secNext", Key::Period, kAlt, ""}, {"arr.secPrev", Key::Comma, kAlt, ""},
     {"arr.secLoopSel", Key::L, kAlt, "arrange"}, {"arr.secRenameSel", Key::Enter, 0, "arrange"},
+    {"loop.smartNext", Key::L, kAlt | kShift, ""},
     {"loop.selection", Key::L, P, ""},
     {"loop.select", Key::L, PS, ""},
     {"transport.capture", Key::C, PS, ""},
@@ -410,7 +414,7 @@ void installKeys(AppCore& app) {
   auto flip = [ap](const char* id) { return [ap, id] { auto& p = ap->frame().prefs; p.set(id, frame::Json(!p.flag(id))); }; };
   C("auto.back", "Back to automation (every lane that is off plays again)", "Edit", "override knob lanes on resume", [A] { A->backToAutomation(); });
   C("view.focus", "Focus on / off", "View", "distraction calm only arrangement transport map hide", flip("comfort.focus"), [ap] { return ap->frame().prefs.flag("comfort.focus"); });
-  C("view.night", "Night on / off", "View", "dark warm brightness blue light eyes", flip("comfort.night"), [ap] { return ap->frame().prefs.flag("comfort.night"); });
+  C("view.night", "Night on / off", "View", "dark warm brightness blue light eyes", [ap] { ap->comfort().flipNight(); }, [ap] { return ap->comfort().level() > 0; });
   auto browsing = [ap] { return ap->devicesDock()->browserShows(); };
   C("view.browser", "Browser on / off", "View", "instruments effects presets samples favourites tags drawer", [A] { if (A->onSamples) A->onSamples(); }, browsing);
   C("view.samples", "Samples on / off", "View", "sample browser drawer loops", [ap] { ap->showBrowserTab(dev::BrowserDrawer::Samples); },

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task EASE): the pointer's shape over the drawn screens (arrangement, note editor, Mixer, devices), as in
 // the old app. Ordinary controls answer for themselves: a hand on buttons, up/down on dials, a caret in text.
 #include <algorithm>
@@ -22,6 +25,7 @@ namespace ui {
 // ---- the arrangement
 
 Cursor ArrTimeline::cursorAt(SkPoint p, uint32_t mods) const {
+  if (fG == G::None && emptyPlus.contains(p.x(), p.y())) return Cursor::Point;
   if (Cursor q; fS->clipWork && fG == G::None && fS->clipWork->cursor(p, q)) return q;
   const bool own = fS->ownHand() && fS->toolShown() != ArrangeScreen::Tool::Pointer;  // a tool by its own key or button: it comes before all else
   const Aim aim = fG == G::None && !fRangeG ? aimAt(p) : Aim();

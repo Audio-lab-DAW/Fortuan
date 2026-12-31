@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Gain and the Mix in the corner of every device (Ilja, 25 Dec 2026; docs/native-ui/devices.md, "Gain, Mix and
 // the level of every device"). Two numbers in a dark box that follows the bent line round the controls, the device's level as a line
 // under the Gain. Drag up or down, double-click = as it was, right click = the card with the rest: Match level, what part of the sound
@@ -6,17 +9,19 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "core/ui/anim.h"
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
+#include "devices/load_meter.h"
 
 namespace fn::dev {
 struct DeviceHost;
 class DevicePanel;
 
 // what the engine tells of a device's level while it is in sight (song::Engine::DeviceLevel)
-struct LevelNow { float peak = 0, louder = 0, in = -120, out = -120; };  // peak: 0..1 and over; louder, in, out: dB
+struct LevelNow { float peak = 0, louder = 0, in = -120, out = -120; std::vector<float> sound = {}; };  // peak: 0..1 and over; louder, in, out: dB; sound: devices/sound_view.h
 float levelPlace(float peak);  // a peak on the level line, 0..1
 
 class CornerValue : public ui::ValueView {
@@ -64,6 +69,7 @@ class DeviceCorner : public ui::View {
   DeviceCorner(const DeviceDef& d, bool bent);
   CornerValue* gain() const { return fGain; }
   CornerValue* mix() const { return fMix; }  // null: the device has a balance of its own, or is no effect
+  LoadMeter* load() const { return fLoad; }  // its CPU
   void setLevel(const LevelNow& l);
   bool jumps() const;                        // the amber number shows: the device adds more than 6 dB
   std::function<void()> onMatch;
@@ -74,6 +80,7 @@ class DeviceCorner : public ui::View {
   class Jump;
   bool fBent;
   Jump* fJump = nullptr;
+  LoadMeter* fLoad = nullptr;
   CornerValue *fGain = nullptr, *fMix = nullptr;
 };
 

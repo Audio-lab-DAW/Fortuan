@@ -16,7 +16,7 @@ Tip: rolling psy bass lives low — typically **E0 to A0** (41 to 55 Hz). Keep *
 
 ## What each control does, in sound terms
 
-In Fortuan Native the settings stand on three pages. **Bass** holds the sound in the order it is made: Oscillator (Square, Sub, Start phase, Blip, Blip time), Filter (slope, Cutoff, Resonance, Opening, Key track), Filter shape (Open time, Close time, Stays open, Close curve) and Amp (Attack, Decay, Sustain, Curve, Release). **Punch** holds Gate to the kick, Snap attack, Tick and Gate, Drive (Ladder drive, Drive, Saturate), Velocity (Velocity, Vel bright), and Output (Level, Low cut). **Roll** holds Roll on, Steps (16ths or Triplets), Pattern, Accent, Octave, Sub pitch and Restart.
+In Fortuan Native the settings stand on three pages. **Bass** holds the sound in the order it is made: Oscillator (Square, Sub, Start phase, Blip, Blip time), Filter (slope, Cutoff, Resonance, Opening, Key track), Filter shape (Open time, Close time, Stays open, Close curve) and Amp (Attack, Decay, Sustain, Curve, Release). **Punch** holds Gate to the kick, Snap attack, Tick and Gate, Drive (Ladder drive, Drive, Saturate), Velocity (Velocity, Vel to cutoff), and Output (Level, Low cut). **Roll** holds Roll on, Steps (16ths or Triplets), Pattern, Accent, Octave, Sub pitch and Restart.
 
 With **Roll on**, the lower half of the picture becomes the step grid of one bar: click a step to turn it on, accent it or turn it off, and click below it for an octave up or down. The upper half shows the first beat of that pattern. How the roll plays:
 - One held note plays the pattern on the song's beats, wherever the note begins. Starting the song in the middle of the note, or looping inside it, keeps the roll going.
@@ -79,7 +79,7 @@ At the top, a live readout translates your tempo and settings into plain millise
 - **Attack**: volume fade-in time, **0.1 ms to 50 ms** (default **0.5 ms**). Ignored while **Snap attack** is on.
 - **Sustain**: volume level held while a note stays down, **0 to 100 %** (default **0 %**). At 0 %, every note decays on its own regardless of held length.
 - **Curve**: shape of the volume decay and release, **0 to 100 %** (default **60 %**). Higher curves fall faster at the start for a punchier pluck.
-- **Vel bright**: closes the filter on quieter notes by up to this many octaves, **0.0 to 3.0 oct** (default **0.5 oct**). Great for making the first 16th after the kick slightly softer and darker.
+- **Vel to cutoff**: closes the filter on quieter notes by up to this many octaves, **0.0 to 3.0 oct** (default **0.5 oct**). Great for making the first 16th after the kick slightly softer and darker.
 - **Velocity**: how strongly note velocity changes volume, **0 to 100 %** (default **40 %**).
 
 ## Four quick recipes (starting points)

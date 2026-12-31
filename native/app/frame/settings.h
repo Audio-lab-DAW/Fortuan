@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): Settings as data. The schema below is the whole list of settings of the app (10 tabs,
 // from the page's Settings rows that survived the switch audit, docs/native-ui/parity.md). The window is built from it:
 // no tab is hand-drawn. Stages that need a setting add a row here and read it with Prefs::get(id).
@@ -64,6 +67,8 @@ std::map<std::string, SettingLive>& settingLive();
 std::function<void()>& settingsClosed();
 // More of a page than rows: a part of the app draws its own things under the rows of a tab, by tab id (the chord sets)
 std::map<std::string, std::function<void(ui::View* page)>>& settingsExtra();  // the window went away (a test tone ends with it)
+// a box of the app's own above the rows of one page inside a tab, by "tab/page" ("audio/0")
+std::map<std::string, std::function<void(ui::View* page)>>& settingsTop();
 inline bool hasValue(const SettingRow& r) { return r.kind != SettingRow::Header && r.kind != SettingRow::Action && r.kind != SettingRow::Info && !(r.kind == SettingRow::Slider && r.def.num() < r.lo); }  // a slider that shows the sound card has no default
 // Some rows of the schema by id, as a list view of their own (the Export window shows the Export rows this way)
 std::unique_ptr<ui::View> makeSettingsList(Prefs& p, const std::vector<std::string>& ids,

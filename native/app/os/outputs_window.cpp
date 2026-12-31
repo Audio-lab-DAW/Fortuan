@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: the Outputs window (os/outputs.h; docs/native-ui/own-system-outputs.md). Ilja's picks, 27 Dec
 // 2026: channel strips with the Mixer's Column faders, points on a curve, a notch filter against feedback with one press, DIM
 // large and red, the other buttons for all outputs as pictures only, everything that explains behind the question mark.

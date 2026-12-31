@@ -1,4 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the playhead's drawing parts (arrange/playhead.h).
+#include "core/ui/hdr.h"
 #include "arrange/playhead.h"
 
 #include <algorithm>
@@ -93,7 +97,7 @@ float lineTop(const Look& l, const Rows& r) {
   return r.a + std::round((r.b - r.a) / 2);
 }
 
-void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, float top, float bottom, bool dashed) {
+void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, float top, float bottom, bool dashed, float playing) {
   if (bottom <= top) return;
   const float lw = 1 / v->pixelScale() + (l.width - 1);
   const SkRect r = lineRect(v, l, px, top, bottom);
@@ -106,7 +110,7 @@ void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, floa
     c->drawRect(SkRect::MakeLTRB(px - 6 - lw / 2, top, px + 6 + lw / 2, bottom), fillP(withAlpha(col, 0.1f * a)));
     c->drawRect(SkRect::MakeLTRB(px - 2.5f - lw / 2, top, px + 2.5f + lw / 2, bottom), fillP(withAlpha(col, 0.2f * a)));
   }
-  c->drawRect(r, fillP(col));
+  c->drawRect(r, shinePaint(col, Shine::Playhead, playing));
 }
 
 void clipPiece(SkCanvas* c, const View* v, const Look& l, SkColor clip, float alpha, float px, float top, float bottom) {
@@ -240,12 +244,20 @@ void readout(SkCanvas* c, const Ctx& x, SkColor col, const Rows& r, float px, fl
   utf8::draw(c, text, bx + 6, 1.5f + h / 2 + 3.2f, f, fillP(onBar ? kOnBar : withAlpha(SK_ColorWHITE, 0.95f)));
 }
 
-void countIn(SkCanvas* c, const Ctx&, SkColor col, const Rows& r, float px, float viewW, int beats, int at) {
+void countBlocks(SkCanvas* c, const Ctx& x, const SkRect& area, int beats, int at) {
   beats = std::clamp(beats, 1, 12);
-  const float w = 12 + (beats - 1) * 6.f + 6, h = std::min(12.f, r.a - 3), cx = std::clamp(px, w / 2 + 2, std::max(w / 2 + 2, viewW - w / 2 - 2));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - w / 2, 2, w, h), h / 2, h / 2), fillP(withAlpha(kDark, 0.92f)));
-  for (int d = 0; d < beats; ++d)
-    c->drawCircle(cx - w / 2 + 9 + d * 6.f, 2 + h / 2, d == at ? 2.4f : 1.9f, fillP(withAlpha(col, d <= at ? 1 : 0.28f)));
+  const float gap = 6, pad = 8;
+  const float w = std::min(100.f, (area.width() - 2 * pad - (beats - 1) * gap) / beats), h = std::min(50.f, area.height() - 2 * pad);
+  if (w < 4 || h < 6) return;
+  const float all = beats * w + (beats - 1) * gap, x0 = area.centerX() - all / 2, y = area.bottom() - pad - h;
+  c->drawRect(SkRect::MakeLTRB(area.left(), y - pad, area.right(), area.bottom()), fillP(withAlpha(kDark, 0.92f)));
+  const SkFont f = x.text.inter(700, std::min(22.f, h * 0.55f));
+  for (int d = 0; d < beats; ++d) {
+    const float bx = x0 + d * (w + gap);
+    c->drawRect(SkRect::MakeXYWH(bx, y, w, h), fillP(d == at ? kRec : d < at ? withAlpha(kRec, 0.34f) : withAlpha(SK_ColorWHITE, 0.12f)));
+    const std::string n = std::to_string(d + 1);
+    if (w >= 14) utf8::draw(c, n, bx + (w - utf8::width(f, n)) / 2, y + h / 2 + f.getSize() * 0.36f, f, fillP(withAlpha(SK_ColorWHITE, d <= at ? 1 : 0.5f)));
+  }
 }
 
 SkRect offRect(const Ctx& x, const Rows& r, bool left, float viewW, const std::string& text) {

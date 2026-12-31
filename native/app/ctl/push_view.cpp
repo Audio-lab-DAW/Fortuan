@@ -1,8 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Push window (see push_view.h).
 #include "ctl/push_view.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include "core/safe_text.h"
 #include "core/ui/win_tab.h"
@@ -12,9 +16,11 @@
 #include "ctl/push_editor.h"
 #include "ctl/push_help.h"
 #include "ctl/push_learn.h"
+#include "include/effects/SkDashPathEffect.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "midiwin/midiwin.h"
 
@@ -60,7 +66,30 @@ SkColor pushButtonColor(int cc, uint8_t v) {
 }
 
 // the LCD: amber cells on a dark glass, four blocks of 17
-void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::Ctx& x) {
+void paintPadFrame(SkCanvas* c, const SkRect& pad, float corner, const PadFrame& f) {
+  if (!f.kind) return;
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(rgbColor(f.rgb));
+  const float s = pad.width(), x = pad.centerX(), y = pad.centerY();
+  if (f.kind == PadFrame::Dot || f.kind == PadFrame::Held) { c->drawCircle(x, y, std::max(1.f, s * (f.kind == PadFrame::Held ? .17f : .07f)), p); return; }
+  if (f.kind == PadFrame::Home) {  // a house
+    SkPathBuilder h;
+    h.moveTo(x, y - s * .24f).lineTo(x + s * .26f, y).lineTo(x + s * .17f, y).lineTo(x + s * .17f, y + s * .2f);
+    h.lineTo(x - s * .17f, y + s * .2f).lineTo(x - s * .17f, y).lineTo(x - s * .26f, y).close();
+    p.setColor(SkColorSetRGB(40, 40, 44));  // colour: the Push itself
+    c->drawPath(h.detach(), p);
+    return;
+  }
+  // the only frame: it grows until it is time
+  const float in = s * (f.kind == PadFrame::Soon ? .32f : .14f);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(std::max(1.f, s * .028f) * 1.6f);
+  p.setColor(SK_ColorWHITE);
+  c->drawRRect(SkRRect::MakeRectXY(pad.makeInset(in, in * pad.height() / s), corner, corner), p);
+}
+
+void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::Ctx& x, const char* without) {
   const SkColor amber = SkColorSetRGB(255, 186, 72), glass = SkColorSetRGB(24, 20, 10);
   const float lh = (lcd.height() - 10) / 4;
   SkPaint p;
@@ -71,7 +100,7 @@ void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::
   SkFont f = x.text.typewriter();  // the display's own cells: a typewriter face
   f.setSize(std::min(13.f, lh * .72f));
   for (int l = 0; l < 4; l++) {
-    const std::string s = ps ? ps->lcd()[l] : (l == 1 ? std::string("                  No Push 1 connected") : std::string());
+    const std::string s = ps ? ps->lcd()[l] : (l == 1 ? std::string((68 - std::min<size_t>(68, std::strlen(without))) / 2, ' ') + without : std::string());
     const float y0 = lcd.top() + 5 + l * lh;
     const auto spans = p1::selSpans(s, ps && ps->wideLines());  // what is chosen: a lit bar with dark letters
     auto chosen = [&](int i) { for (auto [at, w] : spans) if (i >= at && i < at + w) return true; return false; };
@@ -88,6 +117,7 @@ void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::
       }
       if (ch == (unsigned char)p1::kFullGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, cw - 2, lh - 6), p);
       else if (ch == (unsigned char)p1::kHalfGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, (cw - 2) / 2, lh - 6), p);
+      else if (ch == (unsigned char)p1::kRightGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1 + (cw - 2) / 2, y0 + 3, (cw - 2) / 2, lh - 6), p);
       else if (ch == (unsigned char)p1::kEmptyGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + lh / 2 - .5f, cw - 2, 1), p);
       else if (ch == 127) {
         SkPath t;
@@ -173,9 +203,9 @@ class PushWhere : public View {
     if (fS.push) PicView::draw(c, big.makeInset(5, 5), fS.page);
     const float tx = big.right() + 14;
     SkFont f = fontOf(x, 24);
-    utf8::draw(c, fitText(fS.push ? fS.name : "No Push is on", f, room - tx), tx, 28, f, fillOf(th.ink));
+    utf8::draw(c, fitText(fS.push ? fS.name : "Practise on picture", f, room - tx), tx, 28, f, fillOf(th.ink));
     f = fontOf(x, 12);
-    utf8::draw(c, fitText(fS.push ? fS.sub : "Switch it on, or practise on the picture", f, room - tx), tx, 48, f, fillOf(th.lab));
+    utf8::draw(c, fitText(fS.push ? fS.sub : "Press any pad or button. No Push is connected", f, room - tx), tx, 48, f, fillOf(th.lab));
     float cx = tx;
     f = fontOf(x, 11);
     for (const std::string& s : fS.on) {  // what is switched on
@@ -254,9 +284,9 @@ class PushNow : public View {
     for (int i = 0; i < 4; i++) {
       View* r = sw->add<View>();
       r->row().alignItems(1).gap(8);
-      fSwitch[i] = r->add<ui::Toggle>(false, [this, i](bool on) { if (Push1* p = fV.hub().push(); p && p->tabOn((Push1::Tab)i) != on) p->switchTab((Push1::Tab)i); });
+      fSwitch[i] = r->add<ui::Toggle>(false, [this, i](bool on) { if (Push1* p = fV.ready(); p && p->tabOn((Push1::Tab)i) != on) p->switchTab((Push1::Tab)i); });
       r->add<Label>(names[i], 2, Label::Ink)->grow();
-      Button* s = r->add<Button>("Show", [this, i] { if (Push1* p = fV.hub().push()) p->showTab((Push1::Tab)i); });
+      Button* s = r->add<Button>("Show", [this, i] { if (Push1* p = fV.ready()) p->showTab((Push1::Tab)i); });
       s->quiet = true;
       s->tip = "Its page on Push. Again: back";
     }
@@ -395,7 +425,6 @@ class PushLearnPage : public View {
       Button* b = r->add<Button>(n ? "Go on: " + std::string(next->title) : "Start", [this] { fV.learn(""); });
       b->setOn(true);
       b->glows = false;
-      b->setEnabled(fV.hub().push() != nullptr);
     }
     r->add<View>()->grow();
     r->add<Label>(std::to_string(n) + " of " + std::to_string(all), 1, Label::Mut)->oneLine();
@@ -490,6 +519,10 @@ PushView::~PushView() {
   if (hub().practising()) hub().practise(false);
 }
 Hub& PushView::hub() { return fC.hub(); }
+Push1* PushView::ready() {
+  if (!hub().push()) hub().practise(true);
+  return hub().push();
+}
 
 void PushView::build() {
   View* top = add<View>();
@@ -510,17 +543,17 @@ void PushView::build() {
   View* left = body->add<View>();
   fPic = left->add<PushPicture>(fC, k);
   fPic->play = fPic->live = true;
-  fPic->onSelect = [this](const std::string& id) { fMine = 12; touched(id); };
+  fPic->onSelect = [this](const std::string& id) {
+    ready();
+    fMine = 12;
+    touched(id);
+  };
   fPic->onMenu = [this](const std::string& id, SkPoint at) {
     Push1* p = hub().push();
     if (pushButton(pushControl(id)->num) && pushControl(id)->kind == PushControl::Button) { if (hub().editPush) hub().editPush(id); return; }
     midiwin::Hub* cm = hub().model().chordMatch();  // a Chord Match pad: its colour, effect and brightness
     if (p && cm && pushControl(id)->kind == PushControl::Pad && p->mode() == Push1::Mode::Chord && !p->setsOpen()) midiwin::chordPadMenu(*window(), *cm, pushControl(id)->num - 36, at);
   };
-  fNone = left->add<View>();
-  fNone->row().gap(10).alignItems(1).padding(8, 0);
-  fNone->add<Label>("No Push is on. Switch it on, or learn and prepare on the picture.", 2, Label::Lab)->grow().shrink(1);
-  fNone->add<Button>("Practise on picture", [this] { hub().practise(true); });
   View* side = body->add<View>();
   side->width(kSide).height(k * kPushH).shrink(0);
   fTabs = side->add<ui::Tabs>();
@@ -539,7 +572,6 @@ void PushView::addLive() {
 
 void PushView::sync() {
   Push1* p = hub().push();
-  fNone->setHidden(p != nullptr);
   fWhere->sync();
   fNow->sync();
   if (p && p->lastControl() >= 0 && p->lastControlAt() != fTouchT) {
@@ -549,7 +581,7 @@ void PushView::sync() {
 }
 void PushView::go(pic::Id page) {
   fMine = 12;  // counted, not timed: on a slow machine the Mixer may come late
-  if (Push1* p = hub().push()) p->goPage(page);
+  if (Push1* p = ready()) p->goPage(page);
   wakeAt(now());
 }
 void PushView::stay() {
@@ -581,7 +613,7 @@ void PushView::learn(const std::string& id) {
   const Lesson* next = fLearn->next();
   const std::string want = !id.empty() ? id : next ? next->id : "";
   if (want.empty()) return;
-  if (!hub().push()) hub().practise(true);
+  ready();
   fLearn->start(want);
   showPage(Learn);
 }

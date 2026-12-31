@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Several sound cards in step (Ilja, 27 Dec 2026: "multiple sound cards, have a framework that you can sync them up"). One card leads:
 // the song is made at its pace. Every other card has a crystal of its own, a few parts in a hundred thousand off, so it reads the same
 // sound a little faster or slower and stays with it: Feed holds the last second or so of what the leader played, a Follower reads from

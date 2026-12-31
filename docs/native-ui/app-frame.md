@@ -18,13 +18,13 @@ wakes from the window's frame clock (settings are saved 0.5 s after the last cha
 
 ## The splash
 
-"The cartouche wakes" (Ilja, 24 Dec 2026, his pick M1): a torch-lit wall of hieroglyphs with the logo in the middle, and
-under it a dark band with "Fortuan", the version and "Starting Fortuan…" / "Ready" (`frame/splash.cpp`). It is the real
-loading screen: the last song opens under it in steps, one a frame. The cartouche wakes in 2.6 s while that runs, or
-within 0.75 s of being ready when the song opens faster; ready, the card stays one second and dives out. `frame/wall.h`
-mixes three pictures of the wall (torch, cartouche, lit signs) in one shader. The card is 720 x 459 at most (Ilja, 28 Dec
-2026: a little larger than Cubase's and Bitwig's; 960 x 612 before). Another wall: replace the three pictures,
-tools/native-app/splash-wall/README.md. The turning axolotl of the earlier splash stays on the Settings card.
+Fortuan OS's start picture made small (Ilja, 28 Dec 2026: "the one with the blue glow"): on night blue the wave draws
+itself inside the logo, two rows of real hieroglyph sentences light up group by group, the gold line comes last. Under it a
+band with "Fortuan", the version and "Starting Fortuan…" / "Ready" (`frame/splash.cpp`). It is the real loading screen: the
+last song opens under it in steps, one a frame. The wave takes 2.6 s while that runs, or is complete within 0.75 s of being
+ready when the song opens faster; ready, the card stays one second and dives out. The card is 720 x 440 at most (Ilja, 28
+Dec 2026: a little larger than Cubase's and Bitwig's). Other sentences: docs/brand/hieroglyphs.md. The torch-lit wall it
+replaces (24 to 29 Dec 2026) is in git before 1.871, with its tools. The turning axolotl stays on the Settings card.
 
 ## Updates inside the app (task IAU, 22 Dec 2026)
 - **What is published:** `native-ui.yml` (job publish) adds `fortuan-native-manifest.json` to each release, made by `tools/native-app/make_manifest.py`:
@@ -102,7 +102,7 @@ crash offer (safe mode / start normally; with a crash report its own window, [cr
 - Hints and areas (task W1-F): a view answers `hintAt(point)` for the hint line in the top bar (parts divided by " · "; "Shift: …", "Mod: …", "Alt: …" light up while held); the drawn screens do so in native/app/ease/hints.cpp, everything else falls back to its tooltip. Change the words there when a gesture changes. A control sets `cmd` to its command id: tooltip and hint then show the current key, so never write a key into `tip`. `hitPad` makes a small control easier to hit. A Button with a right-click menu draws a small corner mark by itself. `Window::areas` lists what F6 / Shift+F6 jumps between; nothing is drawn around the active one, nor around a focused button or window (Ilja, 23 Dec 2026: no blue boxes that show where you are working; a field you type in has a grey edge). None of this draws a frame while nothing changes.
 - Native menu bar: `AppCore::menus()`, built from ONE list, `kBar` in `native/app/core/menu_bar.cpp`: File, Edit, Track, Clip, Transport, Mix, View, Window, Help, with submenus, the same on the Mac and on Windows (docs/menu-bar.md shows it, written by `fortuan_native_ease_test --menus`). A new item = one `item("Title", "command.id")` line in the menu where a musician would look for it; ticks come from the command's own state, keys from the registry (`menusNow()`). The Mac's menu bar takes a key before the app does, so an item added by id shows a Cmd key only when no other command uses that key.
 - Numbers on device dials have one style, in one place: `ParamDef::format` (devices/catalog.cpp): a space before the unit, at most 3 digits, no decimals on counts and percents. Never format a dial's number yourself.
-- Night, OLED care, Focus (core/comfort.*, Settings > Look): Night and the dimming are one colour filter on the frame's last copy to the screen (`Window::setVeil`), nothing is painted again. Waiting (ten minutes, the hours of the night) is one `Host::callLater`, no frames and no polling. New bright things that never move go through `ui::calmC()` while painting; a new flash looks at `ui::calmFlash`. `Host::reduceMotion` / `dimFlashing` are the computer's own switches (setting `look.systemMotion`).
+- Night, OLED care, Focus (core/comfort.*, Settings > Look): Night is one slider, `comfort.nightLevel` (0 = off, 100 = as dark and warm as Darkest and Warmest say), also an extra part of the transport bar (`night` in arrange/bar_extras.cpp). Night and the dimming are one colour filter on the frame's last copy to the screen (`Window::setVeil`), nothing is painted again. Waiting (ten minutes, the hours of the night) is one `Host::callLater`, no frames and no polling. New bright things that never move go through `ui::calmC()` while painting; a new flash looks at `ui::calmFlash`. `Host::reduceMotion` / `dimFlashing` are the computer's own switches (setting `look.systemMotion`).
 - Empty places (`emptyLine()` in arrange/draw_util.h): one quiet line that says what to do first. It must be true: ease_test does what the line says.
 - VoiceOver / UI Automation bridges are not written (the tree and the announce hook exist). Real VoiceOver needs the Mac layer.
 - Settings made where they are used count as settings too (28 Dec 2026): `browser.place`, `browser.float`, `arrange.toolRight`,

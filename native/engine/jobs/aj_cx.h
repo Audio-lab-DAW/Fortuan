@@ -24,8 +24,10 @@ inline double mapAt(const double* m, int n, double o) {
     double i0 = m[2 * (i - 1)], o0 = m[2 * (i - 1) + 1], i1 = m[2 * i], o1 = m[2 * i + 1];
     return i0 + (i1 - i0) * (o - o0) / std::max(1e-9, o1 - o0);
 }
-// wse.cpp's wseRender, line for line
-inline int render(float* in, int ch, int inLen, int inStride, float* out, int outLen, double* map, int nMap, float semis, float formantShift, int formantKeep, int cheap, float sr) {
+constexpr int kLineHop = 256;  // a pitch line has a value for every 256 samples out
+// wse.cpp's wseRender, line for line; `line` (semitones along the output) takes the place of `semis`
+inline int render(float* in, int ch, int inLen, int inStride, float* out, int outLen, double* map, int nMap, float semis, float formantShift, int formantKeep, int cheap, float sr,
+                  const std::vector<float>* line = nullptr) {
     (void)inLen;
     Stretch st;
     if (cheap) st.presetCheaper(ch, sr); else st.presetDefault(ch, sr);
@@ -33,6 +35,8 @@ inline int render(float* in, int ch, int inLen, int inStride, float* out, int ou
     st.setFormantSemitones(formantShift, formantKeep != 0);
     st.setFormantBase(0);
     std::vector<float*> ip(ch), op(ch);
+    auto pitchAt = [&](long o) { if (line && !line->empty()) st.setTransposeSemitones((*line)[(size_t)std::clamp<long>(o / kLineHop, 0, (long)line->size() - 1)], 8000.f / sr); };
+    pitchAt(0);
     for (int c = 0; c < ch; ++c) { ip[c] = in + (size_t)c * inStride; op[c] = out + (size_t)c * outLen; }
     const int iL = st.inputLatency(), oL = st.outputLatency(), B = 256;
     double r0 = (map[2] - map[0]) / std::max(1e-9, map[3] - map[1]);
@@ -46,6 +50,7 @@ inline int render(float* in, int ch, int inLen, int inStride, float* out, int ou
         long idx = std::lround(inPos) + iL;
         need = std::max(need, idx);
         long cnt = std::max(0L, std::min(idx, (long)inStride) - consumed);
+        pitchAt(pos + oL);
         st.process(View{ip.data(), (int)consumed}, (int)cnt, View{op.data(), pos}, blk);
         consumed += cnt;
     }
@@ -56,18 +61,18 @@ inline int render(float* in, int ch, int inLen, int inStride, float* out, int ou
 
 // wseCx: pts = (s, t) seconds; st/fm semitones; fk keep formants; cheap 0 Normal, 1 Light, 2 High
 inline std::vector<std::vector<float>> cx(const std::vector<const float*>& chs, size_t N, double sr, const std::vector<std::pair<double, double>>& pts,
-                                          double st, double fm, bool fk, int cheap) {
+                                          double st, double fm, bool fk, int cheap, const std::vector<float>* line = nullptr) {
     const int C = (int)chs.size();
     const size_t outN = (size_t)js::max(1, js::round(pts.back().second * sr)), pad = (size_t)std::ceil(sr * 2), stride = N + pad;
     std::vector<float> ip((size_t)C * stride, 0.f), op((size_t)C * outN, 0.f);
-    const bool sh = st != 0 || fm != 0; const double R = 1 - 2 * js::PI * 10 / sr;
+    const bool sh = st != 0 || fm != 0 || line; const double R = 1 - 2 * js::PI * 10 / sr;
     for (int c = 0; c < C; c++) {
         float* H = ip.data() + (size_t)c * stride; std::copy(chs[c], chs[c] + N, H);
         if (sh) { double px = 0, py = 0; for (size_t i = 0; i < N; i++) { const double x = H[i]; py = x - px + R * py; px = x; H[i] = (float)py; } }
     }
     std::vector<double> mp; for (const auto& p : pts) { mp.push_back(p.first * sr); mp.push_back(p.second * sr); }
     if (cheap == 2 && !sh) wsh::render(ip.data(), C, (int)N, (int)stride, op.data(), (int)outN, mp.data(), (int)pts.size(), (float)sr);
-    else cxi::render(ip.data(), C, (int)N, (int)stride, op.data(), (int)outN, mp.data(), (int)pts.size(), (float)st, (float)fm, fk && sh ? 1 : 0, cheap == 2 ? 0 : cheap ? 1 : 0, (float)sr);
+    else cxi::render(ip.data(), C, (int)N, (int)stride, op.data(), (int)outN, mp.data(), (int)pts.size(), (float)st, (float)fm, fk && sh ? 1 : 0, cheap == 2 ? 0 : cheap ? 1 : 0, (float)sr, line);
     std::vector<std::vector<float>> out;
     for (int c = 0; c < C; c++) out.emplace_back(op.begin() + (long)c * (long)outN, op.begin() + (long)(c + 1) * (long)outN);
     return out;

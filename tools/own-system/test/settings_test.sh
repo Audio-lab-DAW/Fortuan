@@ -9,11 +9,11 @@ printf '#include <stdio.h>\n#include "input_shared.h"\nint main(void) { FnInput 
 export FORTUAN_DATA=$W/data FORTUAN_RUN=$W/run FORTUAN_ETC=$W/etc FORTUAN_SYS=$W/sys
 S=$W/tools/settings; line() { sed -n "s/^$1=//p" "$W/data/settings.env" | paste -sd, -; }
 F=$W/sys/devices/platform/applesmc.768; for i in 1 2; do echo 2000 > $F/fan${i}_min; echo 6000 > $F/fan${i}_max; done
-$S start; check "$(head -c4 "$W/run/input")" FNI1 "a first start writes the usual input settings"
+$S start; check "$(head -c4 "$W/run/input")" FNI2 "a first start writes the usual input settings"
 check "$(readlink "$W/etc/localtime")" /usr/share/zoneinfo/Europe/Brussels "and sets the time zone"
 printf X | dd of="$W/run/input" bs=1 seek=20 conv=notrunc status=none; $S keep; rm "$W/run/input"; $S start
 check "$(dd if="$W/run/input" bs=1 skip=20 count=1 status=none)" X "what was kept is there at the next start"
-echo damaged > "$W/data/input"; $S start; check "$(head -c4 "$W/run/input")" FNI1 "a damaged file starts new"
+echo damaged > "$W/data/input"; $S start; check "$(head -c4 "$W/run/input")" FNI2 "a damaged file starts new"
 $S put TIMEZONE America/New_York; check "$(line TIMEZONE) $(readlink "$W/etc/localtime")" "America/New_York /usr/share/zoneinfo/America/New_York" "another place"
 printf '#!/bin/sh\necho "$1" >> "$0.told"; [ -e "$0.no" ] || exit 0; echo "This battery does not take a limit"; exit 1\n' > "$W/tools/fortuan-battery"; chmod +x "$W/tools/fortuan-battery"
 $S put BATTERY_CARE on; check "$(line BATTERY_CARE) $(cat "$W/tools/fortuan-battery.told")" "on on" "battery care: the chip is told"

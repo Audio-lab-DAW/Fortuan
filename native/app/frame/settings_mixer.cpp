@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Mixer (Ilja, 22 Dec 2026: "a wall of text", the speed of the levels was not to be found;
 // 23 Dec: too many squares). The channel picture, the pictures above the fader and the fader designs are pictures to click;
 // every plain switch, choice and size is one line in a strip (settings_visual.cpp). The settings are the schema's, as everywhere: search still lists them as rows, and "Reset this page" knows them all.
@@ -63,13 +66,13 @@ class MixerPage : public View {
     YGNodeStyleSetMinWidth(col->node(), 330);
     addStripSection(col, "mixer", "Levels", {"mixer.levelShows", "mixer.levelColour", "mixer.scaleNumbers", "mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.buttonColours"}, p, addRow);
     addStripSection(col, "mixer", "Channels",
-                    {"mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.panControl", "mixer.panGhost", "mixer.stereoPicture", "mixer.compact", "mixer.stripPx", "mixer.masterPx", "mixer.faderPx"}, p, addRow);
+                    {"mixer.like", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.panControl", "mixer.panGhost", "mixer.stereoPicture", "mixer.compact", "mixer.stripPx", "mixer.masterPx", "mixer.faderPx"}, p, addRow);
     addStripSection(col, "mixer", "Sends", {"mixer.sendMode", "mixer.sendsOnOpen"}, p, addRow);
     c = card("Picture above fader", [text] { return pictureName(text("mixer.picture")); }, col);
     addPictureTiles(c, b, "mixer.picture", 58);
     c->add<Label>("Right-click a channel's picture in the Mixer to give it its own", 1, Label::Mut)->lines(2);
 
-    c = card("Fader design", [text] { return std::string(faderLook(std::atoi(text("mixer.fader").c_str())).name); });
+    c = card("Fader design", [text] { return std::string(faderName(std::atoi(text("mixer.fader").c_str()))); });
     addFaderTiles(c, b, 48);
 
     fObs = p.observe([this](const std::string& id) { if (id.rfind("mixer.", 0) == 0) invalidate(); });

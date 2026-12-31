@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: every knob a lane or a modulator can move (knobs.h).
 #include "song/knobs.h"
 #include "song/mod_dials.h"
@@ -96,7 +99,7 @@ Knob stageKnob(const Value& T, const Value& t, int ti, const std::string& id, co
 // the track's own Gain and Width: for the engine two 'util' devices of the scene, found by their ids (scene.h)
 const dev::ParamDef& ownDef(bool gain) {
   static const dev::ParamDef defs[2] = {
-      [] { dev::ParamDef d; d.k = "width"; d.label = "Width"; d.unit = "%"; d.lo = 0; d.hi = 200; d.def = 100; d.tip = "How wide the track is: 0 % is mono, 100 % as it was made"; return d; }(),
+      [] { dev::ParamDef d; d.k = "width"; d.label = "Stereo width"; d.unit = "%"; d.lo = 0; d.hi = 200; d.def = 100; d.tip = "How wide the track is: 0 % is mono, 100 % as it was made"; return d; }(),
       [] { dev::ParamDef d; d.k = "gain"; d.label = "Gain"; d.unit = "dB"; d.lo = -24; d.hi = 24; d.def = 0; d.tip = "How loud the track goes into its devices"; return d; }()};
   return defs[gain];
 }
@@ -312,7 +315,7 @@ Knob findKnob(const Value& T, const std::string& pid) {
       return q ? plugKnobOf(ti, id, F.at(i), *q, false, fid, dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")))) : none;
     }
     const dev::DeviceDef* d = dev::Catalog::get().fx(text(F.at(i).get("type")));
-    const dev::ParamDef* q = d && d->automates() ? d->param(key) : nullptr;
+    const dev::ParamDef* q = d && d->automates(key) ? d->param(key) : nullptr;
     return q ? deviceKnob(ti, id, *d, *q, fid, dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")) : none;
   }
   return none;
@@ -365,7 +368,7 @@ std::vector<Knob> knobsOf(const Value& T, int ti, bool mainFirst) {
     if (plugKnobs(F.at(i), false, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))))) continue;
     else if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))); d && d->automates()) {
       const int at = dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")));
-      for (const dev::ParamDef* q : dials(*d)) o.push_back(deviceKnob(ti, id, *d, *q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
+      for (const dev::ParamDef* q : dials(*d)) if (d->automates(q->k)) o.push_back(deviceKnob(ti, id, *d, *q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
       for (const dev::ParamDef* q : d->common()) o.push_back(deviceKnob(ti, id, *d, *q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
     }
   const Value M = t.get("mods");

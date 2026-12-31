@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the functions behind the keys of Ableton Live and Bitwig Studio (Ilja, 24 Dec 2026: "make them exactly
 // or very close to like Ableton and Bitwig, and add functions that aren't in the DAW that should be there because it's a
 // shortcut that Ableton has"). The key table is in keys.cpp; this file holds the commands those keys run that the app did
@@ -15,6 +18,7 @@
 #include "arrange/snap.h"
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"
+#include "crash/crash.h"
 #include "devices/browser.h"
 #include "devices/dock.h"
 #include "ease/ease.h"
@@ -284,6 +288,7 @@ void fitHeight(AppCore* ap) {
   }
   a->view().y0 = 0;
   a->viewChanged();
+  crash::step(a->contentHeight() - a->view().masterH > h ? "fit height: more rows than fit" : "fit height: all fit");  // bug 8ae36371
 }
 
 void zoomTime(AppCore* ap, double factor) {

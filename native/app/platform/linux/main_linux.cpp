@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Linux platform layer. One SDL3 window without a title bar, one OpenGL surface that Skia (Ganesh) draws
 // into, frame clock = the buffer swap (display rate, no frames while the app core has nothing to draw; then the loop sleeps
 // until an event comes). SDL carries what differs between desktops: mouse, touchpad, keyboard and input methods, clipboard,
@@ -33,11 +36,14 @@
 #include "fn_version.h"
 #include "crash/crash.h"
 #include "bench/b1.h"
+#include "platform/quick_keys.h"
 #include "core/app_core.h"
 #include "core/desktops.h"
 #include "core/shader_cache.h"
 #include "core/ui/widgets.h"
 #include "frame/relaunch.h"
+#include "ai/connect.h"
+#include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
@@ -52,6 +58,7 @@
 #include "include/gpu/ganesh/gl/GrGLInterface.h"
 #include "os/ask.h"
 #include "os/accents.h"
+#include "os/input.h"
 #include "os/system.h"
 #include "platform/fontmgr.h"
 #include "platform/linux/power_files.h"
@@ -305,6 +312,12 @@ class LinuxWindow : public fn::Host {
   float fromPoints(float v) const { return v * scale() / density(); }
 
   // ---- fn::Host ----
+  bool freeRun = false;  // Frame limit "No limit": a frame does not wait for the display
+  void freeFrames(bool on) override {
+    if (on == freeRun) return;
+    freeRun = on;
+    if (SDL_GL_GetCurrentContext()) SDL_GL_SetSwapInterval(on ? 0 : 1);
+  }
   void requestFrame() override {}  // only called on this thread, and the loop asks needsFrame() before it sleeps
   void wakeFromThread() override { gEngineReady = true; wake(); }
   std::vector<SDL_Cursor*> cursors = std::vector<SDL_Cursor*>(32);
@@ -394,11 +407,13 @@ class LinuxWindow : public fn::Host {
     SDL_free(t);
     return s;
   }
+  bool openFile(const std::string& path) override { return SDL_OpenURL(("file://" + path).c_str()); }
   bool openUrl(const std::string& url) override { return url.rfind("https://", 0) == 0 && SDL_OpenURL(url.c_str()); }
 
   // the desktop's own dialogs (its portal, or zenity); the answer may come on another thread
-  struct Asked { std::function<void(std::vector<std::string>)> done; LinuxWindow* w; };
-  static void answered(void* u, const char* const* files, int) {
+  struct Asked { std::function<void(std::vector<std::string>)> done; LinuxWindow* w; std::shared_ptr<int> kind = nullptr; };
+  static void answered(void* u, const char* const* files, int filter) {
+    if (auto k = ((Asked*)u)->kind) *k = filter;  // -1: the desktop's dialog does not say
     std::vector<std::string> out;
     const bool failed = !files;
     const std::string why = failed ? SDL_GetError() : "";
@@ -434,6 +449,7 @@ class LinuxWindow : public fn::Host {
       case S::End: case S::Cancelled: d->swipeEnd(s.t, s.kind == S::Cancelled); break;
       case S::Left: d->step(-1); break;
       case S::Right: d->step(1); break;
+      case S::Up: d->all(); break;
     }
   }
   std::unique_ptr<fn::os::System> own;  // Fortuan OS: no desktop, so files, drives and their windows are ours
@@ -455,6 +471,22 @@ class LinuxWindow : public fn::Host {
     if (at.find('/') == std::string::npos)
       if (const char* d = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) at = d + at;
     SDL_ShowSaveFileDialog(answered, new Asked{first(std::move(done)), this}, win, nullptr, 0, at.c_str());
+  }
+  void saveFileDialog(const std::string& suggested, const std::vector<SaveKind>& kinds, std::function<void(std::string, int)> done) override {
+    if (own) return Host::saveFileDialog(suggested, kinds, std::move(done));
+    std::string at = suggested;
+    if (at.find('/') == std::string::npos)
+      if (const char* d = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) at = d + at;
+    struct Kept { std::vector<SaveKind> kinds; std::vector<SDL_DialogFileFilter> list; };  // the dialog reads it while it is open
+    auto k = std::make_shared<Kept>();
+    k->kinds = kinds;
+    for (auto& x : k->kinds) k->list.push_back({x.name.c_str(), x.ext.c_str()});
+    auto kind = std::make_shared<int>(-1);
+    SDL_ShowSaveFileDialog(answered, new Asked{first([k, kind, done = std::move(done)](std::string p) {
+      int i = std::max(0, *kind);
+      for (size_t n = 0; n < k->kinds.size(); ++n) if (fs::path(p).extension() == "." + k->kinds[n].ext) i = (int)n;  // the typed ending counts
+      done(std::move(p), i);
+    }), this, kind}, win, k->list.data(), (int)k->list.size(), at.c_str());
   }
 
   void toggleFullScreen() override {
@@ -684,6 +716,8 @@ class LinuxWindow : public fn::Host {
   std::string cardName() override { return gGpu.id; }
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
+  std::vector<fn::MouseDevice> keyboards() override { return fn::platform::connectedKeyboards(); }
+  std::vector<fn::MouseDevice> gamepads() override { return fn::platform::connectedGamepads(); }
   int systemDark() override {
     const SDL_SystemTheme t = SDL_GetSystemTheme();
     return t == SDL_SYSTEM_THEME_DARK ? 1 : t == SDL_SYSTEM_THEME_LIGHT ? 0 : -1;
@@ -708,6 +742,41 @@ class LinuxWindow : public fn::Host {
   double displayHz() override {
     const SDL_DisplayMode* m = win ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win)) : nullptr;
     return m && m->refresh_rate > 1 ? m->refresh_rate : 60;
+  }
+  // what the screen under the window is (core/screen_find.h): the kernel keeps every connected screen's EDID as a file
+  fn::ScreenInfo screenInfo() override {
+    fn::ScreenInfo r;
+    const SDL_DisplayID d = win ? SDL_GetDisplayForWindow(win) : 0;
+    const SDL_DisplayMode* m = d ? SDL_GetCurrentDisplayMode(d) : nullptr;
+    if (!m) return r;
+    const char* said = SDL_GetDisplayName(d);
+    r.name = said ? said : "";
+    r.scale = scale();
+    std::vector<std::vector<uint8_t>> all;
+    std::vector<bool> inside;
+    std::error_code ec;
+    for (const auto& f : std::filesystem::directory_iterator("/sys/class/drm", ec)) {
+      std::ifstream in(f.path() / "edid", std::ios::binary);
+      std::vector<uint8_t> e((std::istreambuf_iterator<char>(in)), {});
+      if (e.size() < 128) continue;
+      const std::string port = f.path().filename().string();
+      all.push_back(std::move(e));
+      inside.push_back(port.find("eDP") != port.npos || port.find("LVDS") != port.npos || port.find("DSI") != port.npos);
+    }
+    int at = all.size() == 1 ? 0 : -1;
+    for (int i = 0; at < 0 && i < (int)all.size(); ++i)
+      if (const std::string n = fn::readEdid(all[i]).name; !n.empty() && r.name.find(n) != r.name.npos) at = i;
+    if (at < 0) return {};  // a virtual screen, or two that cannot be told apart: everything stays as it was
+    r.edid = all[at];
+    r.laptop = inside[at];
+    const fn::Readout e = fn::readEdid(r.edid);
+    r.code = e.code;
+    if (!e.name.empty()) r.name = e.name;
+    r.id = e.code + " " + r.name;
+    const int wide = (int)std::lround(std::max(m->w, m->h) * m->pixel_density), own = std::max(e.px, e.py);
+    if (e.mmW > 0) r.pxPerMm = wide / std::max(e.mmW, e.mmH);
+    r.resampled = own > 0 && own != wide;
+    return r;
   }
   // a plug-in's panel is a window inside this one: its place is counted in this window's pixels
   bool screenPoint(float x, float y, double& sx, double& sy) override {
@@ -842,8 +911,16 @@ class LinuxWindow : public fn::Host {
   }
   fn::platform::Glide glide;  // Fortuan OS: no desktop does it for us
   SkPoint glideAt{0, 0};
+  // what X says about the two fingers (os/input_shared.h)
+  fn::platform::Glide::Fingers fingers() {
+    const FnInput* in = own->input().told();
+    if (!in) return {};
+    const uint32_t lifted = __atomic_load_n(&in->lifted, __ATOMIC_ACQUIRE);
+    return {true, lifted, in->touched, -in->flick[0], -in->flick[1], in->scrollTrack};
+  }
   void glideOn(double now) {
-    const auto g = glide.step(now, 0.75 / displayHz());
+    if (glide.next(now, 0) < 0) { glide.idle(fingers()); return; }
+    const auto g = glide.step(now, 0.75 / displayHz(), fingers());
     if (!g) return;
     fn::ScrollEvent s;
     s.x = glideAt.x();
@@ -911,7 +988,9 @@ class LinuxWindow : public fn::Host {
         surface.reset();
         core->resized();
         core->windowMoved();
+        core->screenMaybeChanged();
         break;
+      case SDL_EVENT_WINDOW_DISPLAY_CHANGED: case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED: core->screenMaybeChanged(); break;
       case SDL_EVENT_WINDOW_MAXIMIZED: case SDL_EVENT_WINDOW_RESTORED:
         core->appShown(true);
         core->windowTopChanged();
@@ -948,9 +1027,9 @@ class LinuxWindow : public fn::Host {
       case SDL_EVENT_PINCH_BEGIN: case SDL_EVENT_PINCH_UPDATE: case SDL_EVENT_PINCH_END: glide.stop(); pinch(e.pinch); break;
       case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP:
         glide.stop();
-        // Command + arrow: the next desktop. SwipeReader gets it only while another program has the keyboard
-        if (const bool left = e.key.scancode == SDL_SCANCODE_LEFT; swipes && (left || e.key.scancode == SDL_SCANCODE_RIGHT) && (mods() & (fn::kCmd | fn::kCtrl | fn::kAlt | fn::kShift)) == fn::kCmd) {
-          if (e.key.down && !e.key.repeat) swiped({left ? fn::platform::x11::Swipe::Left : fn::platform::x11::Swipe::Right});
+        // Command + arrow: the next desktop, up: all of them. SwipeReader gets it only while another program has the keyboard
+        if (const bool left = e.key.scancode == SDL_SCANCODE_LEFT, up = e.key.scancode == SDL_SCANCODE_UP; swipes && (left || up || e.key.scancode == SDL_SCANCODE_RIGHT) && (mods() & (fn::kCmd | fn::kCtrl | fn::kAlt | fn::kShift)) == fn::kCmd) {
+          if (e.key.down && !e.key.repeat) swiped({left ? fn::platform::x11::Swipe::Left : up ? fn::platform::x11::Swipe::Up : fn::platform::x11::Swipe::Right});
           break;
         }
         key(e.key);
@@ -1013,7 +1092,7 @@ class LinuxWindow : public fn::Host {
       if (quitting) break;
       timers();
       const double now = nowSec();
-      if (own) { own->look(); glideOn(now); pointerSize(now); pointerRest(now); }
+      if (own) { own->look(); own->input().scale(scale()); glideOn(now); pointerSize(now); pointerRest(now); }
       if (!core->needsFrame(now) && selftestDir.empty()) {
         lastFrame = -1;
         skipped = false;
@@ -1027,7 +1106,7 @@ class LinuxWindow : public fn::Host {
       if (!core->frameDue(now)) { rest(0.003); continue; }  // Settings > Performance > Frame limit
       // nothing was swapped last time, or the driver does not wait for the display: one refresh, then again
       const double left = frameStart + (skipped ? 1.0 : 0.7) / displayHz() - now;
-      if (left > 0.001) { rest(left); continue; }
+      if (left > 0.001 && !freeRun) { rest(left); continue; }
       render();
     }
   }
@@ -1043,6 +1122,8 @@ int main(int argc, char** argv) {
   {  // task IAU: a new version says its version, and swaps the files once the old app is closed
     int code = 0;
     if (fn::frame::updateChild(argc, argv, code)) return code;
+    if (fn::ai::splitChild(argc, argv, code)) return code;  // a stem split works beside the app, never in it
+    if (fn::ai::mcpChild(argc, argv, code)) return code;  // Claude's line to the app (ai/connect.h)
 #ifdef FN_ENGINE
     // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
     if (fn::song::pluginScannerChild(argc, argv, code)) return code;
@@ -1121,6 +1202,7 @@ int main(int argc, char** argv) {
   if (installed) fn::crash::begin(w.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
   gGpu.openShaders(w.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
   w.core = std::make_unique<fn::AppCore>(w);  // the window check (--selftest-window) measures the app as it opens
+  fn::platform::readQuickKeys();
   if (envText("FLATPAK_ID").empty()) w.core->frame().relaunch = fn::frame::relaunchApp;  // a Flatpak's programs all end with the app
   if (!bench.empty()) w.core->bench().start(bench, benchTrace, benchQuit);
   SDL_SetWindowHitTest(w.win, LinuxWindow::hitTest, &w);

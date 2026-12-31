@@ -1,7 +1,11 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): the assistant's conversation, providers and skills registry (assistant.h).
 #include "ai/assistant.h"
 #include "core/safe_text.h"
 
+#include <utility>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -15,6 +19,8 @@ const std::vector<Provider>& providers() {
   static const std::vector<Provider> P = {
       {"claude", "Claude (Anthropic API)", "anthropic", "https://api.anthropic.com/v1", "claude-opus-5-6", "sk-ant-…", "platform.claude.com", 1, false,
        {"claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"}},
+      // the user's own Claude Code, signed in by them: no key, nothing sent from here. No model = its own default
+      {"claude-plan", "Claude (your plan)", "plan", "", "", "", "", 0, true, {"opus", "sonnet", "haiku"}},
       {"gemini", "Google Gemini (free key)", "openai", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash", "AIza…",
        "aistudio.google.com/apikey", 1, true, {"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"}},
       {"groq", "Groq (free key, Llama)", "openai", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "gsk_…", "console.groq.com/keys", 1, true,
@@ -125,7 +131,24 @@ std::string Assistant::currentModel() const {
   return p ? p->model : "claude-opus-5-6";
 }
 
+void Assistant::planSays(const std::string& text) {
+  if (!fPlan || text.empty()) return;
+  fMsgs.push_back({"assistant", text});
+  if (changed) changed();
+}
+
+void Assistant::planEnded(const std::string& err) {
+  if (!fPlan) return;
+  if (!err.empty()) fMsgs.push_back({"error", err});
+  fPlan = false;
+  // a tool may still be listening to the song: it ends the turn itself
+  if (!fTools) { fBusy = false; endChange(); }
+  if (changed) changed();
+}
+
 void Assistant::clear() {
+  if (fPlan) stop();
+  if (planForget) planForget();
   dropWait();
   fMsgs.clear();
   fConv.clear();
@@ -136,6 +159,10 @@ void Assistant::clear() {
 
 void Assistant::stop() {
   fStopped = true;
+  if (fPlan) {
+    fPlan = false;
+    if (planStop) planStop();
+  }
   dropWait();
   fBusy = false;
   if (changed) changed();
@@ -154,7 +181,7 @@ Assistant::Answer Assistant::later() {
     if (at >= 0 && at < (int)fMsgs.size()) fMsgs[(size_t)at].text = text;
     if (fTools) {
       toolDone(text);
-      if (stepTools()) { closeTools(); request(); }
+      if (stepTools() && closeTools()) request();
     } else {
       localDone(text);
       fBusy = false;
@@ -242,7 +269,8 @@ void Assistant::send(const std::string& text) {
   // a skill that answers on its own (and every answer when no AI is set up)
   std::string skill;
   const std::string local = fSkills.localAnswer(text, &skill);
-  if (!local.empty() || !hasKey() || !fHttp) {
+  // the user's own Claude brings its own way to the network
+  if (!local.empty() || (settings.provider != "claude-plan" && (!hasKey() || !fHttp))) {
     std::string a = local;
     if (a.empty())
       a = !fHttp ? "This build has no network, so only the built-in checks answer here. Try one of the suggestions below."
@@ -256,6 +284,17 @@ void Assistant::send(const std::string& text) {
       fBusy = true;
     } else if (!skill.empty()) localDone(a);
     else endChange();
+    if (changed) changed();
+    return;
+  }
+  if (settings.provider == "claude-plan") {
+    if (!planAsk) {
+      fMsgs.push_back({"error", "This build cannot run Claude Code."});
+    } else {
+      std::string news = std::exchange(fLocal, "");
+      fPlan = fBusy = true;
+      planAsk(news.empty() ? text : "[From the app, since your last answer]\n" + news + "\n" + text, fSkills.systemPrompt());
+    }
     if (changed) changed();
     return;
   }
@@ -364,13 +403,13 @@ Json Assistant::requestBody() const {
   return b;
 }
 
-void Assistant::request() {
+HttpRequest Assistant::post(const std::string& body, std::string& key) const {
   const Provider* p = provider(settings.provider);
   HttpRequest r;
   r.method = "POST";
-  r.body = requestBody().dump();
+  r.body = body;
   r.timeoutS = 600;  // a long answer comes in one piece
-  const std::string key = fKeys ? fKeys->get(settings.provider + "-api-key") : "";
+  key = fKeys ? fKeys->get(settings.provider + "-api-key") : "";
   r.headers.push_back({"content-type", "application/json"});
   if (!p || p->kind == "anthropic") {
     r.url = "https://api.anthropic.com/v1/messages";
@@ -382,6 +421,62 @@ void Assistant::request() {
     r.url = base + "/chat/completions";
     if (!key.empty()) r.headers.push_back({"Authorization", "Bearer " + key});
   }
+  return r;
+}
+
+bool Assistant::ask(const std::string& text, std::function<void(std::string, std::string)> done) {
+  loadUsage();
+  if (settings.provider == "claude-plan") { done("", "This needs an AI with a key. Pick one in assistant"); return false; }
+  const char* no = !fHttp ? "This copy of Fortuan cannot go online" : !hasKey() ? "Set up an AI in assistant first"
+                 : fMonthUsd >= settings.stopUsd ? "Monthly stop is reached. Raise it in assistant" : nullptr;
+  if (no) { done("", no); return false; }
+  const Provider* p = provider(settings.provider);
+  const bool anth = !p || p->kind == "anthropic", free = p && p->free;
+  const std::string model = currentModel();
+  Json t = Json::object(), m = Json::object(), c = Json::array(), msgs = Json::array(), b = Json::object();
+  if (anth) {
+    t.set("type", "text").set("text", text);
+    c.push(t);
+    m.set("role", "user").set("content", c);
+  } else m.set("role", "user").set("content", text);
+  msgs.push(m);
+  b.set("model", model).set("max_tokens", anth ? 16000 : std::max(settings.maxTokens, 4000)).set("messages", msgs);
+  std::string key;
+  const HttpRequest r = post(b.dump(), key);
+  fJobs.run([this, http = fHttp, r, key, anth, free, model, done](Jobs::Cancel) -> std::function<void()> {
+    const HttpResponse res = http->send(r);
+    return [this, res, key, anth, free, model, done] {
+      if (res.status == 0) { done("", "No connection"); return; }
+      bool ok = false;
+      const Json j = Json::parse(res.body, &ok);
+      if (res.status / 100 != 2) {
+        std::string msg;
+        if (const Json* e = j.find("error")) msg = e->type == Json::Obj ? e->get("message") : e->str();
+        done("", res.status == 401 ? "Key was not accepted. Check it in assistant" : res.status == 429 ? "Too many requests. Try again in a minute"
+                 : redact("AI answered " + std::to_string(res.status) + (msg.empty() ? "" : ": " + msg), key));
+        return;
+      }
+      std::string say;
+      double in = 0, out = 0;
+      if (const Json* u = j.find("usage")) {
+        in = anth ? u->getNum("input_tokens") : u->getNum("prompt_tokens");
+        out = anth ? u->getNum("output_tokens") : u->getNum("completion_tokens");
+      }
+      addUsage(free ? 0 : costUsd(model, in, out));
+      if (anth) {
+        if (const Json* bl = j.find("content")) for (auto& x : bl->a) if (x.get("type") == "text") say += x.get("text");
+      } else if (const Json* ch = j.find("choices"); ch && !ch->a.empty())
+        if (const Json* msg = ch->a[0].find("message")) say = msg->get("content");
+      if (say.empty()) done("", j.get("stop_reason") == "refusal" ? "AI declined to answer" : "AI gave an empty answer");
+      else done(say, "");
+    };
+  });
+  return true;
+}
+
+void Assistant::request() {
+  std::string key;
+  const HttpRequest r = post(requestBody().dump(), key);
   Http* http = fHttp;
   fJobs.run([this, http, r, key](Jobs::Cancel) -> std::function<void()> {
     HttpResponse res = http->send(r);
@@ -467,7 +562,7 @@ bool Assistant::handleResponse(int status, const std::string& body, std::string&
   fAt = 0;
   fTools = true;
   beginChange();
-  if (stepTools()) { closeTools(); request(); }
+  if (stepTools() && closeTools()) request();
   return false;
 }
 
@@ -508,12 +603,40 @@ void Assistant::toolDone(const std::string& out) {
   ++fAt;
 }
 
-void Assistant::closeTools() {
+bool Assistant::external(const std::string& tool, const Json& input, std::function<void(std::string)> done) {
+  if (fTools || (fBusy && !fPlan) || !fSkills.tool(tool)) return false;
+  Json c = Json::object(), calls = Json::array();
+  c.set("type", "tool_use").set("id", "outside").set("name", tool).set("input", input);
+  calls.push(c);
+  fCalls = calls;
+  fRes = Json::array();
+  fAt = 0;
+  fTools = fBusy = true;
+  fStopped = false;
+  if (!fPlan) fOpen = false;  // one answer of the chat is one undo step, however many tools it takes
+  fOutside = std::move(done);
+  beginChange();
+  if (stepTools()) closeTools();
+  if (changed) changed();
+  return true;
+}
+
+bool Assistant::closeTools() {
   endChange();
+  if (fOutside) {
+    const std::function<void(std::string)> done = std::move(fOutside);
+    fOutside = nullptr;
+    fTools = false;
+    fBusy = fPlan;
+    if (!fPlan) fLocal += "Claude, outside app, used " + fCalls.a[0].get("name") + ".\n";
+    done(fRes.a.empty() ? "" : fRes.a[0].get("content"));
+    return false;
+  }
   Json m = Json::object();
   m.set("role", "user").set("content", fRes);
   fConv.push_back(m);
   fTools = false;
+  return true;
 }
 
 void Assistant::loadUsage() {

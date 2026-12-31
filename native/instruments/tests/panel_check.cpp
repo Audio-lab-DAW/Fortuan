@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // panel_check: can the app's panels set everything the instruments play?
 //
 // Nine instruments had settings that their presets carried and their engines played, but no panel offered: FM6 showed its six
@@ -42,12 +45,13 @@ const std::map<std::string, std::map<std::string, const char*>> kElsewhere = {
              {"det", "Vector FM's"}, {"dri", "Vector FM's"}, {"mot", "Vector FM's"}, {"lock", "the old app's"}, {"otab", "the old app's open tab"}}},
     {"vxsyn", {{"kr", "the song's key (model/scene.h singInst)"}, {"vtab", "the old app's open tab"}}},
     {"fm6", {{"kf", "the old app's"}, {"ftab", "the old app's open tab"}}},
-    {"bball", {{"btab", "the old app's open tab"}}},
+    {"bball", {{"btab", "the old app's open tab"}, {"grav", "Speed does it too (Dial Lab)"}}},
     {"sbass", {{"stab", "the old app's open tab"}}},
     {"plant", {{"pp", "the preset's old name"}}},
     {"perc", {{"pk", "the preset's old name"}}},
     {"sampler", {{"sp", "the preset's old name"}}},
     {"kick", {{"kp", "the preset's name"}}},
+    {"rmat", {{"size", "Pitch does it too (Dial Lab)"}}},
     {"latt", {{"mode", "an instrument is always one"}}},
     {"acen", {{"sname", "the loaded sample's name"}}},
 };

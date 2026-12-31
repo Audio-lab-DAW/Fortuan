@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: several songs open at once, one tab each, as in the web app (its #ptl, tabMenu, switchProject). The song
 // on screen belongs to the arrangement; the others wait here as they are, with their undo steps, place and zoom, and use no
 // CPU. After a start the waiting tabs are only names: each one is read from its file when you click it.
@@ -11,8 +14,10 @@
 #include "clips/clips.h"
 #include "cloud/cloud.h"
 #include "core/app_core.h"
+#include "samples/install.h"
 #include "core/set_list.h"
 #include "core/templates.h"
+#include "together/together.h"
 #include "devices/dock.h"
 #include "files/audio.h"
 #include "json.h"
@@ -57,6 +62,10 @@ void AppCore::showTabs() {
       v.back().cloud = (int)fCloud->sign(path);
       v.back().cloudText = fCloud->signText(path);
     }
+    if (fTogether && (int)i == fTab && !fNoSong && fTogether->on()) {
+      v.back().mates = (int)fTogether->sign();
+      v.back().matesText = fTogether->signText();
+    }
   }
   fArr->setTabs(v, fTab);
   if (fSet) fSet->screenChanged();
@@ -85,7 +94,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   settlePlugs();
   song::Song* cur = fArr->song();
   if (fTabs.empty()) { fTabs.emplace_back(); fTab = 0; }
-  if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop recording first (F9)", 2); return false; }
+  if (fFiles2 && fFiles2->taking()) { fUi.notify("Stop recording first (F9)", 2); return false; }
   const bool reuse = !cur || fNoSong || (fTabs[fTab].blank && !cur->dirty() && cur->path.empty());
   if (!reuse && fTabs.size() >= kMaxTabs) {
     fUi.notify("Seven songs are open, the most at once. Close a song tab first", 2);
@@ -108,6 +117,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
     fTabs.emplace_back();
     fTab = (int)fTabs.size() - 1;
   } else {
+    songGone(std::move(old));
     fTabs[fTab] = SongTab();
   }
   fTabs[fTab].blank = blank;
@@ -151,7 +161,7 @@ bool AppCore::loadTab(const SongTab& t, std::string& err) {
 bool AppCore::switchTab(int i) {
   if (i == fTab) return true;
   if (i < 0 || i >= (int)fTabs.size()) return false;
-  if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop recording first (F9)", 2); return false; }
+  if (fFiles2 && fFiles2->taking()) { fUi.notify("Stop recording first (F9)", 2); return false; }
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   settlePlugs();
   if (fArr->playing()) fArr->stop();
@@ -216,6 +226,7 @@ void AppCore::leaveSetTab(int i) {
   const bool changed = t.song ? t.song->dirty() : t.dirty;
   if (t.song && changed) keepSong(*t.song);
   if (changed || !t.bySet) return;
+  songGone(std::move(t.song));
   fTabs.erase(fTabs.begin() + i);
   if (fTab > i) --fTab;
 }
@@ -253,7 +264,8 @@ bool AppCore::closeTab(int i, Close how) {
   song::Song* s = i == fTab ? fArr->song() : fTabs[i].song.get();
   const std::string name = s ? s->name : fTabs[i].name;
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;
-  if (i == fTab && fFiles2 && fFiles2->recording()) { fUi.notify("Stop recording first (F9)", 2); return false; }
+  if (i == fTab && fFiles2 && fFiles2->taking()) { fUi.notify("Stop recording first (F9)", 2); return false; }
+  if (i == fTab && how == Close::Ask && togetherHolds([this, uid = fTabs[i].uid] { closeTab(tabAt(uid)); })) return false;
   if (dirty && how == Close::Ask && asksToSave()) {
     const int uid = fTabs[i].uid;
     askSave({uid}, [this, uid](bool) { closeTab(tabAt(uid), Close::Keep); });
@@ -269,6 +281,7 @@ bool AppCore::closeTab(int i, Close how) {
     fFrame->cmds.run("file.start");
   } else {
     if (i == fTab && !switchTab(i + 1 < (int)fTabs.size() ? i + 1 : i - 1)) return false;
+    songGone(std::move(fTabs[i].song));
     fTabs.erase(fTabs.begin() + i);
     if (fTab > i) --fTab;
     showTabs();
@@ -396,7 +409,7 @@ void AppCore::checkFile() {
     for (auto& e : z.entries()) {
       std::string out, why;
       ++parts;
-      if (z.get(e.name, (size_t)2 << 30, out, why)) total += out.size();
+      if (z.get(e.name, (size_t)-1, out, why)) total += out.size();
       else bad.push_back((e.name.rfind("audio/", 0) == 0 ? "a recording (" + e.name.substr(6) + ")" : e.name) + ": " + why);
     }
   if (bad.empty()) {
@@ -492,6 +505,7 @@ void AppCore::tabMenu(int i, float x, float y) {
                                  {"Save a copy with all samples…", on([this] { saveACopy(); })},
                                  {"Find missing samples…", on([this] { findMissing(); })},
                                  {"Cloud…", run("cloud.open")},
+                                 {"Work together…", run("together.open")},
                                  open,
                                  {"-"},
                                  {"Rename…", [this, i] { renameTab(i); }},
@@ -515,6 +529,7 @@ void AppCore::tabMenu(int i, float x, float y) {
       {"Save project to templates…", "keep this setup to start new projects from; it shows under Templates"},
       {"Open a backup…", "an earlier save of this song"},
       {"Cloud…", "this song on your other computers, without an account"},
+      {"Work together…", "with others, in a folder you share"},
       {"Song info…", "title, artist, key, tags, notes and a cover picture"},
       {"Check file…", "read every part of the song file and check it"},
       {"Collect all samples", "everything inside the song file, so it can be sent"},
@@ -532,6 +547,7 @@ void AppCore::wireTabs() {
     else if (a == A::Close) closeTab(i);
     else if (a == A::Rename) renameTab(i);
     else if (a == A::Cloud) fFrame->cmds.run("cloud.open");
+    else if (a == A::Mates) { if (fTogether) fTogether->openOrTake(); }
     else if (a == A::Menu) tabMenu(i, at.x(), at.y());
     else if (a == A::Move) moveTab(i, to);
   };
@@ -542,6 +558,13 @@ void AppCore::wireTabs() {
   };
   C("project.saveCopy", "Save a copy…", "file 421", [this] { saveACopy(); });
   C("project.openBackup", "Open a backup…", "earlier save file", [this] { openBackupMenu(); });
+  C("project.backupCopyPick", "Choose second backup folder…", "backup copy external disk drive", [this] {
+    fSamples->sampleHost.pickFolder([this](const std::string& dir) {
+      if (dir.empty()) return;
+      fFrame->prefs.set("project.backupCopy", frame::Json(dir));
+      fUi.notify("Each save is now copied there too", 1);
+    });
+  });
   C("project.checkFile", "Check file…", "damaged checksum repair", [this] { checkFile(); });
   C("project.songInfo", "Song info…", "title artist album key tags notes", [this] { openSongInfo(); });
   C("project.collectSamples", "Collect all samples", "embed inside file send", [this] { collectSamples(); });

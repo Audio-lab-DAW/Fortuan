@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the text field of several lines (see text_area.h).
 #include "core/ui/text_area.h"
 
@@ -60,7 +63,7 @@ void TextArea::build(const Ctx& x) {
   if (!fLines.empty()) return;
   const std::string s = shown();
   TextStyle st;
-  st.size = x.th.fs2;
+  st.size = fontSize > 0 ? fontSize : x.th.fs2;
   st.color = x.th.ink;
   st.tabular = false;
   const float w = std::max(20.f, bounds().width() - 2 * kPad - 4);
@@ -130,7 +133,7 @@ void TextArea::paint(SkCanvas* c, const Ctx& x) {
   c->translate(kPad, kPad - std::round(fScroll));
   if (fText.empty() && fComp.empty()) {
     TextStyle st;
-    st.size = t.fs2;
+    st.size = fontSize > 0 ? fontSize : t.fs2;
     st.color = t.mut;
     x.text.layout(fPlaceholder, st, r.width() - 2 * kPad)->paint(c, 0, 0);
   }

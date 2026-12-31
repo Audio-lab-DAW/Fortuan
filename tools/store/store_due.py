@@ -74,7 +74,7 @@ def main():
     if env.get('GITHUB_STEP_SUMMARY'):
         with open(env['GITHUB_STEP_SUMMARY'], 'a') as f:
             f.write(f'Microsoft Store: {why}\n')
-    if broken:
+    if broken and not env.get('STORE_QUIET'):
         sys.exit(1)   # a red run, so GitHub mails the owner
 
 

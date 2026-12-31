@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 10b): the rest of the piano roll. Quantize to a groove or another track's hits,
 // pressure curves, editing inside the zoomed clip, step sequencer clips, follow tracks and the arrangement's chord lane
 // row, loop-record takes, and the piano roll's settings kept in Prefs. See piano_roll.h and docs/native-ui/pianoroll.md.
@@ -605,13 +608,12 @@ void ArrChordRow::paint(SkCanvas* c, const Ctx& x) {
   PianoRoll* R = fS->pianoRoll();
   const pr::Lane lane = fMoved && fMode != 'n' ? fShow : S->chords();
   const pr::Key7 k7 = R->laneKey7();
-  static const SkColor kJob[] = {0xff3ecf8e, 0xff4c8dff, 0xfff59f4c, 0xffb583ff};  // home, away, tension, outside the key
   for (size_t i = 0; i < lane.size(); ++i) {
     const auto& k = lane[i];
     float a = std::max(X - 4, float((k.b - v.x0) * v.ppb)), z = std::min(W + 4, float((k.b + k.l - v.x0) * v.ppb));
     if (z <= a + 1) continue;
     ++chordsDrawn;
-    const SkColor col = kJob[pr::chordJob(k7, k)];
+    const SkColor col = pr::chordColor(k.r);
     const bool on = (int)i == R->chordSel;
     SkRect r = SkRect::MakeLTRB(a + 1, 2, z - 1, H - 3);
     c->drawRoundRect(r, 3, 3, fillP(withAlpha(col, on ? 0.42f : 0.22f)));

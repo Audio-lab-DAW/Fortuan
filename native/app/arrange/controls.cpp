@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-B): moving the buttons of the bars, and picking one on the screen (the old app's Workshop > Controls).
 // A button changes places inside its own button group; a whole group, or a control that stands alone, inside its bar. The order
 // is a setting (ui.order.<bar or group>: the ids, one after the other), so "What is changed", backups and resets know it.
@@ -40,7 +43,7 @@ class PickLayer : public View {
     movable = false;
     outset = 0;
   }
-  void fitTo(SkSize s) override { width(s.width()); height(s.height()); }
+  void fitTo(SkSize s) override { if (s != fFit) { fFit = s; width(s.width()).height(s.height()); } }  // a size asks for a layout: said again in every layout, the window would draw for ever
   std::string describe() const override { return "Pick a control"; }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     if (e.kind == PointerEvent::Move) {
@@ -70,6 +73,7 @@ class PickLayer : public View {
   }
 
  private:
+  SkSize fFit{0, 0};
   static bool onScreen(const View* v) {
     for (; v; v = v->parent()) if (v->hidden()) return false;
     return true;

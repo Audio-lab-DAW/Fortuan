@@ -1,0 +1,3 @@
+#!/bin/bash
+# ~/.fortuan-gate/heavy --name "what it is" -- command ...     heavy work on Ilja's Mac mini goes through here
+exec /usr/bin/python3 "$HOME/.fortuan-gate/gate.py" run "$@"

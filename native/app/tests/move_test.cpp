@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: moving everything on the two bars by hand (arrange/bar_move.h, bar_plan.cpp) and the pictures a button can
 // have (bar_pics.h), in the whole app, headless. Pictures at twice the size.
 //   fortuan_native_move_test --out DIR [--theme ID]
@@ -202,9 +205,12 @@ int main(int argc, char** argv) {
   away();
   r.png(out + "/loop-alone.png", lower);
   const bool loop0 = r.app->frame().cmds.find("transport.loop")->checked();
+  const double loopA0 = A->song()->loopA, loopB0 = A->song()->loopB;
   r.press(mid(view("transport.loop")));
   check(r.app->frame().cmds.find("transport.loop")->checked() != loop0, "and it still works there");
   r.press(mid(view("transport.loop")));
+  A->song()->loopA = loopA0;  // it took the bars at the playhead: put back, for the pictures below
+  A->song()->loopB = loopB0;
 
   // ---- from the shelf: a flexible gap, a fixed space pulled wider, undo
   m = start();

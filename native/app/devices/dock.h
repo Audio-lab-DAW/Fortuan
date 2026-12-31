@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the devices dock under the arrangement. One track's device chain (instrument, then
 // effects, then "+ Add effect"), and the browser drawer that slides up from behind the devices for live add.
 // The dock reads the song value and writes whole track keys ("inst", "fx") through write(); small value moves go to the
@@ -41,6 +44,9 @@ class DevicesDock : public ui::View {
   std::string helpAt(SkPoint, SkRect*) const override;  // arrange/tutorial.cpp
   std::string trackId() const;
   void openBrowser(bool inst);
+  void plugDown(const std::string& key);  // a plug-in stopped, or is back
+  std::function<PlugDown(const std::string& key)> pluginDown;
+  std::function<void(const std::string& key)> pluginAgain;
   void plugMoved(const std::string& key, bool other);  // a plug-in's values changed; other = its description, too
   void toggleBrowser();      // the Browser button: closes it, or opens it at the tab it was left at
   void openSamples();        // its Samples tab
@@ -140,8 +146,12 @@ class DevicesDock : public ui::View {
   DeviceChain* chain() const { return fChain; }
   void remove(const std::string& id);  // a device's bin button
   BrowserDrawer* browser() const { return fBrowser; }
-  PlaceWindow* placeWindow(int place) const { return fMeltWins[place & 1]; }
-  void gridEditor();  // opens the Grid's big editor for this track, or closes it
+  PlaceWindow* placeWindow(int place) const { return fMeltWins[place & 3]; }
+  // opens the big editor of this track's Grid (the instrument, or the Grid FX device with that id), or closes it
+  void gridEditor(const std::string& dev = "inst");
+  // a device file (own devices): the app's file dialogs
+  std::function<void(const std::string& name, const std::string& text)> saveDevice;
+  std::function<void(std::function<void(const std::string& text)>)> openDevice;
   void closeGrid();
   GridWindow* gridWindow() const { return fGridWin; }
 
@@ -166,6 +176,7 @@ class DevicesDock : public ui::View {
   void followSong(double beat, double bpm) { if (!hidden() && !fMods->hidden()) fMods->picture()->follow(beat, bpm); }  // the LFO's orbit
   void lanesChanged();            // a lane came, went or was drawn: every dial looks at its own again
   void updateLooks(double beat);  // every frame is fine: asks at most 30 times a second, only for dials that move
+  std::function<std::vector<ui::MenuItem>(int track, const std::string& fx)> copyRows;  // the effect menu's rows for a copy of it (copies/window_fx.cpp)
   std::function<void(int track, const std::string& fx)> freezeUpTo;  // the effect menu's "Freeze up to here"; not set = no such row
   // how late a device is, as words: fx = its place in the track, -1 = the instrument, -2 = the whole track; "" = not known
   std::function<std::string(const std::string& track, int fx)> delay;
@@ -174,11 +185,18 @@ class DevicesDock : public ui::View {
   std::function<void(int track, const std::string& fx, std::function<void(bool ok, double db)> done)> added;
   std::string levelsOf() const;  // the track whose devices are in sight: the engine measures the level at each of them ("" = none)
   void setLevel(const std::string& track, const std::string& id, const LevelNow& l);
+  // the CPU of the devices in sight (core/load_feed.cpp): `of` gives each one's, loadsKey changes when others come into sight
+  void setLoads(const std::function<ui::DeviceLoad(const std::string& track, const std::string& id)>& of);
+  size_t loadsKey() const;
+  std::function<void(const std::string& track, const std::string& id, SkRect from)> openLoad;
+  std::function<void(const std::string& track, const std::string& id)> touched;  // the hand changed something in it
   CornerCard* cornerCard() const;  // the open card of a corner's numbers, or null
   // hear only what an effect changes (difference.cpp): the engine's side; at = the effect's place in the scene
   std::function<void(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool ok)> done)> difference;
   void listenDifference(const std::string& id);  // of the shown track: on, or off when it is this one
-  void limiterDraw();
+  std::function<void(const std::string& id)> detailTurned;  // a dial of a Detail moved that it has to render for
+  void limiterDraw() { pictureNews("mlim"); }
+  void pictureNews(const char* type);           // the pictures of these effects have something new to show
   const EarState& ear() const { return fEar; }  // what Match and Dry stand at
   DevicePanel* limiterPanel(const std::string& id) const { return panelOf(id); }
   void limiterLooks();                                   // what the Limiter's picture knows of the song is new: draw it, and read the dials again
@@ -281,10 +299,17 @@ class DevicesDock : public ui::View {
   const decltype(DeviceHost::noteTracks)& noteTracks() const { return fHost.noteTracks; }
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
+  std::function<std::vector<std::string>()> midiOuts;
+  std::function<void(const std::string& name, bool synth, std::function<void(bool ok, double ms, const std::string& why)> done)> hardware;  // Outboard's Measure (files/outboard.cpp)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
+  // the Pro EQ's Match (rest/match_tone.cpp): the song's reference tracks (path, name), and the bands that bring the sound that goes
+  // into this effect to the tone of that file ("" = choose one). No bands: say tells why, "" = nothing was chosen
+  std::function<std::vector<std::pair<std::string, std::string>>()> toneSongs;
+  std::function<void(const std::string& track, const std::string& fx, const std::string& path, std::function<void(const std::vector<Band>&, const std::string& say)> done)> toneMatch;
   std::function<void(std::function<void(const std::string& sheet)>)> loadPicture;  // Canvas: a photo from a file, as its sheet
   std::function<void(const std::string& path, std::function<void(const std::string&)> done)> soundFile;  // a sound file into the song: its id
   std::function<void(const std::string& trackId)> zones, tablesEditor;         // the Sampler's Zones, Wavetable's and Ballistic's Tables
+  std::function<void()> vocal;                                                  // the Vocal window (vocal/window.cpp)
   std::function<void(const std::string& trackId, const std::string& fxId)> rackWindow;  // a Rack's chains, devices and macros (rest/racks.cpp)
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;    // the song's own wavetables (number, name)
   void tablesChanged();  // a table has another name or shape, or a cast is being made: the instrument on show says so
@@ -336,6 +361,7 @@ class DevicesDock : public ui::View {
   GridView* gridView() const;
   GridWindow* fGridWin = nullptr;
   std::string fGridOn;       // that track's id
+  std::string fGridDev = "inst";  // and which device on it
   bool fAside = false;       // an edit of a track the dock does not show
   std::map<std::string, GridLook> fGridLooks;
   std::shared_ptr<int> fAlive = std::make_shared<int>(0);
@@ -375,8 +401,8 @@ class DevicesDock : public ui::View {
   DiceWindow* fDice = nullptr;
   void syncDice();
   // Electrum: the windows of the instruments in its two places; each stays on its track while the dock shows another one
-  PlaceWindow* fMeltWins[2] = {nullptr, nullptr};
-  std::string fPlaceOn[2];
+  PlaceWindow* fMeltWins[4] = {};
+  std::string fPlaceOn[4];
   void openPlace(int place);
   void closePlaces();
   void syncPlaces();

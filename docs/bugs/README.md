@@ -8,9 +8,9 @@ script found something new.**
 |---|---|---|
 | Crash reports people chose to send, also sound gaps and slow pictures | every 3 hours | the same crash together, named, new or come back |
 | Random clicks over the whole app, in a build that stops at any wrong use of memory | every night, a new seed | crashes nobody has had yet |
-| Pictures of every window, menu and device at a retina screen's own pixels | every night | what looks different from the last approved set; one change counts once, however many windows show it |
+| Pictures of every window, menu and device at a retina screen's own pixels | every night | what looks different from the last approved set, reported once per published update; one change counts once, however many windows show it |
 | Controls that are shown but cannot be clicked | the same run | something over them, or off the window |
-| Straight edges beside the screen's pixels, at 1, 1.375, 1.85, 2 and 2.125 | the same run | places that got softer |
+| Straight edges beside the screen's pixels, at 1, 1.375, 1.85, 2 and 2.125 | the same run | a size that got more than 3 % more soft edges |
 
 All of it is `.github/workflows/bug-watch.yml` on GitHub's free machines, with `tools/bugs/watch.mjs` and `pictures.py`.
 
@@ -27,6 +27,8 @@ All of it is `.github/workflows/bug-watch.yml` on GitHub's free machines, with `
 **Strangers write the reports.** Nothing they typed gets this far: the server leaves their words out, `clean()` keeps only words the
 app itself has, and a crash counts only if its places have names in a build we released. This repository is public, so a finding
 holds function names and steps, never who or what song.
+
+GitHub's own clock is not relied on: the daily run starts the workflow by hand when none ran in the last 20 hours.
 
 **Approve pictures:** run the workflow with `approve` ticked; that night's set becomes the reference. The picked design is compared with
 the real app once, when it is built; after Ilja's yes the approved picture stands for it.

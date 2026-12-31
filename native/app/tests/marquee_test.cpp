@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the marquee (arrange/range_box.h, arrange/marquee_draw.cpp), driven with real pointer and key events, no sound.
 //   fortuan_native_marquee_test --out DIR [--song FILE]   (exit code 0 = every check passed; PNGs in DIR)
 // Its handles on sound, notes and curves, the tooltip, the lasso, phrases, hits, Space, the strip for all tracks.
@@ -553,7 +556,7 @@ int main(int argc, char** argv) {
     check(a.hit.clipId == c2 && a.hit.zone == Hit::ResizeL, "a point further: the start of the right one");
     drag(X(4) - 1, my, X(3) - 1, my);
     check(about(clipOf(c1).len, 3, 0.05) && about(clipOf(c2).start, O + 4, 1e-6), "the left one gets shorter, the right one stays " + n2(clipOf(c1).len));
-    a = hover(X(4) - 1.5f, my);
+    a = hover(X(4) - 1, my);  // (clip edges stand on whole pixels)
     check(a.hit.clipId == c2 && a.hit.zone == Hit::ResizeL, "on empty ground a clip is still taken from just beside it");
     A->undo(); frame(); S = A->song();
     // -- a marquee's edge

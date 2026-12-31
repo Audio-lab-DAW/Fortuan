@@ -9,6 +9,7 @@
 #pragma once
 #include "value.h"
 #include "json.h"
+#include "song_tuning.h"
 #include "vocals.h"
 #include "../common/note_devices.h"
 #include "../dsp/al_stage_room.h"   // the Stage's rooms and walls by name (numbers only, no sound code)
@@ -124,7 +125,7 @@ inline bool soundsWithoutClips(const Value& track) {
     return false;
 }
 // a note device that can follow the song's key (its choice "scale" says "project")
-inline bool keyedNoteFx(std::string_view t) { return t == "mutil" || t == "nrand" || t == "nseq"; }
+inline bool keyedNoteFx(std::string_view t) { return t == "mutil" || t == "nrand" || t == "nseq" || t == "nfilt"; }
 // The devices that follow the song's notes the general way (engine/core/song_notes.h): p.src says where the allowed notes come
 // from ("song" the song's key, "scale" an own one in p.scale and p.root, "chords" the chord lane, "track" the notes of the track
 // p.srcT, "off" any note) and the scene puts p.kp, p.kr and p.tl beside it (songNotes below). Effects, note devices and
@@ -134,7 +135,7 @@ inline bool songNotesFx(std::string_view t) {
         // G1 notes
         "colny", "ncan", "nmet", "nhab", "nffl", "nans",
         // G2 time
-        "colib",
+        "colib", "catch",
         // G3 spectrum
         "tala",
         "chim", "dune",
@@ -144,6 +145,8 @@ inline bool songNotesFx(std::string_view t) {
         "ceiba", "obsid", "serp", "carou",
         // G5 instruments
         "starl", "canvs",
+        // Cicadas (31 Dec 2026)
+        "cicad",
         // the two-part synth
         "meldo",
         // the unison of the wavetable synths in steps of the key
@@ -305,6 +308,7 @@ public:
             { auto it = nudge.find(id); if (it != nudge.end() && it->second > 0) n.set(key("nudgeUs"), Value::num(it->second)); }
             if (!bus && truthy(inst)) {
                 Value I = instOf(inst);
+                if (const std::string tune = tuning::engineText(S_.get("tun")); !tune.empty()) I = objWith(I, key("tun"), Value::str(tune));   // the song's own tuning (model/song_tuning.h)
                 if (std::string_view p = I.get("preset").str(); p == "vxsyn" || p == "vxkit") I = objWith(I, key("npvk"), Value::str(idText(t.get("id"))));  // the name these two answer the microphone under
                 std::vector<Value> clips;
                 Value cl = t.get("clips");
@@ -384,6 +388,7 @@ public:
             const Value f = S_.get("bmono").get("f");
             sc.set(key("masterBmono"), Value::num(f.isNum() && f.num() > 0 ? f.num() : 120));
         }
+        if (S_.get("panLaw").isArr()) sc.set(key("panLaw"), S_.get("panLaw"));   // a song of another program pans as it does there
         if (nudgeLead > 0) sc.set(key("nudgeLeadUs"), Value::num(nudgeLead));
         sc.set(key("nodes"), makeArr(std::move(nodes)));
         ObjBuilder in;
@@ -636,6 +641,7 @@ private:
         }
         if (f.get("type").str() == "nharm") p = objWith(p, key("hcl"), Value::str(chordLane(p.get("kv").isNum() && p.get("kv").num() == 1)));   // Harmonize: the chord lane
         if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
+        if (f.get("type").str() == "grfx") p = gridInst(p);   // the Grid as an effect: its knobs' numbers beside the patch, as the instrument's
         if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
         if (songNotesFx(f.get("type").str())) p = songNotes(p, track);   // the notes it may use, and when they change
         if (f.get("type").str() == "ech") p = objWith(p, key("ev"), echoLine(track, std::string(p.get("feed").str())));   // Echo: which notes echo, and which of them the next chord does not hold
@@ -658,8 +664,9 @@ private:
             auto on = [&](size_t i) { return i < b.size() && b[i] == '1'; };
             p = objWith(p, key("bs"), Value::str(b.empty() ? "10" : std::string(on(0) ? "1" : "0") + (on(1) || on(2) ? "1" : "0")));
         }
+        // the name a Pro EQ's live spectrum, a measuring device's readings and a Looper's tape come under (eqs_spec.h, dev_tap.h, dev_looper.h)
+        if (const std::string_view ty = f.get("type").str(); id.isStr() && (ty == "eq" || ty == "loud" || ty == "spec" || ty == "tuner" || ty == "measure" || ty == "loopr" || ty == "outbd" || ty == "detail")) p = objWith(p, key("_nbid"), id);
         // the name a Pro EQ's live spectrum and a measuring device's readings come under (eqs_spec.h, dev_tap.h)
-        if (const std::string_view ty = f.get("type").str(); id.isStr() && (ty == "eq" || ty == "loud" || ty == "spec" || ty == "tuner" || ty == "measure")) p = objWith(p, key("_nbid"), id);
         if (f.get("type").str() == "mlim" && truthy(f.get("sec").get("on"))) p = limiterSections(f, p);
         // Quality: "High quality everywhere" is the song's own "sq" ('clean'), so it holds for every device, one added later, one on the
         // Master and one in a Rack alike. An older song wrote it at each effect ("q", 'clean' or 'classic'): that one goes first.
@@ -819,7 +826,7 @@ private:
         for (size_t i = 0; i < T.size(); i++) {
             const Value t = T.at(i); const std::string_view inst = t.get("inst").get("preset").str();
             if (idText(t.get("id")) == self || truthy(t.get("mute")) || inst.empty()) continue;
-            if (inst == "drums" || inst == "kick" || inst == "perc" || inst == "zsnare" || inst == "zclap" || inst == "zhat" || inst == "ztom" || inst == "vxkit" || inst == "sfx") continue;
+            if (inst == "drums" || inst == "kick" || inst == "perc" || inst == "zsnare" || inst == "zclap" || inst == "zhat" || inst == "ztom" || inst == "vxkit" || inst == "sfx" || inst == "cicad") continue;   // cicadas follow the chords, they don't make them
             const Value cl = t.get("clips");
             for (size_t c = 0; c < cl.size(); c++) {
                 const Value C = cl.at(c), N = C.get("notes"); if (!truthy(N) || truthy(C.get("mute"))) continue;
@@ -1139,7 +1146,7 @@ private:
     // dial in a place reaches the engine while the song plays (native/instruments/etrum.cpp)
     Value etrumInst(const Value& I) const {
         Value o = I;
-        for (const char* k : {"a", "b"}) {
+        for (const char* k : {"a", "b", "c", "d"}) {
             if (!I.get(k).isObj() || I.get(k).get("preset").str() == "etrum") continue;
             const Value J = instOf(I.get(k)); ObjBuilder rest;
             for (uint32_t i = 0; J.isObj() && i < J.obj()->size(); i++) {

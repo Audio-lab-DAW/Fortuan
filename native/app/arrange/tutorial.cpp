@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Pointing (the ? menu, "Point at things"; F1). The app works as always, and a card at the pointer says what is
 // under it: its name and key, one line, and its value, which follows. Ilja's pick PT1, 26 Dec 2026 (before that Tutorial mode
 // froze the app). The words are the controls' own tooltips (View::helpAt); views that paint several controls answer for each.
@@ -137,9 +140,10 @@ class TutorialLayer : public View {
     wakeAt(fWin->now());
   }
   void fitTo(SkSize s) override {
-    width(s.width());
-    height(s.height());
-    if (s != fFit) { fFit = s; place(s); }
+    if (s == fFit) return;  // a size asks for a layout: said again in every layout, the window would draw for ever
+    fFit = s;
+    width(s.width()).height(s.height());
+    place(s);
   }
   bool hitSelf(SkPoint) const override { return false; }
   std::string describe() const override { return "Pointing"; }
@@ -333,6 +337,10 @@ std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
     case Name: return "Track name|Click it to pick track.";
     case FxSlot: return "Effect|One of the effects of this track. Click it to open it.";
     case FxAdd: return "Add an effect|Puts an effect on this track.";
+    case Singers: return "Singers|Click for lead, doubles, harmony, width and each singer. Double-click opens Vocal window.";
+    case More:
+      if (const VocalQuick::At v = fVoice.at(p); v.what) { *area = fVoice.rect(v); return fVoice.help(v); }
+      break;
     case Send: return "Send|How much of this track goes to a return.";
     case SendPre: return "Pre or post fader|Pre: the send does not follow the track's fader.";
     case Out: return "Output|Where this track's sound goes.";
@@ -344,6 +352,7 @@ std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
       if (slim()) return "Volume|Drag up or down. A click shows this channel large.";
       return "Volume|Drag fader. Double-click for 0 dB.";
     case Impact_: *area = impactRect(); return "Performance impact|This channel's processor load and its heaviest device. Click it for the whole list.";
+    case Route: return "Routing|Where this track plays, what it sends to and what comes in. Green, yellow, blue light up for each.";
     case Mute: return "Mute|Silences this track.";
     case Solo: return "Solo|Only soloed tracks are heard. Click again to bring everything back.";
     case Grip: return "Strip width|Drag to make the strip wider or narrower.";

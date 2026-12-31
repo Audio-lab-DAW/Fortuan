@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a text field of several lines: wraps, scrolls, caret, selection (Shift + arrows, drag, double-click a word,
 // triple-click a line), clipboard, its own undo, input-method composing text. Enter starts a new line, Cmd/Ctrl + Enter sends.
 #pragma once
@@ -18,6 +21,7 @@ class TextArea : public View {
   void setPlaceholder(const std::string& t) { if (t != fPlaceholder) { fPlaceholder = t; invalidate(); } }
   std::function<void(const std::string&)> onChange;
   std::function<void()> onSend;
+  float fontSize = 0;  // 0: the usual size
   std::string selected() const;
   size_t caret() const { return fCaret; }
   float scrolled() const { return fScroll; }

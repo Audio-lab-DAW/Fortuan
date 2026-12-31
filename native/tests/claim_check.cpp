@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // One check per bug that the local and outside AIs claimed and that proved real (30 Dec 2026). Each is meant to be run under
 // AddressSanitizer as well: several of them read freed or foreign memory without the fix.
 //   build/alclaimcheck [name ...]      (no name: all, in one process)

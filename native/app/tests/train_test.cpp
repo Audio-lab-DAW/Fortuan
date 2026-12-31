@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Cortex's Train page in the whole app, with 421Thalamus on the null device and real clicks.
 //   fortuan_native_train_test --out DIR      (exit 0 = every check passed)
 // The training helper is this program itself (--fake-helper): it talks like tools/cortex-lab/cortex_train.py, obeys pause,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the instruments' pictures and presets in the whole app, heard through 421Thalamus.
 //   fortuan_native_inst_pics_test --out DIR [--part K/N] [--only wheel]     (exit 0 = every check passed)
 // 1. The app with the real engine: a track per instrument, real pointer events on the picture's grab points, a preset from
@@ -1540,6 +1543,7 @@ int main(int argc, char** argv) {
       double rms = 0, top = 0;
       const bool ok = hear(I, drum ? 36 : 48, rms, top);
       ++heard;
+      if (d.type == "outbi") { check(ok && top == 0, who + ": silent without the synth on the desk"); continue; }
       check(ok && rms > 1e-4 && top < 8, who + " sounds (level " + std::to_string(rms) + ", peak " + std::to_string(top) + ")");
     }
   }

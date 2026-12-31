@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 5): the shared materials every screen is dressed with. One owner per kind of look:
 // - Light engine: lamps are numbers (position, colour, power, reach). Raised controls get a bevel band facing the lamp,
 //   sunk-in screens a lit far wall, panels a soft pool; all of it is ONE runtime shader (SkSL, runs on the GPU; the CPU
@@ -212,6 +215,7 @@ class MeterView : public View {
   size_t clouds() const { return fClouds.size(); }  // tests: pictures on screen now
   float shownLevel(int ch = 0) const { return fShown[ch]; }
   float peak(int ch = 0) const { return fPeak[ch]; }
+  bool hot = false;  // at or over -1 dB: its peak lines shine on HDR screens (where the scale's top is not 0 dB, the owner says)
   void setPeaksForTest(float l, float r) { fPeak[0] = l; fPeak[1] = r; }  // tests: only the two lines
   void paint(SkCanvas* c, const Ctx& x) override;
   void wake(double now) override;

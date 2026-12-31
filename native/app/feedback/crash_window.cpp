@@ -1,12 +1,16 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the start after a crash: what is known about it (crash/crash.h), what the person was doing in their own
-// words, and one press that goes on and sends it. The tick is on, and what goes out can be read first. What could not be sent
-// waits in crash-unsent.json for the next start.
+// words, and one large button that sends it and goes on (Ilja, 31 Dec 2026: "ask once after a crash"). Nothing goes without
+// that press, or without Always in Settings, and what goes out can be read first. What could not be sent waits in crash-unsent.json for the next start.
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
 
 #include "ai/ai.h"
+#include "ai/net.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/text_area.h"
@@ -28,8 +32,9 @@ std::filesystem::path waiting(AppCore& app) {
   return std::filesystem::path(std::u8string(p.begin(), p.end()));
 }
 
-// loud: say that it arrived, or that it waits
-void send(AppCore& app, const std::string& body, bool loud) {
+}  // namespace
+
+void send(AppCore& app, const std::string& body, const std::string& said) {
   std::error_code ec;
   if (!app.ai() || !app.ai()->http) return;
   { std::ofstream f(waiting(app), std::ios::binary | std::ios::trunc); f << body; }  // first of all: the app may close or crash again
@@ -40,16 +45,30 @@ void send(AppCore& app, const std::string& body, bool loud) {
   r.timeoutS = 15;
   r.headers = {{"Cache-Control", "no-cache"}, {"Content-Type", "application/json"}};
   AppCore* a = &app;
-  app.ai()->work([http = app.ai()->http.get(), r, a, loud](ai::Jobs::Cancel) -> std::function<void()> {
-    const int status = http->send(r).status;
-    return [a, status, loud] {
+  app.ai()->work([http = app.ai()->http.get(), r, a, said](ai::Jobs::Cancel) -> std::function<void()> {
+    const ai::HttpResponse got = http->send(r);
+    const int status = got.status;
+    // What the server calls the report, unreadable: a later version can say that it is fixed (trouble.cpp)
+    const std::string id = status / 100 == 2 ? frame::Json::parse(got.body).get("id") : "";
+    const std::string mark = id.empty() ? "" : ai::sha256(id.data(), id.size()).substr(0, 12);
+    return [a, status, said, mark] {
       const bool sent = status / 100 == 2;
       std::error_code ec;
       if (sent || status == 400 || status == 413) std::filesystem::remove(waiting(*a), ec);  // one that is refused is not sent for ever
-      if (loud) a->frame().notices.post(sent ? "Crash report sent. Thank you" : "Crash report not sent. Fortuan tries again at next start", sent ? 1 : 2, frame::Notices::Loud);
+      if (!mark.empty()) {
+        frame::Json l = a->frame().prefs.get("reports.sent");
+        if (l.type != frame::Json::Arr) l = frame::Json::array();
+        l.push(frame::Json(mark));
+        while (l.a.size() > 50) l.a.erase(l.a.begin());
+        a->frame().prefs.set("reports.sent", l);
+      }
+      if (!said.empty()) a->frame().notices.post(sent ? said : "Report not sent. Fortuan tries again at next start", sent ? 1 : 2, frame::Notices::Loud);
     };
   });
 }
+
+namespace {
+constexpr const char* kThanks = "Crash report sent. Thank you";
 
 class CrashWindow : public Box {
  public:
@@ -63,50 +82,56 @@ class CrashWindow : public Box {
     add<Label>(body, 2, Label::Lab);
     add<Label>("What were you doing?", 2, Label::Ink);
     fNote = add<TextArea>("", "You can leave this empty", kIn, 62.f, 1500);
-    fNote->onSend = [this] { finish(1); };
+    fNote->onSend = [this] { finish(true); };
     fWhat = add<ScrollView>();
     fWhat->height(150);
     fWhat->content()->padding(8);
     fWhat->content()->add<Label>(crash::asText(fR), 1, Label::Lab)->table();
     fWhat->setHidden(true);
     View* line = add<View>();
-    line->row().alignItems(1).justify(3).gap(10);
-    View* tick = line->add<View>();
-    tick->row().alignItems(1).gap(7);
-    fSend = tick->add<Toggle>(app.frame().prefs.flag("crash.send"), [this](bool on) { fApp.frame().prefs.set("crash.send", frame::Json(on)); });
-    tick->add<Label>("Send crash report", 1, Label::Lab)->oneLine();
+    line->row().alignItems(1).gap(7);
+    fSafe = line->add<Toggle>(app.frame().safeMode(), [](bool) {});
+    line->add<Label>("Start in safe mode", 1, Label::Lab)->oneLine();
+    line->add<View>()->grow();
     Button* show = line->add<Button>("Show report", [this] { fWhat->setHidden(!fWhat->hidden()); relayout(); });
     show->quiet = true;
     show->tip = "All that is sent. Never your songs or their names";
+    Button* go = add<Button>("Send report", [this] { finish(true); });
+    go->height(42);
+    go->setOn(true);
     View* foot = add<View>();
-    foot->row().justify(2).gap(8);
-    foot->add<Button>("Safe mode", [this] { finish(0); });
-    foot->add<Button>("Start normally", [this] { finish(1); })->setOn(true);
+    foot->row().alignItems(1).gap(7);
+    fAlways = foot->add<Toggle>(false, [](bool) {});
+    foot->add<Label>("Always send these", 1, Label::Lab)->oneLine();
+    foot->add<View>()->grow();
+    foot->add<Button>("Don't send", [this] { finish(false); })->quiet = true;
   }
   bool canFocus() const override { return true; }
   bool key(const KeyEvent& e) override {
-    if (e.key == Key::Escape) { finish(-1); return true; }
-    if (e.key == Key::Enter) { finish(1); return true; }
+    if (e.key == Key::Escape) { finish(false); return true; }
+    if (e.key == Key::Enter) { finish(true); return true; }
     return e.key != Key::Tab;
   }
   std::string describe() const override { return "Crash report"; }
 
  private:
-  void finish(int i) {
+  void finish(bool sends) {
     if (!fDone) return;
     const auto done = std::exchange(fDone, nullptr);
     AppCore& app = fApp;
-    const std::string body = fSend->on() ? crash::bodyOf(fR, fNote->value()) : "";
+    const std::string body = sends ? crash::bodyOf(fR, fNote->value()) : "";
+    if (sends && fAlways->on()) app.frame().prefs.set("crash.reports", frame::Json(std::string("always")));
+    const int start = fSafe->on() ? 0 : 1;
     window()->closeLayer(this);
-    done(i);
-    if (!body.empty()) send(app, body, true);
+    done(start);
+    if (!body.empty()) send(app, body, kThanks);
   }
   AppCore& fApp;
   crash::Report fR;
   std::function<void(int)> fDone;
   TextArea* fNote = nullptr;
   ScrollView* fWhat = nullptr;
-  Toggle* fSend = nullptr;
+  Toggle *fSafe = nullptr, *fAlways = nullptr;
 };
 }  // namespace
 
@@ -119,6 +144,7 @@ void installCrash(AppCore& app) {
     if (!A || !A->song()) return v;
     for (auto& t : A->song()->tracks) { v.push_back(t.name); for (auto& c : t.clips) v.push_back(c.name); }
     for (auto& s : A->song()->sections) v.push_back(s.name);
+    v.push_back(A->song()->name);
     return v;
   };
   crash::state = [a] {
@@ -133,7 +159,11 @@ void installCrash(AppCore& app) {
   app.frame().askCrash = [a](const std::string& body, std::function<void(int)> done) {
     if (!crash::last()) return false;
     crash::Report r = *crash::last();
-    crash::setLast(nullptr);
+    crash::setLast(nullptr);  // one question for one crash
+    if (const std::string how = a->frame().prefs.text("crash.reports"); how != "ask") {
+      if (how == "always") send(*a, crash::bodyOf(r, ""), kThanks);
+      return false;  // only the question how to start
+    }
     View* v = a->ui().openLayer(std::make_unique<CrashWindow>(*a, std::move(r), body, std::move(done)), {0, 0}, true);
     a->ui().focus(v);
     return true;
@@ -142,7 +172,10 @@ void installCrash(AppCore& app) {
     std::ifstream f(waiting(*a), std::ios::binary);
     const std::string body((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     f.close();
-    if (!body.empty() && a->frame().prefs.flag("crash.send")) send(*a, body, false);
+    // it waits because somebody pressed Send (or chose Always); a report of sound gaps waits here too, and has its own setting
+    const bool may = body.find("\"kind\":\"late\"") != std::string::npos || body.find("\"kind\":\"slow\"") != std::string::npos ? a->frame().prefs.text("trouble.reports") != "never" : a->frame().prefs.text("crash.reports") != "never";
+    if (!body.empty() && may) send(*a, body, "");
+    sayFixed(*a);
   };
 }
 

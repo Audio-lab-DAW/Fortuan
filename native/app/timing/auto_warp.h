@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: new clips warp by themselves (Settings > Arrange, "arrange.autoWarp", Ilja, 25 Dec 2026). A loop or a song that
 // comes in from a file is brought to the song's tempo with its beats on the grid; what has no steady beat stays as it is.
 #pragma once
@@ -9,6 +12,9 @@
 #include "song/song.h"
 
 namespace fn::timing {
+
+// the warp a recording was given before, by its sound (rest/warp_menu.cpp): c.warp, null = none kept
+extern std::function<fm::Value(const float* L, size_t n)> keptWarp;
 
 struct NewWarp {
   double bpm = 0;                  // the recording's tempo, 0 = no steady beat: leave it alone

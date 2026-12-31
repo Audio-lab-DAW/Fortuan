@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Buttons with a job of their own in the flat design language (docs/native-ui/design-language.md): a tab, one of several
 // choices, a setting that is on or off, the main action. Every other theme shows them all as the plain ui::Button; the size
 // and the place of the word are the same in both, except for the room of a tick box or an arrow.
@@ -5,6 +8,7 @@
 //   Tab    = no face: its word; the one that is open stands in a box
 //   Choice = one block of a ChoiceBox: a mark under it, tinted in the accent when chosen (drawChoiceCell)
 //   Tick   = a tick box and its word (a setting that is on or off)
+//   Switch = a small slide switch and its word (something that changes the sound)
 //   Drop   = opens a menu: a small arrow at its right end
 //   Main   = what the window is for: solid accent
 #pragma once
@@ -18,7 +22,7 @@ namespace fn::ui {
 
 class FaceButton : public Button {
  public:
-  enum Face { Key, Tab, Choice, Tick, Drop, Main };
+  enum Face { Key, Tab, Choice, Tick, Switch, Drop, Main };
   // pic: a small picture in front of the word (menu_icons.h), or alone when there is no word; "" = none. col: its colour, 0 = the word's
   FaceButton(Face f, const std::string& pic, const std::string& text, std::function<void()> click, SkColor col = 0, const std::string& name = "");
   std::string describe() const override { return fSaid.empty() ? Button::describe() : fSaid; }

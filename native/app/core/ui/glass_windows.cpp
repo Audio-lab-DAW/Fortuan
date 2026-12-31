@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "core/ui/glass_windows.h"
 
 #include <algorithm>
@@ -27,6 +30,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"pitch", "Pitch Editor", "Pitch Editor", false},
           {"clip", "Audio Clip", "Audio Clip", false},
           {"grid", "Grid", "Grid", false},
+          {"vocal", "Vocal", "Vocal", false},
           {"zones", "Sampler zones", "Sampler zones", false},
           {"wavetable", "Wavetable editor", "Wavetable editor", false},
           {"cast", "Ballistic cast editor", "Edit |Blend two", false},
@@ -63,7 +67,8 @@ const std::vector<GlassGroup>& glassGroups() {
           {"samples", "Samples", "Samples", false},
           {"stems", "Split into stems", "Split into stems", false},
           {"voices", "AI voices", "AI voices", false},
-          {"cortex", "Cortex models", "Cortex models", false}}},
+          {"cortex", "Cortex models", "Cortex models", false},
+          {"namelab", "Artist Name Lab", "Artist Name Lab", false}}},
       {"Notes, chords and rhythm", {
           {"capture", "Capture", "Capture", true},
           {"capturehistory", "Capture history", "Capture history", false},
@@ -78,6 +83,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"sing", "Sing to notes", "Sing to notes", false},
           {"audiomidi", "Audio to MIDI", "Audio to MIDI", false},
           {"songkey", "Song key", "Song key", false},
+          {"tuning", "Tuning", "Tuning", false},
           {"build", "Build designer", "Build designer", false},
           {"phrases", "Phrases and DJ check", "Phrases and DJ check", false}}},
       {"Working on clips", {
@@ -96,6 +102,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"setlist", "Set list", "Set list", false},
           {"link", "Ableton Link", "Ableton Link", false},
           {"clock", "MIDI clock and time code", "MIDI clock and time code", false},
+          {"phone", "Phone as controller", "Phone as controller", false},
           {"osc", "OSC remote control", "OSC remote control", false}}},
       {"App itself", {
           {"settings", "Settings", "Settings", false},
@@ -104,6 +111,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"timemachine", "Time Machine", "Time Machine", false},
           {"history", "Undo and redo history", "Undo history|Redo history|History", false},
           {"workshop", "Workshop", "Workshop", false},
+          {"scalelab", "Scaling Lab", "Scaling Lab", false},
           {"tips", "Tips", "Tips", false},
           {"feedback", "Feedback", "Feedback", false},
           {"lessons", "Tutorials", "Tutorials", false},

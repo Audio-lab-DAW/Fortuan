@@ -28,6 +28,8 @@ Check 'the installer ends with 0' ((Run $Installer ($silent + "/LOG=`"$Out\insta
 Check "the program is in $app" (Test-Path $exe)
 Check 'no administrator was needed: nothing in Program Files' (-not (Test-Path (Join-Path $env:ProgramFiles $Name)))
 Check 'the benchmark songs came along' (Test-Path (Join-Path $app 'bench'))
+$singer = Join-Path $app 'fortuan-singer.exe'   # builds from before it have none
+if (Test-Path $singer) { Check 'the program that sings starts (it says how it is used and ends with 2)' ((Run $singer @('-') 60) -eq 2) }
 Check 'Start menu entry' (Test-Path $start)
 Check 'desktop shortcut' (Test-Path $desk)
 $un = Get-ItemProperty $unKey -ErrorAction SilentlyContinue

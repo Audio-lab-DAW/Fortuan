@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: glass windows (Ilja, 25 Dec 2026). Settings > Look > Theme > Glass windows: the three big ticks, a group's
 // tick, single ones; then each window opened solid and as glass: the song must show through it, nothing may be painted
 // again while nothing changes, and a frame of the whole window is timed both ways.
@@ -381,7 +384,7 @@ int main(int argc, char** argv) {
            "mix.mfit,mix.routing,mix.snaps,mix.vca,mix.whereClipped,ni.clashes,ni.clipExplain,ni.drawArc,ni.freqMap,ni.gainStaging,"
            "ni.hpHints,ni.kickBass,ni.levelJourney,ni.mixCheck,ni.monoLoss,note.chance,note.expr,note.generate,note.quantizeWindow,"
            "osc.panel,plugins.list,project.new,project.songInfo,project.timeMachine,ref.panel,smp.panel,view.chordMemory,"
-           "view.commandsTab,view.cpu,view.cpuPer,view.loudness,view.performance,view.push,view.workshop,view.spectrum,app.settings";
+           "view.commandsTab,view.cpu,view.cpuPer,view.loudness,view.performance,view.push,view.scaleLab,view.workshop,view.spectrum,app.settings";
   const auto mixerOpen = [&] { ui::MixerPanel* m = r.app->arrangement()->mixer(); return m && !m->hidden(); };
   double solidMs = 0, glassMs = 0;
   int n = 0;

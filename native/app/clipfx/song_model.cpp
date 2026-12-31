@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): ClipModel over song::Song (see model.h). Edits are transactions on the song's store
 // (one undo step each, live drags merged), so undo, the engine's scene and a save all see them.
 #include <algorithm>

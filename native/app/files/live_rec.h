@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: recording while Live plays (Ilja, 25 Dec 2026, extras LX2 and LX3; docs/native-ui/live-engine.md, "Recording").
 // Two things, which can run at the same time:
 //  - a take: what you hear, the parts as you play them, becomes a new song (song/live_log.h, song/live_take.h);
@@ -86,6 +89,7 @@ class LiveRecorder {
   double fT0 = -1, fFrom = -1, fT1 = -1;         // the take's and the layers' first tick (-1 = where Live's log begins), the end
   std::vector<std::string> fAudio, fNotes;       // the tracks
   std::vector<Note> fPlayed;
+  style::Learner fStyles;                        // your limits of fast and long (play styles), kept while the app runs
   std::set<std::string> fFill;                   // the knobs the Fill holds
   std::map<std::string, Round> fRound;           // what goes round now, by held track
   std::map<std::string, double> fDrawn;          // how far each track's picture reaches

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The native instruments' "does it work" checks (task NB2, N5): for every registered instrument (or the ones named
 // on the command line), with a pattern of notes at 48 kHz:
 //   sound   it makes sound (peak above -40 dB) and no runaway level (peak under +6 dB)
@@ -795,6 +798,9 @@ int main(int argc, char** argv) {
             line(pr < 1e-6 && std::fabs(lv - .1768) < .006, "pan, level and squared velocity", d);
             const Render ct = zs("{" + all + ",\"ct\":1200}", {{.01, .8, 60, 1}}, 1.2), kt = zs("{" + all + ",\"kt\":0}", {{.01, .8, 72, 1}}, 1.2);
             line(std::abs(ups(ct, .05, .35) - 132) <= 3 && std::abs(ups(kt, .05, .35) - 66) <= 2, "cents, and a zone with one pitch on every key", "");
+            const Render rv = zs("{" + all + ",\"rv\":true,\"lm\":1,\"ls\":0.1,\"le\":0.2}", {{.01, .95, 60, 1}}, 1.3);
+            std::snprintf(d, sizeof d, "first 0.2 s / 0.6-0.8 s: %.3f/%.3f, forwards %.3f/%.3f", rmsAt(rv, .02, .2), rmsAt(rv, .6, .8), rmsAt(plain, .02, .2), rmsAt(plain, .6, .8));
+            line(finite(rv) && rmsAt(rv, .02, .2) < rmsAt(rv, .6, .8) && rmsAt(plain, .02, .2) > rmsAt(plain, .6, .8), "one zone backwards, the others as they are", d);
         }
         if (sOk != sN) fails++;
         std::printf("sampler  %d of %d checks pass\n", sOk, sN);

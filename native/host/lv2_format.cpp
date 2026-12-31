@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // LV2 plug-ins behind the AudioLab plug-in interface (plugin_api.h). LV2 (native/third_party/lv2, ISC licence) is a small C
 // interface; everything about a plug-in stands in text files beside its program (lv2_world.h). How Fortuan keeps to it:
 //   - A plug-in is made for one sample rate and one largest block. When either changes it is made again, with its settings.
@@ -10,6 +13,7 @@
 //     given time, only while it is open.
 #include "plugin_api.h"
 #include "live_tools.h"
+#include "win_load.h"
 #include "lv2_parts.h"
 #include "lv2_view.h"
 #include "lv2/atom/util.h"
@@ -56,7 +60,7 @@ namespace fs = std::filesystem;
 void* openFile(const std::string& path, std::string& err) {
 #ifdef _WIN32
     void* l = (void*)LoadLibraryExW(fs::u8path(path).wstring().c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
-    if (!l) err = "the file could not be loaded (" + std::to_string(GetLastError()) + ")";
+    if (!l) err = winLoadError(GetLastError());
 #else
     void* l = dlopen(path.c_str(), RTLD_LOCAL | RTLD_NOW);
     if (!l) { const char* e = dlerror(); err = e ? e : "the file could not be loaded"; }
@@ -581,7 +585,8 @@ private:
         if (!hears_) return;
         for (Dial& x : dials_) if (x.fromLane) { sendSet(x, x.lane); x.fromLane = false; }
         uint32_t port, type, n;
-        while (fromUi_.get(port, type, n, inMsg_.data())) for (Seq& s : seqs_) if (s.p->in && s.p->index == port) s.add(0, type, n, inMsg_.data());
+        const size_t upTo = fromUi_.now();
+        while (fromUi_.get(port, type, n, inMsg_.data(), upTo)) for (Seq& s : seqs_) if (s.p->in && s.p->index == port) s.add(0, type, n, inMsg_.data());
         if (askAll_.exchange(false) && !d.params.empty()) { const Ids& k = Ids::get(); Object o(k.patchGet); hears_->add(0, k.Object, o.n, o.b); }
     }
     void note(const NoteEvent& n, int frames) {

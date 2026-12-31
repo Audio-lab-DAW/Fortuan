@@ -10,6 +10,8 @@ Drive runs on the exact same zero-latency saturation core as [Saturate](saturate
 
 ## In Fortuan (the native app, from 1.852)
 - The picture is one wave: thin as it comes in, bold as it leaves, bent through the curve the engine uses. Drag its side for **Drive** and the ring for **Bias**. **Model**, at the top of the dials, chooses one of the ten curves below; a preset brings its own, and the group **Curves** has presets that use the other nine. While sound passes, the wave is as high as the sound is loud, so you see how hard the curve bends it.
+- **Amp** turns Drive into a guitar or bass amp with its loudspeaker: **Clean**, **Blues**, **Rock**, **Lead** or **Bass**. Five dials: **Drive**, **Low**, **Middle**, **High** and **Mic**, the place of the microphone before the speaker (0 % its middle, bright; 100 % its edge, dark). **Speaker** chooses another cabinet, or none. In the picture the upper line is the tone, with a dot each for Low, Middle and High; below it the wave as it leaves the amp, and the speaker with the microphone to drag. Every amp is about as loud as what goes in, at any Drive. **Off** is Drive as it always was.
+- An amp adds no delay and costs little: the heaviest takes about 2 % of one processor core for a sound that is the same on both sides, twice that when the sides differ.
 - **Output** (`-24 to +24 dB`, default `0 dB`) sets the level after the blend, as in [Saturate](saturate.md). Every preset sets it so that Drive comes out about as loud as what goes in, at most 2.5 dB louder. Songs saved before keep their level.
 - The rest of this guide was written for the old web app; what it says about the panel can look different here.
 

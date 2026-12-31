@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the pictures of Tide and Tide Notes (25 Dec 2026), the same touch engine as the other effects' (fx_pics3.cpp). The water is the
 // engine's own (native/engine/core/water.h, dev_tide.h), so what is drawn is what is heard: from bank to bank the surface says how
 // far down every band is turned (Filter), which way it leans (Pan, band by band) or where the boat floats (Pan, the whole sound).

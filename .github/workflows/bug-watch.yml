@@ -97,7 +97,11 @@ jobs:
             python3 tools/bugs/pictures.py good looks diff --again looks2 --moves moves.json | tee -a "$GITHUB_STEP_SUMMARY"
             gh release upload app-pictures moves.json --clobber
             cp looks/findings.txt diff/; cp good/findings.txt diff/findings-good.txt
-            node tools/bugs/watch.mjs looks found diff
+            # changed looks become a finding once per published update, not every night main moves on: that would cost usage for nothing
+            V=$(gh release view --json tagName --jq .tagName); gh release download app-pictures -p looked-at.txt || true
+            if [ ! -f looked-at.txt ]; then echo "$V" > looked-at.txt; gh release upload app-pictures looked-at.txt; fi
+            if [ "$V" = "$(cat looked-at.txt)" ]; then PICTURES=no node tools/bugs/watch.mjs looks found diff
+            else node tools/bugs/watch.mjs looks found diff; echo "$V" > looked-at.txt; gh release upload app-pictures looked-at.txt --clobber; fi
           else
             cp latest.tar.zst good.tar.zst; gh release upload app-pictures good.tar.zst
             echo "The first set: from now on every night is compared with it" | tee -a "$GITHUB_STEP_SUMMARY"

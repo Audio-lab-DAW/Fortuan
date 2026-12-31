@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RECB): Record (see files.h). Audio takes come from 421Thalamus as files; notes from the Capture
 // path (midiwin::Hub::onNote) into NoteRec. No timer of its own: while recording, one wake of the window's frame clock
 // about 20 times a second moves the picture of the take (only the new slice repaints) and follows the loop.
@@ -8,6 +11,8 @@
 #include <filesystem>
 #include <set>
 
+#include "arrange/live_signs.h"
+#include "rest/rest.h"
 #include "arrange/arrange.h"
 #include "arrange/bar_parts.h"
 #include "arrange/takes.h"
@@ -18,6 +23,7 @@
 #include "frame/frame.h"
 #include "frame/settings.h"
 #include "include/core/SkCanvas.h"
+#include "include/core/SkPathBuilder.h"
 #include "midiwin/midiwin.h"
 #include "pianoroll/piano_roll.h"
 #include "song/engine.h"
@@ -109,9 +115,50 @@ void FileServices::setMonitoring(int ti, const std::string& m) {
   fWin.notify("You hear the input through this track. With speakers near the microphone it can howl: use headphones.", 2);
 }
 
+namespace {
+// an Outboard with an input stands in these effects, switched on
+bool withInput(const fm::Value& F) {
+  for (size_t i = 0; i < F.size(); ++i) {
+    const fm::Value f = F.at(i), on = f.get("on"), p = f.get("p"), in = p.get("in");
+    if (f.get("type").str() == "outbd" && !(on.isBool() && !on.boolean()) && in.isStr() && in.str() != "off" && !in.str().empty()) return true;
+  }
+  return false;
+}
+bool takesInput(const fm::Value& master, const fm::Value& tracks) {
+  if (withInput(master)) return true;
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    if (withInput(tracks.at(i).get("fx"))) return true;
+    const fm::Value I = tracks.at(i).get("inst"), in = I.get("in");
+    if (I.get("preset").str() == "outbi" && in.isStr() && in.str() != "off" && !in.str().empty()) return true;
+  }
+  return false;
+}
+}  // namespace
+
+void FileServices::measureOutboard(const std::string& name, bool synth, std::function<void(bool, double, const std::string&)> done) {
+  if (!fArr || !fArr->engine().hasSound()) return done(false, 0, "Audio engine is off.");
+  if (fArr->playing()) fArr->stop();
+  std::string id;
+  fm::json::writeString(id, name);
+  fArr->engine().send("{\"cmd\":\"outboard\",\"id\":" + id + (synth ? ",\"synth\":true}" : "}"), [synth, done = std::move(done)](const std::string& a) {
+    bool ok = false;
+    const Json j = Json::parse(a, &ok);
+    const Json* o = j.find("ok");
+    if (ok && o && o->boolean()) return done(true, j.getNum("ms"), "");
+    const std::string e = ok ? j.get("error") : "";
+    done(false, 0, e == "silent" && synth ? "Your synth was not heard. Check its MIDI channel, the cables, Input and the input device in Settings > Audio."
+                 : e == "silent" ? "Nothing came back. Check the cables, Output, Input and the input device in Settings > Audio."
+                 : e == "lost" && synth ? "The notes came back at different times. Choose a short, sharp sound without echo on your synth while you measure."
+                 : e == "lost" ? "Sound came back, but not the chirps. Turn echo and heavy distortion on your hardware off while you measure."
+                 : e == "busy" ? "Fortuan is recording or measuring something else. Try again when it is done."
+                               : "The input is closed. Choose an input device in Settings > Audio.");
+  });
+}
+
 void FileServices::syncMonitor(bool force) {
   song::Song* s = fArr ? fArr->song() : nullptr;
   if (fVoice) fVoice->songChanged();
+  rest::catchSong();
   std::string list;
   if (s && recInput.empty())
     for (int i = 0; i < (int)s->tracks.size(); ++i) {
@@ -122,21 +169,24 @@ void FileServices::syncMonitor(bool force) {
       list += std::string(list.empty() ? "" : ",") + "{\"id\":\"" + plain(id) + "\",\"ch\":" + inputChannels(trackInput(i)) + ",\"mode\":\"" +
               m + "\",\"armed\":" + (armed ? "true" : "false") + "}";
     }
-  if (!force && list == fMonSent) return;
-  if (list.empty() && fMonSent.empty()) return;  // the input stays closed
-  auto line = [&](const std::string& l) {
+  const bool open = s && recInput.empty() && takesInput(s->value().get("mfx"), s->value().get("tracks")), was = fOutbOpen;
+  if (!force && list == fMonSent && open == was) return;
+  if (list.empty() && fMonSent.empty() && !open && !was) return;  // the input stays closed
+  fOutbOpen = open;
+  if (open && !was && fArr->engine().microphone(true) < 0) fWin.notify("Outboard can't hear your hardware. " + recordProblem("\"error\":\"microphone refused\""), 3);
+  auto line = [&](const std::string& l, bool open) {
     std::string q;
     fm::json::writeString(q, "[" + l + "]");
-    std::string r = "{\"cmd\":\"vxin\",\"tracks\":" + q;
+    std::string r = "{\"cmd\":\"vxin\",\"tracks\":" + q + (open ? ",\"open\":true" : "");
     const std::string uid = fFrame.prefs.text("audio.input");
     if (!uid.empty()) { std::string u; fm::json::writeString(u, uid); r += ",\"uid\":" + u; }
     return r + "}";
   };
   // another device: the input closes first (the engine keeps an open one)
-  if (force && !fMonSent.empty() && !list.empty()) fArr->engine().send(line(""), nullptr);
+  if (force && (!fMonSent.empty() || was) && (!list.empty() || open)) fArr->engine().send(line("", false), nullptr);
   fMonSent = list;
   hear();
-  fArr->engine().send(line(list), [this, some = !list.empty()](const std::string& a) {
+  fArr->engine().send(line(list, open), [this, some = !list.empty() || open](const std::string& a) {
     bool ok = false;
     const Json j = Json::parse(a, &ok);
     const Json* o = j.find("ok");
@@ -358,6 +408,7 @@ void FileServices::installRecord() {
         tick("Layers when a track is armed, else a new song", to.empty() || to == "auto", "live.recordTo.auto");
         tick("Always a new song, with the armed tracks in it", to == "song", "live.recordTo.song");
         tick("Always layers into part that plays", to == "part", "live.recordTo.part");
+        tick("Split layers by play style", fFrame.prefs.flag("live.splitStyles"), "live.splitStyles");
         { MenuItem m; m.label = "Make a song of what was just played"; m.disabled = fArr->liveLog.log.empty(); m.run = [this] { fFrame.cmds.run("live.keep"); }; items.push_back(m); }
         items.push_back({"-"});
       }
@@ -445,6 +496,7 @@ void FileServices::startNotes() {
   fPass = 0;
   if (fArr->playing()) fArr->engine().heardBeat(0, &fPass);
   fDrawnTo = from;
+  fTakeLevels.clear();
   // a fixed length counts from the bar line closest to where Record was pressed. Punch has its own end
   fFixFrom = from; fFixPass = fPass; fFixLen = 0; fFixDone = false;
   if (fFrame.prefs.flag("rec.fixed") && !fPunch) {
@@ -473,7 +525,7 @@ void FileServices::toggleRecord() {
         Json j = Json::parse("{" + res + "}", &parsed);
         int n = 0, first = -1;
         std::string err = ok ? "" : recordProblem(res);
-        if (ok && parsed && j.find("takes") && fArr->song() == fRecSong) placeTakes(*j.find("takes"), n, first, err);
+        if (ok && parsed && j.find("takes") && fArr->song() == fRecSong) { placeTakes(*j.find("takes"), n, first, err); safe.ended(); }
         endRecord(n, first, err);
       });
       return;
@@ -488,8 +540,10 @@ void FileServices::toggleRecord() {
   fRecAudio.clear();
   fRecNotes.clear();
   std::string tracks;
+  bool refused = false;
   auto take = [&](int ti) {
     const std::string& id = s.tracks[(size_t)ti].id;
+    if (mayRecord && !mayRecord(id)) { refused = true; return; }
     if (holdsNotes(s, ti)) {
       fRecNotes.push_back(id);
       const std::string to = fVoice ? fVoice->target(s, ti) : "";  // a Mouth Kit that plays another track: the take goes there
@@ -505,7 +559,12 @@ void FileServices::toggleRecord() {
     for (int i = 0; i < (int)s.tracks.size(); ++i) if (fArr->armed(s.tracks[(size_t)i].id)) take(i);
   if (tracks.empty() && fRecNotes.empty() && !recNewTrack && fArr->selTrack >= 0 && fArr->selTrack < (int)s.tracks.size() &&
       !(special && !audioTrack(s, fArr->selTrack)))
+  {
     take(fArr->selTrack);
+    if (!fRecNotes.empty())  // two keyboards, a track each: what the other one plays is kept, too
+      for (int i = 0; i < (int)s.tracks.size(); ++i) if (i != fArr->selTrack && fArr->keyMarks().count(s.tracks[(size_t)i].id)) take(i);
+  }
+  if (refused && tracks.empty() && fRecNotes.empty()) return;
   if (tracks.empty() && fRecNotes.empty()) {
     fRecAudio = {"new"};
     tracks = "{\"id\":\"new\",\"ch\":[0,1]}";
@@ -542,9 +601,7 @@ void FileServices::toggleRecord() {
     go();
     return;
   }
-  std::string dir = (s.audioDir().empty() ? fs::temp_directory_path().string() : fs::path(s.audioDir()).parent_path().string()) + "/takes";
-  std::error_code ec;
-  fs::create_directories(dir, ec);
+  const std::string dir = takesFolder();
   fRec = RecStarting;
   e.recordInput = recInput.empty() ? fFrame.prefs.text("audio.input") : recInput;
   recChanged();
@@ -567,6 +624,12 @@ void FileServices::toggleRecord() {
     }
     go();
   });
+}
+
+std::string FileServices::takesFolder() {
+  song::Song& s = *fArr->song();
+  if (nameSong) nameSong(s);
+  return safe.folder(s);
 }
 
 void FileServices::placeTakes(const Json& takes, int& n, int& first, std::string& err) {
@@ -665,7 +728,7 @@ void FileServices::writePass(bool) {
   // the loop's next pass plays them: only these tracks' clips are swapped, nothing reloads
   for (const std::string& id : ids) {
     const std::string node = s->trackClipsJson(id);
-    if (!node.empty()) fArr->engine().launch(id, node, fArr->beatNow());
+    if (!node.empty()) fArr->engine().launch(id, node, fArr->edgeBeat());
   }
 }
 
@@ -745,14 +808,15 @@ void FileServices::recTick() {
   int pass = 0;
   const double b = fArr->engine().heardBeat(0, &pass);
   if (!std::isfinite(b)) return;
-  if (fPunch && !fLoopOn && s->tempo.span(fLoopB, b) > 0.35) {  // past the punch out (and the input's delay): done, the song plays on
+  const double lag = 0.35 + std::max(0.0, fFrame.prefs.number("audio.recOffset")) / 1000;  // the input's delay, and what Settings > Audio adds to it
+  if (fPunch && !fLoopOn && s->tempo.span(fLoopB, b) > lag) {  // past the punch out (and the input's delay): done, the song plays on
     fWasPlaying = !fPiece || fWasPlaying;
     toggleRecord();
     return;
   }
   if (fFixLen > 0) {  // the fixed length is over (and the input's delay): the song plays on
     const double over = fixedAt(b, pass) - fFixLen;
-    if (over >= 0 && (fRecAudio.empty() || s->tempo.span(b - over, b) > 0.35)) {
+    if (over >= 0 && (fRecAudio.empty() || s->tempo.span(b - over, b) > lag)) {
       fWasPlaying = fFixDone = true;
       toggleRecord();
       return;
@@ -763,6 +827,7 @@ void FileServices::recTick() {
     fPass = pass;
     writePass(false);
     fDrawnTo = s->loopA;
+    fTakeLevels.clear();
     tl->invalidate();
   } else if (s->loopOn && !fPiece && fNotes.pending() && b < s->loopB && s->tempo.span(b, s->loopB) < 0.35) {
     writePass(false);  // in time for the next pass
@@ -771,6 +836,7 @@ void FileServices::recTick() {
   const auto& v = fArr->view();
   const float x0 = float((std::min(fDrawnTo, b) - v.x0) * v.ppb) - 2, x1 = float((b - v.x0) * v.ppb) + 2;
   fDrawnTo = b;
+  if (!fRecAudio.empty() && (fTakeLevels.empty() || b > fTakeLevels.back().first)) fTakeLevels.push_back({b, std::max(0.f, fInLevel)});
   if (x1 < 0 || x0 > tl->bounds().width()) return;
   auto row = [&](const std::string& id) {
     const int ti = s->trackIndex(id);
@@ -798,21 +864,48 @@ void FileServices::drawTake(SkCanvas* c, const SkRect& area) {
   if (to <= from) return;
   auto X = [&](double b) { return float((b - v.x0) * v.ppb); };
   SkPaint body, head, ink;
-  body.setColor(SkColorSetARGB(60, 216, 64, 74));
-  head.setColor(SkColorSetARGB(190, 216, 64, 74));
-  ink.setColor(SkColorSetARGB(235, 255, 214, 214));
+  body.setColor(0xffa5332b);  // the whole clip is red (Ilja's pick RC1, 30 Dec 2026)
+  head.setColor(SkColorSetARGB(51, 0, 0, 0));
+  ink.setColor(0xffffd9d6);
+  ink.setAntiAlias(true);
+  const SkRect part = c->getLocalClipBounds();
   auto row = [&](const std::string& id, bool notes) {
     const int ti = s.trackIndex(id);
     if (ti < 0 || s.tracks[(size_t)ti].hidden) return;
     const float y = fArr->rowTop(ti) - v.y0 + 2, h = fArr->rowHeight(ti) - 4;
     if (y > area.bottom() || y + h < 0) return;
-    c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + h), body);
-    c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + 3), head);
-    if (!notes) return;
+    if (ui::stageLook.tracks) ui::drawStageTake(c, SkRect::MakeLTRB(X(from), y, X(to), y + h));
+    else c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + h), body);
+    const float bar = h >= 34 ? 14 : 3;
+    c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + bar), head);
+    if (!notes) {  // how loud it came in so far, as a wave
+      const float mid = y + bar + (h - bar) / 2, half = (h - bar) / 2 - 3;
+      auto a = std::lower_bound(fTakeLevels.begin(), fTakeLevels.end(), v.x0 + (part.left() - 4) / v.ppb, [](const auto& q, double b) { return q.first < b; });
+      if (half < 2 || a == fTakeLevels.end()) return;
+      if (a != fTakeLevels.begin()) --a;
+      SkPathBuilder w;
+      std::vector<SkPoint> low;
+      float last = -1e9f, top = 0;
+      for (auto i = a; i != fTakeLevels.end(); ++i) {
+        const float px = X(i->first);
+        top = std::max(top, i->second);
+        if (px - last < 1 && i + 1 != fTakeLevels.end()) continue;
+        const float k = std::max(0.6f, top * top * half);
+        low.empty() ? w.moveTo(px, mid - k) : w.lineTo(px, mid - k);
+        low.push_back({px, mid + k});
+        last = px;
+        top = 0;
+        if (px > part.right() + 4) break;
+      }
+      for (auto i = low.rbegin(); i != low.rend(); ++i) w.lineTo(*i);
+      w.close();
+      c->drawPath(w.detach(), ink);
+      return;
+    }
     // fixed heights by pitch (seven octaves), so notes drawn before never move
     for (const RecNote& n : fNotes.notes()) {
       if (n.track != id || (fNotes.lanes && n.pass != fPass)) continue;
-      const float k = float(std::clamp(n.p, 24, 107) - 24) / 83.f, ny = y + 5 + (1 - k) * (h - 10);
+      const float k = float(std::clamp(n.p, 24, 107) - 24) / 83.f, ny = y + bar + 2 + (1 - k) * (h - bar - 7);
       c->drawRect(SkRect::MakeLTRB(X(n.s), ny, std::max(X(n.open ? to : n.e), X(n.s) + 2), ny + 2.5f), ink);
     }
   };

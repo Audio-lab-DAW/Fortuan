@@ -30,12 +30,12 @@ fcntl.ioctl(f, 0x405c5503, struct.pack('<HHHH80sI', 3, 1, 1, 1, b'Pretended Trac
 def put(*events):
     for t, c, v in (*events, (SYN, 0, 0)): os.write(f, struct.pack('<qqHHi', 0, 0, t, c, v))
 ids = 0
-def down(n, x):
+def down(n, x, y=45):
     global ids
     e = []
     for k in range(n):
-        ids += 1; e += [(ABS, SLOT, k), (ABS, ID, ids), (ABS, X, int((x + 18 * k) * PER_MM)), (ABS, Y, (45 + 5 * (k % 2)) * PER_MM)]
-    put(*e, (KEY, TOUCH, 1), (KEY, TAPS[n], 1), (ABS, 0, int(x * PER_MM)), (ABS, 1, 45 * PER_MM)); time.sleep(0.12)
+        ids += 1; e += [(ABS, SLOT, k), (ABS, ID, ids), (ABS, X, int((x + 18 * k) * PER_MM)), (ABS, Y, (y + 5 * (k % 2)) * PER_MM)]
+    put(*e, (KEY, TOUCH, 1), (KEY, TAPS[n], 1), (ABS, 0, int(x * PER_MM)), (ABS, 1, y * PER_MM)); time.sleep(0.12)
 def move(n, a, b, secs):
     steps = max(2, int(secs * 100))
     for s in range(1, steps + 1):
@@ -43,6 +43,11 @@ def move(n, a, b, secs):
         put(*[e for k in range(n) for e in ((ABS, SLOT, k), (ABS, X, int((x + 18 * k) * PER_MM)))], (ABS, 0, int(x * PER_MM))); time.sleep(0.01)
 def up(n): put(*[e for k in range(n) for e in ((ABS, SLOT, k), (ABS, ID, -1))], (KEY, TOUCH, 0), (KEY, TAPS[n], 0))
 def flick(n, by): a = 50 - by / 2; down(n, a); move(n, a, a + by, 0.12); up(n)
+def rise(n, by, secs=0.4):   # up is less than 0
+    at = 70 if by < 0 else 25; steps = int(secs * 100); down(n, 40, at)
+    for s in range(1, steps + 1):
+        put(*[e for k in range(n) for e in ((ABS, SLOT, k), (ABS, Y, int((at + 5 * (k % 2) + by * s / steps) * PER_MM)))], (ABS, 1, int((at + by * s / steps) * PER_MM))); time.sleep(0.01)
+    time.sleep(0.1); up(n)
 def say(what, wait=6): time.sleep(1.5); subprocess.run(['/bin/sh', '-c', f'echo "CHECK swipe-{what} now" > /dev/ttyS0']); time.sleep(wait)
 
 time.sleep(3); flick(3, 30); time.sleep(1.5); flick(3, 30); say('song')   # from the blue program over the Mixer
@@ -54,4 +59,6 @@ s = '/run/fortuan/disk/data/settings.env'; old = open(s).read() if os.path.exist
 open(s, 'w').write(old + '\nTOUCH_GRAB=on\n')
 flick(3, 30); say('grab-three')
 flick(4, 30); say('grab-four')
-open(s, 'w').write(old)
+open(s, 'w').write(old); time.sleep(1)
+rise(3, -40); say('all')          # every desktop at once, small
+rise(3, 40); say('all-back')

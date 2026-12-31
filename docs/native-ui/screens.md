@@ -1,0 +1,33 @@
+# Every screen its own sharpness
+
+Ilja, 30 Dec 2026: Fortuan recognises the screen by itself, asks only when it cannot, says once that the screen is verified, and
+a line that was picked as "one pixel" is as thick on every screen.
+
+## Recognising a screen (`core/screen_find.cpp`)
+The platform fills `ScreenInfo` (`Host::screenInfo()`): maker and model code, name, EDID where the system gives it, real size,
+built in or not, and whether the system rescales the picture. A screen never says where its red, green and blue dots stand, so:
+
+1. `res/screens/oled.txt` (OLED models by code) and names of newer models in the code.
+2. `res/screens/lcd.bin` (18,300 LCD models), a Mac's own LCD, or the technology a DisplayID 2 block names.
+3. QD-OLED's colours. A few LCDs with quantum dots look alike, so this is only *likely*: the setup still asks.
+
+Both lists come from linuxhw/EDID by `tools/native-app/make_screens.py`. Nothing about the screen leaves the computer.
+Run over the whole collection (143,283 readouts), 92 % get a kind, 8 % stay unknown; codes used for LCD and OLED alike are left out.
+
+| | Reads |
+|---|---|
+| Mac | CGDisplay numbers and size, `IODisplayEDID` (Intel), `IOAVServiceCopyEDID` (Apple Silicon, private, looked up at run time and not needed) |
+| Windows | QueryDisplayConfig, EDID from the registry |
+| Linux | `/sys/class/drm/*/edid` |
+
+## What follows from it (`frame/screens.cpp`, `core/ui/screen_profile.h`)
+- **Size**: each screen keeps its own `look.zoom` (`screen.own`). A new one gets the same real size as the screen picked last, 8 %
+  smaller on a laptop, in steps of 1/8 device pixel a point.
+- **Lines**: `hairline()` in `core/ui/sharp.h` is a whole number of pixels; `hairlineLight()` makes good what rounding adds or takes.
+- **Verified**: said once per screen, never when the system rescales the picture, because then no pixel is exact.
+- **Own choice**: Settings > Look > Screen, and a setup question when the screen is not known.
+
+## Drawing per dot
+Simulated (S-CIELAB, geometry assumed): on QD-OLED, separate places for red, green and blue halve the colour fringe of white text and
+take three quarters off white rings. On LG's OLED white text gets worse, on an LCD there is nothing to gain. So only QD-OLED will get
+it, after its real dot places are read from a close-up photo. Until then everything is drawn plainly on every screen.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the Browser, a panel left or right of the song or a window of its own (devices/dock.h).
 // Its plain tabs are Instruments, Effects, Presets (every preset of every device in one list) and Samples (Ilja, 23 Dec
 // 2026; before that samples had a drawer of their own). Beside them, as round pills in their own colours, the tabs of what the
@@ -35,6 +38,7 @@ class DeviceCard : public ui::View {
   const DeviceDef& def() const { return fD; }
   bool selected = false;
   bool was = false;  // Change: the device that was there before
+  bool soon() const { return !fD.offered; }  // planned, not built yet (core/ui/soon.h): only to look at
   bool fav = false;
   unsigned tags = 0;  // its colours (tags.h)
   std::function<void(DeviceCard*, int clicks)> onClick;
@@ -42,6 +46,9 @@ class DeviceCard : public ui::View {
   std::function<void(DeviceCard*, int phase, SkPoint win)> onDrag;  // held and moved: 1 it moves, 2 let go
   std::function<void(DeviceCard*)> onStar;  // the star at its right end: a favourite or not
   std::function<void(DeviceCard*, SkPoint at)> onDot, onMenu;  // the dots beside it: its tags; a right-click (window points)
+  // what it is in a few words, the line under its name (Ilja's pick, 30 Dec 2026); "" = its name says it all
+  static std::string shortLine(const DeviceDef& d);
+  static constexpr float kLine = 14;  // how much higher a card with that line is
   SkRect star() const;
   SkRect dot() const;
   void paint(SkCanvas* c, const ui::Ctx& x) override;
@@ -124,6 +131,7 @@ class BrowserDrawer : public ui::View {
   void showSaved(const std::string& key);  // the Library tab, with this one chosen (as BrowseItem::key)
   void savedRenamed(const std::string& from, const std::string& to);  // its star and tags go along; to "" = it is gone
   std::function<std::vector<ui::MenuItem>(const DeviceDef&, const std::string& name)> ownMenu;  // rename and delete one of the user's own presets
+  void starKey(const std::string& key, bool on);  // a preset's star (key as BrowseItem::key, "inst:saw/<preset>")
   void marksChanged();                     // samples were marked elsewhere: the tabs' numbers, an open tab
   void ownPresetsChanged() { fAll.clear(); if (!deviceMode()) later(); }
   void plugPresetsMoved() { if (!cardsMode() && !pageMode()) later(); }  // plug-ins have other presets now (plug_presets.h)

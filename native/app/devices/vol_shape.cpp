@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "devices/vol_shape.h"
 
 #include <algorithm>
@@ -180,6 +183,27 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
       return true;
     }
   }
+  if (type == "move") {
+    const std::string by = text(s, "drv", "wave");
+    if (key.size() == 2 && key[0] == 's') return by != "steps";
+    if (key == "rate" || key == "swing") return by == "loud" || by == "hits";
+    if (key == "freq" || key == "res" || key == "opp") return value(s, "fil", 55) <= 0 && (key != "opp" || value(s, "pha", 0) <= 0);
+  }
+  if (type == "heat" && key == "rel") return value(s, "squash", 20) <= 0;
+  if (type == "heat" && (key == "metal" || key == "lows")) return value(s, "heat", 40) <= 0 && (key == "metal" || value(s, "squash", 20) <= 0);
+  if (type == "hall" && key == "sheet") return text(s, "mode", "hall") != "plate";
+  if (type == "catch") {
+    if (key == "hlev") return text(s, "harm", "off") == "off";
+    if (!text(s, "playT", "").empty())  // another instrument plays: what shapes its own sound rests
+      for (const char* k : {"blend", "bright", "attack", "release", "follow", "glide", "touch", "width", "sub", "snd", "snd2", "up2"})
+        if (key == k) return true;
+    if (key == "snd2" || key == "up2") return number(s, "blend", 0) <= 0;
+    if (key == "snd") return number(s, "blend", 0) >= 100;
+    const std::string src = text(s, "src", "song");
+    if (key == "src") return !ticked(s, "snap");
+    if (key == "root" || key == "scale") return !ticked(s, "snap") || src != "scale";
+    if (key == "srcT") return !ticked(s, "snap") || src != "track";
+  }
   if (type == "colib" && key.size() == 2 && key[0] == 'p' && key[1] >= '1' && key[1] <= '4') return key[1] - '0' > (int)std::lround(value(s, "birds", 2));  // a bird that is not there
   if (type == "abac" && (key == "slide" || key == "rep" || key == "width")) {  // nothing is late, or only the bass, which stays in the middle
     for (int k = key == "width" ? 2 : 0; k < 8; ++k) if (value(s, ("b" + std::to_string(k)).c_str(), 0) > 0) return false;
@@ -302,6 +326,21 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "flys") return value(s, "flya", 0) <= 0;
     if (key == "fdec") return value(s, "fenv", 0) == 0 && value(s, "penv", 0) == 0;
     if (key == "subo") return value(s, "sub", 0) <= 0;
+  }
+  if (type == "cicad") {
+    const std::string src = text(s, "src", "fit");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track" && text(s, "pat", "even") != "track";
+    if (key == "cyc") return text(s, "rate", "4") != "free";
+    const bool steps = value(s, "chop", 0) > 0 || text(s, "song", "hum") == "ticks" || text(s, "song", "hum") == "evening" || text(s, "song", "hum") == "siren";
+    if (key == "notel" || key == "pat") return !steps;
+    if (key == "div") return !steps || text(s, "pat", "even") == "track";
+  }
+  if (type == "keybd") {
+    if (key == "srate") return value(s, "sway", 0) <= 0;
+    if (key == "turn") return text(s, "spin", "off") == "off";
+    if (key == "pt") return value(s, "perc", 0) <= 0;
+    if (key == "vc") return value(s, "vdep", 0) <= 0;
   }
   if (type == "etrum" && key == "after") return value(s, "long", 0) == 0;
   if (type == "meldo") {

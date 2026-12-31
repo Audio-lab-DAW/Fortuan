@@ -2,7 +2,7 @@
 // stands between X's driver and libinput, so everything follows it: Fortuan, the browser, a card. No program of its own, no
 // wake-ups, no delay: it works on the events that come anyway. Without its file (native/app/os/input_shared.h) it changes nothing.
 //   Pointer      own speed and acceleration for trackpads and for mice, from the finger's real speed
-//   Scrolling    speed and direction
+//   Scrolling    speed, direction and macOS's acceleration; says when the fingers are lifted and how fast they were (the glide)
 //   Three fingers grab   libinput's own three-finger drag, which X's driver has no switch for
 //   Double letters       the same key again sooner than a finger can (worn or dirty butterfly keys) is dropped
 // Test: test/input_test.c (pretends to be libinput).
@@ -17,7 +17,7 @@
 
 // libinput.h as far as it is needed here: its numbers never change (it keeps its interface)
 typedef struct li li; typedef struct dev dev; typedef struct ev ev; typedef struct pev pev; typedef struct kev kev;
-enum { KEY = 300, MOTION = 400, WHEEL = 404, FINGER = 405, ADDED = 1, REMOVED = 2 };
+enum { KEY = 300, MOTION = 400, WHEEL = 404, FINGER = 405, SWIPE = 800, PINCH = 803, HOLD = 806, ADDED = 1, REMOVED = 2 };
 enum { CAP_KEYBOARD = 0, CAP_POINTER = 1, CAP_GESTURE = 5 };
 
 #define REAL(ret, name, ...) static ret (*name##_)(__VA_ARGS__)
@@ -37,6 +37,7 @@ REAL(double, libinput_event_pointer_get_dx_unaccelerated, pev*);
 REAL(double, libinput_event_pointer_get_dy_unaccelerated, pev*);
 REAL(double, libinput_event_pointer_get_scroll_value, pev*, int);
 REAL(double, libinput_event_pointer_get_scroll_value_v120, pev*, int);
+REAL(int, libinput_event_pointer_has_axis, pev*, int);
 REAL(int, libinput_device_config_send_events_set_mode, dev*, uint32_t);
 REAL(void*, libinput_device_ref, dev*);
 REAL(void*, libinput_device_unref, dev*);
@@ -71,6 +72,7 @@ static void start(void) {
   NEED(libinput_event_pointer_get_dx); NEED(libinput_event_pointer_get_dy);
   NEED(libinput_event_pointer_get_dx_unaccelerated); NEED(libinput_event_pointer_get_dy_unaccelerated);
   NEED(libinput_event_pointer_get_scroll_value); NEED(libinput_event_pointer_get_scroll_value_v120);
+  NEED(libinput_event_pointer_has_axis);
   NEED(libinput_device_config_send_events_set_mode); NEED(libinput_device_ref); NEED(libinput_device_unref); NEED(libinput_device_has_capability);
   NEED(libinput_device_config_tap_get_finger_count); NEED(libinput_device_config_tap_set_enabled);
   NEED(libinput_device_config_scroll_has_natural_scroll); NEED(libinput_device_config_scroll_set_natural_scroll_enabled);
@@ -90,9 +92,13 @@ static void start(void) {
 }
 
 // ---- the devices
-typedef struct { dev* d; int pad; uint32_t turn; int tuned; uint64_t last; double v; } One;
+typedef struct { dev* d; int pad; uint32_t turn; int tuned; uint64_t last; double v; struct Scrolled* s; } One;
 #define MOST 64
 static One ones[MOST];
+
+// two fingers, for each direction the last reports: macOS takes the mean of nine
+#define LAST 9
+typedef struct Scrolled { struct { double counts[LAST], ms[LAST]; int n; } to[2]; uint64_t at[2], moved; double v[2]; int on; } Scrolled;
 
 static One* one(dev* d) {
   int i, empty = -1;
@@ -100,6 +106,7 @@ static One* one(dev* d) {
   if (!d || empty < 0) return NULL;
   libinput_device_ref_(d);
   ones[empty] = (One){.d = d, .pad = libinput_device_config_tap_get_finger_count_(d) > 0};
+  if (ones[empty].pad) ones[empty].s = calloc(1, sizeof(Scrolled));
   return &ones[empty];
 }
 static void tune(One* o) {
@@ -140,6 +147,14 @@ static void moved(One* o, pev* p) {
   o->v += ((o->pad ? v : v * 4 * speed) - o->v) * part;   // a mouse of many dots an inch only seems quick: the slider evens that out too
   o->last = at;
   now = p;
+  if (t->accel == FN_ACCEL_MAC) {   // report by report, without evening out: so does macOS. A mouse's reports count as they come
+    const double k = o->pad ? FN_COUNTS_PER_MM / PAD_PER_MM : 1, late = o->pad && ms > 1000 / 120.0 ? 1000 / 120.0 / ms : 1;
+    const double scale = set->scale >= 0.5f && set->scale <= 5 ? set->scale : 1.75;
+    const double g = fnMacGain(o->pad ? FN_CURVE_PAD : FN_CURVE_MOUSE, t->track, __builtin_sqrt(x * x + y * y) * k * late + 1e-9) * k * scale * speed;
+    nowX = x * g;
+    nowY = y * g;
+    return;
+  }
   if (t->accel == FN_ACCEL_LINUX) { nowX = libinput_event_pointer_get_dx_(p) * speed; nowY = libinput_event_pointer_get_dy_(p) * speed; return; }
   gain = fnAccel(t->accel, set->own, o->v);
   if (!(gain >= 0.05 && gain <= 10)) gain = 1;
@@ -150,8 +165,60 @@ double libinput_event_pointer_get_dx(pev* p) { start(); return set && p == now ?
 double libinput_event_pointer_get_dy(pev* p) { start(); return set && p == now ? nowY : libinput_event_pointer_get_dy_ ? libinput_event_pointer_get_dy_(p) : 0; }
 
 static double scrolling = 1;   // of the event X is asking about
+static pev* pulled;            // the two fingers' movement X is asking about
+static double pull[2];         // libinput's directions: 0 = down, 1 = across
+#define SCROLL_PER_POINT (15 / 48.0)   // X's driver makes a notch of 15, and a notch is 48 points in Fortuan (main_linux.cpp)
+static void fingers(One* o, pev* p) {
+  const FnPointer* t = &set->to[FN_PAD];
+  const double most = t->scroll >= 0.1f && t->scroll <= 10 ? t->scroll : 1;
+  const uint64_t at = libinput_event_pointer_get_time_usec_(p);
+  Scrolled* s = o->s;
+  int a, i, any = 0;
+  pulled = p;
+  for (a = 0; a < 2; ++a) {
+    pull[a] = 0;
+    if (!libinput_event_pointer_has_axis_(p, a)) continue;
+    const double counts = libinput_event_pointer_get_scroll_value_(p, a) / PAD_PER_MM * FN_COUNTS_PER_MM;
+    if (counts == 0) continue;   // lifted
+    any = 1;
+    double ms = s->at[a] && at > s->at[a] ? (at - s->at[a]) / 1000.0 : 10, sum = 0, time = 0;
+    s->at[a] = at;
+    const int back = s->to[a].n && (s->to[a].counts[0] > 0) != (counts > 0);
+    if (back || ms > 500) s->to[a].n = 0;
+    if (ms > 500) ms = 10;   // the first after a pause
+    if (s->to[a].n < LAST) ++s->to[a].n;
+    for (i = s->to[a].n - 1; i > 0; --i) { s->to[a].counts[i] = s->to[a].counts[i - 1]; s->to[a].ms[i] = s->to[a].ms[i - 1]; }
+    s->to[a].counts[0] = counts;
+    s->to[a].ms[0] = ms;
+    for (i = 0; i < s->to[a].n;) {
+      const double was = s->to[a].ms[i];
+      sum += __builtin_fabs(s->to[a].counts[i++]);
+      time += was > 150 ? 150 : was;
+      if (was > 150 || time >= 500) break;
+    }
+    time /= i;
+    pull[a] = counts * fnScrollGain(set->scrollTrack, sum / i, time < 1 ? 1 : time) * SCROLL_PER_POINT * most;
+  }
+  if (any) {
+    // how fast, evened out over 25 ms: what the glide starts with
+    const double ms = s->on && at > s->moved ? (at - s->moved) / 1000.0 : 0, part = ms > 0 ? ms / (ms + 25) : 0;
+    if (!s->on || ms > 100) s->v[0] = s->v[1] = 0;
+    for (a = 0; a < 2 && ms > 0 && ms <= 100; ++a) s->v[a] += ((s->at[a] == at ? s->to[a].counts[0] : 0) / (ms / 1000) - s->v[a]) * part;
+    s->on = 1;
+    s->moved = at;
+  } else if (s->on) {
+    const int still = at > s->moved + 50000;   // they lay still before they were lifted: it was put there, not thrown
+    set->flick[0] = still ? 0 : (float)s->v[1];
+    set->flick[1] = still ? 0 : (float)s->v[0];
+    __atomic_add_fetch(&set->lifted, 1, __ATOMIC_RELEASE);
+    s->on = 0;
+    s->to[0].n = s->to[1].n = 0;
+    s->at[0] = s->at[1] = 0;
+  }
+}
 double libinput_event_pointer_get_scroll_value(pev* p, int axis) {
   start();
+  if (set && p == pulled && (axis == 0 || axis == 1)) return pull[axis];
   return libinput_event_pointer_get_scroll_value_ ? libinput_event_pointer_get_scroll_value_(p, axis) * scrolling : 0;
 }
 double libinput_event_pointer_get_scroll_value_v120(pev* p, int axis) {
@@ -193,13 +260,13 @@ ev* libinput_get_event(li* l) {
   for (i = 0; i < MOST; ++i) if (ones[i].d && (!ones[i].tuned || ones[i].turn != set->turn)) tune(&ones[i]);
   for (;;) {
     ev* e = libinput_get_event_(l);
-    now = NULL;
+    now = pulled = NULL;
     scrolling = 1;
     if (!e) return NULL;
     const int type = libinput_event_get_type_(e);
     dev* d = libinput_event_get_device_(e);
     if (type == REMOVED) {
-      for (i = 0; i < MOST; ++i) if (ones[i].d == d) { ones[i].d = NULL; libinput_device_unref_(d); break; }
+      for (i = 0; i < MOST; ++i) if (ones[i].d == d) { ones[i].d = NULL; free(ones[i].s); ones[i].s = NULL; libinput_device_unref_(d); break; }
       return e;
     }
     One* o = one(d);
@@ -207,7 +274,9 @@ ev* libinput_get_event(li* l) {
     if (!o->tuned) tune(o);
     if (type == KEY && doubled(libinput_event_get_keyboard_event_(e))) { libinput_event_destroy_(e); continue; }
     if (type == MOTION) moved(o, libinput_event_get_pointer_event_(e));
-    if (type == WHEEL || type == FINGER) {
+    if (o->pad && (type == MOTION || type == SWIPE || type == PINCH || type == HOLD || (type == FINGER && o->s && !o->s->on))) ++set->touched;   // a glide stops
+    if (type == FINGER && o->s) fingers(o, libinput_event_get_pointer_event_(e));
+    else if (type == WHEEL || type == FINGER) {
       const float s = set->to[o->pad ? FN_PAD : FN_MOUSE].scroll;
       if (s >= 0.1f && s <= 10) scrolling = s;
     }

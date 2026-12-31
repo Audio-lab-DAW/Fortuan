@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): HTTP through NSURLSession and API keys in the macOS Keychain (service
 // "Fortuan Native Assistant"; the Electron app keeps its own "Fortuan 4:2:1 Assistant" entries). Called from worker threads.
 #import <Foundation/Foundation.h>
@@ -42,8 +45,9 @@ class MacHttp : public Http {
     return out;
   }
   HttpResponse download(const std::string& url, const std::string& path,
-                        const std::function<void(int64_t, int64_t)>& progress) override {
+                        const std::function<void(int64_t, int64_t)>& progress, const std::atomic<bool>* cancel) override {
     HttpResponse out;
+    if (stop || (cancel && *cancel)) { out.err = "stopped"; return out; }
     @autoreleasepool {
       NSURLRequest* q = [NSURLRequest requestWithURL:[NSURL URLWithString:ns(url)]
                                          cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:3600];
@@ -69,7 +73,7 @@ class MacHttp : public Http {
       [t resume];
       // progress while it runs: the task's own counters, read every 0.3 s on this (worker) thread
       while (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC)) != 0)
-        if (stop) [t cancel];
+        if (stop || (cancel && *cancel)) [t cancel];  // the system removes its own temporary file
         else if (progress) progress(t.countOfBytesReceived, t.countOfBytesExpectedToReceive);
     }
     return out;

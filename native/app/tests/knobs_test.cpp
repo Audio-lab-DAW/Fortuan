@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: automation lanes and modulators for every knob (feature audit step 1, 22 Dec 2026).
 //   fortuan_native_knobs_test --out DIR [--engine]      (exit 0 = every check passed)
 // Real pointer events on the devices dock's dials; --engine: exports through 421Thalamus (builds with FN_ENGINE), where a lane or
@@ -232,7 +235,7 @@ void testGainAndMix() {
   std::string twice;
   for (const dev::DeviceDef& d : C.effects()) {
     both += d.blends();
-    for (auto& q : d.params) if (d.blends() && (q.label == "Mix" || q.label == "Blend" || q.label == "Wet")) twice += d.type + " ";
+    for (auto& q : d.params) if (d.blends() && (q.label == "Effect amount" || q.label == "Mix" || q.label == "Blend" || q.label == "Wet")) twice += d.type + " ";
   }
   check(both == 19 && twice.empty(), "the 18 effects without a balance of their own, and plug-ins (" + std::to_string(both) + ") " + twice);
   song::Song s;
@@ -853,7 +856,7 @@ int main(int argc, char** argv) {
     auto items = A->laneItems(1);
     std::string names;
     for (auto& m : items) names += m.label + (m.kids.empty() ? "" : "(" + std::to_string(m.kids.size()) + ")") + " ";
-    check(items.size() == 10 && items.back().label == "LFO 1" && items[0].label == "Volume" && items[2].label == "Gain" && items[3].label == "Width" && items[4].label == "Sends" && items[5].kids.size() > 3 && items[6].label == "Low-pass filter" && items[6].kids[0].checked, "the lane list: " + names);
+    check(items.size() == 10 && items.back().label == "LFO 1" && items[0].label == "Volume" && items[2].label == "Gain" && items[3].label == "Stereo width" && items[4].label == "Sends" && items[5].kids.size() > 3 && items[6].label == "Low-pass filter" && items[6].kids[0].checked, "the lane list: " + names);
     A->trackMenu(1, {60, 200});
     settle(0.1);
     png("track-menu.png");
@@ -1188,6 +1191,23 @@ int main(int argc, char** argv) {
       listen();
       auto of = [&](const char* id) { for (auto& l : last) if (l.id == id) return l; return song::Engine::DeviceLevel{}; };
       check(last.size() == 3 && of("inst").peak > 0.005 && of("f2").peak > 0.005 && std::fabs(of("f2").louder - 6) < 0.2 && of("f1").louder < 0, "the level at each device: 6 dB louder at the one with that Gain (" + std::to_string(last.size()) + ", " + std::to_string(of("f2").louder) + ", " + std::to_string(of("f1").louder) + ")");
+      {  // the sound picture that comes with it (devices/sound_view.h)
+        const std::vector<float> v = of("f2").sound;
+        float in = 0, out = 0;
+        for (size_t i = 1; i + 3 < v.size(); i += 4) { in = std::max({in, -v[i], v[i + 1]}); out = std::max({out, -v[i + 2], v[i + 3]}); }
+        check(v.size() == 61 && v[0] > 15 && in > .002f && std::fabs(20 * std::log10(out / in) - 6) < .6, "the sound picture: what goes in and, 6 dB higher, what comes out (" + std::to_string(v.size()) + ", " + std::to_string(in) + ", " + std::to_string(out) + ")");
+      }
+      {  // Delta on f2: the picture's "out" is the difference. 6 dB louder than what went in = twice it, so the difference is as high as what went in
+        e->stop();
+        e->play(0);
+        e->send(R"({"cmd":"difference","n":"ts","i":1,"fx":"f2","on":true})", [](const std::string&) {});
+        listen();
+        const std::vector<float> v = of("f2").sound;
+        float in = 0, out = 0;
+        for (size_t i = 1; i + 3 < v.size(); i += 4) { in = std::max({in, -v[i], v[i + 1]}); out = std::max({out, -v[i + 2], v[i + 3]}); }
+        check(in > .002f && std::fabs(20 * std::log10(out / in)) < .6, "the sound picture with Delta on draws the difference, not the output (" + std::to_string(in) + ", " + std::to_string(out) + ")");
+        e->send(R"({"cmd":"difference","n":"","i":-1,"on":false})", [](const std::string&) {});
+      }
       e->showLevels("");
       listen();
       listen();

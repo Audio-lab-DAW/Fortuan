@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: drawing a marquee (Ilja's picks of 25 Dec 2026).
 //   - Space held moves what is being drawn; an edge finds a hit that is nearer than the Snap grid
 //   - a double-click with the Marquee tool takes the whole phrase; a drag in the strip along the top takes all tracks
@@ -292,6 +295,10 @@ void ArrangeScreen::playRange() {
   if (playsRange()) { stop(); return; }
   if (!timeRange(a, b) || !rangeSpan(a, b) || rangeNarrow()) { if (window()) window()->notify("Draw a marquee first: this plays only what is in it.", 0); return; }
   if (fSong->liveOn) { if (window()) window()->notify("In Live the parts play. Switch Live off to hear a marquee.", 0); return; }
+  playSpan(a, b);
+}
+void ArrangeScreen::playSpan(double a, double b) {
+  if (!fSong || !(b > a)) return;
   if (playing()) stop();
   restLoop(true);
   play(a);

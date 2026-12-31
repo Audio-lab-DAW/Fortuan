@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task SOV): the song overview, as in the web app. The whole song over the arrangement: every track as one
 // row, the clips with their notes and waves faint, all automation as clear hairlines over each other, and the master's
 // loudness as a simple row at the very bottom. It opens by zooming out past the far end, or with Shift+O.
@@ -133,6 +136,7 @@ class SongOverview : public View {
   SkRect fPicAt = SkRect::MakeEmpty();
   double fRawRow = 74;                                  // ... and what it would be without its lowest limit (ArrangeScreen::fTallRow)
   float fInRow = 74;                                    // the arrangement's track height where it takes over
+  std::pair<double, float> fHomeRest;  // and its part of a screen pixel
   ArrView fHome;                                        // where it was
   bool fLike = false;                                   // opened by zoom: the rows as in the arrangement, to go back to there
   bool fPanned = false;                                 // moved by hand since: the way in is around the pointer then

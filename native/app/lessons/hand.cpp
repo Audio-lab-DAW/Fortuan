@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the hand of a tutorial. "Do it for me" does the step slowly in the song, as one undo step; "Show me" does the
 // same and puts everything back, then it is the user's turn. What is missing for a step (a track, a clip) is added first and
 // stays. The hand only shows the way: the step itself is done by its Work (runner.h), so it works in any song and at any size.
@@ -264,7 +267,7 @@ bool Runner::handStep(double t) {
       const bool did = h.did;
       h.on = false;
       turn = h.show;
-      if (!did) app.ui().notify("This did not work here. Skip goes on.", 0);
+      if (!did) app.ui().notify("This did not work here. Use the arrow to go on.", 0);
       pass();
       return false;
     }

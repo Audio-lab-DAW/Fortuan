@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what moves keeps its pixels, and pictures stand on whole pixels (Ilja, 30 Dec 2026). Run at the sizes people
 // use; writes the pictures it looked at to --out.
 #include <cmath>
@@ -10,6 +13,10 @@
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "core/ui/sharp.h"
+#include "core/ui/sharp_hand.h"
+#include "frame/frame.h"
+#include "frame/scale_lab.h"
 #include "core/ui/menu_icons.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColorSpace.h"
@@ -88,6 +95,123 @@ static void glyphs(const std::string& out) {
   png(s.get(), out + "/glyphs.png");
 }
 
+// a dial's hand: free while it turns, on one of the sharp places at rest, equally sharp and heavy at all of them
+void hands() {
+  int places = 0;
+  float last = -1e9f, gap = 0;
+  for (float d = 135; d <= 405; d += 0.01f)
+    if (const float p = ui::handPlace(d); std::fabs(p - last) > 0.01f) { if (places++) gap = std::max(gap, p - last); last = p; }
+  check(places == 61 && gap < 5.6f, "a dial has 60 steps, none over 5.6 degrees (" + std::to_string(places - 1) + ", " + std::to_string(gap) + ")");
+  for (float k : {1.f, 1.5f, 1.85f, 2.f, 2.7f}) {
+    float soft = 0, off = 0, lo = 9, hi = 0;
+    for (float d : {0.f, 5.194f, 10.f, 14.036f, 19.5f, 23.199f, 26.5f, 30.5f, 36.027f, 39.806f, 45.f}) {
+      const ui::HandLook l = ui::handLook(d, 4 * k, 8.5f * k, (int)std::max(2.f, std::round(1.8f * k)), 0.91f, 0.16f);
+      soft = std::max(soft, l.soft); off = std::max(off, l.uneven); lo = std::min(lo, l.light); hi = std::max(hi, l.light);
+    }
+    check(soft < 0.36f && off < 0.4f && lo > 0.9f && hi < 1.1f, "sharp and equally heavy at every place at " + std::to_string(k) + " (" + std::to_string(soft) + ", " + std::to_string(off) + ", " + std::to_string(lo) + " to " + std::to_string(hi) + ")");
+  }
+  ui::HandRest h;
+  h.put(200);
+  check(h.still() && h.at() == ui::handPlace(200), "set from elsewhere it stands on its place at once");
+  check(h.move(222, 1) && !h.changed, "turned it goes free");
+  double t = 1;
+  while (t < 1.1) h.step(t += 1 / 60.0, 0.15);
+  check(std::fabs(h.at() - 222) < 0.01f && !h.still(), "it stands exactly where it is turned");
+  int frames = 0;
+  while (h.step(t += 1 / 60.0, 0.15) && frames < 100) ++frames;
+  check(h.still() && h.at() == ui::handPlace(222) && frames < 24, "then it settles and asks for no more frames (" + std::to_string(frames) + ")");
+  check(!h.move(222.2f, t), "a change too small to see leaves it alone");
+}
+
+// the Scaling Lab: every pick counts at once, the questions follow from the picks and come to an end
+void lab(const std::string& out, const std::string& song) {
+  const float z = 1.85f;
+  TestHost host;
+  host.dir = out + "/lab";
+  fs::remove_all(host.dir);
+  fs::create_directories(host.dir);
+  AppCore app(host, 0, false);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(2600, 1500, SkColorSpace::MakeSRGB()));
+  double now = 0;
+  auto run = [&](double s) { for (double t = 0; t < s; t += 1 / 60.0) { now += 1 / 60.0; if (app.needsFrame(now)) { app.draw(surf->getCanvas(), 2600, 1500, 1, now); app.frameDone({1, -1, 16}); } } };
+  run(0.3);
+  frame::Prefs& P = app.frame().prefs;
+  P.set("look.zoom", frame::Json((double)z));
+  app.openSong(song);
+  run(1);
+  app.frame().cmds.run("view.scaleLab");
+  run(0.4);
+  std::function<ui::View*(ui::View*, const std::string&)> find = [&](ui::View* v, const std::string& n) -> ui::View* {
+    if (v->hidden()) return nullptr;
+    if (v->describe() == n && !v->asLabel()) return v;
+    for (auto& k : v->children()) if (ui::View* f = find(k.get(), n)) return f;
+    return nullptr;
+  };
+  auto at = [&](const std::string& n) -> ui::View* { for (ui::View* l : app.ui().layers()) if (l->winId == "scalelab") return find(l, n); return nullptr; };
+  auto press = [&](const std::string& n) {
+    ui::View* v = at(n);
+    if (!v) { check(false, "the Scaling Lab has " + n); return; }
+    const SkRect r = v->winRect();
+    const float px = r.centerX() * z, py = r.centerY() * z;
+    app.pointer({PointerEvent::Move, px, py, 0, 0, 0});
+    app.pointer({PointerEvent::Down, px, py, 0, 1, 0});
+    app.pointer({PointerEvent::Up, px, py, 0, 1, 0});
+    run(0.6);
+  };
+  auto shot = [&](const char* n) { app.draw(surf->getCanvas(), 2600, 1500, 1, now, true); png(surf.get(), out + n); };
+  check(at("Ruler") != nullptr, "a screen that was not measured starts with the ruler");
+  shot("/lab-ruler.png");
+  press("Longer");
+  const std::string screen = "scalelab.mm.screen";
+  check(P.number(screen) > 4.3 && P.number(screen) < 4.4, "Longer makes five centimetres one pixel longer (" + std::to_string(P.number(screen)) + ")");
+  press("It matches");
+  check(P.flag("scalelab.fits.screen"), "It matches is kept");
+  press("Bigger");
+  check(std::fabs(P.number("look.zoom") - 1.875) < 1e-6, "Bigger goes to the next size on whole pixels (" + std::to_string(P.number("look.zoom")) + ")");
+  P.set("look.zoom", frame::Json((double)z));
+  run(0.2);
+  press("Picks");
+  int n = 0;
+  auto go = [&](std::initializer_list<const char*> picks) { for (const char* o : picks) { shot(("/lab-" + std::to_string(++n) + ".png").c_str()); press(o); } };
+  P.set("scalelab.votes", [] { frame::Json all = frame::Json::object(), l = frame::Json::array(), v = frame::Json::object(); v.set("c", frame::Json("DL1")); l.push(v); all.set("DL", l); return all; }());  // the old dial question counts for nothing
+  check(at("Harder") && !at("Enlarged"), "it begins with what was not picked before");
+  go({"Softer"});
+  check(at("Fainter") != nullptr, "then the question that follows from an earlier pick");
+  go({"Less faint"});
+  check(at("Go through it again") != nullptr && P.number("scalelab.done") == 1, "two new questions, then it ends");
+  check(ui::sharp.icons && ui::sharp.iconLine == -1 && ui::sharp.hand < 1.5f && P.number("look.gridBright") == 24, "earlier picks and new ones are both in use");
+  press("Go through it again");
+  go({"Enlarged", "Bold", "Two pixels", "Clear", "Soft", "Harder", "In between"});
+  check(at("Clearer") != nullptr, "a pick brings the question that follows from it");
+  go({"Clearer"});
+  check(at("Go through it again") != nullptr && P.number("scalelab.done") == 2, "every question answered: it ends");
+  shot("/lab-done.png");
+  check(!ui::sharp.icons && ui::sharp.iconLine == 1 && ui::sharp.line == 2 && !ui::sharp.wave && ui::sharp.hand == 3 && !ui::sharp.scroll && P.number("look.gridBright") == 85, "the picks count for the whole app");
+  press("Go through it again");
+  check(at("Fitted") != nullptr, "it begins again when asked to");
+  if (auto* f = static_cast<ui::TextField*>(at("Say something about this"))) {
+    f->setValue("too thin");
+    if (f->onChange) f->onChange("too thin");
+    check(P.get("scalelab.notes").get("IC") == "too thin", "words are kept with their question");
+  } else check(false, "there is a place for words");
+  press("Not sure");
+  check(frame::scaleVotes(P, "IC").votes == 3 && frame::scaleVotes(P, "IC").best == "IC3" && at("Medium"), "Not sure keeps the pick and goes on");
+  press("Back");
+  check(at("Fitted") != nullptr, "Back goes to the question before");
+  press("Fitted");
+  check(ui::sharp.icons, "picked again: the last pick counts");
+  if (ui::View* c = at("Thin")) {
+    const SkRect r = c->winRect();
+    app.pointer({PointerEvent::Move, r.centerX() * z, r.centerY() * z, 0, 0, 0});
+    run(0.1);
+    check(ui::sharp.iconLine == -1, "pointing at an answer shows it in the whole app");
+  } else check(false, "the next question comes by itself");
+  for (ui::View* l : app.ui().layers()) if (l->winId == "scalelab") app.ui().closeLayer(l);
+  run(0.2);
+  check(ui::sharp.iconLine == 1, "closed: back to what was picked");
+  ui::sharp = {};
+}
+
 int main(int argc, char** argv) {
   std::string out = "pixel-out", song = std::string(FN_REPO_DIR) + "/tools/test-songs/Fractals_remake.audiolab";
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -160,6 +284,8 @@ int main(int argc, char** argv) {
     std::snprintf(n, sizeof n, "/song-%d.png", int(z * 100));
     png(surf.get(), out + n);
   }
+  hands();
+  lab(out, song);
   std::printf("%d failed\n", gBad);
   return gBad != 0;
 }

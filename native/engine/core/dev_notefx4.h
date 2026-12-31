@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Tide Notes ('ntide'), 25 Dec 2026: two waters play an instrument. Up to 16 floats lie on the first one, from bank to bank; on every
 // step of the grid each float whose water has just come up plays a note (or every step for as long as it is up). The second water
 // says how high: the notes wander around the held key, or around Middle when the device plays by itself, and always land on the

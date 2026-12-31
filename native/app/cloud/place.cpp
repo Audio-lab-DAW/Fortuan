@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: folders and WebDAV servers as places for songs (place.h).
 #include "cloud/place.h"
 
@@ -202,6 +205,7 @@ std::string cloudFolder(const std::string& folder) {
   return last.filename() == kName || fs::exists(last / "fortuan.json", ec) ? str(last) : str(last / kName);
 }
 std::unique_ptr<Place> folderPlace(const std::string& folder) { return std::make_unique<Folder>(cloudFolder(folder)); }
+std::unique_ptr<Place> plainPlace(const std::string& folder) { return std::make_unique<Folder>(folder); }
 std::unique_ptr<Place> davPlace(std::unique_ptr<ai::Http> http, const Login& l) { return std::make_unique<Dav>(std::move(http), l); }
 
 std::string base64(const std::string& s) {

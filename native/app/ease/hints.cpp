@@ -1,9 +1,16 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task EASE): the hint line's words for the drawn screens (arrangement, note editor, Mixer): what a press
 // or a drag does here, then the keys that change it. Where a screen says nothing, the words of Tutorial mode are used.
 #include <algorithm>
 #include <functional>
 #include <cmath>
 #include <tuple>
+
+#include "include/core/SkPath.h"
+#include "include/core/SkRRect.h"
+#include "include/core/SkPathBuilder.h"
 
 #include "arrange/arrange.h"
 #include "arrange/range_box.h"
@@ -25,7 +32,7 @@ namespace fn::ui {
 // ---- the line itself
 
 namespace {
-struct HintPart { std::string text; bool lit = false; };
+struct HintPart { std::string text; bool lit = false; std::vector<std::string> keys; std::string rest; };
 
 // lit = the keys the part begins with are the ones held now
 std::vector<HintPart> hintParts(const std::string& hint, uint32_t mods) {
@@ -40,6 +47,7 @@ std::vector<HintPart> hintParts(const std::string& hint, uint32_t mods) {
     const size_t e = std::min(hint.find(sep, i), hint.size());
     std::string rest = hint.substr(i, e - i), names;
     uint32_t need = 0;
+    std::vector<std::string> keys;
     for (bool more = true; more;) {
       more = false;
       for (auto [word, bit, shown] : {std::tuple{"Shift", (uint32_t)kShift, "Shift"}, std::tuple{"Mod", (uint32_t)kPrimary, kMod}, std::tuple{"Alt", (uint32_t)kAlt, kOpt}}) {
@@ -48,11 +56,12 @@ std::vector<HintPart> hintParts(const std::string& hint, uint32_t mods) {
         need |= bit;
         more = rest[w.size()] == '+';
         names += shown + std::string(1, rest[w.size()]);
+        keys.push_back(shown);
         rest = rest.substr(w.size() + 1);
         break;
       }
     }
-    out.push_back({names + rest, need != 0 && (mods & (kShift | kPrimary | kAlt)) == need});
+    out.push_back({names + rest, need != 0 && (mods & (kShift | kPrimary | kAlt)) == need, keys, rest});
     if (e == hint.size()) break;
     i = e + sep.size();
   }
@@ -103,10 +112,12 @@ void HintLine::setText(const std::string& s) {
 }
 
 void HintLine::setHint(const std::string& h, uint32_t mods) {
-  const std::string hint = on ? h : std::string();
+  const bool hear = on && !h.empty() && h[0] == kHearHint;
+  const std::string hint = !on ? std::string() : hear ? h.substr(1) : h;
   const auto lit = [&](uint32_t m) { int bits = 0, k = 0; for (auto& p : hintParts(hint, m)) bits |= (p.lit ? 1 : 0) << k++; return bits; };
-  const bool same = hint == fHint && (mods == fMods || lit(mods) == lit(fMods));
+  const bool same = hint == fHint && hear == fHear && (mods == fMods || lit(mods) == lit(fMods));
   fHint = hint;
+  fHear = hear;
   fMods = mods;
   if (!same) invalidate();
 }
@@ -118,12 +129,54 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
   const SkFont f = x.text.inter(400, 11);
   const float w = bounds().width();
   float at = 0;
-  for (size_t i = 0; i < parts.size() && at < w; ++i) {
-    std::string t = parts[i].text;
+  if (fHear) {  // a small light bulb, grey: a hint, no rule (Ilja's pick, 30 Dec 2026)
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setStyle(SkPaint::kStroke_Style);
+    p.setStrokeWidth(1.1f);
+    p.setColor(x.th.flat ? x.th.mut : pageC(0xff7d8292));
+    const float cx = 5, cy = (x.th.flat ? 17.5f : 19) - 5.5f;
+    c->drawArc(SkRect::MakeLTRB(cx - 3.6f, cy - 3.6f, cx + 3.6f, cy + 3.6f), 125, 290, false, p);
+    c->drawLine(cx - 2, cy + 3, cx - 1.6f, cy + 4.6f, p);
+    c->drawLine(cx + 2, cy + 3, cx + 1.6f, cy + 4.6f, p);
+    c->drawLine(cx - 1.8f, cy + 6.2f, cx + 1.8f, cy + 6.2f, p);
+    at = 15;
+  }
+  else if (fHint.empty() && fStatus == kSoundOn) {  // a small speaker in front: the sound is on
+    const SkColor col = x.th.flat ? x.th.mut : pageC(0xff7d8292);
+    const float y = x.th.flat ? 13.5f : 15;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(col);
+    SkPathBuilder b;
+    b.moveTo(0, y - 2.5f).lineTo(2.5f, y - 2.5f).lineTo(6, y - 5.5f).lineTo(6, y + 5.5f).lineTo(2.5f, y + 2.5f).lineTo(0, y + 2.5f).close();
+    c->drawPath(b.detach(), p);
+    p.setStroke(true);
+    p.setStrokeWidth(1.2f);
+    c->drawArc(SkRect::MakeLTRB(4, y - 3.5f, 11, y + 3.5f), -50, 100, false, p);
+    at = 15;
+  }
+  // what a press does, and the two key tricks of most use (the held one among them), their keys drawn as keys (roast r1-hints)
+  std::vector<size_t> show;
+  if (!parts.empty()) show.push_back(0);
+  for (const bool lit : {true, false})
+    for (size_t i = 1; i < parts.size() && show.size() < 3; ++i)
+      if (parts[i].lit == lit && !parts[i].keys.empty()) show.push_back(i);
+  for (size_t i = 1; i < parts.size() && show.size() < 3; ++i)
+    if (parts[i].keys.empty()) show.push_back(i);
+  std::sort(show.begin(), show.end());
+  const float base = x.th.flat ? 17.5f : 19;  // on the line of the Browser button's name
+  const SkFont keyFont = x.text.inter(600, 9);
+  for (size_t n = 0; n < show.size() && at < w; ++n) {
+    const HintPart& q = parts[show[n]];
+    const SkColor col = q.lit ? x.th.ink : x.th.flat ? x.th.mut : pageC(0xff7d8292);
+    float keysW = 0;
+    for (const std::string& k : q.keys) keysW += widthOf(keyFont, k) + 12;
+    std::string t = q.keys.empty() ? q.text : q.rest;
     float tw = widthOf(f, t);
-    if (at + tw > w) {  // no room: a whole part goes, only the first one is cut
-      if (i) break;
-      while (!t.empty() && at + tw > w) {
+    if (at + keysW + tw > w) {  // no room: a whole part goes, only the first one is cut
+      if (n) break;
+      while (!t.empty() && at + keysW + tw > w) {
         while (!t.empty() && ((unsigned char)t.back() & 0xC0) == 0x80) t.pop_back();
         if (!t.empty()) t.pop_back();
         tw = widthOf(f, t + "…");
@@ -132,8 +185,18 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
     }
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(parts[i].lit ? x.th.ink : x.th.flat ? x.th.mut : pageC(0xff7d8292));
-    utf8::draw(c, t, at, x.th.flat ? 17.5f : 19, f, p);  // on the line of the Browser button's name
+    p.setColor(col);
+    for (const std::string& k : q.keys) {
+      const float kw = widthOf(keyFont, k) + 8;
+      SkPaint cap = p;
+      cap.setStroke(true);
+      cap.setStrokeWidth(1);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(at + .5f, base - 10.5f, kw, 14), 3, 3), cap);
+      c->drawLine(at + 2, base + 4.5f, at + kw - 1, base + 4.5f, cap);  // the key's lower edge
+      utf8::draw(c, k, at + 4.5f, base - .5f, keyFont, p);
+      at += kw + 4;
+    }
+    utf8::draw(c, t, at, base, f, p);
     at += tw + 14;
   }
 }
@@ -249,7 +312,13 @@ std::string ArrTimeline::plainHint(SkPoint p) const {
     default: break;
   }
   const song::Clip& c = S->tracks[h.track].clips[h.clip];
-  if (tool == T::Warp && !c.midi) return "Drag: move or set a warp marker · Right-drag: pick several · Shift: slide the piece between two · Double-click: new marker · Alt: off the grid";
+  if (tool == T::Warp && !c.midi) {
+    if (const WarpRows q = warpRows(c, clipRect(h.track, h.clip)); q.on) {
+      if (p.y() >= q.hits) return "Drag: hit becomes a marker · Double-click: add a hit · Alt: remove a hit";
+      if (fS->pitchDraw && p.y() > q.top) return "Click: add a pitch dot · Drag: move · Shift: jump · Double-click: remove dot · Alt: finer";
+    }
+    return "Click: pick a piece · Drag: move or set a warp marker · Right-drag: pick several · Shift: slide the piece between two · Double-click: new marker · Alt: off the grid";
+  }
   if (tool == T::Pitch && !c.midi) return "Drag: change clip's pitch";
   return std::string("Drag: move · Shift: copy · Shift+Alt: slip · Shift+Alt+Mod: rotate · Shift+Mod: linked copy · Alt: click to cut, drag off the grid · Mod: add to selection · Double-click: ") +
          (c.midi ? "edit the notes · Right-click: menu, also Split into tracks" : "edit the audio · Right-click: menu");
@@ -461,9 +530,13 @@ std::string MixerStrip::hintAt(SkPoint p) const {
       song::Engine& e = fP->engine();
       e.askLatencies();
       const std::string d = e.delayOf(master() ? "@master" : fP->song()->tracks[(size_t)fTrack].id, hit(p).index);
-      return "Effect · " + (d.empty() ? d : d + " · ") + "Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
+      const std::vector<song::Fx>& list = master() ? fP->song()->masterFx : trk()->fx;
+      const int i = hit(p).index;
+      const std::string who = i >= 0 && i < (int)list.size() && !list[(size_t)i].name.empty() ? list[(size_t)i].name : "Effect";  // (whole, where the slot cuts it short)
+      return who + " · " + (d.empty() ? d : d + " · ") + "Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
     }
     case Out: return "Output · Click: where the sound goes · Drag: a cable to a group or return · Alt: a send";
+    case FxHid: return std::string(hit(p).index ? "Effects below" : "Effects above") + " · Wheel: scroll · Click: show them · Right-click: list them by name";
     case Impact_: return impactHint();
     case Peak: return "Highest level so far · Click: start again · Shift-click: every channel";
     default: return {};

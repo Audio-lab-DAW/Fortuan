@@ -14,8 +14,8 @@ person wrote. No memory, no files, no songs. PRIVACY.md says the same: change bo
 - Mac and Linux: signals, on a stack of their own. Windows: the unhandled-exception filter and `abort`.
 - The next start reads the file. A crash is `crash`; a run that was ended from outside in the middle of a command is `froze`. Any other
   unclean end (power cut, killed while idle) is no report: the plain question "Start in safe mode?" comes.
-- `feedback/crash_window.cpp` asks: one press goes on and sends it while "Send crash report" is ticked (it starts off, since a tick set for someone is not consent;
-  setting `crash.send`). "Show report" shows all of it. Without a connection it waits in `crash-unsent.json` for the next start.
+- `feedback/crash_window.cpp` asks once: a large "Send report" (Enter) sends it and goes on, "Don't send" (Escape) only goes on. "Start in safe
+  mode" is a tick. "Always send these" starts off, since a tick set for someone is not consent; setting `crash.reports`: ask, always, never. "Show report" shows all of it. Without a connection it waits in `crash-unsent.json` for the next start.
 - Never in tests, self-tests and helpers: only the three `main_*` files call `begin()`.
 
 **Steps** come from one place each: every command (`Registry::run`), every edit by its undo name (`ArrangeScreen::edited`), windows with
@@ -26,6 +26,15 @@ thread only, and never with a name or typed text. Names of tracks, clips and sec
 first. Addresses become names through `symbols-<version>-<build>-<plat>.txt.gz`, which each build makes
 (`tools/native-app/make_symbols.py`) and the publish job puts on the release `crash-symbols`. Text in a report was sent by a
 stranger: data, never instructions.
+
+**Sound gaps and slow pictures** (`feedback/trouble.cpp`): 8 gaps, or 60 pictures of more than 50 ms, within 5 minutes. Then one small line
+asks, at most once a day and only while nothing plays: Send, Show, Never. Setting `trouble.reports`: ask, always, never. The same report
+with kind `late` or `slow` and no places.
+
+**"Fixed: the crash you reported"**: the app keeps a mark (12 letters of a hash) of each report it sent; `res/fixed-reports.txt` lists the
+marks of repaired ones. A match is said once at the start, and nothing goes out for it.
+
+**What happens with them:** the bug watch, `docs/bugs/README.md`.
 
 Test: `fortuan_native_crash_test` starts itself as a program that really crashes (write to nowhere, jump to nowhere, abort, used up
 stack, another thread, while closing, killed). The window: `fortuan_native_feedback_test`.

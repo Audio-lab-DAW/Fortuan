@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: more mouse tools (mouse_tools.h): their setting, which press has which tool, their buttons over the tracks.
 // A press with an added tool is a press of the left button with that tool: ArrTimeline::pointer takes the tool's own keys and
 // button off the event until the mouse is let go, so every tool works as it does on the left button. A modifier counts on clips
@@ -589,6 +592,10 @@ void ArrTimeline::moreChanged() {
 
 bool ArrTimeline::pointer(const PointerEvent& in, SkPoint p) {
   const bool down = in.kind == PointerEvent::Down, up = in.kind == PointerEvent::Up;
+  if (down && in.button == 0 && emptyPlus.contains(p.x(), p.y()) && fS->runCmd) {  // an empty song's big plus
+    if (in.clicks < 2) fS->runCmd(fS->song()->tracks.empty() ? "track.newAudio" : "arr.placeAudio");
+    return true;
+  }
   const int i = down ? moreAt(p, in.mods, in.button) : -1;
   if (fS->clipWork && fG == G::None && !(down ? i >= 0 && ownTrigger(fS->moreTools()[(size_t)i].on) : fS->fMoreDown >= 0) && fS->clipWork->pointer(in, p)) return true;
   PointerEvent e = in;

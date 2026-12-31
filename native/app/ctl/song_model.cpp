@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): ctl::Model over the open song (see song_model.h).
 #include "devices/plug_face.h"
 #include "ctl/song_model.h"
@@ -231,13 +234,22 @@ std::vector<CDevice> SongModel::devices(int track) {
   return r;
 }
 
-void SongModel::note(int track, bool on, int pitch, float vel) {
+void SongModel::padSong(std::shared_ptr<perform::Deck> d) { fArr.engine().padSong(std::move(d)); }
+song::LiveSink SongModel::liveSink() { return fArr.engine().liveSink(); }
+
+void SongModel::note(int track, bool on, int pitch, float vel) { noteIn(0, track, on, pitch, vel); }
+void SongModel::noteIn(double in, int track, bool on, int pitch, float vel) {
   const std::string id = idOf(track);
   if (id.empty()) return;
-  fArr.engine().live(id, on ? "on" : "off", pitch, vel);
+  fArr.engine().live(id, {on ? song::LiveEvent::On : song::LiveEvent::Off, pitch, vel, 0, in});
   if (!on && fPress.count(id) && fPress[id].count(pitch)) pressure(track, pitch, 0);  // a pad that was let go presses no more
   if (on) fArr.midiSeen(pitch);  // the transport bar's MIDI light
-  fArr.played(id, pitch, vel, on, midiEventAge());  // Capture and Record hear it too
+  const double age = in > 0 ? -in : midiEventAge();
+  if (const auto p = fPedal.find(id); p != fPedal.end()) {  // it sounds on until the pedal comes up: so it is recorded
+    if (!on) { p->second.insert(pitch); return; }
+    if (p->second.erase(pitch)) fArr.played(id, pitch, 0, false, age);
+  }
+  fArr.played(id, pitch, vel, on, age);  // Capture and Record hear it too
 }
 void SongModel::pressure(int track, int pitch, float v) {
   const std::string id = idOf(track);
@@ -248,7 +260,7 @@ void SongModel::pressure(int track, int pitch, float v) {
   auto most = [&] { float m = 0; for (auto& [p, x] : held) m = std::max(m, x); return m; };
   const float before = most();
   if (v > 0) held[pitch] = v; else held.erase(pitch);
-  if (const float now = most(); now != before) fArr.engine().live(id, "press", pitch, now);
+  if (const float now = most(); now != before) fArr.engine().live(id, {song::LiveEvent::Press, std::max(0, pitch), now});
 }
 // The first firm press on an instrument gives its track a Pressure modulator on the knob that suits it, once (the old app's way).
 // Taken out or undone it stays out: the track remembers ("przNo"), and so does this run.
@@ -274,18 +286,20 @@ void SongModel::addPressure(int track, const std::string& id) {
 }
 void SongModel::bend(int track, float v) {
   const std::string id = idOf(track);
-  if (!id.empty()) fArr.engine().live(id, "bend", 0, v);
+  if (!id.empty()) fArr.engine().live(id, {song::LiveEvent::Bend, 0, v});
 }
-void SongModel::mpe(int track, const char* kind, int channel, int pitch, float v) {
-  const std::string id = idOf(track), k = kind;
+void SongModel::mpe(int track, const song::LiveEvent& e) {
+  using E = song::LiveEvent;
+  const std::string id = idOf(track);
   if (id.empty()) return;
-  fArr.engine().mpe(id, kind, channel, pitch, v);
-  if (k == "on") fArr.midiSeen(pitch);
-  if (k == "on" || k == "off") fArr.played(id, pitch, v, k == "on", midiEventAge());
-  else if (fArr.onPlayedExpr) fArr.onPlayedExpr(id, pitch, k[0], v, midiEventAge());
+  fArr.engine().live(id, e);
+  if (e.kind == E::FingerOn) fArr.midiSeen(e.a);
+  if (e.kind == E::FingerOn || e.kind == E::FingerOff) fArr.played(id, e.a, e.v, e.kind == E::FingerOn, midiEventAge());
+  else if (fArr.onPlayedExpr) fArr.onPlayedExpr(id, e.a, e.kind == E::FingerBend ? 'b' : e.kind == E::FingerPress ? 'p' : 's', e.v, midiEventAge());
 }
 // The voices for the fingers cost memory and a new scene, so a track gets them when it is first played this way and keeps
 // them: going back and forth between tracks loads nothing again.
+void SongModel::keyboardMarks(const std::map<std::string, std::string>& byTrack) { fArr.setKeyMarks(byTrack); }
 void SongModel::mpeTracks(const std::vector<int>& tracks) {
   auto* s = fArr.song();
   if (!s) return;
@@ -303,7 +317,15 @@ void SongModel::mpeTracks(const std::vector<int>& tracks) {
 }
 void SongModel::cc(int track, int num, float v) {
   const std::string id = idOf(track);
-  if (!id.empty()) fArr.engine().live(id, "cc", num, v);
+  if (id.empty()) return;
+  fArr.engine().live(id, {song::LiveEvent::Cc, num, v});
+  if (num != 64) return;
+  if (v >= .5f) { fPedal[id]; return; }
+  const auto p = fPedal.find(id);
+  if (p == fPedal.end()) return;
+  const std::set<int> up = std::move(p->second);
+  fPedal.erase(p);
+  for (int k : up) fArr.played(id, k, 0, false, midiEventAge());
 }
 
 // ---- the key: the piano roll's. Without one there the pads keep their own (C major to start with)
@@ -338,6 +360,7 @@ bool SongModel::playing() { return fArr.playing(); }
 void SongModel::play() { if (!fArr.playing()) fArr.togglePlay(); }
 void SongModel::stop() { if (fArr.playing()) fArr.togglePlay(); }
 double SongModel::beat() { return fArr.playing() ? fArr.beatNow() : fArr.cursor(); }
+double SongModel::edgeBeat() { return fArr.playing() ? fArr.edgeBeat() : fArr.cursor(); }
 void SongModel::setBeat(double b) { fArr.locate(std::max(0.0, b)); }
 double SongModel::bpm() { return fArr.song() ? fArr.song()->bpm : 120; }
 double SongModel::tempoNow() { return fArr.song() ? fArr.song()->tempo.bpmAt(beat()) : 120; }
@@ -353,7 +376,7 @@ Model::BarPos SongModel::barAt(double b) {
 void SongModel::setBpm(double b) { fArr.setBpm(b); }
 
 bool SongModel::loop() { bool on = false; double a, b; return fArr.loopNow(on, a, b) && on; }  // an open clip's own loop too
-void SongModel::setLoop(bool on) { if (on != loop()) fArr.toggleLoop(); }
+void SongModel::setLoop(bool on) { if (on != loop()) fArr.loopKey(); }
 bool SongModel::mixerOpen() { return !fArr.mixer()->hidden(); }
 void SongModel::openMixer(bool o) { if (fArr.song() && o != mixerOpen()) fArr.toggleMixer(); }
 
@@ -430,7 +453,7 @@ void SongModel::launch(int track, int scene) {
   L.transport = fArr.playing();
   // by the same rules as a click on the slot; a pad does not say when it is let go, so a "held" clip starts and plays on
   const bool held = fArr.song()->ses.pressOf(t, sc) == "hold";
-  if (!(held ? L.launch(t, sc, fArr.beatNow()) : fArr.hPress(t, sc)) && app.notify) app.notify("Could not launch this clip");
+  if (!(held ? L.launch(t, sc, fArr.edgeBeat()) : fArr.hPress(t, sc)) && app.notify) app.notify("Could not launch this clip");
   fArr.clipsView()->refresh();
 }
 void SongModel::launchScene(int scene) {
@@ -448,7 +471,7 @@ void SongModel::stopTrack(int track) {
   auto& L = fArr.launcher();
   if (t.empty() || !L.state(t)) return;  // it plays its song clips: an empty pad leaves them alone
   L.transport = fArr.playing();
-  L.stop(t, fArr.beatNow());
+  L.stop(t, fArr.edgeBeat());
   fArr.clipsView()->refresh();
 }
 

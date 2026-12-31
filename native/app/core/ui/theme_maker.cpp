@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: see theme_maker.h. The numbers were judged by eye on the try-it page (docs/native-ui/themes.md); the
 // default code gives the colours of docs/native-ui/design-language.md.
 #include "core/ui/theme_maker.h"
@@ -285,6 +288,7 @@ const std::vector<SavedTheme>& builtInThemes() {
       {"studio-bitwig", "Bitwig style", 1, "FT-18.55.34.76.55"},
       {"studio-reaper", "Reaper style", 1, "FT-23.46.0.64.176"},
       {"studio-protools", "Pro Tools style", 1, "FT-27.48.-12.60.148"},
+      {"studio-studioone", "Studio One style", 1, "FT-22.50.0.80.235"},
       {"orbit", "Orbit night", 2, "FT-18.62.-30.100.262"},
       {"space", "Space Race", 2, "FT-14.70.-90.100.258"},
       {"blueprint", "Blueprint", 2, "FT-26.70.0.100.240.1"},

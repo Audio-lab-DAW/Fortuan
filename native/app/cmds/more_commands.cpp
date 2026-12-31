@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP3): the parity list's missing commands (see more_commands.h).
 #include "cmds/more_commands.h"
 #include "core/live_parts.h"
@@ -28,6 +31,7 @@
 #include "frame/json.h"
 #include "pianoroll/midi_file.h"
 #include "pianoroll/piano_roll.h"
+#include "rest/seal.h"
 #include "song/shape.h"
 #include "song/song.h"
 
@@ -235,8 +239,8 @@ const std::vector<std::string>& moreCommandIds() {
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "inst.starl.add", "inst.bfly.add", "inst.thrt.add", "fx.thrt.add", "inst.canvs.add",  // group G5
-    "inst.carou.add", "inst.meldo.add", "inst.etrum.add",
-    "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
+    "inst.carou.add", "inst.meldo.add", "inst.etrum.add", "inst.outbi.add", "inst.keybd.add", "inst.cicad.add",
+    "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.grfx.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
     "view.devices", "view.foldDevice", "view.foldDevices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
     "project.open", "project.saveAs", "project.export", "project.new", "project.exportMidi", "file.importMidi",
@@ -263,6 +267,7 @@ void installMoreCommands(AppCore& app) {
     d.id = id;
     d.title = title;
     d.group = group;
+    d.palette = std::string(id) != "help.keySheet";  // a second name of help.shortcuts: its key stays, search shows one
     d.keywords = kw;
     d.run = std::move(run);
     d.checked = std::move(checked);
@@ -291,8 +296,9 @@ void installMoreCommands(AppCore& app) {
   // ---- transport and view (stage 6)
   C("transport.home", "Go to start", "Transport", "home beginning rewind", [A] { A->home(); });
   C("transport.stop", "Stop", "Transport", "stop pause", [A] { A->stopPress(); });
-  C("transport.loop", "Cycle (loop) on / off", "Transport", "loop cycle repeat", [A] { A->toggleLoop(); },
+  C("transport.loop", "Cycle (loop) on / off", "Transport", "loop cycle repeat smart playhead", [A] { A->loopKey(); },
     [A] { bool on = false; double a, b; return A->loopNow(on, a, b) && on; });
+  C("loop.smartNext", "Next best loop", "Transport", "smart loop cycle playhead other bars suggestion", [A] { A->smartNext(); });
   C("view.follow", "Follow playhead", "View", "follow scroll page", [A] { A->setFollow(!A->follow); }, [A] { return A->follow; });
   C("transport.metronome", "Metronome", "Transport", "click metronome tick", [ap] {
       auto& p = ap->frame().prefs;
@@ -689,6 +695,8 @@ void installMoreCommands(AppCore& app) {
   C("inst.bfly.add", "Add a Butterfly track (a synth that runs on chaos)", "Insert", "butterfly chaos lorenz attractor pendulum", instAdd("bfly"));
   C("inst.meldo.add", "Add a Rosetta track (two sounds in one note that melt into each other)", "Insert", "rosetta two-part synth melt morph meld nahual two sounds halves", instAdd("meldo"));
   C("inst.etrum.add", "Add an Electrum track (melts any two instruments into one)", "Insert", "electrum melt morph merge combine layer stack split two instruments container meld", instAdd("etrum"));
+  C("inst.keybd.add", "Add a Keys track (organ, electric piano, clav and tape strings)", "Insert", "keys organ drawbar electric piano rhodes wurlitzer clavinet mellotron tape strings choir leslie rotary", instAdd("keybd"));
+  C("inst.cicad.add", "Add a Cicadas track (a swarm that sings along with the song)", "Insert", "cicadas cicada insects crickets bugs summer night nature ambience background swarm chorus", instAdd("cicad"));
   C("inst.carou.add", "Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood)", "Insert", "carousel music box hurdy gurdy wheel pins strings bells marimba", instAdd("carou"));
   C("inst.thrt.add", "Add a Vocal track (a voice built from a real throat)", "Insert", "vocal throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
   C("inst.canvs.add", "Add a Canvas track (paint sound)", "Insert", "canvas paint draw picture photo spectral image drawing", instAdd("canvs"));
@@ -703,13 +711,24 @@ void installMoreCommands(AppCore& app) {
   C("fx.blackHole.add", "Add Black Hole to selected track", "Insert", "black hole reverb", fxAdd("bhole"));
   C("fx.fila.add", "Add Filament to selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to selected track", "Insert", "lattice", fxAdd("latt"));
+  C("fx.grfx.add", "Add Grid FX to selected track", "Insert", "grid fx own effect device builder patch modules make your own", fxAdd("grfx"));
   C("fx.prism.add", "Add Prism to selected track", "Insert", "prism", fxAdd("prism"));
   C("fx.tide.add", "Add Tide to selected track", "Insert", "tide water waves filter pan", fxAdd("tide"));
   // creative devices, group Time
   C("fx.abac.add", "Add Abacus to selected track", "Insert", "abacus bands echo groove", fxAdd("abac"));
+  C("fx.catch.add", "Add Catch to selected track", "Insert", "catch guitar to synth notes harmony audio to midi voice polyphonic", fxAdd("catch"));
   C("fx.colib.add", "Add Colibri to selected track", "Insert", "colibri hummingbird loops grains", fxAdd("colib"));
   C("fx.bsig.add", "Add Bad Signal to selected track", "Insert", "bad signal bit crusher dither codec mp3 packet loss cd skip radio lo-fi glitch", fxAdd("bsig"));
+  C("inst.outbi.add", "Add an Outboard track (plays a hardware synth over MIDI)", "Insert", "outboard hardware external synth midi out", instAdd("outbi"));
+  C("fx.outbd.add", "Add Outboard to selected track", "Insert", "outboard hardware external send return insert synth outputs inputs", fxAdd("outbd"));
+  C("fx.loopr.add", "Add Looper to selected track", "Insert", "looper loop pedal record overdub live layers foot switch", fxAdd("loopr"));
   C("fx.pcard.add", "Add Punch Card to selected track", "Insert", "punch card beat repeat reverse half speed stutter roll glitch permute", fxAdd("pcard"));
+  C("fx.move.add", "Add Move to selected track", "Insert", "move filter phaser pan tremolo wobble sweep", fxAdd("move"));
+  C("fx.heat.add", "Add Distort to selected track", "Insert", "distort saturate overdrive warm squash heat", fxAdd("heat"));
+  C("fx.widen.add", "Add Widen to selected track", "Insert", "widen wide stereo double detune", fxAdd("widen"));
+  C("fx.wear.add", "Add Tape & Vinyl to selected track", "Insert", "tape vinyl cassette wobble wow flutter hiss crackle lo-fi record", fxAdd("wear"));
+  C("fx.detail.add", "Add Detail to selected track", "Insert", "detail upsample enhance exciter clarity sharpen highs air crisp hi-fi restore", fxAdd("detail"));
+  C("fx.chop.add", "Add Chop to selected track", "Insert", "chop pieces slices pitch echo granular", fxAdd("chop"));
   C("fx.ceiba.add", "Add Ceiba to selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));
   C("fx.obsid.add", "Add Crystal Forest to selected track", "Insert", "crystal obsidian glass crack shatter distortion", fxAdd("obsid"));
   C("fx.serp.add", "Add Serpent to selected track", "Insert", "serpent snake feedback loop echo drone", fxAdd("serp"));
@@ -772,8 +791,8 @@ void installMoreCommands(AppCore& app) {
   if (liveParts) C("ses.panel", "Clip launcher (clip slots and scenes)…", "View", "clip launcher session scenes", S([](ui::ArrangeScreen* a, song::Song*) {
       a->setMode(a->mode() == ui::ArrangeScreen::Mode::Clips ? ui::ArrangeScreen::Mode::Arrangement : ui::ArrangeScreen::Mode::Clips);
     }));
-  C("ses.back", "Clip launcher: back to arrangement", "Transport", "launcher back arrangement", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().backAll(a->beatNow()); }));
-  C("ses.stopAll", "Clip launcher: stop all clips", "Transport", "launcher stop all", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().stopAll(a->beatNow()); }));
+  C("ses.back", "Clip launcher: back to arrangement", "Transport", "launcher back arrangement", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().backAll(a->edgeBeat()); }));
+  C("ses.stopAll", "Clip launcher: stop all clips", "Transport", "launcher stop all", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().stopAll(a->edgeBeat()); }));
   if (liveParts) {
     C("ses.fromSections", "Clip launcher: scenes from sections", "Edit", "launcher scenes sections", S([](ui::ArrangeScreen* a, song::Song* s) {
         int n = s->scenesFromSections();
@@ -816,6 +835,7 @@ void installMoreCommands(AppCore& app) {
   C("project.open", "Open project…", "File", "open", run("file.open"));
   C("project.saveAs", "Save as…", "File", "save as", run("file.saveAs"));
   C("project.export", "Export…", "File", "export bounce mixdown", run("file.export"));
+  C("project.checkSound", "Check sound", "File", "seal fingerprint same null test computer", [ap] { if (ap->sealer()) ap->sealer()->check(); });
   C("project.new", "New project…", "File", "new start tempo template", [ap] { ap->openNewSong(); });
   C("project.exportMidi", "Export MIDI (selected clip, or the whole song)", "File", "midi export mid", S([ap](ui::ArrangeScreen* a, song::Song* s) {
       std::vector<std::string> ids;

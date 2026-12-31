@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker midiwin): the Capture history, the Chord Match window, its grouped
 // preset picker and the two menus (the web's ck() and cmbMenu()). Layers over the window, like frame/panels.cpp.
 #include <algorithm>
@@ -191,6 +194,7 @@ std::vector<ui::MenuItem> trackItems(Hub& h, std::string* slot, std::function<vo
       if (!h.sink->canHoldNotes(i)) continue;
       ui::MenuItem it;
       it.label = h.sink->trackName(i);
+      it.typed = true;
       it.check = true;
       std::string id = h.sink->trackId(i);
       it.checked = *slot == id;

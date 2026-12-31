@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: clips made longer or shorter with everything in them (Shift and drag on a clip's edge, as in Ableton Live).
 // A MIDI clip's notes, controllers and envelopes keep their places in it, so it plays slower or faster. An audio clip gets warp
 // (its markers move apart or together), so it changes its length and keeps its pitch, unless its warp mode is Re-Pitch.
@@ -74,6 +77,7 @@ Value shape(Value e, double k) {
 // the clip's own devices: the gain line and the spectral edits count in beats, the Pitch Editor's notes in seconds after the warp
 Value devices(Value cd, double k) {
   if (cd.get("gl").isArr()) cd = with(cd, "gl", each(cd.get("gl"), [k](const Value& q) { return times(q, {"x"}, k); }));
+  if (cd.get("pl").isArr()) cd = with(cd, "pl", each(cd.get("pl"), [k](const Value& q) { return times(q, {"x"}, k); }));
   if (const Value pe = cd.get("pe"); pe.get("n").isArr()) cd = with(cd, "pe", with(pe, "n", each(pe.get("n"), [k](const Value& q) { return times(q, {"s", "e", "t"}, k); })));
   if (const Value sp = cd.get("sp"); sp.get("edits").isArr()) cd = with(cd, "sp", with(sp, "edits", each(sp.get("edits"), [k](const Value& e) { return shape(e, k); })));
   return cd;

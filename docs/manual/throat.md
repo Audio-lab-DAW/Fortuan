@@ -31,7 +31,7 @@ play, and an **effect** that sends any other sound through the same mouth.
 - **Singers** (`1 to 5`), **Spread**, **Width**: a small choir. Everyone has a throat, a pitch and a vibrato of their own.
 - **Size by key** (`0 to 100 %`): high notes come from smaller throats.
 - **Scoop** (`-12 to 12 st`): the note starts this far away and slides in. **Glide** slides from note to note.
-- **Ground**: a pure tone on the note, for basses. **Bright**, **Space**, **Attack**, **Decay**, **Sustain**, **Release**, **Tune**, **Fine**, **Singer**, **Volume** as you expect them.
+- **Sub**: a pure tone on the note, for basses. **Bright**, **Space**, **Attack**, **Decay**, **Sustain**, **Release**, **Tune**, **Fine**, **Singer**, **Volume** as you expect them.
 
 ## Only in the effect
 - **Loud opens** (`-100 to 100 %`): the mouth opens when your sound is loud, like a wah that listens. Below zero it shuts instead.

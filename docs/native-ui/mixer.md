@@ -200,8 +200,8 @@ Ilja: the settings stand next to the Mixer when there is room, so everything one
 Ilja: "the way the mixer updates, it should probably be at maximum frame rate, unless you want it lower ... a different menu where
 you can pick 120 or 60 or 30 ... and it should be more hidden."
 - `ui::MixerRate::hz` (core/ui/materials.h): 0 = with every frame the screen shows (the window's frame limit still applies), else
-  times a second. One drop-down, Settings > Performance > Drawing > "Mixer levels and pictures" (`performance.mixerRate`: As fast
-  as the screen, 120, 60, 30). The 10 to 60 slider `performance.meterRate` and the "Updates" slider of the ⚙ menu are gone; a value
+  times a second. One drop-down, Settings > Performance > Drawing > "Mixer motion" (`performance.mixerRate`: As fast
+  as the screen, 240, 120, 60, 30). The 10 to 60 slider `performance.meterRate` and the "Updates" slider of the ⚙ menu are gone; a value
   stored for the old row is not read. Lightest look: 15 a second; resting in the back: 8.
 - It governs the Mixer's own views only: the strips' meters, gain reduction bars and stereo dots (`MeterView::mixer`), the
   scrolling pictures (`HistoryView::mixer`) and `PicView`. Every other meter keeps 30 a second on the window's beat
@@ -236,9 +236,9 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   is white, its tick red. The fader's cap is **a plain line across the column** (in the accent while the channel is selected), so the
   column is the fader's groove: the level is drawn on the fader's own scale (`faderPos`, 0 dB at 0.707 of the height), so a level
   that reaches the line of 0 dB is at 0 dB. No mark of the other mix on the fader.
-- Fader designs (⚙ menu, `mixer.fader`): 24. **Column** (7, the standard), **Twin column** (23: two slim columns, left and
-  right) and **Colour bars** (24: the earlier flat bars with the bar-and-pointer cap) are drawn by the Console itself
-  (`ownFaderLook`, `columnSize`); the others keep their groove, levels and cap from `fader_looks.cpp` in the same place.
+- Fader designs (⚙ menu, right-click a fader, `mixer.fader`): 11, all drawn by the Console itself (`fader_looks.*`,
+  `columnSize`): Fortuan's **Column** (7, the standard), **Cap** (32) and **Lamps** (34), and one for each of eight programs
+  (38..45). Older designs that a setting still names show as the Column.
 - **The orange bar** (what the channel's compressors, gates and limiters take away) stands right of the column, from the top.
 - **Selected**: the number moves onto a chip in a darker shade of the channel's colour (66 % colour, 34 % black), the key stays
   solid and keeps its size, no outline. The channel stands on an even ground of its own from top to bottom (a good half step of grey in
@@ -445,6 +445,24 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the titl
   and reopen, names, Match loudness with a fed Master meter, Switch on the bar, Blind test, Keep as a version, Ref, the
   history with its window, notes, the marks and their switch. The engine's trim: `tools/native-lab/np_listen_check.py`.
 
+## More effects than slots (31 Dec 2026, Ilja's pick)
+
+The effects scroll inside their slots with the wheel; the strip, the instrument and the row of channels stay. A thin mark over
+the first and the last slot says how many are out of view on that side ("3 more" with an arrow) and is there only while some
+are. A click on a mark brings the effects on that side, a right-click lists them by name, an effect held over a mark while it is
+dragged scrolls them. "+ effect" is the last row of the list. Code: `MixerStrip::fxListRect`, `fxMark`, `fxHidden`,
+`scrollFx`; the place of each channel is kept in `MixerPanel::fxViews`. The rows of the Focus view keep "+N more". A wheel
+that has just moved the channels sideways does not catch on the slots for a quarter of a second.
+
+## Names in the slots, and a Pro EQ's curve (31 Dec 2026, Ilja's picks)
+
+A slot shows one whole word (`mixer/fx_table.inc`), never cut and never without its vowels; a long one is drawn smaller. Pro EQ
+always reads Pro EQ. A click on a Pro EQ's name makes its slot three rows taller (`strip::kEqRows`) with its real curve under
+the name: the sum of its bands, 0 dB, 100 Hz, 1 kHz and 10 kHz, a dot for each band, and bands that react move in it. The name
+again closes it, a click on the curve opens the channel's effects with their dials, a double-click the device.
+A click on the instrument's slot shows its preset under the name, small and grey (`instSlot`, `instPreset`). Code:
+`MixerStrip::fxTall`, `fxRow` (rows are no longer one per effect), `fxCurve`, `drawTallEq`; `MixerPanel::tallSlots`.
+
 ## An opened channel (24 Dec 2026, Mixer redesign part 3)
 
 A click on a section of a channel opens that channel: it stands 134 points wide (`MixerPanel::handWidth`) and shows that
@@ -465,6 +483,8 @@ section's larger controls. One channel at a time with one section (`MixerPanel::
   return". A click on a send's name used to set it to 0; that is gone.
 - **Level** (a click on the dB numbers beside the fader): Peak, Average, Range and, with a compressor on the channel, Comp
   as numbers beside the level (also shown with the other sections), and finer dB ticks. The level keeps its width.
+- **Singers** (a Vocal's "Singers N" tile): its six quick settings, a chip for each singer and Edit voice
+  ([vocals.md](vocals.md), "Quick settings in the Mixer"; `mixer/vocal_quick.cpp`). A double-click opens the Vocal window.
 - Opening is done after the click (`openLater`, in `wake`), because the widths change under the pointer. The Level meters
   view opens nothing.
 
@@ -640,7 +660,11 @@ the last one.
   whole Mixer; a channel with a picture of its own changes that one. The Clash mark says "fights 5" here.
 - Effects: each with its dot, its whole name, its small picture and its live sign. Drag a name to move the effect, double-click
   it for the device, right-click for its menu, "+ effect" adds one.
-- The dials of one effect, the one that was clicked last (`openFx`).
+- The dials of one effect, the one that was clicked last (`openFx`). While the devices panel under the Mixer shows the same
+  channel (`MixerPanel::devicesBelow`) its dials are there: the picture takes their room, and a click on a name shows that
+  device below (31 Dec 2026, "a device shown twice").
+- The arrow before the name folds the panel to one line (`fold`, `MixerOpts::focusFold`, saved in `window.mixerView`), a
+  double-click on that line too. The rows get the room.
 - Stereo and pan: the stereo picture with the line of the pan (drag it sideways, up and down for the width: the row's own pan
   does the work), under it Pan and Width as dials.
 - Sends as bars in their return's colour (`SendBar`, a `Dial` that is drawn as a bar; right-click: before or after the fader,
@@ -685,6 +709,9 @@ hears it, the song is written when the hand lets go (`StagePane::turn`, `Drag::l
 goes through the song at every step, because the lane has to be switched off. A drag on the ground turns the room, the wheel
 zooms, a double-click puts the camera back. A room larger than the picture goes on under its lower edge and not behind the buttons,
 as far as the listener and the wall they face stay in sight (`RoomCam::set`, Ilja, 28 Dec 2026).
+
+**A Vocal's singers** show while it is picked: small balls on the floor under its own, each to be dragged by itself, one stage with the Vocal
+window ([vocals.md](vocals.md), "One stage"). The panel has the Vocal's quick settings on top.
 
 **The other way round** (`MixerPanel::along...`): a volume or a pan moved anywhere in the app (any Mixer view, linked
 channels, a controller, a device's strip) moves the place in the same undo step. Distance times volume stays the same, a
@@ -826,3 +853,17 @@ Edit commands "Split stereo pan on or off" (`track.splitPan`) and Track > Split 
 - A mono sound sits in the middle of the two. A sound in the Stage's room uses the middle too.
 - Code: `song/split_pan.cpp` (the song), `arrange/split_pan.{h,cpp}` (the box, the hand, the menu; one for all four places).
   Test: `fortuan_native_split_pan_test`, with `--engine` for the sound.
+
+## The Mixer as other programs have it (30 Dec 2026)
+
+Ilja, 29 Dec: people from Ableton, REAPER and the others should find their way at once, with their shortcuts, faders and
+colours, in our own shapes. `mixer.like` (Settings > Mixer > Mixer like; `kMixLikes` in `mixer/fader_looks.h`) sets per
+program: the fader design, the order of Mute, Solo, record and route, whether they stand in a column beside the fader
+(REAPER, Cubase, Pro Tools) or in a row under it, the Mute and Solo colours, and for Live and FL a Mute button that is lit
+while the channel sounds. Choosing one also sets its fader. In the setup, the program picked for shortcuts brings its
+colour theme and its mixer too ("Its look and mixer too"; on unless a theme of your own is set, which then stays). A channel too narrow or short for a column puts
+the buttons in the row. The route button (every look) is three strokes: plays, sends, receives; a click lists outputs,
+"Sends To" and "Receives From".
+
+Not from the programs' screens: the button colours and orders are from memory of them. The Level meters view and the Focus
+rows keep Fortuan's buttons.

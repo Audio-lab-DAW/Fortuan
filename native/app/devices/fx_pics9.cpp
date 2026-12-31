@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Synapse's picture (24 Dec 2026), the same touch engine as the other effects' (fx_pics3.cpp).
 // Synapse hears a sound as a place between its eight directions and plays that place back. The field shows where the sound is on
 // the first two of them, the two lanes beside it the third and the fourth: a dot in each pulls the whole cloud elsewhere (the
@@ -213,7 +216,7 @@ void snpsHandles(const DeviceDef& d, const DeviceState& st, SkSize, const PicUi&
   });
   n.reach = 10;
   o.push_back(std::move(n));
-  PicHandle x = handle("mix", M.mx(), M.sT + 21.5f, d.color, "Mix " + pct(M.mix * 100), {"mix"}, [M](DeviceState& s, SkPoint, SkPoint m) {
+  PicHandle x = handle("mix", M.mx(), M.sT + 21.5f, d.color, "Effect amount " + pct(M.mix * 100), {"mix"}, [M](DeviceState& s, SkPoint, SkPoint m) {
     s.v["mix"] = std::round(clampd(M.mix + m.x() / 28, 0, 1) * 100);
   });
   x.reach = 10;

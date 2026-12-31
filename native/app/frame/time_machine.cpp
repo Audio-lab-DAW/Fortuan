@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "frame/time_machine.h"
 
 #include <algorithm>
@@ -151,7 +154,8 @@ Snapshot TimeMachine::add(Snapshot s, const std::string& data, double now) {
   Snapshot* head = nullptr;
   for (auto& q : fSnaps) if (q.head && q.song == s.song) head = &q;
   if (head && head->hash == s.hash) {  // nothing changed since: the version there is keeps its place
-    if (s.kind == "manual") { head->kind = "manual"; if (!s.label.empty()) head->label = s.label; saveIndex(); }
+    if (s.kind == "manual" || (s.kind == "before" && head->kind != "manual")) { head->kind = s.kind;  // kept longer from now on
+      if (!s.label.empty()) head->label = s.label; saveIndex(); }
     return *head;
   }
   s.id = fNext++;
@@ -488,7 +492,7 @@ class TmWindow : public Box {
     head->row().alignItems(1).gap(10).padding(10, 14);
     auto* q = head->add<Button>("?");
     q->tip = "It saves itself: a dot appears seconds after you stop editing. Drag the timeline or use the arrow keys to see that moment. Go back and carry on: a fork grows from there, nothing is lost. Enter: go back. 1 to 5: stars. H: heart.";
-    head->add<Label>(fH.name, 2, Label::Mut);
+    head->add<Label>(fH.name, 2, Label::Mut)->typed();
     head->add<View>()->grow();
     fState = head->add<Label>("", 1, Label::Mut);
     head->add<Button>("Snapshot now", [this] { snap(); })->tip = "Save a named version right now";

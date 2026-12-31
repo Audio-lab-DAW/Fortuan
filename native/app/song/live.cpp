@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Live pages' data (S.live = {on, pg:[{id, n?, bars, t:{trackId:[clips]}}], cur, song, sl}), same shapes as
 // the page (lvb*). A Live page is a looping mini arrangement of N bars with its own clips. While it is shown (on), every
 // track's clip list IS the page's list and the song's lists wait in live.song (its loop in live.sl), so every tool of the
@@ -129,6 +132,23 @@ void Song::restate(const Value& root) {
   const bool saved = !dirty();
   fStore.restate(root);
   if (saved) fSavedSeq = fStore.seq(), fSavedRoot = fStore.root();
+}
+
+void Song::layIn(const std::function<Value(const Value&)>& f) {
+  std::map<const void*, std::pair<Value, Value>> made;  // the steps of the history share most of their states
+  fStore.lay([&](fm::Tx& t) {
+    const Value was = t.root();
+    auto& m = made[was.node()];
+    if (!m.first.isObj()) m = {was, swapped(f(swapped(was, false)), pageShown(was))};
+    const Value now = m.second;
+    if (!now.isObj() || now.sameNode(was)) return;
+    for (uint32_t i = 0; i < now.obj()->size(); ++i) {
+      const fm::KeyId k = now.obj()->keyAt(i);
+      if (const Value* o = was.find(k); !o || !o->sameNode(now.obj()->valAt(i))) t.set({fm::Seg::key(k)}, now.obj()->valAt(i));
+    }
+    for (uint32_t i = 0; was.isObj() && i < was.obj()->size(); ++i)
+      if (!now.find(was.obj()->keyAt(i))) t.erase({}, was.obj()->keyAt(i));
+  });
 }
 
 Song::LivePads Song::livePads() const {

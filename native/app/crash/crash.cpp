@@ -1,6 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: crash reports (see crash.h): the mapped file, the steps, and what runs in the moment of a crash. That part
 // may call almost nothing: no memory is asked for, no lock is taken, everything it writes to is there already.
 #include "crash/crash.h"
+#include "crash/use_log.h"
 
 #include <algorithm>
 #include <atomic>
@@ -91,6 +95,16 @@ std::filesystem::path path(const std::string& s) { return std::filesystem::path(
 
 bool runs(uint64_t pid);
 
+void stepsOf(const Trail& t, uint32_t at, Report& r) {
+  r.up = (int)(at / 1000);
+  for (uint32_t i = t.count - std::min<uint32_t>(t.count, kSteps); i != t.count; ++i) {
+    const Trail::Step& s = t.steps[i % kSteps];
+    char ago[24];
+    std::snprintf(ago, sizeof ago, "-%.1fs ", at >= s.ms ? (at - s.ms) / 1000.0 : 0.0);
+    r.trail.push_back(ago + get(s.text) + (s.times > 1 ? " x" + std::to_string(s.times) : ""));
+  }
+}
+
 void read(const std::filesystem::path& p) {
   FILE* f = nullptr;
 #ifdef _WIN32
@@ -110,16 +124,9 @@ void read(const std::filesystem::path& p) {
   r->what = stuck ? "ended during " + get(t->busy) : get(t->what);
   r->thread = stuck ? "main" : get(t->thread);
   r->ver = get(t->ver); r->build = get(t->build); r->plat = get(t->plat); r->os = get(t->os); r->gpu = get(t->gpu); r->now = get(t->now);
-  const uint32_t n = std::min<uint32_t>(t->count, kSteps);
   uint32_t at = t->endMs;
   if (stuck) at = t->count ? t->steps[(t->count - 1) % kSteps].ms : 0;
-  r->up = (int)(at / 1000);
-  for (uint32_t i = t->count - n; i != t->count; ++i) {
-    const Trail::Step& s = t->steps[i % kSteps];
-    char ago[24];
-    std::snprintf(ago, sizeof ago, "-%.1fs ", at >= s.ms ? (at - s.ms) / 1000.0 : 0.0);
-    r->trail.push_back(ago + get(s.text) + (s.times > 1 ? " x" + std::to_string(s.times) : ""));
-  }
+  stepsOf(*t, at, *r);
   for (uint32_t i = 0; i < std::min<uint32_t>(t->frames, kFrames); ++i) {
     char h[24];
     std::snprintf(h, sizeof h, "+0x%llx", (unsigned long long)t->frame[i].off);
@@ -505,7 +512,18 @@ const Report* last() { return gLast.get(); }
 void setLast(std::unique_ptr<Report> r) { gLast = std::move(r); }
 
 void end() {
+  use::end();
   if (gT && gT->state == Running) gT->state = Clean;
+}
+
+Report soFar(const std::string& kind, const std::string& what) {
+  Report r;
+  r.kind = kind; r.what = what; r.thread = "main";
+  if (state) r.now = state();
+  if (!gT) return r;
+  r.ver = get(gT->ver); r.build = get(gT->build); r.plat = get(gT->plat); r.os = get(gT->os); r.gpu = get(gT->gpu);
+  stepsOf(*gT, msNow(), r);
+  return r;
 }
 
 void about(const std::string& os, const std::string& gpu) {
@@ -537,6 +555,7 @@ std::string without(std::string s, const std::vector<std::string>& given) {
 }
 
 void step(std::string_view text) {
+  if (use::on() && !text.empty() && text.rfind("edit: ", 0) != 0) use::clean("do", std::string(text));  // an edit has a line of its own, with its values
   if (!gT || text.empty()) return;
   const uint32_t n = gT->count;
   if (n && text == gRaw) {
@@ -554,7 +573,7 @@ void step(std::string_view text) {
 }
 
 Doing::Doing(std::string_view what) {
-  if (!gT) return;
+  if (!gT) { if (use::on()) step(what); return; }
   if (state) put(gT->now, state());
   step(what);
   fWas = get(gT->busy);
@@ -583,7 +602,7 @@ std::string asText(const Report& r) {
   std::string t = "Fortuan " + r.ver + (r.build.empty() ? "" : " (" + r.build + ")") + ", " + r.os + ", " + r.gpu + "\n" + r.what + ", thread " + r.thread +
                   ", after " + std::to_string(r.up / 60) + " min\n" + r.now + "\n\nLast steps, in seconds before:\n";
   for (auto& x : r.trail) t += x + "\n";
-  t += "\nWhere in the program:\n";
+  if (!r.stack.empty()) t += "\nWhere in the program:\n";
   for (auto& x : r.stack) t += x + "\n";
   return t;
 }

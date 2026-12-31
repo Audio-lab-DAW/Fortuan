@@ -42,8 +42,11 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Mastering page (album sequence)… |  | `album.page` |
 | Export album… |  | `album.export` |
 | Export as DAWproject (for Bitwig, Studio One, Cubase and other apps)… |  | `file.exportDawproject` |
+| Save for Live (Ableton Live Set)… |  | `file.exportAbleton` |
 | Open a DAWproject (from Bitwig, Studio One, Cubase and other apps)… |  | `file.importDawproject` |
 | Open Ableton Live Set… |  | `file.importAbleton` |
+| Open Bitwig Studio project… |  | `file.importBitwig` |
+| Open REAPER project… |  | `file.importReaper` |
 | Send bundle and notes per bar |  | `file.bundle` |
 | Sign the files I save (on or off) |  | `share.sign` |
 | Open SoundFont or SFZ… |  | `file.importSampled` |
@@ -51,6 +54,11 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Cloud… |  | `cloud.open` |
 | Send to cloud now |  | `cloud.sendNow` |
 | Keep song out of cloud |  | `cloud.keepOut` |
+| Work together… |  | `together.open` |
+| Send changes |  | `together.send` |
+| Ask for track |  | `together.ask` |
+| Give track to anyone |  | `together.give` |
+| Take free track |  | `together.take` |
 | Save as template… |  | `project.saveTemplate` |
 | New song |  | `project.newDefault` |
 | Export settings… |  | `settings.export` |
@@ -85,6 +93,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Close all floating windows |  | `view.closeWindows` |
 | Performance… |  | `view.performance` |
 | Frame-rate read-out |  | `view.hud` |
+| Scaling Lab… |  | `view.scaleLab` |
 | Workshop: every setting by its id |  | `view.workshop` |
 | What is changed |  | `view.whatIsChanged` |
 | Customise buttons… |  | `view.controls` |
@@ -158,6 +167,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Remove reference |  | `ref.remove` |
 | Map: reference song as a line |  | `ref.line` |
 | OSC remote control… |  | `osc.panel` |
+| Phone as controller… |  | `phone.panel` |
 | Energy arc on / off (loudness, tracks playing and brightness) |  | `ni.energyArc` |
 | Draw your energy line |  | `ni.drawArc` |
 | Harmonic ruler on / off (note names along every spectrum view) |  | `ni.harmonicRuler` |
@@ -378,6 +388,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Previous take (lane above) | Cmd/Ctrl+↑ (arrangement) | `take.prev` |
 | Duplicate selected track |  | `track.duplicate` |
 | Freeze or unfreeze selected track | Cmd/Ctrl+Alt+Shift+F | `track.freeze` |
+| Freeze selected track and keep dials… |  | `track.keepDials` |
 | Bounce the selected track to a new audio track |  | `track.bounce` |
 | Note on selected track |  | `track.note` |
 | Pad and key pressure on or off |  | `midi.pressure` |
@@ -412,7 +423,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Double vocal… |  | `clip.vocalDouble` |
 | Warp tool: widen an audio clip in place and drag its hits | Shift+W (arrangement) | `wz.tool` |
 | Fair compare: the selected track's last effect off and on |  | `fx.fair` |
-| Difference: hear only what the last effect changes, or the song again |  | `fx.difference` |
+| Delta: hear only what the last effect changes, or the song again |  | `fx.difference` |
 | End fair compare: switch the compared device back on |  | `fx.fairOff` |
 | Limiter: learn loudness from whole song |  | `limiter.learn` |
 | Pitch tool: retune the notes of an audio clip right on the clip |  | `cpt.tool` |
@@ -573,6 +584,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add Prism to selected track |  | `fx.prism.add` |
 | Add Tide to selected track |  | `fx.tide.add` |
 | Add Abacus to selected track |  | `fx.abac.add` |
+| Add Catch to selected track |  | `fx.catch.add` |
 | Add Colibri to selected track |  | `fx.colib.add` |
 | Add Bad Signal to selected track |  | `fx.bsig.add` |
 | Add Punch Card to selected track |  | `fx.pcard.add` |
@@ -790,6 +802,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Live: Record makes layers when a track is armed, else a new song |  | `live.recordTo.auto` |
 | Live: Record makes always a new song, with what you play on the armed tracks |  | `live.recordTo.song` |
 | Live: Record makes always layers into the part |  | `live.recordTo.part` |
+| Live: split layers by play style |  | `live.splitStyles` |
 | Room correction |  | `room.correct` |
 
 ## Mixer
@@ -941,4 +954,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-852 commands.
+861 commands.

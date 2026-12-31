@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): headless checks of the app frame (settings, palette, start screen, About, history,
 // Time Machine, notifications, updater, performance report, crash guard, session restore).
 //   fortuan_native_frame_test --out DIR      (exit code 0 = every check passed; PNGs of each window go to DIR)
@@ -16,6 +19,7 @@
 #include "ai/net.h"
 #include "core/app_core.h"
 #include "core/shader_cache.h"
+#include "frame/axolotl.h"
 #include "frame/frame.h"
 #include "frame/splash.h"
 #include "pf421.h"
@@ -80,8 +84,8 @@ struct Rig {
     app->frameDone({2.0, -1, dt * 1000});
   }
   void settle(double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
-  void shot(const std::string& name) {
-    settle(0.4);
+  void shot(const std::string& name) { settle(0.4); picture(name); }
+  void picture(const std::string& name) {  // as it is at this moment
     app->draw(surf->getCanvas(), W, H, 1, now, true);
     SkPixmap pm;
     surf->peekPixels(&pm);
@@ -155,7 +159,13 @@ void testJsonAndStores() {
     writeFileAtomic(d + "/settings.json", "{ broken");
     Prefs q(d);
     defineSettings(q);
-    check(!q.load() && q.number("look.zoom") == 1.0 && fs::exists(d + "/settings.json.bad"), "Prefs: a damaged file is moved aside, defaults used");
+    check(q.load() && q.recovered && q.number("look.zoom") == 1.25 && fs::exists(d + "/settings.json.bad"), "Prefs: a damaged file is moved aside, the last good copy stands in");
+    check(q.save() && fs::exists(d + "/settings.json"), "Prefs: and is written again");
+    writeFileAtomic(d + "/settings.json", "");  // what a power cut can leave
+    fs::remove(d + "/settings.json.good");
+    Prefs n(d);
+    defineSettings(n);
+    check(!n.load() && !n.recovered && n.number("look.zoom") == 1.0, "Prefs: damaged and no good copy: defaults used");
     writeFileAtomic(d + "/settings.json", R"({"values":{"look.zoom":"wide"}})");
     Prefs r(d);
     defineSettings(r);
@@ -906,7 +916,7 @@ void testUpdater(const std::string& out) {
         for (auto& k : v->children()) walk(k.get());
       };
       View* row = nullptr;  // the big changes stand above the columns, so scroll until a line of a column is in the middle
-      for (int i = 0; i < 12 && !row; ++i) {
+      for (int i = 0; i < 60 && !row; ++i) {
         q.app->scroll({(float)q.centre(w).x(), (float)q.centre(w).y() + 60, 0, i ? -100.f : -300.f, true});
         q.settle(0.5);
         rows.clear();
@@ -1182,18 +1192,65 @@ void testPanels(const std::string& out) {
 
   // About
   r.fr().cmds.run("app.about");
+  r.settle(3.5);  // every picture has done its first move
   r.shot("about");
-  check(r.findAny("Mix in 3D") != nullptr && r.findAny("Stem splitter") != nullptr && r.findAny("Check for updates") != nullptr, "About: the main features and Check for updates are shown");
-  check(r.findAny("Synapse") == nullptr && r.findAny("Copy details") == nullptr, "About: the rest waits behind More features");
+  check(r.findAny("Sharp") != nullptr && r.findAny("Room") != nullptr && r.findAny("Check for updates") != nullptr, "About: the main features and Check for updates are shown");
+  check(r.findAny("Neural synthesizer") == nullptr && r.findAny("Copy details") == nullptr, "About: the rest waits behind More features");
   r.click(r.findAny("More features"));
   r.settle(0.4);
   r.shot("about-more");
-  check(r.findAny("Synapse") != nullptr && r.findAny("421Thalamus") != nullptr && r.findAny("Mix in 3D") == nullptr, "About: More features shows the whole list instead");
+  check(r.findAny("Neural synthesizer") != nullptr && r.findAny("Own sound engine") != nullptr && r.findAny("Sharp") == nullptr, "About: More features shows the whole list instead");
   r.click(r.findAny("Copy details"));
   check(r.host.clip.find("Fortuan ") == 0 && r.host.clip.find("0.1.0") != std::string::npos, "About: Copy details");
   r.click(r.findAny("Back"));
   r.settle(0.4);
-  check(r.findAny("Mix in 3D") != nullptr && r.findAny("Synapse") == nullptr, "About: Back shows the main features again");
+  check(r.findAny("Sharp") != nullptr && r.findAny("Neural synthesizer") == nullptr, "About: Back shows the main features again");
+  r.click(r.findAny("How it works"));
+  r.settle(0.4);
+  r.shot("about-map");
+  check(r.findAny("Speakers") != nullptr && r.findAny("The song") != nullptr && r.findAny("Mixer") != nullptr && r.findAny("Updates") != nullptr && r.findAny("Sharp") == nullptr,
+        "About: How it works shows the framework map (compiled in from docs/framework-map/map.json)");
+  {  // its three moves, and nothing drawn between them (Ilja, 31 Dec 2026)
+    View* first = r.findAny("Speakers");
+    r.click(r.findAny("Back"));
+    r.settle(0.4);
+    r.app->pointer({PointerEvent::Move, 2, 2});
+    const auto later = axolotlHost().later;
+    axolotlHost().later = [](double) {};  // (this window has no arrangement, which sets it)
+    r.click(r.findAny("How it works"));
+    r.app->pointer({PointerEvent::Move, 2, 2});
+    const auto drawn = [&](double s) { int n = 0; for (double t = 0; t < s; t += 1 / 60.0) { r.now += 1 / 60.0; if (!r.app->needsFrame(r.now)) continue; r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now); r.app->frameDone({2.0, -1, 1000 / 60.0}); ++n; } return n; };
+    drawn(1.1);
+    r.picture("about-map-open");
+    drawn(3);
+    const int rest = drawn(15);
+    check(rest <= 1, "About: the map draws nothing between its moves (" + std::to_string(rest) + " frames in 15 s)");
+    double clock = NowAndThen::clock() + 60;
+    axolotlHost().clock = [&] { return clock; };
+    const auto front = axolotlHost().front;
+    axolotlHost().front = [] { return true; };
+    int slow = 0;
+    for (int i = 0; i < 60; ++i) { clock += 0.05; r.app->timeUp(); slow += drawn(0.05) > 0; if (i == 50) r.picture("about-map-slow"); }
+    check(slow > 50, "About: now and then a slow glow, 20 pictures a second (" + std::to_string(slow) + " in 3 s)");
+    clock += 60;
+    r.app->timeUp();
+    axolotlHost().clock = nullptr;
+    axolotlHost().front = front;
+    axolotlHost().later = later;
+    drawn(0.2);
+    const SkPoint at = r.centre(r.findAny("Mixer"));
+    r.app->pointer({PointerEvent::Move, at.x(), at.y()});
+    drawn(0.2);
+    r.picture("about-map-part");
+    drawn(1.5);  // its tip opens too
+    const int held = drawn(5);
+    check(first && held <= 1, "About: a part under the pointer stands still once it is marked (" + std::to_string(held) + " frames in 5 s)");
+    r.app->pointer({PointerEvent::Move, 2, 2});
+    r.settle(0.5);
+  }
+  r.click(r.findAny("Back"));
+  r.settle(0.4);
+  check(r.findAny("Sharp") != nullptr && r.findAny("Speakers") == nullptr, "About: Back leaves the map");
   r.closeAll();
 
   // notifications
@@ -1224,7 +1281,7 @@ void testPanels(const std::string& out) {
   r.fr().shutdown();
 }
 
-// The splash is the loading screen: the loading runs in steps and the cartouche of the wall wakes while a step waits (a
+// The splash is the loading screen: the loading runs in steps and the wave draws itself while a step waits (a
 // song file being read on another thread), then the card stays a second and goes (Ilja, 23 and 24 Dec 2026).
 void testSplashLoading(const std::string& out) {
   Rig r(dirFor("splash-loading"), out);
@@ -1238,18 +1295,19 @@ void testSplashLoading(const std::string& out) {
     r.surf->peekPixels(&pm);
     return std::string((const char*)pm.addr(), pm.computeByteSize());
   };
-  // how bright the wall is beside the cartouche and in it (the window is 1280 wide or so, the card in its middle)
+  // how bright the signs above and below the logo are, and how golden the logo's end line (the card is 720 x 440, in the middle)
   auto light = [&] {
     picture();
     SkPixmap pm;
     r.surf->peekPixels(&pm);
-    double pill = 0, beside = 0;
-    for (int i = -30; i <= 30; i += 3) {
-      const SkColor p = pm.getColor(r.W / 2 - 68 + i, r.H / 2 - 71), b = pm.getColor(r.W / 2 + i, r.H / 2 - 92);
-      pill += SkColorGetG(p) / 21.0;
-      beside += SkColorGetG(b) / 21.0;
+    const int left = r.W / 2 - 360, top = r.H / 2 - 220;
+    double signs = 0, gold = 0;
+    for (int row : {38, 290}) for (int y = 0; y < 60; ++y) for (int x = 30; x < 690; ++x) signs += SkColorGetG(pm.getColor(left + x, top + row + y)) / (2.0 * 60 * 660);
+    for (int y = top + 160; y < top + 228; ++y) for (int x = r.W / 2 + 60; x < r.W / 2 + 125; ++x) {
+      const SkColor p = pm.getColor(x, y);
+      gold += SkColorGetR(p) > 200 && SkColorGetB(p) < 120;
     }
-    return std::pair<double, double>(pill, beside);
+    return std::pair<double, double>(signs, gold);
   };
   auto keep = [&](const char* name) {
     picture();
@@ -1274,8 +1332,8 @@ void testSplashLoading(const std::string& out) {
   check(r.findAny("Splash") != nullptr && !gone, "Splash: loaded, it stays for a second");
   const auto awake = light();
   keep("splash-awake");
-  check(awake.first > 225 && awake.first > asleep.first + 25 && awake.second > asleep.second + 25,
-        "Splash: the cartouche is awake by then and lights the wall (" + std::to_string((int)asleep.first) + " to " + std::to_string((int)awake.first) + ", beside it " +
+  check(awake.first > asleep.first + 8 && asleep.second == 0 && awake.second > 200,
+        "Splash: by then every sign is lit and the end line is gold (signs " + std::to_string((int)asleep.first) + " to " + std::to_string((int)awake.first) + ", gold " +
             std::to_string((int)asleep.second) + " to " + std::to_string((int)awake.second) + ")");
   r.settle(1.2);
   check(r.findAny("Splash") == nullptr && gone, "Splash: then it goes away");
@@ -1289,7 +1347,7 @@ void testStartup(const std::string& out) {
     Rig r(d, out, true);
     r.fr().prefs.set("setup.done", Json("done"));  // not the first start: no setup card
     r.settle(0.3);
-    // the splash shows first (the start-up work runs under it): Ilja's wall whose cartouche wakes (24 Dec 2026)
+    // the splash shows first (the start-up work runs under it): the blue start picture (Ilja, 28 Dec 2026)
     check(r.findAny("Splash") != nullptr && r.findAny("New project") == nullptr, "Start-up: the splash shows first");
     {
       r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
@@ -1298,9 +1356,9 @@ void testStartup(const std::string& out) {
       SkBitmap first;
       first.allocPixels(a.info());
       a.readPixels(first.pixmap());
-      int stone = 0, all = 0;
-      for (int y = r.H / 2 - 200; y < r.H / 2 + 200; y += 4) for (int x = r.W / 2 - 300; x < r.W / 2 + 300; x += 4) { const SkColor c = first.getColor(x, y); ++all; stone += SkColorGetR(c) > SkColorGetB(c) + 25; }
-      check(stone > all * 7 / 10, "Splash: the torch-lit wall is drawn (" + std::to_string(stone) + " of " + std::to_string(all) + ")");
+      int blue = 0, all = 0;
+      for (int y = r.H / 2 - 200; y < r.H / 2 + 200; y += 4) for (int x = r.W / 2 - 300; x < r.W / 2 + 300; x += 4) { const SkColor c = first.getColor(x, y); ++all; blue += SkColorGetB(c) > SkColorGetR(c) + 12; }
+      check(blue > all * 6 / 10, "Splash: the blue card is drawn (" + std::to_string(blue) + " of " + std::to_string(all) + ")");
       r.shot("splash");
       SkPixmap b;
       r.surf->peekPixels(&b);
@@ -1316,13 +1374,15 @@ void testStartup(const std::string& out) {
     check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "About: the window opens with the version (" + fn::frame::artVersionLine() + ")");
     r.shot("about-art");
     r.closeAll();
+    r.H = 940;  // a window tall enough for the card under the list of pages and their group names
+    r.surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(r.W, r.H, SkColorSpace::MakeSRGB()));
     r.fr().cmds.run("app.settings");
     r.settle(0.2);
     check(r.findAny("Fortuan " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the turning axolotl, the name and the version");
     r.shot("settings-card");
     r.click(r.findAny("Fortuan " + fn::frame::artVersionLine()));
     r.settle(0.2);
-    check(r.findAny("Check for updates") != nullptr && r.findAny("Mix in 3D") != nullptr, "Settings: a click on the card opens the About page");
+    check(r.findAny("Check for updates") != nullptr && r.findAny("Sharp") != nullptr, "Settings: a click on the card opens the About page");
     r.closeAll();
     r.fr().session.project = lastPath;
     r.fr().session.addRecent(lastPath);

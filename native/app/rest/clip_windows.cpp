@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the windows the clip's right-click menu opens, as in the old web app: Convert to MIDI (#a2m) and Slice (FTSL).
 #include <algorithm>
 #include <cmath>
@@ -108,7 +111,7 @@ class AudioToMidi : public Sheet {
     top->row().alignItems(1).gap(4);
     for (auto [m, l] : {std::pair{"melody", "Melody"}, {"chords", "Chords"}, {"drums", "Drums"}})
       fModes.push_back({m, top->add<ui::Button>(l, [this, m = std::string(m)] { P.mode = m; if (m == "drums") { P.inst = "drums"; fInst->set("drums"); } sliders(); detect(); })});
-    top->add<Label>(fName, 2, Label::Lab)->lines(1);
+    top->add<Label>(fName, 2, Label::Lab)->typed().lines(1);
     top->add<View>()->grow();
     fRoll = top->add<ui::SignView>(ui::Sign::Roll, 18);
     fRoll->run(true);
@@ -228,7 +231,7 @@ class AudioToMidi : public Sheet {
         fSide->add<Pick>("Key", [keys] { return keys; }, std::to_string(P.key), [this](const std::string& k) { P.key = std::atoi(k.c_str()); detect(); });
         choice("Scale", P.scale, {{"major", "Major"}, {"minor", "Minor"}, {"dorian", "Dorian"}, {"phrygian", "Phrygian"}, {"harmonic", "Harmonic minor"}, {"penta", "Pentatonic minor"}});
       }
-      slider("Transpose", P.tr, -24, 24, 1, " st", "");
+      slider("Pitch", P.tr, -24, 24, 1, " st", "");
     }
     fSide->add<Pick>("Velocity", [] { return Pick::Items{{"dyn", "From loudness"}, {"fix", "Fixed"}}; }, P.dyn ? "dyn" : "fix",
                      [this](const std::string& k) { P.dyn = k == "dyn"; detect(); sliders(); });

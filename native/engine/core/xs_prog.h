@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NP 20 (lane V, 5 Dec): the program of a script (the small language of docs/script-language.md), shared by the
 // script EFFECT device "xs" (dev_xs.h, task NP 19) and the script INSTRUMENT "xsi" (native/instruments/xs_inst.cpp,
 // task NP 20). Moved here from dev_xs.h unchanged, plus:

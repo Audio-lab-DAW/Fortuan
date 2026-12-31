@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): the open song as the arrangement screen reads it.
 // The song itself stays the stage 2 model's immutable value (fm::Value, native/model/); this file keeps a small typed
 // copy of what the arrangement draws (tracks, clips, notes, sections, peaks), rebuilt from that value after each change.
@@ -11,18 +14,21 @@
 #include <map>
 #include <set>
 #include <memory>
+#include <optional>
 #include <algorithm>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "song/plug_place.h"
+#include "../../dsp/al_fade.h"
 #include "../../dsp/al_peaks.h"
 #include "include/core/SkColor.h"
 #include "pf421.h"
 #include "song/groove.h"
 #include "song/part_macros.h"
 #include "song/tempo.h"
+#include "song/warp_how.h"
 #include "../../model/store.h"  // by its place: on Windows a file of frame/ would find frame/store.h
 #include "value.h"
 
@@ -76,6 +82,7 @@ struct WarpPt {
   double s = 0, b = 0;
   double o = std::numeric_limits<double>::quiet_NaN();  // where it was before Quantize moved it (NaN = Quantize did not)
   bool hit = false;                                      // made by Find Hit Markers: Sensitivity takes it away again
+  std::string k = {};                                    // from here on another kind of stretching (song/warp_how.h)
   double base() const { return std::isnan(o) ? b : o; }
 };
 
@@ -85,8 +92,8 @@ struct Clip {
   double start = 0, len = 4, off = 0, dur = 0, gain = 0;
   double fi = 0, fo = 0;       // fade in / out, beats (audio clips)
   int ef = 0;                  // short fades where it cuts into its recording (c.ef): 1, and 2 = at the recording's own ends too
-  double fic = 0, foc = 0;     // fade curves (-1..1, exponent 4^-v) and S shapes (task NGP clipfx: played by the engine)
-  bool fis = false, fos = false;
+  double fic = 0, foc = 0;     // fade curves (-1..1, exponent 4^-v) and shapes, dsp/al_fade.h (task NGP clipfx: played by the engine)
+  al::FadeS fis, fos;
   std::string rg;              // repeat chain id (corner-notch / Logic-edge repeats: one clip made of repeats)
   double rgL = 0;              // the chain's repeat length
   int chain = -1, repI = 0, repN = 0;  // repeats of one rg that touch end to start: which chain of the song (-1 = none), the place in it, how many
@@ -105,6 +112,8 @@ struct Clip {
   bool warpOn = false;
   std::string warpMode, warpQ;  // warpQ: Complex quality, "l" light, "" normal, "h" high
   std::vector<WarpPt> warp;
+  WarpHow warpHow;         // the settings of its kinds, hits changed by hand
+  PitchLine pitch;         // its pitch line (c.cd.pl)
   double warpSens = -1;    // the Sensitivity its hit markers were found with
   double warpGrid = 0, warpAmount = 1;  // the warp view's Quantize: its grid in beats (0 = off) and how far it pulls
   std::shared_ptr<const Groove> groove;           // its groove (song/groove.h), null = none
@@ -140,6 +149,7 @@ struct ArchEntry {
 struct Fx {  // one effect slot (the page's t.fx[i]: {id, type, on, p})
   std::string id, type;
   bool on = true;
+  std::string name;  // a third-party plug-in's product name, "" for Fortuan's own
 };
 
 // How a pan carries a place along: to the right it closes the gap to the right speaker, to the left the one to the left
@@ -171,6 +181,7 @@ struct Track {
   bool film = false;  // it stays with the film: its clips keep their seconds when the tempo changes (docs/native-ui/video.md)
   bool hidden = false;  // inside a folded group
   bool inst = false;    // it has an instrument (a frozen track keeps its own)
+  bool copied = false;  // its instrument is a changeable copy (song/copy_track.cpp)
   bool frozen = false;  // task RST-A: plays its recording (t.frz keeps the clips and effects it was made from)
   fm::Value hczd;       // task RST-A: this track's own moves in the header layout (arrange/hdr_layout.h), null = none
   std::vector<Lane> lanes;
@@ -257,6 +268,7 @@ struct Peaks {
   std::vector<int16_t> mm;  // 2N: min, max (value = sample * 32767)
   double frames = 0, sr = 48000;
   std::vector<uint8_t> tone;  // one per bin: 0 = all low .. 255 = all high (measured after opening, not saved; empty = not yet)
+  std::vector<uint8_t> pitches;  // the notes heard in it, for the smart loop (song/smart_loop.h pitchesOf; empty = not yet)
   int n() const { return (int)mm.size() / 2; }
   // the same waveform at every zoom, made from the decoded audio (not in the file); empty when the audio could not be read
   std::shared_ptr<const al::dsp::PeakLevels> levels;
@@ -339,12 +351,20 @@ struct Parked {
   double span = 0, times = 1;   // its length in the song with its repeats, and how many repeats that is
 };
 
+// a track's finished sound (from before its fader) as a sound file; still: does it still stand for the track in this song? (null = always)
+struct Finished {
+  std::string wav;
+  double secs = 0;
+  std::function<bool(const fm::Value& song, const std::string& track)> still;
+};
+
 class Song {
  public:
   Song();
   bool open(const std::string& path, std::string& err);
   bool openValue(const fm::Value& song, const std::string& name);  // a song value (tests, templates)
   bool empty() const { return tracks.empty(); }
+  bool nothing() const;  // no track, none in the archive either, and no file: there is nothing to keep
 
   std::string damaged;  // tracks that could not be read when the file was opened (what to say); empty: all of it read
   std::string path, name;
@@ -368,6 +388,7 @@ class Song {
   double skipA = 0, skipB = 0;
   bool setTempoMap(const std::vector<TempoPt>& L, bool live, const char* label = "Tempo change");  // [0] = the first tempo
   // ---- song/tempo_follow.cpp: the tempo follows a recording, a second voice goes onto the lead (docs/native-ui/tempo-lineup.md)
+  static void holdOffsets(fm::Tx& t, double r);  // in every step that changes the song's first tempo, by the factor r
   void holdToFilm(fm::Tx& t, const TempoMap& from, const TempoMap& to) const;  // tracks with `film`, in every step that changes the tempo
   FollowPlan followPlan(const FollowAsk& q) const;  // what followClip would write
   bool followClip(const FollowAsk& q);              // one undo step: the tempo map, and the clips that keep their seconds
@@ -470,7 +491,17 @@ class Song {
   static std::string standbySig(const std::string& scene, const std::string& autoList, double to);
   bool standbyHas(const std::string& track, const std::string& sig = "") const;
   void putStandby(const std::string& track, const Standby& s);
+  // ---- the Sound seal (song/seal_part.cpp): the fingerprint of what the song plays, in its file
+  std::string sealBytes() const;                                         // "" = it has none
+  void putSeal(const std::string& bytes);                                // of the song as it stands now
+  bool sealed() const { return fSealMark == keepMark(); }                // nothing was changed since the seal in hand (or the file) was made
   void readStandby();                                                    // after writeAudio, or when another plug-in went missing
+  // ---- a track's finished sound in place of its devices (song/finished.cpp). Only in the engine's scene: never in the song or its file
+  std::unordered_map<std::string, Finished> finished;                    // by track
+  struct Listen { std::string track; Finished sound; double vol = 1, pan = 0; };
+  std::optional<Listen> listenTo;                                        // a track as somebody offers it, until Stop
+  bool devicesMissing(int track) const;                                  // a plug-in or a device of it is not here
+  bool playsFinished(int track) const;
   void tidyStandby();                                                    // those of tracks that need none any more go
   // writes the song as a .421 (an .audiolab is saved as a .421 beside it); path "" = where it came from
   bool save(const std::string& path, std::string& err);
@@ -478,6 +509,14 @@ class Song {
   static int undoKeep;
   bool saveCopy(const std::string& path, std::string& err, bool history = true) const;  // the same file, but the song stays where and as it is (autosave)
   bool saveCopyOf(const fm::Value& song, const std::string& path, std::string& err, bool history = false) const;  // another state of this song, with its sounds
+  // ---- one song, several people (app/together): what came from the others, laid into the song and all its undo steps. f gets each
+  // state with the song's own clips on the tracks (a Live page that is shown comes back after it) and gives it back changed
+  void layIn(const std::function<fm::Value(const fm::Value&)>& f);
+  void restate(const fm::Value& root);                   // another root without an undo step; a saved song stays saved
+  static fm::Value songView(const fm::Value& root);      // the song's clips on the tracks, whatever was shown
+  static std::vector<std::string> plugKeysOf(const fm::Value& v);         // the plug-ins of a track, or of a list of effects
+  void takePlugStates(const std::map<std::string, std::string>& byKey);   // settings that came: loaded plug-ins get them too
+  std::string soundBytes(const std::string& id) const;                    // a sound as the file keeps it (FLAC or f32z), "" = not here
   void restore(const fm::Value& song, const std::string& label) { commitRoot(song, label.c_str()); }  // one undo step
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
@@ -682,6 +721,8 @@ class Song {
   // a time range over some tracks' clips and some lanes (task W1-C, song/arrange_range.cpp). Clips at the edges count with
   // the part inside; outside the range nothing moves
   RangeData copyRange(const RangeSel& r) const;
+  // "Keep going into the drop" (song/carry.h): the marked build goes on until `until`, one undo step. said = in words
+  bool carryRange(const RangeSel& r, double until, bool rise, std::string& said);
   bool clearRange(const RangeSel& r, const char* label = "Delete range");
   bool pasteRange(const RangeData& d, double at, int dTracks, const char* label = "Paste range");  // over what is there
   bool moveRange(const RangeSel& r, double at, int dTracks, bool copy);  // dTracks = visible tracks down
@@ -823,6 +864,7 @@ class Song {
   // every lane with a line drawn, else the volume lane
   bool toggleLanes(int track);
   bool setLanes(int track, const std::vector<std::string>& keys);
+  bool showLaneSets(const std::map<std::string, std::vector<std::string>>& byId, bool keepPrev);
   bool setAllLanes(const std::map<std::string, std::vector<std::string>>& byId);  // one step; tracks not named keep theirs
   std::vector<std::string> drawnLanes(int track) const;  // the keys of the track's lanes that hold points
   bool fxAB(int track, char act);                         // two versions of the track's devices (t.fxAB): 'a' / 'b' switch, 'c' copy to the other
@@ -859,6 +901,18 @@ class Song {
   void shareWarp(fm::Tx& t) const;                          // an edit's warp goes to its group and its repeats, before the commit
   std::vector<WarpPt> warpMarks(const Clip& c) const;       // its markers; none yet: the plain ones
   static std::vector<WarpPt> warpPts(const fm::Value& warp);
+  // ---- song/warp_edits.cpp: kinds, settings, the pitch line, from a marker on, a clip that leads the tempo
+  bool setWarpKind(const std::string& id, const std::vector<double>& pieces, const std::string& kind);  // the pieces around these seconds; none = the clip
+  std::string warpKindAt(const Clip& c, double sec) const;  // the kind of the piece there
+  bool setWarpHow(const std::string& id, const WarpHow& h, const char* label, bool live);
+  bool setPitchLine(const std::string& id, const PitchLine& l, bool live);
+  int transposeClips(const std::vector<std::string>& ids, double semis);  // audio clips; how many moved
+  enum class From { BeatOne, Straight, Own, Beats };
+  bool warpFrom(const std::string& id, double s, From what, const std::vector<double>* beats = nullptr);  // the marker at second s; Beats: the seconds of the beats after it
+  std::string tempoLeader() const;                          // the clip that leads the song tempo ("" = none)
+  bool setTempoLeader(const std::string& id);               // "" = none: the tempo from before comes back
+  void leadTempo(fm::Tx& t) const;                          // before every commit
+  static std::vector<TempoPt> ledTempo(const fm::Value& clip, double& a, double& z);
   static fm::Value warpPtsValue(std::vector<WarpPt> w);
   static std::vector<Pt> pointsFrom(const fm::Value& list);  // a lane's or an envelope's dots, in order
   // ---- the clip launcher (stage 11), each one undo step
@@ -953,7 +1007,7 @@ class Song {
   std::vector<fm::Value> songClips(const std::string& track) const;               // a track's song clips as stored
   // the engine's node text {"clips":[...]} / {"aclips":[...]} for a track playing these clips; its own song clips
   std::string playNodeJson(const std::string& track, const std::vector<fm::Value>& clips) const;
-  std::string trackClipsJson(const std::string& track) const { return playNodeJson(track, heardClips(track)); }
+  std::string trackClipsJson(const std::string& track) const;
   std::vector<fm::Value> heardClips(const std::string& track) const;             // those the engine has: without the parts beside the song while Live is off
   bool dragging() const { return fLive; }  // between the first step of a drag and its end
   void endGesture() { if (fLive && sideFrom < kNoSide) { fLive = false; settleNow(); } fStore.closeStep(); fLive = false; fCarryRoot = {}; }
@@ -1027,6 +1081,7 @@ class Song {
   // The whole song to another key (song/song_key.h): `to` = where these tracks' count of half steps goes, `total` = the song's;
   // other tracks stay. live = a step of a drag. apart, at its end: the tracks that moved away from the others, whose linked
   // copies on tracks that stayed become a family of their own.
+  bool setTuning(const fm::Value& tun, bool live);  // song/tuning.h: where the keys sound; null = the usual tuning
   bool moveKey(const std::map<std::string, int>& to, int total, bool live, const std::set<std::string>* apart = nullptr);
   // One track per voice of the picked MIDI clips (song/voice_split.h), below their tracks; the new clips' ids
   std::vector<std::string> splitVoices(const std::vector<std::string>& ids, const struct VoiceSplit& how);
@@ -1040,12 +1095,52 @@ class Song {
   // the track's own gain, width and phase in it (Bounce). A group is recorded with its members.
   enum class Render { Post, Pre };
   // upto >= 0 (Post): only the effects up to and with this one, the later ones stay live ("Freeze up to here")
-  std::string trackRenderScene(int track, Render mode, bool mixer, double sampleRate, int upto = -1) const;
+  // as: the track's value in its place (a copy's takes: with a dial of an effect elsewhere)
+  std::string trackRenderScene(int track, Render mode, bool mixer, double sampleRate, int upto = -1, const fm::Value* as = nullptr) const;
   double trackEnd(int track) const;                                  // the last sounding clip's end (0 = nothing)
   double trackTail(int track, Render mode) const;                    // seconds to let it ring out
   int liveFxFrom(int track, Render mode, int upto = -1) const;                      // Post: the first effect that stays live
   bool freezeTrack(int track, Render mode, const std::string& buf, double gainDb, int upto = -1);
   bool unfreezeTrack(int track);
+  // Freeze that keeps dials (song/copy_track.cpp, docs/native-ui/changeable-copies.md): the instrument is a recorded copy whose
+  // dials still turn; the clips and effects stay as they are. The scene that records it: only this instrument, `inst` (the
+  // track's own, or another version of it), playing `notes`
+  struct CopyNote { int p = 60; double at = 0, len = 1, v = 0.8; };  // seconds
+  std::string copyScene(int track, const fm::Value& inst, const std::vector<CopyNote>& notes, double sampleRate) const;
+  bool isCopy(int track) const;
+  bool keepDials(int track, const fm::Value& copy);     // copy: the instrument to put there; the one before goes inside, as "orig"
+  // the real one back, with the dials as they stand now. moved: a plug-in's, which the app has to turn itself (key, 0..1)
+  bool dropCopy(int track, std::string* plug = nullptr, std::vector<std::pair<std::string, double>>* moved = nullptr);
+  // A copy that rests beside a plug-in ("spare" of the instrument) and plays where the plug-in is missing. `at`: where the
+  // plug-in's parameters stood (0..1). What the plug-in is turned to later is kept beside the song's history (view value
+  // "spares"): the kept dials follow, anything else makes the copy old.
+  bool hasSpare(int track) const;
+  bool spareOld(int track) const;
+  bool keepSpare(int track, const fm::Value& copy, const std::map<std::string, double>& at);
+  bool dropSpare(int track);
+  void followSpare(int track, const std::map<std::string, double>& now);
+  bool useSpare(int track);             // the plug-in is not here: the copy plays in its place, until the plug-in is back
+  bool spareIn(int track) const;        // it does
+  bool plugHere(int track) const;       // the plug-in this track's copy was made of is on this computer
+  // The same for one effect (song/copy_fx.cpp): the effect becomes a copy that learned how it answers ("fcopy", native/engine/core/
+  // dev_fcopy.h), or the track is frozen up to it as it was recorded with its dials at several places ("takes").
+  std::string fxCopyScene(int track, const fm::Value& fx, const std::string& wav, double secs, double sampleRate) const;  // `wav` through that effect alone
+  int fxAt(int track, const std::string& fx) const;                      // its place in the list, -1 = not there
+  bool isFxCopy(int track, const std::string& fx) const;
+  // `at`: a plug-in's parameters as the copy heard them; spare: the plug-in plays on, the copy rests beside it as an instrument's
+  bool keepFx(int track, const std::string& fx, const std::string& type, const fm::Value& p, const std::map<std::string, double>& at = {}, bool spare = false);
+  bool hasFxSpare(int track, const std::string& fx) const;
+  bool fxSpareOld(int track, const std::string& fx) const;
+  bool dropFxSpare(int track, const std::string& fx);
+  void followFxSpare(int track, const std::string& fx, const std::map<std::string, double>& now);
+  bool useFxSpare(int track, const std::string& fx);
+  bool fxSpareIn(int track, const std::string& fx) const;
+  fm::Value fxPlug(int track, const std::string& fx) const;               // the plug-in it is, or that its copy was made of
+  bool fxPlugHere(int track, const std::string& fx) const;
+  bool keepFxTakes(int track, const std::string& fx, const std::string& type, const fm::Value& p, const std::string& buf, double gainDb);
+  struct FxMoved { std::string plug; std::vector<std::pair<std::string, double>> to; };  // a plug-in's dials (key, 0..1) that the app has to turn
+  bool dropFxCopy(int track, const std::string& fx, FxMoved* moved = nullptr);
+  std::vector<FxMoved> takesMoved(int track) const;                      // what unfreezeTrack will leave to the app
   bool placeBounce(int track, const std::string& buf, double gainDb, std::string* id = nullptr);  // the original is muted
 
   // ---- the Stage's room ("Space" on the Mixer's Stage; docs/stage-space.md). The song keeps the room in S.space and each
@@ -1121,6 +1216,7 @@ class Song {
   int ownPictures() const;     // how many channels have their own
   void clearPictures();        // every channel follows the Mixer again
   void setFxOn(int track, int slot, bool on);
+  void setInstOn(int track, bool on);
   void addFx(int track, const std::string& type, const std::vector<std::pair<std::string, double>>& defaults, int at = -1);
   void addFx(int track, const fm::Value& fx, int at = -1);  // a whole effect as dev::newFx makes it: its choices, curve and steps too
   void removeFx(int track, int slot);
@@ -1184,7 +1280,8 @@ class Song {
   // clips or instrument, without the track's effects, level, pan, sends and automation (MIDI devices stay: they make notes).
   // level off (single tracks only): the effects count, the track's own level, pan and sends do not. upTo >= 0: only the
   // first upTo effects. sends off: what the part sends to the returns is not in its sound.
-  struct BouncePart { std::vector<std::string> tracks, clips; std::string group; bool fx = true, level = true; int upTo = -1; bool sends = true; };
+  struct BouncePart { std::vector<std::string> tracks, clips; std::string group; bool fx = true, level = true; int upTo = -1; bool sends = true;
+    bool back = false; };  // back: the sound goes back on its own track, whose timing (Sample Delay) it gets there
   std::string sceneJsonPart(double sampleRate, const std::string& audioDir, const BouncePart& part) const;
 
   // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC
@@ -1218,6 +1315,8 @@ class Song {
   // Finder / Explorer thumbnail extensions), as {name, png}; set by the app's file services (empty = none)
   static std::function<std::vector<std::pair<std::string, std::string>>(const Song&)> previews;
   void setAudioCuts(const std::string& buf, std::vector<double> cuts);  // kept with the recording, in the song file too
+  bool wasRecorded(const std::string& buf) const { return fRecorded.count(buf) > 0; }  // in this run
+  size_t lostTracks() const { return fFile.lost.size(); }  // tracks of its file that could not be read
   bool hasNewAudio() const { return !fNewParts.empty(); }
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   // want: only these sounds (the tracks taken out of another song need no more), none given = all
@@ -1273,6 +1372,8 @@ class Song {
   bool setClipGain(const std::string& clipId, double dB, bool live = false);
 
  private:
+  bool editFx(int track, const std::string& fx, const std::string& name, const std::function<fm::Value(const fm::Value&)>& to);
+  void noteSpare(const std::string& id, const std::string& type, const fm::Value& was, const std::map<std::string, double>& now);
   void rebuild();
   bool onlyFlags(const std::vector<fm::Op>& ops);  // a change of Mute / Solo flags alone: taken over without rebuild()
   void readTempo();
@@ -1290,8 +1391,6 @@ class Song {
   void mutesOver();
   std::vector<Pt> partEdges(const std::vector<Pt>& pts, std::vector<al::RandPt>& rnd, double base) const;
   void readLive();
-  void restate(const fm::Value& root);
-  static fm::Value songView(const fm::Value& root);      // the song's clips on the tracks, whatever was shown
   static fm::Value cutAtPageEnd(const fm::Value& root);  // what plays of a shown Live page
   void commitRoot(const fm::Value& R, const char* label);
   bool fAmend = false;
@@ -1344,6 +1443,8 @@ class Song {
   fm::Value standbyInScene(const fm::Value& scene, bool recording) const;
   std::string standbyBytes(const std::string& track) const;
   std::vector<std::string> standbyDropped() const;
+  void sealForSave(fm::pf::SaveInfo& info) const;
+  uint64_t fSealMark = 0;
   std::map<std::string, std::string> fStandWav;  // track -> the sound file in the audio folder
   uint64_t fOpenNo = 0;
   std::set<std::string> fPlugKeys;
@@ -1372,6 +1473,8 @@ class Song {
   void readEven();
   std::set<std::string> fRecorded;                    // the buffers addRecording made (this run)
   std::vector<fm::pf::SaveInfo::Part> fNewParts;      // audio added since the file was read (written at the next save)
+  fm::Value finishedInScene(const fm::Value& scene, const fm::Value& from, const std::function<bool(const std::string& track)>& launched) const;
+  fm::Value listenInScene(const fm::Value& scene) const;
   fm::Value sceneFrom(const fm::Value& song, double sr, const std::string& audioDir, const PlayClips* over = nullptr, const BouncePart* part = nullptr) const;
 };
 
@@ -1398,6 +1501,10 @@ SkColor parseColor(std::string_view css, SkColor fallback);
 
 // the file of a Cortex's model: `id` as in inst.ma, `model` = the song's own one ({name, g, b64, p64}) or nothing; "" = none
 void setCortexFiles(std::function<std::string(const std::string& id, const fm::Value& model)> file);
+// Vocal's real voice (singer/keeper.h): the name of this track's finished lines on the engine's shelf, "" = the robot effect.
+// live: this is the scene of the song that plays (ArrangeScreen::reloadEngine), so what is missing may be sung
+void setSungLines(std::function<std::string(const std::string& track, const fm::Value& inst, const TempoMap& tempo, bool live)> lines);
+struct SungLive { SungLive(); ~SungLive(); };  // while it lives, scenes are made for the song that plays
 // task ARA: when set, the first effect on an audio track that the filter says offers ARA (by its bundle path and uid)
 // gets "ara":true in the scene and plays the track's clips itself (what stands before it in the chain is not heard).
 // Null = off.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: the web, see web.h.
 #include "os/web.h"
 
@@ -120,6 +123,7 @@ void Web::press() {
     // the web's sound is made at the card's own rate, so nothing has to be converted
     const int rate = al::WebIn::get().cardRate.load();
     al::WebIn::get().pipeRate = rate > 0 ? rate : 48000;
+    std::ofstream(fDir + "/buttons") << s.app.frame().prefs.text("sys.windowButtons") << "\n";  // which side its window has them
     std::ofstream(fDir + "/rate") << (rate > 0 ? rate : 48000) << "\n";
   }
   tool("open");

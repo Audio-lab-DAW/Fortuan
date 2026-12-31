@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "rest/clip_menu.h"
 #include "core/live_parts.h"
 
@@ -28,6 +31,8 @@
 #include "rest/groove_window.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "rest/warp_kinds.h"
+#include "rest/warp_menu.h"
 #include "samples/install.h"
 #include "similar/install.h"
 #include "timing/timing_util.h"
@@ -117,7 +122,7 @@ bool warpAuto(AppCore& app, const std::string& id) {
   });
   S->squashSince(steps, "Warp");
   app.arrangement()->edited(true);
-  app.ui().notify(drums ? "Drums found in " + name + ": Auto picked Beats so every hit stays sharp" : "Auto picked Complex: it keeps voices, chords and full mixes whole", 0);
+  app.ui().notify(drums ? "Drums found in " + name + ": Auto picked Drums so every hit stays sharp" : "Auto picked Full Mix: it keeps voices, chords and full mixes whole", 0);
   return true;
 }
 
@@ -274,18 +279,23 @@ bool cropAudio(AppCore& app, const std::string& id) {
     v = song::turnCropped(v, off);
     v = with(with(with(v, "buf", Value::str(buf)), "off", Value::num(0)), "dur", Value::num((double)n / a.sr));
     if (warped) {
-      std::vector<Value> p;
-      auto pt = [&](double s, double at) { p.push_back(with(with(fm::emptyObj(), "s", Value::num(s)), "b", Value::num(at))); };
+      std::vector<song::WarpPt> p;
+      auto pt = [&](double s, double at) { p.push_back({s, at}); };
       pt(0, 0);
       for (auto& q : P) if (q.s > s0 + .002 && q.s < s1 - .002) pt(q.s - s0, q.b - off);
       pt(s1 - s0, len);
-      v = with(v, "warp", with(v.get("warp"), "pts", fm::makeArr(std::move(p))));
+      song::carryKinds(P, p, s0);
+      v = with(v, "warp", song::withHow(with(v.get("warp"), "pts", song::Song::warpPtsValue(p)), song::shifted(song::warpHow(v.get("warp")), s0)));
     } else v = without(v, "warp");
     Value cd = v.get("cd"), pe = cd.get("pe"), N = pe.get("n"), gl = cd.get("gl");
     if (N.isArr()) {  // the pitch notes count in seconds of the recording, the gain line in its beats
       std::vector<Value> o;
       for (size_t i = 0; i < N.size(); ++i) o.push_back(with(with(N.at(i), "s", Value::num(N.at(i).get("s").num() - s0)), "e", Value::num(N.at(i).get("e").num() - s0)));
       cd = with(cd, "pe", with(pe, "n", fm::makeArr(std::move(o))));
+    }
+    if (song::PitchLine pl = song::pitchLine(cd); !pl.empty()) {
+      for (auto& q : pl) q.first -= off;
+      cd = with(cd, "pl", song::pitchLineValue(pl));
     }
     if (gl.isArr()) {
       std::vector<Value> o;
@@ -467,7 +477,7 @@ void renderPart(AppCore& app, const song::Song::BouncePart& part, double from, d
   j.to = to;
   j.tail = tail;
   j.rate = 48000;
-  if (part.tracks.size() == 1) j.autoList = cmds::recordingAuto(*S, S->trackIndex(part.tracks[0]), part.fx);  // knobs of its effects that move
+  if (part.tracks.size() == 1) j.autoList = cmds::recordingAuto(*S, S->trackIndex(part.tracks[0]), part.fx, part.fx && part.level);  // knobs of its effects that move
   const double keep = S->tempo.span(from, to);
   AppCore* ap = &app;
   bouncePending(app, 1);
@@ -672,7 +682,7 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
   ui::ArrangeScreen* A = ap->arrangement();
   const song::Clip& c = *clipOf(S, id);
   const Value w = S->clipValue(id).get("warp");
-  const bool on = c.warpOn, au = on && w.get("au").isNum() && !w.get("mp").isStr();
+  const bool on = c.warpOn;
   const std::string mode = c.warpMode == "smooth" ? "" : c.warpMode;
   Menu m;
   m.add("Warp in arrangement", [ap, id] { openWarp(*ap, id); }, "Open the warp view inside the clip: drag the hits, quantize, find hits", "W");
@@ -680,24 +690,15 @@ Menu warpMenu(AppCore* ap, const std::string& id) {
   MenuItem& bpm = m.sub("Clip BPM", Menu{ui::clipBpmItems(A, id)});
   bpm.value = ui::clipBpmText(A, id);
   bpm.tip = "The recording's own tempo. The song tempo stays";
-  m.head("Warp mode");
-  std::vector<MenuItem> modes{chip("Auto", au, [ap, id] { warpAuto(*ap, id); })};
-  for (auto [k, l] : {std::pair{"beats", "Beats"}, {"cx", "Complex"}, {"pitch", "Re-Pitch"}, {"ton", "Tones"}, {"tex", "Texture"}, {"", "Smooth"}})
-    modes.push_back(chip(l, on && !au && mode == k, [ap, A, id, k = std::string(k)] {
+  m.head("Kind of stretching");
+  std::vector<MenuItem> kinds;
+  for (const WarpKind& k : warpKinds())
+    if (*k.key || (on && mode.empty())) kinds.push_back(chip(k.name, on && mode == k.key, [ap, A, id, k = std::string(k.key)] {
       song::Song* S = songOf(*ap);
       if (S && S->setWarpMode(id, k)) A->edited();
     }));
-  m.row(modes).tip = "Auto = Beats for drums, Complex for everything else";
-  if (on && mode == "cx") {
-    m.head("Complex quality");
-    std::vector<MenuItem> q;
-    for (auto [k, l] : {std::pair{"l", "Light"}, {"", "Normal"}, {"h", "High"}})
-      q.push_back(chip(l, c.warpQ == k, [ap, A, id, k = std::string(k)] {
-        songOf(*ap)->editClip(id, "Complex quality", [&](Value& v) { v = with(v, "warp", k.empty() ? without(v.get("warp"), "q") : with(v.get("warp"), "q", Value::str(k))); return true; });
-        A->edited();
-      }));
-    m.row(q);
-  }
+  m.row(kinds).tip = "Auto listens: Drums for drums, Full Mix for everything else";
+  m.add("Kinds and settings\xE2\x80\xA6", [ap, id] { openWarpKinds(*ap, id, {}, ap->ui().pointerPos()); }, "See this clip as each kind makes it");
   m.add("Find hits", [ap, id] { warpToHits(*ap, id); }, "A marker on every hit, nothing moves yet");
   m.head("Quantize audio: pull the hits onto the grid");
   for (double str : {1.0, .5}) {
@@ -785,6 +786,72 @@ void clipboardEntries(Menu& m, AppCore* ap, const std::string& id) {
 }
 
 // the old menu; `own` holds the native app's entries by their labels
+// The clip menu shows the ten entries used most; the rest wait behind More (roast r1-menu). What is used counts in the
+// settings ("arrange.menuUse", one "name=count;" for each), so the list follows its owner.
+std::string useName(const std::string& label) {  // "Warp 3 clips together" and "Join 2 clips into one" count as one thing each
+  std::string s;
+  for (char c : label) if (!std::isdigit((unsigned char)c) && c != ';' && c != '=') s += c;
+  return s;
+}
+std::map<std::string, int> menuUse(AppCore* ap) {
+  std::map<std::string, int> m;
+  const std::string s = ap->frame().prefs.text("arrange.menuUse");
+  for (size_t a = 0; a < s.size();) {
+    const size_t eq = s.find('=', a), end = s.find(';', a);
+    if (eq == std::string::npos || end == std::string::npos || eq > end) break;
+    m[s.substr(a, eq - a)] = std::atoi(s.c_str() + eq + 1);
+    a = end + 1;
+  }
+  return m;
+}
+void counts(AppCore* ap, MenuItem& it, const std::string& name) {
+  if (it.run) it.run = [ap, name, run = std::move(it.run)] {
+    auto m = menuUse(ap);
+    if (++m[name] > 1000) for (auto& [k, v] : m) v /= 2;
+    std::string s;
+    for (auto& [k, v] : m) if (v > 0) s += k + "=" + std::to_string(v) + ";";
+    ap->frame().prefs.set("arrange.menuUse", frame::Json(s));
+    run();
+  };
+  for (MenuItem& k : it.kids) counts(ap, k, name);
+}
+std::vector<MenuItem> shortened(AppCore* ap, std::vector<MenuItem> all) {
+  // before anything was used: these come first
+  static const char* kFirst[] = {"Warp", "Edit audio", "Bounce", "Split into stems…", "Open in piano roll", "Quantize notes (/)", "Lock", "Unlock",
+                                 "Join  clips", "Reverse", "Convert to MIDI…", "Groove", "Show envelope", "Transpose + octave", "Add a note…", "Edit note…"};
+  auto plain = [](const MenuItem& m) { return m.label != "-" && !m.head && !m.icons && !m.chips; };
+  const auto used = menuUse(ap);
+  std::vector<std::pair<int, size_t>> rank;
+  for (size_t i = 0; i < all.size(); ++i) {
+    if (!plain(all[i])) continue;
+    const std::string name = useName(all[i].label);
+    counts(ap, all[i], name);
+    int score = 0;
+    for (size_t k = 0; k < std::size(kFirst); ++k) if (name == kFirst[k]) score = 40 - (int)k;
+    if (auto it = used.find(name); it != used.end()) score += 100 * it->second;
+    if (all[i].disabled) score -= 1000000;  // what can't be done now gives its place to something that can
+    rank.push_back({-score, i});
+  }
+  if (rank.size() <= 12 || ap->frame().prefs.text("arrange.menuAll") == "on") return all;
+  std::sort(rank.begin(), rank.end());
+  std::set<size_t> front;
+  for (size_t k = 0; k < 10; ++k) front.insert(rank[k].second);
+  std::vector<MenuItem> top, more;
+  auto rule = [](std::vector<MenuItem>& v) { if (!v.empty() && v.back().label != "-" && !v.back().head) v.push_back({"-"}); };
+  for (size_t i = 0; i < all.size(); ++i) {
+    if (all[i].label == "-") { rule(top); rule(more); continue; }
+    if (plain(all[i])) (front.count(i) ? top : more).push_back(std::move(all[i]));
+    else top.push_back(std::move(all[i]));
+  }
+  while (!more.empty() && more.back().label == "-") more.pop_back();
+  rule(top);
+  MenuItem m;
+  m.label = "More";
+  m.kids = std::move(more);
+  top.push_back(std::move(m));
+  return top;
+}
+
 std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<MenuItem> own) {
   song::Song* S = songOf(*ap);
   ui::ArrangeScreen* A = ap->arrangement();
@@ -866,7 +933,13 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
     drop(own, "Warp");
     m.sub("Warp markers and quantize", warpMenu(ap, id));
     m.sub("Groove", Menu{grooveMenu(ap, id, sel)}).tip = kGrooveTip;
+    auto lead = [&] {
+      MenuItem& l = m.add("Lead song tempo", [ap, id] { leadTempo(*ap, id); }, "The song tempo follows this clip's markers, from now on");
+      l.onOff = true;
+      l.checked = songOf(*ap)->tempoLeader() == id;
+    };
     m.add("Make tempo follow this clip…", [ap, id] { timing::openFollow(*ap, id); }, "Finds the beats of a free recording and moves the song's bars onto them", "=clip.tempoFollow");
+    lead();
     m.add("Line up with lead…", [ap, id] { timing::openLineUp(*ap, id); }, "Moves this clip's words onto the lead's; the lead stays as it is", "=clip.lineUp");
     m.add("Double vocal…", [ap, id] { timing::openDouble(*ap, id); }, "Two doubles from this take, or its other takes lined up", "=clip.vocalDouble");
     m.sep();
@@ -998,7 +1071,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   }
   if (audioClip && !audioClip->midi) castEntry(*ap, id, m);
   m.add("Paste as audio", [ap] { pasteAsAudio(*ap); }, "The copied clips as they sound, with their track's instrument and effects", "=edit.pasteAudio").disabled = A->clipboard().empty();
-  return m.items;
+  return shortened(ap, std::move(m.items));
 }
 }  // namespace
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the performance impact over 421Thalamus (mixer_test --only impactEngine): the engine's own times reach
 // the channels, a device that is switched on shows up in its channel, and reading them does not disturb the sound.
 #pragma once
@@ -72,6 +75,28 @@ inline void impactEngineChecks(Host& host, const char* argv0, const std::string&
   for (int i = 0; i < 20; ++i) { run(.05); const double a = clock(); A->engine().trackLoads(m); worst = std::max(worst, clock() - a); }
   std::printf("     a reading: %.3f ms at most\n", worst * 1000);
   check(worst < 0.005, "a reading is quick");
+  {  // the CPU of every device: what it says of a real song, and what it costs the app
+    ui::Impact& im = M->impact;
+    std::map<std::string, int> says;
+    double sum2 = 0;
+    int n = 0, devices = 0;
+    ui::LoadBook own;
+    for (int i = 0; i < 24; ++i) {
+      run(.5);
+      const double t0 = clock();
+      im.step(app->ui().now(), true);
+      own.take(im, app->ui().now(), A->engine().blockMs());
+      const double t2 = clock();
+      sum2 += t2 - t0;
+      ++n;
+    }
+    for (const song::Track& t : S->tracks) for (const song::Fx& f : t.fx) if (f.on) { const ui::DeviceLoad l = own.of(t.id, f.id, true, false); ++devices; ++says[l.state == ui::DeviceLoad::Unknown ? "unknown" : *l.word() ? l.word() : "light"]; }
+    std::string all;
+    for (auto& [k, v] : says) all += " " + std::to_string(v) + " " + k;
+    std::printf("     device cpu: %d effects:%s; %d gaps; block %.2f ms; the app needs %.3f ms for one round, %.4f %% of a core at two a second\n", devices, all.c_str(), im.lately(), A->engine().blockMs(), sum2 / n * 1000, sum2 / n * 2 * 100);
+    check(sum2 / n < 0.002, "device cpu: a round costs the app next to nothing");
+    check(!says["unknown"], "device cpu: every effect of the song is known");
+  }
   A->stop();
   run(.5);
 }

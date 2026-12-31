@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The one offline sample rate converter (task ONE, 22 Dec 2026): whole buffers, off the audio thread. Play-time reads use
 // al_sincread.h. A Kaiser-windowed sinc (48 zero crossings a side, beta 9), cut just under the lower of the two rates' top
 // frequencies: flat to about 0.9 of it (19.8 kHz at 44.1 kHz), everything that would fold back about 90 dB down. The usual
@@ -5,6 +8,7 @@
 // odd ratio reads between the rows of a 1024-phase table.
 //   resample(in, n, stride, from, to, out, m)   m samples; output i is the input at i * from / to; silence outside the input
 #pragma once
+#include "al_same.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -37,7 +41,7 @@ public:
             double sum = 0;
             for (int k = 0; k < taps_; k++) {
                 const double d = (k - (half_ - 1)) - fr, u = d / half_, a = PI * cut * d;
-                h[k] = std::fabs(u) >= 1 ? 0 : (std::fabs(a) < 1e-12 ? 1 : std::sin(a) / a) * bessel0(BETA * std::sqrt(1 - u * u)) * ib;
+                h[k] = std::fabs(u) >= 1 ? 0 : (std::fabs(a) < 1e-12 ? 1 : al::smath::sin(a) / a) * bessel0(BETA * std::sqrt(1 - u * u)) * ib;
                 sum += h[k];
             }
             for (int k = 0; k < taps_; k++) tab_[(size_t)p * taps_ + k] = (float)(h[k] / sum);   // no level change

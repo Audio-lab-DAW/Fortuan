@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: songs of other apps (Ilja, 26 Dec 2026). Every app's file is read into ONE neutral project (this file),
 // and one builder turns that into a Fortuan song. A new app needs only a reader; a device of another app needs only a rule
 // in translate.cpp. Nothing here knows Fortuan's song or one app's file.
@@ -13,6 +16,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "../../dsp/al_fade.h"
 
 namespace fn::imports {
 
@@ -51,6 +55,7 @@ struct FClip {
   double pitch = 0;          // semitones
   bool pitchOnly = false;    // the pitch moves and the speed stays; false = as the program does it when the clip is not warped
   double fi = 0, fo = 0;     // fades, beats
+  al::FadeS fiS, foS;        // their shapes
 };
 
 struct FAuto {
@@ -102,6 +107,7 @@ struct FTrack {
   enum Kind { Midi, Audio, Group, Return } kind = Midi;
   std::string id;            // the file's own id
   std::string name;
+  std::string info;          // its info text (Live): a set of ours says there which track of the song it is
   uint32_t color = 0;
   int parent = -1;           // the group it sits in: an index into Project::tracks
   double vol = 1, pan = 0;
@@ -133,6 +139,9 @@ struct Project {
   std::vector<FScene> scenes;
   std::vector<FTrack> tracks;   // as the app shows them, the returns last
   double masterVol = 1;
+  bool sameLevel = true;     // its loudness stays; false = with the room above that a song of Fortuan has
+  int panLaw = 0;            // how it pans (al::PanLaw in dsp/al_mix.h) with its constant: 0 = as Fortuan
+  double panK = 1, panMid = 1;
   std::vector<FDevice> masterDevices;
   std::vector<FAuto> masterAutos;
   bool loopOn = false;

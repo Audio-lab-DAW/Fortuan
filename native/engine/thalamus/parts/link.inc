@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // Ableton Link on the device's thread: where mix/np_link.h meets the song that plays. The network's half is thalamus/link.cpp.
 static constexpr int LINK_MOST = 16;                 // samples more than asked for that a callback may make
@@ -47,6 +50,7 @@ static void linkRender(BusGraph* g, float** out, int frames) {
     if (made == frames) renderProject(out[0], out[1], frames);
     else { renderProject(gSlip[2], gSlip[3], made); for (int c = 0; c < 2; c++) al::link::slip(gSlip[2 + c], made, out[c], frames); }
     NPB.slip(made, frames, gSlip[1]); LKB.slip(made, frames, gSlip[1]);
+    if (made != frames) outb::hub().slipped([&](float* o) { al::link::slip(o, made, gSlip[1], frames); std::copy(gSlip[1], gSlip[1] + frames, o); });
     if (!g || !E.playing.load() || !E.madeN) return;
     const long long now = E.playFrame.load() - (E.qFill - E.qRead);                       // the next frame to hand out
     gLinkLoads = E.loads; gLinkNext = linkBeats((double)now);

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: reads an Ableton Live Set (.als, Live 8 to 12) into the neutral project of foreign.h.
 // An .als is gzip of one XML document. What is read: tempo with its changes, time signature, locators, scenes, the loop,
 // tracks (MIDI, audio, groups, returns) with volume, pan, mute, sends and their automation, clips of the arrangement and

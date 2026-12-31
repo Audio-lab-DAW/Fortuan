@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: recordings that start before Record, and hearing only what an effect changes (Ilja, 24 Dec 2026).
 //   fortuan_native_early_test --out DIR        (exit 0 = every check passed; PNGs in DIR)
 // The app over the test clock: what it asks 421Thalamus for, where the clip starts, pulling its edge, saving, undo, the
@@ -324,14 +327,14 @@ int main(int argc, char** argv) {
   auto rail = [](ui::View* v) { return v->describe() == v->tip; };  // an IconButton says its tip, a Button its words
   std::function<ui::View*(ui::View*)> delta = [&](ui::View* v) -> ui::View* {
     if (v->hidden()) return nullptr;
-    if (v->tip.rfind("Difference:", 0) == 0) return v;
+    if (v->tip.rfind("Delta:", 0) == 0) return v;
     for (auto& k : v->children()) if (auto* b = delta(k.get())) return b;
     return nullptr;
   };
   auto button = [&](const char* fx) { auto* p = D->chain()->panel(fx); return p ? delta(p) : nullptr; };
   auto press = [&](const char* fx) {
     auto* b = button(fx);
-    if (!b) { check(false, std::string("the Difference button of ") + fx); return; }
+    if (!b) { check(false, std::string("the Delta button of ") + fx); return; }
     const SkRect r = b->winRect();
     swipe({r.centerX(), r.centerY()}, {r.centerX(), r.centerY()});
   };

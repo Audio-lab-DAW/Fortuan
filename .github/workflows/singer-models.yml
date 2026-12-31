@@ -1,0 +1,80 @@
+# Publishes the singing network the app offers to download (native/app/singer): soulx-q8.gguf, made from SoulX-Singer's
+# published weights (Soul-AILab, Apache 2.0) with tools/soulx-lab/convert.py, on ONE fixed prerelease 'singer-models'.
+# The app takes the file only when its SHA-256 is the one in singer_files.cpp (kSoulxSha256), so the same is checked here
+# before anything is published. Weights, converter and its libraries are pinned: the same input gives the same file.
+# The app updater only reads 'native-app-<run>' tags, so this release never shows up as an app update.
+name: singer-models
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'native/app/singer/singer_files.cpp'
+      - 'tools/soulx-lab/convert.py'
+      - '.github/workflows/singer-models.yml'
+  pull_request:   # converts and checks the checksum, publishes nothing
+    paths:
+      - 'tools/soulx-lab/convert.py'
+      - '.github/workflows/singer-models.yml'
+concurrency: { group: 'singer-models-${{ github.event_name }}', cancel-in-progress: false }
+permissions:
+  contents: read
+env:
+  HF_REVISION: 6a2191717ed90cc1e33e10a34f40b4f4952261a0
+  HF_SHA256: 99a8e26efce24b75bca9dcebe3455841d478643da7da0290a903c3cca5fa5d61
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}', R: '${{ github.repository }}' }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            native/app/singer
+            tools/soulx-lab
+      - name: Is it there already?
+        id: have
+        run: |
+          WANT=$(sed -n 's/^constexpr const char\* kSoulxSha256 = "\([^"]*\)";.*/\1/p' native/app/singer/singer_files.cpp)
+          [ -n "$WANT" ] || { echo "::error title=singer model::kSoulxSha256 not found in singer_files.cpp"; exit 1; }
+          echo "want=$WANT" >> "$GITHUB_OUTPUT"
+          GOT=$(gh api "repos/$R/releases/tags/singer-models" --jq '.assets[] | select(.name == "soulx-q8.gguf") | .digest' 2>/dev/null || true)
+          if [ "$GOT" = "sha256:$WANT" ]; then echo "there=yes" >> "$GITHUB_OUTPUT"; echo "Published already, checksum right: nothing to do."; fi
+      - uses: actions/setup-python@v5
+        if: steps.have.outputs.there != 'yes'
+        with: { python-version: '3.12.8' }
+      - name: Convert the weights
+        if: steps.have.outputs.there != 'yes'
+        env: { WANT: '${{ steps.have.outputs.want }}' }
+        run: |
+          pip install -q torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy==2.3.5 gguf==0.17.1
+          curl -sfL --retry 3 -o model-mf.pt "https://huggingface.co/Soul-AILab/SoulX-Singer/resolve/$HF_REVISION/model-mf.pt"
+          echo "$HF_SHA256  model-mf.pt" | sha256sum -c -
+          mkdir out
+          python tools/soulx-lab/convert.py model-mf.pt out/soulx-q8.gguf q8_0
+          rm model-mf.pt
+          GOT=$(sha256sum out/soulx-q8.gguf | cut -d' ' -f1); SIZE=$(stat -c %s out/soulx-q8.gguf)
+          { echo "### soulx-q8.gguf"; echo; echo "- SHA-256 \`$GOT\`"; echo "- $SIZE bytes"; } >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA-256 $GOT, $SIZE bytes"
+          [ "$GOT" = "$WANT" ] || { echo "::error title=singer model::the file's SHA-256 is $GOT, singer_files.cpp says $WANT: not published"; exit 1; }
+      - name: Publish on the fixed release 'singer-models'
+        if: steps.have.outputs.there != 'yes' && github.event_name != 'pull_request'
+        run: |
+          {
+            echo "The singing network Fortuan offers to download. Optional. Not an app update."
+            echo
+            echo "- Source: [SoulX-Singer](https://github.com/Soul-AILab/SoulX-Singer) by Soul-AILab, weights model-mf.pt from"
+            echo "  [Hugging Face](https://huggingface.co/Soul-AILab/SoulX-Singer/tree/$HF_REVISION) (revision ${HF_REVISION::8})."
+            echo "- Licence: Apache License 2.0 (LICENSE.txt beside the file)."
+            echo "- Changed by Fortuan: converted from PyTorch to GGUF; tensors renamed and some reshaped; most weight matrices"
+            echo "  stored as 8-bit whole numbers (q8_0), the rest in 32-bit floating point; the fixed window tables left out."
+            echo "  Made by tools/soulx-lab/convert.py, commit ${GITHUB_SHA::8}."
+          } > notes.txt
+          curl -sfL --retry 3 -o out/LICENSE.txt https://www.apache.org/licenses/LICENSE-2.0.txt
+          gh release view singer-models -R "$R" > /dev/null 2>&1 || gh release create singer-models -R "$R" --prerelease --latest=false --title "Singer models" --notes-file notes.txt
+          gh release upload singer-models -R "$R" --clobber out/*
+          gh release edit singer-models -R "$R" --notes-file notes.txt

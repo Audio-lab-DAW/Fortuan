@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A): see tempo.h.
 #include "song/tempo.h"
 
@@ -242,6 +245,27 @@ Value tmapOf(const TempoMap& m) {
 Value lineNodeValue(const Value& node, const TempoMap& m) {
   Value n = node;
   if (n.get("clips").isArr()) n = fm::objWith(n, fm::key("clips"), lineClips(n.get("clips"), m));
+  if (Value I = n.get("inst"); I.get("vs").isArr()) {  // the score of a Vocal with words (model/vocals.h): beats and lengths, its ranges, the chords
+    std::vector<Value> S, R, T;
+    for (size_t k = 0; k < I.get("vs").size(); ++k) {
+      const Value e = I.get("vs").at(k);
+      std::vector<Value> q;
+      for (size_t i = 0; i < e.size(); ++i) q.push_back(e.at(i));
+      if (q.size() > 1) {
+        const double b = num(e.at(0)), at = m.line(b);
+        q[1] = N(m.line(b + num(e.at(1))) - at);
+        q[0] = N(at);
+      }
+      S.push_back(fm::makeArr(std::move(q)));
+    }
+    for (size_t k = 0; k < I.get("vr").size(); ++k) R.push_back(N(m.line(num(I.get("vr").at(k)))));
+    I = fm::objWith(fm::objWith(I, fm::key("vs"), fm::makeArr(std::move(S))), fm::key("vr"), fm::makeArr(std::move(R)));
+    if (const Value K = I.get("vk"), L = K.get("tl"); L.isArr()) {
+      for (size_t k = 0; k < L.size(); ++k) T.push_back(k % 2 ? L.at(k) : N(m.line(num(L.at(k)))));
+      I = fm::objWith(I, fm::key("vk"), fm::objWith(K, fm::key("tl"), fm::makeArr(std::move(T))));
+    }
+    n = fm::objWith(n, fm::key("inst"), I);
+  }
   Value A = n.get("aclips");
   if (A.isArr()) {
     std::vector<Value> ac;
@@ -364,6 +388,7 @@ bool Song::setTempoMap(const std::vector<TempoPt>& L, bool live, const char* lab
     out.push_back(o.build());
   }
   fm::Tx t = tx(label, live);
+  Song::holdOffsets(t, std::clamp(r6(L[0].bpm), 20.0, 999.0) / num(t.root().get("bpm"), 120));
   t.set({fm::Seg::key(fm::key("bpm"))}, N(std::clamp(r6(L[0].bpm), 20.0, 999.0)));
   t.set({fm::Seg::key(fm::key("tempoRamp0"))}, Value::boolean(L[0].ramp));
   t.set({fm::Seg::key(fm::key("tempo"))}, fm::makeArr(std::move(out)));

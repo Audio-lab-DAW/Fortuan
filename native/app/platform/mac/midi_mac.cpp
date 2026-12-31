@@ -1,14 +1,21 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): Core MIDI for ctl::MidiSystem. Core MIDI reads on its own thread; each complete
 // message is posted to the main queue, so the app handles it on the UI thread at once (no frame wait, no lock in the app).
 // Hot-plug: the client's notify proc posts "ports changed". A device without an entity (IAC, Network Session, another
 // app's port) counts as virtual and is never turned on by itself.
+#include <cstdlib>
 #include <CoreMIDI/CoreMIDI.h>
 #include <dispatch/dispatch.h>
+#include <mach/mach_time.h>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <mutex>
 
+#include "ctl/direct.h"
 #include "ctl/ump.h"
 
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"  // MIDIInputPortCreate / MIDISend: still the simplest path
@@ -49,6 +56,7 @@ struct Post {
 struct InState {
   std::string id;
   std::shared_ptr<Shared> sh;
+  std::shared_ptr<DirectNotes> direct;  // keys are played from the MIDI thread
   uint8_t status = 0;
   std::vector<uint8_t> cur, sx;
   bool inSx = false;
@@ -91,7 +99,7 @@ class CoreMidi : public MidiSystem {
       p.maker = prop(e, kMIDIPropertyManufacturer);
       p.input = input;
       MIDIEntityRef ent = 0;
-      p.isVirtual = MIDIEndpointGetEntity(e, &ent) != noErr || !ent;
+      p.isVirtual = (MIDIEndpointGetEntity(e, &ent) != noErr || !ent) && !std::getenv("FN_TEST_PORTS");  // tools/native-app/push_app_check.mm
       if (!p.isVirtual) {
         MIDIDeviceRef dev = 0;
         if (MIDIEntityGetDevice(ent, &dev) == noErr && dev) {
@@ -116,7 +124,7 @@ class CoreMidi : public MidiSystem {
       return true;
     }
     if (fOpenIn.count(id)) return true;
-    auto* st = new InState{id, fSh};
+    auto* st = new InState{id, fSh, direct};
     SInt32 protocol = 0;
     MIDIObjectGetIntegerProperty(e, kMIDIPropertyProtocolID, &protocol);
     const MIDIPortRef port = fIn2 && protocol == kMIDIProtocol_2_0 ? fIn2 : fIn;
@@ -135,7 +143,16 @@ class CoreMidi : public MidiSystem {
     std::lock_guard<std::mutex> g(fOutM);
     fOpenOut.erase(id);
   }
-  bool send(const std::string& outId, const uint8_t* b, size_t n) override {
+  bool send(const std::string& outId, const uint8_t* b, size_t n) override { return put(outId, b, n, 0); }
+  bool sendAt(const std::string& outId, const uint8_t* b, size_t n, int64_t atNs) override {
+    static const mach_timebase_info_data_t base = [] { mach_timebase_info_data_t t; mach_timebase_info(&t); return t; }();
+    // from now on, as the two clocks part while the Mac sleeps
+    const int64_t wait = std::max<int64_t>(0, atNs - midiNowNs());
+    return put(outId, b, n, mach_absolute_time() + (uint64_t)wait * base.denom / base.numer);
+  }
+
+ private:
+  bool put(const std::string& outId, const uint8_t* b, size_t n, MIDITimeStamp at) {  // at 0: now
     std::lock_guard<std::mutex> g(fOutM);  // the clock sender thread sends too
     auto it = fOpenOut.find(outId);
     if (it == fOpenOut.end()) return false;
@@ -143,12 +160,10 @@ class CoreMidi : public MidiSystem {
     if (n + 64 > sizeof buf) return false;
     auto* pl = (MIDIPacketList*)buf;
     MIDIPacket* p = MIDIPacketListInit(pl);
-    p = MIDIPacketListAdd(pl, sizeof buf, p, 0, n, b);
+    p = MIDIPacketListAdd(pl, sizeof buf, p, at, n, b);
     if (!p) return false;
     return MIDISend(fOut, it->second, pl) == noErr;
   }
-
- private:
   MIDIEndpointRef find(const std::string& id) {
     const bool input = id.rfind("in:", 0) == 0;
     const ItemCount n = input ? MIDIGetNumberOfSources() : MIDIGetNumberOfDestinations();
@@ -172,10 +187,14 @@ class CoreMidi : public MidiSystem {
     std::vector<MidiIn> got;
     const MIDIEventPacket* p = &l->packet[0];
     for (UInt32 k = 0; k < l->numPackets; k++, p = MIDIEventPacketNext(p)) st->ump.read(p->words, p->wordCount, got);
-    for (MidiIn& m : got) dispatch_async_f(dispatch_get_main_queue(), new Post{st->sh, st->id, std::move(m), false}, &CoreMidi::deliver);
+    for (MidiIn& m : got) {
+      if (!m.b.empty()) m.sounded = st->direct->play(st->id, m.b.data(), m.b.size(), m.fine);
+      dispatch_async_f(dispatch_get_main_queue(), new Post{st->sh, st->id, std::move(m), false}, &CoreMidi::deliver);
+    }
   }
   static void post(InState* st, std::vector<uint8_t> b) {
-    auto* p = new Post{st->sh, st->id, {std::move(b), {}, {}}, false};
+    auto said = st->direct->play(st->id, b.data(), b.size());  // first: the sound, then the app
+    auto* p = new Post{st->sh, st->id, {std::move(b), {}, {}, std::move(said)}, false};
     dispatch_async_f(dispatch_get_main_queue(), p, &CoreMidi::deliver);
   }
   static void notify(const MIDINotification* n, void* ctx) {

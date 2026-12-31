@@ -123,13 +123,13 @@ name. Not built yet (step 5); the review page draws all of it, with five devices
 | Number in the cap (DI11) | a count | whole numbers with too many steps to mark (semitones, voices, steps), and rows too tight for a line of numbers |
 | Cap with its bar (DI13) | moved by something | a value an LFO, an envelope or automation moves: the cap is the setting, the bar shows where it is now and how far it gets moved |
 | Needle (DI8) | a balance | between two things: dry and wet, left and right, A and B. It points at the side that gets more |
-| Fill slider (VS1) | the standard slider | values set once, and lists of the same kind of value |
+| Track and handle (VS5, 30 Dec 2026; before it the fill slider VS1) | the standard slider | values set once, and lists of the same kind of value |
 | Blocks (VS6) | a choice | one block an option; amounts in steps fill up to the value |
 | Underline (VS3) | two ways | values that go both ways from the middle: pan, offset, detune |
 | Name inside (VS4) | narrow places | the Mixer channel and the track header |
 
 Out, because Ilja did not pick them: the sunk-in screen dials of 12 December (DI5), the thin ring, the thick arc, the
-two-step cap, the fill with an end line, the track with a handle.
+two-step cap, the fill with an end line.
 
 The rules for arranging them (codes AR1 to AR9 on the review page):
 

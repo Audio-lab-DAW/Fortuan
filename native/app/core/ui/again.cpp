@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: press again to close (Ilja, 26 Dec 2026: "when you press the assistant button and the assistant shows up, you
 // should be able to press it again and hide the assistant again"). The window remembers which command opened each layer;
 // frame::Registry::tap() asks here before it runs the command once more.

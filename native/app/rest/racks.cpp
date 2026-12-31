@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP8): Racks. The page's Rack (FT-F33, type "ftrack"): effects in chains that run side by side, with
 // four macros. 421Thalamus plays it as one device (native/engine/core/dev_rack.h); here are the commands and the Rack window:
 //   fx.rack        put the selected track's effects in a rack (they become chain 1)
@@ -15,6 +18,7 @@
 #include "clips/clips.h"
 #include "devices/catalog.h"
 #include "devices/dock.h"
+#include "devices/rack_parts.h"
 #include "devices/song_link.h"
 #include "frame/frame.h"
 #include "frame/json.h"
@@ -37,7 +41,7 @@ Value with(const Value& o, const char* k, Value v) { return fm::objWith(o.isObj(
 }  // namespace
 
 bool rackDeviceOk(const std::string& type) {
-  if (type.empty() || type == "ftrack" || type.compare(0, 4, "vst3") == 0 || type == "duck" || type == "sdly") return false;
+  if (type.empty() || type == "ftrack" || type.compare(0, 4, "vst3") == 0 || type == "duck" || type == "sdly" || type == "outbd") return false;
   const dev::DeviceDef* d = dev::Catalog::get().fx(type);
   return d && !d->midi && d->offered;
 }
@@ -243,13 +247,37 @@ void fillRack(AppCore& app, Sheet* sh) {
   top->row().alignItems(1).gap(6);
   top->add<ui::Button>("Add chain", [ap] {
     editRack(*ap, "Add a rack chain", [&](Value& p) {
-      std::vector<Value> L = listOf(p.get("ch"));
-      L.push_back(rackChain("Chain " + std::to_string(L.size() + 1)));
+      const auto& parts = dev::racks::partNames(S_(p.get("split")));
+      const int part = dev::racks::freePart(arrOf(p.get("ch")), parts.size());
+      std::vector<Value> L = listOf(dev::racks::pinned(arrOf(p.get("ch")), parts.size()));
+      Value c = rackChain(part >= 0 ? parts[(size_t)part] : "Chain " + std::to_string(L.size() + 1));
+      if (!parts.empty()) c = with(c, "to", dev::racks::partValue(part));
+      L.push_back(c);
       p = with(p, "ch", fm::makeArr(std::move(L)));
       return true;
     });
     refill(*ap);
   });
+  if (const dev::DeviceDef* rd = C.fx("ftrack"))
+    if (const dev::ChoiceDef* q = rd->choice("split")) {  // the whole sound for every chain, or a part for each
+      const std::string is = S_(p.get("split")).empty() ? "off" : S_(p.get("split"));
+      std::vector<ui::MenuItem> items;
+      std::string says;
+      for (const auto& o : q->opts) {
+        const std::string id = o.first;
+        if (id == is) says = o.second;
+        ui::MenuItem mi;
+        mi.label = o.second;
+        mi.check = true;
+        mi.checked = id == is;
+        mi.run = [ap, id] {
+          editRack(*ap, "Split a rack's sound", [&](Value& p) { p = with(p, "split", Value::str(id)); return true; });
+          refill(*ap);
+        };
+        items.push_back(std::move(mi));
+      }
+      top->add<ui::Button>("Split: " + says, [ap, items] { ui::openMenu(ap->ui(), items, {260, 90}); })->drop();
+    }
   top->add<ui::Button>("Save as preset…", [ap, p] {
     ui::askText(ap->ui(), "Rack preset name", "My rack", [ap, p](const std::string& name) {
       if (name.empty()) return;
@@ -333,6 +361,22 @@ void fillRack(AppCore& app, Sheet* sh) {
     std::string nm = S_(c.get("n"));
     r->add<ui::Label>((nm.empty() ? "Chain " + std::to_string(ci + 1) : nm) + (playing ? "" : " (silent)"), 2, playing ? ui::Label::Ink : ui::Label::Mut)->width(150);
     r->add<View>()->grow();
+    if (const auto& parts = dev::racks::partNames(S_(p.get("split"))); !parts.empty()) {
+      const int is = dev::racks::partOf(c, (size_t)ci, parts.size());
+      std::vector<ui::MenuItem> items;
+      for (int k = -1; k < (int)parts.size(); ++k) {
+        ui::MenuItem mi;
+        mi.label = k < 0 ? "All" : parts[(size_t)k];
+        mi.check = true;
+        mi.checked = k == is;
+        mi.run = [ap, ci, k] {
+          editRack(*ap, "Choose what a rack chain hears", [&](Value& p) { return chainEdit(p, ci, [&](Value& c) { c = with(c, "to", dev::racks::partValue(k)); }); });
+          refill(*ap);
+        };
+        items.push_back(std::move(mi));
+      }
+      r->add<ui::Button>(is < 0 ? "All" : parts[(size_t)is], [ap, items] { ui::openMenu(ap->ui(), items, {300, 110}); })->drop();
+    }
     auto* g = r->add<ui::NumberField>(c.get("g").num(), -60, 12, "dB", 1);
     g->width(70);
     g->onChange = [ap, ci](double v) { editRack(*ap, "Rack chain level", [&](Value& p) { return chainEdit(p, ci, [&](Value& c) { c = with(c, "g", Value::num(v)); }); }); };
@@ -351,7 +395,7 @@ void fillRack(AppCore& app, Sheet* sh) {
     r->add<ui::Button>("+ Device", [ap, ci] { addDeviceMenu(*ap, ci); })->drop();
     r->add<ui::Button>("Remove", [ap, ci] {
       editRack(*ap, "Remove a rack chain", [&](Value& p) {
-        std::vector<Value> L = listOf(p.get("ch"));
+        std::vector<Value> L = listOf(dev::racks::pinned(arrOf(p.get("ch")), dev::racks::partNames(S_(p.get("split"))).size()));
         if (ci >= (int)L.size()) return false;
         L.erase(L.begin() + ci);
         p = with(p, "ch", fm::makeArr(std::move(L)));
@@ -407,7 +451,8 @@ void fillRack(AppCore& app, Sheet* sh) {
       });
     }
   }
-  sh->note->setText("Every chain hears the track; their outputs are added. Solo plays only soloed chains.");
+  sh->note->setText(dev::racks::partNames(S_(p.get("split"))).empty() ? "Every chain hears the track; their outputs are added. Solo plays only soloed chains."
+                                                                     : "Each chain hears its part; a part without a chain passes unchanged.");
 }
 
 }  // namespace

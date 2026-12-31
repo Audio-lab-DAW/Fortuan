@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the Mixer's Stage view asks of the song and writes into it (docs/native-ui/mixer.md, "The Stage
 // view"): the ready-made placements, another room with everybody in it, the first time Space goes on, and a sound's move
 // through the room as three lanes. No drawing here. Places are metres from the listener's ears (docs/stage-space.md).
@@ -25,6 +28,17 @@ struct Spot2 { double x = 0, y = 0; };
 constexpr double kUse = 0.88;                                  // how much of the way to a wall the placements use
 Spot2 mixSpot(double pan, double gain, const RoomSize& r);
 void mixOf(Spot2 p, const RoomSize& r, double& pan, double& gain);  // and back
+
+// ---- the singers of a Vocal in the room (song/vocals.h). The channel has one place; a singer is heard inside its stereo picture.
+// So they are shown around the channel, as the listener hears them: sideways across the line to it, and away along that line
+struct CrewArea {
+  Spot2 at, away, right;                                        // the middle of its front, metres from the ears: the channel, or nearer than it by a wall
+  double half = 0, deep = 0;                                    // to each side, and to the back, metres: all of it is inside the walls
+};
+CrewArea crewArea(const al::stage::Room& r, Spot2 channel, double wide);  // wide: the channel's own width in the room, 0..1
+Spot2 crewSpot(const CrewArea& a, double x, double y);           // x, y: where a singer is heard (fm::vocals::heardAt)
+void crewFrom(const CrewArea& a, Spot2 p, double& x, double& y);  // and back; what cannot be told there stays as it is
+double toWall(const al::stage::Room& r, Spot2 from, double ux, double uy);  // how far it is from there to 15 cm in front of a wall
 
 // ---- ready-made placements
 enum Place { kAsMixed = 0, kAround, kOnStage, kWall, kWide, kPlaces };

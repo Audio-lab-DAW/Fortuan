@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a place that keeps songs (Ilja, 27 Dec 2026: "save your projects on that cloud or your own server", also
 // "without an account"). A Place is a small store of files by name: a folder that iCloud Drive, Dropbox or Syncthing
 // carries along, or a WebDAV server (Nextcloud, a NAS at home, Fortuan's own small server in tools/own-server).
@@ -34,6 +37,7 @@ class Place {
 // `folder` is the one the user picked; the songs go into "Fortuan Cloud" in it (or into itself when it is that folder)
 std::string cloudFolder(const std::string& folder);
 std::unique_ptr<Place> folderPlace(const std::string& folder);
+std::unique_ptr<Place> plainPlace(const std::string& folder);  // exactly this folder; it is made when the one it lies in is there
 
 struct Login { std::string url, user, key; };  // url: the WebDAV folder "Fortuan Cloud" is made in
 std::unique_ptr<Place> davPlace(std::unique_ptr<ai::Http> http, const Login& l);

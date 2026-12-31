@@ -1,4 +1,9 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "core/ui/menu_icons.h"
+
+#include "core/ui/sharp.h"
 
 #include <algorithm>
 #include <cctype>
@@ -10,6 +15,7 @@
 #include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkPathBuilder.h"
+#include "include/core/SkPathMeasure.h"
 #include "include/utils/SkParsePath.h"
 
 namespace fn::ui {
@@ -70,6 +76,8 @@ const Pic kPics[] = {
     {"target", Family::Sound, "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0M6 8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"},
     {"lock", Family::Plain, "M4.5 7.5H11.5V13H4.5ZM6 7.5V5.5a2 2 0 0 1 4 0V7.5"},
     {"cross2", Family::Time, "M2.5 12.5C7 12.5 9 3.5 13.5 3.5M2.5 3.5C7 3.5 9 12.5 13.5 12.5"},
+    {"rankup", Family::Plain, "M4 10L8 6L12 10"},
+    {"rankdown", Family::Plain, "M4 6L8 10L12 6"},
     {"down", Family::Plain, "M8 2.5V10M5.2 7.4L8 10.2L10.8 7.4M3 13H13"},
     {"fit", Family::View, "M2.5 2.5V13.5M13.5 2.5V13.5M5 8H11M6.8 6.2L5 8L6.8 9.8M9.2 6.2L11 8L9.2 9.8"},
     {"fill", Family::Add, "M2.5 4H13.5V12H2.5ZM5 6.5H11M5 9.5H9"},
@@ -180,17 +188,33 @@ const std::pair<const char*, const char*> kWords[] = {
     {"waveform", "wave"}, {"spectrum", "wave"}, {"spectral", "wave"}, {"strip", "crop"}, {"about", "info"}, {"help", "info"},
     {"what", "info"}, {"where", "find"}, {"window", "window"}, {"master", "bars"}, {"favourite", "star"}, {"star", "star"},
     {"merge", "box"}, {"join", "box"}, {"glue", "box"}, {"audio", "wave"}, {"midi", "keys"}, {"presets", "star"},
-    {"preset", "star"}, {"take", "tracks"}, {"takes", "tracks"}, {"playhead", "play"}, {"start", "play"}, {"restart", "play"},
+    {"preset", "star"}, {"file", "save"}, {"clip", "crop"}, {"transport", "play"}, {"mix", "sliders"}, {"view", "eye"}, {"take", "tracks"}, {"takes", "tracks"}, {"playhead", "play"}, {"start", "play"}, {"restart", "play"},
 };
+
+// the parts of a picture that close: they end where they began. A line that stays open (an arrow, a wave) gets no fill
+SkPath closedParts(const SkPath& p) {
+  SkPathBuilder out;
+  SkPathMeasure m(p, false);
+  do {
+    SkPoint a, z;
+    SkVector v;
+    const float l = m.getLength();
+    if (l < 6 || !m.getPosTan(0, &a, &v) || !m.getPosTan(l, &z, &v)) continue;
+    if (m.isClosed() || SkPoint::Distance(a, z) < 0.05f) m.getSegment(0, l, &out, true);
+  } while (m.nextContour());
+  return out.detach();
+}
 
 struct Table {
   std::unordered_map<std::string, Glyph> byName, byWord;
   std::vector<SkPath> paths;
   Table() {
-    paths.reserve(std::size(kPics) + 1 + 3 * std::size(kTabPics));
+    paths.reserve(2 * std::size(kPics) + 1 + 3 * std::size(kTabPics));
     for (auto& p : kPics) {
       paths.push_back(SkParsePath::FromSVGString(p.d).value_or(SkPath()));
-      byName[p.name] = Glyph{&paths.back(), p.family, false};
+      Glyph g{&paths.back(), p.family, false};
+      if (SkPath soft = closedParts(*g.path); !soft.isEmpty()) { paths.push_back(std::move(soft)); g.soft = &paths.back(); }
+      byName[p.name] = g;
     }
     const float k = 14.6f / 168;  // the mark is 168 high in its box
     paths.push_back(SkParsePath::FromSVGString(kSplice).value_or(SkPath()).makeTransform(SkMatrix::Translate(8, 8).preScale(k, k).preTranslate(-96, -96)));
@@ -232,6 +256,9 @@ Glyph menuGlyph(const std::string& label) {
   if (label.rfind("Off-beat", 0) == 0) w.clear();  // a place in the bar, not a switch
   auto it = t.byWord.find(w);
   Glyph g = it == t.byWord.end() ? Glyph{} : it->second;
+  // wishes on the song (song/carry.h): "Keep" alone means a lock
+  if (label.rfind("Keep Going", 0) == 0) g = t.byName.at("into");
+  if (label.rfind("Keep Rising", 0) == 0) g = t.byName.at("curve");
   if (seen.size() < 4000) seen[label] = g;
   return g;
 }
@@ -255,7 +282,7 @@ SkColor familyColor(const Theme& t, Family f) {
 // that is the same on both sides stays so.
 namespace {
 
-struct Fit { SkPath path, body, parts; float width = 1, side = 16; };
+struct Fit { SkPath path, body, parts, soft; float width = 1, side = 16; };
 
 struct Stops {
   std::vector<float> at, to;  // units of the 16 x 16 drawing, and the pixels they go to
@@ -372,6 +399,7 @@ const Fit& fitted(const Glyph& g, float side, float width) {
   f.path = moved(*g.path, xs, ys, k);
   if (g.body) f.body = moved(*g.body, xs, ys, k);
   if (g.parts) f.parts = moved(*g.parts, xs, ys, k);
+  if (g.soft) f.soft = moved(*g.soft, xs, ys, k);
   f.width = width;
   f.side = all;
   return kept[key] = f;
@@ -382,10 +410,10 @@ const Fit& fitted(const Glyph& g, float side, float width) {
 void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float size) {
   if (!g.path) return;
   // on the screen itself, upright: with whole pixels. In a recorded picture nobody knows the pixels yet
-  if (const SkMatrix m = c->getTotalMatrix(); !g.solid && c->getSurface() && m.isScaleTranslate() && m.getScaleX() > 0 && m.getScaleX() == m.getScaleY()) {
+  if (const SkMatrix m = c->getTotalMatrix(); sharp.icons && !g.solid && c->getSurface() && m.isScaleTranslate() && m.getScaleX() > 0 && m.getScaleX() == m.getScaleY()) {
     const float z = m.getScaleX(), side = std::round(size * z);
     if (side >= 7 && side <= 96) {
-      const Fit& f = fitted(g, side, std::max(1.f, std::round(1.3f * z)));
+      const Fit& f = fitted(g, side, std::max(1.f, std::round(1.3f * z) + sharp.iconLine));
       const SkPoint at = m.mapPoint(centre);
       SkPaint s, p;
       s.setAntiAlias(true);
@@ -403,6 +431,11 @@ void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float s
         c->drawPath(f.body, b);
         c->drawPath(f.body, s);
       }
+      if (g.soft) {
+        SkPaint b = p;
+        b.setAlphaf(b.getAlphaf() * 0.28f);
+        c->drawPath(f.soft, b);
+      }
       c->drawPath(f.path, s);
       if (g.parts) c->drawPath(f.parts, p);
       c->restore();
@@ -413,7 +446,7 @@ void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float s
   s.setAntiAlias(true);
   s.setColor(col);
   if (!g.solid) s.setStyle(SkPaint::kStroke_Style);
-  s.setStrokeWidth(1.4f * 16 / size);
+  s.setStrokeWidth((1.4f + 0.55f * sharp.iconLine) * 16 / size);
   s.setStrokeCap(SkPaint::kRound_Cap);
   s.setStrokeJoin(SkPaint::kRound_Join);
   c->save();
@@ -427,6 +460,11 @@ void drawGlyph(SkCanvas* c, const Glyph& g, SkPoint centre, SkColor col, float s
     c->drawPath(*g.body, f);
     f.setColor(col);
     c->drawPath(*g.body, s);
+  }
+  if (g.soft && !g.solid) {
+    f.setAlphaf(f.getAlphaf() * 0.28f);
+    c->drawPath(*g.soft, f);
+    f.setColor(col);
   }
   c->drawPath(*g.path, s);
   if (g.parts) c->drawPath(*g.parts, f);

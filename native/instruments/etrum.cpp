@@ -8,6 +8,8 @@
 //            split   low tones from A, high ones from B; Melt moves the border
 //            start   A begins and B goes on: short keys play A alone, held ones pass over to B, note by note
 //            open    B sounds only as loud as A is at that moment
+//            layer   (30 Dec 2026) all of them together, and up to two more in C and D; each hears the keys between its Lowest and
+//                    Highest key, so they lie on one key or side by side. Melt is the balance of A and B: in the middle both are whole
 //   Harder, Longer  how hard the last key was hit and how long keys are held move Melt
 //   a1 a2 b1 b2     the two main dials of the instrument in each place (0 to 100 % of that dial's way), so they can be automated
 //
@@ -15,6 +17,7 @@
 // hands the numbers of a place over flat, "a.cut" (model/scene.h etrumInst), so a dial inside a place is heard at once.
 //
 // Everything the container does itself runs on its own count of samples: the same bits at every block size.
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <memory>
@@ -27,8 +30,8 @@ namespace al {
 namespace inst {
 namespace {
 
-constexpr int STEP = 16, WAYS = 4, LATE = 8192, WAIT = 64;
-enum Way { Fade, Split, Start, Open };
+constexpr int STEP = 16, WAYS = 5, LATE = 8192, WAIT = 64, PLACES = 4;
+enum Way { Fade, Split, Start, Open, Layer };
 
 inline double clamp01(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
@@ -51,6 +54,10 @@ public:
         static const std::vector<ParamInfo> P = {{"melt", "Melt", "%", 0, 100, 50}, {"hard", "Harder", "%", -100, 100, 0}, {"long", "Longer", "%", -100, 100, 0}, {"after", "Takes", "s", .02, 20, 1},
             {"a1", "A first", "%", 0, 100, 50}, {"a2", "A second", "%", 0, 100, 50}, {"alev", "A level", "dB", -36, 12, 0}, {"apan", "A pan", "%", -100, 100, 0}, {"aoct", "A octave", "", -3, 3, 0},
             {"b1", "B first", "%", 0, 100, 50}, {"b2", "B second", "%", 0, 100, 50}, {"blev", "B level", "dB", -36, 12, 0}, {"bpan", "B pan", "%", -100, 100, 0}, {"boct", "B octave", "", -3, 3, 0},
+            {"c1", "C first", "%", 0, 100, 50}, {"c2", "C second", "%", 0, 100, 50}, {"clev", "C level", "dB", -36, 12, 0}, {"cpan", "C pan", "%", -100, 100, 0}, {"coct", "C octave", "", -3, 3, 0},
+            {"d1", "D first", "%", 0, 100, 50}, {"d2", "D second", "%", 0, 100, 50}, {"dlev", "D level", "dB", -36, 12, 0}, {"dpan", "D pan", "%", -100, 100, 0}, {"doct", "D octave", "", -3, 3, 0},
+            {"alo", "A lowest key", "", 0, 127, 0}, {"ahi", "A highest key", "", 0, 127, 127}, {"blo", "B lowest key", "", 0, 127, 0}, {"bhi", "B highest key", "", 0, 127, 127},
+            {"clo", "C lowest key", "", 0, 127, 0}, {"chi", "C highest key", "", 0, 127, 127}, {"dlo", "D lowest key", "", 0, 127, 0}, {"dhi", "D highest key", "", 0, 127, 127},
             {"gain", "Volume", "dB", -24, 12, 0}};
         return P;
     }
@@ -58,8 +65,9 @@ public:
 
     void setJson(const JValue& o) override {
         busy_ = true;
-        for (int i = 0; i < 2; i++) {
-            Place& p = p_[i]; const std::string k(1, "ab"[i]); JValue v = o[k.c_str()];
+        for (int i = 0; i < PLACES; i++) {
+            Place& p = p_[i]; const std::string k(1, "abcd"[i]); JValue v = o[k.c_str()];
+            if (v.t != JValue::Object && i > 1) { p.in = nullptr; continue; }                        // C and D stand empty until they are asked for
             if (v.t != JValue::Object) { if (p.in) continue; v = JValue(); v.t = JValue::Object; }
             std::string type = v["preset"].str(); if (type.empty()) type = i ? "plant" : "saw";
             for (auto& kv : o.o) if (kv.first.size() > 2 && kv.first[0] == k[0] && kv.first[1] == '.') v.o.push_back({kv.first.substr(2), kv.second});   // its numbers
@@ -75,15 +83,15 @@ public:
             else if (kv.second.t == JValue::String) setText(kv.first, kv.second.s);
         }
         busy_ = false;
-        for (const char* k : {"a1", "a2", "b1", "b2"}) if (o[k].t == JValue::Number) changed(k);   // the main dials say where the dials they move stand
+        for (const char* k : {"a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2"}) if (o[k].t == JValue::Number) changed(k);   // the main dials say where the dials they move stand
         lines(); settle();
     }
     void setText(const std::string& key, const std::string& v) override {
-        if (key == "way") way_ = v == "split" ? Split : v == "start" ? Start : v == "open" ? Open : Fade;
-        else if (key.size() > 2 && key[1] == '.' && (key[0] == 'a' || key[0] == 'b')) { if (Instrument* i = at(key)) i->setText(key.substr(2), v); }
+        if (key == "way") way_ = v == "split" ? Split : v == "start" ? Start : v == "open" ? Open : v == "layer" ? Layer : Fade;
+        else if (key.size() > 2 && key[1] == '.' && key[0] >= 'a' && key[0] < 'a' + PLACES) { if (Instrument* i = at(key)) i->setText(key.substr(2), v); }
     }
     bool liveText(const std::string& key, const std::string&) const override { return key == "way"; }
-    Instrument* place(int i) override { return i >= 0 && i < 2 ? p_[i].in.get() : nullptr; }
+    Instrument* place(int i) override { return i >= 0 && i < PLACES ? p_[i].in.get() : nullptr; }
     // which instruments can stand in a place: not itself, no plug-in, none that lives from the microphone
     static bool holds(const std::string& type) { return type != "etrum" && type != "vst3" && type != "snps" && type != "vxsyn" && !type.empty(); }
 
@@ -98,7 +106,7 @@ public:
     void follow(const Instrument& main) override {
         const Electrum* m = dynamic_cast<const Electrum*>(&main); if (!m) return;
         way_ = m->way_;
-        for (int i = 0; i < 2; i++) if (p_[i].in && m->p_[i].in) {
+        for (int i = 0; i < PLACES; i++) if (p_[i].in && m->p_[i].in) {
             for (const ParamInfo& q : p_[i].in->params()) { const double v = m->p_[i].in->get(q.key); if (v != p_[i].in->get(q.key)) p_[i].in->set(q.key, v); }
             p_[i].in->follow(*m->p_[i].in); p_[i].in->setOutDb(m->p_[i].in->outDb());
         }
@@ -111,7 +119,8 @@ protected:
     void settle() override { n_ = 0; aim(); for (Line* l : all()) l->put(l->v + l->d * STEP); }
     void changed(const std::string& k) override {
         if (busy_ || k.size() != 2 || (k[1] != '1' && k[1] != '2')) return;                     // a main dial of a place: its own dial goes along
-        Place& p = p_[k[0] == 'b']; const Dial& d = p.d[k[1] - '1']; if (!p.in || d.k.empty()) return;
+        if (k[0] < 'a' || k[0] >= 'a' + PLACES) return;
+        Place& p = p_[k[0] - 'a']; const Dial& d = p.d[k[1] - '1']; if (!p.in || d.k.empty()) return;
         const double t = clamp01(get(k) / 100), v = d.log && d.lo > 0 ? d.lo * std::pow(d.hi / d.lo, t) : d.lo + (d.hi - d.lo) * t;
         if (std::fabs(v - p.in->get(d.k)) > 1e-7 * (std::fabs(v) + 1e-6)) p.in->set(d.k, v);
     }
@@ -122,6 +131,7 @@ protected:
         velT_ = vel; if (!nh_) { held_ = 0; if (e_ < 1e-6) e_ = ref_ = 0; }
         if (pitch >= 0 && pitch < 128 && !down_[pitch]) { down_[pitch] = true; nh_++; }
         drop(pitch);
+        if (way_ == Layer) { for (int i = 0; i < PLACES; i++) if (pitch >= std::lround(*at_[LowA + 2 * i]) && pitch <= std::lround(*at_[LowA + 2 * i + 1])) on(i, pitch, vel, len); return; }
         const double m = meltFor(vel);
         if (way_ != Start || !p_[0].in || !p_[1].in) { on(0, pitch, vel, len); on(1, pitch, vel, len); return; }
         if (m >= .999) { on(1, pitch, vel, len); return; }
@@ -132,7 +142,7 @@ protected:
     }
     void onNoteOff(int pitch) override {
         if (pitch >= 0 && pitch < 128 && down_[pitch]) { down_[pitch] = false; nh_--; }
-        drop(pitch); off(0, pitch); off(1, pitch);
+        drop(pitch); for (int i = 0; i < PLACES; i++) off(i, pitch);
     }
     void onAllOff() override { nWait_ = 0; nh_ = 0; std::memset(down_, 0, sizeof down_); for (Place& p : p_) { if (p.in) p.in->allNotesOff(0); std::fill(p.as, p.as + 128, (int16_t)-1); } }
 
@@ -150,7 +160,7 @@ protected:
     }
 
 private:
-    static constexpr int kRun = 256, kSay = 6;
+    static constexpr int kRun = 256, kSay = 8;
     struct Dial { std::string k; double lo = 0, hi = 1; bool log = false; };
     struct Place {
         std::unique_ptr<Instrument> in; Dial d[2]; int16_t as[128];                               // as: the pitch a key was played at there (its octave may move while it is held)
@@ -159,7 +169,7 @@ private:
     };
     struct Wait { int pitch; double vel; long len, at, end; bool given; };
 
-    Instrument* at(const std::string& key) { return key[0] == 'a' ? p_[0].in.get() : key[0] == 'b' ? p_[1].in.get() : nullptr; }
+    Instrument* at(const std::string& key) { return key[0] >= 'a' && key[0] < 'a' + PLACES ? p_[key[0] - 'a'].in.get() : nullptr; }
     void on(int i, int pitch, double vel, long len) {
         Place& p = p_[i]; if (!p.in || pitch < 0 || pitch > 127) return;
         const int q = pitch + 12 * (int)std::lround(*at_[OctA + i]); off(i, pitch); if (q < 0 || q > 127) return;
@@ -172,26 +182,26 @@ private:
 
     // the later of the two decides: the other waits for it
     void lines() {
-        int l[2] = {0, 0}; for (int i = 0; i < 2; i++) if (p_[i].in) l[i] = std::max(0, std::min(LATE, p_[i].in->latency()));
-        late_ = std::max(l[0], l[1]);
-        for (int i = 0; i < 2; i++) { Place& p = p_[i]; p.late = late_ - l[i]; p.at = 0; for (auto& d : p.dl) d.assign((size_t)p.late, 0.f); }
+        int l[PLACES] = {}; for (int i = 0; i < PLACES; i++) if (p_[i].in) l[i] = std::max(0, std::min(LATE, p_[i].in->latency()));
+        late_ = *std::max_element(l, l + PLACES);
+        for (int i = 0; i < PLACES; i++) { Place& p = p_[i]; p.late = late_ - l[i]; p.at = 0; for (auto& d : p.dl) d.assign((size_t)p.late, 0.f); }
     }
     void clear() { for (Slope& s : f_) s.reset(); for (Place& p : p_) for (auto& d : p.dl) std::fill(d.begin(), d.end(), 0.f); }
-    std::array<Line*, 11> all() { return {&g_[0][0], &g_[0][1], &g_[1][0], &g_[1][1], &w_[0], &w_[1], &w_[2], &w_[3], &m_, &tan_, &out_}; }
+    std::array<Line*, 16> all() { return {&g_[0][0], &g_[0][1], &g_[1][0], &g_[1][1], &g_[2][0], &g_[2][1], &g_[3][0], &g_[3][1], &w_[0], &w_[1], &w_[2], &w_[3], &w_[4], &m_, &tan_, &out_}; }
 
     // where everything goes in the next STEP samples
     void aim() {
         vel_ += (velT_ - vel_) * .2; melt_ += (meltFor(vel_) - melt_) * (n_ ? 1 - std::exp(-STEP / (.006 * std::max(1.0, sr_))) : 1);
         if (std::fabs(melt_ - meltFor(vel_)) < 1e-6) melt_ = meltFor(vel_);
-        m_.to(melt_); tan_.to(std::tan(dsp::kPi * std::min(.45, 24 * std::pow(900.0, 1 - melt_) / std::max(8000.0, sr_)))); out_.to(dbOf(2, *at_[Gain]));
+        m_.to(melt_); tan_.to(std::tan(dsp::kPi * std::min(.45, 24 * std::pow(900.0, 1 - melt_) / std::max(8000.0, sr_)))); out_.to(dbOf(PLACES, *at_[Gain]));
         for (int k = 0; k < WAYS; k++) { const double t = k == way_; w_[k].to(n_ ? std::max(0.0, std::min(1.0, w_[k].v + std::max(-.05, std::min(.05, t - w_[k].v)))) : t); }
-        for (int i = 0; i < 2; i++) { const double g = dbOf(i, *at_[LevA + i]), p = std::max(-1.0, std::min(1.0, *at_[PanA + i] / 100)); g_[i][0].to(g * std::min(1.0, 1 - p)); g_[i][1].to(g * std::min(1.0, 1 + p)); }
+        for (int i = 0; i < PLACES; i++) { const double g = dbOf(i, *at_[LevA + i]), p = std::max(-1.0, std::min(1.0, *at_[PanA + i] / 100)); g_[i][0].to(g * std::min(1.0, 1 - p)); g_[i][1].to(g * std::min(1.0, 1 + p)); }
         n_++;
     }
 
     void run(float* L, float* R, int n) {
-        float x[2][2][kRun]; const long f = frame_ + done_; const double b = beat_ + (rolling_ ? done_ * bpf_ : 0);
-        for (int i = 0; i < 2; i++) {
+        float x[PLACES][2][kRun]; const long f = frame_ + done_; const double b = beat_ + (rolling_ ? done_ * bpf_ : 0);
+        for (int i = 0; i < PLACES; i++) {
             Place& p = p_[i]; if (!p.in) { std::memset(x[i], 0, sizeof x[i]); continue; }
             p.in->stir(); p.in->setTempo(bpm_); p.in->songPos(f, beat0_); p.in->songBeat(b, bpf_, rolling_); p.in->keyBeat(b);
             p.in->process(x[i][0], x[i][1], n);
@@ -212,28 +222,31 @@ private:
             }
             if (w[Split] > 1e-6) for (int ch = 0; ch < 2; ch++) y[ch] += w[Split] * (f_[ch].tick(a[ch], g, false) * std::min(1.0, (1 - m) * 50) + f_[ch + 2].tick(c[ch], g, true) * std::min(1.0, m * 50));
             if (w[Start] > 1e-6) for (int ch = 0; ch < 2; ch++) y[ch] += w[Start] * (a[ch] + c[ch]);
+            double more[2] = {0, 0};                               // C and D, only in layers
+            for (int i = 2; i < PLACES; i++) for (int ch = 0; ch < 2; ch++) { const double z = x[i][ch][k] * g_[i][ch].tick(); more[ch] += z; pk_[i] = std::max(pk_[i], (float)std::fabs(z)); }
+            if (w[Layer] > 1e-6) for (int ch = 0; ch < 2; ch++) y[ch] += w[Layer] * (a[ch] * std::min(1.0, 2 - 2 * m) + c[ch] * std::min(1.0, 2 * m) + more[ch]);
             L[k] = (float)(y[0] * o); R[k] = (float)(y[1] * o);
             for (int i = 0; i < 2; i++) pk_[i] = std::max(pk_[i], (float)std::fabs(i ? c[0] : a[0]));
         }
         if ((say_ -= n) <= 0) {                                       // for the picture: how loud each is, where Melt stands, how many keys wait to pass over
-            say_ = (long)(sr_ / 40); const bool any = pk_[0] > 1e-5f || pk_[1] > 1e-5f;
-            if (any || dr_[0] > 0 || dr_[1] > 0) { const float o[kSay] = {any ? pk_[0] : 0, any ? pk_[1] : 0, (float)melt_, (float)nWait_, (float)(ref_ > 1e-6 ? e_ / ref_ : 0), (float)way_}; std::memcpy(dr_, o, sizeof o); seq_++; }
-            pk_[0] = pk_[1] = 0;
+            say_ = (long)(sr_ / 40); const bool any = *std::max_element(pk_, pk_ + PLACES) > 1e-5f;
+            if (any || dr_[0] > 0 || dr_[1] > 0 || dr_[6] > 0 || dr_[7] > 0) { const float o[kSay] = {any ? pk_[0] : 0, any ? pk_[1] : 0, (float)melt_, (float)nWait_, (float)(ref_ > 1e-6 ? e_ / ref_ : 0), (float)way_, any ? pk_[2] : 0, any ? pk_[3] : 0}; std::memcpy(dr_, o, sizeof o); seq_++; }
+            std::fill(pk_, pk_ + PLACES, 0.f);
         }
     }
 
     // where the dials' numbers are kept: found once, then read many times a second without a search by name
-    enum { Melt, Hard, Long, After, Gain, OctA, OctB, LevA, LevB, PanA, PanB, DIALS };
-    const double* at_[DIALS] = {}; dsp::Kept ga_, gb_, db_[3];
+    enum { Melt, Hard, Long, After, Gain, OctA, LevA = OctA + PLACES, PanA = LevA + PLACES, LowA = PanA + PLACES, DIALS = LowA + 2 * PLACES };
+    const double* at_[DIALS] = {}; dsp::Kept ga_, gb_, db_[PLACES + 1];
     void dials() {
-        static const char* const K[DIALS] = {"melt", "hard", "long", "after", "gain", "aoct", "boct", "alev", "blev", "apan", "bpan"};
+        static const char* const K[DIALS] = {"melt", "hard", "long", "after", "gain", "aoct", "boct", "coct", "doct", "alev", "blev", "clev", "dlev", "apan", "bpan", "cpan", "dpan", "alo", "ahi", "blo", "bhi", "clo", "chi", "dlo", "dhi"};
         for (int i = 0; i < DIALS; i++) for (const ParamInfo& q : params()) if (q.key == K[i]) at_[i] = dial(q);
     }
     double dbOf(int i, double db) { return db_[i](db, [](double d) { return std::pow(10.0, d / 20); }); }
-    Place p_[2]; Wait wait_[WAIT]; int nWait_ = 0, nh_ = 0, way_ = Fade, late_ = 0, left_ = 0; bool down_[128] = {}, busy_ = false, rolling_ = false;
-    Line g_[2][2], w_[WAYS], m_, tan_, out_; Slope f_[4]; double melt_ = .5, vel_ = .75, velT_ = .75, held_ = 0, e_ = 0, ref_ = 0, beat_ = 0, bpf_ = 0, beat0_ = 0; long frame_ = 0, done_ = 0, n_ = 0, say_ = 0;
+    Place p_[PLACES]; Wait wait_[WAIT]; int nWait_ = 0, nh_ = 0, way_ = Fade, late_ = 0, left_ = 0; bool down_[128] = {}, busy_ = false, rolling_ = false;
+    Line g_[PLACES][2], w_[WAYS], m_, tan_, out_; Slope f_[4]; double melt_ = .5, vel_ = .75, velT_ = .75, held_ = 0, e_ = 0, ref_ = 0, beat_ = 0, bpf_ = 0, beat0_ = 0; long frame_ = 0, done_ = 0, n_ = 0, say_ = 0;
     double up_ = 1, dn_ = 1, slow_ = 1;       // how fast A's loudness is followed, and its loudest of late let go
-    float dr_[kSay] = {}, pk_[2] = {}; uint32_t seq_ = 0;
+    float dr_[kSay] = {}, pk_[PLACES] = {}; uint32_t seq_ = 0;
 };
 
 }  // namespace

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The sound card page's own sounds (Settings > Audio), at the very end of what the device plays: the test tone, the clicks
 // that measure the delay from the output back to the input, and the level the output starts at.
 //
@@ -162,8 +165,9 @@ struct RoundTrip {
             }
             if (bi < 0 || best < .35) continue;
             for (int64_t i = a; i < bi; i++) if (q[(size_t)(i - a)] > .8 * best) {      // an echo can be louder than the first arrival
-                while (i < bi && q[(size_t)(i + 1 - a)] > q[(size_t)(i - a)]) i++;
-                bi = i; break;
+                const int64_t e1 = std::min(bi, i + (int64_t)(.001 * iRate)); int64_t top = i;          // the chirp answers itself a wave earlier too: the best of the next millisecond is the arrival
+                for (int64_t k = i; k <= e1; k++) if (q[(size_t)(k - a)] > q[(size_t)(top - a)]) top = k;
+                bi = top; break;
             }
             ms.push_back((iT0 * 1e-9 + bi / iRate - sent) * 1000);
         }

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // ARA host in 421Thalamus (task ARA): see ara_link.h and docs/ara-plan.md.
 #include "ara_link.h"
 #include "plug_ui.h"

@@ -4,7 +4,7 @@ Fortuan opens the project files of other music programs as a new song. Ableton L
 ask), DAWproject the second: it brings songs from Bitwig Studio, Cubase, Studio One and others, and takes Fortuan's to
 them. The frame below is made so the next ones (FL Studio, REAPER) only add a reader.
 
-Code: `native/app/imports/`. Tests: `tests/imports_test.cpp`, `tests/daw_test.cpp`, the Files tab part in `tests/places_test.cpp`.
+Code: `native/app/imports/`. Tests: `tests/imports_test.cpp`, `tests/daw_test.cpp`, `tests/als_write_test.cpp`, the Files tab part in `tests/places_test.cpp`.
 
 ## What the user gets
 
@@ -33,6 +33,8 @@ each device came, or check the result **by ear against the other program**. Thos
 
 ```
  .als ──► reader (als_read) ──► neutral project (foreign.h) ──► device rules (translate) ──► builder (build) ──► song
+ .bwproject ─► (bitwig_read) ─┤
+ .rpp ───────► (rpp_read) ───┤
  .dawproject ► (daw_read) ──┤                                                                └──► report
  .flp ──► reader (later)   ──┘
 ```
@@ -72,8 +74,41 @@ each device came, or check the result **by ear against the other program**. Thos
 
 ### Not carried yet (the report says so each time)
 
-Clip envelopes, note chance, MPE, take lanes, VST2 plug-ins, parallel rack chains, effects inside Drum Rack pads, Live's synths as their own sound, sidechain
+Clip envelopes, note chance, MPE, take lanes, VST2 plug-ins without a VST3 of the same maker installed, parallel rack chains, effects inside Drum Rack pads, Live's synths as their own sound, sidechain
 routing, input routing, Max for Live devices.
+
+## Bitwig Studio (30 Dec 2026)
+
+`bitwig_read.*` reads a `.bwproject` itself (File > Import > Bitwig Studio Project…, dropped, or from the Files tab): tracks and
+groups, notes, recordings with their warp markers, the launcher, automation with its curves and automation clips, tempo, markers,
+plug-ins (VST3, CLAP, and a VST2 whose VST3 is installed) with their settings. The file is a tree of numbered objects; what each
+number means was found by saving small projects and comparing. Tested against Bitwig's own DAWproject of the same song.
+
+## REAPER (30 Dec 2026)
+
+`rpp_read.*` reads a `.rpp` (File > Import > REAPER Project…, dropped, or from the Files tab): tracks, folders and buses, sends,
+items with their takes, fades and speed, notes, volume, pan, send and plug-in lines, tempo and time signatures, markers, VST3, CLAP,
+Audio Unit plug-ins and a VST2 whose VST3 is installed, with their settings. ReaEQ becomes Pro EQ. Not carried: the pan of one item, JS
+effects, its other own effects.
+
+## The mixer a song was made in (30 Dec 2026)
+
+The same song was exported from each program and from Fortuan, 32 bit float, and the two files subtracted. What differed was measured
+and copied, so an imported song keeps the sound of its own mixer (song key `panLaw`, clip keys `fis` / `fos` with numbers):
+
+| | Pan | Between two dots of volume | Fades | Clip edges |
+| --- | --- | --- | --- | --- |
+| Ableton Live | sine, 3 dB up at a side | 40 dB along the dial, below -18 dB a curve; Bezier curves | cubic S with skew and slope | 4 ms in and out, crossed where two clips touch |
+| Bitwig Studio | balance, 1.64 at a side | straight on the cube root of the level | S (sine) | none |
+| REAPER | balance, straight | straight, or straight on its fader; bent lines are Bezier curves | seven shapes, each with a curve | none |
+| Logic Pro (measured, no reader yet) | stereo: the other side squared, whole steps of 64; mono: 3 dB up at a side | (v / 90) squared, v 0 to 127 | t / (t + (1 - t) k), k = 1 + curve / 10 | |
+| Cubase (measured, no reader yet) | balance, straight; a mono sound 3 dB down | dial d: 0.5 (d / 0.570306) squared up to 0.5, straight to 1 at 0.789087, straight to 2 at 1 | straight from the handles | |
+
+The song is as loud as there: the room Settings leaves above (6 dB) comes back at the Master.
+Left over against the program's own export: pan, level and sends below -60 dB, fades below -110 dB (Live). REAPER: pan, level and
+fades -77 to -129 dB, volume lines about -50 dB. Not the same: Bitwig
+glides its automation about 33 ms behind, and each program stretches recordings in its own way.
+`fortuan_native_imports_test --sets <folder> --save <folder> --render <beats> --rate <hz>` renders every project of a folder for this.
 
 ## DAWproject (27 Dec 2026)
 
@@ -111,6 +146,46 @@ Checking what was written against the format's own rules: `Project.xsd` from its
 `xmllint --noout --schema Project.xsd project.xml` for the files `fortuan_native_daw_test --out DIR` leaves in DIR.
 Not yet tried with a file saved by a real other program: `fortuan_native_daw_test --files DIR` opens every one in a folder.
 
+## Save for Live: writing an `.als` (29 Dec 2026)
+
+`imports/als_write.*` writes a neutral project as a Live Set, `imports/unbuild.*` makes that project of a song.
+
+**Tried in Live 13 (beta, 13.0b29, Mac), not in Live 11 or 12.** `fortuan_native_als_write_test --out DIR` leaves six
+probe sets, their sounds and a `READ ME.txt` that says what each must show in `DIR/sets`. 29 Dec 2026, on the owner's
+Mac mini (Live 11 and 12 are not installed there):
+
+| Probe | Live 13 beta |
+| --- | --- |
+| 1 Empty, 2 Notes, 3 Audio, 4 Warped, 5 Groups and levels, 6 Tempo change | all open without a message; tracks, clips, names, colours, groups, levels, pan, mute, locators, tempo and signature changes and warping look right |
+
+Saved again by Live (set 5), the reader takes it back with its 6 tracks, 4 clips and 4 sounds. Not checked: the sound
+(Live's audio engine was off) and notes one by one.
+
+**What was learned, and from where.** Live refuses a set in which a part it expects is missing, so the document is written
+whole, as Live 11.0 (`11.0_433`) saves it: every block with all its values, in the same order. Newer versions convert older sets
+when they open them. The structure (element names, order, kinds of values, which numbers must be unique) was read out of public
+sets saved by Live 11.0 to 12.4 and compared with what other open source writers do: DawVert (GPL-3), logic2ableton (MIT, whose sets
+were opened in Live 12.4.3), AlsSurgeon. No code or table was ported from them, and no file, template or sound of Ableton's or of
+anybody's set is in this repository.
+
+- Tracks, and everything automation can point at, share one row of numbers, each used once; `NextPointeeId` stands above all.
+- The header is that of Live 11.0 (`Creator`, `Revision`), as Live reads the version there. The set's own note says
+  "Written by Fortuan" and holds a sum of the document, so a set Live saved since is told from an untouched one.
+- Sounds are named relative to the set (`RelativePathType` 1) and with their full path. The folder can move as a whole.
+- A sound that is not warped has its times in seconds; one that is warped has them in beats, with its markers.
+- A jump of the tempo is two dots at one place. A change of the time signature is an event of the Master.
+- A track's info text says `fortuan:<track>`: that is how a set that comes back is understood.
+
+| In it | Stays behind (the window after writing says so) |
+| --- | --- |
+| Tempo and time signature with changes, sections as locators | Instruments, effects, plug-ins: their finished sound is there |
+| Tracks, groups, names, colours, level, pan, mute | Sends (a return goes as its sound), automation but the tempo |
+| Notes with velocity, muted notes | Slides, pressure, note chance, launcher clips |
+| Recordings: offset, gain, fades, transpose, warp markers and mode | Edits inside a clip (they are in the finished sound) |
+
+A track without devices goes as itself. Any other goes as two: "Bass" plays its finished sound as one clip, "Bass notes" holds its
+notes, or "Bass dry" (off) its recordings. **A file that is there already is never written over.**
+
 ## How a rule is matched by ear (the plan for "closest sounding")
 
 A rule is only "Close" on paper until it is measured. The check for one device:
@@ -138,10 +213,9 @@ no rule has been matched by ear yet: the formulas come from the file's units and
 5. **A "missing sounds" step**: point at a folder once, every lost sound is found there by name.
 6. **Plug-in knob automation** from an `.als` (from a `.dawproject` it is there).
 7. **Drum Rack in full**: more than 16 pads, each pad's own effects, choke groups.
-9. **Next readers**: FL Studio (`.flp`, binary, documented by PyFLP), REAPER (`.rpp`, text), Bitwig (through
-    DAWproject), Logic and Cubase (through DAWproject or AAF: their own files are closed).
-10. **The way back**: write an `.als` from a Fortuan song (tracks, clips, notes, audio, automation), so a song can go
-    to a collaborator who works in Live.
+9. **Next readers**: FL Studio (`.flp`, binary, documented by PyFLP), Logic and Cubase (their files are
+    closed, but tracks, notes and lines can be found in them; their mixers are measured, see above).
+10. **More of the way back** (Save for Live, above): sends, level and pan automation, MPE, launcher clips.
 
 ## Adding a reader for another program
 

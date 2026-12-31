@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task WCN): the top of a window, one design language for every window. Fortuan's own (Ilja, 28 Dec 2026: "I did
 // not want every window to look like a Mac window. Put back my normal Windows system"), and calmer than it was: nothing stands
 // out above a window's edge and nothing hides. At the left the name; at the right the window's own buttons, the gear, the
@@ -41,6 +44,9 @@ struct TabTool {
   std::function<std::string()> briefLive;
   std::function<bool()> there;                         // shown only while this says so (call WinTab::refit when it changes)
   std::string say;                                     // its entry in the "…" menu, where that is not its name
+  std::function<void(SkCanvas*, const SkRect&, const Ctx&, bool hot)> draw;  // it draws itself, `wide` (or `brief`) wide
+  std::function<void()> menu;                          // a right-click on it
+  std::function<std::string()> hint;                   // its tip, where that follows something
   std::function<std::vector<MenuItem>()> also;         // further entries under it there (what a right-click on it opens)
 };
 void tabIconMeters(SkCanvas* c, SkRect r, SkColor ink);
@@ -90,6 +96,7 @@ class WinTab : public View {
   Button* addTool(TabTool t);                    // the window's own piece, in the order they are added
   Button* addSideTool(TabTool t);                // in a bar: next to the name (a plug-in's on/off and presets)
   Button* addEndTool(TabTool t);                 // at the right end, between the gear and the X (the Mixer's A, B, compare and Ref)
+  Button* addGearTool(TabTool t);                // in a bar: just before the gear (a plug-in's CPU)
   std::vector<MenuItem> menu();                  // what the gear shows
   void openMenuAt(SkPoint at);
   void close() { if (auto f = fClose) f(); }     // the close function may free this view

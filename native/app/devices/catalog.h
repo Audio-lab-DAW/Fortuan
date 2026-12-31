@@ -1,9 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the device description format.
 // Every effect and instrument the page knows is described by data, made from the page's own tables (FXDEF, FXPRE,
 // FXSEL, PHY.reg, PRESETS, FBG/IBG) by tools/native-ui/devices_dump.py into devices/catalog.json, which is compiled in.
 // One panel engine (panel.h) builds every device from this description; only the picture is per family (pictures.h).
 #pragma once
 #include <array>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -27,6 +31,7 @@ struct ParamDef {
   bool log = false, dial = true;
   bool count = false;  // whole numbers only (voices, steps ...)
   std::string tip;     // one line on what it does, for the tip (catalog.json: "t"); empty: its name says it all
+  bool apart = false;  // a knob like any other, but not on the device's card: other windows show it (catalog.json: "apart"; the Vocal's quick settings)
   std::string says() const { return tip.empty() ? label : label + ": " + tip; }
   double toNorm(double v) const;    // real value -> 0..1 (log scale where the page uses one)
   double fromNorm(double t) const;  // 0..1 -> real value
@@ -41,6 +46,7 @@ struct ChoiceDef {
   bool check = false;                                    // an on/off box instead of a list
   bool number = false;                                   // its values stand for numbers and the engine wants the number (its presets hold numbers)
   std::vector<std::pair<std::string, std::string>> opts;  // value, shown text
+  bool tick() const { return check && opts.size() != 2; }  // on or off; with two names it is a choice of these two
   bool action() const { return opts.size() == 1 && opts[0].first.size() > 1 && opts[0].first[0] == '@' && opts[0].first != "@load"; }  // a button, not a setting
   bool presets() const { return k == "ipre" || k == "kpre"; }  // the instrument's preset list, not a setting
 };
@@ -132,6 +138,8 @@ struct DeviceDef {
   std::set<std::string> lists;    // an effect: the settings its presets keep as a list or an object (Preset::lists); its state keeps these too
   // its knobs can have lanes and modulators. Sample Delay moves the whole track in time: a new plan, never a moving value
   bool automates() const { return type != "sdly"; }
+  // Detail renders with its dials: a lane on one of them would be another render at every moment. Amount is a plain gain
+  bool automates(const std::string& key) const { return automates() && (type != "detail" || !(key == "cla" || key == "sha" || key == "air" || key == "tex" || key == "war" || key == "cru")); }
   fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
   std::string startId;            // an effect: the preset a new one starts with ("" = the dials' own start values)
   const Preset* startPreset() const {
@@ -162,7 +170,9 @@ class Catalog {
   const std::vector<DeviceDef>& instruments() const { return fInst; }
   // the browser's groups in page order with their colours (offered devices only)
   struct Group { std::string name; SkColor color; std::vector<const DeviceDef*> items; };
-  std::vector<Group> groups(bool inst) const;
+  std::vector<Group> groups(bool inst, bool all = false, bool soon = false) const;  // all: also what "Shared only" hides; soon: also those the engine cannot play yet, last in their group (offered = false)
+  // "Shared only" of a song several people work on (together/): groups() offers only these; null = all. UI thread
+  static void setShared(std::function<bool(const DeviceDef&)> has);
   // the VST3 plug-ins found on this computer, after the app's own devices in groups() ("VST3 · EQ"), and by type through fx()
   // and inst(). UI thread. The descriptions of an older list stay valid: a card or a menu may still hold one.
   // others: not offered (the CLAP of a plug-in that is there as VST3), but found by type: a list by format can add them.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: see auto_warp.h.
 #include "timing/auto_warp.h"
 
@@ -10,6 +13,7 @@
 #include "timing/beats.h"
 
 namespace fn::timing {
+std::function<fm::Value(const float* L, size_t n)> keptWarp;
 namespace {
 constexpr double kLoop = 40;  // seconds: up to here a file is a loop that begins on its first beat
 
@@ -111,6 +115,17 @@ bool settleNewClip(song::Song& s, const std::string& clipId, bool autoWarp, cons
   if (!s.findClip(clipId, t, c)) return false;
   const song::Clip& clip = s.tracks[(size_t)t].clips[(size_t)c];
   if (info && !info->cuts.empty()) s.setAudioCuts(clip.buf, info->cuts);
+  if (const fm::Value w = keptWarp ? keptWarp(L, n) : fm::Value(); w.isObj()) {  // warped before: its markers come back
+    const std::vector<song::WarpPt> p = song::Song::warpPts(w);
+    if (p.size() > 1 && s.editClip(clipId, "Warp", [&](fm::Value& v) {
+          v = fm::objWith(v, fm::key("warp"), w);
+          v = fm::objWith(fm::objWith(v, fm::key("off"), fm::Value::num(std::max(0.0, p.front().b))), fm::key("len"), fm::Value::num(std::max(.0625, p.back().b - std::max(0.0, p.front().b))));
+          return true;
+        })) {
+      s.squashSince(steps, "Add audio");
+      return true;
+    }
+  }
   if (info && info->oneShot) return false;
   if (!info || !info->follows()) return autoWarp && warpNewClip(s, clipId, L, R, n, sr, name, steps);
   NewWarp w;

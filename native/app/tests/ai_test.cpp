@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): headless checks of analysis and AI.
 //   fortuan_native_ai_test --out DIR [--song F.421]
 // Stems (STFT, HTDemucs and RoFormer chunking with stand-in models, Quick), archives, SHA-256, sample listening
@@ -14,9 +17,13 @@
 #include <set>
 #include <thread>
 
+#include "samples/sound_model.h"
 #include "ai/ai.h"
 #include "ai/gen_maker.h"
 #include "ai/studio.h"
+#include "ai/unmix.h"
+#include "ai/limits.h"
+#include "ai/child.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/live_sign.h"
@@ -29,6 +36,7 @@
 #include "miniz/miniz.h"
 #include "json.h"
 #include "platform/fontmgr.h"
+#include "rest/seal.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -279,7 +287,7 @@ void skillsTest(const std::string& dir, const std::string& out) {
     for (auto& m : k.menu) {
       if (m.section == "Check") continue;  // measures; tested above
       ++lines;
-      if (k.id == "listen" || k.id == "checks" || k.id == "fixit") {  // these listen first (what they hear and do: listen_test); here a test tone
+      if (k.id == "hear" || k.id == "listen" || k.id == "checks" || k.id == "fixit") {  // these listen first (what they hear and do: listen_test); here a test tone
         const std::string was = text(root());
         const size_t before = s->store().undoSteps().size();
         r.app->arrangement()->selectTrack(0);
@@ -306,8 +314,14 @@ void skillsTest(const std::string& dir, const std::string& out) {
           });
         s->restore(e.build(), "Longer");
       }
-      const std::string was = text(root());
       r.app->arrangement()->selectTrack(0);
+      if (m.section == "Marked part") {  // the first four bars of the first track are marked
+        std::string row;
+        for (size_t t = 0; t < s->tracks.size() && row.empty(); ++t)
+          if (!s->tracks[t].clips.empty()) row = s->tracks[t].id + "|";
+        r.app->arrangement()->setRange({0, 16, row, row});
+      }
+      const std::string was = text(root());
       if (m.section == "Variations") for (auto& t : s->tracks) if (t.name == "Lead") r.app->arrangement()->select({t.clips[0].id}, false);
       const size_t before = s->store().undoSteps().size();
       a.send(m.phrase);
@@ -323,6 +337,7 @@ void skillsTest(const std::string& dir, const std::string& out) {
       if (steps) { a.undoLast(); if (text(root()) != was) why += " undo leaves something"; }
       check(why.empty(), "\"" + m.phrase + "\"" + why + " -> " + said.substr(0, 160));
       if (std::getenv("FN_VERBOSE")) std::printf("  [%s / %s] %s\n    %s\n", m.tab.c_str(), m.section.c_str(), m.phrase.c_str(), said.c_str());
+      r.app->arrangement()->setRange({});
       reset();
     }
   check(lines > 70, "the lists hold " + std::to_string(lines) + " sentences");
@@ -377,6 +392,31 @@ void skillsTest(const std::string& dir, const std::string& out) {
   ask("Another one");
   check(text(root()) != one, "another one: a new melody (" + a.messages().back().text.substr(0, 90) + ")");
   reset();
+  // what do you hear: measured always; with the sound model (a stand-in here) also what it sounds like, and the song stays
+  {
+    const std::string was = text(root());
+    std::string said = ask("What do you hear?");
+    check(said.find("LUFS") != std::string::npos && said.find("Search by sound") != std::string::npos && text(root()) == was, "hearing without the model: numbers only -> " + said.substr(0, 120));
+    struct StandIn : fn::smp::SoundModel {
+      StandIn() : SoundModel("", "linux-x64", nullptr) {}
+      bool installed() const override { return true; }
+      bool ready(const fn::ai::Progress&, const std::atomic<bool>&, std::string&) override { return true; }
+      bool hearMono(const std::vector<float>&, const std::function<bool()>&, std::vector<float>& v, std::string&) override { v.assign(fn::smp::kSoundDim, 0.f); v[0] = 1; return true; }
+      bool readQuery(const std::string& w, std::vector<float>& v, std::string&) override {
+        v.assign(fn::smp::kSoundDim, 0.f);
+        v[0] = w == "drum beat" || w == "techno" || w == "dark" ? .9f : .1f;
+        return true;
+      }
+    };
+    fn::smp::testSoundModel = []() -> std::shared_ptr<fn::smp::SoundModel> { return std::make_shared<StandIn>(); };
+    said = ask("What do you hear?");
+    fn::smp::testSoundModel = nullptr;
+    check(said.find("drum beat") != std::string::npos && said.find("techno") != std::string::npos && said.find("dark") != std::string::npos && text(root()) == was, "hearing with the model -> " + said.substr(0, 200));
+    std::string name;
+    for (auto& t : s->tracks) if (name.empty() && !t.clips.empty()) name = t.name;
+    said = ask("What does the " + name + " sound like?");
+    check(!name.empty() && said.find("I listened to " + name + ",") == 0, "hearing one named track -> " + said.substr(0, 120));
+  }
   ask("Lock bass to kick");
   check(ai->studio->set() && text(root()) != startText, "bass lock gives versions");
   reset();
@@ -723,6 +763,7 @@ static void generateTests(const fs::path& root, const std::string& out) {
     clickAt(named(g, "Busy and loose"), .5f, .05f);
     int late = 0;
     for (auto& n : notes()) late += std::fabs(n.s * 4 - std::round(n.s * 4)) > 1e-3;
+    r.shot("generate-loose");
     check(late > 5 && steps() == s0 + 1, "at the top the notes are off the grid (" + std::to_string(late) + ")");
     clickAt(named(g, "Busy and loose"), .5f, .5f, 2);
     press(g, "▸ More");
@@ -848,7 +889,163 @@ static void generateTests(const fs::path& root, const std::string& out) {
   r.closeAll();
 }
 
+// Unmix (ai/unmix.h): the order, parts that add up to the song, and a split beside the app that can never take it down
+void unmixTest(const std::string&, const fs::path& root) {
+  using V = std::vector<int>;
+  check(unmixOrder(1, true) == V{kHorns, kVocals, kDrums, kBass, kGuitar, kPiano, kOther} &&
+        unmixOrder(1, false) == V{kVocals, kDrums, kBass, kGuitar, kPiano, kHorns, kOther}, "Sax & Brass first puts them at the top of the list, else after the band");
+  auto models = [](const std::vector<bool>& keep, int q, bool first) { std::string s; for (auto& k : unmixPlan(keep, q, first)) s += k.model + (k.mean ? "+ " : " "); return s; };
+  check(models({}, 0, false) == "n6 wind " && models({}, 1, false) == "sw6 wind " && models({}, 1, true) == "wind sw6 " && models({}, 2, true) == "wind sw6 vox+ " && models({}, 2, false) == "sw6 wind sw6 vox+ ",
+        "Fast, Balanced and High use their own models: " + models({}, 2, false));
+  check(models({false, true, false, false, false, false, true}, 1, false) == "sw6 " && models({false, true, false, false, false, false, true}, 2, false) == "sw6 " &&
+        models({false, false, false, false, false, false, true}, 1, true).empty() && models({false, false, false, false, false, true, false}, 1, true) == "wind ", "parts that are not ticked cost no work");
+  { SplitWant w; w.quality = 2; check(modelsFor(w).size() == 3, "a model that works twice is downloaded once"); }
+  // stand-in models: each gives a fixed share of what it hears, so the outcome is known
+  Audio in = tone(220, 9, .4, 44100, 1500);
+  for (size_t i = 0; i < in.frames(); ++i) in.ch[1][i] *= .6f;
+  std::vector<std::string> opened;
+  const ModelOpen open = [&](const StemModel& m, std::string&) -> ModelRun {
+    opened.push_back(m.key);
+    return [&m](const std::vector<std::pair<std::string, const Tensor*>>& x, std::vector<Tensor>& o, std::string&) {
+      if (m.wind) {  // a mask of a quarter
+        Tensor t = *x[0].second;
+        for (size_t i = 0; i < t.data.size(); i += 2) { t.data[i] = .25f; t.data[i + 1] = 0; }
+        o = {t};
+        return true;
+      }
+      for (int k = 0; k < 2; ++k) {  // every stem a tenth
+        Tensor t;
+        t.shape = {1, m.ns, 2, x[0].second->shape[2], x[0].second->shape[3]};
+        for (int s = 0; s < m.ns; ++s) for (float v : x[(size_t)k].second->data) t.data.push_back(v * .1f);
+        o.push_back(std::move(t));
+      }
+      return true;
+    };
+  };
+  std::string err;
+  std::atomic<bool> no{false};
+  for (int q : {1, 2}) {
+    std::vector<Audio> o;
+    opened.clear();
+    SplitWant w;
+    w.quality = q;
+    int last = -1;
+    const bool ok = runSplit(w, in, open, o, [&](int k, int, double) { last = std::max(last, k); }, no, err);
+    auto share = [&](int part) { double a = 0, b = 0; for (size_t i = 44100; i < in.frames() - 44100; ++i) { a += (double)o[(size_t)part].ch[1][i] * in.ch[1][i]; b += (double)in.ch[1][i] * in.ch[1][i]; } return a / b; };
+    check(ok && opened.front() == "sw6" && opened.size() == (q == 1 ? 2u : 4u) && last == (int)opened.size() - 1, "quality " + std::to_string(q) + ": the models run in order " + err);
+    if (!ok) continue;
+    const double band = q == 1 ? .1 : .0875;  // High hears the band again without the horns
+    check(std::fabs(share(kHorns) - .125) < 1e-3 && std::fabs(share(kVocals) - band) < 1e-3 && std::fabs(share(kDrums) - band) < 1e-3 && std::fabs(share(kPiano) - band) < 1e-3 && o[kOther].ch.empty(),
+          "the horns are heard without the band, and in High the band without the horns");
+    w.keep.assign(kUnmixParts, false);
+    w.keep[kHorns] = true;
+    o.clear();
+    check(runSplit(w, in, open, o, [](int, int, double) {}, no, err) && std::fabs(share(kHorns) - .125) < 1e-3 && o[kVocals].ch.empty() && o[kDrums].ch.empty(), "only the horns: as clean, and the band stays in Other");
+  }
+  // memory: the rule, and what this computer says
+  const uint64_t G = 1ull << 30;
+  check(!tooMuch(5 * G, 4 * G, 16 * G) && tooMuch(10 * G, 4 * G, 16 * G) && tooMuch(1 * G, G / 2, 16 * G) && !tooMuch(9 * G, 0, 0), "a split that takes too much memory, or leaves too little, has to stop");
+  check(physicalMemory() > G / 2 && freeMemory() > 0 && freeMemory() <= physicalMemory(), "this computer's memory is known");
+  // beside the app: this test is the program that is started
+  const std::string me = ownProgram();
+  {
+    std::string got;
+    int code = -9;
+    {
+      std::atomic<bool> end{false};
+      Child c;
+      const bool on = c.start({me, "--split-work", (root / "nothing-here").string()}, "", [&](const std::string& l) { got = l; }, [&](int k) { code = k; end = true; });
+      while (on && !end) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    check(code == 1 && got.rfind("error ", 0) == 0, "a split without an order says so and ends (" + got + ")");
+  }
+  std::vector<Audio> o;
+  const std::string work = (root / "split-work-t").string();
+  SplitWant n4;
+  n4.key = "n4";
+  check(!runSplitApart(me, work, n4, {"/no/such/runtime", {{"n4", "/no/such/model"}}}, in, o, [](int, int, double) {}, no, err) && !err.empty() && !fs::exists(work),
+        "a split that fails is a message, and its files are gone: " + err);
+#if !defined(_WIN32)
+  check(!runSplitApart("/bin/false", work, n4, {}, in, o, [](int, int, double) {}, no, err) && err.find("your song are fine") != std::string::npos, "a split that crashes leaves the app alone: " + err);
+  std::atomic<bool> stop{false};
+  std::thread later([&] { std::this_thread::sleep_for(std::chrono::milliseconds(300)); stop = true; });
+  const fs::path slow = root / "slow.sh";
+  { std::ofstream f(slow); f << "#!/bin/sh\nexec sleep 30\n"; }
+  fs::permissions(slow, fs::perms::owner_all);
+  const auto t0 = std::chrono::steady_clock::now();
+  check(!runSplitApart(fs::absolute(slow).string(), work, n4, {}, in, o, [](int, int, double) {}, stop, err) && err == "stopped" && ms(t0) < 3000, "Stop ends it at once (" + std::to_string((int)ms(t0)) + " ms) " + err);
+  later.join();
+#endif
+}
+
+// Connect Claude: the whole line, as Claude walks it: MCP messages, the port with its token, a tool in the app, one undo step.
+void connectTest(const std::string& dir, const std::string& out) {
+  Rig r(dir, out);
+  AiServices* ai = r.app->ai();
+  check(r.app->newSong("empty"), "a new song for Claude");
+  r.settle();
+  const std::string folder = ai->connectClaude();
+  check(ai->claude && ai->claude->isOpen(), "connect: the app listens");
+  auto call = [&](const std::string& n, const Json& in, std::string& text) { bool ok = false; return linkAsk(folder, n, in, text, ok) && ok; };
+  // as Claude's side does it, from its own thread; the app answers on this one
+  auto send = [&](const std::string& line) {
+    std::string reply;
+    std::atomic<bool> done{false};
+    std::thread t([&] { reply = mcpReply(line, folder, call); done = true; });
+    while (!done) { r.waitJobs(5); ai->jobs.pump(); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+    t.join();
+    return Json::parse(reply);
+  };
+  const Json init = send(R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}})");
+  check(init.find("result") && init.find("result")->get("protocolVersion") == "2025-06-18", "connect: initialize");
+  const Json list = send(R"({"jsonrpc":"2.0","id":2,"method":"tools/list"})");
+  const Json* tools = list.find("result") ? list.find("result")->find("tools") : nullptr;
+  check(tools && tools->a.size() > 5, "connect: Claude sees the tools");
+  const size_t before = r.app->arrangement()->song()->history().undoSteps().size();
+  const Json got = send(R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_song","arguments":{}}})");
+  const Json* res = got.find("result");
+  check(res && !res->find("isError")->boolean() && res->find("content")->a[0].get("text").find("bpm") != std::string::npos, "connect: Claude reads the song");
+  check(!ai->assistant.busy() && r.app->arrangement()->song()->history().undoSteps().size() == before, "connect: reading changes nothing");
+  check(mcpReply(R"({"jsonrpc":"2.0","method":"notifications/initialized"})", folder, call).empty(), "connect: a notification gets no answer");
+  // a wrong token gets nothing
+  { std::ifstream in(folder + "/link.json"); Json j = Json::parse(std::string((std::istreambuf_iterator<char>(in)), {}));
+    fs::create_directories(folder + "/wrong");
+    j.set("token", "no");
+    std::ofstream(folder + "/wrong/link.json") << j.dump();
+    std::string text; bool ok = false;
+    check(!linkAsk(folder + "/wrong", "get_song", Json::object(), text, ok), "connect: a wrong token gets no answer"); }
+  check(writeExtension(out + "/Fortuan.mcpb", folder, "/x/Fortuan", "1.871"), "connect: the extension is written");
+  ai->openConnect();
+  r.settle();
+  check(ai->connectView && r.find(ai->connectView, "Add to Claude"), "connect: the window offers Add to Claude");
+  r.shot("connect-claude");
+  // chat here: a stand-in for Claude Code, the lines it prints, one answer in the chat
+  {
+    const PlanLine a = planLine(R"({"type":"assistant","session_id":"s1","message":{"content":[{"type":"text","text":"Hello"},{"type":"tool_use","name":"x"}]}})");
+    check(a.session == "s1" && a.texts.size() == 1 && a.texts[0] == "Hello" && !a.done, "chat: what Claude says");
+    const PlanLine e = planLine(R"({"type":"result","subtype":"success","is_error":true,"result":"Please run /login"})");
+    check(e.done && e.error == "Please run /login", "chat: an error is said");
+    check(planSignedIn(R"({"loggedIn": true})") && !planSignedIn("{}"), "chat: signed in or not");
+    const auto args = planArgs("claude", "c.json", "sys", "s1", "");
+    check(std::find(args.begin(), args.end(), "--strict-mcp-config") != args.end() && args.back() == "s1", "chat: only Fortuan's tools, same conversation");
+#ifndef _WIN32
+    const std::string fake = fs::absolute(out + "/claude").string();
+    std::ofstream(fake) << "#!/bin/sh\ncat > /dev/null\necho '{\"type\":\"assistant\",\"session_id\":\"s2\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"On it\"}]}}'\necho '{\"type\":\"result\",\"subtype\":\"success\"}'\n";
+    fs::permissions(fake, fs::perms::owner_all);
+    ai->plan->program = fake;
+    ai->assistant.settings.provider = "claude-plan";
+    ai->assistant.send("Tell me about this song, please, in one line");
+    for (int i = 0; i < 1000 && ai->assistant.busy(); ++i) { ai->jobs.pump(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+    const auto& m = ai->assistant.messages();
+    check(!ai->assistant.busy() && !m.empty() && m.back().text == "On it", "chat: the answer stands in the chat");
+#endif
+  }
+  ai->disconnectClaude();
+  check(!ai->claude && !fs::exists(folder + "/link.json"), "connect: disconnect closes the line");
+}
 int main(int argc, char** argv) {
+  if (int code = 0; splitChild(argc, argv, code)) return code;
+  if (int code = 0; mcpChild(argc, argv, code)) return code;
   std::setvbuf(stdout, nullptr, _IONBF, 0);  // a crash on CI still shows how far it got
   std::string out = "ai-out", songPath;
   for (int i = 1; i + 1 < argc; ++i) {
@@ -858,12 +1055,19 @@ int main(int argc, char** argv) {
   fs::create_directories(out);
   const fs::path root = fs::absolute(out);
   std::atomic<bool> no{false};
+  if (argc > 1 && !std::strcmp(argv[argc - 1], "--connect")) {
+    connectTest((root / "connect").string(), out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
   if (argc > 1 && !std::strcmp(argv[argc - 1], "--skills")) {  // only the assistant's skills (a few seconds)
     talkTest();
     skillsTest((root / "skills").string(), out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
+
+  connectTest((root / "connect-all").string(), out);
 
   // ---- SHA-256 and archives
   check(sha256("abc", 3) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 of 'abc'");
@@ -889,7 +1093,8 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < y.size(); ++i) e = std::max(e, (double)std::fabs(y[i] - x.ch[0][i]));
     check(e < 1e-4, "STFT -> iSTFT gives the input back (max error " + std::to_string(e) + ")");
   }
-  check(stemModels().size() == 6 && stemModel("n4") && stemModel("kar") && stemModel("quick"), "six stem choices in the drop-down");
+  unmixTest(argv[0], root);
+  check(stemModels().size() == 7 && stemModel("n4") && stemModel("kar") && stemModel("quick"), "seven stem choices in the drop-down");
   {
     const StemModel& m = *stemModel("n4");
     Audio in = noise(20, .3, 7);
@@ -1212,6 +1417,7 @@ int main(int argc, char** argv) {
       return v;
     };
     const SkRect home = spot();
+    r.settle(rest::Sealer::quietSec + 2);  // the Sound seal looks once, some seconds after the last change
     {
       ui::View* hi = r.find(ai->assistantView, "Hi, I'm axolotl.");
       check(hi && home.height() > 200 && home.top() > hi->winRect().bottom(), "assistant: it swims under the greeting");
@@ -1334,7 +1540,47 @@ int main(int argc, char** argv) {
     ui::View* sp = ai->openSplit((root / "song.wav").string());
     r.settle();
     r.shot("split");
-    for (auto& k : sp->children()) (void)k;
+    {  // Unmix: the switch moves Sax & Brass to the top, row by row, and only Other needs no model
+      std::function<ui::View*(ui::View*, const std::function<bool(ui::View*)>&)> first = [&](ui::View* v, const std::function<bool(ui::View*)>& is) -> ui::View* {
+        if (v->hidden()) return nullptr;
+        if (is(v)) return v;
+        for (auto& k : v->children()) if (auto* f = first(k.get(), is)) return f;
+        return nullptr;
+      };
+      auto starts = [](std::string s) { return [s](ui::View* v) { return v->describe().rfind(s, 0) == 0; }; };
+      auto click = [&](float x, float y) { r.app->pointer({PointerEvent::Down, x, y, 0, 1, 0}); r.app->pointer({PointerEvent::Up, x, y, 0, 1, 0}); };
+      ui::View* list = first(sp, starts("unmix parts"));
+      ui::View* sw = first(sp, [](ui::View* v) { return v->tip.rfind("Try this when a sax", 0) == 0; });
+      check(list && sw && list->describe() == "unmix parts: Vocals, Drums, Bass, Guitar, Piano, Sax & Brass, Other,", "Unmix opens with its seven parts, the horns after the band");
+      const SkRect s = sw->winRect(), l = list->winRect();
+      click(s.centerX(), s.centerY());
+      check(list->describe() == "unmix parts: Sax & Brass, Vocals, Drums, Bass, Guitar, Piano, Other,", "the switch puts Sax & Brass first: " + list->describe());
+      const double was = r.now;
+      while (r.now < was + .1) r.frame();
+      check(r.app->needsFrame(r.now + 1 / 60.0), "the rows are on their way");
+      auto now = [&](const std::string& name) {
+        r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
+        SkPixmap pm;
+        r.surf->peekPixels(&pm);
+        SkFILEWStream f((r.out + "/" + name + ".png").c_str());
+        SkPngEncoder::Encode(&f, pm, {});
+      };
+      now("split-moving");
+      r.settle(1);
+      check(!r.app->needsFrame(r.now + 1 / 60.0), "and come to rest");
+      r.shot("split-horns-first");
+      for (int i = 0; i < 6; ++i) click(l.left() + 100, l.top() + 25 * i + 12);
+      check(list->describe() == "unmix parts: Other,", "a click takes a part off the list: " + list->describe());
+      ui::View* go = first(sp, [](ui::View* v) { return v->describe() == "Split"; });
+      static_cast<ui::Button*>(go)->onClick();
+      for (int i = 0; i < 300 && ai->lastSplitInfo.empty(); ++i) r.waitJobs(.2);
+      check(ai->lastSplitInfo.rfind("1 stem in", 0) == 0 && list->parent()->hidden() && go->describe() == "Split again", "while listening the choices are folded away (" + ai->lastSplitInfo + ")");
+      r.shot("split-folded");
+      static_cast<ui::Button*>(go)->onClick();
+      r.settle();
+      check(!list->parent()->hidden() && go->describe() == "Split", "Split again brings them back");
+      ai->lastSplitInfo.clear();
+    }
     // pick Quick and run it through the screen's own button path
     {
       std::function<ui::View*(ui::View*, const std::string&)> byText = [&](ui::View* v, const std::string& s) -> ui::View* {

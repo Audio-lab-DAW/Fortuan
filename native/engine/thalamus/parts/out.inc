@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // Task NB-R4b (review C9): what the engine says goes into a queue and one writer thread writes it, so no thread that
 // says something (the socket thread on connect, the system's listener, the volume ramp) ever waits on a full output

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Dune's picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics3.cpp).
 // Nine ridges of sand, one behind the other: each is the sound that is laid at one moment, its lows at the left and its highs at the
 // right, the newest in front. A new ridge comes 14 times a second while sound passes, and the older ones move back. The sun sideways

@@ -1,9 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the lists of the Browser that can hold thousands of things (presets, favourites, tagged things).
 // One view draws only the rows that show; there are no views per row. Headings group the rows (a click folds one); the rows
 // run over as many columns as fit (Overview), they are lines of a table (List), cards with pictures (Pictures) or one strip
 // that runs sideways (Gallery); see browse_look.h. A row: a small picture of its device (a sample: its wave), the name, where it comes from, its colour dots
 // (tags) and a star (a favourite).
 #pragma once
+#include <algorithm>
 #include <utility>
 #include <cmath>
 #include <functional>
@@ -33,6 +37,7 @@ struct BrowseItem {
   std::string find;                // lower case, what a search looks through
   std::string raw;                 // a plug-in's preset: its own name, when it is shown with a tidier one
   std::string peaks;               // Sound: its small wave
+  bool soon = false;               // Device: planned, not built yet (core/ui/soon.h): it shows, nothing can be done with it
   bool fav = false;
   unsigned tags = 0;               // tagBit()s
   int id = -1;                     // Own: its number on its page
@@ -97,7 +102,12 @@ class BrowseList : public ui::View {
   Grab fGrab;
   BrowseItem fHeld;
  public:
-  struct Section { std::string name; SkColor color = 0xff8a93a6; std::vector<BrowseItem> items; };
+  struct Section {
+    std::string name;
+    SkColor color = 0xff8a93a6;
+    std::vector<BrowseItem> items;
+    int count() const { return (int)std::count_if(items.begin(), items.end(), [](const BrowseItem& it) { return !it.soon; }); }  // what is coming does not count
+  };
   explicit BrowseList(ItemPics* pics) : fPics(pics) {}
   void set(std::vector<Section> s);
   void setView(BrowseView v, float size);  // size: a picture's width
@@ -113,7 +123,7 @@ class BrowseList : public ui::View {
   int selected() const { return fSel; }
   void select(int i);
   int find(const std::string& key) const;  // -1 = not there (or folded away)
-  int next(int dx, int dy) const;  // the row that way from the selected one, -1 = none
+  int next(int dx, int dy) const;  // the row that way from the selected one, -1 = none (over what is coming soon)
   void mark(const std::string& key, bool fav, unsigned tags);  // a row's star and dots changed
   SkRect row(int i) const;         // local points
   SkRect star(int i) const;
@@ -144,6 +154,7 @@ class BrowseList : public ui::View {
  private:
   struct Place { int s, i, line, col; };  // line: rows from the section's first
   int hit(SkPoint p) const;
+  int nextFrom(int from, int dx, int dy) const;
   int head(SkPoint p) const;       // the section whose heading is there, -1 = none
   void place();
   void again(const std::function<void()>& change);

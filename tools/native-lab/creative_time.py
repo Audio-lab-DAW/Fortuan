@@ -82,7 +82,6 @@ COLIBRI = device(
      ('one', 'One bird|Straight sixteenths', dict(birds=1, sip='1/16', stay='2', oct=0, width=0, mix=50)),
      ('hocket', 'Rhythms|Between the hits', dict(birds=2, sip='1/16', stay='1', oct=60, how='up', when='between', lo=200, seed=10, width=80, mix=50)),
      ('hocket2', 'Rhythms|High birds between the hits', dict(birds=4, sip='1/16', stay='0.5', oct=100, how='up', when='between', lo=350, seed=4, width=100, mix=55)),
-     ('hover2', 'Rhythms|Hovering between the notes', dict(birds=4, sip='1/8', stay='2', oct=100, when='between', lo=220, seed=12, width=100, mix=52)),
      ('flock', 'Answers|A flock after the phrase', dict(birds=4, sip='1/16T', stay='0.5', oct=80, rev=30, width=100, when='gaps', seed=9, mix=50))],
     'hover')
 
@@ -114,14 +113,10 @@ BADSIGNAL = device(
      ('grain', 'Dither|Grain behind every hit', crush(82, 12000, dith='noise', ride=85, comes='after')),
      ('airgrain', 'Dither|Hiss pushed into the air', crush(62, 16000, dith='up', ride=80, edge='soft')),
      ('line', 'Machines|Long distance call', crush(100, 4200, 'phone', ride=70, low=350, edge='soft')),
-     ('cart', 'Machines|Game cartridge', crush(92, 8000, 'cart', ride=35, low=120, edge='soft')),
      ('toy', 'Machines|Toy from a flea market', crush(100, 4500, 'phone', ride=95, low=180, edge='fold', dith='plain')),
-     ('updown', 'One bit|Only up or down', crush(92, 2800, 'onebit', ride=95, low=140, comes='after')),
      ('velvet', 'One bit|Velvet fuzz', crush(100, 2500, 'onebit', ride=100, low=220)),
      ('code', 'Wrong code|Read in the wrong code', crush(82, 22000, 'wrong', ride=100, low=160, edge='soft')),
-     ('bells', 'Wrong code|Folded into bells', crush(15, 1900, 'wrong', ride=70, low=350, edge='fold')),
      ('hops', 'In time|The clock jumps on sixteenths', crush(74, 3400, hop=100, ride=85, low=250)),
-     ('snap', 'In time|Only the hits are crushed', crush(96, 7000, ride=60, comes='hits', low=120)),
      ('offs', 'In time|Crushed off-beats', crush(100, 2600, 'cart', ride=85, comes='off', low=180)),
      ('lucky', 'In time|A few sixteenths break', crush(86, 2700, ride=90, comes='luck', hop=60, low=180)),
      ('flips', 'In time|Bits that fall over', crush(12, 22000, flips=60, ride=100, low=200, edge='soft'))],

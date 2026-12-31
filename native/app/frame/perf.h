@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): performance report and benchmark run. One recorder sees every presented frame
 // (AppFrame::frameDone) and writes nothing until asked. A report is plain text and JSON: the numbers Ilja's goals are
 // stated in (fps, UI ms p50/p95, GPU ms, dropped frames, redrawn share), per step when a benchmark ran.

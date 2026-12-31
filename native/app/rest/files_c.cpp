@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7 part C): DAWproject export / import, the send bundle with notes pinned to bars, signing the
 // files you save, a device from a file, the Sampler's zones and round robin, the warp tool.
 #include <algorithm>
@@ -10,6 +13,7 @@
 #include <random>
 
 #include "arrange/arrange.h"
+#include "copies/copies.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
 #include "edits.h"
@@ -35,6 +39,7 @@ Value parse(const std::string& t) { Value v; std::string e; fm::json::read(t, v,
 std::string readFile(const std::string& p) { std::ifstream f(fs::u8path(p), std::ios::binary); return std::string((std::istreambuf_iterator<char>(f)), {}); }
 
 // ---------------------------------------------------------------- DAWproject
+}  // namespace
 // one line per kind of thing the other app will not get (or did not send)
 void showLeftOut(AppCore& app, const std::string& title, const std::vector<std::string>& left) {
   if (left.empty()) return;
@@ -42,6 +47,7 @@ void showLeftOut(AppCore& app, const std::string& title, const std::vector<std::
   for (auto& l : left) body += (body.empty() ? "" : "\n") + ("\u2022 " + l + ".");
   ui::openDialog(app.ui(), title, body, {"OK"}, [](int) {});
 }
+namespace {
 void writeDaw(AppCore& app, const std::string& path, const DawExtra& extra) {
   song::Song* S = songOf(app);
   std::string err;
@@ -52,18 +58,18 @@ void writeDaw(AppCore& app, const std::string& path, const DawExtra& extra) {
   app.ui().notify("Exported " + std::string(name.begin(), name.end()), 1);
   showLeftOut(app, "What Other Apps Get", left);
 }
-// asks whether the tracks' own sound goes along as audio, then where to, then writes
-void exportDaw(AppCore& app) {
+// asks whether the tracks' own sound goes along as audio, then where to (when that is not known yet), then writes
+void exportDaw(AppCore& app, const std::string& to = "") {
   if (!songOf(app)) return needSong(app);
   AppCore* ap = &app;
   const std::string body =
       "Opens in Bitwig Studio, Cubase, Studio One, n-Track Studio and VST Live. Not in Ableton Live, Logic, Pro Tools or FL Studio.\n\n"
       "Goes along: tracks, notes, audio, tempo, automation, and plug-ins with their settings.\n\n"
       "Stays here: Fortuan's own instruments and effects. With finished sound, each track also comes as audio.";
-  ui::openDialog(app.ui(), "Export as DAWproject", body, {"Cancel", "Without Sound", "With Finished Sound"}, [ap](int which) {
+  ui::openDialog(app.ui(), "Export as DAWproject", body, {"Cancel", "Without Sound", "With Finished Sound"}, [ap, to](int which) {
     song::Song* S = songOf(*ap);
     if (which < 1 || !S) return;
-    ap->host().saveFileDialog((S->name.empty() ? std::string("Song") : S->name) + ".dawproject", [ap, S, which](std::string path) {
+    auto write = [ap, S, which](std::string path) {
       if (path.empty() || songOf(*ap) != S) return;
       if (imports::foreignKind(path) != "DAWproject") path += ".dawproject";
       if (which == 1) return writeDaw(*ap, path, {});
@@ -77,7 +83,9 @@ void exportDaw(AppCore& app) {
         }
         writeDaw(*ap, path, extra);
       });
-    });
+    };
+    if (!to.empty()) return write(to);
+    ap->host().saveFileDialog((S->name.empty() ? std::string("Song") : S->name) + ".dawproject", write);
   });
 }
 }  // namespace
@@ -150,10 +158,15 @@ void fillBundle(AppCore& app, Sheet* sh) {
     song::Song* S = songOf(*ap);
     if (!S) return;
     if (S->path.empty() || S->dirty()) { ap->ui().notify("Save the song first: the bundle takes the saved file.", 2); return; }
-    ap->host().saveFileDialog(fs::path(S->path).stem().string() + " bundle.zip", [ap](std::string out) {
-      std::string err;
-      if (!out.empty() && !saveBundle(*ap, out, err)) ap->ui().notify("Bundle failed: " + err, 3);
-      else if (!out.empty()) ap->ui().notify("Bundle saved: " + fs::path(out).filename().string(), 1);
+    copies::leave(*ap, [ap](bool go) {
+      song::Song* S = songOf(*ap);
+      if (!go || !S) return;
+      if (S->dirty() && !ap->arrangement()->save()) return;  // copies were taken out
+      ap->host().saveFileDialog(fs::path(S->path).stem().string() + " bundle.zip", [ap](std::string out) {
+        std::string err;
+        if (!out.empty() && !saveBundle(*ap, out, err)) ap->ui().notify("Bundle failed: " + err, 3);
+        else if (!out.empty()) ap->ui().notify("Bundle saved: " + fs::path(out).filename().string(), 1);
+      });
     });
   });
   sh->note->setText("Notes are pinned to bars and saved in the song. The bundle is one ZIP: the song, its audio and the notes as text.");
@@ -336,6 +349,8 @@ void installC(AppCore& app, Reg& C) {
 
   C("file.exportDawproject", "Export as DAWproject (for Bitwig, Studio One, Cubase and other apps)…", "File", "dawproject export bitwig studio one cubase",
     [ap] { exportDaw(*ap); });
+  C("file.exportAbleton", "Save for Live (Ableton Live Set)…", "File", "ableton live set als export save", [ap] { exportLive(*ap); });
+  app.fileServices().saveOther = [ap](const std::string& path, const std::string& ext) { if (ext == "als") saveForLive(*ap, path); else exportDaw(*ap, path); };
   C("file.importDawproject", "Open a DAWproject (from Bitwig, Studio One, Cubase and other apps)…", "File", "dawproject import open bitwig",
     [ap] {
       ap->host().openFileDialog([ap](std::vector<std::string> paths) {
@@ -348,6 +363,20 @@ void installC(AppCore& app, Reg& C) {
     ap->host().openFileDialog([ap](std::vector<std::string> paths) {
       if (paths.empty()) return;
       if (imports::foreignApp(paths[0]) != "Ableton Live") { ap->ui().notify("Not an Ableton Live Set (.als)", 2); return; }
+      openOtherApp(*ap, paths[0]);
+    });
+  });
+  C("file.importBitwig", "Open Bitwig Studio project…", "File", "bitwig studio project bwproject import open other app daw", [ap] {
+    ap->host().openFileDialog([ap](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      if (imports::foreignApp(paths[0]) != "Bitwig Studio") { ap->ui().notify("Not a Bitwig Studio project (.bwproject)", 2); return; }
+      openOtherApp(*ap, paths[0]);
+    });
+  });
+  C("file.importReaper", "Open REAPER project…", "File", "reaper project rpp import open other app daw", [ap] {
+    ap->host().openFileDialog([ap](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      if (imports::foreignApp(paths[0]) != "REAPER") { ap->ui().notify("Not a REAPER project (.rpp)", 2); return; }
       openOtherApp(*ap, paths[0]);
     });
   });

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the one panel engine every device and instrument is built by.
 // Ilja's standard (9 Dec): picture left, parameters right; tabs on top for complex devices; presets always visible at the
 // top left of the parameter side, next to the tabs. The frame (colour line, name, power, modulators with the Map icon,
@@ -20,6 +23,8 @@
 #include "devices/grid_view.h"
 #include "devices/inst_pics.h"
 #include "devices/pictures.h"
+#include "devices/plug_down.h"
+#include "devices/sound_view.h"
 #include "devices/train.h"
 #include "song/measure.h"
 #include "value.h"
@@ -70,6 +75,8 @@ struct DeviceHost {
   // the Sampler: the song's own audio to choose from, and "Load a file" (done gets the new audio's id)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;
   std::function<void(std::function<void(const std::string& id)> done)> loadSample;
+  std::function<std::vector<std::pair<std::string, std::string>>()> toneSongs;  // the Pro EQ's Match (dock.h)
+  std::function<void(const std::string& id, const std::string& path, std::function<void(const std::vector<Band>&, const std::string& say)> done)> toneMatch;
   std::function<void(std::function<void(const std::string& sheet)> done)> loadPicture;  // Canvas: a photo from a file, as its sheet (canvas_paper.h)
   // Cortex: its Train page, the models made there (id, name), and one of them for the choice `key` ("ma".."md")
   std::function<const TrainLive*()> train;
@@ -77,7 +84,7 @@ struct DeviceHost {
   std::function<std::vector<std::pair<std::string, std::string>>()> models;
   std::function<void(const DeviceState&, const std::string& key, const std::string& id)> useModel;
   // the Sampler's Zones window; the editor of the song's own wavetables, and their names (number, name)
-  std::function<void()> zones, tablesEditor;
+  std::function<void()> zones, tablesEditor, vocal;
   std::function<void(const std::string& id)> rackWindow;  // the Rack window of this Rack
   std::function<std::vector<std::pair<std::string, std::string>>()> tables;
   // Ballistic's casts (cast.h): the song's, the newest last (number, name); what the list asks for oscillator osc:
@@ -88,11 +95,13 @@ struct DeviceHost {
   std::function<bool(int osc)> castBusy;
   // the Grid: its big editor, and the part of the patch that shows (kept per track while the panels are made anew)
   bool placed = false;                      // an instrument inside another one: nothing to switch off, remove or map there
-  std::function<void(int place)> openPlace;  // Electrum: the window of the instrument in A (0) or B (1) (melt_places.h)
-  std::function<void()> gridEditor;
-  std::function<bool()> gridOpen;
-  std::function<bool(SkRect&)> gridFrame;
-  std::function<GridLook*()> gridLook;
+  std::function<void(int place)> openPlace;  // Electrum: the window of the instrument in A (0) to D (3) (melt_places.h)
+  std::function<void(const std::string& id)> gridEditor;   // id: "inst", or a Grid FX device's
+  std::function<bool(const std::string& id)> gridOpen;
+  std::function<bool(const std::string& id, SkRect&)> gridFrame;
+  std::function<GridLook*(const std::string& id)> gridLook;
+  std::function<void(const std::string& name, const std::string& text)> saveDevice;  // a device file (grid_front.h)
+  std::function<void(std::function<void(const std::string& text)>)> openDevice;
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
   // a modulator's own dials (song/mod_dials.h ids): the same three
   std::function<ui::DialLook(const std::string& pid)> modLook;
@@ -107,7 +116,10 @@ struct DeviceHost {
   std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
   std::function<bool(const std::string& id)> fairHere;       // false: not here (the Master's effects have no fair compare); empty = everywhere
   std::function<void(const std::string& id, std::function<void(bool ok, double db)> done)> match;  // how much louder this effect makes the sound
+  std::function<std::vector<std::string>()> midiOuts;  // the MIDI outputs there are now
+  std::function<void(const std::string& id, std::function<void(bool ok, double ms, const std::string& why)> done)> hardware;  // Outboard: how long the way through its gear takes
   std::function<void(DevicePanel& p, SkRect corner)> openCorner;  // the card of the corner's numbers
+  std::function<void(const std::string& id, SkRect from)> openLoad;  // the card of its CPU (load_meter.h)
   std::function<void(const std::string& id)> cornerSync;          // that device changed: the open card follows
   std::function<void(const std::string& id)> difference;     // hear only what this effect changes, or the song again (difference.cpp)
   std::function<void(const std::string& id, ListenKeys::Press k)> ear;  // Match and Dry (listen_keys.h)
@@ -177,6 +189,8 @@ struct DeviceHost {
   std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
   std::function<void(const DeviceState&)> openPluginWindow;  // and the plug-in's own window (a second time: it closes)
   std::function<bool(const DeviceState&)> pluginWindowOpen;  // is it open now
+  std::function<PlugDown(const DeviceState&)> pluginDown;    // it stopped: the device is grey (devices/plug_down.h)
+  std::function<void(const DeviceState&)> pluginAgain;       // and its button
 };
 
 // the selected Pro EQ band's dials: "band.f", "band.g", "band.q", "band.dr", "band.th"
@@ -200,6 +214,12 @@ class PictureView : public ui::View {
   void setDuck(int count, float key, float gain);  // a report of the Ducker
   // a report of the live spectrum (the EQ's picture then moves until it has fallen away)
   void setSpectrum(const std::vector<float>& post, const std::vector<float>& pre, const std::vector<float>& moves);
+  // an effect's sound picture in place of its own (sound_view.h): shown, what the engine measured, and whether Delta is heard
+  void showSound(bool on);
+  bool soundShown() const { return fSoundOn; }
+  void soundTold(const std::vector<float>& report, float louder);
+  void soundDelta(bool on) { if (on != fDelta) { fDelta = on; if (fSoundOn) { fSound.clear(); View::invalidate(); } } }
+  const SoundView& sound() const { return fSound; }
   void measured();  // a measuring device: its gauge has something new (gauge.h)
   bool tick(double now) override;
   int addBand(double hz, double db, std::string type = "", double q = 0);  // its number, -1 = there are 12 already
@@ -217,7 +237,7 @@ class PictureView : public ui::View {
   PicUi& ui() { return fUi; }
   std::function<void()> onSteps;  // Arpeggiator: a step's bar (loudness) or its transpose under it was dragged
   void paint(SkCanvas* c, const ui::Ctx& x) override;
-  Cursor cursorAt(SkPoint p, uint32_t) const override { return slidesAt(p) || (fDrag && fHeld.look == PicHandle::Thumb) ? Cursor::SizeH : fUi.draw && !fDrag ? Cursor::Cross : fDrag ? Cursor::Grabbing : turnsAt(p) ? Cursor::Grab : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return fSoundOn ? Cursor::None : slidesAt(p) || (fDrag && fHeld.look == PicHandle::Thumb) ? Cursor::SizeH : fUi.draw && !fDrag ? Cursor::Cross : fDrag ? Cursor::Grabbing : turnsAt(p) ? Cursor::Grab : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override;
@@ -267,6 +287,10 @@ class PictureView : public ui::View {
   const char* turnsAt(SkPoint p) const;  // a drag there turns the picture itself
   Moving fMove;
   StillCopy fStill;
+  SoundView fSound;
+  std::vector<ui::View*> fUnder;  // what lies over the picture (a Grid's patch), put away while the sound picture shows
+  bool fSoundOn = false, fDelta = false;
+  float fLouder = 0;
   int fPaints = 0;
   double fToldAt = -1;  // when a report last had something to show
   double fPlace = -1, fRan = -1, fRanAt = -1;  // fRan: the song's place at the last runs(), and when that was
@@ -284,7 +308,7 @@ class PictureView : public ui::View {
 // a small icon button (power, Map, fold, remove, preset arrows)
 class IconButton : public ui::View {
  public:
-  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar, Save, Difference };
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar, Save, Difference, Sound };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool shift = false;  // Shift was down at the click
@@ -406,7 +430,13 @@ class DevicePanel : public ui::View {
   CornerValue* gain() const;
   void openCorner();                                // the card of their right click
   void setCommon(const std::string& k, double v);   // Gain, Mix, the cuts, Works on: the app's own, so the preset keeps its name
+  void setLoad(const ui::DeviceLoad& l);            // how much of the processor it needs
   void cornerBack();                                // all of them as they were, one undo step
+  void eqMatchMenu(const SkPoint* at = nullptr);                               // the Pro EQ: the tone of which song
+  void eqMatchTo(const std::string& path);
+  void eqMatched(const std::vector<Band>& bands, const std::string& say);
+  void measureWay();                                // Outboard: six chirps through the hardware set its Delay
+  void wayMeasured(bool ok, double ms, const std::string& why);
   void matchLevel();
   void matched(bool ok, double db, double was);     // it made the sound db louder with its Gain at `was`
   bool matching() const { return fMatching; }
@@ -415,10 +445,14 @@ class DevicePanel : public ui::View {
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
   ListenKeys* listenKeys() const { return fKeys; }  // Match and Dry of the Limiter; null = it has none
   void setDifference(bool on);  // its Difference button is lit
+  void showSound(bool on);      // the sound picture in place of the device's own (sound_view.h); kept by the device while the app runs
+  IconButton* soundButton() const { return fSoundBtn; }
   void updateLooks(bool moving);
   bool modsMove() const { return fModsMove; }  // after updateLooks: a shown dial has a modulator whose place can be drawn
   uint64_t looksAsked = 0;
   PictureView* picture() const { return fPic; }
+  void showDown();                    // a plug-in that stopped, or is back: grey, or not
+  PlugCover* cover() const { return fCover; }
   void canvasPut(const char* key, const std::string& text);  // Canvas: another sheet ("pic") or the sound in it ("buf"), one undo step
   void runTool(const std::string& id);  // the picture's tools (InstPic::tools): the buttons beside it and its right-click menu
   // Remote Controls (remotes.cpp): 8 dials in the picture's place, each turns a parameter of this device that you pick
@@ -427,11 +461,17 @@ class DevicePanel : public ui::View {
   int remotePage() const { return fRcPage; }
   void setRemotePage(int i);
   std::vector<RemotePage> remotes() const { return fS.rc.empty() ? fRcFirst : fS.rc; }
+  // Easy (easy_view.h): the device's three or four main dials and its presets, large, in place of all the rest
+  void showEasy(bool on);
+  bool easy() const { return fEasyOn; }
+  View* easyView() const { return fEasy; }  // null: a small device
+  const std::vector<std::pair<std::string, ui::Dial*>>& easyDialsShown() const { return fEasyDials; }
   ui::Dial* remoteDial(int slot) const;  // null = a free one
   void mapRemote(int slot);              // the next dial clicked in this device goes there; the same slot again or -1 = stop
   int mappingRemote() const { return fRcMap; }
   View* remotesView() const { return fRc; }
   GridView* grid() const { return fGrid; }                       // the Grid's patch in the picture (null: another device)
+  bool isGrid() const { return fD.inst ? fD.type == "grid" : fD.type == "grfx"; }  // the instrument or the effect
   void editGrid(const fm::Value& g, const std::string& key);     // from the patch here or in the big editor
   void editPlace(int place, const DeviceState& in, const std::string& key);  // Electrum: the instrument in A or B, from its window ("cut", "preset")
   void placeMenu(int place, bool presets, SkPoint at);           // Electrum: the instruments that can stand there, or their presets
@@ -462,6 +502,7 @@ class DevicePanel : public ui::View {
   void setReduction(float dB) { if (wantsReduction()) fRed->setLevel(dB / 24); }
   ui::MeterView* reductionView() const { return fRed; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  void paintOver(SkCanvas* c, const ui::Ctx& x) override;  // a bypassed device: dimmed beside its rail
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "device " + fD.type; }
 
@@ -487,10 +528,12 @@ class DevicePanel : public ui::View {
   // the Echo's own controls (echo_cells.h, echo_panel.cpp)
   void addEchoCell(ui::View* to, const std::string& k);
   void syncEcho();
+  void addCatchCell(ui::View* to, const std::string& k);  // catch_panel.cpp
+  void syncCatch();
   void echoHeld(bool down);
   void echoFix(int lamp, float value);
   void echoBeat(double beat);
-  class EchoStrip *fEchoUse = nullptr, *fEchoPads = nullptr, *fEchoGroove = nullptr;
+  class EchoStrip *fEchoUse = nullptr, *fEchoPads = nullptr, *fEchoGroove = nullptr, *fCatch[3] = {nullptr, nullptr, nullptr};  // fCatch: sound A, sound B, harmony
   class EchoLamps* fEchoLamps = nullptr;
   bool fEchoHeld = false;
   double fEchoAt = 0;
@@ -511,13 +554,14 @@ class DevicePanel : public ui::View {
   bool tableChoice(const std::string& k) const;        // a choice that also offers the song's own wavetables
   // a choice that names the track whose notes the device follows: Keystone's Track, Notes from on the Comb and on Resonant
   // Matter, Filament and Lattice. Its list is the song's tracks (DeviceHost::noteTracks), its value a track's id
-  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "srcM" || k == "ksrcT" || k == "ptrk"; }
+  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "srcM" || k == "ksrcT" || k == "ptrk" || k == "playT"; }
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
   // a choice whose list or whose words come from the song or from the other settings: a track, the notes of the Volume
   // Shaper's track, the bands it has. Its words now ("" = the plain ones), and whether its list is one of these
   std::string choiceSays(const ChoiceDef* ch) const;
-  bool ownList(const std::string& k) const { return trackChoice(k) || soundsChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
+  bool ownList(const std::string& k) const { return trackChoice(k) || soundsChoice(k) || portChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
   // Talavera's My sounds: any number of the song's sounds, their ids with commas between
+  bool portChoice(const std::string& k) const { return (fD.type == "outbi" && k == "port") || (fD.type == "catch" && k == "mo"); }  // Outboard and Catch: a MIDI output by its name
   bool soundsChoice(const std::string& k) const { return fD.type == "tala" && !fD.inst && k == "own"; }
   void soundsMenu(const ChoiceDef* ch, SkPoint at);
   void tilesPicked(const std::string& key);            // Talavera: Another track asks for the track, My sounds for the sounds
@@ -590,6 +634,8 @@ class DevicePanel : public ui::View {
   float picHeight() const;
   bool fBig = false;  // the Pro EQ in its own window: a large graph, the controls under it
   GridView* fGrid = nullptr;
+  FrontView* fFront = nullptr;   // the device's own front, over the patch once it has a dial
+  void frontShows();
   ui::Label *fName = nullptr, *fPresetLabel = nullptr;
   IconButton* fPower = nullptr;
   DeviceCorner* fCorner = nullptr;
@@ -597,6 +643,7 @@ class DevicePanel : public ui::View {
   LevelNow fLevelNow;
   bool fMatching = false;
   PictureView* fPic = nullptr;
+  PlugCover* fCover = nullptr;
   ui::MeterView *fMeter = nullptr, *fRed = nullptr;
   std::vector<View*> fPages;
   std::vector<ui::Button*> fTabBtns;
@@ -618,20 +665,29 @@ class DevicePanel : public ui::View {
   void eqGraphMenu(SkPoint at, double hz, double db);
   void eqDisplayMenu();
   std::vector<ui::MenuItem> eqDisplayItems();
-  ui::Button* fEqDisplay = nullptr;
+  ui::Button *fEqDisplay = nullptr, *fEqMatch = nullptr;
+  bool fEqListens = false;                          // Match: a song is being listened to
+  ui::Button* fMeasure = nullptr;
   IconButton* fEqOn = nullptr;
   void wake(double now) override;
   bool fEqDirty = false;
   // Remote Controls
   class RemoteMap;
   void buildRemotes();
+  ui::Dial* standIn(ui::DialRow* r, const std::string& key, const ParamDef* q, float size);
+  void buildEasy();
+  void syncEasy();
+  View* fEasy = nullptr;
+  ui::Label* fEasyPreset = nullptr;
+  std::vector<std::pair<std::string, ui::Dial*>> fEasyDials;
+  bool fEasyOn = false;
   void remotesLater() { fRcDirty = true; wakeAt(now()); }
   void syncRemotes();
   void editRemotes(const std::function<void(std::vector<RemotePage>&)>& f);
   void remoteMenu(int slot, SkPoint at);
   void remotePageMenu(int page, SkPoint at);
   View* fRc = nullptr;
-  IconButton *fRcBtn = nullptr, *fDiffBtn = nullptr;
+  IconButton *fRcBtn = nullptr, *fDiffBtn = nullptr, *fSoundBtn = nullptr;
   RemoteMap* fRcOver = nullptr;
   std::vector<RemotePage> fRcFirst;             // what it starts with: the device's first dials
   std::array<ui::Dial*, 8> fRcDials{};

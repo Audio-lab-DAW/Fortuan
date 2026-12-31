@@ -1,7 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Core Audio (HAL) device list and output stream. Task NM1. Uses the HAL directly (AudioObject properties and
 // an IOProc on the device), the lowest public level: the same level that gives exclusive use, the device's
 // real formats and its own buffer size.
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(AL_NULL_CARD)
 #include "coreaudio.h"
 #include "json.h"
 #include "../engine/sample_convert.h"
@@ -224,6 +227,11 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     UInt32 g = 0; get(dev, a, g); now = g;
     return e == noErr && g == frames;
 }
+bool setCycleUsage(uint32_t dev, double use) {
+    AudioObjectPropertyAddress a = addr(kAudioDevicePropertyIOCycleUsage); Float32 u = (Float32)(use < .1 ? .1 : use > 1 ? 1 : use), now = 1;
+    if (!dev || !AudioObjectHasProperty(dev, &a) || AudioObjectSetPropertyData(dev, &a, 0, nullptr, sizeof u, &u) != noErr) return false;
+    return get(dev, a, now) && now > u - .01f && now < u + .01f;
+}
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     AudioObjectPropertyAddress a = addr(kAudioDevicePropertyHogMode);
     pid_t p = take ? getpid() : -1;
@@ -243,21 +251,23 @@ static OSStatus ioProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferLi
     if (outTime && (outTime->mFlags & kAudioTimeStampSampleTimeValid)) s->clock(outTime->mSampleTime, frames);
     if (frames > s->scratch[0].size()) frames = (UInt32)s->scratch[0].size();
     float* ch[2] = {s->scratch[0].data(), s->scratch[1].data()};
+    UInt32 chanIndex = 0, all = 0;
+    for (UInt32 i = 0; i < out->mNumberBuffers; i++) all += out->mBuffers[i].mNumberChannels ? out->mBuffers[i].mNumberChannels : 1;
+    const bool ups = s->up.on();   // the engine's frames are fewer then (live_rate.h)
     uint64_t t0 = mach_absolute_time();
-    s->fn(s->user, ch, 2, (int)frames);
+    const UInt32 made = (UInt32)s->render(ups, ch, (int)all, (int)frames);
     uint64_t dt = mach_absolute_time() - t0;
     static mach_timebase_info_data_t tb = {0, 0};
     if (!tb.denom) mach_timebase_info(&tb);
     uint64_t ns = dt * tb.numer / tb.denom;
     s->sumNs += ns;
     if (ns > s->worstNs) s->worstNs = ns;
+    if (ns > s->peakNs.load(std::memory_order_relaxed)) s->peakNs.store(ns, std::memory_order_relaxed);
     // the device's buffers: one interleaved buffer, or one buffer per channel / stream. Left and right go to
     // the chosen two channels (outPair), everything else is silence.
-    UInt32 chanIndex = 0, all = 0;
-    for (UInt32 i = 0; i < out->mNumberBuffers; i++) all += out->mBuffers[i].mNumberChannels ? out->mBuffers[i].mNumberChannels : 1;
     const UInt32 c0 = (UInt32)outFirst((int)all);   // the chosen pair of outputs
     const ChannelFn each = s->each.load(std::memory_order_relaxed);   // every output its own sound (speaker setups)
-    auto sound = [&](UInt32 c) -> const float* { if (const float* x = each ? each(s->user, (int)c, (int)all, (int)frames) : nullptr) return x; return c >= c0 && c < c0 + 2 ? ch[c - c0] : nullptr; };
+    auto sound = [&](UInt32 c) -> const float* { if (ups) return s->up.out((int)c); if (const float* x = each ? each(s->user, (int)c, (int)all, (int)frames) : nullptr) return x; return c >= c0 && c < c0 + 2 ? ch[c - c0] : nullptr; };
     for (UInt32 i = 0; i < out->mNumberBuffers; i++) {
         AudioBuffer& b = out->mBuffers[i];
         UInt32 nch = b.mNumberChannels ? b.mNumberChannels : 1;
@@ -272,7 +282,7 @@ static OSStatus ioProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferLi
             UInt32 fri = b.mDataByteSize / (UInt32)stride;
             memset(b.mData, 0, b.mDataByteSize);
             for (UInt32 c = 0; c < nch; c++, chanIndex++) {
-                if (const float* src = sound(chanIndex)) writeChannel(src, (int)(fri < frames ? fri : frames), (uint8_t*)b.mData + c * sf.bytes, stride, sf, (sf.bits <= 16 && s->dither16) ? &dth : nullptr);
+                if (const float* src = sound(chanIndex)) writeChannel(src, (int)(fri < frames ? fri : frames), (uint8_t*)b.mData + c * sf.bytes, stride, sf, (sf.bits <= 16 && (s->dither16 || ups)) ? &dth : nullptr);   // upsampled: never the song's own bits, so 16 bits are dithered
             }
             s->ditherState = dth.s;
             continue;
@@ -283,9 +293,9 @@ static OSStatus ioProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferLi
         }
     }
     s->callbacks++;
-    s->framesTotal += frames;
-    if (frames < s->minFrames) s->minFrames = frames;
-    if (frames > s->maxFrames) s->maxFrames = frames;
+    s->framesTotal += made;
+    if (made < s->minFrames) s->minFrames = made;
+    if (made > s->maxFrames) s->maxFrames = made;
     return noErr;
 }
 static OSStatus overloadListener(AudioObjectID, UInt32, const AudioObjectPropertyAddress*, void* ctx) {
@@ -295,7 +305,7 @@ static OSStatus overloadListener(AudioObjectID, UInt32, const AudioObjectPropert
 
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
     dev = device; fn = f; user = u; nextSample = -1;
-    scratch[0].assign(16384, 0.f); scratch[1].assign(16384, 0.f);
+    scratch[0].assign(65536, 0.f); scratch[1].assign(65536, 0.f);   // an 8x card may ask for 8 buffers' worth
     {   // which format does the system hand us for this device?
         vFloat = true; vBits = 32; vBytes = 4; vAlignedHigh = true; vBigEndian = false; formatText = "32-bit float";
         auto sb = getBytes(dev, addr(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput));
@@ -314,6 +324,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             }
         }
     }
+    up.begin(::al::channels(dev, kAudioObjectPropertyScopeOutput), (int)scratch[0].size());
     AudioDeviceIOProcID pid = nullptr;
     OSStatus e = AudioDeviceCreateIOProcID(dev, ioProc, this, &pid);
     if (e != noErr || !pid) { err = "AudioDeviceCreateIOProcID: error " + osErr(e); return false; }
@@ -595,8 +606,7 @@ static OSStatus inProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferLi
         }
     }
     for (; c < s->channels; c++) memset(s->scratch.data() + (size_t)c * cap, 0, sizeof(float) * frames);
-    s->fn(s->user, s->ptrs.data(), s->channels, (int)frames);
-    s->callbacks++; s->framesTotal += frames;
+    s->hand((int)frames);
     return noErr;
 }
 // ---- task NGP8 (rec.computer): the computer's sound through a process tap (macOS 14.2+). The tap API is reached at run time
@@ -668,9 +678,10 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
       if (sb.size() >= sizeof(AudioObjectID)) { AudioObjectID st = *(const AudioObjectID*)sb.data(); UInt32 sl = 0; if (get(st, addr(kAudioStreamPropertyLatency), sl)) lat += sl;
         AudioStreamBasicDescription vf{}; if (get(st, addr(kAudioStreamPropertyVirtualFormat), vf) && !(vf.mFormatID == kAudioFormatLinearPCM && (vf.mFormatFlags & kAudioFormatFlagIsFloat) && vf.mBitsPerChannel == 32)) { err = "the input does not hand over 32-bit float (it may be in exclusive integer mode)"; return false; } } }
     dev = device; fn = f; user = u; channels = nch; rate = r; latencyFrames = lat + buf;
-    const size_t cap = 16384;   // frames per callback at most (far above any buffer size the HAL allows)
+    const size_t cap = 65536;   // frames per callback at most (far above any buffer size the HAL allows)
     scratch.assign(cap * (size_t)nch, 0.f); ptrs.resize((size_t)nch);
     for (int c = 0; c < nch; c++) ptrs[(size_t)c] = scratch.data() + (size_t)c * cap;
+    rated((int)cap);
     AudioDeviceIOProcID pid = nullptr;
     OSStatus e = AudioDeviceCreateIOProcID(device, inProc, this, &pid);
     if (e != noErr || !pid) { err = "AudioDeviceCreateIOProcID (input): error " + osErr(e); return false; }
@@ -699,6 +710,14 @@ static bool rtPolicy(double periodSec) {
     pol.period = (uint32_t)(ns * ticksPerNs); pol.computation = (uint32_t)(ns * 0.5 * ticksPerNs);
     pol.constraint = (uint32_t)(ns * ticksPerNs); pol.preemptible = 1;
     return thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&pol, THREAD_TIME_CONSTRAINT_POLICY_COUNT) == KERN_SUCCESS;
+}
+void* deviceWorkgroup(uint32_t dev) {
+    if (__builtin_available(macOS 11.0, *)) {
+        AudioObjectPropertyAddress a = addr(kAudioDevicePropertyIOThreadOSWorkgroup);
+        os_workgroup_t wg = nullptr; UInt32 sz = sizeof(wg);
+        if (dev && AudioObjectHasProperty(dev, &a) && AudioObjectGetPropertyData(dev, &a, 0, nullptr, &sz, &wg) == noErr) return (void*)wg;
+    }
+    return nullptr;
 }
 bool joinDeviceWorkgroup(uint32_t dev, double periodSec, WorkgroupJoin& j, std::string& why) {
     static_assert(sizeof(os_workgroup_join_token_s) <= sizeof(j.token), "token space");

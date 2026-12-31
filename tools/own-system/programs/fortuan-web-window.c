@@ -70,15 +70,19 @@ static void ask(Window w, Atom what, long a, long b, long c) {
 }
 
 /* ---- corners */
-static double corner(void) { /* 12 points, as Fortuan draws its own windows */
+static double points(void) { /* pixels in a point */
   char *s = XResourceManagerString(d), *t; double dpi = 96; XrmValue v;
   if (s) {
     XrmDatabase b = XrmGetStringDatabase(s);
     if (XrmGetResource(b, "Xft.dpi", "Xft.Dpi", &t, &v) && v.addr) dpi = atof(v.addr);
     XrmDestroyDatabase(b);
   }
-  return 12 * (dpi < 48 ? 96 : dpi) / 96;
+  return (dpi < 48 ? 96 : dpi) / 96;
 }
+/* A window's corner runs round its outermost button: the frame's 5 (gtk.css), 7 + 4 of space and half of 13 (userChrome.css) is
+   the button's middle, and the middle of the corner's circle too (Ilja, 29 Dec 2026). The small video has no such buttons: 12, as Fortuan's own */
+#define CORNER 22.5
+#define CORNER_SMALL 12
 static void cut(Window w, int width, int height, double r) {
   int k = (int)ceil(r), n = 0; XRectangle *q;
   if (r <= 0 || width < 4 * k || height < 4 * k) { XShapeCombineMask(d, w, ShapeBounding, 0, 0, None, ShapeSet); return; }
@@ -124,7 +128,7 @@ static void write_state(const char *dir, const char *word, int small) {
   snprintf(a, sizeof a, "%s/state.new", dir); snprintf(b, sizeof b, "%s/state", dir);
   if ((f = fopen(a, "w"))) { fprintf(f, "%s\n", now); fclose(f); rename(a, b); }
 }
-static int look(const char *dir, double r) { /* 1 = an edge of the small video is being pulled: look again soon */
+static int look(const char *dir, double r) { /* r: points(); 1 = an edge of the small video is being pulled: look again soon */
   Window w[MOST]; const int n = find(w); const char *word = "none"; int small = 0, k = 0, pulled = 0;
   for (int i = 0; i < n; i++) {
     XWindowAttributes at; int j, square;
@@ -140,7 +144,7 @@ static int look(const char *dir, double r) { /* 1 = an edge of the small video i
     }
     if (at.width != seen[j].width || at.height != seen[j].height || square != seen[j].square) {
       seen[j].width = at.width; seen[j].height = at.height; seen[j].square = square;
-      cut(w[i], at.width, at.height, square ? 0 : r);
+      cut(w[i], at.width, at.height, square ? 0 : r * (is_small(w[i]) ? CORNER_SMALL : CORNER));
     }
     if (is_small(w[i]) && !square) {
       if (!seen[j].x || !held()) {
@@ -171,7 +175,7 @@ int main(int c, char **v) {
   a_above = atom("_NET_WM_STATE_ABOVE"); a_maxh = atom("_NET_WM_STATE_MAXIMIZED_HORZ"); a_maxv = atom("_NET_WM_STATE_MAXIMIZED_VERT"); a_full = atom("_NET_WM_STATE_FULLSCREEN");
   a_active = atom("_NET_ACTIVE_WINDOW"); a_close = atom("_NET_CLOSE_WINDOW"); a_type = atom("_NET_WM_WINDOW_TYPE"); a_utility = atom("_NET_WM_WINDOW_TYPE_UTILITY"); a_normal = atom("_NET_WM_WINDOW_TYPE_NORMAL");
   if (!strcmp(what, "run")) {
-    const double r = corner();
+    const double r = points();
     snprintf(dir, sizeof dir, "%s/fortuan-web", run ? run : "/tmp");
     XSelectInput(d, root, PropertyChangeMask);
     for (;;) { /* sleeps until a window changes */

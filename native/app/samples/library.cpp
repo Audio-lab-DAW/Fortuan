@@ -1,8 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP samples): the sample library (see library.h).
 #include "samples/library.h"
 
 #include "loops/rex.h"
 
+#include "../../common/wav64.h"
 #include "../../dsp/al_level.h"
 
 #include <algorithm>
@@ -93,13 +97,13 @@ float sampleAt(const uint8_t* p, int bits, bool flt, bool big) {
   return 0;
 }
 
-bool readFrames(FILE* f, long dataPos, int64_t frames, int ch, int bits, bool flt, bool big, double sr, double maxSecs, Pcm& out) {
+bool readFrames(FILE* f, uint64_t dataPos, int64_t frames, int ch, int bits, bool flt, bool big, double sr, double maxSecs, Pcm& out) {
   const int bps = bits / 8, stride = bps * ch;
   if (ch < 1 || bps < 1 || stride <= 0) return false;
   const int64_t want = std::min<int64_t>(frames, (int64_t)(maxSecs * sr));
   out.L.resize((size_t)want);
   out.R.resize((size_t)want);
-  std::fseek(f, dataPos, SEEK_SET);
+  al::wav64::seek(f, dataPos);
   std::vector<uint8_t> buf((size_t)stride * 4096);
   int64_t done = 0;
   while (done < want) {
@@ -124,35 +128,12 @@ bool readFrames(FILE* f, long dataPos, int64_t frames, int ch, int bits, bool fl
 }
 
 bool readWav(FILE* f, Pcm& out, double maxSecs, std::string& err) {
-  uint8_t h[12];
-  if (std::fread(h, 1, 12, f) != 12 || std::memcmp(h, "RIFF", 4) || std::memcmp(h + 8, "WAVE", 4)) return err = "not a WAV file", false;
-  int fmt = 0, ch = 0, bits = 0;
-  double sr = 0;
-  bool haveFmt = false;
-  for (;;) {
-    uint8_t c[8];
-    if (std::fread(c, 1, 8, f) != 8) break;
-    uint32_t len = le32(c + 4);
-    long pos = std::ftell(f);
-    if (!std::memcmp(c, "fmt ", 4) && len >= 16) {
-      uint8_t b[40] = {};
-      if (std::fread(b, 1, std::min<uint32_t>(len, 40), f) < 16) break;
-      fmt = le16(b);
-      ch = le16(b + 2);
-      sr = le32(b + 4);
-      bits = le16(b + 14);
-      if (fmt == 0xFFFE && len >= 26) fmt = le16(b + 24);
-      haveFmt = true;
-    } else if (!std::memcmp(c, "data", 4) && haveFmt) {
-      if (fmt != 1 && fmt != 3) return err = "WAV format " + std::to_string(fmt) + " is not read", false;
-      const int bps = bits / 8;
-      if (bps < 1 || ch < 1) return err = "bad WAV header", false;
-      int64_t frames = (int64_t)len / (bps * ch);
-      return readFrames(f, pos, frames, ch, bits, fmt == 3, false, sr, maxSecs, out) || (err = "empty WAV", false);
-    }
-    std::fseek(f, pos + (long)len + (long)(len & 1), SEEK_SET);
-  }
-  return err = "WAV without data", false;
+  al::wav64::Info w;
+  if (const char* e = al::wav64::find(f, w)) return err = std::strcmp(e, "not a WAV file") ? "WAV without data" : e, false;
+  if (w.fmt != 1 && w.fmt != 3) return err = "WAV format " + std::to_string(w.fmt) + " is not read", false;
+  const int bps = w.bits / 8;
+  if (bps < 1 || w.ch < 1) return err = "bad WAV header", false;
+  return readFrames(f, w.at, (int64_t)(w.len / (uint64_t)(bps * w.ch)), w.ch, w.bits, w.fmt == 3, false, w.sr, maxSecs, out) || (err = "empty WAV", false);
 }
 
 bool readAiff(FILE* f, Pcm& out, double maxSecs, std::string& err) {

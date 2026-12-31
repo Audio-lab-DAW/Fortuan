@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: no song is open (Ilja, 23 Dec 2026). After ✕ on the last tab the window is plain grey, as in other DAWs:
 // no tracks, devices, transport or tab, until a project is made or opened (start screen, menu bar, keys, a dropped .421).
 // The arrangement is hidden and holds a song without tracks, so nothing in the app has to do without one. Commands that
@@ -29,15 +32,15 @@ class EmptyWindow : public ui::View {
 // what still works with no song open: the app itself, its settings, and every way to get a song
 bool worksWithout(const std::string& id) {
   static const std::set<std::string> yes = {
-      "file.start", "file.open", "file.importDawproject", "file.importAbleton", "file.importElectron", "project.new", "project.newDefault", "project.open",
+      "file.start", "file.open", "file.importDawproject", "file.importAbleton", "file.importBitwig", "file.importReaper", "file.importElectron", "project.new", "project.newDefault", "project.open",
       "project.openAutosave", "view.themeNext", "view.themePick", "view.zoomIn", "view.zoomOut", "view.zoomReset", "view.fullScreen",
-      "view.hud", "view.performance", "view.settings", "view.notifications", "view.workshop", "view.whatIsChanged", "view.commandsTab",
-      "view.controls", "view.moveButtons", "view.controlsReset", "view.night", "view.lightMode", "view.closeWindows", "view.push", "mixer.customise",
+      "view.hud", "view.performance", "view.settings", "view.notifications", "view.workshop", "view.scaleLab", "view.whatIsChanged", "view.commandsTab",
+      "view.controls", "view.moveButtons", "view.controlsReset", "view.night", "view.lightMode", "view.closeWindows", "view.push", "view.nameLab", "dev.soundLab", "dev.sdk", "view.soundPicker", "mixer.customise",
       "export.savePreset", "export.deletePreset", "hdr.window", "hdr.reset", "smp.addFolder", "smp.rescan", "edit.settingsSearch"};
   static const std::set<std::string> no = {"help.tutorial", "help.assistant", "audio.splitStems", "audio.voiceAi", "plugins.add"};
   if (yes.count(id)) return true;
   if (no.count(id)) return false;
-  for (const char* p : {"app.", "cloud.open", "help.", "lm.", "settings.", "audio.", "customise.", "theme.", "comfort.", "look.", "general.", "performance.",
+  for (const char* p : {"app.", "cloud.open", "together.open", "help.", "lm.", "settings.", "audio.", "customise.", "theme.", "comfort.", "look.", "general.", "performance.",
                         "plugins.", "ctl.", "osc.", "workshop.", "bma.", "xlt."})
     if (id.rfind(p, 0) == 0) return true;
   return false;

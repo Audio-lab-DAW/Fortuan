@@ -24,6 +24,9 @@ Every shape means one thing, so a dial is read before its name.
 | Needle (`Needle`) | a balance between two names; the hand points at the side that gets more, that name is brighter | `dryWet = true` (Dry, Wet) or `setSides("L", "R")` |
 
 - `Auto` (the default) chooses in this order: needle, scale, count, lead, moved, cap. `setStyle(face)` forces one.
+- **Living picture** (Ilja's pick, 30 Dec 2026): a lead draws in its cap what it does (`Dial::capPic`, core/ui/dial_cap.h), and its hand is a dot
+  at the rim. Only where the picture is true whatever the sound is (`capPicOf()` in devices/panel.cpp); while an automation lane or a
+  modulator moves the dial, the cap shows that wave instead.
 - **Three sizes only**: lead 44 (`kLead`), standard 30 (`kStd`), trim 22 (`kTrim`). The size asked for is rounded to the
   nearest (42 and up, 27 and up, less). A trim is a standard dial for what matters less; its number is as quiet as its
   name. A needle is never a trim.
@@ -61,13 +64,14 @@ standard, unmarked trim).
 
 ## Slider (`ui::Slider`)
 
-One family: a bar on the well that fills in the control's `color`, the number inside at its right end.
+One family. The standard is a thin track with a handle one can take hold of, filled up to it in the control's `color` (Ilja's
+pick VS5 in Design Lab, 30 Dec 2026). Narrow places keep a bar that fills, the number inside at its right end.
 `setLook(look, name)`; the read-out is `format`, or `setRead(text)` when the text comes from outside.
 
 | Look | Means | Height |
 |---|---|---|
-| `Plain` (the default) | the bar alone, its texts stand beside it (Settings rows, tool windows) | 18 |
-| `Named` | the standard slider of a device: the name in front, the bar with the number inside | 18 |
+| `Plain` (the default) | the track alone, its texts stand beside it (Settings rows, tool windows) | 18 |
+| `Named` | the standard slider of a device: the name in front, the track, the number behind it. Where the track would be shorter than 30 points: the bar with the number inside | 18 |
 | `Under` | two ways from the middle: the number over a thin line that grows out of the middle mark | 18 |
 | `Blocks` | a choice: one well with a mark under each of `options`, the chosen one tinted (`drawChoiceCell`). Without options an amount in `steps` steps: the blocks fill up to the value, the number stands behind them | 18 |
 | `Text` | narrow places: the name inside the bar | 18 |
@@ -75,7 +79,7 @@ One family: a bar on the well that fills in the control's `color`, the number in
 
 - **A column of sliders** shares one name width, so the bars begin on one line: `nameWidth`, from `Slider::nameRoom`.
 - `steps` makes any look click from state to state (faint marks in the bar up to 24 states).
-- `bipolar` fills from the middle. `number` (Plain only) writes the number in the bar while it is dragged.
+- `bipolar` fills from the middle. `number` (Plain only) writes the number at the end the hand is not at while it is dragged.
 - **Dials to play, sliders to set**: what is turned while listening is a dial; what is set and left, and lists of the
   same kind of value, are sliders.
 

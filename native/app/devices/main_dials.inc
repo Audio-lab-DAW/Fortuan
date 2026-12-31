@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The two dials of every device that change its sound the most, and (instruments) the dial a finger moves when it slides on a pad.
 // Measured with tools/native-lab/main_dials.py (every dial from its lowest to its highest while a chord plays) and then chosen by
 // hand: no level, tuning or mix, nothing that only shows in the tail after a note, two different sides of the sound.
@@ -35,7 +38,7 @@
     inst("crk", "spd", "tone", "tone");
     inst("vxsyn", "cut", "sub", "cut");
     inst("venom", "fc", "ap", "fc");
-    inst("rmat", "size", "damp", "damp");
+    inst("rmat", "tune", "damp", "damp");
     inst("fila", "loss", "bright", "bright");
     inst("mlth", "odec", "ihard", "mtilt");
     inst("latt", "loss", "tens", "loss");
@@ -47,6 +50,8 @@
     inst("carou", "turn", "miss", "bright");
     inst("meldo", "melt", "into", "melt");
     inst("etrum", "melt", "long", "melt");
+    inst("keybd", "tone", "drive", "tone");
+    inst("cicad", "many", "tog", "cut");
     inst("starl", "cut", "land", "cut");
     inst("bfly", "cut", "place", "cut");
     inst("thrt", "size", "open", "open");
@@ -129,11 +134,14 @@
     fx("ech", "beat", "rep");
     fx("bhole", "mass", "hor");
     fx("prism", "amt", "spread");
-    fx("rmat", "size", "bright");
+    fx("rmat", "tune", "bright");
     fx("fila", "loss", "bright");
     fx("latt", "loss", "rattle");
+    fx("grfx", "mix", "");
     fx("ftrack", "m1", "m2");
     fx("sdly", "ms", "");
+    fx("outbd", "send", "ret");
+    inst("outbi", "ret", "delay", "ret");
     fx("glue", "thr", "range");
     fx("dbus", "drive", "trans");
     fx("kstone", "decay", "size");
@@ -145,8 +153,17 @@
     fx("tala", "size", "layers");
     fx("chim", "note", "size");
     fx("dune", "trails", "wind");
+    fx("matr", "size", "amount");
     fx("serp", "bite", "climb");
     fx("colib", "birds", "oct");
+    fx("move", "freq", "fil");
+    fx("heat", "heat", "squash");
+    fx("widen", "width", "cents");
+    fx("wear", "wobble", "wear");
+    fx("detail", "amt", "cla");
+    fx("chop", "rep", "pitch");
+    fx("catch", "blend", "bright");
     fx("bsig", "clock", "crush");
     fx("pcard", "skip", "tears");
+    fx("loopr", "lev", "keep");
     fx("thrt", "size", "breath");

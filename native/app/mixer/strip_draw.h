@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What the Mixer's channels are drawn with (mixer.cpp, levels.cpp): text without paragraphs, wells, flat buttons, numbers.
 #pragma once
 #include <algorithm>
@@ -6,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "core/ui/hdr.h"
 #include "arrange/loudness.h"
 #include "core/safe_text.h"
 #include "core/ui/materials.h"
@@ -35,7 +39,7 @@ inline SkColor pickC() { return pageTheme().light ? inkC() : SK_ColorWHITE; }
 inline SkColor masterGround() { return pageC(0xff24272f); }
 inline SkColor masterLine() { return pageC(0xff515765); }
 inline constexpr SkColor kKeyInk = 0xff0b0c0f, kSelLamp = 0xfff5c84c, kMasterKey = 0xffa9adb8;
-inline constexpr float kKeyH = 20, kTileH = 16, kTileStep = 18, kImpactH = 21;  // a name key; an effect tile and the step from one to the next
+inline constexpr float kKeyH = 20, kTileH = 16, kTileStep = 18, kFxMarkH = 11, kImpactH = 21;  // a name key; an effect tile and the step from one to the next
 
 // The flat look (docs/native-ui/design-language.md). Its corners are sharp: 1 on a mark, 2 on a control, 3 on a box that
 // holds others; the other themes keep the corner a part always had.
@@ -169,6 +173,20 @@ inline void tri(SkCanvas* c, float cx, float cy, float s, bool down, SkColor col
   p.close();
   c->drawPath(p, fillP(col));
 }
+// The sign for a sound that clips (Ilja's pick, 30 Dec 2026): a red triangle with a mark in it, on a dark edge so it reads on every colour
+inline constexpr SkColor kClipEdge = 0xff111214, kClipRed = 0xffff3b3b;  // colour: a warning is red in every theme
+inline void clipSign(SkCanvas* c, float cx, float cy, float h) {
+  const float w = h * 0.58f, t = cy - h / 2, b = cy + h / 2;
+  SkPath p;
+  p.moveTo(cx, t); p.lineTo(cx + w, b); p.lineTo(cx - w, b);
+  p.close();
+  SkPaint edge = strokeP(kClipEdge, 3);
+  edge.setStrokeJoin(SkPaint::kRound_Join);
+  c->drawPath(p, edge);
+  c->drawPath(p, shinePaint(kClipRed, Shine::Clip));  // over 0 dB, only while it happens
+  c->drawRect(SkRect::MakeLTRB(cx - 1, t + h * 0.36f, cx + 1, t + h * 0.68f), fillP(kClipEdge));
+  c->drawRect(SkRect::MakeLTRB(cx - 1, t + h * 0.77f, cx + 1, t + h * 0.9f), fillP(kClipEdge));
+}
 // A send's bar with its name inside (the pick VS4: a slider in a narrow place), clear of the pre switch at the right end
 inline SkRect sendBar(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top() + 1, r.right() - 16, r.bottom() - 1); }
 // The dial of the dial system, cap and pointer, drawn by a channel itself (ui::Dial is a view of its own). `from` and `to`
@@ -176,6 +194,7 @@ inline SkRect sendBar(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top
 // cut along the dial's middle, for a dial that stands on its foot.
 void capDial(SkCanvas* c, const Theme& th, SkPoint mid, float size, double v, float from, float to, float zero, SkColor col, SkColor pointer, bool half = false);
 // row i of the effect tiles (row 0 is the instrument when the track has one)
+inline constexpr int kEqRows = 3;  // how many rows a Pro EQ's curve takes under its name, once its slot was clicked
 inline SkRect wellRow(const SkRect& a, int i) { return SkRect::MakeXYWH(a.left(), a.top() + i * kTileStep, a.width(), kTileH); }
 
 // One effect tile of the Console (console.cpp): a row a step lighter than the slate, the power dot, the short name and,
@@ -183,9 +202,9 @@ inline SkRect wellRow(const SkRect& a, int i) { return SkRect::MakeXYWH(a.left()
 // effect looks the same where it is picked and where it sits (Ilja, 24 Dec 2026). lit = the pointer is on it.
 // picture false = the caller draws the small picture itself, into tilePicture(r) (a Pro EQ whose bands react).
 // col = the channel's colour, which some of the looks use (0 = a neutral one).
-void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false, bool picture = true, SkColor col = 0, bool sel = false);
+void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false, bool picture = true, SkColor col = 0, bool sel = false, const std::string& name = {});
 // the instrument's tile, the first of a channel
-void instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, SkColor col, bool sel = false);
+void instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, SkColor col, bool sel = false, const std::string& name = {});
 // what the rows stand on in two of the looks: one well around all of them, or the line they hang on (n = rows with something in them)
 void tileGround(SkCanvas* c, const SkRect& area, int rows, int n, SkColor col);
 // How the tiles look, one choice for every channel (Settings > Mixer > Effect tiles, MixerOpts::tileLook): a tile each,
@@ -193,6 +212,8 @@ void tileGround(SkCanvas* c, const SkRect& area, int rows, int n, SkColor col);
 enum TileLook { kTiles = 0, kTileWell, kTileEdge, kTilePicture, kTileLine, kTileLooks };
 inline int tileLook = kTiles;  // MixerPanel::optsChanged and core/app_settings.cpp keep it in step
 inline bool tileHasPicture(const SkRect& r) { return r.width() >= (tileLook == kTilePicture ? 40 : 62); }
+// the whole name goes before the small picture: false where a narrow tile has no room for both (type's name, or the one it was given)
+bool tileShowsPicture(const Ctx& x, const SkRect& r, const std::string& type, const std::string& name = {});
 inline SkRect tilePicture(const SkRect& r) { return SkRect::MakeXYWH(tileLook == kTilePicture ? r.left() + 5 : r.right() - 20, r.centerY() - 4, 15, 8); }
 // where a live sign stands: along the lower edge of its tile, between the round corners
 inline SkRect tileSign(const SkRect& r) { return SkRect::MakeLTRB(r.left() + (tileLook == kTileLine ? 12 : 4), r.bottom() - 2, r.right() - 4, r.bottom()); }

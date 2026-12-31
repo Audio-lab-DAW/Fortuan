@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the VST3 plug-ins of a song. A plug-in's own settings are one long text only the plug-in can read. They are no
 // part of the undo history (a plug-in has an undo of its own): the tracks name each plug-in by its key, and what is set in it
 // lies beside the tracks in the saved file, view value "plugs" = {key: {st: settings as base64}}.
@@ -12,6 +15,7 @@
 #include <map>
 #include <unordered_set>
 
+#include "devices/copy_def.h"
 #include "devices/song_link.h"
 #include "edits.h"
 #include "song/song.h"
@@ -85,6 +89,10 @@ std::string Song::plugState(const std::string& key) const { return text(fFile.vi
 
 bool Song::setPlugState(const std::string& key, const std::string& st, bool byItself) {
   if (key.empty() || st.empty()) return false;
+  for (size_t i = 0; i < tracks.size(); ++i)  // a copy plays in its place: what it still reports is not the user's
+    if (tracks[i].copied) if (const Value p = dev::songPlug(trackValue((int)i).get("inst").get("orig")); p.isObj() && text(p.get("key")) == key) return false;
+  for (size_t i = 0; i < tracks.size(); ++i)
+    for (const Fx& f : tracks[i].fx) if (dev::isFxCopy(f.type)) if (const Value p = fxPlug((int)i, f.id); p.isObj() && text(p.get("key")) == key) return false;
   const bool stays = byItself && !dirty();
   fPlugFrom.erase(key);
   std::vector<std::string> to{key};
@@ -138,7 +146,11 @@ void Song::setPlugOn(const std::string& key, bool on) {
   bool was = true;
   if (!findPlug(fStore.root(), key, t, slot, was) || was == on) return;
   if (slot >= 0) { setFxOn(t, slot, on); return; }
-  mixSet(on ? "Instrument on" : "Instrument off", t, "inst", with(fStore.root().get("tracks").at((size_t)t).get("inst"), "on", Value::boolean(on)));
+  setInstOn(t, on);
+}
+
+void Song::setInstOn(int track, bool on) {
+  mixSet(on ? "Instrument on" : "Instrument off", track, "inst", with(fStore.root().get("tracks").at((size_t)track).get("inst"), "on", Value::boolean(on)));
 }
 
 double Song::plugZoom(const std::string& key) const { return fFile.view.get("plugs").get(key).get("zm").num(); }
@@ -188,6 +200,32 @@ void Song::openPlugs(bool tidy) {
   for (uint32_t i = 0; i < P.obj()->size(); ++i)
     if (fPlugKeys.count(fm::keyText(P.obj()->keyAt(i)))) b.set(P.obj()->keyAt(i), P.obj()->valAt(i));
   fFile.view = with(fFile.view, "plugs", b.build());
+}
+
+std::vector<std::string> Song::plugKeysOf(const Value& v) {
+  std::unordered_set<const void*> seen;
+  std::set<std::string> keys;
+  keysIn(v, seen, keys);
+  return {keys.begin(), keys.end()};
+}
+
+// what somebody else set in the plug-ins of their tracks
+void Song::takePlugStates(const std::map<std::string, std::string>& byKey) {
+  Value P = fFile.view.get("plugs");
+  if (!P.isObj()) P = fm::emptyObj();
+  bool any = false, loaded = false;
+  for (auto& [key, st] : byKey) {
+    const Value one = P.get(key);
+    if (key.empty() || text(one.get("st")) == st) continue;
+    loaded |= one.isObj();
+    P = with(P, key.c_str(), with(one.isObj() ? one : fm::emptyObj(), "st", Value::str(st)));
+    fPlugFrom.erase(key);
+    any = true;
+  }
+  if (!any) return;
+  setViewValue("plugs", P);
+  if (loaded) openPlugs(false);  // the engine takes settings once per opened song: this is another one to it
+  else for (auto& [key, st] : byKey) fPlugKeys.insert(key);
 }
 
 // before an edit goes into the store: every plug-in has a key of its own, and one that brings its settings is a new plug-in

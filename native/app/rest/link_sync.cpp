@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Ableton Link, the app's half. The engine holds the song to the network's beat (native/engine/mix/np_link.h); this file
 // carries what is an edit or a button: a tempo that somebody else changed goes into the song, and their Play and Stop press ours.
 // Off until Settings > Record and MIDI > Ableton Link is Enabled. Prefs: link.on ("on" / "off"), link.startStop, link.offsetMs.

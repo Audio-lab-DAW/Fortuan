@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3): what the platform layer gives the app core, and what it calls on it.
 // One thin layer per platform (mac/ Cocoa + CAMetalLayer + display link, win/ Win32 + DXGI + Direct3D 12, headless/ CPU
 // raster for tests). The core never sees a platform type; the platform never draws. Each window owns ONE GPU surface and
@@ -9,11 +12,14 @@
 #include <string>
 #include <vector>
 
+#include "core/screen_find.h"
+#include "core/ui/hdr.h"
 #include "include/core/SkRefCnt.h"
 
 class SkFontMgr;
 
 namespace fn {
+namespace labs { struct LabWindow; }
 
 enum Mod : uint32_t { kShift = 1, kCtrl = 2, kAlt = 4, kCmd = 8 };  // kCmd = Command on Mac, Windows key on Windows
 
@@ -196,13 +202,20 @@ class Host {
   // the mice and the keyboard, for Settings > Shortcuts > Mouse tools. Read when asked; empty where nothing is known (tests, browser)
   virtual std::vector<MouseDevice> mice() { return {}; }
   virtual KeyboardInfo keyboard() { return {}; }
+  // every keyboard-like thing and every game controller, for the list of what is connected (ctl/connected.h). Names and ids only
+  virtual std::vector<MouseDevice> keyboards() { return {}; }
+  virtual std::vector<MouseDevice> gamepads() { return {}; }
   virtual void requestFrame() = 0;  // something changed: draw at the next display refresh
+  virtual void freeFrames(bool on) {}  // Frame limit "No limit": do not wait for the display (the Mac always does)
   // The one call that may come from any thread: runs AppCore::engineReady() on the UI thread soon, without drawing.
   virtual void wakeFromThread() {}
+  virtual bool openLab(const labs::LabWindow& w) { return false; }  // a window with a Lab's page (labs/labs.h); false = none here
   virtual void setClipboardText(const std::string& utf8) = 0;
   virtual std::string clipboardText() = 0;
   // opens an https page in the user's web browser; false = it could not (tests, headless, the browser build)
   virtual bool openUrl(const std::string& url) { return false; }
+  // opens a file of our own with the program the system has for it; false = it has none
+  virtual bool openFile(const std::string& path) { return false; }
   // Opens the platform's file dialog; the callback gets the chosen paths (empty when cancelled).
   virtual void openFileDialog(std::function<void(std::vector<std::string>)> done) = 0;
   // The platform's window to choose one folder: files cannot be picked in it. The callback gets the folder ("" = cancelled).
@@ -212,6 +225,17 @@ class Host {
   // chosen path ("" = cancelled). Without one (tests, headless): the suggested name in the settings folder.
   virtual void saveFileDialog(const std::string& suggested, std::function<void(std::string)> done) {
     done(suggested.find_first_of("/\\") != std::string::npos ? suggested : settingsDir() + "/" + suggested);
+  }
+  // The same with a choice of what to save as ("Fortuan Song", "421"); the first kind is the one `suggested` has. The callback
+  // gets which one it is too. A platform without the choice asks as above, and the ending of the name decides.
+  struct SaveKind { std::string name, ext; };
+  virtual void saveFileDialog(const std::string& suggested, const std::vector<SaveKind>& kinds, std::function<void(std::string path, int kind)> done) {
+    saveFileDialog(suggested, [kinds, done = std::move(done)](std::string p) {
+      int k = 0;
+      for (size_t i = 0; i < kinds.size(); ++i)
+        if (const std::string e = "." + kinds[i].ext; p.size() > e.size() && p.compare(p.size() - e.size(), e.size(), e) == 0) k = (int)i;
+      done(std::move(p), k);
+    });
   }
   virtual void setCursor(Cursor c) {}  // called only when the shape changes
   virtual void pointersChanged() {}    // cursorPicture draws other pictures now: forget the ones that were made
@@ -260,6 +284,16 @@ class Host {
   virtual void volumeKeys(bool on) {}
   virtual bool volumeKeysAllowed() { return true; }  // false: the computer wants to be asked first (the Mac: Accessibility)
   virtual void askVolumeKeys() {}
+  // What the screen under the window can show above white (core/ui/hdr.h). A change: AppCore::hdrLook()
+  virtual ui::ScreenLight screenLight() { return {}; }
+  virtual double pixelsPerMm() { return 0; }          // the display's pixels in a real millimetre, as it says itself (0 = not known)
+  // The Visuals (visuals/wall.h): a full-screen window on another screen than the app's. false = there is no other screen,
+  // or this platform cannot yet. It draws AppCore::visuals() while that says needsFrame(); wallWake() starts its clock again.
+  virtual bool wallWindow(bool on) { return false; }
+  virtual bool wallCan() { return false; }  // false: no such window on this platform yet
+  virtual void wallWake() {}
+  virtual std::string displayName() { return {}; }   // which display the window is on; the same name after a restart
+  virtual ScreenInfo screenInfo() { return {}; }     // what that display is (core/screen_find.h). Another one: AppCore::screenMaybeChanged()
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}

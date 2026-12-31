@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the playhead's look (Ilja's pick of 23 Dec 2026, 22:11Z). One set of drawing parts for the arrangement's
 // ruler and tracks and for the live picture in Settings > Arrange > Playhead, so that the picture shows what the app does.
 // Everything here is a few thin shapes drawn in an overlay (View::paintOverlay): nothing under the playhead is painted again
@@ -24,7 +27,7 @@ struct Look {
   bool recLook = true;     // red while recording, a red strip in the ruler over what is recorded
   bool loopLook = true;    // the marker in the loop's colour inside the loop, a ghost at the loop's start before the jump back
   bool startMark = true;   // a small mark where Play starts from
-  bool countIn = true;     // the count-in's beats over the marker
+  bool countIn = true;     // the count-in's blocks along the foot of the tracks
   bool offscreen = true;   // a pointer at the ruler's edge when the playhead is out of sight
   bool readout = true;     // bar and time over the marker while it is dragged
   bool skim = true;        // a faint line under the pointer in the ruler: where a click would put the playhead
@@ -58,8 +61,9 @@ float lineAlpha(const Look& l, const Now& n);                      // quieter wh
 float lineTop(const Look& l, const Rows& r);                       // where the line begins in the ruler
 bool hasHead(const Look& l);
 
-// the line, sharp on whole device pixels; dashed while the count-in runs
-void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, float top, float bottom, bool dashed = false);
+// the line, sharp on whole device pixels; dashed while the count-in runs. playing = Now::play: a moving line shines on HDR
+// screens (core/ui/hdr.h), a standing one never does (it would burn into an OLED)
+void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, float top, float bottom, bool dashed = false, float playing = 0);
 // one piece of it over a clip, in a light tint of the clip's colour
 void clipPiece(SkCanvas* c, const View* v, const Look& l, SkColor clip, float alpha, float px, float top, float bottom);
 // where the line in `col` would sink into what is under it, it turns softly into a dark shade of a light ground or a light
@@ -81,8 +85,8 @@ void recStrip(SkCanvas* c, const Rows& r, float x0, float x1);
 void ghostLine(SkCanvas* c, const View* v, float px, float top, float bottom, float amount);
 // bar and time while dragging; onBar = it stands on a bar line
 void readout(SkCanvas* c, const Ctx& x, SkColor col, const Rows& r, float px, float viewW, const std::string& text, bool onBar);
-// the count-in: `beats` dots, the first `at + 1` lit
-void countIn(SkCanvas* c, const Ctx& x, SkColor col, const Rows& r, float px, float viewW, int beats, int at);
+// the count-in (Ilja's pick, 30 Dec 2026): one numbered block a beat along the foot of `area`; `at` = the beat that sounds, -1 = none yet
+void countBlocks(SkCanvas* c, const Ctx& x, const SkRect& area, int beats, int at);
 // the pointer at the ruler's edge: its place (for the click) and its drawing
 SkRect offRect(const Ctx& x, const Rows& r, bool left, float viewW, const std::string& text);
 void offPointer(SkCanvas* c, const Ctx& x, SkColor col, const SkRect& at, bool left, const std::string& text, bool hot);

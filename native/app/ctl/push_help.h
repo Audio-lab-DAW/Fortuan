@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: one table that says what every control of the Push 1 does: a tap, a hold, with Shift. The Push's own display reads
 // it (hold User and press anything), the Push window and the tutorial too, so they can never tell different things.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3): the Mac platform layer. Cocoa window, ONE CAMetalLayer per window that Skia (Ganesh,
 // Metal) draws into, a display link per window (CADisplayLink on macOS 14+, follows ProMotion up to 120 Hz; CVDisplayLink
 // before that), paused whenever the app core has nothing to draw. Input: mouse, trackpad scroll with phases and momentum,
@@ -11,6 +14,7 @@
 #import <ColorSync/ColorSync.h>
 #import <CoreAudio/CoreAudio.h>
 #import <CoreVideo/CoreVideo.h>
+#import <IOKit/IOKitLib.h>
 #import <IOKit/ps/IOPSKeys.h>
 #import <IOKit/ps/IOPowerSources.h>
 #import <MediaAccessibility/MediaAccessibility.h>
@@ -21,6 +25,8 @@
 #include <signal.h>
 #include <spawn.h>
 #include <crt_externs.h>
+#include <dlfcn.h>
+#include <sys/sysctl.h>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -28,14 +34,19 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "fn_version.h"
 #include "crash/crash.h"
 #include "fn_preview.h"
+#include "platform/quick_keys.h"
 #include "core/app_core.h"
+#include "visuals/wall.h"
 #include "core/safe_text.h"
 #include "places/scan.h"
 #include "core/sound_page.h"
@@ -52,7 +63,10 @@
 #include "include/gpu/ganesh/mtl/GrMtlBackendSurface.h"
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlTypes.h"
+#include "platform/mac/labs_mac.h"
 #include "platform/fontmgr.h"
+#include "ai/connect.h"
+#include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "bench/b1.h"
 #include "platform/gpu_selftest.h"
@@ -303,6 +317,32 @@ Gpu gGpu;
 
 }  // namespace
 
+// the choice under a save dialog of what to save as: the file's ending follows it
+@interface FNSaveKind : NSObject
+@property(nonatomic, weak) NSSavePanel* panel;
+@property(nonatomic, strong) NSPopUpButton* menu;
+@property(nonatomic, copy) NSArray<NSString*>* ends;
+- (void)picked:(id)sender;
+@end
+@implementation FNSaveKind
+- (void)picked:(id)sender {
+  NSString* end = self.ends[(NSUInteger)std::max<NSInteger>(0, self.menu.indexOfSelectedItem)];
+  self.panel.nameFieldStringValue = [self.panel.nameFieldStringValue.stringByDeletingPathExtension stringByAppendingPathExtension:end];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  self.panel.allowedFileTypes = @[ end ];  // (allowedContentTypes knows no .421)
+#pragma clang diagnostic pop
+}
+@end
+
+class MacWindow;
+// The Visuals' picture: a layer and a frame clock of its own, which runs only while something moves.
+@interface FNWallView : NSView
+@property(nonatomic) MacWindow* host;
+- (void)wake;
+- (void)stop;
+@end
+
 // ---------------------------------------------------------------------------------------------------------------
 // One window: its host services, its core, its surface and its frame clock.
 class MacWindow : public fn::Host {
@@ -310,6 +350,15 @@ class MacWindow : public fn::Host {
   NSWindow* window = nil;
   FNView* view = nil;
   CAMetalLayer* layer = nil;
+  // the Visuals' window on another screen (visuals/wall.h)
+  NSWindow* wall = nil;
+  FNWallView* wallView = nil;
+  bool wallWindow(bool on) override;
+  bool wallCan() override { return true; }
+  void wallWake() override;
+  NSScreen* wallScreen();
+  void wallPlace();  // after screens or the app's window moved: onto the other screen, or closed when there is none
+  bool layerHdr = false;  // the layer holds 16-bit float and asks the screen for light above white
   std::unique_ptr<fn::AppCore> core;
   sk_sp<SkFontMgr> fm = fn::makeSystemFontMgr();
   double lastFrame = -1;
@@ -374,6 +423,7 @@ class MacWindow : public fn::Host {
     return true;
   }
   void wakeFromThread() override;
+  bool openLab(const fn::labs::LabWindow& w) override { return selftestDir.empty() && fn::mac::openLab(w); }
   void setClipboardText(const std::string& s) override {
     NSPasteboard* pb = NSPasteboard.generalPasteboard;
     [pb clearContents];
@@ -384,6 +434,7 @@ class MacWindow : public fn::Host {
     NSURL* u = [NSURL URLWithString:nsText(url)];
     return u && [NSWorkspace.sharedWorkspace openURL:u];
   }
+  bool openFile(const std::string& path) override { return [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:nsText(path)]]; }
   std::string clipboardText() override {
     NSString* s = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
     return s ? std::string(s.UTF8String) : std::string();
@@ -428,6 +479,34 @@ class MacWindow : public fn::Host {
     [p beginSheetModalForWindow:window
               completionHandler:^(NSModalResponse r) {
                 (*cb)(r == NSModalResponseOK && p.URL ? std::string(p.URL.path.UTF8String) : std::string());
+              }];
+  }
+  void saveFileDialog(const std::string& suggested, const std::vector<SaveKind>& kinds, std::function<void(std::string, int)> done) override {
+    if (kinds.empty()) return saveFileDialog(suggested, [done = std::move(done)](std::string p) { done(std::move(p), 0); });
+    NSSavePanel* p = [NSSavePanel savePanel];
+    NSString* s = nsText(suggested);
+    if ([s containsString:@"/"]) p.directoryURL = [NSURL fileURLWithPath:s.stringByDeletingLastPathComponent isDirectory:YES];
+    p.nameFieldStringValue = s.lastPathComponent;
+    p.canCreateDirectories = YES;
+    FNSaveKind* pick = [[FNSaveKind alloc] init];
+    NSMutableArray<NSString*>* ends = [NSMutableArray array];
+    pick.menu = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(20, 10, 260, 26) pullsDown:NO];
+    for (auto& k : kinds) {
+      [pick.menu addItemWithTitle:nsText(k.name)];
+      [ends addObject:nsText(k.ext)];
+    }
+    pick.panel = p;
+    pick.ends = ends;
+    pick.menu.target = pick;
+    pick.menu.action = @selector(picked:);
+    NSView* row = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 300, 46)];
+    [row addSubview:pick.menu];
+    p.accessoryView = row;
+    [pick picked:nil];
+    auto cb = std::make_shared<std::function<void(std::string, int)>>(std::move(done));
+    [p beginSheetModalForWindow:window
+              completionHandler:^(NSModalResponse r) {  // (keeps `pick`: a control does not keep its target)
+                (*cb)(r == NSModalResponseOK && p.URL ? std::string(p.URL.path.UTF8String) : std::string(), (int)pick.menu.indexOfSelectedItem);
               }];
   }
   std::function<void()> rebuildMenu;
@@ -573,6 +652,8 @@ class MacWindow : public fn::Host {
 #endif
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
+  std::vector<fn::MouseDevice> keyboards() override { return fn::platform::connectedKeyboards(); }
+  std::vector<fn::MouseDevice> gamepads() override { return fn::platform::connectedGamepads(); }
   int systemDark() override {
     NSAppearanceName n = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
     return [n isEqualToString:NSAppearanceNameDarkAqua] ? 1 : 0;
@@ -631,6 +712,104 @@ class MacWindow : public fn::Host {
   bool volumeKeysAllowed() override { return AXIsProcessTrusted(); }
   void askVolumeKeys() override {
     if (selftestDir.empty()) AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge NSString*)kAXTrustedCheckOptionPrompt : @YES});
+  }
+  // EDR: 1.0 stays the white it is, values above it are brighter. "Potential" is what the screen gives once asked
+  fn::ui::ScreenLight screenLight() override {
+    NSScreen* s = window.screen ?: NSScreen.mainScreen;
+    fn::ui::ScreenLight l;
+    if (@available(macOS 10.15, *)) l.headroom = (float)s.maximumPotentialExtendedDynamicRangeColorComponentValue;
+    return l;
+  }
+  void layerFor(bool hdr) {
+    if (hdr == layerHdr) return;
+    layerHdr = hdr;
+    layer.pixelFormat = hdr ? MTLPixelFormatRGBA16Float : MTLPixelFormatBGRA8Unorm;
+    if (@available(macOS 10.11, *)) layer.wantsExtendedDynamicRangeContent = hdr;
+    CGColorSpaceRef cs = CGColorSpaceCreateWithName(hdr ? kCGColorSpaceExtendedSRGB : kCGColorSpaceSRGB);
+    layer.colorspace = cs;
+    CGColorSpaceRelease(cs);
+  }
+  double pixelsPerMm() override {
+    NSScreen* s = window.screen ?: NSScreen.mainScreen;
+    const CGSize mm = CGDisplayScreenSize([s.deviceDescription[@"NSScreenNumber"] unsignedIntValue]);
+    return mm.width > 10 ? s.frame.size.width * s.backingScaleFactor / mm.width : 0;
+  }
+  std::string displayName() override {
+    NSScreen* s = window.screen ?: NSScreen.mainScreen;
+    CFUUIDRef u = CGDisplayCreateUUIDFromDisplayID([s.deviceDescription[@"NSScreenNumber"] unsignedIntValue]);
+    if (!u) return {};
+    NSString* t = CFBridgingRelease(CFUUIDCreateString(nullptr, u));
+    CFRelease(u);
+    return t.UTF8String;
+  }
+  // what the screen under the window is (core/screen_find.h). Public numbers do for every screen on the list; the EDID, where the
+  // system hands it out, tells the colours of the others
+  fn::ScreenInfo screenInfo() override {
+    fn::ScreenInfo r;
+    NSScreen* s = window.screen ?: NSScreen.mainScreen;
+    if (!s) return r;
+    const CGDirectDisplayID d = [s.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
+    r.id = displayName();
+    r.pxPerMm = pixelsPerMm();
+    r.scale = (float)s.backingScaleFactor;
+    r.laptop = CGDisplayIsBuiltin(d);
+    if (@available(macOS 10.15, *)) r.name = s.localizedName.UTF8String ?: "";
+    const uint32_t maker = CGDisplayVendorNumber(d), model = CGDisplayModelNumber(d);
+    if (!r.laptop) r.code = fn::codeOf(maker, model);
+    if (r.laptop) {  // every Mac with a screen of its own up to the M5 has an LCD; Apple's OLED came later
+      char hw[64] = {};
+      size_t n = sizeof hw - 1;
+      if (sysctlbyname("hw.model", hw, &n, nullptr, 0) == 0) {
+        const char* num = std::strpbrk(hw, "0123456789");
+        r.lcd = std::strncmp(hw, "Mac", 3) != 0 || std::strncmp(hw, "MacBook", 7) == 0 || std::strncmp(hw, "Macmini", 7) == 0 || (num && std::atoi(num) <= 17);
+      }
+    } else r.edid = edidOf(maker, model);
+    // the screen's own pixels against those the picture is made in
+    size_t own = 0;
+    NSDictionary* all = @{(__bridge NSString*)kCGDisplayShowDuplicateLowResolutionModes : @YES};
+    if (CFArrayRef list = CGDisplayCopyAllDisplayModes(d, (__bridge CFDictionaryRef)all)) {
+      for (CFIndex i = 0; i < CFArrayGetCount(list); ++i) {
+        CGDisplayModeRef m = (CGDisplayModeRef)CFArrayGetValueAtIndex(list, i);
+        if (CGDisplayModeGetIOFlags(m) & 0x02000000 /* kDisplayModeNativeFlag */) own = std::max(own, CGDisplayModeGetPixelWidth(m));
+      }
+      CFRelease(list);
+    }
+    if (const fn::Readout e = fn::readEdid(r.edid); !own && e.ok) own = (size_t)e.px;
+    if (CGDisplayModeRef m = CGDisplayCopyDisplayMode(d)) {
+      if (own) r.resampled = CGDisplayModeGetPixelWidth(m) != own;
+      CGDisplayModeRelease(m);
+    }
+    return r;
+  }
+  // the EDID of an outside screen: Intel Macs keep it in the registry, the others give it on request
+  static std::vector<uint8_t> edidOf(uint32_t maker, uint32_t model) {
+    std::vector<uint8_t> out;
+    auto fits = [&](CFDataRef x) {
+      if (!x || CFGetTypeID(x) != CFDataGetTypeID() || CFDataGetLength(x) < 128 || !out.empty()) return;
+      const uint8_t* b = CFDataGetBytePtr(x);
+      if (uint32_t(b[8] << 8 | b[9]) == maker && uint32_t(b[11] << 8 | b[10]) == model) out.assign(b, b + CFDataGetLength(x));
+    };
+    using Make = CFTypeRef (*)(CFAllocatorRef, io_service_t);
+    using Copy = IOReturn (*)(CFTypeRef, CFDataRef*);
+    static const Make make = (Make)dlsym(RTLD_DEFAULT, "IOAVServiceCreateWithService");
+    static const Copy copy = (Copy)dlsym(RTLD_DEFAULT, "IOAVServiceCopyEDID");
+    for (const char* kind : {"IODisplayConnect", "DCPAVServiceProxy"}) {
+      io_iterator_t it = 0;
+      if (IOServiceGetMatchingServices(MACH_PORT_NULL, IOServiceMatching(kind), &it) != KERN_SUCCESS) continue;
+      for (io_service_t s; (s = IOIteratorNext(it)); IOObjectRelease(s)) {
+        if (kind[0] == 'I') {
+          if (CFTypeRef x = IORegistryEntryCreateCFProperty(s, CFSTR("IODisplayEDID"), nullptr, 0)) { fits((CFDataRef)x); CFRelease(x); }
+        } else if (make && copy) {
+          if (CFTypeRef av = make(nullptr, s)) {
+            CFDataRef x = nullptr;
+            if (copy(av, &x) == kIOReturnSuccess && x) { fits(x); CFRelease(x); }
+            CFRelease(av);
+          }
+        }
+      }
+      IOObjectRelease(it);
+    }
+    return out;
   }
   double displayHz() override {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;
@@ -1009,6 +1188,7 @@ void MacWindow::render(double now) {
       selftestStep(now);
       return;
     }
+    layerFor(fn::ui::hdr.on);
     const auto w0 = std::chrono::steady_clock::now();
     id<CAMetalDrawable> d = [layer nextDrawable];
     waitMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - w0).count();
@@ -1019,7 +1199,7 @@ void MacWindow::render(double now) {
     GrBackendRenderTarget rt = GrBackendRenderTargets::MakeMtl(w, h, ti);
     SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
     auto surf = SkSurfaces::WrapBackendRenderTarget(gGpu.ctx.get(), rt, kTopLeft_GrSurfaceOrigin,
-                                                    kBGRA_8888_SkColorType, SkColorSpace::MakeSRGB(), &props);
+                                                    layerHdr ? kRGBA_F16_SkColorType : kBGRA_8888_SkColorType, SkColorSpace::MakeSRGB(), &props);
     if (!surf) return;
     core->draw(surf->getCanvas(), w, h, (float)renderScale, now);
     GrFlushInfo fi;
@@ -1056,6 +1236,123 @@ void MacWindow::render(double now) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+@implementation FNWallView {
+  id _link;          // CADisplayLink, macOS 14+
+  NSTimer* _timer;   // before that: 60 pictures a second while something moves
+}
+- (CALayer*)makeBackingLayer {
+  CAMetalLayer* l = [CAMetalLayer layer];
+  l.device = gGpu.device;
+  l.pixelFormat = MTLPixelFormatBGRA8Unorm;
+  l.framebufferOnly = YES;
+  l.opaque = YES;
+  l.maximumDrawableCount = 3;
+  CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  l.colorspace = cs;
+  CGColorSpaceRelease(cs);
+  return l;
+}
+- (void)wake {
+  if (@available(macOS 14.0, *)) {
+    if (!_link) {
+      CADisplayLink* l = [self displayLinkWithTarget:self selector:@selector(tick)];
+      [l addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+      _link = l;
+    }
+    ((CADisplayLink*)_link).paused = NO;
+  } else if (!_timer) {
+    _timer = [NSTimer timerWithTimeInterval:1.0 / 60 target:self selector:@selector(tick) userInfo:nil repeats:YES];
+    [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
+  }
+}
+- (void)stop {
+  if (@available(macOS 14.0, *)) [(CADisplayLink*)_link invalidate];
+  _link = nil;
+  [_timer invalidate];
+  _timer = nil;
+}
+- (void)tick {
+  fn::visuals::Wall* v = _host && _host->core ? _host->core->visuals() : nullptr;
+  const double now = nowSec();
+  if (!v || !gGpu.ctx || !v->needsFrame(now)) {  // at rest: the last picture stays, no clock
+    if (@available(macOS 14.0, *)) ((CADisplayLink*)_link).paused = YES;
+    [_timer invalidate];
+    _timer = nil;
+    return;
+  }
+  @autoreleasepool {
+    CAMetalLayer* layer = (CAMetalLayer*)self.layer;
+    // at most 1920 wide: soft light and pictures gain nothing from more, and the GPU has Fortuan to draw too
+    const CGSize pt = self.bounds.size;
+    const double scale = std::min<double>(self.window.backingScaleFactor, 1920.0 / std::max<double>(1, pt.width));
+    const int w = std::max(1, (int)(pt.width * scale)), h = std::max(1, (int)(pt.height * scale));
+    if ((int)layer.drawableSize.width != w || (int)layer.drawableSize.height != h) layer.drawableSize = CGSizeMake(w, h);
+    id<CAMetalDrawable> d = [layer nextDrawable];
+    if (!d) return;
+    GrMtlTextureInfo ti;
+    ti.fTexture.retain((__bridge GrMTLHandle)d.texture);
+    GrBackendRenderTarget rt = GrBackendRenderTargets::MakeMtl(w, h, ti);
+    SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
+    auto surf = SkSurfaces::WrapBackendRenderTarget(gGpu.ctx.get(), rt, kTopLeft_GrSurfaceOrigin,
+                                                    kBGRA_8888_SkColorType, SkColorSpace::MakeSRGB(), &props);
+    if (!surf) return;
+    v->draw(surf->getCanvas(), (float)w, (float)h, now);
+    gGpu.ctx->flush(surf.get(), SkSurfaces::BackendSurfaceAccess::kPresent, GrFlushInfo());
+    gGpu.ctx->submit();
+    id<MTLCommandBuffer> cb = [gGpu.queue commandBuffer];
+    [cb presentDrawable:d];
+    [cb commit];
+  }
+}
+@end
+
+NSScreen* MacWindow::wallScreen() {
+  NSScreen* mine = window.screen ?: NSScreen.mainScreen;
+  for (NSScreen* s in NSScreen.screens)
+    if (![s.deviceDescription[@"NSScreenNumber"] isEqual:mine.deviceDescription[@"NSScreenNumber"]]) return s;
+  return nil;  // one screen, or the second one only mirrors it
+}
+
+bool MacWindow::wallWindow(bool on) {
+  if (!on) {
+    [wallView stop];
+    wallView.host = nullptr;
+    [wall orderOut:nil];
+    wall = nil;
+    wallView = nil;
+    return false;
+  }
+  NSScreen* to = wallScreen();
+  if (!to) return false;
+  wall = [[NSWindow alloc] initWithContentRect:to.frame styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+  wall.releasedWhenClosed = NO;
+  wall.backgroundColor = NSColor.blackColor;
+  wall.level = NSMainMenuWindowLevel + 1;  // over that screen's menu bar
+  wall.ignoresMouseEvents = YES;           // the keys and the pointer stay with Fortuan
+  wall.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary |
+                            NSWindowCollectionBehaviorFullScreenAuxiliary;
+  wallView = [[FNWallView alloc] initWithFrame:NSMakeRect(0, 0, to.frame.size.width, to.frame.size.height)];
+  wallView.host = this;
+  wallView.wantsLayer = YES;
+  wall.contentView = wallView;
+  [wall setFrame:to.frame display:NO];
+  [wall orderFrontRegardless];
+  return true;
+}
+
+void MacWindow::wallWake() { [wallView wake]; }
+
+void MacWindow::wallPlace() {
+  if (!wall) return;
+  if (NSScreen* to = wallScreen()) {
+    [wall setFrame:to.frame display:NO];
+    [wallView wake];
+    return;
+  }
+  wallWindow(false);
+  if (core && core->visuals()) core->visuals()->closed();
+}
+
 @interface FNAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @property(nonatomic) MacWindow* main;
 @end
@@ -1132,8 +1429,14 @@ static SEL editInSheet(fn::Command c) {
   if (!_main) return;
   _main->updateDrawableSize();
   [_main->view clockOfScreen];
+  if (_main->core) _main->core->screenMaybeChanged();
 }
-- (void)applicationDidChangeScreenParameters:(NSNotification*)n { if (_main) [_main->view clockOfScreen]; }  // another rate chosen in System Settings
+- (void)applicationDidChangeScreenParameters:(NSNotification*)n {  // another rate or resolution chosen in System Settings
+  if (!_main) return;
+  [_main->view clockOfScreen];
+  if (_main->core) _main->core->screenMaybeChanged();
+  _main->wallPlace();
+}
 // task NUI13: plug-in panels follow the window and hide while the app is in the background
 - (void)windowDidMove:(NSNotification*)n { if (_main && _main->core) { _main->core->windowMoved(); _main->placeMoved(); } }
 - (void)windowDidResize:(NSNotification*)n {
@@ -1164,7 +1467,14 @@ static SEL editInSheet(fn::Command c) {
   if (!_main || !_main->core) return;
   _main->keys.front(false);
   _main->core->keysLost();
-  _main->core->appShown(false);
+  const pid_t to = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+  if (to != getpid() && !_main->core->pluginProcess((unsigned long)to)) _main->core->appShown(false);  // (else frontMoved: says what came to the front)
+}
+// The window of a plug-in belongs to a process of its own (engine/plug/apart.h). While that one is in front the app is still shown
+- (void)frontMoved:(NSNotification*)n {
+  if (!_main || !_main->core || NSApp.active) return;
+  const pid_t to = [(NSRunningApplication*)n.userInfo[NSWorkspaceApplicationKey] processIdentifier];
+  if (to != getpid() && !_main->core->pluginProcess((unsigned long)to)) _main->core->appShown(false);
 }
 - (void)applicationDidBecomeActive:(NSNotification*)n {
   if (!_main || !_main->core) return;
@@ -1306,6 +1616,8 @@ int main(int argc, const char* argv[]) {
   {  // task IAU: the new version is this same program: it says its version, and swaps the files once the old app is closed
     int code = 0;
     if (fn::frame::updateChild(argc, argv, code)) return code;
+    if (fn::ai::splitChild(argc, argv, code)) return code;  // a stem split works beside the app, never in it
+    if (fn::ai::mcpChild(argc, argv, code)) return code;  // Claude's line to the app (ai/connect.h)
   }
   #ifdef FN_ENGINE
   {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
@@ -1326,6 +1638,8 @@ int main(int argc, const char* argv[]) {
       if (a == "--selftest-window") selftestWindow = argv[i + 1];
       if (a == "--bench") bench = argv[i + 1];
     }
+    // --lab-check <settings folder> <id> <out folder> [script]: a Lab's window by itself, 12 s, then a picture and what was heard
+    if (argc >= 5 && std::string(argv[1]) == "--lab-check") return fn::mac::labCheck(argv[2], argv[3], argv[4], argc > 5 ? argv[5] : "");
     const bool haveGpu = gGpu.make();
     if (!selftest.empty()) {  // CI: offscreen Metal, no window
       MacWindow host;
@@ -1393,6 +1707,7 @@ int main(int argc, const char* argv[]) {
     if (selftestWindow.empty() && bench.empty()) fn::crash::begin(mw.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
     gGpu.openShaders(mw.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
+    fn::platform::readQuickKeys();
     mw.core->frame().relaunch = fn::frame::relaunchApp;
     mw.settingsDir();  // make the folder
     if (!bench.empty()) mw.core->bench().start(bench, benchTrace, benchQuit);
@@ -1403,6 +1718,7 @@ int main(int argc, const char* argv[]) {
     void (^looks)(NSNotification*) = ^(NSNotification*) { if (mw.core) mw.core->systemLookChanged(); };
     [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification
                                                                 object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserver:del selector:@selector(frontMoved:) name:NSWorkspaceDidActivateApplicationNotification object:nil];
     if (@available(macOS 13.3, *))
       [NSNotificationCenter.defaultCenter addObserverForName:(__bridge NSString*)kMADimFlashingLightsChangedNotification
                                                       object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];
@@ -1417,6 +1733,7 @@ int main(int argc, const char* argv[]) {
     [mw.window makeFirstResponder:mw.view];
     if (behind) [mw.window orderFront:nil];
     else [mw.window makeKeyAndOrderFront:nil];
+    if (mw.core) mw.core->hdrLook();  // it stands on its screen now
     mw.halfRes = mw.core->frame().prefs.flag("performance.halfRes");
     mw.updateDrawableSize();
     if (!behind) [NSApp activateIgnoringOtherApps:YES];

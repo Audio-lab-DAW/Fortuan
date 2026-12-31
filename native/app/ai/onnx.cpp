@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): ONNX Runtime loaded at run time through its C API (onnx.h).
 #include "ai/onnx.h"
 
@@ -177,11 +180,12 @@ struct Runtime final : OnnxRuntime {
   OrtEnv* env = nullptr;
   std::string ver;
   std::string version() const override { return ver; }
-  std::unique_ptr<OnnxSession> open(const std::string& modelPath, int threads, std::string& err) override {
+  std::unique_ptr<OnnxSession> open(const std::string& modelPath, int threads, std::string& err, bool lean) override {
     OrtSessionOptions* so = nullptr;
     if (!SessImpl::ok(gApi->CreateSessionOptions(&so), err)) return nullptr;
     if (threads > 0) gApi->SetIntraOpNumThreads(so, threads);
     gApi->SetSessionGraphOptimizationLevel(so, ORT_ENABLE_ALL);
+    if (lean) { gApi->DisableCpuMemArena(so); gApi->DisableMemPattern(so); }
     ::OrtSession* s = nullptr;
 #if defined(_WIN32)
     int n = MultiByteToWideChar(CP_UTF8, 0, modelPath.c_str(), -1, nullptr, 0);

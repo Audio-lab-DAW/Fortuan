@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a lined-up voice after it was lined up (tighter, looser, one spot by hand, checked), and doubles worked out from one
 // take. What it hears and sings: timing/lineup.h, timing/double.h. docs/native-ui/tempo-lineup.md.
 //
@@ -221,6 +224,7 @@ bool Song::redoDouble(const std::string& id, const NewDouble& d) {
       const auto keep = [&](const WarpPt& m) { return std::none_of(old.spots.begin(), old.spots.end(), [&](const WordSpot& p) { return std::fabs(p.s - m.s) < .002; }); };
       std::vector<WarpPt> r;
       for (size_t i = 0; i < w.size(); ++i) if (i == 0 || i + 1 == w.size() || keep(w[i])) r.push_back(w[i]);
+      carryKinds(w, r);
       c = with(c, "warp", with(c.get("warp"), "pts", warpPtsValue(r)));
     }
     LinedUp k;

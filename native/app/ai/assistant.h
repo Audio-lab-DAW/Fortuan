@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): the axolotl assistant without the page. One shared skills registry (the page's AIS):
 // every skill brings chips, a local answer (works with no AI at all) and tools the AI may call; the app's command
 // registry is a skill too, so the assistant can run anything a menu can. Providers as in desktop/as-assistant.js: the
@@ -85,8 +88,18 @@ class Assistant {
   bool setKey(const std::string& key);       // checks the shape first
   std::string keyWhere() const { return fKeys ? fKeys->where() : "nowhere"; }
 
+  // A tool asked for from outside (Connect Claude): run as one of the assistant's own, shown in the chat, one undo step.
+  // done may come later (listening to the song). false = busy with an answer of its own, or no such tool.
+  bool external(const std::string& tool, const Json& input, std::function<void(std::string)> done);
   // Sends a message. Without a key (or with a skill that answers locally) the answer comes at once.
   void send(const std::string& text);
+  // The AI "Claude (your plan)" is not called from here: the app hands the question to the user's own Claude Code
+  // (ai/plan_chat.h), whose tools come back through external(). text + what it says, then the end ("" = fine).
+  std::function<void(const std::string& text, const std::string& system)> planAsk;
+  std::function<void()> planStop;    // the user pressed Stop
+  std::function<void()> planForget;  // the conversation was cleared
+  void planSays(const std::string& text);
+  void planEnded(const std::string& err);
   bool busy() const { return fBusy; }
   void stop();                               // also ends an answer that is still listening
   void clear();
@@ -97,6 +110,9 @@ class Assistant {
   std::function<size_t()> undoSteps;
   std::function<void(size_t since)> joinSteps;
   std::function<void(const std::string& skill)> answered;  // which skill did something just now
+  // One question outside the conversation, without tools (Artist Name Lab): done(answer, "") or done("", what went wrong) on the
+  // UI thread. The same AI, key, monthly stop and month total. false = it could not be sent, done was called at once.
+  bool ask(const std::string& text, std::function<void(std::string answer, std::string err)> done);
   bool undoLast();
   bool canUndo() const;                      // an answer changed the song and that is not undone yet
   double monthUsd() const { return fMonthUsd; }
@@ -116,12 +132,15 @@ class Assistant {
 
  private:
   void request();
+  HttpRequest post(const std::string& body, std::string& key) const;  // to the AI in use
   void beginChange();
   void endChange();                          // joins the answer's steps into one and marks it undoable
   void refuseTools(const Json& calls, const std::string& why);  // answers the calls without running them
   bool stepTools();                          // runs the open calls; false = one of them answers later
   void toolDone(const std::string& out);
-  void closeTools();                         // the calls' answers go into the conversation
+  bool closeTools();                         // the calls' answers go into the conversation; false = they go outside, done
+  std::function<void(std::string)> fOutside;  // a call from outside is running
+  bool fPlan = false;                        // the user's own Claude is answering
   void localDone(const std::string& text);
   void dropWait();
   void loadUsage();

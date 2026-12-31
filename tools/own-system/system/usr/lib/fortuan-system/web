@@ -36,6 +36,8 @@ run)
   [ -n "$(find "$F/looked" -mmin -1200 2>/dev/null)" ] || { sleep 60; exec nice -n 15 "$L/web-get"; } &
   P=$HOME/.local/share/fortuan-web; mkdir -p "$P/chrome" "$HOME/Downloads"
   cp "$T/profile/user.js" "$P/user.js"; cp "$T/profile/chrome/userChrome.css" "$P/chrome/userChrome.css"
+  [ "$(cat "$D/buttons" 2>/dev/null)" != right ] || cat "$T/profile/chrome/right.css" >> "$P/chrome/userChrome.css"  # Settings > System > Windows
+  G=$HOME/.config/gtk-3.0/gtk.css; [ -e "$G" ] && ! grep -qs "Fortuan OS's web" "$G" || { mkdir -p "${G%/*}"; cp "$T/gtk.css" "$G"; }
   # Its sound: an outlet of its own that never touches a sound card. Fortuan reads the pipe at the pace of its card and adds
   # it to what it plays. Fortuan made the pipe; without it nobody listens, and the video would stand still.
   [ -p "$D/sound" ] || mkfifo -m 600 "$D/sound"

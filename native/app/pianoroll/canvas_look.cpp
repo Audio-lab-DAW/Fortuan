@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the look of the note editor's canvas, in a clip and in the window alike (Ilja's picks of 23 Dec 2026,
 // boards F1 and F2 of the note editor redesign): outlined notes with their names, selected notes plain white that light only
 // the edges of the notes around them, a key column with every name and the key's rows lit, the ruler with chord names and the
@@ -341,8 +344,8 @@ void PrCanvas::drawKeys(SkCanvas* c, const Ctx& x, float gb, Lit& lit) {
     const SkColor face = down ? th.accent : blk ? K.black : K.white;
     m.quad(0, PW, t, b - line, face, face, face, face);
     if (keyed && in) { const SkColor k = root ? amber : K.lamp; m.quad(KEYW - 4, KEYW - 1, t + 1, std::max(t + 1.5f, b - 1), k, k, k, k); }
-    // the white keys and the key's own rows say their names; rows too low for that leave it to the root (the C without a key)
-    if ((rowH >= 8.5f && (!blk || (keyed && in))) || (rowH >= 3 && (keyed ? root : p % 12 == 0))) {
+    // every key says its name (Ilja's pick KN2, 30 Dec 2026); rows too low for that leave it to the root (the C without a key)
+    if (rowH >= 8.5f || (rowH >= 3 && (keyed ? root : p % 12 == 0))) {
       const float fs = std::clamp(rowH - 1.5f, 8.f, 10.f);
       const std::string nm = pr::noteName(p);
       say(c, x, nm, KEYW - 8 - widthOf(x, nm, fs, 500), y + rowH / 2 + fs * 0.36f, fs, 500, root ? amber : withAlpha(p % 12 == 0 ? K.c : K.name, in ? 1 : 0.55f));
@@ -444,8 +447,9 @@ void PrCanvas::drawRuler(SkCanvas* c, const Ctx& x) {
     if (r.right() > z) continue;  // no room for all of it
     fPills[i] = r;
     ++chordsDrawn;
-    c->drawRoundRect(r, r.height() / 2, r.height() / 2, fillP(withAlpha(amber, fR->chordSel == (int)i ? 0.3f : 0.13f)));
-    say(c, x, pr::chordName(k.r, k.q), r.left() + 6, r.centerY() + 3.4f, 9.5f, 600, light ? th.ink : mix(amber, SK_ColorWHITE, 0.85f));
+    const SkColor tint = pr::chordColor(k.r);
+    c->drawRoundRect(r, r.height() / 2, r.height() / 2, fillP(withAlpha(tint, fR->chordSel == (int)i ? 0.55f : 0.32f)));
+    say(c, x, pr::chordName(k.r, k.q), r.left() + 6, r.centerY() + 3.4f, 9.5f, 600, light ? th.ink : mix(tint, SK_ColorWHITE, 0.85f));
   }
   // the clip: what of the notes it plays, a line at the foot (as the arrangement shows its sections) with an end to take on
   // each side

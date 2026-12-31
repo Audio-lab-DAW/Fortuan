@@ -1,9 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Core Audio (HAL) device list and a plain output stream. macOS only. Task NM1.
 #pragma once
 #include <atomic>
 #include <cstdint>
 #include <string>
 #include <vector>
+#include "live_rate.h"
 
 namespace al {
 
@@ -18,6 +22,8 @@ struct DeviceInfo {
     uint32_t buffer = 0, bufferMin = 0, bufferMax = 0;
     bool bufferSettable = false;
     uint32_t latency = 0, safetyOffset = 0, streamLatency = 0;
+    uint32_t early = 0;                              // frames the system calls us later than a whole buffer ahead (setCycleUsage), always < buffer
+    uint32_t way() const { return latency + safetyOffset + streamLatency + buffer - early; }   // from the call to the sound, in frames
     bool hasVolume = false, volumeSettable = false;   // a volume the computer can set (on the device itself)
     std::string volumeWhere;                         // "main", "channels 1+2" or ""
     double volume = -1;
@@ -36,6 +42,9 @@ std::string devicesJson(const std::vector<DeviceInfo>& v);
 // Sets the device's sample rate / buffer size; returns what the device reports afterwards.
 bool setDeviceRate(uint32_t dev, double rate, double& now, std::string& err);
 bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& err);
+// How much of a buffer's time this program says it needs on that device (cycle_use.h), 0..1. Less = it is called later, by (1 - use) of a
+// buffer. Only for this program and only on the Mac; false: the device or the system does not do it, and nothing changed.
+bool setCycleUsage(uint32_t dev, double use);
 // Takes (true) or gives back (false) exclusive use of the device ("hog mode").
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err);
 
@@ -97,6 +106,7 @@ struct OutputStream {
     std::atomic<uint64_t> callbacks{0}, framesTotal{0}, overloads{0};
     std::atomic<uint32_t> minFrames{0xffffffffu}, maxFrames{0};
     std::atomic<uint64_t> worstNs{0}, sumNs{0};   // time spent inside the render function
+    std::atomic<uint64_t> peakNs{0};   // the longest since somebody took it (cycle_use.h)
     // the device's own clock left out or repeated time between two calls (a virtual device that starts over, a Bluetooth link):
     // heard as a skip although the song was ready. Counted on the device's thread
     std::atomic<uint64_t> clockSkips{0};
@@ -107,11 +117,25 @@ struct OutputStream {
     }
     std::vector<float> scratch[2];
     bool running = false;
+    bool web = true;   // Fortuan OS: this card plays the web's sound too (web_in.h). One card only: the pipe has one reader. Set before start()
     // the format the system hands this program for the device: float when the system mixes, the device's own
     // integer format when it does not
     bool vFloat = true, vAlignedHigh = true, vBigEndian = false; int vBits = 32, vBytes = 4;
     bool dither16 = false; uint32_t ditherState = 0x1234abcdu;   // task NB-R4 (review C7): off, so 16-bit material reaches a 16-bit DAC bit for bit
     std::string formatText;
+    // the engine at its own rate, the device at 2, 4 or 8 times it (live_rate.h). Off as it comes: up.ask() before start(). The
+    // numbers above count the engine's frames then. render: one callback of N frames of the device: the engine's part and, when it
+    // is on, the filters'; answers the frames the engine made. extra(ch, n): what is mixed to left and right before the filters
+    UpStage up;
+    template <class Extra> int render(bool ups, float** ch, int all, int N, Extra&& extra) {
+        if (!ups) { fn(user, ch, 2, N); extra(ch, N); return N; }
+        const int n = up.need(N); float** in = up.input();
+        if (n > 0) { fn(user, in, 2, n); extra(in, n); }
+        const int c0 = outFirst(all); const ChannelFn ef = each.load(std::memory_order_relaxed);
+        up.run(N, n, [&](int c) -> const float* { if (c >= all) return nullptr; if (const float* x = ef ? ef(user, c, all, n) : nullptr) return x; return c >= c0 && c < c0 + 2 ? in[c - c0] : nullptr; });
+        return n;
+    }
+    int render(bool ups, float** ch, int all, int N) { return render(ups, ch, all, N, [](float**, int) {}); }
     bool start(uint32_t device, RenderFn f, void* u, std::string& err);
     void stop();
 };
@@ -130,6 +154,15 @@ struct InputStream {
     std::atomic<uint64_t> callbacks{0}, framesTotal{0};
     std::vector<float> scratch; std::vector<const float*> ptrs;   // planar copies (sized at start; never grown on the device's thread)
     bool running = false;
+    // while the output is upsampled a card's inputs run as fast as its outputs: brought back to the engine's rate here (live_rate.h).
+    // rated() at every start once rate, channels and latencyFrames are known; hand() for each block, on the input's thread
+    DownStage down;
+    void rated(int most) { if (const int k = down.begin(rate, channels, most); k > 1) { rate /= k; latencyFrames = latencyFrames / (uint32_t)k + (uint32_t)down.delay(); } }
+    void hand(int frames) {
+        if (down.on()) { frames = down.run(ptrs.data(), channels, frames); if (frames > 0) fn(user, down.out(), channels, frames); }
+        else fn(user, ptrs.data(), channels, frames);
+        callbacks++; framesTotal += (uint64_t)frames;
+    }
     bool start(uint32_t device, InputFn f, void* u, std::string& err);
     void stop();
 };
@@ -151,5 +184,8 @@ struct WorkgroupJoin { void* wg = nullptr; alignas(16) unsigned char token[64] =
 bool joinDeviceWorkgroup(uint32_t dev, double periodSec, WorkgroupJoin& j, std::string& why);
 void leaveDeviceWorkgroup(WorkgroupJoin& j);
 bool workgroupCancelled(const WorkgroupJoin& j);
+#ifdef __APPLE__
+void* deviceWorkgroup(uint32_t dev);   // its os_workgroup_t (os_release it), null = none: for the plug-ins' processes (engine/plug/apart.h)
+#endif
 
 }  // namespace al

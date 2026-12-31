@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): headless checks of the device panels, pictures and the browser drawer.
 //   fortuan_native_devices_test --out DIR [--ids docs/ids-devices.txt]
 // Exit code 0 = every check passed. DIR gets one PNG per device panel (devices/fx-<type>.png, inst-<type>.png), two
@@ -28,6 +31,7 @@
 #include "devices/heard.h"
 #include "devices/inst_pics.h"
 #include "devices/dock.h"
+#include "devices/eq_match.h"
 #include "devices/quick_add.h"
 #include "devices/mods.h"
 #include "devices/song_link.h"
@@ -63,6 +67,7 @@ void check(bool ok, const std::string& what) {
 // What the engine tells of an effect while a loud sound passes it, `t` seconds in, and (quiet) while none does: the numbers of
 // Processor::drRead in native/engine/core. Empty: this effect tells nothing that its picture shows.
 std::vector<float> madeReport(const std::string& type, double t, bool quiet = false) {
+  if (type == "chorus") return {(float)std::fmod(t * 6.7, 1.), (float)std::fmod(t * 5.7, 1.), 1, quiet ? 0.f : .4f, .4f};  // Rotary: its horn, its drum, how fast, what comes out and goes in
   const float w = .5f + .5f * (float)std::sin(t * 9), lin = quiet ? 0 : .3f + .5f * w, cut = quiet ? 0 : -3 - 9 * w;
   if (type == "comp") return {cut, lin};
   if (type == "limit") return {lin * 2, std::min(lin * 2, .98f), quiet ? 1 : 1 - .5f * w};
@@ -76,6 +81,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "drive") return {lin * 45, 1, lin * 45};  // into the curve: the Drive raises it first
   if (type == "sat") return {lin * 45, 1, lin * 45, lin * 9, lin * .6f};
   if (type == "side") return {quiet ? 1 : .2f + .7f * w};
+  if (type == "ftrack") return {lin, lin * .7f, lin * .4f};
   if (type == "reson") return {cut, cut / 4};
   if (type == "pcorr") return {quiet ? 0 : 220 * std::pow(2.f, (.6f * w - .3f) / 12), 57, std::pow(2.f, (.3f - .6f * w) / 12)};
   if (type == "dbus") return {lin, lin, lin * w, w * 3, 0, cut / 3};
@@ -128,12 +134,40 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
     r[48] = 1 - w; r[50] = w; r[51] = r[52] = quiet ? -120.f : -20; r[55] = std::floor((float)t);
     return r;
   }
+  if (type == "chorus") return {(float)std::fmod(t * 6.7, 1.), (float)std::fmod(t * 5.7, 1.), 1, quiet ? 0.f : .4f, .4f};  // Rotary: its horn, its drum, how fast, what comes out and goes in
+  if (type == "loopr") {  // it plays, where, seconds, nothing taken back, nothing waits, eight beats, a layer, then 48 peaks
+    std::vector<float> r{3, (float)std::fmod(t / 4, 1.), 4, 0, 0, 8, 1};
+    for (int i = 0; i < 48; ++i) r.push_back(quiet ? 0 : .5f * std::fabs(std::sin((float)i * .7f)));
+    if (quiet) r[0] = 0;
+    return r;
+  }
+  if (type == "outbi") return {3, quiet ? 0.f : .6f, quiet ? 0.f : .3f};  // a key is down, and the synth comes back
+  if (type == "outbd") return {11, quiet ? 0.f : .4f, quiet ? 0.f : .3f};  // both ways are there; what goes out and comes back
   if (type == "pcard") return {(float)std::fmod(t * 4, 16.), (float)((int)(t * 3) % 4 == 1 ? 8 : (int)(t * 3) % 4 == 2 ? 65 : 0), 1.5f, -1.f, quiet ? 0.f : .3f * w, quiet ? 0.f : .3f};  // the place on the card, its holes, how far back, the speed, two levels
   if (type == "bsig") {  // bar, beat, kbit/s, silent bands, a gap, a jump's turn, the station, the level; then 32 bands; the crusher, its clock, its bits, a wrong bit
     std::vector<float> r(45, 1.f);
     r[0] = 3; r[1] = (float)std::fmod(t * 2, 4.); r[2] = 16; r[3] = .4f; r[4] = std::fmod(t, .5) < .2; r[5] = std::fmod(t, 1.) > .6 ? 2.f : 0.f; r[6] = w; r[7] = quiet ? 0.f : .3f;
     for (size_t i = 0; i < 32; ++i) r[8 + i] = (i * 7 + (size_t)(t * 20)) % 5 > 1;
     r[40] = w; r[41] = 6; r[42] = 2; r[43] = -1; r[44] = 0x6c8c;
+    return r;
+  }
+  if (type == "move") return {(float)std::sin(t * 6), lin * .8f, lin, (float)(t * 2)};           // the mover, how loud it comes out and went in, the song's beat
+  if (type == "heat") return {lin, lin * .8f, quiet ? 0.f : .6f * w, lin * 9, quiet ? 0.f : .5f * w};   // in, out, how far held back, how deep into the curve, how far the highs are held down
+  if (type == "widen") return {lin, lin * .5f, lin * .4f, 9 + 5 * w, -8 - 5 * w, 15 + 20 * w, 21 + 24 * w};  // the sound, two copies, their cents, their ms
+  if (type == "wear") return {lin, lin * .8f, quiet ? 0.f : 1.2f * w, quiet ? 0.f : .2f * w};  // in, out, the head's sway (ms), what a dropout takes
+  if (type == "detail") {  // the input, a render is heard, 28 bands of the input and 28 of what is added
+    std::vector<float> r(58, -120.f);
+    r[0] = lin; r[1] = quiet ? 0.f : 1.f;
+    if (!quiet) for (size_t i = 0; i < 28; ++i) { r[2 + i] = -20.f - (float)i - 6 * w; r[30 + i] = -60.f + (float)i + 6 * w; }
+    return r;
+  }
+  if (type == "matr") return {lin, lin * .8f, (float)(220 * (1 + w))};                             // in, out, the pitch the pieces follow
+  if (type == "chop") return {lin, lin * .7f, 1 - .5f * w, (float)(t * 2)};                       // the sound, the pieces, how far they step back, the song's beat
+  if (type == "catch") {  // two levels, how many notes, how many ring on; then eight notes: number, heard, played, loudness, two harmony notes
+    std::vector<float> r(52, 0.f);
+    if (quiet) return r;
+    r[0] = lin; r[1] = lin; r[2] = 3;
+    for (size_t i = 0; i < 3; ++i) { const float p = (float)(52 + 4 * i + 5 * ((int)(t * 2) % 3)), b = (float)(.3 * std::sin(t * 30)); const float q[6] = {(float)(1 + 3 * (int)(t * 2) + (int)i), p + b, p + 12 + b, lin * .6f, p + 16 + b, 0}; std::copy(q, q + 6, r.begin() + 4 + 6 * (long)i); }
     return r;
   }
   if (type == "colib") {  // 32 flowers, the sixteenth the song is at, then a flower, a speed and a level for each of four birds
@@ -329,7 +363,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 51 && n == 2162, "instrument presets: 2162 in 51 instruments");
+  check(with == 54 && n == 2221, "instrument presets: 2221 in 54 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -889,6 +923,7 @@ static void bothWaves(const std::string& out) {
     r.drag(at(from), at(from + SkPoint{300, -200}));
     check(val(k) > .99, std::string("rail of ") + k + ": pulled to the far end it is the last wave");
     const SkPoint back = find(std::string(k) + "rail");
+            // (a dial's number may be a little wider now than before)
     r.drag(at(back), at(back + SkPoint{-300, 200}));
     check(val(k) < .01, std::string("rail of ") + k + ": pulled to the near end it is the first wave");
     const SkPoint front = find(std::string(k) + "rail"), mid{(front.x() + back.x()) / 2, (front.y() + back.y()) / 2};
@@ -947,6 +982,8 @@ static void cornersClear() {
       root->padding(10).alignItems(0);
       DeviceHost dev;
       dev.modeItems = [](const std::string&) { return std::vector<ui::MenuItem>{{"One", [] {}}}; };
+      dev.openLoad = [](const std::string&, SkRect) {};
+      dev.floatDevice = [](const std::string&) {};
       auto* p = root->add<DevicePanel>(d, DeviceState::fresh(d, "d1"), &dev);
       win.setRoot(std::move(root));
       double at = 0;
@@ -1076,6 +1113,253 @@ void sketchChecks(const std::string&) {
 
 #include "sound_dials_checks.h"
 
+// The plate reverb's sheet (fx_pics_plate.cpp; Ilja, 28 Dec 2026): every control has a shape of its own on it, and pulling a
+// grab point where it stands changes nothing
+static void plateSheet(const std::string& out) {
+  const DeviceDef& d = *Catalog::get().fx("hall");
+  const InstPic& pic = *fxPic("hall");
+  Rig r(100, 100);
+  constexpr int W = 300, H = 236;
+  const auto start = [&] {
+    DeviceState s = DeviceState::fresh(d, "plate");
+    for (auto& [k, v] : std::map<std::string, double>{{"decay", 2}, {"size", 1.2}, {"pdl", 20}, {"damp", 7000}, {"lowcut", 80}, {"diff", 70}, {"mod", 35}, {"rate", .6}, {"shim", 0}, {"duck", 0}, {"width", 100}, {"mix", 40}, {"out", 0}}) s.v[k] = v;
+    s.s["mode"] = "plate";
+    s.s["freeze"] = "";
+    return s;
+  };
+  struct Look { std::string name; DeviceState s; };
+  std::vector<Look> looks{{"start", start()}};
+  for (auto& [k, v] : std::vector<std::pair<std::string, double>>{{"decay", .4}, {"decay", 12}, {"pdl", 0}, {"pdl", 250}, {"damp", 1200}, {"damp", 20000}, {"lowcut", 20}, {"lowcut", 700}, {"size", .5}, {"size", 2}, {"diff", 100},
+                                                                  {"mod", 0}, {"mod", 100}, {"rate", .05}, {"rate", 3}, {"shim", 40}, {"shim", 100}, {"duck", 50}, {"duck", 100}, {"width", 0}, {"width", 200}, {"mix", 10}, {"mix", 100}, {"out", -12}, {"out", 12}}) {
+    DeviceState s = start();
+    s.v[k] = v;
+    looks.push_back({d.param(k)->label + " " + std::to_string((int)v), s});
+  }
+  { DeviceState s = start(); s.s["freeze"] = "1"; looks.push_back({"Freeze", s}); }
+  auto draw = [&](SkCanvas* c, const DeviceState& s) {
+    PicArgs a{d, s, d.color, r.win.theme()};
+    a.text = &r.text;
+    c->drawRect(SkRect::MakeWH(W, H), SkPaint(SkColor4f::FromColor(0xff07080c)));
+    pic.paint(c, SkSize::Make(W, H), a, PicUi{});
+  };
+  auto bits = [&](const DeviceState& s) {
+    auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H));
+    draw(surf->getCanvas(), s);
+    SkPixmap pm;
+    surf->peekPixels(&pm);
+    return std::vector<uint32_t>(pm.addr32(), pm.addr32() + W * H);
+  };
+  const auto base = bits(looks[0].s);
+  for (auto& l : looks) {
+    if (l.name == "start") continue;
+    const auto now = bits(l.s);
+    int other = 0;
+    for (int y = 18; y < H; ++y) for (int x = 0; x < W; ++x) other += base[(size_t)(y * W + x)] != now[(size_t)(y * W + x)];  // the numbers at the top do not count
+    check(other > 60, "plate: " + l.name + " shows on the sheet (" + std::to_string(other) + " points)");
+  }
+  // the grab points stand where their values are: taking one without moving it changes nothing, pulling it does
+  std::vector<PicHandle> hs;
+  const DeviceState s0 = [&] { DeviceState s = start(); s.v["shim"] = 50; s.v["duck"] = 50; return s; }();
+  pic.handles(d, s0, SkSize::Make(W, H), PicUi{}, hs);
+  check(hs.size() == 11, "plate: eleven grab points");
+  for (auto& h : hs) {
+    const std::string k = h.keys[0];
+    DeviceState s = s0;
+    h.set(s, {h.x, h.y}, {0, 0});
+    const double span = d.param(k)->hi - d.param(k)->lo, was = s0.v.at(k);
+    check(std::fabs(s.v[k] - was) < std::max(.03 * was, .012 * span) || k == "size", "plate: " + h.id + " stands at its value (" + std::to_string(was) + ", " + std::to_string(s.v[k]) + ")");
+    bool moves = false;
+    for (SkPoint to : {SkPoint{-14, 14}, SkPoint{14, -14}}) { DeviceState t = s0; h.set(t, {h.x + to.x(), h.y + to.y()}, to); moves = moves || std::fabs(t.v[k] - was) > .01 * span; }
+    check(moves && h.x >= 0 && h.x <= W && h.y >= 0 && h.y <= H, "plate: pulling " + h.id + " moves it, inside the picture");
+  }
+  // a short hit while it is looked at: its wave runs down the sheet, and is gone when the sound is
+  {
+    auto live = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 4 * 2, 202 * 2, SkColorSpace::MakeSRGB()));
+    SkCanvas* c = live->getCanvas();
+    c->clear(0xff07080c);
+    c->scale(2, 2);
+    const DeviceState s = start();
+    Heard h;
+    PicArgs a{d, s, d.color, r.win.theme()};
+    a.text = &r.text;
+    a.heard = &h;
+    a.under = true;
+    int shot = 0;
+    double slowest = 0;
+    std::vector<int> lit;
+    std::vector<std::vector<uint32_t>> frames;
+    for (int i = 0; i < 100; ++i) {
+      h.now = i / 30.;
+      const float in = i < 3 ? .8f : 0;
+      h.report = {in / 3, in};
+      auto one = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, 202));
+      one->getCanvas()->clear(SK_ColorTRANSPARENT);
+      const auto t0 = std::chrono::steady_clock::now();
+      pic.move(one->getCanvas(), SkSize::Make(W, 202), a, PicUi{});
+      slowest = std::max(slowest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+      if (i == 2 || i == 8 || i == 25 || i == 90 || i == 99) {
+        SkPixmap pm;
+        one->peekPixels(&pm);
+        frames.emplace_back(pm.addr32(), pm.addr32() + W * 202);
+        if (i == 99) continue;
+        c->save();
+        c->translate((float)(W * shot++), 0);
+        pic.paint(c, SkSize::Make(W, 202), a, PicUi{});
+        pic.move(c, SkSize::Make(W, 202), a, PicUi{});
+        c->restore();
+      }
+    }
+    for (int k = 0; k < 4; ++k) {  // against the sheet long after it: the wave of the settings, still
+      int n = 0;
+      for (size_t q = 0; q < frames[4].size(); ++q) n += frames[(size_t)k][q] != frames[4][q];
+      lit.push_back(n);
+    }
+    check(lit[0] > 50 && lit[1] > 50 && lit[2] > 50 && lit[3] == 0, "plate: a hit moves the sheet, then it is still again (" + std::to_string(lit[0]) + ", " + std::to_string(lit[1]) + ", " + std::to_string(lit[2]) + ", " + std::to_string(lit[3]) + " points)");
+    std::printf("     plate: slowest live frame %.2f ms\n", slowest);
+    SkPixmap pm;
+    live->peekPixels(&pm);
+    SkFILEWStream f((out + "/plate-live.png").c_str());
+    SkPngEncoder::Encode(&f, pm, {});
+  }
+  // for the eye: all of them on one page
+  const int cols = 5, rows = ((int)looks.size() + cols - 1) / cols;
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(cols * (W + 10) * 2, rows * (H + 30) * 2, SkColorSpace::MakeSRGB()));
+  SkCanvas* c = surf->getCanvas();
+  c->clear(0xff1b1c1f);
+  c->scale(2, 2);
+  for (size_t i = 0; i < looks.size(); ++i) {
+    c->save();
+    c->translate(5.f + (float)(i % cols) * (W + 10), 22.f + (float)(i / cols) * (H + 30));
+    fn::TextStyle st;
+    st.size = 12;
+    st.color = SK_ColorWHITE;
+    r.text.layout(looks[i].name, st, 300)->paint(c, 2, -18);
+    draw(c, looks[i].s);
+    c->restore();
+  }
+  SkPixmap pm;
+  surf->peekPixels(&pm);
+  SkFILEWStream f((out + "/plate-sheet.png").c_str());
+  check(SkPngEncoder::Encode(&f, pm, {}), "plate: the page of pictures");
+}
+
+// The Voice's One note and Tape speed and the Rack's way back, each as it stands with them on (28 Dec 2026): a page to look at
+static void extrasPics(const std::string& out) {
+  Rig r(100, 100);
+  constexpr int W = 300, H = 202;
+  std::vector<std::pair<const char*, DeviceState>> looks;
+  const DeviceDef &vo = *Catalog::get().fx("voice"), &ra = *Catalog::get().fx("ftrack");
+  auto voice = [&](std::map<std::string, std::string> s, std::map<std::string, double> v) {
+    DeviceState d = DeviceState::fresh(vo, "v");
+    for (auto& [k, x] : s) d.s[k] = x;
+    for (auto& [k, x] : v) d.v[k] = x;
+    looks.push_back({"voice", d});
+  };
+  voice({{"one", "1"}}, {{"note", 55}});
+  voice({{"one", "1"}, {"keep", "0"}, {"harm", "triad"}, {"scaleN", "minor"}}, {{"note", 48}, {"nv", 6}});
+  voice({{"keep", "0"}}, {{"pitch", -5}});
+  auto rack = [&](int n, double back, double after) {
+    DeviceState d = DeviceState::fresh(ra, "r");
+    std::vector<fm::Value> ch;
+    for (int i = 0; i < n; ++i) {
+      fm::ObjBuilder b;
+      b.set(fm::key("id"), fm::Value::str("c" + std::to_string(i)));
+      b.set(fm::key("n"), fm::Value::str(i ? "Echo" : "Dry"));
+      b.set(fm::key("g"), fm::Value::num(-3. * i));
+      b.set(fm::key("fx"), i ? fm::makeArr({newFx(*Catalog::get().fx("filter"), "f" + std::to_string(i))}) : fm::makeArr({}));
+      ch.push_back(b.build());
+    }
+    d.nest["ch"] = fm::makeArr(std::move(ch));
+    d.v["back"] = back;
+    d.v["after"] = after;
+    looks.push_back({"ftrack", d});
+  };
+  rack(3, 0, 30);
+  rack(3, 40, 30);
+  rack(7, 85, 400);
+  const auto split = [&](const char* how, int n) { rack(n, 0, 30); looks.back().second.s["split"] = how; };
+  split("three", 3);
+  split("hits", 1);
+  split("ms", 0);
+  split("two", 6);
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(3 * (W + 10) * 2, (int)((looks.size() + 2) / 3) * (H + 10) * 2, SkColorSpace::MakeSRGB()));
+  SkCanvas* c = surf->getCanvas();
+  c->clear(0xff1b1c1f);
+  c->scale(2, 2);
+  std::vector<std::vector<uint32_t>> seen;
+  for (size_t i = 0; i < looks.size(); ++i) {
+    const DeviceDef& d = *Catalog::get().fx(looks[i].first);
+    PicArgs a{d, looks[i].second, d.color, r.win.theme()};
+    a.text = &r.text;
+    auto one = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H));
+    for (SkCanvas* q : {c, one->getCanvas()}) {
+      q->save();
+      if (q == c) q->translate(5.f + (float)(i % 3) * (W + 10), 5.f + (float)(i / 3) * (H + 10));
+      q->drawRect(SkRect::MakeWH(W, H), SkPaint(SkColor4f::FromColor(0xff07080c)));
+      fxPic(d.type)->paint(q, SkSize::Make(W, H), a, PicUi{});
+      q->restore();
+    }
+    SkPixmap pm;
+    one->peekPixels(&pm);
+    seen.emplace_back(pm.addr32(), pm.addr32() + W * H);
+    for (size_t k = 0; k + 1 < seen.size(); ++k) check(seen[k] != seen.back(), "extras: picture " + std::to_string(i) + " shows its own settings");
+  }
+  SkPixmap pm;
+  surf->peekPixels(&pm);
+  SkFILEWStream f((out + "/voice-rack.png").c_str());
+  check(SkPngEncoder::Encode(&f, pm, {}), "extras: the page of pictures");
+}
+
+// the sound picture of an effect (sound_view.h): its button, what it shows of the sound, and Delta
+static void soundPictures(const std::string& out) {
+  SoundView v;
+  std::vector<float> quiet(61, 0.f);
+  quiet[0] = 15;
+  check(!v.feed(quiet) && v.points() == 15 && !v.heard(), "sound picture: silence asks for no new drawing");
+  quiet[0] = 17;
+  check(!v.feed(quiet) && v.points() == 17, "sound picture: only the points not seen yet are added");
+  const Catalog& cat = Catalog::get();
+  Rig r(900, 256);
+  DeviceHost dev;
+  bool delta = false;
+  dev.difference = [&](const std::string&) { delta = !delta; };
+  dev.differs = [&](const std::string&) { return delta; };
+  const DeviceDef& d = *cat.fx("comp");
+  auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "snd1"), &dev);
+  r.settle();
+  auto shot = [&](const std::string& name) { r.settle(); r.png(out + "/sound-" + name + ".png"); };
+  check(p->soundButton() && !p->picture()->soundShown(), "sound picture: an effect has its button, and starts with its own picture");
+  View* key = p->soundButton();
+  check(key && !key->hidden() && key->winRect().left() > p->winRect().left() + 40, "sound picture: its button stands on the card beside Presets");
+  if (key) r.click({key->winRect().centerX(), key->winRect().centerY()});
+  check(p->picture()->soundShown(), "sound picture: shown in place of the device's picture");
+  // made-up hits: what comes out is held under a third
+  float count = 0;
+  for (int k = 0; k < 60; ++k) {
+    LevelNow l;
+    l.louder = -2.4f;
+    l.sound.assign(61, 0.f);
+    for (int i = 0; i < 15; ++i) {
+      const int t = k * 15 + i;
+      const float env = std::exp(-(float)(t % 94) / 22.f) * .9f + .04f, wobble = .75f + .25f * std::sin(t * 2.1f);
+      const float in = env * wobble, o = std::min(in, .34f + (in - .34f) * .25f);
+      const float q[4] = {-in * .92f, in, -o * .92f, o};
+      for (int j = 0; j < 4; ++j) l.sound[(size_t)(1 + 4 * i + j)] = q[j];
+    }
+    l.sound[0] = count += 15;
+    p->setLevel(l);
+  }
+  check(p->picture()->sound().points() == SoundView::kPoints && p->picture()->sound().heard(), "sound picture: the last seconds are kept");
+  shot("comp");
+  delta = true;
+  p->setDifference(true);
+  check(p->picture()->sound().points() == 0, "sound picture: Delta starts it again, with the difference");
+  shot("delta-empty");
+  p->showSound(false);
+  check(!p->picture()->soundShown(), "sound picture: the button gives the device's picture back");
+  shot("own");
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -1083,6 +1367,11 @@ int main(int argc, char** argv) {
     if (std::string(argv[i]) == "--ids") ids = argv[i + 1];
   }
   fs::create_directories(out);
+  if (argc > 1 && std::string(argv[argc - 1]) == "--sound") {
+    soundPictures(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[argc - 1]) == "--touch") {  // only the instrument pictures' grab points
     instPresets();
     instSettings();
@@ -1090,6 +1379,12 @@ int main(int argc, char** argv) {
     turnWaves(out);
     bothWaves(out);
     ballisticMoves(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[argc - 1]) == "--plate") {
+    plateSheet(out);
+    extrasPics(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -1196,8 +1491,8 @@ int main(int argc, char** argv) {
       walk(p);
       return all;
     };
-    auto cmp = shown("Compare"), dif = shown("Difference");
-    check(cmp.size() == 1 && dif.size() == 1, "listening strip: Compare and Difference stand there once");
+    auto cmp = shown("Compare"), dif = shown("Delta");
+    check(cmp.size() == 1 && dif.size() == 1, "listening strip: Compare and Delta stand there once");
     if (cmp.size() == 1 && dif.size() == 1) {
       const SkRect a = cmp[0]->winRect(), b = dif[0]->winRect(), box = p->winRect();
       check(a.top() == b.top() && a.right() < b.left() && a.top() > box.centerY() && b.bottom() <= box.bottom() - 7, "listening strip: in one row along the foot");
@@ -1205,13 +1500,13 @@ int main(int argc, char** argv) {
       r.click(b.center());
       check(fair == 1 && diff == 1, "listening strip: both buttons do their work");
       p->setDifference(true);
-      check(static_cast<ui::Button*>(dif[0])->on(), "listening strip: Difference is lit while it is heard");
+      check(static_cast<ui::Button*>(dif[0])->on(), "listening strip: Delta is lit while it is heard");
       p->setDifference(false);
     }
     p->showParams(false);
     r.settle(30);
-    dif = shown("Difference");
-    check(dif.size() == 1 && dif[0]->winRect().left() < p->winRect().left() + 40, "Difference goes back to the rail while the controls are hidden");
+    dif = shown("Delta");
+    check(dif.size() == 1 && dif[0]->winRect().left() < p->winRect().left() + 40, "Delta goes back to the rail while the controls are hidden");
     p->showParams(true);  // this is remembered for every Compressor after it
   }
   {  // folded, the same: the whole name where it fits, else the short one (Ilja, 27 Dec 2026). The buttons that say nothing make room
@@ -1238,8 +1533,8 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < ps.size(); ++i)
       check(brief(i) == want[i].second, "folded, " + cat.fx(want[i].first)->name + (want[i].second ? ": the short name" : ": the whole name"));
     View* diff = nullptr;
-    for (auto& k : ps[3]->children()[0]->children()) if (k->describe().rfind("Difference", 0) == 0) diff = k.get();
-    check(diff && diff->hidden(), "folded: no Difference button while it is off");
+    for (auto& k : ps[3]->children()[0]->children()) if (k->describe().rfind("Delta", 0) == 0) diff = k.get();
+    check(diff && diff->hidden(), "folded: no Delta button while it is off");
     ps[3]->setDifference(true);
     r.settle(6);
     check(diff && !diff->hidden() && diff->winRect().height() > 10, "folded: it shows while it plays, so it can be ended there");
@@ -1432,7 +1727,7 @@ int main(int argc, char** argv) {
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
       const InstPic* ip = ownPic(d.type, inst);
-      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : inst && d.type == "grid" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
+      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : (inst && d.type == "grid") || d.type == "grfx" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
       if (p->mirrored()) check(pic.right() > box.right() - 8 && pic.left() > box.left() + 200, tag + ": picture on the right, the parameters left of it");
       else check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;
@@ -1503,7 +1798,8 @@ int main(int argc, char** argv) {
       p->showRemotes(true);
       r.settle();
       std::string bad;
-      check(p->remoteDial(0) && p->picture()->hidden() && inside(p, p->winRect(), bad), tag + ": Remote Controls fit, 8 pages too " + bad);
+      const bool fits = inside(p, p->winRect(), bad);
+      check(p->remoteDial(0) && p->picture()->hidden() && fits, tag + ": Remote Controls fit, 8 pages too " + bad);
       p->remoteDial(0)->setValue(0.8f, true);
       const ui::ValueView* own = p->dial(first);
       if (!own) own = p->slider(first);
@@ -1541,6 +1837,9 @@ int main(int argc, char** argv) {
     diceChecks(say);
     padSlideChecks(say);
   }
+  plateSheet(out);
+  extrasPics(out);
+  soundPictures(out);
   touchPictures(out);
   turnWaves(out);
   bothWaves(out);
@@ -1613,6 +1912,49 @@ int main(int argc, char** argv) {
         check(onPage == 2 && lp->dial(pages[0].s[0]), "remotes: the first page holds the dials, then the sliders (" + std::to_string(onPage) + ")");
         r.root->removeChild(lp);
       }
+      // Easy: every device with tabs has a second face with its main dials, large; the picture and the rest are away
+      {
+        std::map<std::string, int> kept;
+        auto oldShown = host.shownView;
+        auto oldKeep = host.setShownView;
+        host.shownView = [&](const std::string& id) { return kept.count(id) ? kept[id] : 0; };
+        host.setShownView = [&](const std::string& id, int bits) { kept[id] = bits; };
+        std::string bad;
+        int n = 0;
+        for (const auto* list : {&cat.effects(), &cat.instruments()})
+          for (const DeviceDef& d : *list) {
+            if (d.tabs.size() < 2 || !d.designed) continue;
+            ++n;
+            const std::string id = "easy-" + d.type + (d.inst ? "i" : "f");
+            auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, id), &host);
+            r.settle();
+            const float full = p->bounds().width();
+            p->showEasy(true);
+            r.settle();
+            const auto& ds = p->easyDialsShown();
+            bool ok = p->easy() && p->easyView() && !p->easyView()->hidden() && p->picture()->hidden() && ds.size() >= 2 && ds.size() <= 4 && p->bounds().width() < full;
+            for (auto& [k, dial] : ds) {
+              const float to = dial->value() > .5f ? .2f : .8f;
+              dial->setValue(to, true);
+              const double now = p->state().get(d, k);
+              ok = ok && std::fabs(d.param(k)->toNorm(now) - to) < .2 && std::fabs(now - DeviceState::fresh(d, "q").get(d, k)) > 1e-9;
+            }
+            ok = ok && (kept[id] & 16);
+            if (!ok) bad += " " + d.type + (d.inst ? "(i)" : "(f)");
+            if (d.type == "venom" || d.type == "bhole") r.png(out + "/devices/easy-" + d.type + ".png", SkIRect::MakeXYWH(0, 0, 900, 240));
+            auto* again = r.root->add<DevicePanel>(d, p->state(), &host);
+            if (!again->easy()) bad += " " + d.type + "(forgotten)";
+            r.root->removeChild(again);
+            p->showEasy(false);
+            r.settle();
+            // (a dial's number may be a little wider now than before)
+            if (p->easy() || p->picture()->hidden() || std::fabs(p->bounds().width() - full) > 30) bad += " " + d.type + "(back)";
+            r.root->removeChild(p);
+          }
+        check(n > 40 && bad.empty(), "Easy: " + std::to_string(n) + " devices have their main dials alone, and come back as they were:" + bad);
+        host.shownView = oldShown;
+        host.setShownView = oldKeep;
+      }
       host.touch = oldTouch;
       host.knobMenu = oldMenu;
       host.remotesView = nullptr;
@@ -1631,6 +1973,7 @@ int main(int argc, char** argv) {
     check(p->state().get(*d, "threshold") > before && last == "threshold", "comp: dragging the dial changes the value");
     check(r.win.stats().dirtyShare < 0.35, "comp: a dial drag redraws only part of the window (" +
           std::to_string((int)(r.win.stats().dirtyShare * 100)) + " %)");
+    check(thr->pictured() && thr->capPic == ui::CapPic::Cut, "comp: the big dial draws in its cap what goes");
     {  // while it turns: the change inside the ring, ticks under the value; both go when it is let go
       ui::Dial* ratio = p->dial("ratio");
       const SkPoint at = mid(ratio);
@@ -2060,6 +2403,20 @@ int main(int argc, char** argv) {
         const bool m1 = mp1 && mp1->tap && mp1->tap(*mo, me1, zn, {90, 90}, keys), m2 = m1 && mp1->tap(*mo, me1, zn, {40, 180}, keys);
         const fm::Value mv = mo ? fxValue(newFx(*mo, "m1"), me1).get("p") : fm::Value();
         check(m2 && keys == std::vector<std::string>{"c:prio", "c:back"} && mv.get("prio").str() == "low" && !(mv.get("back").isBool() ? mv.get("back").boolean() : mv.get("back").str() == "1"), "Mono: a click picks the key that wins, and the box under them");
+        {  // Note Filter: the twelve keys on top of its picture
+          const DeviceDef* nf = Catalog::get().fx("nfilt");
+          const InstPic* fp = fxPic("nfilt");
+          const SkSize zf = SkSize::Make(236, 202);
+          DeviceState fe = nf ? DeviceState::fresh(*nf, "f1") : DeviceState();
+          const SkPoint gis{12 + 5 * (220.f / 7) - 1, 28}, cKey{20, 48};  // the G sharp key, the C key
+          auto tap = [&](SkPoint p) { keys.clear(); return fp && fp->tap && fp->tap(*nf, fe, zf, p, keys); };
+          check(tap(gis) && fe.s["scale"] == "own" && fe.v["notes"] == 256 && keys == std::vector<std::string>{"notes", "c:scale"}, "Note Filter: from every note, one press picks one note");
+          check(tap(cKey) && fe.v["notes"] == 257, "Note Filter: the next press adds a note");
+          const fm::Value fv = nf ? fxValue(newFx(*nf, "f1"), fe).get("p") : fm::Value();
+          check(fv.get("scale").str() == "own" && fv.get("notes").num() == 257, "Note Filter: the song keeps the picked notes");
+          check(tap(cKey) && tap(gis) && fe.s["scale"] == "all" && fe.v["notes"] == 4095, "Note Filter: the last note taken away gives every note again");
+          check(!tap({100, 120}), "Note Filter: a press on the box below picks no note");
+        }
         // a time that is set to a note value takes the nearest one when it is dragged, and leaves the dial's ms alone
         const DeviceDef* nd = Catalog::get().fx("ndelay");
         const InstPic* np = fxPic("ndelay");
@@ -2709,9 +3066,9 @@ int main(int argc, char** argv) {
           bool all = true;
           for (size_t n : {1, 2, 4, 7, 9}) {
             t.nest["ch"] = fm::makeArr(std::vector<fm::Value>(xs.begin(), xs.begin() + (long)n));
-            all = grabs(ra, t, (std::to_string(n) + " chains").c_str()) == (int)std::min<size_t>(n, 7) * 2 && all;
+            all = grabs(ra, t, (std::to_string(n) + " chains").c_str()) == (int)std::min<size_t>(n, 7) * 2 + 1 && all;
           }
-          check(all, "Rack: every chain has its level and its place to take hold of");
+          check(all, "Rack: every chain has its level and its place to take hold of, and the way back its amount");
           t.nest["ch"] = fm::makeArr({xs[2], xs[3]});
           const std::optional<PicHandle> g1 = has(ra, t, "g1");
           DeviceState u = t;
@@ -2725,6 +3082,35 @@ int main(int argc, char** argv) {
           tr.set(fm::key("fx"), fm::makeArr({fxValue(fm::Value(), u)}));
           const auto back = devicesOfTrack(tr.build());
           check(back.size() == 1 && fm::equal(back[0].nest.at("ch"), u.nest["ch"]), "Rack: the song keeps the chains");
+          // split: the parts above the chains, a word beside each chain, a click on a free part gives it a chain
+          DeviceState w = DeviceState::fresh(ra, "w");
+          ks2.clear();
+          w.s["split"] = "three";
+          check(grabs(ra, w, "split, no chains") == 2, "Rack: three parts have two borders to drag");
+          for (int k = 0; k < 3; ++k) {
+            const double at[3] = {30, 120, 270};
+            ks2.clear();
+            check(rack->tap(ra, w, box, {(float)at[k], 35}, ks2) && ks2 == std::vector<std::string>{"chains"} && w.nest["ch"].size() == (size_t)k + 1, "Rack: a click on a free part adds its chain");
+          }
+          check(w.nest["ch"].at(0).get("to").str() == "1" && w.nest["ch"].at(1).get("to").str() == "2" && w.nest["ch"].at(2).get("to").str() == "3" && w.nest["ch"].at(2).get("n").str() == "Highs", "Rack: each part has a chain with its name");
+          check(!liveText(w, "chains") && paramsEntry("t1", 0, w, "x1").find("\"x1\"") != std::string::npos, "Rack: a new chain builds it anew, a border moves live");
+          ks2.clear();
+          check(rack->tap(ra, w, box, {30, 35}, ks2) && ks2 == std::vector<std::string>{"menu:split"} && ra.choice("split"), "Rack: a click on a part that has a chain opens the ways to split");
+          const std::optional<PicHandle> b1 = has(ra, w, "x1"), b2 = has(ra, w, "x2");
+          DeviceState m = w;
+          if (b1) b1->set(m, {b2 ? b2->x + 40 : 200, b1->y}, {0, 0});
+          check(b1 && b2 && m.v["x1"] * 1.2 < w.v["x2"], "Rack: the lower border stays under the upper one");
+          bool cycled = false;
+          for (float y = 56; y < 110 && !cycled; y += 4) {
+            DeviceState q = w;
+            ks2.clear();
+            cycled = rack->tap(ra, q, box, {140, y}, ks2) && ks2 == std::vector<std::string>{"ch"} && q.nest["ch"].at(0).get("to").str() == "2";
+          }
+          check(cycled, "Rack: a click on a chain's part gives it the next one");
+          for (const char* how : {"two", "ms", "lr", "hits"}) {
+            w.s["split"] = how;
+            check(grabs(ra, w, how) == 7 + (std::string(how) == "two" || std::string(how) == "hits"), std::string("Rack: split by ") + how);
+          }
         }
         // ---- Sing: the picture of a made-up voice, and what the engine gets to stay in key
         const DeviceDef& si = *Catalog::get().fx("sing");
@@ -2843,6 +3229,7 @@ int main(int argc, char** argv) {
           ++shown;
           if (pic->told({}) || pic->told(madeReport(d.type, 0, true)) || !pic->told(madeReport(d.type, .1))) mute += " " + d.type;
           std::vector<std::pair<std::string, DeviceState>> S = {{"new", DeviceState::fresh(d, "t")}};
+          if (d.type == "ftrack") S[0].second.s["split"] = "three";  // a Rack that splits nothing has no parts to light
           for (auto& pr : d.presets) { S.push_back({pr.id, S[0].second}); S.back().second.apply(d, pr); }
           for (double e : {0., 1.}) { S.push_back({e ? "all up" : "all down", S[0].second}); for (auto& q : d.params) S.back().second.v[q.k] = e ? q.hi : q.lo; }
           constexpr int kRim = 30;
@@ -2868,7 +3255,7 @@ int main(int argc, char** argv) {
             surf->peekPixels(&pm);
             int in = 0, out = 0;
             for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) if (*pm.addr32(x, y) >> 24) ++(x >= kRim && x < w - kRim && y >= kRim && y < h - kRim ? in : out);
-            if (!in && name == (d.type == "filter2" ? "p4-plate" : "new")) still += " " + d.type;
+            if (!in && name == (d.type == "filter2" ? "p4-plate" : d.type == "chorus" ? "rot-fast" : d.type == "outbd" ? "insert" : "new")) still += " " + d.type;
             if (out) over += " " + d.type + "/" + name;
           }
         }
@@ -2942,6 +3329,149 @@ int main(int argc, char** argv) {
           check(lit == "1--2", "Echo: the first repeat lights up half a second after the hit, the second after a second (" + lit + ")");
           check(on && calm > 0 && !v->moving() && q.host.frames - after < 3, "Echo: its picture waits for the next repeat and then rests (" + std::to_string(calm) + " frames)");
         }
+        {  // Strip: every chain has a picture of its own, and what it lets you take hold of moves one dial
+          const DeviceDef& st = *Catalog::get().fx("dbus");
+          const InstPic* pic = fxPic("dbus");
+          const SkSize z = SkSize::Make(pic->width, 202);
+          auto page = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)z.width() * 6, 404, SkColorSpace::MakeSRGB()));
+          page->getCanvas()->scale(2, 2);
+          int k = 0;
+          for (const char* job : {"drums", "vocal", "master"}) {
+            DeviceState m = DeviceState::fresh(st, "t");
+            m.s["job"] = job;
+            for (const char* q : {"clean", "ess", "even", "body", "air", "low", "tilt", "glue", "warm", "wide", "loud"}) m.v[q] = 50;
+            std::vector<PicHandle> hs;
+            pic->handles(st, m, z, PicUi{}, hs);
+            check(!hs.empty(), std::string("Strip, ") + job + ": " + std::to_string(hs.size()) + " things to take hold of");
+            for (auto& h : hs) {
+              DeviceState n = m, o = m;  // (a dial at its end moves one way only)
+              h.set(n, {h.x + 12, h.y - 12}, {12, -12});
+              h.set(o, {h.x - 12, h.y + 12}, {-12, 12});
+              check(h.x > 0 && h.x < z.width() && h.y > 14 && h.y < z.height() && (n.v != m.v || o.v != m.v), std::string("Strip, ") + job + ": " + h.id + " moves");
+            }
+            PicArgs a{st, m, st.color, r.win.theme()};
+            a.text = &r.text;
+            page->getCanvas()->save();
+            page->getCanvas()->translate(z.width() * k++, 0);
+            page->getCanvas()->drawRect(SkRect::MakeSize(z), SkPaint(SkColor4f::FromColor(0xff07080c)));
+            pic->paint(page->getCanvas(), z, a, PicUi{});
+            page->getCanvas()->restore();
+          }
+          SkPixmap pm;
+          page->peekPixels(&pm);
+          SkFILEWStream f((out + "/strip.png").c_str());
+          check(SkPngEncoder::Encode(&f, pm, {}), "Strip: its pictures");
+        }
+        {  // the Chorus as a rotary speaker: its picture has Speed, Drive and a microphone to take hold of
+          const DeviceDef& ch = *Catalog::get().fx("chorus");
+          const InstPic* pic = fxPic("chorus");
+          const SkSize z = SkSize::Make(pic->width, 202);
+          DeviceState m = DeviceState::fresh(ch, "t");
+          m.s["mode"] = "rotary";
+          std::vector<PicHandle> hs;
+          pic->handles(ch, m, z, PicUi{}, hs);
+          check(hs.size() == 3, "Rotary: three things to take hold of");
+          for (auto& h : hs) {
+            DeviceState n = m;
+            h.set(n, {h.x + (h.id == "width" ? -40.f : 20.f), h.y - 20}, {20, -20});
+            check(h.x > 0 && h.x < z.width() && h.y > 14 && h.y < z.height() && n.v[h.id] != m.v[h.id], "Rotary: " + h.id + " moves");
+          }
+          auto page = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)z.width() * 4, 404, SkColorSpace::MakeSRGB()));
+          page->getCanvas()->scale(2, 2);
+          for (int k = 0; k < 2; ++k) {
+            if (k) { m.v["spin"] = 80; m.v["warm"] = 70; m.v["width"] = 30; }
+            PicArgs a{ch, m, ch.color, r.win.theme()};
+            a.text = &r.text;
+            page->getCanvas()->save();
+            page->getCanvas()->translate(k * z.width(), 0);
+            page->getCanvas()->drawRect(SkRect::MakeSize(z), SkPaint(SkColor4f::FromColor(0xff07080c)));
+            pic->paint(page->getCanvas(), z, a, PicUi{});
+            page->getCanvas()->restore();
+          }
+          SkPixmap pm;
+          page->peekPixels(&pm);
+          SkFILEWStream f((out + "/rotary.png").c_str());
+          check(SkPngEncoder::Encode(&f, pm, {}), "Rotary: its picture");
+        }
+        {  // a Sampler of slices: turn one backwards, change its pitch and its level in the picture; more than 16 stand on pages
+          const DeviceDef& sm = *Catalog::get().inst("sampler");
+          const InstPic* pic = instPic("sampler");
+          const SkSize z = SkSize::Make(pic->width, 202);
+          DeviceState m = DeviceState::fresh(sm, "slices");
+          std::vector<fm::Value> L;
+          for (int i = 0; i < 20; ++i) {
+            fm::ObjBuilder b;
+            b.set(fm::key("b"), fm::Value::str(i % 3 ? "@glass" : "@choir"));
+            for (const char* k : {"lo", "hi", "root"}) b.set(fm::key(k), fm::Value::num(36 + i));
+            L.push_back(b.build());
+          }
+          m.nest["npz"] = fm::makeArr(std::move(L));
+          auto pull = [&](SkPoint a, SkPoint b) {
+            PicHandle h;
+            if (!pic->press(sm, m, z, a, h)) return std::string("nothing");
+            if (h.now) h.set(m, a, {0, 0});
+            h.set(m, b, b - a);
+            return h.part;
+          };
+          const auto at = [&](int i, const char* k) { return m.nest["npz"].at((size_t)i).get(k); };
+          check(pull({15, 27}, {33, 27}) == "npz" && at(0, "rv").boolean() && at(1, "rv").boolean() && !at(2, "rv").boolean(), "Slices: a stroke turns two of them backwards");
+          check(pull({51, 100}, {51, 75}) == "npz" && at(2, "ct").num() > 0 && std::fmod(at(2, "ct").num(), 100) == 0 && !at(3, "ct").isNum(), "Slices: a pull up raises the pitch of one, in semitones");
+          check(pull({69, 190}, {69, 193}) == "npz" && at(3, "db").num() < 0 && at(3, "lo").num() == 39, "Slices: the level of one, the rest of it stays");
+          auto page = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)z.width() * 4, 404, SkColorSpace::MakeSRGB()));
+          page->getCanvas()->scale(2, 2);
+          std::vector<std::string> keys;
+          for (int k = 0; k < 2; ++k) {
+            if (k) check(pic->tap(sm, m, z, {286, 9}, keys) && keys.empty(), "Slices: the next page changes nothing in the song");
+            PicArgs a{sm, m, sm.color, r.win.theme()};
+            a.text = &r.text;
+            page->getCanvas()->save();
+            page->getCanvas()->translate(k * z.width(), 0);
+            page->getCanvas()->drawRect(SkRect::MakeSize(z), SkPaint(SkColor4f::FromColor(0xff07080c)));
+            pic->paint(page->getCanvas(), z, a, PicUi{});
+            page->getCanvas()->restore();
+          }
+          PicHandle h;
+          check(pic->press(sm, m, z, {20, 100}, h) && (h.set(m, {20, 130}, {0, 30}), at(16, "ct").num() < 0), "Slices: the second page changes its own");
+          check(pic->twice(sm, m, z, {20, 100}, keys) && at(16, "ct").num() == 0 && keys.size() == 1, "Slices: a double-click puts the pitch back");
+          SkPixmap pm;
+          page->peekPixels(&pm);
+          SkFILEWStream f((out + "/slices.png").c_str());
+          check(SkPngEncoder::Encode(&f, pm, {}), "Slices: their picture");
+          m.nest["npz"] = fm::makeArr({fm::objWith(m.nest["npz"].at(0), fm::key("hi"), fm::Value::num(60))});
+          check(!pic->press(sm, m, z, {20, 100}, h), "Slices: zones over several keys keep the Sampler's own picture");
+        }
+        {  // Saturate's four orders: what each picture lets you take hold of, and the feedback's dot over them
+          const DeviceDef& sat = *Catalog::get().fx("sat");
+          const InstPic* pic = fxPic("sat");
+          const SkSize z = SkSize::Make(pic->width, 202);
+          static const std::pair<const char*, size_t> kWays[] = {{"bands", 9}, {"row", 7}, {"side", 7}, {"ms", 5}};
+          auto page = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)z.width() * 4, 808, SkColorSpace::MakeSRGB()));
+          page->getCanvas()->scale(2, 2);
+          for (int k = 0; k < 4; ++k) {
+            DeviceState m = DeviceState::fresh(sat, "t");
+            m.s["route"] = kWays[k].first;
+            if (k) { m.v["fb"] = 25 * k; m.v["fbn"] = 36 + 12 * k; m.v["d1"] = 60; m.v["d3"] = 40; }
+            std::vector<PicHandle> hs;
+            pic->handles(sat, m, z, PicUi{}, hs);
+            check(hs.size() == kWays[k].second, std::string("Saturate, ") + kWays[k].first + ": " + std::to_string(hs.size()) + " things to take hold of");
+            for (auto& h : hs) {
+              DeviceState n = m;
+              h.set(n, {h.x + 12, h.y - 12}, {12, -12});
+              check(h.x > 0 && h.x < z.width() && h.y > 14 && h.y < z.height() && n.v != m.v, std::string("Saturate, ") + kWays[k].first + ": " + h.id + " moves");
+            }
+            PicArgs a{sat, m, sat.color, r.win.theme()};
+            a.text = &r.text;
+            page->getCanvas()->save();
+            page->getCanvas()->translate(k % 2 * z.width(), k / 2 * z.height());
+            page->getCanvas()->drawRect(SkRect::MakeSize(z), SkPaint(SkColor4f::FromColor(0xff07080c)));
+            pic->paint(page->getCanvas(), z, a, PicUi{});
+            page->getCanvas()->restore();
+          }
+          SkPixmap pm;
+          page->peekPixels(&pm);
+          SkFILEWStream f((out + "/saturate.png").c_str());
+          check(SkPngEncoder::Encode(&f, pm, {}), "Saturate: its picture");
+        }
         // the Drive's picture bends its wave through the curve the engine uses
         const DeviceDef& dr = *Catalog::get().fx("drive");
         DeviceState s = DeviceState::fresh(dr, "t");
@@ -2960,6 +3490,52 @@ int main(int argc, char** argv) {
           looks.insert(std::move(px));
         }
         check(rational && looks.size() == 10, "Drive: ten curves to choose from, each with its own picture (" + std::to_string(looks.size()) + ")");
+        // the Drive as an amp: its picture has the tone, the wave and the loudspeaker to take hold of
+        {
+          const InstPic* pic = fxPic("drive");
+          const SkSize z = SkSize::Make(pic->width, 202);
+          auto page = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(6 * 206 * 2, 212 * 2, SkColorSpace::MakeSRGB()));
+          page->getCanvas()->clear(0xff1b1c1f);
+          page->getCanvas()->scale(2, 2);
+          std::set<std::vector<uint32_t>> seen;
+          int k = 0;
+          for (const char* amp : {"clean", "blues", "rock", "lead", "bass", "off"}) {
+            DeviceState m = DeviceState::fresh(dr, "t");
+            m.s["amp"] = amp;
+            PicArgs a{dr, m, dr.color, r.win.theme()};
+            a.text = &r.text;
+            auto one = SkSurfaces::Raster(SkImageInfo::MakeN32Premul((int)z.width(), 202));
+            for (SkCanvas* q : {page->getCanvas(), one->getCanvas()}) {
+              q->save();
+              if (q == page->getCanvas()) q->translate(5.f + 206.f * k, 5);
+              q->drawRect(SkRect::MakeSize(z), SkPaint(SkColor4f::FromColor(0xff07080c)));
+              pic->paint(q, z, a, PicUi{});
+              q->restore();
+            }
+            ++k;
+            SkPixmap pm;
+            one->peekPixels(&pm);
+            seen.insert(std::vector<uint32_t>(pm.addr32(), pm.addr32() + pm.width() * 202));
+            std::vector<PicHandle> hs;
+            pic->handles(dr, m, z, PicUi{}, hs);
+            if (std::string(amp) == "off") continue;
+            check(hs.size() == 5, std::string("Drive as an amp: five things to take hold of, ") + amp);
+            for (auto& h : hs) {
+              DeviceState n = m;
+              h.set(n, {h.x - 9, h.y - 9}, {-6, -14});
+              check(h.x > 0 && h.x < z.width() && h.y > 14 && h.y < z.height() && n.v[h.id] != m.v[h.id], std::string("Drive as an amp: ") + h.id + " moves, " + amp);
+            }
+          }
+          check(seen.size() == 6, "Drive as an amp: every amp has its own picture");
+          SkPixmap pm;
+          page->peekPixels(&pm);
+          SkFILEWStream f((out + "/drive-amps.png").c_str());
+          check(SkPngEncoder::Encode(&f, pm, {}), "Drive as an amp: the page of pictures");
+          DeviceState m = DeviceState::fresh(dr, "t");
+          std::vector<std::string> ks;
+          check(pic->tap(dr, m, z, {20, 10}, ks) && ks == std::vector<std::string>{"menu:amp"}, "Drive: a click on its name opens the amps");
+          check(!pic->tap(dr, m, z, {100, 100}, ks), "Drive: a click on the wave is no tap");
+        }
         std::set<std::string> used;
         for (auto& pr : dr.presets) { DeviceState k = DeviceState::fresh(dr, "t"); k.s["mode"] = "none"; k.apply(dr, pr); used.insert(k.s["mode"]); }
         check(used.size() == 10 && !used.count("none"), "Drive: every preset brings its curve, and all ten are used");
@@ -3106,6 +3682,39 @@ int main(int argc, char** argv) {
       double at = 0;
       for (auto& b : p->state().bands) at += b.db(3200);
       check(p->state().bands.size() == 4 && std::fabs(at - 2.5) < 1.0, "eq: Vocal clarity bands, +" + std::to_string(at).substr(0, 4) + " dB at 3.2 kHz");
+    }
+    {  // Match: a tone that differs by a known curve is met within a decibel or so, level alone moves nothing, a sound without lows keeps its lows
+      MatchTone now{}, louder{}, to{}, thin{};
+      const std::vector<Band> know{{"lowshelf", 100, .7, 5}, {"peaking", 400, .9, -4}, {"peaking", 2500, 1.2, 3}, {"highshelf", 9000, .7, -5}};
+      for (int k = 0; k < kMatchThirds; ++k) {
+        now[(size_t)k] = -30 - k * .8 + 2 * std::sin(k * 1.7);
+        louder[(size_t)k] = now[(size_t)k] + 11;
+        to[(size_t)k] = now[(size_t)k] - 6;
+        for (const Band& b : know) to[(size_t)k] += b.db(matchHz(k));
+        thin[(size_t)k] = k < 9 ? -120 : now[(size_t)k];
+      }
+      auto sum = [](const std::vector<Band>& b, double hz) { double y = 0; for (auto& q : b) y += q.db(hz); return y; };
+      const MatchTone want = matchWant(now, to);
+      const auto b = matchBands(want), none = matchBands(matchWant(now, louder)), low = matchBands(matchWant(thin, to));
+      double far_ = 0, mean = 0;
+      for (int k = 1; k + 1 < kMatchThirds; ++k) { far_ = std::max(far_, std::fabs(sum(b, matchHz(k)) - want[(size_t)k])); mean += std::fabs(sum(b, matchHz(k)) - want[(size_t)k]) / (kMatchThirds - 2); }
+      check(!b.empty() && b.size() <= 8 && far_ < 1.5 && mean < .5, "Match: the bands follow the difference (" + std::to_string(b.size()) + " bands, " + std::to_string(mean).substr(0, 4) + " dB off, " + std::to_string(far_).substr(0, 4) + " at most)");
+      check(none.empty(), "Match: louder is not another tone");
+      check(std::fabs(sum(low, 40)) < 2.5, "Match: lows that are not there are not lifted");
+      host.toneSongs = [] { return std::vector<std::pair<std::string, std::string>>{{"/a.wav", "A song"}}; };
+      std::string asked;
+      host.toneMatch = [&](const std::string& id, const std::string& path, std::function<void(const std::vector<Band>&, const std::string&)> done) { asked = id + path; done(b, ""); };
+      DevicePanel* seen = nullptr;
+      const auto before = host.panelOf;
+      host.panelOf = [&](const std::string&) { return seen; };
+      seen = r.root->add<DevicePanel>(*d, DeviceState::fresh(*d, "e9"), &host);
+      r.settle();
+      seen->eqMatchTo("/a.wav");
+      r.settle();
+      check(asked == "e9/a.wav" && seen->state().bands == b, "Match: the bands are in the EQ");
+      r.root->removeChild(seen);
+      host.panelOf = before;
+      host.toneMatch = nullptr;
     }
     Band one{"peaking", 1000, 1, 6, true};
     check(std::fabs(one.db(1000) - 6) < 0.05 && std::fabs(one.db(100)) < 0.3, "eq: bell maths (6 dB at its frequency, flat far away)");

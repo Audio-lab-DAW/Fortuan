@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A delay line (task NB, N1) with whole-sample and fractional reads (4-point cubic Hermite), for delays, chorus,
 // flanger and reverbs. The buffer is sized once (not on the audio thread). Written fresh for AudioLab.
 #pragma once

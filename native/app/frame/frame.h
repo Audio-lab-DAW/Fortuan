@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): the app frame. One object ties the app's own services together and registers the
 // commands every menu, the palette and the keyboard use: Settings, start screen, About, command palette, notifications,
 // undo history and Time Machine, updater, performance report, crash guard, session restore.
@@ -16,6 +19,7 @@
 #include "frame/panels.h"
 #include "frame/perf.h"
 #include "frame/settings.h"
+#include "frame/screens.h"
 #include "frame/store.h"
 #include "frame/updater.h"
 
@@ -52,6 +56,7 @@ class AppFrame {
   CrashGuard guard;
   PerfRecorder perf;
   Notices notices;
+  Screens screens;  // which screen this is, and what belongs to it
   Updater updater;
   TimeMachine timeMachine;
   FrameInfo info;
@@ -65,6 +70,7 @@ class AppFrame {
   enum Restart { NoRestart, RestartNormal, RestartSafe } restart = NoRestart;
   // the question after a crash, with its report (feedback/crash_window.cpp); false = there is no report, the plain question comes
   std::function<bool(const std::string& body, std::function<void(int)> done)> askCrash;
+  std::function<void()> started;      // the start is done, the songs of the last time are back
   std::function<void()> sendWaiting;  // the start is done: a crash report that could not be sent last time
   std::function<bool()> relaunch;  // starts a second copy that waits for this one to end (frame/relaunch.cpp; tests replace it)
   // hooks the song layer (stage 2/6) and the platform fill in
@@ -74,6 +80,7 @@ class AppFrame {
   std::function<bool()> seeSetupOnce;                           // an app already in use: the setup, once; true = it opened
   std::function<bool()> firstSetup;                             // the first start: true = the setup opened, so nothing else does
   std::function<void()> freshSong;                              // the app opens with nothing to bring back
+  std::function<void()> playStartSound;                         // the sound at start-up, once per launch (frame/start_sound.h)
   std::function<sk_sp<SkImage>(const std::string& path, int width)> songPicture;  // a song file's own picture (files/song_picture.cpp)
   std::function<std::vector<Template>()> myTemplates;           // your own templates, for the start screen
   std::function<void(const std::string& key)> removeTemplate;
@@ -86,6 +93,7 @@ class AppFrame {
   std::function<bool()> keepVersion;                 // a version by hand, now (false = no song is open)
   HistoryModel* history = nullptr;
   std::function<double()> engineLoad;   // the sound engine's load in %, as the CPU meter shows it (-1 or unset = no engine)
+  std::function<double()> upsampleMs;   // what upsampling to the sound card adds to the delay (0 = off)
   std::function<int()> engineBlock;     // samples the sound card takes at once, as it really runs (0 = not known)
   std::function<std::vector<std::string>()> engineLines;        // report lines from the engine (CPU, heaviest tracks)
   std::function<std::vector<BenchStep>()> benchmarkSteps;       // set by the screens that exist
@@ -97,6 +105,7 @@ class AppFrame {
   // (look.follow), with what is laid over it (look.safe, look.accentTrack).
   void applyLook();
   void liveView(bool on);           // the Live view opened or closed
+  std::string stageTheme() const;   // the theme Live shows in
   void partsLive(bool on);          // Live with parts went on or off: black, while live.black says so
   void trackColor(uint32_t color);  // the selected track's colour (0 = none is selected)
   void useThemeCode(const ui::ThemeCode& c, const std::string& said);  // the theme of a code, with a line that says so
@@ -144,7 +153,7 @@ class AppFrame {
   double fHueAt = -1;
   int fHueStep = 0;
   std::filesystem::path safeNextFile() const;  // its presence starts the next run in safe mode
-  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false, fNewcomer = false;
+  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false, fSoundPlayed = false, fNewcomer = false;
   friend class ClockView;
 };
 

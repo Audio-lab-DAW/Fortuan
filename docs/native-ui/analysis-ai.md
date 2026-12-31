@@ -8,7 +8,8 @@ Code in `native/app/ai/`. `AppCore` owns one `ai::AiServices`, which registers t
 | HTTP + keys | `net_mac.mm` (NSURLSession, Keychain), `net_win.cpp` (WinHTTP, Credential Manager), `net_none.cpp` (Linux/web: no HTTP, keys in memory) | Assistant calls, model downloads. |
 | ONNX Runtime | `onnx.h/.cpp`, header in `native/third_party/onnxruntime/` | 1.22.0 C API, loaded with dlopen/LoadLibrary. The library is downloaded on first use (`ModelStore`, SHA-256 pinned per platform) into `<settings>/models/`. fp16 models are converted at the edges. |
 | Models | `models.h/.cpp` | `ModelStore` (download to `.part`, check SHA, unpack a member of a .tgz/.zip), `CortexStore` (the `cortex-models` release manifest, port of desktop/cortex-models.js). |
-| Stems | `stems.h/.cpp` | The page's six models: HTDemucs 4 and 6 (chunks of 343980 with 25% crossfade), Kim vocals, BS-RoFormer SW, karaoke (RoFormer STFT in/out), and Quick (built-in HPSS + bands). Stems go to `<settings>/stems/<name>-<model>/`. Adding them as tracks waits on arrangement editing. |
+| Unmix | `unmix.h/.cpp`, `limits.h/.cpp`, `graphs/` | The first model in the list: seven parts by several models, and every split beside the app (section below). |
+| Stems | `stems.h/.cpp` | The single models: HTDemucs 4 and 6 (chunks of 343980 with 25% crossfade), Kim vocals, BS-RoFormer SW, karaoke (RoFormer STFT in/out), and Quick (built-in HPSS + bands). Stems go to `<settings>/stems/<name>-<model>/`. Adding them as tracks waits on arrangement editing. |
 | Listening | `listen.h/.cpp` | Sample library: `aj_listen.h` features, chroma, key, words; Find similar (z-scored weights), Fits this song (key + tempo). Listens only when idle, saved to `samples.json`. |
 | Mix check | `rest/mix*.cpp` | See [mix-check.md](mix-check.md). |
 | Generate | `generate.h/.cpp`, `gen_maker.h/.cpp`, `gen_parts.h`, `generate_window.cpp` | `generate`: the 20 genres and the short makers the assistant and Start me a loop use. `gen_maker`: everything the window makes, without a window. Its kinds (`Kind`): Drums (a kit of five, each with its own steps, also set by hand: `Eu::hand`), Bass, Melody, Chords (genre, classic, chord lane, Chord Match set), Follow (key per bar and chord per bar of another clip, audio through the engine's `a2m`), Edit (`change()`); `busy`/`loose` are one hand for the settings that belong together; presets as JSON. `gen_parts`: the window's own controls. `generate_window` (Ilja's picks of 26 Dec 2026: LY2 KD2 DR1 CT3 TK1 PC0 BT3): a wide window under the note editor (`SongBridge::notesRect`). Left: Make, Style, Sound and Key as drop-downs, the drum rows or the bass's steps, the takes (every one is kept, each kind has its own, another clip starts anew). Right: the busy and loose pad, the main settings, More (pref `generate.more`). It works on the clip in the note editor, or a new clip on the selected track. It is live: every change goes into the clip and its loop at once and starts the sound (looking at another drum or opening the window writes nothing), all of it ONE undo step. Before / After swaps the clip's old notes in and out while it plays; Keep my notes adds to them (off each time the window opens). Stop only ends the sound; after it changes are written silently until Play. Apply keeps the notes, gives the loop back, writes the song's chords and closes the window; closing without Apply (or opening another clip) puts the clip back (an edit made meanwhile stays). A new take leaves kick, snare and drums set by hand alone; so does the pad. Own presets: pref `generate.presets`, in the Sound menu and under ⋯. `View::noNotes`: notifications stand above the window, not over its Apply. |
@@ -80,3 +81,36 @@ Rules for a new one:
 - Measure nothing unless asked, and nothing while the song plays. Thresholds that were not measured are called starting points in the answer.
 - The conversation sent to Claude only grows: the system text is fixed when a talk starts and news goes in front of the next message
   (`Assistant::send`). Changing earlier turns, or the tool list, makes Claude refuse its own thinking blocks.
+
+## Unmix, and splits beside the app (task UNM, 30 Dec 2026)
+
+Vocals, Drums, Bass, Guitar, Piano, Sax & Brass, Other. The band comes from HTDemucs 6 (Fast) or BS-RoFormer SW, Sax & Brass from
+the "wind" part of ZFTurbo's 53-instrument BS-RoFormer, better vocals in High from Mel-Band Kim. The parts always add up to the song:
+Other is the song minus every ticked part.
+
+- Fast: `n6`, then `wind`. Balanced: `sw6`, then `wind` on what is left. High: the same, then `sw6` and `vox` again on the song
+  without the horns, the vocals half and half. "Sax & Brass first" runs `wind` before the band; the list in the window moves with it.
+- The horns are taken from the song without the whole band, also when the band is not ticked: that is 2 to 3 dB.
+- Measured on 12 s of three MUSDB18 test songs with real horns (URMP) mixed in at -6 dB. SDR in dB, higher is cleaner:
+
+| | Vocals | Drums | Bass | Horns | Other |
+|---|---|---|---|---|---|
+| Song 1, Fast (horns first) | 9.6 | 7.5 | 9.6 | 11.0 | 7.8 |
+| Song 1, Balanced, horns first | 12.9 | 10.4 | 10.5 | 11.1 | 10.0 |
+| Song 1, Balanced | 13.1 | 10.4 | 10.3 | 14.1 | 10.4 |
+| Song 1, High | 13.8 | 10.6 | 10.9 | 14.1 | 10.8 |
+| Song 3, Balanced | 8.9 | 11.0 | 13.2 | 13.8 | 7.5 |
+| Song 3, High | 9.6 | 11.0 | 13.4 | 13.8 | 7.6 |
+
+- Tried and left out: Kim's vocals before the band (worse than Balanced), left and right swapped and averaged (0.05 dB for twice the
+  time), the horns once more after the second pass (0.5 to 0.6 dB worse). Three short clips are few: measure again before
+  trusting a difference under half a dB. Nobody has judged it by ear yet.
+- Every model but Quick runs in a program of its own: this same program with `--split-work <folder>` (`splitChild`, first in every
+  `main`). It has the lowest priority, leaves two cores free, holds one model at a time and gives nothing back into the app but WAV
+  files. The app looks five times a second (`limits.h`): over 60 % of the computer's memory, or too little left for the rest,
+  and it is stopped with a message. Peak seen: about 4 to 5 GB. A crash there is a message too. If the app goes, so does it.
+- Licences: Kim's vocals MIT. HTDemucs, BS-RoFormer SW and the 53-instrument weights have no licence of their own stated (the code
+  around them is MIT), so they are downloads the user starts and never part of the app.
+- `wind`: the download is the published checkpoint; `unpackWind` turns it into the two weight files that our two small graphs read
+  (made by `tools/native-app/make_bsr53_graphs.py`). The trunk is the same in all of that model's instrument files, so more
+  instruments (strings, synth, kick, snare, toms) can share one pass.
