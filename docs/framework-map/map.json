@@ -5,7 +5,7 @@
    "title": "You",
    "items": [
     {"id": "hands", "kind": "notes", "icon": "mouse", "name": "Mouse and keys", "sub": "the computer", "now": "Computer keys pass the screen part. From 1.871 they skip the engine's waiting line.", "goal": "Heard as fast as a MIDI key.", "next": "Fortuan OS reads the keyboard beside the screen."},
-    {"id": "midi", "kind": "notes", "icon": "keys", "name": "MIDI controllers", "sub": "keyboards, Push, MPE", "now": "Built for 1.871: keys go to the engine before the screen hears of them. 0.03 ms typical on the Mac mini.", "goal": "Under 0.1 ms, also with a busy screen.", "next": "Time it with your own keyboard. Then bend and pressure the same way.", "step": 1},
+    {"id": "midi", "kind": "notes", "icon": "keys", "name": "MIDI controllers", "sub": "keyboards, Push, MPE", "now": "Built for 1.871: keys go to the engine before the screen hears of them. 0.03 ms typical on the Mac mini.", "goal": "Under 0.1 ms, also with a busy screen.", "next": "Time it with your own keyboard. Then bend and pressure the same way. Windows MIDI Services is built in and starts by itself once Windows has it (2027).", "step": 1},
     {"id": "mic", "kind": "sound", "icon": "mic", "name": "Mic and line in", "sub": "recording"},
     {"id": "files", "kind": "song", "icon": "file", "name": "Your files", "sub": ".421 songs, samples"}
    ]
@@ -13,14 +13,14 @@
   {
    "title": "The app",
    "items": [
-    {"id": "screen", "kind": "screen", "icon": "screen", "name": "Screen", "sub": "drawn with Skia", "list": ["Knows its screen, fits size and lines to it", "Arrange", "Clip launcher (Live)", "Piano roll", "Vocal window: words to singing, rap flow grid", "Devices", "Mixer and 3D room, with each singer", "Automation", "Browser", "Help and tutorials", "Sound Lab", "Artist Name Lab, with names for songs"], "code": ["native/app/core/screen_find.cpp", "native/app/arrange", "native/app/mixer", "native/app/pianoroll", "native/app/vocal", "native/app/devices", "native/app/lessons"], "now": "Drawn with Skia at the screen's own rate, up to 240. Dropped pictures are not counted yet.", "goal": "240 a second, none dropped, every edge sharp at any size.", "next": "Build your UI scaling pick, draw per colour on QD-OLED, then count dropped pictures."},
+    {"id": "screen", "kind": "screen", "icon": "screen", "name": "Screen", "sub": "drawn with Skia", "list": ["Knows its screen, fits size and lines to it", "HDR light on HDR screens (Mac, Windows)", "Arrange", "Clip launcher (Live)", "Piano roll", "Vocal window: words to singing, rap flow grid", "Devices", "Mixer and 3D room, with each singer", "Automation", "Browser", "Help and tutorials", "Sound Lab", "Artist Name Lab, with names for songs"], "code": ["native/app/core/screen_find.cpp", "native/app/arrange", "native/app/mixer", "native/app/pianoroll", "native/app/vocal", "native/app/devices", "native/app/lessons"], "now": "Drawn with Skia at the screen's own rate, up to 240. Dropped pictures are not counted yet.", "goal": "240 a second, none dropped, every edge sharp at any size.", "next": "Build your UI scaling pick, draw per colour on QD-OLED, then count dropped pictures."},
     {"id": "song", "kind": "song", "icon": "song", "name": "The song", "sub": "one model of everything", "list": ["Undo and Time Machine", "Autosave", "Save, open and export", "High-quality render", "Upsample File"], "code": ["native/model"]}
    ]
   },
   {
    "title": "Sound engine · 421Thalamus",
    "items": [
-    {"id": "playback", "kind": "sound", "icon": "song", "name": "Playback", "sub": "clips, tempo, warping by kind and piece", "code": ["native/engine/thalamus"], "now": "128 samples at a time while you play: 2.7 ms at 48 kHz.", "goal": "64 samples or fewer, without a click.", "next": "Reserve a processor core for sound on Fortuan OS, then try 64."},
+    {"id": "playback", "kind": "sound", "icon": "song", "name": "Playback", "sub": "clips, tempo, warping by kind and piece", "list": ["Dropout shield: a late block is carried over"], "code": ["native/engine/thalamus"], "now": "128 samples at a time while you play: 2.7 ms at 48 kHz.", "goal": "64 samples or fewer, without a click.", "next": "Reserve a processor core for sound on Fortuan OS, then try 64."},
     {"id": "instruments", "kind": "sound", "icon": "piano", "name": "Instruments", "sub": "49 built in", "code": ["native/instruments"]},
     {"id": "effects", "kind": "sound", "icon": "fx", "name": "Effects and MIDI tools", "sub": "106 built in", "code": ["native/engine/core"], "note": "Catch hears the notes in a sound and plays another track or a MIDI output."},
     {"id": "plugins", "kind": "sound", "icon": "plug", "name": "Your plug-ins", "sub": "VST3, CLAP, LV2, with ARA", "code": ["native/engine/plug", "native/host"], "note": "Run inside the app: one that crashes can take Fortuan down. The first scan runs apart.", "now": "Mac and Windows: inside the app, so one crash closes Fortuan. Linux: kept apart.", "goal": "A broken plug-in never stops the music.", "next": "Keep plug-ins apart on Mac and Windows too.", "step": 3},
@@ -46,6 +46,7 @@
     {"id": "rebuild", "kind": "work", "icon": "split", "name": "Rebuild Song", "sub": "a song back into tracks", "code": ["native/app/rebuild"]},
     {"id": "singer", "kind": "work", "icon": "mic", "name": "Real singer", "sub": "sings Vocal's lines", "code": ["native/app/singer"]},
     {"id": "mixcheck", "kind": "work", "icon": "check", "name": "Mix check", "sub": "levels, clashes, Start my mix"},
+    {"id": "seal", "kind": "work", "icon": "check", "name": "Sound seal", "sub": "same sound on every computer", "about": false, "code": ["native/app/rest/seal.cpp", "native/dsp/al_seal.h", "native/dsp/al_same.h"], "now": "Every save keeps a fingerprint of each device. Opened elsewhere, Fortuan says if it sounds the same.", "next": "Two computers on stage that check each other: Hot twin."},
     {"id": "ears", "kind": "work", "icon": "ear", "name": "Fortuan Ears", "sub": "says what it hears", "code": ["native/app/ai/ears.h", "tools/listening"], "note": "Measures a track or the song and, with the sound search model, says what it sounds like. The assistant asks it."},
     {"id": "similar", "kind": "work", "icon": "ear", "name": "Similar sounds", "sub": "listens to samples", "code": ["native/app/similar"]},
     {"id": "generate", "kind": "work", "icon": "piano", "name": "Generate and Sing", "sub": "ideas, hum to notes"},

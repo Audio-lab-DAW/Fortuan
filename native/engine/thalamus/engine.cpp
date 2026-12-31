@@ -643,6 +643,7 @@ static al::pw::Click PWK;
 #include "../mix/np_cin.h"   // task NP 29 (alengine 1.14): the count-in's clicks in the head start of a Play
 #include "../core/jsmath.h"   // task SLF: the modulators' sin and cos as the page's
 #include "../../dsp/al_mixmeasure.h"   // task W1-E: what the measuring export notes down
+#include "../mix/seal_ear.h"           // the Sound seal
 #include "../jobs/ajob.h"   // task CPP: the page's analysis and renders as jobs (waveform first)
 #include "../core/param_table.h"   // task VE3: the parameter table (values by handle)
 #include "../core/mod_graph.h"     // task VE7: the modulation graph (lanes, sources, routes, controls, the value law)
@@ -684,9 +685,14 @@ static al::np::RoomEq NPQ;
 static al::np::RoomSweep NPW;
 static std::thread gRoomThread;
 #include "../mix/np_cards.h"   // several sound cards in step
+#include "../mix/carry_on.h"
+#include "../mix/due_gate.h"
+#include "../mix/mem_lock.h"
 static al::np::Cards NPK;
 namespace outb = al::outb;
+static bool shieldBusy();   // parts/shield.inc
 static const float* leaderChannel(void*, int ch, int chans, int n) {   // speakers: each output of the open device; the pairs that Outboards send to are theirs
+    if (shieldBusy()) return nullptr;   // the block is still being made: its other outputs are not ours to read (Outboards and speakers are never shielded, so there is nothing in them)
     if (const float* x = outb::hub().channel(ch, chans, n, al::outFirst(chans))) return x;
     return NPK.channel(ch, chans, n);
 }
@@ -761,6 +767,7 @@ void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: 
 static void renderProject(float* L, float* R, int frames);
 #include "parts/link.inc"
 #include "parts/render.inc"
+#include "parts/shield.inc"   // a block that is late is not heard as a hole
 #include "parts/meters.inc"
 #include "parts/twobuf.inc"
 #include "parts/modgraph.inc"

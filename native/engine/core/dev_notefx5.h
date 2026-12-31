@@ -164,7 +164,7 @@ struct Habit : Player {
 struct Metro : Player {
     static constexpr int kStations = 24, kLines = 48, kTrains = 4;
     struct Station { double x = 0, y = 0; int deg = 0; }; struct Line { int a = 0, b = 0, col = 0, len = 1; };
-    explicit Metro(RenderContext& c) : Player(c) {}
+    explicit Metro(RenderContext& c) : Player(c), rc(c) {}
     static int ways(double x0, double y0, double x1, double y1) { return play::ways(x0, y0, x1, y1); }
     // for the picture: [0] how many trains, then for each: from, to, how far (0..1), its colour
     int drRead(float* o, uint32_t& seq) const override {
@@ -176,15 +176,24 @@ struct Metro : Player {
  protected:
     struct Train { int from = 0, to = 0, col = 0, hops = 0; long long left = 0, at = 0; };
     std::array<Station, kStations> st; std::array<Line, kLines> ln; int nS = 0, nL = 0, trains = 2, spread = 0, restart = 4; double changes = .4; bool open[4] = {true, true, true, true}; Train tr[kTrains]; long long epoch = -1, seen = -1; mutable uint32_t told = 0;
+    // Where the trains stand depends on every step since the start ("again": never), and hours into a song that is too much for
+    // one block. While the song plays they catch up a part per block and are silent until then; an export does it at once.
+    // Marks on the way (`marks`, further apart the longer the song) make the next jump or loop start short.
+    static constexpr int kMarks = 64; static constexpr long kHops = 8000;   // about 0.2 ms
+    struct Mark { Train tr[kTrains]; };
+    RenderContext& rc; std::array<Mark, kMarks> marks; int nMarks = 0; long long apart = 2048, done = -1; long hops = kHops; bool whole0 = false;   // whole0: driven from the start with the settings as they are
+    int seed0 = 0;
     void settings() override {
         const auto &a = p.at("stations").a, &b = p.at("lines").a; const int s0 = nS, l0 = nL; bool moved = false; nS = nL = 0;
         for (size_t i = 0; i + 2 < a.size() && nS < kStations; i += 3) { Station s{a[i].num(), a[i + 1].num(), (int)a[i + 2].num()}; Station& o = st[(size_t)nS++]; moved |= s.x != o.x || s.y != o.y; o = s; }
         for (size_t i = 0; i + 2 < b.size() && nL < kLines; i += 3) { Line l{(int)b[i].num(), (int)b[i + 1].num(), std::max(0, std::min(3, (int)b[i + 2].num())), 1}; if (l.a < 0 || l.b < 0 || l.a >= nS || l.b >= nS || l.a == l.b) continue;
             const Station &A = st[(size_t)l.a], &B = st[(size_t)l.b]; l.len = ways(A.x, A.y, B.x, B.y); Line& o = ln[(size_t)nL++]; moved |= l.a != o.a || l.b != o.b || l.col != o.col || l.len != o.len; o = l; }
-        const int t0 = trains, r0 = restart; trains = whole("trains", 2, 1, kTrains); changes = num("chg", 40, 0, 100) / 100; spread = whole("spread", 0, 0, 2);
+        const int t0 = trains, r0 = restart, d0 = seed0; const double c0 = changes; const std::array<bool, 4> o0{open[0], open[1], open[2], open[3]}; seed0 = seed; trains = whole("trains", 2, 1, kTrains); changes = num("chg", 40, 0, 100) / 100; spread = whole("spread", 0, 0, 2);
         for (int i = 0; i < 4; i++) { const char k[3] = {'l', (char)('1' + i), 0}; open[i] = !p.at(k).t || flag(k); }
         const std::string r = text("again", "4"); restart = r == "never" ? 0 : std::max(1, std::atoi(r.c_str()));
-        if (moved || s0 != nS || l0 != nL || t0 != trains || r0 != restart) epoch = -1;
+        moved |= s0 != nS || l0 != nL || t0 != trains || r0 != restart;
+        if (moved) epoch = -1;
+        if (moved || d0 != seed || c0 != changes || o0 != std::array<bool, 4>{open[0], open[1], open[2], open[3]}) { nMarks = 0; apart = 2048; whole0 = false; }
     }
     void depart(Train& r, int i, long long k) {   // at station r.to at step k: which way now?
         const int here = r.to, was = r.from; NoteRnd R((uint32_t)seed * 31u + (uint32_t)i, (uint32_t)r.hops, 41); r.hops++;
@@ -201,13 +210,40 @@ struct Metro : Player {
         for (int i = 0; i < trains; i++) while (tr[i].at <= k) { const bool stood = tr[i].from == tr[i].to; if (tr[i].at == k && !(stood && tr[i].hops)) hits |= 1u << i; depart(tr[i], i, tr[i].at); }
         return hits;
     }
+    void blockStart() override {
+        Player::blockStart();
+        if (c.Q == rc.quantum) hops = kHops;   // (a jump looks back in larger pieces: all of them share what reset() gave)
+        if (nS && nL && epoch >= 0 && done < seen - 1) reach(seen - 1);
+    }
+    void reset() override { Player::reset(); hops = kHops * 2; }
+    // the trains up to step k, as far as this block may; true: they are there
+    bool reach(long long k) {
+        const bool some = rc.taps;
+        while (done < k) {
+            const long long next = (nMarks + 1) * apart, to = !restart && whole0 ? std::min(k, next) : k;
+            for (int i = 0; i < trains; i++) while (tr[i].at <= to) { if (some && hops-- <= 0) return false; depart(tr[i], i, tr[i].at); }
+            keep(to);
+        }
+        return true;
+    }
+    void keep(long long k) {   // step k is done
+        done = k; if (restart || !whole0 || k != (nMarks + 1) * apart) return;
+        if (nMarks == kMarks) { for (int i = 0; i < kMarks / 2; i++) marks[(size_t)i] = marks[(size_t)(i * 2 + 1)]; nMarks = kMarks / 2; apart *= 2; if (k % apart) return; }
+        std::copy(tr, tr + kTrains, marks[(size_t)nMarks++].tr);
+    }
+    void from(long long e, long long k) {   // the start, or the last mark before step k
+        epoch = e; done = e - 1; whole0 = true;
+        const long long m = restart ? 0 : std::min((long long)nMarks, (k - 1) / apart);
+        if (m > 0) { std::copy(marks[(size_t)(m - 1)].tr, marks[(size_t)(m - 1)].tr + kTrains, tr); done = m * apart; return; }
+        for (int i = 0; i < kTrains; i++) { tr[i] = Train(); tr[i].from = tr[i].to = i * 3 % nS; tr[i].col = i % 3; tr[i].at = e; tr[i].hops = 0; }
+    }
     void step(long t, long long k, bool again) override {
         if (!nS || !nL) return;
         const long long R = restart ? std::max(1LL, std::llround(restart * 4 / rate)) : 0, e = R ? k / R * R : 0;
-        if (e != epoch || (again && k <= seen)) { epoch = e; for (int i = 0; i < kTrains; i++) { tr[i] = Train(); tr[i].from = tr[i].to = i * 3 % nS; tr[i].col = i % 3; tr[i].at = e; tr[i].hops = 0; } }
-        seen = k; if (k > e) drive(k - 1);
+        if (e != epoch || (again && (k <= seen || std::min((long long)nMarks, (k - 1) / apart) * apart > done))) from(e, k);
+        seen = k; if (!reach(k - 1)) return;
         int at[kTrains]; for (int i = 0; i < kTrains; i++) at[i] = tr[i].to;   // where they arrive now
-        const unsigned h = drive(k);
+        const unsigned h = drive(k); keep(k);
         for (int i = 0; i < trains; i++) if (h >> i & 1) {
             const Station& s = st[(size_t)at[i]]; int ways = 0; for (int j = 0; j < nL; j++) ways += ln[(size_t)j].a == at[i] || ln[(size_t)j].b == at[i];
             const int up = spread == 1 ? (i & 1 ? 12 : 0) : spread == 2 ? 12 * (i - 1) : 0;

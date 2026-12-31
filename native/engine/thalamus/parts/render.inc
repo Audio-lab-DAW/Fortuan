@@ -147,6 +147,7 @@ static void ovsQuantum(BusGraph* g, long long pf, bool keep) {
     g->renderLive(pos, E.ovsMask, E.ovsSrcL, E.ovsSrcR, E.qL.data(), E.qR.data());
     E.ovsQuanta++; E.ovsNodes += n;
 }
+static int64_t blockNs();   // parts/shield.inc: when the card asked for this block
 static void renderProject(float* L, float* R, int frames) {
     E.madeN = 0;
     BusGraph* g = E.graph;
@@ -267,7 +268,7 @@ static void renderProject(float* L, float* R, int frames) {
     // task NB, recording: the graph frame of the next sample handed to the device, and now
     if (on && (!E.tbPrime || E.lvHead)) { const long long behind = E.qFill - E.qRead, wait = E.waitFrames.load(std::memory_order_relaxed), at = E.lvDev.loop ? E.lvDev.placeAgo(behind) : E.playFrame.load(std::memory_order_relaxed) - (E.lvDev.rest ? 0 : behind);
               E.outPub.store(E.lvDev.on && (!wait || E.lvHead) ? std::max(0LL, at) : at - wait); partsPublish(behind + wait);
-              E.outPubNs.store((int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()); }
+              E.outPubNs.store(blockNs()); }
     else E.outPub.store(-1);
     bool two = E.tbState.load(std::memory_order_acquire) == 2;   // task NB H26 (task SM: no longer const, see the drain below)
     const int FADE = 240;                   // 5 ms at 48 kHz
@@ -303,7 +304,7 @@ static void renderProject(float* L, float* R, int frames) {
                 if (w - r < (uint64_t)std::max(1, std::min(E.tbD.load(std::memory_order_relaxed), std::max(4, E.tbNeed)))) { E.tbPrimeFrames++; L[i] = R[i] = 0.f; continue; }
                 E.tbPrime = false; E.startOff = i; E.startFrame = E.playFrame.load(std::memory_order_relaxed);
             }
-            if (r >= w) { E.tbLate++; E.dropReq.store(1, std::memory_order_relaxed); for (; i < frames; i++) L[i] = R[i] = 0.f; break; }   // the playback path ran out: a gap, counted (R7)
+            if (r >= w) { E.tbLate++; E.dropReq.store(1, std::memory_order_relaxed); E.gapAt = i; for (; i < frames; i++) L[i] = R[i] = 0.f; break; }   // the playback path ran out: a gap, counted (R7), carried over (parts/shield.inc)
             Eng::TbSlot& sl = E.tbQ[r % (uint64_t)E.tbK];
             const long long pf = sl.frame; const int Q = g->quantum; const size_t N = g->nodes.size();
             partsTake(E.lvDevCfg); E.lvDev = sl.pn;   // Live with parts, the loop: the seam this slot was made with
@@ -354,19 +355,22 @@ static void renderProject(float* L, float* R, int frames) {
     }
 }
 
-static void render(void*, float** out, int, int frames) {
-    outb::hub().begin(frames, steadyNs(), E.rate.load(std::memory_order_relaxed), E.monWant.load(std::memory_order_relaxed) ? E.monRing.data() : nullptr, Eng::MONCAP, Eng::MONS, E.monCh.load(std::memory_order_relaxed), E.monW.load(std::memory_order_acquire));   // Outboards (core/dev_outboard.h)
+// one block; render(), which the sound card calls, is around it (parts/shield.inc)
+static void shieldSide(int src);
+static void renderBlock(float** out, int frames) {
+    E.gapAt = -1; const int64_t askedNs = blockNs();
+    outb::hub().begin(frames, askedNs, E.rate.load(std::memory_order_relaxed), E.monWant.load(std::memory_order_relaxed) ? E.monRing.data() : nullptr, Eng::MONCAP, Eng::MONS, E.monCh.load(std::memory_order_relaxed), E.monW.load(std::memory_order_acquire));   // Outboards (core/dev_outboard.h)
     NPK.begin();   // speakers (np_cards.h): a callback that ends early is silent on every output
-    { const int64_t ns = steadyNs(); E.cbInNs.store(ns, std::memory_order_relaxed); E.cbAtNs.store(ns, std::memory_order_relaxed); E.cbFrames.store(frames, std::memory_order_relaxed); }   // task OVS: the watchdog's 'ping' sees a callback that never ends
+    { const int64_t ns = askedNs; E.cbInNs.store(ns, std::memory_order_relaxed); E.cbAtNs.store(ns, std::memory_order_relaxed); E.cbFrames.store(frames, std::memory_order_relaxed); }   // task OVS: the watchdog's 'ping' sees a callback that never ends
     E.inRender.store(1);
-    int src = E.source.load();
+    int src = E.source.load(); bool cut = false;
     if (src == 0 && E.stSwap.load()) {   // task SM: a reload is swapping the graph in: wait for it (at most 5 ms, with a big buffer a quarter of it: a gap would be as long as the buffer), then play on
         E.inSpin.store(1);
         const auto t0 = std::chrono::steady_clock::now();
         const double lim = std::max(0.005, 0.25 * frames / std::max(1.0, E.rate.load(std::memory_order_relaxed)));
         while (E.stSwap.load() && E.source.load() == 0 && !BRG.open.load() && std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < lim) {}
         src = E.source.load(); E.inSpin.store(0);
-        if (src == 4) E.stWaits++; else if (!BRG.open.load()) E.stGaps++;
+        if (src == 4) E.stWaits++; else if (!BRG.open.load()) { E.stGaps++; cut = E.playing.load(std::memory_order_relaxed); }   // it took too long: the shield carries the sound on
     }
     const bool link = src == 4 && linkBegin(frames);   // Ableton Link (parts/link.inc): a relaxed load when it is off
     if (src == 1) {
@@ -384,7 +388,7 @@ static void render(void*, float** out, int, int frames) {
     } else if (src == 4 && restStays(frames)) {   // Energy saver: silence, and nothing below has anything to do
         memset(out[0], 0, sizeof(float) * frames); memset(out[1], 0, sizeof(float) * frames);
         if (link) LNK.end(false);
-        E.inRender.store(0);
+        shieldSide(0); E.inRender.store(0);
         E.cbOutNs.store(steadyNs(), std::memory_order_relaxed); E.cbInNs.store(0, std::memory_order_relaxed);
         return;
     } else if (src == 4) {
@@ -460,7 +464,7 @@ static void render(void*, float** out, int, int frames) {
     if (link) LNK.end(E.playing.load(std::memory_order_relaxed));
     if (RST.want.load(std::memory_order_relaxed)) restCount(frames, pk < 1e-7f);   // (what the lines above add keeps it awake by itself)
     else RST.quiet = 0;
-    E.inRender.store(0);
+    shieldSide(src); if (cut) E.gapAt = 0; E.inRender.store(0);
     E.cbOutNs.store(steadyNs(), std::memory_order_relaxed); E.cbInNs.store(0, std::memory_order_relaxed);   // task OVS
 }
 

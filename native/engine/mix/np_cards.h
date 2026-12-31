@@ -159,6 +159,7 @@ struct Cards {
     // ---- the leader's thread
     void begin() { lead.fresh = false; }                           // first thing in its callback: one that does not come to run() is silent
     const float* channel(int ch, int chans, int n) { return spN.load(std::memory_order_relaxed) > 0 ? lead.channel(ch, chans, n) : nullptr; }
+    bool speaks() const { return on.load(std::memory_order_relaxed) || spN.load(std::memory_order_relaxed) > 0; }   // other cards, or speakers of their own
     double leadFrames() const { return extra.load(std::memory_order_relaxed); }
     std::mutex m; std::vector<std::unique_ptr<Card>> cards; double ms = 0;   // m: the list
 private:
@@ -180,7 +181,7 @@ private:
             c.follow.lag = wait + c.want.ms / 1000 + lead - c.latency;
         }
         on.store(any);
-        for (auto& p : cards) if (Card& c = *p; c.error.empty() && !c.open) { c.follow.state = follow::Follower::waiting; if (!speakers.empty()) { c.stage.make(true); if (feed.nx.load()) c.stage.makeBus(); } c.stream.each = Card::channel; c.open = c.stream.start(c.dev, Card::render, &c, c.error); if (!c.open && c.error.empty()) c.error = "it did not open"; }
+        for (auto& p : cards) if (Card& c = *p; c.error.empty() && !c.open) { c.follow.state = follow::Follower::waiting; if (!speakers.empty()) { c.stage.make(true); if (feed.nx.load()) c.stage.makeBus(); } c.stream.web = false; c.stream.each = Card::channel; c.open = c.stream.start(c.dev, Card::render, &c, c.error); if (!c.open && c.error.empty()) c.error = "it did not open"; }
         resolve(leader, &L);
     }
     // which card and output each speaker is, for the cards' threads

@@ -154,9 +154,15 @@ class SongTab : public View {
     name->colorFn = [this](const Theme& th) { return th.flat ? (on ? th.ink : th.lab) : on ? pageC(SK_ColorWHITE) : pageC(0xffaeb1ba); };
     name->lines(1);
     name->shrink(1);
+    state = add<Label>("", 1, Label::Custom, 400);
+    state->colorFn = [this](const Theme& th) { return unsaved ? th.warn : th.mut; };
+    state->setHidden(true);
+    YGNodeStyleSetMargin(state->node(), YGEdgeLeft, 8);
     stand();
   }
   Label* name = nullptr;
+  Label* state = nullptr;  // the open song: "Saved" or "Not saved" in words (Ilja's pick SV 1, 31 Dec 2026)
+  bool unsaved = false;
   bool on = false, xHover = false;
   // the open song's tab: a cartouche before the name. It turns while the song plays, and its tape is wound as far as the
   // song is; stopped it stands. Always there, so no tab moves when Play is pressed.
@@ -357,13 +363,27 @@ class TabStrip : public View {
       v->turned = fRun.turned();
       v->setCloud(t[i].cloud, t[i].cloudText);
       v->setMates(t[i].mates, t[i].matesText);
-      v->name->setText((t[i].dirty ? "• " : "") + t[i].name);
+      v->name->setText((!song && t[i].dirty ? "• " : "") + t[i].name);
+      v->unsaved = t[i].dirty;
+      v->state->setHidden(!song);
+      v->state->setText(t[i].dirty ? "Not saved" : "Saved");
+      v->state->refresh();
       v->name->setWeight(v->on && flatLook() ? 600 : 400);
       v->name->refresh();
       v->invalidate();
     }
     relayout();
     return fTabs[std::clamp(shown, 0, (int)fTabs.size() - 1)]->name;
+  }
+  void unsaved(bool dirty) {  // the open song was changed or saved
+    for (SongTab* v : fTabs)
+      if (v->on) {
+        v->unsaved = dirty;
+        v->state->setText(dirty ? "Not saved" : "Saved");
+        v->state->refresh();
+        v->invalidate();
+      }
+    relayout();
   }
   bool pointer(const PointerEvent& e, SkPoint p) override {
     const int i = at(p);
@@ -1309,6 +1329,11 @@ void ArrangeScreen::shrinkBar(bool on) {
   b->animate();
 }
 
+void ArrangeScreen::showSaved(bool dirty) {
+  fName->setText(fSong->name);
+  static_cast<TabStrip*>(fTabStrip)->unsaved(dirty);
+  if (fTopName) fTopName->setText((dirty ? "• " : "") + fSong->name);
+}
 void ArrangeScreen::setTabs(const std::vector<TabInfo>& tabs, int shown) {
   fName = static_cast<TabStrip*>(fTabStrip)->set(tabs, shown);
   if (shown >= 0 && shown < (int)tabs.size()) fTopName->setText((tabs[(size_t)shown].dirty ? "• " : "") + tabs[(size_t)shown].name);
