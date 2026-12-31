@@ -6,6 +6,7 @@
 // border and blend. A crossfade is dragged by its ends (longer, shorter), its middle (the blend moves) and its dot (the curve).
 #include <algorithm>
 #include <cmath>
+#include <set>
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
@@ -16,8 +17,21 @@
 namespace fn::ui {
 
 // ---- several clips: what the pressed one did since the press, for all of them
-bool ArrTimeline::groupOpen(const std::string& id) {
-  fGroupOn = fStretchSel && fS->fSong->openGroup(fS->selected(), id, fGroup);
+std::vector<std::string> ArrTimeline::inHand(const std::string& id, int edge) const {
+  const song::Song* S = fS->fSong.get();
+  if (!fStretchSel) return edge == 2 ? std::vector<std::string>{id} : S->editMates(id, edge);
+  std::vector<std::string> ids = fS->selected();
+  if (edge < 0) return ids;
+  std::set<std::string> out;  // selected with it as one take, but not of this edge
+  for (const std::string& m : S->editMates(id)) for (const std::string& q : S->chainOf(m)) out.insert(q);
+  for (const std::string& m : edge == 2 ? std::vector<std::string>{id} : S->editMates(id, edge)) for (const std::string& q : S->chainOf(m)) out.erase(q);
+  std::erase_if(ids, [&](const std::string& q) { return out.count(q) > 0; });
+  return ids;
+}
+bool ArrTimeline::groupOpen(const std::string& id, ArrHit::Zone z) {
+  const int edge = z == ArrHit::ResizeL || z == ArrHit::FadeIn || z == ArrHit::FadeInCurve ? 0 : z == ArrHit::ResizeR || z == ArrHit::FadeOut || z == ArrHit::FadeOutCurve ? 1 : z == ArrHit::Gain ? 2 : -1;
+  const std::vector<std::string> ids = inHand(id, edge);
+  fGroupOn = ids.size() > 1 && fS->fSong->openGroup(ids, id, fGroup);
   return fGroupOn;
 }
 
@@ -84,9 +98,24 @@ bool ArrTimeline::blendAt(int ti, SkPoint p, ArrHit* h) const {
   return hit;
 }
 
+std::vector<song::Song::Blend> ArrTimeline::blendMates(const song::Song::Blend& q) const {
+  const song::Song* S = fS->fSong.get();
+  std::vector<song::Song::Blend> r;
+  int t, i;
+  if (!S->findClip(q.a, t, i)) return r;
+  for (int k : S->editTracks(t)) {
+    if (k == t) continue;
+    const std::vector<song::Clip>& cs = S->tracks[(size_t)k].clips;
+    for (const song::Clip& a : cs)
+      for (const song::Clip& b : cs)
+        if (song::Song::Blend m; &a != &b && std::fabs(b.start - q.at) < q.w + .1 && S->openBlend(a.id, b.id, m) && std::fabs(m.at - q.at) < .02 && std::fabs(m.w - q.w) < .02) r.push_back(m);
+  }
+  return r;
+}
 bool ArrTimeline::blendDown(const ArrHit& h) {
   song::Song* S = fS->fSong.get();
   if (!S->openBlend(h.blend[0], h.blend[1], fBlend)) return false;
+  fBlendMates = blendMates(fBlend);
   fBlendZone = h.zone;
   fBlendTold = false;
   int t, i;
@@ -97,11 +126,14 @@ void ArrTimeline::blendDrag(SkPoint p, bool free) {
   song::Song* S = fS->fSong.get();
   const double d = beatAt(p.x()) - fB0;
   const song::Song::Blend& q = fBlend;
+  std::vector<const song::Song::Blend*> all{&fBlend};
+  for (const auto& m : fBlendMates) all.push_back(&m);
   if (fBlendZone == ArrHit::BlendCurve) {
     const double v = std::clamp(fCurve0 + (fP0.y() - p.y()) / 45, -1.0, 1.0);
-    S->blendCurve(q, std::fabs(v) < 0.06 ? 0 : v, true);
+    for (const auto* m : all) S->blendCurve(*m, std::fabs(v) < 0.06 ? 0 : v, true);
   } else if (fBlendZone == ArrHit::BlendMid) {
-    S->setBlend(q, fS->snapBeat(q.at + d, free), q.w / 2, q.w / 2, true);
+    const double at = fS->snapBeat(q.at + d, free);
+    for (const auto* m : all) S->setBlend(*m, at, q.w / 2, q.w / 2, true);
   } else {
     if (q.w <= 0 && q.hi - q.at < 1 / 64.0 && q.at - q.lo < 1 / 64.0) {  // both recordings end at the border
       if (!fBlendTold && window()) window()->notify("No sound past this border: both recordings are used to their edge. Shorten one clip first.", 0);
@@ -109,7 +141,7 @@ void ArrTimeline::blendDrag(SkPoint p, bool free) {
       return;
     }
     const double w = q.w <= 0 ? std::fabs(d) : q.w / 2 + (fBlendZone == ArrHit::BlendL ? -d : d);
-    S->setBlend(q, q.at, w, w, true);
+    for (const auto* m : all) S->setBlend(*m, q.at, w, w, true);
   }
   fS->liveEdited();
 }
@@ -117,7 +149,13 @@ bool ArrTimeline::blendReset(const ArrHit& h) {  // a double-click: no crossfade
   song::Song* S = fS->fSong.get();
   song::Song::Blend q;
   if (h.zone == ArrHit::BlendMid || !S->openBlend(h.blend[0], h.blend[1], q)) return false;
-  if (q.w > 0 && (h.zone == ArrHit::BlendCurve ? S->blendCurve(q, .5, false) : S->setBlend(q, q.at, 0, 0, false))) fS->edited();
+  if (q.w <= 0) return true;
+  std::vector<song::Song::Blend> all = blendMates(q);
+  all.push_back(q);
+  bool ok = false;
+  for (const song::Song::Blend& m : all) ok = (h.zone == ArrHit::BlendCurve ? S->blendCurve(m, .5, true) : S->setBlend(m, m.at, 0, 0, true)) || ok;
+  S->endGesture();
+  if (ok) fS->edited();
   return true;
 }
 

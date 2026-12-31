@@ -16,6 +16,7 @@ namespace fn::ui {
 
 struct Theme {
   std::string id = "classic", name = "Classic";
+  std::string look = "classic";  // the id with what is laid over it: what a kept picture of these colours goes by
   bool light = false;
   // surfaces
   SkColor bg, chrome, panel, panel2, strip, display, glass, line;

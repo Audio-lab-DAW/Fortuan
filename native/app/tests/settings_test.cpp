@@ -2628,7 +2628,7 @@ void testPages(const std::string& out) {
       check(r.findAny("Theme Chalkboard") != nullptr, "... until More themes is pressed");
       r.click(r.findAny("Theme Dark"));
       r.settle(0.3);
-      View* sl = r.findAny("Theme slider Brightness");
+      View* sl = r.findAny("Theme slider Dark-Light");
       check(sl != nullptr, "Theme page: has the sliders");
       if (sl) {
         const SkRect b = sl->winRect();
