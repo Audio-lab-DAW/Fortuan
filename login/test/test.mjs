@@ -44,9 +44,10 @@ const call = (method, path, body, headers = {}) => worker.fetch(new Request('htt
 const bearer = k => ({ authorization: 'Bearer ' + k });
 const start = async (key, computer = 'MacBook') => (await call('POST', '/api/start', { computer }, key ? bearer(key) : {})).json();
 const wait = async r => (await call('GET', '/api/wait', null, bearer(r.wait))).json();
-const link = () => /https:\/\/id\.test(\/l\/[\w-]+)/.exec(mails.at(-1).body)[1];
+const codeIn = m => /ype this code(?: in Fortuan)?: (\d{3}) (\d{3})/.exec(m.body).slice(1).join('');
+const enter = (r, code = codeIn(mails.at(-1))) => call('POST', '/api/code', { id: r.id, code });
 const ask = (r, email) => call('POST', '/api/mail', { id: r.id, email });
-const signIn = async (email = 'a@b.co', key) => { const r = await start(key); await ask(r, email); await call('POST', link()); return wait(r); };
+const signIn = async (email = 'a@b.co', key) => { const r = await start(key); await ask(r, email); await enter(r); return wait(r); };
 async function oauth(p, r) {
   const go = await call('GET', `/auth/${p}?r=${r.id}`), state = new URL(go.headers.get('location')).searchParams.get('state');
   const back = await call('GET', `/auth/${p}/back?code=c&state=${state}`, null, { cookie: go.headers.get('set-cookie').split(';')[0] });
@@ -54,27 +55,40 @@ async function oauth(p, r) {
 }
 const jwtFor = (sub, more) => jwt = { aud: 'cid', sub, exp: Date.now() / 1000 + 60, ...more };
 
-test('a mailed link signs in once, and only after the press', async () => {
+test('the code signs in once, with nothing to press in the mail', async () => {
   const r = await start(); await ask(r, 'A@B.co');
-  const l = link();
-  for (let i = 0; i < 3; i++) assert.equal((await call('GET', l)).status, 200);
+  const m = mails.at(-1), code = codeIn(m);
+  // No port given: no button to press, only the code.
+  assert(!m.body.includes('https://'));
   assert.equal((await wait(r)).state, 'waiting');
-  const page = await (await call('GET', l)).text();
-  assert(page.includes(r.number.slice(0, 3) + ' ' + r.number.slice(3)) && page.includes('Sign in on MacBook'));
-  assert.equal((await call('POST', l)).status, 200);
-  assert.equal((await call('POST', l)).status, 410);
+  assert.equal((await enter(r, `${code.slice(0, 3)} ${code.slice(3)}`)).status, 200);
+  assert.equal((await enter(r)).status, 410);
   const s = await wait(r);
   assert.equal(s.state, 'in'); assert.equal(s.email, 'a@b.co');
   assert.equal((await wait(r)).state, 'gone');
   assert.equal((await call('GET', '/api/me', null, bearer(s.key))).status, 200);
 });
-test('late links, late requests and somebody else\'s wait key get nothing', async () => {
+test('wrong, late and guessed codes get nothing', async () => {
   const r = await start(); await ask(r, 'a@b.co');
+  const wrong = String((+codeIn(mails[0]) + 1) % 1e6).padStart(6, '0');
+  // Another sign-in's code is no use here.
+  const other = await start(); await ask(other, 'c@d.co');
+  assert.equal((await enter(r, codeIn(mails[1]) === codeIn(mails[0]) ? wrong : codeIn(mails[1]))).status, 400);
+  for (let i = 0; i < 4; i++) assert.equal((await enter(r, wrong)).status, 400);
+  assert.equal((await enter(r, codeIn(mails[0]))).status, 429);
   await q('UPDATE tickets SET until = 0').run();
-  assert.equal((await call('POST', link())).status, 410);
+  assert.notEqual((await enter(other, codeIn(mails[1]))).status, 200);
   await q('UPDATE requests SET until = 0').run();
   assert.equal((await wait(r)).state, 'gone');
   assert.equal((await wait({ wait: 'x'.repeat(43) })).state, 'gone');
+});
+test('the browser page takes the code and offers a passkey without asking for one', async () => {
+  const r = await start(), form = body => worker.fetch(new Request('https://id.test' + body[0], { method: 'POST', body: new URLSearchParams(body[1]) }), ENV);
+  const asked = await (await form(['/in', { r: r.id, email: 'a@b.co' }])).text();
+  assert(asked.includes('autocomplete="one-time-code"'));
+  const done = await (await form(['/in/code', { r: r.id, code: codeIn(mails.at(-1)) }])).text();
+  assert(done.includes('Go back to Fortuan') && done.includes('(optional)'));
+  assert.equal((await wait(r)).state, 'in');
 });
 test('every mail service failing, one by one and all', async () => {
   const names = SERVICES.map(s => s.name);
@@ -143,7 +157,7 @@ test('a passkey is made after a link and then signs in without mail', async () =
     const pair = generateKeyPairSync(type, options), hash = v => createHash('sha256').update(v).digest(), id = Buffer.from('credential-' + type + '-0123456789').toString('base64url');
     const data = Buffer.concat([hash('id.test'), Buffer.from([1, 0, 0, 0, 0])]), client = (t, challenge, origin = 'https://id.test') => Buffer.from(JSON.stringify({ type: t, challenge, origin }));
     let r = await start(); await ask(r, type + '@b.co');
-    const done = await (await call('POST', link())).text(), t = /data-t="([\w-]+)"/.exec(done)[1];
+    const done = await (await worker.fetch(new Request('https://id.test/in/code', { method: 'POST', body: new URLSearchParams({ r: r.id, code: codeIn(mails.at(-1)) }) }), ENV)).text(), t = /data-t="([\w-]+)"/.exec(done)[1];
     let c = (await (await call('POST', '/passkey/challenge', { t })).json()).challenge;
     assert.equal((await call('POST', '/passkey/add', { t, id, alg, client: client('webauthn.create', c).toString('base64url'), data: data.toString('base64url'), key: pair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64url') })).status, 200);
     const use = async (origin) => {
@@ -169,9 +183,10 @@ test('a mail problem or a broken server never signs anyone out', async () => {
   const broken = await worker.fetch(new Request('https://id.test/api/me', { headers: bearer(a.key) }), { DB: { prepare() { throw new Error('down'); } } });
   assert.equal(broken.status, 503);
 });
-test('a computer\'s name cannot put code on the page', async () => {
+test('a computer\'s name cannot put code on the page or in the mail', async () => {
   const r = await start(null, '<script>x</script>'); await ask(r, 'a@b.co');
-  assert(!(await (await call('GET', link())).text()).includes('<script>x'));
+  assert(!JSON.parse(mails.at(-1).body).Content.Simple.Body.Html.Data.includes('<script>x'));
+  assert(!(await (await call('GET', '/in?r=' + r.id)).text()).includes('<script>x'));
 });
 test('the pass can be checked without the server', async () => {
   const pair = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
@@ -223,9 +238,8 @@ test('accepted but late: the same sign-in goes once more through the other group
   await wait(r); await wait(r); await call('GET', '/api/sent?r=' + r.id);
   assert.equal(mails.length, 2); assert.equal(mails[1].by, 'brevo');
   await age(60e3); await wait(r); assert.equal(mails.length, 2);
-  // Either link works, once.
-  const links = mails.map(m => /https:\/\/id\.test(\/l\/[\w-]+)/.exec(m.body)[1]);
-  assert.equal((await call('POST', links[0])).status, 200); assert.equal((await call('POST', links[1])).status, 410);
+  // Either code works, once.
+  assert.equal((await enter(r, codeIn(mails[0]))).status, 200); assert.equal((await enter(r, codeIn(mails[1]))).status, 410);
 });
 test('a delivered mail is not sent twice, a refused address shows at once', async () => {
   let r = await start(); await ask(r, 'a@b.co'); assert.equal((await report(mails.at(-1), 'delivered')).status, 200);
@@ -269,4 +283,37 @@ test('Amazon asks to confirm its reports, and only Amazon is visited', async () 
   for (const SubscribeURL of ['https://sns.eu-central-1.amazonaws.com/?Action=ConfirmSubscription', 'https://evil.test/x'])
     await worker.fetch(new Request('https://id.test/hook/ses/hk', { method: 'POST', body: JSON.stringify({ Type: 'SubscriptionConfirmation', SubscribeURL }) }), env);
   assert.deepEqual(seen, ['https://sns.eu-central-1.amazonaws.com/?Action=ConfirmSubscription']);
+});
+// The mail's button, for an app that listens on its own computer.
+const startAt = async port => (await call('POST', '/api/start', { computer: 'MacBook', port })).json();
+const button = () => /https:\/\/id\.test\/o\/([\w-]+)/.exec(mails.at(-1).body)[1];
+const press = (r, t) => call('POST', '/api/open', { t }, bearer(r.wait));
+test('the button leads to the app on the same computer and signs it in, once', async () => {
+  const r = await startAt(51234); await ask(r, 'a@b.co');
+  const t = button(), body = mails.at(-1).body;
+  const html = JSON.parse(body).Content.Simple.Body.Html.Data;
+  assert(html.indexOf('Sign in to Fortuan</a>') < html.indexOf('Reading on your phone?'));
+  // A scanner may open it as often as it likes.
+  for (let i = 0; i < 3; i++) assert.equal((await call('GET', '/o/' + t)).headers.get('location'), 'http://127.0.0.1:51234/signin?t=' + t);
+  assert.equal((await wait(r)).state, 'waiting');
+  assert.equal((await press(r, t)).status, 200);
+  assert.equal((await press(r, t)).status, 410);
+  assert.equal((await wait(r)).email, 'a@b.co');
+});
+test('a tricked press lets nobody else in', async () => {
+  const attacker = await startAt(51234); await ask(attacker, 'victim@b.co');
+  const t = button(), victim = await startAt(51234);
+  // The victim's app gets the key, but it is not for their sign-in; without the asker's key it is useless.
+  assert.equal((await press(victim, t)).status, 410);
+  assert.equal((await call('POST', '/api/open', { t })).status, 410);
+  // Nor does the older press-to-approve page take it.
+  assert.equal((await call('POST', '/l/' + t)).status, 410);
+  assert.equal((await wait(attacker)).state, 'waiting');
+  assert.equal((await press(attacker, t)).status, 200);
+});
+test('on a phone the button says to use the code, and a bad port gives no button', async () => {
+  const r = await startAt(51234); await ask(r, 'a@b.co');
+  const phone = await call('GET', '/o/' + button(), null, { 'user-agent': 'iPhone' });
+  assert.equal(phone.status, 200); assert((await phone.text()).includes('Type the code'));
+  for (const port of [80, '51234', 70000]) { await ask(await startAt(port), 'b@b.co'); assert(!mails.at(-1).body.includes('/o/')); }
 });

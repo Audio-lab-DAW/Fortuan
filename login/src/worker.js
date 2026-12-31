@@ -2,6 +2,7 @@
 import { MIN, HOUR, DAY, address, allow, b64, bytes, esc, json, page, random, sha, sql, str } from './util.js';
 import * as mail from './mail.js';
 import { hooked, hook } from './hooks.js';
+import { letter } from './letter.js';
 import { SERVICES, keys, ready, identify } from './services.js';
 import * as passkey from './passkey.js';
 
@@ -32,7 +33,7 @@ async function ticket(env, request, kind, subject, email, life = LIFE) {
   await sql(env, 'INSERT INTO tickets (key, request, kind, subject, email, until) VALUES (?,?,?,?,?,?)', await sha(t), request, kind, subject, email || null, Date.now() + life).run();
   return t;
 }
-const find = async (env, t, kind) => sql(env, `SELECT * FROM tickets WHERE key = ? AND until > ? AND kind ${kind ? '= ?' : "NOT IN ('state','challenge','enrol','out')"}`, ...[await sha(String(t)), Date.now(), ...(kind ? [kind] : [])]).first();
+const find = async (env, t, kind) => sql(env, `SELECT * FROM tickets WHERE key = ? AND until > ? AND kind ${kind ? '= ?' : "NOT IN ('state','challenge','enrol','out','code','open')"}`, ...[await sha(String(t)), Date.now(), ...(kind ? [kind] : [])]).first();
 // Takes a ticket away; only the one who gets it back may use it.
 const spend = async (env, key) => sql(env, 'DELETE FROM tickets WHERE key = ? RETURNING *', key).first();
 
@@ -68,7 +69,8 @@ async function out(env, t, press) {
 async function start(env, req) {
   const b = await input(req), computer = str(b.computer, 40) || 'Computer', s = await session(env, req);
   const id = random(), wait = random(), number = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
-  await sql(env, 'INSERT INTO requests (id, wait, number, computer, until, adding) VALUES (?,?,?,?,?,?)', await sha(id), await sha(wait), number, computer, Date.now() + LIFE, s?.account || null).run();
+  const port = Number.isInteger(b.port) && b.port >= 1024 && b.port <= 65535 ? b.port : null;
+  await sql(env, 'INSERT INTO requests (id, wait, number, computer, until, adding, port) VALUES (?,?,?,?,?,?,?)', await sha(id), await sha(wait), number, computer, Date.now() + LIFE, s?.account || null, port).run();
   return json({ id, wait, number, open: `${origin(env, req)}/in?r=${id}` });
 }
 
@@ -94,25 +96,59 @@ async function sendLink(env, req, id, to) {
   const r = await open(env, id); if (!r) return { error: 'Sign-in expired. Start again in Fortuan.', status: 410 };
   if (!to) return { error: 'Check the address.', status: 400 };
   const ip = req.headers.get('cf-connecting-ip') || 'local';
-  if (!await allow(env, 'to:' + to, 5, HOUR) || !await allow(env, 'from:' + ip, 15, HOUR)) return { error: 'Too many links. Try again in an hour.', status: 429 };
+  if (!await allow(env, 'to:' + to, 5, HOUR) || !await allow(env, 'from:' + ip, 15, HOUR)) return { error: 'Too many mails. Try again in an hour.', status: 429 };
   const list = await mail.state(env), share = mail.used(list);
   if (share >= 1) return { error: 'Mail is not available right now. Use another way in.', status: 503 };
   const answer = { ok: true, busy: share >= BUSY };
   if (share >= RESERVE && !await sql(env, 'SELECT 1 FROM accounts WHERE email = ?', to).first()) return answer;
   // "Send again" goes through another service than the last one.
-  const by = await linkMail(env, req, r, to, { after: (await last(env, r.id))?.provider });
+  const by = await signInMail(env, req, r, to, { after: (await last(env, r.id))?.provider });
   if (!by) return { error: 'Mail did not go out. Try again or use another way in.', status: 503 };
   await warn(env);
   return answer;
 }
 
-async function linkMail(env, req, r, to, how) {
-  const link = `${origin(env, req)}/l/${await ticket(env, r.id, 'mail', to, to)}`;
-  return mail.send(env, {
-    to, request: r.id, subject: 'Sign in to Fortuan',
-    text: `Sign in on ${r.computer}:\n${link}\n\nWorks once, for 15 minutes. Not you? Do nothing.`,
-    html: `<p><a href="${link}">Sign in on ${esc(r.computer)}</a></p><p>Works once, for 15 minutes. Not you? Do nothing.</p>`
-  }, how);
+// The mail's button signs in only the computer it is pressed on, and only if that computer asked:
+// it leads to Fortuan on 127.0.0.1, which hands the button's key back with its own. The code is the backup.
+async function signInMail(env, req, r, to, how) {
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
+  await sql(env, "INSERT OR REPLACE INTO tickets (key, request, kind, subject, email, until) VALUES (?,?,'code',?,?,?)", await sha(`code:${r.id}:${code}`), r.id, to, to, Date.now() + LIFE).run();
+  const link = r.port ? `${origin(env, req)}/o/${await ticket(env, r.id, 'open', to, to)}` : '';
+  return mail.send(env, { to, request: r.id, ...letter(code, r.computer, link) }, how);
+}
+
+// Opening the button's page changes nothing, so a mail scanner cannot use it up.
+async function openApp(env, req, t) {
+  const k = await find(env, t, 'open'); if (!k) return gone();
+  const r = await sql(env, 'SELECT port FROM requests WHERE id = ? AND until > ? AND approved IS NULL', k.request, Date.now()).first(); if (!r?.port) return gone();
+  if (/Android|iPhone|iPad|Mobile/i.test(req.headers.get('user-agent') || '')) return page('Use the code', '<p>Type the code from the mail in Fortuan on your computer.</p>');
+  return new Response(null, { status: 302, headers: { location: `http://127.0.0.1:${r.port}/signin?t=${t}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+}
+
+// Fortuan, having received the button's key: both keys must belong to the same sign-in.
+async function pressed(env, req) {
+  const wait = /^Bearer ([\w-]{43})$/.exec(req.headers.get('authorization') || '')?.[1], b = await input(req), k = await find(env, b.t, 'open');
+  const r = wait && k && await sql(env, 'SELECT * FROM requests WHERE wait = ? AND id = ? AND until > ? AND approved IS NULL', await sha(wait), k.request, Date.now()).first();
+  if (!r || !await spend(env, k.key)) return json({ error: 'This button is for another sign-in. Type the code instead.' }, 410);
+  const id = await account(env, { kind: 'mail', subject: k.email, email: k.email }, r.adding);
+  if (!id) return json({ error: 'That address belongs to another account.' }, 409);
+  await sql(env, 'UPDATE requests SET approved = ? WHERE id = ?', id, r.id).run();
+  return json({ ok: true });
+}
+
+// The code, typed where the sign-in was started. It is enough on its own.
+async function typed(env, id, code) {
+  const r = await open(env, id); if (!r) return { error: 'Sign-in expired. Start again in Fortuan.', status: 410 };
+  const sent = await sql(env, "SELECT email FROM tickets WHERE request = ? AND kind = 'code' AND until > ?", r.id, Date.now()).first();
+  if (!sent) return { error: 'Ask for a code first.', status: 400 };
+  // Six digits can be guessed, so: five tries a sign-in, twenty a day for one address.
+  if (!await allow(env, 'code:' + r.id, 5, LIFE) || !await allow(env, 'try:' + sent.email, 20, DAY)) return { error: 'Too many tries. Use another way in.', status: 429 };
+  const k = await spend(env, await sha(`code:${r.id}:${String(code || '').replace(/\D/g, '')}`));
+  if (!k || k.until < Date.now()) return { error: 'Wrong code.', status: 400 };
+  const account_ = await account(env, { kind: 'mail', subject: k.email, email: k.email }, r.adding);
+  if (!account_) return { error: 'That address belongs to another account.', status: 409 };
+  await sql(env, 'UPDATE requests SET approved = ? WHERE id = ?', account_, r.id).run();
+  return { ok: true, account: account_, request: r.id };
 }
 
 const last = (env, request) => sql(env, 'SELECT * FROM sends WHERE request = ? ORDER BY at DESC, rowid DESC LIMIT 1', request).first();
@@ -125,9 +161,9 @@ async function chase(env, req, r) {
   if (s.retried || !hooked(env, s.provider) || Date.now() - s.at < 30e3) return 'sent';
   // Only one asker gets to do it.
   const claim = await sql(env, "UPDATE sends SET retried = 1 WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM sends WHERE request = ?2 AND retried = 1)", s.id, r.id).run();
-  const k = claim.meta.changes && await sql(env, "SELECT email FROM tickets WHERE request = ? AND kind = 'mail' AND until > ?", r.id, Date.now()).first();
+  const k = claim.meta.changes && await sql(env, "SELECT email FROM tickets WHERE request = ? AND kind = 'code' AND until > ?", r.id, Date.now()).first();
   if (k) {
-    await linkMail(env, req, r, k.email, { after: s.provider, extra: true });
+    await signInMail(env, req, r, k.email, { after: s.provider, extra: true });
     if (await mail.judge(env, s.provider)) await alarm(env, 'late:' + s.provider, `${s.provider} brings sign-in mail late. It rests for 30 minutes.`);
   }
   return 'sent';
@@ -146,14 +182,16 @@ async function warn(env) {
 
 // ---- the browser ----
 
-// The mail page asks how the mail is doing, so a refused address shows at once.
-const WATCH = id => `const said=document.getElementById('said'),t=setInterval(async()=>{try{const s=await(await fetch('/api/sent?r=${encodeURIComponent(id)}')).json();
-if(s.mail==='bounced')said.textContent='That address refused the mail. Check it or use another way.';if(s.mail==='delivered')said.textContent='Delivered. Look in spam too.';if(s.mail==='gone')clearInterval(t)}catch{}},5000);`;
+// Six digits send themselves. The page also asks how the mail is doing, so a refused address shows at once.
+const WATCH = id => `const said=document.getElementById('said'),c=document.getElementById('c');let sent=0;
+c.oninput=()=>{if(!sent&&c.value.replace(/\\D/g,'').length===6){sent=1;c.form.requestSubmit()}};
+const t=setInterval(async()=>{try{const s=await(await fetch('/api/sent?r=${encodeURIComponent(id)}')).json();
+if(s.mail==='bounced')said.textContent='That address refused the mail. Check it or use another way.';if(s.mail==='gone')clearInterval(t)}catch{}},5000);`;
 
 async function chooser(env, id) {
   const r = await open(env, id); if (!r) return gone();
   const q = encodeURIComponent(id);
-  const email = `<form method="post" action="/in"><input type="hidden" name="r" value="${esc(id)}"><input type="email" name="email" placeholder="Email" autocomplete="email" required><button class="main">Email me a link</button></form>`;
+  const email = `<form method="post" action="/in"><input type="hidden" name="r" value="${esc(id)}"><input type="email" name="email" placeholder="Email" autocomplete="email" required><button class="main">Email me a sign-in mail</button></form>`;
   const other = ready(env).map(p => `<a class="b" href="/auth/${p}?r=${q}">${SERVICES[p].name}</a>`).join('') + (r.adding ? '' : `<button id="pk" data-t="${esc(id)}">Passkey</button>`);
   // After two mails, the ways that need none come first.
   const { n } = await sql(env, 'SELECT COUNT(*) AS n FROM sends WHERE request = ?', r.id).first();
@@ -212,9 +250,20 @@ async function approve(env, t) {
   const id = await account(env, k, r.adding);
   if (!id) return page('Already in use', '<p>That way in belongs to another account.</p>', { status: 409 });
   await sql(env, 'UPDATE requests SET approved = ? WHERE id = ?', id, r.id).run();
-  // Offer a passkey, never insist.
-  const e = await ticket(env, r.id, 'enrol', id, null);
-  return page('Done', `<p>Go back to Fortuan.</p><button id="pk" data-make="1" data-t="${e}">Make a passkey for next time</button><p id="said" class="q"></p>`, { script: passkey.SCRIPT });
+  return done(env, r.id, id);
+}
+
+// Signed in. A passkey is an extra, offered and never needed.
+async function done(env, request, account_) {
+  const e = await ticket(env, request, 'enrol', account_, null);
+  return page('Signed in', `<p>Go back to Fortuan.</p><button id="pk" data-make="1" data-t="${e}">Add a passkey (optional)</button><p class="q">Fingerprint, face or computer password.</p><p id="said" class="q"></p>`, { script: passkey.SCRIPT });
+}
+
+// Where the code is typed in the browser. Six digits send themselves.
+function codePage(id, note, status = 200) {
+  return page('Enter code', `<p id="said" class="q">${esc(note)}</p>
+<form method="post" action="/in/code"><input type="hidden" name="r" value="${esc(id)}"><input id="c" class="n" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" aria-label="Six-digit code" required autofocus><button class="main">Sign in</button></form>
+<a class="b" href="/in?r=${encodeURIComponent(id)}">Send again or use another way</a>`, { status, script: WATCH(id) });
 }
 
 // ---- passkeys ----
@@ -301,9 +350,19 @@ async function route(req, env) {
   if (path === '/in' && m === 'POST') {
     const b = await input(req), a = await sendLink(env, req, str(b.r, 60), address(b.email));
     if (a.error) return page('Not sent', `<p>${a.error}</p><a class="b" href="/in?r=${encodeURIComponent(str(b.r, 60))}">Back</a>`, { status: a.status });
-    const id = str(b.r, 60);
-    return page('Check your mail', `<p>Link sent. It works for 15 minutes.</p><p id="said" class="q">${a.busy ? 'Mail is busy today. Nothing after 2 minutes? Use another way in.' : ''}</p>
-<a class="b" href="/in?r=${encodeURIComponent(id)}">Send again or use another way</a>`, { script: WATCH(id) });
+    return codePage(str(b.r, 60), a.busy ? 'Mail is busy today. Nothing after 2 minutes? Use another way in.' : 'Mail sent. Press its button on your computer, or type its code here.');
+  }
+  if (path === '/in/code' && m === 'POST') {
+    const b = await input(req), id = str(b.r, 60), a = await typed(env, id, b.code);
+    if (a.ok) return done(env, a.request, a.account);
+    return a.status === 410 ? gone() : codePage(id, a.error, a.status);
+  }
+  if (path === '/api/open' && m === 'POST') return pressed(env, req);
+  const button = /^\/o\/([\w-]{43})$/.exec(path);
+  if (button && m === 'GET') return openApp(env, req, button[1]);
+  if (path === '/api/code' && m === 'POST') {
+    const b = await input(req), a = await typed(env, str(b.id, 60), b.code);
+    return json(a.ok ? { ok: true } : { error: a.error }, a.status || 200);
   }
   const auth = /^\/auth\/(google|microsoft|discord|github)(\/back)?$/.exec(path);
   if (auth && m === 'GET' && ready(env).includes(auth[1])) return auth[2] ? back(env, req, auth[1], url) : away(env, req, auth[1], url.searchParams.get('r') || '');

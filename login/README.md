@@ -8,7 +8,13 @@ A Cloudflare Worker with a D1 database, on the free plan. `npm install && npm te
 
 ## One way in for everything
 1. App: `POST /api/start {computer}` gives `id`, `wait`, a six-digit `number`, and `open`, the page for the browser.
-2. Browser: mailed link, a service or a passkey. Then one press, under the same number.
+2. Email: the mail has one button and, small under it, a six-digit code.
+   Button: `GET /o/T` sends that computer's browser to `http://127.0.0.1:PORT/signin?t=T` (the app gave `port` at
+   start and listens there). The app answers it and calls `POST /api/open {t}` with its wait key. Both keys must be of
+   one sign-in, so a tricked press gives nobody else access, and a scanner opening the page changes nothing.
+   Code (mail read elsewhere): typed in Fortuan (`POST /api/code {id, code}`) or the browser page. Five tries a
+   sign-in, twenty a day an address.
+   A service or a passkey: in the browser, then one press under the same number. A passkey is never required.
 3. App: `GET /api/wait` with the wait key, about every 2 s while its window is open, gets the session key once.
 
 A signed-in computer can let a new one in by its number (`POST /api/letin`), and add ways in (start with its key).
