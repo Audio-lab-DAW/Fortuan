@@ -224,6 +224,11 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     UInt32 g = 0; get(dev, a, g); now = g;
     return e == noErr && g == frames;
 }
+bool setCycleUsage(uint32_t dev, double use) {
+    AudioObjectPropertyAddress a = addr(kAudioDevicePropertyIOCycleUsage); Float32 u = (Float32)(use < .1 ? .1 : use > 1 ? 1 : use), now = 1;
+    if (!dev || !AudioObjectHasProperty(dev, &a) || AudioObjectSetPropertyData(dev, &a, 0, nullptr, sizeof u, &u) != noErr) return false;
+    return get(dev, a, now) && now > u - .01f && now < u + .01f;
+}
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     AudioObjectPropertyAddress a = addr(kAudioDevicePropertyHogMode);
     pid_t p = take ? getpid() : -1;
@@ -254,6 +259,7 @@ static OSStatus ioProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferLi
     uint64_t ns = dt * tb.numer / tb.denom;
     s->sumNs += ns;
     if (ns > s->worstNs) s->worstNs = ns;
+    if (ns > s->peakNs.load(std::memory_order_relaxed)) s->peakNs.store(ns, std::memory_order_relaxed);
     // the device's buffers: one interleaved buffer, or one buffer per channel / stream. Left and right go to
     // the chosen two channels (outPair), everything else is silence.
     const UInt32 c0 = (UInt32)outFirst((int)all);   // the chosen pair of outputs

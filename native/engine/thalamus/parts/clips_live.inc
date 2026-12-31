@@ -203,6 +203,7 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
         const uint64_t us = (uint64_t)std::max<int64_t>(0, (now - e.ns) / 1000);
         E.liveWaitSumUs += us; if (us > E.liveWaitMaxUs.load(std::memory_order_relaxed)) E.liveWaitMaxUs.store(us, std::memory_order_relaxed);
         BusNode& nd = g->nodes[ni]; inst::Instrument& I = *nd.inst;
+        if (e.kind == LV_ON || e.kind == LV_MON) KEYD.note(e.ns, 0);   // key_delay.h: 0 = the note starts with this block
         const int p = std::max(0, std::min(127, e.a));   // (task NP 23: the LV_M* kinds read e.a themselves)
         switch (e.kind) {
             // task NB FX run 48: keys go through the track's Chord device too (nOn/nOff, bus_graph.h)

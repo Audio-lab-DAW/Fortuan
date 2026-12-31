@@ -456,6 +456,7 @@ static void render(void*, float** out, int, int frames) {
         NPT.mix(out[0], out[1], frames, rate);
         NPO.apply(out[0], out[1], frames, rate);
         NPX.out(out[0], out[1], frames, E.cbInNs.load(std::memory_order_relaxed));
+        KEYD.out(out[0], out[1], frames, E.cbInNs.load(std::memory_order_relaxed));
         NPK.run(out[0], out[1], frames, rate, src == 4 ? NPB.done(NPO.now.load(std::memory_order_relaxed)) : nullptr);   // other sound cards beside this one, speakers, buses (np_cards.h)
     }
     if (link) LNK.end(E.playing.load(std::memory_order_relaxed));
