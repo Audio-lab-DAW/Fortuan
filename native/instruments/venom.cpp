@@ -36,6 +36,7 @@
 #include <map>
 #include <mutex>
 #include <vector>
+#include "../engine/core/shelf.h"
 #include "../dsp/al_base64.h"
 #include "../dsp/al_dsp.h"
 #include "../dsp/al_fft.h"
@@ -400,11 +401,11 @@ public:
             for (int i = 0; i < mgN_ * 3; i++) mg_[i] = G.a[i].num(0);
         }
         // task NI run 5: A and B tables 16 and up are the project's own (S.wtu), sent by the page as "_wtua"/"_wtub"
-        auto user = [&](const char* key, const char* rec, std::shared_ptr<const std::vector<float>>& dst) {
+        auto user = [&](const char* key, const char* rec, Shelf<std::vector<float>>& dst) {
             const double w = o[key].num(-1); const JValue& R = o[rec];
             std::shared_ptr<const std::vector<float>> t;
             if (w >= 16 && R.t == JValue::Object && (long long)R["k"].num(-1) == (long long)w - 16) t = userTable(R);
-            std::atomic_store(&dst, t);
+            dst.put(t);
         };
         user("aw", "_wtua", uA_); user("bw", "_wtub", uB_);
         // the casts; the one before stays held here until the next change, so the audio thread never frees one
@@ -413,7 +414,7 @@ public:
             CastPtr t;
             if (k != 0 && R.t == JValue::Object && R["k"].num(0) == k) t = readCast(R, sr_);
             castNow_[c].swap(castWas_[c]); castNow_[c] = t;
-            std::atomic_store(&cast_[c], t);
+            cast_[c].put(t);
         }
         Params q; q.v = o; notes_.read(q);   // the notes the unison steps on
         inJson_ = true;
@@ -429,7 +430,7 @@ public:
             auto t = std::make_shared<Cast>(*castNow_[c]);
             t->setRate(sampleRate);
             castNow_[c].swap(castWas_[c]); castNow_[c] = t;
-            std::atomic_store(&cast_[c], CastPtr(t));
+            cast_[c].put(CastPtr(t));
         }
         Instrument::prepare(sampleRate);
     }
@@ -448,8 +449,8 @@ protected:
         buildMatrix();
     }
     // the user's own tables on A and B (null: the built-in table aw/bw); a live change of the table knob drops them
-    std::shared_ptr<const std::vector<float>> uA_, uB_, uAp_, uBp_; bool inJson_ = false;   // uAp_/uBp_: this block's (audio thread)
-    CastPtr cast_[2], castP_[2], castNow_[2], castWas_[2];   // A's and B's cast: handed over, this block's, held by the control side
+    Shelf<std::vector<float>> uA_, uB_; const std::vector<float>*uAp_ = nullptr, *uBp_ = nullptr; bool inJson_ = false;   // uAp_/uBp_: this block's (audio thread)
+    Shelf<Cast> cast_[2]; const Cast* castP_[2] = {}; CastPtr castNow_[2], castWas_[2];   // A's and B's cast: handed over, this block's, held by the control side
     struct CV {   // a voice's way through one oscillator's cast
         const Cast* of = nullptr;
         al::dsp::CastTravel go; int i = 0; double place = 0, st = 0, lev = 0, gain = 0, t = 0;   // the cycle before the place, the curves there
@@ -497,9 +498,9 @@ protected:
     }
     void settle() override { for (int k : kSmooth) cur_[k] = tgt_[k]; }
     void changed(const std::string& key) override {
-        if (!inJson_ && key == "aw") std::atomic_store(&uA_, std::shared_ptr<const std::vector<float>>());
-        if (!inJson_ && key == "bw") std::atomic_store(&uB_, std::shared_ptr<const std::vector<float>>());
-        if (!inJson_ && (key == "acn" || key == "bcn")) std::atomic_store(&cast_[key == "bcn"], CastPtr());
+        if (!inJson_ && key == "aw") uA_.off();
+        if (!inJson_ && key == "bw") uB_.off();
+        if (!inJson_ && (key == "acn" || key == "bcn")) cast_[key == "bcn"].off();
         auto it = keyIndex().find(key);
         if (it == keyIndex().end()) return;
         const int i = it->second;
@@ -514,8 +515,8 @@ protected:
     void onAllOff() override { for (V& v : all()) if (v.on) { v.rel = true; v.fast = true; } }
 
     void renderSpan(float* L, float* R, int n) override {
-        uAp_ = std::atomic_load(&uA_); uBp_ = std::atomic_load(&uB_);
-        castP_[0] = std::atomic_load(&cast_[0]); castP_[1] = std::atomic_load(&cast_[1]);
+        uA_.look(); uB_.look(); uAp_ = uA_.get(); uBp_ = uB_.get();
+        for (int c = 0; c < 2; c++) { cast_[c].look(); castP_[c] = cast_[c].get(); }
         for (int at = 0; at < n; at += kChunk) {   // the room works on pieces, all the rest sample by sample
             const int m = std::min((int)kChunk, n - at);
             double l[kChunk], r[kChunk], wdv[kChunk], mbv[kChunk], g[kChunk], rm[kChunk];
@@ -949,7 +950,7 @@ private:
         for (int k = 0; k < nmx_; k++) mo[mx_[k][1]] += sv[mx_[k][0]] * mxa_[k];
         const int ft_ = Pi(ft), wA = Pi(awm), wB = Pi(bwm);
         const bool fo_ = Pi(fo) != 0;
-        const Cast *cA = castP_[0].get(), *cB = castP_[1].get();
+        const Cast *cA = castP_[0], *cB = castP_[1];
         // every 8 samples: pitch, unison spread, levels, filter coefficients (as the app)
         if (step) {
             if (us_ & 96) { v.x1 = std::exp2(mo[23] * 3); v.x2 = std::exp2(mo[24] * 3); }   // an LFO's speed: three octaves at 100 %

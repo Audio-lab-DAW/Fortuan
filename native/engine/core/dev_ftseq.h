@@ -29,7 +29,7 @@ struct MultiShaper : Processor {
     double cyc = 4, phT = 0, dT = 1, k = 1, Q = .8, QT = .8; KGlide phG, dG, qG; bool sm = false, u = false, any = false;
     double sv[4] = {1, .5, .5, 0}, st[4] = {0, 0, 0, 0}, co[5] = {1, 0, 0, 0, 0}, hl = 0, hr = 0; int hc = 0; unsigned cn = 0;
     const int per48;   // frames that stand for one at 48 kHz (and 44.1)
-    explicit MultiShaper(RenderContext& cx) : c(cx), sr(cx.sampleRate), per48(std::max(1, (int)std::lround(cx.sampleRate / 48000))) { for (KGlide* g : {&phG, &dG, &qG}) g->rate(sr); lp(20000); }
+    explicit MultiShaper(RenderContext& cx) : c(cx), sr(cx.sampleRate), per48(std::max(1, (int)std::lround(cx.sampleRate / 48000))) { for (auto& x : P) x.reserve(256); for (KGlide* g : {&phG, &dG, &qG}) g->rate(sr); lp(20000); }
     static constexpr const char* K[4] = {"flt", "pan", "wid", "crs"};
     static double base(int j) { return j == 0 ? 1 : j == 3 ? 0 : .5; }
     void lp(double f) { dsp::Biquad::lowpass(std::min(f, sr * .45), Q, sr).coefs(co); }   // the cutoff kept under 0.45 x the rate

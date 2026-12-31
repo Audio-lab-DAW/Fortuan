@@ -34,12 +34,13 @@ inline std::vector<std::pair<double, double>> curveFrom(const J& v) {
 }
 
 struct HitPlayer {
-    struct V { Hit buf; size_t pos = 0; double gl = 0, gr = 0; int fade = 0, fadeN = 0, fin = 0, finN = 0; bool on = false; int tag = -1; };   // tag: who started it (the Drum kit's pad)
+    struct V { Hit buf; size_t pos = 0; double rate = 1, gl = 0, gr = 0; int fade = 0, fadeN = 0, fin = 0, finN = 0; bool on = false; int tag = -1; };   // tag: who started it (the Drum kit's pad)
     static constexpr int kVoices = 4;
     V v[kVoices];
     void clear() { for (V& x : v) { x.on = false; x.buf.reset(); } }
     // start a hit; the ones still sounding fade out in `chokeFrames`
-    void start(const Hit& h, double gl, double gr, int chokeFrames, int tag = -1) {
+    // rate: how fast it is read (a hit of another key, until its own is made)
+    void start(const Hit& h, double gl, double gr, int chokeFrames, int tag = -1, double rate = 1) {
         if (!h || h->empty()) return;
         V* slot = nullptr;
         for (V& x : v) {
@@ -50,7 +51,7 @@ struct HitPlayer {
             slot = &v[0];
             for (V& x : v) if (x.fade && x.fade < slot->fade) slot = &x;
         }
-        slot->buf = h; slot->pos = 0; slot->gl = gl; slot->gr = gr; slot->fade = 0; slot->fin = 0; slot->on = true; slot->tag = tag;
+        slot->buf = h; slot->pos = 0; slot->rate = rate; slot->gl = gl; slot->gr = gr; slot->fade = 0; slot->fin = 0; slot->on = true; slot->tag = tag;
     }
     // task NB (H20): a setting moved while a hit sounds: each sounding hit goes on in the new hit `h` from the same
     // place, crossfaded in `xf` frames (no click). False when nothing sounded.
@@ -76,8 +77,12 @@ struct HitPlayer {
             if (!x.on) continue;
             const std::vector<float>& b = *x.buf;
             for (int i = 0; i < n; i++) {
-                if (x.pos >= b.size()) { x.on = false; break; }
-                double s = b[x.pos++];
+                double s;
+                if (x.rate == 1) { if (x.pos >= b.size()) { x.on = false; break; } s = b[x.pos++]; }
+                else {
+                    const double at = (double)x.pos++ * x.rate; const size_t k = (size_t)at; if (k + 1 >= b.size()) { x.on = false; break; }
+                    s = b[k] + (b[k + 1] - b[k]) * (at - (double)k);
+                }
                 if (x.fin) { s *= 1.0 - (double)x.fin / (double)x.finN; x.fin--; }
                 if (x.fade) {
                     s *= (double)x.fade / (double)x.fadeN;

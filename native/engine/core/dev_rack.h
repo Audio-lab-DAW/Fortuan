@@ -246,7 +246,8 @@ struct Rack : Processor {
             playing(ch.a[i], [&](size_t k, const JValue& d) {
                 if (k >= br[i].chain->size() || k >= br[i].had.size()) return;
                 JValue now = effective(p.v, d); if (sameValue(now, br[i].had[k])) return;
-                br[i].chain->slot(k).dev->set(now); br[i].had[k] = std::move(now);
+                { Params::Give whole(false); br[i].chain->slot(k).dev->set(now); }   // (now is remembered below)
+                br[i].had[k] = std::move(now);
             });
         pads();
     }

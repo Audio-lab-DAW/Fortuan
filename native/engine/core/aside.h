@@ -49,6 +49,7 @@ public:
         if (live) { live_ = true; Aside::get().add(this); } else close();
     }
     bool live() const { return live_; }
+    template <class F> void prime(F fill) { if (!busy()) fill(want_); }   // off the audio thread: the places in the wish are there before the first ask
 
     // ---- the audio thread ----
     bool busy() const { return st_.load(std::memory_order_acquire) != Idle; }

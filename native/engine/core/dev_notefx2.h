@@ -144,7 +144,7 @@ struct NoteFilter : NoteFx {
         lo = whole("lo", 0, 0, 127); hi = whole("hi", 127, 0, 127); if (hi < lo) std::swap(lo, hi);
         vlo = num("vlo", 1, 1, 127) / 127; vhi = num("vhi", 127, 1, 127) / 127; if (vhi < vlo) std::swap(vlo, vhi);
         remove = text("mode", "keep") == "remove"; move = text("out", "drop") == "move";
-        mask = pickedNotes(text("scale", "all"), whole("root", 0, 0, 11), whole("notes", 4095, 0, 4095));
+        mask = pickedNotes(scaleText("all"), whole("root", 0, 0, 11), whole("notes", 4095, 0, 4095));
     }
     bool passes(int k, double v) const {
         const bool in = k >= lo && k <= hi && ((mask >> (k % 12)) & 1) && v >= vlo - 1e-9 && v <= vhi + 1e-9;
@@ -184,7 +184,7 @@ struct Randomize : NoteFx {
  protected:
     double chance = .5; int range = 12, dir = 0, root = 0, seed = 1; uint16_t scale = 0;
     void parse() override {
-        chance = num("chance", 50, 0, 100) / 100; range = whole("range", 12, 1, 36); root = whole("root", 0, 0, 11); seed = whole("seed", 1, 1, 99); scale = scaleMask(text("scale", "off"));
+        chance = num("chance", 50, 0, 100) / 100; range = whole("range", 12, 1, 36); root = whole("root", 0, 0, 11); seed = whole("seed", 1, 1, 99); scale = scaleMask(scaleText("off"));
         const std::string d = text("dir", "both"); dir = d == "up" ? 1 : d == "down" ? 2 : 0;
     }
     void keyOn(long t, int k, double v, long len) override {

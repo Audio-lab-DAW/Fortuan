@@ -168,6 +168,7 @@ private:
     bool on = false, here = false, locked = false, came = false;
 };
 inline Hub& hub() { static Hub h; return h; }
+inline Hub& hubMade = hub();   // when the program starts, not at the first block on the sound thread
 
 
 }  // namespace outb

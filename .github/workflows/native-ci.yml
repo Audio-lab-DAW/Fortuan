@@ -259,7 +259,7 @@ jobs:
           wget -qO- https://apt.llvm.org/llvm.sh > llvm.sh && sudo bash llvm.sh 20 > llvm.txt 2>&1 || { tail -20 llvm.txt; exit 1; }
           python3 -c "import numpy" 2>/dev/null || pip3 install --user --break-system-packages numpy
           cmake -S native -B build-rt -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 -DAL_RTSAN=ON > cmake-rt.txt 2>&1 || { tail -30 cmake-rt.txt; exit 1; }
-          cmake --build build-rt --target alengine albus -j 4 2>&1 | grep -E ' error' || true
+          cmake --build build-rt --target alengine albus rt_devices -j 4 2>&1 | grep -E ' error' || true
           set -o pipefail
           python3 tools/native-lab/rt_check.py build-rt/alengine build-rt/albus out-rt --slow 4 | tee rt.txt
           { echo '```'; cat rt.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

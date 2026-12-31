@@ -79,8 +79,10 @@ struct Core : Processor {
     V g[3], cc[3], nn[3], bias, mix, out, lx1, lx2, tone;
     int m[3] = {0, 0, 0}, pm[3] = {0, 0, 0}, nb = 1, os = 2; double xf[3] = {0, 0, 0}, xfStep = 0; bool first = true, dirty = true;
     double a = 0, R = 0, co[4][5] = {{0}}, cx1 = -1, cx2 = -1; int cnt = 0;
-    Core(RenderContext& c, bool one_) : one(one_), sr(c.sampleRate) { a = 1 - std::exp(-1 / (sr * .008)); xfStep = 1 / (.01 * sr); R = 1 - 2 * PI * 3 / sr; }
+    Core(RenderContext& c, bool one_) : one(one_), sr(c.sampleRate) { p.room(); a = 1 - std::exp(-1 / (sr * .008)); xfStep = 1 / (.01 * sr); R = 1 - 2 * PI * 3 / sr; }
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
+    // one text it was made with, written in its place: no memory (Ways)
+    void word(const char* k, const JValue& v) { for (auto& kv : p.v.o) if (kv.first == k && (kv.second.t != v.t || kv.second.s != v.s)) { kv.second.t = v.t; kv.second.s = v.s; dirty = true; } }
     void targets() {
         const JValue& q = p.at("_sq");   // the song's quality for this device: 'clean' 4x, 'classic' or 'eco' 1x, nothing said 2x
         const int os0 = os;
