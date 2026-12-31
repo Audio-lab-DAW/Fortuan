@@ -89,15 +89,24 @@ struct Catch : Processor {
     bool runsOnSilence() const override { return true; }
     double tailSleepSec() const override { return sounding ? 1e7 : 3; }      // a note held elsewhere must still get its end
     NoteSend* noteSend() override { return &send; }
+    ~Catch() override {                                       // taken out while a note sounds elsewhere: its end is still told
+        if (!toldAny) return;
+        for (int k = 0; k < 128; k++) if (pressed[k]) say(NoteSend::Off, k, 0.f);
+    }
     void flushTiny() override {}
     double beatNow() const { const double b = double(c.bpm) > 1 ? double(c.bpm) : 120; return double(c.beat0) + (winStart + winOff) * b / 60 / sr; }
 
     // ---- the notes elsewhere
     bool sends() const { return toId[0] || port[0]; }
+    bool toldAny = false;
+    void say(uint8_t kind, int pitch, float val) {            // to the app
+        toldAny = true;
+        catchn::Told e; std::memcpy(e.to, toId, sizeof e.to); std::memcpy(e.port, port, sizeof e.port); e.serial = send.serial; e.kind = kind; e.pitch = (uint8_t)pitch; e.v = val; tell(e);
+    }
     void emit(uint8_t kind, int pitch, float val) {
         if (toId[0] && !send.lost.load(std::memory_order_relaxed)) send.push({kind, (uint8_t)pitch, val});
         if (!c.taps) return;                                  // an export's notes go to no MIDI output and no recording
-        catchn::Told e; std::memcpy(e.to, toId, sizeof e.to); std::memcpy(e.port, port, sizeof e.port); e.serial = send.serial; e.kind = kind; e.pitch = (uint8_t)pitch; e.v = val; tell(e);
+        say(kind, pitch, val);
     }
     void lift(Voice& q) { if (q.sent < 0) return; if (pressed[q.sent] && !--pressed[q.sent]) { sounding--; emit(NoteSend::Off, q.sent, 0.f); } q.sent = -1; }
     void letGo() { for (auto& q : v) lift(q); if (bent != 0) { bent = 0; emit(NoteSend::Bend, 0, 0.f); } }

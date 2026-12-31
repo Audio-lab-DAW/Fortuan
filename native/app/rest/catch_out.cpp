@@ -45,9 +45,12 @@ struct Out {
   void send(const Send& to, int a, int b, int c) { const unsigned char x[3] = {(unsigned char)a, (unsigned char)b, (unsigned char)c}; to(x, 3); }
   void take() {
     std::lock_guard<std::mutex> l(m);  // taken and sent in one go: the thread and catchPump() must not pass each other
+    takeLocked();
+  }
+  void takeLocked() {
     std::vector<al::catchn::Told> in;
     al::catchn::told(in);
-    if (in.empty()) return;
+    const bool lost = al::catchn::lost();
     const auto now = Clock::now();
     for (const auto& e : in) {
       if (e.to[0] && forUi.size() < 4096) forUi.push_back({e, now});
@@ -63,14 +66,19 @@ struct Out {
         send(it->second, 0xE0, b & 127, b >> 7);
       }
     }
+    if (lost) letGoLocked();  // an end may be among what was lost
+  }
+  void letGoLocked() {
+    for (auto& [serial, port, key] : held)
+      if (auto it = ports.find(port); it != ports.end()) send(it->second, 0x80, key, 0);
+    held.clear();
   }
   // ends what sounds out there, then takes the new ports, with no note able to start in between
   void change(std::map<std::string, Send> use) {
     std::lock_guard<std::mutex> l(m);
-    for (auto& [serial, port, key] : held)
-      if (auto it = ports.find(port); it != ports.end()) send(it->second, 0x80, key, 0);
+    takeLocked();  // what was told so far belongs to the old ports
+    letGoLocked();
     for (auto& [name, to] : ports) send(to, 0xE0, 0, 64);
-    held.clear();
     ports = std::move(use);
   }
   void start() {
@@ -170,7 +178,6 @@ void catchSong() {
     if (sp.send && ports.count(sp.name)) use[sp.name] = [send = sp.send](const unsigned char* b, int n) { send(b, n, 0); };
   o.change(std::move(use));
   if (set.empty()) { o.stop(); return; }
-  { std::vector<al::catchn::Told> old; al::catchn::told(old); }
   o.start();
   if (!gPump || gPump->window() != &gApp->ui()) gPump = gApp->ui().root()->add<Pump>();
   gPump->wakeAt(0);

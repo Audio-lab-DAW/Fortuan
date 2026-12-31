@@ -97,6 +97,17 @@ int main() {
         ok(none && !LOG.empty() && balanced(LOG), "a bypassed instrument lets the note go: " + line(LOG));
     }
 
+    // a full queue says so; taken out while its note sounds, Catch still tells the app the end
+    {
+        std::vector<catchn::Told> t; catchn::told(t); catchn::lost(); t.clear();
+        for (int i = 0; i < 1100; i++) { catchn::Told e{}; e.pitch = (uint8_t)(i % 128); catchn::tell(e); }
+        catchn::told(t); ok(t.size() == catchn::ToldQueue::kN && catchn::lost() && !catchn::lost(), "a full queue is noticed: " + std::to_string(t.size()));
+        t.clear(); LOG.clear();
+        { auto g = load(to + ",\"mo\":\"Port\""); g->ctx.taps = true; play(*g, SR / 2); catchn::told(t); }   // the graph goes with the note held
+        catchn::told(t); int held = 0; for (auto& e : t) if (e.pitch == 69) held += e.kind == NoteSend::On ? 1 : e.kind == NoteSend::Off ? -1 : 0;
+        ok(!t.empty() && held == 0, "a Catch taken away tells the end of its note");
+    }
+
     // the playing project also tells the app (MIDI out, Record and Capture); an export tells nothing
     { std::vector<catchn::Told> t; catchn::told(t); LOG.clear(); auto g = load(to); play(*g); catchn::told(t);
       ok(t.empty(), "an export tells the app nothing");
