@@ -83,8 +83,12 @@ std::vector<Run> runsOf(const Plan& p) {
   out.push_back(base);
   Run soft = base;
   soft.vel = .3;
-  soft.keeps = p.full;
+  soft.keeps = p.full || p.whole;
   out.push_back(soft);
+  if (p.whole) {  // playing it, not only hearing the song again: more touches, each with its own sound (.3 and .8 are there)
+    static const double more[] = {1.0, .55, .15, .68, .42, .9};
+    for (int i = 0; i < kDetails[std::clamp(p.detail, 0, kDetailCount - 1)].touches - 2; ++i) { Run r = base; r.vel = more[i]; out.push_back(r); }
+  }
   for (size_t i = 0; i < D; ++i)
     for (int s = 0; s < p.dials[i].steps; ++s) {
       Run r = base;
@@ -200,11 +204,21 @@ std::vector<Dial> dialsOf(const Song& S, int ti) {
   return out;
 }
 
-namespace {
-std::vector<int> notesOf(const Song& S, int ti) {  // the notes the track plays, at most kMostNotes of them, spread over all
+// the notes the track plays, at most kMostNotes of them, spread over all; or, for the whole keyboard, every kEvery-th key
+std::vector<int> notesOf(const Song& S, int ti, bool whole, int detail) {
+  if (ti < 0 || ti >= (int)S.tracks.size()) return {};
   std::set<int> used;
   const Value t = S.trackValue(ti), C = t.get("clips");
   for (size_t i = 0; i < C.size(); ++i) { const Value n = C.at(i).get("notes"); for (size_t k = 0; k < n.size(); ++k) if (n.at(k).get("p").isNum()) used.insert(std::clamp((int)std::lround(n.at(k).get("p").num()), 0, 127)); }
+  if (whole) {  // any key is at most half a step from a recording
+    const int every = kDetails[std::clamp(detail, 0, kDetailCount - 1)].every;
+    int a = kLow, b = kHigh;
+    while (!used.empty() && a > *used.begin() + every / 2) a -= every;
+    while (!used.empty() && b < *used.rbegin() - every / 2) b += every;
+    std::vector<int> o;
+    for (int p = std::max(0, a); p <= std::min(127, b); p += every) o.push_back(p);
+    return o;
+  }
   bool changes = false;  // an arpeggiator or a chord plays notes that are not in the clips
   for (const song::Fx& f : S.tracks[ti].fx) { const dev::DeviceDef* d = dev::Catalog::get().fx(f.type); changes = changes || (f.on && d && d->midi); }
   if (changes && !used.empty()) { const int a = std::max(0, *used.begin() - 12), b = std::min(127, *used.rbegin() + 12); for (int p = a; p <= b; p += 4) used.insert(p); }
@@ -213,7 +227,7 @@ std::vector<int> notesOf(const Song& S, int ti) {  // the notes the track plays,
   for (int i = 0; i < kMostNotes; ++i) o.push_back(v[(size_t)std::lround(i * double(v.size() - 1) / (kMostNotes - 1))]);
   return o;
 }
-}  // namespace
+bool hasNotes(const Song& S, int ti) { return !notesOf(S, ti, false).empty(); }
 
 bool canCopy(const Song& S, int ti, std::string* why) {
   auto no = [why](const char* s) { if (why) *why = s; return false; };
@@ -223,11 +237,10 @@ bool canCopy(const Song& S, int ti, std::string* why) {
   if (S.tracks[ti].frozen || S.isCopy(ti)) return no("Track is frozen already");
   const std::string p = text(I.get("preset"));
   for (const char* k : {"vxsyn", "vxkit", "thrt"}) if (p == k) return no("This instrument listens or sings, so a copy can't hold it");
-  if (notesOf(S, ti).empty()) return no("Track has no notes yet");
   return true;
 }
 
-Plan planFor(const Song& S, int ti, bool full) {
+Plan planFor(const Song& S, int ti, bool full, bool whole) {
   Plan p;
   const Value I = S.trackValue(ti).get("inst"), P = dev::songPlug(I);
   p.track = S.tracks[ti].id;
@@ -237,7 +250,8 @@ Plan planFor(const Song& S, int ti, bool full) {
   p.name = P.isObj() ? text(P.get("name")) : d ? d->name : "Instrument";
   p.color = d ? d->color : 0xff5f8fd8;  // colour: the copy keeps its instrument's
   p.full = full;
-  p.notes = notesOf(S, ti);
+  p.whole = whole;
+  p.notes = notesOf(S, ti, whole);
   p.dials = dialsOf(S, ti);
   if (p.dials.size() > kDials) p.dials.resize(kDials);
   return p;

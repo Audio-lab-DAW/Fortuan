@@ -6,7 +6,7 @@ Echo Tape is a tape and analogue echo effect. Instead of repeating a sound clean
 
 ## In Fortuan (the native app, from 1.851)
 - The picture shows the sound and its echoes over the time: what the left side plays stands above the middle line, the right side's part below it. Short times get more room than long ones. Drag the first echo sideways for **Time** (with a note value it takes the note that lies nearest), the second one up and down for **Feedback**, the ring for **Swing**.
-- Under it is the tone: the first echo, and thinner the fourth, so you see how fast the repeats get dark. Drag its two points for **Cut low** and **Cut high**.
+- Under it is the tone: the first echo, and thinner the fourth, so you see how fast the repeats get dark. Drag its two points for **Low cut** and **High cut**.
 - **Mode** has five ways: One echo, Two sides, Bounce, Pattern, Eight heads. In Two sides and Bounce the right side has its own point.
 - In **Pattern** the picture is the pattern: drag an echo sideways and up or down, double-click an empty place for a new one, double-click an echo to take it away (up to 16). The dashed line is where the pattern starts again: sideways it is the **Length**, up and down the **Feedback**. The preset group **Patterns** has six to start from.
 - In **Eight heads** the line in the middle is one loop of tape with eight heads on it. Drag a head sideways for its place and up or down for its level; double-click it to lift it off the tape or put it back. The small ring at a head is its tone (up is thinner, down is darker) and its side (left, right). **Loop length** says how long the loop is, up to 8 beats. **Comes round** says what is recorded again: the whole loop, or only what the heads play. The preset group **Eight heads** has six to start from.
@@ -22,7 +22,7 @@ Echo Tape is a tape and analogue echo effect. Instead of repeating a sound clean
 3. Set **Time** (or a synced **Note**), **Feedback**, and **Blend** in the bottom dock.
 4. Click **More** whenever you want rhythm feel (Swing, Lean, Pulse), stereo width, reverb-like Smear, Ducking under the dry sound, or fine tone and warmth tweaks.
 
-You can also drag straight on the Echo Trail picture: drag the first echo bar sideways to set **Time** (this switches Time to Free), drag the second echo bar up or down to set **Feedback**, and drag the bottom dot sideways to set **Cut high**. In **Pattern** mode, drag each tap sideways to place it in the bar and up or down for its volume.
+You can also drag straight on the Echo Trail picture: drag the first echo bar sideways to set **Time** (this switches Time to Free), drag the second echo bar up or down to set **Feedback**, and drag the bottom dot sideways to set **High cut**. In **Pattern** mode, drag each tap sideways to place it in the bar and up or down for its volume.
 
 Tip: pick a Machine first, dial in **Time**, **Feedback** and **Blend**, then add **Warmth**, **Drag** and the cuts before opening **More**.
 
@@ -64,8 +64,8 @@ Tip: pick a Machine first, dial in **Time**, **Feedback** and **Blend**, then ad
 - **Blend**: dry/wet balance, 0 to 100 % (default 25 %). Set to 100 % when used on a return/send track.
 - **Warmth**: how strongly the echo saturates, 0 to 100 % (default 35 %). Adds soft compression and harmonics on the echo only; the dry sound stays clean.
 - **Drag**: tape wow and flutter, 0 to 100 % (default 25 %). Adds gentle pitch drift and chorus-like movement.
-- **Cut low**: removes low rumble from the echo, 20 to 1000 Hz (default 100 Hz). Raise it to keep echoes from muddying the bass.
-- **Cut high**: darkens the echo, 1000 to 20000 Hz (default 6000 Hz). Lower it so echoes sit behind a bright vocal or lead.
+- **Low cut**: removes low rumble from the echo, 20 to 1000 Hz (default 100 Hz). Raise it to keep echoes from muddying the bass.
+- **High cut**: darkens the echo, 1000 to 20000 Hz (default 6000 Hz). Lower it so echoes sit behind a bright vocal or lead.
 
 **More: rhythm, feel and stereo**
 - **Swing**: shifts every second repeat later (+1 to +100 %, up to a triplet swing) or earlier (-1 to -100 %, shuffle).
@@ -92,7 +92,6 @@ Tip: pick a Machine first, dial in **Time**, **Feedback** and **Blend**, then ad
 
 **More: saturation, ducking and levels**
 - **Warmth type**: overrides the machine's saturation flavour — **Machine** (default), **Tape** (soft, smooth treble compression), **Tube** (richer even harmonics), **Clip** (harder lo-fi bite), **Pump** (tape with a gentle breathing compressor), **Press** (a hard compressor), **Burn** (lopsided overdrive) or **Bits** (fewer and fewer steps).
-- **Loop heat**: how much of the saturation happens inside the feedback loop (0 to 100 %, default 50 %), so each repeat grows dirtier.
 - **Out heat**: extra gentle tape warmth on the final wet output (0 to 100 %, default 0 %).
 - **Drive in**: input gain into the echo path only (-12 to +18 dB). Push it to drive **Warmth** harder without changing the dry level.
 - **Level out**: output trim for the wet echo (-24 to +12 dB).
@@ -107,13 +106,13 @@ Tip: pick a Machine first, dial in **Time**, **Feedback** and **Blend**, then ad
 
 ## Four quick recipes (starting points)
 
-1. **Wide behind-the-beat vocal echo.** Mode **Two**, Machine **Loop**, Time **Note**, Note **1/2**, Note right **1/2**, Repeats **30 %**, Warmth **50 %**, Drag **25 %**, Cut low **140 Hz**, Cut high **5000 Hz**, Blend **28 %**. Open **More**: Lean **+8 %**, Spread **70 %**, Tone **-2 dB**, Duck **35 %**. Warm, dreamy echoes that sit slightly back and step aside while the singer sings.
+1. **Wide behind-the-beat vocal echo.** Mode **Two**, Machine **Loop**, Time **Note**, Note **1/2**, Note right **1/2**, Repeats **30 %**, Warmth **50 %**, Drag **25 %**, Low cut **140 Hz**, High cut **5000 Hz**, Blend **28 %**. Open **More**: Lean **+8 %**, Spread **70 %**, Tone **-2 dB**, Duck **35 %**. Warm, dreamy echoes that sit slightly back and step aside while the singer sings.
 2. **Tight analogue slapback.** Mode **One**, Machine **Bucket**, Time **Free** at **110 ms**, Repeats **10 %**, Warmth **50 %**, Drag **30 %**, Blend **30 %**. Open **More**: Tone **-3 dB**, Spread **40 %**, Duck **40 %**. Adds thick retro depth to vocals, snares, or guitars without a long tail.
 3. **Melting dub wash.** Mode **Bounce**, Machine **Haze**, Time **Note**, Note **1/4**, Note right **1/8**, Repeats **65 %**, Warmth **35 %**, Drag **25 %**, Blend **30 %**. Open **More**: Smear **55 %**, Smear place **Loop**, Fade **55 %**, Duck **60 %**, Spread **100 %**. Every bounce left and right dissolves further into warm ambient haze.
-4. **Rhythmic stereo tap groove.** Mode **Pattern**, Machine **Reel**, Pattern length **2** beats, Repeats **25 %**, Blend **25 %**, Cut low **180 Hz**, Cut high **7000 Hz**. Open **More**: Pattern shape **Decay**, Pattern pan **Sweep right**, Swing **+25 %**. Drag 4 to 6 taps on the picture for a swinging rhythmic echo on plucks or percussion.
+4. **Rhythmic stereo tap groove.** Mode **Pattern**, Machine **Reel**, Pattern length **2** beats, Repeats **25 %**, Blend **25 %**, Low cut **180 Hz**, High cut **7000 Hz**. Open **More**: Pattern shape **Decay**, Pattern pan **Sweep right**, Swing **+25 %**. Drag 4 to 6 taps on the picture for a swinging rhythmic echo on plucks or percussion.
 
 ## If it does not sound right
 - **No echo at all**: check that **421Thalamus** is turned on (in the web engine Echo Tape lets the sound pass through), and check that **Blend** is above 0 %.
 - **Runaway howl that will not stop**: **Feedback** is above 100 %. Click **More > Kill loop** to clear it at once, then turn **Feedback** below 95 %.
-- **Echoes clutter the lead or vocal**: raise **Duck** (30 to 60 %), raise **Cut low** (150 to 300 Hz), and lower **Cut high** (3500 to 5000 Hz).
+- **Echoes clutter the lead or vocal**: raise **Duck** (30 to 60 %), raise **Low cut** (150 to 300 Hz), and lower **High cut** (3500 to 5000 Hz).
 - **Pitch swoops when automating Time**: switch Machine to **Clean** (crossfaded time changes), or lower **Glide** in **More**.

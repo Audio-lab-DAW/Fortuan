@@ -38,6 +38,7 @@
 #include "core/shader_cache.h"
 #include "core/ui/widgets.h"
 #include "frame/relaunch.h"
+#include "ai/connect.h"
 #include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "include/core/SkCanvas.h"
@@ -402,6 +403,7 @@ class LinuxWindow : public fn::Host {
     SDL_free(t);
     return s;
   }
+  bool openFile(const std::string& path) override { return SDL_OpenURL(("file://" + path).c_str()); }
   bool openUrl(const std::string& url) override { return url.rfind("https://", 0) == 0 && SDL_OpenURL(url.c_str()); }
 
   // the desktop's own dialogs (its portal, or zenity); the answer may come on another thread
@@ -1115,6 +1117,7 @@ int main(int argc, char** argv) {
     int code = 0;
     if (fn::frame::updateChild(argc, argv, code)) return code;
     if (fn::ai::splitChild(argc, argv, code)) return code;  // a stem split works beside the app, never in it
+    if (fn::ai::mcpChild(argc, argv, code)) return code;  // Claude's line to the app (ai/connect.h)
 #ifdef FN_ENGINE
     // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
     if (fn::song::pluginScannerChild(argc, argv, code)) return code;

@@ -100,6 +100,8 @@ struct InstPic {
   // an effect that tells of its own state while sound passes (its display report, a.heard->report): whether this report has
   // something to show. While it has, move() draws it; for nobody else does the engine send reports
   bool (*told)(const std::vector<float>& report) = nullptr;
+  // an instrument that sounds without notes too (Cicadas): whether this report of its state says so. Then it moves until a second of silence
+  bool (*alone)(const std::vector<float>& report) = nullptr;
   double (*waits)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds of silence it goes on through: a delay's next echo may still come
   // a measuring device (gauge.h): what changes while sound passes, drawn over the still picture; paint() draws it too unless a.under
   void (*live)(SkCanvas*, SkSize, const PicArgs&, const PicUi&) = nullptr;
@@ -133,6 +135,7 @@ sk_sp<SkImage> soundPicture(const std::string& id);  // a sound left to right, 4
 void addPics9(std::map<std::string, InstPic>& o);  // Carousel (inst_pics9.cpp)
 void addPicsMeldo(std::map<std::string, InstPic>& o);  // the two-part synth (inst_pics_meldo.cpp)
 void addPicsEtrum(std::map<std::string, InstPic>& o);  // Electrum (inst_pics_etrum.cpp)
+void addPicsCicadas(std::map<std::string, InstPic>& o);   // Cicadas (inst_pics_cicad.cpp)
 void addPicsKeys(std::map<std::string, InstPic>& o);   // Keys (inst_pics_keybd.cpp)
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);

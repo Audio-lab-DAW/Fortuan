@@ -48,6 +48,7 @@
 #include "include/gpu/ganesh/d3d/GrD3DBackendContext.h"
 #include "include/gpu/ganesh/d3d/GrD3DTypes.h"
 #include "platform/fontmgr.h"
+#include "ai/connect.h"
 #include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "platform/gpu_selftest.h"
@@ -436,6 +437,9 @@ class WinWindow : public fn::Host {
   bool openUrl(const std::string& url) override {
     if (url.rfind("https://", 0) != 0) return false;
     return (INT_PTR)ShellExecuteW(hwnd, L"open", std::wstring(url.begin(), url.end()).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
+  }
+  bool openFile(const std::string& path) override {
+    return (INT_PTR)ShellExecuteW(hwnd, L"open", toWide(path).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
   }
   void setClipboardText(const std::string& s) override {
     if (!OpenClipboard(hwnd)) return;
@@ -1327,6 +1331,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     int code = 0;
     if (fn::frame::updateChild(__argc, av.data(), code)) return code;
     if (fn::ai::splitChild(__argc, av.data(), code)) return code;  // a stem split works beside the app, never in it
+    if (fn::ai::mcpChild(__argc, av.data(), code)) return code;  // Claude's line to the app (ai/connect.h)
   }
   #ifdef FN_ENGINE
   {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
