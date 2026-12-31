@@ -509,6 +509,12 @@ def _chop():   # three rows of pieces, each later than the one under it
             out.append(R(x0 + i * 10, y - h, 8 if k else 9.6, h, col, a))
     return out
 P["chop"] = _chop()
+def _matr():   # one struck thing: its tones as bars, longer ones ring longer
+    out = [S("M8 56H96", 1.2, GHOST)]
+    for i, (x, h) in enumerate(((14, 46), (27, 30), (36, 38), (50, 22), (58, 28), (71, 14), (80, 18), (90, 9))):
+        out += [R(x, 56 - h, 4.5, h, C, 1 - i * .08)]
+    return out
+P["matr"] = _matr()
 def _catch():   # what is heard, thin and grey; what is played for it, thick, with its harmony
     out = []
     for x, y, w in ((4, 44, 26), (37, 36, 26), (70, 40, 30)):
@@ -713,6 +719,7 @@ L = {
     "move": [ls("M4 18C9 18 13 6 20 5", 2.2, 0, .6), ld(13.5, 10.5, 4, 1)],
     "heat": [ls("M3 12C5 3 8 3 10.5 7H13.5C16 7 14 17 17 17C19 17 20 15 21 12", 2.6)],
     "widen": [ld(12, 16, 3.2, 1), ld(4.5, 9, 2.8), ld(19.5, 7, 2.8), ls("M7.3 8.700L16.7 7.4", 1.6, 0, .6)],
+    "matr": [lr(4, 4, 3, 16), lr(10, 9, 3, 11, 1), lr(16, 13, 3, 7)],
     "chop": [lr(3, 15.5, 5, 5), lr(9.5, 9.5, 5, 5, 1), lr(16, 3.5, 5, 5)],
 }
 

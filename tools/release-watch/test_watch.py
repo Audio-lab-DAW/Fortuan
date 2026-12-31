@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""The watch against made-up releases: python3 tools/release-watch/test_watch.py"""
+import unittest
+from datetime import datetime, timedelta, timezone
+
+import watch
+
+NOW = datetime(2026, 12, 31, 10, 0, tzinfo=timezone.utc)
+ZIPS = ('Fortuan-Native-1.871-build9-mac-universal.zip', 'Fortuan-Native-1.871-build9-windows-x64.zip')
+
+
+def iso(t):
+    return t.strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def run(conclusion='success', hours=5, event='workflow_dispatch', status='completed', attempt=1):
+    return {'id': 7, 'status': status, 'conclusion': conclusion, 'event': event, 'head_branch': 'main', 'head_sha': 'abc',
+            'run_attempt': attempt, 'created_at': iso(NOW - timedelta(hours=hours))}
+
+
+class World:
+    def __init__(self):
+        self.now = NOW
+        self.published = NOW - timedelta(hours=3)
+        self.files = [watch.MANIFEST, *watch.INSTALLERS, *watch.LINUX, *watch.OS_FILES]
+        self.zips = {n: {'size': 5, 'digest': 'sha256:aa'} for n in ZIPS}
+        self.version = '1.871'
+        self.history, self.job_list, self.models, self.changed, self.queued = {}, [], True, False, 0
+
+    def latest(self):
+        return {'tag_name': 'fortuan-1.871-build9', 'published_at': iso(self.published),
+                'assets': [{'name': n, 'size': 1, 'id': 1} for n in self.files]}
+
+    def manifest(self, asset):
+        entry = lambda n: {'url': 'https://x/' + n, 'size': 5, 'sha256': 'aa'}
+        return {'version': '1.871', 'build': 9, **entry(ZIPS[0]), 'win': entry(ZIPS[1])}
+
+    def older(self): return self.zips
+    def reachable(self, url): return True
+    def runs(self, workflow): return self.history.get(workflow, [])
+    def jobs(self, run_id): return self.job_list
+    def build_run(self, number): return 7
+    def has_asset(self, tag, name): return self.models
+    def main_version(self): return self.version, NOW - timedelta(hours=8)
+    def workflows_changed(self, sha): return self.changed
+    def waiting(self, tag, before): return self.queued
+
+
+class Tests(unittest.TestCase):
+    def test_all_clear(self):
+        r = watch.look(World())
+        self.assertEqual((r.problems, r.actions), ([], []))
+
+    def test_missing_installer_starts_downloads(self):
+        w = World()
+        w.files.remove('Fortuan-macOS.pkg')
+        self.assertEqual(watch.look(w).actions, [('dispatch', 'downloads.yml', {'tag': 'fortuan-1.871-build9'})])
+
+    def test_missing_installer_gives_up_after_three(self):
+        w = World()
+        w.files.remove('Fortuan-macOS.pkg')
+        w.history['downloads.yml'] = [run('failure', h) for h in (2, 3, 4)]
+        r = watch.look(w)
+        self.assertEqual(r.actions, [])
+        self.assertIn('3 times', r.problems[0])
+
+    def test_wrong_zip(self):
+        w = World()
+        w.zips[ZIPS[1]] = {'size': 5, 'digest': 'sha256:bb'}
+        self.assertIn('differs', watch.look(w).problems[0])
+
+    def test_model_gone(self):
+        w = World()
+        w.models = False
+        self.assertEqual(watch.look(w).actions, [('dispatch', 'singer-models.yml', {})])
+
+    def test_no_machine_is_asked_again(self):
+        w = World()
+        w.version = '1.872'
+        w.history['native-ui.yml'] = [run('failure')]
+        w.job_list = [{'name': 'mac', 'conclusion': 'failure', 'steps': []}]
+        self.assertEqual(watch.look(w).actions, [('rerun', 7)])
+        w.changed = True
+        self.assertEqual(watch.look(w).actions, [])
+
+    def test_real_failure_is_reported(self):
+        w = World()
+        w.version = '1.872'
+        w.history['native-ui.yml'] = [run('failure')]
+        w.job_list = [{'name': 'windows', 'conclusion': 'failure', 'steps': [{}]}]
+        r = watch.look(w)
+        self.assertEqual(r.actions, [])
+        self.assertIn('windows', r.problems[0])
+
+    def test_late_day(self):
+        w = World()
+        w.now = NOW.replace(hour=19, minute=30)   # 20:30 in Brussels
+        w.published = NOW - timedelta(days=2)
+        w.queued = 4
+        self.assertTrue(watch.look(w).problems[-1].startswith('No update today'))
+
+
+if __name__ == '__main__':
+    unittest.main()
