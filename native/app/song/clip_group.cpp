@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: one amount for all selected clips (24 Dec 2026, number 2 of the advanced gestures). A drag on one clip's edge,
 // fade, bend or gain changes the others by the same amount. Every step works from the clips as they were at the press, so a clip
 // that reached its limit is back in step when the hand comes back.

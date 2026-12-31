@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: recording while Live plays (files/live_rec.h, song/live_log.h, song/live_take.h, core/live_takes.cpp;
 // docs/native-ui/live-engine.md, "Recording"), headless.
 //   fortuan_native_liverec_test --out DIR [--engine 0 | take | stage | layers]   (0: without 421Thalamus; take, stage, layers: only that part with it; exit code 0 = every check passed)
@@ -639,7 +642,7 @@ void realTake(const std::string& home, bool stage) {
   for (size_t i = 0; i < n; ++i) {
     loud = std::max(loud, std::fabs(want[b + i]));
     const float d = std::fabs(got[a + i] - want[b + i]);
-    if (stage && i >= 4 * 96000 - 960 && i < size_t(4.6 * 96000)) { glide = std::max(glide, d); continue; }  // B's filter glides in: an instrument's knobs move a block at a time, and Live's blocks begin elsewhere
+    if (stage && ((i >= 4 * 96000 - 960 && i < size_t(4.6 * 96000)) || (i >= 8 * 96000 - 960 && i < size_t(8.6 * 96000)))) { glide = std::max(glide, d); continue; }  // B's filter glides in and out: an instrument's knobs move a block at a time, and Live's blocks begin elsewhere
     if (d > worst) { if (worst < 1e-4f) where = i; worst = d; }
   }
   if (stage) check(glide < 0.02, "a gliding filter differs by less than a tenth meanwhile (" + std::to_string(glide) + ")");

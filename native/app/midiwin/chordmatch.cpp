@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker midiwin): Chord Match rules and data, ported from tools/edits/cmb_block.js (see chordmatch.h).
 #include "midiwin/chordmatch.h"
 #include "core/safe_text.h"

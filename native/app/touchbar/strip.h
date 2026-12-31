@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the way to a touch strip above the keyboard (the Touch Bar of a MacBook Pro). A Strip takes finished pictures
 // and says where fingers are; it knows nothing of what is on them. touchbar/bar.h draws the pages and knows nothing of the
 // driver, so the same pages work on every system that has a Strip:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): pitch and stretch for the render's first stage (order 10), with the engine's own C++:
 // Signalsmith Stretch (native/third_party/signalsmith, the library the page's worker runs as WebAssembly) for transpose and
 // formant, and the warp renders of native/engine/jobs/aj_warp.h (Smooth, Beats, Re-Pitch) for a clip with warp on.

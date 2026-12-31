@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NBM): headless check of the benchmark B1 run on the test clock (no sound, CPU raster).
 //   fortuan_native_bench_test --out DIR [--size light|normal|heavy|all] [--scale 0.1] [--engine 1]
 // --engine 1: the real 421Thalamus and the wall clock at 60 frames a second, so the report's numbers are measured ones

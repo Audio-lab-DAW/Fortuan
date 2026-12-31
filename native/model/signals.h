@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan song model (task NUI stage 2, T3): change signals and the id index.
 //
 // After each commit, amend, undo or redo the old root is compared with the new one where their pointers differ, and

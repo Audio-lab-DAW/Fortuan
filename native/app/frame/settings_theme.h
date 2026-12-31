@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Look > Theme (docs/native-ui/themes.md): the saved themes, the five sliders that change the
 // whole app while they are dragged, the theme code, and the switches laid over a theme. Also the person's own saved themes.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Scrubbing: the song's own sound under a hand that moves over the ruler. The app hands in a stretch of the mix, rendered
 // offline, and says where the hand is; the voice runs after it, forwards or backwards, as fast as the hand goes (as a tape
 // does), and fades to silence while the hand rests. Mixed in beside the previews (pv_preview.h), past every meter.

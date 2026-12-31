@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: ARA plug-ins (Melodyne...) in the app (task ARA; plugins/ara_host.h, docs/ara-plan.md).
 //   - what is edited in an ARA plug-in goes into the song: two seconds after the plug-in said its content changed (when the
 //     song stands), before every save, and when another song takes the engine;

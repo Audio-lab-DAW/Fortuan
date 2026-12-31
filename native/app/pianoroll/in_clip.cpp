@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task WLP stream 5): the note editor inside the clip with the web app's look (the page's PIC design A,
 // pic.css): the clip's own name strip with "N notes · B bars", a bar ruler counted from the clip's start with the chord
 // names in amber, the Fold button over the keys, "Velocity" right of them, a thin frame in the clip's colour, the Window pill

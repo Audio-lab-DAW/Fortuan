@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): Settings as data. The schema below is the whole list of settings of the app (10 tabs,
 // from the page's Settings rows that survived the switch audit, docs/native-ui/parity.md). The window is built from it:
 // no tab is hand-drawn. Stages that need a setting add a row here and read it with Prefs::get(id).

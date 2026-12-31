@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: more of the repeated clip (one clip pulled out; openRepeats, layRepeats and resizeRepeats are in edit.cpp). Where
 // its ends close with a whole repeat, its first seam pulled (one repeat longer or shorter, the clip stays), where its notes end,
 // and cuts: what lies before and after one stays a repeated clip, in step with the whole (Ilja, 27 Dec 2026).

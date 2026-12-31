@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Room correction at the very end of what the device plays: the sweeps that measure a room, and what puts it right
 // (dsp/al_roomfit.h hears it, dsp/al_roomsolve.h works out what to do). Behind every meter, so no export, stem or recording of the
 // song has it.

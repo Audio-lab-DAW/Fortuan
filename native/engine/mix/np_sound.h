@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The sound card page's own sounds (Settings > Audio), at the very end of what the device plays: the test tone, the clicks
 // that measure the delay from the output back to the input, and the level the output starts at.
 //

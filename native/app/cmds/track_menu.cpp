@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "cmds/track_menu.h"
 #include "core/safe_text.h"
 
@@ -170,7 +173,7 @@ std::vector<int> toFreeze(const Song& S, const std::vector<int>& in) {
 }
 }  // namespace
 
-std::string recordingAuto(const Song& S, int ti, bool fxToo) {
+std::string recordingAuto(const Song& S, int ti, bool fxToo, bool levelToo) {
   Song::AutoArgs a;
   for (int b : S.trackBlock(ti)) a.only.push_back(S.tracks[b].id);
   Value L;
@@ -181,8 +184,8 @@ std::string recordingAuto(const Song& S, int ti, bool fxToo) {
     const Value v = L.at(i);
     const std::string n(v.get("n").str()), k(v.get("k").str());
     if (!std::count(a.only.begin(), a.only.end(), n) || k == "send") continue;
-    if (n == S.tracks[ti].id && v.get("d").str() == fm::scene::kOwnFx) continue;  // stays live behind the recording
-    if (n == S.tracks[ti].id && (k == "vol" || k == "pan" || k == "panl" || k == "panr" || (k == "fx" && !fxToo))) continue;
+    if (!levelToo && n == S.tracks[ti].id && v.get("d").str() == fm::scene::kOwnFx) continue;  // stays live behind the recording
+    if (n == S.tracks[ti].id && ((!levelToo && (k == "vol" || k == "pan" || k == "panl" || k == "panr")) || (k == "fx" && !fxToo))) continue;
     out.push_back(v);
   }
   return fm::json::toText(fm::makeArr(std::move(out)));
@@ -269,7 +272,12 @@ bool unfreezeTracks(AppCore& app, const std::vector<int>& in) {
   int n = 0;
   std::string name;
   for (int t : leaves(*S, in)) {
-    if (S->tracks[t].frozen) { name = S->tracks[t].name; n += S->unfreezeTrack(t); }
+    if (S->tracks[t].frozen) {
+      name = S->tracks[t].name;
+      const auto moved = S->takesMoved(t);  // versions of the track: a plug-in gets its dials back as they were turned
+      n += S->unfreezeTrack(t);
+      for (const auto& m : moved) copies::turnBack(app, m.plug, m.to);
+    }
     else if (S->tracks[t].copied) { name = S->tracks[t].name; n += copies::unfreeze(app, t); }
   }
   if (!n) return false;

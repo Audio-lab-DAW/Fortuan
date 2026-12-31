@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 11): headless checks of the Clips view, the Live view and Latency with the
 // test clock and a recording engine (what the launcher sends to 421Thalamus is checked as text). Real pointer events.
 //   fortuan_native_clips_test --out DIR [--song FILE]

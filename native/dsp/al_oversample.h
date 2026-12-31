@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 2x oversampling (task NB, N1): a linear-phase halfband FIR (a Kaiser-windowed sinc), used both ways.
 // Taps = 4 * H - 1 with H nonzero side taps (every other tap of a halfband is zero, so half the work); H = 16
 // (63 taps, Kaiser beta 8): flat within 0.01 dB to 0.40 of the outer rate, about 85 dB down from 0.60.

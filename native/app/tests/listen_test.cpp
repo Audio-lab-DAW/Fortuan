@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the assistant's listening skills with the real 421Thalamus, on a song made of known sounds: a bass that works
 // against its kick, a pad that cancels in mono, a voice with loud and quiet phrases, a mix that is too hot. Checks what the
 // skills say, and measures the changed song again on its own.

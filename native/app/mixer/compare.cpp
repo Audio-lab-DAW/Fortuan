@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's two mixes to compare, its own history and the notes on channels (Ilja's design of 23 Dec
 // 2026; docs/native-ui/mixer.md, "Compare, Ref, history and notes").
 //

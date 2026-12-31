@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): SimEngine and the engine factory (see engine.h).
 #include "song/engine.h"
 #include "json.h"
@@ -154,6 +157,7 @@ namespace {
 // The test clock: plays in time with the UI frame clock, no sound, no meters.
 class SimEngine : public Engine {
  public:
+  LiveSink liveSink() override { return [](const std::string&, const LiveEvent&) {}; }  // silent, but the way there is the same
   std::string name() const override { return "no sound (test clock)"; }
   bool hasSound() const override { return false; }
   void load(const std::string& scene, const std::string&, std::function<void(bool, std::string)> done) override {

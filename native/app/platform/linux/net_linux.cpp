@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: HTTP through libcurl and API keys on Linux. libcurl is opened when it is first needed, under the names the
 // distributions give it, so the app starts without it too. The keys are in <settings>/keys.json, a file only the user can read.
 // Called from worker threads.

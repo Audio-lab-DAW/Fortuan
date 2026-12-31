@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Shortcuts > Mouse tools (Ilja, 25 Dec 2026: "I like the mouse and keys ... make it look like the
 // actual mouse. And then you can put those tools on there. And under that, have a keyboard"; "find the button that you want by
 // hovering over that pad, pressing the macro key that you want it to bind to, and then you can pick the tool"). The user's own

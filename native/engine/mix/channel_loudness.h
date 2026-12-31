@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A channel's loudness and true peak for the Mixer's level kinds "LUFS fast", "LUFS slow" and "True peak" (Ilja, 25 Dec 2026).
 // Measured where the channel's peak and average are (after the fader and the pan), with the master's own filters
 // (dsp/al_loudness.h), and only while the app asks for it: gLoudWant is 0 while the Mixer is closed or shows another kind,

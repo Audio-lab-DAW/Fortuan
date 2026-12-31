@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the instruments' pictures move while their notes sound, in the whole app with 421Thalamus playing.
 //   fortuan_native_inst_moves_test --out DIR [--part K/N] [--only TYPE]     (exit 0 = every check passed)
 // For every instrument: a short song plays; the picture must move at most 30 times a second, its still parts must be painted

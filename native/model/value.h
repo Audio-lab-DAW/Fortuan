@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan song model (task NUI stage 2, T1): immutable JSON-shaped values with shared parts.
 //
 // A song is a tree of Values. Strings, arrays and objects are immutable once built and reference counted (atomic, so a
