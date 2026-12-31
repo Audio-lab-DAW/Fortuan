@@ -400,7 +400,7 @@ void ShapeshiftSong::paint(SkCanvas* c, const ui::Ctx& x) {
   if (s.making()) {
     using S = SongPads::Step;
     const S st = s.step();
-    const char* what = st == S::Reading ? "Reading" : st == S::Loading ? "Getting the stem model, once" : st == S::Splitting ? "Splitting into stems" : "Cutting parts and variations";
+    const char* what = st == S::Reading ? "Reading" : st == S::Loading ? "Getting stem model, once" : st == S::Splitting ? "Splitting into stems" : "Cutting parts and variations";
     p.setColor(ui::withAlpha(x.th.accent, .3f));
     c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width() * (float)std::clamp(s.done(), 0., 1.), r.height()), p);
     say(std::string(what) + (s.done() > 0 ? " " + std::to_string((int)(s.done() * 100)) + "%" : ""));
