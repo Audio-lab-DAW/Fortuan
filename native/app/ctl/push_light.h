@@ -34,6 +34,12 @@ struct PadLight {
   bool operator==(const PadLight& o) const { return step == o.step && (step <= 0 || rgb == o.rgb); }
   bool operator!=(const PadLight& o) const { return !(*this == o); }
 };
+// what only a window can draw on a pad, the real one has just its light
+struct PadFrame {
+  enum Kind : uint8_t { None, Dashed, Line, Soon, Next } kind = None;  // can become a variation; known; and it comes in a beat, in half a beat
+  uint32_t rgb = 0;
+  bool operator==(const PadFrame& o) const { return kind == o.kind && (!kind || rgb == o.rgb); }
+};
 uint32_t padDrive(const PadLight& p, const LightEye& eye);  // the three values sent, 0xRRGGBB, linear
 uint32_t padShown(const PadLight& p);                       // what it looks like on a screen, 0xRRGGBB
 
@@ -42,6 +48,15 @@ std::array<uint8_t, 16> padMessage(int led, uint32_t drive);
 // the 24 lights of the touch strip, from the bottom: 0 dark, 1 half, 3 full. The strip has to be in its free mode
 std::array<uint8_t, 16> stripMessage(const std::array<uint8_t, 24>& led);
 constexpr int kStripFree = 4;
+
+// What the 24 lights beside the strip say (0 off, 1 dim, 3 full; light 0 is the bottom one). Each kind of value looks its own
+// way (Ilja, 31 Dec 2026: all of the pictures, to mean different things; pan from the middle):
+//   Bar     an amount: lit from the bottom up to it
+//   Level   a volume: a dim column with a bright top
+//   Dot     a place on a scale (pitch bend, a filter's frequency, who leads the speed: Ilja's pick): one light, the middle faintly
+//   Middle  two-sided (pan, tune): lit from the middle toward the side
+enum class StripShows : uint8_t { Bar, Level, Dot, Middle };
+std::array<uint8_t, 24> stripPicture(StripShows kind, float v);  // v 0..1
 
 // The light check: two pads, press the brighter one. Every answer brings the two closer or further apart, at three lights in turn.
 // After it the app knows how small a step can still be seen.

@@ -11,6 +11,7 @@
 #include <thread>
 
 #include "arrange/arrange.h"
+#include "clipfx/audio.h"
 #include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "devices/song_link.h"
@@ -19,6 +20,8 @@
 #include "ctl/push_editor.h"
 #include "ctl/push_learn.h"
 #include "ctl/push_view.h"
+#include "ctl/shapeshift_view.h"
+#include "ctl/song_pads.h"
 #include "core/live_setup.h"
 #include "core/set_list.h"
 #include "arrange/live_stage.h"
@@ -383,6 +386,120 @@ int pushWindowChecks(const std::string& out) {
     const SkRect r = V->winRect();
     check(r.left() >= 0 && r.top() >= 0 && r.right() <= w && r.bottom() <= h, "the window fits " + std::to_string(w) + " x " + std::to_string(h) + " (" + std::to_string((int)r.width()) + " x " + std::to_string((int)r.height()) + ")");
     closeAll();
+  }
+  // the player's window in 3D (ctl/shapeshift_view.h), on the made song of the song pads' checks (FN_PAD_SONG: a real loop)
+  app->frame().prefs.set("look.theme", frame::Json(""));
+  {
+    Hub& hub = app->controllers()->hub();
+    ShapeshiftView* W3 = openShapeshift(*app->controllers());
+    frames(3);
+    Push1* q = hub.push();
+    check(q && q->songOn(), "Shapeshift window: the pads are the song's while it is open");
+    ShapeshiftScene* sc = W3->scene();
+    SongPads& songs = hub.songPads();
+    const char* own = std::getenv("FN_PAD_WINDOW_SONG");  // to look at the window with a real loop
+    songs.open(own ? own : (out + "/../made song").c_str());
+    until([&] { songs.tick(); return !songs.loading(); });
+    if (q && songs.ready()) {
+      auto& d = songs.deck();
+      const auto& loop = *d.loop();
+      const double fpb = loop.stems->rate * 60 / loop.song.bpm;
+      std::vector<float> l(64), r(64);
+      d.play(true);
+      static const int hand[] = {0, 1, 8, 9, 18, 19, 20, 21, 40, 49, 58};
+      size_t k = 0;
+      for (int i = 0; i < (int)(loop.song.len * fpb * 2); i += 64) {
+        if (k < 64 && i >= (int)((double)k * .5 * fpb)) q->mirrorPad(hand[k % 11], true), q->mirrorPad(hand[k % 11], false), ++k;
+        std::fill(l.begin(), l.end(), 0.f); r = l;
+        d.mix(l.data(), r.data(), 64, loop.stems->rate, 0);
+      }
+      songs.tick();
+      d.learn(false);
+      frames(4);
+      wait(.2);
+      shot("shapeshift-line.png");
+      wait(.8);
+      shot("shapeshift.png");
+      check(!d.learned().shapes.empty(), "shapes are found: " + std::to_string(d.learned().shapes.size()));
+    }
+    {  // a song file dropped on it becomes a loop (a made-up split: everything is drums)
+      clipfx::Buf w;
+      w.sr = 48000;
+      w.ch.assign(2, std::vector<float>(48000 * 60, 0.f));
+      for (int k = 0; k < 120; ++k)
+        for (int i = 0; i < 9000; ++i)
+          for (auto& c : w.ch) c[(size_t)(k * 24000 + 3000 + i)] = (float)((k > 40 && k < 90 ? .6 : .25) * std::exp(-i / 2500.) * std::sin(i * .0075 * (k % 4 ? 1 : 1.5)));
+      const std::string file = out + "/../A new song.wav";
+      clipfx::writeWav(file, w);
+      songs.split = [](const ai::Audio& in, std::vector<ai::Audio>& o, const std::function<void(SongPads::Step, double)>& say, const std::atomic<bool>&, std::string&) {
+        say(SongPads::Step::Splitting, .4);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        ai::Audio none = in;
+        for (auto& c : none.ch) std::fill(c.begin(), c.end(), 0.f);
+        o = {in, none, none, none};
+        return true;
+      };
+      const SkRect at0 = W3->winRect();
+      const size_t was = songs.songs().size();
+      const float z = app->ui().zoom();
+      app->filesDropped({file}, (at0.left() + 60) * z, (at0.top() + 60) * z);
+      check(songs.making(), "a song dropped on the window: it becomes a loop");
+      until([&] { return songs.step() == SongPads::Step::Splitting; });
+      shot("shapeshift-making.png");
+      until([&] { return !songs.making() && !songs.loading(); });
+      const auto& src = songs.source();
+      frames(2);
+      check(q && songs.deck().learned().links.empty() && q->lcd()[0].find("A new song") == 0, "the Push shows it, nothing mapped yet");
+      check(songs.error().empty() && songs.ready() && songs.songs().size() == was + 1, "it is among the songs " + songs.error());
+      check(std::fabs(src.bpm - 120) < .01 && src.from > 18 && src.to < 46, "120 bpm, its loud bars (" + std::to_string(src.from) + " to " + std::to_string(src.to) + " s)");
+      ShapeshiftSong* strip = W3->song();
+      ui::View* sv = strip;
+      const float X = 150 + (sv->bounds().width() - 150) * .1f;
+      at(sv, {X, 20}, PointerEvent::Move);
+      shot("shapeshift-song.png");
+      at(sv, {X, 20}, PointerEvent::Down); at(sv, {X, 20}, PointerEvent::Up);
+      check(songs.making(), "a click on its picture: the loop from there");
+      until([&] { return !songs.making() && !songs.loading(); });
+      check(std::fabs(songs.source().from - 6) < .6 && songs.songs().size() == was + 2, "from " + std::to_string(songs.source().from) + " s, beside the first");
+      app->filesDropped({out + "/../gone.wav"}, (at0.left() + 60) * z, (at0.top() + 60) * z);
+      until([&] { return !songs.making(); });
+      check(!songs.error().empty() && songs.ready(), "a file that can't be read says so, the loop stays: " + songs.error());
+      frames(2);
+    }
+    {
+      ShapeshiftAdapt* ad = W3->adapt();
+      SongPads& songs = hub.songPads();
+      check(songs.adapting() == fn::perform::Adapting{} && ad->toggle(0)->on() && ad->toggle(3)->on(), "all kinds of adapting are on at first");
+      at(ad->toggle(1), {7, 7}, PointerEvent::Move); at(ad->toggle(1), {7, 7}, PointerEvent::Down); at(ad->toggle(1), {7, 7}, PointerEvent::Up);
+      check(!songs.adapting().timing, "a click on Timing switches it off");
+      songs.press(7);
+      frames(3);
+      check(!ad->toggle(3)->on() && !songs.adapting().shapes, "Shapes switched off on the Push: the window shows it");
+      shot("shapeshift-adapt.png");
+      songs.adapt({});
+      frames(2);
+    }
+    const SkPoint near0 = sc->where(kPushW / 2, kPushH), grab{8 * sc->bounds().width() / kPushW, sc->bounds().height() * .5f};
+    at(sc, grab, PointerEvent::Move); at(sc, grab, PointerEvent::Down);
+    at(sc, {grab.x() + 120, grab.y() + 60}, PointerEvent::Move);
+    at(sc, {grab.x() + 120, grab.y() + 60}, PointerEvent::Up);
+    frames(3);
+    check(sc->camera().turn < -5 && sc->camera().tilt == 0 && sc->where(kPushW / 2, kPushH).x() > near0.x(), "a drag to the right takes the near side to the right (not mirrored)");
+    at(sc, grab, PointerEvent::Move); at(sc, grab, PointerEvent::Down);
+    at(sc, {grab.x(), grab.y() - 200}, PointerEvent::Move);
+    at(sc, {grab.x(), grab.y() - 200}, PointerEvent::Up);
+    frames(3);
+    check(sc->camera().tilt > 15, "a drag up leans it");
+    shot("shapeshift-turned.png");
+    const SkRect pr = sc->presetRect(0);
+    click(sc, {pr.centerX(), pr.centerY()});
+    wait(.8);
+    check(sc->camera().tilt == 0 && sc->camera().turn == 0, "the first tilt: straight from above again");
+    sc->look(3); wait(.8);
+    shot("shapeshift-chair.png");
+    closeAll();
+    frames(2);
+    check(!hub.practising() || !hub.push()->songOn(), "closing it gives back what it switched on");
   }
   return gFails;
 }

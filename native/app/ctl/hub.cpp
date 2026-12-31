@@ -13,6 +13,7 @@
 #include "ctl/grid.h"
 #include "ctl/mackie.h"
 #include "ctl/push1.h"
+#include "ctl/song_pads.h"
 #include "ctl/push_map.h"
 #include "ctl/ump.h"
 #include "frame/store.h"
@@ -692,12 +693,26 @@ void Hub::routeKeys() {
     if (!d->s) continue;
     DirectRoute& to = r[d->inId];
     d->s->direct(to);
-    if (!plays || (fTemplates.guiding() && fTemplates.guideDevice() == d->name)) to.tracks.clear();
+    if (!plays || (fTemplates.guiding() && fTemplates.guideDevice() == d->name)) { to.tracks.clear(); to.song.reset(); }
     for (auto& m : fMaps.all())
       if (m.dev == "*" || m.dev == d->name) to.linked.push_back(DirectRoute::control((m.type == 'n' ? 0x90 : m.type == 'p' ? 0xE0 : 0xB0) | m.ch, m.num));
   }
   fMidi->direct->route(std::move(r), fModel.liveSink());
   fModel.keyboardMarks(eachItsOwn() ? fKeys.marks(keyboards(), fModel.tracks()) : std::map<std::string, std::string>{});
+}
+
+SongPads& Hub::songPads() {
+  if (!fSongPads) {
+    fSongPads = std::make_unique<SongPads>(fPrefs ? fPrefs->dir() + "/Push songs" : std::string());
+    fSongPads->sounds = [this](std::shared_ptr<perform::Deck> d) { fModel.padSong(std::move(d)); };
+    fSongPads->routed = [this] { routeKeys(); };
+    if (fPrefs) {  // one number: a bit for every switch that is off
+      const int off = (int)fPrefs->get("push.adaptOff").num();
+      fSongPads->adapt({!(off & 1), !(off & 2), !(off & 4), !(off & 8)});
+      fSongPads->keep = [this](const perform::Adapting& a) { fPrefs->set("push.adaptOff", frame::Json(!a.on + 2 * !a.timing + 4 * !a.variants + 8 * !a.shapes)); };
+    }
+  }
+  return *fSongPads;
 }
 
 void Hub::rewake() {
@@ -776,7 +791,6 @@ std::string Hub::status() const {
 }
 
 // ---------------------------------------------------------------- virtual MIDI
-MidiSystem::MidiSystem() : direct(std::make_shared<DirectNotes>()) {}
 bool VirtualMidi::open(const std::string& id) {
   if (!isOpen(id)) fOpen.push_back(id);
   return true;

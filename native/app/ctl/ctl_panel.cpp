@@ -11,6 +11,8 @@
 #include "ctl/grid.h"
 #include "ctl/push1.h"
 #include "ctl/push_view.h"
+#include "ctl/shapeshift_view.h"
+#include "ctl/song_pads.h"
 #include "core/ui/win_tab.h"
 #include "frame/frame.h"
 #include "frame/store.h"
@@ -125,7 +127,7 @@ void CtlPanel::rebuild() {
     MenuItem stop{"Stop all controllers", [this] { Hub& h = fC.hub(); h.stopAll(!h.stopped()); }};
     stop.check = true;
     stop.checked = h.stopped();
-    return std::vector<MenuItem>{{"Push window", [this] { fC.openPush(); }}, {"Push editor", [this] { fC.openPushEditor(); }}, {"-"}, learn, stop};
+    return std::vector<MenuItem>{{"Push window", [this] { fC.openPush(); }}, {"Push editor", [this] { fC.openPushEditor(); }}, {std::string(kSongPadsName) + " window", [this] { openShapeshift(fC); }}, {"-"}, learn, stop};
   });
 
   View* bar = add<View>();

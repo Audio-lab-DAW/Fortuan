@@ -7,12 +7,15 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "song/live_event.h"
 
 namespace fn::midiwin { class Hub; }
+
+namespace fn::perform { class Deck; }  // perform/deck.h
 
 namespace fn::ctl {
 
@@ -149,6 +152,7 @@ class Model {
   virtual void keyboardMarks(const std::map<std::string, std::string>& byTrack) { (void)byTrack; }  // several keyboards: which one is on which track
   virtual std::string soundId(int track) { (void)track; return {}; }
   virtual song::LiveSink liveSink() { return {}; }
+  virtual void padSong(std::shared_ptr<perform::Deck> d) { (void)d; }  // sounds beside the song (ctl/song_pads.h)
   // a note that is known ahead of time (an arpeggiator's): the engine sounds it `in` seconds from now
   virtual bool canAhead() const { return false; }
   virtual void noteIn(double in, int track, bool on, int pitch, float vel) { (void)in; note(track, on, pitch, vel); }

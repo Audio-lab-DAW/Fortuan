@@ -1,0 +1,117 @@
+// Fortuan Native: a song played from the pads (the Push live performer, native/perform). It holds the deck that sounds beside the
+// song, and the loops in "Push songs" in the settings folder: a folder each, with song.json, variations.json and their WAV files (32-bit
+// float), as the song's own audio cut into parts. They are private files of whoever made them; the app brings none.
+#pragma once
+#include <array>
+#include <atomic>
+#include <functional>
+#include <future>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "ai/audio.h"
+#include "perform/deck.h"
+
+namespace fn::ctl {
+
+// null and `err` when it can't be used
+std::shared_ptr<const perform::Loop> readPadSong(const std::string& folder, std::string& err);
+
+inline constexpr const char* kSongPadsName = "Shapeshift";  // working name (Ilja, 30 Dec 2026), may change: written here only
+
+class SongPads {
+ public:
+  explicit SongPads(std::string dir) : fDir(std::move(dir)) {}
+  ~SongPads();
+  std::function<void(std::shared_ptr<perform::Deck>)> sounds;  // to the engine, once
+  std::function<void()> routed;                                // the pads mean something else now
+
+  bool on() const { return fOn; }
+  void show(bool on);                 // on: the pads are the song's; off: it stops
+  std::vector<std::string> songs() const;
+  int at() const { return fAt; }
+  void choose(int i);                 // reads it, on a thread of its own
+  void open(const std::string& folder);
+  bool loading() const { return fRead.valid(); }
+  const std::string& error() const { return fErr; }
+  const std::string& dir() const { return fDir; }
+  void relearn() { learned(); }       // after forget()
+
+  // a song file cut into a loop (ctl/song_maker.h), on a thread of its own; then it opens. The loops there before stay
+  enum class Step : int { None, Reading, Loading, Splitting, Cutting };
+  using Split = std::function<bool(const ai::Audio& in, std::vector<ai::Audio>& out, const std::function<void(Step, double)>& say, const std::atomic<bool>& stop, std::string& err)>;
+  Split split;                                                      // the app's stem splitter
+  void make(const std::string& file, double start = -1);            // start: seconds, < 0: the loudest bars
+  void again(double start) { if (!fSource.file.empty()) make(fSource.file, start); }  // the same song, other bars
+  bool making() const { return fMake.valid(); }
+  void stopMaking() { fStopMake = true; }
+  Step step() const { return (Step)fStep.load(); }
+  double done() const { return fDone.load(); }                      // of this step, 0..1
+  struct Source { std::string file, name; double secs = 0, from = 0, to = 0, bpm = 0; std::vector<float> peaks; };  // the song that was cut last, and which bars
+  const Source& source() const { return fSource; }
+
+  bool tick();                        // app's thread, now and then; true: something to show
+  bool ready() const { return fDeck->loop() != nullptr; }
+  perform::Deck& deck() { return *fDeck; }
+  const std::shared_ptr<perform::Deck>& shared() const { return fDeck; }
+
+  // which effect stands under which thin button: row 0 the upper, 1 the lower. An effect stays in its row and on one button only
+  perform::Macro slot(int dial, int row) const { return fSlot[(size_t)dial][(size_t)row]; }
+  int dialOf(perform::Macro m) const;
+  void put(int dial, int row, perform::Macro m);  // the two buttons change places; on or off stays with the button
+
+  // adapting in Perform (perform/adapt.h): the same switches in the window and on the Push
+  const perform::Adapting& adapting() const { return fAdapt; }
+  void adapt(perform::Adapting a);
+  std::function<void(const perform::Adapting&)> keep;  // to the settings
+  void answer(bool map);                               // the shape on offer: it is mapped, or not offered again
+  std::string offerText() const;                       // "Row of 3, lead"; empty: none
+  std::function<void()> changed;                       // the window: a switch moved or an offer came or went
+
+  // the dials with Shift; from the third on they are switches, and the thin button above them too
+  static constexpr int DIALS = 8;
+  static const char* dialName(int i);
+  std::string dialText(int i) const;
+  void turn(int i, int clicks);
+  void press(int i);
+  void follow(float f);
+  float follow() const { return fFollow; }
+
+  // what a pad is, for its light. Meaning only: the look is made in push_song_light.h
+  enum class Says : uint8_t { Empty, Heard, Learning, Linked, Next, Now, Variation, OffSong };
+  struct Pad { Says says = Says::Empty; float level = 0; int stem = -1; };  // Next: level .5 a beat before, 1 half a beat before
+  Pad pad(int i, double sinceHit) const;
+
+ private:
+  void learned();
+  void flip(int i, bool on);
+  bool flag(int i) const;
+  perform::Adapting fAdapt;
+  std::string fOffered;
+  std::string fDir, fErr;
+  std::shared_ptr<perform::Deck> fDeck = std::make_shared<perform::Deck>();
+  std::future<std::pair<std::shared_ptr<const perform::Loop>, std::string>> fRead;
+  struct Made { Source from; std::shared_ptr<const ai::Audio> sound; std::string folder, err; };
+  std::future<Made> fMake;
+  std::atomic<bool> fStopMake{false};
+  std::atomic<int> fStep{0};
+  std::atomic<float> fDone{0};
+  Source fSource;
+  std::shared_ptr<const ai::Audio> fSound;  // of fSource: other bars need no reading
+  bool fOn = false, fTold = false;
+  int fAt = 0;
+  float fFollow = 1, fReach = .5f;
+  bool fBand = true, fRescue = false;  // Ilja, 30 Dec 2026: a part you leave stays silent
+  int fClicks = 0;
+  std::array<std::array<perform::Macro, 2>, perform::kMacroDials> fSlot = [] {
+    std::array<std::array<perform::Macro, 2>, perform::kMacroDials> a{};
+    for (int d = 0; d < perform::kMacroDials; d++) a[(size_t)d] = {perform::macroAt(d, 0), perform::macroAt(d, 1)};
+    return a;
+  }();
+  struct Known { int stem = -1; float sure = 0; bool linked = false; int ring = 0; std::vector<double> at; };
+  std::array<Known, 64> fKnown;
+  std::array<perform::Deck::Heard, 64> fSaid;
+};
+
+}  // namespace fn::ctl

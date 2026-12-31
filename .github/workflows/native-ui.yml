@@ -165,6 +165,9 @@ jobs:
           build/fortuan_native_play_test nui-out/Fractals.421 2 | tee play.txt
           build/fortuan_native_play_test --reductions
           build/fortuan_native_play_test --stop nui-out/Fractals.421
+          build/fortuan_native_play_test --pads nui-out/Fractals.421
+          build/fortuan_native_play_test --pads new
+          build/fortuan_native_song_maker_test
           build/fortuan_native_play_test --dials nui-out/Fractals.421
           grep -q '"audioClips":10' play.txt || { echo "::error title=play test::the vocals did not reach the engine"; exit 1; }
           build/fortuan_native_edits_test nui-out/Fractals.421 > edits.txt || { cat edits.txt; echo "::error title=edits test::an edit while playing loads the whole song again"; exit 1; }
@@ -725,6 +728,7 @@ jobs:
           FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai || bad="$bad ai"
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral || bad="$bad spectral"
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin || bad="$bad midiwin"
+          build/Release/fortuan_native_midi_win_test.exe || bad="$bad midi_win"
           build/Release/fortuan_native_quick_test.exe --out nui-out/quick --engine || bad="$bad quick"
           build/Release/fortuan_native_mixed_test.exe --out nui-out/mixed || bad="$bad mixed"
           build/Release/fortuan_native_mouse_test.exe --out nui-out/mouse || bad="$bad mouse"

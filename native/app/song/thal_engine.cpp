@@ -24,6 +24,7 @@
 
 #include "clipfx/effects.h"
 #include "ctl/midi.h"
+#include "perform/deck.h"
 #include "song/engine.h"
 #include "json.h"
 #include "thalamus.h"
@@ -180,6 +181,16 @@ class ThalEngine : public Engine {
   void playScrub(Samples L, Samples R, double rate, double from) override { thal::scrubSound(std::move(L), std::move(R), rate, from); }
   void moveScrub(double sec) override { thal::scrubTo(sec); }
   void endScrub() override { thal::scrubStop(); }
+  void padSong(std::shared_ptr<perform::Deck> d) override {
+    struct Source : thal::LiveSource {
+      std::shared_ptr<perform::Deck> d;
+      bool active() const override { return d->active(); }
+      void mix(float* l, float* r, int frames, double rate, int64_t ns) override { d->mix(l, r, frames, rate, ns); }
+    };
+    auto s = std::make_shared<Source>();
+    s->d = std::move(d);
+    thal::liveSource(s->d ? s : nullptr);
+  }
   bool previewing() override { return thal::previewPlaying(); }
   void referencePlay(Samples L, Samples R, double rate, double at) override { Engine::referencePlay(L, R, rate, at); thal::referencePlay(L, R, rate, at); }
   void referenceLevel(bool on, float gain) override { Engine::referenceLevel(on, gain); thal::referenceLevel(on, gain); }

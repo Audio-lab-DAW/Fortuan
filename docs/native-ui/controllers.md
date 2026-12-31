@@ -4,7 +4,7 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
 
 ## Parts
 - `midi.h`: `MidiSystem` (ports, open, send; messages and hot-plug delivered on the UI thread). Backends:
-  `platform/mac/midi_mac.cpp` (Core MIDI, posts to the main queue), `platform/win/midi_win.cpp` (WinMM, posts to a
+  `platform/mac/midi_mac.cpp` (Core MIDI, posts to the main queue), `platform/win/midi_win.cpp` (Windows MIDI Services or WinMM for each port, see below; posts to a
   message-only window; hot-plug via RegisterDeviceNotification), `ctl/midi_none.cpp` (Linux, web), `VirtualMidi` (tests).
 - `hub.h`: devices (input + output paired by name), profile per device (Push 1 Live Port, else generic MIDI),
   plug-and-play for hardware, never for virtual ports (IAC, Network Session, loopMIDI...), per-device switch in Prefs
@@ -31,6 +31,21 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
   MIDI and WinMM now keep them instead of dropping real-time bytes, and F1 / F2 keep their data bytes. `send()` may be
   called from the clock sender thread: both backends lock their output table.
 
+## Windows MIDI Services and exact times (31 Dec 2026)
+- `platform/win/midi_services.h`: `Windows.Devices.Midi2`, which Microsoft says comes with Windows 11 25H2 (build 26200) and later, starting
+  in 2027. Its interface is final. Until a PC has it, everything goes through WinMM as before; nobody has to switch anything on. We ship no
+  preview copy of it (allowed, but under terms that make us follow every preview).
+- WinMM still lists the ports, so names, saved choices and hot-plug are the same. A port is opened at the service when the service has one
+  with the same number and name, else, or when that fails or takes over 3 s, by WinMM. Ports opened before the service ran move over.
+- One connection for each device, shared by its ports; the port is the packet's group. In: the service's time stamp becomes
+  `midiEventNs()`. MIDI 2.0 is read whole (`ctl/ump.*`).
+- The interfaces are declared by hand. Ids and method order were read from Microsoft's metadata (`Windows.Devices.Midi2.winmd` 0.99.107).
+- `MidiSystem::sendAt`: a message leaves at its moment by the system's clock (Core MIDI, Windows MIDI Services). False = wait and `send()`.
+  The clock and time code (`rest/midi_due.h`) and Outboard's notes use it: handed over up to 20 ms early. WinMM and ALSA cannot: there the
+  thread that looks every half millisecond sends, as before.
+- What it does not mend: the engine stamps a block when the sound card wakes it, so the wobble of that wake-up is still in the stamps.
+- Test: `fortuan_native_midi_win_test`, a pretend PC, also under Wine. Not yet tried: a real PC with the service, a real MIDI device.
+
 ## MPE, pressure and the MIDI lights (25 Dec 2026)
 Three switches the menus had and nothing followed. Their rows: Settings > Record and MIDI > Capture and controllers.
 - **Two keyboards** (`midi.twoKeys`: `own`, `same`; Ilja's pick, 31 Dec 2026), `ctl/key_tracks.h`: one keyboard alone plays the armed
@@ -55,7 +70,7 @@ Three switches the menus had and nothing followed. Their rows: Settings > Record
   speak it, through a port of their own; all others come as before. A packet becomes the MIDI 1.0 bytes everything knows, with
   the fine value beside them (`midiFine()`: 16-bit velocity, 32-bit controllers), and one note's own bend, pitch and slide
   (`MidiNoteMove`, `Surface::move`). A keyboard that moves notes that way gets a finger for each note, on one channel.
-  Windows: Microsoft's new interface is a preview, so Windows makes MIDI 1.0 of such a keyboard before we hear it.
+  Windows: the same through Windows MIDI Services (below); on an older Windows it makes MIDI 1.0 of such a keyboard before we hear it.
 - **MIDI files**: a track with notes that move is written as MPE (`pianoroll/midi_file.*`) and read back with its bends.
 - The engine makes loudness of a finger's pressure (squared, down to silence), so a light finger is sent as 0.45, not 0.
 - A recording keeps it: `NoteRec::expr`, written as the note's own slide and pressure (`nex`), with few points.
@@ -149,6 +164,42 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 - **Scales** stays on when you go to Note; its button keeps glowing until it is pressed on its own page.
 - **Strum** (`arp.*`): Repeat page, knob 8 = strum time (Off, 5 to 250 ms), last knob = Mode (Arp, Arp + Strum, Strum). Pads the arpeggiator holds are dim
   green, the sounding note bright green. Switching Hold off ends the kept notes.
+- **Play a song** (`push1_song.cpp`, `song_pads.*`, the player itself in `native/perform/deck.*`): Shift + User opens it, User leaves it; also
+  the command "Shapeshift: play a song on Push" (a working name, `kSongPadsName`). Play starts and stops a loop. While Record is lit it learns: the song plays as it is and you play
+  along on any pads. Press Record and the pads play the song: the same pads give the original back, pads beside them play variations.
+  Delete forgets, Left / Right choose the song. The strip and Shift + dial 1 share the speed (0 = the song's, 1 = yours, 2 = more than
+  yours); Shift + dial 2 how far the other pads go (0 to 100 % in five steps), 3 the rest of the song, 4 whether the song fills in for a
+  pad you leave alone (off at first). The pads beside yours vary first; after every 8 bars in which you play, a ring further out opens.
+  In Perform it goes on adapting (`native/perform/adapt.*`), right away, in three kinds, each with a switch, and one for all: **Timing** (how early
+  or late a pad is hit against the others, taken out by the clock that follows), **Variants** (a variation played again at its place comes up
+  sooner on other free pads) and **Shapes** (free pads played the same for three rounds are offered as a new shape: New maps them, Delete
+  does not). No pad in use changes its sound and no mapped pad loses one. The switches are Shift + dial 5 to 8 or the thin button above them,
+  and the row under the song in the Shapeshift window; both are one state (`SongPads::adapting`, setting `push.adaptOff`).
+  The dials turn sixteen effects (`native/perform/macros.*`), two each, and the two thin rows switch them, several at once: Stutter /
+  Filter, Gate / Echo, Pump / Reverb, Slow / Reverse, Swing / Pitch, Drive / Crush, Vary / Width, Build / Freeze (upper / lower). A dial held still for a third of a second (not turned) shows the eight effects of one
+  row in the pads under it, the top pad first: a hit there puts that effect on the dial's thin button (it changes places with the one
+  that stood there; a thin button of that dial chooses upper or lower), and is not played. The effects work
+  on the whole song; switched on with a pad held, on that pad's part only. All off: not one sample is touched. Their light and their
+  sound read the same beat (`macroLight`), so a thin button does what the effect does; off = dim and still. The upper row has only red,
+  amber, yellow and green: amber, and green for the dial in your hand; the lower one an effect's own colour in three strengths (`push_macro_light.h`). With both of a dial on, it turns the one switched on last.
+  A hit lights its whole shape. A known pad stands brighter the surer the song is of it; a pad that can become a variation is dark on the Push and has a dashed frame
+  in the app's windows, a known one a thin line in its colour, and a frame that grows from a beat before it is due. The screen lists the shapes, how sure each is as a level going up; while a dial or thin button is touched, the effects.
+  Before there are shapes it draws the loop's sound (`ctl/push_wave.h`): 136 moments across (a cell's left and right half), up to
+  three lines high, average strength measured between the sound's own quiet and loud moments, silence a flat line, and while it
+  plays a line that moves. Over USB the screen has no upper or lower half cell and no grey.
+  A hit goes from the MIDI thread to the sound thread (`DirectRoute::song`), never through the app's. The look of a pad is made in
+  `push_song_light.h` only.
+  **The window** (`shapeshift_view.*`, the command and menu entry "Shapeshift window"; the older Push window stays): the Push in 3D,
+  straight from above; a drag turns it gently, never mirrored; four small tilts bottom right. A found shape draws its line round
+  itself, then its gaps fill up and it rises. Without a Push it opens a practice one. The player's name is `kSongPadsName`, its sign
+  `shapeshift_sign.h`: each is written once. Not done: the shapes as small pads on the Push's display (its half-block signs are not
+  checked on a real one). Loops are private folders in `Push songs` in the settings folder: song.json, variations.json, WAV files.
+  Any song: Choose Song in the Shapeshift window, or drop a file on it (`ctl/song_maker.*`): speed and beat 1, four stems with the app's own model, parts and
+  variations. Its loudest 8 bars become the loop; a click on its waveform takes others, as a loop of its own. One steady tempo is assumed. The Push's arrows choose.
+  Tests: `macros_test.cpp` (the effects alone, needs nothing else) and `song_pads_test.cpp`, part of `fortuan_native_ctl_test`; `FN_PAD_SONG=<folder>` runs it with a real loop.
+  **The strip's lights** (`stripPicture` in `ctl/push_light.h`) say what kind of value is in the hand: an amount from the bottom,
+  a volume as a dim column with a bright top, a frequency, the pitch bend or who leads the speed as one mark, pan and other
+  two-sided values from the middle. While a dial is turned they show its value, unless a finger is on the strip.
 - **Live on the Push** (`push1_live.cpp`; the parts: [live-engine.md](live-engine.md), [live-screen.md](live-screen.md)): Session = Live on and
   its page, again = Live off and back to the notes. The upper buttons under the display are the parts of the song, their names stand above
   them on the last line, `+` after the last one makes a new part (Shift + it = a copy of the playing one). Green = plays, yellow and

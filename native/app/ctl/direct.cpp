@@ -3,6 +3,8 @@
 
 namespace fn::ctl {
 
+MidiSystem::MidiSystem() : direct(std::make_shared<DirectNotes>()) {}  // here, so that the small MIDI checks link without the app
+
 using E = song::LiveEvent;
 
 void DirectNotes::say(const std::string& t, const E& e) {
@@ -81,6 +83,12 @@ std::shared_ptr<const MidiSounded> DirectNotes::play(const std::string& port, co
     if (!r.pads && p.read(ch, c, d1, d2, v, fine.on)) return;
     if (c == 0xB0 && d1 == 64 && v <= 0 && r.cc) p.pedal.insert(r.tracks.begin(), r.tracks.end()), p.pedalUp();  // it comes up where it went down
     else if (c == 0xB0 && d1 == 64 && r.cc) p.pedal.insert(r.tracks.begin(), r.tracks.end());
+    if (r.song) {
+      if (c != 0x90 || !d2 || d1 < 36 || d1 > 99) return;
+      r.song->hit(d1 - 36, v, midiNowNs());
+      said->push_back({"", {E::On, d1, v}});  // the app's thread only shows it
+      return;
+    }
     if (r.tracks.empty()) return;
     if (c == 0x90 && d2) {
       if (!r.pads) strike(p, key, {r.tracks, {d1}}, v);
