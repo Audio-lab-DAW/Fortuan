@@ -69,6 +69,7 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
   for (auto& [id, name] : deviceProfiles()) prof.push_back(id + "|" + name);
   frame::settingChoices()["audio.profile"] = prof;
   fArr.engine().onDevice = [this](const std::string& l) { event(l); };
+  fArr.engine().beforePlay = [this] { endPull(); };
   command("audio.byRank", "Connect main device by itself: on or off", "rank priority automatic switch sound card microphone", [this] {
     setByRank(!byRank());
     fUi.notify(byRank() ? "Main device connects by itself. Rank devices in Settings > Audio" : "Devices stay as chosen", 1);
@@ -130,6 +131,9 @@ void SoundPage::command(const char* id, const char* title, const char* keywords,
 
 void SoundPage::setLive() {
   auto live = [this](const char* id) -> frame::SettingLive& { fLive.push_back(id); return frame::settingLive()[id] = {}; };
+  frame::SettingLive& di = live("audio.directIs");
+  di.value = [this] { askNow(); return directLine(); };
+  di.hint = [this] { return direct().why; };
   live("audio.nowDevice").value = [this] {
     askNow();  // the page is open: new numbers for the next look
     if (!fNow.known) return std::string("–");
@@ -219,6 +223,7 @@ void SoundPage::changed(const std::string& id) {
     const Device* d = device(outputNow(), true);
     if (p.flag(id) && wantedRate() > 0 && d && d->rate > 0 && (paused || std::fabs(d->rate - wantedRate() * std::max(1, fNow.ups)) > 0.5)) fOpen(false);
   }
+  else if (id == "audio.deviceMode" || id == "audio.profile") checkDirect();
   else if (id == "audio.setup") { if (!fBusy && p.text(id) != fSetup) setup(p.text(id)); }
   else if (id == "audio.outPair") e.send("{\"cmd\":\"outpair\",\"pair\":" + std::to_string(std::atoi(p.text(id).c_str())) + "}", nullptr);
   else if (id == "audio.threads") e.send("{\"cmd\":\"twobuf\",\"threads\":" + std::to_string(std::atoi(p.text(id).c_str())) + "}", nullptr);
@@ -327,6 +332,7 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
       showVolume(o ? o->volume : -1);
     }
     if (byRank()) mergeLists();
+    checkDirect();
     if (then) then();
     ranksChanged();
     if (onVolume) onVolume();
@@ -745,6 +751,7 @@ void SoundPage::lost() {
   auto& p = fFrame.prefs;
   const std::string mode = p.text("audio.unplug");
   fGone = fOn;
+  endPull();
   if (mode == "keep") { fOpen(false); return; }  // the default output, brought in softly; it says so itself
   if (fArr.playing()) fArr.stop();
   const Device* next = device("", true);
@@ -802,7 +809,10 @@ void SoundPage::askNow(std::function<void()> then) {
     fNow.known = true;
     if (ok && j.find("open") && j.find("open")->boolean()) {
       fNow.open = true;
-      fNow.device = j.get("device");
+      auto yes = [&j](const char* k) { const frame::Json* b = j.find(k); return b && b->boolean(); };
+      fNow.device = j.get("device"); fNow.uid = j.get("uid"); fNow.wire = j.get("onTheWire");
+      fNow.alone = yes("exclusive"); fNow.unmixed = yes("unmixed"); fNow.flows = yes("flows");
+      if (const frame::Json* d = j.find("direct")) { fNow.asked = (int)d->getNum("asked"); fNow.why = d->get("why"); }
       fNow.rate = j.getNum("rate"); fNow.songRate = j.getNum("songRate"); fNow.latency = j.getNum("latencyFrames");
       fNow.buffer = (int)j.getNum("buffer"); fNow.low = j.getNum("lowBuffer") > 0; fNow.outs = (int)j.getNum("outChannels", 2); fNow.first = (int)j.getNum("outFirst", 1);
       fNow.drops = (long long)j.getNum("overloads");
@@ -812,8 +822,127 @@ void SoundPage::askNow(std::function<void()> then) {
         fNow.over = (long long)u->getNum("over"); fNow.upsNote = u->get("note"); fNow.outside = u->find("outside") && u->find("outside")->boolean();
       }
     }
+    if (const std::string l = directLine(); l != fDirectSaid) {
+      fDirectSaid = l;
+      const auto all = fWatch;  // a watcher may leave
+      for (auto& w : all) w.second();
+    }
     if (then) then();
   });
+}
+
+// ---- straight to the DAC
+
+int SoundPage::wantedDirect() const {
+  const std::string s = fFrame.prefs.text("audio.direct");
+  if (s == "off" || fFrame.prefs.text("audio.output").empty()) return 0;
+  if (s != "auto") return s == "mixed" ? 2 : 1;
+  const Device* d = device(outputNow(), true);
+  if (!d || interfaceMode()) return 0;
+  const DeviceKind k = deviceKind(d->name, d->transport, d->ins, d->outs, known());
+  return k == DeviceKind::Dac || (k == DeviceKind::Usb && d->ins == 0 && has(d->transport, {"usb"})) ? 1 : 0;
+}
+
+SoundPage::Direct SoundPage::direct() const {
+  Direct r;
+  if (!fNow.known) { r.line = "\xE2\x80\xA6"; return r; }
+  if (!fNow.open) { r.line = "Nothing plays: no output is open"; return r; }
+  const std::string dot = " \xC2\xB7 ";
+  const int bits = std::atoi(fNow.wire.c_str());
+  const std::string what = fNow.device + (bits > 0 ? dot + std::to_string(bits) + " bit" + (has(fNow.wire, {"float"}) ? " float" : "") : "") +
+                           dot + num((fNow.ups > 1 ? fNow.cardRate : fNow.rate) / 1000) + " kHz";
+  if (!fNow.flows) { r.line = "No sound is taken" + dot + what; r.why = "The device is open but asks for no sound"; return r; }
+  const Device* d = device(fNow.uid, true);
+  const bool own = d && isAsio(d->transport);
+  if (fNow.unmixed && (fNow.alone || own)) { r.state = 3; r.line = "Direct" + dot + what + dot + "nothing else mixed in"; return r; }
+  if (fNow.alone) { r.state = 2; r.line = "Only Fortuan" + dot + what + dot + "system converts"; }
+  else { r.state = 1; r.line = "Shared" + dot + what + dot + "other programs can mix in"; }
+  if (fNow.asked && !fNow.why.empty()) r.why = "Not direct: " + fNow.why;
+  else if (wantedDirect() > 0) r.why = "Opening it for Fortuan alone";
+  else if (r.state == 1) r.why = fFrame.prefs.text("audio.output").empty() ? "Choose your DAC as output device: the system default is always shared"
+                               : fFrame.prefs.text("audio.direct") == "off" ? "Straight to DAC is off" : "Automatic keeps this one shared, because it is no DAC. On takes it for Fortuan alone";
+  return r;
+}
+
+void SoundPage::watch(const void* who, std::function<void()> changed) {
+  fWatch.erase(std::remove_if(fWatch.begin(), fWatch.end(), [who](auto& w) { return w.first == who; }), fWatch.end());
+  if (changed) fWatch.emplace_back(who, std::move(changed));
+}
+
+void SoundPage::opened() {
+  askNow([this] {
+    const Direct d = direct();
+    const std::string note = fNow.open && fNow.asked && d.state < 3 && !fNow.why.empty() ? fNow.device + " plays, but not direct: " + fNow.why : "";
+    if (note == fDirectNote) return;
+    fDirectNote = note;
+    if (!note.empty()) fUi.notify("direct", note, 0, {}, 8);
+  });
+}
+
+// what the device is shows a moment after the output opened (the start), or changes by hand: open it again the right way
+void SoundPage::checkDirect() {
+  if (!fGone.empty() || !device(fFrame.prefs.text("audio.output"), true) || (taking && taking())) return;
+  if (wantedDirect() != fArr.engine().outputDirect) fOpen(false);
+}
+
+std::vector<ui::MenuItem> SoundPage::outputMenu() {
+  std::vector<ui::MenuItem> items;
+  const std::string cur = fFrame.prefs.text("audio.output");
+  for (auto& o : frame::settingChoices()["audio.output"]) {
+    const size_t bar = o.find('|');
+    ui::MenuItem m;
+    const std::string uid = o.substr(0, bar);
+    m.label = o.substr(bar + 1);
+    m.check = true;
+    m.checked = uid == cur;
+    m.run = [this, uid] { fFrame.prefs.set("audio.output", frame::Json(uid)); };
+    items.push_back(std::move(m));
+  }
+  ui::MenuItem line; line.label = "-";
+  items.push_back(std::move(line));
+  ui::MenuItem on;
+  on.label = "Straight to DAC";
+  on.sub = cur.empty() ? "Choose a device above first" : "Only Fortuan plays on it";
+  on.disabled = cur.empty();
+  on.onOff = true;
+  const bool now = wantedDirect() > 0;
+  on.checked = now;
+  on.run = [this, now] { fFrame.prefs.set("audio.direct", frame::Json(now ? "off" : "on")); };
+  items.push_back(std::move(on));
+  return items;
+}
+
+void SoundPage::takeOutput(double rate, std::function<void(float*, float*, int)> source, std::function<void(double, const Direct&)> done, std::function<void()> ended) {
+  if (fArr.playing()) fArr.stop();
+  if (fHeld) fArr.engine().playPull([](float* l, float* r, int n) { std::fill(l, l + n, 0.0f); std::fill(r, r + n, 0.0f); });  // the source before was made for the old rate
+  fHeld = true;
+  fPullEnded = std::move(ended);
+  const Device* d = device(outputNow(), true);
+  const bool can = d && d->rateSettable && (d->rates.empty() || std::find(d->rates.begin(), d->rates.end(), rate) != d->rates.end());
+  const double was = wantedRate();
+  fPullRate = can ? rate : 0;
+  if (wantedRate() != was || fNow.ups > 1) fOpen(false);
+  // through the engine's own line, so it is asked after the output has opened
+  askNow([this, mine = ++fPull, source = std::move(source), done = std::move(done)]() mutable {
+    if (!fHeld || mine != fPull) return;
+    if (fNow.open) fArr.engine().playPull(std::move(source));
+    if (done) done(fNow.open ? fNow.rate : 0, direct());
+  });
+}
+
+void SoundPage::giveOutput() {
+  if (!fHeld) return;
+  fHeld = false;
+  fPullEnded = nullptr;
+  fArr.engine().playPull(nullptr);
+  if (std::exchange(fPullRate, 0) > 0) fOpen(false);
+}
+
+void SoundPage::endPull() {
+  if (!fHeld) return;
+  auto ended = std::move(fPullEnded);
+  giveOutput();
+  if (ended) ended();
 }
 
 void SoundPage::sendTone() {
@@ -961,11 +1090,11 @@ void SoundPage::rateChanged() {
 
 // ---- the group "Interface and DAC": the old app's page for sound cards and converters
 
-double SoundPage::wantedRate() const { return fLoose ? 0 : std::atof(fFrame.prefs.text("audio.sampleRate").c_str()); }
+double SoundPage::wantedRate() const { if (fPullRate > 0) return fPullRate; return fLoose ? 0 : std::atof(fFrame.prefs.text("audio.sampleRate").c_str()); }
 
 int SoundPage::wantedUpsample() const {
   const std::string s = fFrame.prefs.text("audio.upsample");
-  return fLoose || fUpPaused ? 0 : s == "max" ? -1 : std::atoi(s.c_str());
+  return fLoose || fUpPaused || fPullRate > 0 ? 0 : s == "max" ? -1 : std::atoi(s.c_str());
 }
 
 std::string SoundPage::upsampleText() const {
@@ -1011,7 +1140,7 @@ std::string SoundPage::whatItIs() const {
   if (p) t += ", " + std::to_string(p->bits) + " bit";
   if (d->ins > 0) t += ", " + std::to_string(d->ins) + " in";
   t += ", " + std::to_string(d->outs) + " out";
-  return d->owner > 0 && !has(d->transport, {"exclusive"}) ? t + ". Another program has taken it for itself" : t;
+  return d->owner > 0 && !fNow.alone && !has(d->transport, {"exclusive"}) ? t + ". Another program has taken it for itself" : t;
 }
 
 std::string SoundPage::tipsText() const {
@@ -1194,7 +1323,7 @@ std::string SoundPage::bitCheck(std::string* why) const {
   if (d && d->volume >= 0) row(d->volume >= 0.995, d->volume >= 0.995 ? "Its volume is at 100 %." : "Its volume is at " + num(d->volume * 100, 0) + " %, which many converters apply before they convert.");
   else if (d) row(true, "Its level is fixed.");
   if (fLow) row(false, "Fortuan's own level is at " + num(fLevel * 100, 0) + " %.");
-  if (why) *why = no + (no.empty() || fine.empty() ? "" : " ") + fine + (d && isAsio(d->transport) ? " No other program is mixed in." : " Sounds of other programs are mixed in by the computer.");
+  if (why) *why = no + (no.empty() || fine.empty() ? "" : " ") + fine + (direct().state >= 2 ? " No other program is mixed in." : " Sounds of other programs are mixed in by the computer.") + (direct().state == 2 ? " The system turns the sound into whole numbers." : "");
   return !fNow.open ? "Nothing plays" : no.empty() ? "Yes, as far as Fortuan can check" : "No";
 }
 
