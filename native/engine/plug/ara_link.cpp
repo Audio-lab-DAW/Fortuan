@@ -56,8 +56,8 @@ struct ArchIO { const std::vector<uint8_t>* in = nullptr; std::vector<uint8_t>* 
 struct SongCtx { std::vector<ARAContentTempoEntry> tempo; ARAContentBarSignature bar = {4, 4, 0.0}; long stamp = 0; } gCtx;
 std::map<std::string, AraArchive> gArch;   // by factory id
 long gArchEpoch = 0;
-std::mutex gSongM;   // the three above: written by the main thread, read by a plug-in that comes back after a crash
-std::mutex gEvM; std::vector<std::string> gEv;   // event lines for araPump (plug-ins may ask for Play from any call)
+std::mutex& gSongM = *new std::mutex;   // (never destroyed, as in apart.cpp) the three above: written by the main thread, read by a plug-in that comes back after a crash
+std::mutex& gEvM = *new std::mutex; std::vector<std::string>& gEv = *new std::vector<std::string>;   // (never destroyed: a process's reader may still say something while the app quits) event lines for araPump (plug-ins may ask for Play from any call)
 void ev(const std::string& fields) { std::lock_guard<std::mutex> g(gEvM); if (gEv.size() < 4096) gEv.push_back("{\"ev\":\"ara\"," + fields + "}"); }
 std::atomic<int> gDocCount{0};
 }  // namespace

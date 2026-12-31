@@ -48,7 +48,7 @@ bool storeOf(Proc& p, std::vector<AraArchive>& out) {
     return !r.bad;
 }
 class FarLink;
-std::set<FarLink*> gFarLinks;   // gFarM
+std::set<FarLink*>& gFarLinks = *new std::set<FarLink*>;   // gFarM
 std::atomic<int> gFarCount{0}; std::atomic<bool> gFarQuit{false};
 class FarLink : public AraLink, public FarAra {
 public:
