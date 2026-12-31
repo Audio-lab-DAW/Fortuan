@@ -23,6 +23,7 @@ using namespace fn::ctl;
 
 static std::string madeSong(const fs::path& dir) {
   fs::create_directories(dir);
+  fs::remove(dir / "map.json");
   const int beat = 22050, frames = beat * 8;
   clipfx::Buf kick, bass, var;
   kick.sr = bass.sr = var.sr = 44100;
@@ -171,8 +172,15 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
   std::printf("     lights sent while playing: %d a second\n", (int)std::lround(lights / (turn / a.rate)));
   int free = -1;
   for (auto& x : s.deck().learned().shapes) for (auto* v : {&x.holes, &x.around}) for (int i : *v) if (free < 0) free = i;
-  check(free >= 0 && s.pad(free, 100).says == SongPads::Says::Variation && p->padFrame(free).kind == PadFrame::Dashed && !p->padColor(free), "a pad beside the shape is there for variations: a dashed frame in the window, dark on the Push");
-  check(p->padFrame(hand[0].second).kind >= PadFrame::Line, "a known pad has a line in the window");
+  check(free >= 0 && s.pad(free, 100).says == SongPads::Says::Variation && p->padFrame(free).kind == PadFrame::Dot && !p->padColor(free), "a pad beside the shape is there for variations: a dot in the window, dark on the Push");
+  int frames = 0, dots = 0;
+  for (int i = 0; i < 64; ++i) frames += p->padFrame(i).kind >= PadFrame::Soon && !of.empty() && !s.deck().learned().of(i), dots += p->padFrame(i).kind == PadFrame::Dot;
+  check(!frames && dots > 0, "only a pad whose moment comes has a frame");
+  for (auto& x : s.deck().learned().shapes) {
+    std::map<int, int> looks;
+    for (int i : x.pads) ++looks[s.pad(i, 100).look];
+    check(looks.size() == 1, "a shape has one colour");
+  }
   // other pads: it sounds different, and nothing breaks
   auto other = early;
   for (size_t i = 0; i < other.size(); i += 3) other[i].second = std::max(0, free);
@@ -296,8 +304,70 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
   const char low = p->lcd()[3][0];
   check((low == p1::kFullGlyph || low == p1::kHalfGlyph || low == p1::kEmptyGlyph) && p->lcd()[2].find(std::string(3, p1::kFullGlyph)) == std::string::npos,
         "how sure is a column that goes up, no bar from left to right");
+  {  // Home, hold, strength
+    auto pads = [&] { now += .3; hub.tick(); hub.appChanged(); };
+    press(p1::Play); run(.05, {}); s.follow(1); press(p1::Play);
+    const int home = perform::homePad(s.deck().learned(), 8, 8);
+    check(home == 63 && s.pad(home, 100).says == SongPads::Says::Home && p->padFrame(home).kind == PadFrame::Home && p->padColor(home), "the pad top right is Home, white");
+    auto slow = hand;
+    for (auto& h : slow) h.first *= 1.05;
+    const double end = loop->song.len * .7;
+    slow.erase(std::remove_if(slow.begin(), slow.end(), [&](auto& h) { return h.first > end; }), slow.end());
+    slow.push_back({end, home});
+    run(1.6, slow);
+    check(std::fabs(s.deck().bpm() - loop->song.bpm) < 1e-6 && !s.deck().homing(), "Home: the song has its own speed again, " + std::to_string(s.deck().bpm()) + " bpm");
+    const size_t n = s.deck().hits();
+    cc(p1::Select, 127); pads();
+    check(p->lcd()[3].find("keeps its variation") != std::string::npos, "Select: " + p->lcd()[3]);
+    pad(free); pads();
+    cc(p1::Select, 0); pads();
+    check(s.deck().held(free) && s.pad(free, 100).says == SongPads::Says::Held && p->padFrame(free).kind == PadFrame::Held && s.deck().hits() == n, "Select + a free pad: held, and not played");
+    cc(p1::Select, 127); pad(free); cc(p1::Select, 0); pads();
+    check(!s.deck().held(free) && p->padFrame(free).kind == PadFrame::Dot, "the same again: let go");
+    auto loud = [&](int vel) {
+      press(p1::Play); run(.05, {}); s.follow(0); s.turn(2, -1); press(p1::Play);
+      std::fill(L.begin(), L.end(), 0.f);
+      const double fpb = a.rate * 60 / loop->song.bpm;
+      const int frames = turn / 64 * 64;
+      L.assign((size_t)frames, 0); R = L;
+      size_t k = 0;
+      for (int i = 0; i < frames; i += 64) {
+        while (k < early.size() && early[k].first * fpb <= i + 32) m.inject("in:p1", {0x90, (uint8_t)(36 + early[k++].second), (uint8_t)vel});
+        s.deck().mix(&L[(size_t)i], &R[(size_t)i], 64, a.rate, 0);
+      }
+      double sum = 0;
+      for (float x : L) sum += x * x;
+      return 10 * std::log10(sum + 1e-12);
+    };
+    const double soft = loud(12), mid = loud(80);
+    press(p1::Accent);
+    const double fixed = loud(12);
+    press(p1::Accent);
+    s.turn(2, 1);
+    check(soft < mid - 6 && std::fabs(fixed - mid) < .01, "a soft hit is soft (" + std::to_string(soft - mid) + " dB); with Accent every hit is the original");
+  }
+  {  // the map: cleared, brought back, there again when the loop is opened
+    const auto was = s.deck().learned().links;
+    press(p1::Delete);
+    hub.tick();
+    check(s.deck().learning() && s.deck().learned().links.empty() && !fs::exists(fs::path(dir) / "map.json") && p->button(p1::Undo) != p1::kOff, "Delete clears the map");
+    press(p1::Undo);
+    check(!s.deck().learning() && s.deck().learned().links.size() == was.size(), "Undo brings it back");
+    s.open(dir);
+    for (int i = 0; i < 2000 && s.loading(); ++i) { s.tick(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+    bool same = s.deck().learned().links.size() == was.size() && !s.deck().learning();
+    for (auto& k : was) { const auto* q = s.deck().learned().of(k.pad); same &= q && q->slices == k.slices && q->heads == k.heads && q->stem == k.stem && std::fabs(q->sure - k.sure) < 1e-4f; }
+    check(same, "the loop opened again: the same map, ready to play");
+    press(p1::Play);
+    press(p1::Rec);
+    check(s.deck().learning() && s.deck().learned().links.size() == was.size(), "Record again keeps the map while it learns");
+    press(p1::Rec);
+    check(s.deck().learned().links.size() == was.size(), "and nothing hit: nothing lost");
+    press(p1::Play);
+  }
   press(p1::Delete);
   check(s.deck().learning() && s.deck().learned().links.empty(), "Delete forgets");
+  if (!own) press(p1::Undo);  // the window's test finds it mapped
   press(p1::User);
   check(!p->songOn() && !s.deck().playing(), "User leaves it and it stops");
   run(.05, {});

@@ -86,6 +86,7 @@ std::shared_ptr<const Loop> readPadSong(const std::string& folder, std::string& 
   std::sort(a->holds.begin(), a->holds.end(), [](auto& p, auto& q) { return p.slice < q.slice; });
   std::sort(a->varied.begin(), a->varied.end(), [](auto& p, auto& q) { return p.first < q.first; });
   out->stems = a;
+  perform::matchVaried(*a, out->song, out->varied);
   if (!perform::Set::make(out->stems, out->song, {}, out->varied, 8, 8)) return fail("the parts do not fit the song");
   return out;
 }
@@ -108,6 +109,7 @@ void SongPads::show(bool on) {
     if (!ready() && !loading()) choose(fAt);
   } else {
     fDeck->play(false);
+    save();
   }
   if (routed) routed();
 }
@@ -121,7 +123,9 @@ void SongPads::choose(int i) {
 void SongPads::open(const std::string& folder) {
   if (loading()) return;
   fDeck->play(false);
+  save();
   fErr.clear();
+  fOpening = folder;
   fRead = std::async(std::launch::async, [folder] {
     std::string err;
     auto l = readPadSong(folder, err);
@@ -129,7 +133,7 @@ void SongPads::open(const std::string& folder) {
   });
 }
 
-SongPads::~SongPads() { fStopMake = true; }
+SongPads::~SongPads() { fStopMake = true; save(); }
 
 void SongPads::make(const std::string& file, double start) {
   if (making()) return;
@@ -175,6 +179,7 @@ void SongPads::make(const std::string& file, double start) {
     char at[16];
     std::snprintf(at, sizeof at, " %d-%02d", (int)m.from.from / 60, (int)m.from.from % 60);
     const fs::path to = fs::u8path(dir) / fs::u8path(name + at);
+    fs::copy_file(to / "map.json", fs::u8path(tmp) / "map.json", ec);  // the same bars again: the map fits if the parts do
     fs::remove_all(to, ec);
     fs::rename(fs::u8path(tmp), to, ec);
     if (ec) m.err = "Loop could not be saved"; else m.folder = text(to);
@@ -182,24 +187,106 @@ void SongPads::make(const std::string& file, double start) {
   });
 }
 
+// ---------------------------------------------------------------- the map
+void SongPads::learn(bool on) {
+  fDeck->learn(on);
+  learned();
+  if (!on) save();
+  if (changed) changed();
+}
+void SongPads::forget() {
+  if (!ready()) return;
+  fDeck->forget();
+  learned();
+  save();
+  if (changed) changed();
+}
+void SongPads::undo() {
+  if (!canUndo()) return;
+  fDeck->undo();
+  learned();
+  save();
+  if (changed) changed();
+}
+bool SongPads::hold(int pad) { return ready() && fDeck->hold(pad); }
+
+void SongPads::save() {
+  if (!ready() || fFolder.empty()) return;
+  const auto& l = fDeck->learned();
+  Json links = Json::array();
+  for (auto& k : l.links) {
+    if (k.stem < 0) continue;
+    Json x = Json::object(), all = Json::array(), heads = Json::array();
+    for (int i : k.slices) all.push(i);
+    for (int i : k.heads) heads.push(i);
+    x.set("pad", k.pad).set("stem", fDeck->loop()->stemNames[(size_t)k.stem]).set("kind", k.kind).set("note", k.note).set("sure", (double)k.sure).set("parts", all).set("hit", heads);
+    links.push(x);
+  }
+  Json out = Json::object();
+  out.set("version", 1).set("of", (int)fDeck->loop()->song.slices.size()).set("late", l.late).set("pads", links);
+  std::string t = links.a.empty() ? "" : out.dump();
+  if (t == fKept) return;
+  const fs::path to = fs::u8path(fFolder) / "map.json", tmp = fs::u8path(fFolder) / "map.tmp";
+  std::error_code ec;
+  if (t.empty()) fs::remove(to, ec);
+  else {
+    bool ok = false;
+    { std::ofstream f(tmp, std::ios::binary); f << t; f.flush(); ok = f.good(); }
+    if (!ok) return;
+    fs::rename(tmp, to, ec);
+    if (ec) return;
+  }
+  fKept = std::move(t);
+}
+perform::Learned SongPads::kept(const Loop& loop) const {
+  perform::Learned l;
+  const Json m = readJson(fs::u8path(fFolder) / "map.json");
+  const Json* pads = m.find("pads");
+  if (!pads || (size_t)m.getNum("of") != loop.song.slices.size()) return l;
+  l.late = std::clamp(m.getNum("late"), -.2, .2);
+  for (auto& x : pads->a) {
+    perform::Link k;
+    const auto stem = std::find(loop.stemNames.begin(), loop.stemNames.end(), x.get("stem"));
+    k.pad = (int)x.getNum("pad", -1);
+    if (k.pad < 0 || k.pad > 63 || l.of(k.pad) || stem == loop.stemNames.end()) continue;
+    k.stem = (int)(stem - loop.stemNames.begin()); k.kind = (int)x.getNum("kind", -1); k.note = (int)x.getNum("note", -1); k.sure = (float)std::clamp(x.getNum("sure"), 0., 1.);
+    auto ids = [&](const char* name, std::vector<int>& to) {
+      if (const Json* a = x.find(name))
+        for (auto& i : a->a) if (const int id = (int)i.num(-1); std::any_of(loop.song.slices.begin(), loop.song.slices.end(), [&](auto& s) { return s.id == id && s.stem == k.stem; })) to.push_back(id);
+    };
+    ids("parts", k.slices); ids("hit", k.heads);
+    l.links.push_back(std::move(k));
+  }
+  return l;
+}
+
 void SongPads::learned() {
   fKnown = {};
+  fHome = fDeck->learning() ? -1 : perform::homePad(fDeck->learned(), 8, 8);
   const auto& l = fDeck->learned();
   const auto& loop = fDeck->loop();
   if (!loop) return;
   for (auto& k : l.links) {
     if (k.pad < 0 || k.pad >= 64) continue;
     Known& to = fKnown[(size_t)k.pad];
-    to.linked = true; to.sure = k.sure; to.stem = k.stem;
+    to.linked = true; to.sure = k.sure; to.stem = to.look = k.stem;
+    const auto& hit = k.heads.empty() ? k.slices : k.heads;
     for (auto& s : loop->song.slices) {
       if (std::find(k.slices.begin(), k.slices.end(), s.id) == k.slices.end()) continue;
-      to.at.push_back(s.at);
-      if (to.stem < 0) to.stem = s.stem;
+      if (std::find(hit.begin(), hit.end(), s.id) != hit.end()) to.at.push_back(s.at);
+      if (to.stem < 0) to.stem = to.look = s.stem;
     }
+  }
+  for (auto& x : l.shapes) {  // one colour: that of most of its pads
+    std::array<int, perform::Stage::STEMS> n{};
+    int top = -1;
+    for (int p : x.pads) if (const int t = fKnown[(size_t)p].stem; t >= 0 && t < (int)n.size()) ++n[(size_t)t];
+    for (int p : x.pads) if (const int t = fKnown[(size_t)p].stem; t >= 0 && t < (int)n.size() && (top < 0 || n[(size_t)t] > n[(size_t)top])) top = t;
+    for (int p : x.pads) if (fKnown[(size_t)p].linked) fKnown[(size_t)p].look = top;
   }
   for (auto& f : perform::freePads(l, 8, 8)) {
     Known& to = fKnown[(size_t)f.pad];
-    to.ring = f.ring; to.stem = fKnown[(size_t)f.lead].stem;
+    to.ring = f.ring; to.stem = fKnown[(size_t)f.lead].stem; to.look = fKnown[(size_t)f.lead].look;
   }
 }
 
@@ -220,7 +307,10 @@ bool SongPads::tick() {
   if (fRead.valid() && fRead.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     auto [l, err] = fRead.get();
     fErr = err;
-    if (l) { fDeck->load(std::move(l)); fDeck->follow(fFollow); fDeck->reach(fReach); fDeck->band(fBand); fDeck->rescue(fRescue); fDeck->adapt(fAdapt); fSaid = {}; }
+    if (l) { fFolder = fOpening; fKept.clear(); fDeck->load(std::move(l)); fDeck->follow(fFollow); fDeck->reach(fReach); fDeck->band(fBand); fDeck->rescue(fRescue); fDeck->adapt(fAdapt); fSaid = {};
+      if (auto m = kept(*fDeck->loop()); !m.links.empty()) fDeck->restore(std::move(m)), save();
+      if (changed) changed();
+    }
     learned();
     if (routed) routed();
     news = true;
@@ -236,22 +326,23 @@ SongPads::Pad SongPads::pad(int i, double sinceHit) const {
   const auto& said = fSaid[(size_t)i];
   const auto& loop = fDeck->loop();
   if (!loop) return {};
-  int stem = k.stem;
+  int stem = k.stem, look = k.look;
+  if (i == fHome) return {Says::Home, fDeck->homing() ? 1.f : 0.f};
   if (said.slice >= 0 && sinceHit < .12)
-    for (auto& s : loop->song.slices) if (s.id == said.slice) stem = s.stem;
-  if (sinceHit < .12) return {!fDeck->learning() && said.kind == perform::Plays::Nothing ? Says::OffSong : Says::Now, 1, stem};
-  if (fDeck->learning()) return k.linked ? Pad{Says::Learning, k.sure, stem} : sinceHit < 8 ? Pad{Says::Heard, 1, -1} : Pad{};
+    for (auto& s : loop->song.slices) if (s.id == said.slice && s.stem != stem) stem = look = s.stem;
+  if (sinceHit < .12) return {!fDeck->learning() && said.kind == perform::Plays::Nothing ? Says::OffSong : Says::Now, 1, stem, look};
+  if (fDeck->learning()) return k.linked ? Pad{Says::Learning, k.sure, stem, look} : sinceHit < 8 ? Pad{Says::Heard, 1, -1} : Pad{};
   if (k.linked) {
     if (fDeck->playing()) {
       const double len = loop->song.len, now = std::floor(fDeck->beat() * 2) / 2;
       for (int ahead = 1; ahead < 3; ++ahead) {  // the half beat that comes, and the one after it
         const double from = std::fmod(now + .5 * ahead, len);
-        for (double x : k.at) if (x >= from - 1e-6 && x < from + .5 - 1e-6) return {Says::Next, 1.f / (float)ahead, stem};
+        for (double x : k.at) if (x >= from - 1e-6 && x < from + .5 - 1e-6) return {Says::Next, 1.f / (float)ahead, stem, look};
       }
     }
-    return {Says::Linked, k.sure, stem};
+    return {Says::Linked, k.sure, stem, look};
   }
-  return k.ring && k.ring <= fDeck->open() ? Pad{Says::Variation, 1, stem} : Pad{};
+  return k.ring && k.ring <= fDeck->open() ? Pad{fDeck->held(i) ? Says::Held : Says::Variation, 1, stem, look} : Pad{};
 }
 
 int SongPads::dialOf(perform::Macro m) const {
@@ -308,7 +399,7 @@ void SongPads::adapt(perform::Adapting a) {
   if (changed) changed();
 }
 void SongPads::answer(bool map) {
-  if (map) fDeck->map(), learned(); else fDeck->refuse();
+  if (map) fDeck->map(), learned(), save(); else fDeck->refuse();
   fOffered = offerText();
   if (changed) changed();
 }

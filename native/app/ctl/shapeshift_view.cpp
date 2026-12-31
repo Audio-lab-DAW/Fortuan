@@ -123,7 +123,7 @@ void ShapeshiftScene::drawPush(SkCanvas* c, const ui::Ctx& x, ShapeshiftCamera c
       }
       const double age = at == fSeen.end() ? 10 : (window() ? now() : 0) - at->second.since;
       const float line = (float)std::clamp(age / kDrawLine, 0., 1.), up = (float)std::clamp((age - kDrawLine) / kRiseTime, 0., 1.);
-      const int stem = s.pad(sh.pads[0], 100).stem;
+      const int stem = s.pad(sh.pads[0], 100).look;
       slabs.push_back({&sh, songColour(loop && stem >= 0 ? loop->stemNames[(size_t)stem] : "", stem), line, up});
       for (int i : sh.pads) rise[(size_t)i] = up * kRise, of[(size_t)i] = (int)slabs.size() - 1;
     }
@@ -218,8 +218,10 @@ void ShapeshiftScene::drawPush(SkCanvas* c, const ui::Ctx& x, ShapeshiftCamera c
     }
   }
 
-  // ---- a found shape draws its line round itself: along the outer edges of its pads, a white point leading
+  // ---- a found shape draws its line round itself: along the outer edges of its pads, a white point leading. Once it is up the line is
+  // gone: the only frame that stays is the one that says what comes next
   for (const Slab& sl : slabs) {
+    if (sl.up >= 1) continue;
     std::map<std::pair<int, int>, std::vector<std::pair<int, int>>> edges;  // corners in (column, row from the top), clockwise
     for (int i : sl.s->pads) {
       const int col = i % 8, row = 7 - i / 8;
@@ -247,7 +249,7 @@ void ShapeshiftScene::drawPush(SkCanvas* c, const ui::Ctx& x, ShapeshiftCamera c
     }
     float left_ = sl.line * (float)total;
     atHeight(c, m, sl.up * kRise + kPadH + .3f, [&] {
-      SkPaint p = fillOf(rgbColor(sl.rgb));
+      SkPaint p = fillOf(ui::withAlpha(rgbColor(sl.rgb), 1 - sl.up));
       p.setStyle(SkPaint::kStroke_Style);
       p.setStrokeWidth(1.6f);
       p.setStrokeCap(SkPaint::kRound_Cap);
@@ -310,6 +312,13 @@ const PushControl* ShapeshiftScene::hit(SkPoint p) const {
 
 bool ShapeshiftScene::pointer(const PointerEvent& e, SkPoint p) {
   Push1* ps = hub().push();
+  if (e.kind == PointerEvent::Down && e.button == 1) {  // a free pad keeps its variation
+    const PushControl* k = hit(p);
+    if (!k || !isPad(*k) || !ps || !ps->songOn()) return false;
+    hub().songPads().hold(k->num - 36);
+    ps->refresh(), hub().rewake();
+    return true;
+  }
   if (e.kind == PointerEvent::Down && e.button == 0) {
     for (int i = 0; i < 4; i++)
       if (presetRect(i).contains(p.x(), p.y())) { look(i); return true; }
@@ -442,7 +451,7 @@ bool ShapeshiftSong::pointer(const PointerEvent& e, SkPoint p) {
 // ---------------------------------------------------------------- adapting
 ShapeshiftAdapt::ShapeshiftAdapt(Controllers& c) : fC(c) {
   height(26).row().alignItems(1).gap(8);
-  static const char* tips[] = {"Goes on adapting to you in Perform", "How early or late you hit each pad", "Variations you repeat come up sooner on free pads", "Offers free pads you repeat as a new shape"};
+  static const char* tips[] = {"Goes on adapting to you in Perform", "How early or late you hit each pad", "Variations you keep come up sooner on free pads", "Offers free pads you repeat as a new shape"};
   for (int i = 0; i < 4; i++) {
     fToggle[i] = add<ui::Toggle>(true, [this, i](bool on) {
       auto a = fC.hub().songPads().adapting();
@@ -459,6 +468,10 @@ ShapeshiftAdapt::ShapeshiftAdapt(Controllers& c) : fC(c) {
   auto answer = [this](bool yes) { fC.hub().songPads().answer(yes); if (Push1* p = fC.hub().push()) p->refresh(), fC.hub().rewake(); };
   fMap = add<ui::Button>("Map", [answer] { answer(true); });
   fNo = add<ui::Button>("Dismiss", [answer] { answer(false); });
+  auto then = [this](void (SongPads::*f)()) { (fC.hub().songPads().*f)(); if (Push1* p = fC.hub().push()) p->refresh(), fC.hub().rewake(); };
+  fUndo = add<ui::Button>("Undo", [then] { then(&SongPads::undo); });
+  fUndo->tip = "The map before";
+  fClear = add<ui::Button>("Clear Map", [then] { then(&SongPads::forget); });
   fC.hub().songPads().changed = [this] { sync(); };
   sync();
 }
@@ -474,6 +487,7 @@ void ShapeshiftAdapt::sync() {
   const std::string t = s.offerText();
   fOffer->setText(t.empty() ? "" : "New shape: " + t);
   fMap->setHidden(t.empty()); fNo->setHidden(t.empty());
+  fUndo->setHidden(!s.canUndo()); fClear->setHidden(!const_cast<SongPads&>(s).ready() || const_cast<SongPads&>(s).deck().learned().links.empty());
 }
 
 bool songDropped(Controllers& c, const std::string& path, SkPoint at) {

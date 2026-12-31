@@ -36,7 +36,12 @@ class SongPads {
   bool loading() const { return fRead.valid(); }
   const std::string& error() const { return fErr; }
   const std::string& dir() const { return fDir; }
-  void relearn() { learned(); }       // after forget()
+  // the map: which pad is which sound. It is kept beside the loop (map.json) and there again when the loop is opened
+  void learn(bool on);                // Record: on = play along, what is hit is added; off = the pads play
+  void forget();                      // empty; undo() brings it back
+  void undo();
+  bool canUndo() const { return ready() && fDeck->canUndo(); }
+  bool hold(int pad);                 // a free pad keeps its variation, or takes the next one in each round again; true: held now
 
   // a song file cut into a loop (ctl/song_maker.h), on a thread of its own; then it opens. The loops there before stay
   enum class Step : int { None, Reading, Loading, Splitting, Cutting };
@@ -79,12 +84,16 @@ class SongPads {
   float follow() const { return fFollow; }
 
   // what a pad is, for its light. Meaning only: the look is made in push_song_light.h
-  enum class Says : uint8_t { Empty, Heard, Learning, Linked, Next, Now, Variation, OffSong };
-  struct Pad { Says says = Says::Empty; float level = 0; int stem = -1; };  // Next: level .5 a beat before, 1 half a beat before
+  enum class Says : uint8_t { Empty, Heard, Learning, Linked, Next, Now, Variation, Held, Home, OffSong };
+  struct Pad { Says says = Says::Empty; float level = 0; int stem = -1; int look = -1; };  // Next: level .5 a beat before, 1 half a beat before. Home: 1 until its bar comes. look: whose colour, a shape has one
   Pad pad(int i, double sinceHit) const;
 
  private:
   void learned();
+  void save();
+  perform::Learned kept(const perform::Loop& l) const;
+  std::string fFolder, fKept, fOpening;
+  int fHome = -1;
   void flip(int i, bool on);
   bool flag(int i) const;
   perform::Adapting fAdapt;
@@ -109,7 +118,7 @@ class SongPads {
     for (int d = 0; d < perform::kMacroDials; d++) a[(size_t)d] = {perform::macroAt(d, 0), perform::macroAt(d, 1)};
     return a;
   }();
-  struct Known { int stem = -1; float sure = 0; bool linked = false; int ring = 0; std::vector<double> at; };
+  struct Known { int stem = -1, look = -1; float sure = 0; bool linked = false; int ring = 0; std::vector<double> at; };
   std::array<Known, 64> fKnown;
   std::array<perform::Deck::Heard, 64> fSaid;
 };
