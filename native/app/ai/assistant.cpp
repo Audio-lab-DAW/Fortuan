@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 15): the assistant's conversation, providers and skills registry (assistant.h).
 #include "ai/assistant.h"
+
+#include "ai/team.h"
 #include "core/safe_text.h"
 
 #include <utility>
@@ -93,7 +95,8 @@ std::string Skills::owner(const std::string& name) const {
 }
 std::string Skills::systemPrompt() const {
   std::string s =
-      "You are axolotl, the assistant inside Fortuan, a music production app (DAW). The people you help are producers and "
+      "You are the assistant inside Fortuan, a music production app (DAW): a team of helpers, each named with its job in the "
+      "message it answers. The people you help are producers and "
       "engineers: answer in technical language with numbers (dB, Hz, ms, LUFS, BPM), short and concrete. Use the tools to "
       "look at and change the song; never guess values you can measure. Analyse the mix only when asked. Every change you "
       "make can be undone with one Undo, so act, then say what you did.\n";
@@ -103,6 +106,26 @@ std::string Skills::systemPrompt() const {
 }
 
 // ---- assistant
+void Assistant::told() {
+  if (changed) changed();
+  if (fMoved == fBusy) return;
+  fMoved = fBusy;
+  if (moved) moved();
+}
+
+void Assistant::hold(int h) {
+  if (h < 0 || h >= (int)team().size() || team()[(size_t)h].soon) return;
+  fHeld = h == fHeld ? 0 : h;
+  fHelper = fHeld;
+  told();
+}
+
+std::string Assistant::brief() {
+  if (fBriefed == fHelper) return {};
+  fBriefed = fHelper;
+  return std::string("Answer as ") + team()[(size_t)fHelper].brief + "\n";
+}
+
 bool Assistant::hasKey() const {
   const Provider* p = provider(settings.provider);
   if (p && p->key == 0) return true;
@@ -131,7 +154,7 @@ std::string Assistant::currentModel() const {
 void Assistant::planSays(const std::string& text) {
   if (!fPlan || text.empty()) return;
   fMsgs.push_back({"assistant", text});
-  if (changed) changed();
+  told();
 }
 
 void Assistant::planEnded(const std::string& err) {
@@ -140,7 +163,7 @@ void Assistant::planEnded(const std::string& err) {
   fPlan = false;
   // a tool may still be listening to the song: it ends the turn itself
   if (!fTools) { fBusy = false; endChange(); }
-  if (changed) changed();
+  told();
 }
 
 void Assistant::clear() {
@@ -151,7 +174,9 @@ void Assistant::clear() {
   fConv.clear();
   fSystem.clear();
   fLocal.clear();
-  if (changed) changed();
+  fHelper = fHeld;
+  fBriefed = -1;
+  told();
 }
 
 void Assistant::stop() {
@@ -162,7 +187,7 @@ void Assistant::stop() {
   }
   dropWait();
   fBusy = false;
-  if (changed) changed();
+  told();
 }
 
 Assistant::Answer Assistant::later() {
@@ -183,14 +208,14 @@ Assistant::Answer Assistant::later() {
       localDone(text);
       fBusy = false;
     }
-    if (changed) changed();
+    told();
   };
 }
 
 void Assistant::progress(const std::string& text) {
   if (!fWait || *fWait < 0 || *fWait >= (int)fMsgs.size() || fMsgs[(size_t)*fWait].text == text) return;
   fMsgs[(size_t)*fWait].text = text;
-  if (changed) changed();
+  told();
 }
 
 void Assistant::dropWait() {
@@ -224,7 +249,7 @@ bool Assistant::undoLast() {
       // the newest step has to be the answer's own: a later change by hand is not taken back from here
       if (undoSteps && undoSteps() > fAfter) {
         fMsgs.push_back({"tool", "The song was changed by hand after that answer. Undo in the song goes back one step at a time.", "undo"});
-        if (changed) changed();
+        told();
         return false;
       }
       it->undoable = false;
@@ -232,7 +257,7 @@ bool Assistant::undoLast() {
       fMsgs.push_back({"tool", ok ? "Undone." : "Nothing to undo.", "undo"});
       if (ok) fLocal += "The user took your last change back with Undo.\n";
       if (undoSteps) fAfter = undoSteps();
-      if (changed) changed();
+      told();
       return ok;
     }
   return false;
@@ -263,6 +288,7 @@ void Assistant::send(const std::string& text) {
   fStopped = false;
   fOpen = false;
   beginChange();
+  fHelper = fHeld ? fHeld : helperFor(text, fHelper);
   // a skill that answers on its own (and every answer when no AI is set up)
   std::string skill;
   const std::string local = fSkills.localAnswer(text, &skill);
@@ -281,7 +307,7 @@ void Assistant::send(const std::string& text) {
       fBusy = true;
     } else if (!skill.empty()) localDone(a);
     else endChange();
-    if (changed) changed();
+    told();
     return;
   }
   if (settings.provider == "claude-plan") {
@@ -289,21 +315,22 @@ void Assistant::send(const std::string& text) {
       fMsgs.push_back({"error", "This build cannot run Claude Code."});
     } else {
       std::string news = std::exchange(fLocal, "");
+      news = brief() + news;
       fPlan = fBusy = true;
       planAsk(news.empty() ? text : "[From the app, since your last answer]\n" + news + "\n" + text, fSkills.systemPrompt());
     }
-    if (changed) changed();
+    told();
     return;
   }
   loadUsage();
   if (fMonthUsd >= settings.stopUsd) {
     fMsgs.push_back({"error", "Monthly stop (" + std::to_string((int)settings.stopUsd) + " $) is reached; raise it in the settings."});
-    if (changed) changed();
+    told();
     return;
   }
   // Earlier turns and the system text never change once sent (the Claude API refuses its own thinking after an edited
   // history): what is new since the last answer goes in front of the new message.
-  std::string news = fLocal;
+  std::string news = brief() + fLocal;
   fLocal.clear();
   const std::string sys = fSkills.systemPrompt();
   if (fSystem.empty()) fSystem = sys;
@@ -323,7 +350,7 @@ void Assistant::send(const std::string& text) {
   fConv.push_back(m);
   fRounds = 0;
   fBusy = true;
-  if (changed) changed();
+  told();
   request();
 }
 
@@ -484,7 +511,7 @@ void Assistant::request() {
       bool done = err.empty() ? handleResponse(res.status, res.body, err) : true;
       if (!err.empty()) { fMsgs.push_back({"error", err}); done = true; }
       if (done) fBusy = false;
-      if (changed) changed();
+      told();
     };
   });
 }
@@ -614,7 +641,7 @@ bool Assistant::external(const std::string& tool, const Json& input, std::functi
   fOutside = std::move(done);
   beginChange();
   if (stepTools()) closeTools();
-  if (changed) changed();
+  told();
   return true;
 }
 

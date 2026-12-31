@@ -416,31 +416,6 @@ void drawSliders(SkCanvas* c, const SkRect& r, const SlidersPose& p, SkColor ink
   }
 }
 
-// ============================================================================================ the assistant
-
-void drawAxolotl(SkCanvas* c, const SkRect& r, SkColor ink, float t) {
-  SkAutoCanvasRestore ar(c, true);
-  c->translate(r.left(), r.top());
-  c->scale(r.width() / 20, r.height() / 20);
-  float gill = 0, open = 1, look = 0;
-  if (t >= 0) {
-    const float u = std::clamp(t / (float)kAxolotlMove, 0.f, 1.f);
-    gill = 9 * std::sin(u * kPi) * std::sin(u * 5 * 2 * kPi / 2);
-    look = 0.75f * (soft((u - 0.12f) * 9) - 2 * soft((u - 0.42f) * 9) + soft((u - 0.7f) * 9));
-    open = 1 - soft(1 - std::fabs(u - 0.88f) * 16);
-  }
-  for (int s = 0; s < 2; ++s) {
-    SkAutoCanvasRestore side(c, true);
-    c->rotate(s ? -gill : gill, s ? 14.7f : 5.3f, 11.4f);
-    c->drawPath(svg(s ? "M14.700 9.600Q16.500 8.300 16.600 6.100M15.200 11.300Q17.300 10.900 18.300 9.200M14.700 13.200Q16.700 13.900 18 13"
-                      : "M5.300 9.600Q3.500 8.300 3.400 6.100M4.800 11.300Q2.700 10.900 1.700 9.200M5.300 13.200Q3.300 13.900 2 13"), round(ink, 1.4f));
-  }
-  c->drawPath(svg("M15.200 11.400a5.200 3.900 0 1 1-10.400 0a5.200 3.900 0 1 1 10.400 0z"), round(ink, 1.6f));
-  for (float cx : {7.9f, 12.1f}) c->drawOval(SkRect::MakeXYWH(cx + look - 0.85f, 10.9f - 0.85f * std::max(0.18f, open), 1.7f, 1.7f * std::max(0.18f, open)), fillP(ink));
-  c->translate(look * 0.7f, 0);
-  c->drawPath(svg("M8.800 12.900q1.200.7 2.400 0"), round(ink, 1.1f));
-}
-
 // ============================================================================================ T+ and the moon
 
 void drawTimeSign(SkCanvas* c, const Ctx& x, const TimeSign& s, float k, float turn, SkColor amber, SkColor planet) {

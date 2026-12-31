@@ -1,4 +1,6 @@
 #include "arrange/bar_parts.h"
+
+#include "arrange/animals.h"
 #include "arrange/live_icons.h"
 #include "include/core/SkPathUtils.h"
 
@@ -617,15 +619,16 @@ AskButton::AskButton(std::function<void()> click) : WebButton("Ask", nullptr, st
 
 void AskButton::hoverChanged() {
   if (fHover.aim(hovered() ? 1.f : 0.f, 0.12)) animate();
-  if (hovered()) stir();
   invalidate();
 }
 
-void AskButton::stir() {
-  if (standing() || Tween::instant || fMoves || !window()) return;
-  fMoves = true;
+void AskButton::think(bool on) {
+  on = on && !standing() && !Tween::instant && window();
+  if (on == fMoves) return;
+  fMoves = on;
   fMove = fDrawn = -1;
-  animate();
+  if (on) animate();
+  invalidate();
 }
 
 bool AskButton::tick(double now) {
@@ -634,8 +637,7 @@ bool AskButton::tick(double now) {
   if (!run) fHover.w.dur = 0;
   if (fMoves) {
     if (fMove < 0) fMove = now;
-    if (now - fMove >= kAxolotlMove) { fMoves = false; fMove = -1; invalidate(); }
-    else if (fDrawn < 0 || now - fDrawn >= 0.030) { fDrawn = now; invalidate(); }
+    if (fDrawn < 0 || now - fDrawn >= 0.030) { fDrawn = now; invalidate(); }
   }
   if (fades) invalidate();
   return run || fMoves;
@@ -672,7 +674,7 @@ void AskButton::paint(SkCanvas* c, const Ctx& x) {
     utf8::draw(c, "Ask", std::round(kW / 2 - utf8::width(f, "Ask") / 2) - 3, 26.5f, f, fillP(x.th.flat ? x.th.lab : calmC(pageC(tinyInk))));
   }
   if (!drawWorn(c, worn, SkRect::MakeXYWH((kW - 28) / 2, cy - 9, 28, 18), ink))  // its drawing sits a little low in its box
-    drawAxolotl(c, SkRect::MakeXYWH((kW - size) / 2, cy - size * 0.52f, size, size), ink, fMoves && fMove >= 0 ? (float)(fNow - fMove) : -1);
+    drawAnimal(c, Animal::Fennec, SkRect::MakeXYWH((kW - size) / 2, cy - size * 0.52f, size, size), {ink}, fMoves && fMove >= 0 ? (float)(fNow - fMove) : -1);
 }
 
 // ============================================================================================ the automation pill

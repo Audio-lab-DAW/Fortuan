@@ -1662,7 +1662,7 @@ class ArrangeScreen : public View, public ClipsHost {
   AskButton* fAsk = nullptr;
   const void* fSeqOf = nullptr;  // the song and the state of its history the Time Machine's hands were last turned for
   uint64_t fSeqSeen = 0;
-  double fAxolotlDue = 0, fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
+  double fMarkDue = 0, fBoltDue = 0, fBellDue = 0;
   uint32_t fChance = 0x2f6fe6;
   void historySeen();
   song::Launcher fLaunch;

@@ -8,8 +8,8 @@
 //   (View::paintOverlay), so nothing under it is painted again, and it gets 20 pictures a second from Host::callLater
 //   (AppCore::timeUp -> axolotlTimeUp()), never from the frame clock. It stands still when it is hidden, with Fewer
 //   animations, the lightest look or the computer's Reduce motion, and while another app is in front.
-// Until 1.845 the splash drew the same axolotl in white and gold (now frame/splash.cpp); the assistant (ai/screens.cpp, AxoBehind) has it
-// turning behind its chat.
+// Until 1.845 the splash drew the same axolotl in white and gold (now frame/splash.cpp). The assistant has its own animals
+// (arrange/animals.h).
 #pragma once
 #include <functional>
 #include <string>

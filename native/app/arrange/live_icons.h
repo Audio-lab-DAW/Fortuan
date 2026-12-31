@@ -182,9 +182,6 @@ class AutoButton : public WebButton {
   void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const override;
 };
 
-// the assistant's axolotl, `t` seconds into its move (a blink, a look to both sides, its gills wave); -1 = it stands
-inline constexpr double kAxolotlMove = 2.8;
-void drawAxolotl(SkCanvas* c, const SkRect& r, SkColor ink, float t);
 
 // The Mixer's three sliders on a field 28 wide and 24 high: y = where each cap stands (6 = up, 18 = down), as the Mixer's
 // faders do.

@@ -1731,11 +1731,11 @@ void ArrangeScreen::buildBottom() {
   smp->onInk = 0xff8fb8ff;
   smp->grow();
   smp->tip = "Browser: instruments, effects, presets, samples, the Stash, favourites and colour tags. Drop a clip here to stash it";
-  // the assistant: a speech bubble with the axolotl in it
+  // the assistant: a speech bubble with the main animal in it
   auto* ai = fAsk = bar->add<AskButton>([this] { if (runCmd) runCmd("help.assistant"); });
   ai->style = WebButton::Plain;
   ai->height(28);
-  ai->tip = "Ask Axolotl, the assistant. A second press closes it";
+  ai->tip = "Ask Fen, the assistant. A second press closes it";
   ai->onFn = [this] { return cmdOn && cmdOn("help.assistant"); };
   bar->gapL = bar->add<View>();
   bar->gapL->width(BottomBar::kTight);

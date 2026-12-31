@@ -241,7 +241,7 @@ void AiServices::registerCommands() {
     r.add(std::move(c));
   };
   add("help.connectClaude", "Connect Claude…", "Help", "claude mcp subscription plan sign in connect ai", [this] { openConnect(); });
-  add("help.assistant", "Assistant", "Help", "axolotl ai chat claude ask", [this] { openAssistant(); });
+  add("help.assistant", "Assistant", "Help", "assistant ai chat claude ask axolotl fennec bat owl cat ibis octopus", [this] { openAssistant(); });
   add("note.generate", "Generate notes (Euclid, melody, transforms)…", "Edit", "generate euclid drums melody chords bass genre", [this] { openGenerate(); });
   add("note.sing", "Sing to notes…", "Edit", "voice hum pitch audio to midi", [this] {
     win.host().openFileDialog([this](std::vector<std::string> p) { if (!p.empty()) singToNotesFrom(p[0]); });

@@ -1,3 +1,4 @@
+v1.872 [new Assistant] A team of animals, one per job: mix, master, arrange, write, sound. It picks who answers, or press one to hold it.
 v1.872 [better Effects] Catch plays your instruments. Pick a track or a MIDI output, and drag a line against false notes.
 v1.872 [new! Effects] Detail. New highs, crunch and sharper attacks, rendered while you listen, on a track or the Master.
 v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.

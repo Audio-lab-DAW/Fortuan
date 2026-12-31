@@ -98,6 +98,11 @@ class Assistant {
   void planSays(const std::string& text);
   void planEnded(const std::string& err);
   bool busy() const { return fBusy; }
+  // The team (ai/team.h): who answers, and the one a press holds (0 = none: the question picks)
+  int helper() const { return fHelper; }
+  int held() const { return fHeld; }
+  void hold(int helper);                     // 0 or the one already held lets go; a planned one is not taken
+  std::function<void()> moved;               // UI thread: it began or ended thinking (the Ask button)
   void stop();                               // also ends an answer that is still listening
   void clear();
   const std::vector<ChatMsg>& messages() const { return fMsgs; }
@@ -129,6 +134,8 @@ class Assistant {
 
  private:
   void request();
+  void told();                               // changed() and moved()
+  std::string brief();                       // what is new about who answers, for the next message
   HttpRequest post(const std::string& body, std::string& key) const;  // to the AI in use
   void beginChange();
   void endChange();                          // joins the answer's steps into one and marks it undoable
@@ -157,6 +164,8 @@ class Assistant {
   Json fCalls, fRes;                         // the tool calls being answered, and the answers so far
   size_t fAt = 0;
   bool fTools = false;                       // fCalls are open
+  int fHelper = 0, fHeld = 0, fBriefed = -1; // fBriefed: the helper the conversation was last told about
+  bool fMoved = false;                       // busy, as moved() last saw it
   std::string fSkill, fAsked;                // a waiting answer of a skill: which one, and the question
   bool fBusy = false, fStopped = false, fUsageRead = false;
   int fRounds = 0;

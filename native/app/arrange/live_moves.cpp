@@ -52,9 +52,8 @@ double ArrangeScreen::nowAndThen(double clock, bool may) {
     return true;
   };
   const bool calm = latencyActive();
-  if (due(fAxolotlDue, 14, 22, false) && may && !calm) fAsk->stir();
   if (due(fMarkDue, 27, 43, false) && may && !calm) fMark->stir();
-  double next = std::min(fAxolotlDue, fMarkDue);
+  double next = fMarkDue;
   if (calm) {
     if (due(fBoltDue, 2.6, 3.4, true) && may && !stillNow) fBolt->pass();
     next = std::min(next, fBoltDue);

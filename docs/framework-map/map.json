@@ -56,7 +56,7 @@
    "title": "Online, only when used",
    "items": [
     {"id": "claude", "kind": "net", "icon": "chat", "name": "Your Claude", "sub": "works on your song", "code": ["native/app/ai"], "note": "Claude on this computer uses the assistant's tools, on the user's own plan. Off until added."},
-    {"id": "assistant", "kind": "net", "icon": "chat", "name": "Assistant", "sub": "the service you choose"},
+    {"id": "assistant", "kind": "net", "icon": "chat", "name": "Assistant", "sub": "a team of animals", "code": ["native/app/ai/team.cpp", "native/app/arrange/animals.cpp"], "note": "One engine, a helper per job; runs on the service you choose."},
     {"id": "updates", "kind": "net", "icon": "down", "name": "Updates", "sub": "new versions", "code": ["tools/release-watch"], "note": "Daily: what is ready by midday is out in the evening, and a script on GitHub checks that it arrived and starts failed steps again."},
     {"id": "splice", "kind": "net", "icon": "net", "name": "Splice", "sub": "samples", "code": ["native/app/splice"]},
     {"id": "feedback", "kind": "net", "icon": "chat", "name": "Feedback", "sub": "reports to the makers", "code": ["native/app/feedback", "native/app/crash", "feedback", "tools/bugs"], "note": "Crash and performance reports go out only when you say so. A script puts the same ones together and opens what is new; that starts a repair."},
