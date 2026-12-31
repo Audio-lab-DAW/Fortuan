@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the performance impact over 421Thalamus (mixer_test --only impactEngine): the engine's own times reach
 // the channels, a device that is switched on shows up in its channel, and reading them does not disturb the sound.
 #pragma once

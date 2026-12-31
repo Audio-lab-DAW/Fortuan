@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Psy Bass (preset "psyb"), native (task NB2). Written fresh in the spirit of the app's psbCore: everything runs at
 // twice the sample rate and comes down through a halfband. One voice: band-limited saw blended into a square
 // (PolyBLEP), drive (tanh on the wave), a 24 dB zero-delay-feedback ladder or a 12 dB state-variable low pass
@@ -119,7 +122,7 @@ protected:
         const double prevPh = s.on ? s.o.ph : phase_;
         s = V();
         s.on = true; s.pitch = pitch; s.key = key;
-        const double f = dsp::mtof(pitch + 12.0 * oc_);
+        const double f = dsp::mtof(tuned(pitch) + 12.0 * oc_);
         s.o.setFreq(f, fs);
         s.o.ph = rt_ ? std::fmod(p("ph") / 360.0 + .5, 1.0) : prevPh;
         s.subInc = (so_ ? .5 : 1) * f / fs;

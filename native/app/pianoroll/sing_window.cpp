@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): the old app's Sing window (Sing to notes): Notes, Chords or Drums from the microphone. Listen plays the
 // track's instrument live, Record starts the song and writes into the open clip. The finding of notes is pianoroll/sing.*.
 // It ticks on the window's frame clock only while the microphone is on (it must be read then, and its picture moves).

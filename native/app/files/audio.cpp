@@ -1,7 +1,11 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 16): see audio.h.
 #include "files/audio.h"
 
 #include "loops/rex.h"
+#include "../../common/wav64.h"
 #include "../../dsp/al_level.h"
 #include "../../dsp/al_loudness.h"
 #include "../../dsp/al_noiseshape.h"
@@ -13,6 +17,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <sstream>
 
 #include "dr_libs/dr_flac.h"
@@ -259,76 +264,69 @@ std::string encodeFlac(const Pcm& in, const WriteOpts& o) {
   return std::move(b.out);
 }
 
-bool parseWav(const std::string& s, Pcm& out, std::string& err) {
-  if (s.size() < 12 || s.compare(0, 4, "RIFF") != 0 || s.compare(8, 4, "WAVE") != 0) { err = "not a WAV file"; return false; }
-  int fmt = 0, ch = 0, bits = 0;
-  uint32_t rate = 0;
-  size_t p = 12, dataAt = 0, dataLen = 0;
-  while (p + 8 <= s.size()) {
-    std::string id = s.substr(p, 4);
-    size_t len = rd32(s.data() + p + 4);
-    size_t body = p + 8;
-    if (id == "fmt " && body + 16 <= s.size()) {
-      fmt = rd16(s.data() + body);
-      ch = rd16(s.data() + body + 2);
-      rate = rd32(s.data() + body + 4);
-      bits = rd16(s.data() + body + 14);
-      if (fmt == 0xFFFE && len >= 26 && body + 26 <= s.size()) fmt = rd16(s.data() + body + 24);
-    } else if (id == "data") {
-      dataAt = body;
-      dataLen = std::min(len, s.size() - body);
-      break;
-    }
-    p = body + len + (len & 1);
-  }
-  if (!dataAt || !ch || !rate || !bits) { err = "the WAV file has no audio"; return false; }
+namespace {
+// the frames of a WAV file, a piece at a time: read(at, to, n) = n bytes of the file
+template <class Read> bool wavSound(const al::wav64::Info& w, Read&& read, Pcm& out, std::string& err) {
+  const int fmt = w.fmt, ch = w.ch, bits = w.bits;
+  if (!w.at || !ch || !w.sr || !bits) { err = "the WAV file has no audio"; return false; }
   if (!(fmt == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32)) && !(fmt == 3 && (bits == 32 || bits == 64))) {
     err = "this WAV sample format is not supported";
     return false;
   }
-  const size_t bps = (size_t)bits / 8, frames = dataLen / (bps * ch);
-  out.sr = rate;
+  const size_t bps = (size_t)bits / 8, each = bps * (size_t)ch, frames = (size_t)(w.len / each);
+  out.sr = w.sr;
   out.L.assign(frames, 0);
   out.R.clear();
   if (ch > 1) out.R.assign(frames, 0);
-  const char* d = s.data() + dataAt;
-  for (size_t i = 0; i < frames; ++i)
-    for (int c = 0; c < std::min(ch, 2); ++c) {
-      const char* q = d + (i * ch + c) * bps;
-      double v = 0;
-      if (fmt == 3 && bits == 32) { float f; std::memcpy(&f, q, 4); v = f; }
-      else if (fmt == 3) { double f; std::memcpy(&f, q, 8); v = f; }
-      else if (bits == 8) v = ((int)(uint8_t)q[0] - 128) / 128.0;
-      else if (bits == 16) v = (int16_t)rd16(q) / 32768.0;
-      else if (bits == 24) v = (int32_t)(((uint32_t)(uint8_t)q[0] << 8 | (uint32_t)(uint8_t)q[1] << 16 | (uint32_t)(uint8_t)q[2] << 24)) / 2147483648.0;
-      else v = (int32_t)rd32(q) / 2147483648.0;
-      (c ? out.R : out.L)[i] = std::isfinite(v) ? (float)v : 0.f;
-    }
+  std::vector<char> buf(each * std::min<size_t>(frames, 65536 / each + 1));
+  for (size_t at = 0; at < frames;) {
+    const size_t n = std::min(frames - at, buf.size() / each);
+    if (!read(w.at + at * each, buf.data(), n * each)) { err = "the WAV file could not be read to its end"; return false; }
+    for (size_t i = 0; i < n; ++i)
+      for (int c = 0; c < std::min(ch, 2); ++c) {
+        const char* q = buf.data() + (i * (size_t)ch + (size_t)c) * bps;
+        double v = 0;
+        if (fmt == 3 && bits == 32) { float f; std::memcpy(&f, q, 4); v = f; }
+        else if (fmt == 3) { double f; std::memcpy(&f, q, 8); v = f; }
+        else if (bits == 8) v = ((int)(uint8_t)q[0] - 128) / 128.0;
+        else if (bits == 16) v = (int16_t)rd16(q) / 32768.0;
+        else if (bits == 24) v = (int32_t)(((uint32_t)(uint8_t)q[0] << 8 | (uint32_t)(uint8_t)q[1] << 16 | (uint32_t)(uint8_t)q[2] << 24)) / 2147483648.0;
+        else v = (int32_t)rd32(q) / 2147483648.0;
+        (c ? out.R : out.L)[at + i] = std::isfinite(v) ? (float)v : 0.f;
+      }
+    at += n;
+  }
   return true;
+}
+const char* wavError(const char* e) { return std::strcmp(e, "not a WAV file") ? "the WAV file has no audio" : e; }
+}  // namespace
+
+bool parseWav(const std::string& s, Pcm& out, std::string& err) {
+  auto read = [&s](uint64_t at, void* to, size_t n) { if (at > s.size() || n > s.size() - at) return false; std::memcpy(to, s.data() + at, n); return true; };
+  al::wav64::Info w;
+  if (const char* e = al::wav64::find(read, s.size(), w)) { err = wavError(e); return false; }
+  return wavSound(w, read, out, err);
+}
+
+// a big WAV straight from the disk: a recording of hours is several GB, and there is no room for it twice
+static bool readBigWav(std::FILE* f, Pcm& out, std::string& err) {
+  al::wav64::Info w;
+  if (const char* e = al::wav64::find(f, w)) { err = wavError(e); return false; }
+  return wavSound(w, [f](uint64_t, void* to, size_t n) { return std::fread(to, 1, n, f) == n; }, out, err);  // one piece after the other
 }
 
 bool wavInfo(const std::string& path, WavInfo& out) {
-  std::ifstream f(std::filesystem::u8path(path), std::ios::binary);
-  char h[12], c[8];
-  if (!f.read(h, 12) || std::memcmp(h, "RIFF", 4) || std::memcmp(h + 8, "WAVE", 4)) return false;
-  auto n = [](const char* p, int k) { uint32_t v = 0; for (int i = 0; i < k; ++i) v |= (uint32_t)(uint8_t)p[i] << (8 * i); return v; };
-  uint32_t frame = 0;
-  while (f.read(c, 8)) {
-    const uint32_t size = n(c + 4, 4);
-    if (!std::memcmp(c, "fmt ", 4) && size >= 16) {
-      char q[16];
-      if (!f.read(q, 16)) return false;
-      out.channels = (int)n(q + 2, 2);
-      out.rate = n(q + 4, 4);
-      frame = n(q + 12, 2);
-      f.seekg(size - 16 + (size & 1), std::ios::cur);
-    } else if (!std::memcmp(c, "data", 4)) {
-      if (!frame || out.rate <= 0) return false;
-      out.secs = size / (double)frame / out.rate;
-      return true;
-    } else f.seekg((std::streamoff)size + (size & 1), std::ios::cur);
-  }
-  return false;
+  std::ifstream f(std::filesystem::u8path(path), std::ios::binary | std::ios::ate);
+  const std::streamoff size = f ? (std::streamoff)f.tellg() : 0;
+  al::wav64::Info w;
+  auto read = [&f](uint64_t at, void* to, size_t n) { f.clear(); f.seekg((std::streamoff)at); return bool(f.read((char*)to, (std::streamsize)n)); };
+  if (size <= 0 || al::wav64::find(read, (uint64_t)size, w)) return false;
+  const uint64_t each = (uint64_t)w.ch * (uint64_t)(w.bits / 8);
+  if (!each || !w.sr) return false;
+  out.channels = w.ch;
+  out.rate = w.sr;
+  out.secs = (double)(w.len / each) / w.sr;
+  return true;
 }
 bool readAudioBytes(const std::string& s, Pcm& out, std::string& err) {
   out.loop.reset();
@@ -382,6 +380,14 @@ bool readAudioBytes(const std::string& s, Pcm& out, std::string& err) {
 }
 
 bool readAudio(const std::string& path, Pcm& out, std::string& err) {
+  if (std::FILE* f = std::fopen(path.c_str(), "rb")) {
+    std::unique_ptr<std::FILE, int (*)(std::FILE*)> own(f, &std::fclose);
+    uint8_t h[12];
+    if (al::wav64::size(f) > (256u << 20) && al::wav64::seek(f, 0) && std::fread(h, 1, 12, f) == 12 && al::wav64::isWav(h)) {
+      out.loop.reset();  // nothing this long is a loop
+      return readBigWav(f, out, err);
+    }
+  }
   std::string s;
   if (!readFile(path, s)) { err = "cannot read " + path; return false; }
   return readAudioBytes(s, out, err);
@@ -598,13 +604,12 @@ PostReport postProcess(Pcm& io, const PostOpts& o) {
       std::vector<float> gain(n);
       const size_t win = 2 * half + 1;
       for (size_t i = 0; i < n + half; ++i) {
-        acc += i < n ? h[i] : 1.0;
+        acc += h[std::min(i, n - 1)];
         if (i >= win) acc -= h[i - win];
         if (i >= half) {
           size_t at = i - half;
           size_t cnt = std::min(win, i + 1);
-          gain[at] = (float)(acc / (double)cnt);
-          gain[at] = std::min(gain[at], h[at]);
+          gain[at] = (float)(acc / (double)cnt);  // (never the steps of h itself: they click)
         }
       }
       float lowest = 1;

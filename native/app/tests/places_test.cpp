@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser's Files tab in the whole app: the folders of the computer, sounds dragged onto tracks, and
 // songs that fold open into their tracks, which are dragged into the open song. Pictures at retina size.
 //   fortuan_native_places_test --out DIR     (exit 0 = every check passed)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the automation buttons' right-click menus, entry by entry as in the old app: a track's pencil and lanes
 // buttons (Automation · track) and the Record automation button of the top bar. What they switch lives in ArrangeScreen
 // (arrange_edit.cpp); the record mode, the glide and Simplify are settings.
@@ -41,7 +44,7 @@ void ArrangeScreen::setAutoMode(AutoRec m) {
   if (m == AutoRec::Off) return;
   autoMode = m;
   if (autoRec != AutoRec::Off) setAutoRec(m);  // the button shows it
-  else if (fRec.active) recEnd(fBeat);
+  else if (fRec.active) recEnd(fEdge);
   if (onAutoPrefs) onAutoPrefs();
   frameStateChanged();
 }

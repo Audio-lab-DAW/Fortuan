@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "keyboard/key_piano.h"
 
 #include <yoga/Yoga.h>
@@ -13,6 +16,7 @@
 #include "include/core/SkRRect.h"
 #include "keyboard/glissando.h"
 #include "keyboard/mini_push.h"
+#include "keyboard/quick_keys.h"
 #include "midiwin/midiwin.h"
 #include "pianoroll/piano_roll.h"
 #include "song/song.h"
@@ -503,7 +507,14 @@ std::vector<std::string> KeyPiano::targets() const {
   if (!S) return r;
   auto inst = [](const song::Track& t) { return !t.bus && !t.group && t.kind != "audio"; };
   for (auto& t : S->tracks) if (fA->armed(t.id) && inst(t)) r.push_back(t.id);
-  if (r.empty() && fA->selTrack >= 0 && fA->selTrack < (int)S->tracks.size() && inst(S->tracks[fA->selTrack])) r.push_back(S->tracks[fA->selTrack].id);
+  if (r.empty()) {
+    // the picked track, else the instrument nearest to it (below first: a group's own come before its neighbours), so the
+    // first key always sounds (roast r2-piano)
+    const int n = (int)S->tracks.size(), at = std::clamp(fA->selTrack, 0, std::max(0, n - 1));
+    for (int d = 0; d < n && r.empty(); ++d)
+      for (int i : {at + d, at - d})
+        if (i >= 0 && i < n && inst(S->tracks[(size_t)i])) { r.push_back(S->tracks[(size_t)i].id); break; }
+  }
   return r;
 }
 
@@ -518,7 +529,7 @@ void KeyPiano::press(int id, int pitch, float vel, bool chord) {
       if (R && R->isOpen() && R->trackId == t) R->notePlayed(p, vel, true);
       h.notes.push_back({t, p});
     }
-  if (h.notes.empty() && window()) window()->notify("Select an instrument track to play it with the keyboard.", 0);
+  if (h.notes.empty() && window()) window()->notify("Add an instrument track to play it with the keyboard.", 0);
   fHeld.push_back(std::move(h));
   fBody->invalidate();
 }
@@ -578,6 +589,12 @@ bool KeyPiano::shiftRuns(const KeyEvent& e) const {
 
 bool KeyPiano::keyEvent(const KeyEvent& e) {
   const int pos = kp::placeOf(e);
+  const auto said = e.repeat ? nullptr : quickKeys().took(pos, e.down);  // it sounds already: this shows and records it
+  ctl::MidiSoundedBy by(said.get());
+  return plainKey(e, pos);
+}
+
+bool KeyPiano::plainKey(const KeyEvent& e, int pos) {
   if (!e.down) {
     for (auto& h : fHeld) if (pos && h.id == pos) { release(pos); return true; }
     return false;
@@ -613,6 +630,41 @@ bool KeyPiano::keyEvent(const KeyEvent& e) {
   if (off == kp::kNone) return silent();
   if (!e.repeat) press(pos, pitchOf(off), 0.85f);
   return true;
+}
+
+// What every key plays, said ahead to the thread that reads the keyboard (quick_keys.h). Told after everything that can change it.
+void KeyPiano::sayKeys(bool front) {
+  song::LiveSink sink = fA->engine().liveSink();
+  ctl::DirectRoute r;
+  if (front && sink && active() && fA->song()) r.tracks = targets();
+  std::vector<std::vector<int>> pads(QuickKeys::kPlaces);
+  if (!r.tracks.empty()) {
+    const auto map = kp::keyMap(cfg, keys() == 0);
+    const PianoRoll* R = fA->pianoRoll();
+    const bool roll = R && R->isOpen() && keys() != 2 && std::find(r.tracks.begin(), r.tracks.end(), R->trackId) != r.tracks.end();
+    for (int i = 1; i < QuickKeys::kPlaces; ++i) {
+      KeyEvent e;
+      e.down = true;
+      e.pos = (uint8_t)i;
+      if (const std::string& l = fNames[(size_t)i]; l.size() == 1 && l[0] >= 'A' && l[0] <= 'Z') e.key = Key(int(Key::A) + l[0] - 'A');  // the letter on this keyboard
+      if (keeps(keepKeys, e, i)) continue;
+      if (keys() == 2) { if (const int p = kp::padOfPos(i); p >= 0) pads[(size_t)i] = {36 + p}; continue; }
+      if (map[(size_t)i] == kp::kNone) continue;
+      const std::vector<int> n = kp::chordNotes(cfg, std::clamp(pitchOf(map[(size_t)i]), 0, 127));
+      pads[(size_t)i] = roll ? R->shaped(n) : n;
+      if (roll && pads[(size_t)i] != n && r.tracks.size() > 1) { r.tracks.clear(); break; }  // the note editor bends one track's notes only: the app's thread
+    }
+  }
+  if (r.tracks == fSaidTracks && pads == fSaidPads && !(r.tracks.empty() && !front)) return;
+  fSaidTracks = r.tracks;
+  fSaidPads = pads;
+  auto P = std::make_shared<ctl::DirectRoute::Pads>();
+  for (size_t i = 0; i < pads.size(); ++i) (*P)[i] = pads[i];
+  r.pads = std::move(P);
+  auto vel = std::make_shared<std::array<float, 128>>();
+  vel->fill(keys() == 2 ? 0.9f : 0.85f);
+  r.vel = std::move(vel);
+  quickKeys().plays(std::move(r), std::move(sink));
 }
 
 void KeyPiano::flow(const std::function<void()>& change) {
@@ -678,7 +730,7 @@ void KeyPiano::sayOn() {
   if (S && !t.empty()) for (auto& k : S->tracks) if (k.id == t[0]) name = k.name;
   std::string k = window()->keyOf ? window()->keyOf("keyboard.play") : "";
   if (k.size() == 1) k = "Shift + " + k;  // the letter alone is a note now (AppCore::key)
-  window()->notify(name.empty() ? "Keyboard piano on: select an instrument track to play it." : "Keyboard piano on: playing " + name + "." + (k.empty() ? "" : " " + k + " turns it off."), 0);
+  window()->notify(name.empty() ? "Keyboard piano on: add an instrument track to play it." : "Keyboard piano on: playing " + name + "." + (k.empty() ? "" : " " + k + " turns it off."), 0);
 }
 
 void KeyPiano::setAway(bool v) {
@@ -778,6 +830,7 @@ void KeyPiano::moveTo(float x, float y, bool snap) {
 
 void KeyPiano::refresh() {
   if (window()) fSizedFor = window()->size();
+  fA->keysNamed(mode != 0);
   setHidden(!visible());
   if (!visible() || !window()) return;
   window()->watchPointer(this);
@@ -788,7 +841,7 @@ void KeyPiano::refresh() {
   fChord->setText(cfg.chord >= 0 ? kp::chords()[cfg.chord].name : "Chord");
   fChord->setOn(cfg.chord >= 0);
   song::Song* S = fA->song();
-  std::string name = "select an instrument track";
+  std::string name = "add an instrument track";
   const std::vector<std::string> t = targets();
   if (S && !t.empty()) for (auto& k : S->tracks) if (k.id == t[0]) name = k.name;
   int lo = 200, hi = -200;
@@ -952,6 +1005,7 @@ std::vector<MenuItem> KeyPiano::scaleMenu() {
   int& lay = keys() == 0 ? cfg.layPiano : cfg.layQwerty;
   for (int i = 0; i < kp::kLayouts; ++i) k.kids.push_back(tickd(kp::kLayoutNames[i], lay == i, [this, &lay, i] { lay = i; changed(); }));
   m.push_back(r); m.push_back(s); m.push_back(k);
+  if (moreScale) moreScale(m);
   return m;
 }
 

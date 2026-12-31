@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7): the features behind the last parity commands (docs/native-ui/last-gaps-2.md).
 //  rest_a.cpp: device A/B states and renders, the Quality switch for the whole song, timing nudge, linked clips,
 //  drag-copy / marquee hints, MIDI clips bounced onto audio tracks, note chance and slide windows, automation over a range,
@@ -103,8 +106,8 @@ fm::Value peWithFound(const fm::Value& clip, const std::vector<PeNote>& found);
 fm::Value peSetShift(const fm::Value& clip, int note, double semitones);
 std::vector<PeNote> peFind(const std::vector<float>& mono, double sr);
 // task NGP8: MIDI clock and time code (midi_sync.cpp). The platform's MIDI layer lists its outputs here (send: bytes due at a
-// steady-clock time in ns) and passes what its inputs receive to syncInput (seconds of a steady clock)
-struct SyncPort { std::string name; std::function<void(const unsigned char* b, int n, int64_t atNs)> send; };
+// steady-clock time in ns; early: the same a little before, the system keeps the time, false when this output cannot) and passes what its inputs receive to syncInput (seconds of a steady clock)
+struct SyncPort { std::string name; std::function<void(const unsigned char* b, int n, int64_t atNs)> send; std::function<bool(const unsigned char* b, int n, int64_t atNs)> early = nullptr; };
 std::vector<SyncPort>& syncPorts();
 void syncHold(bool on);  // no clock, Start or time code goes out meanwhile (the performance test)
 void syncInput(const std::string& port, const unsigned char* b, int n, double tSec);

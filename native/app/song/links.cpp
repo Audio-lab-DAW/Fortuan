@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-C): linked clips, as in the web app. Clips with the same c.link share their content: MIDI clips the
 // notes, controllers and bend range, audio clips the gain and the warp, both their envelopes. Envelopes are shared in content
 // time (clip time + offset), so a copy that starts later in the content keeps them in step. Where a clip sits, its length,

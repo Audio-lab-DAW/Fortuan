@@ -1,7 +1,11 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker "settings"): checks of the added Settings rows and the small frame windows.
 //   fortuan_native_settings_test --out DIR   (exit code 0 = every check passed; PNGs of each window go to DIR)
 // Schema has the page's rows, every row round-trips through Prefs (save + load), search finds sample rows, Snap and Follow
 // reach the arrangement, keyboard shortcuts / CPU box / What is new open and are drawn (UI ms per window printed).
+#include <thread>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -17,8 +21,10 @@
 #include <set>
 #include <string>
 
+#include "core/lang.h"
 #include "arrange/hdr_layout.h"
 #include "core/app_core.h"
+#include "frame/start_sound.h"
 #include "core/track_presets.h"
 #include "core/ui/anim.h"
 #include "core/ui/materials.h"
@@ -244,6 +250,16 @@ void testSchema(const std::string& out) {
   check(n > 0 && ok == n, "Prefs: every row round-trips through settings.json (" + std::to_string(ok) + "/" + std::to_string(n) + ")");
   for (auto& id : q.changedIds()) q.reset(id);
   check(q.changedCount() == 0 && q.flag("general.tooltips"), "Prefs: reset brings the defaults back");
+  {  // the app's words in other languages (core/lang.h)
+    check(fn::lang::shown("Save") == "Save", "Language: English is as written");
+    check(fn::lang::set("de") && !fn::lang::set("de"), "Language: a change is told once");
+    check(fn::lang::shown("Save As\xE2\x80\xA6") == "Speichern unter\xE2\x80\xA6" && fn::lang::shown("SAVE") == "SPEICHERN", "Language: title case, the three dots and capitals find their word");
+    check(fn::lang::shown("Riff 3 (bounced)") == "Riff 3 (bounced)", "Language: a name stays");
+    int same = 0;
+    for (const char* code : {"nl", "es", "de", "fr"}) { fn::lang::set(code); same += fn::lang::shown("Undo") == "Undo"; }
+    check(same == 0, "Language: all four have their words");
+    fn::lang::set("en");
+  }
 
   // search
   auto hit = [](const std::string& q, const std::string& id) {
@@ -415,6 +431,12 @@ void testApplied(const std::string& out) {
   }
 }
 
+// a song's tab, with or without the dot of an unsaved change
+template <class R> View* songTab(R& r, const std::string& name) {
+  View* v = r.find(r.win().root(), "tab • " + name);
+  return v ? v : r.find(r.win().root(), "tab " + name);
+}
+
 // a log-off (as an update or a crash) asks nothing: what was open comes back as it was, a never-saved song too (Ilja, 14 Dec 2026)
 void testComesBack(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "back").string();
@@ -508,6 +530,13 @@ void testComesBack(const std::string& out) {
 }
 
 // several songs in tabs, as in the web app
+// the open song's tab has the turning cartouche for its mark and no dot before its name (the look picks, #1948)
+template <class R>
+View* tabNamed(R& r, const std::string& name) {
+  View* v = r.find(r.win().root(), "tab • " + name);
+  return v ? v : r.find(r.win().root(), "tab " + name);
+}
+
 void testTabs(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "tabs").string();
   fs::remove_all(dir);
@@ -529,7 +558,7 @@ void testTabs(const std::string& out) {
     a.newSong("mix", 120);
     r.settle(0.2);
     r.shot("song-tabs");
-    r.click(r.find(r.win().root(), "tab • One"));
+    r.click(tabNamed(r, "One"));
     check(a.tab() == 0 && A->song()->bpm == 102 && A->song()->dirty() && A->view().ppb == 22 && A->cursor() == 6, "A click: the first song as it was left, with its place and zoom");
     {  // the Time Machine keeps each tab's versions with its own song
       a.switchTab(1);
@@ -554,7 +583,7 @@ void testTabs(const std::string& out) {
     check(a.tab() == 2 && A->song()->bpm == 102, "A tab moves to another place");
     r.settle(0.1);
     {  // drag it back to the front with the pointer
-      const SkRect f = r.find(r.win().root(), "tab • One")->winRect(), g = r.find(r.win().root(), "tab • Untitled")->winRect();
+      const SkRect f = tabNamed(r, "One")->winRect(), g = tabNamed(r, "Untitled")->winRect();
       a.pointer({PointerEvent::Move, f.left() + 12, f.centerY()});
       a.pointer({PointerEvent::Down, f.left() + 12, f.centerY(), 0, 1, 0});
       for (float x = f.left() + 12; x > g.left() + 4; x -= 6) { a.pointer({PointerEvent::Move, x, f.centerY()}); r.frame(); }
@@ -563,7 +592,7 @@ void testTabs(const std::string& out) {
     }
     r.settle(0.4);
     {  // as in a browser: the tab follows the hand along the row, the others make room, it lands where it is let go
-      View* one = r.find(r.win().root(), "tab • One");
+      View* one = tabNamed(r, "One");
       View* next = one->parent()->children()[1].get();
       const SkRect f = one->winRect(), n = next->winRect();
       a.pointer({PointerEvent::Move, f.left() + 12, f.centerY()});
@@ -585,11 +614,11 @@ void testTabs(const std::string& out) {
       a.pointer({PointerEvent::Move, over, f.centerY()});
       a.pointer({PointerEvent::Up, over, f.centerY(), 0, 1, 0});
       r.settle(0.4);
-      check(a.tab() == 1 && A->song()->bpm == 102 && r.find(r.win().root(), "tab • One") == next && next->shift() == 0 && one->shift() == 0, "let go: the song takes the ghost's place and every tab stands still");
+      check(a.tab() == 1 && A->song()->bpm == 102 && tabNamed(r, "One") == next && next->shift() == 0 && one->shift() == 0, "let go: the song takes the ghost's place and every tab stands still");
       a.moveTab(1, 0);
     }
     r.settle(0.1);
-    r.click(r.find(r.win().root(), "tab • One"), 1);
+    r.click(tabNamed(r, "One"), 1);
     r.settle(0.1);
     r.shot("song-tab-menu");
     r.click(r.findAny("Duplicate"));
@@ -749,6 +778,32 @@ ui::ArrangeScreen* startApp(Rig& r) {
   return r.app->arrangement();
 }
 
+// The start-up sound (frame/start_sound.h): at launch, once, and Play lets go of it.
+void testStartSound(const std::string& out) {
+  std::vector<float> L, R;
+  double rate = 0;
+  check(startSound(L, R, rate) && L.size() == R.size() && rate == 44100 && L.size() > 3 * 44100 && L.size() < 5 * 44100, "Start-up sound: built in, 3 to 5 s of stereo");
+  const std::string dir = (fs::path(out) / "state" / "start-sound").string();
+  fs::remove_all(dir);
+  Rig r(dir, out);
+  r.fr().prefs.set("setup.done", Json("done"));
+  r.fr().prefs.set("general.splash", Json(false));
+  auto& e = r.app->arrangement()->engine();
+  e.testSounds = true;  // no real engine here: it counts as sounding
+  r.app->newSong("");
+  r.fr().showStartup();
+  r.settle(0.3);
+  check(e.previewsPlayed == 1, "Start-up sound: plays at launch");
+  r.fr().showStartup();
+  r.settle(0.2);
+  check(e.previewsPlayed == 1, "Start-up sound: once per launch");
+  const int stops = e.previewStops;
+  e.play(0);
+  r.settle(0.2);
+  check(e.previewStops == stops + 1, "Start-up sound: Play fades it out");
+  e.stop();
+}
+
 void testAskSave(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "ask").string();
   fs::remove_all(dir);
@@ -873,7 +928,7 @@ void testAskSave(const std::string& out) {
     A->song()->setBpm(120);
     a.switchTab(0);
     r.settle(0.05);
-    r.click(r.find(r.win().root(), "tab • One") ? r.find(r.win().root(), "tab • One") : r.find(r.win().root(), "tab One"), 1);
+    r.click(tabNamed(r, "One") ? tabNamed(r, "One") : tabNamed(r, "One"), 1);
     press("Close other tabs");
     r.shot("ask-two");
     check(r.findAny("Save all") && a.tabCount() == 3, "Close other tabs: one question for both");
@@ -1231,12 +1286,25 @@ void testTemplates(const std::string& out) {
       openSettings(r.win(), p, [&r](const std::string& id) { r.fr().cmds.run(id); }, "project");
       r.settle(0.1);
       r.shot("settings-Project");
-      check(r.findAny("Collect all samples") && r.findAny("Song info…"), "Settings: the Project page has the song's buttons");
+      check(r.findAny("Save") && r.findAny("Collect") && r.findAny("Song info…") && r.findAny("Other song…"), "Settings: the Project page has the song's buttons and the songs to open");
       r.closeAll();
       p.set("project.backupsInApp", Json(true));
       const std::string dir = r.app->backupFolder(q->path);
       check(q->save("", err) && fs::exists(fs::path(dir)) && !fs::is_empty(fs::path(dir)), "Backups go into the app's folder when it is on");
       p.set("project.backupsInApp", Json(false));
+      {
+        const fs::path second = fs::path(dir).parent_path() / "second drive";
+        fs::create_directories(second);
+        p.set("project.backupCopy", Json(second.string()));
+        check(q->save("", err), "a save with a second backup folder");
+        const fs::path in = second / fs::path(dir).filename();
+        auto copies = [&] { int n = 0; std::error_code ec; for (auto& e : fs::directory_iterator(in, ec)) n += e.path().extension() == ".421"; return n; };
+        for (int i = 0; i < 100 && !copies(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        check(copies() == 1, "Backups: the saved song is copied into the second folder");
+        p.set("project.backupCopy", Json((second / "gone").string()));
+        check(q->save("", err) && !fs::exists(second / "gone"), "Backups: a second folder that is not there is left alone");
+        p.set("project.backupCopy", Json(std::string()));
+      }
       auto has = [&](const char* part) { std::string b; fm::zip::Reader z; return readFile(q->path, &b) && z.open(b, err) && z.find(part) != nullptr; };
       check(has("preview/wide.png"), "The song's picture is in its file");
       p.set("project.pictures", Json(false));
@@ -1718,6 +1786,8 @@ void testNotesAndKeys() {
   check(q.size() == 6 && q[0].big && q[0].kind == NoteLine::New && q[0].area == "Mixer" && q[0].title == "Volume from the button" && q[0].detail == "Drag there." &&
             q[0].text == "Volume from the button. Drag there.", "Change notes: kind, size, part, name and detail");
   check(q[1].title == "Seams" && q[4].kind == NoteLine::Plain && q[4].text == "[odd] stays" && !q[4].big, "Change notes: a sign that is none stays text");
+  const auto sys = parseUpdateNotes("v1.3 [fixed Sound, Windows] A. For one.\nv1.3 [fixed Sound, Mac] B. For one.\nv1.3 [fixed Sound, Linux] C. For one.\nv1.3 [new Fortuan OS] D. For one.\nv1.3 [new Look] E. For all.\n");
+  check(sys.size() == 5 && sys[0].area == "Sound" && sys[0].system == "Windows" && sys[3].system == "Fortuan OS" && forThisSystem(sys).size() == 2, "Change notes: only the lines for this system");
   const ChangeOrder o = orderChanges(q);
   check(o.big.size() == 1 && o.added.size() == 1 && o.better.size() == 1 && o.fixed.size() == 1 && o.plain.size() == 2, "Change notes: big ones apart, then new, better, fixed, and old lines");
   const auto many = parseUpdateNotes("v2.0 [new Look] A\nv2.0 [new Fortuan OS] B\nv2.0 [new Clips] C\nv2.0 [new Look] D\nv2.0 [new Clips] E\nv2.0 [better Clips] F\n");
@@ -1758,7 +1828,11 @@ void testHowItWorks(const std::string& out) {
       r.app->pointer({e, w.centerX() * r.win().zoom(), w.centerY() * r.win().zoom(), 0, 1, 0});
     r.settle(0.4);
     r.shot("what-is-new-show-me");
-    check(r.findAny("Words on transport bar") != nullptr, "What is new: Show me opens the Settings page of the change");
+    const ChangeGuide* led = nullptr;  // the first change in the list whose button it is
+    for (auto& n : notes)
+      if (const ChangeGuide* g = guideFor(n.title); !led && g && !g->show.empty() && compareVersions(n.version, r.fr().updater.current()) <= 0) led = g;
+    if (led && led->show.rfind("settings:", 0) == 0)
+      check(r.findAny("Words on transport bar") != nullptr, "What is new: Show me opens the Settings page of the change");
   }
   r.closeAll();
   r.fr().shutdown();
@@ -1878,6 +1952,7 @@ void testWindows(const std::string& out) {
     for (int i = 0; i < 90; ++i) { cpu->invalidate(); r.settle(1 / 60.0); }  // 1.5 s of drawn frames: AppCore asks the meter
     cpu->wakeAt(r.now + 1.5);  // plays on: it wakes itself
     check(cpu->value() == 37 && asked >= 1 && asked <= 2, "CPU meter: shows the engine's load, asked at most once a second");
+    check(cpu->past(0) == 37 && cpu->past(asked - 1) == 37 && cpu->past(asked) == -1, "CPU meter: every reading is kept for its wave, once");
     r.fr().cmds.run("view.cpu");
     check(r.findAny("Sound 37 %") != nullptr, "CPU box: the big number is the one in the transport bar");
     r.shot("cpu-box-engine");
@@ -2245,6 +2320,7 @@ void testScreenRate(const std::string& out) {
   Rig r(dir, out);
   r.host.hz = 240;
   r.app->newSong("");
+  r.fr().prefs.set("performance.more", Json(true));  // the rows looked at stand behind More
   openSettings(r.win(), r.fr().prefs, nullptr, "performance");
   r.settle(0.3);
   auto closed = [&](const char* row, const std::string& text) { View* v = r.findAny(row); return v && r.find(v, text + "  ▾"); };
@@ -2282,6 +2358,7 @@ void testPages(const std::string& out) {
   const float k = 2;
   r.host.hz = 240;  // the widest text of the Frame limit
   r.fr().prefs.set("general.splash", Json(false));
+  r.fr().prefs.set("performance.more", Json(true));  // every row has its place
   if (!gPagesTheme.empty()) r.fr().prefs.set("look.theme", Json(gPagesTheme));
   r.app->newSong("");
   r.settle(0.3);
@@ -2308,6 +2385,7 @@ void testPages(const std::string& out) {
       std::printf("     %s: %.1f ms for the whole window drawn anew (on the processor alone)\n", t.id.c_str(), ms);
     }
     std::vector<std::string> said;
+    for (const char* fold : {"Details", "More"}) r.fr().prefs.run[std::string("settings.open.") + fold] = 1;  // folded rows too
     const auto subs = settingSubPages(t.id);
     int shot = 0;
     for (size_t sub = 0; sub < std::max<size_t>(1, subs.size()); ++sub) {
@@ -2374,6 +2452,9 @@ void testPages(const std::string& out) {
     if (t.id != "mixer" && t.id != "plugins")
       for (auto& row : t.rows) {
         if (row.kind == SettingRow::Header || row.id == "layout.order" || row.id == "layout.headersRight") continue;
+        // rows of another format or of stems show only once the export makes use of them (roast r1-export)
+        if (row.id == "export.flac" || row.id == "export.mp3" || row.id == "export.stemsByGroup") continue;
+        if (t.id == "project" && row.kind == SettingRow::Action) continue;  // the Save and Open columns hold these (checked above)
         bool has = false;
         for (auto& d : said) has |= d == row.label || d.rfind(row.label + ": ", 0) == 0 || (row.id == "look.theme" && d.rfind("Theme: ", 0) == 0);
         if (!has) { ++missing; std::printf("     no place on its page: %s\n", row.id.c_str()); }
@@ -2656,6 +2737,7 @@ int main(int argc, char** argv) {
   if (pagesOnly) { testPages(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
   testSchema(out);
   testWired();
+  testStartSound(out);
   testLayout(out, song);
   testApplied(out);
   testComesBack(out);

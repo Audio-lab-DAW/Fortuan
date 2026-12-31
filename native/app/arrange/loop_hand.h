@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The loop on a ruler: one look and one hand for the arrangement's ruler and the note editor's (Ilja, 25 Dec 2026: looping in
 // the note editor works "the same as looping inside of the arrangement with the yellow"). A new thing the loop can do goes here.
 // The look is Ilja's pick of 25 Dec 2026, 02:15Z: a soft band that fills as the loop plays, a small flag and a thin line at

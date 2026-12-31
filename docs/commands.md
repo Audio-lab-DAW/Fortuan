@@ -167,6 +167,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Remove reference |  | `ref.remove` |
 | Map: reference song as a line |  | `ref.line` |
 | OSC remote control… |  | `osc.panel` |
+| Phone as controller… |  | `phone.panel` |
 | Energy arc on / off (loudness, tracks playing and brightness) |  | `ni.energyArc` |
 | Draw your energy line |  | `ni.drawArc` |
 | Harmonic ruler on / off (note names along every spectrum view) |  | `ni.harmonicRuler` |
@@ -801,6 +802,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Live: Record makes layers when a track is armed, else a new song |  | `live.recordTo.auto` |
 | Live: Record makes always a new song, with what you play on the armed tracks |  | `live.recordTo.song` |
 | Live: Record makes always layers into the part |  | `live.recordTo.part` |
+| Live: split layers by play style |  | `live.splitStyles` |
 | Room correction |  | `room.correct` |
 
 ## Mixer

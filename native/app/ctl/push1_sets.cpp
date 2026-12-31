@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Chord Match's presets on the Push's pads (the page's cmbBr*, tasks CPS / CPK / CPB / DUO): hold Note, or
 // the Chord Match menu. The top two pad rows are the groups in their colours, the rows below the open group's presets, the
 // bottom row the loaded preset's first eight chords to try it before letting go. Shift + a preset = favourite. Octave

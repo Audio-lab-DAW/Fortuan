@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Audio in the running app, clicked with the pointer, with 421Thalamus playing on the null device
 // (Linux: a pretend sound card with 4 outputs whose input is a cable from its output, 10 ms longer than it reports).
 //   fortuan_native_sound_test --out DIR   (exit code 0 = every check passed; PNGs of the page go to DIR)
@@ -14,6 +17,7 @@
 #include <thread>
 
 #include "arrange/live_icons.h"
+#include "setup/setup.h"
 #include "core/app_core.h"
 #include "devices/detail_state.h"
 #include "rest/detail_run.h"
@@ -217,6 +221,36 @@ void bluetoothChecks(Rig& r, const std::string& out) {
 }
 }  // namespace
 
+// The setup's sound question over real (null) devices: picked by itself, ranked, and shown with why.
+void setupChecks(Rig& r, const std::string& out) {
+  Prefs& P = r.app->frame().prefs;
+  SoundPage* S = r.app->sound();
+  P.set("audio.output", Json(""));
+  P.set("audio.input", Json(""));
+  S->setByRank(false);
+  S->autoPick(true);
+  check(r.until(5, [&] { return S->byRank() && !S->ranks(true).empty() && S->ranks(true)[0].now && !P.text("audio.output").empty(); }), "Setup: ranked by itself, number 1 plays");
+  S->autoPick();
+  check(S->heard(true).fine && !S->heard(true).name.empty() && !S->heard(true).why.empty(), "Setup: it says what plays and why");
+  r.app->frame().cmds.run("help.setup");
+  r.run(1);
+  check(setup::current() != nullptr, "Setup: opens");
+  if (!setup::current()) return;
+  setup::current()->go(setup::Setup::kLast - 1);
+  r.run(1);
+  View* test = nullptr;
+  r.find(setup::current(), [&](View* v) { if (v->describe() == "Test") test = v; return test != nullptr; });
+  check(r.click(test) && S->tone(), "Setup: Test plays the tone");
+  check(r.until(5, [&] { return S->testOut() > 0.01; }), "Setup: the meters read the test tone as it leaves");
+  r.run(0.3);
+  r.shot(out + "/setup-sound.png");
+  check(r.click(test) && !S->tone(), "Setup: Test stops it");
+  S->setByRank(false);
+  r.shot(out + "/setup-sound-by-hand.png");
+  setup::current()->act(setup::Setup::Close);
+  r.run(1);
+}
+
 // The main device by rank (core/sound_rank.h): the lists, then an output pulled and put back.
 void rankChecks(Rig& r, const std::string& out) {
   {
@@ -224,6 +258,15 @@ void rankChecks(Rig& r, const std::string& out) {
     check(ranksText(L) == "1\ta\tZoom\n0\tb\tSpeakers\n", "Ranks: a list is kept as it was");
     mergeRanks(L, {{"a2", "Zoom", true}, {"c", "New", false}});
     check(L.size() == 3 && L[0].uid == "a2" && L[2].uid == "c" && !L[2].on, "Ranks: another port keeps its place, a new one goes to the end");
+    auto score = [](const char* n, const char* t, int in, int out, bool forOut, bool def = false) { return deviceScore(n, t, in, out, forOut, def); };
+    check(score("Scarlett 2i2 USB", "USB", 2, 2, true) > score("MacBook Pro Speakers", "built-in", 0, 2, true, true), "Pick: one interface beats the computer's own speakers");
+    check(score("AirPods Pro", "Bluetooth", 1, 2, true, true) > score("MacBook Pro Speakers", "built-in", 0, 2, true), "Pick: no interface, what the computer plays through");
+    check(score("MacBook Pro Microphone", "built-in", 1, 0, false) > score("AirPods Pro", "Bluetooth", 1, 2, false, true), "Pick: never a Bluetooth microphone by itself");
+    check(score("Studio Display Speakers", "DisplayPort", 0, 2, true, true) > score("MacBook Pro Speakers", "built-in", 0, 2, true), "Pick: a screen in use beats built-in");
+    check(score("Yeti Stereo Microphone", "USB", 2, 2, true) < score("MacBook Pro Speakers", "built-in", 0, 2, true), "Pick: a USB microphone is not the speakers");
+    std::vector<RankedDevice> M = parseRanks("1\tbi\tMacBook\n");
+    mergeRanks(M, {{"bi", "MacBook", true, 50}, {"if", "Scarlett", true, 100}});
+    check(M.size() == 2 && M[0].uid == "if", "Ranks: a new interface goes above built-in");
     check(bestRank(L, {{"b", "Speakers", true}, {"c", "New", true}}).empty() && bestRank(L, {{"a2", "Zoom", true}}) == "a2", "Ranks: unticked ones are passed over");
   }
   Prefs& P = r.app->frame().prefs;
@@ -250,6 +293,17 @@ void rankChecks(Rig& r, const std::string& out) {
   S->rankOn(true, "al-null-1", false);
   check(r.until(3, [&] { return P.text("audio.output") == two; }), "Ranks: unticking the main one goes to the next");
   S->rankOn(true, "al-null-1", true);
+  {  // picked by hand twice over a higher one: it moves up
+    P.set("state.audio.learnOut", Json(""));  // the pick by hand above counted as the first
+    P.set("audio.output", Json(two));
+    r.run(1);
+    check(S->ranks(true)[0].uid == "al-null-1", "Learn: once changes no rank");
+    P.set("audio.output", Json("al-null-1"));
+    r.run(1);
+    P.set("audio.output", Json(two));
+    check(r.until(3, [&] { return S->ranks(true)[0].uid == two; }), "Learn: picked twice, it is number 1");
+    S->rankMove(true, "al-null-1", -1);
+  }
   S->rankMove(true, two, -1);
   check(S->ranks(true)[0].uid == two && P.text("audio.output") == two, "Ranks: ranked higher, it is the one used");
   S->rankMove(true, "al-null-1", -1);
@@ -355,6 +409,7 @@ int main(int argc, char** argv) {
   const bool known = r.until(3, [&] { return text("audio.nowRate").find("kHz") != std::string::npos; });
   check(known, "Running now: " + text("audio.nowDevice") + "; " + text("audio.nowRate") + "; delay " + text("audio.nowDelay") + "; dropouts " + text("audio.nowDrops"));
   check(r.named(text("audio.nowRate")) != nullptr, "Running now: the page shows it");
+  check(r.named("delay now") && r.named(text("audio.nowDelay")) && r.named(text("audio.nowDelay"))->winRect().height() > 35, "The delay stands large at the top");
   check(settingChoices()["audio.output"].size() == 3 && settingChoices()["audio.outPair"].size() == 2, "The lists hold 2 outputs and the pairs 1 + 2 and 3 + 4");
   r.shot(out + "/audio.png");
   const long long d0 = drawn();
@@ -381,6 +436,12 @@ int main(int argc, char** argv) {
   r.click(r.rowButton("Use what was measured"));
   check(std::fabs(P.number("audio.recOffset") - 10) < 1.1, "Use what was measured sets the recording delay");
   r.shot(out + "/audio-measured.png");
+
+  // from a key to the ear: it waits for keys, says so, and stops when asked. The cable brings the sound back but no key's hit
+  check(r.click(r.rowButton("Measure key to ear")) && r.app->sound()->measuring() && live["audio.keyDelay"].button() == "Stop", "Key to ear: it waits for keys. " + live["audio.keyDelay"].hint());
+  r.run(0.6);
+  r.click(r.rowButton("Measure key to ear"));
+  check(r.until(4, [&] { return !r.app->sound()->measuring(); }) && live["audio.keyDelay"].button() == "Measure", "Key to ear: Stop ends it");
 
   // the rows reach the engine
   P.set("audio.outPair", Json("1"));
@@ -463,6 +524,36 @@ int main(int argc, char** argv) {
   A->disarmAll();
   check(P.text("audio.setup") == "rec", "The Recording setup chosen by hand stays when nothing is armed");
   P.set("audio.setup", Json("listen"));
+
+  // a setup of your own: output, input, rate and buffer under a name
+  SoundPage& own = *r.app->sound();
+  const std::string listenOut = P.text("audio.output"), listenBuf = P.text("audio.buffer");
+  own.saveOwn("Club");
+  P.set("audio.output", Json("al-null-2"));  // changed while it is on: kept in it
+  P.set("audio.buffer", Json("128"));
+  check(own.ownSetups() == std::vector<std::string>{"Club"} && P.text("audio.setup") == "own:Club", "Your own setup: saved and in use");
+  P.set("audio.setup", Json("listen"));
+  check(P.text("audio.setup") == "listen" && P.text("audio.buffer") == listenBuf, "Back to Listening: its buffer too");
+  P.set("audio.setup", Json("own:Club"));
+  check(P.text("audio.output") == "al-null-2" && P.text("audio.buffer") == "128", "Your own setup brings its output and buffer");
+  A->arm(audId, true);
+  A->arm(audId, false);
+  check(P.text("audio.setup") == "own:Club", "Disarmed: back to your own setup");
+  own.renameOwn("Club", "Stage");
+  check(own.setupInUse() == "own:Stage" && own.ownSetups() == std::vector<std::string>{"Stage"}, "Your own setup: renamed");
+  openSettings(r.app->ui(), P, [&](const std::string& id) { r.app->frame().cmds.run(id); }, "audio");
+  r.run(0.3);
+  r.click(r.named("Page: Setups"));
+  r.run(0.5);
+  r.shot(out + "/audio-own-setups.png");
+  View* first = r.named("Page: Sound card");
+  check(r.named("Stage") != nullptr && r.named("New setup…") != nullptr, "Your own setups stand on the page");
+  r.click(first);  // Settings opens where it was left: back to the first page for what follows
+  r.run(0.3);
+  r.app->ui().closeLayer(r.app->ui().topLayer());
+  own.removeOwn("Stage");
+  check(own.ownSetups().empty() && P.text("audio.setup") == "listen" && P.text("audio.buffer") == listenBuf, "Your own setup: removed, Listening is back");
+  P.set("audio.output", Json(listenOut));
   r.run(0.5);
   r.page();
   View* testIn = r.rowButton("Test input");
@@ -489,6 +580,7 @@ int main(int argc, char** argv) {
   // unplugged: it stops and asks; back: it is there again; the other choices
   auto level = [&] { return r.ask("{\"cmd\":\"outlevel\",\"peek\":true}").getNum("now", -1); };
   const std::string pull = "{\"cmd\":\"null\",\"change\":\"unplug\",\"id\":1}", plug = "{\"cmd\":\"null\",\"change\":\"plug\",\"id\":1}";
+  P.set("audio.unplug", Json("ask"));  // (as it comes, the song goes on silently: stage_safe_test)
   A->play(0);
   r.run(0.4);
   r.ask(pull);
@@ -1102,6 +1194,7 @@ int main(int argc, char** argv) {
     check(!E.resting() && live["energy.engineRest"].hint().find("rests now") == std::string::npos, "off again: awake");
   }
 
+  setupChecks(r, out);
   rankChecks(r, out);
   asioChecks(r, out);
 

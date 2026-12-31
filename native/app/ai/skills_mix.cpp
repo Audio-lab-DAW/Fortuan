@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the assistant's sidechain and glue skill, and the routing tools (studio.h).
 // Every way to make one sound give way to another (S1..S18) and to make parts move as one (G1..G16) is a recipe: what it is
 // called, when it is the right one, and how it is built from the app's own devices. A request builds up to four of them as

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: recordings start before you pressed Record (Ilja, 24 Dec 2026). While audio tracks are armed 421Thalamus keeps the
 // last seconds of their inputs (parts/early.inc). A take then begins with them, hidden left of the clip's start (hideEarly);
 // "Keep what was just played or sung" makes a clip of them when nothing was recorded. The app only says which tracks and how long.
@@ -65,8 +68,9 @@ void FileServices::hideEarly(const std::string& clip, double seconds) {
       fm::Value c = C.at(i);
       if (c.get("id").str() == clip) {
         const double at = c.get("start").num(), full = c.get("dur").num();
-        c = fm::objWith(c, fm::key("off"), fm::Value::num(seconds * s->bpm / 60));  // counted in beats of the first tempo (Song::setClipEdges)
-        c = fm::objWith(c, fm::key("len"), fm::Value::num(std::max(1 / 16.0, s->tempo.beatOf(s->tempo.secOf(at) + full - seconds) - at)));
+        const double hid = std::max(seconds, c.get("off").isNum() ? c.get("off").num() * 60 / s->bpm : 0.0);  // before the song's first beat, too
+        c = fm::objWith(c, fm::key("off"), fm::Value::num(hid * s->bpm / 60));  // counted in beats of the first tempo (Song::setClipEdges)
+        c = fm::objWith(c, fm::key("len"), fm::Value::num(std::max(1 / 16.0, s->tempo.beatOf(s->tempo.secOf(at) + full - hid) - at)));
         c = fm::objWith(c, fm::key("early"), fm::Value::num(seconds));
       }
       cl.push_back(c);

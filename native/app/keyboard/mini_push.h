@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the small Push in the keyboard piano window (Ilja, 10 Dec 2026). While a Push, a Launchpad or an APC is
 // on, it shows what lies under the hand: the pads as they are lit and the notes played, and in Session mode the clips of
 // the launcher by name. A click does what the pad does; a clip can be dragged from here into the song.
@@ -7,6 +10,7 @@
 #include <functional>
 #include <string>
 
+#include "ctl/push_light.h"
 #include "core/ui/widgets.h"
 #include "ctl/hub.h"
 
@@ -32,7 +36,7 @@ class MiniPush : public View {
 
  private:
   struct Cell { int x = -1, r = -1; };
-  struct Look { uint32_t rgb = 0; std::string text; bool operator==(const Look& o) const { return rgb == o.rgb && text == o.text; } };
+  struct Look { uint32_t rgb = 0; ctl::PadFrame frame; std::string text; bool operator==(const Look& o) const { return rgb == o.rgb && frame == o.frame && text == o.text; } };
   Cell cellAt(SkPoint p) const;
   SkRect area() const;                          // the dark plate
   int track(int x) const { return fT0 + x < fTracks ? fT0 + x : -1; }

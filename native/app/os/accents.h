@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan OS: a letter held in a text field offers its relatives, e: é è ê ë, as on a Mac (Ilja's pick KB2, 27 Dec 2026). Only
 // where text is typed: everywhere else held keys play notes. The number under one, the arrows with Enter, or a click takes it.
 #pragma once

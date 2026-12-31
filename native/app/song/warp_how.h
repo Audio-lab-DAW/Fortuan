@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how a warped clip is stretched, beyond its markers (docs/native-ui/warp-kinds.md).
 //
 //   c.warp.mode      the clip's kind: "beats" Drums, "cx" Full mix, "ton" Solo, "tex" Texture, "pitch" Tape, "auto", "" Smooth (older clips)

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+#include "core/lang.h"
 #include "frame/settings.h"
 #include "core/ui/win_tab.h"
 #include "frame/settings_backup.h"
@@ -83,6 +87,7 @@ static std::string valueText(const SettingRow& r, const Json& v) {
       }
       return v.str();
     case SettingRow::Slider: case SettingRow::Number:
+      if (r.id == "performance.speed") return v.num() < 0.5 ? "Quiet" : v.num() < 1.5 ? "Steady" : "Fast";
       std::snprintf(b, sizeof b, std::fabs(r.step - std::round(r.step)) < 1e-9 ? "%.0f" : "%.2f", v.num());
       return std::string(b) + r.unit;
     default: return v.str();
@@ -152,7 +157,7 @@ std::vector<std::pair<std::string, std::string>> choices(const SettingRow& r) {
   for (auto& s : optionsOf(r)) {
     size_t bar = s.find('|');
     const std::string value = s.substr(0, bar);
-    o.push_back({value, optionText(value, bar == std::string::npos ? s : s.substr(bar + 1))});
+    o.push_back({value, lang::shown(optionText(value, bar == std::string::npos ? s : s.substr(bar + 1)))});
   }
   return o;
 }
@@ -226,6 +231,7 @@ class RowView : public View {
         fSlider->bipolar = r.lo < 0 && r.lo == -r.hi;  // 0 is the middle: it fills from there
         fSlider->setLook(Slider::Text);
         fSlider->quiet = true;
+        if (r.id == "comfort.nightLevel") fSlider->ramp = {0xffe9edf5, 0xffe8a850, 0xff5a2f18};  // colour: day, evening, night (Ilja's pick NS 2, 30 Dec 2026)
         // where a column is short of room the bar gives way, not the name: the name stays on one line and the bar still
         // begins in the column of the controls
         fSlider->shrink(1);
@@ -352,11 +358,42 @@ class RowView : public View {
     sync();
   }
   // the control shows the stored value (called after any change, also from outside)
+  // Settings > Performance: small rows stand behind More (in the pages only, search finds them always); the Energy
+  // saver's own rows are grey while it is off
+  bool small_() const {
+    static const char* const ids[] = {"performance.frameLimit", "performance.mixerRate", "performance.hud", "performance.hudStyle",
+        "performance.halfRes", "performance.lightest", "performance.backgroundRest", "energy.frames", "energy.meters",
+        "energy.look", "energy.motion", "energy.engineRest", "energy.jobs", "energy.lowBattery", "energy.sign"};
+    return std::any_of(std::begin(ids), std::end(ids), [&](const char* id) { return fRow.id == id; });
+  }
+  bool saverOff() const { return fRow.id.rfind("energy.", 0) == 0 && fRow.id != "energy.mode" && fPrefs.text("energy.mode") == "off"; }
+  // Export: a row that says nothing about the file being made is not there (FLAC and MP3 rows while WAV is picked)
+  bool noUse() const {
+    const std::string& id = fRow.id;
+    if (id.rfind("export.", 0) != 0) return false;
+    const std::string f = fPrefs.text("export.format");
+    if (id == "export.flac") return f != "flac";
+    if (id == "export.mp3") return f != "mp3";
+    if (id == "export.bitDepth") return f == "mp3";
+    if (id == "export.dither") return f == "mp3" || fPrefs.text("export.bitDepth") == "32";
+    if (id == "export.normalize") return fPrefs.text("export.loudness") != "off";
+    if (id == "export.ceiling") return !fPrefs.flag("export.truePeak") && fPrefs.text("export.loudness") == "off";
+    if (id == "export.seed") return !fPrefs.flag("export.seedOn");
+    if (id == "export.stemsByGroup") return !fPrefs.flag("export.stems");
+    return false;
+  }
+  bool onlyUsed = false;  // the pages and the Export window; a search finds every row
   void sync() {
     Json v = fPrefs.get(fRow.id);
+    if (fCompact || onlyUsed) setHidden((fCompact && small_() && !fPrefs.flag("performance.more")) || noUse());
+    if (fRow.id.rfind("energy.", 0) == 0 && fRow.id != "energy.mode") {
+      alpha = saverOff() ? 0.4f : 1;
+      if (fToggle) fToggle->grey = saverOff();
+      invalidate();
+    }
     if (fNote && fHint) { const std::string n = fNote(); if (fHint->text() != n) fHint->setText(n); }
     if (fToggle && fToggle->on() != v.boolean()) fToggle->setOn(v.boolean(), false);
-    if (fToggle && fName) fName->setRole(v.boolean() ? Label::Ink : Label::Lab);  // compact: an off switch's name steps back
+    if (fToggle && fName) fName->setRole(v.boolean() && !saverOff() ? Label::Ink : Label::Lab);  // compact: an off switch's name steps back
     for (auto& s : fSegs) s.second->setOn(s.first == v.str());
     if (fSeg) fSeg->setValue(v.str());
     syncChoice(v);
@@ -688,7 +725,12 @@ class SettingsView : public Box {
       int i = idx++;
       // a little room where another kind of thing begins: how the app looks, the song's two views, sound in and out,
       // files, the machine (the order is the schema's, settings_schema.cpp)
-      if (t.id == "arrange" || t.id == "audio" || t.id == "project" || t.id == "performance") tabs->add<View>()->height(7);
+      if (const char* g = t.id == "general" ? "App" : t.id == "arrange" ? "Editing" : t.id == "audio" ? "Sound" : t.id == "project" ? "Files and system" : nullptr) {
+        View* head = tabs->add<View>();  // the group's name over its pages (Ilja's pick of 31 Dec 2026)
+        YGNodeStyleSetPadding(head->node(), YGEdgeLeft, 8);
+        YGNodeStyleSetPadding(head->node(), YGEdgeTop, t.id == "general" ? 0.f : 7.f);
+        head->add<Label>(g, 1, Label::Mut, 600);
+      }
       fTabs.push_back(tabs->add<TabItem>(t.id, t.title, [this, i] { select(i); }));
     }
     // the Fortuan card under the tabs (Ilja, 23 Dec 2026): the wireframe axolotl turning, the name and the version under it
@@ -764,7 +806,11 @@ class SettingsView : public Box {
     if (w == fW && h == fH) return;
     fW = w; fH = h;
     width(w).height(h);
-    fArt->setHidden(h < 560);
+    // the picture gives way to the list of pages: with the group headings the list is 600 tall, and a picture over it
+    // would hide the last pages (a click on one then hit the picture)
+    const float art = std::min(172.f, h - 686);
+    fArt->setHidden(art < 118);
+    if (art >= 118) fArt->height(art);
   }
   static constexpr float kMinW = 660, kMaxW = 900;  // wide enough for two columns of short sections side by side
   int tab() const { return fTab; }
@@ -982,7 +1028,11 @@ class SettingsList : public View {
   SettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run, bool withIds) : fPrefs(p) {
     gap(0);
     for (auto& id : ids)
-      if (const SettingRow* r = findSetting(id)) fRows.push_back(add<RowView>(*r, fPrefs, run, withIds ? id + " · default " + settingText(id, r->def) : ""));
+      if (const SettingRow* r = findSetting(id)) {
+        fRows.push_back(add<RowView>(*r, fPrefs, run, withIds ? id + " · default " + settingText(id, r->def) : ""));
+        fRows.back()->onlyUsed = !withIds;
+        fRows.back()->sync();
+      }
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
   }
   ~SettingsList() override { fPrefs.unobserve(fObs); }

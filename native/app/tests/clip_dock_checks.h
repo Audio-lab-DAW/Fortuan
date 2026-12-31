@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The devices of the selected audio clip in the devices dock (clipfx/dock.h), by real pointer events. Part of clip_menu_test.cpp.
 #pragma once
 

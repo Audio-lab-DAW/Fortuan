@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The one loudness and true peak meter (task ONE, 22 Dec 2026), after ITU-R BS.1770-5 and EBU Tech 3341 / 3342: the master's
 // meter, the Loudness and Meter devices, the export report and its normalising and limiter, the mix check. The same audio
 // reads the same number in all of them.

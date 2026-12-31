@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: typing a value (Ilja, 25 Dec 2026: pretty much every slider can be typed). One way everywhere:
 //   a click on the number opens it (a drag that starts on it still turns the control), Cmd- or Ctrl-click does so anywhere on the
 //   control. Enter or a click elsewhere takes what was typed, Escape leaves it. A double-click on the control itself still goes

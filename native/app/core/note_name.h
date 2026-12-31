@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What a note is called, in one place: every name the app shows or reads goes through here. Songs, engines and presets
 // keep the note's number, so another octave for middle C below changes the words and never the sound.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a part of Live brings with it (Ilja, 25 Dec 2026; docs/native-ui/live-stage.md). A part has 8 macros and
 // one XY pad of its own; each macro and each side of the pad moves any number of knobs (song/knobs.h ids) between two places.
 // When a part takes over, those knobs stand where its macros put them, or glide there (the part's `glide`). The Fill is the

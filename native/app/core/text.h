@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3/4): text. One font collection per app (Skia paragraph + HarfBuzz + ICU). Stage 4: the
 // page's fonts are compiled into the program (Inter 400/600/700 for the UI, JetBrains Mono for tables and code), so every
 // platform lays text out the same; system fonts stay as fallback for scripts and emoji the bundled fonts lack.

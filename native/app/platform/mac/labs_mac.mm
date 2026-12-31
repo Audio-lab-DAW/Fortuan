@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (Mac): the window of a Lab (labs/labs.h): the web view with the page, served from the synced folder, and
 // in the title bar where it plays. What the page says and is told goes through LabDesk; nothing here knows what is in it.
 #import <AVFoundation/AVFoundation.h>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Looper's picture (30 Dec 2026), a pedal: the loop as a ring of what is on it, its hand, and the button in the
 // middle that does the next thing (engine/core/dev_looper.h). Beside it Stop, Undo and Clear; the line at the left is the level.
 // What the button does comes from the engine's report, so the picture always tells what the loop does now.

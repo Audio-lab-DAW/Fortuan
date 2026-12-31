@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Sound with Ableton Link (Link Audio): the mix and copies of up to four tracks go to whoever listens on this network, and up to four
 // stereo channels of others come in as an input (uid "link"), so that tracks monitor and record them like any sound card's.
 // 16 bit, not compressed; every buffer says at which beat its first sample is heard (engine/thalamus/link.cpp has the network's half).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Sound seal: a fingerprint of what every track and every device of a song plays, small enough to live in the song's file.
 // Two seals of one song, made on two computers or by two versions, say whether the sound is the same to the last bit, and if
 // it is not, which device is the first to differ, how loud the difference is and where in the song it lies.
@@ -21,7 +24,7 @@
 namespace al::seal {
 
 constexpr int kK = 32, kParts = 32;
-constexpr double kSame = -100;   // dB: a difference this far under the sound itself (and nothing over kFloor) is not worth a word
+constexpr double kSame = -90;    // dB: a difference this far under the sound itself is not worth a word. The convolution alone comes to -97 between Intel and ARM
 constexpr double kFloor = -120;  // dBFS
 
 struct Point {

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 10b): the rest of the page's MIDI tools, as pure functions over song values so the
 // headless test checks them on their own:
 //   step sequencer clips (the page's FT-F9 c.steps: rows x steps with level, accent, slide, chance, ratchet; the pattern

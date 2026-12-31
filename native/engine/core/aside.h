@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Work that is too long for one block, done beside the sound: a reverb's new impulse, a drum's new hit while its dial moves.
 //
 // One thread for all devices, started with the first device that needs it and asleep until somebody asks. A device keeps a
@@ -49,6 +52,7 @@ public:
         if (live) { live_ = true; Aside::get().add(this); } else close();
     }
     bool live() const { return live_; }
+    template <class F> void prime(F fill) { if (!busy()) fill(want_); }   // off the audio thread: the places in the wish are there before the first ask
 
     // ---- the audio thread ----
     bool busy() const { return st_.load(std::memory_order_acquire) != Idle; }

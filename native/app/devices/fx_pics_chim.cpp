@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Chimera's picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics3.cpp).
 // Three animals, each the shape of a sound: its lows are the chin, its highs the ears, what is loud bulges. The first sound stands
 // at the left, the second at the right, and the one melted out of both on the field between them. The white dot on the field is

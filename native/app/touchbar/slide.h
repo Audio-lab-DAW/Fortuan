@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the slider that opens under a finger held on volume, screen light or key light (Ilja, 27 Dec 2026: "hold and
 // slide just like in a normal touch bar"). The strip's own thread moves it (Strip::slide), so it stays under the finger while the
 // window is busy with a heavy picture. Pixels of the strip.

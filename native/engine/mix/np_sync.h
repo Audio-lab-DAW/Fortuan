@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // MIDI clock and time code in 421Thalamus (task NGP8, 21 Dec 2026; the page's midi.sync, FT-F39).
 //   SyncGen   on the device's thread, block by block: from the transport (playing, the graph frame the block's first sample
 //             plays, frames per beat, the rate) the messages other devices follow, each at its sample in the block:

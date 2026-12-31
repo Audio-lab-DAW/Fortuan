@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the page Live setup of the Push window (Ilja, 25 Dec 2026: "in that window, you should also be able to pre-build
 // your songs, pick macro dials that you want. So be able to build your own live setup in that window"; docs/native-ui/push.md).
 // Three things under each other, in the order one prepares a show: the songs of the set, the parts of the song on screen, and the

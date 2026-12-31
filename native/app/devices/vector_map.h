@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a Vector Map modulator shows (song/vector_map.h): the field with its particles and the two range bars,
 // and one row per output (which particle, which of its values, how far it moves the knob, where it stands now).
 // The field follows the song while it plays. While the song stands it runs only under the pointer or right after a change,

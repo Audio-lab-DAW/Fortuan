@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what stands on an audio clip that is open in its editor (stage 2 of the audio editing brief, Ilja's picks LY3 and
 // IN3, 27 Dec 2026). From the top: the wave with its fades, gain handle and warp markers (the arrangement draws and moves those), a
 // lane with the gain line, a lane with the notes that are sung or played, and at the foot the clip's values. All of it is there at

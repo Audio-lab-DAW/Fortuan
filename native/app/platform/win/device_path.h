@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what Windows' name of a device tells: "HID#VID_046D&PID_C08B..." by cable or receiver, "..._VID&02046D_PID&B034..."
 // by Bluetooth (platform/win/input_devices_win.cpp, deck_io_win.cpp).
 #pragma once

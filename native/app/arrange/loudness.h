@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the master's loudness (the web app's #lufsB button and #lufsPop window).
 //   - LoudModel: what 421Thalamus measured (short-term, momentary, gated integrated loudness, range, true peak maximum),
 //     60 s of history at ten points a second, and the chosen target. One per arrangement screen, fed by its meter step.
@@ -46,6 +49,7 @@ class LoudModel {
   void reset();   // integrated loudness, range, peak maximum and history start again
   std::vector<MenuItem> targetMenu();
 
+  bool history = false;         // the button shows the last seconds: it is drawn as they come
   View* button = nullptr;       // set and cleared by the views themselves
   LoudWindow* window = nullptr;
   std::shared_ptr<bool> alive = std::make_shared<bool>(true);  // the arrangement can go before the bar with the button
@@ -72,8 +76,13 @@ class LoudButton : public WebButton {
   ~LoudButton() override;
   void paint(SkCanvas* c, const Ctx& x) override;
   std::string describe() const override { return "Master loudness"; }
+  enum class Shows { Number, Target, History };  // versions of it (bar_versions.cpp)
+  void setShows(Shows s);
+  Shows shows() const { return fShows; }
 
  private:
+  void paintMore(SkCanvas* c, const Ctx& x, const SkRect& b, bool sounds, SkColor lamp) const;
+  Shows fShows = Shows::Number;
   LoudModel& fM;
   std::weak_ptr<bool> fAlive;
 };

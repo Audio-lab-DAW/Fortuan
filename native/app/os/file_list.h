@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: one side of the Files window, and the list in the windows that open and save (ask.h).
 // The places as a row of buttons, the folder's way, what lies in it, and the room that is left. A folder is read on a thread
 // of its own, so a slow drive never holds the picture.

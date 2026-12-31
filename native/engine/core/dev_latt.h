@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Lattice ('latt') as an effect in a track's chain, task LTC (19 Dec 2026): the track's sound (mono: the mean of L and R)
 // rings the mass-spring grid of latt_core.h at Key note (Mode Effect, Exciter Audio), Mix against the dry sound. The web
 // engine's worklet 'al-latt-fx' plays the same samples (index.html, block 'task LTC'). Display report: the core's 64 numbers.

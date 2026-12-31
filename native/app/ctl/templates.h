@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: controller templates, as in the old app: a ready set of links for a known keyboard or pad controller (knobs on the
 // selected device, faders on 8 track levels, pads on the drum kit, transport buttons), your own templates, and "set up by
 // moving": each knob, fader, pad and button in turn is moved once, so any controller can use them.

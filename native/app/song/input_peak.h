@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #pragma once
 // How loud the input is. The engine's number ("inPeak" in the answer to {"cmd":"status"}) starts again at 0 whenever it is read,
 // and several places read it: the Record button and the recording tracks' headers, the microphone of Cortex, the test in

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the box around selected notes (stage 2 of the new note editor, Ilja's pick S1 of 23 Dec 2026). The box
 // and its handles are drawn and dragged by the canvas (PrCanvas, select_box.cpp). This is the small bar over it: Quantize
 // with its arrow, Strength, then Mirror, Reverse, Legato, Twice as long, Half as long and More (Pick notes). In a clip the

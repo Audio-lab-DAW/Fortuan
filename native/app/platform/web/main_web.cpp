@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3): the browser platform layer. The same app core, compiled to WebAssembly with
 // Emscripten, draws with Skia (Ganesh on WebGL 2) into ONE canvas. Frame clock = requestAnimationFrame, stopped while the
 // core has nothing to draw. Input: mouse, wheel / trackpad (Ctrl + wheel = pinch, which is how browsers report a

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: one drag for several clips, and the crossfade at a border (24 Dec 2026, numbers 2 and 8 of the advanced gestures).
 // Where two audio clips touch, a dot sits on the border just under the name strip: pulled to a side, both clips play on past the
 // border and blend. A crossfade is dragged by its ends (longer, shorter), its middle (the blend moves) and its dot (the curve).
