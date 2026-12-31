@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
+#include "rest/rest.h"
 #include "scene.h"
 #include "core/ui/face_button.h"
 #include "core/ui/materials.h"
@@ -2641,11 +2642,18 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
   }
   if (trackChoice(ch->k) && fHost && fHost->noteTracks && window()) {  // the song's tracks that play notes
     auto now = fS.s.find(ch->k);
-    openMenu(*window(), fHost->noteTracks(now == fS.s.end() ? std::string() : now->second, fD.type == "kstone" || fD.type == "tide" || fD.type == "ntide" || fm::scene::songNotesFx(fD.type), [this, ch](std::string id) {
+    auto items = fHost->noteTracks(now == fS.s.end() ? std::string() : now->second, fD.type == "kstone" || fD.type == "tide" || fD.type == "ntide" || fm::scene::songNotesFx(fD.type), [this, ch](std::string id) {
       fS.s[ch->k] = std::move(id);
       sync();
       emit("c:" + ch->k);
-    }), at);
+    });
+    if (ch->k == "playT") {  // back to its own sound
+      ui::MenuItem m{"Own Sound", [this, ch] { fS.s[ch->k].clear(); sync(); emit("c:" + ch->k); }};
+      m.check = true;
+      m.checked = fS.s[ch->k].empty();
+      items.insert(items.begin(), std::move(m));
+    }
+    openMenu(*window(), std::move(items), at);
     return;
   }
   std::vector<ui::MenuItem> items;
