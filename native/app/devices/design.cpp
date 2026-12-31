@@ -43,7 +43,8 @@ const Line kLines[] = {
     {"deess", false,
      "Sibilance: c:mode / freq! + q | Reduce: thr* ratio range | Times: att ^ rel | ~Output: c:listen / out"},
     {"dbus", false,
-     "Drive: c:shape / drive! + crunch | Shape: c:comp / trans damp | Boom: boom* freq decay | ~Output: mix* / out"},
+     "Chain: c:job | {job=drums}Drive: c:shape / drive! + crunch | {job=drums}Shape: c:comp / trans damp | {job=drums}Boom: boom* freq decay"
+     " | {job=vocal}Vocal: clean* ess* even* / body* air* room* | {job=master}Master: low* tilt* glue* / warm* wide* loud* | ~Output: mix* / out"},
     {"duck", false,
      "Duck: amt! + cv | Trigger: c:fo / th gain ff | Times: at ^ rl | Detail: hd= la= | Listen: c:ls / c:bd / bq="},
     {"side", false,
@@ -163,8 +164,13 @@ const Line kLines[] = {
      " || Play > Copies: c:stk / uni* det* / width | Glide: c:play c:gst / glide* | Pitch: c:pst / tune vsens | Notes: c:src / c:root c:scale c:srcT | Room: space!"},
     // any two instruments melted into each other (tools/native-lab/creative_etrum.py)
     {"etrum", true,
-     "Melt > Melt: c:way / melt! | By playing: hard* long* / after | A: c:apin / c:apre / c:aopen | B: c:bpin / c:bpre / c:bopen | ~Output: gain* / c:swap"
-     " || A and B > A: a1! a2! / aoct= / alev= / apan= | B: b1! b2! / boct= / blev= / bpan="},
+     "Melt > Melt: c:way / melt! | {!way=layer}By playing: hard* long* / after | A: c:apin / c:apre / c:aopen | B: c:bpin / c:bpre / c:bopen | {way=layer}C: c:cpin / c:cpre / c:copen | {way=layer}D: c:dpin / c:dpre / c:dopen | ~Output: gain* / c:swap"
+     " || A and B > A: a1! a2! / aoct= / alev= / apan= | {way=layer}A keys: alo ahi | B: b1! b2! / boct= / blev= / bpan= | {way=layer}B keys: blo bhi"
+     " || C and D > {way=layer}C: c1! c2! / coct= / clev= / cpan= | {way=layer}C keys: clo chi | {way=layer}D: d1! d2! / doct= / dlev= / dpan= | {way=layer}D keys: dlo dhi"},
+    {"keybd", true,                                     // tools/native-lab/creative_keys.py
+     "Keys > Keyboard: c:kind | & {kind=organ}Percussion: c:pt / perc* click* | {kind=organ}Drawbars: d1= / d2= / d3= / d4= / d5= | {kind=organ}Higher: d6= / d7= / d8= / d9= | {kind=organ}Scanner: c:vc / vdep*"
+     " | {kind=epiano}Struck: c:ep / ring! bell* bark* | {kind=clav}String: c:pick / ring! mute* bite* | {kind=tape}Tape: c:reel / age! att | {kind=tape}End: c:ends | ~Output: gain*"
+     " || Sound > Amplifier: drive! + tone* | Speaker: c:spin / turn* | Sway: sway* / srate | Hand: vsens rel / width | Tune: tune= fine="},
     {"carou", true,                                     // tools/native-lab/creative_carousel.py
      "Wheel > Turning: c:step / turn! + pins* gap | Feel: acc* loose / miss | Bow: rub* / press | Ring: c:tun / c:ord / strs* reach | Chord: c:src / c:root c:scale c:srcT | ~Output: gain*"
      " || Sound > Made of: c:mat / c:mat2 / c:pin | Touch: hard! + place* bright* | Ringing: ring! + stiff / bend wear | Letting go: rel* damp | Case: case* size / tick drone | Hand: vsens="
@@ -283,9 +289,11 @@ const Line kLines[] = {
      "Cutoff: freq! + res* / drive | Model: c:model / c:mode / vowel= | {model=dial}Dial: ty! | {model=crunch,switched}Dirt: dirt! | {model=ring}Plate: mat! | {model=ring}Key: c:src / c:root / c:scale / c:srcT | Quality: c:os | ~Output: mix* / out"},
     // ---- dirt
     {"drive", false,
-     "Drive: c:mode / drive! + bias | ~Output: tone out / mix*"},
+     "Drive: c:amp / drive! | & {amp=off}Curve: c:mode / bias tone | & {amp=clean,blues,rock,lead,bass}Tone: low* mid* high* | & {amp=clean,blues,rock,lead,bass}Cabinet: c:cab / mic | ~Output: out / mix*"},
     {"sat", false,
-     "Low: c:m1 / d1* l1 | Mid: c:m2 / d2* l2 | High: c:m3 / d3* l3 | Colour: bias tone | Splits: x1= x2= | ~Output: mix* / out"},
+     "{route=bands}Low: c:m1 / d1* l1 | {route=row}First: c:m1 / d1* l1 | {route=side}One: c:m1 / d1* l1 | {route=ms}Middle: c:m1 / d1* l1 | {route=bands}Mid: c:m2 / d2* l2 | {route=row}Second: c:m2 / d2* l2 | "
+     "{route=side}Two: c:m2 / d2* l2 | {route=bands}High: c:m3 / d3* l3 | {route=row}Third: c:m3 / d3* l3 | {route=side}Three: c:m3 / d3* l3 | {route=ms}Sides: c:m3 / d3* l3 | "
+     "Order: c:route | Feedback: fb* / fbn | Colour: bias tone | {route=bands}Splits: x1= x2= | ~Output: mix* / out"},
     {"crush", false,
      "Crush: c:shape / bits! + rate* | Dirt: drive jit dith | Filters: aa= post= | ~Output: mix* / out"},
     {"clip", false,
@@ -294,7 +302,7 @@ const Line kLines[] = {
     {"phaser", false,
      "Sweep: rate! + depth* | Colour: fb | ~Output: mix*"},
     {"chorus", false,
-     "Motion: c:sync / rate! + depth* delay | Mode: c:mode / c:shape | Colour: fb width | Wet tone: lowcut [] highcut | ~Output: mix*"},
+     "Mode: c:mode | {mode=chorus,ensemble,flanger,dimension}Motion: c:sync / rate! + depth* delay | {mode=chorus,ensemble,flanger,dimension}Colour: c:shape / fb | {mode=chorus,ensemble,flanger,dimension}Wet tone: lowcut [] highcut | {mode=rotary}Speaker: spin! + warm* | ~Output: width mix*"},
     {"fshift", false,
      "Mode: c:mode / c:dir | Shift: shift! + fb | LFO: lfoRate lfoDepth | ~Output: mix* / out"},
     {"pshift", false,
@@ -314,6 +322,10 @@ const Line kLines[] = {
      "Level: gain! + pan* width* | Tone: tone* | Sides: c:bmf / c:mono / c:phl / c:phr"},
     {"ftrot", false,
      "Phase: deg! + hz="},
+    {"outbi", true,
+     "Notes: c:port / ch* | Sound: c:in / delay! | ~Output: ret*"},
+    {"outbd", false,
+     "Way: c:out c:in / delay! | Levels: send* / ret* | ~Output: mix*"},
     {"sdly", false,
      "Delay: c:u / ms!"},
     // ---- clouds and resonators
@@ -435,6 +447,9 @@ const Line kLines[] = {
     {"pcard", false,
      "Card tools: c:@tools | Card: c:step c:roll / tears! slack! | ~Output: mix*"
      " || More > Holes: c:row c:mode / skip seed | Reverse: c:curve / hit"},
+    {"loopr", false,
+     "Loop > Loop: c:sync c:speed / c:rev | On top: keep* | Level: lev! dry"
+     " || Foot Switch > For a pad, a pedal or a lane: go halt / undo wipe | Microphone: early="},
     {"bsig", false,
      "Crusher > Crusher: c:kind c:dith / crush! clock! | Sound: c:edge / ride low | Time: c:comes / hop flips | ~Output: mix*"
      " || Faults > Faults: squeeze! lost! jump! recep! | Chance: c:when c:turn / seed hold"},
@@ -501,7 +516,17 @@ bool hasTools(const DeviceDef& d) {
 // the line as tabs; bad: what it names that the device does not have, or names twice
 std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<std::string>* bad) {
   std::vector<Tab> tabs;
-  std::map<std::string, std::string> seen;  // a control, and when its group shows ("" = always)
+  std::map<std::string, std::vector<std::string>> seen;  // a control, and when its groups show ("" = always)
+  // two groups that are never on screen together: k=v and !k=v, or k=a,b and k=c
+  auto apart = [](const std::string& a, const std::string& b) {
+    if (a.empty() || b.empty()) return false;
+    if ("!" + a == b || "!" + b == a) return true;
+    const size_t e = a.find('=');
+    if (e == std::string::npos || a[0] == '!' || b.compare(0, e + 1, a, 0, e + 1)) return false;
+    const std::string all = "," + b.substr(e + 1) + ",";
+    for (size_t i = e + 1, j; i <= a.size(); i = j + 1) { j = std::min(a.find(',', i), a.size()); if (all.find("," + a.substr(i, j - i) + ",") != std::string::npos) return false; }
+    return true;
+  };
   for (auto& tabText : split(text, "||")) {
     Tab tab;
     std::string body = tabText;
@@ -548,13 +573,12 @@ std::vector<Tab> parse(const DeviceDef& d, const std::string& text, std::vector<
             const bool there = ear ? !d.inst && !d.midi : w == kToolsCell ? hasTools(d) : echoCell(w) ? d.type == (catchCell(w) ? "catch" : "ech") : cell.choice ? d.choice(w) != nullptr : d.param(w) != nullptr;
             const std::string id = (cell.choice ? "c:" : "") + w;
             if (!there) { if (bad) bad->push_back(d.type + ": no control '" + id + "'"); continue; }
-            if (auto [was, first] = seen.emplace(id, sec.when); !first) {
-              const bool never = !sec.when.empty() && !was->second.empty() && ("!" + sec.when == was->second || "!" + was->second == sec.when);
-              if (!never) { if (bad) bad->push_back(d.type + ": '" + id + "' stands twice"); continue; }  // twice on screen
-            }
+            auto& before = seen[id];
+            if (!std::all_of(before.begin(), before.end(), [&](const std::string& w) { return apart(w, sec.when); })) { if (bad) bad->push_back(d.type + ": '" + id + "' stands twice"); continue; }  // twice on screen
+            before.push_back(sec.when);
             if (w != kToolsCell && !ear && !echoCell(w)) (cell.choice ? sec.choices : sec.params).push_back(w);
-            if (catchCell(w)) seen.emplace(w == "@snda" ? "c:snd" : w == "@sndb" ? "c:snd2" : "c:harm", sec.when);
-            if (w == "@pads") seen.emplace("c:mach", sec.when);  // the six characters and the list of the others are that choice
+            if (catchCell(w)) seen[w == "@snda" ? "c:snd" : w == "@sndb" ? "c:snd2" : "c:harm"].push_back(sec.when);
+            if (w == "@pads") seen["c:mach"].push_back(sec.when);  // the six characters and the list of the others are that choice
             row.push_back(cell);
           }
           if (!row.empty()) col.push_back(row);
