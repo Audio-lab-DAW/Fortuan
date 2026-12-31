@@ -249,6 +249,8 @@ round trip a block, so no delay is added. ARA plug-ins stay inside: they share m
   delay, and inside, a crash would close Fortuan in the middle of playing.
 - **The Mac's sound card group** (`apartGroup`): the sound card's workgroup goes to each process as a Mach port, its sound threads join it.
   `AL_NO_WORKGROUP=1` leaves it out.
+  Mac mini, 31 Dec 2026, three runs each way in turn: the middle does not change (7.6 us per plug-in, 32 in four processes), the worst
+  block gets shorter: 39 to 54 us with it, 45 to 104 without; for a single plug-in 98 to 216 with it, 200 to 407 without.
 - **Windows.** Linux: the plug-in's X11 window is put into the app's. Mac, Windows: a panel of the process's own lies over the
   frame's hole (`win...()` in apart.h goes to whichever process holds the plug-in). While such a process is in front the app
   counts as shown (`pluginProcesses`, `frontMoved` in main_mac.mm and main_win.cpp). Command shortcuts go to the app's menu.
@@ -261,7 +263,9 @@ round trip a block, so no delay is added. ARA plug-ins stay inside: they share m
   and gets its view again when the plug-in is back. "Load Again" while it is off.
 - **Remembered:** `<settings>/plug-stops.json`, path|uid and when, 30 days. The plug-ins window says how often each stopped.
 - **Broken sound:** a block that is not a number or louder than 80 dB over full scale is dropped (`plugSane`), inside or apart.
-- **Cost**, Mac mini (30 Dec 2026), microseconds per plug-in and block of 128: 1 plug-in 21 (inside 3), 8 of one maker 4.5 (1.1), 32 of
+- **Cost of sharing**, Mac mini (31 Dec 2026), 32 light plug-ins, block of 128: in one room 1.2 us each, 1.4 % of the block's time and
+  8 % of a core; in four rooms 7 us, 8.4 % and 28 %; inside the app 0.4 us, 0.5 % and 0.7 %.
+- **Cost by maker**, Mac mini (30 Dec 2026), microseconds per plug-in and block of 128: 1 plug-in 21 (inside 3), 8 of one maker 4.5 (1.1), 32 of
   four makers 10 (0.7), which is 12 % of the time a block has. A process takes about
   12 MB (Linux). Its threads look out up to 40 us for the next block
   before they sleep, only where that has paid off. Windows (hosted machine): 0.8, 0.8 and 5. The 2017 MacBook Pro
