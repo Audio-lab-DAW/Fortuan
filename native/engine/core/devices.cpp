@@ -60,6 +60,7 @@
 #include "dev_move.h"    // Move, the third way of Shaper
 #include "dev_widen.h"   // Widen
 #include "dev_chop.h"    // Chop
+#include "dev_matr.h"    // Material
 #include "dev_tala.h"    // G3 spectrum: Talavera
 #include "dev_chim.h"    // G3 spectrum: Chimera
 #include "dev_dune.h"    // G3 spectrum: Dune
@@ -202,6 +203,7 @@ void registerCoreDevices() {
     deviceRegistry()["move"] = mk<move::Move>();
     deviceRegistry()["widen"] = mk<widen::Widen>();
     deviceRegistry()["chop"] = mk<chop::Chop>();
+    deviceRegistry()["matr"] = mk<matr::Matr>();         // Material: size and material of a sound (dev_matr.h)
     deviceRegistry()["tala"] = mk<tala::Talavera>();       // Talavera, a sound laid again out of pieces of others (dev_tala.h)
     deviceRegistry()["chim"] = mk<chim::Chimera>();       // Chimera, two sounds melted into one (dev_chim.h)
     deviceRegistry()["dune"] = mk<dune::Dune>();          // Dune, the sound as sand (dev_dune.h)

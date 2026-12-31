@@ -833,6 +833,7 @@ const std::map<std::string, Entry>& table() {
       {"look.systemMotion", {"Computer's Reduce motion", [](const P& p) { p.box(-16, -11, 22, 15, p.face, 2.5f); p.line(-9, 8, -1, 8, p.lo, 1.6f); for (int i = 0; i < 3; ++i) p.line(10, -6 + i * 5, 18 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
       {"view.commandsTab", {"Macros, my toolbar", [](const P& p) { p.box(-18, -10, 36, 20, p.dsp, 3); p.poly({{-13, -4}, {-8, 0}, {-13, 4}}, p.ok, 1.6f); p.line(-4, 4, 6, 4, p.hi, 1.6f); }}},
       {"view.scaleLab", {"Scaling Lab…", [](const P& p) { p.box(-17, -6, 34, 12, p.face, 1.5f); for (int i = 0; i < 9; ++i) p.line(-14 + i * 3.5f, -6, -14 + i * 3.5f, i % 4 == 0 ? 2 : -2, i % 4 == 0 ? p.hi : p.lo, 1.3f); }}},
+      {"song.rebuild", {"Rebuild Song…", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-17, -8 + i * 8, -7, -8 + i * 8, p.lo, 2.f); p.line(1 + i * 3, -8 + i * 8, 11 + i * 3, -8 + i * 8, i == 0 ? p.acc : i == 1 ? p.hi : p.ok, 3.f); } }}},
       {"view.workshop", {"All settings…", [](const P& p) { for (int i = 0; i < 4; ++i) { p.dot(-15, -8 + i * 5.4f, 1.4f, p.acc); p.line(-10, -8 + i * 5.4f, 4 + (i * 5) % 9, -8 + i * 5.4f, p.lo, 1.5f); } }}},
       {"view.whatIsChanged", {"What is changed", [](const P& p) { for (int i = 0; i < 3; ++i) { p.line(-16, -7 + i * 7, 6, -7 + i * 7, p.lo, 1.5f); p.dot(13, -7 + i * 7, 2.2f, i == 1 ? p.dim(p.lo, 0.6f) : p.unit); } }}},
       {"help.safeMode", {"Safe mode", [](const P& p) { p.poly({{0, -11}, {11, -7}, {10, 3}, {0, 11}, {-10, 3}, {-11, -7}}, p.face, 1, true); p.check(0, 0, 4.5f, p.ok); }}},
