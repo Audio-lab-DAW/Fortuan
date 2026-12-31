@@ -376,6 +376,8 @@ std::vector<SettingTab> build() {
     A("project.openBackup", "Open a backup…", "An earlier save of this song, opened as a new tab"),
     A("project.songInfo", "Song info…", "Title, artist, key, tags, notes and cover, saved in the song"),
     A("project.checkFile", "Check file…", "Reads every part of the song file and checks it", "Check"),
+    A("project.checkSound", "Check sound", "Compares the song with how it sounded when saved", "Check", "seal fingerprint same null test"),
+    T("project.seal", "Sound seal", true, "Each save keeps a fingerprint of every device. On another computer or version Fortuan says if the song sounds the same, or what differs", "fingerprint same computer version check null"),
     A("project.collectSamples", "Collect all samples", "Everything inside the song file, so it can be sent", "Collect"),
     A("project.missingSamples", "Find missing samples…", "Samples that were moved or are on another computer", "Find"),
     H("Autosave and backups"),
