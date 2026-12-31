@@ -16,7 +16,7 @@ jobs:
     # SAFETY: the Mac mini only for this repository and its owner, never a pull request
     if: github.repository_owner_id == '360039460' && github.repository_id == '1468147080'
     runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 3
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with: { sparse-checkout: tools/native-lab }
