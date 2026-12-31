@@ -161,9 +161,9 @@ void ArrangeScreen::select(const std::vector<std::string>& ids, bool add) {
     std::set<int> chains;
     for (const song::Track& t : fSong->tracks) for (const song::Clip& c : t.clips) if (c.chain >= 0 && sel.count(c.id)) chains.insert(c.chain);
     if (!chains.empty()) for (const song::Track& t : fSong->tracks) for (const song::Clip& c : t.clips) if (c.chain >= 0 && chains.count(c.chain)) sel.insert(c.id);
-    std::set<std::string> ties;  // and a tied clip the ones it is tied to
-    for (const song::Track& t : fSong->tracks) for (const song::Clip& c : t.clips) if (c.tied && sel.count(c.id)) ties.insert(c.tie);
-    if (!ties.empty()) for (const song::Track& t : fSong->tracks) for (const song::Clip& c : t.clips) if (c.tied && ties.count(c.tie)) sel.insert(c.id);
+    std::set<int> bonds;  // and a tied clip, or one of an edit group, its whole set
+    for (const song::Track& t : fSong->tracks) for (const song::Clip& c : t.clips) if (c.bond >= 0 && sel.count(c.id)) bonds.insert(c.bond);
+    if (!bonds.empty()) for (const song::Track& t : fSong->tracks) for (const song::Clip& c : t.clips) if (bonds.count(c.bond)) sel.insert(c.id);
   }
   fTimeline->invalidate();
   if (fClipBar) fClipBar->sync();
@@ -1825,23 +1825,24 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     if (stretchKey(e.mods) && edgeZone(h.zone)) {  // Shift on an edge: longer or shorter with everything in it, as in Live
       const bool left = h.zone == ArrHit::ResizeL || h.zone == ArrHit::RepeatL;
       fEdge0 = left ? c.start : c.start + c.len;
-      fG = S->openStretch(fStretchSel ? fS->selected() : std::vector<std::string>{c.id}, fStretch) ? left ? G::StretchL : G::StretchR : G::None;
+      fG = S->openStretch(inHand(c.id), fStretch) ? left ? G::StretchL : G::StretchR : G::None;
       return true;
     }
-    if (h.zone != ArrHit::Repeat && h.zone != ArrHit::RepeatL && h.zone != ArrHit::Seam && h.zone != ArrHit::Body) groupOpen(c.id);
+    if (h.zone != ArrHit::Repeat && h.zone != ArrHit::RepeatL && h.zone != ArrHit::Seam && h.zone != ArrHit::Body) groupOpen(c.id, h.zone);
     fGain0 = c.gain;
+    fRepMates.clear();
     switch (h.zone) {
       case ArrHit::Blend: case ArrHit::BlendL: case ArrHit::BlendR: case ArrHit::BlendMid: case ArrHit::BlendCurve:
         fG = h.zone == ArrHit::BlendMid && (e.mods & (kShift | kPrimary)) ? G::Move : blendDown(h) ? G::Blend : G::None;  // with a key it is the clip's body
         break;
       case ArrHit::Repeat:
-      case ArrHit::RepeatL: fG = S->openRepeats(c.id, fRep) ? h.zone == ArrHit::Repeat ? G::Repeat : G::RepeatL : G::None; break;
+      case ArrHit::RepeatL: fG = S->openRepeats(c.id, fRep) ? h.zone == ArrHit::Repeat ? G::Repeat : G::RepeatL : G::None; mateRepeats(h.zone == ArrHit::RepeatL ? 0 : 1); break;
       case ArrHit::ResizeR:
       case ArrHit::ResizeL:
         fG = h.zone == ArrHit::ResizeR ? G::ResizeR : G::ResizeL;
         if (c.chain >= 0 && S->openRepeats(c.id, fRep)) { fG = fG == G::ResizeR ? G::ChainR : G::ChainL; }  // its end moves, as at the corner
         break;
-      case ArrHit::Seam: fG = S->openRepeats(c.id, fRep) ? G::Seam : G::None; fRep0 = fRep; break;
+      case ArrHit::Seam: fG = S->openRepeats(c.id, fRep) ? G::Seam : G::None; fRep0 = fRep; mateRepeats(0); break;
       case ArrHit::FadeIn:
       case ArrHit::FadeOut: {
         const bool in = h.zone == ArrHit::FadeIn;
@@ -2197,7 +2198,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     }
     if ((g == G::StretchR || g == G::StretchL) && fMoved) {
       S->endGesture();
-      if (!fStretchSel) fS->select(S->chainOf(fClipId), false);
+      if (!fStretchSel) fS->select(S->tiedTo(fClipId), false);
       const song::Song::Stretch s = std::move(fStretch);
       fStretch = {};
       std::vector<std::string> fresh;
@@ -2534,6 +2535,7 @@ HdrState ArrangeScreen::hdrState(int ti, int part) const {
   s.mute = t.mute;
   s.group = flatLook() ? t.group : bus;  // a group has its count and fold arrow where a track has its number
   s.frozen = t.frozen;
+  s.tog = t.editAll;
   if (!fHeaders->signInPicture(ti)) s.sign = trackSign(t.id);
   s.lanes = (int)t.lanes.size();
   auto raw = [&] { return fSong->value().get("tracks").at((size_t)ti); };

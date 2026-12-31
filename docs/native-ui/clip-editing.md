@@ -323,6 +323,19 @@ Test: `fortuan_native_clip_menu_test --only moves`.
 
 **A crossfade at the border** (`arrange/clip_blend.cpp`, `song/blend.cpp`): where two audio clips touch, a dot sits on the border just under the name strip. Pulled to a side, both clips play on past the border as far as their recordings go and blend over what they share. The two ends of a crossfade make it longer or shorter on both sides, its middle moves it (on the grid, Alt: off it), its dot bends both fades, a double-click on an end removes it. Overlapping clips count as a crossfade only when both fades are as long as the overlap (`Song::blends`). A repeat that gets a crossfade becomes a clip of its own. The same without the mouse: Crossfade in the clip's menu, `clip.fade`.
 
+## Edit groups: the tracks of a group edited together (31 Dec 2026)
+For one take on several microphones, such as a drum kit. Right-click a group > "Edit tracks together" (Track > Edit Tracks Together, `track.editTogether`), off in a new group. Two rings stand before the group's name while it is on. Test: `fortuan_native_clip_menu_test --only groups`.
+
+- Saved as `track.editAll` on the group (`song/edit_group.cpp`). Its tracks, also those of groups inside it, carry `Track::editIn`; the outermost group counts.
+- `Clip::bond` is the set a clip belongs to, worked out in `holdFlags` after every edit: clips of different tracks that share more than half of the shorter one, and tied clips. Nothing is written into the clips. A repeated clip counts as one.
+- The whole set: pick, move, copy, delete, slip, rotate, stretch, a lock. `ArrangeScreen::select` and `Song::tiedTo` go by the set, so a new command that works on the selection has it for free.
+- A cut (`Song::splitClips`) goes through every clip of the group that lies under it. A time range on one of the tracks grows to all of them (`wholeGroup`).
+- Edges, fades, corners of repeats and crossfades: the clips with the same edge (`editMates(id, edge)`). A clip that was left longer on purpose keeps its end.
+- The gain line of a clip stays its own: microphones are balanced one by one.
+- Warp: the first change of a warp joins the recordings of the set into one warp group (`warpMates`), each at its own place in its recording, so a microphone that began to record earlier follows as well. More than five are allowed here. A command that warps several of them itself is left as it is.
+- Takes: "Use take 2" on one track uses take 2 on the others where they were recorded together (`useTakeSet`).
+- Recordings that were warped or cut differently before the group was switched on are not brought back together.
+
 ## Chop, copies and hearing one clip (24 Dec 2026)
 Cmd / Ctrl+E held with Up / Down, the Pencil's drags and the Listen tool: arrangement.md, "Quick moves of tools and mouse".
 

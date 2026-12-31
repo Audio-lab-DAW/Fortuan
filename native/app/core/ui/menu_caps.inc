@@ -203,6 +203,7 @@
     {"Edit inside clip", "Edit Inside Clip"},
     {"Edit it too", "Edit It Too"},
     {"Edit note…", "Edit Note…"},
+    {"Edit tracks together", "Edit Tracks Together"},
     {"Enable band", "Enable Band"},
     {"Energy saver", "Energy Saver"},
     {"Even out", "Even Out"},

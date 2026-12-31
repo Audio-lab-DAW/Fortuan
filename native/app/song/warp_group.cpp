@@ -368,6 +368,70 @@ void Song::followWarp(fm::Tx& t, const std::string& lead) const {
   }
 }
 
+// Tracks edited together: the recordings that play with a clip whose warp changes are warped with it from now on, each at its own
+// place. `tracks` still is the song before the edit. When the edit changed one of them as well, it is about all of them already.
+void Song::warpMates(fm::Tx& t) const {
+  if (std::none_of(tracks.begin(), tracks.end(), [](const Track& k) { return !k.editIn.empty(); })) return;
+  const Value before = value().get("tracks"), T = t.root().get("tracks");
+  struct Now { size_t t, c; Value v; bool changed; };
+  std::map<std::string, Now> now;
+  std::vector<std::string> leads;
+  for (size_t i = 0; i < T.size(); ++i) {
+    const Value C = T.at(i).get("clips");
+    if (C.sameNode(before.at(i).get("clips"))) continue;
+    for (size_t j = 0; j < C.size(); ++j) {
+      const std::string id = text(C.at(j).get("id"));
+      int a, b;
+      if (!C.at(j).get("warp").isObj() || !findClip(id, a, b) || tracks[(size_t)a].editIn.empty()) continue;
+      if (!fm::equal(before.at((size_t)a).get("clips").at((size_t)b).get("warp"), C.at(j).get("warp"))) leads.push_back(id);
+    }
+  }
+  if (leads.empty()) return;
+  for (size_t i = 0; i < T.size(); ++i)
+    for (size_t j = 0; j < T.at(i).get("clips").size(); ++j) { const Value c = T.at(i).get("clips").at(j); now[text(c.get("id"))] = {i, j, c, false}; }
+  for (const std::string& id : leads) now[id].changed = true;
+  std::set<std::string> did;
+  for (const std::string& id : leads) {
+    if (did.count(id)) continue;
+    int ti, ci;
+    findClip(id, ti, ci);
+    const Clip& L = tracks[(size_t)ti].clips[(size_t)ci];
+    std::vector<const Clip*> with;
+    bool all = false;
+    for (const Track& k : tracks) {
+      if (k.editIn != tracks[(size_t)ti].editIn || &k == &tracks[(size_t)ti]) continue;
+      for (const Clip& m : k.clips) {
+        if (m.bond < 0 || m.bond != L.bond || m.midi || m.buf.empty() || !now.count(m.id) || !together(now[id].v, now[m.id].v)) continue;
+        all |= now[m.id].changed;
+        did.insert(m.id);
+        with.push_back(&m);
+      }
+    }
+    if (all) continue;
+    const std::string g = L.wg.empty() ? "wg" + fm::edits::newId() : L.wg;
+    if (std::all_of(with.begin(), with.end(), [&](const Clip* m) { return m->wg == g; })) continue;
+    Value lv = now[id].v;
+    if (!lv.get("wg").isObj()) {
+      fm::ObjBuilder w;
+      w.set(fm::key("g"), Value::str(g));
+      w.set(fm::key("o"), Value::num(0));
+      w.set(fm::key("a"), Value::num(recStart(L)));
+      lv = put(lv, "wg", w.build());
+      t.set(clipPath(now[id].t, now[id].c), lv);
+    }
+    const Place pl = placeOf(lv);
+    for (const Clip* m : with) {
+      if (m->wg == g) continue;
+      fm::ObjBuilder w;
+      w.set(fm::key("g"), Value::str(g));
+      w.set(fm::key("o"), Value::num(pl.o + tempo.secOf(recStart(L)) - tempo.secOf(recStart(*m))));
+      w.set(fm::key("a"), Value::num(pl.a + recStart(*m) - recStart(L)));
+      const Now& n = now[m->id];
+      t.set(clipPath(n.t, n.c), put(n.v, "wg", w.build()));
+    }
+  }
+}
+
 void Song::shareWarp(fm::Tx& t) const {
   const Value before = value().get("tracks"), T = t.root().get("tracks");
   if (before.sameNode(T)) return;
@@ -389,6 +453,7 @@ void Song::shareWarp(fm::Tx& t) const {
     }
   };
   if (!fWarpEach) {
+    warpMates(t);
     std::vector<std::string> lead;
     std::set<std::string> did;
     changed(T, [&](size_t, const Value& c) { if (c.get("wg").isObj() && did.insert(text(c.get("wg").get("g"))).second) lead.push_back(text(c.get("id"))); });
