@@ -131,6 +131,7 @@ struct BusNode : Ears {
     // delay compensation for look-ahead devices (planDelays()): a source track waits `head` frames before its devices when a key it
     // listens to arrives late (a key that arrives early waits by itself: Ears::keyLines)
     int head = 0; DelayRing headDl;
+    int arrive = 0;                          // the frame of the node's clock on which the song's first frame is at its instrument or its inputs, without head (a bus: what feeds it was late)
     DelayRing clipDl; int clipRest = 0;      // an instrument track's audio clips: they wait as long as the instrument is late (instLat), so both start together; clipRest: frames until the line is empty
     bool clipsIn = false;                    // the scene's "ain": the instrument listens to the track's audio clips instead of playing beside them (Effect mode)
     float vol = 1, pan = 0;
@@ -799,7 +800,7 @@ struct BusGraph {
             if (n.userDelay < 0) n.userDelay = n.delay;
             const int d = std::max(0, n.userDelay + std::min(top, D[i]) + std::max(0, n.nudge)), h = std::min(top, H[i]);
             if (d != n.delay || h != n.head) moved[i] = 1;
-            n.delay = d; n.head = h; n.ownLat = L[i]; n.joined[0].late = n.head + latUpTo(n, n.joinAt); n.joined[1].late = n.head + L[i] + n.delay; if (n.stand) n.stand->late = latUpTo(n, n.stand->at);
+            n.delay = d; n.head = h; n.arrive = source ? 0 : (planned ? I[i] : target) + std::max(0, nudgeLead); n.ownLat = L[i]; n.joined[0].late = n.head + latUpTo(n, n.joinAt); n.joined[1].late = n.head + L[i] + n.delay; if (n.stand) n.stand->late = latUpTo(n, n.stand->at);
             n.playedDelay = source ? std::min(n.delay, std::max(0, n.nudge - std::max(0, nudgeLead))) : n.delay;   // task NB H29
             for (size_t q = 0; q < n.in.size(); q++) if (n.in[q].late != eIn[i][q]) { n.in[q].late = eIn[i][q]; moved[i] = 1; }
             n.keyLines.resize(n.keys.size());
@@ -1588,6 +1589,7 @@ struct BusGraph {
             nd.monG = gm;
         }
         listen(nd, nd.chain.get(), Q, srcL, srcR);
+        tellPlace(nd.chain.get(), [&](size_t k) { return nd.arrive + (isLow(ni) ? 0 : nd.head) + latUpTo(nd, k); });
         for (auto& o : nd.aux) {   // task NB 0.84: this quantum's second outputs start silent; the device adds into them
             std::fill(o.L.begin(), o.L.end(), 0.f); std::fill(o.R.begin(), o.R.end(), 0.f);
             Processor& pr = nd.chain->slot(o.slot).dev->proc(); pr.auxL = o.L.data(); pr.auxR = o.R.data();
@@ -1686,6 +1688,10 @@ struct BusGraph {
         }
         for (auto& k : e.kinSlots) if (Processor* pr = k.first.dev(chain)) pr->keyNote = nodes[(size_t)k.second].lastNote;
     }
+    // the devices that ask where the song is where they stand (Processor::wantsPlace)
+    template <class F> static void tellPlace(Chain* c, F&& behind) {
+        if (c) for (size_t k = 0; k < c->size(); k++) if (Processor& pr = c->slot(k).dev->proc(); pr.wantsPlace()) pr.songBehind = behind(k);
+    }
     Seam masterSrcSeam, masterOutSeam;
     void forgetSeams() { masterSrcSeam.forget(); masterOutSeam.forget(); for (auto& n : nodes) { n.srcSeam.forget(); n.outSeam.forget(); } }   // the song starts or jumps: nothing to go on from
     // speaker setups (np_cards.h, docs/native-ui/speaker-setups.md, stage 2): up to SPKB stereo buses beside the master. A node with
@@ -1710,6 +1716,7 @@ struct BusGraph {
         if (masterChain && (masterChain->size() || !masterChain->leavers.empty())) {
             RenderContext::round() = masterIn.empty() ? 0 : nodes[(size_t)masterIn[0].from].round;
             listen(masterEars, masterChain.get(), Q, srcL, srcR);
+            tellPlace(masterChain.get(), [&](size_t k) { return target + std::max(0, nudgeLead) + masterLatOf(k); });
             if (timeCosts && !masterNs.empty()) {   // each master device's time, as for the tracks
                 std::fill(masterNs.begin(), masterNs.end(), 0);
                 masterChain->process(L, R, Q, nullptr, masterNs.data(), masterNs.size());

@@ -46,7 +46,7 @@ static int valsNow(const std::vector<JValue>& list, uint64_t stamp, uint32_t son
         } else { s.v = e["v"]; const ValSlots::Slot& now = valKeep(std::move(s)); ok = ok && parNumber(m.kind, now.v, m.v); }
         if (ok) q.push_back(std::move(m));
     }
-    for (auto& m : q) dirtyMarkIn(m.node, m.kind);
+    for (auto& m : q) dirtyMarkIn(m.node, m.kind, m.slot);
     const int n = (int)q.size(); if (n) parSend(q, 0);
     return n;
 }
@@ -80,7 +80,16 @@ static void valBase(const JValue& e, uint64_t stamp, uint32_t song, bool places)
     const int i = mgLaneOf(S, g, x.n, x.k, x.d, x.i, x.from, x.key); if (i < 0) return;
     const ModGraph::Lane& L = S->lanes[(size_t)i];
     if (L.node >= 0 && (L.kind == PK_FX || L.kind == PK_INST)) { std::vector<Eng::ParMsg> q(1); q[0].node = L.node; q[0].kind = PK_WAKE; parSend(q, 0); }   // a track that plays from its recording plays itself again
+    dtlMoved(L.node, L.kind, L.slot);
     valHand(S, i, x.v);
+}
+// what the hand moved since the scene that plays (Detail: a render made from the scene alone does not have it)
+static void valsMoved() {
+    std::lock_guard<std::mutex> l(valM); const BusGraph* g = E.graph; if (!g) return;
+    for (auto& kv : VS.at) {
+        const ValSlots::Slot& s = kv.second; Eng::ParMsg m; std::string what; if (s.base || !s.places || s.song != VS.song) continue;
+        if (parPlace(E.graph, s.n, s.k, s.d, s.i, s.from, !s.key.empty(), m, what)) dtlMoved(m.node, m.kind, m.slot);
+    }
 }
 // valM held: a new set of lanes. The bases it was made with (up to that stamp) are done, the newer ones go into it
 static void valBases(Eng::AutoSet* S, uint64_t upto) {

@@ -131,11 +131,12 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
     {   // in one hand-over: this scene's values and then the newer ones from the hand
         std::lock_guard<std::mutex> l(valM); std::vector<Eng::ParMsg> mine; valsNewer(g, mine);
         std::fill(E.dirty.begin(), E.dirty.end(), (uint8_t)0);
-        for (auto& m : mine) { dirtyMarkIn(m.node, m.kind); q.push_back(std::move(m)); }
+        for (auto& m : mine) { dirtyMarkIn(m.node, m.kind, m.slot); q.push_back(std::move(m)); }
         if (!q.empty()) parSend(q, 0);
     }
     for (auto& c : swaps) clipsQueue(std::move(c));
     E.doc = d;
+    dtlNow();
     if (nq || ns) E.edits[ns ? 1 : 0]++;
     return std::string("\"ok\":true,\"way\":\"") + (ns ? "clips" : nq ? "values" : "none") + "\",\"nodes\":" + std::to_string(N) + ",\"rate\":" + jnum(g->sr) + ",\"latencyFrames\":" + std::to_string(g->sourceDelay()) +
            ",\"values\":" + std::to_string(nq) + ",\"tracks\":" + std::to_string(ns) + ",\"loadMs\":" + jnum(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()) + ",\"skipped\":" + E.skippedText;

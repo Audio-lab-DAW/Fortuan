@@ -520,7 +520,7 @@ static std::string setAuto(const std::string& list, uint64_t upto = UINT64_MAX) 
     Eng::AutoSet* S = resolveAuto(list, E.graph, miss, err, E.pvTab.load(std::memory_order_acquire));
     if (!S) return "\"ok\":false,\"error\":" + jstr("auto: " + err);
     E.autoText = list; E.pgOn = false; const size_t n = S->lanes.size();
-    mgInstall(S, upto); frzAutoNew();
+    mgInstall(S, upto); frzAutoNew(); dtlNow();
     return "\"ok\":true,\"lanes\":" + std::to_string(n) + ",\"missing\":[" + miss + "]";
 }
 // {"cmd":"pgraph","gen":G,"g":"{...}"} (task VE7): replaces the project's lanes and modulation (see resolveGraph). Answered.
@@ -534,7 +534,7 @@ static std::string pgraphCmd(const Msg& m) {
     E.pgText = text; E.pgOn = true; E.autoText.clear(); E.pgSets++;
     const std::string r = "\"ok\":true,\"gen\":" + std::to_string(T->gen) + ",\"targets\":" + std::to_string(S->lanes.size()) + ",\"lanes\":" + std::to_string(S->lanesWithPts) + ",\"sources\":" + std::to_string(S->src.size()) +
                           ",\"routes\":" + std::to_string(S->routesN) + ",\"controls\":" + std::to_string(S->ctlN) + ",\"idle\":" + (S->idle ? "true" : "false") + ",\"missing\":[" + miss + "]";
-    mgInstall(S, 0); frzAutoNew();
+    mgInstall(S, 0); frzAutoNew(); dtlNow();
     return r;
 }
 // {"cmd":"px","gen":G,"e":"x v x v ..."} (task VE7): the external sources' numbers (x: the source's "x" in 'pgraph'), fire and forget
