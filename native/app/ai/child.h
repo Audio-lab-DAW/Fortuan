@@ -23,6 +23,7 @@ class Child {
   bool start(const std::vector<std::string>& args, const std::string& errFile, std::function<void(const std::string&)> onLine,
              std::function<void(int)> onEnd);
   void say(const std::string& line);
+  void closeInput();  // nothing more to say: a program that reads to the end goes on
   void kill();
   int64_t id() const;  // its process number, 0 = it does not run
   // Runs a program to its end; -1 = not started, or ended because `stop` went up.

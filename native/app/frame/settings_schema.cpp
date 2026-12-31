@@ -458,6 +458,7 @@ std::vector<SettingTab> build() {
     S("improve.air", "New highs", 0, 0, 300, 5, " %", "New treble above file's top. Pick a higher rate"),
     S("improve.texture", "Inner detail", 0, 0, 300, 5, " %", "Brings up tails, breaths and rooms"),
     S("improve.warmth", "Warmth", 0, 0, 300, 5, " %", "Gentle even harmonics"),
+    S("improve.crunch", "Crunch", 0, 0, 300, 5, " %", "New grain above notes"),
     C("improve.bits", "Bit depth of new file", "24", {"16|16 bit", "24|24 bit", "32|32-bit float"}),
     C("improve.format", "Format of new file", "wav", {"wav|WAV", "flac|FLAC (up to 192 kHz)"}),
   }});

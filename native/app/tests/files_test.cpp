@@ -534,6 +534,10 @@ int main(int argc, char** argv) {
     check(!files::improveFile(in, again, s, note, err) && err.find("nothing to do") != std::string::npos, "keeping the rate and adding nothing is refused");
     files::applyDetailPreset(fr.prefs, "crisp");
     check(fr.prefs.get("improve.sharpen").num() == 90 && fr.prefs.get("improve.clarity").num() == 70, "a detail preset fills the sliders");
+    fr.prefs.set("improve.detail", frame::Json("crunch"));
+    check(fr.prefs.get("improve.crunch").num() == 200 && fr.prefs.get("improve.air").num() == 60, "Extra crunch fills the Crunch slider");
+    fr.prefs.set("improve.detail", frame::Json("crisp"));
+    check(fr.prefs.get("improve.crunch").num() == 0, "another preset takes it out");
     fr.prefs.set("improve.air", frame::Json(100.0));
     check(fr.prefs.text("improve.detail") == "custom", "a slider moved by hand is your own");
     fr.prefs.set("improve.detail", frame::Json("off"));

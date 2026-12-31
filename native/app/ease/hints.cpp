@@ -482,7 +482,10 @@ std::string MixerStrip::hintAt(SkPoint p) const {
       song::Engine& e = fP->engine();
       e.askLatencies();
       const std::string d = e.delayOf(master() ? "@master" : fP->song()->tracks[(size_t)fTrack].id, hit(p).index);
-      return "Effect · " + (d.empty() ? d : d + " · ") + "Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
+      const std::vector<song::Fx>& list = master() ? fP->song()->masterFx : trk()->fx;
+      const int i = hit(p).index;
+      const std::string who = i >= 0 && i < (int)list.size() && !list[(size_t)i].name.empty() ? list[(size_t)i].name : "Effect";  // (whole, where the slot cuts it short)
+      return who + " · " + (d.empty() ? d : d + " · ") + "Double-click: open it · Drag: move it · Alt: copy it · Click the dot: on or off · Right-click: menu";
     }
     case Out: return "Output · Click: where the sound goes · Drag: a cable to a group or return · Alt: a send";
     case Impact_: return impactHint();
