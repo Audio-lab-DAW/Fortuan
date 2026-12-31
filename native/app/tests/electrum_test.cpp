@@ -230,7 +230,43 @@ int main(int argc, char** argv) {
     check(app->ui().layers().size() > 1 && find("Synths"), "a click on A's name in the picture opens the menu");
     app->ui().closeLayersAbove(nullptr);
   }
-  if (auto* w = D->placeWindow(0)) w->close();
+  {  // layers: up to four, each on its own keys
+    DeviceState s = now2();
+    s.s["way"] = "layer";
+    panel()->setState(s);
+    settle(0.1);
+    const SkRect r = panel()->picture()->winRect();
+    check(!melts::taken(now2(), 2) && !melts::def(now2(), 2), "C stands empty");
+    click({r.left() + 40, r.top() + 6 + 85 + 10});
+    settle(0.2);
+    check(find("Synths") != nullptr, "+ Add layer opens the list");
+    app->ui().closeLayersAbove(nullptr);
+    check(pick(melts::instruments(panel()->state(), 2, put(2)), "Saw lead"), "Saw lead into C");
+    ready();
+    check(held(0).isObj() && inst().get("c").get("preset").str() == "saw" && inst().get("way").str() == "layer" && !inst().get("d").isObj(), "it stands in C of the song, D is empty");
+    E.play(0);
+    W1 = nullptr;
+    panel()->host()->openPlace(2);
+    settle(0.3);
+    if (auto* w = D->placeWindow(2); w && w->panel()) {
+      const uint64_t n = D->paramsSent;
+      w->panel()->setValue("cutoff", 555);
+      settle(0.2);
+      check(D->paramsSent > n, "a dial in C goes to the engine at once");
+      ready();
+      check(std::fabs(inst().get("c").get("cutoff").num() - 555) < 1e-6, "and into the song");
+    } else check(false, "C opens in a window");
+    E.stop();
+    const float y = r.top() + 6 + 21;
+    drag({r.right() - 32, y}, {r.left() + 240, y});
+    ready();
+    check(inst().get("ahi").num() < 100 && inst().get("ahi").num() > 30, "the end of A's bar moves its highest key: " + std::to_string(inst().get("ahi").num()));
+    png("electrum-layers.png");
+    DeviceState e = panel()->state();
+    melts::clear(e, 2);
+    check(!instValue(inst(), e).get("c").isObj(), "an emptied layer is gone from the song");
+  }
+  for (int i = 0; i < 4; ++i) if (auto* w = D->placeWindow(i)) w->close();
   settle(0.1);
   check(!D->placeWindow(0), "the window closes");
 
@@ -242,7 +278,7 @@ int main(int argc, char** argv) {
     ready();
     const DeviceState s = now2();
     if (s.preset != p.id || !melts::def(s, 0) || held(0).get("preset").str() != p.full.get("a").get("preset").str()) { ++quiet; std::printf("  %s\n", p.id.c_str()); }
-    if (n == 2 || n == 13) png("electrum-preset-" + p.id + ".png");
+    if (n == 2 || n == 13 || p.id == "stage") png("electrum-preset-" + p.id + ".png");
   }
   E.stop();
   check(n >= 24 && quiet == 0, "all " + std::to_string(n) + " presets arrive");

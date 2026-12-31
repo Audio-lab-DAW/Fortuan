@@ -95,6 +95,7 @@ endforeach()
 list(APPEND _embed "ai/bsr53-trunk.onnx.gz" "${CMAKE_CURRENT_SOURCE_DIR}/ai/graphs/bsr53-trunk.onnx.gz")  # Unmix, Sax & Brass: graphs without weights (ai/unmix.h)
 list(APPEND _embed "ai/bsr53-head.onnx.gz" "${CMAKE_CURRENT_SOURCE_DIR}/ai/graphs/bsr53-head.onnx.gz")
 list(APPEND _embed "art/axolotl.mesh" "${CMAKE_CURRENT_SOURCE_DIR}/res/axolotl.mesh")
+list(APPEND _embed "map/framework.json" "${CMAKE_CURRENT_SOURCE_DIR}/../../docs/framework-map/map.json")  # About: How it works (frame/about_map.cpp)
 # the practice film of the tutorials on music to film (tools/native-app/make_practice_film.py draws it)
 list(APPEND _embed "video/practice.mp4" "${CMAKE_CURRENT_SOURCE_DIR}/res/video/practice.mp4")
 fn_embed("${CMAKE_BINARY_DIR}/fn_resources.cpp" ${_embed})
@@ -118,7 +119,7 @@ add_library(fn_core STATIC
   core/pointers.cpp core/ui/view.cpp core/ui/again.cpp core/ui/soon.cpp core/ui/widgets.cpp core/ui/type_value.cpp core/ui/dial_ruler.cpp core/ui/dial_cap.cpp core/ui/glass_windows.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/face_button.cpp core/ui/live_sign.cpp core/ui/theme.cpp core/ui/theme_maker.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_layout.cpp frame/settings_pics.cpp frame/settings_visual.cpp frame/settings_mixer.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/settings_backup.cpp frame/settings_tools.cpp frame/scale_lab.cpp
-  frame/updater.cpp frame/update_window.cpp frame/changes.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/axolotl.cpp frame/about.cpp frame/relaunch.cpp
+  frame/updater.cpp frame/update_window.cpp frame/changes.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/axolotl.cpp frame/about.cpp frame/about_map.cpp frame/relaunch.cpp
   frame/update_install.cpp frame/icon_refresh.cpp core/app_update.cpp
   frame/time_machine.cpp
   core/ui/materials.cpp
@@ -140,18 +141,18 @@ add_library(fn_core STATIC
   arrange/mixer_skyline.cpp arrange/channels_rise.cpp arrange/bar_buttons.cpp arrange/bar_extras.cpp arrange/bar_parts.cpp arrange/bar_place.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
   ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/osc.cpp ctl/osc_remote.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/song_model.cpp
-  files/early.cpp arrange/early_sound.cpp devices/difference.cpp devices/sound_view.cpp devices/listen_keys.cpp devices/limiter_song.cpp devices/corner.cpp devices/load_meter.cpp devices/catalog.cpp devices/main_dials.cpp devices/dice.cpp devices/dice_window.cpp devices/melt_places.cpp devices/pictures.cpp devices/emblems.cpp devices/fx_cards.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_panel.cpp devices/remotes.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/browse_look.cpp devices/browser_columns.cpp devices/browser_preview.cpp devices/browse_part.cpp devices/overview_plan.cpp devices/tags.cpp
+  files/early.cpp arrange/early_sound.cpp devices/difference.cpp devices/sound_view.cpp devices/listen_keys.cpp devices/limiter_song.cpp devices/corner.cpp devices/load_meter.cpp devices/catalog.cpp devices/main_dials.cpp devices/dice.cpp devices/dice_window.cpp devices/melt_places.cpp devices/pictures.cpp devices/emblems.cpp devices/fx_cards.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_match.cpp devices/eq_panel.cpp devices/remotes.cpp devices/easy_view.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/browse_look.cpp devices/browser_columns.cpp devices/browser_preview.cpp devices/browse_part.cpp devices/overview_plan.cpp devices/tags.cpp
   song/devices_edit.cpp song/fx_groups.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/pad_slide.cpp song/plugs.cpp song/standby.cpp song/finished.cpp devices/song_link.cpp devices/note_lengths.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/dock_groups.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   devices/family.cpp devices/drag.cpp devices/quick_add.cpp devices/sketch_picker.cpp  # task W2-A
   ctl/ump.cpp  # MIDI 2.0
   devices/design.cpp devices/fx_pics.cpp devices/fx_pics2.cpp devices/fx_pics3.cpp devices/fx_pics4.cpp devices/fx_pics5.cpp devices/fx_pics6.cpp devices/fx_pics7.cpp devices/fx_pics8.cpp devices/fx_pics9.cpp devices/fx_pics10.cpp devices/fx_pics_plate.cpp devices/gauge.cpp devices/choice_strip.cpp devices/vol_shape.cpp devices/pic_tools.cpp  # the redesigned devices
-  devices/fx_pics_abac.cpp devices/fx_pics_colib.cpp devices/fx_pics_catch.cpp devices/catch_panel.cpp devices/fx_pics_bsig.cpp devices/fx_pics_pcard.cpp  # creative devices, group Time
+  devices/fx_pics_abac.cpp devices/fx_pics_colib.cpp devices/fx_pics_catch.cpp devices/catch_panel.cpp devices/fx_pics_bsig.cpp devices/fx_pics_pcard.cpp devices/fx_pics_loopr.cpp devices/fx_pics_outb.cpp devices/fx_pics_strip.cpp  # creative devices, group Time
   devices/fx_pics_move.cpp devices/fx_pics_heat.cpp devices/fx_pics_widen.cpp devices/fx_pics_wear.cpp devices/fx_pics_chop.cpp devices/fx_pics_matr.cpp  # Move, Distort, Widen, Chop, Material
   devices/fx_pics_play.cpp devices/fx_pics_own.cpp  # creative devices, the notes
   devices/fx_pics_tala.cpp devices/fx_pics_chim.cpp devices/fx_pics_dune.cpp  # creative devices, group Spectrum
   devices/fx_pics_ceiba.cpp devices/fx_pics_obsid.cpp devices/fx_pics_serp.cpp devices/fx_pics_limiter.cpp rest/serpent.cpp  # group Ringing and feedback
   devices/inst_pics.cpp devices/inst_pics2.cpp devices/drum_pads.cpp devices/inst_sound.cpp devices/inst_sound_psy.cpp devices/inst_sound_wt.cpp devices/inst_sound_ball.cpp
-  devices/inst_pics3.cpp devices/inst_pics4.cpp devices/inst_pics5.cpp devices/inst_pics6.cpp devices/inst_pics7.cpp devices/inst_pics8.cpp devices/inst_pics9.cpp devices/inst_pics_meldo.cpp devices/inst_pics_etrum.cpp devices/wave_stack.cpp devices/mouth_kit.cpp devices/inst_sound_emit.cpp devices/inst_sound_grain.cpp devices/inst_sound_echo.cpp devices/inst_sound_sing.cpp devices/inst_sound_field.cpp devices/inst_sound_topo.cpp
+  devices/inst_pics3.cpp devices/inst_pics4.cpp devices/inst_pics5.cpp devices/inst_pics6.cpp devices/inst_pics7.cpp devices/inst_pics8.cpp devices/inst_pics9.cpp devices/inst_pics_meldo.cpp devices/inst_pics_etrum.cpp devices/inst_pics_keybd.cpp devices/wave_stack.cpp devices/mouth_kit.cpp devices/inst_sound_emit.cpp devices/inst_sound_grain.cpp devices/inst_sound_echo.cpp devices/inst_sound_sing.cpp devices/inst_sound_field.cpp devices/inst_sound_topo.cpp
   devices/grid_patch.cpp devices/grid_view.cpp
   ctl/push1_sets.cpp ctl/push1_cues.cpp ctl/push1_chords.cpp ctl/push1_live.cpp ctl/push1_second.cpp
   ctl/push_light.cpp ctl/push_pics.cpp ctl/push_help.cpp ctl/push_learn.cpp
@@ -426,7 +427,7 @@ elseif(NOT EMSCRIPTEN)
 endif()
 target_sources(fn_core PRIVATE ${FN_VIDEO} video/fit.cpp video/score.cpp video/mix_in.cpp video/scorer.cpp video/film_row.cpp video/picture.cpp video/steps.cpp video/icons.cpp)
 target_link_libraries(fn_core PUBLIC ${FN_VIDEO_LIBS})
-target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/limiter_scan.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/standby.cpp rest/mixcheck.cpp rest/startmix.cpp rest/startmix_sums.cpp rest/references.cpp)
+target_sources(fn_core PRIVATE rest/rec_computer.cpp rest/mixfind.cpp rest/mixcalc.cpp rest/mixwin.cpp rest/fair.cpp rest/hardware_notes.cpp rest/match_tone.cpp rest/limiter_scan.cpp rest/mixstore.cpp rest/autofreeze.cpp rest/standby.cpp rest/mixcheck.cpp rest/startmix.cpp rest/startmix_sums.cpp rest/references.cpp)
 target_sources(fn_core PRIVATE rest/pitch_bar.cpp rest/inst_windows.cpp rest/casts.cpp rest/cast_windows.cpp)
 if(WIN32)
   target_link_libraries(fn_core PRIVATE ws2_32)  # OSC over UDP (ctl/osc.cpp)

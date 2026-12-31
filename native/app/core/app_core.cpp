@@ -503,6 +503,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     }
     return o;
   };
+  fDevices->hardware = [this](const std::string& name, bool synth, std::function<void(bool, double, const std::string&)> done) { fileServices().measureOutboard(name, synth, std::move(done)); };
   fDevices->loadSample = [this](std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done)); };
   fDevices->soundFile = [this](const std::string& path, std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done), path); };
   fDevices->loadPicture = [this](std::function<void(const std::string&)> done) {

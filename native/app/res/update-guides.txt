@@ -7,6 +7,17 @@ menu: Choose Mix > Start My Mix
 click: Untick what you do not want
 click: Press Apply
 listen: Play it, or press Undo
+show: mix.start
+
+== Easy view for big devices
+add: Add a big device, Quasar for example
+click: Press Easy, left of the tabs
+click: All dials brings the rest back
+
+== Keys
+add: Add a Keys track
+click: Pick Organ, E-Piano, Clav or Tape
+drag: Pull the drawbars in the picture
 
 == Real singer for Vocal
 add: Add Vocal to a track and write words

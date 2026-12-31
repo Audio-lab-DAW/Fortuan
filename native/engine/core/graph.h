@@ -290,12 +290,14 @@ public:
         // processorOptions.p: the settings the worklet is created with
         if (s.params.t == JValue::Object) s.dev->proc().init(s.params);
         s.dev->proc().ready();   // task NB FX run 47
+        { Processor& pr = s.dev->proc(); bool h = pr.hardware(); for (size_t i = 0; !h; i++) { ChainSlot* q = pr.inner(i).slot; if (!q) break; h = q->dev->proc().hardware(); } hardware = hardware || h; }
         common(s);
         s.wetTap = addsSound(type);
         if (s.wetTap && s.dev->proc().maxAddedLatency() > 0) s.wetRing.assign(2 * (size_t)ChainSlot::kWetRing, 0.f);
         slots_.push_back(std::move(s));
         return true;
     }
+    bool hardware = false;   // an Outboard stands in it (dev_outboard.h), also inside a Rack
     // the effects whose live sign is what they add (ChainSlot::wetTap): the delays and the reverbs without a display report of their own
     static bool addsSound(const std::string& type) {
         static const char* const k[] = {"delay", "tdelay", "bdelay", "vdelay", "etape", "reverb", "hall", "conv", "clouds", "blur"};
@@ -337,7 +339,7 @@ public:
     }
     // the effects that take Low cut, High cut and Works on: all that change the sound (a measuring device does not, Sample Delay moves it in time)
     static bool parts(const std::string& type) {
-        static const char* const k[] = {"spec", "loud", "tuner", "measure", "sdly"};
+        static const char* const k[] = {"spec", "loud", "tuner", "measure", "sdly", "outbd"};
         for (const char* t : k) if (type == t) return false;
         return true;
     }
@@ -345,7 +347,7 @@ public:
     static const char* jumps(const std::string& type) {
         static const char* const k[][2] = {
             {"afilt", " type q "}, {"filter2", " model mode os "}, {"comb", " mode "}, {"tide", " mode bands "}, {"prism", " band dir "}, {"voice", " rg ch one keep "},
-            {"clip", " ph os tp delta "}, {"limit", " style tp "}, {"slim", " tp "}, {"mlim", " alg live sub tp lvl tips pks "}, {"mband", " mode "}, {"gate", " listen "}, {"deess", " listen "}, {"trans", " focus "}, {"dbus", " shape comp "},
+            {"clip", " ph os tp delta "}, {"limit", " style tp "}, {"slim", " tp "}, {"mlim", " alg live sub tp lvl tips pks "}, {"mband", " mode "}, {"gate", " listen "}, {"deess", " listen "}, {"trans", " focus "}, {"dbus", " shape comp job "},
             {"duck", " ls fo "}, {"util", " bmf "}, {"imager", " solo "}, {"crush", " shape "}, {"fshift", " mode dir "}, {"chorus", " mode shape "}, {"snps", " m "}, {"bsig", " edge kind "},
             {"shaper", " tgt "}, {"ftvs", " bs bnd "}, {"ftms", " on_flt "}, {"crk", " md "}, {"serp", " lap "}, {"bhole", " q pol "}, {"etape", " mach wtype "}, {"ech", " mach side "}, {"vdelay", " ft ty "},
             {"catch", " time "}, {"matr", " order "}, {"heat", " note "}, {"fila", " knote len body bodyr "}, {"latt", " knote rtype edge gshape grid hifi "}};
@@ -354,7 +356,7 @@ public:
     }
     // the effects that add a sound of their own to what goes in, so that all wet means none of the untouched sound
     static bool adds(const std::string& type) {
-        static const char* const k[] = {"ech", "bhole", "kstone", "abac", "serp", "colib", "pcard", "rmat", "fila", "latt", "ceiba", "chop"};
+        static const char* const k[] = {"ech", "bhole", "kstone", "abac", "serp", "colib", "pcard", "rmat", "fila", "latt", "ceiba", "chop", "loopr", "outbd"};
         for (const char* t : k) if (type == t) return true;
         return addsSound(type);
     }
