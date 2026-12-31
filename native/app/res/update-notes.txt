@@ -1,3 +1,4 @@
+v1.872 [fixed Sound] Song keeps its tempo. A speaker that changes its rate no longer makes the song race.
 v1.872 [new Clips] Edit a group's tracks together. Move, cut, slip, trim or warp one drum microphone and the others follow. Right-click the group to switch it on.
 v1.872 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.
 v1.872 [better Clips] Filled curves. Automation lines on clips have their ground filled.
