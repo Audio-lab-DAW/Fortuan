@@ -7,6 +7,7 @@
 // this way, on the same tracks, whatever changed in between.
 #pragma once
 #include <array>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -31,6 +32,9 @@ struct DirectRoute {
   enum Wheel : uint8_t { None, Bend, Mod } wheel = None;  // what the pitch wheel or a touch strip moves
   Mpe mpe;                      // keyboards
   std::shared_ptr<perform::Deck> song;  // a song is played from the pads (ctl/song_pads.h): a hit is only that
+  using Lights = std::array<std::array<uint8_t, 16>, 64>;
+  std::shared_ptr<const Lights> hit;  // what lights each pad (from note 36 on) as it is hit, before the app's thread knows of it
+  std::string lightOut;               // where to
   std::vector<int> linked;      // controls that move something else (control()): the app's thread has them
   static int control(int status, int num) { return ((status & 0xF0) == 0x80 ? status + 0x10 : status) << 8 | ((status & 0xF0) == 0xE0 ? 0 : num); }
 };
@@ -39,6 +43,8 @@ class DirectNotes {
  public:
   using Routes = std::map<std::string, DirectRoute>;  // by input port id
   void route(Routes r, song::LiveSink sink);          // app's thread
+  using Lamp = std::function<void(const std::string& out, const uint8_t* b, size_t n)>;
+  void lamp(Lamp f) { std::lock_guard<std::mutex> g(fLampM); fLamp = std::move(f); }  // null: no lights; back when none is being sent
   // one whole message; fine: its MIDI 2.0 value. What it sounded, null: nothing
   std::shared_ptr<const MidiSounded> play(const std::string& port, const uint8_t* b, size_t n, MidiFine fine = {});
 
@@ -62,6 +68,8 @@ class DirectNotes {
 
   std::mutex fM;  // held for a lookup and the engine's queue, never while the app does anything else
   song::LiveSink fSink;
+  std::mutex fLampM;  // never taken with fM
+  Lamp fLamp;
   std::map<std::string, Port> fPorts;
   std::map<std::pair<std::string, int>, int> fPads;        // (track, note) -> how many pads hold it
   std::map<std::string, std::map<int, float>> fPress;      // track -> note -> pressure: the hardest counts, as in SongModel::pressure

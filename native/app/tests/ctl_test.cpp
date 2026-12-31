@@ -757,9 +757,23 @@ void directMoveChecks() {
   hub.appChanged();
   now += 3;
   hub.tick();
+  m.sent.clear();
   const V down = send("in:p1", {0x90, 36, 100});
   check(down.size() == 1 && down[0].rfind("t0 on ", 0) == 0 && model.notes.size() == 1 && model.saidAlready == 1 && down[0] == "t0 on " + std::to_string(model.notes[0].p),
         "a pad of the Push: the engine hears it first, the same note as the app's (" + text(down) + ")");
+#ifndef _WIN32
+  hub.appChanged();
+  std::vector<std::vector<uint8_t>> lamp;  // what pad 1 was told
+  const auto head = padMessage(0, 0);
+  for (auto& x : m.sent) if (x.b.size() == head.size() && std::equal(head.begin(), head.begin() + 8, x.b.begin())) lamp.push_back(x.b);
+  check(!m.sent.empty() && !lamp.empty() && m.sent[0].b == lamp[0] && lamp[0] != std::vector<uint8_t>(head.begin(), head.end()), "its light goes out with the note, before the app draws anything");
+  check(lamp.size() == 2 && lamp[0] == lamp[1], "and the app then says the same light (" + std::to_string(lamp.size()) + ")");
+  now += .2;
+  hub.tick();
+  lamp.clear();
+  for (auto& x : m.sent) if (x.b.size() == head.size() && std::equal(head.begin(), head.begin() + 8, x.b.begin())) lamp.push_back(x.b);
+  check(lamp.size() == 3 && lamp[2] != lamp[1], "the flash ends as ever");
+#endif
   const V up = send("in:p1", {0x80, 36, 0});
   check(up.size() == 1 && up[0].rfind("t0 off ", 0) == 0, "and its release");
   model.sel = 5;

@@ -382,6 +382,7 @@ class Push1 : public Surface {
   std::string knobParam(int i);
   void setFocus();
   int drumIndex(int padNote) const;
+  uint32_t hitRgb() const;
   bool drumTrack() const;
 
   Hub& fHub;

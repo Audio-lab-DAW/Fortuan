@@ -251,8 +251,10 @@ void Hub::setMidi(std::unique_ptr<MidiSystem> m) {
   for (auto& d : fDevs)
     if (d->s) d->s->detach();
   fDevs.clear();
+  if (fMidi) fMidi->direct->lamp(nullptr);
   fMidi = std::move(m);
   if (fMidi) {
+    fMidi->direct->lamp([to = fMidi.get()](const std::string& out, const uint8_t* b, size_t n) { to->send(out, b, n); });
     fMidi->onMessage = [this](const std::string& id, const uint8_t* b, size_t n) { message(id, b, n); };
     fMidi->onNoteMove = [this](const std::string& id, const MidiNoteMove& m) { move(id, m); };
     fMidi->onPortsChanged = [this] { scan(); };
@@ -261,6 +263,7 @@ void Hub::setMidi(std::unique_ptr<MidiSystem> m) {
 }
 
 Hub::~Hub() {
+  if (fMidi) fMidi->direct->lamp(nullptr);
   padsUp("");
   if (onPorts) onPorts(false);
   if (fPractice) fPractice->detach();
@@ -705,6 +708,7 @@ void Hub::routeKeys() {
     if (!d->s) continue;
     DirectRoute& to = r[d->inId];
     d->s->direct(to);
+    to.lightOut = d->outId;
     if (!plays || (fTemplates.guiding() && fTemplates.guideDevice() == d->name)) { to.tracks.clear(); to.song.reset(); }
     for (auto& m : fMaps.all())
       if (m.dev == "*" || m.dev == d->name) to.linked.push_back(DirectRoute::control((m.type == 'n' ? 0x90 : m.type == 'p' ? 0xE0 : 0xB0) | m.ch, m.num));
