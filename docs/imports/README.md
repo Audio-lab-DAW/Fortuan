@@ -35,8 +35,9 @@ each device came, or check the result **by ear against the other program**. Thos
  .als ──► reader (als_read) ──► neutral project (foreign.h) ──► device rules (translate) ──► builder (build) ──► song
  .bwproject ─► (bitwig_read) ─┤
  .rpp ───────► (rpp_read) ───┤
+ .flp .song .ptx ► (flp_read, s1_read, ptx_read)
  .dawproject ► (daw_read) ──┤                                                                └──► report
- .flp ──► reader (later)   ──┘
+                              ┘
 ```
 
 1. **A reader per program** (`als_read.cpp`). It only reads: every track, clip, note, warp marker, automation dot, and
@@ -90,6 +91,17 @@ number means was found by saving small projects and comparing. Tested against Bi
 items with their takes, fades and speed, notes, volume, pan, send and plug-in lines, tempo and time signatures, markers, VST3, CLAP,
 Audio Unit plug-ins and a VST2 whose VST3 is installed, with their settings. ReaEQ becomes Pro EQ. Not carried: the pan of one item, JS
 effects, its other own effects.
+
+## FL Studio, Studio One, Pro Tools (31 Dec 2026)
+
+File > Import > FL Studio Project…, Studio One Song… and Pro Tools Session…; a drop on the window and the Files tab too.
+Tested on small public projects (`native/app/tests/data/imports`), **not yet on a song of real size, and nothing compared by ear**.
+
+| | Carried | Not carried |
+| --- | --- | --- |
+| FL Studio `.flp` (`flp_read.cpp`) | a track for each channel that plays, pattern notes, audio clips, samplers with their sample, mixer inserts (level, pan, effects as plug-ins), markers, tempo; patterns without a playlist become scenes | automation clips, tempo changes, sends, plug-in settings (FL wraps them), FL's own instruments and effects |
+| Studio One `.song` (`s1_read.cpp`) | tracks, folders, notes, pedal and controllers, audio events, level, pan, sends, buses, effect channels, VST3 with settings, tempo, markers | automation, fades and gain of events, pattern parts, other takes, its own devices |
+| Pro Tools `.ptx .ptf .pts` (`ptx_read.cpp`, libptformat) | audio regions at their places, MIDI notes | tempo (120), levels, pan, fades, automation, plug-ins |
 
 ## The mixer a song was made in (30 Dec 2026)
 
