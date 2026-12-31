@@ -69,9 +69,9 @@ bool LabFolder::put(const std::string& text) {
 bool LabFolder::changed() {
   std::error_code e;
   std::string s;
-  if (auto t = fs::last_write_time(at(fDir + "/in.json"), e); !e) s += std::to_string(t.time_since_epoch().count());
+  if (auto t = fs::last_write_time(at(fDir + "/in.json"), e); !e) s += std::to_string((long long)t.time_since_epoch().count());
   s += '/';
-  if (auto t = fs::last_write_time(at(fDir + "/out"), e); !e) s += std::to_string(t.time_since_epoch().count());
+  if (auto t = fs::last_write_time(at(fDir + "/out"), e); !e) s += std::to_string((long long)t.time_since_epoch().count());
   if (s == fStamp) return false;
   fStamp = s;
   return true;
