@@ -658,12 +658,18 @@ void clipHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
 
 // ================================================================================================= Saturate (three bands)
 // The spectrum in three parts. The two lines between them are the splits; each part's bar is how hard it is driven, the
-// mark on it its level.
+// mark on it its level. In the other orders the curves are not parts of the spectrum but stages: as wide as each other, with the
+// sound's way drawn between them. The line over them is the feedback: a dot on it, left to right its note, up and down how much.
 struct SatBox {
   float L, R, T, B;
+  int way = 0;  // 0 bands, 1 one after another, 2 side by side, 3 middle and sides
+  double fb, fbn;
   double x1, x2, dr[3], lv[3];
   SatBox(const V& v, SkSize z) {
-    L = 12; R = z.width() - 12; T = 38; B = z.height() - 30;
+    L = 12; R = z.width() - 12; T = 58; B = z.height() - 30;
+    const std::string w = v.text("route", "bands");
+    way = w == "row" ? 1 : w == "side" ? 2 : w == "ms" ? 3 : 0;
+    fb = v("fb", 0); fbn = v("fbn", 45);
     x1 = v("x1", 150); x2 = v("x2", 2500);
     dr[0] = v("d1", 20); dr[1] = v("d2", 20); dr[2] = v("d3", 20);
     lv[0] = v("l1", 0); lv[1] = v("l2", 0); lv[2] = v("l3", 0);
@@ -672,18 +678,56 @@ struct SatBox {
   double hz(float px) const { return 20 * std::pow(1000., clampd((px - L) / (R - L), 0, 1)); }
   float y(double pc) const { return B - (B - T) * (float)clampd(pc / 100, 0, 1); }
   float ly(double db) const { return B - (B - T) * (float)((clampd(db, -24, 12) + 24) / 36); }
-  float left(int i) const { return i == 0 ? L : x(i == 1 ? x1 : x2); }
-  float right(int i) const { return i == 2 ? R : x(i == 0 ? x1 : x2); }
+  bool has(int i) const { return way != 3 || i != 1; }  // Middle and sides: two curves
+  float left(int i) const { return way ? stage(i) + (i ? 5 : 0) : i == 0 ? L : x(i == 1 ? x1 : x2); }
+  float right(int i) const { return way ? stage(i) + wide() - (i < 2 ? 5 : 0) : i == 2 ? R : x(i == 0 ? x1 : x2); }
+  const char* name(int i) const {
+    static const char* const n[4][3] = {{"Low", "Mid", "High"}, {"First", "Second", "Third"}, {"One", "Two", "Three"}, {"Middle", "", "Sides"}};
+    return n[way][i];
+  }
+  // the feedback's line
+  float loopX() const { return L + 14 + (R - L - 48) * (float)clampd((fbn - 24) / 60, 0, 1); }
+  double loopNote(float px) const { return std::round(24 + 60 * clampd((px - L - 14) / (R - L - 48), 0, 1)); }
+  float loopY() const { return 40 - 16 * (float)clampd(fb / 100, 0, 1); }
+
+ private:
+  float wide() const { return (R - L) / (way == 3 ? 2 : 3); }
+  float stage(int i) const { return L + wide() * (float)(way == 3 ? i / 2 : i); }
 };
+std::string satNote(double n) {
+  static const char* const k[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+  const int i = (int)std::lround(n);
+  return k[((i % 12) + 12) % 12] + std::to_string(i / 12 - 1);
+}
 
 void satPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   SatBox S(v, z);
-  static const char* nm[3] = {"Low", "Mid", "High"};
   static const char* mk[3] = {"m1", "m2", "m3"};
-  text(c, a, "Drive per band", S.L, 13, a.col, 9.5f, 0, true);
+  static const char* const kTitle[4] = {"Drive per band", "One after another", "Side by side", "Middle and sides"};
+  text(c, a, kTitle[S.way], S.L, 13, a.col, 9.5f, 0, true);
+  text(c, a, S.fb > 0 ? "Feedback " + pct(S.fb) + ", " + satNote(S.fbn) : std::string("Feedback off"), S.R - 26, 13, white(S.fb > 0 ? .6f : .3f), 8.5f, 2);
+  {  // the way back: from the end over the top to the start, through the dot
+    const float t = (float)clampd(S.fb / 100, 0, 1);
+    SkPathBuilder p;
+    p.moveTo(S.R, S.T - 2); p.lineTo(S.R, 40); p.lineTo(std::min(S.R, S.loopX() + 14), 40); p.lineTo(S.loopX(), S.loopY()); p.lineTo(std::max(S.L, S.loopX() - 14), 40);
+    p.lineTo(S.L, 40); p.lineTo(S.L, S.T - 2);
+    c->drawPath(p.detach(), t > 0 ? stroke(withAlpha(a.col, .5f + .5f * t), 1 + 2 * t) : stroke(white(.2f), 1, true, 3, 3));
+  }
   hline(c, S.B, S.L, S.R, stroke(white(.12f), 1));
+  if (S.way == 1) for (int i = 0; i < 2; ++i) {  // on to the next
+    const float x = (S.right(i) + S.left(i + 1)) / 2, y = (S.T + S.B) / 2;
+    SkPathBuilder p;
+    p.moveTo(x - 2.5f, y - 5); p.lineTo(x + 2.5f, y); p.lineTo(x - 2.5f, y + 5);
+    c->drawPath(p.detach(), stroke(white(.6f), 1.5f));
+  }
+  if (S.way == 2) for (int i = 0; i < 2; ++i) {  // added up
+    const float x = (S.right(i) + S.left(i + 1)) / 2, y = (S.T + S.B) / 2;
+    hline(c, y, x - 3.5f, x + 3.5f, stroke(white(.6f), 1.5f));
+    c->drawLine(x, y - 3.5f, x, y + 3.5f, stroke(white(.6f), 1.5f));
+  }
   for (int i = 0; i < 3; ++i) {
+    if (!S.has(i)) continue;
     const float l = S.left(i) + 2, r = S.right(i) - 2, mid = (l + r) / 2;
     c->drawRRect(cornered(SkRect::MakeLTRB(l, S.T, r, S.B), 3), fill(withAlpha(kBand[i], .05f)));
     const float top = S.y(S.dr[i]);
@@ -691,7 +735,7 @@ void satPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
     hline(c, top, l, r, stroke(kBand[i], 2));
     hline(c, S.ly(S.lv[i]), mid - 9, mid + 9, stroke(white(.75f), 1.5f));
     if (r - l > 30) {
-      text(c, a, nm[i], mid, S.T - 5, kBand[i], 9, 1, true);
+      text(c, a, S.name(i), mid, S.T - 5, kBand[i], 9, 1, true);
       std::string m = v.text(mk[i], "tube");
       if (!m.empty()) m[0] = (char)std::toupper((unsigned char)m[0]);
       text(c, a, m, mid, S.B + 11, white(.45f), 8.5f, 1);
@@ -708,6 +752,7 @@ void satMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const auto& q = falling(a, {{dbOf(a.heard->rep(2)), 40}, {dbOf(a.heard->rep(3)), 40}, {dbOf(a.heard->rep(4)), 40}});
   auto y = [&](double db) { return S.B - (S.B - S.T) * (float)clampd((db + 24) / 66, 0, 1); };
   for (int i = 0; i < 3; ++i) {
+    if (!S.has(i)) continue;
     const float x = S.left(i) + 4;
     liveBar(c, x, S.B, std::max(y(q[(size_t)i]), y(0)), SK_ColorWHITE);
     liveBar(c, x, y(0), y(q[(size_t)i]), kAmber);
@@ -719,18 +764,21 @@ void satHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&
   SatBox S(v, z);
   static const char* dk[3] = {"d1", "d2", "d3"};
   static const char* lk[3] = {"l1", "l2", "l3"};
-  static const char* nm[3] = {"Low", "Mid", "High"};
+  o.push_back(handle("fb", S.loopX(), S.loopY(), d.color, S.fb > 0 ? "Feedback " + pct(S.fb) + ", " + satNote(S.fbn) : std::string("Feedback off"), {"fb", "fbn"},
+                     [S](DeviceState& s, SkPoint p, SkPoint q) { s.v["fbn"] = S.loopNote(p.x()); s.v["fb"] = clampd(std::round(S.fb - q.y() * 2), 0, 100); }));
   for (int i = 0; i < 3; ++i) {
+    if (!S.has(i)) continue;
     const float mid = (S.left(i) + S.right(i)) / 2;
     const std::string k = dk[i], l = lk[i];
-    o.push_back(handle(k, mid - 12, S.y(S.dr[i]), kBand[i], std::string(nm[i]) + " drive " + pct(S.dr[i]), {k},
+    o.push_back(handle(k, mid - 12, S.y(S.dr[i]), kBand[i], std::string(S.name(i)) + " drive " + pct(S.dr[i]), {k},
                        [S, k](DeviceState& s, SkPoint p, SkPoint) { s.v[k] = clampd((S.B - p.y()) / (S.B - S.T) * 100, 0, 100); }));
-    PicHandle h = handle(l, mid + 12, S.ly(S.lv[i]), SK_ColorWHITE, std::string(nm[i]) + fmt(" level %.1f dB", S.lv[i]), {l},
+    PicHandle h = handle(l, mid + 12, S.ly(S.lv[i]), SK_ColorWHITE, std::string(S.name(i)) + fmt(" level %.1f dB", S.lv[i]), {l},
                          [S, l](DeviceState& s, SkPoint p, SkPoint) { s.v[l] = clampd((S.B - p.y()) / (S.B - S.T) * 36 - 24, -24, 12); });
     h.look = PicHandle::Ring;
     h.reach = 9;
     o.push_back(h);
   }
+  if (S.way) return;  // no splits
   const double a1 = lo(d, "x1", 40), b1 = hi(d, "x1", 800), a2 = lo(d, "x2", 800), b2 = hi(d, "x2", 12000);
   PicHandle s1 = handle("x1", S.x(S.x1), S.B, SK_ColorWHITE, "Low split " + hzText(S.x1), {"x1"},
                         [S, a1, b1](DeviceState& s, SkPoint p, SkPoint) { s.v["x1"] = clampd(S.hz(p.x()), a1, b1); });
@@ -755,11 +803,15 @@ void waterPics(std::map<std::string, InstPic>& o);    // fx_pics10.cpp
 void abacusPics(std::map<std::string, InstPic>& o);  // fx_pics_abac.cpp
 void catchPics(std::map<std::string, InstPic>& o);    // fx_pics_catch.cpp
 void colibriPics(std::map<std::string, InstPic>& o);  // fx_pics_colib.cpp
+void looperPics(std::map<std::string, InstPic>& o);   // fx_pics_loopr.cpp
+void stripPics(std::map<std::string, InstPic>& o);    // fx_pics_strip.cpp, over the Drum Bus's own
 void badSignalPics(std::map<std::string, InstPic>& o);  // fx_pics_bsig.cpp
+void outboardPics(std::map<std::string, InstPic>& o);  // fx_pics_outb.cpp
 void punchCardPics(std::map<std::string, InstPic>& o);  // fx_pics_pcard.cpp
 void moverPics(std::map<std::string, InstPic>& o);  // fx_pics_move.cpp
 void heatPics(std::map<std::string, InstPic>& o);   // fx_pics_heat.cpp: Distort
 void widenPics(std::map<std::string, InstPic>& o);  // fx_pics_widen.cpp
+void detailPics(std::map<std::string, InstPic>& o);  // fx_pics_detail.cpp
 void wearPics(std::map<std::string, InstPic>& o);   // fx_pics_wear.cpp: Tape & Vinyl
 void matrPics(std::map<std::string, InstPic>& o);  // fx_pics_matr.cpp: Material
 void chopPics(std::map<std::string, InstPic>& o);   // fx_pics_chop.cpp
@@ -818,12 +870,16 @@ const InstPic* fxPic(const std::string& type) {
     abacusPics(o);
     catchPics(o);
     colibriPics(o);
+    looperPics(o);
+    stripPics(o);
     badSignalPics(o);
+    outboardPics(o);
     punchCardPics(o);
     moverPics(o);
     heatPics(o);
     widenPics(o);
     wearPics(o);
+    detailPics(o);
     chopPics(o);
     matrPics(o);
     // group Ringing and feedback

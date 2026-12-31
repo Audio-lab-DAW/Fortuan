@@ -499,6 +499,7 @@ def _heat():   # before and after: grey hits, what they become over them
         out += [R(5 + i * 4, 30 - h, 3, 2 * h, GHOST), R(5 + i * 4, 30 - min(h, 13), 3, 2 * min(h, 13), C, 1 if h > 13 else .6)]
     return out
 P["heat"] = _heat()
+P["detail"] = [S("M6 50C22 20 34 26 46 30S66 38 74 46", 1.4, GHOST), S("M6 50C22 20 34 26 46 30l3 -8l3 9l4 -12l3 12l5 -14l4 13l5 -13l4 12l5 -10l4 11l4 -7l4 9", 1.8, C)]
 P["wear"] = [S(circ(30, 30, 24), 1.4, C), S(circ(30, 30, 15), 1.0, GHOST), D(30, 30, 4, INK), S("M60 30q6 -14 12 0t12 0t12 0", 1.8, C), S("M60 46h38", 1.2, GHOST, .7)]
 P["widen"] = [S("M8 50H96", 1.2, GHOST), S("M20 50V22M84 50V16", 1.6, GHOST), S("M20 22L84 16", 1.4, C, .7), S(circ(20, 22, 9), 1.2, C, .5), S(circ(84, 16, 11), 1.2, C, .5), D(20, 22, 5, C), D(84, 16, 5, C), D(52, 50, 6, INK)]
 def _chop():   # three rows of pieces, each later than the one under it
@@ -539,6 +540,16 @@ def _pcard():   # a card with a cut corner, its holes
             out.append(R(x, y, 3.4, 6.2, INK, 1) if (k, r) in holes else R(x + .9, y + 2, 1.6, 2.2, INK, .3))
     return out
 P["pcard"] = _pcard()
+def _loopr():   # a ring of sound with its hand, and the button in the middle
+    out, r = [], Rnd(11)
+    for k in range(30):
+        q = 2 * math.pi * k / 30
+        h = 3 + 7 * r()
+        out.append(S(f"M{n(52 + 17 * math.sin(q))} {n(30 - 17 * math.cos(q))}L{n(52 + (17 + h) * math.sin(q))} {n(30 - (17 + h) * math.cos(q))}", 2.2, C if k < 21 else GHOST, 1))
+    return out + [S("M52 30L35.8 34.2", 1.6, INK), D(52, 30, 8, C)]
+P["loopr"] = _loopr()
+P["outbd"] = [S("M6 30H26M78 30H98", 2.2, C), F("M22 25L30 30L22 35Z", C), F("M92 25L100 30L92 35Z", C), S("M34 14h40v32h-40z", 1.8, INK),
+              S("M43 26m-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M61 26m-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0", 1.6, INK), S("M43 26L40 22M61 26L64 22", 1.6, C), S("M42 39H66", 1.6, GHOST)]
 # ---- G3 spectrum (25 Dec 2026)
 def _tala():
     """the sound going in as a grey outline, laid again out of tiles"""
@@ -701,7 +712,9 @@ L = {
     "snps": [ls("M5 6l7 6-7 6M19 6l-7 6 7 6", 1.4, 0, .6), ld(5, 6, 2.6), ld(5, 18, 2.6), ld(12, 12, 2.9, 1), ld(19, 6, 2.6), ld(19, 18, 2.6)],
     # creative devices, group Time
     "abac": [ls("M6 3v18M12 3v18M18 3v18", 1.6, 0, .6), ld(6, 17, 2.9), ld(12, 11.5, 2.9), ld(18, 6, 2.9, 1)],
+    "outbd": [ls("M7 6h10v12H7z", 1.8), ls("M1 12h4M19 12h4", 2.2, 1), ld(12, 12, 2.4, 1)],
     "pcard": [ls("M8 5h12v14H4V9z", 1.6), lf("M8 9h1.8v3.4H8zM11.5 13h1.8v3.4h-1.8zM15 9h1.8v3.4H15z", 1)],
+    "loopr": [ls("M19.5 9A8.5 8.5 0 1 0 20.5 12", 2.6), lf("M21.8 4v7h-7z"), ld(12, 12, 3, 1)],
     "bsig": [ls("M4 5h16v12h-16z", 1.6), lf("M6 7h3v5h-3zM11 7h3v3h-3zM15 11h3v4h-3z", 1), ls("M8 20h8", 1.6, 0, .6)],
     "catch": [ls("M3 18h6M9.5 14.5h5M15 17h6", 1.8, 0, .6), ls("M3 9.5h6M9.5 5.5h5M15 8h6", 3.4, 1)],
     "colib": [lf("M3 13q5-5 11-1l8 5-9-2q-5 4-9-1l-3 4z"), lf("M10 11L5 3l9 7z", 1)],
@@ -719,6 +732,7 @@ L = {
     "mlim": [lr(2.5, 3.5, 19, 3, 1), lr(3.5, 9, 3.4, 12), lr(8, 9, 3.4, 12), lr(12.5, 13, 3.4, 8, 0, .6), lr(17, 9, 3.4, 12)],
     "move": [ls("M4 18C9 18 13 6 20 5", 2.2, 0, .6), ld(13.5, 10.5, 4, 1)],
     "heat": [ls("M3 12C5 3 8 3 10.5 7H13.5C16 7 14 17 17 17C19 17 20 15 21 12", 2.6)],
+    "detail": [ls("M3 17C7 17 8 9 11 9", 2.4), ls("M11 9l2 6l2 -9l2 9l2 -6l2 3", 2, 1)],
     "wear": [ls(circ(12, 12, 8), 1.8, 1), ld(12, 12, 2.6)],
     "widen": [ld(12, 16, 3.2, 1), ld(4.5, 9, 2.8), ld(19.5, 7, 2.8), ls("M7.3 8.700L16.7 7.4", 1.6, 0, .6)],
     "matr": [lr(4, 4, 3, 16), lr(10, 9, 3, 11, 1), lr(16, 13, 3, 7)],

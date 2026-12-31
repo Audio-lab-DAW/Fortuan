@@ -186,6 +186,11 @@ class Engine {
   // (dsp/al_hqsrc.h); set before setOutput(), which opens the output with them. The buffer stays the engine's.
   int outputUpsample = 0;
   std::string outputUpsampleFilter;
+  // the sound card for Fortuan alone (thal::openOutput, `direct`): 0 shared, 1 in its own whole numbers, 2 the system makes them. As above
+  int outputDirect = 0;
+  // a source of the app's own on the output instead of the song (thal::pullPlay); an empty one ends it
+  virtual void playPull(std::function<void(float* left, float* right, int frames)> f) { (void)f; }
+  std::function<void()> beforePlay;   // called just before the song is told to play (whoever holds the output gives it back)
   virtual bool playing() const = 0;
   virtual double beat(double now) = 0;        // the beat heard now (now = the UI frame clock, seconds)
   virtual double bpm() const = 0;
@@ -453,6 +458,9 @@ class Engine {
   struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
   virtual void syncOut(bool on, bool clock, bool mtc, double fps) { (void)on; (void)clock; (void)mtc; (void)fps; }
   virtual size_t syncDrain(std::vector<SyncMsg>& out) { (void)out; return 0; }
+  // the notes of the instrument Outboard for the synths on the desk: `port` the name of the MIDI output, ns 0 = at once. One thread
+  struct HardwareNote { int64_t ns = 0; std::string port; unsigned char b[3] = {}; };
+  virtual size_t hardwareDrain(std::vector<HardwareNote>& out) { (void)out; return 0; }
   // Ableton Link (native/engine/thalamus/thalamus.h has the whole story): the song keeps tempo and beat with others on this network.
   // Without a sound engine nothing is there; tests put what the others do into `linkSim`
   struct LinkWant { bool on = false, startStop = false; double bpm = 120, bar = 4, offsetMs = 0; } linkWant;

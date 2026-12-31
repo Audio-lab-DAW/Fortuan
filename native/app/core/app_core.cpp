@@ -504,6 +504,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     }
     return o;
   };
+  fDevices->hardware = [this](const std::string& name, bool synth, std::function<void(bool, double, const std::string&)> done) { fileServices().measureOutboard(name, synth, std::move(done)); };
   fDevices->loadSample = [this](std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done)); };
   fDevices->soundFile = [this](const std::string& path, std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done), path); };
   fDevices->loadPicture = [this](std::function<void(const std::string&)> done) {
@@ -1706,6 +1707,7 @@ AppCore::~AppCore() {
   song::Song::afterSave = nullptr;
   song::Song::previews = nullptr;  // it reads this app's settings
   song::Song::versionsForFile = nullptr;
+  rest::catchShutdown();
   rest::syncShutdown();  // task NGP8: the MIDI clock thread sends through the controllers' MIDI and reads the engine
   // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
   // destroyed in an order the C++ library picks (libc++: last first), so the pages go now
@@ -1740,6 +1742,8 @@ void AppCore::themeTrack() {  // Settings > Look > Accent follows the track
   const int t = fArr->selTrack;
   fFrame->trackColor(s && fArr->trackShown(t) && t >= 0 && t < (int)s->tracks.size() ? s->tracks[(size_t)t].color : 0);
 }
+
+void AppCore::screenMaybeChanged() { if (fFrame) fFrame->screens.look(); }
 
 void AppCore::systemLookChanged() {
   if (!fFrame) return;

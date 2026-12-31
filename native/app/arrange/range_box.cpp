@@ -665,7 +665,7 @@ bool RangeBox::turnOver() { return change("Upside down", [](RangeShape& s) { std
 bool RangeBox::setSoft(double part) { return change("Soft edges", [part](RangeShape& s) { s.soft = part; }); }
 void RangeBox::setRoom(bool on) {
   makeRoom = on;
-  if (valid() && fShape.len1() != fShape.len()) change("Make room", [](RangeShape& s) { s.b1 = s.a + s.len1(); s.a1 = s.a; });
+  if (valid() && fShape.len1() != fShape.len()) change("Ripple", [](RangeShape& s) { s.b1 = s.a + s.len1(); s.a1 = s.a; });
   changed();
 }
 
@@ -815,7 +815,7 @@ std::vector<MenuItem> RangeBox::sideItems() {
   add("Stretches what is in it", !repeats, [this] { repeats = false; });
   add("Repeats what is in it", repeats, [this] { repeats = true; });
   v.push_back({"-"});
-  add("Make room: what comes after moves along", makeRoom, [this] { setRoom(!makeRoom); });
+  add("Ripple: later clips move along", makeRoom, [this] { setRoom(!makeRoom); });
   return v;
 }
 
