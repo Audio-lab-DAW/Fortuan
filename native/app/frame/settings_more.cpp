@@ -251,6 +251,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "arrange.snap", T("arrange.snapEdges", "Snap to clip edges and the loop too", false, "Magnetic: other clips' edges and the loop pull as well. Not with Snap on Smart", "magnetic edges"));
     after(t, "layout.viz", T("arrange.tempoLane", "Tempo and time signature lane", false, "Over the tracks: double-click for a tempo change, right-click for a time signature", "bpm meter tempo track"));
     after(t, "layout.viz", T("arrange.sections", "Sections and markers", false, "A strip under the ruler for the parts of the song: intro, verse, chorus", "song parts arrangement markers"));
+    after(t, "arrange.sections", T("arrange.partFlags", "Song parts as flags", false, "Flags and lines in place of coloured blocks and shading", "sections verse chorus markers"));
     after(t, "layout.viz", H("Over tracks"));
     after(t, "arrange.pinch", T("arrange.autozoom", "Selected track opens tall", false, "The others stay low", "auto track zoom height"));
     after(t, "midi.capTempo", C("capture.sound", "Capture keeps sound of", "mix", {"mix|Mix", "in|My input", "off|Nothing"}, "Notes are always kept. Nothing: no sound is kept", "capture audio sound buffer input microphone"));
