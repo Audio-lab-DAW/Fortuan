@@ -10,6 +10,7 @@
 #include <vector>
 #include "device.h"
 #include "kglide.h"
+#include "dev_rotary.h"
 #include "../../dsp/al_fracdelay.h"
 #include "../../dsp/al_osc.h"
 
@@ -43,13 +44,21 @@ struct Cho : Processor {
     KGlide kgM, kgB, kgR, kgF, kgW;   // Mix (10 ms); Delay, its swing, Feedback, Width (20 ms)
     RenderContext& cx;   // task NB (GEM's Chorus note, 8 Dec): Rate sync follows the song's tempo
     const dsp::FracKernel& K;
-    explicit Cho(RenderContext& ctx) : sr(ctx.sampleRate), cx(ctx), K(dsp::FracKernel::get()) {
+    Rotary turn; bool turning = false;
+    explicit Cho(RenderContext& ctx) : sr(ctx.sampleRate), cx(ctx), K(dsp::FracKernel::get()), turn(ctx.sampleRate) {
         while (M < (int)(sr * .09) + 64) M <<= 1;   // Delay up to 30 ms plus its swing, with room for the read
         mask = M - 1;
         for (auto& v : ln) for (auto& x : v) x.assign(M, 0.f);
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const std::string mode = p.orStr("mode", "chorus");
+        if (mode == "rotary") {
+            if (!turning) { turning = true; turn.rest(); }
+            auto pc = [&](const char* k, double d) { return std::min(100., std::max(0., p.nnNum(k, d))); };
+            turn.run(L, R, oL, oR, n, pc("spin", 0), pc("warm", 20), pc("width", 80), pc("mix", 50) / 100);
+            return;
+        }
+        turning = false;
         const bool fl = mode == "flanger", ens = mode == "ensemble", dim = mode == "dimension";
         const int V = fl ? 1 : ens ? 3 : dim ? 4 : 2;
         if (V != lastV) {   // the lines a mode did not write hold sound from before: silence, not an old echo
@@ -118,7 +127,14 @@ struct Cho : Processor {
         if (c >= 1024) c = 0;
     }
     std::vector<std::pair<std::string, double>> meters() const override { return {{"ph", ph}}; }
+    // the rotary speaker's picture: where the horn and the drum stand, how fast the horn turns, how loud it is
+    int drRead(float* o, uint32_t& seq) const override {
+        if (!turning) return 0;
+        seq = turn.seq; o[0] = (float)turn.ph; o[1] = (float)turn.pd; o[2] = (float)turn.vh; o[3] = turn.told; o[4] = (float)turn.vd;
+        return 5;
+    }
     void flushTiny() override {
+        turn.tiny();
         z(ph); z(ph2); z(c);
         for (auto& a : fbv) { z(a[0]); z(a[1]); }
         z(hp[0]); z(hp[1]); z(lp[0]); z(lp[1]);
@@ -237,11 +253,16 @@ struct Voc : Processor {
     std::vector<std::array<double, 4>> mk, ck2;
     int vp = -1;
     bool haveVfr = false;
-    std::vector<double> vfr, ph2, step;
+    std::vector<double> vfr, ph2, step, cc;
     KGlide kgM, kgO;   // Mix, Out
     std::vector<float> late[2]; int lateAt = 0;   // the dry sound waits for the filters (lookAhead)
     double hiss, dip = 1;                         // the corner between voice and hiss (7 kHz at 48 kHz); the dip in which the number of bands changes
-    explicit Voc(RenderContext& cx) : sr(cx.sampleRate), ctx(&cx), hiss(1 - std::pow(.4, 48000 / cx.sampleRate)) { build(16); for (auto& d : late) d.assign((size_t)std::max(1, lookAhead()), 0.f); }
+    explicit Voc(RenderContext& cx) : sr(cx.sampleRate), ctx(&cx), hiss(1 - std::pow(.4, 48000 / cx.sampleRate)) {
+        std::vector<double> t; vocChord("", t);   // the table of chords, made here
+        for (auto* v : {&me, &ce, &gs}) v->reserve(32); fc.reserve(32); mz.reserve(64); cz.reserve(64); mk.reserve(32); ck2.reserve(32);
+        for (auto* v : {&vfr, &ph2, &step, &cc}) v->reserve(32);
+        build(16); for (auto& d : late) d.assign((size_t)std::max(1, lookAhead()), 0.f);
+    }
     int lookAhead() const override { return (int)std::lround(.00445 * sr); }   // the filter bank's own delay, as the page measured it
     void build(int n) {
         nb = n;
@@ -278,7 +299,7 @@ struct Voc : Processor {
         if (vp != pv || !haveVfr) {
             vp = pv; haveVfr = true;
             const double pi = p.nnNum("pitch", 48);
-            std::vector<double> cc;
+            cc.clear();
             // task NB 1.36 (task GEM's Vocoder note 1): the Chord menu writes only chordName; the page's CHD table decides, as the
             // worklet's x.sp does; the raw 'chord' array only when chordName is missing or unknown
             if (!vocChord(p.orStr("chordName", ""), cc)) {

@@ -1194,6 +1194,14 @@ void testPanels(const std::string& out) {
   r.click(r.findAny("Back"));
   r.settle(0.4);
   check(r.findAny("Mix in 3D") != nullptr && r.findAny("Synapse") == nullptr, "About: Back shows the main features again");
+  r.click(r.findAny("How it works"));
+  r.settle(0.4);
+  r.shot("about-map");
+  check(r.findAny("Speakers") != nullptr && r.findAny("The song") != nullptr && r.findAny("Mixer") != nullptr && r.findAny("Updates") != nullptr && r.findAny("Mix in 3D") == nullptr,
+        "About: How it works shows the framework map (compiled in from docs/framework-map/map.json)");
+  r.click(r.findAny("Back"));
+  r.settle(0.4);
+  check(r.findAny("Mix in 3D") != nullptr && r.findAny("Speakers") == nullptr, "About: Back leaves the map");
   r.closeAll();
 
   // notifications

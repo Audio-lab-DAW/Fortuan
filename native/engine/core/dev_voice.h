@@ -145,7 +145,7 @@ struct Voice : Processor {
     int vo = 0, cls = -1, hn = 0; double hist[48];
     int maxL = 0, minL = 2, W = 0; std::vector<double> dd, rr;
     int64_t D = 0;
-    Grains vox[12]; Lane L[12]; double gC = 0;   // 0 to 7 the voices, 8 and 9 the doubler; a lane that is not on fades out with its last settings
+    std::vector<Lane> NL; Grains vox[12]; Lane L[12]; double gC = 0;   // 0 to 7 the voices, 8 and 9 the doubler; a lane that is not on fades out with its last settings
     // the knobs
     std::string rg = "n", ch = "none"; double corr = 0, spd = 0, tune = 0; int key = 0; std::vector<int> sc, hsc; bool keep = true, idw = true;
     bool one = false; double note = 48;   // One note: every voiced sound is sung on this note, whatever the key says
@@ -162,6 +162,7 @@ struct Voice : Processor {
         for (Smoother* s : {&mixS, &pitS, &fmS}) s->setTime(8, sr);
         wvS.setTime(10, sr); gC = tauCoef(.01, sr);
         (void)tabs();
+        const size_t most = (size_t)std::ceil(dec.sd / 65) + 4; dd.reserve(most); rr.reserve(most); sc.reserve(12); hsc.reserve(12); NL.reserve(12);
     }
     static int64_t latOf(double sr, const std::string& r) { const double fmin = r == "l" ? 65 : r == "h" ? 140 : 85; return (int64_t)std::lround(2 * sr / fmin); }
     int lookAhead() const override { return (int)latOf(sr, p.orStr("rg", "n")); }
@@ -181,14 +182,14 @@ struct Voice : Processor {
             {"dorian", {0, 2, 3, 5, 7, 9, 10}, 7}, {"blues", {0, 3, 5, 6, 7, 10}, 6}};
         const std::string sn = p.orStr("scaleN", "chrom"); int si = 0; for (int i = 0; i < 8; i++) if (sn == SC[i].n) si = i;
         sc.assign(SC[si].s, SC[si].s + SC[si].k);
-        hsc = sc.size() < 12 ? sc : std::vector<int>{0, 2, 4, 5, 7, 9, 11};
+        { const int h = SC[si].k < 12 ? si : 1; hsc.assign(SC[h].s, SC[h].s + SC[h].k); }
         const JValue& kp = p.at("keep"); keep = !(kp.t == JValue::Bool && !kp.b) && !(kp.t == JValue::String && kp.s == "false");
         ch = p.orStr("ch", "none");
         one = Params::truthy(p.at("one")); note = clampd(p.orNum("note", 48), 24, 84);
         const double pitch = clampd(p.orNum("pitch", 0), -48, 48), fm = clampd(p.orNum("fm", 0), -24, 24);
         const double mix = clampd(p.nnNum("mix", 100), 0, 100) / 100;
         // the voices: lead, choir, doubler
-        std::vector<Lane> NL;
+        NL.clear();
         const int nv = std::max(1, std::min(8, (int)std::lround(p.orNum("nv", 1))));
         const double det = p.orNum("det", 0), spr = p.orNum("spr", 0) / 1000 * sr, wd = p.nnNum("wd", 80) / 100, fsp = p.orNum("fsp", 0);
         static const struct { const char* n; int h[3][2]; int k; } HV[] = {

@@ -155,7 +155,7 @@ static std::string openDevice(const Msg& m) {
     gUp.asked = ups > 1; gUp.ms = ups > 1 ? E.stream.up.latency() / (E.rate.load() * ups) * 1000 : 0.0; if (!gUp.note.empty()) notes += gUp.note + "; ";
     E.isOpen = ok;
     if (stood && !ok) { E.devGone = true; if (E.source.load() == 4) STAND.start(); }
-    if (E.inOn.load() && inCard() && !E.recRun.load() && (E.input.down.on() || ups > 1 || gUp.inputToo) && std::fabs(deviceRate(E.input.dev) - E.input.rate * E.input.down.factor()) > 0.5) {   // the inputs of this card run at the new rate too
+    if (E.inOn.load() && inCard() && !E.recRun.load() && (E.input.down.on() || ups > 1 || gUp.inputToo) && (E.input.down.factor() != ups || std::fabs(deviceRate(E.input.dev) - E.input.rate * E.input.down.factor()) > 0.5)) {   // the inputs of this card run at the new rate too (an ASIO driver has set itself up again already, without the DownStage)
         std::string e; const uint32_t in = E.input.dev; inAsk(); if (!E.input.start(in, onInput, nullptr, e)) E.inOn = false;
     }
     gUp.inputToo = false;

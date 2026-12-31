@@ -48,6 +48,7 @@ const std::map<std::string, std::map<std::string, const char*>> kElsewhere = {
     {"perc", {{"pk", "the preset's old name"}}},
     {"sampler", {{"sp", "the preset's old name"}}},
     {"kick", {{"kp", "the preset's name"}}},
+    {"rmat", {{"size", "Pitch does it too (Dial Lab)"}}},
     {"latt", {{"mode", "an instrument is always one"}}},
     {"acen", {{"sname", "the loaded sample's name"}}},
 };

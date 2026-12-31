@@ -113,7 +113,7 @@ struct StepSeq : NoteFx {
         const double r = noteBeats(text("rate", "1/16")); rate = r > 0 ? r : .25;
         gate = num("gate", 60, 5, 200) / 100; swing = num("swing", 0, 0, 75) / 100; len = whole("steps", 8, 1, kSteps);
         const std::string d = text("dir", "fwd"); dir = d == "back" ? 1 : d == "pend" ? 2 : d == "rand" ? 3 : 0;
-        scale = scaleMask(text("scale", "off")); root = whole("root", 0, 0, 11);
+        scale = scaleMask(scaleText("off")); root = whole("root", 0, 0, 11);
         for (int i = 0; i < kSteps; i++) {
             char kn[8], kl[8]; std::snprintf(kn, sizeof kn, "n%d", i + 1); std::snprintf(kl, sizeof kl, "v%d", i + 1);
             st[i] = whole(kn, i < 8 ? kFirst[i] : 0, -24, 24); lv[i] = num(kl, 100, 0, 100) / 100;

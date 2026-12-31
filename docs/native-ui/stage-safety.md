@@ -10,6 +10,13 @@ unplugged card, recording files or any code that reads a file.
 - Check: `tools/native-lab/rt_check.py` on a build with `-DAL_RTSAN=ON` (clang 20). native-ci.yml, job `rtsan`, fails with the place.
 - What helps: `Params::Give` (a list that arrives changes places with the old one), `Processor::bring` (big things are made on the
   sending thread), `Instrument::places` (room for every number).
+- What was made elsewhere is handed over with `native/engine/core/shelf.h`: `Shelf` (the newest table counts), `Brought` (a part only one
+  way of a device needs), `Keep` (so the sound thread is never the last to let go). Never `std::atomic_load` of a `shared_ptr`: it locks.
+- The same check plays every effect and instrument with every preset, dial and menu (`native/tests/rt_devices.cpp`). A new device is in it
+  by itself. `rt_devices <catalog> <presets> - sums` says how loud each one was: compare it before and after a change that must not be heard.
+- After `Processor::set(np)`, numbers and texts in `np` can still be read, a list cannot (it has changed places): read it in `p`.
+- A device that holds others (Rack, Serpent) works out their new settings in `bring` and hands them over with `Post`; the message carries the
+  mark `_brought`. Without the mark (an export, a test) `set` works them out itself.
 
 ## Damaged files
 - `native/fuzz`: every reader (songs, zip, JSON, MIDI, sound files, SoundFont, SFZ, Ableton and DAWproject sets) gets millions of

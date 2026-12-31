@@ -60,6 +60,13 @@ try:
     check(w.get("ok"), "the driver's own window opens", w)
     c = cmd("close")
     check(c.get("ok"), "it closes", c)
+    u = cmd("open", uid=UID, rate=48000, upsample=2)
+    up = u.get("upsample", {})
+    check(u.get("ok") and up.get("runs") == 2 and up.get("deviceRate") == 96000, "upsampled twice the driver runs at 96 kHz", u)
+    x = cmd("status"); time.sleep(1); y = cmd("status")
+    check(y.get("callbacks", 0) - x.get("callbacks", 0) > 20, "and asks for sound", y)
+    c = cmd("close")
+    check(c.get("ok"), "it closes again", c)
 finally:
     try: p.stdin.close(); p.wait(10)
     except Exception: p.kill(); check(False, "the engine ends by itself")

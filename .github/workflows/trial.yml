@@ -15,3 +15,18 @@ jobs:
       - run: b/fortuan_native_stage_safe_test --out out
       - if: ${{ !cancelled() }}
         run: b/fortuan_native_stage_safe_test --out out2
+  engine:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cmake -S native -B build -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release > c.txt 2>&1 || { tail -40 c.txt; exit 1; }
+          cmake --build build --target alengine alengine_null albus -j 4 > t.txt 2>&1 || { grep -E 'error|Undefined|ld:' t.txt | head -40; tail -20 t.txt; exit 1; }
+      - run: python3 tools/native-lab/engine_project_test.py build/alengine_null build/albus out/project
+      - if: ${{ !cancelled() }}
+        run: python3 tools/native-lab/nb_export_check.py build/alengine build/albus out/export
+      - if: ${{ !cancelled() }}
+        run: |
+          clang++ -std=c++17 -O1 -g -fsanitize=thread -ffp-contract=off -fno-fast-math native/tests/ring_stress.cpp -o build/ringstress-tsan
+          TSAN_OPTIONS=halt_on_error=1 build/ringstress-tsan 5
