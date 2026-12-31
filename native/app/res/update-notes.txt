@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 v1.873 [fixed Sound] Sound buffer. Reopening a device while the buffer is changed no longer crashes.
 v1.873 [fixed Sound] Failed start. A device that does not start leaves nothing listening behind.
 v1.873 [fixed Controllers] Endless SysEx. A device that never ends one no longer fills memory (Mac).
@@ -13,10 +12,8 @@ v1.873 [fixed Plug-ins] Export at another rate. The song keeps its plug-ins and 
 v1.873 [fixed Automation] Editing while stopped. The playback thread no longer keeps freed automation.
 v1.873 [fixed Plug-ins] Very large LV2 state. It is not saved as a part of itself.
 v1.873 [fixed Plug-ins] Scan. A plug-in that prints without end is cut off (Mac and Linux).
-=======
 v1.873 [better Updates] Calmer Updates window. Big changes stand alone, the whole list is under All changes, and the step line shows only while updating.
 v1.873 [fixed Mouse and keys] Mouse wheel scrolls lists a small step again. One notch no longer jumps a whole page.
->>>>>>> origin/main
 v1.873 [new Live] Split layers by play style. Runs, chords and pads each get a track. Switch it on in the Record button's right-click menu.
 v1.873 [better Sound] Cleaner recordings at another rate. A 44.1 kHz file in a 48 or 96 kHz song is converted with 25 dB less error.
 v1.873 [better Instruments] 79 more sounds. Mouth Kit, Cortex, Sing Synth, Piano and Carousel now have at least 24 each, and Mouth Kit plays the drum designers.
