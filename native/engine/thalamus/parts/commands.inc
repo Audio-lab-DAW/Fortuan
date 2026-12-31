@@ -363,6 +363,8 @@ static bool commandLine(const std::string& line) {
     else if (c == "roomstop") { NPW.cancel = true; say(re + "\"ok\":true}"); }
     else if (c == "roomlisten") say(re + roomListenCmd(m) + "}");
     else if (c == "roomeq") say(re + roomEqCmd(m) + "}");
+    else if (c == "headeq") say(re + headEqCmd(m) + "}");
+    else if (c == "headtone") say(re + headToneCmd(m) + "}");
     else if (c == "vxk") {   // task NP 13b (alengine 0.61): a Mouth Kit track's gate, window, teaching and examples
         al::JValue v; std::string e; const bool ok = al::parseJson(m.str("cfg"), v, e) && v.t == al::JValue::Object && al::inst::vxkSetCfg(m.str("track"), v, e);
         say(re + (ok ? std::string("\"ok\":true}") : "\"ok\":false,\"error\":" + jstr(e.empty() ? "cfg is not an object" : e) + "}")); }   // task NP 13 (alengine 0.57): what this engine can do

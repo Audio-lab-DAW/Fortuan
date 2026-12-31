@@ -1,3 +1,4 @@
+v1.873 [new Sound] Headphone correction without a microphone. Pick your model, then match noises by ear. It is under Transport, Headphone Correction.
 v1.873 [better Updates] Calmer Updates window. Big changes stand alone, the whole list is under All changes, and the step line shows only while updating.
 v1.873 [fixed Mouse and keys] Mouse wheel scrolls lists a small step again. One notch no longer jumps a whole page.
 v1.873 [new Live] Split layers by play style. Runs, chords and pads each get a track. Switch it on in the Record button's right-click menu.

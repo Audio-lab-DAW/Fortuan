@@ -68,7 +68,7 @@ static void shieldSide(int src) {
     s.band = false; BusGraph* g = E.graph;
     if (!s.fits || !plays || !g || E.fade > 0 || PUL.on() || E.tbPrime || g->liveOnly || E.waitFrames.load(std::memory_order_relaxed) > 0 || E.tbState.load(std::memory_order_acquire) != 2) return;
     s.runNo = E.tbRuns.load(std::memory_order_relaxed); s.quantum = g->quantum; s.end = (long long)E.tbR.load(std::memory_order_relaxed) * g->quantum - (E.qFill - E.qRead); s.n = 0;
-    const int lead = g->masterLat + (int)NPQ.leadFrames();
+    const int lead = g->masterLat + (int)eqLead();
     for (auto& c : g->masterIn) {
         if (c.send || c.pre || c.aux >= 0 || s.n >= Eng::TBN || c.from >= (int)E.cbLive.size() || E.cbLive[(size_t)c.from] || g->nodes[(size_t)c.from].spk >= 0) continue;
         s.in[s.n].node = c.from; s.in[s.n++].late = lead + (c.dl.cap() ? g->waitOf(c.late, c.from) : 0);

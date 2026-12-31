@@ -475,6 +475,8 @@ jobs:
           build/fortuan_native_daw_test --out nui-out/daw | tee -a imports.txt
           build/fortuan_native_als_write_test --out nui-out/als | tee -a imports.txt
           { echo "### Linux projects of other programs"; echo; echo '```'; grep -v '^ok' imports.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Headphone correction (published curves, matching by ear, what is kept)
+        run: build/fortuan_native_head_test --out nui-out/head
       - name: The Browser's Stash tab (clips out of the song and back)
         run: |
           set -o pipefail

@@ -337,6 +337,8 @@ std::vector<SettingTab> build() {
     T("live.lowLatency", "Low latency while Live is on", true, "Low latency mode goes on and off with Live", "live delay perform stage"),
     T("room.on", "Room correction", false, "Only what you hear, never an export. Measure the room first", "live venue acoustics speakers microphone equalizer"),
     A("room.correct", "Measure room…", "With a microphone where you listen", "Open…", "room correction venue acoustics calibrate"),
+    T("head.on", "Headphone correction", false, "Only what you hear, never an export", "headphones earphones equalizer by ear"),
+    A("head.correct", "Set up headphones…", "Your model's curve, then match by ear", "Open…", "headphone correction calibrate"),
     H("How Live shows"),
     C("live.edge", "Window edge", "runs", {"runs|Runs with part", "line|Thin line", "corners|Corners", "top|Line on top", "none|None"}, "A red line round the window while Live is on. Runs with part: once round for each part", "live sign indicator red border frame"),
     T("live.edgeThick", "Thick edge", false, "", "live sign border wide tick"),

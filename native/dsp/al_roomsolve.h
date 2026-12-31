@@ -18,7 +18,7 @@
 namespace al {
 namespace room {
 
-struct Bell { double hz, db, q; };
+struct Bell { double hz, db, q; int type = 0; };   // type: 0 bell, 1 low shelf, 2 high shelf (a headphone's curve)
 constexpr int kMostBells = 24;
 constexpr double kPhaseMs = 20;                                                // the timing filter's own delay
 constexpr int kPhasePoints = 145;                                              // it ends at pointHz(144), about 1.2 kHz
