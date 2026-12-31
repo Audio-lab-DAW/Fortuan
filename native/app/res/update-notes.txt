@@ -1,4 +1,5 @@
 v1.872 [better Effects] Catch plays your instruments. Pick a track or a MIDI output, and drag a line against false notes.
+v1.872 [new Files] Rebuild a song from audio. Settings > Developer: tracks that add up to the file exactly, sections and muted notes.
 v1.872 [new Playing] Beat dots at the top. One dot a beat beside the bar number.
 v1.872 [new Effects] Material. Any sound bigger, smaller, or made of wood, metal or glass, with no delay.
 v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an echo that bends the distortion.
