@@ -171,10 +171,17 @@ void lab(const std::string& out, const std::string& song) {
   int n = 0;
   auto go = [&](std::initializer_list<const char*> picks) { for (const char* o : picks) { shot(("/lab-" + std::to_string(++n) + ".png").c_str()); press(o); } };
   P.set("scalelab.votes", [] { frame::Json all = frame::Json::object(), l = frame::Json::array(), v = frame::Json::object(); v.set("c", frame::Json("DL1")); l.push(v); all.set("DL", l); return all; }());  // the old dial question counts for nothing
+  check(at("Harder") && !at("Enlarged"), "it begins with what was not picked before");
+  go({"Softer"});
+  check(at("Fainter") != nullptr, "then the question that follows from an earlier pick");
+  go({"Less faint"});
+  check(at("Go through it again") != nullptr && P.number("scalelab.done") == 1, "two new questions, then it ends");
+  check(ui::sharp.icons && ui::sharp.iconLine == -1 && ui::sharp.hand < 1.5f && P.number("look.gridBright") == 24, "earlier picks and new ones are both in use");
+  press("Go through it again");
   go({"Enlarged", "Bold", "Two pixels", "Clear", "Soft", "Harder", "In between"});
   check(at("Clearer") != nullptr, "a pick brings the question that follows from it");
   go({"Clearer"});
-  check(at("Go through it again") != nullptr && P.number("scalelab.done") == 1, "every question answered: it ends");
+  check(at("Go through it again") != nullptr && P.number("scalelab.done") == 2, "every question answered: it ends");
   shot("/lab-done.png");
   check(!ui::sharp.icons && ui::sharp.iconLine == 1 && ui::sharp.line == 2 && !ui::sharp.wave && ui::sharp.hand == 3 && !ui::sharp.scroll && P.number("look.gridBright") == 85, "the picks count for the whole app");
   press("Go through it again");
@@ -185,7 +192,7 @@ void lab(const std::string& out, const std::string& song) {
     check(P.get("scalelab.notes").get("IC") == "too thin", "words are kept with their question");
   } else check(false, "there is a place for words");
   press("Not sure");
-  check(frame::scaleVotes(P, "IC").votes == 2 && frame::scaleVotes(P, "IC").best == "IC3" && at("Medium"), "Not sure keeps the pick and goes on");
+  check(frame::scaleVotes(P, "IC").votes == 3 && frame::scaleVotes(P, "IC").best == "IC3" && at("Medium"), "Not sure keeps the pick and goes on");
   press("Back");
   check(at("Fitted") != nullptr, "Back goes to the question before");
   press("Fitted");

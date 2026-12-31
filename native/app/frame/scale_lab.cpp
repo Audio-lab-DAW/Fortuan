@@ -47,6 +47,13 @@ const std::vector<Ask>& asks() {
   };
   return v;
 }
+// What Ilja picked in the preview on 30 Dec 2026, three times each, all the same. It counts as answered, so the Lab begins with
+// what is new; "Go through it again" asks these too.
+const char* pickedBefore(const std::string& id) {
+  static constexpr std::pair<const char*, const char*> k[] = {{"IC", "IC1"}, {"IW", "IW1"}, {"LN", "LN1"}, {"GV", "GV1"}, {"WV", "WV1"}, {"MV", "MV2"}};
+  for (auto& [q, code] : k) if (id == q) return code;
+  return nullptr;
+}
 const Ask* askOf(const std::string& id) {
   for (auto& a : asks()) if (id == a.id) return &a;
   return nullptr;
@@ -458,10 +465,12 @@ class ScaleLab : public Box {
 ScaleVotes scaleVotes(const Prefs& p, const std::string& q) {
   ScaleVotes r;
   const Ask* a = askOf(q);
+  if (!a) return r;
+  if (const char* c = pickedBefore(q)) { r.best = r.last = c; r.votes = 1; }
   const Json all = p.get(kVotes);
   const Json* l = all.find(q);
-  if (!a || !l) return r;
-  r.votes = (int)l->a.size();
+  if (!l) return r;
+  r.votes += (int)l->a.size();
   for (auto& v : l->a) {
     r.last = v.get("c");
     for (auto& o : a->o) if (r.last == o.code) r.best = r.last;
