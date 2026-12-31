@@ -1,4 +1,4 @@
-v1.872 [new Live] Clip dials. Four dials beside Hold for the clip that plays, own ones for every clip. Right-click to choose.
+v1.872 [new Sound] Your own setups. Name the sound as it is now, Club or Rehearsal, and switch with one click: Settings, Audio, Setups.
 v1.872 [new Live] Ready check at the Live button. Sound card, late buffers, controllers, samples and power, green or orange, then Go live. Off in Settings, under Live.
 v1.872 [better Files] Save and open side by side. One Save button, with Save as behind its arrow, and recent songs you can pin, under Settings, Project.
 v1.872 [better Look] Settings in order. Group names over the pages, Live on its own page, rarely used rows folded away.
@@ -7,6 +7,7 @@ v1.872 [better Effects] Sing through Voice. Tick Low delay on the Voice device, 
 v1.872 [better Instruments] Snapshot every plug-in track at once. Freeze, Keep dials, Every plug-in track.
 v1.872 [new Instruments] Snapshot or Dynamic snapshot. Freeze as samples only, or with up to eight dials that still turn.
 v1.872 [better Instruments] Freeze asks what the copy is for. This song, Instrument, Live or Sending, each explained.
+v1.872 [new Live] Clip dials. Four dials beside Hold for the clip that plays, own ones for every clip. Right-click to choose.
 v1.872 [new Clips] Keep going into the drop. Mark a build: it plays on with no gap, knobs held where it peaked.
 v1.872 [fixed Sound] Fewer causes of dropouts. Metro deep into a song, turning a reverb in your own devices and heavy LV2 plug-ins no longer hold up the sound.
 v1.872 [new Look] Labs in Settings. Settings > Developer: Sound Lab and design picks, straight to your DAC, notes by voice.
