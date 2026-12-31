@@ -236,20 +236,30 @@ folder, the code, else the words of the name. The search finds the shown and the
 - Cost: 50,000 presets take about 10 ms for a letter in the search; nothing runs once all are read.
 
 ## Kept apart (engine/plug/apart.*, apart_sys.h)
-Setting `plugins.apart` (Mac, Windows, Linux; on). Each maker's plug-ins run in one process of their own: this same program
+Setting `plugins.apart` (Mac, Windows, Linux; on). Plug-ins run in processes of their own, "rooms": this same program
 started with `--al-plug-host`. The app holds a stand-in (`PluginInstance`): calls over a socket, sound through shared memory, one
 round trip a block, so no delay is added. ARA plug-ins stay inside: they share memory with the app by design.
+- **Who shares a room** (Ilja's pick on the Priority Map, "Smart mix"; `roomFor` in apart.cpp, `PluginHost::tellRooms`). Proven, light
+  ones share one, whoever made them: that is the cheapest way there is. Proven = 30 minutes of playing since the last stop, kept with
+  how heavy it is in `<settings>/plug-ran.json` (the engine says once a minute what has run: `plugran`). A new one, a heavy one (15 % of a
+  block's time) and one that stopped in the last 30 days run alone. New ones only get rooms of their own up to half the number of
+  cores; the rest go by maker. A new version of a plug-in is new again. Nothing moves while the song plays: the room is chosen when a
+  plug-in is loaded, or loaded again after a crash.
+- **Not done on purpose:** plug-ins of the track being played inside the app (idea 8 of the framework ideas). One round trip adds no
+  delay, and inside, a crash would close Fortuan in the middle of playing.
+- **The Mac's sound card group** (`apartGroup`): the sound card's workgroup goes to each process as a Mach port, its sound threads join it.
+  `AL_NO_WORKGROUP=1` leaves it out.
 - **Windows.** Linux: the plug-in's X11 window is put into the app's. Mac, Windows: a panel of the process's own lies over the
   frame's hole (`win...()` in apart.h goes to whichever process holds the plug-in). While such a process is in front the app
   counts as shown (`pluginProcesses`, `frontMoved` in main_mac.mm and main_win.cpp). Command shortcuts go to the app's menu.
 - **It ends or hangs** (3 s without an answer to a block): `{"ev":"plug","k":"crash"}`, then its plug-ins are loaded again in
   place with the settings last read while the song plays (`vst3Revive`): "back". One that ends again within 30 s stays off:
   "gone", until `plugrenew`; a change of the song does not load it. So does one that ends while it loads. `mine`: a thread was
-  inside this plug-in when the process ended; the maker's other plug-ins come back each time and are not counted.
+  inside this plug-in when the process ended; its roommates come back each time and are not counted. When no thread was inside any
+  (a plug-in's own thread crashed) nobody is counted, and each comes back alone: the next time it is known who it was.
 - **What is seen** (devices/plug_down.*): `PlugCover` over the device's body and in the window's frame, which stays where it is
   and gets its view again when the plug-in is back. "Load Again" while it is off.
-- **Remembered:** `<settings>/plug-stops.json`, path|uid and when, 30 days. From 3 stops on (`PluginHost::kOften`) a plug-in gets
-  a process of its own (`apartAlone`), from its next load. The plug-ins window says how often each stopped.
+- **Remembered:** `<settings>/plug-stops.json`, path|uid and when, 30 days. The plug-ins window says how often each stopped.
 - **Broken sound:** a block that is not a number or louder than 80 dB over full scale is dropped (`plugSane`), inside or apart.
 - **Cost**, Mac mini (30 Dec 2026), microseconds per plug-in and block of 128: 1 plug-in 21 (inside 3), 8 of one maker 4.5 (1.1), 32 of
   four makers 10 (0.7), which is 12 % of the time a block has. A process takes about
