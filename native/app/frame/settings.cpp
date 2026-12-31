@@ -688,7 +688,12 @@ class SettingsView : public Box {
       int i = idx++;
       // a little room where another kind of thing begins: how the app looks, the song's two views, sound in and out,
       // files, the machine (the order is the schema's, settings_schema.cpp)
-      if (t.id == "arrange" || t.id == "audio" || t.id == "project" || t.id == "performance") tabs->add<View>()->height(7);
+      if (const char* g = t.id == "general" ? "App" : t.id == "arrange" ? "Editing" : t.id == "audio" ? "Sound" : t.id == "project" ? "Files and system" : nullptr) {
+        View* head = tabs->add<View>();  // the group's name over its pages (Ilja's pick of 31 Dec 2026)
+        YGNodeStyleSetPadding(head->node(), YGEdgeLeft, 8);
+        YGNodeStyleSetPadding(head->node(), YGEdgeTop, t.id == "general" ? 0.f : 7.f);
+        head->add<Label>(g, 1, Label::Mut, 600);
+      }
       fTabs.push_back(tabs->add<TabItem>(t.id, t.title, [this, i] { select(i); }));
     }
     // the Fortuan card under the tabs (Ilja, 23 Dec 2026): the wireframe axolotl turning, the name and the version under it

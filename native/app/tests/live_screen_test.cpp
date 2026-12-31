@@ -188,7 +188,12 @@ int main(int argc, char** argv) {
   // ---- on, from the button, while the song stands
   a.click(mid(A->liveButton()->winRect()));
   a.settle(0.4);
-  check(L.on() && A->liveButton()->on(), "a click on the button: Live is on");
+  ui::View* go = a.find("Go live");
+  check(go && !L.on(), "a click on the button: the ready check, Live still off");
+  a.png("ready.png");
+  if (go) a.click(mid(go->winRect()));
+  a.settle(0.4);
+  check(L.on() && A->liveButton()->on() && !a.find("Go live"), "Go live: Live is on");
   check(A->liveRowH() == ui::LiveRow::high(A) && a.row()->count() == 4, "the row of parts is there, with four buttons");
   check(std::fabs(A->timeline()->winRect().top() - top0 - ui::LiveRow::high(A)) < 1 && std::fabs(A->timeline()->winRect().left() - left0 - ui::HoldCol::kW) < 1, "the arrangement made room for it: nothing is covered");
   check(L.part() == id(0), "the part at the playhead is the one");
@@ -378,7 +383,7 @@ int main(int argc, char** argv) {
     a.png("signs-notes.png");
     A->pianoRoll()->close();
     a.settle(0.3);
-    ui::View* set = frame::openSettings(a.app->ui(), P, [&](const std::string& id) { a.app->frame().cmds.run(id); }, "arrange");
+    ui::View* set = frame::openSettings(a.app->ui(), P, [&](const std::string& id) { a.app->frame().cmds.run(id); }, "live");
     a.settle(0.6);
     if (ui::View* h = a.in(set, "How Live shows")) { a.ev(PointerEvent::Move, mid(set->winRect())); app_scroll(a, h, set); }
     a.png("signs-settings.png");

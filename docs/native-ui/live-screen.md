@@ -33,7 +33,7 @@ the song's side and the commands are in [live-engine.md](live-engine.md). `fn::p
 
 The song stays (`liveFollow`): a part that fits is brought into sight once, then the view rests; a longer one turns page by page.
 With the setting `live.zoom` the view glides to the part that starts to play (0.3 s) and back when Live goes off.
-`live.lowLatency` (on as it comes) lets Low latency go on and off with Live. Both are in Settings > Arrange > Live.
+`live.lowLatency` (on as it comes) lets Low latency go on and off with Live. Both are in Settings > Live.
 
 ## For the tasks that build on it
 

@@ -274,18 +274,19 @@ const std::vector<SubDef>& subDefs() {
       {"keys", "Mouse tools", {"Mouse tools"}, true},
       {"keys", "Tool Picker", {"Tool Picker"}, true},
       {"keys", "Macro devices", {"Macro devices"}, true},
-      {"arrange", "Arrangement", {"Grid", "Loop", "Live", "How Live shows", "Zoom and scroll", "Time clock"}},
+      {"arrange", "Arrangement", {"Grid", "Loop", "Zoom and scroll", "Time clock"}},
       {"arrange", "Playing and clips", {"Stop, solo and record", "New clips"}},
       {"arrange", "Playhead", {"Following playhead", "Playhead marker", "Playhead line", "Playhead shows", "Playhead and mouse"}, true},
       {"audio", "Sound card", {"Sound card", "Recording input", "Recording delay", "Running now"}},
       {"audio", "Setups", {"Listening and Recording", "Interface and DAC"}},
       {"audio", "Listening and test", {"Listening", "Safe volume", "Test tone"}},
-      {"midi", "Recording", {"Count-in and metronome", "Recording notes", "Punch and auto-stop", "Recording automation"}},
+      {"live", "", {"Live", "How Live shows", "Before going live"}},
+      {"midi", "Recording", {"Count-in and metronome", "More", "Recording notes", "Punch and auto-stop", "Recording automation"}},
       {"midi", "Capture and controllers", {"Capture", "Controllers"}},
       {"project", "", {"Current project", "New songs", "Autosave and backups", "Files", "Time Machine"}},
       {"export", "File", {"Preset", "File", "What to export"}},
       {"export", "Loudness and extras", {"Loudness", "The same file every time", "Extra files and name"}},
-      {"performance", "", {"Energy saver", "Drawing", "Sound engine", "Measure"}},
+      {"performance", "", {"Speed and battery", "Details", "Drawing", "Sound engine", "Measure"}},
       {"system", "Pointer", {"Trackpad", "Mouse", "Scrolling", "Kind of acceleration"}},
       {"system", "Pointer look", {"Pointer on screen", "Find and hide"}},
       {"system", "Keyboard", {"Keys", "Double letters"}},
@@ -452,7 +453,9 @@ class Section : public View {
   Section(const std::string& title, Prefs& p, bool more = false) : fTitle(title), fP(p), fMore(more) {
     gap(0);
     YGNodeStyleSetMinWidth(node(), 0);
-    if (!title.empty()) {
+    if (folds(title) && !more) {  // closed until clicked; stays as left while the app runs
+      fHead = add<Button>("", [this] { setOpen(!open()); });
+    } else if (!title.empty()) {
       View* h = add<View>();
       h->height(22);
       YGNodeStyleSetPadding(h->node(), YGEdgeLeft, 6);
@@ -465,6 +468,7 @@ class Section : public View {
   // the row's name joins the name column of the sections that stand in this column of the page
   void took(View* row, const SettingRow* r) {
     fRows.push_back({row, r, nameOfRow(row)});
+    if (fHead) { row->setHidden(!open()); label(); }
     if (!fNames && parent())
       for (auto& k : parent()->children())
         if (Section* q = live().count(k.get()) ? static_cast<Section*>(k.get()) : nullptr; q && q != this && q->fNames) { fNames = q->fNames; break; }
@@ -473,6 +477,7 @@ class Section : public View {
   }
   void shareNames(std::shared_ptr<NameGroup> g) { fNames = std::move(g); }  // before its rows: the column of names of the whole page
   bool empty() const { return fRows.empty(); }
+  static bool folds(const std::string& title) { return title == "Details" || title == "More"; }
   std::string describe() const override { return fTitle.empty() ? std::string("Settings section") : "Section " + fTitle + (fMore ? ", more" : ""); }
   bool hitSelf(SkPoint) const override { return false; }
   void paint(SkCanvas* c, const Ctx& x) override {
@@ -502,6 +507,15 @@ class Section : public View {
   }
 
  private:
+  bool open() const { const auto it = fP.run.find("settings.open." + fTitle); return it != fP.run.end() && it->second; }
+  void label() { fHead->setText((open() ? "\xe2\x96\xbe " : "\xe2\x96\xb8 ") + fTitle + " (" + std::to_string(fRows.size()) + ")"); }
+  void setOpen(bool on) {
+    fP.run["settings.open." + fTitle] = on;
+    for (auto& r : fRows) r.view->setHidden(!on);
+    label();
+    relayout();
+  }
+  Button* fHead = nullptr;
   std::string fTitle;
   Prefs& fP;
   bool fMore;

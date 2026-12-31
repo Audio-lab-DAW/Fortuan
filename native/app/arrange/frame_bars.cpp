@@ -2011,7 +2011,7 @@ void ArrangeScreen::buildBottom() {
   WebGroup* gv = nullptr;
   if (partsLive) {
     gv = group(52);
-    auto* lv = gv->add<LiveButton>([this] { if (runCmd) runCmd("live.on"); });
+    auto* lv = gv->add<LiveButton>([this] { if (runCmd) runCmd("live.ready"); });  // first the ready check (core/ready_check.h)
     fLiveBtn = lv;
     lv->first = true;
     lv->grow();
