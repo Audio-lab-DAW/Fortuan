@@ -22,9 +22,12 @@
 #include "arrange/arrange.h"
 #include "cmds/track_menu.h"
 #include "copies/copies.h"
+#include "core/track_presets.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
 #include "devices/copy_def.h"
+#include "devices/browser.h"
+#include "devices/browser_list.h"
 #include "devices/dock.h"
 #include "devices/inst_pics.h"
 #include "devices/panel.h"
@@ -590,7 +593,7 @@ int main(int argc, char** argv) {
       a.png("5-keys.png");
       check(a.pick("Snapshot") && !a.find("Add sound as it is now"), "a snapshot is samples only: no dials, no versions");
       a.png("6-snapshot.png");
-      check(a.pick("Dynamic snapshot") && a.find("Add sound as it is now"), "a dynamic snapshot has them again");
+      check(a.pick("Dynamic Multisample") && a.find("Add sound as it is now"), "a dynamic multisample has them again");
       if (rest::Sheet* sh = rest::findSheet("keep-dials")) sh->close();
       a.settle(.3);
       {  // a snapshot records and plays with no dial at all
@@ -650,9 +653,39 @@ int main(int argc, char** argv) {
         check(e < 4, "keys it never played sound like the instrument: " + n2(e) + " dB apart");
         check(S.save(out + "/keys.421", err), "it saves " + err);
         std::printf("     the song file is %.1f MB\n", (double)fs::file_size(out + "/keys.421") / 1e6);
+        // kept in the library, sorted by plug-in: a tab of its own, and among the instruments
+        dev::BrowserDrawer* B = nullptr;
+        a.app->showBrowserTab(dev::BrowserDrawer::Snapshots);
+        a.settle(.4);
+        B = a.app->devicesDock()->browser();
+        const std::vector<dev::BrowseItem> mine = B->snapshots();
+        check(!mine.empty() && mine.back().maker == "Wavetable" && mine.back().sub == "Dynamic Multisample", "it is kept in Snapshots, under its plug-in, with its kind");
+        a.png("7-library.png");
+        a.app->showBrowserTab(dev::BrowserDrawer::Instruments);
+        a.settle(.4);
+        a.png("8-instruments.png");
+        float right = 0;
+        bool listedHere = false;
+        std::function<void(ui::View*)> go = [&](ui::View* v) {
+          if (!v->hidden() && v->describe() == "Snapshots" && v->winRect().width() < 100) right = std::max(right, v->winRect().right());
+          if (v->describe() == mine.back().name) listedHere = true;
+          for (auto& k : v->children()) go(k.get());
+        };
+        if (!mine.empty()) go(B);
+        check(right > 0 && right <= B->winRect().right() - 4, "its tab fits in the panel: ends at " + n2(right) + " of " + n2(B->winRect().right()));
+        check(listedHere, "and listed among the instruments");
         S.undo();
+        if (!mine.empty()) {
+          const size_t n = S.tracks.size();
+          trackpresets::add(*a.app, mine.back().path);
+          a.settle(.6);
+          check(S.tracks.size() == n + 1 && S.isCopy((int)n), "added to a song it is a new track with its sound");
+          S.undo();
+        }
+        a.app->arrangement()->edited(true);
       }
     }
+
     // a second sound of its own, and the pad between the two
     copies::open(*a.app, 0);
     a.settle(.3);
