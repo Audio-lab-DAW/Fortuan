@@ -307,6 +307,11 @@ void asioChecks(Rig& r, const std::string& out) {
 }
 
 int main(int argc, char** argv) {
+#ifdef __APPLE__
+  // the pretend sound cards are not in a Mac build (common/nulldevice.cpp): here it would change the real ones, their rate and volume too
+  std::printf("skipped: no pretend sound cards on a Mac\n");
+  return 0;
+#endif
   std::string out = "sound-out";
   bool bt = false;
   for (int i = 1; i + 1 < argc; i += 2) {
