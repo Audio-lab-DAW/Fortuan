@@ -667,6 +667,7 @@ void install(AppCore& app) {
   installVoices(app, C);
   installTake(app, C);
   installSync(app, C);
+  installCatchOut(app);
   installHardwareNotes(app);
   installLink(app, C);
   installRecComputer(app, C);
