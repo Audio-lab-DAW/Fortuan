@@ -34,8 +34,13 @@ try:
             a = cmd("open", uid=d["uid"], rate=48000, buffer=buf); b = cmd("project", path=path)
             if not (a.get("ok") and b.get("ok")): print("open", a, b)
             cmd("played", ids='["pad"]', on=low)
-            cmd("live", n="pad", t="on", p=60, v=.5, req=1); cmd("live", n="pad", t="off", p=60, req=2); time.sleep(3)
-            for _ in range(2):
+            cmd("live", n="pad", t="on", p=60, v=.5, req=1); cmd("live", n="pad", t="off", p=60, req=2); time.sleep(1); use, t = [], time.time()
+            while low and time.time() - t < 40 and (not use or use[-1][1] > .5):   # how long the card's wait takes to settle, in silence
+                u = cmd("status").get("cycleUsage")
+                if not use or use[-1][1] != u: use.append((round(time.time() - t, 1), u))
+                time.sleep(.25)
+            print("usage by second", use, flush=True)
+            for _ in range(4):
                 cmd("live", n="pad", t="on", p=60, v=.01, req=3); cmd("live", n="pad", t="off", p=60, req=4)
                 s0 = cmd("status"); k = cmd("keydelay", n="pad", uid=d["uid"]); e = wait(lambda m: m.get("ev") == "keydelay" and ("ms" in m or "error" in m), 15); s = cmd("status")
                 print(json.dumps({"asked": buf, "low": low, "buffer": s.get("buffer"), "usage": s.get("cycleUsage"), "ms": e.get("ms"), "lo": e.get("lo"), "hi": e.get("hi"), "cardMs": e.get("cardMs"), "found": e.get("found"), "error": e.get("error") or k.get("error"),
