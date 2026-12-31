@@ -31,7 +31,7 @@ const Recipe kRecipes[] = {
     {"S5", "Ghost trigger", "A pump in a rhythm no track plays (off-beats), or a steady pump while the kick drops out: a silent trigger track drives a Ducker.", false, true, false},
     {"S6", "Multiband ducking", "Only the lows clash: the low band ducks hard under the kick, the top stays.", false, true, false},
     {"S7", "Dynamic EQ", "The most transparent: one narrow dip exactly where the trigger lives, only while it plays.", false, true, false},
-    {"S8", "Spectral ducking", "Make room for the trigger without choosing frequencies.", false, true, false},
+    {"S8", "Spectral ducking", "Ducks only frequencies trigger uses.", false, true, false},
     {"S9", "Keyed Resonance Suppressor", "Finer than spectral ducking: only the partials where both sounds collide move, moment by moment.", false, true, false},
     {"S10", "Keyed Transient Shaper", "The shortest duck of all: only the first milliseconds of this sound duck under each hit, the body stays.", false, true, false},
     {"S11", "Softer attack (no key)", "Kick fit without ducking: soften the attack of the sound that fights.", false, false, false},
@@ -57,7 +57,7 @@ const Recipe kRecipes[] = {
     {"G13", "Shared echo", "One ducked echo return fed lightly from every part.", true, false, false},
     {"G14", "Top-down on master", "Gentle compression and saturation on the master, switched on early so you mix into it.", true, false, false},
     {"G15", "Room keyed to snare", "The room pumps with the backbeat: its return is compressed by the snare.", true, false, false},
-    {"G16", "Drum Bus", "One kit, one sound: a little drive, firmer hits and a tighter low end on the drum group.", true, false, false}};
+    {"G16", "Strip on drums", "One kit, one sound: a little drive, firmer hits and a tighter low end on the drum group.", true, false, false}};
 const Recipe* recipe(const std::string& id) {
   for (auto& r : kRecipes) if (id == r.id) return &r;
   return nullptr;
@@ -342,7 +342,7 @@ std::string rule(Studio& st, const std::string& text) {
   if (isQuestion(s)) {
     if (st.ai.assistant.hasKey()) return "";  // the AI answers questions in more words
     if (rx(s, "\\bdrum ?bus\\b"))
-      return "The Drum Bus is one device for a whole kit on its group: a little drive for density, a transient control for firmer or softer hits, and a "
+      return "The Strip is one device for a whole kit on its group: a little drive for density, a transient control for firmer or softer hits, and a "
              "tighter low end, so the kit sounds like one instrument. It is not a compressor: use it for character, the Glue Compressor for movement. "
              "Say “put a drum bus on the drums”, or “glue the drums” to compare it with bus and parallel compression.";
     return ways(aboutGlue && !aboutDuck, true);

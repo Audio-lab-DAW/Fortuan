@@ -652,6 +652,7 @@ void install(AppCore& app) {
   installC(app, C);
   installMix(app, C);
   installFair(app, C);
+  installMatchTone(app);
   installLimiter(app, C);
   installRacks(app, C);
   installSampled(app, C);
@@ -665,6 +666,7 @@ void install(AppCore& app) {
   installTake(app, C);
   installSync(app, C);
   installCatchOut(app);
+  installHardwareNotes(app);
   installLink(app, C);
   installRecComputer(app, C);
 }

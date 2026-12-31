@@ -51,6 +51,20 @@ int main() {
     { auto e = make(R"({"a":{"preset":"analog"},"b":{"preset":"plant"},"melt":0,"am":[{"k":"cutoff","lo":60,"hi":12000,"log":1}],"a.cutoff":500})"); e->set("a1", 100); check(std::fabs(e->place(0)->get("cutoff") - 12000) < 1, "the first dial of A turns its cutoff: " + std::to_string(e->place(0)->get("cutoff")));
       e->set("a.cutoff", 900); check(std::fabs(e->place(0)->get("cutoff") - 900) < 1e-6, "a dial inside a place reaches it"); }
     { auto e = make(R"({"a":{"preset":"etrum"},"b":{"preset":"plant"}})"); check(!e->place(0) && e->place(1), "it does not stand inside itself"); play(*e, chord, 48000); }
+    {   // layers: up to four, each on its own keys
+        const std::string L = "\"way\":\"layer\"", C = R"("c":{"preset":"saw"})", D = R"("d":{"preset":"square"})";
+        const auto sum = [](std::vector<Wave> w) { for (size_t k = 1; k < w.size(); k++) for (size_t i = 0; i < w[0].size(); i++) w[0][i] += w[k][i]; return w[0]; };
+        auto a = make("{}", "analog"), b = make("{}", "plant"), c = make("{}", "saw"), d = make("{}", "square"), all = make("{" + A + "," + B + "," + C + "," + D + "," + L + "}"), two = make("{" + A + "," + B + "," + L + "}");
+        const Wave wa = play(*a, chord, 72000), wb = play(*b, chord, 72000);
+        check(apart(play(*two, chord, 72000), sum({wa, wb})) < 1e-5, "layer: A and B whole, together");
+        check(apart(play(*all, chord, 72000), sum({wa, wb, play(*c, chord, 72000), play(*d, chord, 72000)})) < 2e-5, "layer: all four together");
+        auto e = make("{" + A + "," + B + "," + L + ",\"ahi\":54,\"blo\":55}"), a2 = make("{}", "analog"), b2 = make("{}", "plant");
+        check(apart(play(*e, chord, 72000), sum({play(*a2, {chord[0]}, 72000), play(*b2, {chord[1], chord[2]}, 72000)})) < 1e-5, "layer: low keys A, high keys B");
+        auto f = make("{" + A + "," + B + "," + C + "," + L + ",\"clev\":-6}"), g = make("{" + A + "," + B + "," + C + "," + L + ",\"clev\":-6}");
+        check(apart(play(*f, chord, 72000, 256), play(*g, chord, 72000, 37)) == 0, "layer: the same bits at every block size");
+        auto h = make("{" + A + "," + B + "," + C + ",\"melt\":0}"), a3 = make("{}", "analog");
+        check(apart(play(*h, chord, 72000), play(*a3, chord, 72000)) < 1e-5, "C is silent in the other ways");
+    }
     int silent = 0; for (auto& kv : instrumentRegistry()) {
         if (kv.first == "etrum" || kv.first == "vst3" || kv.first == "snps" || kv.first == "vxsyn") continue;
         auto e = make("{\"a\":{\"preset\":\"" + kv.first + "\"},\"b\":{\"preset\":\"analog\"},\"melt\":0}"), a = make("{}", kv.first.c_str()); const Wave x = play(*e, chord, 48000), y = play(*a, chord, 48000);

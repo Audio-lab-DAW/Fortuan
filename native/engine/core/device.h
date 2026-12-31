@@ -177,6 +177,7 @@ struct Processor {
     virtual float stageSend() const { return -1.f; }
     // task W2-C: a device that only stands for something that lives longer (a plug-in): which one. Null for every other device
     virtual const void* shared() const { return nullptr; }
+    virtual bool hardware() const { return false; }  // it plays through outputs and inputs of the sound card (dev_outboard.h): its track runs on the device's thread
     virtual bool failed() const { return false; }   // a plug-in whose process ended or hangs (plug/apart.h); the audio thread asks
     // The device works in whole blocks (GridDevice): a call must not be cut into smaller pieces, or it has to hold a block back
     virtual bool wholeBlocks() const { return false; }
@@ -188,6 +189,10 @@ struct Processor {
     // currentTime in the worklet is winStart / sampleRate, and the call's first frame is frame winOff of it.
     double winStart = 0;
     int winOff = 0;
+    // The song's place at this device (dev_detail.h): how many frames of the node's own clock what arrives here is late, set by the bus
+    // graph before every block for a device that asks for it; -1: it stands where the graph does not say (inside a Rack)
+    virtual bool wantsPlace() const { return false; }
+    int songBehind = -1;
     // A key (sidechain) input for this block (task NB: the Ducker), set by the bus graph: the trigger track's output,
     // keyPos the frame of keyL/keyR that goes with this call's first frame. Devices that read it run on silence.
     const float* keyL = nullptr; const float* keyR = nullptr; int keyPos = 0;
