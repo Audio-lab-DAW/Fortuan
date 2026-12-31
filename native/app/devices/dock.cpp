@@ -1420,7 +1420,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
   std::vector<ui::MenuItem> items;
   const DevicePanel* dp = panelOf(s.id);
   // a drum pad's dials and those of a Pro EQ band have no lanes
-  if (!onMaster() && s.pad < 0 && !pads::own(key) && !band && (!dp || dp->def().automates())) knobMenuMoving(items, s, pid);
+  if (!onMaster() && s.pad < 0 && !pads::own(key) && !band && (!dp || dp->def().automates(key))) knobMenuMoving(items, s, pid);
   if (const ParamDef* q = !dp || s.type == "vst3" ? nullptr : band ? &eqBandParam(key) : dp->def().param(key)) {  // (a plug-in's numbers are its own)
     std::function<void()> stop;
     if (!band) stop = [this, id = s.id, key] { if (DevicePanel* p = panelOf(id)) p->freeNote(key); };
@@ -2553,6 +2553,7 @@ void DevicesDock::browserHeight(float h) {
 void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   if (cur() < 0) return;
   if (touched) touched(trackId(), st.inst ? "inst" : st.id);
+  if (st.type == "detail" && key != "amt" && key != "on" && detailTurned) detailTurned(st.id);
   DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
   fm::Value t = trackValue();
   if (s.type == "mlim" && key == "sty" && s.s["aus"] != "0") {  // a hand on Style: Learn leaves it alone from now on

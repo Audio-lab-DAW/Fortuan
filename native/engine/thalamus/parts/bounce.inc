@@ -59,12 +59,14 @@ static void bounceYield() {
 struct BounceRun {
     bool seal = false; long long seed = 1;
     BusGraph* G = nullptr; Eng::AutoSet* AS = nullptr; ParamTable* XT = nullptr; FILE* f = nullptr; long long f0 = 0, n = 0;
-    std::string out, sk = "[]", amiss; double loadMs = 0, ms = 0; long long lat = 0; float peak = 0; uint64_t nonFinite = 0; bool ok = true, cancelled = false;
+    std::string out, sk = "[]", amiss; double loadMs = 0, ms = 0; long long lat = 0; float peak = 0; uint64_t nonFinite = 0; bool ok = true, cancelled = false; DtlJob detail; std::string detailWhy;
     ~BounceRun() { if (f) fclose(f); delete G; delete AS; delete XT; }
 };
 struct BounceShare { std::atomic<long long> done{0}; long long all = 1; std::atomic<int64_t> said{0}; };   // the progress of all files together
 static void bounceRender(BounceRun& r, int threads, bool bg, BounceShare& share) {
     al::npsg::quiet() = true;   // task NP 21: an export never reports read-outs
+    r.detailWhy = dtlOffline(r.detail, r.G, threads, r.cancelled);   // Detail: the whole render first (parts/detail.inc)
+    if (r.cancelled) { if (r.f) { fclose(r.f); r.f = nullptr; } return; }
     BusGraph* G = r.G; Eng::AutoSet* AS = r.AS; ParamTable* XT = r.XT; FILE*& f = r.f; const long long n = r.n;
     auto t1 = std::chrono::steady_clock::now();
     const int Q = G->quantum; r.lat = G->sourceDelay();
@@ -131,7 +133,7 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
         std::vector<std::string> skipped; std::string err; size_t sceneFrames = 0;
         SceneOpts o; o.lenient = true; o.sr = rate; o.quantum = 128; o.skipped = &skipped; o.cache = &E.audioCache;
         if (m.has("seed")) o.seed = std::to_string((long long)m.num("seed", 1));   // the same seed = the same reverbs, export after export
-        if (!loadScene(scene, *g, sceneFrames, {}, err, o)) return "\"ok\":false,\"error\":" + jstr(err);
+        SceneDoc doc; if (!readScene(scene, doc, err) || !loadScene(doc, *g, sceneFrames, {}, err, o)) return "\"ok\":false,\"error\":" + jstr(err);
         // task VE7: the export's own parameter table and graph. "pmap" (+ "pgen"), "pv" (bases and values, as the 'pv' command's "e") and
         // "pgraph" (as the 'pgraph' command's "g") come with the export; without "pgraph" and "auto" the playing project's graph is used
         // (its 'pgraph' text against its 'pmap' text, or its 'auto' lanes). Values come only with the export ("pv") or from the scene's
@@ -139,22 +141,32 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
         // "auto" given = lanes the old way. The same value law as live, by construction.
         std::string amiss, aerr, pmiss, perr; int pok = 0; std::unique_ptr<ParamTable> XTu; Eng::AutoSet* AS = nullptr;
         const bool pgArg = m.has("pgraph"), usePg = pgArg || (!hasAuto && E.pgOn);
+        auto resolve = [&](BusGraph* g) -> std::string {   // the lanes and values against this copy of the song
         if (m.has("pmap") || (usePg && !E.pmapText.empty())) {
-            XTu = pmapBuild(m.has("pmap") ? m.str("pmap") : E.pmapText, (uint64_t)std::max(0.0, m.num("pgen", (double)E.pmapGen)), g.get(), pmiss, pok, perr);
+            XTu = pmapBuild(m.has("pmap") ? m.str("pmap") : E.pmapText, (uint64_t)std::max(0.0, m.num("pgen", (double)E.pmapGen)), g, pmiss, pok, perr);
             if (!XTu) return "\"ok\":false,\"error\":" + jstr(perr);
             if (m.has("pv")) { int n = 0, unk = 0, badN = 0; pvPost(XTu.get(), m.str("pv"), n, unk, badN); }
         }
-        if (usePg) { AS = resolveGraph(pgArg ? m.str("pgraph") : E.pgText, g.get(), XTu.get(), amiss, aerr); if (!AS) return "\"ok\":false,\"error\":" + jstr("pgraph: " + aerr); }
-        else { AS = resolveAuto(hasAuto ? autoText : E.autoText, g.get(), amiss, aerr, XTu.get()); if (!AS) return "\"ok\":false,\"error\":" + jstr("auto: " + aerr); }
+        if (usePg) { AS = resolveGraph(pgArg ? m.str("pgraph") : E.pgText, g, XTu.get(), amiss, aerr); if (!AS) return "\"ok\":false,\"error\":" + jstr("pgraph: " + aerr); }
+        else { AS = resolveAuto(hasAuto ? autoText : E.autoText, g, amiss, aerr, XTu.get()); if (!AS) return "\"ok\":false,\"error\":" + jstr("auto: " + aerr); }
+        return ""; };
+        if (const std::string bad = resolve(g.get()); !bad.empty()) return bad;
         mgFlags(nullptr, AS);
-        ParamTable* XT = XTu.release();   // freed by the export's thread (or below, when it does not start)
+        Eng::AutoSet* const AS1 = AS; ParamTable* XT = XTu.release();   // freed by the export's thread (or below, when it does not start)
         const double loadMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        DtlJob dj; dtlPlan(dj, g.get(), doc, hasAuto ? autoText : E.autoText, usePg);
+        for (int k = 0; k < dj.rows; k++) {   // Detail: more copies of the song, to record what reaches it
+            DtlPass P; P.G.reset(new BusGraph()); AS = nullptr; std::string bad = loadScene(doc, *P.G, sceneFrames, {}, err, o) ? resolve(P.G.get()) : "\"ok\":false,\"error\":" + jstr(err);
+            if (!bad.empty()) { delete AS1; delete XT; return bad; }
+            mgFlags(nullptr, AS); P.AS.reset(AS); P.XT = std::move(XTu); dj.pass.push_back(std::move(P));
+        }
+        AS = AS1;
         const double fpb = g->sr * 60.0 / g->ctx.lineBpm();
         const long long f0 = std::llround(from * fpb), n = std::llround((to - from) * fpb) + std::llround(tail * g->sr);
         if (n <= 0 || n > 0x1fffffffLL) { delete AS; delete XT; return "\"ok\":false,\"error\":\"the export is too long for one WAV file\""; }
         FILE* f = measure.empty() ? fopen(outp.c_str(), "wb") : nullptr;
         if (measure.empty() && (!f || !wavFloatHeader(f, (int)g->sr, (uint32_t)n))) { if (f) fclose(f); delete AS; delete XT; return "\"ok\":false,\"error\":" + jstr("cannot write " + outp); }
-        std::unique_ptr<BounceRun> r(new BounceRun()); r->G = g.release(); r->AS = AS; r->XT = XT; r->f = f; r->f0 = f0; r->n = n; r->out = outp; r->amiss = amiss; r->loadMs = loadMs; r->seal = seal; r->seed = (long long)m.num("seed", 1);
+        std::unique_ptr<BounceRun> r(new BounceRun()); r->G = g.release(); r->AS = AS; r->XT = XT; r->f = f; r->f0 = f0; r->n = n; r->out = outp; r->amiss = amiss; r->loadMs = loadMs; r->seal = seal; r->seed = (long long)m.num("seed", 1); r->detail = std::move(dj);
         r->sk = "["; for (size_t i = 0; i < skipped.size(); i++) r->sk += (i ? "," : "") + jstr(skipped[i]); r->sk += "]";
         runs.push_back(std::move(r)); return "";
     };
@@ -198,7 +210,7 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
         else if (!ok) say(re + "\"ok\":false,\"error\":" + jstr("could not write " + failed + " (is the disk full?)") + "}");
         else say(re + "\"ok\":true,\"path\":" + jstr(a.out) + (R.size() > 1 ? ",\"files\":[" + files + "]" : std::string()) + ",\"frames\":" + std::to_string(a.n) + ",\"rate\":" + jnum(sr) + ",\"latencyFrames\":" + std::to_string(a.lat) +
                  ",\"peak\":" + jnum(a.peak) + ",\"nonFinite\":" + std::to_string(a.nonFinite) + ",\"loadMs\":" + jnum(std::round(a.loadMs * 10) / 10) + ",\"renderMs\":" + jnum(std::round(ms * 10) / 10) +
-                 ",\"realtime\":" + jnum(ms > 0 ? std::round((double)share.all / sr * 1000.0 / ms * 10) / 10 : 0) + ",\"skipped\":" + a.sk + ",\"autoMissing\":[" + a.amiss + "]}");
+                 ",\"realtime\":" + jnum(ms > 0 ? std::round((double)share.all / sr * 1000.0 / ms * 10) / 10 : 0) + ",\"skipped\":" + a.sk + ",\"autoMissing\":[" + a.amiss + "]" + (a.detailWhy.empty() ? std::string() : ",\"detailMissing\":" + jstr(a.detailWhy)) + "}");
     });
     return "";   // answered by the thread
 }

@@ -321,6 +321,15 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "fdec") return value(s, "fenv", 0) == 0 && value(s, "penv", 0) == 0;
     if (key == "subo") return value(s, "sub", 0) <= 0;
   }
+  if (type == "cicad") {
+    const std::string src = text(s, "src", "fit");
+    if (key == "root" || key == "scale") return src != "scale";
+    if (key == "srcT") return src != "track" && text(s, "pat", "even") != "track";
+    if (key == "cyc") return text(s, "rate", "4") != "free";
+    const bool steps = value(s, "chop", 0) > 0 || text(s, "song", "hum") == "ticks" || text(s, "song", "hum") == "evening" || text(s, "song", "hum") == "siren";
+    if (key == "notel" || key == "pat") return !steps;
+    if (key == "div") return !steps || text(s, "pat", "even") == "track";
+  }
   if (type == "keybd") {
     if (key == "srate") return value(s, "sway", 0) <= 0;
     if (key == "turn") return text(s, "spin", "off") == "off";

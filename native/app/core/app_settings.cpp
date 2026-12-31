@@ -44,6 +44,7 @@
 #include "mixer/strip_draw.h"
 #include "pianoroll/note_calm.h"
 #include "rest/autofreeze.h"
+#include "rest/detail_run.h"
 #include "rest/seal.h"
 #include "rest/standby.h"
 #include "rest/rest.h"
@@ -670,6 +671,8 @@ void AppCore::wireSettings() {
     if (fSound->keysWanted() != was) fHost.volumeKeys(was = !was);
   };
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
+  fDetail = fUi.root()->add<rest::DetailRun>(*this);
+  fDevices->detailTurned = [this](const std::string& id) { fDetail->turned(id); };
   fStandby = fUi.root()->add<rest::Standby>(*this);
   fSealer = fUi.root()->add<rest::Sealer>(*this);
   auto apart = [this] {  // Linux: the plug-ins in processes of their own; on Fortuan OS the recordings stand by for them
@@ -681,7 +684,7 @@ void AppCore::wireSettings() {
     if (song::Song* s = fArr->song(); s && all) { s->readStandby(); fArr->sendAgain(); }
   };
   apart();
-  fArr->onSettle = [this] { fFreeze->look(); fStandby->look(); fSealer->look(); if (fSinger) fSinger->look(); energyCopy(); togetherSettled(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
+  fArr->onSettle = [this] { fFreeze->look(); fDetail->look(); fStandby->look(); fSealer->look(); if (fSinger) fSinger->look(); energyCopy(); togetherSettled(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
   openAudioDevice(false);
   sendListen();
   applyRates();
