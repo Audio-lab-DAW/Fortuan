@@ -32,7 +32,11 @@ covers the usual distance between them.
 ## Ready-made ones and special pitches
 
 `readyTunings()` and `readyPitches()` in `song/tuning.cpp` are the lists: add a line there and it is in every menu and in search.
-Groups: Middle East, Asia, Pure and Historic, More Notes, Moods. A scale starts on the song's key, unless the line names its own.
+Groups, by origin (Ilja's pick, 31 Dec): Arabic, Turkish, Persian, Asia, Pure and Historic, More Notes, Moods. A scale starts on the
+song's key; Sikah, Huzam and Iraq start between two keys, so always on E or B. Scales of 5 or 7 notes lie on the keys one after the
+other, no gaps (Ilja's pick): an octave of Slendro is five keys. The Arabic ones keep twelve keys, so a song's notes stay where they are.
+**Preview** in the Tuning window plays the scale's own notes (`play`) on the selected track. Notes of the maqamat: maqamworld.com,
+en.xen.wiki (Maqamat in maqamic temperament), Ableton's maqam guide.
 What is played differs by town and player: the numbers are theory or measured averages, a place to start.
 A pitch either sets A (432) or makes the nearest key sound exactly that frequency (`Tuning::hear`, C = 528, Om 136.1).
 **A label says what the number is, never what it does to people.** No health claims.
@@ -40,7 +44,7 @@ A pitch either sets A (432) or makes the nearest key sound exactly that frequenc
 `rest/tuning_menu.cpp` builds the menus and the search commands (`tuning.<id>`, `pitch.<id>`). It keeps two settings:
 `tuning.mine` (own presets) and `tuning.new` (the tuning every new song starts with, `withNewTuning`).
 Where it shows: Edit, search, and one quiet "Tuning" row at the end of the scale menus of the note editor (`moreKey`) and the
-keyboard (`moreScale`). Nothing else, until Ilja picks more in the SDK (part `tuning`).
+keyboard (`moreScale`). Nothing else: Ilja picked "As now".
 
 ## Checks
 
