@@ -42,7 +42,7 @@ struct Shield {
     std::atomic<int> peek{0};   // a look at the queue that is rendered ahead: quiesce() waits for it
     std::atomic<uint64_t> shielded{0}, late{0}, gaps{0}, holes{0}, withBand{0}, easedN{0}, tookNs{0}, tookPeak{0}; std::atomic<bool> easedNow{false};
     int64_t due = 0; std::atomic<uint64_t> missed{0}, workNs{0};   // too late although the shield did its work in time: the card's own thread was woken late (nothing can cover that); and the longest it ever took to fill a hole
-    std::atomic<int> stallUs{0}, stallEvery{0}; int stallN = 0;
+    std::atomic<int> stallUs{0}, swapUs{0}, stallEvery{0}; int stallN = 0;
     void make() { if (!hL.empty()) return; for (auto* v : {&hL, &hR}) v->assign(HIST, 0.f); for (auto* v : {&bL, &bR, &cL, &cR}) v->assign(MOST, 0.f); for (auto* v : {&xL, &xR, &pL, &pR}) v->assign(HIST, 0.f); carry.make(384000); }
 } SHD;
 static thread_local int64_t tlBlockNs = 0;

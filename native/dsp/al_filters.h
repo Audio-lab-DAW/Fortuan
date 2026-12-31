@@ -3,6 +3,7 @@
 // SVF formulation; the RBJ cookbook shapes are made from the SVF outputs. Stable at any cutoff below Nyquist and
 // under fast modulation (the coefficients can change every sample).
 #pragma once
+#include "al_same.h"
 #include "al_dsp_base.h"
 
 namespace al {
@@ -18,8 +19,8 @@ struct Svf {
     void set(double fc, double Q, double sr, Mode m = LP, double gainDb = 0) {
         fc = clampd(fc, 2.0, sr * 0.49);
         Q = clampd(Q, 0.025, 100.0);
-        A = std::pow(10.0, gainDb / 40.0);
-        g = std::tan(kPi * fc / sr);
+        A = al::smath::pow(10.0, gainDb / 40.0);
+        g = al::smath::tan(kPi * fc / sr);
         k = 1.0 / Q;
         if (m == Bell) k = 1.0 / (Q * A);
         else if (m == LowShelf) g /= std::sqrt(A);
@@ -54,7 +55,7 @@ struct Svf {
 // one-pole low and high pass (6 dB/octave), TPT form
 struct OnePole {
     double G = 0, s = 0, lp = 0, hp = 0;
-    void set(double fc, double sr) { const double g = std::tan(kPi * clampd(fc, 1.0, sr * 0.49) / sr); G = g / (1 + g); }
+    void set(double fc, double sr) { const double g = al::smath::tan(kPi * clampd(fc, 1.0, sr * 0.49) / sr); G = g / (1 + g); }
     void reset() { s = lp = hp = 0; }
     double tick(double x) { const double v = (x - s) * G; lp = v + s; s = flush(lp + v); hp = x - lp; return lp; }
 };
@@ -67,7 +68,7 @@ struct Ladder {
     double G = 0, g = 0, k = 0, s[4] = {0, 0, 0, 0}, comp = 0.5, drive = 1;
     double y = 0;
     void set(double fc, double res, double sr) {
-        g = std::tan(kPi * clampd(fc, 5.0, sr * 0.45) / sr);
+        g = al::smath::tan(kPi * clampd(fc, 5.0, sr * 0.45) / sr);
         G = g / (1 + g);
         k = 4.0 * clampd(res, 0.0, 1.05);
     }

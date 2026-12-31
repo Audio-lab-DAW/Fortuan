@@ -291,6 +291,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     std::unique_lock<std::mutex> vl(valM);   // from here to the end of the swap no value looks for its place (before the callbacks are held: none waits for a dial)
     E.stSwap = true; struct SW { ~SW() { E.stSwap = false; } } swGuard;   // task SM: a callback in the swap waits for it
     quiesce(); stDrained();
+    if (const int us = SHD.swapUs.exchange(0)) std::this_thread::sleep_for(std::chrono::microseconds(us));   // a check: a swap that takes too long
     const auto tq = std::chrono::steady_clock::now();
     if (mrs) E.mrSpec = mrs;   // task RST-A: the device's thread is off here
     BusGraph* old = E.graph;
