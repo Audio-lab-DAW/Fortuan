@@ -146,6 +146,7 @@
     fx("tala", "size", "layers");
     fx("chim", "note", "size");
     fx("dune", "trails", "wind");
+    fx("matr", "size", "amount");
     fx("serp", "bite", "climb");
     fx("colib", "birds", "oct");
     fx("move", "freq", "fil");
