@@ -1,0 +1,21 @@
+name: Cancel closed
+# A merged or closed pull request's builds still wait for one of GitHub's few machines, ahead of the daily update's.
+# main builds merged code itself.
+on:
+  pull_request:
+    types: [closed]
+permissions:
+  actions: write
+jobs:
+  cancel:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+    steps:
+      - run: |
+          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs" -f branch="$BRANCH" -f event=pull_request -f per_page=50 \
+            --jq '.workflow_runs[] | select(.status != "completed" and .id != '"$GITHUB_RUN_ID"') | select(.name != "Cancel closed") | .id' |
+          while read -r id; do gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" || true; done
