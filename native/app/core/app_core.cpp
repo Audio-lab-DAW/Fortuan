@@ -1742,6 +1742,8 @@ void AppCore::themeTrack() {  // Settings > Look > Accent follows the track
   fFrame->trackColor(s && fArr->trackShown(t) && t >= 0 && t < (int)s->tracks.size() ? s->tracks[(size_t)t].color : 0);
 }
 
+void AppCore::screenMaybeChanged() { if (fFrame) fFrame->screens.look(); }
+
 void AppCore::systemLookChanged() {
   if (!fFrame) return;
   fFrame->applyLook();

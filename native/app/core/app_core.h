@@ -125,6 +125,7 @@ class AppCore {
   void appShown(bool shown);
   void timeUp();  // Host::callLater
   void nowAndThen();  // the buttons that move by themselves a few times a minute
+  void screenMaybeChanged();  // the window came onto another screen, or its resolution changed
   void systemLookChanged();  // the computer went light or dark: the themes with two halves follow
 
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)

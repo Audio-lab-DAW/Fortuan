@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Gives every dial that does the same job the same name, as Ilja picks it in Dial Lab.
 
-dial_concepts.json: "names" = the picked names (concept -> name), "dials" = which dials do that job (device.key).
+dial_concepts.json: "names" = the picked names (concept -> name), "dials" = which dials do that job (device.key),
+"own" = one dial's whole name, taken as it stands.
 Only the shown name changes; keys, songs, presets and automation stay. Run it again after a pick, or after a merge
 conflict in catalog.json. --check changes nothing and lists dials that still carry another name.
 
@@ -10,7 +11,7 @@ A dial keeps its own name when the new one would stand twice on its device; a pa
 import json, os, re, sys
 H = os.path.dirname(os.path.abspath(__file__)); CAT = os.path.join(H, '../../native/app/devices/catalog.json')
 MARK = re.compile(r'^(?:([AB]|Env|Wet|Filter) (?=\w)|)(.*?)( [0-9#]+)?$')
-KEEP = {'Filter drive', 'Filter cutoff', 'Wet low cut', 'LFO 1 speed'}   # they say which part they belong to
+KEEP = {'Filter drive', 'Filter cutoff', 'Wet low cut', 'LFO 1 speed', 'Echo feedback'}   # they say which part they belong to
 
 
 def main():
@@ -25,6 +26,10 @@ def main():
             ps = {p['k']: p for p in e.get('p') or []}; plan = {}
             for k, p in ps.items():
                 name = want.get(f"{e['type']}@{kind}.{k}") or want.get(f"{e['type']}.{k}")
+                own = conf['own'].get(f"{e['type']}.{k}")
+                if own:
+                    if own != p['l']: plan[k] = own
+                    continue
                 if not name or p['l'] in KEEP: continue
                 pre, _, num = MARK.match(p['l']).groups()
                 new = (f'{pre} {name[0].lower() + name[1:] if name[:2] != "LF" else name}' if pre else name) + (num or '')
