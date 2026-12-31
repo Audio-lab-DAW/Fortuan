@@ -20,7 +20,7 @@
 //   "1 Catch" = a step: its number stands before the title. Only groups that are done in that order have one, at most six.
 //   "_Name" = a group on a lighter ground in place of the outline: where its controls are black wells. One per device at most.
 //   "$Listen: c:listen c:@compare c:@diff" = the listening buttons, in one strip along the device's foot. "@compare" switches the
-//   effect off at the same loudness, "@diff" is Difference, which then leaves the side rail. Only where a device has more than
+//   effect off at the same loudness, "@diff" is Delta, which then leaves the side rail. Only where a device has more than
 //   Difference to listen with. All of it: docs/native-ui/control-language.md.
 //   The groups are packed into columns that use the card's whole height; the first column starts under the presets, the
 //   others beside them (Ilja, 23 Dec 2026: compact, no empty room, around the preset button).

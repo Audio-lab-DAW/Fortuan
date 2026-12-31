@@ -59,6 +59,7 @@
 #include "cmds/live_commands.h"
 #include "cmds/more_commands.h"
 #include "rest/clip_menu.h"
+#include "rebuild/rebuild_cmd.h"
 #include "cmds/track_menu.h"
 #include "rest/analysis.h"
 #include "rest/rest_util.h"
@@ -504,6 +505,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     }
     return o;
   };
+  fDevices->hardware = [this](const std::string& name, bool synth, std::function<void(bool, double, const std::string&)> done) { fileServices().measureOutboard(name, synth, std::move(done)); };
   fDevices->loadSample = [this](std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done)); };
   fDevices->soundFile = [this](const std::string& path, std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done), path); };
   fDevices->loadPicture = [this](std::function<void(const std::string&)> done) {
@@ -1163,6 +1165,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   library::install(*this);           // the user's library (core/library.cpp)
   trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
   vocal::install(*this);             // the Vocal window (vocal/window.cpp)
+  rebuild::install(*this);           // Rebuild Song from Audio (rebuild/rebuild_cmd.cpp)
   fComfort = std::make_unique<Comfort>(*this);
   ui::SettingsMark* mark = fArr->settingsMark();
   mark->front = [this] { return !fInBack && !fComfort->idle(); };

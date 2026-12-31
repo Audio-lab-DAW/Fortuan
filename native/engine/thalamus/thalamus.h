@@ -182,6 +182,9 @@ std::string renderFx(const std::string& chainJson, std::vector<float>& L, std::v
 struct SyncEvent { int64_t ns = 0; std::vector<unsigned char> bytes; };
 void syncOut(bool on, bool clock, bool mtc, double fps);
 size_t syncDrain(std::vector<SyncEvent>& out);
+// the notes of the instrument Outboard: which MIDI output (its name), what, and when it leaves (0: at once). For one thread
+struct HardwareNote { int64_t ns = 0; std::string port; uint8_t b[3] = {}; };
+size_t hardwareDrain(std::vector<HardwareNote>& out);
 
 // Ableton Link (thalamus/link.cpp, mix/np_link.h): the song keeps tempo and beat with the other programs and devices on this network.
 // Off until linkSet(on); nothing is on the network before that. App thread only.

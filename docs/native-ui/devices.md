@@ -1148,6 +1148,15 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
 - Presets and controls: `tools/native-lab/water_devices.py` writes both catalog entries. After a conflict in catalog.json run it before
   `fx_preset_loudness.py --apply`.
 
+## Material (`matr`) and Distort's Crush and Echo (30 Dec 2026)
+
+Own designs for what a tone shifter and a recombining distortion delay do (Nudist Audio's Fermenter and Nudistort were the ask;
+nothing of theirs is copied) and for Gemini's point 8 (guitar-catcher-new-year.md in the project's files).
+- `dev_matr.h`: period-long grains read faster or slower (the pitch stays, no added delay), then sixteen resonances of a material
+  (`material_body.h`, shared with the picture `fx_pics_matr.cpp`). Catalog entry: `tools/native-lab/material_device.py`.
+- `heat_crush.h`: note-tuned sample and hold, mu-law grit, a sine on the heard pitch, an echo whose Bend goes through the curve.
+  All at 0 is Distort as before, sample for sample. Dials and presets: `tools/native-lab/five_effects.py`.
+
 ## The Echo (`ech`, 28 Dec 2026)
 - Sound: `native/engine/core/dev_echo.h` (three EchoTape units). The scene gives it `ev`, which notes echo and which of them the next
   chord does not hold (`echoLine` in `native/model/scene.h`). A picked note has `"th": 1`; a sound clip has `"th": [[from, length], ...]`.
@@ -1156,3 +1165,9 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
   `c:@lamps` in the design line), `echo_panel.cpp` (what they do).
 - While Throw is held, `hold` goes to the engine only; it is never in the song (`song::gEchoHeld` puts it into a scene built meanwhile).
 - Catalog entry: `tools/native-lab/echo_device.py`, run again after a conflict in catalog.json. Test: `fortuan_native_echo_test`.
+
+### Easy, the second face of a big device (30 Dec 2026, `easy_view.cpp`)
+- `easyDials(d)` names three or four dials of every device with tabs; one without a row gets its two main dials and its mix or gain. The view
+  is a card of its own in the body (`DevicePanel::buildEasy`); while it shows, the picture, the parameters' card and the twin button are
+  hidden. Its dials are stand-ins for the device's own (`DevicePanel::standIn`, the same as the Remote Controls').
+- It is kept as bit 16 of the shown bits (`DeviceHost::shownView`), with the song and without an undo step.

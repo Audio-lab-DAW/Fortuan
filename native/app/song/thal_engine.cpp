@@ -202,6 +202,12 @@ class ThalEngine : public Engine {
     for (auto& e : ev) out.push_back({e.ns, std::move(e.bytes)});
     return n;
   }
+  size_t hardwareDrain(std::vector<HardwareNote>& out) override {
+    std::vector<thal::HardwareNote> v;
+    thal::hardwareDrain(v);
+    for (auto& n : v) out.push_back({n.ns, std::move(n.port), {n.b[0], n.b[1], n.b[2]}});
+    return v.size();
+  }
   void linkSet(const LinkWant& w) override { thal::linkSet({w.on, w.startStop, w.bpm, w.bar, w.offsetMs}); }
   LinkNow linkNow() override {
     const thal::LinkNow n = thal::linkNow();

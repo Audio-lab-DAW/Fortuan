@@ -405,6 +405,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_listen_test --out nui-out/listen | tee listen.txt
           { echo "### Linux assistant listening skills"; echo; echo '```'; grep '^FAIL\|checks' listen.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Rebuild Song from Audio (tracks add up to the file, sample for sample)
+        run: |
+          set -o pipefail
+          build/fortuan_native_rebuild_test --out nui-out/rebuild | tee rebuild.txt
+          { echo "### Linux rebuild song"; echo; echo '```'; grep '^FAIL\|checks\|score\|differ' rebuild.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Lanes and modulators for every knob (dials, Touch and Latch; exports through the engine)
         run: |
           set -o pipefail
@@ -867,7 +872,7 @@ jobs:
     # SAFETY: the Mac mini only for this repository, its owner, never a pull request (as in native-app.yml)
     if: github.event_name != 'workflow_dispatch' || (inputs.machine != 'own' && inputs.machine != 'own-quiet') || (inputs.machine == 'own' && github.repository_owner_id == '360039460' && github.repository_id == '1468147080')
     runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'own') && fromJSON('["self-hosted","macOS","ARM64"]') || (github.event_name == 'workflow_dispatch' && inputs.machine == 'intel') && 'macos-15-intel' || 'macos-15' }}
-    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'intel') && 130 || 110 }}   # a slow Apple Silicon machine built for 67 and was stopped in the tests (31 Dec 2026)
+    timeout-minutes: ${{ (github.event_name == 'workflow_dispatch' && inputs.machine == 'intel') && 130 || 110 }}   # without a kept build, compiling alone took 66 minutes (30 Dec)
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
@@ -1051,7 +1056,7 @@ jobs:
   web:
     # the same C++ app built to WebAssembly (Skia on WebGL 2): the browser preview, 'tools/native-app/dev.sh preview'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45   # the build alone takes 17 to 28 minutes
+    timeout-minutes: 75   # a slow machine needed 40 for compiling alone (30 Dec 2026)   # the build alone takes 17 to 28 minutes
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: Tools
@@ -1190,7 +1195,7 @@ jobs:
           # Ilja 21 Dec: every other old release is deleted (Electron/web app native-app-*, v*, lab tests), so the page shows one app;
           # the cortex-* model releases stay (the app downloads models from them)
           for round in 1 2 3 4 5 6 7 8 9 10; do
-            tags=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -v -x -e "$T" -e 'cortex-.*' -e older-versions -e crash-symbols -e 'fortuan-[0-9.]*-build[0-9]*' || true)
+            tags=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -v -x -e "$T" -e 'cortex-.*' -e older-versions -e crash-symbols -e singer-models -e app-pictures -e 'fortuan-[0-9.]*-build[0-9]*' || true)
             [ -z "$tags" ] && break
             for t in $tags; do gh release delete "$t" --yes --cleanup-tag || true; done
           done

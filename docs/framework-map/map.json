@@ -4,7 +4,7 @@
   {
    "title": "You",
    "items": [
-    {"id": "hands", "kind": "notes", "icon": "mouse", "name": "Computer keys and mouse", "sub": "straight in from 1.872", "now": "Built for 1.872: the keyboard is read beside the screen, so a busy picture cannot hold a note back. A click on the drawn piano goes straight in too, but the screen has to see the click first.", "goal": "Heard as fast as a MIDI key.", "next": "Time it on a Mac, on Windows and on Fortuan OS."},
+    {"id": "hands", "kind": "notes", "icon": "mouse", "name": "Computer keys and mouse", "sub": "straight to the engine", "now": "Built for 1.872: the keyboard is read beside the screen, so a busy picture cannot hold a note back. A click on the drawn piano goes straight in too, but the screen has to see the click first.", "goal": "Heard as fast as a MIDI key.", "next": "Time it on a Mac, on Windows and on Fortuan OS."},
     {"id": "midi", "kind": "notes", "icon": "keys", "name": "MIDI controllers", "sub": "keyboards, Push, MPE", "now": "Straight to the engine, then to the screen. Notes in 1.871, 0.03 ms typical on the Mac mini. Bend, wheels, pressure and pads in 1.872. A song's own loop can be played from Push: it learns which pad is which sound, then follows your speed. While you play it adapts to your timing, to variations you repeat and to new shapes, each with a switch. The dials turn sixteen effects on it, and the lights show what each does. A window shows the Push in 3D with the shapes you play.", "goal": "Under 0.1 ms, also with a busy screen.", "next": "Time it with your own keyboard.", "step": 1},
     {"id": "mic", "kind": "sound", "icon": "mic", "name": "Mic and line in", "sub": "recording"},
     {"id": "files", "kind": "song", "icon": "file", "name": "Your files", "sub": ".421 songs, samples"}
@@ -22,7 +22,7 @@
    "items": [
     {"id": "playback", "kind": "sound", "icon": "song", "name": "Playback", "sub": "clips, tempo, warping by kind and piece", "code": ["native/engine/thalamus"], "now": "128 samples at a time while you play: 2.7 ms at 48 kHz.", "goal": "64 samples or fewer, without a click.", "next": "Reserve a processor core for sound on Fortuan OS, then try 64."},
     {"id": "instruments", "kind": "sound", "icon": "piano", "name": "Instruments", "sub": "49 built in", "code": ["native/instruments"]},
-    {"id": "effects", "kind": "sound", "icon": "fx", "name": "Effects and MIDI tools", "sub": "104 built in", "code": ["native/engine/core"]},
+    {"id": "effects", "kind": "sound", "icon": "fx", "name": "Effects and MIDI tools", "sub": "105 built in", "code": ["native/engine/core"]},
     {"id": "plugins", "kind": "sound", "icon": "plug", "name": "Your plug-ins", "sub": "VST3, CLAP, LV2, with ARA", "code": ["native/engine/plug", "native/host"], "note": "Run inside the app: one that crashes can take Fortuan down. The first scan runs apart.", "now": "Mac and Windows: inside the app, so one crash closes Fortuan. Linux: kept apart.", "goal": "A broken plug-in never stops the music.", "next": "Keep plug-ins apart on Mac and Windows too.", "step": 3},
     {"id": "mixgraph", "kind": "sound", "icon": "mix", "name": "Mixer", "sub": "tracks, groups, sends, master", "code": ["native/engine/mix"]},
     {"id": "mod", "kind": "notes", "icon": "mod", "name": "Modulation", "sub": "moves any dial"},
@@ -33,6 +33,7 @@
    "title": "You hear",
    "items": [
     {"id": "out", "kind": "sound", "icon": "out", "name": "Speakers", "sub": "or headphones", "list": ["Mac: Core Audio", "Windows: WASAPI, ASIO", "Linux: ALSA", "Upsampling to DAC, off at start"], "code": ["native/common"], "now": "No end-to-end time measured yet.", "goal": "Key to sound under 3 ms on Fortuan OS with a fast sound card.", "next": "Measure it with a cable from the output back to the input.", "step": 2},
+    {"id": "gear", "kind": "sound", "icon": "plug", "name": "Your hardware", "sub": "effects and synths, through Outboard", "code": ["native/engine/mix"]},
     {"id": "asio", "kind": "sound", "icon": "out", "name": "ASIO", "sub": "Windows, past the mixer", "list": ["Driver of the card maker", "Joins the ranked devices"], "code": ["native/common/asio_host.cpp"], "now": "In 1.871.", "goal": "The shortest way to the sound card on Windows.", "next": "Try it with a real sound card."}
    ]
   }
@@ -42,8 +43,9 @@
    "title": "On your computer, in the background",
    "items": [
     {"id": "stems", "kind": "work", "icon": "split", "name": "Unmix and stem split", "sub": "a program of its own", "code": ["native/app/ai/stems.h", "native/app/ai/unmix.h"]},
+    {"id": "rebuild", "kind": "work", "icon": "split", "name": "Rebuild Song", "sub": "a song back into tracks", "code": ["native/app/rebuild"]},
     {"id": "singer", "kind": "work", "icon": "mic", "name": "Real singer", "sub": "sings Vocal's lines", "code": ["native/app/singer"]},
-    {"id": "mixcheck", "kind": "work", "icon": "check", "name": "Mix check", "sub": "levels, clashes"},
+    {"id": "mixcheck", "kind": "work", "icon": "check", "name": "Mix check", "sub": "levels, clashes, Start my mix"},
     {"id": "similar", "kind": "work", "icon": "ear", "name": "Similar sounds", "sub": "listens to samples", "code": ["native/app/similar"]},
     {"id": "generate", "kind": "work", "icon": "piano", "name": "Generate and Sing", "sub": "ideas, hum to notes"},
     {"id": "copies", "kind": "work", "icon": "rec", "name": "Keep dials", "sub": "copies of instruments", "code": ["native/app/copies"]}
@@ -53,7 +55,7 @@
    "title": "Online, only when used",
    "items": [
     {"id": "assistant", "kind": "net", "icon": "chat", "name": "Assistant", "sub": "the service you choose"},
-    {"id": "updates", "kind": "net", "icon": "down", "name": "Updates", "sub": "new versions"},
+    {"id": "updates", "kind": "net", "icon": "down", "name": "Updates", "sub": "new versions", "code": ["tools/release-watch"], "note": "Daily: what is ready by midday is out in the evening, and a script on GitHub checks that it arrived and starts failed steps again."},
     {"id": "splice", "kind": "net", "icon": "net", "name": "Splice", "sub": "samples", "code": ["native/app/splice"]},
     {"id": "feedback", "kind": "net", "icon": "chat", "name": "Feedback", "sub": "reports to the makers", "code": ["native/app/feedback", "native/app/crash", "feedback", "tools/bugs"], "note": "Crash and performance reports go out only when you say so. A script puts the same ones together and opens what is new; that starts a repair."},
     {"id": "together", "kind": "song", "icon": "file", "name": "Work together", "sub": "a folder you share", "list": ["Take turns, or send and accept", "Finished sound where a plug-in is missing", "Sets for and from Ableton Live"], "code": ["native/app/together", "native/app/song/finished.cpp", "native/app/imports/als_write.cpp"]}
@@ -69,6 +71,7 @@
   {"from": "files", "to": "song", "kind": "song"},
   {"from": "screen", "to": "song", "kind": "song", "both": true},
   {"from": "song", "to": "playback", "kind": "song"},
+  {"from": "effects", "to": "gear", "kind": "sound", "both": true},
   {"from": "mixgraph", "to": "out", "kind": "sound"},
   {"from": "playback", "to": "instruments", "kind": "sound"},
   {"from": "instruments", "to": "effects", "kind": "sound"},
