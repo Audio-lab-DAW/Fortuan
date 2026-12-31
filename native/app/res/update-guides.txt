@@ -2,6 +2,23 @@
 # "== " and the note's name without its full stop, then 2 to 4 steps "sign: words", and "show: command" for the Show me button.
 # Signs: add, click, menu (right-click), drag, play, stop, listen, settings.
 
+== Start my mix
+menu: Choose Mix > Start My Mix
+click: Untick what you do not want
+click: Press Apply
+listen: Play it, or press Undo
+show: mix.start
+
+== Easy view for big devices
+add: Add a big device, Quasar for example
+click: Press Easy, left of the tabs
+click: All dials brings the rest back
+
+== Keys
+add: Add a Keys track
+click: Pick Organ, E-Piano, Clav or Tape
+drag: Pull the drawbars in the picture
+
 == Real singer for Vocal
 add: Add Vocal to a track and write words
 click: Get the singer, a one-time download
@@ -36,7 +53,7 @@ listen: Press Match and listen
 == Echo that knows your song
 add: Add Echo to a track
 click: Pick Slap, Groove or Throw
-drag: Turn up Make room
+drag: Turn up Duck
 
 == Double a vocal in one click
 menu: Right-click a vocal clip

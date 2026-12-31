@@ -6,12 +6,13 @@
 #include <cstring>
 #include <random>
 using namespace al::inst;
-static std::vector<float> run(const std::string& name, int seed, int up, const char* tun, bool legato) {
+static std::vector<float> run(const std::string& name, int seed, int up, const char* tun, bool legato, const char* json = nullptr) {
     auto I = makeInstrument(name); I->prepare(48000);
     std::mt19937 g((unsigned)seed * 7919u);
     if (seed) for (auto& p : I->params()) { const double u = (g() % 1000) / 999.0; if (g() % 3 == 0) I->set(p.key, p.min + (p.max - p.min) * u); }
     if (legato) { for (const char* k : {"mono", "leg"}) I->set(k, 1); for (const char* k : {"vm", "gm", "mono"}) I->setText(k, k[0] == 'v' ? "Legato" : "a"); I->set("glide", .05); I->set("gl", .05); }
-    al::JValue none; I->setJson(none);
+    al::JValue none; std::string err; if (json) al::parseJson(json, none, err); I->setJson(none);
+    if (json) I->setText("kind", none["kind"].s);
 #ifndef NO_TUNING
     if (tun) I->setTuning(tun);
 #endif
@@ -65,11 +66,18 @@ int main(int c, char** v) {
         for (const char* k : {"drums", "kick", "pzd", "pzdrums", "vxkit", "snps", "zclap", "zhat", "zsnare", "ztom"}) stays = stays || n == k;
         for (int s = 0; s < 2; s++) {
             const auto key = run(n, 0, 0, nullptr, s), a = run(n, 0, 0, lift.c_str(), s), b = run(n, 0, 1, nullptr, s);
-            const bool own = n == "cortex" || n == "emit" || n == "pno" || n == "meldo";
+            const bool own = n == "cortex" || n == "keybd" || n == "emit" || n == "pno" || n == "meldo";
             const double to = own ? alike(tones(a), tones(b)) : alike(a, b), was = own ? alike(tones(a), tones(key)) : alike(a, key); char t[160];
             std::snprintf(t, sizeof t, "%-8s%s  as the next key %.4f, as before %.4f%s", n.c_str(), s ? " legato" : "       ", to, was, stays ? "  (stays)" : "");
             ok(stays ? was > .9999 : to > .95 || (to > was + .3), t);
         }
+    }
+    // Keys is four instruments in one, and Electrum holds up to four
+    if (c < 2) for (const auto& [n, js] : {std::pair<const char*, const char*>{"keybd", "{\"kind\":\"organ\"}"}, {"keybd", "{\"kind\":\"epiano\"}"}, {"keybd", "{\"kind\":\"clav\"}"}, {"keybd", "{\"kind\":\"tape\"}"},
+             {"etrum", "{\"way\":\"layer\",\"melt\":0,\"a\":{\"preset\":\"venom\"},\"b\":{\"preset\":\"venom\"},\"c\":{\"preset\":\"venom\"},\"d\":{\"preset\":\"venom\"},\"alev\":-36,\"blev\":-36,\"clev\":-36}"}}) {
+        const auto key = run(n, 0, 0, nullptr, false, js), a = run(n, 0, 0, lift.c_str(), false, js), b = run(n, 0, 1, nullptr, false, js);
+        const double to = alike(tones(a), tones(b)), was = alike(tones(a), tones(key)); char t[400];
+        std::snprintf(t, sizeof t, "%s %.24s  as the next key %.4f, as before %.4f", n, js, to, was); ok(to > .9 && to > was + .1, t);
     }
     std::printf("%s\n", bad ? "FAIL" : "PASS"); return bad ? 1 : 0;
 #endif

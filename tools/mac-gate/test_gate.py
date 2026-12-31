@@ -33,8 +33,9 @@ try:
     set_(level=20); st = {}; gate.tick(st); ok("one low reading stops nothing", len(names()) == 14); gate.tick(st)
     ok("memory runs low: the job ends with 75", c.wait(25) == 75); ok("and nothing of it stays", until(lambda: not names(), 3))
     print("     said:", c.stderr.read().strip().splitlines()[-1])
-    for k, v in dict(level=30, disk=8 << 30, swap=3 << 30).items():
-        set_(**{k: v}); beat(); ok(f"no start with {k} {v}", go(1, 1, "--wait", "0.02").wait(20) == 75)
+    ok("old swap with much memory free blocks nothing", not gate.swap_bad({"swap": 8 << 30, "level": 70, "pressure": 1}, gate.SWAP_STOP))
+    for k in (dict(level=30), dict(disk=8 << 30), dict(swap=3 << 30, level=48)):
+        set_(**k); beat(); ok(f"no start with {k}", go(1, 1, "--wait", "0.02").wait(20) == 75)
     set_(idle=5, use=N - 4); beat(); c = go(6, 5); ok("a job starts beside Ilja with 2 compilers", until(lambda: len(names()) == 5) and until(lambda: beat() or running() == 2)); c.kill(); c.wait()
     ok("the gate itself is killed: the rest is left over", len(names()) == 5)
     st = {}; gate.tick(st); ok("outside the gate: 2 compilers go on, the others are held", until(lambda: sum(not p.stopped for p in names()) == 2, 3))
@@ -50,14 +51,34 @@ try:
     set_(level=5); gate.tick({}); ok("memory low: its compilers go, the runner itself lives on to report it", w.wait(25) == 3 and until(lambda: not names(), 8)); set_(); beat()
     os.utime(gate.BEAT, (0, 0)); ok("no watchdog, no job", go(1, 1, "--wait", "0.02").wait(20) == 75)
     real, stop, ended = gate.ai_loaded, gate.end, []; gate.ai_loaded = lambda ps: [1]; gate.end = lambda x, hard=False: ended.append(x)
-    gate.Load.look = lambda self, own: 0; gate.tree = lambda ps, x: []
+    gate.Load.look = lambda self, own: 0; real_t = gate.tree; gate.tree = lambda ps, x: []; gate.groups = lambda ps, i: {}
     def ai(n, **k):
-        ended.clear(); st = {}; set_(**k)
+        ended.clear(); st = {}; set_(**k)  # its own state each time
         for _ in range(n): gate.tick(st)
         return bool(ended)
     ok("local AI, nobody there: a short dip passes", not ai(3, level=20)); ok("a longer one ends it", ai(4, level=20))
-    ok("really short ends it at once", ai(1, level=14)); ok("Ilja there: a dip ends it at once", ai(1, level=20, idle=1))
-    gate.ai_loaded, gate.end = real, stop
+    ok("really short ends it at once", ai(1, level=14)); ok("Ilja there: it goes at once", ai(1, level=90, idle=1)); ok("a film playing counts as Ilja", ai(1, video=True))
+    gate.ai_loaded, gate.end, gate.tree = real, stop, real_t
+    set_(); beat(); c = go(60, 3, "--analysis"); ok("analysis through the gate runs while nobody is there", until(lambda: beat() or running() == 3))
+    set_(idle=1); ok("Ilja comes back: it stands still", until(lambda: beat() or running() == 0)); beat()
+    ok("and none starts", "analysis waits" in "; ".join(gate.why_not(True)) and not gate.why_not(False))
+    set_(); ok("Ilja leaves: it goes on", until(lambda: beat() or running() == 3))
+    subprocess.run(G + ["pause", "1"], stdout=subprocess.DEVNULL); ok("Ilja's pause holds it, away or not", until(lambda: beat() or running() == 0))
+    subprocess.run(G + ["go"], stdout=subprocess.DEVNULL); ok("and 'go' lets it on", until(lambda: beat() or running() == 3)); c.terminate(); c.wait(20)
+    x = subprocess.Popen(["/usr/bin/python3", "-c", "import time; time.sleep(20)"], cwd=T); time.sleep(1); ps = gate.procs()
+    ok("Apple's Python is a program, not an app", not gate.app(ps[x.pid])); x.kill(); x.wait()
+    # a program that never asked the gate, with a made-up size
+    x = subprocess.Popen([S, "90"]); ps = gate.procs(); g = {(x.pid, ps[x.pid].start): None}; big = [0]; real_f = gate.footprint
+    gate.footprint = lambda pid: big[0]; st = {}; logs = []
+    def look(gb, quiet, low=0, level=70):
+        big[0] = int(gb * gate.GB); ps = gate.procs(); st["low"] = low
+        gate.analysis(st, {k: [ps[k[0]]] for k in g if k[0] in ps}, quiet, {"level": level}, bool(low), "test"); time.sleep(0.2)
+        return "gone" if x.poll() is not None else "held" if gate.procs()[x.pid].stopped else "runs"
+    ok("a small program of ours is left alone", look(0.1, False) == "runs"); ok("1.5 GB beside Ilja: held", look(1.5, False) == "held")
+    ok("nobody there: it goes on", look(1.5, True) == "runs"); ok("4 GB, nobody there: runs", look(4, True) == "runs")
+    ok("12 GB: ended, also at night", look(12, True) == "gone")
+    x = subprocess.Popen([S, "90"]); ps = gate.procs(); g = {(x.pid, ps[x.pid].start): None}; ok("3 GB when Ilja is there: ended", look(3, False) == "gone")
+    gate.footprint = real_f
 finally:
     for p in names(): os.kill(p.pid, signal.SIGKILL)
     shutil.rmtree(T, ignore_errors=True)

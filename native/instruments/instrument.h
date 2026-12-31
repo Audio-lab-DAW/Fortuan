@@ -90,8 +90,8 @@ public:
     void keyNotes(const JValue& o) { if (o["tun"].t == JValue::String) setTuning(o["tun"].s); if (o["gkey"].t == JValue::Undefined) return; Params q; q.v = o; key_.notes.read(q); }
     // where the song's keys sound ("tun", engine/core/key_tuning.h; empty: as ever). Also while it plays, on the audio thread: the next
     // note stands there. Drums, slices and the sung lines of a Vocal do not ask
-    void setTuning(const std::string& t) { if (t.empty() && !key_.tuning.on) return; key_.tuning.read(t); quiet_ = 0; for (int i = 0; i < 3; i++) if (Instrument* in = place(i)) in->setTuning(t); retuned(); }
-    void tuneAs(const Instrument& main) { if (key_.tuning.turn == main.key_.tuning.turn && key_.tuning.on == main.key_.tuning.on) return; key_.tuning = main.key_.tuning; for (int i = 0; i < 3; i++) if (Instrument* in = place(i)) in->tuneAs(main); retuned(); }   // an expression lane, as its track
+    void setTuning(const std::string& t) { if (t.empty() && !key_.tuning.on) return; key_.tuning.read(t); quiet_ = 0; for (int i = 0; i < 4; i++) if (Instrument* in = place(i)) in->setTuning(t); retuned(); }
+    void tuneAs(const Instrument& main) { if (key_.tuning.turn == main.key_.tuning.turn && key_.tuning.on == main.key_.tuning.on) return; key_.tuning = main.key_.tuning; for (int i = 0; i < 4; i++) if (Instrument* in = place(i)) in->tuneAs(main); retuned(); }   // an expression lane, as its track
     void keyBeat(double beat) { key_.beat = beat; }
     double outDb() const { return outDb_; }
     void setOutDb(double db) { outDb_ = db; }
@@ -149,6 +149,7 @@ public:
     // before prepare(): the song plays, so long work may be done beside the sound (engine/core/aside.h) and is heard a few
     // milliseconds later. Never said for an export or a test: they sound the same every time
     virtual void setLive(bool on) { (void)on; }
+    virtual bool hardware() const { return false; }   // it plays a synth outside through the sound card (outbi.cpp): its track runs on the device's thread
 
     // ---- audio thread ----
     // events for the next process() call, at frame `offset` of it (0 .. n-1); any order

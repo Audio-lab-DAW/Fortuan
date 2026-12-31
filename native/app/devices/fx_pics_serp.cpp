@@ -182,7 +182,7 @@ bool snakeTold(const std::vector<float>& r) { return r.size() > 4 && (r[0] > kQu
 void snakeHandles(const DeviceDef& d, const DeviceState& st, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   const Snake G(d, st, z);
   const SkPoint h = G.head(), q = G.dot();
-  PicHandle b = handle("bite", h.x() + 4, h.y(), SK_ColorWHITE, "Bite " + pct(G.bite * 100), {"bite"}, [G](DeviceState& s, SkPoint, SkPoint m) {
+  PicHandle b = handle("bite", h.x() + 4, h.y(), SK_ColorWHITE, "Feedback " + pct(G.bite * 100), {"bite"}, [G](DeviceState& s, SkPoint, SkPoint m) {
     s.v["bite"] = std::round(clampd(G.bite * 100 - m.y() * 1.1, 0, 110));
   });
   b.click = true;

@@ -2,6 +2,8 @@
 // silver on the right, and in each the emblem of the instrument that stands there. Melt lets them run into each other.
 //   a click on the upper line   another instrument        a click on the emblem   opens it
 //   a click on the lower line   another preset of it      a drag on the emblem    its two main dials, across and up
+// In layers: up to four lines, one for each instrument, with the keys it plays on.
+#include "core/note_name.h"
 #include "devices/emblems.h"
 #include "devices/inst_pics_kit.h"
 #include "devices/melt_places.h"
@@ -66,8 +68,88 @@ void draw(SkCanvas* c, SkSize z, const PicArgs& a, const Now& n) {
   for (int i = 0; i < std::min(n.waiting, 8); ++i) c->drawCircle(z.width() / 2 - 4.f * (float)(std::min(n.waiting, 8) - 1) + 8 * (float)i, G.base - 7, 2, fill(kGold));  // keys that A still holds and B takes over soon
 }
 
+// layers: a line for each, its instrument at the left and at the right the keys it plays on, over one keyboard
+constexpr SkColor kFour[4] = {kGold, kSilver, 0xff63c7a4, 0xffd98ac2};  // colour: C and D, beside the two metals
+struct Layers {
+  float w, h, x0 = 158, x1, top = 6, row, keys;
+  explicit Layers(SkSize z) : w(z.width()), h(z.height()), x1(z.width() - 32), keys(z.height() - 26) { row = (keys - top - 4) / 4; }
+  float x(double key) const { return x0 + (x1 - x0) * (float)clampd(key / 128, 0, 1); }
+  double key(float px) const { return (px - x0) / (x1 - x0) * 128; }
+  SkRect line(int i) const { return SkRect::MakeXYWH(6, top + (float)i * row, w - 12, row - 4); }
+  SkRect face(int i) const { const SkRect r = line(i); return SkRect::MakeXYWH(r.left() + 4, r.top() + 3, 44, r.height() - 6); }
+  SkRect bar(int i, double lo, double hi) const { const SkRect r = line(i); return SkRect::MakeLTRB(x(lo), r.top() + 7, x(hi + 1), r.bottom() - 7); }
+};
+std::string keyOf(int i, const char* k) { return std::string(1, (char)('a' + i)) + k; }
+void layerPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
+  V v{a.d, a.s};
+  const Layers G(z);
+  for (int i = 0; i < 4; ++i) {
+    const SkRect r = G.line(i);
+    const bool on = melts::taken(a.s, i);
+    c->drawRoundRect(r, 4, 4, fill(white(on ? .05f : .025f)));
+    if (!on) { text(c, a, "+ Add layer", r.left() + 12, r.centerY() + 4, white(.5f), 10.5f, 0, true); continue; }
+    const DeviceDef* d = melts::def(a.s, i);
+    const std::string p = melts::presetName(a.s, i);
+    if (d) drawEmblem(c, G.face(i), d->type, 4);
+    c->save();
+    c->clipRect(SkRect::MakeLTRB(0, 0, G.x0 - 6, z.height()));
+    text(c, a, d ? d->name : "", 58, r.centerY() - 2, kFour[i], 10.5f, 0, true);
+    text(c, a, p.empty() ? "Own settings" : p, 58, r.centerY() + 11, white(.62f), 9.5f, 0, false);
+    c->restore();
+    const double lo = v(keyOf(i, "lo").c_str(), 0), hi = v(keyOf(i, "hi").c_str(), 127);
+    if (hi >= lo) c->drawRect(G.bar(i, lo, hi), fill(withAlpha(kFour[i], .45f)));
+  }
+  static constexpr bool kBlack[12] = {false, true, false, true, false, false, true, false, true, false, true, false};
+  c->drawRect(SkRect::MakeLTRB(G.x0, G.keys, G.x1, z.height() - 8), fill(white(.8f)));
+  for (int k = 0; k < 128; ++k)
+    if (kBlack[k % 12]) c->drawRect(SkRect::MakeLTRB(G.x(k), G.keys, G.x(k + 1), z.height() - 14), fill(0xff1c1c20));  // colour: a black key
+  for (int k = 12; k < 128; k += 12) c->drawRect(SkRect::MakeXYWH(G.x(k) - .5f, G.keys, 1, 18), fill(0xff6b6b72));  // colour: where an octave begins, on the white keys
+  text(c, a, "Keys", G.x0 - 8, G.keys + 12, white(.5f), 9.5f, 2, false);
+}
+void layerMove(SkCanvas* c, SkSize z, const PicArgs& a) {
+  V v{a.d, a.s};
+  const Layers G(z);
+  static constexpr size_t kAt[4] = {0, 1, 6, 7};
+  for (int i = 0; i < 4; ++i) {
+    if (!melts::taken(a.s, i) || a.heard->report.size() < 8) continue;
+    const float loud = (float)clampd(std::sqrt(a.heard->rep(kAt[i])), 0, 1);
+    const SkRect b = G.bar(i, v(keyOf(i, "lo").c_str(), 0), v(keyOf(i, "hi").c_str(), 127));
+    if (loud > .01f && b.width() > 0) c->drawRect(SkRect::MakeLTRB(b.left(), b.bottom() - b.height() * loud, b.right(), b.bottom()), fill(withAlpha(kFour[i], .55f)));
+  }
+  for (const auto& n : a.heard->notes) {
+    const double t = a.heard->age(n);
+    if (t >= 0 && t < a.heard->dur(n)) c->drawRect(SkRect::MakeLTRB(G.x(n.pitch), G.keys, G.x(n.pitch + 1), z.height() - 8), fill(kGold));
+  }
+}
+void layerHandles(const DeviceDef& d, const DeviceState& s, SkSize z, std::vector<PicHandle>& o) {
+  V v{d, s};
+  const Layers G(z);
+  for (int i = 0; i < 4; ++i) {
+    if (!melts::taken(s, i)) continue;
+    const std::string lo = keyOf(i, "lo"), hi = keyOf(i, "hi");
+    const double a = v(lo.c_str(), 0), b = v(hi.c_str(), 127);
+    const float y = G.line(i).centerY();
+    PicHandle l = handle(lo, G.x(a), y, kFour[i], "From " + noteName((int)a), {lo}, [G, lo, b](DeviceState& q, SkPoint p, SkPoint) { q.v[lo] = clampd(std::round(G.key(p.x())), 0, b); });
+    PicHandle h = handle(hi, G.x(b + 1), y, kFour[i], "To " + noteName((int)b), {hi}, [G, hi, a](DeviceState& q, SkPoint p, SkPoint) { q.v[hi] = clampd(std::round(G.key(p.x()) - 1), a, 127); });
+    l.look = h.look = PicHandle::Thumb;
+    o.push_back(std::move(l));
+    o.push_back(std::move(h));
+  }
+}
+bool layerTap(const DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  const Layers G(z);
+  for (int i = 0; i < 4; ++i) {
+    if (!G.line(i).contains(p.x(), p.y()) || p.x() > G.x0 - 4) continue;
+    const bool on = melts::taken(s, i);
+    keys = {"place:" + std::string(1, (char)('a' + i)) + (on && G.face(i).contains(p.x(), p.y()) ? ":open" : on && p.y() > G.line(i).centerY() + 1 ? ":preset" : ":inst")};
+    return true;
+  }
+  return false;
+}
+
 void paint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
+  if (melts::layers(a.s)) { c->drawRect(SkRect::MakeSize(z), fill(wellGround(kGround))); layerPaint(c, z, a); return; }
   const Pools G(z);
   c->drawRect(SkRect::MakeSize(z), fill(wellGround(kGround)));
   const double melt = v("melt", 50) / 100;
@@ -89,6 +171,7 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
 }
 
 void move(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  if (melts::layers(a.s)) { layerMove(c, z, a); return; }
   const Heard& H = *a.heard;
   V v{a.d, a.s};
   Now n{v("melt", 50) / 100, {.5f, .5f}};
@@ -101,6 +184,7 @@ void move(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
 }
 
 void handles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
+  if (melts::layers(s)) { layerHandles(d, s, z, o); return; }
   V v{d, s};
   const Pools G(z);
   const double melt = v("melt", 50);
@@ -125,6 +209,7 @@ void handles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, s
 }
 
 bool tap(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  if (melts::layers(s)) return layerTap(s, z, p, keys);
   const Pools G(z);
   const double melt = V{d, s}("melt", 50) / 100;
   for (int i = 0; i < 2; ++i) {
