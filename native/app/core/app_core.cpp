@@ -63,6 +63,7 @@
 #include "cmds/arrange_commands.h"
 #include "cmds/live_commands.h"
 #include "cmds/more_commands.h"
+#include "rest/seal.h"
 #include "rest/clip_menu.h"
 #include "rebuild/rebuild_cmd.h"
 #include "cmds/track_menu.h"
@@ -1841,6 +1842,7 @@ void AppCore::timeUp() {
   if (fFiles2) fFiles2->hearLater();
   if (std::exchange(fTakesDue, false)) takesBack(false);
   keepTimeUp();
+  if (fSealer) fSealer->timeUp();
   cloudTimeUp();
 }
 
