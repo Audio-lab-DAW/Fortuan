@@ -119,6 +119,7 @@ struct HdrState {
   bool split = false;             // split stereo pan: its two sides, and the one in the hand
   SplitPan::Sides sides;
   SplitPan::Part held = SplitPan::None;
+  bool tog = false;               // a group whose tracks are edited together: two rings before the name
   TrackSign sign;                 // before the name, where the layout has no picture
   int lanes = 0;
   bool used = false;              // R: the track has automation
