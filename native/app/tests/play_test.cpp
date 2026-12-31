@@ -310,7 +310,7 @@ int pluginsApart(const char* argv0, const std::string& folder) {
     std::string sc = s.sceneJsonOf(v, 48000, dir);
     if (!rec.empty()) {
       const size_t at = sc.find("\"id\":\"t1\"");
-      if (at != std::string::npos) sc.insert(at, "\"rec\":{\"f\":\"" + inJson(rec) + "\",\"g\":1,\"n\":0},");
+      if (at != std::string::npos) sc.insert(at, "\"rec\":{\"f\":\"" + inJson(rec) + "\",\"g\":2,\"n\":0},");  // (the bounce went through the master's 6 dB of headroom; the app records without it)
     }
     return sc;
   };
@@ -420,7 +420,8 @@ int pluginsApart(const char* argv0, const std::string& folder) {
       ++reports;
       for (auto& [id, v] : m) if (id == "t1") {
         const float l = std::max(v.l, v.r);
-        if (l > own * 0.3f) since = -1; else { if (since < 0) since = secs(t0, now); silent = std::max(silent, secs(t0, now) - since); }
+        if (l > own * 0.05f) since = -1;  // (a note that fades is no gap: the test synth's falls to a tenth before the next one)
+        else { if (since < 0) since = secs(t0, now); silent = std::max(silent, secs(t0, now) - since); }
       }
     }
     last = now;
