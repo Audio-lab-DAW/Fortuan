@@ -81,6 +81,11 @@ class ThalEngine : public Engine {
       const al::SceneDoc doc = docOf(scene, dir, map, fresh);
       if (!fOpen) {
         std::string o = openChosen();
+        const size_t a = o.find("\"error\":\"");  // the answer is JSON: the person reads only its words
+        if (a != std::string::npos) {
+          const size_t b = o.find('"', a + 9);
+          o = o.substr(a + 9, b == std::string::npos ? b : b - a - 9);
+        }
         if (!fOpen) res = "the sound output did not open: " + o;
         else if (!fAhead) {
           // task SPB: look-ahead on, once, before the first song (switching it later would stop the sound for a moment).
