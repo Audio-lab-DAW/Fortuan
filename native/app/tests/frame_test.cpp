@@ -16,6 +16,7 @@
 #include "ai/net.h"
 #include "core/app_core.h"
 #include "core/shader_cache.h"
+#include "frame/axolotl.h"
 #include "frame/frame.h"
 #include "frame/splash.h"
 #include "pf421.h"
@@ -80,8 +81,8 @@ struct Rig {
     app->frameDone({2.0, -1, dt * 1000});
   }
   void settle(double s = 0.5) { for (double t = 0; t < s; t += 1 / 60.0) frame(); }
-  void shot(const std::string& name) {
-    settle(0.4);
+  void shot(const std::string& name) { settle(0.4); picture(name); }
+  void picture(const std::string& name) {  // as it is at this moment
     app->draw(surf->getCanvas(), W, H, 1, now, true);
     SkPixmap pm;
     surf->peekPixels(&pm);
@@ -1182,26 +1183,65 @@ void testPanels(const std::string& out) {
 
   // About
   r.fr().cmds.run("app.about");
+  r.settle(3.5);  // every picture has done its first move
   r.shot("about");
-  check(r.findAny("Mix in 3D") != nullptr && r.findAny("Stem splitter") != nullptr && r.findAny("Check for updates") != nullptr, "About: the main features and Check for updates are shown");
-  check(r.findAny("Synapse") == nullptr && r.findAny("Copy details") == nullptr, "About: the rest waits behind More features");
+  check(r.findAny("Sharp") != nullptr && r.findAny("Room") != nullptr && r.findAny("Check for updates") != nullptr, "About: the main features and Check for updates are shown");
+  check(r.findAny("Neural synthesizer") == nullptr && r.findAny("Copy details") == nullptr, "About: the rest waits behind More features");
   r.click(r.findAny("More features"));
   r.settle(0.4);
   r.shot("about-more");
-  check(r.findAny("Synapse") != nullptr && r.findAny("421Thalamus") != nullptr && r.findAny("Mix in 3D") == nullptr, "About: More features shows the whole list instead");
+  check(r.findAny("Neural synthesizer") != nullptr && r.findAny("Own sound engine") != nullptr && r.findAny("Sharp") == nullptr, "About: More features shows the whole list instead");
   r.click(r.findAny("Copy details"));
   check(r.host.clip.find("Fortuan ") == 0 && r.host.clip.find("0.1.0") != std::string::npos, "About: Copy details");
   r.click(r.findAny("Back"));
   r.settle(0.4);
-  check(r.findAny("Mix in 3D") != nullptr && r.findAny("Synapse") == nullptr, "About: Back shows the main features again");
+  check(r.findAny("Sharp") != nullptr && r.findAny("Neural synthesizer") == nullptr, "About: Back shows the main features again");
   r.click(r.findAny("How it works"));
   r.settle(0.4);
   r.shot("about-map");
-  check(r.findAny("Speakers") != nullptr && r.findAny("The song") != nullptr && r.findAny("Mixer") != nullptr && r.findAny("Updates") != nullptr && r.findAny("Mix in 3D") == nullptr,
+  check(r.findAny("Speakers") != nullptr && r.findAny("The song") != nullptr && r.findAny("Mixer") != nullptr && r.findAny("Updates") != nullptr && r.findAny("Sharp") == nullptr,
         "About: How it works shows the framework map (compiled in from docs/framework-map/map.json)");
+  {  // its three moves, and nothing drawn between them (Ilja, 31 Dec 2026)
+    View* first = r.findAny("Speakers");
+    r.click(r.findAny("Back"));
+    r.settle(0.4);
+    r.app->pointer({PointerEvent::Move, 2, 2});
+    const auto later = axolotlHost().later;
+    axolotlHost().later = [](double) {};  // (this window has no arrangement, which sets it)
+    r.click(r.findAny("How it works"));
+    r.app->pointer({PointerEvent::Move, 2, 2});
+    const auto drawn = [&](double s) { int n = 0; for (double t = 0; t < s; t += 1 / 60.0) { r.now += 1 / 60.0; if (!r.app->needsFrame(r.now)) continue; r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now); r.app->frameDone({2.0, -1, 1000 / 60.0}); ++n; } return n; };
+    drawn(1.1);
+    r.picture("about-map-open");
+    drawn(3);
+    const int rest = drawn(15);
+    check(rest <= 1, "About: the map draws nothing between its moves (" + std::to_string(rest) + " frames in 15 s)");
+    double clock = NowAndThen::clock() + 60;
+    axolotlHost().clock = [&] { return clock; };
+    const auto front = axolotlHost().front;
+    axolotlHost().front = [] { return true; };
+    int slow = 0;
+    for (int i = 0; i < 60; ++i) { clock += 0.05; r.app->timeUp(); slow += drawn(0.05) > 0; if (i == 50) r.picture("about-map-slow"); }
+    check(slow > 50, "About: now and then a slow glow, 20 pictures a second (" + std::to_string(slow) + " in 3 s)");
+    clock += 60;
+    r.app->timeUp();
+    axolotlHost().clock = nullptr;
+    axolotlHost().front = front;
+    axolotlHost().later = later;
+    drawn(0.2);
+    const SkPoint at = r.centre(r.findAny("Mixer"));
+    r.app->pointer({PointerEvent::Move, at.x(), at.y()});
+    drawn(0.2);
+    r.picture("about-map-part");
+    drawn(1.5);  // its tip opens too
+    const int held = drawn(5);
+    check(first && held <= 1, "About: a part under the pointer stands still once it is marked (" + std::to_string(held) + " frames in 5 s)");
+    r.app->pointer({PointerEvent::Move, 2, 2});
+    r.settle(0.5);
+  }
   r.click(r.findAny("Back"));
   r.settle(0.4);
-  check(r.findAny("Mix in 3D") != nullptr && r.findAny("Speakers") == nullptr, "About: Back leaves the map");
+  check(r.findAny("Sharp") != nullptr && r.findAny("Speakers") == nullptr, "About: Back leaves the map");
   r.closeAll();
 
   // notifications
@@ -1331,7 +1371,7 @@ void testStartup(const std::string& out) {
     r.shot("settings-card");
     r.click(r.findAny("Fortuan " + fn::frame::artVersionLine()));
     r.settle(0.2);
-    check(r.findAny("Check for updates") != nullptr && r.findAny("Mix in 3D") != nullptr, "Settings: a click on the card opens the About page");
+    check(r.findAny("Check for updates") != nullptr && r.findAny("Sharp") != nullptr, "Settings: a click on the card opens the About page");
     r.closeAll();
     r.fr().session.project = lastPath;
     r.fr().session.addRecent(lastPath);

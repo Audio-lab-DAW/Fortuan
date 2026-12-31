@@ -1349,6 +1349,11 @@ class ArrangeScreen : public View, public ClipsHost {
   // task W1-C: the sections and markers (arrange/sections.h), under the ruler: a row of their own, or a slim strip while it is closed
   ArrSectionRow* sectionRow = nullptr;
   bool sectionRowOn = false;                     // the row is open
+  void showSaved(bool dirty);                     // the open song's tab: "Saved" or "Not saved"
+  void revealTracks();                           // a song was opened: its tracks' clips come in one by one
+  double revealT = -1;                           // since when (-1 = not now)
+  int revealed = 0;                              // rows shown so far
+  bool partFlags = false;                        // song parts as flags and lines, not blocks and shading
   void setSectionRow(bool on);
   int selectedSection() const;                   // -1 = none
   void selectSection(int i);                     // a click on it; Enter renames it

@@ -47,6 +47,8 @@ struct MixEar : BusGraph::Measure {
         return al::mm::write(path, r);
     }
 };
+// "seal":"<file>" in place of "out": the Sound seal (dsp/al_seal.h): the fingerprint of every point of the mixer. It is a
+// measuring pass in all other ways, and always takes the seed it is given, so the same song gives the same seal.
 // a background render makes way: it is told to stop and waited for (one quantum, a few ms)
 static void bounceYield() {
     if (!E.bouncing.load() || !E.bounceBg.load()) return;
@@ -55,6 +57,7 @@ static void bounceYield() {
 }
 // one file of an export: its own copy of the song. An export has one, or several stems at once ("more")
 struct BounceRun {
+    bool seal = false; long long seed = 1;
     BusGraph* G = nullptr; Eng::AutoSet* AS = nullptr; ParamTable* XT = nullptr; FILE* f = nullptr; long long f0 = 0, n = 0;
     std::string out, sk = "[]", amiss; double loadMs = 0, ms = 0; long long lat = 0; float peak = 0; uint64_t nonFinite = 0; bool ok = true, cancelled = false; DtlJob detail; std::string detailWhy;
     ~BounceRun() { if (f) fclose(f); delete G; delete AS; delete XT; }
@@ -69,21 +72,24 @@ static void bounceRender(BounceRun& r, int threads, bool bg, BounceShare& share)
     const int Q = G->quantum; r.lat = G->sourceDelay();
     std::vector<float> qL(Q), qR(Q), io; io.reserve(8192 * 2);
     long long skip = r.lat, done = 0, renderPos = r.f0;
-    std::unique_ptr<MixEar> ear; if (!f) ear.reset(new MixEar(*G, (double)n / G->sr));
+    std::unique_ptr<MixEar> ear; if (!f && !r.seal) ear.reset(new MixEar(*G, (double)n / G->sr));
+    std::unique_ptr<al::SealEar> sealer; if (r.seal) { sealer.reset(new al::SealEar(*G, (uint64_t)n)); sealer->on = false; }
     long long quanta = 0; int use = threads;
     std::unique_ptr<al::NodePool> pool;
     if (threads > 1 && G->nodes.size() > 1) { al::NodePool::Hooks h; h.begin = [](int) { al::npsg::quiet() = true; }; pool.reset(new al::NodePool(threads, h)); }
     G->seek((size_t)r.f0);   // the graph's sources start 'lat' frames late (delay compensation): that much more is rendered and dropped
     if (XT) { int direct = 0; for (int s : XT->used) pvTake(XT, G, s, 1, direct); }   // task VE7: the export's table: its values into this graph (a graph target's becomes its base)
-    if (!ear) { std::vector<uint8_t> moves(G->nodes.size(), 0); for (auto& L : AS->lanes) if (L.kind == PK_VOL && L.node >= 0) moves[(size_t)L.node] = 1; G->skipUnheard(moves, AS->ties); }
+    if (!ear && !sealer) { std::vector<uint8_t> moves(G->nodes.size(), 0); for (auto& L : AS->lanes) if (L.kind == PK_VOL && L.node >= 0) moves[(size_t)L.node] = 1; G->skipUnheard(moves, AS->ties); }
     while (done < n) {
         if (E.bounceCancel.load()) { r.cancelled = true; break; }
         applyAutoSet(AS, G, renderPos, false, 0, nullptr, (double)(renderPos - r.f0) / G->sr);   // an export is pass 1 (BusNode::pass): the same song gives the same file, and its stems add up   // task SLF: Free modulators from the export's start
         if (ear) ear->on = skip < Q;   // the delay-compensation lead (whole quanta of it) is not measured
+        if (sealer) sealer->on = skip < Q;
         if (pool && (quanta++ & 127) == 8) { G->sortJobs(); use = BusGraph::threadsFor(G->nsAll(), threads); }
         G->renderQuantum((size_t)renderPos, qL.data(), qR.data(), pool.get(), use);
         renderPos += Q; const long long was = done;
         if (ear && ear->on) ear->quantum(*G, qL.data(), qR.data(), Q);
+        if (sealer && sealer->on) sealer->quantum(*G, qL.data(), qR.data(), Q);
         for (int i = 0; i < Q && done < n; i++) {
             if (skip > 0) { skip--; continue; }
             float a = qL[i], b = qR[i];
@@ -96,12 +102,17 @@ static void bounceRender(BounceRun& r, int threads, bool bg, BounceShare& share)
         if (!bg && t - last > 200000000LL && share.said.compare_exchange_strong(last, t)) say("{\"ev\":\"bounce\",\"done\":" + jnum(std::round((double)all / (double)share.all * 1000) / 1000) + "}");
     }
     if (ear) r.ok = r.cancelled || ear->write(r.out, G->sr, (double)n / G->sr);
+    if (sealer && !r.cancelled) {
+        al::seal::Seal sl; sl.rate = G->sr; sl.frames = (uint64_t)n; sl.seed = r.seed; sealer->finish(*G, sl);
+        const std::string bytes = al::seal::pack(sl); FILE* o = fopen(r.out.c_str(), "wb");
+        r.ok = o && fwrite(bytes.data(), 1, bytes.size(), o) == bytes.size(); if (o) r.ok = fclose(o) == 0 && r.ok;
+    }
     if (f && r.ok && !r.cancelled && !io.empty() && fwrite(io.data(), 4, io.size(), f) != io.size()) r.ok = false;
     if (f) { r.ok = fclose(f) == 0 && r.ok; f = nullptr; }
     r.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
 }
 static std::string bounceStart(const Msg& m, const std::string& re) {
-    const std::string measure = m.str("measure"); const bool bg = m.flag("bg");   // tasks NTE and W1-E: made while the song stands; whatever the user does next wins
+    const bool seal = !m.str("seal").empty(); const std::string measure = seal ? m.str("seal") : m.str("measure"); const bool bg = m.flag("bg");   // tasks NTE and W1-E: made while the song stands; whatever the user does next wins
     if (bg && (E.playing.load() || E.recRun.load() || E.monLive.load() || steadyNs() - E.liveLastNs.load() < 3000000000LL))
         return "\"ok\":false,\"playing\":true,\"busy\":true,\"error\":\"playing\"";
     bounceYield();   // an earlier one in the background makes way
@@ -155,7 +166,7 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
         if (n <= 0 || n > 0x1fffffffLL) { delete AS; delete XT; return "\"ok\":false,\"error\":\"the export is too long for one WAV file\""; }
         FILE* f = measure.empty() ? fopen(outp.c_str(), "wb") : nullptr;
         if (measure.empty() && (!f || !wavFloatHeader(f, (int)g->sr, (uint32_t)n))) { if (f) fclose(f); delete AS; delete XT; return "\"ok\":false,\"error\":" + jstr("cannot write " + outp); }
-        std::unique_ptr<BounceRun> r(new BounceRun()); r->G = g.release(); r->AS = AS; r->XT = XT; r->f = f; r->f0 = f0; r->n = n; r->out = outp; r->amiss = amiss; r->loadMs = loadMs; r->detail = std::move(dj);
+        std::unique_ptr<BounceRun> r(new BounceRun()); r->G = g.release(); r->AS = AS; r->XT = XT; r->f = f; r->f0 = f0; r->n = n; r->out = outp; r->amiss = amiss; r->loadMs = loadMs; r->seal = seal; r->seed = (long long)m.num("seed", 1); r->detail = std::move(dj);
         r->sk = "["; for (size_t i = 0; i < skipped.size(); i++) r->sk += (i ? "," : "") + jstr(skipped[i]); r->sk += "]";
         runs.push_back(std::move(r)); return "";
     };
