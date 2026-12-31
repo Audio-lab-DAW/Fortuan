@@ -265,9 +265,7 @@ void LoudButton::paint(SkCanvas* c, const Ctx& x) {
   if (!word) return;
   const std::string name = named ? fLabel->text() : "Lufs";
   const SkFont f = x.text.inter(600, kWordSize);
-  const float w = utf8::width(f, name);
-  constexpr bool kRight = true;  // under the number's end; false = in the middle (Ilja has not decided yet, 30 Dec 2026)
-  utf8::draw(c, name, std::round(kRight ? b.right() - 5 - w : b.centerX() - w / 2), base, f, fillP(wordInk(x)));
+  utf8::draw(c, name, std::round(b.centerX() - utf8::width(f, name) / 2), base, f, fillP(wordInk(x)));  // in the middle of its box (Ilja's pick, 31 Dec 2026)
 }
 
 // ============================================================================================ the window
