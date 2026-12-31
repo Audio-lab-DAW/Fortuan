@@ -402,7 +402,7 @@ target_sources(fn_core PRIVATE ease/keys.cpp ease/holds.cpp ease/daw_keys.cpp ea
 target_sources(fn_core PRIVATE rest/rest_a.cpp rest/rest_clips.cpp rest/clip_menu.cpp rest/bounce.cpp rest/bounce_box.cpp rest/clip_windows.cpp rest/slice_cuts.cpp rest/clip_modes.cpp rest/double_bar.cpp rest/clip_lanes.cpp rest/warp_kinds.cpp rest/warp_menu.cpp rest/groove_window.cpp rest/add_audio.cpp rest/audio_notes.cpp rest/analysis.cpp rest/listen.cpp rest/preset_listen.cpp rest/sound_picker.cpp rest/name_bank.cpp rest/name_lab.cpp rest/song_views.cpp rest/dawproject.cpp rest/live_set.cpp rest/osc_window.cpp rest/files_c.cpp rest/racks.cpp rest/pitch_tool.cpp rest/midi_sync.cpp)
 # projects of other programs (Ableton Live first): read into one neutral model, translated device by device, built as a song
 target_sources(fn_core PRIVATE imports/als_read.cpp imports/daw_read.cpp imports/bitwig_read.cpp imports/rpp_read.cpp imports/plug_state.cpp imports/translate.cpp imports/build.cpp imports/als_write.cpp imports/unbuild.cpp)
-target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp song/range_shape.cpp arrange/range.cpp arrange/range_box.cpp arrange/marquee_draw.cpp arrange/range_stretch.cpp arrange/snap.cpp arrange/loop_hand.cpp arrange/kept_loops.cpp arrange/places.cpp song/kept_loops.cpp arrange/live_row.cpp arrange/live_screen.cpp arrange/live_signs.cpp arrange/live_paint.cpp song/links.cpp song/warp_group.cpp song/warp_how.cpp song/warp_edits.cpp song/groove.cpp song/stretch.cpp song/turn.cpp song/echo_parts.cpp devices/echo_cells.cpp devices/echo_panel.cpp devices/fx_pics_echo.cpp song/lane_carry.cpp song/auto_trim.cpp song/try_clips.cpp song/clip_hold.cpp song/clip_group.cpp song/blend.cpp song/rotate.cpp arrange/clip_marks.cpp arrange/clip_blend.cpp song/pieces.cpp song/repeats.cpp arrange/clip_repeats.cpp song/track_versions.cpp arrange/track_versions.cpp arrange/rename_many.cpp arrange/notes_mark.cpp arrange/turn_mark.cpp arrange/tool_aim.cpp song/smart_loop.cpp arrange/smart_loop.cpp)
+target_sources(fn_core PRIVATE cmds/arrange_commands.cpp cmds/live_commands.cpp song/arrange_time.cpp arrange/sections.cpp arrange/swatches.cpp arrange/track_name.cpp song/arrange_range.cpp song/carry.cpp song/range_shape.cpp arrange/range.cpp arrange/range_box.cpp arrange/marquee_draw.cpp arrange/range_stretch.cpp arrange/snap.cpp arrange/loop_hand.cpp arrange/kept_loops.cpp arrange/places.cpp song/kept_loops.cpp arrange/live_row.cpp arrange/live_screen.cpp arrange/live_signs.cpp arrange/live_paint.cpp song/links.cpp song/warp_group.cpp song/warp_how.cpp song/warp_edits.cpp song/groove.cpp song/stretch.cpp song/turn.cpp song/echo_parts.cpp devices/echo_cells.cpp devices/echo_panel.cpp devices/fx_pics_echo.cpp song/lane_carry.cpp song/auto_trim.cpp song/try_clips.cpp song/clip_hold.cpp song/clip_group.cpp song/blend.cpp song/rotate.cpp arrange/clip_marks.cpp arrange/clip_blend.cpp song/pieces.cpp song/repeats.cpp arrange/clip_repeats.cpp song/track_versions.cpp arrange/track_versions.cpp arrange/rename_many.cpp arrange/notes_mark.cpp arrange/turn_mark.cpp arrange/tool_aim.cpp song/smart_loop.cpp arrange/smart_loop.cpp)
 target_sources(fn_core PRIVATE arrange/track_look.cpp)  # the tracks in full colour
 target_sources(fn_core PRIVATE song/song_key.cpp rest/song_key_window.cpp song/voice_split.cpp rest/voice_window.cpp)  # the song to another key, one track per voice
 target_sources(fn_core PRIVATE song/vocals.cpp ../singing/words.cpp)  # words that are sung or rapped
@@ -894,6 +894,8 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_arrtime_test tests/arrtime_test.cpp)  # task W1-C: song time, sections, markers
   target_compile_definitions(fortuan_native_arrtime_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
   target_link_libraries(fortuan_native_arrtime_test PRIVATE fn_core)
+  add_executable(fortuan_native_carry_test tests/carry_test.cpp)  # wishes on the song: keep going into the drop
+  target_link_libraries(fortuan_native_carry_test PRIVATE fn_core)
   # task RST-A: the track menus, freeze and bounce, the spectrum overlay
   add_executable(fortuan_native_trackmenu_test tests/trackmenu_test.cpp)
   target_compile_definitions(fortuan_native_trackmenu_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
@@ -1030,6 +1032,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME parts COMMAND fortuan_native_parts_test --out ${CMAKE_BINARY_DIR}/parts-out)
   add_test(NAME liverec COMMAND fortuan_native_liverec_test --out ${CMAKE_BINARY_DIR}/liverec-out)
   add_test(NAME arrtime COMMAND fortuan_native_arrtime_test --out ${CMAKE_BINARY_DIR}/arrtime-out)
+  add_test(NAME carry COMMAND fortuan_native_carry_test)
   add_test(NAME trackmenu COMMAND fortuan_native_trackmenu_test --out ${CMAKE_BINARY_DIR}/trackmenu-out)
   add_test(NAME headers COMMAND fortuan_native_headers_test --out ${CMAKE_BINARY_DIR}/headers-out)
   add_test(NAME ngp3 COMMAND fortuan_native_ngp3_test --out ${CMAKE_BINARY_DIR}/ngp3-out)
