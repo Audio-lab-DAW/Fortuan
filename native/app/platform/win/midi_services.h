@@ -137,7 +137,7 @@ inline int64_t toNs(UINT64 ticks) {  // when a message came in; one without a be
 struct Place { std::wstring endpoint; int group = 0; };  // where a port is in the new system
 
 // ---- One device: all its ports share a connection
-class Connection : public IReceived {
+class Connection final : public IReceived {
  public:
   using Got = std::function<void(const std::string& id, std::vector<MidiIn>& m, int64_t at)>;
   explicit Connection(std::shared_ptr<Got> got) : fGot(std::move(got)) {}

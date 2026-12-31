@@ -32,9 +32,12 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - run: |
+          # the clang that comes with Visual Studio, as for the app: the one on the path can be too old for its headers
+          vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath)
+          export PATH="$(cygpath -u "$vs")/VC/Tools/Llvm/x64/bin:$PATH"
           clang++ --version | head -1
           direct=$(ls ctl/direct.cpp 2>/dev/null || true)
-          clang++ -std=c++20 -O1 -Wall -Wextra -Wno-missing-field-initializers -I. tests/midi_win_test.cpp ctl/ump.cpp $direct -o midi_win_test.exe -lwinmm -lruntimeobject -lole32 -luser32 -ladvapi32
+          clang++ -std=c++20 -O1 -Wall -Wextra -Wno-missing-field-initializers -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH -I. tests/midi_win_test.cpp ctl/ump.cpp $direct -o midi_win_test.exe -lwinmm -lruntimeobject -lole32 -luser32 -ladvapi32
           ./midi_win_test.exe
   mac:
     runs-on: macos-15
