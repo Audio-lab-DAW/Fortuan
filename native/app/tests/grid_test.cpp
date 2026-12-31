@@ -452,6 +452,7 @@ void makers() {
 int main(int argc, char** argv) {
   std::string out = "grid-out";
   for (int i = 1; i + 1 < argc; i += 2) if (std::string(argv[i]) == "--out") out = argv[i + 1];
+  fs::remove_all(out + "/state");   // what an earlier run in the same folder learned (first steps, maker) does not count
   fs::create_directories(out + "/state");
   song::useThalamus(argv[0]);
   const auto& cat = dev::Catalog::get();
