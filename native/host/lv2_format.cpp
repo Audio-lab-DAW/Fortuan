@@ -13,6 +13,7 @@
 //     given time, only while it is open.
 #include "plugin_api.h"
 #include "live_tools.h"
+#include "win_load.h"
 #include "lv2_parts.h"
 #include "lv2_view.h"
 #include "lv2/atom/util.h"
@@ -59,7 +60,7 @@ namespace fs = std::filesystem;
 void* openFile(const std::string& path, std::string& err) {
 #ifdef _WIN32
     void* l = (void*)LoadLibraryExW(fs::u8path(path).wstring().c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
-    if (!l) err = "the file could not be loaded (" + std::to_string(GetLastError()) + ")";
+    if (!l) err = winLoadError(GetLastError());
 #else
     void* l = dlopen(path.c_str(), RTLD_LOCAL | RTLD_NOW);
     if (!l) { const char* e = dlerror(); err = e ? e : "the file could not be loaded"; }

@@ -19,6 +19,7 @@
 #include "files/files.h"
 #include "frame/frame.h"
 #include "include/core/SkCanvas.h"
+#include "../../common/wav64.h"
 #include "pianoroll/piano_roll.h"
 #include "song/engine.h"
 #include "song/live_play.h"
@@ -351,8 +352,8 @@ void LiveRecorder::read(const Json& takes, double t0, double t1, std::function<v
       s.late = w.late;
       const size_t n = (size_t)std::max(0LL, w.f1 - w.f0);
       std::vector<float> x(2 * n);
-      if (std::FILE* f = std::fopen(w.path.c_str(), "rb")) {  // the engine's own file: 44 bytes, then stereo floats
-        const bool ok = std::fseek(f, (long)(44 + w.f0 * 8), SEEK_SET) == 0;
+      if (std::FILE* f = std::fopen(w.path.c_str(), "rb")) {  // the engine's own file: stereo floats behind its header
+        const bool ok = al::wav64::seek(f, al::wav64::kRoom + (uint64_t)std::max(0LL, w.f0) * 8);
         const size_t got = ok ? std::fread(x.data(), 8, n, f) : 0;
         x.resize(2 * got);
         std::fclose(f);
