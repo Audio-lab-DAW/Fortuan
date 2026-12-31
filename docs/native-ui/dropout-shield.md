@@ -14,6 +14,8 @@ Code: `native/engine/thalamus/parts/shield.inc`, `native/engine/mix/carry_on.h`,
 - **Counting.** `status` has `shield` (holes, late, withBand, eased) and `memory`. A hole that was covered still counts as a drop where the
   engine picks its buffer size (`parts/low_buffer.inc`).
 - **Cost.** About 2.5 % of one core at 128 samples (Linux, pretend card).
+- **Real card.** Mac mini, Bluetooth speaker, 256 frames, muted, 31 Dec 2026: 12 ms stops gave 0 overloads with the shield and 7 without.
+  How a filled hole sounds there was not judged.
 - **Checks.** `tools/native-lab/shield_check.py` (late blocks on purpose, on the pretend card with `AL_NULL_LATE=1`), `alshieldcheck`.
   Without `AL_NULL_LATE` the pretend card waits, so the sample-exact checks stay exact.
 - Off: `{"cmd":"shield","on":false}`, and `"memory":false`.

@@ -41,7 +41,7 @@ struct Shield {
     al::CarryOn carry; bool carrying = false, bandOn = false; float gL = 0, gR = 0; Side from; long long gone = 0; bool eased = false; int calm = 0; double often = 0;   // eased: the last block that was asked for is still to be heard
     std::atomic<int> peek{0};   // a look at the queue that is rendered ahead: quiesce() waits for it
     std::atomic<uint64_t> shielded{0}, late{0}, gaps{0}, holes{0}, withBand{0}, easedN{0}, tookNs{0}; std::atomic<bool> easedNow{false};
-    std::atomic<uint64_t> missed{0}, workNs{0};   // the card's own thread was woken after the block had to be out (nothing can cover that), and the longest it ever took to fill a hole
+    int64_t due = 0; std::atomic<uint64_t> missed{0}, workNs{0};   // too late although the shield did its work in time: the card's own thread was woken late (nothing can cover that); and the longest it ever took to fill a hole
     std::atomic<int> stallUs{0}, stallEvery{0}; int stallN = 0;
     void make() { if (!hL.empty()) return; for (auto* v : {&hL, &hR}) v->assign(HIST, 0.f); for (auto* v : {&bL, &bR, &cL, &cR}) v->assign(MOST, 0.f); for (auto* v : {&xL, &xR, &pL, &pR}) v->assign(HIST, 0.f); carry.make(384000); }
 } SHD;
@@ -196,11 +196,14 @@ static void render(void*, float** out, int, int frames) {
         if (!fits) { renderBlock(out, frames); shieldTidy(out[0], out[1], frames, E.gapAt, H.from); shieldTook(); return; }
     }
     {
-        // the card's thread needs a moment for its own work after this: a tenth of the block, more while it upsamples
-        const int64_t due = shieldPatient() ? t0 + 10000000000LL : t0 + (int64_t)(H.share.load(std::memory_order_relaxed) * period - std::max(150000.0, std::min(600000.0, period * 0.12)) - (E.stream.up.on() ? period * 0.15 : 0.0));
+        // the card's thread needs a moment for its own work after this: a tenth of the block, more while it upsamples, and as long as
+        // filling a hole took at worst so far (at most another tenth)
+        const double fill = std::min(period * 0.1, std::max(50000.0, (double)H.workNs.load(std::memory_order_relaxed)));
+        const int64_t due = shieldPatient() ? t0 + 10000000000LL : t0 + (int64_t)(H.share.load(std::memory_order_relaxed) * period - std::max(150000.0, std::min(600000.0, period * 0.12)) - (E.stream.up.on() ? period * 0.15 : 0.0) - fill);
+        H.due = due;
         const uint64_t mine = H.eased ? p : p + 1; if (!H.eased) post();
         for (;;) {
-            if (H.done.load(std::memory_order_acquire) == mine) { if (!shieldPatient() && steadyNs() - t0 > period - 20000) H.missed.fetch_add(1, std::memory_order_relaxed); H.often *= std::exp(-period / 2e9); if (!H.eased) take(); else if (H.ask[(p - 1) % Shield::LATE].frames == frames) { take(); H.calm = 0; post(); } else break; return; }
+            if (H.done.load(std::memory_order_acquire) == mine) { if (!shieldPatient() && steadyNs() - t0 > period - 40000) H.missed.fetch_add(1, std::memory_order_relaxed); H.often *= std::exp(-period / 2e9); if (!H.eased) take(); else if (H.ask[(p - 1) % Shield::LATE].frames == frames) { take(); H.calm = 0; post(); } else break; return; }
             const int64_t rest = due - steadyNs(); if (rest <= 0) break;
             if (rest > al::DueGate::SLACK) H.back.waitNs(rest - al::DueGate::SLACK); else al::cpuRelax();
         }
@@ -212,5 +215,5 @@ static void render(void*, float** out, int, int frames) {
     if (!H.eased && (H.often > Shield::OFTEN || H.gone > Shield::HELD * std::max(8000.0, E.rate.load(std::memory_order_relaxed)))) { H.eased = true; H.easedNow = true; H.calm = 0; H.easedN.fetch_add(1, std::memory_order_relaxed); }
     if (H.eased) { H.calm = 0; H.steady = 0; H.often = 0; }   // from here the song stands still through a hole
     const uint64_t work = (uint64_t)(steadyNs() - woke); if (work > H.workNs.load(std::memory_order_relaxed)) H.workNs.store(work, std::memory_order_relaxed);
-    if (woke - t0 > period - 20000) H.missed.fetch_add(1, std::memory_order_relaxed);
+    if (steadyNs() - t0 > period - 20000 && woke - H.due > 100000) H.missed.fetch_add(1, std::memory_order_relaxed);
 }
