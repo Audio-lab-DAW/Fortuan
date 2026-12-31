@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "core/ui/hdr.h"
 #include "core/comfort.h"
 #include "core/energy.h"
 #include "core/hud.h"
@@ -171,6 +172,7 @@ class AppCore {
   Comfort& comfort() { return *fComfort; }
   Energy& energy() { return fEnergy; }  // is it saving, and what each part does then: ask this, never the battery
   void powerChanged();                   // the platform: battery, plug or the computer's low power mode changed
+  void hdrLook();                        // the screen under the window, a setting or the Energy saver changed: is HDR drawn? (hdr_app.cpp)
   void browserRoom();            // what the Browser stands in is there: call it before opening the Browser
   void showBrowserTab(int tab);  // dev::BrowserDrawer::Tab; the shown one again closes it
   void browserSounds();
@@ -392,6 +394,7 @@ class AppCore {
   bool wholeDue(double now) const { const double f = fEnergy.frames(); return f <= 0 || now < fWholeAt || now - fWholeAt >= 1.0 / f - 0.002; }
   // Energy saver (core/energy_app.cpp)
   Energy fEnergy;
+  ui::HdrGuard fHdrGuard;  // HDR goes off if frames get too slow with it
   double fPowerAskAt = -1;   // when the computer is asked again (Host::powerAsked)
   void wireEnergy();
   void energyPrefs();        // its settings, or the way the app starts

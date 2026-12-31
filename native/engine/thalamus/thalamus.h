@@ -105,7 +105,13 @@ std::string loadProject(const std::string& scenePath);   // as {"cmd":"project",
 // (none, values, clips, part, whole; parts/edit.inc). fresh: another song.
 std::string applyScene(const al::SceneDoc& doc, bool fresh = false);
 std::string openOutput(const std::string& uid, double rate = 0, int buffer = 0,   // as {"cmd":"open"}; 0 = the device's own
-                       int upsample = 0, const std::string& filter = "");       // parts/upsample.inc: 0 = off
+                       int upsample = 0, const std::string& filter = "",        // parts/upsample.inc: 0 = off
+                       int direct = 0);   // parts/direct.inc: 0 shared, 1 the output for Fortuan alone in its own whole numbers, 2 alone, the system makes the numbers
+// The output plays what this function writes (two channels at the output's rate, on the device's thread: no locks, no memory) in place of
+// the song, unchanged but for Fortuan's own level. Another call replaces it, pullStop() gives the output back to the song.
+using PullFn = std::function<void(float* left, float* right, int frames)>;
+void pullPlay(PullFn f);
+void pullStop();
 void closeOutput();                                       // as {"cmd":"close"}
 std::string play(double beat = 0, double inMs = 0);       // as {"cmd":"play"}
 void stop(bool hush = false);                              // as {"cmd":"stop"}
