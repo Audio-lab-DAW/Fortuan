@@ -1,5 +1,5 @@
 // Fortuan Native: what a Lab page finds around itself inside Fortuan (Settings > Developer), put in before its own scripts.
-// 1 window.claude: the page's database, kept in the synced folder (labs/lab_folder.h). 2 AudioContext: Fortuan's own sound
+// 1 window.claude: the page's database, kept in the synced folder (labs/lab_folder.h). 2 dictation: Fortuan listens. 3 AudioContext: Fortuan's own sound
 // output (labs/lab_mixer.h), for pages that say so in LAB.sound. The page itself is the one from the web, unchanged.
 (() => {
 'use strict';
@@ -52,10 +52,41 @@ function coll(path, q = {}) {
     get: async () => { await first; return read()[0] }, onSnapshot: f => watch(read, f),
     where: (...w) => coll(path, { ...q, w: [...(q.w || []), w] }), orderBy: (f, d = 'asc') => coll(path, { ...q, o: [f, d] }), limit: n => coll(path, { ...q, n }) };
 }
+// ---- talking: Fortuan listens (labs_mac.mm), the page gets the words, as it does from Claude's own dictation
+const mic = (() => {
+  let state = 'idle', had = '', said = false, open = null; const on = { partial: new Set(), final: new Set(), state: new Set() }, ends = [];
+  const fire = (k, e) => on[k].forEach(f => { try { f(e) } catch (x) { setTimeout(() => { throw x }) } }), sub = (k, f) => { on[k].add(f); return () => on[k].delete(f) };
+  const settle = t => { had = ''; fire('partial', { text: '' }); if (t = t.trim()) { fire('final', { text: (said ? ' ' : '') + t }); said = true } };
+  const go = (s, reason) => { if (s === state) return; state = s; fire('state', reason ? { state, reason } : { state }); if (s === 'idle') ends.splice(0).forEach(f => f()) };
+  const no = code => Object.assign(Error('Dictation: ' + code), { code });
+  function hear(m) {
+    if (m.text !== undefined) {   // after a pause it may begin a new text without having closed the one before
+      if (had && m.text.length < had.length * .6 && m.text.slice(0, 6).toLowerCase() !== had.slice(0, 6).toLowerCase()) settle(had);
+      if (m.done) settle(m.text || had); else { had = m.text; fire('partial', { text: had }) }
+    }
+    if (m.state === 'listening') { go('listening'); open?.ok(); open = null }
+    if (m.state === 'idle') { if (had) settle(had); const r = m.reason || 'stopped'; go('idle', r); open?.no(no(r)); open = null }
+  }
+  const api = {
+    async start(o = {}) {
+      if (state === 'finishing') await new Promise(r => ends.push(r));
+      if (state === 'listening') return;
+      if (open) return open.p;
+      const w = {}; w.p = new Promise((ok, bad) => { w.ok = ok; w.no = bad }); open = w; go('starting');
+      tell({ mic: 'start', lang: o.language || document.documentElement.lang || navigator.language }); return w.p;
+    },
+    async stop() { if (state === 'idle') return; const p = new Promise(r => ends.push(r)); if (state === 'listening') go('finishing'); tell({ mic: 'stop' }); return p },
+    active: () => state !== 'idle',
+    onPartial: f => sub('partial', f), onFinal: f => sub('final', f),
+    onState: f => { if (state !== 'idle') queueMicrotask(() => on.state.has(f) && f({ state })); return sub('state', f) },
+  };
+  return { api: Object.freeze(api), hear };
+})();
 const names = {
   db: { doc, collection: c => coll(c) },
   // "the round is finished": told by Fortuan Link, from the page's place on the web
   comments: { anchorFor: async () => null, sendToClaude: async m => { const o = { tell: String(m?.text || '').slice(0, 4000), t: Date.now() }; if (o.tell) tell({ put: JSON.stringify(o) }) } },
+  ...(LAB.mic ? { dictation: mic.api } : {}),
 };
 Object.defineProperty(window, 'claude', { value: Object.freeze({ use: async n => names[n] || null, fortuan: true }), enumerable: true });
 
@@ -112,7 +143,7 @@ if (LAB.sound) {
   window.AudioContext = window.webkitAudioContext = Context;
 }
 Object.defineProperty(window, '__lab', { value: Object.freeze({
-  data,
+  data, mic: mic.hear,
   tick(id, t, ended) {
     const c = ctxs.get(id); if (!c) return; c._clock = t; c._at = performance.now();
     for (const e of ended) { const s = c._live.get(e); if (s) { c._live.delete(e); try { s.onended?.({ target: s }) } catch (x) { setTimeout(() => { throw x }) } } }

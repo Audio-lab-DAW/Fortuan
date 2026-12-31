@@ -1,4 +1,4 @@
-v1.872 [new Look] Labs in Settings. Settings > Developer: Sound Lab and design picks, the same as on web, straight to your DAC.
+v1.872 [new Look] Labs in Settings. Settings > Developer: Sound Lab and design picks, straight to your DAC, notes by voice.
 v1.872 [new! Effects] Detail. New highs, crunch and sharper attacks, rendered while you listen, on a track or the Master.
 v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.
 v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.

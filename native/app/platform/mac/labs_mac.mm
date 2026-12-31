@@ -1,6 +1,8 @@
 // Fortuan Native (Mac): the window of a Lab (labs/labs.h): the web view with the page, served from the synced folder, and
 // in the title bar where it plays. What the page says and is told goes through LabDesk; nothing here knows what is in it.
+#import <AVFoundation/AVFoundation.h>
 #import <Cocoa/Cocoa.h>
+#import <Speech/Speech.h>
 #import <WebKit/WebKit.h>
 
 #include <unistd.h>
@@ -57,6 +59,113 @@ static NSString* const kScheme = @"fortuan-lab";
 - (void)webView:(WKWebView*)v stopURLSchemeTask:(id<WKURLSchemeTask>)t {}  // each one is answered at once
 @end
 
+// Talking into a page's note box: the microphone the Mac uses, and the Mac's own speech recognition, on the Mac itself where it
+// can. Only while the page's button is on. Fortuan's own input and output are not touched.
+@interface FNLabMic : NSObject <AVCaptureAudioDataOutputSampleBufferDelegate>
+@property(nonatomic, copy) void (^say)(NSDictionary*);  // on the main thread: {state, reason} or {text, done}
+- (void)start:(NSString*)lang;
+- (void)stop;
+- (void)drop;
+@end
+@implementation FNLabMic {
+  AVCaptureSession* _session;
+  SFSpeechRecognizer* _ears;
+  SFSpeechAudioBufferRecognitionRequest* _ask;  // guarded by self
+  SFSpeechRecognitionTask* _task;
+  int _turn;      // answers of an earlier start are not for this one
+  bool _on, _ending;
+}
+- (void)end:(NSString*)why {
+  if (!_on) return;
+  _on = false; _ending = false; ++_turn;
+  [_session stopRunning]; _session = nil;
+  @synchronized(self) { [_ask endAudio]; _ask = nil; }
+  [_task cancel]; _task = nil;
+  if (_say) _say(@{@"state" : @"idle", @"reason" : why});
+}
+- (void)start:(NSString*)lang {
+  if (_on) return;
+  _on = true; _ending = false;
+  const int turn = ++_turn;
+  __weak FNLabMic* me = self;
+  [SFSpeechRecognizer requestAuthorization:^(SFSpeechRecognizerAuthorizationStatus s) {
+    [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL yes) {
+      dispatch_async(dispatch_get_main_queue(), ^{ [me allowed:yes && s == SFSpeechRecognizerAuthorizationStatusAuthorized turn:turn lang:lang]; });
+    }];
+  }];
+}
+- (void)allowed:(BOOL)yes turn:(int)turn lang:(NSString*)lang {
+  if (turn != _turn || !_on) return;
+  if (!yes) { [self end:@"not_granted"]; return; }
+  if ([lang isEqual:@"en"] || !lang.length) lang = @"en-US";
+  _ears = [[SFSpeechRecognizer alloc] initWithLocale:[NSLocale localeWithLocaleIdentifier:lang]];
+  if (!_ears.available) { [self end:@"unavailable"]; return; }
+  AVCaptureDevice* d = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeAudio];
+  AVCaptureDeviceInput* i = d ? [AVCaptureDeviceInput deviceInputWithDevice:d error:nil] : nil;
+  AVCaptureAudioDataOutput* o = [AVCaptureAudioDataOutput new];
+  _session = [AVCaptureSession new];
+  if (!i || ![_session canAddInput:i] || ![_session canAddOutput:o]) { [self end:@"upstream_error"]; return; }
+  [_session addInput:i];
+  [_session addOutput:o];
+  [o setSampleBufferDelegate:self queue:dispatch_queue_create("fortuan.lab.mic", DISPATCH_QUEUE_SERIAL)];
+  [self listen];
+  AVCaptureSession* s = _session;
+  __weak FNLabMic* me = self;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{  // starting takes a moment, and would hold the window
+    [s startRunning];
+    dispatch_async(dispatch_get_main_queue(), ^{ [me running:turn]; });
+  });
+}
+- (void)running:(int)turn {
+  if (turn != _turn || !_on) return;
+  if (!_session.running) { [self end:@"upstream_error"]; return; }
+  _say(@{@"state" : @"listening"});
+}
+- (void)listen {
+  SFSpeechAudioBufferRecognitionRequest* q = [SFSpeechAudioBufferRecognitionRequest new];
+  q.shouldReportPartialResults = YES;
+  q.taskHint = SFSpeechRecognitionTaskHintDictation;
+  if (_ears.supportsOnDeviceRecognition) q.requiresOnDeviceRecognition = YES;
+  if (@available(macOS 13.0, *)) q.addsPunctuation = YES;
+  @synchronized(self) { _ask = q; }
+  const int turn = _turn;
+  __weak FNLabMic* me = self;
+  _task = [_ears recognitionTaskWithRequest:q resultHandler:^(SFSpeechRecognitionResult* r, NSError* e) {
+    NSString* t = r.bestTranscription.formattedString;
+    const BOOL done = r.isFinal;
+    dispatch_async(dispatch_get_main_queue(), ^{ [me heard:t done:done failed:e != nil turn:turn from:q]; });
+  }];
+}
+- (void)heard:(NSString*)t done:(BOOL)done failed:(BOOL)failed turn:(int)turn from:(SFSpeechAudioBufferRecognitionRequest*)q {
+  if (turn != _turn || !_on || q != _ask) return;
+  if (t) _say(@{@"text" : t, @"done" : @(done)});
+  if (!done && !failed) return;
+  if (_ending) { [self end:@"stopped"]; return; }
+  // it closes a text by itself after a long pause, or finds no words in a silence: it goes on listening until the button is pressed
+  if (failed && !_session.running) { [self end:@"upstream_error"]; return; }
+  __weak FNLabMic* me = self;
+  @synchronized(self) { _ask = nil; }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (failed ? 500 : 0) * (int64_t)NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [me again:turn]; });
+}
+- (void)again:(int)turn { if (turn == _turn && _on && !_ending) [self listen]; }
+- (void)stop {
+  if (!_on || _ending) return;
+  _ending = true;
+  [_session stopRunning];
+  bool open;
+  @synchronized(self) { open = _ask; [_ask endAudio]; }
+  if (!open) { [self end:@"stopped"]; return; }
+  const int turn = _turn;
+  __weak FNLabMic* me = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * (int64_t)NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [me late:turn]; });  // the last words did not come
+}
+- (void)late:(int)turn { if (turn == _turn) [self end:@"stopped"]; }
+- (void)drop { _say = nil; [self end:@"hidden"]; }
+- (void)captureOutput:(AVCaptureOutput*)o didOutputSampleBuffer:(CMSampleBufferRef)b fromConnection:(AVCaptureConnection*)c {
+  @synchronized(self) { [_ask appendAudioSampleBuffer:b]; }
+}
+@end
+
 @class FNLab;
 @interface FNLabWindow : NSWindow
 @end
@@ -65,6 +174,7 @@ static NSString* const kScheme = @"fortuan-lab";
 @property(nonatomic, strong) WKWebView* web;
 @property(nonatomic, strong) NSButton* output;
 @property(nonatomic, strong) NSTimer* timer;
+@property(nonatomic, strong) FNLabMic* mic;
 @property(nonatomic) LabWindow lab;
 @end
 
@@ -172,7 +282,23 @@ static std::map<std::string, FNLab*>& labsOpen() { static auto* m = new std::map
 }
 - (void)chosen:(NSMenuItem*)i { if (i.representedObject) ((void (^)(void))i.representedObject)(); }
 - (void)userContentController:(WKUserContentController*)c didReceiveScriptMessage:(WKScriptMessage*)m {
-  if ([m.body isKindOfClass:NSString.class]) _lab.desk->message(((NSString*)m.body).UTF8String);
+  if (![m.body isKindOfClass:NSString.class]) return;
+  NSString* s = m.body;
+  if ([s hasPrefix:@"{\"mic\""]) { [self talk:[NSJSONSerialization JSONObjectWithData:[s dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil]]; return; }
+  _lab.desk->message(s.UTF8String);
+}
+- (void)talk:(NSDictionary*)m {
+  if ([m[@"mic"] isEqual:@"stop"]) { [_mic stop]; return; }
+  if (!_mic) {
+    _mic = [FNLabMic new];
+    __weak FNLab* me = self;
+    _mic.say = ^(NSDictionary* o) {
+      NSData* d = [NSJSONSerialization dataWithJSONObject:o options:0 error:nil];
+      if (d) [me.web evaluateJavaScript:[NSString stringWithFormat:@"window.__lab&&__lab.mic(%@)", [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]] completionHandler:nil];
+    };
+  }
+  NSString* lang = m[@"lang"];
+  [_mic start:[lang isKindOfClass:NSString.class] ? lang : @""];
 }
 // the page stays the page; a link out of it opens in the browser
 - (void)webView:(WKWebView*)v decidePolicyForNavigationAction:(WKNavigationAction*)a decisionHandler:(void (^)(WKNavigationActionPolicy))done {
@@ -192,10 +318,11 @@ static std::map<std::string, FNLab*>& labsOpen() { static auto* m = new std::map
   [a addButtonWithTitle:@"Cancel"];
   [a beginSheetModalForWindow:_window completionHandler:^(NSModalResponse r) { done(r == NSAlertFirstButtonReturn); }];
 }
-- (void)webViewWebContentProcessDidTerminate:(WKWebView*)v { [v reload]; }  // the page died: it comes back where its saved round stands
+- (void)webViewWebContentProcessDidTerminate:(WKWebView*)v { [_mic drop]; _mic = nil; [v reload]; }  // the page died: it comes back where its saved round stands
 - (void)windowDidBecomeKey:(NSNotification*)n { _lab.desk->front(); }
 - (void)windowWillClose:(NSNotification*)n {
   [_timer invalidate];
+  [_mic drop];
   if (_lab.watch) _lab.watch((__bridge const void*)self, nullptr);
   [_web.configuration.userContentController removeScriptMessageHandlerForName:@"lab"];
   [_web stopLoading];

@@ -11,9 +11,12 @@ computer and the one in Fortuan always hold the same picks; under Settings > Dev
 
 ## How a pick travels
 
-The picks live in the two web pages' own databases, which only claude.ai can open, and Fortuan offers no Claude sign-in
-(connect-claude.md). So a third page, **Fortuan Link**, installed once from Claude as a small Mac app, copies both ways
-between those pages and a folder that Fortuan reads:
+Ilja, 31 Dec, later: sounds are picked on the phone and in Fortuan only, no longer on the computer's web page.
+
+The picks live in an artifact's database, which only claude.ai can open, and Fortuan offers no Claude sign-in
+(connect-claude.md). So one page, **Fortuan Link**, holds the picks and the pages themselves. On the phone it shows the Lab.
+Installed once from Claude as a small Mac app it copies both ways between its own database and a folder that Fortuan reads.
+(It cannot embed the Labs' own pages instead: Claude answers "unsupported" in an installed app's window, 31 Dec 2026.)
 
     <settings>/labs/<id>/site/      the page's files, as on the web
                         /in.json    {"docs": {"ratings/abc": {...}}}: everything saved on the web
@@ -27,13 +30,15 @@ On a clash the newer `at` wins; for `now/*` (the running round) the last write.
 Fortuan Link: https://claude.ai/artifact/JbMoKMYscfuNqXuErRJYGU (source and test: project files, labs-link/page/). It is changed rarely: a
 new version asks for its permission again. Fortuan starts it in the background when a Lab opens and it does not run.
 
-In each web page `link.js` answers Link's questions; its protocol stands at the top of that file.
+In Link's database: `lab/<id>/<collection>/<doc>` the picks, `site/<id>` which files the page has and in which asset each is.
+A page is changed by uploading assets and writing `site/<id>`, never by a new version of Link (labs-link/README.md in the project files).
 
 ## In the app (native/app/labs/)
 
 - `lab_folder`: the folder above. Files of the page are served only from `site/`.
 - `lab_page.js`: put in before the page's scripts. The page's database on top of the folder and, where the Lab has sound, an
   `AudioContext` whose sounds go to Fortuan. The page itself is unchanged.
+  Its note box can listen: `dictation` as Claude's own pages have it, from the Mac's speech recognition (`FNLabMic`).
 - `lab_mixer`: plays them, sample-exact, on the sound card's thread. The page's clock is this mixer's clock.
 - `lab_desk`: one open Lab. Takes the output at the page's rate (`SoundPage::takeOutput`), silent until its true rate is known.
 - `labs`: the commands. `platform/mac/labs_mac.mm`: the window (WKWebView). Other systems have no window yet (`Host::openLab`).

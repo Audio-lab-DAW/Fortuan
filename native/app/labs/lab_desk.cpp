@@ -82,7 +82,7 @@ LabDesk::~LabDesk() {
 
 std::string LabDesk::before(double rate, bool sound) {
   Json l = Json::object();
-  l.set("sound", sound).set("rate", rate);
+  l.set("sound", sound).set("rate", rate).set("mic", true);  // Labs open on the Mac only, and it can listen
   std::string js;
   for (const res::Blob* b = res::kBlobs; b->name; ++b)
     if (!std::strcmp(b->name, "labs/lab_page.js")) js.assign((const char*)b->data, b->size);
