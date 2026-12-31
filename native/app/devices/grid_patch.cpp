@@ -21,9 +21,9 @@ bool isGrid(const std::string& d, bool inst) { return inst ? d == "grid" : d == 
 const char* deviceName(Make m) { return m == Make::Instrument ? "Grid" : m == Make::Notes ? "Grid Notes" : "Grid FX"; }
 
 const std::vector<Cat>& cats() {
-  static const std::vector<Cat> c = {{"I/O", 0xfff5c84c}, {"Oscillators", 0xffff4d6d}, {"Filters", 0xff3ecf8e}, {"Shapers", 0xffff9a3c},
+  static const std::vector<Cat> c = {{"I/O", 0xfff5c84c}, {"Oscillators", 0xffff4d6d}, {"Filters", 0xff3ecf8e}, {"Shapers", 0xffff9a3c},  // colour: a kind of module has its colour in every theme
                                      {"Modulators", 0xff2dd4bf}, {"Math & routing", 0xffb583ff}, {"Effects", 0xff4cc9f0},
-                                     {"Rosetta's sounds", 0xffe879d2}, {"Notes", 0xffc4e04a},
+                                     {"Rosetta's sounds", 0xffe879d2}, {"Notes", 0xffc4e04a},  // colour: a kind of module has its colour in every theme
                                      {"Delays & reverbs", 0xff4cc9f0}, {"Drive & filters", 0xffff9a3c}, {"Dynamics", 0xfff5c84c}, {"Movement", 0xff2dd4bf}, {"Bodies & stereo", 0xffb583ff}};  // colour: a kind of module has its colour in every theme
   return c;
 }

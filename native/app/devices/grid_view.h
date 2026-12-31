@@ -31,8 +31,6 @@ struct GridHost {
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;
   std::function<void(std::function<void(const std::string& id)> done)> loadSample;
   std::function<std::string(const std::string& id)> soundOut;            // a sound as text for a device file; "": there is no such sound
-  std::function<std::string()> learned;                                  // the first steps that are done (grid_help.h)
-  std::function<void(const std::string&)> setLearned;
   std::function<std::string(const std::string& text)> soundIn;           // back into this song: its id; "": it cannot be read
 };
 

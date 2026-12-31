@@ -1351,7 +1351,7 @@ void DevicePanel::buildGrid() {
   h.bigEditor = [this] { if (fHost && fHost->gridEditor) fHost->gridEditor(fS.id); };
   h.bigOpen = [this] { return fHost && fHost->gridOpen && fHost->gridOpen(fS.id); };
   h.make = grid::makeOf(fD.type, fD.inst);
-  if (fHost) { h.saveFile = fHost->saveDevice; h.openFile = fHost->openDevice; h.samples = fHost->samples; h.loadSample = fHost->loadSample; h.soundOut = fHost->soundOut; h.soundIn = fHost->soundIn; h.learned = fHost->gridLearned; h.setLearned = fHost->setGridLearned; }
+  if (fHost) { h.saveFile = fHost->saveDevice; h.openFile = fHost->openDevice; h.samples = fHost->samples; h.loadSample = fHost->loadSample; h.soundOut = fHost->soundOut; h.soundIn = fHost->soundIn; }
   GridLook* kept = fHost && fHost->gridLook ? fHost->gridLook(fS.id) : nullptr;
   const bool open = h.bigOpen();
   fGrid = fPic->add<GridView>(h, false, kept ? *kept : GridLook());
@@ -4789,7 +4789,7 @@ void DevicePanel::setLive(float l, float r) {
 
 void DevicePanel::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
   if (!wantsNotes()) return;
-  if (fGrid) { fGrid->heard(in, level, stopped); return; }
+  if (fGrid) { fGrid->heard(in, level, stopped); if (fFront && !fFront->hidden()) fFront->heard(in, level, stopped); return; }
   if (fS.pad < 0) { fPic->heard(in, level, stopped, report); return; }
   std::vector<NoteIn> mine;  // the Kick designer beside the Drum kit: its own pad
   for (const NoteIn& n : in) if (n.pitch == 36 + fS.pad) { mine.push_back(n); mine.back().pitch = 36; }

@@ -153,8 +153,6 @@ class DevicesDock : public ui::View {
   std::function<void(const std::string& name, const std::string& text)> saveDevice;
   std::function<void(std::function<void(const std::string& text)>)> openDevice;
   std::function<std::string(const std::string&)> soundOut, soundIn;  // a device file's sounds (grid_view.h)
-  std::function<std::string()> gridLearned;  // the first steps of device building that are done (grid_help.h)
-  std::function<void(const std::string&)> setGridLearned;
   void closeGrid();
   GridWindow* gridWindow() const { return fGridWin; }
 

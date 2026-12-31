@@ -171,8 +171,6 @@ DevicesDock::DevicesDock() {
     return !r.isEmpty();
   };
   fHost.gridLook = [this](const std::string& id) { return &fGridLooks[id == "inst" ? trackId() : trackId() + ":" + id]; };
-  fHost.gridLearned = [this] { return gridLearned ? gridLearned() : std::string(); };
-  fHost.setGridLearned = [this](const std::string& s) { if (setGridLearned) setGridLearned(s); };
   fHost.saveDevice = [this](const std::string& name, const std::string& text) { if (saveDevice) saveDevice(name, text); };
   fHost.soundOut = [this](const std::string& id) { return soundOut ? soundOut(id) : std::string(); };
   fHost.soundIn = [this](const std::string& s) { return soundIn ? soundIn(s) : std::string(); };
@@ -1318,8 +1316,6 @@ void DevicesDock::gridEditor(const std::string& dev) {
   h.loadSample = [this](std::function<void(const std::string&)> done) { if (loadSample) loadSample(std::move(done)); };
   h.soundOut = fHost.soundOut;
   h.soundIn = fHost.soundIn;
-  h.learned = fHost.gridLearned;
-  h.setLearned = fHost.setGridLearned;
   // above the devices, as large as fits
   const SkRect r = winRect();
   const SkSize W = window()->size();

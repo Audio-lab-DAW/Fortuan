@@ -16,7 +16,8 @@ namespace fn::dev {
 // The sounds its Sample modules play travel in it (GridHost's soundOut and soundIn). The file has at most kDeviceBytes
 constexpr size_t kDeviceBytes = 48u << 20;
 using SoundText = std::function<std::string(const std::string&)>;
-std::string deviceText(const fm::Value& g, grid::Make make, const SoundText& soundOut = {});
+// demo: ten seconds of it, base64 (grid_share.h)
+std::string deviceText(const fm::Value& g, grid::Make make, const SoundText& soundOut = {}, const std::string& demo = {});
 fm::Value deviceFrom(const std::string& text, grid::Make make, std::string* why, const SoundText& soundIn = {});
 
 // the check before sharing: what another producer would trip over, in short lines (none: fine), and the patch with what can
@@ -24,11 +25,15 @@ fm::Value deviceFrom(const std::string& text, grid::Make make, std::string* why,
 std::vector<std::string> deviceProblems(const fm::Value& g, grid::Make make);
 fm::Value deviceFix(const fm::Value& g, grid::Make make);
 
+class FrontScreen;
+
 class FrontView : public ui::View {
  public:
   FrontView(GridHost host, bool inWindow);
   void refresh();                          // the song changed
   bool empty() const { return fCount == 0; }
+  void heard(const std::vector<NoteIn>& in, float level, bool stopped);  // its moving screen
+  FrontScreen* screen() const { return fScreen; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   std::string describe() const override { return "device front"; }
   std::function<void()> onEdited;          // it changed the patch: a dial turned, a name
@@ -48,6 +53,8 @@ class FrontView : public ui::View {
   size_t fCount = 0;
   std::vector<ui::Dial*> fDials;
   SkColor fColor = 0;
+  FrontScreen* fScreen = nullptr;
+  fm::Value fLook;                         // the front as it was last read: its picture
 };
 
 }  // namespace fn::dev

@@ -23,6 +23,7 @@
 #include "devices/grid_front.h"
 #include "devices/grid_help.h"
 #include "devices/grid_patch.h"
+#include "devices/grid_share.h"
 #include "devices/grid_steps.h"
 #include "devices/grid_view.h"
 #include "devices/song_link.h"
@@ -32,6 +33,7 @@
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
 #include "platform/fontmgr.h"
+#include "rest/device_maker.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -148,7 +150,8 @@ void ownEffects(const dev::DeviceDef& d) {
       check(diff(tL, oL, N / 2) > .01, "a knob turned while it plays changes the sound");
       const std::string file = dev::deviceText(g, dev::grid::Make::Effect);
       std::string why;
-      check(fm::equal(dev::deviceFrom(file, dev::grid::Make::Effect, &why), dev::grid::Patch::read(g).write()), "a device file opens as it was saved");
+      const Value back = dev::deviceFrom(file, dev::grid::Make::Effect, &why), was = dev::grid::Patch::read(g).write();
+      check(fm::equal(back.get("mods"), was.get("mods")) && fm::equal(back.get("cables"), was.get("cables")) && fm::equal(back.get("front").get("items"), was.get("front").get("items")), "a device file opens as it was saved");
       check(dev::deviceFrom(file, dev::grid::Make::Instrument, &why).isNull() && !why.empty(), "an effect's file is not opened as an instrument");
       check(dev::deviceFrom("{\"mods\":1}", dev::grid::Make::Effect, &why).isNull(), "another file is turned down");
     }
@@ -386,6 +389,56 @@ void wishing() {
   e.plug(o, 0, f, 0); e.plug(f, 0, z, 0); e.plug(a, 0, f, 1);
   check(!grant(e, "wobble").empty() && right(e) && e.mods.size() == 6, "an envelope keeps its filter");
 }
+// whose a device is: the first maker is never lost, a turned front dial is no remix, what a file brings is checked
+void makers() {
+  using namespace dev::grid;
+  Patch p;
+  const std::string in = p.mods[(size_t)p.add("in", 0, 1)].id, d = p.mods[(size_t)p.add("drive", 5, 1)].id, out = p.mods[(size_t)p.add("out", 10, 1)].id;
+  p.plug(in, 0, d, 0);
+  p.plug(d, 0, out, 0);
+  p.toggleFront(d, "drive");
+  auto text = [&](const char* k) { return std::string(p.front.get(k).str()); };
+  auto put = [&](const char* k, const std::string& v) { p.front = fm::objWith(p.front, fm::key(k), Value::str(v)); };
+  put("name", "Tide");
+  put("scr", "rings");
+  dev::claim(p, "Ana");
+  check(text("maker") == "Ana" && dev::madeFrom(p.front).empty(), "a new device is its maker's");
+  auto pass = [&](const char* to) {  // through a file to somebody else
+    std::string why;
+    const std::string file = dev::deviceText(p.write(), Make::Effect, {}, "AAAA");
+    Value j;
+    std::string err;
+    check(fm::json::read(file, j, err) && j.get("name").str() == p.front.get("name").str() && j.get("maker").str() == p.front.get("maker").str() && j.get("demo").str() == "AAAA", std::string("the file says name, maker and sound: ") + to);
+    check(!j.get("g").get("front").get("mark").isStr(), "and nothing that is only for this song");
+    p = Patch::read(dev::deviceFrom(file, Make::Effect, &why));
+  };
+  pass("Bo");
+  check(dev::isTheirs(p) && text("maker") == "Ana" && text("scr") == "rings", "opened: still Ana's");
+  dev::claim(p, "Bo");
+  check(text("maker") == "Ana", "an unchanged device cannot be claimed");
+  p.set(1, "drive", Value::num(90));
+  check(dev::isTheirs(p), "a dial on the front is for turning");
+  p.set(2, "lvl", Value::num(.2));
+  check(!dev::isTheirs(p), "a dial inside is a change");
+  put("name", "Storm");
+  dev::claim(p, "Bo");
+  check(text("maker") == "Bo" && dev::madeFrom(p.front).size() == 1 && dev::madeFrom(p.front)[0].maker == "Ana" && dev::madeFrom(p.front)[0].name == "Tide", "a remix says what it was made from");
+  dev::claim(p, "Bo");
+  check(dev::madeFrom(p.front).size() == 1, "saved twice is one remix");
+  for (int i = 0; i < 30; ++i) { pass("Cy"); p.set(2, "lvl", Value::num(.3 + i * .01)); dev::claim(p, "Cy" + std::to_string(i)); }
+  const auto from = dev::madeFrom(p.front);
+  check(from.size() <= 16 && from[0].maker == "Ana" && from[1].maker != "Bo", "after thirty remixes the first maker still stands first");
+  // a file somebody wrote by hand
+  fm::ObjBuilder bad;
+  bad.set(fm::key("name"), Value::str(std::string(100000, 'x')));
+  bad.set(fm::key("pic"), Value::str("photo"));
+  bad.set(fm::key("photo"), Value::str("no picture at all"));
+  bad.set(fm::key("scr"), Value::str("explode"));
+  bad.set(fm::key("junk"), Value::str(std::string(100000, 'y')));
+  const Value c = dev::cleanFront(bad.build());
+  check(fm::json::toText(c).size() < 200 && c.get("pic").str().empty() && c.get("scr").str().empty(), "a damaged front is cleaned");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -428,6 +481,7 @@ int main(int argc, char** argv) {
   samples();
   devicesInside();
   wishing();
+  makers();
   auto* D = app->devicesDock();
   auto* S = app->arrangement()->song();
   auto& E = app->arrangement()->engine();
@@ -751,7 +805,7 @@ int main(int argc, char** argv) {
     {  // a step more and away again, by hand
       dev::StepsView* T = D->gridWindow()->steps();
       std::vector<ui::View*> plus;
-      std::function<void(ui::View*)> all = [&](ui::View* v) { if (v->describe() == "+") plus.push_back(v); for (auto& k : v->children()) all(k.get()); };
+      std::function<void(ui::View*)> all = [&](ui::View* v) { if (v->describe() == "+" && !v->children().empty()) plus.push_back(v); for (auto& k : v->children()) all(k.get()); };
       all(T);
       check(plus.size() == 2, "a + before each step that takes sound");
       if (!plus.empty()) {
@@ -761,6 +815,41 @@ int main(int argc, char** argv) {
         png("own-effect-steps-add.png");
         app->ui().closeLayersAbove(D->gridWindow());
       }
+    }
+    {  // the Share window: its picture, ten seconds, the level, the file
+      const Value was = fx().get("p").get("g");
+      for (auto [name, mods] : {std::pair{"loud", 1}, {"quiet", 0}}) {  // what is rendered is what is measured
+        std::shared_ptr<dev::DeviceSound> d;
+        dev::grid::Patch q = dev::grid::Patch::read(was);
+        if (mods) for (size_t i = 0; i < q.mods.size(); ++i) if (q.mods[i].type == "filt") { dev::grid::grant(q, "dirty"); break; }
+        rest::renderDevice(*app, q.write(), dev::grid::Make::Effect, [&](std::shared_ptr<dev::DeviceSound> s) { d = s; });
+        for (int i = 0; i < 200 && !d; ++i) settle(0.05);
+        check(d && d->why.empty(), std::string("ten seconds are rendered: ") + (d ? d->why : "no answer"));
+        if (d) { std::printf("  %s: %.1f LUFS, %.1f dBTP, %zu bytes\n", name, d->lufs, d->peak, d->flac.size()); check(std::fabs(d->L.size() / d->sr - 10) < .05 && d->lufs > -50 && d->flac.size() > 10000, "they are ten seconds and sound"); }
+      }
+      dev::grid::Patch q = dev::grid::Patch::read(was);
+      q.front = fm::objWith(fm::objWith(q.front, fm::key("pic"), Value::str("dunes")), fm::key("scr"), Value::str("wave"));
+      D->chain()->panel(id)->editGrid(q.write(), "gpos");
+      ready();
+      D->gridWindow()->refresh();
+      settle(0.2);
+      png("front-picture.png");
+      clickOn("Device\xE2\x80\xA6");
+      settle(0.1);
+      png("front-menu.png");
+      clickOn("Share Device\xE2\x80\xA6");
+      settle(0.3);
+      check(find("share window") != nullptr, "Share Device opens its window");
+      for (int i = 0; i < 100 && find("Rendering 10 seconds\xE2\x80\xA6"); ++i) settle(0.05);
+      settle(0.1);
+      png("share.png");
+      if (ui::View* w = find("share window")) { KeyEvent e; e.key = Key::Escape; w->key(e); }
+      settle(0.1);
+      check(!find("share window"), "Esc closes it");
+      D->chain()->panel(id)->editGrid(was, "g");
+      ready();
+      D->gridWindow()->refresh();
+      settle(0.1);
     }
     {  // the first steps and a wish, by hand
       dev::HelpBar* H = D->gridWindow()->help();

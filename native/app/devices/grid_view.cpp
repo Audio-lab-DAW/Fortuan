@@ -1171,6 +1171,7 @@ void GridWindow::sync() {
 
 void GridWindow::heard(const std::vector<NoteIn>& in, float level, bool stopped) {
   if (!stopped && (!in.empty() || level > .001f)) fHelp->did('h');
+  fFront->heard(in, level, stopped);
   fView->heard(in, level, stopped);
 }
 

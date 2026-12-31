@@ -3,6 +3,7 @@
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: wishes and first steps, see grid_help.h.
 #include "devices/grid_help.h"
+#include "devices/grid_share.h"
 
 #include <algorithm>
 #include <cmath>
@@ -20,11 +21,11 @@ const std::vector<Wish>& wishes() {
   static const std::vector<Wish> all = {
       {"wobble", "Make It Wobble", "Adds an LFO that moves a filter"},
       {"dirty", "Dirtier", "Adds a Drive module"},
-      {"dark", "Darker", "Closes the filter, or adds one"},
+      {"dark", "Darker", "Closes filter, or adds one"},
       {"wide", "Wider", "Adds Widen. Mono stays clean"},
       {"echo", "Echo", "Adds Echo Tape"},
       {"space", "More Space", "Adds a Hall reverb"},
-      {"pump", "Pump on the Beat", "Adds a Sidechain in time with the song"},
+      {"pump", "Pump on Beat", "Adds a Sidechain in time with the song"},
       {"skip", "Fewer Notes", "Adds a Chance module", true},
       {"jump", "Jump Octaves", "Sends some notes an octave up", true},
       {"stutter", "Stutter", "Adds a Note Repeat module", true},
@@ -132,7 +133,7 @@ std::string grant(Patch& p, const std::string& id) {
         const int a = q.find(c.a);
         if (c.b != f || a < 0 || q.mods[(size_t)a].type != "lfo") continue;
         put(q, f, "mod", get(q, f, "mod") + 15);
-        return done(idAt(q, a), "rate", "Wobble", "LFO moves the filter by " + value(f, "mod"));
+        return done(idAt(q, a), "rate", "Wobble", "LFO moves filter by " + value(f, "mod"));
       }
     if (f.empty() || !canMove(q, f)) f = addStep(q, "filt");  // an envelope may hold the filter that is there
     const std::string l = f.empty() ? std::string() : stepMover(q, f, "lfo");
@@ -199,7 +200,7 @@ HelpBar::HelpBar(GridHost host) : fHost(std::move(host)) {
   }
   fText = right->add<ui::Label>("", 0, ui::Label::Mut);
   fText->lines(1);
-  if (fHost.learned) fDone = fHost.learned();
+  if (deviceMaker().learned) fDone = deviceMaker().learned();
   fMods = Patch::read(fHost.patch ? fHost.patch() : Value()).mods.size();
   look();
   build();
@@ -212,7 +213,7 @@ void HelpBar::say(const std::string& s) {
 }
 
 void HelpBar::keep() {
-  if (fHost.setLearned) fHost.setLearned(fDone);
+  if (deviceMaker().setLearned) deviceMaker().setLearned(fDone);
 }
 
 void HelpBar::did(char step) {
@@ -248,7 +249,7 @@ void HelpBar::wish(const std::string& id) {
   Patch p = Patch::read(fHost.patch ? fHost.patch() : Value());
   const std::string says = grant(p, id);
   if (!says.empty() && fHost.edit) fHost.edit(p.write(), "g");
-  say(says.empty() ? "Connect something to the Output first" : says);
+  say(says.empty() ? "Connect something to Output first" : says);
   look();
   if (onEdited) onEdited();
 }
