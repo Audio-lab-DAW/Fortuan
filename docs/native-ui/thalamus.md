@@ -146,6 +146,17 @@ Ilja: "so the user always has the best latency", and "our own devices and effect
   Left on 24 Dec: Limiter, Vocoder, Pitch & Formant, Pitch Correction, Resonance Suppressor, Voice, Synapse, the Fractal effect. The Frequency
   Shifter's shifted sound is 31 frames late beside its own dry sound; that is part of its sound and not declared.
 
+**Skip slow effects while you play** (31 Dec 2026, `audio.skipSlow`: Off as it comes, over 3, 6 or 12 ms; `{"cmd":"played","slow":ms}`).
+The setting above only stops a played track waiting for others; its own slow effects still delayed it. With a limit, an effect that would take
+the track's effects over it is left out while the track is played (`BusGraph::slowSkip` / `markSlow`, `ChainSlot::skip`): it goes on running, what
+went in goes past it, faded over one block. The track's clips run that much further behind (`lowShift`), so the song stays in time. Its own
+effects only: not the instrument, not a group or the Master. Never in an export. Check: `nb_played_check.py` 5b.
+
+Where this comes from (checked 31 Dec 2026): Logic's Low Latency Mode routes round plug-ins over a chosen limit
+(https://support.apple.com/en-mo/105040); Cubase's Constrain Delay Compensation turns plug-ins off on armed, instrument, group and output
+channels (https://www.steinberg.help/r/cubase-pro/16.0/en/cubase_nuendo/topics/vst_instruments/vst_instruments_constrain_delay_compensation_c.html);
+Live's Reduced Latency When Monitoring leaves the track's own, group and Main delay in place (https://help.ableton.com/hc/en-us/articles/209072249).
+
 **Where the delay shows.** `{"cmd":"lat"}` gives every device's delay in frames; `Engine::askLatencies` asks when the pointer comes over a device (at
 most twice a second), and `View::tipFirst` puts "3.0 ms delay (144 samples)" above the tip of a device's name strip, of the track's name in the
 Devices panel (the whole track; for the Master its effects), and into the hint line over an effect in the Mixer.
