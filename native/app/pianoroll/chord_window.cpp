@@ -593,6 +593,7 @@ class FollowWindow : public LaneWindow {
     fF = on ? pr::followFrom(S->trackValue(t).get("chf")) : pr::Follow{};
     if (!on) fF.m.clear();
     LaneWindow::refresh();
+    if (t >= 0) fTrackName->typed();
     fTrackName->setText((t >= 0 ? S->tracks[(size_t)t].name : std::string("no track")));
     static const char* kId[] = {"", "chords", "bass", "arp", "fit"};
     for (int i = 0; i < 5; ++i) { fMode[i]->setOn(fF.m == kId[i]); fMode[i]->setEnabled(t >= 0); }
