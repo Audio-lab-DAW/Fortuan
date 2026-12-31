@@ -78,13 +78,21 @@ class KeepSheet : public Sheet {
   KeepSheet(AppCore& app, int ti) : Sheet("Freeze and keep dials", 500), fA(app) {
     song::Song& S = *rest::songOf(app);
     fAll = dialsOf(S, ti);
-    fP = planFor(S, ti, app.frame().prefs.text("copies.size") == "full");
+    fP = planFor(S, ti, app.frame().prefs.text("copies.size") == "full", !hasNotes(S, ti));
     body->gap(8);
     body->add<Label>(fP.name + " is recorded in steps. Then it needs almost no computer power, and these dials still turn. Clips and effects stay as they are.", 2, Label::Mut);
     fRows = body->add<View>();
     fRows->gap(4);
     fVers = body->add<View>();
     fVers->row().alignItems(1).gap(6);
+    View* n = body->add<View>();
+    n->row().alignItems(1).gap(6);
+    fPlayed = n->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Played notes", [this] { keys(false); });
+    fPlayed->tip = "Records only the notes this track plays. Smallest and quickest";
+    fWhole = n->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Whole keyboard", [this] { keys(true); });
+    fWhole->tip = "Records across the keyboard, soft to hard, so it can be played like an instrument";
+    fClose = body->add<View>();
+    fClose->row().alignItems(1).gap(6);
     View* q = body->add<View>();
     q->row().alignItems(1).gap(6);
     fSmall = q->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Small", [this] { fP.full = false; show(); });
@@ -139,6 +147,21 @@ class KeepSheet : public Sheet {
       b->tip = "Set the instrument differently first. Each version gets a dial that blends it in";
       b->setEnabled(!fWork);
     }
+    fPlayed->setOn(!fP.whole);
+    fWhole->setOn(fP.whole);
+    song::Song* S = rest::songOf(fA);
+    fPlayed->setEnabled(!fWork && S && hasNotes(*S, S->trackIndex(fP.track)));
+    fWhole->setEnabled(!fWork);
+    fClose->clearChildren();
+    for (int i = 0; fP.whole && i < kDetailCount; ++i) {  // how closely, each with what it costs
+      Plan q = fP;
+      q.detail = i;
+      q.notes = S ? notesOf(*S, S->trackIndex(fP.track), true, i) : fP.notes;
+      auto* b = fClose->add<ui::FaceButton>(ui::FaceButton::Choice, "", std::string(i == kStandard ? "★ " : "") + kDetails[i].name + " · " + sizeText(sizeOf(q).bytes), [this, i] { fP.detail = i; keys(true); });
+      b->tip = (i == kStandard ? "Recommended. " : "") + std::string(i == 3 ? "Every key" : "Every " + std::to_string(kDetails[i].every) + " keys") + ", " + std::to_string(kDetails[i].touches) + " strengths of touch";
+      b->setOn(fP.detail == i);
+      b->setEnabled(!fWork);
+    }
     fSmall->setOn(!fP.full);
     fFull->setOn(fP.full);
     fSmall->setEnabled(!fWork);
@@ -146,6 +169,13 @@ class KeepSheet : public Sheet {
     fGo->setText(fWork ? "Stop" : "Record copy");
     size();
     relayout();
+  }
+  void keys(bool whole) {
+    song::Song* S = rest::songOf(fA);
+    if (!S) return;
+    fP.whole = whole;
+    fP.notes = notesOf(*S, S->trackIndex(fP.track), whole, fP.detail);
+    show();
   }
   void size() {
     const Size s = sizeOf(fP);
@@ -257,8 +287,8 @@ class KeepSheet : public Sheet {
   std::shared_ptr<bool> fAlive = std::make_shared<bool>(true);
   std::map<std::string, std::map<std::string, double>> fPlugAt;  // a plug-in's dials when a version was added
   int fNo = 0;
-  View *fRows, *fVers, *fMore = nullptr;
-  ui::FaceButton *fSmall, *fFull, *fGo;
+  View *fRows, *fVers, *fClose, *fMore = nullptr;
+  ui::FaceButton *fPlayed, *fWhole, *fSmall, *fFull, *fGo;
   Label *fSize, *fSay;
 };
 }  // namespace

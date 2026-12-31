@@ -78,7 +78,7 @@ std::string report(const MixHeard& m, const std::string& focus, bool teach) {
   if (!n) out += focus == "gain" ? "\nThe levels are fine: there is headroom and no track is hot." : focus == "eq" ? "\nNo two sounds fight for the same space." : "\nNo problems: the levels have headroom and nothing fights for the same space.";
   std::vector<std::string> say;
   if (gain) say.push_back("“Fix gain staging”");
-  if (eq) say.push_back("“Make room with EQ”");
+  if (eq) say.push_back("“Unmask with EQ”");
   if (bal) say.push_back("“Balance the mix”");
   if (width) say.push_back("“Stage the stereo width”");
   if (!say.empty()) out += "\nSay " + joinText(say, " or ") + " and I do it in one undo step.";
@@ -288,7 +288,7 @@ std::string carve(Studio& S, const std::string& q) {
     const std::string text = "Made room with " + std::to_string(did.size()) + " EQ move" + (did.size() == 1 ? "" : "s") + " (a Pro EQ on each track): " + joinText(names, "; ") + (did.size() > names.size() ? "; and more" : "") +
                              ". For a dip that only works while the other sound plays, say “sidechain the bass to the kick with a dynamic EQ”.";
     return [&S, text, did, was = ear.song, done = e.build()] {
-      S.apply(was, done, "Make room with EQ");
+      S.apply(was, done, "Unmask with EQ");
       for (auto& [w, y] : did) S.did(w, y);
       return text + S.why();
     };
@@ -537,8 +537,8 @@ void addListenSkills(Studio& st) {
   Skill s;
   s.id = "listen";
   s.title = "Levels, EQ space and mastering";
-  s.menu = {{"Mix", "Levels and space", "Fix gain staging"}, {"Mix", "Levels and space", "Balance mix"}, {"Mix", "Levels and space", "Balance mix around kick"}, {"Mix", "Levels and space", "Make room with EQ"},
-            {"Mix", "Levels and space", "Make room with EQ for trap"},
+  s.menu = {{"Mix", "Levels and space", "Fix gain staging"}, {"Mix", "Levels and space", "Balance mix"}, {"Mix", "Levels and space", "Balance mix around kick"}, {"Mix", "Levels and space", "Unmask with EQ"},
+            {"Mix", "Levels and space", "Unmask with EQ for trap"},
             {"Mix", "Levels and space", "Louder"}, {"Mix", "Levels and space", "Quieter"},
             {"Mix", "Master", "Master it"}, {"Mix", "Master", "Master it for streaming"}, {"Mix", "Master", "Master it for club"}, {"Mix", "Master", "Master it for hip-hop"}, {"Mix", "Master", "Master it for pop"},
             {"Mix", "Master", "Master it for lo-fi"}, {"Mix", "Master", "Master it for cinematic"}, {"Mix", "Master", "Level match master"}, {"Mix", "Master", "Master at full loudness"}};
