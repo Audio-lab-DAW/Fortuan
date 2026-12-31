@@ -97,9 +97,23 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
         // the page's rule: a clip with its own pitch bend or mod wheel lane (pb, 1, 77, 73, 72) keeps it and ignores the slide
         bool npOwn = false;
         if (c["cc"].t == JValue::Object) for (const char* k : {"pb", "1", "77", "73", "72"}) { const JValue& L = c["cc"][k]; if (L.t == JValue::Array && !L.a.empty()) npOwn = true; }
+        // the clip's own sustain pedal: a note that ends while it is down goes on until it comes up, or its key is struck again
+        std::vector<std::pair<double, bool>> ped; std::map<int, std::vector<double>> hits;
+        if (c["cc"].t == JValue::Object) if (const JValue& L = c["cc"]["64"]; L.t == JValue::Array && !L.a.empty()) {
+            for (auto& q : L.a) ped.push_back({q["b"].num(0), q["v"].num(0) >= .5});
+            std::stable_sort(ped.begin(), ped.end(), [](auto& x, auto& y) { return x.first < y.first; });
+            for (auto& nt : c["notes"].a) if (!(nt["m"].t == JValue::Bool && nt["m"].b)) hits[(int)nt["p"].num(60)].push_back(nt["s"].num(0));
+        }
+        auto held = [&](int p, double s, double l) {
+            bool down = false; double up = 1e9;
+            for (auto& [b, on] : ped) if (b <= s + l) down = on; else if (!on) { up = b; break; }
+            if (!down) return l;
+            for (double h : hits[p]) if (h >= s + l) up = std::min(up, h);
+            return std::max(l, up - s);
+        };
         for (auto& nt : c["notes"].a) {
             if (nt["m"].t == JValue::Bool && nt["m"].b) continue;
-            const double ns = nt["s"].num(0), nl = std::max(1e-3, nt["l"].num(0.25));
+            const double ns = nt["s"].num(0), nl = held((int)nt["p"].num(60), ns, std::max(1e-3, nt["l"].num(0.25)));
             if (ns < off || ns >= off + cl) continue;
             const double endBeat = std::min(cs + ns - off + nl, cs + cl);   // cut at the clip's end
             NoteEv on; on.frame = std::lround((cs + ns - off) * fpb); on.on = 1; on.pitch = (int)nt["p"].num(60); on.vel = nt["v"].num(0.8);
@@ -128,7 +142,7 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
                 e.vel = pb ? pbK * std::max(-1.0, std::min(1.0, qv * 2 - 1)) : std::max(0.0, std::min(1.0, qv));
                 notes.push_back(e); any = true;
             }
-            if (any && (pb || num == 1)) { NoteEv e; e.on = 2; e.frame = std::lround((cs + cl) * fpb); e.ctl = pb ? pbCtl : 1; e.pitch = num; e.vel = 0; notes.push_back(e); }
+            if (any && (pb || num == 1 || num == 64)) { NoteEv e; e.on = 2; e.frame = std::lround((cs + cl) * fpb); e.ctl = pb ? pbCtl : 1; e.pitch = num; e.vel = 0; notes.push_back(e); }
         }
     }
 }
