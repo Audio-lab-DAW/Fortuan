@@ -28,7 +28,7 @@ F O R T U A N   -   A L P H A
 
 **Sound**
 - 54 built-in instruments
-- 110 built-in effects and MIDI tools
+- 111 built-in effects and MIDI tools
 - Modulators that move any dial
 - Your own VST3, CLAP and LV2 plug-ins, with ARA
 
