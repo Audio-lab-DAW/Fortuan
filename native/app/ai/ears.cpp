@@ -35,7 +35,10 @@ bool closest(smp::SoundModel& m, const std::vector<float>& v, const char* const 
 
 bool judgeSound(smp::SoundModel& m, const Audio& a, const std::function<bool()>& stop, Ears& e, std::string& err) {
   std::vector<float> v;
-  if (!m.hearMono(mono(resample(a, smp::kSoundRate)), stop, v, err)) return false;
+  const Audio b = resample(a, smp::kSoundRate);
+  // left and right in opposite phase cancel in mono: the model then gets the left side
+  const std::vector<float> in = e.level.corr < -.8 ? std::vector<float>(b.L(), b.L() + b.frames()) : mono(b);
+  if (!m.hearMono(in, stop, v, err)) return false;
   std::vector<std::string> what, style, feel;
   if (!closest(m, v, kWhat, what, err) || !closest(m, v, kStyle, style, err) || !closest(m, v, kFeel, feel, err)) return false;
   e.what = what;
@@ -48,12 +51,19 @@ Ears listenTo(const Audio& a, const std::string& name) {
   Ears e;
   e.level = hear(a);
   e.info = analyse(a, name);
+  e.brief = a.frames() < a.sr * .4;
+  if (e.level.corr < -.8) {  // opposite phase: the tone is read from one side, the middle is empty
+    Audio one = a;
+    one.ch.assign(2, std::vector<float>(a.L(), a.L() + a.frames()));
+    const Heard l = hear(one);
+    for (int i = 0; i < kZones; ++i) e.level.band[i] = l.band[i];
+  }
   return e;
 }
 
-std::string describeEars(const Ears& e, bool song, double bpm) {
+std::string describeEars(const Ears& e, bool song, double bpm, double bpmTo) {
   const Heard& h = e.level;
-  if (h.silent()) return "I hear silence there.";
+  if (e.silent()) return "I hear silence there.";
   std::string t;
   if (!e.what.empty()) {
     t += "It sounds most like: " + joinText(e.what, " or ") + ".";
@@ -62,10 +72,10 @@ std::string describeEars(const Ears& e, bool song, double bpm) {
     t += "\n";
   }
   if (!e.info.words.empty()) t += "Character: " + joinText(e.info.words) + ".\n";
-  if (bpm > 0) t += "Tempo " + fmtNum(bpm) + " BPM. ";
+  if (bpm > 0) t += "Tempo " + fmtNum(bpm) + (bpmTo > 0 && std::fabs(bpmTo - bpm) >= .5 ? " to " + fmtNum(bpmTo) : "") + " BPM. ";
   if (e.info.keyRoot >= 0) t += "Key by ear: " + keyName(e.info.keyRoot, e.info.keyMode) + ".";
   if (!t.empty() && t.back() != '\n') t += "\n";
-  t += "Loudness " + fmtNum(h.lufs) + " LUFS, peak " + fmtDb(h.peak) + " dBFS.\n";
+  t += (e.brief ? "Very short, peak " : "Loudness " + fmtNum(h.lufs) + " LUFS, peak ") + fmtDb(h.peak) + " dBFS.\n";
   int most = 0, least = 0;
   for (int i = 1; i < kZones; ++i) {
     if (h.band[i] > h.band[most]) most = i;

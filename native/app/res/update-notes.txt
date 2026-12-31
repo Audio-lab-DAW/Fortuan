@@ -1,3 +1,4 @@
+v1.872 [new Files] Exports say Fortuan. A normal file tag, "Fortuan 4:2:1", names the app that wrote a WAV, FLAC or MP3.
 v1.872 [new Help] Ask what it hears. The assistant listens to a track or the song and says what it sounds like.
 v1.872 [new Files] Rebuild a song from audio. Settings > Developer: tracks that add up to the file exactly, sections and muted notes.
 v1.872 [new Playing] Beat dots at the top. One dot a beat beside the bar number.

@@ -18,3 +18,12 @@ Ilja, 31 Dec 2026: "teach our program framework to hear". Plan and targets: http
 
 ## Licences
 CLAP `clap-htsat-unfused` is Apache 2.0 (already in NOTICE.md). No new library.
+
+## The export tag
+
+Exported WAV, FLAC and MP3 files carry `Fortuan 4:2:1` in their standard tag (WAV `LIST INFO ISFT`, FLAC Vorbis comment
+`ENCODER`, MP3 ID3v2 `TSSE`; `files::kMadeBy`, `WriteOpts::madeBy`). It names the app that wrote the file. It does not say
+who made the sounds in it: an export can hold imported AI audio, so the tag alone never makes a file trainable.
+
+Checked on real files (31 Dec 2026): Suno MP3 holds a suno.com link in its tags; Suno WAV holds no tags (only the macOS
+"downloaded from" note, which copying can lose); Cubase exports name Cubase, the last program that wrote them.

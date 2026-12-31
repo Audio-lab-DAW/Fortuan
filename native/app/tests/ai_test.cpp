@@ -401,6 +401,10 @@ void skillsTest(const std::string& dir, const std::string& out) {
     said = ask("What do you hear?");
     fn::smp::testSoundModel = nullptr;
     check(said.find("drum beat") != std::string::npos && said.find("techno") != std::string::npos && said.find("dark") != std::string::npos && text(root()) == was, "hearing with the model -> " + said.substr(0, 200));
+    std::string name;
+    for (auto& t : s->tracks) if (name.empty() && !t.clips.empty()) name = t.name;
+    said = ask("What does the " + name + " sound like?");
+    check(!name.empty() && said.find("I listened to " + name + ",") == 0, "hearing one named track -> " + said.substr(0, 120));
   }
   ask("Lock bass to kick");
   check(ai->studio->set() && text(root()) != startText, "bass lock gives versions");

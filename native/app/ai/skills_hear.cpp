@@ -9,6 +9,7 @@
 #include "ai/studio.h"
 #include "samples/sound_model.h"
 #include "song/song.h"
+#include "song/tempo.h"
 
 namespace fn::ai {
 namespace {
@@ -19,7 +20,20 @@ std::string tell(Studio& S, const std::string& id) {
   const std::string models = S.ai.dir + "/models", platform = S.ai.platform;
   return S.listen("Listening…", [id, models, platform](Ear& ear) -> Studio::Then {
     std::vector<std::string> ids;
-    if (!id.empty()) ids = {id};
+    if (!id.empty()) {
+      const Edit e(ear.song);
+      const int at = e.track(id);
+      if (e.kind(at) == "return") return [] { return std::string("I can't listen to a return on its own yet. Ask about the song or a track."); };
+      if (e.kind(at) != "group") ids = {id};
+      else {  // a group is what goes into it
+        for (int i = 0; i < (int)e.tracks.size(); ++i) {
+          if (e.kind(i) == "group" || e.kind(i) == "return") continue;
+          for (int up = e.track(textOf(e.tracks[(size_t)i].get("grp"))), deep = 0; up >= 0 && deep < 32; up = e.track(textOf(e.tracks[(size_t)up].get("grp"))), ++deep)
+            if (up == at) { ids.push_back(e.id(i)); break; }
+        }
+        if (ids.empty()) return [] { return std::string("That group is empty."); };
+      }
+    }
     const Ear::Span w = ear.busiest(16, ids);
     const Audio a = ear.render(ear.song, ids, w.from, w.to, id.empty());
     if (ear.off()) return nullptr;
@@ -27,7 +41,7 @@ std::string tell(Studio& S, const std::string& id) {
     if (!id.empty()) { const Edit e(ear.song); name = e.name(e.track(id)); }
     Ears e = listenTo(a, id.empty() ? "" : name);
     std::string note;
-    if (!e.level.silent()) {
+    if (!e.silent()) {
       auto m = smp::testSoundModel ? smp::testSoundModel() : std::make_shared<smp::SoundModel>(models, platform, nullptr);
       if (!m->installed()) note = "\nSwitch on Search by sound in the Samples tab, then I can also say what it sounds like.";
       else {
@@ -37,7 +51,9 @@ std::string tell(Studio& S, const std::string& id) {
       }
     }
     if (ear.off()) return nullptr;
-    const std::string said = "I listened to " + name + ", " + w.where + ".\n" + describeEars(e, id.empty(), ear.bpm) + note;
+    const fm::Value own = ear.song.get("bpm");
+    const song::TempoMap tempo = song::tempoOf(ear.song, own.isNum() ? own.num() : ear.bpm);
+    const std::string said = "I listened to " + name + ", " + w.where + ".\n" + describeEars(e, id.empty(), tempo.bpmAt(w.from), tempo.bpmAt(w.to - 1e-3)) + note;
     return [said] { return said; };
   });
 }
@@ -54,7 +70,15 @@ std::string rule(Studio& S, const std::string& text) {
   if (!rx(s, "\\bwhat (do|can|are) you hear(ing)?\\b|\\bwhat does (this|it|the [\\w ]+) sound like\\b|^(listen to|describe) (this|the selected)( (track|sound))?$|^describe (the|this|my) (song|track|sound)$")) return "";
   if (rx(s, "\\bsong\\b|\\bmix\\b") || rx(s, "\\bwhat (do|can|are) you hear(ing)?$")) return tell(S, "");
   if (S.song()) {
-    const std::vector<std::string> named = S.find(Edit(S.song()->value()), s);
+    const Edit e(S.song()->value());
+    int longest = -1;  // "bass lead" is the track Bass Lead, not the track Bass
+    size_t len = 1;
+    for (int i = 0; i < (int)e.tracks.size(); ++i) {
+      const std::string nm = trimText(lowerText(e.name(i)));
+      if (nm.size() > len && s.find(nm) != std::string::npos) { longest = i; len = nm.size(); }
+    }
+    if (longest >= 0) return tell(S, e.id(longest));
+    const std::vector<std::string> named = S.find(e, s);
     if (!named.empty()) return tell(S, named.front());
   }
   return tell(S, selectedId(S));
@@ -75,7 +99,9 @@ void addHearSkills(Studio& st) {
                 if (!S->song()) return std::string("Open a song first.");
                 if (in.get("track").empty()) return tell(*S, "");
                 const Edit e(S->song()->value());
-                return tell(*S, S->trackArg(e, Json(in.get("track"))));
+                const std::string id = S->trackArg(e, Json(in.get("track")));
+                if (id.empty()) return std::string("No track called " + in.get("track") + ".");
+                return tell(*S, id);
               }}};
   st.ai.skills.add(std::move(s), true);
 }
