@@ -41,6 +41,7 @@
 #include "fn_version.h"
 #include "crash/crash.h"
 #include "fn_preview.h"
+#include "platform/quick_keys.h"
 #include "core/app_core.h"
 #include "core/safe_text.h"
 #include "places/scan.h"
@@ -1559,6 +1560,7 @@ int main(int argc, const char* argv[]) {
     if (selftestWindow.empty() && bench.empty()) fn::crash::begin(mw.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
     gGpu.openShaders(mw.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
+    fn::platform::readQuickKeys();
     mw.core->frame().relaunch = fn::frame::relaunchApp;
     mw.settingsDir();  // make the folder
     if (!bench.empty()) mw.core->bench().start(bench, benchTrace, benchQuit);

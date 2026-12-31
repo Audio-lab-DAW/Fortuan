@@ -57,8 +57,9 @@ class SongModel : public Model {
   void pressure(int track, int pitch, float v) override;
   void bend(int track, float v) override;
   void cc(int track, int num, float v) override;
-  void mpe(int track, const char* kind, int channel, int pitch, float v) override;
+  void mpe(int track, const song::LiveEvent& e) override;
   void mpeTracks(const std::vector<int>& tracks) override;
+  void keyboardMarks(const std::map<std::string, std::string>& byTrack) override;
   int keyRoot() override { syncKey(); return fRoot; }
   std::string scaleName() override;
   std::vector<int> scale() override;
@@ -73,6 +74,7 @@ class SongModel : public Model {
   std::vector<std::pair<std::string, std::string>> returns() override;
   void record() override { run("transport.record"); }
   double beat() override;
+  double edgeBeat() override;
   void setBeat(double b) override;
   double bpm() override;
   double tempoNow() override;
@@ -155,7 +157,10 @@ class SongModel : public Model {
   std::string idOf(int i);
  public:
   std::string soundId(int track) override { return idOf(track); }
-  std::function<void(const std::string&, bool, int, float)> noteSink() override;
+  song::LiveSink liveSink() override;
+  void padSong(std::shared_ptr<perform::Deck> d) override;
+  bool canAhead() const override { return true; }
+  void noteIn(double in, int track, bool on, int pitch, float vel) override;
  private:
   std::string workClip(int track);             // the clip Double and the clip page work on ("" none)
   std::string fTurned;                         // the clip whose start, length or repeats a knob is turning

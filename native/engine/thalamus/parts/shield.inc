@@ -40,7 +40,7 @@ struct Shield {
     std::vector<float> hL, hR, xL, xR, pL, pR, cL, cR; uint64_t hN = 0, steady = 0;   // steady: frames since the sound last jumped (then the band is not in line with it)
     al::CarryOn carry; bool carrying = false, bandOn = false; float gL = 0, gR = 0; Side from; long long gone = 0; bool eased = false; int calm = 0; double often = 0;   // eased: the last block that was asked for is still to be heard
     std::atomic<int> peek{0};   // a look at the queue that is rendered ahead: quiesce() waits for it
-    std::atomic<uint64_t> shielded{0}, late{0}, gaps{0}, holes{0}, withBand{0}, easedN{0}, tookNs{0}; std::atomic<bool> easedNow{false};
+    std::atomic<uint64_t> shielded{0}, late{0}, gaps{0}, holes{0}, withBand{0}, easedN{0}, tookNs{0}, tookPeak{0}; std::atomic<bool> easedNow{false};
     int64_t due = 0; std::atomic<uint64_t> missed{0}, workNs{0};   // too late although the shield did its work in time: the card's own thread was woken late (nothing can cover that); and the longest it ever took to fill a hole
     std::atomic<int> stallUs{0}, swapUs{0}, stallEvery{0}; int stallN = 0;
     void make() { if (!hL.empty()) return; for (auto* v : {&hL, &hR}) v->assign(HIST, 0.f); for (auto* v : {&bL, &bR, &cL, &cR}) v->assign(MOST, 0.f); for (auto* v : {&xL, &xR, &pL, &pR}) v->assign(HIST, 0.f); carry.make(384000); }
@@ -151,7 +151,7 @@ static void shieldThread() {
         }
         if (wj.joined && (d & 255) == 0 && workgroupCancelled(wj)) in = 0;   // (joined again when this block is out)
         const Shield::Ask a = H.ask[d % Shield::LATE]; float* out[2] = {H.bL.data(), H.bR.data()};
-        const int64_t t0 = steadyNs(); tlBlockNs = a.ns; shieldStall(); renderBlock(out, a.frames); tlBlockNs = 0; H.bGap = E.gapAt; H.tookNs.store((uint64_t)(steadyNs() - t0), std::memory_order_relaxed);
+        const int64_t t0 = steadyNs(); tlBlockNs = a.ns; shieldStall(); renderBlock(out, a.frames); tlBlockNs = 0; H.bGap = E.gapAt; { const uint64_t took = (uint64_t)(steadyNs() - t0); H.tookNs.store(took, std::memory_order_relaxed); if (took > H.tookPeak.load(std::memory_order_relaxed)) H.tookPeak.store(took, std::memory_order_relaxed); }
         H.done.store(d + 1, std::memory_order_release); H.back.open();
     }
     if (wj.joined) leaveDeviceWorkgroup(wj);
@@ -203,7 +203,7 @@ static void render(void*, float** out, int, int frames) {
         H.due = due;
         const uint64_t mine = H.eased ? p : p + 1; if (!H.eased) post();
         for (;;) {
-            if (H.done.load(std::memory_order_acquire) == mine) { if (!shieldPatient() && steadyNs() - t0 > period - 40000) H.missed.fetch_add(1, std::memory_order_relaxed); H.often *= std::exp(-period / 2e9); if (!H.eased) take(); else if (H.ask[(p - 1) % Shield::LATE].frames == frames) { take(); H.calm = 0; post(); } else break; return; }
+            if (H.done.load(std::memory_order_acquire) == mine) { if (!shieldPatient() && steadyNs() - t0 > H.share.load(std::memory_order_relaxed) * period - 40000) H.missed.fetch_add(1, std::memory_order_relaxed); H.often *= std::exp(-period / 2e9); if (!H.eased) take(); else if (H.ask[(p - 1) % Shield::LATE].frames == frames) { take(); H.calm = 0; post(); } else break; return; }
             const int64_t rest = due - steadyNs(); if (rest <= 0) break;
             if (rest > al::DueGate::SLACK) H.back.waitNs(rest - al::DueGate::SLACK); else al::cpuRelax();
         }

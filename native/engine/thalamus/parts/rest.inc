@@ -42,16 +42,17 @@ struct PlugShown {
 static PlugShown gShown;
 
 // the device's thread: may it rest now
+static bool padsSound() { auto* s = gLiveSource.load(std::memory_order_acquire); return s && s->active(); }
 static bool restMay() {
     auto off = [](const std::atomic<bool>& a) { return !a.load(std::memory_order_relaxed); };
     if (!RST.want.load(std::memory_order_relaxed) || E.source.load() != 4) return false;
     if (const uint32_t p = RST.poke.load(std::memory_order_acquire); p != RST.seen) { RST.seen = p; return false; }
-    if (E.lvR.load(std::memory_order_relaxed) != E.lvW.load(std::memory_order_acquire)) return false;   // a key, a controller
+    if (E.lvR.load(std::memory_order_relaxed) != E.lvW.load(std::memory_order_acquire) || E.lvLaterN.load(std::memory_order_relaxed)) return false;   // a key, a controller
     const int tb = E.tbState.load(std::memory_order_relaxed);
     return !E.playing.load() && E.seekReq.load() < 0 && E.fade == 0 && off(E.stopReq) && off(E.hushReq) && !E.hushPend && tb != 2 && tb != 3
         && E.liveIdle <= 0 && E.liveHeldN == 0 && E.liveGain <= 0.f && off(E.monLive) && off(E.monWant) && E.plArm.load(std::memory_order_relaxed) == 0
-        && off(E.recArmed) && off(E.recOn) && off(E.inOn) && off(E.bouncing) && !BRG.busy() && !PVW.playing() && !SCR.active() && !PUL.on() && RFT.idle()
-        && off(SPT.on) && off(SPT.live) && off(NPT.on) && off(NPT.live) && !NPX.measures() && !NPW.on() && !NPK.fed() && off(NPS.on) && NPO.now.load(std::memory_order_relaxed) == NPO.to.load(std::memory_order_relaxed)
+        && off(E.recArmed) && off(E.recOn) && off(E.inOn) && off(E.bouncing) && !BRG.busy() && !PVW.playing() && !SCR.active() && !padsSound() && !PUL.on() && RFT.idle()
+        && off(SPT.on) && off(SPT.live) && off(NPT.on) && off(NPT.live) && !NPX.measures() && !KEYD.measures() && !NPW.on() && !NPK.fed() && off(NPS.on) && NPO.now.load(std::memory_order_relaxed) == NPO.to.load(std::memory_order_relaxed)
         && gShown.n.load(std::memory_order_relaxed) == 0;
 }
 // the device's thread, first thing in a callback: true = this one is silence and there is nothing else to do

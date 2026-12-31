@@ -60,7 +60,7 @@ static void lowSet(uint32_t want) {
     B.since = steadyNs(); B.counting = false; B.extra = 0;
     const DeviceInfo d = outInfo();
     NPK.place(E.isOpen ? E.dev.load() : 0);   // other cards wait for this one's new size
-    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames() + NPQ.leadFrames();
+    E.outLat = (double)d.way() + NPK.leadFrames() + NPQ.leadFrames();
     lowMargin(d.buffer);
 }
 // a device is opened: the usual sizes come back first, so that nothing small is taken for the usual. Called with the device lock held.
@@ -70,11 +70,30 @@ static void lowForget() {
     if (B.inDev && deviceThere(B.inDev)) lowPut(B.inDev, B.inNormal);
     B.dev = B.normal = B.inDev = B.inNormal = B.inSeen = B.set = 0; B.extra = 0;
 }
+// the card calls us later while somebody plays, so what was pressed meanwhile is still in the block (common/cycle_use.h; the Mac only)
+static al::CycleUse gCycle; static uint32_t gCycleDev = 0; static bool gCycleCan = false;
+static void cyclePut(double use) {
+    if (use == E.cycleUse.load() || !setCycleUsage(E.dev, use)) return;
+    E.cycleUse = use; SHD.share = (float)use;   // the dropout shield has that much less time
+    E.outLat = (double)outInfo().way() + NPK.leadFrames() + NPQ.leadFrames();
+}
+static void cycleTick(int64_t now) {   // with the device lock held
+    if (gCycleDev != E.dev) {   // another card: the usual again, and this one is asked whether it can
+        if (E.cycleUse.load() < 1 && gCycleDev && deviceThere(gCycleDev)) setCycleUsage(gCycleDev, 1);
+        gCycle.reset(); gCycleDev = E.dev; E.cycleUse = 1; SHD.share = 1.f; gCycleCan = lowCard(deviceInfo(gCycleDev)) && setCycleUsage(gCycleDev, 1);
+    }
+    const uint64_t peak = std::max(E.stream.peakNs.exchange(0, std::memory_order_relaxed), SHD.tookPeak.exchange(0, std::memory_order_relaxed)); if (!gCycleCan) return;
+    const double block = outBuffer() / std::max(1.0, E.rate.load()) * 1e9, busy = block > 0 ? peak / block : 1;
+    const bool wanted = E.lowWay.load() && !E.bouncing.load() && !E.ramping.load() && lowUsed(now) && block < .025e9 && NPK.leadFrames() == 0;   // several cards in step keep their distance
+    const bool quiet = !E.playing.load() && !E.recRun.load() && !E.monLive.load() && !PUL.on() && now - E.loudNs.load() >= LowBuffer::QUIET;
+    cyclePut(gCycle.next(now, wanted, busy, E.stream.overloads.load() + E.stream.clockSkips.load() + shieldLate(), quiet));
+}
 // four times a second, and at once when a track is armed or starts to listen (soon)
 static void lowTick(bool soon) {
     LowBuffer& B = gLowB; const int64_t now = steadyNs();
     std::unique_lock<std::mutex> g(E.devLock, std::try_to_lock);
     if (!g.owns_lock() || !E.isOpen.load() || !E.dev || E.devGone.load()) return;
+    cycleTick(now);
     const uint64_t drops = E.stream.overloads.load() + shieldLate(), un = E.monUnder.load();
     if (B.set && !B.counting && now - B.since > LowBuffer::GRACE) { B.counting = true; B.drops = drops; B.unders = un; }   // the change itself does not count
     if (B.set && B.counting) {

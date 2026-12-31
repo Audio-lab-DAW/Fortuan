@@ -1,0 +1,110 @@
+// Fortuan Native: what is played goes straight to the engine (see direct.h).
+#include "ctl/direct.h"
+
+namespace fn::ctl {
+
+MidiSystem::MidiSystem() : direct(std::make_shared<DirectNotes>()) {}  // here, so that the small MIDI checks link without the app
+
+using E = song::LiveEvent;
+
+void DirectNotes::say(const std::string& t, const E& e) {
+  if (!fSink) return;
+  fSink(t, e);
+  if (fSaid) fSaid->push_back({t, e});
+}
+
+void DirectNotes::route(Routes r, song::LiveSink sink) {
+  std::lock_guard<std::mutex> g(fM);
+  for (auto it = fPorts.begin(); it != fPorts.end();) {  // gone or stopped: nothing of it hangs
+    if (r.count(it->first)) { ++it; continue; }
+    it->second.letHeldGo();
+    it->second.letGo();
+    it = fPorts.erase(it);
+  }
+  fSink = std::move(sink);  // now: what was let go still needed the one before
+  for (auto& [id, to] : r) {
+    Port& p = fPorts[id];
+    p.all = this;
+    const bool fingers = p.channels();
+    p.mpe = to.mpe;
+    p.r = std::move(to);
+    if (fingers != p.channels()) { p.letHeldGo(); p.letGo(); }
+  }
+}
+
+void DirectNotes::press(const std::string& t, int note, float v) {
+  auto most = [&] { float m = 0; for (auto& [n, x] : fPress[t]) m = std::max(m, x); return m; };
+  const float before = most();
+  if (v > 0) fPress[t][note] = v; else fPress[t].erase(note);
+  if (const float now = most(); now != before) say(t, {E::Press, std::max(0, note), now});
+}
+
+// pads may share a note (chords do): it is struck again, and ends with the last pad that holds it
+void DirectNotes::strike(Port& p, int key, Held h, float v) {
+  if (const auto was = p.held.find(key); was != p.held.end() && (h.pad || was->second.tracks != h.tracks)) lift(p, was);
+  for (int note : h.notes)
+    for (auto& t : h.tracks) {
+      if (h.pad && fPads[{t, note}]++ > 0) say(t, {E::Off, note, 0});
+      say(t, {E::On, note, v});
+    }
+  p.held[key] = std::move(h);
+}
+void DirectNotes::lift(Port& p, std::map<int, Held>::iterator it) {
+  const Held h = std::move(it->second);
+  p.held.erase(it);
+  for (int note : h.notes)
+    for (auto& t : h.tracks) {
+      if (h.pad) {
+        const auto n = fPads.find({t, note});
+        if (n != fPads.end() && --n->second > 0) continue;
+        if (n != fPads.end()) fPads.erase(n);
+      }
+      say(t, {E::Off, note, 0});
+      press(t, note, 0);
+    }
+}
+
+std::shared_ptr<const MidiSounded> DirectNotes::play(const std::string& port, const uint8_t* b, size_t n, MidiFine fine) {
+  if (n < 2 || b[0] < 0x80 || b[0] >= 0xF0) return nullptr;
+  const int c = b[0] & 0xF0, ch = b[0] & 15, d1 = b[1], d2 = n > 2 ? b[2] : 0, key = ch << 8 | d1;
+  std::lock_guard<std::mutex> g(fM);
+  const auto at = fPorts.find(port);
+  if (at == fPorts.end() || !fSink) return nullptr;
+  Port& p = at->second;
+  const DirectRoute& r = p.r;
+  auto said = std::make_shared<MidiSounded>();
+  fSaid = said.get();
+  [&] {
+    if (c == 0x80 || (c == 0x90 && !d2))
+      if (const auto h = p.held.find(key); h != p.held.end()) { lift(p, h); return; }
+    if (std::find(r.linked.begin(), r.linked.end(), DirectRoute::control(b[0], d1)) != r.linked.end()) return;
+    const float v = fine.on ? (float)fine.v : c == 0xE0 ? (float)((d2 << 7 | d1) - 8192) / 8192.f : (float)(c == 0xD0 ? d1 : d2) / 127.f;
+    if (!r.pads && p.read(ch, c, d1, d2, v, fine.on)) return;
+    if (r.song) {
+      if (c != 0x90 || !d2 || d1 < 36 || d1 > 99) return;
+      r.song->hit(d1 - 36, v, midiNowNs());
+      said->push_back({"", {E::On, d1, v}});  // the app's thread only shows it
+      return;
+    }
+    if (r.tracks.empty()) return;
+    if (c == 0x90 && d2) {
+      if (!r.pads) strike(p, key, {r.tracks, {d1}}, v);
+      else if (const auto& notes = (*r.pads)[(size_t)(d1 & 127)]; !notes.empty()) strike(p, key, {r.tracks, notes, true}, r.vel ? (*r.vel)[(size_t)(d2 & 127)] : v);
+    } else if (c == 0xE0 && r.wheel != DirectRoute::None) {
+      for (auto& t : r.tracks) say(t, r.wheel == DirectRoute::Bend ? E{E::Bend, 0, v} : E{E::Cc, 1, (v + 1) / 2});
+    } else if (c == 0xB0 && r.cc) {
+      for (auto& t : r.tracks) say(t, {E::Cc, d1, v});
+    } else if (c == 0xD0 && r.pressure) {
+      for (auto& t : r.tracks) press(t, -1, v);
+    } else if (c == 0xA0 && r.pressure) {
+      if (!r.pads) for (auto& t : r.tracks) press(t, d1, v);
+      else if (const auto h = p.held.find(key); h != p.held.end())
+        for (auto& t : h->second.tracks) for (int note : h->second.notes) press(t, note, v);
+    }
+  }();
+  fSaid = nullptr;
+  if (said->empty()) return nullptr;
+  return said;
+}
+
+}  // namespace fn::ctl

@@ -311,6 +311,7 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     if (now != frames) err = std::to_string(d->bufMin) + " to " + std::to_string(d->bufMax) + " frames";
     return now == frames;
 }
+bool setCycleUsage(uint32_t, double) { return false; }
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {   // a card itself is never shared; the flag is what the app shows
     ownerPid = -1;
     std::lock_guard<std::mutex> g(gLock); Dev* d = find(dev); if (!d) { err = "no such device"; return false; }

@@ -17,6 +17,7 @@
 #include <set>
 #include <vector>
 
+#include "ctl/direct.h"
 #include "ctl/midi.h"
 #include "platform/win/midi_services.h"
 

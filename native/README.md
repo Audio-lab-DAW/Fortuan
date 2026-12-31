@@ -1,7 +1,7 @@
-# native/ : the native lab (task NM1)
+# native/ : Fortuan
 
-First native code for AudioLab. These are tests that prove the risky parts of a native Mac app, not the app.
-The plan is in `docs/native-mac-plan.md`.
+The app: `app/` (what you see), `engine/` (421Thalamus, the sound), `model/` (the song), `instruments/`. How they fit together:
+`docs/framework-map/`. The rest of this page is about the first tests of 2026 (task NM1), which are still here.
 
 - `dsp/al_crush.h`: the Bitcrusher, ported from the worklet `al-crush` so that it gives the same bits.
 - `common/coreaudio.*`: Core Audio (HAL) device list and a plain output stream.

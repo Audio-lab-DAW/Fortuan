@@ -21,6 +21,7 @@
 #include "core/pointers.h"
 #include "arrange/split_pan.h"
 #include "arrange/note_art.h"
+#include "arrange/heard.h"
 #include "arrange/playhead.h"
 #include "core/ui/anim.h"
 #include "core/ui/materials.h"
@@ -242,6 +243,8 @@ class ArrangeScreen : public View, public ClipsHost {
   SkRect tabMatesBox(int tab) const;  // the two people in the tab of a song that is worked on together; empty = none
   std::string tabText() const;  // what the shown song's tab says
   void setHolders(std::map<std::string, std::string> byTrack);  // who else has a track (app/together): a still chip in its header
+  void setKeyMarks(const std::map<std::string, std::string>& byTrack);
+  const std::map<std::string, std::string>& keyMarks() const { return fKeyMarks; }
   const std::string& holderOf(const std::string& track) const { static const std::string none; auto i = fHolders.find(track); return i == fHolders.end() ? none : i->second; }
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
@@ -311,7 +314,8 @@ class ArrangeScreen : public View, public ClipsHost {
   View* tutorial() const { return *fTutorial; }
   Button* helpButton() const { return fHelpBtn; }
   bool playing() const { return fEngine->playing(); }
-  double beatNow() const { return fBeat; }
+  double beatNow() const { return fBeat; }  // what the ear hears now: for everything that is drawn
+  double edgeBeat() const { return playing() ? fEdge : fBeat; }  // where the engine is, a little ahead of the ear: for what is sent to it
   double cursor() const { return fCursor; }
   bool autoWarp = false;   // Settings: files that come in are warped to the song's tempo (timing/auto_warp.h)
   bool stopStays = false;  // Settings: after Stop the next Play goes on from there; else it starts where the last one did
@@ -1600,6 +1604,8 @@ class ArrangeScreen : public View, public ClipsHost {
   bool takeReductions(double now, bool playing, float k);  // k = what is left of a bar that falls
   std::unordered_map<std::string, int> fTrackIndex;
   std::chrono::steady_clock::time_point fStopAt{};  // the last press of Stop
+  Heard fHeardPlace;
+  double fEdge = 0;
   double fBeat = 0, fCursor = 0, fLastMeterT = -1, fHeardT = -10, fLinesT = -10;  // looked at the levels; something sounded; the engine sent levels
   double fUserScrollT = -1e9;  // when you last moved the view yourself (follow waits 3 s)
   float fStayX = -1;           // "stay": where the playhead was on screen when Play was pressed
@@ -1874,6 +1880,7 @@ class ArrangeScreen : public View, public ClipsHost {
   MixerPanel* fMixer = nullptr;
   Button* fMixerBtn = nullptr;
   View* fTabStrip = nullptr;
+  std::map<std::string, std::string> fKeyMarks;  // track -> the numbers of the MIDI keyboards that play it (ctl/key_tracks.h)
   std::map<std::string, std::string> fHolders;  // track -> who has it, when that is somebody else
   Label* fName = nullptr;
   HintLine* fStatus = nullptr;  // the engine's state, or what is under the pointer (task EASE)

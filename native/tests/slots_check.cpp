@@ -1,0 +1,139 @@
+// Dials straight to the sound (engine/thalamus/parts/slots.inc, 31 Dec 2026). The engine is compiled into this program:
+//   - a value from the hand is in the sound while the command thread is busy, and goes on in the scene that takes over;
+//   - the newest value stays, whatever arrives late: scenes, lists, other values;
+//   - effects by their id and by their place, tracks that are still to come, another song, the own value of a modulated knob;
+//   - while a heavy song is made anew: how long a dial takes, beside the way over the command lock.
+//   alslotcheck [folder for its scene files]
+#include <filesystem>
+#include "../engine/thalamus/engine.cpp"
+
+static int bad = 0, good = 0;
+static void check(bool ok, const std::string& what, const std::string& more = "") { (ok ? good : bad)++; printf("%s %s%s%s\n", ok ? "ok  " : "FAIL", what.c_str(), more.empty() ? "" : "  ", more.c_str()); fflush(stdout); }
+static std::string dir, notes = "\"l\":4000,\"off\":0,\"notes\":[{\"s\":0,\"l\":3999";
+static void block(std::vector<float>* out = nullptr) { static std::vector<float> L(128), R(128); float* o[2] = {L.data(), R.data()}; render(nullptr, o, 2, 128); if (out) out->insert(out->end(), L.begin(), L.end()); }
+static double level(double sec = .4) { std::vector<float> x; for (int i = 0; i < 150; i++) block(); for (int k = 0; k < sec * 375; k++) block(&x); double s = 0; for (float v : x) s += v * (double)v; return 10 * std::log10(s / (double)x.size() + 1e-20); }
+
+struct Tr { std::string id; double vol = .5; std::vector<std::pair<std::string, double>> fx; };   // effects: id and the gain in dB
+static SceneDoc scene(const std::vector<Tr>& t, double master = .8, const std::string& heavy = "") {
+    std::string n, in;
+    for (auto& x : t) {
+        std::string fx; for (auto& f : x.fx) fx += (fx.empty() ? "" : ",") + std::string("{\"id\":\"") + f.first + "\",\"type\":\"util\",\"p\":{\"gain\":" + std::to_string(f.second) + "}}";
+        fx += (fx.empty() || heavy.empty() ? "" : ",") + heavy;
+        n += (n.empty() ? "" : ",") + std::string("{\"id\":\"") + x.id + "\",\"kind\":\"inst\",\"vol\":" + std::to_string(x.vol) + ",\"pan\":0,\"inst\":{\"preset\":\"acid\"},\"clips\":[{\"s\":0," + notes + ",\"p\":45,\"v\":0.9}]}],\"fx\":[" + fx + "]}";
+        in += (in.empty() ? "" : ",") + std::string("{\"from\":\"") + x.id + "\"}";
+    }
+    const std::string p = dir + "/slots-scene.json";
+    { std::ofstream f(p); f << "{\"sr\":48000,\"quantum\":128,\"bpm\":120,\"master\":" << master << ",\"masterFx\":[],\"nodes\":[" << n << "],\"inputs\":{\"@master\":[" << in << "]}}"; }
+    SceneDoc d; std::string e; if (!readScene(p, d, e)) { printf("FAIL scene: %s\n", e.c_str()); exit(1); }
+    return d;
+}
+static uint64_t stamp = 0;
+static int dial(const std::string& list, uint32_t song = 1, bool places = true, uint64_t at = 0) { JValue v; std::string e; if (!parseJson(list, v, e)) { printf("FAIL list %s\n", e.c_str()); exit(1); } return thal::setValues(v.a, at ? at : ++stamp, song, places); }
+static std::string take(SceneDoc d, uint64_t upto, uint32_t song = 1, bool whole = false, bool fresh = false) {
+    static int k = 0; if (whole) d.dir = dir + "/" + std::to_string(++k);
+    const std::string r = thal::applyScene(d, fresh, song, upto); if (r.compare(0, 9, "\"ok\":true")) { printf("FAIL apply: %s\n", r.c_str()); exit(1); }
+    if (!E.playing) playAt(0, 0); return r;
+}
+static float vol(const char* id) { const int i = E.graph->find(id); return i < 0 ? -1 : E.graph->nodes[(size_t)i].vol; }
+static void some() { for (int i = 0; i < 400; i++) block(); }
+static std::string num(double v) { char s[40]; snprintf(s, sizeof s, "%.3f", v); return s; }
+static bool near(double a, double b, double e = 1e-3) { return std::fabs(a - b) < e; }
+
+int main(int argc, char** argv) {
+    dir = argc > 1 ? argv[1] : "."; std::filesystem::create_directories(dir);
+    thal::setSink([](const std::string&) {}, [] {});
+    E.rate = 48000; SincTable::get();
+    const std::vector<Tr> two = {{"a", .5, {{"x", 0}}}, {"b", 0}};
+    take(scene(two), ++stamp, 1, false, true); some();
+
+    {   // the command thread is busy: it has its lock all the while
+        std::lock_guard<std::mutex> busy(E.cmdM);
+        const int n = dial("[{\"n\":\"a\",\"k\":\"vol\",\"v\":0.3}]"); block();
+        check(n == 1 && near(vol("a"), .3), "a dial is in the next block while the command thread is busy", num(vol("a")));
+    }
+    for (const bool whole : {false, true}) {
+        const std::string w = whole ? ", all made anew" : ", an edit";
+        take(scene(two), ++stamp, 1, whole); some(); check(near(vol("a"), .5), "a scene that has the value wins" + w, num(vol("a")));
+        const uint64_t made = ++stamp; dial("[{\"n\":\"a\",\"k\":\"vol\",\"v\":0.2}]");
+        take(scene(two, whole ? .8 : .7), made, 1, whole); block(); check(near(vol("a"), .2), "a value newer than the scene stays" + w, num(vol("a")));
+        some(); check(near(vol("a"), .2), "and goes on staying" + w);
+        dial("[{\"n\":\"a\",\"k\":\"vol\",\"v\":0.9}]", 1, true, made - 1); some(); check(near(vol("a"), .2), "an older value that comes late changes nothing" + w, num(vol("a")));
+        auto t = two; t[0].vol = .6; take(scene(t), ++stamp, 1, whole); some(); check(near(vol("a"), .6) && VS.at.empty(), "the next scene has it again, no slot is left" + w, num(vol("a")) + ", " + std::to_string(VS.at.size()) + " slots");
+    }
+    {   // a track that is only in the scene to come
+        const uint64_t made = ++stamp; const int n = dial("[{\"n\":\"c\",\"k\":\"vol\",\"v\":0.25}]"); auto t = two; t.push_back({"c", 0});
+        take(scene(t), made); some(); check(n == 0 && near(vol("c"), .25), "a value for a track that is still to come", num(vol("c")));
+    }
+    {   // effects: heard by their level. "y" stands before "x" in the scene to come
+        take(scene(two), ++stamp, 1, true); const double l0 = level();
+        dial("[{\"n\":\"a\",\"k\":\"fx\",\"i\":0,\"p\":{\"gain\":-20}}]"); const double l1 = level(); check(near(l1 - l0, -20, .5), "an effect's knob by its place", num(l1 - l0) + " dB");
+        dial("[{\"n\":\"a\",\"k\":\"fx\",\"i\":0,\"d\":\"x\",\"p\":{\"gain\":0}}]"); const double l2 = level(); check(near(l2 - l0, 0, .5), "and by its id", num(l2 - l0) + " dB");
+        for (const bool whole : {false, true}) {
+            take(scene(two), ++stamp, 1, true); auto t = two; t[0].fx = {{"y", -6}, {"x", 0}}; const uint64_t made = ++stamp;
+            const int byId = dial("[{\"n\":\"a\",\"k\":\"fx\",\"i\":1,\"d\":\"x\",\"p\":{\"gain\":-20}}]", 1, false);
+            const double a = level(); take(scene(t), made, 1, whole); const double b = level();
+            check(byId == 1 && near(a - l0, -20, .5) && near(b - l0, -26, .5), std::string("an effect by its id, before and after another comes in front of it") + (whole ? ", all made anew" : ""), num(a - l0) + ", " + num(b - l0) + " dB");
+            take(scene(two), ++stamp, 1, true); const uint64_t made2 = ++stamp;
+            const int place = dial("[{\"n\":\"a\",\"k\":\"fx\",\"i\":0,\"p\":{\"gain\":-14}}]", 1, false);
+            const double c = level(); take(scene(t), made2, 1, whole); const double d = level();
+            check(place == 0 && near(c - l0, 0, .5) && near(d - l0, -14, .5), std::string("an effect by a place of the coming scene waits for it") + (whole ? ", all made anew" : ""), num(c - l0) + ", " + num(d - l0) + " dB");
+        }
+    }
+    {   // a modulated knob's own value, and lists of lanes
+        take(scene(two), ++stamp, 1, true); const std::string lanes = "[{\"n\":\"@master\",\"k\":\"gain\",\"pts\":[],\"b\":1,\"map\":[0,1],\"mods\":[{\"t\":\"lfo\",\"sh\":\"sine\",\"rt\":1,\"amt\":0,\"d\":0}]}]";
+        std::string r = thal::setAuto(lanes, ++stamp); const double l0 = level();
+        JValue e; std::string err; parseJson("{\"n\":\"@master\",\"k\":\"gain\",\"b\":0.1}", e, err);
+        const uint64_t made = ++stamp; { std::lock_guard<std::mutex> busy(E.cmdM); thal::setBase(e, ++stamp, 1); level(.05); }
+        const double l1 = level(); check(near(l1 - l0, -20, .5), "a modulated knob's own value while the command thread is busy", num(l1 - l0) + " dB; " + r);
+        take(scene(two), made, 1, true); const double l2 = level(); check(near(l2 - l0, -20, .5), "it goes on in a song made anew", num(l2 - l0) + " dB");
+        thal::setAuto(lanes, made); const double l3 = level(); check(near(l3 - l0, -20, .5), "a list of lanes made before it does not undo it", num(l3 - l0) + " dB");
+        thal::setAuto(lanes, ++stamp); const double l4 = level(); check(near(l4 - l0, 0, .5), "one made after it does", num(l4 - l0) + " dB");
+        thal::setAuto("[]", ++stamp);
+    }
+    {   // another song with a track of the same name
+        take(scene(two), ++stamp); const uint64_t made = ++stamp; const int n = dial("[{\"n\":\"a\",\"k\":\"vol\",\"v\":0.11}]", 2); some();
+        check(n == 0 && near(vol("a"), .5), "a value for the song that is being opened leaves this one alone", num(vol("a")));
+        take(scene(two), made, 2, false, true); some(); check(near(vol("a"), .11), "and is there when that song is", num(vol("a")));
+        dial("[{\"n\":\"a\",\"k\":\"vol\",\"v\":0.9}]", 1); some(); check(near(vol("a"), .11), "a late one for the song before changes nothing", num(vol("a")));
+    }
+    {   // Detail plays a render of what reaches it: a dial in front of it takes that away at once, and only a scene that has the dial's value may bring it back
+        stopNow(true); notes = "\"l\":8,\"off\":0,\"notes\":[{\"s\":0,\"l\":7"; const std::string dt = "{\"id\":\"D\",\"type\":\"detail\",\"p\":{\"_nbid\":\"D\",\"cla\":50}}";
+        const std::vector<Tr> one = {{"a", .5, {{"x", 0}}}}; const SceneDoc d = scene(one, .8, dt); take(d, ++stamp, 2, true); stopNow(true); some();
+        for (int k = 0; k < 40 && dtlAll(E.graph).size() == 1 && !dtlAll(E.graph)[0].dev->st->playing(); k++) { commandLine("{\"cmd\":\"detail\",\"maxMB\":200}"); for (int w = 0; w < 200 && E.bouncing; w++) std::this_thread::sleep_for(std::chrono::milliseconds(20)); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+        auto plays = [] { const auto v = dtlAll(E.graph); return v.size() == 1 && v[0].dev->st->playing(); };
+        check(plays(), "Detail is recorded");
+        for (const bool whole : {false, true}) {
+            const uint64_t made = ++stamp; { std::lock_guard<std::mutex> busy(E.cmdM); dial("[{\"n\":\"a\",\"k\":\"fx\",\"i\":0,\"p\":{\"gain\":-9}}]", 2); check(!plays(), "a dial in front of it takes the render away while the command thread is busy"); }
+            thal::setAuto("[]", ++stamp); check(!plays(), "a new list of lanes does not bring it back");
+            take(d, made, 2, whole); check(!plays(), std::string("nor does a scene from before the dial") + (whole ? ", all made anew" : ""));
+            take(d, ++stamp, 2); check(plays(), "one from after it, with the old value again, does");
+        }
+        thal::setAuto("[]", ++stamp); check(plays(), "and it stays"); notes = "\"l\":4000,\"off\":0,\"notes\":[{\"s\":0,\"l\":3999";
+    }
+    {   // a heavy song made anew while it plays: a dial every 3 ms, straight and over the command lock
+        std::vector<Tr> t; for (int i = 0; i < 80; i++) t.push_back({"t" + std::to_string(i), .01, {{"g", 0}}});
+        const std::string rv = "{\"id\":\"r\",\"type\":\"reverb\",\"p\":{}},{\"id\":\"d\",\"type\":\"delay\",\"p\":{}}"; const SceneDoc d = scene(t, .8, rv);
+        take(d, ++stamp, 3, false, true);
+        std::atomic<bool> stop{false}; std::thread sound([&] { while (!stop) { block(); std::this_thread::sleep_for(std::chrono::microseconds(300)); } });
+        double worst[2] = {}, load[2] = {}; bool stays = true; int moves[2] = {};
+        for (const int old : {1, 0}) for (int round = 0; round < 4; round++) {
+            std::atomic<bool> done{false}; const uint64_t made = ++stamp; double ms = 0;
+            std::thread cmd([&] { const auto a = std::chrono::steady_clock::now(); take(d, made, 3, true); ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count(); done = true; });
+            std::this_thread::sleep_for(std::chrono::milliseconds(2)); double v = .02;
+            while (!done) {
+                v = v >= .9 ? .02 : v + .001; const std::string l = "[{\"n\":\"t7\",\"k\":\"vol\",\"v\":" + std::to_string(v) + "}]";
+                const auto a = std::chrono::steady_clock::now(); if (old) thal::setValues(l); else dial(l, 3);
+                worst[old] = std::max(worst[old], std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count()); moves[old]++;
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            }
+            cmd.join(); load[old] = std::max(load[old], ms); std::this_thread::sleep_for(std::chrono::milliseconds(60));
+            auto is = [&] { std::lock_guard<std::mutex> l(valM); std::lock_guard<std::mutex> p(E.parM); return near(vol("t7"), v, 2e-3); };
+            if (!old) { for (int k = 0; k < 400 && !is(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(25)); std::this_thread::sleep_for(std::chrono::milliseconds(100)); stays = stays && is(); }   // (a sanitizer's block takes long: it may still be on its way)
+        }
+        stop = true; sound.join();
+        check(stays, "the last value of a dial that moved during the load is the one that stays");
+        check(moves[0] >= 8 && worst[0] < load[0] / 4, "a dial does not wait for the load", "80 tracks, load " + num(load[0]) + " ms: longest wait " + num(worst[0]) + " ms in " + std::to_string(moves[0]) + " moves; over the command lock " + num(worst[1]) + " ms");
+    }
+    printf("%d checks, %d failed\n", good + bad, bad); fflush(stdout);
+    std::_Exit(bad ? 1 : 0);
+}

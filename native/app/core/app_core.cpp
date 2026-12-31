@@ -19,6 +19,8 @@
 #include "core/sound_cards.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
+#include "ctl/shapeshift_view.h"
+#include "ctl/song_pads.h"
 #include "core/library.h"
 #include "core/parts_live.h"
 #include "core/live_setup.h"
@@ -792,7 +794,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fArr->overNotes = fKeys;
   fFrame->prefs.define("keyboard.state", frame::Json(std::string()));
   fKeys->onSettings = [this] { if (const std::string s = fKeys->settings(); fFrame->prefs.text("keyboard.state") != s) fFrame->prefs.set("keyboard.state", frame::Json(s)); };
-  fKeys->onState = [this] { fArr->frameStateChanged(); };
+  fKeys->onState = [this] { sayKeys(); fArr->frameStateChanged(); };
   fKeys->askKeyboard = [this] { return frame::keyboardInUse(fUi.host(), fFrame->prefs); };
   fKeys->chooseKeyboard = [this](SkPoint at) { frame::openKeyboardList(fUi, fFrame->prefs, at, fKeys); };
   fKeys->keyboardChanged();
@@ -939,7 +941,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   }
   setTouchBar(startup ? tbar::makeStrip() : nullptr);
   fArr->onHeard = [this] { fDevices->invalidate(); };
-  fArr->onState = [this] { trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
+  fArr->onState = [this] { sayKeys(); trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     if (fG.files) fG.files->setText("Opened 1 file: " + p);
@@ -1134,6 +1136,18 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
   wireTraining();
   wireSinger();
+  // a song file for the pads (ctl/song_maker.h): split by the app's own four-part model, which it downloads once
+  fCtl->openFiles = [this](std::function<void(std::vector<std::string>)> f) { fHost.openFileDialog(std::move(f)); };
+  fCtl->hub().songPads().split = [A = fAi.get()](const ai::Audio& in, std::vector<ai::Audio>& out, const std::function<void(ctl::SongPads::Step, double)>& say, const std::atomic<bool>& stop, std::string& err) {
+    ai::SplitWant w;
+    w.key = "n4";
+    ai::SplitResult r;
+    if (!A->splitter.split(w, in, r, [&](const ai::SplitProgress& p) {
+          say(p.phase == "run" ? ctl::SongPads::Step::Splitting : ctl::SongPads::Step::Loading, p.frac);
+        }, stop, err)) return false;
+    out = std::move(r.stems);
+    return true;
+  };
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
   fSet = std::make_unique<SetList>(*this);  // before the Live commands: some are about it
   cmds::installLiveCommands(*this);     // Live with parts, behind core/parts_live.h
@@ -2261,7 +2275,14 @@ bool AppCore::hudPointer(const PointerEvent& e) {
   return true;
 }
 
+// the computer's keys may mean something else after what was just done
+void AppCore::sayKeys() {
+  if (fKeys) fKeys->sayKeys(!fNoSong && !fUi.keyCapture && !(fUi.focused() && fUi.focused()->typing()) && !fUi.dialogOpen());
+}
+namespace { struct After { std::function<void()> f; ~After() { f(); } }; }
+
 void AppCore::pointer(const PointerEvent& e) {
+  const After said{[this, move = e.kind == PointerEvent::Move] { if (!move) sayKeys(); }};
   // while two desktops pass by, nothing stands where it seems to; what is held already is let go as always
   if (fDesktops && fDesktops->pointer(e)) return;
   if (fDesktops && fDesktops->sliding() && !fUi.captured() && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Move)) return;
@@ -2299,7 +2320,7 @@ void AppCore::pinch(const PinchEvent& e) {
   fUi.scroll(s);
 }
 
-void AppCore::capsLock(bool lit) { if (fKeys) fKeys->capsLock(lit && !fNoSong); }
+void AppCore::capsLock(bool lit) { if (fKeys) { fKeys->capsLock(lit && !fNoSong); sayKeys(); } }
 
 // While Live is on 1 to 9 play the parts and 0 is the Fill for as long as it is held, unless something is typed or asked, or the
 // note editor has the keyboard (there they are its tools)
@@ -2324,6 +2345,7 @@ bool AppCore::partKey(const KeyEvent& e) {
 }
 
 void AppCore::key(const KeyEvent& ev) {
+  const After said{[this] { sayKeys(); }};
   KeyEvent e = ev;
   if (fDesktops && fDesktops->key(e)) return;
   if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
@@ -2375,6 +2397,7 @@ void AppCore::key(const KeyEvent& ev) {
 void AppCore::pickerMods(uint32_t mods) { if (fPicker) fPicker->mods(mods); }
 
 void AppCore::keysLost() {
+  if (fKeys) fKeys->sayKeys(false);
   if (fPicker) fPicker->lost();
   fUi.keysLost();  // the press in the hand first: it ends with the tool it began with
   if (heldLost) heldLost();
@@ -2394,6 +2417,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
     for (const std::string& p : paths) fAi->trainer.add(p);
     return;
   }
+  if (paths.size() == 1 && fCtl && ctl::songDropped(*fCtl, paths[0], SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) return;  // on the player's window: a song for the pads
   if (paths.size() == 1 && fVideo && video::isVideoFile(paths[0]) && fArr && !fArr->hidden() && fArr->song() && !none) { fVideo->dropped(paths[0]); return; }
   if (setListTakes(*this, paths, x / fUi.zoom(), y / fUi.zoom())) return;
   if (paths.size() == 1 && frame::onThemePage(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom())) && fFrame->themePicture(paths[0])) return;

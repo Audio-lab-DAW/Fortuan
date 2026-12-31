@@ -220,6 +220,7 @@ std::vector<SettingTab> build() {
     A("audio.measure", "Measure delay", "", "", "round trip latency loopback offset"),
     A("audio.useMeasured", "Use what was measured", "Sets recording delay below", "", "offset latency"),
     N("audio.recOffset", "Recording delay", 0, -500, 500, 0.1, " ms", "Moves recorded audio earlier by this much, on top of what the sound card reports"),
+    A("audio.keyDelay", "Measure key to ear", "", "", "latency played note keyboard pad delay real microphone"),
     H("Listening and Recording"),
     C("audio.setup", "Setup in use", "listen", {"listen|Listening", "rec|Recording"}, "Each keeps its own output and input: choose them above while the setup is in use", "interface switch role"),
     C("audio.armSetup", "Switch to Recording when I arm", "audio", {"audio|An audio track (recommended)", "any|Any track, also instruments", "off|Never: I switch myself"}, "And back to Listening when no such track is armed any more", "automatic record enable"),

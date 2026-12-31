@@ -8,6 +8,7 @@
 #include <memory>
 #include <string>
 
+#include "ctl/push_light.h"
 #include "core/ui/widgets.h"
 #include "ctl/push_pics.h"
 
@@ -76,6 +77,7 @@ class PushView : public ui::Box {
 
 // parts of the picture the Push editor shows too
 SkColor pushButtonColor(int cc, uint8_t v);
+void paintPadFrame(SkCanvas* c, const SkRect& pad, float corner, const PadFrame& f);  // a song on the pads
 void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* push, const ui::Ctx& x);
 
 // Opens the Push window as a floating layer (once); returns it.

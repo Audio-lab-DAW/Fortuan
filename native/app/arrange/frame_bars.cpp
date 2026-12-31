@@ -1350,6 +1350,12 @@ void ArrangeScreen::setHolders(std::map<std::string, std::string> byTrack) {
   fHolders = std::move(byTrack);
   if (fHeaders) fHeaders->invalidate();
 }
+void ArrangeScreen::setKeyMarks(const std::map<std::string, std::string>& byTrack) {
+  if (byTrack == fKeyMarks) return;
+  fKeyMarks = byTrack;
+  if (fHeaders) fHeaders->invalidate();
+  syncLiveTracks();
+}
 SkRect ArrangeScreen::tabSignBox() const { return static_cast<TabStrip*>(fTabStrip)->signBox(); }
 
 std::string ArrangeScreen::tabText() const { return fName ? fName->text() : ""; }

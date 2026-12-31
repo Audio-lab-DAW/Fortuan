@@ -1,0 +1,19 @@
+// What is played live on a track, on its way into the engine's live queue (thal::live): the one shape for keys, pads, wheels and fingers.
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <string>
+
+namespace fn::song {
+
+struct LiveEvent {
+  // Finger*: one finger of an MPE controller, ch 0..15: only its own note moves. The rest are the whole track's
+  enum Kind : uint8_t { On, Off, Cc, Bend, Press, FingerOn, FingerOff, FingerBend, FingerPress, FingerSlide } kind = On;
+  int a = 0;       // the pitch, or the controller's number
+  float v = 0;     // 0..1; Bend -1..1, FingerBend in semitones
+  int ch = 0;
+  double in = 0;   // seconds from now until it sounds (an arpeggiator knows its next note early)
+};
+using LiveSink = std::function<void(const std::string& track, const LiveEvent&)>;  // from any thread
+
+}  // namespace fn::song

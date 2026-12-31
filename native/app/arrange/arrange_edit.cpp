@@ -2935,6 +2935,14 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
     textAt(c, x, n, chip.left() + 4, chip.centerY() + 3.5f, 10, th.ink);
     right = chip.left();
   }
+  if (const auto k = fS->keyMarks().find(t.id); k != fS->keyMarks().end() && right - nx > 52) {  // which MIDI keyboard plays it: three keys and its number
+    const float cw = 19 + textW(x, k->second, 10);
+    const SkRect chip = SkRect::MakeXYWH(right - 5 - cw, nb - 11.5f, cw, 15);
+    c->drawRRect(SkRRect::MakeRectXY(chip, markCorner(3), markCorner(3)), fillP(th.strip));
+    for (int q = 0; q < 3; ++q) c->drawRect(SkRect::MakeXYWH(chip.left() + 4 + q * 3.5f, chip.top() + 3.5f, 2.5f, 8), fillP(th.ink));
+    textAt(c, x, k->second, chip.left() + 16, chip.centerY() + 3.5f, 10, th.ink);
+    right = chip.left();
+  }
   c->clipRect(SkRect::MakeLTRB(nx - 2, y, right - 3, y + h));
   std::string nm = fS->shownName(t.id, t.name);
   if (textW(x, nm, ns) > right - 5 - nx) {  // cut with an ellipsis like the web (Kick & B...)
@@ -3927,7 +3935,7 @@ bool ArrRuler::pointer(const PointerEvent& e, SkPoint p) {
 namespace fn::ui {
 
 void ArrangeScreen::setAutoRec(AutoRec m) {
-  if (fRec.active) recEnd(fBeat);
+  if (fRec.active) recEnd(fEdge);
   autoRec = m;
   if (m != AutoRec::Off) autoMode = m;
   if (fRecBtn) fRecBtn->setOn(m != AutoRec::Off);
@@ -3984,7 +3992,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
   if (start && playing() && writesAuto(ti)) {
     if (fRec.active && fRec.id != id) {
       if (fPull.count(id) && fPull.count(fRec.id)) { fRecAlong.push_back(std::move(fRec)); fRec = Rec{}; }
-      else recEnd(fBeat);
+      else recEnd(fEdge);
     }
     fRec.last = v;
     if (!fRec.active) {
@@ -3992,7 +4000,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
       fRec.active = true;
       fRec.track = ti;
       fRec.id = id;
-      fRec.b0 = fBeat;
+      fRec.b0 = fEdge;
       fRec.last = v;
       auto it = fSong->pauto.find(id);
       if (it != fSong->pauto.end()) fRec.old = it->second;
@@ -4008,7 +4016,7 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
     fRec.held = true;
     fRec.letGo = phase == 3 ? now() + 0.4 : 0;
     fRecStill = v;
-    recStep(fBeat, true);
+    recStep(fEdge, true);
   } else if (phase == 0 || phase == 3) {
     // not recording: moving an automated knob turns its automation off (the page's override)
     auto it = fSong->pauto.find(id);
@@ -4021,8 +4029,8 @@ ArrangeScreen::Touched ArrangeScreen::touchKnob(const std::string& id, double v,
   if (fRec.active && fRec.id == id) {
     fRec.last = v;
     sendKnob(k, v);
-    if (autoMode == AutoRec::Write && phase != 2 && (phase != 1 || std::fabs(v - fRecStill) > 1e-4)) { fRecStill = v; fRecMoved = fBeat; fRec.letGo = now() + 0.35; }
-    if (phase == 2) { fRec.held = false; if (autoMode != AutoRec::Latch && std::none_of(fRecAlong.begin(), fRecAlong.end(), [](const Rec& r) { return r.held; })) recEnd(autoMode == AutoRec::Write ? fRecMoved : fBeat); }
+    if (autoMode == AutoRec::Write && phase != 2 && (phase != 1 || std::fabs(v - fRecStill) > 1e-4)) { fRecStill = v; fRecMoved = fEdge; fRec.letGo = now() + 0.35; }
+    if (phase == 2) { fRec.held = false; if (autoMode != AutoRec::Latch && std::none_of(fRecAlong.begin(), fRecAlong.end(), [](const Rec& r) { return r.held; })) recEnd(autoMode == AutoRec::Write ? fRecMoved : fEdge); }
     return Touched::Written;
   }
   if (phase == 2 && fMixPush) return Touched::Free;

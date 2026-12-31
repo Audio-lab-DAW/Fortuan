@@ -125,6 +125,7 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     if (changed) post("buffer", dev);
     return true;
 }
+bool setCycleUsage(uint32_t dev, double use) { return getenv("AL_NULL_CYCLE") && deviceThere(dev) && use >= .1 && use <= 1; }   // tests: a card that can call later (the number alone; its calls stay as they are)
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); if (!d) { err = "no such device"; return false; }
     int me = (int)getpid();
@@ -304,6 +305,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
             self->callbacks++; self->framesTotal += made; self->sumNs += ns;
             if (ns > self->worstNs.load()) self->worstNs = ns;
+            if (ns > self->peakNs.load()) self->peakNs = ns;
             if (lateHoles && ns > (uint64_t)(n / rate * 1e9)) for (int c = 0; c < 2; c++) std::fill(out[c], out[c] + n, 0.f);
             if (made < self->minFrames.load()) self->minFrames = made;
             if (made > self->maxFrames.load()) self->maxFrames = made;

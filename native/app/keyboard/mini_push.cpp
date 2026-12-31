@@ -34,9 +34,9 @@ void triangle(SkCanvas* c, float x, float y, float s, SkColor col) {
 MiniPush::MiniPush(ArrangeScreen* a, ctl::Hub& hub) : fA(a), fHub(hub) {
   fPanel = add<Button>("Panel", [this] { if (onPanel) onPanel(); });
   fPanel->tip = "The whole Push with its screen and buttons";
-  fStop = add<Button>("Stop all", [this] { fA->launcher().stopAll(fA->beatNow()); });
+  fStop = add<Button>("Stop all", [this] { fA->launcher().stopAll(fA->edgeBeat()); });
   fStop->tip = "Stop every launched clip";
-  fBack = add<Button>("Back to arrangement", [this] { fA->launcher().backAll(fA->beatNow()); });
+  fBack = add<Button>("Back to arrangement", [this] { fA->launcher().backAll(fA->edgeBeat()); });
   fBack->tip = "Every track plays its song clips again";
   row().alignItems(1).gap(6);
   YGNodeStyleSetJustifyContent(node(), YGJustifyFlexEnd);
@@ -124,7 +124,7 @@ void MiniPush::sync() {
         const int i = (7 - r) * 8 + x;
         Look k;
         if (x == 8 && p) k.rgb = ctl::pushButtonColor(ctl::p1::RateHi - r, p->button(ctl::p1::RateHi - r)) & 0xffffff;
-        else if (p) k.rgb = p->padColor(i);
+        else if (p) k.rgb = p->padColor(i), k.frame = p->padFrame(i);
         else if (const uint8_t v = g->lightAt(x, r); v && v != 255) k.rgb = ctl::p1::rgbOf(v);
         if (x < 8 && p) {
           k.text = texts[i];
@@ -203,6 +203,7 @@ void MiniPush::paintPads(SkCanvas* c, const Ctx& x) {
       const Look& l = fLook[r][k];
       if (k == 8) { sideKey(c, b, std::min(7.f, b.height() * 0.32f), l.rgb ? solid(l.rgb) : grey(0xff1c1d21)); continue; }
       c->drawRoundRect(b, q, q, fillP(l.rgb ? pad(l.rgb) : grey(0xff1f2025)));
+      ctl::paintPadFrame(c, b, q, l.frame);
       if (l.text.empty()) continue;
       const float fs = std::clamp(b.height() * 0.36f, 8.f, 13.f), w = textW(x, l.text, fs);
       c->save();

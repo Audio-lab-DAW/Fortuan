@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "ctl/follow.h"
+#include "ctl/key_tracks.h"
 #include "ctl/maps.h"
 #include "ctl/midi.h"
 #include "ctl/model.h"
@@ -23,7 +24,10 @@ namespace fn::frame { class Prefs; }
 
 namespace fn::ctl {
 
+class SongPads;  // ctl/song_pads.h
+
 class Hub;
+struct DirectRoute;
 
 // A profile working one device (the Push 1 Live Port, a keyboard...)
 class Surface {
@@ -40,11 +44,22 @@ class Surface {
   virtual bool saysAgain() const { return false; }   // the box may still be starting up at attach(): sayAgain() a few times after it
   virtual void sayAgain() {}                         // everything once more
   virtual void refresh() {}                          // the app changed: repaint what differs
-  virtual std::vector<int> plainTracks() { return {}; }  // tracks its keys play as they are, note for note (none: they mean more)
+  virtual void direct(DirectRoute&) {}               // what it plays by itself, without this thread (ctl/direct.h)
+
+ protected:
+  bool padsMoved(std::vector<int> what) {  // everything its pads' notes depend on: true when that is not what it was
+    if (what == fPadsAre) return false;
+    fPadsAre = std::move(what);
+    return true;
+  }
+
+ private:
+  std::vector<int> fPadsAre;
 };
 
 struct Device {
   std::string name, inId, outId;
+  std::string box;  // the thing itself: a keyboard with several ports is one, two of the same kind are two
   bool isVirtual = false;
   bool on = false;
   std::unique_ptr<Surface> s;  // set while on
@@ -68,6 +83,7 @@ class Hub {
   void setMidi(std::unique_ptr<MidiSystem> m);  // another MIDI system (tests: a VirtualMidi in the whole app)
   Model& model() { return fModel; }
   frame::Prefs* prefs() { return fPrefs; }
+  SongPads& songPads();  // a song played from the pads
   double now() const { return fClock(); }
 
   void scan();  // read the port list again (start, hot-plug)
@@ -88,8 +104,8 @@ class Hub {
   void tick();
   double nextDue() const;
   std::function<void(double due)> wakeAt;  // ask for one tick at hub time `due`
-  void rewake();
-  void routeKeys();  // tells the MIDI thread which keys it may play by itself (DirectNotes)                            // a surface's next due time may have moved
+  void rewake();     // a surface's next due time may have moved
+  void routeKeys();  // tells the MIDI thread what it may play by itself (ctl/direct.h)
 
   void appChanged();  // the song or a selection changed: controllers repaint (only what differs is sent)
 
@@ -121,6 +137,9 @@ class Hub {
   bool mpe() const;       // Settings: MPE input is not off: a controller that plays MPE is played as one
   bool mpeAll() const;    // it is Always: every keyboard is
   bool pressure() const;  // Settings: pad and key pressure
+  std::vector<int> keyboardPlays(const std::string& box);  // the tracks a keyboard plays now (ctl/key_tracks.h)
+  void keyboardPlayed(const std::string& box);             // a key goes down on it
+  std::string keyboardTrack(const Device& d);              // the track it has for itself, "" while they share
   std::function<void(const std::string&)> say;  // a line for the user (linked, a device was stopped)
 
   // the app's pictures of a pad controller: called when its lights or screen changed (by the view that listens)
@@ -137,6 +156,10 @@ class Hub {
 
  private:
   std::string fLogged;
+  std::vector<std::string> keyboards() const;  // the boxes that are on
+  bool eachItsOwn() const;                     // Settings: Two keyboards
+  KeyTracks fKeys;
+  bool fKeyMoved = false;
   void changed() { if (onChanged) onChanged(); paintApp(); }
   void message(const std::string& inId, const uint8_t* b, size_t n);
   void move(const std::string& inId, const MidiNoteMove& m);
@@ -155,6 +178,7 @@ class Hub {
   Model& fModel;
   frame::Prefs* fPrefs;
   std::unique_ptr<Push1> fPractice;
+  std::unique_ptr<SongPads> fSongPads;
   std::function<double()> fClock;
   std::vector<std::unique_ptr<Device>> fDevs;
   Maps fMaps;

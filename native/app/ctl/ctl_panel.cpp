@@ -11,6 +11,8 @@
 #include "ctl/grid.h"
 #include "ctl/push1.h"
 #include "ctl/push_view.h"
+#include "ctl/shapeshift_view.h"
+#include "ctl/song_pads.h"
 #include "core/ui/win_tab.h"
 #include "frame/frame.h"
 #include "frame/store.h"
@@ -125,7 +127,7 @@ void CtlPanel::rebuild() {
     MenuItem stop{"Stop all controllers", [this] { Hub& h = fC.hub(); h.stopAll(!h.stopped()); }};
     stop.check = true;
     stop.checked = h.stopped();
-    return std::vector<MenuItem>{{"Push window", [this] { fC.openPush(); }}, {"Push editor", [this] { fC.openPushEditor(); }}, {"-"}, learn, stop};
+    return std::vector<MenuItem>{{"Push window", [this] { fC.openPush(); }}, {"Push editor", [this] { fC.openPushEditor(); }}, {std::string(kSongPadsName) + " window", [this] { openShapeshift(fC); }}, {"-"}, learn, stop};
   });
 
   View* bar = add<View>();
@@ -224,6 +226,7 @@ void CtlPanel::devices() {
           "On: the values of linked knobs go back to it (motor faders, lights). Off: Fortuan sends it nothing";
       row->add<Label>("Control surface", 1, Label::Mut);
     }
+    if (const std::string t = h.keyboardTrack(*d); !t.empty()) row->add<Label>("Plays " + t, 1, Label::Mut)->tip = "Each keyboard has its own track. Select another track and play this one: it goes there";
     const std::string profile = d->s ? d->s->profile() : "";
     if (profile == "mcu" || profile == "hui")
       fIn->add<Label>("Faders: 8 tracks and master. Knobs: Pan, Send, EQ, Plug-in or Instrument, press again for more. Flip: knobs on faders. F1 to F8: song parts. Read, Write, Touch, Latch: automation. Marker adds one, hold it with Rewind or Fast forward to jump. Wheel: Shift for bars, Scrub for fine steps.", 1, Label::Mut)->lines(3);

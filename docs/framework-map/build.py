@@ -16,7 +16,7 @@ if gone or bad or len(ids) != len(set(ids)):
     sys.exit(f"map.json is out of date. Missing code paths: {gone}. Bad wires: {bad}. Ids must be unique.")
 
 try:  # what is being built comes from the open pull requests, so it needs no hand upkeep
-    prs = json.loads(subprocess.run(["gh", "pr", "list", "--limit", "40", "--json", "title,isDraft"],
+    prs = json.loads(subprocess.run(["gh", "api", "repos/{owner}/{repo}/pulls?per_page=100", "--jq", "[.[]|{title,isDraft:.draft}]"],
                                     cwd=root, capture_output=True, text=True, check=True).stdout)
 except (OSError, subprocess.CalledProcessError):
     prs = []

@@ -442,7 +442,7 @@ class LaunchWatch : public ui::View {
     ui::ArrangeScreen* A = fApp.arrangement();
     if (!fR->armed || !A) return false;
     const bool pl = A->playing();
-    if (fR->wasPlaying && !pl) finish(A->beatNow());
+    if (fR->wasPlaying && !pl) finish(A->edgeBeat());
     fR->wasPlaying = pl;
     return true;
   }
@@ -602,12 +602,12 @@ void installClips(AppCore& app, Reg& C) {
         // what plays now counts from here
         if (song::Song* S = songOf(*ap))
           for (auto& t : S->tracks)
-            if (const song::LaunchState* st = a->launcher().state(t.id); st && !st->playing.empty()) rec->segs.push_back({t.id, st->playing, a->beatNow(), -1});
+            if (const song::LaunchState* st = a->launcher().state(t.id); st && !st->playing.empty()) rec->segs.push_back({t.id, st->playing, a->edgeBeat(), -1});
         rec->wasPlaying = a->playing();
         watch->animate();
         ap->ui().notify("Record to arrangement is on: what the launcher plays is written into the arrangement when you stop.", 0);
       } else {
-        if (a->playing()) watch->finish(a->beatNow());
+        if (a->playing()) watch->finish(a->edgeBeat());
         ap->ui().notify("Record to arrangement is off", 0);
       }
     }, [rec] { return rec->armed; });

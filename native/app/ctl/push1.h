@@ -21,6 +21,8 @@
 #include "ctl/push_map.h"
 #include "ctl/push_pics.h"
 
+namespace fn::perform { struct Loop; }
+
 namespace fn::ctl {
 
 namespace p1 {
@@ -52,7 +54,7 @@ std::string cells4(const std::vector<std::string>& c);   // 4 boxes of 17 chars
 // and of every space). `wide`: the line has four boxes of 16, else eight cells of 8
 std::vector<std::pair<int, int>> selSpans(const std::string& line, bool wide);  // first column, width
 std::string selBar(std::string line, bool wide);
-constexpr char kSelGlyph = 127, kFullGlyph = 5, kHalfGlyph = 3, kEmptyGlyph = 6;
+constexpr char kSelGlyph = 127, kFullGlyph = 5, kHalfGlyph = 3, kEmptyGlyph = 6, kRightGlyph = 4;
 }  // namespace p1
 
 class Push1 : public Surface {
@@ -70,12 +72,14 @@ class Push1 : public Surface {
   void tick(double now) override;
   double nextDue() const override;
   void refresh() override { paint(); }
+  void direct(DirectRoute& r) override;
 
   // ---- what the Push shows now (the app's Push window mirrors it cell for cell)
   const std::array<std::string, 4>& lcd() const { return fSentLine; }
   bool wideLines() const { return fWide; }                                 // see p1::selSpans
   uint8_t pad(int i) const { return fSentPad[i]; }   // i 0..63, bottom-left first
   uint32_t padColor(int i) const { return padShown(fShown[(size_t)i]); }  // as the eye sees it, 0xRRGGBB
+  PadFrame padFrame(int i) const { return songOn() ? fSongFrame[(size_t)i] : PadFrame{}; }
   PadLight padLight(int i) const { return fShown[(size_t)i]; }
   uint8_t strip(int i) const { return fSentStrip[(size_t)i]; }  // the 24 lights beside the strip: 0, 1, 3
   // the picture that runs over the pads now (pic::None = none), and whether it stands for on
@@ -118,6 +122,8 @@ class Push1 : public Surface {
   int lastControl() const { return fLastCc; }   // the button pressed last, -1 none
   double lastControlAt() const { return fLastCcT; }
   bool shiftHeld() const { return fShift; }
+  bool songOn() const;
+  void showSong(bool on);            // a song on the pads (ctl/song_pads.h), also Shift + User
   // the light check (push_light.h): two pads, press the brighter one
   void startLightCheck();
   void stopLightCheck();
@@ -350,8 +356,11 @@ class Push1 : public Surface {
   struct Held { std::vector<int> tracks, notes; std::vector<bool> on; bool arp = false; };  // on = which of them sound already (strum)
   struct Lamp { int pad; std::vector<int> notes; bool down; };
   struct StrumNote { double at; int pad, i; float v; };
-  std::vector<int> nextChord(int pitch, int type);
-  void noteOn(int track, int pitch, float v);
+  void sayPads();                // tells the MIDI thread, when that changed
+  bool padsPlay() const;         // a pad sounds its notes when it is hit, and nothing else
+  float hitVel(int vel) const;   // how strong, by the velocity curve
+  std::vector<int> bestChord(int pitch, int type) const;  // Auto: the inversion closest to the chord before
+  void noteOn(int track, int pitch, float v, double in = 0);
   void noteOff(int track, int pitch);
   void pressPad(int note, int pitch, float v, const std::vector<int>& tracks, bool chords);
   void releasePad(int note);
@@ -408,6 +417,26 @@ class Push1 : public Surface {
   int fPartBank = 0;        // the part of the first column
   bool liveShown() const { return fLive.can && fMode == Mode::Session; }
   bool partButtons() const { return liveShown() && fRow == 0; }  // the upper row picks parts; Mute or Solo takes it back
+  // a song on the pads (push1_song.cpp)
+  void songPad(int i, bool on, int vel);
+  void songDial(int i, int clicks);
+  // Ilja's pick: a dial held still shows eight effects under it, a hit puts one on its thin button
+  static constexpr double kHoldPick = .35;  // shorter is a turn that starts: the pads go on playing
+  void songTouch(int i, bool on);
+  void songPick(int i);                // -1: none
+  int fSongTouch = -1, fSongPick = -1, fSongPickRow = 0;
+  double fSongTouchT = 0;
+  std::array<PadFrame, 64> fSongFrame{};
+  std::shared_ptr<const perform::Loop> fShapeOf;  // the loop whose shape fShape holds (ctl/push_wave.h)
+  std::vector<float> fShape;
+  int fSongHeld = -1;                  // the pad that is held: an effect switched on now goes to its part
+  std::array<int, 8> fSongRow{};       // each dial's effect that was touched last: 0 the upper, 1 the lower
+  int fSongTurned = -1;                // the effect that is turned, and when
+  double fSongTurnT = -100;
+  double fSongDialT = -100;            // when a dial or its buttons were touched: the screen shows them for two seconds
+  int fSongMacro = -1;                 // the one switched on last: the pads show it
+  void songButton(int cc, bool down);
+  void wantSongPads(Want& w);
   void livePress();         // the Session button
   void livePad(int x, int row);
   void livePart(int column);

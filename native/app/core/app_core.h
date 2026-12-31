@@ -111,6 +111,7 @@ class AppCore {
   // The platform tells it when the window loses the keyboard or the app goes to the back (Mac: windowDidResignKey, Windows:
   // WM_KILLFOCUS, web: blur). Everything that lasts as long as a key or a button is held ends here
   void keysLost();
+  void sayKeys();  // to the thread that plays the computer's keys (keyboard/quick_keys.h)
   void modifiers(uint32_t mods) { pickerMods(mods); if (heldMods) heldMods(mods); fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
   void capsLock(bool lit);  // the platform tells it with every key and when the app comes to the front
   void text(const TextEvent& e);

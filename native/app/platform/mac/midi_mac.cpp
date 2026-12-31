@@ -2,6 +2,7 @@
 // message is posted to the main queue, so the app handles it on the UI thread at once (no frame wait, no lock in the app).
 // Hot-plug: the client's notify proc posts "ports changed". A device without an entity (IAC, Network Session, another
 // app's port) counts as virtual and is never turned on by itself.
+#include <cstdlib>
 #include <CoreMIDI/CoreMIDI.h>
 #include <dispatch/dispatch.h>
 #include <mach/mach_time.h>
@@ -11,6 +12,7 @@
 #include <memory>
 #include <mutex>
 
+#include "ctl/direct.h"
 #include "ctl/ump.h"
 
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"  // MIDIInputPortCreate / MIDISend: still the simplest path
@@ -93,7 +95,7 @@ class CoreMidi : public MidiSystem {
       p.maker = prop(e, kMIDIPropertyManufacturer);
       p.input = input;
       MIDIEntityRef ent = 0;
-      p.isVirtual = MIDIEndpointGetEntity(e, &ent) != noErr || !ent;
+      p.isVirtual = (MIDIEndpointGetEntity(e, &ent) != noErr || !ent) && !std::getenv("FN_TEST_PORTS");  // tools/native-app/push_app_check.mm
       if (!p.isVirtual) {
         MIDIDeviceRef dev = 0;
         if (MIDIEntityGetDevice(ent, &dev) == noErr && dev) {

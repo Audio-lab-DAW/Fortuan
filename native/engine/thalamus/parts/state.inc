@@ -108,6 +108,7 @@ struct Eng {
     std::atomic<uint64_t> modQ{0};   // task SLF: quanta played since the last Play (the Free clock of the lanes' modulators)
     std::string selfExe;   // task NB, N4: the scanner child is this program
     std::mutex cmdM;       // task NB, 0.9: one command at a time, and the latency watcher's project reload between them
+    std::atomic<double> cycleUse{1};   // how much of a buffer's time the card gives us (common/cycle_use.h)
     std::atomic<bool> latRun{false}; std::thread latThread;
     std::atomic<uint64_t> devLatSeq{0}, devLatDone{0}, devLatRuns{0};   // task NB 0.91: a source's device latency changed (the audio threads count it)
     // task NB, export (the 'bounce' command): one at a time, on its own thread
@@ -145,9 +146,11 @@ struct Eng {
     // one at a time) and the device's thread applies them at the start of its next callback (lock-free, no allocation).
     // While the transport stands still the graph keeps rendering for live playing for liveIdle frames after the last key
     // (longer while keys are held), so a key sounds without Play.
-    struct LiveEv { char id[48]; int kind = 0, a = 0; float v = 0; int64_t ns = 0; };
+    struct LiveEv { char id[48]; int kind = 0, a = 0; float v = 0; int64_t ns = 0, at = 0; bool ahead = false; };   // at: when it sounds (0: a fixed moment after it was played, see steadyHold); ahead: handed over early (an arpeggiator, a strum)
     static constexpr size_t LIVEN = 1024;
     LiveEv liveQ[LIVEN]; std::atomic<uint64_t> lvW{0}, lvR{0};
+    LiveEv lvLater[256]; std::atomic<int> lvLaterN{0};   // what is to sound later, in order (device's thread)
+    al::link::CallbackClock lvClock; int64_t lvT0 = 0; int lvOff = 0;   // when this callback's first sample leaves; callbacks in a row that came off that line (device's thread)
     std::mutex lvPushM;   // one writer of liveQ at a time: the commands, and liveNote (thalamus.h) from a MIDI thread
     std::atomic<uint64_t> liveIn{0}, liveApplied{0}, liveDropped{0}, liveUnknown{0}, liveWaitMaxUs{0}, liveWaitSumUs{0};
     long long liveIdle = 0; int liveHeldN = 0; bool wasLiveOnly = false, liveStopped = true;
@@ -283,7 +286,7 @@ static inline bool cbOwns(int i) { const int st = E.tbState.load(std::memory_ord
 
 // task NB, live knobs: the queued values into the playing project (on the device's thread; try_lock, so a command
 // that is queueing never makes the sound wait: the values then come one callback later)
-enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL, PK_FRZ, PK_PANL, PK_PANR, PK_HUSH };   // PK_FRZ: a recording for a track, or back to its instrument (parts/freeze.inc). PK_CTL (task VE7): a control (a macro), ParamTable::CTL
+enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL, PK_FRZ, PK_PANL, PK_PANR, PK_HUSH, PK_WAKE };   // PK_FRZ: a recording for a track, or back to its instrument (parts/freeze.inc). PK_WAKE: only the thaw (parts/slots.inc). PK_CTL (task VE7): a control (a macro), ParamTable::CTL
 // task NB send lanes: the send from node "from" into node t (its place in t's inputs), -1 when the project has none
 // the slot of the device a value, a handle or a lane names (node -2 = the master): "d" = its id, or "i" = its place in the scene's fx list. -1: none
 static int fxSlot(const BusGraph* g, int node, const std::string& d, int i) {
@@ -325,6 +328,7 @@ static bool parApply(BusGraph* g, Eng::ParMsg& m) {
         E.frzAck++; return true;
     }
     if (nd.frzM && (m.kind == PK_FX || m.kind == PK_INST)) g->frzThaw(m.node, true, E.playing.load());   // a knob: the track plays itself again
+    if (m.kind == PK_WAKE) { if (nd.frzM) g->frzThaw(m.node, true, E.playing.load()); return true; }
     if (m.kind == PK_VOL) nd.vol = (float)m.v;
     else if (m.kind == PK_PAN) nd.pan = (float)m.v;
     else if (m.kind == PK_PANL) nd.panL = BusGraph::splitAt(m.v);
@@ -360,15 +364,19 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
 }
 // task W2-C: which tracks got values the scene does not have (parts/edit.inc reads it), and the way to the audio threads
 enum { DT_MIX = 1, DT_DEV = 2 };
+// valM guards what a value needs to find its place: which graph plays (E.graph, E.gen), E.dirty, E.mgLast and the slots (parts/slots.inc).
+// The command thread holds it only while it swaps or marks, never while it loads; an audio thread never takes it. Order: cmdM, valM, parM
+static std::mutex valM;
 static void dtlMoved(int node, int kind, int slot);   // parts/detail.inc
 static void dtlNow();
 static void dtlTick();
-static void dirtyMark(int node, int kind, int slot = -1) {   // command thread
+static void dirtyMarkIn(int node, int kind, int slot = -1) {   // valM held
     BusGraph* g = E.graph; if (!g) return;
     dtlMoved(node, kind, slot);
     const size_t i = node == -2 ? g->nodes.size() : (size_t)std::max(0, node);
     if (i < E.dirty.size()) E.dirty[i] |= kind == PK_FX || kind == PK_INST ? DT_DEV : DT_MIX;
 }
+static void dirtyMark(int node, int kind, int slot = -1) { std::lock_guard<std::mutex> l(valM); dirtyMarkIn(node, kind, slot); }
 // messages for the audio threads; what they are done with is let go here, never there
 static void parSend(std::vector<Eng::ParMsg>& q, uint64_t seq) {
     std::vector<Eng::ParMsg> done;

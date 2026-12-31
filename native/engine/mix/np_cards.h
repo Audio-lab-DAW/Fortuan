@@ -127,7 +127,7 @@ struct Cards {
         static const float* channel(void* u, int ch, int chans, int n) { Card& c = *(Card*)u; return c.all->spN.load(std::memory_order_relaxed) > 0 ? c.stage.channel(ch, chans, n) : nullptr; }
     };
     static double clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-    static double latencyOf(const DeviceInfo& d) { return d.rate > 0 ? (d.latency + d.safetyOffset + d.streamLatency + d.buffer) / d.rate : 0; }
+    static double latencyOf(const DeviceInfo& d) { return d.rate > 0 ? d.way() / d.rate : 0; }
 
     // ---- the command thread
     // every card in its place again: a new list, or a device that came, went or changed (cards that run as they should go on)

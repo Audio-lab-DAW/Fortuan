@@ -13,6 +13,7 @@
 #include "include/core/SkRRect.h"
 #include "keyboard/glissando.h"
 #include "keyboard/mini_push.h"
+#include "keyboard/quick_keys.h"
 #include "midiwin/midiwin.h"
 #include "pianoroll/piano_roll.h"
 #include "song/song.h"
@@ -578,6 +579,12 @@ bool KeyPiano::shiftRuns(const KeyEvent& e) const {
 
 bool KeyPiano::keyEvent(const KeyEvent& e) {
   const int pos = kp::placeOf(e);
+  const auto said = e.repeat ? nullptr : quickKeys().took(pos, e.down);  // it sounds already: this shows and records it
+  ctl::MidiSoundedBy by(said.get());
+  return plainKey(e, pos);
+}
+
+bool KeyPiano::plainKey(const KeyEvent& e, int pos) {
   if (!e.down) {
     for (auto& h : fHeld) if (pos && h.id == pos) { release(pos); return true; }
     return false;
@@ -613,6 +620,41 @@ bool KeyPiano::keyEvent(const KeyEvent& e) {
   if (off == kp::kNone) return silent();
   if (!e.repeat) press(pos, pitchOf(off), 0.85f);
   return true;
+}
+
+// What every key plays, said ahead to the thread that reads the keyboard (quick_keys.h). Told after everything that can change it.
+void KeyPiano::sayKeys(bool front) {
+  song::LiveSink sink = fA->engine().liveSink();
+  ctl::DirectRoute r;
+  if (front && sink && active() && fA->song()) r.tracks = targets();
+  std::vector<std::vector<int>> pads(QuickKeys::kPlaces);
+  if (!r.tracks.empty()) {
+    const auto map = kp::keyMap(cfg, keys() == 0);
+    const PianoRoll* R = fA->pianoRoll();
+    const bool roll = R && R->isOpen() && keys() != 2 && std::find(r.tracks.begin(), r.tracks.end(), R->trackId) != r.tracks.end();
+    for (int i = 1; i < QuickKeys::kPlaces; ++i) {
+      KeyEvent e;
+      e.down = true;
+      e.pos = (uint8_t)i;
+      if (const std::string& l = fNames[(size_t)i]; l.size() == 1 && l[0] >= 'A' && l[0] <= 'Z') e.key = Key(int(Key::A) + l[0] - 'A');  // the letter on this keyboard
+      if (keeps(keepKeys, e, i)) continue;
+      if (keys() == 2) { if (const int p = kp::padOfPos(i); p >= 0) pads[(size_t)i] = {36 + p}; continue; }
+      if (map[(size_t)i] == kp::kNone) continue;
+      const std::vector<int> n = kp::chordNotes(cfg, std::clamp(pitchOf(map[(size_t)i]), 0, 127));
+      pads[(size_t)i] = roll ? R->shaped(n) : n;
+      if (roll && pads[(size_t)i] != n && r.tracks.size() > 1) { r.tracks.clear(); break; }  // the note editor bends one track's notes only: the app's thread
+    }
+  }
+  if (r.tracks == fSaidTracks && pads == fSaidPads && !(r.tracks.empty() && !front)) return;
+  fSaidTracks = r.tracks;
+  fSaidPads = pads;
+  auto P = std::make_shared<ctl::DirectRoute::Pads>();
+  for (size_t i = 0; i < pads.size(); ++i) (*P)[i] = pads[i];
+  r.pads = std::move(P);
+  auto vel = std::make_shared<std::array<float, 128>>();
+  vel->fill(keys() == 2 ? 0.9f : 0.85f);
+  r.vel = std::move(vel);
+  quickKeys().plays(std::move(r), std::move(sink));
 }
 
 void KeyPiano::flow(const std::function<void()>& change) {

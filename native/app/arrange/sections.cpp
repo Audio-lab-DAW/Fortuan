@@ -774,7 +774,7 @@ void ArrangeScreen::layOutScenes(double bars) {
   double from = 0;
   const int n = fSong->layOutScenes(bars, &from);
   if (!n) { if (window()) window()->notify("No scene has a loop in it yet", 0); return; }
-  fLaunch.backAll(fBeat);  // every track plays the song again
+  fLaunch.backAll(edgeBeat());  // every track plays the song again
   needSectionRow();
   setMode(Mode::Arrangement);
   edited(true);

@@ -125,6 +125,30 @@ int midiAppChecks(const std::string& out) {
   R.run("view.midiio");
   frames(10);
   check(!L->hidden(), "on again");
+  // two keyboards, a track each: the headers show which
+  m.plug({"in:k2", "Launchkey Mini", "Novation", true, false}, {});
+  frames(10);
+  const auto ts = hub.model().tracks();
+  int first = -1, second = -1;
+  for (int i = 0; i < (int)ts.size(); ++i) if (ts[(size_t)i].inst) (first < 0 ? first : second < 0 ? second : i) = i;
+  check(second > 0, "the song has two instruments");
+  A->selectTrack(first);
+  frames(5);
+  for (const char* p : {"in:kb", "in:k2"}) { m.inject(p, {0x90, 60, 100}); m.inject(p, {0x80, 60, 0}); }
+  frames(5);
+  using Marks = std::map<std::string, std::string>;
+  check(A->keyMarks() == Marks{{ts[(size_t)first].id, "1"}, {ts[(size_t)second].id, "2"}}, "each keyboard on its track, shown on the headers");
+  {
+    app->draw(surf->getCanvas(), W * 2, H * 2, 2, now, true);
+    const SkRect r = A->headers()->winRect();
+    auto im = surf->makeImageSnapshot(SkIRect::MakeLTRB((int)(r.left() * 2), (int)(r.top() * 2), (int)(r.right() * 2), (int)std::min(r.bottom() * 2, r.top() * 2 + 700)));
+    SkFILEWStream f((out + "/two-keyboards.png").c_str());
+    SkPixmap pm;
+    if (im && im->peekPixels(&pm)) SkPngEncoder::Encode(&f, pm, {});
+  }
+  m.unplug("Launchkey Mini");
+  frames(10);
+  check(A->keyMarks().empty(), "one is unplugged: no marks");
   m.unplug("Keystation 49");
   frames(30);
   check(L->hidden(), "the keyboard is unplugged: the lights go");

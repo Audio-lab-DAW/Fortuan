@@ -336,6 +336,7 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     { std::lock_guard<std::mutex> g(gIdLock); gWantBuf[dev] = f; }
     now = f; return f == frames;   // takes effect when the stream starts again (the engine reopens after a change)
 }
+bool setCycleUsage(uint32_t, double) { return false; }
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     ownerPid = -1;
     if (asio::owns(dev)) { if (take) ownerPid = (int)GetCurrentProcessId(); return true; }   // ASIO goes past Windows by itself

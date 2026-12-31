@@ -12,6 +12,8 @@ v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no e
 v1.872 [new Look] New About page. Eight moving wire pictures, an axolotl lit from one side, and 21 features by what they do.
 v1.872 [better Effects] Compressor characters. Clean, FET, Optical, Tube and Pumping, with a level history.
 v1.872 [better Effects] Same names for the same dials. Feedback, Threshold, Duck, Sub, Pan and Velocity on every device that has them.
+v1.872 [new Playing] Measure key to ear. Settings > Audio: play six keys and see the real time from key to sound.
+v1.872 [better Playing] Quicker keys on Mac. The sound card waits a little longer for what you play, so it is heard sooner.
 v1.872 [better Playing] Standard terms for recording. Subdivision, Loop overdub, Auto-stop and Automation mode.
 v1.872 [better Effects] Fewer duplicate dials. Resonant Matter and Echo Tape have one less, with the same sound.
 v1.872 [better Mixer] Plug-in names in slots. A third-party plug-in shows its own name, not VST3.
@@ -58,10 +60,16 @@ v1.872 [new Effects] Outboard. Hardware effects and synths in your song, in time
 v1.872 [new Files] Crunch in Upsample File. New grain for sharper, denser detail, saved as a new file.
 v1.872 [new Instruments] Layer instruments in Electrum. Up to four at once, each on its own keys.
 v1.872 [better Sound] No gaps when it gets heavy. A moment that comes too late is carried over, and your samples stay in memory.
+v1.872 [better Sound] Dials act at once while a song loads. Faders, pans and sends too, on a heavy song as well.
+v1.872 [better Playing] Your timing stays as played. Notes keep their spacing, also with a larger buffer.
+v1.872 [better Look] Playhead in step with what you hear. Meters too, also on Bluetooth.
+v1.872 [new Controllers] Two keyboards, a track each. Select a track, play a keyboard, and it goes there.
 v1.872 [new Help] How it works, in About. Fortuan's parts on one screen, from your hands to your ears.
 v1.872 [new Instruments] Freeze copies the whole keyboard. Freeze, Keep dials, Whole keyboard: play it on any key, soft or hard.
 v1.872 [new Files] Exports say Fortuan. A normal file tag, "Fortuan 4:2:1", names the app that wrote a WAV, FLAC or MP3.
 v1.872 [new Help] Ask what it hears. The assistant listens to a track or the song and says what it sounds like.
+v1.872 [new Controllers] Shapeshift: play a song on Push 1. Choose a song, play along, then the pads play it and it follows your speed.
+v1.872 [better Sound] Every key goes straight to the sound. Pads, wheels, pressure and computer keys no longer wait for the screen.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.
 v1.871 [new Look] Blue start picture. The wave draws itself inside the logo, between two real sentences in hieroglyphs.

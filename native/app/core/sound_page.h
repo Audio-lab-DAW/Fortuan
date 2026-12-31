@@ -25,6 +25,7 @@ class SoundPage {
   void restart();
   void toneOn(bool on);
   void measure();
+  void keyDelay();             // from a key to the ear, with a microphone: starts it, or stops it while it waits for keys
   void opening();              // the output is about to open: a device the sound was not on before comes in softly
   void setup(const std::string& mode, bool byArming = false, bool say = true);  // "listen" or "rec": its output and input
   void normalLevel();
@@ -83,7 +84,7 @@ class SoundPage {
   void takeOutput(double rate, std::function<void(float* left, float* right, int frames)> source, std::function<void(double rate, const Direct& d)> done,
                   std::function<void()> ended = nullptr);
   void giveOutput();           // back to the song and its rate
-  bool measuring() const { return fMeasuring; }
+  bool measuring() const { return fMeasuring || fKeying; }
 
  private:
   struct Now { bool known = false, open = false; std::string device, wire; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0;
@@ -145,6 +146,9 @@ class SoundPage {
   bool fTone = false, fMeasuring = false, fAsking = false, fHeard = false;
   double fExtra = 0, fAskT = -1, fFollowT = -10;
   std::string fMeasured, fTrouble;
+  bool fKeying = false;            // it waits for keys
+  int fKeys = 0;                   // how many it heard
+  std::string fKeySaid;            // what came of it
   std::vector<Device> fDevices;
   mutable std::string fKnownFor = "?";
   mutable DeviceProfile fKnown;

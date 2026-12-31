@@ -35,6 +35,8 @@
 #include "fn_version.h"
 #include "crash/crash.h"
 #include "bench/b1.h"
+#include "keyboard/quick_keys.h"
+#include "platform/quick_keys.h"
 #include "core/app_core.h"
 #include "frame/relaunch.h"
 #include "core/shader_cache.h"
@@ -99,14 +101,7 @@ uint32_t mods() {
 static uint8_t posOf(LPARAM lp) {
   const int sc = (int)((lp >> 16) & 0xff);
   if (lp & (1 << 24)) return 0;  // the extended keys (arrows, the number pad's /)
-  if (sc == 0x29) return 1;
-  if (sc >= 0x02 && sc <= 0x0D) return (uint8_t)sc;                // 1 .. =
-  if (sc >= 0x10 && sc <= 0x1B) return (uint8_t)(14 + sc - 0x10);  // Q row
-  if (sc >= 0x1E && sc <= 0x28) return (uint8_t)(26 + sc - 0x1E);  // A row
-  if (sc >= 0x2C && sc <= 0x35) return (uint8_t)(37 + sc - 0x2C);  // Z row
-  if (sc == 0x2B) return 47;                                       // the \ key
-  if (sc == 0x56) return 48;                                       // between Shift and Z
-  return 0;
+  return (uint8_t)fn::ui::QuickKeys::placeOfScan(sc);
 }
 fn::Key keyOf(WPARAM vk) {
   switch (vk) {
@@ -1484,6 +1479,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   if (ww.installed) fn::crash::begin(ww.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
   gGpu.openShaders(ww.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
   ww.core = std::make_unique<fn::AppCore>(ww);  // the window check (--selftest-window) measures the app as it opens
+  fn::platform::readQuickKeys();
   ww.core->frame().relaunch = fn::frame::relaunchApp;
   ww.menusChanged();  // own keys
   ww.settingsDir();
