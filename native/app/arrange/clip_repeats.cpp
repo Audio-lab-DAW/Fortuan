@@ -88,7 +88,7 @@ bool ArrTimeline::closeEnd(const ArrHit& h) {
 
 // room without notes: a little darker, with a faint hatch, so silence reads as silence. Drawn with the clip, never by itself
 void ArrTimeline::drawNoNotes(SkCanvas* c, const song::Clip& k, const SkRect& r) {
-  if (!k.midi || fS->latencyActive()) return;
+  if (!k.midi || fS->clipsBare()) return;
   const auto [a, b] = fS->fSong->notesSpan(k);
   if (b <= a) return;
   const double end = k.start + k.len, holes[2][2] = {{k.start, std::min(end, k.start + a - k.off)}, {std::max(k.start, k.start + b - k.off), end}};
