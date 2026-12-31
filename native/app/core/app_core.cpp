@@ -13,6 +13,8 @@
 #include "cloud/cloud.h"
 #include "together/together.h"
 #include "core/app_core.h"
+#include "core/project_page.h"
+#include "core/ready_check.h"
 #include "loops/sampled.h"
 #include "core/desktops.h"
 #include "core/preset_sounds.h"
@@ -1187,6 +1189,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installMoreCommands(*this);  // task NGP3: the parity list's missing commands (cmds/more_commands.cpp)
   fSet = std::make_unique<SetList>(*this);  // before the Live commands: some are about it
   cmds::installLiveCommands(*this);     // Live with parts, behind core/parts_live.h
+  installProjectPage(*this);  // Settings > Project: this song and the songs to open (core/project_page.h)
+  if (partsLive) installReadyCheck(*this);  // the Live button asks first (core/ready_check.h)
   cmds::installArrangeCommands(*this);  // task W1-C: sections, markers, scenes as a song
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
@@ -1748,6 +1752,7 @@ void AppCore::feedNotes() {
 
 AppCore::~AppCore() {
   fWall.reset();
+  removeProjectPage();
   fPicker.reset();   // whatever is in the hand is let go while all of it is still there
   fDesktops.reset();
   fBar.reset();      // it reads the song and the sound page

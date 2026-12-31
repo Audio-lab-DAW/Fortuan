@@ -724,7 +724,12 @@ class SettingsView : public Box {
       int i = idx++;
       // a little room where another kind of thing begins: how the app looks, the song's two views, sound in and out,
       // files, the machine (the order is the schema's, settings_schema.cpp)
-      if (t.id == "arrange" || t.id == "audio" || t.id == "project" || t.id == "performance") tabs->add<View>()->height(7);
+      if (const char* g = t.id == "general" ? "App" : t.id == "arrange" ? "Editing" : t.id == "audio" ? "Sound" : t.id == "project" ? "Files and system" : nullptr) {
+        View* head = tabs->add<View>();  // the group's name over its pages (Ilja's pick of 31 Dec 2026)
+        YGNodeStyleSetPadding(head->node(), YGEdgeLeft, 8);
+        YGNodeStyleSetPadding(head->node(), YGEdgeTop, t.id == "general" ? 0.f : 7.f);
+        head->add<Label>(g, 1, Label::Mut, 600);
+      }
       fTabs.push_back(tabs->add<TabItem>(t.id, t.title, [this, i] { select(i); }));
     }
     // the Fortuan card under the tabs (Ilja, 23 Dec 2026): the wireframe axolotl turning, the name and the version under it
@@ -800,7 +805,11 @@ class SettingsView : public Box {
     if (w == fW && h == fH) return;
     fW = w; fH = h;
     width(w).height(h);
-    fArt->setHidden(h < 560);
+    // the picture gives way to the list of pages: with the group headings the list is 600 tall, and a picture over it
+    // would hide the last pages (a click on one then hit the picture)
+    const float art = std::min(172.f, h - 686);
+    fArt->setHidden(art < 118);
+    if (art >= 118) fArt->height(art);
   }
   static constexpr float kMinW = 660, kMaxW = 900;  // wide enough for two columns of short sections side by side
   int tab() const { return fTab; }
