@@ -1,3 +1,5 @@
+v1.873 [new Effects] Voice pad. On Voice Effects, drag one point: tuning across, new voice up.
+v1.873 [new Effects] Sing it once. Record part, press Learn from take, then sing: you are pulled to those notes.
 v1.873 [better Effects] Voice Effects. The Voice device has its new name.
 v1.873 [better Effects] Man, woman and other voices live. Tick Low delay: characters, Formant and harmonies now keep up with your singing.
 v1.873 [better Updates] Calmer Updates window. Big changes stand alone, the whole list is under All changes, and the step line shows only while updating.

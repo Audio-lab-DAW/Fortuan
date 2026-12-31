@@ -138,6 +138,19 @@ int main() {
         const double f = strongest(L, 210, 245, b0, b1);
         check("settings from init() only: plays and corrects (Hz)", finite(L) && std::fabs(f - 233.08) < 1.5, f);
     }
+    {   // ---- sing it once: the learned notes lead the correction, by the song's beat (120 bpm: beat 4 = 2 s) ----
+        for (const char* live : {"false", "true"}) {
+            const auto v3 = sung(227, 4, .2);
+            run(VP({{"corr", "100"}, {"spd", "0"}, {"live", live}, {"part", "\"0,4,57;4,4,59\""}}), L, R, v3, 128);
+            const double f1 = strongest(L, 205, 260, (size_t)(.8 * SR), (size_t)(1.6 * SR)), f2 = strongest(L, 205, 260, (size_t)(2.8 * SR), (size_t)(3.6 * SR));
+            check(std::string("learned part, live ") + live + ": the first note leads (Hz)", std::fabs(f1 - 220) < 2, f1);
+            check(std::string("learned part, live ") + live + ": the next one by its beat (Hz)", std::fabs(f2 - 246.94) < 2.5, f2);
+        }
+        run(VP({{"corr", "100"}, {"spd", "0"}, {"part", "\"40,4,57\""}}), L, R, v, 128);
+        { const double f = strongest(L, 210, 245, b0, b1); check("learned part, outside its notes: the scale as before (Hz)", std::fabs(f - 233.08) < 1.5, f); }
+        run(VP({{"ch", "\"woman\""}, {"amt", "0"}}), L, R, v, 128);
+        { const double f = strongest(L, 210, 245, b0, b1); check("new voice at 0: the singer's own pitch (Hz)", std::fabs(f - 227) < 1.5, f); }
+    }
     {   // ---- low delay (live) ----
         const auto q = VP({{"corr", "100"}, {"spd", "0"}, {"live", "true"}});
         for (double hz : {90.0, 227.0, 600.0}) {

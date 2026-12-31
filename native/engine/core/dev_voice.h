@@ -265,9 +265,15 @@ struct Voice : Processor {
     // the knobs
     std::string rg = "n", ch = "none"; double corr = 0, spd = 0, tune = 0; int key = 0; std::vector<int> sc, hsc; bool keep = true, idw = true;
     bool one = false; double note = 48;   // One note: every voiced sound is sung on this note, whatever the key says
+    // Sing it once: the notes of a learned take (song beat, length, note). While the song plays, the correction goes to the
+    // learned note of that moment, in the octave nearest to the singer, in place of the nearest note of the scale.
+    struct Learned { double b, l; int m; };
+    std::vector<Learned> part; const RenderContext* ctx = nullptr; double blockBeat = 0, beatsPerFrame = 0; int64_t blockStart = 0;
+    double amt = 1;   // New voice: how much of the character (its throat; the octave from half way)
     Smoother mixS, pitS, fmS, wvS;
     bool first = true;
     explicit Voice(RenderContext& c) : sr(c.sampleRate) {
+        ctx = &c; part.reserve(4096);
         int64_t sz = 1; while (sz < sr * .36) sz <<= 1; SZ = sz; XM = sz - 1; quiet = sz;
         X.assign(sz, 0); DL.assign(sz, 0); DR.assign(sz, 0);
         dec.init(sr); int64_t ysz = 1; while (ysz < sz / dec.q + 8) ysz <<= 1; Y.assign(ysz, 0); YM = ysz - 1;
@@ -316,6 +322,8 @@ struct Voice : Processor {
         { const int h = SC[si].k < 12 ? si : 1; hsc.assign(SC[h].s, SC[h].s + SC[h].k); }
         const JValue& kp = p.at("keep"); keep = !(kp.t == JValue::Bool && !kp.b) && !(kp.t == JValue::String && kp.s == "false");
         ch = p.orStr("ch", "none");
+        amt = clampd(p.nnNum("amt", 100), 0, 100) / 100;
+        readPart(p.at("part"));
         one = Params::truthy(p.at("one")); note = clampd(p.orNum("note", 48), 24, 84);
         const double pitch = clampd(p.orNum("pitch", 0), -48, 48), fm = clampd(p.orNum("fm", 0), -24, 24);
         const double mix = clampd(p.nnNum("mix", 100), 0, 100) / 100;
@@ -353,6 +361,26 @@ struct Voice : Processor {
         if (first) { mixS.snap(mix); pitS.snap(pitch); fmS.snap(fm); wvS.snap(idw ? 0 : 1); first = false; }
         else { mixS.set(mix); pitS.set(pitch); fmS.set(fm); wvS.set(idw ? 0 : 1); }
         chr();
+    }
+    // "beat,length,note;..." from the app; kept in the reserved room, nothing is allocated
+    void readPart(const JValue& v) {
+        part.clear();
+        if (v.t != JValue::String) return;
+        const char* q = v.s.c_str();
+        while (*q && part.size() < part.capacity()) {
+            char* e; const double b = std::strtod(q, &e); if (e == q || *e != ',') return; q = e + 1;
+            const double l = std::strtod(q, &e); if (e == q || *e != ',') return; q = e + 1;
+            const long m = std::strtol(q, &e, 10); if (e == q) return; q = e;
+            part.push_back({b, l, (int)m});
+            if (*q == ';') q++;
+        }
+    }
+    // the learned note at a song beat (a little early counts: singers come in ahead); -1: none there
+    int learnedAt(double beat) const {
+        auto it = std::upper_bound(part.begin(), part.end(), beat + .12, [](double x, const Learned& n) { return x < n.b; });
+        if (it == part.begin()) return -1;
+        --it;
+        return beat < it->b + it->l + .1 ? it->m : -1;
     }
     // pitch every hop; the voice class from the middle pitch of the last voiced seconds
     void yin(int64_t e, double& lag, double& apo) {
@@ -400,7 +428,8 @@ struct Voice : Processor {
             if (one) { tg = note; sh = tg + tune / 100 - m; s2 = sh; }
             else if (ch == "robot") { const double mr = key + 12 * std::round(((mhz ? midiOf(mhz) : m) - key) / 12); tg = mr; sh = mr - m; s2 = sh; }
             else {
-                tg = snap(m, key, sc, ptg, .15); ptg = tg; const double want = (tg + tune / 100 - m) * corr;
+                const int lm = part.empty() || !RenderContext::rolling() ? -1 : learnedAt(blockBeat + (pos - (double)blockStart) * beatsPerFrame);
+                tg = lm >= 0 ? lm + 12 * std::round((m - lm) / 12) : snap(m, key, sc, ptg, .15); ptg = tg; const double want = (tg + tune / 100 - m) * corr;
                 if (!mv[(h - 1) & M] || spd <= .5) sh = want; else sh += (want - sh) * (1 - std::exp(-T / sr * 1000 / spd));
                 s2 = sh;
             }
@@ -415,7 +444,7 @@ struct Voice : Processor {
         double p2 = 0, f2 = 0;
         if (to >= 0 && src >= 0) { const double hz = mhz ? mhz : HZ[src], ideal = 12 * std::log2(HZ[to] / hz); p2 = std::fabs(ideal) < 6 ? 0 : 12 * std::round(ideal / 12); f2 = CLF[to] - CLF[src]; }
         else if (ch == "deep") f2 = -3; else if (ch == "bright") f2 = 2.5; else if (ch == "giant") { p2 = -12; f2 = -5; } else if (ch == "small") { p2 = 12; f2 = 6; }
-        cp = p2; cf = f2;
+        cp = amt >= .5 ? p2 : 0; cf = f2 * amt;
     }
     void par(const Lane& Q, int64_t k, double& r, double& F) const {
         const int64_t j = k & MK.M; const double fmv = fmS.v;
@@ -428,6 +457,7 @@ struct Voice : Processor {
     }
     void process(const float* Li, const float* Ri, float* oL, float* oR, int nfr) override {
         if (first) configure();
+        if (!part.empty()) { beatsPerFrame = ctx->bpm / 60 / sr; blockStart = n; blockBeat = ctx->beat0 + ctx->currentFrame * beatsPerFrame; }
         for (int i = 0; i < nfr; i++) {
             const double l = Li[i], r = Ri ? Ri[i] : Li[i], x = (l + r) * .5; const int64_t w = n & XM;
             const double mix = mixS.tick(); pitS.tick(); fmS.tick(); const double wv = wvS.tick();
