@@ -132,7 +132,7 @@ private:
     int songBits(double beat) const {
         if (ownKeys_) return 0;
         if (bassOnly_) { for (int i = notes_.stepAt(beat); i >= 0; i--) if (notes_.low[i]) return 1 << (notes_.low[i] - 1); }
-        const int s = notes_.stepAt(beat); if (s >= 0 && notes_.ch[s]) return notes_.ch[s];
+        for (int s = notes_.stepAt(beat); s >= 0; s--) if (notes_.ch[s]) return notes_.ch[s];   // where no chord sounds the last one goes on
         int m = notes_.at(beat); if (m == 0xFFF) return 0;
         int c = 0; for (int i = 0; i < 12; i++) c += m >> i & 1;
         return c > 5 ? SongNotes::five((uint16_t)m, notes_.root) : m;      // a whole key at once is a cluster: its five notes that go together

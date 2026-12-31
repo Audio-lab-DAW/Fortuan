@@ -12,7 +12,7 @@ namespace fn::dev {
 using namespace pic;
 
 namespace {
-constexpr SkColor kDuskTop = 0xff10182c, kDuskLow = 0xff3a2c3c, kStem = 0xff2c3a2a, kBody = 0xffa8a878, kLit = 0xffffd98a;  // colour: a field after sunset
+constexpr SkColor kDuskTop = 0xff10182c, kDuskLow = 0xff3a2c3c, kStem = 0xff2c3a2a, kBody = 0xff7f8a4e, kGlass = 0xffc9d6c4, kEye = 0xffc4563c, kLit = 0xffffd98a;  // colour: a field after sunset
 constexpr double kHome[6] = {108.1, 87.7, 110, 105, 87.6, 112};  // as in the engine
 
 int songOf(const V& v) {
@@ -37,21 +37,26 @@ struct Field {
   float cx(double call) const { return L + (R - L) * (float)call / 100; }
 };
 
-// one insect from above, its head up; lit 0..1
-void cicada(SkCanvas* c, float x, float y, float s, float lit, SkColor wing) {
-  SkPathBuilder b;
+// one insect from above, clinging to its stem with its head up; lit 0..1 opens the wings and lights them
+void cicada(SkCanvas* c, float x, float y, float s, float lit) {
+  SkPathBuilder b, v;
   for (int q = -1; q <= 1; q += 2) {
-    const float k = (float)q * s * (1 + .25f * lit);
-    b.moveTo(x + .1f * k, y - .5f * s).cubicTo(x + .7f * k, y - .45f * s, x + 1.15f * k, y + .4f * s, x + 1.1f * k, y + 1.15f * s).cubicTo(x + .7f * k, y + 1.1f * s, x + .2f * k, y + .5f * s, x + .1f * k, y - .5f * s).close();
+    const float k = (float)q * s * (1 + .45f * lit);
+    b.moveTo(x + .22f * k, y - .45f * s).cubicTo(x + .75f * k, y - .2f * s, x + .8f * k, y + 1.2f * s, x + .42f * k, y + 1.85f * s).cubicTo(x + .2f * k, y + 1.5f * s, x + .08f * k, y + .6f * s, x + .22f * k, y - .45f * s).close();
+    v.moveTo(x + .28f * k, y - .2f * s).quadTo(x + .5f * k, y + .7f * s, x + .4f * k, y + 1.6f * s);
   }
-  c->drawPath(b.detach(), fill(withAlpha(lit > .02f ? kLit : wing, .28f + .62f * lit)));
-  c->drawOval(SkRect::MakeLTRB(x - .32f * s, y - .85f * s, x + .32f * s, y + .75f * s), fill(kBody));
-  c->drawCircle(x - .3f * s, y - .72f * s, .16f * s, fill(kLit));
-  c->drawCircle(x + .3f * s, y - .72f * s, .16f * s, fill(kLit));
+  const SkColor wing = lit > .02f ? kLit : kGlass;
+  c->drawOval(SkRect::MakeLTRB(x - .3f * s, y - .5f * s, x + .3f * s, y + 1.1f * s), fill(kBody));
+  c->drawPath(b.detach(), fill(withAlpha(wing, .3f + .6f * lit)));
+  if (s > 5) c->drawPath(v.detach(), stroke(withAlpha(wing, .55f), .7f));
+  c->drawRRect(cornered(SkRect::MakeLTRB(x - .42f * s, y - .85f * s, x + .42f * s, y - .3f * s), .2f * s), fill(kBody));
+  c->drawCircle(x - .46f * s, y - .66f * s, .17f * s, fill(kEye));
+  c->drawCircle(x + .46f * s, y - .66f * s, .17f * s, fill(kEye));
 }
-void stem(SkCanvas* c, const Field& F, float x, float y, float s, float lean) {
+void stem(SkCanvas* c, const Field& F, float x, float y, float s, float lean) {  // it goes on above the insect, thinner
+  const float top = y - s * 2.6f;
   SkPathBuilder b;
-  b.moveTo(x + lean, F.base).quadTo(x + lean * .2f, (F.base + y) / 2, x, y);
+  b.moveTo(x + lean, F.base).quadTo(x + lean * .2f, (F.base + y) / 2, x, y).lineTo(x - lean * .12f, top);
   c->drawPath(b.detach(), stroke(kStem, .5f + s * .16f));
 }
 void swarm(SkCanvas* c, const Field& F, const V& v, const PicArgs& a, const std::vector<float>* r) {
@@ -64,10 +69,10 @@ void swarm(SkCanvas* c, const Field& F, const V& v, const PicArgs& a, const std:
     if ((z > .4) != (far == 1)) continue;
     const float said = r && (size_t)i + 2 < r->size() ? (*r)[(size_t)i + 2] : 0, lit = said > 0 ? (float)clampd((said - std::floor(said)) * 1.4, 0, 1) : 0;
     const double rest = (F.hi + F.lo) / 2 + kChord[i % 3] + 6 * oct - 12 * (oct ? (i / 3) % (oct + 1) : 0) + 1.6 * q.own;
-    const float x = F.x(sides ? al::cicada::apart(q.x) : q.x, v("width", 90)), y = F.y(said >= 1 ? std::floor(said) + .8 * q.own : rest), s = (float)(8.5 - 5 * z);
+    const float x = F.x(sides ? al::cicada::apart(q.x) : q.x, v("width", 90)), y = F.y(said >= 1 ? std::floor(said) + .8 * q.own : rest), s = (float)(9.5 - 5.5 * z);
     stem(c, F, x, y, s, 9 * q.own2);
     if (lit > .05f && !ui::flatLook()) c->drawCircle(x, y, s * 1.9f, fill(withAlpha(kLit, .13f * lit)));
-    cicada(c, x, y, s, lit, a.col);
+    cicada(c, x, y, s, lit);
   }
 }
 void foot(SkCanvas* c, const Field& F, const V& v, const PicArgs& a) {
