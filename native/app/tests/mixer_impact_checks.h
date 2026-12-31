@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the performance impact of the channels (mixer/impact.cpp), checked on the open Mixer with the test song
 // and made-up times (included by mixer_test.cpp; alone: --only impact): what a channel shows, a folded group, a frozen
 // track, the Master, the menus behind them and behind the arrow beside CPU, and that nothing is read while nobody looks.

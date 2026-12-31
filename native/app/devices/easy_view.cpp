@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Easy (easy_view.h): which dials, and the view itself.
 #include "devices/easy_view.h"
 
@@ -39,6 +42,7 @@ const Row kRows[] = {
     {"bfly", true, {"chaos", "heat", "cut", "space"}},
     {"meldo", true, {"melt", "into", "long", "space"}},
     {"etrum", true, {"melt", "hard", "long", "gain"}},
+    {"cicad", true, {"many", "tog", "chop", "depth"}},
     {"thrt", true, {"front", "open", "talk", "space"}},
     {"canvs", true, {"pace", "cut", "ring", "space"}},
     {"thrt", false, {"size", "open", "talk", "mix"}},
@@ -113,6 +117,7 @@ void DevicePanel::buildEasy() {
   pill->row().alignItems(1).gap(1);
   pill->add<IconButton>(IconButton::Prev, [this] { stepPreset(-1); }, "Previous preset");
   auto* pb = pill->add<PresetButton>(presetText());
+  pb->typed();
   pb->onStep = [this](int d) { stepPreset(d); };
   pb->tip = "Presets: click, then play them live with arrow keys (scroll: step, right-click: list)";
   pb->width(160).shrink(0);

@@ -38,6 +38,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Rosetta](rosetta.md) — Two whole sounds in one note, A and B, and one dial that melts one into the other.
 - [Electrum](electrum.md) — Melts any two of your instruments into one: one stands in A, one in B, and one dial turns the first into the second, with your hand or while the note lasts.
 - [Keys](keys.md) — Four old stage keyboards in one: a drawbar organ, an electric piano, a clav and tape strings.
+- [Cicadas](cicadas.md) — A swarm of up to 48 cicadas that sings along in the background, on the song's chords and beat, or under your hands.
 - [Carousel](carousel.md) — A turning drum that plucks a ring of strings, bells, wood, skins or glass; turned fast, the plucks melt into a bow.
 - [Vocal and Talk Box](throat.md) — A voice built from vocal folds, a throat, a tongue and lips that sings and talks; also an effect that any sound can speak through, copying a singer on another track.
 - [Canvas](canvas.md) — Paint the sound: left to right is time, up is pitch, bright is loud; free or on the song's notes, with a photo or a sound under the brush.
@@ -67,6 +68,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Convolution Reverb](convolution-reverb.md) — Impulse-response reverb with eight generated spaces (Room to Cathedral, Spring, and Ambient bloom), optional True stereo, custom IR file loading, live IR and frequency-decay display, and 23 presets.
 - [Cortex](cortex.md) — Neural timbre transfer instrument and effect driven by pitch and loudness (`Live`/`Studio` tracking, `Morph` & 4-model touchable `Map`, `Harmonic`/`Noise`/`Wavetable`/`Shaper` layers, physical `Body`, learned `Room`, downloadable `Real instruments`, and custom `Train` models; 421Thalamus; also an instrument).
 - [De-Esser](de-esser.md) — Zero-latency Split-band and Wide-band sibilance and harshness controller (`2–14 kHz`) with live spectrum, detector meter, `Listen to detector`, and 4-second gain-reduction history.
+- [Detail](detail.md) — Renders new detail for the whole track: clarity, sharper attacks, new highs, inner detail and warmth, while you listen.
 - [Distort](distort.md) — Squash, then heat, then tone: five metals bend the sound, the loudness stays, and the lows can stay clean.
 - [Drive](drive.md) — Zero-latency single-band saturation and distortion with ten waveshaping models (Tube, Tape, Soft, Rational, Fuzz, Diode, Sine, Clip, Fold, Rectify), `Tone` wet low-pass, `Bias` even harmonics, parallel `Mix`, 2× High quality ADAA anti-aliasing, interactive `Drive · mix` curve handle, and 23 presets.
 - [Strip, before: Drum Bus](drum-bus.md) — Zero-latency all-in-one drum character and weight processor with optional fixed pre-compressor, three-shape auto-levelled `Drive` (`Soft`/`Medium`/`Hard`), `>1.5 kHz` `Crunch`, `12 dB/oct` `Damp`, stereo-linked `Transients`, mono tuned sub-bass `Boom` resonator with live note readout, `Output`, parallel `Dry/wet`, and 9 presets.

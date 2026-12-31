@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the instruments' pictures and presets in the whole app, heard through 421Thalamus.
 //   fortuan_native_inst_pics_test --out DIR [--part K/N] [--only wheel]     (exit 0 = every check passed)
 // 1. The app with the real engine: a track per instrument, real pointer events on the picture's grab points, a preset from

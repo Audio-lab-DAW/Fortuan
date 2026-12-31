@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // See impact.h: the readings, what a channel shows of them, and the menus behind them.
 #include "mixer/impact.h"
 
@@ -127,6 +130,7 @@ std::vector<MenuItem> MixerPanel::heaviestItems(int most) {
   for (auto& [pct, i] : v) {
     MenuItem m;
     m.label = S->tracks[(size_t)i].name;
+    m.typed = true;
     m.value = Impact::text(pct);
     m.bar = (float)(pct / std::max(10.0, v[0].first));
     m.barCol = Impact::colour(Impact::heat(pct));

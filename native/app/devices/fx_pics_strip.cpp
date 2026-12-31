@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Strip's picture for Vocal and Master (30 Dec 2026; engine/core/dev_strip.h). Six tiles in the order the sound goes
 // through them, each with a small drawing of its own that moves with its dial: pull a tile up or down. While sound passes, a tile
 // that works is lit. Drums keeps the Drum Bus's picture (fx_pics2.cpp).

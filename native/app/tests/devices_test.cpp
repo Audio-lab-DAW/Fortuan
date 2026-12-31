@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): headless checks of the device panels, pictures and the browser drawer.
 //   fortuan_native_devices_test --out DIR [--ids docs/ids-devices.txt]
 // Exit code 0 = every check passed. DIR gets one PNG per device panel (devices/fx-<type>.png, inst-<type>.png), two
@@ -152,6 +155,12 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "heat") return {lin, lin * .8f, quiet ? 0.f : .6f * w, lin * 9, quiet ? 0.f : .5f * w};   // in, out, how far held back, how deep into the curve, how far the highs are held down
   if (type == "widen") return {lin, lin * .5f, lin * .4f, 9 + 5 * w, -8 - 5 * w, 15 + 20 * w, 21 + 24 * w};  // the sound, two copies, their cents, their ms
   if (type == "wear") return {lin, lin * .8f, quiet ? 0.f : 1.2f * w, quiet ? 0.f : .2f * w};  // in, out, the head's sway (ms), what a dropout takes
+  if (type == "detail") {  // the input, a render is heard, 28 bands of the input and 28 of what is added
+    std::vector<float> r(58, -120.f);
+    r[0] = lin; r[1] = quiet ? 0.f : 1.f;
+    if (!quiet) for (size_t i = 0; i < 28; ++i) { r[2 + i] = -20.f - (float)i - 6 * w; r[30 + i] = -60.f + (float)i + 6 * w; }
+    return r;
+  }
   if (type == "matr") return {lin, lin * .8f, (float)(220 * (1 + w))};                             // in, out, the pitch the pieces follow
   if (type == "chop") return {lin, lin * .7f, 1 - .5f * w, (float)(t * 2)};                       // the sound, the pieces, how far they step back, the song's beat
   if (type == "catch") {  // two levels, how many notes, how many ring on; then eight notes: number, heard, played, loudness, two harmony notes
@@ -354,7 +363,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 53 && n == 2193, "instrument presets: 2193 in 53 instruments");
+  check(with == 54 && n == 2221, "instrument presets: 2221 in 54 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -1301,6 +1310,56 @@ static void extrasPics(const std::string& out) {
   check(SkPngEncoder::Encode(&f, pm, {}), "extras: the page of pictures");
 }
 
+// the sound picture of an effect (sound_view.h): its button, what it shows of the sound, and Delta
+static void soundPictures(const std::string& out) {
+  SoundView v;
+  std::vector<float> quiet(61, 0.f);
+  quiet[0] = 15;
+  check(!v.feed(quiet) && v.points() == 15 && !v.heard(), "sound picture: silence asks for no new drawing");
+  quiet[0] = 17;
+  check(!v.feed(quiet) && v.points() == 17, "sound picture: only the points not seen yet are added");
+  const Catalog& cat = Catalog::get();
+  Rig r(900, 256);
+  DeviceHost dev;
+  bool delta = false;
+  dev.difference = [&](const std::string&) { delta = !delta; };
+  dev.differs = [&](const std::string&) { return delta; };
+  const DeviceDef& d = *cat.fx("comp");
+  auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "snd1"), &dev);
+  r.settle();
+  auto shot = [&](const std::string& name) { r.settle(); r.png(out + "/sound-" + name + ".png"); };
+  check(p->soundButton() && !p->picture()->soundShown(), "sound picture: an effect has its button, and starts with its own picture");
+  View* key = p->soundButton();
+  check(key && !key->hidden() && key->winRect().left() > p->winRect().left() + 40, "sound picture: its button stands on the card beside Presets");
+  if (key) r.click({key->winRect().centerX(), key->winRect().centerY()});
+  check(p->picture()->soundShown(), "sound picture: shown in place of the device's picture");
+  // made-up hits: what comes out is held under a third
+  float count = 0;
+  for (int k = 0; k < 60; ++k) {
+    LevelNow l;
+    l.louder = -2.4f;
+    l.sound.assign(61, 0.f);
+    for (int i = 0; i < 15; ++i) {
+      const int t = k * 15 + i;
+      const float env = std::exp(-(float)(t % 94) / 22.f) * .9f + .04f, wobble = .75f + .25f * std::sin(t * 2.1f);
+      const float in = env * wobble, o = std::min(in, .34f + (in - .34f) * .25f);
+      const float q[4] = {-in * .92f, in, -o * .92f, o};
+      for (int j = 0; j < 4; ++j) l.sound[(size_t)(1 + 4 * i + j)] = q[j];
+    }
+    l.sound[0] = count += 15;
+    p->setLevel(l);
+  }
+  check(p->picture()->sound().points() == SoundView::kPoints && p->picture()->sound().heard(), "sound picture: the last seconds are kept");
+  shot("comp");
+  delta = true;
+  p->setDifference(true);
+  check(p->picture()->sound().points() == 0, "sound picture: Delta starts it again, with the difference");
+  shot("delta-empty");
+  p->showSound(false);
+  check(!p->picture()->soundShown(), "sound picture: the button gives the device's picture back");
+  shot("own");
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -1308,6 +1367,11 @@ int main(int argc, char** argv) {
     if (std::string(argv[i]) == "--ids") ids = argv[i + 1];
   }
   fs::create_directories(out);
+  if (argc > 1 && std::string(argv[argc - 1]) == "--sound") {
+    soundPictures(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[argc - 1]) == "--touch") {  // only the instrument pictures' grab points
     instPresets();
     instSettings();
@@ -1663,7 +1727,7 @@ int main(int argc, char** argv) {
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
       const InstPic* ip = ownPic(d.type, inst);
-      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : inst && d.type == "grid" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
+      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : (inst && d.type == "grid") || d.type == "grfx" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
       if (p->mirrored()) check(pic.right() > box.right() - 8 && pic.left() > box.left() + 200, tag + ": picture on the right, the parameters left of it");
       else check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;
@@ -1775,6 +1839,7 @@ int main(int argc, char** argv) {
   }
   plateSheet(out);
   extrasPics(out);
+  soundPictures(out);
   touchPictures(out);
   turnWaves(out);
   bothWaves(out);

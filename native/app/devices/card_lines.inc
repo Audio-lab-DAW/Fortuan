@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The line under a device's name on its card in the Browser (Ilja's pick, 30 Dec 2026: "Plus one short line"). Two or three
 // words, 16 letters at most, so it stands whole on a small card. A new device gets one here (browser_test checks).
 // {instrument, type, words}
@@ -88,6 +91,7 @@
 {false, "rmat", "Struck materials"},
 {false, "fila", "Plucked strings"},
 {false, "latt", "Ringing springs"},
+{false, "grfx", "Your own effect"},
 {false, "ftrack", "Side by side"},
 {false, "sdly", "Tiny time shift"},
 {false, "glue", "Glues a mix"},
@@ -108,7 +112,7 @@
 {false, "bsig", "Bad connections"},
 {false, "pcard", "Punched tape"},
 {false, "thrt", "Talking sound"},
-{false, "catch", "Hears your notes"}, {false, "move", "Moves everything"}, {false, "heat", "Squash and heat"}, {false, "widen", "Wider, mono safe"}, {false, "wear", "Tape and vinyl"}, {false, "chop", "Chopped repeats"},
+{false, "catch", "Hears your notes"}, {false, "move", "Moves everything"}, {false, "heat", "Squash and heat"}, {false, "widen", "Wider, mono safe"}, {false, "wear", "Tape and vinyl"}, {false, "detail", "Adds new detail"}, {false, "chop", "Chopped repeats"},
 {true, "saw", "Bright, detuned"},
 {true, "square", "Hollow, retro"},
 {true, "sub", "Deep, round"},
@@ -162,4 +166,5 @@
 {true, "meldo", "Two in one"},
 {true, "etrum", "Melts two in one"},
 {true, "keybd", "Organ, piano"},
+{true, "cicad", "Sings along"},
 {true, "outbi", "Your synth"},

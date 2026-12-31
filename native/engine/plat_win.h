@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB W1b (421Brain on Windows, docs/native-windows-build.md): the few POSIX things alengine uses, for Windows.
 // Kept narrow on purpose: <windows.h> stays in plat_win.cpp, so its macros never reach the engine's own code.
 // The sound socket (the page's sound when 421Brain is not the one playing) is a local named pipe on Windows:
@@ -29,5 +32,23 @@ public:
 private:
     void* h = nullptr; void* stopEv = nullptr; void* ioEv = nullptr;
     bool make(std::string& err);
+};
+// memory that stays in memory (mix/mem_lock.h)
+size_t pageSize();
+unsigned long long memoryBytes();
+bool lockRoom(unsigned long long bytes);   // the process may keep that much, beside what it needs anyway
+bool lockMemory(void* p, size_t n);
+void unlockMemory(void* p, size_t n);
+// one thread waits until another one opens, or for so many nanoseconds (mix/due_gate.h)
+class DueGate {
+public:
+    DueGate();
+    ~DueGate();
+    DueGate(const DueGate&) = delete;
+    DueGate& operator=(const DueGate&) = delete;
+    void open();
+    void wait(long long ns);
+private:
+    void* ev = nullptr; void* timer = nullptr;
 };
 }  // namespace alwin

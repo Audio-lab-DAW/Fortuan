@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a whole automation line up or down (Ilja, 25 Dec 2026; the sums are in song/auto_trim.h).
 //   - the fader in the lane's header (ArrHeaders calls trimHold / trimTo / trimDrop)
 //   - the trim line: a faint yellow hairline behind the automation. Nearly invisible while nothing is trimmed. A dot on it bends the

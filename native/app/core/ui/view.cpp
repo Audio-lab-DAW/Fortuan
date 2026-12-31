@@ -1,7 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 4): see view.h.
 #include "core/pointers.h"
 #include "crash/crash.h"
+#include "crash/use_log.h"
 #include "core/ui/view.h"
+
+#include "core/ui/hdr.h"
 
 #include "include/effects/SkGradientShader.h"
 #include "include/core/SkPaint.h"
@@ -313,6 +319,13 @@ static void themeWalk(View* v, bool sizes) {
   v->themeChanged();
   if (sizes) v->relayout();
   for (auto& k : v->children()) themeWalk(k.get(), sizes);
+}
+
+void Window::wordsChanged() {
+  if (fRoot) themeWalk(fRoot.get(), true);
+  for (auto& l : fLayers) themeWalk(l.v.get(), true);
+  invalidateAll();
+  layoutDirty();
 }
 
 void Window::setTheme(const std::string& id) {
@@ -748,6 +761,10 @@ void Window::layoutAll() {
       if (l.v.get() == *it) {
         YGNodeCalculateLayout(l.v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
         const float h = YGNodeLayoutGetHeight(l.v->fNode);
+        if (l.v->describe() == "Big notice") {  // in the middle, and the others stack as if it were not there
+          l.at = {(fSize.width() - YGNodeLayoutGetWidth(l.v->fNode)) / 2, (fSize.height() - h) / 2};
+          continue;
+        }
         y -= h;
         if (noteAvoidBottom > noteAvoidTop && y < noteAvoidBottom + 4 && y + h > noteAvoidTop - 4) y = noteAvoidTop - 8 - h;  // over the band
         for (auto& o : fLayers) {  // over a window that asks for it (its place as last laid out)
@@ -1107,8 +1124,12 @@ bool Window::keepUp(Kept& kept, const View* v, SkCanvas* c, const Ctx& x) {
   const float k = pixelScale();
   const SkRect w = v->winRect().makeOutset(v->outset, v->outset);
   const SkIRect at = SkRect::MakeLTRB(w.left() * k, w.top() * k, w.right() * k, w.bottom() * k).roundOut();
-  if (kept.v != v || kept.at != at || !kept.s) {
-    if (!kept.s || kept.at.size() != at.size()) kept.s = c->makeSurface(SkImageInfo::MakeN32Premul(at.size(), c->imageInfo().refColorSpace()));
+  const SkImageInfo want = pictureInfo(c, at.size(), c->imageInfo().refColorSpace());
+  if (kept.v != v || kept.at != at || !kept.s || kept.s->imageInfo().colorType() != want.colorType()) {
+    if (!kept.s || kept.at.size() != at.size() || kept.s->imageInfo().colorType() != want.colorType()) {
+      kept.pic.reset();
+      kept.s = c->makeSurface(want);
+    }
     if (!kept.s) { kept = {}; return false; }
     kept.v = v;
     kept.at = at;
@@ -1151,7 +1172,8 @@ void Window::paintBehind(SkCanvas* c, const Ctx& x) {
   SkIRect px = floating.reads(m);
   if (!px.intersect(SkIRect::MakeWH(fBacking->width(), fBacking->height()))) return;
   fBehindPic.reset();
-  if (!fBehind || fBehindAt.size() != px.size()) fBehind = c->makeSurface(SkImageInfo::MakeN32Premul(px.size(), c->imageInfo().refColorSpace()));
+  const SkImageInfo want = pictureInfo(c, px.size(), c->imageInfo().refColorSpace());
+  if (!fBehind || fBehindAt.size() != px.size() || fBehind->imageInfo().colorType() != want.colorType()) fBehind = c->makeSurface(want);
   if (!fBehind) return;
   fBehindAt = px;
   SkCanvas* q = fBehind->getCanvas();
@@ -1398,8 +1420,10 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
     fAllDirty = true;  // the next real frame draws everything
     return;
   }
-  if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) {
-    SkImageInfo ii = SkImageInfo::MakeN32Premul(widthPx, heightPx, target->imageInfo().refColorSpace());
+  // HDR: the kept window is 16-bit float in sRGB; on Windows the screen's own picture is linear and Skia converts in present()
+  sk_sp<SkColorSpace> cs = hdr.on ? SkColorSpace::MakeSRGB() : target->imageInfo().refColorSpace();
+  const SkImageInfo ii = pictureInfo(target, {widthPx, heightPx}, std::move(cs));
+  if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx || fBacking->imageInfo().colorType() != ii.colorType()) {
     fBacking = target->makeSurface(ii);
     if (!fBacking) fBacking = SkSurfaces::Raster(ii);
     fAllDirty = true;
@@ -2399,7 +2423,10 @@ void Window::placeLayer(View* v, SkPoint at, bool byHand) {
 }
 
 void Window::notify(const std::string& text, int kind) {
-  View* t = openLayer(makeToast(text, kind), {0, 0}, false, false);
+  if (use::on()) use::clean("says", std::to_string(kind) + " " + text);
+  auto made = makeToast(text, kind);
+  if (bigNotes && kind >= 2) made = makeBigNotice(text, kind);
+  View* t = openLayer(std::move(made), {0, 0}, false, false);
   fToasts.push_back(t);
   t->animate();
   if (fToasts.size() <= 4) return;
@@ -2412,8 +2439,10 @@ void Window::dropNote(const std::string& key) {
 }
 
 void Window::notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons, double seconds) {
+  if (use::on()) use::clean("says", std::to_string(kind) + " " + text);
   dropNote(key);
-  View* t = openLayer(makeToast(text, kind, std::move(buttons), seconds), {0, 0}, false, false);
+  auto made = bigNotes && kind >= 2 && buttons.empty() ? makeBigNotice(text, kind) : makeToast(text, kind, std::move(buttons), seconds);
+  View* t = openLayer(std::move(made), {0, 0}, false, false);
   fToasts.push_back(t);
   fNotes.emplace_back(key, t);
   t->animate();

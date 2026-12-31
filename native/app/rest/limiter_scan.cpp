@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Limiter and the whole song (28 Dec 2026). What the picture shows of the song (devices/limiter_song.h) is
 // kept here, and what a click in it asks for is done here.
 //

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The ring under two real threads (task NB-R1, review RN5). The selftest drives the ring from one thread; here a
 // writer thread and a reader thread run at the same time, as the socket thread and the device's thread do in
 // alengine, with block sizes and timing that wander, for a few seconds per mode. Built with -fsanitize=thread in

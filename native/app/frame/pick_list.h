@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a long list to choose one thing from, with a search field above it and a picture in front of each row: all the
 // mice and all the keyboards of Settings > Shortcuts > Mouse tools. The arrows walk it, Enter takes the marked row.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser's Splice tab, with a stand-in for Splice (nothing here reaches the real one, no plan or credit
 // is needed): the texts Splice really sends (taken from its answers on 24 Dec 2026), the whole sign-in with its way back from
 // the web browser, a search, a sound bought and placed by dragging it in, and the pictures of the tab.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Match and Dry in the Limiter's listening strip (listen_keys.h), and the dock's side of it.
 #include "devices/listen_keys.h"
 
@@ -201,8 +204,8 @@ void DevicesDock::limiterLooks() {
   setTracks(fm::Value(fTracks));
   limiterDraw();
 }
-void DevicesDock::limiterDraw() {
-  auto draw = [](DevicePanel& p) { if (p.state().type == "mlim" && p.picture()) p.picture()->invalidate(); };
+void DevicesDock::pictureNews(const char* type) {
+  auto draw = [type](DevicePanel& p) { if (p.state().type == type && p.picture()) p.picture()->invalidate(); };
   for (DevicePanel* p : fChain->panels()) draw(*p);
   eachFloat([&](int, DevicePanel& p) { draw(p); });
 }

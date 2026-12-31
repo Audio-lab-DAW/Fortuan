@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker midiwin): Chord Match, the web's cmb* block (tools/edits/cmb_block.js, docs/chord-sets.md)
 // as plain C++. Chords on the top pad rows, the notes that match the chord under them, each half on its own track.
 // Everything here is data and rules: no window, no engine. The window (midiwin/windows.cpp) and the Push (controllers stage,

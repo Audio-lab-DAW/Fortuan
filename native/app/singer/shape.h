@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what someone changed about the way a line is sung (30 Dec 2026): a slide or a vibrato turned up or down, a pitch drawn by
 // hand. Everything else stays as the singer sang it: the changes go onto the pitch measured in the finished line (pitch.h), and only a
 // changed line is sung again along the result. Ilja, 29 Dec 2026: a line sung freely sounds best, one sung along a made-up curve robotic.

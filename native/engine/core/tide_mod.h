@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Tide, the modulator (25 Dec 2026): the water of water.h moves up to eight knobs. Each knob is a float at its own place between the
 // banks, so one wave reaches them one after the other. The engine (mod_graph.h) and the app's pictures use the same functions.
 //

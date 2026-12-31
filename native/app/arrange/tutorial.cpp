@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Pointing (the ? menu, "Point at things"; F1). The app works as always, and a card at the pointer says what is
 // under it: its name and key, one line, and its value, which follows. Ilja's pick PT1, 26 Dec 2026 (before that Tutorial mode
 // froze the app). The words are the controls' own tooltips (View::helpAt); views that paint several controls answer for each.

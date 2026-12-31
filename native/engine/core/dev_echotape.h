@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Echo Tape ('etape'), task NB H30 (the user, 2 Dec 02:10 and his picks 05:20): an echo in the family of the tape and
 // analogue echo machines, built straight in the native engine (no web version). Research: docs/research-echo-tape.md
 // (lane L). Our own names everywhere; no maker's, machine's or artist's names in the app.
@@ -239,7 +242,7 @@ struct EchoTape : Processor {
     double tgt[2] = {0, 0}; Mode mode = One; bool xfadeMode = false;
     struct Tap { double beats, lev; }; std::vector<Tap> taps; double patBeats = 2;
 
-    explicit EchoTape(RenderContext& cx) : c(cx), sr(cx.sampleRate) {
+    explicit EchoTape(RenderContext& cx) : c(cx), sr(cx.sampleRate) { taps.reserve(16); tapCur.reserve(16); tapPan.reserve(16);
         for (auto& l : ln) l.d.allocate((size_t)(sr * 8.6) + 64);   // Pattern: 8 beats at 60 BPM, plus Lean and wobble
         for (auto& l : lnE) l.d.allocate((size_t)(sr * 5.5) + 64);   // the even lines: 4 s + a third (Swing 100 %)
         for (int k = 0; k < 2; k++) { preIn[k].allocate((size_t)(sr * 2.2) + 8); preFb[k].allocate((size_t)(sr * 2.2) + 8); out[k].twin.allocate((size_t)(sr * .04) + 8); dfLoopE[k].alloc(sr); vE[k].dc.setCutoff(5, sr); }
@@ -369,7 +372,7 @@ struct EchoTape : Processor {
                 if (e.t == JValue::Array && e.a.size() >= 2) taps.push_back({Params::toNumber(e.a[0]) / 16.0, clampd(Params::toNumber(e.a[1]), 0, 100) / 100});
             }
         }
-        if (taps.empty()) taps = {{0.5, 1.0}, {1.0, 0.7}, {1.5, 0.5}, {1.75, 0.35}};
+        if (taps.empty()) taps.assign({{0.5, 1.0}, {1.0, 0.7}, {1.5, 0.5}, {1.75, 0.35}});
         const std::string sh = str("patshape", "Flat"); const size_t n = taps.size();
         for (size_t i = 0; i < n; i++) {
             const double x = n > 1 ? (double)i / (n - 1) : 0;

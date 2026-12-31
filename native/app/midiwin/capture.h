@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker midiwin): Capture, the web's retrospective MIDI capture (index.html RETRO / capGroup /
 // capBuild, tools/edits/cpx_block.js takes, cpx3_block.js window). Always on: every note played (and every controller
 // move) is kept in a ring for a while, per track, even when nothing records. "Capture MIDI now" turns the last phrase (the

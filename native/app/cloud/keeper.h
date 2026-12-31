@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: keeps songs the same in a cloud of the user's own and on this computer (place.h). No account and no
 // server that knows anything: each computer writes only files of its own, and every state of a song says which saves it
 // has seen. So two computers can never write over each other: whoever finds two states that did not see each other

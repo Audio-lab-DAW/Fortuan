@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Mackie Control and HUI (see mackie.h). Bytes: the Mackie Control part of the Logic Pro Control Surfaces guide and the
 // HUI protocol notes the old app used; meters, colours and the start of the older Logic Control as in Ardour's open source
 // surface code. To be confirmed on real surfaces.

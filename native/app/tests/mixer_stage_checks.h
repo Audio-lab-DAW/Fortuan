@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's part 7, the Stage view, checked on the open Mixer with the test song (included by
 // mixer_test.cpp): the room and its cameras, a sound that is dragged (pan, distance and volume in one undo step), the
 // ready-made placements, another room, "Fader moves it" both ways, a path and a recorded move, the panel, the test sound,

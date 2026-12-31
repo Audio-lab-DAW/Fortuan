@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // albus: renders a mixer scene with groups, sends, returns, delay compensation and the master's devices
 // (task NB-N3d). Offline, no sound card; macOS and Linux. The scene is one JSON file, as make_bus_ref.py writes it:
 //   {"sr":48000,"frames":24000,"quantum":512,"master":0.8,

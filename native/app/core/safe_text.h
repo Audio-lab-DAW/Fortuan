@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: text that is drawn or measured straight with an SkFont (no paragraph), and cutting names.
 //
 // Skia on the Mac ends the app when it is given text that is not whole UTF-8 (1.821: a track called "Riff 169
@@ -152,19 +155,33 @@ inline float digitCell(const SkFont& f) {
   for (char d = '0'; d <= '9'; ++d) w = std::max(w, f.measureText(&d, 1, SkTextEncoding::kUTF8));
   return w;
 }
+namespace detail {
+inline size_t signLen(std::string_view s) {  // the bytes of its first sign: a dash or a minus has three
+  size_t n = 1;
+  while (n < s.size() && ((unsigned char)s[n] & 0xC0) == 0x80) ++n;
+  return n;
+}
+}  // namespace detail
 inline float digitsWidth(const SkFont& f, std::string_view s) {
   const float cell = digitCell(f);
   float w = 0;
-  for (char ch : s) w += (ch >= '0' && ch <= '9') || ch == ' ' ? cell : f.measureText(&ch, 1, SkTextEncoding::kUTF8);
+  while (!s.empty()) {
+    const size_t n = detail::signLen(s);
+    w += (s[0] >= '0' && s[0] <= '9') || s[0] == ' ' ? cell : width(f, s.substr(0, n));
+    s.remove_prefix(n);
+  }
   return w;
 }
 inline void drawDigits(SkCanvas* c, std::string_view s, float x, float y, const SkFont& f, const SkPaint& p) {
   const float cell = digitCell(f);
-  for (char ch : s) {
-    if (ch == ' ') { x += cell; continue; }
-    const float w = f.measureText(&ch, 1, SkTextEncoding::kUTF8);
-    const bool digit = ch >= '0' && ch <= '9';
-    c->drawSimpleText(&ch, 1, SkTextEncoding::kUTF8, digit ? x + (cell - w) / 2 : x, y, f, p);
+  while (!s.empty()) {
+    const size_t n = detail::signLen(s);
+    const std::string_view one = s.substr(0, n);
+    s.remove_prefix(n);
+    if (one[0] == ' ') { x += cell; continue; }
+    const float w = width(f, one);
+    const bool digit = one[0] >= '0' && one[0] <= '9';
+    draw(c, one, digit ? x + (cell - w) / 2 : x, y, f, p);
     x += digit ? cell : w;
   }
 }

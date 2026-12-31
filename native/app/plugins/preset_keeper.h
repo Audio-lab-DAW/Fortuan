@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: keeps the plug-ins' presets (devices/plug_presets.h) up to date in the app: after the start and after each look
 // for plug-ins it lists the preset files, then reads the own list of each plug-in that is new or was updated, one after the other,
 // each in a process of its own (preset_files.h). Never while a song plays; nothing runs once all are read.

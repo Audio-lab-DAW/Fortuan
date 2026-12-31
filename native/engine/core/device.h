@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The engine core's device interface (task NB-N3a).
 //
 // A device takes a stereo block and writes a stereo block. The ported worklet devices are wrapped in
@@ -23,6 +26,7 @@
 #include <string_view>
 #include <vector>
 #include "bars.h"
+#include "note_send.h"
 #include "jsmath.h"
 #include "params.h"
 #include "apprandom.h"
@@ -124,11 +128,14 @@ struct Processor {
     Params p;  // this.p
     int pv = 0;  // this.pv: counts settings that arrived as messages after the device was made
     // processorOptions.p: the settings the worklet is made with (no message, pv stays)
-    void init(const JValue& np) { p.assign(np); }
+    void init(const JValue& np) { p.assign(np); p.room(); }
     // task NB FX run 47: called once on the loading thread after init (Chain::add), before the first block
     virtual void ready() {}
     // port.onmessage {p}: Object.assign(this.p, d.p); this.pv++
     virtual void set(const JValue& np) { p.assign(np); pv++; }
+    // np is on its way to set(), and this is the thread that sends it: what the device has to make for it (memory, tables) is made
+    // here and left where set() finds it. The device plays meanwhile: hand over with an atomic, touch nothing else.
+    virtual void bring(const JValue& np) { (void)np; }
     // ---- task VE3 (alengine 1.42): one number by its place in the settings, for the parameter table (param_table.h). The audio
     // thread that owns the device finds the place once (numIdx) and then writes the number where it is: no text, no merge, no
     // allocation. A device with its own set() (a dirty flag, new coefficients) is told through that same set() with an empty
@@ -139,6 +146,8 @@ struct Processor {
     static const JValue& noChange() { static const JValue e = [] { JValue j; j.t = JValue::Object; return j; }(); return e; }
     virtual void setNum(int idx, double v) { JValue& x = p.v.o[(size_t)idx].second; x.t = JValue::Number; x.n = v; set(noChange()); }
     // ---- end task VE3 ----
+    // the notes it plays on another track's instrument (Catch); null: none
+    virtual NoteSend* noteSend() { return nullptr; }
     // true: the device puts its own Gain (p.og, dB) on its output; false: Chain::process does it after the device
     virtual bool ownGain() const { return false; }
     virtual void process(const float* L, const float* R, float* oL, float* oR, int n) = 0;
@@ -182,10 +191,17 @@ struct Processor {
     // A sound of the user's that the device works with (Talavera's own tiles): the scene names the files (p.sfiles), scene_load.h
     // hands them over joined, at the engine's rate, on the loading thread after ready() and before the first block
     virtual void giveSound(const std::vector<float>& l, const std::vector<float>& r) { (void)l; (void)r; }
+    // The recordings of a copy (dev_fcopy.h), as they lie in their files, each at its own rate; the scene names them (p.fc.runs)
+    struct Run { std::shared_ptr<const std::vector<float>> l, r; double sr = 48000; };
+    virtual void giveRuns(const std::vector<Run>& runs) { (void)runs; }
     // Where the current call sits on the web engine's 128-frame grid (set by WorkletShell before each call):
     // currentTime in the worklet is winStart / sampleRate, and the call's first frame is frame winOff of it.
     double winStart = 0;
     int winOff = 0;
+    // The song's place at this device (dev_detail.h): how many frames of the node's own clock what arrives here is late, set by the bus
+    // graph before every block for a device that asks for it; -1: it stands where the graph does not say (inside a Rack)
+    virtual bool wantsPlace() const { return false; }
+    int songBehind = -1;
     // A key (sidechain) input for this block (task NB: the Ducker), set by the bus graph: the trigger track's output,
     // keyPos the frame of keyL/keyR that goes with this call's first frame. Devices that read it run on silence.
     const float* keyL = nullptr; const float* keyR = nullptr; int keyPos = 0;
@@ -218,13 +234,15 @@ struct Processor {
 class WorkletShell {
 public:
     // jumps: the settings with which the sound jumps, with spaces around each (Chain::jumps)
-    WorkletShell(std::unique_ptr<Processor> proc, const RenderContext& ctx, const char* jumps = "") : p_(std::move(proc)), ctx_(ctx), jumps_(jumps), sr_(ctx.sampleRate) { if (*jumps) { held_.v.o.reserve(64); fade_.resize(3 * kMaxWin); } }
+    WorkletShell(std::unique_ptr<Processor> proc, const RenderContext& ctx, const char* jumps = "") : p_(std::move(proc)), ctx_(ctx), jumps_(jumps), sr_(ctx.sampleRate) { (void)never(); if (*jumps) { held_.v.o.reserve(64); fade_.resize(3 * kMaxWin); } }
     Processor& proc() { return *p_; }
     // Settings on the thread that owns the device. While it sounds, a change with which the sound jumps waits: the device fades out
     // over 2.5 ms, the change goes in, it fades in again over 8 ms. What comes in the meantime joins it, the last value wins.
     void set(const JValue& np) {
         if (!waits_ && !(ran_ && !skipping() && !tailAsleep() && jump(np))) { p_->set(np); return; }
-        waits_ = true; held_.assign(np);
+        waits_ = true;
+        if (Params::giving()) for (auto& kv : np.o) for (auto& h : held_.v.o) if (h.first.empty()) { h.first = kv.first; break; } else if (h.first == kv.first) break;   // a free place first
+        held_.assign(np);
     }
     // ctx.currentFrame must be the frame of L[0].
     void process(const float* L, const float* R, float* oL, float* oR, int n) {
@@ -266,7 +284,9 @@ private:
     }
     void change() {
         const int late = p_->lookAhead(), added = p_->maxAddedLatency();
-        waits_ = false; out_ = 1; in_ = 0; p_->set(held_.v); held_.v.o.clear();
+        waits_ = false; out_ = 1; in_ = 0; 
+        { Params::Give give; p_->set(held_.v); }
+        for (auto& kv : held_.v.o) kv.first.clear();   // what was there before stays in the free places until the next change: nothing is let go here
         if (p_->lookAhead() != late || p_->maxAddedLatency() != added) latMoved.fetch_add(1, std::memory_order_relaxed);
     }
     const char* jumps_;

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // ---- task VE7 (alengine 1.45): the modulation graph (core/mod_graph.h). Eng::AutoSet is ModGraph: an 'auto' list is converted
 // into one here (each lane a target, each of its "mods" a source of its own with a route), a 'pgraph' names its targets by handle. ----
@@ -245,6 +248,11 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
     // heard at most half a quantum, 1.3 ms, from its beat)
     const double bpf = g->ctx.lineBpm() / (60.0 * g->sr); const bool parts = pn && pn->run();   // parts: a held track's lanes stand where the track does (partOf)
     const int N = (int)g->nodes.size(); const bool srcOn = playing || S->idle;
+    // a lane is read where the sound that passes its target now stands in the song: devices with a look-ahead make that earlier than the clock.
+    // Just behind the loop's wrap that is still the end of the round before
+    const bool lates = playing && (g->target > 0 || g->masterLat > 0); const long long loopA = std::llround(g->bars.loopA.load(std::memory_order_relaxed) / bpf), loopB = std::llround(g->bars.loopB.load(std::memory_order_relaxed) / bpf);
+    { auto& w = S->wrap[own & 3]; if (frame + g->quantum != w.next) { if (frame != w.next) w.on = loopB > loopA && w.next >= loopB - g->quantum && w.next <= loopB + g->quantum && frame >= loopA && frame < loopA + g->quantum; w.next = frame + g->quantum; } }
+    const bool wrapped = S->wrap[own & 3].on;
     const double f0 = fsec >= 0 ? fsec : (double)frame / g->sr;   // the Free clock: fsec, or the frame in an export
     auto mine = [&](int node) -> bool {
         if (own == 3) return live && node >= 0 && node < N && live[node];   // task NB H26 step 3: one node's
@@ -314,7 +322,13 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         if (!playing && !x && L.drv < 0 && !rt) continue;   // a lane without a handle rests while the song stands, as always
         ModGraph::LaneSt& st = S->ls[li];
         const PartOf po = partOf(pn, L.kind == PK_SEND && L.node >= 0 && L.slot >= 0 && L.slot < (int)g->nodes[(size_t)L.node].in.size() ? g->nodes[(size_t)L.node].in[(size_t)L.slot].from : L.node, frame, g->quantum);
-        const double bEnd = (double)std::max(po.from, po.place + g->quantum) * bpf, bMid = std::max((double)po.from, (double)po.place + 0.5 * g->quantum) * bpf;
+        long long late = 0;
+        if (lates && L.kind != PK_INST) {
+            if (L.kind == PK_SEND && L.node >= 0 && L.slot >= 0 && L.slot < (int)g->nodes[(size_t)L.node].in.size()) { const auto& c = g->nodes[(size_t)L.node].in[(size_t)L.slot]; late = g->soundLate(c.from, -1) + g->waitOf(c.late, c.from); }
+            else late = g->soundLate(L.node, L.kind == PK_FX && L.slot >= 0 ? L.slot : -1);
+        }
+        const long long place = late && !po.len && wrapped && po.place >= loopA && po.place - late < loopA ? po.place - late + (loopB - loopA) : po.place - late;
+        const double bEnd = (double)std::max(po.from, place + g->quantum) * bpf, bMid = std::max((double)po.from, (double)place + 0.5 * g->quantum) * bpf;
         if (!L.picks.empty()) { if (srcOn) pickNow(g, S, L, {bMid, f0 + 0.5 * g->quantum / g->sr, bpm, playing, (double)po.a * bpf, (double)po.len * bpf, po.round}); continue; }
         const uint32_t pass = L.part && po.len ? partPass(po.no, po.round) : po.len && po.a != pn->a ? po.round * 2654435761u + (uint32_t)po.a : songPass;   // a part's own ranges pick once a round
         const bool mid = L.kind == PK_FX || L.kind == PK_INST, held = x && x->hold.load(std::memory_order_relaxed) != 0;
@@ -485,36 +499,42 @@ static void mgFlags(Eng::AutoSet* O, Eng::AutoSet* S) {
     if (S) for (auto& L : S->lanes) if (L.ent) L.ent->tgt.store(1);
 }
 // a new graph for the playing project (command thread): the state of the one before goes on in it, then it is handed over
-static void mgInstall(Eng::AutoSet* S) {
+static void valBases(Eng::AutoSet* S, uint64_t upto);   // parts/slots.inc
+static void mgInstall(Eng::AutoSet* S, uint64_t upto) {   // upto: the values from the hand that the list was made with
     Eng::AutoSet* O = E.mgLast;
     if (O && O->g == S->g) S->carryFrom(*O);   // task SLF: a modulator goes on where it was; only this thread frees a set
     mgFlags(O, S);
-    E.mgLast = S;
+    { std::lock_guard<std::mutex> l(valM); valBases(S, upto); E.mgLast = S; }
     if (E.source.load() != 4) { delete E.autoCur; E.autoCur = S; delete E.autoNext.exchange(nullptr); E.autoLanes = (int)S->lanes.size(); E.autoSets++; }   // the device's thread is not on the project
     else publishAuto(S);
 }
 // {"cmd":"autobase","n":..,"k":..,"i":..,"key":..,"from":..,"b":0..1}: the hand moves a knob that modulators move ("auto" lane with
 // "b" and no lane of points ruling): its new own value, without sending the whole list again. Command thread; the target's thread takes it.
 static void frzAutoNew();
+static int mgLaneOf(const Eng::AutoSet* S, const BusGraph* g, const std::string& id, const std::string& k, const std::string& d, int fx, const std::string& from, const std::string& key) {   // -1: none
+    const int node = id == "@master" ? -2 : g->find(id); int kind = -1, slot = -1;
+    if (node == -1) return -1;
+    if (k == "vol") kind = PK_VOL; else if (k == "pan") kind = PK_PAN; else if (k == "panl") kind = PK_PANL; else if (k == "panr") kind = PK_PANR; else if (k == "gain") kind = PK_MASTER; else if (k == "inst") kind = PK_INST;
+    else if (k == "send" && node >= 0) { kind = PK_SEND; slot = sendSlot(g, node, from); }
+    else if (k == "fx") { kind = PK_FX; slot = fxSlot(g, node, d, fx); if (slot < 0) return -1; }
+    for (size_t i = 0; i < S->lanes.size(); i++) { const ModGraph::Lane& L = S->lanes[i]; if (L.node == node && L.kind == kind && L.slot == slot && L.key == key) return (int)i; }
+    return -1;
+}
 static std::string autoBase(const Msg& m) {
     Eng::AutoSet* S = E.mgLast; BusGraph* g = E.graph; const double b = m.num("b", NAN);
     if (!S || !g || S->g != g || !std::isfinite(b)) return "\"ok\":false";
-    const std::string id = m.str("n"), k = m.str("k"), key = m.str("key"); const int node = id == "@master" ? -2 : g->find(id);
-    int kind = -1, slot = -1;
-    if (node == -1) return "\"ok\":false";
-    if (k == "vol") kind = PK_VOL; else if (k == "pan") kind = PK_PAN; else if (k == "panl") kind = PK_PANL; else if (k == "panr") kind = PK_PANR; else if (k == "gain") kind = PK_MASTER; else if (k == "inst") kind = PK_INST;
-    else if (k == "send" && node >= 0) { kind = PK_SEND; slot = sendSlot(g, node, m.str("from")); }
-    else if (k == "fx") { kind = PK_FX; slot = fxSlot(g, node, m.str("d"), (int)m.num("i", -1)); if (slot < 0) return "\"ok\":false"; }
-    for (size_t i = 0; i < S->lanes.size(); i++) { const ModGraph::Lane& L = S->lanes[i];
-        if (L.node == node && L.kind == kind && L.slot == slot && L.key == key) { if (node >= 0 && (kind == PK_FX || kind == PK_INST)) frzSend(node, FZ_NOW); S->ls[i].hand.store(std::max(0.0, std::min(1.0, b))); return "\"ok\":true"; } }
-    return "\"ok\":false";
+    const int i = mgLaneOf(S, g, m.str("n"), m.str("k"), m.str("d"), (int)m.num("i", -1), m.str("from"), m.str("key"));
+    if (i < 0) return "\"ok\":false";
+    const ModGraph::Lane& L = S->lanes[(size_t)i];
+    if (L.node >= 0 && (L.kind == PK_FX || L.kind == PK_INST)) frzSend(L.node, FZ_NOW);
+    S->ls[(size_t)i].hand.store(std::max(0.0, std::min(1.0, b))); return "\"ok\":true";
 }
-static std::string setAuto(const std::string& list) {
+static std::string setAuto(const std::string& list, uint64_t upto = UINT64_MAX) {
     std::string miss, err;
     Eng::AutoSet* S = resolveAuto(list, E.graph, miss, err, E.pvTab.load(std::memory_order_acquire));
     if (!S) return "\"ok\":false,\"error\":" + jstr("auto: " + err);
     E.autoText = list; E.pgOn = false; const size_t n = S->lanes.size();
-    mgInstall(S); frzAutoNew();
+    mgInstall(S, upto); frzAutoNew(); dtlNow();
     return "\"ok\":true,\"lanes\":" + std::to_string(n) + ",\"missing\":[" + miss + "]";
 }
 // {"cmd":"pgraph","gen":G,"g":"{...}"} (task VE7): replaces the project's lanes and modulation (see resolveGraph). Answered.
@@ -528,7 +548,7 @@ static std::string pgraphCmd(const Msg& m) {
     E.pgText = text; E.pgOn = true; E.autoText.clear(); E.pgSets++;
     const std::string r = "\"ok\":true,\"gen\":" + std::to_string(T->gen) + ",\"targets\":" + std::to_string(S->lanes.size()) + ",\"lanes\":" + std::to_string(S->lanesWithPts) + ",\"sources\":" + std::to_string(S->src.size()) +
                           ",\"routes\":" + std::to_string(S->routesN) + ",\"controls\":" + std::to_string(S->ctlN) + ",\"idle\":" + (S->idle ? "true" : "false") + ",\"missing\":[" + miss + "]";
-    mgInstall(S); frzAutoNew();
+    mgInstall(S, 0); frzAutoNew(); dtlNow();
     return r;
 }
 // {"cmd":"px","gen":G,"e":"x v x v ..."} (task VE7): the external sources' numbers (x: the source's "x" in 'pgraph'), fire and forget

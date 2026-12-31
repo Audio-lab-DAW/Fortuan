@@ -1,4 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 16): see files.h.
+#include "../../common/wav64.h"
 #include "files/files.h"
 
 #include "edits.h"
@@ -483,6 +487,7 @@ void Exporter::bounced(bool ok, const std::string& res) {
         wo.dither = es.dither != "off";
         wo.shape = shapeFor(es.dither, es.format, es.bits);
         wo.flacBest = es.flacBest;
+        wo.madeBy = true;
         // the dither's noise: the song's own, or another one each time
         if (seed != 1) wo.seed = seed < 0 ? std::random_device{}() | 1u : (uint32_t)(seed * 2654435761u) | 1u;
         ok = writeAudio(j.out, pcm, wo, err);
@@ -548,7 +553,7 @@ bool BounceWave::read() {
   float buf[2 * 8192];
   bool any = false;
   for (int k = 0; k < 24; ++k) {  // at most 1.5 MB a call: it catches up over the next frames
-    std::fseek(fFile, (long)(kHead + fAt * 8), SEEK_SET);
+    al::wav64::seek(fFile, kHead + fAt * 8);
     const size_t n = std::fread(buf, 8, 8192, fFile);
     if (!n) break;
     for (size_t i = 0; i < n; ++i) {
@@ -821,12 +826,12 @@ class ImprovePanel : public Box {
     top->row().alignItems(1).gap(10);
     ui::addWinTab(this, top, "Upsample File", [this] { window()->closeLayer(this); }, [] { return std::vector<ui::MenuItem>{}; });
     const auto name = fs::path(fs::u8path(path)).filename().u8string();
-    add<Label>(std::string(name.begin(), name.end()), 2, Label::Ink);
+    add<Label>(std::string(name.begin(), name.end()), 2, Label::Ink)->typed();
     add<Label>("Your file stays. A new one is made beside it.", 1, Label::Lab);
     auto* sv = add<ScrollView>();
     sv->height(330);
     sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"improve.rate", "improve.filter", "improve.detail", "improve.clarity", "improve.sharpen",
-                                                             "improve.air", "improve.texture", "improve.warmth", "improve.bits", "improve.format"},
+                                                             "improve.air", "improve.texture", "improve.warmth", "improve.crunch", "improve.bits", "improve.format"},
                                                     [this](const std::string& id) { fFr.cmds.run(id); }));
     fStatus = add<Label>(fIm.busy() ? "Still making another file…" : "", 2, Label::Lab);
     View* row = add<View>();

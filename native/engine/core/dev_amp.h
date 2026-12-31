@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Drive as a guitar or bass amplifier (30 Dec 2026; amp_voices.h has the five amps and four cabinets as numbers).
 //   lows held back > one to three valves > Low, Middle, High > the last valve, which gives way under a loud note > cabinet and microphone
 // The valves are the Drive's Tube curve (sat_curves.h) with its antiderivative, at twice the sample rate, each a little off centre; the
@@ -33,7 +36,7 @@ struct Amp : Processor {
     double a = 0, slow = 0, pull = 0, cAtt = 0, cRel = 0, turn = 1; int cnt = 0; double tuned[4] = {-1, -1, -1, -1};
     Coef cPre[2], cTone[kTone], cCab[kCab]; double kLo = 0, kDull = 0, kDc = 0, bias = 0, rest = 0;
     static constexpr double kLift = 7.4;   // the plain curve is this much louder than what goes in at Output 0, and a new Drive takes it off there: so does an amp
-    explicit Amp(RenderContext& c) : sr(c.sampleRate) { a = 1 - std::exp(-1 / (sr * .008)); slow = 1 - std::exp(-1 / (sr * .025)); cAtt = 1 - std::exp(-1 / (sr * .008)); cRel = 1 - std::exp(-1 / (sr * .14)); }
+    explicit Amp(RenderContext& c) : sr(c.sampleRate) { p.room(); a = 1 - std::exp(-1 / (sr * .008)); slow = 1 - std::exp(-1 / (sr * .025)); cAtt = 1 - std::exp(-1 / (sr * .008)); cRel = 1 - std::exp(-1 / (sr * .14)); }
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
     double dial(const char* k, double d) const { return std::min(100., std::max(0., p.nnNum(k, d))); }
     void targets() {

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The two dials of every device that change its sound the most, and (instruments) the dial a finger moves when it slides on a pad.
 // Measured with tools/native-lab/main_dials.py (every dial from its lowest to its highest while a chord plays) and then chosen by
 // hand: no level, tuning or mix, nothing that only shows in the tail after a note, two different sides of the sound.
@@ -48,6 +51,7 @@
     inst("meldo", "melt", "into", "melt");
     inst("etrum", "melt", "long", "melt");
     inst("keybd", "tone", "drive", "tone");
+    inst("cicad", "many", "tog", "cut");
     inst("starl", "cut", "land", "cut");
     inst("bfly", "cut", "place", "cut");
     inst("thrt", "size", "open", "open");
@@ -133,6 +137,7 @@
     fx("rmat", "tune", "bright");
     fx("fila", "loss", "bright");
     fx("latt", "loss", "rattle");
+    fx("grfx", "mix", "");
     fx("ftrack", "m1", "m2");
     fx("sdly", "ms", "");
     fx("outbd", "send", "ret");
@@ -155,6 +160,7 @@
     fx("heat", "heat", "squash");
     fx("widen", "width", "cents");
     fx("wear", "wobble", "wear");
+    fx("detail", "amt", "cla");
     fx("chop", "rep", "pitch");
     fx("catch", "blend", "bright");
     fx("bsig", "clock", "crush");

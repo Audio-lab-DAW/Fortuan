@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The physical family's shared kit (task PHY2; contract docs/physical-devices.md section 0, exact DSP docs/physical-dsp.md).
 // Used by Prism (engine/core/dev_prism.h), Resonant Matter (rmat.cpp) and Filament (fila.cpp); the Cortex engine lane later
 // reuses this file as it is (add to it, never rewrite it). Header only, std only: no allocation, lock or file access in any

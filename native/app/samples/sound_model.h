@@ -34,7 +34,7 @@ class SoundModel : public SoundListener {
   virtual bool ready(const ai::Progress& p, const std::atomic<bool>& cancel, std::string& err);
 
   // unit vectors of 512
-  bool hearMono(const std::vector<float>& mono48, const std::function<bool()>& stop, std::vector<float>& v, std::string& err);
+  virtual bool hearMono(const std::vector<float>& mono48, const std::function<bool()>& stop, std::vector<float>& v, std::string& err);
   bool readText(const std::string& text, std::vector<float>& v, std::string& err);
   virtual bool readQuery(const std::string& words, std::vector<float>& v, std::string& err);  // the mean of its four texts
   float baseOf(const std::vector<float>& v) const;  // its mean closeness to the word bank

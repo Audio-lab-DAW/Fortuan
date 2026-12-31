@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the versions of a track on screen: their numbers in the header (only once there is more than one), the track
 // menu's list and the commands. What a version holds and how it is kept: song/track_versions.cpp.
 #include <algorithm>

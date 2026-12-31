@@ -4,9 +4,7 @@ name: Update watch
 on:
   schedule:
     - cron: '13,43 * * * *'
-  workflow_run:
-    workflows: [Downloads]
-    types: [completed]
+  # no workflow_run here: GitHub refuses those runs in this repository (startup_failure, 31 Dec; Downloads had it on 26 Dec)
   workflow_dispatch:
 permissions:
   contents: read

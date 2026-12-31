@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Parameter smoothers (task NB, N1): a knob or automation value moves to its target without clicks.
 #pragma once
 #include "al_dsp_base.h"

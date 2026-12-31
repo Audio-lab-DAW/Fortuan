@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: checks for renaming several, notes on tracks and clips, the screens on the number keys and "do that again"
 // (numbers 37, 46, 45 and 47 of 24 Dec 2026). Included by clip_menu_test.cpp after its Rig: --only names
 #pragma once

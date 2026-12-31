@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): the mix analyser behind the assistant's measured checks and the analysis commands
 // (the page's AMX, NI views: gain staging, clashes, mono loss, high-pass hints, energy): per track peak, loudness
 // (BS.1770 K-weighting, 400 ms blocks, gated), crest, nine bands, lowest busy frequency, centroid, width and mono loss.

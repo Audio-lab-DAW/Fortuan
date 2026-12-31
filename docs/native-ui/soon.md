@@ -22,8 +22,10 @@ cannot be clicked, dragged or chosen with the keys, and it does not count in a g
 
 | What | Where | Why it may stand there |
 |---|---|---|
+| Own buttons for gaming keypads, playing with game controllers, fingers on trackpad | Controllers list | Ilja, 30 Dec 2026 |
 | Cortex as an effect | Browser, Effects | docs/cortex-device.md: instrument and effect |
 | Google Drive, Dropbox, OneDrive | File > Cloud… | Ilja's pick, 27 Dec 2026 |
 | Fortuan account | File > Cloud… | Ilja, 28 Dec 2026: email link or Google |
+| Steps view, formula module, sharing a device | Grid > Device… | Ilja asked for own devices, 27 Dec 2026 |
 
 Not marked: the small "+ effect" search box, which is for adding something at once.

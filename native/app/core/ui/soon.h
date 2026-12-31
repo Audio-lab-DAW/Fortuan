@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how something that is planned but not built yet looks, the same everywhere: a dashed line around it, a little
 // grey, and the word "Soon" at its right end. It cannot be clicked, dragged or picked with the keys. Where it is used and when
 // something may get it: docs/native-ui/soon.md.

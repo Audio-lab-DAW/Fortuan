@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: mapping knobs to a macro of a part, to its XY pad or to the Fill (docs/native-ui/live-stage.md). While it is on
 // every knob and fader that can be mapped has a thin outline, the ones on this macro a full one; a click puts a knob on the
 // macro or takes it off again, and does not move it. The layer lets everything else through, so other tracks, the Mixer and

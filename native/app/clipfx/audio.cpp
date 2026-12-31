@@ -1,6 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): see audio.h.
 #include "clipfx/audio.h"
 
+#include "../../common/wav64.h"
 #include "../../dsp/al_level.h"
 
 #include <algorithm>
@@ -47,25 +51,13 @@ bool readWav(const std::string& path, Buf& out, std::string* err) {
   std::ifstream f(path, std::ios::binary);
   if (!f) return fail("cannot open the WAV file");
   std::string d((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-  if (d.size() < 44 || d.compare(0, 4, "RIFF") != 0 || d.compare(8, 4, "WAVE") != 0) return fail("not a WAV file");
-  auto u16 = [&](size_t p) { uint16_t v; std::memcpy(&v, d.data() + p, 2); return v; };
-  auto u32 = [&](size_t p) { uint32_t v; std::memcpy(&v, d.data() + p, 4); return v; };
-  int fmt = 0, ch = 0, bits = 0;
-  uint32_t sr = 0;
-  size_t p = 12, dataAt = 0, dataLen = 0;
-  while (p + 8 <= d.size()) {
-    uint32_t n = u32(p + 4);
-    if (d.compare(p, 4, "fmt ") == 0 && p + 24 <= d.size()) {
-      fmt = u16(p + 8); ch = u16(p + 10); sr = u32(p + 12); bits = u16(p + 22);
-      if (fmt == 0xFFFE && p + 34 <= d.size()) fmt = u16(p + 32);
-    } else if (d.compare(p, 4, "data") == 0) {
-      dataAt = p + 8;
-      dataLen = std::min<size_t>(n, d.size() - dataAt);
-      break;
-    }
-    p += 8 + n + (n & 1);
-  }
-  if (!dataAt || ch < 1 || !sr) return fail("the WAV file has no audio");
+  al::wav64::Info w;
+  if (const char* e = al::wav64::find([&d](uint64_t at, void* to, size_t n) { if (at > d.size() || n > d.size() - at) return false; std::memcpy(to, d.data() + at, n); return true; }, d.size(), w))
+    return fail(std::strcmp(e, "not a WAV file") ? "the WAV file has no audio" : e);
+  const int fmt = w.fmt, ch = w.ch, bits = w.bits;
+  const uint32_t sr = w.sr;
+  const size_t dataAt = (size_t)w.at, dataLen = (size_t)w.len;
+  if (ch < 1 || !sr) return fail("the WAV file has no audio");
   int bps = bits / 8;
   if (!((fmt == 3 && bits == 32) || (fmt == 1 && (bits == 16 || bits == 24 || bits == 32)))) return fail("unsupported WAV format");
   size_t frames = dataLen / (size_t)(bps * ch);
@@ -91,14 +83,13 @@ bool writeWav(const std::string& path, const Buf& b) {
   {
     std::ofstream f(tmp, std::ios::binary);
     if (!f) return false;
-    const uint32_t ch = (uint32_t)std::max(1, b.channels()), n = (uint32_t)b.frames(), data = n * ch * 4, sr = (uint32_t)b.sr;
-    auto u32 = [&](uint32_t v) { f.write((const char*)&v, 4); };
-    auto u16 = [&](uint16_t v) { f.write((const char*)&v, 2); };
-    f.write("RIFF", 4); u32(36 + data); f.write("WAVEfmt ", 8); u32(16); u16(3); u16((uint16_t)ch); u32(sr);
-    u32(sr * ch * 4); u16((uint16_t)(ch * 4)); u16(32); f.write("data", 4); u32(data);
-    std::vector<float> il((size_t)n * ch, 0.f);
-    for (uint32_t i = 0; i < n; ++i)
-      for (uint32_t c = 0; c < ch && c < b.ch.size(); ++c) il[(size_t)i * ch + c] = b.ch[c][i];
+    const uint32_t ch = (uint32_t)std::max(1, b.channels());
+    const size_t n = (size_t)b.frames();
+    uint8_t h[al::wav64::kRoom];
+    f.write((const char*)h, (std::streamsize)al::wav64::head(h, (uint32_t)b.sr, ch, n, false));
+    std::vector<float> il(n * ch, 0.f);
+    for (size_t i = 0; i < n; ++i)
+      for (uint32_t c = 0; c < ch && c < b.ch.size(); ++c) il[i * ch + c] = b.ch[c][i];
     f.write((const char*)il.data(), (std::streamsize)il.size() * 4);
     if (!f) return false;
   }

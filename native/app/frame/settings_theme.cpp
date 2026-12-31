@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Look > Theme (settings_theme.h).
 #include "frame/settings_theme.h"
 
@@ -158,7 +161,7 @@ class ThemeChip : public View {
     fPanel = t.panel;
     fGround = t.bg;
     fAccent = t.accent;
-    add<Label>(fName, 2, Label::Ink)->oneLine();
+    add<Label>(fName, 2, Label::Ink)->typed().oneLine();
   }
   bool canFocus() const override { return true; }
   bool enterPresses() const override { return true; }

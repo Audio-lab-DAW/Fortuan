@@ -1,5 +1,9 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): editing the song's chord lane (see chord_lane.h).
 #include "pianoroll/chord_lane.h"
+#include "song/song.h"
 
 #include <algorithm>
 #include <cmath>
@@ -78,6 +82,11 @@ std::string roman(const Key7& k, const LaneChord& c) {
   return s + (has(iv, 6) && has(iv, 3) && !has(iv, 7) ? "°" : "");
 }
 
+SkColor chordColor(int root) {
+  const auto& c = song::sectionColors();
+  return c[(size_t)(((root % 12 + 12) % 12) * 7 % 12) % c.size()];
+}
+
 int chordJob(const Key7& k, const LaneChord& c) {
   static const std::vector<int> kJobs[2][3] = {{{0, 9, 4}, {5, 2}, {7, 11}}, {{0, 3}, {5, 8, 2}, {7, 10, 11}}};
   const int st = pc(c.r - k.root);
@@ -88,10 +97,25 @@ int chordJob(const Key7& k, const LaneChord& c) {
 const std::vector<Progression>& progressions() {
   static const std::vector<Progression> p = {
       {"Pop: I V vi IV", {1, 5, 6, 4}},          {"Sad: vi IV I V", {6, 4, 1, 5}},
-      {"50s: I vi IV V", {1, 6, 4, 5}},          {"Epic: i VI III VII", {1, 6, 3, 7}},
-      {"Andalusian: i VII VI V", {1, 7, 6, 5}},  {"Jazz turn: ii V I I", {2, 5, 1, 1}},
-      {"Psy: i i VI VII", {1, 1, 6, 7}}};
+      {"50s: I vi IV V", {1, 6, 4, 5}},          {"Epic: i VI III VII", {1, 6, 3, 7}, true},
+      {"Andalusian: i VII VI V", {1, 7, 6, 5}, true},  {"Jazz turn: ii V I I", {2, 5, 1, 1}},
+      {"Psy: i i VI VII", {1, 1, 6, 7}, true}};
   return p;
+}
+
+std::vector<LaneChord> progressionChords(const Key7& k, const Progression& p, bool sevenths) {
+  Key7 in = k;
+  if (k.minor && !p.minor) in = key7(pc(k.root + 3), 1);  // scale 1 = Major
+  std::vector<LaneChord> out;
+  for (int d : p.deg) out.push_back(degree(in, d, sevenths));
+  return out;
+}
+
+std::string progressionName(const Key7& k, const Progression& p, bool sevenths) {
+  std::string s = p.name;
+  s = s.substr(0, s.find(':') + 1);
+  for (const LaneChord& c : progressionChords(k, p, sevenths)) s += " " + chordName(c.r, c.q);
+  return s;
 }
 
 Lane fillBars(const Lane& pattern, double from, double to) {

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the playhead in the arrangement (Ilja's pick of 23 Dec 2026, 22:11Z): the ruler's marker and what it
 // shows, the line over the tracks, the pointer on it, its menu. The shapes are in arrange/playhead.cpp; here is what the
 // song and the mouse say. Everything is drawn in overlays: a playhead that moves paints nothing under it again, and its
@@ -9,6 +12,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "arrange/live_signs.h"
 #include "arrange/lane_hand.h"
 #include "arrange/sections.h"
 
@@ -184,7 +188,7 @@ void ArrangeScreen::playheadMenu(SkPoint at) {
 // red while recording
 void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const Theme& th, float px, float top, float bottom) {
   const ph::Now n = A->phNow();
-  ph::line(c, v, A->phLook, withAlpha(ph::lineColor(th, A->phLook, n), ph::lineAlpha(A->phLook, n)), px, top, bottom);
+  ph::line(c, v, A->phLook, withAlpha(ph::lineColor(th, A->phLook, n), ph::lineAlpha(A->phLook, n)), px, top, bottom, false, n.play);
   ph::keepSeen(c, const_cast<View*>(v), A->phLook, ph::lineColor(th, A->phLook, n), ph::seenShare(A->phLook, n), px, top, bottom);
 }
 
@@ -221,13 +225,23 @@ SkRect ArrTimeline::overlayArea() const {
   const SkRect a = area();
   if (!fS->fSong || fS->fSong->liveOn || fS->livePlay().anyHeld()) return a;
   if (fS->phLook.countIn && fS->phFx.cinT >= 0) return a;  // the count-in's blocks
+  if (fS->revealT >= 0) return a;
   const ph::Look& L = fS->phLook;
   const song::Song& S = *fS->fSong;
   // the veil over what has played, the loop's ghost, a jump's streak and the line under the pointer lie away from the playhead
   if (fS->phFx.wide() || fS->fRuler->loopGlow().ends() || fS->dropBeat >= 0 || fS->sectionRow->lit() >= 0 || (L.wash && fS->phFx.play > 0.01f) || (L.loopLook && S.loopOn && fS->phFx.play > 0.5f && fS->fBeat >= S.loopA && fS->fBeat < S.loopB && S.loopB - fS->fBeat < 2)) return a;
   const float px = xOf(fS->fBeat), w = 10 + L.width;
-  SkRect r = SkRect::MakeLTRB(px - w, a.top(), px + (fS->timeline()->hand().gripShown() ? 90 : w), a.bottom());  // (the trim's grip and its number stand beside it)
+  SkRect r = SkRect::MakeLTRB(px - w, a.top(), px + (fS->timeline()->hand().gripShown() || stageLook.lines ? 90 : w), a.bottom());  // (the trim's grip and its number stand beside it)
+  if (const SkRect bar = stageBar(); !bar.isEmpty()) r.join(bar);
   return r.intersect(a) ? r : SkRect::MakeEmpty();
+}
+
+// PB1: the bar that plays, as a lighter strip
+SkRect ArrTimeline::stageBar() const {
+  if (!stageLook.clips || !fS->playing()) return SkRect::MakeEmpty();
+  const song::SigMap::Pos p = fS->fSong->sigs.pos(std::max(0.0, fS->fBeat) + 1e-6);
+  const double a = std::max(0.0, fS->fBeat) - p.in;
+  return SkRect::MakeLTRB(xOf(a), area().top(), xOf(a + p.len), area().bottom());
 }
 
 void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
@@ -256,7 +270,15 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
     if (L.loopLook && n.loop && n.play > 0.5f && S->loopB - fS->fBeat < 2)
       ph::ghostLine(c, this, LinePos::snap(this, xOf(S->loopA)), 0, h, easeIn(1 - float((S->loopB - fS->fBeat) / 2)));
   }
+  if (const SkRect bar = stageBar(); !bar.isEmpty()) c->drawRect(bar, fillP(withAlpha(x.th.ink, 0.1f)));
   paintHeld(c, x);
+  if (fS->revealT >= 0)  // the rows still to come: an empty lane over each
+    for (int i = std::max(0, fS->revealed); i < (int)S->tracks.size() && i + 1 < (int)fS->fRowY.size(); ++i) {
+      if (!fS->rowShown(i)) continue;
+      const float y = fS->fRowY[i] - fS->fV.y0, y1 = fS->fRowY[i + 1] - fS->fV.y0;
+      if (y1 < 0 || y > h) continue;
+      c->drawRect(SkRect::MakeLTRB(ar.left(), y + 1, ar.right(), y1 - 1), fillP(x.th.lk ? x.th.lkLane : x.th.bg));
+    }
   // the count-in's blocks lie over the line, at the foot of what the floating panels leave free
   const auto blocks = [&] {
     if (live || !L.countIn || F.cinT < 0) return;
@@ -267,7 +289,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (px < ar.left() - 4 || px > ar.right() + 4) return blocks();
   const float a = ph::lineAlpha(L, n);
   const bool counting = L.countIn && F.cinT >= 0;
-  ph::line(c, this, L, withAlpha(ph::lineColor(x.th, L, n), a), px, 0, h, counting);  // the chosen look (default a hairline)
+  ph::line(c, this, L, withAlpha(ph::lineColor(x.th, L, n), a), px, 0, h, counting, n.play);  // the chosen look (default a hairline)
   if (!counting && L.contrast) {  // where it would sink into what it crosses it turns darker or lighter, piece by piece
     const float sh = ph::seenShare(L, n);
     const SkColor own = ph::lineColor(x.th, L, n);
@@ -304,7 +326,20 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
       if (it == fS->liveValues.end()) continue;
       const float cy = LaneHand::yOf(it->second, ly, fS->laneHeight((int)i, (int)l), S->tracks[i].lanes[l].param);
       if (fS->laneSlide && cy + 3 > fS->rowEndShown((int)i) - fS->fV.y0) continue;  // not uncovered yet
-      c->drawCircle(px, cy, 3, fillP(x.th.ink));
+      c->drawCircle(px, cy, stageLook.lines ? 5.f : 3.f, fillP(x.th.ink));
+      if (stageLook.lines) {  // AL2: its value beside the line
+        const song::Lane& L = S->tracks[i].lanes[l];
+        const std::string key = S->tracks[i].id + "|" + L.key;
+        auto& said = fStageSaid[key];
+        if (said.second.empty() || said.first != it->second) {
+          const song::Knob k = L.param ? song::findKnob(S->shown().get("tracks"), song::laneKnob(L.key.substr(2))) : song::Knob();
+          said = {it->second, k ? k.text(it->second) : std::to_string((int)std::lround(it->second * 100)) + "%"};
+        }
+        const float tw = textW(x, said.second, 13), top = std::clamp(cy - 22, ly, ly + std::max(0.f, fS->laneHeight((int)i, (int)l) - 18));
+        const SkRect q = SkRect::MakeXYWH(px + 7, top, std::min(78.f, tw + 10), 18);
+        c->drawRect(q, fillP(x.th.bg));
+        textAt(c, x, said.second, q.left() + 5, q.top() + 13.5f, 13, x.th.ink, false, true);
+      }
       hand().drawGrip(c, x, (int)i, (int)l, px, cy, ly, fS->laneHeight((int)i, (int)l));
     }
   }
@@ -373,7 +408,7 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   }
   if (seen) {
     const bool counting = L.countIn && F.cinT >= 0;
-    ph::line(c, this, L, withAlpha(col, ph::lineAlpha(L, n)), px, ph::lineTop(L, R), R.h, counting);
+    ph::line(c, this, L, withAlpha(col, ph::lineAlpha(L, n)), px, ph::lineTop(L, R), R.h, counting, n.play);
     if (L.head == "flag") n.flag = fS->phFlagText(fS->fBeat);
     ph::head(c, x, L, n, R, px, W);
     if (live) return;
@@ -417,6 +452,13 @@ bool ArrRuler::tick(double now) {
       if (at != F.cinAt) { F.cinAt = at; changed = true; }
       busy = true;
     }
+  }
+  if (fS->revealT >= 0) {  // the opened song's rows, one every 50 ms; past the twelfth they come together
+    if (fS->revealed < 0) { fS->revealT = now; fS->revealed = 0; changed = true; }
+    const int rows = std::max(0, (int)((now - fS->revealT) / 0.05));
+    if (rows != fS->revealed) { fS->revealed = rows; changed = true; }
+    if (rows > 12 || !fS->fSong || rows >= (int)fS->fSong->tracks.size()) { fS->revealT = -1; changed = true; }
+    else busy = true;
   }
   if (fS->fStarting) busy = true;  // Play was pressed and the engine has not answered yet
   if (changed) fS->playheadLookChanged();

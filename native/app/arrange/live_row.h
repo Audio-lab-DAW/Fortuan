@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Live on the screen (Ilja, 25 Dec 2026; docs/native-ui/live-screen.md). What plays, waits and is held is
 // song::LivePlay's business (song/live_play.h); these three views show it and pass clicks on:
 // - LiveRow: the parts of the song as buttons, above the ruler
@@ -36,6 +39,7 @@ class LiveRow : public View {
 
   void sync();                   // the song, or what plays, waits and is held, changed
   void beatTo(double beat);      // the playhead moved
+  void partChanged(const std::string& id);  // one button only (the stage look's waiting part)
   int count() const { return (int)fIds.size(); }
   SkRect partRect(int n) const;  // the n-th button (0 = key 1), in this view
   SkRect plusRect() const;

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // ---- task SM (the user, 8 Dec 2026: "the audio skips when you add a return track or an instrument track or an audio track ...
 // all of this needs to be seamless"). A changed structure (a track added or removed, a device added, a clip edited) loads the
@@ -143,6 +146,7 @@ static JValue stInstDiff(const JValue& was, const JValue& now, bool all) {
         const JValue* ov = all ? nullptr : was.get(kv.first);
         if (!ov || !sameValue(*ov, kv.second)) d.o.push_back(kv);
     }
+    if (!now.get("tun") && (all || was.get("tun"))) { JValue none; none.t = JValue::String; d.o.push_back({"tun", none}); }   // the song's own tuning was taken away
     return d;
 }
 // command thread, both graphs off every audio thread (quiesce), the new one already at frame P (seek)
@@ -150,7 +154,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
     StKept k; const int Q = g->quantum; const bool again = how == SC_AGAIN, rolling = E.playing.load();
     const bool live = !rolling && (E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load());   // stopped, and keys or the input still sound
     auto heard = [&](int oi) { return !again && (rolling || (live && oi < Eng::TBN && E.ovsMask[oi])); };
-    auto isDirty = [&](size_t oi) { return how == SC_EDIT && oi < dirty.size() && dirty[oi]; };
+    auto isDirty = [&](size_t oi) { return !again && oi < dirty.size() && (dirty[oi] & DT_DEV); };   // 31 Dec: also when everything is made anew (a dial that moved and was undone)
     g->follow(*old);   // the devices kept from it hear this graph's tempo changes
     auto ears = [&](Ears& n, Ears& o) {   // the lines of the keys they have in common
         for (size_t q = 0; q < n.keys.size(); q++) for (size_t j = 0; j < o.keys.size(); j++)
@@ -172,6 +176,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
         n.round = o.round;
         n.volNow = o.volNow; n.panNow = o.panNow; n.panLNow = o.panLNow; n.panRNow = o.panRNow; n.fresh = o.fresh; n.monG = o.monG;   // the faders glide on from where they are
         if (again) { n.vol = o.vol; n.pan = o.pan; n.panL = o.panL; n.panR = o.panR; }
+        if (auto &s = g->nodes[(size_t)p.ni].stand, &was = old->nodes[(size_t)p.oi].stand; s && was) s->take(*was);
         if (heard(p.oi)) stSeams(old, g, p, at, rolling);
         if (n.oL.size() == o.oL.size()) { n.oL = o.oL; n.oR = o.oR; } if (n.preL.size() == o.preL.size()) { n.preL = o.preL; n.preR = o.preR; }   // its last block, for an edit that comes before the next one
         const int devs = p.slot.empty() ? 0 : stDevices(*o.chain, *n.chain, p.slot, p.ni, all, again, ghost, msgs);
@@ -179,10 +184,10 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
         if (heard(p.oi)) stFades(o.chain.get(), n.chain.get(), p.slot, p.chain, ghost);
         if (p.inst) {
             std::swap(n.inst, o.inst); std::swap(n.npLv, o.npLv); n.npAge = o.npAge;
-            std::memcpy(n.npMainP, o.npMainP, sizeof n.npMainP); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); n.liveLast = o.liveLast;
+            std::memcpy(n.sentBy, o.sentBy, sizeof n.sentBy); n.sentN = o.sentN; std::memcpy(n.npMainP, o.npMainP, sizeof n.npMainP); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); std::memcpy(n.pedKey, o.pedKey, sizeof n.pedKey); std::memcpy(n.pedMain, o.pedMain, sizeof n.pedMain); n.pedal = o.pedal; n.liveLast = o.liveLast;
             if (p.lanes) { std::swap(n.nx, o.nx); n.nxTick = o.nxTick; }
             bool placed = false;
-            if (p.notes) { std::swap(n.chs, o.chs); std::swap(n.noteBus, o.noteBus); n.sgHeld = o.sgHeld; n.sgBent = o.sgBent; n.sgH[0] = o.sgH[0]; n.sgH[1] = o.sgH[1]; n.fxCtl = o.fxCtl; }
+            if (p.notes) { std::swap(n.chs, o.chs); std::swap(n.noteBus, o.noteBus); n.sgHeld = o.sgHeld; if (o.sgDrums) { n.sgDrums = true; std::memcpy(n.sgEnds, o.sgEnds, sizeof n.sgEnds); } n.sgBent = o.sgBent; n.sgH[0] = o.sgH[0]; n.sgH[1] = o.sgH[1]; n.fxCtl = o.fxCtl; }
             else { bool held = o.chs.nq > 0; for (auto& h : o.chs.held) if (h.n) held = true; if (held) n.inst->allNotesOff(0); }   // another chain: the chord's notes cannot be followed
             if (!p.notes && (n.noteBus || o.noteBus)) {   // a note device came, went or moved: what it played ends, held keys go through the new ones
                 n.fxCtlEnd(o.fxCtl);   // what a Bend or a Note LFO held on the instrument
@@ -197,7 +202,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             if (!n.instByp) {
                 const size_t e0 = BusGraph::firstAt(o.notes, at);
                 for (size_t i = 0; i < e0; i++) { const NoteEv& e = o.notes[i]; if (e.on != 1 || e.len <= 0 || e.frame + e.len < at) continue;
-                    if (!BusGraph::holds(n.notes, e, at) && !n.liveHeld[e.pitch & 127]) { n.nOff(0, e.pitch, Q); k.ended++; } }
+                    if (!BusGraph::endsIn(n.notes, e, at, n) && !n.liveHeld[e.pitch & 127]) { n.nOff(0, e.pitch, Q); k.ended++; } }
                 if (n.inst->chases() && E.playing.load() && !placed) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];   // Psy Bass's roll: a note drawn or moved over this place plays from here
                     if (e.on == 1 && e.len > 0 && e.frame + e.len > at && !BusGraph::holds(o.notes, e, at) && !n.liveHeld[e.pitch & 127]) n.nOnE(0, e, e.frame + e.len - at, Q, g->sr); }
             } else n.inst->allNotesOff(0);
@@ -288,8 +293,10 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     std::vector<StPlan> stP; std::vector<int> stM; const bool stOk = !head && (keep.live || how != SC_LOAD) && stPlan(E.graph, g.get(), stP, stM, how == SC_EDIT && !keep.live, keep.dirty);   // task SM: another song starts clean when stopped
     if (how == SC_EDIT && !stOk) return loadDoc(doc, SC_LOAD);   // its stand-ins would have nothing to stand in for (applyScene does not ask for this)
     stDrain();   // task SM: the frames rendered ahead are played out first
+    std::unique_lock<std::mutex> vl(valM);   // from here to the end of the swap no value looks for its place (before the callbacks are held: none waits for a dial)
     E.stSwap = true; struct SW { ~SW() { E.stSwap = false; } } swGuard;   // task SM: a callback in the swap waits for it
     quiesce(); stDrained();
+    if (const int us = SHD.swapUs.exchange(0)) std::this_thread::sleep_for(std::chrono::microseconds(us));   // a check: a swap that takes too long
     const auto tq = std::chrono::steady_clock::now();
     if (mrs) E.mrSpec = mrs;   // task RST-A: the device's thread is off here
     BusGraph* old = E.graph;
@@ -307,6 +314,8 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
         kept = stCarry(old, g.get(), stP, stM, pf, ghost, how, keep.dirty, stMsgs);
         frzCarry(old, g.get(), E.doc, doc, E.playing.load());
     }
+    if (old && !stOk) for (auto& n : g->nodes) if (n.inst && n.inst->shared())   // made anew while the song stands: a plug-in is the same one, and still holds its keys
+        if (const int oi = old->find(n.id); oi >= 0) { BusNode& o = old->nodes[(size_t)oi]; if (o.inst && o.inst->shared() == n.inst->shared()) { n.inst->takeHeld(*o.inst); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); std::memcpy(n.pedKey, o.pedKey, sizeof n.pedKey); std::memcpy(n.pedMain, o.pedMain, sizeof n.pedMain); n.pedal = o.pedal; n.liveLast = o.liveLast; } }
     {   // task W2-F: the MIDI clock follows the new song's tempo changes
         std::unique_ptr<al::sync::BeatMap> bm;
         if (g->tmW.size() > 1) { bm.reset(new al::sync::BeatMap()); bm->w = g->tmW; bm->b = g->tmB; bm->end = g->tmT.back() / g->ctx.lineBpm(); }
@@ -326,6 +335,12 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     { std::map<std::string, const void*> sp; for (auto& nd : E.graph->nodes) sp[nd.id] = &nd; al::sptap::bind(std::move(sp)); }   // the app's analyser finds its tracks in the new graph
     E.autoW.store(nullptr); delete E.autoDefer; E.autoDefer = nullptr;   // task NB H26: the playback thread is off too (quiesce)
     delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
+    {   // the values that came while this song was made, and those it did not have (parts/slots.inc)
+        std::vector<Eng::ParMsg> mine; valsNewer(E.graph, mine); valBases(AS, 0);
+        for (auto& m : mine) dirtyMarkIn(m.node, m.kind, m.slot);
+        if (!mine.empty()) parSend(mine, 0);
+    }
+    vl.unlock();
     if (head) setJoin(*head);
     else if (!E.lvText.empty()) { std::string e; partsSet(E.lvText, e); partsTake(E.lvDevCfg); }   // Live with parts: the held tracks by their new numbers
     E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; E.graph->lowWay = &E.lowWay; plResolve();   // reduced latency
@@ -334,6 +349,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     lvCarry();   // the track whose devices show their level
     E.tbRearm = E.playing.load() && E.tbOn.load() && E.tbK > 0;   // task HVO: the playback path runs again from the next callback
     E.source = 4; E.stSwap = false; BRG.open = false;
+    dtlNow();   // Detail: whether its render still fits the song
     const double swapUs = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - tq).count();   // task SM: how long the device's thread was off
     (void)was;
     if (old) { old->nodes.clear(); old->masterChain.reset(); }   // task SM: the ghost keeps only its RenderContext
@@ -345,6 +361,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     plug = ",\"plugins\":" + vst3TakeLog() + ",\"pluginsFreed\":" + std::to_string(freed);
     E.plugKeep = vst3Count() > 0;   // task NB RL1: every instance left after the sweep is in this project
 #endif
+    memStays();
     std::string sk = "["; for (size_t i = 0; i < skipped.size(); i++) sk += (i ? "," : "") + jstr(skipped[i]); sk += "]";
     E.skippedText = sk;
     return std::string("\"ok\":true,\"way\":\"") + (how == SC_EDIT ? "part" : "whole") + "\",\"nodes\":" + std::to_string(nodes) + ",\"devices\":" + std::to_string(devs) + ",\"instruments\":" + std::to_string(insts) +
@@ -368,7 +385,7 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
     o.taps = true;   // task NB FX run 47: the analysis devices of the playing project report (an export's do not)
     // task W2-C: an edit makes only what it changed; everything else is a stand-in that the playing part takes the place of in the
     // swap. Stopped, a device with other numbers is made again (nothing sounds); playing, it gets them as live values.
-    SceneKeep keep; keep.old = E.graph; keep.live = E.playing.load(); keep.dirty = E.dirty; keep.same = same; keep.clips = clips;
+    SceneKeep keep; keep.old = E.graph; keep.live = E.playing.load(); { std::lock_guard<std::mutex> l(valM); keep.dirty = E.dirty; } keep.same = same; keep.clips = clips;
     if (how == SC_EDIT) o.keep = &keep;
     if (!loadScene(doc, *g, frames, {}, err, o)) return "\"ok\":false,\"error\":" + jstr(err);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -378,11 +395,18 @@ static std::string loadDoc(const SceneDoc& doc, int how, const std::vector<uint8
 static std::string loadProject(const std::string& path) {
     SceneDoc d; std::string err;
     if (!readScene(path, d, err)) return "\"ok\":false,\"error\":" + jstr(err);
+    valPlan(VS.song, UINT64_MAX);
     std::string r = loadDoc(d, SC_LOAD);
     if (r.compare(0, 9, "\"ok\":true") == 0) E.projPath = path;
     return r;
 }
-static std::string loadAgain(bool rate = false) { const SceneDoc d = E.doc; return loadDoc(d, rate ? SC_LOAD : SC_AGAIN); }
+// places in the song are counted in frames: at another rate the playhead and the loop stay at the same bar. No audio thread runs
+static void placesTo(double k) {
+    auto to = [k](long long x) { return x > 0 ? (long long)std::llround((double)x * k) : x; };
+    E.playFrame = to(E.playFrame.load()); E.loopA = to(E.loopA.load()); E.loopB = to(E.loopB.load()); E.seekReq = to(E.seekReq.load());
+    for (long long* p : {&E.lvDev.pos, &E.lvDev.a, &E.lvDev.b, &E.lvDev.old, &E.lvDev.tick, &E.lvDev.since, &E.lvDev.glide, &E.lvDev.pa, &E.lvDev.pb, &E.lvDev.poff, &E.lvDev.seamAt, &E.lvDev.seamFrom, &E.lvDev.seamTo, &E.lvDev.seamLen}) *p = to(*p);
+}
+static std::string loadAgain(bool rate = false) { valPlan(VS.song, 0); const SceneDoc d = E.doc; if (rate && E.graph && E.graph->sr > 0 && E.rate.load() > 0) placesTo(E.rate.load() / E.graph->sr); return loadDoc(d, rate ? SC_LOAD : SC_AGAIN); }
 #include "edit.inc"
 static bool numArg(const Msg& m, const char* k, double lo, double hi, bool whole, double& out, std::string& err);
 static double framesPerBeat() { BusGraph* g = E.graph; const double bpm = g ? g->ctx.lineBpm() : 120; return (g ? g->sr : E.rate.load()) * 60.0 / bpm; }

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a Sigil modulator shows (song/sigil.h): its shape as a glowing line and a numbered dot for every knob it
 // moves, each with a trail. While the engine plays, the dots stand where the engine has them (core/mod_watch.h), also when other
 // modulators, notes or sound move the Sigil itself. While the song stands it moves only under the pointer or right after a

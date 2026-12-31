@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the gear that leads to settings, one shape for the whole app (Ilja, 26 Dec 2026: "a great gear icon for
 // settings, not like a light or a sun"): a solid ring with eight broad teeth that belong to it, no loose rays.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Filter v2 ('filter2') and the Auto Filter ('afilt') in the native engine (task NB FX, 2 Dec, run 39).
 //
 // Written fresh on the shared toolkit (native/dsp, streamline N1 N6) from the web versions (lane L's SND-1 sndFltCore and

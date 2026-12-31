@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB N1 part 1 (the user, 3 Dec 22:51: "when you have a VST open and you press the window of the VST, the QWERTY
 // keyboard doesn't respond anymore to play"): the keys pressed while a plug-in's window has the keyboard go to the page
 // as {"ev":"key"} lines, and the page plays them as if they were typed into it. This file is the plain part: the Mac's

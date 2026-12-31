@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the drawn parts of the Settings window (task WLP, 22 Dec 2026): tab icons, the cards rows sit in, and
 // small previews that show what the rows below them do. Everything is drawn from the theme; nothing here moves by itself.
 #pragma once
@@ -109,6 +112,10 @@ bool hasSettingPic(const std::string& key);
 std::string settingPicName(const std::string& key);
 void drawSettingPic(SkCanvas* c, const ui::Ctx& x, const std::string& key, const SkRect& r, bool lit);
 void drawThemePic(SkCanvas* c, const ui::Theme& th, const SkRect& r);  // a theme: a few tracks in its colours
+// settings_icons.cpp: an icon for a row whose picture would be a number or a word, or that has none, by the row's id
+bool hasRowIcon(const std::string& id);
+void drawRowIcon(SkCanvas* c, const ui::Ctx& x, const std::string& id, const SkRect& r, bool lit);
+bool settingRowDrawn(const SettingRow& r);  // settings_visual.cpp: the row has a drawn picture at its left, whatever its value
 std::string layoutPresetName(const Prefs& p);  // "Classic", or "Your own"
 
 // the preview at the top of a page, if it has one: "look" a small arrangement in the theme's colours
