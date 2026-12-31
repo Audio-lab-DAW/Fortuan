@@ -99,7 +99,7 @@ DEVICES = {
   tips=dict(KEYTIPS, len='How long one lap round the loop takes', note='The loop is as long as one swing of this note, so it rings on it. It goes to the closest note of the chord or key', glide='How long the loop takes to a new length. At 0 it jumps there without a click',
             bite='How much is left after every lap. At 100 % it goes round for ever, over that it grows until it is as loud as what you fed it', climb='Every lap moves all tones by so many Hz: the sound gets stranger as it climbs or falls',
             step='Every lap moves all tones by so many semitones: the sound stays in tune with itself', venom='Every lap bites into the wave: from warm to dirty', shade='Every lap gets darker', thin='Takes the lows out on every lap',
-            wide='The right side runs a little later than the left', duck='The loop steps back while you play', mix='Dry or loop', out='How loud the loop is; the dry sound stays as it is',
+            wide='The right side runs a little later than the left', duck='The loop ducks while you play', mix='Dry or loop', out='How loud the loop is; the dry sound stays as it is',
             lap='What sets the length of a lap: milliseconds, a note length of the song, or a note it rings on', gate='The loop goes round only while the chord lane or the track plays a note', hold='Closes the mouth: nothing new goes in, and what is inside goes round for ever'),
   presets=[
    ('climbecho', 'Echoes|Climbing echo', dict(lap='1/8 dotted', bite=72, climb=14, venom=20, shade=28, thin=120, mix=45, out=-5.5)),

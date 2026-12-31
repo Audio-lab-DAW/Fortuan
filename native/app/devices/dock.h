@@ -143,7 +143,7 @@ class DevicesDock : public ui::View {
   DeviceChain* chain() const { return fChain; }
   void remove(const std::string& id);  // a device's bin button
   BrowserDrawer* browser() const { return fBrowser; }
-  PlaceWindow* placeWindow(int place) const { return fMeltWins[place & 1]; }
+  PlaceWindow* placeWindow(int place) const { return fMeltWins[place & 3]; }
   void gridEditor();  // opens the Grid's big editor for this track, or closes it
   void closeGrid();
   GridWindow* gridWindow() const { return fGridWin; }
@@ -186,7 +186,9 @@ class DevicesDock : public ui::View {
   // hear only what an effect changes (difference.cpp): the engine's side; at = the effect's place in the scene
   std::function<void(const std::string& track, int at, const std::string& fx, bool on, std::function<void(bool ok)> done)> difference;
   void listenDifference(const std::string& id);  // of the shown track: on, or off when it is this one
-  void limiterDraw();
+  std::function<void(const std::string& id)> detailTurned;  // a dial of a Detail moved that it has to render for
+  void limiterDraw() { pictureNews("mlim"); }
+  void pictureNews(const char* type);           // the pictures of these effects have something new to show
   const EarState& ear() const { return fEar; }  // what Match and Dry stand at
   DevicePanel* limiterPanel(const std::string& id) const { return panelOf(id); }
   void limiterLooks();                                   // what the Limiter's picture knows of the song is new: draw it, and read the dials again
@@ -289,7 +291,13 @@ class DevicesDock : public ui::View {
   const decltype(DeviceHost::noteTracks)& noteTracks() const { return fHost.noteTracks; }
   bool fxOff() const;  // the track's "FX off" (t.fxByp)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;   // the Sampler: the song's own audio (id, name)
+  std::function<std::vector<std::string>()> midiOuts;
+  std::function<void(const std::string& name, bool synth, std::function<void(bool ok, double ms, const std::string& why)> done)> hardware;  // Outboard's Measure (files/outboard.cpp)
   std::function<void(std::function<void(const std::string& id)>)> loadSample;  // and a file for it
+  // the Pro EQ's Match (rest/match_tone.cpp): the song's reference tracks (path, name), and the bands that bring the sound that goes
+  // into this effect to the tone of that file ("" = choose one). No bands: say tells why, "" = nothing was chosen
+  std::function<std::vector<std::pair<std::string, std::string>>()> toneSongs;
+  std::function<void(const std::string& track, const std::string& fx, const std::string& path, std::function<void(const std::vector<Band>&, const std::string& say)> done)> toneMatch;
   std::function<void(std::function<void(const std::string& sheet)>)> loadPicture;  // Canvas: a photo from a file, as its sheet
   std::function<void(const std::string& path, std::function<void(const std::string&)> done)> soundFile;  // a sound file into the song: its id
   std::function<void(const std::string& trackId)> zones, tablesEditor;         // the Sampler's Zones, Wavetable's and Ballistic's Tables
@@ -384,8 +392,8 @@ class DevicesDock : public ui::View {
   DiceWindow* fDice = nullptr;
   void syncDice();
   // Electrum: the windows of the instruments in its two places; each stays on its track while the dock shows another one
-  PlaceWindow* fMeltWins[2] = {nullptr, nullptr};
-  std::string fPlaceOn[2];
+  PlaceWindow* fMeltWins[4] = {};
+  std::string fPlaceOn[4];
   void openPlace(int place);
   void closePlaces();
   void syncPlaces();

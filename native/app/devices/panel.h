@@ -71,6 +71,8 @@ struct DeviceHost {
   // the Sampler: the song's own audio to choose from, and "Load a file" (done gets the new audio's id)
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;
   std::function<void(std::function<void(const std::string& id)> done)> loadSample;
+  std::function<std::vector<std::pair<std::string, std::string>>()> toneSongs;  // the Pro EQ's Match (dock.h)
+  std::function<void(const std::string& id, const std::string& path, std::function<void(const std::vector<Band>&, const std::string& say)> done)> toneMatch;
   std::function<void(std::function<void(const std::string& sheet)> done)> loadPicture;  // Canvas: a photo from a file, as its sheet (canvas_paper.h)
   // Cortex: its Train page, the models made there (id, name), and one of them for the choice `key` ("ma".."md")
   std::function<const TrainLive*()> train;
@@ -89,7 +91,7 @@ struct DeviceHost {
   std::function<bool(int osc)> castBusy;
   // the Grid: its big editor, and the part of the patch that shows (kept per track while the panels are made anew)
   bool placed = false;                      // an instrument inside another one: nothing to switch off, remove or map there
-  std::function<void(int place)> openPlace;  // Electrum: the window of the instrument in A (0) or B (1) (melt_places.h)
+  std::function<void(int place)> openPlace;  // Electrum: the window of the instrument in A (0) to D (3) (melt_places.h)
   std::function<void()> gridEditor;
   std::function<bool()> gridOpen;
   std::function<bool(SkRect&)> gridFrame;
@@ -108,6 +110,8 @@ struct DeviceHost {
   std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
   std::function<bool(const std::string& id)> fairHere;       // false: not here (the Master's effects have no fair compare); empty = everywhere
   std::function<void(const std::string& id, std::function<void(bool ok, double db)> done)> match;  // how much louder this effect makes the sound
+  std::function<std::vector<std::string>()> midiOuts;  // the MIDI outputs there are now
+  std::function<void(const std::string& id, std::function<void(bool ok, double ms, const std::string& why)> done)> hardware;  // Outboard: how long the way through its gear takes
   std::function<void(DevicePanel& p, SkRect corner)> openCorner;  // the card of the corner's numbers
   std::function<void(const std::string& id, SkRect from)> openLoad;  // the card of its CPU (load_meter.h)
   std::function<void(const std::string& id)> cornerSync;          // that device changed: the open card follows
@@ -412,6 +416,11 @@ class DevicePanel : public ui::View {
   void setCommon(const std::string& k, double v);   // Gain, Mix, the cuts, Works on: the app's own, so the preset keeps its name
   void setLoad(const ui::DeviceLoad& l);            // how much of the processor it needs
   void cornerBack();                                // all of them as they were, one undo step
+  void eqMatchMenu(const SkPoint* at = nullptr);                               // the Pro EQ: the tone of which song
+  void eqMatchTo(const std::string& path);
+  void eqMatched(const std::vector<Band>& bands, const std::string& say);
+  void measureWay();                                // Outboard: six chirps through the hardware set its Delay
+  void wayMeasured(bool ok, double ms, const std::string& why);
   void matchLevel();
   void matched(bool ok, double db, double was);     // it made the sound db louder with its Gain at `was`
   bool matching() const { return fMatching; }
@@ -434,6 +443,11 @@ class DevicePanel : public ui::View {
   int remotePage() const { return fRcPage; }
   void setRemotePage(int i);
   std::vector<RemotePage> remotes() const { return fS.rc.empty() ? fRcFirst : fS.rc; }
+  // Easy (easy_view.h): the device's three or four main dials and its presets, large, in place of all the rest
+  void showEasy(bool on);
+  bool easy() const { return fEasyOn; }
+  View* easyView() const { return fEasy; }  // null: a small device
+  const std::vector<std::pair<std::string, ui::Dial*>>& easyDialsShown() const { return fEasyDials; }
   ui::Dial* remoteDial(int slot) const;  // null = a free one
   void mapRemote(int slot);              // the next dial clicked in this device goes there; the same slot again or -1 = stop
   int mappingRemote() const { return fRcMap; }
@@ -525,8 +539,9 @@ class DevicePanel : public ui::View {
   // a choice whose list or whose words come from the song or from the other settings: a track, the notes of the Volume
   // Shaper's track, the bands it has. Its words now ("" = the plain ones), and whether its list is one of these
   std::string choiceSays(const ChoiceDef* ch) const;
-  bool ownList(const std::string& k) const { return trackChoice(k) || soundsChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
+  bool ownList(const std::string& k) const { return trackChoice(k) || soundsChoice(k) || portChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
   // Talavera's My sounds: any number of the song's sounds, their ids with commas between
+  bool portChoice(const std::string& k) const { return fD.type == "outbi" && k == "port"; }  // Outboard, the instrument: a MIDI output by its name
   bool soundsChoice(const std::string& k) const { return fD.type == "tala" && !fD.inst && k == "own"; }
   void soundsMenu(const ChoiceDef* ch, SkPoint at);
   void tilesPicked(const std::string& key);            // Talavera: Another track asks for the track, My sounds for the sounds
@@ -628,13 +643,22 @@ class DevicePanel : public ui::View {
   void eqGraphMenu(SkPoint at, double hz, double db);
   void eqDisplayMenu();
   std::vector<ui::MenuItem> eqDisplayItems();
-  ui::Button* fEqDisplay = nullptr;
+  ui::Button *fEqDisplay = nullptr, *fEqMatch = nullptr;
+  bool fEqListens = false;                          // Match: a song is being listened to
+  ui::Button* fMeasure = nullptr;
   IconButton* fEqOn = nullptr;
   void wake(double now) override;
   bool fEqDirty = false;
   // Remote Controls
   class RemoteMap;
   void buildRemotes();
+  ui::Dial* standIn(ui::DialRow* r, const std::string& key, const ParamDef* q, float size);
+  void buildEasy();
+  void syncEasy();
+  View* fEasy = nullptr;
+  ui::Label* fEasyPreset = nullptr;
+  std::vector<std::pair<std::string, ui::Dial*>> fEasyDials;
+  bool fEasyOn = false;
   void remotesLater() { fRcDirty = true; wakeAt(now()); }
   void syncRemotes();
   void editRemotes(const std::function<void(std::vector<RemotePage>&)>& f);

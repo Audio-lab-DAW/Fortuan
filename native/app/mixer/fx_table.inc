@@ -1,7 +1,7 @@
 // made by tools/native-app/mixer_fx_table.py from index.html (FXCAT, SDL_FX, SDL_INST) and native/model/params.json (the page is gone: edit here now)
 static const FxCat kFxCats[] = {
   {"Dynamics", {"comp", "glue", "mlim", "slim", "limit", "gate", "ott", "mband", "trans", "deess", "side", "reson", "loud", "duck"}},
-  {"EQ & filter", {"eq", "filter", "afilt", "comb", "tide"}},
+  {"EQ & filter", {"eq", "detail", "filter", "afilt", "comb", "tide"}},
   {"Space & time", {"ech", "delay", "tdelay", "reverb", "conv", "blur"}},
   {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat", "heat", "wear"}},
   {"Modulation", {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf", "move"}},
@@ -9,10 +9,10 @@ static const FxCat kFxCats[] = {
   {"MIDI", {"chord", "arp", "mutil", "bnotes", "nrep", "nstrum", "nlatch", "nlen", "nquant", "nvel", "nfilt", "nmono", "nrand", "nacc", "ndelay", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"}},
   {"Utility", {"util", "imager", "spec"}},
   {"Delay & space", {"hall", "clouds", "vdelay", "bdelay", "etape", "bhole"}},
-  {"Stereo & utility", {"ftrot", "sdly", "widen"}},
+  {"Stereo & utility", {"ftrot", "sdly", "widen", "outbd"}},
   {"More", {"prism"}},
   // creative devices, group Time
-  {"Time & glitch", {"abac", "colib", "bsig", "pcard", "tstop", "chop"}},
+  {"Time & glitch", {"abac", "colib", "bsig", "pcard", "tstop", "chop", "loopr"}},
   {"Spectrum", {"tala", "chim", "dune", "matr"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
   {"Ringing & feedback", {"ceiba", "obsid", "serp"}},
@@ -24,12 +24,15 @@ static const FxDef kFxDefs[] = {
   {"catch", "Catch", "Catch", {}},
   {"bsig", "Bad Signal", "BadSig", {}},
   {"pcard", "Punch Card", "Punch", {}},
+  {"loopr", "Looper", "Looper", {}},
+  {"outbd", "Outboard", "Outboard", {}},
   {"thrt", "Talk Box", "Talk Box", {}},  // group G5
   {"move", "Move", "Move", {}},
   {"heat", "Distort", "Distort", {}},
   {"widen", "Widen", "Widen", {}},
   {"wear", "Tape & Vinyl", "Vinyl", {{"wobble", 30.0}, {"hiss", 20.0}, {"bump", 35.0}, {"wear", 30.0}, {"mix", 100.0}, {"out", 0.0}}},
   {"chop", "Chop", "Chop", {}},
+  {"detail", "Detail", "Detail", {{"cla", 35.0}, {"sha", 30.0}, {"air", 40.0}, {"tex", 30.0}, {"war", 20.0}, {"cru", 0.0}, {"amt", 100.0}}},
   {"afilt", "Auto Filter", "AutoFlt", {}},
   {"arp", "Arpeggiator", "Arp", {}},
   {"bdelay", "Bounce Delay", "BncDly", {}},
@@ -51,7 +54,7 @@ static const FxDef kFxDefs[] = {
   {"comp", "Compressor", "Comp", {{"threshold", -18.0}, {"ratio", 4.0}, {"attack", 10.0}, {"release", 200.0}, {"makeup", 3.0}, {"knee", 6.0}, {"rms", 0.0}, {"hpf", 20.0}, {"mix", 100.0}}},
   {"conv", "Convolution Reverb", "ConvVrb", {}},
   {"crush", "Bitcrusher", "BitCrsh", {}},
-  {"dbus", "Drum Bus", "DrumBus", {}},
+  {"dbus", "Strip", "Strip", {}},
   {"deess", "De-Esser", "DeEsser", {}},
   {"ech", "Echo", "Echo", {}},
   {"delay", "Echo delay", "EchoDly", {{"time", 0.25}, {"feedback", 40.0}, {"mix", 25.0}, {"lowcut", 150.0}, {"highcut", 7000.0}}},
@@ -121,5 +124,5 @@ static const FxDef kFxDefs[] = {
 static const std::pair<const char*, const char*> kInstShort[] = {
   {"saw", "SawLead"}, {"square", "SqrLead"}, {"sub", "SubBass"}, {"bass", "SqrBass"}, {"reese", "Reese"}, {"pad", "SoftPad"}, {"strings", "Strings"}, {"pluck", "Pluck"}, {"keys", "SoftKeys"}, {"drums", "DrumKit"}, {"acid", "Acid"}, {"sfx", "FX"}, {"plant", "Plant"}, {"perc", "Perc"}, {"sampler", "Sampler"}, {"grid", "Grid"}, {"kick", "KickDsgn"}, {"wtab", "WaveTbl"}, {"zsnare", "SnrDsgn"}, {"zclap", "ClapDsgn"}, {"zhat", "HatDsgn"}, {"ztom", "TomDsgn"}, {"growl", "Growl"}, {"emit", "Emit"}, {"vgrain", "VecGrain"}, {"vfm", "VecFM"}, {"fm6", "FM6"}, {"orb", "Orbit"}, {"sbass", "Sub"}, {"bball", "Bounce"}, {"psyb", "PsyBass"}, {"crk", "Fractal"}, {"vxsyn", "SingSyn"}, {"vxkit", "MouthKit"}, {"venom", "Ballistic"}, {"vst3", "VST3"}, {"rmat", "ResMattr"}, {"fila", "Filament"}, {"acen", "Proxima"}, {"quasar", "Quasar"},
   {"latt", "Lattice"}, {"kstone", "Keystn"}, {"cortex", "Cortex"}, {"snps", "Synapse"}, {"sing", "Sing"}, {"mlth", "Monolith"}, {"topo", "Topogrph"}, {"pno", "Piano"}, {"carou", "Carousel"},
-  {"starl", "Starlngs"}, {"meldo", "Rosetta"}, {"etrum", "Electrum"}, {"bfly", "Buttrfly"}, {"canvs", "Canvas"}, {"filter2", "Filter"}, {"measure", "Meter"}, {"voice", "Voice"}, {"ftrack", "Rack"},
+  {"starl", "Starlngs"}, {"meldo", "Rosetta"}, {"etrum", "Electrum"}, {"outbi", "Outboard"}, {"keybd", "Keys"}, {"cicad", "Cicadas"}, {"bfly", "Buttrfly"}, {"canvs", "Canvas"}, {"filter2", "Filter"}, {"measure", "Meter"}, {"voice", "Voice"}, {"ftrack", "Rack"},
 };
