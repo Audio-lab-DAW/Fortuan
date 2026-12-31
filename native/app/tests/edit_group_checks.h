@@ -213,6 +213,23 @@ void testEditGroups(Rig& R) {
   while (song() != was && R.S->canUndo()) undo();
   check(song() == was, "all undone");
 
+  // the same with a tempo that changes under the clips: what sounds at one moment before still does
+  R.S->setTempoMap({{0, 120}, {8, 90}, {12, 150}}, false);
+  R.A->edited(true);
+  R.settle();
+  w = R.S->warpMarks(*R.clip("a0"));
+  w.insert(w.begin() + 1, {.75, w[1].b * .75 / w[1].s + .3});
+  std::sort(w.begin(), w.end(), [](const song::WarpPt& p, const song::WarpPt& q) { return p.s < q.s; });
+  for (size_t i = 1; i < w.size(); ++i) w[i].b = std::max(w[i].b, w[i - 1].b + .01);
+  { const double gap = R.S->tempo.secOf(R.S->recStart(*R.clip("a0"))) - R.S->tempo.secOf(R.S->recStart(*R.clip("a5")));
+    R.S->setWarp("a0", true, &w, false);
+    R.A->edited(true);
+    R.settle();
+    double far = 0;
+    for (double s = 1; s <= 8; s += .25) far = std::max({far, std::fabs(R.S->beatOfSecond(*R.clip("a5"), s + gap) - R.S->beatOfSecond(*R.clip("a0"), s)), std::fabs(R.S->beatOfSecond(*R.clip("a3"), s) - R.S->beatOfSecond(*R.clip("a0"), s))});
+    check(R.clip("a5")->warpOn && far < 1e-4, "with tempo changes in the song too (" + std::to_string(far) + ", " + std::to_string(gap) + " s)"); }
+  while (song() != was && R.S->canUndo()) undo();
+
   // ---- repeats: a corner pulled on one repeats all
   auto a = R.S->tracks[1].clips.size();
   { song::Song::Repeats q; check(a == 1 && R.S->openRepeats("a0", q), "repeats open"); }
