@@ -21,7 +21,7 @@ class Song;
 
 namespace fn::copies {
 
-inline constexpr int kDials = 4, kVersions = 4, kSteps = 5, kMostSteps = 9, kMostNotes = 12;
+inline constexpr int kDials = 8, kStartDials = 4, kVersions = 4, kSteps = 5, kMostSteps = 9, kMostNotes = 12;
 // the whole keyboard: a recording every few keys from kLow to kHigh, further where the track plays further, each in several
 // strengths of touch. How closely (Plan::detail) decides how large the copy gets
 inline constexpr int kLow = 24, kHigh = 96;
@@ -71,6 +71,12 @@ struct Work;
 std::shared_ptr<Work> make(AppCore& app, Plan p, std::function<void(double, double)> step, std::function<void(std::string)> end);
 void stop(AppCore& app, const std::shared_ptr<Work>& w);
 bool busy();
+// several in one go, one after the other; it goes on when the window is closed. step(which of them, done, seconds left);
+// end(how many froze, what went wrong first: "" nothing, "stopped" after stop())
+struct Batch;
+std::shared_ptr<Batch> makeAll(AppCore& app, std::vector<Plan> plans, std::function<void(int, double, double)> step, std::function<void(int, std::string)> end);
+void stop(AppCore& app, const std::shared_ptr<Batch>& b);
+std::vector<int> plugTracks(const song::Song& s);  // the tracks with a plug-in instrument that can be frozen
 
 void open(AppCore& app, int track);  // window.cpp: the window "Keep dials"
 void openAll(AppCore& app);          // window.cpp: copies of every plug-in instrument, for a computer that lacks them

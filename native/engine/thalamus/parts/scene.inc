@@ -179,7 +179,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
         if (heard(p.oi)) stFades(o.chain.get(), n.chain.get(), p.slot, p.chain, ghost);
         if (p.inst) {
             std::swap(n.inst, o.inst); std::swap(n.npLv, o.npLv); n.npAge = o.npAge;
-            std::memcpy(n.npMainP, o.npMainP, sizeof n.npMainP); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); n.liveLast = o.liveLast;
+            std::memcpy(n.sentBy, o.sentBy, sizeof n.sentBy); n.sentN = o.sentN; std::memcpy(n.npMainP, o.npMainP, sizeof n.npMainP); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); n.liveLast = o.liveLast;
             if (p.lanes) { std::swap(n.nx, o.nx); n.nxTick = o.nxTick; }
             bool placed = false;
             if (p.notes) { std::swap(n.chs, o.chs); std::swap(n.noteBus, o.noteBus); n.sgHeld = o.sgHeld; n.sgBent = o.sgBent; n.sgH[0] = o.sgH[0]; n.sgH[1] = o.sgH[1]; n.fxCtl = o.fxCtl; }
@@ -290,6 +290,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     stDrain();   // task SM: the frames rendered ahead are played out first
     E.stSwap = true; struct SW { ~SW() { E.stSwap = false; } } swGuard;   // task SM: a callback in the swap waits for it
     quiesce(); stDrained();
+    if (const int us = SHD.swapUs.exchange(0)) std::this_thread::sleep_for(std::chrono::microseconds(us));   // a check: a swap that takes too long
     const auto tq = std::chrono::steady_clock::now();
     if (mrs) E.mrSpec = mrs;   // task RST-A: the device's thread is off here
     BusGraph* old = E.graph;
@@ -346,6 +347,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     plug = ",\"plugins\":" + vst3TakeLog() + ",\"pluginsFreed\":" + std::to_string(freed);
     E.plugKeep = vst3Count() > 0;   // task NB RL1: every instance left after the sweep is in this project
 #endif
+    memStays();
     std::string sk = "["; for (size_t i = 0; i < skipped.size(); i++) sk += (i ? "," : "") + jstr(skipped[i]); sk += "]";
     E.skippedText = sk;
     return std::string("\"ok\":true,\"way\":\"") + (how == SC_EDIT ? "part" : "whole") + "\",\"nodes\":" + std::to_string(nodes) + ",\"devices\":" + std::to_string(devs) + ",\"instruments\":" + std::to_string(insts) +

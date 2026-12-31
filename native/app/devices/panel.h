@@ -478,6 +478,7 @@ class DevicePanel : public ui::View {
   void setReduction(float dB) { if (wantsReduction()) fRed->setLevel(dB / 24); }
   ui::MeterView* reductionView() const { return fRed; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  void paintOver(SkCanvas* c, const ui::Ctx& x) override;  // a bypassed device: dimmed beside its rail
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "device " + fD.type; }
 
@@ -529,14 +530,14 @@ class DevicePanel : public ui::View {
   bool tableChoice(const std::string& k) const;        // a choice that also offers the song's own wavetables
   // a choice that names the track whose notes the device follows: Keystone's Track, Notes from on the Comb and on Resonant
   // Matter, Filament and Lattice. Its list is the song's tracks (DeviceHost::noteTracks), its value a track's id
-  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "srcM" || k == "ksrcT" || k == "ptrk"; }
+  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "srcM" || k == "ksrcT" || k == "ptrk" || k == "playT"; }
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
   // a choice whose list or whose words come from the song or from the other settings: a track, the notes of the Volume
   // Shaper's track, the bands it has. Its words now ("" = the plain ones), and whether its list is one of these
   std::string choiceSays(const ChoiceDef* ch) const;
   bool ownList(const std::string& k) const { return trackChoice(k) || soundsChoice(k) || portChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
   // Talavera's My sounds: any number of the song's sounds, their ids with commas between
-  bool portChoice(const std::string& k) const { return fD.type == "outbi" && k == "port"; }  // Outboard, the instrument: a MIDI output by its name
+  bool portChoice(const std::string& k) const { return (fD.type == "outbi" && k == "port") || (fD.type == "catch" && k == "mo"); }  // Outboard and Catch: a MIDI output by its name
   bool soundsChoice(const std::string& k) const { return fD.type == "tala" && !fD.inst && k == "own"; }
   void soundsMenu(const ChoiceDef* ch, SkPoint at);
   void tilesPicked(const std::string& key);            // Talavera: Another track asks for the track, My sounds for the sounds

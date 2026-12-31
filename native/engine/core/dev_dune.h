@@ -29,6 +29,7 @@
 #include <vector>
 #include "../../dsp/al_biquad.h"
 #include "../../dsp/al_fft.h"
+#include "../../dsp/al_same.h"
 #include "../../dsp/al_loudness.h"
 #include "device.h"
 #include "song_notes.h"
@@ -78,16 +79,16 @@ struct Dune : Processor {
     bool runsOnSilence() const override { return true; }
     double tailSleepSec() const override { return hold || trails >= .995 ? 0 : 1 + 1.3 * held() + (glit > 0 ? 2 : 0); }
     double held() const { return glit > 0 ? std::max(seconds(), .8) : seconds(); }   // glitter needs something to pick from
-    double seconds() const { return trails <= 0 ? 0 : .12 * std::pow(250.0, trails); }   // to -60 dB: 0.12 to 30 s
+    double seconds() const { return trails <= 0 ? 0 : .12 * smath::pow(250.0, trails); }   // to -60 dB: 0.12 to 30 s
 
     void ready() override {
         const bool quick = p.orStr("resp", "best") == "quick"; V = spk::sized(quick ? 2048 : 4096, sr); W = V / 2; H = V / 8; NV = V / 2; S = V / 4; lat = S + W;
-        fft.init((size_t)V); winV.resize((size_t)V); outV.resize((size_t)W); for (int i = 0; i < V; i++) winV[(size_t)i] = (float)(.5 - .5 * std::cos(2 * kPi * i / V));
-        for (int i = 0; i < W; i++) { const double h = .5 - .5 * std::cos(2 * kPi * i / W); outV[(size_t)i] = (float)(h * h / (1.5 * winV[(size_t)(i + S)])); }
+        fft.init((size_t)V); winV.resize((size_t)V); outV.resize((size_t)W); for (int i = 0; i < V; i++) winV[(size_t)i] = (float)(.5 - .5 * smath::cos(2 * kPi * i / V));
+        for (int i = 0; i < W; i++) { const double h = .5 - .5 * smath::cos(2 * kPi * i / W); outV[(size_t)i] = (float)(h * h / (1.5 * winV[(size_t)(i + S)])); }
         for (auto* v : {&aR, &aI, &yR, &yI}) v->assign((size_t)V, 0.f); for (auto* v : {&lr, &li, &rr, &ri, &P, &blk, &rnd, &uR, &uI, &vR, &vI, &dec}) v->assign((size_t)NV + 8, 0.f); decT = decD = -1; run.assign((size_t)NV + 8, 0.0);
         M = 1; while (M < lat + 2 * V + 4096) M <<= 1; for (auto* v : {&inL, &inR, &oL_, &oR_}) v->assign((size_t)M, 0.f);
         g.resize((size_t)(kMax + kTrail)); was = g; order.resize(g.size()); byF = order; places.resize(g.size());
-        hitF.init(sr); for (Hit& h : hits) h = {-1000000000, 0}; sm = 1 - std::exp(-1 / (.02 * sr)); for (dsp::Biquad* k : {kA, kA + 2, kB, kB + 2}) dsp::kWeighting(sr, k[0], k[1]);
+        hitF.init(sr); for (Hit& h : hits) h = {-1000000000, 0}; sm = 1 - smath::exp(-1 / (.02 * sr)); for (dsp::Biquad* k : {kA, kA + 2, kB, kB + 2}) dsp::kWeighting(sr, k[0], k[1]);
         ear.assign((size_t)NV + 8, 0.f);   // NV grows with the rate: 16384 bins of half a frame at 176.4 and 192 kHz
         for (int k = 0; k <= NV; k++) { const double f = std::max(1.0, k * sr / V), q = f * f; const double w = 148693636.0 * q * q / ((q + 424.36) * std::sqrt((q + 11599.29) * (q + 544496.41)) * (q + 148693636.0)); ear[k] = (float)std::sqrt(w + .02); }   // the ear's weight, a gentle one
         tmp.assign((size_t)H, 0.f); attack = (float)(1 / (.0015 * sr)); apply(true);
@@ -101,11 +102,11 @@ struct Dune : Processor {
     }
 
     // ---- one frame
-    static double lobe(double d) { const double a = std::fabs(d); if (a < 1e-6) return 1; if (std::fabs(a - 1) < 1e-4) return .5; return a >= 4 ? 0 : std::sin(kPi * d) / (kPi * d * (1 - d * d)); }   // a pure tone's shape in the window
+    static double lobe(double d) { const double a = std::fabs(d); if (a < 1e-6) return 1; if (std::fabs(a - 1) < 1e-4) return .5; return a >= 4 ? 0 : smath::sin(kPi * d) / (kPi * d * (1 - d * d)); }   // a pure tone's shape in the window
     void frame() {
         const int mask = M - 1; const long long s0 = now - V; const double adv = 2 * kPi * H / V, dt = H / sr;
         for (int i = 0; i < V; i++) { const size_t w = (size_t)((s0 + i) & mask), c = (size_t)i; aR[c] = inL[w] * winV[c]; aI[c] = inR[w] * winV[c]; }
-        const double fs = 1 - std::exp(-dt / .025); auto go = [&](double& s, double t) { s += (t - s) * fs; if (std::fabs(t - s) < 1e-4) s = t; };
+        const double fs = 1 - smath::exp(-dt / .025); auto go = [&](double& s, double t) { s += (t - s) * fs; if (std::fabs(t - s) < 1e-4) s = t; };
         go(siftS, sift); go(glitS, glit); go(slideS, slide); go(windS, wind);
         fft.run(aR.data(), aI.data(), false); const float nn = 2.f / (float)V;   // a full-scale sine is a line of 1
         for (int k = 0; k <= NV; k++) { const size_t c = (size_t)k, q = k ? (size_t)(V - k) : 0; const float s = (k & 1 ? -.5f : .5f) * nn * 2; lr[c] = s * (aR[c] + aR[q]); li[c] = s * (aI[c] - aI[q]); rr[c] = s * (aI[c] + aI[q]); ri[c] = s * (aR[q] - aR[c]); P[c] = .5f * (lr[c] * lr[c] + li[c] * li[c] + rr[c] * rr[c] + ri[c] * ri[c]); }
@@ -117,13 +118,13 @@ struct Dune : Processor {
             if (n) { Grain& o = g[(size_t)n - 1]; int v = o.p; for (int j = o.p; j <= k; j++) if (q[j] < q[v]) v = j; o.b = from = v; }
             Grain& o = g[(size_t)n++]; o = Grain(); o.live = true; o.a = from; o.b = NV; o.p = k;
         }
-        for (int i = 0; i < nWas; i++) byF[(size_t)i] = i; std::sort(byF.begin(), byF.begin() + nWas, [&](int a, int b) { return was[(size_t)a].f < was[(size_t)b].f; });
+        for (int i = 0; i < nWas; i++) byF[(size_t)i] = i; std::sort(byF.begin(), byF.begin() + nWas, [&](int a, int b) { const double x = was[(size_t)a].f, y = was[(size_t)b].f; return x != y ? x < y : a < b; });
         const int live = n; for (int i = 0, w = 0; i < live; i++) meet(g[(size_t)i], w, adv);
         choose(live, dt);
         // what goes on after its line: every grain of before that no line took over
         const double t60 = held(); int c0 = 0; auto high = [&](int a) { return was[(size_t)a].hl + was[(size_t)a].hr; };
         for (int i = 0; i < nWas; i++) if (was[(size_t)i].p >= 0 && high(i) > 4e-5f) order[(size_t)c0++] = i;
-        if (c0 > kTrail) { std::nth_element(order.begin(), order.begin() + kTrail, order.begin() + c0, [&](int a, int b) { return high(a) > high(b); }); c0 = kTrail; }
+        if (c0 > kTrail) { std::nth_element(order.begin(), order.begin() + kTrail, order.begin() + c0, [&](int a, int b) { const double x = high(a), y = high(b); return x != y ? x > y : a < b; }); c0 = kTrail; std::sort(order.begin(), order.begin() + c0); }   // in their own order again: how nth_element leaves them is each library's choice, and the flashes draw their luck grain by grain
         for (int i = 0; i < c0 && n < (int)g.size(); i++) { Grain& t = g[(size_t)n++]; t = was[(size_t)order[(size_t)i]]; t.live = false; t.open = true; t.l = t.r = 0; t.out += t.hf - t.f; t.f = t.hf; }
         fade(live, t60, dt);
         places_(live, dt);
@@ -168,13 +169,13 @@ struct Dune : Processor {
     // 130 ms), and what does not stand out is taken down in proportion, not cut: block thresholding (Yu, Mallat and Bacry, 2008).
     // From half way on only so many of the strongest go on
     void choose(int live, double dt) {
-        const float fast = (float)(1 - std::exp(-dt / .022)), slow = (float)(1 - std::exp(-dt / .065)); const int w = (int)std::lround(480 * V / sr);
+        const float fast = (float)(1 - smath::exp(-dt / .022)), slow = (float)(1 - smath::exp(-dt / .065)); const int w = (int)std::lround(480 * V / sr);
         for (int k = 0; k <= NV; k++) { const int a = std::max(0, k - w), b = std::min(NV, k + w); const size_t c = (size_t)k; blk[c] += (P[c] - blk[c]) * fast; rnd[c] += ((float)((run[(size_t)b + 1] - run[(size_t)a]) / (b - a + 1)) - rnd[c]) * slow; }
-        const double up = 1 - std::exp(-dt / .012), dn = 1 - std::exp(-dt / .06), th = siftS <= .5 ? 3 * siftS : 1.5 + 5 * (siftS - .5), keep = siftS <= .5 ? 1e9 : 4 * std::pow(64.0, 2 * (1 - siftS));
+        const double up = 1 - smath::exp(-dt / .012), dn = 1 - smath::exp(-dt / .06), th = siftS <= .5 ? 3 * siftS : 1.5 + 5 * (siftS - .5), keep = siftS <= .5 ? 1e9 : 4 * smath::pow(64.0, 2 * (1 - siftS));
         const bool few = keep < live;
         if (few) {
             for (int i = 0; i < live; i++) { Grain& o = g[(size_t)i]; const double v = ln(P[(size_t)o.p] * ear[o.p] * ear[o.p] + 1e-20f) + (o.open ? 1.4 : 0); o.rank = (float)(o.rank == 0 ? v : o.rank + (v - o.rank) * .35); order[(size_t)i] = i; }
-            const int k = std::max(1, (int)std::lround(keep)); std::nth_element(order.begin(), order.begin() + k, order.begin() + live, [&](int a, int b) { return g[(size_t)a].rank > g[(size_t)b].rank; });
+            const int k = std::max(1, (int)std::lround(keep)); std::nth_element(order.begin(), order.begin() + k, order.begin() + live, [&](int a, int b) { const float x = g[(size_t)a].rank, y = g[(size_t)b].rank; return x != y ? x > y : a < b; });
             for (int i = 0; i < live; i++) g[(size_t)order[(size_t)i]].open = i < k;
         }
         for (int i = 0; i < live; i++) {
@@ -186,7 +187,7 @@ struct Dune : Processor {
     // what is held, and how much of a grain's own tone it takes to get there
     void fade(int live, double t60, double dt) {
         const double tt = hold || trails >= .995 ? 1e9 : t60;
-        if (tt != decT || damp != decD) { decT = tt; decD = damp; for (int k = 0; k <= NV; k++) dec[(size_t)k] = tt > 0 ? (float)std::exp(-6.9078 * dt / tt * (tt > 1e8 ? 1 : 1 + damp * damp * 1.5 * std::max(0.0, std::log2(std::max(k * sr / V, 250.0) / 250)))) : 0.f; }
+        if (tt != decT || damp != decD) { decT = tt; decD = damp; for (int k = 0; k <= NV; k++) dec[(size_t)k] = tt > 0 ? (float)smath::exp(-6.9078 * dt / tt * (tt > 1e8 ? 1 : 1 + damp * damp * 1.5 * std::max(0.0, smath::log2(std::max(k * sr / V, 250.0) / 250)))) : 0.f; }
         for (int i = 0; i < n; i++) {
             Grain& o = g[(size_t)i]; const float k = dec[(size_t)cl(o.f, 0, NV)]; o.hl *= k; o.hr *= k;
             const float l = o.l * o.gate, r = o.r * o.gate; float want = 0; o.fresh = false;
@@ -198,7 +199,7 @@ struct Dune : Processor {
     }
     // where each grain is laid
     void places_(int live, double dt) {
-        const double wb = windBins(), adv = 2 * kPi * H / V, slow = 1 - std::exp(-dt / .07), sink = std::exp2(drift * dt / 12); int m = 0;
+        const double wb = windBins(), adv = 2 * kPi * H / V, slow = 1 - smath::exp(-dt / .07), sink = smath::exp2(drift * dt / 12); int m = 0;
         windTurn = wrap(windTurn + adv * wb); if (wb == 0 && windTurn != 0) { windTurn *= .8; if (std::fabs(windTurn) < 1e-3) windTurn = 0; }   // all lumps blow as one, so they stay one sound
         if (slideS > 0) {   // the strongest lies lowest: its place is that of the lowest grain that sounds
             for (int i = 0; i < n; i++) { const Grain& o = g[(size_t)i]; if (o.gate > .05f || !o.live) if (std::max(o.l * o.gate, o.hl) + std::max(o.r * o.gate, o.hr) > 3e-4f && m < (int)order.size()) { order[(size_t)m] = i; places[(size_t)m++] = o.f; } }
@@ -207,7 +208,7 @@ struct Dune : Processor {
         for (int i = 0; i < n; i++) g[(size_t)i].place = -1; for (int i = 0; i < m; i++) g[(size_t)order[(size_t)i]].place = i;
         for (int i = 0; i < n; i++) {
             Grain& o = g[(size_t)i]; double f = o.f; if (!o.live && drift != 0) { o.f = o.hf = cl(o.f * sink, 1, NV - 4); f = o.f; o.out *= sink; }
-            if (o.place >= 0 && slideS > 0) f = std::exp((1 - slideS) * std::log(o.f) + slideS * std::log(places[(size_t)o.place]));
+            if (o.place >= 0 && slideS > 0) f = smath::exp((1 - slideS) * smath::log(o.f) + slideS * smath::log(places[(size_t)o.place]));
             const double t = f + wb; if (slideS == 0 && (o.live ? std::fabs(o.out - t) < 1.5 : std::fabs(o.out - t) < 1e-3)) o.out = t; else o.out += (t - o.out) * slow;
             const double d = o.out - o.f;
             if (o.live) {   // the lump is turned as far as its new place runs ahead of the old one
@@ -218,7 +219,7 @@ struct Dune : Processor {
         }
     }
     void put(const Grain& o, double d, double turn, double gain) {   // a lump moved by d bins (cubic) and turned
-        const float c = (float)(gain * std::cos(turn)), e = (float)(gain * std::sin(turn));
+        const float c = (float)(gain * smath::cos(turn)), e = (float)(gain * smath::sin(turn));
         if (d == 0) { for (int k = o.a; k < o.b; k++) { const size_t q = (size_t)k; uR[q] += c * lr[q] - e * li[q]; uI[q] += e * lr[q] + c * li[q]; vR[q] += c * rr[q] - e * ri[q]; vI[q] += e * rr[q] + c * ri[q]; } return; }
         const int di = (int)std::floor(-d); const float u = (float)(-d - di), w0 = u * (-.5f + u * (1 - .5f * u)), w1 = 1 + u * u * (-2.5f + 1.5f * u), w2 = u * (.5f + u * (2 - 1.5f * u)), w3 = u * u * (-.5f + .5f * u);
         const int a = std::max(std::max(1, 1 - di), (int)std::ceil(o.a + d)), b = std::min(std::min(NV - 1, NV - 1 - di), (int)std::ceil(o.b + d));
@@ -254,20 +255,20 @@ struct Dune : Processor {
         for (int tries = 0; got < many && tries < 24; tries++) {
             int best = -1; for (int i = 0; i < n; i++) if (g[(size_t)i].rank > -1e8f && (best < 0 || g[(size_t)i].rank > g[(size_t)best].rank)) best = i;
             if (best < 0) break;
-            Grain& o = g[(size_t)best]; o.rank = -1e9f; double m = 69 + 12 * std::log2(o.f * sr / V / 440) + pitch; if (in != 0xFFF) m = SongNotes::snap((int)std::lround(m), in); while (m > 105) m -= 12;
+            Grain& o = g[(size_t)best]; o.rank = -1e9f; double m = 69 + 12 * smath::log2(o.f * sr / V / 440) + pitch; if (in != 0xFFF) m = SongNotes::snap((int)std::lround(m), in); while (m > 105) m -= 12;
             bool twice = false; for (int j = 0; j < got; j++) if (std::fabs(had[j] - m) < .8) twice = true;
             if (twice) continue;
-            had[got++] = m; o.lit = st; const double f = 440 * std::exp2((m - 69) / 12); const float e = ear[(int)cl(f * V / sr, 0, NV)], a = std::pow(of(o), .45f) * std::pow(mx, .55f) / std::max(.35f, e) * (on ? 1.f : .6f + .35f * chance());
+            had[got++] = m; o.lit = st; const double f = 440 * smath::exp2((m - 69) / 12); const float e = ear[(int)cl(f * V / sr, 0, NV)], a = smath::pow(of(o), .45f) * smath::pow(mx, .55f) / std::max(.35f, e) * (on ? 1.f : .6f + .35f * chance());
             Spark* w = sparks; auto size = [](const Spark& x) { return x.on ? x.c[0] * x.c[0] + x.s[0] * x.s[0] : -1.f; }; for (Spark& x : sparks) if (size(x) < size(*w)) w = &x;
             const double turn = (.5 + .5 * width * (chance() * 2 - 1)) * kPi / 2, ring = (.07 + .6 * trails * trails) * std::sqrt(std::min(1.5, 700 / f)); static constexpr float kLoud[kParts] = {1, .5f, .3f, .16f, .09f};
-            *w = Spark(); w->on = true; w->wait = wait; w->l = (float)std::cos(turn); w->r = (float)std::sin(turn);
-            for (int h = 0; h < kParts; h++) { const double fh = f * (h + 1) * (1 + .0004 * h * h), k = std::exp(-1 / (ring / (1 + .8 * h) * sr)); if (fh > .42 * sr || fh > 15000) break; w->c[h] = a * 2.3f * kLoud[h]; w->s[h] = 0; w->rc[h] = (float)(k * std::cos(2 * kPi * fh / sr)); w->rs[h] = (float)(k * std::sin(2 * kPi * fh / sr)); }
+            *w = Spark(); w->on = true; w->wait = wait; w->l = (float)smath::cos(turn); w->r = (float)smath::sin(turn);
+            for (int h = 0; h < kParts; h++) { const double fh = f * (h + 1) * (1 + .0004 * h * h), k = smath::exp(-1 / (ring / (1 + .8 * h) * sr)); if (fh > .42 * sr || fh > 15000) break; w->c[h] = a * 2.3f * kLoud[h]; w->s[h] = 0; w->rc[h] = (float)(k * smath::cos(2 * kPi * fh / sr)); w->rs[h] = (float)(k * smath::sin(2 * kPi * fh / sr)); }
         }
     }
     void tone(const Grain& o, double at, double gain) {   // a grain's own tone: the shape a pure tone has in the window
-        float hl = o.hl, hr = o.hr; if (width > 0) { const float m = std::sqrt(hl * hl + hr * hr), t = (float)((.5 + .5 * o.pan) * kPi / 2), w = (float)width; hl += (m * std::cos(t) - hl) * w; hr += (m * std::sin(t) - hr) * w; }
-        const bool left = o.hl >= o.hr; const double pl = left ? o.ph : o.ph + o.back, pr = left ? o.ph + o.back : o.ph; const float a = (float)(gain * hl * std::cos(pl)), b = (float)(gain * hl * std::sin(pl)), c = (float)(gain * hr * std::cos(pr)), d = (float)(gain * hr * std::sin(pr));
-        const int k0 = std::max(1, (int)std::ceil(at) - 4), k1 = std::min(NV - 1, (int)std::floor(at) + 4); const double s = std::sin(kPi * (k0 - at)); double sg = 1;
+        float hl = o.hl, hr = o.hr; if (width > 0) { const float m = std::sqrt(hl * hl + hr * hr), t = (float)((.5 + .5 * o.pan) * kPi / 2), w = (float)width; hl += (m * smath::cos(t) - hl) * w; hr += (m * smath::sin(t) - hr) * w; }
+        const bool left = o.hl >= o.hr; const double pl = left ? o.ph : o.ph + o.back, pr = left ? o.ph + o.back : o.ph; const float a = (float)(gain * hl * smath::cos(pl)), b = (float)(gain * hl * smath::sin(pl)), c = (float)(gain * hr * smath::cos(pr)), d = (float)(gain * hr * smath::sin(pr));
+        const int k0 = std::max(1, (int)std::ceil(at) - 4), k1 = std::min(NV - 1, (int)std::floor(at) + 4); const double s = smath::sin(kPi * (k0 - at)); double sg = 1;
         for (int k = k0; k <= k1; k++, sg = -sg) { const double x = k - at, ax = std::fabs(x); const float w = (float)(ax < 1e-6 ? 1 : std::fabs(ax - 1) < 1e-4 ? .5 : sg * s / (kPi * x * (1 - x * x))); const size_t q = (size_t)k; uR[q] += a * w; uI[q] += b * w; vR[q] += c * w; vI[q] += d * w; }
     }
 
@@ -281,8 +282,8 @@ struct Dune : Processor {
     void part(const float* L, const float* R, float* oL, float* oR, int m) {
         const int mask = M - 1; const long long first = now; const double pkDn = 1 / (.25 * sr);
         for (int i = 0; i < m; i++) { const size_t w = (size_t)(now & mask); const float l = std::isfinite(L[i]) ? L[i] : 0.f, r = std::isfinite(R[i]) ? R[i] : 0.f; inL[w] = l; inR[w] = r; const double a = std::max(std::fabs(l), std::fabs(r)); if (a > inPk) inPk = a; else if (a > .03 * inPk) inPk -= inPk * pkDn; if (a > hopPk[0]) hopPk[0] = (float)a; int at = 0; if (hitF.feed(.5f * (l + r), at)) { hits[hitN] = {now + 1 - at - std::lround(.0015 * sr), now}; hitN = (hitN + 1) & 7; } now++; }
-        double pk = 0; const double up = 1 - std::exp(-1 / (.0004 * sr)), dn = 1 - std::exp(-1 / (.018 * sr)); const long long body = std::lround(.018 * sr); const double apartTo = std::min(1.0, std::fabs(windS) / 4 + 2 * slideS);   // moved sand and the sound itself add up as strangers do
-        const double levelK = 1 - std::exp(-32 / (.2 * sr));
+        double pk = 0; const double up = 1 - smath::exp(-1 / (.0004 * sr)), dn = 1 - smath::exp(-1 / (.018 * sr)); const long long body = std::lround(.018 * sr); const double apartTo = std::min(1.0, std::fabs(windS) / 4 + 2 * slideS);   // moved sand and the sound itself add up as strangers do
+        const double levelK = 1 - smath::exp(-32 / (.2 * sr));
         for (int i = 0; i < m; i++) {
             const long long d = first + i - lat; float x = 0, z = 0; double wl = 0, wr = 0; if (d >= 0) { const size_t q = (size_t)(d & mask); x = inL[q]; z = inR[q]; wl = oL_[q]; wr = oR_[q]; }
             const double ei = heard(kA, x, z), eo = heard(kB, wl, wr); if (ei > 1e-7 || sec > 0) { const double a = sec < 3 ? 1 / ((sec += 1 / sr) * sr) : 1 / (3 * sr); if (ei > 1e-3 * eIn) { eIn += (ei - eIn) * a; eOut += (eo - eOut) * a; } }
@@ -295,7 +296,7 @@ struct Dune : Processor {
             if (!((d) & 31)) { const double to = eOut > 1e-9 && sec > .05 ? cl(std::sqrt(eIn / eOut), .25, 4) : 1; level += (to - level) * levelK; }
             if (mixS == 0) { oL[i] = x; oR[i] = z; } else { const double c = 1 + (balance() - 1) * (1 - h); oL[i] = (float)(c * (x + mixS * (wl - x))); oR[i] = (float)(c * (z + mixS * (wr - z))); }
         }
-        pkO = std::max(pkO * std::exp(-m / (.15 * sr)), pk);
+        pkO = std::max(pkO * smath::exp(-m / (.15 * sr)), pk);
         if (now % H == 0) { 
             frame();
             // no peak much higher than the sound itself had: the piece that is heard next is ready, the one after it almost
@@ -308,8 +309,8 @@ struct Dune : Processor {
     void flushTiny() override { for (dsp::Biquad* k : {kA, kB}) for (int i = 0; i < 4; i++) k[i].flushState(); }
     // the ridges: 48 bands from 40 Hz to 16 kHz of what is laid, in dB, then the output's peak, how many grains sound, how many trail
     void report() {
-        rs++; const double lo = 40 * V / sr, step = std::pow(400.0, 1.0 / kRidge); double a = lo; int gs = 0, ts = 0; for (int i = 0; i < n; i++) { const Grain& o = g[(size_t)i]; if (o.live && o.gate > .3f && o.l + o.r > 1e-3f) gs++; if (o.tone > .3f) ts++; }
-        for (int i = 0; i < kRidge; i++) { const double b = a * step; float mxx = 0; for (int k = (int)a; k <= (int)b && k < NV; k++) mxx = std::max(mxx, uR[(size_t)k] * uR[(size_t)k] + uI[(size_t)k] * uI[(size_t)k] + vR[(size_t)k] * vR[(size_t)k] + vI[(size_t)k] * vI[(size_t)k]); rep[i] = (float)(10 * std::log10(mxx * .5 + 1e-10)); a = b; }
+        rs++; const double lo = 40 * V / sr, step = smath::pow(400.0, 1.0 / kRidge); double a = lo; int gs = 0, ts = 0; for (int i = 0; i < n; i++) { const Grain& o = g[(size_t)i]; if (o.live && o.gate > .3f && o.l + o.r > 1e-3f) gs++; if (o.tone > .3f) ts++; }
+        for (int i = 0; i < kRidge; i++) { const double b = a * step; float mxx = 0; for (int k = (int)a; k <= (int)b && k < NV; k++) mxx = std::max(mxx, uR[(size_t)k] * uR[(size_t)k] + uI[(size_t)k] * uI[(size_t)k] + vR[(size_t)k] * vR[(size_t)k] + vI[(size_t)k] * vI[(size_t)k]); rep[i] = (float)(10 * smath::log10(mxx * .5 + 1e-10)); a = b; }
         rep[49] = (float)gs; rep[50] = (float)ts;
     }
     int drRead(float* o, uint32_t& seq) const override { std::memcpy(o, rep, sizeof(float) * 51); o[48] = (float)pkO; seq = rs; return 51; }

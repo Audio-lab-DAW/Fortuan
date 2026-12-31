@@ -67,7 +67,7 @@ bool readCopyType(const std::string& t, CopyFace& f) {
   if (!p[2].empty())
     for (const std::string& one : split(p[2], ';')) {
       const std::vector<std::string> q = split(one, '|');
-      if (q.size() < 7 || f.dials.size() >= 4) continue;
+      if (q.size() < 7 || f.dials.size() >= 8) continue;
       CopyDial d;
       d.k = plain(q[0]); d.label = plain(q[1]); d.unit = plain(q[2]);
       d.lo = std::atof(q[3].c_str()); d.hi = std::atof(q[4].c_str()); d.def = std::atof(q[5].c_str());

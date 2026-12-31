@@ -82,7 +82,7 @@ class FxSheet : public Sheet {
       r->add<ui::Button>("Remove", [this, i] { fP.dials.erase(fP.dials.begin() + (long)i); show(); })->setEnabled(!fWork && (!fP.takes || fP.dials.size() > 1));
     }
     fMore = nullptr;
-    if (fP.dials.size() < kDials && fAll.size() > fP.dials.size()) {
+    if (fP.dials.size() < kStartDials && fAll.size() > fP.dials.size()) {
       auto* b = fRows->add<ui::Button>("Add dial…", [this] { pick(fP.dials.size()); });
       b->tip = "Up to four";
       b->setEnabled(!fWork);
