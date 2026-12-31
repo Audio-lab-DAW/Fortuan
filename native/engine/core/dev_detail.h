@@ -8,6 +8,8 @@
 // bit for bit: a render that no longer fits the song is taken away at once and never heard.
 // Amount is a plain factor on the added part, so it follows the hand at once; every other dial renders again from the playhead on
 // (parts/detail.inc has the thread for it, and makes the Rec while the song stands).
+// Display report (drRead): input peak, 1 while a render is heard, then Bands::B levels of the input and as many of what is added (Amount
+// is in them), dB: 58 numbers.
 // The place is the graph's own (BusNode: the frame the node plays, minus what the sound waited on its way: songBehind). The Rec is
 // made by the same count, so both always meet, whatever the delay compensation does.
 #pragma once
@@ -32,7 +34,23 @@ struct Rec {
     long frames() const { return (long)L.size(); }
     size_t bytes() const { return 2 * L.size() * sizeof(float); }
 };
-struct Chunk { uint32_t gen = 0; std::vector<float> L, R; };
+// how loud the sound is and how loud what is added to it, in B bands from 20 Hz to 24 kHz, T times a second: worked out with the render,
+// so the picture costs nothing while it plays
+struct Bands {
+    static constexpr int B = 28, T = 8, N = 4096; float in[T][B], add[T][B];   // dB
+    static double hz(double i) { return 20 * std::pow(1200.0, i / B); }
+    static void of(const float* L, const float* R, long have, long from, double rate, float* out) {   // the N frames about `from`; have: how many L and R hold
+        static thread_local dsp::ComplexFft<float> fft((size_t)N); static thread_local std::vector<float> re((size_t)N), im((size_t)N);
+        for (long i = 0; i < N; i++) { const long f = from - N / 2 + i; const bool ok = f >= 0 && f < have; const float w = .5f - .5f * std::cos(6.2831853f * (float)i / N); re[(size_t)i] = ok ? L[f] * w : 0; im[(size_t)i] = ok ? R[f] * w : 0; }
+        fft.run(re.data(), im.data(), false);
+        for (int b = 0; b < B; b++) {
+            const double lo = hz(b) * N / rate, hi = hz(b + 1) * N / rate; double p = 0;
+            if (lo < N / 2) for (int k = std::max(1, (int)std::floor(lo)), e = std::max(k + 1, std::min((int)N / 2, (int)std::floor(hi))); k < e; k++) p += (double)re[(size_t)k] * re[(size_t)k] + (double)im[(size_t)k] * im[(size_t)k] + (double)re[(size_t)(N - k)] * re[(size_t)(N - k)] + (double)im[(size_t)(N - k)] * im[(size_t)(N - k)];
+            out[b] = (float)std::max(-120.0, 10 * std::log10(p * 5.3333 / ((double)N * N) + 1e-13));   // both channels; a full-scale sine on both: about 0 dB
+        }
+    }
+};
+struct Chunk { uint32_t gen = 0; std::vector<float> L, R; Bands bands; };
 
 struct Dials {   // as the device holds them, in percent
     static constexpr int N = 5;
@@ -81,6 +99,10 @@ struct Take {
         for (size_t k = a; k < b; k++) {
             const long p = (long)(k - a) * len, m = std::min(len, n - p);
             std::unique_ptr<Chunk> x(new Chunk()); x->gen = gen; x->L.assign(oL.begin() + p, oL.begin() + p + m); x->R.assign(oR.begin() + p, oR.begin() + p + m);
+            for (int q = 0; q < Bands::T; q++) {
+                const long f = (2 * q + 1) * len / (2 * Bands::T);
+                Bands::of(rec->L.data(), rec->R.data(), rec->frames(), from + p + f, rec->rate, x->bands.in[q]); Bands::of(oL.data(), oR.data(), n, p + f, rec->rate, x->bands.add[q]);
+            }
             Chunk* old = c[k].exchange(x.release()); if (old) { in.gone(); delete old; }
         }
         return true;
@@ -144,6 +166,7 @@ struct Detail : Processor {
     bool runsOnSilence() const override { return into || (st && st->now.load(std::memory_order_relaxed)); }
     void woke(double frames) override { t += (int64_t)frames; }
     void flushTiny() override {}
+    int drRead(float* o, uint32_t& seq) const override { seq = seq_; std::memcpy(o, rep, sizeof rep); return (int)(sizeof rep / sizeof(float)); }
 
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         const int64_t here = (int64_t)winStart + winOff;
@@ -157,6 +180,8 @@ struct Detail : Processor {
             if (rolls) for (int i = 0; i < n; i++) { const int64_t f = placeAt(t0 + i); if (f >= 0 && f < into->frames()) { into->L[(size_t)f] = L[i]; into->R[(size_t)f] = R[i]; } }
             return;
         }
+        float pk = 0; for (int i = 0; i < n; i++) pk = std::max(pk, std::max(std::fabs(L[i]), std::fabs(R[i])));
+        rep[0] = pk; rep[1] = 0; ++seq_;
         Store& s = *st; Readers::In a(s.in); Take* k = s.now.load();
         if (k && k->rec->rate != c.sampleRate) k = nullptr;
         if ((!rolls || !k) && fade <= 0) { last[0] = last[1] = 0; key = 0; return; }
@@ -174,6 +199,10 @@ struct Detail : Processor {
                 if (of != key || (rolls && f != lastAt + 1)) { jump[0] = last[0] - l; jump[1] = last[1] - r; fade = 1; key = of; }
                 lastAt = f; add(l, r, step, oL[i], oR[i]);
             }
+            if (x && rolls && lastAt >= 0) {
+                const int q = std::max(0, std::min(Bands::T - 1, (int)((lastAt - held * k->len) * Bands::T / k->len))); const float g = 20 * std::log10(std::max(1e-6f, amtTo)); rep[1] = 1;
+                std::memcpy(rep + 2, x->bands.in[q], sizeof x->bands.in[q]); for (int b = 0; b < Bands::B; b++) rep[2 + Bands::B + b] = std::max(-120.f, x->bands.add[q][b] + g);
+            }
             if (rolls) s.place.store(placeAt(t0 + n - 1) + 1, std::memory_order_relaxed);
         } else for (int i = 0; i < n; i++) {
             if (key) { jump[0] = last[0]; jump[1] = last[1]; fade = 1; key = 0; }
@@ -184,6 +213,8 @@ struct Detail : Processor {
 private:
     static constexpr int SEG = 32;
     int64_t t = 0, segT[SEG] = {}, segAt[SEG] = {}; int segN = 0;   // the frames that passed, and where in the song they were: a new line at every jump
+    float rep[2 + 2 * Bands::B] = {}; uint32_t seq_ = 0;
+    static_assert(2 + 2 * Bands::B <= DR_MAX, "the display report is too long");
     int64_t lastAt = -2; uint64_t key = 0;   // which render was heard last, 0: none
      float last[2] = {}, jump[2] = {}, fade = 0, amt = 1, amtTo = 1;
     int top() const { return (segN - 1) % SEG; }

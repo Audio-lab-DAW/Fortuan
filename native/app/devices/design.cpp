@@ -20,6 +20,8 @@ struct Line {
 const Line kLines[] = {
     {"wear", false,
      "Tape & Vinyl: c:medium / wobble! + wear* | Noise and lows: hiss= bump= | ~Output: mix* + out | $Listen: c:@compare c:@diff"},
+    {"detail", false,
+     "Main > Detail: amt! + cla* sha* air* | $Listen: c:@compare c:@diff || Tone > Body: tex* war* | $Listen: c:@compare c:@diff"},
     // ---- dynamics
     {"comp", false,
      "1 Catch: c:style / threshold! + ratio* + knee | 2 Shape: attack* ^ release* | 3 Level: makeup* + mix | Side chain: hpf= rms= look= | $Listen: c:@compare c:@diff"},

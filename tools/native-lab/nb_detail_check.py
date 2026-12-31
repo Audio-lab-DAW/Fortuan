@@ -24,7 +24,7 @@ results.clear()
 song = copy.deepcopy(scene); song["nodes"] = [n for n in song["nodes"] if n["id"] in ("kick", "acid", "loop")]
 song["inputs"] = {"@master": [{"from": n["id"]} for n in song["nodes"]]}; song["masterFx"] = []; song["master"] = 1
 node(song, "loop")["vol"] = 1
-D = lambda i="dt", **p: {"type": "detail", "id": i, "p": dict({"_nbid": i}, **p)}
+D = lambda i="dt", **p: {"type": "detail", "id": i, "p": dict({"_nbid": i, "cla": 0, "sha": 0, "air": 0, "tex": 0, "war": 0}, **p)}   # a dial left out would stand at its default
 FULL = dict(cla=100, sha=150, air=100, tex=80, war=60)
 LIN = {"type": "eq", "id": "lq", "p": {"lin": True, "b": []}}
 LIM = {"type": "limit", "id": "lm", "p": {"look": 5, "ceil": -1, "gain": 3}}
