@@ -38,11 +38,16 @@ class SoundPage {
   std::vector<RankRow> ranks(bool out) const;
   void rankMove(bool out, const std::string& uid, int by);
   void rankOn(bool out, const std::string& uid, bool on);
+  // a new app: ranks what is here by how likely it is meant (deviceScore), switches ranking on and takes number 1. Once,
+  // and only while nothing was chosen; again: also over what there is (the setup's "Default")
+  void autoPick(bool again = false);
+  struct Heard { std::string name, why; bool fine = true; };
+  Heard heard(bool out) const;       // what plays or records now, and in a few words why it is fine or not
   // ASIO (Windows): what its box in Settings > Audio says and does
   struct Asio { bool any = false; std::string text, button; };
   Asio asio() const;
   void asioGo();                     // the driver's own window, or change to the ASIO driver of the card in use
-  std::function<void()> onRanks;     // the lists or what is connected changed
+  void watchRanks(std::function<bool()> f) { fRankWatch.push_back(std::move(f)); }  // the lists or what is connected changed; false = stop asking
   std::function<bool()> taking;      // while it says true, a device that is still there is not swapped
   std::function<bool()> inputInUse;  // a track plays or records the input: the test leaves it open
   // the volume a player's own knob would have: the device's, or Fortuan's own level before it for a device with a fixed level
@@ -104,6 +109,10 @@ class SoundPage {
   void checkDirect();
   std::vector<PresentDevice> present(bool out) const;
   void mergeLists();                                // what is connected goes into the two ranked lists
+  void learnPick(bool out);                         // picked by hand twice over a higher one: it moves up
+  void ranksChanged();
+  std::vector<std::function<bool()>> fRankWatch;
+  bool fPicking = false;                            // autoPick: the card says what is used, no note for it
   void applyRanks(bool forceOut, bool forceIn);     // to the best of each list, when the best one changed
   std::string fBestOut, fBestIn;
   const Device* asioFor() const;                    // the ASIO driver of the card that plays through Windows now

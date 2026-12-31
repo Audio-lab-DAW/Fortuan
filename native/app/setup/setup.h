@@ -1,4 +1,4 @@
-// Fortuan Native: the setup of a new app (Ilja's picks FM1 PR4 CC2 WL2 LS2 AG2 LA2, 28 Dec 2026; docs/native-ui/setup.md): six
+// Fortuan Native: the setup of a new app (Ilja's picks FM1 PR4 CC2 WL2 LS2 AG2 LA2, 28 Dec 2026; docs/native-ui/setup.md): four
 // short questions on a card beside the part of the app each one is about. On the first start the app is nearly empty and every
 // question adds its part, over a small example song. "More" in a question opens the rest of its settings. The same card comes
 // back with "Set up again", where each group is kept or goes back to its default first.
@@ -26,8 +26,8 @@ class Setup : public ui::View {
   Setup(AppCore& app, bool first);
   ~Setup() override;
 
-  static constexpr int kAgain = -1, kLast = 6;
-  int step() const { return fStep; }                 // kAgain, 0..5 the questions, kLast the last page
+  static constexpr int kAgain = -1, kLast = 4;
+  int step() const { return fStep; }                 // kAgain, 0..3 the questions, kLast the last page
   bool first() const { return fFirst; }
   bool moreOpen() const { return fMore; }
   const Step& now() const { return steps()[(size_t)fStep]; }
@@ -40,6 +40,8 @@ class Setup : public ui::View {
   bool lookToo() const;
   void chosen(const std::string& item, const std::string& value);  // an option was picked on the card
   void point(const std::string& item);                              // the question whose later place is shown
+  void drop(const ui::View* in);                                    // rows of choices under it are about to go
+  void grown();                                                     // the card's content changed its height
   const std::string& pointed() const { return fPointed; }
   void keep(const std::string& group, bool on) { fBackTo[group] = !on; }
   bool keeps(const std::string& group) const { auto it = fBackTo.find(group); return it == fBackTo.end() || !it->second; }
@@ -73,6 +75,7 @@ class Setup : public ui::View {
   void buildStep();
   void buildLast();
   void addItem(ui::View* to, const std::string& id);
+  void addTest(ui::View* to);
   void stand();
   void uncover(bool atOnce);
   void showNotes(bool on);
@@ -80,6 +83,9 @@ class Setup : public ui::View {
   void toneOff();
   AppCore& fApp;
   bool fFirst, fMore = false;
+  bool shareTicked() const;
+  void shareChosen();
+  int fShare = -1;  // the share tick: -1 = not switched yet, else 0 / 1
   int fLookAsked = -1;  // "Its look and mixer too": -1 = not switched yet, else 0 / 1
   int fStep = 0, fTo = -2, fObs = 0;
   Do fDo = None;

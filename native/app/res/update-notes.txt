@@ -8,6 +8,9 @@ v1.872 [new Look] Labs in Settings. Settings > Developer: Sound Lab and design p
 v1.872 [better Effects] Catch plays your instruments. Pick a track or a MIDI output, and drag a line against false notes.
 v1.872 [new Effects] Sound picture on every effect. Press the wave button beside Presets: grey stays, blue is added, amber is taken away.
 v1.872 [new! Effects] Detail. New highs, crunch and sharper attacks, rendered while you listen, on a track or the Master.
+v1.872 [new Sound] Speakers and microphone picked. The first start chooses them, shows why, and switches by rank.
+v1.872 [better Sound] Sound devices learn. Pick one twice over a higher one and it moves up.
+v1.872 [better Help] Setup in four steps. Program and look, tracks, tools and notes, sound.
 v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.
 v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.
 v1.872 [new Look] New About page. Eight moving wire pictures, an axolotl lit from one side, and 21 features by what they do.
@@ -66,6 +69,7 @@ v1.872 [better Tracks] Armed track shows red lane. Red frame on name and Ready t
 v1.872 [new Files] Tracks come in one by one. When a song opens.
 v1.872 [better Tracks] Song parts shade tracks. Every other part is a shade lighter. Flags: a choice in Settings.
 v1.872 [better Notes] A colour for each chord. Same chord, same colour, in chord lane and piano roll.
+v1.872 [new Help] Share what Fortuan learns. Only counts of your timing and touch. Untick in setup.
 v1.872 [better Effects] Saturate has four orders. And a feedback that rings on a note you choose.
 v1.872 [new Effects] Pro EQ matches a song's tone. Pick a finished song, the bands are set for you.
 v1.872 [new Effects] Looper. Record what you play and build on top of it, in time.

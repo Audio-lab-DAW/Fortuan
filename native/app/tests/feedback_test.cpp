@@ -25,6 +25,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "share/learned.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -556,6 +557,54 @@ int main(int argc, char** argv) {
       check(b.get("text") == "Nothing found for: granular freeze" && b.get("src") == "search" && b.get("area") == "own:Search" && !b.get("ver").empty() && b.get("os").empty() && b.get("contact").empty(),
             "with the words and the version only");
     }
+  }
+  {  // ---- what Fortuan learned from playing: counts only, shared when the person says so
+    share::Listener in;
+    // 120 bpm: a sixteenth is 125 ms; every note 10 ms behind the beat
+    for (int i = 0; i < 40; ++i) {
+      const double beat = i * 0.5 + 0.02, t = i * 0.25;
+      in.note("Secret Track", 60 + (i % 2) * 2, 100 / 127.0f, true, beat, 120, t);
+      in.note("Secret Track", 60 + (i % 2) * 2, 0, false, beat, 120, t + 0.1);
+    }
+    const share::Learned& l = in.learned;
+    check(l.notes == 40 && l.step[0] == 5 && l.late[0] == 50 && l.loud[0] == 500 && l.len[1] == 40 && l.move[14] == 20 && l.move[10] == 19,
+          "played notes are added up: beat, loudness, length, step to the next");
+    check(share::inWords(l).find("about 10 ms behind the beat") != std::string::npos, "said in words");
+    const std::string sent = share::bodyOf(l);
+    check(sent.find("Secret") == std::string::npos && sent.find("\"notes\":40") != std::string::npos && share::Learned::read(frame::Json::parse(sent)).json().dump() == l.json().dump(),
+          "what is sent has the counts and no names");
+
+    answers(200);
+    share::Listener& mine = share::listener(*app);
+    mine.forget();
+    mine.learned = l;
+    size_t at = asked().size();
+    check(!share::send(*app) && asked().size() == at, "too little is never sent");
+    mine.learned.notes = 60;
+    check(share::send(*app) && until([&] { return asked().size() == at + 1; }), "Share sends it");
+    check(asked().back().url == feedback::server + "/api/lessons" && until([&] { settle(0.1); return mine.learned.notes == 0; }), "to the server, and it starts again");
+    settle(0.5);
+    answers(0);
+    mine.learned = l;
+    mine.learned.notes = 60;
+    at = asked().size();
+    check(share::send(*app) && until([&] { return asked().size() == at + 1; }), "with no connection it is tried");
+    mine.learned.notes += 5;
+    check(until([&] { settle(0.1); return mine.learned.notes == 65; }) && mine.learned.step[0] == 5, "and kept, with what was played meanwhile");
+    answers(200);
+
+    // nothing by itself: asked quietly, under the bell
+    mine.forget();
+    mine.learned = l;
+    mine.learned.notes = share::kAsk;
+    app->frame().prefs.set("share.asked", frame::Json(0.0));
+    at = asked().size();
+    settle(2.5);
+    const auto& h = app->frame().notices.history();
+    check(asked().size() == at && !h.empty() && h.front().go && !h.front().shown, "enough for a question: a line under the bell, no card, nothing sent");
+    share::open(*app);
+    settle(0.5);
+    shot("learned");
   }
   app->frame().shutdown();
   app.reset();

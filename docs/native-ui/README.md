@@ -69,6 +69,7 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 - [feedback.md](feedback.md): the Feedback window beside ?, what it sends and when.
 - [use-log.md](use-log.md): the use log: everything done in the app, kept small on this computer, and the script that looks for trouble in it.
 - [crash-reports.md](crash-reports.md): what is kept while the app runs, what a crash report holds and who reads it.
+- [sharing.md](sharing.md): what Fortuan learns from playing and how a person shares it.
 - [tips.md](tips.md): the Tips window, which plays every shortcut on a small real Fortuan. A new gesture or shortcut gets a tip there.
 - [stage-safety.md](stage-safety.md): the sound thread never waits, damaged files, the card pulled out, recordings after a power cut.
 - [energy-saver.md](energy-saver.md): Energy saver: what it switches, and the class every feature that costs energy asks.

@@ -84,6 +84,8 @@ std::vector<SettingTab> build() {
     T("general.sendSearches", "Send searches without tutorial", false, "Words typed in search of the ? menu, when no tutorial fits. No name, no songs", "privacy help search wish tutorial"),
     T("crash.send", "Send crash reports", false, "Where in the program and your last steps. Never your songs or their names", "privacy report bug fault problem crashed"),
     C("trouble.reports", "Performance reports", "ask", {"ask|Ask each time", "always|Always", "never|Never"}, "When the sound had gaps or pictures came late. Fortuan says when it sends one", "privacy report performance dropout stutter lag"),
+    C("share.how", "Share what Fortuan learns", "ask", {"ask|Ask now and then", "always|Automatically", "never|Never"}, "How you play: timing and touch. Never your music or name", "privacy learning neural lessons send"),
+    A("help.learned", "What Fortuan learned", "See it, and exactly what is shared", "", "privacy learning share"),
     H("Updates"),
     T("general.checkUpdates", "Look for new versions by itself", true, "Tells you when a new version is out", "update upgrade version"),
     T("general.autoUpdate", "Automatic updates", false, "Installs new versions when you close Fortuan", "auto update upgrade install background"),

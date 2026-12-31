@@ -179,9 +179,11 @@ void testFirst(int w, int h, const std::string& tag) {
     r.settle(1);
     r.app->ui().onInvalid = nullptr;
     check(asked == 0, tag + "it stands still and paints nothing (" + std::to_string(asked) + ")");
+    check(r.P().text("share.how") == "ask", tag + "nothing is shared before Done");
     r.S()->act(Setup::Finish);
     r.settle(1);
     check(!r.S() && r.P().text("setup.done") == "done" && r.tracks() == own, tag + "Done leaves an empty song");
+    check(r.P().text("share.how") == "always" && r.P().flag("share.chosen"), tag + "the share tick starts ticked and Done says yes");
     check(r.app->tabCount() == 1, tag + "in one tab");
     r.P().save();
   }
@@ -214,10 +216,9 @@ void testNotes() {
   Rig r(fresh("notes"), true);
   r.settle(1);
   if (!r.S()) { check(false, "notes: the setup is open"); return; }
-  r.S()->go(4);
+  r.S()->go(2);
   r.settle(.8);
   ui::PianoRoll* R = r.app->arrangement()->pianoRoll();
-  check(R->isOpen(), "notes: the example's notes are open");
   r.S()->chosen("noteplace", "clip");
   r.settle(.8);
   check(R->isOpen() && R->inClip, "notes: in the clip, seen at once");
@@ -229,6 +230,20 @@ void testNotes() {
   r.S()->act(Setup::Close);
   r.settle(1);
   check(!r.S() && !R->isOpen() && r.P().text("notes.place") == "window", "notes: Skip keeps what was picked");
+}
+
+// the sound card stands where no device is (the picking itself: sound_test, which has devices)
+void testSound() {
+  Rig r(fresh("soundstep"), true);
+  r.settle(1);
+  if (!r.S()) { check(false, "sound: the setup is open"); return; }
+  r.S()->go(3);
+  r.settle(1);
+  check(SkRect::MakeWH((float)r.W, (float)r.H).contains(r.S()->cardRect()), "sound: the card is inside the window");
+  check(r.rests(), "sound: it comes to rest");
+  r.shot("sound-none");
+  r.S()->act(Setup::Close);
+  r.settle(1);
 }
 
 void testAgain() {
@@ -259,7 +274,7 @@ void testAgain() {
   check(setup::valueOf(*r.app, setup::item("hdr")) == "std" && r.P().text("arrange.snap") == "auto", "again: Song is as it came");
   check(fs::exists(r.host.dir + "/settings-backups.json"), "again: a backup was made first");
   check(r.S() && r.S()->step() == 0, "again: then the questions");
-  for (int i = 0; i < 6; ++i) { r.shot("again-" + setup::steps()[(size_t)i].id); r.next(); }
+  for (int i = 0; i < Setup::kLast; ++i) { r.shot("again-" + setup::steps()[(size_t)i].id); r.next(); }
   r.S()->act(Setup::Finish);
   r.settle(1);
   check(!r.S() && r.app->tabCount() == 1, "again: Done, the same song");
@@ -274,6 +289,7 @@ int main(int argc, char** argv) {
   testFirst(1440, 900, "");
   testFirst(1000, 640, "low-");
   testNotes();
+  testSound();
   testOld();
   testAgain();
   std::printf("%d failed\n", gFails);
