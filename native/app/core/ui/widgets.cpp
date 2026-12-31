@@ -1775,7 +1775,7 @@ class MenuRow : public View {
   const MenuItem& item() const { return fIt; }
   std::string describe() const override { return fIt.label; }
   void speak(Spoken& s) const override {
-    s.role = fIt.head ? Role::Text : sep() || fIt.icons || cells() ? Role::None : Role::MenuItem;
+    s.role = fIt.head || cells() ? Role::Text : sep() || fIt.icons ? Role::None : Role::MenuItem;
     s.name = sep() || fIt.icons ? std::string() : fIt.label;
     s.value = fIt.soon ? "Soon" : list() ? "submenu" : fIt.value;
     if (fIt.check || fIt.onOff) s.on = fIt.checked;

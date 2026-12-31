@@ -123,6 +123,7 @@ void Reader::walk(View* v, int parent, bool inControl, SkRect clip) {
   v->speak(s);
   const std::string group = groupOf ? groupOf(v) : std::string();
   if (!group.empty()) { s = Spoken(); s.role = Role::Group; s.name = group; }
+  const bool layer = fW.hasLayer(v);  // build() has said it already
   const bool big = r.width() > 420 || r.height() > 160;
   const bool presses = v->enterPresses() || v->cursor == Cursor::Point || !v->cmd.empty();
   const Label* label = v->asLabel();
@@ -144,7 +145,7 @@ void Reader::walk(View* v, int parent, bool inControl, SkRect clip) {
   }
   int me = parent;
   bool in = inControl;
-  if (s.role != Role::None && (!name.empty() || control(s.role)) && !r.isEmpty()) {
+  if (!layer && s.role != Role::None && (!name.empty() || control(s.role)) && !r.isEmpty()) {
     ReaderNode n;
     n.role = s.role;
     n.name = name;
@@ -161,7 +162,7 @@ void Reader::walk(View* v, int parent, bool inControl, SkRect clip) {
     n.view = v;
     const int id = add(std::move(n), parent);
     if (holds(s.role)) me = id;
-    else in |= control(s.role);  // what stands in it goes beside it: a control holds nothing
+    else in |= control(s.role) || s.role == Role::Text;  // what stands in it goes beside it: a control holds nothing
   }
   // what is scrolled out of sight is still there for a reader; what a closed fold hides is not
   if (v->clips) {

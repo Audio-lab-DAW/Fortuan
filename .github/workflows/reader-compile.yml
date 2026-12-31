@@ -15,9 +15,10 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - run: |
           SK=$(tools/native-app/fetch_skia.sh macos-Release-arm64 ~/skia)
-          cd native/app; mkdir -p ~/gen; R=0
+          cd native/app; R=0
+          mkdir -p ../../gen; printf '#pragma once\n#define FN_APP_VERSION "0"\n#define FN_DAW_VERSION "0"\n#define FN_BUILD_NUMBER ""\n#define FN_ICON_ID "0"\n#define FN_APP_PLATFORM "x"\n' > ../../gen/fn_version.h; : > ../../gen/fn_preview.h
           for f in reader_mac.mm main_mac.mm; do
-            clang++ -std=gnu++20 -fobjc-arc -fsyntax-only -mmacosx-version-min=11.0 -DSK_GANESH -DSK_METAL -DNDEBUG -DFN_SOURCE_DIR='"."' -I. -I../third_party -I../model -I../third_party/signalsmith -I$HOME/gen -isystem "$SK" platform/mac/$f || R=1
+            clang++ -std=gnu++20 -fobjc-arc -fsyntax-only -mmacosx-version-min=11.0 -DSK_GANESH -DSK_METAL -DNDEBUG -DFN_SOURCE_DIR='"."' -I. -I../third_party -I../model -I../third_party/signalsmith -I../../gen -isystem "$SK" platform/mac/$f || R=1
           done; exit $R
   windows:
     runs-on: windows-2022
@@ -28,7 +29,8 @@ jobs:
       - run: |
           SK=$(tools/native-app/fetch_skia.sh windows-Release-x64 ~/skia)
           cd native/app; R=0
+          mkdir -p ../../gen; printf '#pragma once\n#define FN_APP_VERSION "0"\n#define FN_DAW_VERSION "0"\n#define FN_BUILD_NUMBER ""\n#define FN_ICON_ID "0"\n#define FN_APP_PLATFORM "x"\n' > ../../gen/fn_version.h; : > ../../gen/fn_preview.h
           CL="/c/Program Files/LLVM/bin/clang-cl.exe"
           for f in reader_win.cpp main_win.cpp; do
-            MSYS_NO_PATHCONV=1 "$CL" /std:c++20 /EHsc /Zs /DUNICODE /D_UNICODE /DNOMINMAX /DSK_GANESH /DSK_DIRECT3D /DNDEBUG -DFN_SOURCE_DIR='"."' -I. -I../third_party -I../model -I../third_party/signalsmith -imsvc "$(cygpath -m "$SK")" platform/win/$f || R=1
+            MSYS_NO_PATHCONV=1 "$CL" /std:c++20 /EHsc /Zs /DUNICODE /D_UNICODE /DNOMINMAX /DSK_GANESH /DSK_DIRECT3D /DNDEBUG -DFN_SOURCE_DIR='"."' -I. -I../third_party -I../model -I../third_party/signalsmith -I../../gen -imsvc "$(cygpath -m "$SK")" platform/win/$f || R=1
           done; exit $R

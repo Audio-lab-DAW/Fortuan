@@ -2058,7 +2058,6 @@ class ArrTimeline : public View {
   LaneHand& hand() const { return *fHand; }  // the automation lanes: drawing, gestures, their selection
   std::string helpAt(SkPoint p, SkRect* area) const override;  // tutorial.cpp
   void spokenParts(std::vector<SpokenPart>& out) const override;  // spoken_song.cpp
-  bool spokenLast() const override { return true; }
   void paint(SkCanvas* c, const Ctx& x) override;
   void paintOver(SkCanvas* c, const Ctx& x) override;
   void rowGround(SkCanvas* c, const Theme& th, int track, float y, float h, const SkRect& clip);         // a row under its clips
