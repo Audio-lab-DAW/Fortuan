@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // ---- task SM (the user, 8 Dec 2026: "the audio skips when you add a return track or an instrument track or an audio track ...
 // all of this needs to be seamless"). A changed structure (a track added or removed, a device added, a clip edited) loads the

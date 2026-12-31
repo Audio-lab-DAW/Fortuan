@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: recordings start before you pressed Record (Ilja, 24 Dec 2026). While audio tracks are armed 421Thalamus keeps the
 // last seconds of their inputs (parts/early.inc). A take then begins with them, hidden left of the clip's start (hideEarly);
 // "Keep what was just played or sung" makes a clip of them when nothing was recorded. The app only says which tracks and how long.

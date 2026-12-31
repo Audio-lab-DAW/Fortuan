@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the clip's right-click menu, headless: every entry of the old web app is there in the old order, and
 // every one does its work, by real pointer events on the open menu.
 //   fortuan_native_clip_menu_test --out DIR [--engine]   (exit 0 = every check passed; PNGs of the menus and windows go to

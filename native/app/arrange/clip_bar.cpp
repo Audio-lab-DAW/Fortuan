@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (stage 7b): the audio clip edit bar. One audio clip selected = a strip under the top bar with its
 // gain, fades, warp (on, mode), mute and Split at hits; the same edits as the clip menu, as one undo step each.
 #include "arrange/arrange.h"

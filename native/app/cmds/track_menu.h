@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A): the track menus of the web app (right-click a track header, an empty part of its row, or the
 // space under the tracks), entry by entry as in /mnt/project-files/restore/old-right-click-menus.md, and what they do.
 #pragma once

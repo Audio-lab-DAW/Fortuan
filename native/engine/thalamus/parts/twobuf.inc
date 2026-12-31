@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // task NB H26: the playback path's thread. Renders the playback nodes quantum by quantum ahead of the device, keeps the
 // loop's wrap itself, applies its own nodes' knobs and automation, and copies each playback node's output into the slot.

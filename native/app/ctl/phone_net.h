@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the phone's way in (ctl/phone.h): a very small web server that gives one page and then talks to it over a
 // WebSocket. A thread waits for the network; what came in is taken on the UI thread. It is heard only from this computer (a phone on
 // the cable comes in that way) and from addresses of a home or studio network, and only by the page it gave itself: a web site that

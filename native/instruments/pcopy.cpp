@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A changeable copy of an instrument (preset "pcopy", in a song "pcopy~<its dials>"): it plays recordings of a plug-in or of a
 // heavy instrument, and up to eight of its dials still turn (docs/native-ui/changeable-copies.md; the app records it in
 // native/app/copies/). Settings, "cp":

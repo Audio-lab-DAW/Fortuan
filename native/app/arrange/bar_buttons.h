@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (Ilja, 22 Dec 2026): the transport bar's own buttons: the Mixer button in six looks, and Capture, whose
 // face is the notes it holds. Flat, no light: they repaint only when a level moves by a point or a note comes in.
 #pragma once

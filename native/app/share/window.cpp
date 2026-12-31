@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: sharing what was learned (see learned.h): the window that shows it, the quiet question and the sending.
 // No card in the corner and no timer: once there is something worth it, one line waits under the bell.
 #include <cmath>

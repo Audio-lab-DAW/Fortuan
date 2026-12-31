@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3): what the platform layer gives the app core, and what it calls on it.
 // One thin layer per platform (mac/ Cocoa + CAMetalLayer + display link, win/ Win32 + DXGI + Direct3D 12, headless/ CPU
 // raster for tests). The core never sees a platform type; the platform never draws. Each window owns ONE GPU surface and

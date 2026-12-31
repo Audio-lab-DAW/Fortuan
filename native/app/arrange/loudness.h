@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the master's loudness (the web app's #lufsB button and #lufsPop window).
 //   - LoudModel: what 421Thalamus measured (short-term, momentary, gated integrated loudness, range, true peak maximum),
 //     60 s of history at ten points a second, and the chosen target. One per arrangement screen, fed by its meter step.

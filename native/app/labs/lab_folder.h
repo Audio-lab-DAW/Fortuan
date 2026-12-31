@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the folder through which a Lab (Settings > Developer) stays in step with the same Lab on the web.
 // <settings>/labs/<id>/ : site/ the page as it is on the web, in.json everything saved there, out/ what was picked here and
 // is not there yet, one file each. Fortuan only adds files to out/; the helper page Fortuan Link takes them to the web,

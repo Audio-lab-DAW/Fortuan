@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker midiwin): the hub, settings and commands of Capture and Chord Match (see midiwin.h).
 #include "midiwin/midiwin.h"
 #include "arrange/bar_buttons.h"

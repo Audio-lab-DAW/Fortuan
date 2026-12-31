@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The open video for the app's views: the frame to show now, the small pictures of the film strip, and where the picture cuts.
 // Everything is asked for and read on the UI thread; two threads decode. `wake` is called from them when something came: the
 // app then calls pump(), which calls onFrame / onStrip / onCuts, so nothing polls and a standing picture costs nothing.

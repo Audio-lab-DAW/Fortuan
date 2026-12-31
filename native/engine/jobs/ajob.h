@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task CPP (Ilja, 20 Dec 2026): analysis and render jobs that the page used to compute itself, run by 421Thalamus.
 //   {"cmd":"ajob","kind":"wave","in":"/.../<key>.wav","out":"/.../job-<n>.f32","n":<bins>,"peaks":true,"bands":true,"fc0":200,"fc1":2500}
 // The command answers at once that the job is queued ("queued":true) only when it carries no "req"; with "req" the answer comes

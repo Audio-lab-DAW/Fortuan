@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The other way round of Keystone's mask (25 Dec 2026): takes notes OUT of a sound, narrow, deep and with soft edges, where the
 // mask over a spectrum cannot tell neighbours apart: from E1 to G4. Two notches a little apart for each note, so the floor is wide
 // enough for a voice. Above them Keystone's own mask, turned round, is the better of the two (pull request of 25 Dec 2026:

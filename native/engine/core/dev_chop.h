@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Chop ('chop', 28 Dec 2026): cuts what was just played into pieces of a note value, moves their pitch and lays them after it. What
 // comes out goes back in, so every repeat is cut and moved again: the row climbs or sinks.
 //

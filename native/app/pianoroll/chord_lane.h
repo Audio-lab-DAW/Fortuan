@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): editing the song's chord lane, as in the old app (its CLN and FTC blocks). Pure: no window, no song.
 // A chord is a LaneChord {b start beat, l beats, r root 0..11, q quality}; bars are 4 beats, as everywhere in the native app.
 #pragma once

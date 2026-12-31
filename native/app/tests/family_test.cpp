@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W2-A): merged devices in the whole app: the mode switch, what goes along with it, old songs.
 //   fortuan_native_family_test --out DIR      (exit 0 = every check passed)
 #include <cmath>

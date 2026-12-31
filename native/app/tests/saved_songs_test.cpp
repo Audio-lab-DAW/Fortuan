@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: songs that must not get lost (the bug hunt of 31 Dec 2026), in the whole app: a song with very many tracks opens
 // again, a closed song whose tracks are all in the archive is kept, the autosave comes though nothing is touched any more, and unsaved
 // work that comes back never goes over a file that was saved elsewhere since.

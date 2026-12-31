@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: MIDI 2.0, Universal MIDI Packets (see ump.h). Numbers from the MIDI Association's M2-104-UM.
 #include "ctl/ump.h"
 

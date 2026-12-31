@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the pages of the touch strip by name, and what several of them share: may a finger move the song now, and the
 // jump that waits for the next bar (Ilja's pick DG2, 26 Dec 2026: the music never stumbles).
 #include <algorithm>

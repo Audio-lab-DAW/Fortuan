@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: recording while Live plays (Ilja, 25 Dec 2026, extras LX2 and LX3; docs/native-ui/live-engine.md, "Recording").
 // Two things, which can run at the same time:
 //  - a take: what you hear, the parts as you play them, becomes a new song (song/live_log.h, song/live_take.h);

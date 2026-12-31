@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Colibri's picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics9.cpp).
 // A garden of 32 flowers, one for each sixteenth of the last two bars, as tall as it was loud, and up to four hummingbirds
 // that drink from them (engine/core/dev_colib.h). A click on a flower calls the closest free bird and keeps it there, another

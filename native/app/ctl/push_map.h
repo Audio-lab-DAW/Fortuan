@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what each Push 1 button does and how it lights (the old app's Push 1 editor, tasks P1E / P1M). One list of
 // the Push's controls (place on the real thing in mm, message, kind of light) drives the editor's picture and the lights.
 // A button's setting sits in a layer: "all|" always, "all|shift" with Shift held (also select, delete), "p:session|" while the

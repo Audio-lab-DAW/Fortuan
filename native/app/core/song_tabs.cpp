@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: several songs open at once, one tab each, as in the web app (its #ptl, tabMenu, switchProject). The song
 // on screen belongs to the arrangement; the others wait here as they are, with their undo steps, place and zoom, and use no
 // CPU. After a start the waiting tabs are only names: each one is read from its file when you click it.

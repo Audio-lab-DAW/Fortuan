@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a changeable copy of an instrument (docs/native-ui/changeable-copies.md) as a device. In a song it is an instrument
 // "pcopy~<...>": behind the sign stand its name, its colour, the dials it keeps and the names of its versions, so the description
 // is there wherever the track goes, also on a computer without the instrument it was made of.

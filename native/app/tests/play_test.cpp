@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): a song through the linked 421Thalamus (the window app's engine link), headless.
 //   fortuan_native_play_test <song.421|.audiolab> [seconds=2]
 //   fortuan_native_play_test --dials <song>   (a dial while the song is made anew)

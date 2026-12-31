@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the picture of a song, the one Ilja picked on 24 Dec 2026 (docs/native-ui/files-export.md). Every .421
 // carries it twice at its front: preview/icon.png 512x512 for Finder and Explorer, preview/wide.png 1280x720 for the
 // space-bar preview and the start screen. Top: the song's name and the logo. Under it the tempo as one giant number and the

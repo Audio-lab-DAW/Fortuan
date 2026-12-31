@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): headless checks of the device panels, pictures and the browser drawer.
 //   fortuan_native_devices_test --out DIR [--ids docs/ids-devices.txt]
 // Exit code 0 = every check passed. DIR gets one PNG per device panel (devices/fx-<type>.png, inst-<type>.png), two

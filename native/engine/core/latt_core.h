@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Lattice ('latt'), task LTC (19 Dec 2026, Ilja: "start all 3 of them"; contract docs/physical-devices.md section 4): a
 // mass-spring grid, the shared sound core of the instrument (native/instruments/latt.cpp) and the effect (dev_latt.h).
 // Checks: phy_check (high notes in tune), tools/native-lab/body_fx_check.py.

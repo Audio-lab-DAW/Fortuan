@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A): what the web app's track menu does to whole tracks: duplicate, group, returns, freeze and
 // bounce (see song.h). The data are the page's: a frozen track keeps its clips and effects in t.frz = {clips, fx, mode, at}
 // and holds one audio clip, its recording; t.fx then has only the effects that stay live.

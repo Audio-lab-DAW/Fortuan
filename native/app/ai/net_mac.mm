@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): HTTP through NSURLSession and API keys in the macOS Keychain (service
 // "Fortuan Native Assistant"; the Electron app keeps its own "Fortuan 4:2:1 Assistant" entries). Called from worker threads.
 #import <Foundation/Foundation.h>

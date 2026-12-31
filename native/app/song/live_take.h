@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a song made of what was played in Live (Ilja, 25 Dec 2026, extra LX3): the parts one after the other as they were
 // heard, held tracks round their own part, rules, mutes, turned knobs and what each part brings along written out as clips and
 // automation. It is a plain song: no part beside it, nothing of Live. The song played from is only read.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 5): the shared materials every screen is dressed with. One owner per kind of look:
 // - Light engine: lamps are numbers (position, colour, power, reach). Raised controls get a bevel band facing the lamp,
 //   sunk-in screens a lit far wall, panels a soft pool; all of it is ONE runtime shader (SkSL, runs on the GPU; the CPU

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // task NB FX run 47: the analysis devices' part of a meter line. Per device of the playing project (by the page's id): the
 // Loudness and Meter readings of every 100 ms hop that ended since the last line ("m", the page's al-meter messages), and

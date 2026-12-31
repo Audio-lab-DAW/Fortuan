@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Take to Fortuan OS (Ilja's pick TL3 TF2 TW2 TG2, 27 Dec 2026). Every plug-in of this computer, or only the open
 // song's, and how it comes along; what was got for it and the song go into a folder both systems open (plugins/os_bag.h). Fortuan OS
 // finds that folder and asks. Nothing is fetched here: "Get" opens the maker's page.

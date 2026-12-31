@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Gain and the Mix in the corner of every device (Ilja, 25 Dec 2026; docs/native-ui/devices.md, "Gain, Mix and
 // the level of every device"). Two numbers in a dark box that follows the bent line round the controls, the device's level as a line
 // under the Gain. Drag up or down, double-click = as it was, right click = the card with the rest: Match level, what part of the sound

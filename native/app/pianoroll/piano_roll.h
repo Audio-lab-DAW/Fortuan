@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 10): the piano roll. Inside the clip, or in a floating window over the arrangement
 // (window_host.cpp): double-click a MIDI clip, its menu's "Open in piano roll", or P with a MIDI clip selected. One owner
 // for MIDI editing:

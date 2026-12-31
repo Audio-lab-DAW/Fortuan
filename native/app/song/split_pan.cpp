@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Split stereo pan (24 Dec 2026): a track's left and right channel have a place each between the speakers, as in Live and
 // Logic. In the song: "split": {"on", "l", "r"} beside the track's "pan", which then moves both. In the engine: panl, panr.
 #include <cmath>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: sound files that say more than their sound, headless (loops/, files/alac.h, files/m4a.h): Acid WAV, Apple Loops,
 // markers, SoundFont and SFZ; read, put into a song, sliced, saved, opened again and heard.
 //   fortuan_native_loops_test --out DIR [--engine]   (exit 0 = every check passed; PNGs go to DIR)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Drive as a guitar or bass amplifier (30 Dec 2026; amp_voices.h has the five amps and four cabinets as numbers).
 //   lows held back > one to three valves > Low, Middle, High > the last valve, which gives way under a loud note > cabinet and microphone
 // The valves are the Drive's Tube curve (sat_curves.h) with its antiderivative, at twice the sample rate, each a little off centre; the

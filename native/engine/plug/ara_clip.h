@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task ARA: one audio clip as the ARA host takes it (plain data, no SDK); see ara_link.h.
 #pragma once
 #include <algorithm>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: headless checks of the plug-ins' presets (devices/plug_presets.h, plugins/preset_files.h): how names are tidied and
 // sorted, which preset files belong to which plug-in, what is kept for the next start.
 //   fortuan_native_plug_presets_test --out DIR        Exit code 0 = every check passed.

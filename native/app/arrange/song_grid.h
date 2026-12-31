@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-B): the arrangement's grid as the old app drew it (dsA1Bands / dsA1Lines): soft bands over groups
 // of bars, one-pixel lines for bars, beats, eighths and sixteenths that fade in with the zoom, a stronger line every 4 bars.
 // Settings > Look > Arrangement grid sets it. One drawing for every place that shows the song's grid.

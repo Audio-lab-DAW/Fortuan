@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The sound thread never waits: a check, not a rule on paper. Built with clang's RealtimeSanitizer (-DAL_RTSAN=ON,
 // tools/native-lab/rt_check.py, native-ci.yml), AL_RT_SCOPE marks a stretch of code that has to be ready in time. Anything in
 // it that can wait (memory taken or given back, a lock, a file, a sleep) is then reported with the place it came from. In

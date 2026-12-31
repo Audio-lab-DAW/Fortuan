@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: MIDI on Windows (platform/win/midi_win.cpp, midi_services.h) against a pretend PC: WinMM and Windows MIDI Services are
 // played by this file, so it runs on any Windows and under Wine, with no MIDI device. What it cannot show: that Microsoft's own
 // service answers in the same way (the ids and the order of its methods come from its metadata, see midi_services.h).

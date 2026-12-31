@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan OS, Settings > System > Wireless: Wi-Fi networks and Bluetooth devices, and the locked screen. The work is done by
 // fortuan-system/radio (root) and fortuan-lock; what they answer is kept here and shown by the page.
 // Nothing here looks for anything by itself: only the open page asks, and Live switches an unused Bluetooth off.

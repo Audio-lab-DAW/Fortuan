@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Lattice ('latt'), task LTC (19 Dec 2026): the mass-spring grid instrument (snares, skins, plates, rattles). The sound is
 // native/engine/core/latt_core.h (shared with the effect, dev_latt.h); this file maps the instrument's knobs, notes and the
 // pitch wheel onto it. The web engine plays the same samples (index.html's latCore, tools/edits/lat/lat_core.js).

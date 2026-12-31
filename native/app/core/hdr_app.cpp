@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: whether the window draws HDR light (core/ui/hdr.h, docs/native-ui/hdr.md). Asked again when the screen
 // under the window, "HDR light", the Energy saver, Lightest look or the frame guard changes.
 #include "core/app_core.h"

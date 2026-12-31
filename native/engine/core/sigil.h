@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Sigil: a dot that travels along a closed shape (Fortuan Native, 25 Dec 2026). Where it stands moves knobs: left and right, up and
 // down, how far from the middle. The engine and the pictures use the same functions, so a picture shows what sounds.
 //

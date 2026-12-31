@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Stage's room in the native engine ("Space" on the Mixer's Stage, 23 Dec 2026; docs/stage-space.md).
 //
 // Two devices, both put into the scene by the song model alone (native/model/scene.h), never by hand and in no browser:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 8): headless checks of the Mixer with the test clock (made-up meters, no sound).
 //   fortuan_native_mixer_test --out DIR [--song FILE]   (exit code 0 = every check passed; PNGs + summary.json in DIR)
 // Opens Fractals, opens the Mixer, plays (meters + stereo pictures through the one meter pass), drags a fader, pan, send,

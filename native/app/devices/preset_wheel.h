@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the preset picker, opened with a click on a device's preset name: a plain list that grows out of the
 // preset's box and stands above the device ("K List", Ilja's pick of 25 Dec 2026: clean, compact, one with the box, and
 // the device stays in sight while its presets are tried).

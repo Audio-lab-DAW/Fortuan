@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): analysis and AI, tied together for the app. AppCore makes one AiServices; it owns
 // the job threads, the network and key store, the model store (stems, ONNX Runtime, Cortex), the sample library, the
 // skills registry and the assistant, registers their commands in the ONE command registry and opens their screens:

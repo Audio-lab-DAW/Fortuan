@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the instruments' own pictures and grab points (see inst_pics.h). Drawn after the web app's pictures.
 #include "devices/inst_pics.h"
 

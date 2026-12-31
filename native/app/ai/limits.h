@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how much memory this computer has and what another program of ours uses. For work that runs outside the
 // app (unmix.h): it may never take so much that the app or the whole computer goes down with it.
 #pragma once

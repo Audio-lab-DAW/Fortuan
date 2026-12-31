@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the small pictures of plug-ins (VST3, CLAP, AU), so they are easy to tell apart in the Browser.
 // In the Browser every plug-in shows a logo (Ilja, 24 Dec 2026: "an actual logo or anything that is related to what the VST
 // does", not a small picture of its window): its own logo when it has one (plugins/pics.h finds it), else a tile in its

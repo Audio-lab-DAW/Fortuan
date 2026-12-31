@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: updates inside the app (task IAU, 22 Dec 2026). Connects frame/updater.h (what the window shows and
 // checks) with the network and the worker threads (ai/net.h) and with the file work (frame/update_install.h).
 // Only the real app does this: Host::appPath() is empty in tests, self-tests and the browser.

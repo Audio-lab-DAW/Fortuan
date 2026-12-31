@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A): the Track controls window and the grid layout of the track headers, pressed like a person would:
 // drags, corners, the tray, ready-made layouts, Compact, Per track, and that all of it is kept.
 //   fortuan_native_headers_test --out DIR [--song FILE]      (exit 0 = every check passed)

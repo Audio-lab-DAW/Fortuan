@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The song over all processor cores: a small pool of threads that runs a graph of jobs (one job = one track, group or return
 // for one quantum), used by the playback path (thalamus/parts/twobuf.inc) and by exports (parts/bounce.inc).
 //

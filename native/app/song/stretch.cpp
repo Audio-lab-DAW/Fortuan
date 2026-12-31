@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: clips made longer or shorter with everything in them (Shift and drag on a clip's edge, as in Ableton Live).
 // A MIDI clip's notes, controllers and envelopes keep their places in it, so it plays slower or faster. An audio clip gets warp
 // (its markers move apart or together), so it changes its length and keeps its pitch, unless its warp mode is Re-Pitch.

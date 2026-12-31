@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Strip (30 Dec 2026): the Drum Bus grown into a whole channel, "job" says which. Drums is the Drum Bus itself, bit for bit
 // (dev_gdb.h). Vocal and Master are chains of six stages with one dial each, in the order the sound goes through them:
 //   Vocal   Clean   a low cut from 30 to 130 Hz, and up to 14 dB less between the words

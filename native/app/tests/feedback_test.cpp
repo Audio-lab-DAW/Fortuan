@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Feedback window (feedback/) on the whole app with a made-up server: one press and one can write, what is
 // sent and what is not, no connection, taking back, the statements; and the text field of several lines.
 //   fortuan_native_feedback_test --out DIR      (exit 0 = every check passed)

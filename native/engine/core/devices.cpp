@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The devices the engine core has so far (task NB-N3a). Each line: the app's device type, the ported processor.
 #include <mutex>
 #include "dev_fcopy.h"

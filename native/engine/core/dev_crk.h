@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB FX run 41 (3 Dec): Fractal ('crk', the pulse-pattern effect; index.html crkCore + CrkFx, v0.191 task P) in the
 // native engine. A repeating row of short pulses (one level per step) chops the sound: slow it is a gate, stutter or pump in
 // time with the song, fast (up to 4 kHz) the pulse row becomes a tone of its own. The chopping is free of aliasing as in

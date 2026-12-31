@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Generate window (old app: tasks GNX, GNC, GNM; its look: Ilja's picks of 26 Dec 2026, LY2 KD2 DR1 CT3
 // TK1 PC0 BT3). A wide window under the notes. At the left what to make (Drums, Bass, Melody, Chords, Follow, Edit), its style,
 // sound and key, the steps and the takes; at the right a pad for busy and loose, the settings one reaches for most, and More.

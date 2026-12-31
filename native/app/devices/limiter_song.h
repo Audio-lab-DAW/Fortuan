@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the whole song in the Limiter's picture (28 Dec 2026). What the picture shows of the song it is in, by the
 // effect's id: the sections, the measured map and which section the dials are for. rest/limiter_scan.cpp fills it and does what
 // a click asks for (act); the picture (fx_pics_limiter.cpp) and the dock only read it. Nothing in it is saved: the settings

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Kick designer's hit, second version (task NB, port of lane L's SND-8a and SND-8b, v0.485 and v0.491).
 // What changed from the first port (engine/core/inst_kick.h, kept for alnodes):
 //   - the body and the clicks are made at 4x the rate and brought down by two IIR halfband stages (the same

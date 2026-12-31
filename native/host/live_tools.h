@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Small pieces of the test app 0.7 (task NL7) that need no window and no sound card, so they are tested on Linux too
 // (tools/native-lab/nl7/live_tools_test.cpp, also under AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer):
 //   asciiClean    every string that comes from a plug-in, made plain ASCII where a plain character means the same

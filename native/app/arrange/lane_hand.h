@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: automation by hand, as in the web app (tasks TLA, PNP, UV H16, EVM, EVS of the old page).
 // Everything the pointer does on an automation lane, and how a lane is drawn:
 //   - freehand pencil on empty lane space (a few bent lines already while drawing), a click adds one dot

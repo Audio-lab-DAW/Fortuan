@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Crystal Forest's picture (type obsid; 25 Dec 2026), the same touch engine as the other effects' (fx_pics2.cpp).
 // A plate of crystal with the crack a hard hit makes in it now: as many rays as pieces, as long as they last (Shards), more
 // jagged with Force; the fields between them are filled where pieces freeze, rays that stand in steps are drawn as steps, and

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the window that makes a copy of an effect (Ilja's pick EF2, 28 Dec 2026, and Ilja's own words: a trained copy, but
 // also versions of the track, "basically exact"): which kind, which dials go on turning, in how many steps, and how large it gets.
 #include <cmath>

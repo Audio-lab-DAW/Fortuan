@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Oscillators (task NB, N1): band-limited with PolyBLEP (Valimaki and Huovilainen, "Antialiasing oscillators in
 // subtractive synthesis", 2007), and a plain LFO. Written fresh for AudioLab.
 #pragma once

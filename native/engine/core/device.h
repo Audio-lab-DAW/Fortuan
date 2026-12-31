@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The engine core's device interface (task NB-N3a).
 //
 // A device takes a stereo block and writes a stereo block. The ported worklet devices are wrapped in

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the windows "Make the tempo follow this clip" and "Line up with the lead", made from an arrangement screen alone,
 // so that they also open where there is no app around it (the Tips stage). What reaches further comes in as functions, each of
 // which may be empty.

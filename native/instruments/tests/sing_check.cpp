@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task SNG3 (alengine 1.54): the Sing device's front (sing_front.h) against the page's own run of the same voices
 // (tools/sing/sing_ref.js writes DIR/*.wav + *.ref: the page's tracker frames and the Sing device's events). Checks per voice:
 // the tracker frames (voicing, pitch, level), the notes (on / off, pitch, the frame they come at, velocity) and the Glide slide

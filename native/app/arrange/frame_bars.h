@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task WLP stream 1, Ilja 21 Dec 2026): the web app's frame around the arrangement, in the native app.
 //   - the top tab bar: song tab, ＋, Samples, the status line, Grid, Overlap, the two tool picks, Auto, Archive,
 //     undo/redo, Time Machine, help, notices (the page's #ptabs)

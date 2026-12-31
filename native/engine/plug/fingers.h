@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // MPE for plug-ins: every finger bends, presses and slides its own note. The engine names the fingers (Instrument::fingers); a finger's
 // note goes to the plug-in on a MIDI channel of its own (2 to 16; channel 1 is for everything else), as an MPE keyboard would send it, and
 // each format carries that in its own way (VST3: note expression, CLAP: note expression, Audio Units: MIDI). A plug-in that does not

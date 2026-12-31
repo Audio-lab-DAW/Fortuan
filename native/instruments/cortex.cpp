@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Cortex ('cortex'), task CX-E1 (15 Dec 2026): the neural instrument, first engine stage. A small trained network (the
 // model's decoder) turns pitch and loudness into the controls of a harmonic bank and a filtered-noise layer, 250 times a
 // second. Contract: docs/cortex-device.md (ids, ranges); exact formulas: docs/cortex-dsp.md sections 1 to 6 (v1 models);

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: MIDI messages on their way to outputs, each with its moment. An output whose system sends by its own clock
 // (Core MIDI, Windows MIDI Services: SyncPort::early) gets each message a little before, stamped, and it leaves on time however busy
 // the computer is. For any other output the message waits here, and the thread that looks every half millisecond sends it.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: an icon for every row of Settings (Ilja's pick, 31 Dec 2026, Refine the Screen "an icon on every row"): the
 // small column left of a row says what the row is about, never its value, which the control beside it says already. The rows
 // here have no picture of their own in settings_pics.cpp, or only numbers there. settings_test fails on a row without one,

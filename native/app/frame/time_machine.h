@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Time Machine. Versions of every song on disk (made by themselves a few seconds after an edit, at each
 // save, by hand, and before going back), kept as a tree: going back to an old version and carrying on grows a fork.
 // The window is the web app's: a timeline with forks, a slider, the song's picture at that moment, hearts, stars, names.

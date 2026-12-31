@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // task NB, the bridge: the project on the device's thread, quantum by quantum (128 frames) through a small buffer
 // task NB, input monitoring (alengine 0.17): which nodes listen to the input now (device's thread, every callback).

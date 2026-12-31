@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how evenly MIDI leaves a Mac. A clock at 125 bpm goes to a MIDI destination of this program, first the way it went until
 // 1.871 (a thread that looks every half millisecond sends what is due), then with its times handed to Core MIDI (MidiSystem::sendAt).
 // Prints how far each message was from its moment; fails when messages are lost, or when handing over is the worse of the two.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP8): Record computer audio (the page's rec.computer, task SAR): what this computer plays (YouTube,
 // another app) recorded onto an audio track. 421Thalamus opens the computer's sound as its input (uid "computer":
 // native/common: Windows WASAPI loopback, macOS 14.2+ process tap, the null device's own output) and records it as any take.

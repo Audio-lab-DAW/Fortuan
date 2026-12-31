@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB, meters from the native engine (the user, 30 Nov 17:51: "with the native engine on, all level and analysis
 // displays are empty"). The engine measures; the page draws with its own meter code (page-nb.js swaps the data source).
 //

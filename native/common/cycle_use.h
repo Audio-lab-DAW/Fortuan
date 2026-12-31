@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Core Audio calls a program one whole buffer (and the card's safety offset) before the sound is due, so that it may use all of that time.
 // IOCycleUsage tells it how much is really needed: it then calls later, and a key that was pressed meanwhile is still in this block.
 // Measured on Ilja's Mac mini (31 Dec 2026, tools/key-delay): at 128 samples and 44.1 kHz the way from the call to the sound is 3.98 ms, with a

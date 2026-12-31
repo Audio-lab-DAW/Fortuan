@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A sound that breaks off is carried on for a moment (the dropout shield, thalamus/parts/shield.inc): the way phone calls hide a
 // lost packet, for music and in stereo. From the last sound it takes the stretch that is most like the very end of it, and goes
 // round in it: first as loud as it was, then away. When the real sound is back the two are crossfaded.

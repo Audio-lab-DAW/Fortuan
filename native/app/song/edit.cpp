@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 7): arrangement edits on the song (see song.h). Every edit is a transaction on the stage 2
 // store, so undo / redo are exact (a root swap) and the engine's scene, the drawing copy and a save all read the same value.
 // The edits keep the page's data shapes: clips in t.clips with start/len/off, repeats as clips that share c.rg (+ rgL),

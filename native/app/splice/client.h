@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Splice (Ilja, 24 Dec 2026: "so we can use Splice. Any user that uses Splice can just drag in samples").
 // The connection is Splice's own official one, https://mcp.splice.com/mcp (beta; made for AI tools, open to any program that
 // speaks MCP over HTTP): the user signs in on splice.com in the web browser, Fortuan never sees the password.

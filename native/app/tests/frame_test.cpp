@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): headless checks of the app frame (settings, palette, start screen, About, history,
 // Time Machine, notifications, updater, performance report, crash guard, session restore).
 //   fortuan_native_frame_test --out DIR      (exit code 0 = every check passed; PNGs of each window go to DIR)

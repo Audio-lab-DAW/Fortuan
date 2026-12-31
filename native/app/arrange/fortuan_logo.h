@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the logo, drawn live (docs/brand/README.md): the cartouche, a solid pill with a wave cut out of it and an
 // end line on its right. The wave doubles its pitch at each third and gets quieter as it rises. With `dots` it is the
 // version for inside the software: four dots, two dots and one gold dot under the cartouche.

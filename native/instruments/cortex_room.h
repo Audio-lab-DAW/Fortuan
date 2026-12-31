@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Cortex's room (task CX-E4): the learned room impulse of a v2 model (docs/cortex-dsp.md 7.5: y = dry + dry * room) by a
 // uniform partitioned convolution with no added delay: partition 0 (128 taps) directly in time, partitions 1.. by overlap-save
 // FFTs of 256 on whole past blocks (so their part of the current block is ready when the block starts). One per device, after

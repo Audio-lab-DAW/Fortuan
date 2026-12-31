@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB N1 part 2 (the user, 3 Dec 22:55: "Inside the app, mixer style"): where a plug-in's in-app panel sits. The page
 // draws the frame (a grab tab and an X) with a hole; the shell turns the hole's page place into screen points (top-left
 // origin, y down, as Electron's screen coordinates) and sends {"cmd":"editor","action":"frame","key","x","y","w","h","show"}.

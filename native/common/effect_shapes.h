@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The learned copy of an effect (docs/native-ui/changeable-copies.md): what the part that learns (instruments/effect_learn.h) and
 // the device that plays it (engine/core/dev_fcopy.h) have to do alike. A copy hears its input kInputs ways, each goes through a
 // measured response of its own, and the sum is the effect:

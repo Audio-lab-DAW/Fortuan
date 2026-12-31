@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Resonant Matter ('rmat'), task PHY2: modal synthesis, an instrument (and an effect: audio in as the exciter), built only in
 // 421Thalamus. Contract: docs/physical-devices.md sections 0 and 2. Exact DSP: docs/physical-dsp.md section 2 (task PHY1,
 // tools/phy-lab/modal.py; it wins over the contract). Shared parts: phy_kit.h.

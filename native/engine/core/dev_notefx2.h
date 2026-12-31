@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // More note effects inside 421Thalamus (Ilja, 23 Dec 2026: a place before the instrument for every kind of note effect).
 // Each is a small NoteFx (dev_midifx.h), so clips, live keys and Push go through them in the chain's order and the same
 // rules hold: one voice per pitch, every random choice comes from the note and its beat, fixed-size state, no allocation.

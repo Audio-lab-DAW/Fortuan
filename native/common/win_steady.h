@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Windows 11 slows programs down that it takes for background work ("efficiency mode", EcoQoS: the slow cores at a low clock,
 // and coarse timers while a window is covered). Sound made ahead then comes too late. This program says that it is none of
 // those, for all its threads, before it does anything else; plug-in processes are this same program and say it too. Older

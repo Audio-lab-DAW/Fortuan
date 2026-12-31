@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3): the Mac platform layer. Cocoa window, ONE CAMetalLayer per window that Skia (Ganesh,
 // Metal) draws into, a display link per window (CADisplayLink on macOS 14+, follows ProMotion up to 120 Hz; CVDisplayLink
 // before that), paused whenever the app core has nothing to draw. Input: mouse, trackpad scroll with phases and momentum,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: REX loops (.rx2, .rex and .rcy, made with ReCycle): the whole loop as it was recorded, with its tempo and its slices.
 // Read by VelociLoops (native/third_party/velociloops). See docs/native-ui/sound-files.md.
 #pragma once

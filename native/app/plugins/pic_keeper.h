@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: keeps the plug-ins' pictures (pics.h finds them, devices/plug_pics.h draws them) up to date in the app:
 // after the start and after each look for plug-ins, when a plug-in's window opened, and for all of them when the user asks
 // (Settings > Plug-ins > Pictures). Nothing runs while nothing changes, and no window is pictured while the song plays.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the "Add automation" list (the web app's task AAP). The + at the top right of a track's lanes opens it: every
 // control of the track that can have a lane, searchable, the most likely ones first. Nothing runs until it is opened.
 #pragma once

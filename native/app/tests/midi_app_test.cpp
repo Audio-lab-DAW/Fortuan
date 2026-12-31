@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: three switches the menus had and nothing followed until 25 Dec 2026, on the whole app with a virtual MIDI
 // system: MIDI In / Out Display (the lights in the transport bar), MPE Input (voices for the fingers, their bend and pressure
 // in a recorded note). Run by fortuan_native_ctl_test.

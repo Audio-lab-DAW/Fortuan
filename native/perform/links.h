@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Push live performer: what each pad stands for in the song. The player plays along; every pad's hits are compared with everything that
 // sounds, both ways (does the sound come when the pad is hit, is the pad hit when the sound comes), the player's own lateness taken out.
 // The result is a table made ahead (Table), so a hit is only a look-up: nothing is worked out between the finger and the sound.

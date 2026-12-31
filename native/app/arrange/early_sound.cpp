@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: sound from before Record (Ilja, 24 Dec 2026). A recording on an armed track holds the seconds before you pressed
 // Record too, hidden left of the clip's start. While the clip is selected that sound shows there, pale, as far as the track is
 // free; pulling the clip's left edge brings it in. Part of the row's own painting: it is painted when the row is.

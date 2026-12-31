@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Electrum, the container that melts two instruments, in the whole app with real clicks, heard through 421Thalamus.
 //   fortuan_native_electrum_test --out DIR     (exit 0 = every check passed)
 // Choosing the instruments and their presets, the main dials, the window of a place (an edit there while another track shows),

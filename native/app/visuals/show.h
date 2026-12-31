@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Visuals, what a second screen (HDMI) shows while somebody plays (docs/native-ui/visuals.md). This part
 // only knows notes, the beat, the song's part and pictures, and draws them into any canvas: no window, no song, no clock of
 // its own, so the tests run it headless. The same input gives the same picture.

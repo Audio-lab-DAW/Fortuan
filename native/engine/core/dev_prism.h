@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Prism ('prism'), task PHY2: the dispersion effect of the physical family, built only in 421Thalamus (the web engine lets the
 // sound through, as with Black Hole). Contract: docs/physical-devices.md section 1 (ids, ranges, defaults). Exact DSP:
 // docs/physical-dsp.md section 1 (task PHY1; it wins over the contract). Shared parts: native/instruments/phy_kit.h.

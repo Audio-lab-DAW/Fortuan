@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Black Hole ('bhole'), task BH2 (lane BH2, the engine side): an effect built only in 421Thalamus (no web version; the web engine
 // lets the sound through). It makes long sounds short: each band of the sound falls into the "horizon" after its attack, on its
 // own time, so the texture stays while the tail is swallowed. Contract: docs/black-hole-device.md (ids, ranges, defaults in

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: new clips warp by themselves (Settings > Arrange, "arrange.autoWarp", Ilja, 25 Dec 2026). A loop or a song that
 // comes in from a file is brought to the song's tempo with its beats on the grid; what has no steady beat stays as it is.
 #pragma once

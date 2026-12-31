@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: which kind of screen this is, found without asking (Ilja, 30 Dec 2026; docs/native-ui/screens.md).
 // A screen tells its maker, model, size and colours (its EDID), not where its red, green and blue dots stand. So:
 // the list of known screens first, then what the screen says of its technology, then its colours. Nothing leaves the computer.

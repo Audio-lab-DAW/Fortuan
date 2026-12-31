@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a page of the touch strip that is a row of cells (touchbar/page.h). A page says what its cells hold now; only
 // cells that hold something else than before are drawn again. Looks: a button, a fader under its name, or words.
 #pragma once

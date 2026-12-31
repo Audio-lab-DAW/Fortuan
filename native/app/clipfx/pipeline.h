@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): the render-once pipeline of an audio clip (the page's task CDV, CDV_HOOKS.stage).
 // A clip with active clip devices plays a cached render of its used audio instead of its recording. Stages run in order:
 //   10 pitch / stretch (warp, then transpose + formant)   30 Slice & Rearrange   50 repair*   55 spectral*

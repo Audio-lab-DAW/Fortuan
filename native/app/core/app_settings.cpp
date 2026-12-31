@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Settings rows and the parts of the app they are about (task WLP, 22 Dec 2026). Every row of
 // frame/settings_schema.cpp must be read somewhere: tests/settings_test.cpp looks for its id in the source.
 // Nothing here owns a timer: rows are applied when they change (docs/perf/cpu-rules.md). Autosave, the Time Machine's own

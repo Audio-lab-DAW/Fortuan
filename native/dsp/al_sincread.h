@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB (8 Dec 2026, lane N's 'NB still needs SQRD'): a band-limited read of a sample at a pitched-up speed, after the
 // page's SQRD (task SQ3b part b): a Kaiser-windowed sinc (beta 7; 16 zero crossings = 32 taps, twice the page's 8, so the
 // cut-off is sharper and less of the top is dulled), 1024 phases (nearest phase), the cut-off lowered in quarter-octave

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: sound for a slot of the Clips view (clips/slot_rec.h). The same recorder as Record (record.cpp), with the
 // track's own input; the take is handed over instead of being placed in the song.
 #include <filesystem>

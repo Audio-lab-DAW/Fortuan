@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the use log (crash/use_log.h). The file as a script beside the app reads it while it is written, a program that
 // is killed in the middle, the limits, and what must never stand in it. --bench: what a line and a drawn picture cost.
 #include <chrono>

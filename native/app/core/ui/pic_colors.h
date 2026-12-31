@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the colour schemes of the Mixer's pictures (the old app's MXMODES), shared by the scrolling pictures
 // (HistoryView) and mixer/pic_view. A colour comes from a value 0..1, for some schemes also from the sound's bands.
 #pragma once

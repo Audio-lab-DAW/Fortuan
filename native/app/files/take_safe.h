@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: recordings survive a crash and a power cut.
 //  - a recording is written into the settings folder ("takes"), not into the computer's temporary folder, which is emptied
 //    at a restart. The engine brings it onto the disk every two seconds (parts/recsync.inc);

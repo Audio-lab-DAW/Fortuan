@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: everything connected that can be played or used as a control, in one list (Ilja, 30 Dec 2026): MIDI
 // controllers, macro devices, the computer's keyboard, trackpad and mice, gaming keypads and game controllers. Nothing to set
 // up: each works as soon as it is seen, and a list beside it holds the other ready layouts (none for the Push: it has ours).

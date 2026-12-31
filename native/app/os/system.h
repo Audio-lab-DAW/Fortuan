@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: what stands in for a desktop. One object beside the app (LinuxWindow owns it): the drives and
 // the card when one comes, the second copy of the songs, copying, plug-ins that are brought in, and sharing over Wi-Fi.
 // Ilja's pick, 26 Dec 2026; docs/native-ui/own-system-files.md. Nothing of it interrupts Live or a recording: cards wait, the

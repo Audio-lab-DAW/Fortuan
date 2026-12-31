@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Audio in the running app, clicked with the pointer, with 421Thalamus playing on the null device
 // (Linux: a pretend sound card with 4 outputs whose input is a cable from its output, 10 ms longer than it reports).
 //   fortuan_native_sound_test --out DIR   (exit code 0 = every check passed; PNGs of the page go to DIR)

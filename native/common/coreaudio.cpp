@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Core Audio (HAL) device list and output stream. Task NM1. Uses the HAL directly (AudioObject properties and
 // an IOProc on the device), the lowest public level: the same level that gives exclusive use, the device's
 // real formats and its own buffer size.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser in the whole app: all presets in one list, favourites, colour tags with names and tabs of their
 // own, samples inside, what is kept for the next start. Pictures at retina size.
 //   fortuan_native_browser_test --out DIR [--theme ID] [--engine]     (exit 0 = every check passed)

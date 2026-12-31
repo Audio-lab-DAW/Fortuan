@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a device of another app as Fortuan's device that comes closest (see foreign.h for the whole road).
 // One rule per device of the other app, all in translate.cpp. A rule reads the numbers the file holds under the file's
 // own names, writes a Fortuan device and says how close it is:

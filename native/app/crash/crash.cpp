@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: crash reports (see crash.h): the mapped file, the steps, and what runs in the moment of a crash. That part
 // may call almost nothing: no memory is asked for, no lock is taken, everything it writes to is there already.
 #include "crash/crash.h"

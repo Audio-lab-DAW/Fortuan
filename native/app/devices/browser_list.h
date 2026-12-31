@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the lists of the Browser that can hold thousands of things (presets, favourites, tagged things).
 // One view draws only the rows that show; there are no views per row. Headings group the rows (a click folds one); the rows
 // run over as many columns as fit (Overview), they are lines of a table (List), cards with pictures (Pictures) or one strip

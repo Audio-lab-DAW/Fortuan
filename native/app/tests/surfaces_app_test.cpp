@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: controller templates, Mackie Control, HUI, Launchpad and APC on the whole app (AppCore, the real song), with the bytes
 // such devices send and expect. Run by fortuan_native_ctl_test.
 #include <algorithm>

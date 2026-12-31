@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // AudioLab Bitcrusher, a port of the worklet 'al-crush' (class Crush in WLSRC, index.html).
 // Task NM1, test A. The aim is the same bits as the web engine, so this file follows the JavaScript
 // statement by statement: all state is double (JavaScript numbers), inputs and outputs are float

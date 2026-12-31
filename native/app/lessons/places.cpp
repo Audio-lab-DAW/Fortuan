@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: where the things a tutorial speaks of stand on the screen (runner.h). Everything is looked up anew each time:
 // the user scrolls, zooms and opens other panels while a tutorial runs.
 #include "arrange/sections.h"

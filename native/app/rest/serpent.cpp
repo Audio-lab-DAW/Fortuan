@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the window "Inside the Serpent" (25 Dec 2026): the effects that stand in Serpent's loop (p.ch, one chain in the
 // Rack's form, native/engine/core/dev_serp.h), each with its whole panel: picture, presets, every dial. One at a time is open;
 // the row on top is the order the sound takes on every lap. A moved dial goes to the engine at once (song_link.cpp), so the

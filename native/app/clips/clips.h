@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 11): the Clips view (launcher grid), and the Live view.
 // All three read the song's launcher data (Song::ses) and the Launcher's state; nothing here owns a timer or loop: the arrange
 // screen's frame tick hands them the heard beat, and each invalidates only the small strips that moved (a progress line).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the set list in the whole app (docs/native-ui/set-list.md): the window, the next song made ready beside the one that
 // plays, the change on the bar, songs that need a short stop, the commands. On the test clock, with pictures at retina size.
 //   fortuan_native_set_list_test --out DIR [--theme NAME] [--engine 1]     (exit 0 = every check passed)

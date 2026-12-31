@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (Ilja, 23 Dec 2026): the transport bar after his picks from the proposal page.
 //   - BottomBar: one row of smoked glass with no outline, with a left, a centre and a right part. As a Settings choice it
 //     shows as three islands; the arrangement then shows and takes the pointer between them.

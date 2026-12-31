@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a song played from the pads (the Push live performer, native/perform). It holds the deck that sounds beside the
 // song, and the loops in "Push songs" in the settings folder: a folder each, with song.json, variations.json and their WAV files (32-bit
 // float), as the song's own audio cut into parts. They are private files of whoever made them; the app brings none.

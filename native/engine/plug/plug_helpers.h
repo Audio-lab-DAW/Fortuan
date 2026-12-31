@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Plug-ins that compute their voices side by side (clap.thread-pool) get threads as urgent as the audio thread itself
 // (host/clap_format.cpp, Helpers). Said once in the app and once in each plug-in process.
 #pragma once

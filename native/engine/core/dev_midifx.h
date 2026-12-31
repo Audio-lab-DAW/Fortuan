@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The note effects inside 421Thalamus: Arpeggiator ('arp'), MIDI Toolkit ('mutil') and Bouncy Notes ('bnotes'), and the
 // Chord when it stands in a chain with one of them. (Before Fortuan Native the web page worked these out per clip and sent
 // the finished notes; the engine only passed the sound through.)

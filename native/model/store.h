@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan song model (task NUI stage 2, T2): the store, transactions and the undo history.
 //
 //   Tx tx = store.begin("Move clip");    // one undo step (the page's pushUndo)

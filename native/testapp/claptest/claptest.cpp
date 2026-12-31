@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A small CLAP file for the checks (fortuan_native_play_test --plugins): "Fortuan Test Tone", an instrument whose level and
 // steps are parameters, and "Fortuan Test Gain", an effect. It holds the host to the rules it can see: init and activate on
 // the main thread, start_processing before process, a request_callback answered, a timer that comes. With FORTUAN_TEST_TIME set to

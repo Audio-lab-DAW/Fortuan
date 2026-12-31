@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A copy of an effect that can still be changed ('fcopy', docs/native-ui/changeable-copies.md). It plays without the effect it was
 // made of. p.fc says what was made (native/app/copies/effect_*.cpp):
 //   mode "bent"    learned: the sound goes through measured responses, by itself and bent by fixed curves (common/effect_shapes.h)

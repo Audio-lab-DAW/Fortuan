@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): the screens of analysis and AI: Assistant (axolotl chat), Generate, Split into
 // stems, Sample listening, Cortex models, Check my mix. Floating panels in the window's layers, built from the stage 4
 // widgets; long work runs as jobs and reports back through the pump (no timer, loop or canvas of their own).

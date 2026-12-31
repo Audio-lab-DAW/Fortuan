@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: one song, several people (docs/native-ui/together.md): the rules, damaged folders, a thousand random steps with
 // a sync program between three people, and the whole app on two computers.
 //   fortuan_native_together_test --out DIR [--rounds N] [--seeds N] [--only rules|offers|others]      (exit 0 = every check passed)

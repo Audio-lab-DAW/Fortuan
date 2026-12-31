@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The engine's modulation graph (task VE7, 14 Dec 2026; design: docs/perf/value-engine-design.md, 1.2). The successor of the
 // automation set (task NB 'auto', task SLF's modulators): everything that moves a parameter by itself lives here, beside the
 // parameter table (param_table.h) that holds what the hand set.

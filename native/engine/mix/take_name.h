@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Names of the sound files recordings go into. The take counter starts at zero on every launch and the folder stays, so a
 // name may be taken by a take of an earlier day, or by one a crash left unrecovered: that file is never written over.
 #pragma once

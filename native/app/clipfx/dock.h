@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the selected audio clip's own devices in the devices dock, as in the old web app (task CDV and friends):
 // Audio Clip, Pitch Editor, the repair devices, Clip FX with its effects, Gain Line, Slice & Rearrange and Clip out, in one
 // row that scrolls sideways. The dock's Clip | Track switch shows this row instead of the track's devices.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker "settings"): the rest of the page's Settings rows (docs/native-ui/parity.md, the
 // "Settings ›" lines), added to the schema of settings_schema.cpp as data. Same tab, label, options and default as the
 // page (its settings table in index.html: id, l, d). Rows whose native code exists on main are wired in windows_more.cpp

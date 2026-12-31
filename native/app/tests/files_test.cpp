@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 16): files, export and recording checks.
 //   fortuan_native_files_test --out DIR [--song FILE]       (exit 0 = every check passed; PNGs and exported files in DIR)
 // Codecs (FLAC / WAV round trips, MP3 frames), loudness (BS.1770 on a sine), the export's post-processing, new audio in a

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the small pictures of the Settings pages (Ilja, 23 Dec 2026: every tab as visual as the Mixer one).
 // One picture per switch ("general.splash"), per choice ("look.density=roomy") and per button ("project.saveCopy"), drawn
 // from the theme inside the rectangle a tile gives it, and a short name for the tile. Nothing here moves or keeps state.

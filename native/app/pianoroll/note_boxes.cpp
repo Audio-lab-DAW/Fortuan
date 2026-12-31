@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The note editor's boxes (see note_bars.h): the clip, the key, the selected notes as typed numbers, the note tools.
 #include <algorithm>
 #include <cmath>

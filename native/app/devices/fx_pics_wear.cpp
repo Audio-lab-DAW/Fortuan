@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Tape & Vinyl's picture. Above, what the medium does to the tone: the lift in the lows and the top that goes,
 // with the noise floor under it. Below, how the pitch sways over two seconds. Drag the dots: head bump, wear, hiss, wobble.
 #include <algorithm>

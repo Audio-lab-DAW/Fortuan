@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: each part of Live with its own mix (docs/native-ui/live-part-mix.md): the snapshot, Live automation, macros with
 // chance, modulators that go by the part, and the song made of what was played. The song's side and Live on the test clock, then
 // the whole app with pictures at retina size; with --engine 1 instead what 421Thalamus plays against the export of the take.

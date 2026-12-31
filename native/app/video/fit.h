@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: tempos that fit a film (docs/native-ui/video.md). Film stays in seconds, music counts beats: here are the
 // sums that find the tempo whose beats fall on the film's moments, and the small tempo changes that make the musts land exactly.
 // Seconds are the song's (its start = 0). No song, no window: tests/video_test.cpp runs it alone.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What must not go wrong on a stage, in the running app with 421Thalamus on its pretend sound card:
 //  - the sound card is pulled out: the song keeps its time, and the sound comes back where the song would be;
 //  - the app is killed in the middle of a recording, as a power cut does: the next start puts the recording back;

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the CPU of every device (mixer/device_load.h): twice a second the Mixer's reading goes to the devices that are in
 // sight and to the plug-ins' windows, and to the open card of a right-click. Nothing at all while none of them shows.
 #include <algorithm>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: projects of other programs. The test writes a small Ableton Live Set of its own (the way Live 12 writes
 // one: gzip of XML) with a recording beside it, opens it and looks at every part of the song that comes out.
 //   fortuan_native_imports_test --out DIR          (exit 0 = every check passed)

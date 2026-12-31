@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Sing Synth (preset "vxsyn"), native (task VX-5, lane V): the voice-driven synth of the app's Sing Synth (task VX-1)
 // in 421Brain. Two parts:
 //  - the pitch correction: the page's tracker (the al-vxs worklet: decimated YIN, 2.5 ms hop) still reads the

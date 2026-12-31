@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what goes into the use log (crash/use_log.h) from the window: presses, keys, wheel, slow pictures, sound gaps,
 // one line of numbers a minute. Steps and edits come from crash::step and ArrangeScreen::edited. docs/native-ui/use-log.md.
 #include <algorithm>

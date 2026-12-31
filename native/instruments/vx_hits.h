@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Mouth Kit's ear (task NP 13b), for every device that plays drums from a mouth: the Mouth Kit itself (vx_kit.cpp) and the
 // Sing device in Drums mode (engine/core/dev_midi.h). An energy rise of 9 dB within 7.5 ms, looked for every 2.5 ms and with a
 // guard of 50 ms, is a hit; its 21 features are measured over the listening window, and the three nearest of the examples pick

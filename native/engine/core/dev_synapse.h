@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Synapse ('snps') as an effect in a track's chain, task RV-E1 (19 Dec 2026): the track's sound (mono: the mean of L and R)
 // through the Synapse core (native/instruments/synapse_dev.h, which explains the device; docs/synapse-engine.md). The output,
 // wet and dry alike (the dry side of Mix stays left and right), is Device::latencyAt(rate) frames late (367 at 48 kHz): the page's fxLat sends the same number to delay

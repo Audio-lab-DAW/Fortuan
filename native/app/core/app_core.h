@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3/4): the platform-independent app. The platform layer feeds it input and asks it to draw
 // one frame into the window's single surface when needsFrame() says something changed.
 // Stage 4: the content is the retained view tree (core/ui/), here the widget gallery; the contract with the platform stays.

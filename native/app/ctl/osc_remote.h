@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Fortuan on OSC. A phone, a tablet or another program on the same network plays, mixes and turns the selected
 // device's knobs, and gets every change back; lights and visuals get the beat, the sections and the levels. Off until the user turns
 // it on. A device is heard only once the user allowed it, and there is no message that opens, saves, deletes or closes anything.

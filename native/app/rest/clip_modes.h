@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the editor of an audio clip opened in place (Ilja's picks ED1 LY3 IN3 AC2 FX1, 27 Dec 2026). One bar under the
 // clip: the tabs All, Slices, Spectrum, Silence and Double, Bounce, Turn into, everything else, and the clip's own effects at the right.
 // Under it stand the tools of the tab. All is the clip with its lanes (arrange/audio_bar, rest/clip_lanes); Slices, Spectrum,

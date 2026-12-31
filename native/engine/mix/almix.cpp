@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // almix: renders a scene through the native mixer to a file (task NB-N3b; written as N3a in a parallel run, see the backlog log). Offline, no sound card,
 // runs on macOS and Linux. The scene is one flat JSON object per line:
 //   {"sr":48000,"frames":24000,"quantum":512,"master":0.7,"order":"2,0,1"}   (order: optional, see mix_graph.h)

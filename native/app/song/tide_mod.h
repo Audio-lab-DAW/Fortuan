@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Tide modulator in a song, {type: "tide", p: {...}, routes: [{pid, d, c, s, at}]}: water with up to eight floats,
 // each moves a knob. The water is the engine's (engine/core/tide_mod.h, water.h); here are its settings.
 //   p: syn, sync (beats a wave), hz, dir r|l, rt, by n|s (notes or a sound throw the stones), src (that sound's track), key (In key),

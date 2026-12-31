@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a marked piece of time as something elastic (the handles of the Marquee, arrange/range_box.h). One shape says
 // what became of the box; every row in it follows in its own way: a curve moves its dots, a MIDI clip its notes (velocity and
 // time), an audio clip its loudness and its warp. This is the sum alone, worked out from what was there when the first handle

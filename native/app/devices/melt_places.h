@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the places of Electrum (type "etrum"), the container that melts any two of the app's instruments into each
 // other. Each place holds an instrument with all its settings, as the song keeps an instrument of a track (nest "a" and "b").
 // The two main dials of that instrument (main_dials.h) also stand on Electrum itself, as "a1", "a2", "b1" and "b2" in percent of

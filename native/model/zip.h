@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan song model (task NUI stage 2, T4): the ZIP container of a .421 file, as the page's pfZip* reads and writes it
 // (docs/project-file-v2-spec.md sections 2 and 15, Opus review items 1 and 11).
 // Reader: central directory from the end (zip64 too), the name rule, at most 100,000 entries, every local header must

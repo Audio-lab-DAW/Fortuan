@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 16): files, export and recording.
 //  - Exporter: the song (or stems) rendered by 421Thalamus offline (the engine's 'bounce'), then loudness / limiter /
 //    dither on a worker thread, written as WAV, FLAC or MP3, with a loudness report beside the file.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Sound seal (docs/sound-seal.md). After a save it renders the song once in the background, while nothing
 // plays, and keeps the fingerprint of every device in the song's file. A song that was sealed on another computer or by another
 // version is rendered once after it is opened, and Fortuan says whether it sounds the same, or which device differs.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RECB): takes in the song (the old app's take lanes, tasks LT H22, FT-F7a and FT-F7b). A track keeps
 // what was recorded over the same place in t.tk (pianoroll/extras.h Takes; one set, or a list of sets for several places)
 // and shows a lane per take ("tk:<k>" in t.lanes). It plays the comp: ordinary clips tagged with c.ltTk (the set),

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // Recordings start before you pressed Record (alengine 1.77, Ilja, 24 Dec 2026). While audio tracks are armed the app sends
 // {"cmd":"early","sec":0..120,"tracks":"[{id, ch}]"[,"uid":input]}: the last sec seconds of their input channels are kept (mix/early_ring.h);

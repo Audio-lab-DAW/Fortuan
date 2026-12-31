@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The versions of the bar's read-outs (Ilja, 30 Dec 2026: every button has a few clean versions with other information, one
 // click away in its right-click menu). Ilja's picks come first: LP 3 with LE 2 (the song once, the loop lit in it, a flag at
 // each end), VB 3 (bar, beat and the song part), VE 2 (four lights under the tempo) and VL 2 (LUFS with its target).

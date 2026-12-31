@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Live with parts (song/parts.cpp, song/live_play.h; docs/native-ui/live-engine.md), headless.
 //   fortuan_native_parts_test --out DIR [--engine 0 | tempo]   (0: without 421Thalamus, tempo: only the part with a tempo change; exit code 0 = every check passed)
 // The song's side (parts beside the song, rules, old scenes and Live pages, undo, saving, exports), Live on the test clock, the

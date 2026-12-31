@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): the app's own files in its settings folder ("Fortuan Native", never the Electron
 // app's): settings.json (Prefs), session.json (what to restore), and the crash guard's marker.
 // All writes are atomic (temp file + rename) so a crash never leaves half a file.

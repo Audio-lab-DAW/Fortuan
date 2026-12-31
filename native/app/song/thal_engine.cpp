@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): 421Thalamus linked in-process (libthalamus, native/engine/thalamus/thalamus.h).
 // One engine per process. Its lines (answers, meters) arrive on the engine's writer thread and are kept for the UI;
 // a song loads on a worker thread (scene file in the work folder, then thal::loadProject), so the UI never waits.

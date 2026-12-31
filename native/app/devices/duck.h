@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Ducker's live picture and its sidechain window (the web app's abxPaint / agBuild).
 //   - Stopped: the shape of one duck after a hit (look-ahead, attack, hold, release, curve). Playing: the trigger filled in its
 //     track's colour, how far this track ducks as a line in its own colour, the trigger level dashed; the last 4 seconds.

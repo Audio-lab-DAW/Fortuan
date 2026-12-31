@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 13): plug-ins (VST3, CLAP, and AU on the Mac) in the native app.
 // 421Thalamus hosts the plug-ins (native/engine/plug/, linked in-process); this module is the app's side of it:
 //   - PluginHost: the engine's plug-in commands (plugins, pluglist, plugparams, plugset, plugvals, plugpreset, editor)

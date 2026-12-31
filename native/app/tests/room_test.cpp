@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: room correction in the whole app (docs/native-ui/room-correction.md): the window, spots in any order, Apply, places, what is kept.
 // With 421Thalamus in real time on its null device, whose input is a cable from its output.
 //   fortuan_native_room_test --out DIR [--theme NAME]     (exit 0 = every check passed)

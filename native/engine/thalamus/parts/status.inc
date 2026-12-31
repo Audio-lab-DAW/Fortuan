@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // {"cmd":"lat"} (alengine 1.76): how late everything is, in frames. "tracks": every track, group and return, and "@master" ("id"): "inst" its instrument,
 // "fx" one number per effect of the scene's list (also for one that is off: what it would add; -1 = not built), "all" the instrument and the

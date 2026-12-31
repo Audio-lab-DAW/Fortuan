@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // fortuan-singer: the program beside Fortuan that runs a singing network (28 Dec 2026). A program of its own, so that its memory (up to
 // 2.5 GB) is free again when nothing is to sing, and whatever happens to it never touches the song that plays. Its commands come on stdin
 // and its answers go to stdout, one line each:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task CPT, Ilja 24 Dec 2026: "improve Capture as much as possible"): the beat in free playing. When the
 // song stands, the notes of a phrase only have seconds. findPulse looks for the steady beat the player kept, so the phrase
 // can land on the bars (and an empty song can take the tempo that was played), as Ableton's Capture does in an empty set.

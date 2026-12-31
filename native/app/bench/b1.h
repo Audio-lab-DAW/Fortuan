@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NBM): the one-press performance test, the native twin of the web app's Benchmark B1.
 // The same three songs (bench/b1/bench-B1-{light,normal,heavy}.421, made by the web app's bmkMake + its .421 writer, so
 // the content is the web's B1 to the note) and the same step list, in the same order and length. Steps the native app has

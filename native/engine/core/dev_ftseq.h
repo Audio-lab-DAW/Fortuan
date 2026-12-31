@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB N2 rest (4 Dec 2026): lane C's two song-locked effects in 421Brain, written fresh (streamline N5/N6: they only need
 // to work and sound good, no sound matching with the web version).
 //   'ftms' Multi Shaper (FT-F17, v0.594): four drawn curves (Filter cutoff, Pan, Width, Crush), each switched on or off,

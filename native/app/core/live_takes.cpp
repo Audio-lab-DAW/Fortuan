@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what was played in Live as a new song (Ilja, 25 Dec 2026, extra LX3: "a new song tab"). It never interrupts: the
 // tab appears beside the others and waits there, the song you play from stays on screen and as it is.
 #include <algorithm>

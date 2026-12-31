@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the small menu under the ? button and the Tutorials window (Ilja's picks HM3, HJ1 and LS2 of 26 Dec 2026). The
 // menu: a search that finds tutorials, short films and commands, then the two ways: point at things, or tutorials. The window:
 // every tutorial by what it is for, and the short films (tips/) under them.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Device settings with JavaScript semantics (task NB-N3a).
 // A ported device reads its settings the way the worklet does: `p.x||def` (falsy: missing, null, 0, NaN,
 // false, ""), `p.x??def` (missing or null), plain `p.x` (missing is NaN in arithmetic), `p.x!==false`,

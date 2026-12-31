@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The scene loader (task NB): a mixer scene (JSON, the format albus.cpp describes) into a BusGraph. Shared by albus
 // (offline renders, every check) and alengine (the bridge: the engine plays the project the page sends).
 // Lenient mode (the bridge): a device or instrument the engine has no native version of yet is left out and named in

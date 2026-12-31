@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB FX
 // The Pro EQ's dynamic bands (dev_eq.h, task NB FX run 53, lane L's SND-5a): a loud tone in a dynamic bell's band is turned
 // down by about its range (up for a positive range), a quiet one is left alone; the same on a shelf, a tilt and on the side

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The plug-ins' own windows in alengine on Windows (task NB N3 W4 part 2): see plug_ui.h. The Mac's plug_ui_mac.mm is the
 // model: the main thread runs the window loop, the command loop runs on a thread of its own, and every call a VST3 plug-in
 // expects on its UI thread goes through plugUiSync (a SendMessage to a hidden message-only window).

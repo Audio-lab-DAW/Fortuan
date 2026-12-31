@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the phone as a controller (View > Phone as Controller…; ctl/phone.h, docs/native-ui/phone.md): the switch, the
 // code to scan, the phones, the cable. And what the phone needs from the rest of the app: the selected device as a picture, a finger
 // on it, and the mouse that walks over the screen's edge onto the phone.

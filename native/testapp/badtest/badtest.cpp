@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // "Fortuan Test Trouble", an effect that misbehaves on request (ninja al-bad-test): its parameter Trouble says how. For the checks
 // of plug-ins kept apart (testapp/apartcheck, fortuan_native_play_test --plugins-apart). Never shipped.
 //   1 crashes in the audio thread   2 hangs there   3 sends numbers that are none   4 sends far too much   5 crashes on the main thread

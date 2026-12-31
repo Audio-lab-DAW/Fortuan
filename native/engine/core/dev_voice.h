@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Voice device in the native engine (task NB FX run 46, 3 Dec): pitch correction from natural to hard tune, the
 // characters (man, woman, child, deeper, brighter, giant, small creature, robot), the choir and harmonies, the doubler.
 //

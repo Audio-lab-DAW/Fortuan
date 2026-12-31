@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the note editor's calm colours, see note_calm.h. The numbers were chosen on the drawings for the Pad's
 // blue (kRef); another colour is moved in lightness until it stands out from its ground as much as the blue does.
 #include "pianoroll/note_calm.h"

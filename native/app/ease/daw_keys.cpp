@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the functions behind the keys of Ableton Live and Bitwig Studio (Ilja, 24 Dec 2026: "make them exactly
 // or very close to like Ableton and Bitwig, and add functions that aren't in the DAW that should be there because it's a
 // shortcut that Ableton has"). The key table is in keys.cpp; this file holds the commands those keys run that the app did

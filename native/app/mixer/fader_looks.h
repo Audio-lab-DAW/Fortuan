@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Mixer's faders and the Mixer as other programs have it (right-click a fader, Settings > Mixer). Every one is flat and
 // drawn by the channel itself. Three are Fortuan's own; each of the others follows the habit of one program, in our shapes
 // (Ilja, 29 Dec 2026: people who come from Ableton or Reaper should find their way at once; none of their artwork is used).

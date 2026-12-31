@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the window of the player (Shapeshift for now): a Push in 3D that shows what the real one shows, and the shapes
 // you play. Ilja's picks of 30 Dec 2026 (docs/native-ui/controllers.md, "Play a song"): straight from above, a drag turns it gently
 // and never mirrored, four dimmed tilts; a found shape draws its line round itself, then its gaps fill up and it rises. The older

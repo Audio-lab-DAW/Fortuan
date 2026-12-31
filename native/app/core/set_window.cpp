@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Set list window (docs/native-ui/set-list.md; the list and the changes: core/set_list.h). A card for every
 // song with its parts as buttons, in the look of the row of parts above the ruler. Drawn again when the set, or what a song of it
 // does, changes; nothing here moves on a clock.

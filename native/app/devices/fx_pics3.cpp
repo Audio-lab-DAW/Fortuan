@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the note effects' pictures you can take hold of (24 Dec 2026), the same touch engine as fx_pics.cpp and
 // fx_pics2.cpp. Grey = the notes as they are played, the device's colour = the notes the instrument gets. Every picture
 // follows the engine (engine/core/dev_notefx2.h, dev_notefx3.h, dev_midifx.h); nothing here has a timer.

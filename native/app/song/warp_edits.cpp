@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the warp view edits beyond moving a marker (docs/native-ui/warp-kinds.md): a kind for each piece, the kinds'
 // settings, hits by hand, the pitch line, from a marker on, and a clip that leads the song tempo.
 //

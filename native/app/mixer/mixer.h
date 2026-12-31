@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 8): the Mixer. A panel that floats over the arrangement (top under the overview), its
 // bottom border drags its height smoothly; strips left to right, the Master pinned on the right.
 //

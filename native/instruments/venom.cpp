@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Ballistic (preset "venom"), native (task NI run 4): the app's wavetable synth (the al-venom worklet, SND-9 unison and
 // 2x drive, SND-10a cubic table reads, SND-11 modulation), written fresh in C++ on native/dsp.
 //   Oscillators A and B: the 16 built-in tables (16 frames each, 8 band-limited mip levels, made here once per process

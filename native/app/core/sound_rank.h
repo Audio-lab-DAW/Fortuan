@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the main device by rank (Settings > Audio). Each side, output and input, has a list: the first one that is
 // ticked and connected is the one Fortuan uses, so a sound card that comes or goes needs no trip through the menus.
 #pragma once

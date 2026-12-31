@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the one quantize edit behind the note editor's quantize controls (always there, in its second row of
 // tools) and the Quantize panel (quantize_window.cpp). Both change the same settings (PianoRoll::q) and work on the same
 // notes, so what one does the other shows and goes on with.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The plug-ins' own windows in alengine on the Mac (task NB, VST3 part 3): see plug_ui.h.
 // alengine is a helper of the desktop app, so it runs as an accessory (no Dock icon, no menu bar). A plug-in window
 // floats above other windows, so it stays in view when the user clicks back into AudioLab to play; it is brought to

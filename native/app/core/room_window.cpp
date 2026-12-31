@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Room correction window (core/room_fix.h; docs/native-ui/room-correction.md): the room from above, whose spots
 // are measured in any order after the first, and beside it the curve as it grows while the tone plays. Nothing sounds different
 // before Apply; Before and After let you hear it first. Behind the question mark: which microphone does this job how well.

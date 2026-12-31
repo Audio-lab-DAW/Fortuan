@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 7): arrangement editing. Clip select / move / copy, clip edges (the tab beside the name
 // = repeat, the edge below = resize: clip_tabs.cpp), repeats drawn as one clip, fades, scissors, glue, right-drag marquee,
 // multi-delete, track groups (fold, drag in and out), archive, automation lanes (pencil, dots, trim, live value line,

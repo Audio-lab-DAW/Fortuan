@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Ceiba ('ceiba'): a tree that rings when sound runs through it (25 Dec 2026). Built only in 421Thalamus.
 //
 // Every branch (up to 63, ceiba_tree.h) is a small wooden body of four tones (ring_bank.h): the note swings in two directions a

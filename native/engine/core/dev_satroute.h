@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Saturate's ways (30 Dec 2026): how its three curves stand to each other, and a tuned feedback loop around them.
 //   route  bands  each curve its own part of the spectrum (dev_sat.h, as it always was)
 //          row    one after the other: Low's curve into Mid's into High's, the whole sound through each

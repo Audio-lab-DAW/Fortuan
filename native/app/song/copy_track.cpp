@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Freeze that keeps dials, the song's side (docs/native-ui/changeable-copies.md). The track's instrument becomes a
 // recorded copy, {preset: "pcopy~...", cp: what was recorded (native/instruments/pcopy.cpp), its dials by the keys they had,
 // orig: the instrument itself}. Lanes and modulators name a dial by its key, so they go on moving it, before and after.

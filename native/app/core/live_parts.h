@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the live parts are put away for now (Ilja, 25 Dec 2026). That is the Arrange / Clips / Live switch over
 // the ruler, and the Clips view and the Live view behind it. (The loop dock is gone for good; clips kept out of the song are in
 // the Browser's Stash tab, arrange/stash_page.h.) The live

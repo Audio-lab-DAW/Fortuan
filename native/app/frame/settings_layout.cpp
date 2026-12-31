@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Layout. A small picture of the window. What can move says so (Ilja, 23 Dec 2026: "it isn't
 // clear what you can move and what you can't"): each of the four blocks has a handle in its own colour, lights up under the
 // mouse, and has an up and a down arrow; the top bar wears a lock; the track headers have a two-way handle; the Map has an

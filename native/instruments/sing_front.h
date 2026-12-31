@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task SNG3 (alengine 1.54): the Sing device's front in 421Thalamus. The monitored input of a track whose chain holds an on
 // Sing device ('sing', dev_midi.h) goes through this before the track's instrument renders: resampled to 16 kHz (Cortex's
 // Resampler16), the Cortex Live tracker (NSDF / MPM, 4 ms frames, octave guard) and the note finder of the page's sngCore

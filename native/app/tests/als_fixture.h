@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native tests: a small Ableton Live Set written the way Live 12 writes one (gzip of XML), with a recording beside it.
 // Used by imports_test (every part of it) and places_test (the Files tab).
 #pragma once

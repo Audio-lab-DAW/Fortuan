@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Piano ('pno'): an acoustic piano built from three measured instruments (redone 22 Dec 2026: Ilja heard "a weird artificial guitar"
 // in the first one, whose strings were waveguide loops struck by an idealized hammer). How it sounds now:
 //   Strings  - each key is a set of damped modes, up to 300: every partial of the real string with its real frequency, its beating

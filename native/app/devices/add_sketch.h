@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The drawings of the "+ Add effect" strip after a track's last device (Settings > Look > Sketch drawings), and which one a
 // track gets. Rules (Ilja, 23 to 25 Dec 2026): one line weight, simple and quiet, always in its true shape, nothing stands on
 // top of it. The drawing fits what is played on the track and the sound of the whole song, but never the same one for the same

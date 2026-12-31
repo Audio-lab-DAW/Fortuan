@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Script instrument (preset "xsi"), native (task NP 20, lane V, 5 Dec): task XT-EX10's script instruments ("kind instrument"
 // in a device file's script, the small language of docs/script-language.md) in 421Brain. The page plays such an instrument
 // with a worklet running JavaScript its own compiler wrote (xtSiHost); this engine runs no user text and no JavaScript: the

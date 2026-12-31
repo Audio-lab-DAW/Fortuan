@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The two dials of every device that change its sound the most, and (instruments) the dial a finger moves when it slides on a pad.
 // Measured with tools/native-lab/main_dials.py (every dial from its lowest to its highest while a chord plays) and then chosen by
 // hand: no level, tuning or mix, nothing that only shows in the tail after a note, two different sides of the sound.

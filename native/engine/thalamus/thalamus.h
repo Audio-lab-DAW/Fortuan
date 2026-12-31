@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // libthalamus: 421Thalamus as a library (task NUI1, C++ stage 1, 21 Dec 2026).
 //
 // One engine per process (the engine's state is one object inside the library). Two ways in:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: reference tracks, as in the old app (references.h). Up to eight finished songs, each brought to one loudness
 // (the mix's, -14 or -9 LUFS) with a trim on top. Shift+X flips between the mix and the last one, at the same place in the song
 // or at its own cue. The engine plays the reference before the listening modes, in place of the mix, which keeps running

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Live on the screen in the whole app (docs/native-ui/live-screen.md): the Live button, the row of parts, Hold, the
 // view that goes to a part, the keys, the menus. On the test clock, with pictures at retina size.
 //   fortuan_native_live_screen_test --out DIR [--theme NAME]     (exit 0 = every check passed)

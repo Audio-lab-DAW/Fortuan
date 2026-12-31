@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: controller templates (see templates.h). Message numbers: the makers' factory settings, as in the old app.
 #include "ctl/templates.h"
 #include "core/safe_text.h"

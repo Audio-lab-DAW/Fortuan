@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A small LV2 bundle for the checks (fortuan_native_play_test --plugins): "Fortuan Test Tone LV2", an instrument whose level and
 // steps are ports and whose tilt takes messages, and "Fortuan Test Gain LV2", an effect with one input and one output. The tone
 // holds the host to what it can see: it is silent until the work it asked for in its first block has come back, and its tilt

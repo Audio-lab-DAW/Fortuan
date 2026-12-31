@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: several clips edited together in the note editor (Ilja's picks M1 and M2, 23 Dec 2026).
 //   The window       one canvas shows the notes of all of them, each in its clip's colour; every clip has a tab (ClipTabs).
 //   The arrangement  each clip is edited inside its own clip: a canvas for each, above each other (ArrangeScreen::picFollow

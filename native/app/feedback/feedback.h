@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: feedback from inside the app (Ilja, 27 Dec 2026: "so the user needs to do the least amount of work and the
 // least amount of clicks"). The button beside ? opens a small window that is ready to be written in; Cmd/Ctrl + Enter sends.
 // It talks to the same small server as the feedback page (feedback/ in the repository), so all answers are read together.

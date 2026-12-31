@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Ableton Link over the real network code: this program plays a song through libthalamus on the null device, and a second Link of its
 // own stands for another program on the same computer. Needs multicast on some interface (loopback is enough); without it says so, and passes.
 //   allinknet <scene.json>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): the app frame. One object ties the app's own services together and registers the
 // commands every menu, the palette and the keyboard use: Settings, start screen, About, command palette, notifications,
 // undo history and Time Machine, updater, performance report, crash guard, session restore.

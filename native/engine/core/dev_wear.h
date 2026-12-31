@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Tape & Vinyl ('wear', Ilja's pick "Tape, cassette and vinyl insert", 31 Dec 2026): wobble, hiss, head bump and wear, and no echo.
 //
 //   Wobble     the sound is read from a short memory whose length sways: a slow wow (tape reels, the vinyl's turn at 33 1/3) and a

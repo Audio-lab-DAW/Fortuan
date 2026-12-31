@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Proxima Centauri ('acen'), task AS3 (the engine side): the alien spaceship synth, built only in 421Thalamus. Shown name
 // Proxima Centauri (the user, 6 Dec 2026); the id 'acen' and the docs' file names (docs/alpha-centauri-*) stay.
 // Contract: docs/alpha-centauri-instrument.md (ids, ranges, defaults); exact numbers: docs/alpha-centauri-dsp.md (lane AS1,

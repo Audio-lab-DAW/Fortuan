@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Automation editor on its lane (arrange/auto_editor.h), driven with real pointer and key events, no sound.
 //   fortuan_native_autoed_test --out DIR [--song FILE]   (exit code 0 = every check passed; PNGs in DIR)
 // The zoom into the lane and back, the range by hand, the shapes with their own controls, the tiles, the Bend band, undo.

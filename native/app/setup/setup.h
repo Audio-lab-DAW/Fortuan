@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the setup of a new app (Ilja's picks FM1 PR4 CC2 WL2 LS2 AG2 LA2, 28 Dec 2026; docs/native-ui/setup.md): four
 // short questions on a card beside the part of the app each one is about. On the first start the app is nearly empty and every
 // question adds its part, over a small example song. "More" in a question opens the rest of its settings. The same card comes

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Push tutorial (Ilja, 25 Dec 2026: "teaches you how to use this step by step", "pick certain specific features
 // that you would like to learn by themselves"; docs/native-ui/push.md). You learn by doing: every step is one thing to do on the
 // Push itself. What to press blinks there, the display says it in one line, and the step waits until you have done it. Nothing is

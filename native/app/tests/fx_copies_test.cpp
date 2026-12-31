@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Copies of effects that still turn (docs/native-ui/changeable-copies.md) in the whole app with 421Thalamus' own sound: a learned
 // copy of an echo, a drive and an EQ against the real ones, before and after a dial is turned; one that moves is refused and recorded
 // instead; saving, unfreezing, the way back. --only TYPE: one effect, --dial KEY: the dial to keep, --any: whatever comes of it, with numbers.

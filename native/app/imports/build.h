@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a neutral project (foreign.h) as a Fortuan song. Nothing here knows which app the project came from.
 //   build()     the song value, the recordings to add, the sounds of its instruments, what the report says
 //   makeSong()  that as an open song: the sounds are read and stored inside it, as in every Fortuan song

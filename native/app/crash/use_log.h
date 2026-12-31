@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the use log (Ilja, 30 Dec 2026: "everything that I do in the program gets recorded, but doesn't take up a lot
 // of room as well. So you can check crashes, or if something goes wrong"). docs/native-ui/use-log.md.
 // Off unless Settings > Developer > "Record what I do" is on. Every press, key, command and edit (with its new value), every

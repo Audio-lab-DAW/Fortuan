@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the living picture in the cap of a big dial (Ilja's pick, 30 Dec 2026: "The dial's own cap draws what it does
 // and changes as you turn"). Only where the picture is true whatever the sound is; every other big dial keeps its pointer.
 // It is a drawing of the value, not a meter: it is drawn with the dial and costs nothing while the dial stands still.

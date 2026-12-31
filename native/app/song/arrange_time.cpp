@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-C): the song's time line as a whole. Sections (S.sections) and markers (S.markers
 // [{id,name,b,color}]), and every edit that moves time on all tracks at once: insert, delete, duplicate time, a section
 // dragged or copied as a block, all scenes laid out as a song. Such an edit is a list of pieces (TimeSeg): each piece of

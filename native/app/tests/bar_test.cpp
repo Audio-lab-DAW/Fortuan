@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the transport bar in the whole app, headless: the view switch, the loop's ends with their part of the song,
 // Capture with its notes, the Mixer button's looks, the CPU text, narrow windows. Pictures of the bar at twice the size.
 //   fortuan_native_bar_test --out DIR [--song FILE]

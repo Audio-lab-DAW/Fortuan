@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: favourites and colour tags of the Browser (Ilja, 23 Dec 2026).
 // Anything the Browser lists can be a favourite and can carry several colours at once. Every colour is a tag with a name of
 // its own ("Blue" until the user names it), and all eight have their own tab in the Browser, beside the favourites' tab.

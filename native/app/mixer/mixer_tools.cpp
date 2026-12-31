@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 8, part 2): the Mixer's tools. Cables dragged between strips, VCA faders, mix
 // snapshots, the routing map and the headroom guard. Same song data as the page: S.vca [{id,n,db,mute}] + t.vca,
 // S.snaps [{id,name,at,d:{tracks:{id:{vol,pan,mute,solo,sends,pre,fx:{fxid:{on,p}}}},master}}], S.hg {on,thr,tau,g}.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: the web (Ilja's pick, 27 Dec 2026; docs/native-ui/own-system-web.md). The browser is Firefox,
 // a program of its own beside the app; the system's tool "web" starts, shows and ends it. Here: its button and volume, its
 // sound beside the song (common/web_in.h), the video that pauses while the song plays, Live, and where downloads go.

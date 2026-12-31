@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the picture of a changeable copy that has versions (docs/native-ui/changeable-copies.md): a pad with a corner for
 // each sound, the first as it was frozen, the others as they were added. The dot between them says how much of each is heard. Its
 // place and the versions' dials are the same thing: mean value coordinates of the corners, so either moves the other exactly.

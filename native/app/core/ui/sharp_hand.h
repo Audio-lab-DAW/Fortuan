@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the hand of a dial (Ilja, 30 Dec 2026: smooth while it turns, sharp when it stands still). While it moves it
 // is a line at any angle. At rest it stands on the nearest of 60 unevenly spaced angles, drawn with the best pixels a search
 // found for that place; the value of the dial stays exact. How it was measured: docs/design/sharp-dials.md.

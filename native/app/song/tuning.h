@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the song's own tuning (30 Dec 2026, the Roast Room: "own tunings: load a scale file, or drag a key up or down").
 // What a song keeps and how the engine hears it: model/song_tuning.h. Here it is as the app changes it, and as a Scala file (.scl).
 #pragma once

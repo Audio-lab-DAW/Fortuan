@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): what the old app's Feel, Chance, Slide and controller lanes do to notes, as pure functions over
 // song values so the headless test checks them directly: the groove pool (built-in and the song's own S.grooves), Humanize,
 // the chords of the key, a note's chance / ratchet / condition (n.ch, n.rt, n.cd), slide and pressure shapes (n.nex), and

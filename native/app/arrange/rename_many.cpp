@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Rename several, see rename_many.h. The window writes the names it would give into
 // ArrangeScreen::namePreview; the headers and clips draw those until it closes. The song changes once, on Enter or Rename.
 #include "arrange/rename_many.h"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Grid's patch, see grid_patch.h. Numbers, sizes and places are the old web app's (GM, GSZ, gLay).
 #include "devices/grid_patch.h"
 

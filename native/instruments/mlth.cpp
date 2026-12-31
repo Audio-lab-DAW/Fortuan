@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Monolith ('mlth'), task MLT (19 Dec 2026): a modeling synth in the spirit of an exciter-into-resonators instrument. Something
 // sets an object ringing (Impact: a click, hard or soft, smeared into a scratch by Diffuse; Noise: white, coloured, crackle or a
 // pulse at the note, with its own envelope and a delay after the impact) and two resonators ring with it:

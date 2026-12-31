@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 13): headless checks of the plug-in side of the app.
 //   fortuan_native_plugins_test --out DIR
 // A fake engine answers the plug-in commands as 421Thalamus does (plugins, pluglist, plugparams, plugset, plugvals,

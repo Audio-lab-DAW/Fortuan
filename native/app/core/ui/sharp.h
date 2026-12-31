@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how sharp things are drawn, as Ilja picks it in the Scaling Lab (frame/scale_lab.h). The drawing code asks
 // this; nothing else sets it. The values here are what the app uses until a pick says something else.
 #pragma once

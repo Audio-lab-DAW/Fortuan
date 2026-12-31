@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // AudioLab's shared DSP toolkit (task NB, N1): everything in one include. See al_dsp_base.h for the list.
 #pragma once
 #include "al_dsp_base.h"

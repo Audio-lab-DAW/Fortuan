@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Task CPH (Ilja, 21 Dec 2026): the Capture panel's sound buffer stops writing after 1.5 s of silence, so its lane holds
 // still until sound comes back (the web's al-retro worklet gate). Positions are counted in written samples, not in time.
 // Pure: Retro (np_retro.h) asks it on the thread that brings the sound; gatedPush puts it in front of any other ring.

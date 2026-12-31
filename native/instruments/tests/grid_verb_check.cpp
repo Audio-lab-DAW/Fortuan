@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Grid's Reverb module on the Stage's ring (native/instruments/grid_verb.h, docs/reverb-ring.md), checked against
 // the eight-line module it replaced (kept here as it was, for comparing only):
 //   the module alone: it rings as long as the old one in the lows, mids and highs, is as loud on noise, begins when it

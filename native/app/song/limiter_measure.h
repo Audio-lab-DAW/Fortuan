@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the Limiter does to the whole song (28 Dec 2026). The song as it reaches the Limiter is rendered once
 // (song/limiter_scan.cpp); from then on every change of its dials is worked out here, with the engine's own device
 // (engine/core/dev_limiter.h), so the picture of the song, Learn and Fix say what will be heard.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Live on the screen (Ilja, 25 Dec 2026; docs/native-ui/live-screen.md). What plays, waits and is held is
 // song::LivePlay's business (song/live_play.h); these three views show it and pass clicks on:
 // - LiveRow: the parts of the song as buttons, above the ruler

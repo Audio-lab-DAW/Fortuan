@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // VST3, CLAP and Audio Unit plug-ins as engine nodes (task NB, N4). Built into alengine only when the VST 3 SDK is there (AL_WITH_VST3).
 // A plug-in instrument is an inst::Instrument (notes at their exact frames: Instrument::process splits the block at each
 // note, so every note reaches the plug-in at offset 0 of a span); a plug-in effect is a Processor that is not a worklet

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: what the user took along from another computer (Take to Fortuan OS there; plugins/os_bag.h). A card
 // says what is there and asks. Free plug-ins on the list are only offered once that is switched on in the Free plug-ins window
 // (Ilja, 27 Dec 2026: off, and it asks, it never fetches by itself).

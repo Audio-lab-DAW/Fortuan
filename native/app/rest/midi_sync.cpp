@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP8): MIDI clock and time code (the page's midi.sync, FT-F39).
 // Send: 421Thalamus makes the clock (24 a beat), Start / Continue / Stop, Song Position and MIDI Time Code at the samples they
 // belong to (native/engine/mix/np_sync.h); a small thread here hands them to the chosen MIDI outputs

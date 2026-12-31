@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task VMN): Settings > Chord sets. Ilja, 14 Dec 2026: the chord sets get a place in Settings, where you see
 // them all, load one and pick your favourites. The same sets, pins and groups as the Chord Match window and the Push's
 // hold-Note page (ChordMatch); nothing is kept twice.

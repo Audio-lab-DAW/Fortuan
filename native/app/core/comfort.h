@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task EASE): Settings > Look > Easy on the eyes: Night (brightness and warmth of the whole picture), OLED care
 // (dim when nothing happens) and Focus (only the arrangement, the transport and the Map). All off by default.
 // Night and the dimming are one colour filter on the frame's last copy to the screen (Window::setVeil): nothing is painted

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task WLP stream 5): warping inside audio clips with the web app's look (the page's warp view, #wzBar):
 // with the Warp tool (W) on, the clip being warped shows the grid dots band and the amber markers with their handles, and a
 // round bar floats under the clip: the warp mode (Beats / Smooth / Re-Pitch / Complex), Quantize (a setting of the clip, its

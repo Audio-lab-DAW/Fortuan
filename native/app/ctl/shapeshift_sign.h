@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The player's sign, drawn on the pictured Push and beside its name (the name: kSongPadsName in song_pads.h). Ilja, 30 Dec 2026:
 // name and sign may still change, so each stands in one place. The sign now: three pads and an open one (your shape, and the
 // place for a variation).

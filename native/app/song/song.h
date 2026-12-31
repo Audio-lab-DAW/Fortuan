@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): the open song as the arrangement screen reads it.
 // The song itself stays the stage 2 model's immutable value (fm::Value, native/model/); this file keeps a small typed
 // copy of what the arrangement draws (tracks, clips, notes, sections, peaks), rebuilt from that value after each change.

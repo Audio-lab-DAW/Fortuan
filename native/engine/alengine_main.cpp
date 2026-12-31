@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // alengine: 421Thalamus as a helper program for the Electron app (task NB-N1; since task NUI1, 21 Dec 2026, a thin
 // program over libthalamus, native/engine/thalamus/). One JSON object per line on stdin, one per line on stdout; the
 // protocol is in the notes at the top of thalamus/engine.cpp and in docs/native-state-protocol.md.

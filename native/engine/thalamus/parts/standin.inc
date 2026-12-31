@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The sound card is pulled out while the song plays (Ilja's list, 30 Dec 2026): nothing calls render() any more, so the song
 // stood still, and Live, the lights and everything that follows the beat with it. This thread calls it in the card's place,
 // into nothing, from the last callback on: the song keeps its time. It ends when an output opens, and what opening took is

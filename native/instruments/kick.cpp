@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Kick designer (preset "kick"), native (task NB2). The hit itself is NB-N3j's port of the app's kickRender
 // (engine/core/inst_kick.h), kept as it is; this file plays it: one hit per note at velocity x Level, the hit
 // before it choked in 4 ms, key tracking (Key track on: the hit follows the note, C1 = 36 is the set pitch).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Wavetable (preset "wtab"), native (task NI run 5): the app's scanning wavetable synth, written fresh in C++ on
 // native/dsp after the app's voice engine (PWL's wavetable path, pvParams 'wtab', SND-10a):
 //   the 12 built-in tables (Basic shapes, Analog PWM, Vowels, Filter sweep, Digital bells, Drawbar organ, Metal,

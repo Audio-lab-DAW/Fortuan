@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A small transform codec that never has enough bits (Bad Signal, 25 Dec 2026): what a tiny MP3 or a poor video call does to a
 // sound happens here because of what it does, not as an effect painted on top.
 //

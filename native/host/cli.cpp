@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // alvst3: test B of task NM1. A minimal VST3 host for the command line, written against plugin_api.h only.
 //   alvst3 scan [--folder DIR]... [--json FILE]        finds bundles and scans each one in a child process
 //   alvst3 run --plugin BUNDLE [--name NAME] --outdir DIR --tag TAG [--in FILE.wav] [--sr 48000] [--block 128] [--seconds 4]

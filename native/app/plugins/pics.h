@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: finds a picture for every plug-in of the scan list and keeps it small on disk (devices/plug_pics.h draws them).
 // Where a picture comes from, the first that is there:
 //   1. the picture of its window that a VST3 brings along (Contents/Resources/Snapshots),

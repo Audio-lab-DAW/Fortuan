@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Bitcrusher 'al-crush' (class Crush in WLSRC) on the engine core's interface (task NB-N3a).
 // Same arithmetic as native/dsp/al_crush.h (test A, NM1), with the settings read with JavaScript semantics.
 #pragma once

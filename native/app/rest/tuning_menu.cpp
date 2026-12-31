@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: ready-made tunings, special pitches and your own presets as one quiet menu (Ilja, 30 Dec 2026: other musical traditions
 // "without it being in your face", moods, and songs at a certain frequency). The Tuning window has it, and the scale menus of the note
 // editor and the keyboard end with one row "Tuning". Every tuning is also a command, so the search finds "maqam", "432" or "horror".

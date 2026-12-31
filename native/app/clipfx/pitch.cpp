@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): see pitch.h.
 #ifndef AL_MATH_SYSTEM
 #define AL_MATH_SYSTEM 1  // the app build has no vendored llvm-libc; bit parity with the page is not a goal here

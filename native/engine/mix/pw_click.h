@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task PW 5 (alengine 0.76, the web engine rests while 421Thalamus plays): the metronome's click played by the engine.
 // The page renders its own two click sounds (accent and normal, mono, at the engine's rate, with the click's own code, so
 // they sound as the web click) and sends them once with the beats to click on:

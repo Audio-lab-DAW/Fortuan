@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Serpent (type "serp", 25 Dec 2026): a loop that bites its own tail. The sound goes round, and on every lap it is treated once
 // more: by the effects that stand inside the loop (any device a Rack can hold: p.ch = [{fx: [{id, type, on, p}]}], dev_rack.h),
 // by a climb in Hz (every tone moves by the same number of Hz), by steps (every tone moves by the same interval), by Venom (a

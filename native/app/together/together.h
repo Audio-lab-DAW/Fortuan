@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: several people work on one song through a folder they share anyway (docs/native-ui/together.md). No account, no
 // server: File > Work together. Each track has one holder, who alone changes it. "Send" writes what is new into the folder,
 // with the finished sound of the changed tracks; what others sent comes into the song under its undo steps.

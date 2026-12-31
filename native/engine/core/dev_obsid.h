@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Crystal ('obsid'; called Obsidian while it was built): a plate of glass that breaks when it is hit (25 Dec 2026). Built only in 421Thalamus.
 //
 // Quiet sound goes through untouched, bit for bit. The start of a hit is found by how fast the level rises over what it just was

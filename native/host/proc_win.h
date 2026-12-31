@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB N3 W4 (VST3 on Windows, docs/native-windows-build.md): the scanner and the probe run every plug-in in a child
 // process, so a bad plug-in cannot take the engine down. On the Mac and Linux that is fork and exec (scan.cpp, diag.cpp);
 // on Windows it is CreateProcess, here. <windows.h> stays in proc_win.cpp so its macros never reach the host's code.

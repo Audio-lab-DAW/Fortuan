@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker spectral): the Spectrum view of an audio clip: the clip's part of its recording as a
 // spectrogram or a wave, with zoom, selection tools (time, frequency, box, lasso, harmonics, brush), Delete / Extract /
 // Attenuate / Erase / Heal / Hear, the list of edits (kept as shapes: click one to move, change or remove it) and the repair panel with the five devices. It talks to the song through SpectralModel (song_model.cpp adapts song::Song).

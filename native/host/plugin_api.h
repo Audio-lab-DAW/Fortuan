@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // AudioLab plug-in host layer: the one interface the engine talks to, whatever the plug-in format is.
 // Task NM1. Four implementations: VST3 (vst3_format.cpp), CLAP (clap_format.cpp), LV2 (lv2_format.cpp) and, on the Mac,
 // Audio Units (au_format.mm). Nothing in here names a format's own types, so the engine, the mixer, the project file and the tests do

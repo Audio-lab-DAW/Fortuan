@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what moves on the Push 1's pads and buttons besides the notes (Ilja's picks of 25 Dec 2026; docs/native-ui/push.md):
 // the picture of every function that goes on or off, running out from its button and back into it; a page's picture as it opens;
 // numbers that roll; the ripple around a pressed button and the sweep over the usable ones; the arpeggiator's lights on the held

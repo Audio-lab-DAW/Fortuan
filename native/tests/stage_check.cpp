@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Stage's room (engine/core/dev_stage.h on dsp/al_stage*.h; docs/stage-space.md), checked the way a listener would
 // complain about it:
 //   the ring: rings as long as the room's own maths says at 500 Hz, 1 kHz and 2 kHz (three rooms), then falls silent and

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Rack (task NGP8, 21 Dec 2026): the page's Rack device (FT-F33, type "ftrack") inside 421Thalamus. The web app played a rack by
 // splitting the track into group nodes in the scene (ftF33NbSplit); the native app sends the rack as one device and the engine
 // runs its chains side by side here.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): the song's chord lane as in the old app: the menus of a chord and of the lane, its editing by hand
 // (ArrChordRow), the Chords window (strip, progressions, write into a clip or a new track) and the Follow window (a track that
 // plays the lane by itself). The rules are in chord_lane.* and extras.*; nothing here runs while the song plays.

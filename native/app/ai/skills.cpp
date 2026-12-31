@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): the assistant's built-in skills (the page's AIS registry entries, rebuilt once):
 //   song      read the song, set track level/pan/mute/solo, tempo
 //   mix       measure the mix (only when asked), gain staging, clashes, mono loss, high-pass hints

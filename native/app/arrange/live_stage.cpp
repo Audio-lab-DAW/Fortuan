@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // See live_stage.h. Everything stands still but the line of the playing part, which is an overlay. The countdown is painted
 // again only when it says something else; the dials when a part takes over or a hand moves them.
 #include "arrange/live_stage.h"

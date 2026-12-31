@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3): the test scene of the skeleton: N animated shapes (2,000 by default: rounded
 // rectangles, circles, rings and short lines in 16 colours) plus animated number labels. It stands in for a busy DAW screen
 // (meters, clips, dials) to prove the one-surface Skia path holds display rate. Pure function of time and view state.

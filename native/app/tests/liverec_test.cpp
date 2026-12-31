@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: recording while Live plays (files/live_rec.h, song/live_log.h, song/live_take.h, core/live_takes.cpp;
 // docs/native-ui/live-engine.md, "Recording"), headless.
 //   fortuan_native_liverec_test --out DIR [--engine 0 | take | stage | layers]   (0: without 421Thalamus; take, stage, layers: only that part with it; exit code 0 = every check passed)

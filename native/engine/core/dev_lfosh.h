@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB FX run 48: the LFO Shaper ('shaper') in the native engine, written fresh from the page's device (ND('shaper'), shEval,
 // shCyc). A drawn curve (p.pts: {x, y, c}, c bends a segment; p.smooth: cosine segments) repeats once per cycle (p.rsync: a note
 // length on the song's tempo, or 'free': 1 / p.rate seconds) from the song's start, shifted by p.phase %, and moves one target:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Rename several (Ilja, 24 Dec 2026, number 37): with two or more tracks or clips selected, Rename names all of
 // them: one name with numbers, or one word replaced in every name. The names change on the tracks and clips while typing.
 #pragma once

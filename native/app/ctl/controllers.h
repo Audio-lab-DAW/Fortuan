@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): the controllers in the app. Owns the hub (on the platform's MIDI), ties its wakes to
 // the window's frame clock, registers the commands (MIDI learn, stop all controllers, Controllers window, Push window,
 // pad pressure) and keeps the Push in step with Settings. AppCore makes one; the song layer gives the ctl::Model.

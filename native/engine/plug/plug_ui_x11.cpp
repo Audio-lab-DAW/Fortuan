@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The plug-ins' own windows on Linux: see plug_ui.h; plug_ui_win.cpp is the model.
 //  - VST3 and CLAP plug-ins on Linux draw into an X11 window. The app's window is one too (under Wayland through XWayland), and
 //    an in-app panel is a child of it: it moves with the app, is cut off at its edges and never lies over another program.

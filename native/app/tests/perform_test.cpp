@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Push live performer: shapes on the pads, what each pad stands for, the exact replay, and the song that follows the player.
 //   fortuan_native_perform_test [--songs N]      (exit 0 = every check passed)
 // Songs and players here are made up; real playing is judged by ear.

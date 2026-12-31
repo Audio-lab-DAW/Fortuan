@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task MD native (lane O): the mixing devices of task MD in the native engine, written fresh on the shared toolkit
 // (native/dsp). They work and sound like the web devices, not bit for bit (the user, 28 Nov: "they just need to work").
 //   trans  Transient shaper (H33)  attack, sustain (%), speed, sens (%), atime, rtime (ms), look (ms, 0 to 5),

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the metronome's menu and tap tempo (Ilja, 24 Dec 2026), headless in the whole app. A right-click on the
 // metronome opens the menu over the bar; "Advanced" opens the rest beside it and the everyday part does not move; the
 // count-in, the accents, the levels, silent bars and tap tempo reach the settings and the engine's click line; the

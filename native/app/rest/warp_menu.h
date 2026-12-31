@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: from a warp marker on, a clip that leads the song tempo, and warps that stay with their recording
 // (docs/native-ui/warp-kinds.md).
 #pragma once

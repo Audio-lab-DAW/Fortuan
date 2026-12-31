@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the sound picture of an effect (Ilja, 29 and 30 Dec 2026: sharp filled waves, never rows of bars). In place of
 // the device's own picture it draws the last seconds of sound at the device, left to right in time, the newest at the right:
 // grey is what goes in and comes out alike, blue what the effect adds, amber what it takes away. While Delta is heard it draws

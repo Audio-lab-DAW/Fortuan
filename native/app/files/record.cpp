@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RECB): Record (see files.h). Audio takes come from 421Thalamus as files; notes from the Capture
 // path (midiwin::Hub::onNote) into NoteRec. No timer of its own: while recording, one wake of the window's frame clock
 // about 20 times a second moves the picture of the take (only the new slice repaints) and follows the loop.

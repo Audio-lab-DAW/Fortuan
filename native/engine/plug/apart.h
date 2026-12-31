@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Plug-ins beside the app (docs/native-ui/plugins.md, "Kept apart"): the plug-ins run in processes of their
 // own, "rooms", this same program started with "--al-plug-host". One that crashes or hangs takes only its room with it. Who shares
 // one (Ilja's pick, "Smart mix"): the proven, light ones all together, which costs least; a new, a heavy and a once crashed one each

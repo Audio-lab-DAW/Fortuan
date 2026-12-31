@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the quick moves of tools and mouse, made with real keys and drags (arrange/quick.cpp, ease/holds.cpp): hold a
 // tool's key, hear one clip alone, chop into pieces, paint copies, the zoom box, scrubbing.
 //   fortuan_native_quick_test --out DIR [--engine]      (exit 0 = every check passed; --engine: with 421Thalamus)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): the controller hub. Owns the MIDI system, finds devices, puts a profile on each
 // (Push 1, or generic MIDI with MIDI learn), turns recognised controllers on by themselves (never virtual ports), and
 // gives each one the app through ctl::Model. Event driven: a message is handled the moment the backend delivers it on

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A number 0..1 that belongs to two whole numbers (a branch and a beat, a piece and a hit): the same in every render, on every
 // machine. What a device leaves to chance is drawn from this and the song's place, so an export is what was heard.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: macro devices (decks/): the pictures and measures of all of them, how each one talks, what their keys and dials do
 // in the app, and their page in the settings (frame/settings_decks.h). Every device here is a pretend one.
 //   fortuan_native_decks_test --out DIR [--dump DIR]     (exit 0 = every check passed)

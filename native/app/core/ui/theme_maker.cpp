@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: see theme_maker.h. The numbers were judged by eye on the try-it page (docs/native-ui/themes.md); the
 // default code gives the colours of docs/native-ui/design-language.md.
 #include "core/ui/theme_maker.h"

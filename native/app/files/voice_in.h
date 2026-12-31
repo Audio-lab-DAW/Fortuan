@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the microphone for instruments (the old app's Listen and Teach).
 //  - Sing Synth: what you sing plays it, kept in key. Its notes are recorded when its track is armed.
 //  - Mouth Kit: every beatboxed hit plays a pad (or another track's instrument) and is recorded. Teach: eight hits per pad,

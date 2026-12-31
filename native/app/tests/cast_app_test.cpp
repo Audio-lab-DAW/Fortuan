@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Ballistic's casts in the whole app, with real clicks: the panel's Source, a sound from a file, from the song,
 // dropped on the picture and from a clip's menu, heard through 421Thalamus; undo, save and open again.
 //   fortuan_native_cast_app_test --out DIR     (exit 0 = every check passed)

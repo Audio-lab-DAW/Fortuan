@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The two parts of the dropout shield that stand on their own: a sound that is carried on (engine/mix/carry_on.h) and memory that
 // stays (engine/mix/mem_lock.h). The whole of it on a card with late blocks: tools/native-lab/shield_check.py.
 #include <chrono>

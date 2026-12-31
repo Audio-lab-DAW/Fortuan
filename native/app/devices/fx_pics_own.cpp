@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the pictures of the note devices that make their own notes (25 Dec 2026). They reckon with the engine's own
 // functions (engine/core/note_play.h); while the devices play, the engine tells where they are (Processor::drRead).
 //   Colony      the grid of cells: draw them with the pointer; the line that reads them, the newborn brighter

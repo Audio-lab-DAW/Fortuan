@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what is new in a version (Ilja, 28 Dec 2026): the lines of native/app/res/update-notes.txt and the list the
 // update window makes of them. The big changes stand on top as cards with a picture, the others as short names in three
 // columns, New, Better and Fixed; the sentence about one comes under the pointer (Ilja's pick, 28 Dec 2026: WY1 LO1 BI1 SM2 KI3

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB FX run 43 (3 Dec): Saturate ('sat', new, lane L's SND-16a N2) and the Drive ('drive', now on the same core with
 // Model, Tone and Bias, B29 Q4) in the native engine. Written on the shared toolkit from the web version (index.html
 // sndSatCore, v0.535): the same sound design, not bit for bit (streamline N5).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the channel panel of the shown track, at the left of the devices dock (Ilja's picks of 25 Dec 2026, code
 // LY1 ST5 LV3 CM1 HD2 LT2 F1 F2 F4 F5 F6 F8 F12; docs/native-ui/devices.md "The channel panel").
 //   left    the level: two bars in the track's colour, the fader as a white line across them, its number, the orange bar

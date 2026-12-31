@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the pictures of the note devices that play by themselves (25 Dec 2026; engine/core/dev_canon.h).
 //   Canon   one melody and the heads that read it. While it plays the engine tells which melody that is and where every head
 //           stands (Canon::drRead); at rest it is a made-up one. Under it a box for each head: click it on and off, its arrow,

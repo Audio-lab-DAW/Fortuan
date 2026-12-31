@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the quick add window (Ilja's pick BR7, 25 Dec 2026): a small search right where a device is wanted. It opens
 // at the pointer from "+ Add effect", from a "+" between two devices, from a double-click on the devices' empty room, under the
 // tracks and on an instrument track without an instrument. Typing narrows the list, the first one is marked, Enter adds it and

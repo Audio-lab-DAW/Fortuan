@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the note editor's calm colours (Ilja's picks of 24 Dec 2026: GD3, GR3 + GR4, NT2, KC1, CT1). Everything
 // comes from the clip's colour: a note is carried by its filled body, its hairline is a little lighter and never near white.
 #pragma once

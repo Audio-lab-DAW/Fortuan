@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: before a song goes to somebody else, does it carry copies of plug-ins? Makers have rules about recordings of
 // their sounds, so the user says yes once for each plug-in and song (docs/native-ui/changeable-copies.md, "To somebody else").
 #include <algorithm>

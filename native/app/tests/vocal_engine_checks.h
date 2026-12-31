@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a Vocal's quick settings and its singers over 421Thalamus (run by mixer_test.cpp with --only vocalEngine, where the
 // app is built with the sound engine): a lane on "Lead" is heard, a singer dragged to the left is heard on the left while it is still
 // held, and the lead sings on meanwhile.

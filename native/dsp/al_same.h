@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The same maths on every computer. std::sin, exp, pow and the rest come from each system's own library, and Apple's,
 // Microsoft's and Linux's answers differ in the last digit now and then. Most devices do not mind (130 dB and more under the
 // sound), but one that decides something from the number (which line is strongest, which way a particle turns) can grow that

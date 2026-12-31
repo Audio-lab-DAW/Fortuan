@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // libthalamus: 421Thalamus, the engine, as a library (task NUI1, 21 Dec 2026; before: alengine, engine_main.cpp).
 // alengine (alengine_main.cpp) is the program over it for the Electron app; the native app links it in-process
 // (thalamus.h). Below, the notes of the line protocol, which alengine speaks unchanged.

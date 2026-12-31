@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the own pictures of Emit, Vector Grain, Vector FM and Orbit (see inst_pics.h), drawn after the web app's.
 // Their particles come from the instrument's own code (inst_sound.h), a moment into a held C3.
 #include <cstdlib>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Vector Delay's particles, for its picture (see inst_sound.h). They are moved by the effect's own code, at a
 // low sample rate and without sound: where each one flies, and the time, the level and the side it gives its echo there.
 #include <algorithm>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task CTX): a canvas that draws nothing and writes down where every text lands: the ink box, the clip it
 // is drawn under, and the view that drew it. findings() then says which texts are cut, spill out of the window or lie over
 // each other. Used by layout_test.cpp.

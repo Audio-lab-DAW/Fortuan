@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: "Freeze heavy tracks in the background" (Settings > Performance, off by default). The engine does the work
 // (engine/thalamus/parts/freeze.inc): it picks the tracks that cost the most, records them one at a time and plays the
 // recordings. This part only says when: a few seconds after the last Play, edit or selection, never while something plays,

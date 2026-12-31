@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Note effects, part 2 (Ilja, 23 Dec 2026): the ones that need more than the notes themselves.
 //   nharm   Harmonize       every note moves to the nearest note of the chord the chord lane holds there, and can bring more
 //                           chord notes with it; held notes move on when the chord changes

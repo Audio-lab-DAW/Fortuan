@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
     {"keys=fortuan", "l||||||M10 3h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2Z\nt||||||16 13.5 8 Ft\ns|||4c8dff|||M11 15.5h10v1.8h-10Z"},
     {"keys=live", "l||||||M10 3h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2Z\nt||||||16 13.5 8 Li\ns|||cf9101|||M11 15.5h10v1.8h-10Z"},
     {"keys=logic", "l||||||M10 3h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2Z\nt||||||16 13.5 8 Lo\ns|||2c93fd|||M11 15.5h10v1.8h-10Z"},

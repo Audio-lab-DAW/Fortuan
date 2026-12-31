@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 11): the clip launcher's data (S.ses = {v:1, sc:[{id,n}], sl:{trackId:{sceneId:clip}}, q})
 // and its edits. Same shapes as the page (ftF8*): a slot clip is a normal clip with start 0 whose len is its loop length;
 // a scene with dock:true (older songs: named "Dock N") was made by docking a clip. Every edit is one undo step in the stage 2 store.

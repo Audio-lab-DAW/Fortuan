@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Tide (dev_tide.h) and the water it stands on (water.h), 25 Dec 2026: the water comes back at the end of its cycle; every setting
 // stays finite and bounded; the size of the calls changes nothing; the same bar sounds the same; open water leaves the sound's
 // balance alone, closed water shuts it; bands in key ring on the key's notes; a hit in closed water opens it and the ring runs on;

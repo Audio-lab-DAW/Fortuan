@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: chords inside Scales on the Push 1 (task PCH) and the notes the pads hold. With a chord type picked every pad
 // plays the chord of its own note in the song's scale; the note you hit always stays, an inversion moves the others under it.
 #include <algorithm>

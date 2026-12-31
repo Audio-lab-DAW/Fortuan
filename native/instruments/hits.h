@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Playing pre-rendered hits (task NB2): the Kick's hit and the Drum kit's kick pads. A hit is rendered once per
 // setting (off the audio thread when the settings come as a whole, see Kick::setJson) and played back at every
 // note; a new hit chokes the one before it with a 4 ms fade, as the app's kickPlay does.

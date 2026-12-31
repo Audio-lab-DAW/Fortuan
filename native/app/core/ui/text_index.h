@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: places in a UTF-8 text, shared by the text fields (widgets.cpp, text_area.cpp): the character and the word
 // before or after a place, and the same place counted in UTF-16 units.
 #pragma once

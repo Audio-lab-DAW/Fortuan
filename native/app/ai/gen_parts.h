@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the parts only the Generate window has (Ilja's picks of 26 Dec 2026: LY2 KD2 DR1 CT3 TK1 PC0 BT3).
 //   Drop      a drop-down: its name at the left, what is chosen at the right, an arrow
 //   Tick      a button with its name and a tick box

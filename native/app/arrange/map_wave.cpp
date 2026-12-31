@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task MWV): the Map's wave and spectrum, see map_wave.h. Numbers and colours are the web app's
 // (8264f85b: lfSgDraw, lfSgRec, INS.spec, NI_hrDraw).
 #include "arrange/map_wave.h"

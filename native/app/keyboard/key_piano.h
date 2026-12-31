@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): the keyboard piano window of the old web app (its tasks KBR, KBS and KQP). The computer's
 // keys play the armed instrument tracks, or the selected one, at any time, with no clip open. The window shows which key
 // plays which note (Keyboard: the user's own keyboard as it is, Piano with 1 to 5 rows, Pads), can be played with the mouse, moved, scaled, made compact, and

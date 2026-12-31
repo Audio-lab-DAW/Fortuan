@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The part that learns an effect (docs/native-ui/changeable-copies.md): from what went into it and what came out, the responses
 // that common/effect_shapes.h describes, by least squares. Two ways:
 //   learnBent   the seven inputs with responses of kTaps frames: EQs, drives, amps, width

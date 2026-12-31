@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The native instruments' interface and registry (task NB2, lane NB2: native/instruments/).
 //
 // An instrument takes notes and writes a stereo block. Notes land on the exact frame given (offset inside the next

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Sub (preset "sbass"), native (task NI): the app's sub bass built from exact overtones (sbsCore and the al-sbs
 // worklet). Written fresh in C++ on native/dsp. The wave is a sum of sine overtones, so it stays clean on every key:
 //  - the fixed part (worked out when a knob of it moves): a sine, Shape toward a triangle, square or saw (each overtone

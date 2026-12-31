@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // One program, a reader each run: fortuan_fuzz -reader=<name> <folders>. See CMakeLists.txt here.
 // A reader may say no to a file, but not crash, not read past its end, not run for ever, and not ask for memory without end.
 #include <cstdint>

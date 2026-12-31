@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Bounce (preset "bball"), native (task NI run 8): every note drops a ball, and every landing strikes wood, glass,
 // metal, a string or a drum skin. Written in C++ after the app's worklet 'al-bbi' (index.html, 'AudioLab Bounce engine
 // (v0.189)', bbiCore and BbiV):

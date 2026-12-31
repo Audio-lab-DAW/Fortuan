@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the ways to look at what is in the Browser. One choice for all its tabs, as in the Finder: the view stays
 // while one goes from tab to tab. A tab whose things make no sense in a view shows the closest one it has.
 //   Overview = everything at once, small rows in as many columns as fit

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task LGT): headless checks of the light of lit buttons (class Lit, core/ui/materials.h).
 //   fortuan_native_light_test --out DIR [--song FILE]   (exit code 0 = every check passed; retina PNGs in DIR)
 // Mute and Solo on a track and in the Mixer light the buttons next to them, the light goes when they go off, the

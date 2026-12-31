@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the six steps from a film to its music (docs/native-ui/video.md): Film, Moments, Tempo, Sounds, Level, Export.
 // Six numbered tabs (Ilja's pick SS2), so the way through is seen at a glance: what is done is green, the open one is lit, what
 // waits for something has a dot. A click opens a step's own tools under it; any step can be opened at any time.

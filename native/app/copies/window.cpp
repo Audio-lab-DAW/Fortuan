@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the window "Keep dials" (Ilja's pick VR3 DN4 ST5 MV3, 28 Dec 2026): which dials of the instrument go on turning
 // after the freeze, in how many steps each (a row of dots; drag it), other versions of the sound, and how large the copy gets.
 #include <algorithm>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 10): headless checks of the piano roll with the test clock (no sound).
 //   fortuan_native_pianoroll_test --out DIR [--song FILE]   (exit code 0 = every check passed; PNGs + summary.json in DIR)
 // First the note operations on their own (quantize, Back to played, velocity, length, slice, scales), then the piano roll

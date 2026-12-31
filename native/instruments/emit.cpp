@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Emit (preset "emit"), native (task NI run 9): a granular instrument. The picture is the spectrogram of a sample (time
 // from left to right, pitch from bottom to top); one or two emitters shoot particles across it. Every particle is a small
 // voice that plays the spot of the sample it is over: a stream of overlapping Hann grains (so its speed never changes the

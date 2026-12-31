@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A read between the samples of a delay line whose delay moves (chorus, flanger, vibrato, tape): task SE1, 23 Dec 2026.
 // A straight line between two samples (the old read) is a low pass that opens and closes as the read point slides: up to
 // 5 dB down at 15 kHz and 12 dB at 20 kHz half way between two samples, nothing on a sample. A sweeping delay therefore

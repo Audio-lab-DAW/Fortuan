@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The light ring as an instrument's own small reverb (Ilja, 24 Dec 2026: what the Mixer's Stage taught, in every reverb
 // it fits). ring::Ring (dsp/al_ring.h, docs/reverb-ring.md) with 16 lines and nothing it does not need here (no swing,
 // no shimmer), fed with the sound's middle, as the small room it replaces was. Used by Ballistic (venom.cpp). The

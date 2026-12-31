@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker "samples"): the sample library behind the Sample browser window and the drawer's Samples
 // tab (the page's ftsb* + SBX listening engine, FT-F31 / SBX / SBD).
 //   - Folders the user adds are scanned for audio files (WAV, AIFF/AIFC, FLAC: the decoders in the repo; no MP3 decoder).

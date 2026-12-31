@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Notes a device hands to another track's instrument (Catch, "Plays"). The device writes while it runs, the graph reads at the
 // start of that track's block: the source renders first (the graph ties the two as it ties a sidechain), so nothing waits.
 #pragma once

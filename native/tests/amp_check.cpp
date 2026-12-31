@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Drive as an amplifier (dev_amp.h, 30 Dec 2026): five amps and four cabinets. Plucked strings go in; what comes out is finite, about as
 // loud as what went in at every Drive, with more overtones the higher it stands; the three tone dials and the microphone do what they say;
 // a sound equal on both sides is worked out once and stays equal; turned dials and changed amps make no click; what folds back stays low.

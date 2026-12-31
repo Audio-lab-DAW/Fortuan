@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a device's controls on its picture, while its parameters are hidden (the web app's "Hover reveal" and
 // "On the picture", picked with a right click on the twin button).
 // Hover reveal: a clean picture with a line of values; the controls come up at its bottom while the mouse is over the device.

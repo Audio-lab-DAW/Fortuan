@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fractal (preset "crk"), native (task NI run 6): the app's pulse-pattern synth (index.html crkCore + CrkIn, v0.191 task P).
 // A source (saw, square, sine, noise, two detuned saws, or a saw with a sine sub an octave down; 8 notes, each with a
 // raised-cosine attack and a smooth release, velocity by Velocity) goes through Tone (a 12 dB low pass), then a repeating

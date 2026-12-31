@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the assistant's writing skills (studio.h): drum grooves for 19 genres, chords from the chord sets, melodies and
 // bass lines over them, sound recipes, short technical answers and the teaching mode. Every request is one undo step.
 #include <algorithm>

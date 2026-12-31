@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: finds the presets of the plug-ins on this computer (Ilja, 25 Dec 2026: all presets of all scanned plug-ins in the
 // Browser). Two places hold them:
 //   - preset files in the system's preset folders (.vstpreset, on the Mac .aupreset too). A .vstpreset says in its first bytes

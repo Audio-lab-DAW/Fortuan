@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: copies of effects (docs/native-ui/changeable-copies.md, Ilja's pick EF2).
 //   learned  a test sound goes through the effect alone, once for every step of a dial; from what comes out the copy is learned
 //            (native/instruments/effect_learn.h). First once as it stands: that says whether the effect rings, how close a copy

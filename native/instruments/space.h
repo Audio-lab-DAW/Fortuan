@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The built-in "Space" of the Plant and FX instruments: the small room every Plant and FX sound sends into, and a slow
 // stereo chorus doubling beside it (12 and 17 ms taps, a 0.35 Hz drift of 3 ms, at half level).
 //

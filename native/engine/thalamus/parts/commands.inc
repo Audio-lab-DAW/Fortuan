@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // task OVS (14 Dec 2026): the line reader. Commands run one at a time on run()'s thread (a project load can take seconds on a slow
 // Mac, 'status' takes the device lock); before, the shell's watchdog asked 'status' through that same queue, so a busy engine that

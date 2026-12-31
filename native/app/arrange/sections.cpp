@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-C): sections and markers on screen (see sections.h) and their menus. The song's side is
 // song/arrange_time.cpp. A block drag only moves a line; the song changes once, on release.
 #include "arrange/sections.h"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Task NL5: why does an instrument stay silent in this host? Measured, not guessed.
 // probeSilence renders a fresh instance of a plug-in under several host set-ups and reports each one, so a report from
 // the user's Mac says which part of the host set-up a plug-in depends on. Also: the [diag] lines for one instance, and a

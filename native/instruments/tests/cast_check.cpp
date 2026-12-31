@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Ballistic plays casts (24 Dec 2026, native/app/devices/cast.h): cycles at their places, pitch and level curves, the
 // attack, loops, the matrix; no click, no NaN, nothing allocated while it plays, and what it costs beside a table.
 //   cast_check        (exit 0 = every check passed)

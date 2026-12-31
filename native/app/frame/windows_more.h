@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker "settings"): the small frame windows the stage 14 PR left out, and the wiring of the
 // Settings rows whose native code exists. One call from AppCore (installMore) registers the commands in the frame
 // Registry (so menus, the palette and Settings' Action rows run them) and the Prefs observers.

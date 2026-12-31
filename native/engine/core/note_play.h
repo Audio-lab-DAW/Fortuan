@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What the note devices that make their own notes reckon with (dev_notefx5.h), apart from the sound: the app's pictures use the
 // same functions, so they show what will be heard. Standard library and song_notes.h only.
 #pragma once

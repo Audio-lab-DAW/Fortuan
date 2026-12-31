@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a mix of its own for a section (song/section_mix.h), headless.
 //   fortuan_native_section_mix_test --out DIR   (exit code 0 = every check passed; PNGs in DIR)
 // The song's side (what a section's mix changes, undo, saving), what 421Thalamus renders of it (with the engine built), and the

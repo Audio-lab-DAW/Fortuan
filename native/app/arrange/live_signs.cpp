@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // See live_signs.h. Cost (docs/perf/cpu-rules.md): nothing while the song stands. While it plays the line moves with the meters,
 // 30 times a second at most, as an overlay of four thin strips; the plate is painted again only while a part waits, and of the
 // beat lamps two are painted again, once a beat.

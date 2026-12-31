@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB knob glides (7 Dec 2026, API-43/44's 'NB needs': the user's native 'no clicks' rule; the web need not match).
 // A level, mix or gain knob that jumps (a knob move, a stepped automation lane: the engine applies settings once per
 // quantum) steps the output and clicks. KGlide follows its target with a one-pole glide of about 10 ms per sample; the

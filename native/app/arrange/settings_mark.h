@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Settings button at the right end of the top bar (Ilja, 30 Dec 2026; before that at its left end) is the
 // logo's pill: the solid
 // pill with the wave cut out of it is the whole button, with no button face around it. arrange/fortuan_logo.h draws it;

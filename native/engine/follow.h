@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The clock follower (task NB-N2b). When the sound comes from a sender with its own clock (the web engine
 // inside the desktop shell runs on the clock of whatever device the page plays into) and the engine plays on
 // another device, the two clocks drift by some parts per million. The "exact" ring (ring.h) then drops or

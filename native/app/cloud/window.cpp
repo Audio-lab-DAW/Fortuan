@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Cloud window (File > Cloud…, or the cloud in a song's tab) and its place in the app. Three pages: pick a
 // place, sign in, the songs.
 #include <algorithm>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: checks of the moves of the notes (Ilja's picks 11, 20, 21, 22, 27 of 24 Dec 2026): pianoroll/note_moves.cpp,
 // moves_window.cpp, moves_canvas.cpp. Called from pianoroll_test.cpp. Alone: fortuan_native_pianoroll_test --only moves
 #pragma once

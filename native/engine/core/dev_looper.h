@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Looper ('loopr'), 30 Dec 2026: a pedal for playing live. It records what comes in, plays it round and round, and records more
 // on top. Its buttons are numbers, so that a pad, a foot switch or a lane can press them:
 //   go     nothing yet: record. Recording: play it. Playing: record on top. On top: only play. Stopped: play from the start

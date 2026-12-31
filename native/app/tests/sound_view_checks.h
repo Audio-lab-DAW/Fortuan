@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What the user sees of the search by sound: the Samples tab, the Sample browser window and the switch, in the whole app with
 // StandIn for the model. Part of sound_search_test.cpp, included after its helpers. Pictures go to <out>/views.
 #pragma once

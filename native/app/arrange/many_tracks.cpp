@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // One hand, many tracks (Ilja, 24 Dec 2026): Mute, Solo and record held and moved on over other tracks, Alt-click on Solo, and
 // the volume or pan of several selected tracks at once. The headers and the Mixer both use this. docs/native-ui/arrangement.md,
 // "Many tracks at once".

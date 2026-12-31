@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the assistant's lists (studio.h FixList): what to fix in the mix, what differs from a reference track, and
 // where the arrangement's energy sags. Each finding has a number and, where a move exists, "fix 3" makes it as one undo step
 // and "undo 3" takes just that one back. The rest is said as advice for the ear.

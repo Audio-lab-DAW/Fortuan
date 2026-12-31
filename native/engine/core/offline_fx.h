@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A device chain rendered over a finished piece of audio (Clip FX in Fortuan Native: the render-once pipeline of an audio
 // clip runs the same devices as a track). Runs on the caller's thread, needs no loaded project and never touches the
 // playing graph: every device is made fresh in its own context.

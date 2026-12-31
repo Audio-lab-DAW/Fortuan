@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The notes the song allows at a beat, as model/scene.h (keystoneKey) hands them to a device: "kp", 12 bits (bit i = pitch class i),
 // and "tl", a flat list [beat, bits, beat, bits, ...] from the chord lane or a MIDI track. Used by Tide and Tide Notes.
 #pragma once

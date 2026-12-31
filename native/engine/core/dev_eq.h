@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Pro EQ ('eq', mkEQ2 in index.html) on the engine core's interface (task NB-N3e; SND-4 port, task NB run 34).
 //
 // Since SND-4 (v0.449, lane L) every band stage is a matched second-order filter (sndEqCore in index.html): the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Echo ('ech'), 28 Dec 2026, Ilja's pick EV1 CH1 TH3 RO1 CD1 GR1 PU1 PG1 LA1 EC1: an echo that knows the song.
 //
 // It plays Echo Tape (dev_echotape.h) as its sound and adds what a single machine cannot do:

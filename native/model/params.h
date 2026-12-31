@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan song model (task NUI stage 2, T5): the parameter registry, one table for the UI and the engine.
 //
 // Ids as the page's PAREG (paEnum): m:master, t:<track>:vol|pan, t:<track>:sd-<return> (a send), f:<track>:<fx>:<key>,

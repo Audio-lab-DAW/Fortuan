@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The null device (task NB-R2): the same device layer as coreaudio.cpp, for machines without Core Audio (Linux
 // CI, a build machine with no sound card). Two pretend outputs that behave like the user's two DACs in the ways
 // the engine has to respect:

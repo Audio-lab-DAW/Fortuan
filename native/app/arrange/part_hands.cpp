@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the macros, the XY pad and the Fill of Live's parts, the arrangement's side (song/part_macros.h). What a part
 // brings lies in the engine's automation list as steps (Song::partSteps), so a part's values are there on its first beat or
 // glide in; while a macro is in the hand its knobs leave the steps and follow the hand. Nothing here has a clock of its own: a

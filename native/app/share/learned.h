@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what Fortuan learns from playing, and sharing it (Ilja, 30 Dec 2026: "voluntary", "everything that it
 // learns from people also should be transparent", "nothing in your face"). docs/native-ui/sharing.md.
 // Only counts are kept: how early or late on the beat, how hard, how long, and how far apart notes are. No notes in order,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the small Push in the keyboard piano window (Ilja, 10 Dec 2026). While a Push, a Launchpad or an APC is
 // on, it shows what lies under the hand: the pads as they are lit and the notes played, and in Session mode the clips of
 // the launcher by name. A click does what the pad does; a clip can be dragged from here into the song.

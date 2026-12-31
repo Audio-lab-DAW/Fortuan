@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // ---- Detail inside the song (31 Dec 2026, core/dev_detail.h): the detail sliders of Upsample File as a device on a track, a group, a
 // return or the Master. What reaches the device is recorded once, while the song stands and nobody works, as the background freeze

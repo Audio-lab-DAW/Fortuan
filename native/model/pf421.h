@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan song model (task NUI stage 2, T4): the .421 song file (docs/project-file-v2-spec.md) and old .audiolab files.
 //
 // Open: mimetype, manifest (with the page's refusal sentences for newer files), the song from its pieces in root.k

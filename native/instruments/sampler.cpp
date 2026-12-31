@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Sampler (preset "sampler"), native (task NI): the app's sampPlay (Classic, One-shot and Grains), written fresh in
 // C++ on native/dsp.
 //   Classic: the sample from Start to End, looped between them while the key is held (Loop, on by default), with a

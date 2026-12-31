@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: automation lanes and modulators for every knob (feature audit step 1, 22 Dec 2026).
 //   fortuan_native_knobs_test --out DIR [--engine]      (exit 0 = every check passed)
 // Real pointer events on the devices dock's dials; --engine: exports through 421Thalamus (builds with FN_ENGINE), where a lane or

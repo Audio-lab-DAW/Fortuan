@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Task NUI stage 2 (T2): random edits, undos, redos and amends on the model, every operation mirrored into
 // al::doc::Document (native/engine/doc/doc.h) as the reference. After every step the structural hashes agree, every
 // step's inverse operations lead from its root after back to its root before, and undoing everything gives back the

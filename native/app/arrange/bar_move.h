@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: moving everything on the transport bar and the top row by hand (Ilja's picks, 25 Dec 2026, page "Movable
 // transport bar": E1 E2 S1 S5 T1 D1 with a soft ghost, G3 R1 R3, X1 X2 X3 X4 X7, D4, I1 I2).
 //   It starts with a right-click on an empty place of a bar, a right-click on a button (one with a menu of its own: > Customise transport bar), or by holding a button for half a second (Window::onHold).

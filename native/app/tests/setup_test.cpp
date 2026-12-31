@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the setup of a new app (setup/): it opens once on a first start, and once for somebody who has the app, every
 // question has its drawings and writes real settings, the app builds up, and "Set up again" keeps or puts back each group.
 //   fortuan_native_setup_test --out DIR      (exit 0 = every check passed; DIR gets the pictures)

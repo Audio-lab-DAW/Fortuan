@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser's Stash tab: clips kept out of the song, saved with it (song::Song::shelf). Each is drawn as the
 // arrangement draws it, with its length, its track and the bar it stood at under it. A click plays it, a double-click puts it at
 // the playhead, a drag puts it on a track. How clips come in, and where a dragged one lands: core/app_stash.cpp.

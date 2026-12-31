@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a Vocal in the Mixer, checked on the open Mixer with the test song and a Vocal track added to it (included by
 // mixer_test.cpp, --only vocal): "Singers" on its channel, the quick settings it opens (dials, chips, Edit voice), the same in the
 // Stage view's panel, and its singers in the room, one stage with the Vocal window.

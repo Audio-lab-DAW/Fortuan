@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: targets that follow the app instead of naming one knob, shared by controller templates, mixing surfaces and grids:
 //   @dev:<0-7>  the 8 knobs in reach on the selected track's device     @vol:<0-7> @pan:<0-7>  a bank of 8 tracks
 //   @ms         the master level     @pad:<0-15>  the drum kit's pads   @cmd:<name>  a button (play, devNext, tbNext...)

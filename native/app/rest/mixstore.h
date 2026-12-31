@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-E): the one store of track measurements. Every tool that wants to know how loud a track is, where
 // its energy lies or when it hits asks here instead of rendering tracks itself. One pass of the mixer measures all tracks at
 // once (Engine::measure); the store starts it only when a window or the assistant asked for it, only while nothing plays,

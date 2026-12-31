@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Outboard without a sound card (mix/outboard_hub.h, core/dev_outboard.h, instruments/outbi.cpp): two streams with clocks of their own
 // that start at any moment, a cable that takes a while, and a synth that answers notes.
 #include <cstdio>

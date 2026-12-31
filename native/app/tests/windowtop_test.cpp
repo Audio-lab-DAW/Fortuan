@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the window without a title bar (core/window_top.cpp) and where it opens (platform/window_place.cpp).
 // What is asked of the tabs' row at every point: empty places move the window, tabs and buttons do not; the room for the
 // system's buttons follows full screen, the interface size, Focus and an empty window. Pictures with the Mac's buttons

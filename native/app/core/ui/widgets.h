@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 4): the basic widgets, drawn after the page's controls (button gradient and border,
 // the blue "on" state, Inter text, amber units). The final materials (light engine, glass, dial screens) are stage 5:
 // these are the shapes and behaviour those materials will dress. Every widget repaints only its own area.

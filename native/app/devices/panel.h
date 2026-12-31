@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the one panel engine every device and instrument is built by.
 // Ilja's standard (9 Dec): picture left, parameters right; tabs on top for complex devices; presets always visible at the
 // top left of the parameter side, next to the tabs. The frame (colour line, name, power, modulators with the Map icon,

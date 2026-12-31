@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the two dials that change a device's sound the most. They are the first two on the Push, on every other
 // controller and in Remote Controls; for an instrument one dial is named too that a finger moves by sliding along its pad
 // (song/pad_slide.h). The table (main_dials.inc) was made by measuring every dial: tools/native-lab/main_dials.py.

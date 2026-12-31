@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Outboard's picture (30 Dec 2026): the way of the sound, from the song out to the hardware and back. The two lines
 // are how much goes out and how much comes back, with what they carry now; between them the box and how long the way takes.
 #include <algorithm>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker spectral): SpectralModel over today's song::Song and the arrangement's selection, and
 // the one call AppCore makes (install). c.cd.sp is written into the song value as one undo step; the clip's audio is the
 // decoded buffer (Song::writeAudio's float WAV). Extract puts the sound on a new audio track (Song::addAudio, saved in the

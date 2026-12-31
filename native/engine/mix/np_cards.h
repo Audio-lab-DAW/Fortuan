@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // More than one sound card at once (Settings > Audio > Several sound cards). The output that is open leads; every card in the list
 // plays the same sound, kept in step with it (dsp/al_follow.h).
 //

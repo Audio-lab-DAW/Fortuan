@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task MWV, Ilja 22 Dec 2026): the Map's scrolling wave and spectrum as they were in the web app.
 //   MapWave: the song's wave kept by song position as it plays (480 columns a beat), so the view follows the playhead,
 //     can be dragged back and zoomed, and a part played again is drawn again. Heat colours, beat and bar lines with bar

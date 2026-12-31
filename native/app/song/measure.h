@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the measuring devices hear (Loudness, Meter, Spectrum, Tuner; native/engine/core/dev_tap.h).
 // 421Thalamus measures the loudness of every Loudness and Meter in the song all the time, so that the integrated value is
 // right also when nobody looked. Everything else, the spectrum, the pitch, the stereo picture, is worked out by a

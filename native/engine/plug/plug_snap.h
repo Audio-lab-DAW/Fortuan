@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A small picture of a plug-in's own window, for the Browser (native/app/plugins/pics.h).
 //  - plugUiSnap: of a window that is open in the app (editor action "snap").
 //  - plugShot...: a plug-in is loaded in a process of its own, its window opened out of sight, pictured and thrown away.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: clips tied together and locked clips (Ilja, 24 Dec 2026, numbers 9 and 24 of the advanced gestures).
 //   clip.tie = an id: the clips with the same one are picked, moved, copied, cut, deleted and muted together. The selection takes
 //     all of them (ArrangeScreen::select), so every command that works on it does. A copy is a group of its own.

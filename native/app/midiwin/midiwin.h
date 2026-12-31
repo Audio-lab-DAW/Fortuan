@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker midiwin): Capture and Chord Match in the app: the hub that holds their state, the
 // windows, and the commands (one install() call from app_core.cpp). docs/native-ui/capture-chordmatch.md.
 #pragma once

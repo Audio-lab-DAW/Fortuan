@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Tuning window (30 Dec 2026, the Roast Room: "own tunings: load a scale file, or drag a key up or down").
 // One round of the scale as keys: each stands as far above or below its usual place (the dashed line) as it sounds. Drag a key
 // and the song plays it there from its next note on; the key sounds on the selected track while the hand is on it. Drums, audio

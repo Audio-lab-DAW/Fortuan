@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan song model (task NUI stage 2, T2): the structural hash of native/engine/doc/doc.h (Hasher) over a Value.
 // The same byte stream, so fm::hashOf(v) equals al::doc::hashOf(the same document as a doc::Val): two FNV-1a 32-bit
 // lanes, object keys sorted by their bytes (key order does not matter), numbers as their 8 bytes with -0 as 0.

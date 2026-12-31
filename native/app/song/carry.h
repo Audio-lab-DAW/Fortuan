@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: "Keep going into the drop" (wishes on the song, docs/native-ui/wishes.md). A marked build is carried over
 // its end: the last pattern of each track goes on without a gap, and its knobs stay where the build ended instead of being
 // reset by the new part.

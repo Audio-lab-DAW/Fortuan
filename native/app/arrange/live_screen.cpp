@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Live on the arrange screen (docs/native-ui/live-screen.md): the row of parts slides in, the view may go to the
 // playing part, the menus. song::LivePlay plays; ArrangeScreen::livePartsChanged() is the one place that hears of every change.
 #include <algorithm>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the direct way of what is played to the engine, with nothing of the app's thread in it. That thread says ahead of
 // time what a port plays (routes); the MIDI system's own thread plays it (play) and hands the message on together with what it has
 // sounded, so the app records and shows it and sounds only the rest (MidiSounded, ctl/midi.h). A key that went down this way comes up

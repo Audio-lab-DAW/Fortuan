@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's Console look, as Ilja picked it on 23 Dec 2026 (docs/native-ui/mixer.md, "The Console").
 // A channel on the slate ground, top to bottom: its name as a solid key in its colour, the picture, the effects as tiles,
 // the sends, the output, the pan screen, the level as a slim column with a plain line as the fader's cap, the volume as a

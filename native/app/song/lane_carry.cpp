@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the automation under a clip goes along when the clip is moved, copied, cut or pasted (Ilja, 24 Dec 2026, number 1
 // of the advanced gestures), as in Ableton Live and Bitwig. "Lock automation to the song" (S.autoStay) keeps the lanes in place.
 //

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the playhead in the arrangement (Ilja's pick of 23 Dec 2026, 22:11Z): the ruler's marker and what it
 // shows, the line over the tracks, the pointer on it, its menu. The shapes are in arrange/playhead.cpp; here is what the
 // song and the mouse say. Everything is drawn in overlays: a playhead that moves paints nothing under it again, and its

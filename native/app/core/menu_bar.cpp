@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the menu bar. ONE list for the Mac's menu bar and the Windows menu (Alt): File, Edit, Create, Track, Clip,
 // Transport, Mix, View, Window, Help, laid out like other DAWs. Every line is a command of the registry (its id), or one of
 // the few fixed Commands that need the focused field (Undo, Copy, Save...). The menus only show commands: a key is never

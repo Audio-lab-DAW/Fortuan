@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Time Machine's side of the app. When a version is made, going back to one, and the versions inside the
 // song file: a .421 carries its versions with it (history/index.json, as the web app wrote it), so they are there on another
 // computer too. Each open song's versions are listed under its file, a never-saved one under its autosave name.

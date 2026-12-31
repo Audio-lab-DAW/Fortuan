@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 10b): the rest of the piano roll. Quantize to a groove or another track's hits,
 // pressure curves, editing inside the zoomed clip, step sequencer clips, follow tracks and the arrangement's chord lane
 // row, loop-record takes, and the piano roll's settings kept in Prefs. See piano_roll.h and docs/native-ui/pianoroll.md.

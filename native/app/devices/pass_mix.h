@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the curve of the one Type dial (25 Dec 2026), for the pictures of the Filter, the Auto Filter and the Grid's Type
 // filter: low-pass, band-pass at 1/3, high-pass at 2/3, notch at 1, mixed as vfilt::Morph mixes them (native/engine/core/filter_models.h).
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Master in the devices dock. Real pointer events: the Master row, its FX button and the Mixer's Master strip
 // select it; its effects are edited, added, switched and removed in the dock; Bass mono; going back to the track.
 //   fortuan_native_master_test --out DIR      (exit 0 = every check passed)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the mice and the keyboard on Linux (input_devices.h), as the kernel lists them. What the keys write comes from
 // the layout in use. A Logitech receiver is shown as itself: asking it which mouse it has needs rights a program does not have here.
 #include <SDL3/SDL.h>

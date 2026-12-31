@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: drum mode of the note editor (Ilja's pick D3 of 23 Dec 2026, kit groups): what the pads of a kit are called,
 // which colour and group they have, and which rows the editor shows for them. Pure; drawing and the hand: canvas_drums.cpp.
 #pragma once

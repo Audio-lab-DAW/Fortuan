@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Rack's split (30 Dec 2026): in place of hearing the whole sound, each chain hears one part of it. The parts add up to the sound again,
 // so a Rack whose chains are empty changes nothing you hear.
 //

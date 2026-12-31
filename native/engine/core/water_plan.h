@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The melody two waters play: what Tide Notes (dev_notefx4.h) does on every step, without the notes' keeping. Std only, so its
 // picture (native/app/devices/fx_pics10.cpp) asks the same function and shows the notes that will sound.
 #pragma once

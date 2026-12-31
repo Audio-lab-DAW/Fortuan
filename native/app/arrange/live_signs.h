@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the signs that Live is on (Ilja, 27 Dec 2026; docs/native-ui/live-signs.md), wherever you are in the app:
 // - LivePlate: a lit red plate "Live" in the middle of the top row, in place of the hints
 // - LiveSigns: a line along the window's edge (Settings > Arrange > Live: it runs with the part, or stands), and the big word

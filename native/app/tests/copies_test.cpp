@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Freeze that keeps dials (docs/native-ui/changeable-copies.md) in the whole app, with 421Thalamus' own sound (--engine): the
 // question, the window, the recording, a copy that sounds like the instrument and follows its dials, saving, undo, Unfreeze.
 #ifdef __APPLE__

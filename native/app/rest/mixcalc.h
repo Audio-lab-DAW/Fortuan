@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-E): the sums behind the mix windows (mixwin.cpp), as the old app did them: gain staging, mono loss,
 // tracks that cancel each other, low ends nobody needs, the kick's pitch curve, what makes a peak. Pure: measurements and
 // numbers in, numbers out.

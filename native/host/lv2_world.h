@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What an LV2 bundle (a folder ending in .lv2) says about its plug-ins, read from its text files (lv2_ttl.h). None of the
 // plug-in's code runs here.
 #pragma once

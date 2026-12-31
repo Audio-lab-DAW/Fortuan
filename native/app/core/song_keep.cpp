@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: unsaved work is never lost (Ilja, 14 and 26 Dec 2026).
 //  - before the app closes, a song closes or another one opens, its unsaved changes go into a file in the settings folder
 //    ("autosave"), with its name, its own file and the view beside it. Only then comes the question (save_ask.cpp);

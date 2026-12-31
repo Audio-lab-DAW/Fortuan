@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the instruments' own pictures and their grab points, as in the web app (its task IVT touch engine).
 // Each picture says how wide it is, how it is drawn and where its handles sit. PictureView (panel.cpp) does the rest for
 // all of them: a handle lights up under the mouse with its number, a drag moves the same values as the dials. Both are pure

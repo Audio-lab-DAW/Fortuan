@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The modulation and time family of the web engine's worklets, ported statement by statement (task NB-N3c):
 //   chorus -> 'al-chorus' (Cho), imager -> 'al-imager' (Img with Sp4), vocoder -> 'al-voc' (Voc)
 // Source: WLSRC in index.html (v0.230, the same text as v0.229). Same rules as dev_dynamics.h: JavaScript numbers

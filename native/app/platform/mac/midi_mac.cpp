@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): Core MIDI for ctl::MidiSystem. Core MIDI reads on its own thread; each complete
 // message is posted to the main queue, so the app handles it on the UI thread at once (no frame wait, no lock in the app).
 // Hot-plug: the client's notify proc posts "ports changed". A device without an entity (IAC, Network Session, another

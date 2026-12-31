@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What apart.cpp needs from the system, once for each: a process of our own, a line to it, memory both see, and a wake-up that
 // reaches into the other process. Linux: socket, memfd, futex. Mac: socket, shm, __ulock (os_sync since 14.4). Windows: two pipes,
 // a file mapping and two events, whose handles the app copies into the process.

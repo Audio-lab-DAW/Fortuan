@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): the sample listening engine (the page's SBX, PR 496): every sample of the user's
 // folders is listened to once in the background (sound words, a 34-number fingerprint, pitch colour, key, tempo), then
 //   Find similar  = z-scored, weighted distance between fingerprints over the user's own library

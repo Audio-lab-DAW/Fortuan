@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB FX run 48: the Comb and Resonator ('comb', lane L's SND-18a, v0.552) in the native engine, written from lane L's notes
 // (tools/engine-lab/snd/snd18_src.js, sndCmbCore): per side up to four tuned delay lines (the Chord menu's notes), each a
 // feedback comb (Resonator: y = x + g LP(y[n-D])) or a feed-forward one (Notch: y = x + g LP(x[n-D])), g = 0.99 x Feedback;

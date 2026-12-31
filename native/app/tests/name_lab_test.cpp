@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Artist Name Lab on the whole app with a made-up AI: the names that come with it, marks and what is learned
 // from them, taking a name and giving it back, names from the AI, and what is kept over a restart.
 //   fortuan_native_namelab_test --out DIR      (exit 0 = every check passed)

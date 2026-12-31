@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the one control of the Automation editor (arrange/auto_editor.h). A tile is a small picture of what it does to
 // a line, and under it a control that shows at a glance how it is moved (Ilja's pick of 26 Dec 2026): a track with a handle, a
 // small dial, or a bar that fills with the name and the value inside. At rest the picture is grey and says "off"; moved, the change

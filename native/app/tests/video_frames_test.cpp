@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: video/ (frames.h, film.h) on films that ffmpeg makes here. Without ffmpeg there is nothing to check: skipped.
 //   fortuan_native_video_frames_test --out DIR [--only NAME]
 #include <chrono>

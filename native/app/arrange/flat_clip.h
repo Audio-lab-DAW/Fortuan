@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a clip of the flat look (docs/native-ui/design-language.md) outside the arrangement: a slot of the Clips
 // view, a clip in the Stash. Body, name strip and edge are the arrangement's own.
 #pragma once

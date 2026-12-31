@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's ⚙ menu (Ilja, 24 Dec 2026: "more compact", the channel to click at the left stays, the fader
 // designs and the stereo pictures behind a drop-down arrow). At the left a small channel whose parts are clicked on and
 // off, at the right what is chosen now: the fader, the stereo picture, the picture, where the names stand, how the effect

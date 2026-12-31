@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7 part B): views over the whole song: phrases and the DJ check (arr.phrases), the build
 // designer (arr.build), the energy arc and the drawn target line (ni.energyArc, ni.drawArc), the harmonic ruler
 // (ni.harmonicRuler) and the guided tour (help.tour). The frequency map, kick and bass and the levels are pages of the Mix

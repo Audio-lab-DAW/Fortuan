@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The plug-ins' windows where alengine has none (the Linux build of the core): see plug_ui.h.
 #include "plug_ui.h"
 #include "plug_snap.h"

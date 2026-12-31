@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // Hear only what an effect changes (alengine 1.77, Ilja, 24 Dec 2026): {"cmd":"difference","n":"<node>"|"@master","i":<the scene's
 // fx index>,"fx":"<its id>","on":true} plays, in place of the song, what this device adds and takes away: its sound minus what went

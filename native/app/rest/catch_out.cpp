@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what Catch plays beyond its own track. Its instrument track is played inside 421Thalamus (note_send.h); here
 // the same notes go to a picked MIDI output (a thread, every millisecond) and to Record and Capture of the track it plays.
 // Nothing runs while no Catch in the song has "Plays" or "MIDI out" set.

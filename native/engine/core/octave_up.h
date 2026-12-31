@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // An octave up in the same time for chords and other sound of many tones (Punch Card, 25 Dec 2026), where turning back on a
 // matching wave (dev_pcard.h) finds no place that fits all of the tones at once.
 //

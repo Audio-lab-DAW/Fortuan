@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): the arrangement screen, first usable milestone. Open a .421 (or an old .audiolab),
 // see the tracks, sections and clips, play it through 421Thalamus, scroll and zoom at display rate. Read-only editing for
 // now, except what playing needs: mute, solo, tempo, loop, the play position.

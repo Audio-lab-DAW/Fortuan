@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the right-click menus of the two bars, entry by entry as in the old app (Quick actions on the logo, Play,
 // Record, the tempo box), and "Hide the ..." / "Customise the ..." for every control of the bars.
 // A hidden control keeps its key and command, and comes back from the logo's menu (Show again). The rules are settings

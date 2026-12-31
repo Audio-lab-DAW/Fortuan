@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Every control of every Settings page, worked with the pointer (Ilja, 28 Dec 2026: "go through every setting in the software
 // and the OS and make sure each one works and its number updates"). No list of rows is kept here: the pages are walked, so a
 // new row is checked without a line added. Included by settings_test.cpp after Rig.

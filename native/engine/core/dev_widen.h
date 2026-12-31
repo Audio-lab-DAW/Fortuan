@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Widen ('widen', 28 Dec 2026): two copies of the sound, a little higher on the left and a little lower on the right.
 //
 //   A copy      two read heads half a window apart on a short memory, each running a little faster (or slower) than the song and faded

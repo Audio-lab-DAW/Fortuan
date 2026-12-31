@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7 part C): DAWproject export / import, the send bundle with notes pinned to bars, signing the
 // files you save, a device from a file, the Sampler's zones and round robin, the warp tool.
 #include <algorithm>

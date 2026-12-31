@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB 1.25 (task API's 'NB needs', 7 Dec): clip envelopes (volume, pan, filter cutoff, resonance) on MIDI and audio clips,
 // and fades on MIDI clips, as the web engine's clipChain plays them: the clip's sound -> fade gain -> volume -> pan (a stereo
 // panner, the Web Audio rule) -> a low-pass (2 poles, Q in dB as Web Audio's BiquadFilter; only when cut or res is drawn).

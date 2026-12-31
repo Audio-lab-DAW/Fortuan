@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 4): the retained view tree every screen is built from.
 // - View: one node of the tree, laid out by Yoga (flexbox, the page's own layout model), paints itself in local points.
 // - Window: owns the tree, the overlay layers (menus, tooltips, notifications, dialogs), the theme, input routing

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the set list (Ilja, 25 Dec 2026, LX7; docs/native-ui/set-list.md): songs in a row for a show, each with its parts.
 // While Live is on, the song after the one that plays is read and made ready beside it (song::NextSong), so it takes over where a
 // part would, without a gap. This class holds the list, gets the next song ready and changes over; the window that shows it is

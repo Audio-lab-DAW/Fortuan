@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-E): Check my mix: everything the measurements find in one sorted list, with Show me and Fix; the
 // Clashes and the Fit to headroom windows are the same list with one kind of finding. The other checks: mixwin.cpp.
 #include "rest/mixcheck.h"

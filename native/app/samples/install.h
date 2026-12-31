@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP samples): wires the sample library and the clip log into the app with one call from AppCore.
 //   commands: smp.panel (Sample browser…), smp.addFolder, smp.rescan, mix.whereClipped (Where it clipped…), mix.clearClips
 //   the listening thread runs only while the transport is stopped (fed by ArrangeScreen::onMeters)

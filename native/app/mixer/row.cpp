@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a channel as one row (Ilja's pick of 25 Dec 2026: the Focus view shows every channel as a row, the Master
 // last, and the panel for the picked one stands under them, mixer/focus.cpp). Left to right: a group's arrow, the name,
 // M S and record, stereo and pan, the level with its fader lying down, the volume, the highest peak, the effects, where

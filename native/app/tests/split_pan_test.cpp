@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: split stereo pan (24 Dec 2026): a track's left and right channel each have a place between the speakers.
 //   fortuan_native_split_pan_test --out DIR [--song FILE] [--engine]      (exit 0 = every check passed)
 // Real pointer events: the right-click menu and the two brackets in a track header, the Mixer, its Focus panel and the strip

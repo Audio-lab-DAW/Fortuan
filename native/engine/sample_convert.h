@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Float to the device's own sample format (task NB-N1). Used when the device runs an integer format that the
 // system does not mix (exclusive, "integer mode"): then the engine itself writes the bytes that go to the DAC.
 // Rule: value * 2^(bits-1), rounded to nearest, clamped. A 24-bit sample that came from a 24-bit file goes

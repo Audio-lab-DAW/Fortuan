@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Sing's picture (24 Dec 2026), the same touch engine as the other effects' (fx_pics3.cpp).
 // While it listens: the voice of the last seconds, the notes it plays with their harmony, how loud it is against the Gate. While
 // it does not: the same for a made-up voice, found by the engine's own note finder, so every dial shows what it does. In Drums

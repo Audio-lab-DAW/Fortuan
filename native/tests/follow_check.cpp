@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Several sound cards in step (dsp/al_follow.h, al_lineup.h) in pretend time: two crystals that differ, callbacks that come early and
 // late, other rates, a card that stops; then the lining up. What counts is when a sound leaves each card, not when it was read.
 #include "../dsp/al_lineup.h"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a modulator's own dials as knobs (25 Dec 2026; Ilja: every dial can be modulated). Their ids are
 //   m:<track>:<modulator>:<key>          a dial of the modulator: its p's key
 //   m:<track>:<modulator>:d@<knob id>    how far it moves that knob; c@ the shift of a Sigil's, Weather's or Web's output, s@ how far ahead it is (not a Web's)

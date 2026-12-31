@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the rows of Settings > Audio do beside the listening stage: the lists of outputs and inputs, the pair
 // of outputs, the read-outs under "Running now", the test tone, the measured recording delay, "Stop all sound" and
 // "Restart the audio engine". It also follows the computer when its default output changes. No own timer: the read-outs

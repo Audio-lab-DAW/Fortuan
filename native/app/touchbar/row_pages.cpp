@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Launch and Presets on the touch strip (Ilja's picks LA1 and PR1, 26 Dec 2026): names side by side, a finger
 // slides through them, a tap picks one.
 // Launch: the song's parts. The song goes on there at the next bar; the part blinks until then. In Live it is the same as a click

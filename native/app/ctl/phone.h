@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a phone or a tablet as a controller (Ilja's pick PH3 MO2 PR1 FO1, 28 Dec 2026). The phone opens a page that
 // Fortuan itself gives (res/phone/page.html, over ctl/phone_net.h); nothing is installed on it. Pages: the selected device's knobs,
 // its window as a picture that can be touched, keys or pads, the mixer. It makes no sound itself.

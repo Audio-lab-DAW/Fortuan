@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a place that keeps songs (Ilja, 27 Dec 2026: "save your projects on that cloud or your own server", also
 // "without an account"). A Place is a small store of files by name: a folder that iCloud Drive, Dropbox or Syncthing
 // carries along, or a WebDAV server (Nextcloud, a NAS at home, Fortuan's own small server in tools/own-server).

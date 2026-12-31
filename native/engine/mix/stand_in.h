@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The recording of a track with plug-ins that stands by for them (docs/native-ui/plugins.md, "Recordings that stand in"). The app
 // records such a track while nothing plays and keeps the sound in the song; the scene names it ("rec" of a node). It is heard
 //  - always, when one of its plug-ins is not on this computer;

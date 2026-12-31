@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Echo's own controls beside its dials (Ilja's pick CH1 TH3 GR1 PU1 LA1, 28 Dec 2026). A design line places them
 // like the picture's tools: "c:@use" where to start, "c:@pads" the six characters, "c:@groove" the time as a rhythm, "c:@throw"
 // the button that is held, "c:@lamps" what goes wrong and a click that repairs it.

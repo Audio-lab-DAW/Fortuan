@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-E): fair compare, as in the old app. Alt + click on an effect's on/off switches it off and lifts or
 // lowers its track by the level the effect was adding, so you judge its sound and not its loudness. The level is measured on
 // this track over the loop (or 8 bars around the playhead), after the effect against before it; while the song plays it is

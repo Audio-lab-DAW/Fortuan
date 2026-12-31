@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the song overview. Real wheel, key and pointer events: zooming out past the far end opens it (a short
 // nudge does not), it closes without flicker, Esc goes back to the same place, clips are selected in it, a double-click
 // zooms far in, and while the song plays only the playhead and the loudness row change.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the one update window (Ilja, 28 Dec 2026): it keeps its size and place while the steps come and go in it: a new
 // version found, downloaded, installed, and after the restart what is new in it. Help > What Is New is the same window.
 #include <algorithm>

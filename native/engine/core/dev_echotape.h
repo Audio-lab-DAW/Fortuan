@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Echo Tape ('etape'), task NB H30 (the user, 2 Dec 02:10 and his picks 05:20): an echo in the family of the tape and
 // analogue echo machines, built straight in the native engine (no web version). Research: docs/research-echo-tape.md
 // (lane L). Our own names everywhere; no maker's, machine's or artist's names in the app.

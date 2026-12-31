@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Phaser ('phaser') and Blur ('blur') in the native engine (task NB FX, 2 Dec, run 38).
 //
 // Written fresh on the shared toolkit (native/dsp, streamline N1 N6) from the web versions (mkPhaser and mkFx2's

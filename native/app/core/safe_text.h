@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: text that is drawn or measured straight with an SkFont (no paragraph), and cutting names.
 //
 // Skia on the Mac ends the app when it is given text that is not whole UTF-8 (1.821: a track called "Riff 169

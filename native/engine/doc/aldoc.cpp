@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // aldoc: the engine's project document on its own, for the protocol tests (task NB-R7).
 // Reads one JSON command per line on stdin and answers one JSON line each on stdout, with the same commands
 // alengine will take when the bridge carries edits (docs/native-state-protocol.md):

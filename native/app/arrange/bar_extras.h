@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-B): the extra parts of the transport bar (the old app's "Edit transport bar" > Add): a flexible gap,
 // a fixed space, a divider, time of day, song progress, tap tempo, loop length, work timer, section, previous / next section,
 // MIDI light, clip counter, Night (a moon that opens its slider). Added on the Workshop's Controls page; kept in the setting ui.extras ("tod.1,gap.1").

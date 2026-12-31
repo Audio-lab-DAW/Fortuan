@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP samples): the screens of the sample library and the clip log.
 //   SampleBrowser  - one view for both the Sample browser window (command smp.panel) and the browser drawer's Samples tab
 //                    (compact): the folders as a tree (folder_tree.h), or what a search or a filter found; search, favourites, colours, tags, kinds, Fits this song, Find similar, preview,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // key_delay.h with made-up rooms: known delays, two sample rates, noise, an echo louder than the first arrival, a quiet key, a voice.
 #include "../common/cycle_use.h"
 #include "../engine/mix/key_delay.h"

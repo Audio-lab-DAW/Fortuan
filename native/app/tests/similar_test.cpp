@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: similar sounds in the whole app, with 421Thalamus listening on the side.
 //   fortuan_native_similar_test --out DIR                 (exit 0 = every check passed)
 //   fortuan_native_similar_test --out DIR --prints FILE   listens to every preset and drum sound of the app and writes

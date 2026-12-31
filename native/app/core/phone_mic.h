@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a phone as microphone for room correction (Ilja, 27 Dec 2026: "use your phone as the microphone", "a QR code
 // appears, and then it goes to the web app"). The code on screen opens a page (phone/public); the page listens and sends what it
 // hears, locked (phone_lock.h), over a small server that can't read it (phone/src/worker.js). Nothing to install, no account.

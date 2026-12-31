@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: reads a REAPER project (see rpp_read.h). The file is text: a line holds words, "<NAME ..." opens a block and ">"
 // closes it; times are seconds. What the numbers sound like (fades, faders, envelopes) was measured from REAPER's own renders.
 #include "imports/rpp_read.h"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan OS: what Settings > System says about the trackpad, mice and keyboards, shared with programs/fortuan-input.c, which
 // sits between X and libinput. One small file in memory, /run/fortuan/input: the app writes it, X reads it at the next touch,
 // so a slider is felt while it moves. `prepare` puts the kept copy (data/input) there at every start. C and C++.

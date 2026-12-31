@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's level kinds LUFS fast, LUFS slow and True peak on the open Mixer (included by mixer_test.cpp; alone:
 // --only loudness): the engine measures them only while they show, the bars stand where the number stands on the scale, and
 // they fall to nothing after Stop.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a phone as a controller, on the whole app (AppCore, the real song) and over real sockets on this computer: who gets
 // in, what a finger does, what the phone sees, the mouse that walks over. Without --serve it checks all of it by itself.
 //   fortuan_native_phone_test [--out DIR] [--serve PORT]

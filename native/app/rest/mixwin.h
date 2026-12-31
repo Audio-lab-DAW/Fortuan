@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-E): the mix windows of the old app, each under its own name: Gain staging, Mono loss, High-pass hints,
 // Level journey, Kick and bass lab, Frequency map, Why is this clipping?
 #pragma once

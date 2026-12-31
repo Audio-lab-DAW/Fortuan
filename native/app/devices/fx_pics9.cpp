@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Synapse's picture (24 Dec 2026), the same touch engine as the other effects' (fx_pics3.cpp).
 // Synapse hears a sound as a place between its eight directions and plays that place back. The field shows where the sound is on
 // the first two of them, the two lanes beside it the third and the fourth: a dot in each pulls the whole cloud elsewhere (the

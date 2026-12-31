@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): notifications. One gate in front of Window::notify (the page's NTQ rules, Ilja 15 Dec:
 // "too many notifications"): errors and results show; tips show once; quiet ones go only to the bell list. A list of the
 // last 100 notices (the bell), and every shown notice is also announced to the screen reader hook.

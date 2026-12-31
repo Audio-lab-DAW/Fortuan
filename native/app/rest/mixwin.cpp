@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-E): the mix windows, see mixwin.h. All of them read the store of measurements (mixstore.h); the sums
 // are in mixcalc.cpp. A window draws only when its numbers change; nothing here runs while the song plays but the map's line.
 #include "rest/mixwin.h"

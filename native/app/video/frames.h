@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a video file as pictures and sound, for making music and sound to picture (docs/native-ui/video.md).
 // Decoding is the computer's own: AVFoundation on the Mac (frames_mac.mm), Media Foundation on Windows (frames_win.cpp),
 // the ffmpeg program on Linux (frames_linux.cpp). The web build has none: openVideo() says so.

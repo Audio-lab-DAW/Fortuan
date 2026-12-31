@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: clips that a window lays into the song while it is open (Remove silence; Ilja, 25 Dec 2026: what happens to
 // the silence is live). Every change of the window's settings lays them anew from the clips as they were, in one undo step.
 // Mute, a fader or any other edit made meanwhile is a step of its own on top of it and stays, whether the window's work is

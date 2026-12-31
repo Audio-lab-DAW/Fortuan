@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, after render.inc.
 // The dropout shield (Ilja, 31 Dec 2026). A block that is not ready in time was a hole in the sound: an instrument too heavy for one
 // block, a plug-in that stops to think, memory that has to come back from the disk. Now the sound card's own thread does not

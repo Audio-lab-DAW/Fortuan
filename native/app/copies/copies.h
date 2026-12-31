@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: makes a changeable copy of a track's instrument (docs/native-ui/changeable-copies.md): which dials, in how many
 // steps, which notes, how large it gets; records it through 421Thalamus, run after run, beside everything else; and puts it in the
 // track's place. window.cpp is the window for it.

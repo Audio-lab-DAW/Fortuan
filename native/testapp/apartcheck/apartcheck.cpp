@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Plug-ins kept apart, checked and timed on every system: al-apart-check <Fortuan Trouble.clap> [time] [quick] [nowindows]
 //  - every kind of trouble the test effect makes stays in its own process, and it can be loaded again in place;
 //  - its window (Mac, Windows) opens over there, takes places and sizes, and goes when it crashes;

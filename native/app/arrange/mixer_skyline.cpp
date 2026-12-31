@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer button's standard look (Ilja's pick, 27 Dec 2026; bar_buttons.h says what it shows). It joins the
 // meters' own pass: ArrangeScreen brings the levels, and the part of the button that moved by half a point is painted again.
 // At rest it asks for no frame.

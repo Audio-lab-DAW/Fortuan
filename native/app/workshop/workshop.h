@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP5): the Workshop's Commands tab (the page's xtMc*, lane H) in C++.
 // Every command with its key; your own keys (Shift+T, Mod+Alt+K); macros that chain commands and run as one undo step
 // (registered as macro.<name>); My toolbar (buttons for chosen commands in the arrangement's top bar). Everything is

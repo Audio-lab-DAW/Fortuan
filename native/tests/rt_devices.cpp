@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Every effect and every instrument of the app, with its presets and all its dials moved, inside AL_RT_SCOPE: what waits is
 // reported (tools/native-lab/rt_check.py runs it; it says nothing in a build without -DAL_RTSAN=ON).
 //   rt_devices <catalog.json> <inst_presets.json> [one type, or - for all] [sums | check]

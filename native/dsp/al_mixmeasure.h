@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The mix measurements (Mix check, task W1-E): what one offline pass of the mixer notes down about every track, so that no
 // tool has to render tracks one by one. Header only: 421Thalamus fills it in the measuring export ('bounce' with
 // "measure"), the app reads it back, the tests feed it by hand.

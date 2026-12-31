@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Handing things to the sound thread, which never waits, takes no memory and lets none go (docs/native-ui/stage-safety.md).
 //   Shelf    a table made elsewhere, the newest one counts (a drawn wave, a cast): put() anywhere else, look() and get() on the sound thread
 //   Brought  a part a device needs only in one of its ways: made in Processor::bring, taken in set()

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the buttons of the top row and the transport bar whose picture moves (Ilja's picks, 25 Dec 2026,
 // docs/native-ui/design-language.md "Moving buttons"). The rule behind all of them: they stand still, and move only when
 // there is a reason: a snap, a note, a message, a change, the pointer.

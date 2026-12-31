@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // Ableton Link on the device's thread: where mix/np_link.h meets the song that plays. The network's half is thalamus/link.cpp.
 static constexpr int LINK_MOST = 16;                 // samples more than asked for that a callback may make

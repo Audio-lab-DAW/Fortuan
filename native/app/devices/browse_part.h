@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the parts of the Browser are made of (Ilja's picks of 26 Dec 2026, docs/native-ui/design-language.md
 // "The Browser"): a part's heading on a faint band with an arrow that is always there, the number beside it in a badge, the
 // line that says where you are, and the faint outline round the part under the pointer. Every page of the Browser uses these.

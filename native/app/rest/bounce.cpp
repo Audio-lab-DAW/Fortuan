@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: clips as audio. Bounce puts audio in front of what a clip was made from, and the clip turns around again
 // (bounceClips, turnClipsTo; rules in song/turn.cpp). Consolidate, Join on audio and Paste as audio render the picked clips
 // track by track (renderPart), then lay everything down as one undo step (placeAudio). Bounce (bounceSelected) is the one

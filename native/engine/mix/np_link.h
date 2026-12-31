@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Ableton Link in 421Thalamus: the song keeps the beat of the other programs and devices on the same network.
 // Two halves. `Session` is what the network says (engine/thalamus/link.cpp, over Ableton's library; the check has one of its own):
 // a beat that runs at one tempo, whether anybody plays, how many others there are. `Sync` holds the playing song to it, on the

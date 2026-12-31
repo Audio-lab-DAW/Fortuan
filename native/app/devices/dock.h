@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the devices dock under the arrangement. One track's device chain (instrument, then
 // effects, then "+ Add effect"), and the browser drawer that slides up from behind the devices for live add.
 // The dock reads the song value and writes whole track keys ("inst", "fx") through write(); small value moves go to the

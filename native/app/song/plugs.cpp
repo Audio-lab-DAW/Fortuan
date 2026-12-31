@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the VST3 plug-ins of a song. A plug-in's own settings are one long text only the plug-in can read. They are no
 // part of the undo history (a plug-in has an undo of its own): the tracks name each plug-in by its key, and what is set in it
 // lies beside the tracks in the saved file, view value "plugs" = {key: {st: settings as base64}}.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Smart snap in the note editor. The step follows the zoom (1/4 to 1/64, straight or in triplets): notes go to
 // the lines you see. A dragged note also holds to the starts and ends of the notes that stay, and one that was played beside
 // the grid is offered both the line and its own timing. A thin line shows which note it holds to. The sums: arrange/smart_snap.h

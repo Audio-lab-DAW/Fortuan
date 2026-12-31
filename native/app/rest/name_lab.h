@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Artist Name Lab (View > Artist Name Lab). Funny and serious artist names in sections: like the good ones and
 // it learns the taste, take one with a confirmation, and let the assistant's AI write more in that taste. Its other half has names for the open song.
 #pragma once

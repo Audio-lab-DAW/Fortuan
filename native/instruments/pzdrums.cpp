@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The drum designers (presets "zsnare", "zclap", "zhat", "ztom"), native (task NI). Written fresh in C++ on native/dsp
 // after the app's PZR recipes (lane L's SND-8a: B20 band-limited hat squares with an anti-aliased drive, B21 "Vel to
 // tone" and "Variation"). As in the app, a hit is rendered once per setting (normalised to 0.95, the last 4 ms faded)

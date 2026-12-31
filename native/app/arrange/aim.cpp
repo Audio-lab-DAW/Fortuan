@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the pointer means in the tracks where several things that can be grabbed lie on each other: the parts of
 // a clip, the playhead, and a marquee with its handles and edges (docs/native-ui/arrangement.md, "Where two grab zones meet").
 // The hover, the pointer's shape, the hint and the press all ask aimAt(), so what lights up is what a press takes.

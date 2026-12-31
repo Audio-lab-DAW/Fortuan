@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A changeable copy (preset "pcopy", docs/native-ui/changeable-copies.md): what the recorder (native/app/copies/) and the
 // instrument that plays it (pcopy.cpp) share: where the map's points lie, how a recorded note is measured, where a held sound
 // loops, and the weights of the recorded runs for any place of the dials.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): the note editor's tools as in the old web app (its tasks PRT and PQZ): every tool's own
 // right-click settings (PianoRoll::opts), the Slice line that cuts each note where it crosses, Zoom, Listen, chord stamps,
 // nudging, the notes menu, and the Timing / Length / Shape commands. Gestures live in PrCanvas::pointer (piano_roll.cpp).

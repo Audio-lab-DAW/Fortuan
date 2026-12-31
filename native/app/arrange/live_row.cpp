@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // See live_row.h. Everything stands still but the line of the playing part: that is an overlay, and it moves only when it
 // lands on another pixel. The row is painted again when a part, a round or a name changes, never on a clock of its own.
 #include "arrange/live_row.h"

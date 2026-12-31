@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // Live: from one song to the next without a gap (the set list, 25 Dec 2026). The next song is loaded beside the one that plays and its
 // first second is rendered ahead (parts/setlist.inc: the head). The song that plays comes to rest at its seam as at a part's rule that

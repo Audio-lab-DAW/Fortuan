@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Water: the moving surface behind Tide (the effect), Tide Notes and the Tide modulator (25 Dec 2026). One law for all of them and
 // for their pictures, so what is drawn is what is heard. Header only, std only, no allocation, no state the song's position does not
 // give (Swell) or that a thrown stone does not (Stones).

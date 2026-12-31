@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: copies of effects that still turn, the song's side (docs/native-ui/changeable-copies.md). An effect becomes
 // {id, on, type: "fcopy~...", p: {its dials by the keys they had, cpmix, fc: what was learned (native/engine/core/dev_fcopy.h)},
 // orig: the effect itself}. It keeps its id, so lanes and modulators go on moving its dials, before and after.

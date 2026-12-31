@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a singing network, as the rest of the app sees it (28 Dec 2026, wave 2 of the vocals). SoulX is the first; another one (Scylla's
 // Band, one of our own) is another class here and another entry in singer_files.cpp, and nothing else changes. All calls on the UI thread.
 #pragma once

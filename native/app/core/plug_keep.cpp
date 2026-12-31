@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the settings of the song's plug-ins find their way into the song (song/plugs.cpp, plugins/plugins.h).
 // A touched plug-in is read two seconds after the last touch, when the song stands; a save, another tab and the end of the app
 // read first. Nothing runs while nothing is touched.

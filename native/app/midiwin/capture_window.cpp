@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Capture window (Ilja, 25 Dec 2026: "make it more simple and straightforward, and make the graphics a
 // little bit more visible ... there are a lot of ticks going on"). What was played and what was heard are clips on two
 // shelves, drawn as clips are in the arrangement, the newest on the right: no lanes per track, no time axis, no ticks. A

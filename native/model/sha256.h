@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan song model (task NUI stage 2, T4): SHA-256 (FIPS 180-4), for the names of the .421 file's pieces (obj/<sha256>),
 // the same digest as the page's tmHash (crypto.subtle SHA-256 of the UTF-8 text, lower-case hex).
 #pragma once

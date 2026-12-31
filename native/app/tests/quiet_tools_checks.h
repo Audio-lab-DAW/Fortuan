@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: checks of the note editor's quieter tools (pianoroll/quiet_tools.cpp, song/clip_versions.cpp), called
 // from pianoroll_test.cpp.
 #pragma once

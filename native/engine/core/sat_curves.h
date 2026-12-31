@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The ten curves of the Drive and of Saturate (dev_sat.h), their antiderivatives and their make-up. A file of its own because the
 // app draws the wave that comes out of them with the very same functions (native/app/devices/fx_pics2.cpp).
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Grid in the whole app, with real clicks, heard through 421Thalamus.
 //   fortuan_native_grid_test --out DIR     (exit 0 = every check passed)
 // Knobs, words, cables, moving, adding, copying and deleting modules, undo; the big editor window, its map in the device,
