@@ -76,7 +76,19 @@ static void wav(const std::string& f, const St& s) {
     fclose(o);
 }
 
+// aldetailcheck --file <in> <out> <rate> <clarity> <sharpen> <new highs> <inner detail> <warmth> <crunch>: raw 32-bit float stereo, for tools/native-lab/nb_detail_check.py
+static int file(char** a) {
+    std::FILE* f = std::fopen(a[0], "rb"); if (!f) return 2;
+    std::vector<float> v; float b[4096]; for (size_t n; (n = std::fread(b, 4, 4096, f)) > 0;) v.insert(v.end(), b, b + n);
+    std::fclose(f); const size_t n = v.size() / 2; std::vector<float> l(n), r(n); for (size_t i = 0; i < n; i++) { l[i] = v[2 * i]; r[i] = v[2 * i + 1]; }
+    DetailSettings s; s.clarity = std::atof(a[3]); s.sharpen = std::atof(a[4]); s.air = std::atof(a[5]); s.texture = std::atof(a[6]); s.warmth = std::atof(a[7]); s.crunch = std::atof(a[8]); s.matchLoudness = false;
+    const float* in[2] = {l.data(), r.data()}; float* out[2] = {l.data(), r.data()}; if (!processDetail(in, out, 2, n, std::atof(a[2]), s)) return 3;
+    for (size_t i = 0; i < n; i++) { v[2 * i] = l[i]; v[2 * i + 1] = r[i]; }
+    f = std::fopen(a[1], "wb"); if (!f) return 2;
+    const bool ok = std::fwrite(v.data(), 4, 2 * n, f) == 2 * n; return std::fclose(f) == 0 && ok ? 0 : 2;
+}
 int main(int argc, char** argv) {
+    if (argc == 11 && !std::strcmp(argv[1], "--file")) return file(argv + 2);
     const double sr = 96000; const St full = song(sr, 8); St mp3 = full; cut(mp3.l, sr, 16000); cut(mp3.r, sr, 16000);
     const size_t n = full.l.size();
     // ---- off ----
@@ -182,6 +194,30 @@ int main(int argc, char** argv) {
         int calls = 0; float last = -1; bool rises = true; in[0] = mp3.l.data(); Buf u(n, 7.f); op[0] = u.data();
         processDetail(in, op, 1, n, sr, all, nullptr, [&](float p) { calls++; rises &= p >= last && p <= 1; last = p; return true; }); ok(rises && last == 1 && calls > 20, "progress rises to 1 (calls)", calls);
         std::fill(u.begin(), u.end(), 7.f); int left = calls / 2; const bool did = processDetail(in, op, 1, n, sr, all, nullptr, [&](float) { return --left > 0; }); ok(!did && u[0] == 7.f && u[n - 1] == 7.f, "stopped half way: out untouched");
+    }
+    // ---- a part of the sound alone, as the live preview renders it: the same as in the whole render ----
+    for (double q : {44100., 88200., 96000.}) {
+        St x = song(q, 9); cut(x.l, q, 16000); cut(x.r, q, 16000); const float* i[2] = {x.l.data(), x.r.data()}; DetailPlan plan;
+        ok(planDetail(i, 2, x.l.size(), q, plan), "plan of a sound, rate", q);
+        const char* names[] = {"window: clarity", "window: sharpen", "window: new highs", "window: inner detail", "window: warmth", "window: crunch", "window: all, pushed"};
+        for (int k = 0; k < 7; k++) {
+            DetailSettings s; double* v[] = {&s.clarity, &s.sharpen, &s.air, &s.texture, &s.warmth, &s.crunch}; for (int j = 0; j < 6; j++) *v[j] = k == 6 ? 3 : k == j ? 1 : 0;
+            DetailReport rep; const St y = run(x, s, &rep); double worst = -300;
+            for (double at : {0., 2.7183, 5.1, 7.5}) {
+                const size_t a = (size_t)(at * q), n = std::min(x.l.size() - a, (size_t)(1.5 * q)); Buf l(n), r(n); float* o[2] = {l.data(), r.data()};
+                if (!processDetailWindow(i, o, a, n, plan, s, rep.trimDb)) { ok(false, "window said no"); continue; }
+                double e = 0, d = 0; for (size_t t = 0; t < n; t++) { e += std::pow((double)l[t] - y.l[a + t], 2) + std::pow((double)r[t] - y.r[a + t], 2); d += std::pow((double)y.l[a + t] - x.l[a + t], 2) + std::pow((double)y.r[a + t] - x.r[a + t], 2); }
+                worst = std::max(worst, 10 * std::log10((e + 1e-20) / (d + 1e-20)));
+            }
+            ok(worst < -80 && (k != 2 || rep.airAdded), names[k], worst, q);
+        }
+    }
+    {
+        const St x = song(48000, 1); const float* i[2] = {x.l.data(), x.r.data()}; Buf l(10); float* o[2] = {l.data(), l.data()}; DetailPlan plan, none; DetailSettings s; s.clarity = 1;
+        planDetail(i, 2, x.l.size(), 48000, plan);
+        ok(!processDetailWindow(i, o, 0, 10, none, s) && !processDetailWindow(i, o, x.l.size() - 5, 10, plan, s) && !processDetailWindow(i, o, x.l.size() + 5, 1, plan, s), "window outside the sound, or without a plan: no");
+        Buf a(4800), b(4800); float* p[2] = {a.data(), b.data()}; processDetailWindow(i, p, 1000, 4800, plan, {});
+        ok(!std::memcmp(a.data(), &x.l[1000], 4800 * 4), "window with every slider at 0: bit for bit");
     }
     // ---- edges ----
     {

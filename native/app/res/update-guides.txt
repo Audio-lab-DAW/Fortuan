@@ -9,6 +9,12 @@ click: Pick Keep Going Into Drop
 play: Play across the drop and compare
 show: tool.range
 
+== Detail
+add: Add Detail to a track or Master
+stop: Stop song, it renders by itself
+drag: Press play and turn Amount or Crunch
+listen: Press Delta to hear only what it adds
+
 == Start my mix
 menu: Choose Mix > Start My Mix
 click: Untick what you do not want
