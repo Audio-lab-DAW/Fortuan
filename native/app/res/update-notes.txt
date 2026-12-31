@@ -1,7 +1,14 @@
+v1.872 [new! Effects] Detail. New highs, crunch and sharper attacks, rendered while you listen, on a track or the Master.
 v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.
 v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.
 v1.872 [better Effects] Compressor characters. Clean, FET, Optical, Tube and Pumping, with a level history.
 v1.872 [better Effects] Same names for the same dials. Feedback, Threshold, Duck, Sub, Pan and Velocity on every device that has them.
+v1.872 [better Playing] Standard terms for recording. Subdivision, Loop overdub, Auto-stop and Automation mode.
+v1.872 [better Effects] Fewer duplicate dials. Resonant Matter and Echo Tape have one less, with the same sound.
+v1.872 [better Mixer] Plug-in names in slots. A third-party plug-in shows its own name, not VST3.
+v1.872 [new Mixer] Mixer like the program you know. Faders, buttons and colours in the way of Ableton, REAPER, Logic and five more. Settings > Mixer > Mixer like, or at setup.
+v1.872 [new Mixer] Route button. Three strokes on each channel: where it plays, what it sends to and what comes in.
+v1.872 [better Mixer] Fewer faders to choose from. Column, Cap and Lamps stay; older designs show as Column.
 v1.872 [new Files] Rebuild a song from audio. Settings > Developer: tracks that add up to the file exactly, sections and muted notes.
 v1.872 [new Playing] Beat dots at the top. One dot a beat beside the bar number.
 v1.872 [new Effects] Material. Any sound bigger, smaller, or made of wood, metal or glass, with no delay.
@@ -17,11 +24,14 @@ v1.872 [better Effects] Saturate has four orders. And a feedback that rings on a
 v1.872 [new Effects] Pro EQ matches a song's tone. Pick a finished song, the bands are set for you.
 v1.872 [new Effects] Looper. Record what you play and build on top of it, in time.
 v1.872 [new! Instruments] Keys. Organ, electric piano, clav and tape strings in one light instrument.
+v1.872 [new Instruments] Cicadas. A swarm in the background that sings your chords, on your beat.
 v1.872 [new Effects] Strip, a whole chain in one device. Drum Bus grew: Drums, Vocal or Master, one dial a step.
 v1.872 [new Effects] Outboard. Hardware effects and synths in your song, in time.
+v1.872 [new Files] Crunch in Upsample File. New grain for sharper, denser detail, saved as a new file.
 v1.872 [new Instruments] Layer instruments in Electrum. Up to four at once, each on its own keys.
 v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [new Help] How it works, in About. Fortuan's parts on one screen, from your hands to your ears.
+v1.872 [new Instruments] Freeze copies the whole keyboard. Freeze, Keep dials, Whole keyboard: play it on any key, soft or hard.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.
 v1.871 [new Look] Blue start picture. The wave draws itself inside the logo, between two real sentences in hieroglyphs.
