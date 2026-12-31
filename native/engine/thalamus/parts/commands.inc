@@ -232,6 +232,7 @@ static bool commandLine(const std::string& line) {
         if (!readScene(m.str("path"), d, e)) say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); else { if (E.doc.head) d.dir = E.doc.dir; say(re + applyScene(d, false) + "}"); }
     }
     else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
+    else if (c == "detail") { const std::string r = detailCmd(m, re); if (!r.empty()) say(re + r + "}"); }   // Detail inside the song (parts/detail.inc)
     else if (c == "freeze") { const std::string r = freezeCmd(m, re); if (!r.empty()) say(re + r + "}"); }   // the automatic background freeze (parts/freeze.inc)
     else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
     else if (c == "rest") {   // Energy saver (parts/rest.inc)
@@ -543,6 +544,7 @@ static void shutdownEngine() {
     vst3CloseAllWindows();
 #endif
     E.bounceCancel = true; if (E.bounceThread.joinable()) E.bounceThread.join();   // task NB, export: a running export stops
+    DTLW.end();
     E.mtRun = false; if (E.mtThread.joinable()) E.mtThread.join();   // task NB, meters
     if (E.recRun.load()) { Msg off; off.v["off"] = "true"; recordCmd(off); }   // task NB, recording: the takes are closed
     NPX.cancel = true; if (gTripThread.joinable()) gTripThread.join();

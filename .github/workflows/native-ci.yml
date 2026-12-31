@@ -100,6 +100,8 @@ jobs:
           build/alliveratecheck > out/liverate.txt || { cat out/liverate.txt; exit 1; }; tail -1 out/liverate.txt   # upsampling of the live output
           build/alrollcheck > out/roll.txt || { cat out/roll.txt; exit 1; }; tail -1 out/roll.txt   # Psy Bass's roll
           build-asan/alrollcheck > out/roll-asan.txt || { cat out/roll-asan.txt; exit 1; }
+          build/alcatchcheck > out/catch.txt || { cat out/catch.txt; exit 1; }; tail -1 out/catch.txt   # Catch playing another track
+          build-asan/alcatchcheck > out/catch-asan.txt || { cat out/catch-asan.txt; exit 1; }
           ETAPE_CPU_SLACK=3 build/aletapecheck > out/etapecheck.txt || { cat out/etapecheck.txt; exit 1; }; tail -1 out/etapecheck.txt   # task NB H30: Echo Tape, the research's test signals
           python3 tools/native-lab/song_check.py build/albus out/song > out/song.json || { cat out/song.json; exit 1; }
           python3 tools/native-lab/song_check.py build-asan/albus out/song-asan > out/song-asan.json || { cat out/song-asan.json; exit 1; }
@@ -157,6 +159,7 @@ jobs:
           python3 tools/native-lab/nb_sleep_check.py build/albus out/sleep | tee out/engine-sleep.txt   # silent instruments and devices are not rendered (22 Dec)
           python3 tools/native-lab/nb_cores_check.py build/alengine build/albus out/cores | tee out/engine-cores.txt   # several processor cores: same sound, the setting, a gap names its track (22 Dec)
           python3 tools/native-lab/nb_autofreeze_check.py build/alengine build/albus out/autofreeze | tee out/engine-autofreeze.txt; grep -q ' 0 failed' out/engine-autofreeze.txt   # heavy tracks play from a recording made in the background (22 Dec)
+          python3 tools/native-lab/nb_detail_check.py build/alengine build/albus build/aldetailcheck out/detail | tee out/engine-detail.txt; grep -q ' 0 failed' out/engine-detail.txt   # Detail inside the song: plays what the export has (31 Dec)
           python3 tools/native-lab/nb_random_check.py build/alengine build/albus out/random | tee out/engine-random.txt; grep -q 'nb_random_check: ok' out/engine-random.txt   # random ranges on automation dots: every round of a loop another value (24 Dec)
           python3 tools/native-lab/nb_mod_check.py build/alengine build/albus out/mod | tee out/engine-mod.txt   # Envelope, Sidechain, modulators without a lane (22 Dec)
           python3 tools/native-lab/nb_export_check.py build-asan/alengine build-asan/albus out/export-asan | tee out/engine-export-asan.txt
@@ -295,7 +298,7 @@ jobs:
           python3 -c "import numpy" 2>/dev/null || pip3 install --user --break-system-packages numpy   # nb_autofreeze_check compares sound with it
           python3 tools/native-lab/engine_null_test.py build-tsan/alengine out-tsan | tee engine-null-tsan.txt
           TSAN_OPTIONS=halt_on_error=1 python3 tools/native-lab/engine_deepest_test.py build-tsan/alengine | tee -a engine-null-tsan.txt
-          cmake --build build-tsan --target albus -j 4 2>&1 | grep -E ' error' || true
+          cmake --build build-tsan --target albus aldetailcheck -j 4 2>&1 | grep -E ' error' || true
           TSAN_OPTIONS=halt_on_error=1 python3 tools/native-lab/engine_project_test.py build-tsan/alengine build-tsan/albus out-tsan/project | tee -a engine-null-tsan.txt
           TSAN_OPTIONS=halt_on_error=1 AL_EDIT_ASAN=1 python3 tools/native-lab/nb_edit_check.py build-tsan/alengine build-tsan/albus out-tsan/edit | tee -a engine-null-tsan.txt; grep -q 'checks, 0 failed' engine-null-tsan.txt   # task W2-C
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 python3 tools/native-lab/nb_twobuf_check.py build-tsan/alengine build-tsan/albus out-tsan/twobuf | tee -a engine-null-tsan.txt   # task NB H26: the two paths, race-free
@@ -303,6 +306,7 @@ jobs:
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 AL_HEAVY=100 python3 tools/native-lab/nb_cores_check.py build-tsan/alengine build-tsan/albus out-tsan/cores | tee -a engine-null-tsan.txt   # the song on several cores, race-free
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 python3 tools/native-lab/stage_test_sound_check.py build-tsan/alengine build-tsan/albus out-tsan/stage-sound | tee -a engine-null-tsan.txt   # the Stage's test sound: asked from one thread, mixed on the device's
           TSAN_OPTIONS=halt_on_error=1 AL_EDIT_ASAN=1 AL_TEST_SLOW=2 python3 tools/native-lab/nb_autofreeze_check.py build-tsan/alengine build-tsan/albus out-tsan/autofreeze | tee -a engine-null-tsan.txt; tail -1 engine-null-tsan.txt | grep -q ' 0 failed'   # the background freeze, race-free
+          TSAN_OPTIONS=halt_on_error=1 AL_EDIT_ASAN=1 AL_TEST_SLOW=2 python3 tools/native-lab/nb_detail_check.py build-tsan/alengine build-tsan/albus build-tsan/aldetailcheck out-tsan/detail | tee -a engine-null-tsan.txt; tail -1 engine-null-tsan.txt | grep -q ' 0 failed'   # Detail: the render thread, race-free
           { echo '```'; cat engine-null-tsan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Song model snapshot hand-over under two threads with ThreadSanitizer (task NUI stage 2 T5)
         run: |

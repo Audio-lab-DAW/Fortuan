@@ -132,6 +132,7 @@ struct BusNode : Ears {
     // delay compensation for look-ahead devices (planDelays()): a source track waits `head` frames before its devices when a key it
     // listens to arrives late (a key that arrives early waits by itself: Ears::keyLines)
     int head = 0; DelayRing headDl;
+    int arrive = 0;                          // the frame of the node's clock on which the song's first frame is at its instrument or its inputs, without head (a bus: what feeds it was late)
     DelayRing clipDl; int clipRest = 0;      // an instrument track's audio clips: they wait as long as the instrument is late (instLat), so both start together; clipRest: frames until the line is empty
     bool clipsIn = false;                    // the scene's "ain": the instrument listens to the track's audio clips instead of playing beside them (Effect mode)
     float vol = 1, pan = 0;
@@ -243,6 +244,9 @@ struct BusNode : Ears {
     std::vector<ClipEnv> cenv;               // task NB 1.25: the MIDI clips' envelopes and fades (empty when none), sorted by start
     std::unique_ptr<StandIn> stand;          // the recording that stands by for its plug-ins
     bool isSource() const { return inst || hasSrc || !aclips.empty() || stand; }
+    // the tracks whose devices play this one's instrument (Catch), and the device that each sounding note of theirs came from
+    std::vector<int> playedBy; uint32_t sentBy[128] = {}; int sentN = 0;
+    std::vector<uint64_t> playOk;  // as a player (Catch): the tracks of playNames that can be played
     uint8_t liveHeld[128] = {};              // task NB, live notes: keys held now (played live, not from clips)
     float livePress = 0;                     // how hard the pads or keys are pressed now, 0..1 (a Pressure modulator)
     uint8_t liveLast = 60;                   // the live key pressed last (a modulator that goes in key)
@@ -569,6 +573,7 @@ struct BusGraph {
             // task NB (API-94 'NB needs', 7 Dec): a key naming a track that is gone plays as no key (the web engine's way), the song loads
             for (auto& kn : n.keyNames) { const int f = find(kn.second); if (f < 0) continue; n.keys.push_back({kn.first, f}); }
         }
+        for (size_t s = 0; s < nodes.size(); s++) for (auto& to : nodes[s].playNames) { const int f = find(to); if (f >= 0 && f != (int)s) nodes[f].keys.push_back({DevAt(kNoSlot), (int)s}); }
         masterEars.keys.clear(); masterEars.kinSlots.clear();   // the Master hears every track: no loop is possible
         for (auto& kn : masterEars.keyNames) if (const int f = find(kn.second); f >= 0) masterEars.keys.push_back({kn.first, f});
         for (auto& kn : masterEars.noteNames) if (const int f = find(kn.second); f >= 0) masterEars.kinSlots.push_back({kn.first, f});
@@ -605,6 +610,9 @@ struct BusGraph {
             for (auto& n : nodes) if (n.chain) eachDevice(*n.chain, quiet);
             if (masterChain) eachDevice(*masterChain, quiet);
         }
+        for (auto& n : nodes) { n.playedBy.clear(); for (auto& k : n.keys) if (k.first.slot == kNoSlot) n.playedBy.push_back(k.second); }   // one that would close a loop is not among them
+        for (auto& n : nodes) n.playOk.clear();
+        for (auto& n : nodes) if (n.inst) for (int from : n.playedBy) nodes[(size_t)from].playOk.push_back(NoteSend::key(n.id));
         // ---- task NB 0.84: a connection naming a device ("dev": its page fx id) takes that device's second output ----
         for (auto& n : nodes) n.aux.clear();
         auxAny = false;
@@ -801,7 +809,7 @@ struct BusGraph {
             if (n.userDelay < 0) n.userDelay = n.delay;
             const int d = std::max(0, n.userDelay + std::min(top, D[i]) + std::max(0, n.nudge)), h = std::min(top, H[i]);
             if (d != n.delay || h != n.head) moved[i] = 1;
-            n.delay = d; n.head = h; n.ownLat = L[i]; n.joined[0].late = n.head + latUpTo(n, n.joinAt); n.joined[1].late = n.head + L[i] + n.delay; if (n.stand) n.stand->late = latUpTo(n, n.stand->at);
+            n.delay = d; n.head = h; n.arrive = source ? 0 : (planned ? I[i] : target) + std::max(0, nudgeLead); n.ownLat = L[i]; n.joined[0].late = n.head + latUpTo(n, n.joinAt); n.joined[1].late = n.head + L[i] + n.delay; if (n.stand) n.stand->late = latUpTo(n, n.stand->at);
             n.playedDelay = source ? std::min(n.delay, std::max(0, n.nudge - std::max(0, nudgeLead))) : n.delay;   // task NB H29
             for (size_t q = 0; q < n.in.size(); q++) if (n.in[q].late != eIn[i][q]) { n.in[q].late = eIn[i][q]; moved[i] = 1; }
             n.keyLines.resize(n.keys.size());
@@ -1476,6 +1484,7 @@ struct BusGraph {
                 if (e.on == 2) nd.inst->ctl(e.ctl, e.pitch, e.vel); else if (e.on) nd.nOnE(off, e, e.len, Q, sr); else nd.nOffE(off, e, Q);   // task NB FX run 48: through the Chord
             }
             if (!nd.instByp) nd.singRun(monIn, monCh, monStride, Q, sr, w[3]);   // task SNG3: the Sing device's notes
+            if (!nd.playedBy.empty() || nd.sentN) sentRun(nd, Q, sr);
             if (!nd.instByp) nd.noteFxRun(ctx, sr, Q, pos, !liveOnly);   // the Arpeggiator, MIDI Toolkit and Bouncy Notes
             nd.chordFlush(Q);
             if (nd.instByp) { for (int i = 0; i < Q; i++) L[i] = R[i] = 0.f; } else
@@ -1590,6 +1599,7 @@ struct BusGraph {
             nd.monG = gm;
         }
         listen(nd, nd.chain.get(), Q, srcL, srcR);
+        tellPlace(nd.chain.get(), [&](size_t k) { return nd.arrive + (isLow(ni) ? 0 : nd.head) + latUpTo(nd, k); });
         for (auto& o : nd.aux) {   // task NB 0.84: this quantum's second outputs start silent; the device adds into them
             std::fill(o.L.begin(), o.L.end(), 0.f); std::fill(o.R.begin(), o.R.end(), 0.f);
             Processor& pr = nd.chain->slot(o.slot).dev->proc(); pr.auxL = o.L.data(); pr.auxR = o.R.data();
@@ -1610,6 +1620,9 @@ struct BusGraph {
         }
         const bool later = laterClips(nd, 0, sL, sR, Q, pos, rest, isLow(ni) ? nd.joined[0].late - nd.head : nd.joined[0].late);   // the clips that hold the effects already
         auto addLater = [&] { if (mono) { for (int i = 0; i < Q; i++) R[i] = L[i]; mono = false; } addInto(sL, L, Q); addInto(sR, R, Q); };
+        if (nd.chain && !nd.playNames.empty()) eachDevice(*nd.chain, [&](DevAt, ChainSlot& s) {   // a player with no instrument to play sounds itself
+            if (NoteSend* out = s.dev->proc().noteSend()) { const uint64_t to = out->to.load(std::memory_order_relaxed); out->lost.store(to && std::find(nd.playOk.begin(), nd.playOk.end(), to) == nd.playOk.end(), std::memory_order_relaxed); }
+        });
         if (nd.chain && (nd.chain->size() || !nd.chain->leavers.empty())) {
             bool anyOn = nd.chain->fading(); for (size_t k = 0; k < nd.chain->size(); k++) anyOn |= nd.chain->slot(k).on;
             if (later && !anyOn) addLater();
@@ -1635,7 +1648,7 @@ struct BusGraph {
         const size_t N = nodes.size(); std::vector<uint8_t> need(N, 0);
         auto loud = [&](int k) { return nodes[(size_t)k].vol != 0 || moves[(size_t)k]; };
         auto hear = [&](const std::vector<BusConn>& in) { for (auto& c : in) if ((c.pre && !nodes[(size_t)c.from].hush) || c.aux >= 0 || loud(c.from)) need[(size_t)c.from] = 1; };
-        auto ears = [&](const Ears& e) { for (auto& k : e.keys) if (e.keyPre(k.first) || loud(k.second)) need[(size_t)k.second] = 1; for (auto& k : e.kinSlots) need[(size_t)k.second] = 1; };
+        auto ears = [&](const Ears& e) { for (auto& k : e.keys) if (k.first.slot != kNoSlot && (e.keyPre(k.first) || loud(k.second))) need[(size_t)k.second] = 1; for (auto& k : e.kinSlots) need[(size_t)k.second] = 1; };
         hear(masterIn); ears(masterEars);
         for (bool more = true; more;) {
             const std::vector<uint8_t> was = need;
@@ -1643,6 +1656,7 @@ struct BusGraph {
                 hear(nodes[i].in); ears(nodes[i]);
             }
             for (size_t i = 0; i < N; i++) for (auto& f : nodes[i].fol) if (need[(size_t)(f - nodes.data())]) need[i] = 1;   // its notes play another track's instrument
+            for (size_t i = 0; i < N; i++) if (need[i]) for (int from : nodes[i].playedBy) need[(size_t)from] = 1;   // so does a device on it, also with its own fader down
             for (auto& t : ties) if (t.first >= 0 && t.second >= 0 && need[(size_t)t.second]) need[(size_t)t.first] = 1;
             more = was != need;
         }
@@ -1673,6 +1687,30 @@ struct BusGraph {
     struct Measure { virtual ~Measure() {} virtual void in(int node, const float* L, const float* R, int n) = 0; virtual void pre(int node, const float* L, const float* R, int n) = 0;
         virtual void raw(int, const float*, const float*, int) {} };   // after the devices, before the delay compensation
     Measure* measure = nullptr;
+    static constexpr size_t kNoSlot = (size_t)-1;
+    // the notes other tracks' devices play here: taken before this instrument renders, ended when their device no longer plays it
+    void sentRun(BusNode& nd, int Q, double sr) {
+        uint32_t live[16]; int n = 0; const uint64_t me = NoteSend::key(nd.id);
+        for (int from : nd.playedBy) { Chain* c = nodes[(size_t)from].chain.get(); if (!c) continue;
+            eachDevice(*c, [&](DevAt, ChainSlot& s) {
+                NoteSend* out = s.on ? s.dev->proc().noteSend() : nullptr; if (!out || out->to.load(std::memory_order_relaxed) != me || n >= 16) return;
+                live[n++] = out->serial;
+                NoteSend::Ev e;
+                if (nd.instByp || out->over.exchange(false, std::memory_order_acquire)) {   // switched off, or some were lost: start clean
+                    while (out->pop(e)) {}
+                    n--;
+                    return;
+                }
+                while (out->pop(e)) {
+                    const int p = e.pitch & 127;
+                    if (e.kind == NoteSend::On) { if (!nd.sentBy[p]) nd.sentN++; else nd.nOff(0, p, Q); nd.sentBy[p] = out->serial; nd.nOn(0, p, e.v, -1, Q, sr); }
+                    else if (e.kind == NoteSend::Off) { if (nd.sentBy[p] == out->serial) { nd.sentBy[p] = 0; nd.sentN--; nd.nOff(0, p, Q); } }
+                    else if (!nd.inst->ctl(4, 0, e.v)) nd.inst->ctl(2, 0, std::max(-1.0, std::min(1.0, e.v / 2.0)));
+                }
+            });
+        }
+        if (nd.sentN) for (int p = 0; p < 128; p++) if (nd.sentBy[p] && std::find(live, live + n, nd.sentBy[p]) == live + n) { nd.sentBy[p] = 0; nd.sentN--; nd.nOff(0, p, Q); }
+    }
     // the devices of a chain get this quantum of what they listen to: a key's sound (as late as the song is where they stand), a
     // track's newest note
     void listen(Ears& e, Chain* chain, int Q, const float* const* srcL, const float* const* srcR) {
@@ -1687,6 +1725,10 @@ struct BusGraph {
             pr->keyL = l; pr->keyR = r;
         }
         for (auto& k : e.kinSlots) if (Processor* pr = k.first.dev(chain)) pr->keyNote = nodes[(size_t)k.second].lastNote;
+    }
+    // the devices that ask where the song is where they stand (Processor::wantsPlace)
+    template <class F> static void tellPlace(Chain* c, F&& behind) {
+        if (c) for (size_t k = 0; k < c->size(); k++) if (Processor& pr = c->slot(k).dev->proc(); pr.wantsPlace()) pr.songBehind = behind(k);
     }
     Seam masterSrcSeam, masterOutSeam;
     void forgetSeams() { masterSrcSeam.forget(); masterOutSeam.forget(); for (auto& n : nodes) { n.srcSeam.forget(); n.outSeam.forget(); } }   // the song starts or jumps: nothing to go on from
@@ -1712,6 +1754,7 @@ struct BusGraph {
         if (masterChain && (masterChain->size() || !masterChain->leavers.empty())) {
             RenderContext::round() = masterIn.empty() ? 0 : nodes[(size_t)masterIn[0].from].round;
             listen(masterEars, masterChain.get(), Q, srcL, srcR);
+            tellPlace(masterChain.get(), [&](size_t k) { return target + std::max(0, nudgeLead) + masterLatOf(k); });
             if (timeCosts && !masterNs.empty()) {   // each master device's time, as for the tracks
                 std::fill(masterNs.begin(), masterNs.end(), 0);
                 masterChain->process(L, R, Q, nullptr, masterNs.data(), masterNs.size());

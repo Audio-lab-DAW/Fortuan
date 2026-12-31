@@ -214,7 +214,7 @@ static std::string queueParams(const std::string& list, uint64_t seq) {
         q.push_back(std::move(pm));
     }
     const size_t n = q.size();
-    for (auto& x : q) dirtyMark(x.node, x.kind);
+    for (auto& x : q) dirtyMark(x.node, x.kind, x.slot);
     parSend(q, seq);
     return "\"ok\":true,\"seq\":" + std::to_string(seq) + ",\"queued\":" + std::to_string(n) + ",\"missing\":[" + miss + "]";
 }

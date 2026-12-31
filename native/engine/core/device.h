@@ -23,6 +23,7 @@
 #include <string_view>
 #include <vector>
 #include "bars.h"
+#include "note_send.h"
 #include "jsmath.h"
 #include "params.h"
 #include "apprandom.h"
@@ -142,6 +143,8 @@ struct Processor {
     static const JValue& noChange() { static const JValue e = [] { JValue j; j.t = JValue::Object; return j; }(); return e; }
     virtual void setNum(int idx, double v) { JValue& x = p.v.o[(size_t)idx].second; x.t = JValue::Number; x.n = v; set(noChange()); }
     // ---- end task VE3 ----
+    // the notes it plays on another track's instrument (Catch); null: none
+    virtual NoteSend* noteSend() { return nullptr; }
     // true: the device puts its own Gain (p.og, dB) on its output; false: Chain::process does it after the device
     virtual bool ownGain() const { return false; }
     virtual void process(const float* L, const float* R, float* oL, float* oR, int n) = 0;
@@ -189,6 +192,10 @@ struct Processor {
     // currentTime in the worklet is winStart / sampleRate, and the call's first frame is frame winOff of it.
     double winStart = 0;
     int winOff = 0;
+    // The song's place at this device (dev_detail.h): how many frames of the node's own clock what arrives here is late, set by the bus
+    // graph before every block for a device that asks for it; -1: it stands where the graph does not say (inside a Rack)
+    virtual bool wantsPlace() const { return false; }
+    int songBehind = -1;
     // A key (sidechain) input for this block (task NB: the Ducker), set by the bus graph: the trigger track's output,
     // keyPos the frame of keyL/keyR that goes with this call's first frame. Devices that read it run on silence.
     const float* keyL = nullptr; const float* keyR = nullptr; int keyPos = 0;
