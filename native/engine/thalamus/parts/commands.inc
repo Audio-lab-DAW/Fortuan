@@ -333,6 +333,12 @@ static bool commandLine(const std::string& line) {
         const double v = m.num("ms", 0);
         if (!(v >= -1000 && v <= 1000)) say(re + "\"ok\":false,\"error\":\"ms is -1000 to 1000\"}");
         else { gRecOffMs = v; say(re + "\"ok\":true,\"ms\":" + jnum(v) + "}"); } }
+    else if (c == "hwnotes") {   // tests: the notes that Outboards sent since the last time (the app takes them with hardwareDrain)
+        std::vector<thal::HardwareNote> v; thal::hardwareDrain(v); std::string s;
+        for (const auto& n : v) s += (s.empty() ? "[" : ",[") + std::to_string(n.ns / 1000) + "," + jstr(n.port) + "," + std::to_string(n.b[0]) + "," + std::to_string(n.b[1]) + "," + std::to_string(n.b[2]) + "]";
+        say(re + "\"ok\":true,\"notes\":[" + s + "]}");
+    }
+    else if (c == "outboard") { const std::string a = outboardCmd(m, re); if (!a.empty()) say(re + a + "}"); }   // the way through an Outboard's hardware
     else if (c == "roundtrip") say(re + tripCmd(m) + "}");   // answers at once; {"ev":"roundtrip"} says the result
     else if (c == "roomheard") say(re + roomHeardCmd(m) + "}");   // what a phone hears of the sweep
     else if (c == "roomsweep") say(re + roomSweepCmd(m) + "}");   // answers at once; {"ev":"roomsweep"} says what it heard
