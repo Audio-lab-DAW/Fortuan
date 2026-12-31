@@ -8,6 +8,8 @@ OUTDIR/progress.json. Nothing under ROOT is changed except OUTDIR.
 rights, by the folder in ROOT/Ilja's Picks: "Ilja's Music" = "mine" (may train), "Suno and ChatGPT" and
 "Music I Like" = "study" (never train). A file in "Ilja's Music" that carries a Suno or ChatGPT mark (name, tags,
 download source) is "ask": not trained until Ilja says. Elsewhere: "ask" for project folders, else "study".
+A file from Ilja's Picks is moved, once measured, to Ilja's Picks/Scanned/<its folder>/ (its Song.txt with it), so Ilja
+sees what is done and may delete it. Nothing is ever deleted or overwritten here, and files elsewhere are never moved.
 mine.txt beside this script adds files or folders (ending /) Ilja has said are their own.
 """
 import argparse, json, os, re, subprocess, sys, time
@@ -19,8 +21,11 @@ SR = 44100
 MAX_S = 600            # a longer file is measured on its first ten minutes
 FIRST = ["Ilja's Picks", 'Music', 'Downloads', 'Cubase Projects', 'Bitwig Projects']
 ASK = ('Cubase Projects/', 'Bitwig Projects/')
-OWN = "Ilja's Picks/Ilja's Music/"
-AI_MARK = re.compile(r'suno|chatgpt|openai|udio\.com')
+PICKS = "Ilja's Picks/"
+SCANNED = PICKS + 'Scanned/'
+SETTLE = 120            # seconds a dropped file must lie still (a copy may still be running)
+OWN = PICKS + "Ilja's Music/"
+AI_MARK = re.compile(r'suno|chatgpt|openai|udio\.com|(?<![a-z])udio(?![a-z])')
 MINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mine.txt')
 NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 MAJ = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
@@ -178,6 +183,11 @@ def find(root, out):
                 st = os.stat(p)
             except OSError:
                 continue
+            rel = os.path.relpath(p, root)
+            if rel.startswith(SCANNED):
+                continue
+            if rel.startswith(PICKS) and time.time() - st.st_ctime < SETTLE:
+                continue                                  # still being copied: the next look takes it
             files.append((os.path.relpath(p, root), st.st_size, int(st.st_mtime)))
 
     def order(f):
@@ -186,18 +196,49 @@ def find(root, out):
     return sorted(files, key=order)
 
 
-def collect_notes(root, out, files):
-    """Ilja's own words: Song.txt beside Song.mp3 in Ilja's Picks, gathered into notes.json each run."""
-    notes = {}
-    for rel, *_ in files:
-        if not rel.startswith("Ilja's Picks/"):
-            continue
-        txt = os.path.join(root, os.path.splitext(rel)[0] + '.txt')
+def free_name(path):
+    base, ext = os.path.splitext(path)
+    n, out = 2, path
+    while os.path.exists(out) or os.path.exists(os.path.splitext(out)[0] + '.txt'):
+        out, n = f'{base} {n}{ext}', n + 1
+    return out
+
+
+def file_away(root, rec):
+    """Moves a measured file of Ilja's Picks under Scanned and says where it lies now. A file that failed stays."""
+    rel = rec['path']
+    if not rel.startswith(PICKS) or 'error' in rec:
+        return
+    inner = rel[len(PICKS):]
+    src = os.path.join(root, rel)
+    dst = free_name(os.path.join(root, SCANNED, inner if os.sep in inner else os.path.join('Unsorted', inner)))
+    try:
+        st = os.stat(src)
+        if (st.st_size, int(st.st_mtime)) != (rec['size'], rec['mtime']):
+            return                                        # changed while it was measured: measured again next time
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        os.rename(src, dst)
+    except OSError:
+        return
+    txt = os.path.splitext(src)[0] + '.txt'
+    if os.path.isfile(txt):
         try:
-            with open(txt, encoding='utf-8', errors='replace') as fh:
-                notes[rel] = fh.read(4000).strip()
+            os.rename(txt, os.path.splitext(dst)[0] + '.txt')
         except OSError:
             pass
+    rec['from'], rec['path'] = rel, os.path.relpath(dst, root)
+
+
+def collect_notes(root, out):
+    """Ilja's own words: Song.txt beside Song.mp3 in Ilja's Picks (Scanned too), gathered into notes.json each run."""
+    notes = {}
+    for d, _, names in os.walk(os.path.join(root, PICKS)):
+        for nm in names:
+            stem, ext = os.path.splitext(nm)
+            if ext.lower() not in EXT or stem + '.txt' not in names:
+                continue
+            with open(os.path.join(d, stem + '.txt'), encoding='utf-8', errors='replace') as fh:
+                notes[os.path.relpath(os.path.join(d, nm), root)] = fh.read(4000).strip()
     with open(os.path.join(out, 'notes.json'), 'w', encoding='utf-8') as fh:
         json.dump(notes, fh, ensure_ascii=False, indent=1)
 
@@ -232,7 +273,7 @@ def main():
                     pass
         files = find(a.root, a.out)
         todo = [f for f in files if f not in done]
-        collect_notes(a.root, a.out, files)
+        collect_notes(a.root, a.out)
         have, errors, started = len(files) - len(todo), 0, time.time()   # count before --limit cuts
         if a.limit:
             todo = todo[:a.limit]
@@ -263,12 +304,14 @@ def main():
                 for fut in ready:
                     rec = fut.result()
                     errors += 'error' in rec
+                    file_away(a.root, rec)
                     fh.write(json.dumps(rec) + '\n')
                     n += 1
                 fh.flush()
                 if n % 25 < len(ready):
                     progress(n)
             progress(n)
+        collect_notes(a.root, a.out)                  # again: files have moved
         if not a.watch:
             break
         time.sleep(a.watch * 60)
