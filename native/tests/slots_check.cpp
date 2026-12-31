@@ -9,7 +9,7 @@
 
 static int bad = 0, good = 0;
 static void check(bool ok, const std::string& what, const std::string& more = "") { (ok ? good : bad)++; printf("%s %s%s%s\n", ok ? "ok  " : "FAIL", what.c_str(), more.empty() ? "" : "  ", more.c_str()); fflush(stdout); }
-static std::string dir;
+static std::string dir, notes = "\"l\":4000,\"off\":0,\"notes\":[{\"s\":0,\"l\":3999";
 static void block(std::vector<float>* out = nullptr) { static std::vector<float> L(128), R(128); float* o[2] = {L.data(), R.data()}; render(nullptr, o, 2, 128); if (out) out->insert(out->end(), L.begin(), L.end()); }
 static double level(double sec = .4) { std::vector<float> x; for (int i = 0; i < 150; i++) block(); for (int k = 0; k < sec * 375; k++) block(&x); double s = 0; for (float v : x) s += v * (double)v; return 10 * std::log10(s / (double)x.size() + 1e-20); }
 
@@ -19,7 +19,7 @@ static SceneDoc scene(const std::vector<Tr>& t, double master = .8, const std::s
     for (auto& x : t) {
         std::string fx; for (auto& f : x.fx) fx += (fx.empty() ? "" : ",") + std::string("{\"id\":\"") + f.first + "\",\"type\":\"util\",\"p\":{\"gain\":" + std::to_string(f.second) + "}}";
         fx += (fx.empty() || heavy.empty() ? "" : ",") + heavy;
-        n += (n.empty() ? "" : ",") + std::string("{\"id\":\"") + x.id + "\",\"kind\":\"inst\",\"vol\":" + std::to_string(x.vol) + ",\"pan\":0,\"inst\":{\"preset\":\"acid\"},\"clips\":[{\"s\":0,\"l\":4000,\"off\":0,\"notes\":[{\"s\":0,\"l\":3999,\"p\":45,\"v\":0.9}]}],\"fx\":[" + fx + "]}";
+        n += (n.empty() ? "" : ",") + std::string("{\"id\":\"") + x.id + "\",\"kind\":\"inst\",\"vol\":" + std::to_string(x.vol) + ",\"pan\":0,\"inst\":{\"preset\":\"acid\"},\"clips\":[{\"s\":0," + notes + ",\"p\":45,\"v\":0.9}]}],\"fx\":[" + fx + "]}";
         in += (in.empty() ? "" : ",") + std::string("{\"from\":\"") + x.id + "\"}";
     }
     const std::string p = dir + "/slots-scene.json";
@@ -95,6 +95,20 @@ int main(int argc, char** argv) {
         check(n == 0 && near(vol("a"), .5), "a value for the song that is being opened leaves this one alone", num(vol("a")));
         take(scene(two), made, 2, false, true); some(); check(near(vol("a"), .11), "and is there when that song is", num(vol("a")));
         dial("[{\"n\":\"a\",\"k\":\"vol\",\"v\":0.9}]", 1); some(); check(near(vol("a"), .11), "a late one for the song before changes nothing", num(vol("a")));
+    }
+    {   // Detail plays a render of what reaches it: a dial in front of it takes that away at once, and only a scene that has the dial's value may bring it back
+        stopNow(true); notes = "\"l\":8,\"off\":0,\"notes\":[{\"s\":0,\"l\":7"; const std::string dt = "{\"id\":\"D\",\"type\":\"detail\",\"p\":{\"_nbid\":\"D\",\"cla\":50}}";
+        const std::vector<Tr> one = {{"a", .5, {{"x", 0}}}}; const SceneDoc d = scene(one, .8, dt); take(d, ++stamp, 2, true); stopNow(true); some();
+        for (int k = 0; k < 40 && dtlAll(E.graph).size() == 1 && !dtlAll(E.graph)[0].dev->st->playing(); k++) { commandLine("{\"cmd\":\"detail\",\"maxMB\":200}"); for (int w = 0; w < 200 && E.bouncing; w++) std::this_thread::sleep_for(std::chrono::milliseconds(20)); std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+        auto plays = [] { const auto v = dtlAll(E.graph); return v.size() == 1 && v[0].dev->st->playing(); };
+        check(plays(), "Detail is recorded");
+        for (const bool whole : {false, true}) {
+            const uint64_t made = ++stamp; { std::lock_guard<std::mutex> busy(E.cmdM); dial("[{\"n\":\"a\",\"k\":\"fx\",\"i\":0,\"p\":{\"gain\":-9}}]", 2); check(!plays(), "a dial in front of it takes the render away while the command thread is busy"); }
+            thal::setAuto("[]", ++stamp); check(!plays(), "a new list of lanes does not bring it back");
+            take(d, made, 2, whole); check(!plays(), std::string("nor does a scene from before the dial") + (whole ? ", all made anew" : ""));
+            take(d, ++stamp, 2); check(plays(), "one from after it, with the old value again, does");
+        }
+        thal::setAuto("[]", ++stamp); check(plays(), "and it stays"); notes = "\"l\":4000,\"off\":0,\"notes\":[{\"s\":0,\"l\":3999";
     }
     {   // a heavy song made anew while it plays: a dial every 3 ms, straight and over the command lock
         std::vector<Tr> t; for (int i = 0; i < 80; i++) t.push_back({"t" + std::to_string(i), .01, {{"g", 0}}});

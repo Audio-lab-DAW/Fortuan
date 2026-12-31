@@ -4,6 +4,7 @@
 #include "dev_crush.h"
 #include "dev_dynamics.h"
 #include "dev_limiter.h"
+#include "dev_detail.h"
 #include "dev_eq.h"
 #include "dev_reverb.h"
 #include "dev_modulation.h"
@@ -82,6 +83,7 @@ void registerCoreDevices() {
     deviceRegistry()["limit"] = mk<dyn::Lim>();
     deviceRegistry()["slim"] = mk<SimpleLim>();   // the Simple Limiter, for tracks (dev_limiter.h)
     deviceRegistry()["mlim"] = mk<MasterLim>();   // the Master Limiter (dev_limiter.h)
+    deviceRegistry()["detail"] = mk<detail::Detail>();   // the detail sliders inside the song (dev_detail.h, thalamus/parts/detail.inc)
     deviceRegistry()["gate"] = mk<dyn::Gate>();
     deviceRegistry()["deess"] = mk<dyn::Dss>();
     deviceRegistry()["crush"] = mk<fx::Crush>();

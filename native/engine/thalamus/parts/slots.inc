@@ -46,7 +46,7 @@ static int valsNow(const std::vector<JValue>& list, uint64_t stamp, uint32_t son
         } else { s.v = e["v"]; const ValSlots::Slot& now = valKeep(std::move(s)); ok = ok && parNumber(m.kind, now.v, m.v); }
         if (ok) q.push_back(std::move(m));
     }
-    for (auto& m : q) dirtyMarkIn(m.node, m.kind);
+    for (auto& m : q) dirtyMarkIn(m.node, m.kind, m.slot);
     const int n = (int)q.size(); if (n) parSend(q, 0);
     return n;
 }
@@ -91,4 +91,9 @@ static void valBases(Eng::AutoSet* S, uint64_t upto) {
         if (S && E.graph && S->g == E.graph) valHand(S, mgLaneOf(S, E.graph, s.n, s.k, s.d, s.i, s.from, s.key), s.v);
         ++it;
     }
+}
+// valM held: the values that the last scene does not have, for Detail (parts/detail.inc): what it recorded is without them
+static void valsMoved() {
+    for (auto& kv : VS.at) { const ValSlots::Slot& s = kv.second; Eng::ParMsg m; std::string what;
+        if (!s.base && s.song == VS.song && s.places && parPlace(E.graph, s.n, s.k, s.d, s.i, s.from, !s.key.empty(), m, what)) dtlMoved(m.node, m.kind, m.slot); }
 }

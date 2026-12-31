@@ -280,7 +280,7 @@ const std::vector<SubDef>& subDefs() {
       {"audio", "Sound card", {"Sound card", "Recording input", "Recording delay", "Running now"}},
       {"audio", "Setups", {"Listening and Recording", "Interface and DAC"}},
       {"audio", "Listening and test", {"Listening", "Safe volume", "Test tone"}},
-      {"midi", "Recording", {"Count-in and metronome", "Recording notes", "Where recording stops", "Recording automation"}},
+      {"midi", "Recording", {"Count-in and metronome", "Recording notes", "Punch and auto-stop", "Recording automation"}},
       {"midi", "Capture and controllers", {"Capture", "Controllers"}},
       {"project", "", {"Current project", "New songs", "Autosave and backups", "Files", "Time Machine"}},
       {"export", "File", {"Preset", "File", "What to export"}},

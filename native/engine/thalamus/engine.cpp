@@ -629,6 +629,7 @@
 #include "../mix/meters.h"       // task NB, meters from the engine
 #include "../core/dev_outboard.h"   // hardware on other outputs and inputs
 #include "../core/dev_tap.h"     // task NB FX run 47, the analysis devices
+#include "../core/dev_detail.h"
 #include "../core/eqs_spec.h"    // task EQS S1: the Pro EQ's live spectrum
 #include "../core/np_sg_out.h"   // task NP 21: the read-outs of user and script devices
 #include "../core/dev_md.h"   // task MD native: the headroom guard's read-out
@@ -748,6 +749,7 @@ static void renderProject(float* L, float* R, int frames);
 #include "parts/modgraph.inc"
 #include "parts/slots.inc"
 #include "parts/scene.inc"
+#include "parts/detail.inc"
 #include "parts/bounce.inc"
 #include "parts/freeze.inc"
 #include "parts/setlist.inc"
@@ -949,7 +951,7 @@ int setParam(uint64_t gen, int handle, double base, double raw, bool hasRaw) {
     if (!std::isfinite(base) || (hasRaw && !std::isfinite(raw)) || handle < 0 || handle > 65535) { E.pvBad++; return -2; }
     if (!hasRaw && T->ok(handle) && T->e[handle].map.size() < 2 && T->e[handle].kind != PK_CTL) { E.pvBad++; return -2; }   // as pvPost
     if (!T->post(handle, (float)std::max(0.0, std::min(1.0, base)), raw, hasRaw)) { E.pvUnknown++; return 0; }
-    dirtyMark(T->e[handle].node, T->e[handle].kind); E.pvVals++; return 1;
+    dirtyMark(T->e[handle].node, T->e[handle].kind, T->e[handle].slot); E.pvVals++; return 1;
 }
 std::string setValues(const std::string& list) {
     std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;

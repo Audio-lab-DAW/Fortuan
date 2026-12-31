@@ -329,7 +329,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     delete E.autoNext.exchange(nullptr); delete E.autoOld.exchange(nullptr); delete E.autoCur; E.autoCur = AS; E.autoW.store(AS); E.autoLanes = AS ? (int)AS->lanes.size() : 0;   // the device's thread is off (quiesce)
     {   // the values that came while this song was made, and those it did not have (parts/slots.inc)
         std::vector<Eng::ParMsg> mine; valsNewer(E.graph, mine); valBases(AS, 0);
-        for (auto& m : mine) dirtyMarkIn(m.node, m.kind);
+        for (auto& m : mine) dirtyMarkIn(m.node, m.kind, m.slot);
         if (!mine.empty()) parSend(mine, 0);
     }
     vl.unlock();
@@ -341,6 +341,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     lvCarry();   // the track whose devices show their level
     E.tbRearm = E.playing.load() && E.tbOn.load() && E.tbK > 0;   // task HVO: the playback path runs again from the next callback
     E.source = 4; E.stSwap = false; BRG.open = false;
+    dtlNow();   // Detail: whether its render still fits the song
     const double swapUs = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - tq).count();   // task SM: how long the device's thread was off
     (void)was;
     if (old) { old->nodes.clear(); old->masterChain.reset(); }   // task SM: the ghost keeps only its RenderContext

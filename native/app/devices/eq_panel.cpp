@@ -271,7 +271,7 @@ bool PictureView::eqPointer(const PointerEvent& e, SkPoint p) {
 // ------------------------------------------------------------------------------------------------- the controls
 const ParamDef& eqBandParam(const std::string& key) {
   static const ParamDef f{"band.f", "Freq", "Hz", 20, 20000, 1000, true}, g{"band.g", "Gain", "dB", -30, 30, 0}, q{"band.q", "Q", "", 0.1, 18, 1, true},
-      dr{"band.dr", "Range", "dB", -24, 24, -6}, th{"band.th", "Thresh", "dB", -60, 0, -24};
+      dr{"band.dr", "Range", "dB", -24, 24, -6}, th{"band.th", "Threshold", "dB", -60, 0, -24};
   return key == "band.f" ? f : key == "band.g" ? g : key == "band.q" ? q : key == "band.dr" ? dr : th;
 }
 double eqBandValue(const Band& b, const std::string& k) {

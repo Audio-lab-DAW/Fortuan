@@ -100,6 +100,7 @@ struct MixerOpts {
   enum Ghost { kGhostFlat, kGhostFading, kGhostColour, kGhostPath, kGhostOff };
   int ghost = kGhostFlat;                    // the trace behind a pan that automation or a modulator moves
   int fader = 7;                             // the fader and meter design (mixer/fader_looks.h; 7 = Column, the standard)
+  int like = 0;                              // the buttons as another program has them (fader_looks.h, kMixLikes; 0 = Fortuan)
   bool sendPre = false;                      // new sends start before the fader
   bool reduction = true;                     // a thin bar beside the fader: how far the channel's effects turn it down
   bool signs = true;                         // live effect signs: a bar on an effect's tile for what it does right now (mixer.effectSigns)
@@ -141,6 +142,7 @@ struct FxInfo {
 const std::vector<FxInfo>& fxCatalogue();
 const FxInfo* fxInfo(const std::string& type);
 std::string fxShortName(const std::string& type);  // the mixer's short name (SDL_FX), max 7 characters
+std::string slotName(const song::Fx& f);  // what a slot reads: a plug-in its product name, else the short name
 std::string instShortName(const std::string& type);  // the same for an instrument (the Vocal has its type from the Talk Box effect)
 std::string fxBrief(const std::string& type);  // the same, "" for a device without one (a plug-in)
 std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories();
@@ -197,7 +199,7 @@ class MixerStrip : public View {
   float lufsM() const { return fLufsM; }
 
   // part rectangles (local points) for tests
-  enum Part { None, Name, Fold, Arm, Pic, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip,
+  enum Part { None, Name, Fold, Arm, Pic, FxSlot, FxAdd, Send, SendPre, Out, Pan, Fader, Mute, Solo, Grip, Route,
               // the Master's listening buttons, and its read-outs (the guard, VCA, snapshots, routing, the mono map and the two
               // mixes are in the ⚙ menu; A and B are on the pill)
               Mono, Dim, Swap, GuardReset, Peak, Clip, TruePk, Target,
@@ -222,6 +224,11 @@ class MixerStrip : public View {
   SkRect muteRect() const { return fMute; }
   SkRect soloRect() const { return fSolo; }
   SkRect armRect() const { return fArm; }
+  SkRect routeRect() const { return fRoute; }
+  float column() const;               // the width of the buttons beside the fader, 0 = they are in a row
+  std::vector<MenuItem> routeItems();   // where it plays, what it sends to and what comes in
+  bool sendsOut() const;                // some send of its is heard: by its level, or opened by automation
+  std::vector<int> feeders() const;     // the tracks that play into it
   SkRect foldRect() const;
   SkRect nameRect() const { return fName; }
   SkRect throwRect() const { return fThrowR; }
@@ -311,6 +318,7 @@ class MixerStrip : public View {
   SkRect fCol{0, 0, 0, 0};
   SkRect fFxBlock{0, 0, 0, 0}, fLevelBlock{0, 0, 0, 0};  // the two faint greys behind the effects and the level
   float fMid = 0;                             // the middle of the level's bars
+  void paintRoute(SkCanvas* c, const Ctx& x, Lit& lit, bool sel);
   struct ColumnInks columnInks(const Ctx& x) const;
   Hit partAt(SkPoint p) const;               // hit() without the edge that sets the width
   bool fOnGrip = false;                       // the pointer is on the edge that sets the width
@@ -388,14 +396,13 @@ class MixerStrip : public View {
   SkRect fAvg{0, 0, 0, 0}, fReads{0, 0, 0, 0};
   double fAvgPow = 0, fAvgT = -1, fNumT = -9;
   float fAvgShown = 0, fLufsI = -70, fLra = 0;
-  const struct FaderLook* look() const;  // null = Flat bars, drawn by the strip itself
   MixerPanel* fP;
   int fTrack;
   float fW = 88, fH = 300;
   bool fShortMaster = false;
   // parts
   SkRect fThrowR{0, 0, 0, 0};
-  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fLoud, fPic, fPeak, fNum, fTruePk, fTarget, fStereo;
+  SkRect fName, fFxArea, fSendArea, fOut, fPan, fFader, fMute, fSolo, fArm, fRoute, fLoud, fPic, fPeak, fNum, fTruePk, fTarget, fStereo;
   float fTpMax = 0;
   double fFlashT = 0;       // when it was last too loud, 0 = not: the red triangle stands (it clipped)
   double fFlashFrom = 0, fClipT = 0;  // since when it stands; when it last went over 0 dB
@@ -415,6 +422,7 @@ class MixerStrip : public View {
   int fFxRows = 0, fSendRows = 0, fInstRow = 0;  // fInstRow 1 = the instrument chip is the first row of the inserts
   SkRect fLevels{0, 0, 0, 0};                     // where a design draws the two levels
   std::string fInst;                              // the instrument's type (chip), "" = none
+  std::string fInstName;                          // what its chip reads
   MeterView *fMeter = nullptr, *fPanScope = nullptr, *fRed = nullptr;
   std::vector<MeterView*> fSigns;            // the live signs: as many as were ever needed at once, the spare ones hidden
   std::vector<int> fSignFx;                  // the effect each stands for (its place in the chain), -1 = spare
@@ -642,6 +650,7 @@ class MixerPanel : public View {
   View* viewButton(int v) const { return v >= 0 && v < MixerOpts::kViews ? (View*)fViewBtn[v] : nullptr; }
   void effectMenu(int track, int slot, SkPoint at);          // the menus a channel has, opened from the panel (window points)
   void outputMenu(int track, SkPoint at);
+  bool sendOpen(const song::Track& from, const std::string& ret);  // a send that is heard, also one at 0 that automation opens
   std::vector<MenuItem> outputItems(int track);
   void sendMenu(int track, const std::string& ret, SkPoint at);
   // ---- the Stage view (mixer/stage.h, docs/native-ui/mixer.md)
@@ -781,6 +790,8 @@ class MixerPanel : public View {
   View* lastLayer = nullptr;
 
  private:
+  fm::Value fLinksOf;                 // the song the links below were read from
+  std::vector<std::string> fLinks;    // Song::sendLinks(): sends at 0 that are connected
   friend class MixerStrip;
   FocusPane* fPane = nullptr;
   StagePane* fStage = nullptr;

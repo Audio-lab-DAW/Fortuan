@@ -344,6 +344,7 @@ int main(int argc, char** argv) {
   song::Song& S = *a.song();
   if (!plugName.empty()) { const int bad = measurePlug(a, plugName, folder); std::fflush(stdout); std::_Exit(bad); }  // as the app quits: without the plug-ins' own leftovers
   const std::string was = fm::json::toText(S.trackValue(0));
+  Value gClips;
   {
     copies::Plan p = copies::planFor(S, 0, false);
     std::string names;
@@ -354,6 +355,18 @@ int main(int argc, char** argv) {
     const copies::Size f = copies::sizeOf(p);
     p.dials[0].steps = 9;
     check(z.bytes > 0 && f.bytes > z.bytes * 2 && copies::sizeOf(p).bytes > f.bytes, "the size is known before: " + copies::sizeText(z.bytes) + ", full " + copies::sizeText(f.bytes));
+    double was = 0;
+    for (int i = 0; i < copies::kDetailCount; ++i) {
+      copies::Plan w = copies::planFor(S, 0, false, true);
+      w.detail = i;
+      w.notes = copies::notesOf(S, 0, true, i);
+      const copies::Size n = copies::sizeOf(w);
+      int runs = 0;
+      for (const copies::Run& r : copies::runsOf(w)) runs += r.keeps;
+      check(w.notes.front() <= copies::kLow && w.notes.back() >= copies::kHigh - copies::kDetails[i].every && n.bytes > was && runs == n.kept && w.notes.size() <= 128 && n.runs <= 160,
+            std::string("the whole keyboard, ") + copies::kDetails[i].name + ": " + std::to_string(w.notes.size()) + " keys, " + copies::sizeText(n.bytes));
+      was = n.bytes;
+    }
   }
   // the question and the window
   a.app->arrangement()->selectTrack(0);
@@ -422,6 +435,40 @@ int main(int argc, char** argv) {
     check(a.pick("Record copy"), "once more");
     a.settle(.2);
     check(a.pick("Stop") && a.until([&] { return !copies::busy(); }, 60) && fm::json::toText(S.trackValue(0)) == was, "Stop changes nothing");
+    {  // the whole keyboard: a key the track never played sounds as the instrument does there
+      auto high = [&] {
+        S.editTracks({0}, "Other keys", [&](Value& t) {
+          fm::json::read("[{\"id\":\"cb\",\"name\":\"Bass\",\"start\":0,\"len\":8,\"off\":0,\"notes\":[{\"s\":0,\"l\":1.5,\"p\":64,\"v\":0.8},{\"s\":2,\"l\":0.5,\"p\":72,\"v\":0.4},{\"s\":4,\"l\":3,\"p\":60,\"v\":1}]}]", gClips, err);
+          t = fm::objWith(t, fm::key("clips"), gClips);
+        });
+        a.app->arrangement()->edited(true);
+        const files::Pcm q = heard(a);
+        S.undo();
+        a.app->arrangement()->edited(true);
+        return q;
+      };
+      const files::Pcm want = high();
+      copies::open(*a.app, 0);
+      a.settle(.3);
+      const std::string standard = std::string("★ Standard · ") + copies::sizeText(copies::sizeOf(copies::planFor(S, 0, false, true)).bytes);
+      check(a.pick("Whole keyboard") && a.find(standard) && a.find("Every key · 340 MB"), "the window shows each closeness with its size");
+      a.png("5-keys.png");
+      if (rest::Sheet* sh = rest::findSheet("keep-dials")) sh->close();
+      a.settle(.3);
+      std::string why = "?";
+      const copies::Plan p = copies::planFor(S, 0, false, true);
+      const auto t1 = std::chrono::steady_clock::now();
+      copies::make(*a.app, p, [](double, double) {}, [&](std::string e) { why = e; });
+      check(a.until([&] { return !copies::busy(); }, 600) && why.empty() && S.isCopy(0), "the whole keyboard is recorded " + why);
+      std::printf("     it took %.1f s, expected %s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count(), copies::sizeText(copies::sizeOf(p).bytes).c_str());
+      if (S.isCopy(0)) {
+        const double e = apart(want, high());
+        check(e < 4, "keys it never played sound like the instrument: " + n2(e) + " dB apart");
+        check(S.save(out + "/keys.421", err), "it saves " + err);
+        std::printf("     the song file is %.1f MB\n", (double)fs::file_size(out + "/keys.421") / 1e6);
+        S.undo();
+      }
+    }
     fs::copy_file(out + "/again.421", out + "/third.421", fs::copy_options::overwrite_existing);  // under its own name it is the song that is open
     check(a.app->openSong(out + "/third.421") && a.until([&] { return a.song() && a.song()->tracks.size() == 1 && a.song()->isCopy(0); }), "the saved song opens");
     a.settle(.6);
