@@ -149,7 +149,7 @@ static bool commandLine(const std::string& line) {
     if (c == "devices") say(re + "\"defaultOutput\":" + std::to_string(defaultOutputDevice()) + ",\"defaultInput\":" + std::to_string(defaultInputDevice()) + ",\"devices\":" + devicesJson(listDevices()) + "}");
     else if (c == "formats") { double x = 0; std::string e; if (m.has("id") && !m.has("uid") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         uint32_t d = m.has("uid") ? deviceByUid(m.str("uid")) : m.has("id") ? (uint32_t)x : E.dev.load(); say(re + "\"formats\":" + formatsJson(d) + "}"); }
-    else if (c == "open") say(re + openDevice(m) + "}");
+    else if (c == "open") say(re + openDirect(m, (int)m.num("direct", 0)) + "}");
     else if (c == "asiopanel") {   // the ASIO driver's own window; Windows only
         std::string e = "this is not an ASIO device"; bool ok = false;
 #ifdef AL_WASAPI
@@ -330,7 +330,7 @@ static bool commandLine(const std::string& line) {
         std::lock_guard<std::mutex> g(E.devLock); const DeviceInfo d = outInfo(); const int f = al::outFirst(d.outChannels);
         say(re + "\"ok\":true,\"open\":" + tf(E.isOpen.load()) + "," + upJson() + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"rate\":" + jnum(d.rate) + ",\"songRate\":" + jnum(E.graph ? E.graph->sr : 0) + ",\"buffer\":" + std::to_string(d.buffer) + ",\"lowBuffer\":" + std::to_string(gLowB.set)
             + ",\"latencyFrames\":" + std::to_string(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + ",\"outChannels\":" + std::to_string(d.outChannels) + ",\"outFirst\":" + std::to_string(f + 1)
-            + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"deviceSkips\":" + std::to_string(E.stream.clockSkips.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "}"); }
+            + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"deviceSkips\":" + std::to_string(E.stream.clockSkips.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "," + directJson(d) + "}"); }
     else if (c == "recoffset") {
         const double v = m.num("ms", 0);
         if (!(v >= -1000 && v <= 1000)) say(re + "\"ok\":false,\"error\":\"ms is -1000 to 1000\"}");

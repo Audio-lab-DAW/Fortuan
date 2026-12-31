@@ -12,12 +12,14 @@
 #include <sstream>
 
 #include "arrange/draw_util.h"
+#include "core/sound_page.h"
 #include "devices/browser.h"
 #include "devices/dock.h"
 #include "edits.h"
 #include "files/audio.h"
 #include "frame/frame.h"
 #include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
 #include "platform/platform.h"
 #include "rest/analysis.h"
 #include "rest/preset_listen.h"
@@ -153,10 +155,12 @@ class Picker : public ui::View {
     fSys = std::clamp((int)p.number("picker.keys"), 0, 3);
     fDryFirst = p.flag("picker.dry");
     fBody = p.flag("picker.body");
+    if (SoundPage* s = app.sound()) { s->watch(this, [this] { invalidate(); }); s->look(); }
     plan();
   }
   ~Picker() override {
     *fAlive = false;
+    if (SoundPage* s = fApp.sound()) s->watch(this, nullptr);
     if (gPicker == this) gPicker = nullptr;
   }
   bool canFocus() const override { return true; }
@@ -283,6 +287,7 @@ class Picker : public ui::View {
     textAt(c, x, cnt, L + 130, 30, 13, th.mut);
     button(c, x, SkRect::MakeXYWH(R - 24, 12, 24, 24), "\xC3\x97", false, [this] { close(); });
     button(c, x, SkRect::MakeXYWH(R - 52, 12, 24, 24), "?", fHelp, [this] { fHelp = !fHelp; invalidate(); });
+    paintOutput(c, x, L + 230, R - 64);
     const float barW = W / std::max<size_t>(1, fRound.size());
     for (size_t i = 0; i < fRound.size(); ++i) {
       const SkRect r = SkRect::MakeXYWH(L + barW * i, 42, barW - 1, 6);
@@ -665,6 +670,38 @@ class Picker : public ui::View {
     textAt(c, x, t, r.centerX() - textW(x, t, 12) / 2, r.centerY() + 4, 12, on ? x.th.onAccent : x.th.ink);
     fHits.push_back({r, std::move(run)});
   }
+  // where it plays, read back from the device: a list to choose from, and the proof in one line
+  void paintOutput(SkCanvas* c, const Ctx& x, float l, float r) {
+    SoundPage* s = fApp.sound();
+    if (!s) return;
+    const SoundPage::Direct d = s->direct();
+    std::string t = d.line;
+    const float room = r - l - 44;
+    if (textW(x, t, 12) > room) {
+      while (t.size() > 4 && textW(x, t + "\xE2\x80\xA6", 12) > room) { do t.pop_back(); while (!t.empty() && (t.back() & 0xC0) == 0x80); if (!t.empty() && (uint8_t)t.back() >= 0xC0) t.pop_back(); }
+      t += "\xE2\x80\xA6";
+    }
+    fOutBtn = SkRect::MakeLTRB(r - textW(x, t, 12) - 44, 12, r, 36);
+    c->drawRect(fOutBtn, fillP(x.th.panel2));
+    c->drawCircle(fOutBtn.left() + 13, fOutBtn.centerY(), 4, fillP(d.state == 3 ? kRate[2] : d.state == 2 ? kRate[3] : kRate[0]));
+    textAt(c, x, t, fOutBtn.left() + 24, fOutBtn.centerY() + 4, 12, x.th.ink);
+    SkPath p = SkPathBuilder().moveTo(r - 15, fOutBtn.centerY() - 2).lineTo(r - 11, fOutBtn.centerY() + 2).lineTo(r - 7, fOutBtn.centerY() - 2).detach();
+    c->drawPath(p, lineP(x.th.mut, 1.4f));
+    fHits.push_back({fOutBtn, [this] { outputMenu(); }});
+  }
+  void outputMenu() {
+    SoundPage* s = fApp.sound();
+    if (!window() || !s) return;
+    std::vector<ui::MenuItem> items = s->outputMenu();
+    if (const std::string why = s->direct().why; !why.empty()) {
+      ui::MenuItem h;
+      h.head = true; h.label = "Not direct yet"; h.sub = why;
+      items.insert(items.begin(), std::move(h));
+    }
+    for (auto& m : items) if (m.run) m.run = [this, alive = fAlive, run = std::move(m.run)] { if (*alive) stop(); run(); if (*alive) { focus(); invalidate(); } };
+    const SkRect w = winRect();
+    ui::openMenu(*window(), items, {w.left() + fOutBtn.left(), w.top() + fOutBtn.bottom() + 2}, this);
+  }
   void paintStrip(SkCanvas* c, const Ctx& x) {
     c->drawRect(fStrip, fillP(x.th.well));
     const double secs = audio().secs();
@@ -886,7 +923,7 @@ class Picker : public ui::View {
   struct Env { float lo, hi, rms; };
   std::vector<Env> fEnv;
   std::vector<Hit> fHits;
-  SkRect fStrip = SkRect::MakeEmpty(), fWave = SkRect::MakeEmpty(), fKeysBtn = SkRect::MakeEmpty(), fCards[2];
+  SkRect fStrip = SkRect::MakeEmpty(), fWave = SkRect::MakeEmpty(), fKeysBtn = SkRect::MakeEmpty(), fOutBtn = SkRect::MakeEmpty(), fCards[2];
   KeyboardInfo fLabels;
 };
 
@@ -913,7 +950,7 @@ void installPicker(AppCore& app, Reg& C) {
   p.define("picker.dry", frame::Json(false));
   p.define("picker.body", frame::Json(false));
   AppCore* ap = &app;
-  C("view.soundPicker", "Sound Lab", "View", "sound picker rate presets sounds listen compare favourite stars round", [ap] { openPicker(*ap); });
+  C("view.soundPicker", "Sound Lab: Fortuan's own presets", "Developer", "sound picker rate presets sounds listen compare favourite stars round", [ap] { openPicker(*ap); });
 }
 
 }  // namespace fn::rest

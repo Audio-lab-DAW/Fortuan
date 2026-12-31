@@ -57,7 +57,7 @@ static void shieldSide(int src) {
     Shield::Side& s = SHD.side; const bool plays = E.playing.load(std::memory_order_relaxed);
     s.fits = src == 4 && (plays || E.fade > 0 || E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load(std::memory_order_relaxed)) && !E.hwLive;
     s.band = false; BusGraph* g = E.graph;
-    if (!s.fits || !plays || !g || E.fade > 0 || E.tbPrime || g->liveOnly || E.waitFrames.load(std::memory_order_relaxed) > 0 || E.tbState.load(std::memory_order_acquire) != 2) return;
+    if (!s.fits || !plays || !g || E.fade > 0 || PUL.on() || E.tbPrime || g->liveOnly || E.waitFrames.load(std::memory_order_relaxed) > 0 || E.tbState.load(std::memory_order_acquire) != 2) return;
     s.runNo = E.tbRuns.load(std::memory_order_relaxed); s.quantum = g->quantum; s.end = (long long)E.tbR.load(std::memory_order_relaxed) * g->quantum - (E.qFill - E.qRead); s.n = 0;
     const int lead = g->masterLat + (int)NPQ.leadFrames();
     for (auto& c : g->masterIn) {

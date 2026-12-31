@@ -37,7 +37,7 @@ namespace {
 struct NullDev {
     uint32_t id; std::string name, uid; std::vector<double> rates; bool volume;
     double rate = 48000; uint32_t buffer = 256; double vol = 0.5; bool mute = false; int hogPid = -1; bool present = true;
-    int bits = 32; bool isFloat = true, mixable = true, asio = false;
+    int bits = 32; bool isFloat = true, mixable = true, asio = false, noUnmixed = false, silentUnmixed = false;
 };
 std::mutex gLock;
 std::vector<NullDev>& devs() {
@@ -135,7 +135,7 @@ bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
 std::vector<PhysFormat> listPhysicalFormats(uint32_t dev) {
     std::lock_guard<std::mutex> g(gLock); std::vector<PhysFormat> v; NullDev* d = find(dev); if (!d) return v;
     // task NB-N1c: like the Gryphon, integer formats the system mixes (16 and 24 bits) as well as ones it does not
-    for (double r : d->rates) { v.push_back({ r, 32, 2, true, true }); v.push_back({ r, 24, 2, false, false }); v.push_back({ r, 16, 2, false, false });
+    for (double r : d->rates) { v.push_back({ r, 32, 2, true, true }); if (!d->noUnmixed) { v.push_back({ r, 24, 2, false, false }); v.push_back({ r, 16, 2, false, false }); }
                                 v.push_back({ r, 24, 2, false, true }); v.push_back({ r, 16, 2, false, true }); }
     return v;
 }
@@ -295,7 +295,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
         const bool lateHoles = getenv("AL_NULL_LATE") != nullptr;   // tests: a block that comes later than its own length is a hole, as on a real card
         while (r->run.load()) {
             double rate; uint32_t n; bool here;
-            { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(self->dev); here = d != nullptr; rate = d ? d->rate : 48000; n = d ? d->buffer : 256; }
+            { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(self->dev); here = d != nullptr && !(d->silentUnmixed && nullInt(*d)); rate = d ? d->rate : 48000; n = d ? d->buffer : 256; }
             if (!here) { std::this_thread::sleep_for(std::chrono::milliseconds(5)); continue; }   // unplugged: the device's thread stops calling
             at += gClockJump.exchange(0); self->clock(at, n); at += n;
             auto t0 = clk::now();
@@ -378,6 +378,8 @@ std::string nullExternal(const std::string& what, double value, uint32_t dev) {
       else if (what == "default") { gDefault = d->id; ev = "default-output"; }   // task NB N0
       else if (what == "reuid") { d->uid = "al-null-" + std::to_string(d->id) + "-port" + std::to_string((int)value); ev = "devices"; }   // task NB 1.03: plugged into another port, a new uid
       else if (what == "asio") { d->asio = value > 0; ev = "devices"; }   // it is (not) an ASIO driver's
+      else if (what == "no-unmixed") { d->noUnmixed = value > 0; return ""; }   // no format of its own without the mixer
+      else if (what == "silent-unmixed") { d->silentUnmixed = value > 0; return ""; }   // takes such a format, never asks for sound
       else if (what == "hog") { d->hogPid = (int)value; ev = "exclusive"; }
       // task VKS: the system's repeats with nothing changed (one per channel element on a volume step; rate, buffer and
       // format again when another program, such as the volume key's feedback click, starts its own sound on the device)
