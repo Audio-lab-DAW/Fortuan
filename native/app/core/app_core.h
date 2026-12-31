@@ -125,6 +125,7 @@ class AppCore {
   WindowPart windowPart(float x, float y) const;
   void windowButton(WindowPart hot, bool down);  // the pointer is over / pressing one of the buttons drawn here
   void appShown(bool shown);
+  bool pluginProcess(unsigned long pid) const;  // one of the processes the plug-ins run in: while its window is in front, so is the app
   void timeUp();  // Host::callLater
   void nowAndThen();  // the buttons that move by themselves a few times a minute
   void screenMaybeChanged();  // the window came onto another screen, or its resolution changed

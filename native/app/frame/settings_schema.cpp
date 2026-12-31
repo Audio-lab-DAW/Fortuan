@@ -273,9 +273,7 @@ std::vector<SettingTab> build() {
 #endif
     T("plugins.scanAtStart", "Look for new plug-ins after each start", true, "Quietly, and only new and updated ones. Never while a song plays", "scan vst rescan plugin folder"),
     T("plugins.standby", "Keep a recording of plug-in tracks", true, "Made while nothing plays, and saved in the song. It plays where a plug-in is missing. Off: smaller song files", "missing plugin standby freeze render bounce another computer"),
-#ifdef __linux__
-    T("plugins.apart", "Keep plug-ins apart from Fortuan", true, "One that crashes stops alone and is loaded again. For plug-ins loaded from now on", "crash sandbox process separate bridge"),
-#endif
+    T("plugins.apart", "Keep plug-ins apart from Fortuan", true, "One that crashes stops alone and is loaded again. Off: a little less work for the processor. For plug-ins loaded from now on", "crash sandbox process separate bridge"),
     C("copies.size", "Copies that keep dials", "small", {"small|Small", "full|Full"}, "Freeze, Keep dials. Small keeps the sound of each dial's ends, Full of every step: about four times the space, a little closer", "freeze copy size megabytes changeable dials"),
     T("plugins.windowsFollow", "Open a plug-in's window with its track", true, "Its window opens by itself when its track is shown. One you closed stays closed", "vst window open automatically auto follow track"),
     T("plugins.everyFormat", "Show a plug-in once for each format", false, "Off: a plug-in in several formats shows once, VST3 first", "duplicate double vst au clap lv2"),

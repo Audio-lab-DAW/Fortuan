@@ -540,6 +540,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     auto get = [&](const char* k) { auto it = s.s.find(k); return it == s.s.end() ? std::string() : it->second; };
     plug::openPluginDevice(fUi, plugins(), plug::Loaded{get("key"), get("name"), "", s.inst});
   };
+  fDevices->pluginDown = [this](const std::string& key) { return fPlug ? fPlug->down(key) : dev::PlugDown{}; };
+  fDevices->pluginAgain = [this](const std::string& key) { if (fPlug) fPlug->again(key); };
   fDevices->openPluginWindow = [this](const dev::DeviceState& s) { openPlugWindow(s, true); };
   fDevices->pluginWindowOpen = [this](const dev::DeviceState& s) { auto it = s.s.find("key"); return it != s.s.end() && plugWindowOf(it->second) != nullptr; };
   fDevices->askName = [this](const std::string& title, const std::string& first, std::function<void(const std::string&)> done) {

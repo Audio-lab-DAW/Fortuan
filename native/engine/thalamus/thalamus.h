@@ -82,8 +82,12 @@ void runWindows();
 void pumpWindows(int ms);
 // task NUI13: safe mode (the app started after a crash): no plug-in is loaded from now on (a project's plug-ins are left out).
 void pluginsOff(bool off);
-// Linux: each maker's plug-ins in a process of their own, so that one that crashes does not end the app (plug/apart.h). For plug-ins loaded from now on.
+// Plug-ins in processes of their own, so that one that crashes does not end the app (plug/apart.h). For plug-ins loaded from now on.
 void pluginsApart(bool on);
+// "path|uid": those that each have a process of their own, and the proven ones, which share one. {"ev":"plugran","list":[...]}, once a
+// minute while plug-ins run, says how long each has and how heavy it is
+void pluginsRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven);
+std::vector<unsigned long> pluginProcesses();   // their pids: the app counts as in front while a plug-in's window is
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line
 bool command(const std::string& line);   // one protocol line; false after "quit" (then call shutdown)
 // What is played, for a track, from any thread: straight into the live queue, past the commands (which may be busy). a: the pitch, or a

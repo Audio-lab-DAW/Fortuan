@@ -40,4 +40,6 @@ double plugUiZoomOf(const std::string&) { return 1; }
 bool plugUiSnapSpot(const std::string&, PlugSnapSpot&, std::string& err) { err = "plug-in windows open in the Mac app only"; return false; }
 bool plugUiSnap(const std::string&, const std::string&, std::string& err) { err = "plug-in windows open in the Mac app only"; return false; }
 void plugUiSizeSink(std::function<void(const std::string&, int, int)>) {}
+void plugUiGuest(std::function<void(const PlugKey&)>) {}
+void plugUiMenuKey(const PlugKey&) {}
 }  // namespace al

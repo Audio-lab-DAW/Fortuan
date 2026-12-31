@@ -727,6 +727,8 @@ jobs:
           build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"
           build/Release/fortuan_native_plugins_test.exe --out nui-out/plugins || bad="$bad plugins"
+          # plug-ins in processes of their own (docs/native-ui/plugins.md): one that ends takes nothing with it
+          build/Release/fortuan_native_play_test.exe --plugins-apart "$PWD/build/CLAP" || bad="$bad plugins-apart"
           build/Release/fortuan_native_plug_pics_test.exe --out nui-out/plug-pics || bad="$bad plug_pics"
           build/Release/fortuan_native_plug_presets_test.exe --out nui-out/plug-presets || bad="$bad plug_presets"
           FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai || bad="$bad ai"
@@ -978,6 +980,8 @@ jobs:
           }
           run arrange --song tools/test-songs/Fractals_remake.audiolab
           run plugins
+          # plug-ins in processes of their own: one that ends takes nothing with it
+          $TB/fortuan_native_play_test --plugins-apart "$PWD/$TB/CLAP"
           ( set -o pipefail; $TB/fortuan_native_crash_test --out nui-out/crash | grep -v '^ok' )
           run mixer --song tools/test-songs/Fractals_remake.audiolab
           run pianoroll --song tools/test-songs/Fractals_remake.audiolab
@@ -1097,6 +1101,7 @@ jobs:
           set -o pipefail; R=0
           build-arm64/fortuan_native_headless --out nui-out/headless --frames 120 | tail -2 || R=1
           build-arm64/fortuan_native_plugins_test --out nui-out/plugins | grep -v '^ok' || R=1
+          build-arm64/fortuan_native_play_test --plugins-apart "$PWD/build-arm64/CLAP" || R=1   # its master is shut: nothing is heard
           "$(find build-arm64 -name alvst3 -type f | head -1)" try --au appl || R=1
           exit $R
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

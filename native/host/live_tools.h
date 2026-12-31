@@ -22,6 +22,13 @@ namespace al {
 // One clock for the audio thread and the window: steady_clock (on macOS mach time, read without a lock or a system call).
 inline uint64_t nowNs() { return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
+// What a plug-in gave is sound: numbers, and none 80 dB over full scale. One block that is not would ring on in every echo after it
+inline bool plugSane(const float* const* out, int channels, int frames) {
+    bool ok = true;
+    for (int c = 0; c < channels; c++) for (int i = 0; i < frames; i++) ok &= std::fabs(out[c][i]) < 1e4f;   // (a number that is none is not smaller either)
+    return ok;
+}
+
 // ---- text --------------------------------------------------------------------------------------------------
 // Narrow and no-break spaces become spaces, the minus sign and dashes a hyphen-minus, and so on (the same table as the
 // app's own text since 0.5). Letters outside ASCII (an accented name) stay as they are, in UTF-8; whoever writes the
@@ -119,7 +126,7 @@ struct SafetyLimiter {
 enum EventKind : uint32_t {
     evNone = 0, evWindowOpened, evWindowClosed, evPresetLoaded, evRestart, evStateSet, evGestureBegin, evGestureEnd,
     evDeviceSwitch, evPluginLoaded, evPatternOn, evPatternOff, evMouseInWindow, evParamFromHost, evFormatChanged, evRateChanged, evBufferChanged, evProbe,
-    evCrashed   // the process this plug-in ran in ended (engine/plug/apart.h)
+    evCrashed   // the process this plug-in ran in ended (engine/plug/apart.h); arg 1: by its own doing
 };
 struct EventRing {
     static const int N = 1024;
@@ -167,9 +174,9 @@ struct SlowBlocks {
         if (d <= ns[K - 1].load(std::memory_order_relaxed)) return;   // not slower than any kept one (nor than a near one)
         uint64_t n[K], s[K];
         for (int i = 0; i < K; i++) { n[i] = ns[i].load(std::memory_order_relaxed); s[i] = start[i].load(std::memory_order_relaxed); }
-        int near = -1;
-        for (int i = 0; i < K; i++) if (s[i] && (t0 > s[i] ? t0 - s[i] : s[i] - t0) < 100000000ull) { near = i; break; }
-        if (near >= 0) { if (d <= n[near]) return; for (int i = near; i < K - 1; i++) { n[i] = n[i + 1]; s[i] = s[i + 1]; } n[K - 1] = 0; s[K - 1] = 0; }
+        int beside = -1;
+        for (int i = 0; i < K; i++) if (s[i] && (t0 > s[i] ? t0 - s[i] : s[i] - t0) < 100000000ull) { beside = i; break; }
+        if (beside >= 0) { if (d <= n[beside]) return; for (int i = beside; i < K - 1; i++) { n[i] = n[i + 1]; s[i] = s[i + 1]; } n[K - 1] = 0; s[K - 1] = 0; }
         int pos = K - 1; while (pos > 0 && d > n[pos - 1]) pos--;
         for (int i = K - 1; i > pos; i--) { n[i] = n[i - 1]; s[i] = s[i - 1]; }
         n[pos] = d; s[pos] = t0;

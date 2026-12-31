@@ -491,10 +491,12 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
 
   # task NL5: a test instrument that only sounds when the host gives its controller the processor's state and delivers
   # the controller's messages from a loader thread (as we suspect Phase Plant and Pigments need). Built only for the tests.
+  add_subdirectory(testapp/claptest)
   if(AL_SDK_EXAMPLES)
     add_subdirectory(testapp/strictsynth)
-    add_subdirectory(testapp/claptest)
     add_subdirectory(testapp/lv2test)
+    add_subdirectory(testapp/badtest)
+    add_subdirectory(testapp/apartcheck)
   endif()
 
   if(NOT WIN32)   # task NB N3 W4: the command line host stays a Mac and Linux tool
@@ -511,7 +513,7 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
   if(WIN32)   # task NB N3 W4: the null-device engine the Windows checks run hosts plug-ins too (windows come in W4 part 2)
     target_sources(thalamus_null PRIVATE engine/plug/vst3_nodes.cpp engine/plug/apart.cpp engine/plug/ara_link.cpp engine/plug/plug_ui_other.cpp engine/plug/plug_snap.cpp engine/plug/plug_snap_win.cpp)
     target_compile_definitions(thalamus_null PRIVATE AL_WITH_VST3)
-    target_link_libraries(thalamus_null PUBLIC alhost user32 gdi32)
+    target_link_libraries(thalamus_null PUBLIC alhost user32 gdi32 avrt)
   endif()
   # task NB, VST3 part 3: the plug-ins' own windows (the main thread runs the window loop on the Mac)
   if(APPLE)
@@ -520,7 +522,7 @@ if(VST3_SDK_ROOT)   # task NB N3 W4: also on Windows (module_win32, the scanner 
     target_link_libraries(thalamus PUBLIC "-framework Cocoa" "-framework QuartzCore" "-weak_framework ScreenCaptureKit")   # QuartzCore: the mask that cuts the app's menus out of a panel; ScreenCaptureKit: plug_snap_mac.mm, weak (14.4)
   elseif(WIN32)   # task NB N3 W4 part 2: the plug-ins' windows on Windows (the main thread runs the window loop)
     target_sources(thalamus PRIVATE engine/plug/plug_ui_win.cpp engine/plug/plug_snap_win.cpp)
-    target_link_libraries(thalamus PUBLIC ole32 user32 gdi32)
+    target_link_libraries(thalamus PUBLIC ole32 user32 gdi32 avrt)
   else()
     target_sources(thalamus PRIVATE engine/plug/plug_ui_other.cpp)
     if(AL_WITH_ALSA)

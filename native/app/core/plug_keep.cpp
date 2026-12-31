@@ -169,11 +169,16 @@ void AppCore::wirePlugs(bool atStart) {
     std::string name = "A plug-in", vendor, type;
     bool inst = false;
     if (fFaces && fFaces->onName) fFaces->onName(key, name, vendor, inst, type);
-    if (k == "crash") return fUi.notify("plug-trouble", name + " stopped and is loaded again. Everything else goes on", 2, {}, 8);
-    if (k == "back") return fUi.notify("plug-trouble", name + " is back", 1, {}, 4);
+    if (k == "crash") return fUi.notify("plug-trouble", name + " stopped. Loading it again", 2, {}, 8);
+    if (k == "back") return fUi.notify("plug-trouble", name + " stopped and is back", 1, {}, 5);
     std::fprintf(stderr, "plug-in %s: %s\n", name.c_str(), why.c_str());
-    fUi.notify("plug-trouble", name + " keeps stopping and stays off", 2, {{"Load Again", [this] { fUi.dropNote("plug-trouble"); fPlug->again(); }}});
+    fUi.notify("plug-trouble", name + " stopped and stays off. Everything else plays on", 2, {{"Load Again", [this, key] { fUi.dropNote("plug-trouble"); fPlug->again(key); }}});
   };
+  fPlug->onDown = [this](const std::string& key) {
+    if (fPlug->down(key).state == dev::PlugDown::Fine) fPlugFailed.erase(key);
+    if (fDevices) fDevices->plugDown(key);
+  };
+  fPlug->onReload = [this] { fArr->sendAgain(); };
   // A song opened before the first look plays its ARA plug-ins as plain effects: it is not known yet that they are ARA
   fPlug->onList = [this](const plug::ScanList& was) {
     if (fStandby) fStandby->plugsChanged();
@@ -348,6 +353,12 @@ void AppCore::settlePlugs() {
 // The picture in the device is the door: a click opens the window, the next one closes it. On the track that is shown the
 // windows of its plug-ins open by themselves; one that was closed by hand stays closed (the song keeps that), and the
 // windows go away with their track and are back with it.
+bool AppCore::pluginProcess(unsigned long pid) const {
+  if (!pid || !fPlug) return false;
+  const auto all = fPlug->engine().pluginProcesses();
+  return std::find(all.begin(), all.end(), pid) != all.end();
+}
+
 ui::View* AppCore::plugWindowOf(const std::string& key) const {
   for (ui::View* l : fUi.layers())
     if (l->describe().compare(0, 7, "editor ") == 0 && static_cast<plug::EditorFrame*>(l)->key() == key) return l;
@@ -362,6 +373,7 @@ void AppCore::openPlugWindow(const dev::DeviceState& s, bool byHand) {
     if (byHand) static_cast<plug::EditorFrame*>(w)->close();
     return;
   }
+  if (fPlug->down(key).state != dev::PlugDown::Fine) return;  // it stopped: its device says so
   song::Song* song = fArr ? fArr->song() : nullptr;
   if (byHand && song && song->knowsPlug(key)) song->setPlugShut(key, false);
   fPlugAsked.insert(key);
@@ -407,6 +419,7 @@ void AppCore::plugWindowsFollow() {
   }
   for (const dev::DeviceState& d : here) {
     const std::string& key = d.s.at("key");
+    if (fPlug->down(key).state != dev::PlugDown::Fine) { fPlugSeen.clear(); continue; }
     if (!s->plugShut(key) && !fPlugFailed.count(key) && !plugWindowOf(key)) openPlugWindow(d, false);
   }
 }

@@ -393,4 +393,6 @@ void plugShotRun(double seconds) {   // a child of its own: this thread is the m
         run(false);
     }
 }
+void plugUiGuest(std::function<void(const PlugKey&)>) {}
+void plugUiMenuKey(const PlugKey&) {}
 }  // namespace al

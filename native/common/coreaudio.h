@@ -181,5 +181,8 @@ struct WorkgroupJoin { void* wg = nullptr; alignas(16) unsigned char token[64] =
 bool joinDeviceWorkgroup(uint32_t dev, double periodSec, WorkgroupJoin& j, std::string& why);
 void leaveDeviceWorkgroup(WorkgroupJoin& j);
 bool workgroupCancelled(const WorkgroupJoin& j);
+#ifdef __APPLE__
+void* deviceWorkgroup(uint32_t dev);   // its os_workgroup_t (os_release it), null = none: for the plug-ins' processes (engine/plug/apart.h)
+#endif
 
 }  // namespace al

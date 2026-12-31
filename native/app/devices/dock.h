@@ -41,6 +41,9 @@ class DevicesDock : public ui::View {
   std::string helpAt(SkPoint, SkRect*) const override;  // arrange/tutorial.cpp
   std::string trackId() const;
   void openBrowser(bool inst);
+  void plugDown(const std::string& key);  // a plug-in stopped, or is back
+  std::function<PlugDown(const std::string& key)> pluginDown;
+  std::function<void(const std::string& key)> pluginAgain;
   void plugMoved(const std::string& key, bool other);  // a plug-in's values changed; other = its description, too
   void toggleBrowser();      // the Browser button: closes it, or opens it at the tab it was left at
   void openSamples();        // its Samples tab

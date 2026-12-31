@@ -179,6 +179,7 @@ add_library(fn_core STATIC
   plugins/settings_page.cpp
   plugins/faces.cpp
   plugins/pics.cpp plugins/pic_keeper.cpp plugins/preset_files.cpp plugins/preset_keeper.cpp devices/plug_presets.cpp plugins/logo_net.cpp devices/plug_pics.cpp devices/plug_marks.cpp
+  devices/plug_down.cpp
   devices/plug_face.cpp
   plugins/ara_host.cpp
   devices/copy_def.cpp song/copy_track.cpp copies/copies.cpp copies/window.cpp  # Freeze that keeps dials
@@ -396,6 +397,9 @@ if(FN_ENGINE)
   # a song played through the linked engine (null device on Linux CI): load, play, playhead, meters
   add_executable(fortuan_native_play_test tests/play_test.cpp)
   target_link_libraries(fortuan_native_play_test PRIVATE fn_engine_check)
+  if(TARGET al-clap-test)
+    add_dependencies(fortuan_native_play_test al-clap-test)  # the instrument of its --plugins-apart, in CLAP/
+  endif()
   # task W2-C: a song edited while it plays, only the changed part goes to the engine
   add_executable(fortuan_native_edits_test tests/edits_test.cpp)
   target_link_libraries(fortuan_native_edits_test PRIVATE fn_engine_check)

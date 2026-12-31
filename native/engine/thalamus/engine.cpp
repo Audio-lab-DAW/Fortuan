@@ -843,7 +843,7 @@ void init(const char* argv0) {
     { char b[PATH_MAX]; E.selfExe = realpath(argv0, b) ? b : argv0; }
 #endif
     plugUiKeySink([](const PlugKey& k) { ::say(plugKeyLine(k)); });   // task NB N1 part 1: keys from a plug-in window to the page
-    plugUiSizeSink([](const std::string& k, int w, int h) {   // task NB N1 part 2: a plug-in in the app resized itself
+    winSizeSink([](const std::string& k, int w, int h) {   // task NB N1 part 2: a plug-in in the app resized itself
         ::say("{\"ev\":\"editor\",\"key\":" + jstr(k) + ",\"open\":true,\"inApp\":true,\"width\":" + std::to_string(w) + ",\"height\":" + std::to_string(h) + "}");
     });
 #else
@@ -888,6 +888,20 @@ void pluginsApart(bool on) {
     apartSet(on);
 #else
     (void)on;
+#endif
+}
+void pluginsRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven) {
+#ifdef AL_WITH_VST3
+    apartRooms({alone.begin(), alone.end()}, {proven.begin(), proven.end()});
+#else
+    (void)alone; (void)proven;
+#endif
+}
+std::vector<unsigned long> pluginProcesses() {
+#ifdef AL_WITH_VST3
+    return apartPids();
+#else
+    return {};
 #endif
 }
 void pluginsOff(bool off) {

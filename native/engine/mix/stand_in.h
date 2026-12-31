@@ -47,6 +47,11 @@ struct StandIn : Chain::Stand {
         }
         to = p + n;
     }
+    // a change of the song while it stands in: the new graph's one goes on where this one is
+    void take(const StandIn& o) {
+        pos = o.pos; hold = o.hold; to = o.to; still = o.still; was = o.was; now = o.now;
+        lastL = o.lastL; lastR = o.lastR; dl = o.dl; dr = o.dr; dn = o.dn;
+    }
     bool heard() const { return now > 0; }
 private:
     static constexpr int kSoft = 128;

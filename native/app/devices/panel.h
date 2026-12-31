@@ -20,6 +20,7 @@
 #include "devices/grid_view.h"
 #include "devices/inst_pics.h"
 #include "devices/pictures.h"
+#include "devices/plug_down.h"
 #include "devices/train.h"
 #include "song/measure.h"
 #include "value.h"
@@ -182,6 +183,8 @@ struct DeviceHost {
   std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
   std::function<void(const DeviceState&)> openPluginWindow;  // and the plug-in's own window (a second time: it closes)
   std::function<bool(const DeviceState&)> pluginWindowOpen;  // is it open now
+  std::function<PlugDown(const DeviceState&)> pluginDown;    // it stopped: the device is grey (devices/plug_down.h)
+  std::function<void(const DeviceState&)> pluginAgain;       // and its button
 };
 
 // the selected Pro EQ band's dials: "band.f", "band.g", "band.q", "band.dr", "band.th"
@@ -430,6 +433,8 @@ class DevicePanel : public ui::View {
   bool modsMove() const { return fModsMove; }  // after updateLooks: a shown dial has a modulator whose place can be drawn
   uint64_t looksAsked = 0;
   PictureView* picture() const { return fPic; }
+  void showDown();                    // a plug-in that stopped, or is back: grey, or not
+  PlugCover* cover() const { return fCover; }
   void canvasPut(const char* key, const std::string& text);  // Canvas: another sheet ("pic") or the sound in it ("buf"), one undo step
   void runTool(const std::string& id);  // the picture's tools (InstPic::tools): the buttons beside it and its right-click menu
   // Remote Controls (remotes.cpp): 8 dials in the picture's place, each turns a parameter of this device that you pick
@@ -617,6 +622,7 @@ class DevicePanel : public ui::View {
   LevelNow fLevelNow;
   bool fMatching = false;
   PictureView* fPic = nullptr;
+  PlugCover* fCover = nullptr;
   ui::MeterView *fMeter = nullptr, *fRed = nullptr;
   std::vector<View*> fPages;
   std::vector<ui::Button*> fTabBtns;

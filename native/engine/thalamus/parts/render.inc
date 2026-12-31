@@ -147,6 +147,7 @@ static void ovsQuantum(BusGraph* g, long long pf, bool keep) {
     g->renderLive(pos, E.ovsMask, E.ovsSrcL, E.ovsSrcR, E.qL.data(), E.qR.data());
     E.ovsQuanta++; E.ovsNodes += n;
 }
+static int64_t blockDue(int64_t askedNs, int frames);
 static int64_t blockNs();   // parts/shield.inc: when the card asked for this block
 static void renderProject(float* L, float* R, int frames) {
     E.madeN = 0;
@@ -362,6 +363,7 @@ static void shieldSide(int src);
 static void renderBlock(float** out, int frames) {
     AL_RT_SCOPE;
     E.gapAt = -1; const int64_t askedNs = blockNs();
+    struct Due { ~Due() { apartDue() = 0; } } due; apartDue() = blockDue(askedNs, frames);   // a slow plug-in does not hold up the others
     outb::hub().begin(frames, askedNs, E.rate.load(std::memory_order_relaxed), E.monWant.load(std::memory_order_relaxed) ? E.monRing.data() : nullptr, Eng::MONCAP, Eng::MONS, E.monCh.load(std::memory_order_relaxed), E.monW.load(std::memory_order_acquire));   // Outboards (core/dev_outboard.h)
     NPK.begin();   // speakers (np_cards.h): a callback that ends early is silent on every output
     { const int64_t ns = askedNs; E.cbInNs.store(ns, std::memory_order_relaxed); E.cbAtNs.store(ns, std::memory_order_relaxed); E.cbFrames.store(frames, std::memory_order_relaxed); }   // task OVS: the watchdog's 'ping' sees a callback that never ends

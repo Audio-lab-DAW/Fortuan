@@ -154,6 +154,7 @@ class FakeEngine : public song::Engine {
       else a = R"({"re":"ara","ok":true})";
     }
     else if (c == "plugparams") a = paramsAnswer();
+    else if (c == "plugrenew") a = renews ? R"({"re":"plugrenew","ok":true,"key":"k1"})" : R"({"re":"plugrenew","ok":false,"error":"it ended while it was loading"})";
     else if (c == "plugload") a = R"({"re":"plugload","ok":true})";
     else if (c == "plugstate") a = R"({"re":"plugstate","ok":true,"states":{")" + str(line, "\"key\":\"") + R"(":{"state":")" + gState + "\",\"latency\":0}}}";
     else if (c == "plugset") {
@@ -178,6 +179,9 @@ class FakeEngine : public song::Engine {
     fDue.push_back({std::move(done), a});
   }
   std::vector<bool> offCalls;
+  void setPluginRooms(const std::vector<std::string>& a, const std::vector<std::string>& p) override { alone = a; proven = p; }
+  std::vector<std::string> alone, proven;
+  bool renews = false;  // a plug-in that stopped can be loaded again
   bool covered = false;  // something of the app lies over the plug-in's window
 
  private:
@@ -1119,6 +1123,32 @@ int main(int argc, char** argv) {
   }
   // ---- a plug-in as a device of the chain: its parameters, presets, own presets, Gain, lanes and modulators ---------------------
   {
+    {  // plug-ins that stopped before (devices/plug_down.h): kept for 30 days
+      const long long now = (long long)std::time(nullptr);
+      const std::string t = std::to_string(now - 100), old = std::to_string(now - 40 * 86400);
+      std::ofstream(dir + "/plug-stops.json") << "{\"/V/A.vst3|1\":[" + t + "," + t + "," + t + "],\"/V/B.vst3|2\":[" + old + "," + old + "," + t + "]}";
+      FakeEngine e;
+      PluginHost h(e, dir);
+      check(h.stops("/V/A.vst3", "1") == 3 && h.stops("/V/B.vst3", "2") == 1 && e.alone == std::vector<std::string>{"/V/A.vst3|1", "/V/B.vst3|2"} && e.proven.empty(), "stopped: after a new start the ones that stopped get a process of their own");
+      e.onEvent(R"({"ev":"plug","key":"kc","k":"crash","path":"/V/C.vst3","uid":"3","name":"C","mine":true})");
+      FakeEngine e2;
+      PluginHost h2(e2, dir);
+      check(h2.stops("/V/C.vst3", "3") == 1 && h2.stops("/V/A.vst3", "1") == 3 && h2.down("kc").state == dev::PlugDown::Fine, "stopped: a new one is written down, and a new start forgets nothing");
+      // which ones share a process: half an hour without a stop, and light
+      const auto minute = [&](const char* f, double load) { e.onEvent(std::string(R"({"ev":"plugran","list":[{"file":")") + f + R"(","s":60,"load":)" + std::to_string(load) + "}]}"); };
+      const auto in = [](const std::vector<std::string>& v, const char* f) { return std::find(v.begin(), v.end(), f) != v.end(); };
+      for (int i = 0; i < 29; i++) { minute("/V/D.vst3|4", 0.02); minute("/V/H.vst3|5", 0.3); }
+      check(!in(e.proven, "/V/D.vst3|4") && in(e.alone, "/V/H.vst3|5"), "rooms: a plug-in is new for its first half hour, a heavy one runs on its own");
+      minute("/V/D.vst3|4", 0.02);
+      check(in(e.proven, "/V/D.vst3|4"), "rooms: then it is proven and shares a process");
+      FakeEngine e3;
+      { PluginHost h3(e3, dir); }
+      check(in(e3.proven, "/V/D.vst3|4") && in(e3.alone, "/V/H.vst3|5"), "rooms: a new start remembers it");
+      e.onEvent(R"({"ev":"plug","key":"kd","k":"crash","path":"/V/D.vst3","uid":"4","name":"D","mine":true})");
+      check(!in(e.proven, "/V/D.vst3|4") && in(e.alone, "/V/D.vst3|4"), "rooms: one stop and it runs on its own");
+      fs::remove(dir + "/plug-ran.json");
+    }
+    fs::remove(dir + "/plug-stops.json");
     Rig r(dir, out);
     r.settle();
     auto song = std::make_unique<song::Song>();
@@ -1280,6 +1310,53 @@ int main(int argc, char** argv) {
     if (View* b = r.findAny("Open its window")) r.click(b);
     r.settle(30);
     check(window() != nullptr, "window: and it opens again");
+    {  // it runs in a process of its own (engine/plug/apart.h), and that one ended
+      auto panel = [&] { return r.app->devicesDock()->chain()->panel("f1"); };
+      auto say = [&](const char* k, bool mine = true) {
+        gEngine->onEvent(std::string(R"({"ev":"plug","key":"k1","k":")") + k + R"(","why":"crashed, signal 11","path":"/V/Alpha EQ.vst3","uid":"U2","name":"Alpha EQ","mine":)" + (mine ? "true}" : "false}"));
+      };
+      auto shut = [&] { gEngine->onEvent(R"({"ev":"editor","key":"k1","open":false,"ended":true})"); };
+      auto* host = PluginHost::current();
+      const SkRect at = window()->winRect();
+      const double z = window()->zoom();
+      say("crash");
+      shut();
+      r.settle(5);
+      check(window() && window()->winRect() == at && r.findAny("Alpha EQ is loading again") && panel()->cover() && panel()->cover()->button()->hidden(), "stopped: its window stays in place, grey, and its device is grey");
+      r.shot("plugin-stopped-loading");
+      const int frames = countLines("\"action\":\"frame\""), opens = countLines("\"action\":\"open\"");
+      window()->setZoom(2);
+      r.settle(5);
+      check(countLines("\"action\":\"frame\"") == frames && countLines("\"zoom\":2") == 0, "stopped: nothing is asked of a window that is gone");
+      say("back");
+      r.settle(30);
+      check(window() && window()->winRect() == at && std::fabs(window()->zoom() - z) < 0.01 && countLines("\"action\":\"open\"") == opens + 1 && !panel()->cover() && !r.findAny("Alpha EQ is loading again"), "stopped: it is back, its window open where and as big as it was");
+      check(host->stops("/V/Alpha EQ.vst3", "U2") == 1, "stopped: it is counted");
+      say("crash", false);
+      say("back", false);
+      r.settle(5);
+      check(host->stops("/V/Alpha EQ.vst3", "U2") == 1, "stopped: not counted for one that only shared the process");
+      say("crash");
+      say("back");
+      r.settle(30);
+      say("crash");
+      shut();
+      check(static_cast<FakeEngine*>(gEngine)->alone == std::vector<std::string>{"/V/Alpha EQ.vst3|U2"}, "stopped: the third time in 30 days it gets a process of its own");
+      say("gone");
+      r.settle(10);
+      check(panel()->cover() && !panel()->cover()->button()->hidden() && r.findAny("Stopped 3 times in 30 days") && window(), "stopped: it stays off, and says how often it stopped");
+      r.shot("plugin-stopped-off");
+      const int renews = countLines("plugrenew");
+      r.click(panel()->cover()->button());
+      check(countLines("plugrenew") == renews + 1, "stopped: the button on the device loads it again");
+      r.settle(30);
+      check(host->down("k1").state == dev::PlugDown::Off && panel()->cover(), "stopped: it could not be loaded: it stays grey");
+      static_cast<FakeEngine*>(gEngine)->renews = true;
+      check(window()->cover() != nullptr, "stopped: its window has the button too");
+      if (window()->cover()) r.click(window()->cover()->button());
+      r.settle(30);
+      check(host->down("k1").state == dev::PlugDown::Fine && !panel()->cover() && window() && std::fabs(window()->zoom() - z) < 0.01, "stopped: the button in its window does the same, and it is back");
+    }
     if (EditorFrame* ed = window()) {  // Ilja, 28 Dec 2026: plug-in windows were stuck, their title moved nothing
       auto drag = [&](SkPoint from, float dx, float dy) {
         r.app->pointer({PointerEvent::Move, from.x(), from.y()});

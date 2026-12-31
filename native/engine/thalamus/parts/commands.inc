@@ -87,12 +87,14 @@ static void startEngine() {
     // (0.91: and a built-in device whose latency follows a knob, on every build, not only with VST3)
     E.latRun = true;
     E.latThread = std::thread([] {
-        uint64_t devSeen = 0;
+        uint64_t devSeen = 0; int ranTick = 0; (void)ranTick;
         while (E.latRun.load()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
 #ifdef AL_WITH_VST3
             if (E.latRun.load()) for (const std::string& l : vst3AraPump(true)) say(l);   // task ARA: analysis progress, changed edits, the plug-in's Play/Stop (nothing without an ARA plug-in)
             if (E.latRun.load()) for (const std::string& l : vst3Revive()) say(l);   // plug-ins whose process ended
+            if (E.latRun.load()) apartGroup(E.dev.load());
+            if (++ranTick % 240 == 0) if (const std::string l = apartRan(); !l.empty()) say("{\"ev\":\"plugran\",\"list\":" + l + "}");   // once a minute
 #endif
             std::lock_guard<std::mutex> g(E.cmdM);
             if (E.latRun.load()) lowTick(false);
