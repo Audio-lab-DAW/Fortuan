@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan OS: what the web plays (a video in Firefox), added to what goes to the sound card, after the song. It never gets
 // into a recording, a mix or the master's meters. The system's web service writes it into a named pipe as 32-bit floats,
 // left and right (tools/own-system: fortuan-system/web); the pipe is read at the pace of this card, so the two clocks can

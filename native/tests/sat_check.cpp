@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB FX
 // Saturate and the Drive (dev_sat.h, task NB FX run 43): every preset of the page (Saturate's ten and the Drive's twenty, with
 // each of the ten models) on a chord is finite, not silent, at a sane level and changes the sound; Mix 0 is the dry sound;

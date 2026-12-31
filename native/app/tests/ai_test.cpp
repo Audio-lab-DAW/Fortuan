@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): headless checks of analysis and AI.
 //   fortuan_native_ai_test --out DIR [--song F.421]
 // Stems (STFT, HTDemucs and RoFormer chunking with stand-in models, Quick), archives, SHA-256, sample listening

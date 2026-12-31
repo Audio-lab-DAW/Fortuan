@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: clips as audio. Bounce puts audio in front of what a clip was made from, and the clip turns around again
 // (bounceClips, turnClipsTo; rules in song/turn.cpp). Consolidate, Join on audio and Paste as audio render the picked clips
 // track by track (renderPart), then lay everything down as one undo step (placeAudio). Bounce (bounceSelected) is the one
@@ -238,6 +241,7 @@ void bounceNext(AppCore& app, std::shared_ptr<Jobs> L, size_t i, std::function<v
   part.clips = idsOf(G);
   part.fx = j.how.sound > 0;
   part.level = j.how.sound > 1;
+  part.back = true;
   part.sends = false;  // the clip goes on through the track's sends when it plays
   const double tail = !j.how.tail ? 0 : S->trackTail(t, part.fx ? song::Song::Render::Post : song::Song::Render::Pre);
   renderPart(app, part, j.a, j.b, tail, [=](files::Pcm a) {

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Every pointer picture, on a grid of 32: name, exact point, filled path, lines with their width, thin lines inside in the edge's
 // colour. Drawn for Fortuan (27 Dec 2026), none of it taken from another system.
 const Pic kLooks[] = {  // round = round corners, grow = how much thicker than its path; its own colour (kColours) and edge

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A ring for audio between the thread that receives sound and the device's own thread (task NB-N1).
 // One writer, one reader, no locks. Stereo frames, interleaved.
 //

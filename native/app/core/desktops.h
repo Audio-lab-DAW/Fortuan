@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: desktops that slide with the fingers, as on a Mac (Ilja, 27 Dec 2026). docs/native-ui/desktops.md.
 //   The desktops, left to right: the song, the Mixer as a full window, then every other program that fills the screen.
 //   Song and Mixer are one view tree, so only one of them is alive; the other one is a still picture while both can be seen.

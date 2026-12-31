@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: room for the Automation editor in the arrangement (arrange/auto_editor.h). As with the note editor in a clip,
 // opening it zooms in: the lane grows, the range takes the timeline's width, and under the lane the tracks make place for the
 // controls. Closing it goes back to the view from before. The way there and back is picStep's (arrange.cpp).

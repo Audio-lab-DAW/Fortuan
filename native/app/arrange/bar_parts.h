@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (Ilja, 23 Dec 2026): the transport bar after his picks from the proposal page.
 //   - BottomBar: one row of smoked glass with no outline, with a left, a centre and a right part. As a Settings choice it
 //     shows as three islands; the arrangement then shows and takes the pointer between them.
@@ -168,7 +171,7 @@ class KeysPart : public WebGroup {
  public:
   KeysPart();
   SkRect face() const override { return bounds().makeOutset(1, 1); }  // as high as a group of the bar
-  static constexpr float kMain = 34, kArrow = 15;
+  static constexpr float kMain = 45, kArrow = 15;
   KeysButton* play;
   WebButton* win;
   SkRect windowPlace() const { return win->winRect(); }  // window points

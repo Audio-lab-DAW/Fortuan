@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Feedback window (see feedback.h).
 #include <algorithm>
 #include <memory>
@@ -526,6 +529,7 @@ void sendSearch(AppCore& app, const std::string& words, bool found, std::functio
 void install(AppCore& app) {
   installCrash(app);
   installTrouble(app);
+  installUse(app);
   auto desk = std::make_shared<Desk>(app);
   frame::Registry& R = app.frame().cmds;
   auto C = [&](const char* id, const char* title, const char* src, const char* words) {

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The engine's modulation graph (task VE7, 14 Dec 2026; design: docs/perf/value-engine-design.md, 1.2). The successor of the
 // automation set (task NB 'auto', task SLF's modulators): everything that moves a parameter by itself lives here, beside the
 // parameter table (param_table.h) that holds what the hand set.
@@ -57,6 +60,7 @@
 namespace al {
 
 struct ModGraph {
+    struct Wrap { long long next = -1; bool on = false; } wrap[4];   // by thread (own): the loop has just begun again (applyAutoSet)
     struct Route { int src = -1; double d = 0; bool key = false; };   // key: what it adds goes in steps of the song's notes (Lane::ky)
     // In key: a knob that moves a pitch, and which notes it may stand on. A frequency (abs) stands on the notes themselves; a transpose
     // of an instrument moves the note that was played last, and that one has to land on them

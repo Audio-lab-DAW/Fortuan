@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: notes that glide up or down (Ilja's picks of 23 Dec 2026: G2 join two notes, G3 points on the note, G4 draw
 // it). A glide is the note's own path, n.nex.ps = [[t, semitones, 1?], ...]: t 0..1 along the note, straight between its points,
 // or eased (a soft S) into a point that has the third value. 421Thalamus plays every point (scene_load.h reads the same shape).

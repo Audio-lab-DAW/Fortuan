@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Mix for an effect whose engine hands out its own sound only (Filament, Resonant Matter, Lattice): the dry sound stays as it came
 // in, left and right, and a turn of Mix glides over the block. No allocation, lock or system call.
 #pragma once

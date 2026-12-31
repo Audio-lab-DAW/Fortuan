@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Plant (preset "plant"), native (task NI): the app's layered hybrid synth. Written fresh in C++ on native/dsp after
 // the app's plantPlay: per note two waves (w1, w2: sawtooth, square, triangle, sine) blended by Morph, each as up to 7
 // unison oscillators spread by Width (cents) and panned by Stereo, an optional sine FM modulator (FM, FM ratio: the
@@ -83,7 +86,7 @@ protected:
         }
         V& v = *slot;
         v = V();
-        v.on = true; v.pitch = pitch; v.born = ++age_; v.pk = vel; v.f0 = dsp::mtof(pitch);
+        v.on = true; v.pitch = pitch; v.born = ++age_; v.pk = vel; v.f0 = dsp::mtof(tuned(pitch));
         const double nu = uni_.v;
         for (int k = 0; k < kUni; k++) {
             v.w[k] = k < std::lround(nu) ? 1 : 0;

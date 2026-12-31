@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-C): the song's sections and markers, right under the ruler. Closed they are a slim strip that belongs
 // to the ruler: a tab with the name, a line to the section's end; the markers are small triangles over it. Open (the flag button
 // over the track headers, or the first section or marker added) they have a row of their own. Both take the same gestures:

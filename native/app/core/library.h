@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the user's library (Ilja, 24 Dec 2026): everything they saved to use again, in one folder a person can find,
 // copy to another computer or give away, and in one tab of the Browser.
 //   <library>/Device chains/   some devices of a track, saved with the floppy disk of a group

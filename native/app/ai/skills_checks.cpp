@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the assistant's checks (studio.h, ear.h): do kick and bass add up, what is left in mono and on a small
 // speaker, stereo width, a vocal chain made from the take, volume rides, and the export before it is written. A check only
 // measures; "line up", "fix", "stage", "build" and "ride" change the song, in one undo step.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Black Hole ('bhole'), task BH2 E5b: Quality Deep (docs/black-hole-dsp.md 1.6 and 2.5). The Live path runs in front with
 // fourth-root band gains (half the fall); this STFT does the other half: N = 1024, hop 256 at 44.1 / 48 kHz (2048 / 512 at
 // 88.2 / 96 kHz, 4096 / 1024 above: the same length in ms), periodic Hann in and out, overlap-add / 1.5. Every bin of a group

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Buttons with a job of their own in the flat design language (docs/native-ui/design-language.md): a tab, one of several
 // choices, a setting that is on or off, the main action. Every other theme shows them all as the plain ui::Button; the size
 // and the place of the word are the same in both, except for the room of a tick box or an arrow.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Scanning plug-ins in a separate process (task NM1). The child loads one bundle and prints what it found as
 // plain lines; the parent reads them with a time limit. If the bundle crashes or hangs, only the child dies.
 #include "plugin_api.h"

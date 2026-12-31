@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Bad Signal's picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics9.cpp).
 // An old television with its test card, and five sliders under it, one for each fault (engine/core/dev_bsig.h). The card suffers
 // what the sound suffers: blocks where the codec leaves bands out, a black strip where a packet is gone, the picture thrown back

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a channel's stereo picture and its pan as one part (Ilja, 25 Dec 2026). The pan is a line inside the
 // picture, from top to bottom, with a small foot. Drag sideways for the pan, up and down for the width; a double-click goes
 // back to the middle. The value stands in the free corner while it is changed, and never for the middle.

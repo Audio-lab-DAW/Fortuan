@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (Ilja, 23 Dec 2026): the wireframe axolotl, a 3D model drawn live and turning.
 // - drawAxolotl(): one picture of it at a turning angle. The model (res/axolotl.mesh, about 8,000 squares, packed by
 //   tools/native-app/axolotl/pack_axolotl.py) is turned and projected here, a small depth picture hides the lines on its

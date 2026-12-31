@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Cicadas (cicad.cpp): in tune with keys and with the song's chords, on the beat, turns, rest, block sizes, sample rates, clicks, cost.
 #include <chrono>
 #include <complex>

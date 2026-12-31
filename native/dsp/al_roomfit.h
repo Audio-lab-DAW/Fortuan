@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Room correction, first half: what a loudspeaker does in a room, measured with a microphone. Plain sums on numbers: no sound
 // card, no threads. Not for the sound thread. The second half, what to do about it: al_roomsolve.h. Why it is made this way,
 // with the sources: docs/native-ui/room-correction.md.

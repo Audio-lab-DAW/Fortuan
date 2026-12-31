@@ -48,6 +48,10 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
 
 ## MPE, pressure and the MIDI lights (25 Dec 2026)
 Three switches the menus had and nothing followed. Their rows: Settings > Record and MIDI > Capture and controllers.
+- **Two keyboards** (`midi.twoKeys`: `own`, `same`; Ilja's pick, 31 Dec 2026), `ctl/key_tracks.h`: one keyboard alone plays the armed
+  instruments, else the selected one. Once a second one is played each has its own track: the keyboard you touch goes to the selected or
+  armed instrument that is free, else it stays, and the first time it takes the next instrument below. The headers show three keys and
+  the keyboard's number, Controllers says "Plays Bass". Record without an armed track keeps both. The ports of one keyboard count as one.
 - **MPE Input** (`midi.mpe`: `auto`, `on`, `off`; Automatic from the start), `Generic` in `hub.cpp`: channels 2 to 16 are fingers.
   Automatic plays a keyboard this way when its name is known (`playsMpe`), when it says so (the MPE Configuration Message, RPN 6;
   0 channels takes it back), or when two held notes bend apart on channels of their own (`shows`). Always: every keyboard.
@@ -91,13 +95,20 @@ Three switches the menus had and nothing followed. Their rows: Settings > Record
 - `learn_view.*`: MIDI learn on the screen (Cmd/Ctrl+L, Esc): click a knob, move a control; Shift-click = this project only, Alt-click =
   remove. A view that shows song knobs answers `View::knobSpots()` (track headers, Mixer strips, the devices dock); a new one with
   knobs should too. The outlines look 8 times a second where the knobs are, only while MIDI learn is on.
-- `ctl_panel.*`: the Controllers window. "Control surface" per device (Prefs `midi.surfaces`): only those get values back, at most 30 a second.
+- `connected.*`: everything connected in one list (Ilja, 30 Dec 2026), in the Controllers window and under the audio devices of
+  the setup: MIDI devices, macro devices, computer keyboard, gaming keypads, game controllers, trackpad and mice. Green lamp =
+  works, and it lights when the device sends. One list per device with ready layouts (none for the Push). Keyboards with a
+  known template: Instrument, Mixer levels, Mixer pans, Live control, Keys only (Prefs `midi.layout`). Macro devices:
+  Standard, Tracks first, Editing first, and the user's own keys kept (Prefs `deck.own`). It looks again every 1.5 s while shown.
+  Keypads type ordinary keys, so they cannot be told apart from the keyboard yet: buttons of their own are Soon.
+- `ctl_panel.*`: the Controllers window. "Send Values Back" per device (Prefs `midi.surfaces`): only those get values back, at
+  most 30 a second. On from the start for a surface or grid known by its name.
 - `follow.*`: targets that follow the app: `@dev:0-7` (the selected track's device), `@vol:` / `@pan:0-7` (a bank of 8 tracks), `@ms`, `@pad:0-15`
   (drum kit), `@cmd:play` and the other buttons. Links, templates and surfaces share it (`Hub::follow()`).
 - `templates.*`: ready sets for MPK mini, MiniLab, Launchkey, KeyLab, Komplete Kontrol and "any controller", own ones (Prefs `midi.templates`),
   and set up by moving. A known keyboard gets its set the first time it is plugged in (`midi.templatesSeen`). Transport messages (MMC) work.
 - `mackie.*` (Mackie Control, HUI) and `grid.*` (Launchpad, APC): `Surface` profiles. A device gets one when its name says so AND the user turned
-  Control surface on, or when the user picked it under the device (Prefs `midi.worksAs`). Grids show the clip launcher (the old app: sections).
+  Send Values Back is on (from the start), or when the user picked it in the device's list (Prefs `midi.worksAs`). Grids show the clip launcher (the old app: sections).
 - The hub's guard: what we sent and read back within 50 ms is dropped; a device that loops or floods (1500 messages a second) is stopped with
   a line to the user. Stop all controllers is remembered (`midi.stopAll`).
 - Tests on the whole app: `tests/push_app_test.cpp` (the Push), `tests/learn_app_test.cpp` (links, pictures `app/controllers.png`), `tests/surfaces_app_test.cpp` (templates, Mackie, HUI, Launchpad X, APC40).
@@ -160,6 +171,47 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 - **Scales** stays on when you go to Note; its button keeps glowing until it is pressed on its own page.
 - **Strum** (`arp.*`): Repeat page, knob 8 = strum time (Off, 5 to 250 ms), last knob = Mode (Arp, Arp + Strum, Strum). Pads the arpeggiator holds are dim
   green, the sounding note bright green. Switching Hold off ends the kept notes.
+- **Play a song** (`push1_song.cpp`, `song_pads.*`, the player itself in `native/perform/deck.*`): Shift + User opens it, User leaves it; also
+  the command "Shapeshift: play a song on Push" (a working name, `kSongPadsName`). Play starts and stops a loop. While Record is lit it learns: the song plays as it is and you play
+  along on any pads. Press Record and the pads play the song: the same pads give the original back, pads beside them play variations.
+  Sounds you did not hit while learning follow the hit before them (`Link::heads`). Record again adds to the map; Delete clears it, Undo brings
+  it back. The map is kept beside the loop (`map.json`) and is there again when the loop is opened. **Home**, the free pad top right (white, a
+  house in the windows), brings the song back on the next bar: its own speed, all its parts, no effects. **Strength**: soft hits play soft, hard
+  ones loud, between 45 and 80 % exactly the original (`strength()` in `perform/stage.h`); Accent makes every hit the original. Free pads that are open at the same moment
+  all play something different and take the next variation in every round; Select + a free pad (right-click in the window) keeps its variation. Every variation is
+  as loud as its original (`matchVaried`, once, when the loop is read), and the next ones correct slowly what is left, 2 dB at most. Left / Right choose the song. The strip and Shift + dial 1 share the speed (0 = the song's, 1 = yours, 2 = more than
+  yours); Shift + dial 2 how far the other pads go (0 to 100 % in five steps), 3 the rest of the song, 4 whether the song fills in for a
+  pad you leave alone (off at first). The pads beside yours vary first; after every 8 bars in which you play, a ring further out opens.
+  In Perform it goes on adapting (`native/perform/adapt.*`), right away, in three kinds, each with a switch, and one for all: **Timing** (how early
+  or late a pad is hit against the others, taken out by the clock that follows), **Variants** (a variation you keep comes up
+  sooner on other free pads) and **Shapes** (free pads played the same for three rounds are offered as a new shape: New maps them, Delete
+  does not). No pad in use changes its sound and no mapped pad loses one. The switches are Shift + dial 5 to 8 or the thin button above them,
+  and the row under the song in the Shapeshift window; both are one state (`SongPads::adapting`, setting `push.adaptOff`).
+  The dials turn sixteen effects (`native/perform/macros.*`), two each, and the two thin rows switch them, several at once: Stutter /
+  Filter, Gate / Echo, Pump / Reverb, Slow / Reverse, Swing / Pitch, Drive / Crush, Vary / Width, Build / Freeze (upper / lower). A dial held still for a third of a second (not turned) shows the eight effects of one
+  row in the pads under it, the top pad first: a hit there puts that effect on the dial's thin button (it changes places with the one
+  that stood there; a thin button of that dial chooses upper or lower), and is not played. The effects work
+  on the whole song; switched on with a pad held, on that pad's part only. All off: not one sample is touched. Their light and their
+  sound read the same beat (`macroLight`), so a thin button does what the effect does; off = dim and still. The upper row has only red,
+  amber, yellow and green: amber, and green for the dial in your hand; the lower one an effect's own colour in three strengths (`push_macro_light.h`). With both of a dial on, it turns the one switched on last.
+  A hit lights its whole shape. A known pad stands brighter the surer the song is of it; a pad that plays variations is dark on the Push and has a small dot
+  in the app's windows, a big one when it is kept. The only frame is the one that grows from a beat before a pad is due (roast of 31 Dec 2026, in place of the hairline); a shape has one colour. The screen lists the shapes, how sure each is as a level going up; while a dial or thin button is touched, the effects.
+  Before there are shapes it draws the loop's sound (`ctl/push_wave.h`): 136 moments across (a cell's left and right half), up to
+  three lines high, average strength measured between the sound's own quiet and loud moments, silence a flat line, and while it
+  plays a line that moves. Over USB the screen has no upper or lower half cell and no grey.
+  A hit goes from the MIDI thread to the sound thread (`DirectRoute::song`), never through the app's. The look of a pad is made in
+  `push_song_light.h` only.
+  **The window** (`shapeshift_view.*`, the command and menu entry "Shapeshift window"; the older Push window stays): the Push in 3D,
+  straight from above; a drag turns it gently, never mirrored; four small tilts bottom right. A found shape draws its line round
+  itself, then its gaps fill up, it rises and the line goes. Without a Push it opens a practice one. The player's name is `kSongPadsName`, its sign
+  `shapeshift_sign.h`: each is written once. Not done: the shapes as small pads on the Push's display (its half-block signs are not
+  checked on a real one). Loops are private folders in `Push songs` in the settings folder: song.json, variations.json, WAV files.
+  Any song: Choose Song in the Shapeshift window, or drop a file on it (`ctl/song_maker.*`): speed and beat 1, four stems with the app's own model, parts and
+  variations. Its loudest 8 bars become the loop; a click on its waveform takes others, as a loop of its own. One steady tempo is assumed. The Push's arrows choose.
+  Tests: `macros_test.cpp` (the effects alone, needs nothing else) and `song_pads_test.cpp`, part of `fortuan_native_ctl_test`; `FN_PAD_SONG=<folder>` runs it with a real loop.
+  **The strip's lights** (`stripPicture` in `ctl/push_light.h`) say what kind of value is in the hand: an amount from the bottom,
+  a volume as a dim column with a bright top, a frequency, the pitch bend or who leads the speed as one mark, pan and other
+  two-sided values from the middle. While a dial is turned they show its value, unless a finger is on the strip.
 - **Live on the Push** (`push1_live.cpp`; the parts: [live-engine.md](live-engine.md), [live-screen.md](live-screen.md)): Session = Live on and
   its page, again = Live off and back to the notes. The upper buttons under the display are the parts of the song, their names stand above
   them on the last line, `+` after the last one makes a new part (Shift + it = a copy of the playing one). Green = plays, yellow and
@@ -205,3 +257,4 @@ Code: `ctl/mackie.*`. Checks: `meterChecks` in ctl_test, surfaces_app_test. Noth
 - X-Touch: displays in the tracks' colours. The first Logic Control's start is answered. Everything is said again 1, 3 and 6 s after the start.
 - `Hub::Desk` is what all surfaces of a desk share: first track, assignment, send, page, flip, levels, clock.
 - Phones and tablets over OSC: [osc.md](osc.md).
+- A phone that opens Fortuan's own page: [phone.md](phone.md).

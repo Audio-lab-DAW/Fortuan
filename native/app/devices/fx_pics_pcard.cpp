@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Punch Card's picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics9.cpp).
 // The card itself: 16 columns, a row for each thing the tape head can be told (engine/core/dev_pcard.h). A click punches a hole
 // or closes one, a pull goes on doing so along the way. While sound passes the column that plays is lit, and the mark under the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: devices of a track in a group (Ilja, 24 Dec 2026: select devices, Cmd+G). A group is nothing the engine
 // knows: its effects stand side by side in the track's list and each carries the same small mark, so the sound, the knobs'
 // ids and their automation stay as they are, and a group works on the Master too.

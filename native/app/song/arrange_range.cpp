@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-C): cut, copy, paste, move, mute and split a time range over tracks and lanes. A range is taken
 // out of, and laid over, the song with the same pieces of time as a section block (song/arrange_time.h), one track or lane
 // at a time, so repeat chains, fades, envelopes and bent lines are cut the same way everywhere.
@@ -57,7 +60,7 @@ using Work = RangeWork;
 void relayFree(Work& w, int t, const std::vector<TimeSeg>& segs) {
   std::vector<Value> held, open;
   for (const Value& v : w.clips(t)) (w.s.held(text(v.get("id"))) ? held : open).push_back(v);
-  open = relayClips(open, segs);
+  open = relayClips(open, segs, &w.s.tempo);
   open.insert(open.end(), held.begin(), held.end());
   w.clips(t) = std::move(open);
 }
@@ -121,7 +124,7 @@ RangeData RangeWork::take(const RangeSel& r, bool held) {
     std::vector<Value> c = w.clips(t);
     if (!held) c.erase(std::remove_if(c.begin(), c.end(), [&](const Value& v) { return w.s.held(text(v.get("id"))); }), c.end());
     for (Value& v : c) if (v.find("lock")) v = fm::objWithout(v, K("lock"));  // a copy is open
-    d.rows.push_back({t, relayClips(c, in)});
+    d.rows.push_back({t, relayClips(c, in, &w.s.tempo)});
   }
   for (const std::string& pid : r.pids) {
     const std::vector<Pt>& src = w.lane(pid);
@@ -324,7 +327,7 @@ bool Song::rippleRange(const RangeSel& r, double at) {
     for (const Clip& c : tracks[(size_t)k].clips) if (c.held && c.start + c.len > std::min(r.a, at) + 1e-6 && c.start < std::max(r.b, at) - 1e-6) { if (onHeld) onHeld(); return false; }
   fm::Tx t = tx("Move range and close gap", false);
   Work w(*this, t.root());
-  for (int k : r.tracks) { auto& c = w.clips(k); c = relayClips(c, segs); }
+  for (int k : r.tracks) { auto& c = w.clips(k); c = relayClips(c, segs, &tempo); }
   for (const std::string& p : r.pids) { auto& l = w.lane(p); if (!l.empty()) l = relayPoints(l, segs); }
   w.write(t);
   return t.commit();
@@ -415,7 +418,7 @@ bool Song::stretchRange(const RangeStretch& s, double k, bool left, bool live) {
   for (const auto& [ti, rest] : s.rest) {
     std::vector<Value> c, locked;
     for (const Value& v : rest) (held(text(v.get("id"))) ? locked : c).push_back(v);
-    if (holeB - holeA > b - a + 1e-9) c = relayClips(c, {{0, holeA, 0}, {holeB, kSongEnd, holeB}});
+    if (holeB - holeA > b - a + 1e-9) c = relayClips(c, {{0, holeA, 0}, {holeB, kSongEnd, holeB}}, &tempo);
     c.insert(c.end(), locked.begin(), locked.end());
     for (const Value& v : w.clips(ti)) if (const auto it = now.find(text(v.get("id"))); it != now.end()) c.push_back(it->second);
     w.clips(ti) = std::move(c);

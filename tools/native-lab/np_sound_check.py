@@ -86,5 +86,39 @@ check(a.get("there") and a.get("channels") == 4 and b.get("there") is False, "ou
 q = [rms(r[int(len(r) - t * SR):int(len(r) - (t - .1) * SR)]) for t in (1.2, .7, .25)]
 check(q[0] > .05 and q[1] < 1e-6 and q[2] > .05, "1 and 2 are silent while 3 and 4 play; a missing pair plays on 1 and 2", q)
 
+
+# ---- key to ear (key_delay.h): the engine plays the notes, the cable brings the chirps back
+import subprocess
+r = subprocess.run([sys.executable, os.path.join(HERE, "song_check.py"), albus, os.path.join(base, "song")], capture_output=True, text=True)
+if r.returncode: raise SystemExit("song_check failed: " + r.stderr[-2000:])
+got = {}
+for extra in (0, 480):
+    E, rec = engine("keys%d" % extra, AL_NULL_EXTRA_DELAY=str(extra))
+    check(E.cmd(cmd="project", path=os.path.join(base, "song", "song.json")).get("ok"), "a song with an instrument")
+    E.cmd(cmd="play", beat=0); time.sleep(.05); E.cmd(cmd="stop"); time.sleep(.3)
+    a = E.cmd(cmd="keydelay", n="pad"); b = E.cmd(cmd="roundtrip"); ev, t = {}, time.time()
+    while not ev and time.time() - t < 12:
+        time.sleep(.05); ev = next((x for x in getattr(E, "events", []) if x.get("ev") == "keydelay" and "ms" in x), {})
+    check(a.get("ok") and b.get("ok") is False, "it measures, and nothing else then", [a, b])
+    check(ev.get("ok") and ev["found"] >= 6, "the notes come back", ev); got[extra] = ev.get("ms", 0)
+    # a note waits for its block (0 to 1 buffer), then the card's buffer: 256 frames = 5.3 ms. The null device calls a little unevenly
+    if extra == 0: check(5.0 < ev.get("ms", 0) < 16 and 0 <= ev["insideMs"] < 8, "between one and three buffers", ev)
+    time.sleep(.2)
+    if extra:
+        a = E.cmd(cmd="keydelay"); time.sleep(.5); E.cmd(cmd="keydelay", stop=True); t = time.time(); ev = {}
+        while not ev and time.time() - t < 5:
+            time.sleep(.05); ev = next((x for x in E.events if x.get("error") == "stopped"), {})
+        check(a.get("ok") and bool(ev), "waiting for keys can be stopped"); time.sleep(.2); check(E.cmd(cmd="roundtrip").get("ok"), "and something else measured")
+    bye(E); check(E.p.returncode == 0, "quits")
+check(abs(got[480] - got[0] - 10) < 2, "10 ms more on the way are 10 ms more", got)
+
+# ---- the card calls later while somebody plays (common/cycle_use.h; the null device only says yes)
+E, rec = engine("cycle", AL_NULL_CYCLE="1"); os.environ.pop("AL_NULL_CYCLE")
+E.cmd(cmd="project", path=os.path.join(base, "song", "song.json")); E.cmd(cmd="play", beat=0); time.sleep(.05); E.cmd(cmd="stop"); time.sleep(.6)
+s0 = E.cmd(cmd="status"); E.cmd(cmd="played", ids=json.dumps(["pad"]), on=True); E.cmd(cmd="live", n="pad", t="on", p=60, v=.8, req=1); E.cmd(cmd="live", n="pad", t="off", p=60, req=2); time.sleep(3)
+s1 = E.cmd(cmd="status"); f0, f1, buf = s0["latencyFrames"], s1["latencyFrames"], s1.get("buffer", 0)
+check(s0["cycleUsage"] == 1 and s1["cycleUsage"] < 1, "it asks for less time once a key was played", [s0["cycleUsage"], s1["cycleUsage"], f0, f1])
+bye(E)
+
 print("%d of %d checks passed" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

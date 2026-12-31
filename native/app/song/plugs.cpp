@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the VST3 plug-ins of a song. A plug-in's own settings are one long text only the plug-in can read. They are no
 // part of the undo history (a plug-in has an undo of its own): the tracks name each plug-in by its key, and what is set in it
 // lies beside the tracks in the saved file, view value "plugs" = {key: {st: settings as base64}}.
@@ -12,6 +15,7 @@
 #include <map>
 #include <unordered_set>
 
+#include "devices/copy_def.h"
 #include "devices/song_link.h"
 #include "edits.h"
 #include "song/song.h"
@@ -87,6 +91,8 @@ bool Song::setPlugState(const std::string& key, const std::string& st, bool byIt
   if (key.empty() || st.empty()) return false;
   for (size_t i = 0; i < tracks.size(); ++i)  // a copy plays in its place: what it still reports is not the user's
     if (tracks[i].copied) if (const Value p = dev::songPlug(trackValue((int)i).get("inst").get("orig")); p.isObj() && text(p.get("key")) == key) return false;
+  for (size_t i = 0; i < tracks.size(); ++i)
+    for (const Fx& f : tracks[i].fx) if (dev::isFxCopy(f.type)) if (const Value p = fxPlug((int)i, f.id); p.isObj() && text(p.get("key")) == key) return false;
   const bool stays = byItself && !dirty();
   fPlugFrom.erase(key);
   std::vector<std::string> to{key};

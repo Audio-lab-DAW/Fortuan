@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: hands a device's values to a copy of its instrument (see inst_sound.h). Included after instrument.h,
 // inside the file's own copy of the engine's namespace.
 #pragma once

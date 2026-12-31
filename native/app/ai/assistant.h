@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): the axolotl assistant without the page. One shared skills registry (the page's AIS):
 // every skill brings chips, a local answer (works with no AI at all) and tools the AI may call; the app's command
 // registry is a skill too, so the assistant can run anything a menu can. Providers as in desktop/as-assistant.js: the

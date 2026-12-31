@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Reads Turtle (.ttl), the text format in which an LV2 plug-in describes itself: subjects with predicates and objects.
 // Everything a plug-in may write is understood: prefixes, bases, nested [ ... ], lists ( ... ), long strings, escapes, numbers.
 // A mistake in a file ends the reading there and keeps what came before it.
