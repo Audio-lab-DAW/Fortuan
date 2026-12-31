@@ -26,6 +26,17 @@
  "duck": "Duck"
 },
 "own":{
+ "afilt.lamt": "LFO depth",
+ "sampler.lfoa": "LFO depth",
+ "afilt.erel": "Env release",
+ "delay.blo": "Band low cut",
+ "delay.bhi": "Band high cut",
+ "etape.highc": "High cut",
+ "zsnare.vt": "Vel to cutoff",
+ "zclap.vt": "Vel to cutoff",
+ "zhat.vt": "Vel to cutoff",
+ "ztom.vt": "Vel to cutoff",
+ "psyb.vc": "Vel to cutoff",
  "etape.hs1": "Head 1 pan",
  "etape.hs2": "Head 2 pan",
  "etape.hs3": "Head 3 pan",
@@ -42,6 +53,10 @@
  "deess.rel": "Release",
  "reson.att": "Attack",
  "reson.rel": "Release"
+},
+"gone":{
+ "rmat.size": "Pitch does the same: both only multiply the frequencies of the modes",
+ "etape.lheat": "Warmth does the same: the machine hears the two multiplied"
 },
 "dials":{
 "attack":["gate.att","vocoder.att","saw.a","square.a","sub.a","bass.a","reese.a","pad.a","strings.a","pluck.a","keys.a","plant.a","sampler.a","grid.a","wtab.a","growl.a","vgrain.att","vfm.att","fm6.att","orb.att","sbass.att","psyb.aa","crk@inst.att","vxsyn.aa","venom.a1","mlth.natt","topo.att","acen.aa","starl.att","bfly.att","thrt@inst.att","canvs.att","meldo.aatt","meldo.batt","meldo.matt"],

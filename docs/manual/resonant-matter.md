@@ -8,7 +8,7 @@ Resonant Matter is a **physical modal synthesizer and resonator** built from the
 
 ## The idea in one minute
 1. **Start on an instrument track and pick a material.** Adding Resonant Matter from **Instruments > Physical** loads **Init > Default** — a free steel-like **`Bar`** (`32 modes`, `Material 50%`, `Decay 1.50 s`, `Mallet` at `Hardness 50%`, `Strike 36%`, `Pick-up 50%`, `Width 50%`). Open **Preset** for **14 built-in instrument presets** (**`Default`** + **13 more in groups by kind of sound** covering marimbas, bells, glass harps, gongs, drums, and metallic psy ticks), or press and hold the **Preview** play button next to the preset menu to hear middle C ring out.
-2. **Follow the physical chain:** **`Exciter`** (`Mallet`, `Pluck`, `Bow`, or `Audio` input, optionally mixed with `Noise`) → **`Modal body`** (up to `64` tuned resonators shaped by `Shape`, `Modes`, `Size`, `Material`, `Decay`, `Inharmonic`, `Mute`, `Brightness`, `Strike`, and nonlinear **`Bloom`** energy flow) → **two stereo `Pick-ups`** (`Pick-up` and `Width`) → DC blocker & safety soft limiter → **`Output`** (with `Mix` in Effect mode).
+2. **Follow the physical chain:** **`Exciter`** (`Mallet`, `Pluck`, `Bow`, or `Audio` input, optionally mixed with `Noise`) → **`Modal body`** (up to `64` tuned resonators shaped by `Shape`, `Modes`, `Material`, `Decay`, `Inharmonic`, `Mute`, `Brightness`, `Strike`, and nonlinear **`Bloom`** energy flow) → **two stereo `Pick-ups`** (`Pick-up` and `Width`) → DC blocker & safety soft limiter → **`Output`** (with `Mix` in Effect mode).
 3. **Move between the two tabs (Instrument panel):**
    - **Sound** ("What it is and how it rings"): **Body**, **Ring**, **Touch**, and (when **Shape** is **`Free`**) **Ratios**.
    - **Playing** ("How it is played, the voices and the output"): **Exciter**, **Where**, **Voice**, **Output** (including the one-click **Render** button), and (when **Mode** is **`Effect`**) **Effect pitch**.
@@ -17,7 +17,7 @@ Resonant Matter is a **physical modal synthesizer and resonator** built from the
    - The screen draws the chosen **Shape** (bar/tube rectangle, square plate grid, church bell, glass bowl, or circular drum skin) with glowing **mode lines** that pulse and shimmer live as 421Thalamus reports up to 48 mode levels.
    - When **Bloom** is above `0%`, up to **8 amber dots** rise along the bottom to show energy flowing upward into higher overtones.
    - Top readouts show **`<Shape> · <N> modes`** on the left and **`Decay`** on the right.
-   - On the instrument display, drag the **top gold handle** left/right to move **Strike**, the **bottom amber handle** left/right to move **Pick-up**, and the **right white handle** left/right to scale **Size**.
+   - On the instrument display, drag the **top gold handle** left/right to move **Strike**, the **bottom amber handle** left/right to move **Pick-up**, and the **right white handle** left/right to move **Pitch**.
 5. **Turn any patch into a one-shot audio clip:** click **Render** in the **Output** box (or run **`Resonant Matter: render middle C to a new audio track`** from the Command Palette). 421Thalamus renders middle C, trims silence below `−90 dB`, and places the clip on a new audio track right underneath.
 
 Tips:
@@ -40,7 +40,6 @@ Tips:
   - **`Tube`**: open-open air column (`1 : 2 : 3 : 4 ...`, purely harmonic) — organ-like pipes, tuned steel pans, clean chime tones.
   - **`Free`**: unlocks the **Ratios** section (`Ratio 1`–`Ratio 8`) so you can dial in any custom tuning (for example, `1 : 4 : 10 : 16` for a rosewood marimba).
 - **Modes** (`4 to 64`, integer, default `32`): how many ringing tones the object has. Fewer modes (`4–12`) sound pure, woody, and light on CPU; more modes (`24–64`) build dense metallic shimmer and gong wash. Any mode above `0.45 × sample rate` is dropped automatically so nothing aliases.
-- **Size** (`0.25 x to 4.00 x`, logarithmic, default `1.00 x`): scales every tone's frequency together — `2.00 x` shifts everything one octave up (smaller object), `0.50 x` one octave down (larger object). Also draggable via the right-hand white display handle.
 - **Material** (`0 to 100%`, default `50%`): controls how much faster high overtones die compared to the lowest tone:
   - **`0–25%`** (wood, skin): high frequencies fade almost immediately, leaving a warm, thumpy fundamental.
   - **`40–70%`** (bronze, aluminium, steel): balanced metallic ring.
@@ -105,11 +104,11 @@ Tips:
   - **Church Bell** — `Bell`, `24 modes`, `Material 55%`, `Decay 9.0 s`, `Brightness 55%`, `Mallet` (`Hardness 65%`, `Strike 15%`). Full hum, prime, minor tierce, quint, and nominal bell ring.
   - **Gamelan** — `Plate`, `16 modes`, `Material 60%`, `Decay 5.0 s`, `Inharmonic 15%`, `Bloom 15%`, `Mallet` (`Hardness 60%`). Small bronze plate with gentle post-hit shimmer.
   - **Gong Bloom** — `Plate`, `48 modes`, `Material 75%`, `Decay 10.0 s`, `Inharmonic 25%`, `Bloom 80%`, `Mallet` (`Hardness 40%`). Soft hits stay deep; hard hits swell dramatically into bright cymbal/gong wash.
-  - **Ride Swell** — `Plate`, `48 modes`, `Size 2.20 x`, `Material 85%`, `Decay 6.0 s`, `Bloom 100%`, `Brightness 75%`, `Mallet` (`Hardness 85%`). High, bright, full-bloom cymbal wash.
+  - **Ride Swell** — `Plate`, `48 modes`, `Pitch +13.65 st`, `Material 85%`, `Decay 6.0 s`, `Bloom 100%`, `Brightness 75%`, `Mallet` (`Hardness 85%`). High, bright, full-bloom cymbal wash.
   - **Steel Drum** — `Tube`, `8 modes`, `Material 40%`, `Decay 1.4 s`, `Inharmonic 8%`, `Brightness 55%`, `Mallet` (`Hardness 60%`). Near-harmonic Caribbean pan with gentle beating.
-  - **Wood Block** — `Bar`, `6 modes`, `Size 2.00 x`, `Material 0%`, `Decay 120 ms`, `Mallet` (`Hardness 90%`). Crisp, dry, high-pitched wooden knock.
+  - **Wood Block** — `Bar`, `6 modes`, `Pitch +12 st`, `Material 0%`, `Decay 120 ms`, `Mallet` (`Hardness 90%`). Crisp, dry, high-pitched wooden knock.
   - **Tuned Tom** — `Membrane`, `12 modes`, `Material 20%`, `Decay 800 ms`, `Mallet` (`Hardness 80%`, `Strike 30%`). Resonant pitched drum skin struck off-centre.
-  - **Psy Metal Tick** — `Plate`, `16 modes`, `Size 3.50 x`, `Material 80%`, `Decay 200 ms`, `Inharmonic 40%`, `Brightness 75%`, `Mallet` (`Hardness 100%`). Razor-sharp metallic tick for psytrance and techno percussion.
+  - **Psy Metal Tick** — `Plate`, `16 modes`, `Pitch +21.69 st`, `Material 80%`, `Decay 200 ms`, `Inharmonic 40%`, `Brightness 75%`, `Mallet` (`Hardness 100%`). Razor-sharp metallic tick for psytrance and techno percussion.
   - **Crystal Pluck** — `Glass bowl`, `12 modes`, `Material 100%`, `Decay 3.0 s`, `Brightness 70%`, `Pluck` (`Hardness 80%`). Sparkling plucked glass chimes.
 - **34 more, added 23 December 2026:** **Mallets**: Xylophone, Glockenspiel, Soft felt vibes, Handpan, Log drum, Buzzing balafon; **Bell**: Tubular bells, Small bell tree, Singing bowl, struck; **Keys**: Celesta, Electric tine piano, Plucked metal keys; **Pluck**: Harp, Koto bar, Palm muted pluck; **Bass**: Plucked tube bass, Skin thump bass; **Pad**: Bowed bar, Bowed plate drone, Bowed bell choir; **Organ**: Bowed pipe organ; **Strings**: Bowed string; **Lead**: Blown bottle, Bowed glass lead, gliding; **Percussion**: Timpani, Bongo, Trash can lid, Thin metal sheet crash, Anvil, Cowbell, Rim click; **FX**: Alien metal; **Texture**: Wind through a bell, Scraped plate.
 - **Effect (24).** Every one plays about as loud as the dry sound.
@@ -127,7 +126,7 @@ Tips:
 1. **Organic marimba or kalimba hook.** Add a Resonant Matter track and load **Mallets > Marimba** (or **Kalimba**). Drag the **Strike** handle on the display between `15%` and `45%` to move between hollow woody warmth and crisp attack, pull **Width** to `20–40%` for tight stereo focus, and automate **Mute** (`0–55%`) on short staccato notes for lifelike hand-damped phrasing.
 2. **Velocity-responsive cinematic gong & cymbal swells.** Load **Percussion > Gong Bloom** (`Plate`, `48 modes`, `Bloom 80%`, `Decay 10 s`). Play one soft note (`velocity ~40`) followed by a hard accent (`velocity ~120`): the soft hit stays dark and brooding, while the hard hit blooms upward into metallic shimmer over the next second. Lower **Voices** to **`2`** if you layer rapid rolls so CPU stays low.
 3. **Eerie bowed glass drone or pad.** Load **Pad > Glass Harp** (`Glass bowl`, `Bow`, `Material 100%`, `Decay 6 s`). Hold a slow minor chord — the `+0.15%` beating pairs create natural chorus without any extra effect. Add a touch of **Noise** (`−45` to `−30 dB`) for realistic bow rosin, raise **Glide** (`150–400 ms`) for ghostly pitch slides, and press into held pads or keys to swell **Bow pressure**.
-4. **Custom psytrance metallic percussion one-shots.** Load **Psytrance > Psy Metal Tick** (`Plate`, `Size 3.50 x`, `Decay 200 ms`, `Inharmonic 40%`). Sweep **Size** (`2.0–4.0 x`), **Inharmonic** (`20–75%`), and **Strike** until a single hit snaps cleanly in your groove, then click **Render** in the **Output** box to print the one-shot straight onto an audio track for slicing, reversing, or layering into a drum kit.
+4. **Custom psytrance metallic percussion one-shots.** Load **Psytrance > Psy Metal Tick** (`Plate`, `Pitch +21.69 st`, `Decay 200 ms`, `Inharmonic 40%`). Sweep **Pitch** (`+12 to +24 st`), **Inharmonic** (`20–75%`), and **Strike** until a single hit snaps cleanly in your groove, then click **Render** in the **Output** box to print the one-shot straight onto an audio track for slicing, reversing, or layering into a drum kit.
 
 ## If it does not sound right
 - **I do not hear any sound at all:** make sure **Mute** is not at `100%`, and as an effect that **Mix** is not at `0%`.
