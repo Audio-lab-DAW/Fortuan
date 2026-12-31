@@ -1090,7 +1090,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string&, const std::vector<double>&, SkPoint)> onKinds;  // the card with the kinds of stretching (rest/warp_kinds.h)
   std::function<void()> onGroove;                   // opens the Groove window (rest/groove_window.cpp)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
-  std::function<void(bool otherSong)> onBeforeLoad; // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
+  std::function<void(bool otherSong)> onBeforeLoad;
+  std::function<void()> songHook;  // every change of the song (the assistant's level match ends with it) // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
   std::function<void(int track)> onEditTrack;       // task WLP2: the header's e button (AppCore shows the devices dock)
