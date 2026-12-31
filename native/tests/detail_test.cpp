@@ -172,6 +172,30 @@ int main(int argc, char** argv) {
         processDetail(in, op, 1, n, sr, all, nullptr, [&](float p) { calls++; rises &= p >= last && p <= 1; last = p; return true; }); ok(rises && last == 1 && calls > 20, "progress rises to 1 (calls)", calls);
         std::fill(u.begin(), u.end(), 7.f); int left = calls / 2; const bool did = processDetail(in, op, 1, n, sr, all, nullptr, [&](float) { return --left > 0; }); ok(!did && u[0] == 7.f && u[n - 1] == 7.f, "stopped half way: out untouched");
     }
+    // ---- a part of the sound alone, as the live preview renders it: the same as in the whole render ----
+    for (double q : {44100., 88200., 96000.}) {
+        St x = song(q, 9); cut(x.l, q, 16000); cut(x.r, q, 16000); const float* i[2] = {x.l.data(), x.r.data()}; DetailPlan plan;
+        ok(planDetail(i, 2, x.l.size(), q, plan), "plan of a sound, rate", q);
+        const char* names[] = {"window: clarity", "window: sharpen", "window: new highs", "window: inner detail", "window: warmth", "window: all, pushed"};
+        for (int k = 0; k < 6; k++) {
+            DetailSettings s; double* v[] = {&s.clarity, &s.sharpen, &s.air, &s.texture, &s.warmth}; for (int j = 0; j < 5; j++) *v[j] = k == 5 ? 3 : k == j ? 1 : 0;
+            DetailReport rep; const St y = run(x, s, &rep); double worst = -300;
+            for (double at : {0., 2.7183, 5.1, 7.5}) {
+                const size_t a = (size_t)(at * q), n = std::min(x.l.size() - a, (size_t)(1.5 * q)); Buf l(n), r(n); float* o[2] = {l.data(), r.data()};
+                if (!processDetailWindow(i, o, a, n, plan, s, rep.trimDb)) { ok(false, "window said no"); continue; }
+                double e = 0, d = 0; for (size_t t = 0; t < n; t++) { e += std::pow((double)l[t] - y.l[a + t], 2) + std::pow((double)r[t] - y.r[a + t], 2); d += std::pow((double)y.l[a + t] - x.l[a + t], 2) + std::pow((double)y.r[a + t] - x.r[a + t], 2); }
+                worst = std::max(worst, 10 * std::log10((e + 1e-20) / (d + 1e-20)));
+            }
+            ok(worst < -80 && (k != 2 || rep.airAdded), names[k], worst, q);
+        }
+    }
+    {
+        const St x = song(48000, 1); const float* i[2] = {x.l.data(), x.r.data()}; Buf l(10); float* o[2] = {l.data(), l.data()}; DetailPlan plan, none; DetailSettings s; s.clarity = 1;
+        planDetail(i, 2, x.l.size(), 48000, plan);
+        ok(!processDetailWindow(i, o, 0, 10, none, s) && !processDetailWindow(i, o, x.l.size() - 5, 10, plan, s) && !processDetailWindow(i, o, x.l.size() + 5, 1, plan, s), "window outside the sound, or without a plan: no");
+        Buf a(4800), b(4800); float* p[2] = {a.data(), b.data()}; processDetailWindow(i, p, 1000, 4800, plan, {});
+        ok(!std::memcmp(a.data(), &x.l[1000], 4800 * 4), "window with every slider at 0: bit for bit");
+    }
     // ---- edges ----
     {
         const auto edge = [&](const char* what, Buf x, double rate, auto&& good) { Buf y(x.size()); const float* i[1] = {x.data()}; float* o[1] = {y.data()}; DetailReport r; const bool did = processDetail(i, o, 1, x.size(), rate, all, &r); double m = 0; for (float v : y) m = std::max(m, (double)std::fabs(v)); ok(did && clean(y) && std::isfinite(r.lufsOut) && std::isfinite(r.truePeakOutDb) && good(y), what, m, r.lufsOut); };
