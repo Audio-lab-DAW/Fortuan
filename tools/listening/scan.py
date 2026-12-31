@@ -229,6 +229,36 @@ def file_away(root, rec):
     rec['from'], rec['path'] = rel, os.path.relpath(dst, root)
 
 
+def profile(out, res):
+    """Ilja's sound, from the files that are their own (rights "mine"), copies counted once. Rebuilt after every run."""
+    songs = {}
+    if os.path.exists(res):
+        for line in open(res, encoding='utf-8'):
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if r.get('rights') == 'mine' and 'error' not in r:
+                songs[(r.get('size'), r.get('seconds'), r.get('lufs'))] = r
+    songs = list(songs.values())
+
+    def spread(get):
+        v = [x for x in map(get, songs) if x is not None]
+        return None if not v else {k: round(float(np.percentile(v, q)), 2) for k, q in (('low', 10), ('mid', 50), ('high', 90))}
+    keys = {}
+    for r in songs:
+        if 'key' in r:
+            keys[r['key']] = keys.get(r['key'], 0) + 1
+    p = {'songs': len(songs), 'minutes': round(sum(r.get('seconds', 0) for r in songs) / 60, 1),
+         'keys': dict(sorted(keys.items(), key=lambda k: -k[1]))}
+    for name in ('bpm', 'lufs', 'lra', 'crest', 'centroid', 'seconds'):
+        p[name] = spread(lambda r: r.get(name))
+    for name in ('bands', 'width'):
+        p[name] = {b: spread(lambda r: r.get(name, {}).get(b)) for b, _, _ in BANDS}
+    with open(os.path.join(out, 'profile.json'), 'w', encoding='utf-8') as fh:
+        json.dump(p, fh, indent=1)
+
+
 def collect_notes(root, out):
     """Ilja's own words: Song.txt beside Song.mp3 in Ilja's Picks (Scanned too), gathered into notes.json each run."""
     notes = {}
@@ -312,6 +342,7 @@ def main():
                     progress(n)
             progress(n)
         collect_notes(a.root, a.out)                  # again: files have moved
+        profile(a.out, res)
         if not a.watch:
             break
         time.sleep(a.watch * 60)
