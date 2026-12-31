@@ -201,7 +201,7 @@ void filtHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   }
   if (d.param("lamt")) {  // the far end of the LFO's sweep
     const double oct = std::max(.06, F.sweep / 100 * 4);
-    PicHandle h = handle("sweep", F.x(F.f * std::pow(2., oct)), F.B - 2, kSoft, "LFO amount " + pct(F.sweep), {"lamt"},
+    PicHandle h = handle("sweep", F.x(F.f * std::pow(2., oct)), F.B - 2, kSoft, "LFO depth " + pct(F.sweep), {"lamt"},
                          [F](DeviceState& s, SkPoint p, SkPoint) { s.v["lamt"] = clampd(std::log2(std::max(1e-6, F.hz(p.x()) / F.f)) / 4 * 100, 0, 100); });
     h.look = PicHandle::Ring;
     h.reach = 9;
