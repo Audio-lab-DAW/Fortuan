@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks fortuan-pace on a pretended computer: its own folders in place of /sys, in a private mount namespace (needs root).
   pace_test.py <fortuan-pace>"""
-import os, subprocess, sys, tempfile, time
+import os, shutil, subprocess, sys, tempfile, time
 
 if len(sys.argv) < 3:   # again, where nobody else sees the pretended folders
     sys.exit(subprocess.run(['unshare', '-m', '--propagation', 'private', sys.executable, os.path.realpath(__file__), os.path.realpath(sys.argv[1]), 'inside']).returncode)
@@ -38,7 +38,8 @@ def soon(want, s=4):
     return -1
 def say(text): open('/run/fortuan/pace.d/say', 'w').write(text)
 FULL, REST = ('performance', 'auto'), ('powersave', 'manual')
-# "how many cores work" is this real computer's: other work on it would hold the full speed
+# "how many cores work" stands still too: other work on this real computer would hold the full speed
+put(f'{T}/stat', open('/proc/stat').read()); subprocess.run(['mount', '--bind', f'{T}/stat', '/proc/stat'], check=True)
 p = subprocess.Popen([sys.argv[1]], env={'PACE_AFTER': '2'}, stdout=subprocess.PIPE, text=True)
 check(soon(FULL) >= 0, 'it starts at full speed', state())
 check(get(f'{R}/constraint_0_power_limit_uw') == '45000000' and get(f'{R}/constraint_1_power_limit_uw') == '56250000', "the processor's limit is the one it was made for, a quarter more for short work", get(f'{R}/constraint_0_power_limit_uw'))
@@ -78,4 +79,36 @@ say('busy'); check(until(('25000000', '35000000')) and soon(QUIET) >= 0, 'and qu
 p.terminate(); p.wait(); p = subprocess.Popen([sys.argv[1]], env={'PACE_AFTER': '1'})
 check(until(('45000000', '56250000')), 'from quiet back to normal without a restart of the computer', limits())
 p.terminate(); p.wait()
+
+# the sound's own core: the last of four, a sound thread that is a sleeping program of that name, pretended interrupts
+last = os.cpu_count() - 1; others = ','.join(str(i) for i in range(last)); all_ = f'{others},{last}'
+for i in range(os.cpu_count()):
+    put(f'{cpu}/cpu{i}/topology/thread_siblings_list', str(i)); put(f'{cpu}/cpu{i}/power/pm_qos_resume_latency_us', '0')
+lines = {16: 'xhci_hcd', 17: 'snd_hda_intel:card0', 18: 'nvme0q1'}
+for n in lines: put(f'{T}/irq/{n}/smp_affinity_list', 'x')
+put(f'{T}/interrupts', '   CPU0\n' + ''.join(f' {n}:  5  IR-PCI-MSI  {w}\n' for n, w in lines.items()) + 'NMI:  0  Non-maskable\n')
+subprocess.run(['mount', '--bind', f'{T}/irq', '/proc/irq'], check=True); subprocess.run(['mount', '--bind', f'{T}/interrupts', '/proc/interrupts'], check=True)
+os.makedirs('/run/fortuan/disk/data'); shutil.copy('/usr/bin/sleep', f'{T}/fortuan-sound'); snd = subprocess.Popen([f'{T}/fortuan-sound', '1000'])
+def irqs(): return [get(f'{T}/irq/{n}/smp_affinity_list') for n in lines]
+def lane(): return get(f'{cpu}/cpu{last}/power/pm_qos_resume_latency_us'), irqs(), os.sched_getaffinity(snd.pid)
+ON, OFF = ('20', [str(last), str(last), others], {last}), ('0', [all_] * 3, set(range(last + 1)))
+def lanes(want, s=6):
+    t = time.time()
+    while time.time() - t < s and lane() != want: time.sleep(0.02)
+    return lane() == want
+E = {'PACE_AFTER': '1', 'LANE_CPUS': str(last), 'LANE_TURN': '1'}; kept = '/run/fortuan/disk/data/sound-lane'
+def start(**more): return subprocess.Popen([sys.argv[1]], env={**E, **more}, stdout=subprocess.PIPE, text=True)
+put('/run/fortuan/pace.d/sound', f'{snd.pid}\n'); say('busy'); p = start(LANE='on')
+check(lanes(ON), "in use: the last core sleeps lightly, sound's interrupts and thread are there, the others are not", lane())
+say(''); put('/run/fortuan/pace.d/sound', f'{snd.pid}\n'); t = time.time()
+while time.time() - t < 6 and lane() != OFF: put('/run/fortuan/pace.d/sound', f'{snd.pid}\n'); time.sleep(0.2)
+check(lane() == OFF, "the sound thread's number alone does not count as use", lane()); check(lanes(OFF, 15), 'at rest everything is as it was', lane()); check(not os.path.exists(kept), 'LANE=on measures nothing')
+say('busy'); lanes(ON); p.kill(); p.wait(); say(''); p = start(LANE='off'); check(lanes(OFF), 'killed and started again: nothing is left behind', lane()); p.terminate(); p.wait()
+say('busy'); p = start(); t = time.time(); saw = False
+while time.time() - t < 15 and not os.path.exists(kept): saw = saw or lane() == ON; time.sleep(0.05)
+k = get(kept).split() if os.path.exists(kept) else []
+check(saw and len(k) == 6 and k[0] == ('on' if int(k[5]) <= int(k[3]) and int(k[4]) < int(k[2]) else 'off'), 'while it plays it measures both ways and keeps the better one', k)
+check(k and lanes(ON if k[0] == 'on' else OFF), 'and the computer stands that way', lane()); p.terminate(); p.wait()
+put(kept, 'on - 900 5 40 0'); say('busy'); p = start(); check(lanes(ON), 'the next start knows it', lane()); p.terminate(); p.wait()
+put(kept, 'on old 900 5 40 0'); p = start(LANE_TURN='60'); time.sleep(3); check(lane() == OFF, 'another version of the system measures again', lane()); p.terminate(); p.wait(); snd.kill()
 print(f'{len(bad)} failed'); sys.exit(1 if bad else 0)
