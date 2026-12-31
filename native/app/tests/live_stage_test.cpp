@@ -395,6 +395,7 @@ void screen(const std::string& out, const std::string& theme) {
   check(W != nullptr, "live.stage opens the window");
   if (!W) return;
   a.png("stage-off.png");
+  a.settle(3);  // the look at the sound seal after a song opens (rest/seal.h) is over
   const int still0 = a.drawn;
   a.settle(1);
   check(a.drawn - still0 <= 2, "it stands still and draws nothing (" + std::to_string(a.drawn - still0) + ")");
