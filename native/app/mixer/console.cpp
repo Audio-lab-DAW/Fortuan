@@ -214,11 +214,14 @@ void MixerStrip::placeSigns() {
   std::vector<LiveEq> eqs;
   if (fx && opt().signs && !fP->opts.meters && !fShortMaster) {
     const bool open = fOpen == MixerPanel::kSecFx && !fMore.isEmpty();
-    const int shown = open ? (int)std::min(fOpenFx.size(), fx->size()) : slim() ? (int)fChips.size() : fFxArea.isEmpty() ? 0 : std::min((int)fx->size(), fFxRows - fInstRow - 1);
+    const int shown = open ? (int)std::min(fOpenFx.size(), fx->size()) : slim() ? (int)fChips.size() : fFxArea.isEmpty() ? 0 : fxScrollMax() > 0 ? (int)fx->size() : std::min((int)fx->size(), fFxRows - fInstRow - 1);
+    const bool slots = !open && fxScrollMax() > 0;
+    const SkRect clear = slots ? fxClear() : SkRect::MakeEmpty();
     for (int i = 0; i < shown; ++i) {
       const song::Fx& f = (*fx)[i];
       const SkRect r = fxRect(i);
       if (!A->signed_(f.id) || r.width() < 24 || (open && !openShows(r))) continue;  // (a row scrolled out of the opened box)
+      if (slots && (r.top() < clear.top() - 0.5f || r.bottom() > clear.bottom() + 0.5f)) continue;  // (or out of the slots)
       if (used == fSigns.size()) {
         MeterView* m = add<MeterView>(MeterView::Sign, 10, 2);
         m->mixer = true;
@@ -615,8 +618,9 @@ void MixerStrip::paintTiles(SkCanvas* c, const Ctx& x, SkColor col) {
   const song::Track* t = trk();
   {
     const std::vector<song::Fx>& fx = master() ? S->masterFx : t->fx;
-    const int slots = fFxRows - fInstRow - 1, shown = std::min((int)fx.size(), slots);
-    tileGround(c, fFxArea, (int)std::lround((fFxArea.height() + 2) / kTileStep), fInstRow + std::max(0, shown), col);
+    const bool scrolls = fxScrollMax() > 0;
+    const int slots = scrolls ? (int)fx.size() : fFxRows - fInstRow - 1, shown = std::min((int)fx.size(), slots);
+    tileGround(c, fFxArea, (int)std::lround((fFxArea.height() + 2) / kTileStep), scrolls ? fFxRows : fInstRow + std::max(0, shown), col);
     const bool sel = selected();
     if (fInstRow) instTile(c, x, wellRow(fFxArea, 0), fInst, col, sel, fInstName);
     if (fSingerRow >= 0) {  // who sings: two heads and how many
@@ -625,6 +629,8 @@ void MixerStrip::paintTiles(SkCanvas* c, const Ctx& x, SkColor col) {
       singersIcon(c, SkRect::MakeXYWH(r.left() + 2, r.centerY() - 5, 10, 10), inkC());
       drawFit(c, x, "Singers " + std::to_string(fSingers), r.left() + 15, r.centerY() + 3.5f, 9.5f, 8, inkC(), r.width() - 17);
     }
+    SkAutoCanvasRestore back(c, true);
+    if (scrolls) c->clipRect(fxListRect());
     for (int i = 0; i < shown; ++i) {
       const LiveEq* q = liveEq(i);
       const SkRect r = fxRect(i);
@@ -641,6 +647,16 @@ void MixerStrip::paintTiles(SkCanvas* c, const Ctx& x, SkColor col) {
         if (sel || hovered() || fx.empty()) drawTxt(c, x, r.width() >= 60 ? "+ effect" : "+", r.left() + 5, r.centerY() + 3.5f, 9.5f, labC(), r.width() - 6);
       }
     }
+    if (scrolls)
+      for (bool below : {false, true}) {  // more of them that way: an arrow and how many
+        const SkRect m = fxMark(below);
+        if (m.isEmpty() || c->quickReject(m)) continue;
+        c->drawRect(m, fillP(pageC(kWell)));
+        const std::string n = std::to_string(fxHidden(below)) + (m.width() >= 60 ? " more" : "");
+        const float w = txtW(x, n, 9, false, true), x0 = std::round(m.centerX() - (w + 10) / 2);
+        tri(c, x0 + 3, m.centerY(), 2.8f, below, inkC());
+        drawTxt(c, x, n, x0 + 10, m.centerY() + 3.2f, 9, inkC(), m.width() - 12, false, true);
+      }
   }
 }
 

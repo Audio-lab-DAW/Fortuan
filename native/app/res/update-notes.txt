@@ -7,11 +7,14 @@ v1.872 [better Effects] Fewer duplicate dials. Resonant Matter and Echo Tape hav
 v1.872 [better Mixer] Plug-in names in slots. A third-party plug-in shows its own name, not VST3.
 v1.872 [new Mixer] Mixer like the program you know. Faders, buttons and colours in the way of Ableton, REAPER, Logic and five more. Settings > Mixer > Mixer like, or at setup.
 v1.872 [new Mixer] Route button. Three strokes on each channel: where it plays, what it sends to and what comes in.
+v1.872 [better Mixer] Effects scroll in their slots. More than fit: turn the wheel. A mark at the top and bottom says how many more.
 v1.872 [better Mixer] Fewer faders to choose from. Column, Cap and Lamps stay; older designs show as Column.
 v1.872 [new Files] Rebuild a song from audio. Settings > Developer: tracks that add up to the file exactly, sections and muted notes.
 v1.872 [new Playing] Beat dots at the top. One dot a beat beside the bar number.
 v1.872 [new Effects] Material. Any sound bigger, smaller, or made of wood, metal or glass, with no delay.
 v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an echo that bends the distortion.
+v1.872 [better Look] An icon on every row of Settings. It shows what the row is about.
+v1.872 [better Tracks] Section names shorten well. Breakdown turns into Brk, Verse 2 into V2, never one letter.
 v1.872 [new Look] Fits your screen. Fortuan knows your screen and gives it the right size and line thickness.
 v1.872 [better Playing] Count-in in four big blocks. One numbered block a beat, along the foot of the tracks.
 v1.872 [new Effects] Drive is a guitar and bass amp. Five amps with their speakers and a microphone to drag.
