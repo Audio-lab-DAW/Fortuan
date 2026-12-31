@@ -1,17 +1,17 @@
 v1.873 [new Instruments] Gaia, the Earth. Instrument and effect on a turning globe, and a dial that retunes the song from 440 to a tone of the Earth.
 v1.873 [new Instruments] Ceremony in Gaia. A cathedral, temple, cave or desert around your sound, with drones, bells, counted rounds, a drum and voices.
 v1.873 [new Instruments] Real planets in Gaia. The globe can be the Moon, the Sun, any planet, Pluto or ʻOumuamua, each with its tone.
-v1.873 [better Mixer] Focus shows a device once. With the devices open below, Focus gives their room to the picture. Click a name to see that device below.
-v1.873 [new Mixer] Fold the lower half of Focus. A small arrow beside the name puts it away, so more of the song fits. It stays as you left it.
-v1.873 [better Clips] Groove takes a whole track. Without a selected clip it uses all clips of the selected track. The list shows whole rows.
-v1.873 [better Controllers] Practise Push by pressing its picture. Without a Push, any pad or button of the picture starts it.
-v1.873 [better Notes] Generate shows its timing. The box draws the first two beats, so you see hits drift from Tight to Loose.
-v1.873 [better Sound] Delay in large numbers. The milliseconds to your ears stand on top of Audio in Settings, live while you change it.
-v1.873 [better Updates] News in one sentence each. It stands under every name, and only changes for your system are listed.
-v1.873 [better Help] One question after a crash. A large Send report button, or never and always in Settings.
-v1.873 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
-v1.873 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
-v1.873 [new Look] Dutch, Spanish, German and French. The 200 most seen words, under Settings, General, Language.
+v1.872 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
+v1.872 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
+v1.872 [new Look] Dutch, Spanish, German and French. The 200 most seen words, under Settings, General, Language.
+v1.872 [better Mixer] Focus shows a device once. With the devices open below, Focus gives their room to the picture. Click a name to see that device below.
+v1.872 [new Mixer] Fold the lower half of Focus. A small arrow beside the name puts it away, so more of the song fits. It stays as you left it.
+v1.872 [better Clips] Groove takes a whole track. Without a selected clip it uses all clips of the selected track. The list shows whole rows.
+v1.872 [better Controllers] Practise Push by pressing its picture. Without a Push, any pad or button of the picture starts it.
+v1.872 [better Notes] Generate shows its timing. The box draws the first two beats, so you see hits drift from Tight to Loose.
+v1.872 [better Sound] Delay in large numbers. The milliseconds to your ears stand on top of Audio in Settings, live while you change it.
+v1.872 [better Updates] News in one sentence each. It stands under every name, and only changes for your system are listed.
+v1.872 [better Help] One question after a crash. A large Send report button, or never and always in Settings.
 v1.872 [new Sound] Your own setups. Name the sound as it is now, Club or Rehearsal, and switch with one click: Settings, Audio, Setups.
 v1.872 [new Live] Ready check at the Live button. Sound card, late buffers, controllers, samples and power, green or orange, then Go live. Off in Settings, under Live.
 v1.872 [better Files] Save and open side by side. One Save button, with Save as behind its arrow, and recent songs you can pin, under Settings, Project.
