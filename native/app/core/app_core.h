@@ -543,6 +543,7 @@ class AppCore {
   void evenStep(const std::string& track, double t);
   double fLevelSlot = -1;
   std::vector<song::Engine::DeviceReport> fReports;
+  int fStartSound = 0;  // the start-up sound while it sounds: which preview it is, 0 = none
   void feedEqs();
   void analyserWithEq();
   std::string fEqOpen;             // the Pro EQ the analyser came with
