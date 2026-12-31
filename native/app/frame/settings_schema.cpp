@@ -319,6 +319,7 @@ std::vector<SettingTab> build() {
     T("mixer.levelWells", "Level meters view", false),
     C("mixer.meterBallistics", "Level speed", "fast", {"fast|At once", "normal|Normal", "slow|Slow"}, "How fast the levels fall when the sound does", "speed of the levels meter speed fall-back ballistics slow fast"),
     T("mixer.peakHold", "Hold peaks", true),
+    T("mixer.calmMeters", "Calm meters", false, "Levels stay grey until they are close to full: colour only where a channel needs a look", "dark cockpit quiet grey colour only problem"),
     C("mixer.buttonColours", "Mixer button colours", "red", {"red|Red when hot", "yellow|Yellow and red", "green|Green, yellow and red", "heat|Heat"}, "What the Mixer button in the transport bar shows by colour. Red: over 0 dB, and it fades in 2 seconds. Yellow: from -6 dB", "transport bar level clip clipping hot warning skyline"),
     C("mixer.sendMode", "New sends are", "post", {"pre|Pre-fader", "post|Post-fader"}),
   }});
