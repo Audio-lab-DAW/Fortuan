@@ -420,6 +420,12 @@ void testApplied(const std::string& out) {
   }
 }
 
+// a song's tab, with or without the dot of an unsaved change
+template <class R> View* songTab(R& r, const std::string& name) {
+  View* v = r.find(r.win().root(), "tab • " + name);
+  return v ? v : r.find(r.win().root(), "tab " + name);
+}
+
 // a log-off (as an update or a crash) asks nothing: what was open comes back as it was, a never-saved song too (Ilja, 14 Dec 2026)
 void testComesBack(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "back").string();
@@ -534,7 +540,7 @@ void testTabs(const std::string& out) {
     a.newSong("mix", 120);
     r.settle(0.2);
     r.shot("song-tabs");
-    r.click(r.find(r.win().root(), "tab • One"));
+    r.click(songTab(r, "One"));
     check(a.tab() == 0 && A->song()->bpm == 102 && A->song()->dirty() && A->view().ppb == 22 && A->cursor() == 6, "A click: the first song as it was left, with its place and zoom");
     {  // the Time Machine keeps each tab's versions with its own song
       a.switchTab(1);
@@ -559,7 +565,7 @@ void testTabs(const std::string& out) {
     check(a.tab() == 2 && A->song()->bpm == 102, "A tab moves to another place");
     r.settle(0.1);
     {  // drag it back to the front with the pointer
-      const SkRect f = r.find(r.win().root(), "tab • One")->winRect(), g = r.find(r.win().root(), "tab • Untitled")->winRect();
+      const SkRect f = songTab(r, "One")->winRect(), g = songTab(r, "Untitled")->winRect();
       a.pointer({PointerEvent::Move, f.left() + 12, f.centerY()});
       a.pointer({PointerEvent::Down, f.left() + 12, f.centerY(), 0, 1, 0});
       for (float x = f.left() + 12; x > g.left() + 4; x -= 6) { a.pointer({PointerEvent::Move, x, f.centerY()}); r.frame(); }
@@ -568,7 +574,7 @@ void testTabs(const std::string& out) {
     }
     r.settle(0.4);
     {  // as in a browser: the tab follows the hand along the row, the others make room, it lands where it is let go
-      View* one = r.find(r.win().root(), "tab • One");
+      View* one = songTab(r, "One");
       View* next = one->parent()->children()[1].get();
       const SkRect f = one->winRect(), n = next->winRect();
       a.pointer({PointerEvent::Move, f.left() + 12, f.centerY()});
@@ -590,11 +596,11 @@ void testTabs(const std::string& out) {
       a.pointer({PointerEvent::Move, over, f.centerY()});
       a.pointer({PointerEvent::Up, over, f.centerY(), 0, 1, 0});
       r.settle(0.4);
-      check(a.tab() == 1 && A->song()->bpm == 102 && r.find(r.win().root(), "tab • One") == next && next->shift() == 0 && one->shift() == 0, "let go: the song takes the ghost's place and every tab stands still");
+      check(a.tab() == 1 && A->song()->bpm == 102 && songTab(r, "One") == next && next->shift() == 0 && one->shift() == 0, "let go: the song takes the ghost's place and every tab stands still");
       a.moveTab(1, 0);
     }
     r.settle(0.1);
-    r.click(r.find(r.win().root(), "tab • One"), 1);
+    r.click(songTab(r, "One"), 1);
     r.settle(0.1);
     r.shot("song-tab-menu");
     r.click(r.findAny("Duplicate"));
@@ -904,7 +910,7 @@ void testAskSave(const std::string& out) {
     A->song()->setBpm(120);
     a.switchTab(0);
     r.settle(0.05);
-    r.click(r.find(r.win().root(), "tab • One") ? r.find(r.win().root(), "tab • One") : r.find(r.win().root(), "tab One"), 1);
+    r.click(songTab(r, "One"), 1);
     press("Close other tabs");
     r.shot("ask-two");
     check(r.findAny("Save all") && a.tabCount() == 3, "Close other tabs: one question for both");

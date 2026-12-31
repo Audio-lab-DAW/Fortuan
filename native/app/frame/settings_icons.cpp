@@ -172,6 +172,7 @@ const std::map<std::string, Icon>& icons() {
       {"arrange.loopAt", [](const P& p) { loopSign(p, -2, 14, p.org); p.playhead(-10, -11, 11, p.hi); p.arrow(-8, 4, -3, 4, p.acc); }},
       {"arrange.loopLength", [](const P& p) { loopSign(p, -14, 14, p.org); p.arrow(0, 4, -11, 4, p.hi); p.arrow(0, 4, 11, 4, p.hi); }},
       {"arrange.loopStart", [](const P& p) { loopSign(p, -14, 5, p.org); p.clock(12, 4, 5.5f, p.hi); }},
+      {"arrange.partFlags", [](const P& p) { p.line(-14, -11, -14, 11, p.org, 1.5f); p.poly({{-14, -11}, {-3, -11}, {-6, -7}, {-3, -3}, {-14, -3}}, p.org, 1, true); p.line(4, -11, 4, 11, p.acc, 1.5f); p.poly({{4, -11}, {15, -11}, {12, -7}, {15, -3}, {4, -3}}, p.acc, 1, true); }},
       {"arrange.phHead", [](const P& p) { p.box(-18, -11, 36, 6, p.dim(p.lo), 1); p.poly({{-5, -11}, {5, -11}, {5, -6}, {0, -2}, {-5, -6}}, p.acc, 1, true); p.line(0, -2, 0, 11, p.hi, 1.5f); }},
       {"rec.fixedBars", [](const P& p) { p.dot(-12, 0, 4.5f, p.rec); p.line(-5, 0, 5, 0, p.lo, 1.8f); p.box(7, -4.5f, 9, 9, p.hi, 1.5f); }},
       {"automation.mode", [](const P& p) { p.poly({{-17, 6}, {-8, 6}, {0, -5}, {8, -5}}, p.acc, 1.8f); p.dot(-8, 6, 2.2f, p.hi); p.dot(0, -5, 2.2f, p.hi); p.dot(11, -5, 3, p.rec); }},
