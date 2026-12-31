@@ -9,8 +9,8 @@
 
 namespace fn::visuals {
 namespace {
-// the Push's pad colours of the four sounds
-constexpr SkColor kInk[4] = {0xffe0a13c, 0xffe0713c, 0xff5b8df0, 0xffa98bff};
+// the four sounds in the Push's pad colours
+constexpr SkColor kInk[4] = {0xffe0a13c, 0xffe0713c, 0xff5b8df0, 0xffa98bff};  // colour: the Push's pads; the audience's screen is the same in every theme
 
 // a soft round light, added to what is there
 void light(SkCanvas* c, float x, float y, float r, SkColor color, float a) {
