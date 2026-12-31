@@ -48,12 +48,12 @@ void apply(ui::ArrangeScreen* a, const Tuning& t, const std::function<void()>& a
 }
 // a scale starts on the song's key; without one on its own usual key, unless the user moved it
 int startOf(ui::ArrangeScreen* a, const song::ReadyTuning& r, const Tuning& cur) {
-  if (r.key == 12) return 0;
+  if (r.key >= 12) return r.key - 12;
   song::Song* S = songIn(a);
   const Value k = S ? S->value().get("prKey") : Value();
   if (k.isObj() && k.get("root").isNum()) return (((int)k.get("root").num()) % 12 + 12) % 12;
   const song::ReadyTuning* was = song::readyTuning(cur.name);
-  const bool moved = !cur.usual() && !(was && (was->key == 12 ? 0 : std::max(0, was->key)) == cur.root);
+  const bool moved = !cur.usual() && !(was && (was->key >= 12 ? was->key - 12 : std::max(0, was->key)) == cur.root);
   return moved ? cur.root : r.key < 0 ? cur.root : r.key;
 }
 void choose(ui::ArrangeScreen* a, const song::ReadyTuning& r, const std::function<void()>& after) {

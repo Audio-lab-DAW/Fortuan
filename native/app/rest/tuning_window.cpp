@@ -38,7 +38,8 @@ class Keys : public ui::View {
  public:
   Keys() { height(kTall).shrink(0); clips = true; tip = "Drag a key up or down \xC2\xB7 Double-click: usual place"; }
   Tuning t = Tuning::equal();
-  int held = -1, at = 0;                             // the key under the hand; the one the arrow keys move
+  int held = -1, at = 0, sounds = -1;  // sounds: the step Preview plays
+                             // the key under the hand; the one the arrow keys move
   std::function<void(int, double, bool)> move;       // a key to so many cents, and whether the hand is still on it
   std::function<void(int)> down;                     // pressed
   std::function<void()> let;
@@ -62,7 +63,7 @@ class Keys : public ui::View {
     c->drawRoundRect(bounds(), ui::ctlCorner(8), ui::ctlCorner(8), p);
     for (int i = 0; i < t.steps(); ++i) {
       const SkRect r = keyRect(i);
-      const bool black = twelve() && noteClass(t.root + i)[1] == '#', off = std::fabs(t.off(i)) > 0.05, lit = i == held || (held < 0 && focused() && i == at);
+      const bool black = twelve() && noteClass(t.root + i)[1] == '#', off = std::fabs(t.off(i)) > 0.05, lit = i == held || i == sounds || (held < 0 && focused() && i == at);
       const SkColor face = lit ? x.th.accent : black ? x.th.btnBot : ui::withAlpha(x.th.ink, 0.86f);
       p.setColor(face);
       const float round = std::min(ui::ctlCorner(4), r.width() / 3);
@@ -135,6 +136,9 @@ class TuningSheet : public TuningWindow {
     fScale->drop();
     fScale->tip = "Ready-made scales";
     fScale->grow().shrink(1);
+    fPlay = top->add<ui::Button>("Preview", [this] { if (fAt >= 0) silence(); else preview(); });
+    fPlay->tip = "Plays scale on selected track";
+    fPlay->shrink(0);
     auto* load = top->add<ui::Button>("Load Scale File\xE2\x80\xA6", [this] { if (fH.load) fH.load(); });
     load->tip = "A Scala file (.scl)";
     load->shrink(0);
@@ -143,7 +147,7 @@ class TuningSheet : public TuningWindow {
     fSave->shrink(0);
     fKeys = body->add<Keys>();
     fKeys->move = [this](int i, double c, bool live) { put(i, c, live); };
-    fKeys->down = [this](int i) { fSaid = i; show(); strike(i); };
+    fKeys->down = [this](int i) { silence(); fSaid = i; show(); strike(i); };
     fKeys->let = [this] { silence(); settle(); };
     fKeys->looked = [this](int i) { fSaid = i; show(); };
     fLine = body->add<Label>("", 2, Label::Ink, 600);
@@ -238,15 +242,38 @@ class TuningSheet : public TuningWindow {
     if (live && fKeys->held == i) { fAgain = true; wakeAt(now() + 0.12); }  // heard anew when the hand rests a moment
   }
   // the key on the selected track
+  bool playable() const { song::Song* S = song(); return S && fA->selTrack >= 0 && fA->selTrack < (int)S->tracks.size() && S->tracks[(size_t)fA->selTrack].kind == "inst"; }
   void strike(int i) {
-    silence();
+    hush();
+    if (!playable()) return;
     song::Song* S = song();
-    if (!S || fA->selTrack < 0 || fA->selTrack >= (int)S->tracks.size() || S->tracks[(size_t)fA->selTrack].kind != "inst") return;
     fTrack = S->tracks[(size_t)fA->selTrack].id;
     fPitch = std::min(127, 60 + fT.root + i);
     fA->engine().note(fTrack, true, fPitch, 0.8f);
   }
+  // the scale's own notes, one after the other
+  void preview() {
+    if (!playable()) { if (fH.say) fH.say("Select an instrument track"); return; }
+    silence();
+    fNotes = song::previewOf(fT);
+    fAt = 0;
+    fPlay->setText("Stop");
+    step();
+  }
+  void step() {
+    if (fAt >= (int)fNotes.size()) { silence(); return; }
+    const int i = fNotes[(size_t)fAt++];
+    strike(i);
+    fKeys->sounds = i % std::max(1, fT.steps());
+    fKeys->invalidate();
+    fNextAt = now() + (fAt == (int)fNotes.size() ? 0.7 : 0.28);
+    wakeAt(fNextAt);
+  }
   void silence() {
+    if (fAt >= 0) { fAt = -1; fKeys->sounds = -1; fKeys->invalidate(); fPlay->setText("Preview"); }
+    hush();
+  }
+  void hush() {
     fAgain = false;
     if (fPitch < 0) return;
     fA->engine().note(fTrack, false, fPitch, 0);
@@ -296,6 +323,7 @@ class TuningSheet : public TuningWindow {
     Sheet::wake(t);
     if (fGone) { close(); return; }
     if (fAgain && fKeys->held >= 0) strike(fKeys->held);
+    if (fAt >= 0) { if (now() + 0.005 >= fNextAt) step(); else wakeAt(fNextAt); }
   }
 
   ui::ArrangeScreen* fA;
@@ -303,11 +331,14 @@ class TuningSheet : public TuningWindow {
   long fSong = 0;
   Tuning fT;
   Keys* fKeys;
-  ui::Button *fScale, *fSave, *fRoot, *fReset, *fPitchB;
+  ui::Button *fScale, *fPlay, *fSave, *fRoot, *fReset, *fPitchB;
   ui::NumberField* fA4;
   Label* fLine;
   std::string fTrack;
   int fPitch = -1, fSaid = -1;
+  std::vector<int> fNotes;   // what Preview plays, and which comes next (-1: none)
+  int fAt = -1;
+  double fNextAt = 0;
   bool fLive = false, fGone = false, fAgain = false;
 };
 }  // namespace

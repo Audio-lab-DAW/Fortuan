@@ -35,8 +35,10 @@ struct Tuning {
   int hear(double hz);          // moves concert pitch so that the nearest key sounds at so many hertz; that key, or -1: out of reach
 };
 
-// group: "" = none. key: where it usually starts, -1 = anywhere, 12 = always C (its steps lie on the white keys). words: for the search
-struct ReadyTuning { const char *name, *what, *group; int key; const char* words; Tuning (*make)(); };
+// group: "" = none. key: where it usually starts, -1 = anywhere, 12 to 23 = always on that key (12 = C). words: for the search.
+// play: what Preview plays, in keys above the first note; none: a major scale, or every step
+struct ReadyTuning { const char *name, *what, *group; int key; const char* words; Tuning (*make)(); const char* play = ""; };
+std::vector<int> previewOf(const Tuning& t);
 const std::vector<ReadyTuning>& readyTunings();
 const ReadyTuning* readyTuning(const std::string& name);
 // concert pitch: a4, or a frequency that some key gets (hz)

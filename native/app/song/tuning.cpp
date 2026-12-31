@@ -174,42 +174,57 @@ int Tuning::hear(double f) {
 
 namespace {
 // eleven keys above the first note, in cents; the twelfth is the octave
-Tuning keys12(const char* name, std::vector<double> c) { c.push_back(1200); return named(name, std::move(c)); }
+Tuning keys12(const char* name, std::vector<double> c, double first = 0) { c.push_back(1200); Tuning t = named(name, std::move(c)); t.c0 = first; return t; }
 Tuning commas(const char* name, std::vector<double> c) { for (double& x : c) x *= 1200 / 53.0; return keys12(name, std::move(c)); }  // Turkish theory: 53 to the octave
 }  // namespace
 
 const std::vector<ReadyTuning>& readyTunings() {
   // What is played there differs from town to town and from player to player: these are the theory or measured averages, a place to start.
-  static const char *kEast = "Middle East", *kAsia = "Asia", *kPure = "Pure and Historic", *kMore = "More Notes", *kMood = "Moods";
+  static const char *kArab = "Arabic", *kTurk = "Turkish", *kPers = "Persian", *kAsia = "Asia", *kPure = "Pure and Historic", *kMore = "More Notes", *kMood = "Moods";
   static const std::vector<ReadyTuning> l = {
       {"Equal 12", "Usual tuning", "", -1, "standard normal", [] { return Tuning::equal(); }},
       // Arabic: 24 quarter tones, the modern theory. Persian: Farhat's measured averages. Turkish: Arel and Ezgi's commas
-      {"Rast (Arabic)", "Third and seventh a quarter tone low. Also Sikah", kEast, 0, "maqam arab egypt oud qanun quarter tone sikah huzam",
-       [] { return keys12("Rast (Arabic)", {100, 200, 300, 350, 500, 600, 700, 800, 900, 1000, 1050}); }},
-      {"Bayati (Arabic)", "Second a quarter tone low. Also Saba", kEast, 2, "maqam arab egypt oud ney quarter tone saba husayni",
-       [] { return keys12("Bayati (Arabic)", {100, 150, 300, 400, 500, 600, 700, 800, 900, 1000, 1100}); }},
-      {"Hijaz", "Second raised, third lowered a little", kEast, 2, "maqam makam hicaz arab turkish klezmer egypt desert",
-       [] { return commas("Hijaz", {5, 9, 13, 17, 22, 27, 31, 35, 40, 44, 49}); }},
-      {"Rast (Turkish)", "Third and seventh a comma low", kEast, 0, "makam turkey ottoman comma ney tanbur",
-       [] { return commas("Rast (Turkish)", {5, 9, 13, 17, 22, 26, 31, 35, 40, 44, 48}); }},
-      {"U\xC5\x9F\xC5\x9F" "ak (Turkish)", "Second a comma low", kEast, 9, "makam turkey ottoman comma ussak ushshaq huseyni saz",
-       [] { return commas("U\xC5\x9F\xC5\x9F" "ak (Turkish)", {4, 8, 13, 18, 22, 27, 31, 35, 40, 44, 49}); }},
-      {"Shur (Persian)", "Second 135 cents", kEast, 2, "dastgah iran persia tar setar santur koron",
-       [] { return keys12("Shur (Persian)", {90, 135, 295, 390, 500, 590, 700, 795, 890, 995, 1090}); }},
-      {"Chahargah (Persian)", "Second and sixth between two keys", kEast, 0, "dastgah iran persia tar setar santur koron",
-       [] { return keys12("Chahargah (Persian)", {135, 200, 295, 390, 500, 600, 700, 835, 900, 995, 1090}); }},
+      {"Rast (Arabic)", "Third and seventh a quarter tone low", kArab, 0, "maqam egypt oud qanun quarter tone",
+       [] { return keys12("Rast (Arabic)", {100, 200, 300, 350, 500, 600, 700, 800, 900, 1000, 1050}); }, "0 2 4 5 7 9 11 12"},
+      {"Suznak", "Third a quarter tone low, Hijaz on the fifth", kArab, 0, "maqam arabic rast oud quarter tone suzinak",
+       [] { return keys12("Suznak", {100, 200, 300, 350, 500, 600, 700, 800, 900, 1000, 1100}); }, "0 2 4 5 7 8 11 12"},
+      {"Nairuz", "Third and sixth a quarter tone low", kArab, 0, "maqam arabic rast oud quarter tone nayruz yakah",
+       [] { return keys12("Nairuz", {100, 200, 300, 350, 500, 600, 700, 800, 850, 1000, 1100}); }, "0 2 4 5 7 9 10 12"},
+      {"Bayati (Arabic)", "Second a quarter tone low. Also Saba", kArab, 2, "maqam egypt oud ney quarter tone saba",
+       [] { return keys12("Bayati (Arabic)", {100, 150, 300, 400, 500, 600, 700, 800, 900, 1000, 1100}); }, "0 2 3 5 7 8 10 12"},
+      {"Husayni", "Second and sixth a quarter tone low", kArab, 2, "maqam arabic bayati oud ney folk quarter tone husseini",
+       [] { return keys12("Husayni", {100, 150, 300, 400, 500, 600, 700, 800, 850, 1000, 1100}); }, "0 2 3 5 7 9 10 12"},
+      {"Hijaz (Arabic)", "Sixth a quarter tone low", kArab, 2, "maqam egypt oud desert quarter tone",
+       [] { return keys12("Hijaz (Arabic)", {100, 200, 300, 400, 500, 600, 700, 800, 850, 1000, 1100}); }, "0 1 4 5 7 9 10 12"},
+      // these start between two keys: always on E or B, whatever key the song is in
+      {"Sikah", "Starts on E, a quarter tone low. B low too", kArab, 16, "maqam arabic oud quarter tone segah",
+       [] { return keys12("Sikah", {100, 200, 300, 400, 500, 600, 650, 800, 900, 1000, 1100}, -50); }, "0 1 3 5 7 8 10 12"},
+      {"Huzam", "Starts on E, a quarter tone low. Hijaz on G", kArab, 16, "maqam arabic sikah oud quarter tone",
+       [] { return keys12("Huzam", {100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100}, -50); }, "0 1 3 4 7 8 10 12"},
+      {"Iraq", "Starts on B, a quarter tone low. E low too", kArab, 23, "maqam arabic sikah oud quarter tone bastanikar",
+       [] { return keys12("Iraq", {100, 200, 300, 400, 450, 600, 700, 800, 900, 1000, 1100}, -50); }, "0 1 3 5 6 8 10 12"},
+      {"Hicaz (Turkish)", "Second raised, third lowered a little", kTurk, 2, "makam turkey ottoman comma hijaz klezmer",
+       [] { return commas("Hicaz (Turkish)", {5, 9, 13, 17, 22, 27, 31, 35, 40, 44, 49}); }, "0 1 4 5 7 8 10 12"},
+      {"Rast (Turkish)", "Third and seventh a comma low", kTurk, 0, "makam turkey ottoman comma ney tanbur",
+       [] { return commas("Rast (Turkish)", {5, 9, 13, 17, 22, 26, 31, 35, 40, 44, 48}); }, "0 2 4 5 7 9 11 12"},
+      {"U\xC5\x9F\xC5\x9F" "ak (Turkish)", "Second a comma low", kTurk, 9, "makam turkey ottoman comma ussak ushshaq huseyni saz",
+       [] { return commas("U\xC5\x9F\xC5\x9F" "ak (Turkish)", {4, 8, 13, 18, 22, 27, 31, 35, 40, 44, 49}); }, "0 2 3 5 7 8 10 12"},
+      {"Shur (Persian)", "Second 135 cents", kPers, 2, "dastgah iran persia tar setar santur koron",
+       [] { return keys12("Shur (Persian)", {90, 135, 295, 390, 500, 590, 700, 795, 890, 995, 1090}); }, "0 2 3 5 7 8 10 12"},
+      {"Chahargah (Persian)", "Second and sixth between two keys", kPers, 0, "dastgah iran persia tar setar santur koron",
+       [] { return keys12("Chahargah (Persian)", {135, 200, 295, 390, 500, 600, 700, 835, 900, 995, 1090}); }, "0 1 4 5 7 8 11 12"},
       {"Pure swaras (India)", "Twelve notes, pure over a Sa drone", kAsia, 0, "raga indian hindustani carnatic sitar tanpura harmonium just",
        [] { return named("Pure swaras (India)", ratios({{16, 15}, {9, 8}, {6, 5}, {5, 4}, {4, 3}, {45, 32}, {3, 2}, {8, 5}, {27, 16}, {16, 9}, {15, 8}, {2, 1}})); }},
       {"22 shruti (India)", "All 22, one per key", kAsia, 0, "raga indian hindustani carnatic sitar sruti microtonal",
        [] { return named("22 shruti (India)", ratios({{256, 243}, {16, 15}, {10, 9}, {9, 8}, {32, 27}, {6, 5}, {5, 4}, {81, 64}, {4, 3}, {27, 20}, {45, 32}, {729, 512}, {3, 2}, {128, 81}, {8, 5}, {5, 3}, {27, 16}, {16, 9}, {9, 5}, {15, 8}, {243, 128}, {2, 1}})); }},
       {"Twelve l\xC3\xBC (China)", "Eleven pure fifths upward", kAsia, 0, "chinese shi'er lu guqin gagaku japan pythagorean",
        [] { return named("Twelve l\xC3\xBC (China)", fifths(0, ratio(3, 2))); }},
-      {"Slendro (gamelan)", "Five near-equal steps on C D E G A", kAsia, 12, "java bali indonesia gong",
-       [] { return keys12("Slendro (gamelan)", {0, 240, 240, 480, 480, 480, 720, 720, 960, 960, 960}); }},
-      {"Pelog (gamelan)", "Seven uneven steps on white keys", kAsia, 12, "java bali indonesia gong",
-       [] { return keys12("Pelog (gamelan)", {0, 120, 120, 258, 539, 539, 675, 675, 785, 785, 943}); }},
-      {"Thai 7", "Seven equal steps on white keys", kAsia, 12, "thailand piphat ranat equal",
-       [] { const double s = 1200 / 7.0; return keys12("Thai 7", {0, s, s, 2 * s, 3 * s, 3 * s, 4 * s, 4 * s, 5 * s, 5 * s, 6 * s}); }},
+      // five and seven notes lie on the keys one after the other, no gaps (Ilja's pick, 31 Dec 2026)
+      {"Slendro (gamelan)", "Five near-equal steps", kAsia, 0, "java bali indonesia gong pentatonic",
+       [] { return named("Slendro (gamelan)", {240, 480, 720, 960, 1200}); }},
+      {"Pelog (gamelan)", "Seven uneven steps", kAsia, 0, "java bali indonesia gong",
+       [] { return named("Pelog (gamelan)", {120, 258, 539, 675, 785, 943, 1200}); }},
+      {"Thai 7", "Seven equal steps", kAsia, 0, "thailand piphat ranat equal", [] { Tuning t = Tuning::equal(7); t.name = "Thai 7"; return t; }},
       {"Pure major", "Clean thirds and fifths in one key", kPure, 0, "just intonation ptolemy drone",
        [] { return named("Pure major", ratios({{16, 15}, {9, 8}, {6, 5}, {5, 4}, {4, 3}, {45, 32}, {3, 2}, {8, 5}, {5, 3}, {9, 5}, {15, 8}, {2, 1}})); }},
       {"Blue notes", "Minor third and seventh from overtones", kPure, 0, "blues 7-limit just septimal barbershop soul",
@@ -225,7 +240,7 @@ const std::vector<ReadyTuning>& readyTunings() {
       {"Equal 53", "53 steps: Turkish commas", kMore, -1, "microtonal edo makam holdrian", [] { return Tuning::equal(53); }},
       {"Bohlen-Pierce", "13 steps, no octave", kMore, -1, "microtonal tritave", [] { Tuning t = Tuning::equal(13, ratio(3, 1)); t.name = "Bohlen-Pierce"; return t; }},
       {"Unease", "Narrow seconds, wide tritone, clean fifth", kMood, 0, "horror dark tension creepy scary film",
-       [] { return keys12("Unease", {70, 200, 280, 400, 480, 620, 700, 770, 900, 980, 1120}); }},
+       [] { return keys12("Unease", {70, 200, 280, 400, 480, 620, 700, 770, 900, 980, 1120}); }, "0 3 7 6 8 7 12"},
       {"Alien", "11 equal steps, no fifth or third fits", kMood, 0, "sci-fi space strange ufo microtonal", [] { Tuning t = Tuning::equal(11); t.name = "Alien"; return t; }},
       {"Deep space", "Overtones 16 to 32: glassy drones", kMood, 0, "harmonic series ambient sci-fi pad",
        [] { return named("Deep space", ratios({{17, 16}, {18, 16}, {19, 16}, {20, 16}, {21, 16}, {22, 16}, {24, 16}, {26, 16}, {27, 16}, {28, 16}, {30, 16}, {2, 1}})); }},
@@ -239,6 +254,15 @@ const std::vector<ReadyTuning>& readyTunings() {
 const ReadyTuning* readyTuning(const std::string& name) {
   for (auto& r : readyTunings()) if (name == r.name) return &r;
   return nullptr;
+}
+std::vector<int> previewOf(const Tuning& t) {
+  std::string p;
+  if (const ReadyTuning* r = readyTuning(t.name)) p = r->play;  // a changed one is called "Own ..."
+  if (p.empty() && t.steps() == 12) p = "0 2 4 5 7 9 11 12";
+  std::vector<int> l;
+  for (const char* c = p.c_str(); *c;) { char* end; const long v = std::strtol(c, &end, 10); if (end == c) break; l.push_back((int)v); c = end; }
+  for (int i = 0; p.empty() && i <= std::min(t.steps(), 24); ++i) l.push_back(i);
+  return l;
 }
 // Names say what the number is, never what it does to people: that is for everyone to decide.
 const std::vector<ReadyPitch>& readyPitches() {

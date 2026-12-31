@@ -87,8 +87,8 @@ void testTuning(Rig& R) {
     bool good = true;
     for (auto& r : song::readyTunings()) {
       const Tuning x = r.make();
-      good = good && names.insert(r.name).second && x.name == r.name && x.at(0) == 0;
-      for (int i = 1; i <= x.steps(); ++i) good = good && x.c[(size_t)i - 1] >= x.at(i - 1);
+      good = good && names.insert(r.name).second && x.name == r.name && std::fabs(x.at(0)) <= 50 && x.round() + x.at(0) >= x.at(x.steps() - 1);
+      for (int i = 1; i < x.steps(); ++i) good = good && x.c[(size_t)i - 1] >= x.at(i - 1);
     }
     check(good, "every ready-made scale rises, and has a name of its own");
     bool hit = true;
@@ -108,12 +108,15 @@ void testTuning(Rig& R) {
   t = run("pitch.c528hz");
   check(t.name == "Bayati (Arabic)" && t.a4 > 440 && t.a4 < 480, "a special pitch keeps the scale");
   t = run("tuning.slendrogamelan");
-  check(t.root == 0 && t.a4 > 440, "a scale for the white keys starts on C, the pitch stays");
+  check(t.steps() == 5 && near(t.hz(60 + t.root + 5), 2 * t.hz(60 + t.root)) && t.a4 > 440, "five notes lie on five keys one after the other, the pitch stays");
+  t = run("tuning.sikah");
+  check(t.root == 4 && near(1200 * std::log2(t.hz(65) / t.hz(64)), 150) && near(1200 * std::log2(t.hz(76) / t.hz(64)), 1200), "Sikah starts between two keys, always on E");
+  t = run("tuning.slendrogamelan");
   auto find = [](const std::vector<ui::MenuItem>& m, const std::string& l) -> const ui::MenuItem* { for (auto& i : m) if (i.label == l) return &i; return nullptr; };
   const rest::TuningKeep keep = rest::tuningKeep(*R.app);
   std::vector<ui::MenuItem> m;
   rest::addTunings(m, R.A, keep);
-  check(find(m, "Asia") && find(m, "Asia")->value == "Slendro (gamelan)" && find(m, "Middle East")->value.empty() && !find(m, "My Tunings") && find(m, "Concert Pitch"), "the menu has groups, and the closed group names the scale in use");
+  check(find(m, "Asia") && find(m, "Asia")->value == "Slendro (gamelan)" && find(m, "Arabic")->value.empty() && find(m, "Turkish") && find(m, "Persian") && !find(m, "My Tunings") && find(m, "Concert Pitch"), "the menu has groups, and the closed group names the scale in use");
   find(m, "Use for New Songs")->run();
   const fm::Value fresh = rest::withNewTuning(*R.app, fm::ObjBuilder().build());
   check(fm::equal(fresh.get("tun"), tun()), "a new song starts in the tuning picked for new songs");
@@ -133,7 +136,13 @@ void testTuning(Rig& R) {
   if (R.A->pianoRoll()->moreKey) R.A->pianoRoll()->moreKey(none);
   check(none.size() == 2 && none[1].label == "Tuning", "the note editor's key menu ends with one quiet row");
   run("tuning.rastarabic");
+  R.click("Preview"); R.settle(.7);
+  check(R.findTop("Stop") && !R.findTop("Preview"), "Preview plays the scale, a second click stops it");
+  R.shot("tuning_preview");
+  R.settle(3);
+  check(R.findTop("Preview") && !R.findTop("Stop"), "and it ends by itself");
+  check(song::previewOf(Tuning::of(tun())) == std::vector<int>({0, 2, 4, 5, 7, 9, 11, 12}) && song::previewOf(song::readyTuning("Slendro (gamelan)")->make()).size() == 6, "it plays the scale's own notes, not every key");
   R.click("Rast (Arabic)"); R.settle(); R.shot("tuning_menu");
-  R.click("Middle East"); R.settle(); R.shot("tuning_menu_east");
+  R.click("Arabic"); R.settle(); R.shot("tuning_menu_east");
   R.closeAll();
 }
