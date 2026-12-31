@@ -197,6 +197,7 @@ void AppCore::applyRates() {
   ui::Tween::instant = light || p.flag("look.reduceMotion") || (follow && fHost.reduceMotion() == 1);
   dev::Heard::calm = ui::calmFlash = follow && fHost.dimFlashing() == 1;
   fArr->settingsMark()->turn();  // it stands or goes on
+  hdrLook();
   frame::axolotlTurn();
 }
 
@@ -738,7 +739,7 @@ void AppCore::wireSettings() {
         m->live("@master", "gain", song::masterGainAt(S->masterDb <= -60 ? -60 : S->masterDb + (m->guardOn() ? m->guardDb() : 0)));
       }
     }
-    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion") { applyRates(); fUi.invalidateAll(); if (id == "performance.freeze") fFreeze->changed(); }
+    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion" || id == "look.hdr") { applyRates(); fUi.invalidateAll(); if (id == "performance.freeze") fFreeze->changed(); }
     else if (id == "audio.input") { fFiles2->syncMonitor(true); fFiles2->syncEarly(); }
     else if (id == "rec.early") fFiles2->syncEarly();
     else if (id == "audio.inputChannels" || id == "audio.hearInput") {

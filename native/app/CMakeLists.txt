@@ -110,12 +110,12 @@ endif()
 
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
-  core/app_core.cpp core/menu_bar.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/energy.cpp core/energy_app.cpp core/song_keep.cpp core/save_ask.cpp core/plug_keep.cpp core/load_feed.cpp core/ara_keep.cpp core/song_tabs.cpp core/set_list.cpp core/set_window.cpp core/room_fix.cpp core/phone_mic.cpp core/room_window.cpp core/sound_cards.cpp core/live_setup.cpp core/live_takes.cpp core/no_song.cpp core/window_top.cpp platform/window_place.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/library.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp core/desktops.cpp core/desktops_all.cpp
+  core/app_core.cpp core/menu_bar.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/energy.cpp core/energy_app.cpp core/hdr_app.cpp core/song_keep.cpp core/save_ask.cpp core/plug_keep.cpp core/load_feed.cpp core/ara_keep.cpp core/song_tabs.cpp core/set_list.cpp core/set_window.cpp core/room_fix.cpp core/phone_mic.cpp core/room_window.cpp core/sound_cards.cpp core/live_setup.cpp core/live_takes.cpp core/no_song.cpp core/window_top.cpp platform/window_place.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/library.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp core/desktops.cpp core/desktops_all.cpp
   core/sound_page.cpp core/sound_rank.cpp
   core/sound_page.cpp
   core/preset_sounds.cpp
   core/device_profiles.cpp
-  core/pointers.cpp core/ui/view.cpp core/ui/again.cpp core/ui/soon.cpp core/ui/widgets.cpp core/ui/type_value.cpp core/ui/dial_ruler.cpp core/ui/dial_cap.cpp core/ui/glass_windows.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/face_button.cpp core/ui/live_sign.cpp core/ui/theme.cpp core/ui/theme_maker.cpp
+  core/pointers.cpp core/ui/view.cpp core/ui/again.cpp core/ui/soon.cpp core/ui/widgets.cpp core/ui/type_value.cpp core/ui/dial_ruler.cpp core/ui/dial_cap.cpp core/ui/glass_windows.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/face_button.cpp core/ui/live_sign.cpp core/ui/hdr.cpp core/ui/theme.cpp core/ui/theme_maker.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_layout.cpp frame/settings_pics.cpp frame/settings_visual.cpp frame/settings_mixer.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/settings_backup.cpp frame/settings_tools.cpp frame/scale_lab.cpp
   frame/updater.cpp frame/update_window.cpp frame/changes.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/axolotl.cpp frame/about.cpp frame/relaunch.cpp
@@ -473,6 +473,8 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_energy_test tests/energy_test.cpp)  # Energy saver: core/energy.h and what it changes
   target_link_libraries(fortuan_native_energy_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_energy_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+  add_executable(fortuan_native_hdr_test tests/hdr_test.cpp)  # HDR light: core/ui/hdr.h
+  target_link_libraries(fortuan_native_hdr_test PRIVATE fn_core)
   add_executable(fortuan_native_settings_test tests/settings_test.cpp)
   target_link_libraries(fortuan_native_settings_test PRIVATE fn_core)
   target_compile_definitions(fortuan_native_settings_test PRIVATE FN_REPO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../..")
@@ -984,6 +986,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME clips COMMAND fortuan_native_clips_test --out ${CMAKE_BINARY_DIR}/clips-out)
   add_test(NAME link COMMAND fortuan_native_link_test --out ${CMAKE_BINARY_DIR}/link-out)
   add_test(NAME energy COMMAND fortuan_native_energy_test --out ${CMAKE_BINARY_DIR}/energy-out)
+  add_test(NAME hdr COMMAND fortuan_native_hdr_test)
   add_test(NAME soundpicker COMMAND fortuan_native_soundpicker_test --out ${CMAKE_BINARY_DIR}/soundpicker-out)
   add_test(NAME namelab COMMAND fortuan_native_namelab_test --out ${CMAKE_BINARY_DIR}/namelab-out)
   add_test(NAME settings COMMAND fortuan_native_settings_test --out ${CMAKE_BINARY_DIR}/settings-out)

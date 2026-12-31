@@ -121,6 +121,8 @@ jobs:
         run: |
           build/fortuan_native_energy_test --out nui-out/energy | tee energy.txt
           { echo "### Linux energy saver"; echo; echo '```'; tail -3 energy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: HDR light (nothing changes where nothing shines, lit things pass white, Windows gets the system's white)
+        run: build/fortuan_native_hdr_test
       - name: Whole pixels - the song scrolls by them, icons are fitted to them
         run: build/fortuan_native_pixel_test --out nui-out/pixel
       - name: Arrangement (stage 6) - Fractals with its vocals, drawn, played on the test clock, zoomed, muted
@@ -707,6 +709,7 @@ jobs:
           build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop || bad="$bad windowtop"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
           build/Release/fortuan_native_energy_test.exe --out nui-out/energy || bad="$bad energy"
+          build/Release/fortuan_native_hdr_test.exe || bad="$bad hdr"
           build/Release/fortuan_native_link_test.exe --out nui-out/link || bad="$bad link"
           build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"

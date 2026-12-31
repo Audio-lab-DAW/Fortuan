@@ -1409,6 +1409,7 @@ ai::SongBridge AppCore::songBridge() {
 void AppCore::frameDone(const FrameTiming& t) {
   fStats.add(t);
   feedDock();
+  if (ui::hdr.on && fHdrGuard.feed(t.gpuMs, 1000 / (fHost.displayHz() > 0 ? fHost.displayHz() : 60))) hdrLook();
   fFrame->frameDone(t, fUi.stats().dirtyShare);
   fB1->frame(t, fUi.stats().dirtyShare);
   if (!fB1->running()) feedback::troubleFrame(*this, t.cpuMs);
@@ -2188,7 +2189,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
       fHudFpsT = now;
     }
     const ui::DrawStats& d = fUi.stats();
-    HudInfo hi{fHost.backendName(), fHost.displayHz(), shapeCount(), animating(), scale, widthPx, heightPx};
+    HudInfo hi{ui::hdr.on ? fHost.backendName() + " HDR" : fHost.backendName(), fHost.displayHz(), shapeCount(), animating(), scale, widthPx, heightPx};
     hi.dirtyShare = d.dirtyShare;
     hi.dirtyRects = d.dirtyRects;
     hi.views = d.viewsPainted;

@@ -58,8 +58,9 @@ float lineAlpha(const Look& l, const Now& n);                      // quieter wh
 float lineTop(const Look& l, const Rows& r);                       // where the line begins in the ruler
 bool hasHead(const Look& l);
 
-// the line, sharp on whole device pixels; dashed while the count-in runs
-void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, float top, float bottom, bool dashed = false);
+// the line, sharp on whole device pixels; dashed while the count-in runs. playing = Now::play: a moving line shines on HDR
+// screens (core/ui/hdr.h), a standing one never does (it would burn into an OLED)
+void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, float top, float bottom, bool dashed = false, float playing = 0);
 // one piece of it over a clip, in a light tint of the clip's colour
 void clipPiece(SkCanvas* c, const View* v, const Look& l, SkColor clip, float alpha, float px, float top, float bottom);
 // where the line in `col` would sink into what is under it, it turns softly into a dark shade of a light ground or a light
