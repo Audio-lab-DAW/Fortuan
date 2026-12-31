@@ -39,6 +39,7 @@
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
+#include "rest/rest_util.h"
 #include "rest/why_silent.h"
 
 namespace fs = std::filesystem;
@@ -1664,6 +1665,27 @@ void testSilence(Rig& r) {
   r.app->frame().cmds.run("help.noSound");
 }
 
+// Blind test (rest/blind_fx.cpp): one side plays the effect off, the song keeps saying on, closing puts everything back
+void testBlind(Rig& r) {
+  auto* S = r.app->arrangement()->song();
+  const std::string saved = S->sceneJson(48000, ""), live = S->sceneJsonLive(48000, "");
+  rest::openBlind(*r.app, 0, "f1", "Compressor", 4);
+  rest::Sheet* sh = rest::findSheet("blindfx");
+  check(sh != nullptr, "Blind test: it opens");
+  if (!sh) return;
+  auto press = [&](const char* word) { if (View* v = r.find(sh, word)) static_cast<ui::Button*>(v)->onClick(); };
+  press("Play 1");
+  const std::string one = S->sceneJsonLive(48000, "");
+  press("Play 2");
+  const std::string two = S->sceneJsonLive(48000, "");
+  check(one != two && (one == live || two == live), "Blind test: one side is the song as it is, the other is not");
+  check(S->sceneJson(48000, "") == saved && S->tracks[0].fx[0].on, "Blind test: the song itself is not changed");
+  press("1 is better");
+  sh->close();
+  r.app->frame().cmds.run("help.noSound");
+  check(S->fair.empty() && S->sceneJsonLive(48000, "") == live, "Blind test: closing puts the effect back");
+}
+
 int main(int argc, char** argv) {
   std::string out = "ease-out", md, menusMd;
   for (int i = 1; i < argc; ++i) {
@@ -1712,6 +1734,7 @@ int main(int argc, char** argv) {
     testAxolotlCard(r);
     testComfort(r);
     testSilence(r);
+    testBlind(r);
     testPalette(r);
   }
   testAxolotlPictures(out);

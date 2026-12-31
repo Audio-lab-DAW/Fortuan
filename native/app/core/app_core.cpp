@@ -548,6 +548,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->added = [this](int t, const std::string& fx, std::function<void(bool, double)> done) { if (fArr->onAdded) fArr->onAdded(t, fx, std::move(done)); else done(false, 0); };
   fDevices->fair = [this](int t, const std::string& fx) { if (fArr->onFair) fArr->onFair(t, fx); };
+  fDevices->blind = [this](int t, const std::string& fx) { rest::blindCompare(*this, t, fx); };
   fDevices->difference = [this](const std::string& t, int at, const std::string& fx, bool on, std::function<void(bool)> done) {
     fArr->engine().send("{\"cmd\":\"difference\",\"n\":" + frame::Json(t).dump() + ",\"i\":" + std::to_string(at) + ",\"fx\":" + frame::Json(fx).dump() + ",\"on\":" + (on ? "true}" : "false}"),
                         [done = std::move(done)](const std::string& a) { if (done) done(a.find("\"ok\":true") != std::string::npos); });
