@@ -99,6 +99,13 @@ void Push1::direct(DirectRoute& r) {
     else if (const int p = padPitch(i % 8, i / 8); p >= 0) notes = fO.chord > 0 ? bestChord(p, fO.chord) : std::vector<int>{p};
   }
   r.pads = std::move(pads);
+#ifndef _WIN32  // (WinMM: nothing may be sent from the thread that brings a message)
+  auto light = std::make_shared<DirectRoute::Lights>();
+  const uint32_t rgb = hitRgb();
+  for (int i = 0; i < 64; i++)
+    if (!r.pads->at((size_t)(36 + i)).empty()) light->at((size_t)i) = padMessage(i, padDrive({rgb, (int8_t)fLv.flash}, fEye));
+  r.hit = std::move(light);
+#endif
   auto vel = std::make_shared<std::array<float, 128>>();
   for (int v = 0; v < 128; v++) (*vel)[(size_t)v] = hitVel(v);
   r.vel = std::move(vel);
@@ -109,7 +116,7 @@ void Push1::sayPads() {
     w.insert(w.end(), {(int)mode(), fOct, fO.rows, fO.inKey, fAccent, fO.vel, fO.strip, fO.pressure, fO.chord, fO.inversion, fM.keyRoot()});
     const auto sc = fM.scale();
     w.insert(w.end(), sc.begin(), sc.end());
-    w.push_back(-1);
+    w.insert(w.end(), {(int)hitRgb(), fLv.flash, (int)(fEye.a * 1000), (int)(fEye.b * 1000), -1});
     if (fO.chord > 0 && fO.inversion == kAutoInv) w.insert(w.end(), fLastChord.begin(), fLastChord.end());
   }
   if (padsMoved(std::move(w))) fHub.routeKeys();

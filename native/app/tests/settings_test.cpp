@@ -519,6 +519,13 @@ void testComesBack(const std::string& out) {
 }
 
 // several songs in tabs, as in the web app
+// the open song's tab has the turning cartouche for its mark and no dot before its name (the look picks, #1948)
+template <class R>
+View* tabNamed(R& r, const std::string& name) {
+  View* v = r.find(r.win().root(), "tab • " + name);
+  return v ? v : r.find(r.win().root(), "tab " + name);
+}
+
 void testTabs(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "tabs").string();
   fs::remove_all(dir);
@@ -540,7 +547,7 @@ void testTabs(const std::string& out) {
     a.newSong("mix", 120);
     r.settle(0.2);
     r.shot("song-tabs");
-    r.click(songTab(r, "One"));
+    r.click(tabNamed(r, "One"));
     check(a.tab() == 0 && A->song()->bpm == 102 && A->song()->dirty() && A->view().ppb == 22 && A->cursor() == 6, "A click: the first song as it was left, with its place and zoom");
     {  // the Time Machine keeps each tab's versions with its own song
       a.switchTab(1);
@@ -565,7 +572,7 @@ void testTabs(const std::string& out) {
     check(a.tab() == 2 && A->song()->bpm == 102, "A tab moves to another place");
     r.settle(0.1);
     {  // drag it back to the front with the pointer
-      const SkRect f = songTab(r, "One")->winRect(), g = songTab(r, "Untitled")->winRect();
+      const SkRect f = tabNamed(r, "One")->winRect(), g = tabNamed(r, "Untitled")->winRect();
       a.pointer({PointerEvent::Move, f.left() + 12, f.centerY()});
       a.pointer({PointerEvent::Down, f.left() + 12, f.centerY(), 0, 1, 0});
       for (float x = f.left() + 12; x > g.left() + 4; x -= 6) { a.pointer({PointerEvent::Move, x, f.centerY()}); r.frame(); }
@@ -574,7 +581,7 @@ void testTabs(const std::string& out) {
     }
     r.settle(0.4);
     {  // as in a browser: the tab follows the hand along the row, the others make room, it lands where it is let go
-      View* one = songTab(r, "One");
+      View* one = tabNamed(r, "One");
       View* next = one->parent()->children()[1].get();
       const SkRect f = one->winRect(), n = next->winRect();
       a.pointer({PointerEvent::Move, f.left() + 12, f.centerY()});
@@ -596,11 +603,11 @@ void testTabs(const std::string& out) {
       a.pointer({PointerEvent::Move, over, f.centerY()});
       a.pointer({PointerEvent::Up, over, f.centerY(), 0, 1, 0});
       r.settle(0.4);
-      check(a.tab() == 1 && A->song()->bpm == 102 && songTab(r, "One") == next && next->shift() == 0 && one->shift() == 0, "let go: the song takes the ghost's place and every tab stands still");
+      check(a.tab() == 1 && A->song()->bpm == 102 && tabNamed(r, "One") == next && next->shift() == 0 && one->shift() == 0, "let go: the song takes the ghost's place and every tab stands still");
       a.moveTab(1, 0);
     }
     r.settle(0.1);
-    r.click(songTab(r, "One"), 1);
+    r.click(tabNamed(r, "One"), 1);
     r.settle(0.1);
     r.shot("song-tab-menu");
     r.click(r.findAny("Duplicate"));
@@ -910,7 +917,7 @@ void testAskSave(const std::string& out) {
     A->song()->setBpm(120);
     a.switchTab(0);
     r.settle(0.05);
-    r.click(songTab(r, "One"), 1);
+    r.click(tabNamed(r, "One") ? tabNamed(r, "One") : tabNamed(r, "One"), 1);
     press("Close other tabs");
     r.shot("ask-two");
     check(r.findAny("Save all") && a.tabCount() == 3, "Close other tabs: one question for both");
@@ -1268,7 +1275,7 @@ void testTemplates(const std::string& out) {
       openSettings(r.win(), p, [&r](const std::string& id) { r.fr().cmds.run(id); }, "project");
       r.settle(0.1);
       r.shot("settings-Project");
-      check(r.findAny("Collect all samples") && r.findAny("Song info…"), "Settings: the Project page has the song's buttons");
+      check(r.findAny("Save") && r.findAny("Collect") && r.findAny("Song info…") && r.findAny("Other song…"), "Settings: the Project page has the song's buttons and the songs to open");
       r.closeAll();
       p.set("project.backupsInApp", Json(true));
       const std::string dir = r.app->backupFolder(q->path);
@@ -2365,6 +2372,7 @@ void testPages(const std::string& out) {
       std::printf("     %s: %.1f ms for the whole window drawn anew (on the processor alone)\n", t.id.c_str(), ms);
     }
     std::vector<std::string> said;
+    for (const char* fold : {"Details", "More"}) r.fr().prefs.run[std::string("settings.open.") + fold] = 1;  // folded rows too
     const auto subs = settingSubPages(t.id);
     int shot = 0;
     for (size_t sub = 0; sub < std::max<size_t>(1, subs.size()); ++sub) {
@@ -2433,6 +2441,7 @@ void testPages(const std::string& out) {
         if (row.kind == SettingRow::Header || row.id == "layout.order" || row.id == "layout.headersRight") continue;
         // rows of another format or of stems show only once the export makes use of them (roast r1-export)
         if (row.id == "export.flac" || row.id == "export.mp3" || row.id == "export.stemsByGroup") continue;
+        if (t.id == "project" && row.kind == SettingRow::Action) continue;  // the Save and Open columns hold these (checked above)
         bool has = false;
         for (auto& d : said) has |= d == row.label || d.rfind(row.label + ": ", 0) == 0 || (row.id == "look.theme" && d.rfind("Theme: ", 0) == 0);
         if (!has) { ++missing; std::printf("     no place on its page: %s\n", row.id.c_str()); }

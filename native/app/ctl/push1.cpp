@@ -630,7 +630,7 @@ void Push1::switchTab(Tab t) {
 void Push1::padMsg(int note, int vel, bool on) {
   const int i = note - 36, x = i % 8, y = i / 8;
   const Mode md = mode();
-  if (on) { fHeld.insert(note); fHitT[(size_t)i] = fHub.now(); fHitEnd = fHub.now() + kHit; } else fHeld.erase(note);
+  if (on) { fHeld.insert(note); fHitT[(size_t)i] = fHub.now(); fHitEnd = fHub.now() + kHit; fSentDrive[(size_t)i] = -1; } else fHeld.erase(note);
   if (fCheck.on()) {
     if (on && !fCheck.done() && x != 3 && x != 4) fCheck.answer(x > 3);
     if (fCheck.done()) {  // the app knows your eyes and your Push now
@@ -1801,6 +1801,14 @@ void Push1::want(Want& w) {
   if (!fTeach.empty()) w.line[3] = fTeach;
   if (fSayT >= 0) w.line[3] = fSay;
   for (auto& l : w.line) { l.resize(68, ' '); for (auto& c : l) if ((unsigned char)c > 127) c = '?'; }
+}
+
+// a pad that plays flashes in this colour as it is hit (wantPads)
+uint32_t Push1::hitRgb() const {
+  if (mode() == Mode::Drum) return 0xffffff;
+  const auto ts = fM.tracks();
+  const int sel = fM.selectedTrack();
+  return sel >= 0 && sel < (int)ts.size() && colorOf(ts[(size_t)sel].rgb) == kPadGreen ? 0xffffff : pic::hue::Green;
 }
 
 void Push1::wantPads(Want& w) {

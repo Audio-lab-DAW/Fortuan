@@ -71,7 +71,7 @@ void DirectNotes::lift(Port& p, std::map<int, Held>::iterator it) {
 std::shared_ptr<const MidiSounded> DirectNotes::play(const std::string& port, const uint8_t* b, size_t n, MidiFine fine) {
   if (n < 2 || b[0] < 0x80 || b[0] >= 0xF0) return nullptr;
   const int c = b[0] & 0xF0, ch = b[0] & 15, d1 = b[1], d2 = n > 2 ? b[2] : 0, key = ch << 8 | d1;
-  std::lock_guard<std::mutex> g(fM);
+  std::unique_lock<std::mutex> g(fM);
   const auto at = fPorts.find(port);
   if (at == fPorts.end() || !fSink) return nullptr;
   Port& p = at->second;
@@ -110,6 +110,14 @@ std::shared_ptr<const MidiSounded> DirectNotes::play(const std::string& port, co
   }();
   fSaid = nullptr;
   if (said->empty()) return nullptr;
+  const bool lit = c == 0x90 && d2 && d1 >= 36 && d1 < 100 && r.hit && !r.lightOut.empty();
+  const auto hit = lit ? r.hit : nullptr;
+  const std::string out = lit ? r.lightOut : "";
+  g.unlock();
+  if (hit) {  // the sound is on its way: now the light
+    std::lock_guard<std::mutex> l(fLampM);
+    if (const auto& m = (*hit)[(size_t)(d1 - 36)]; fLamp && m[0]) fLamp(out, m.data(), m.size());
+  }
   return said;
 }
 
