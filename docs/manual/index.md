@@ -55,6 +55,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Black Hole](black-hole.md) — Pulls long pads and tails into a shrinking, darkening, redshifted fall (421Thalamus).
 - [Blur](blur.md) — Four-tap stereo smear, haze, freeze-pad, and loop-stutter effect with orbiting ring display, three canvas handles (`Size · blur`, `Hold`, `Mix`), loop `Tone` low-pass filter, and 23 presets.
 - [Bounce Delay](bounce-delay.md) — Zero-latency physics-based bouncing-ball multi-tap delay (`2–24` bounces) with tempo-synced or millisecond `First gap` / `The whole round` fit, accelerating / reverse wind-up / steady shapes, `Bounciness`, `Fade`, stereo `Pan sweep`, soft-limited round `Feedback`, `Tone` low-pass, live flight display, and 14 presets.
+- [Material](material.md) — Any sound bigger, smaller, or made of wood, metal, glass, skin or tin, with no delay; the pitch stays.
 - [Chop](chop.md) — Cuts what you just played into small pieces and lays them after it; each repeat is cut and moved again, so it climbs or sinks.
 - [Chorus / Flanger](chorus.md) — Four-mode stereo modulation effect (Chorus, Ensemble, Flanger, Dimension) with Sine/Triangle LFO, tempo sync, positive/negative Feedback, stereo Width, and Wet low/high cut filters.
 - [Classic Limiter](classic-limiter.md) — The Limiter of older songs, with five styles. Old songs keep it and sound as before.
