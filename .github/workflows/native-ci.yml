@@ -82,6 +82,8 @@ jobs:
           build-asan/alringcheck > out/ring-asan.txt || { cat out/ring-asan.txt; exit 1; }
           seq 7 | xargs -P 4 -I{} sh -c 'build/alroomfitcheck {} > out/roomfit-{}.txt' || { cat out/roomfit-*.txt; exit 1; }; tail -qn 1 out/roomfit-*.txt | sort | uniq -c   # room correction in made-up rooms, in seven parts
           build/alfollowcheck > out/follow.txt || { cat out/follow.txt; exit 1; }; tail -1 out/follow.txt   # several sound cards in step
+          build/alshieldcheck > out/shield.txt || { cat out/shield.txt; exit 1; }; tail -1 out/shield.txt   # the dropout shield: a sound carried on, memory that stays
+          AL_TEST_SLOW=1 build-asan/alshieldcheck > out/shield-asan.txt || { cat out/shield-asan.txt; exit 1; }
           build/alhallcheck > out/hall.txt || { cat out/hall.txt; exit 1; }; tail -1 out/hall.txt   # the Hall on the same ring
           build-asan/alhallcheck > out/hall-asan.txt || { cat out/hall-asan.txt; exit 1; }
           build/alwarpcheck > out/warp.txt || { cat out/warp.txt; exit 1; }; tail -1 out/warp.txt   # the warp kinds and their settings
@@ -163,6 +165,7 @@ jobs:
           python3 tools/native-lab/nb_random_check.py build/alengine build/albus out/random | tee out/engine-random.txt; grep -q 'nb_random_check: ok' out/engine-random.txt   # random ranges on automation dots: every round of a loop another value (24 Dec)
           python3 tools/native-lab/nb_mod_check.py build/alengine build/albus out/mod | tee out/engine-mod.txt   # Envelope, Sidechain, modulators without a lane (22 Dec)
           python3 tools/native-lab/nb_export_check.py build-asan/alengine build-asan/albus out/export-asan | tee out/engine-export-asan.txt
+          AL_TEST_SLOW=1 python3 tools/native-lab/shield_check.py build/alengine build/albus out/shield | tee out/engine-shield.txt; grep -q ' 0 failed' out/engine-shield.txt   # late blocks (docs/native-ui/dropout-shield.md); what a busy runner cannot time is noted
           # edits while the song plays: only what changed is made, the rest plays on sample for sample (task W2-C)
           python3 tools/native-lab/nb_edit_check.py build/alengine build/albus out/edit | tee out/engine-edit.txt; grep -q ' 0 failed' out/engine-edit.txt
           AL_EDIT_ASAN=1 python3 tools/native-lab/nb_edit_check.py build-asan/alengine build-asan/albus out/edit-asan | tee out/engine-edit-asan.txt; grep -q ' 0 failed' out/engine-edit-asan.txt
@@ -275,6 +278,7 @@ jobs:
           TSAN_OPTIONS=halt_on_error=1 python3 tools/native-lab/engine_project_test.py build-tsan/alengine build-tsan/albus out-tsan/project | tee -a engine-null-tsan.txt
           TSAN_OPTIONS=halt_on_error=1 AL_EDIT_ASAN=1 python3 tools/native-lab/nb_edit_check.py build-tsan/alengine build-tsan/albus out-tsan/edit | tee -a engine-null-tsan.txt; grep -q 'checks, 0 failed' engine-null-tsan.txt   # task W2-C
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 python3 tools/native-lab/nb_twobuf_check.py build-tsan/alengine build-tsan/albus out-tsan/twobuf | tee -a engine-null-tsan.txt   # task NB H26: the two paths, race-free
+          TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 python3 tools/native-lab/shield_check.py build-tsan/alengine build-tsan/albus out-tsan/shield | tee -a engine-null-tsan.txt; tail -1 engine-null-tsan.txt | grep -q ' 0 failed'   # the dropout shield, race-free
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=5 python3 tools/native-lab/nb_stems_check.py build-tsan/alengine build-tsan/albus out-tsan/stems | tee -a engine-null-tsan.txt
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 AL_HEAVY=100 python3 tools/native-lab/nb_cores_check.py build-tsan/alengine build-tsan/albus out-tsan/cores | tee -a engine-null-tsan.txt   # the song on several cores, race-free
           TSAN_OPTIONS=halt_on_error=1 AL_TEST_SLOW=3 python3 tools/native-lab/stage_test_sound_check.py build-tsan/alengine build-tsan/albus out-tsan/stage-sound | tee -a engine-null-tsan.txt   # the Stage's test sound: asked from one thread, mixed on the device's

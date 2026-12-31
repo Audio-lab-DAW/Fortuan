@@ -270,6 +270,8 @@ class WinWindow : public fn::Host {
   uint64_t fenceVal = 0, bufferFence[kBuffers] = {};
   int width = 0, height = 0;
   double lastFrame = -1, gpuMs = -1;
+  bool swapHdr = false;    // the swap chain holds 16-bit float (scRGB)
+  float hdrWhite = 1;      // the white its Skia surfaces were made for
   bool haveSlot = false, skipped = false;  // task SPB: a frame slot not used yet; the last turn presented nothing
   bool wantFrame = true, inSizeMove = false, fullScreen = false;
   WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
@@ -843,13 +845,14 @@ class WinWindow : public fn::Host {
       GrD3DTextureResourceInfo info;
       info.fResource.retain(buffers[i].get());  // shares, never adopts (the info's constructor would adopt)
       info.fResourceState = D3D12_RESOURCE_STATE_PRESENT;
-      info.fFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+      info.fFormat = swapHdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM;
       info.fSampleCount = 1;
       info.fLevelCount = 1;
       info.fSampleQualityPattern = 0;
       GrBackendRenderTarget rt(width, height, info);
       surfaces[i] = SkSurfaces::WrapBackendRenderTarget(gGpu.ctx.get(), rt, kTopLeft_GrSurfaceOrigin,
-                                                        kRGBA_8888_SkColorType, SkColorSpace::MakeSRGB(), &props);
+                                                        swapHdr ? kRGBA_F16_SkColorType : kRGBA_8888_SkColorType,
+                                                        swapHdr ? fn::ui::linearScaled(hdrWhite) : SkColorSpace::MakeSRGB(), &props);
       if (!surfaces[i]) return false;
     }
     return true;
@@ -879,6 +882,60 @@ class WinWindow : public fn::Host {
     fenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     makeTimers();
     return makeBuffers();
+  }
+  // scRGB (16-bit float) while HDR is drawn, 8-bit otherwise
+  bool swapFor(const fn::ui::HdrOut& h) {
+    if (h.on == swapHdr && (!h.on || h.white == hdrWhite)) return true;
+    releaseBuffers();
+    swapHdr = h.on;
+    hdrWhite = h.white;
+    if (FAILED(swap->ResizeBuffers(0, width, height, swapHdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM, kSwapFlags))) return false;
+    swap->SetColorSpace1(swapHdr ? DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709 : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
+    return makeBuffers();
+  }
+  // HDR is on in Windows for the screen most of the window is on: how far above its white it goes
+  fn::ui::ScreenLight screenLight() override {
+    fn::ui::ScreenLight light;
+    RECT win;
+    gr_cp<IDXGIFactory1> factory;  // a new one each time: an old one keeps reporting the old state
+    if (!hwnd || !GetWindowRect(hwnd, &win) || FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return light;
+    DXGI_OUTPUT_DESC1 best = {};
+    long long most = 0;
+    gr_cp<IDXGIAdapter1> a;
+    for (UINT i = 0; factory->EnumAdapters1(i, &a) != DXGI_ERROR_NOT_FOUND; ++i, a.reset()) {
+      gr_cp<IDXGIOutput> o;
+      for (UINT j = 0; a->EnumOutputs(j, &o) != DXGI_ERROR_NOT_FOUND; ++j, o.reset()) {
+        gr_cp<IDXGIOutput6> o6;
+        DXGI_OUTPUT_DESC1 d;
+        RECT in;
+        if (FAILED(o->QueryInterface(IID_PPV_ARGS(&o6))) || FAILED(o6->GetDesc1(&d)) || !IntersectRect(&in, &win, &d.DesktopCoordinates)) continue;
+        const long long area = (long long)(in.right - in.left) * (in.bottom - in.top);
+        if (area > most) { most = area; best = d; }
+      }
+    }
+    if (!most || best.ColorSpace != DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020) return light;
+    const float white = sdrWhiteNits(best.DeviceName);
+    light.headroom = best.MaxLuminance / white;
+    light.white = white / 80;
+    return light;
+  }
+  // the "SDR content brightness" slider of Windows, in nits (200 where Windows does not say)
+  static float sdrWhiteNits(const wchar_t* device) {
+    UINT32 np = 0, nm = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) != ERROR_SUCCESS) return 200;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, modes.data(), nullptr) != ERROR_SUCCESS) return 200;
+    for (UINT32 i = 0; i < np; ++i) {
+      DISPLAYCONFIG_SOURCE_DEVICE_NAME n = {};
+      n.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof n, paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id};
+      if (DisplayConfigGetDeviceInfo(&n.header) != ERROR_SUCCESS || wcscmp(n.viewGdiDeviceName, device)) continue;
+      DISPLAYCONFIG_SDR_WHITE_LEVEL w = {};
+      w.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, sizeof w, paths[i].targetInfo.adapterId, paths[i].targetInfo.id};
+      if (DisplayConfigGetDeviceInfo(&w.header) != ERROR_SUCCESS || !w.SDRWhiteLevel) return 200;
+      return w.SDRWhiteLevel * 80.f / 1000;
+    }
+    return 200;
   }
   void resize() {
     if (!swap) return;
@@ -922,6 +979,7 @@ class WinWindow : public fn::Host {
       return;
     }
     haveSlot = skipped = false;
+    if (!swapFor(fn::ui::hdr)) return;
     const UINT idx = swap->GetCurrentBackBufferIndex();
     if (fence->GetCompletedValue() < bufferFence[idx]) {  // this buffer's last frame is still on the GPU
       fence->SetEventOnCompletion(bufferFence[idx], fenceEvent);
@@ -1438,6 +1496,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   // Ilja, 23 Dec 2026: full screen (F11 leaves it) only when the app was left in it, or always with the setting; not when opened minimized
   if (wantFull && !IsIconic(ww.hwnd)) ww.toggleFullScreen();
   UpdateWindow(ww.hwnd);
+  ww.core->hdrLook();  // it stands on its screen now
 
   // The frame clock: wait for the swap chain to accept a frame (display rate) only while the core has something to
   // draw; otherwise sleep until a message arrives. No timers, no busy loop.

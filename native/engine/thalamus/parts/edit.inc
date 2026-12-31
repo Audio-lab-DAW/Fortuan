@@ -135,6 +135,7 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
         if (!q.empty()) parSend(q, 0);
     }
     for (auto& c : swaps) clipsQueue(std::move(c));
+    if (!swaps.empty()) memStays();
     E.doc = d;
     dtlNow();
     if (nq || ns) E.edits[ns ? 1 : 0]++;
