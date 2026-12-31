@@ -2,7 +2,7 @@
 import { esc } from './util.js';
 
 export function letter(code, computer, link) {
-  const c = `${code.slice(0, 3)} ${code.slice(3)}`, how = link ? 'Reading on your phone? Type this code:' : 'Type this code in Fortuan:';
+  const c = `${code.slice(0, 3)} ${code.slice(3)}`, how = link ? 'Other device, or button not working? Type this code:' : 'Type this code in Fortuan:';
   const button = link ? `<tr><td style="padding:0 24px"><a href="${esc(link)}" style="display:block;background:#2f6fe6;color:#ffffff;text-decoration:none;border-radius:3px;padding:15px 0;font-size:16px;font-weight:600">Sign in to Fortuan</a></td></tr>
 <tr><td class="dim" style="padding:10px 24px 0;font-size:13px;color:#5c5c63">Press it on ${esc(computer)}.</td></tr>` : '';
   return {

@@ -292,7 +292,7 @@ test('the button leads to the app on the same computer and signs it in, once', a
   const r = await startAt(51234); await ask(r, 'a@b.co');
   const t = button(), body = mails.at(-1).body;
   const html = JSON.parse(body).Content.Simple.Body.Html.Data;
-  assert(html.indexOf('Sign in to Fortuan</a>') < html.indexOf('Reading on your phone?'));
+  assert(html.indexOf('Sign in to Fortuan</a>') < html.indexOf('Other device, or button not working?'));
   // A scanner may open it as often as it likes.
   for (let i = 0; i < 3; i++) assert.equal((await call('GET', '/o/' + t)).headers.get('location'), 'http://127.0.0.1:51234/signin?t=' + t);
   assert.equal((await wait(r)).state, 'waiting');
