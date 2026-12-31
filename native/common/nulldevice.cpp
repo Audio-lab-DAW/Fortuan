@@ -64,6 +64,7 @@ void post(const char* what, uint32_t dev) {
 }
 }  // namespace
 
+static std::atomic<double> gFast{1.0};   // "null" change "fast": the card asks this many times more often than its rate says
 static std::atomic<int> gClockJump{0};   // "null" change "clock-jump": frames the pretend device's clock leaves out once
 static uint32_t gDefault = 1;   // task NB N0: the system default output, changed by "null" change "default" (as the user in System Settings)
 uint32_t defaultOutputDevice() { std::lock_guard<std::mutex> g(gLock); return find(gDefault) ? gDefault : find(1) ? 1 : find(2) ? 2 : 0; }
@@ -348,7 +349,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             if (r->recording && recAll) { r->rec.sr = (int)rate; r->rec.ch = all; for (uint32_t i = 0; i < n; i++) for (int c = 0; c < all; c++) r->rec.data.push_back(wide[(size_t)c][i]); }
             else if (r->recording) { r->rec.sr = (int)rate; for (uint32_t i = 0; i < n; i++) { r->rec.data.push_back(L[i]); r->rec.data.push_back(R[i]); } }
             static const double off2 = getenv("AL_NULL_PPM2") ? atof(getenv("AL_NULL_PPM2")) * 1e-6 : 0;   // tests: the second card's crystal is this much faster
-            next += std::chrono::nanoseconds((int64_t)(1e9 * n / (rate * (self->dev == 2 ? 1 + off2 : 1))));
+            next += std::chrono::nanoseconds((int64_t)(1e9 * n / (rate * gFast.load() * (self->dev == 2 ? 1 + off2 : 1))));
             auto now = clk::now();
             if (next < now - std::chrono::milliseconds(50)) { self->overloads++; next = now; }   // fell far behind: count it, as the HAL does
             std::this_thread::sleep_until(next);
@@ -377,6 +378,8 @@ std::string nullExternal(const std::string& what, double value, uint32_t dev) {
       NullDev* d = nullptr; for (auto& x : devs()) if (x.id == dev) d = &x;
       if (!d) return "no such device";
       if (what == "rate") { bool ok = false; for (double r : d->rates) if (r == value) ok = true; if (!ok) return "the device does not offer that rate"; if (d->rate == value) return ""; d->rate = value; d->buffer = std::min(d->buffer, nullMax(*d)); ev = "rate"; }
+      else if (what == "rate-quiet") { d->rate = value; return ""; }   // the rate changes and no notice comes
+      else if (what == "fast") { gFast = value > 0 ? value : 1.0; return ""; }
       else if (what == "volume") { if (!d->volume) return "this device has no volume"; d->vol = value; ev = "volume"; }
       else if (what == "unplug") { d->present = false; if (d->hogPid != -1) d->hogPid = -1; ev = "devices"; }
       else if (what == "plug") { d->present = true; ev = "devices"; }

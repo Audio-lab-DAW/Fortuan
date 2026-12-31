@@ -31,6 +31,7 @@ foreach(_f bitwig_read rpp_read plug_state)   # newer than the rest
     target_sources(fortuan_fuzz PRIVATE ${N}/app/imports/${_f}.cpp)
   endif()
 endforeach()
+target_sources(fortuan_fuzz PRIVATE ${N}/app/imports/flp_read.cpp ${N}/app/imports/s1_read.cpp)
 target_include_directories(fortuan_fuzz PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/shim ${N}/app ${N}/model ${N}/third_party ${N}/third_party/miniz)
 target_compile_options(fortuan_fuzz PRIVATE -w)
 target_compile_definitions(fortuan_fuzz PRIVATE MINIZ_NO_ARCHIVE_APIS MINIZ_NO_ZLIB_COMPATIBLE_NAMES MINIZ_NO_STDIO MINIZ_NO_TIME)

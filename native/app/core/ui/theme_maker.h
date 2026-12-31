@@ -33,7 +33,10 @@ std::string printThemeCode(const ThemeCode& c);
 struct ThemeFlags {
   bool safe = false;      // mute, solo, record and the levels stay apart for colour-blind eyes
   float accentHue = -1;   // the accent takes this hue (the selected track's); -1 = the theme's own
-  bool operator==(const ThemeFlags& o) const { return safe == o.safe && accentHue == o.accentHue; }
+  int shade = 0;          // Theme brightness: steps darker (-) or brighter (+). A dark theme stays dark, a light one light
+  bool fullTracks = false;  // track colours in full, whatever the theme's Colour says (the app's own default is on)
+  static constexpr int kShadeSteps = 2;  // each way
+  bool operator==(const ThemeFlags& o) const { return safe == o.safe && accentHue == o.accentHue && shade == o.shade && fullTracks == o.fullTracks; }
 };
 
 extern ThemeFlags themeFlags;  // the ones in use; Theme::load reads them, AppFrame::applyLook sets them

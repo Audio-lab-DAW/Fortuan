@@ -102,19 +102,12 @@ void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::
   for (int l = 0; l < 4; l++) {
     const std::string s = ps ? ps->lcd()[l] : (l == 1 ? std::string((68 - std::min<size_t>(68, std::strlen(without))) / 2, ' ') + without : std::string());
     const float y0 = lcd.top() + 5 + l * lh;
-    const auto spans = p1::selSpans(s, ps && ps->wideLines());  // what is chosen: a lit bar with dark letters
-    auto chosen = [&](int i) { for (auto [at, w] : spans) if (i >= at && i < at + w) return true; return false; };
     for (int i = 0; i < 68; i++) {
       const float cx = lcd.left() + i * cw;
       p.setColor(SkColorSetARGB(18, 255, 190, 80));  // the faint LCD cell
       c->drawRect(SkRect::MakeXYWH(cx + .5f, y0 + 1, cw - 1, lh - 2), p);
       const unsigned char ch = i < (int)s.size() ? (unsigned char)s[i] : ' ';
       p.setColor(amber);
-      if (chosen(i)) {
-        c->drawRect(SkRect::MakeXYWH(cx, y0 + 1, cw, lh - 2), p);
-        p.setColor(glass);
-        if (ch == 127) continue;
-      }
       if (ch == (unsigned char)p1::kFullGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, cw - 2, lh - 6), p);
       else if (ch == (unsigned char)p1::kHalfGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, (cw - 2) / 2, lh - 6), p);
       else if (ch == (unsigned char)p1::kRightGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1 + (cw - 2) / 2, y0 + 3, (cw - 2) / 2, lh - 6), p);
