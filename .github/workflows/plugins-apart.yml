@@ -65,7 +65,11 @@ jobs:
           T="$RUNNER_TEMP"; [ "$RUNNER_OS" = Windows ] && T=$(cygpath -m "$T"); rm -rf "$T/ARA_SDK" "$T/build-ara"
           git clone --quiet https://github.com/Celemony/ARA_SDK.git "$T/ARA_SDK"
           git -C "$T/ARA_SDK" checkout --quiet "$ARA_SDK_COMMIT" && git -C "$T/ARA_SDK" submodule update --quiet --init --recursive --depth 1
-          cmake -S "$T/ARA_SDK/ARA_Examples" -B "$T/build-ara" -DCMAKE_BUILD_TYPE=Release -DARA_VST3_SDK_DIR="$T/vst3sdk" -DARA_SETUP_DEBUGGING=OFF > out/cmake-ara.txt 2>&1 || { tail -40 out/cmake-ara.txt; exit 1; }
+          G=(); if [ "$RUNNER_OS" = macOS ]; then   # its CMake files want Xcode there
+            xcodebuild -version > /dev/null 2>&1 || { echo "no Xcode here: left out"; exit 0; }
+            G=(-G Xcode -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY=- -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_STYLE=Manual)
+          fi
+          cmake -S "$T/ARA_SDK/ARA_Examples" -B "$T/build-ara" ${G[@]+"${G[@]}"} -DCMAKE_BUILD_TYPE=Release -DARA_VST3_SDK_DIR="$T/vst3sdk" -DARA_SETUP_DEBUGGING=OFF > out/cmake-ara.txt 2>&1 || { tail -40 out/cmake-ara.txt; exit 1; }
           cmake --build "$T/build-ara" --config Release --target ARATestPlugInVST3 --parallel 4 > out/build-ara.txt 2>&1 || { tail -40 out/build-ara.txt; exit 1; }
           P=$(find "$T/build-ara" -name ARATestPlugIn.vst3 | head -1); C=$(find build-apart -type f \( -name al-apart-check -o -name al-apart-check.exe \) | head -1)
           [ -n "$P" ] || { echo "no test plug-in"; exit 1; }
@@ -73,7 +77,7 @@ jobs:
           "$C" "$P" ara 2> out/ara-err.txt | tee out/ara.txt || { tail -20 out/ara-err.txt; exit 1; }
           if grep -A2 ARA_ASSERT out/ara-err.txt; then echo "::error title=ARA::a call against ARA's rules"; exit 1; fi
       - name: The Mac mini's own plug-ins (none is named, no window opens)
-        if: matrix.on == 'own'
+        if: matrix.on == 'own' && (success() || failure())
         run: |
           C=$(find build-apart -type f -name al-apart-check | head -1); P=$(find build-apart -name 'Fortuan Trouble.clap' | head -1)
           # plug-ins write what they like (paths, ids): only this program's own lines are kept, the log is public

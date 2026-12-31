@@ -249,7 +249,8 @@ public:
     bool revive(const std::vector<uint8_t>& state, std::string& err) override {
         if (!dead()) return true;
         std::unique_lock<std::mutex> far(gFarM, std::defer_lock); if (araRoom) far.lock();
-        std::shared_ptr<Line> l = lineOf(pinfo, room(), err, nullptr, nullptr); if (!l) return false;
+        PluginInfo same = pinfo;   // (the reader of the old one may still be saying whose doing it was)
+        std::shared_ptr<Line> l = lineOf(same, room(), err, nullptr, nullptr); if (!l) return false;
         if (ara && !ara->bindTo(*l, err)) return false;
         Setup s = setUp(*l, sr, block, off); err = s.err; if (!s.ok) return false;
         if (!state.empty()) { In r; l->proc->call(opSetState, l->id, Out().d(state), r, 60); }
