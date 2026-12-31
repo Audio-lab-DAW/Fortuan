@@ -533,6 +533,7 @@ const BarLine kBar[] = {
     item("Analyser of Selected Track", "view.spectrumOverlay"),
     item("Visualizer", "view.visualizer"),
     item("Visuals on Second Screen", "view.visuals"),
+    item("Visuals Setup\xE2\x80\xA6", "visuals.setup"),
     line(),
     item("Headroom Guard", "mix.guardToggle"),
     item("Headroom Guard: Reset to 0 dB", "mix.guardReset"),

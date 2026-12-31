@@ -4,8 +4,7 @@
 #pragma once
 #include <vector>
 
-#include "include/core/SkImage.h"
-#include "include/core/SkRefCnt.h"
+#include "visuals/reel.h"
 
 class SkCanvas;
 
@@ -19,6 +18,8 @@ struct Moment {
   double beat = 0;   // beats from the start of the song
   bool playing = false;
   int part = -1;     // the song's part under the playhead, -1 = the song has none
+  double bpm = 120;
+  std::string partName;
 };
 
 class Show {
@@ -26,22 +27,21 @@ class Show {
   static constexpr double kRest = 8;       // seconds after the last note: then the picture stands and nothing draws
   static constexpr double kFlashGap = .34;  // two full-screen flashes are never closer (under 3 a second)
 
-  std::vector<sk_sp<SkImage>> pictures;  // none: light on black
+  Layers layers;                         // the video of this moment (visuals/reel.h); none: light on black
   bool calm = false;                     // the computer asks for dimmed flashing lights
 
   void hit(int pitch, float vel, bool drum, double at);
   void draw(SkCanvas* c, float w, float h, const Moment& m);
   bool moving(double now, bool playing) const { return playing || now - fLast < kRest; }
-  // which picture: the song's part, without parts a new one every 8 bars
+  // which scene: the song's part, without parts a new one every 8 bars
   int scene(const Moment& m) const;
   double flashedAt() const { return fFlash; }
 
  private:
   struct Note { double at; int pitch; float vel; Sound kind; };
   std::vector<Note> fNotes;  // the newest last, at most 32
-  double fLast = -1e9, fFlash = -1e9, fChanged = -1e9;
+  double fLast = -1e9, fFlash = -1e9;
   float fFlashVel = 0;
-  int fScene = -1, fBefore = -1;
   unsigned fSparks = 0;
 };
 

@@ -2394,6 +2394,7 @@ void AppCore::text(const TextEvent& e) {
 void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float y) {
   fFiles = paths;
   const bool none = fNoSong;
+  if (fWall && fWall->takesDrop(paths, x / fUi.zoom(), y / fUi.zoom())) return;  // videos onto the Visuals Setup
   if (fDevices && fAi && fDevices->trainAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()))) {  // Cortex's Train page: recordings
     for (const std::string& p : paths) fAi->trainer.add(p);
     return;

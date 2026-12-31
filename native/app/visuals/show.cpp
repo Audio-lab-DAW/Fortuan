@@ -23,14 +23,18 @@ void light(SkCanvas* c, float x, float y, float r, SkColor color, float a) {
   c->drawRect(SkRect::MakeLTRB(x - r, y - r, x + r, y + r), p);
 }
 
-// the picture over the whole screen, cut at its sides or at top and bottom, never stretched
-void cover(SkCanvas* c, const SkImage* m, float w, float h, float zoom, float a) {
-  const float s = std::max(w / m->width(), h / m->height()) * zoom, sw = w / s, sh = h / s;
+// the video over a place, cut at its sides or at top and bottom, never stretched
+void cover(SkCanvas* c, const SkImage* m, const SkRect& to, float zoom, float a, SkBlendMode mode = SkBlendMode::kSrcOver) {
+  const float s = std::max(to.width() / m->width(), to.height() / m->height()) * zoom, sw = to.width() / s, sh = to.height() / s;
   SkPaint p;
   p.setAlphaf(a);
-  c->drawImageRect(m, SkRect::MakeXYWH((m->width() - sw) / 2, (m->height() - sh) * .35f, sw, sh), SkRect::MakeWH(w, h),
-                   SkSamplingOptions(SkFilterMode::kLinear), &p, SkCanvas::kFast_SrcRectConstraint);
+  p.setBlendMode(mode);
+  c->drawImageRect(m, SkRect::MakeXYWH((m->width() - sw) / 2, (m->height() - sh) / 2, sw, sh), to,
+                   SkSamplingOptions(SkFilterMode::kLinear), &p, SkCanvas::kStrict_SrcRectConstraint);
 }
+
+// the colour setting: the video keeps its light and dark and takes this hue
+constexpr SkColor kTint[6] = {0, 0xffe0a13c, 0xffe8578a, 0xff4c86f0, 0xff9a6bff, 0xff3fc98e};  // colour: the audience's screen is the same in every theme
 
 float falls(double now, double at, double s) {
   const double u = 1 - (now - at) / s;
@@ -66,24 +70,38 @@ void Show::draw(SkCanvas* c, float w, float h, const Moment& m) {
   float env[4] = {0, 0, 0, 0};
   for (const Note& n : fNotes) env[(int)n.kind] = std::max(env[(int)n.kind], falls(m.now, n.at, .45) * n.vel * strength);
 
-  const int want = scene(m);
-  if (want != fScene) fBefore = fScene, fScene = want, fChanged = m.now;
-  if (!pictures.empty()) {
-    const float zoom = 1.04f + .012f * (float)std::sin(m.now * .8) + .12f * env[(int)Sound::Kick];
-    const float in = std::min(1.f, (float)((m.now - fChanged) / .6));
-    if (in < 1 && fBefore >= 0) cover(c, pictures[(size_t)fBefore % pictures.size()].get(), w, h, zoom, 1);
-    cover(c, pictures[(size_t)fScene % pictures.size()].get(), w, h, zoom, fBefore >= 0 ? in : 1);
-  } else {
-    light(c, w / 2, h / 2, h * (.5f + .3f * env[(int)Sound::Kick]), kInk[0], .18f + .06f * (float)std::sin(m.now * .8));
+  const Layers& v = layers;
+  const float light2 = !v.main && !v.hit ? strength : v.lights ? v.intensity : 0.f;  // over video only when asked for
+  if (v.main) cover(c, v.main.get(), SkRect::MakeWH(w, h), 1 + .1f * env[(int)Sound::Kick] * v.intensity, 1);
+  if (v.hit) {
+    if (v.style == Style::Cut) cover(c, v.hit.get(), SkRect::MakeWH(w, h), 1, 1);
+    else if (v.style == Style::Blend) cover(c, v.hit.get(), SkRect::MakeWH(w, h), 1, .35f + .65f * v.intensity, SkBlendMode::kScreen);
+    else {
+      const float iw = w * (.3f + .25f * v.intensity), ih = iw * h / w;
+      cover(c, v.hit.get(), SkRect::MakeXYWH(w - iw - w * .04f, h - ih - w * .04f, iw, ih), 1, 1);
+    }
   }
+  if (v.colour > 0 && v.colour < 6 && (v.main || v.hit)) {
+    SkPaint p;
+    p.setColor(kTint[v.colour]);
+    p.setAlphaf(.25f + .6f * v.intensity);
+    p.setBlendMode(SkBlendMode::kColor);
+    c->drawRect(SkRect::MakeWH(w, h), p);
+  }
+  if (light2 <= 0) {
+    c->restore();
+    return;
+  }
+  for (float& e : env) e *= light2 / strength;
+  if (!v.main && !v.hit) light(c, w / 2, h / 2, h * (.5f + .3f * env[(int)Sound::Kick]), kInk[0], .18f + .06f * (float)std::sin(m.now * .8));
 
   // kick: light from below. snare: a flash from above. hats: sparks. notes: a light each, left to right by pitch
   light(c, w / 2, h * 1.05f, h * .8f, kInk[0], env[0] * 1.2f);
-  light(c, w / 2, 0, w * .6f, kInk[1], falls(m.now, fFlash, .3) * fFlashVel * strength * .95f);
+  light(c, w / 2, 0, w * .6f, kInk[1], falls(m.now, fFlash, .3) * fFlashVel * light2 * .95f);
   for (const Note& n : fNotes) {
     if (n.kind != Sound::Note) continue;
     const float x = w * (.08f + .84f * std::clamp((n.pitch - 36) / 48.f, 0.f, 1.f));
-    light(c, x, h * (.62f - .3f * n.vel), h * .32f, kInk[3], falls(m.now, n.at, 1.2) * strength);
+    light(c, x, h * (.62f - .3f * n.vel), h * .32f, kInk[3], falls(m.now, n.at, 1.2) * light2);
   }
   if (env[2] > 0) {
     SkPaint p;
