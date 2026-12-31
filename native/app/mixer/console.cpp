@@ -472,13 +472,17 @@ void MixerStrip::placeConsole() {
     if (pan) { fPan = SkRect::MakeLTRB(kIn + 2, y, W - kIn - 2, y + panH()); y = fPan.bottom() + 4; fPanPlain = scopePic && pic; }
     if (!pic) y += spare;
   }
-  const float top = y + over, bot = std::max(top + 8, bottom - 2);
+  const float laneTop = y + over, laneBot = std::max(laneTop + 8, bottom - 2);
+  // a tall cap stays clear of what stands over and under the fader: the lane it runs in is that much shorter
+  const float tall = columnSize(fShortMaster ? (int)kColumn : o.fader, master()).hh;
+  const float inset = std::round(std::clamp(tall - 6, 0.f, std::max(0.f, (laneBot - laneTop - 48) / 2)));
+  const float top = laneTop + inset, bot = laneBot - inset;
   if (!fShortMaster) fLevelBlock = SkRect::MakeLTRB(kIn, y, W - kIn, foot2);
   fCol = SkRect::MakeEmpty();
   fCapW = 0;
   const float aside = column ? bh + 3 : 0;  // the room of the column of buttons at the right
   if (column) {
-    float by = top;
+    float by = laneTop;
     for (const char* k = like.order; *k; ++k)
       if (SkRect* r = button(*k)) { *r = SkRect::MakeXYWH(W - kIn - bh, by, bh, bh); by += bh + g; }
   }
@@ -900,12 +904,8 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
 
 // Three slanted strokes (Ilja likes REAPER's route button, ours is flat): it plays somewhere, it sends, something comes in
 void MixerStrip::paintRoute(SkCanvas* c, const Ctx& x, Lit& lit, bool sel) {
-  const song::Track* t = trk();
   calmBtn(lit, c, x, fRoute, "", false, 0, 0, sel);
-  bool sends = false, comes = t->kind == "group";
-  for (auto& [k, v] : t->sends) sends |= v > 0;
-  if (const song::Song* S = fP->song())
-    for (const song::Track& o : S->tracks) comes |= o.id != t->id && (o.out == t->id || sendLevel(o, t->id) > 0);
+  const bool sends = sendsOut(), comes = !feeders().empty();
   const bool on[3] = {true, sends, comes};
   static constexpr SkColor kOn[3] = {0xff3fd39a, 0xffecc53f, 0xff4f9dff};  // colour: the three ways, the same in every theme
   const float k = std::min(1.f, fRoute.width() / 18), x0 = fRoute.centerX() - 6.5f * k, y0 = fRoute.centerY() - 5;

@@ -113,9 +113,9 @@ void paintColumnSign(SkCanvas* c, int n, float mid, float y, const ColumnInks& k
       return;
     case kFaderReaper: {
       const float x = mid + 18;
-      capBox(c, x, y, 22, 50, 0xffe4e2e8, k.track, k, 5);
-      slab(c, x - 11, y - 11, x + 11, y - 2, 0xff8f8d96);
-      slab(c, x - 11, y + 2, x + 11, y + 11, 0xffb9b6c0);
+      capBox(c, x, y, 22, 38, 0xffe4e2e8, k.track, k, 5);
+      slab(c, x - 11, y - 9, x + 11, y - 2, 0xff8f8d96);
+      slab(c, x - 11, y + 2, x + 11, y + 9, 0xffb9b6c0);
       slab(c, x - 12, y - 1, x + 12, y + 1, k.track);
       return;
     }

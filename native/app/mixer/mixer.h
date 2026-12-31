@@ -226,6 +226,8 @@ class MixerStrip : public View {
   SkRect routeRect() const { return fRoute; }
   float column() const;               // the width of the buttons beside the fader, 0 = they are in a row
   std::vector<MenuItem> routeItems();   // where it plays, what it sends to and what comes in
+  bool sendsOut() const;                // some send of its is heard: by its level, or opened by automation
+  std::vector<int> feeders() const;     // the tracks that play into it
   SkRect foldRect() const;
   SkRect nameRect() const { return fName; }
   SkRect throwRect() const { return fThrowR; }
@@ -646,6 +648,7 @@ class MixerPanel : public View {
   View* viewButton(int v) const { return v >= 0 && v < MixerOpts::kViews ? (View*)fViewBtn[v] : nullptr; }
   void effectMenu(int track, int slot, SkPoint at);          // the menus a channel has, opened from the panel (window points)
   void outputMenu(int track, SkPoint at);
+  bool sendOpen(const song::Track& from, const std::string& ret);  // a send that is heard, also one at 0 that automation opens
   std::vector<MenuItem> outputItems(int track);
   void sendMenu(int track, const std::string& ret, SkPoint at);
   // ---- the Stage view (mixer/stage.h, docs/native-ui/mixer.md)
@@ -785,6 +788,8 @@ class MixerPanel : public View {
   View* lastLayer = nullptr;
 
  private:
+  fm::Value fLinksOf;                 // the song the links below were read from
+  std::vector<std::string> fLinks;    // Song::sendLinks(): sends at 0 that are connected
   friend class MixerStrip;
   FocusPane* fPane = nullptr;
   StagePane* fStage = nullptr;

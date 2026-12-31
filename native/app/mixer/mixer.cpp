@@ -602,7 +602,7 @@ MixerStrip::Hit MixerStrip::partAt(SkPoint p) const {
   if (in(fPan)) return {Pan, -1};
   SkRect fz = slim() ? fFader.makeOutset(3, 0) : fFader.makeOutset(14, 8);
   if (fP->opts.meters) fz = fNum;  // the volume is a number there
-  if (in(fz) || in(fNum)) return {Fader, -1};
+  if (in(fz) || in(fNum) || (!fP->opts.meters && !slim() && in(capRect()))) return {Fader, -1};  // (a wide cap reaches past the lane)
   // the dB numbers beside the level, and the numbers of an opened channel: a click opens the level (or closes it again)
   if (!fP->opts.meters && !slim() && !master() && !fShortMaster && !fFader.isEmpty() && p.y() >= fFader.top() && p.y() <= fFader.bottom() &&
       ((opt().scale && p.x() < fFader.left() - 14) || in(fOpenReads)))
@@ -1246,6 +1246,35 @@ std::vector<MenuItem> MixerPanel::outputItems(int tr) {
   return items;
 }
 
+bool MixerPanel::sendOpen(const song::Track& from, const std::string& ret) {
+  if (from.kind == "return") return false;  // (a return's own sends are not played)
+  if (sendLevel(from, ret) > 0) return true;
+  song::Song* S = song();
+  if (!S) return false;
+  if (!fLinksOf.sameNode(S->value())) { fLinksOf = S->value(); fLinks = S->sendLinks(); }  // read once for each change of the song
+  return std::count(fLinks.begin(), fLinks.end(), "t:" + from.id + ":sd-" + ret) > 0;
+}
+
+bool MixerStrip::sendsOut() const {
+  song::Song* S = fP->song();
+  if (!S || !trk()) return false;
+  for (int r : returnsFor(S, fTrack))
+    if (fP->sendOpen(*trk(), S->tracks[(size_t)r].id)) return true;
+  return false;
+}
+
+std::vector<int> MixerStrip::feeders() const {
+  std::vector<int> from;
+  song::Song* S = fP->song();
+  if (!S || !trk()) return from;
+  const std::string mine = trk()->id;
+  for (size_t i = 0; i < S->tracks.size(); ++i) {
+    const song::Track& o = S->tracks[i];
+    if (o.id != mine && (o.out == mine || (o.out.empty() && o.grp == mine) || (trk()->kind == "return" && fP->sendOpen(o, mine)))) from.push_back((int)i);
+  }
+  return from;
+}
+
 std::vector<MenuItem> MixerStrip::routeItems() {
   std::vector<MenuItem> items = fP->outputItems(fTrack);
   song::Song* S = fP->song();
@@ -1254,25 +1283,28 @@ std::vector<MenuItem> MixerStrip::routeItems() {
   const int tr = fTrack;
   MenuItem to, from;
   to.label = "Sends To";
-  for (int r : returnsFor(S, tr)) {
+  for (int r : trk()->kind == "return" ? std::vector<int>() : returnsFor(S, tr)) {  // (a return's own sends are not played)
     const std::string id = S->tracks[(size_t)r].id;
     MenuItem m;
     m.label = S->tracks[(size_t)r].name;
     m.check = true;
     m.checked = sendLevel(*trk(), id) > 0;
-    m.run = [P, tr, id, on = m.checked] { P->song()->setSend(tr, id, on ? 0 : 0.5); P->commit(true); };
+    m.run = [P, tr, id, on = m.checked] {
+      song::Song* s = P->song();
+      s->setSend(tr, id, on ? 0 : 0.5);
+      if (!on && P->opts.sendPre) { s->amendNext(); s->setSendPre(tr, id, true); }  // new sends before the fader, when Settings says so
+      P->commit(true);
+    };
     to.checked |= m.checked;
     to.kids.push_back(m);
   }
   from.label = "Receives From";
-  const std::string mine = trk()->id;
-  for (const song::Track& o : S->tracks)
-    if (o.id != mine && (o.out == mine || (o.out.empty() && o.grp == mine) || sendLevel(o, mine) > 0)) {
-      MenuItem m;
-      m.label = o.name;
-      m.disabled = true;
-      from.kids.push_back(m);
-    }
+  for (int i : feeders()) {
+    MenuItem m;
+    m.label = S->tracks[(size_t)i].name;
+    m.disabled = true;
+    from.kids.push_back(m);
+  }
   if (!to.kids.empty() || !from.kids.empty()) items.push_back({"-"});
   if (!to.kids.empty()) items.push_back(to);
   if (!from.kids.empty()) items.push_back(from);
@@ -1483,7 +1515,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       if (e.clicks >= 2) { setGain(1.0, true); fP->linkMove(fTrack, 1.0, true); return true; }
       fDrag = Fader;
       float pos = faderPos(gain()), capY = fFader.bottom() - pos * fFader.height();
-      if (!fP->opts.meters && !slim() && std::fabs(p.y() - capY) > 8) {  // not on the cap: the cap jumps here
+      if (!fP->opts.meters && !slim() && std::fabs(p.y() - capY) > std::max(8.f, capRect().height() / 2)) {  // not on the cap: the cap jumps here
         pos = std::clamp((fFader.bottom() - p.y()) / fFader.height(), 0.f, 1.f);
         setGain(faderGain(pos), false);
         fP->linkMove(fTrack, faderGain(pos), false);

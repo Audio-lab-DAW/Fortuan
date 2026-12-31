@@ -61,7 +61,7 @@ inline ColumnSize columnSize(int n, bool) {
     case kCap: return {6, 1, 40, 13, 0, 0, 8, 16, -15};
     case kLamps: return {10, 2, 26, 15, 4, 2, 0, 6, 15};
     case kFaderLive: return {6, 1, 9, 20, 0, 0, -4, 6, 20};
-    case kFaderReaper: return {6, 1, 8, 30, 0, 0, -9, 27, 30};
+    case kFaderReaper: return {6, 1, 8, 30, 0, 0, -9, 20, 30};
     case kFaderLogic: return {6, 1, 29, 8, 0, 0, 8, 18, -10};
     case kFaderCubase: return {7, 2, 29, 9, 0, 0, 8, 17, -10};
     case kFaderFl: return {4, 1, 27, 6, 0, 0, 8, 9, -5};

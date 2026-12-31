@@ -2783,8 +2783,49 @@ int main(int argc, char** argv) {
         fits = fits && (like.side ? m.left() > fr.right() : m.top() > fr.bottom());
         check(fits, std::string("Mixer like ") + like.name + ": its fader, its buttons " + (like.side ? "beside the fader" : "under it") + ", nothing on top of another");
         shot(std::string("like-") + like.id);
+        const double vol = S->tracks[1].vol;
+        for (float width : {88.f, 70.f}) {  // the cap at both ends of its way never lies on a button, on a narrow channel too
+          app.frame().prefs.set("mixer.stripPx", frame::Json((double)width));
+          bool clear = true;
+          for (double g : {0.0, 2.0}) {
+            S->setTrackNum(1, "vol", g);
+            M->commit(false);
+            settle(0.05);
+            const SkRect cap = st(1)->capRect();
+            for (const SkRect& r : {st(1)->muteRect(), st(1)->soloRect(), st(1)->armRect(), st(1)->routeRect()}) clear = clear && !SkRect::Intersects(cap, r);
+          }
+          check(clear, std::string("Mixer like ") + like.name + ": the cap stays off the buttons, " + std::to_string((int)width) + " wide");
+        }
+        app.frame().prefs.reset("mixer.stripPx");
+        S->setTrackNum(1, "vol", 0.8);
+        M->commit(false);
+        settle(0.05);
+        {  // a press near the cap's end takes it where it stands
+          const SkRect cap = st(1)->capRect(), at = st(1)->winRect();
+          const float px = at.left() + cap.centerX(), py = at.top() + cap.bottom() - 2;
+          app.pointer({PointerEvent::Move, px, py});
+          app.pointer({PointerEvent::Down, px, py, 0, 1, 0});
+          app.pointer({PointerEvent::Up, px, py, 0, 1, 0});
+          settle(0.05);
+          check(std::fabs(S->tracks[1].vol - 0.8) < 0.01, std::string("Mixer like ") + like.name + ": a press on the cap's end leaves the volume (" + std::to_string(S->tracks[1].vol) + ")");
+        }
+        S->setTrackNum(1, "vol", vol);
+        M->commit(false);
       }
       check(!st(1)->routeItems().empty(), "the route button has a menu");
+      for (size_t i = 0; i < S->tracks.size(); ++i)
+        if (S->tracks[i].kind == "return") {
+          bool sends = false;
+          for (const ui::MenuItem& m : st((int)i)->routeItems()) sends = sends || m.label == "Sends To";
+          check(!sends, "a return's route menu offers no sends");
+          const std::string ret = S->tracks[i].id;
+          const int src = 1;
+          S->setSend(src, ret, 0);
+          M->commit(false);
+          S->setSendPre(src, ret, false);
+          check(!M->sendOpen(S->tracks[src], ret), "a send at 0 is not a way in");
+          break;
+        }
       app.frame().prefs.set("mixer.like", frame::Json(std::string("fortuan")));
       settle(0.1);
       SkPoint q = at(st(1), st(1)->faderRect());
