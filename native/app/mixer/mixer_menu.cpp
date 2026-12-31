@@ -324,6 +324,7 @@ class MixerMenu : public View {
       q->tip = tip;
       q->click = [this, run] { leave(run); };
     };
+    if (fP->runCmd) tool("tool.start", "Start my mix", "Proposes levels, EQ and dynamics. You accept or undo", [p = fP] { p->runCmd("mix.start"); });
     if (fP->runCmd) tool("tool.fit", "Fit to headroom", "Sets the whole mix to a safe level", [p = fP] { p->runCmd("mix.mfit"); });
     tool("tool.vca", "VCA faders", "One fader that moves several channels together", [p = fP] { p->openVca(); });
     tool("tool.snapshots", "Snapshots", "Keep the mix as it is now and come back to it", [p = fP] { p->openSnapshots(); });

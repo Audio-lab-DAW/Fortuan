@@ -2,6 +2,12 @@
 # "== " and the note's name without its full stop, then 2 to 4 steps "sign: words", and "show: command" for the Show me button.
 # Signs: add, click, menu (right-click), drag, play, stop, listen, settings.
 
+== Start my mix
+menu: Choose Mix > Start My Mix
+click: Untick what you do not want
+click: Press Apply
+listen: Play it, or press Undo
+
 == Real singer for Vocal
 add: Add Vocal to a track and write words
 click: Get the singer, a one-time download
