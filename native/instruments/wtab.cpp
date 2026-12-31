@@ -141,7 +141,7 @@ protected:
         }
         V& v = *slot;
         v = V();
-        v.on = true; v.pitch = pitch; v.born = ++age_; v.pk = vel; v.f0 = dsp::mtof(pitch);
+        v.on = true; v.pitch = pitch; v.born = ++age_; v.pk = vel; v.f0 = dsp::mtof(tuned(pitch));
         tab_.look(); v.tab = tab_.now();
         // the band-limited level: the highest harmonic stays under Nyquist with the widest detune and a full bend up
         const double fTop = v.f0 * std::exp2((det_.target + 2) / 1200.0) * std::exp2(kBendSt / 12.0);

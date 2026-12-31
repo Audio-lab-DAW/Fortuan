@@ -95,7 +95,7 @@ protected:
             free_.push_back(vs_[o].k); vs_.erase(vs_.begin() + (long)o);
         }
         Voice v; v.k = free_.back(); free_.pop_back();
-        v.pitch = pitch; v.fq = 440 * std::pow(2.0, (pitch - 69) / 12.0); v.vl = std::max(0.0, std::min(1.5, vel));
+        v.pitch = pitch; v.fq = 440 * std::pow(2.0, (tuned(pitch) - 69) / 12.0); v.vl = std::max(0.0, std::min(1.5, vel));
         v.tl = tail_; v.born = ++seq_;
         std::fill(V_[v.k].begin(), V_[v.k].end(), 0.0); std::fill(M_[v.k].begin(), M_[v.k].end(), 0.f);
         run(v, P_.sec[0]);                       // note:

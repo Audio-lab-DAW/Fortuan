@@ -1002,6 +1002,7 @@ std::vector<MenuItem> KeyPiano::scaleMenu() {
   int& lay = keys() == 0 ? cfg.layPiano : cfg.layQwerty;
   for (int i = 0; i < kp::kLayouts; ++i) k.kids.push_back(tickd(kp::kLayoutNames[i], lay == i, [this, &lay, i] { lay = i; changed(); }));
   m.push_back(r); m.push_back(s); m.push_back(k);
+  if (moreScale) moreScale(m);
   return m;
 }
 

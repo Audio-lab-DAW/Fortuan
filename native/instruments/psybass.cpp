@@ -119,7 +119,7 @@ protected:
         const double prevPh = s.on ? s.o.ph : phase_;
         s = V();
         s.on = true; s.pitch = pitch; s.key = key;
-        const double f = dsp::mtof(pitch + 12.0 * oc_);
+        const double f = dsp::mtof(tuned(pitch) + 12.0 * oc_);
         s.o.setFreq(f, fs);
         s.o.ph = rt_ ? std::fmod(p("ph") / 360.0 + .5, 1.0) : prevPh;
         s.subInc = (so_ ? .5 : 1) * f / fs;

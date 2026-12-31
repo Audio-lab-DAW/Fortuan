@@ -1077,6 +1077,7 @@ class Song {
   // The whole song to another key (song/song_key.h): `to` = where these tracks' count of half steps goes, `total` = the song's;
   // other tracks stay. live = a step of a drag. apart, at its end: the tracks that moved away from the others, whose linked
   // copies on tracks that stayed become a family of their own.
+  bool setTuning(const fm::Value& tun, bool live);  // song/tuning.h: where the keys sound; null = the usual tuning
   bool moveKey(const std::map<std::string, int>& to, int total, bool live, const std::set<std::string>* apart = nullptr);
   // One track per voice of the picked MIDI clips (song/voice_split.h), below their tracks; the new clips' ids
   std::vector<std::string> splitVoices(const std::vector<std::string>& ids, const struct VoiceSplit& how);

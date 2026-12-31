@@ -59,6 +59,7 @@ Stage briefs: `/mnt/project-files/cpp-ui/stage-briefs.md` in the project (COMMON
 - [setup.md](setup.md): the setup of a new app and "Set up again": the questions, when it opens, how to add one (28 Dec 2026).
 - [tempo-lineup.md](tempo-lineup.md): the tempo follows a recording, a second voice lined up with the lead (24 Dec 2026).
 - [sound-files.md](sound-files.md): which sound files open, tempo and slices from the file, SoundFont and SFZ (27 Dec 2026).
+- [tuning.md](tuning.md): the song's own tuning, scale files, what follows it. Read before adding an instrument or changing how a key gets its pitch.
 - [names-notes-screens.md](names-notes-screens.md): rename several, notes on tracks and clips, the screens on Alt+1 to 9, "do that again".
 - [tutorials.md](tutorials.md): the ? menu, pointing at things and the 14 tutorials. Read before adding a tutorial.
 - [desktops.md](desktops.md): Fortuan OS: the song, the Mixer and other programs side by side, sliding with the fingers.

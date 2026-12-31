@@ -270,7 +270,7 @@ public:
     }
 protected:
     void setExtra(const std::string& k, double v) override { if (const long long id = plugParamId(k); id >= 0) p_->automate((uint32_t)id, v); }   // a lane or a modulator (audio thread)
-    void onNoteOn(int pitch, double vel) override { if (pitch >= 0 && pitch < 128 && !fingers_.noteOn(pitch, vel)) note(true, pitch, vel); }
+    void onNoteOn(int pitch, double vel) override { if (pitch < 0 || pitch > 127) return; if (tuning().on) fingers_.lend(pitch); if (!fingers_.noteOn(pitch, vel, tuned(pitch) - pitch)) note(true, pitch, vel); }
     void onNoteOff(int pitch) override { if (pitch >= 0 && pitch < 128 && !fingers_.noteOff(pitch, held_[pitch])) note(false, pitch, 0); }
     void onAllOff() override {
         fingers_.allOff();

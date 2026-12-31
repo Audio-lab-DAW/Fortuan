@@ -227,7 +227,7 @@ private:
         nSc_ = .015 * std::sqrt(.2 / Tx);
         ss_ = nl_ == 4 ? std::sin(th) / std::sqrt(3.0) : std::sin(th); oin_ = 4;
     }
-    double noteHz(int n) const { return 440 * std::pow(2.0, (n - 69 + tune_ + fine_ / 100) / 12); }
+    double noteHz(int n) const { return 440 * std::pow(2.0, (tuned(n) - 69 + tune_ + fine_ / 100) / 12); }
     // the per-note part: band and loop coefficients from the note's frequency now; keeps the states
     void design(Voice& v, bool keep) {
         const double sr = sr_, rel = v.held ? 1 : 1 - .97 * rdamp_, f = v.fNow * pm_, sp = spread_;

@@ -31,6 +31,8 @@
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
 #include "platform/fontmgr.h"
+#include "rest/tuning_window.h"
+#include "song/tuning.h"
 #include "rest/warp_kinds.h"
 #include "rest/warp_menu.h"
 #include "rest/audio_notes.h"
@@ -1869,6 +1871,7 @@ void testPitch(Rig& R) {
 }
 #include "clip_dock_checks.h"
 #include "key_voice_checks.h"
+#include "tuning_checks.h"
 }  // namespace
 
 #include "tests/names_notes_checks.h"  // rename several, notes, screens, do that again
@@ -3263,13 +3266,14 @@ int main(int argc, char** argv) {
     if (only.empty() || only == "timing") { testFollow(R); testLineUp(R); testTakes(R); testTimingAlone(R); }
     if (only.empty() || only == "timing" || only == "double") testDoubleTab(R);
     if (only.empty() || only == "key") testKey(R);
+    if (only.empty() || only == "tuning") testTuning(R);
     if (only.empty() || only == "voices") testVoices(R);
     if (only.empty() || only == "names") testNames(R);
     if (only.empty() || only == "info") testClipInfo(R);
     if (only == "editor") { testEditor(R); testPitch(R); testModes(R); }
     if (only == "join") testJoin(R);
     else if (only == "warp") { testWarpTools(R); testWarpLive(R); }
-    else if (only != "generate" && only != "kinds" && only != "slices" && only != "stretch" && only != "slip" && only != "handles" && only != "turn" && only != "moves" && only != "repeats" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "voices" && only != "info" && only != "editor") testDock(R);
+    else if (only != "generate" && only != "kinds" && only != "slices" && only != "stretch" && only != "slip" && only != "handles" && only != "turn" && only != "moves" && only != "repeats" && only != "ranges" && only != "versions" && only != "names" && only != "timing" && only != "key" && only != "tuning" && only != "voices" && only != "info" && only != "editor") testDock(R);
     if (only.empty() || only == "generate") testGenerate(R);
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);

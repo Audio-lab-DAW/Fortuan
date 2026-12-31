@@ -346,7 +346,7 @@ private:
         }
     }
     bool tube() const { return model_ == MReed || model_ == MJet; }
-    double noteHz(int note) const { return 440.0 * std::pow(2.0, (note - 69 + tune_ + fine_ / 100) / 12.0); }
+    double noteHz(int note) const { return 440.0 * std::pow(2.0, (tuned(note) - 69 + tune_ + fine_ / 100) / 12.0); }
     // the loop's design at the voice's frequency now; keeps the states (glide, bend, a knob that moves while it rings)
     // soft: a dial moved or the effect got another note, so the voice fades from its old taps to the new ones (glide and bend go in small steps)
     void design(Voice& v, bool soft = false) {

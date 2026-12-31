@@ -146,13 +146,13 @@ protected:
         const bool was = ngate_ && !held_.empty();
         held_.erase(std::remove(held_.begin(), held_.end(), pitch), held_.end());
         if (held_.size() < 64) held_.push_back(pitch);
-        tpN_ = pitch; vel_ = vel;
-        if (!vgate_) { tp_ = pitch; if (!was) { pc_ = pitch; trig(); } else if (p("leg") < .5) trig(); }
+        tpN_ = tuned(pitch); vel_ = vel;
+        if (!vgate_) { tp_ = tpN_; if (!was) { pc_ = tpN_; trig(); } else if (p("leg") < .5) trig(); }
         ngate_ = true;
     }
     void onNoteOff(int pitch) override {
         held_.erase(std::remove(held_.begin(), held_.end(), pitch), held_.end());
-        if (held_.empty()) ngate_ = false; else { tpN_ = held_.back(); if (!vgate_) tp_ = tpN_; }
+        if (held_.empty()) ngate_ = false; else { tpN_ = tuned(held_.back()); if (!vgate_) tp_ = tpN_; }
     }
     void onAllOff() override { held_.clear(); ngate_ = false; vgate_ = false; }
     void renderSpan(float* L, float* R, int n) override {

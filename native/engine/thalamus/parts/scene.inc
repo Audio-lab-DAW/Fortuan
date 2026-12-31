@@ -143,6 +143,7 @@ static JValue stInstDiff(const JValue& was, const JValue& now, bool all) {
         const JValue* ov = all ? nullptr : was.get(kv.first);
         if (!ov || !sameValue(*ov, kv.second)) d.o.push_back(kv);
     }
+    if (!now.get("tun") && (all || was.get("tun"))) { JValue none; none.t = JValue::String; d.o.push_back({"tun", none}); }   // the song's own tuning was taken away
     return d;
 }
 // command thread, both graphs off every audio thread (quiesce), the new one already at frame P (seek)

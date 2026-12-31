@@ -91,6 +91,7 @@ class KeyPiano : public View {
   std::vector<int> lit() const;
   std::string settings() const;
   void apply(const std::string& json);
+  std::function<void(std::vector<MenuItem>& to)> moreScale;  // rows at the end of the scale menu: the song's tuning (rest/tuning_menu.cpp)
   std::function<void()> onSettings, onState;  // save; the transport button's light
   SkSize sizedFor() const { return fSizedFor; }  // the window's size at the last refresh()
   void refresh();                    // the head's texts, the size and the picture

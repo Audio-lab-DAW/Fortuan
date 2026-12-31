@@ -14,6 +14,7 @@
 
 static bool gWatch = false; static long gMade = 0;
 void* operator new(std::size_t n) { if (gWatch) gMade++; if (void* p = std::malloc(n ? n : 1)) return p; std::abort(); }
+void* operator new(std::size_t n, const std::nothrow_t&) noexcept { if (gWatch) gMade++; return std::malloc(n ? n : 1); }   // std::stable_sort asks this way
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 
