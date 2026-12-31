@@ -1978,7 +1978,7 @@ class MenuView : public View {
   bool scroll(const ScrollEvent& e, SkPoint) override {
     if (!clips) return false;
     closeSub();
-    scrollTo(-scrollOff.y() - (e.precise ? e.dy : e.dy * 48));
+    scrollTo(-scrollOff.y() - e.dy);
     return true;
   }
   void paintOver(SkCanvas* c, const Ctx& x) override {
@@ -2503,7 +2503,7 @@ void ScrollView::scrollTo(float y) {
 bool ScrollView::scroll(const ScrollEvent& e, SkPoint) {
   float max = std::max(0.f, fContent->frame().height() - bounds().height());
   if (max <= 0) return false;
-  scrollTo(-scrollOff.y() - (e.precise ? e.dy : e.dy * 40));
+  scrollTo(-scrollOff.y() - e.dy);  // points from every system, a wheel's notch too
   return true;
 }
 
