@@ -44,7 +44,7 @@
     {"id": "stems", "kind": "work", "icon": "split", "name": "Unmix and stem split", "sub": "a program of its own", "code": ["native/app/ai/stems.h", "native/app/ai/unmix.h"]},
     {"id": "rebuild", "kind": "work", "icon": "split", "name": "Rebuild Song", "sub": "a song back into tracks", "code": ["native/app/rebuild"]},
     {"id": "singer", "kind": "work", "icon": "mic", "name": "Real singer", "sub": "sings Vocal's lines", "code": ["native/app/singer"]},
-    {"id": "builder", "kind": "work", "icon": "mod", "name": "Your own devices", "sub": "patch, front, device file", "list": ["Grid: instrument and effect", "Own front, up to 8 dials", "Save and open a device file"], "code": ["native/app/devices/grid_front.cpp", "native/instruments/grid_fx.h"]},
+    {"id": "builder", "kind": "work", "icon": "mod", "name": "Your own devices", "sub": "patch, front, device file", "list": ["Grid: instrument and effect", "Own front, up to 8 dials", "Save and open a device file", "Check and fix before sharing"], "code": ["native/app/devices/grid_front.cpp", "native/instruments/grid_fx.h"]},
     {"id": "mixcheck", "kind": "work", "icon": "check", "name": "Mix check", "sub": "levels, clashes"},
     {"id": "similar", "kind": "work", "icon": "ear", "name": "Similar sounds", "sub": "listens to samples", "code": ["native/app/similar"]},
     {"id": "generate", "kind": "work", "icon": "piano", "name": "Generate and Sing", "sub": "ideas, hum to notes"},

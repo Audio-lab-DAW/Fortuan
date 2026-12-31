@@ -126,7 +126,17 @@ void ownEffects(const dev::DeviceDef& d) {
     check(diff(dL, L) < 1e-6 && diff(dR, R) < 1e-6, pr.name + ": Effect amount 0 is the dry sound");
     for (const auto& f : dev::grid::Patch::read(g).frontItems()) check(!f.n.empty(), pr.name + ": front dial named");
     check(dev::grid::Patch::read(g).frontItems().size() == g.get("front").get("items").size(), pr.name + ": every front dial has its knob");
+    if (pr.id != "empty") {
+      const auto bad = dev::deviceProblems(g, true);
+      check(bad.empty(), pr.name + ": passes the check before sharing" + (bad.empty() ? std::string() : " (" + bad[0] + ")"));
+    }
     if (pr.id == "wobble") {
+      const Value none = parse("{\"mods\":[],\"cables\":[],\"v\":3}");
+      const Value fixed = dev::deviceFix(none, true);
+      std::vector<float> fL, fR;
+      check(!dev::deviceProblems(none, true).empty() && dev::deviceProblems(fixed, true).empty(), "the check mends an empty patch");
+      run(fixed, 100, fL, fR);
+      check(diff(fL, L) < 1.0 && diff(fL, L) >= 0, "the mended patch sounds");
       std::vector<float> tL, tR;
       run(g, 100, tL, tR, "g1_cut", 6000);
       check(diff(tL, oL, N / 2) > .01, "a knob turned while it plays changes the sound");

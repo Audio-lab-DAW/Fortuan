@@ -16,6 +16,11 @@ namespace fn::dev {
 std::string deviceText(const fm::Value& g, bool effect);
 fm::Value deviceFrom(const std::string& text, bool effect, std::string* why);
 
+// the check before sharing: what another producer would trip over, in short lines (none: fine), and the patch with what can
+// be mended on its own mended (the way to Output, a name, the first dials). Nothing is ever taken away
+std::vector<std::string> deviceProblems(const fm::Value& g, bool effect);
+fm::Value deviceFix(const fm::Value& g, bool effect);
+
 class FrontView : public ui::View {
  public:
   FrontView(GridHost host, bool inWindow);
@@ -30,6 +35,8 @@ class FrontView : public ui::View {
   void build();
   void write(grid::Patch p, const std::string& key);
   void fileMenu(SkPoint at);
+  void save();                             // checked first
+  void check();
   void dialMenu(const std::string& m, const std::string& k, SkPoint at);
   GridHost fHost;
   bool fWindow;

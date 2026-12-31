@@ -2,6 +2,7 @@
 #include "devices/grid_front.h"
 
 #include <algorithm>
+#include <set>
 
 #include "clips/clips.h"
 #include "include/core/SkCanvas.h"
@@ -24,7 +25,62 @@ int colorOf(const Value& front) {
   const Value c = front.get("color");
   return c.isNum() ? std::clamp((int)c.num(), 0, 5) : 0;
 }
+// the ids of the modules whose signal reaches an Output
+std::set<std::string> heard(const Patch& p) {
+  std::set<std::string> s;
+  for (auto& m : p.mods) if (m.type == "out") s.insert(m.id);
+  for (bool more = true; more;) {
+    more = false;
+    for (auto& k : p.cables) if (s.count(k.b) && s.insert(k.a).second) more = true;
+  }
+  return s;
+}
+bool wired(const Patch& p, const std::string& type) {
+  const std::set<std::string> s = heard(p);
+  return std::any_of(p.mods.begin(), p.mods.end(), [&](const Mod& m) { return m.type == type && s.count(m.id); });
+}
+// anything but the Output feeds the Output
+bool feeds(const Patch& p) {
+  const std::set<std::string> s = heard(p);
+  return std::any_of(p.mods.begin(), p.mods.end(), [&](const Mod& m) { return m.type != "out" && s.count(m.id); });
+}
 }  // namespace
+
+std::vector<std::string> deviceProblems(const Value& g, bool effect) {
+  const Patch p = Patch::read(g);
+  std::vector<std::string> out;
+  if (!feeds(p)) out.push_back("Nothing reaches Output");
+  else if (effect && !wired(p, "in")) out.push_back("Track's sound is not used");
+  if (p.front.get("name").str().empty()) out.push_back("No name");
+  if (p.frontItems().empty()) out.push_back("No dials on front");
+  return out;
+}
+
+Value deviceFix(const Value& g, bool effect) {
+  Patch p = Patch::read(g);
+  auto first = [&p](const char* type) {
+    for (auto& m : p.mods) if (m.type == type) return m.id;
+    const int i = p.add(type, p.mods.empty() ? 0 : p.bounds().right() / kCell + 1, 1);
+    return i < 0 ? std::string() : p.mods[i].id;
+  };
+  if (effect && !feeds(p)) {  // the track's sound straight through
+    const std::string in = first("in"), o = first("out");
+    if (!in.empty() && !o.empty()) p.plug(in, 0, o, 0);
+  }
+  if (p.front.get("name").str().empty()) p.front = with(p.front, "name", Value::str(effect ? "My effect" : "My instrument"));
+  if (p.frontItems().empty()) {
+    const std::set<std::string> s = heard(p);
+    for (auto& m : p.mods) {  // one dial of each module that is heard, four at most
+      const Kind* k = kind(m.type);
+      if (!k || m.type == "out" || !s.count(m.id) || p.frontItems().size() >= 4) continue;
+      for (auto& q : k->knobs)
+        if (!q.list()) { p.toggleFront(m.id, q.p.k); break; }
+    }
+    for (auto& m : p.mods)  // only the Output has a dial: its level
+      if (m.type == "out" && p.frontItems().empty()) p.toggleFront(m.id, "lvl");
+  }
+  return p.write();
+}
 
 std::string deviceText(const Value& g, bool effect) {
   if (!g.isObj()) return {};
@@ -181,11 +237,8 @@ void FrontView::fileMenu(SkPoint at) {
     it.checked = i == now;
     items.push_back(std::move(it));
   }
-  if (fHost.saveFile) items.push_back({"Save Device as File\xE2\x80\xA6", [this] {
-    const Value g = fHost.patch();
-    std::string name(g.get("front").get("name").str());
-    fHost.saveFile(name.empty() ? "My device" : name, deviceText(g, fHost.effect));
-  }});
+  items.push_back({"Check Device", [this] { check(); }});
+  if (fHost.saveFile) items.push_back({"Save Device as File\xE2\x80\xA6", [this] { save(); }});
   if (fHost.openFile) items.push_back({"Open Device File\xE2\x80\xA6", [this, w = std::weak_ptr<int>(fAlive)] {
     fHost.openFile([this, w](const std::string& text) {
       if (w.expired()) return;
@@ -202,6 +255,37 @@ void FrontView::fileMenu(SkPoint at) {
     items.push_back(std::move(it));
   }
   openMenu(*window(), items, at);
+}
+
+void FrontView::save() {
+  auto write = [](const GridHost& host) {
+    const Value g = host.patch();
+    const std::string name(g.get("front").get("name").str());
+    host.saveFile(name.empty() ? "My device" : name, deviceText(g, host.effect));
+  };
+  const std::vector<std::string> bad = deviceProblems(fHost.patch(), fHost.effect);
+  if (bad.empty() || !window()) { write(fHost); return; }
+  std::string text;
+  for (auto& s : bad) text += (text.empty() ? "" : "\n") + s;
+  ui::openDialog(*window(), "Check device", text, {"Fix and save", "Save anyway", "Cancel"},
+                 [this, write, w = std::weak_ptr<int>(fAlive)](int i) {
+    if (w.expired() || i < 0 || i > 1) return;
+    if (i == 0 && fHost.edit) { fHost.edit(deviceFix(fHost.patch(), fHost.effect), "g"); refresh(); }
+    write(fHost);
+  });
+}
+
+void FrontView::check() {
+  if (!window()) return;
+  const std::vector<std::string> bad = deviceProblems(fHost.patch(), fHost.effect);
+  if (bad.empty()) { ui::openDialog(*window(), "Check device", "Ready to share", {"OK"}, [](int) {}); return; }
+  std::string text;
+  for (auto& s : bad) text += (text.empty() ? "" : "\n") + s;
+  ui::openDialog(*window(), "Check device", text, {"Fix", "Cancel"}, [this, w = std::weak_ptr<int>(fAlive)](int i) {
+    if (w.expired() || i != 0 || !fHost.edit) return;
+    fHost.edit(deviceFix(fHost.patch(), fHost.effect), "g");
+    refresh();
+  });
 }
 
 void FrontView::paint(SkCanvas* c, const ui::Ctx& x) {
