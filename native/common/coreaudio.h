@@ -114,6 +114,7 @@ struct OutputStream {
     }
     std::vector<float> scratch[2];
     bool running = false;
+    bool web = true;   // Fortuan OS: this card plays the web's sound too (web_in.h). One card only: the pipe has one reader. Set before start()
     // the format the system hands this program for the device: float when the system mixes, the device's own
     // integer format when it does not
     bool vFloat = true, vAlignedHigh = true, vBigEndian = false; int vBits = 32, vBytes = 4;
