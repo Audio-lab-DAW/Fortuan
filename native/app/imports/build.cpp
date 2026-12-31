@@ -22,6 +22,9 @@
 #include "imports/als_read.h"
 #include "imports/bitwig_read.h"
 #include "imports/rpp_read.h"
+#include "imports/flp_read.h"
+#include "imports/s1_read.h"
+#include "imports/ptx_read.h"
 #include "imports/daw_read.h"
 #include "rest/rest.h"
 #include "samples/library.h"
@@ -668,14 +671,17 @@ std::unique_ptr<song::Song> makeSong(Built& B, const std::string& name, std::str
 std::string trackId(int index) { return "tim" + std::to_string(index); }
 
 bool isForeign(const std::string& path) { return !foreignApp(path).empty(); }
-std::string foreignApp(const std::string& path) { return isAbletonSet(path) ? "Ableton Live" : isDawproject(path) ? "DAWproject" : isBitwigProject(path) ? "Bitwig Studio" : isReaperProject(path) ? "REAPER" : ""; }
-std::string foreignKind(const std::string& path) { return isAbletonSet(path) ? "Ableton Live Set" : isBitwigProject(path) ? "Bitwig Studio project" : isReaperProject(path) ? "REAPER project" : foreignApp(path); }
+std::string foreignApp(const std::string& path) { return isAbletonSet(path) ? "Ableton Live" : isDawproject(path) ? "DAWproject" : isBitwigProject(path) ? "Bitwig Studio" : isReaperProject(path) ? "REAPER" : isFlStudioProject(path) ? "FL Studio" : isStudioOneProject(path) ? "Studio One" : isProToolsProject(path) ? "Pro Tools" : ""; }
+std::string foreignKind(const std::string& path) { return isAbletonSet(path) ? "Ableton Live Set" : isBitwigProject(path) ? "Bitwig Studio project" : isReaperProject(path) ? "REAPER project" : isFlStudioProject(path) ? "FL Studio project" : isStudioOneProject(path) ? "Studio One song" : isProToolsProject(path) ? "Pro Tools session" : foreignApp(path); }
 
 bool readForeign(const std::string& path, Project& out, std::string& err, bool deep) {
   if (isAbletonSet(path)) return readAbleton(path, out, err, deep);
   if (isDawproject(path)) return readDawproject(path, out, err, deep);
   if (isBitwigProject(path)) return readBitwig(path, out, err, deep);
   if (isReaperProject(path)) return readReaper(path, out, err, deep);
+  if (isFlStudioProject(path)) return readFlStudio(path, out, err, deep);
+  if (isStudioOneProject(path)) return readStudioOne(path, out, err, deep);
+  if (isProToolsProject(path)) return readProTools(path, out, err, deep);
   err = "is not a file of an app Fortuan reads";
   return false;
 }

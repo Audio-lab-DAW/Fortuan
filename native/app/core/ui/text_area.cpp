@@ -250,7 +250,7 @@ bool TextArea::pointer(const PointerEvent& e, SkPoint p) {
 
 bool TextArea::scroll(const ScrollEvent& e, SkPoint) {
   const float was = fScroll;
-  fScroll -= e.precise ? e.dy : e.dy * 40;
+  fScroll -= e.dy;
   clampScroll();
   if (fScroll != was) invalidate();
   return fTall > inner() + 1;

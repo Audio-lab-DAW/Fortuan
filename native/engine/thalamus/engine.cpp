@@ -91,6 +91,7 @@
 // alengine 0.25, new rule 1.76: {"cmd":"played","ids":"[ids]","now":"[ids]","on":bool} names the tracks that may be played live
 //   and those about to be (armed). While such a track is played or sung on it waits for nobody (no compensation hold, no early
 //   shift), and its own clips stay in time with the others: BusGraph::lowStep. Renders and exports never see it.
+//   "slow": ms (0 = off): such a track also leaves out its own effects that take its effects' delay over that (BusGraph::slowSkip).
 // alengine 0.26 (task NB H30 step 1): the effect 'etape' (Echo Tape, core/dev_echotape.h), native only.
 // alengine 0.27 (task NB H30 step 2): Echo Tape's Swing, Pulse, Pattern's tap swing and pan shapes (patpan).
 //   Also Acid v2 (lane L's SND-7): a diode-style ladder with the drive in the loop, the accent capacitor, Accent decay,
@@ -804,6 +805,7 @@ static void renderProject(float* L, float* R, int frames);
 #include "parts/standin.inc"   // the song keeps its time while the sound card is gone
 #include "parts/device.inc"
 #include "parts/direct.inc"
+#include "parts/pace.inc"   // the song never runs at another speed than its tempo
 #include "parts/commands.inc"
 
 // ---- task NUI1: the library's API (thalamus.h) ------------------------------------------------------------------------
@@ -1044,6 +1046,7 @@ void referencePlay(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<
     RFT.pv.play(S);
 }
 void referenceLevel(bool on, float gain) { RFT.gain = std::max(0.f, std::min(16.f, gain)); RFT.on = on; }
+void mixTrim(float gain) { RFT.trim = std::max(0.f, std::min(1.f, gain)); }
 void previewStop() { std::lock_guard<std::mutex> l(gPreviewLock); PVW.stop(); }
 void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from) {
     std::lock_guard<std::mutex> l(gPreviewLock);

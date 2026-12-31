@@ -359,11 +359,15 @@ class Engine {
   // and the sound card's buffer is small meanwhile); the song itself stays in time
   void reducedLatency(bool on) { if (on != lowMonitor) { lowMonitor = on; sendLiveTracks(); } }
   bool lowMonitor = true;
+  // the setting audio.skipSlow: a track that is played or sung on leaves out its own effects that would delay it by more than
+  // this many milliseconds (0 = none are left out)
+  void skipSlow(double ms) { if (ms != slowMs) { slowMs = ms; sendLiveTracks(); } }
+  double slowMs = 0;
   int liveSent = 0;
   // how late everything is (the engine's {"cmd":"lat"}): asked when the pointer comes over a device, at most twice a second
   struct Latencies {
     double rate = 0;
-    struct Track { int inst = 0, all = 0; bool low = false; std::vector<int> fx; };
+    struct Track { int inst = 0, all = 0; bool low = false; std::vector<int> fx, skip; };  // skip: effects left out while the track is played
     std::map<std::string, Track> tracks;  // by track id, "@master"
   } latencies;
   void askLatencies();
@@ -461,6 +465,9 @@ class Engine {
   using Samples = std::shared_ptr<const std::vector<float>>;
   virtual void referencePlay(Samples L, Samples R, double rate, double at) { (void)R; (void)rate; if (L) { ++refPlays; refAt = at; } else ++refStops; }
   virtual void referenceLevel(bool on, float gain) { refOn = on; refGain = gain; }
+  // the mix's listening level: the assistant's versions compared at one loudness. Heard only, never exported
+  virtual void mixTrim(float gain) { trimNow = gain; }
+  float trimNow = 1;
   int refPlays = 0, refStops = 0;
   double refAt = 0;
   bool refOn = false;
