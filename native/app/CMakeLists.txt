@@ -439,6 +439,7 @@ target_sources(fn_core PRIVATE cloud/place.cpp cloud/keeper.cpp cloud/cloud.cpp 
 target_sources(fn_core PRIVATE together/parts.cpp together/folder.cpp together/together.cpp together/sound.cpp together/outside.cpp together/have.cpp together/window.cpp)  # one song, several people
 target_sources(fn_core PRIVATE tips/tips.cpp tips/stage.cpp tips/demo_song.cpp tips/tips_window.cpp)  # Tips: every function on the real thing
 target_sources(fn_core PRIVATE workshop/workshop.cpp)  # task NGP5: Workshop
+target_sources(fn_core PRIVATE terminal/shell.cpp terminal/window.cpp)  # the terminal
 # app frame checks (settings, palette, start screen, updater, crash guard...); not in the browser build
 if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_frame_test tests/frame_test.cpp)
@@ -790,6 +791,8 @@ if(NOT EMSCRIPTEN)
   # task NGP3: the parity list's missing commands through the registry
   add_executable(fortuan_native_workshop_test tests/workshop_test.cpp)
   target_link_libraries(fortuan_native_workshop_test PRIVATE fn_core)
+  add_executable(fortuan_native_terminal_test tests/terminal_test.cpp)
+  target_link_libraries(fortuan_native_terminal_test PRIVATE fn_core)
   add_executable(fortuan_native_feedback_test tests/feedback_test.cpp)
   target_link_libraries(fortuan_native_feedback_test PRIVATE fn_core)
   add_executable(fortuan_native_crash_test tests/crash_test.cpp)
@@ -1066,6 +1069,7 @@ if(NOT EMSCRIPTEN)
     add_test(NAME lessons-${PART_NAME} COMMAND fortuan_native_lessons_test --only ${PART} --out ${CMAKE_BINARY_DIR}/lessons-out-${PART_NAME})
   endforeach()
   add_test(NAME workshop COMMAND fortuan_native_workshop_test --out ${CMAKE_BINARY_DIR}/workshop-out)
+  add_test(NAME terminal COMMAND fortuan_native_terminal_test --out ${CMAKE_BINARY_DIR}/terminal-out)
 endif()
 add_test(NAME headless COMMAND fortuan_native_headless --out ${CMAKE_BINARY_DIR}/headless-out --frames 120)
 if(EMSCRIPTEN)

@@ -18,6 +18,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Look for new samples |  | `smp.rescan` |
 | Save As… | Cmd/Ctrl+Shift+S | `file.saveAs` |
 | Export… | Cmd/Ctrl+Shift+R | `file.export` |
+| Upsample file… |  | `file.improve` |
 | Quick export: mixdown |  | `file.quickMix` |
 | Quick export: stems |  | `file.quickStems` |
 | Export stems… |  | `file.exportStems` |
@@ -129,6 +130,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Mix snapshots |  | `mix.snaps` |
 | Routing map |  | `mix.routing` |
 | Performance impact in Mixer |  | `mixer.impact` |
+| Real singer for Vocal (download)… |  | `inst.vocal.singer` |
 | Cortex models (download real instruments)… |  | `inst.cortex.models` |
 | Follow playhead | Cmd/Ctrl+Shift+F | `view.follow` |
 | Song overview | Cmd/Ctrl+Alt+O / Shift+O | `view.overview` |
@@ -179,6 +181,10 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Frequency map of whole song |  | `ni.freqMap` |
 | Kick and bass lab (is the kick in tune with the bass?) |  | `ni.kickBass` |
 | Why is this clipping? (where it clipped) |  | `ni.clipExplain` |
+| Sound Lab |  | `view.soundPicker` |
+| Artist Name Lab |  | `view.nameLab` |
+| Song Name Ideas |  | `view.songNames` |
+| Vocal window |  | `vocal.window` |
 | Visualizer |  | `view.visualizer` |
 | Master loudness |  | `view.loudness` |
 | Analyser | Shift+V | `view.spectrum` |
@@ -292,6 +298,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Report an assistant answer… |  | `assistant.report` |
 | Tips… |  | `help.tips` |
 | Point at things | F1 | `help.tutorial` |
+| Terminal |  | `app.terminal` |
 
 ## Edit
 
@@ -514,10 +521,10 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Unmute selected clips |  | `clip.muteOff` |
 | Clip gain 1 dB louder |  | `clip.gainUp` |
 | Clip gain 1 dB softer |  | `clip.gainDown` |
-| Transpose the selected MIDI clips up a semitone |  | `clip.semiUp` |
-| Transpose the selected MIDI clips down a semitone |  | `clip.semiDown` |
-| Transpose the selected MIDI clips up an octave |  | `clip.octUp` |
-| Transpose the selected MIDI clips down an octave |  | `clip.octDown` |
+| Transpose selected clips up a semitone |  | `clip.semiUp` |
+| Transpose selected clips down a semitone |  | `clip.semiDown` |
+| Transpose selected clips up an octave |  | `clip.octUp` |
+| Transpose selected clips down an octave |  | `clip.octDown` |
 | Loop the clip: repeat it up to the next clip, or take the repeats away |  | `clip.loop` |
 | Split clips at the edges of the range, or of the loop |  | `clip.splitLoop` |
 | Split the audio clips at their hits (transients) |  | `clip.splitHits` |
@@ -573,6 +580,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add a Butterfly track (a synth that runs on chaos) |  | `inst.bfly.add` |
 | Add a Rosetta track (two sounds in one note that melt into each other) |  | `inst.meldo.add` |
 | Add an Electrum track (melts any two instruments into one) |  | `inst.etrum.add` |
+| Add a Keys track (organ, electric piano, clav and tape strings) |  | `inst.keybd.add` |
 | Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood) |  | `inst.carou.add` |
 | Add a Vocal track (a voice built from a real throat) |  | `inst.thrt.add` |
 | Add a Canvas track (paint sound) |  | `inst.canvs.add` |
@@ -586,7 +594,15 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Add Catch to selected track |  | `fx.catch.add` |
 | Add Colibri to selected track |  | `fx.colib.add` |
 | Add Bad Signal to selected track |  | `fx.bsig.add` |
+| Add an Outboard track (plays a hardware synth over MIDI) |  | `inst.outbi.add` |
+| Add Outboard to selected track |  | `fx.outbd.add` |
+| Add Looper to selected track |  | `fx.loopr.add` |
 | Add Punch Card to selected track |  | `fx.pcard.add` |
+| Add Move to selected track |  | `fx.move.add` |
+| Add Distort to selected track |  | `fx.heat.add` |
+| Add Widen to selected track |  | `fx.widen.add` |
+| Add Tape & Vinyl to selected track |  | `fx.wear.add` |
+| Add Chop to selected track |  | `fx.chop.add` |
 | Add Ceiba to selected track |  | `fx.ceiba.add` |
 | Add Crystal Forest to selected track |  | `fx.obsid.add` |
 | Add Serpent to selected track |  | `fx.serp.add` |
@@ -647,6 +663,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Go to start | Home | `transport.home` |
 | Stop |  | `transport.stop` |
 | Cycle (loop) on / off | L | `transport.loop` |
+| Next best loop | Alt+Shift+L | `loop.smartNext` |
 | Metronome | O | `transport.metronome` |
 | Count-in on / off |  | `transport.countIn` |
 | Tap tempo |  | `transport.tapTempo` |
@@ -823,6 +840,7 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 
 | Command | Key | Id |
 |---|---|---|
+| Start my mix (levels, EQ and dynamics to accept) |  | `mix.start` |
 | Fit to headroom (the loudest moments and the tracks behind them) |  | `mix.mfit` |
 
 ## Film
@@ -854,10 +872,18 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 |---|---|---|
 | Track presets… |  | `track.presets` |
 
+## Developer
+
+| Command | Key | Id |
+|---|---|---|
+| Rebuild Song from Audio… |  | `song.rebuild` |
+
 ## Sound
 
 | Command | Key | Id |
 |---|---|---|
+| Connect main device by itself: on or off |  | `audio.byRank` |
+| ASIO: driver settings, or use sound card's ASIO driver |  | `audio.asio` |
 | Look for sound cards again |  | `audio.refresh` |
 | Stop all sound |  | `audio.panic` |
 | Restart audio engine |  | `audio.restartEngine` |
@@ -952,4 +978,4 @@ Keys are those of a fresh install; own keys are set in the Workshop. A key works
 | Note editor: taller rows |  | `note.rowsTaller` |
 | Note editor: lower rows |  | `note.rowsLower` |
 
-861 commands.
+884 commands.
