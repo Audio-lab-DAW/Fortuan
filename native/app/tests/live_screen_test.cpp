@@ -188,10 +188,10 @@ int main(int argc, char** argv) {
   // ---- on, from the button, while the song stands
   a.click(mid(A->liveButton()->winRect()));
   a.settle(0.4);
-  ui::View* go = a.find("Go live");
-  check(go && !L.on(), "a click on the button: the ready check, Live still off");
+  ui::View* goLive = a.find("Go live");
+  check(goLive && !L.on(), "a click on the button: the ready check, Live still off");
   a.png("ready.png");
-  if (go) a.click(mid(go->winRect()));
+  if (goLive) a.click(mid(goLive->winRect()));
   a.settle(0.4);
   check(L.on() && A->liveButton()->on() && !a.find("Go live"), "Go live: Live is on");
   check(A->liveRowH() == ui::LiveRow::high(A) && a.row()->count() == 4, "the row of parts is there, with four buttons");

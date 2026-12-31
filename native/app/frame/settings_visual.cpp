@@ -317,6 +317,11 @@ struct Sec {
   int order = 0;
 };
 bool shownRow(const SettingTab& t, const SettingRow& r) {
+  if (t.id == "project" && r.kind == SettingRow::Action && settingsTop().count("project/0")) {  // drawn above the rows (core/project_page.h)
+    static const std::set<std::string> above = {"project.save", "project.saveAs", "project.open", "project.saveTemplate", "project.saveCopy",
+                                                "project.openBackup", "project.songInfo", "project.checkFile", "project.collectSamples", "project.missingSamples"};
+    if (above.count(r.id)) return false;
+  }
   return !(t.id == "layout" && (r.id == "layout.order" || r.id == "layout.headersRight"));  // the picture and the presets are these two
 }
 std::vector<Sec> sectionsOf(const SettingTab& t, int sub) {

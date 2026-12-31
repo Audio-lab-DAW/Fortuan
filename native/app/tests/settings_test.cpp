@@ -1231,7 +1231,7 @@ void testTemplates(const std::string& out) {
       openSettings(r.win(), p, [&r](const std::string& id) { r.fr().cmds.run(id); }, "project");
       r.settle(0.1);
       r.shot("settings-Project");
-      check(r.findAny("Collect all samples") && r.findAny("Song info…"), "Settings: the Project page has the song's buttons");
+      check(r.findAny("Save") && r.findAny("Collect") && r.findAny("Song info…") && r.findAny("Other song…"), "Settings: the Project page has the song's buttons and the songs to open");
       r.closeAll();
       p.set("project.backupsInApp", Json(true));
       const std::string dir = r.app->backupFolder(q->path);
@@ -2308,6 +2308,7 @@ void testPages(const std::string& out) {
       std::printf("     %s: %.1f ms for the whole window drawn anew (on the processor alone)\n", t.id.c_str(), ms);
     }
     std::vector<std::string> said;
+    for (const char* fold : {"Details", "More"}) r.fr().prefs.run[std::string("settings.open.") + fold] = 1;  // folded rows too
     const auto subs = settingSubPages(t.id);
     int shot = 0;
     for (size_t sub = 0; sub < std::max<size_t>(1, subs.size()); ++sub) {
@@ -2374,6 +2375,7 @@ void testPages(const std::string& out) {
     if (t.id != "mixer" && t.id != "plugins")
       for (auto& row : t.rows) {
         if (row.kind == SettingRow::Header || row.id == "layout.order" || row.id == "layout.headersRight") continue;
+        if (t.id == "project" && row.kind == SettingRow::Action) continue;  // the Save and Open columns hold these (checked above)
         bool has = false;
         for (auto& d : said) has |= d == row.label || d.rfind(row.label + ": ", 0) == 0 || (row.id == "look.theme" && d.rfind("Theme: ", 0) == 0);
         if (!has) { ++missing; std::printf("     no place on its page: %s\n", row.id.c_str()); }

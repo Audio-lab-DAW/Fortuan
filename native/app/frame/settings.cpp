@@ -769,7 +769,11 @@ class SettingsView : public Box {
     if (w == fW && h == fH) return;
     fW = w; fH = h;
     width(w).height(h);
-    fArt->setHidden(h < 560);
+    // the picture gives way to the list of pages: with the group headings the list is 600 tall, and a picture over it
+    // would hide the last pages (a click on one then hit the picture)
+    const float art = std::min(172.f, h - 686);
+    fArt->setHidden(art < 118);
+    if (art >= 118) fArt->height(art);
   }
   static constexpr float kMinW = 660, kMaxW = 900;  // wide enough for two columns of short sections side by side
   int tab() const { return fTab; }

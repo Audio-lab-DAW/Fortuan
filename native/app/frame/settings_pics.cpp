@@ -487,6 +487,7 @@ const std::map<std::string, Entry>& table() {
       {"live.edgeThick", {"Thick edge", [](const P& p) { liveEdge(p, 0, 3.4f); }}},
       {"live.black", {"Black", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-13, -6, 12, 5, p.trk, 1); p.box(1, 1, 12, 5, p.org, 1); }}},
       {"live.bigParts", {"Larger parts", [](const P& p) { p.box(-19, -8, 11, 16, p.lo); p.box(-6, -8, 12, 16, p.org); p.box(8, -8, 11, 16, p.lo); }}},
+      {"live.readyCheck", {"Ready check at Live button", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-17, -11 + i * 8.5f, 5, 5, i == 2 ? p.org : p.dim(p.lo, 0.9f)); p.box(-8, -10 + i * 8.5f, 24, 3, p.trk); } }}},
       {"live.stepBack", {"Tools step back", [](const P& p) { for (int i = 0; i < 4; ++i) p.box(-18 + i * 9.5f, -11, 7.5f, 5, p.dim(p.lo, 0.35f)); p.box(-18, -2, 20, 5, p.trk); p.box(-6, 6, 24, 5, p.org); }}},
       {"arrange.phStyle=logic", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1, 0); }}},
       {"arrange.phStyle=hair", {"Bold", [](const P& p) { playheadLook(p, p.hi, 2.4f, 0); }}},
