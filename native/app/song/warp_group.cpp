@@ -59,8 +59,8 @@ std::vector<WarpPt> derive(const Value& L, const Value& m) {
   if (dur <= 0) return {};
   const double lo = P.front().s - sh, hi = P.back().s - sh;
   std::vector<WarpPt> out;
-  // parts of this clip's audio the leader does not reach keep their own markers
-  if (lo > 1e-4) { for (const WarpPt& q : O) if (q.s < lo - 1e-4) out.push_back(q); }
+  // parts of this clip's audio the leader does not reach keep their own markers; one without any goes on as the leader does there
+  if (lo > 1e-4 && O.size() > 1) { for (const WarpPt& q : O) if (q.s < lo - 1e-4) out.push_back(q); }
   else out.push_back({0, at(P, sh) + db});
   std::vector<double> ends;
   for (size_t i = 0; i < P.size(); ++i) {
@@ -71,7 +71,7 @@ std::vector<WarpPt> derive(const Value& L, const Value& m) {
     if (i == 0 || i + 1 == P.size()) ends.push_back(s);
     out.push_back(q);
   }
-  if (hi < dur - 1e-4) { for (const WarpPt& q : O) if (q.s > hi + 1e-4) out.push_back(q); }
+  if (hi < dur - 1e-4 && O.size() > 1) { for (const WarpPt& q : O) if (q.s > hi + 1e-4) out.push_back(q); }
   else out.push_back({dur, at(P, dur + sh) + db});
   inOrder(out);
   std::vector<WarpPt> r;
@@ -433,6 +433,7 @@ void Song::warpMates(fm::Tx& t) const {
 }
 
 void Song::shareWarp(fm::Tx& t) const {
+  if (!fWarpEach) warpMates(t);
   const Value before = value().get("tracks"), T = t.root().get("tracks");
   if (before.sameNode(T)) return;
   auto changed = [&](const Value& now, auto&& each) {  // the clips whose warp is another one than before the edit
@@ -453,7 +454,6 @@ void Song::shareWarp(fm::Tx& t) const {
     }
   };
   if (!fWarpEach) {
-    warpMates(t);
     std::vector<std::string> lead;
     std::set<std::string> did;
     changed(T, [&](size_t, const Value& c) { if (c.get("wg").isObj() && did.insert(text(c.get("wg").get("g"))).second) lead.push_back(text(c.get("id"))); });
