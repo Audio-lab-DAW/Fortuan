@@ -183,6 +183,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 
 - Group Tracks (Ctrl+G) `track.group`
 - Ungroup (Ctrl+Shift+G) `track.ungroup`
+- Edit Tracks Together `track.editTogether`
 - Fold or Unfold (U) `track.fold`
 - Fold or Unfold Every Group (Alt+U) `track.foldAll`
 

@@ -25,6 +25,7 @@ static std::string playAt(double beat, double inMs) {
     if (E.bounceShares.load()) bounceYield();
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
     NPG.release();   // the output guard lets go with a new Play (it mutes again if the fault is still there)
+    paceBeforePlay();   // never at another speed than the tempo (parts/pace.inc)
     E.outPub = -1; E.stopReq = false; E.modQ = 0;   // task SLF: Free modulators start again
     { const long long wf = (long long)std::llround(inMs * E.rate.load() / 1000.0); NPC.play(wf, E.rate.load()); E.waitFrames = wf; }   // task NP 29: the count-in set first, then the head start
     E.seekReq = (long long)std::llround(beat * framesPerBeat());   // last: the device's thread, which may take it at once, sets the wait itself when it follows Ableton Link
@@ -102,6 +103,7 @@ static void startEngine() {
 #endif
             std::lock_guard<std::mutex> g(E.cmdM);
             if (E.latRun.load()) lowTick(false);
+            if (E.latRun.load()) paceTick(steadyNs());
             if (!E.latRun.load() || !E.graph || !E.doc.head) continue;
             {   // task NB 0.91: once the knob has stood for a quarter second (a drag does not redo it every tick)
                 const uint64_t sq = devLatNow();
