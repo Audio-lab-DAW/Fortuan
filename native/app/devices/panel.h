@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the one panel engine every device and instrument is built by.
 // Ilja's standard (9 Dec): picture left, parameters right; tabs on top for complex devices; presets always visible at the
 // top left of the parameter side, next to the tabs. The frame (colour line, name, power, modulators with the Map icon,
@@ -20,6 +23,8 @@
 #include "devices/grid_view.h"
 #include "devices/inst_pics.h"
 #include "devices/pictures.h"
+#include "devices/plug_down.h"
+#include "devices/sound_view.h"
 #include "devices/train.h"
 #include "song/measure.h"
 #include "value.h"
@@ -184,6 +189,8 @@ struct DeviceHost {
   std::function<void(const DeviceState&)> openPlugin;       // a VST3 slot (s["key"], s["name"]): its own panel (stage 13)
   std::function<void(const DeviceState&)> openPluginWindow;  // and the plug-in's own window (a second time: it closes)
   std::function<bool(const DeviceState&)> pluginWindowOpen;  // is it open now
+  std::function<PlugDown(const DeviceState&)> pluginDown;    // it stopped: the device is grey (devices/plug_down.h)
+  std::function<void(const DeviceState&)> pluginAgain;       // and its button
 };
 
 // the selected Pro EQ band's dials: "band.f", "band.g", "band.q", "band.dr", "band.th"
@@ -207,6 +214,12 @@ class PictureView : public ui::View {
   void setDuck(int count, float key, float gain);  // a report of the Ducker
   // a report of the live spectrum (the EQ's picture then moves until it has fallen away)
   void setSpectrum(const std::vector<float>& post, const std::vector<float>& pre, const std::vector<float>& moves);
+  // an effect's sound picture in place of its own (sound_view.h): shown, what the engine measured, and whether Delta is heard
+  void showSound(bool on);
+  bool soundShown() const { return fSoundOn; }
+  void soundTold(const std::vector<float>& report, float louder);
+  void soundDelta(bool on) { if (on != fDelta) { fDelta = on; if (fSoundOn) { fSound.clear(); View::invalidate(); } } }
+  const SoundView& sound() const { return fSound; }
   void measured();  // a measuring device: its gauge has something new (gauge.h)
   bool tick(double now) override;
   int addBand(double hz, double db, std::string type = "", double q = 0);  // its number, -1 = there are 12 already
@@ -224,7 +237,7 @@ class PictureView : public ui::View {
   PicUi& ui() { return fUi; }
   std::function<void()> onSteps;  // Arpeggiator: a step's bar (loudness) or its transpose under it was dragged
   void paint(SkCanvas* c, const ui::Ctx& x) override;
-  Cursor cursorAt(SkPoint p, uint32_t) const override { return slidesAt(p) || (fDrag && fHeld.look == PicHandle::Thumb) ? Cursor::SizeH : fUi.draw && !fDrag ? Cursor::Cross : fDrag ? Cursor::Grabbing : turnsAt(p) ? Cursor::Grab : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return fSoundOn ? Cursor::None : slidesAt(p) || (fDrag && fHeld.look == PicHandle::Thumb) ? Cursor::SizeH : fUi.draw && !fDrag ? Cursor::Cross : fDrag ? Cursor::Grabbing : turnsAt(p) ? Cursor::Grab : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override;
@@ -274,6 +287,10 @@ class PictureView : public ui::View {
   const char* turnsAt(SkPoint p) const;  // a drag there turns the picture itself
   Moving fMove;
   StillCopy fStill;
+  SoundView fSound;
+  std::vector<ui::View*> fUnder;  // what lies over the picture (a Grid's patch), put away while the sound picture shows
+  bool fSoundOn = false, fDelta = false;
+  float fLouder = 0;
   int fPaints = 0;
   double fToldAt = -1;  // when a report last had something to show
   double fPlace = -1, fRan = -1, fRanAt = -1;  // fRan: the song's place at the last runs(), and when that was
@@ -291,7 +308,7 @@ class PictureView : public ui::View {
 // a small icon button (power, Map, fold, remove, preset arrows)
 class IconButton : public ui::View {
  public:
-  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar, Save, Difference };
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar, Save, Difference, Sound };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool shift = false;  // Shift was down at the click
@@ -428,10 +445,14 @@ class DevicePanel : public ui::View {
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
   ListenKeys* listenKeys() const { return fKeys; }  // Match and Dry of the Limiter; null = it has none
   void setDifference(bool on);  // its Difference button is lit
+  void showSound(bool on);      // the sound picture in place of the device's own (sound_view.h); kept by the device while the app runs
+  IconButton* soundButton() const { return fSoundBtn; }
   void updateLooks(bool moving);
   bool modsMove() const { return fModsMove; }  // after updateLooks: a shown dial has a modulator whose place can be drawn
   uint64_t looksAsked = 0;
   PictureView* picture() const { return fPic; }
+  void showDown();                    // a plug-in that stopped, or is back: grey, or not
+  PlugCover* cover() const { return fCover; }
   void canvasPut(const char* key, const std::string& text);  // Canvas: another sheet ("pic") or the sound in it ("buf"), one undo step
   void runTool(const std::string& id);  // the picture's tools (InstPic::tools): the buttons beside it and its right-click menu
   // Remote Controls (remotes.cpp): 8 dials in the picture's place, each turns a parameter of this device that you pick
@@ -481,6 +502,7 @@ class DevicePanel : public ui::View {
   void setReduction(float dB) { if (wantsReduction()) fRed->setLevel(dB / 24); }
   ui::MeterView* reductionView() const { return fRed; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  void paintOver(SkCanvas* c, const ui::Ctx& x) override;  // a bypassed device: dimmed beside its rail
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "device " + fD.type; }
 
@@ -532,14 +554,14 @@ class DevicePanel : public ui::View {
   bool tableChoice(const std::string& k) const;        // a choice that also offers the song's own wavetables
   // a choice that names the track whose notes the device follows: Keystone's Track, Notes from on the Comb and on Resonant
   // Matter, Filament and Lattice. Its list is the song's tracks (DeviceHost::noteTracks), its value a track's id
-  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "srcM" || k == "ksrcT" || k == "ptrk"; }
+  static bool trackChoice(const std::string& k) { return k == "srcT" || k == "srcM" || k == "ksrcT" || k == "ptrk" || k == "playT"; }
   std::string tableId(const std::string& n) const;     // and what it is set to for table n
   // a choice whose list or whose words come from the song or from the other settings: a track, the notes of the Volume
   // Shaper's track, the bands it has. Its words now ("" = the plain ones), and whether its list is one of these
   std::string choiceSays(const ChoiceDef* ch) const;
   bool ownList(const std::string& k) const { return trackChoice(k) || soundsChoice(k) || portChoice(k) || (fD.type == "ftvs" && !fD.inst && (k == "nf" || k == "bs")); }
   // Talavera's My sounds: any number of the song's sounds, their ids with commas between
-  bool portChoice(const std::string& k) const { return fD.type == "outbi" && k == "port"; }  // Outboard, the instrument: a MIDI output by its name
+  bool portChoice(const std::string& k) const { return (fD.type == "outbi" && k == "port") || (fD.type == "catch" && k == "mo"); }  // Outboard and Catch: a MIDI output by its name
   bool soundsChoice(const std::string& k) const { return fD.type == "tala" && !fD.inst && k == "own"; }
   void soundsMenu(const ChoiceDef* ch, SkPoint at);
   void tilesPicked(const std::string& key);            // Talavera: Another track asks for the track, My sounds for the sounds
@@ -621,6 +643,7 @@ class DevicePanel : public ui::View {
   LevelNow fLevelNow;
   bool fMatching = false;
   PictureView* fPic = nullptr;
+  PlugCover* fCover = nullptr;
   ui::MeterView *fMeter = nullptr, *fRed = nullptr;
   std::vector<View*> fPages;
   std::vector<ui::Button*> fTabBtns;
@@ -664,7 +687,7 @@ class DevicePanel : public ui::View {
   void remoteMenu(int slot, SkPoint at);
   void remotePageMenu(int page, SkPoint at);
   View* fRc = nullptr;
-  IconButton *fRcBtn = nullptr, *fDiffBtn = nullptr;
+  IconButton *fRcBtn = nullptr, *fDiffBtn = nullptr, *fSoundBtn = nullptr;
   RemoteMap* fRcOver = nullptr;
   std::vector<RemotePage> fRcFirst;             // what it starts with: the device's first dials
   std::array<ui::Dial*, 8> fRcDials{};

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "frame/store.h"
 
 #include <algorithm>
@@ -5,6 +8,12 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace fn::frame {
 namespace fs = std::filesystem;
@@ -22,13 +31,23 @@ bool writeFileAtomic(const std::string& path, const std::string& data) {
   std::error_code ec;
   fs::create_directories(fs::path(path).parent_path(), ec);
   std::string tmp = path + ".tmp";
-  {
-    std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-    if (!f) return false;
-    f << data;
-    f.flush();
-    if (!f) return false;
-  }
+  // flushed before the swap, so that a power cut cannot leave an empty file under the real name
+#ifdef _WIN32
+  FILE* f = _wfopen(fs::u8path(tmp).c_str(), L"wb");
+#else
+  FILE* f = std::fopen(tmp.c_str(), "wb");
+#endif
+  if (!f) return false;
+  bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size() && std::fflush(f) == 0;
+#ifdef _WIN32
+  ok = ok && _commit(_fileno(f)) == 0;
+#elif defined(F_BARRIERFSYNC)
+  ok = ok && (fcntl(fileno(f), F_BARRIERFSYNC) == 0 || fsync(fileno(f)) == 0);  // macOS: keeps the order, without the long full flush
+#else
+  ok = ok && fsync(fileno(f)) == 0;
+#endif
+  ok = std::fclose(f) == 0 && ok;
+  if (!ok) return false;
   fs::rename(tmp, path, ec);
   return !ec;
 }
@@ -102,13 +121,22 @@ bool Prefs::save() {
 bool Prefs::load() {
   std::string t;
   fVals.clear();
+  recovered = false;
   if (!readFile(fDir + "/settings.json", &t)) return false;
+  // a second copy, of the last settings.json that could be read: it stands in when the file is damaged
+  const std::string good = fDir + "/settings.json.good";
   bool ok = false;
   Json j = Json::parse(t, &ok);
-  if (!ok || j.type != Json::Obj) {
+  if (ok && j.type == Json::Obj) {
+    std::string was;
+    if (!readFile(good, &was) || was != t) writeFileAtomic(good, t);
+  } else {
     std::error_code ec;
     fs::rename(fDir + "/settings.json", fDir + "/settings.json.bad", ec);
-    return false;
+    if (!readFile(good, &t)) return false;
+    j = Json::parse(t, &ok);
+    if (!ok || j.type != Json::Obj) return false;
+    recovered = true;
   }
   if (const Json* v = j.find("values"))
     for (auto& kv : v->o) {
@@ -117,7 +145,7 @@ bool Prefs::load() {
       if (d != fDefs.end() && same(d->second, kv.second)) continue;  // it became the default since: no change any more
       fVals[kv.first] = kv.second;
     }
-  fDirty = false;
+  fDirty = recovered;  // written again under the real name at the next save
   return true;
 }
 

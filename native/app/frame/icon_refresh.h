@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the computer takes the app's new picture (26 Dec 2026). The Dock and the Windows taskbar keep their own copy
 // of an app's icon and go on showing it after an update, some of them until the next login. So whoever puts a version with a
 // changed icon in place, the updater or an installer, tells them once: no reinstalling, nothing to type.

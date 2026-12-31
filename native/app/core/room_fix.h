@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: room correction in the normal version (Ilja, 27 Dec 2026: "connect a microphone and start doing room correction
 // for the location that you're in or a venue"; docs/native-ui/room-correction.md). A place is what was heard at up to nine spots,
 // the settings, and what came of them when Apply was pressed: that, and only that, sounds from then on, behind the master, on the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Vocal window (vocal/window.cpp), used by hand as a person does it: words typed, Play, a note picked and
 // moved, ideas, rap, singers, dials, each with undo. A picture of every state goes to --out.
 //   fortuan_native_vocal_window_test --out DIR [--theme ID]

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan OS: shaking the pointer from side to side makes it big for a moment, so it is found again (Ilja's pick PS2, 27 Dec 2026).
 #pragma once
 #include <cmath>

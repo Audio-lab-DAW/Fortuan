@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): AiServices, its commands, the job pump, MIDI files, sing to notes, song measuring.
 #include "ai/ai.h"
 #include "ai/child.h"
@@ -70,6 +73,7 @@ AiServices::AiServices(ui::Window& w, frame::AppFrame& f, SongBridge b, std::uni
   addMixSkills(*studio);
   addArrangeSkills(*studio);
   addWriteSkills(*studio);
+  addHearSkills(*studio);
   addListenSkills(*studio);
   addCheckSkills(*studio);
   addFixSkills(*studio);

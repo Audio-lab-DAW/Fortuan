@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task KST (Ilja, 19 Dec 2026: "start all 3 of them and also make the later stages for the same device"): Keystone ('kstone'),
 // the key-aware spectral reverb, in 421Thalamus.
 //

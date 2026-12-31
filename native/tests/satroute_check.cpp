@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Saturate's ways and its tuned feedback (dev_satroute.h): `bands` without feedback is dev_sat.h bit for bit; each way sounds, stays
 // bounded and gives the same at every block size; the feedback rings on its note and goes silent after the sound; nothing clicks.
 //   build/alsatroutecheck [--wav DIR]

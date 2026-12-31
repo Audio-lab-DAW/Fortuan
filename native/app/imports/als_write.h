@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: writes a neutral project (foreign.h) as an Ableton Live Set, as Live 11.0 saves one, so that Live 11 and 12
 // open it (docs/native-ui/together.md, section 8; docs/imports/README.md). Live refuses a set in which a part it expects is
 // missing, or one it does not know is there, so the whole document is made here: every block with all its values, in the

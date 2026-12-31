@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The small reverb inside Ballistic (venom.cpp: Reverb, Size, Damping), since 24 Dec 2026 the reverbs' ring in its light
 // form (ring_room.h, docs/reverb-ring.md). What the room before it gave is written here as numbers, measured on the
 // engine of update 1.843, and must stay: how loud, how long at every frequency, when it begins. Better than before and

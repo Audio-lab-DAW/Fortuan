@@ -316,9 +316,11 @@ the pictures of a section to each other. What belongs together is the row, so th
 - **"As fast as the screen" says how fast that is** (Ilja, 25 Dec 2026: "In my case, it's 240 frames a second"): the
   option `display` of any choice is shown through `optionText` (settings.h), which adds the rate of the screen the window
   is on, "(240 a second)", in the closed button, the open list and the CPU menu. The open page reads it twice a second.
+- **An icon on every row** (31 Dec 2026, Ilja's pick): the small column at the left of a row shows what the row is about,
+  drawn, never its value as a number or a word. A row without a picture in settings_pics.cpp has its icon in
+  frame/settings_icons.cpp, by the row's id; settings_test fails on a row that has neither (`settingRowDrawn`).
 - **A picture says which row it is.** settings_pics.cpp takes a picture under the plain id of any row (a number, a bar, a
-  list, a text, a read-out too); the pictures by kind (an arrow for a button, a gauge for a bar) are only what a new row
-  gets until it has one. Under a number stands its unit when that is short, never words: they were too small to read.
+  list, a text, a read-out too). In a list of choices, under a number stands its unit when that is short, never words: they were too small to read.
 - Plug-ins' rows are such rows too (`addStripSection`), and cards on these pages have a faint outline (`Card`) and a
   white title (`lookHead(..., strong)`).
 - `fortuan_native_settings_test --pages 1` holds that name and control of every row stand at one height.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Grid's patch you can touch, as in the old web app: modules, cables, knobs, "+ Add", the big editor in
 // its own window, Fit, zoom and the help card. GridView is used twice: small in the device (a map of the patch while the
 // big editor is open) and big in the window. It draws only when something changed, and up to 30 times a second while its

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: every screen is recognised, gets the size that fits it and lines of one real thickness (Ilja, 30 Dec 2026).
 //   fortuan_native_screens_test --out DIR [--all FILE]     (FILE: many EDIDs, each with its length in four bytes in front)
 #include <cmath>

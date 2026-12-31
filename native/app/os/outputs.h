@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: the outputs mixer (Ilja, 27 Dec 2026: "a system-wide equalizer ... as if you have a virtual
 // interface mixer"; docs/native-ui/own-system-outputs.md). Every sound card with its volume, mute and equalizer; Dim, Mute and
 // Mono for all of them at once; places that keep the curves. The sound itself is worked on by tools/own-system/programs/

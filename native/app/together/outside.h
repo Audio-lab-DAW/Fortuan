@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: other programs in the folder of a shared song (docs/native-ui/together.md, section 8). What goes out at Send for a
 // friend without Fortuan, and what an Ableton Live Set or a DAWproject somebody saved there says about each track. Here: files and
 // comparing, no app; any thread. The app's side is in outside.cpp too.

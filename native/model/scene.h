@@ -9,6 +9,7 @@
 #pragma once
 #include "value.h"
 #include "json.h"
+#include "song_tuning.h"
 #include "vocals.h"
 #include "../common/note_devices.h"
 #include "../dsp/al_stage_room.h"   // the Stage's rooms and walls by name (numbers only, no sound code)
@@ -307,6 +308,7 @@ public:
             { auto it = nudge.find(id); if (it != nudge.end() && it->second > 0) n.set(key("nudgeUs"), Value::num(it->second)); }
             if (!bus && truthy(inst)) {
                 Value I = instOf(inst);
+                if (const std::string tune = tuning::engineText(S_.get("tun")); !tune.empty()) I = objWith(I, key("tun"), Value::str(tune));   // the song's own tuning (model/song_tuning.h)
                 if (std::string_view p = I.get("preset").str(); p == "vxsyn" || p == "vxkit") I = objWith(I, key("npvk"), Value::str(idText(t.get("id"))));  // the name these two answer the microphone under
                 std::vector<Value> clips;
                 Value cl = t.get("clips");

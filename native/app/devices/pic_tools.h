@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the buttons that change what a device's picture shows in one go: Invert, Reverse, Double, Flat, Random
 // for a drawn curve, Earlier, Later, Random, Clear for a row of steps (InstPic::tools). They stand side by side in one row
 // under the shape, each with a drawn sign; a design line places them with "c:@tools" (design.h). A right-click on the

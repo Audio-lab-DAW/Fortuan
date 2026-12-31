@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP3): the parity list's missing commands (see more_commands.h).
 #include "cmds/more_commands.h"
 #include "core/live_parts.h"
@@ -28,6 +31,7 @@
 #include "frame/json.h"
 #include "pianoroll/midi_file.h"
 #include "pianoroll/piano_roll.h"
+#include "rest/seal.h"
 #include "song/shape.h"
 #include "song/song.h"
 
@@ -263,6 +267,7 @@ void installMoreCommands(AppCore& app) {
     d.id = id;
     d.title = title;
     d.group = group;
+    d.palette = std::string(id) != "help.keySheet";  // a second name of help.shortcuts: its key stays, search shows one
     d.keywords = kw;
     d.run = std::move(run);
     d.checked = std::move(checked);
@@ -786,8 +791,8 @@ void installMoreCommands(AppCore& app) {
   if (liveParts) C("ses.panel", "Clip launcher (clip slots and scenes)…", "View", "clip launcher session scenes", S([](ui::ArrangeScreen* a, song::Song*) {
       a->setMode(a->mode() == ui::ArrangeScreen::Mode::Clips ? ui::ArrangeScreen::Mode::Arrangement : ui::ArrangeScreen::Mode::Clips);
     }));
-  C("ses.back", "Clip launcher: back to arrangement", "Transport", "launcher back arrangement", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().backAll(a->beatNow()); }));
-  C("ses.stopAll", "Clip launcher: stop all clips", "Transport", "launcher stop all", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().stopAll(a->beatNow()); }));
+  C("ses.back", "Clip launcher: back to arrangement", "Transport", "launcher back arrangement", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().backAll(a->edgeBeat()); }));
+  C("ses.stopAll", "Clip launcher: stop all clips", "Transport", "launcher stop all", S([](ui::ArrangeScreen* a, song::Song*) { a->launcher().stopAll(a->edgeBeat()); }));
   if (liveParts) {
     C("ses.fromSections", "Clip launcher: scenes from sections", "Edit", "launcher scenes sections", S([](ui::ArrangeScreen* a, song::Song* s) {
         int n = s->scenesFromSections();
@@ -830,6 +835,7 @@ void installMoreCommands(AppCore& app) {
   C("project.open", "Open project…", "File", "open", run("file.open"));
   C("project.saveAs", "Save as…", "File", "save as", run("file.saveAs"));
   C("project.export", "Export…", "File", "export bounce mixdown", run("file.export"));
+  C("project.checkSound", "Check sound", "File", "seal fingerprint same null test computer", [ap] { if (ap->sealer()) ap->sealer()->check(); });
   C("project.new", "New project…", "File", "new start tempo template", [ap] { ap->openNewSong(); });
   C("project.exportMidi", "Export MIDI (selected clip, or the whole song)", "File", "midi export mid", S([ap](ui::ArrangeScreen* a, song::Song* s) {
       std::vector<std::string> ids;

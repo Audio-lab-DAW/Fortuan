@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): analysis and AI, tied together for the app. AppCore makes one AiServices; it owns
 // the job threads, the network and key store, the model store (stems, ONNX Runtime, Cortex), the sample library, the
 // skills registry and the assistant, registers their commands in the ONE command registry and opens their screens:
@@ -5,6 +8,7 @@
 // The song is reached only through SongBridge (filled by AppCore), so this module never wraps another one: where a song
 // change is not built yet (stage 7/8/10 own them) the bridge function is empty and the feature says what it did instead.
 #pragma once
+#include "song/arrange_range.h"
 #include <functional>
 #include <memory>
 #include <set>
@@ -65,6 +69,7 @@ struct SongBridge {
   std::function<std::vector<int>()> selectedTracks;                    // the tracks of the selection, in song order
   std::function<void(int track)> selectTrack;
   std::function<std::vector<std::string>()> selectedClips;             // clip ids
+  std::function<bool(song::RangeSel&)> markedRange;                    // the time range marked in the arrangement
   // a render of `song` (a changed copy of the open one) to a WAV file, off the speakers: these tracks (none = all), beats
   std::function<void(const fm::Value& song, const std::vector<std::string>& tracks, double from, double to, double tail,
                      std::function<void(const std::string& wav)> done)> listen;  // "" = it did not work

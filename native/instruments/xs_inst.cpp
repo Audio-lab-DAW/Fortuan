@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Script instrument (preset "xsi"), native (task NP 20, lane V, 5 Dec): task XT-EX10's script instruments ("kind instrument"
 // in a device file's script, the small language of docs/script-language.md) in 421Brain. The page plays such an instrument
 // with a worklet running JavaScript its own compiler wrote (xtSiHost); this engine runs no user text and no JavaScript: the
@@ -95,7 +98,7 @@ protected:
             free_.push_back(vs_[o].k); vs_.erase(vs_.begin() + (long)o);
         }
         Voice v; v.k = free_.back(); free_.pop_back();
-        v.pitch = pitch; v.fq = 440 * std::pow(2.0, (pitch - 69) / 12.0); v.vl = std::max(0.0, std::min(1.5, vel));
+        v.pitch = pitch; v.fq = 440 * std::pow(2.0, (tuned(pitch) - 69) / 12.0); v.vl = std::max(0.0, std::min(1.5, vel));
         v.tl = tail_; v.born = ++seq_;
         std::fill(V_[v.k].begin(), V_[v.k].end(), 0.0); std::fill(M_[v.k].begin(), M_[v.k].end(), 0.f);
         run(v, P_.sec[0]);                       // note:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the tempo orbit (the web app's #scOrb): a small borderless picture in a corner of the arrangement whose
 // inner body goes round once per 4 bars and the outer one once per 16, with the bar and the tempo. Off by default.
 // Drawing rules (docs/perf/cpu-rules.md): it is told the beat by the arrangement's frame and is redrawn only when a body

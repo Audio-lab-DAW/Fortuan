@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 16): see files.h.
 #include "files/files.h"
 
@@ -483,6 +486,7 @@ void Exporter::bounced(bool ok, const std::string& res) {
         wo.dither = es.dither != "off";
         wo.shape = shapeFor(es.dither, es.format, es.bits);
         wo.flacBest = es.flacBest;
+        wo.madeBy = true;
         // the dither's noise: the song's own, or another one each time
         if (seed != 1) wo.seed = seed < 0 ? std::random_device{}() | 1u : (uint32_t)(seed * 2654435761u) | 1u;
         ok = writeAudio(j.out, pcm, wo, err);

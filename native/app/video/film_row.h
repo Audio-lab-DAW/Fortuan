@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the film over the tracks (docs/native-ui/video.md): its frames side by side, each shot from its first one on,
 // and under them the film's own sound. On it the moments as flags and the mood line, under it the sounds the film asks for, a row for each kind. It lies in seconds: when the tempo changes the
 // music moves under it. A drag on the frames winds the film; a double-click adds a moment.

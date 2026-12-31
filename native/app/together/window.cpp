@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Together window (File > Work together…, or the two people in a song's tab) and its place in the app. Two
 // pages: start or join, and the song's tracks with who has them. Drawn on change only.
 #include <algorithm>

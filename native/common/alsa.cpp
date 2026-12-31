@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // ALSA (Linux): the same device layer as coreaudio.cpp, for the app on Linux. Built only into the library the window app
 // links (AL_ALSA); the checks keep the null device (nulldevice.cpp), which is what a build machine without a sound card has.
 //   devices   first "default": what the computer plays through (PipeWire, PulseAudio or ALSA's own mixer), shared with the
@@ -17,6 +20,7 @@
 #include <sched.h>
 #include <sys/eventfd.h>
 #include <sys/inotify.h>
+#include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -311,6 +315,7 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     if (now != frames) err = std::to_string(d->bufMin) + " to " + std::to_string(d->bufMax) + " frames";
     return now == frames;
 }
+bool setCycleUsage(uint32_t, double) { return false; }
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {   // a card itself is never shared; the flag is what the app shows
     ownerPid = -1;
     std::lock_guard<std::mutex> g(gLock); Dev* d = find(dev); if (!d) { err = "no such device"; return false; }
@@ -468,8 +473,8 @@ struct Bus {   // the few calls of libdbus used here; DBusError is 32 bytes with
         errFree(&err); shut(c); unref(c); return ok;
     }
 };
-bool goRealtime(std::string& say) {
-    sched_param p{}; p.sched_priority = 60;
+bool goRealtime(std::string& say, int prio = 60) {
+    sched_param p{}; p.sched_priority = prio;
     bool ok = pthread_setschedparam(pthread_self(), SCHED_FIFO | SCHED_RESET_ON_FORK, &p) == 0;
     if (!ok) {
         static std::once_flag o; static Bus bus;
@@ -491,7 +496,7 @@ void endRealtime() {
     const int id = myTid(); for (auto& t : gRt) { int me = id; t.compare_exchange_strong(me, 0); }
     sched_param p{}; sched_setscheduler(0, SCHED_OTHER, &p);
 }
-struct Realtime { bool on; Realtime() { std::string s; on = goRealtime(s); } ~Realtime() { if (on) endRealtime(); } };
+struct Realtime { bool on; explicit Realtime(int prio = 60) { std::string s; on = goRealtime(s, prio); } ~Realtime() { if (on) endRealtime(); } };
 }  // namespace
 bool joinDeviceWorkgroup(uint32_t dev, double, WorkgroupJoin& j, std::string& why) {
     if (j.joined) leaveDeviceWorkgroup(j);
@@ -602,6 +607,25 @@ void lost(uint32_t dev) {   // unplugged: this thread ends, as the Mac's does; t
     { std::lock_guard<std::mutex> g(gLock); if (Dev* d = find(dev)) { d->there = d->known = false; gGone++; if (d->shared()) gAgain = 10; } }
     post("alive", dev); post("devices", 0);
 }
+// Fortuan OS: the system is a packed file, maybe on a slow stick, and there is no swap. Under memory pressure the kernel drops
+// program code and reads it again when it is needed: the sound thread would wait for the stick. So what was used once stays.
+void keepCode() {
+    rlimit l{}; if (getrlimit(RLIMIT_MEMLOCK, &l) != 0 || l.rlim_cur != RLIM_INFINITY) return;
+    FILE* f = fopen("/proc/self/maps", "r"); if (!f) return;
+    char line[4400];
+    while (fgets(line, sizeof line, f)) {
+        unsigned long a = 0, b = 0, inode = 0; char how[5] = "";
+        if (sscanf(line, "%lx-%lx %4s %*x %*x:%*x %lu", &a, &b, how, &inode) == 4 && inode && how[0] == 'r' && how[2] == 'x') mlock2((void*)a, b - a, MLOCK_ONFAULT);
+    }
+    fclose(f);
+}
+// ... and tools/own-system/programs/fortuan-pace.c keeps a core ready for this thread: it is told which one it is
+void sayThread(bool here) {
+    static const bool os = getenv("FORTUAN_SYSTEM") != nullptr; if (!os) return;
+    static std::atomic<int> said{0}; int was = here ? 0 : myTid();   // the first of several outputs has it
+    if (!said.compare_exchange_strong(was, here ? myTid() : 0)) return;
+    if (FILE* f = fopen("/run/fortuan/pace.d/sound", "w")) { if (here) fprintf(f, "%d\n", myTid()); fclose(f); }
+}
 // starts the thread and waits until its device runs; the body calls ready("") or ready(what is wrong)
 template <class Body> bool launch(const void* self, Body body, std::string& err) {
     Run* r = runFor(self, true);
@@ -634,9 +658,12 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             for (snd_pcm_sframes_t room; (room = snd_pcm_avail_update(p.h)) >= (snd_pcm_sframes_t)n;) if (snd_pcm_writei(p.h, buf.data(), n) <= 0) break;
             return snd_pcm_start(p.h);
         };
+        pthread_setname_np(pthread_self(), "fortuan-sound");
+        if (getenv("FORTUAN_SYSTEM")) keepCode();
         int s = fill(); if (s < 0) { ready(why(s)); return; }
         ready("");
-        Realtime rt;
+        Realtime rt(75);   // before the engine's helpers (60): what they do is for later, this is for now
+        sayThread(true);
         auto recover = [&](int x) {
             if (gone(x)) return false;
             overloads++;
@@ -649,7 +676,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             if (room < 0) { if (recover((int)room)) continue; lost(dev); break; }
             const auto t0 = std::chrono::steady_clock::now();
             const bool ups = up.on();   // the engine's frames are fewer then (live_rate.h)
-            const uint32_t made = (uint32_t)render(ups, ch, p.ch, (int)n, [&](float** x, int k) { WebIn::get().mix(x, k, ups ? p.rate / up.factor() : p.rate); });   // Fortuan OS: the video beside the song
+            const uint32_t made = (uint32_t)render(ups, ch, p.ch, (int)n, [&](float** x, int k) { if (web) WebIn::get().mix(x, k, ups ? p.rate / up.factor() : p.rate); });   // Fortuan OS: the video beside the song
             const uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
             callbacks++; framesTotal += made; sumNs += ns;
             if (ns > worstNs.load()) worstNs = ns;
@@ -676,6 +703,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             if (!ok) { lost(dev); break; }
         }
         snd_pcm_drop(p.h);
+        sayThread(false);
     }, err);
     return running;
 }

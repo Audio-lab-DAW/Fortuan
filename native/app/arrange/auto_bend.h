@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Bend band of the Automation editor. It lies right under the line it bends, on the same time, and is worked
 // like an equalizer: a click on it makes a dot, a dot is pulled up or down and moved along; the wheel, or its two small marks,
 // make it wider or narrower; a right-click says what kind it is (a hill, a spike, all before or after it, bigger or smaller

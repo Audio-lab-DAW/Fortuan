@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Frequency Shifter ('fshift'), written fresh 27 Dec 2026. Every partial moves by the same number of hertz: the sound and its copy a
 // quarter turn behind (dsp/al_quadrature.h) are turned against each other, so one sideband is left, in the bass too. (The filter
 // before it was 63 taps long and lost the quarter turn under 700 Hz: bass came out ring modulated.)

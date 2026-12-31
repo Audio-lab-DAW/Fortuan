@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 13): plug-ins (VST3, CLAP, and AU on the Mac) in the native app.
 // 421Thalamus hosts the plug-ins (native/engine/plug/, linked in-process); this module is the app's side of it:
 //   - PluginHost: the engine's plug-in commands (plugins, pluglist, plugparams, plugset, plugvals, plugpreset, editor)
@@ -22,6 +25,7 @@
 #include "core/ui/widgets.h"
 #include "devices/catalog.h"
 #include "devices/panel.h"
+#include "devices/plug_down.h"
 #include "devices/plug_presets.h"
 #include "frame/json.h"
 #include "song/engine.h"
@@ -117,11 +121,20 @@ class PluginHost {
   const Found* find(const std::string& path, const std::string& uid) const;
   song::PlugPlace place(const std::string& path, const std::string& uid, const std::string& name) const;  // a song's plug-in on this computer, also when the song comes from another one
 
-  // a plug-in in a process of its own (Linux, engine/plug/apart.h) ended: k = crash (it is being loaded again), back, gone (it
-  // stays silent until again())
+  // ---- a plug-in in a process of its own (engine/plug/apart.h) that ended. It is loaded again by itself; one that ends time
+  // after time stays off, silent, until a hand loads it again. Its device and its window are grey meanwhile (devices/plug_down.h).
+  // onTrouble: k = crash (it is being loaded again), back, gone (it stays off); only for the one whose doing it was
   std::function<void(const std::string& key, const std::string& k, const std::string& why)> onTrouble;
-  const std::set<std::string>& gone() const { return fGone; }
-  void again();
+  std::function<void(const std::string& key)> onDown;  // down(key) is another one
+  std::function<void()> onReload;                      // one that is not in the engine at all: the song has to be sent again
+  dev::PlugDown down(const std::string& key) const;
+  void again(const std::string& key);
+  void again();                                        // all that are off
+  // Which plug-ins share a process (Ilja's pick, "Smart mix"): one that stopped in the last 30 days (<settings>/plug-stops.json) or
+  // is heavy runs on its own, one that has played for half an hour without a stop is proven and shares one with the others that
+  // are, the rest are new (<settings>/plug-ran.json; a new version of a plug-in is new again). The engine asks for it when it loads one
+  static constexpr double kProvenSec = 1800, kHeavy = 0.15;  // of the time a block has
+  int stops(const std::string& path, const std::string& uid) const;
 
   // ARA (Melodyne...): the first ARA plug-in on an audio track plays its clips (the song's scene marks it)
   void setAraClips(bool on);
@@ -157,6 +170,7 @@ class PluginHost {
   struct Listener {
     std::function<void(const std::string& k, uint32_t id)> plug;
     std::function<void(bool open, int w, int h)> editor;
+    std::function<void(dev::PlugDown::State)> down;          // it stopped, or is back
     std::function<void(float dx, float dy, bool end)> drag;  // pulled by an empty spot of the plug-in's own picture (engine/plug/plug_drag.h)
   };
   void listen(const std::string& key, void* owner, Listener l);
@@ -201,7 +215,16 @@ class PluginHost {
   std::string fLast;
   std::set<std::string> fTouched, fWindows;  // changed since the last read; windows open now
   std::set<std::string> fItself;             // of fTouched: only by the plug-in itself, while it was loading
-  std::set<std::string> fGone;               // ended, and not loaded again by itself
+  struct Down { dev::PlugDown::State state = dev::PlugDown::Fine; std::string file; };  // file: path|uid
+  std::map<std::string, Down> fDown;         // the ones that stopped, by key
+  std::map<std::string, std::vector<int64_t>> fStops;  // path|uid -> when it stopped (seconds)
+  void stopped(const std::string& file);
+  void tellStops(bool save);
+  struct Ran { double sec = 0, load = 0; std::string version; };
+  std::map<std::string, Ran> fRan;           // path|uid -> how long it has played since it last stopped, how heavy it is
+  void ran(const Json& list);
+  void tellRooms();
+  void setDown(const std::string& key, dev::PlugDown::State s);
   std::set<std::string> fQuiet;              // of fWindows: opened by the app itself with its track, not by a hand
   bool handOn(const std::string& key) const { return fWindows.count(key) && !fQuiet.count(key); }
   void windowGone(const std::string& key);
@@ -300,6 +323,7 @@ class EditorFrame : public ui::View {
   void place();                       // tell the engine where the hole is now (after a move / layout)
   void setOver(std::vector<SkRect> over);  // what lies over it (menus, windows): there the plug-in's own window lets the app show
   void close();                       // by hand (the X, its picture in the device): onShut, then it goes
+  void setDown(dev::PlugDown::State s);  // it stopped: grey, with a button to load it again; back: its view opens again
   void hideAway();                    // it goes without a word: its track is not shown now
   std::function<void()> onClosed;
   std::function<void()> onShut;
@@ -315,6 +339,7 @@ class EditorFrame : public ui::View {
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "editor " + fName; }
   Json lastFrame() const { return fSentFrame; }  // tests
+  dev::PlugCover* cover() const { return fCover; }
 
  private:
   PluginHost& fH;
@@ -322,6 +347,8 @@ class EditorFrame : public ui::View {
   int fPW, fPH;
   bool fRoom, fDragZooms = false, fFly = false;
   void keepLook();
+  dev::PlugCover* fCover = nullptr;   // while it is stopped
+  void layCover();
   void addMeter();
   float barNeeds() const;
   ui::DeviceLoad fLoad;

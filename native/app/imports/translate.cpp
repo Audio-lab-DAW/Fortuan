@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the rules that turn another app's devices into Fortuan's (see translate.h).
 // Every rule names what it carries. Where the two devices work differently the rule says Close and the report shows it,
 // so nobody thinks a sound is the same when it is not.

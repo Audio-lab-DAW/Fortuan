@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The parts of the LV2 host that stand on their own (lv2_format.cpp puts them together): numbers for addresses, messages
 // between threads without locks, work a plug-in does beside the sound, and its settings as one piece of memory.
 #pragma once
@@ -43,10 +46,14 @@ public:
         w_.store(w + sizeof head + n, std::memory_order_release);
         return true;
     }
-    // the next one, into memory that is large enough for the whole pipe
-    bool get(uint32_t& a, uint32_t& b, uint32_t& n, void* data) {
+    // what is in it now. A block reads up to here: what is written meanwhile waits for the next block, or a busy window or
+    // helper could keep the sound thread reading
+    size_t now() const { return w_.load(std::memory_order_acquire); }
+    // the next one, into memory that is large enough for the whole pipe; upTo: from now()
+    bool get(uint32_t& a, uint32_t& b, uint32_t& n, void* data) { return get(a, b, n, data, now()); }
+    bool get(uint32_t& a, uint32_t& b, uint32_t& n, void* data, size_t upTo) {
         const size_t r = r_.load(std::memory_order_relaxed);
-        if (r == w_.load(std::memory_order_acquire)) return false;
+        if (r == upTo) return false;
         uint32_t head[3]; out(r, head, sizeof head);
         n = head[0]; a = head[1]; b = head[2];
         out(r + sizeof head, data, n);

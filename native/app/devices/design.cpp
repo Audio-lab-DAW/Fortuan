@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the hand-made layouts of the devices (design.h).
 #include "devices/design.h"
 
@@ -84,7 +87,7 @@ const Line kLines[] = {
      " || Orbit > Orbit: c:osync / c:onote / cap* oper | Loop: odec= insp= loop="
      " || Space > Place: c:place / c:shold c:smute | Room: sp! + curve exp | Light delay: c:pdsync / c:pdnote / pdel | Tone: lo= hi= res= | Drift: drift drate"},
     {"voice", false,
-     "Voice > Character: c:ch / c:rg | Tune: c:key / c:scaleN / corr! + spd* | One note: c:one / note* | Shift: c:keep / pitch* fm* | ~Output: mix*"
+     "Voice > Character: c:ch / c:rg / c:live | Tune: c:key / c:scaleN / corr! + spd* | One note: c:one / note* | Shift: c:keep / pitch* fm* | ~Output: mix*"
      " || Choir > Choir: c:harm / nv* dbl* | Detail: tune= spr= det= fsp= wd="},
     {"crk", false,
      "Steps > Pattern: c:md / spd! + ns* len* | Levels: l1 l2 l3 l4 / l5 l6 l7 l8 | Feel: shp= sm= sw= | Chance: rl= rt= seed= | ~Output: mix*"
@@ -474,8 +477,8 @@ const Line kLines[] = {
     {"chop", false,
      "1 Cut: c:cut / soft= / c:dir | 2 Lay: rep! + pitch* / c:after / scat= | 3 Room: room= / c:sides | ~Output: mix* | $Listen: c:@compare c:@diff"},
     {"catch", false,
-     "Sound > Sounds: c:@snda c:@sndb / blend* bright* width* attack* release* glide* follow* touch* | Add notes: c:@harm / hlev oct sub | ~Output: mix*"
-     " || Playing > Notes: c:hold / c:up2 / bend= | Hearing: c:time / sens= | Key: c:snap / c:src c:srcT / c:root c:scale"},
+     "Sound > Sounds: c:@snda c:@sndb / blend* bright* width* attack* release* glide* follow* touch* | Add notes: c:@harm / hlev oct sub | Notes go to: c:playT / c:mo | ~Output: mix*"
+     " || Playing > Notes: c:hold / c:up2 / bend= | Hearing: c:time / sens= floor= | Key: c:snap / c:src c:srcT / c:root c:scale"},
     {"colib", false,
      "Birds > Flight: c:sip c:stay / birds! + oct* rev* | Garden: c:how c:when / lo width seed | ~Output: mix*"
      " || Held > Each bird stays on: p1= p2= p3= p4="},

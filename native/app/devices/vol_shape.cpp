@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "devices/vol_shape.h"
 
 #include <algorithm>
@@ -191,6 +194,9 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
   if (type == "hall" && key == "sheet") return text(s, "mode", "hall") != "plate";
   if (type == "catch") {
     if (key == "hlev") return text(s, "harm", "off") == "off";
+    if (!text(s, "playT", "").empty())  // another instrument plays: what shapes its own sound rests
+      for (const char* k : {"blend", "bright", "attack", "release", "follow", "glide", "touch", "width", "sub", "snd", "snd2", "up2"})
+        if (key == k) return true;
     if (key == "snd2" || key == "up2") return number(s, "blend", 0) <= 0;
     if (key == "snd") return number(s, "blend", 0) >= 100;
     const std::string src = text(s, "src", "song");

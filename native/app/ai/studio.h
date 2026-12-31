@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the assistant's production skills share. They read the song (which track is the kick, the bass, the
 // vocal), change it in one step, offer up to four versions to compare (A / B / C, off, keep) and say why when teaching is on.
 // Rules for all of them: a question never changes the song; nothing is rendered or measured unless asked for; notes are never
@@ -128,6 +131,7 @@ class Studio {
 void addMixSkills(Studio& st);                  // skills_mix.cpp: sidechain, glue, routing
 void addArrangeSkills(Studio& st);              // skills_arrange.cpp: transitions, bass lock, variations, shared spaces, arrangement
 void addWriteSkills(Studio& st);                // skills_write.cpp: drums, chords, melodies, sound recipes, short answers
+void addHearSkills(Studio& st);                 // skills_hear.cpp: what a track or the song sounds like
 void addListenSkills(Studio& st);               // skills_listen.cpp: mix check, levels, balance, EQ space, mastering
 void addCheckSkills(Studio& st);                // skills_checks.cpp: kick and bass, mono, width, vocal chain, rides, export
 void addFixSkills(Studio& st);                  // skills_fixit.cpp: fix-it list, reference match, energy map

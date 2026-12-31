@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 5): the Materials tab of the gallery: a device body with lamps (lit buttons), dial
 // screens and meter wells under a draggable frosted glass, and a Mixer on paper with the heavy meter scene
 // (56 stereo strips + 8 stereoscopes) fed by a stand-in for the engine's meter ring.
