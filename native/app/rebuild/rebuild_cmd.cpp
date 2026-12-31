@@ -77,21 +77,30 @@ bool setPads(song::Song& s, int t, const Kit& K, std::string& err) {
 }  // namespace
 
 namespace {
-// One render by the engine with these mutes (the song keeps its own). The song must still be the one shown, known by its
-// kit track.
-void renderSong(AppCore& app, const std::string& kit, const std::vector<bool>& mutes, size_t frames, double bpm, double sr,
+// The song as `v` holds it with only these tracks sounding (by id), `more` added: a value of its own, so that nothing the
+// user does meanwhile gets into the render, and no undo step comes of it.
+fm::Value heard(const fm::Value& v, const std::function<bool(const std::string& id, bool mute)>& muted, const fm::Value* more = nullptr) {
+  const fm::Value T = v.get("tracks");
+  std::vector<fm::Value> out;
+  for (size_t i = 0; i < T.size(); ++i) {
+    const fm::Value t = T.at(i);
+    const std::string id(t.get("id").str());
+    out.push_back(fm::objWith(t, fm::key("mute"), fm::Value::boolean(muted(id, t.get("mute").boolean()))));
+  }
+  if (more) out.push_back(*more);
+  return fm::objWith(v, fm::key("tracks"), fm::makeArr(std::move(out)));
+}
+
+// One render by the engine. The song must still be the one shown, known by its kit track.
+void renderSong(AppCore& app, const std::string& kit, const fm::Value& v, size_t frames, double bpm, double sr,
                 std::function<void(bool, std::string, ai::Audio)> done) {
   song::Song* s = shown(app);
-  if (trackOf(s, kit) < 0 || mutes.size() != s->tracks.size()) return done(false, "another song was opened", {});
-  std::vector<bool> was;
-  for (auto& t : s->tracks) was.push_back(t.mute);
-  for (size_t i = 0; i < was.size(); ++i) s->setTrackFlag((int)i, "mute", mutes[i]);
+  if (trackOf(s, kit) < 0) return done(false, "another song was opened", {});
   song::Engine::BounceJob j;
-  j.scene = s->sceneJsonOf(s->value(), sr, s->audioDir());
+  j.scene = s->sceneJsonOf(v, sr, s->audioDir());
   j.autoList = s->autoListJson({});
-  for (size_t i = 0; i < was.size(); ++i) s->setTrackFlag((int)i, "mute", was[i]);
   const std::string dir = app.host().settingsDir();
-  j.out = dir + "/rebuild-kit.wav";
+  j.out = dir + "/rebuild-" + fm::edits::newId() + ".wav";
   j.to = std::ceil((double)frames / sr * bpm / 60);
   j.rate = (int)sr;
   std::error_code ec;
@@ -110,18 +119,12 @@ void renderSong(AppCore& app, const std::string& kit, const std::vector<bool>& m
 struct Leftover {
   ai::Audio left, file;  // the leftover as it is now; what the whole song has to be (the parts added up, on the 24-bit grid)
   std::string kit, audio, track;  // ids: the kit, the drum audio, the leftover
+  fm::Value base;                 // the song as it was built
   size_t frames = 0;
   double bpm = 120, sr = 48000;
   int passes = 0;
   std::function<void(bool, std::string)> done;
 };
-
-// The mutes of the song as they would be with the devices on.
-std::vector<bool> withDevices(const song::Song& s, const Leftover& L) {
-  std::vector<bool> m;
-  for (auto& t : s.tracks) m.push_back(t.id == L.kit || t.id == L.track ? false : t.id == L.audio ? true : t.mute);
-  return m;
-}
 
 // The leftover onto its track (muted), then the whole song rendered with the devices on: where a sample still misses the
 // file (the engine adds in floating point, and a loud sample has no bits to spare), the leftover takes the difference and it
@@ -129,6 +132,7 @@ std::vector<bool> withDevices(const song::Song& s, const Leftover& L) {
 void placeLeftover(AppCore& app, std::shared_ptr<Leftover> L) {
   song::Song* s = shown(app);
   if (trackOf(s, L->kit) < 0) return L->done(false, "another song was opened");
+  const size_t steps = s->history().undoSteps().size();
   const bool fades = song::Song::edgeFades;
   song::Song::edgeFades = false;
   std::string err;
@@ -140,10 +144,16 @@ void placeLeftover(AppCore& app, std::shared_ptr<Leftover> L) {
   s->setTrackNum(t, "vol", 1);
   s->renameTrack(t, kLeftTrack);
   s->setTrackFlag(t, "mute", true);
+  s->squashSince(steps, "Drum leftover");
   L->track = s->tracks[(size_t)t].id;
-  renderSong(app, L->kit, withDevices(*s, *L), L->frames, L->bpm, L->sr, [&app, L](bool ok, std::string why, ai::Audio got) {
-    if (!ok) return L->done(false, why);
+  const fm::Value mine = fm::objWith(s->trackValue(t), fm::key("mute"), fm::Value::boolean(false));
+  const fm::Value on = heard(L->base, [&L](const std::string& id, bool mute) { return id == L->kit ? false : id == L->audio ? true : mute; }, &mine);
+  renderSong(app, L->kit, on, L->frames, L->bpm, L->sr, [&app, L](bool ok, std::string why, ai::Audio got) {
     song::Song* s = shown(app);
+    if (!ok) {
+      if (const int t = trackOf(s, L->track); t >= 0) s->deleteTrack(t);
+      return L->done(false, why);
+    }
     size_t off = 0;
     for (size_t c = 0; c < L->left.ch.size(); ++c) {
       const std::vector<float>& g = got.ch[std::min(c, got.ch.size() - 1)];
@@ -152,8 +162,9 @@ void placeLeftover(AppCore& app, std::shared_ptr<Leftover> L) {
         if (std::nearbyint(g[i] * 8388608.f) != f[i] * 8388608.f) { L->left.ch[c][i] += f[i] - g[i]; ++off; }
     }
     if (!off) {
-      const std::vector<bool> m = withDevices(*s, *L);
-      for (size_t i = 0; i < m.size(); ++i) s->setTrackFlag((int)i, "mute", m[i]);
+      const int kit = trackOf(s, L->kit), audio = trackOf(s, L->audio), left = trackOf(s, L->track);
+      if (kit < 0 || audio < 0 || left < 0) return L->done(false, "the drum tracks were changed");
+      s->setTrackFlags({{kit, false}, {left, false}, {audio, true}}, "mute", "Drums on the kit", false);  // one Undo step
       app.arrangement()->edited(true);
       return L->done(true, "");
     }
@@ -169,9 +180,9 @@ void playDevices(AppCore& app, const Plan& P, double sr, std::function<void(bool
   const Part* drums = nullptr;
   for (auto& p : P.parts)
     if (p.key == "drums") drums = &p;
-  const int kit = trackOf(s, P.kitTrack);
-  if (kit < 0 || !drums || trackOf(s, P.drumTrack) < 0) return done(false, "no drum kit to put on");
+  if (trackOf(s, P.kitTrack) < 0 || !drums || trackOf(s, P.drumTrack) < 0) return done(false, "no drum kit to put on");
   auto L = std::make_shared<Leftover>();
+  L->base = s->value();
   L->left = drums->audio;
   L->kit = P.kitTrack;
   L->audio = P.drumTrack;
@@ -183,10 +194,15 @@ void playDevices(AppCore& app, const Plan& P, double sr, std::function<void(bool
   for (size_t p = 1; p < P.parts.size(); ++p)
     for (size_t c = 0; c < L->file.ch.size(); ++c)
       for (size_t i = 0; i < L->file.ch[c].size(); ++i) L->file.ch[c][i] += P.parts[p].audio.ch[c][i];
+  // the kit plays its samples to their end, also past the file's: the leftover takes that away too
+  size_t tail = 0;
+  for (auto& p : P.kit.pads) tail = std::max(tail, p.shot.frames());
+  for (auto* au : {&L->left, &L->file})
+    for (auto& c : au->ch) c.resize(P.frames + tail, 0.f);
+  L->frames = P.frames + tail;
   // the kit alone, as the engine plays it
-  std::vector<bool> alone(s->tracks.size(), true);
-  alone[(size_t)kit] = false;
-  renderSong(app, L->kit, alone, P.frames, P.bpm, sr, [&app, L](bool ok, std::string why, ai::Audio got) {
+  const fm::Value alone = heard(L->base, [&L](const std::string& id, bool) { return id != L->kit; });
+  renderSong(app, L->kit, alone, L->frames, P.bpm, sr, [&app, L](bool ok, std::string why, ai::Audio got) {
     if (!ok) return L->done(false, why);
     for (size_t c = 0; c < L->left.ch.size(); ++c) {
       const std::vector<float>& g = got.ch[std::min(c, got.ch.size() - 1)];
@@ -285,9 +301,7 @@ bool swapDevices(AppCore& app) {
   const int kit = trackNamed(*s, kKitTrack), audio = trackNamed(*s, kDrumAudio), left = trackNamed(*s, kLeftTrack);
   if (kit < 0 || audio < 0 || left < 0) return false;
   const bool devices = s->tracks[(size_t)kit].mute;  // the audio now: over to the devices
-  s->setTrackFlag(kit, "mute", !devices);
-  s->setTrackFlag(left, "mute", !devices);
-  s->setTrackFlag(audio, "mute", devices);
+  s->setTrackFlags({{kit, !devices}, {left, !devices}, {audio, devices}}, "mute", "Swap drums", false);  // one Undo step
   app.arrangement()->edited(true);
   return true;
 }

@@ -245,7 +245,12 @@ int main(int argc, char** argv) {
       for (size_t i = 0; i < s->tracks.size(); ++i) s->setTrackFlag((int)i, "mute", was[i]);
       bool done = false, ok = false;
       rebuild::playDevices(app, P, T.mix.sr, [&](bool o, std::string why) { done = true; ok = o; if (!o) std::printf("     %s\n", why.c_str()); });
+      int other = -1;  // another track turned down while the kit is rendered: that must not get into the leftover
+      for (size_t i = 0; i < s->tracks.size(); ++i)
+        if (s->tracks[i].name == "Bass") other = (int)i;
+      s->setTrackNum(other, "vol", .5);
       for (int i = 0; i < 40000 && !done; ++i) { frame(.02); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+      s->setTrackNum(other, "vol", 1);
       check(ok && !s->tracks[(size_t)kit].mute, "the kit is on, with its leftover");
       exact(app, frame, T.mix, P, "the song with the drum kit playing");
       {  // saved and opened again, the kit playing: still the file
@@ -258,6 +263,10 @@ int main(int argc, char** argv) {
         exact(app, frame, T.mix, P, "the song saved and opened again, the kit playing,");
       }
       check(rebuild::swapDevices(app) && s->tracks[(size_t)kit].mute, "swap back to the drum audio");
+      s->undo();
+      check(!s->tracks[(size_t)kit].mute, "one Undo takes the swap back");
+      exact(app, frame, T.mix, P, "the song after that Undo");
+      check(rebuild::swapDevices(app), "and swap again");
       exact(app, frame, T.mix, P, "the song on its drum audio again");
     }
   }
