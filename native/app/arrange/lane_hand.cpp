@@ -1504,6 +1504,14 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body, int w
   if (lines.empty()) return;
   c->save();
   c->clipRect(body.makeInset(1, 0));
+  // filled curves (Ilja's pick AU2, 30 Dec 2026): the ground under each line, fainter the more lines share the clip
+  for (const Drawn& l : lines) {
+    SkPath under = l.path;
+    under.lineTo(xb, body.bottom());
+    under.lineTo(xa, body.bottom());
+    under.close();
+    c->drawPath(under, fillP(withAlpha(l.col, (pick && !l.hot ? 0.04f : 0.22f) / std::sqrt((float)lines.size()))));
+  }
   for (const Drawn& l : lines) if (!l.hot) hairPath(c, l.path, pick ? withAlpha(l.col, 0.28f) : l.col);
   for (const Drawn& l : lines) if (l.hot) hairPath(c, l.path, mix(l.col, 0xffffffff, 0.7f), 2);  // two device pixels, lighter, no glow
   c->restore();

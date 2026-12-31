@@ -331,6 +331,7 @@ std::vector<MenuItem> ArrangeScreen::latencyMenu() {
   low.onOff = low.keep = true;
   v.push_back(line());
   v.push_back(std::move(low));
+  v.push_back(prefItem("audio.skipSlow", "Skip slow effects while you play"));
   addCmd(v, "Audio settings…", "settings.audio");
   return v;
 }
