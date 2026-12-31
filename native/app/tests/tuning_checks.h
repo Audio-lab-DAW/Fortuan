@@ -8,7 +8,7 @@ void testTuning(Rig& R) {
   using song::Tuning;
   keySong(R);
   song::Song*& S = R.S;
-  const auto near = [](double a, double b) { return std::fabs(a - b) < 0.01; };
+  const auto alike = [](double a, double b) { return std::fabs(a - b) < 0.01; };
   const auto steps = [&] { return S->history().undoSteps().size(); };
   const auto tun = [&] { return S->value().get("tun"); };
   const auto text = [&](const char* id) {  // what the engine is told about a track
@@ -22,16 +22,16 @@ void testTuning(Rig& R) {
   // Scala files
   { Tuning t = Tuning::equal();
     std::string err;
-    check(t.readScala("! just.scl\r\n!\r\nFive limit\r\n 7\r\n!\r\n 9/8\r\n 5/4 a third\r\n 498.045\r\n 3/2\r\n 5/3\r\n 15/8\r\n 2\r\n", "just", err) && t.steps() == 7 && near(t.at(1), 203.91) && near(t.at(2), 386.314) && near(t.at(3), 498.045) && near(t.round(), 1200),
+    check(t.readScala("! just.scl\r\n!\r\nFive limit\r\n 7\r\n!\r\n 9/8\r\n 5/4 a third\r\n 498.045\r\n 3/2\r\n 5/3\r\n 15/8\r\n 2\r\n", "just", err) && t.steps() == 7 && alike(t.at(1), 203.91) && alike(t.at(2), 386.314) && alike(t.at(3), 498.045) && alike(t.round(), 1200),
           "a Scala file reads: ratios, cents, a whole number, comments, Windows line ends (" + err + ")");
     Tuning u = Tuning::equal();
-    check(u.readScala(t.scala(), "x", err) && u.steps() == 7 && near(u.at(2), t.at(2)) && u.name == t.name, "and one we wrote reads the same");
+    check(u.readScala(t.scala(), "x", err) && u.steps() == 7 && alike(u.at(2), t.at(2)) && u.name == t.name, "and one we wrote reads the same");
     const Tuning was = u;
     int bad = 0;
     for (const char* s : {"", "Name only", "Name\n3\n9/8\n5/4\n", "Name\n0\n", "Name\n2\n1/0\n2/1\n", "Name\n2\nabc\n2/1\n", "Name\n99999\n100.0\n", "Name\n-4\n"}) bad += !u.readScala(s, "x", err) && !err.empty();
     check(bad == 8 && fm::equal(u.value(), was.value()), "a broken file is refused with a reason, and changes nothing (" + std::to_string(bad) + " of 8)");
     bool all = song::readyTunings().size() >= 10;
-    for (auto& r : song::readyTunings()) { const Tuning x = r.make(); Tuning y = Tuning::equal(); all = all && x.steps() > 0 && x.name == r.name && y.readScala(x.scala(), "x", err) && y.steps() == x.steps() && near(y.round(), x.round()); }
+    for (auto& r : song::readyTunings()) { const Tuning x = r.make(); Tuning y = Tuning::equal(); all = all && x.steps() > 0 && x.name == r.name && y.readScala(x.scala(), "x", err) && y.steps() == x.steps() && alike(y.round(), x.round()); }
     check(all, "every ready-made scale goes through a file and back"); }
 
   // the window
@@ -50,11 +50,11 @@ void testTuning(Rig& R) {
   R.at(PointerEvent::Down, x, y);
   R.at(PointerEvent::Move, x, y + 6);
   R.frame();
-  check(near(Tuning::of(tun()).at(4), 390), "dragged down, the key is lower while the hand is still on it: " + std::to_string(Tuning::of(tun()).at(4)));
+  check(alike(Tuning::of(tun()).at(4), 390), "dragged down, the key is lower while the hand is still on it: " + std::to_string(Tuning::of(tun()).at(4)));
   R.at(PointerEvent::Move, x, y + 8.4f);
   R.at(PointerEvent::Up, x, y + 8.4f);
   R.settle();
-  check(near(Tuning::of(tun()).at(4), 386) && steps() == s0 + 1 && S->undoLabel() == "Tuning", "the drag is one undo step, in whole cents");
+  check(alike(Tuning::of(tun()).at(4), 386) && steps() == s0 + 1 && S->undoLabel() == "Tuning", "the drag is one undo step, in whole cents");
   check(R.findTop("E: 14 cents lower. " + rest::tunedKey(Tuning::of(tun()), 64)), "the window says where the key is");
   R.shot("tuning_drag");
   check(!text("l").empty() && text("l") == text("m") && text("l").substr(0, 3) == "60 ", "every instrument track hears of it: " + text("l"));
@@ -67,10 +67,10 @@ void testTuning(Rig& R) {
   S->undo(); R.A->edited(true); R.settle();
   check(fm::json::toText(S->value()) == file0 && fm::json::toText(S->sceneLive(48000, "")) == plain && Tuning::of(tun()).usual(), "one Undo and the song is as it was, letter for letter");
   S->redo(); R.A->edited(true); R.settle();
-  check(near(Tuning::of(tun()).at(4), 386), "Redo");
+  check(alike(Tuning::of(tun()).at(4), 386), "Redo");
   // never past its neighbour
   R.at(PointerEvent::Down, x, y); R.at(PointerEvent::Move, x, y + 400); R.at(PointerEvent::Up, x, y + 400); R.settle();
-  check(near(Tuning::of(tun()).at(4), 300), "a key stops at its neighbour");
+  check(alike(Tuning::of(tun()).at(4), 300), "a key stops at its neighbour");
   // files through the window
   auto* W = static_cast<rest::TuningWindow*>(rest::findSheet("tuning"));
   if (!W) { check(false, "the open window is found by its name"); return; }
@@ -79,7 +79,7 @@ void testTuning(Rig& R) {
   R.click("Reset"); R.settle();
   check(tun().isNull(), "Reset: the usual tuning, and the song keeps nothing");
   R.app->filesDropped({scl}, 0, 0); R.settle();
-  check(near(Tuning::of(tun()).at(4), 300), "a scale file dropped on the window's app loads");
+  check(alike(Tuning::of(tun()).at(4), 300), "a scale file dropped on the window's app loads");
   { std::ofstream f(R.dir + "/bad.scl"); f << "no scale\n"; }
   const fm::Value was = tun();
   check(!W->loadFile(R.dir + "/bad.scl") && !W->loadFile(R.dir + "/none.scl") && fm::equal(tun(), was), "a file that is no scale changes nothing");
@@ -96,24 +96,24 @@ void testTuning(Rig& R) {
     check(good, "every ready-made scale rises, and has a name of its own");
     bool hit = true;
     std::string all;
-    for (auto& p : song::readyPitches()) if (p.hz > 0) { Tuning t = Tuning::equal(); const int k = t.hear(p.hz); hit = hit && k >= 0 && near(t.hz(k), p.hz); all += rest::tunedKey(t, k) + " A" + std::to_string(t.a4).substr(0, 6) + ", "; }
+    for (auto& p : song::readyPitches()) if (p.hz > 0) { Tuning t = Tuning::equal(); const int k = t.hear(p.hz); hit = hit && k >= 0 && alike(t.hz(k), p.hz); all += rest::tunedKey(t, k) + " A" + std::to_string(t.a4).substr(0, 6) + ", "; }
     check(hit, "a key gets the very frequency: " + all);
     Tuning t = Tuning::equal();
-    check(noteClass(t.hear(528)) == std::string("C") && near(t.a4, 443.99) && t.hear(1) < 0 && t.hear(NAN) < 0 && near(t.a4, 443.99), "528 Hz is a C, and a wrong number changes nothing");
+    check(noteClass(t.hear(528)) == std::string("C") && alike(t.a4, 443.99) && t.hear(1) < 0 && t.hear(NAN) < 0 && alike(t.a4, 443.99), "528 Hz is a C, and a wrong number changes nothing");
     Tuning sl = song::readyTuning("Slendro (gamelan)")->make();
-    check(sl.hear(300) >= 0 && near(sl.hz(sl.hear(300)), 300), "in an uneven scale too");
+    check(sl.hear(300) >= 0 && alike(sl.hz(sl.hear(300)), 300), "in an uneven scale too");
   }
   auto run = [&](const char* id) { R.app->frame().cmds.run(id); R.settle(); return Tuning::of(tun()); };
   S->setTuning(fm::Value(), false); R.A->edited(true);
   const size_t s1 = steps();
   Tuning t = run("tuning.bayatiarabic");
-  check(t.name == "Bayati (Arabic)" && t.root == S->value().get("prKey").get("root").num() && near(t.at(2), 150) && steps() == s1 + 1, "a scale from the search starts on the song's key, one undo step");
+  check(t.name == "Bayati (Arabic)" && t.root == S->value().get("prKey").get("root").num() && alike(t.at(2), 150) && steps() == s1 + 1, "a scale from the search starts on the song's key, one undo step");
   t = run("pitch.c528hz");
   check(t.name == "Bayati (Arabic)" && t.a4 > 440 && t.a4 < 480, "a special pitch keeps the scale");
   t = run("tuning.slendrogamelan");
-  check(t.steps() == 5 && near(t.hz(60 + t.root + 5), 2 * t.hz(60 + t.root)) && t.a4 > 440, "five notes lie on five keys one after the other, the pitch stays");
+  check(t.steps() == 5 && alike(t.hz(60 + t.root + 5), 2 * t.hz(60 + t.root)) && t.a4 > 440, "five notes lie on five keys one after the other, the pitch stays");
   t = run("tuning.sikah");
-  check(t.root == 4 && near(1200 * std::log2(t.hz(65) / t.hz(64)), 150) && near(1200 * std::log2(t.hz(76) / t.hz(64)), 1200), "Sikah starts between two keys, always on E");
+  check(t.root == 4 && alike(1200 * std::log2(t.hz(65) / t.hz(64)), 150) && alike(1200 * std::log2(t.hz(76) / t.hz(64)), 1200), "Sikah starts between two keys, always on E");
   t = run("tuning.slendrogamelan");
   auto find = [](const std::vector<ui::MenuItem>& m, const std::string& l) -> const ui::MenuItem* { for (auto& i : m) if (i.label == l) return &i; return nullptr; };
   const rest::TuningKeep keep = rest::tuningKeep(*R.app);
