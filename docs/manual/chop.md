@@ -25,12 +25,12 @@ The white row is what you play. Each row over it is one repeat. The frame follow
 - **Scatter**: the pieces are taken from other places nearby. The same bar always scatters the same way.
 
 ## 3 Room
-- **Make room**: the pieces step back while you play and come forward when you stop.
+- **Duck**: the pieces duck while you play and come up when you stop.
 - **Left and right**: the pieces land on the two sides in turn.
-- **Mix**: how much of it you hear.
+- **Effect amount**: how much of it you hear.
 
 ## Good to know
-- **Too busy?** Turn up **Make room** or choose a longer **Piece**.
+- **Too busy?** Turn up **Duck** or choose a longer **Piece**.
 - **Clicky?** Turn up **Edges**.
 
 See also: [Clouds](clouds.md), [Echo](echo.md), [Timeless Delay](timeless-delay.md).

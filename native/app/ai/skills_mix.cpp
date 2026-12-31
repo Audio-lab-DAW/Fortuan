@@ -31,7 +31,7 @@ const Recipe kRecipes[] = {
     {"S5", "Ghost trigger", "A pump in a rhythm no track plays (off-beats), or a steady pump while the kick drops out: a silent trigger track drives a Ducker.", false, true, false},
     {"S6", "Multiband ducking", "Only the lows clash: the low band ducks hard under the kick, the top stays.", false, true, false},
     {"S7", "Dynamic EQ", "The most transparent: one narrow dip exactly where the trigger lives, only while it plays.", false, true, false},
-    {"S8", "Spectral ducking", "Make room for the trigger without choosing frequencies.", false, true, false},
+    {"S8", "Spectral ducking", "Ducks only frequencies trigger uses.", false, true, false},
     {"S9", "Keyed Resonance Suppressor", "Finer than spectral ducking: only the partials where both sounds collide move, moment by moment.", false, true, false},
     {"S10", "Keyed Transient Shaper", "The shortest duck of all: only the first milliseconds of this sound duck under each hit, the body stays.", false, true, false},
     {"S11", "Softer attack (no key)", "Kick fit without ducking: soften the attack of the sound that fights.", false, false, false},
