@@ -188,6 +188,8 @@ void testEveryControl(const std::string& out) {
             ctls.clear();
             collect(set, ctls);
             auto* now = i < ctls.size() ? as<SegRow>(ctls[i]) : nullptr;
+            for (View* c : ctls)  // a pick can show or hide rows: the row is found by its name, not its place
+              if (auto* sg = as<SegRow>(c); sg && rowOf(c, names) == row) { now = sg; break; }
             if (P.text(sr->id) != val && now && now->value() == P.text(sr->id)) std::printf("     %s: %s is not taken here, stays on %s\n", who.c_str(), val.c_str(), now->value().c_str());
             else if (P.text(sr->id) != val) bad("picking " + val + " stores '" + P.text(sr->id) + "'");
             else if (now && now->value() != val) bad("picked " + val + ", shows " + now->value());

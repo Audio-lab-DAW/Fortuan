@@ -184,7 +184,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
         if (heard(p.oi)) stFades(o.chain.get(), n.chain.get(), p.slot, p.chain, ghost);
         if (p.inst) {
             std::swap(n.inst, o.inst); std::swap(n.npLv, o.npLv); n.npAge = o.npAge;
-            std::memcpy(n.sentBy, o.sentBy, sizeof n.sentBy); n.sentN = o.sentN; std::memcpy(n.npMainP, o.npMainP, sizeof n.npMainP); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); n.liveLast = o.liveLast;
+            std::memcpy(n.sentBy, o.sentBy, sizeof n.sentBy); n.sentN = o.sentN; std::memcpy(n.npMainP, o.npMainP, sizeof n.npMainP); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); std::memcpy(n.pedKey, o.pedKey, sizeof n.pedKey); std::memcpy(n.pedMain, o.pedMain, sizeof n.pedMain); n.pedal = o.pedal; n.liveLast = o.liveLast;
             if (p.lanes) { std::swap(n.nx, o.nx); n.nxTick = o.nxTick; }
             bool placed = false;
             if (p.notes) { std::swap(n.chs, o.chs); std::swap(n.noteBus, o.noteBus); n.sgHeld = o.sgHeld; if (o.sgDrums) { n.sgDrums = true; std::memcpy(n.sgEnds, o.sgEnds, sizeof n.sgEnds); } n.sgBent = o.sgBent; n.sgH[0] = o.sgH[0]; n.sgH[1] = o.sgH[1]; n.fxCtl = o.fxCtl; }
@@ -315,7 +315,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
         frzCarry(old, g.get(), E.doc, doc, E.playing.load());
     }
     if (old && !stOk) for (auto& n : g->nodes) if (n.inst && n.inst->shared())   // made anew while the song stands: a plug-in is the same one, and still holds its keys
-        if (const int oi = old->find(n.id); oi >= 0) { BusNode& o = old->nodes[(size_t)oi]; if (o.inst && o.inst->shared() == n.inst->shared()) { n.inst->takeHeld(*o.inst); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); n.liveLast = o.liveLast; } }
+        if (const int oi = old->find(n.id); oi >= 0) { BusNode& o = old->nodes[(size_t)oi]; if (o.inst && o.inst->shared() == n.inst->shared()) { n.inst->takeHeld(*o.inst); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); std::memcpy(n.pedKey, o.pedKey, sizeof n.pedKey); std::memcpy(n.pedMain, o.pedMain, sizeof n.pedMain); n.pedal = o.pedal; n.liveLast = o.liveLast; } }
     {   // task W2-F: the MIDI clock follows the new song's tempo changes
         std::unique_ptr<al::sync::BeatMap> bm;
         if (g->tmW.size() > 1) { bm.reset(new al::sync::BeatMap()); bm->w = g->tmW; bm->b = g->tmB; bm->end = g->tmT.back() / g->ctx.lineBpm(); }

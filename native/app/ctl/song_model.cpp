@@ -244,7 +244,12 @@ void SongModel::noteIn(double in, int track, bool on, int pitch, float vel) {
   fArr.engine().live(id, {on ? song::LiveEvent::On : song::LiveEvent::Off, pitch, vel, 0, in});
   if (!on && fPress.count(id) && fPress[id].count(pitch)) pressure(track, pitch, 0);  // a pad that was let go presses no more
   if (on) fArr.midiSeen(pitch);  // the transport bar's MIDI light
-  fArr.played(id, pitch, vel, on, in > 0 ? -in : midiEventAge());  // Capture and Record hear it too
+  const double age = in > 0 ? -in : midiEventAge();
+  if (const auto p = fPedal.find(id); p != fPedal.end()) {  // it sounds on until the pedal comes up: so it is recorded
+    if (!on) { p->second.insert(pitch); return; }
+    if (p->second.erase(pitch)) fArr.played(id, pitch, 0, false, age);
+  }
+  fArr.played(id, pitch, vel, on, age);  // Capture and Record hear it too
 }
 void SongModel::pressure(int track, int pitch, float v) {
   const std::string id = idOf(track);
@@ -312,7 +317,15 @@ void SongModel::mpeTracks(const std::vector<int>& tracks) {
 }
 void SongModel::cc(int track, int num, float v) {
   const std::string id = idOf(track);
-  if (!id.empty()) fArr.engine().live(id, {song::LiveEvent::Cc, num, v});
+  if (id.empty()) return;
+  fArr.engine().live(id, {song::LiveEvent::Cc, num, v});
+  if (num != 64) return;
+  if (v >= .5f) { fPedal[id]; return; }
+  const auto p = fPedal.find(id);
+  if (p == fPedal.end()) return;
+  const std::set<int> up = std::move(p->second);
+  fPedal.erase(p);
+  for (int k : up) fArr.played(id, k, 0, false, midiEventAge());
 }
 
 // ---- the key: the piano roll's. Without one there the pads keep their own (C major to start with)
