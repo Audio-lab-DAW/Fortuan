@@ -12,9 +12,9 @@ namespace fs = std::filesystem;
 using frame::Json;
 
 namespace {
-const char* const kSliders[] = {"improve.clarity", "improve.sharpen", "improve.air", "improve.texture", "improve.warmth"};
+const char* const kSliders[] = {"improve.clarity", "improve.sharpen", "improve.air", "improve.texture", "improve.warmth", "improve.crunch"};
 // the ids of al::dsp::kDetailPresets, in their order (settings_schema.cpp lists them)
-const char* const kPresets[] = {"polish", "mp3", "crisp", "inner", "glass", "overgrown"};
+const char* const kPresets[] = {"polish", "mp3", "crisp", "inner", "glass", "overgrown", "crunch"};
 
 double number(const frame::Prefs& p, const char* id, double def) {
   const Json v = p.get(id);
@@ -38,8 +38,8 @@ ImproveSettings ImproveSettings::fromPrefs(const frame::Prefs& p) {
   if (!rate.empty()) s.rate = rate;
   al::dsp::HqPreset f;
   if (al::dsp::hqPresetById(p.text("improve.filter"), f)) s.filter = f;
-  double* into[] = {&s.detail.clarity, &s.detail.sharpen, &s.detail.air, &s.detail.texture, &s.detail.warmth};
-  for (int i = 0; i < 5; ++i) *into[i] = std::clamp(number(p, kSliders[i], 0) / 100.0, 0.0, 3.0);
+  double* into[] = {&s.detail.clarity, &s.detail.sharpen, &s.detail.air, &s.detail.texture, &s.detail.warmth, &s.detail.crunch};
+  for (int i = 0; i < 6; ++i) *into[i] = std::clamp(number(p, kSliders[i], 0) / 100.0, 0.0, 3.0);
   s.bits = (int)number(p, "improve.bits", 24);
   s.format = p.text("improve.format") == "flac" ? Format::Flac : Format::Wav;
   if (s.format == Format::Flac) s.bits = std::min(s.bits, 24);
@@ -63,11 +63,11 @@ void applyDetailPreset(frame::Prefs& p, const std::string& id) {
     for (const char* k : kSliders) p.set(k, Json(0.0));
     return;
   }
-  for (int i = 0; i < al::dsp::kDetailPresetCount && i < 6; ++i)
+  for (int i = 0; i < al::dsp::kDetailPresetCount && i < 7; ++i)
     if (id == kPresets[i]) {
       const al::dsp::DetailSettings& d = al::dsp::kDetailPresets[i].set;
-      const double v[] = {d.clarity, d.sharpen, d.air, d.texture, d.warmth};
-      for (int k = 0; k < 5; ++k) p.set(kSliders[k], Json(std::round(v[k] * 100)));
+      const double v[] = {d.clarity, d.sharpen, d.air, d.texture, d.warmth, d.crunch};
+      for (int k = 0; k < 6; ++k) p.set(kSliders[k], Json(std::round(v[k] * 100)));
     }
 }
 

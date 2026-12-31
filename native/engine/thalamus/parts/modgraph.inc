@@ -431,7 +431,7 @@ static bool cuStep(BusGraph* g, uint64_t r, const Eng::TbSlot& sl) {
             if (ni == dfNow()) continue;   // listened to (parts/difference.inc): its difference is made where it plays
             if (ni >= Eng::TBN || !sl.live[ni] || E.tbDecl[ni].load(std::memory_order_relaxed)) continue;
             const BusNode& nd = g->nodes[ni];
-            if ((E.tbLastNote[ni] && now - E.tbLastNote[ni] < 4000000000LL) || nd.monOn || nd.monG > 0.f) continue;
+            if ((E.tbLastNote[ni] && now - E.tbLastNote[ni] < 4000000000LL) || nd.monOn || nd.monG > 0.f || nd.hw()) continue;
             bool ok = true;
             if (nd.inst) for (int q = 0; q < 128 && ok; q++) ok = !nd.liveHeld[q];
             for (auto& c : nd.in) if (ok && sl.live[c.from]) ok = false;
