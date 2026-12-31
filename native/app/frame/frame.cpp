@@ -139,7 +139,7 @@ void AppFrame::begin() {
     if (id == "look.follow" || id == "look.dayTheme" || id == "look.nightTheme") followDay(true);
     if (id == "look.ownThemes") offerThemes();
     if (id == "look.stageLive" || id == "live.black" || id == "live.light") fLiveOwn = false;
-    if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "live.black" || id == "live.light" || id == "live.ground" || id == "live.clips" || id == "look.safe" || id == "look.accentTrack") applyLook();
+    if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "live.black" || id == "live.light" || id == "live.ground" || id == "live.clips" || id == "look.safe" || id == "look.accentTrack" || id == "look.shade" || id == "look.trackHues") applyLook();
     if (id == "look.language" && lang::set(prefs.text("look.language"))) fWin.wordsChanged();
     if (fClock) static_cast<ClockView*>(fClock)->saveSoon();
   });
@@ -216,7 +216,7 @@ void AppFrame::applyLook() {
   std::string id = prefs.text("look.theme");
   if (!fLiveOwn && fLive && prefs.flag("look.stageLive")) id = "stage";
   if (!fLiveOwn && fParts && prefs.flag("live.black")) id = stageTheme();
-  const ThemeFlags f{prefs.flag("look.safe"), prefs.flag("look.accentTrack") ? fHue : -1};
+  const ThemeFlags f{prefs.flag("look.safe"), prefs.flag("look.accentTrack") ? fHue : -1, (int)std::lround(prefs.number("look.shade")), prefs.text("look.trackHues") != "theme"};
   if (id != fWin.theme().id || !(f == themeFlags)) {
     themeFlags = f;
     fWin.setTheme(id);
