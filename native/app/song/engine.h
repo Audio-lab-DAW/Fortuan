@@ -223,7 +223,7 @@ class Engine {
     (void)seconds;
     return ready();
   }
-  // the sound card: {"ev":"devices"} (one came or went), "default-output", "rate", "buffer", "roundtrip" (the measured delay)
+  // the sound card: {"ev":"devices"} (one came or went), "default-output", "rate", "buffer", "roundtrip", "keydelay" (the measured delays)
   std::function<void(const std::string& line)> onDevice;
   // `ready` is called from an engine thread when something waits for poll() and nothing did before, so that the app can
   // sleep at rest and still hear about answers and events. It must only post a message to the UI thread.

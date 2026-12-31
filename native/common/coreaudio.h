@@ -19,6 +19,8 @@ struct DeviceInfo {
     uint32_t buffer = 0, bufferMin = 0, bufferMax = 0;
     bool bufferSettable = false;
     uint32_t latency = 0, safetyOffset = 0, streamLatency = 0;
+    uint32_t early = 0;                              // frames the system calls us later than a whole buffer ahead (setCycleUsage), always < buffer
+    uint32_t way() const { return latency + safetyOffset + streamLatency + buffer - early; }   // from the call to the sound, in frames
     bool hasVolume = false, volumeSettable = false;   // a volume the computer can set (on the device itself)
     std::string volumeWhere;                         // "main", "channels 1+2" or ""
     double volume = -1;
@@ -37,6 +39,9 @@ std::string devicesJson(const std::vector<DeviceInfo>& v);
 // Sets the device's sample rate / buffer size; returns what the device reports afterwards.
 bool setDeviceRate(uint32_t dev, double rate, double& now, std::string& err);
 bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& err);
+// How much of a buffer's time this program says it needs on that device (cycle_use.h), 0..1. Less = it is called later, by (1 - use) of a
+// buffer. Only for this program and only on the Mac; false: the device or the system does not do it, and nothing changed.
+bool setCycleUsage(uint32_t dev, double use);
 // Takes (true) or gives back (false) exclusive use of the device ("hog mode").
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err);
 
@@ -98,6 +103,7 @@ struct OutputStream {
     std::atomic<uint64_t> callbacks{0}, framesTotal{0}, overloads{0};
     std::atomic<uint32_t> minFrames{0xffffffffu}, maxFrames{0};
     std::atomic<uint64_t> worstNs{0}, sumNs{0};   // time spent inside the render function
+    std::atomic<uint64_t> peakNs{0};   // the longest since somebody took it (cycle_use.h)
     // the device's own clock left out or repeated time between two calls (a virtual device that starts over, a Bluetooth link):
     // heard as a skip although the song was ready. Counted on the device's thread
     std::atomic<uint64_t> clockSkips{0};

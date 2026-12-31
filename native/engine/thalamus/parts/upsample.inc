@@ -23,9 +23,11 @@ static int upF() { return E.stream.up.factor(); }
 static uint32_t upDown(uint32_t frames) { const int f = upF(); return f < 2 ? frames : (frames + (uint32_t)f - 1) / (uint32_t)f; }   // frames of the open output in the engine's
 // the open output as the engine sees it: at its own rate, the filter's delay in it
 static DeviceInfo outInfo() {
-    DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); const int f = upF(); if (f < 2) return d;
+    DeviceInfo d = E.dev ? deviceInfo(E.dev) : DeviceInfo(); const int f = upF(); const double use = E.cycleUse.load(std::memory_order_relaxed);
+    if (use < 1) d.early = (uint32_t)std::lround((1 - use) * d.buffer);
+    if (f < 2) return d;
     const double all = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer + (uint32_t)E.stream.up.latency()) / f;
-    d.buffer = upDown(d.buffer); d.bufferMin = upDown(d.bufferMin); d.bufferMax /= (uint32_t)f; d.safetyOffset /= (uint32_t)f; d.streamLatency /= (uint32_t)f; d.rate /= f;
+    d.early /= (uint32_t)f; d.buffer = upDown(d.buffer); d.bufferMin = upDown(d.bufferMin); d.bufferMax /= (uint32_t)f; d.safetyOffset /= (uint32_t)f; d.streamLatency /= (uint32_t)f; d.rate /= f;
     d.latency = (uint32_t)std::max(0.0, std::round(all) - d.buffer - d.safetyOffset - d.streamLatency);
     return d;
 }

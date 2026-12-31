@@ -107,6 +107,7 @@ struct Eng {
     std::atomic<uint64_t> modQ{0};   // task SLF: quanta played since the last Play (the Free clock of the lanes' modulators)
     std::string selfExe;   // task NB, N4: the scanner child is this program
     std::mutex cmdM;       // task NB, 0.9: one command at a time, and the latency watcher's project reload between them
+    std::atomic<double> cycleUse{1};   // how much of a buffer's time the card gives us (common/cycle_use.h)
     std::atomic<bool> latRun{false}; std::thread latThread;
     std::atomic<uint64_t> devLatSeq{0}, devLatDone{0}, devLatRuns{0};   // task NB 0.91: a source's device latency changed (the audio threads count it)
     // task NB, export (the 'bounce' command): one at a time, on its own thread

@@ -638,6 +638,7 @@ static al::np::Listen NPL;
 #include "../mix/pw_click.h"   // task PW 5: the metronome's click in the engine
 static al::pw::Click PWK;
 #include "../mix/early_ring.h"
+#include "../../common/cycle_use.h"   // how much of a buffer's time the card gives us
 #include "../mix/np_retro.h"   // task NP 26 (alengine 0.98): the Capture panel's sound buffer on what the project plays
 #include "../mix/np_cin.h"   // task NP 29 (alengine 1.14): the count-in's clicks in the head start of a Play
 #include "../core/jsmath.h"   // task SLF: the modulators' sin and cos as the page's
@@ -661,6 +662,8 @@ static al::np::Tone NPT;
 static al::np::OutLevel NPO;
 static al::np::RoundTrip NPX;
 static std::thread gTripThread;
+#include "../mix/key_delay.h"   // the measured delay from a key to the ear
+static al::np::KeyDelay KEYD;
 #include "../mix/np_room.h"   // room correction: the sweep and the bells, past every meter
 static al::np::RoomEq NPQ;
 static al::np::RoomSweep NPW;
@@ -1109,6 +1112,6 @@ double heardBeat(long long ns) {
 double upsampleMs() { return gUp.ms.load(); }
 void latencyRefresh() {
     const DeviceInfo d = outInfo();
-    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames() + NPQ.leadFrames();
+    E.outLat = (double)d.way() + NPK.leadFrames() + NPQ.leadFrames();
 }
 }  // namespace thal

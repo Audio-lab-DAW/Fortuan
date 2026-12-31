@@ -32,7 +32,7 @@
   {
    "title": "You hear",
    "items": [
-    {"id": "out", "kind": "sound", "icon": "out", "name": "Speakers", "sub": "or headphones", "list": ["Mac: Core Audio", "Windows: WASAPI, ASIO", "Linux: ALSA", "Upsampling to DAC, off at start"], "code": ["native/common"], "now": "No end-to-end time measured yet.", "goal": "Key to sound under 3 ms on Fortuan OS with a fast sound card.", "next": "Measure it with a cable from the output back to the input.", "step": 2},
+    {"id": "out", "kind": "sound", "icon": "out", "name": "Speakers", "sub": "or headphones", "list": ["Mac: Core Audio", "Windows: WASAPI, ASIO", "Linux: ALSA", "Upsampling to DAC, off at start"], "code": ["native/common"], "now": "Mac mini, looped back: 3.0 ms from played to back at 128 samples, was 3.6. Settings > Audio measures key to ear.", "goal": "Key to sound under 3 ms on Fortuan OS with a fast sound card.", "next": "The same with a real sound card and a cable.", "step": 2},
     {"id": "gear", "kind": "sound", "icon": "plug", "name": "Your hardware", "sub": "effects and synths, through Outboard", "code": ["native/engine/mix"]},
     {"id": "asio", "kind": "sound", "icon": "out", "name": "ASIO", "sub": "Windows, past the mixer", "list": ["Driver of the card maker", "Joins the ranked devices"], "code": ["native/common/asio_host.cpp"], "now": "Missing.", "goal": "The shortest way to the sound card on Windows.", "next": "Build it for New Year."}
    ]

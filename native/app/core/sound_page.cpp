@@ -83,6 +83,7 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
   command("audio.restartEngine", "Restart audio engine", "sound reset crackle", [this] { restart(); });
   command("audio.tone", "Test tone on or off", "sine noise sweep speaker check", [this] { toneOn(!fTone); });
   command("audio.measure", "Measure recording delay", "latency round trip loopback", [this] { measure(); });
+  command("audio.keyDelay", "Measure key to ear", "latency real delay keyboard pad played note microphone", [this] { keyDelay(); });
   command("audio.useMeasured", "Set the recording delay to what was measured", "latency offset", [this] {
     if (!fHeard) { fUi.notify("Measure delay first", 0); return; }
     fFrame.prefs.set("audio.recOffset", frame::Json(std::round(fExtra * 10) / 10));
@@ -160,6 +161,12 @@ void SoundPage::setLive() {
   frame::SettingLive& m = live("audio.measure");
   m.button = [this] { return std::string(fMeasuring ? "Listening…" : fHeard ? "Again" : "Measure"); };
   m.hint = [this] { return measureHint(); };
+  frame::SettingLive& kd = live("audio.keyDelay");
+  kd.button = [this] { return std::string(fKeying ? "Stop" : fKeySaid.empty() ? "Measure" : "Again"); };
+  kd.hint = [this] {
+    if (fKeying) return fKeys ? "Heard " + std::to_string(fKeys) + " of 6. Keep going" : std::string("Hit one key of your MIDI keyboard or pad 6 times, about one a second");
+    return !fKeySaid.empty() ? fKeySaid : std::string("Real delay, keyboard and speaker included. Select an instrument track and put a microphone between key and speaker, or hold a headphone to it");
+  };
   live("audio.normalLevel").button = [this] { return std::string(fLow ? "Normal level" : "It is normal"); };
   live("audio.setupAuto").button = [] { return std::string("Fill"); };
   live("audio.setupUses").value = [this] {
@@ -227,14 +234,14 @@ void SoundPage::changed(const std::string& id) {
   else if (id == "audio.toneKind" || id == "audio.toneHz" || id == "audio.toneDb") { if (fTone) sendTone(); }
   else if (id == "audio.output" || id == "audio.input") {  // another card: its own pairs, its own delay
     fHeard = false;
-    fMeasured.clear();
+    fMeasured.clear(); fKeySaid.clear();
     if (id == "audio.output") { fGone.clear(); fUi.dropNote("unplug"); }
     if (id == "audio.input") { fArr.engine().inputIsNetwork = p.text(id) == "link"; fTested.clear(); if (fTesting) testInput(false); }
     oneAsio(id == "audio.output");
     if (!fBusy) keepChoice();
     findDevices(false, [this] { checkOutput(); });
   }
-  else if (id == "audio.buffer" || id == "audio.sampleRate") { fHeard = false; fMeasured.clear(); }
+  else if (id == "audio.buffer" || id == "audio.sampleRate") { fHeard = false; fMeasured.clear(); fKeySaid.clear(); }
 }
 
 void SoundPage::findDevices(bool say, std::function<void()> then) {
@@ -774,8 +781,26 @@ void SoundPage::restart() {
   });
 }
 
-void SoundPage::measure() {
+void SoundPage::keyDelay() {
+  if (fKeying) { fArr.engine().send("{\"cmd\":\"keydelay\",\"stop\":true}", nullptr); return; }
   if (fMeasuring) return;
+  if (fArr.playing()) fArr.stop();
+  if (fTone) toneOn(false);
+  fKeying = true;
+  fKeys = 0;
+  fKeySaid.clear();
+  const std::string in = fFrame.prefs.text("audio.input");
+  fArr.engine().send("{\"cmd\":\"keydelay\"" + (in.empty() ? std::string() : ",\"uid\":" + quoted(in)) + "}", [this](const std::string& a) {
+    bool ok = false;
+    frame::Json j = frame::Json::parse(a, &ok);
+    if (ok && j.find("ok") && j.find("ok")->boolean()) return;  // events say each key and the result
+    fKeying = false;
+    fKeySaid = "Not measured: " + (ok ? j.get("error", "the engine did not answer") : std::string("the engine did not answer"));
+  });
+}
+
+void SoundPage::measure() {
+  if (fMeasuring || fKeying) return;
   if (fArr.playing()) fArr.stop();
   if (fTone) toneOn(false);
   fMeasuring = true;
@@ -800,6 +825,19 @@ void SoundPage::event(const std::string& l) {
     if (onRoom) onRoom(j);
   } else if (ev == "cardline") {
     if (onCards) onCards(j);
+  } else if (ev == "keydelay") {
+    if (!j.find("ok")) { fKeys = (int)j.getNum("keys"); return; }
+    fKeying = false;
+    const std::string why = j.get("error");
+    if (j.find("ok")->boolean()) {
+      const double ms = j.getNum("ms"), rest = ms - j.getNum("insideMs") - j.getNum("cardMs");
+      fKeySaid = num(ms) + " ms from key to ear (" + num(j.getNum("lo")) + " to " + num(j.getNum("hi")) + "). Fortuan " + num(j.getNum("insideMs")) + ", sound card " + num(j.getNum("cardMs")) + (rest > 0 ? ", keyboard, cable and air " + num(rest) : std::string());
+    } else if (why == "stopped") fKeySaid.clear();
+    else if (why == "nokeys") fKeySaid = "No key reached an instrument. Select an instrument track first, and check that it plays";
+    else if (why == "input" || why == "silent") fKeySaid = "Microphone is silent. Check input device and Fortuan's microphone permission";
+    else if (why == "nosound") fKeySaid = "Microphone did not hear Fortuan. Turn output up, or bring speaker or headphone closer";
+    else if (why == "nohits") fKeySaid = "Microphone heard Fortuan, but not the key. Bring it closer to the key and hit harder";
+    else fKeySaid = "Keys came out too different. Hit one key evenly, in a quiet room, and try again";
   } else if (ev == "roundtrip") {
     fMeasuring = false;
     if (j.find("ok") && j.find("ok")->boolean()) {

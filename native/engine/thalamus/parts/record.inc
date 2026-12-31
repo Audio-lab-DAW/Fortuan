@@ -86,6 +86,7 @@ static void onInput(void*, const float* const* in, int ch, int frames) {
     if (E.inHoldNs.load(std::memory_order_relaxed) > nowNs) return;   // alengine 0.16: a test holds the input back (a stall)
     const int64_t lastNs = E.inLastNs.exchange(nowNs);
     NPX.in(in, ch, frames, nowNs);   // the delay measurement listens
+    KEYD.in(in, ch, frames, nowNs);
     NPW.in(in, ch, frames);   // and the room correction's
     NPK.in(in, ch, frames);   // and the lining up of several cards
     float pk = E.inPeak.load(std::memory_order_relaxed);
@@ -324,7 +325,7 @@ static std::string tripCmd(const Msg& m) {
     const bool opened = !E.inOn.load();
     if (opened) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
     const DeviceInfo d = outInfo(); const double outR = E.rate.load(), inR = E.input.rate;
-    const double dev = (d.latency + d.safetyOffset + d.streamLatency + d.buffer) / outR * 1000 + E.input.latencyFrames / inR * 1000;
+    const double dev = d.way() / outR * 1000 + E.input.latencyFrames / inR * 1000;
     const int ch = m.has("ch") ? (int)m.num("ch", -1) : -1;
     NPX.cancel = false; NPX.working = true;
     gTripThread = std::thread([opened, dev, outR, inR, ch] {
@@ -347,6 +348,53 @@ static std::string tripCmd(const Msg& m) {
         NPX.working = false;
     });
     return "\"ok\":true,\"seconds\":" + jnum(al::np::RoundTrip::SECONDS);
+}
+// {"cmd":"keydelay"[,"uid":input][,"n":track: the engine plays the notes itself, through a cable or a microphone][,"stop":true]}: key_delay.h.
+// {"ev":"keydelay","keys":n,"of":6} for each key heard, then {"ev":"keydelay","ok":b,"ms":the middle,"lo","hi","found","played",
+//  "insideMs":from the note's arrival to the block that carries it,"cardMs":what the output reports,"error":why not}
+static void latencyFresh();   // device.inc
+static std::string keyDelayCmd(const Msg& m) {
+    if (m.flag("stop")) { if (KEYD.measures()) NPX.cancel = true; return "\"ok\":true"; }
+    if (E.recArmed.load() || E.recRun.load()) return "\"ok\":false,\"error\":\"a take is recording\"";
+    if (E.bouncing.load()) return "\"ok\":false,\"error\":\"an export is running\"";
+    if (!E.isOpen.load()) return "\"ok\":false,\"error\":\"no output is open\"";
+    if (NPX.working.load() || NPW.working.load() || NPK.working.load()) return "\"ok\":false,\"error\":\"it is measuring already\"";
+    const std::string self = m.str("n");
+    if (gTripThread.joinable()) gTripThread.join();
+    if (E.playing.load()) E.stopReq = true;
+    const bool opened = !E.inOn.load();
+    if (opened) { Msg on; on.v["on"] = "true"; if (m.has("uid")) on.v["uid"] = m.str("uid"); const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return r; }
+    latencyFresh();
+    const double outR = E.rate.load(), inR = E.input.rate, card = E.outLat.load() / outR * 1000, late = inLate() / inR * 1000, secs = self.empty() ? 25 : 5;
+    NPX.cancel = false; NPX.working = true;
+    gTripThread = std::thread([opened, self, outR, inR, card, late, secs] {
+        auto rest = [](int ms) { for (int k = 0; k < ms / 10 && !NPX.cancel.load(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(10)); };
+        rest(150);   // the song has faded out
+        KEYD.arm(outR, inR, secs, !self.empty(), late);
+        int said = 0, k = 0; uint32_t rnd = 2463534242u;
+        for (int t = 0; t < (int)(secs * 100) + 200 && !KEYD.done() && !NPX.cancel.load(); t++) {
+            if (!self.empty() && t >= 30 && (t - 30) % 45 == 0 && k < 8) {   // at any moment of a block, as a player's
+                rnd ^= rnd << 13; rnd ^= rnd >> 17; rnd ^= rnd << 5; std::this_thread::sleep_for(std::chrono::microseconds(rnd % 12000));
+                pushLive(self, LV_ON, 60, .8f); rest(20); pushLive(self, LV_OFF, 60, 0); k++;
+            }
+            rest(10);
+            const int now = KEYD.keys(); if (now != said) { said = now; if (self.empty()) say("{\"ev\":\"keydelay\",\"keys\":" + std::to_string(std::min(now, al::np::KeyDelay::KEYS)) + ",\"of\":" + std::to_string(al::np::KeyDelay::KEYS) + "}"); }
+            if (said >= (self.empty() ? al::np::KeyDelay::KEYS : 8)) { rest(500); break; }   // the last one still comes in
+        }
+        KEYD.disarm();
+        if (!NPX.cancel.load()) {
+            const al::np::KeyDelay::Result r = KEYD.measure(); auto two = [](double v) { return jnum(std::round(v * 100) / 100); };
+            say(std::string("{\"ev\":\"keydelay\",\"ok\":") + tf(r.ok) + ",\"ms\":" + two(r.ms) + ",\"lo\":" + two(r.found ? r.lo : 0) + ",\"hi\":" + two(r.found ? r.hi : 0) + ",\"found\":" + std::to_string(r.found) + ",\"played\":" + std::to_string(r.played)
+                + ",\"insideMs\":" + two(r.insideMs) + ",\"cardMs\":" + two(card) + ",\"level\":" + jnum(r.level) + ",\"error\":" + jstr(r.why) + "}");
+        } else say("{\"ev\":\"keydelay\",\"ok\":false,\"error\":\"stopped\"}");
+        for (int k = 0; opened && k < 300; k++) {   // the input it opened closes again, unless a track listens to it by now
+            std::unique_lock<std::mutex> l(E.cmdM, std::try_to_lock);
+            if (l.owns_lock()) { inputIdle(); break; }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        NPX.working = false;
+    });
+    return "\"ok\":true,\"seconds\":" + jnum(secs) + ",\"keys\":" + std::to_string(al::np::KeyDelay::KEYS);
 }
 // {"cmd":"outboard","id":the device's name[,"synth":true: the instrument, id its track's]}: the way through the hardware of this Outboard, measured in the device itself with six chirps
 // (3 s). The answer comes when it is done: "ms", or "error" ("silent": nothing came back; "lost": something else did; "busy")
@@ -371,7 +419,7 @@ static std::string outboardCmd(const Msg& m, const std::string& re) {
 }
 // room correction (np_room.h says what the lines mean)
 static std::atomic<bool> gRoomQuit{false};
-static void latencyFresh() { const DeviceInfo d = outInfo(); E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames() + NPQ.leadFrames(); }
+static void latencyFresh() { const DeviceInfo d = outInfo(); E.outLat = (double)d.way() + NPK.leadFrames() + NPQ.leadFrames(); }
 static double dbOf(double v) { return std::round(200 * std::log10(std::max(1e-6, v))) / 10; }
 static std::string roomList(const std::vector<double>& v, size_t from = 0) { std::string t = "["; for (size_t i = from; i < v.size(); i++) t += (i > from ? "," : "") + jnum(std::round(v[i] * 100) / 100); return t + "]"; }
 static void roomFree() { NPW.listens = false; if (gRoomThread.joinable()) gRoomThread.join(); }   // whoever measures next has the thread
@@ -708,7 +756,7 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     if (sl.empty() && !keep) inputIdle();
     const double rt = E.rate.load() > 0 ? E.rate.load() : 48000;
     const double in = inLate() * (rsOn && E.input.rate > 0 ? rt / E.input.rate : 1.0) + (rsOn ? CxrRs::HALF : 0) + E.monMargin.load();   // "inMs": from the microphone to the instrument
-    const double lat = in + (double)(od.latency + od.safetyOffset + od.streamLatency + od.buffer);
+    const double lat = in + (double)od.way();
     return "\"ok\":true,\"monitoring\":" + std::to_string(sl.size()) + ",\"channels\":" + std::to_string(E.monCh.load()) + ",\"latencyMs\":" + jnum(std::round(lat * 10000.0 / rt) / 10) + ",\"inMs\":" + jnum(std::round(in * 10000.0 / rt) / 10) + ",\"resampled\":" + (rsOn ? "true" : "false") + ",\"inRate\":" + jnum(E.input.rate);
 }
 // nobody hears, records or monitors the input any more: it closes. Capture's sound buffer gets its own device back.

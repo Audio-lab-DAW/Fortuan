@@ -884,6 +884,7 @@ const std::map<std::string, Entry>& table() {
       {"audio.measure", {"", [](const P& p) { p.clock(0, 1, 9, p.hi); p.line(-3, -12, 3, -12, p.hi, 1.8f); }}},
       {"audio.useMeasured", {"", [](const P& p) { p.clock(-7, 1, 8, p.hi); p.check(10, 2, 5, p.ok); }}},
       {"audio.recOffset", {"", [](const P& p) { p.line(12, -10, 12, 10, p.rec, 1.6f); p.wave(-4, 11, 0, 5, 1.5f, p.lo); p.arrow(-5, 0, -16, 0, p.acc, 3.4f, 1.6f); }}},
+      {"audio.keyDelay", {"", [](const P& p) { p.box(-16, -7, 6, 14, p.face, 1.5f); p.box(-9, -7, 6, 14, p.hi, 1.5f); p.arrow(0, 0, 7, 0, p.acc, 3, 1.4f); p.phones(13, 1, 5, p.hi); }}},
       {"audio.setupAuto", {"", [](const P& p) { p.box(-16, -7, 20, 14, p.face, 2.5f); p.dot(-6, 0, 4, p.rec); p.turn(11, 0, 6, p.acc); }}},
       {"audio.setupUses", {"", [](const P& p) { p.phones(-9, 2, 7, p.lo); p.dot(10, 1, 5, p.rec); }}},
       {"audio.deviceIs", {"", [](const P& p) { p.box(-17, -7, 34, 14, p.face, 2.5f); p.ring(-9, 0, 3.6f, p.hi); p.ring(1, 0, 3.6f, p.hi); p.dot(11, 0, 2, p.ok); }}},

@@ -96,6 +96,7 @@ jobs:
           build-asan/alnoisecheck > out/noiseshape-asan.txt || { cat out/noiseshape-asan.txt; exit 1; }
           build/aldetailcheck > out/detail.txt || { cat out/detail.txt; exit 1; }; tail -1 out/detail.txt   # clarity, sharpen, new highs
           build-asan/aldetailcheck > out/detail-asan.txt || { cat out/detail-asan.txt; exit 1; }
+          build/alkeydelaycheck | tee out/keydelay.txt | tail -1; test "${PIPESTATUS[0]}" = 0
           build/alliveratecheck > out/liverate.txt || { cat out/liverate.txt; exit 1; }; tail -1 out/liverate.txt   # upsampling of the live output
           build/alrollcheck > out/roll.txt || { cat out/roll.txt; exit 1; }; tail -1 out/roll.txt   # Psy Bass's roll
           build-asan/alrollcheck > out/roll-asan.txt || { cat out/roll-asan.txt; exit 1; }

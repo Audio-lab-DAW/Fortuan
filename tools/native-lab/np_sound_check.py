@@ -112,5 +112,13 @@ for extra in (0, 480):
     bye(E); check(E.p.returncode == 0, "quits")
 check(abs(got[480] - got[0] - 10) < 2, "10 ms more on the way are 10 ms more", got)
 
+# ---- the card calls later while somebody plays (common/cycle_use.h; the null device only says yes)
+E, rec = engine("cycle", AL_NULL_CYCLE="1"); os.environ.pop("AL_NULL_CYCLE")
+E.cmd(cmd="project", path=os.path.join(base, "song", "song.json")); E.cmd(cmd="play", beat=0); time.sleep(.05); E.cmd(cmd="stop"); time.sleep(.6)
+s0 = E.cmd(cmd="status"); E.cmd(cmd="played", ids=json.dumps(["pad"]), on=True); E.cmd(cmd="live", n="pad", t="on", p=60, v=.8, req=1); E.cmd(cmd="live", n="pad", t="off", p=60, req=2); time.sleep(3)
+s1 = E.cmd(cmd="status"); f0, f1, buf = s0["latencyFrames"], s1["latencyFrames"], s1.get("buffer", 0)
+check(s0["cycleUsage"] == 1 and s1["cycleUsage"] < 1, "it asks for less time once a key was played", [s0["cycleUsage"], s1["cycleUsage"], f0, f1])
+bye(E)
+
 print("%d of %d checks passed" % (sum(results), len(results)))
 sys.exit(0 if all(results) else 1)

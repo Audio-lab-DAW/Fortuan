@@ -375,6 +375,12 @@ int main(int argc, char** argv) {
   check(std::fabs(P.number("audio.recOffset") - 10) < 1.1, "Use what was measured sets the recording delay");
   r.shot(out + "/audio-measured.png");
 
+  // from a key to the ear: it waits for keys, says so, and stops when asked. The cable brings the sound back but no key's hit
+  check(r.click(r.rowButton("Measure key to ear")) && r.app->sound()->measuring() && live["audio.keyDelay"].button() == "Stop", "Key to ear: it waits for keys. " + live["audio.keyDelay"].hint());
+  r.run(0.6);
+  r.click(r.rowButton("Measure key to ear"));
+  check(r.until(4, [&] { return !r.app->sound()->measuring(); }) && live["audio.keyDelay"].button() == "Measure", "Key to ear: Stop ends it");
+
   // the rows reach the engine
   P.set("audio.outPair", Json("1"));
   s = r.ask("{\"cmd\":\"running\"}");
