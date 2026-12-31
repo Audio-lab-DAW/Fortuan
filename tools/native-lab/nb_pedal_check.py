@@ -19,12 +19,11 @@ def check(ok, what, extra=None):
 r = subprocess.run([sys.executable, os.path.join(HERE, "song_check.py"), albus, out + "/song"], capture_output=True, text=True)
 if r.returncode: raise SystemExit(r.stderr[-2000:])
 scene = json.load(open(out + "/song/song.json")); scene["frames"] = 48000 * 30
-pad = next(t for t in scene["tracks"] if t["id"] == "pad")
-scene["tracks"] = [pad]; pad["fx"] = []; pad["sends"] = {}; pad["npmpe"] = 2
+pad = next(t for t in scene["nodes"] if t["id"] == "pad")
+scene["nodes"] = [pad]; pad["fx"] = []; pad["npmpe"] = 2; scene["inputs"] = {"@master": [{"from": "pad"}]}; scene["masterFx"] = []
 bpm = scene.get("bpm", 120); beat = 60 / bpm
 def run(clips, act):
-    pad["inst"]["clips" if "clips" in pad["inst"] else "clips"] = clips
-    if "clips" in pad: pad["clips"] = clips
+    pad["clips"] = clips
     sp = out + "/scene.json"; json.dump(scene, open(sp, "w"))
     if os.path.exists(REC): os.remove(REC)
     E = Engine(); time.sleep(.2); E.cmd(cmd="open", rate=48000, buffer=128); assert E.cmd(cmd="project", path=sp).get("ok")

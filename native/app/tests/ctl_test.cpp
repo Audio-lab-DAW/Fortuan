@@ -645,7 +645,7 @@ void directKeyChecks() {
   send({0xB0, 64, 127});
   model.direct.clear();
   model.notes.clear();
-  m.unplug("Keystation 49 MIDI In");
+  m.setPorts({});
   hub.scan();
   auto said = [&](const std::string& x) { return std::find(model.direct.begin(), model.direct.end(), x) != model.direct.end(); };
   check(said("t6 off 70") && std::any_of(model.direct.begin(), model.direct.end(), [](const std::string& x) { return x.rfind("t6 cc 64", 0) == 0 || x.rfind("t6 64", 0) == 0; }),
