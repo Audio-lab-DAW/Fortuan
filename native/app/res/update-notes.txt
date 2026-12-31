@@ -13,6 +13,9 @@ v1.872 [new Playing] Beat dots at the top. One dot a beat beside the bar number.
 v1.872 [new Effects] Material. Any sound bigger, smaller, or made of wood, metal or glass, with no delay.
 v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an echo that bends the distortion.
 v1.872 [new Look] Fits your screen. Fortuan knows your screen and gives it the right size and line thickness.
+v1.872 [fixed Controllers] MIDI out on Windows. Notes, lights and clock go to the device you picked, not to Windows' own synth.
+v1.872 [better Playing] Steadier MIDI clock on Mac. Each beat of the clock leaves at its exact time, also while the computer is busy.
+v1.872 [new Controllers] Ready for the new Windows MIDI. Exact timing and MIDI 2.0, by itself once Windows 11 includes it.
 v1.872 [better Playing] Count-in in four big blocks. One numbered block a beat, along the foot of the tracks.
 v1.872 [new Effects] Drive is a guitar and bass amp. Five amps with their speakers and a microphone to drag.
 v1.872 [new! Instruments] Easy view for big devices. Only the main dials, large, and the presets.

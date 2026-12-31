@@ -4,7 +4,9 @@
 // app's port) counts as virtual and is never turned on by itself.
 #include <CoreMIDI/CoreMIDI.h>
 #include <dispatch/dispatch.h>
+#include <mach/mach_time.h>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -135,7 +137,16 @@ class CoreMidi : public MidiSystem {
     std::lock_guard<std::mutex> g(fOutM);
     fOpenOut.erase(id);
   }
-  bool send(const std::string& outId, const uint8_t* b, size_t n) override {
+  bool send(const std::string& outId, const uint8_t* b, size_t n) override { return put(outId, b, n, 0); }
+  bool sendAt(const std::string& outId, const uint8_t* b, size_t n, int64_t atNs) override {
+    static const mach_timebase_info_data_t base = [] { mach_timebase_info_data_t t; mach_timebase_info(&t); return t; }();
+    // from now on, as the two clocks part while the Mac sleeps
+    const int64_t wait = std::max<int64_t>(0, atNs - midiNowNs());
+    return put(outId, b, n, mach_absolute_time() + (uint64_t)wait * base.denom / base.numer);
+  }
+
+ private:
+  bool put(const std::string& outId, const uint8_t* b, size_t n, MIDITimeStamp at) {  // at 0: now
     std::lock_guard<std::mutex> g(fOutM);  // the clock sender thread sends too
     auto it = fOpenOut.find(outId);
     if (it == fOpenOut.end()) return false;
@@ -143,12 +154,10 @@ class CoreMidi : public MidiSystem {
     if (n + 64 > sizeof buf) return false;
     auto* pl = (MIDIPacketList*)buf;
     MIDIPacket* p = MIDIPacketListInit(pl);
-    p = MIDIPacketListAdd(pl, sizeof buf, p, 0, n, b);
+    p = MIDIPacketListAdd(pl, sizeof buf, p, at, n, b);
     if (!p) return false;
     return MIDISend(fOut, it->second, pl) == noErr;
   }
-
- private:
   MIDIEndpointRef find(const std::string& id) {
     const bool input = id.rfind("in:", 0) == 0;
     const ItemCount n = input ? MIDIGetNumberOfSources() : MIDIGetNumberOfDestinations();
