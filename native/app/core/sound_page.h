@@ -29,6 +29,12 @@ class SoundPage {
   void normalLevel();
   void armed(bool any);        // a track that asks for the Recording setup is armed, or none is any more
   void testInput(bool on);
+  // while the test tone plays: how loud it leaves and how loud the input is (1 = 0 dB). pollTest() asks the engine
+  // again; testHears() is false while the input test is off (it did not open)
+  void pollTest();
+  double testOut() const { return fToneNow; }
+  double testIn() const { return fTestNow; }
+  bool testHears() const { return fTesting; }
   // the main device by rank (core/sound_rank.h)
   struct RankRow { std::string uid, name; bool on = true, here = false, now = false; };
   bool byRank() const;
@@ -128,7 +134,7 @@ class SoundPage {
   std::function<void(bool)> fOpen;
   std::vector<std::string> fLive;  // the ids of settingLive() that point here
   bool fArmed = false, fTesting = false;
-  double fTestT = 0, fTestPeak = 0, fTestNow = 0;
+  double fTestT = 0, fTestPeak = 0, fTestNow = 0, fToneNow = 0;
   std::string fTested;             // what the input test found
   Now fNow;
   bool fTone = false, fMeasuring = false, fAsking = false, fHeard = false;

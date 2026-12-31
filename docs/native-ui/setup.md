@@ -35,6 +35,8 @@ through other software. The card says what plays and records and why, so there i
 ranked device, a device moves above it (`SoundPage::learnPick`). Whoever has the app already keeps their choices.
 Nothing about devices leaves the computer.
 
+Beside Test: two level meters, Out (the tone as it leaves, engine status `tonePeak`) and In (the microphone, opened with Test). They move only while the tone plays.
+
 ## Set up again
 
 The same card, without the example song and the covers. Its first page has each group with what differs from a new app, as

@@ -450,6 +450,11 @@ static void render(void*, float** out, int, int frames) {
         if (!NPW.on() || NPW.corrected()) NPQ.process(out, 2, frames, rate, NPL.ceilNow());   // room correction (np_room.h): everything you hear, but not the test tone; a sweep only when it checks it
         NPT.mix(out[0], out[1], frames, rate);
         NPO.apply(out[0], out[1], frames, rate);
+        if (NPT.live.load(std::memory_order_relaxed)) {   // what leaves with the test tone, after everything (status "tonePeak")
+            float tp = E.tonePeak.load(std::memory_order_relaxed);
+            for (int i = 0; i < frames; i++) tp = std::max(tp, std::max(std::fabs(out[0][i]), std::fabs(out[1][i])));
+            E.tonePeak.store(tp, std::memory_order_relaxed);
+        }
         NPX.out(out[0], out[1], frames, E.cbInNs.load(std::memory_order_relaxed));
         NPK.run(out[0], out[1], frames, rate, src == 4 ? NPB.done(NPO.now.load(std::memory_order_relaxed)) : nullptr);   // other sound cards beside this one, speakers, buses (np_cards.h)
     }

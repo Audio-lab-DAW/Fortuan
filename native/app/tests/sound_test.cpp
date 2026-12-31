@@ -232,7 +232,14 @@ void setupChecks(Rig& r, const std::string& out) {
   check(setup::current() != nullptr, "Setup: opens");
   if (!setup::current()) return;
   setup::current()->go(setup::Setup::kLast - 1);
+  r.run(1);
+  View* test = nullptr;
+  r.find(setup::current(), [&](View* v) { if (v->describe() == "Test") test = v; return test != nullptr; });
+  check(r.click(test) && S->tone(), "Setup: Test plays the tone");
+  check(r.until(5, [&] { return S->testOut() > 0.01; }), "Setup: the meters read the test tone as it leaves");
+  r.run(0.3);
   r.shot(out + "/setup-sound.png");
+  check(r.click(test) && !S->tone(), "Setup: Test stops it");
   S->setByRank(false);
   r.shot(out + "/setup-sound-by-hand.png");
   setup::current()->act(setup::Setup::Close);

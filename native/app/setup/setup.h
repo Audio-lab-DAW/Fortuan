@@ -73,7 +73,7 @@ class Setup : public ui::View {
   void buildStep();
   void buildLast();
   void addItem(ui::View* to, const std::string& id);
-  void addTest(ui::View* to);
+  void addTest(ui::View* to, std::function<void()> after = {});
   void stand();
   void uncover(bool atOnce);
   void showNotes(bool on);

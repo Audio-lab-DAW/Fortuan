@@ -1,3 +1,4 @@
+v1.872 [new Sound] Test with meters. The setup test shows what goes out and what the microphone hears.
 v1.872 [new Sound] Speakers and microphone picked. The first start chooses them, shows why, and switches by rank.
 v1.872 [better Sound] Sound devices learn. Pick one twice over a higher one and it moves up.
 v1.872 [better Help] Setup in four steps. Program and look, tracks, tools and notes, sound.
