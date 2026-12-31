@@ -163,7 +163,7 @@ void ArrangeScreen::refreshButtons() {
   historySeen();
   static_cast<BoxButton*>(fArchBtn)->holds(fSong->arch.size());
   fArchBtn->setText(fSong->arch.empty() ? "Archive" : "Archive (" + std::to_string(fSong->arch.size()) + ")");
-  fName->setText((fSong->dirty() ? "• " : "") + fSong->name);
+  showSaved(fSong->dirty());
   frameStateChanged();
 }
 
@@ -2950,10 +2950,12 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
     nm += "...";
   }
   if (const float at = nx + textW(x, nm, ns) + 6, room = right - 6 - at; th.flat && room >= 20)  // what plays, where the name leaves room for it
-    if (std::string in = fS->instrumentOf(i); !in.empty() && in != nm && (room >= 44 || textW(x, in, 10) <= room)) textAt(c, x, cutTo(x, std::move(in), room, 10), at, nb - 0.3f, 10, th.mut);
+    if (t.frozen) textAt(c, x, cutTo(x, "Frozen", room, 10), at, nb - 0.3f, 10, th.onTrack ? th.ink : pageC(0xff7fd0ff));  // a word, nothing greyed (Ilja, 31 Dec 2026)
+    else if (std::string in = fS->instrumentOf(i); !in.empty() && in != nm && (room >= 44 || textW(x, in, 10) <= room)) textAt(c, x, cutTo(x, std::move(in), room, 10), at, nb - 0.3f, 10, th.mut);
   if (th.flat) textMid(c, x, nm, nx, nb, ns, t.mute ? th.lab : th.ink);
   else textAt(c, x, nm, nx, y + 19, 13, t.mute ? th.dis : pageC(0xfff1f2f5), false, true);
   c->restore();
+  if (fS->armed(t.id)) c->drawRect(nameRect(i).makeInset(0.75f, 0.75f), lineP(th.rec, 1.5f));  // ready to record
   // M S record
   hdrButton(lit, c, x, buttonRect(i, 0), "M", t.mute, kMuteLit, 0xff101114);
   hdrButton(lit, c, x, buttonRect(i, 1), "S", t.solo, kSoloLit, 0xffffffff);

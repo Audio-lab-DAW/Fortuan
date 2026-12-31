@@ -14,6 +14,7 @@
 #include "core/text.h"
 #include "core/ui/view.h"
 #include "keyboard/quick_keys.h"
+#include "ctl/ump.h"
 #include "ctl/hub.h"
 #include "frame/store.h"
 #include "ctl/push1.h"
@@ -399,6 +400,25 @@ void mpeChecks(const std::string& out) {
   for (auto b : {std::vector<uint8_t>{0xB0, 101, 0}, {0xB0, 100, 6}, {0xB0, 6, 0}, {0x91, 60, 100}, {0x81, 60, 0}}) key(b);
   check(model.fingers.size() == 2, "Automatic: and it can take that back");
 
+  // ---- a message as packets and back (what Windows MIDI Services takes)
+  {
+    bool same = true;
+    std::vector<std::vector<uint8_t>> say{{0x93, 60, 100}, {0xC2, 7}, {0xE0, 1, 64}, {0xF8}, {0xF2, 5, 6}, {0xF1, 0x23}, {0xF0, 0xF7}};
+    for (int n : {1, 5, 6, 7, 12, 13, 300}) {
+      std::vector<uint8_t> x{0xF0};
+      for (int i = 0; i < n; ++i) x.push_back((uint8_t)(i % 128));
+      x.push_back(0xF7);
+      say.push_back(x);
+    }
+    for (auto& x : say) {
+      const auto w = umpOf(x.data(), x.size(), 5);
+      std::vector<MidiIn> back;
+      UmpReader().read(w.data(), w.size(), back);
+      for (size_t i = 0; i < w.size(); i += UmpReader::length(w[i])) same = same && ((w[i] >> 24) & 15) == 5;
+      same = same && back.size() == 1 && back[0].b == x;
+    }
+    check(same, "every message, also a SysEx of any length, goes into packets of its group and comes back the same");
+  }
   // ---- MIDI 2.0
   m.plug({"in:two", "Fine Keys", "Someone", true, false}, {});
   auto ump = [&](std::vector<uint32_t> w) { now += 0.01; m.injectUmp("in:two", w); };

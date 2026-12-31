@@ -3,6 +3,8 @@
 
 namespace fn::ctl {
 
+MidiSystem::MidiSystem() : direct(std::make_shared<DirectNotes>()) {}  // here, so that the small MIDI checks link without the app
+
 using E = song::LiveEvent;
 
 void DirectNotes::say(const std::string& t, const E& e) {

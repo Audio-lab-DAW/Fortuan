@@ -783,7 +783,6 @@ std::string Hub::status() const {
 }
 
 // ---------------------------------------------------------------- virtual MIDI
-MidiSystem::MidiSystem() : direct(std::make_shared<DirectNotes>()) {}
 bool VirtualMidi::open(const std::string& id) {
   if (!isOpen(id)) fOpen.push_back(id);
   return true;

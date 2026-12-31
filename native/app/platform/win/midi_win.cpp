@@ -1,4 +1,7 @@
-// Fortuan Native (task NUI stage 12): Windows MIDI (WinMM) for ctl::MidiSystem. WinMM calls back on its own thread;
+// Fortuan Native (task NUI stage 12): Windows MIDI for ctl::MidiSystem. WinMM lists the ports, on every Windows, so names and saved
+// choices stay as they are. Each port that Windows MIDI Services has too (midi_services.h, Windows 11 25H2 and later) is opened there:
+// exact times in and out, MIDI 2.0. The others, and every port on an older Windows, are opened by WinMM. The service takes a moment
+// to start, so ports opened before that move over when it runs. Both call back on a thread of their own;
 // messages go into a small queue and a message-only window on the UI thread drains it at once (PostMessage), so the app
 // handles them on the UI thread. Hot-plug: RegisterDeviceNotification on that window; a device change rescans after
 // 0.4 s (WinMM's list lags the notification). Ports are named by their WinMM name ("#2" for a second one).
@@ -11,17 +14,21 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <vector>
 
 #include "ctl/direct.h"
 #include "ctl/midi.h"
+#include "platform/win/midi_services.h"
 
 #pragma comment(lib, "winmm.lib")
+#pragma comment(lib, "runtimeobject.lib")
 
 namespace fn::ctl {
 namespace {
 
 constexpr UINT kDrain = WM_APP + 41;
+constexpr UINT kServices = WM_APP + 42;
 constexpr UINT_PTR kRescan = 41;
 
 std::string narrow(const wchar_t* w) {
@@ -54,8 +61,12 @@ class WinMidi : public MidiSystem {
     f.dbcc_size = sizeof f;
     f.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE;
     fNotify = RegisterDeviceNotificationW(fWnd, &f, DEVICE_NOTIFY_WINDOW_HANDLE | DEVICE_NOTIFY_ALL_INTERFACE_CLASSES);
+    fNew = std::make_unique<wms::Services>(
+        [this](const std::string& id, std::vector<MidiIn>& in, int64_t at) { for (MidiIn& m : in) queue(id, std::move(m), at); },
+        [w = fWnd] { PostMessageW(w, kServices, 0, 0); });
   }
   ~WinMidi() override {
+    fNew.reset();
     for (auto& [id, c] : fIn) stopIn(*c);
     for (auto& [id, h] : fOut) midiOutClose(h);
     if (fNotify) UnregisterDeviceNotification(fNotify);
@@ -66,68 +77,23 @@ class WinMidi : public MidiSystem {
 
   std::vector<MidiPort> ports() override {
     std::vector<MidiPort> r;
-    std::map<std::string, int> seen;
-    auto nameOf = [&](std::string n, bool input) {
-      const std::string k = (input ? "i" : "o") + n;
-      const int c = ++seen[k];
-      return c > 1 ? n + " #" + std::to_string(c) : n;
-    };
-    for (UINT i = 0, n = midiInGetNumDevs(); i < n; i++) {
-      MIDIINCAPSW caps{};
-      if (midiInGetDevCapsW(i, &caps, sizeof caps) != MMSYSERR_NOERROR) continue;
-      MidiPort p;
-      p.name = nameOf(narrow(caps.szPname), true);
-      p.id = "in:" + p.name;
-      p.input = true;
-      r.push_back(p);
-    }
-    for (UINT i = 0, n = midiOutGetNumDevs(); i < n; i++) {
-      MIDIOUTCAPSW caps{};
-      if (midiOutGetDevCapsW(i, &caps, sizeof caps) != MMSYSERR_NOERROR) continue;
-      if (caps.wTechnology == MOD_SWSYNTH) continue;  // the Microsoft GS Wavetable Synth is not a controller
-      MidiPort p;
-      p.name = nameOf(narrow(caps.szPname), false);
-      p.id = "out:" + p.name;
-      p.input = false;
-      r.push_back(p);
-    }
+    for (Listed& l : list()) r.push_back(std::move(l.port));
     return r;
   }
 
   bool open(const std::string& id) override {
-    const bool input = id.rfind("in:", 0) == 0;
-    const int idx = indexOf(id);
-    if (idx < 0) return false;
-    if (!input) {
-      std::lock_guard<std::mutex> g(fOutM);  // the clock sender thread sends too
-      if (fOut.count(id)) return true;
-      HMIDIOUT h = nullptr;
-      if (midiOutOpen(&h, (UINT)idx, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) return false;
-      fOut[id] = h;
-      return true;
-    }
-    if (fIn.count(id)) return true;
-    auto c = std::make_unique<InCtx>();
-    c->sys = this;
-    c->id = id;
-    if (midiInOpen(&c->h, (UINT)idx, (DWORD_PTR)&WinMidi::inProc, (DWORD_PTR)c.get(), CALLBACK_FUNCTION) != MMSYSERR_NOERROR)
-      return false;
-    c->hdr.lpData = c->buf.data();
-    c->hdr.dwBufferLength = (DWORD)c->buf.size();
-    midiInPrepareHeader(c->h, &c->hdr, sizeof c->hdr);
-    midiInAddBuffer(c->h, &c->hdr, sizeof c->hdr);
-    midiInStart(c->h);
-    fIn[id] = std::move(c);
-    return true;
+    if (isOpen(id)) return true;
+    const Listed l = listed(id);
+    return !l.port.id.empty() && (openNew(l) || openOld(l));
   }
   void close(const std::string& id) override {
-    auto i = fIn.find(id);
-    if (i != fIn.end()) { stopIn(*i->second); fIn.erase(i); }
-    std::lock_guard<std::mutex> g(fOutM);
-    auto o = fOut.find(id);
-    if (o != fOut.end()) { midiOutClose(o->second); fOut.erase(o); }
+    fNew->close(id);
+    fLeft.erase(id);
+    closeOld(id);
   }
+  bool sendAt(const std::string& outId, const uint8_t* b, size_t n, int64_t atNs) override { return fNew->has(outId) && fNew->send(outId, b, n, atNs); }
   bool send(const std::string& outId, const uint8_t* b, size_t n) override {
+    if (fNew->has(outId)) return fNew->send(outId, b, n, 0);
     std::lock_guard<std::mutex> g(fOutM);
     auto it = fOut.find(outId);
     if (it == fOut.end() || !n) return false;
@@ -147,16 +113,96 @@ class WinMidi : public MidiSystem {
   }
 
  private:
-  int indexOf(const std::string& id) {
-    auto ps = ports();
-    const bool input = id.rfind("in:", 0) == 0;
-    int k = 0;
-    for (auto& p : ps) {
-      if (p.input != input) continue;
-      if (p.id == id) return k;
-      k++;
+  struct Listed { MidiPort port; UINT number = 0; std::wstring name; };  // the number and name WinMM gives it
+
+  std::vector<Listed> list() {
+    std::vector<Listed> r;
+    std::map<std::string, int> seen;
+    auto add = [&](UINT number, const wchar_t* name, bool input) {
+      const std::string way = input ? "in:" : "out:";
+      MidiPort p;
+      p.name = narrow(name);
+      if (const int c = ++seen[way + p.name]; c > 1) p.name += " #" + std::to_string(c);
+      p.id = way + p.name;
+      p.input = input;
+      r.push_back({std::move(p), number, name});
+    };
+    for (UINT i = 0, n = midiInGetNumDevs(); i < n; i++) {
+      MIDIINCAPSW caps{};
+      if (midiInGetDevCapsW(i, &caps, sizeof caps) == MMSYSERR_NOERROR) add(i, caps.szPname, true);
     }
-    return -1;
+    for (UINT i = 0, n = midiOutGetNumDevs(); i < n; i++) {
+      MIDIOUTCAPSW caps{};
+      if (midiOutGetDevCapsW(i, &caps, sizeof caps) != MMSYSERR_NOERROR) continue;
+      if (caps.wTechnology == MOD_SWSYNTH) continue;  // the Microsoft GS Wavetable Synth is not a controller. It keeps its number, mostly 0
+      add(i, caps.szPname, false);
+    }
+    return r;
+  }
+  Listed listed(const std::string& id) {
+    for (Listed& l : list()) if (l.port.id == id) return std::move(l);
+    return {};
+  }
+  bool isOpen(const std::string& id) {
+    if (fNew->has(id) || fIn.count(id)) return true;
+    std::lock_guard<std::mutex> g(fOutM);
+    return fOut.count(id) > 0;
+  }
+
+  bool openNew(const Listed& l) {
+    if (!fNew->ready()) return false;
+    const wms::Place at = fNew->find(l.port.input, l.number, l.name);
+    return !at.endpoint.empty() && fNew->open(l.port.id, l.port.input, at);
+  }
+  bool openOld(const Listed& l) {
+    const std::string& id = l.port.id;
+    if (!l.port.input) {
+      HMIDIOUT h = nullptr;
+      if (midiOutOpen(&h, l.number, 0, 0, CALLBACK_NULL) != MMSYSERR_NOERROR) return false;
+      std::lock_guard<std::mutex> g(fOutM);  // the clock sender thread sends too
+      fOut[id] = h;
+      return true;
+    }
+    auto c = std::make_unique<InCtx>();
+    c->sys = this;
+    c->id = id;
+    if (midiInOpen(&c->h, l.number, (DWORD_PTR)&WinMidi::inProc, (DWORD_PTR)c.get(), CALLBACK_FUNCTION) != MMSYSERR_NOERROR) return false;
+    c->hdr.lpData = c->buf.data();
+    c->hdr.dwBufferLength = (DWORD)c->buf.size();
+    midiInPrepareHeader(c->h, &c->hdr, sizeof c->hdr);
+    midiInAddBuffer(c->h, &c->hdr, sizeof c->hdr);
+    midiInStart(c->h);
+    fIn[id] = std::move(c);
+    return true;
+  }
+  void closeOld(const std::string& id) {
+    if (auto i = fIn.find(id); i != fIn.end()) { stopIn(*i->second); fIn.erase(i); }
+    std::lock_guard<std::mutex> g(fOutM);
+    if (auto o = fOut.find(id); o != fOut.end()) { midiOutClose(o->second); fOut.erase(o); }
+  }
+  void forget() {  // what was open and is not there any more: plugged in again it is opened anew
+    std::set<std::string> gone = fNew->ids();
+    for (auto& [id, c] : fIn) gone.insert(id);
+    {
+      std::lock_guard<std::mutex> g(fOutM);
+      for (auto& [id, h] : fOut) gone.insert(id);
+    }
+    for (const Listed& l : list()) gone.erase(l.port.id);
+    for (const std::string& id : gone) close(id);
+  }
+  // The service runs now, or a device came: what WinMM holds and the service has too moves over. Each port is asked for once
+  void moveOver() {
+    if (!fNew->ready()) return;
+    for (const Listed& l : list()) {
+      const std::string& id = l.port.id;
+      if (fNew->has(id) || !isOpen(id) || fLeft.count(id)) continue;
+      const wms::Place at = fNew->find(l.port.input, l.number, l.name);
+      if (at.endpoint.empty()) continue;
+      closeOld(id);
+      if (fNew->open(id, l.port.input, at)) continue;
+      fLeft.insert(id);
+      openOld(l);
+    }
   }
   void stopIn(InCtx& c) {
     midiInStop(c.h);
@@ -164,11 +210,12 @@ class WinMidi : public MidiSystem {
     midiInUnprepareHeader(c.h, &c.hdr, sizeof c.hdr);
     midiInClose(c.h);
   }
-  void queue(const std::string& id, std::vector<uint8_t> b) {
+  void queue(const std::string& id, std::vector<uint8_t> b) { queue(id, MidiIn{std::move(b), {}, {}, {}}, midiNowNs()); }
+  void queue(const std::string& id, MidiIn m, int64_t at) {
     {
-      auto said = direct->play(id, b.data(), b.size());  // first: the sound, then the app
+      if (!m.b.empty()) m.sounded = direct->play(id, m.b.data(), m.b.size(), m.fine);  // first: the sound, then the app
       std::lock_guard<std::mutex> g(fQm);
-      fQ.push_back({id, std::move(b), midiNowNs(), std::move(said)});
+      fQ.push_back({id, std::move(m), at});
     }
     PostMessageW(fWnd, kDrain, 0, 0);
   }
@@ -178,16 +225,8 @@ class WinMidi : public MidiSystem {
       std::lock_guard<std::mutex> g(fQm);
       q.swap(fQ);
     }
-    for (auto& [id, b, at, said] : q) {
-      if (!fIn.count(id)) continue;
-      MidiEventTime when(at);
-      MidiSoundedBy sounded(said.get());
-      if (isSyncMessage(b.data(), b.size())) {
-        if (onSync) onSync(id, b.data(), b.size());
-      } else if (onMessage) {
-        onMessage(id, b.data(), b.size());
-      }
-    }
+    for (Msg& m : q)
+      if (fIn.count(m.id) || fNew->has(m.id)) deliver(m.id, m.m, m.at);
   }
   static void CALLBACK inProc(HMIDIIN h, UINT msg, DWORD_PTR inst, DWORD_PTR p1, DWORD_PTR) {
     auto* c = (InCtx*)inst;
@@ -208,13 +247,16 @@ class WinMidi : public MidiSystem {
   static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     auto* s = (WinMidi*)GetWindowLongPtrW(w, GWLP_USERDATA);
     if (s && m == kDrain) { s->drain(); return 0; }
+    if (s && m == kServices) { s->moveOver(); return 0; }
     if (s && m == WM_DEVICECHANGE && (wp == DBT_DEVICEARRIVAL || wp == DBT_DEVICEREMOVECOMPLETE)) {
       SetTimer(w, kRescan, 400, nullptr);
       return TRUE;
     }
     if (s && m == WM_TIMER && wp == kRescan) {
       KillTimer(w, kRescan);
+      s->forget();
       if (s->onPortsChanged) s->onPortsChanged();
+      s->moveOver();
       return 0;
     }
     return DefWindowProcW(w, m, wp, lp);
@@ -226,8 +268,10 @@ class WinMidi : public MidiSystem {
   std::map<std::string, HMIDIOUT> fOut;
   std::mutex fOutM;
   std::mutex fQm;
-  struct Msg { std::string id; std::vector<uint8_t> b; int64_t at; std::shared_ptr<const MidiSounded> said; };
+  struct Msg { std::string id; MidiIn m; int64_t at; };
   std::vector<Msg> fQ;
+  std::unique_ptr<wms::Services> fNew;  // Windows MIDI Services
+  std::set<std::string> fLeft;          // ports it had and could not open: they stay with WinMM
 };
 
 }  // namespace

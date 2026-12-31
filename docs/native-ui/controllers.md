@@ -4,7 +4,7 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
 
 ## Parts
 - `midi.h`: `MidiSystem` (ports, open, send; messages and hot-plug delivered on the UI thread). Backends:
-  `platform/mac/midi_mac.cpp` (Core MIDI, posts to the main queue), `platform/win/midi_win.cpp` (WinMM, posts to a
+  `platform/mac/midi_mac.cpp` (Core MIDI, posts to the main queue), `platform/win/midi_win.cpp` (Windows MIDI Services or WinMM for each port, see below; posts to a
   message-only window; hot-plug via RegisterDeviceNotification), `ctl/midi_none.cpp` (Linux, web), `VirtualMidi` (tests).
 - `hub.h`: devices (input + output paired by name), profile per device (Push 1 Live Port, else generic MIDI),
   plug-and-play for hardware, never for virtual ports (IAC, Network Session, loopMIDI...), per-device switch in Prefs
@@ -31,6 +31,21 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
   MIDI and WinMM now keep them instead of dropping real-time bytes, and F1 / F2 keep their data bytes. `send()` may be
   called from the clock sender thread: both backends lock their output table.
 
+## Windows MIDI Services and exact times (31 Dec 2026)
+- `platform/win/midi_services.h`: `Windows.Devices.Midi2`, which Microsoft says comes with Windows 11 25H2 (build 26200) and later, starting
+  in 2027. Its interface is final. Until a PC has it, everything goes through WinMM as before; nobody has to switch anything on. We ship no
+  preview copy of it (allowed, but under terms that make us follow every preview).
+- WinMM still lists the ports, so names, saved choices and hot-plug are the same. A port is opened at the service when the service has one
+  with the same number and name, else, or when that fails or takes over 3 s, by WinMM. Ports opened before the service ran move over.
+- One connection for each device, shared by its ports; the port is the packet's group. In: the service's time stamp becomes
+  `midiEventNs()`. MIDI 2.0 is read whole (`ctl/ump.*`).
+- The interfaces are declared by hand. Ids and method order were read from Microsoft's metadata (`Windows.Devices.Midi2.winmd` 0.99.107).
+- `MidiSystem::sendAt`: a message leaves at its moment by the system's clock (Core MIDI, Windows MIDI Services). False = wait and `send()`.
+  The clock and time code (`rest/midi_due.h`) and Outboard's notes use it: handed over up to 20 ms early. WinMM and ALSA cannot: there the
+  thread that looks every half millisecond sends, as before.
+- What it does not mend: the engine stamps a block when the sound card wakes it, so the wobble of that wake-up is still in the stamps.
+- Test: `fortuan_native_midi_win_test`, a pretend PC, also under Wine. Not yet tried: a real PC with the service, a real MIDI device.
+
 ## MPE, pressure and the MIDI lights (25 Dec 2026)
 Three switches the menus had and nothing followed. Their rows: Settings > Record and MIDI > Capture and controllers.
 - **Two keyboards** (`midi.twoKeys`: `own`, `same`; Ilja's pick, 31 Dec 2026), `ctl/key_tracks.h`: one keyboard alone plays the armed
@@ -55,7 +70,7 @@ Three switches the menus had and nothing followed. Their rows: Settings > Record
   speak it, through a port of their own; all others come as before. A packet becomes the MIDI 1.0 bytes everything knows, with
   the fine value beside them (`midiFine()`: 16-bit velocity, 32-bit controllers), and one note's own bend, pitch and slide
   (`MidiNoteMove`, `Surface::move`). A keyboard that moves notes that way gets a finger for each note, on one channel.
-  Windows: Microsoft's new interface is a preview, so Windows makes MIDI 1.0 of such a keyboard before we hear it.
+  Windows: the same through Windows MIDI Services (below); on an older Windows it makes MIDI 1.0 of such a keyboard before we hear it.
 - **MIDI files**: a track with notes that move is written as MPE (`pianoroll/midi_file.*`) and read back with its bends.
 - The engine makes loudness of a finger's pressure (squared, down to silence), so a light finger is sent as 0.45, not 0.
 - A recording keeps it: `NoteRec::expr`, written as the note's own slide and pressure (`nex`), with few points.
