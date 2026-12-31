@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB P1F: a plug-in's parameter for pitch bend or the mod wheel found by its title, for plug-ins whose IMidiMapping gives
 // none (P1F's 'NB needs': Serum 2 did not bend from the Push's touch strip). No VST3 SDK here, so the engine's selftest checks it.
 //   ctlTitleScore(ctrl, title)  ctrl 129 pitch bend, 1 mod wheel, 128 channel pressure; 0 = not that controller, higher = surer

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a Lab's sound (labs/lab_mixer.h) and its synced folder (labs/lab_folder.h).
 #include <cmath>
 #include <cstdio>

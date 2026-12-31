@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // task NB, export (alengine 0.11): see 'bounce' at the top. The scene is loaded here (command thread, tens of ms), the
 // rendering runs on its own thread so status, knobs and the shell's watchdog keep their answers.
@@ -162,6 +165,7 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
         }
         AS = AS1;
         const double fpb = g->sr * 60.0 / g->ctx.lineBpm();
+        const long songEnd = (long)std::llround(to * fpb); g->endSources(songEnd); for (auto& P : dj.pass) P.G->endSources(songEnd);   // the tail is what rings, not what the song plays next
         const long long f0 = std::llround(from * fpb), n = std::llround((to - from) * fpb) + std::llround(tail * g->sr);
         if (n <= 0 || n > 0x1fffffffLL) { delete AS; delete XT; return "\"ok\":false,\"error\":\"the export is too long for one WAV file\""; }
         FILE* f = measure.empty() ? fopen(outp.c_str(), "wb") : nullptr;

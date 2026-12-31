@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: File > Export > Ableton Live Set…, and "Save for Live (.als)" in Save As… (docs/native-ui/together.md, section 8).
 // The tracks that need it are rendered (files/), the sounds go into "<Set> Sounds/" beside the set, then imports/als_write.h
 // writes it, and a window says what stays behind.

@@ -215,8 +215,8 @@ private:
 
             // ---- its pitch
             const double nat = mid + vary * 2.2 * s.own; double aim = nat;
-            if (bits) { const double at = mid - 12 * (oct ? (i / nn) % (oct + 1) : 0); aim = pcs[who] + 12 * std::round((at - pcs[who]) / 12); }
-            else if (held_ > 0) aim = hk_[who] + keyUp - 12 * (oct ? (i / nn) % (oct + 1) : 0);
+            if (bits) { const double at = mid - 12 * (oct ? (i / nn) % (oct + 1) : 0); const double pc = tuning().on ? tuned(60 + pcs[who]) : (double)pcs[who]; aim = pc + 12 * std::round((at - pc) / 12); }
+            else if (held_ > 0) aim = tuned(hk_[who]) + keyUp - 12 * (oct ? (i / nn) % (oct + 1) : 0);
             aim = nat + (aim - nat) * tun;
             if (!q.placed) { q.note = aim; q.placed = true; } else q.note += (aim - q.note) * gl;
             const double m = q.note + bend + v[TUNE] + v[FINE] / 100 + pmSt_ + v[DET] / 100 * s.own2 + vary * .12 * std::sin(B * spb * (3.1 + 1.3 * s.own2) + s.ph * 20);

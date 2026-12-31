@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-B): moving the buttons of the bars, and picking one on the screen (the old app's Workshop > Controls).
 // A button changes places inside its own button group; a whole group, or a control that stands alone, inside its bar. The order
 // is a setting (ui.order.<bar or group>: the ids, one after the other), so "What is changed", backups and resets know it.

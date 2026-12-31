@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task CPP: runs one 421Thalamus job from the command line, as the engine's 'ajob' command does, for the same-bits check
 // (tools/native-lab/ajob_same_check.js runs the page's own functions on the same audio and compares every float).
 //   alajob '{"kind":"wave","in":"x.wav","out":"x.f32","bands":true,"n":4000}'

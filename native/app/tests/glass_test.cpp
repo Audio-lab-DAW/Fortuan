@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: glass windows (Ilja, 25 Dec 2026). Settings > Look > Theme > Glass windows: the three big ticks, a group's
 // tick, single ones; then each window opened solid and as glass: the song must show through it, nothing may be painted
 // again while nothing changes, and a frame of the whole window is timed both ways.

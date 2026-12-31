@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: several sound cards at once (Ilja, 27 Dec 2026: "have a framework that you can sync them up, and have multiple
 // speakers with multiple sound cards", "a little bit more hidden, because it's an advanced feature"): Settings > Audio >
 // "Several sound cards…"; docs/native-ui/several-sound-cards.md. The output of Settings > Audio leads, the cards switched on here

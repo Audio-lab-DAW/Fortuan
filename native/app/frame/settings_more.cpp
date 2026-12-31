@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker "settings"): the rest of the page's Settings rows (docs/native-ui/parity.md, the
 // "Settings ›" lines), added to the schema of settings_schema.cpp as data. Same tab, label, options and default as the
 // page (its settings table in index.html: id, l, d). Rows whose native code exists on main are wired in windows_more.cpp
@@ -252,6 +255,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "arrange.snap", T("arrange.snapEdges", "Snap to clip edges and the loop too", false, "Magnetic: other clips' edges and the loop pull as well. Not with Snap on Smart", "magnetic edges"));
     after(t, "layout.viz", T("arrange.tempoLane", "Tempo and time signature lane", false, "Over the tracks: double-click for a tempo change, right-click for a time signature", "bpm meter tempo track"));
     after(t, "layout.viz", T("arrange.sections", "Sections and markers", false, "A strip under the ruler for the parts of the song: intro, verse, chorus", "song parts arrangement markers"));
+    after(t, "arrange.sections", T("arrange.partFlags", "Song parts as flags", false, "Flags and lines in place of coloured blocks and shading", "sections verse chorus markers"));
     after(t, "layout.viz", H("Over tracks"));
     after(t, "arrange.pinch", T("arrange.autozoom", "Selected track opens tall", false, "The others stay low", "auto track zoom height"));
     after(t, "midi.capTempo", C("capture.sound", "Capture keeps sound of", "mix", {"mix|Mix", "in|My input", "off|Nothing"}, "Notes are always kept. Nothing: no sound is kept", "capture audio sound buffer input microphone"));
@@ -261,7 +265,10 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "midi.pushHold", T("view.midiio", "MIDI In / Out lights", true, "Two lights in the transport bar while a MIDI device is on: one for in, one for out", "midi activity display indicator input output monitor"));
     after(t, "midi.pushHold", T("midi.pressure", "Pad and key pressure", true, "Pressing harder on a held pad or key changes its sound", "aftertouch channel polyphonic pressure"));
     after(t, "midi.pushHold", C("midi.mpe", "MPE input", "auto", {"auto|Automatic", "on|Always", "off|Off"}, "Every finger bends, presses and slides its own note. Automatic: with Seaboard, LinnStrument, Osmose, Push 3 and other keyboards that play MPE or MIDI 2.0. Always: with every keyboard", "mpe polyphonic expression roli seaboard linnstrument osmose per note bend slide midi 2.0 ump"));
+    after(t, "midi.pushHold", C("midi.twoKeys", "Two keyboards", "own", {"own|Own track each", "same|Same track"}, "Own track: select a track, play a keyboard, and it goes there", "midi keyboards split route track second"));
+    R ph; ph.kind = R::Action; ph.id = "phone.panel"; ph.label = "Phone as controller…"; ph.hint = "Knobs, window, keys and mixer on a phone. Nothing to install"; ph.keywords = "phone tablet android iphone remote touch second screen";
     after(t, "ctl.mappings", o);
+    after(t, "ctl.mappings", ph);
     after(t, "ctl.mappings", s);
 #ifndef __EMSCRIPTEN__
     after(t, "ctl.mappings", T("link.startStop", "Ableton Link: start and stop together", true, "Play and Stop reach everyone who has this on", "ableton link transport sync"));

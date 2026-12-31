@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the recordings of tracks with plug-ins that lie in the song (docs/native-ui/plugins.md, "Recordings that stand
 // in"). A song opened where a plug-in is missing plays them; on Fortuan OS they also stand by for a plug-in that crashes.
 //  - the sound: part "standby/<track>.flac" of the file. What it is of: view value "standby" = {track: {sig, g, n, last, sr}}.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: notes to oneself on tracks and clips (Ilja, 24 Dec 2026, number 46). A yellow mark shows there is one: a
 // folded corner on a track, a small sheet in a clip's name strip (a clip's corners repeat it, clip_tabs.cpp). Its text stands beside it while the pointer is on it, a click edits it. A clip's note is c.note in the song, so it goes
 // with every copy of the clip; a track's note is the one its Mixer channel shows (t.note).

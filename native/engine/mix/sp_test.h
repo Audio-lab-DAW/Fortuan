@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Stage's test sound in the engine (dsp/al_stage_test.h; docs/stage-space.md, "Test sounds"): one of six sounds of the
 // room's own stands in the room where the listener puts it, or goes round the listener, so a room can be heard without the
 // song. It has a room of its own (a placed sound and a ring, the same code a placed track plays through), so it sounds

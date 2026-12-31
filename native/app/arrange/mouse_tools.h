@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: more mouse tools (Ilja, 25 Dec 2026: "a function like Logic Pro where you can add a third tool ... up to how
 // many tools there actually are"). Beside the tools of the left and the right button, a tool can sit on a key held with a click
 // or on another mouse button, or on a key that lends it to the left button for as long as it is held (a hold key). None until

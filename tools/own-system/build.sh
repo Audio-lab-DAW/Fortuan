@@ -94,7 +94,9 @@ chroot "$R" systemctl set-default -q multi-user.target
 # the first moments take the theme from this alternative, not from plymouthd.conf: without it they show a plain spinner
 T=/usr/share/plymouth/themes; chroot "$R" update-alternatives --quiet --install $T/default.plymouth default.plymouth $T/fortuan/fortuan.plymouth 900
 chroot "$R" update-alternatives --quiet --set default.plymouth $T/fortuan/fortuan.plymouth
+# dracut takes every driver in updates/ along. The USB sound driver would load there, before etc/modprobe.d (its short queue) is in reach
 chroot "$R" dracut --quiet --force --no-hostonly --no-hostonly-cmdline --kver "$KVER" --zstd --add "fortuan plymouth" ${early:+--force-drivers "$early"} \
+  --omit-drivers snd-usb-audio \
   --omit "network network-manager nfs iscsi nbd fcoe multipath mdraid dmraid dm lvm crypt btrfs lunmask nvdimm resume tpm2-tss systemd-cryptsetup systemd-hibernate-resume kernel-network-modules qemu-net ssh-client cifs biosdevname memstrack" \
   /boot/initrd.fortuan
 F

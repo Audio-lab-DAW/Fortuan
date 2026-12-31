@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the clip's right-click menu as the old web app had it (clip_menu.cpp) and the windows it opens
 // (clip_windows.cpp): Convert to MIDI, Slice.
 #pragma once

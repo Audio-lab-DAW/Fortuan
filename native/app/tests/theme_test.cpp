@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: every theme over the whole main window (feature audit, "Themes reach every bar").
 //   fortuan_native_theme_test --out DIR [--song FILE] [--only ID] [--scale N]   writes theme-<id>.png, theme-<id>-mixer.png (Mixer
 //   open) and theme-<id>-levels.png; --scale 2 makes the pictures twice as sharp (for a before and after)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The engine's parameter table (task VE3, 14 Dec 2026; design: docs/perf/value-engine-design.md, 1.2).
 //
 // One entry per handle (h): a small integer the editor (today the page, later a native interface) gives a parameter for one

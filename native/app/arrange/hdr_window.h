@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A): the Track controls window, as in the web app (#hczEd): a copy of the selected track's header
 // on its grid. Drag a part to another square (what is there makes room), out of it into the tray, or in from the tray; pull a
 // corner to resize; the red x takes a part off. Normal and Compact (small tracks), ready-made layouts, Per track. Every

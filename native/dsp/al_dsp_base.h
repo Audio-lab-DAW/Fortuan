@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // AudioLab's shared DSP toolkit (task NB, streamline N1): the small things every device and instrument uses.
 // Written fresh for AudioLab (no third-party code, AudioLab's own licence). Header only, no allocation, no locks:
 // everything here may run on the audio thread. State is double, samples in and out are float or double.

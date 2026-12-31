@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Quasar's own checks (task QS2): what inst_check does not ask. Build: cmake -S native/instruments -B build-inst &&
 // cmake --build build-inst --target quasar_check && build-inst/quasar_check   (exit code 1 on a failure)
 //   chirp    the Binary's pitch rises to kappa x the note at Spiral time, then climbs to the note (QS1's 2015 numbers)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the main device by rank (core/sound_rank.h) and its box in Settings > Audio.
 #include "core/sound_rank.h"
 
@@ -6,6 +9,7 @@
 #include <memory>
 #include <sstream>
 
+#include "core/device_profiles.h"
 #include "core/sound_page.h"
 #include "core/ui/face_button.h"
 #include "core/ui/widgets.h"
@@ -29,14 +33,44 @@ std::string ranksText(const std::vector<RankedDevice>& list) {
   return t;
 }
 
+int deviceScore(const std::string& name, const std::string& transport, int ins, int outs, bool out, bool systemDefault) {
+  using K = DeviceKind;
+  DeviceProfile p;
+  const K k = deviceKind(name, transport, ins, outs, deviceProfile(name, "", p) ? &p : nullptr);
+  std::string l;
+  for (char c : name) l += (char)std::tolower((unsigned char)c);
+  auto has = [&](const char* w) { return l.find(w) != std::string::npos; };
+  const bool camera = has("webcam") || has("camera");
+  // a USB microphone with a headphone socket is not where the speakers are
+  if (out && (camera || has("microphone") || has("yeti"))) return 35;
+  switch (k) {
+    case K::Interface: return 100;
+    case K::Dac: return out ? 90 : 30;
+    case K::Usb: return camera ? 35 : 80;
+    case K::Headphones: return 60 + (systemDefault ? 15 : 0);
+    case K::BuiltIn: return 50 + (systemDefault ? 15 : 0);
+    case K::Display: return 30 + (systemDefault ? 35 : 0);
+    // music through a Bluetooth microphone puts the headset in call mode: never by itself
+    case K::Bluetooth: return out ? 25 + (systemDefault ? 30 : 0) : 10;
+    case K::Virtual: return 5;
+    default: return 40 + (systemDefault ? 15 : 0);
+  }
+}
+
 void mergeRanks(std::vector<RankedDevice>& list, const std::vector<PresentDevice>& here) {
+  const bool had = !list.empty();
   auto isHere = [&](const std::string& uid) { return std::any_of(here.begin(), here.end(), [&](const PresentDevice& p) { return p.uid == uid; }); };
   for (auto& p : here) {
     auto same = std::find_if(list.begin(), list.end(), [&](const RankedDevice& d) { return d.uid == p.uid; });
     if (same != list.end()) { same->name = p.name; continue; }
     auto moved = std::find_if(list.begin(), list.end(), [&](const RankedDevice& d) { return d.name == p.name && !isHere(d.uid); });
-    if (moved != list.end()) moved->uid = p.uid;
-    else list.push_back({p.uid, p.name, p.on});
+    if (moved != list.end()) { moved->uid = p.uid; continue; }
+    auto at = list.end();
+    if (had && p.on && p.score >= 70)
+      at = std::find_if(list.begin(), list.end(), [&](const RankedDevice& d) {
+        return std::any_of(here.begin(), here.end(), [&](const PresentDevice& q) { return q.uid == d.uid && q.score <= 65; });
+      });
+    list.insert(at, {p.uid, p.name, p.on});
   }
 }
 
@@ -80,8 +114,33 @@ const char* const kExplain =
     "Main device connects by itself, so there is no menu to open again.\n"
     "Rank devices: number 1 is your main one. Plug it in and Fortuan switches to it.\n"
     "Unplug it, switch it off or untick it, and Fortuan goes to the next one, and keeps playing.\n"
-    "Output and input each have their own list. New devices go to the end.\n"
-    "A device picked by hand stays until a higher one comes or it goes.";
+    "Output and input each have their own list. A new interface goes above built-in and Bluetooth ones.\n"
+    "A device picked by hand stays until a higher one comes or it goes. Picked twice, it moves up.";
+
+void rankList(ui::View* to, SoundPage& sound, bool out, const char* title) {
+  SoundPage* const s = &sound;
+  to->add<ui::Label>(title, 1, ui::Label::Mut);
+  const std::vector<SoundPage::RankRow> rows = s->ranks(out);
+  if (rows.empty()) to->add<ui::Label>("None connected", 1, ui::Label::Mut);
+  for (size_t i = 0; i < rows.size(); ++i) {
+    const SoundPage::RankRow& r = rows[i];
+    ui::View* v = to->add<ui::View>();
+    v->row().alignItems(1).gap(8).height(26);
+    v->add<ui::Label>(std::to_string(i + 1), 2, ui::Label::Mut)->width(18);
+    const std::string uid = r.uid;
+    auto* tick = v->add<ui::FaceButton>(ui::FaceButton::Tick, "", r.name, [s, out, uid, on = r.on] { s->rankOn(out, uid, !on); });
+    tick->setOn(r.on);
+    tick->shrink(1);
+    v->add<ui::View>()->grow();
+    if (r.now || !r.here) v->add<ui::Label>(r.now ? "In use" : "Not connected", 1, r.now ? ui::Label::Accent : ui::Label::Mut);
+    auto* up = v->add<ui::FaceButton>(ui::FaceButton::Key, "rankup", "", [s, out, uid] { s->rankMove(out, uid, -1); }, 0, "Rank " + r.name + " higher");
+    up->tip = "Rank higher";
+    up->setEnabled(i > 0);
+    auto* down = v->add<ui::FaceButton>(ui::FaceButton::Key, "rankdown", "", [s, out, uid] { s->rankMove(out, uid, 1); }, 0, "Rank " + r.name + " lower");
+    down->tip = "Rank lower";
+    down->setEnabled(i + 1 < rows.size());
+  }
+}
 
 class Explain : public ui::Label {
  public:
@@ -101,7 +160,11 @@ class RankBox : public ui::Box {
     fLists = add<ui::View>();
     fLists->gap(2);
     // never rebuilt inside a click: a change asks for the next frame
-    fS.onRanks = [this, alive = std::weak_ptr<int>(fAlive)] { if (!alive.expired() && window()) wakeAt(window()->now()); };
+    fS.watchRanks([this, alive = std::weak_ptr<int>(fAlive)] {
+      if (alive.expired()) return false;
+      if (window()) wakeAt(window()->now());
+      return true;
+    });
     build();
   }
   void wake(double) override { build(); }
@@ -110,31 +173,8 @@ class RankBox : public ui::Box {
   void build() {
     fOn->setOn(fS.byRank());
     fLists->clearChildren();
-    if (fS.byRank()) { list(true, "Output"); list(false, "Input"); }
+    if (fS.byRank()) addRankLists(fLists, fS);
     relayout();
-  }
-  void list(bool out, const char* title) {
-    fLists->add<ui::Label>(title, 1, ui::Label::Mut);
-    const std::vector<SoundPage::RankRow> rows = fS.ranks(out);
-    if (rows.empty()) fLists->add<ui::Label>("None connected", 1, ui::Label::Mut);
-    for (size_t i = 0; i < rows.size(); ++i) {
-      const SoundPage::RankRow& r = rows[i];
-      ui::View* v = fLists->add<ui::View>();
-      v->row().alignItems(1).gap(8).height(26);
-      v->add<ui::Label>(std::to_string(i + 1), 2, ui::Label::Mut)->width(18);
-      const std::string uid = r.uid;
-      auto* tick = v->add<ui::FaceButton>(ui::FaceButton::Tick, "", r.name, [this, out, uid, on = r.on] { fS.rankOn(out, uid, !on); });
-      tick->setOn(r.on);
-      tick->shrink(1);
-      v->add<ui::View>()->grow();
-      if (r.now || !r.here) v->add<ui::Label>(r.now ? "In use" : "Not connected", 1, r.now ? ui::Label::Accent : ui::Label::Mut);
-      auto* up = v->add<ui::FaceButton>(ui::FaceButton::Key, "rankup", "", [this, out, uid] { fS.rankMove(out, uid, -1); }, 0, "Rank " + r.name + " higher");
-      up->tip = "Rank higher";
-      up->setEnabled(i > 0);
-      auto* down = v->add<ui::FaceButton>(ui::FaceButton::Key, "rankdown", "", [this, out, uid] { fS.rankMove(out, uid, 1); }, 0, "Rank " + r.name + " lower");
-      down->tip = "Rank lower";
-      down->setEnabled(i + 1 < rows.size());
-    }
   }
   SoundPage& fS;
   ui::FaceButton* fOn = nullptr;
@@ -179,6 +219,8 @@ class AsioBox : public ui::Box {
 };
 
 }  // namespace
+
+void addRankLists(ui::View* to, SoundPage& sound) { rankList(to, sound, true, "Output"); rankList(to, sound, false, "Input"); }
 
 void addAsioBox(ui::View* page, SoundPage& sound) { page->add<AsioBox>(sound); }
 

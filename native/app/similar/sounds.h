@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: similar sounds, the sounds the app makes itself: an instrument as a song keeps it (a preset, or what
 // the dials stand at) and one pad of the Drum kit. Each has a key that depends only on its settings (prints.h), and says
 // what has to be played to hear it once. Also the lists a swap chooses from: the Drum kit's pad sounds and an instrument's

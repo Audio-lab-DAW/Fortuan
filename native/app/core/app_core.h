@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3/4): the platform-independent app. The platform layer feeds it input and asks it to draw
 // one frame into the window's single surface when needsFrame() says something changed.
 // Stage 4: the content is the retained view tree (core/ui/), here the widget gallery; the contract with the platform stays.
@@ -107,12 +110,17 @@ class AppCore {
   // keys that do something while they are held (ease/holds.cpp): every key, pointer and modifier passes them first
   std::function<bool(const KeyEvent&)> heldKey;
   std::function<void(const PointerEvent&, bool after)> heldPointer;
+  // the mouse is on the phone (rest/phone_window.cpp): true = it took this
+  std::function<bool(const PointerEvent&)> phonePointer;
+  std::function<bool(const ScrollEvent&)> phoneScroll;
+  std::function<bool(const KeyEvent&)> phoneKey;
   std::function<void(uint32_t)> heldMods;
   std::function<void()> heldLost;    // the keyboard went to another window or program: their releases will not come
   std::function<bool()> heldText;    // true: the text that comes now is of a key they took
   // The platform tells it when the window loses the keyboard or the app goes to the back (Mac: windowDidResignKey, Windows:
   // WM_KILLFOCUS, web: blur). Everything that lasts as long as a key or a button is held ends here
   void keysLost();
+  void sayKeys();  // to the thread that plays the computer's keys (keyboard/quick_keys.h)
   void modifiers(uint32_t mods) { pickerMods(mods); if (heldMods) heldMods(mods); fUi.modifiers(mods); }  // Shift / Cmd / Alt went down or up (the pointer's shape)
   void capsLock(bool lit);  // the platform tells it with every key and when the app comes to the front
   void text(const TextEvent& e);
@@ -126,6 +134,7 @@ class AppCore {
   WindowPart windowPart(float x, float y) const;
   void windowButton(WindowPart hot, bool down);  // the pointer is over / pressing one of the buttons drawn here
   void appShown(bool shown);
+  bool pluginProcess(unsigned long pid) const;  // one of the processes the plug-ins run in: while its window is in front, so is the app
   void timeUp();  // Host::callLater
   void nowAndThen();  // the buttons that move by themselves a few times a minute
   void screenMaybeChanged();  // the window came onto another screen, or its resolution changed
@@ -133,6 +142,7 @@ class AppCore {
 
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
   bool closeAsked(bool system = false) { return mayQuit(system); }  // system: the computer logs off or shuts down, so nothing is asked
+  void takesBack(bool start);  // recordings a crash or a power cut left behind go back into their songs
   bool reopenLast();  // the song as it was at the last quit, never-saved work included; false = there is none
   // the same in steps, for the splash: the file is read on another thread while the window goes on drawing.
   // 0 = still reading (call again on a later frame), 1 = the song is back, -1 = there is none
@@ -238,6 +248,7 @@ class AppCore {
   bool newSongFrom(const tpl::NewSong& n);
   void openSongInfo();
   std::string backupFolder(const std::string& path) const;
+  void copyBackup(const std::string& path);  // the saved song into Settings' second backup folder
   std::string takeCover(const std::string& path);  // the id of the picture for info.coverId ("" = said why not)
   struct Missing { std::string buf, clip, file; };  // a sound the song uses and does not have
   std::vector<Missing> missingSounds() const;
@@ -292,6 +303,9 @@ class AppCore {
   void openAudioDevice(bool say);
   // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
   void wireKeep();
+  double fKeepDue = -1;       // when the autosave looks again by itself (steady clock, timeUp), -1 = not asked for
+  void keepLater(double s);
+  void keepTimeUp();
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
   int backupSongs(bool& ok);     // a copy of every open song now, where the backups of its saves are; how many
   bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written
@@ -309,6 +323,7 @@ class AppCore {
     bool gone = false;                 // the app ends and the user did not want it saved: the next start opens its file, if it has one
     bool bySet = false;                // the set list opened it: its tab goes when the next song has taken over, unless it was changed
   };
+  bool apartFromNewer(SongTab& t) const;
   std::vector<SongTab> fTabs;
   int fTab = 0;
   bool fTabBusy = false;
@@ -361,7 +376,8 @@ class AppCore {
   void renameTab(int i);
   // core/live_takes.cpp: songs made of what was played in Live. Each is a tab at once; its file is written when nothing plays
   // (writing a big song takes a moment), at the latest when its tab is opened or the song it came from goes
-  struct LiveTake { fm::Value root; std::string name, kept; song::Song* from = nullptr; };
+  struct LiveTake { fm::Value root; std::string name, kept; song::Song* from = nullptr; std::shared_ptr<song::Song> own; };  // own: its song is closed, the take could not be written yet
+  void songGone(std::unique_ptr<song::Song> s);  // a song that closes: kept in memory while a take still needs its sound
   std::vector<LiveTake> fLiveTakes;
   std::string addLiveTake(fm::Value root);
   bool writeLiveTakes(const song::Song* from = nullptr);  // null = all; false = one could not be written
@@ -425,6 +441,7 @@ class AppCore {
   void takeFileVersions(song::Song& s);  // the versions in the song's file join the Time Machine's list (once per file)
   bool versionsForFile(const song::Song& s, bool saving, fm::pf::History& h);
   void versionsOutOfFile();
+  bool fTakesDue = false;                 // a song was opened, and there are recordings to bring back
   std::string giveKeepId(song::Song& s);  // its name in the autosave folder
   std::string fSaveNode;  // the version the save under way writes into the file
   double fSaveTime = 0;

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP8): Racks. The page's Rack (FT-F33, type "ftrack"): effects in chains that run side by side, with
 // four macros. 421Thalamus plays it as one device (native/engine/core/dev_rack.h); here are the commands and the Rack window:
 //   fx.rack        put the selected track's effects in a rack (they become chain 1)

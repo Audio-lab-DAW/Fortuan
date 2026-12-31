@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Browser's overview: groups of devices in columns, everything in view. Which column each group goes to, how high a row
 // is, and whether the Map has to step aside for it. Numbers only, so a longer list than today's can be checked too.
 #pragma once

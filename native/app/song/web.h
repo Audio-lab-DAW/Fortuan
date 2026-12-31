@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Web modulator in a song, {type: "web", p: {...}, routes: [{pid, d, c, at, kn}]}: knots on elastic threads, each
 // knot moves a knob, up to sixteen. The net is the engine's (engine/core/web.h); here are its settings.
 //   p: net orb|rope|mesh|star|ring, num (knots), syn, sync (beats for one swing), hz, by g|n|s (who plucks: the beat, the track's

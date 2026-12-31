@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the checks of "Make the tempo follow this clip" and "Line up with the lead" (timing/, song/tempo_follow.cpp).
 // Part of clip_menu_test.cpp (--only timing), which brings the Rig.
 #pragma once

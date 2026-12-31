@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser's Splice tab (Ilja, 24 Dec 2026: "any user that uses Splice can just drag in samples").
 //   On Splice: a search over all of Splice, sounds like one, sounds that fit one. A sound is dragged onto a track; when it
 //   is not on this computer yet that buys it (one credit), and the page asks before it does.

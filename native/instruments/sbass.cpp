@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Sub (preset "sbass"), native (task NI): the app's sub bass built from exact overtones (sbsCore and the al-sbs
 // worklet). Written fresh in C++ on native/dsp. The wave is a sum of sine overtones, so it stays clean on every key:
 //  - the fixed part (worked out when a knob of it moves): a sine, Shape toward a triangle, square or saw (each overtone
@@ -107,7 +110,7 @@ protected:
     void setExtra(const std::string& key, double v) override { (void)key; (void)v; }   // the page's own keys (r, ipk, kOpen, ...)
 
     void onNoteOn(int pitch, double vel) override {
-        const double lt = kL440 + (pitch + 12 * std::lround(p("oc")) - 69) / 12.0;
+        const double lt = kL440 + (tuned(pitch) + 12 * std::lround(p("oc")) - 69) / 12.0;
         V* c = cur_;
         if (gm_ && c && c->on && c->st < 2 && c->nh > 0) {   // legato: the held note glides on
             if (c->nh < kHeld) { c->hp[c->nh] = pitch; c->hl[c->nh] = lt; c->nh++; }

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include <Carbon/Carbon.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
@@ -111,6 +114,14 @@ void withReceiver(uint16_t product, const std::function<void(const std::function
     CFRelease(found);
   }
   CFRelease(all);
+}
+
+std::vector<MouseDevice> connectedKeyboards() { return connected(kHIDUsage_GD_Keyboard); }
+std::vector<MouseDevice> connectedGamepads() {
+  std::vector<MouseDevice> out = connected(kHIDUsage_GD_GamePad);
+  for (MouseDevice& d : connected(kHIDUsage_GD_Joystick))
+    if (std::find(out.begin(), out.end(), d) == out.end()) out.push_back(std::move(d));
+  return out;
 }
 
 bool europeanKeyboard() { return KBGetLayoutType(LMGetKbdType()) == kKeyboardISO; }

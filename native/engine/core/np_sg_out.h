@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The read-outs of user devices, script devices and script instruments in 421Brain (task NP 21, lane V, 5 Dec, alengine 0.69).
 // On the page their frame shows what their web worklets report: the safety stage (gain reduction, muted, held until Reset safety,
 // broken numbers), the script's live cost and voices, and a scope or spectrum from a web analyser. With 421Brain playing the web

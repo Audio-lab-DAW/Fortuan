@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3): the Mac platform layer. Cocoa window, ONE CAMetalLayer per window that Skia (Ganesh,
 // Metal) draws into, a display link per window (CADisplayLink on macOS 14+, follows ProMotion up to 120 Hz; CVDisplayLink
 // before that), paused whenever the app core has nothing to draw. Input: mouse, trackpad scroll with phases and momentum,
@@ -41,6 +44,7 @@
 #include "fn_version.h"
 #include "crash/crash.h"
 #include "fn_preview.h"
+#include "platform/quick_keys.h"
 #include "core/app_core.h"
 #include "visuals/wall.h"
 #include "core/safe_text.h"
@@ -649,6 +653,8 @@ class MacWindow : public fn::Host {
 #endif
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
+  std::vector<fn::MouseDevice> keyboards() override { return fn::platform::connectedKeyboards(); }
+  std::vector<fn::MouseDevice> gamepads() override { return fn::platform::connectedGamepads(); }
   int systemDark() override {
     NSAppearanceName n = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
     return [n isEqualToString:NSAppearanceNameDarkAqua] ? 1 : 0;
@@ -1466,7 +1472,14 @@ static SEL editInSheet(fn::Command c) {
   if (!_main || !_main->core) return;
   _main->keys.front(false);
   _main->core->keysLost();
-  _main->core->appShown(false);
+  const pid_t to = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+  if (to != getpid() && !_main->core->pluginProcess((unsigned long)to)) _main->core->appShown(false);  // (else frontMoved: says what came to the front)
+}
+// The window of a plug-in belongs to a process of its own (engine/plug/apart.h). While that one is in front the app is still shown
+- (void)frontMoved:(NSNotification*)n {
+  if (!_main || !_main->core || NSApp.active) return;
+  const pid_t to = [(NSRunningApplication*)n.userInfo[NSWorkspaceApplicationKey] processIdentifier];
+  if (to != getpid() && !_main->core->pluginProcess((unsigned long)to)) _main->core->appShown(false);
 }
 - (void)applicationDidBecomeActive:(NSNotification*)n {
   if (!_main || !_main->core) return;
@@ -1699,6 +1712,7 @@ int main(int argc, const char* argv[]) {
     if (selftestWindow.empty() && bench.empty()) fn::crash::begin(mw.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
     gGpu.openShaders(mw.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
     mw.core = std::make_unique<fn::AppCore>(mw);  // the window check (--selftest-window) measures the app as it opens
+    fn::platform::readQuickKeys();
     mw.core->frame().relaunch = fn::frame::relaunchApp;
     mw.settingsDir();  // make the folder
     if (!bench.empty()) mw.core->bench().start(bench, benchTrace, benchQuit);
@@ -1709,6 +1723,7 @@ int main(int argc, const char* argv[]) {
     void (^looks)(NSNotification*) = ^(NSNotification*) { if (mw.core) mw.core->systemLookChanged(); };
     [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification
                                                                 object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserver:del selector:@selector(frontMoved:) name:NSWorkspaceDidActivateApplicationNotification object:nil];
     if (@available(macOS 13.3, *))
       [NSNotificationCenter.defaultCenter addObserverForName:(__bridge NSString*)kMADimFlashingLightsChangedNotification
                                                       object:nil queue:NSOperationQueue.mainQueue usingBlock:looks];

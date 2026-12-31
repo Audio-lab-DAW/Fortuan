@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task EASE, 22 Dec 2026): what makes the app easier to use and belongs to no single screen.
 //   keys.cpp   the one key table of a fresh install (Ilja: one key per job) and the commands that only existed as keys;
 //              the palette's finders: tracks, sections, clips, devices, samples, settings; docs/commands.md from the registry
