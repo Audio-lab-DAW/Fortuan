@@ -102,7 +102,7 @@ static std::unique_ptr<ParamTable> pmapBuild(const std::string& list, uint64_t g
     return T;
 }
 static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std::string& miss, std::string& err, ParamTable* T = nullptr);
-static void mgInstall(Eng::AutoSet* S);
+static void mgInstall(Eng::AutoSet* S, uint64_t upto);
 static std::string pmapCmd(const Msg& m) {
     BusGraph* g = E.graph;
     if (!g) return "\"ok\":false,\"error\":\"no project\"";
@@ -119,7 +119,7 @@ static std::string pmapCmd(const Msg& m) {
     E.pmapText = m.str("list"); E.pmapGen = gen;
     ParamTable* old = E.pvTab.exchange(T.release(), std::memory_order_acq_rel);
     if (old) E.pvOld.emplace_back(old);   // an audio thread may still be in it: freed at the next project load
-    if (relink) mgInstall(relink);
+    if (relink) mgInstall(relink, 0);
     E.pvMaps++;
     return "\"ok\":true,\"gen\":" + std::to_string(gen) + ",\"handles\":" + std::to_string(n) + ",\"resolved\":" + std::to_string(std::max(0, okN)) + ",\"missing\":[" + miss + "]";
 }

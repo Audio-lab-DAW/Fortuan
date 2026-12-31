@@ -746,6 +746,7 @@ static void renderProject(float* L, float* R, int frames);
 #include "parts/meters.inc"
 #include "parts/twobuf.inc"
 #include "parts/modgraph.inc"
+#include "parts/slots.inc"
 #include "parts/scene.inc"
 #include "parts/bounce.inc"
 #include "parts/freeze.inc"
@@ -898,9 +899,10 @@ std::string loadProject(const std::string& scenePath) {
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
     return ::loadProject(scenePath);
 }
-std::string applyScene(const al::SceneDoc& doc, bool fresh) {
+std::string applyScene(const al::SceneDoc& doc, bool fresh, uint32_t song, uint64_t upto) {
     std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
+    valPlan(song, upto);
     return ::applyScene(doc, fresh);
 }
 std::string openOutput(const std::string& uid, double rate, int buffer, int upsample, const std::string& filter) {
@@ -952,6 +954,12 @@ int setParam(uint64_t gen, int handle, double base, double raw, bool hasRaw) {
 std::string setValues(const std::string& list) {
     std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
     return queueParams(list, 0);
+}
+int setValues(const std::vector<al::JValue>& list, uint64_t stamp, uint32_t song, bool places) { RestPoke rp; return valsNow(list, stamp, song, places); }
+void setBase(const al::JValue& e, uint64_t stamp, uint32_t song, bool places) { RestPoke rp; valBase(e, stamp, song, places); }
+std::string setAuto(const std::string& list, uint64_t upto) {
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
+    return ::setAuto(list, upto);
 }
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain) {
     std::lock_guard<std::mutex> l(gPreviewLock);
@@ -1044,7 +1052,7 @@ Position position() {
 void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; ::setPrepare(doc, autoList, parts, id); }
 void setDrop() { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; ::setDrop(); }
 SetNext setNext() { SetNext n; n.state = (SetNext::State)::setState(n.id, n.why, n.clash); return n; }
-std::string setTake(uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; return ::setTake(id); }
+std::string setTake(uint32_t id, uint32_t song) { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; valPlan(song, 0); return ::setTake(id); }
 std::string parts(const std::string& state) { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; return partsCmd(state); }
 PartsNow partsNow(long long ns) {
     PartsNow r; long long v[Eng::LVP]; const double fpb = E.outFpb.load(), rate = E.rate.load(); if (!partsRead(v) || !(fpb > 0) || !(rate > 0)) return r;

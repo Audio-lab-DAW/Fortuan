@@ -18,6 +18,7 @@ v1.872 [new Effects] Strip, a whole chain in one device. Drum Bus grew: Drums, V
 v1.872 [new Effects] Outboard. Hardware effects and synths in your song, in time.
 v1.872 [new Instruments] Layer instruments in Electrum. Up to four at once, each on its own keys.
 v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
+v1.872 [better Sound] Dials act at once while a song loads. Faders, pans and sends too, on a heavy song as well.
 v1.872 [new Help] How it works, in About. Fortuan's parts on one screen, from your hands to your ears.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.

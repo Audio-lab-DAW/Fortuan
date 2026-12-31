@@ -149,6 +149,7 @@ jobs:
           python3 tools/native-lab/nb_oldlook_check.py build/albus out/oldlook | tee out/engine-oldlook.txt   # songs from before 24 Dec keep their look-ahead
           python3 tools/native-lab/nb_stems_check.py build/alengine build/albus out/stems | tee out/engine-stems.txt   # several stems of an export at once (22 Dec)
           build/alrestcheck out/rest > out/rest.txt || { cat out/rest.txt; exit 1; }; tail -1 out/rest.txt   # Energy saver: the engine rests when stopped, and wakes to the same samples (27 Dec)
+          build/alslotcheck out/slots > out/slots.txt || { cat out/slots.txt; exit 1; }; tail -1 out/slots.txt   # dials reach the sound while a song loads (31 Dec)
           build-asan/alrestcheck out/rest-asan > out/rest-asan.txt || { cat out/rest-asan.txt; exit 1; }
           build/allinkcheck out/link > out/link.txt || { cat out/link.txt; exit 1; }; tail -1 out/link.txt   # Ableton Link: the song holds to a made-up session (28 Dec)
           build/allinknet out/link/link-1200.json | tee out/linknet.txt   # and to a second real one over the network; says so and passes where there is no multicast

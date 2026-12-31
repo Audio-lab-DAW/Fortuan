@@ -110,6 +110,16 @@ if(APPLE)
 else()
   target_link_libraries(alrestcheck PRIVATE pthread)
 endif()
+# Dials straight to the sound (parts/slots.inc): values while a song loads, late ones, effects, other songs
+add_executable(alslotcheck tests/slots_check.cpp engine/thalamus/render_fx.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
+target_include_directories(alslotcheck PRIVATE engine/thalamus)
+target_compile_options(alslotcheck PRIVATE -ffp-contract=off)
+target_link_libraries(alslotcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+if(APPLE)
+  target_link_libraries(alslotcheck PRIVATE "-framework CoreAudio" "-framework CoreFoundation" objc)
+else()
+  target_link_libraries(alslotcheck PRIVATE pthread)
+endif()
 add_executable(allinknet tests/link_net.cpp)   # two Links on this computer, over the network code
 add_executable(allinkaudio tests/link_audio.cpp)   # two Links on this computer, over the network code
 target_include_directories(allinknet PRIVATE ${ABLETON_LINK_ROOT}/include ${ABLETON_LINK_ROOT}/modules/asio-standalone/include)

@@ -1,5 +1,6 @@
 // Fortuan Native (task NUI stage 6): a song through the linked 421Thalamus (the window app's engine link), headless.
 //   fortuan_native_play_test <song.421|.audiolab> [seconds=2]
+//   fortuan_native_play_test --dials <song>   (a dial while the song is made anew)
 //   fortuan_native_play_test --reductions   (what the gain reduction bars read, one effect after the other)
 //   fortuan_native_play_test --ara <folder with an ARA VST3>        (task ARA: the app's ARA host with the real engine;
 //                            then --ara-again <folder>: the saved song in a new run)
@@ -790,6 +791,52 @@ int stopCheck(const std::string& path) {
   return ok ? 0 : 1;
 }
 
+// a dial while the same song is made anew: the Master to nothing, straight into the sound that plays, and it stays when the new one takes over
+int dialCheck(const std::string& path) {
+  using Clock = std::chrono::steady_clock;
+  auto msSince = [](Clock::time_point t) { return std::chrono::duration<double, std::milli>(Clock::now() - t).count(); };
+  fn::song::Song s;
+  std::string err, dir = (std::filesystem::temp_directory_path() / "fn-dial-test").string();
+  std::filesystem::create_directories(dir);
+  if (!s.open(path, err)) { std::printf("{\"ok\":false,\"why\":\"open\"}\n"); return 1; }
+  s.writeAudio(dir + "/audio", err);
+  fn::song::useThalamus();
+  auto e = fn::song::makeEngine();
+  const fm::Value scene = s.sceneLive(48000, dir + "/audio");
+  float peak = 0;
+  std::vector<std::pair<std::string, fn::song::Meter>> m;
+  auto look = [&] { e->poll(); if (e->meters(m)) for (auto& [id, v] : m) if (id == "@master") peak = std::max(v.l, v.r); std::this_thread::sleep_for(std::chrono::milliseconds(1)); };
+  int loads = 0, waited = 0;
+  auto made = [&](bool fresh, int i) { e->loadScene(scene, dir + "/" + std::to_string(i), fresh, [&](bool ok, std::string) { loads += ok; }); };
+  auto until = [&](auto f, double ms) { const auto t = Clock::now(); while (!f() && msSince(t) < ms) look(); return msSince(t); };
+  made(true, 0);
+  until([&] { return loads == 1; }, 60000);
+  e->play(0);
+  bool sounds = true, stays = true;
+  double worstCall = 0, worstQuiet = 0, load = 0;
+  for (int i = 1; i <= 5; ++i) {
+    e->params("[{\"n\":\"@master\",\"k\":\"gain\",\"v\":1}]");
+    sounds &= until([&] { return peak > 0.01f; }, 5000) < 5000;
+    const int before = loads;
+    const auto t = Clock::now();
+    made(false, i);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    const auto d = Clock::now();
+    e->params("[{\"n\":\"@master\",\"k\":\"gain\",\"v\":0}]");
+    worstCall = std::max(worstCall, msSince(d));
+    waited += loads == before;
+    until([&] { return peak < 0.001f; }, 5000);
+    worstQuiet = std::max(worstQuiet, msSince(d));
+    until([&] { return loads > before; }, 60000);
+    load = std::max(load, msSince(t));
+    const auto after = Clock::now();
+    while (msSince(after) < 300) { look(); stays &= msSince(after) < 100 || peak < 0.001f; }
+  }
+  const bool ok = sounds && stays && waited == 5 && worstCall < 20 && loads == 6;
+  std::printf("{\"ok\":%s,\"callMs\":%.2f,\"meterQuietMs\":%.1f,\"loadMs\":%.0f,\"sounds\":%s,\"stays\":%s}\n", ok ? "true" : "false", worstCall, worstQuiet, load, sounds ? "true" : "false", stays ? "true" : "false");
+  return ok ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
   {
     int code = 0;
@@ -803,6 +850,7 @@ int main(int argc, char** argv) {
   if (argc > 2 && std::string(argv[1]) == "--plugins") return pluginsCheck(argv[0], argv[2]);
   if (argc > 1 && std::string(argv[1]) == "--reductions") return reductionsCheck();
   if (argc > 2 && std::string(argv[1]) == "--stop") return stopCheck(argv[2]);
+  if (argc > 2 && std::string(argv[1]) == "--dials") return dialCheck(argv[2]);
   if (argc < 2) { std::fprintf(stderr, "usage: fortuan_native_play_test <song> [seconds]\n"); return 2; }
   const double secs = argc > 2 ? std::atof(argv[2]) : 2;
   fn::song::Song s;

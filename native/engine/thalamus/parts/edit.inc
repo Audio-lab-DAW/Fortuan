@@ -32,9 +32,10 @@ static bool editFx(const JValue& was, const JValue& now, const std::vector<int>&
 }
 static std::string applyScene(const SceneDoc& d, bool fresh) {
     BusGraph* g = E.graph; const SceneDoc was = E.doc;
+    std::vector<uint8_t> marks; { std::lock_guard<std::mutex> l(valM); marks = E.dirty; }   // what comes from now on is newer than this scene: valsNewer has it
     const auto t0 = std::chrono::steady_clock::now();
     auto first = [&]() { E.edits[3]++; return loadDoc(d, SC_LOAD); };
-    if (fresh || !g || !was.head || E.source.load() != 4 || (E.rate.load() > 0 && g->sr != E.rate.load()) || was.dir != d.dir || E.dirty.size() != g->nodes.size() + 1) return first();
+    if (fresh || !g || !was.head || E.source.load() != 4 || (E.rate.load() > 0 && g->sr != E.rate.load()) || was.dir != d.dir || marks.size() != g->nodes.size() + 1) return first();
     bool graph = false;
     {   // everything around the nodes
         auto known = [](const std::string& k) { return k == "nodes" || k == "inputs" || k == "master" || k == "masterFx"; };
@@ -50,8 +51,8 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
     const JValue& H = *d.head; const JValue& H0 = *was.head;
     const bool live = E.playing.load();
     const size_t N = d.nodes.size();
-    std::vector<uint8_t> same(N, 0), clips(N, 0), devDirty(E.dirty.size(), 0);
-    for (size_t i = 0; i < E.dirty.size(); i++) devDirty[i] = E.dirty[i] & DT_DEV;
+    std::vector<uint8_t> same(N, 0), clips(N, 0), devDirty(marks.size(), 0);
+    for (size_t i = 0; i < marks.size(); i++) devDirty[i] = marks[i] & DT_DEV;
     std::unordered_map<std::string, size_t> at; for (size_t i = 0; i < was.nodes.size(); i++) at[(*was.nodes[i])["id"].str()] = i;
     if (N != was.nodes.size() || N != g->nodes.size()) graph = true;
     std::vector<Eng::ParMsg> q; std::vector<ChainSlot*> slots; std::vector<std::unique_ptr<Eng::ClipSwap>> swaps;
@@ -62,7 +63,7 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
         const JValue& a = *was.nodes[it->second];
         if (it->second != i || g->nodes.size() <= i || g->nodes[i].id != b["id"].str()) graph = true;
         same[i] = clips[i] = sameValue(a, b) ? 1 : 0;
-        const uint8_t dt = graph ? 0 : E.dirty[i];
+        const uint8_t dt = graph ? 0 : marks[i];
         if (same[i] && !dt) continue;
         if (!clips[i]) clips[i] = sameValue(a["clips"], b["clips"]) && sameValue(a["aclips"], b["aclips"]) && sameValue(a["slide"], b["slide"]) ? 1 : 0;
         if (graph) continue;
@@ -114,22 +115,27 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
         }
     }
     if (!graph) for (auto& kv : H["inputs"].o) {   // levels moved by 'params' since the last scene
-        const int t = g->find(kv.first); if (t < 0 || !(E.dirty[(size_t)t] & DT_MIX)) continue;
+        const int t = g->find(kv.first); if (t < 0 || !(marks[(size_t)t] & DT_MIX)) continue;
         for (auto& c : kv.second.a) { const int s = c["send"].t == JValue::Number ? sendSlot(g, t, c["from"].str()) : -1; if (s >= 0) num(t, PK_SEND, std::max(0.0, std::min(4.0, c["send"].n)), s); }
     }
     if (!graph) {
-        const uint8_t dt = E.dirty.back();
+        const uint8_t dt = marks.back();
         if ((dt & DT_MIX) || !sameValue(H0["master"], H["master"])) num(-2, PK_MASTER, H["master"].num(1));
         if (!editFx(H0["masterFx"], H["masterFx"], g->masterFxMap, g->masterChain.get(), -2, dt & DT_DEV, live, q, slots)) graph = true;
     }
-    if (graph) { E.edits[2]++; E.dirty = devDirty; return loadDoc(d, SC_EDIT, same, clips); }
+    if (graph) { E.edits[2]++; { std::lock_guard<std::mutex> l(valM); E.dirty = devDirty; } return loadDoc(d, SC_EDIT, same, clips); }
     bounceYield();   // task W1-E: a background measurement of the song as it was stops
     size_t sl = 0; for (auto& m : q) if (m.kind == PK_FX) { JValue& to = slots[sl++]->params; to = m.p; if (!to.o.empty() && to.o.back().first == "@on") to.o.pop_back(); }   // what the device is set to now (build data: no audio thread reads it)
     for (size_t i = 0; i < N; i++) g->nodes[i].src = d.nodes[i];
     const size_t nq = q.size(), ns = swaps.size();
-    if (nq) parSend(q, 0);
+    {   // in one hand-over: this scene's values and then the newer ones from the hand
+        std::lock_guard<std::mutex> l(valM); std::vector<Eng::ParMsg> mine; valsNewer(g, mine);
+        std::fill(E.dirty.begin(), E.dirty.end(), (uint8_t)0);
+        for (auto& m : mine) { dirtyMarkIn(m.node, m.kind); q.push_back(std::move(m)); }
+        if (!q.empty()) parSend(q, 0);
+    }
     for (auto& c : swaps) clipsQueue(std::move(c));
-    E.doc = d; std::fill(E.dirty.begin(), E.dirty.end(), (uint8_t)0);
+    E.doc = d;
     if (nq || ns) E.edits[ns ? 1 : 0]++;
     return std::string("\"ok\":true,\"way\":\"") + (ns ? "clips" : nq ? "values" : "none") + "\",\"nodes\":" + std::to_string(N) + ",\"rate\":" + jnum(g->sr) + ",\"latencyFrames\":" + std::to_string(g->sourceDelay()) +
            ",\"values\":" + std::to_string(nq) + ",\"tracks\":" + std::to_string(ns) + ",\"loadMs\":" + jnum(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()) + ",\"skipped\":" + E.skippedText;

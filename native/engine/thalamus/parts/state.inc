@@ -283,7 +283,7 @@ static inline bool cbOwns(int i) { const int st = E.tbState.load(std::memory_ord
 
 // task NB, live knobs: the queued values into the playing project (on the device's thread; try_lock, so a command
 // that is queueing never makes the sound wait: the values then come one callback later)
-enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL, PK_FRZ, PK_PANL, PK_PANR, PK_HUSH };   // PK_FRZ: a recording for a track, or back to its instrument (parts/freeze.inc). PK_CTL (task VE7): a control (a macro), ParamTable::CTL
+enum { PK_VOL, PK_PAN, PK_FX, PK_INST, PK_MASTER, PK_SEND, PK_CTL, PK_FRZ, PK_PANL, PK_PANR, PK_HUSH, PK_WAKE };   // PK_FRZ: a recording for a track, or back to its instrument (parts/freeze.inc). PK_WAKE: only the thaw (parts/slots.inc). PK_CTL (task VE7): a control (a macro), ParamTable::CTL
 // task NB send lanes: the send from node "from" into node t (its place in t's inputs), -1 when the project has none
 // the slot of the device a value, a handle or a lane names (node -2 = the master): "d" = its id, or "i" = its place in the scene's fx list. -1: none
 static int fxSlot(const BusGraph* g, int node, const std::string& d, int i) {
@@ -325,6 +325,7 @@ static bool parApply(BusGraph* g, Eng::ParMsg& m) {
         E.frzAck++; return true;
     }
     if (nd.frzM && (m.kind == PK_FX || m.kind == PK_INST)) g->frzThaw(m.node, true, E.playing.load());   // a knob: the track plays itself again
+    if (m.kind == PK_WAKE) { if (nd.frzM) g->frzThaw(m.node, true, E.playing.load()); return true; }
     if (m.kind == PK_VOL) nd.vol = (float)m.v;
     else if (m.kind == PK_PAN) nd.pan = (float)m.v;
     else if (m.kind == PK_PANL) nd.panL = BusGraph::splitAt(m.v);
@@ -360,11 +361,15 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
 }
 // task W2-C: which tracks got values the scene does not have (parts/edit.inc reads it), and the way to the audio threads
 enum { DT_MIX = 1, DT_DEV = 2 };
-static void dirtyMark(int node, int kind) {   // command thread
+// valM guards what a value needs to find its place: which graph plays (E.graph, E.gen), E.dirty, E.mgLast and the slots (parts/slots.inc).
+// The command thread holds it only while it swaps or marks, never while it loads; an audio thread never takes it. Order: cmdM, valM, parM
+static std::mutex valM;
+static void dirtyMarkIn(int node, int kind) {   // valM held
     BusGraph* g = E.graph; if (!g) return;
     const size_t i = node == -2 ? g->nodes.size() : (size_t)std::max(0, node);
     if (i < E.dirty.size()) E.dirty[i] |= kind == PK_FX || kind == PK_INST ? DT_DEV : DT_MIX;
 }
+static void dirtyMark(int node, int kind) { std::lock_guard<std::mutex> l(valM); dirtyMarkIn(node, kind); }
 // messages for the audio threads; what they are done with is let go here, never there
 static void parSend(std::vector<Eng::ParMsg>& q, uint64_t seq) {
     std::vector<Eng::ParMsg> done;
