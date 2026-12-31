@@ -2185,6 +2185,13 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
   fViewW = widthPx / scale;
   fViewH = heightPx / scale;
   if (fArr) fArr->stepExtras(now);
+  // Play pressed while the start-up sound still rings: it fades out, the song is heard alone
+  if (fStartSound && fArr) {
+    song::Engine& e = fArr->engine();
+    const bool rings = e.previewsPlayed == fStartSound && e.previewing();  // it, not a sound heard since
+    if (rings && e.playing()) e.previewStop();
+    if (!rings || e.playing()) fStartSound = 0;
+  }
   if (fSet) fSet->frame();
   noteAwake();
   if (fUi.zoom() != fTopZoom) placeWindowTop();
