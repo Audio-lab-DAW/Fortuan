@@ -152,6 +152,13 @@ fm::Value Set::value() const {
   b.set(fm::key("lights"), fm::Value::boolean(lights));
   b.set(fm::key("hitsOn"), fm::Value::boolean(hitsOn));
   b.set(fm::key("title"), fm::Value::str(title));
+  b.set(fm::key("titleAtStart"), fm::Value::boolean(titleAtStart));
+  b.set(fm::key("partNames"), fm::Value::boolean(partNames));
+  b.set(fm::key("texts"), map(texts));
+  std::map<std::string, std::string> fx;
+  for (const auto& [k, e] : effects) fx[k] = std::to_string((int)e);
+  b.set(fm::key("effects"), map(fx));
+  b.set(fm::key("light"), fm::Value::num((int)light));
   return b.build();
 }
 
@@ -177,6 +184,16 @@ Set Set::from(const fm::Value& v) {
   s.lights = v.get("lights").boolean();
   s.hitsOn = v.get("hitsOn").boolean();
   s.title = std::string(v.get("title").str());
+  s.titleAtStart = v.get("titleAtStart").boolean();
+  s.partNames = v.get("partNames").boolean();
+  if (const fm::Value o = v.get("texts"); o.isObj())
+    for (uint32_t i = 0; i < o.obj()->size(); ++i)
+      if (const fm::Value& x = o.obj()->valAt(i); x.isStr()) s.texts[fm::keyText(o.obj()->keyAt(i))] = std::string(x.str());
+  std::map<std::string, std::string> fx;
+  map("effects", fx, std::vector<std::string>(std::begin(kSounds), std::end(kSounds)));
+  for (const auto& [k, e] : fx)
+    if (e.size() == 1 && e[0] > '0' && e[0] <= '5') s.effects[k] = (Effect)(e[0] - '0');
+  s.light = (Light)std::clamp((int)v.get("light").num(), 0, 2);
   return s;
 }
 
@@ -210,6 +227,8 @@ Layers Reel::frames(const Moment& m, int w, int h, bool calm) {
   out.intensity = (float)set.intensity * (calm ? .5f : 1.f);
   out.colour = set.colour;
   out.lights = set.lights || set.clips.empty();
+  out.light = set.light;
+  out.effects = &set.effects;
 
   // the beat: the song's while it plays, else it goes on at the tempo from where it stood
   if (m.playing || fLast < 0) fBeat = m.beat;

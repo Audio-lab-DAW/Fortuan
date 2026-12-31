@@ -66,7 +66,7 @@ void Wall::install() {
       if (song::Song* s = A->song())
         if (const int t = s->trackIndex(track); t >= 0 && t < (int)s->tracks.size())
           drum = song::playsAsKit(std::string(s->trackValue(t).get("inst").get("preset").str()), s->tracks[(size_t)t].name);
-      if (fHeard.size() < 32) fHeard.push_back({pitch, vel, drum, age});
+      if (fHeard.size() < 32) fHeard.push_back({pitch, vel, drum, age, A->shownColour(track)});
       poke();
     };
   frame::CommandDef d;
@@ -235,8 +235,10 @@ void Wall::draw(SkCanvas* c, float w, float h, double now) {
     }
   }
   const bool calm = fApp.host().dimFlashing() == 1;
+  fBeatNow = m.beat, fPartNow = m.partName;
+  show.layers.effects = &reel.set.effects;  // a hit is shown by its sound's effect
   for (const Heard& n : fHeard) {
-    show.hit(n.pitch, n.vel, n.drum, now - n.age);
+    show.hit(n.pitch, n.vel, n.drum, now - n.age, n.track);
     reel.hit(soundKey(n.pitch, n.drum), now - n.age);
   }
   fHeard.clear();
@@ -253,17 +255,25 @@ void Wall::drawPreview(SkCanvas* c, float w, float h) {
   drawTitle(c, w, h);
 }
 
+std::string Wall::words() const {
+  const Set& set = reel.set;
+  if (!set.title.empty() && (!set.titleAtStart || fBeatNow < 16)) return set.title;  // the start: 4 bars
+  if (const auto it = set.texts.find(fPartNow); it != set.texts.end() && !it->second.empty()) return it->second;
+  return set.partNames ? fPartNow : std::string();
+}
+
 void Wall::drawTitle(SkCanvas* c, float w, float h) const {
-  if (reel.set.title.empty()) return;
+  const std::string text = words();
+  if (text.empty()) return;
   static sk_sp<SkTypeface> face;
   if (!face) face = fApp.host().fontMgr()->matchFamilyStyle(nullptr, SkFontStyle::Bold());
   SkFont f(face, h / 14);
   SkPaint p;
   p.setAntiAlias(true);
   p.setColor(0xc0000000);  // colour: on the audience's screen, the same in every theme
-  c->drawSimpleText(reel.set.title.data(), reel.set.title.size(), SkTextEncoding::kUTF8, w * .05f + h / 300, h * .92f + h / 300, f, p);
+  c->drawSimpleText(text.data(), text.size(), SkTextEncoding::kUTF8, w * .05f + h / 300, h * .92f + h / 300, f, p);
   p.setColor(0xf0ffffff);  // colour: the same
-  c->drawSimpleText(reel.set.title.data(), reel.set.title.size(), SkTextEncoding::kUTF8, w * .05f, h * .92f, f, p);
+  c->drawSimpleText(text.data(), text.size(), SkTextEncoding::kUTF8, w * .05f, h * .92f, f, p);
 }
 
 }  // namespace fn::visuals

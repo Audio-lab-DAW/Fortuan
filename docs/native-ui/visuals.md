@@ -27,6 +27,8 @@ Fortuan is not on; with one screen, or with mirroring on, it says so. Unplugging
 - Code: `native/app/visuals/` (show.cpp draws and knows nothing of the app; reel.cpp picks and times the videos, decoded by
   `video/film.h`; wall.cpp joins them to the app; setup.cpp is the window), `FNWallView` in `platform/mac/main_mac.mm`.
   Test: `tests/visuals_test.cpp` (makes its films with ffmpeg).
-- Choices: SDK part `visuals` (Live & Push). Built from the picks: ask on connection, small preview, one shared animation is
-  picked but not applied yet, no text on screen.
+- Choices: SDK part `visuals` (Live & Push). Built from the picks: ask on connection, small preview, one shared pulse for every
+  instrument (another effect can be chosen per sound: Flash, Low Glow, Sparks, Lights, None), no text until asked for.
+- Light colour: its own, the track's, or taken from the video. Text: a title (always, or the first 4 bars), part names,
+  words of its own per part.
 - Not built: a builder with pad grid or timeline (choice VL); the Windows and Linux windows; the choices other than the starting answers; the notes of the song's own clips (only played notes move it).

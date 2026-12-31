@@ -19,6 +19,8 @@ using ui::View;
 constexpr const char* kId = "visuals";
 const char* const kSoundNames[] = {"Kick", "Snare", "Clap", "Hats", "Cymbal", "Toms", "Percussion", "Instruments"};
 const char* const kColourNames[] = {"As filmed", "Amber", "Rose", "Blue", "Violet", "Green"};
+const char* const kEffectNames[] = {"Pulse", "Flash", "Low Glow", "Sparks", "Lights", "None"};
+const char* const kLightNames[] = {"Own", "Track colour", "From video"};
 struct Look { const char* name; Style style; double intensity; bool lights; const char* tip; };
 const Look kLooks[] = {{"Clean", Style::Cut, .8, false, "Each sound cuts to its video"},
                        {"Glow", Style::Blend, 1, true, "Videos blend, played sounds light them up"},
@@ -88,6 +90,20 @@ class Setup : public View {
     return v;
   }
   // a button that opens the list of videos; `pick` gets "" for automatic and "-" for none
+  void pick(View* in, const char* const* names, int n, int now, std::function<void(int)> set) {
+    Button* b = in->add<Button>(names[now]);
+    b->drop();
+    b->onClick = [this, b, names, n, set] {
+      std::vector<ui::MenuItem> items;
+      for (int i = 0; i < n; ++i) {
+        ui::MenuItem m;
+        m.label = names[i];
+        m.run = [this, i, set] { set(i); changed(); };
+        items.push_back(std::move(m));
+      }
+      ui::openMenu(*window(), std::move(items), {b->winRect().left(), b->winRect().bottom()});
+    };
+  }
   void chooser(View* in, const std::string& now, bool none, std::function<void(const std::string&)> pick) {
     Button* b = in->add<Button>(now);
     b->drop();
@@ -136,16 +152,14 @@ void Setup::fill() {
       w->openSetup();
     });
   });
-  if (s.clips.empty()) {
-    files->add<Label>("Add or drop video files. Names with kick, snare, clap or hat go to that sound by themselves.", 1, Label::Mut)->lines(3);
-    return;
-  }
 
   ui::ScrollView* scroll = add<ui::ScrollView>();
   scroll->height(380);
   View* list = scroll->content();
   list->gap(5);
   list->add<Label>("Videos", 2, Label::Ink, 600);
+  if (s.clips.empty())
+    list->add<Label>("Add or drop video files. Names with kick, snare, clap or hat go to that sound by themselves.", 1, Label::Mut)->lines(3);
   for (const std::string& c : s.clips) {
     ClipRow* r = list->add<ClipRow>(*this, c);
     r->tip = "Drag onto a sound or a song part";
@@ -165,7 +179,12 @@ void Setup::fill() {
       if (v.empty()) fWall.videos().hits.erase(key);
       else fWall.videos().hits[key] = v;
     });
-    r->add<Button>("Try", [this, key] { fWall.tryHit(key); })->tip = "Play its video now";
+    const auto fx = s.effects.find(key);
+    pick(r, kEffectNames, 6, fx == s.effects.end() ? 0 : (int)fx->second, [this, key](int i) {
+      if (i == 0) fWall.videos().effects.erase(key);
+      else fWall.videos().effects[key] = (Effect)i;
+    });
+    r->add<Button>("Try", [this, key] { fWall.tryHit(key); })->tip = "Play it now";
   }
 
   const std::vector<std::string> parts = fWall.partNames();
@@ -179,6 +198,13 @@ void Setup::fill() {
       if (v.empty()) fWall.videos().parts.erase(name);
       else fWall.videos().parts[name] = v;
     });
+    const auto t = s.texts.find(name);
+    ui::TextField* words = r->add<ui::TextField>(t == s.texts.end() ? std::string() : t->second, "Text", 110.f);
+    words->onChange = [this, name](const std::string& v) {
+      if (v.empty()) fWall.videos().texts.erase(name);
+      else fWall.videos().texts[name] = v;
+      fWall.videosChanged();
+    };
   }
 
   list->add<Button>(fMore ? "Less" : "More", [this] { fMore = !fMore; again(); });
@@ -208,6 +234,9 @@ void Setup::fill() {
     }
     ui::openMenu(*window(), std::move(items), {cb->winRect().left(), cb->winRect().bottom()});
   };
+  View* lc = line(list);
+  lc->add<Label>("Light colour", 2)->width(100);
+  pick(lc, kLightNames, 3, (int)s.light, [this](int i) { fWall.videos().light = (Light)i; });
   View* li = line(list);
   li->add<Label>("Light on top", 2)->width(100);
   li->add<ui::Toggle>(s.lights, [this](bool v) { fWall.videos().lights = v; changed(); });
@@ -222,6 +251,12 @@ void Setup::fill() {
   ti->add<Label>("Text", 2)->width(100);
   ui::TextField* f = ti->add<ui::TextField>(s.title, "None", 240.f);
   f->onChange = [this](const std::string& t) { fWall.videos().title = t; fWall.videosChanged(); };
+  View* ts = line(list);
+  ts->add<Label>("Text at start", 2)->width(100);
+  ts->add<ui::Toggle>(s.titleAtStart, [this](bool v) { fWall.videos().titleAtStart = v; changed(); })->tip = "First 4 bars only";
+  View* pn = line(list);
+  pn->add<Label>("Part names", 2)->width(100);
+  pn->add<ui::Toggle>(s.partNames, [this](bool v) { fWall.videos().partNames = v; changed(); });
 }
 
 Setup* gSetup = nullptr;  // the window's body, while it is open (checked with View::alive)
@@ -229,7 +264,7 @@ Setup* gSetup = nullptr;  // the window's body, while it is open (checked with V
 }  // namespace
 
 void Wall::openSetup() {
-  auto sheet = std::make_unique<rest::Sheet>("Visuals Setup", 460);
+  auto sheet = std::make_unique<rest::Sheet>("Visuals Setup", 580);
   rest::Sheet* p = rest::openSheet(fApp, kId, std::move(sheet));
   gSetup = p->body->add<Setup>(fApp, *this);
   gSetup->fill();

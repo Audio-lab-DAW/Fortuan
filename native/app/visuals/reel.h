@@ -23,6 +23,10 @@ double bpmOf(const std::string& path);        // "..._124bpm.mp4" -> 124, 0 = th
 double clipBeats(double seconds, double bpm);
 
 enum class Style { Cut, Blend, Inset };
+// what a sound does to the screen. Pulse is the one all sounds share (Ilja's pick); the others are chosen per sound
+enum class Effect { Pulse, Flash, Glow, Sparks, Dots, None };
+// where the light takes its colour from
+enum class Light { Own, Track, Video };
 
 struct Set {
   std::vector<std::string> clips;
@@ -35,6 +39,11 @@ struct Set {
   bool lights = false;    // the light and sparks of the played sounds over the video
   bool hitsOn = true;
   std::string title;      // "" = no text
+  bool titleAtStart = false;  // the text goes after the first 4 bars
+  bool partNames = false;     // a part's name shows while it plays
+  std::map<std::string, std::string> texts;  // part name -> words of its own
+  std::map<std::string, Effect> effects;     // sound -> effect; not there = the shared pulse
+  Light light = Light::Own;
 
   bool has(const std::string& clip) const;
   void add(const std::string& clip);
@@ -55,6 +64,8 @@ struct Layers {
   float intensity = 1;
   int colour = 0;
   bool lights = true;
+  Light light = Light::Own;
+  const std::map<std::string, Effect>* effects = nullptr;  // the set's
 };
 
 class Reel {

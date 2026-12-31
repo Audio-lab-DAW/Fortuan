@@ -40,6 +40,7 @@ class Wall {
   bool takesDrop(const std::vector<std::string>& paths, float x, float y);  // video files over the setup window (window points)
   void tryHit(const std::string& sound);  // rehearse without a Push
   std::vector<std::string> partNames() const;
+  std::string words() const;  // the text on the picture now ("" = none)
 
  private:
   AppCore& fApp;
@@ -48,9 +49,11 @@ class Wall {
   ui::View* fPreview = nullptr;
   void showPreview();
   void drawTitle(SkCanvas* c, float w, float h) const;
-  struct Heard { int pitch; float vel; bool drum; double age; };
+  struct Heard { int pitch; float vel; bool drum; double age; SkColor track = 0; };
   std::vector<Heard> fHeard;  // since the last picture
   double fNow = 0;            // of the last picture
+  double fBeatNow = 0;
+  std::string fPartNow;
   const void* fSong = nullptr;  // whose set is loaded, and which value of it
   const void* fValue = nullptr;
   std::string fPref;

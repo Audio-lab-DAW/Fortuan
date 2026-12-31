@@ -112,6 +112,8 @@ int main(int argc, char** argv) {
         "a kit's notes are kick, snare and hats; an instrument's are notes");
   {
     Show v;
+    const std::map<std::string, visuals::Effect> fx = {{"kick", visuals::Effect::Glow}, {"snare", visuals::Effect::Flash}};
+    v.layers.effects = &fx;
     Moment m;
     m.now = 100;
     v.draw(c, 640, 360, m);
@@ -141,6 +143,21 @@ int main(int argc, char** argv) {
     check(v.scene(m) == 3, "with parts, the part says which picture");
   }
   {
+    Show v;  // nothing chosen: every instrument pulses the same light
+    Moment m;
+    m.now = 100;
+    v.draw(c, 640, 360, m);
+    const double still = light(*s, 160, 90, 480, 270);
+    v.hit(60, 1, false, 100);
+    m.now = 100.02;
+    v.draw(c, 640, 360, m);
+    const double note = light(*s, 160, 90, 480, 270);
+    v.hit(36, 1, true, 101);
+    m.now = 101.02;
+    v.draw(c, 640, 360, m);
+    check(note > still + 15 && std::abs(light(*s, 160, 90, 480, 270) - note) < 6, "a note and a kick pulse the same");
+  }
+  {
     check(visuals::soundKey(39, true) == "clap" && visuals::soundKey(36, true) == "kick" && visuals::soundKey(36, false) == "note", "each drum has its own sound");
     check(visuals::roleOf("/a/Big_Clap 02.mp4") == "clap" && visuals::roleOf("hi-hat.mov") == "hat" && visuals::roleOf("city night.mp4").empty(), "a file's name says which sound it is for");
     check(visuals::bpmOf("loop_124bpm.mp4") == 124 && visuals::bpmOf("loop 90 bpm.mp4") == 90 && visuals::bpmOf("loop.mp4") == 0, "and at which tempo it was made");
@@ -153,8 +170,13 @@ int main(int argc, char** argv) {
     set.hits["clap"] = "-";
     set.parts["Verse"] = "/x/chorus sun.mp4";
     set.title = "Night one";
+    set.effects["hat"] = visuals::Effect::Sparks;
+    set.texts["Verse"] = "Sing";
+    set.partNames = set.titleAtStart = true;
+    set.light = visuals::Light::Video;
     const visuals::Set back = visuals::Set::from(set.value());
     check(back.clips == set.clips && back.hits == set.hits && back.parts == set.parts && back.title == "Night one", "what was chosen is kept");
+    check(back.effects == set.effects && back.texts == set.texts && back.partNames && back.titleAtStart && back.light == visuals::Light::Video, "effects, words and light colour too");
   }
   if (!film(out + "/main_120bpm.mp4", "red", "blue") || !film(out + "/kick.mp4", "green")) {
     check(false, "ffmpeg made the test films");

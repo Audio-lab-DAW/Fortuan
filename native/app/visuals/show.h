@@ -5,7 +5,10 @@
 // only knows notes, the beat, the song's part and pictures, and draws them into any canvas: no window, no song, no clock of
 // its own, so the tests run it headless. The same input gives the same picture.
 #pragma once
+#include <string>
 #include <vector>
+
+#include "include/core/SkColor.h"
 
 #include "visuals/reel.h"
 
@@ -33,7 +36,7 @@ class Show {
   Layers layers;                         // the video of this moment (visuals/reel.h); none: light on black
   bool calm = false;                     // the computer asks for dimmed flashing lights
 
-  void hit(int pitch, float vel, bool drum, double at);
+  void hit(int pitch, float vel, bool drum, double at, SkColor track = 0);  // track: the colour of the track that played
   void draw(SkCanvas* c, float w, float h, const Moment& m);
   bool moving(double now, bool playing) const { return playing || now - fLast < kRest; }
   // which scene: the song's part, without parts a new one every 8 bars
@@ -41,10 +44,13 @@ class Show {
   double flashedAt() const { return fFlash; }
 
  private:
-  struct Note { double at; int pitch; float vel; Sound kind; };
+  struct Note { double at; int pitch; float vel; Sound kind; std::string key; SkColor track; };
+  Effect effectOf(const std::string& key) const;
+  SkColor inkOf(SkColor own, SkColor track) const;
   std::vector<Note> fNotes;  // the newest last, at most 32
-  double fLast = -1e9, fFlash = -1e9;
-  float fFlashVel = 0;
+  double fLast = -1e9, fFlash = -1e9, fPulse = -1e9;
+  float fFlashVel = 0, fPulseVel = 0;
+  SkColor fFlashTrack = 0, fPulseTrack = 0;
   unsigned fSparks = 0;
 };
 
