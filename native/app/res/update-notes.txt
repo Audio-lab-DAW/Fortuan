@@ -1,16 +1,5 @@
-v1.873 [new Live] Video on a second screen. Mac: add your videos in Visuals Setup. They follow the tempo and play on your sounds.
-v1.873 [new Live] Screen asks, with preview. Plug in a second screen and Fortuan asks to start Visuals; a small preview shows them.
-v1.873 [better Mixer] Focus shows a device once. With the devices open below, Focus gives their room to the picture. Click a name to see that device below.
-v1.873 [new Mixer] Fold the lower half of Focus. A small arrow beside the name puts it away, so more of the song fits. It stays as you left it.
-v1.873 [better Clips] Groove takes a whole track. Without a selected clip it uses all clips of the selected track. The list shows whole rows.
-v1.873 [better Controllers] Practise Push by pressing its picture. Without a Push, any pad or button of the picture starts it.
-v1.873 [better Notes] Generate shows its timing. The box draws the first two beats, so you see hits drift from Tight to Loose.
-v1.873 [better Sound] Delay in large numbers. The milliseconds to your ears stand on top of Audio in Settings, live while you change it.
-v1.873 [better Updates] News in one sentence each. It stands under every name, and only changes for your system are listed.
-v1.873 [better Help] One question after a crash. A large Send report button, or never and always in Settings.
-v1.873 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
-v1.873 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
-v1.873 [new Look] Dutch, Spanish, German and French. The 200 most seen words, under Settings, General, Language.
+v1.873 [fixed Files] Recordings over 4 GB stay whole. Very long takes are saved, repaired after a crash and opened again.
+v1.873 [better Files] Clear words for a blocked plug-in. When Windows will not load one, Fortuan says why.
 v1.872 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
 v1.872 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
 v1.872 [new Look] Dutch, Spanish, German and French. The 200 most seen words, under Settings, General, Language.
