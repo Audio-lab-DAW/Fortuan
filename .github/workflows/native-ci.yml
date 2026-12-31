@@ -409,7 +409,7 @@ jobs:
       - name: 'The engine plays a project on the null device (task NB, the bridge)'
         run: |
           set -o pipefail
-          python3 tools/native-lab/engine_project_test.py build/alengine build/albus out/project | tee out/engine-project.txt
+          python3 tools/native-lab/engine_project_test.py build/alengine_null build/albus out/project | tee out/engine-project.txt   # the pretend card: it records what it plays
           python3 tools/native-lab/nb_export_check.py build/alengine build/albus out/export | tee out/engine-export.txt   # task NB, export
       - name: "The mixer's buses against the references made on Linux (task NB-N3d; the Mac's own references below decide)"
         continue-on-error: true
