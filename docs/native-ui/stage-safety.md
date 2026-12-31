@@ -64,3 +64,15 @@ unplugged card, recording files or any code that reads a file.
 
 Test of the app side: `fortuan_native_stage_safe_test` (pulls the card, kills a recording app and starts it again), on Linux, Windows and the Mac.
 The Mac test links `thalamus_null`, the engine with the pretend card (`AL_NULL_CARD`); the app itself always has Core Audio.
+
+## An output that does not open at once (31 December 2026)
+
+Found by the Fortuan OS check: the USB card was pulled, the first start's ranks chose "System sound" at once, a second before the
+system pointed it at the computer's own card, and nothing played any more, not even when the USB card was back.
+
+- `ThalEngine::setOutput` opens again after an open that failed (`fBeen`); before, only the next load of the song did.
+- `AppCore::openAudioDevice` tries again by itself (`outputTimeUp`, `Host::callLater`): up to 8 times while nothing plays, 3 times while the
+  default output plays instead, and then never after a choice made by hand or during a take. The warning comes only when that did not help.
+- "default" chosen by name (a rank, the list) follows the computer as an empty choice does (`default-output` in sound_page.cpp).
+- The engine keeps the song's time also when the first open fails while the song plays (device.inc).
+- Checks: stage_safe_test ("held by the system", the null device's `busy`), and `unplug` in tools/own-system/test/start_test.py.

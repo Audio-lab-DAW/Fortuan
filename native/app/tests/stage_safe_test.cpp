@@ -81,6 +81,7 @@ struct Rig {
   bool until(double s, const std::function<bool()>& done) {
     for (const double end = now() + s; now() < end;) {
       if (host.ready.exchange(false)) app->engineReady();
+      app->timeUp();  // Host::callLater
       if (app->needsFrame(now())) { app->draw(surf->getCanvas(), 1000, 700, 1, now()); app->frameDone({2.0, -1, 16}); }
       if (done()) return true;
       std::this_thread::sleep_for(std::chrono::milliseconds(8));
@@ -247,6 +248,19 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 10; ++i) { r.run(0.1); worst = std::max(worst, std::fabs(late())); }
     check(worst < 40, "and is where the song would be (at most " + std::to_string((int)worst) + " ms off)");
     check(r.until(2, [&] { return r.named("plays again") != nullptr; }), "it says so");
+    // back, but the system holds it for a moment: neither the chosen nor the default output opens at first (Fortuan OS, 31 Dec 2026)
+    r.ask("{\"cmd\":\"null\",\"change\":\"unplug\",\"id\":1}");
+    r.run(0.5);
+    r.ask("{\"cmd\":\"null\",\"change\":\"busy\",\"value\":4,\"id\":1}");
+    r.ask("{\"cmd\":\"null\",\"change\":\"plug\",\"id\":1}");
+    r.run(0.3);
+    check(r.ask("{\"cmd\":\"running\"}").find("standin")->boolean() && A->playing(), "Back but held by the system: the song keeps going");
+    check(r.until(5, [&] { const Json j = r.ask("{\"cmd\":\"running\"}"); return j.find("open")->boolean() && j.get("uid") == "al-null-1" && !j.find("standin")->boolean(); }) && A->playing(), "it is tried again until it opens");
+    r.run(0.5);
+    worst = 0;
+    for (int i = 0; i < 10; ++i) { r.run(0.1); worst = std::max(worst, std::fabs(late())); }
+    check(worst < 40, "and the song is in time (at most " + std::to_string((int)worst) + " ms off)");
+    check(!r.named("did not open"), "no warning about it");
     // Stop and Play while it is gone
     r.ask("{\"cmd\":\"null\",\"change\":\"unplug\",\"id\":1}");
     r.run(0.5);

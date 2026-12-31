@@ -40,7 +40,7 @@ namespace {
 struct NullDev {
     uint32_t id; std::string name, uid; std::vector<double> rates; bool volume;
     double rate = 48000; uint32_t buffer = 256; double vol = 0.5; bool mute = false; int hogPid = -1; bool present = true;
-    int bits = 32; bool isFloat = true, mixable = true, asio = false, noUnmixed = false, silentUnmixed = false;
+    int bits = 32; bool isFloat = true, mixable = true, asio = false, noUnmixed = false, silentUnmixed = false; int busy = 0;
 };
 std::mutex gLock;
 std::vector<NullDev>& devs() {
@@ -276,7 +276,8 @@ static void nullLoop(uint32_t dev, const float* L, const float* R, uint32_t n) {
 
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
     stop();
-    { std::lock_guard<std::mutex> g(gLock); if (!find(device)) { err = "no such device"; return false; } }
+    { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(device); if (!d) { err = "no such device"; return false; }
+      if (d->busy > 0) { d->busy--; err = "another program is using this sound card"; return false; } }
     dev = device; fn = f; user = u; nextSample = -1;
     { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(device); bool in = d && nullInt(*d);
       vFloat = !in; vBits = in ? d->bits : 32; vBytes = in ? (d->bits == 16 ? 2 : 4) : 4; vAlignedHigh = true; vBigEndian = false; }
@@ -385,6 +386,7 @@ std::string nullExternal(const std::string& what, double value, uint32_t dev) {
       else if (what == "asio") { d->asio = value > 0; ev = "devices"; }   // it is (not) an ASIO driver's
       else if (what == "no-unmixed") { d->noUnmixed = value > 0; return ""; }   // no format of its own without the mixer
       else if (what == "silent-unmixed") { d->silentUnmixed = value > 0; return ""; }   // takes such a format, never asks for sound
+      else if (what == "busy") { d->busy = (int)value; return ""; }   // the next outputs opened on it fail: somebody holds the card
       else if (what == "hog") { d->hogPid = (int)value; ev = "exclusive"; }
       // task VKS: the system's repeats with nothing changed (one per channel element on a volume step; rate, buffer and
       // format again when another program, such as the volume key's feedback click, starts its own sound on the device)

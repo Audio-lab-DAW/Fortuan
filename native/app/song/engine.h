@@ -181,6 +181,7 @@ class Engine {
   // Settings > Audio: the sound card ("" = the system's default), its rate and buffer (0 = as they are). Before the first
   // song loads it is only kept; later the output opens again. done(ok, what went wrong) from poll(). A card that is not
   // there: the default plays instead and ok is false.
+  bool outputPlays = true;  // after setOutput() answered: the chosen output or the default one is open
   virtual void setOutput(const std::string& uid, double rate, int buffer, std::function<void(bool, std::string)> done) {
     outputUid = uid; outputRate = rate; outputBuffer = buffer;
     if (done) done(true, "");

@@ -1868,6 +1868,7 @@ void AppCore::timeUp() {
   if (fFiles2) fFiles2->hearLater();
   if (std::exchange(fTakesDue, false)) takesBack(false);
   keepTimeUp();
+  outputTimeUp();
   if (fSealer) fSealer->timeUp();
   cloudTimeUp();
 }
