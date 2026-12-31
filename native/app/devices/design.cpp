@@ -18,9 +18,11 @@ struct Line {
 
 // The order inside a line is the order the sound takes, left to right. The first group holds what you reach for first.
 const Line kLines[] = {
+    {"wear", false,
+     "Tape & Vinyl: c:medium / wobble! + wear* | Noise and lows: hiss= bump= | ~Output: mix* + out | $Listen: c:@compare c:@diff"},
     // ---- dynamics
     {"comp", false,
-     "1 Catch: threshold! + ratio* + knee | 2 Shape: attack* ^ release* | 3 Level: makeup* + mix | Side chain: hpf= rms= look= | $Listen: c:@compare c:@diff"},
+     "1 Catch: c:style / threshold! + ratio* + knee | 2 Shape: attack* ^ release* | 3 Level: makeup* + mix | Side chain: hpf= rms= look= | $Listen: c:@compare c:@diff"},
     {"mlim", false,
      "Main > 1 Loudness: gain! + ceil* / c:tp | 2 Character: c:alg | & {alg=own} Its sound: sty= c:aus | & {alg=velvet,glass,ember,flint} Its sound: smo* snp* wrm* bdy* | $Listen: c:@listen c:@diff"
      " || Stages > Stages on: c:lvl / c:tips / c:pks | Timing: rls= | Left and right: lnk= | Extra: c:sub / c:live / ease="},

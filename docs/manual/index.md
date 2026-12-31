@@ -120,6 +120,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Voice](voice.md) — All-in-one vocal processor with live pitch correction (`Hard` to `400 ms`), 9 character voices (`Man`, `Woman`, `Child`, `Giant`, `Robot`), stereo `Doubler`, up to 8-voice harmony `Choir`, Melodyne-style per-note pitch/drift/vibrato/formant/level `Editor`, one-click Pop vocal chains, local `AI voice` conversion (desktop app), and 23 presets.
 - [Vocoder](vocoder.md) — Channel vocoder (`4–32` bands, `90 Hz–12 kHz`) with built-in 4-waveform chord synth (11 voicings), `Noise carrier`, `Sibilance`, `Formant shift`, `Band width`, live band bars & 6-octave carrier keyboard, and 18 presets.
 - [Volume Shaper](volume-shaper.md) — Zero-latency sample-accurate drawn volume curve (`1/16 note` to `4 bars`) triggered on bar lines, another track's MIDI notes (including single drum pads / muted ghost kicks), or audio hits, with 1/2/3-band Linkwitz–Riley splitting, `Depth`, `Smooth`, `Offset`, 6 curve tools, and 19 presets.
+- [Tape & Vinyl](tape-and-vinyl.md) — Tape, cassette or record: wobble, hiss, head bump and wear, without any echo.
 - [Widen](widen.md) — Two copies beside your sound, one a little higher on the left, one a little lower on the right; in mono only your sound is left.
 
 ## MIDI effects

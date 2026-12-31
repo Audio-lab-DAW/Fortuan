@@ -29,7 +29,9 @@ struct CompBox {
   float L, T, S;      // the square of the level curve: left, top, side
   float tL, tR, tT, tB;  // the reaction strip right of it
   double thr, ratio, knee, makeup, att, rel;
+  std::string style;  // clean fet opto tube pump (dev_comp.h)
   CompBox(const V& v, SkSize z) {
+    style = v.text("style", "clean");
     L = 10; T = 22; S = z.height() - 22 - 14;
     tL = L + S + 22; tR = z.width() - 10; tT = T; tB = T + S;
     thr = v("threshold", -18); ratio = v("ratio", 4); knee = v("knee", 6); makeup = v("makeup", 0);
@@ -38,10 +40,13 @@ struct CompBox {
   float x(double db) const { return L + S * (float)((clampd(db, -60, 0) + 60) / 60); }
   float y(double db) const { return T + S * (float)(-clampd(db, -60, 6) / 60); }
   double dbAt(float px) const { return clampd((px - L) / S * 60 - 60, -60, 0); }
-  double out(double in) const {  // the static curve with a soft knee, before make-up
-    const double over = in - thr;
-    if (knee > 0 && 2 * std::fabs(over) <= knee) return in + (1 / ratio - 1) * (over + knee / 2) * (over + knee / 2) / (2 * knee);
-    return over > 0 ? thr + over / ratio : in;
+  double out(double in) const {  // the static curve with a soft knee, before make-up (as comp::reduceAs in dev_comp.h)
+    const double over = in - thr, wide = knee + (style == "opto" || style == "tube" ? 12 : 0);
+    double r = ratio;
+    if (style == "tube") { const double o = clampd(over / 18, 0, 1); r = 1 + (ratio - 1) * o + .25 * (ratio - 1) * (1 - o); }
+    double y = over > 0 ? thr + over / r : in;
+    if (wide > 0 && 2 * std::fabs(over) <= wide) y = in + (1 / r - 1) * (over + wide / 2) * (over + wide / 2) / (2 * wide);
+    return style == "pump" ? in - 1.5 * (in - y) : y;
   }
   // times on a scale that gives short ones room
   float tx(double ms) const { return tL + (tR - tL) * (float)(std::log(clampd(ms, 1, 1200) / 1) / std::log(1200.)); }
@@ -90,7 +95,8 @@ void compPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   g.moveTo(B.tL, mid);
   g.quadTo(B.tL + (xa - B.tL) * .35f, floor, xa, floor);
   g.lineTo(hold, floor);
-  g.quadTo(hold + (xr - hold) * .3f, mid, xr, mid);
+  if (B.style == "pump") g.cubicTo(hold + (xr - hold) * .6f, floor, xr - (xr - hold) * .05f, floor - (floor - mid) * .2f, xr, mid);  // holds, then comes back fast
+  else g.quadTo(hold + (xr - hold) * .3f, mid, xr, mid);
   g.lineTo(B.tR, mid);
   SkPath gp = g.detach();
   SkPathBuilder f(gp);
@@ -137,6 +143,35 @@ bool compTold(const std::vector<float>& r) { return r.size() >= 2 && (r[1] > kQu
 void compMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   const CompBox B(V{a.d, a.s}, z);
   const auto& q = falling(a, {{dbOf(a.heard->rep(1)), 40}, {-a.heard->rep(0), 40}});
+  // the level history: the last four seconds move leftwards under the reaction curve, the input as a filled shape from below,
+  // what was taken away as an amber line from the top
+  {
+    auto& h = liveKept(a).hist;
+    const double now = a.heard->now, span = 4;
+    if (!h.empty() && (now < h.back().t || now - h.back().t > .5)) h.clear();
+    h.push_back({now, (float)clampd((dbOf(a.heard->rep(1)) + 48) / 48, 0, 1), (float)clampd(-a.heard->rep(0) / 18, 0, 1)});
+    size_t old = 0;
+    while (old + 1 < h.size() && now - h[old + 1].t > span) ++old;
+    h.erase(h.begin(), h.begin() + old);
+    if (h.size() > 1) {
+      const float top = B.tT + 4, bottom = B.tB - 4, w = B.tR - B.tL;
+      auto x = [&](double t) { return B.tR - w * (float)((now - t) / span); };
+      SkPathBuilder in, cut;
+      in.moveTo(x(h.front().t), bottom);
+      for (size_t i = 0; i < h.size(); ++i) {
+        const float cy = top + (bottom - top) * .5f * h[i].cut;
+        in.lineTo(x(h[i].t), bottom - (bottom - top) * h[i].in);
+        if (i) cut.lineTo(x(h[i].t), cy); else cut.moveTo(x(h[i].t), cy);
+      }
+      in.lineTo(x(h.back().t), bottom);
+      in.close();
+      c->save();
+      c->clipRect(SkRect::MakeLTRB(B.tL, top - 2, B.tR, bottom));
+      c->drawPath(in.detach(), fill(white(.10f)));
+      c->drawPath(cut.detach(), stroke(withAlpha(kAmber, .75f), 1.4f));
+      c->restore();
+    }
+  }
   liveSpot(c, B.x(q[0]), B.y(q[0] + B.makeup), B.y(q[0] - q[1] + B.makeup));
   liveDb(c, a, q[1], B.L + B.S - 4, B.T + B.S - 6);
 }
@@ -776,6 +811,7 @@ void punchCardPics(std::map<std::string, InstPic>& o);  // fx_pics_pcard.cpp
 void moverPics(std::map<std::string, InstPic>& o);  // fx_pics_move.cpp
 void heatPics(std::map<std::string, InstPic>& o);   // fx_pics_heat.cpp: Distort
 void widenPics(std::map<std::string, InstPic>& o);  // fx_pics_widen.cpp
+void wearPics(std::map<std::string, InstPic>& o);   // fx_pics_wear.cpp: Tape & Vinyl
 void matrPics(std::map<std::string, InstPic>& o);  // fx_pics_matr.cpp: Material
 void chopPics(std::map<std::string, InstPic>& o);   // fx_pics_chop.cpp
 void talaveraPic(std::map<std::string, InstPic>& o);  // fx_pics_tala.cpp (G3 spectrum)
@@ -841,6 +877,7 @@ const InstPic* fxPic(const std::string& type) {
     moverPics(o);
     heatPics(o);
     widenPics(o);
+    wearPics(o);
     chopPics(o);
     matrPics(o);
     // group Ringing and feedback
