@@ -40,6 +40,7 @@
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
 #include "rest/rest_util.h"
+#include "rest/song_listen.h"
 #include "rest/why_silent.h"
 
 namespace fs = std::filesystem;
@@ -1686,6 +1687,16 @@ void testBlind(Rig& r) {
   check(S->fair.empty() && S->sceneJsonLive(48000, "") == live, "Blind test: closing puts the effect back");
 }
 
+// Hear a song without opening it (rest/song_listen.h): what is kept, and where
+void testListen() {
+  using rest::listenFrames;
+  check(listenFrames(48000 * 20, 48000 * 2, 48000) == 48000 * 10, "Listen: ten seconds at most are kept");
+  check(listenFrames(48000 * 7, 48000 * 2, 48000) == 48000 * 5, "Listen: only what sounded since Play");
+  check(!listenFrames(48000 * 4, 48000 * 2, 48000) && !listenFrames(100, 200, 48000), "Listen: too little, or a new buffer, keeps nothing");
+  const std::string a = rest::listenFile("/songs/a.421");
+  check(!a.empty() && a == rest::listenFile("/songs/a.421") && a != rest::listenFile("/songs/b.421"), "Listen: each song has its own file");
+}
+
 int main(int argc, char** argv) {
   std::string out = "ease-out", md, menusMd;
   for (int i = 1; i < argc; ++i) {
@@ -1735,6 +1746,7 @@ int main(int argc, char** argv) {
     testComfort(r);
     testSilence(r);
     testBlind(r);
+    testListen();
     testPalette(r);
   }
   testAxolotlPictures(out);
