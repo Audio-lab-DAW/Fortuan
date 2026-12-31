@@ -12,6 +12,7 @@
 #include "arrange/live_row.h"
 #include "arrange/loop_hand.h"
 #include "arrange/loudness.h"
+#include "arrange/section_name.h"
 #include "core/safe_text.h"
 #include "include/core/SkPathBuilder.h"
 
@@ -50,6 +51,11 @@ void songLine(SkCanvas* c, const Theme& th, const std::vector<ArrClock::Piece>& 
     c->drawRect(SkRect::MakeLTRB(a, r.top(), std::min(z + 1, r.right()), r.bottom()), fillP(ground));
     c->drawRect(SkRect::MakeLTRB(a, r.top(), z, r.bottom()), fillP(mix(s.col, ground, share)));
   }
+}
+
+// a part's name in its room, shortened as over the song: Verse 2 = Vrs 2, never one letter alone
+std::string partName(const SkFont& f, const std::string& s, float room) {
+  return sectionShort(s, [&](const std::string& q) { return utf8::width(f, q); }, room);
 }
 
 std::string shortTime(double s) {
@@ -124,7 +130,7 @@ void LocatorLcd::paintBoth(SkCanvas* c, const Ctx& x) {
     const song::SigMap::Pos p = S->sigs.pos(at + 1e-6);
     say[e].bar = p.in > 0.01 ? S->sigs.barBeat(at + 1e-6) : std::to_string(p.bar + 1);
     const float bw = utf8::digitsWidth(f, say[e].bar), room = (r.width() - 10) / 2 - bw - 4;
-    say[e].name = cutTo(x, say[e].name, 9.5f, room);
+    say[e].name = partName(f, say[e].name, room);
     say[e].nw = say[e].name.empty() ? 0 : utf8::width(f, say[e].name) + 4;
     say[e].w = say[e].nw + bw;
   }
@@ -279,8 +285,8 @@ void ArrClock::paintBar(SkCanvas* c, const Ctx& x) const {
   utf8::drawDigits(c, fSaid.bar, kFrom, fBar == Bar::Beat ? kBarY + 0.5f : kBarY, num, fillP(k.ink));
   const float end = kFrom + utf8::digitsWidth(num, fSaid.bar);
   if (fBar == Bar::Part && !fSaid.name.empty()) {
-    const std::string n = cutTo(x, fSaid.name, 10, right - end - 8);
     const SkFont f = x.text.inter(600, 10);
+    const std::string n = partName(f, fSaid.name, right - end - 8);
     utf8::draw(c, n, right - utf8::width(f, n), kBarY - 0.5f, f, fillP(fSaid.col));
   } else if (fBar == Bar::Lights) {
     const float l = end + 9, gap = fSaid.beats > 8 ? 2 : 3, w = (right - l - gap * (fSaid.beats - 1)) / fSaid.beats;
@@ -307,7 +313,7 @@ void ArrClock::paintTime(SkCanvas* c, const Ctx& x) const {
     utf8::draw(c, "T\u2212", l - 3 - utf8::width(sign, "T\u2212"), y, sign, fillP(k.amber));
   } else if (fTimeAs == Time::Next) {
     const float w = utf8::width(f, fSaid.in2);
-    const std::string n = cutTo(x, fSaid.next, 9.5f, right - 7 - w - 5);
+    const std::string n = partName(f, fSaid.next, right - 7 - w - 5);
     utf8::draw(c, n, 7, y, f, fillP(fSaid.nextCol ? fSaid.nextCol : k.ink));
     utf8::draw(c, fSaid.in2, 7 + utf8::width(f, n) + 5, y, f, fillP(k.lab));
   } else if (fTimeAs == Time::Song) {

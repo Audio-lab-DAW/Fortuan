@@ -190,6 +190,11 @@ void testSchema(const std::string& out) {
     }
   check(rows >= 80, "Schema: " + std::to_string(rows) + " rows");
   check(unique, "Schema: every id once");
+  int bare = 0;  // Ilja, 31 Dec 2026: an icon on every row
+  for (auto& tab : settingsSchema())
+    for (auto& r : tab.rows)
+      if (r.kind != SettingRow::Header && !settingRowDrawn(r)) { ++bare; std::printf("     no icon: %s\n", r.id.c_str()); }
+  check(bare == 0, "Schema: every row has a drawn icon (settings_pics.cpp or settings_icons.cpp)");
   // sample rows of every tab from the parity list (tab, label)
   const char* want[][2] = {
       {"general", "Notifications"}, {"general", "Interface size"}, {"general", "Fewer animations"}, {"audio", "Output device"},
