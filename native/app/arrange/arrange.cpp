@@ -1039,6 +1039,7 @@ void ArrangeScreen::takeTones() {
 }
 
 void ArrangeScreen::songChanged(bool reload) {
+  if (songHook) songHook();
   if (fMixHeld == "ms") fMixHeld.clear();
   fMixPush = false;
   measureTones();
