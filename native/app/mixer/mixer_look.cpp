@@ -235,7 +235,7 @@ void drawFaderDesign(SkCanvas* c, const Theme& t, const Inks&, int n, const SkRe
   c->scale(s, s);
   const float w = r.width() / s, h = r.height() / s, mw = 2 * cs.bar + cs.gap, y = h * 0.42f;
   const float mid = std::round(w / 2 + (cs.left - cs.right) / 2);
-  const ColumnInks k{mix(kTrack, t.display, 0.13f), 0xff5a5f6b, 0xffd0d3db, 0xfff2f3f7, 0xff494e5a, 0xff0b0c10, kTrack, 0xff15171b};
+  const ColumnInks k{mix(kTrack, t.display, 0.13f), 0xff5a5f6b, 0xffd0d3db, 0xfff2f3f7, 0xff494e5a, 0xff0b0c10, kTrack, 0xff15171b};  // colour: a small drawing on its own dark ground
   paintColumnGround(c, n, false, mid, 1, h - 1, y, k);
   for (int i = 0; i < 2; ++i) {
     const float x = mid - mw / 2 + i * (cs.bar + cs.gap), top = h * (0.34f + 0.07f * i), avg = top + h * 0.16f;

@@ -33,14 +33,14 @@ struct MixLike {
 };
 inline constexpr MixLike kMixLikes[] = {
     {"fortuan", "Fortuan", kColumn, 0, 0, "MSRT", false, 0},
-    {"live", "Ableton Live", kFaderLive, 0xfff0c23c, 0xff4f9dff, "MSRT", false, 1},
-    {"reaper", "REAPER", kFaderReaper, 0xffe8575c, 0xffe8cf4a, "MSTR", true, 0},
-    {"logic", "Logic Pro", kFaderLogic, 0xff4fc6e8, 0xffecd34a, "MSRT", false, 0},
-    {"cubase", "Cubase", kFaderCubase, 0xffecd34a, 0xffe8575c, "MSTR", true, 0},
-    {"fl", "FL Studio", kFaderFl, 0xff8fd85a, 0xffef9a3c, "MRST", false, 2},
-    {"bitwig", "Bitwig", kFaderBitwig, 0xffef8a3c, 0xffecd34a, "SMRT", false, 0},
-    {"protools", "Pro Tools", kFaderProTools, 0xffef9a3c, 0xffd6dc52, "RSMT", true, 0},
-    {"studioone", "Studio One", kFaderStudioOne, 0xffe8575c, 0xffecd34a, "MSRT", false, 0},
+    {"live", "Ableton Live", kFaderLive, 0xfff0c23c, 0xff4f9dff, "MSRT", false, 1},  // colour: the program's own Mute and Solo, the same in every theme
+    {"reaper", "REAPER", kFaderReaper, 0xffe8575c, 0xffe8cf4a, "MSTR", true, 0},  // colour: the program's own Mute and Solo, the same in every theme
+    {"logic", "Logic Pro", kFaderLogic, 0xff4fc6e8, 0xffecd34a, "MSRT", false, 0},  // colour: the program's own Mute and Solo, the same in every theme
+    {"cubase", "Cubase", kFaderCubase, 0xffecd34a, 0xffe8575c, "MSTR", true, 0},  // colour: the program's own Mute and Solo, the same in every theme
+    {"fl", "FL Studio", kFaderFl, 0xff8fd85a, 0xffef9a3c, "MRST", false, 2},  // colour: the program's own Mute and Solo, the same in every theme
+    {"bitwig", "Bitwig", kFaderBitwig, 0xffef8a3c, 0xffecd34a, "SMRT", false, 0},  // colour: the program's own Mute and Solo, the same in every theme
+    {"protools", "Pro Tools", kFaderProTools, 0xffef9a3c, 0xffd6dc52, "RSMT", true, 0},  // colour: the program's own Mute and Solo, the same in every theme
+    {"studioone", "Studio One", kFaderStudioOne, 0xffe8575c, 0xffecd34a, "MSRT", false, 0},  // colour: the program's own Mute and Solo, the same in every theme
 };
 inline int mixLikeOf(const std::string_view id) {
   for (int i = 0; i < (int)std::size(kMixLikes); ++i) if (id == kMixLikes[i].id) return i;
