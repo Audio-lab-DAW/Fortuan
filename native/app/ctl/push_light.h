@@ -49,6 +49,15 @@ std::array<uint8_t, 16> padMessage(int led, uint32_t drive);
 std::array<uint8_t, 16> stripMessage(const std::array<uint8_t, 24>& led);
 constexpr int kStripFree = 4;
 
+// What the 24 lights beside the strip say (0 off, 1 dim, 3 full; light 0 is the bottom one). Each kind of value looks its own
+// way (Ilja, 31 Dec 2026: all of the pictures, to mean different things; pan from the middle):
+//   Bar     an amount: lit from the bottom up to it
+//   Level   a volume: a dim column with a bright top
+//   Dot     a place on a scale (pitch bend, a filter's frequency, who leads the speed: Ilja's pick): one light, the middle faintly
+//   Middle  two-sided (pan, tune): lit from the middle toward the side
+enum class StripShows : uint8_t { Bar, Level, Dot, Middle };
+std::array<uint8_t, 24> stripPicture(StripShows kind, float v);  // v 0..1
+
 // The light check: two pads, press the brighter one. Every answer brings the two closer or further apart, at three lights in turn.
 // After it the app knows how small a step can still be seen.
 class LightCheck {

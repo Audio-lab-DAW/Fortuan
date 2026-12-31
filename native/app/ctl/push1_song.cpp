@@ -203,6 +203,16 @@ void Push1::wantSongPads(Want& w) {
       w.btn[(row ? Row2 : Row1) + d] = c;
     }
 
+  // the strip: who leads the speed; a dial in the hand takes it over for that moment
+  w.strip = {};
+  if (ready) {
+    if (fSongTurned >= 0 && fHub.now() - fSongTurnT < 1.5) {
+      const auto m = (perform::Macro)fSongTurned;
+      w.strip = stripPicture(perform::macroMiddle(m) ? StripShows::Middle : StripShows::Bar, mac.amount(m));
+    } else
+      w.strip = stripPicture(StripShows::Dot, s.follow() / 2);
+  }
+
   auto& L = w.line;
   if (!ready) {
     L = {cells4({kSongPadsName, s.loading() ? "Reading" : "", "", ""}), "", s.loading() ? "" : s.making() ? "  Making the loop" : "  " + (s.error().empty() ? "No song yet" : s.error()), "  User: back"};

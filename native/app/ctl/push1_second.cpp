@@ -712,15 +712,22 @@ void Push1::stripLeft() {
   for (int t : playTracks()) fM.bend(t, 0);
 }
 void Push1::wantStrip(Want& w) const {
+  // a dial in the hand: the strip says its value, in the picture of its kind. A finger on the strip has it for itself
+  if (!fStripDown && fTurned.t >= 0 && fHub.now() - fTurned.t <= kTurnShow) {
+    if (const CParam p = fM.param(fTurned.id); p.valid()) {
+      const bool volume = fTurned.id.rfind("hd:", 0) == 0 || fTurned.id == "ms" || hasWord(p.name, {"volume", "level", "gain", "output"});
+      const auto kind = p.bipolar || fTurned.id.rfind("hp:", 0) == 0 || hasWord(p.name, {"pan"}) ? StripShows::Middle
+                        : volume ? StripShows::Level : hasWord(p.name, {"cutoff", "freq"}) ? StripShows::Dot : StripShows::Bar;
+      w.strip = stripPicture(kind, (float)p.norm);
+      return;
+    }
+  }
   if (playTracks().empty() && mode() != Mode::Chord) return;
   const float at = (fStripV + 1) / 2;
-  const bool strum = mode() == Mode::Chord && !setsOpen() && !fM.chordMatch()->strumNotes().empty();
-  for (int i = 0; i < 24; i++) {
-    uint8_t& l = w.strip[(size_t)i];
-    if (strum) l = i / 2 == fStripAt ? 3 : i % 2 ? 1 : 0;  // twelve strings
-    else if (fO.strip == 1) l = i < at * 24 - .01f ? 3 : 0;
-    else l = std::fabs(i - at * 23) < 1.1f ? 3 : std::fabs(i - 11.5f) < 1 ? 1 : 0;
-  }
+  if (mode() == Mode::Chord && !setsOpen() && !fM.chordMatch()->strumNotes().empty())
+    for (int i = 0; i < 24; i++) w.strip[(size_t)i] = i / 2 == fStripAt ? 3 : i % 2 ? 1 : 0;  // twelve strings
+  else
+    w.strip = stripPicture(fO.strip == 1 ? StripShows::Bar : StripShows::Dot, at);
 }
 
 }  // namespace fn::ctl
