@@ -299,7 +299,7 @@ protected:
         const bool heard = p_->process(nullptr, 0, out, 2, n, notes_.data(), (int)notes_.size(), c), ok = heard && plugSane(out, 2, n);
         if (!ok) { std::memset(L, 0, sizeof(float) * n); std::memset(R, 0, sizeof(float) * n); }
         seam_.run(L, R, n, ok);
-        if (heard) { notes_.clear(); missed_ = 0; } else {
+        if (heard || p_->tookNotes()) { notes_.clear(); missed_ = 0; } else {
             // it is being set up at this moment (or has stopped): what it did not hear comes with the next block; after a few, only the releases
             if (++missed_ > 8) notes_.erase(std::remove_if(notes_.begin(), notes_.end(), [](const NoteEvent& e) { return e.kind != 0 || e.on; }), notes_.end());
             for (NoteEvent& e : notes_) e.offset = 0;
