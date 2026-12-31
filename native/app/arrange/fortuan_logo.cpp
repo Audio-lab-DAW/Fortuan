@@ -28,7 +28,7 @@ float dotsRight() { return kDotMid + groupWidth(1) / 2 + kGroupGap + groupWidth(
 // `run` mixes it with a wave of one height that travels to the right
 // `other` mixes it with the kept version (G1 of round 7: every third as tall as the others), which `at` moves along
 SkPath wave(float upTo, float run, float at, float other) {
-  constexpr int kN = 72;
+  constexpr int kN = 288;  // 48 points for the tightest turns: fewer show as flats when the logo is large
   constexpr float kCycles[3] = {0.5f, 1, 2}, kTall[3] = {1, 0.5f, 0.25f};
   SkPathBuilder b;
   float phase = 0;
