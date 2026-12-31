@@ -770,6 +770,14 @@ void WebButton::paint(SkCanvas* c, const Ctx& x) {
   content(c, x, on);
 }
 
+void AccountButton::picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const {
+  if (initial.empty()) return WebButton::picture(c, x, r, ink);
+  const float rad = r.height() / 2 + 1;
+  c->drawCircle(r.centerX(), r.centerY(), rad, fillP(ink));
+  const SkFont f = x.text.inter(600, rad * 1.15f);
+  utf8::draw(c, initial, r.centerX() - utf8::width(f, initial) / 2, r.centerY() + rad * 0.41f, f, fillP(x.th.strip));
+}
+
 // its icon and words
 void WebButton::content(SkCanvas* c, const Ctx& x, bool on) {
   const SkRect b = bounds();
@@ -1558,7 +1566,7 @@ void ArrangeScreen::buildTopBar() {
   }
   // signing in (account/): who is in. There only while somebody is, or a sign-in is on its way (accountShows)
   WebGroup* ga = group(32);
-  auto* ab = fAccountBtn = ga->add<WebButton>("", &kPerson, [this] { if (onAccount) onAccount(); });
+  auto* ab = fAccountBtn = ga->add<AccountButton>("", &kPerson, [this] { if (onAccount) onAccount(); });
   ab->first = true;
   ab->grow();
   ab->ground = WebButton::Ghost;

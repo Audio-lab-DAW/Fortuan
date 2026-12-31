@@ -24,7 +24,9 @@ void AppCore::wireAccount() {
   fAccount->watch[fAccount->watchId()] = [this] {
     using account::Client;
     const Client::State st = fAccount->state();
-    fArr->accountShows(st != Client::Out, st == Client::In ? "Signed in: " + fAccount->email() : "Signing in: open Account");
+    std::string initial = st == Client::In ? fAccount->email().substr(0, 1) : std::string();
+    if (!initial.empty() && initial[0] >= 'a' && initial[0] <= 'z') initial[0] -= 'a' - 'A';
+    fArr->accountShows(st != Client::Out, st == Client::In ? "Signed in: " + fAccount->email() : "Signing in: open Account", initial);
   };
   frame::CommandDef d;
   d.id = "settings.account";

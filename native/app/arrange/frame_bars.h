@@ -117,6 +117,16 @@ class WebButton : public Button {
 void openFace(SkCanvas* c, const Theme& th, const SkRect& b, bool on, bool hot, bool down);
 SkColor wordInk(const Ctx& x);
 
+// who is signed in: a small round avatar with their initial (Ilja's pick, 31 Dec 2026); a person while a sign-in is on its way
+class AccountButton : public WebButton {
+ public:
+  using WebButton::WebButton;
+  std::string initial;  // "" = nobody signed in yet
+
+ protected:
+  void picture(SkCanvas* c, const Ctx& x, const SkRect& r, SkColor ink) const override;
+};
+
 // the page's .cb button group: one rounded face, the buttons side by side with hairlines between
 class WebGroup : public View {
  public:

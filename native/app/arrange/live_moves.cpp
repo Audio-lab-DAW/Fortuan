@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "arrange/frame_bars.h"
 #include "arrange/bar_parts.h"
 #include "arrange/live_icons.h"
 #include "arrange/settings_mark.h"
@@ -33,8 +34,9 @@ void ArrangeScreen::energyShows(bool there, bool paused, const std::string& tip)
     }
 }
 
-void ArrangeScreen::accountShows(bool there, const std::string& tip) {
+void ArrangeScreen::accountShows(bool there, const std::string& tip, const std::string& initial) {
   if (!fAccountBtn) return;
+  static_cast<AccountButton*>(fAccountBtn)->initial = initial;  // frame_bars.cpp builds it
   fAccountBtn->tip = tip;
   fAccountBtn->invalidate();
   for (auto& k : fBarControls)

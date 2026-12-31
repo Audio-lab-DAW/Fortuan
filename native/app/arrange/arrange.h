@@ -526,7 +526,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void()> onLeaf;  // it was clicked: pause, or go on
   // signing in (account/): the person in the top bar
   std::function<void()> onAccount;
-  void accountShows(bool there, const std::string& tip);
+  void accountShows(bool there, const std::string& tip, const std::string& initial = {});
   MagnetButton* magnetButton() const { return fMagnet; }
   KeysButton* pianoButton() const { return fKeysLit; }
   BoltButton* boltButton() const { return fBolt; }
