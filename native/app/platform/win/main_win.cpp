@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <memory>
 #include <string>
 #include <vector>
@@ -36,6 +37,8 @@
 #include "crash/crash.h"
 #include "bench/b1.h"
 #include "core/app_core.h"
+#include "core/ui/reader.h"
+#include "platform/win/reader_win.h"
 #include "frame/relaunch.h"
 #include "core/shader_cache.h"
 #include "include/core/SkCanvas.h"
@@ -284,6 +287,8 @@ class WinWindow : public fn::Host {
   float pinchDist = 0;
   std::string selftestDir;
   double selftestStart = -1;
+  std::future<std::string> readerSays;  // the window check's UI Automation client
+  bool readerAsked = false;
   // GPU time: two timestamp queries around Skia's command lists per back buffer (Ganesh D3D has no GPU stats)
   gr_cp<ID3D12QueryHeap> qheap;
   gr_cp<ID3D12Resource> readback;
@@ -961,12 +966,19 @@ class WinWindow : public fn::Host {
     if (selftestDir.empty()) return;
     if (selftestStart < 0) selftestStart = now;
     if (now - selftestStart < 2) core->ui().presentNext();
+    if (now - selftestStart > 2 && !readerAsked) {  // a client on another thread asks while this one goes on drawing
+      readerAsked = true;
+      readerSays = std::async(std::launch::async, [h = hwnd] { return fn::win::readerCheck(h); });
+    }
     if (now - selftestStart <= 4) return;
+    if (readerSays.valid() && now - selftestStart < 40 && readerSays.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    const bool said = readerSays.valid() && readerSays.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    const std::string reader = said ? readerSays.get() : "{\"error\":\"no answer\"}";
     const auto& st = core->stats();
     std::ofstream(selftestDir + "/window.json")
         << "{\"fps\":" << (st.avgInterval() > 0 ? 1000 / st.avgInterval() : 0) << ",\"ui_ms\":" << st.avgCpu()
         << ",\"gpu_ms\":" << st.avgGpu() << ",\"display_hz\":" << displayHz() << ",\"frames\":" << st.drawn()
-        << ",\"skipped\":" << core->ui().stats().framesSkipped << "}\n";
+        << ",\"skipped\":" << core->ui().stats().framesSkipped << ",\"reader\":" << reader << "}\n";
     core->askToSave = false;
     quit();
   }
@@ -1096,11 +1108,17 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
   switch (msg) {
     case WM_CLOSE: if (w->core->closeAsked()) DestroyWindow(h); return 0;
+    case WM_GETOBJECT: {  // a screen reader (reader_win.cpp)
+      LRESULT r = 0;
+      if (fn::win::readerAsk(h, w->core->reader(), [w] { return w->scale(); }, wp, lp, r)) return r;
+      break;
+    }
+    case fn::win::kReaderPress: w->core->reader().press((int)wp); return 0;
     // log off / shut down: Windows sends no WM_CLOSE, so the song is kept here
     case WM_ENDSESSION: if (wp) { w->keepPlace(); w->core->endNow(); } return 0;
     case kPopMenu: w->popMenuNow(); return 0;
     case kEngineReady: if (w->core) w->core->engineReady(); return 0;
-    case WM_DESTROY: w->hearPower(false); w->keepPlace(); w->core->frame().shutdown(); PostQuitMessage(0); return 0;
+    case WM_DESTROY: fn::win::readerGone(h); w->hearPower(false); w->keepPlace(); w->core->frame().shutdown(); PostQuitMessage(0); return 0;
     case WM_SIZE:
       w->core->appShown(wp != SIZE_MINIMIZED);
       if (wp != SIZE_MINIMIZED) {
@@ -1196,6 +1214,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_ACTIVATEAPP:
       if (!wp) w->core->keysLost();
       w->core->appShown(wp != 0);
+      if (wp) fn::win::readerLook(h, w->core->reader(), [w] { return w->scale(); });
       if (wp) w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
       return 0;
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop

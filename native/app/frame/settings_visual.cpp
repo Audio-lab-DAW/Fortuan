@@ -117,6 +117,7 @@ class Seg : public View {
   }
   bool canFocus() const override { return true; }
   std::string describe() const override { return fRow->said() + ": " + fLabel; }
+  void speak(Spoken& s) const override { s.role = Role::Button; s.chosen = fRow->value() == fValue; }
   void hoverChanged() override {
     invalidate();
     if (fRow->onPoint) fRow->onPoint(hovered() ? fValue : std::string());

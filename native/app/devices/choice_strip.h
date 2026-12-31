@@ -30,6 +30,8 @@ class ChoiceStrip : public ui::View {
   std::string hintAt(SkPoint p) const override;
   SkPoint placeOf(const std::string& v) const;  // the middle of that choice, window points
   std::string describe() const override { return "choice " + fName; }
+  void speak(ui::Spoken& s) const override { s.role = ui::Role::Group; s.name = fName; }
+  void spokenParts(std::vector<ui::SpokenPart>& out) const override;
 
   // the chosen block shines on the edges near it (Lit::kChoice), and its light takes this long to go over to the next one
   static constexpr double kFade = 0.12;

@@ -1262,13 +1262,6 @@ void testPanels(const std::string& out) {
   check(r.findAny("Autosaved") != nullptr, "Notices: the bell lists the quiet ones");
   r.closeAll();
 
-  // accessibility basics
-  auto tree = accessTree(r.win());
-  check(tree.size() > 20 && focusableCount(r.win()) > 10, "Accessibility: the tree lists labelled and focusable views (" + std::to_string(tree.size()) + ")");
-  r.fr().cmds.run("app.about");
-  auto tree2 = accessTree(r.win());
-  check(!tree2.empty() && tree2[0].modal, "Accessibility: an open window is read first");
-  r.closeAll();
   r.fr().shutdown();
 }
 

@@ -588,6 +588,7 @@ class TabItem : public View {
     if (e.kind == PointerEvent::Up && e.button == 0) { fClick(); return true; }
     return e.kind == PointerEvent::Down;
   }
+  void speak(ui::Spoken& s) const override { s.role = ui::Role::Button; s.chosen = fOn; }
   std::string describe() const override { return fL->text(); }
 
  private:

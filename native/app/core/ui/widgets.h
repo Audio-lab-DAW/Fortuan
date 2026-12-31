@@ -109,6 +109,7 @@ class Button : public View {
   bool canFocus() const override { return true; }
   bool enterPresses() const override { return true; }
   std::string describe() const override { return fSaid.empty() ? fLabel->text() : fSaid; }
+  void speak(Spoken& s) const override { s.role = Role::Button; if (fToggles) s.on = fOn; else s.chosen = fOn; }
   Label* label() const { return fLabel; }
 
  protected:
@@ -146,6 +147,7 @@ class Toggle : public View {
   bool tick(double now) override;
   static constexpr float kSide = 14;  // the box, points
   std::string describe() const override { return "switch"; }
+  void speak(Spoken& s) const override { s.role = Role::Switch; s.on = fOn; }  // its name stands beside it
 
  private:
   bool fOn;
@@ -254,6 +256,7 @@ class Dial : public ValueView {
   float shown() const { return fLook.lane && fLook.on && !fDragging ? fLook.v : fV; }
   bool held() const { return fDragging; }
   std::string describe() const override { return "dial"; }
+  void speak(Spoken& s) const override;
   SkRect numberRect() const override;
   std::string numberText() const override { return read(); }
   std::function<void()> onPress, onRelease;            // the hand takes it / lets go (moves in between come as onChange)
@@ -349,6 +352,7 @@ class Slider : public ValueView {
   bool bipolar = false;  // its rest is the middle: the bar fills from there
   bool fromEnd = false;  // its rest is the right end (a high cut): the bar fills from there
   std::string describe() const override { return "Slider"; }
+  void speak(Spoken& s) const override;
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool key(const KeyEvent& e) override;
@@ -400,6 +404,7 @@ class NumberField : public View {
   bool editing() const { return fEditing; }
   bool quiet = false;  // no dark well and no outline until the pointer is on it (quietFace)
   std::string describe() const override { return "number"; }
+  void speak(Spoken& s) const override { s.role = Role::Slider; s.value = shown() + (fUnit.empty() ? "" : " " + fUnit); }
   bool typing() const override { return fEditing; }
   void themeChanged() override { fP.reset(); }
 
@@ -442,6 +447,7 @@ class TextField : public View {
   std::string selected() const;
   bool typing() const override { return true; }
   std::string describe() const override { return fPlaceholder; }  // the field's name for tests and screen readers
+  void speak(Spoken& s) const override { s.role = Role::Field; s.value = fText; }
 
  private:
   void layoutText(const Ctx& x);
@@ -503,6 +509,7 @@ class ScrollView : public View {
   float offset() const { return -scrollOff.y(); }
   void scrollTo(float y);
   std::string describe() const override { return "scroll"; }
+  void reveal(const SkRect& win) override;
 
  private:
   View* fContent;

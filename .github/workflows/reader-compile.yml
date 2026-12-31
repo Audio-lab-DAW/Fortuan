@@ -1,0 +1,34 @@
+name: Screen reader files compile (temporary, taken out before the merge)
+on:
+  push:
+    branches: [screen-readers]
+permissions:
+  contents: read
+concurrency:
+  group: reader-compile
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - run: |
+          SK=$(tools/native-app/fetch_skia.sh macos-Release-arm64 ~/skia)
+          cd native/app; mkdir -p ~/gen; R=0
+          for f in reader_mac.mm main_mac.mm; do
+            clang++ -std=gnu++20 -fobjc-arc -fsyntax-only -mmacosx-version-min=11.0 -DSK_GANESH -DSK_METAL -DNDEBUG -DFN_SOURCE_DIR='"."' -I. -I../third_party -I../model -I../third_party/signalsmith -I$HOME/gen -isystem "$SK" platform/mac/$f || R=1
+          done; exit $R
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+      - run: |
+          SK=$(tools/native-app/fetch_skia.sh windows-Release-x64 ~/skia)
+          cd native/app; R=0
+          CL="/c/Program Files/LLVM/bin/clang-cl.exe"
+          for f in reader_win.cpp main_win.cpp; do
+            MSYS_NO_PATHCONV=1 "$CL" /std:c++20 /EHsc /Zs /DUNICODE /D_UNICODE /DNOMINMAX /DSK_GANESH /DSK_DIRECT3D /DNDEBUG -DFN_SOURCE_DIR='"."' -I. -I../third_party -I../model -I../third_party/signalsmith -imsvc "$(cygpath -m "$SK")" platform/win/$f || R=1
+          done; exit $R

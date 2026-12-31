@@ -2408,6 +2408,7 @@ void Window::placeLayer(View* v, SkPoint at, bool byHand) {
 }
 
 void Window::notify(const std::string& text, int kind) {
+  if (onNotice) onNotice(text, kind);
   View* t = openLayer(makeToast(text, kind), {0, 0}, false, false);
   fToasts.push_back(t);
   t->animate();
@@ -2422,6 +2423,7 @@ void Window::dropNote(const std::string& key) {
 
 void Window::notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons, double seconds) {
   dropNote(key);
+  if (onNotice) onNotice(text, kind);
   View* t = openLayer(makeToast(text, kind, std::move(buttons), seconds), {0, 0}, false, false);
   fToasts.push_back(t);
   fNotes.emplace_back(key, t);

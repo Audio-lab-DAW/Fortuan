@@ -158,6 +158,16 @@ SkRect ChoiceStrip::cell(int i) const {
   return SkRect::MakeXYWH(x, title() + kPad, fW[(size_t)i], kH - 2 * kPad);
 }
 
+void ChoiceStrip::spokenParts(std::vector<ui::SpokenPart>& out) const {
+  for (int i = 0; i < (int)fW.size() && i < (int)fOpts.size(); ++i) {
+    ui::SpokenPart p{fOpts[(size_t)i].first, {}, cell(i)};
+    p.say.role = ui::Role::Button;
+    p.say.name = fName + ": " + fOpts[(size_t)i].second;
+    p.say.chosen = fOpts[(size_t)i].first == fValue;
+    out.push_back(std::move(p));
+  }
+}
+
 int ChoiceStrip::at(SkPoint p) const {
   if (p.y() < title()) return -1;
   for (int i = 0; i < (int)fW.size(); ++i) if (p.x() >= cell(i).left() && p.x() < cell(i).right()) return i;
