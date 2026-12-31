@@ -41,6 +41,7 @@ const SkPath* iconOf(const std::string& tab) {  // 16 x 16
     add("arrange", "M2.5 3H8V5.6H2.5ZM6 6.8H13.5V9.4H6ZM3.5 10.6H10V13.2H3.5Z");
     add("project", "M2.5 12.5V4H6.5L8 5.8H13.5V12.5Z");
     add("export", "M8 9.5V2.5M5 5.2L8 2.3L11 5.2M3 9V13.5H13V9");
+    add("live", "M8 6.6a1.4 1.4 0 1 0 0 2.8a1.4 1.4 0 1 0 0 -2.8M5 11a4.2 4.2 0 0 1 0 -6M11 5a4.2 4.2 0 0 1 0 6M2.8 13a7 7 0 0 1 0 -10M13.2 3a7 7 0 0 1 0 10");
     add("performance", "M2.5 12a6 6 0 1 1 11 0M8 10.5L11 6.2M7 11.2a1 1 0 1 0 2 0a1 1 0 1 0 -2 0");
     add("plugins", "M6 2.5V5.5M10 2.5V5.5M4 5.5H12V8.5a4 4 0 0 1 -8 0ZM8 12.5V14");
     add("chords", "M2.5 4H13.5V12H2.5ZM5.2 4V8.5M8 4V8.5M10.8 4V8.5M4 12V8.5H6.4V12M9.6 12V8.5H12V12");
@@ -116,6 +117,7 @@ SkColor tabColor(const std::string& tab, const Theme& t) {
       {"general", 0xff8fa3c8}, {"look", 0xffb79bff}, {"layout", 0xff4fd1c5}, {"audio", 0xff5b9dff}, {"midi", 0xff4ecb83},
       {"mixer", 0xfff2b84b}, {"arrange", 0xffff9d5c}, {"project", 0xffe8d25a}, {"export", 0xff5fd0ee},
       {"performance", 0xffff7a9c},
+      {"live", 0xffef5b5b},  // colour: red, as Live is
       {"system", 0xff6fc3ff},  // colour: the mark of its page, like the next one
       {"keys", 0xff9fd356},  // colour: the mark of its page, darker on a light page like the others
       {"developer", 0xffa0a6b4}, {"plugins", 0xff7ad6a0}, {"chords", 0xffc98bff},
@@ -207,6 +209,7 @@ std::string tabAbout(const std::string& tab) {
       {"project", "What new songs start from, and automatic copies"},
       {"export", "The file you get when you export a song"},
       {"performance", "How much drawing and sound may cost"},
+      {"live", "What happens with Live: before it starts, while it plays, how it shows"},
       {"developer", "Advanced tools and repair"},
       {"chords", "The chord sets for the Push pads and the keyboard: click one to load it, the star keeps it in Favourites"},
       {"plugins", "Where Fortuan looks for plug-ins, and what it found"},
