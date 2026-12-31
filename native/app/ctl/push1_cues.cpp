@@ -207,7 +207,7 @@ void Push1::wantMotion(Want& w) const {
       for (int y = 0; y < 7; y++) {
         for (int x = 0; x < 7 && x / 7.f <= q; x++)
           if (kPill[y][x] == 'X' && y != 3 + (int)std::lround(std::sin((x + run) * 1.05) * 1.2)) exact(x, y, fLv.mark, pic::hue::Blue);
-        if (q >= 1) exact(7, y, fLv.info, pic::hue::White);
+        if (q >= 1) exact(7, y, fLv.info, pic::hue::Amber);  // the logo's gold
       }
       return;
     }

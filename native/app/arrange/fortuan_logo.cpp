@@ -12,8 +12,8 @@ namespace fn::ui {
 
 namespace {
 // the logo's own measures (docs/brand/fortuan-logo.svg, a 1024 square): the pill, the end line, the wave inside the pill
-constexpr float kPillL = 131, kPillR = 773, kTop = 317, kBot = 707, kBarL = 829, kBarW = 38, kMidY = 512;
-constexpr float kWaveL = 232, kWaveR = 672, kWaveA = 96, kOther = 80, kRim = 38;
+constexpr float kPillL = 131, kPillR = 773, kTop = 317, kBot = 707, kBarL = 829, kMidY = 512;
+constexpr float kWaveL = 176.5f, kWaveR = 727.5f, kWaveA = 120.2f, kOther = 80;
 // the dots of docs/brand/fortuan-logo-dots.svg in the same units: their line, radii, the gap in a group and between groups
 constexpr float kDotY = 844, kDotR[3] = {27.7f, 40.1f, 58.1f}, kDotGap = 16.6f, kGroupGap = 44.3f, kDotMid = 474;
 constexpr int kDotN[3] = {4, 2, 1};
@@ -44,10 +44,15 @@ SkPath wave(float upTo, float run, float at, float other) {
 }
 }  // namespace
 
+SkColor logoGold(SkColor surface) {
+  const int light = (SkColorGetR(surface) * 299 + SkColorGetG(surface) * 587 + SkColorGetB(surface) * 114) / 1000;
+  return light > 140 ? 0xffc48a1c : 0xfff5c84c;  // colour: the logo's own gold, the same in every theme
+}
+
 LogoLook logoLook(SkColor surface, bool dots) {
   LogoLook k;
-  k.pill = k.bar = k.dot = pageC(0xfff4f6ff);
-  k.one = pageC(0xfff5c84c);
+  k.pill = k.dot = pageC(0xfff4f6ff);
+  k.bar = k.one = logoGold(surface);
   k.cut = surface;
   k.dots = dots;
   return k;
@@ -55,7 +60,7 @@ LogoLook logoLook(SkColor surface, bool dots) {
 
 void drawFortuanLogo(SkCanvas* c, const SkRect& box, const LogoLook& k) {
   const float left = k.dots ? std::min(kPillL, dotsLeft()) : kPillL;
-  const float right = std::max(kBarL + kBarW + k.room, k.dots ? dotsRight() : 0.f);
+  const float right = std::max(kBarL + k.line + k.room, k.dots ? dotsRight() : 0.f);
   const float bottom = k.dots ? kDotY + kDotR[2] : kBot;
   const float half = std::max(k.mid - left, right - k.mid), tall = bottom - kTop;
   if (half <= 0 || box.isEmpty()) return;
@@ -67,10 +72,10 @@ void drawFortuanLogo(SkCanvas* c, const SkRect& box, const LogoLook& k) {
   c->translate(-k.mid, -(kTop + bottom) / 2);
   const float r = (kBot - kTop) / 2;
   c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(kPillL, kTop, kPillR, kBot), r, r), fillP(k.pill));
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(kBarL + k.barOut, kTop, kBarL + kBarW + k.barOut, kBot), kBarW / 2, kBarW / 2), fillP(k.bar));
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(kBarL + k.barOut, kTop, kBarL + k.line + k.barOut, kBot), k.line / 2, k.line / 2), fillP(k.bar));
   const float o = std::clamp(k.other, 0.f, 1.f);
   if (o > 0) {  // the pill opens from its middle
-    const float w = (kPillR - kPillL - 2 * kRim) * o, h = (kBot - kTop - 2 * kRim) * o, mx = (kPillL + kPillR) / 2;
+    const float w = (kPillR - kPillL - 2 * k.line) * o, h = (kBot - kTop - 2 * k.line) * o, mx = (kPillL + kPillR) / 2;
     SkPaint hole = fillP(k.cut);
     if (k.punch) hole.setBlendMode(SkBlendMode::kClear);
     c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(mx - w / 2, kMidY - h / 2, w, h), h / 2, h / 2), hole);
@@ -78,7 +83,7 @@ void drawFortuanLogo(SkCanvas* c, const SkRect& box, const LogoLook& k) {
   auto part = [o](U8CPU a, U8CPU b) { return (U8CPU)std::lround(a + ((float)b - (float)a) * o); };
   const SkColor g = k.otherWave;
   SkPaint line = lineP(SkColorSetARGB(part(SkColorGetA(k.cut), SkColorGetA(g)), part(SkColorGetR(k.cut), SkColorGetR(g)), part(SkColorGetG(k.cut), SkColorGetG(g)),
-                                      part(SkColorGetB(k.cut), SkColorGetB(g))), k.waveWidth);
+                                      part(SkColorGetB(k.cut), SkColorGetB(g))), k.line);
   line.setAntiAlias(true);
   line.setStrokeCap(SkPaint::kRound_Cap);
   line.setStrokeJoin(SkPaint::kRound_Join);

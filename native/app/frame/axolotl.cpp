@@ -442,7 +442,7 @@ void AxolotlCard::paintOverlay(SkCanvas* c, const Ctx& x) {
   logo.cut = kCard;
   logo.dots = true;
   logo.unit = lu;
-  logo.waveWidth = 48;   // a small picture takes the heavier wave
+  logo.line = 42;   // a small picture takes a heavier line
   const SkPoint mid{left + (logo.mid - 69.8f) * lu, base - (707 - 609.55f) * lu};
   ui::drawFortuanLogo(c, SkRect::MakeLTRB(mid.fX - 1, mid.fY - 1, mid.fX + 1, mid.fY + 1), logo);
   utf8::draw(c, "Fortuan", left + logoW + gap, base, name, p);
