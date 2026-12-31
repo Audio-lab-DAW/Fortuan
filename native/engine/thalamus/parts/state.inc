@@ -360,8 +360,12 @@ static void applyParamsOwn(BusGraph* g, bool playbackPath, const uint8_t* live) 
 }
 // task W2-C: which tracks got values the scene does not have (parts/edit.inc reads it), and the way to the audio threads
 enum { DT_MIX = 1, DT_DEV = 2 };
-static void dirtyMark(int node, int kind) {   // command thread
+static void dtlMoved(int node, int kind, int slot);   // parts/detail.inc
+static void dtlNow();
+static void dtlTick();
+static void dirtyMark(int node, int kind, int slot = -1) {   // command thread
     BusGraph* g = E.graph; if (!g) return;
+    dtlMoved(node, kind, slot);
     const size_t i = node == -2 ? g->nodes.size() : (size_t)std::max(0, node);
     if (i < E.dirty.size()) E.dirty[i] |= kind == PK_FX || kind == PK_INST ? DT_DEV : DT_MIX;
 }

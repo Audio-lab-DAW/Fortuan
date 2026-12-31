@@ -20,6 +20,12 @@ class Song;
 namespace fn::copies {
 
 inline constexpr int kDials = 4, kVersions = 4, kSteps = 5, kMostSteps = 9, kMostNotes = 12;
+// the whole keyboard: a recording every few keys from kLow to kHigh, further where the track plays further, each in several
+// strengths of touch. How closely (Plan::detail) decides how large the copy gets
+inline constexpr int kLow = 24, kHigh = 96;
+struct Detail { const char* name; int every, touches; };
+inline constexpr Detail kDetails[] = {{"Light", 6, 2}, {"Standard", 4, 4}, {"Fine", 3, 6}, {"Every key", 1, 8}};
+inline constexpr int kDetailCount = 4, kStandard = 1;  // Standard is the recommended one
 
 struct Dial {
   dev::CopyDial d;         // def: where it stands now
@@ -38,6 +44,8 @@ struct Plan {
   std::vector<int> notes;
   double held = 2.5, rel = 1.5;
   bool full = false;
+  bool whole = false;        // to be played anywhere: the whole keyboard
+  int detail = kStandard;    // of kDetails, for the whole keyboard
 };
 struct Run { std::vector<double> at; double vel = .8; int version = 0; bool keeps = true; };  // version 0 = the sound as it is
 std::vector<Run> runsOf(const Plan& p);
@@ -48,8 +56,10 @@ std::string sizeText(double bytes);  // "14 MB", "1.2 GB"
 // every dial the instrument has, the ones worth keeping first: what a lane or a modulator moves, what a recipe for this plug-in
 // names (recipes.inc), its main dials, then the rest
 std::vector<Dial> dialsOf(const song::Song& s, int track);
-bool canCopy(const song::Song& s, int track, std::string* why = nullptr);  // it has an instrument that plays notes, and notes
-Plan planFor(const song::Song& s, int track, bool full);                   // with its first dials chosen
+bool canCopy(const song::Song& s, int track, std::string* why = nullptr);  // it has an instrument that plays notes
+bool hasNotes(const song::Song& s, int track);                              // notes to record; without them only the whole keyboard
+Plan planFor(const song::Song& s, int track, bool full, bool whole = false);  // with its first dials chosen
+std::vector<int> notesOf(const song::Song& s, int track, bool whole, int detail = kStandard);
 
 // records it. step(done 0..1, seconds left or -1); end("") = the track is frozen, else what went wrong, "stopped" after stop()
 struct Work;
