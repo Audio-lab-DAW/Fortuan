@@ -137,6 +137,7 @@
     fx("rmat", "tune", "bright");
     fx("fila", "loss", "bright");
     fx("latt", "loss", "rattle");
+    fx("grfx", "mix", "");
     fx("ftrack", "m1", "m2");
     fx("sdly", "ms", "");
     fx("outbd", "send", "ret");
