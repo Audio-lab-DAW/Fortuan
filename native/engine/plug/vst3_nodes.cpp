@@ -232,6 +232,17 @@ static void barsOf(ProcessContext& c) {
     c.barBeat = at.start; c.barNo = at.bar; c.loopA = b->loopA.load(std::memory_order_relaxed); c.loopB = b->loopB.load(std::memory_order_relaxed);
 }
 
+// a plug-in that was left out of a block, or is back: no click where the sound changes over
+struct Seam {
+    float l = 0, r = 0; bool ok = true;
+    void run(float* L, float* R, int n, bool now) {
+        if (n < 1) return;
+        const float eL = L[n - 1], eR = R[n - 1];
+        if (now != ok) { ok = now; const int m = std::min(n, 128); const float dl = l - L[0], dr = r - R[0]; for (int i = 0; i < m; i++) { const float k = 1.f - (float)i / m; L[i] += dl * k * k; R[i] += dr * k * k; } }
+        l = n > 1 ? eL : L[0]; r = n > 1 ? eR : R[0];
+    }
+};
+
 class VstInstrument : public inst::Instrument {
 public:
     bool restsExact() const override { return false; }   // a plug-in may play by itself
@@ -277,7 +288,9 @@ protected:
         if (c.playing) c.beat = beat0_ + (double)at_ * bpm_ / 60 / sr_;
         barsOf(c);
         NodeFloatState fs;
-        if (!p_->process(nullptr, 0, out, 2, n, notes_.data(), (int)notes_.size(), c) || !plugSane(out, 2, n)) { std::memset(L, 0, sizeof(float) * n); std::memset(R, 0, sizeof(float) * n); }
+        const bool ok = p_->process(nullptr, 0, out, 2, n, notes_.data(), (int)notes_.size(), c) && plugSane(out, 2, n);
+        if (!ok) { std::memset(L, 0, sizeof(float) * n); std::memset(R, 0, sizeof(float) * n); }
+        seam_.run(L, R, n, ok);
         notes_.clear(); pos_ += n; at_ += n;
     }
 private:
@@ -287,6 +300,7 @@ private:
         held_[pitch] = on;
         NoteEvent e; e.offset = 0; e.on = on; e.pitch = pitch; e.velocity = (float)vel; notes_.push_back(e);
     }
+    Seam seam_;
     std::shared_ptr<PluginInstance> p_;
     std::vector<NoteEvent> notes_;
     Fingers<NoteEvent, std::vector<NoteEvent>> fingers_{notes_, kMaxEvents};
@@ -332,12 +346,15 @@ public:
             c.samplePos = (int64_t)std::llround((double)RenderContext::ThreadFrame());
         }
         NodeFloatState fs;
-        if (!p_->process(in, 2, out, 2, n, nullptr, 0, c) || !plugSane(out, 2, n)) { std::memcpy(oL, L, sizeof(float) * n); std::memcpy(oR, in[1], sizeof(float) * n); }
+        const bool ok = p_->process(in, 2, out, 2, n, nullptr, 0, c) && plugSane(out, 2, n);
+        if (!ok) { std::memcpy(oL, L, sizeof(float) * n); std::memcpy(oR, in[1], sizeof(float) * n); }
+        seam_.run(oL, oR, n, ok);
         if (link_) { link_->levels(oL, oR, n, c.samplePos); link_->leave(); }   // task ARA: the clips' own gain and fades
         pos_ += n;
     }
     double sr = 48000;
 private:
+    Seam seam_;
     std::shared_ptr<PluginInstance> p_;
     std::shared_ptr<AraLink> link_;
     RenderContext& ctx_;

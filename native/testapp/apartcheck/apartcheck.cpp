@@ -70,6 +70,22 @@ void trouble(const PluginInfo& info, bool all) {
         p->setParam(1, 0); rest(150); s.block(*p, kN); s.block(*p, kN);
         need(std::fabs(s.a[5] - .125f) < 1e-4f, "and it sounds again after");
     }
+    {   // one that stops to think for 30 ms now and then, in a song whose blocks last 2.7 ms
+        p->setParam(3, .3); rest(150); s.block(*p, kN);
+        auto play = [&](bool due, int count, double& longest, int& gone) {
+            longest = 0; gone = 0; int64_t at = (int64_t)nowNs();
+            for (int i = 0; i < count; i++) {
+                if (due) apartDue() = at + 1900000;
+                const int64_t a = (int64_t)nowNs(); gone += !s.block(*p, kN); longest = std::max(longest, ms(a)); apartDue() = 0;
+                at += 2666667; const int64_t left = at - (int64_t)nowNs(); if (left > 0) std::this_thread::sleep_for(std::chrono::nanoseconds(left)); else at = (int64_t)nowNs();
+            }
+        };
+        double longest; int gone; char line[200];
+        play(false, 200, longest, gone); std::snprintf(line, sizeof line, "a slow one, nobody says how long there is: the longest block %.1f ms, left out of %d", longest, gone); need(longest > 20, line);
+        play(true, 400, longest, gone); std::snprintf(line, sizeof line, "a slow one in a song: the longest block %.1f ms, left out of %d of 400", longest, gone); need(longest < 12 && gone > 20 && gone < 250 && !p->dead(), line);
+        s.c.offline = true; play(false, 100, longest, gone); s.c.offline = false; need(!gone && longest > 20, "an export waits for it");
+        p->setParam(3, 0); rest(150); s.block(*p, kN); rest(50); s.block(*p, kN); need(s.block(*p, kN) && std::fabs(s.a[5] - .125f) < 1e-4f, "and it sounds again after");
+    }
     const std::string poison = "ALCPcrash"; bool took = true;
     plugUiSync([&] { took = p->setState(std::vector<uint8_t>(poison.begin(), poison.end())); });
     for (int i = 0; i < 200 && !p->dead(); i++) rest(5);

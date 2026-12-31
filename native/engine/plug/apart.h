@@ -29,6 +29,11 @@ void apartByMaker();         // as before any call (tests)
 // The Mac: the sound card's workgroup goes to the processes, so that their sound threads are planned together with it. Often, off the
 // audio thread: only looks while nothing changed. Returns how many threads are in it (0 elsewhere)
 int apartGroup(uint32_t device);
+// How long the block being made may wait for a plug-in (steady clock, ns; 0 = nobody says, up to 25 ms). A plug-in that needs longer is
+// left out of that block, and its answer is dropped. Here: this thread's own block, the one the sound card waits for ...
+int64_t& apartDue();
+// ... and the tracks that are rendered ahead, on whichever threads
+void apartDueAhead(int64_t ns);
 // What has run since the last call, [{"file":"path|uid","s":seconds,"load":share of a block's time}], "" = nothing
 std::string apartRan();
 // maker: whoever has the same one shares a process where the rooms go by maker; "" = the file's own

@@ -23,6 +23,7 @@
 
 namespace al {
 namespace {
+thread_local int64_t tlDue = 0; std::atomic<int64_t> gDueAhead{0};
 constexpr int kFrames = 4096, kCh = 2, kNotes = 1024, kAutos = 256;
 constexpr int64_t kHungNs = 3000000000ll;   // a block that is not back by then: the plug-in hangs
 
@@ -157,7 +158,7 @@ public:
     bool maps[130] = {}; int fingers = 0;
     // audio thread
     AutoVal autos[kAutos]; int nAutos = 0;
-    std::mutex blockM; bool pending = false; int64_t sentAt = 0; int32_t prioSet = -1; bool wasOffline = false; int64_t usual = 0;   // usual: how long a block has taken of late
+    std::mutex blockM; bool pending = false; int64_t sentAt = 0; int32_t prioSet = -1; bool wasOffline = false; int64_t usual = 0; NoteEvent kept[kNotes]; int nKept = 0;   // kept: the notes of the blocks it was not asked for; usual: how long a block has taken of late
     // the parameters as the plug-in last told them
     mutable std::mutex valM; mutable std::vector<ParamInfo> par; mutable int parAt = -1; mutable std::map<uint32_t, double> vals; mutable int64_t valsAt = 0;
     std::mutex cbM; std::function<void(uint32_t, uint32_t)> sink; std::function<void(int, int)> onSize; std::shared_ptr<int> alive = std::make_shared<int>(0);
@@ -224,7 +225,7 @@ public:
             std::lock_guard<std::mutex> b(blockM); std::lock_guard<std::mutex> g(lineM);
             const int before = lat;
             line.swap(l); take(s); lat = line->sh->latency.load(); if (lat != before) line->sh->latChanged = 1;   // (a new plan of the delays only when it is needed)
-            gone = false; pending = false; prioSet = -1; nAutos = 0; prepared = true;
+            gone = false; pending = false; nKept = 0; prioSet = -1; nAutos = 0; prepared = true;
         }
         { std::lock_guard<std::mutex> g(valM); valsAt = 0; parAt = -1; }
         return true;   // (the old line ends here, off the audio thread)
@@ -238,20 +239,29 @@ public:
         if (dead()) return false;
         const uint32_t was = sh->req.load(std::memory_order_relaxed);
         if (pending) {   // the last block took too long
-            if (sh->ack.load(std::memory_order_acquire) != was) { if ((int64_t)nowNs() - sentAt > kHungNs) proc->end("does not answer"); return false; }
+            if (sh->ack.load(std::memory_order_acquire) != was) { if ((int64_t)nowNs() - sentAt > kHungNs) proc->end("does not answer");
+                for (int k = 0; k < noteCount && nKept < kNotes; k++) if (!notes[k].on || nKept < kNotes / 2) { kept[nKept] = notes[k]; kept[nKept++].offset = 0; }   // or a key would hang: the ends of notes always
+                return false;
+            }
             pending = false;
         }
         if (prioSet < 0 || c.offline != wasOffline) { wasOffline = c.offline; prioSet = sys::urgency(c.offline); sh->prio = prioSet; }
         inCh = std::min(inCh, kCh); const int oc = std::min(outCh, kCh);
         sh->frames = frames; sh->inCh = inCh; sh->outCh = oc; sh->ctx = c;
-        sh->nNotes = std::min(noteCount, kNotes); if (sh->nNotes > 0) std::memcpy(sh->notes, notes, sizeof(NoteEvent) * (size_t)sh->nNotes);
+        if (nKept) std::memcpy(sh->notes, kept, sizeof(NoteEvent) * (size_t)nKept);
+        const int more = std::min(std::max(noteCount, 0), kNotes - nKept); if (more > 0) std::memcpy(sh->notes + nKept, notes, sizeof(NoteEvent) * (size_t)more);
+        sh->nNotes = nKept + more; nKept = 0;
         sh->nAutos = nAutos; if (nAutos) std::memcpy(sh->autos, autos, sizeof(AutoVal) * (size_t)nAutos);
         nAutos = 0;
         for (int k = 0; k < inCh; k++) std::memcpy(sh->in[k], in[k], sizeof(float) * (size_t)frames);
         const uint32_t my = was + 1; sentAt = (int64_t)nowNs();
         sh->req.store(my); proc->door->bell.fetch_add(1);
         if (!proc->door->awake.load() && proc->door->asleep.load()) proc->doorMem.wake(proc->door->bell, 0, false);
-        const int64_t until = sentAt + (c.offline ? 30000000000ll : std::max<int64_t>(25000000, (int64_t)(4e9 * frames / c.sampleRate)));
+        int64_t until = sentAt + (c.offline ? 30000000000ll : std::max<int64_t>(25000000, (int64_t)(4e9 * frames / c.sampleRate)));
+        if (!c.offline) {   // while it plays: as long as the block has; one that came to a late block still gets what it usually needs
+            const int64_t due = tlDue ? tlDue : gDueAhead.load(std::memory_order_relaxed);
+            if (due) until = std::min(until, std::max(due, sentAt + std::max<int64_t>(1000000, usual * 3)));
+        }
         const int64_t look = sentAt + (usual < kLookNs ? std::max<int64_t>(4000, usual * 3 / 2) : 4000);   // a short one is not worth a sleep
         for (;;) {
             const uint32_t a = sh->ack.load(std::memory_order_acquire); if (a == my) break;
@@ -608,6 +618,8 @@ bool apartOn() {
 void apartSet(bool on) { gOn = on ? 1 : 0; }
 void apartRooms(std::set<std::string> alone, std::set<std::string> proven) { std::lock_guard<std::mutex> g(gRoomM); gAlone = std::move(alone); gProven = std::move(proven); gMixed = true; }
 void apartByMaker() { std::lock_guard<std::mutex> g(gRoomM); gAlone.clear(); gProven.clear(); gSplit.clear(); gMixed = false; }
+int64_t& apartDue() { return tlDue; }
+void apartDueAhead(int64_t ns) { gDueAhead.store(ns, std::memory_order_relaxed); }
 int apartGroup(uint32_t device) {
 #ifdef __APPLE__
     static std::mutex m; static os_workgroup_t wg = nullptr; static uint32_t of = 0, no = 0;

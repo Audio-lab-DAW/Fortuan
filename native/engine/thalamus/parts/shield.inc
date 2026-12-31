@@ -48,6 +48,12 @@ struct Shield {
 static thread_local int64_t tlBlockNs = 0;
 // the moment the sound card asked for the block that is being rendered (a late one is rendered some ms after that)
 static int64_t blockNs() { return tlBlockNs ? tlBlockNs : steadyNs(); }
+// until when a plug-in of its own process may take in that block (0: as long as it likes): seven tenths of it, the rest is for what comes after
+static int64_t blockDue(int64_t askedNs, int frames) {
+    if (shieldPatient()) return 0;
+    const double period = frames / std::max(8000.0, E.rate.load(std::memory_order_relaxed)) * 1e9;
+    return askedNs + (int64_t)(period * (SHD.easedNow.load(std::memory_order_relaxed) ? 1.7 : 0.7));   // eased: a block more
+}
 static bool shieldBusy() { return SHD.done.load(std::memory_order_acquire) != SHD.posted.load(std::memory_order_acquire); }   // the sound thread has a block in hand
 static uint64_t shieldLate() { return SHD.holes.load(std::memory_order_relaxed); }
 

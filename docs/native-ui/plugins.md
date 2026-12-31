@@ -259,6 +259,11 @@ round trip a block, so no delay is added. ARA plug-ins stay inside: they share m
   "gone", until `plugrenew`; a change of the song does not load it. So does one that ends while it loads. `mine`: a thread was
   inside this plug-in when the process ended; its roommates come back each time and are not counted. When no thread was inside any
   (a plug-in's own thread crashed) nobody is counted, and each comes back alone: the next time it is known who it was.
+- **A slow one does not hold up the song** (`apartDue`, `apartDueAhead`, 31 Dec 2026). While it plays, a plug-in may take until seven tenths
+  of the block are over (tracks rendered ahead: seven tenths of what is ready, at most 25 ms), and never less than 1 ms or three times what it
+  usually takes. One that needs longer is left out of that block (an effect passes the sound on, an instrument is silent, `Seam` rounds off
+  the step), and of the next ones until its answer is there; that answer is dropped, notes in between are kept for it. Exports wait up to
+  30 s. Before, one that stopped to think held up everything for up to 25 ms.
 - **What is seen** (devices/plug_down.*): `PlugCover` over the device's body and in the window's frame, which stays where it is
   and gets its view again when the plug-in is back. "Load Again" while it is off.
 - **Remembered:** `<settings>/plug-stops.json`, path|uid and when, 30 days. The plug-ins window says how often each stopped.

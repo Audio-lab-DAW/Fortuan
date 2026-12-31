@@ -94,7 +94,10 @@ static void tbWorker() {
         {   // as many threads as this song needs (see tbThreads)
             const float period = (float)(Q * 1e9 / g->sr); const int most = E.tbPool ? E.tbPool->threads() : 1;
             const int use = w - r < D / 2 ? most : std::min(most, 1 + (int)(work / (0.3f * period)));
+            // a slow plug-in may use up most of what is ready, never all of it (at the start nothing is, and nothing is heard yet)
+            apartDueAhead(shieldPatient() || w < 4 ? 0 : steadyNs() + (int64_t)(0.7 * period * (float)(w - r)));
             g->renderPlayback((size_t)pos, live.data(), E.tbPool.get(), use);
+            apartDueAhead(0);
             float sum = 0; for (size_t k = 0; k < N; k++) if (!live[k]) sum += g->nodes[k].nsNow;
             work += (sum - work) * (sum > work ? 0.25f : 0.01f);
             E.tbUsed.store(use, std::memory_order_relaxed); E.tbWork.store(work / period, std::memory_order_relaxed);
