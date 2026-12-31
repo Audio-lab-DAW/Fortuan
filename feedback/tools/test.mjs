@@ -1,6 +1,6 @@
 import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync, readdirSync } from 'node:fs'; import { fileURLToPath } from 'node:url';
 import { choose, settled } from '../public/choose.js'; import { gist } from '../desk/gist.js';
-import { symbols, symbolise, group } from '../desk/crashes.js'; import worker from '../src/worker.js';
+import { add } from './lessons.mjs'; import { symbols, symbolise, group } from '../desk/crashes.js'; import worker from '../src/worker.js';
 const themes = JSON.parse(readFileSync(new URL('../desk/themes.json', import.meta.url))), now = 1e12;
 const a = (id, text, more = {}) => ({ id, at: now - 1000, src: 'x', text, more: '', used: '', votes: {}, ...more });
 test('a clear question is settled, a split or young one is not', () => { assert(settled({ y: 90, n: 10 })); assert(!settled({ y: 50, n: 50 })); assert(!settled({ y: 9, n: 0 })); });
@@ -164,4 +164,23 @@ test('a ballot cannot be padded', async () => {
   await call('PUT', '/api/wishes', JSON.stringify([{ ...seed.find(w => w.id === 'asio'), state: 'hidden' }]), key);
   assert.ok(!(await listed()).wishes.some(w => w.id === 'asio'));
   assert.deepEqual((await (await vote(V(3), ['asio', 'cloud'])).json()).picks, ['cloud']);
+});
+
+const lessonOf = (more = {}) => ({ v: 1, ver: '1.872', plat: 'mac-arm64', notes: 100, step: Array(16).fill(4), late: Array(16).fill(-40), loud: Array(16).fill(400), len: Array(8).fill(10), move: Array(25).fill(2), ...more });
+const share = v => call('POST', '/api/lessons', JSON.stringify(v));
+
+test('what was learned is kept as counts and the day, and only the owner reads it', async () => {
+  assert.equal((await share(lessonOf({ name: 'Someone', contact: 'a@b.c', song: 'x' }))).status, 200);
+  await refused(await call('GET', '/api/lessons'), 404);
+  const { lessons } = await (await call('GET', '/api/lessons', undefined, key)).json();
+  assert.equal(lessons.length, 1);
+  assert.equal(lessons[0].at % 864e5, 0);
+  assert.deepEqual(Object.keys(lessons[0].data).sort(), ['late', 'len', 'loud', 'move', 'notes', 'step']);
+  const sum = add([...lessons, ...lessons]);
+  assert.equal(sum.notes, 200); assert.equal(sum.step[0], 8); assert.equal(sum.lateMs[0], -10); assert.equal(sum.velocity[0], 100);
+});
+test('parcels that cannot be true are refused', async () => {
+  for (const bad of [{ v: 2 }, { notes: 10 }, { notes: 1e9 }, { step: [1] }, { late: Array(16).fill(-900) }, { loud: Array(16).fill(-1) }, { len: Array(8).fill(1.5) }, { move: 'x' }])
+    await refused(await share(lessonOf(bad)), 400);
+  assert.equal(await num('SELECT COUNT(*) AS n FROM lessons'), 1);
 });

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Dune ('dune'), 25 Dec 2026: the sound as sand. Every line of its spectrum is a grain that can be sifted out, blown, left to trail
 // and sorted by a landslide.
 //

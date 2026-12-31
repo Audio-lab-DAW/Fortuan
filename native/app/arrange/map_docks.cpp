@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: where the Maps stand (Ilja, 26 Dec 2026). The Map sits at the foot, over the tracks, or left or right of
 // them, with the same pictures, switches and menus everywhere, and there is one of it: moved, it leaves its old side. Several
 // at once, each with its own pictures and settings, is a switch at the end of "Move the Map" and in Settings > Layout.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A, 22 Dec 2026): the tempo lane under the ruler, as the old web app had it: tempo changes as dots
 // on a yellow line (they jump or glide), time signatures as purple tags on bar lines. Double-click an empty place adds a
 // tempo change, drag a dot sideways for when and up or down for how fast (Shift = fine, Alt = no snap), double-click it to

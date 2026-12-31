@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NGP2 (C++ gaps, 21 Dec 2026): one-shot sounds the app plays outside the song: a sample from the Sample browser, the
 // spectral editor's selection (Hear), a device's test sound. Up to 8 at once, each at its own rate (another
 // rate than the device's is read with a windowed sinc), mixed into what the device plays AFTER the meters, the listening stage and the click,

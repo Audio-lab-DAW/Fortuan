@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Strip (dev_strip.h): Drums is the Drum Bus bit for bit; every dial of Vocal and Master does its own thing and nothing at 0.
 #include <chrono>
 #include <complex>

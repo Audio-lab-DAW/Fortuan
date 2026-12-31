@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task WCN): the top of a window, one design language for every window. Fortuan's own (Ilja, 28 Dec 2026: "I did
 // not want every window to look like a Mac window. Put back my normal Windows system"), and calmer than it was: nothing stands
 // out above a window's edge and nothing hides. At the left the name; at the right the window's own buttons, the gear, the

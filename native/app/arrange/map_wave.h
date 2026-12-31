@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task MWV, Ilja 22 Dec 2026): the Map's scrolling wave and spectrum as they were in the web app.
 //   MapWave: the song's wave kept by song position as it plays (480 columns a beat), so the view follows the playhead,
 //     can be dragged back and zoomed, and a part played again is drawn again. Heat colours, beat and bar lines with bar
@@ -42,6 +45,7 @@ class MapWave : public View {
   // the master's newest samples (interleaved L R), which end where the playhead is now
   void record(const std::vector<int16_t>& lr, double rate, bool playing, double now);
   void clear();        // another song
+  void songEdited() { if (!fLive && fSongT.chunks.empty()) invalidate(); }  // the shape drawn before Play follows the song
   void setFollow(bool on);
   void changed();      // a switch, the style, the place or the zoom changed: draw everything again
   void playheadMoved();

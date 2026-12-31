@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // Straight to the DAC (Settings > Audio, 31 Dec 2026): the output for Fortuan alone. In order, and the first one that plays stays:
 //   1  exclusive use, the device's deepest whole-number format that nobody mixes: this engine writes the bytes the DAC gets

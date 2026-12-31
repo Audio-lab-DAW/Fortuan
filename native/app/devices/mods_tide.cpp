@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the controls of a Tide modulator in the Modulators tab (mods.h): the water with its floats on the left; beside it
 // the knobs they move, the water, or its stones.
 #include <algorithm>

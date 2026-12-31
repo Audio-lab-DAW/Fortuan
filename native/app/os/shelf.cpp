@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: free plug-ins (Ilja's pick PG3, 26 Dec 2026). The list and the fetching are the system's tool
 // "plugins": straight from each maker's page, checked against the checksum published there. Under it the switch for Windows
 // plug-ins, a test (VK2): yellow, and off until it is switched on.

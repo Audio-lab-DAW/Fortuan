@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser's Stash tab in the app (arrange/stash_page.h): clips dragged out of the song into it, and where a
 // stashed clip lands when it is dragged onto the arrangement.
 #include <algorithm>

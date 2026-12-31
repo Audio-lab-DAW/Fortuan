@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: an icon for every row of Settings (Ilja's pick, 31 Dec 2026, Refine the Screen "an icon on every row"): the
 // small column left of a row says what the row is about, never its value, which the control beside it says already. The rows
 // here have no picture of their own in settings_pics.cpp, or only numbers there. settings_test fails on a row without one,
@@ -112,8 +115,11 @@ const std::map<std::string, Icon>& icons() {
   static const std::map<std::string, Icon> m = {
       // ---- general, help
       {"general.sendSearches", [](const P& p) { p.magnifier(-7, -3, 6, p.hi); p.arrow(6, 5, 16, -5, p.acc); }},
+      {"share.how", [](const P& p) { for (int k = 0; k < 4; ++k) p.box(-16 + k * 4.6f, 9 - (k * 7 % 11 + 5), 3, k * 7 % 11 + 5, p.hi, 1); p.arrow(4, 0, 17, 0, p.acc); }},
+      {"help.learned", [](const P& p) { p.sheet(-13, -10); for (int k = 0; k < 4; ++k) p.box(-9 + k * 4.6f, 6 - (k * 7 % 11 + 3), 3, k * 7 % 11 + 3, p.acc, 1); }},
       {"crash.send", [](const P& p) { p.sheet(-15, -10); p.line(-7.5f, -5, -7.5f, 2, p.rec, 2); p.dot(-7.5f, 6, 1.4f, p.rec); p.arrow(5, 0, 17, 0, p.acc); }},
       {"trouble.reports", [](const P& p) { p.sheet(-15, -10); p.poly({{-13, 5}, {-10, 1}, {-7, 4}, {-3, -2}}, p.acc, 1.5f); p.arrow(5, 0, 17, 0, p.acc); }},
+      {"developer.useLog", [](const P& p) { p.sheet(-13, -11, 17, 22); for (int i = 0; i < 3; ++i) p.line(-9, -5 + i * 5, 0, -5 + i * 5, p.lo, 1.4f); p.dot(11, 0, 4.5f, p.rec); }},
       {"help.setup", [](const P& p) { for (int i = 0; i < 3; ++i) { p.check(-11, -7 + i * 7, 2.6f, p.ok); p.line(-4, -7 + i * 7, 14, -7 + i * 7, p.hi, 1.8f); } }},
       {"help.benchmarkLight", [](const P& p) { gaugeAt(p, 70); }},
       {"help.heatTest", [](const P& p) { p.line(-5, -10, -5, 3, p.hi, 5); p.dot(-5, 6, 5, p.hi); p.line(-5, -3, -5, 5, p.rec, 2.2f); p.dot(-5, 6, 2.8f, p.rec); for (int i = 0; i < 3; ++i) p.line(4, -8 + i * 5, 9, -8 + i * 5, p.lo); }},
@@ -166,6 +172,7 @@ const std::map<std::string, Icon>& icons() {
       {"arrange.loopAt", [](const P& p) { loopSign(p, -2, 14, p.org); p.playhead(-10, -11, 11, p.hi); p.arrow(-8, 4, -3, 4, p.acc); }},
       {"arrange.loopLength", [](const P& p) { loopSign(p, -14, 14, p.org); p.arrow(0, 4, -11, 4, p.hi); p.arrow(0, 4, 11, 4, p.hi); }},
       {"arrange.loopStart", [](const P& p) { loopSign(p, -14, 5, p.org); p.clock(12, 4, 5.5f, p.hi); }},
+      {"arrange.partFlags", [](const P& p) { p.line(-14, -11, -14, 11, p.org, 1.5f); p.poly({{-14, -11}, {-3, -11}, {-6, -7}, {-3, -3}, {-14, -3}}, p.org, 1, true); p.line(4, -11, 4, 11, p.acc, 1.5f); p.poly({{4, -11}, {15, -11}, {12, -7}, {15, -3}, {4, -3}}, p.acc, 1, true); }},
       {"arrange.phHead", [](const P& p) { p.box(-18, -11, 36, 6, p.dim(p.lo), 1); p.poly({{-5, -11}, {5, -11}, {5, -6}, {0, -2}, {-5, -6}}, p.acc, 1, true); p.line(0, -2, 0, 11, p.hi, 1.5f); }},
       {"rec.fixedBars", [](const P& p) { p.dot(-12, 0, 4.5f, p.rec); p.line(-5, 0, 5, 0, p.lo, 1.8f); p.box(7, -4.5f, 9, 9, p.hi, 1.5f); }},
       {"automation.mode", [](const P& p) { p.poly({{-17, 6}, {-8, 6}, {0, -5}, {8, -5}}, p.acc, 1.8f); p.dot(-8, 6, 2.2f, p.hi); p.dot(0, -5, 2.2f, p.hi); p.dot(11, -5, 3, p.rec); }},
@@ -205,6 +212,8 @@ const std::map<std::string, Icon>& icons() {
       {"tool.more", [](const P& p) { mouse(p, -8); p.pointer(6, -6, p.acc); }},
       {"picker.page", [](const P& p) { p.pads(-16, -9, 3, 2, 8, 2.5f, [&p](int i, int j) { return i == 1 && j == 0 ? p.acc : p.lo; }); p.pointer(-2, -4, p.hi); }},
       {"deck.page", [](const P& p) { for (int i = 0; i < 6; ++i) { const float X = -11 + (i % 3) * 11.f, Y = i < 3 ? -5.5f : 5.5f; p.ring(X, Y, 3.8f, i == 0 ? p.acc : p.hi, 1.4f); p.line(X, Y, X + 2, Y - 3, i == 0 ? p.acc : p.hi, 1.3f); } }},
+      {"performance.speed", [](const P& p) { p.line(-16, 3, 16, 3, p.lo, 2); p.dot(7, 3, 4, p.acc); faster(p, 0, -6, p.hi); }},
+      {"performance.more", [](const P& p) { p.dot(-10, 0, 2.6f, p.hi); p.dot(0, 0, 2.6f, p.hi); p.dot(10, 0, 2.6f, p.acc); }},
       {"performance.frameLimit", [](const P& p) { screen(p); faster(p, -5, -2.5f, p.acc); }},
       {"performance.mixerRate", [](const P& p) { fader(p, -11, p.hi); fader(p, -1, p.hi); faster(p, 8, 0, p.acc); }},
       {"export.format", [](const P& p) { p.sheet(-8, -11, 17, 22); p.bars(-5.5f, 3, 5, 2.6f, 1.6f, p.acc, 9); }},

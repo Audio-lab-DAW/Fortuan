@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a recording is, for the windows that set themselves up for it (Remove silence; Ilja, 25 Dec 2026: "It
 // should detect automatically what it is"): singing, speech, drums, or an instrument. Listened to on up to 32 seconds of the
 // clip where it sounds: how much of it has a pitch, how steady that pitch stands, hisses between the tones (a voice's

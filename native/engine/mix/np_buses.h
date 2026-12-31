@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A track or group to speakers of its own (docs/native-ui/speaker-setups.md, stage 2). Up to four stereo buses beside the master:
 // a track that is given one leaves the master's sum (mix/bus_graph.h: BusNode::spk, BusGraph::spkQ) and travels beside left and right
 // to the cards, sample for sample in time with them, where each speaker takes its share of each bus (mix/np_cards.h).

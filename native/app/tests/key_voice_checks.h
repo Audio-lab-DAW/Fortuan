@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The whole song to another key and one track per voice (song/song_key.h, song/voice_split.h): included by clip_menu_test.cpp.
 #pragma once
 

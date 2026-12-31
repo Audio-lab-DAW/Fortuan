@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: drawing a marquee (Ilja's picks of 25 Dec 2026).
 //   - Space held moves what is being drawn; an edge finds a hit that is nearer than the Snap grid
 //   - a double-click with the Marquee tool takes the whole phrase; a drag in the strip along the top takes all tracks

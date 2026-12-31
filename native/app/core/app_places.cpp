@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser's Files tab in the app (places/files_page.h): what it asks of the app, and where a sound
 // or a track of another song lands when it is dragged out of it onto the arrangement.
 #include <algorithm>

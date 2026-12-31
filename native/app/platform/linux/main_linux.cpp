@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Linux platform layer. One SDL3 window without a title bar, one OpenGL surface that Skia (Ganesh) draws
 // into, frame clock = the buffer swap (display rate, no frames while the app core has nothing to draw; then the loop sleeps
 // until an event comes). SDL carries what differs between desktops: mouse, touchpad, keyboard and input methods, clipboard,
@@ -33,6 +36,7 @@
 #include "fn_version.h"
 #include "crash/crash.h"
 #include "bench/b1.h"
+#include "platform/quick_keys.h"
 #include "core/app_core.h"
 #include "core/desktops.h"
 #include "core/shader_cache.h"
@@ -712,6 +716,8 @@ class LinuxWindow : public fn::Host {
   std::string cardName() override { return gGpu.id; }
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
+  std::vector<fn::MouseDevice> keyboards() override { return fn::platform::connectedKeyboards(); }
+  std::vector<fn::MouseDevice> gamepads() override { return fn::platform::connectedGamepads(); }
   int systemDark() override {
     const SDL_SystemTheme t = SDL_GetSystemTheme();
     return t == SDL_SYSTEM_THEME_DARK ? 1 : t == SDL_SYSTEM_THEME_LIGHT ? 0 : -1;
@@ -1196,6 +1202,7 @@ int main(int argc, char** argv) {
   if (installed) fn::crash::begin(w.settingsDir(), FN_DAW_VERSION, FN_BUILD_NUMBER, FN_APP_PLATFORM);
   gGpu.openShaders(w.settingsDir());  // before AppCore: its crash guard sets the mark this looks for
   w.core = std::make_unique<fn::AppCore>(w);  // the window check (--selftest-window) measures the app as it opens
+  fn::platform::readQuickKeys();
   if (envText("FLATPAK_ID").empty()) w.core->frame().relaunch = fn::frame::relaunchApp;  // a Flatpak's programs all end with the app
   if (!bench.empty()) w.core->bench().start(bench, benchTrace, benchQuit);
   SDL_SetWindowHitTest(w.win, LinuxWindow::hitTest, &w);

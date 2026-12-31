@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Catch's ear (30 Dec 2026): which notes sound in a sound, how loud each is and where its pitch is right now, 200 times a second.
 // Any instrument: a small network of our own, trained on free guitar recordings and on Fortuan's own instruments
 // (tools/catch-lab: how it was trained, what it was measured on).

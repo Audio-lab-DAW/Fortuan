@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the menu bar. ONE list for the Mac's menu bar and the Windows menu (Alt): File, Edit, Create, Track, Clip,
 // Transport, Mix, View, Window, Help, laid out like other DAWs. Every line is a command of the registry (its id), or one of
 // the few fixed Commands that need the focused field (Undo, Copy, Save...). The menus only show commands: a key is never
@@ -82,6 +85,7 @@ const BarLine kBar[] = {
     item("Mix into Film…", "video.export"),
     item("Send Bundle and Notes per Bar", "file.bundle"),
     item("Take to Fortuan OS…", "plugins.take"),
+    item("Copies for Missing Plug-ins…", "plugins.copies"),
     line(),
     item("Mastering Page (Album Sequence)…", "album.page"),
     item("Export Album…", "album.export"),
@@ -141,6 +145,7 @@ const BarLine kBar[] = {
     item("Turn Clip Around", "clip.turn"),
     line(),
     item("Song Key…", "song.key"),
+    item("Tuning…", "song.tuning"),
     sub("Time"),
     item("Insert Silence", "time.insert"),
     item("Delete Time", "time.delete"),
@@ -532,6 +537,7 @@ const BarLine kBar[] = {
     item("Analyser", "view.spectrum"),
     item("Analyser of Selected Track", "view.spectrumOverlay"),
     item("Visualizer", "view.visualizer"),
+    item("Visuals on Second Screen", "view.visuals"),
     line(),
     item("Headroom Guard", "mix.guardToggle"),
     item("Headroom Guard: Reset to 0 dB", "mix.guardReset"),
@@ -664,6 +670,7 @@ const BarLine kBar[] = {
     item("Cortex Models…", "inst.cortex.models"),
     item("Real Singer for Vocal…", "inst.vocal.singer"),
     item("Tempo Orbit", "view.tempoOrbit"),
+    item("Phone as Controller…", "phone.panel"),
     item("OSC Remote Control…", "osc.panel"),
     line(),
     item("Notifications…", "view.notifications"),
@@ -681,10 +688,10 @@ const BarLine kBar[] = {
     item("Assistant", "help.assistant"),
     item("Connect Claude…", "help.connectClaude"),
     line(),
-    item("Key Sheet", "help.keySheet"),
     item("Keyboard Shortcuts…", "help.shortcuts"),
     item("What Is New", "help.whatsNew"),
     item("Send Feedback…", "help.feedback"),
+    item("What Fortuan Learned…", "help.learned"),
     line(),
     fixed("Run Performance Test…", Command::Benchmark),
     sub("Performance"),

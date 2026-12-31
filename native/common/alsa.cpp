@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // ALSA (Linux): the same device layer as coreaudio.cpp, for the app on Linux. Built only into the library the window app
 // links (AL_ALSA); the checks keep the null device (nulldevice.cpp), which is what a build machine without a sound card has.
 //   devices   first "default": what the computer plays through (PipeWire, PulseAudio or ALSA's own mixer), shared with the
@@ -312,6 +315,7 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     if (now != frames) err = std::to_string(d->bufMin) + " to " + std::to_string(d->bufMax) + " frames";
     return now == frames;
 }
+bool setCycleUsage(uint32_t, double) { return false; }
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {   // a card itself is never shared; the flag is what the app shows
     ownerPid = -1;
     std::lock_guard<std::mutex> g(gLock); Dev* d = find(dev); if (!d) { err = "no such device"; return false; }

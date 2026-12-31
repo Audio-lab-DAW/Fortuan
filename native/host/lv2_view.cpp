@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // See lv2_view.h: Windows and Linux.
 //  - Linux, X11: the plug-in makes a window inside ours. X11's library is loaded when it is needed, as the checks without a
 //    screen do not have it.

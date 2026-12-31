@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: "Cloud" in the app. The user's own place for songs (place.h, keeper.h) with the tabs, the window and Quit.
 // Never asks by itself: nothing goes anywhere until the user picks a place in File > Cloud.
 // It looks at the place when a song is saved, when the app comes to the front and at most every 30 s while somebody uses

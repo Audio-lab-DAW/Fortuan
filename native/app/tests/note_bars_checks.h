@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The note editor's bar and boxes (pianoroll/note_bars.h): typed values, the clip's box, folding to the key, what fits.
 // Called at the end of pianoroll_test.cpp, with a song open.
 #pragma once

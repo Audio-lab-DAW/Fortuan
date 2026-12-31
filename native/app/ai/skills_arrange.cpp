@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the assistant's arranging skills (studio.h): transitions into a bar, a bass line locked to the kick, B versions
 // of a clip, shared spaces, and a whole arrangement from a loop. All of them read the notes, the tempo and the chords that are in
 // the song and write notes, automation lines, returns and sends; nothing is rendered or measured.

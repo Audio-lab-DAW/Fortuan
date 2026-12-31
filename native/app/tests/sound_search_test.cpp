@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: typed search that finds samples by how they sound (docs/native-ui/sound-search.md).
 //   fortuan_native_sound_search_test --out DIR [--theme ID] [--only views]      (exit 0 = every check passed)
 // Always: the front end and the word pieces against the numbers of the Python original, the side file, the ranking, the scan

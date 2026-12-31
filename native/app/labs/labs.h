@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Labs, where Ilja picks sounds and designs, inside Fortuan: Settings > Developer > Labs (docs/native-ui/labs.md).
 // They are the same pages as on the web, in a window of their own, with every pick the same in all places (labs/lab_folder.h)
 // and their sound through Fortuan's own output (core/sound_page.h, takeOutput).

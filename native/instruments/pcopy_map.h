@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A changeable copy (preset "pcopy", docs/native-ui/changeable-copies.md): what the recorder (native/app/copies/) and the
 // instrument that plays it (pcopy.cpp) share: where the map's points lie, how a recorded note is measured, where a held sound
 // loops, and the weights of the recorded runs for any place of the dials.
@@ -105,11 +108,22 @@ inline Loop findLoop(const float* L, const float* R, size_t n) {
 }
 
 // How much each recorded run counts at a place of the dials: radial basis functions (the distance itself, and a constant), so a
-// recorded place gives exactly its own run. Places are rows of `ax` numbers, 0 to 1 each.
+// recorded place gives exactly its own run. Places are rows of `ax` numbers, 0 to 1 each. The last `nv` of them say how much of an own
+// version of the sound is heard: what such a run has more or less than the others have at its place is laid over what the dials ask
+// for, so its dial turned up is that sound, and the other dials go on from there. Several versions share 1 between them.
 class Weights {
 public:
-    void init(const std::vector<double>& places, int ax) {
-        ax_ = std::max(1, ax); n_ = (int)places.size() / ax_; x_ = places;
+    void init(const std::vector<double>& places, int ax, int nv = 0) {
+        const int all = std::max(1, ax);
+        rows_ = (int)places.size() / all; nv_ = std::max(0, std::min(nv, all - 1));
+        x_.clear(); plain_.clear(); own_.clear();
+        for (int r = 0; r < rows_; r++) {
+            const double* q = &places[(size_t)r * all];
+            int v = -1; for (int i = 0; i < nv_; i++) if (q[all - nv_ + i] > .5) v = i;
+            if (v >= 0) { own_.push_back({r, v, std::vector<double>(q, q + all - nv_), {}}); continue; }
+            plain_.push_back(r); x_.insert(x_.end(), q, q + all - nv_);
+        }
+        ax_ = all - nv_; n_ = (int)plain_.size();
         const int m = n_ + 1;
         std::vector<double> a((size_t)m * m, 0.0);
         inv_.assign((size_t)m * m, 0.0);
@@ -125,21 +139,37 @@ public:
             for (int k = 0; k < m; k++) { a[(size_t)c * m + k] *= d; inv_[(size_t)c * m + k] *= d; }
             for (int r = 0; r < m; r++) if (r != c) { const double f = a[(size_t)r * m + c]; if (f != 0) for (int k = 0; k < m; k++) { a[(size_t)r * m + k] -= f * a[(size_t)c * m + k]; inv_[(size_t)r * m + k] -= f * inv_[(size_t)c * m + k]; } }
         }
-        phi_.assign((size_t)m, 0.0);
+        phi_.assign((size_t)m, 0.0); part_.assign((size_t)n_, 0.0);
+        for (Own& o : own_) { dials(o.x.data()); o.under = part_; }
     }
-    int runs() const { return n_; }
+    int runs() const { return rows_; }
     // w: runs() numbers that add up to 1. No allocation
     void at(const double* place, float* w) {
-        const int m = n_ + 1;
-        for (int i = 0; i < n_; i++) phi_[(size_t)i] = -dist(place, &x_[(size_t)i * ax_]);
-        phi_[(size_t)n_] = 1;
-        for (int i = 0; i < n_; i++) { double s = 0; for (int j = 0; j < m; j++) s += inv_[(size_t)i * m + j] * phi_[(size_t)j]; w[i] = (float)s; }
+        dials(place);
+        for (int r = 0; r < rows_; r++) w[r] = 0;
+        double sum = 0; for (int i = 0; i < nv_; i++) sum += std::max(0.0, place[ax_ + i]);
+        for (const Own& o : own_) {
+            const double v = std::max(0.0, place[ax_ + o.v]) / std::max(1.0, sum);
+            if (v <= 0) continue;
+            w[o.run] += (float)v;
+            for (int i = 0; i < n_; i++) part_[(size_t)i] -= v * o.under[(size_t)i];
+        }
+        for (int i = 0; i < n_; i++) w[plain_[(size_t)i]] = (float)part_[(size_t)i];
     }
 
 private:
+    struct Own { int run, v; std::vector<double> x, under; };   // a version's run, where it was recorded and what the others give there
+    void dials(const double* place) {
+        const int m = n_ + 1;
+        for (int i = 0; i < n_; i++) phi_[(size_t)i] = -dist(place, &x_[(size_t)i * ax_]);
+        phi_[(size_t)n_] = 1;
+        for (int i = 0; i < n_; i++) { double s = 0; for (int j = 0; j < m; j++) s += inv_[(size_t)i * m + j] * phi_[(size_t)j]; part_[(size_t)i] = s; }
+    }
     double dist(const double* a, const double* b) const { double s = 0; for (int i = 0; i < ax_; i++) s += (a[i] - b[i]) * (a[i] - b[i]); return std::sqrt(s); }
-    int ax_ = 1, n_ = 0;
-    std::vector<double> x_, inv_, phi_;
+    int ax_ = 1, n_ = 0, nv_ = 0, rows_ = 0;
+    std::vector<double> x_, inv_, phi_, part_;
+    std::vector<int> plain_;
+    std::vector<Own> own_;
 };
 
 }  // namespace pcopy

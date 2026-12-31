@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the sound of a Lab page (labs/lab_page.js). The page thinks it has a browser's AudioContext; what it asks
 // for arrives here as short orders and is mixed on the output's own clock, at the rate the page asked for: nothing is
 // converted, only volumes change, and versions that start together stay together to the sample.

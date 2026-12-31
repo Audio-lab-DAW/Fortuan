@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A, 22 Dec 2026): tempo changes, time signatures and the skipped part of a song, as the old web
 // app had them. The song keeps them in the page's own keys: S.tempo [{b,bpm,ramp}] (S.bpm = the first tempo, S.tempoRamp0 =
 // it glides to the first change), S.sigs [{b,n,d}] (S.sigN / S.sigD = the first signature), S.skipR {a,b}.

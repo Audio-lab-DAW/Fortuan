@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's part 3, checked on the open Mixer with the test song (included by mixer_test.cpp).
 // A and B on the pill, the compare bar (differ count, Copy, Match loudness, Blind test, Switch on the bar, Keep as a
 // version), Ref, the Mixer's own history, notes on channels, the Clash marks and the opened channel sections.

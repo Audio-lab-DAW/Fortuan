@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Quantize panel (Ilja, 23 Dec 2026: Timing, Length and the old Live slider are one quantizing thing,
 // with more options and a picture of what it does). From top to bottom:
 //   what it quantizes to (Grid, Groove, Track), ready-made and own settings (Presets, A to D)

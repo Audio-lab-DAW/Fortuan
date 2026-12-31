@@ -1,0 +1,188 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+// Fortuan Native: songs that must not get lost (the bug hunt of 31 Dec 2026), in the whole app: a song with very many tracks opens
+// again, a closed song whose tracks are all in the archive is kept, the autosave comes though nothing is touched any more, and unsaved
+// work that comes back never goes over a file that was saved elsewhere since.
+//   fortuan_native_saved_songs_test --out DIR     (exit 0 = every check passed)
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "core/ui/widgets.h"
+#include "frame/frame.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkSurface.h"
+#include "json.h"
+#include "zip.h"
+#include "platform/fontmgr.h"
+#include "song/engine.h"
+#include "song/song.h"
+
+namespace fs = std::filesystem;
+using namespace fn;
+
+namespace {
+int gFails = 0, gChecks = 0;
+void check(bool ok, const std::string& what) {
+  ++gChecks;
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  void requestFrame() override {}
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void saveFileDialog(const std::string& s, std::function<void(std::string)> done) override { done(dir + "/" + fs::path(s).filename().string()); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+  std::vector<double> later;
+  static double clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+  void callLater(double s) override { later.push_back(clock() + s); }
+  std::atomic<bool> woken{false};
+  void wakeFromThread() override { woken = true; }
+};
+
+struct App {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf;
+  std::string out;
+  double now = 0;
+  const bool real;
+  const std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+  int drawn = 0;
+  const int W = 1500, H = 1000;
+  App(const std::string& o, const std::string& theme, bool realTime = false) : out(o), real(realTime) {
+    host.dir = o + "/state";
+    fs::create_directories(host.dir);
+    app = std::make_unique<AppCore>(host, 0, false);
+    if (!theme.empty()) app->frame().prefs.set("look.theme", frame::Json(theme));
+    surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W * 2, H * 2, SkColorSpace::MakeSRGB()));
+    settle(0.2);
+    check(app->newSong(""), "a new song");
+    app->showArrangement(true);
+    app->showDevices(true);
+    settle(0.4);
+  }
+  void frame() {
+    if (real) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(8));
+      now = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    } else now += 1 / 60.0;
+    if (host.woken.exchange(false)) app->engineReady();
+    for (size_t i = host.later.size(); i-- > 0;) if (host.later[i] <= TestHost::clock()) { host.later.erase(host.later.begin() + (long)i); app->timeUp(); }
+    if (!app->needsFrame(now)) return;
+    ++drawn;
+    app->draw(surf->getCanvas(), W * 2, H * 2, 2, now);
+    app->frameDone({2.0, -1, 1000 / 60.0});
+  }
+  void settle(double s = 0.3) { until(nullptr, s); }
+  song::Song* song() { return app->arrangement()->song(); }
+  bool until(const std::function<bool()>& is, double most) {
+    for (const double end = now + most; now < end && !(is && is());) frame();
+    return is && is();
+  }
+};
+int keptSongs(const App& a) {
+  int n = 0;
+  std::error_code ec;
+  for (auto it = fs::directory_iterator(a.host.dir + "/autosave", ec); !ec && it != fs::directory_iterator(); it.increment(ec)) n += it->path().extension() == ".421";
+  return n;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string out = "saved-songs-out";
+  for (int i = 1; i + 1 < argc; ++i) if (std::string(argv[i]) == "--out") out = argv[++i];
+  fs::remove_all(out);
+  fs::create_directories(out);
+  out = fs::absolute(out).string();
+  std::string err;
+  {  // more tracks than the readers used to take
+    std::string T;
+    for (int i = 0; i < 2100; ++i) T += (i ? "," : "") + std::string("{\"id\":\"t") + std::to_string(i) + "\",\"name\":\"T\",\"kind\":\"audio\",\"color\":\"#4cc9f0\",\"clips\":[]}";
+    fm::Value v;
+    fm::json::read("{\"bpm\":120,\"tracks\":[" + T + "]}", v, err);
+    song::Song a, b;
+    a.openValue(v, "Many");
+    check(a.save(out + "/Many.421", err), "2100 tracks: saved " + err);
+    check(b.open(out + "/Many.421", err) && b.tracks.size() == 2100, "and opened again " + err);
+  }
+  {  // the sound inside an old .audiolab goes along into the .421
+    std::vector<float> L(4800), R(4800);
+    for (size_t i = 0; i < L.size(); ++i) { L[i] = (float)(i % 100) / 200; R[i] = -L[i]; }
+    const std::string js = "{\"format\":\"audiolab\",\"formatVersion\":1,\"name\":\"Old\",\"project\":{\"bpm\":120,\"tracks\":[{\"id\":\"t1\",\"name\":\"Rec\",\"kind\":\"audio\","
+                           "\"color\":\"#4cc9f0\",\"clips\":[{\"id\":\"c1\",\"name\":\"Take\",\"buf\":\"b7\",\"start\":0,\"len\":0.2,\"off\":0}]}]},\"view\":{},"
+                           "\"audio\":[{\"id\":\"b7\",\"sr\":48000,\"ch\":2,\"len\":4800,\"off\":0}]}";
+    std::string raw = "AUDIOLAB", z;
+    for (const uint32_t v : {1u, (uint32_t)js.size()}) for (int k = 0; k < 4; ++k) raw += (char)(v >> (8 * k) & 255);
+    raw += js;
+    raw.append((const char*)L.data(), L.size() * 4).append((const char*)R.data(), R.size() * 4);
+    fm::zip::deflateRaw(raw, z, 6);
+    std::ofstream(out + "/Old.audiolab", std::ios::binary) << std::string("\x1f\x8b\x08\0\0\0\0\0\0\x03", 10) + z + std::string(8, '\0');
+    song::Song a, b;
+    check(a.open(out + "/Old.audiolab", err), "an old .audiolab opens " + err);
+    check(!a.save("", err), "its sounds were not read yet: it is not saved without them");
+    err.clear();
+    check(a.writeAudio(out + "/old-audio", err) == 1, "its sound is read " + err);
+    check(a.save("", err) && a.path == out + "/Old.421", "and saved as .421 " + err);
+    check(b.open(out + "/Old.421", err) && b.writeAudio(out + "/new-audio", err) == 1 && b.audio.count("b7") && b.audio.at("b7").len == 4800, "the sound is in it " + err);
+    auto bytes = [](const std::string& p) { std::ifstream f(p, std::ios::binary); return std::string((std::istreambuf_iterator<char>(f)), {}); };
+    check(!bytes(out + "/old-audio/a_b7.wav").empty() && bytes(out + "/old-audio/a_b7.wav") == bytes(out + "/new-audio/a_b7.wav"), "sample for sample");
+  }
+  const std::string file = out + "/Two computers.421";
+  {
+    App a(out + "/one", "", true);
+    song::Song* S = a.song();
+    for (int i = (int)S->tracks.size(); i-- > 0;) S->archiveTrack(i);
+    check(S->tracks.empty() && !S->nothing(), "every track in the archive: there is still something in the song");
+    a.app->appShown(false);
+    check(keptSongs(a) == 1, "and it is kept");
+    a.app->appShown(true);
+    check(a.app->newSong(""), "another song");
+    S = a.song();
+    a.app->frame().prefs.set("project.autosaveMin", frame::Json(1.0));
+    S->setBpm(131);
+    a.app->arrangement()->edited(true);
+    const int was = keptSongs(a);
+    check(a.until([&] { return keptSongs(a) > was; }, 64), "one edit, then nothing for a minute: the autosave comes all the same");
+    check(S->save(file, err), "saved " + err);
+    S->setBpm(150);
+    a.app->arrangement()->edited(true);
+    a.app->appShown(false);  // the unsaved 150 is kept, as when the computer goes to sleep
+  }
+  {
+    song::Song b;
+    check(b.open(file, err), "another computer opens it " + err);
+    b.setBpm(99);
+    check(b.save("", err), "and saves it");
+    fs::last_write_time(fs::u8path(file), fs::file_time_type::clock::now() + std::chrono::seconds(30));
+  }
+  {
+    App a(out + "/one", "", true);
+    check(a.app->frame().reopenLast && a.app->frame().reopenLast(), "the next start brings the songs back");
+    a.settle(0.3);
+    check(a.song()->bpm == 150, "the unsaved work is there");
+    check(a.song()->path.empty(), "as a song of its own: Save does not go over the newer file");
+  }
+  std::printf("%d checks, %d failed\n", gChecks, gFails);
+  return gFails ? 1 : 0;
+}
