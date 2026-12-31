@@ -9,6 +9,7 @@ v1.873 [new Effects] Wishes in Grid. Dirtier, Wider, More Space or Pump on Beat 
 v1.873 [new Help] First steps for your own device. One step at a time, ticked off as you go, in the Grid editor.
 v1.873 [new Files] Share Device. Name, picture, maker, licence, 10 seconds of sound and a level check in one file. Remixes keep the first maker.
 v1.873 [new Look] Picture and moving screen. Give your own device a face, under Device… in its front.
+v1.873 [new Look] Dutch, Spanish, German and French. The 200 most seen words, under Settings, General, Language.
 v1.872 [new Sound] Your own setups. Name the sound as it is now, Club or Rehearsal, and switch with one click: Settings, Audio, Setups.
 v1.872 [new Live] Ready check at the Live button. Sound card, late buffers, controllers, samples and power, green or orange, then Go live. Off in Settings, under Live.
 v1.872 [better Files] Save and open side by side. One Save button, with Save as behind its arrow, and recent songs you can pin, under Settings, Project.
