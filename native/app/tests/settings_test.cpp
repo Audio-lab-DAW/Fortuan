@@ -21,6 +21,7 @@
 #include <set>
 #include <string>
 
+#include "core/lang.h"
 #include "arrange/hdr_layout.h"
 #include "core/app_core.h"
 #include "frame/start_sound.h"
@@ -249,6 +250,16 @@ void testSchema(const std::string& out) {
   check(n > 0 && ok == n, "Prefs: every row round-trips through settings.json (" + std::to_string(ok) + "/" + std::to_string(n) + ")");
   for (auto& id : q.changedIds()) q.reset(id);
   check(q.changedCount() == 0 && q.flag("general.tooltips"), "Prefs: reset brings the defaults back");
+  {  // the app's words in other languages (core/lang.h)
+    check(fn::lang::shown("Save") == "Save", "Language: English is as written");
+    check(fn::lang::set("de") && !fn::lang::set("de"), "Language: a change is told once");
+    check(fn::lang::shown("Save As\xE2\x80\xA6") == "Speichern unter\xE2\x80\xA6" && fn::lang::shown("SAVE") == "SPEICHERN", "Language: title case, the three dots and capitals find their word");
+    check(fn::lang::shown("Riff 3 (bounced)") == "Riff 3 (bounced)", "Language: a name stays");
+    int same = 0;
+    for (const char* code : {"nl", "es", "de", "fr"}) { fn::lang::set(code); same += fn::lang::shown("Undo") == "Undo"; }
+    check(same == 0, "Language: all four have their words");
+    fn::lang::set("en");
+  }
 
   // search
   auto hit = [](const std::string& q, const std::string& id) {
@@ -1775,6 +1786,8 @@ void testNotesAndKeys() {
   check(q.size() == 6 && q[0].big && q[0].kind == NoteLine::New && q[0].area == "Mixer" && q[0].title == "Volume from the button" && q[0].detail == "Drag there." &&
             q[0].text == "Volume from the button. Drag there.", "Change notes: kind, size, part, name and detail");
   check(q[1].title == "Seams" && q[4].kind == NoteLine::Plain && q[4].text == "[odd] stays" && !q[4].big, "Change notes: a sign that is none stays text");
+  const auto sys = parseUpdateNotes("v1.3 [fixed Sound, Windows] A. For one.\nv1.3 [fixed Sound, Mac] B. For one.\nv1.3 [fixed Sound, Linux] C. For one.\nv1.3 [new Fortuan OS] D. For one.\nv1.3 [new Look] E. For all.\n");
+  check(sys.size() == 5 && sys[0].area == "Sound" && sys[0].system == "Windows" && sys[3].system == "Fortuan OS" && forThisSystem(sys).size() == 2, "Change notes: only the lines for this system");
   const ChangeOrder o = orderChanges(q);
   check(o.big.size() == 1 && o.added.size() == 1 && o.better.size() == 1 && o.fixed.size() == 1 && o.plain.size() == 2, "Change notes: big ones apart, then new, better, fixed, and old lines");
   const auto many = parseUpdateNotes("v2.0 [new Look] A\nv2.0 [new Fortuan OS] B\nv2.0 [new Clips] C\nv2.0 [new Look] D\nv2.0 [new Clips] E\nv2.0 [better Clips] F\n");

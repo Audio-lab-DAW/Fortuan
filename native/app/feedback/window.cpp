@@ -215,6 +215,7 @@ class FeedbackWindow : public Box {
         sync();
         focusText();
       });
+      b->typed();
       b->quiet = true;
       b->glows = false;
       fChips.push_back({"own:" + name, b});

@@ -200,6 +200,7 @@ class TogetherWindow : public rest::Sheet {
     r->row().alignItems(1).gap(8).height(28);
     r->tip = x.file;
     Label* l = r->add<Label>(x.name, 2, Label::Ink, 500);
+    l->typed();
     l->oneLine();
     l->shrink(1);
     if (x.who.empty()) {
@@ -224,7 +225,7 @@ class TogetherWindow : public rest::Sheet {
     dot(r, o.part);
     View* t = r->add<View>();
     t->row().alignItems(1).grow().shrink(1).gap(8);
-    t->add<Label>(o.name.empty() ? fT.partName(o.part) : o.name, 2, Label::Ink, 500)->oneLine();
+    t->add<Label>(o.name.empty() ? fT.partName(o.part) : o.name, 2, Label::Ink, 500)->typed().oneLine();
     const std::string w = fT.words(o);
     t->add<Label>(fT.who(o) + (w.empty() ? "" : ": " + w), 1, Label::Mut)->oneLine();
     auto button = [&](const char* name, std::function<void()> f, const char* tip) {
@@ -273,7 +274,7 @@ class TogetherWindow : public rest::Sheet {
     dot(r, id);
     View* t = r->add<View>();
     t->row().alignItems(1).grow().shrink(1).gap(8);
-    t->add<Label>(fT.partName(id), 2, Label::Ink, 500)->oneLine();
+    t->add<Label>(fT.partName(id), 2, Label::Ink, 500)->typed().oneLine();
     if (id == kSong) t->add<Label>("tempo, sections, master", 1, Label::Mut)->oneLine();
     if (const std::string x = sound(id); !x.empty()) {
       Label* l = t->add<Label>(x, 1, Label::Mut);
