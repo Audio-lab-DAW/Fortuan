@@ -1,21 +1,12 @@
 #include "visuals/wall.h"
 
-#include <algorithm>
-#include <filesystem>
-
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "frame/frame.h"
-#include "include/codec/SkCodec.h"
-#include "include/codec/SkJpegDecoder.h"
-#include "include/codec/SkPngDecoder.h"
-#include "include/codec/SkWebpDecoder.h"
-#include "include/core/SkData.h"
 #include "song/knobs.h"
 #include "song/song.h"
 
 namespace fn::visuals {
-namespace fs = std::filesystem;
 
 void Wall::install() {
   if (ui::ArrangeScreen* A = fApp.arrangement())
@@ -43,7 +34,6 @@ void Wall::set(bool on) {
   if (on == fOn) return;
   if (on) {
     if (!fApp.host().wallCan()) return fApp.ui().notify("Visuals on a second screen: Mac only for now", 0);
-    loadPictures(fApp.host().libraryDir() + "/Visuals");
     fOn = fApp.host().wallWindow(true);
     if (!fOn) fApp.ui().notify("No second screen: plug one in, with mirroring off", 2);
     else fApp.host().wallWake();
@@ -51,29 +41,7 @@ void Wall::set(bool on) {
     fApp.host().wallWindow(false);
     fOn = false;
   }
-  if (!fOn) show.pictures.clear(), fHeard.clear();
-}
-
-void Wall::loadPictures(const std::string& folder) {
-  show.pictures.clear();
-  std::error_code ec;
-  std::vector<std::string> files;
-  for (fs::directory_iterator it(fs::path(folder), ec), end; !ec && it != end; it.increment(ec))
-    if (it->is_regular_file(ec)) files.push_back(it->path().string());
-  std::sort(files.begin(), files.end());
-  for (const std::string& f : files) {
-    if (show.pictures.size() >= 12) break;
-    sk_sp<SkData> data = SkData::MakeFromFileName(f.c_str());
-    if (!data) continue;
-    SkCodec::Result r;
-    const void* b = data->data();
-    std::unique_ptr<SkCodec> codec = SkPngDecoder::IsPng(b, data->size()) ? SkPngDecoder::Decode(data, &r)
-                                     : SkJpegDecoder::IsJpeg(b, data->size()) ? SkJpegDecoder::Decode(data, &r)
-                                     : SkWebpDecoder::IsWebp(b, data->size()) ? SkWebpDecoder::Decode(data, &r)
-                                                                              : nullptr;
-    if (!codec || codec->dimensions().width() > 8192 || codec->dimensions().height() > 8192) continue;
-    if (sk_sp<SkImage> m = std::get<0>(codec->getImage())) show.pictures.push_back(std::move(m));
-  }
+  if (!fOn) fHeard.clear();
 }
 
 bool Wall::needsFrame(double now) const {

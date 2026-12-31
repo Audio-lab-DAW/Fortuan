@@ -32,7 +32,7 @@
   {
    "title": "You hear and see",
    "items": [
-    {"id": "visuals", "kind": "screen", "icon": "screen", "name": "Second screen", "sub": "visuals, Mac", "code": ["native/app/visuals"], "now": "Light and your pictures follow the notes you play.", "goal": "One cable to a projector, synced to the song.", "next": "Your picks in the SDK: Visuals on HDMI.", "step": 1},
+    {"id": "visuals", "kind": "screen", "icon": "screen", "name": "Second screen", "sub": "visuals, Mac", "code": ["native/app/visuals"], "now": "Light follows the notes you play.", "goal": "One cable to a projector, video synced to the song.", "next": "Video clips in time with your playing.", "step": 1},
     {"id": "out", "kind": "sound", "icon": "out", "name": "Speakers", "sub": "or headphones", "list": ["Mac: Core Audio", "Windows: WASAPI, ASIO", "Linux: ALSA", "Straight to DAC, nothing mixed in", "Upsampling to DAC, off at start"], "code": ["native/common"], "now": "Straight to DAC tried on pretend sound cards only. No end-to-end time measured yet.", "goal": "Key to sound under 3 ms on Fortuan OS with a fast sound card.", "next": "Measure it with a cable from the output back to the input.", "step": 2},
     {"id": "gear", "kind": "sound", "icon": "plug", "name": "Your hardware", "sub": "effects and synths, through Outboard", "code": ["native/engine/mix"]},
     {"id": "asio", "kind": "sound", "icon": "out", "name": "ASIO", "sub": "Windows, past the mixer", "list": ["Driver of the card maker", "Joins the ranked devices"], "code": ["native/common/asio_host.cpp"], "now": "Missing.", "goal": "The shortest way to the sound card on Windows.", "next": "Build it for New Year."}

@@ -17,7 +17,6 @@ class Wall {
   bool on() const { return fOn; }
   void set(bool on);        // says so when there is no second screen
   void closed() { fOn = false; }  // the platform: its screen was unplugged
-  void loadPictures(const std::string& folder);  // PNG, JPEG and WebP, by name, at most 12
   bool needsFrame(double now) const;
   void draw(SkCanvas* c, float w, float h, double now);
   Show show;
