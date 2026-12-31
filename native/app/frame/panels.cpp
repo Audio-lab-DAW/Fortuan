@@ -115,8 +115,9 @@ class SongCard : public View {
     std::error_code ec;
     fThere = std::filesystem::exists(p, ec);
     fName = add<Label>(u8(p.stem()), 2, fThere ? Label::Ink : Label::Dis, 600);
-    fName->lines(1);
+    fName->typed().lines(1);
     fPlace = add<Label>(fThere ? u8(p.parent_path().filename()) : "File is not there any more", 1, Label::Mut);
+    if (fThere) fPlace->typed();
     fPlace->lines(1);
     tip = path;
   }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 16): see files.h.
+#include "../../common/wav64.h"
 #include "files/files.h"
 
 #include "edits.h"
@@ -552,7 +553,7 @@ bool BounceWave::read() {
   float buf[2 * 8192];
   bool any = false;
   for (int k = 0; k < 24; ++k) {  // at most 1.5 MB a call: it catches up over the next frames
-    std::fseek(fFile, (long)(kHead + fAt * 8), SEEK_SET);
+    al::wav64::seek(fFile, kHead + fAt * 8);
     const size_t n = std::fread(buf, 8, 8192, fFile);
     if (!n) break;
     for (size_t i = 0; i < n; ++i) {
@@ -825,7 +826,7 @@ class ImprovePanel : public Box {
     top->row().alignItems(1).gap(10);
     ui::addWinTab(this, top, "Upsample File", [this] { window()->closeLayer(this); }, [] { return std::vector<ui::MenuItem>{}; });
     const auto name = fs::path(fs::u8path(path)).filename().u8string();
-    add<Label>(std::string(name.begin(), name.end()), 2, Label::Ink);
+    add<Label>(std::string(name.begin(), name.end()), 2, Label::Ink)->typed();
     add<Label>("Your file stays. A new one is made beside it.", 1, Label::Lab);
     auto* sv = add<ScrollView>();
     sv->height(330);
