@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Plug-ins kept apart, checked and timed on every system: al-apart-check <Fortuan Trouble.clap> [time] [quick] [nowindows]
+//  al-apart-check <a VST3 with ARA> ara: see aracheck.inc
 //  - every kind of trouble the test effect makes stays in its own process, and it can be loaded again in place;
 //  - its window (Mac, Windows) opens over there, takes places and sizes, and goes when it crashes;
 //  - "time": what a block costs inside and apart, for one plug-in and for many, at 64 to 512 frames, in real time.
 #include "../../engine/plug/apart.h"
+#include "../../engine/plug/ara_link.h"
 #include "../../engine/plug/apart_sys.h"
 #include "../../engine/plug/plug_ui.h"
 #include "../../host/live_tools.h"
@@ -22,6 +24,8 @@
 #include <vector>
 #ifdef _WIN32
 #include <psapi.h>
+#else
+#include <csignal>
 #endif
 using namespace al;
 namespace {
@@ -229,14 +233,16 @@ void timing(const PluginInfo& info, bool quick, bool group, bool alone = false) 
 }
 // The plug-ins of this computer, no window opened: each one runs apart, takes sound, gives its settings and takes them again.
 // No names are written: the log is public
+#include "aracheck.inc"
 void real(const std::string& self, int seconds) {
-    const int64_t t0 = (int64_t)nowNs(); int n = 0, good = 0; std::map<std::string, int> why; std::vector<PluginInfo> not_; double load = 0;
+    const int64_t t0 = (int64_t)nowNs(); int n = 0, good = 0; std::map<std::string, int> why; std::vector<PluginInfo> not_; double load = 0; int araN = 0, araGood = 0;
     auto one = [&](const PluginInfo& i) {
         std::string err, step = "load"; std::shared_ptr<PluginInstance> p; std::vector<uint8_t> st; bool ok = false; const int64_t t1 = (int64_t)nowNs(); ++n;
         plugUiSync([&] { p = apartCreate(i, i.vendor, err); });
         if (p) { step = "set up"; plugUiSync([&] { ok = p->prepare(48000, 512, false, err); }); load += ms(t1); }
         if (ok) { step = "sound"; Sound s(kN); for (int k = 0; k < 50 && !p->dead(); k++) { s.block(*p, kN); rest(1); } ok = !p->dead(); }
         if (ok) { step = "settings"; plugUiSync([&] { ok = p->getState(st) && p->setState(st); }); ok = ok && !p->dead(); }
+        if (i.ara && i.isEffect) { ++araN; araGood += araReal(i); }
         if (ok) ++good; else { ++why[i.format + ": " + step]; not_.push_back(i); }
         plugUiSync([&] { p.reset(); });
     };
@@ -248,6 +254,7 @@ void real(const std::string& self, int seconds) {
         }
     }
     std::printf("%d plug-ins of this computer: %d run apart, %.0f ms each to load\n", n, good, n ? load / n : 0.0);
+    std::printf("%d ARA plug-ins of this computer: %d play a clip apart, and again after their process ended\n", araN, araGood);
     for (auto& w : why) std::printf("     not: %s, %d\n", w.first.c_str(), w.second);
     std::fflush(stdout);
     for (const PluginInfo& i : not_) {   // do they do better inside?
@@ -262,14 +269,14 @@ int main(int argc, char** argv) {
     int code = 0; if (scannerChildMain(argc, argv, code) || apartChild(argc, argv, code)) return code;
     if (argc < 2) return 2;
     std::setvbuf(stdout, nullptr, _IOLBF, 1 << 12);
-    bool all = false, time = false, quick = false, bare = false; for (int i = 2; i < argc; i++) { all |= !std::strcmp(argv[i], "real"); time |= !std::strcmp(argv[i], "time"); quick |= !std::strcmp(argv[i], "quick"); bare |= !std::strcmp(argv[i], "nowindows"); }
+    bool withAra = false, all = false, time = false, quick = false, bare = false; for (int i = 2; i < argc; i++) { withAra |= !std::strcmp(argv[i], "ara"); all |= !std::strcmp(argv[i], "real"); time |= !std::strcmp(argv[i], "time"); quick |= !std::strcmp(argv[i], "quick"); bare |= !std::strcmp(argv[i], "nowindows"); }
     const std::string path = argv[1], self = std::filesystem::absolute(argv[0]).string();
     return plugUiMain([=] {
         setPluginMainPost([](std::function<void()> f) { plugUiPost(std::move(f)); });
         const ScanResult r = formatOf(path)->scanInProcess(path);
         if (!need(r.ok && !r.plugins.empty(), "found " + path + " " + r.error)) return 1;
         const PluginInfo info = r.plugins[0];
-        if (all) real(self, 100); else if (!time) { trouble(info, !quick); if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) for (int i = 0; i < 6; i++) timing(info, quick, i % 2, !(i % 2)); }
+        if (withAra) ara(info); else if (all) real(self, 100); else if (!time) { trouble(info, !quick); if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) for (int i = 0; i < 6; i++) timing(info, quick, i % 2, !(i % 2)); }
         std::printf("%s\n", bad ? "NOT OK" : "all good");
         std::fflush(stdout);
         return bad ? 1 : 0;
