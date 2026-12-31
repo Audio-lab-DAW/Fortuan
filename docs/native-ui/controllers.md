@@ -151,6 +151,11 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   Delete forgets, Left / Right choose the song. The strip and Shift + dial 1 share the speed (0 = the song's, 1 = yours, 2 = more than
   yours); Shift + dial 2 how far the other pads go (0 to 100 % in five steps), 3 the rest of the song, 4 whether the song fills in for a
   pad you leave alone (off at first). The pads beside yours vary first; after every 8 bars in which you play, a ring further out opens.
+  In Perform it goes on adapting (`native/perform/adapt.*`), right away, in three kinds, each with a switch, and one for all: **Timing** (how early
+  or late a pad is hit against the others, taken out by the clock that follows), **Variants** (a variation played again at its place comes up
+  sooner on other free pads) and **Shapes** (free pads played the same for three rounds are offered as a new shape: New maps them, Delete
+  does not). No pad in use changes its sound and no mapped pad loses one. The switches are Shift + dial 5 to 8 or the thin button above them,
+  and the row under the song in the Shapeshift window; both are one state (`SongPads::adapting`, setting `push.adaptOff`).
   The dials turn sixteen effects (`native/perform/macros.*`), two each, and the two thin rows switch them, several at once: Stutter /
   Filter, Gate / Echo, Pump / Reverb, Slow / Reverse, Swing / Pitch, Drive / Crush, Vary / Width, Build / Freeze (upper / lower). A dial held still for a third of a second (not turned) shows the eight effects of one
   row in the pads under it, the top pad first: a hit there puts that effect on the dial's thin button (it changes places with the one

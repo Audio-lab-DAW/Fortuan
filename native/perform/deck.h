@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "perform/adapt.h"
 #include "perform/macros.h"
 #include "perform/stage.h"
 
@@ -54,6 +55,13 @@ class Deck {
   void forget();
   bool tick();                               // now and then: takes what was hit, learns; true: links or shapes are new
   const Learned& learned() const { return fLearned; }
+  // adapting while it plays (adapt.h)
+  void adapt(Adapting a) { fAdapt.set(a); }
+  const Adapting& adapting() const { return fAdapt.get(); }
+  const Offer& offer() const { return fAdapt.offer(); }  // a new shape that could be mapped
+  void map();                                // yes: it joins the others, what was mapped stays as it is
+  void refuse() { fAdapt.refuse(); }
+  const Adapt& adapted() const { return fAdapt; }
   size_t hits() const { return fHits.size(); }
   struct Heard { int pad = 0; float vel = 0; double beat = 0; Plays::Kind kind = Plays::Nothing; int slice = -1, vary = -1; };
   std::vector<Heard> heard();                // since the last call
@@ -63,7 +71,7 @@ class Deck {
   // the pads of one column (pad % 8) choose an effect while its dial is held: they are not played. -1: all play
   void pick(int col) { fPick.store(col, std::memory_order_relaxed); }
   void follow(float f) { fFollow.store(f, std::memory_order_relaxed); }   // 0 the player is pulled .. 1 the song follows .. 2 more than that
-  void reach(float x) { fReach.store(x, std::memory_order_relaxed); }
+  void reach(float x) { if (fReach.exchange(x, std::memory_order_relaxed) != x) fAdapt.unpin(); }  // app's thread
   void band(bool on) { fBand.store(on, std::memory_order_relaxed); }
   void rescue(bool on) { fRescue.store(on, std::memory_order_relaxed); }
   // free pads open up while you play: those beside yours first, a ring more after every 8 bars in which you played
@@ -82,7 +90,7 @@ class Deck {
   ~Deck();
 
  private:
-  struct Turn { std::shared_ptr<const Loop> loop; std::unique_ptr<Set> set; std::unique_ptr<Rate> rate; bool fresh = false; };  // fresh: from the first beat
+  struct Turn { std::shared_ptr<const Loop> loop; std::unique_ptr<Set> set; std::unique_ptr<Rate> rate; std::shared_ptr<const Bias> bias; bool fresh = false; };  // fresh: from the first beat
   void give(bool fresh);
   void make(float* l, float* r, int n);
   template <class T, int N> struct Ring {
@@ -98,10 +106,11 @@ class Deck {
   std::vector<Hit> fHits;
   std::vector<Heard> fHeard;
   Learned fLearned;
+  Adapt fAdapt;
   bool fLearning = true;
   double fFrom = 0;     // added to the hits of this start, so that they do not lie on those before
   size_t fLearnedAt = 0;
-  double fLearnBeat = 0;
+  double fLearnBeat = 0, fLookBeat = 0;
   int fNextShape = 1;
   uint32_t fStarts = 0;
 

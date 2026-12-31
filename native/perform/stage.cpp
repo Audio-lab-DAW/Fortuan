@@ -168,7 +168,7 @@ Stage::Said Stage::hit(int pad, int at, double ago) {
   if (!fSet) return said;
   at = std::max(0, at);
   const double sec = at / fSet->stems->rate, fpb = fSet->fpb, beat = fClock.beat() + sec * fClock.bpm() / 60;
-  const Plays p = fSet->table.hit(pad, beat - ago * fClock.bpm() / 60, fYou, fReach, fOpen);
+  const Plays p = fSet->table.hit(pad, beat - ago * fClock.bpm() / 60, fYou, fReach, fOpen, fBiasVary ? fBias : nullptr);
   if (pad >= 0 && pad < Table::PADS) fLast[(size_t)pad] = beat;
   if (fStrict && p.kind == Plays::Variation && fSet->table.leads(pad) < 0) return said;
   said.kind = p.kind; said.beat = beat;
@@ -206,7 +206,7 @@ Stage::Said Stage::hit(int pad, int at, double ago) {
     if (twice) continue;
     if (room) *room = d; else ++fLost;
   }
-  if (p.kind == Plays::Song) fClock.hit(p.place, p.sure, fSet->late, ago - sec, p.room);
+  if (p.kind == Plays::Song) fClock.hit(p.place, p.sure, fSet->late + (fBias && pad >= 0 && pad < Bias::PADS ? fBias->late[(size_t)pad].load(std::memory_order_relaxed) : 0), ago - sec, p.room);
   else if (p.kind == Plays::Variation && fSet->table.leads(pad) < 0) fClock.spare();
   return said;
 }

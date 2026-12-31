@@ -83,6 +83,7 @@ void Push1::songButton(int cc, bool down) {
   SongPads& s = fHub.songPads();
   if (const int row = cc >= Row1 && cc < Row1 + 8 ? 0 : cc >= Row2 && cc < Row2 + 8 ? 1 : -1; row >= 0) {
     if (!s.ready()) return;
+    if (fShift && row == 0) { s.press(cc - Row1); return; }
     if (const int i = cc - (row ? Row2 : Row1); i == fSongPick) { fSongPickRow = row; return; }  // the held dial: which of its two
     const int i = cc - (row ? Row2 : Row1), stem = fSongHeld < 0 ? -1 : s.pad(fSongHeld, 100).stem;
     auto& d = s.deck();
@@ -108,7 +109,8 @@ void Push1::songButton(int cc, bool down) {
       s.deck().play(!s.deck().playing());
       break;
     case Rec: if (s.ready() && (!s.deck().learning() || !s.deck().learned().links.empty())) s.deck().learn(!s.deck().learning()); break;
-    case Delete: if (s.ready()) { s.deck().forget(); s.relearn(); } break;
+    case New: if (s.deck().offer().any()) s.answer(true); break;
+    case Delete: if (s.deck().offer().any()) { s.answer(false); break; } if (s.ready()) { s.deck().forget(); s.relearn(); } break;
     default: break;
   }
 }
@@ -152,6 +154,7 @@ void Push1::wantSongPads(Want& w) {
   const bool moves = s.deck().playing() && fSongMacro >= 0 && part >= 0 && mac.on((perform::Macro)fSongMacro);
   const float move = moves ? macroPads((perform::Macro)fSongMacro, mac.amount((perform::Macro)fSongMacro), beat) : 1;
   std::array<PadFrame, 64> frame{};
+  const auto& offer = s.deck().offer();  // a new shape: its pads blink with the beat
   std::array<bool, 64> answers{};  // Ilja's pick: a hit is answered by its whole shape
   for (auto& x : s.deck().learned().shapes)
     if (std::any_of(x.pads.begin(), x.pads.end(), [&](int i) { return fHub.now() - fHitT[(size_t)i] < .12; })) for (int i : x.pads) answers[(size_t)i] = true;
@@ -164,6 +167,7 @@ void Push1::wantSongPads(Want& w) {
                       : p.says == S::Linked || p.says == S::Learning || (p.says == S::Now && p.stem >= 0) ? PadFrame::Line : PadFrame::None;
     frame[(size_t)i] = {kind, rgb};
     if (answers[(size_t)i] && (p.says == SongPads::Says::Linked || p.says == SongPads::Says::Learning)) l.step = (int8_t)std::max<int>(l.step, fLv.info);
+    if (offer.any() && std::binary_search(offer.shape.pads.begin(), offer.shape.pads.end(), i) && p.says == S::Variation && beat - std::floor(beat) < .5) l.step = (int8_t)fLv.flash;
     if (move < 1 && p.stem == part && p.says == SongPads::Says::Linked) l.step = (int8_t)std::max(1, (int)std::lround(l.step * move));
     lit(w, i, l.rgb, l.step);
   }
@@ -192,6 +196,7 @@ void Push1::wantSongPads(Want& w) {
     w.btn[Rec] = s.deck().learning() ? dip : kFull;
   }
   if (ready && s.deck().hits()) w.btn[Delete] = kFull;
+  if (offer.any()) w.btn[New] = w.btn[Delete] = kFull;
   if (s.songs().size() > 1) w.btn[Left] = w.btn[Right] = kFull;
   if (ready)
     for (int k = 0; k < perform::kMacros; k++) {
@@ -202,6 +207,9 @@ void Push1::wantSongPads(Want& w) {
       if (fSongPick >= 0) c = d == fSongPick && row == fSongPickRow ? macroButton(m, true, 0, 0, false, true) : kOff;  // only the one that changes
       w.btn[(row ? Row2 : Row1) + d] = c;
     }
+
+  if (ready && fShift && fSongPick < 0)
+    for (int i = 0; i < 8; i++) w.btn[Row1 + i] = i < 2 ? kOff : s.dialText(i) == "On" ? kGreen : kAmberDim;
 
   auto& L = w.line;
   if (!ready) {
@@ -254,6 +262,7 @@ void Push1::wantSongPads(Want& w) {
       }
       for (size_t i = 0; i < 4; i++) { cell[i].resize(4); L[i] = cells4(cell[i]); }
     }
+    if (offer.any() && !dials && fSongPick < 0) L[3] = "  New shape: " + s.offerText().substr(0, 26) + ". New: map. Delete: no";
   }
   for (auto& l : L) { l.resize(68, ' '); for (auto& c : l) if ((unsigned char)c > 127) c = '?'; }
 }

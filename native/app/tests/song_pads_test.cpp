@@ -218,6 +218,20 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
     const float f = s.follow();
     cc(p1::Shift, 127); cc(p1::Enc0, 5); cc(p1::Shift, 0);
     check(std::fabs(s.follow() - f - .1f) < 1e-4f, "Shift + the first dial: Follow");
+    {  // adapting: the same switches on dial and thin button, and what the window hears of it
+      int told = 0;
+      s.changed = [&] { ++told; };
+      cc(p1::Shift, 127); run(.02, {});
+      check(p->lcd()[1].find("Adapt") != std::string::npos && p->lcd()[1].find("Timing") != std::string::npos && p->lcd()[1].find("Variants") != std::string::npos && p->lcd()[1].find("Shapes") != std::string::npos,
+            "with Shift the display names what adapts: " + p->lcd()[1]);
+      press(p1::Row1 + 6);
+      check(!s.adapting().variants && s.adapting().on && !s.deck().adapting().variants && told == 1, "Shift + a thin button: Variants off, in the player too");
+      cc(p1::Enc0 + 4, 127); run(.02, {});
+      check(!s.adapting().on && told == 2, "Shift + dial 5 to the left: Adapt off");
+      cc(p1::Enc0 + 4, 1); press(p1::Row1 + 6); cc(p1::Shift, 0);
+      check(s.adapting() == perform::Adapting{} && told == 4, "and on again");
+      s.changed = nullptr;
+    }
     // a dial held still: eight effects under it, a hit puts one on its thin button
     using M = perform::Macro;
     auto touch = [&](int d, bool on) { m.inject("in:p1", {0x90, (uint8_t)d, (uint8_t)(on ? 127 : 0)}); };
