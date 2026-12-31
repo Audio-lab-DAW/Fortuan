@@ -76,7 +76,7 @@ void paintPadFrame(SkCanvas* c, const SkRect& pad, float corner, const PadFrame&
     SkPathBuilder h;
     h.moveTo(x, y - s * .24f).lineTo(x + s * .26f, y).lineTo(x + s * .17f, y).lineTo(x + s * .17f, y + s * .2f);
     h.lineTo(x - s * .17f, y + s * .2f).lineTo(x - s * .17f, y).lineTo(x - s * .26f, y).close();
-    p.setColor(SkColorSetRGB(40, 40, 44));
+    p.setColor(SkColorSetRGB(40, 40, 44));  // colour: the Push itself
     c->drawPath(h.detach(), p);
     return;
   }
