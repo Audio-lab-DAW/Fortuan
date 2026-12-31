@@ -74,6 +74,7 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
     setByRank(!byRank());
     fUi.notify(byRank() ? "Main device connects by itself. Rank devices in Settings > Audio" : "Devices stay as chosen", 1);
   });
+  frame::settingsTop()["audio/1"] = [this](ui::View* page) { addOwnSetups(page, *this); };
   frame::settingsTop()["audio/0"] = [this](ui::View* page) { addRankBox(page, *this); addAsioBox(page, *this); };
   command("audio.asio", "ASIO: driver settings, or use sound card's ASIO driver", "asio driver panel control direct latency interface windows", [this] {
     if (asio().button.empty()) fUi.notify(asio().any ? asio().text : "No ASIO driver found", 0);
@@ -109,7 +110,7 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
     applyRanks(false, false);
     if (const double v = keptLevel(fOn); v < 0.995) ownLevel(v, 0.05);  // as loud as it was left
     // the Recording setup an armed track chose last time, with nothing armed now
-    if (!fArmed && fSetup == "rec" && fFrame.prefs.flag("state.audio.byArming")) setup("listen", true, false);
+    if (!fArmed && fSetup == "rec" && fFrame.prefs.flag("state.audio.byArming")) setup(fFrame.prefs.text("state.audio.back").empty() ? std::string("listen") : fFrame.prefs.text("state.audio.back"), true, false);
     checkOutput();
   });
   changed("audio.outPair");
@@ -396,7 +397,7 @@ SoundPage::Pair SoundPage::recording() const {
 void SoundPage::keepChoice() {
   auto& p = fFrame.prefs;
   const Pair now{p.text("audio.output"), p.text("audio.input")};
-  if (fSetup != "rec") { store("listen", now); return; }
+  if (fSetup != "rec") { store(fSetup.c_str(), now); if (fSetup != "listen") keepFormat(fSetup); return; }
   Pair r = stored("rec"), was = recording();  // only the part that was changed by hand is a choice
   if (now.out != was.out) r.out = now.out;
   if (now.in != was.in) r.in = now.in;
@@ -406,8 +407,12 @@ void SoundPage::keepChoice() {
 void SoundPage::setup(const std::string& mode, bool byArming, bool say) {
   auto& p = fFrame.prefs;
   const Pair now{p.text("audio.output"), p.text("audio.input")};
-  if (mode != fSetup && fSetup != "rec") store("listen", now);
-  const Pair to = mode == "rec" ? recording() : stored("listen");
+  // a setup of your own also carries the sample rate and the buffer; Listening keeps its own while one of yours is on
+  const std::string was = fSetup;
+  const bool formats = was.rfind("own:", 0) == 0 || mode.rfind("own:", 0) == 0;
+  if (mode != was && was != "rec") { store(was.c_str(), now); if (formats) keepFormat(was); }
+  if (mode == "rec" && was != "rec") p.set("state.audio.back", frame::Json(was));
+  const Pair to = mode == "rec" ? recording() : stored(mode.c_str());
   fSetup = mode;
   Pair use = to;  // a setup whose device is not here takes the best ranked one instead
   if (byRank()) {
@@ -419,10 +424,11 @@ void SoundPage::setup(const std::string& mode, bool byArming, bool say) {
   p.set("state.audio.byArming", frame::Json(byArming && mode == "rec"));
   if (use.in != now.in) p.set("audio.input", frame::Json(use.in));
   if (use.out != now.out) p.set("audio.output", frame::Json(use.out));
+  if (mode != "rec" && formats) useFormat(mode);
   fBusy = false;
   if (mode != "rec") fUi.dropNote("setup");
   if (!say || (byArming && to.in == now.in && to.out == now.out)) return;
-  if (mode != "rec") { fUi.notify("Listening setup: " + nameOf(to.out, true), 1); return; }
+  if (mode != "rec") { fUi.notify((mode == "listen" ? std::string("Listening") : mode.substr(4)) + " setup: " + nameOf(to.out, true), 1); return; }
   const std::string t = "Recording setup: from " + nameOf(to.in, false) + ", listening through " + nameOf(to.out, true);
   if (byArming) fUi.notify("setup", t, 1, {{"Back to Listening", [this] { fFrame.prefs.set("audio.setup", frame::Json("listen")); }}}, 7);
   else fUi.notify(t, 1);
@@ -432,7 +438,10 @@ void SoundPage::armed(bool any) {
   const bool was = fArmed;
   fArmed = any;
   if (any && !was && fSetup != "rec") setup("rec", true);
-  else if (!any && fSetup == "rec" && fFrame.prefs.flag("state.audio.byArming")) setup("listen", true);
+  else if (!any && fSetup == "rec" && fFrame.prefs.flag("state.audio.byArming")) {
+    const std::string back = fFrame.prefs.text("state.audio.back");  // to the setup it came from
+    setup(back.empty() ? "listen" : back, true);
+  }
 }
 
 // ---- the main device by rank
