@@ -53,6 +53,7 @@ const BarLine kBar[] = {
     item("Save a Copy…", "project.saveCopy"),
     item("Cloud…", "cloud.open"),
     item("Work Together…", "together.open"),
+    item("Clean Up Project…", "project.tidy"),
     fixed("Save as Template…", Command::SaveTemplate),
     line(),
     sub("Import"),
