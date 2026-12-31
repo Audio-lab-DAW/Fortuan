@@ -127,7 +127,8 @@ int main(int argc, char** argv) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(3));
             }
             cmd.join(); load[old] = std::max(load[old], ms); std::this_thread::sleep_for(std::chrono::milliseconds(60));
-            if (!old) { std::lock_guard<std::mutex> l(valM); stays = stays && near(vol("t7"), v, 2e-3); }
+            auto is = [&] { std::lock_guard<std::mutex> l(valM); std::lock_guard<std::mutex> p(E.parM); return near(vol("t7"), v, 2e-3); };
+            if (!old) { for (int k = 0; k < 400 && !is(); k++) std::this_thread::sleep_for(std::chrono::milliseconds(25)); std::this_thread::sleep_for(std::chrono::milliseconds(100)); stays = stays && is(); }   // (a sanitizer's block takes long: it may still be on its way)
         }
         stop = true; sound.join();
         check(stays, "the last value of a dial that moved during the load is the one that stays");
