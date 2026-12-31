@@ -194,6 +194,7 @@ inline SkRect sendBar(const SkRect& r) { return SkRect::MakeLTRB(r.left(), r.top
 // cut along the dial's middle, for a dial that stands on its foot.
 void capDial(SkCanvas* c, const Theme& th, SkPoint mid, float size, double v, float from, float to, float zero, SkColor col, SkColor pointer, bool half = false);
 // row i of the effect tiles (row 0 is the instrument when the track has one)
+inline constexpr int kEqRows = 3;  // how many rows a Pro EQ's curve takes under its name, once its slot was clicked
 inline SkRect wellRow(const SkRect& a, int i) { return SkRect::MakeXYWH(a.left(), a.top() + i * kTileStep, a.width(), kTileH); }
 
 // One effect tile of the Console (console.cpp): a row a step lighter than the slate, the power dot, the short name and,
@@ -211,6 +212,8 @@ void tileGround(SkCanvas* c, const SkRect& area, int rows, int n, SkColor col);
 enum TileLook { kTiles = 0, kTileWell, kTileEdge, kTilePicture, kTileLine, kTileLooks };
 inline int tileLook = kTiles;  // MixerPanel::optsChanged and core/app_settings.cpp keep it in step
 inline bool tileHasPicture(const SkRect& r) { return r.width() >= (tileLook == kTilePicture ? 40 : 62); }
+// the whole name goes before the small picture: false where a narrow tile has no room for both (type's name, or the one it was given)
+bool tileShowsPicture(const Ctx& x, const SkRect& r, const std::string& type, const std::string& name = {});
 inline SkRect tilePicture(const SkRect& r) { return SkRect::MakeXYWH(tileLook == kTilePicture ? r.left() + 5 : r.right() - 20, r.centerY() - 4, 15, 8); }
 // where a live sign stands: along the lower edge of its tile, between the round corners
 inline SkRect tileSign(const SkRect& r) { return SkRect::MakeLTRB(r.left() + (tileLook == kTileLine ? 12 : 4), r.bottom() - 2, r.right() - 4, r.bottom()); }

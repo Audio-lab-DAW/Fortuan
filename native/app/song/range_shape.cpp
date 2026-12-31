@@ -355,7 +355,7 @@ bool Song::shapeRange(const RangeHold& h, const RangeShape& f, const char* label
     std::vector<Value> c, locked;
     for (const Value& v : rest) (held(textOf(v.get("id"))) ? locked : c).push_back(v);
     if (f.room) c = relayClips(c, {{0, b, 0}, {b, kSongEnd, a + to}});
-    else if (holeB - holeA > len + 1e-9 || holeA < a - 1e-9) c = relayClips(c, {{0, holeA, 0}, {holeB, kSongEnd, holeB}});
+    else if (holeB - holeA > len + 1e-9 || holeA < a - 1e-9) c = relayClips(c, {{0, holeA, 0}, {holeB, kSongEnd, holeB}}, &tempo);
     c.insert(c.end(), locked.begin(), locked.end());
     const auto rowIt = h.rowOf.find(ti);
     const std::pair<double, double> row = rowIt == h.rowOf.end() ? std::pair{0.0, 1.0} : rowIt->second;
@@ -378,7 +378,7 @@ bool Song::shapeRange(const RangeHold& h, const RangeShape& f, const char* label
       if (!isMidi(x) && (f.leanT || f.leanB) && h.rowOf.size() + h.laneOf.size() > 1) {
         const double d = f.lean((row.first + row.second) / 2), s0 = stay + p1 + d, e0 = s0 + n1;
         x = with(x, "start", N(std::max(0.0, s0)));
-        for (Value& q : relayClips({x}, {{0, stay, 0}, {stay, stay + to, stay}, {stay + to, kSongEnd, stay + to}})) {
+        for (Value& q : relayClips({x}, {{0, stay, 0}, {stay, stay + to, stay}, {stay + to, kSongEnd, stay + to}}, &tempo)) {
           const double q0 = num(q.get("start"));
           if (q0 >= stay - 1e-6 && q0 < stay + to - 1e-6 && q0 < e0) c.push_back(q);
         }

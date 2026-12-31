@@ -214,7 +214,7 @@ static void renderProject(float* L, float* R, int frames) {
             for (auto& n : g->nodes) if (n.inst) {
                 E.liveHeldN -= n.npClear();
                 for (int k = 0; k < 128; k++) n.liveHeld[k] = 0;
-                n.inst->allNotesOff(0); n.chordClear(); n.inst->ctl(1, 1, 0);
+                n.inst->allNotesOff(0); n.chordClear(); n.inst->ctl(1, 1, 0); n.inst->ctl(1, 64, 0);
             }
             g->clearDelays();
         }
@@ -449,7 +449,8 @@ static void renderBlock(float** out, int frames) {
         if (!(on && f0 < 0)) Q.g.block(on, on ? f0 : -1, E.outFpb.load(std::memory_order_relaxed), rate, frames - k, [&](const al::sync::Msg& m) {
             const uint64_t w = Q.w.load(std::memory_order_relaxed);
             if (w - Q.r.load(std::memory_order_acquire) >= 256) { Q.dropped++; return; }
-            Q.ev[w % 256].ns = t0 + (int64_t)((m.off + k) / rate * 1e9); Q.ev[w % 256].m = m; Q.w.store(w + 1, std::memory_order_release); Q.sent++;
+            Q.ev[w % 256].ns = t0 + (int64_t)((m.off + k + E.outLat.load(std::memory_order_relaxed) + E.graphLead.load(std::memory_order_relaxed)) / rate * 1e9);   // when it is heard, not when it is made
+             Q.ev[w % 256].m = m; Q.w.store(w + 1, std::memory_order_release); Q.sent++;
         });
     }
     if (PVW.playing()) {   // task NGP2: previews, past every meter, whether the song plays or not; held at full scale

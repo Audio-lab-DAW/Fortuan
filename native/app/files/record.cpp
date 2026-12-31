@@ -807,14 +807,15 @@ void FileServices::recTick() {
   int pass = 0;
   const double b = fArr->engine().heardBeat(0, &pass);
   if (!std::isfinite(b)) return;
-  if (fPunch && !fLoopOn && s->tempo.span(fLoopB, b) > 0.35) {  // past the punch out (and the input's delay): done, the song plays on
+  const double lag = 0.35 + std::max(0.0, fFrame.prefs.number("audio.recOffset")) / 1000;  // the input's delay, and what Settings > Audio adds to it
+  if (fPunch && !fLoopOn && s->tempo.span(fLoopB, b) > lag) {  // past the punch out (and the input's delay): done, the song plays on
     fWasPlaying = !fPiece || fWasPlaying;
     toggleRecord();
     return;
   }
   if (fFixLen > 0) {  // the fixed length is over (and the input's delay): the song plays on
     const double over = fixedAt(b, pass) - fFixLen;
-    if (over >= 0 && (fRecAudio.empty() || s->tempo.span(b - over, b) > 0.35)) {
+    if (over >= 0 && (fRecAudio.empty() || s->tempo.span(b - over, b) > lag)) {
       fWasPlaying = fFixDone = true;
       toggleRecord();
       return;

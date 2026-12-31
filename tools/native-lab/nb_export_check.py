@@ -69,7 +69,7 @@ check(any("nosuchdevice" in s for s in a.get("skipped", [])), "what the engine d
 x = wav_floats(o1) if a.get("ok") else []
 check(len(x) == 2 * N, "the file holds every frame", len(x))
 lat = a.get("latencyFrames", lat)
-worst = max((abs(x[i] - ref[i + 2 * lat]) for i in range(min(len(x), len(ref) - 2 * lat))), default=1)
+worst = max((abs(x[i] - ref[i + 2 * lat]) for i in range(min(len(x), len(ref) - 2 * lat, 2 * (int(BEATS * FPB) - 128)))), default=1)   # up to 128 frames before the range's end, where a device that looks ahead sees it: the tail holds only what rings (nb_exportrange_check)
 check(lat > 0 and worst <= 1e-6, "it is the offline reference sample for sample, the delay compensation's lead cut off (starts on the beat)", {"latencyFrames": lat, "worst": worst})
 check(all(v == v and abs(v) < 4 for v in x[::7]), "no NaN, no runaway level", {"peak": a.get("peak")})
 b = E.cmd(timeout=120, cmd="bounce", out=o2, to=BEATS, tail=TAIL)

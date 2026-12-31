@@ -477,7 +477,7 @@ void renderPart(AppCore& app, const song::Song::BouncePart& part, double from, d
   j.to = to;
   j.tail = tail;
   j.rate = 48000;
-  if (part.tracks.size() == 1) j.autoList = cmds::recordingAuto(*S, S->trackIndex(part.tracks[0]), part.fx);  // knobs of its effects that move
+  if (part.tracks.size() == 1) j.autoList = cmds::recordingAuto(*S, S->trackIndex(part.tracks[0]), part.fx, part.fx && part.level);  // knobs of its effects that move
   const double keep = S->tempo.span(from, to);
   AppCore* ap = &app;
   bouncePending(app, 1);

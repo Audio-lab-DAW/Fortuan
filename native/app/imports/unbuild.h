@@ -51,6 +51,7 @@ std::string recordingName(const song::Song& s, const std::string& buf);  // "Tak
 // What makes of a track's sound before its fader what goes to the group or the Master: volume, pan, VCA and their lanes. It
 // holds no part of the song, so any thread can use it
 struct Level {
+  int law = 0; double lawK = 1, lawMid = 1;  // the pan law of the program the song came from (al::PanLaw), 0 = Fortuan's own
   std::string track;                                 // "" = nothing to do
   double vol = 1, vca = 1, pan = 0, panL = -1, panR = 1;
   bool split = false;

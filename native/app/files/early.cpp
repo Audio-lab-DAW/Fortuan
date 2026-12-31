@@ -68,8 +68,9 @@ void FileServices::hideEarly(const std::string& clip, double seconds) {
       fm::Value c = C.at(i);
       if (c.get("id").str() == clip) {
         const double at = c.get("start").num(), full = c.get("dur").num();
-        c = fm::objWith(c, fm::key("off"), fm::Value::num(seconds * s->bpm / 60));  // counted in beats of the first tempo (Song::setClipEdges)
-        c = fm::objWith(c, fm::key("len"), fm::Value::num(std::max(1 / 16.0, s->tempo.beatOf(s->tempo.secOf(at) + full - seconds) - at)));
+        const double hid = std::max(seconds, c.get("off").isNum() ? c.get("off").num() * 60 / s->bpm : 0.0);  // before the song's first beat, too
+        c = fm::objWith(c, fm::key("off"), fm::Value::num(hid * s->bpm / 60));  // counted in beats of the first tempo (Song::setClipEdges)
+        c = fm::objWith(c, fm::key("len"), fm::Value::num(std::max(1 / 16.0, s->tempo.beatOf(s->tempo.secOf(at) + full - hid) - at)));
         c = fm::objWith(c, fm::key("early"), fm::Value::num(seconds));
       }
       cl.push_back(c);

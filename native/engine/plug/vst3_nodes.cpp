@@ -275,6 +275,10 @@ protected:
     void setExtra(const std::string& k, double v) override { if (const long long id = plugParamId(k); id >= 0) p_->automate((uint32_t)id, v); }   // a lane or a modulator (audio thread)
     void onNoteOn(int pitch, double vel) override { if (pitch < 0 || pitch > 127) return; if (tuning().on) fingers_.lend(pitch); if (!fingers_.noteOn(pitch, vel, tuned(pitch) - pitch)) note(true, pitch, vel); }
     void onNoteOff(int pitch) override { if (pitch >= 0 && pitch < 128 && !fingers_.noteOff(pitch, held_[pitch])) note(false, pitch, 0); }
+    void heldFrom(Instrument& was) override {
+        auto& o = static_cast<VstInstrument&>(was); if (o.p_ != p_) return;
+        std::copy(o.held_, o.held_ + 128, held_); fingers_.takeFrom(o.fingers_); notes_.insert(notes_.begin(), o.notes_.begin(), o.notes_.end()); o.notes_.clear();
+    }
     void onAllOff() override {
         fingers_.allOff();
         for (int k = 0; k < 128; k++) if (held_[k]) { note(false, k, 0); }
@@ -292,14 +296,19 @@ protected:
         if (c.playing) c.beat = beat0_ + (double)at_ * bpm_ / 60 / sr_;
         barsOf(c);
         NodeFloatState fs;
-        const bool ok = p_->process(nullptr, 0, out, 2, n, notes_.data(), (int)notes_.size(), c) && plugSane(out, 2, n);
+        const bool heard = p_->process(nullptr, 0, out, 2, n, notes_.data(), (int)notes_.size(), c), ok = heard && plugSane(out, 2, n);
         if (!ok) { std::memset(L, 0, sizeof(float) * n); std::memset(R, 0, sizeof(float) * n); }
         seam_.run(L, R, n, ok);
-        notes_.clear(); pos_ += n; at_ += n;
+        if (heard) { notes_.clear(); missed_ = 0; } else {
+            // it is being set up at this moment (or has stopped): what it did not hear comes with the next block; after a few, only the releases
+            if (++missed_ > 8) notes_.erase(std::remove_if(notes_.begin(), notes_.end(), [](const NoteEvent& e) { return e.kind != 0 || e.on; }), notes_.end());
+            for (NoteEvent& e : notes_) e.offset = 0;
+        }
+        pos_ += n; at_ += n;
     }
 private:
     void note(bool on, int pitch, double vel) {
-        if (pitch < 0 || pitch > 127 || notes_.size() >= kMaxEvents) return;
+        if (pitch < 0 || pitch > 127 || notes_.size() >= (on ? kMaxEvents - 128 : kMaxEvents)) return;   // room for every key's release
         if (!on && !held_[pitch]) return;
         held_[pitch] = on;
         NoteEvent e; e.offset = 0; e.on = on; e.pitch = pitch; e.velocity = (float)vel; notes_.push_back(e);
@@ -309,7 +318,7 @@ private:
     std::vector<NoteEvent> notes_;
     Fingers<NoteEvent, std::vector<NoteEvent>> fingers_{notes_, kMaxEvents};
     int zone_ = -1;   // the channels to tell the plug-in about; -1: nothing to say
-    bool held_[128] = {};
+    bool held_[128] = {}; int missed_ = 0;   // blocks in a row that it did not play
     int64_t pos_ = 0, at_ = 0;   // frames since it was made; the song's frame
     double beat0_ = 0; bool song_ = false;
 };

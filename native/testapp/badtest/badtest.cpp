@@ -4,7 +4,7 @@
 // "Fortuan Test Trouble", an effect that misbehaves on request (ninja al-bad-test): its parameter Trouble says how. For the checks
 // of plug-ins kept apart (testapp/apartcheck, fortuan_native_play_test --plugins-apart). Never shipped.
 //   1 crashes in the audio thread   2 hangs there   3 sends numbers that are none   4 sends far too much   5 crashes on the main thread
-//   (its parameter Slow: so many ms too long, every 32nd block)
+//   (its parameter Slow: so many ms too long, every 32nd block; Chatter: it calls the app without a break)
 //   6 hangs on the main thread   7 ends the whole program   Its settings can be broken too: "crash" as its state crashes it while it loads.
 #include "../../third_party/clap/clap/clap.h"
 #include <atomic>
@@ -31,7 +31,7 @@ const char* const kFx[] = {CLAP_PLUGIN_FEATURE_AUDIO_EFFECT, CLAP_PLUGIN_FEATURE
 const clap_plugin_descriptor_t kDesc = {CLAP_VERSION_INIT, "com.fortuan.test.trouble", "Fortuan Test Trouble", "Fortuan Trouble", "", "", "", "1.0", "", kFx};
 struct P {
     clap_plugin_t plug{}; const clap_host_t* host = nullptr;
-    std::atomic<double> trouble{0}, level{1}, slow{0}; int nth = 0;
+    std::atomic<double> trouble{0}, level{1}, slow{0}, chatter{0}; int nth = 0;
     int w = 320, h = 200;
 #ifdef __APPLE__
     void* view = nullptr;
@@ -46,18 +46,18 @@ void onMain(int t) { if (t == 5) crash(); if (t == 6) hang(); if (t == 7) std::_
 
 void event(P* p, const clap_event_header_t* h) {
     if (h->space_id != CLAP_CORE_EVENT_SPACE_ID || h->type != CLAP_EVENT_PARAM_VALUE) return;
-    auto* v = (const clap_event_param_value_t*)h; (v->param_id == 1 ? p->trouble : v->param_id == 3 ? p->slow : p->level) = v->value;
-    if (v->param_id == 1 && v->value > 4.5) p->host->request_callback(p->host);
+    auto* v = (const clap_event_param_value_t*)h; (v->param_id == 1 ? p->trouble : v->param_id == 3 ? p->slow : v->param_id == 4 ? p->chatter : p->level) = v->value;
+    if ((v->param_id == 1 && v->value > 4.5) || v->param_id == 4) p->host->request_callback(p->host);
 }
 const clap_plugin_audio_ports_t ports = {
     [](const clap_plugin_t*, bool) -> uint32_t { return 1; },
     [](const clap_plugin_t*, uint32_t, bool, clap_audio_port_info_t* i) { *i = {}; std::snprintf(i->name, sizeof i->name, "Main"); i->channel_count = 2; i->flags = CLAP_AUDIO_PORT_IS_MAIN; i->port_type = CLAP_PORT_STEREO; i->in_place_pair = CLAP_INVALID_ID; return true; }};
 const clap_plugin_params_t params = {
-    [](const clap_plugin_t*) -> uint32_t { return 3; },
+    [](const clap_plugin_t*) -> uint32_t { return 4; },
     [](const clap_plugin_t*, uint32_t k, clap_param_info_t* i) {
         *i = {}; i->id = k + 1; i->flags = CLAP_PARAM_IS_AUTOMATABLE | (k ? 0 : CLAP_PARAM_IS_STEPPED);
-        std::snprintf(i->name, sizeof i->name, k == 2 ? "Slow" : k ? "Level" : "Trouble"); i->min_value = 0; i->max_value = k == 2 ? 100 : k ? 1 : 7; i->default_value = k == 1; return true; },
-    [](const clap_plugin_t* p, clap_id id, double* v) { *v = id == 1 ? me(p)->trouble.load() : id == 3 ? me(p)->slow.load() : me(p)->level.load(); return true; },
+        std::snprintf(i->name, sizeof i->name, k == 3 ? "Chatter" : k == 2 ? "Slow" : k ? "Level" : "Trouble"); i->min_value = 0; i->max_value = k == 2 ? 100 : k ? 1 : 7; i->default_value = k == 1; return true; },
+    [](const clap_plugin_t* p, clap_id id, double* v) { *v = id == 1 ? me(p)->trouble.load() : id == 3 ? me(p)->slow.load() : id == 4 ? me(p)->chatter.load() : me(p)->level.load(); return true; },
     [](const clap_plugin_t*, clap_id, double v, char* b, uint32_t n) { std::snprintf(b, n, "%.2f", v); return true; },
     [](const clap_plugin_t*, clap_id, const char*, double*) { return false; },
     [](const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t*) { for (uint32_t i = 0; i < in->size(in); i++) event(me(p), in->get(in, i)); }};
@@ -140,7 +140,10 @@ const clap_plugin_t* make(const clap_host_t* host) {
         if (!std::strcmp(id, CLAP_EXT_GUI)) return &gui;
 #endif
         return nullptr; };
-    c.on_main_thread = [](const clap_plugin_t* p) { onMain((int)std::lround(me(p)->trouble)); };
+    c.on_main_thread = [](const clap_plugin_t* p) {
+        onMain((int)std::lround(me(p)->trouble));
+        if (me(p)->chatter > .5) if (const auto* h = (const clap_host_params_t*)me(p)->host->get_extension(me(p)->host, CLAP_EXT_PARAMS)) { h->rescan(me(p)->host, CLAP_PARAM_RESCAN_VALUES | CLAP_PARAM_RESCAN_INFO); me(p)->host->request_callback(me(p)->host); }
+    };
     return &c;
 }
 const clap_plugin_factory_t factory = {

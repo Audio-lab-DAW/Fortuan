@@ -135,6 +135,13 @@ public:
     // an expression lane takes the switches and texts that params() does not list from the track's own instrument (the same
     // class; audio thread, no allocation)
     virtual void follow(const Instrument& main) { (void)main; }
+    // command thread, the audio threads off: the same plug-in (shared()) goes on under a new graph; the keys that are down go along, or
+    // nobody would let them go
+    void takeHeld(Instrument& was) {
+        std::copy(was.held_, was.held_ + 128, held_); nHeld_ = was.nHeld_; heldFrom(was);
+        for (const Ev& e : was.ev_) queue(0, e.kind, e.pitch, e.vel, e.len);   // what it was told and has not played yet
+        was.ev_.clear();
+    }
     virtual void setSample(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R) { (void)L; (void)R; }
     // task NP 2: zone i's sample of the Sampler's key and velocity zones ("npz" in the project: scene_load reads zone i's
     // file "f" the same way as "sfile" and hands it here, after setJson; built-in zones "b" the Sampler makes itself)
@@ -269,6 +276,7 @@ protected:
     virtual void onNoteOnLen(int pitch, double vel, long lenFrames) { (void)lenFrames; onNoteOn(pitch, vel); }
     virtual void onNoteOff(int pitch) = 0;
     virtual void onAllOff() = 0;
+    virtual void heldFrom(Instrument& was) { (void)was; }   // takeHeld: the same class
     virtual void renderSpan(float* L, float* R, int n) = 0;
     // true: its waves can sit beside zero (phase modulation by whole ratios does that). The offset is taken away (5 Hz): it only
     // eats headroom and thumps when a note ends
