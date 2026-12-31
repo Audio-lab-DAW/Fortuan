@@ -1,0 +1,25 @@
+name: Read one crash report
+on:
+  push:
+    branches: [read-crash]
+permissions: {}
+jobs:
+  read:
+    if: github.repository_id == '1468147080'
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 5
+    steps:
+      - run: |
+          F=$(ls -t ~/Library/Logs/DiagnosticReports/fortuan_native_play_test*.ips | head -1)
+          python3 - "$F" <<'P'
+          import json, sys
+          t = open(sys.argv[1]).read().split('\n', 1)[1]
+          d = json.loads(t)
+          imgs = d.get('usedImages', [])
+          def name(f): return imgs[f['imageIndex']].get('name', '?') if f.get('imageIndex', -1) < len(imgs) else '?'
+          print(d.get('captureTime'), d.get('exception', {}).get('type'), 'faulting', d.get('faultingThread'))
+          for i, th in enumerate(d['threads']):
+              if i not in (d.get('faultingThread'), 0): continue
+              print('--- thread', i)
+              for f in th['frames'][:45]: print(name(f), f.get('symbol', hex(f.get('imageOffset', 0))), f.get('symbolLocation', ''))
+          P
