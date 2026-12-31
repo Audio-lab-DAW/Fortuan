@@ -288,8 +288,9 @@ class AppCore {
   void openAudioDevice(bool say);
   // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
   void wireKeep();
-  struct KeepClock;
-  KeepClock* fKeepClock = nullptr;
+  double fKeepDue = -1;       // when the autosave looks again by itself (steady clock, timeUp), -1 = not asked for
+  void keepLater(double s);
+  void keepTimeUp();
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
   int backupSongs(bool& ok);     // a copy of every open song now, where the backups of its saves are; how many
   bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written

@@ -451,6 +451,26 @@ int main(int argc, char** argv) {
   a.run("set.list");
   check(a.find("set list") == nullptr, "the command shuts the window");
 
+  // ---- the list changes while its next song is read or stands ready
+  a.app->openSong(files[0]);
+  while (!set.songs().empty()) set.remove(0);
+  set.add({files[0], files[1], files[2]});
+  a.ready();
+  a.run("live.on");
+  a.live().launch(set.songs()[0].parts[0].id, 0);
+  a.settle(0.1);  // its next song is on its way
+  set.move(1, 2);
+  set.remove(2);
+  a.ready();
+  check(set.songs().size() == 2 && set.songs()[1].name == "Third Rail" && set.look(1) != SetList::Look::Missing, "the next song goes out of the set while it is made ready: the one after it is next");
+  set.remove(1);
+  a.ready();
+  check(set.songs().size() == 1 && A->playing(), "the last one too: the song plays on");
+  A->stop();
+  a.settle(0.2);
+  set.add({files[1]});
+  a.ready();
+
   // ---- the next start of the app
   {
     App b(out, theme);

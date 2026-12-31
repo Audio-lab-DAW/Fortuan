@@ -1062,6 +1062,13 @@ int main(int argc, char** argv) {
       gEngine->onEvent(end + "}");
       r.settle(200);
       check(S().plugState(k1) == "S8" && S().dirty(), "later: a change in the plug-in is an edit");
+      // the Time Machine keeps what the plug-ins were set to, and brings it back with the song
+      const std::string then = r.app->frame().snapshotProject();
+      check(then.find("plugStates") != std::string::npos && then.find("\"S8\"") == std::string::npos, "versions: the plug-in's settings are named, they lie beside the versions");
+      S().setPlugState(k1, "S9");
+      check(r.app->frame().snapshotProject() != then, "versions: other settings in a plug-in are another version");
+      r.app->frame().restoreProject(then, "before");
+      check(S().plugState(k1) == "S8" && !S().value().get("plugStates").isObj(), "versions: going back brings the plug-in's settings too");
       gState = "S4";
       gEngine->onEvent("{\"ev\":\"plugstate\",\"key\":\"" + k1 + "\",\"state\":\"S4\"}");
     }

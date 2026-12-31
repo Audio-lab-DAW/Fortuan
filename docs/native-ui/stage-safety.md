@@ -44,5 +44,23 @@ unplugged card, recording files or any code that reads a file.
 - `clap.thread-pool` (`host/clap_format.cpp`): a plug-in may compute on up to 4 threads of Fortuan, one plug-in at a time. It is refused
   where the system gives no sound priority. Check: `tools/native-lab/clap_pool_check.py`.
 
+## Songs that must not get lost (bug hunt, 31 Dec 2026)
+- The autosave asks for one call when its copy is due (`keepLater`, `core/song_keep.cpp`): nothing needs to move for it, and no frame is drawn.
+- A song counts as empty only with no tracks, no file and nothing in the archive (`Song::nothing()`).
+- Unsaved work that comes back while its file was saved elsewhere since becomes a song of its own (`AppCore::apartFromNewer`).
+- A version of the Time Machine names the settings inside the plug-ins by their hash (`plugStates`); each different one lies once in
+  `<settings folder>/versions/plugs`, at most 1 GB. On another computer they are not there: then the plug-ins keep what they have.
+- The first `writeAudio` of an old `.audiolab` takes its sounds into the song; it is not saved as `.421` without them.
+- A take for a slot of the Clips view counts as recording everywhere (`FileServices::taking()`), and Quit waits for it.
+- Test: `fortuan_native_saved_songs_test`.
+
+## A sound card that changes
+- Whoever records or listens names the input, `"uid":""` is the default one. If another one is open, the right one is opened first
+  (`otherInput`, `parts/record.inc`), or the answer is no.
+- At another rate the places in the song move along (`placesTo`, `parts/scene.inc`): playhead, loop, Live's parts.
+- While a take records, the app does not change the rate. If somebody else does, the take ends there.
+- One ASIO driver plays at a time, the main card first (`mix/np_cards.h`).
+- Check: `tools/native-lab/card_change_check.py`.
+
 Test of the app side: `fortuan_native_stage_safe_test` (pulls the card, kills a recording app and starts it again), on Linux, Windows and the Mac.
 The Mac test links `thalamus_null`, the engine with the pretend card (`AL_NULL_CARD`); the app itself always has Core Audio.

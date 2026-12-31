@@ -124,6 +124,7 @@ jobs:
           python3 tools/native-lab/np_sound_check.py build/alengine build/albus out/sound | tee out/sound-page.txt   # Settings > Audio
           python3 tools/native-lab/np_room_check.py build/alengine build/albus out/room | tee out/room.txt   # room correction
           python3 tools/native-lab/np_cards_check.py build/alengine build/albus out/cards | tee out/cards.txt   # several sound cards in step
+          python3 tools/native-lab/card_change_check.py build/alengine build/albus out/cardchange | tee out/card-change.txt   # the right input, another rate, a second ASIO card
           python3 tools/native-lab/np_speakers_check.py build/alengine build/albus out/speakers | tee out/speakers.txt   # every output a speaker of its own
           python3 tools/native-lab/np_speaker_tracks_check.py build/alengine build/albus out/speaker-tracks | tee out/speaker-tracks.txt   # a track to speakers of its own
           python3 tools/native-lab/stage_test_sound_check.py build/alengine build/albus out/stage-sound | tee out/stage-sound.txt   # the Stage's test sound (docs/stage-space.md)

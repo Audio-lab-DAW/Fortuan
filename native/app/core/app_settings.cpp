@@ -847,29 +847,6 @@ void AppCore::wireSettings() {
     if (!fVersionsOf.empty() && fVersionsOf != s.path && fHadFile) fArr->song()->versionsRead = false;  // Save As: the new file's own list
     keepVersion("save", "");
   };
-  // a kept version = the song's file on the first line, then the song as text (its recordings stay in the file)
-  fFrame->snapshotProject = [this]() -> std::string {
-    const song::Song* s = fArr->song();
-    return s ? s->path + "\n" + fm::json::toText(s->value()) : std::string();
-  };
-  fFrame->restoreProject = [this](const std::string& data, const std::string& label) {
-    const size_t nl = data.find('\n');
-    fm::Value v;
-    std::string err;
-    if (nl == std::string::npos || !fm::json::read(std::string_view(data).substr(nl + 1), v, err)) { fUi.notify("This version could not be read", 3); return; }
-    const std::string path = data.substr(0, nl);
-    if (!fArr->song()) return;
-    if (path != fArr->song()->path) {  // a version of another song: that song first
-      if (fArr->song()->dirty()) { fUi.notify("Save this song first: the version belongs to another song", 2); return; }
-      std::error_code ec;
-      if (path.empty() || !fs::exists(u8(path), ec)) { fUi.notify("The song this version belongs to is not there any more", 2); return; }
-      if (!openSong(path)) return;
-      fFrame->session.project = path;
-    }
-    fArr->song()->restore(v, "Back to: " + label);
-    fArr->edited(true);
-    fUi.notify("Back to “" + label + "” (Undo returns)", 1);
-  };
   wireVersions();
   wireKeep();
 }

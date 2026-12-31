@@ -298,6 +298,7 @@ static bool netStart(std::string& err) {
     if (!NETIN.start(&LNK, E.rate.load() > 0 ? E.rate.load() : 48000, netAhead, [] { return E.recOn.load(); }, onInput, err)) return false;
     E.input.dev = 0; E.input.channels = al::link::NetIn::CH; E.input.rate = NETIN.rate(); E.input.latencyFrames = 0; return true;
 }
+static std::string inUid() { return !E.inOn.load() ? "" : inCard() ? deviceInfo(E.input.dev).uid : gInUid; }   // the input that is open
 // does m name another input than the one that is open? "uid":"" is the computer's default
 static bool otherInput(const Msg& m) {
     if (!E.inOn.load() || !m.has("uid")) return false;
@@ -728,7 +729,7 @@ static std::string monitorCmd(const Msg& m, bool addOk = false) {   // task NP 2
     const double rt = E.rate.load() > 0 ? E.rate.load() : 48000;
     const double in = inLate() * (rsOn && E.input.rate > 0 ? rt / E.input.rate : 1.0) + (rsOn ? CxrRs::HALF : 0) + E.monMargin.load();   // "inMs": from the microphone to the instrument
     const double lat = in + (double)(od.latency + od.safetyOffset + od.streamLatency + od.buffer);
-    return "\"ok\":true,\"monitoring\":" + std::to_string(sl.size()) + ",\"channels\":" + std::to_string(E.monCh.load()) + ",\"latencyMs\":" + jnum(std::round(lat * 10000.0 / rt) / 10) + ",\"inMs\":" + jnum(std::round(in * 10000.0 / rt) / 10) + ",\"resampled\":" + (rsOn ? "true" : "false") + ",\"inRate\":" + jnum(E.input.rate);
+    return "\"ok\":true,\"monitoring\":" + std::to_string(sl.size()) + ",\"channels\":" + std::to_string(E.monCh.load()) + ",\"latencyMs\":" + jnum(std::round(lat * 10000.0 / rt) / 10) + ",\"inMs\":" + jnum(std::round(in * 10000.0 / rt) / 10) + ",\"resampled\":" + (rsOn ? "true" : "false") + ",\"inRate\":" + jnum(E.input.rate) + ",\"uid\":" + jstr(inUid());
 }
 // nobody hears, records or monitors the input any more: it closes. Capture's sound buffer gets its own device back.
 static void inputIdle() {
@@ -841,5 +842,5 @@ static std::string recordCmd(const Msg& m) {
     E.inCap = E.inRing.size() / (size_t)E.inCh;
     gRecRate = E.input.rate; E.recRun = true; E.recThread = std::thread(recWriter);
     E.recArmed = true;
-    return "\"ok\":true,\"armed\":" + std::to_string(tr.size()) + ",\"channels\":" + std::to_string(E.input.channels) + ",\"rate\":" + jnum(E.input.rate) + ",\"inputLatencyFrames\":" + std::to_string(E.input.latencyFrames) + ",\"outputLatencyFrames\":" + jnum(E.outLat.load());
+    return "\"ok\":true,\"armed\":" + std::to_string(tr.size()) + ",\"uid\":" + jstr(inUid()) + ",\"channels\":" + std::to_string(E.input.channels) + ",\"rate\":" + jnum(E.input.rate) + ",\"inputLatencyFrames\":" + std::to_string(E.input.latencyFrames) + ",\"outputLatencyFrames\":" + jnum(E.outLat.load());
 }

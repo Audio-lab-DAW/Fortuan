@@ -405,13 +405,19 @@ void AppCore::sweepKept() {
     if (k.at > 0 && k.days <= 0 && fHost.moveToTrash(k.file)) forgetKept(k.file);
 }
 
-// The one wake the autosave asks for (songTick), a hidden view of the window's root. No timer: a frame when it is due.
-struct AppCore::KeepClock : ui::View {
-  explicit KeepClock(AppCore& a) : app(a) { setHidden(true); }
-  void in(double s) { wakeAt(now() + s); }
-  void wake(double) override { app.songTick(false); }
-  AppCore& app;
-};
+// The last edit has nothing behind it that would look again: one call when the copy is due. No frames meanwhile.
+static double steady() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+void AppCore::keepLater(double s) {
+  const double at = steady() + s;
+  if (fKeepDue >= 0 && fKeepDue <= at + 0.5 && fKeepDue > steady()) return;  // it is asked for already
+  fKeepDue = at;
+  fHost.callLater(s);
+}
+void AppCore::keepTimeUp() {
+  if (fKeepDue < 0 || steady() < fKeepDue - 0.02) return;
+  fKeepDue = -1;
+  songTick(false);
+}
 
 // The song's own file was saved again after this copy of it was kept (another computer, a shared folder): the copy becomes a
 // song of its own, so that a Save never writes over the newer one.
@@ -425,7 +431,6 @@ bool AppCore::apartFromNewer(SongTab& t) const {
 }
 
 void AppCore::wireKeep() {
-  fKeepClock = fUi.root()->add<KeepClock>(*this);
   auto before = fArr->onSongChanged;
   fArr->onSongChanged = [this, before] { if (before) before(); songTick(false); };
   fFrame->mayQuit = [this] { return mayQuit(); };
@@ -463,11 +468,11 @@ void AppCore::songTick(bool leaving) {
   const uint64_t seq = s->keepMark();
   if (fAutosaveT < 0) fAutosaveT = t;
   if (!s->dirty()) return;
-  // the last edit has nothing behind it that would look again: one wake when the copy is due, and while it plays or records soon after
+  // looked at again when the copy is due, and while it plays or records soon after
   const bool wants = p.flag("project.autosave") && seq != s->keepSeq;
   const double due = fAutosaveT + 60 * p.number("project.autosaveMin") - t;
   const bool busy = fArr->playing() || fFiles2->taking();
-  if (wants && !leaving && fKeepClock && (busy || due > 0)) fKeepClock->in(std::max(due, busy ? 5.0 : 0.0) + 0.05);
+  if (wants && !leaving && (busy || due > 0)) keepLater(std::max(due, busy ? 5.0 : 0.0) + 0.05);
   if (busy) return;  // never while it plays: writing a big song takes a moment
   if (wants && (leaving || due <= 0)) {
     keepSong(*s);

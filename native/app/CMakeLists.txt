@@ -756,6 +756,8 @@ if(NOT EMSCRIPTEN)
   add_executable(fortuan_native_live_screen_test tests/live_screen_test.cpp)
   target_link_libraries(fortuan_native_live_screen_test PRIVATE fn_core)
   # the set list: the window, the next song beside the one that plays, the change, in the whole app
+  add_executable(fortuan_native_saved_songs_test tests/saved_songs_test.cpp)  # songs that must not get lost
+  target_link_libraries(fortuan_native_saved_songs_test PRIVATE fn_core)
   add_executable(fortuan_native_set_list_test tests/set_list_test.cpp)
   if(FN_ENGINE)
     target_link_libraries(fortuan_native_set_list_test PRIVATE fn_engine_check)
