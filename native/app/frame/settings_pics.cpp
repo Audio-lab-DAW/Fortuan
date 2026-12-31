@@ -650,10 +650,10 @@ const std::map<std::string, Entry>& table() {
       {"live.black", {"Black", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-13, -6, 12, 5, p.trk, 1); p.box(1, 1, 12, 5, p.org, 1); }}},
       {"live.light=dark", {"Dark", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-11, -3, 22, 5, p.org, 1); }}},
       {"live.light=light", {"Light", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorWHITE, 2); p.box(-11, -3, 22, 5, p.org, 1); }}},
-      {"live.light=amber", {"Amber", [](const P& p) { p.box(-17, -11, 34, 22, 0xff1d150a, 2); p.box(-11, -3, 22, 5, 0xffe0a92e, 1); }}},
+      {"live.light=amber", {"Amber", [](const P& p) { p.box(-17, -11, 34, 22, 0xff1d150a, 2); p.box(-11, -3, 22, 5, 0xffe0a92e, 1); }}},  // colour: the picture shows that very ground, whatever the theme
       {"live.ground=black", {"Black", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},
-      {"live.ground=near", {"Near black", [](const P& p) { p.box(-17, -11, 34, 22, 0xff0e0f11, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},
-      {"live.ground=grey", {"Dark grey", [](const P& p) { p.box(-17, -11, 34, 22, 0xff1b1c1f, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},
+      {"live.ground=near", {"Near black", [](const P& p) { p.box(-17, -11, 34, 22, 0xff0e0f11, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},  // colour: the picture shows that very ground, whatever the theme
+      {"live.ground=grey", {"Dark grey", [](const P& p) { p.box(-17, -11, 34, 22, 0xff1b1c1f, 2); p.box(-11, -3, 22, 5, p.trk, 1); }}},  // colour: the picture shows that very ground, whatever the theme
       {"live.countdown", {"Countdown", [](const P& p) { p.box(-18, -10, 12, 20, p.hi, 1); p.box(-2, -6, 20, 4, p.lo, 1); p.box(-2, 2, 16, 6, p.org, 1); }}},
       {"live.partSigns", {"Part signs", [](const P& p) { p.box(-19, -8, 11, 16, p.org); p.box(-6, -8, 12, 16, p.hi); p.box(-3, -5, 6, 10, SK_ColorBLACK); p.box(8, -8, 11, 16, p.dim(p.lo, 0.35f)); }}},
       {"live.clips", {"Clear song", [](const P& p) { p.box(-18, -9, 18, 8, p.org, 1); p.box(0, 1, 18, 8, p.dim(p.lo, 0.35f), 1); }}},

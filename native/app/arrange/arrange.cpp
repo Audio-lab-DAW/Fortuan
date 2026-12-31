@@ -2528,7 +2528,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       if (!fS->rowShown((int)i) || !fS->livePlay().held(S->tracks[i].id)) continue;
       const float y = fS->fRowY[i] - v.y0 + fS->shiftOf((int)i);
       const SkRect q = SkRect::MakeLTRB(std::max(b.left(), xOf(0)), y + 2, b.right() - 2, y + fS->rowHeight((int)i) - 3);
-      c->drawRect(q, lineP(0xffe0a92e, 3));
+      c->drawRect(q, lineP(0xffe0a92e, 3));  // colour: the amber of a held track means the same in every theme
       drawHeldLock(c, q.right() - 27, q.top(), th.bg);
     }
   // the Master lane, under the add-track row

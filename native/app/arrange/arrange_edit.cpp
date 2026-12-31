@@ -2841,7 +2841,7 @@ void ArrHeaders::paintStageMaster(SkCanvas* c, const Ctx& x) {
 
 // HE5: a held track has a closed gold frame with a lock
 void drawHeldLock(SkCanvas* c, float left, float top, SkColor ground) {
-  c->drawRect(SkRect::MakeXYWH(left, top, 26, 24), fillP(0xffe0a92e));
+  c->drawRect(SkRect::MakeXYWH(left, top, 26, 24), fillP(0xffe0a92e));  // colour: the amber of a held track means the same in every theme
   SkPaint p = lineP(ground, 2.4f);
   p.setAntiAlias(true);
   SkPathBuilder a;
@@ -2879,10 +2879,10 @@ void ArrHeaders::paintStage(SkCanvas* c, const Ctx& x, int i, Lit& lit) {
     c->drawRRect(SkRRect::MakeRectXY(r, 3, 3), fillP(on ? (k ? kSoloLit : kMuteLit) : withAlpha(th.ink, 0.16f)));
     const float ls = std::min(18.f, r.height() * 0.66f);
     const char* l = k ? "S" : "M";
-    textAt(c, x, l, r.centerX() - textW(x, l, ls) / 2, r.centerY() + ls * 0.36f, ls, on ? (k ? 0xffffffff : 0xff101114) : ink, false, true);
+    textAt(c, x, l, r.centerX() - textW(x, l, ls) / 2, r.centerY() + ls * 0.36f, ls, on ? (k ? 0xffffffff : 0xff101114) : ink, false, true);  // colour: writing on the lit mute and solo faces is the same in every theme
   }
   c->drawRect(meterRect(i), fillP(th.well));
-  if (fS->livePlay().held(t.id)) c->drawRect(face.makeInset(1.5f, 1.5f), lineP(0xffe0a92e, 3));
+  if (fS->livePlay().held(t.id)) c->drawRect(face.makeInset(1.5f, 1.5f), lineP(0xffe0a92e, 3));  // colour: the amber of a held track means the same in every theme
   if (fOver.count(t.id)) {
     c->drawRect(face.makeInset(2, 2), lineP(th.meter[3], 4));
     const float cw = textW(x, "CLIP", 12) + 10;
