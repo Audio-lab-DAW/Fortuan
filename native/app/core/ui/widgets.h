@@ -213,7 +213,7 @@ struct DialLook {
 //   Moved  = cap with its bar: an automation lane or a modulator moves it. The dial is what is set, the bar what it does now
 //   Needle = a balance between two names (Dry and Wet, left and right): the hand points at the side that gets more
 // Auto chooses from what the dial knows of itself (dryWet or setSides, steps, its size, its DialLook); setStyle() forces one.
-// Three sizes only: lead 44, standard 30, trim 22 (a lead with its two lines is as high as the main dial was: 72). The size asked for is rounded to the nearest of them.
+// Three sizes: lead 44, standard 30, trim 22 (and 64 for the few dials of a device in Easy) (a lead with its two lines is as high as the main dial was: 72). The size asked for is rounded to the nearest of them.
 class Dial : public ValueView {
  public:
   explicit Dial(std::string name, float size = 30);
@@ -226,11 +226,11 @@ class Dial : public ValueView {
   SkColor color = 0;     // value arc colour (0 = the theme's accent): a device's own colour
   ValueKind kind = ValueKind::None;  // what it sets: its arc and its number take that kind's colour in place of `color`
   enum Style { Auto, Cap, Lead, Scale, Count, Moved, Needle };
+  static constexpr float kBig = 64, kLead = 44, kStd = 30, kTrim = 22;
   CapPic capPic = CapPic::None;  // a big dial draws what it does in its cap; its hand is then a dot at the rim
   bool pictured() const { return capPic != CapPic::None && !endless && !moved() && face() == Lead; }
-  static constexpr float kLead = 44, kStd = 30, kTrim = 22;
   static constexpr int kMarks = 12;  // a scale has a mark for each position up to here; more of them is a count
-  static float sizeClass(float asked) { return asked >= 42 ? kLead : asked >= 27 ? kStd : kTrim; }
+  static float sizeClass(float asked) { return asked >= 60 ? kBig : asked >= 42 ? kLead : asked >= 27 ? kStd : kTrim; }
   // how wide a dial of this face and size stands (a needle: with the room of its two names, `sideChars` letters each)
   static float room(Style face, float size, size_t sideChars = 3);
   const std::string& read() const;  // the read-out as it stands under the dial (in the cap of a count)

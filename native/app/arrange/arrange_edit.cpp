@@ -1130,7 +1130,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
   const bool empty = hollow(th, t, k);  // a muted clip of the flat look: an outline only, drawn with the edge
   const float bpx = float(4 * fS->fV.ppb);
   if (bpx >= 14)  // the clip's own bar lines, faint
-    for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b) * dpr) / dpr, bodyTop(r), hairline() / dpr, r.bottom() - bodyTop(r)), fillP(SkColorSetARGB(26, 0, 0, 0)));  // on the song grid's own pixels
+    for (double b = 4 - std::fmod(k.off, 4.0); b < k.len; b += 4) c->drawRect(SkRect::MakeXYWH(std::round(xOf(k.start + b) * dpr) / dpr, bodyTop(r), hairline() / dpr, r.bottom() - bodyTop(r)), fillP(SkColorSetARGB(U8CPU(26 * hairlineLight() + 0.5f), 0, 0, 0)));  // on the song grid's own pixels
   if (chained) drawNoNotes(c, k, r);
   auto nameRow = [&] {
     if (whole.width() <= 24 || r.height() < 8) return;
@@ -1197,7 +1197,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
       fS->clipWork->drawClip(c, x, k.id, body, xOf(k.start), (float)fS->fV.ppb);
     } else {
       // the page's centre line under the wave (shade(col, -.4))
-      c->drawRect(SkRect::MakeXYWH(r.left(), std::round(body.centerY() * dpr) / dpr, r.width(), hairline() / dpr), fillP(mix(base, 0xff000000, 0.6f)));
+      c->drawRect(SkRect::MakeXYWH(r.left(), std::round(body.centerY() * dpr) / dpr, r.width(), hairline() / dpr), fillP(mix(base, 0xff000000, 1 - 0.4f * hairlineLight())));
       drawWarpGrid(c, k, snd);
       double turn = 0, ta = 0, tl = 0;
       const bool turned = turning(k, &turn, &ta, &tl);

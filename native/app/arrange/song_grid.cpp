@@ -27,7 +27,9 @@ void paintSongGrid(SkCanvas* c, const song::SigMap* G, double x0, double ppb, do
   auto barStart = [&](int i) { return flat ? i * 4.0 : G->barStart(i); };
   auto barOf = [&](double b) { return flat ? (int)std::floor(b / 4 + 1e-9) : G->pos(b + 1e-6).bar; };
   dpr = std::max(1.f, dpr);
-  const float strength = songGridLook.bright / 50 * std::clamp(std::sqrt(dpr / 1.75f), 0.7f, 1.15f) * k;
+  // where a line's real thickness is known (hairline) its strength does not go with the pixels any more
+  const bool real = screenProfile.pxPerMm > 0;
+  const float strength = songGridLook.bright / 50 * (real ? 1.035f : std::clamp(std::sqrt(dpr / 1.75f), 0.7f, 1.15f)) * k, thin = hairlineLight();
   const float live = songGridStage ? std::max(1.f, strength) * k : 0;  // never weaker than you set it
   const float beat = 0.092f * strength, six = 0.053f * strength, band = 0.05f * strength;
   const float barA = live ? 0.46f * live : beat, phrase = songGridLook.fourBars ? (live ? 0.78f * live : 0.22f * strength) : barA;
@@ -61,7 +63,7 @@ void paintSongGrid(SkCanvas* c, const song::SigMap* G, double x0, double ppb, do
   auto barLine = [&](int i, float plain) {
     const int n = level(i);
     const double b = barStart(i);
-    if (b >= b0 - 1 / ppb) rect(b, snap(b), (n && live ? 2.f : hairline()) / dpr, n ? phrase * gridFade(n * bar) : plain);
+    if (b >= b0 - 1 / ppb) rect(b, snap(b), (n && live ? 2.f : hairline()) / dpr, (live ? std::max(1.f, thin) : thin) * (n ? phrase * gridFade(n * bar) : plain));
   };
   int step = 1;  // bars between drawn bar lines
   if (f1 <= 0.01f) while (step < 16384 && gridFade(step * bar) <= 0.01f) step *= 4;
@@ -75,7 +77,7 @@ void paintSongGrid(SkCanvas* c, const song::SigMap* G, double x0, double ppb, do
       if (b > b1) break;
       const bool whole = std::fabs(b - std::round(b)) < 1e-6, half = std::fabs(b * 2 - std::round(b * 2)) < 1e-6;
       const bool sixteenth = std::fabs(b * 4 - std::round(b * 4)) < 1e-6, third = std::fabs(b * 8 - std::round(b * 8)) < 1e-6;
-      rect(b, snap(b), hairline() / dpr, whole ? beat * f1 : half ? six * 1.3f * f2 : sixteenth ? six * f3 : six * (third ? 0.8f * f4 : 0.65f * f5));
+      rect(b, snap(b), hairline() / dpr, thin * (whole ? beat * f1 : half ? six * 1.3f * f2 : sixteenth ? six * f3 : six * (third ? 0.8f * f4 : 0.65f * f5)));
     }
   }
 }
