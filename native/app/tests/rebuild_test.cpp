@@ -275,6 +275,15 @@ int main(int argc, char** argv) {
       for (int i = 0; i < 40000 && !done; ++i) { frame(.02); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
       check(ok, what + ": the drum kit is on");
     }
+    {
+      int got = -1;
+      rebuild::matchPresets(app, Q, mix.sr, [&](int n) { got = n; });
+      for (int i = 0; i < 24000 && got < 0; ++i) { frame(.02); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+      std::string names;
+      for (auto& t : app.arrangement()->song()->tracks)
+        if (t.name.find("notes: ") != std::string::npos) names += t.name + "; ";
+      check(got >= 1, what + ": closest presets: " + names);
+    }
     const auto t0 = std::chrono::steady_clock::now();
     exact(app, frame, mix, Q, what);
     std::printf("     render took %.0f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());

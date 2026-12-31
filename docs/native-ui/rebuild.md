@@ -17,9 +17,13 @@ automation and effects, ready to play live, and better all the time.
   checked against a render of the whole song until no 24-bit sample differs), and the drum audio is muted. If that cannot
   be reached, the song stays on its audio. **Swap Drum Kit and Drum Audio** goes back and forth.
 
+- **Closest preset** (`matchPresets`): one long note is cut out of each other part, every preset of the note track's
+  instrument is played at that pitch and the nearest by the sample library's ear goes on the (muted) track. The match is
+  rough: one note and 34 numbers.
+
 ## What is not there yet
 - Better hit sorting for dense drums: on a real song with the quick split the kit reached under half.
-- Closest preset per part, then synth settings and effect chains. The original patches cannot be promised: a finished
+- Matches judged on more than one note, then synth settings and effect chains. The original patches cannot be promised: a finished
   song does not say which settings made it.
 - Automation (volume and filter first).
 - Live playing straight after the scan.

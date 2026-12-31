@@ -10,6 +10,8 @@
 #include "files/audio.h"
 #include "frame/frame.h"
 #include "platform/platform.h"
+#include "similar/install.h"
+#include "similar/sounds.h"
 #include "song/song.h"
 
 namespace fn::rebuild {
@@ -164,6 +166,87 @@ void playDevices(AppCore& app, const Plan& P, double sr, std::function<void(bool
   });
 }
 
+void matchPresets(AppCore& app, const Plan& P, double sr, std::function<void(int)> done) {
+  song::Song* s = app.arrangement() ? app.arrangement()->song() : nullptr;
+  sim::SimilarFeature* sim = app.similar();
+  if (!s || !sim) return done(0);
+  struct Track {
+    std::string name;
+    sim::Print want;
+    std::vector<sim::Sound> sounds;
+    std::vector<sim::PresetChoice> presets;
+  };
+  auto all = std::make_shared<std::vector<Track>>();
+  std::vector<std::string> keys;
+  std::vector<sim::Sound> wanted;
+  static const std::pair<const char*, const char*> parts[] = {{"Bass notes", "bass"},    {"Piano notes", "piano"},
+                                                              {"Guitar notes", "guitar"}, {"Vocal notes", "vocals"},
+                                                              {"Horn notes", "horns"},   {"Other notes", "other"}};
+  for (auto& n : P.notes) {
+    const Part* part = nullptr;
+    for (auto& [name, key] : parts)
+      if (n.name == name)
+        for (auto& p : P.parts)
+          if (p.key == key) part = &p;
+    const int t = trackNamed(*s, n.name.c_str());
+    if (!part || t < 0) continue;
+    // the note to go by: the loudest of those long enough to tell a sound by
+    const rest::HeardNote* best = nullptr;
+    const double spb = 60 / P.bpm;
+    for (auto& h : n.notes)
+      if (h.l * spb >= .1 && (!best || h.v > best->v)) best = &h;
+    if (!best) continue;
+    const size_t from = (size_t)(best->s * spb * sr), to = std::min(part->audio.frames(), from + (size_t)(std::min(2.0, best->l * spb) * sr));
+    if (to <= from) continue;
+    const fm::Value inst = s->trackValue(t).get("inst");
+    const dev::DeviceDef* def = dev::Catalog::get().inst(dev::deviceType(inst));
+    if (!def || !sim::canListen(*def)) continue;
+    Track x;
+    x.name = n.name;
+    x.want = sim::printOfAudio({part->audio.ch[0].begin() + (long)from, part->audio.ch[0].begin() + (long)to},
+                               {part->audio.ch.back().begin() + (long)from, part->audio.ch.back().begin() + (long)to}, sr);
+    if (!x.want.ok()) continue;
+    for (auto& c : sim::presetChoices(*def, nullptr)) {
+      sim::Sound snd = sim::soundOfInst(c.inst);
+      if (snd.key.empty()) continue;
+      snd.pitch = best->p;  // heard at the note's own pitch, and kept under it
+      snd.hold = std::min(2.0, std::max(.2, best->l * spb));
+      snd.key += "@" + std::to_string(best->p);
+      keys.push_back(snd.key);
+      wanted.push_back(snd);
+      x.sounds.push_back(std::move(snd));
+      x.presets.push_back(c);
+    }
+    if (!x.sounds.empty()) all->push_back(std::move(x));
+  }
+  if (all->empty()) return done(0);
+  sim->listener.want(wanted, true);
+  sim->listener.when(keys, [&app, s, sim, all, done = std::move(done)] {
+    if (!app.arrangement() || app.arrangement()->song() != s) return done(0);
+    int got = 0;
+    for (auto& x : *all) {
+      std::vector<const sim::Print*> pool;
+      static const sim::Print none;
+      for (auto& snd : x.sounds) {
+        const sim::Print* p = sim->book.find(snd.key);
+        pool.push_back(p ? p : &none);
+      }
+      const auto order = sim::rank(x.want, pool);
+      const int t = trackNamed(*s, x.name.c_str());
+      if (order.empty() || t < 0) continue;
+      const sim::PresetChoice& c = x.presets[(size_t)order.front().first];
+      s->editTrack(t, "Closest preset", [&](fm::Value& v) {
+        v = fm::objWith(v, fm::key("inst"), c.inst);
+        return true;
+      });
+      s->renameTrack(t, x.name + ": " + c.name);
+      ++got;
+    }
+    app.arrangement()->edited(true);
+    done(got);
+  });
+}
+
 bool swapDevices(AppCore& app) {
   song::Song* s = app.arrangement() ? app.arrangement()->song() : nullptr;
   if (!s) return false;
@@ -259,9 +342,15 @@ void run(AppCore& app, const std::string& path) {
                          std::to_string(notes) + " notes on muted tracks. ";
       said += off == 0 ? "Audio tracks add up to your file, sample for sample." : std::to_string(off) + " samples differ from your file.";
       if (!full) said += " Get Unmix's models (Split into Stems) for a split into instruments.";
-      if (P->kit.pads.empty()) { app.ui().notify(said, off == 0 ? 1 : 2); return; }
-      playDevices(app, *P, sr, [&app, said, off](bool ok, std::string why) {
-        app.ui().notify(said + (ok ? " Drums play on a kit, with a leftover track." : " Drum kit stays muted: " + why), off == 0 && ok ? 1 : 2);
+      auto presets = [&app, P, sr](const std::string& so, int kind) {
+        app.ui().notify(so, kind);
+        matchPresets(app, *P, sr, [&app](int n) {
+          if (n) app.ui().notify("Rebuild: closest presets on " + std::to_string(n) + " muted note tracks.", 1);
+        });
+      };
+      if (P->kit.pads.empty()) return presets(said, off == 0 ? 1 : 2);
+      playDevices(app, *P, sr, [presets, said, off](bool ok, std::string why) {
+        presets(said + (ok ? " Drums play on a kit, with a leftover track." : " Drum kit stays muted: " + why), off == 0 && ok ? 1 : 2);
       });
     };
   });
