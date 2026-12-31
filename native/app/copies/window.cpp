@@ -119,6 +119,10 @@ class KeepSheet : public Sheet {
     q->add<View>()->grow();
     fSize = q->add<Label>("", 2, Label::Ink, 600);
     fSize->oneLine();
+    fEveryRow = body->add<View>();
+    fEveryRow->row().alignItems(1).gap(6);
+    fEvery = fEveryRow->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Every plug-in track", [this] { fEach = !fEach; show(); });
+    fEvery->tip = "Records each plug-in track, one after other, with same kind and closeness";
     View* act = body->add<View>();
     act->row().alignItems(1).gap(8);
     fSay = act->add<Label>("", 1, Label::Mut);
@@ -201,6 +205,9 @@ class KeepSheet : public Sheet {
     fFull->setOn(fP.full);
     fSmall->setEnabled(!fWork);
     fFull->setEnabled(!fWork);
+    fEveryRow->setHidden(others().empty());
+    fEvery->setOn(fEach);
+    fEvery->setEnabled(!fWork);
     fGo->setText(fWork ? "Stop" : "Record copy");
     size();
     relayout();
@@ -217,9 +224,32 @@ class KeepSheet : public Sheet {
     fP.notes = notesOf(*S, S->trackIndex(fP.track), whole, fP.detail);
     show();
   }
+  // the other plug-in tracks, and what each would record: the same kind, purpose and closeness as here
+  std::vector<int> others() const {
+    song::Song* S = rest::songOf(fA);
+    std::vector<int> v;
+    if (S) for (int i : plugTracks(*S)) if (S->tracks[(size_t)i].id != fP.track) v.push_back(i);
+    return v;
+  }
+  std::vector<Plan> plans() const {
+    std::vector<Plan> v{fP};
+    song::Song* S = rest::songOf(fA);
+    if (!S || !fEach) return v;
+    for (int i : others()) {
+      Plan p = planFor(*S, i, fP.full, fP.whole || !hasNotes(*S, i));
+      p.detail = fP.detail;
+      if (p.whole) p.notes = notesOf(*S, i, true, p.detail);
+      if (fOnly) p.dials.clear();
+      v.push_back(std::move(p));
+    }
+    return v;
+  }
   void size() {
     const Size s = sizeOf(fP);
-    fSize->setText("About " + sizeText(s.bytes));
+    double bytes = s.bytes;
+    const std::vector<Plan> all = plans();
+    for (size_t i = 1; i < all.size(); ++i) bytes += sizeOf(all[i]).bytes;
+    fSize->setText("About " + sizeText(bytes) + (all.size() > 1 ? " for " + std::to_string(all.size()) + " tracks" : ""));
     if (!fWork) fSay->setText(std::to_string(s.runs) + " recordings of " + std::to_string(fP.notes.size()) + (fP.notes.size() == 1 ? " note" : " notes"));
   }
   void pick(size_t i) {
@@ -301,19 +331,23 @@ class KeepSheet : public Sheet {
         for (Dial& d : fP.dials) if (const auto it = f->v.find(d.d.k); it != f->v.end()) d.d.def = std::clamp(it->second * 100, 0.0, 100.0);
     AppCore* ap = &fA;
     note->setText("");
+    const std::vector<Plan> all = plans();
     const std::string name = fP.name;
     const bool still = fOnly;
-    auto w = make(fA, fP, [this, alive = fAlive](double done, double left) {
+    const int n = (int)all.size();
+    auto w = makeAll(fA, all, [this, alive = fAlive, n](int i, double done, double left) {
       if (!*alive) return;
       const int m = (int)std::ceil(left / 60);
-      fSay->setText(std::to_string((int)std::lround(done * 100)) + "% · " + (left < 50 ? "less than a minute" : "about " + std::to_string(m) + (m == 1 ? " minute" : " minutes")) + " left");
-    }, [this, ap, alive = fAlive, name, still](std::string why) {
-      if (why.empty()) ap->ui().notify(name + (still ? " is frozen as a snapshot" : " is frozen, its dials still turn") + ". Unfreeze brings the real one back", 1);
-      if (!*alive) { if (!why.empty() && why != "stopped") ap->ui().notify("Copy did not work: " + why, 3); return; }
+      fSay->setText((n > 1 ? "Track " + std::to_string(i + 1) + " of " + std::to_string(n) + " · " : std::string()) + std::to_string((int)std::lround(done * 100)) + "% · " + (left < 50 ? "less than a minute" : "about " + std::to_string(m) + (m == 1 ? " minute" : " minutes")) + " left");
+    }, [this, ap, alive = fAlive, name, still, n](int made, std::string why) {
+      if (made > 0) ap->ui().notify((n > 1 ? std::to_string(made) + (made == 1 ? " track is frozen" : " tracks are frozen") : name + (still ? " is frozen as a snapshot" : " is frozen, its dials still turn")) + ". Unfreeze brings the real one back", 1);
+      const bool failed = !why.empty() && why != "stopped";
+      if (!*alive) { if (failed) ap->ui().notify("Copy did not work: " + why, 3); return; }
       if (why.empty()) { close(); return; }
       fWork = nullptr;
+      if (made > 0) { if (failed) ap->ui().notify("Copy did not work: " + why, 3); close(); return; }  // this track may be frozen now
       show();
-      note->setText(why == "stopped" ? "Stopped. Nothing was changed" : "Did not work: " + why + ". Nothing was changed");
+      note->setText(failed ? "Did not work: " + why + ". Nothing was changed" : "Stopped. Nothing was changed");
     });
     if (!*fAlive || !busy()) return;
     fWork = w;
@@ -324,13 +358,15 @@ class KeepSheet : public Sheet {
   AppCore& fA;
   Plan fP;
   std::vector<Dial> fAll;
-  std::shared_ptr<Work> fWork;
+  std::shared_ptr<Batch> fWork;
   std::shared_ptr<bool> fAlive = std::make_shared<bool>(true);
   std::map<std::string, std::map<std::string, double>> fPlugAt;  // a plug-in's dials when a version was added
   int fNo = 0;
   View *fRows, *fVers, *fClose, *fMore = nullptr;
-  ui::FaceButton *fStill, *fMoves, *fFor[kForCount], *fSmall, *fFull, *fGo;
+  ui::FaceButton *fEvery, *fStill, *fMoves, *fFor[kForCount], *fSmall, *fFull, *fGo;
   int fPurpose = 0;
+  View* fEveryRow = nullptr;
+  bool fEach = false;
   bool fOnly = false;  // a snapshot of samples only: no dials, no versions
   std::vector<Dial> fAsideD;
   std::vector<Version> fAsideV;

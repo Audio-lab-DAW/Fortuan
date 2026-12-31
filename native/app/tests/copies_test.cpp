@@ -491,6 +491,21 @@ int main(int argc, char** argv) {
           a.app->arrangement()->edited(true);
         }
       }
+      {  // several tracks in one go, one after the other
+        S.duplicateTracks({0});
+        a.app->arrangement()->edited(true);
+        a.settle(.3);
+        check(S.tracks.size() == 2 && copies::plugTracks(S).empty(), "two tracks, neither with a plug-in");
+        int made = -1, last = 0;
+        std::string end = "?";
+        std::vector<copies::Plan> two{copies::planFor(S, 0, false, false), copies::planFor(S, 1, false, false)};
+        copies::makeAll(*a.app, two, [&](int i, double, double) { last = std::max(last, i); }, [&](int n, std::string e) { made = n; end = e; });
+        check(a.until([&] { return made >= 0; }, 400) && made == 2 && end.empty() && last == 1 && S.isCopy(0) && S.isCopy(1), "both are recorded in one go " + end);
+        for (int i = 0; i < 3; ++i) S.undo();
+        a.app->arrangement()->edited(true);
+        a.settle(.3);
+        check(S.tracks.size() == 1 && !S.isCopy(0), "undo takes it back");
+      }
       std::string why = "?";
       const copies::Plan p = copies::planFor(S, 0, false, true);
       const auto t1 = std::chrono::steady_clock::now();

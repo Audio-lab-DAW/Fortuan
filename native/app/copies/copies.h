@@ -66,6 +66,12 @@ struct Work;
 std::shared_ptr<Work> make(AppCore& app, Plan p, std::function<void(double, double)> step, std::function<void(std::string)> end);
 void stop(AppCore& app, const std::shared_ptr<Work>& w);
 bool busy();
+// several in one go, one after the other; it goes on when the window is closed. step(which of them, done, seconds left);
+// end(how many froze, what went wrong first: "" nothing, "stopped" after stop())
+struct Batch;
+std::shared_ptr<Batch> makeAll(AppCore& app, std::vector<Plan> plans, std::function<void(int, double, double)> step, std::function<void(int, std::string)> end);
+void stop(AppCore& app, const std::shared_ptr<Batch>& b);
+std::vector<int> plugTracks(const song::Song& s);  // the tracks with a plug-in instrument that can be frozen
 
 void open(AppCore& app, int track);  // window.cpp: the window "Keep dials"
 bool unfreeze(AppCore& app, int track);  // the real instrument back, a plug-in's dials too
