@@ -386,7 +386,8 @@ class RowView : public View {
   bool onlyUsed = false;  // the pages and the Export window; a search finds every row
   void sync() {
     Json v = fPrefs.get(fRow.id);
-    if (fCompact || onlyUsed) setHidden((fCompact && small_() && !fPrefs.flag("performance.more")) || noUse());
+    // only the rows this decides about: a row in a closed fold (Details, More) stays hidden when a setting changes
+    if ((fCompact && small_()) || ((fCompact || onlyUsed) && fRow.id.rfind("export.", 0) == 0)) setHidden((fCompact && small_() && !fPrefs.flag("performance.more")) || noUse());
     if (fRow.id.rfind("energy.", 0) == 0 && fRow.id != "energy.mode") {
       alpha = saverOff() ? 0.4f : 1;
       if (fToggle) fToggle->grey = saverOff();

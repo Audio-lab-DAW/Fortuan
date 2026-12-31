@@ -258,7 +258,10 @@ void ArrangeScreen::openBarMenu(View* at, std::vector<MenuItem> items) {
   float h = 12;
   for (auto& m : items) h += m.label == "-" ? 9 : m.chips ? 28 : m.head ? 26 : m.sub.empty() ? 24 : 36;
   const bool top = r.centerY() < w->size().height() / 2;
-  openMenu(*w, std::move(items), {r.left(), top ? r.bottom() + 2 : std::max(4.f, r.top() - h - 4)});
+  View* m = openMenu(*w, std::move(items), {r.left(), top ? r.bottom() + 2 : std::max(4.f, r.top() - h - 4)});
+  if (top) return;
+  w->layoutNow();  // its real height, pictures and all: it never covers the button (a tapped tempo shows there)
+  w->placeLayer(m, {r.left(), std::max(4.f, r.top() - m->winRect().height() - 4)});
 }
 
 // ---- the menus

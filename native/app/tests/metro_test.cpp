@@ -391,14 +391,22 @@ int main(int argc, char** argv) {
     r.press(mid(T), 1);
     check(r.app->ui().layers().size() == layers0 + 1, "a right-click on the tempo opens its menu");
     if (r.app->ui().layers().size() == layers0 + 1) {
+      r.frames(2);
       ui::View* menu = r.app->ui().layers().back();
       const SkRect mr = menu->winRect();
-      const SkPoint row{mr.left() + 60, mr.top() + 4 + 18};
+      std::function<ui::View*(ui::View*)> tapRow = [&](ui::View* v) -> ui::View* {  // (over it stand the pictures of what the box shows)
+        if (v->describe().rfind("Tap ", 0) == 0) return v;
+        for (auto& k : v->children()) if (ui::View* f = tapRow(k.get())) return f;
+        return nullptr;
+      };
+      ui::View* tap = tapRow(menu);
+      check(tap != nullptr, "Tap tempo is in it");
+      const SkPoint row = tap ? mid(tap) : SkPoint{mr.left() + 60, mr.top() + 22};
       check(!mr.intersects(T->winRect()), "the menu does not cover the tempo: the taps show there");
       r.frames(20);
       r.png(out + "/5-tempo-menu.png", SkRect::MakeLTRB(mr.left() - 200, mr.top() - 10, mr.right() + 200, A->transportRow()->winRect().bottom()));
       const double tapped = taps(row, 4, 500);
-      check(std::fabs(S->bpm - tapped) < 8 && S->bpm == std::round(S->bpm), "its first row is Tap tempo: four clicks half a second apart set about 120 BPM (" + std::to_string(S->bpm) + ", tapped " + std::to_string(tapped) + ")");
+      check(std::fabs(S->bpm - tapped) < 8 && S->bpm == std::round(S->bpm), "Tap tempo: four clicks half a second apart set about 120 BPM (" + std::to_string(S->bpm) + ", tapped " + std::to_string(tapped) + ")");
       check(std::fabs(A->tempoField()->value() - S->bpm) < 1e-6, "the number in the bar shows the tapped tempo at once (" + std::to_string(A->tempoField()->value()) + ")");
       { const auto ls = r.app->ui().layers(); check(std::find(ls.begin(), ls.end(), menu) != ls.end(), "and the menu stays open for the next tap"); }
       r.png(out + "/6-tempo-menu-tapped.png", SkRect::MakeLTRB(mr.left() - 200, mr.top() - 60, mr.right() + 200, A->transportRow()->winRect().bottom() + 4));

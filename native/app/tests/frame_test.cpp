@@ -1374,6 +1374,7 @@ void testStartup(const std::string& out) {
     check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "About: the window opens with the version (" + fn::frame::artVersionLine() + ")");
     r.shot("about-art");
     r.closeAll();
+    const int low = std::exchange(r.H, 900);  // in a lower window the list of pages needs the card's room
     r.fr().cmds.run("app.settings");
     r.settle(0.2);
     check(r.findAny("Fortuan " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the turning axolotl, the name and the version");
@@ -1382,6 +1383,7 @@ void testStartup(const std::string& out) {
     r.settle(0.2);
     check(r.findAny("Check for updates") != nullptr && r.findAny("Sharp") != nullptr, "Settings: a click on the card opens the About page");
     r.closeAll();
+    r.H = low;
     r.fr().session.project = lastPath;
     r.fr().session.addRecent(lastPath);
     r.fr().prefs.set("general.startScreen", Json(false));

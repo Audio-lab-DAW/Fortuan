@@ -3004,8 +3004,9 @@ void ArrHeaders::knobSpots(std::vector<KnobSpot>& out) const {
   for (int t = 0; t < (int)s->tracks.size() && t < (int)fS->fRowY.size(); ++t) {
     const SkRect v = volRect(t), p = panRect(t);
     if (v.bottom() < area().top() || v.top() > area().bottom()) continue;
-    out.push_back({"t:" + s->tracks[t].id + ":vol", v});
-    out.push_back({"t:" + s->tracks[t].id + ":pan", p});
+    // one that is not in the row (Live's own rows have no level) is no spot: the strip below has it
+    if (v.right() > 0) out.push_back({"t:" + s->tracks[t].id + ":vol", v});
+    if (p.right() > 0) out.push_back({"t:" + s->tracks[t].id + ":pan", p});
   }
   out.push_back({"ms", masterRect(1)});
 }
