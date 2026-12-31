@@ -513,6 +513,7 @@ class Song {
   void takePlugStates(const std::map<std::string, std::string>& byKey);   // settings that came: loaded plug-ins get them too
   std::string soundBytes(const std::string& id) const;                    // a sound as the file keeps it (FLAC or f32z), "" = not here
   void restore(const fm::Value& song, const std::string& label) { commitRoot(song, label.c_str()); }  // one undo step
+  static std::function<void(Song&)> atSave;  // the song is about to be saved: the last moment to change it (Gaia's "When saved")
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
   // The Time Machine's versions in the song file: the app puts them into `h` (saving = the song's own file, not a copy).

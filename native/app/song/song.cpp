@@ -423,6 +423,7 @@ bool Song::openValue(const Value& v, const std::string& nm) {
 
 bool Song::undoInFile = true;
 int Song::undoKeep = 40;
+std::function<void(Song&)> Song::atSave;
 std::function<void(const std::string&)> Song::beforeSave;
 std::function<void(const Song&)> Song::afterSave;
 std::function<void(const Song&)> Song::beforeWrite;
@@ -503,6 +504,7 @@ bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bo
 bool Song::save(const std::string& to, std::string& err) {
   std::string p = to.empty() ? path : to;
   if (p.empty()) { err = "the song has no file yet"; return false; }
+  if (atSave && beforeSave) atSave(*this);  // (without beforeSave: a save the app makes by itself)
   if (beforeWrite) beforeWrite(*this);
   if (p.size() > 9 && p.compare(p.size() - 9, 9, ".audiolab") == 0) p = p.substr(0, p.size() - 9) + ".421";
   fm::pf::SaveInfo info;

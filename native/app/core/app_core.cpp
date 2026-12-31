@@ -288,6 +288,13 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     s->amendNext();
     if (s->setTuning(tun, false)) fArr->edited(true);
   };
+  dev::songTempo() = [this, before = 0.0](double bpm) mutable {  // Gaia's 117.45 BPM: on, and again the tempo that was
+    if (!fArr->song()) return;
+    const double now = fArr->song()->bpm;
+    if (std::fabs(now - bpm) > .001) before = now;
+    else if (before > 0) bpm = before;
+    fArr->setBpm(bpm);
+  };
   fDevices->echoView = [this](const std::string& track, const std::string& id, double beat) {
     song::Song* s = fArr->song();
     if (!s) return;
@@ -1725,6 +1732,8 @@ AppCore::~AppCore() {
   fArr->engine().whenReady({});
   song::setCortexFiles({});
   dropSinger();
+  song::Song::atSave = nullptr;
+  dev::songTempo() = nullptr;
   song::Song::beforeSave = nullptr;
   song::Song::afterSave = nullptr;
   song::Song::previews = nullptr;  // it reads this app's settings

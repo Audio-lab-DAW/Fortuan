@@ -693,7 +693,7 @@ void installMoreCommands(AppCore& app) {
   C("inst.etrum.add", "Add an Electrum track (melts any two instruments into one)", "Insert", "electrum melt morph merge combine layer stack split two instruments container meld", instAdd("etrum"));
   C("inst.keybd.add", "Add a Keys track (organ, electric piano, clav and tape strings)", "Insert", "keys organ drawbar electric piano rhodes wurlitzer clavinet mellotron tape strings choir leslie rotary", instAdd("keybd"));
   C("inst.cicad.add", "Add a Cicadas track (a swarm that sings along with the song)", "Insert", "cicadas cicada insects crickets bugs summer night nature ambience background swarm chorus", instAdd("cicad"));
-  C("inst.gaia.add", "Add a Gaia track (the Earth as an instrument)", "Insert", "gaia earth planet om 432 schumann whistlers singing bowls hydrogen space cosmos tuning", instAdd("gaia"));
+  C("inst.gaia.add", "Add a Gaia track (the Earth as an instrument)", "Insert", "gaia earth planet om 432 schumann whistlers singing bowls hydrogen space cosmos tuning moon sun planets mars jupiter saturn pluto oumuamua ceremony ritual drone tanpura bells count cathedral temple cave desert frame drum choir", instAdd("gaia"));
   C("inst.carou.add", "Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood)", "Insert", "carousel music box hurdy gurdy wheel pins strings bells marimba", instAdd("carou"));
   C("inst.thrt.add", "Add a Vocal track (a voice built from a real throat)", "Insert", "vocal throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
   C("inst.canvs.add", "Add a Canvas track (paint sound)", "Insert", "canvas paint draw picture photo spectral image drawing", instAdd("canvs"));
@@ -705,7 +705,7 @@ void installMoreCommands(AppCore& app) {
     };
   };
   C("fx.thrt.add", "Add Talk Box to selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
-  C("fx.gaia.add", "Add Gaia to selected track (the Earth as an effect)", "Insert", "gaia earth planet om 432 schumann whistlers singing bowls hydrogen space cosmos tuning resonator", fxAdd("gaia"));
+  C("fx.gaia.add", "Add Gaia to selected track (the Earth as an effect)", "Insert", "gaia earth planet om 432 schumann whistlers singing bowls hydrogen space cosmos tuning moon sun planets mars jupiter saturn pluto oumuamua ceremony ritual drone tanpura bells count cathedral temple cave desert frame drum choir resonator", fxAdd("gaia"));
   C("fx.blackHole.add", "Add Black Hole to selected track", "Insert", "black hole reverb", fxAdd("bhole"));
   C("fx.fila.add", "Add Filament to selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to selected track", "Insert", "lattice", fxAdd("latt"));

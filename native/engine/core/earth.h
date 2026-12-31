@@ -19,11 +19,24 @@ namespace earth {
 enum Source { Ring, Whistlers, Schumann, Bowls, Radio, kSources };
 inline int sourceOf(const std::string& s) { return s == "whistlers" ? Whistlers : s == "schumann" ? Schumann : s == "bowls" ? Bowls : s == "radio" ? Radio : Ring; }
 
-// The tones: a period, taken as a note, octaves up until it can be heard (plain arithmetic, the days are astronomy's)
-struct Tone { const char *id, *name; double hz; };
-constexpr Tone kTones[] = {{"day", "Earth day", 194.18}, {"year", "Earth year", 136.10}, {"moon", "Moon", 210.42},
-    {"mercury", "Mercury", 141.27}, {"venus", "Venus", 221.23}, {"mars", "Mars", 144.72}, {"jupiter", "Jupiter", 183.58}, {"saturn", "Saturn", 147.85},
-    {"uranus", "Uranus", 207.36}, {"neptune", "Neptune", 211.44}, {"a432", "A4", 432}, {"c528", "C5", 528}};
+// The tones: a period, taken as a note, octaves up until it can be heard (plain arithmetic, the periods are astronomy's).
+// from: once in how often (Hz), octaves: how many up or down, body: what the picture shows for it
+constexpr double kDay = 86400;
+struct Tone { const char *id, *name; double hz, from; int octaves; const char* body; };
+constexpr Tone kTones[] = {{"day", "Earth day", 194.18, 1 / kDay, 24, "earth"}, {"star", "Star day", 194.71, 1 / 86164.09, 24, "earth"}, {"year", "Earth year", 136.10, 1 / (365.242199 * kDay), 32, "earth"},
+    {"plato", "Platonic year", 172.06, 1 / (25920 * 365.242199 * kDay), 47, "earth"}, {"schum", "Schumann", 250.56, 7.83, 5, "earth"},
+    {"moon", "Moon", 210.42, 1 / (29.530589 * kDay), 29, "moon"}, {"sun", "Sun, one turn", 227.82, 1 / (27.2753 * kDay), 29, "sun"},
+    {"mercury", "Mercury", 141.27, 1 / (87.969 * kDay), 30, "mercury"}, {"venus", "Venus", 221.23, 1 / (224.701 * kDay), 32, "venus"}, {"mars", "Mars", 144.72, 1 / (686.98 * kDay), 33, "mars"},
+    {"jupiter", "Jupiter", 183.58, 1 / (4332.589 * kDay), 36, "jupiter"}, {"saturn", "Saturn", 147.85, 1 / (10759.22 * kDay), 37, "saturn"}, {"uranus", "Uranus", 207.36, 1 / (30685.4 * kDay), 39, "uranus"},
+    {"neptune", "Neptune", 211.44, 1 / (60189 * kDay), 40, "neptune"}, {"pluto", "Pluto", 140.25, 1 / (90735 * kDay), 40, "pluto"},
+    {"oumua", "\xCA\xBBOumuamua, one tumble", 134.38, 1 / (8.67 * 3600), 22, "oumua"}, {"bennu", "Bennu, one turn", 135.60, 1 / (4.296057 * 3600), 21, "bennu"},
+    {"hydro", "Hydrogen", 338.65, 1420405752.0, -22, "earth"}, {"a432", "A4", 432, 432, 0, "earth"}, {"c528", "C5", 528, 528, 0, "earth"}};
+// which body the picture shows: the one picked, or the tone's own ("tone", how Gaia is added)
+inline std::string bodyOf(const std::string& body, const std::string& tone) {
+    if (!body.empty() && body != "tone") return body;
+    for (const Tone& t : kTones) if (tone == t.id) return t.body;
+    return "earth";
+}
 // the tone of a choice in Hz; 0: none ("off"). 432 is the A itself, 528 the C above it
 inline double toneHz(const std::string& s) { for (const Tone& t : kTones) if (s == t.id) return t.hz; return 0; }
 // Sun by song position: sunrise (6:00 where the place is) at the first bar, midnight after `bars` bars; the UTC hour of it
@@ -31,6 +44,8 @@ inline double songUtc(double beat, double bars, double lon) {
     const double p = std::max(0.0, std::min(1.0, beat / (4 * std::max(1.0, bars))));
     return std::fmod(6 + 18 * p - lon / 15 + 48, 24.0);
 }
+// what the sun follows: the place in the song, or the time that is kept ("set" by hand, "saved" when the song was saved)
+inline bool fromSong(const std::string& clock) { return clock != "set" && clock != "saved"; }
 constexpr double kHydrogen = 338.65, kSchumann = 7.83;
 
 struct Modes { int n; double r[6], a[6], d[6]; };   // ratio to the note, loudness, how long it rings next to the first

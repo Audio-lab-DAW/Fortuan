@@ -40,7 +40,7 @@ std::vector<DiceGroup> diceGroups(const DeviceDef& d) {
   for (const Tab& t : d.tabs)
     for (const Section& s : t.sections) {
       DiceGroup g{s.name.empty() ? t.name : s.name, {}, {}};
-      auto song = [&](const std::string& k) { return d.type == "gaia" && (k == "pull" || k == "tone" || k == "utc" || k == "date" || k == "lat" || k == "lon" || k == "clock" || k == "daybars" || k == "spin" || k == "spinrate"); };  // the song's own, not the sound's
+      auto song = [&](const std::string& k) { return d.type == "gaia" && (k == "pull" || k == "tone" || k == "utc" || k == "date" || k == "lat" || k == "lon" || k == "clock" || k == "daybars" || k == "spin" || k == "spinrate" || k == "body" || k == "dnote" || k == "cere"); };  // the song's own, not the sound's
       auto dial = [&](const std::string& k) { if (song(k)) return; if (const ParamDef* q = d.param(k); q && rolls(*q) && had.insert(k).second) g.dials.push_back(k); };
       auto choice = [&](const std::string& k) { if (song(k)) return; if (const ChoiceDef* c = d.choice(k); c && rolls(*c) && had.insert(k).second) g.choices.push_back(k); };
       for (const std::string& k : s.params) dial(k);

@@ -9,6 +9,7 @@
 #include <ctime>
 #include <filesystem>
 
+#include "devices/gaia_time.h"
 #include "arrange/frame_bars.h"
 #include "arrange/loudness.h"
 #include "arrange/measure.h"
@@ -834,6 +835,11 @@ void AppCore::wireSettings() {
     const song::Song* s = fArr->song();
     if (!s) return "No song is open";
     return "“" + s->name + "”  ·  " + (s->path.empty() ? "not saved to a file yet" : s->path) + (s->dirty() ? "  ·  unsaved changes" : "  ·  saved");
+  };
+  song::Song::atSave = [this](song::Song& s) {
+    if (&s != fArr->song() || dev::earthSavedSong(s.value()).sameNode(s.value())) return;
+    s.layIn(dev::earthSavedSong);   // under the history: Undo takes back one's own work, not the time
+    fArr->edited(true);
   };
   song::Song::beforeSave = [this](const std::string& path) {
     versionsOutOfFile();
