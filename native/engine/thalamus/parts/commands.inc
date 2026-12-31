@@ -231,6 +231,7 @@ static bool commandLine(const std::string& line) {
         if (!readScene(m.str("path"), d, e)) say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); else { if (E.doc.head) d.dir = E.doc.dir; say(re + applyScene(d, false) + "}"); }
     }
     else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
+    else if (c == "detail") { const std::string r = detailCmd(m, re); if (!r.empty()) say(re + r + "}"); }   // Detail inside the song (parts/detail.inc)
     else if (c == "freeze") { const std::string r = freezeCmd(m, re); if (!r.empty()) say(re + r + "}"); }   // the automatic background freeze (parts/freeze.inc)
     else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
     else if (c == "rest") {   // Energy saver (parts/rest.inc)
@@ -291,7 +292,7 @@ static bool commandLine(const std::string& line) {
         say(re + "\"ok\":true,\"clicks\":" + std::to_string(nb) + ",\"sets\":" + std::to_string(PWK.sets.load()) + ",\"taken\":" + std::to_string(PWK.taken.load()) + ",\"fired\":" + std::to_string(PWK.fired.load()) + ",\"gain\":" + jnum(PWK.gain.load()) + "}"); }
     else if (c == "where") {   // task NP 22 (alengine 0.73): the song's second heard now, for MIDI clock and time code sent by the page
         const DeviceInfo d = outInfo();
-        const long long lat = (long long)(d.latency + d.safetyOffset + d.streamLatency + d.buffer), pub = E.outPub.load();
+        const long long lat = (long long)d.way(), pub = E.outPub.load();
         const double rate = E.rate.load(); const bool pl = E.playing.load();
         const double age = pub >= 0 ? (double)(steadyNs() - E.outPubNs.load()) * 1e-9 : 0;
         if (!pl || pub < 0 || !(rate > 0) || age > 0.5 || age < 0)
@@ -327,7 +328,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "running") {   // Settings > Audio, "Running now": the device part of 'status' only, cheap enough for twice a second
         std::lock_guard<std::mutex> g(E.devLock); const DeviceInfo d = outInfo(); const int f = al::outFirst(d.outChannels);
         say(re + "\"ok\":true,\"open\":" + tf(E.isOpen.load()) + "," + upJson() + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"rate\":" + jnum(d.rate) + ",\"songRate\":" + jnum(E.graph ? E.graph->sr : 0) + ",\"buffer\":" + std::to_string(d.buffer) + ",\"lowBuffer\":" + std::to_string(gLowB.set)
-            + ",\"latencyFrames\":" + std::to_string(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + ",\"outChannels\":" + std::to_string(d.outChannels) + ",\"outFirst\":" + std::to_string(f + 1)
+            + ",\"latencyFrames\":" + std::to_string(d.way()) + ",\"outChannels\":" + std::to_string(d.outChannels) + ",\"outFirst\":" + std::to_string(f + 1)
             + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"deviceSkips\":" + std::to_string(E.stream.clockSkips.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "}"); }
     else if (c == "recoffset") {
         const double v = m.num("ms", 0);
@@ -339,6 +340,7 @@ static bool commandLine(const std::string& line) {
         say(re + "\"ok\":true,\"notes\":[" + s + "]}");
     }
     else if (c == "outboard") { const std::string a = outboardCmd(m, re); if (!a.empty()) say(re + a + "}"); }   // the way through an Outboard's hardware
+    else if (c == "keydelay") say(re + keyDelayCmd(m) + "}");   // answers at once; {"ev":"keydelay"} says each key and the result
     else if (c == "roundtrip") say(re + tripCmd(m) + "}");   // answers at once; {"ev":"roundtrip"} says the result
     else if (c == "roomheard") say(re + roomHeardCmd(m) + "}");   // what a phone hears of the sweep
     else if (c == "roomsweep") say(re + roomSweepCmd(m) + "}");   // answers at once; {"ev":"roomsweep"} says what it heard
@@ -541,6 +543,7 @@ static void shutdownEngine() {
     vst3CloseAllWindows();
 #endif
     E.bounceCancel = true; if (E.bounceThread.joinable()) E.bounceThread.join();   // task NB, export: a running export stops
+    DTLW.end();
     E.mtRun = false; if (E.mtThread.joinable()) E.mtThread.join();   // task NB, meters
     if (E.recRun.load()) { Msg off; off.v["off"] = "true"; recordCmd(off); }   // task NB, recording: the takes are closed
     NPX.cancel = true; if (gTripThread.joinable()) gTripThread.join();
@@ -550,7 +553,7 @@ static void shutdownEngine() {
     setShutdown();   // the set list: the next song's thread and the one that rings out
     quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join(); E.tbPool.reset();   // task NB H26
     delete E.pvTab.exchange(nullptr); E.pvOld.clear();   // task VE3
-    delete E.graph; E.graph = nullptr;
+    { std::lock_guard<std::mutex> l(valM); delete E.graph; E.graph = nullptr; }
 #ifdef AL_WITH_VST3
     vst3AraShutdown();   // task ARA: documents, their plug-ins, then uninitializeARA (nothing without an ARA plug-in)
 #endif

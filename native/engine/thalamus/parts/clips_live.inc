@@ -100,8 +100,8 @@ static inline Eng::AutoSet* mgTakeNext();
 
 // task NB, live notes: the queued keys and controllers into the playing (or standing) project, on the device's thread
 enum { LV_ON, LV_OFF, LV_CC, LV_BEND, LV_PRESS, LV_PANIC, LV_MON, LV_MOFF, LV_MBEND, LV_MPRESS, LV_MSLIDE };   // task NP 23: LV_M*, live MPE
-static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now);
-static void applyLiveTo(BusGraph* g, const Eng::LiveEv& e, int64_t now) {
+static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now, int off = 0);
+static void applyLiveTo(BusGraph* g, const Eng::LiveEv& e, int64_t now, int off = 0) {
     int ni = -1;
     if (g) for (size_t i = 0; i < g->nodes.size(); i++) if (std::strcmp(g->nodes[i].id.c_str(), e.id) == 0) { ni = (int)i; break; }
     if (ni < 0 || !g->nodes[ni].inst) { E.liveUnknown++; return; }
@@ -113,41 +113,74 @@ static void applyLiveTo(BusGraph* g, const Eng::LiveEv& e, int64_t now) {
         if (E.tbDefN < 256) { E.tbDef[E.tbDefN++] = e; E.tbDeferred++; } else E.liveDropped++;
         return;
     }
-    applyLiveOne(g, ni, e, now);
+    applyLiveOne(g, ni, e, now, off);
 }
-// What was given a time (an arpeggiator, a strum) waits in order. A release for now takes the note's strikes that did not sound yet along.
+// Steady timing (Ilja's pick S15): what is played sounds a fixed moment after it was played, at its own sample, so its spacing stays as
+// it was played. The moment is one buffer (or a quantum, when that is longer), at most 8 ms: no later than a note that came at the
+// worst time before. What was given a time (an arpeggiator, a strum) sounds at that sample.
+static int64_t steadyHold(int frames, int Q, double rate) {
+    const int hold = frames % Q == 0 || Q % std::max(1, frames) == 0 ? std::max(frames, Q) : frames + Q;
+    return (int64_t)(std::min(hold / rate, 0.008) * 1e9);
+}
+// Both wait here in order. A release for now takes the strikes along that were handed over early and did not sound yet.
 static void keepLater(const Eng::LiveEv& e) {
     int n = E.lvLaterN.load(std::memory_order_relaxed);
     if (n >= 256) { E.liveDropped++; return; }
     int i = n; for (; i > 0 && E.lvLater[i - 1].at > e.at; i--) E.lvLater[i] = E.lvLater[i - 1];
-    E.lvLater[i] = e; E.lvLater[i].ns = e.at;
+    E.lvLater[i] = e; if (e.ahead) E.lvLater[i].ns = e.at;
     E.lvLaterN.store(n + 1, std::memory_order_relaxed);
 }
 static void dropLater(const Eng::LiveEv& e) {
     int k = 0; const int n = E.lvLaterN.load(std::memory_order_relaxed);
     for (int i = 0; i < n; i++) {
         const Eng::LiveEv& x = E.lvLater[i];
-        if (std::strcmp(x.id, e.id) == 0 && (e.kind == LV_PANIC || x.a == e.a)) continue;
+        if (std::strcmp(x.id, e.id) == 0 && (e.kind == LV_PANIC || (x.ahead && x.a == e.a))) continue;
         if (k != i) E.lvLater[k] = x;
         k++;
     }
     E.lvLaterN.store(k, std::memory_order_relaxed);
 }
-static void applyLive(BusGraph* g) {
+static void liveClock(int frames) {
+    const double rate = std::max(1.0, E.rate.load(std::memory_order_relaxed)), now = (double)E.cbInNs.load(std::memory_order_relaxed) * 1e-3;
+    double at = E.lvClock.next(now, frames, rate);
+    // the card calls earlier or later from now on (its share of the buffer was changed): eight in a row on one side, start anew there
+    const int side = std::fabs(now - at) < 0.25e6 * frames / rate ? 0 : now > at ? 1 : -1;
+    E.lvOff = side && side * E.lvOff >= 0 ? E.lvOff + side : side;
+    if (std::abs(E.lvOff) >= 8) { E.lvOff = 0; E.lvClock.reset(); at = E.lvClock.next(now, frames, rate); }
+    E.lvT0 = (int64_t)(at * 1e3);
+}
+// once a callback: what came since the last one gets its moment
+static void applyLive(BusGraph* g, int frames) {
+    const int64_t now = steadyNs(); const double rate = std::max(1.0, E.rate.load(std::memory_order_relaxed));
     uint64_t r = E.lvR.load(std::memory_order_relaxed); const uint64_t w = E.lvW.load(std::memory_order_acquire);
-    if (r == w && !E.lvLaterN.load(std::memory_order_relaxed)) return;
-    const int64_t now = steadyNs();
+    if (r == w) return;
+    const int64_t hold = steadyHold(frames, g ? g->quantum : frames, rate);
     for (; r < w; r++) {
-        const Eng::LiveEv& e = E.liveQ[r % Eng::LIVEN];
-        if (e.at > now) { keepLater(e); continue; }
-        if ((e.kind == LV_OFF || e.kind == LV_PANIC) && !e.at) dropLater(e);
-        applyLiveTo(g, e, now);
+        Eng::LiveEv e = E.liveQ[r % Eng::LIVEN];
+        if (e.kind == LV_PANIC) { dropLater(e); applyLiveTo(g, e, now); continue; }
+        if (!e.ahead) { if (e.kind == LV_OFF) dropLater(e); e.at = e.ns + hold; }
+        if (!g || E.lvLaterN.load(std::memory_order_relaxed) >= 256) applyLiveTo(g, e, now); else keepLater(e);
     }
     E.lvR.store(r, std::memory_order_release);
-    int due = 0; const int n = E.lvLaterN.load(std::memory_order_relaxed);
-    while (due < n && E.lvLater[due].at <= now) applyLiveTo(g, E.lvLater[due++], now);
-    if (due) { for (int i = due; i < n; i++) E.lvLater[i - due] = E.lvLater[i]; E.lvLaterN.store(n - due, std::memory_order_relaxed); }
+}
+// before each quantum, whose first sample is the callback's sample i: what sounds inside it
+static void applyLiveQuantum(BusGraph* g, int i) {
+    const int n = E.lvLaterN.load(std::memory_order_relaxed);
+    if (!n) return;
+    const double rate = std::max(1.0, E.rate.load(std::memory_order_relaxed)); const int Q = g->quantum;
+    int due = 0;
+    for (; due < n; due++) {
+        const double off = (double)(E.lvLater[due].at - E.lvT0) * 1e-9 * rate - i;
+        if (off >= Q) break;
+        if (E.lvLater[due].kind == LV_ON || E.lvLater[due].kind == LV_MON) KEYD.note(E.lvLater[due].ns, i + std::max(0, (int)off));   // key_delay.h
+        applyLiveTo(g, E.lvLater[due], steadyNs(), std::max(0, (int)off));
+    }
+    if (due) { for (int k = due; k < n; k++) E.lvLater[k - due] = E.lvLater[k]; E.lvLaterN.store(n - due, std::memory_order_relaxed); }
     if (E.liveHeldN < 0) E.liveHeldN = 0;
+}
+// the song stands: does something sound before this callback ends
+static bool liveSoon(int frames) {
+    return E.lvLaterN.load(std::memory_order_relaxed) && (double)(E.lvLater[0].at - E.lvT0) * 1e-9 * E.rate.load(std::memory_order_relaxed) < frames;
 }
 // task NB H26: the waiting keys whose track is now on the live path (device's thread, after each new slot)
 static void applyLiveDeferred(BusGraph* g) {
@@ -163,7 +196,7 @@ static void applyLiveDeferred(BusGraph* g) {
     }
     E.tbDefN = k;
 }
-static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now) {
+static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now, int off) {
     g->frzThaw(ni, true, E.playing.load());   // background freeze: a key
     if ((e.kind == LV_ON || e.kind == LV_MON) && E.lvDev.on) g->nodes[ni].partLow = true;   // Live with parts: with its next quantum (BusGraph::partNode)
     else if ((e.kind == LV_ON || e.kind == LV_MON) && E.playing.load() && !g->liveOnly && !g->isLow(ni) && g->lowWanted(ni, false)) g->lowEngage(ni, (long)E.playFrame.load());   // reduced latency: from its first key on
@@ -174,12 +207,12 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now)
         const int p = std::max(0, std::min(127, e.a));   // (task NP 23: the LV_M* kinds read e.a themselves)
         switch (e.kind) {
             // task NB FX run 48: keys go through the track's Chord device too (nOn/nOff, bus_graph.h)
-            case LV_ON: nd.liveOns++; nd.liveLast = (uint8_t)(p & 127); if (nd.liveHeld[p]) nd.nOff(0, p, g->quantum); else E.liveHeldN++; nd.liveHeld[p] = 1; nd.nOn(0, p, std::max(0.01f, std::min(1.f, e.v)), -1, g->quantum, g->sr); break;
-            case LV_OFF: if (nd.liveHeld[p]) { nd.liveHeld[p] = 0; E.liveHeldN--; } nd.nOff(0, p, g->quantum); break;
+            case LV_ON: nd.liveOns++; nd.liveLast = (uint8_t)(p & 127); if (nd.liveHeld[p]) nd.nOff(off, p, g->quantum); else E.liveHeldN++; nd.liveHeld[p] = 1; nd.nOn(off, p, std::max(0.01f, std::min(1.f, e.v)), -1, g->quantum, g->sr); break;
+            case LV_OFF: if (nd.liveHeld[p]) { nd.liveHeld[p] = 0; E.liveHeldN--; } nd.nOff(off, p, g->quantum); break;
             case LV_CC: I.ctl(1, p, std::max(0.f, std::min(1.f, e.v))); for (auto& x : nd.npLv) x.inst->ctl(1, p, std::max(0.f, std::min(1.f, e.v))); break;   // task NP 23: the live lanes take the mod wheel too
             // task NP 23: live MPE (e.a = pitch | channel << 8)
-            case LV_MON: nd.liveOns++; nd.liveLast = (uint8_t)(e.a & 127); if (nd.npOn(e.a >> 8, e.a & 127, std::max(0.01f, std::min(1.f, e.v)), g->quantum, g->sr)) E.liveHeldN++; break;
-            case LV_MOFF: if (nd.npOff(e.a >> 8, g->quantum)) E.liveHeldN--; break;
+            case LV_MON: nd.liveOns++; nd.liveLast = (uint8_t)(e.a & 127); if (nd.npOn(e.a >> 8, e.a & 127, std::max(0.01f, std::min(1.f, e.v)), g->quantum, g->sr, off)) E.liveHeldN++; break;
+            case LV_MOFF: if (nd.npOff(e.a >> 8, g->quantum, off)) E.liveHeldN--; break;
             case LV_MBEND: nd.npBend(e.a >> 8, e.v); break;
             case LV_MPRESS: nd.npPress(e.a >> 8, e.v); break;
             case LV_MSLIDE: nd.npSlide(e.a >> 8, e.v); break;
@@ -205,7 +238,7 @@ static bool pushLive(const std::string& id, int kind, int a, float v, int64_t at
     const bool key = kind == LV_ON || kind == LV_OFF || kind == LV_PANIC || kind == LV_MON || kind == LV_MOFF;   // the last eighth is theirs: bends and pressure never push a release out
     if (w - E.lvR.load(std::memory_order_acquire) >= (key ? Eng::LIVEN : Eng::LIVEN / 8 * 7)) { E.liveDropped++; return false; }
     Eng::LiveEv& e = E.liveQ[w % Eng::LIVEN];
-    std::memcpy(e.id, id.c_str(), id.size() + 1); e.kind = kind; e.a = a; e.v = v; e.at = at;
+    std::memcpy(e.id, id.c_str(), id.size() + 1); e.kind = kind; e.a = a; e.v = v; e.at = at; e.ahead = at != 0;
     e.ns = (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     E.liveLastNs.store(steadyNs(), std::memory_order_relaxed); E.lvW.store(w + 1, std::memory_order_release); E.liveIn++;
     return true;

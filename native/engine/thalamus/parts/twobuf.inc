@@ -182,6 +182,31 @@ static void quiesce() {
 // {"n":"<node id>"|"@master","k":"vol"|"pan"|"gain"(the master)|"fx"|"inst","v":<number>,"i":<the scene's fx index> (or "d":"<the device's id>"),"p":{...}}.
 // Resolved here against the playing project, applied by the device's thread at its next callback. Unknown nodes or
 // devices are named in the answer (the page then sends the whole project again).
+// where a value goes: its node, kind and slot in the graph g; false: g has no such place ('what' names it)
+static bool parPlace(const BusGraph* g, const std::string& id, const std::string& k, const std::string& d, int i, const std::string& from, bool set, Eng::ParMsg& pm, std::string& what) {
+    const bool mst = id == "@master";
+    if (!mst) { pm.node = g->find(id); if (pm.node < 0) { what = id; return false; } } else pm.node = -2;
+    if (k == "vol" && !mst) pm.kind = PK_VOL;
+    else if (k == "pan" && !mst) pm.kind = PK_PAN;
+    else if ((k == "panl" || k == "panr") && !mst) pm.kind = k == "panl" ? PK_PANL : PK_PANR;   // split stereo pan
+    else if (k == "hush" && !mst) pm.kind = PK_HUSH;   // silent by Mute or Solo, its volume alone does not say so
+    else if (k == "gain" && mst) pm.kind = PK_MASTER;
+    else if (k == "fx") {
+        pm.kind = PK_FX; pm.slot = fxSlot(g, pm.node, d, i);
+        if (pm.slot < 0 || !set) { what = id + " fx " + (d.empty() ? std::to_string(i) : d); return false; }
+    }
+    else if (k == "inst" && !mst && g->nodes[pm.node].inst && set) pm.kind = PK_INST;
+    else if (k == "send" && !mst) { pm.kind = PK_SEND; pm.slot = sendSlot(g, pm.node, from); if (pm.slot < 0) { what = id + " send " + from; return false; } }   // task NB send lanes: {"n":"<return>","k":"send","from":"<track>","v":level}
+    else { what = id + " " + k; return false; }
+    return true;
+}
+// the number of a value that is no device's or instrument's; false: none
+static bool parNumber(int kind, const JValue& v, double& to) {
+    to = v.num(kind == PK_VOL || kind == PK_MASTER || kind == PK_PANR ? 1 : kind == PK_PANL ? -1 : 0);
+    if (!std::isfinite(to)) return false;
+    if (kind == PK_PAN) to = std::max(-1.0, std::min(1.0, to)); else if (kind == PK_SEND) to = std::max(0.0, std::min(4.0, to));
+    return true;
+}
 static std::string queueParams(const std::string& list, uint64_t seq) {
     JValue a; std::string err;
     if (!parseJson(list, a, err) || a.t != JValue::Array) return "\"ok\":false,\"error\":" + jstr("params: " + (err.empty() ? std::string("not a list") : err));
@@ -189,31 +214,15 @@ static std::string queueParams(const std::string& list, uint64_t seq) {
     if (!g) return "\"ok\":false,\"error\":\"no project\"";
     std::vector<Eng::ParMsg> q; std::string miss;
     for (auto& e : a.a) {
-        Eng::ParMsg pm; pm.gen = E.gen; pm.seq = seq;
-        const std::string id = e["n"].str(), k = e["k"].str();
-        const bool mst = id == "@master";
-        if (!mst) { pm.node = g->find(id); if (pm.node < 0) { miss += (miss.empty() ? "" : ",") + jstr(id); continue; } } else pm.node = -2;
-        if (k == "vol" && !mst) { pm.kind = PK_VOL; pm.v = e["v"].num(1); }
-        else if (k == "pan" && !mst) { pm.kind = PK_PAN; pm.v = std::max(-1.0, std::min(1.0, e["v"].num(0))); }
-        else if ((k == "panl" || k == "panr") && !mst) { pm.kind = k == "panl" ? PK_PANL : PK_PANR; pm.v = e["v"].num(k == "panl" ? -1 : 1); }   // split stereo pan
-        else if (k == "hush" && !mst) { pm.kind = PK_HUSH; pm.v = e["v"].num(0); }   // silent by Mute or Solo, its volume alone does not say so
-        else if (k == "gain" && mst) { pm.kind = PK_MASTER; pm.v = e["v"].num(1); }
-        else if (k == "fx") {
-            const std::string d = e["d"].str(); const int i = (int)e["i"].num(-1), sl = fxSlot(g, pm.node, d, i);
-            if (sl < 0 || e["p"].t != JValue::Object) { miss += (miss.empty() ? "" : ",") + jstr(id + " fx " + (d.empty() ? std::to_string(i) : d)); continue; }
-            pm.kind = PK_FX; pm.slot = sl; pm.p = e["p"];
-        }
-        else if (k == "inst" && !mst && g->nodes[pm.node].inst && e["p"].t == JValue::Object) { pm.kind = PK_INST; pm.p = e["p"]; }
-        else if (k == "send" && !mst) {   // task NB send lanes: {"n":"<return>","k":"send","from":"<track>","v":level}
-            const int s = sendSlot(g, pm.node, e["from"].str()); const double v = e["v"].num(0);
-            if (s < 0 || !std::isfinite(v)) { miss += (miss.empty() ? "" : ",") + jstr(id + " send " + e["from"].str()); continue; }
-            pm.kind = PK_SEND; pm.slot = s; pm.v = std::max(0.0, std::min(4.0, v));
-        }
-        else { miss += (miss.empty() ? "" : ",") + jstr(id + " " + k); continue; }
+        Eng::ParMsg pm; std::string what; const bool set = e["p"].t == JValue::Object;
+        bool ok = parPlace(g, e["n"].str(), e["k"].str(), e["d"].str(), (int)e["i"].num(-1), e["from"].str(), set, pm, what);
+        if (ok && pm.kind != PK_FX && pm.kind != PK_INST && !parNumber(pm.kind, e["v"], pm.v)) { ok = false; what = e["n"].str() + " " + e["k"].str(); }
+        if (!ok) { miss += (miss.empty() ? "" : ",") + jstr(what); continue; }
+        if (pm.kind == PK_FX || pm.kind == PK_INST) pm.p = e["p"];
         q.push_back(std::move(pm));
     }
     const size_t n = q.size();
-    for (auto& x : q) dirtyMark(x.node, x.kind);
+    for (auto& x : q) dirtyMark(x.node, x.kind, x.slot);
     parSend(q, seq);
     return "\"ok\":true,\"seq\":" + std::to_string(seq) + ",\"queued\":" + std::to_string(n) + ",\"missing\":[" + miss + "]";
 }

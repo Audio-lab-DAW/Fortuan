@@ -1413,14 +1413,14 @@ void ArrangeScreen::clipOnly() {
 bool ArrangeScreen::hPress(const std::string& track, const std::string& scene) {
   const bool was = playing();
   if (!was) clipOnly();
-  if (fLaunch.press(track, scene, was ? fBeat : fCursor)) return true;
+  if (fLaunch.press(track, scene, was ? fEdge : fCursor)) return true;
   if (!was && !playing() && fLaunch.only()) { fLaunch.leaveOnly(); hRestoreLoop(); }
   return false;
 }
 int ArrangeScreen::hScene(const std::string& scene) {
   const bool was = playing();
   if (!was) clipOnly();
-  const int n = fLaunch.launchScene(scene, was ? fBeat : fCursor);
+  const int n = fLaunch.launchScene(scene, was ? fEdge : fCursor);
   if (!n && !was && fLaunch.only()) { fLaunch.leaveOnly(); hRestoreLoop(); }
   return n;
 }
@@ -1759,6 +1759,8 @@ bool ArrangeScreen::tick(double now) {
     b = hearBeat(b, pl);
     if (pl && !fFresh && fPlayEnd >= 0 && b >= fPlayEnd) { stop(); return true; }  // Option+Space: the marquee is over
     const bool alone = !fHear->id.empty();  // one clip is listened to: the song itself stands
+    if (pl) fEdge = b;  // what goes to the engine goes by this one; what is drawn waits for the ear
+    if (!pl || fFresh) fHeardPlace.clear(); else b = fHeardPlace.at(now, b, fEngine->late());
     fBeat = b;
     const bool only = pl && fLaunch.only();  // only launched clips play: the song's playhead stays where it was
     if (!only) {
@@ -1790,9 +1792,9 @@ bool ArrangeScreen::tick(double now) {
     mixFollows();
     if (numbers) mixGlide();
     if (!pl) sendSectionMix(true);
-    if (pl && !only && !alone && !fSong->liveOn && !fPartPlay.on()) skipStep(b); else fSkipArm = false;
+    if (pl && !only && !alone && !fSong->liveOn && !fPartPlay.on()) skipStep(fEdge); else fSkipArm = false;
     if (fFlash) flashStep(b, fSong->tempo.bpmAt(b), pl);
-    if (pl && !alone) { fLaunch.update(b); fSlotRec.update(b); } else fSlotRec.stopped();
+    if (pl && !alone) { fLaunch.update(fEdge); fSlotRec.update(fEdge); } else fSlotRec.stopped();
     if (!pl && fLaunch.transport) fLaunch.stopped(b);
     fOrbit->beat(b, fSong.get());
     if (fMode == Mode::Clips) fClipsV->canvas()->beatTo(b);
@@ -1801,13 +1803,13 @@ bool ArrangeScreen::tick(double now) {
     if (fRec.active && fRec.letGo > 0 && now >= fRec.letGo) {  // a wheel step over a knob: let go
       fRec.letGo = 0;
       fRec.held = false;
-      if (autoMode != AutoRec::Latch) recEnd(autoMode == AutoRec::Write ? fRecMoved : b);
+      if (autoMode != AutoRec::Latch) recEnd(autoMode == AutoRec::Write ? fRecMoved : fEdge);
     }
     if (fRec.active) {
       if (pl) {
-        for (size_t i = 0; i < fRecAlong.size(); ++i) { std::swap(fRec, fRecAlong[i]); recStep(b); if (fRecAlong.empty()) break; std::swap(fRec, fRecAlong[i]); }
-        if (fRec.active) recStep(b);
-      } else recEnd(b);
+        for (size_t i = 0; i < fRecAlong.size(); ++i) { std::swap(fRec, fRecAlong[i]); recStep(fEdge); if (fRecAlong.empty()) break; std::swap(fRec, fRecAlong[i]); }
+        if (fRec.active) recStep(fEdge);
+      } else recEnd(fEdge);
     }
     if (!pl && !fClipW.key.empty()) clipWriteEnd();
     // follow (the web app's five ways). "page" is one full redraw per page; the others scroll every frame while playing

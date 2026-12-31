@@ -434,7 +434,7 @@ void LiveRecorder::place(Round r, bool last, std::vector<Slice>& in) {
   for (const std::string& t : touched) {  // the next round plays it: only these tracks' clips are swapped, nothing is loaded again
     fArr.liveLog.layer(s.value(), t, r.t0);
     if (!fArr.playing()) continue;
-    double at = fArr.beatNow();
+    double at = fArr.edgeBeat();
     if (!r.held.empty()) fArr.livePlay().heldBeat(t, at);
     if (const std::string node = s.trackClipsJson(t); !node.empty() && !fArr.engine().launch(t, node, at)) fArr.edited(true);
   }

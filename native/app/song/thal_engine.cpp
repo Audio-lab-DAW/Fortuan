@@ -40,7 +40,7 @@ class ThalEngine : public Engine {
  public:
   ThalEngine() {
     thal::setSink([this](const std::string& l) { line(l); }, [] {});
-    thal::setMeters([this](thal::MeterFrame& f) { meterFrame(f); });  // task W2-C: the meters as plain data, no text
+    thal::setMeters([this](thal::MeterFrame& f) { meterIn(f); });  // task W2-C: the meters as plain data, no text
     thal::init(gArgv0.c_str());
     thal::attachWindows();  // UI thread (made by AppCore in main): plug-in windows open in the app
     thal::start();
@@ -67,7 +67,11 @@ class ThalEngine : public Engine {
   }
   void loadScene(const fm::Value& scene, const std::string& dir, bool fresh, std::function<void(bool, std::string)> done) override {
     fLoading = true;
-    post([this, scene, dir, fresh, map = fMap, live = listOf(liveIds), played = playedLine(), of = fShown, done = std::move(done)] {
+    if (fresh) fSong = ++gSongs;
+    fNames = scene;
+    ++fComing;
+    post([this, scene, dir, fresh, map = fMap, live = listOf(liveIds), played = playedLine(), of = fShown, song = fSong, upto = gStamp.load(), done = std::move(done)] {
+      struct Came { std::atomic<int>& n; ~Came() { --n; } } came{fComing};
       std::string res;
       if (of != fPlays && fresh) {  // the next song of a set took over, but the app opened another one: that is the song now
         fPlays = of;
@@ -95,7 +99,7 @@ class ThalEngine : public Engine {
         }
       }
       if (fOpen) {
-        res = thal::applyScene(doc, fresh);
+        res = thal::applyScene(doc, fresh, song, upto);
         ok = res.rfind("\"ok\":true", 0) == 0;
         thal::command("{\"cmd\":\"meters\",\"on\":true}");
       }
@@ -137,13 +141,16 @@ class ThalEngine : public Engine {
   bool takeReload() override { return fWantsReload.exchange(false); }
   void setAuto(const std::string& list, const std::string& params) override {
     ++autosSent;
-    std::string q = "{\"cmd\":\"auto\",\"list\":\"" + esc(lineAuto(list, fMap)) + "\"}", p;
-    if (!params.empty()) p = "{\"cmd\":\"params\",\"seq\":" + std::to_string(++fSeq) + ",\"list\":\"" + esc(params) + "\"}";
-    postOf([q, p] { thal::command(q); if (!p.empty()) thal::command(p); });  // in this order: a lane that is gone does not write over the knob
+    const uint64_t stamp = ++gStamp;
+    std::vector<al::JValue> p;
+    if (!params.empty()) p = valuesOf(params);
+    postOf([list = lineAuto(list, fMap), p = std::move(p), stamp, song = fSong] {  // in this order: a lane that is gone does not write over the knob
+      thal::setAuto(list, stamp);
+      if (!p.empty()) thal::setValues(p, stamp, song);
+    });
   }
   void autoBase(const std::string& j) override {
-    if (j.size() < 2) return;
-    postOf([q = "{\"cmd\":\"autobase\"," + j.substr(1)] { thal::command(q); });
+    for (const al::JValue& e : valuesOf(j)) thal::setBase(e, ++gStamp, fSong, !fComing);
   }
   void liveNote(const std::string& track, bool on, int p, float v) override { live(track, {on ? LiveEvent::On : LiveEvent::Off, p, v}); }
   // Straight into the engine's live queue. Only the notes of a track that the engine does not have yet wait, behind the scene that brings it.
@@ -270,6 +277,7 @@ class ThalEngine : public Engine {
   void prepareNext(const NextScene& n) override {
     { std::lock_guard<std::mutex> g(fNextM); fNextState = {NextSong::Loading, n.start.id, false, false, ""}; }
     fNextMap = n.tempo;
+    fNextNames = n.scene;
     fNextAt = n.start.a;
     postOf([this, n] {
       fNextNodes.clear();
@@ -286,7 +294,8 @@ class ThalEngine : public Engine {
   NextSong nextSong() override { std::lock_guard<std::mutex> g(fNextM); return fNextState; }
   void nextShown() override {
     { std::lock_guard<std::mutex> g(fNextM); if (fNextState.state != NextSong::Taken) return; fNextState = {}; }
-    { std::lock_guard<std::mutex> g(fQM); fKnobs.reset(); }
+    fSong = fTaken;
+    fNames = fNextNames;
     fMap = fHeard = fNextMap;
     fParts = true;
     fLoop = false;
@@ -305,12 +314,14 @@ class ThalEngine : public Engine {
     s.why = n.why;
     using S = thal::SetNext;
     if (n.state == S::Plays) {
-      const std::string r = thal::setTake(n.id);
+      const uint32_t song = ++gSongs;
+      const std::string r = thal::setTake(n.id, song);
       if (r.rfind("\"ok\":true", 0) != 0) return;
       fDocNodes = std::move(fNextNodes);
       fDocMap = fNextDocMap;
       fNextNodes.clear();
       fNextId = 0;
+      fTaken = song;
       ++fPlays;
       s.state = NextSong::Taken;
     } else if (n.state == S::Failed) {
@@ -383,6 +394,7 @@ class ThalEngine : public Engine {
     }
     return fSongBeat = b;
   }
+  double late() override { return fParts && liveNow().on ? 0 : std::min(thal::position().late, kLateMost); }
   double heardBeat(double age, int* pass) override {
     const long long now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     countPass(thal::position());
@@ -404,6 +416,7 @@ class ThalEngine : public Engine {
   bool meters(std::vector<std::pair<std::string, Meter>>& out) override {
     std::deque<Line> q;
     std::vector<std::string> ids;
+    metersDue();
     {
       std::lock_guard<std::mutex> g(fM);
       if (fLines.empty()) return false;
@@ -486,23 +499,41 @@ class ThalEngine : public Engine {
     std::lock_guard<std::mutex> g(fM);
     out.swap(fSign);
   }
-  // a knob, fader, pan or send that moves. The UI thread only leaves the values here; the engine thread hands over all that came
-  // since it last looked, in one go and in order with everything else that was asked of it
+  // a knob, fader, pan or send that moves: from here into the sound, not through fQ. Whatever is loading meanwhile gets it too
+  // (engine/thalamus/parts/slots.inc)
   void params(const std::string& list) override {
     ++paramsSent;
-    const size_t a = list.find('['), b = list.rfind(']');
-    if (a == std::string::npos || b == std::string::npos || b <= a + 1) return;
-    {
-      std::lock_guard<std::mutex> g(fQM);
-      if (fKnobs) { *fKnobs += ',' + list.substr(a + 1, b - a - 1); return; }  // its job is still the last one waiting
-      auto k = fKnobs = std::make_shared<std::string>(list.substr(a, b - a));
-      fQ.push_back([this, k, of = fShown] {
-        std::string l;
-        { std::lock_guard<std::mutex> q(fQM); if (fKnobs == k) fKnobs.reset(); l.swap(*k); }
-        if (of == fPlays) thal::setValues(l + "]");
-      });
+    if (const auto v = valuesOf(list); !v.empty()) thal::setValues(v, ++gStamp, fSong, !fComing);
+  }
+  // the list (or one entry) as values. An effect named by its place gets its id too: its place may be another one in the scene that
+  // the engine still has
+  std::vector<al::JValue> valuesOf(const std::string& text) const {
+    fm::Value v;
+    std::string err;
+    std::vector<al::JValue> out;
+    if (!fm::json::read(text, v, err)) return out;
+    if (v.isArr()) for (size_t i = 0; i < v.size(); ++i) out.push_back(jOf(v.at(i)));
+    else if (v.isObj()) out.push_back(jOf(v));
+    for (al::JValue& e : out) {
+      if (e["k"].s != "fx" || !e["d"].s.empty()) continue;
+      const std::string id = fxId(e["n"].s, (int)e["i"].num(-1));
+      if (id.empty()) continue;
+      al::JValue d;
+      d.t = al::JValue::String;
+      d.s = id;
+      e.o.emplace_back("d", std::move(d));
     }
-    fQC.notify_one();
+    return out;
+  }
+  std::string fxId(const std::string& track, int at) const {
+    fm::Value fx;
+    if (track == "@master") fx = fNames.get("masterFx");
+    else if (const fm::Value N = fNames.get("nodes"); true)
+      for (size_t i = 0; i < N.size(); ++i) if (N.at(i).get("id").str() == track) { fx = N.at(i).get("fx"); break; }
+    if (at < 0 || at >= (int)fx.size()) return "";
+    const std::string id(fx.at(at).get("id").str());
+    for (size_t i = 0; i < fx.size() && !id.empty(); ++i) if ((int)i != at && fx.at(i).get("id").str() == id) return "";
+    return id;
   }
   void scopes(bool on) override {
     if (on == scopesOn) return;
@@ -900,7 +931,7 @@ class ThalEngine : public Engine {
     return d;
   }
   void post(std::function<void()> f) {
-    { std::lock_guard<std::mutex> g(fQM); fQ.push_back(std::move(f)); fKnobs.reset(); }  // knobs moved from now on come after this
+    { std::lock_guard<std::mutex> g(fQM); fQ.push_back(std::move(f)); }
     fQC.notify_one();
   }
   void postOf(std::function<void()> f) {  // about the song the app shows: left out when another one took its place meanwhile
@@ -956,7 +987,7 @@ class ThalEngine : public Engine {
       toUi([this, l] { if (onEvent) onEvent(l); });
       return;
     }
-    for (const char* k : {"devices", "default-output", "rate", "buffer", "volume", "roundtrip", "roomsweep", "roomlive", "cardline", "dropout"})
+    for (const char* k : {"devices", "default-output", "rate", "buffer", "volume", "roundtrip", "keydelay", "roomsweep", "roomlive", "cardline", "dropout"})
       if (l.rfind(std::string("{\"ev\":\"") + k + "\"", 0) == 0) {
         std::lock_guard<std::mutex> g(fM);
         toUi([this, l] { if (onDevice) onDevice(l); });
@@ -999,6 +1030,22 @@ class ThalEngine : public Engine {
     }
   }
   // one measurement of the engine (its meter thread, about 60 a second): kept until the UI looks (meters())
+  // The levels, spectra and scopes are measured when the engine makes the sound: they wait until the ear hears it, with the playhead
+  static constexpr double kLateMost = 0.5;
+  void meterIn(thal::MeterFrame& f) {
+    const double late = std::min(thal::position().late, kLateMost);
+    std::lock_guard<std::mutex> g(fLateM);
+    if (late < 0.008 && fLate.empty()) { meterFrame(f); return; }  // less than half a picture: not worth a copy
+    fLate.push_back({std::chrono::steady_clock::now() + std::chrono::microseconds((int64_t)((late - 0.004) * 1e6)), std::move(f)});
+    f = {};
+    takeDue();
+  }
+  void metersDue() { std::lock_guard<std::mutex> g(fLateM); takeDue(); }
+  void takeDue() {  // under fLateM
+    for (const auto now = std::chrono::steady_clock::now(); !fLate.empty() && (fLate.front().first <= now || fLate.size() > 64); fLate.pop_front()) meterFrame(fLate.front().second);
+  }
+  std::mutex fLateM;  // before fM
+  std::deque<std::pair<std::chrono::steady_clock::time_point, thal::MeterFrame>> fLate;
   void meterFrame(thal::MeterFrame& f) {
     Line ln;
     ln.t = std::move(f.t);
@@ -1072,7 +1119,6 @@ class ThalEngine : public Engine {
   std::deque<std::function<void()>> fQ;
   std::map<std::string, int> fLiveWaits;  // under fQM: notes in fQ, by track
   bool fWorking = false;  // under fQM: the engine thread is in a job
-  std::shared_ptr<std::string> fKnobs;  // under fQM: the values of the last job in fQ, when that is one of params()
   bool fQuit = false;
   std::string fReportOf;        // under fM: the watched track, its instrument's last report
   std::vector<float> fReport;
@@ -1113,7 +1159,13 @@ class ThalEngine : public Engine {
   std::vector<LiveSpectrum> fSpectra;
   std::unordered_map<std::string, float> fRed;  // the most each watched effect turned down since the UI last looked
   std::unordered_map<std::string, Live> fSign;  // and the most each did (its live sign)
-  uint64_t fSeq = 0;
+  // values: their stamps and the numbers of the songs, over every engine of this run (setValues, thalamus.h)
+  static inline std::atomic<uint64_t> gStamp{0};
+  static inline std::atomic<uint32_t> gSongs{0};
+  uint32_t fSong = 0;                 // UI thread: the song it is about
+  std::atomic<uint32_t> fTaken{0};    // the set list's next one, once it plays
+  std::atomic<int> fComing{0};        // scenes on their way
+  fm::Value fNames, fNextNames;       // UI thread: the newest scene
   std::vector<std::string> fIds;
   // the loop's passes since playback started: the engine's frame jumped back
   void countPass(const thal::Position& p) {

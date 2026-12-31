@@ -110,7 +110,7 @@ class FocusPane : public View {
   struct Hit { What what = Nothing; int i = -1; bool operator==(const Hit& o) const { return what == o.what && i == o.i; } };
   struct Knob { Dial* d = nullptr; song::Knob k; float w = 48; };
   struct Fx {
-    std::string id, type;
+    std::string id, type, name;  // name: a plug-in's product name
     SkRect head = SkRect::MakeEmpty();
     std::vector<Knob> knobs;
     MeterView* sign = nullptr;

@@ -26,6 +26,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "arrange/heard.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -569,6 +570,16 @@ int miniPushAppChecks(const std::string& out);
 int midiAppChecks(const std::string& out);  // tests/midi_app_test.cpp
 
 // ---- a keyboard's keys go to the engine from the MIDI thread; the app's thread only hears of them
+// the playhead stands where the ear is, not where the engine is
+void heardChecks() {
+  ui::Heard h;
+  check(h.at(0, 4, 0.2) == 4 && h.at(0.1, 4.2, 0.2) == 4, "the playhead waits at the start until it sounds");
+  double b = 0;
+  for (int i = 2; i <= 10; ++i) b = h.at(i / 10.0, 4 + i * 0.2, 0.2);
+  check(std::fabs(b - 5.6) < 1e-9, "then it follows the engine by the output's delay");
+  check(std::fabs(h.at(1.1, 4, 0.2) - 5.8) < 1e-9 && std::fabs(h.at(1.2, 4.2, 0.2) - 6) < 1e-9 && h.at(1.25, 4.3, 0.2) == 6 && std::fabs(h.at(1.3, 4.4, 0.2) - 4) < 1e-9, "a loop turns when the ear hears it turn, with no place in between");
+  check(h.at(1.4, 7, 0) == 7, "no delay: the engine's own place");
+}
 void directKeyChecks() {
   Fake model;
   model.engine = true;
@@ -1779,6 +1790,7 @@ int main(int argc, char** argv) {
   check(asked >= 0, "the hub asked the frame clock for wakes (no timers of its own)");
 
   switchOnChecks();
+  heardChecks();
   directKeyChecks();
   directMoveChecks();
   quickKeyChecks();

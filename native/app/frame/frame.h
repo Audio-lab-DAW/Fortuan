@@ -16,6 +16,7 @@
 #include "frame/panels.h"
 #include "frame/perf.h"
 #include "frame/settings.h"
+#include "frame/screens.h"
 #include "frame/store.h"
 #include "frame/updater.h"
 
@@ -52,6 +53,7 @@ class AppFrame {
   CrashGuard guard;
   PerfRecorder perf;
   Notices notices;
+  Screens screens;  // which screen this is, and what belongs to it
   Updater updater;
   TimeMachine timeMachine;
   FrameInfo info;

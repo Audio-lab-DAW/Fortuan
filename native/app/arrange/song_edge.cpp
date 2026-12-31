@@ -187,7 +187,7 @@ bool SongEdge::pointer(const PointerEvent& e, SkPoint p) {
   if (!S || S->liveOn || e.kind != PointerEvent::Down || e.button != 0 || std::fabs(p.x() - xOf(0)) > 9) return false;
   for (size_t i = 0; i < S->tracks.size(); ++i)
     if (!S->tracks[i].hidden && !S->tracks[i].bus && notchLit((int)i) && notchRect((int)i).makeOutset(5, 4).contains(p.x(), p.y())) {
-      fS->launcher().back(S->tracks[i].id, fS->beatNow());
+      fS->launcher().back(S->tracks[i].id, fS->edgeBeat());
       fT->invalidate();
       return true;
     }

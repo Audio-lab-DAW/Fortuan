@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <set>
 
+#include "rest/rest.h"
 #include "arrange/arrange.h"
 #include "arrange/bar_parts.h"
 #include "arrange/takes.h"
@@ -153,6 +154,7 @@ void FileServices::measureOutboard(const std::string& name, bool synth, std::fun
 void FileServices::syncMonitor(bool force) {
   song::Song* s = fArr ? fArr->song() : nullptr;
   if (fVoice) fVoice->songChanged();
+  rest::catchSong();
   std::string list;
   if (s && recInput.empty())
     for (int i = 0; i < (int)s->tracks.size(); ++i) {
@@ -713,7 +715,7 @@ void FileServices::writePass(bool) {
   // the loop's next pass plays them: only these tracks' clips are swapped, nothing reloads
   for (const std::string& id : ids) {
     const std::string node = s->trackClipsJson(id);
-    if (!node.empty()) fArr->engine().launch(id, node, fArr->beatNow());
+    if (!node.empty()) fArr->engine().launch(id, node, fArr->edgeBeat());
   }
 }
 

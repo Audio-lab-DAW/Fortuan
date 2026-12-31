@@ -21,6 +21,7 @@
 #include "core/pointers.h"
 #include "arrange/split_pan.h"
 #include "arrange/note_art.h"
+#include "arrange/heard.h"
 #include "arrange/playhead.h"
 #include "core/ui/anim.h"
 #include "core/ui/materials.h"
@@ -311,7 +312,8 @@ class ArrangeScreen : public View, public ClipsHost {
   View* tutorial() const { return *fTutorial; }
   Button* helpButton() const { return fHelpBtn; }
   bool playing() const { return fEngine->playing(); }
-  double beatNow() const { return fBeat; }
+  double beatNow() const { return fBeat; }  // what the ear hears now: for everything that is drawn
+  double edgeBeat() const { return playing() ? fEdge : fBeat; }  // where the engine is, a little ahead of the ear: for what is sent to it
   double cursor() const { return fCursor; }
   bool autoWarp = false;   // Settings: files that come in are warped to the song's tempo (timing/auto_warp.h)
   bool stopStays = false;  // Settings: after Stop the next Play goes on from there; else it starts where the last one did
@@ -1595,6 +1597,8 @@ class ArrangeScreen : public View, public ClipsHost {
   bool takeReductions(double now, bool playing, float k);  // k = what is left of a bar that falls
   std::unordered_map<std::string, int> fTrackIndex;
   std::chrono::steady_clock::time_point fStopAt{};  // the last press of Stop
+  Heard fHeardPlace;
+  double fEdge = 0;
   double fBeat = 0, fCursor = 0, fLastMeterT = -1, fHeardT = -10, fLinesT = -10;  // looked at the levels; something sounded; the engine sent levels
   double fUserScrollT = -1e9;  // when you last moved the view yourself (follow waits 3 s)
   float fStayX = -1;           // "stay": where the playhead was on screen when Play was pressed

@@ -175,6 +175,7 @@ class Model {
   virtual void stop() = 0;
   virtual void record() {}
   virtual double beat() = 0;            // the song position heard now
+  virtual double edgeBeat() { return beat(); }  // where the engine is, a little ahead of the ear: for notes and clips sent to it
   virtual void setBeat(double b) {}     // move the song position
   virtual double bpm() = 0;             // the song's first tempo, what the tempo knobs turn
   virtual double tempoNow() { return bpm(); }  // the tempo at the song position

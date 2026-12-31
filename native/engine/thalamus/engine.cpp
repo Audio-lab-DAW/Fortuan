@@ -629,6 +629,7 @@
 #include "../mix/meters.h"       // task NB, meters from the engine
 #include "../core/dev_outboard.h"   // hardware on other outputs and inputs
 #include "../core/dev_tap.h"     // task NB FX run 47, the analysis devices
+#include "../core/dev_detail.h"
 #include "../core/eqs_spec.h"    // task EQS S1: the Pro EQ's live spectrum
 #include "../core/np_sg_out.h"   // task NP 21: the read-outs of user and script devices
 #include "../core/dev_md.h"   // task MD native: the headroom guard's read-out
@@ -638,6 +639,7 @@ static al::np::Listen NPL;
 #include "../mix/pw_click.h"   // task PW 5: the metronome's click in the engine
 static al::pw::Click PWK;
 #include "../mix/early_ring.h"
+#include "../../common/cycle_use.h"   // how much of a buffer's time the card gives us
 #include "../mix/np_retro.h"   // task NP 26 (alengine 0.98): the Capture panel's sound buffer on what the project plays
 #include "../mix/np_cin.h"   // task NP 29 (alengine 1.14): the count-in's clicks in the head start of a Play
 #include "../core/jsmath.h"   // task SLF: the modulators' sin and cos as the page's
@@ -662,6 +664,8 @@ static al::np::Tone NPT;
 static al::np::OutLevel NPO;
 static al::np::RoundTrip NPX;
 static std::thread gTripThread;
+#include "../mix/key_delay.h"   // the measured delay from a key to the ear
+static al::np::KeyDelay KEYD;
 #include "../mix/np_room.h"   // room correction: the sweep and the bells, past every meter
 static al::np::RoomEq NPQ;
 static al::np::RoomSweep NPW;
@@ -747,7 +751,9 @@ static void renderProject(float* L, float* R, int frames);
 #include "parts/meters.inc"
 #include "parts/twobuf.inc"
 #include "parts/modgraph.inc"
+#include "parts/slots.inc"
 #include "parts/scene.inc"
+#include "parts/detail.inc"
 #include "parts/bounce.inc"
 #include "parts/freeze.inc"
 #include "parts/setlist.inc"
@@ -899,9 +905,10 @@ std::string loadProject(const std::string& scenePath) {
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";   // task NB, export
     return ::loadProject(scenePath);
 }
-std::string applyScene(const al::SceneDoc& doc, bool fresh) {
+std::string applyScene(const al::SceneDoc& doc, bool fresh, uint32_t song, uint64_t upto) {
     std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
+    valPlan(song, upto);
     return ::applyScene(doc, fresh);
 }
 std::string openOutput(const std::string& uid, double rate, int buffer, int upsample, const std::string& filter) {
@@ -948,11 +955,17 @@ int setParam(uint64_t gen, int handle, double base, double raw, bool hasRaw) {
     if (!std::isfinite(base) || (hasRaw && !std::isfinite(raw)) || handle < 0 || handle > 65535) { E.pvBad++; return -2; }
     if (!hasRaw && T->ok(handle) && T->e[handle].map.size() < 2 && T->e[handle].kind != PK_CTL) { E.pvBad++; return -2; }   // as pvPost
     if (!T->post(handle, (float)std::max(0.0, std::min(1.0, base)), raw, hasRaw)) { E.pvUnknown++; return 0; }
-    dirtyMark(T->e[handle].node, T->e[handle].kind); E.pvVals++; return 1;
+    dirtyMark(T->e[handle].node, T->e[handle].kind, T->e[handle].slot); E.pvVals++; return 1;
 }
 std::string setValues(const std::string& list) {
     std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
     return queueParams(list, 0);
+}
+int setValues(const std::vector<al::JValue>& list, uint64_t stamp, uint32_t song, bool places) { RestPoke rp; return valsNow(list, stamp, song, places); }
+void setBase(const al::JValue& e, uint64_t stamp, uint32_t song, bool places) { RestPoke rp; valBase(e, stamp, song, places); }
+std::string setAuto(const std::string& list, uint64_t upto) {
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
+    return ::setAuto(list, upto);
 }
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain) {
     std::lock_guard<std::mutex> l(gPreviewLock);
@@ -1046,12 +1059,13 @@ Position position() {
     p.rate = E.rate.load(std::memory_order_relaxed);
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     p.block = E.mrB.load(std::memory_order_relaxed);
+    if (p.rate > 0) p.late = std::max(0.0, E.outLat.load(std::memory_order_relaxed) + E.graphLead.load(std::memory_order_relaxed)) / p.rate;
     return p;
 }
 void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; ::setPrepare(doc, autoList, parts, id); }
 void setDrop() { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; ::setDrop(); }
 SetNext setNext() { SetNext n; n.state = (SetNext::State)::setState(n.id, n.why, n.clash); return n; }
-std::string setTake(uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; return ::setTake(id); }
+std::string setTake(uint32_t id, uint32_t song) { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; valPlan(song, 0); return ::setTake(id); }
 std::string parts(const std::string& state) { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; return partsCmd(state); }
 PartsNow partsNow(long long ns) {
     PartsNow r; long long v[Eng::LVP]; const double fpb = E.outFpb.load(), rate = E.rate.load(); if (!partsRead(v) || !(fpb > 0) || !(rate > 0)) return r;
@@ -1129,6 +1143,6 @@ double heardBeat(long long ns) {
 double upsampleMs() { return gUp.ms.load(); }
 void latencyRefresh() {
     const DeviceInfo d = outInfo();
-    E.outLat = (double)(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + NPK.leadFrames() + NPQ.leadFrames();
+    E.outLat = (double)d.way() + NPK.leadFrames() + NPQ.leadFrames();
 }
 }  // namespace thal

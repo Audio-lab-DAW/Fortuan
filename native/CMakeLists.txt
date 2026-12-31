@@ -110,6 +110,16 @@ if(APPLE)
 else()
   target_link_libraries(alrestcheck PRIVATE pthread)
 endif()
+# Dials straight to the sound (parts/slots.inc): values while a song loads, late ones, effects, other songs
+add_executable(alslotcheck tests/slots_check.cpp engine/thalamus/render_fx.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
+target_include_directories(alslotcheck PRIVATE engine/thalamus)
+target_compile_options(alslotcheck PRIVATE -ffp-contract=off)
+target_link_libraries(alslotcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+if(APPLE)
+  target_link_libraries(alslotcheck PRIVATE "-framework CoreAudio" "-framework CoreFoundation" objc)
+else()
+  target_link_libraries(alslotcheck PRIVATE pthread)
+endif()
 add_executable(allinknet tests/link_net.cpp)   # two Links on this computer, over the network code
 add_executable(allinkaudio tests/link_audio.cpp)   # two Links on this computer, over the network code
 target_include_directories(allinknet PRIVATE ${ABLETON_LINK_ROOT}/include ${ABLETON_LINK_ROOT}/modules/asio-standalone/include)
@@ -251,6 +261,7 @@ add_executable(alnoisecheck tests/noiseshape_test.cpp)
 add_executable(aldetailcheck tests/detail_test.cpp)
 # upsampling of the live output, inside the streams (native/common/live_rate.h)
 add_executable(alliveratecheck tests/live_rate_check.cpp)
+add_executable(alkeydelaycheck tests/key_delay_check.cpp)   # the delay from a key to the ear, in made-up rooms
 # task NB H30: Echo Tape's checks (the research's test signals)
 add_executable(aletapecheck tests/echotape_check.cpp)
 add_executable(almbcheck tests/mb_check.cpp)
@@ -359,6 +370,10 @@ add_executable(sound_audit EXCLUDE_FROM_ALL ../tools/native-lab/sound_audit.cpp 
 target_include_directories(sound_audit PRIVATE engine/core ../tools/native-lab)
 target_compile_options(sound_audit PRIVATE -ffp-contract=off)
 target_link_libraries(sound_audit PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+# Catch playing another track's instrument, through the bus graph
+add_executable(alcatchcheck tests/catch_route_check.cpp engine/core/devices.cpp)
+target_compile_options(alcatchcheck PRIVATE -ffp-contract=off)
+target_link_libraries(alcatchcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
 # Psy Bass's roll through the bus graph
 add_executable(alrollcheck tests/roll_check.cpp engine/core/devices.cpp)
 target_compile_options(alrollcheck PRIVATE -ffp-contract=off)

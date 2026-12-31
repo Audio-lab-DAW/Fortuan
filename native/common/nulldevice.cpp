@@ -125,6 +125,7 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     if (changed) post("buffer", dev);
     return true;
 }
+bool setCycleUsage(uint32_t dev, double use) { return getenv("AL_NULL_CYCLE") && deviceThere(dev) && use >= .1 && use <= 1; }   // tests: a card that can call later (the number alone; its calls stay as they are)
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); if (!d) { err = "no such device"; return false; }
     int me = (int)getpid();
@@ -303,6 +304,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
             self->callbacks++; self->framesTotal += made; self->sumNs += ns;
             if (ns > self->worstNs.load()) self->worstNs = ns;
+            if (ns > self->peakNs.load()) self->peakNs = ns;
             if (made < self->minFrames.load()) self->minFrames = made;
             if (made > self->maxFrames.load()) self->maxFrames = made;
             if (!self->vFloat) {   // task NB-R4: an integer format: the bytes are written as for the DAC, the recording is what they decode to

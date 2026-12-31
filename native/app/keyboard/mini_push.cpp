@@ -34,9 +34,9 @@ void triangle(SkCanvas* c, float x, float y, float s, SkColor col) {
 MiniPush::MiniPush(ArrangeScreen* a, ctl::Hub& hub) : fA(a), fHub(hub) {
   fPanel = add<Button>("Panel", [this] { if (onPanel) onPanel(); });
   fPanel->tip = "The whole Push with its screen and buttons";
-  fStop = add<Button>("Stop all", [this] { fA->launcher().stopAll(fA->beatNow()); });
+  fStop = add<Button>("Stop all", [this] { fA->launcher().stopAll(fA->edgeBeat()); });
   fStop->tip = "Stop every launched clip";
-  fBack = add<Button>("Back to arrangement", [this] { fA->launcher().backAll(fA->beatNow()); });
+  fBack = add<Button>("Back to arrangement", [this] { fA->launcher().backAll(fA->edgeBeat()); });
   fBack->tip = "Every track plays its song clips again";
   row().alignItems(1).gap(6);
   YGNodeStyleSetJustifyContent(node(), YGJustifyFlexEnd);

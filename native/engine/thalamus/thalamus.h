@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace al { struct SceneDoc; }
+namespace al { struct SceneDoc; struct JValue; }
 namespace thal {
 
 // ---- lines out ---------------------------------------------------------------------------------------------------
@@ -103,7 +103,8 @@ std::string loadProject(const std::string& scenePath);   // as {"cmd":"project",
 // task W2-C: the song after an edit, in memory (mix/scene_load.h: SceneDoc; the nodes an edit left alone are the same pointers as in
 // the call before). The engine takes over only what differs and keeps everything else playing: "way" in the answer says how
 // (none, values, clips, part, whole; parts/edit.inc). fresh: another song.
-std::string applyScene(const al::SceneDoc& doc, bool fresh = false);
+// song, upto: see setValues; upto = the stamp of the newest value that is in this scene.
+std::string applyScene(const al::SceneDoc& doc, bool fresh = false, uint32_t song = 0, uint64_t upto = ~0ull);
 std::string openOutput(const std::string& uid, double rate = 0, int buffer = 0,   // as {"cmd":"open"}; 0 = the device's own
                        int upsample = 0, const std::string& filter = "");       // parts/upsample.inc: 0 = off
 void closeOutput();                                       // as {"cmd":"close"}
@@ -124,6 +125,14 @@ int setParam(uint64_t gen, int handle, double base, double raw = 0, bool hasRaw 
 
 // Values as they move (faders, pans, sends, knobs), by name: the list of the 'params' command. No answer line. Returns the body.
 std::string setValues(const std::string& list);
+// The same from any thread, straight to the sound: it never waits for a command or for a song that is being loaded (parts/slots.inc).
+// Every value has a slot, by name. stamp: a number that rises with every call, also over setBase, the scenes (applyScene) and the lists
+// (setAuto): whatever arrives in whatever order, the newest value of a dial stays. song: which song it is about, the number that
+// applyScene or setTake gave it; one that does not play yet gets its values when it does. places: false when "i" (an effect by its place)
+// may be about a scene that is not here yet; "d" (by its id) is always right. Returns how many reached the sound now.
+int setValues(const std::vector<al::JValue>& list, uint64_t stamp, uint32_t song, bool places = true);
+void setBase(const al::JValue& e, uint64_t stamp, uint32_t song, bool places = true);   // the 'autobase' command: the hand on a knob that modulators move
+std::string setAuto(const std::string& list, uint64_t upto);   // the 'auto' command's list; upto: the newest value from the hand that is in it
 
 // task NGP2: a one-shot sound outside the song (the Sample browser's preview, the spectral editor's Hear): mono when R is
 // empty, at its own rate (the engine resamples), mixed past every meter whether the song plays or not; up to 8 at once.
@@ -213,6 +222,7 @@ struct Position {
     double rate = 0;             // the device's rate
     double framesPerBeat = 0;
     int block = 0;               // frames the device takes at once (0 before the first)
+    double late = 0;             // seconds from handing a sample over to hearing it: the card, and what the song's own effects hold back
 };
 Position position();        // atomics only: any thread, any time
 // which pass of the song plays (core/rand_range.h): a new number at Play, at a jump and with every round of the loop. The picks of
@@ -236,7 +246,7 @@ struct SetNext { enum State { None, Loading, Ready, Failed, Plays, Taken } state
 void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id);
 void setDrop();
 SetNext setNext();
-std::string setTake(uint32_t id);
+std::string setTake(uint32_t id, uint32_t song = 0);
 // The song beat that was heard at steady-clock time ns (the way out to the speakers taken off, as for a take): where a note
 // played then belongs. Before a loop's wrap is taken into account it may lie before the loop start by the output's latency;
 // NaN = not playing. latencyRefresh() reads the output's latency again (asks the driver: when a recording starts).

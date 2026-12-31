@@ -76,13 +76,14 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     if (ni >= Eng::TBN || !nd.planSource || nd.hasSrc) return "no instrument or clips";
     if (nd.plug || nd.ara) return "a plug-in";
     if (!nd.keys.empty() || !nd.keyNames.empty() || nd.head > 0) return "listens to another track";
-    if (!nd.aux.empty() || !nd.kinSlots.empty() || !nd.instNoteSrc.empty() || !nd.fol.empty()) return "tied to another track";
+    if (!nd.aux.empty() || !nd.kinSlots.empty() || !nd.instNoteSrc.empty() || !nd.fol.empty() || !nd.playNames.empty()) return "tied to another track";
     for (auto& c : nd.in) if (c.aux >= 0) return "tied to another track";
     if (!nd.nx.empty()) return "slides or pressure lanes";
     for (auto& c : J["clips"].a) for (auto& n : c["notes"].a) if (n["ch"].num(1) < 1 || !n["cd"].str().empty()) return "plays differently from round to round";
     for (auto& x : J["fx"].a) if (frzRounds(x["p"])) return "plays differently from round to round";
     if ((nd.inst && nd.inst->wantsInput())) return "listens to the microphone";
     for (auto& x : J["fx"].a) if (x["type"].str() == "sing") return "listens to the microphone";
+    for (auto& x : J["fx"].a) if (x["type"].str() == "detail") return "plays a render already";   // parts/detail.inc
     if (E.pgOn) return "modulated";
     if (ni == dfNow()) return "one of its effects is listened to";
     bool mods = false; frzLanes(lanes, nd.id, &mods); if (mods) return "modulated";
@@ -228,6 +229,7 @@ static std::string freezeCmd(const Msg& m, const std::string& re) {
     std::pair<std::string, std::shared_ptr<FrzTake>> got; { std::lock_guard<std::mutex> l(E.frzM); std::swap(got, E.frzDone); for (auto& x : E.frzNew) E.frzNo.insert(x); E.frzNew.clear(); }
     if (got.second) E.frzTakes[got.first] = got.second;   // whether it still fits is asked below, by its signature
     std::vector<std::pair<double, int>> order; bool dirty = false; int on = 0; std::set<std::string> here;
+    std::vector<uint8_t> marks; { std::lock_guard<std::mutex> l(valM); marks = E.dirty; }
     for (size_t i = 0; i < g->nodes.size(); i++) {
         const std::string& id = g->nodes[i].id; here.insert(id); const auto c = E.frzCost.find(id);
         if (c == E.frzCost.end() || c->second < least || !frzWhy((int)i, lanes).empty()) continue;
@@ -237,7 +239,7 @@ static std::string freezeCmd(const Msg& m, const std::string& re) {
     std::sort(order.begin(), order.end());
     for (auto& w : order) {
         const int ni = w.second; const std::string id = g->nodes[(size_t)ni].id;
-        if ((size_t)ni < E.dirty.size() && (E.dirty[(size_t)ni] & DT_DEV)) { dirty = true; continue; }
+        if ((size_t)ni < marks.size() && (marks[(size_t)ni] & DT_DEV)) { dirty = true; continue; }
         const FrzIds S = frzIds(ni, lanes, la, lb); if (!S.ok || E.frzNo.count(S.sig)) continue;
         auto it = E.frzTakes.find(id); const bool have = it != E.frzTakes.end() && it->second->sig == S.sig;
         if (have && frzNow(ni) == BusNode::FRZ_ON && E.frzOn[id] == S.sig) { on++; continue; }

@@ -123,6 +123,8 @@ jobs:
           { echo "### Linux energy saver"; echo; echo '```'; tail -3 energy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Whole pixels - the song scrolls by them, icons are fitted to them
         run: build/fortuan_native_pixel_test --out nui-out/pixel
+      - name: Screens - recognised, the size that fits each, lines of one real thickness
+        run: build/fortuan_native_screens_test --out nui-out/screens
       - name: Arrangement (stage 6) - Fractals with its vocals, drawn, played on the test clock, zoomed, muted
         run: |
           cmake --build build --target almodel
@@ -162,6 +164,7 @@ jobs:
           build/fortuan_native_play_test --pads nui-out/Fractals.421
           build/fortuan_native_play_test --pads new
           build/fortuan_native_song_maker_test
+          build/fortuan_native_play_test --dials nui-out/Fractals.421
           grep -q '"audioClips":10' play.txt || { echo "::error title=play test::the vocals did not reach the engine"; exit 1; }
           build/fortuan_native_edits_test nui-out/Fractals.421 > edits.txt || { cat edits.txt; echo "::error title=edits test::an edit while playing loads the whole song again"; exit 1; }
           { echo "### Linux 421Thalamus in-process"; echo; echo '```'; cut -c1-600 play.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -725,6 +728,7 @@ jobs:
           build/Release/fortuan_native_mouse_test.exe --out nui-out/mouse || bad="$bad mouse"
           build/Release/fortuan_native_picker_test.exe --out nui-out/picker || bad="$bad picker"
           build/Release/fortuan_native_setup_test.exe --out nui-out/setup || bad="$bad setup"
+          build/Release/fortuan_native_screens_test.exe --out nui-out/screens || bad="$bad screens"
           build/Release/fortuan_native_decks_test.exe --out nui-out/decks || bad="$bad decks"
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
           build/Release/fortuan_native_groove_test.exe --out nui-out/groove --engine || bad="$bad groove"
