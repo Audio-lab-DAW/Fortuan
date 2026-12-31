@@ -662,14 +662,16 @@ int main(int argc, char** argv) {
     auto now = [&] { return r.ask("{\"cmd\":\"running\"}"); };
     auto yes = [&](const char* k) { const Json j = now(); const Json* b = j.find(k); return b && b->boolean(); };
     auto line = [&](const std::string& s) { return r.until(5, [&] { SP->look(); return SP->directLine().find(s) != std::string::npos; }); };
+    auto why = [&](const std::string& s) { return r.until(5, [&] { SP->look(); return SP->direct().why.find(s) != std::string::npos; }); };
     auto change = [&](const std::string& what, int v) { r.ask("{\"cmd\":\"null\",\"change\":\"" + what + "\",\"value\":" + std::to_string(v) + ",\"id\":1}"); };
     P.set("audio.profile", Json(""));
-    check(P.text("audio.direct") == "auto" && line("Shared") && !yes("exclusive"), "Direct: a pretend card is no DAC, it stays shared: " + SP->directLine() + ". " + SP->direct().why);
+    { const bool ok = P.text("audio.direct") == "auto" && line("Shared") && !yes("exclusive"); check(ok, "Direct: a pretend card is no DAC, it stays shared: " + SP->directLine() + ". " + SP->direct().why); }
     P.set("audio.profile", Json("gryphon"));
-    check(line("Direct") && yes("exclusive") && yes("unmixed") && now().get("handedToUs").find("24-bit integer") == 0, "Direct: on by itself for a DAC: " + SP->directLine());
+    { const bool ok = line("Direct") && yes("exclusive") && yes("unmixed") && now().get("handedToUs").find("24-bit integer") == 0; check(ok, "Direct: on by itself for a DAC: " + SP->directLine()); }
     check(SP->directLine() == "Direct \xC2\xB7 AudioLab null output \xC2\xB7 24 bit \xC2\xB7 44.1 kHz \xC2\xB7 nothing else mixed in" && SP->direct().state == 3, "Direct: the whole line");
-    check(live["audio.bitCheck"].hint().find("No other program is mixed in.") != std::string::npos, "Direct: the bit-perfect check says so: " + live["audio.bitCheck"].hint());
+    { const bool ok = live["audio.bitCheck"].hint().find("No other program is mixed in.") != std::string::npos; check(ok, "Direct: the bit-perfect check says so: " + live["audio.bitCheck"].hint()); }
     r.page();
+    check(live["audio.directIs"].value && live["audio.directIs"].value().find("Direct") == 0, "Direct: Settings shows the line");
     r.shot(out + "/direct.png");
     {  // the source of a listening test: its own numbers reach the output, at its own rate
       std::atomic<int> frames{0};
@@ -690,28 +692,28 @@ int main(int argc, char** argv) {
       check(r.until(5, [&] { return rate() == 44100 && songRate() == 44100; }) && frames - at < 9600, "Listening source ended: the song's rate is back");
     }
     P.set("audio.direct", Json("mixed"));
-    check(line("Only Fortuan") && yes("exclusive") && !yes("unmixed"), "Direct, system makes numbers: " + SP->directLine());
+    { const bool ok = line("Only Fortuan") && yes("exclusive") && !yes("unmixed"); check(ok, "Direct, system makes numbers: " + SP->directLine()); }
     P.set("audio.direct", Json("off"));
-    check(line("Shared") && !yes("exclusive") && SP->direct().why == "Straight to DAC is off" && now().get("onTheWire").find("24-bit integer") == 0, "Direct off: shared again, and not left at a format nobody else can play in: " + now().get("onTheWire"));
+    { const bool ok = line("Shared") && !yes("exclusive") && SP->direct().why == "Straight to DAC is off" && now().get("onTheWire").find("24-bit integer") == 0; check(ok, "Direct off: shared again, and not left at a format nobody else can play in: " + now().get("onTheWire")); }
     change("hog", 4242);
     P.set("audio.direct", Json("on"));
-    check(line("Shared") && SP->direct().why.find("another program has it") != std::string::npos, "Direct: taken by another program, it plays shared and says why: " + SP->direct().why);
+    { const bool ok = why("another program has it") && line("Shared") && now().get("onTheWire").find("not mixable") == std::string::npos; check(ok, "Direct: taken by another program, it plays shared and says why: " + SP->direct().why); }
     change("hog", -1);
     change("no-unmixed", 1);
     P.set("audio.direct", Json("off"));
     P.set("audio.direct", Json("on"));
-    check(line("Only Fortuan") && !SP->direct().why.empty(), "Direct: a card without such a format, the next best: " + SP->direct().why);
+    { const bool ok = line("Only Fortuan") && why("Not direct"); check(ok, "Direct: a card without such a format, the next best: " + SP->directLine() + ". " + SP->direct().why + (ok ? "" : " " + r.ask("{\"cmd\":\"running\"}").dump())); }
     change("no-unmixed", 0);
     change("silent-unmixed", 1);
     P.set("audio.direct", Json("off"));
     P.set("audio.direct", Json("on"));
-    check(line("Only Fortuan") && SP->direct().why.find("took no sound") != std::string::npos, "Direct: opened but silent is noticed: " + SP->direct().why);
+    { const bool ok = why("took no sound") && line("Only Fortuan"); check(ok, "Direct: opened but silent is noticed: " + SP->direct().why); }
     change("silent-unmixed", 0);
     P.set("audio.direct", Json("off"));
     P.set("audio.direct", Json("on"));
     check(line("Direct"), "Direct: it works again");
     P.set("audio.output", Json(""));
-    check(line("Shared") && !yes("exclusive"), "Direct: the system default is never taken: " + SP->direct().why);
+    { const bool ok = line("Shared") && !yes("exclusive"); check(ok, "Direct: the system default is never taken: " + SP->direct().why); }
     P.set("audio.output", Json("al-null-1"));
     check(line("Direct"), "Direct: the chosen device again");
     P.reset("audio.direct");

@@ -131,8 +131,9 @@ void SoundPage::command(const char* id, const char* title, const char* keywords,
 
 void SoundPage::setLive() {
   auto live = [this](const char* id) -> frame::SettingLive& { fLive.push_back(id); return frame::settingLive()[id] = {}; };
-  live("audio.directIs").value = [this] { askNow(); return directLine(); };
-  live("audio.directIs").hint = [this] { return direct().why; };
+  frame::SettingLive& di = live("audio.directIs");
+  di.value = [this] { askNow(); return directLine(); };
+  di.hint = [this] { return direct().why; };
   live("audio.nowDevice").value = [this] {
     askNow();  // the page is open: new numbers for the next look
     if (!fNow.known) return std::string("–");
@@ -782,6 +783,7 @@ SoundPage::Direct SoundPage::direct() const {
   if (fNow.alone) { r.state = 2; r.line = "Only Fortuan" + dot + what + dot + "system converts"; }
   else { r.state = 1; r.line = "Shared" + dot + what + dot + "other programs can mix in"; }
   if (fNow.asked && !fNow.why.empty()) r.why = "Not direct: " + fNow.why;
+  else if (wantedDirect() > 0) r.why = "Opening it for Fortuan alone";
   else if (r.state == 1) r.why = fFrame.prefs.text("audio.output").empty() ? "Choose your DAC as output device: the system default is always shared"
                                : fFrame.prefs.text("audio.direct") == "off" ? "Straight to DAC is off" : "Automatic keeps this one shared, because it is no DAC. On takes it for Fortuan alone";
   return r;
