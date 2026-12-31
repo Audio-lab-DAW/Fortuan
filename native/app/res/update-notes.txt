@@ -44,6 +44,7 @@ v1.872 [better Look] Buttons at the right end say what they are. Browser, Mixer,
 v1.872 [better Look] CPU shows its last half minute. A small wave with the number under it, and two arrows show notes coming in and going out.
 v1.872 [new Help] Record what I do. Settings > Developer keeps a small log on your computer, to find what went wrong. Off until you switch it on.
 v1.872 [new Effects] Material. Any sound bigger, smaller, or made of wood, metal or glass, with no delay.
+v1.872 [better Look] Logo from exact measures. Its wave and end line are equally thick, and the line is always gold.
 v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an echo that bends the distortion.
 v1.872 [better Look] Sharper dials. They turn smoothly and stand sharp when you let go.
 v1.872 [better Look] Finer lines. Grid lines are fainter and icon lines thinner.
