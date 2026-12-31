@@ -1026,17 +1026,6 @@ v1.872 [better Playing] Keyboard piano plays the nearest instrument. Showing lan
 v1.872 [better Browser] Sound browser starts with this song. Its recordings come first, and Map shows the song before Play.
 v1.872 [better Look] Pictures where you start. New songs, tutorials and shortcut keys; keys drawn in hints; ready sounds in their own list.
 v1.872 [better Mixer] Stage sounds move apart. Sounds standing on each other no longer hide each other.
-v1.872 [fixed Sound] Always the microphone you chose. A recording never comes from another input that was still open.
-v1.872 [fixed Sound] The bar stays when the sample rate changes. Playhead and loop keep their place, and a recording keeps its pitch.
-v1.872 [fixed Files] Unsaved work is kept more safely. The autosave comes on time, archived tracks count, and a newer file is never written over.
-v1.872 [better Files] Time Machine brings back plug-in settings. Going back to a version now restores its sound too.
-v1.872 [fixed Live] Set lists hold when you change them live. Take out or move the next song while it gets ready.
-v1.872 [fixed Controllers] MIDI devices can come and go. A held pad ends when its controller is unplugged, and a new device gets the clock.
-v1.872 [new Sound] Sound card pulled out, song goes on. It keeps its time in silence and sounds again when the card is back.
-v1.872 [new Playing] Recordings survive a power cut. The next start puts them back on their track.
-v1.872 [new Sound] Signal path in one line. Rate, exclusive or shared, converted or not, and the delay, in Settings > Audio.
-v1.872 [fixed Files] Damaged files no longer close or freeze Fortuan. Songs, sampler files and Ableton sets.
-v1.872 [better Sound] Steadier while you turn dials. EQ, instruments and note effects no longer make the sound wait for memory.
 v1.872 [better Speed] Full speed on Windows. It no longer slows Fortuan down in the background. CLAP plug-ins may use several processor cores.
 v1.872 [new Plug-ins] Plug-in crashes stay outside. The plug-in turns grey and loads again, the song plays on.
 v1.872 [new Effects] Freeze one effect, keep its dials. A learned copy for any sound, or exact versions of the track.
