@@ -409,7 +409,10 @@ double PictureView::tail() const {
 }
 
 void PictureView::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
-  if (!moves() || !fMove.feed(in, level, stopped, report, now())) return;
+  if (!moves()) return;
+  static const std::vector<NoteIn> begin{{60, 1}};
+  const bool alone = in.empty() && !fMove.on && !stopped && report && fInst->alone && fInst->alone(*report);
+  if (!fMove.feed(alone ? begin : in, level, stopped, report, now())) return;
   fStill.stale = true;
   animate();
 }
@@ -1295,7 +1298,7 @@ ui::ValueKind DevicePanel::kindFor(const ParamDef* q, bool lead) const {
 // low cut take from below, so they fill the usual way.
 static bool takesFromTop(const DeviceDef& d, const ParamDef& q) {
   auto has = [&](const char* w) { return q.label.find(w) != std::string::npos; };
-  if (q.unit == "dB") return d.type != "gate" && q.hi <= 0 && (has("hreshold") || has("Ceiling"));
+  if (q.unit == "dB") return d.type != "gate" && d.type != "duck" && d.type != "ftvs" && q.hi <= 0 && (has("hreshold") || has("Ceiling"));
   return q.unit == "Hz" && (has("igh cut") || has("igh Cut"));
 }
 
@@ -1315,10 +1318,12 @@ static std::pair<const char*, const char*> hearWords(const DeviceDef& d, const P
     if (l == "Threshold") return {"Higher: more quiet sound goes", ""};
     if (l == "Hold") return {"Longer: stays open after a sound", ""};
     if (l == "Floor") return {"Lower: closed gate is quieter", ""};
-  } else if (q.unit == "dB" && l.find("hreshold") != std::string::npos) return {"Lower: more of the sound is held back", ""};
+  } else if (d.type == "duck") {
+    if (l == "Threshold") return {"Lower: quieter hits duck too", ""};
+  } else if (d.type != "ftvs" && q.unit == "dB" && l.find("hreshold") != std::string::npos) return {"Lower: more of the sound is held back", ""};
   if (l == "Ceiling" && q.unit == "dB") return {"Lower: peaks are cut sooner", ""};
   if (l == "Look-ahead") return {"Longer: catches fast hits better", ""};
-  if (l == "Mix" && !d.inst && q.unit == "%") return {"Lower: more dry sound", ""};
+  if ((l == "Effect amount" || l == "Mix") && !d.inst && q.unit == "%") return {"Lower: more dry sound", ""};
   if (l == "Low cut") return {"Higher: thinner, less bass", ""};
   if (l == "High cut") return {"Lower: darker, less air", ""};
   if (l == "Pre-delay") return {"Longer: sound stays clear before room", ""};
@@ -1343,6 +1348,7 @@ static std::pair<const char*, const char*> hearWords(const DeviceDef& d, const P
 ui::CapPic capPicOf(const DeviceDef& d, const ParamDef& q) {
   const std::string &l = q.label, &u = q.unit, &t = d.type;
   if (d.plug() || t == "vst3") return CapPic::None;
+  if (l == "Threshold" && (t == "duck" || t == "ftvs")) return CapPic::None;  // the level that sets it off, it cuts nothing
   if (l == "Threshold" || l == "Ceiling") return t == "gate" ? CapPic::Open : CapPic::Cut;
   if (u == "dB" && (l == "Gain" || l == "Loudness" || l == "Input")) return CapPic::Louder;
   if (l == "Drive") return CapPic::Drive;

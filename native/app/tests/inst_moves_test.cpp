@@ -129,7 +129,7 @@ int main(int argc, char** argv) {
   std::vector<std::pair<const dev::DeviceDef*, bool>> all;
   for (auto& d : dev::Catalog::get().instruments()) {
     all.push_back({&d, false});
-    if (d.type == "venom") all.push_back({&d, true});
+    if (d.type == "venom" || d.type == "cicad") all.push_back({&d, true});  // Cicadas the second time without a note: it sings by itself
   }
   for (auto& [def, cast] : all) {
     const dev::DeviceDef& d = *def;
@@ -141,11 +141,12 @@ int main(int argc, char** argv) {
     std::string notes;
     const int low = ip && ip->pads ? 36 : d.type == "vxkit" ? 36 : 45;
     for (int i = 0; i < 8; ++i) notes += std::string(i ? "," : "") + "{\"s\":" + std::to_string(i * .5) + ",\"l\":0.4,\"p\":" + std::to_string(low + (i * 5) % 12) + ",\"v\":0.9}";
+    if (cast && d.type == "cicad") notes.clear();
     Value t = parse("{\"id\":\"t1\",\"name\":\"T\",\"kind\":\"inst\",\"color\":\"#7a8bff\",\"vol\":0.8,\"pan\":0,\"fx\":[],\"sends\":{},\"lanes\":[],"
                     "\"clips\":[{\"id\":\"c1\",\"name\":\"C\",\"start\":0,\"len\":4,\"off\":0,\"notes\":[" + notes + "]}]}");
     const std::string file = out + "/m-" + name + ".421";
     Value inst = dev::newInst(d);
-    if (cast) for (auto& [k, x] : {std::pair<const char*, double>{"acn", 1}, {"aco", 2}}) inst = fm::objWith(inst, fm::key(k), Value::num(x));
+    if (cast && d.type == "venom") for (auto& [k, x] : {std::pair<const char*, double>{"acn", 1}, {"aco", 2}}) inst = fm::objWith(inst, fm::key(k), Value::num(x));
     {
       song::Song s;
       s.openValue(fm::objWith(parse("{\"bpm\":120,\"master\":0}"), fm::key("tracks"), fm::makeArr({fm::objWith(t, fm::key("inst"), inst)})), "Moves");

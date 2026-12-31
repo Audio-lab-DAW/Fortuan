@@ -96,7 +96,7 @@ void well(SkCanvas* c, const SkRect& r, float rad, SkColor fill = 0) {
 
 // The effect tiles in their five looks (Ilja, 24 Dec 2026: the ⚙ menu's Effect tiles). One place draws them all: the
 // channels, the Add effect window and the small channel in the menu.
-void strip::fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit, bool picture, SkColor col, bool sel) {
+void strip::fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit, bool picture, SkColor col, bool sel, const std::string& name) {
   const Theme& th = x.th;
   const SkColor lab = labC(), mut = pageC(0xff8a8e9b), dot = on ? th.ok : th.dis;
   const bool pic = tileHasPicture(r), front = tileLook == kTilePicture;
@@ -127,12 +127,12 @@ void strip::fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string
       c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(ground));
       c->drawCircle(r.left() + 6, r.centerY(), 2, fillP(dot));
   }
-  drawTxt(c, x, fxShortName(type), r.left() + at, r.centerY() + 3.5f, 9.5f, on ? inkC() : lab, r.width() - at - 2 - (pic && !front ? 19 : 0));
+  drawTxt(c, x, name.empty() ? fxShortName(type) : name, r.left() + at, r.centerY() + 3.5f, 9.5f, on ? inkC() : lab, r.width() - at - 2 - (pic && !front ? 19 : 0));
   if (pic && picture) fxGlyph(c, type, tilePicture(r), withAlpha(front && col ? readable(col, th) : mut, on ? 1.f : 0.5f));
 }
 
-void strip::instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, SkColor col, bool sel) {
-  const std::string name = instShortName(type);
+void strip::instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, SkColor col, bool sel, const std::string& shown) {
+  const std::string name = shown.empty() ? instShortName(type) : shown;
   const SkColor ink = readable(col, x.th);
   switch (tileLook) {
     case kTileWell:
@@ -254,7 +254,7 @@ void MixerStrip::placeSigns() {
       for (LiveEq& q : eqs) if (q.id == d.id) { q.bands = d.bands; q.shown.resize(d.bands.size(), 0); }
   }
   fLiveEq = std::move(eqs);
-  const SkRect lv = slim() ? SkRect::MakeEmpty() : look() ? fLevels : fCol.isEmpty() ? SkRect::MakeEmpty() : SkRect::MakeLTRB(fCol.left() + 1, fCol.top(), fCol.right() - 1, fCol.bottom());
+  const SkRect lv = slim() ? SkRect::MakeEmpty() : fCol.isEmpty() ? SkRect::MakeEmpty() : SkRect::MakeLTRB(fCol.left() + 1, fCol.top(), fCol.right() - 1, fCol.bottom());
   if (fCutFx >= 0 && !lv.isEmpty()) {
     if (!fCut) {
       fCut = add<MeterView>(MeterView::Cut, 10, 10);
@@ -285,7 +285,7 @@ void MixerStrip::signsIn() {
   if (fCut && !fCut->hidden() && fCutFx < (int)fx.size()) {
     // the line stands where the Clipper's ceiling comes out on the Master's level (through the Master's own fader), kept
     // in the upper half so that the zone above it can be seen
-    const float v = fCutTop * (float)gain(), at = std::clamp(look() ? levelPos(v) : faderPos(v), 0.5f, 0.96f);
+    const float v = fCutTop * (float)gain(), at = std::clamp(faderPos(v), 0.5f, 0.96f);
     if (at != fCutAt) {  // the Master's fader or the Clipper's ceiling moved: the line goes along
       fCutAt = at;
       fCut->setColumn(kSignClip, 0, at);
@@ -347,14 +347,20 @@ void MixerStrip::placeConsole() {
     fImpact = SkRect::MakeLTRB(kIn + 1, bottom - 1 - kImpactH, W - kIn - 1, bottom - 1);
     bottom = fImpact.top() - 3;
   }
-  if (!master() && o.buttons) {
-    const bool arm = t && t->kind != "group" && t->kind != "return";
-    const int n = arm ? 3 : 2;
-    const float bw = std::min(24.f, std::floor((W - 2 * kIn - (n - 1) * g) / n)), x0 = std::round((W - (n * bw + (n - 1) * g)) / 2), top = bottom - 1 - bh;
-    fMute = SkRect::MakeXYWH(x0, top, bw, bh);
-    fSolo = SkRect::MakeXYWH(x0 + bw + g, top, bw, bh);
-    if (arm) fArm = SkRect::MakeXYWH(x0 + 2 * (bw + g), top, bw, bh);
+  // the buttons as the program in Settings > Mixer > Mixer like has them: a row under the fader, or a column beside it
+  const MixLike& like = kMixLikes[o.like];
+  const bool arm = t && t->kind != "group" && t->kind != "return";
+  const bool column = like.side && !master() && o.buttons && !fOpen && W >= 80 && h >= 300;
+  auto button = [&](char k) -> SkRect* { return k == 'M' ? &fMute : k == 'S' ? &fSolo : k == 'R' ? (arm ? &fArm : nullptr) : t ? &fRoute : nullptr; };
+  if (!master() && o.buttons && !column) {
+    std::vector<SkRect*> row;
+    for (const char* k = like.order; *k; ++k)
+      if (SkRect* r = button(*k)) row.push_back(r);
+    const int n = (int)row.size();
+    const float bw = std::min(24.f, std::floor((W - 2 * kIn - (n - 1) * g) / std::max(1, n))), x0 = std::round((W - (n * bw + (n - 1) * g)) / 2), top = bottom - 1 - bh;
+    for (int i = 0; i < n; ++i) *row[(size_t)i] = SkRect::MakeXYWH(x0 + i * (bw + g), top, bw, bh);
     bottom = top - 4;
+  } else if (column) {
   } else if (master() && !fShortMaster && fP->toggleCheck) {  // Mono, Dim and L/R where the channels have M and S
     // together exactly as wide as the grey block over them (Ilja, 25 Dec 2026)
     const float bw = std::floor((W - 2 * kIn - 2 * g) / 3), top = bottom - 1 - bh;
@@ -466,52 +472,52 @@ void MixerStrip::placeConsole() {
     if (pan) { fPan = SkRect::MakeLTRB(kIn + 2, y, W - kIn - 2, y + panH()); y = fPan.bottom() + 4; fPanPlain = scopePic && pic; }
     if (!pic) y += spare;
   }
-  const float top = y + over, bot = std::max(top + 8, bottom - 2);
+  const float laneTop = y + over, laneBot = std::max(laneTop + 8, bottom - 2);
+  // a tall cap stays clear of what stands over and under the fader: the lane it runs in is that much shorter
+  const float tall = columnSize(fShortMaster ? (int)kColumn : o.fader, master()).hh;
+  const float inset = std::round(std::clamp(tall - 6, 0.f, std::max(0.f, (laneBot - laneTop - 48) / 2)));
+  const float top = laneTop + inset, bot = laneBot - inset;
   if (!fShortMaster) fLevelBlock = SkRect::MakeLTRB(kIn, y, W - kIn, foot2);
   fCol = SkRect::MakeEmpty();
   fCapW = 0;
-  if (const FaderLook* l = look()) {  // a design from the table: its groove, levels and cap in the same place
-    const float scale = 20, lane = l->side ? l->capW : std::max(l->bars, l->capW), all = lane + (l->side ? 4 + l->bars : 0);
-    float left = std::max(kIn + 3 + std::min(scale + 4, std::max(6.f, W - 2 * (kIn + 3) - all)), (W - all - scale - 4) / 2 + scale + 1);
-    if (fOpen) left = kIn + 3 + scale + 4;  // an opened channel: the level keeps its size and stands at the left, its numbers beside it
-    fFader = SkRect::MakeLTRB(left, top, left + lane, bot);
-    const float mx = l->side ? fFader.right() + 4 : fFader.centerX() - l->bars / 2;
-    fLevels = SkRect::MakeLTRB(mx, fFader.top(), mx + l->bars, fFader.bottom());
-    placeAt(fMeter, fLevels);
-    fMeter->setLook(l->bar, l->segOn, l->segGap, l->tint);
-    dressLevel(60.f / 66);
-    fMid = fLevels.centerX();
-  } else {
+  const float aside = column ? bh + 3 : 0;  // the room of the column of buttons at the right
+  if (column) {
+    float by = laneTop;
+    for (const char* k = like.order; *k; ++k)
+      if (SkRect* r = button(*k)) { *r = SkRect::MakeXYWH(W - kIn - bh, by, bh, bh); by += bh + g; }
+  }
+  {
     const int n = fShortMaster ? kColumn : o.fader;
     const ColumnSize cs = columnSize(n, master());
     const float mw = 2 * cs.bar + cs.gap, ww = mw + 2;  // the bars, and the well one point around them
     // the sign of the fader stands left or right of the bars: both have their room, and the dB numbers left of all
     const float nums = o.scale && !fShortMaster ? 13 : 2, side = ww / 2;
-    float left = std::round((W - ww) / 2) + (fShortMaster ? 0 : cs.shift);
-    left = std::max(left, std::round(std::min(kIn + nums + std::max(cs.left, side) - side, W - 7 - std::max(cs.right, side) - side)));
+    float left = std::round((W - aside - ww) / 2) + (fShortMaster ? 0 : cs.shift);
+    left = std::max(left, std::round(std::min(kIn + nums + std::max(cs.left, side) - side, W - 7 - aside - std::max(cs.right, side) - side)));
+    if (column) left = std::min(left, std::round(W - kIn - aside - std::max(cs.right, side) - side));
     if (fOpen) left = std::round(kIn + nums + std::max(cs.left, side) - side);  // an opened channel: the level keeps its size and stands at the left, its numbers beside it
     fCol = fFader = SkRect::MakeXYWH(left, top, ww, bot - top);
     const float cx = left + ww / 2;
     fMid = cx;
-    fCapW = n == kColourBars ? 0 : 26;
+    fCapW = 26;
     placeAt(fMeter, SkRect::MakeLTRB(fCol.left() + 1, fCol.top(), fCol.right() - 1, fCol.bottom()));
     fMeter->setLook(cs.bar, cs.on, cs.off, MeterView::Column);
-    fMeter->roundSteps = n == kDotLamps;
+    fMeter->roundSteps = false;
     dressLevel(faderPos(1.0));  // the level stands on the fader's own scale: the 0 line and the numbers are true for both
   }
   if (peak && !beside) fPeak = SkRect::MakeLTRB(fFader.centerX() - 18, top - 12, fFader.centerX() + 18, top - 1);
   if (fOpen) {  // Peak, Average, Range and Comp as numbers beside the level
-    const float rx = std::max(fFader.right(), look() ? fLevels.right() : fMid + columnSize(o.fader, master()).right) + 8;  // clear of the cap's line
+    const float rx = std::max(fFader.right(), fMid + columnSize(o.fader, master()).right) + 8;  // clear of the cap's line
     const int rows = std::min(4, (int)((bot - top - 4) / 15));
     if (rows > 0 && W - kIn - 2 - rx >= 52) fOpenReads = SkRect::MakeLTRB(rx, top + 2, W - kIn - 2, top + 2 + rows * 15);
   }
   // what the channel's effects take away: a thin orange bar beside the level, from the top
   bool red = false;
   if (S && o.reduction) for (const song::Fx& f : t ? t->fx : S->masterFx) red |= fP->screen()->signKind(f.id) == song::Sign::Down;
-  const float rx = look() ? std::max({fFader.right() + 3, fLevels.right() + 2, capRect().right() + 2}) : fShortMaster ? fCol.right() + 3 : W - kIn - 5;
-  fRed->bare = !look();  // only the orange bar
+  const float rx = fShortMaster ? fCol.right() + 3 : W - kIn - 5 - aside;
+  fRed->bare = true;  // only the orange bar
   fRed->setHidden(!red || rx + 3 > W - 1);
-  if (!fRed->hidden()) placeAt(fRed, SkRect::MakeLTRB(rx, top, rx + 3, top + std::round((bot - top) * (look() ? 1.f : 0.42f))));
+  if (!fRed->hidden()) placeAt(fRed, SkRect::MakeLTRB(rx, top, rx + 3, top + std::round((bot - top) * 0.42f)));
 }
 
 // The colour of the level: its own, the same on every channel, unless Settings > Mixer > Level colour says the track's
@@ -520,6 +526,11 @@ void MixerStrip::dressLevel(float zero) {
   const int k = opt().levelColour;
   fMeter->setHeat(k == MixerOpts::kHeat, k != MixerOpts::kTrackColour);
   fMeter->setColumn(k == MixerOpts::kTrackColour && t && !master() ? shownCol(t->color) : pageC(kMasterKey), 0, zero);
+}
+
+float MixerStrip::column() const {
+  const SkRect& r = !fMute.isEmpty() ? fMute : fSolo;
+  return !r.isEmpty() && !fFader.isEmpty() && r.top() < fFader.bottom() && r.left() > fFader.right() ? fW - r.left() - kIn + 3 : 0;
 }
 
 ColumnInks MixerStrip::columnInks(const Ctx& x) const {
@@ -539,14 +550,9 @@ SkRect MixerStrip::capRect() const {
     return SkRect::MakeLTRB(x - 5, fFader.top(), x + 5, fFader.bottom());
   }
   const float yy = fFader.bottom() - faderPos(gain()) * fFader.height();
-  if (const FaderLook* l = look()) return SkRect::MakeXYWH(fFader.centerX() - l->capW / 2, yy - l->capH / 2, l->capW, l->capH);
-  if (fCapW > 0) {  // the whole sign: the hairline with its arrow, or a cap
-    const int n = fShortMaster ? (int)kColumn : opt().fader;
-    const ColumnSize s = columnSize(n, master());
-    const float hh = n == kCap ? 16 : n == kNumberCap ? 9 : n == kFlatCap ? 8 : n == kDotLamps ? 7 : n == kPointer ? 7 : n == kTwinColumn || n == kBlock || n == kZoneColumn || n == kBar ? 3 : 6;
-    return SkRect::MakeLTRB(fMid - s.left, yy - hh, fMid + (n == kCap ? -15 : s.right), yy + hh);
-  }
-  return SkRect::MakeLTRB(fFader.left() - 4, yy - 2.5f, fFader.right() + 3, yy + 2.5f);    // Colour bars: the bar with a pointer
+  // the whole sign: the hairline with its arrow, or a cap
+  const ColumnSize s = columnSize(fShortMaster ? (int)kColumn : opt().fader, master());
+  return SkRect::MakeLTRB(fMid - s.left, yy - s.hh, fMid + s.reach, yy + s.hh);
 }
 
 // ============================================================================================ drawing
@@ -612,7 +618,7 @@ void MixerStrip::paintTiles(SkCanvas* c, const Ctx& x, SkColor col) {
     const int slots = fFxRows - fInstRow - 1, shown = std::min((int)fx.size(), slots);
     tileGround(c, fFxArea, (int)std::lround((fFxArea.height() + 2) / kTileStep), fInstRow + std::max(0, shown), col);
     const bool sel = selected();
-    if (fInstRow) instTile(c, x, wellRow(fFxArea, 0), fInst, col, sel);
+    if (fInstRow) instTile(c, x, wellRow(fFxArea, 0), fInst, col, sel, fInstName);
     if (fSingerRow >= 0) {  // who sings: two heads and how many
       const SkRect r = singersRect();
       if (tileLook != kTileWell && tileLook != kTileLine) c->drawRRect(SkRRect::MakeRectXY(r, corner(4, kCtlR), corner(4, kCtlR)), fillP(th.flat ? tileFace(sel) : pageC(kRow)));
@@ -623,7 +629,7 @@ void MixerStrip::paintTiles(SkCanvas* c, const Ctx& x, SkColor col) {
       const LiveEq* q = liveEq(i);
       const SkRect r = fxRect(i);
       if (c->quickReject(r)) continue;  // a redraw of the levels or of one sign does not reach it
-      fxTile(c, x, r, fx[i].type, fx[i].on, false, !q, col, sel);
+      fxTile(c, x, r, fx[i].type, fx[i].on, false, !q, col, sel, fx[i].name);
       if (q && tileHasPicture(r)) drawLiveEq(c, tilePicture(r), *q, fx[i].on);
     }
     if (shown <= slots && slots >= 0) {
@@ -672,9 +678,12 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     if (!fLevelBlock.isEmpty()) c->drawRect(fLevelBlock, fillP(sel ? over : master() ? pageC(kSlate) : levelBlock()));
   }
   // the lit buttons belong to the light engine: each lamp is named from the same state its face is drawn from
+  const MixLike& like = kMixLikes[o.like];
+  const SkColor muteCol = like.mute ? pageC(like.mute) : th.warn, soloCol = like.solo ? pageC(like.solo) : ui::kSoloBlue;
+  const bool muteLit = t && (like.activator ? !t->mute : t->mute);
   if (t && !fMute.isEmpty()) {
-    if (t->mute) lit.lamp(fMute, th.warn);
-    if (t->solo) lit.lamp(fSolo, ui::kSoloBlue);
+    if (muteLit) lit.lamp(fMute, muteCol);
+    if (t->solo) lit.lamp(fSolo, soloCol);
   }
   const bool armed = t && !fArm.isEmpty() && fP->screen()->armed(t->id), thrown = t && !fThrowR.isEmpty() && fP->screen()->throwing() == t->id;
   if (armed) lit.lamp(fArm, 0xffef4b4b);
@@ -826,35 +835,21 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
   // the level: the 0 dB line across the channel, the dB numbers, the well the bars stand in (the bars are a child view)
   {
     const SkRect rail = fFader;
-    const FaderLook* l = look();
-    const float y0 = rail.bottom() - faderPos(1.0) * rail.height();
     const bool brief = rail.height() < 190, tiny = rail.height() < 64;  // brief: 24 and 40 would stand on each other
     const bool nums = o.scale && !fShortMaster && !tiny;
     const float numL = kIn + 1;
-    if (l) {
-      for (float x0 : {fLevels.left(), fLevels.right() - l->bar})
-        c->drawRect(SkRect::MakeLTRB(x0, fLevels.top(), x0 + l->bar, fLevels.bottom()), fillP(0xff101217));
-      paintFaderGroove(c, *l, rail, capRect().centerY(), t ? shownCol(t->color) : 0xffd8dae0);
-      c->drawLine(rail.left() + 1, y0, rail.right() - 1, y0, strokeP(withAlpha(th.ink, 0.35f), 1));
-    } else {
+    {
       const int n = fShortMaster ? (int)kColumn : o.fader;
       const SkColor in = th.light ? mix(col, th.display, 0.13f) : th.flat ? pageC(kWell) : mix(col, pageC(kWell), 0.13f);  // a little of the channel's colour in the well (the flat look: a plain one)
-      if (n == kTwinColumn) {
-        const float bw = columnSize(n, master()).bar;
-        for (float x0 : {fCol.left() + 1, fCol.right() - 1 - bw}) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(x0, fCol.top(), x0 + bw, fCol.bottom()), corner(3.5f, kMarkR), corner(3.5f, kMarkR)), fillP(in));
-      } else if (n == kColourBars) {
-        c->drawRRect(SkRRect::MakeRectXY(fCol, 2, 2), fillP(in));
-      } else {
-        // the lines of the scale go behind the bars, from the numbers to the channel's edge
-        for (double db : {6., 0., -12., -24., -40.}) {
-          const float yy = std::round(rail.bottom() - faderPos(std::pow(10, db / 20)) * rail.height());
-          if (!nums || o.numbers == MixerOpts::kThree || (brief && db == -40)) { if (db != 0) continue; }
-          c->drawRect(SkRect::MakeLTRB(nums ? numL + 11 : kIn, yy - 0.5f, fOpen ? rail.right() + 11 : b.right() - kIn, yy + 0.5f), fillP(pageC(db == 0 ? 0xff43474f : 0xff2b2e37)));
-        }
-        ColumnInks k = columnInks(x);
-        k.well = in;
-        paintColumnGround(c, n, master(), fMid, rail.top(), rail.bottom(), capRect().centerY(), k);
+      // the lines of the scale go behind the bars, from the numbers to the channel's edge
+      for (double db : {6., 0., -12., -24., -40.}) {
+        const float yy = std::round(rail.bottom() - faderPos(std::pow(10, db / 20)) * rail.height());
+        if (!nums || o.numbers == MixerOpts::kThree || (brief && db == -40)) { if (db != 0) continue; }
+        c->drawRect(SkRect::MakeLTRB(nums ? numL + 11 : kIn, yy - 0.5f, fOpen ? rail.right() + 11 : b.right() - kIn - (fOpen ? 0 : column()), yy + 0.5f), fillP(pageC(db == 0 ? 0xff43474f : 0xff2b2e37)));
       }
+      ColumnInks k = columnInks(x);
+      k.well = in;
+      paintColumnGround(c, n, master(), fMid, rail.top(), rail.bottom(), capRect().centerY(), k);
     }
     struct Tick { double db; const char* t; };
     const bool finer = fOpen == MixerPanel::kSecLevel && !brief;  // the opened level: every 6 dB
@@ -891,17 +886,34 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
   }
   paintPanGround(c, x);
   if (t && !fMute.isEmpty()) {
-    calmBtn(lit, c, x, fMute, "M", t->mute, th.warn, SK_ColorBLACK, sel);
-    calmBtn(lit, c, x, fSolo, "S", t->solo, ui::kSoloBlue, SK_ColorWHITE, sel);
+    calmBtn(lit, c, x, fMute, like.activator == 1 ? std::to_string(fTrack + 1) : like.activator ? "" : "M", muteLit, muteCol, like.mute ? keyInk(muteCol) : SK_ColorBLACK, sel);
+    if (like.activator == 2) c->drawCircle(fMute.centerX(), fMute.centerY(), 3.5f, fillP(muteLit ? keyInk(muteCol) : muteCol));
+    calmBtn(lit, c, x, fSolo, "S", t->solo, soloCol, like.solo ? keyInk(soloCol) : SK_ColorWHITE, sel);
     if (!fArm.isEmpty()) {
       calmBtn(lit, c, x, fArm, "", armed, 0xffef4b4b, SK_ColorWHITE, sel);
       c->drawCircle(fArm.centerX(), fArm.centerY(), 3.2f, fillP(armed ? SK_ColorWHITE : 0xffc2484c));
     }
   }
+  if (t && !fRoute.isEmpty()) paintRoute(c, x, lit, sel);
   if (checks) {
     calmBtn(lit, c, x, fMonoR, "Mono", mono, th.warn, SK_ColorBLACK, sel);
     calmBtn(lit, c, x, fDimR, "Dim", dim, th.warn, SK_ColorBLACK, sel);
     calmBtn(lit, c, x, fSwapR, "L/R", swap, th.warn, SK_ColorBLACK, sel);
+  }
+}
+
+// Three slanted strokes (Ilja likes REAPER's route button, ours is flat): it plays somewhere, it sends, something comes in
+void MixerStrip::paintRoute(SkCanvas* c, const Ctx& x, Lit& lit, bool sel) {
+  calmBtn(lit, c, x, fRoute, "", false, 0, 0, sel);
+  const bool sends = sendsOut(), comes = !feeders().empty();
+  const bool on[3] = {true, sends, comes};
+  static constexpr SkColor kOn[3] = {0xff3fd39a, 0xffecc53f, 0xff4f9dff};  // colour: the three ways, the same in every theme
+  const float k = std::min(1.f, fRoute.width() / 18), x0 = fRoute.centerX() - 6.5f * k, y0 = fRoute.centerY() - 5;
+  for (int i = 0; i < 3; ++i) {
+    SkPathBuilder p;
+    const float l = x0 + i * 4.2f * k;
+    p.moveTo(l, y0 + 10).lineTo(l + 3 * k, y0).lineTo(l + 5.6f * k, y0).lineTo(l + 2.6f * k, y0 + 10).close();
+    c->drawPath(p.detach(), fillP(on[i] ? pageC(kOn[i]) : withAlpha(x.th.ink, 0.28f)));
   }
 }
 
@@ -912,21 +924,7 @@ void MixerStrip::paintConsoleOver(SkCanvas* c, const Ctx& x) {
   // the fader's cap, over the levels
   const SkRect cap = capRect();
   const float yy = cap.centerY();
-  if (const FaderLook* l = look()) paintFaderCap(c, *l, cap, t ? shownCol(t->color) : 0xffd8dae0, fDrag == Fader);
-  else if (fCapW > 0) {
-    const int n = fShortMaster ? (int)kColumn : opt().fader;
-    paintColumnSign(c, n, fMid, std::round(yy), columnInks(x));
-    if (n == kNumberCap) drawTxt(c, x, dbText(gain()), fMid, std::round(yy) + 3.6f, 10, th.flat ? th.well : keyInk(SK_ColorWHITE), 40, true, true);
-  } else {
-    const SkColor ink = fDrag == Fader || th.light ? th.accent : pageC(0xfff1f2f5);
-    c->drawRRect(SkRRect::MakeRectXY(cap, 1, 1), fillP(ink));
-    SkPath p;
-    p.moveTo(cap.right() - 1, yy);
-    p.lineTo(cap.right() + 7, yy - 5);
-    p.lineTo(cap.right() + 7, yy + 5);
-    p.close();
-    c->drawPath(p, fillP(ink));
-  }
+  if (fCapW > 0) paintColumnSign(c, fShortMaster ? (int)kColumn : opt().fader, fMid, std::round(yy), columnInks(x));
   if (fDrag == Fader && fNum.isEmpty()) {  // the value while dragging, beside the cap, unless it stands under the fader
     const std::string v = dbText(gain());
     drawTxt(c, x, v, std::min(cap.right() + 9, fW - 4 - txtW(x, v, 9.5f, false, true)), yy - 7, 9.5f, inkC(), 99, false, true);
@@ -946,7 +944,7 @@ void MixerStrip::paintConsoleOver(SkCanvas* c, const Ctx& x) {
 }
 
 std::vector<std::pair<std::string, SkRect>> MixerStrip::parts() const {
-  return {{"Effects", fFxArea}, {"Sends", fSendArea}, {"To", fOut}, {"Stereo", fPan}, {"Volume", fLevelBlock}};
+  return {{"Effects", fFxArea}, {"Sends", fSendArea}, {"Out", fOut}, {"Stereo", fPan}, {"Volume", fLevelBlock}};
 }
 
 }  // namespace fn::ui

@@ -201,7 +201,7 @@ void filtHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   }
   if (d.param("lamt")) {  // the far end of the LFO's sweep
     const double oct = std::max(.06, F.sweep / 100 * 4);
-    PicHandle h = handle("sweep", F.x(F.f * std::pow(2., oct)), F.B - 2, kSoft, "LFO amount " + pct(F.sweep), {"lamt"},
+    PicHandle h = handle("sweep", F.x(F.f * std::pow(2., oct)), F.B - 2, kSoft, "LFO depth " + pct(F.sweep), {"lamt"},
                          [F](DeviceState& s, SkPoint p, SkPoint) { s.v["lamt"] = clampd(std::log2(std::max(1e-6, F.hz(p.x()) / F.f)) / 4 * 100, 0, 100); });
     h.look = PicHandle::Ring;
     h.reach = 9;
@@ -1758,7 +1758,7 @@ void blurHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   b.look = PicHandle::Ring;
   b.reach = 9;
   o.push_back(b);
-  o.push_back(handle("hold", M.x(2 * M.at(0)), M.y(M.again()), kAmber, "Hold " + pct(M.hold) + ": how loud it goes round again", {"hold"},
+  o.push_back(handle("hold", M.x(2 * M.at(0)), M.y(M.again()), kAmber, "Feedback " + pct(M.hold) + ": how loud it goes round again", {"hold"},
                      [M](DeviceState& s, SkPoint p, SkPoint) { s.v["hold"] = clampd((M.B - p.y()) / ((M.B - M.T) * .92f) / .78 * 99, 0, 99); }));
 }
 
