@@ -83,7 +83,7 @@ protected:
         }
         V& v = *slot;
         v = V();
-        v.on = true; v.pitch = pitch; v.born = ++age_; v.pk = vel; v.f0 = dsp::mtof(pitch);
+        v.on = true; v.pitch = pitch; v.born = ++age_; v.pk = vel; v.f0 = dsp::mtof(tuned(pitch));
         const double nu = uni_.v;
         for (int k = 0; k < kUni; k++) {
             v.w[k] = k < std::lround(nu) ? 1 : 0;

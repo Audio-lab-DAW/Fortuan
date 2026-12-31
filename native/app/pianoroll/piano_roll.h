@@ -422,6 +422,7 @@ class PianoRoll : public View {
   std::function<void(const std::string&)> onSettings;
   // the song's key (its root 0..11 and the scale's name in lower case, "chromatic" = none): picked here, kept in the song
   std::function<void(int root, const std::string& scale)> onKey;
+  std::function<void(std::vector<MenuItem>& to)> moreKey;  // rows at the end of the key menu: the song's tuning (rest/tuning_menu.cpp)
   std::string scaleKey() const;
   void setKey(int root, const std::string& scale);  // from the song; tells nobody
   void keyPicked() { if (onKey) onKey(root, scaleKey()); }

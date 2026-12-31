@@ -77,7 +77,7 @@ protected:
         }
         V& v = *slot;
         v = V();
-        v.on = true; v.born = ++age_; v.vel = vel; v.f0 = dsp::mtof(pitch);
+        v.on = true; v.born = ++age_; v.vel = vel; v.f0 = dsp::mtof(tuned(pitch));
         for (int k = 0; k < kModes; k++) { v.re[k] = 0; v.im[k] = 1; v.env[k] = 1; v.fg[k] = 1; }   // every mode starts at the sine's zero
         // the strike: band-passed noise, its colour and level from the Mallet and Noise of this moment
         const double nz = p("noise") / 100, st = p("stiff");

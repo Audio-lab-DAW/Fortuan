@@ -80,6 +80,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"sing", "Sing to notes", "Sing to notes", false},
           {"audiomidi", "Audio to MIDI", "Audio to MIDI", false},
           {"songkey", "Song key", "Song key", false},
+          {"tuning", "Tuning", "Tuning", false},
           {"build", "Build designer", "Build designer", false},
           {"phrases", "Phrases and DJ check", "Phrases and DJ check", false}}},
       {"Working on clips", {

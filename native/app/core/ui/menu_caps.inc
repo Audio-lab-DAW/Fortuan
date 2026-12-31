@@ -428,6 +428,7 @@
     {"Open warp view (inside clip)", "Open Warp View (Inside Clip)"},
     {"Open: click the slot again to end it", "Open: Click the Slot Again to End It"},
     {"Opens again next time", "Opens Again Next Time"},
+    {"Other frequency…", "Other Frequency…"},
     {"Otherwise, by chance", "Otherwise, by Chance"},
     {"Output volume\xE2\x80\xA6", "Output Volume\xE2\x80\xA6"},
     {"Own size", "Own Size"},

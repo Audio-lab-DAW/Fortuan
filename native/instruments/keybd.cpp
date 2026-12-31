@@ -103,7 +103,7 @@ protected:
         V* s = nullptr; for (V& v : v_) if (!v.on) { s = &v; break; }
         if (!s) { s = &v_[0]; for (V& v : v_) if ((!v.held && s->held) || (v.held == s->held && v.age > s->age)) s = &v; cut_ += (s->lastL + s->lastR) * .5; }
         *s = V(); s->on = s->held = true; s->pitch = pitch; s->vel = std::min(1.2, vel); s->kind = kind_; s->num = ++count_;
-        if (kind_ == ORGAN) { if (!down) { pe_ = 1; } }
+        if (kind_ == ORGAN) { if (!down) { pe_ = 1; } wire(*s); }
         else strike(*s);
         quiet_ = 0;
     }
@@ -133,9 +133,10 @@ private:
         double vel = 0, env = 0, rel = 1, pmWas = 0, lastL = 0, lastR = 0, thump = 0, amp = 1;
         double re[kTones] = {}, im[kTones] = {}, cr[kTones] = {}, ci[kTones] = {}, w[kTones] = {}, fade[kTones] = {};
         double ph[3] = {}, dt[3] = {}, wow = 0;
+        int wheel[9] = {};   // the organ's, one for each drawbar
     };
     double k(int i) const { return *d_[i]; }
-    double hz(int pitch) const { return 440 * std::exp2((pitch - 69 + k(TUNE) + k(FINE) / 100) / 12); }
+    double hz(int pitch) const { return 440 * std::exp2((tuned(pitch) - 69 + k(TUNE) + k(FINE) / 100) / 12); }
 
     void rest() {
         awake_ = false; for (V& v : v_) v = V();
@@ -246,6 +247,17 @@ private:
         }
         return y * .115;
     }
+    // which wheels a key sounds: in a tuning of the song a drawbar takes the wheel nearest to its own pitch, so an octave stays one
+    void wire(V& v) const {
+        for (int i = 0; i < 9; i++) {
+            v.wheel[i] = fold(v.pitch + kFoot[i] - kLow);
+            if (!tuning().on) continue;
+            double want = tuned(v.pitch) + kFoot[i], best = 1e9; const double top = tuned(kLow + kWheels - 1), low = tuned(kLow);
+            if (top - low > 24) { while (want > top + .5) want -= 12; while (want < low - .5) want += 12; }
+            for (int w = 0; w < kWheels; w++) { const double off = std::fabs(tuned(kLow + w) - want); if (off < best - 1e-9) { best = off; v.wheel[i] = w; } }
+        }
+    }
+    void retuned() override { wTune_ = -1; for (V& v : v_) if (v.on && v.kind == ORGAN) wire(v); }
     static int fold(int i) { while (i < 0) i += 12; while (i >= kWheels) i -= 12; return i; }
 
     void control() {
@@ -285,7 +297,7 @@ private:
         if (any) {
             double bar[9]; for (int i = 0; i < 9; i++) bar[i] = k(i) < .05 ? 0 : std::pow(10.0, (k(i) - 8) * 3 / 20) * std::min(1.0, k(i));
             const double perc = k(PERC) / 100 * 1.6 * pe_; pe_ *= std::exp(-kCt / (.16 * sr_));
-            const int pf = third_ ? 19 : 12;
+            const int pf = third_ ? 4 : 3;
             for (V& v : v_) {
                 if (!v.on || v.kind != ORGAN) continue;
                 v.age += kCt; if (!v.held) v.rel += kCt;
@@ -293,16 +305,16 @@ private:
                 for (int i = 0; i < 9; i++) {
                     const double wait = click * .006 * hash(v.pitch, i) * sr_;                // the contacts close and open one by one
                     const bool shut = v.held ? v.age > wait : v.rel < wait; left |= shut;
-                    if (shut && bar[i] > 0) wt_[fold(v.pitch + kFoot[i] - kLow)] += bar[i] * a;
+                    if (shut && bar[i] > 0) wt_[v.wheel[i]] += bar[i] * a;
                 }
-                if (v.held && perc > 1e-4) wt_[fold(v.pitch + pf - kLow)] += perc;
+                if (v.held && perc > 1e-4) wt_[v.wheel[pf]] += perc;
                 if (!v.held && !left) v.on = false;
             }
         } else if (!nWheel_) return;
         nWheel_ = 0; const double tune = pm_ * std::exp2((k(TUNE) + k(FINE) / 100) / 12);
         const bool turned = tune != wTune_; wTune_ = tune;
         for (int i = 0; i < kWheels; i++) {
-            if (turned) { const double w = TAU * std::min(.49 * sr_, 440 * std::exp2((kLow + i - 69) / 12.0) * tune) / sr_; wcr_[i] = std::cos(w); wci_[i] = std::sin(w); }
+            if (turned) { const double w = TAU * std::min(.49 * sr_, 440 * std::exp2((tuned(kLow + i) - 69) / 12.0) * tune) / sr_; wcr_[i] = std::cos(w); wci_[i] = std::sin(w); }
             if (wt_[i] <= 0 && wa_[i] < 1e-6) { wa_[i] = 0; continue; }
             const double m = 1.5 - .5 * (wre_[i] * wre_[i] + wim_[i] * wim_[i]); wre_[i] *= m; wim_[i] *= m;   // keeps its size
             list_[nWheel_++] = i;

@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include "key_tuning.h"
 
 namespace al {
 namespace latt {
@@ -151,6 +152,7 @@ public:
     Core(const Core&) = delete;
     Core& operator=(const Core&) = delete;
     float drV[kDrN]; uint32_t drSeq = 0;
+    const KeyTuning* tuning = nullptr;   // the instrument's: where the song's keys sound (key_tuning.h)
     double pm = 1;   // the pitch factor (bend, vibrato): the instrument's pmFn at each block start; 1 in the web engine and the effect
     double (*pmFn)(void*) = nullptr; void* pmCtx = nullptr;
 
@@ -341,7 +343,7 @@ private:
         if (pfade_ <= 0 && (tL_ != pL_ || tR_ != pR_)) { qL_ = pL_; qR_ = pR_; pL_ = tL_; pR_ = tR_; pfade_ = 1; }   // the pick-ups move over by a crossfade
         return moved;
     }
-    double noteHz(int n) const { return 440 * kpow2((n - 69 + tune_ + fine_ / 100) / 12) * kpow2((tens_ - 50) / 50); }
+    double noteHz(int n) const { return 440 * kpow2(((tuning && tuning->on ? tuning->at(n) : (double)n) - 69 + tune_ + fine_ / 100) / 12) * kpow2((tens_ - 50) / 50); }
     // the per-note part: tension and stiffness from the note, the stability limit, the force and output scales
     void design(Voice& v) {
         int k = 1; while (!design(v, k) && !lowA_ && n_ <= (k == 1 ? 288 : k == 2 ? 72 : 0)) k *= 2;   // two steps up to half the largest grid, four on the smallest ones and the string

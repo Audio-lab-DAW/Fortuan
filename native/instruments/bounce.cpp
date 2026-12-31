@@ -254,7 +254,7 @@ private:
     }
     // the modes of a bank for its note (frequency ratios, levels, how each one's decay follows Damping)
     void modes(Bank& k) {
-        const double f = 440 * std::exp2((k.pitch + tuneS_ - 69) / 12.0);
+        const double f = 440 * std::exp2((tuned(k.pitch) + tuneS_ - 69) / 12.0);
         k.n = 0; k.str = k.mat == 3;
         const double mg = kMG[k.mat];
         if (k.str) {
@@ -276,7 +276,7 @@ private:
     }
     // rotation coefficients from the gliding Decay, Damping, Tune and the pitch bend
     void coef(Bank& k) {
-        const double f = 440 * std::exp2((k.pitch + tuneS_ - 69) / 12.0), kt = k.str ? .4 : kMat[k.mat].kt;
+        const double f = 440 * std::exp2((tuned(k.pitch) + tuneS_ - 69) / 12.0), kt = k.str ? .4 : kMat[k.mat].kt;
         const bool rOnly = k.apDec == decS_ && k.apDmp == dmpS_ && k.apTune == tuneS_;
         k.f = f;
         const double T = decS_ * std::pow(262 / f, kt), fp = f * pm_;

@@ -13,7 +13,7 @@ class Lattice : public Instrument {
 public:
     Lattice() {
         for (const ParamInfo& pi : params()) vals_[pi.key] = pi.def;   // every key exists: a live set() never allocates
-        core_.pmFn = &Lattice::pmThunk; core_.pmCtx = this;
+        core_.pmFn = &Lattice::pmThunk; core_.pmCtx = this; core_.tuning = &tuning();
     }
     const std::vector<ParamInfo>& params() const override {
         static const std::vector<ParamInfo> P = [] {

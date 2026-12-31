@@ -440,7 +440,7 @@ protected:
         } else for (int s = 0; s < P.n; s++) { F_.ref[s]++; sl[ns++] = s; }
         V& v = vo_[nv_++];
         v = V();
-        v.pitch = pitch; v.hz = dsp::mtof(kf_ ? pitch : 60); v.vel = std::max(0.0, std::min(1.5, vel)); v.born = cnt_++;
+        v.pitch = pitch; v.hz = dsp::mtof(kf_ ? tuned(pitch) : 60); v.vel = std::max(0.0, std::min(1.5, vel)); v.born = cnt_++;
         v.nz = (uint32_t)pitch * 7919u + (uint32_t)v.born * 104729u + 1u; if (!v.nz) v.nz = 1;
         v.ns = ns; for (int i = 0; i < ns; i++) v.sl[i] = sl[i];
         v.pair = pn_ || P.ops < 2; v.L = v.pair ? 2 : P.ops; v.n = v.pair ? ns * 2 : ns;

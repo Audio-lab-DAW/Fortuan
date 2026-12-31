@@ -61,6 +61,7 @@
 #include "cmds/track_menu.h"
 #include "rest/analysis.h"
 #include "rest/rest_util.h"
+#include "rest/tuning_window.h"
 #include "rest/rest.h"
 #include "imports/build.h"
 #include "lessons/lessons.h"
@@ -1936,7 +1937,7 @@ bool AppCore::newSong(const std::string& key, double bpm) {
     if (key.rfind(tpl::kMine, 0) == 0)  // one of your own: it opens as a new song, the template's file stays as it is
       return fArr->open(fHost.settingsDir() + "/templates/" + key.substr(3), err, [](song::Song& s) { s.name = "Untitled"; s.path.clear(); });
     auto s = std::make_unique<song::Song>();
-    return s->openValue(tpl::builtin(key, bpm), "Untitled") && fArr->openSong(std::move(s));
+    return s->openValue(rest::withNewTuning(*this, tpl::builtin(key, bpm)), "Untitled") && fArr->openSong(std::move(s));
   }, key.empty());
   if (!err.empty()) fUi.notify("Template " + err, 3);
   return ok;
@@ -2403,6 +2404,7 @@ void AppCore::filesDropped(const std::vector<std::string>& paths, float x, float
   };
   if (fDevices && !paths.empty() && (sound(paths[0]) || dev::canvasPhotoFile(paths[0])) && fDevices->canvasDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;
   if (fDevices && !paths.empty() && sound(paths[0]) && fDevices->castDrop(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()), paths[0])) return;  // Ballistic's picture: a cast
+  if (paths.size() == 1 && std::filesystem::path(paths[0]).extension() == ".scl") { rest::openTuning(*this, paths[0]); return; }  // a Scala scale
   if (!paths.empty() && loops::isSampled(paths[0]) && fArr && fArr->song()) {  // SoundFont, SFZ: a Sampler on a new track
     midiwin::Hub::DropSpot d;
     if (midiwin::hub().dropAt) d = midiwin::hub().dropAt(SkPoint::Make(x / fUi.zoom(), y / fUi.zoom()));

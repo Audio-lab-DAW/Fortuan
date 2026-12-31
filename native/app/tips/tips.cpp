@@ -35,6 +35,7 @@
 #include "song/shape.h"
 #include "song/song.h"
 #include "song/song_key.h"
+#include "rest/tuning_window.h"
 #include "tips/demo_song.h"
 #include "tips/stage.h"
 #include "timing/windows.h"
@@ -127,20 +128,20 @@ At noteUp(float rows, double beats) {
   return [=](Screen& A) { const SkPoint p = A.window()->pointerPos(); const ui::PrCanvas* C = A.pianoRoll()->canvas(); return SkPoint{p.x() + float(beats * C->ppb), p.y() - rows * C->rowH}; };
 }
 // a button or a menu's entry by its words: the menu in front first, then the rest of the window
-const ui::View* wordsIn(const ui::View* v, const std::string& w) {
+const ui::View* wordsIn(const ui::View* v, const std::string& w, float tall) {
   if (v->hidden()) return nullptr;
   const std::string d = v->describe();
-  if (d.rfind(w, 0) == 0 && (d.size() == w.size() || d[w.size()] == '.' || d[w.size()] == ':') && v->bounds().width() > 4 && v->bounds().height() < 100) return v;
-  for (auto& k : v->children()) if (const ui::View* f = wordsIn(k.get(), w)) return f;
+  if (d.rfind(w, 0) == 0 && (d.size() == w.size() || d[w.size()] == '.' || d[w.size()] == ':') && v->bounds().width() > 4 && v->bounds().height() < tall) return v;
+  for (auto& k : v->children()) if (const ui::View* f = wordsIn(k.get(), w, tall)) return f;
   return nullptr;
 }
-At words(const char* w) {
+At words(const char* w, float tall = 100) {  // tall: for a picture taller than a button
   return [=](Screen& A) {
     std::vector<ui::View*> in = A.window()->layers();
     std::reverse(in.begin(), in.end());
     if (A.pianoRoll()->isOpen()) in.push_back(A.pianoRoll()->boxes());
     in.push_back(&A);
-    for (const ui::View* l : in) if (const ui::View* v = wordsIn(l, w)) { const SkRect r = v->bounds(); return inWin(v, r.width() / 2, r.height() / 2); }
+    for (const ui::View* l : in) if (const ui::View* v = wordsIn(l, w, tall)) { const SkRect r = v->bounds(); return inWin(v, r.width() / 2, r.height() / 2); }
     return A.window()->pointerPos();
   };
 }
@@ -811,6 +812,11 @@ const std::vector<Tip>& all() {
        },
        [](Act& a) { a.to(words("song key number")).drag(moved(0, -42), 1.6).wait(0.8).drag(moved(0, -28), 1.2); },
        [](Screen& A) { return song::keyMoved(A.song()->value()) == 5; }, "song.key"},
+      {"song.tuning", "Notes", "Own tuning", "Edit, Tuning: drag a key up or down and the whole song plays it there. Or load a Scala scale file.",
+       {{0, Key::Unknown, "drag a key"}}, kWide,
+       [](Screen& A) { A.setTrackScale(1.2f); A.window()->openLayer(rest::tuningWindow(&A), {410, 44}, false, false); },
+       [](Act& a) { a.to(words("tuning keys", 400)).drag(moved(0, 24), 1.6).wait(0.8).drag(moved(0, -9), 1.2); },
+       [](Screen& A) { return !A.song()->value().get("tun").isNull(); }, "song.tuning"},
       // ---- the marquee (arrange/range_box.h)
       {"marquee.transform", "Marquee", "Transform it like a picture", "Draw it and its handles show. Sides stretch, top and bottom make it stronger or weaker, corners tilt.",
        {{0, Key::Unknown, "pull a handle"}}, kMid, [](Screen& A) { curve(A, kDrums, {{0, 0.4}, {4, 0.7}, {8, 0.4}, {24, 0.4}}); marquee(A); },
