@@ -70,6 +70,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
   prefs.define("updates.olderStayed", Json(""));  // the older copies of the app that could not go to the Trash
   prefs.define("updates.refused", Json(""));  // a version that could not be put in place: Automatic updates leaves it to a click
   prefs.define("updates.checked", Json(0));  // when the update page last answered
+  prefs.define("live.splitStyles", Json(false));  // layers go to a track for each play style (files/play_style.h)
   prefs.define("live.recordTo", Json("auto"));  // what Record does while Live is on: auto, song or part (files/live_rec.h)
   prefs.define("updates.skip", Json(""));    // the version the user went back from: not offered by itself any more
   prefs.define("look.ownThemes", Json::array());  // the saved themes of Settings > Look > Theme
@@ -138,7 +139,7 @@ void AppFrame::begin() {
     if (id == "look.follow" || id == "look.dayTheme" || id == "look.nightTheme") followDay(true);
     if (id == "look.ownThemes") offerThemes();
     if (id == "look.stageLive" || id == "live.black" || id == "live.light") fLiveOwn = false;
-    if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "live.black" || id == "live.light" || id == "live.ground" || id == "live.clips" || id == "look.safe" || id == "look.accentTrack") applyLook();
+    if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "live.black" || id == "live.light" || id == "live.ground" || id == "live.clips" || id == "look.safe" || id == "look.accentTrack" || id == "look.shade" || id == "look.trackHues") applyLook();
     if (id == "look.language" && lang::set(prefs.text("look.language"))) fWin.wordsChanged();
     if (fClock) static_cast<ClockView*>(fClock)->saveSoon();
   });
@@ -150,6 +151,7 @@ void AppFrame::begin() {
   updater.setOrigin("https://github.com/Audio-lab-DAW/", "https://github.com/Fortuan-Audio/", "https://github.com/Fortuan421/");  // every name the account has had
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
+    if (updateMark) updateMark(v);
     if (saidLater(v) || fetchUpdate()) return;
     fOffer = !offerUpdate();  // something is open or playing: a line now, the window when the user comes back to the app
     if (fOffer) notices.post("Fortuan " + v + " is out. Help > Check for Updates installs it.", 0, updateBusy && updateBusy() ? Notices::Once : Notices::Loud);
@@ -166,6 +168,7 @@ void AppFrame::begin() {
   updater.lastCheck = prefs.number("updates.checked");
   updater.onChecked = [this] { prefs.set("updates.checked", Json(updater.lastCheck)); };
   updater.onReady = [this] {
+    if (updateMark) updateMark(updater.manifest().label());
     if (updater.going()) {
       fUpdateWaited = false;
       updateStep(-1);
@@ -213,7 +216,7 @@ void AppFrame::applyLook() {
   std::string id = prefs.text("look.theme");
   if (!fLiveOwn && fLive && prefs.flag("look.stageLive")) id = "stage";
   if (!fLiveOwn && fParts && prefs.flag("live.black")) id = stageTheme();
-  const ThemeFlags f{prefs.flag("look.safe"), prefs.flag("look.accentTrack") ? fHue : -1};
+  const ThemeFlags f{prefs.flag("look.safe"), prefs.flag("look.accentTrack") ? fHue : -1, (int)std::lround(prefs.number("look.shade")), prefs.text("look.trackHues") != "theme"};
   if (id != fWin.theme().id || !(f == themeFlags)) {
     themeFlags = f;
     fWin.setTheme(id);
