@@ -659,8 +659,9 @@ private:
             auto on = [&](size_t i) { return i < b.size() && b[i] == '1'; };
             p = objWith(p, key("bs"), Value::str(b.empty() ? "10" : std::string(on(0) ? "1" : "0") + (on(1) || on(2) ? "1" : "0")));
         }
+        // the name a Pro EQ's live spectrum, a measuring device's readings and a Looper's tape come under (eqs_spec.h, dev_tap.h, dev_looper.h)
+        if (const std::string_view ty = f.get("type").str(); id.isStr() && (ty == "eq" || ty == "loud" || ty == "spec" || ty == "tuner" || ty == "measure" || ty == "loopr" || ty == "outbd")) p = objWith(p, key("_nbid"), id);
         // the name a Pro EQ's live spectrum and a measuring device's readings come under (eqs_spec.h, dev_tap.h)
-        if (const std::string_view ty = f.get("type").str(); id.isStr() && (ty == "eq" || ty == "loud" || ty == "spec" || ty == "tuner" || ty == "measure")) p = objWith(p, key("_nbid"), id);
         if (f.get("type").str() == "mlim" && truthy(f.get("sec").get("on"))) p = limiterSections(f, p);
         // Quality: "High quality everywhere" is the song's own "sq" ('clean'), so it holds for every device, one added later, one on the
         // Master and one in a Rack alike. An older song wrote it at each effect ("q", 'clean' or 'classic'): that one goes first.
@@ -1140,7 +1141,7 @@ private:
     // dial in a place reaches the engine while the song plays (native/instruments/etrum.cpp)
     Value etrumInst(const Value& I) const {
         Value o = I;
-        for (const char* k : {"a", "b"}) {
+        for (const char* k : {"a", "b", "c", "d"}) {
             if (!I.get(k).isObj() || I.get(k).get("preset").str() == "etrum") continue;
             const Value J = instOf(I.get(k)); ObjBuilder rest;
             for (uint32_t i = 0; J.isObj() && i < J.obj()->size(); i++) {

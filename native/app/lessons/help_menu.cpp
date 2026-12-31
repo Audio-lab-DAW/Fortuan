@@ -1,6 +1,7 @@
 // Fortuan Native: the small menu under the ? button and the Tutorials window (Ilja's picks HM3, HJ1 and LS2 of 26 Dec 2026). The
 // menu: a search that finds tutorials, short films and commands, then the two ways: point at things, or tutorials. The window:
 // every tutorial by what it is for, and the short films (tips/) under them.
+#include <algorithm>
 #include "core/safe_text.h"
 #include "core/ui/win_tab.h"
 #include "feedback/feedback.h"
@@ -321,6 +322,23 @@ class HelpMenu : public Box {
     }
     const bool taught = !seen.empty() || !films.empty();
     fOther = !fLines.empty();
+    if (!q.empty() && fLines.empty()) {  // no text has every word: the nearest ones, the best first
+      std::vector<std::pair<int, std::function<void()>>> closest;
+      for (const LessonDef* l : ordered()) {
+        std::string in = l->goal;
+        for (auto& s : l->steps) in += std::string(" ") + s.title;
+        if (int n = nearness(q, l->title, in)) closest.push_back({n, [&, l] { line(l->title, "Tutorial · " + std::to_string(l->minutes) + " min", [this, id = std::string(l->id)] { run(id); }); }});
+      }
+      for (auto& t : tips::all())
+        if (int n = nearness(q, t.title, t.text)) closest.push_back({n, [&, p = &t] { line(p->title, "Short film", [this, a, id = std::string(p->id)] { later([a, id] { tips::open(a->ui(), id); }); }); }});
+      for (auto& m : app.frame().cmds.search("", 4000)) {
+        const frame::CommandDef& c = *m.cmd;
+        if (c.id.rfind("lm.", 0) == 0 || c.id == "help.menu") continue;
+        if (int n = nearness(q, c.title, c.keywords)) closest.push_back({n, [&, p = m.cmd] { line(p->title, app.frame().cmds.keyText(p->id), [this, id = p->id] { run(id); }); }});
+      }
+      std::stable_sort(closest.begin(), closest.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+      for (size_t i = 0; i < closest.size() && i < 4; ++i) closest[i].second();
+    }
     if (!q.empty() && fLines.empty()) fHits->add<Label>("Nothing found", 2, Label::Mut)->padding(5, 8);
     fHits->setHidden(q.empty());
     offer(q.empty() || taught ? std::string() : safeWords(typed));

@@ -1744,7 +1744,7 @@ void testHowItWorks(const std::string& out) {
   r.settle(0.4);
   const ChangeGuide* newest = nullptr;  // the first big change of this version that says how it works
   for (auto& n : notes)
-    if (!newest) newest = guideFor(n.title);
+    if (!newest && compareVersions(n.version, r.fr().updater.current()) <= 0) newest = guideFor(n.title);  // the lines of the coming version may stand above
   check(newest && r.findAny("step " + newest->steps[0].first) != nullptr && r.findAny(newest->steps[0].second) != nullptr && r.findAny("Show me") != nullptr, "What is new: steps with their signs and a Show me button");
   r.shot("what-is-new");
   if (View* b = r.findAny("Show me")) {

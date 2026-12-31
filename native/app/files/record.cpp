@@ -110,6 +110,46 @@ void FileServices::setMonitoring(int ti, const std::string& m) {
   fWin.notify("You hear the input through this track. With speakers near the microphone it can howl: use headphones.", 2);
 }
 
+namespace {
+// an Outboard with an input stands in these effects, switched on
+bool withInput(const fm::Value& F) {
+  for (size_t i = 0; i < F.size(); ++i) {
+    const fm::Value f = F.at(i), on = f.get("on"), p = f.get("p"), in = p.get("in");
+    if (f.get("type").str() == "outbd" && !(on.isBool() && !on.boolean()) && in.isStr() && in.str() != "off" && !in.str().empty()) return true;
+  }
+  return false;
+}
+bool takesInput(const fm::Value& master, const fm::Value& tracks) {
+  if (withInput(master)) return true;
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    if (withInput(tracks.at(i).get("fx"))) return true;
+    const fm::Value I = tracks.at(i).get("inst"), in = I.get("in");
+    if (I.get("preset").str() == "outbi" && in.isStr() && in.str() != "off" && !in.str().empty()) return true;
+  }
+  return false;
+}
+}  // namespace
+
+void FileServices::measureOutboard(const std::string& name, bool synth, std::function<void(bool, double, const std::string&)> done) {
+  if (!fArr || !fArr->engine().hasSound()) return done(false, 0, "Audio engine is off.");
+  if (fArr->playing()) fArr->stop();
+  std::string id;
+  fm::json::writeString(id, name);
+  fArr->engine().send("{\"cmd\":\"outboard\",\"id\":" + id + (synth ? ",\"synth\":true}" : "}"), [synth, done = std::move(done)](const std::string& a) {
+    bool ok = false;
+    const Json j = Json::parse(a, &ok);
+    const Json* o = j.find("ok");
+    if (ok && o && o->boolean()) return done(true, j.getNum("ms"), "");
+    const std::string e = ok ? j.get("error") : "";
+    done(false, 0, e == "silent" && synth ? "Your synth was not heard. Check its MIDI channel, the cables, Input and the input device in Settings > Audio."
+                 : e == "silent" ? "Nothing came back. Check the cables, Output, Input and the input device in Settings > Audio."
+                 : e == "lost" && synth ? "The notes came back at different times. Choose a short, sharp sound without echo on your synth while you measure."
+                 : e == "lost" ? "Sound came back, but not the chirps. Turn echo and heavy distortion on your hardware off while you measure."
+                 : e == "busy" ? "Fortuan is recording or measuring something else. Try again when it is done."
+                               : "The input is closed. Choose an input device in Settings > Audio.");
+  });
+}
+
 void FileServices::syncMonitor(bool force) {
   song::Song* s = fArr ? fArr->song() : nullptr;
   if (fVoice) fVoice->songChanged();
@@ -123,21 +163,24 @@ void FileServices::syncMonitor(bool force) {
       list += std::string(list.empty() ? "" : ",") + "{\"id\":\"" + plain(id) + "\",\"ch\":" + inputChannels(trackInput(i)) + ",\"mode\":\"" +
               m + "\",\"armed\":" + (armed ? "true" : "false") + "}";
     }
-  if (!force && list == fMonSent) return;
-  if (list.empty() && fMonSent.empty()) return;  // the input stays closed
-  auto line = [&](const std::string& l) {
+  const bool open = s && recInput.empty() && takesInput(s->value().get("mfx"), s->value().get("tracks")), was = fOutbOpen;
+  if (!force && list == fMonSent && open == was) return;
+  if (list.empty() && fMonSent.empty() && !open && !was) return;  // the input stays closed
+  fOutbOpen = open;
+  if (open && !was && fArr->engine().microphone(true) < 0) fWin.notify("Outboard can't hear your hardware. " + recordProblem("\"error\":\"microphone refused\""), 3);
+  auto line = [&](const std::string& l, bool open) {
     std::string q;
     fm::json::writeString(q, "[" + l + "]");
-    std::string r = "{\"cmd\":\"vxin\",\"tracks\":" + q;
+    std::string r = "{\"cmd\":\"vxin\",\"tracks\":" + q + (open ? ",\"open\":true" : "");
     const std::string uid = fFrame.prefs.text("audio.input");
     if (!uid.empty()) { std::string u; fm::json::writeString(u, uid); r += ",\"uid\":" + u; }
     return r + "}";
   };
   // another device: the input closes first (the engine keeps an open one)
-  if (force && !fMonSent.empty() && !list.empty()) fArr->engine().send(line(""), nullptr);
+  if (force && (!fMonSent.empty() || was) && (!list.empty() || open)) fArr->engine().send(line("", false), nullptr);
   fMonSent = list;
   hear();
-  fArr->engine().send(line(list), [this, some = !list.empty()](const std::string& a) {
+  fArr->engine().send(line(list, open), [this, some = !list.empty() || open](const std::string& a) {
     bool ok = false;
     const Json j = Json::parse(a, &ok);
     const Json* o = j.find("ok");
@@ -328,11 +371,11 @@ void FileServices::installRecord() {
     });
   C("rec.keepPlayed", "Keep what was just played or sung (armed audio tracks)", "record capture before early pre retroactive missed take sound audio input", [this] { keepPlayed(); });
   C("rec.disarmAll", "Disarm all tracks", "record arm off", [this] { fArr->disarmAll(); });
-  C("rec.punch", "Record only inside loop", "record punch in out range drop locators", [this] {
+  C("rec.punch", "Punch in and out: record only between the locators", "record punch range drop in", [this] {
       const bool on = !fFrame.prefs.flag("rec.punch");
       fFrame.prefs.set("rec.punch", Json(on));
       fArr->timeline()->invalidate();
-      fWin.notify(on ? "Record keeps only what is inside the loop" : "Record keeps everything again", 0);
+      fWin.notify(on ? "Punch is on: Record keeps only what lies between the left and right locator" : "Punch is off", 0);
     }, [this] { return fFrame.prefs.flag("rec.punch"); });
   C("rec.fixed", "Fixed length recording on or off", "record length bars stop by itself push", [this] {
       const bool on = !fFrame.prefs.flag("rec.fixed");
@@ -348,8 +391,8 @@ void FileServices::installRecord() {
         m.label = label; m.check = true; m.checked = on; m.run = [this, cmd] { fFrame.cmds.run(cmd); };
         items.push_back(m);
       };
-      tick("Record Only Inside Loop", fFrame.prefs.flag("rec.punch"), "rec.punch");
-      tick("Stop Recording by Itself", fFrame.prefs.flag("rec.fixed"), "rec.fixed");
+      tick("Punch in and out: only between the locators", fFrame.prefs.flag("rec.punch"), "rec.punch");
+      tick("Fixed length: stop recording by itself", fFrame.prefs.flag("rec.fixed"), "rec.fixed");
       tick("Quantize notes while recording", fFrame.prefs.flag("midi.recQuantize"), "rec.quantize");
       tick("Loop recording of notes: one take lane per pass", !fFrame.prefs.flag("midi.takesOverdub"), "rec.midiTakes");
       items.push_back({"-"});
