@@ -114,6 +114,7 @@ struct DeviceHost {
   std::function<void(const std::string& id)> change;       // the rail's Change button: try other devices in this place
   std::function<std::vector<ui::MenuItem>(const std::string& id)> modeItems;  // a merged device's modes (family.h)
   std::function<void(const std::string& id)> fair;           // Alt + click on an effect's on/off: fair compare
+  std::function<void(const std::string& id)> blind;          // Alt + click on Compare: blind test of this effect
   std::function<bool(const std::string& id)> fairHere;       // false: not here (the Master's effects have no fair compare); empty = everywhere
   std::function<void(const std::string& id, std::function<void(bool ok, double db)> done)> match;  // how much louder this effect makes the sound
   std::function<std::vector<std::string>()> midiOuts;  // the MIDI outputs there are now

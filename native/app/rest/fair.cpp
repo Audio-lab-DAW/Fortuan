@@ -165,6 +165,13 @@ void installFair(AppCore& app, Reg& C) {
     if (t < 0 || t >= (int)S->tracks.size() || S->tracks[t].fx.empty()) { ap->ui().notify("The selected track has no effect to compare", 2); return; }
     fairCompare(*ap, t, S->tracks[t].fx.back().id);
   });
+  C("fx.blind", "Blind test: selected track's last effect", "Edit", "blind test compare ab a b hidden effect", [ap] {
+    song::Song* S = songOf(*ap);
+    if (!S) return needSong(*ap);
+    const int t = ap->arrangement()->selTrack;
+    if (t < 0 || t >= (int)S->tracks.size() || S->tracks[t].fx.empty()) { ap->ui().notify("The selected track has no effect to compare", 2); return; }
+    blindCompare(*ap, t, S->tracks[t].fx.back().id);
+  });
   C("fx.difference", "Delta: hear only what the last effect changes, or the song again", "Edit", "delta difference listen effect only wet dry change adds takes away", [ap] {
     song::Song* S = songOf(*ap);
     if (!S) return needSong(*ap);

@@ -531,6 +531,7 @@ const BarLine kBar[] = {
     item("Delta: Only What Last Effect Changes", "fx.difference"),
     sub("Fair Compare"),
     item("Track's Last Effect Off and On", "fx.fair"),
+    item("Blind Test Last Effect", "fx.blind"),
     item("End Fair Compare", "fx.fairOff"),
     end(),
     line(),
