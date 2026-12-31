@@ -562,6 +562,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Set Up Again… `help.setup`
 - Learn Push… `push.learn`
 - Assistant `help.assistant`
+- Connect Claude… `help.connectClaude`
 
 - Key Sheet (Shift+/) `help.keySheet`
 - Keyboard Shortcuts… (Ctrl+/) `help.shortcuts`

@@ -152,6 +152,12 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "heat") return {lin, lin * .8f, quiet ? 0.f : .6f * w, lin * 9, quiet ? 0.f : .5f * w};   // in, out, how far held back, how deep into the curve, how far the highs are held down
   if (type == "widen") return {lin, lin * .5f, lin * .4f, 9 + 5 * w, -8 - 5 * w, 15 + 20 * w, 21 + 24 * w};  // the sound, two copies, their cents, their ms
   if (type == "wear") return {lin, lin * .8f, quiet ? 0.f : 1.2f * w, quiet ? 0.f : .2f * w};  // in, out, the head's sway (ms), what a dropout takes
+  if (type == "detail") {  // the input, a render is heard, 28 bands of the input and 28 of what is added
+    std::vector<float> r(58, -120.f);
+    r[0] = lin; r[1] = quiet ? 0.f : 1.f;
+    if (!quiet) for (size_t i = 0; i < 28; ++i) { r[2 + i] = -20.f - (float)i - 6 * w; r[30 + i] = -60.f + (float)i + 6 * w; }
+    return r;
+  }
   if (type == "matr") return {lin, lin * .8f, (float)(220 * (1 + w))};                             // in, out, the pitch the pieces follow
   if (type == "chop") return {lin, lin * .7f, 1 - .5f * w, (float)(t * 2)};                       // the sound, the pieces, how far they step back, the song's beat
   if (type == "catch") {  // two levels, how many notes, how many ring on; then eight notes: number, heard, played, loudness, two harmony notes
@@ -354,7 +360,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 53 && n == 2193, "instrument presets: 2193 in 53 instruments");
+  check(with == 54 && n == 2221, "instrument presets: 2221 in 54 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {

@@ -22,7 +22,7 @@
    "items": [
     {"id": "playback", "kind": "sound", "icon": "song", "name": "Playback", "sub": "clips, tempo, warping by kind and piece", "code": ["native/engine/thalamus"], "now": "128 samples at a time while you play: 2.7 ms at 48 kHz.", "goal": "64 samples or fewer, without a click.", "next": "Reserve a processor core for sound on Fortuan OS, then try 64."},
     {"id": "instruments", "kind": "sound", "icon": "piano", "name": "Instruments", "sub": "49 built in", "code": ["native/instruments"]},
-    {"id": "effects", "kind": "sound", "icon": "fx", "name": "Effects and MIDI tools", "sub": "105 built in", "code": ["native/engine/core"]},
+    {"id": "effects", "kind": "sound", "icon": "fx", "name": "Effects and MIDI tools", "sub": "106 built in", "code": ["native/engine/core"], "note": "Catch hears the notes in a sound and plays another track or a MIDI output."},
     {"id": "plugins", "kind": "sound", "icon": "plug", "name": "Your plug-ins", "sub": "VST3, CLAP, LV2, with ARA", "code": ["native/engine/plug", "native/host"], "note": "Run inside the app: one that crashes can take Fortuan down. The first scan runs apart.", "now": "Mac and Windows: inside the app, so one crash closes Fortuan. Linux: kept apart.", "goal": "A broken plug-in never stops the music.", "next": "Keep plug-ins apart on Mac and Windows too.", "step": 3},
     {"id": "mixgraph", "kind": "sound", "icon": "mix", "name": "Mixer", "sub": "tracks, groups, sends, master", "code": ["native/engine/mix"]},
     {"id": "mod", "kind": "notes", "icon": "mod", "name": "Modulation", "sub": "moves any dial"},
@@ -54,6 +54,7 @@
   {
    "title": "Online, only when used",
    "items": [
+    {"id": "claude", "kind": "net", "icon": "chat", "name": "Your Claude", "sub": "works on your song", "code": ["native/app/ai"], "note": "Claude on this computer uses the assistant's tools, on the user's own plan. Off until added."},
     {"id": "assistant", "kind": "net", "icon": "chat", "name": "Assistant", "sub": "the service you choose"},
     {"id": "updates", "kind": "net", "icon": "down", "name": "Updates", "sub": "new versions", "code": ["tools/release-watch"], "note": "Daily: what is ready by midday is out in the evening, and a script on GitHub checks that it arrived and starts failed steps again."},
     {"id": "splice", "kind": "net", "icon": "net", "name": "Splice", "sub": "samples", "code": ["native/app/splice"]},

@@ -1,5 +1,7 @@
 // Fortuan Native (task NUI stage 15): AiServices, its commands, the job pump, MIDI files, sing to notes, song measuring.
 #include "ai/ai.h"
+#include "ai/child.h"
+#include "ai/limits.h"
 
 #include <algorithm>
 #include <cmath>
@@ -83,9 +85,112 @@ AiServices::AiServices(ui::Window& w, frame::AppFrame& f, SongBridge b, std::uni
   std::ifstream in(fs::u8path(dir + "/samples.json"));
   if (in) samples.load(frame::Json::parse(std::string((std::istreambuf_iterator<char>(in)), {})));
   registerCommands();
+  plan = std::make_unique<PlanChat>(dir + "/claude", [this, h = &w.host()](std::function<void()> ui) {
+    jobs.post(std::move(ui));
+    h->wakeFromThread();
+  });
+  plan->program = claudeCodeProgram();
+  plan->app = ownProgram();
+  assistant.planAsk = [this](const std::string& text, const std::string& system) {
+    connectClaude();
+    plan->ask(text, system, assistant.settings.model,
+              [this](const std::string& t) { assistant.planSays(t); }, [this](const std::string& e) { assistant.planEnded(e); });
+  };
+  assistant.planStop = [this] { plan->stop(); };
+  assistant.planForget = [this] { plan->forget(); };
+  if (f.prefs.flag("claude.connected")) connectClaude();
+}
+
+std::string AiServices::connectClaude() {
+  const std::string folder = dir + "/claude";
+  frame.prefs.set("claude.connected", Json(true));
+  Json tools = Json::array();
+  std::string how = "These tools work on the song that is open in Fortuan, a music program (DAW), on the user's computer. "
+                    "Read the song with get_song before changing it. Each call is one undo step in Fortuan.\n";
+  for (const Skill& s : skills.list()) {
+    for (const ToolDef& t : s.tools) {
+      Json d = Json::object();
+      d.set("name", t.name).set("description", t.description).set("inputSchema", t.schema);
+      tools.push(d);
+    }
+    if (s.sys) how += s.sys() + "\n";
+  }
+  writeToolList(folder, how, tools);
+  std::ofstream(fs::u8path(folder + "/program.txt")) << ownProgram();  // the extension finds the app here after an update
+  if (!claude) {
+    claude = std::make_unique<Link>(
+        folder,
+        [this](const std::string& name, const Json& in, std::function<void(std::string)> done) {
+          if (!skills.tool(name)) done("Fortuan has no tool called " + name + ".");
+          else if (!assistant.external(name, in, done)) done("Fortuan's assistant is busy with a question of its own. Try again in a moment.");
+          kick();
+        },
+        [this, h = &win.host()](std::function<void()> ui) {
+          jobs.post(std::move(ui));
+          h->wakeFromThread();
+        });
+    claude->open();
+  }
+  return folder;
+}
+
+std::string AiServices::addToClaude() {
+  const std::string folder = connectClaude(), file = folder + "/Fortuan.mcpb";
+  if (!claude->isOpen()) return "This computer gave no connection. Restart Fortuan.";
+  if (!writeExtension(file, folder, ownProgram(), frame.info.product)) return "Could not write extension file.";
+  if (win.host().openFile(file)) return "In Claude, press Install. Then ask about your song.";
+  win.host().openUrl("https://claude.ai/download");
+  return "Get Claude's desktop app first, then press again.";
+}
+
+void AiServices::addToClaudeCode(std::function<void(std::string)> said) {
+  const std::string folder = connectClaude(), cli = claudeCodeProgram(), me = ownProgram();
+  if (cli.empty()) { said("Claude Code was not found."); return; }
+  work([this, cli, me, folder, said](Jobs::Cancel c) -> std::function<void()> {
+    Child::run(claudeCodeRemove(cli), c);  // an older entry would refuse the new one
+    const bool ok = Child::run(claudeCodeAdd(cli, me, folder), c) == 0;
+    return [said, ok] { said(ok ? "Added. Ask Claude Code about your song." : "Claude Code did not accept it."); };
+  });
+}
+
+void AiServices::chatOnPlan(std::function<void(std::string)> said) {
+  if (plan->program.empty()) plan->program = claudeCodeProgram();  // installed since the app started
+  if (plan->program.empty()) {
+    win.host().openUrl("https://code.claude.com/docs/en/setup");
+    said("Install Claude Code first, then press again.");
+    return;
+  }
+  said("Sign in opens in your browser, if needed\xE2\x80\xA6");
+  plan->signIn([this, said](bool in) {
+    if (!in) { said("Not signed in. Press to try again."); return; }
+    assistant.settings.provider = "claude-plan";
+    assistant.settings.model = "";
+    frame.prefs.set("assistant.provider", Json("claude-plan"));
+    frame.prefs.set("assistant.model", Json(""));
+    connectClaude();
+    said("Signed in.");
+    openAssistant();
+  });
+}
+
+void AiServices::disconnectClaude() {
+  plan->stop();
+  if (assistant.settings.provider == "claude-plan") {
+    assistant.stop();
+    assistant.settings.provider = "claude";
+    frame.prefs.set("assistant.provider", Json("claude"));
+  }
+  frame.prefs.set("claude.connected", Json(false));
+  claude.reset();
+  std::error_code ec;
+  for (const char* f : {"/claude/tools.json", "/claude/program.txt", "/claude/Fortuan.mcpb", "/claude/chat-mcp.json", "/claude/chat-errors.txt"}) fs::remove(fs::u8path(dir + f), ec);
+  const std::string cli = claudeCodeProgram();
+  if (!cli.empty()) work([cli](Jobs::Cancel c) -> std::function<void()> { Child::run(claudeCodeRemove(cli), c); return [] {}; });
 }
 
 AiServices::~AiServices() {
+  plan.reset();
+  claude.reset();  // first: no call of Claude's may come into an app that is going
   if (http) http->stop = true;
   jobs.cancelAll();
 }  // here, where Studio is complete
@@ -134,6 +239,7 @@ void AiServices::registerCommands() {
     c.mods = mods;
     r.add(std::move(c));
   };
+  add("help.connectClaude", "Connect Claude…", "Help", "claude mcp subscription plan sign in connect ai", [this] { openConnect(); });
   add("help.assistant", "Assistant", "Help", "axolotl ai chat claude ask", [this] { openAssistant(); });
   add("note.generate", "Generate notes (Euclid, melody, transforms)…", "Edit", "generate euclid drums melody chords bass genre", [this] { openGenerate(); });
   add("note.sing", "Sing to notes…", "Edit", "voice hum pitch audio to midi", [this] {
