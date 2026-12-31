@@ -682,7 +682,7 @@ void VoiceIn::testEnds(const std::string& track) {
   VoiceLive& v = fLive[track];
   v.testing = false;
   v.level = -120;
-  if (fF.monitorLine().empty()) fArr.engine().send("{\"cmd\":\"vxin\",\"tracks\":\"[]\"}", nullptr);  // closes when nothing else needs it
+  if (fF.monitorLine().empty() && !fF.outboardOpen()) fArr.engine().send("{\"cmd\":\"vxin\",\"tracks\":\"[]\"}", nullptr);  // closes when nothing else needs it
   if (fHeard) state(track, VoiceLive::Good, listens(track) ? "Working: this input hears you" : "Working: this input hears you. Switch the microphone on to play Cortex");
   else state(track, VoiceLive::Warn, "No signal: check the cable, the channel or pick another input");
 }

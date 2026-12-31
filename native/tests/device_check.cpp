@@ -43,6 +43,23 @@ static double where(const std::vector<float>& x, double a, double b, double from
 // how much a sound jumps: the strongest second difference of the output, against the strongest one of an undisturbed stretch
 static double kink(const std::vector<float>& x, double a, double b) { double m = 0; for (size_t i = (size_t)(a * SR) + 2; i < (size_t)(b * SR); i++) m = std::max(m, (double)std::fabs(x[i] - 2 * x[i - 1] + x[i - 2])); return m; }
 
+// two dials left their devices (Dial Lab, 31 Dec 2026) because another one did the same: presets carry their share over there
+static void joinedDials() {
+    const Sound in = make(3, [](double t) { const double w = std::fmod(t, .5); return .4 * std::exp(-w * 14) * std::sin(2 * M_PI * 220 * w); });
+    auto apart = [&](const char* type, const std::string& a, const std::string& b) {
+        const Sound x = run(type, a, in), y = run(type, b, in); double d = 0, m = 0;
+        for (size_t i = 0; i < x.l.size(); i++) { d = std::max(d, (double)std::fabs(x.l[i] - y.l[i])); m = std::max(m, (double)std::fabs(x.l[i])); }
+        return m < 1e-3 ? 1. : d / m;   // a silent device proves nothing
+    };
+    for (const char* w : {"Tape", "Tube", "Clip", "Pump", "Press", "Burn", "Bits"}) {
+        const std::string rest = std::string(",\"blend\":100,\"rep\":60,\"wtype\":\"") + w + "\"}";
+        const double d = apart("etape", "{\"warm\":60,\"lheat\":80" + rest, "{\"warm\":96,\"lheat\":50" + rest);
+        check(std::string("Echo Tape: Loop heat 80 at Warmth 60 is Warmth 96, ") + w, d < 1e-4, d);
+    }
+    const double d = apart("rmat", "{\"mode\":\"Effect\",\"exc\":\"Audio\",\"knote\":\"C3\",\"size\":2,\"tune\":0}", "{\"mode\":\"Effect\",\"exc\":\"Audio\",\"knote\":\"C3\",\"size\":1,\"tune\":12}");
+    check("Resonant Matter: Size 2 is Pitch 12", d < 1e-4, d);
+}
+
 static void timeless() {
     Sound hit = make(4, [](double t) { return t == 0 || std::fabs(t - 1.5) < 1e-9 ? .5 : 0; });
     const std::string base = "\"sync\":\"1/8\",\"feedback\":60,\"mix\":100,\"lowcut\":20,\"highcut\":20000,\"drive\":0,\"wow\":0,\"tape\":0,\"diff\":0,\"duck\":0";
@@ -461,7 +478,7 @@ static void rackSplit() {
 int main() {
     registerCoreDevices(); if (getenv("ONLY_RACK")) { rackSplit(); return fails; }
     echo();
-    timeless(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence(); limiter(); levels(); jumps(); rackSplit();
+    timeless(); joinedDials(); groove(); sidechain(); proEq(); choices(); modulation(); detectors(); silence(); limiter(); levels(); jumps(); rackSplit();
     printf("device_check: %d of %d passed\n", total - fails, total);
     return fails ? 1 : 0;
 }

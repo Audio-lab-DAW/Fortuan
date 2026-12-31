@@ -41,6 +41,7 @@ class ArrSectionRow : public View {
   SkRect sectionRect(int i) const;   // in this view (the tests drive the real pointer through these)
   SkRect markerRect(int i) const;
   SkRect playMark(int i) const;      // the small arrow on the section under the pointer: Live from this part
+  std::string shownName(int i) const { return i >= 0 && i < (int)fShown.size() ? fShown[(size_t)i] : ""; }  // the name as it was last drawn
   void hoverChanged() override;
   SkRect mixMark(int i) const;       // the small faders on a section with a mix of its own
 
@@ -65,6 +66,7 @@ class ArrSectionRow : public View {
   void paintTab(SkCanvas* c, const Ctx& x, int i, SkRect r, bool held) const;
   void paintPins(SkCanvas* c, const Ctx& x) const;
   LinePos fPlay;
+  mutable std::vector<std::string> fShown;  // the names as they were last drawn, shortened to their room
 };
 
 SkRect dropLine(const View* v, ArrangeScreen* A, float top, float bottom);  // where a dragged block lands; empty = none

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include "devices/family.h"
 #include "devices/grid_patch.h"
@@ -18,17 +19,17 @@ using fm::Value;
 
 namespace melts {
 namespace {
-const char* const kNest[2] = {"a", "b"};
-const char* const kMap[2] = {"am", "bm"};
-const char* const kFirst[2] = {"saw", "plant"};   // what stands in an empty place (engine: instruments/etrum.cpp)
+const char* const kNest[kPlaces] = {"a", "b", "c", "d"};
+const char* const kMap[kPlaces] = {"am", "bm", "cm", "dm"};
+const char* const kFirst[kPlaces] = {"saw", "plant", nullptr, nullptr};   // what stands in an empty place (engine: instruments/etrum.cpp)
 
 Value held(const DeviceState& s, int i) {
-  auto it = s.nest.find(kNest[i & 1]);
+  auto it = s.nest.find(kNest[i & 3]);
   return it != s.nest.end() && it->second.isObj() ? it->second : Value();
 }
-// "a1" to "b2" as place and number; false: another setting
+// "a1" to "d2" as place and number; false: another setting
 bool main(const std::string& key, int& place, int& n) {
-  if (key.size() != 2 || (key[0] != 'a' && key[0] != 'b') || (key[1] != '1' && key[1] != '2')) return false;
+  if (key.size() != 2 || key[0] < 'a' || key[0] >= 'a' + kPlaces || (key[1] != '1' && key[1] != '2')) return false;
   place = key[0] - 'a';
   n = key[1] - '1';
   return true;
@@ -37,12 +38,18 @@ const ParamDef* turned(const DeviceDef* d, int n) { return d ? d->param(n ? main
 std::string mainKey(int place, int n) { return std::string(1, (char)('a' + place)) + (n ? "2" : "1"); }
 }  // namespace
 
+bool layers(const DeviceState& s) { auto it = s.s.find("way"); return it != s.s.end() && it->second == "layer"; }
+bool taken(const DeviceState& s, int i) { return i < 2 || held(s, i).isObj(); }
+void clear(DeviceState& s, int i) { if (i > 1) { s.nest.erase(kNest[i & 3]); s.nest.erase(kMap[i & 3]); } }
+std::string tag(int i, const std::string& key) { return std::string(1, "abCD"[i & 3]) + ":" + key; }  // ("c:" is a choice's)
+int placeOf(char c) { return std::clamp((c >= 'a' ? c - 'a' : c - 'A'), 0, kPlaces - 1); }
+
 bool holds(const DeviceDef& d) { return d.inst && d.offered && !d.plug() && d.type != "etrum" && d.type != "vst3" && d.type != "snps" && d.type != "vxsyn"; }
 
 const DeviceDef* def(const DeviceState& s, int i) {
   const Value v = held(s, i);
   const DeviceDef* d = v.isObj() ? Catalog::get().inst(std::string(v.get("preset").str())) : nullptr;
-  return d ? d : Catalog::get().inst(kFirst[i & 1]);
+  return d ? d : kFirst[i & 3] ? Catalog::get().inst(kFirst[i & 3]) : nullptr;
 }
 
 DeviceState state(const DeviceState& s, int i) {
@@ -50,9 +57,9 @@ DeviceState state(const DeviceState& s, int i) {
   if (!d) return {};
   const Value v = held(s, i);
   DeviceState in = stateOf(v.isObj() ? v : newInst(*d), true);
-  in.id = std::string("place:") + kNest[i & 1];
+  in.id = std::string("place:") + kNest[i & 3];
   for (int n = 0; n < 2; ++n)
-    if (const ParamDef* q = turned(d, n)) if (auto it = s.v.find(mainKey(i & 1, n)); it != s.v.end() && v.isObj()) {
+    if (const ParamDef* q = turned(d, n)) if (auto it = s.v.find(mainKey(i & 3, n)); it != s.v.end() && v.isObj()) {
       const double now = in.get(*d, q->k), to = q->fromNorm(it->second / 100);
       if (std::fabs(to - now) > 1e-7 * (std::fabs(now) + 1e-6)) { in.v[q->k] = to; in.preset.clear(); }
     }
@@ -60,7 +67,7 @@ DeviceState state(const DeviceState& s, int i) {
 }
 
 void put(DeviceState& s, int i, const DeviceState& in) {
-  i &= 1;
+  i &= 3;
   const DeviceDef* d = Catalog::get().inst(in.type);
   if (!d) return;
   Value v = instValue(held(s, i).get("preset").str() == in.type ? held(s, i) : Value(), in);
@@ -111,9 +118,9 @@ std::string dialValue(const DeviceState& s, const std::string& key) {
 }
 
 bool liveNumber(const DeviceState& s, const std::string& key, std::string& name, double& v) {
-  if (!s.inst || s.type != "etrum" || key.size() < 3 || key[1] != ':' || (key[0] != 'a' && key[0] != 'b')) return false;
-  const int i = key[0] - 'a';
-  const std::string k = key.substr(2), at = std::string(1, key[0]) + ".";
+  if (!s.inst || s.type != "etrum" || key.size() < 3 || key[1] != ':' || !std::strchr("abCD", key[0])) return false;
+  const int i = placeOf(key[0]);
+  const std::string k = key.substr(2), at = std::string(kNest[i]) + ".";
   if (!held(s, i).isObj()) return false;
   const DeviceState in = state(s, i);
   if ((in.type == "grid" && in.nest.count("g") && grid::liveNumber(in.nest.at("g"), k, name, v))) { name = at + name; return true; }
@@ -168,7 +175,7 @@ std::vector<ui::MenuItem> presets(const DeviceState& s, int i, std::function<voi
 // ------------------------------------------------------------------------------------------------- PlaceWindow
 PlaceWindow::PlaceWindow(int place, std::function<DeviceState()> get, std::function<void(const DeviceState&, const std::string&)> edit, const DeviceHost& from)
     : fPlace(place), fGet(std::move(get)), fEdit(std::move(edit)), fHost(std::make_unique<DeviceHost>()) {
-  winId = place ? "Electrum B" : "Electrum A";
+  winId = std::string("Electrum ") + "ABCD"[place & 3];
   setGlass("device");
   outset = 10;
   padding(5).gap(5);
@@ -207,12 +214,12 @@ void PlaceWindow::build(const DeviceState& in) {
 
 void PlaceWindow::setTrack(const std::string& name) {
   fTrack = name;
-  fTab->setName(std::string(fPlace ? "B" : "A") + (fPanel ? " \xC2\xB7 " + fPanel->def().name : "") + (name.empty() ? "" : " \xC2\xB7 " + name));
+  fTab->setName(std::string(1, "ABCD"[fPlace & 3]) + (fPanel ? " \xC2\xB7 " + fPanel->def().name : "") + (name.empty() ? "" : " \xC2\xB7 " + name));
 }
 
 void PlaceWindow::refresh() {
   const DeviceState all = fGet();
-  if (all.type != "etrum") { close(); return; }
+  if (all.type != "etrum" || !melts::taken(all, fPlace)) { close(); return; }
   DeviceState in = melts::state(all, fPlace);
   if (!fPanel || fPanel->def().type != in.type) { build(in); return; }
   if (!in.same(fPanel->state())) fPanel->setState(in);

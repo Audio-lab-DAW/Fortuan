@@ -23,7 +23,7 @@ struct ImproveSettings {
   Format format = Format::Wav;
   static ImproveSettings fromPrefs(const frame::Prefs& p);
   int targetRate(int from) const;  // Hz, never above 768000
-  bool detailOn() const { return detail.clarity > 0 || detail.sharpen > 0 || detail.air > 0 || detail.texture > 0 || detail.warmth > 0; }
+  bool detailOn() const { return detail.clarity > 0 || detail.sharpen > 0 || detail.air > 0 || detail.texture > 0 || detail.warmth > 0 || detail.crunch > 0; }
 };
 // a picked detail preset into the five sliders (custom = they stay)
 void applyDetailPreset(frame::Prefs& p, const std::string& id);

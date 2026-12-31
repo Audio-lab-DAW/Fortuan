@@ -456,10 +456,10 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             else if (!b.inst && opt.lenient) { if (opt.skipped) opt.skipped->push_back("instrument " + preset + " (track " + b.id + ")"); }
             else if (!b.inst) { err = "no native instrument for the preset '" + preset + "' (track " + b.id + ")"; return false; }
             b.instByp = n["inst"]["byp"].t == JValue::Bool && n["inst"]["byp"].b;   // task NB, item 5
-            if (b.inst) { b.inst->prepare(g.sr); b.inst->setTempo(g.ctx.lineBpm()); b.inst->setJson(n["inst"]); b.inst->keyNotes(n["inst"]);
+            if (b.inst) { b.inst->prepare(g.sr); b.inst->setTempo(g.ctx.lineBpm()); if (b.inst->hardware()) b.inst->setText("_nbid", b.id); b.inst->setJson(n["inst"]); b.inst->keyNotes(n["inst"]);
             // the files an instrument plays; what was read stays in B, for the expression lanes. An instrument that holds others: each place its own
             struct InstBufs { SceneOpts::Buf S; std::vector<std::pair<size_t, SceneOpts::Buf>> Z, P; };
-            InstBufs bufs[3];
+            InstBufs bufs[5];
             auto giveFiles = [&](inst::Instrument& I, const JValue& J, InstBufs& B) {
             // ---- task NI: the sample an instrument plays (the Sampler's own file, "sfile": written by the shell next to the
             // scene like an audio clip's, read at the engine's rate and kept in `cache`); a missing file: the track is silent
@@ -530,12 +530,12 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             // ---- end task NB slice pads ----
             };
             giveFiles(*b.inst, n["inst"], bufs[0]);
-            if (preset == "etrum") for (int pl = 0; pl < 2; pl++) {   // a stand-in has no places: its files are read for the lanes all the same
+            if (preset == "etrum") for (int pl = 0; pl < 4; pl++) {   // a stand-in has no places: its files are read for the lanes all the same
                 KeptInstrument none(0, false); inst::Instrument* in = b.inst->place(pl);
-                giveFiles(in ? *in : none, n["inst"][pl ? "b" : "a"], bufs[1 + pl]);
+                giveFiles(in ? *in : none, n["inst"][std::string(1, "abcd"[pl]).c_str()], bufs[1 + pl]);
             }
             auto sameFiles = [&](inst::Instrument& lane) {
-                for (int q = 0; q < 3; q++) if (inst::Instrument* in = q ? lane.place(q - 1) : &lane) {
+                for (int q = 0; q < 5; q++) if (inst::Instrument* in = q ? lane.place(q - 1) : &lane) {
                     if (bufs[q].S.L) in->setSample(bufs[q].S.L, bufs[q].S.R);
                     for (auto& z : bufs[q].Z) in->setZoneSample(z.first, z.second.L, z.second.R);
                     for (auto& z : bufs[q].P) in->setPadSample(z.first, z.second.L, z.second.R);

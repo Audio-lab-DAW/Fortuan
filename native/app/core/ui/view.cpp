@@ -3,6 +3,8 @@
 #include "crash/crash.h"
 #include "core/ui/view.h"
 
+#include "core/ui/hdr.h"
+
 #include "include/effects/SkGradientShader.h"
 #include "include/core/SkPaint.h"
 
@@ -1107,8 +1109,12 @@ bool Window::keepUp(Kept& kept, const View* v, SkCanvas* c, const Ctx& x) {
   const float k = pixelScale();
   const SkRect w = v->winRect().makeOutset(v->outset, v->outset);
   const SkIRect at = SkRect::MakeLTRB(w.left() * k, w.top() * k, w.right() * k, w.bottom() * k).roundOut();
-  if (kept.v != v || kept.at != at || !kept.s) {
-    if (!kept.s || kept.at.size() != at.size()) kept.s = c->makeSurface(SkImageInfo::MakeN32Premul(at.size(), c->imageInfo().refColorSpace()));
+  const SkImageInfo want = pictureInfo(c, at.size(), c->imageInfo().refColorSpace());
+  if (kept.v != v || kept.at != at || !kept.s || kept.s->imageInfo().colorType() != want.colorType()) {
+    if (!kept.s || kept.at.size() != at.size() || kept.s->imageInfo().colorType() != want.colorType()) {
+      kept.pic.reset();
+      kept.s = c->makeSurface(want);
+    }
     if (!kept.s) { kept = {}; return false; }
     kept.v = v;
     kept.at = at;
@@ -1151,7 +1157,8 @@ void Window::paintBehind(SkCanvas* c, const Ctx& x) {
   SkIRect px = floating.reads(m);
   if (!px.intersect(SkIRect::MakeWH(fBacking->width(), fBacking->height()))) return;
   fBehindPic.reset();
-  if (!fBehind || fBehindAt.size() != px.size()) fBehind = c->makeSurface(SkImageInfo::MakeN32Premul(px.size(), c->imageInfo().refColorSpace()));
+  const SkImageInfo want = pictureInfo(c, px.size(), c->imageInfo().refColorSpace());
+  if (!fBehind || fBehindAt.size() != px.size() || fBehind->imageInfo().colorType() != want.colorType()) fBehind = c->makeSurface(want);
   if (!fBehind) return;
   fBehindAt = px;
   SkCanvas* q = fBehind->getCanvas();
@@ -1398,8 +1405,10 @@ void Window::draw(SkCanvas* target, int widthPx, int heightPx, float scale, doub
     fAllDirty = true;  // the next real frame draws everything
     return;
   }
-  if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx) {
-    SkImageInfo ii = SkImageInfo::MakeN32Premul(widthPx, heightPx, target->imageInfo().refColorSpace());
+  // HDR: the kept window is 16-bit float in sRGB; on Windows the screen's own picture is linear and Skia converts in present()
+  sk_sp<SkColorSpace> cs = hdr.on ? SkColorSpace::MakeSRGB() : target->imageInfo().refColorSpace();
+  const SkImageInfo ii = pictureInfo(target, {widthPx, heightPx}, std::move(cs));
+  if (!fBacking || fBacking->width() != widthPx || fBacking->height() != heightPx || fBacking->imageInfo().colorType() != ii.colorType()) {
     fBacking = target->makeSurface(ii);
     if (!fBacking) fBacking = SkSurfaces::Raster(ii);
     fAllDirty = true;

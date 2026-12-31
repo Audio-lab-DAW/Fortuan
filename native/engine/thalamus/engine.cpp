@@ -627,7 +627,9 @@
 #include "../mix/scene_load.h"   // task NB: the engine plays the project (the bridge)
 #include "../mix/take_name.h"
 #include "../mix/meters.h"       // task NB, meters from the engine
+#include "../core/dev_outboard.h"   // hardware on other outputs and inputs
 #include "../core/dev_tap.h"     // task NB FX run 47, the analysis devices
+#include "../core/dev_detail.h"
 #include "../core/eqs_spec.h"    // task EQS S1: the Pro EQ's live spectrum
 #include "../core/np_sg_out.h"   // task NP 21: the read-outs of user and script devices
 #include "../core/dev_md.h"   // task MD native: the headroom guard's read-out
@@ -641,6 +643,7 @@ static al::pw::Click PWK;
 #include "../mix/np_cin.h"   // task NP 29 (alengine 1.14): the count-in's clicks in the head start of a Play
 #include "../core/jsmath.h"   // task SLF: the modulators' sin and cos as the page's
 #include "../../dsp/al_mixmeasure.h"   // task W1-E: what the measuring export notes down
+#include "../mix/seal_ear.h"           // the Sound seal
 #include "../jobs/ajob.h"   // task CPP: the page's analysis and renders as jobs (waveform first)
 #include "../core/param_table.h"   // task VE3: the parameter table (values by handle)
 #include "../core/mod_graph.h"     // task VE7: the modulation graph (lanes, sources, routes, controls, the value law)
@@ -652,6 +655,23 @@ static al::pv::Preview PVW;
 static al::ref::Reference RFT;
 #include "../mix/pv_scrub.h"   // the song's sound under the hand (the Listen tool on the ruler)
 static al::pv::Scrub SCR;
+// a source of the app's own instead of the song: past the master's stages, straight to the output (thal::pullPlay)
+struct Pull {
+    std::atomic<thal::PullFn*> cur{nullptr}; std::atomic<bool> in{false}; std::mutex m;
+    void set(thal::PullFn f) {   // never the device's thread. When it returns, the source before is not called any more
+        std::lock_guard<std::mutex> g(m);
+        thal::PullFn* was = cur.exchange(f ? new thal::PullFn(std::move(f)) : nullptr);
+        while (in.load()) std::this_thread::sleep_for(std::chrono::microseconds(200));
+        delete was;
+    }
+    bool on() const { return cur.load(std::memory_order_relaxed) != nullptr; }
+    bool out(float* L, float* R, int n) {   // the device's thread
+        if (!on()) return false;
+        in.store(true); thal::PullFn* p = cur.load(); if (p) (*p)(L, R, n); in.store(false);
+        return p != nullptr;
+    }
+};
+static Pull PUL;
 static std::mutex gPreviewLock;   // the previews' one writer at a time (command thread, typed calls); never the command lock
 #include "../mix/sp_test.h"   // the Stage's test sound: a sound of the room's own, past every meter (docs/stage-space.md)
 static al::sptest::Player SPT;
@@ -665,8 +685,17 @@ static al::np::RoomEq NPQ;
 static al::np::RoomSweep NPW;
 static std::thread gRoomThread;
 #include "../mix/np_cards.h"   // several sound cards in step
+#include "../mix/carry_on.h"
+#include "../mix/due_gate.h"
+#include "../mix/mem_lock.h"
 static al::np::Cards NPK;
-static const float* leaderChannel(void*, int ch, int chans, int n) { return NPK.channel(ch, chans, n); }   // speakers: each output of the open device
+namespace outb = al::outb;
+static bool shieldBusy();   // parts/shield.inc
+static const float* leaderChannel(void*, int ch, int chans, int n) {   // speakers: each output of the open device; the pairs that Outboards send to are theirs
+    if (shieldBusy()) return nullptr;   // the block is still being made: its other outputs are not ours to read (Outboards and speakers are never shielded, so there is nothing in them)
+    if (const float* x = outb::hub().channel(ch, chans, n, al::outFirst(chans))) return x;
+    return NPK.channel(ch, chans, n);
+}
 #include "../mix/np_buses.h"   // a track or group to speakers of its own
 static al::np::Buses NPB;
 static al::np::Buses LKB{true};                // copies of tracks for the network (mix/np_link_audio.h)
@@ -738,10 +767,12 @@ void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: 
 static void renderProject(float* L, float* R, int frames);
 #include "parts/link.inc"
 #include "parts/render.inc"
+#include "parts/shield.inc"   // a block that is late is not heard as a hole
 #include "parts/meters.inc"
 #include "parts/twobuf.inc"
 #include "parts/modgraph.inc"
 #include "parts/scene.inc"
+#include "parts/detail.inc"
 #include "parts/bounce.inc"
 #include "parts/freeze.inc"
 #include "parts/setlist.inc"
@@ -752,6 +783,7 @@ static void renderProject(float* L, float* R, int frames);
 #include "parts/early.inc"
 #include "parts/status.inc"
 #include "parts/device.inc"
+#include "parts/direct.inc"
 #include "parts/commands.inc"
 
 // ---- task NUI1: the library's API (thalamus.h) ------------------------------------------------------------------------
@@ -890,15 +922,17 @@ std::string applyScene(const al::SceneDoc& doc, bool fresh) {
     if (exportInWay()) return "\"ok\":false,\"exporting\":true,\"error\":\"exporting\"";
     return ::applyScene(doc, fresh);
 }
-std::string openOutput(const std::string& uid, double rate, int buffer, int upsample, const std::string& filter) {
+std::string openOutput(const std::string& uid, double rate, int buffer, int upsample, const std::string& filter, int direct) {
     std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
     Msg m;
     if (upsample) { m.v["upsample"] = std::to_string(upsample); m.v["upsampleFilter"] = filter; }
     if (!uid.empty()) m.v["uid"] = uid;
     if (rate > 0) m.v["rate"] = jnum(rate);
     if (buffer > 0) m.v["buffer"] = std::to_string(buffer);
-    return openDevice(m);
+    return openDirect(m, direct);
 }
+void pullPlay(PullFn f) { PUL.set(std::move(f)); RestPoke rp; }
+void pullStop() { PUL.set(nullptr); }
 void closeOutput() {
     std::lock_guard<std::mutex> l(E.cmdM);
     { std::lock_guard<std::mutex> g(E.pendLock); E.pending = false; E.pendGen++; }   // task NB 1.03: ends a wait
@@ -929,7 +963,7 @@ int setParam(uint64_t gen, int handle, double base, double raw, bool hasRaw) {
     if (!std::isfinite(base) || (hasRaw && !std::isfinite(raw)) || handle < 0 || handle > 65535) { E.pvBad++; return -2; }
     if (!hasRaw && T->ok(handle) && T->e[handle].map.size() < 2 && T->e[handle].kind != PK_CTL) { E.pvBad++; return -2; }   // as pvPost
     if (!T->post(handle, (float)std::max(0.0, std::min(1.0, base)), raw, hasRaw)) { E.pvUnknown++; return 0; }
-    dirtyMark(T->e[handle].node, T->e[handle].kind); E.pvVals++; return 1;
+    dirtyMark(T->e[handle].node, T->e[handle].kind, T->e[handle].slot); E.pvVals++; return 1;
 }
 std::string setValues(const std::string& list) {
     std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
@@ -998,6 +1032,12 @@ double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks) {
 void syncOut(bool on, bool clock, bool mtc, double fps) {
     NPS.clock = clock; NPS.mtc = mtc; NPS.fps = fps == 24 || fps == 25 || fps == 30 || std::fabs(fps - 29.97) < 0.01 ? fps : 25;
     NPS.gen++; NPS.on = on;
+}
+size_t hardwareDrain(std::vector<HardwareNote>& out) {
+    static std::vector<outb::Hub::Note> v; v.clear(); outb::Hub& H = outb::hub();   // one thread of the app asks
+    if (!H.take(v)) return 0;
+    for (const auto& n : v) { HardwareNote x; x.ns = n.ns; x.port = H.portName(n.port); std::copy(n.b, n.b + 3, x.b); out.push_back(std::move(x)); }
+    return v.size();
 }
 size_t syncDrain(std::vector<SyncEvent>& out) {
     size_t n = 0;

@@ -5,7 +5,7 @@ Files: `native/common/asio_host.*` (the drivers), `native/common/wasapi.cpp` (ha
 driver `asio_fake.cpp`; it runs in native-ci's `windows` job, or under Wine; `tools/native-lab/engine_asio_test.py` plays the whole engine through it.
 
 - **Path.** 421Thalamus renders on the driver's own real-time thread and its sound is written straight into the driver's
-  buffer, in the driver's own sample format. No Windows mixer, no extra buffer, no resampling. Input comes from the same call.
+  buffer, in the driver's own sample format. No Windows mixer, no extra buffer, no resampling. Input comes from the same call. With upsampling chosen (off as it comes) the filters of `common/live_rate.h` run here: output up, input back down.
 - **Devices.** Drivers come from HKLM\SOFTWARE\ASIO (64-bit ones whose file exists), uid `asio:{CLSID}`, transport `ASIO`. They
   are listed without being loaded; a driver is loaded when it is chosen. One ASIO card at a time: the output decides, the
   input comes along.

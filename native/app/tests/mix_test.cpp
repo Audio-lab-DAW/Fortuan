@@ -464,11 +464,33 @@ int main(int argc, char** argv) {
   shot("mix-all");
   // the assistant reads the same measurements
   waitFor([&] { return st.fresh(); });
-  const int p1 = passes;
+  int p1 = passes;
   const std::string ans = rest::mixAnswer(*app, "");
   std::printf("%s", ans.c_str());
   check(ans.find("LUFS") != std::string::npos && ans.find("Fix:") != std::string::npos && passes == p1, "the assistant answers from the store");
   sh->close();
+  // Start my mix: proposals from the same measurements; Apply is one undo step and Undo takes all of it back
+  {
+    R.run("mix.start");
+    rest::Sheet* sm = rest::findSheet("mix.start");
+    check(sm != nullptr, "Start my mix opens");
+    waitFor([&] { return st.fresh(); });
+    run(0.3);
+    ui::Button* apply = nullptr;
+    for (int n = 1; n < 40 && !apply; ++n) apply = btn(sm, "Apply " + std::to_string(n) + (n == 1 ? " change" : " changes"));
+    check(apply != nullptr, "it proposes changes to apply");
+    shot("start-mix");
+    const size_t steps = S->history().undoSteps().size();
+    const auto scene = [&] { std::string v; for (auto& t : S->tracks) v += std::to_string(t.vol) + ":" + std::to_string(t.fx.size()) + " "; return v; };
+    const std::string was = scene();
+    if (apply) { apply->onClick(); run(0.3); }
+    check(S->history().undoSteps().size() == steps + 1 && scene() != was, "Apply changes the song in one undo step");
+    if (ui::Button* u = btn(sm, "Undo")) { u->onClick(); run(0.3); }
+    check(scene() == was, "Undo takes all of it back");
+    sm->close();
+    waitFor([&] { return st.fresh(); });
+    p1 = passes;  // the sheet measured the song again after Apply and Undo
+  }
   run(2);
   drawn = 0;
   run(2);

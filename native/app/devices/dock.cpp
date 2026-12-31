@@ -186,6 +186,11 @@ DevicesDock::DevicesDock() {
     const std::string t = trackId();
     if (loadSample) loadSample([this, t, done = std::move(done)](const std::string& id) { if (trackId() == t) done(id); });
   };
+  fHost.toneSongs = [this] { return toneSongs ? toneSongs() : std::vector<std::pair<std::string, std::string>>(); };
+  fHost.toneMatch = [this](const std::string& id, const std::string& path, std::function<void(const std::vector<Band>&, const std::string&)> done) {
+    flush();
+    if (toneMatch) toneMatch(trackId(), id, path, std::move(done)); else done({}, "");
+  };
   fHost.loadPicture = [this](std::function<void(const std::string&)> done) {
     const std::string t = trackId();
     if (loadPicture) loadPicture([this, t, done = std::move(done)](const std::string& sheet) { if (trackId() == t) done(sheet); });
@@ -327,6 +332,11 @@ DevicesDock::DevicesDock() {
     const DevicePanel* p = panelOf(id);  // the Master: what the engine told last
     const bool known = p && p->levelNow().in > -70 && p->levelNow().out > -90;
     done(known, known ? p->levelNow().louder : 0);
+  };
+  fHost.midiOuts = [this] { return midiOuts ? midiOuts() : std::vector<std::string>(); };
+  fHost.hardware = [this](const std::string& id, std::function<void(bool, double, const std::string&)> done) {
+    flush();
+    if (hardware) hardware(id.empty() ? trackId() : id, id.empty(), std::move(done)); else done(false, 0, "Audio engine is off.");
   };
   fHost.openCorner = [this](DevicePanel& p, SkRect at) {
     fCornerCard = CornerCard::open(p, p.host(), at);
@@ -1178,7 +1188,7 @@ GridView* DevicesDock::gridView() const {
 // ---- Electrum's places
 void DevicesDock::openPlace(int place) {
   if (!window() || cur() < 0) return;
-  place &= 1;
+  place &= 3;
   const std::string id = trackId();
   if (PlaceWindow* w = fMeltWins[place]) {
     if (fPlaceOn[place] == id) { w->close(); return; }
@@ -1205,7 +1215,7 @@ void DevicesDock::openPlace(int place) {
     const int was = fTrack;
     fTrack = i;
     fAside = true;
-    changed(s, std::string(place ? "b:" : "a:") + key);
+    changed(s, melts::tag(place, key));
     fAside = false;
     fTrack = was;
   };
@@ -1219,9 +1229,9 @@ void DevicesDock::openPlace(int place) {
   window()->openLayer(std::move(win), p, false, false)->focus();
 }
 
-void DevicesDock::closePlaces() { for (int i = 0; i < 2; ++i) if (fMeltWins[i]) fMeltWins[i]->close(); }
+void DevicesDock::closePlaces() { for (int i = 0; i < 4; ++i) if (fMeltWins[i]) fMeltWins[i]->close(); }
 void DevicesDock::syncPlaces() {
-  for (int i = 0; i < 2; ++i)
+  for (int i = 0; i < 4; ++i)
     if (PlaceWindow* w = fMeltWins[i]) {
       if (const int t = trackIndex(fPlaceOn[i]); t >= 0) w->setTrack(std::string(fTracks.at((size_t)t).get("name").str()));
       w->refresh();
@@ -1410,7 +1420,7 @@ void DevicesDock::knobMenu(const DeviceState& s, const std::string& key, SkPoint
   std::vector<ui::MenuItem> items;
   const DevicePanel* dp = panelOf(s.id);
   // a drum pad's dials and those of a Pro EQ band have no lanes
-  if (!onMaster() && s.pad < 0 && !pads::own(key) && !band && (!dp || dp->def().automates())) knobMenuMoving(items, s, pid);
+  if (!onMaster() && s.pad < 0 && !pads::own(key) && !band && (!dp || dp->def().automates(key))) knobMenuMoving(items, s, pid);
   if (const ParamDef* q = !dp || s.type == "vst3" ? nullptr : band ? &eqBandParam(key) : dp->def().param(key)) {  // (a plug-in's numbers are its own)
     std::function<void()> stop;
     if (!band) stop = [this, id = s.id, key] { if (DevicePanel* p = panelOf(id)) p->freeNote(key); };
@@ -2543,6 +2553,7 @@ void DevicesDock::browserHeight(float h) {
 void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   if (cur() < 0) return;
   if (touched) touched(trackId(), st.inst ? "inst" : st.id);
+  if (st.type == "detail" && key != "amt" && key != "on" && detailTurned) detailTurned(st.id);
   DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
   fm::Value t = trackValue();
   if (s.type == "mlim" && key == "sty" && s.s["aus"] != "0") {  // a hand on Style: Learn leaves it alone from now on
@@ -2817,7 +2828,7 @@ void DevicesDock::heard(const std::vector<NoteIn>& in, float level, bool stopped
   if (!shows()) return;
   for (DevicePanel* p : fChain->panels()) if (p->wantsNotes()) p->heard(in, level, stopped, report);
   if (fGridWin && trackId() == fGridOn && !trackId().empty()) fGridWin->view()->heard(in, level, stopped);
-  for (int i = 0; i < 2; ++i) if (fMeltWins[i] && trackId() == fPlaceOn[i] && !trackId().empty()) fMeltWins[i]->heard(in, level, stopped);
+  for (int i = 0; i < 4; ++i) if (fMeltWins[i] && trackId() == fPlaceOn[i] && !trackId().empty()) fMeltWins[i]->heard(in, level, stopped);
 }
 
 bool DevicesDock::wantsLive() const {
@@ -2959,6 +2970,8 @@ DeviceHost* DevicesDock::floatHost(const std::string& tid) {
   h->modeItems = within(tid, fHost.modeItems);
   h->panelOf = within(tid, fHost.panelOf);
   h->match = within(tid, fHost.match);
+  h->toneMatch = within(tid, fHost.toneMatch);
+  h->hardware = within(tid, fHost.hardware);
   h->openCorner = within(tid, fHost.openCorner);
   h->openLoad = within(tid, fHost.openLoad);
   h->cornerSync = within(tid, fHost.cornerSync);

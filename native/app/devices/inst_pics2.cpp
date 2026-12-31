@@ -463,9 +463,155 @@ const std::vector<float>& sampleShape(const std::string& id, int cols) {
   });
 }
 bool grains(const V& v) { return v.text("mode", "classic") == "grain"; }
+// A Sampler whose zones are slices, one per key (Slice > To Sampler): each its own column, 16 at a time. The strip on top turns one
+// backwards, the wave goes up and down with its pitch, the bars below are the levels. They stand in the zones as rv, ct and db.
+struct SliceBox {
+  static constexpr int kShow = 16;
+  SkRect w;
+  fm::Value all;
+  int n = 0, pages = 1, page = 0, first = 0, shown = 0;
+  float cw = 18, rT = 20, rB = 34, pT = 38, pB, lT, lB;
+  static std::map<std::string, int>& at() { static std::map<std::string, int> m; return m; }  // how it is looked at, not the song's
+  SliceBox(const DeviceState& s, SkSize z) : w(SampleBox(z).w) {
+    pB = w.height() - 42; lT = w.height() - 36; lB = w.height() - 7;
+    auto it = s.nest.find("npz");
+    if (it == s.nest.end() || !it->second.isArr() || it->second.size() > 128) return;
+    auto m = s.s.find("mode");
+    if (m != s.s.end() && m->second == "grain") return;
+    for (size_t i = 0; i < it->second.size(); ++i) if (it->second.at(i).get("lo").num() != it->second.at(i).get("hi").num()) return;
+    all = it->second;
+    n = (int)all.size();
+    pages = std::max(1, (n + kShow - 1) / kShow);
+    auto g = at().find(s.id);
+    page = g == at().end() ? 0 : std::clamp(g->second, 0, pages - 1);
+    first = page * kShow;
+    shown = std::min(kShow, n - first);
+    cw = (w.width() - 12) / std::max(1, pages > 1 ? kShow : shown);
+  }
+  explicit operator bool() const { return n > 0; }
+  float x(int k) const { return w.left() + 6 + k * cw; }
+  int col(float px) const { const int k = (int)std::floor((px - w.left() - 6) / cw); return k >= 0 && k < shown ? k : -1; }
+  double num(int i, const char* k) const { return all.at((size_t)i).get(k).num(); }
+  bool back(int i) const { const auto r = all.at((size_t)i).get("rv"); return r.isBool() ? r.boolean() : r.num() != 0; }
+  std::string file(int i) const { const auto z = all.at((size_t)i); return std::string(z.get("f").isStr() ? z.get("f").str() : z.get("b").str()); }
+  static double level(double db) { return clampd((db + 36) / 48, 0, 1); }  // -36 to +12 dB over the bar
+  static double dB(double u) { return u <= .01 ? -144 : std::round((u * 48 - 36) * 2) / 2; }
+  float pitchY(double ct) const { return (pT + pB) / 2 - (float)clampd(ct / 2400, -1, 1) * ((pB - pT) / 2 - 16); }
+};
+void setSlice(DeviceState& s, int i, const char* k, fm::Value v) {
+  const fm::Value L = s.nest["npz"];
+  std::vector<fm::Value> o;
+  for (size_t j = 0; j < L.size(); ++j) o.push_back((int)j == i ? fm::objWith(L.at(j), fm::key(k), v) : L.at(j));
+  s.nest["npz"] = fm::makeArr(std::move(o));
+}
+std::string semis(double ct) { const double st = ct / 100; return std::fabs(st - std::round(st)) < .005 ? fmt("%+.0f", st) : fmt("%+.1f", st); }
+void slicePaint(SkCanvas* c, const PicArgs& a, const SliceBox& G) {
+  float w = text(c, a, "Slices", 8, 13, kGreen, 9, 0, true);
+  text(c, a, fmt("%d to %d of %d", G.first + 1, G.first + G.shown, G.n), 8 + w + 6, 13, white(.5f), 9);
+  if (G.pages > 1) for (int k = 0; k < 2; ++k) {
+    const float x = G.w.right() - (k ? 16 : 40), d = k ? 4 : -4;
+    SkPathBuilder p;
+    p.moveTo(x - d / 2, 5).lineTo(x + d / 2, 9).lineTo(x - d / 2, 13);
+    c->drawPath(p.detach(), stroke(white((k ? G.page + 1 < G.pages : G.page > 0) ? .9f : .25f), 1.6f));
+  }
+  hline(c, G.pitchY(0), G.x(0), G.x(G.shown), stroke(white(.14f), 1));
+  for (int k = 0; k < G.shown; ++k) {
+    const int i = G.first + k;
+    const float x0 = G.x(k) + 1, x1 = G.x(k + 1) - 1, m = (x0 + x1) / 2;
+    const double ct = G.num(i, "ct"), db = G.num(i, "db");
+    const bool back = G.back(i);
+    c->drawRect(SkRect::MakeLTRB(x0, G.rT, x1, G.rB), fill(back ? kPink : white(.07f)));
+    if (back) {
+      SkPathBuilder p;
+      p.moveTo(m + 3, G.rT + 3.5f).lineTo(m - 3.5f, (G.rT + G.rB) / 2).lineTo(m + 3, G.rB - 3.5f).close();
+      c->drawPath(p.detach(), fill(0xff14161a));  // colour: dark on the bright bar, in every theme
+    }
+    c->drawRect(SkRect::MakeLTRB(x0, G.pT, x1, G.pB), fill(white(k % 2 ? .035f : .06f)));
+    const int cols = std::max(4, (int)(x1 - x0));
+    const auto& s = sampleShape(G.file(i), cols);
+    float top = 1e-4f;
+    for (float q : s) top = std::max(top, std::fabs(q));
+    const float y = G.pitchY(ct), A = 15 / top * (float)clampd(.25 + .75 * std::pow(10., db / 20), .1, 1);
+    SkPathBuilder p;
+    for (int q = 0; q < cols; ++q) {
+      const size_t j = (size_t)(back ? cols - 1 - q : q);
+      p.moveTo(x0 + .5f + q, y - s[j * 2 + 1] * A - .4f).lineTo(x0 + .5f + q, y - s[j * 2] * A + .4f);
+    }
+    c->drawPath(p.detach(), stroke(back ? kPink : kGreen, 1));
+    if (ct != 0) text(c, a, semis(ct), m, ct > 0 ? G.pB - 4 : G.pT + 9, white(.8f), 8, 1);
+    c->drawRect(SkRect::MakeLTRB(x0, G.lT, x1, G.lB), fill(white(.07f)));
+    const float ly = G.lB - (float)SliceBox::level(db) * (G.lB - G.lT);
+    c->drawRect(SkRect::MakeLTRB(x0, ly, x1, G.lB), fill(withAlpha(kYellow, .85f)));
+    if (db != 0) text(c, a, db <= -100 ? "off" : fmt("%+.0f", db), m, G.lT + 9, db > -9 ? 0xff14161a : white(.8f), 8, 1);  // colour: dark on the bright bar
+  }
+}
+void sliceMove(SkCanvas* c, const PicArgs& a, const SliceBox& G) {  // the slices that sound now
+  const V v{a.d, a.s};
+  const bool all = v.text("rev", "0") == "1", once = v.text("mode", "classic") == "oneshot";
+  for (const auto& n : a.heard->notes) {
+    const double t = a.heard->age(n);
+    if (t < 0 || (!once && t > a.heard->dur(n) + v("r", .4))) continue;
+    for (int k = 0; k < G.shown; ++k) {
+      const int i = G.first + k;
+      if ((int)G.num(i, "lo") != n.pitch) continue;
+      const double D = picSeconds(G.file(i));
+      if (D <= 0) continue;
+      const double u = t * std::exp2(G.num(i, "ct") / 1200 + v("tune", 0) / 12) / D;
+      if (u > 1) continue;
+      playline(c, G.x(k) + 1 + (float)(G.back(i) != all ? 1 - u : u) * (G.cw - 2), G.pT, G.pB, .9f);
+    }
+  }
+}
+bool slicePress(const DeviceDef&, const DeviceState& s, SkSize z, SkPoint p, PicHandle& held) {
+  const SliceBox G(s, z);
+  const int k = G ? G.col(p.x()) : -1;
+  if (k < 0 || p.y() < G.rT || p.x() > G.w.right()) return false;
+  const int i = G.first + k;
+  if (p.y() < G.pT - 2) {  // backwards or not: a stroke over several does the same to all of them
+    const bool on = !G.back(i);
+    held = handle("rv", p.x(), p.y(), kPink, "", {}, [G, on](DeviceState& s, SkPoint p, SkPoint) {
+      if (const int k = G.col(p.x()); k >= 0) setSlice(s, G.first + k, "rv", fm::Value::boolean(on));
+    });
+    held.now = true;
+  } else if (p.y() < G.lT - 2) {  // its pitch, in semitones, from where it is
+    const double ct = G.num(i, "ct");
+    const float y0 = p.y();
+    held = handle("ct", p.x(), p.y(), kGreen, "", {}, [G, i, ct, y0](DeviceState& s, SkPoint p, SkPoint) {
+      const double st = std::round((y0 - p.y()) / ((G.pB - G.pT) / 2 - 16) * 24);
+      setSlice(s, i, "ct", fm::Value::num(clampd(ct + st * 100, -2400, 2400)));
+    });
+  } else {  // the levels: drawn, as velocities are
+    held = handle("db", p.x(), p.y(), kYellow, "", {}, [G](DeviceState& s, SkPoint p, SkPoint) {
+      if (const int k = G.col(p.x()); k >= 0) setSlice(s, G.first + k, "db", fm::Value::num(SliceBox::dB(clampd((G.lB - p.y()) / (G.lB - G.lT), 0, 1))));
+    });
+    held.now = true;
+  }
+  held.part = "npz";  // a list: told when it is let go
+  return true;
+}
+bool sliceTap(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>&) {
+  const SliceBox G(s, z);
+  if (!G || G.pages < 2 || p.y() > 18 || p.x() > G.w.right() || p.x() < G.w.right() - 52) return false;
+  SliceBox::at()[s.id] = std::clamp(G.page + (p.x() > G.w.right() - 28 ? 1 : -1), 0, G.pages - 1);
+  return true;
+}
+bool sliceTwice(const DeviceDef&, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {  // its pitch or its level as it was cut
+  const SliceBox G(s, z);
+  const int k = G ? G.col(p.x()) : -1;
+  if (k < 0 || p.y() < G.pT - 2 || p.x() > G.w.right()) return false;
+  setSlice(s, G.first + k, p.y() < G.lT - 2 ? "ct" : "db", fm::Value::num(0));
+  keys = {"npz"};
+  return true;
+}
+const char* sliceSays(const DeviceState& s, SkSize z, SkPoint p) {
+  const SliceBox G(s, z);
+  if (!G || p.x() > G.w.right() || p.y() < G.rT || G.col(p.x()) < 0) return nullptr;
+  return p.y() < G.pT - 2 ? "Play slice backwards" : p.y() < G.lT - 2 ? "Drag up or down: pitch of this slice. Double-click: back to 0" : "Drag: level of each slice. Double-click: back to 0 dB";
+}
 void samplerPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
   SampleBox G(z);
+  if (const SliceBox S(a.s, z); S) { slicePaint(c, a, S); envPaint(c, a, G.e); return; }
   const std::string mode = v.text("mode", "classic"), id = v.text("buf", "@choir");
   const int cols = (int)(G.w.width() - 12);
   const auto& m = sampleShape(id, cols);
@@ -505,6 +651,7 @@ double samplerTail(const DeviceDef& d, const DeviceState& s) {
 void samplerMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // where each note is in the sample; the grains
   V v{a.d, a.s};
   SampleBox G(z);
+  if (const SliceBox S(a.s, z); S) { sliceMove(c, a, S); envMove(c, a, G.e); return; }
   const std::string mode = v.text("mode", "classic");
   const double D = picSeconds(v.text("buf", "@choir")), s0 = std::min(v("start", 0), v("end", 1)), s1 = std::max(v("start", 0), v("end", 1));
   const bool back = v("rev", 0) >= .5 || v.text("rev", "0") == "1", loop = mode == "classic" && v.text("loop", "1") != "0";
@@ -544,6 +691,7 @@ void samplerHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const Pi
     h.look = PicHandle::Bright;
     o.push_back(h);
   };
+  if (SliceBox(s, z)) { envHandles(v, G.e, o); return; }
   if (grains(v)) {
     const double pos = v("pos", .3), spray = v("spray", 15);
     o.push_back(handle("p", G.x(pos), z.height() / 2, kCyan, "Position " + pct(pos * 100) + " · spray " + pct(spray), {"pos", "spray"},
@@ -806,6 +954,12 @@ void addPics2(std::map<std::string, InstPic>& o) {
   sm.jump = InstPic::There;
   sm.move = samplerMove;
   sm.tail = samplerTail;
+  sm.press = slicePress;
+  sm.pressFirst = true;
+  sm.tap = sliceTap;
+  sm.tapFirst = true;
+  sm.twice = sliceTwice;
+  sm.says = sliceSays;
   auto& wt = put("wtab", 440, wavePaint, waveHandles);
   wt.jump = InstPic::There;
   wt.during = true;

@@ -103,12 +103,16 @@ fm::Value peWithFound(const fm::Value& clip, const std::vector<PeNote>& found);
 fm::Value peSetShift(const fm::Value& clip, int note, double semitones);
 std::vector<PeNote> peFind(const std::vector<float>& mono, double sr);
 // task NGP8: MIDI clock and time code (midi_sync.cpp). The platform's MIDI layer lists its outputs here (send: bytes due at a
-// steady-clock time in ns) and passes what its inputs receive to syncInput (seconds of a steady clock)
-struct SyncPort { std::string name; std::function<void(const unsigned char* b, int n, int64_t atNs)> send; };
+// steady-clock time in ns; early: the same a little before, the system keeps the time, false when this output cannot) and passes what its inputs receive to syncInput (seconds of a steady clock)
+struct SyncPort { std::string name; std::function<void(const unsigned char* b, int n, int64_t atNs)> send; std::function<bool(const unsigned char* b, int n, int64_t atNs)> early = nullptr; };
 std::vector<SyncPort>& syncPorts();
 void syncHold(bool on);  // no clock, Start or time code goes out meanwhile (the performance test)
 void syncInput(const std::string& port, const unsigned char* b, int n, double tSec);
 uint64_t syncSent();  // clock and time code messages that went out so far (the MIDI Out light)
+void catchSong();                        // catch_out.cpp: the song changed: where its Catch devices send their notes
+void catchPump();                        // what Catch played since the last call, into Record and Capture
+void catchShutdown();                    // its sender thread stops (with syncShutdown)
+std::vector<std::string> midiOutNames(); // the MIDI outputs a device can send to
 void syncShutdown();  // the clock sender thread stops (AppCore teardown: before the MIDI system and the engine go)
 int syncFollowApply(AppCore& app);   // what the followed device did since the last call, applied (bits of SyncFollow)
 // Ableton Link (link_sync.cpp)

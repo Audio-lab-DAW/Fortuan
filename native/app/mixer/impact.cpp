@@ -257,7 +257,7 @@ void MixerStrip::impactIn(double most) {
       }
       if (l->inst > big) { big = l->inst; s.name = fxShortName(fInst); }
       for (auto& [f, v] : l->fx)
-        if (v > big) for (const song::Fx& q : t.fx) if (q.id == f) { big = v; s.name = fxShortName(q.type); }
+        if (v > big) for (const song::Fx& q : t.fx) if (q.id == f) { big = v; s.name = slotName(q); }
     }
     if (big < 0.05) s.name.clear();
     s.frozen = froze && !(all.size() == 1 && S->tracks[(size_t)fTrack].group) && S->tracks[(size_t)fTrack].kind != "return";

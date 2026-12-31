@@ -166,7 +166,7 @@ bool PianoRoll::stepKey(const KeyEvent& e) {
       const size_t had = notes.size();
       for (size_t i = notes.size(); i-- > 0;)
         if (notes[i].part == into && notes[i].s > back - 1e-6 && notes[i].s < at - 1e-6) { notes.erase(notes.begin() + (long)i); sel.erase(sel.begin() + (long)i); }
-      if (notes.size() != had) commit("Step back");
+      if (notes.size() != had) commit("Delete step");
       stepTo(back);
       return true;
     }

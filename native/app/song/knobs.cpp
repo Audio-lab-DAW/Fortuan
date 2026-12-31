@@ -312,7 +312,7 @@ Knob findKnob(const Value& T, const std::string& pid) {
       return q ? plugKnobOf(ti, id, F.at(i), *q, false, fid, dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")))) : none;
     }
     const dev::DeviceDef* d = dev::Catalog::get().fx(text(F.at(i).get("type")));
-    const dev::ParamDef* q = d && d->automates() ? d->param(key) : nullptr;
+    const dev::ParamDef* q = d && d->automates(key) ? d->param(key) : nullptr;
     return q ? deviceKnob(ti, id, *d, *q, fid, dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))), F.at(i).get("p")) : none;
   }
   return none;
@@ -365,7 +365,7 @@ std::vector<Knob> knobsOf(const Value& T, int ti, bool mainFirst) {
     if (plugKnobs(F.at(i), false, fxIdOf(F.at(i), i), dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp"))))) continue;
     else if (const dev::DeviceDef* d = cat.fx(text(F.at(i).get("type"))); d && d->automates()) {
       const int at = dev::sceneFxIndex(F, (int)i, fm::scene::truthy(t.get("fxByp")));
-      for (const dev::ParamDef* q : dials(*d)) o.push_back(deviceKnob(ti, id, *d, *q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
+      for (const dev::ParamDef* q : dials(*d)) if (d->automates(q->k)) o.push_back(deviceKnob(ti, id, *d, *q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
       for (const dev::ParamDef* q : d->common()) o.push_back(deviceKnob(ti, id, *d, *q, fxIdOf(F.at(i), i), at, F.at(i).get("p")));
     }
   const Value M = t.get("mods");

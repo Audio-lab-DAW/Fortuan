@@ -1,6 +1,6 @@
 # The Microsoft Store package of Fortuan (an unsigned .msix; the Store signs it). Takes a Windows app that is already built,
 # packs it, installs the package on a clean Windows with a throwaway certificate, opens it, and removes it again.
-# Once a day (and by hand on main) it then submits the newest release to the Store, if the Store's copy is older and no
+# Every few hours (and after each release, and by hand on main) it then submits the newest release to the Store, if the Store's copy is older and no
 # submission is waiting there (tools/store/store_due.py). Needs four secrets: docs/store-listing.md, "Automatic updates".
 # Without them, or with from_run, nothing is published: the package is an artifact of the run.
 # The identity from Partner Center is in tools/store/make_msix.ps1.
@@ -8,7 +8,9 @@ name: Microsoft Store package
 
 on:
   schedule:
-    - cron: '17 3 * * *'   # once a day, not per release: certification takes hours and one submission waits at a time
+    # certification takes hours and one submission waits at a time: a newer release goes in soon after the one before is live
+    - cron: '17 3 * * *'            # the daily run: red (GitHub mails the owner) when something needs a person
+    - cron: '47 1,5,9,13,17,21 * * *'   # retries only: never red for that, so one problem is not mailed seven times a day
   push:
     paths:
       - 'tools/store/**'
@@ -48,6 +50,7 @@ jobs:
           STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
           STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
           STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+          STORE_QUIET: ${{ github.event.schedule == '47 1,5,9,13,17,21 * * *' && '1' || '' }}
         run: |
           tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -61,7 +64,7 @@ jobs:
 
   msix:
     needs: due
-    # a daily run with nothing to submit packs nothing
+    # a timed run with nothing to submit packs nothing
     if: ${{ !cancelled() && needs.due.result != 'failure' && (github.event_name != 'schedule' || needs.due.outputs.publish == 'yes') }}
     runs-on: windows-2025
     timeout-minutes: 20

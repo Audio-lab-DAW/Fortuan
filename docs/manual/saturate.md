@@ -4,6 +4,15 @@ Saturate is a three-band saturation and distortion effect with ten distinct wave
 
 (Source of every name, range, and default below: the Saturate panel, presets, display, and `al-snd-sat` core in `index.html`, and the native engine in `native/engine/core/dev_sat.h`. The recipes are starting points to tune by ear.)
 
+## Order and feedback (in Fortuan)
+**Order** says how the three curves stand to each other:
+- **Bands**: each curve has its own part of the sound, lows, mids and highs, as described below.
+- **One after another**: the whole sound goes through the first curve, then the second, then the third. Low drives add up to a rich tone.
+- **Side by side**: the whole sound goes into all three at once. Their levels mix them.
+- **Middle and sides**: one curve for what both speakers share, one for what makes the sound wide.
+
+**Feedback** sends what comes out back in, tuned to **Feedback note**: that note and its overtones ring. It fades with the sound and never plays by itself. In the picture, drag the dot on the line at the top: left and right for the note, up for more.
+
 ## In Fortuan (the native app, from 1.852)
 - While sound passes, each band has a bar for how hard it is driven into its curve. The white part stays below the point where the curve bends strongly, the amber part is above it.
 - The rest of this guide was written for the old web app; what it says about the panel can look different here.

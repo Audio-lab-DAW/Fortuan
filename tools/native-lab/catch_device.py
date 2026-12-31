@@ -35,6 +35,7 @@ DIALS = [
     tip(dial('hlev', 'Harmony level', 0, 100, 70, '%'), 'How loud the harmony notes are'),
     tip(dial('sub', 'Sub', 0, 100, 0, '%'), 'A deep tone under the lowest note'),
     tip(dial('sens', 'Sensitivity', 0, 100, 50, '%'), 'Higher hears softer notes, lower ignores more'),
+    tip(dial('floor', 'Faintest', 0, 100, 0, '%'), 'Notes fainter than the line are not played. Drag the line against false notes'),
     tip(dial('touch', 'Original hit', 0, 100, 30, '%'), 'Lets the pluck or hammer of the original through'),
     tip(dial('width', 'Width', 0, 100, 40, '%'), 'How wide each note stands'),
     tip(dial('mix', 'Mix', 0, 100, 100, '%'), 'Original against played sound'),
@@ -52,6 +53,8 @@ CHOICES = [
     tip(choice('root', 'Root', [(str(i), n) for i, n in enumerate(ROOTS)], '0'), 'The root of its own scale'),
     tip(choice('scale', 'Scale', [(s, s.capitalize()) for s in SCALES], 'major'), 'Its own scale'),
     tip(choice('srcT', 'MIDI track', [('', 'Pick a track')], ''), 'The track whose notes count'),
+    tip(choice('playT', 'Plays', [('', 'Own sound')], ''), 'Plays the instrument of a track. Record and Capture there keep the notes'),
+    tip(choice('mo', 'MIDI out', [('', 'Off')], ''), 'Sends the notes to a MIDI output, on channel 1'),
 ]
 PRESETS = [
     ('strings', 'Instruments|String section', dict(snd='strings', attack=60, release=600, width=75, touch=10)),

@@ -1,0 +1,35 @@
+# An update every evening, and the watch over it
+
+Ilja, 30 Dec 2026: every day with something new, an update is out between about 18:00 and 20:00 Belgian time, holding what
+was done the day before (Ilja's working day ends about midday). Nobody should have to notice by hand that an update did not
+arrive. The hours may move.
+
+## The day
+
+| Brussels | What happens |
+|---|---|
+| 12:23 | Cut-off. Everything handed over in the open joint file goes into today's update; it is joined, tested and started. |
+| 16:37 | Check: is it publishing? Repair while there is still time. A part that would make the update late moves to tomorrow. |
+| 19:41 | Check: out, complete, in the Store's queue? If not, repair, and tell Ilja what is late and why. |
+
+A promised feature or hotfix comes first: it is never the part that moves to tomorrow without Ilja hearing of it.
+
+## The watch (watch.py, `.github/workflows/release-watch.yml`)
+
+Runs on GitHub twice an hour, also when no Claude session can run. It checks the Latest release as an installed copy sees it
+(update list, both zips, checksums), the download page's files, Fortuan OS, the model downloads, the Store's last run, and
+whether main carries a version that is not out. By itself it starts again: a download page or OS image that is missing, a
+model that is gone, a failed Store run, and a publishing run for which GitHub found no machine. Everything else goes into
+the issue "Update watch", which closes itself. It names the owner only when the day's update is not out by 20:00.
+
+`python3 tools/release-watch/watch.py` looks without changing anything.
+
+## Traps already met
+
+- A merge that changes `.github/workflows` while a publishing run goes makes `gh release create` fail with 403.
+- GitHub's Macs are sometimes not to be had; the Mac mini build goes through `tools/mac-gate`.
+
+## Getting better
+
+After a late or failed update, the repair also adds what would have caught or prevented it: a check in `watch.py` with a
+test, or a line under "Traps already met".

@@ -48,7 +48,9 @@ bool oneOff(const std::string& a, const std::string& b) {  // one letter changed
 
 Query readQuery(const std::string& typed) {
   static const std::set<std::string> filler = {"a", "an", "and", "are", "can", "do", "does", "for", "get", "how", "i", "in", "is", "it", "make", "me", "my", "of",
-                                               "on", "one", "or", "the", "this", "to", "want", "what", "where", "with", "you", "your", "some", "use", "add"};
+                                               "on", "one", "or", "the", "this", "to", "want", "what", "where", "with", "you", "your", "some", "use", "add",
+                                               "we", "be", "if", "so", "at", "by", "from", "that", "there", "like", "please", "could", "should", "would", "need",
+                                               "when", "while", "something", "when", "does", "will", "way", "them", "its", "all"};
   std::vector<std::string> all = tokens(typed), kept;
   for (auto& w : all) if (!filler.count(w)) kept.push_back(w);
   if (kept.empty()) kept = all;  // only filler: then that is what is looked for
@@ -81,6 +83,21 @@ bool matches(const Query& q, const std::string& text, bool loose) {
     if (!found) return false;
   }
   return true;
+}
+
+int nearness(const Query& q, const std::string& title, const std::string& text) {
+  const std::vector<std::string> head = tokens(title), body = tokens(text);
+  int n = 0;
+  for (auto& alts : q.words) {
+    auto in = [&](const std::vector<std::string>& v) {
+      for (auto& w : alts)
+        if (w.size() >= 3)
+          for (auto& t : v) if (t.rfind(w, 0) == 0) return true;
+      return false;
+    };
+    n += in(head) ? 2 : in(body) ? 1 : 0;
+  }
+  return n >= 2 ? n : 0;
 }
 
 std::string safeWords(const std::string& typed) {

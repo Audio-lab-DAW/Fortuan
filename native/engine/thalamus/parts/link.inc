@@ -47,6 +47,7 @@ static void linkRender(BusGraph* g, float** out, int frames) {
     if (made == frames) renderProject(out[0], out[1], frames);
     else { renderProject(gSlip[2], gSlip[3], made); for (int c = 0; c < 2; c++) al::link::slip(gSlip[2 + c], made, out[c], frames); }
     NPB.slip(made, frames, gSlip[1]); LKB.slip(made, frames, gSlip[1]);
+    if (made != frames) outb::hub().slipped([&](float* o) { al::link::slip(o, made, gSlip[1], frames); std::copy(gSlip[1], gSlip[1] + frames, o); });
     if (!g || !E.playing.load() || !E.madeN) return;
     const long long now = E.playFrame.load() - (E.qFill - E.qRead);                       // the next frame to hand out
     gLinkLoads = E.loads; gLinkNext = linkBeats((double)now);

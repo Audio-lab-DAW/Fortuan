@@ -1,15 +1,21 @@
 # Changeable copies: Freeze that keeps dials
 
 Ilja, 28 and 30 Dec 2026. A track's instrument (one of ours, or a plug-in) is recorded with its dials in several places. The track then
-plays the recording: clips stay open, up to four dials still turn, and the plug-in is no longer needed. For heavy tracks, for Fortuan OS,
+plays the recording: clips stay open, up to eight dials still turn, and the plug-in is no longer needed. For heavy tracks, for Fortuan OS,
 and for a producer who does not have the plug-in.
 
 ## In the app
 
 - Freeze track asks as before and has a third answer, **Keep dials…**. Also in the track menu, in the Mixer's list of heavy tracks, and
   as the command `track.keepDials`.
-- The window (`copies/window.cpp`): up to four dials, each with its steps as dots (drag for more or fewer, 2 to 9, five at first), up to
+- Whole keyboard (30 Dec): instead of the notes of this song, a recording every few keys from C1 to C7 (wider where the track
+  plays further), in several touches: the copy is then an instrument to play. Light (every 6 keys, 2 touches), **Standard**
+  (every 4, 4; recommended and preselected), Fine (every 3, 6), Every key (8). Each choice shows its size. A track without notes
+  starts here. A row "For" sets it: This song (only its notes), Instrument (★ Standard), Live (★ Fine), Sending (★ Light),
+  with a line saying what the choice does (Ilja, 31 Dec: purpose and descriptions). Not for drum kits: a key without its own recording is moved up to two half steps.
+- The window (`copies/window.cpp`): a "Kind" row, Snapshot (samples only) or Dynamic snapshot; up to eight dials (four chosen at first), each with its steps as dots (drag for more or fewer, 2 to 9, five at first), up to
   four more versions of the sound, Small or Full, and the size before anything is recorded.
+- "Every plug-in track": records each plug-in track, one after the other, with the same kind, purpose and closeness.
 - Settings > Plug-ins > Copies: Small or Full, for new copies.
 - The copy is a device: its dials keep their keys, so lanes, modulators and controllers go on working. Added: Filter, Attack, Release,
   Drive, Space, One voice, and a blend dial for each version.

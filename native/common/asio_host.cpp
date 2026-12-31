@@ -4,6 +4,7 @@
 //   sound     the driver calls block() on its own real-time thread. The input of a block is handed over first, then the render
 //             function fills the output, written straight into the driver's buffer in the card's own format: no copy, no mixing,
 //             no resampling and no thread in between. outputReady() saves a block of delay where the driver knows it
+//             (only when upsampling is chosen do the filters of live_rate.h sit between the engine and the card)
 //   one card  one ASIO driver runs at a time, its inputs and outputs on one clock. All its channels are open from the start, so an
 //             input joins without a gap in the sound
 //   presence  a driver stays installed when its card is unplugged. Only a driver that was chosen is ever loaded; one that does not
@@ -192,8 +193,7 @@ void block(int half, const ASIOTime* t) {
     const int n = (int)S.frames;
     if (InputStream* s = S.nIn > 0 ? S.in.load() : nullptr) {
         for (int k = 0; k < S.nIn; k++) fromDriver(S.buf[(size_t)k].buffers[half], n, s->scratch.data() + (size_t)k * S.frames, S.fmt[(size_t)k]);
-        if (s->fn) s->fn(s->user, (const float* const*)s->ptrs.data(), S.nIn, n);
-        s->callbacks++; s->framesTotal += (uint64_t)n;
+        if (s->fn) s->hand(n);   // at the engine's rate, also while the card runs faster (upsampling)
     }
     if (OutputStream* s = S.out.load()) {
         if (t && (t->timeInfo.flags & kSamplePositionValid)) {
@@ -203,19 +203,20 @@ void block(int half, const ASIOTime* t) {
         }
         float* ch[2] = {s->scratch[0].data(), s->scratch[1].data()};
         const auto r0 = std::chrono::steady_clock::now();
-        s->fn(s->user, ch, 2, n);
+        const bool ups = s->up.on();   // the engine's frames are fewer then (live_rate.h)
+        const int made = s->render(ups, ch, S.nOut, n);
         const uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - r0).count();
-        s->callbacks++; s->framesTotal += (uint64_t)n; s->sumNs += ns;
+        s->callbacks++; s->framesTotal += (uint64_t)made; s->sumNs += ns;
         if (ns > s->worstNs.load()) s->worstNs = ns;
-        if ((uint32_t)n < s->minFrames.load()) s->minFrames = (uint32_t)n;
-        if ((uint32_t)n > s->maxFrames.load()) s->maxFrames = (uint32_t)n;
+        if ((uint32_t)made < s->minFrames.load()) s->minFrames = (uint32_t)made;
+        if ((uint32_t)made > s->maxFrames.load()) s->maxFrames = (uint32_t)made;
         const int c0 = outFirst(S.nOut); const ChannelFn ef = s->each.load(std::memory_order_relaxed);
         Dither d; d.s = s->ditherState;
         for (int k = 0; k < S.nOut; k++) {
-            const float* src = ef ? ef(s->user, k, S.nOut, n) : nullptr;
-            if (!src && k >= c0 && k < c0 + std::min(2, S.nOut)) src = ch[k - c0];
+            const float* src = ups ? s->up.out(k) : ef ? ef(s->user, k, S.nOut, n) : nullptr;
+            if (!ups && !src && k >= c0 && k < c0 + std::min(2, S.nOut)) src = ch[k - c0];
             const Fmt& f = S.fmt[(size_t)(S.nIn + k)]; void* to = S.buf[(size_t)(S.nIn + k)].buffers[half];
-            if (src) toDriver(src, n, to, f, !f.f.isFloat && f.f.bits <= 16 && s->dither16 ? &d : nullptr);
+            if (src) toDriver(src, n, to, f, !f.f.isFloat && f.f.bits <= 16 && (s->dither16 || ups) ? &d : nullptr);
             else memset(to, 0, (size_t)n * (size_t)f.f.bytes);
         }
         s->ditherState = d.s;
@@ -343,6 +344,7 @@ void fitIn(InputStream* s) {
     s->dev = C.dev; s->channels = S.nIn; s->rate = S.rate; s->latencyFrames = (uint32_t)std::max<ASIOInt32>(0, li);
     s->scratch.assign((size_t)S.frames * (size_t)S.nIn, 0.f); s->ptrs.resize((size_t)S.nIn);
     for (int k = 0; k < S.nIn; k++) s->ptrs[(size_t)k] = s->scratch.data() + (size_t)k * S.frames;
+    s->rated((int)kMostFrames);
 }
 bool tryBuffers(int in, int out, uint32_t frames) {
     S.buf.assign((size_t)(in + out), ASIOBufferInfo{});
@@ -425,7 +427,7 @@ LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
         case kLatency:
             if (C.made) {
                 learn(C.drv, C.dev); ASIOInt32 li = 0, lo = 0;
-                if (InputStream* s = S.in.load()) if (C.drv->getLatencies(&li, &lo) == ASE_OK) s->latencyFrames = (uint32_t)std::max<ASIOInt32>(0, li);
+                if (InputStream* s = S.in.load()) if (C.drv->getLatencies(&li, &lo) == ASE_OK) s->latencyFrames = (uint32_t)std::max<ASIOInt32>(0, li) / (uint32_t)s->down.factor() + (uint32_t)s->down.delay();
                 say("latency", C.dev);
             }
             return 0;
@@ -547,6 +549,7 @@ bool startOut(OutputStream* s, std::string& err) {
         if (!load(dev, j.err)) return;
         const Entry e = copyOf(dev);
         if (C.made && (e.want ? nearest(e, e.want) != S.frames : false)) endSound();   // another size was chosen meanwhile
+        s->up.begin(copyOf(dev).info.outChannels, (int)kMostFrames);   // once a start: filters that the engine ended stay ended at a driver's restart
         if (C.made) fitOut(s);
         { std::lock_guard<std::mutex> g(j.m); if (j.left) return; S.out = s; }
         if (!C.made && !begin(j.err)) { S.out = nullptr; return; }

@@ -45,7 +45,7 @@ std::string trimmed(const std::string& s) {
 }
 
 // ================================================================================================= the Sampler's zones
-struct Zone { std::string name, file, builtIn; int lo = 0, hi = 127, root = 60, vlo = 1, vhi = 127; Value rest; };  // rest: all the song keeps of it
+struct Zone { std::string name, file, builtIn; int lo = 0, hi = 127, root = 60, vlo = 1, vhi = 127; Value rest; double cents = 0, db = 0; bool back = false; };  // rest: all the song keeps of it
 std::vector<Zone> zonesOf(const Value& inst) {
   std::vector<Zone> o;
   const Value Z = inst.get("npz");
@@ -53,7 +53,7 @@ std::vector<Zone> zonesOf(const Value& inst) {
   for (size_t i = 0; i < Z.size(); ++i) {
     const Value z = Z.at(i);
     o.push_back({std::string(z.get("name").str()), std::string(z.get("f").str()), std::string(z.get("b").str()), n(z.get("lo"), 0), n(z.get("hi"), 127),
-                 n(z.get("root"), 60), std::max(1, n(z.get("vlo"), 1)), n(z.get("vhi"), 127), z});
+                 n(z.get("root"), 60), std::max(1, n(z.get("vlo"), 1)), n(z.get("vhi"), 127), z, z.get("ct").num(), z.get("db").num(), z.get("rv").isBool() && z.get("rv").boolean()});
     if (o.back().name.empty()) o.back().name = "Zone " + std::to_string(i + 1);
   }
   return o;
@@ -71,11 +71,16 @@ Value zonesValue(const std::vector<Zone>& zs) {
     put("vlo", Value::num(z.vlo));
     put("vhi", Value::num(z.vhi));
     put("name", Value::str(z.name));
+    auto own = [&](const char* k, bool said, Value v) { if (said || b.get(k).isNum() || b.get(k).isBool()) put(k, std::move(v)); };  // only what it has
+    own("ct", z.cents != 0, Value::num(z.cents));
+    own("db", z.db != 0, Value::num(z.db));
+    own("rv", z.back, Value::boolean(z.back));
     o.push_back(b);
   }
   return fm::makeArr(std::move(o));
 }
 bool sameRange(const Zone& a, const Zone& b) { return a.lo == b.lo && a.hi == b.hi && a.vlo == b.vlo && a.vhi == b.vhi; }
+std::string shortNumber(double v) { char b[24]; std::snprintf(b, sizeof b, "%.4g", std::round(v * 100) / 100); return b; }
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
 bool isAlpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 class KeyMap : public View {  // keys across, velocity up
@@ -241,6 +246,13 @@ class ZonesSheet : public TrackSheet {
       Zone& z = zs[i];
       const std::string t = trimmed(text);
       if (what == 0) { if (!t.empty()) z.name = cutText(t, 28); return true; }
+      if (what == 6 || what == 7) {
+        char* end = nullptr;
+        const double x = std::strtod(t.c_str(), &end);
+        if (end == t.c_str() || !std::isfinite(x)) return false;
+        (what == 6 ? z.cents : z.db) = what == 6 ? std::clamp(x, -48., 48.) * 100 : std::clamp(x, -144., 24.);
+        return true;
+      }
       int* f = what == 1 ? &z.lo : what == 2 ? &z.hi : what == 3 ? &z.root : what == 4 ? &z.vlo : &z.vhi;
       if (what <= 3) { const int n = noteFromText(t); if (n >= 0) *f = n; }
       else if (const int v = std::atoi(t.c_str())) *f = std::clamp(v, 1, 127);
@@ -318,13 +330,13 @@ class ZonesSheet : public TrackSheet {
     later();
   }
   void rows(const std::vector<Zone>& zs, float at) {
-    static const float kW[5] = {52, 52, 52, 44, 44};
+    static const float kW[7] = {48, 48, 48, 40, 40, 44, 44};
     View* head = body->add<View>();
     head->row().alignItems(1).gap(6).padding(0, 6);
     head->add<View>()->width(10);
     head->add<ui::Label>("Name", 1, ui::Label::Mut)->grow();
-    const char* const H[5] = {"Low", "High", "Root", "Vel lo", "Vel hi"};
-    for (int k = 0; k < 5; ++k) { auto* l = head->add<ui::Label>(H[k], 1, ui::Label::Mut); l->width(kW[k]); l->shrink(0); }
+    const char* const H[7] = {"Low", "High", "Root", "Vel lo", "Vel hi", "Pitch", "dB"};
+    for (int k = 0; k < 7; ++k) { auto* l = head->add<ui::Label>(H[k], 1, ui::Label::Mut); l->width(kW[k]); l->shrink(0); }
     head->add<View>()->width(kButtons);
     fScroll = body->add<ui::ScrollView>();
     fScroll->height(std::min(330.f, zs.size() * 30.f));
@@ -347,6 +359,8 @@ class ZonesSheet : public TrackSheet {
       field(pr::noteName(z.root), "Root note", kW[2], 3)->shrink(0);
       field(std::to_string(z.vlo), "Lowest velocity", kW[3], 4)->shrink(0);
       field(std::to_string(z.vhi), "Highest velocity", kW[4], 5)->shrink(0);
+      field(shortNumber(z.cents / 100), "Pitch in semitones", kW[5], 6)->shrink(0);
+      field(shortNumber(z.db), "Level in dB", kW[6], 7)->shrink(0);
       View* bs = r->add<View>();
       bs->row().gap(3).width(kButtons).shrink(0);
       auto btn = [&](const char* t, const char* tip, std::function<void()> f) { bs->add<ui::Button>(t, std::move(f))->tip = tip; };
@@ -354,6 +368,11 @@ class ZonesSheet : public TrackSheet {
         const auto now = zonesOf(inst());
         if (i < (int)now.size()) hear(now[i].root, std::clamp(100, now[i].vlo, now[i].vhi) / 127.);
       });
+      auto* rv = bs->add<ui::Button>("Rev", [this, i] {
+        edit("Reverse a zone", [i](std::vector<Zone>& q) { if (i >= (int)q.size()) return false; q[i].back = !q[i].back; return true; });
+      });
+      rv->tip = "Play this zone backwards";
+      rv->setOn(z.back);
       if (!i) bs->add<View>()->width(31);  // so that the crosses stand in one column
       if (i) btn("=\xE2\x86\x91", "Same range as the zone above: they take turns (round robin)", [this, i] {
         edit("Same range as above", [i](std::vector<Zone>& q) {
@@ -368,7 +387,7 @@ class ZonesSheet : public TrackSheet {
     }
     if (at > 0) fScroll->scrollTo(at);
   }
-  static constexpr float kButtons = 104;
+  static constexpr float kButtons = 146;
   int fSel = -1;
   std::string fMsg;
   Value fSeen;

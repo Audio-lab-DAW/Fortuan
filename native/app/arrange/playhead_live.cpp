@@ -184,7 +184,7 @@ void ArrangeScreen::playheadMenu(SkPoint at) {
 // red while recording
 void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const Theme& th, float px, float top, float bottom) {
   const ph::Now n = A->phNow();
-  ph::line(c, v, A->phLook, withAlpha(ph::lineColor(th, A->phLook, n), ph::lineAlpha(A->phLook, n)), px, top, bottom);
+  ph::line(c, v, A->phLook, withAlpha(ph::lineColor(th, A->phLook, n), ph::lineAlpha(A->phLook, n)), px, top, bottom, false, n.play);
   ph::keepSeen(c, const_cast<View*>(v), A->phLook, ph::lineColor(th, A->phLook, n), ph::seenShare(A->phLook, n), px, top, bottom);
 }
 
@@ -221,6 +221,7 @@ SkRect ArrTimeline::overlayArea() const {
   const SkRect a = area();
   if (!fS->fSong || fS->fSong->liveOn || fS->livePlay().anyHeld()) return a;
   if (fS->phLook.countIn && fS->phFx.cinT >= 0) return a;  // the count-in's blocks
+  if (fS->revealT >= 0) return a;
   const ph::Look& L = fS->phLook;
   const song::Song& S = *fS->fSong;
   // the veil over what has played, the loop's ghost, a jump's streak and the line under the pointer lie away from the playhead
@@ -257,6 +258,13 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
       ph::ghostLine(c, this, LinePos::snap(this, xOf(S->loopA)), 0, h, easeIn(1 - float((S->loopB - fS->fBeat) / 2)));
   }
   paintHeld(c, x);
+  if (fS->revealT >= 0)  // the rows still to come: an empty lane over each
+    for (int i = std::max(0, fS->revealed); i < (int)S->tracks.size() && i + 1 < (int)fS->fRowY.size(); ++i) {
+      if (!fS->rowShown(i)) continue;
+      const float y = fS->fRowY[i] - fS->fV.y0, y1 = fS->fRowY[i + 1] - fS->fV.y0;
+      if (y1 < 0 || y > h) continue;
+      c->drawRect(SkRect::MakeLTRB(ar.left(), y + 1, ar.right(), y1 - 1), fillP(x.th.lk ? x.th.lkLane : x.th.bg));
+    }
   // the count-in's blocks lie over the line, at the foot of what the floating panels leave free
   const auto blocks = [&] {
     if (live || !L.countIn || F.cinT < 0) return;
@@ -267,7 +275,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (px < ar.left() - 4 || px > ar.right() + 4) return blocks();
   const float a = ph::lineAlpha(L, n);
   const bool counting = L.countIn && F.cinT >= 0;
-  ph::line(c, this, L, withAlpha(ph::lineColor(x.th, L, n), a), px, 0, h, counting);  // the chosen look (default a hairline)
+  ph::line(c, this, L, withAlpha(ph::lineColor(x.th, L, n), a), px, 0, h, counting, n.play);  // the chosen look (default a hairline)
   if (!counting && L.contrast) {  // where it would sink into what it crosses it turns darker or lighter, piece by piece
     const float sh = ph::seenShare(L, n);
     const SkColor own = ph::lineColor(x.th, L, n);
@@ -373,7 +381,7 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   }
   if (seen) {
     const bool counting = L.countIn && F.cinT >= 0;
-    ph::line(c, this, L, withAlpha(col, ph::lineAlpha(L, n)), px, ph::lineTop(L, R), R.h, counting);
+    ph::line(c, this, L, withAlpha(col, ph::lineAlpha(L, n)), px, ph::lineTop(L, R), R.h, counting, n.play);
     if (L.head == "flag") n.flag = fS->phFlagText(fS->fBeat);
     ph::head(c, x, L, n, R, px, W);
     if (live) return;
@@ -417,6 +425,13 @@ bool ArrRuler::tick(double now) {
       if (at != F.cinAt) { F.cinAt = at; changed = true; }
       busy = true;
     }
+  }
+  if (fS->revealT >= 0) {  // the opened song's rows, one every 50 ms; past the twelfth they come together
+    if (fS->revealed < 0) { fS->revealT = now; fS->revealed = 0; changed = true; }
+    const int rows = std::max(0, (int)((now - fS->revealT) / 0.05));
+    if (rows != fS->revealed) { fS->revealed = rows; changed = true; }
+    if (rows > 12 || !fS->fSong || rows >= (int)fS->fSong->tracks.size()) { fS->revealT = -1; changed = true; }
+    else busy = true;
   }
   if (fS->fStarting) busy = true;  // Play was pressed and the engine has not answered yet
   if (changed) fS->playheadLookChanged();

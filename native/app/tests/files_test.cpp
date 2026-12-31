@@ -181,6 +181,19 @@ int main(int argc, char** argv) {
       bool ok = files::parseWav(w, b, err);
       check(ok && b.frames() == a.frames() && maxDiff(a, b) < (bits == 32 ? 1e-7 : 1.0 / std::ldexp(1.0, bits - 1)), "WAV " + std::to_string(bits) + " bit round trip");
     }
+    for (auto f : {files::Format::Wav, files::Format::Flac, files::Format::Mp3}) {  // an exported file says Fortuan wrote it
+      files::WriteOpts plain;
+      plain.format = f;
+      files::WriteOpts tagged = plain;
+      tagged.madeBy = true;
+      std::string x, y, e2;
+      files::encodeAudio(a, plain, x, e2);
+      files::encodeAudio(a, tagged, y, e2);
+      files::Pcm p1, p2;
+      check(y.find(files::kMadeBy) != std::string::npos && x.find(files::kMadeBy) == std::string::npos && files::readAudioBytes(x, p1, e2) && files::readAudioBytes(y, p2, e2) &&
+                p1.frames() == p2.frames() && maxDiff(p1, p2) < 1e-9,
+            files::formatExt(f) + " tagged: names the app, reads back the same " + e2);
+    }
     files::WriteOpts mo;
     mo.format = files::Format::Mp3;
     std::string mp3;
@@ -534,6 +547,10 @@ int main(int argc, char** argv) {
     check(!files::improveFile(in, again, s, note, err) && err.find("nothing to do") != std::string::npos, "keeping the rate and adding nothing is refused");
     files::applyDetailPreset(fr.prefs, "crisp");
     check(fr.prefs.get("improve.sharpen").num() == 90 && fr.prefs.get("improve.clarity").num() == 70, "a detail preset fills the sliders");
+    fr.prefs.set("improve.detail", frame::Json("crunch"));
+    check(fr.prefs.get("improve.crunch").num() == 200 && fr.prefs.get("improve.air").num() == 60, "Extra crunch fills the Crunch slider");
+    fr.prefs.set("improve.detail", frame::Json("crisp"));
+    check(fr.prefs.get("improve.crunch").num() == 0, "another preset takes it out");
     fr.prefs.set("improve.air", frame::Json(100.0));
     check(fr.prefs.text("improve.detail") == "custom", "a slider moved by hand is your own");
     fr.prefs.set("improve.detail", frame::Json("off"));

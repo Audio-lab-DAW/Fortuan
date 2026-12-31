@@ -90,7 +90,8 @@ Canonical's policy asks for more than another name (every package compiled again
 
 Sources and licences: Fortuan is GPL-3.0-or-later, this repository. Everything from Ubuntu is unchanged, its sources are at
 snapshot.ubuntu.com at the moment in `versions.env`, and each package's licence is in the image under `/usr/share/doc`. The
-drivers are davidjo/snd_hda_macbookpro (GPL-2.0), standardagents/t1bridge (MIT, its kernel modules GPL-2.0) and
+drivers are davidjo/snd_hda_macbookpro (GPL-2.0), standardagents/t1bridge (MIT, its kernel modules GPL-2.0; `drivers/touchbar.patch` puts fingers and pictures on threads of
+their own) and
 ukbodypilot/applespi-haptic (GPL-2.0, changed by `drivers/trackpad.patch`), at the commits
 in `versions.env`, built by `drivers/make.sh`. Nothing of Apple's or Broadcom's is in the image.
 

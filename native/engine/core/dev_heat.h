@@ -13,6 +13,7 @@
 //   Loudness the curve and the squash turned up make a sound louder. How much, for a sound at -18 dB, is worked out from the settings
 //            alone (level()) and taken off again, so an export is what was heard and a dial changes the sound, not the volume.
 //   Mix      the dry sound takes the same turn of phase, so the two add up in step.
+//   Crush, Echo   heat_crush.h: a crush in tune with a note, mu-law grit, a sine under the sound, and an echo that bends the curve.
 #pragma once
 #include <cmath>
 #include <string>
@@ -21,6 +22,7 @@
 #include "../../dsp/al_sat.h"
 #include "../../dsp/al_smooth.h"
 #include "device.h"
+#include "heat_crush.h"
 #include "heat_curves.h"
 
 namespace al {
@@ -39,19 +41,22 @@ struct Shelf { double s1 = 0, s2 = 0; double run(double g0, double a, double x) 
 
 struct Heat : Processor {
     bool ownGain() const override { return true; }
-    const double sr;
+    const double sr; RenderContext& rc; Crush cr;
     struct Ad { double x = 0, F = 0; double tick(int m, double u) { const double G = sat::FN(m, u), d = u - x; const double y = d > 1e-5 || d < -1e-5 ? (G - F) / d : sat::fN(m, .5 * (u + x)); x = u; F = G; return y; } };
     struct Side { Bq lo[2], hi[2], pre, post, lp, t[3], was, now; Shelf shelf; dsp::Os24 os; Ad a, o; dsp::AdaaFlat flat; dsp::Os24 through, dry; double dx = 0, dy = 0; } ch[2];
     double cLo[5], cHi[5], cTop[5], g0, eWas = 0, eNow = 0, eAll = 0, held = 1, aU, aD, aH; Co pre, post, lp, tone[3];
     dsp::Smoother drive, bias, sq, lows, make, mix, out, clean, soft;    // clean: 1 while Heat is 0 and the sound goes past the curve
     int m = 0, pm = 0, os = 4; double xf = 0, xs, env = 0, gr = 1, aT, aF, aS, dc, kc; bool slow = false, dirty = true, first = true;
-    explicit Heat(RenderContext& c) : sr(c.sampleRate) {
+    explicit Heat(RenderContext& c) : sr(c.sampleRate), rc(c) {
+        cr.make(sr);
         for (dsp::Smoother* s : {&drive, &bias, &sq, &lows, &make, &mix, &out, &clean, &soft}) s->setTime(s == &sq || s == &make ? 25 : 10, sr);
         dsp::Biquad::lowpass(130, .7071067811865476, sr).coefs(cLo); dsp::Biquad::highpass(130, .7071067811865476, sr).coefs(cHi);
         dsp::Biquad::highpass(3500, .7071067811865476, sr).coefs(cTop); g0 = std::tan(M_PI * 3500 / sr); aU = 1 - std::exp(-1 / (.0006 * sr)); aD = 1 - std::exp(-1 / (.03 * sr)); aH = 1 - std::exp(-1 / (.001 * sr));
         aT = 1 - std::exp(-1 / (.0012 * sr)); aF = 1 - std::exp(-1 / (.14 * sr)); aS = 1 - std::exp(-1 / (.7 * sr)); dc = 1 - 2 * M_PI * 8 / sr; xs = 1 / (.012 * sr); kc = 1 - std::exp(-1 / (.012 * sr));
     }
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
+    bool runsOnSilence() const override { return cr.loop(); }
+    double tailSleepSec() const override { return cr.loop() ? 40 : 0; }
     void targets() {
         auto num = [&](const char* k, double d, double a, double b) { const double v = p.nnNum(k, d); return std::isfinite(v) ? cl(v, a, b) : d; };
         const JValue& q = p.at("_sq"); const int was = os; os = q.t == JValue::String && (q.s == "classic" || q.s == "eco") ? 2 : 4;
@@ -69,9 +74,15 @@ struct Heat : Processor {
         else if (nm != m) { pm = m; m = nm; xf = 1; for (auto& c : ch) { c.o = c.a; c.a.F = sat::FN(M.curve, c.a.x); } }
         first = false;
     }
+    void crushTargets() {
+        auto num = [&](const char* k, double d) { const double v = p.nnNum(k, d); return std::isfinite(v) ? cl(v, 0, 100) / 100 : d / 100; };
+        const double bpm = double(rc.bpm) > 1 ? double(rc.bpm) : 120;
+        cr.to(num("crush", 0), num("grit", 0), num("shadow", 0), num("echo", 0), num("bend", 0), num("feed", 35), noteOf(p.orStr("note", "c")), noteBeats(p.orStr("etime", "1/8d")) * 60 / bpm);
+    }
     bool lpOn = false; double lpg = 0;
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
         if (dirty) { targets(); dirty = false; }
+        crushTargets();   // the echo follows the tempo
         if (!R) R = L;
         const int cv = metal(m).curve, co = metal(pm).curve;
         double dr = 0, gT = gr;
@@ -87,8 +98,12 @@ struct Heat : Processor {
             if (xf > 0) { xf -= xs; if (xf < 0) xf = 0; }
             lpg += ((lpOn ? 1.0 : 0.0) - lpg) * xs * 3;
             double wet[2], dry[2], was = 0, now = 0, all = 0;
+            cr.glide();
+            double into[2] = {hi[0] + lo[0] * (1 - lw), hi[1] + lo[1] * (1 - lw)}, et[2] = {0, 0};
+            if (cr.pre()) cr.before(into);
+            const bool loop = cr.loop(); if (loop) cr.tail(et);
             for (int k = 0; k < 2; k++) {
-                Side& S = ch[k]; const double low = lo[k], x0 = S.pre.run(pre.c, (hi[k] + low * (1 - lw)) * gr);
+                Side& S = ch[k]; const double low = lo[k], x0 = S.pre.run(pre.c, into[k] * gr + (loop ? et[k] * cr.bd * .45 / std::max(1.0, d * mk) : 0));   // under one round: it dies away
                 double u[4]; S.os.up(os, x0, u); const double lin = 1 - cn;
                 for (int j = 0; j < os; j++) {
                     const double v = u[j] * d + b; double y = S.a.tick(cv, v); if (xf > 0) y += (S.o.tick(co, v) - y) * xf;
@@ -104,8 +119,14 @@ struct Heat : Processor {
             eWas += (was - eWas) * (was > eWas ? aU : aD); eNow += (now - eNow) * (now > eNow ? aU : aD); eAll += (all - eAll) * (all > eAll ? aU : aD);
             const double may = std::max(eWas * softAllow(sf), eAll * softFloor(sf)) + 1e-12, want = sf > 0 && eNow > may ? std::pow(std::max(may / eNow, 1e-3), .25 * std::min(1.0, sf * 10)) : 1;
             held += (want - held) * aH;
+            double out2[2];
             for (int k = 0; k < 2; k++) {
                 Side& S = ch[k]; double w = S.shelf.run(g0, held, wet[k]); for (int t = 0; t < 3; t++) w = S.t[t].run(tone[t].c, w);
+                out2[k] = w;
+            }
+            if (cr.loop()) cr.after(out2, et);
+            for (int k = 0; k < 2; k++) {
+                const double w = out2[k] + et[k] * cr.ec;
                 const double z = (dry[k] + (w - dry[k]) * mx) * og; (k ? oR : oL)[i] = (float)z;
                 w1 = std::max(w1, (float)std::fabs(in[k])); w2 = std::max(w2, (float)std::fabs(z));
             }
@@ -113,7 +134,7 @@ struct Heat : Processor {
         }
         wd = std::max(wd, (float)dr);
         if ((cnt += n) >= 512) { r[0] = w1; r[1] = w2; r[2] = 1 - w3; r[3] = wd; r[4] = 1 - w4; w1 = w2 = wd = 0; w3 = w4 = 1; cnt = 0; seq_++; }
-        if (!std::isfinite(oL[n ? n - 1 : 0]) || !std::isfinite(oR[n ? n - 1 : 0])) { for (auto& c : ch) { c = Side(); c.a.F = sat::FN(cv, 0); } env = eWas = eNow = eAll = 0; gr = held = 1; for (int i = 0; i < n; i++) oL[i] = oR[i] = 0; }
+        if (!std::isfinite(oL[n ? n - 1 : 0]) || !std::isfinite(oR[n ? n - 1 : 0])) { for (auto& c : ch) { c = Side(); c.a.F = sat::FN(cv, 0); } cr.clear(); env = eWas = eNow = eAll = 0; gr = held = 1; for (int i = 0; i < n; i++) oL[i] = oR[i] = 0; }
     }
     void flushTiny() override { for (auto& c : ch) { c.os.flushAll(); c.through.flushAll(); c.dry.flushAll(); c.flat.flushAll(); for (Bq* q : {&c.lo[0], &c.lo[1], &c.hi[0], &c.hi[1], &c.pre, &c.post, &c.lp, &c.t[0], &c.t[1], &c.t[2], &c.was, &c.now}) { if (std::fabs(q->z1) < 1e-30) q->z1 = 0; if (std::fabs(q->z2) < 1e-30) q->z2 = 0; } if (std::fabs(c.shelf.s1) < 1e-30) c.shelf.s1 = 0; if (std::fabs(c.shelf.s2) < 1e-30) c.shelf.s2 = 0; } }
     // for the picture and the Mixer's sign: the loudest in and out, how far the squash held it back (0 to 1), how hard it went into the curve,

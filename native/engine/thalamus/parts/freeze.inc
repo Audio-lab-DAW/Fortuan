@@ -76,13 +76,14 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     if (ni >= Eng::TBN || !nd.planSource || nd.hasSrc) return "no instrument or clips";
     if (nd.plug || nd.ara) return "a plug-in";
     if (!nd.keys.empty() || !nd.keyNames.empty() || nd.head > 0) return "listens to another track";
-    if (!nd.aux.empty() || !nd.kinSlots.empty() || !nd.instNoteSrc.empty() || !nd.fol.empty()) return "tied to another track";
+    if (!nd.aux.empty() || !nd.kinSlots.empty() || !nd.instNoteSrc.empty() || !nd.fol.empty() || !nd.playNames.empty()) return "tied to another track";
     for (auto& c : nd.in) if (c.aux >= 0) return "tied to another track";
     if (!nd.nx.empty()) return "slides or pressure lanes";
     for (auto& c : J["clips"].a) for (auto& n : c["notes"].a) if (n["ch"].num(1) < 1 || !n["cd"].str().empty()) return "plays differently from round to round";
     for (auto& x : J["fx"].a) if (frzRounds(x["p"])) return "plays differently from round to round";
     if ((nd.inst && nd.inst->wantsInput())) return "listens to the microphone";
     for (auto& x : J["fx"].a) if (x["type"].str() == "sing") return "listens to the microphone";
+    for (auto& x : J["fx"].a) if (x["type"].str() == "detail") return "plays a render already";   // parts/detail.inc
     if (E.pgOn) return "modulated";
     if (ni == dfNow()) return "one of its effects is listened to";
     bool mods = false; frzLanes(lanes, nd.id, &mods); if (mods) return "modulated";

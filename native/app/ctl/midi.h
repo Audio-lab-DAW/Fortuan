@@ -1,5 +1,5 @@
 // Fortuan Native (task NUI stage 12): MIDI in and out. One small contract the platform fills (Core MIDI on Mac, Windows
-// MIDI (WinMM) on Windows) and a virtual one for the headless tests. The backend hands every incoming message to the app
+// MIDI Services or WinMM on Windows) and a virtual one for the headless tests. The backend hands every incoming message to the app
 // on the UI thread (it posts from its own MIDI thread), so the controller code never takes a lock and reacts the moment
 // a message arrives, without waiting for a display frame. Ports come and go (hot-plug): changed() is called, the hub
 // rescans. Nothing polls.
@@ -125,6 +125,9 @@ class MidiSystem {
   virtual bool open(const std::string& portId) = 0;  // input: messages start arriving; output: send() works
   virtual void close(const std::string& portId) = 0;
   virtual bool send(const std::string& outId, const uint8_t* bytes, size_t n) = 0;  // one complete message (or SysEx)
+  // The same, leaving at that moment (steady clock, ns) by the system's own clock: hand it over a little before. False: this output
+  // cannot, so wait and send() it
+  virtual bool sendAt(const std::string& outId, const uint8_t* bytes, size_t n, int64_t atNs) { (void)outId; (void)bytes; (void)n; (void)atNs; return false; }
   // UI thread: one complete message from an open input (SysEx whole, running status already expanded)
   std::function<void(const std::string& inId, const uint8_t* bytes, size_t n)> onMessage;
   std::function<void(const std::string& inId, const MidiNoteMove& m)> onNoteMove;  // UI thread, MIDI 2.0 only
@@ -141,7 +144,7 @@ inline bool isSyncMessage(const uint8_t* b, size_t n) {
   if (b[0] == 0xF8 || b[0] == 0xFA || b[0] == 0xFB || b[0] == 0xFC || b[0] == 0xF1 || b[0] == 0xF2) return true;
   return n == 10 && b[0] == 0xF0 && b[1] == 0x7F && b[3] == 0x01 && b[4] == 0x01;
 }
-// send() may be called from another thread than the UI thread (the clock sender): the platform backends lock their
+// send() and sendAt() may be called from another thread than the UI thread (the clock sender): the platform backends lock their
 // port tables for that.
 
 // Core MIDI / WinMM when the program was built for that platform; nullptr elsewhere (Linux: no MIDI yet).

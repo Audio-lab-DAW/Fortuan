@@ -13,6 +13,8 @@ struct Query {
 };
 Query readQuery(const std::string& typed);
 bool matches(const Query& q, const std::string& text, bool loose);  // loose: one wrong letter in words of 5 or more
+// How near a text is when no text has every word: a word in the title counts 2, one only in the text 1. 0 or 1 = not near.
+int nearness(const Query& q, const std::string& title, const std::string& text);
 // The words as they may be sent to the makers: lower case, 80 letters at most, without mail addresses, paths and long
 // numbers. "" = nothing that may be sent.
 std::string safeWords(const std::string& typed);

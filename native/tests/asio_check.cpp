@@ -126,6 +126,21 @@ int main(int argc, char** argv) {
     check(setDeviceRate(a, 96000, r, err) && r == 96000 && !setDeviceRate(a, 192000, r, err) && r == 96000, "96 kHz is set, 192 is refused: " + err);
     A.externalClock = true; err.clear(); check(!setDeviceRate(a, 48000, r, err) && r == 96000, "with an external clock the rate stays: " + err);
     A.externalClock = false; setDeviceRate(a, 48000, r, err);
+    {   // upsampled: the card at 96 kHz, the engine at 48 (Settings > Audio), the input brought back
+        setDeviceRate(a, 96000, r, err); setDeviceBuffer(a, 128, now, err);
+        { std::lock_guard<std::mutex> g(A.m); A.heard[0].clear(); A.heard[1].clear(); }
+        Play q; o.up.ask(2, dsp::HqPreset::reference); o.minFrames = 0xffffffffu; o.maxFrames = 0; o.callbacks = 0; err.clear();
+        check(o.start(a, fill, &q, err) && o.up.on() && until(2000, [&] { return o.callbacks > 50; }), "upsampled twice it plays: " + err);
+        check(o.minFrames == 64 && o.maxFrames == 64, "the engine renders half the card's 128: " + std::to_string(o.maxFrames.load()));
+        Hear h{&q}; InputStream in; in.down.ask(2, 48000);
+        check(in.start(a, hear, &h, err) && until(2000, [&] { return h.blocks > 20; }) && in.rate == 48000 && in.down.on() && in.latencyFrames == 100, "its input comes in at 48 kHz, later by the filter: " + std::to_string(in.latencyFrames));
+        const uint64_t f0 = in.framesTotal, c0 = in.callbacks; nap(100); in.stop(); o.stop();
+        check(c0 && f0 == c0 * 64, "64 frames a block");
+        std::lock_guard<std::mutex> g(A.m); double top = 0; const size_t n = A.heard[0].size() / 4;   // 32-bit integer
+        for (size_t i = 0; i < n; i++) top = std::max(top, std::fabs(sampleOf(&A.heard[0][i * 4], 18)));
+        check(top > 0.0001, "and the card gets sound: " + std::to_string(top));
+    }
+    o.up.ask(1, dsp::HqPreset::reference); setDeviceRate(a, 48000, r, err); setDeviceBuffer(a, 64, now, err);
     // every sample format, bit for bit
     for (int t : {16, 17, 18, 19, 20, 27, 2}) {
         A.type = t; { std::lock_guard<std::mutex> g(A.m); A.heard[0].clear(); A.heard[1].clear(); }

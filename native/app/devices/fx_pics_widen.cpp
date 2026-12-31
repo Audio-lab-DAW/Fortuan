@@ -99,7 +99,7 @@ void widenHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   const Stage S(d, s, z);
   for (int side : {-1, 1}) {
     const double later = side > 0 ? 1.37 : 1;
-    o.push_back(handle(side < 0 ? "left" : "right", S.x(side, S.width), S.y(S.gap * later), d.color, fmt("Width %.0f %%, ", S.width * 100) + num::ms(S.gap), {"width", "gap"},
+    o.push_back(handle(side < 0 ? "left" : "right", S.x(side, S.width), S.y(S.gap * later), d.color, fmt("Stereo width %.0f %%, ", S.width * 100) + num::ms(S.gap), {"width", "gap"},
                        [S, side, later](DeviceState& s, SkPoint p, SkPoint) {
                          s.v["width"] = clampd(((float)side * (p.x() - S.X) - 12) / (S.W - 12) * 100, 0, 100);
                          s.v["gap"] = clampd((S.B - p.y()) / S.H * kMost / later * 1000, 3, 45);

@@ -39,10 +39,13 @@
 #include "devices/mods.h"
 #include "devices/panel.h"
 #include "devices/preset_wheel.h"
+#include "mixer/fader_looks.h"
 #include "mixer/mixer.h"
 #include "mixer/strip_draw.h"
 #include "pianoroll/note_calm.h"
 #include "rest/autofreeze.h"
+#include "rest/detail_run.h"
+#include "rest/seal.h"
 #include "rest/standby.h"
 #include "rest/rest.h"
 #include "sha256.h"
@@ -161,11 +164,13 @@ void AppCore::openAudioDevice(bool say) {
   auto& p = fFrame->prefs;
   if (fSound) fSound->opening();  // a new or returning device comes in softly
   fArr->engine().outputUpsample = fSound ? fSound->wantedUpsample() : 0;
+  fArr->engine().outputDirect = fSound ? fSound->wantedDirect() : 0;
   fArr->engine().outputUpsampleFilter = p.text("audio.upsampleFilter");
   fArr->engine().setOutput(p.text("audio.output"), fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
                            [this, say](bool ok, std::string) {
     if (!ok) fUi.notify("The chosen output is not connected or did not open: Fortuan plays on the system's default output", 2);
     else if (say) fUi.notify("Audio output changed", 1);
+    if (fSound) fSound->opened();
   });
 }
 
@@ -197,6 +202,7 @@ void AppCore::applyRates() {
   ui::Tween::instant = light || p.flag("look.reduceMotion") || (follow && fHost.reduceMotion() == 1);
   dev::Heard::calm = ui::calmFlash = follow && fHost.dimFlashing() == 1;
   fArr->settingsMark()->turn();  // it stands or goes on
+  hdrLook();
   frame::axolotlTurn();
 }
 
@@ -372,7 +378,8 @@ void AppCore::wireSettings() {
     o.compact = p.flag("mixer.compact");
     o.stripW = (float)p.number("mixer.stripPx");
     o.masterW = (float)p.number("mixer.masterPx");
-    o.fader = std::atoi(p.text("mixer.fader").c_str());
+    o.fader = ui::offeredFader(std::atoi(p.text("mixer.fader").c_str()));  // (an older design: the Column)
+    o.like = ui::mixLikeOf(p.text("mixer.like"));
     o.sendPre = p.text("mixer.sendMode") == "pre";
     const std::string f = p.text("mixer.meterBallistics");
     o.fall = f == "slow" ? 2 : f == "normal" ? 1 : 0;
@@ -456,6 +463,7 @@ void AppCore::wireSettings() {
   p.observe([this, &p, mx, toMixer, busy](const std::string& id) {
     if (id == "look.theme" && fFrame->prefs.flag("look.recolourTracks") && fArr->song() && [&] { const ui::SavedTheme* s = ui::builtInTheme(p.text(id)); return s && s->group == 1; }()) fFrame->cmds.run("track.lookColors");
     if (id == "loud.target") fArr->loud.setTarget(p.text("loud.target"));  // the loudness window and the Mixer share it
+    if (id == "mixer.like") p.set("mixer.fader", frame::Json(std::to_string(ui::kMixLikes[ui::mixLikeOf(p.text(id))].fader)));  // its fader comes along
     if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target")) return;
     toMixer();
     *busy = true;
@@ -666,7 +674,10 @@ void AppCore::wireSettings() {
     if (fSound->keysWanted() != was) fHost.volumeKeys(was = !was);
   };
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
+  fDetail = fUi.root()->add<rest::DetailRun>(*this);
+  fDevices->detailTurned = [this](const std::string& id) { fDetail->turned(id); };
   fStandby = fUi.root()->add<rest::Standby>(*this);
+  fSealer = fUi.root()->add<rest::Sealer>(*this);
   auto apart = [this] {  // Linux: the plug-ins in processes of their own; on Fortuan OS the recordings stand by for them
     const bool on = plug::apartHere() && fFrame->prefs.flag("plugins.apart");
     fArr->engine().setPluginsApart(on);
@@ -676,7 +687,7 @@ void AppCore::wireSettings() {
     if (song::Song* s = fArr->song(); s && all) { s->readStandby(); fArr->sendAgain(); }
   };
   apart();
-  fArr->onSettle = [this] { fFreeze->look(); fStandby->look(); if (fSinger) fSinger->look(); energyCopy(); togetherSettled(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
+  fArr->onSettle = [this] { fFreeze->look(); fDetail->look(); fStandby->look(); fSealer->look(); if (fSinger) fSinger->look(); energyCopy(); togetherSettled(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
   openAudioDevice(false);
   sendListen();
   applyRates();
@@ -719,6 +730,7 @@ void AppCore::wireSettings() {
   p.observe([this, wheel, undoFile, inputs, arming, headroom, apart](const std::string& id) {
     auto& p = fFrame->prefs;
     if (id == "plugins.apart" || id == "plugins.standby") { apart(); if (id == "plugins.standby") fStandby->changed(); }
+    if (id == "project.seal") fSealer->look();
     fSound->changed(id);
     if (id == "room.on") {
       fRoom->send();
@@ -726,7 +738,7 @@ void AppCore::wireSettings() {
     }
     if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
     if (id == "export.seedOn") song::fixedSeed = p.flag(id);
-    if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer") openAudioDevice(!fSound->switching());
+    if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer" || id == "audio.direct") openAudioDevice(!fSound->switching());
     else if (id == "audio.upsample" || (id == "audio.upsampleFilter" && p.text("audio.upsample") != "off")) { openAudioDevice(false); fSound->sayUpsampling(); }
     else if (id == "audio.swapLR" || id == "audio.monoCheck" || id == "audio.limiter" ||
              id == "audio.ceiling" || id == "audio.balance" || id == "audio.dcBlock") sendListen();
@@ -738,7 +750,7 @@ void AppCore::wireSettings() {
         m->live("@master", "gain", song::masterGainAt(S->masterDb <= -60 ? -60 : S->masterDb + (m->guardOn() ? m->guardDb() : 0)));
       }
     }
-    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion") { applyRates(); fUi.invalidateAll(); if (id == "performance.freeze") fFreeze->changed(); }
+    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion" || id == "look.hdr") { applyRates(); fUi.invalidateAll(); if (id == "performance.freeze") fFreeze->changed(); }
     else if (id == "audio.input") { fFiles2->syncMonitor(true); fFiles2->syncEarly(); }
     else if (id == "rec.early") fFiles2->syncEarly();
     else if (id == "audio.inputChannels" || id == "audio.hearInput") {
@@ -828,6 +840,7 @@ void AppCore::wireSettings() {
     backup(path, (int)fFrame->prefs.number("project.backups"), fFrame->prefs.flag("project.backupsInApp") ? backupFolder(path) : "");
   };
   song::Song::afterSave = [this](const song::Song& s) {
+    if (fSealer) fSealer->look();
     dropKept(s);  // the song's own file is newer now
     if (fCloud) fCloud->saved(s.path);
     togetherSaved(s);

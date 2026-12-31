@@ -289,7 +289,7 @@ void sheetHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
     o.push_back(handle(id, (float)x, (float)y, col, std::move(tag), {key}, [=](DeviceState& s, SkPoint p, SkPoint) { s.v[key] = clampd(to(p), a, b); }));
   };
   const double front = rowDepth(0), third = rowDepth(kRows / 3), us = S.u(S.pre);
-  put("mix", S.at(0, 1), S.yB - 34 * std::sqrt(1 - S.mix) * std::min(1.1, S.out), SK_ColorWHITE, "Mix " + pct(S.mix * 100), "mix",
+  put("mix", S.at(0, 1), S.yB - 34 * std::sqrt(1 - S.mix) * std::min(1.1, S.out), SK_ColorWHITE, "Effect amount " + pct(S.mix * 100), "mix",
       [S](SkPoint p) { const double h = clampd((S.yB - p.y()) / (34 * std::min(1.1, S.out)), 0, 1); return 100 * (1 - h * h); });
   put("pre", S.at(us, front), S.ground(front) - 20, d.color, "Pre-delay " + num::ms(S.pre), "pdl", [S, front](SkPoint p) { return 1000 * S.secs(S.uOf(p.x(), front)); });
   put("decay", S.at(S.u(S.pre + S.decay), front), S.ground(front), d.color, "Decay " + msText(S.decay), "decay", [S, front](SkPoint p) { return S.secs(S.uOf(p.x(), front)) - S.pre; });
@@ -310,7 +310,7 @@ void sheetHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
   put("hi", S.at(1, vd), S.ground(vd), kTone, "Damping " + hzText(S.damp / top), "damp", [pitch, top](SkPoint p) { return pitch(p) / top; });
   put("shim", S.at(.74, 1), S.yB - 4 - 28 * S.shim, kTeeth, "Shimmer " + pct(S.shim * 100), "shim", [S](SkPoint p) { return 100 * (S.yB - 4 - p.y()) / 28; });
   put("duck", S.at(0, front) + 12, S.ground(front) + 2 + 17 * S.duck, kAmber, "Duck " + pct(S.duck * 100), "duck", [S, front](SkPoint p) { return 100 * (p.y() - S.ground(front) - 2) / 17; });
-  put("width", S.wideMid() + S.kWide * S.width, S.foot, SK_ColorWHITE, "Width " + pct(S.width * 100), "width", [S](SkPoint p) { return 100 * (p.x() - S.wideMid()) / S.kWide; });
+  put("width", S.wideMid() + S.kWide * S.width, S.foot, SK_ColorWHITE, "Stereo width " + pct(S.width * 100), "width", [S](SkPoint p) { return 100 * (p.x() - S.wideMid()) / S.kWide; });
 }
 }  // namespace
 

@@ -22,7 +22,8 @@ MAIN = os.path.join(HERE, '..', '..', 'native', 'app', 'devices', 'main_dials.in
 def half(h):
     n = h.upper() + ' '
     return [dial(h + '1', n + 'first', 0, 100, 50, '%'), dial(h + '2', n + 'second', 0, 100, 50, '%'), dial(h + 'lev', n + 'level', -36, 12, 0, 'dB'),
-            dial(h + 'pan', n + 'pan', -100, 100, 0, '%'), dial(h + 'oct', n + 'octave', -3, 3, 0, 'n')]
+            dial(h + 'pan', n + 'pan', -100, 100, 0, '%'), dial(h + 'oct', n + 'octave', -3, 3, 0, 'n'),
+            dial(h + 'lo', n + 'lowest key', 0, 127, 0, 'note'), dial(h + 'hi', n + 'highest key', 0, 127, 127, 'note')]
 
 
 def half_choices(h):
@@ -62,15 +63,19 @@ P = [
     ('campfirechoir', 'Choir at the Campfire', 'Texture', ('orb', 'campfire'), ('thrt', 'choiroo'), dict(melt=55, long=30, after=5)),
     ('rustweather', 'Rust and Weather', 'Texture', ('bfly', 'rust'), ('topo', 'raingarden'), dict(melt=45, way='split')),
     ('fallup', 'Falls Upwards', 'FX', ('starl', 'risechord'), ('canvs', 'whirl'), dict(melt=20, long=80, after=4)),
+    ('pianostrings', 'Piano and Strings', 'Layers', ('pno', 'studiogrand'), ('starl', 'section'), dict(way='layer', blev=-7)),
+    ('bassandkeys', 'Bass Left, Keys Right', 'Layers', ('sbass', 'warm'), ('keys', 'vibes'), dict(way='layer', ahi=54, blo=55)),
+    ('threelead', 'Three Leads on One Key', 'Layers', ('saw', 'bright'), ('square', 'flute'), dict(way='layer', blev=-4, clev=-6, coct=1, apan=-30, bpan=30, c=('plant', 'softsine'))),
+    ('stage', 'Whole Stage', 'Layers', ('sbass', 'pure'), ('starl', 'warmroost'), dict(way='layer', ahi=47, blo=48, blev=-6, clo=48, chi=76, dlo=77, dlev=-3, c=('pno', 'feltpiano'), d=('vfm', 'glass'))),
 ]
 
 DEVICES = {'etrum': dict(
     name=NAME, group='Synths', color='#e6b94f',
     desc='Melts any two of your instruments into one. Put one in A and one in B, each with all its settings, and turn the first into the second with one dial, with your hand or while the note lasts.',
     p=[dial('melt', 'Melt', 0, 100, 50, '%'), dial('hard', 'Harder', -100, 100, 0, '%'), dial('long', 'Longer', -100, 100, 0, '%'), dial('after', 'Takes', .02, 20, 1, 's', 1)]
-      + half('a') + half('b') + [dial('gain', 'Volume', -24, 12, 0, 'dB')],
-    sel=[choice('way', 'Melt is', [('fade', 'A fade'), ('split', 'Low tones A, high tones B'), ('start', 'A begins, B goes on'), ('open', 'A opens B')], 'fade')]
-        + half_choices('a') + half_choices('b') + [choice('swap', 'Swap A and B', [('@pswap', '')])],
+      + half('a') + half('b') + half('c') + half('d') + [dial('gain', 'Volume', -24, 12, 0, 'dB')],
+    sel=[choice('way', 'Melt is', [('fade', 'A fade'), ('split', 'Low tones A, high tones B'), ('start', 'A begins, B goes on'), ('open', 'A opens B'), ('layer', 'Layers')], 'fade')]
+        + half_choices('a') + half_choices('b') + half_choices('c') + half_choices('d') + [choice('swap', 'Swap A and B', [('@pswap', '')])],
     presets=P)}
 
 
@@ -78,15 +83,16 @@ def half_tips(h, o):
     n = h.upper()
     return {'1': "The dial that changes the instrument in %s the most. It bears that dial's name, and it can have a lane and modulators" % n,
             '2': 'The second main dial of the instrument in %s' % n, 'lev': 'How loud %s is before the two melt' % n, 'pan': 'Where %s stands between left and right' % n,
+            'lo': 'In Layers: the lowest key that plays %s' % n, 'hi': 'In Layers: the highest key that plays %s' % n,
             'oct': 'Moves %s by whole octaves, so the two leave each other room' % n,
             'pin': "Which instrument stands in %s: any of the app's own, except plug-ins and Sing Synth" % n, 'pre': 'The presets of the instrument in %s' % n,
             'open': 'Opens the instrument in %s in a window, with all its dials and its picture' % n}
 
 
-TIPS = {h + k: v for h, o in (('a', 'b'), ('b', 'a')) for k, v in half_tips(h, o).items()}
+TIPS = {h + k: v for h, o in (('a', 'b'), ('b', 'a'), ('c', 'd'), ('d', 'c')) for k, v in half_tips(h, o).items()}
 TIPS.update(
     melt='From A to B. Left you hear only A, right only B, and between them the two become one',
-    way='What Melt does. A fade; or A keeps the low tones and B the high ones; or A plays the beginning of the note and B goes on; or B sounds only while A is loud',
+    way='What Melt does. A fade; or A keeps the low tones and B the high ones; or A plays the beginning of the note and B goes on; or B sounds only while A is loud; or Layers: up to four instruments at once, each on its own keys',
     hard='How hard you play moves Melt: to the right, hard notes lean to B and soft ones to A. To the left, the other way round',
     long='How long you hold a note moves Melt: the note turns into the other instrument while it lasts', after='How long Longer takes to arrive',
     gain='How loud the whole instrument is', swap='The two instruments change places, with their level, pan and octave')
@@ -121,10 +127,11 @@ def block(t, d, levels):
     start = {q['k']: q['s'][2] for q in d['p']}
     known, out = {q['k']: q for q in d['p']}, []
     for pid, name, group, a, b, v in d['presets']:
-        p = {**start, 'way': 'fade', **v, 'gain': levels.get(t, {}).get(pid, 0) or 0}
+        more = [(h, v[h]) for h in 'cd' if h in v]
+        p = {**start, 'way': 'fade', **{k: x for k, x in v.items() if k not in 'cd'}, 'gain': levels.get(t, {}).get(pid, 0) or 0}
         for k, x in p.items():
-            assert k == 'way' and x in ('fade', 'split', 'start', 'open') or known[k]['s'][0] <= x <= known[k]['s'][1], (pid, k, x)
-        for h, (ty, q) in (('a', a), ('b', b)):
+            assert k == 'way' and x in ('fade', 'split', 'start', 'open', 'layer') or known[k]['s'][0] <= x <= known[k]['s'][1], (pid, k, x)
+        for h, (ty, q) in [('a', a), ('b', b)] + more:
             p[h], p[h + 'm'], at = place(cat, lists, dials, ty, q)
             p[h + '1'], p[h + '2'] = at
         out.append({'id': pid, 'name': name, 'g': group, 'p': p})
@@ -166,6 +173,15 @@ def manual():
 B has the same dials. The two main dials of each instrument also stand on %s itself, under their own names, so that they can have automation lanes, modulators and a place on your controller. For any other dial, open the instrument.
 
 %s
+
+## Layers
+With **Melt** on **Layers** every instrument sounds whole, all at once, and two more places open: **C** and **D**.
+- The picture shows one line for each. Click **+ Add layer** to pick an instrument, its name to change it, its picture to open it.
+- **Pull the ends of a bar** to choose the keys it plays on. Bars over the same keys make one thick sound; bars side by side give a bass at the left and a piano at the right.
+- Level, pan and octave of each stand in the tabs **A and B** and **C and D**.
+- **Melt** is then the balance of A and B: both whole in the middle.
+- **Remove Layer**, at the top of the instrument list, empties C or D.
+- An empty place costs nothing.
 
 ## Good to know
 - Two instruments cost as much of the computer's power as two tracks. In the way **A begins, B goes on**, short notes use only A.

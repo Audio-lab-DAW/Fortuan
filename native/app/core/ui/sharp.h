@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/ui/screen_profile.h"
+
 namespace fn::ui {
 
 struct Sharp {
@@ -17,8 +19,15 @@ struct Sharp {
 };
 inline Sharp sharp;
 
-// a thin line of the song, device pixels
-inline float hairline() { return sharp.line == 2 ? 2.f : 1.f; }
+// A thin line has one real thickness on every screen (Ilja, 30 Dec 2026): "one pixel" was picked on a screen of 5.47 pixels a
+// millimetre. Elsewhere it is the nearest whole number of pixels, and what rounding adds or takes is made good in its strength.
+inline constexpr float kPickedOn = 3840 / 702.f;
+inline float hairlineWant() {
+  const float n = sharp.line == 2 ? 2.f : 1.f, q = screenProfile.pxPerMm;
+  return q > 1 && q < 60 ? n * q / kPickedOn : n;
+}
+inline float hairline() { return std::max(1.f, std::floor(hairlineWant() + 0.5f)); }             // device pixels
+inline float hairlineLight() { return hairlineWant() / hairline(); }                               // times the line's own strength: 0.55 to 1.5
 // where a dial's value v (0..1) shows; ring = the length of its ring in device pixels
 inline float dialPlace(float v, float ring) {
   const float n = sharp.dial > 0 ? float(sharp.dial) : 2 * std::max(4.f, std::round(ring / 2));

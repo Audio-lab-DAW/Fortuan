@@ -48,6 +48,7 @@
 #include "include/gpu/ganesh/d3d/GrD3DBackendContext.h"
 #include "include/gpu/ganesh/d3d/GrD3DTypes.h"
 #include "platform/fontmgr.h"
+#include "ai/connect.h"
 #include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "platform/gpu_selftest.h"
@@ -274,6 +275,8 @@ class WinWindow : public fn::Host {
   uint64_t fenceVal = 0, bufferFence[kBuffers] = {};
   int width = 0, height = 0;
   double lastFrame = -1, gpuMs = -1;
+  bool swapHdr = false;    // the swap chain holds 16-bit float (scRGB)
+  float hdrWhite = 1;      // the white its Skia surfaces were made for
   bool haveSlot = false, skipped = false;  // task SPB: a frame slot not used yet; the last turn presented nothing
   bool wantFrame = true, inSizeMove = false, fullScreen = false;
   WINDOWPLACEMENT placement = {sizeof(WINDOWPLACEMENT)};
@@ -436,6 +439,9 @@ class WinWindow : public fn::Host {
   bool openUrl(const std::string& url) override {
     if (url.rfind("https://", 0) != 0) return false;
     return (INT_PTR)ShellExecuteW(hwnd, L"open", std::wstring(url.begin(), url.end()).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
+  }
+  bool openFile(const std::string& path) override {
+    return (INT_PTR)ShellExecuteW(hwnd, L"open", toWide(path).c_str(), nullptr, nullptr, SW_SHOWNORMAL) > 32;
   }
   void setClipboardText(const std::string& s) override {
     if (!OpenClipboard(hwnd)) return;
@@ -745,6 +751,57 @@ class WinWindow : public fn::Host {
     return 60;
   }
 
+  // what the screen under the window is (core/screen_find.h): Windows names its device, the registry keeps its EDID
+  fn::ScreenInfo screenInfo() override {
+    fn::ScreenInfo r;
+    if (!hwnd) return r;
+    MONITORINFOEXW mi = {};
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi)) return r;
+    UINT32 np = 0, nm = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) != ERROR_SUCCESS) return r;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, modes.data(), nullptr) != ERROR_SUCCESS) return r;
+    for (UINT32 i = 0; i < np; ++i) {
+      DISPLAYCONFIG_SOURCE_DEVICE_NAME src = {};
+      src.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(src), paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id};
+      if (DisplayConfigGetDeviceInfo(&src.header) != ERROR_SUCCESS || wcscmp(src.viewGdiDeviceName, mi.szDevice) != 0) continue;
+      DISPLAYCONFIG_TARGET_DEVICE_NAME dst = {};
+      dst.header = {DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, sizeof(dst), paths[i].targetInfo.adapterId, paths[i].targetInfo.id};
+      if (DisplayConfigGetDeviceInfo(&dst.header) != ERROR_SUCCESS) return r;
+      auto narrow = [](const wchar_t* w) {
+        char b[512] = {};
+        WideCharToMultiByte(CP_UTF8, 0, w, -1, b, sizeof(b) - 1, nullptr, nullptr);
+        return std::string(b);
+      };
+      r.name = narrow(dst.monitorFriendlyDeviceName);
+      r.scale = scale();
+      r.laptop = dst.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL || dst.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED ||
+                 dst.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS || dst.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED;
+      // \\?\DISPLAY#SAM7346#5&2c1e...#{class}: the middle two parts are its place in the registry
+      std::wstring p = dst.monitorDevicePath;
+      const size_t a = p.find(L'#'), b = a == p.npos ? a : p.find(L'#', a + 1), c = b == p.npos ? b : p.find(L'#', b + 1);
+      if (c != p.npos) {
+        const std::wstring key = L"SYSTEM\\CurrentControlSet\\Enum\\DISPLAY\\" + p.substr(a + 1, b - a - 1) + L"\\" + p.substr(b + 1, c - b - 1) + L"\\Device Parameters";
+        std::vector<uint8_t> e(4096);
+        DWORD n = (DWORD)e.size();
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), L"EDID", RRF_RT_REG_BINARY, nullptr, e.data(), &n) == ERROR_SUCCESS) { e.resize(n); r.edid = std::move(e); }
+      }
+      const fn::Readout e = fn::readEdid(r.edid);
+      r.code = e.code;
+      r.id = !r.code.empty() ? r.code + " " + r.name : !r.name.empty() ? r.name : narrow(dst.monitorDevicePath);
+      const long wide = std::max(mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top);  // also when it stands upright
+      if (e.mmW > 0) r.pxPerMm = wide / std::max(e.mmW, e.mmH);
+      DISPLAYCONFIG_TARGET_PREFERRED_MODE best = {};
+      best.header = {DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_PREFERRED_MODE, sizeof(best), paths[i].targetInfo.adapterId, paths[i].targetInfo.id};
+      long own = std::max(e.px, e.py);
+      if (DisplayConfigGetDeviceInfo(&best.header) == ERROR_SUCCESS) own = std::max(own, (long)std::max(best.width, best.height));
+      r.resampled = own > 0 && own != wide;
+      return r;
+    }
+    return r;
+  }
   bool screenPoint(float x, float y, double& sx, double& sy) override {  // task NUI13: where a plug-in panel goes
     if (!hwnd) return false;
     const float k = scale();
@@ -793,13 +850,14 @@ class WinWindow : public fn::Host {
       GrD3DTextureResourceInfo info;
       info.fResource.retain(buffers[i].get());  // shares, never adopts (the info's constructor would adopt)
       info.fResourceState = D3D12_RESOURCE_STATE_PRESENT;
-      info.fFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+      info.fFormat = swapHdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM;
       info.fSampleCount = 1;
       info.fLevelCount = 1;
       info.fSampleQualityPattern = 0;
       GrBackendRenderTarget rt(width, height, info);
       surfaces[i] = SkSurfaces::WrapBackendRenderTarget(gGpu.ctx.get(), rt, kTopLeft_GrSurfaceOrigin,
-                                                        kRGBA_8888_SkColorType, SkColorSpace::MakeSRGB(), &props);
+                                                        swapHdr ? kRGBA_F16_SkColorType : kRGBA_8888_SkColorType,
+                                                        swapHdr ? fn::ui::linearScaled(hdrWhite) : SkColorSpace::MakeSRGB(), &props);
       if (!surfaces[i]) return false;
     }
     return true;
@@ -829,6 +887,60 @@ class WinWindow : public fn::Host {
     fenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     makeTimers();
     return makeBuffers();
+  }
+  // scRGB (16-bit float) while HDR is drawn, 8-bit otherwise
+  bool swapFor(const fn::ui::HdrOut& h) {
+    if (h.on == swapHdr && (!h.on || h.white == hdrWhite)) return true;
+    releaseBuffers();
+    swapHdr = h.on;
+    hdrWhite = h.white;
+    if (FAILED(swap->ResizeBuffers(0, width, height, swapHdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM, kSwapFlags))) return false;
+    swap->SetColorSpace1(swapHdr ? DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709 : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
+    return makeBuffers();
+  }
+  // HDR is on in Windows for the screen most of the window is on: how far above its white it goes
+  fn::ui::ScreenLight screenLight() override {
+    fn::ui::ScreenLight light;
+    RECT win;
+    gr_cp<IDXGIFactory1> factory;  // a new one each time: an old one keeps reporting the old state
+    if (!hwnd || !GetWindowRect(hwnd, &win) || FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return light;
+    DXGI_OUTPUT_DESC1 best = {};
+    long long most = 0;
+    gr_cp<IDXGIAdapter1> a;
+    for (UINT i = 0; factory->EnumAdapters1(i, &a) != DXGI_ERROR_NOT_FOUND; ++i, a.reset()) {
+      gr_cp<IDXGIOutput> o;
+      for (UINT j = 0; a->EnumOutputs(j, &o) != DXGI_ERROR_NOT_FOUND; ++j, o.reset()) {
+        gr_cp<IDXGIOutput6> o6;
+        DXGI_OUTPUT_DESC1 d;
+        RECT in;
+        if (FAILED(o->QueryInterface(IID_PPV_ARGS(&o6))) || FAILED(o6->GetDesc1(&d)) || !IntersectRect(&in, &win, &d.DesktopCoordinates)) continue;
+        const long long area = (long long)(in.right - in.left) * (in.bottom - in.top);
+        if (area > most) { most = area; best = d; }
+      }
+    }
+    if (!most || best.ColorSpace != DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020) return light;
+    const float white = sdrWhiteNits(best.DeviceName);
+    light.headroom = best.MaxLuminance / white;
+    light.white = white / 80;
+    return light;
+  }
+  // the "SDR content brightness" slider of Windows, in nits (200 where Windows does not say)
+  static float sdrWhiteNits(const wchar_t* device) {
+    UINT32 np = 0, nm = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) != ERROR_SUCCESS) return 200;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, modes.data(), nullptr) != ERROR_SUCCESS) return 200;
+    for (UINT32 i = 0; i < np; ++i) {
+      DISPLAYCONFIG_SOURCE_DEVICE_NAME n = {};
+      n.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof n, paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id};
+      if (DisplayConfigGetDeviceInfo(&n.header) != ERROR_SUCCESS || wcscmp(n.viewGdiDeviceName, device)) continue;
+      DISPLAYCONFIG_SDR_WHITE_LEVEL w = {};
+      w.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, sizeof w, paths[i].targetInfo.adapterId, paths[i].targetInfo.id};
+      if (DisplayConfigGetDeviceInfo(&w.header) != ERROR_SUCCESS || !w.SDRWhiteLevel) return 200;
+      return w.SDRWhiteLevel * 80.f / 1000;
+    }
+    return 200;
   }
   void resize() {
     if (!swap) return;
@@ -872,6 +984,7 @@ class WinWindow : public fn::Host {
       return;
     }
     haveSlot = skipped = false;
+    if (!swapFor(fn::ui::hdr)) return;
     const UINT idx = swap->GetCurrentBackBufferIndex();
     if (fence->GetCompletedValue() < bufferFence[idx]) {  // this buffer's last frame is still on the GPU
       fence->SetEventOnCompletion(bufferFence[idx], fenceEvent);
@@ -1086,7 +1199,7 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (wp) w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
       return 0;
     case WM_ENTERSIZEMOVE: w->inSizeMove = true; SetTimer(h, 1, 15, nullptr); return 0;  // keep animating in the modal loop
-    case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); w->keepPlace(); return 0;
+    case WM_EXITSIZEMOVE: w->inSizeMove = false; KillTimer(h, 1); w->keepPlace(); if (w->core) w->core->screenMaybeChanged(); return 0;
     case WM_TIMER:
       if (wp > 100) { KillTimer(h, wp); if (w->core) w->core->timeUp(); return 0; }
       if (w->inSizeMove && w->core->needsFrame(nowSec())) w->render();
@@ -1095,8 +1208,10 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       const RECT* r = reinterpret_cast<const RECT*>(lp);
       SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
       w->core->resized();
+      w->core->screenMaybeChanged();
       return 0;
     }
+    case WM_DISPLAYCHANGE: if (w->core) w->core->screenMaybeChanged(); break;  // another resolution, a screen plugged in or out
     case WM_GETMINMAXINFO: {
       auto* mm = reinterpret_cast<MINMAXINFO*>(lp);
       mm->ptMinTrackSize = {(LONG)(640 * w->scale()), (LONG)(400 * w->scale())};
@@ -1274,6 +1389,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     int code = 0;
     if (fn::frame::updateChild(__argc, av.data(), code)) return code;
     if (fn::ai::splitChild(__argc, av.data(), code)) return code;  // a stem split works beside the app, never in it
+    if (fn::ai::mcpChild(__argc, av.data(), code)) return code;  // Claude's line to the app (ai/connect.h)
   }
   #ifdef FN_ENGINE
   {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
@@ -1384,6 +1500,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   // Ilja, 23 Dec 2026: full screen (F11 leaves it) only when the app was left in it, or always with the setting; not when opened minimized
   if (wantFull && !IsIconic(ww.hwnd)) ww.toggleFullScreen();
   UpdateWindow(ww.hwnd);
+  ww.core->hdrLook();  // it stands on its screen now
 
   // The frame clock: wait for the swap chain to accept a frame (display rate) only while the core has something to
   // draw; otherwise sleep until a message arrives. No timers, no busy loop.

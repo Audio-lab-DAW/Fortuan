@@ -17,6 +17,7 @@
 #include "rest/mixwin.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "rest/startmix.h"
 #include "samples/install.h"
 #include "core/safe_text.h"
 
@@ -286,6 +287,7 @@ std::string mixAnswer(AppCore& app, const std::string& kind) {
 // every check has its own window under the name it always had (Ilja, 22 Dec 2026)
 void installMix(AppCore& app, Reg& C) {
   AppCore* ap = &app;
+  C("mix.start", "Start my mix (levels, EQ and dynamics to accept)", "Mix", "start mix auto balance propose accept", [ap] { openStartMix(*ap); });
   C("ni.mixCheck", "Check my mix (levels, clashes, mono, high-pass)", "View", "check my mix analyse loudness lufs levels", [ap] { openMixCheck(*ap); });
   C("ni.gainStaging", "Gain staging check (tracks too hot or too quiet, the master's headroom)", "View", "gain level headroom hot", [ap] { openGainStaging(*ap); });
   C("ni.clashes", "Show clashes between tracks", "View", "masking clash frequency", [ap] { openMixCheck(*ap, "clash"); });

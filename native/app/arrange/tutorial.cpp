@@ -349,6 +349,7 @@ std::string MixerStrip::helpAt(SkPoint p, SkRect* area) const {
       if (slim()) return "Volume|Drag up or down. A click shows this channel large.";
       return "Volume|Drag fader. Double-click for 0 dB.";
     case Impact_: *area = impactRect(); return "Performance impact|This channel's processor load and its heaviest device. Click it for the whole list.";
+    case Route: return "Routing|Where this track plays, what it sends to and what comes in. Green, yellow, blue light up for each.";
     case Mute: return "Mute|Silences this track.";
     case Solo: return "Solo|Only soloed tracks are heard. Click again to bring everything back.";
     case Grip: return "Strip width|Drag to make the strip wider or narrower.";

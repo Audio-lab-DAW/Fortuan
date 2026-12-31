@@ -9,6 +9,7 @@
 
 #include "core/device_profiles.h"
 #include "core/sound_rank.h"
+#include "core/ui/widgets.h"
 
 namespace fn {
 namespace ui { class ArrangeScreen; class Window; }
@@ -65,11 +66,29 @@ class SoundPage {
   double wantedRate() const;   // to open the output with; 0 = the rate the sound card has
   int wantedUpsample() const;  // and how many times that the card runs at: 0 = as the engine, -1 = the highest it takes
   void sayUpsampling();        // what came of it, once the output is open
+  // straight to the DAC: the output for Fortuan alone, with nothing of the system's own mixer (engine/thalamus/parts/direct.inc)
+  int wantedDirect() const;    // 0 shared, 1 in the DAC's own whole numbers, 2 the system makes them
+  void opened();               // the output has just opened: what came of it
+  struct Direct { int state = 0; std::string line, why; };  // 0 nothing plays, 1 shared, 2 alone but the system converts, 3 straight
+  Direct direct() const;       // read back from the device, never from what was asked for
+  std::string directLine() const { return direct().line; }
+  std::vector<ui::MenuItem> outputMenu();  // the outputs to choose from, and the switch
+  void look() { askNow(); }    // reads it again; watchers hear when it changed
+  void watch(const void* who, std::function<void()> changed);  // empty = no more
+  // A source of the app's own in place of the song, for listening tests: at `rate` where the device has it. The song has to stand.
+  // done: the rate it really runs at and direct(); 0 = no output. The source gets that rate's frames, not converted; only Fortuan's own level
+  // is after it. source runs on the sound card's thread (never wait or allocate in it) and may be asked before done is called.
+  // Call it again while holding to change the rate or the source, no giveOutput() between; only the newest call's done comes.
+  // ended: the hold is over without giveOutput(): the song starts, or the device was unplugged. The output is given back already.
+  void takeOutput(double rate, std::function<void(float* left, float* right, int frames)> source, std::function<void(double rate, const Direct& d)> done,
+                  std::function<void()> ended = nullptr);
+  void giveOutput();           // back to the song and its rate
   bool measuring() const { return fMeasuring; }
 
  private:
   struct Now { bool known = false, open = false; std::string device, wire; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0;
-               int ups = 1; double cardRate = 0, upsMs = 0; long long over = 0; bool outside = false; std::string upsNote; };  // rate, buffer and latency are the engine's; cardRate is what the card runs at
+               int ups = 1; double cardRate = 0, upsMs = 0; long long over = 0; bool outside = false; std::string upsNote;
+               bool alone = false, unmixed = false, flows = false; int asked = 0; std::string why, uid; };  // rate, buffer and latency are the engine's; cardRate is what the card runs at
   struct Device { std::string uid, name, transport; int outs = 0, ins = 0; bool defOut = false, defIn = false, pretend = false; double rate = 0, delayMs = 0; int bufMin = 0, bufMax = 0;
                   std::vector<double> rates; bool rateSettable = false, volumeSettable = false; double volume = -1; int owner = -1; std::string wire; };
   struct Pair { std::string out, in; };             // of a setup: "" = the system default
@@ -81,6 +100,7 @@ class SoundPage {
   void keepChoice();                                // the output and input chosen by hand belong to the setup in use
   std::string sameCard(const std::string& input) const;  // the output of the card an input belongs to
   void lost();
+  void checkDirect();
   std::vector<PresentDevice> present(bool out) const;
   void mergeLists();                                // what is connected goes into the two ranked lists
   void applyRanks(bool forceOut, bool forceIn);     // to the best of each list, when the best one changed
@@ -129,6 +149,13 @@ class SoundPage {
   mutable std::string fKnownFor = "?";
   mutable DeviceProfile fKnown;
   mutable bool fIsKnown = false;
+  double fPullRate = 0;    // takeOutput(): the rate asked for, > 0 while it lasts and the device has it
+  int fPull = 0;           // the newest takeOutput() call, counted
+  bool fHeld = false;
+  std::function<void()> fPullEnded;
+  void endPull();
+  std::string fDirectSaid, fDirectNote;
+  std::vector<std::pair<const void*, std::function<void()>>> fWatch;
   bool fUpPaused = false;  // another program changed the card's rate: no upsampling until the user chooses again
   bool fShowing = false, fLoose = false;  // the slider is being set from the device; the chosen rate is not asked for (keepRate off)
   double fLookT = 0, fKeepT = -100;

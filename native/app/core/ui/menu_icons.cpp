@@ -253,6 +253,9 @@ Glyph menuGlyph(const std::string& label) {
   if (label.rfind("Off-beat", 0) == 0) w.clear();  // a place in the bar, not a switch
   auto it = t.byWord.find(w);
   Glyph g = it == t.byWord.end() ? Glyph{} : it->second;
+  // wishes on the song (song/carry.h): "Keep" alone means a lock
+  if (label.rfind("Keep Going", 0) == 0) g = t.byName.at("into");
+  if (label.rfind("Keep Rising", 0) == 0) g = t.byName.at("curve");
   if (seen.size() < 4000) seen[label] = g;
   return g;
 }

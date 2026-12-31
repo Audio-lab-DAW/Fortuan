@@ -17,6 +17,9 @@ struct MidiIn {  // one message, on its way from a system's MIDI thread to the a
   std::shared_ptr<const MidiSounded> sounded;  // the MIDI thread played it already
 };
 
+// The other way: one whole MIDI 1.0 message (a SysEx from F0 to F7) as packets of this group. Empty: not a message
+std::vector<uint32_t> umpOf(const uint8_t* b, size_t n, int group);
+
 class UmpReader {  // one for each input: a SysEx comes in pieces
  public:
   static size_t length(uint32_t first);  // the words of the packet that begins with this one

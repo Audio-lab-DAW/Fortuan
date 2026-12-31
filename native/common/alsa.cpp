@@ -649,7 +649,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             if (room < 0) { if (recover((int)room)) continue; lost(dev); break; }
             const auto t0 = std::chrono::steady_clock::now();
             const bool ups = up.on();   // the engine's frames are fewer then (live_rate.h)
-            const uint32_t made = (uint32_t)render(ups, ch, p.ch, (int)n, [&](float** x, int k) { WebIn::get().mix(x, k, ups ? p.rate / up.factor() : p.rate); });   // Fortuan OS: the video beside the song
+            const uint32_t made = (uint32_t)render(ups, ch, p.ch, (int)n, [&](float** x, int k) { if (web) WebIn::get().mix(x, k, ups ? p.rate / up.factor() : p.rate); });   // Fortuan OS: the video beside the song
             const uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
             callbacks++; framesTotal += made; sumNs += ns;
             if (ns > worstNs.load()) worstNs = ns;

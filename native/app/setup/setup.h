@@ -36,6 +36,8 @@ class Setup : public ui::View {
   enum Do { None, Next, Back, More, Close, Finish, Tour, Rebuild };
   void act(Do a) { fDo = a; wakeAt(window()->now()); }  // on the next frame, never inside a button's own click
   void go(int step) { fTo = step; act(Rebuild); }
+  void wearLook(const std::string& program);
+  bool lookToo() const;
   void chosen(const std::string& item, const std::string& value);  // an option was picked on the card
   void point(const std::string& item);                              // the question whose later place is shown
   const std::string& pointed() const { return fPointed; }
@@ -77,7 +79,8 @@ class Setup : public ui::View {
   void end(bool tour);
   void toneOff();
   AppCore& fApp;
-  bool fFirst, fMore = false, fLookToo = false;
+  bool fFirst, fMore = false;
+  int fLookAsked = -1;  // "Its look and mixer too": -1 = not switched yet, else 0 / 1
   int fStep = 0, fTo = -2, fObs = 0;
   Do fDo = None;
   std::string fPointed;

@@ -213,7 +213,7 @@ void snpsHandles(const DeviceDef& d, const DeviceState& st, SkSize, const PicUi&
   });
   n.reach = 10;
   o.push_back(std::move(n));
-  PicHandle x = handle("mix", M.mx(), M.sT + 21.5f, d.color, "Mix " + pct(M.mix * 100), {"mix"}, [M](DeviceState& s, SkPoint, SkPoint m) {
+  PicHandle x = handle("mix", M.mx(), M.sT + 21.5f, d.color, "Effect amount " + pct(M.mix * 100), {"mix"}, [M](DeviceState& s, SkPoint, SkPoint m) {
     s.v["mix"] = std::round(clampd(M.mix + m.x() / 28, 0, 1) * 100);
   });
   x.reach = 10;

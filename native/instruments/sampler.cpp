@@ -21,6 +21,7 @@
 //   ct cents, kt cents per key (100), db level, pan -1..1, vt how much velocity counts (0..1, squared as those formats have it)
 //   o where it starts, ls and le the loop, all in seconds; lm 0 no loop, 1 loop, 2 loop until the key goes up, 3 plays whole
 //   env [attack, hold, decay, sustain, release]: Attack and Release then only lengthen it, Sustain lowers it
+//   rv the other way round from Rev: this one backwards (a slice; the loop points are not used then)
 //   fc Hz and fq dB: a low-pass of its own, moved by Frequency; xg notes of one number (hi-hats) stop each other
 #include <algorithm>
 #include <cmath>
@@ -164,7 +165,7 @@ protected:
         V& v = *slot;
         const int idx = (int)(slot - v_);
         v = V();
-        v.on = true; v.born = ++age_; v.pitch = pitch; v.vel = vel; v.mode = mode_; v.rev = rev_; v.buf = sb;
+        v.on = true; v.born = ++age_; v.pitch = pitch; v.vel = vel; v.mode = mode_; v.rev = rev_ != (z && z->back); v.buf = sb;
         v.base = base;
         const double N = (double)sb.L->size(), lo = std::min(p("start"), p("end")), hi = std::max(p("start"), p("end"));
         v.s0 = (v.rev ? 1 - hi : lo) * N; v.s1 = (v.rev ? 1 - lo : hi) * N;
@@ -346,7 +347,7 @@ private:
     struct Zone {
         Buf b; int lo = 0, hi = 127, root = 60, vlo = 1, vhi = 127;
         int layer = 0, group = 0, loop = -1;
-        bool rich = false, env = false;
+        bool rich = false, env = false, back = false;
         double cents = 0, perKey = 100, gain = 1, pan = 0, velTrack = -1, from = 0, ls = 0, le = 0, a = 0, h = 0, d = 0, s = 1, r = 0, fc = 0, fq = 0;
     };
     void more(const JValue& z, Zone& Z) {
@@ -355,6 +356,7 @@ private:
         num("ly", ly); num("xg", xg); num("lm", lm); num("db", db);
         num("ct", Z.cents); num("kt", Z.perKey); num("pan", Z.pan); num("vt", Z.velTrack); num("o", Z.from); num("ls", Z.ls); num("le", Z.le);
         num("fc", Z.fc); num("fq", Z.fq);
+        if (z["rv"].t == JValue::Bool ? z["rv"].b : z["rv"].num(0) != 0) Z.back = Z.rich = true;
         Z.layer = (int)std::clamp(ly, 0.0, 1e6); Z.group = (int)std::clamp(xg, 0.0, 1e6); Z.loop = (int)std::clamp(lm, -1.0, 3.0);
         Z.gain = std::pow(10.0, std::clamp(db, -144.0, 48.0) / 20); Z.pan = std::clamp(Z.pan, -1.0, 1.0); Z.cents = std::clamp(Z.cents, -12000.0, 12000.0);
         Z.perKey = std::clamp(Z.perKey, -1200.0, 1200.0);

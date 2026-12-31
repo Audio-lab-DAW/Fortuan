@@ -1,6 +1,8 @@
 // Fortuan Native (task NUI stage 5): see materials.h.
 #include "core/ui/materials.h"
 
+#include "core/ui/hdr.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -1089,11 +1091,13 @@ void MeterPass::flush(SkCanvas* c, const Theme& th) {
   std::vector<SkRect> rs;
   std::vector<SkColor> top, bot;
   int quads = 0;
+  std::vector<std::pair<SkRect, SkColor>> lit;  // hot peak lines: drawn over, brighter than white
   for (const Item& it : fQ) {
     rs.clear(); top.clear(); bot.clear();
     fLines.clear();
     it.m->quads(th, rs, top, bot, &fLines);
     const bool even = it.m->evenSides();
+    const bool shines = hdr.on && (it.m->hot || std::max(it.m->peak(0), it.m->peak(1)) >= 0.97f) && (it.m->kind() == MeterView::Bar || it.m->kind() == MeterView::StereoBar);
     const SkMatrix m = it.mat.asM33();
     const SkRect clip = SkRect::Make(it.clip);
     for (size_t i = 0, ln = 0; i < rs.size(); ++i) {
@@ -1111,6 +1115,7 @@ void MeterPass::flush(SkCanvas* c, const Theme& th) {
       if (d.width() < 1) d.fRight = d.fLeft + 1;
       SkRect k = d;
       if (!k.intersect(clip)) continue;
+      if (shines && line) lit.push_back({k, bot[i]});
       // colours follow the clipped top/bottom
       auto at = [&](float y) { return mix(bot[i], top[i], (y - d.top()) / std::max(1.f, d.height())); };
       SkColor ct = at(k.top()), cb = at(k.bottom());
@@ -1131,6 +1136,7 @@ void MeterPass::flush(SkCanvas* c, const Theme& th) {
   c->resetMatrix();
   SkPaint p;
   c->drawVertices(v, SkBlendMode::kDst, p);  // kDst = the vertex colours (no shader)
+  for (const auto& [r, col] : lit) c->drawRect(r, shinePaint(col, Shine::Peak));
   c->restore();
   ++draws;
   totalQuads += quads;

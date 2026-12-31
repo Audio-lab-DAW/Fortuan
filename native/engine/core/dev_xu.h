@@ -25,6 +25,7 @@
 // muted 1.5 s; 3 within 10 s -> held until Reset safety), a 10 ms fade in. meters(): gr, nan, trips, muted, held.
 // Written for Fortuan 4:2:1; no third-party code.
 #pragma once
+#include "aside.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -88,7 +89,8 @@ struct XuDevice : shape::GridDevice {
         std::vector<float> rL, rR; size_t w = 0;   // delay ring
         std::unique_ptr<cr::BiquadNode> bq;
         std::unique_ptr<cr::DynamicsCompressor> cp;
-        std::unique_ptr<cr::Reverb> rv; double rvSize = -1;
+        std::unique_ptr<cr::Reverb> rv, was; double rvSize = -1, rvWant = -1, wasSize = 0;   // was: the one before, it rings out
+        double turned = -1; size_t since = 0; int out = -1;   // the frame its time was turned; since then: frames of `was`; out: it has to go, so far
         dsp::Oversample2x<8> os[2];
         double ph = 0;   // lfo phase, cycles
     };
@@ -102,9 +104,45 @@ struct XuDevice : shape::GridDevice {
     std::vector<float> mod_ = std::vector<float>(Q, 0.f), tL_ = std::vector<float>(Q, 0.f), tR_ = std::vector<float>(Q, 0.f);
 
     npsg::Reporter rep;   // task NP 21
+    // A reverb of six seconds takes many blocks to make: beside the sound (aside.h). The new one gets what comes in from then
+    // on, the old one rings out: together they are the sound as it was, without a step.
+    struct RvWant { size_t blk = 0; double size = 0; uint32_t gen = 0; };
+    struct RvMade { RvWant of; std::unique_ptr<cr::Reverb> rv; };
+    std::unique_ptr<cr::Reverb> reverbOf(double s) const { return std::unique_ptr<cr::Reverb>(new cr::Reverb(irOf(ctx.sampleRate, s), (float)ctx.sampleRate, Q)); }
+    uint32_t gen_ = 0; bool loaded_ = false; std::unique_ptr<RvMade> fresh_;
+    void reverbs(double frame) {
+        for (size_t i = 0; i < B.size(); i++) {
+            Blk& b = B[i]; if (b.t != REVERB) continue;
+            if (b.rvWant == b.rvSize) { b.turned = -1; continue; }
+            if (b.turned < 0 || b.turned > frame) b.turned = frame;
+            if (b.rv && frame - b.turned < .12 * ctx.sampleRate) continue;   // while a hand turns it, eight times a second is enough
+            if (!fresh_ && slot.ask([&](RvWant& w) { w = {i, b.rvWant, gen_}; })) b.turned = -1;
+        }
+        if (!fresh_) fresh_ = slot.take();
+        if (!fresh_) return;
+        if (fresh_->of.gen != gen_) { slot.drop(std::move(fresh_)); return; }
+        Blk& b = B[fresh_->of.blk];
+        if (b.was) { if (b.out < 0) b.out = 0; return; }   // the one before that is still heard: 20 ms, then it goes
+        b.was = std::move(b.rv); b.wasSize = b.rvSize; b.since = 0; b.out = -1;
+        b.rv = std::move(fresh_->rv); b.rvSize = fresh_->of.size; bin_ = std::move(fresh_);   // (its shell takes the old one away)
+    }
+    void reverb(Blk& b, const float* L, const float* R, float* oL, float* oR) {
+        if (!b.rv) { std::fill(oL, oL + Q, 0.f); std::fill(oR, oR + Q, 0.f); return; }
+        if (!b.was) { b.rv->process(L, R, false, oL, oR, Q); return; }
+        float *a = tL_.data(), *c = tR_.data(), *x = mod_.data(), *y = rvY_.data(); const bool first = b.since == 0;
+        for (int i = 0; i < Q; i++) { const float k = first ? (float)i / Q : 1.f; a[i] = L[i] * k; c[i] = R[i] * k; x[i] = L[i] - a[i]; y[i] = R[i] - c[i]; }
+        b.rv->process(a, c, false, oL, oR, Q); b.was->process(x, y, false, a, c, Q);
+        const int go = (int)(.02 * ctx.sampleRate);
+        for (int i = 0; i < Q; i++) { const float k = b.out < 0 ? 1.f : (float)std::max(0.0, 1 - (double)(b.out + i) / go); oL[i] += a[i] * k; oR[i] += c[i] * k; }
+        b.since += Q; if (b.out >= 0) b.out += Q;
+        if (b.out >= go || b.since > b.wasSize * ctx.sampleRate + 4 * Q) { if (bin_) { bin_->rv = std::move(b.was); slot.drop(std::move(bin_)); } b.was.reset(); }
+    }
+    std::unique_ptr<RvMade> bin_; std::vector<float> rvY_ = std::vector<float>(Q, 0.f);
+    ~XuDevice() override { slot.close(); }
+
     explicit XuDevice(RenderContext& c) : GridDevice(c, (unsigned)Q) { sg.prepare(c.sampleRate); rep.prepare(c.sampleRate); }
     bool keepsMono() const override { return false; }
-    void ready() override { built = true; apply(); }
+    void ready() override { built = true; apply(); slot.open(ctx.taps); }
     void ensure() override { if (!built) { built = true; apply(); } }
     void set(const JValue& np) override { Processor::set(np); built = true; apply(); }
     std::vector<std::pair<std::string, double>> meters() const override {
@@ -112,7 +150,7 @@ struct XuDevice : shape::GridDevice {
     }
 
     void structure(const std::string& gs) {
-        gs_ = gs; B.clear(); W.clear(); order.clear();
+        gs_ = gs; gen_++; B.clear(); W.clear(); order.clear();
         JValue g; std::string err;
         if (!parseJson(gs, g, err) || g.t != JValue::Object) return;
         const JValue& bl = g["b"]; const JValue& wl = g["w"];
@@ -169,13 +207,14 @@ struct XuDevice : shape::GridDevice {
             size_t j = 0;
             for (Blk& b : B) {
                 for (int k = 0; k < nVals(b.t); k++, j++) if (j < v.a.size()) { const double x = v.a[j].num(0); if (std::isfinite(x)) b.tgt[k] = x; }
-                if (b.t == REVERB) { const double s = std::round(std::max(.2, std::min(6.0, b.tgt[0])) * 5) / 5; if (s != b.rvSize) { b.rvSize = s; b.rv.reset(new cr::Reverb(irOf(ctx.sampleRate, s), (float)ctx.sampleRate, Q)); } }
+                if (b.t == REVERB) { const double s = std::round(std::max(.2, std::min(6.0, b.tgt[0])) * 5) / 5; b.rvWant = s; if (!loaded_) { b.rvSize = s; b.rv = reverbOf(s); } }
                 if (b.t == DRIVE) b.tgt[0] = std::round(b.tgt[0]);
             }
         }
         const double r = p.nnNum("rs", 0);
         if (r != rs_) { rs_ = r; sg.reset(); }
         { const JValue& sid = p.at("sid"); if (sid.t == JValue::String) rep.setId(sid.s); rep.setTap(p.nnNum("tp", 0) > 0); }   // task NP 21
+        loaded_ = true;
         if (!inited_) { inited_ = true; for (Blk& b : B) for (int k = 0; k < 4; k++) b.cur[k] = b.tgt[k]; }
     }
     bool inited_ = false;
@@ -258,12 +297,12 @@ struct XuDevice : shape::GridDevice {
                 }
                 break;
             case COMP: b.cp->setThreshold(b.tgt[0]); b.cp->setRatio(b.tgt[1]); b.cp->setAttack(b.tgt[2]); b.cp->setRelease(b.tgt[3]); b.cp->process(L, R, oL, oR, Q); break;
-            case REVERB: if (b.rv) b.rv->process(L, R, false, oL, oR, Q); else { std::fill(oL, oL + Q, 0.f); std::fill(oR, oR + Q, 0.f); } break;
+            case REVERB: reverb(b, L, R, oL, oR); break;
             default: std::fill(oL, oL + Q, 0.f); std::fill(oR, oR + Q, 0.f);
         }
     }
     void block(float* L, float* R, double frame) override {
-        (void)frame;
+        reverbs(frame);
         std::vector<float>& inL = tmpIL_; std::vector<float>& inR = tmpIR_;
         inL.assign(L, L + Q); inR.assign(R, R + Q);
         for (Blk& b : B) if (b.t == LFO) lfo(b);
@@ -276,6 +315,7 @@ struct XuDevice : shape::GridDevice {
         rep.run(L, R, Q, sg, 0, false, 0);   // task NP 21
     }
     std::vector<float> tmpIL_ = std::vector<float>(Q), tmpIR_ = std::vector<float>(Q);
+    Slot<RvWant, RvMade> slot{[this](const RvWant& w) { return std::unique_ptr<RvMade>(new RvMade{w, reverbOf(w.size)}); }};
 };
 
 }  // namespace xu

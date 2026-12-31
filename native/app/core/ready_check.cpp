@@ -1,0 +1,87 @@
+#include "core/ready_check.h"
+
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "ctl/controllers.h"
+#include "ctl/hub.h"
+#include "frame/frame.h"
+#include "frame/settings.h"
+#include "include/core/SkCanvas.h"
+#include "rest/rest_util.h"
+
+namespace fn {
+namespace {
+
+struct Check { std::string name, says; bool ok; };
+
+std::vector<Check> checksOf(AppCore& app) {
+  std::vector<Check> v;
+  song::Engine& e = app.arrangement()->engine();
+  const frame::Prefs& p = app.frame().prefs;
+  const bool runs = e.blockFrames() > 0;
+  v.push_back({"Sound card", runs ? frame::settingText("audio.output", frame::Json(p.text("audio.output"))) + ", " + std::to_string(e.blockFrames()) + " samples" : "has not played yet", runs});
+  const long long late = e.dropouts();
+  v.push_back({"Late buffers", late ? std::to_string(late) + " since output opened" : "none", late == 0});
+  int on = 0;
+  std::string first;
+  if (ctl::Controllers* c = app.controllers())
+    for (const auto& d : c->hub().devices())
+      if (d->on && !d->isVirtual) { if (!on++) first = d->name; }
+  v.push_back({"Controllers", on == 0 ? std::string("none") : on == 1 ? first : first + " and " + std::to_string(on - 1) + " more", on > 0});
+  const size_t missing = app.missingSounds().size();
+  v.push_back({"Samples", missing ? std::to_string(missing) + " missing" : "all here", missing == 0});
+  const auto power = app.energy().power();
+  const bool battery = power.battery == 1;
+  v.push_back({"Power", !battery ? std::string(power.battery == 0 ? "plugged in" : "–") : power.percent >= 0 ? "on battery, " + std::to_string(power.percent) + " %" : "on battery", !battery});
+  return v;
+}
+
+constexpr float kW = 380, kRow = 26;
+
+class ReadySheet : public rest::Sheet {
+ public:
+  explicit ReadySheet(AppCore& a) : Sheet("Ready to play", kW) {
+    const std::vector<Check> checks = checksOf(a);
+    body->gap(10);
+    body->add<rest::Paint>([checks](SkCanvas* c, const SkRect& b, const ui::Ctx& x) {
+      float y = b.top() + kRow / 2;
+      for (const Check& k : checks) {
+        SkPaint dot;
+        dot.setAntiAlias(true);
+        dot.setColor(k.ok ? 0xff5fc98d : x.th.warn);  // colour: green is fine, the theme's warning is not
+        c->drawCircle(b.left() + 8, y, 5, dot);
+        rest::drawText(c, x, k.name, b.left() + 24, y + 4.5f, 13, x.th.ink);
+        rest::drawText(c, x, k.says, b.right() - 2, y + 4.5f, 12, k.ok ? x.th.mut : x.th.warn, true);
+        y += kRow;
+      }
+    }, kRow * (float)checks.size());
+    ui::View* row = body->add<ui::View>();
+    row->row().alignItems(1).gap(8);
+    row->add<ui::View>()->grow();
+    row->add<ui::Button>("Cancel", [this] { close(); });
+    row->add<ui::Button>("Go live", [this, &a] { AppCore& app = a; close(); app.frame().cmds.run("live.on"); })->setOn(true);
+  }
+};
+
+}  // namespace
+
+void installReadyCheck(AppCore& app) {
+  frame::CommandDef d;
+  d.id = "live.ready";
+  d.title = "Live: ready check, then go live";
+  d.group = "Live";
+  d.keywords = "stage perform sound card battery samples controllers";
+  d.run = [&app] {
+    if (rest::Sheet* s = rest::findSheet("ready check")) { s->close(); return; }
+    if (app.arrangement()->livePlay().on() || !app.frame().prefs.flag("live.readyCheck")) { app.frame().cmds.run("live.on"); return; }
+    rest::openSheet(app, "ready check", std::make_unique<ReadySheet>(app));
+  };
+  app.frame().cmds.add(std::move(d));
+}
+
+}  // namespace fn

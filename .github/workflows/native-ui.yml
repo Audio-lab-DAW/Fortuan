@@ -121,8 +121,14 @@ jobs:
         run: |
           build/fortuan_native_energy_test --out nui-out/energy | tee energy.txt
           { echo "### Linux energy saver"; echo; echo '```'; tail -3 energy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: HDR light (nothing changes where nothing shines, lit things pass white, Windows gets the system's white)
+        run: build/fortuan_native_hdr_test
       - name: Whole pixels - the song scrolls by them, icons are fitted to them
         run: build/fortuan_native_pixel_test --out nui-out/pixel
+      - name: Labs - their sound, their clock, the folder they keep in step through (docs/native-ui/labs.md)
+        run: build/fortuan_native_labs_test
+      - name: Screens - recognised, the size that fits each, lines of one real thickness
+        run: build/fortuan_native_screens_test --out nui-out/screens
       - name: Arrangement (stage 6) - Fractals with its vocals, drawn, played on the test clock, zoomed, muted
         run: |
           cmake --build build --target almodel
@@ -401,6 +407,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_listen_test --out nui-out/listen | tee listen.txt
           { echo "### Linux assistant listening skills"; echo; echo '```'; grep '^FAIL\|checks' listen.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Rebuild Song from Audio (tracks add up to the file, sample for sample)
+        run: |
+          set -o pipefail
+          build/fortuan_native_rebuild_test --out nui-out/rebuild | tee rebuild.txt
+          { echo "### Linux rebuild song"; echo; echo '```'; grep '^FAIL\|checks\|score\|differ' rebuild.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Lanes and modulators for every knob (dials, Touch and Latch; exports through the engine)
         run: |
           set -o pipefail
@@ -702,6 +713,7 @@ jobs:
           build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop || bad="$bad windowtop"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
           build/Release/fortuan_native_energy_test.exe --out nui-out/energy || bad="$bad energy"
+          build/Release/fortuan_native_hdr_test.exe || bad="$bad hdr"
           build/Release/fortuan_native_link_test.exe --out nui-out/link || bad="$bad link"
           build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"
@@ -711,11 +723,13 @@ jobs:
           FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai || bad="$bad ai"
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral || bad="$bad spectral"
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin || bad="$bad midiwin"
+          build/Release/fortuan_native_midi_win_test.exe || bad="$bad midi_win"
           build/Release/fortuan_native_quick_test.exe --out nui-out/quick --engine || bad="$bad quick"
           build/Release/fortuan_native_mixed_test.exe --out nui-out/mixed || bad="$bad mixed"
           build/Release/fortuan_native_mouse_test.exe --out nui-out/mouse || bad="$bad mouse"
           build/Release/fortuan_native_picker_test.exe --out nui-out/picker || bad="$bad picker"
           build/Release/fortuan_native_setup_test.exe --out nui-out/setup || bad="$bad setup"
+          build/Release/fortuan_native_screens_test.exe --out nui-out/screens || bad="$bad screens"
           build/Release/fortuan_native_decks_test.exe --out nui-out/decks || bad="$bad decks"
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
           build/Release/fortuan_native_groove_test.exe --out nui-out/groove --engine || bad="$bad groove"
@@ -893,11 +907,40 @@ jobs:
         with:
           path: ~/skia
           key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
+      # Compiling from zero took 66 minutes, the longest wait before an update. Compiled files are kept between runs
+      # (GitHub's Macs only): main saves them, every run reads them. No ccache (install failed) = a plain build.
+      - name: Compile cache tool
+        if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
+        continue-on-error: true
+        run: |
+          command -v ccache > /dev/null 2>&1 || brew install ccache
+          C="$(command -v ccache)"
+          {
+            echo "CCACHE_DIR=$HOME/ccache-mac"
+            echo "CCACHE_MAXSIZE=900M"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_COMPILERCHECK=content"
+            for L in C CXX OBJC OBJCXX; do echo "CMAKE_${L}_COMPILER_LAUNCHER=$C"; done
+          } >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
+        with:
+          path: ~/ccache-mac
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-
       - name: Build Apple Silicon and Intel, join them into one app
         run: |
           rm -rf "$RUNNER_TEMP/vst3sdk"
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+      - name: Compile cache use
+        if: always() && env.CCACHE_DIR != ''
+        run: ccache --show-stats
+      - uses: actions/cache/save@v4
+        if: always() && env.CCACHE_DIR != '' && github.ref == 'refs/heads/main'
+        with:
+          path: ~/ccache-mac
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: App icon in the bundle
         run: python3 tools/native-app/check_icon.py "nui-out/Fortuan Native.app"
       - name: Headless checks (CPU raster)
@@ -948,6 +991,14 @@ jobs:
             F=$(ls -t ~/Library/Logs/DiagnosticReports/Fortuan*Native*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 6000 "$F"; exit 1;; esac
           W=$(cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"); echo "window: $W"
           { echo "### Mac window"; echo; echo '```'; echo "$W"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Labs window - the page, its picks and its sound (docs/native-ui/labs.md)
+        run: |
+          L="$PWD/nui-out/lab"; rm -rf "$L"; mkdir -p "$L/settings/labs/check"
+          cp -R native/app/tests/labs_page "$L/settings/labs/check/site"
+          echo '{"docs":{"answers/web":{"pick":"B","at":1}}}' > "$L/settings/labs/check/in.json"
+          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --lab-check "$L/settings" check "$L" & P=$!; sleep 25; kill $P 2>/dev/null || true; wait $P || true )
+          cat "$L/lab.json" "$L"/settings/labs/check/out/*.json || true
+          grep -q 'all good' "$L"/settings/labs/check/out/*.json && grep -q '"rate":96000,"peak":0.5' "$L/lab.json" || { echo "::error title=Labs window::see nui-out/lab"; exit 1; }
       - name: A song opens with a double-click (GitHub's Macs only)
         if: runner.environment == 'github-hosted'
         run: tools/native-app/mac/test_open_song.sh "nui-out/Fortuan Native.app" tools/test-songs/Fractals_remake.421
@@ -1047,7 +1098,7 @@ jobs:
   web:
     # the same C++ app built to WebAssembly (Skia on WebGL 2): the browser preview, 'tools/native-app/dev.sh preview'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45   # the build alone takes 17 to 28 minutes
+    timeout-minutes: 75   # a slow machine needed 40 for compiling alone (30 Dec 2026)   # the build alone takes 17 to 28 minutes
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: Tools
