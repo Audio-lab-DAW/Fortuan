@@ -454,6 +454,15 @@ dragged scrolls them. "+ effect" is the last row of the list. Code: `MixerStrip:
 `scrollFx`; the place of each channel is kept in `MixerPanel::fxViews`. The rows of the Focus view keep "+N more". A wheel
 that has just moved the channels sideways does not catch on the slots for a quarter of a second.
 
+## Names in the slots, and a Pro EQ's curve (31 Dec 2026, Ilja's picks)
+
+A slot shows one whole word (`mixer/fx_table.inc`), never cut and never without its vowels; a long one is drawn smaller. Pro EQ
+always reads Pro EQ. A click on a Pro EQ's name makes its slot three rows taller (`strip::kEqRows`) with its real curve under
+the name: the sum of its bands, 0 dB, 100 Hz, 1 kHz and 10 kHz, a dot for each band, and bands that react move in it. The name
+again closes it, a click on the curve opens the channel's effects with their dials, a double-click the device.
+A click on the instrument's slot shows its preset under the name, small and grey (`instSlot`, `instPreset`). Code:
+`MixerStrip::fxTall`, `fxRow` (rows are no longer one per effect), `fxCurve`, `drawTallEq`; `MixerPanel::tallSlots`.
+
 ## An opened channel (24 Dec 2026, Mixer redesign part 3)
 
 A click on a section of a channel opens that channel: it stands 134 points wide (`MixerPanel::handWidth`) and shows that
