@@ -220,6 +220,7 @@ target_sources(fn_core PRIVATE samples/sound_math.cpp samples/sound_model.cpp sa
 target_sources(fn_core PRIVATE places/scan.cpp places/files_page.cpp core/app_places.cpp arrange/stash_page.cpp core/app_stash.cpp)
 # the Browser's Splice tab: Splice's own connection, the page, the sign-in's way back
 target_sources(fn_core PRIVATE splice/client.cpp splice/loopback.cpp splice/page.cpp core/app_splice.cpp)
+target_sources(fn_core PRIVATE account/client.cpp account/page.cpp core/app_account.cpp)
 # the tempo follows a recording, a second voice lined up with the lead (docs/native-ui/tempo-lineup.md)
 target_sources(fn_core PRIVATE timing/frames.cpp timing/beats.cpp timing/auto_warp.cpp timing/lineup.cpp timing/double.cpp timing/timing_util.cpp timing/follow_window.cpp timing/lineup_window.cpp song/tempo_follow.cpp song/voice_lineup.cpp)
 # similar sounds (Ilja, 24 Dec 2026): swap a drum pad, a kit, a preset, a sample or a clip for one that sounds alike
@@ -787,6 +788,12 @@ if(NOT EMSCRIPTEN)
   # the Browser's Splice tab, with a stand-in for Splice: sign-in, search, a sound dragged in
   add_executable(fortuan_native_splice_test tests/splice_test.cpp tests/splice_visit.cpp)
   target_link_libraries(fortuan_native_splice_test PRIVATE fn_core)
+  # signing in, with a stand-in for the sign-in server
+  add_executable(fortuan_native_account_test tests/account_test.cpp tests/splice_visit.cpp)
+  target_link_libraries(fortuan_native_account_test PRIVATE fn_core)
+  if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)  # its --server run talks to a login server on this computer
+    target_sources(fortuan_native_account_test PRIVATE platform/linux/net_linux.cpp)
+  endif()
   # similar sounds: the swap in the whole app, with 421Thalamus listening
   add_executable(fortuan_native_similar_test tests/similar_test.cpp)
   if(FN_ENGINE)

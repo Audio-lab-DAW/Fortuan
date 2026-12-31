@@ -492,6 +492,8 @@ std::vector<SettingTab> build() {
   if (const char* on = std::getenv("FORTUAN_SYSTEM"); on && *on)
     t.back().rows.push_back(A("help.heatTest", "Heat test, 4 minutes…", "Silent. Which chip gets hot, and how loud the fans have to be", "", "fans hot watts benchmark temperature"));
   // task VMN: Ilja's Chord sets page (14 Dec 2026). The sets themselves are drawn under these rows by midiwin (settingsExtra)
+  // drawn by account/page.cpp: who is signed in, or the way in
+  t.push_back({"account", "Account", {}});
   t.push_back({"chords", "Chord sets", {
     C("cmb.padPage", "Hold Note on Push shows", "groups", {"groups|Groups", "grid|Everything at once"},
       "Groups: one pad row of groups, with the open group's sets below", "push pads presets chord match"),
@@ -587,7 +589,7 @@ std::vector<SettingTab> build() {
   addMoreSettings(t);  // task NGP: the rest of the page's rows (settings_more.cpp)
   // The tabs in the order of the list (Ilja, 24 Dec 2026: rearranged so that things are found): how the app looks, the
   // song's two views, sound in and out, files, the machine. The blocks above stay where they are in this file.
-  static const char* const order[] = {"general", "system", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
+  static const char* const order[] = {"general", "account", "system", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
   auto place = [](const std::string& id) {
     int n = 0;
     for (const char* o : order) { if (id == o) return n; ++n; }

@@ -30,6 +30,18 @@ void ArrangeScreen::energyShows(bool there, bool paused, const std::string& tip)
     }
 }
 
+void ArrangeScreen::accountShows(bool there, const std::string& tip) {
+  if (!fAccountBtn) return;
+  fAccountBtn->tip = tip;
+  fAccountBtn->invalidate();
+  for (auto& k : fBarControls)
+    if (k.id == "top.account") {
+      k.tip = tip;
+      if (k.gone == there) { k.gone = !there; applyControls(); }
+      return;
+    }
+}
+
 // every change of the song has its number in the history: another number in the same song turns the hands back
 void ArrangeScreen::historySeen() {
   const uint64_t seq = fSong->store().seq();
