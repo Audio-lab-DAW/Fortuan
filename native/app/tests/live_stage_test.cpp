@@ -436,6 +436,7 @@ void screen(const std::string& out, const std::string& theme) {
     return p;
   };
   auto put = [&](ui::View* v, SkPoint at) { a.app->ui().standLayer(v, at, false); a.settle(0.2); };
+  a.app->frame().prefs.set("live.clipDials", frame::Json(false));  // the window would lie over them, and they show these knobs too
   put(W, {380, 30});
   a.click(mid(W->mapButton(0)->winRect()));
   check(A->mapping() == 0 && a.find("Mapping"), "Map: the window with its knobs opens");

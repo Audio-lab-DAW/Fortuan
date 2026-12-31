@@ -14,6 +14,7 @@
 #include <thread>
 
 #include "arrange/range_box.h"
+#include "arrange/clip_dials.h"
 #include "crash/crash.h"
 #include "core/ui/sharp.h"
 #include "core/ui/grab.h"
@@ -489,6 +490,7 @@ void ArrangeScreen::updateLiveValues(double beat, bool numbers) {
 
 void ArrangeScreen::updateHdrNumbers() {
   if (onNumbers) onNumbers();
+  if (fClipDials) fClipDials->follow(false);
   if (fSong->pauto.empty() && !fSong->mixesOn() && !fPartPlay.on()) { fHdrDrawn.clear(); return; }
   for (size_t i = 0; i < fSong->tracks.size(); ++i) {
     const song::Track& t = fSong->tracks[i];

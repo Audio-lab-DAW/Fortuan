@@ -24,6 +24,7 @@
 #include "pianoroll/piano_roll.h"
 #include "arrange/draw_util.h"
 #include "arrange/live_row.h"
+#include "arrange/clip_dials.h"
 #include "arrange/live_stage.h"
 #include "arrange/measure.h"
 #include "arrange/quick.h"
@@ -156,6 +157,8 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   fRangeBox = tracksV->add<RangeBox>(this);
   YGNodeStyleSetPositionType(fRangeBox->node(), YGPositionTypeAbsolute);
   for (YGEdge e : {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom}) YGNodeStyleSetPosition(fRangeBox->node(), e, 0);
+  fClipDials = body->add<ClipDials>(this);  // Live: four dials for the clip that plays on each track, beside its Hold button
+  fClipDials->width(0).setHidden(true);
   fLineV = fHoldCol = body->add<HoldCol>(this);  // the gap beside the headers; in Live it holds their Hold buttons
   fLineV->width(kHeadGap);
   View* left = body->add<SeeThrough>();
@@ -1171,6 +1174,7 @@ void ArrangeScreen::viewChanged() {
   fHeaders->invalidate();
   for (ArrOverview* o : fOverviews) o->invalidate();
   fHeaders->placeMeters();
+  if (fClipDials) fClipDials->sync(false);
   if (fPiano) fPiano->syncFromArrange();
   if (fRangeBox) fRangeBox->changed();
   if (inClip) inClip->place();
@@ -1478,7 +1482,7 @@ void ArrangeScreen::locate(double b) {
     phKick();
   }
   if (playing()) { fCursor = fPartPlay.playFrom(fCursor); if (fPartPlay.on()) liveLog.jumped(fCursor); fEngine->play(fCursor); fLaunch.jumped(fCursor); }
-  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); sectionRow->playheadTo(fBeat); if (onHead) onHead(fBeat); overviewsTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); updateLiveValues(fBeat); fMixer->playheadMoved(); }
+  else { fBeat = fCursor; fTimeline->playheadTo(fBeat); fRuler->playheadTo(fBeat); sectionRow->playheadTo(fBeat); if (onHead) onHead(fBeat); overviewsTo(fBeat); fSongOv->playheadTo(fBeat); fClock->set(fBeat, fSong.get()); fTempoHead->beatTo(fBeat); fOrbit->beat(fBeat, fSong.get()); fClipDials->beatTo(fBeat); updateLiveValues(fBeat); fMixer->playheadMoved(); }
   if (autoEd) autoEd->playheadTo(fBeat);
   if (!playing()) { mixFollows(); sendSectionMix(); }
   wake();
@@ -1778,6 +1782,7 @@ bool ArrangeScreen::tick(double now) {
       overviewsTo(b);
       fSongOv->playheadTo(b);
       if (fPartPlay.on()) { fLiveRow->beatTo(b); fTimeline->heldTo(); }
+      fClipDials->beatTo(b);
       if (stageWin) stageWin->beatTo(b);
     }
     fPiano->playheadTo(b);

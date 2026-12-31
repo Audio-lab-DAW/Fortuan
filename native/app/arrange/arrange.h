@@ -107,6 +107,7 @@ class ClipBar : public Box {
 class LiveRow;
 class LiveCell;
 class HoldCol;
+class ClipDials;
 class ArrTimeline;
 class LaneHand;
 class RangeBox;
@@ -1434,6 +1435,9 @@ class ArrangeScreen : public View, public ClipsHost {
   LiveRow* liveRow() const { return fLiveRow; }
   LiveCell* liveCell() const { return fLiveCell; }
   HoldCol* holdCol() const { return fHoldCol; }
+  ClipDials* clipDials() const { return fClipDials; }  // Live: the dials of the clips that play, beside Hold (clip_dials.h)
+  void setLiveDials(bool on);
+  bool liveDials() const { return fLiveDials; }
   Button* liveButton() const { return fLiveBtn; }
   void livePartsChanged();                            // what the row, the tracks and the ruler show of Live changed
   bool liveShown() const { return fLiveH > 0; }       // also while it slides in or out
@@ -1675,6 +1679,8 @@ class ArrangeScreen : public View, public ClipsHost {
   LiveRow* fLiveRow = nullptr;
   LiveCell* fLiveCell = nullptr;
   HoldCol* fHoldCol = nullptr;
+  ClipDials* fClipDials = nullptr;
+  bool fLiveDials = true;
   Button* fLiveBtn = nullptr;
   float fLiveH = 0;
   Glide fLiveSlide;

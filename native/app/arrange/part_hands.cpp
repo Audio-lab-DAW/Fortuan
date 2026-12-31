@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "arrange/clip_dials.h"
 #include "arrange/live_stage.h"
 #include "mixer/mixer.h"
 
@@ -399,6 +400,7 @@ void ArrangeScreen::hearPartMutes(const std::string& part, const std::map<std::s
 // the views that show knobs, and the Stage window
 void ArrangeScreen::handsMoved() {
   fHeaders->invalidate();
+  if (fClipDials) fClipDials->follow(true);
   if (!fMixer->hidden()) fMixer->valuesChanged();
   if (onMix) onMix();      // the devices' dials
   if (onNumbers) onNumbers();
