@@ -809,6 +809,7 @@ static void renderProject(float* L, float* R, int frames);
 #include "parts/standin.inc"   // the song keeps its time while the sound card is gone
 #include "parts/device.inc"
 #include "parts/direct.inc"
+#include "parts/pace.inc"   // the song never runs at another speed than its tempo
 #include "parts/commands.inc"
 
 // ---- task NUI1: the library's API (thalamus.h) ------------------------------------------------------------------------

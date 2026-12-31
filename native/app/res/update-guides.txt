@@ -8,6 +8,11 @@ click: Pick output, then Send time code
 click: Or pick input, then Follow
 show: ltc.sync
 
+== Snapshot library
+menu: Right-click a track, Freeze, Keep dials
+click: Pick a kind, then Record copy
+click: Open Browser, then Snapshots
+
 == Detail
 add: Add Detail to a track or Master
 stop: Stop song, it renders by itself
