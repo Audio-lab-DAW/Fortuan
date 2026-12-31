@@ -60,7 +60,7 @@ public:
                 u.loops.resize(roots_.size() * 2, 0.0);
                 runs_.push_back(std::move(u));
             }
-        weights_.init(places, ax_);
+        weights_.init(places, ax_, nv_);
         Instrument::setJson(o);
     }
     void setZoneSample(size_t i, Chan L, Chan R) override {

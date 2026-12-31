@@ -107,6 +107,10 @@ class AppCore {
   // keys that do something while they are held (ease/holds.cpp): every key, pointer and modifier passes them first
   std::function<bool(const KeyEvent&)> heldKey;
   std::function<void(const PointerEvent&, bool after)> heldPointer;
+  // the mouse is on the phone (rest/phone_window.cpp): true = it took this
+  std::function<bool(const PointerEvent&)> phonePointer;
+  std::function<bool(const ScrollEvent&)> phoneScroll;
+  std::function<bool(const KeyEvent&)> phoneKey;
   std::function<void(uint32_t)> heldMods;
   std::function<void()> heldLost;    // the keyboard went to another window or program: their releases will not come
   std::function<bool()> heldText;    // true: the text that comes now is of a key they took

@@ -221,6 +221,10 @@ jobs:
           set -o pipefail
           build/fortuan_native_ctl_test --out nui-out/ctl | tee ctl.txt
           { echo "### Linux controllers"; echo; echo '```'; tail -3 ctl.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: A phone as a controller (its way in, what a finger does, the mouse that walks over)
+        run: |
+          set -o pipefail
+          build/fortuan_native_phone_test --out nui-out/phone | tee phone.txt
       - name: Device panels and browser drawer (every device of the catalog, stage 9)
         run: |
           build/fortuan_native_devices_test --out nui-out/devices --ids docs/ids-devices.txt | tee devices.txt
@@ -839,6 +843,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           build/Release/fortuan_native_ctl_test.exe --out nui-out/ctl
+          build/Release/fortuan_native_phone_test.exe --out nui-out/phone
       - name: GPU check (Direct3D 12 offscreen; WARP on this machine)
         run: |
           timeout 300 "build/Release/Fortuan Native.exe" --selftest nui-out/gpu || { echo "::error title=Windows GPU selftest::$(cat nui-out/gpu/summary.json 2>/dev/null)"; exit 1; }

@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 
+#include "devices/copy_def.h"
 #include "devices/drum_pads.h"
 #include "devices/inst_pics_kit.h"
 #include "devices/inst_sound.h"
@@ -1209,6 +1210,7 @@ bool psyRollPicked(DeviceState& s, const std::string& key) {
 }
 
 const InstPic* instPic(const std::string& type) {
+  if (isCopy(type)) return copyPic(type);
   static const std::map<std::string, InstPic> m = [] {
     std::map<std::string, InstPic> o;
     for (const char* t : {"saw", "square", "sub", "bass", "reese", "pad", "strings", "pluck", "keys"}) o[t] = {240, basicPaint, basicHandles};

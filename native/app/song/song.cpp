@@ -1861,11 +1861,18 @@ Value Song::sceneFrom(const Value& from, double sr, const std::string& audioDir,
           }
           if (!files.empty()) { f = fm::objWith(f, fm::key("p"), fm::objWith(p, fm::key("sfiles"), fm::makeArr(std::move(files)))); any = true; }
         }
+        if (dev::isFxCopy(text(f.get("type")))) {  // a copy of an effect (song/copy_fx.cpp): what it learned or recorded
+          f = fm::objWith(fm::objWith(f, fm::key("type"), Value::str("fcopy")), fm::key("p"), fm::objWith(p, fm::key("fc"), withFiles(p.get("fc"), "runs", "buf")));
+          f = fm::objWithout(f, fm::key("orig"));
+          any = true;
+        }
+        if (f.get("spare").isObj()) { f = fm::objWithout(f, fm::key("spare")); any = true; }
         o.push_back(f);
       }
       return any ? fm::objWith(at, fm::key(list), fm::makeArr(std::move(o))) : at;
     };
     auto instFiles = [&](Value inst) {
+        if (inst.get("spare").isObj()) inst = fm::objWithout(inst, fm::key("spare"));  // a copy that waits until the plug-in is missing
         const std::string kind = text(inst.get("preset"));
         if (kind == "sampler" || kind == "emit" || kind == "vgrain" || kind == "canvs")
           if (const std::string f = fileOf(text(inst.get(inst.get("sbuf").isStr() ? "sbuf" : "buf"))); !f.empty()) inst = fm::objWith(inst, fm::key("sfile"), Value::str(f));

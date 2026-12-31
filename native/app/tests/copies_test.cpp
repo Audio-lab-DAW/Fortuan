@@ -21,7 +21,9 @@
 #include "copies/copies.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
+#include "devices/copy_def.h"
 #include "devices/dock.h"
+#include "devices/inst_pics.h"
 #include "devices/panel.h"
 #include "devices/plug_face.h"
 #include "devices/song_link.h"
@@ -264,6 +266,99 @@ int measurePlug(App& a, const std::string& name, const std::string& folder) {
   const double own = apart(real[0], heard(a), true);  // what the plug-in itself makes of its saved settings, without any copy
   std::printf("     its settings put back in: %.1f dB\n", own);
   a.settle(1);
+  if (std::getenv("COPY_CARRY")) {  // the copy goes along, plays where the plug-in is missing, and makes room when it is back
+    copies::openAll(*a.app);
+    a.settle(.5);
+    a.png("plug-carry.png");
+    check(a.pick("Record copy") && a.until([&] { return copies::busy(); }, 20) && a.until([&] { return !copies::busy(); }, 600), "the copy for a missing plug-in is recorded");
+    a.settle(.5);
+    a.png("plug-carried.png");
+    check(S.hasSpare(0) && !S.isCopy(0) && !S.spareOld(0), "it rests beside the plug-in, which plays on");
+    heard(a);
+    const double still = apart(real[0], heard(a), true);
+    check(still < std::max({1., twice * 1.5, own * 1.3}), "with its sound as before: " + n2(still) + " dB");
+    const std::string k0 = p.dials[0].d.k, k1 = p.dials[1].d.k;
+    dev::turnPlug("kcopy1", k0, .7);
+    a.settle(.5);
+    copies::follow(*a.app);
+    check(!S.spareOld(0), "a kept dial that is turned leaves the copy good");
+    std::string other;
+    double was = 0;
+    for (const auto& [k, v] : dev::plugFace("kcopy1")->v)
+      if (std::none_of(p.dials.begin(), p.dials.end(), [&, key = k](const copies::Dial& d) { return d.d.k == key; }) && v > .3 && v < .7) { other = k; was = v; }
+    if (!other.empty()) {
+      dev::turnPlug("kcopy1", other, was + .2);
+      a.settle(.5);
+      copies::follow(*a.app);
+      check(S.spareOld(0), "another one makes it old");
+      dev::turnPlug("kcopy1", other, was);
+      a.settle(.5);
+      copies::follow(*a.app);
+      check(!S.spareOld(0), "and back again it is good");
+    }
+    std::string err, now;
+    a.app->plugins().state("kcopy1", [&](std::string st) { now = std::move(st); });  // (as the app does before it saves)
+    a.until([&] { return !now.empty(); });
+    S.setPlugState("kcopy1", now, true);
+    check(S.save(a.out + "/carry.421", err), "the song saves " + err);
+    const auto place = song::Song::plugPlace;
+    song::Song::plugPlace = [](const std::string&, const std::string&, const std::string&) { song::PlugPlace x; x.here = false; return x; };  // a computer without it
+    fs::copy_file(a.out + "/carry.421", a.out + "/away.421", fs::copy_options::overwrite_existing);
+    check(a.app->openSong(a.out + "/away.421") && a.until([&] { return a.song() && a.song()->tracks.size() == 1 && a.song()->isCopy(0); }, 20), "where it is missing, the copy plays by itself");
+    song::Song& O = *a.song();
+    a.settle(.5);
+    a.png("plug-missing.png");
+    if (!O.isCopy(0)) return 1;
+    const Value I = O.trackValue(0).get("inst");
+    check(O.spareIn(0) && std::fabs(I.get(k0).num() - 70) < .1, "with the dial as it was left: " + n2(I.get(k0).num()));
+    heard(a);
+    O.editTracks({0}, "Dial", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key(k1), Value::num(33))); });
+    a.app->arrangement()->edited(true);
+    a.settle(.3);
+    check(O.save("", err), "it is saved there " + err);
+    song::Song::plugPlace = place;
+    fs::copy_file(a.out + "/away.421", a.out + "/home.421", fs::copy_options::overwrite_existing);
+    check(a.app->openSong(a.out + "/home.421") && a.until([&] { return a.song() && a.song()->tracks.size() == 1 && !a.song()->isCopy(0); }, 20), "back where the plug-in is, it takes over");
+    a.until([&] { const dev::PlugFace* q = dev::plugFace("kcopy1"); return q && q->v.count(k1) && std::fabs(q->v.at(k1) - .33) < .01; }, 30);
+    const dev::PlugFace* q = dev::plugFace("kcopy1");
+    if (q) for (const auto& [k, v] : q->v) if (k == k0 || k == k1) std::printf("     %s stands at %.2f\n", k.c_str(), v);
+    check(q && q->v.count(k1) && std::fabs(q->v.at(k1) - .33) < .01 && std::fabs(q->v.at(k0) - .7) < .01, "with the dials as they were turned on both computers");
+    a.settle(.5);
+    copies::follow(*a.app);
+    check(a.song()->hasSpare(0) && !a.song()->spareOld(0), "and the copy rests beside it again");
+    return gFails ? 1 : 0;
+  }
+  if (std::getenv("COPY_VERSIONS")) {  // through the window: a second setting of the plug-in goes along, the copy starts from the first
+    copies::open(*a.app, 0);
+    a.settle(1);
+    a.until([&] { return rest::findSheet("keep-dials") != nullptr; });
+    const dev::PlugFace* face = dev::plugFace("kcopy1");
+    const std::map<std::string, double> firstAt = face->v;
+    for (size_t i = 0; i < D; ++i) dev::turnPlug("kcopy1", p.dials[i].d.k, base[i] > .5 ? base[i] - .45 : base[i] + .45);
+    a.settle(1);
+    heard(a);
+    const files::Pcm second = heard(a);
+    check(a.pick("Add sound as it is now"), "the plug-in's sound as it is now goes along");
+    a.settle(1);
+    check(a.pick("Record copy") && a.until([&] { return copies::busy(); }, 20) && a.until([&] { return !copies::busy(); }, 600), "and is recorded");
+    a.settle(1);
+    check(S.isCopy(0), "the copy is made");
+    if (!S.isCopy(0)) { a.png("plug-versions.png"); return 1; }
+    const double s0 = apart(real[0], heard(a), true), far0 = apart(real[0], second, true);
+    S.editTracks({0}, "Version", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key("cpv1"), Value::num(100))); });
+    a.app->arrangement()->edited(true);
+    const double s1 = apart(second, heard(a), true);
+    a.png("plug-versions.png");
+    std::printf("RESULT %s versions: first %.1f, second %.1f dB off; the two are %.1f dB apart\n", f.name.c_str(), s0, s1, far0);
+    check(s0 < far0 * .6 && s1 < far0 * .6, "each version is its own sound");
+    check(S.dropCopy(0), "the real one is back");
+    a.settle(1);
+    a.until([&] { return !a.app->arrangement()->engine().loading(); });
+    heard(a);
+    const double b = apart(real[0], heard(a), true);
+    check(b < std::max({1., twice * 1.5, own * 1.3}), "with its first sound: " + n2(b) + " dB");
+    return gFails ? 1 : 0;
+  }
   std::string why = "?";
   const auto t0 = std::chrono::steady_clock::now();
   auto w = copies::make(*a.app, p, [](double, double) {}, [&](std::string e) { why = e; });
@@ -333,6 +428,41 @@ int main(int argc, char** argv) {
     check(dev::readCopyType(t, g) && g.name == f.name && g.color == f.color && g.dials.size() == 2 && g.dials[0].label == "Cut|off" && g.dials[1].log && g.versions == f.versions, "a copy's type says all of it");
     const dev::DeviceDef* d = dev::Catalog::get().inst(t);
     check(d && d->name == f.name && d->param("p12") && d->param("cpv2") && d->param("cpcut") && !d->offered, "and the catalog knows it as a device");
+    // the pad between the versions: its dot and the versions' dials say the same thing, for any number of sounds
+    for (int n = 1; n <= 4; ++n) {
+      f.versions.resize(1, "Dark");
+      for (int i = 2; i <= n; ++i) f.versions.push_back("Version " + std::to_string(i));
+      const dev::DeviceDef* e = dev::Catalog::get().inst(dev::copyType(f));
+      const dev::InstPic* pad = e ? dev::instPic(e->type) : nullptr;
+      check(e && pad && pad->handles, "a copy with versions has a pad");
+      if (!pad) break;
+      const SkSize z{pad->width, 200};
+      dev::DeviceState st;
+      st.type = e->type;
+      double worst = 0;
+      for (int turn = 0; turn < 60; ++turn) {
+        double left = 100;
+        for (int i = 1; i <= n; ++i) { const double x = i == n && turn % 2 && n > 1 ? left : std::floor(left * ((turn * 37 + i * 61) % 100) / 100); st.v["cpv" + std::to_string(i)] = x; left -= x; }
+        std::vector<dev::PicHandle> h;
+        pad->handles(*e, st, z, {}, h);
+        dev::DeviceState to = st;
+        h.at(0).set(to, {h[0].x, h[0].y}, {0, 0});
+        std::vector<dev::PicHandle> g2;  // four and five sounds can share a place in more than one way: then the place is what counts
+        pad->handles(*e, to, z, {}, g2);
+        worst = std::max<double>(worst, SkPoint::Distance({h[0].x, h[0].y}, {g2[0].x, g2[0].y}));
+      }
+      check(worst < 2, std::to_string(n + 1) + " sounds: the dot stays where it is put (" + n2(worst) + " px off at most)");
+      std::vector<dev::PicHandle> h;
+      pad->handles(*e, st, z, {}, h);
+      dev::DeviceState to = st;
+      h.at(0).set(to, {-500, -500}, {0, 0});
+      double all = 0;
+      for (int i = 1; i <= n; ++i) all += to.v["cpv" + std::to_string(i)];
+      check(all >= 0 && all <= 100, "outside the pad it stops at the edge");
+    }
+    f.versions.clear();
+    const dev::DeviceDef* e = dev::Catalog::get().inst(dev::copyType(f));
+    check(e && !dev::instPic(e->type), "without versions there is no pad");
   }
   const std::string file = out + "/copies.421";
   {
@@ -520,11 +650,94 @@ int main(int argc, char** argv) {
         S.undo();
       }
     }
+    // a second sound of its own, and the pad between the two
+    copies::open(*a.app, 0);
+    a.settle(.3);
+    auto wtab = [&](double pos, double hz) { S.editTracks({0}, "Sound", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), fm::objWith(fm::objWith(t.get("inst"), fm::key("pos"), Value::num(pos)), fm::key("cut"), Value::num(hz))); }); a.app->arrangement()->edited(true); a.settle(.3); };
+    wtab(.9, 700);
+    const files::Pcm second = heard(a);
+    check(a.pick("Add sound as it is now"), "the sound as it is now goes into the copy as a version");
+    a.settle(.3);
+    a.png("5-versions.png");
+    check(a.pick("Record copy") && a.until([&] { return !copies::busy(); }, 200), "and is recorded with it");
+    a.settle(.8);
+    a.app->devicesDock();
+    a.png("6-pad.png");
+    const files::Pcm asIs = heard(a);
+    const double b0 = apart(real, asIs), b1 = apart(second, asIs);
+    check(S.isCopy(0) && b0 < 2.5 && b1 > b0 * 1.5, "it opens with the first sound: " + n2(b0) + " dB apart (from the second: " + n2(b1) + ")");
+    S.editTracks({0}, "Version", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key("cpv1"), Value::num(100))); });
+    a.app->arrangement()->edited(true);
+    a.settle(.3);
+    a.png("7-pad-second.png");
+    const double b2 = apart(second, heard(a));
+    check(b2 < b1 * .6, "the dot on the second plays the second: " + n2(b2) + " dB apart (before: " + n2(b1) + ")");
     fs::copy_file(out + "/again.421", out + "/third.421", fs::copy_options::overwrite_existing);  // under its own name it is the song that is open
     check(a.app->openSong(out + "/third.421") && a.until([&] { return a.song() && a.song()->tracks.size() == 1 && a.song()->isCopy(0); }), "the saved song opens");
     a.settle(.6);
     const double back = apart(dark, heard(a));
     check(a.song()->isCopy(0) && back < .5, "with the copy, and the same sound: " + n2(back) + " dB apart");
+  }
+  {  // a copy that rests beside a plug-in, without the plug-in itself: the song's side, and the question before it leaves
+    check(a.app->openSong(file) && a.until([&] { return a.song() && a.song()->tracks.size() == 1; }), "the test song once more");
+    song::Song& O = *a.song();
+    bool here = true;
+    const auto place = song::Song::plugPlace;
+    song::Song::plugPlace = [&here](const std::string& path, const std::string&, const std::string&) { song::PlugPlace x; x.path = path; x.here = here; return x; };
+    dev::CopyFace f;
+    f.name = "Omnisphere";
+    f.dials = {{"p1", "Cutoff", "%", 0, 100, 40, false}, {"p2", "Decay", "%", 0, 100, 50, false}};
+    fm::ObjBuilder c, p, I;
+    c.set(fm::key("preset"), Value::str(dev::copyType(f)));
+    c.set(fm::key("cp"), fm::emptyObj());
+    c.set(fm::key("p1"), Value::num(40));
+    c.set(fm::key("p2"), Value::num(50));
+    const Value copy = c.build();
+    p.set(fm::key("name"), Value::str("Omnisphere")); p.set(fm::key("key"), Value::str("kgone")); p.set(fm::key("path"), Value::str("/none/Omnisphere.vst3")); p.set(fm::key("uid"), Value::str("AB12"));
+    I.set(fm::key("preset"), Value::str("vst3")); I.set(fm::key("vst3"), p.build());
+    O.editTracks({0}, "Plug-in", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), I.build()); });
+    a.app->arrangement()->edited(true);
+    check(O.keepSpare(0, copy, {{"p1", .4}, {"p2", .5}, {"p9", .1}}) && O.hasSpare(0) && !O.isCopy(0) && !O.spareOld(0), "a copy rests beside the plug-in");
+    O.followSpare(0, {{"p1", .8}, {"p2", .5}, {"p9", .1}});
+    check(!O.spareOld(0), "a kept dial moves it along");
+    O.followSpare(0, {{"p1", .8}, {"p2", .5}, {"p9", .3}});
+    check(O.spareOld(0), "another one makes it old");
+    O.followSpare(0, {{"p1", .8}, {"p2", .5}, {"p9", .1}});
+    // the question
+    int went = 0, stayed = 0;
+    auto leave = [&] { copies::leave(*a.app, [&](bool go) { ++(go ? went : stayed); }); a.settle(.3); };
+    leave();
+    a.png("8-leaves.png");
+    check(!went && !stayed && a.pick("Cancel") && stayed == 1 && O.hasSpare(0), "before it leaves the user is asked; Cancel stops it");
+    a.settle(.3);
+    leave();
+    check(a.pick("Send copies") && went == 1 && O.hasSpare(0), "Send copies lets it go");
+    a.settle(.3);
+    leave();
+    check(went == 2, "and is not asked again for this plug-in");
+    O.setViewValue("copiesGo", fm::emptyObj(), false);
+    leave();
+    check(a.pick("Without copies") && went == 3 && !O.hasSpare(0), "Without copies takes them out first");
+    a.settle(.3);
+    leave();
+    check(went == 4, "a song without copies leaves without a question");
+    check(O.undo() && O.hasSpare(0), "undo brings the copy back");
+    // a computer without the plug-in, and back
+    here = false;
+    check(copies::stepIn(*a.app, true).find("Omnisphere is not on this computer") == 0 && O.spareIn(0) && std::fabs(O.trackValue(0).get("inst").get("p1").num() - 80) < .01, "where it is missing the copy steps in, dials as they were left");
+    check(copies::stepIn(*a.app, true).empty(), "once");
+    leave();
+    check(went == 5, "somebody else's copy may go back");
+    O.editTracks({0}, "Dial", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), fm::objWith(t.get("inst"), fm::key("p2"), Value::num(20))); });
+    here = true;
+    check(copies::stepIn(*a.app, false).find("Omnisphere plays again") == 0 && !O.isCopy(0) && O.hasSpare(0), "the plug-in is back and takes over");
+    check(std::fabs(O.trackValue(0).get("inst").get("spare").get("p2").num() - 20) < .01, "its copy keeps the turned dial");
+    check(O.dropSpare(0) && !O.hasSpare(0), "and can be removed");
+    copies::openAll(*a.app);
+    a.settle(.4);
+    a.png("9-all.png");
+    check(rest::findSheet("plug-copies") != nullptr, "the window for all plug-ins opens");
+    song::Song::plugPlace = place;
   }
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;

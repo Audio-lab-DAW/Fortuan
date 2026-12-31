@@ -372,12 +372,12 @@ double Song::trackTail(int ti, Render mode) const {
   return std::clamp(tail, 4.0, 30.0);
 }
 
-std::string Song::trackRenderScene(int ti, Render mode, bool mixer, double sr, int upto) const {
+std::string Song::trackRenderScene(int ti, Render mode, bool mixer, double sr, int upto, const Value* as) const {
   if (ti < 0 || ti >= (int)tracks.size()) return "";
   const Value S = value(), T = S.get("tracks");
   std::vector<Value> out;
   for (int b : trackBlock(ti)) {
-    Value t = T.at(b);
+    Value t = as && b == ti ? *as : T.at(b);
     t = without(t, "sends");
     t = without(t, "ltNg");
     if (b == ti) {
@@ -448,6 +448,8 @@ bool Song::freezeTrack(int ti, Render mode, const std::string& buf, double gainD
   });
 }
 
+Value realFx(const Value& f, Song::FxMoved* moved = nullptr);  // copy_fx.cpp
+
 bool Song::unfreezeTrack(int ti) {
   if (ti < 0 || ti >= (int)tracks.size() || !tracks[ti].frozen) return false;
   return editTracks({ti}, "Unfreeze track", [&](Value& t) {
@@ -459,7 +461,7 @@ bool Song::unfreezeTrack(int ti) {
       for (size_t k = 0; k < L.size(); ++k) live.push_back(L.at(k));
       for (size_t i = 0; i < F.size(); ++i) {
         const int k = at(live, text(F.at(i).get("id")));
-        if (k >= 0) fx.push_back(live[(size_t)k]);
+        if (k >= 0) fx.push_back(live[(size_t)k] = realFx(live[(size_t)k]));  // (its takes make room for the effect itself)
         else if ((int)i < cut || isMidiFx(F.at(i))) fx.push_back(F.at(i));
       }
       for (size_t k = 0; k < live.size(); ++k)

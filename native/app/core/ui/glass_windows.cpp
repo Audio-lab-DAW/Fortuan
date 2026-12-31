@@ -99,6 +99,7 @@ const std::vector<GlassGroup>& glassGroups() {
           {"setlist", "Set list", "Set list", false},
           {"link", "Ableton Link", "Ableton Link", false},
           {"clock", "MIDI clock and time code", "MIDI clock and time code", false},
+          {"phone", "Phone as controller", "Phone as controller", false},
           {"osc", "OSC remote control", "OSC remote control", false}}},
       {"App itself", {
           {"settings", "Settings", "Settings", false},

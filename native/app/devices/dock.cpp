@@ -783,6 +783,10 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
     z.sub = "Later effects stay live";
     items.push_back(std::move(z));
   }
+  if (copyRows && cur() == fTrack && fTrack >= 0) for (ui::MenuItem& m : copyRows(fTrack, id)) {
+    m.run = [this, run = std::move(m.run)] { flush(); run(); };
+    items.push_back(std::move(m));
+  }
   if (cur() == fTrack) foldItems(items, {id});
   items.push_back({"-"});
   ui::MenuItem del{"Delete", [this, id] { flush(); remove(id); }};

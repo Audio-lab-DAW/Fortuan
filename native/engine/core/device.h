@@ -188,6 +188,9 @@ struct Processor {
     // A sound of the user's that the device works with (Talavera's own tiles): the scene names the files (p.sfiles), scene_load.h
     // hands them over joined, at the engine's rate, on the loading thread after ready() and before the first block
     virtual void giveSound(const std::vector<float>& l, const std::vector<float>& r) { (void)l; (void)r; }
+    // The recordings of a copy (dev_fcopy.h), as they lie in their files, each at its own rate; the scene names them (p.fc.runs)
+    struct Run { std::shared_ptr<const std::vector<float>> l, r; double sr = 48000; };
+    virtual void giveRuns(const std::vector<Run>& runs) { (void)runs; }
     // Where the current call sits on the web engine's 128-frame grid (set by WorkletShell before each call):
     // currentTime in the worklet is winStart / sampleRate, and the call's first frame is frame winOff of it.
     double winStart = 0;

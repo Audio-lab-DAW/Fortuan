@@ -6,6 +6,7 @@
    "items": [
     {"id": "hands", "kind": "notes", "icon": "mouse", "name": "Computer keys and mouse", "sub": "straight to the engine", "now": "Built for 1.872: the keyboard is read beside the screen, so a busy picture cannot hold a note back. A click on the drawn piano goes straight in too, but the screen has to see the click first.", "goal": "Heard as fast as a MIDI key.", "next": "Time it on a Mac, on Windows and on Fortuan OS."},
     {"id": "midi", "kind": "notes", "icon": "keys", "name": "MIDI controllers", "sub": "keyboards, Push, MPE, ready layouts", "now": "Straight to the engine, then to the screen. Notes in 1.871, 0.03 ms typical on the Mac mini. Bend, wheels, pressure and pads in 1.872. Every note then sounds the same short moment after you play it, so your timing stays as played. Two keyboards play a track each. A song's own loop can be played from Push: it learns which pad is which sound, then follows your speed. While you play it adapts to your timing, to variations you repeat and to new shapes, each with a switch. The dials turn sixteen effects on it, and the lights show what each does. A window shows the Push in 3D with the shapes you play.", "goal": "Under 0.1 ms, also with a busy screen.", "next": "Time it with your own keyboard. Windows MIDI Services is built in and starts by itself once Windows has it (2027).", "step": 1},
+    {"id": "phone", "kind": "net", "icon": "net", "name": "Phone", "sub": "knobs, window, keys, mixer", "list": ["Its browser opens a page Fortuan gives", "Same Wi-Fi, or a cable with adb", "Asks first"], "code": ["native/app/ctl/phone.cpp"]},
     {"id": "mic", "kind": "sound", "icon": "mic", "name": "Mic and line in", "sub": "recording"},
     {"id": "files", "kind": "song", "icon": "file", "name": "Your files", "sub": ".421 songs, samples"}
    ]
@@ -51,7 +52,7 @@
     {"id": "ears", "kind": "work", "icon": "ear", "name": "Fortuan Ears", "sub": "says what it hears", "code": ["native/app/ai/ears.h", "tools/listening"], "note": "Measures a track or the song and, with the sound search model, says what it sounds like. The assistant asks it."},
     {"id": "similar", "kind": "work", "icon": "ear", "name": "Similar sounds", "sub": "listens to samples", "code": ["native/app/similar"]},
     {"id": "generate", "kind": "work", "icon": "piano", "name": "Generate and Sing", "sub": "ideas, hum to notes"},
-    {"id": "copies", "kind": "work", "icon": "rec", "name": "Keep dials", "sub": "copies of instruments", "code": ["native/app/copies"]}
+    {"id": "copies", "kind": "work", "icon": "rec", "name": "Keep dials", "sub": "copies of instruments, effects", "code": ["native/app/copies"]}
    ]
   },
   {
@@ -69,6 +70,7 @@
   }
  ],
  "wires": [
+  {"from": "phone", "to": "screen", "kind": "net", "both": true},
   {"from": "screen", "to": "visuals", "kind": "notes"},
   {"from": "hands", "to": "instruments", "kind": "notes"},
   {"from": "midi", "to": "instruments", "kind": "notes"},

@@ -51,9 +51,13 @@ class OscRemote {
 
   // one message, as if from an allowed device; false = Fortuan has no such address
   bool apply(const osc::Msg& m, uint32_t from = 0);
+  // the same from a phone's page, which keeps its own list of what a finger holds: address -> parameter
+  bool applyFor(const osc::Msg& m, std::map<std::string, std::string>& held);
   static const std::vector<std::pair<std::string, std::string>>& help();  // address, what it does
 
  private:
+  friend class Phone;                 // says the same things to its page
+  std::string idOf(const std::string& address);  // the parameter of a fader or knob, "" = none
   struct Out {                        // one that gets the changes
     uint32_t ip = 0;
     int port = 0;

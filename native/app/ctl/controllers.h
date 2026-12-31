@@ -7,6 +7,7 @@
 
 #include "ctl/hub.h"
 #include "ctl/osc_remote.h"
+#include "ctl/phone.h"
 
 namespace fn::frame { class AppFrame; }
 namespace fn::ui { class Window; class View; }
@@ -22,6 +23,8 @@ class Controllers {
   Hub& hub() { return *fHub; }
   OscRemote& osc() { return *fOsc; }  // phones, tablets, lights and visuals (its window: rest/osc_window.cpp)
   std::function<void()> onOsc;        // its devices or its switch changed
+  Phone& phone() { return *fPhone; }  // a phone's own page (its window: rest/phone_window.cpp)
+  std::function<void()> onPhone;      // its devices or its switch changed
   ui::Window& window() { return fWin; }
   ui::View* openWindow();      // the Controllers window (devices on/off, mappings)
   class PushView* openPush();  // the Push window
@@ -43,6 +46,10 @@ class Controllers {
   std::unique_ptr<OscClock> fOscClock;
   std::unique_ptr<OscRemote> fOsc;
   std::set<uint32_t> fOscNotes;  // devices whose question is on the screen
+  class PhoneClock;
+  std::unique_ptr<PhoneClock> fPhoneClock;
+  std::unique_ptr<Phone> fPhone;
+  std::set<std::string> fPhoneNotes;
   int fObs = 0;
   bool fHadPush = false;
 };

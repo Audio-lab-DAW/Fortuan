@@ -10,6 +10,7 @@
 #include "../../model/pf421.h"
 #include "arrange/arrange.h"
 #include "cloud/cloud.h"
+#include "copies/copies.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
 #include "devices/dock.h"
@@ -735,10 +736,14 @@ void Together::send(std::function<void()> then) {
   if (quiet()) return no("Stop recording or Live first");
   if (fSong->liveOn) return no("Leave Live page first");
   if (fT->newer) return no("Update Fortuan first: somebody uses a newer one here");
-  if (fA.fArr->playing()) fA.fArr->stop();
-  fSending = true;
-  look(true);  // what the others sent comes first
-  changed();
+  copies::leave(fA, [this, w = fW](bool go) {  // copies of plug-ins go along only when the user says so
+    if (w != fW || !fT || fSending) return;
+    if (!go) { fThen.clear(); return; }
+    if (fA.fArr->playing()) fA.fArr->stop();
+    fSending = true;
+    look(true);  // what the others sent comes first
+    changed();
+  });
 }
 
 void Together::sendNow() {

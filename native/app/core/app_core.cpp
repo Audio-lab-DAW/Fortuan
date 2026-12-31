@@ -56,6 +56,7 @@
 #include "files/audio.h"
 #include "clips/clips.h"
 #include "visuals/wall.h"
+#include "copies/copies.h"
 #include "cmds/arrange_commands.h"
 #include "cmds/live_commands.h"
 #include "cmds/more_commands.h"
@@ -530,6 +531,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   };
   fDevices->voice = [this](const std::string& t) { return fFiles2 && fFiles2->voice() ? fFiles2->voice()->live(t) : nullptr; };
   fDevices->voiceAsk = [this](const std::string& t, dev::VoiceAsk what, SkPoint at) { if (fFiles2 && fFiles2->voice()) fFiles2->voice()->ask(t, what, at); };
+  fDevices->copyRows = [this](int t, const std::string& fx) { return copies::fxRows(*this, t, fx); };
   fDevices->freezeUpTo = [this](int t, const std::string& fx) { cmds::freezeUpTo(*this, t, fx); };
   fDevices->delay = [this](const std::string& t, int fx) {
     song::Engine& e = fArr->engine();
@@ -947,6 +949,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   if (startup) {
     fCtl->osc().start();
     if (!fCtl->osc().error().empty()) fUi.notify("OSC is off: " + fCtl->osc().error(), 2);
+    fCtl->phone().start();
+    if (!fCtl->phone().error().empty()) fUi.notify("Phone is off: " + fCtl->phone().error(), 2);
   }
   setTouchBar(startup ? tbar::makeStrip() : nullptr);
   fArr->onHeard = [this] { fDevices->invalidate(); };
@@ -2181,7 +2185,7 @@ void AppCore::engineReady() {
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   if (fDecks) fDecks->pump();  // a key of a macro device
-  if (fCtl) fCtl->osc().pump();  // a phone or tablet moved something
+  if (fCtl) { fCtl->osc().pump(); fCtl->phone().pump(); }  // a phone or tablet moved something
   if (fBar) fBar->pump();
   if (fPresets) fPresets->pump();
   if (fSamples) fSamples->sound.pump();  // the words of a search were read
@@ -2326,6 +2330,7 @@ void AppCore::pointer(const PointerEvent& e) {
   const After said{[this, move = e.kind == PointerEvent::Move] { if (!move) sayKeys(); }};
   const use::Busy busy(e.kind == PointerEvent::Down ? "a press" : e.kind == PointerEvent::Up ? "letting go" : "a move");
   feedback::usePointer(*this, e);
+  if (phonePointer && phonePointer(e)) return;
   // while two desktops pass by, nothing stands where it seems to; what is held already is let go as always
   if (fDesktops && fDesktops->pointer(e)) return;
   if (fDesktops && fDesktops->sliding() && !fUi.captured() && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Move)) return;
@@ -2344,6 +2349,7 @@ void AppCore::pointer(const PointerEvent& e) {
 void AppCore::scroll(const ScrollEvent& e) {
   const use::Busy busy("the wheel");
   feedback::useScroll(*this, e);
+  if (phoneScroll && phoneScroll(e)) return;
   touched();
   if (fArr) { fArr->acted(fUi.now()); fArr->picLand(); }
   if (fPicker && fPicker->scroll(e)) return;
@@ -2396,6 +2402,7 @@ void AppCore::key(const KeyEvent& ev) {
   const use::Busy busy("a key");
   feedback::useKey(*this, ev);
   KeyEvent e = ev;
+  if (phoneKey && phoneKey(ev)) return;
   if (fDesktops && fDesktops->key(e)) return;
   if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
   touched();

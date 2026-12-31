@@ -252,3 +252,4 @@ Code: `ctl/mackie.*`. Checks: `meterChecks` in ctl_test, surfaces_app_test. Noth
 - X-Touch: displays in the tracks' colours. The first Logic Control's start is answered. Everything is said again 1, 3 and 6 s after the start.
 - `Hub::Desk` is what all surfaces of a desk share: first track, assignment, send, page, flip, levels, clock.
 - Phones and tablets over OSC: [osc.md](osc.md).
+- A phone that opens Fortuan's own page: [phone.md](phone.md).
