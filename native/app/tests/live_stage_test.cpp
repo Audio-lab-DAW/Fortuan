@@ -536,6 +536,22 @@ void screen(const std::string& out, const std::string& theme) {
   check(A->fillOn(), "a pad on a controller: the Fill");
   M.setParam("lm:fill", 0);
   check(!A->fillOn(), "let go");
+  {  // the sustain pedal: a note is recorded as long as it sounds
+    std::vector<std::string> got;
+    auto was = std::move(A->onPlayed);
+    A->onPlayed = [&](const std::string&, int p, float, bool on, double) { got.push_back((on ? "on " : "off ") + std::to_string(p)); };
+    using V = std::vector<std::string>;
+    M.cc(0, 64, 1);
+    M.note(0, true, 60, .8f);
+    M.note(0, false, 60, 0);
+    check(got == V{"on 60"}, "a key let go with the pedal down is recorded on");
+    M.note(0, true, 60, .8f);
+    M.note(0, false, 60, 0);
+    check(got == V{"on 60", "off 60", "on 60"}, "struck again: a new note");
+    M.cc(0, 64, 0);
+    check(got == V{"on 60", "off 60", "on 60", "off 60"}, "until the pedal comes up");
+    A->onPlayed = std::move(was);
+  }
 
   // ---- glide, whose macros
   a.click(mid(W->glideButton()->winRect()));

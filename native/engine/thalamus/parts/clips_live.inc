@@ -217,9 +217,10 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
         const int p = std::max(0, std::min(127, e.a));   // (task NP 23: the LV_M* kinds read e.a themselves)
         switch (e.kind) {
             // task NB FX run 48: keys go through the track's Chord device too (nOn/nOff, bus_graph.h)
-            case LV_ON: nd.liveOns++; nd.liveLast = (uint8_t)(p & 127); if (nd.liveHeld[p]) nd.nOff(off, p, g->quantum); else E.liveHeldN++; nd.liveHeld[p] = 1; nd.nOn(off, p, std::max(0.01f, std::min(1.f, e.v)), -1, g->quantum, g->sr); break;
-            case LV_OFF: if (nd.liveHeld[p]) { nd.liveHeld[p] = 0; E.liveHeldN--; } nd.nOff(off, p, g->quantum); break;
-            case LV_CC: I.ctl(1, p, std::max(0.f, std::min(1.f, e.v))); for (auto& x : nd.npLv) x.inst->ctl(1, p, std::max(0.f, std::min(1.f, e.v))); break;   // task NP 23: the live lanes take the mod wheel too
+            case LV_ON: nd.liveOns++; nd.liveLast = (uint8_t)(p & 127); if (nd.liveHeld[p]) nd.nOff(off, p, g->quantum); else E.liveHeldN++; nd.liveHeld[p] = 1; nd.pedKey[p] = 0; nd.nOn(off, p, std::max(0.01f, std::min(1.f, e.v)), -1, g->quantum, g->sr); break;
+            case LV_OFF: if (nd.pedal && nd.liveHeld[p]) { nd.pedKey[p] = 1; break; } if (nd.liveHeld[p]) { nd.liveHeld[p] = 0; E.liveHeldN--; } nd.nOff(off, p, g->quantum); break;
+            case LV_CC: { const float v = std::max(0.f, std::min(1.f, e.v)); const bool own = I.ctl(1, p, v); for (auto& x : nd.npLv) x.inst->ctl(1, p, v);   // task NP 23: the live lanes take the mod wheel too
+                if (p == 64) { if (v >= .5f && !own) nd.pedal = true; else E.liveHeldN -= nd.pedalUp(off, g->quantum); } break; }
             // task NP 23: live MPE (e.a = pitch | channel << 8)
             case LV_MON: nd.liveOns++; nd.liveLast = (uint8_t)(e.a & 127); if (nd.npOn(e.a >> 8, e.a & 127, std::max(0.01f, std::min(1.f, e.v)), g->quantum, g->sr, off)) E.liveHeldN++; break;
             case LV_MOFF: if (nd.npOff(e.a >> 8, g->quantum, off)) E.liveHeldN--; break;
