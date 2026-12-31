@@ -17,6 +17,7 @@
 #include <set>
 
 #include "core/app_core.h"
+#include "frame/start_sound.h"
 #include "core/ui/notice_heard.h"
 #include "devices/dock.h"
 
@@ -445,6 +446,13 @@ void AppCore::wireKeep() {
   fFrame->started = [this] { takesBack(true); };
   fFrame->reopenLast = [this] { return reopenLast(); };
   fFrame->reopenStep = [this] { return reopenStep(); };
+  fFrame->playStartSound = [this] {
+    std::vector<float> L, R;
+    double rate = 0;
+    if (!frame::startSound(L, R, rate)) return;
+    fArr->engine().preview(L, R, rate, 0.7f);
+    fStartSound = fArr->engine().previewsPlayed;
+  };
   fFrame->freshSong = [this] {  // nothing to bring back: the grey window it was left with, or the template you picked for new songs
     if (const Json* none = fFrame->session.extra.find("noSong"); none && none->boolean() && showNoSong()) return;
     song::Song* s = fArr->song();

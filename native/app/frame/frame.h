@@ -80,6 +80,7 @@ class AppFrame {
   std::function<bool()> seeSetupOnce;                           // an app already in use: the setup, once; true = it opened
   std::function<bool()> firstSetup;                             // the first start: true = the setup opened, so nothing else does
   std::function<void()> freshSong;                              // the app opens with nothing to bring back
+  std::function<void()> playStartSound;                         // the sound at start-up, once per launch (frame/start_sound.h)
   std::function<sk_sp<SkImage>(const std::string& path, int width)> songPicture;  // a song file's own picture (files/song_picture.cpp)
   std::function<std::vector<Template>()> myTemplates;           // your own templates, for the start screen
   std::function<void(const std::string& key)> removeTemplate;
@@ -152,7 +153,7 @@ class AppFrame {
   double fHueAt = -1;
   int fHueStep = 0;
   std::filesystem::path safeNextFile() const;  // its presence starts the next run in safe mode
-  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false, fNewcomer = false;
+  bool fCrashed = false, fSafe = false, fDown = false, fSplashShown = false, fSoundPlayed = false, fNewcomer = false;
   friend class ClockView;
 };
 
