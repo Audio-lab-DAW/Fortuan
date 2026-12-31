@@ -10,6 +10,7 @@
 #include <string>
 
 #include "arrange/arrange.h"
+#include "arrange/section_name.h"
 #include "arrange/places.h"
 #include "arrange/range_box.h"
 #include "arrange/sections.h"
@@ -358,6 +359,16 @@ int main(int argc, char** argv) {
   auto press = [&](Key k, uint32_t m = 0) { KeyEvent e; e.down = true; e.key = k; e.mods = m; app.key(e); settle(); };
   auto linesUp = [&] { return eq(A->headers()->winRect().top(), A->timeline()->winRect().top(), 0.6); };
   auto* R = A->sectionRow;
+  // ---- a name that does not fit is shortened, never to one letter (Ilja, 31 Dec 2026)
+  {
+    auto s = [](const char* name, float letters) { return ui::sectionShort(name, [](const std::string& q) { float n = 0; for (char c : q) n += ((unsigned char)c & 0xC0) != 0x80; return n; }, letters); };
+    check(s("Breakdown", 9) == "Breakdown" && s("Breakdown", 7) == "Breakd…" && s("Breakdown", 5) == "Brea…" && s("Breakdown", 4) == "Brk" && s("Breakdown", 2) == "Br", "a section's name: whole, cut with …, then short");
+    check(s("Verse 2", 6) == "Vrs 2" && s("Verse 2", 2) == "V2" && s("Build and Drop", 12) == "Build & Drop" && s("Build and Drop", 7) == "Build…", "a number stays, whole words come first");
+    bool lone = false;
+    for (const char* n : {"Breakdown", "Verse 2", "Build and Drop", "Bass solo", "Élan", "ドロップ", "Oo"})
+      for (float w = 0; w < 20; w += 0.5f) { const std::string q = s(n, w); lone = lone || std::count_if(q.begin(), q.end(), [](char c) { return ((unsigned char)c & 0xC0) != 0x80; }) == 1; }
+    check(!lone && s("Breakdown", 1).empty(), "no name is ever one letter");
+  }
   // ---- the row closed: a slim strip under the ruler
   {
     A->view().ppb = 3;
