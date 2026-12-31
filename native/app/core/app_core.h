@@ -99,6 +99,10 @@ class AppCore {
   void scroll(const ScrollEvent& e);
   void pinch(const PinchEvent& e);
   void key(const KeyEvent& e);
+  // Fortuan OS and Linux: the typing keys have a thread of their own (keyboard/direct_keys.h). After every round of events
+  // the app's thread says what they play now; `front` = the app's window has the keyboard
+  void armKeys(bool front);
+  std::shared_ptr<ui::DirectKeys> directKeys() const { return fDirectKeys; }
   bool partKey(const KeyEvent& e);  // Live: 1 to 9
   bool fFillKey = false;  // key 0 is down: Live's Fill
   // keys that do something while they are held (ease/holds.cpp): every key, pointer and modifier passes them first
@@ -443,6 +447,7 @@ class AppCore {
   smp::SamplesFeature* fSamples = nullptr;
   sim::SimilarFeature* fSimilar = nullptr;
   ui::KeyPiano* fKeys = nullptr;
+  const std::shared_ptr<ui::DirectKeys> fDirectKeys = std::make_shared<ui::DirectKeys>();  // shared: the key thread may outlive this
   bool fDevicesOn = true;
   void placeMap();  // shown or hidden as the user has it, or aside while the browser needs its place
   void mapSideAndOrder(bool sideFirst);

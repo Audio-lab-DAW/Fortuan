@@ -1678,7 +1678,16 @@ void AppCore::feedNotes() {
   fDevices->heard(in, m ? std::max(m->l, m->r) : 0, stopped, told ? &rep : nullptr);
 }
 
+void AppCore::armKeys(bool front) {
+  const bool typing = (fUi.focused() && fUi.focused()->typing()) || fUi.dialogOpen();
+  if (!front || !fKeys || !fKeys->active() || typing || fUi.keyCapture || (fDesktops && fDesktops->showsAll())) return fDirectKeys->disarm();
+  auto sink = fArr->engine().directNotes();
+  if (!sink) return fDirectKeys->disarm();
+  fDirectKeys->arm(fKeys->directTable(), std::move(sink));
+}
+
 AppCore::~AppCore() {
+  fDirectKeys->stop();
   fPicker.reset();   // whatever is in the hand is let go while all of it is still there
   fDesktops.reset();
   fBar.reset();      // it reads the song and the sound page
@@ -2306,6 +2315,9 @@ bool AppCore::partKey(const KeyEvent& e) {
 
 void AppCore::key(const KeyEvent& ev) {
   KeyEvent e = ev;
+  // what of this press the key thread has played already (every press is told, also one that turns out to be no note)
+  ui::DirectKeys::Sounded direct;
+  if (e.down && !e.repeat) direct = fDirectKeys->take(ui::kp::placeOf(e));
   if (fDesktops && fDesktops->key(e)) return;
   if (e.down && e.key == Key::Escape && fB1 && fB1->running()) { fB1->stopRun(); return; }
   touched();
@@ -2323,7 +2335,9 @@ void AppCore::key(const KeyEvent& ev) {
         for (const KeyEvent& k : {e, plain})
           if (const frame::CommandDef* c = fFrame->cmds.hit("", k); c && c->id == "keyboard.play") { fFrame->cmds.run(c->id); return; }
       }
+      fKeys->sounded = std::move(direct);
       fKeys->keyEvent(e);
+      fKeys->sounded.clear();
       return;
     }
   }

@@ -107,6 +107,14 @@ uint32_t modsOf(SDL_Keymod k) {
 }
 uint32_t mods() { return modsOf(SDL_GetModState()); }
 
+// fn::KeyEvent::pos of the kernel's key number, for the key thread (KEY_GRAVE, KEY_1 .. KEY_102ND)
+uint8_t posOfCode(int code) {
+  static constexpr int K[] = {41, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+      30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 43, 86};
+  for (size_t i = 0; i < std::size(K); ++i) if (K[i] == code) return (uint8_t)(i + 1);
+  return 0;
+}
+
 uint8_t posOf(SDL_Scancode s) {  // fn::KeyEvent::pos
   static constexpr SDL_Scancode K[] = {SDL_SCANCODE_GRAVE, SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3, SDL_SCANCODE_4, SDL_SCANCODE_5, SDL_SCANCODE_6, SDL_SCANCODE_7, SDL_SCANCODE_8,
       SDL_SCANCODE_9, SDL_SCANCODE_0, SDL_SCANCODE_MINUS, SDL_SCANCODE_EQUALS, SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R, SDL_SCANCODE_T, SDL_SCANCODE_Y,
@@ -1046,6 +1054,7 @@ class LinuxWindow : public fn::Host {
       for (SDL_Event e; !quitting && SDL_PollEvent(&e);) handle(e);
       if (quitting) break;
       timers();
+      core->armKeys((SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS) && !fn::platform::x11::plugTyping());
       const double now = nowSec();
       if (own) { own->look(); own->input().scale(scale()); glideOn(now); pointerSize(now); pointerRest(now); }
       if (!core->needsFrame(now) && selftestDir.empty()) {
@@ -1168,6 +1177,11 @@ int main(int argc, char** argv) {
   if (installed && fn::os::here()) {
     w.own = std::make_unique<fn::os::System>(*w.core);
     w.openDesktops();
+  }
+  // the typing keys' own thread: a note does not wait for this thread, which waits for the display (keyboard/direct_keys.h)
+  if (std::string(SDL_GetCurrentVideoDriver()) == "x11") {
+    const auto keys = w.core->directKeys();
+    if (fn::platform::x11::rawKeys([keys](int code, bool down, bool modified) { keys->key(posOfCode(code), down, modified); })) keys->listens();
   }
 
   w.run();

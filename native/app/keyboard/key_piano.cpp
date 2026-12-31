@@ -513,7 +513,8 @@ void KeyPiano::press(int id, int pitch, float vel, bool chord) {
   PianoRoll* R = fA->pianoRoll();
   for (const std::string& t : targets())
     for (int p : R && R->isOpen() && R->trackId == t && keys() != 2 ? R->shaped(h.pitches) : h.pitches) {
-      fA->engine().note(t, true, p, vel);
+      if (std::find(sounded.begin(), sounded.end(), std::pair<std::string, int>(t, p)) != sounded.end()) fA->engine().noteSounded(true);
+      else fA->engine().note(t, true, p, vel);
       midiwin::hub().noteOn(t, p, vel);
       if (R && R->isOpen() && R->trackId == t) R->notePlayed(p, vel, true);
       h.notes.push_back({t, p});
@@ -574,6 +575,37 @@ bool KeyPiano::owns(const KeyEvent& e) const {
 
 bool KeyPiano::shiftRuns(const KeyEvent& e) const {
   return shiftKeys && e.down && active() && fA->song() && (e.mods & (kShift | kPrimary | kAlt | kCtrl | kCmd)) == kShift && kp::placeOf(e);
+}
+
+DirectKeys::Table KeyPiano::directTable() const {
+  DirectKeys::Table t;
+  if (!active() || !fA->song()) return t;
+  const std::vector<std::string> to = targets();
+  if (to.empty()) return t;
+  PianoRoll* R = fA->pianoRoll();
+  const std::vector<int> map = kp::keyMap(cfg, keys() == 0);
+  for (int pos = 1; pos < DirectKeys::kPlaces; ++pos) {
+    const std::string& name = fNames[pos];
+    KeyEvent e;
+    e.key = name.size() == 1 && name[0] >= 'A' && name[0] <= 'Z' ? Key(int(Key::A) + (name[0] - 'A')) : keyAtPos((uint8_t)pos);
+    e.pos = (uint8_t)pos;
+    if (keeps(keepKeys, e, pos)) continue;
+    std::vector<int> pitches;
+    float vel = 0.85f;
+    if (keys() == 2) {
+      const int pad = kp::padOfPos(pos);
+      if (pad < 0) continue;
+      pitches = {36 + pad};
+      vel = 0.9f;
+    } else {
+      if (map[(size_t)pos] == kp::kNone) continue;
+      const int pitch = std::clamp(pitchOf(map[(size_t)pos]), 0, 127);
+      pitches = kp::chordNotes(cfg, pitch);
+    }
+    for (const std::string& id : to)
+      for (int p : R && R->isOpen() && R->trackId == id && keys() != 2 ? R->shaped(pitches) : pitches) t[(size_t)pos].push_back({id, p, vel});
+  }
+  return t;
 }
 
 bool KeyPiano::keyEvent(const KeyEvent& e) {

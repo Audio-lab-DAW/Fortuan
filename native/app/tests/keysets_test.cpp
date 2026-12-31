@@ -17,6 +17,7 @@
 #include "core/live_parts.h"
 #include "ease/daw_util.h"
 #include "ease/key_sets.h"
+#include "keyboard/key_piano.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPixmap.h"
 #include "include/core/SkStream.h"
@@ -603,6 +604,52 @@ void testChoice(const std::string& dir, const std::string& out) {
   check(kPrimary == kCmd || r.host.quits == 0, "FL Studio: Ctrl+Q never quits on Windows");
 }
 
+// the typing keys' own thread (keyboard/direct_keys.h): each press sounds once, whichever of the two threads has it first
+void testDirectKeys(const std::string& dir, const std::string& out) {
+  Rig r(dir, out);
+  r.open();
+  std::string heard;
+  const auto sink = [&heard](const std::string& t, bool on, int p, float) { heard += t + (on ? "+" : "-") + std::to_string(p) + " "; };
+  ui::KeyPiano* K = r.app->keyPiano();
+  r.A()->selTrack = 0;
+  K->setPlay(true);
+  r.frame();
+  const uint8_t pos = 26;  // A on an American keyboard
+  const ui::DirectKeys::Table t = K->directTable();
+  check(!t[pos].empty() && t[pos][0].track == "t1", "the key thread is told what A plays");
+  ui::DirectKeys& d = *r.app->directKeys();
+  d.listens();
+  d.arm(t, sink);
+  const std::string n = std::to_string(t[pos][0].pitch), on = "t1+" + n + " ", off = "t1-" + n + " ";
+  song::Engine& e = r.A()->engine();
+  const auto press = [&](bool down) { KeyEvent k{down, false, Key::A, 0}; k.pos = pos; r.app->key(k); };
+  int was = e.notesOn;
+  d.key(pos, true, false);
+  check(heard == on, "it sounds before the app has seen the key");
+  press(true);
+  check(e.notesOn == was + 1 && K->lit().size() >= 1, "the app counts it once and lights it");
+  d.key(pos, false, false);
+  press(false);
+  check(heard == on + off, "and it stops");
+  heard.clear();
+  press(true);  // the app first
+  d.key(pos, true, false);
+  d.key(pos, false, false);
+  press(false);
+  check(heard.empty(), "a key the app had first is not played again");
+  d.key(pos, true, true);
+  d.key(pos, false, false);
+  press(true);
+  press(false);
+  check(heard.empty(), "with Ctrl or Shift the app decides");
+  d.key(pos, true, false);
+  check(heard == on, "and the next press is direct again");
+  d.disarm();
+  d.key(pos, false, false);
+  check(heard == on + off, "a key let go stops, whatever changed meanwhile");
+  d.stop();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -620,6 +667,7 @@ int main(int argc, char** argv) {
     testFunctions(r);
   }
   testPresses(out + "/state-press", out);
+  testDirectKeys(out + "/state-direct", out);
   testChoice(out + "/state-choice", out);
   std::printf("%s (%d checks)\n", gFails ? "FAILED" : "PASS", gChecks);
   return gFails ? 1 : 0;

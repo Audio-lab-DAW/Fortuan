@@ -369,9 +369,13 @@ class Engine {
   // stage 10: a note played live on a track's instrument (the piano roll's keys, note sound, keyboard piano).
   // Counted here so the headless tests see what would sound.
   void note(const std::string& track, bool on, int pitch, float vel) {
+    noteSounded(on, [&] { liveNote(track, on, pitch, vel); });
+  }
+  // a note that reached the engine by another way (the key thread): counted, and the pictures look
+  void noteSounded(bool on, const std::function<void()>& send = {}) {
     (on ? notesOn : notesOff)++;
     if (on && onSound) onSound();
-    liveNote(track, on, pitch, vel);
+    if (send) send();
     if (onNote) onNote();
   }
   std::function<void()> onNote;  // a note was played live: the pictures should look (frames may be standing)

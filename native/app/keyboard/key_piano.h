@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "core/ui/widgets.h"
+#include "keyboard/direct_keys.h"
 
 namespace fn::ctl { class Hub; }
 
@@ -74,6 +75,8 @@ class KeyPiano : public View {
   std::function<SkRect()> buttonRect;  // where the window hides to: its button in the transport bar, in window points; empty = it is not shown
   Genie* genie() const { return fGenie; }
   bool keyEvent(const KeyEvent& e);  // true = it is the piano's: a note, the octave, a release, or a key without a note
+  DirectKeys::Table directTable() const;  // what a press of each key plays now, for the key thread (direct_keys.h)
+  DirectKeys::Sounded sounded;            // of the press keyEvent has now: the key thread played it already
   // While the keys play, every letter, number and sign key is the piano's alone, also one without a note (Ilja, 26 Dec 2026:
   // "it should be dedicated to playing the keyboard and not have multiple shortcuts through each other"). With Cmd, Ctrl or
   // Alt they are shortcuts as ever. Settings > Shortcuts > Advanced lets some through:
