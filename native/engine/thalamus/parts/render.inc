@@ -158,11 +158,12 @@ static void renderProject(float* L, float* R, int frames) {
     mgTakeNext();   // task VE7: a graph the command thread handed over is the current one from this callback on, also while the song stands
                     // (before, a set sent while stopped was taken at the first played quantum: the playback path rendered its first slots ahead with the old one)
     monApply(g);   // task NB, input monitoring
+    liveClock(frames);
     // task W1-E: a key while a background measurement runs: the measurement stops first (they may share a plug-in), the key waits
     // in the queue for that one block
     const bool liveWaits = E.bouncing.load(std::memory_order_acquire) && E.bounceBg.load(std::memory_order_relaxed) && E.lvR.load(std::memory_order_relaxed) != E.lvW.load(std::memory_order_acquire);
     if (liveWaits) E.bounceCancel.store(true, std::memory_order_relaxed);
-    else applyLive(g);   // task NB, live notes
+    else applyLive(g, frames);   // task NB, live notes
     if (g) {   // task NB, meters: a new period asked for: hand over the sums (no lock, no allocation)
         const uint32_t tk = E.mtTick.load(std::memory_order_acquire);
         if (tk != E.mtSeen) {
@@ -229,14 +230,14 @@ static void renderProject(float* L, float* R, int frames) {
             if (E.liveHeldN == 0) E.liveIdle = 0;   // task VKS: a key played while the song ran no longer keeps the whole song's tails sounding for 10 s   // task NB RL1: after Stop the tails stay muted, as before
             for (auto& n : g->nodes) if (n.inst) { n.inst->allNotesOff(0); n.chordClear(); for (int k = 0; k < 128; k++) if (n.liveHeld[k]) n.nOn(0, k, 0.8, -1, g->quantum, g->sr); }
         }
-        const bool audible = E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load(std::memory_order_relaxed) || E.hwLive;   // alengine 0.17: or a track listens to the input
+        const bool audible = liveSoon(frames) || E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load(std::memory_order_relaxed) || E.hwLive;   // alengine 0.17: or a track listens to the input
         const bool keep = E.plugKeep.load(std::memory_order_relaxed) && !exporting();   // task NB RL1 (an export shares the plug-ins)
         if (audible || keep || E.liveGain > 0.f) {   // task VKS: a tail that ends fades out (64 samples) instead of being cut
             g->liveOnly = true; E.wasLiveOnly = true;
             const long long pf = E.playFrame.load(std::memory_order_relaxed);
             const float tgt = audible ? 1.f : 0.f;
             for (int i = 0; i < frames; i++) {
-                if (E.qRead >= E.qFill) { monFetch(g); outb::hub().quantum(i, g->quantum); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
+                if (E.qRead >= E.qFill) { applyLiveQuantum(g, i); monFetch(g); outb::hub().quantum(i, g->quantum); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
                     ovsQuantum(g, pf, keep); dfHear(g, nullptr, g->quantum); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }   // task OVS: the nodes that can sound
                 if (E.liveGain != tgt) E.liveGain = tgt > E.liveGain ? std::min(1.f, E.liveGain + 1.f / 64) : std::max(0.f, E.liveGain - 1.f / 64);
                 L[i] = E.qL[E.qRead] * E.liveGain; R[i] = E.qR[E.qRead] * E.liveGain; NPB.put(i, E.qRead, E.liveGain); LKB.put(i, E.qRead, E.liveGain); outb::hub().put(i, E.qRead, E.liveGain); E.qRead++;
@@ -289,6 +290,7 @@ static void renderProject(float* L, float* R, int frames) {
             int x = 2; E.tbState.compare_exchange_strong(x, 1, std::memory_order_acq_rel);
             std::fill(E.cbLive.begin(), E.cbLive.end(), (uint8_t)1); E.tbPrime = false; two = false; E.tbDrains++;
         }
+        if (E.qRead >= E.qFill) applyLiveQuantum(g, i);
         if (E.qRead >= E.qFill && two) {   // task NB H26: the next quantum from the playback path's queue, the live nodes rendered now
             const uint64_t r = E.tbR.load(std::memory_order_relaxed); uint64_t w = E.tbW.load(std::memory_order_acquire);
             if (E.tbPrime && E.tbPrimeSpin) {   // task HVO: a re-arm mid-song waits here for the first two slots instead of a gap

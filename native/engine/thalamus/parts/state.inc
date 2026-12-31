@@ -144,10 +144,11 @@ struct Eng {
     // one at a time) and the device's thread applies them at the start of its next callback (lock-free, no allocation).
     // While the transport stands still the graph keeps rendering for live playing for liveIdle frames after the last key
     // (longer while keys are held), so a key sounds without Play.
-    struct LiveEv { char id[48]; int kind = 0, a = 0; float v = 0; int64_t ns = 0, at = 0; };   // at: when it sounds, 0 = now
+    struct LiveEv { char id[48]; int kind = 0, a = 0; float v = 0; int64_t ns = 0, at = 0; bool ahead = false; };   // at: when it sounds (0: a fixed moment after it was played, see steadyHold); ahead: handed over early (an arpeggiator, a strum)
     static constexpr size_t LIVEN = 1024;
     LiveEv liveQ[LIVEN]; std::atomic<uint64_t> lvW{0}, lvR{0};
     LiveEv lvLater[256]; std::atomic<int> lvLaterN{0};   // what is to sound later, in order (device's thread)
+    al::link::CallbackClock lvClock; int64_t lvT0 = 0;   // when this callback's first sample leaves (device's thread)
     std::mutex lvPushM;   // one writer of liveQ at a time: the commands, and liveNote (thalamus.h) from a MIDI thread
     std::atomic<uint64_t> liveIn{0}, liveApplied{0}, liveDropped{0}, liveUnknown{0}, liveWaitMaxUs{0}, liveWaitSumUs{0};
     long long liveIdle = 0; int liveHeldN = 0; bool wasLiveOnly = false, liveStopped = true;

@@ -191,28 +191,28 @@ struct BusNode : Ears {
     std::vector<NpLv> npLv; int npLvTick = 0; uint64_t npAge = 0; int8_t npMainP[16] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
     static void npLvSync(BusNode& n, NpLv& x) { n.laneDials(*x.inst); x.inst->follow(*n.inst); x.inst->setOutDb(n.inst->outDb()); x.sync = false; }
     // true when a new key is held (the engine's held count goes up; not when the channel's key is replaced)
-    bool npOn(int ch, int p, double v, int Q, double srr) {
-        ch &= 15; bool was = npOff(ch, Q);
+    bool npOn(int ch, int p, double v, int Q, double srr, int off = 0) {
+        ch &= 15; bool was = npOff(ch, Q, off);
         if (inst && inst->fingers()) {   // a plug-in: it plays all fingers itself
             auto say = [&](FingerCtl::What w, double x) { inst->ctl(FingerCtl::of(ch, w), 0, x); };
             if (!noteBus) { say(FingerCtl::Bend, 0); say(FingerCtl::Press, 0); say(FingerCtl::Slide, .5); say(FingerCtl::On, p); }
-            npMainP[ch] = (int8_t)p; nOn(0, p, v, -1, Q, srr); return !was;
+            npMainP[ch] = (int8_t)p; nOn(off, p, v, -1, Q, srr); return !was;
         }
         int k = -1; uint64_t best = ~0ull;
         for (size_t i = 0; i < npLv.size(); i++) if (!npLv[i].held && npLv[i].age < best) { best = npLv[i].age; k = (int)i; }
-        if (k < 0) { npMainP[ch] = (int8_t)p; nOn(0, p, v, -1, Q, srr); return !was; }
+        if (k < 0) { npMainP[ch] = (int8_t)p; nOn(off, p, v, -1, Q, srr); return !was; }
         NpLv& x = npLv[k];
         if (x.sync || x.quiet > 0) npLvSync(*this, x);
-        x.inst->ctl(4, 0, 0); x.inst->noteOn(0, p, v, -1); NOTE_TAP.put(tapId, p, v, 0);
+        x.inst->ctl(4, 0, 0); x.inst->noteOn(off, p, v, -1); NOTE_TAP.put(tapId, p, v, 0);
         x.ch = ch; x.pitch = p; x.held = true; x.g = x.gT = 1.f; x.s = x.sT = .5f; x.fresh = true; x.quiet = 0; x.age = ++npAge;
         return !was;
     }
     // true when a held key ended
-    bool npOff(int ch, int Q) {
+    bool npOff(int ch, int Q, int off = 0) {
         ch &= 15;
-        for (auto& x : npLv) if (x.held && x.ch == ch) { x.inst->noteOff(0, x.pitch); NOTE_TAP.put(tapId, x.pitch, 0, 0); x.held = false; x.ch = -1; return true; }
+        for (auto& x : npLv) if (x.held && x.ch == ch) { x.inst->noteOff(off, x.pitch); NOTE_TAP.put(tapId, x.pitch, 0, 0); x.held = false; x.ch = -1; return true; }
         if (npMainP[ch] >= 0 && inst && inst->fingers() && !noteBus) inst->ctl(FingerCtl::of(ch, FingerCtl::Off), 0, npMainP[ch]);
-        if (npMainP[ch] >= 0) { nOff(0, npMainP[ch], Q); npMainP[ch] = -1; return true; }
+        if (npMainP[ch] >= 0) { nOff(off, npMainP[ch], Q); npMainP[ch] = -1; return true; }
         return false;
     }
     // a plug-in's finger moves; true: that was all
