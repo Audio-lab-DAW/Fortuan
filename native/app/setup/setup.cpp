@@ -463,13 +463,11 @@ void Setup::addItem(View* to, const std::string& id) {
   if (id == "keys" && !lookOf(valueOf(fApp, i)).empty()) {
     View* r = b->add<View>();
     r->row().alignItems(1).gap(7);
-    fLookToo = fApp.frame().prefs.text("look.theme") == lookOf(valueOf(fApp, i));
-    r->add<Toggle>(fLookToo, [this](bool on) {
-      fLookToo = on;
-      frame::Prefs& P = fApp.frame().prefs;
-      if (on) P.set("look.theme", Json(lookOf(P.text("keys.set")))); else P.reset("look.theme");
+    r->add<Toggle>(lookToo(), [this](bool on) {
+      fLookAsked = on;
+      wearLook(fApp.frame().prefs.text("keys.set"));
     });
-    r->add<Label>("Its look too", 2, Label::Lab)->oneLine();
+    r->add<Label>("Its look and mixer too", 2, Label::Lab)->oneLine();
   }
   if (id == "output") {
     auto said = [] { auto& l = frame::settingLive()["audio.tone"]; return l.button && l.button() == "Stop" ? std::string("Stop") : std::string("Test"); };
@@ -564,13 +562,35 @@ void Setup::showNotes(bool on) {
   if (!R->isOpen()) fApp.arrangement()->openPianoRoll(kExampleClip);
 }
 
+// Until the switch is touched it stands on only where the user has no colours of their own: a theme they picked stays
+bool Setup::lookToo() const {
+  if (fLookAsked >= 0) return fLookAsked == 1;
+  const std::string theme = fApp.frame().prefs.text("look.theme");
+  return theme == ui::Theme::kDefault || theme.rfind("studio-", 0) == 0;
+}
+
+// The colours, buttons and fader of a program. Switched off, or Fortuan picked: only what a program brought is taken back
+void Setup::wearLook(const std::string& program) {
+  frame::Prefs& P = fApp.frame().prefs;
+  const std::string look = lookToo() ? lookOf(program) : std::string();
+  if (!look.empty()) {
+    P.set("look.theme", Json(look));
+    P.set("mixer.like", Json(program));
+    return;
+  }
+  const std::string was = P.text("mixer.like");
+  if (was == "fortuan" || P.text("look.theme") != lookOf(was)) return;
+  P.reset("look.theme");
+  P.reset("mixer.like");
+  P.reset("mixer.fader");
+}
+
 void Setup::chosen(const std::string& id, const std::string& value) {
   fPointed = id;
   const std::string was = valueOf(fApp, item(id));
   choose(fApp, item(id), value);
   if (id == "keys") {
-    frame::Prefs& P = fApp.frame().prefs;
-    if (fLookToo) { if (const std::string l = lookOf(value); !l.empty()) P.set("look.theme", Json(l)); else P.reset("look.theme"); }
+    if (lookToo()) wearLook(value);
     act(Rebuild);
   }
   if (id == "picker" && was != value) act(Rebuild);  // what belongs to the half circle comes and goes

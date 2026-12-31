@@ -35,7 +35,7 @@ inline SkColor pickC() { return pageTheme().light ? inkC() : SK_ColorWHITE; }
 inline SkColor masterGround() { return pageC(0xff24272f); }
 inline SkColor masterLine() { return pageC(0xff515765); }
 inline constexpr SkColor kKeyInk = 0xff0b0c0f, kSelLamp = 0xfff5c84c, kMasterKey = 0xffa9adb8;
-inline constexpr float kKeyH = 20, kTileH = 16, kTileStep = 18, kImpactH = 21;  // a name key; an effect tile and the step from one to the next
+inline constexpr float kKeyH = 20, kTileH = 16, kTileStep = 18, kFxMarkH = 11, kImpactH = 21;  // a name key; an effect tile and the step from one to the next
 
 // The flat look (docs/native-ui/design-language.md). Its corners are sharp: 1 on a mark, 2 on a control, 3 on a box that
 // holds others; the other themes keep the corner a part always had.
@@ -197,9 +197,9 @@ inline SkRect wellRow(const SkRect& a, int i) { return SkRect::MakeXYWH(a.left()
 // effect looks the same where it is picked and where it sits (Ilja, 24 Dec 2026). lit = the pointer is on it.
 // picture false = the caller draws the small picture itself, into tilePicture(r) (a Pro EQ whose bands react).
 // col = the channel's colour, which some of the looks use (0 = a neutral one).
-void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false, bool picture = true, SkColor col = 0, bool sel = false);
+void fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit = false, bool picture = true, SkColor col = 0, bool sel = false, const std::string& name = {});
 // the instrument's tile, the first of a channel
-void instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, SkColor col, bool sel = false);
+void instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, SkColor col, bool sel = false, const std::string& name = {});
 // what the rows stand on in two of the looks: one well around all of them, or the line they hang on (n = rows with something in them)
 void tileGround(SkCanvas* c, const SkRect& area, int rows, int n, SkColor col);
 // How the tiles look, one choice for every channel (Settings > Mixer > Effect tiles, MixerOpts::tileLook): a tile each,
