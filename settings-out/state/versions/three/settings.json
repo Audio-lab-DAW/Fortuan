@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "values": {
+    "arrange.holdKeys": true,
+    "project.timeMachine": false,
+    "window.mixerCalm": true
+  }
+}

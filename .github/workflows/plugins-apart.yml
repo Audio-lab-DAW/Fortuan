@@ -60,7 +60,8 @@ jobs:
         run: |
           C=$(find build-apart -type f -name al-apart-check | head -1); P=$(find build-apart -name 'Fortuan Trouble.clap' | head -1)
           # plug-ins write what they like (paths, ids): only this program's own lines are kept, the log is public
-          "$C" "$P" real > "$RUNNER_TEMP/real.txt" 2>&1 || true
+          R=0; "$C" "$P" real > "$RUNNER_TEMP/real.txt" 2>&1 || R=$?
+          if [ $R -gt 1 ]; then echo "ended with $R"; sleep 8; python3 -I tools/native-lab/crash_frames.py al-apart-check 4 | tee out/crash.txt; fi
           grep -E '^( +(not|inside): |[0-9]+ plug-ins of this computer|all good|NOT OK)' "$RUNNER_TEMP/real.txt" | tee out/real.txt; rm -f "$RUNNER_TEMP/real.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()

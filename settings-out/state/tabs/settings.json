@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "values": {
+    "arrange.holdKeys": true,
+    "general.splash": false,
+    "keyboard.state": "{\"play\":false,\"window\":false,\"v\":2,\"mode\":1,\"pads\":true,\"rows\":1,\"octave\":3,\"compact\":false,\"x\":250,\"y\":300.18667602539062,\"unit0\":38,\"unit1\":760,\"unit2\":330,\"unit3\":24,\"unit4\":400,\"unit5\":256,\"unit6\":550,\"unit7\":340,\"lock\":false,\"inKey\":true,\"fixed\":false,\"root\":0,\"scale\":\"major\",\"layPiano\":0,\"layQwerty\":1,\"chord\":-1,\"chordLast\":0,\"voicing\":0,\"inversion\":0}",
+    "setup.done": "done",
+    "window.mixerCalm": true
+  }
+}

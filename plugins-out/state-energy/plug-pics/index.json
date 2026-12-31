@@ -1,0 +1,32 @@
+{
+  "look": 1,
+  "items": {
+    "vst3~1300c63840b0": {
+      "stamp": "v2",
+      "hash": "",
+      "name": "Alpha EQ",
+      "vendor": "Test",
+      "kind": 0,
+      "shots": 0,
+      "shotStamp": ""
+    },
+    "vst3~1400c6384263": {
+      "stamp": "v5",
+      "hash": "",
+      "name": "Melo",
+      "vendor": "Cele",
+      "kind": 0,
+      "shots": 0,
+      "shotStamp": ""
+    },
+    "vst3~1600c63845c9": {
+      "stamp": "v1",
+      "hash": "",
+      "name": "Zeta Synth",
+      "vendor": "Test",
+      "kind": 0,
+      "shots": 0,
+      "shotStamp": ""
+    }
+  }
+}

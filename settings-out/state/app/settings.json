@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "values": {
+    "arrange.holdKeys": true,
+    "audio.buffer": "256",
+    "audio.sampleRate": "48000",
+    "cmb.own": [
+      {
+        "name": "Pop in C",
+        "pin": true,
+        "ks": "",
+        "kr": 0,
+        "rows": 2,
+        "vo": "close",
+        "cs": 0,
+        "fit": "chord",
+        "mo": 0,
+        "ms": 40,
+        "sd": "up",
+        "ch": "C@4 G@4 Am@4 F@4 Dm@4 Em@4 Gsus4@4 Bdim@4 Cmaj7@4 G7@4 Am7@4 Fmaj7@4 Dm7@4 Em7@4 G7sus4@4 Bm7b5@4 Fm6@4 G#maj7@3 A#@3 D#maj7@4 D7@4 E7@4 A7@3 F#m7b5@4 C5@3^0 G5@3^0 A5@3^0 F5@3^0 D5@3^0 E5@3^0 G5@3^0 B5@3^0"
+      }
+    ],
+    "cmb.pins": [
+      "Pop four"
+    ],
+    "cmb.set": "Pop in C",
+    "window.mixerCalm": true
+  }
+}

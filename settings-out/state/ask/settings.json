@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "values": {
+    "arrange.holdKeys": true,
+    "general.splash": false,
+    "project.askSave": false,
+    "setup.done": "done",
+    "window.mixerCalm": true
+  }
+}

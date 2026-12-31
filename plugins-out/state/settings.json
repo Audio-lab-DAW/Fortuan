@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "values": {
+    "arrange.holdKeys": true,
+    "audio.araClips": false,
+    "browser.float": "1 0 0",
+    "browser.tab": "0 0",
+    "devices.ownPresets": "{\"fx:vst3~1300c63840b0\":[{\"n\":\"Bright\",\"v\":{\"state\":\"MINE\"}}]}",
+    "devices.recent": "fx:vst3~1300c63840b0",
+    "plugwin.looks": "{\"Zeta Synth\":{},\"Alpha EQ\":{\"z\":1.5}}",
+    "window.mixerCalm": true
+  }
+}

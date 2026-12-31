@@ -1,0 +1,77 @@
+{
+  "project": "",
+  "recent": [
+    "/home/user/fortuan421/settings-out/state/lost1/F27.421",
+    "/home/user/fortuan421/settings-out/state/lost1/F6.421",
+    "/home/user/fortuan421/settings-out/state/lost1/F7.421"
+  ],
+  "view": "",
+  "scroll": 0,
+  "zoom": 44.791666666666664,
+  "playhead": 0,
+  "extra": {
+    "scrollY": 0,
+    "track": 0,
+    "kept": "F7 ~1a2cbd03ab8",
+    "tabs": [
+      {
+        "name": "F6",
+        "path": "/home/user/fortuan421/settings-out/state/lost1/F6.421",
+        "kept": "",
+        "look": true,
+        "x0": 0,
+        "ppb": 41.666666666666664,
+        "y0": 0,
+        "at": 0,
+        "track": 0
+      },
+      {
+        "name": "F7",
+        "path": "/home/user/fortuan421/settings-out/state/lost1/F7.421",
+        "kept": "",
+        "look": true,
+        "x0": 0,
+        "ppb": 44.791666666666664,
+        "y0": 0,
+        "at": 0,
+        "track": 0
+      },
+      {
+        "name": "F27",
+        "path": "/home/user/fortuan421/settings-out/state/lost1/F27.421",
+        "kept": "F27 ~1a2cbd04104",
+        "look": true,
+        "x0": 0,
+        "ppb": 44.791666666666664,
+        "y0": 0,
+        "at": 0,
+        "track": 0
+      },
+      {
+        "name": "F6 (unsaved)",
+        "path": "",
+        "kept": "F6 ~1a2cbd03e4d",
+        "look": true,
+        "x0": 0,
+        "ppb": 44.791666666666664,
+        "y0": 0,
+        "at": 0,
+        "track": 0
+      },
+      {
+        "name": "F7 (unsaved)",
+        "path": "",
+        "kept": "F7 ~1a2cbd03ab8",
+        "look": true,
+        "x0": 0,
+        "ppb": 44.791666666666664,
+        "y0": 0,
+        "at": 0,
+        "track": 0
+      }
+    ],
+    "tab": 4,
+    "noSong": false,
+    "recentCommands": []
+  }
+}

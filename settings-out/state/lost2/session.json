@@ -1,0 +1,44 @@
+{
+  "project": "",
+  "recent": [
+    "/home/user/fortuan421/settings-out/state/lost2/F27.421",
+    "/home/user/fortuan421/settings-out/state/lost2/F33.421",
+    "/home/user/fortuan421/settings-out/state/lost2/F19.421"
+  ],
+  "view": "",
+  "scroll": 0,
+  "zoom": 44.791666666666664,
+  "playhead": 0,
+  "extra": {
+    "scrollY": 0,
+    "track": 0,
+    "kept": "F33 ~1a2cbd0512c",
+    "tabs": [
+      {
+        "name": "F33",
+        "path": "/home/user/fortuan421/settings-out/state/lost2/F33.421",
+        "kept": "F33 ~1a2cbd05313",
+        "look": true,
+        "x0": 0,
+        "ppb": 44.791666666666664,
+        "y0": 0,
+        "at": 0,
+        "track": 0
+      },
+      {
+        "name": "F33 (unsaved)",
+        "path": "",
+        "kept": "F33 ~1a2cbd0512c",
+        "look": true,
+        "x0": 0,
+        "ppb": 44.791666666666664,
+        "y0": 0,
+        "at": 0,
+        "track": 0
+      }
+    ],
+    "tab": 1,
+    "noSong": false,
+    "recentCommands": []
+  }
+}

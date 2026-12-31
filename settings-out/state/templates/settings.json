@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "values": {
+    "arrange.holdKeys": true,
+    "browser.tags": "{\"names\":[\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\"],\"favs\":[],\"items\":[]}",
+    "export.dither": "shaped",
+    "export.own": {},
+    "export.rate": "44100",
+    "general.restoreSession": false,
+    "general.splash": false,
+    "midi.metronome": true,
+    "setup.done": "open",
+    "window.mixerCalm": true
+  }
+}
