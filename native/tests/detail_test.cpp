@@ -76,7 +76,19 @@ static void wav(const std::string& f, const St& s) {
     fclose(o);
 }
 
+// aldetailcheck --file <in> <out> <rate> <clarity> <sharpen> <new highs> <inner detail> <warmth>: raw 32-bit float stereo, for tools/native-lab/nb_detail_check.py
+static int file(char** a) {
+    std::FILE* f = std::fopen(a[0], "rb"); if (!f) return 2;
+    std::vector<float> v; float b[4096]; for (size_t n; (n = std::fread(b, 4, 4096, f)) > 0;) v.insert(v.end(), b, b + n);
+    std::fclose(f); const size_t n = v.size() / 2; std::vector<float> l(n), r(n); for (size_t i = 0; i < n; i++) { l[i] = v[2 * i]; r[i] = v[2 * i + 1]; }
+    DetailSettings s; s.clarity = std::atof(a[3]); s.sharpen = std::atof(a[4]); s.air = std::atof(a[5]); s.texture = std::atof(a[6]); s.warmth = std::atof(a[7]); s.matchLoudness = false;
+    const float* in[2] = {l.data(), r.data()}; float* out[2] = {l.data(), r.data()}; if (!processDetail(in, out, 2, n, std::atof(a[2]), s)) return 3;
+    for (size_t i = 0; i < n; i++) { v[2 * i] = l[i]; v[2 * i + 1] = r[i]; }
+    f = std::fopen(a[1], "wb"); if (!f) return 2;
+    const bool ok = std::fwrite(v.data(), 4, 2 * n, f) == 2 * n; return std::fclose(f) == 0 && ok ? 0 : 2;
+}
 int main(int argc, char** argv) {
+    if (argc == 10 && !std::strcmp(argv[1], "--file")) return file(argv + 2);
     const double sr = 96000; const St full = song(sr, 8); St mp3 = full; cut(mp3.l, sr, 16000); cut(mp3.r, sr, 16000);
     const size_t n = full.l.size();
     // ---- off ----
