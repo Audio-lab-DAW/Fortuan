@@ -246,52 +246,45 @@ void StepsView::refresh() {
   }
 }
 
-// a module's words, its line of maths and its dials
-ui::View* StepsView::controls(ui::View* to, const Patch& p, int mod) {
-  const Mod& m = p.mods[(size_t)mod];
-  const Kind& k = *kind(m.type);
+// a module's words, its line of maths and its dials; all: a device's every one of them
+struct Tools {
+  const GridHost& host;
+  std::weak_ptr<int> alive;                                                        // of the view they stand in
+  std::function<void(const std::function<bool(Patch&)>&, const std::string&)> change;
+  std::function<void()> turned;
+};
+static void moduleControls(ui::View* to, const Mod& m, const Kind& k, bool all, std::shared_ptr<Tools> t, std::vector<ModuleDial>& out) {
   ui::View* words = nullptr;
   for (auto& q : k.knobs) {
-    if (q.number()) continue;
-    if (!words) { words = to->add<ui::View>(); words->row().gap(4).alignItems(1); }
-    auto* b = words->add<ui::Button>(q.sound ? soundName(fHost, m.word(q)) : m.word(q));
+    if (q.number() || (q.more && !all)) continue;
+    if (!words) { words = to->add<ui::View>(); words->row().gap(4).alignItems(1); if (all) words->wrap(); }
+    const std::string now = m.word(q);
+    auto* b = words->add<ui::Button>(q.sound ? soundName(t->host, now) : (all ? q.p.label + ": " : std::string()) + q.says(now));
     b->tip = q.p.label;
-    if (q.formula) {
-      b->onClick = [this, id = m.id, now = m.word(q)] {
-        if (window()) askFormula(*window(), now, [this, w = std::weak_ptr<int>(fAlive), id](const std::string& t) {
-          if (!w.expired()) change([&](Patch& g) { const int i = g.find(id); if (i >= 0) g.set(i, "e", Value::str(t)); return i >= 0; });
-        });
-      };
-      continue;
-    }
+    auto put = [t, id = m.id, k = q.p.k](const std::string& s) {
+      if (!t->alive.expired()) t->change([&](Patch& g) { const int i = g.find(id); if (i >= 0) g.set(i, k, Value::str(s)); return i >= 0; }, "g");
+    };
+    if (q.formula) { b->onClick = [b, put, now] { if (b->window()) askFormula(*b->window(), now, put); }; continue; }
     b->drop();
-    if (q.sound) {
-      b->onClick = [this, b, id = m.id, now = m.word(q)] {
-        const SkRect r = b->winRect();
-        if (window()) askSound(*window(), fHost, now, {r.left(), r.bottom() + 2}, [this, w = std::weak_ptr<int>(fAlive), id](const std::string& s) {
-          if (!w.expired()) change([&](Patch& g) { const int i = g.find(id); if (i >= 0) g.set(i, "buf", Value::str(s)); return i >= 0; });
-        });
-      };
-      continue;
-    }
-    b->onClick = [this, b, id = m.id, q = &q, now = m.word(q)] {
+    b->onClick = [b, t, put, q = &q, now] {
+      const SkRect r = b->winRect();
+      const SkPoint at{r.left(), r.bottom() + 2};
+      if (!b->window()) return;
+      if (q->sound) { askSound(*b->window(), t->host, now, at, put); return; }
       std::vector<ui::MenuItem> items;
       for (auto& o : q->opts) {
-        ui::MenuItem it{o, [this, w = std::weak_ptr<int>(fAlive), id, k = q->p.k, o] {
-          if (!w.expired()) change([&](Patch& g) { const int i = g.find(id); if (i >= 0) g.set(i, k, Value::str(o)); return i >= 0; });
-        }};
+        ui::MenuItem it{q->says(o), [put, o] { put(o); }};
         it.check = true;
         it.checked = o == now;
         items.push_back(std::move(it));
       }
-      const SkRect r = b->winRect();
-      if (window()) openMenu(*window(), std::move(items), {r.left(), r.bottom() + 2});
+      openMenu(*b->window(), std::move(items), at);
     };
   }
   ui::View* dials = nullptr;
   for (auto& q : k.knobs) {
-    if (!q.number()) continue;
-    if (!dials) { dials = to->add<ui::View>(); dials->row().gap(8).alignItems(0); }
+    if (!q.number() || (q.more && !all)) continue;
+    if (!dials) { dials = to->add<ui::View>(); dials->row().gap(8).alignItems(0); if (all) dials->wrap(); }
     const ParamDef def = q.p;
     auto* d = dials->add<ui::Dial>(def.label, ui::Dial::kTrim);
     d->color = colorOf(k);
@@ -300,28 +293,107 @@ ui::View* StepsView::controls(ui::View* to, const Patch& p, int mod) {
     d->format = [def](float t) { return def.format(def.fromNorm(t)); };
     d->setValue((float)def.toNorm(m.num(q)));
     d->refresh();
-    d->onChange = [this, id = m.id, def](float t) {
-      Patch g = Patch::read(fHost.patch());
+    d->onChange = [t, id = m.id, def](float v) {
+      Patch g = Patch::read(t->host.patch());
       const int i = g.find(id);
-      if (i < 0 || !fHost.edit) return;
-      g.set(i, def.k, Value::num(def.fromNorm(t)));
-      fHost.edit(g.write(), "gk:" + std::to_string(i) + ":" + def.k);
-      refresh();
-      if (onEdited) onEdited();
+      if (i < 0 || !t->host.edit) return;
+      g.set(i, def.k, Value::num(def.fromNorm(v)));
+      t->host.edit(g.write(), "gk:" + std::to_string(i) + ":" + def.k);
+      t->turned();
     };
-    d->onMenu = [this, id = m.id, k = def.k](SkPoint at) {
-      if (!window()) return;
-      const Patch g = Patch::read(fHost.patch());
+    d->onMenu = [d, t, id = m.id, k = def.k](SkPoint at) {
+      if (!d->window()) return;
+      const Patch g = Patch::read(t->host.patch());
       const bool on = g.onFront(id, k);
-      ui::MenuItem it{on ? "Take Off Front" : "Put on Front", [this, w = std::weak_ptr<int>(fAlive), id, k] {
-        if (!w.expired()) change([&](Patch& q) { return q.toggleFront(id, k); }, "gpos");
+      ui::MenuItem it{on ? "Take Off Front" : "Put on Front", [t, id, k] {
+        if (!t->alive.expired()) t->change([&](Patch& q) { return q.toggleFront(id, k); }, "gpos");
       }};
       it.disabled = !on && g.frontItems().size() >= kFront;
-      openMenu(*window(), {it}, at);
+      openMenu(*d->window(), {it}, at);
     };
-    fDials.push_back({d, m.id, &q});
+    out.push_back({d, m.id, &q});
   }
-  return dials;
+}
+
+void StepsView::controls(ui::View* to, const Patch& p, int mod) {
+  const Mod& m = p.mods[(size_t)mod];
+  auto t = std::make_shared<Tools>(Tools{fHost, fAlive, [this](const std::function<bool(Patch&)>& f, const std::string& key) { change(f, key); }, [this] { refresh(); if (onEdited) onEdited(); }});
+  moduleControls(to, m, *kind(m.type), false, t, fDials);
+  if (!kind(m.type)->dev) return;
+  auto* more = to->add<ui::Button>("All Dials\xE2\x80\xA6");
+  more->tip = "Every dial and choice of this device";
+  more->onClick = [this, more, id = m.id] {
+    const SkRect r = more->winRect();
+    if (window()) openAllDials(*window(), fHost, id, {r.left(), r.bottom() + 2}, fAlive, [this] { refresh(); if (onEdited) onEdited(); });
+  };
+}
+
+namespace {
+// every dial of a device in the patch; it closes with a click outside or Esc
+class AllDials : public ui::View {
+ public:
+  AllDials(const GridHost& h, std::string id, std::function<void()> edited) : fHost(h), fId(std::move(id)), fEdited(std::move(edited)) {
+    padding(12).gap(10).width(560);
+    coversMeters = true;
+    movable = false;
+    build();
+  }
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(x.th.panel2);
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), 10, 10), p);
+  }
+  bool canFocus() const override { return true; }
+  std::string describe() const override { return "all dials"; }
+
+ private:
+  void build() {
+    clearChildren();
+    fDials.clear();
+    const Patch p = Patch::read(fHost.patch ? fHost.patch() : Value());
+    const int i = p.find(fId);
+    const Kind* k = i >= 0 ? kind(p.mods[(size_t)i].type) : nullptr;
+    if (!k) return;
+    add<ui::Label>(k->name, 2, ui::Label::Ink, 600);
+    auto t = std::make_shared<Tools>(Tools{fHost, fAlive, [this](const std::function<bool(Patch&)>& f, const std::string& key) {
+      Patch q = Patch::read(fHost.patch ? fHost.patch() : Value());
+      if (!f(q) || !fHost.edit) return;
+      fHost.edit(q.write(), key);
+      if (fEdited) fEdited();
+      if (key == "g") { build(); relayout(); invalidate(); }
+    }, [this] { if (fEdited) fEdited(); }});
+    moduleControls(this, p.mods[(size_t)i], *k, true, t, fDials);
+  }
+  std::shared_ptr<int> fAlive = std::make_shared<int>(0);
+  GridHost fHost;
+  std::string fId;
+  std::function<void()> fEdited;
+  std::vector<ModuleDial> fDials;
+};
+}  // namespace
+
+void openAllDials(ui::Window& w, const GridHost& h, const std::string& id, SkPoint at, std::weak_ptr<int> owner, std::function<void()> onEdited) {
+  GridHost safe;
+  safe.patch = [f = h.patch, owner] { return owner.expired() || !f ? Value() : f(); };
+  safe.edit = [f = h.edit, owner](const Value& g, const std::string& key) { if (!owner.expired() && f) f(g, key); };
+  safe.make = h.make;
+  w.openLayer(std::make_unique<AllDials>(safe, id, [owner, f = std::move(onEdited)] { if (!owner.expired()) f(); }), at, false, true)->focus();
+}
+
+ui::MenuItem devicePresets(const DeviceDef& d, std::function<void(const Value&)> done) {
+  ui::MenuItem all{"Presets", {}};
+  for (auto& p : d.presets) {
+    if (p.twin >= 0) continue;
+    auto* to = &all.kids;
+    if (!p.folder.empty()) {
+      auto it = std::find_if(all.kids.begin(), all.kids.end(), [&](const ui::MenuItem& m) { return !m.kids.empty() && m.label == p.folder; });
+      if (it == all.kids.end()) { all.kids.push_back(ui::MenuItem{p.folder, {}}); it = all.kids.end() - 1; }
+      to = &it->kids;
+    }
+    to->push_back({p.name, [&d, &p, done] { done(devicePreset(d, p)); }});
+  }
+  return all;
 }
 
 void StepsView::build(const Patch& p) {
@@ -410,6 +482,10 @@ void StepsView::stepMenu(const std::string& id, SkPoint at) {
     if (k.mover() && k.fits(fHost.make)) mod.kids.push_back({k.name, run([id, t = k.type](Patch& g) { return !stepMover(g, id, t).empty(); })});
   mod.disabled = !canMove(p, id);
   items.push_back(std::move(mod));
+  if (const Kind* k = kind(p.mods[(size_t)me].type); k->dev)
+    if (ui::MenuItem pre = devicePresets(*k->dev, [this, w = std::weak_ptr<int>(fAlive), id](const Value& v) {
+          if (!w.expired()) change([&](Patch& g) { const int i = g.find(id); if (i >= 0) g.mods[(size_t)i].raw = fm::objWith(g.mods[(size_t)i].raw, fm::key("p"), v); return i >= 0; });
+        }); !pre.kids.empty()) items.push_back(std::move(pre));
   ui::MenuItem del{"Remove Step", run([id](Patch& g) { stepRemove(g, id); return true; })};
   del.danger = true;
   const std::string& t = p.mods[(size_t)me].type;

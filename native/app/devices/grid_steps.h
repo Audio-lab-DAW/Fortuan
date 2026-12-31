@@ -32,6 +32,8 @@ bool canMove(const Patch& p, const std::string& id);         // it has a control
 
 }  // namespace grid
 
+struct ModuleDial { ui::Dial* dial; std::string id; const grid::Knob* k; };
+
 class StepsView : public ui::View {
  public:
   StepsView(GridHost host, bool big);
@@ -44,7 +46,7 @@ class StepsView : public ui::View {
 
  private:
   void build(const grid::Patch& p);
-  ui::View* controls(ui::View* to, const grid::Patch& p, int mod);
+  void controls(ui::View* to, const grid::Patch& p, int mod);
   void change(const std::function<bool(grid::Patch&)>& f, const std::string& key = "g");
   void stepMenu(const std::string& id, SkPoint at);
   void addMenu(const std::string& before, bool source, SkPoint at);
@@ -53,8 +55,7 @@ class StepsView : public ui::View {
   bool fBig;
   std::string fShape;
   ui::View* fRow = nullptr;
-  struct Held { ui::Dial* dial; std::string id; const grid::Knob* k; };
-  std::vector<Held> fDials;
+  std::vector<ModuleDial> fDials;
   std::vector<ui::View*> fPics;
 };
 

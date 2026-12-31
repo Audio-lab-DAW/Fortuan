@@ -9,6 +9,8 @@
 #include <set>
 
 #include "../../common/formula.h"
+#include "devices/main_dials.h"
+#include "devices/song_link.h"
 #include "edits.h"
 
 namespace fn::dev::grid {
@@ -21,7 +23,8 @@ const char* deviceName(Make m) { return m == Make::Instrument ? "Grid" : m == Ma
 const std::vector<Cat>& cats() {
   static const std::vector<Cat> c = {{"I/O", 0xfff5c84c}, {"Oscillators", 0xffff4d6d}, {"Filters", 0xff3ecf8e}, {"Shapers", 0xffff9a3c},
                                      {"Modulators", 0xff2dd4bf}, {"Math & routing", 0xffb583ff}, {"Effects", 0xff4cc9f0},
-                                     {"Rosetta's sounds", 0xffe879d2}, {"Notes", 0xffc4e04a}};  // colour: a kind of module has its colour in every theme
+                                     {"Rosetta's sounds", 0xffe879d2}, {"Notes", 0xffc4e04a},
+                                     {"Delays & reverbs", 0xff4cc9f0}, {"Drive & filters", 0xffff9a3c}, {"Dynamics", 0xfff5c84c}, {"Movement", 0xff2dd4bf}, {"Bodies & stereo", 0xffb583ff}};  // colour: a kind of module has its colour in every theme
   return c;
 }
 
@@ -52,7 +55,59 @@ Knob ownSound() {
   q.sound = true;
   return q;
 }
+// the app's devices that work inside a patch: a sound in, a sound out, nothing late, no files or other tracks of their own
+const std::vector<std::vector<const char*>> kInside = {
+    {"etape", "ech", "tdelay", "bdelay", "vdelay", "hall", "reverb", "clouds", "blur", "kstone", "abac"},
+    {"drive", "sat", "heat", "crush", "wear", "bsig", "prism", "filter2", "afilt", "comb", "tide"},
+    {"comp", "glue", "ott", "gate", "trans", "clip", "dbus", "side", "mband", "deess"},
+    {"phaser", "chorus", "shaper", "ftvs", "ftms", "ftsf", "fshift", "pshift", "dune", "chop", "pcard"},
+    {"util", "imager", "widen", "ftrot", "rmat", "fila", "latt", "ceiba", "thrt", "serp", "colib"}};
+constexpr int kShown = 4;  // of a device's dials in the patch; the others: All Dials
+
+Kind deviceKind(const DeviceDef& d, int cat) {
+  static const char* icon[] = {"M3 6v12M9 9v6M14 10.5v3M19 11.5v1", "M2 18c4 0 5-12 10-12s6 0 10 0", "M3 20 13 10h8M3 10h18", "M2 12c3-8 6-8 9 0s6 8 9 0", "M12 3 21 8v8l-9 5-9-5V8zM12 12v9M12 12 3 8M12 12l9-4"};
+  Kind k{"fx:" + d.type, d.name, cat, {"in"}, {"out"}, {}, 6, 3, icon[cat - kDevices]};
+  k.dev = &d;
+  std::vector<const ParamDef*> dials = dialOrder(d);
+  if (d.blends()) for (const ParamDef* q : d.common()) if (q->k == "omx") dials.push_back(q);
+  for (const ParamDef* q : dials) {
+    Knob n;
+    n.p = *q;
+    n.more = (int)k.knobs.size() >= kShown;
+    k.knobs.push_back(std::move(n));
+  }
+  for (const ChoiceDef& c : d.choices) {
+    if (c.action() || c.presets() || c.opts.empty() && !c.check) continue;
+    Knob n;
+    n.p.k = c.k;
+    n.p.label = c.label;
+    n.p.unit = c.def;
+    n.more = true;
+    if (c.tick()) { n.opts = {"0", "1"}; n.names = {"Off", "On"}; }
+    for (auto& [v, l] : c.opts) if (!c.tick()) { n.opts.push_back(v); n.names.push_back(l); }
+    k.knobs.push_back(std::move(n));
+  }
+  return k;
+}
 }  // namespace
+
+std::string Knob::says(const std::string& word) const {
+  for (size_t i = 0; i < opts.size() && i < names.size(); ++i) if (opts[i] == word) return names[i];
+  return word;
+}
+
+static Value deviceEdit(const DeviceDef& d, const Value& p, const std::function<void(DeviceState&)>& f) {
+  fm::ObjBuilder fx, t;
+  fx.set(fm::key("id"), Value::str("x"));
+  fx.set(fm::key("type"), Value::str(d.type));
+  fx.set(fm::key("p"), p.isObj() ? p : fm::ObjBuilder().build());
+  const Value old = fx.build();
+  t.set(fm::key("fx"), fm::makeArr({old}));
+  for (DeviceState& s : devicesOfTrack(t.build())) if (s.id == "x") { f(s); return fxValue(old, s).get("p"); }
+  return p;
+}
+Value devicePreset(const DeviceDef& d, const Preset& q) { return deviceEdit(d, newFx(d, "x").get("p"), [&](DeviceState& s) { s.apply(d, q); }); }
+Value deviceWord(const DeviceDef& d, const Value& p, const std::string& k, const std::string& word) { return deviceEdit(d, p, [&](DeviceState& s) { s.s[k] = word; }); }
 
 const std::vector<Kind>& kinds() {
   static const std::vector<Kind> all = [] {
@@ -152,6 +207,8 @@ const std::vector<Kind>& kinds() {
       else if (t == "lfo" || t == "sh" || t == "atten" || t == "mix" || t == "form") k.in = 7;
       else if (k.cat == kNotes || t == "ndice") k.in = 4;
     }
+    for (size_t c = 0; c < kInside.size(); ++c)
+      for (const char* t : kInside[c]) if (const DeviceDef* d = Catalog::get().fx(t); d && d->offered) list.push_back(deviceKind(*d, kDevices + (int)c));
     return list;
   }();
   return all;
@@ -183,6 +240,7 @@ std::string Mod::word(const Knob& k) const {
   const Value v = raw.get("p").get(k.p.k);
   if (v.isStr()) return std::string(v.str());
   if (v.isNum()) return std::to_string((int)v.num());  // the Sub osc's octave
+  if (v.isBool()) return v.boolean() ? "1" : "0";
   if (k.formula) return al::Formula::kStart;
   if (k.sound) return {};
   return k.p.unit.empty() ? k.opts[0] : k.p.unit;
@@ -304,7 +362,8 @@ int Patch::find(const std::string& id) const {
 void Patch::set(int m, const std::string& k, const Value& v) {
   Value p = mods[m].raw.get("p");
   if (!p.isObj()) p = fm::ObjBuilder().build();
-  mods[m].raw = fm::objWith(mods[m].raw, fm::key("p"), fm::objWith(p, fm::key(k), v));
+  const Kind* q = v.isStr() ? kind(mods[m].type) : nullptr;
+  mods[m].raw = fm::objWith(mods[m].raw, fm::key("p"), q && q->dev ? deviceWord(*q->dev, p, k, std::string(v.str())) : fm::objWith(p, fm::key(k), v));
 }
 
 namespace {
@@ -330,12 +389,12 @@ int Patch::add(const std::string& type, double x, double y) {
   const Kind* k = kind(type);
   if (!k) return -1;
   fm::ObjBuilder p, m;
-  for (auto& q : k->knobs) p.set(fm::key(q.p.k), q.formula ? Value::str(al::Formula::kStart) : q.sound ? Value::str("") : q.list() ? Value::str(q.p.unit.empty() ? q.opts[0] : q.p.unit) : Value::num(q.p.def));
+  if (!k->dev) for (auto& q : k->knobs) p.set(fm::key(q.p.k), q.formula ? Value::str(al::Formula::kStart) : q.sound ? Value::str("") : q.list() ? Value::str(q.p.unit.empty() ? q.opts[0] : q.p.unit) : Value::num(q.p.def));
   const SkPoint at = freeAt(*this, *k, x, y);
   const std::string id = fm::edits::newId();
   m.set(fm::key("id"), Value::str(id));
   m.set(fm::key("type"), Value::str(type));
-  m.set(fm::key("p"), p.build());
+  m.set(fm::key("p"), k->dev ? newFx(*k->dev, "x").get("p") : p.build());
   mods.push_back({id, type, at.x(), at.y(), m.build()});
   return (int)mods.size() - 1;
 }
@@ -393,6 +452,7 @@ Layout layout(const Mod& m, const Kind& k) {
   float ct = T.top() + 15;
   std::vector<const Knob*> nums, words;
   for (auto& q : k.knobs) {
+    if (q.more) continue;
     if (q.formula || q.sound) {
       const SkRect h = SkRect::MakeLTRB(cl, ct, cr, ct + 13);
       L.ctls.push_back({q.sound ? Ctl::Sound : Ctl::Maths, &q, "", h.centerX(), h.centerY(), 0, h});

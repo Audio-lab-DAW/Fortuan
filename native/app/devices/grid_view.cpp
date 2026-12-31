@@ -3,6 +3,7 @@
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Grid's patch you can touch, see grid_view.h.
 #include "devices/grid_view.h"
+#include "devices/emblems.h"
 #include "devices/grid_front.h"
 #include "devices/grid_steps.h"
 #include "../../common/formula.h"
@@ -212,6 +213,7 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
   c->save();
   c->clipRect(r, true);
   c->drawRect(r, fill(flatPage(0xff08090b)));
+  if (k.dev && drawEmblem(c, r, k.dev->type, 0)) { c->restore(); return; }
   c->drawRect(r.makeInset(.5f, .5f), stroke(white(.06f), 1));
   for (int q = 1; q < 4; ++q) c->drawLine(r.left() + r.width() * q / 4, r.top(), r.left() + r.width() * q / 4, r.bottom(), stroke(white(.045f), 1));
   c->drawLine(r.left(), r.centerY(), r.right(), r.centerY(), stroke(white(.045f), 1));
@@ -723,6 +725,18 @@ void GridView::moduleMenu(int m, SkPoint win, int ctl) {
     }};
     front.disabled = !on && p.frontItems().size() >= grid::kFront;
     items.push_back(std::move(front));
+  }
+  if (const Kind* k = kind(p.mods[m].type); k->dev) {
+    auto put = [this, w = std::weak_ptr<int>(fAlive), id](const Value& v) {
+      if (w.expired()) return;
+      Patch q = patch();
+      const int i = q.find(id);
+      if (i < 0) return;
+      q.mods[i].raw = fm::objWith(q.mods[i].raw, fm::key("p"), v);
+      edit(q, "g");
+    };
+    if (ui::MenuItem pre = devicePresets(*k->dev, put); !pre.kids.empty()) items.push_back(std::move(pre));
+    items.push_back({"All Dials\xE2\x80\xA6", [this, id, win] { if (window()) openAllDials(*window(), fHost, id, win, fAlive, [this] { if (onEdited) onEdited(); }); }});
   }
   items.push_back({"Duplicate", [this, id] {
     Patch q = patch();

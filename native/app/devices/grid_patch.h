@@ -27,6 +27,9 @@ struct Knob {
   std::vector<std::string> opts;       // or a list of words (then p only has its key and name)
   bool formula = false;                // or a line of maths (common/formula.h)
   bool sound = false;                  // or one of the song's sounds (its id)
+  std::vector<std::string> names;      // what the words are called on screen (empty: as they are)
+  bool more = false;                   // a device has many: this one shows only under All Dials
+  std::string says(const std::string& word) const;
   bool list() const { return !opts.empty(); }
   bool number() const { return opts.empty() && !formula && !sound; }
 };
@@ -37,6 +40,7 @@ struct Kind {
   std::vector<Knob> knobs;
   int w = 4, h = 3;                    // cells
   const char* icon = "";
+  const DeviceDef* dev = nullptr;      // a whole device of the app as a module (type "fx:<its type>")
   int in = 3;                          // the kinds of device it is for: 1 instrument, 2 effect, 4 notes
   bool fits(Make m) const { return in >> (int)m & 1; }
   bool mover() const { return !outs.empty() && outs[0] == "cv"; }  // it moves other modules
@@ -47,10 +51,15 @@ struct Cat { const char* name; SkColor color; };
 const std::vector<Cat>& cats();
 constexpr int kSounds = 7;                    // the category of Rosetta's sounds
 constexpr int kNotes = 8;                     // the note effects' modules
+constexpr int kDevices = 9;                   // from here on: whole devices
 bool controls(const std::string& socket);     // an input that is moved, not one that is heard
 bool plugs(const Kind& a, int ao, const Kind& b, int bi);  // a note cable fits a note input only, and the other way round
 const std::vector<Kind>& kinds();             // in the order of the "+ Module" list
 const Kind* kind(const std::string& type);    // null: unknown (kept in the song, not shown)
+
+// a device's settings with one of its presets, and with one of its words changed (some words are numbers in the song)
+fm::Value devicePreset(const DeviceDef& d, const Preset& p);
+fm::Value deviceWord(const DeviceDef& d, const fm::Value& p, const std::string& k, const std::string& word);
 
 struct Mod {
   std::string id, type;

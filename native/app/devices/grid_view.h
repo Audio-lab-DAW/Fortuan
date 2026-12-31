@@ -46,6 +46,11 @@ void askFormula(ui::Window& w, const std::string& now, std::function<void(const 
 std::string soundName(const GridHost& h, const std::string& id);
 void askSound(ui::Window& w, const GridHost& h, const std::string& now, SkPoint at, std::function<void(const std::string& id)> done);
 
+// a whole device in the patch: every dial and word it has, in a card; its presets as a menu
+// (owner: the view that opened it. Once that is gone the card changes nothing any more)
+void openAllDials(ui::Window& w, const GridHost& h, const std::string& id, SkPoint at, std::weak_ptr<int> owner, std::function<void()> onEdited);
+ui::MenuItem devicePresets(const DeviceDef& d, std::function<void(const fm::Value& settings)> done);
+
 class FrontView;
 class StepsView;
 

@@ -16,14 +16,15 @@ struct GridFxDevice : Processor {
     double sr, mix = 1, to = 1, step;
     int lastPv = -1;
     float dl[1024], dr[1024];
-    explicit GridFxDevice(RenderContext& c) : sr(c.sampleRate), step(1.0 / (.01 * c.sampleRate)) {}
+    RenderContext& ctx;
+    explicit GridFxDevice(RenderContext& c) : ctx(c), sr(c.sampleRate), step(1.0 / (.01 * c.sampleRate)) {}
     void apply() {
         to = std::max(0.0, std::min(100.0, p.nnNum("mix", 100))) / 100;
         for (const auto& kv : p.v.o)
             if (kv.first.size() > 2 && kv.first[0] == 'g' && kv.first[1] >= '0' && kv.first[1] <= '9' && kv.second.t == JValue::Number) g->knob(kv.first, kv.second.n);
     }
     void ready() override {
-        g->load(p.v, sr);
+        g->load(p.v, sr, &ctx);
         apply(); mix = to; lastPv = pv;
     }
     void process(const float* L, const float* R, float* oL, float* oR, int n) override {
@@ -44,6 +45,8 @@ struct GridFxDevice : Processor {
     }
     void giveRuns(const std::vector<Run>& runs) override { for (size_t i = 0; i < runs.size(); i++) if (runs[i].l) g->sound(i, runs[i].l, runs[i].r); }   // one for each module
     void flushTiny() override {}
+    int addedLatency() const override { return g->latency(); }
+    int maxAddedLatency() const override { return g->latency(); }
     bool runsOnSilence() const override { return true; }
     double tailSleepSec() const override { return 8; }
 };

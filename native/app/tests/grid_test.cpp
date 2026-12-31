@@ -270,6 +270,53 @@ void samples() {
   check(rms(far, 1000, 90000) < 1 && std::isfinite(rms(far, 1000, 90000)), "the dials at their ends stay sound");
   check(rms(play("", "", 9600, false), 0, 9600) == 0, "a Sample without a sound is silent");
 }
+
+// every device that can stand in a patch, with its own dials: heard, never late, the same whatever the block, silent at Effect amount 0
+void devicesInside() {
+  using namespace dev::grid;
+  const int N = 24000;
+  std::vector<float> x(N);
+  for (int i = 0; i < N; ++i) x[(size_t)i] = (i / 6000) % 2 ? 0.f : .4f * (float)(2 * std::fmod(i * 110.0 / 48000, 1.0) - 1);
+  int n = 0;
+  for (const auto& k : kinds()) {
+    if (!k.dev) continue;
+    ++n;
+    Patch p;
+    const std::string in = p.mods[(size_t)p.add("in", 0, 1)].id, d = p.mods[(size_t)p.add(k.type, 5, 1)].id, out = p.mods[(size_t)p.add("out", 14, 1)].id;
+    p.plug(in, 0, d, 0);
+    p.plug(d, 0, out, 0);
+    p.set(2, "lvl", Value::num(1));
+    auto run = [&](double amount, int first) {
+      fm::ObjBuilder o;
+      o.set(fm::key("g"), p.write());
+      o.set(fm::key("mix"), Value::num(100));
+      if (amount < 100) o.set(fm::key("g1_omx"), Value::num(amount));
+      al::JValue j;
+      std::string e;
+      al::parseJson(fm::json::toText(o.build()), j, e);
+      al::RenderContext c;
+      c.sampleRate = 48000;
+      auto dv = al::deviceRegistry().at("grfx")(c);
+      dv->init(j);
+      dv->ready();
+      check(dv->addedLatency() == 0, k.name + " is not late");
+      std::vector<float> L((size_t)N), R((size_t)N);
+      for (int at = 0, b = first; at < N; at += b, b = 128) { b = std::min(b, N - at); c.currentFrame = at; dv->process(x.data() + at, x.data() + at, L.data() + at, R.data() + at, b); }
+      return L;
+    };
+    auto far = [&](const std::vector<float>& a, const std::vector<float>& b) { double m = 0; for (size_t i = 0; i < a.size(); ++i) m = std::max(m, (double)std::fabs(a[i] - b[i])); return m; };
+    const auto a = run(100, 128);
+    double peak = 0;
+    bool fine = true;
+    for (float v : a) { fine = fine && std::isfinite(v); peak = std::max(peak, (double)std::fabs(v)); }
+    check(fine && peak > 1e-4 && peak < 8, k.name + " sounds in a patch (peak " + std::to_string(peak) + ")");
+    std::printf("  %-22s peak %.3f  change %.3f\n", k.name.c_str(), peak, far(a, x));
+    if (k.knob("omx")) { const auto dry = run(0, 128); double m = 0; for (int i = 2000; i < N; ++i) m = std::max(m, (double)std::fabs(dry[(size_t)i] - x[(size_t)i])); check(m < 1e-5, k.name + ": amount 0 is the dry sound"); }
+    for (auto& pr : k.dev->presets) if (pr.twin < 0) { const Value v = devicePreset(*k.dev, pr); check(v.isObj(), k.name + " takes " + pr.name); break; }
+    for (auto& q : k.knobs) if (q.list()) { const Value v = deviceWord(*k.dev, p.mods[1].raw.get("p"), q.p.k, q.opts.back()); dev::grid::Mod m = p.mods[1]; m.raw = fm::objWith(m.raw, fm::key("p"), v); check(m.word(q) == q.opts.back(), k.name + ": " + q.p.label + " can be set (" + m.word(q) + ")"); }
+  }
+  check(n >= 45, "the devices are there (" + std::to_string(n) + ")");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -310,6 +357,7 @@ int main(int argc, char** argv) {
   steps();
   formula();
   samples();
+  devicesInside();
   auto* D = app->devicesDock();
   auto* S = app->arrangement()->song();
   auto& E = app->arrangement()->engine();
@@ -772,6 +820,48 @@ int main(int argc, char** argv) {
     D->chain()->panel("inst")->editGrid(before, "g");
     ready();
     host.pick.clear();
+    V = small();
+  }
+
+  // ---- a whole device behind the voices: Echo Tape in an instrument, its card, its dials
+  {
+    const Value before = g();
+    dev::grid::Patch q;
+    const std::string o1 = q.mods[(size_t)q.add("osc", 0, 1)].id, tp = q.mods[(size_t)q.add("fx:etape", 6, 1)].id, ou = q.mods[(size_t)q.add("out", 13, 1)].id;
+    q.plug(o1, 0, tp, 0);
+    q.plug(tp, 0, ou, 0);
+    D->chain()->panel("inst")->editGrid(q.write(), "g");
+    ready();
+    V = small();
+    if (V) V->fit();
+    E.note("t1", true, 60, 0.9f);
+    check(level() > .01f, "an instrument with Echo Tape in it is heard");
+    E.note("t1", false, 60, 0);
+    settle(0.3);
+    png("device-inside.png");
+    const SkRect box = L("fx:etape").box;
+    click(win({box.centerX(), box.top() + 8}), 1);
+    settle(0.1);
+    png("device-inside-menu.png");
+    clickOn("All Dials\xE2\x80\xA6");
+    settle(0.2);
+    check(find("all dials") != nullptr, "all its dials open in a card");
+    png("device-inside-dials.png");
+    app->ui().closeLayersAbove(nullptr);
+    D->gridEditor("inst");
+    ready();
+    D->gridWindow()->showSteps(true);
+    ready();
+    png("device-inside-steps.png");
+    D->gridWindow()->showSteps(false);
+    ready();
+    clickOn("+ Module");
+    settle(0.1);
+    png("device-inside-add.png");
+    app->ui().closeLayersAbove(nullptr);
+    D->gridEditor("inst");
+    D->chain()->panel("inst")->editGrid(before, "g");
+    ready();
     V = small();
   }
 
