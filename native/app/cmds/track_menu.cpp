@@ -667,6 +667,10 @@ struct Menu {
     }
     if (t.group) {
       v.push_back(item(t.fold ? "Unfold group" : "Fold group", on(id, [m = *this, f = !t.fold](int t) { m.A()->headers()->fold(t, f); })));
+      MenuItem eg = item("Edit tracks together", on(id, [m = *this](int t) { m.A()->toggleEditGroup(t); }), "Move, cut, slip and warp them as one", "=track.editTogether");
+      eg.check = true;
+      eg.checked = t.editAll;
+      v.push_back(eg);
       MenuItem un = item("Ungroup", on(id, [m = *this](int t) {
         if (!m.S()->ungroup(t)) return;
         m.A()->edited(true);
