@@ -7,6 +7,8 @@ v1.873 [new Effects] Wishes in Grid. Dirtier, Wider, More Space or Pump on Beat 
 v1.873 [new Help] First steps for your own device. One step at a time, ticked off as you go, in the Grid editor.
 v1.873 [new Files] Share Device. Name, picture, maker, licence, 10 seconds of sound and a level check in one file. Remixes keep the first maker.
 v1.873 [new Look] Picture and moving screen. Give your own device a face, under Device… in its front.
+v1.873 [fixed Files] Recordings over 4 GB stay whole. Very long takes are saved, repaired after a crash and opened again.
+v1.873 [better Files] Clear words for a blocked plug-in. When Windows will not load one, Fortuan says why.
 v1.872 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
 v1.872 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
 v1.872 [new Look] Dutch, Spanish, German and French. The 200 most seen words, under Settings, General, Language.
