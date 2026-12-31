@@ -8,6 +8,7 @@
 // swallowed sound, the dry sound for Mix) by the same N through 'aux'. N is reported as latency.
 // Real-time: every buffer is sized in prepare(); process-time code only reads and writes them.
 #pragma once
+#include "../../dsp/al_same.h"
 #include <cmath>
 #include <vector>
 #include "../../dsp/al_dsp.h"
@@ -31,7 +32,7 @@ struct BhDeep {
         sr = rate;
         N = rate <= 50000 ? 1024 : rate <= 100000 ? 2048 : 4096; H = N / 4; NH = N / 2 + 1;
         fft.init(N); win.assign(N, 0); wsum2 = 0;
-        for (int i = 0; i < N; i++) { win[i] = 0.5 - 0.5 * std::cos(al::dsp::kTau * i / N); wsum2 += win[i] * win[i]; }
+        for (int i = 0; i < N; i++) { win[i] = 0.5 - 0.5 * al::same::cos(al::dsp::kTau * i / N); wsum2 += win[i] * win[i]; }
         for (auto* v : {&inL, &inR, &inM, &outL, &outR, &re, &im, &mr, &mi}) v->assign(N, 0.0);
         bg.assign(NH, 1.0);
         for (auto& a : aux) a.assign(N, 0.f);
@@ -44,8 +45,8 @@ struct BhDeep {
         wp = cnt = 0;
     }
     // dsp 1.6: groups on the ERB scale from 0 Hz; first bin of group j = max(round(e_j / bin width), first of j-1 + 1)
-    static double erb(double f) { return 21.4 * std::log10(1 + 0.00437 * f); }
-    static double erbInv(double e) { return (std::pow(10.0, e / 21.4) - 1) / 0.00437; }
+    static double erb(double f) { return 21.4 * al::same::log10(1 + 0.00437 * f); }
+    static double erbInv(double e) { return (al::same::pow(10.0, e / 21.4) - 1) / 0.00437; }
     void groups(int grain) {
         const double bw = sr / N, top = erb(sr / 2);
         G = 0; int prev = -1;

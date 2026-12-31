@@ -1,6 +1,7 @@
 #ifndef SIGNALSMITH_AUDIO_LINEAR_FFT_H
 #define SIGNALSMITH_AUDIO_LINEAR_FFT_H
 
+#include "../../../dsp/al_same.h"   // Fortuan: the tables are the same on every computer (al::same::unit in place of std::polar)
 #include <complex>
 #include <vector>
 #include <cmath>
@@ -113,7 +114,7 @@ struct SimpleFFT {
 		twiddles.resize(size*3/4);
 		for (size_t i = 0; i < size*3/4; ++i) {
 			Sample twiddlePhase = -2*M_PI*i/size;
-			twiddles[i] = std::polar(Sample(1), twiddlePhase);
+			twiddles[i] = al::same::unit<Sample>(twiddlePhase);
 		}
 		working.resize(size);
 	}
@@ -366,7 +367,7 @@ struct SplitFFT {
 		for (size_t i = 0; i < innerSize; ++i) {
 			for (size_t s = 1; s < outerSize; ++s) {
 				Sample twiddlePhase = Sample(-2*M_PI*i/innerSize*s/outerSize);
-				outerTwiddles[i + (s - 1)*innerSize] = std::polar(Sample(1), twiddlePhase);
+				outerTwiddles[i + (s - 1)*innerSize] = al::same::unit<Sample>(twiddlePhase);
 			}
 		}
 		for (size_t i = 0; i < outerTwiddles.size(); ++i) {
@@ -409,7 +410,7 @@ struct SplitFFT {
 				dftTwists.resize(outerSize);
 				for (size_t s = 0; s < outerSize; ++s) {
 					Sample dftPhase = Sample(-2*M_PI*s/outerSize);
-					dftTwists[s] = std::polar(Sample(1), dftPhase);
+					dftTwists[s] = al::same::unit<Sample>(dftPhase);
 				}
 			}
 		}
@@ -978,18 +979,18 @@ struct RealFFT {
 		if (!halfBinShift) {
 			for (size_t i = 0; i < twiddles.size(); ++i) {
 				Sample rotPhase = i*(-2*M_PI/size) - M_PI/2; // bake rotation by (-i) into twiddles
-				twiddles[i] = std::polar(Sample(1), rotPhase);
+				twiddles[i] = al::same::unit<Sample>(rotPhase);
 			}
 		} else {
 			for (size_t i = 0; i < twiddles.size(); ++i) {
 				Sample rotPhase = (i + 0.5)*(-2*M_PI/size) - M_PI/2;
-				twiddles[i] = std::polar(Sample(1), rotPhase);
+				twiddles[i] = al::same::unit<Sample>(rotPhase);
 			}
 	
 			halfBinTwists.resize(hSize);
 			for (size_t i = 0; i < hSize; ++i) {
 				Sample twistPhase = -2*M_PI*i/size;
-				halfBinTwists[i] = std::polar(Sample(1), twistPhase);
+				halfBinTwists[i] = al::same::unit<Sample>(twistPhase);
 			}
 		}
 	}

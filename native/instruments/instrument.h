@@ -8,6 +8,7 @@
 // Registration: REGISTER_AL_INSTRUMENT("psyb", PsyBass) puts a factory under the app's preset key
 // (t.inst.preset). The engine (task NB) looks a track's instrument up with makeInstrument(preset).
 #pragma once
+#include "../dsp/al_same.h"
 #include <cstdint>
 #include <algorithm>
 #include <atomic>
@@ -63,8 +64,8 @@ public:
     }
     SongNotes notes; double beat = 0; bool on = false;
 private:
-    static double st(double f) { return 69 + 12 * std::log2(f / 440); }
-    static double hz(double q, double same) { const double f = 440 * std::exp2((q - 69) / 12); return same > 0 && std::fabs(f / same - 1) < 1e-9 ? same : f; }
+    static double st(double f) { return 69 + 12 * al::same::log2(f / 440); }
+    static double hz(double q, double same) { const double f = 440 * al::same::exp2((q - 69) / 12); return same > 0 && std::fabs(f / same - 1) < 1e-9 ? same : f; }
 };
 
 class Instrument {
@@ -173,7 +174,7 @@ public:
         ev_.clear();
         if (leans()) for (int i = 0; i < n; i++) { L[i] = (float)centre_[0].tick(L[i]); R[i] = (float)centre_[1].tick(R[i]); }
         if (outDb_ != outAt_ || outG_ != 1.f || !outOn_) {
-            const float g = outDb_ == 0 ? 1.f : (float)std::pow(10.0, outDb_ / 20);
+            const float g = outDb_ == 0 ? 1.f : (float)al::same::pow(10.0, outDb_ / 20);
             if (!outOn_) { outOn_ = true; outG_ = g; }
             if ((g != 1.f || outG_ != 1.f) && n > 0) {   // glides over the block, so a drag never clicks
                 const float d = (g - outG_) / (float)n;
@@ -245,7 +246,7 @@ private:
 
 protected:
     const KeyGlide* keyGlide() const { return key_.on ? &key_ : nullptr; }   // null: glide as ever
-    double keySoft(double sec) const { return 1 - std::exp(-sec / .003); }     // KeyGlide::go's soft for steps that far apart
+    double keySoft(double sec) const { return 1 - al::same::exp(-sec / .003); }     // KeyGlide::go's soft for steps that far apart
     virtual void reset() {}
     // task NB (H20): the knobs that glide jump to their values (a whole project's settings, before it plays)
     virtual void settle() {}
@@ -265,15 +266,15 @@ protected:
     // alengine 0.19: the pitch factor of bend and vibrato for the next sample at rate `rate` (call once a sample; the
     // bend and the vibrato depth glide over about 5 ms, so a jump of the wheel never clicks). 1 when nothing moves.
     double pitchMod(double rate) {
-        if (pmRate_ != rate) { pmRate_ = rate; pmC_ = std::exp(-1.0 / (.005 * rate)); pmInc_ = 5.5 / rate; }
+        if (pmRate_ != rate) { pmRate_ = rate; pmC_ = al::same::exp(-1.0 / (.005 * rate)); pmInc_ = 5.5 / rate; }
         bend_ = bendT_ + (bend_ - bendT_) * pmC_;
         const double dT = .5 * modT_ + .3 * pressT_;
         depth_ = dT + (depth_ - dT) * pmC_;
         if (std::fabs(bend_ - bendT_) < 1e-7) bend_ = bendT_;
         if (depth_ < 1e-6 && dT == 0) { depth_ = 0; lfo_ = 0; if (bend_ == 0) return 1; }
         double st = bend_;
-        if (depth_ > 0) { lfo_ += pmInc_; if (lfo_ >= 1) lfo_ -= 1; st += depth_ * std::sin(6.283185307179586 * lfo_); }
-        return std::exp2(st / 12.0);
+        if (depth_ > 0) { lfo_ += pmInc_; if (lfo_ >= 1) lfo_ -= 1; st += depth_ * al::same::sin(6.283185307179586 * lfo_); }
+        return al::same::exp2(st / 12.0);
     }
     void pitchModReset() { bendT_ = bend_ = modT_ = pressT_ = depth_ = lfo_ = 0; }
 

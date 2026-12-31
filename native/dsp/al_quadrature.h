@@ -3,6 +3,7 @@
 // 54 dB down or more. No latency to report. An elliptic polyphase pair after Valenzuela and Constantinides (1983), the halfband
 // of al_halfband.h turned by a quarter of the sample rate; the coefficients are worked out for the sample rate.
 #pragma once
+#include "al_same.h"
 #include <cmath>
 #include "al_dsp_base.h"
 
@@ -15,13 +16,13 @@ struct Quadrature {
     struct Side { double x[N] = {}, y[N] = {}, late = 0; };   // each all-pass is of the second order: x and y keep two samples, by turns
     struct State { Side s[2]; int at = 0; };
     explicit Quadrature(double sr, double lowest = 10) {
-        const double pi = 3.141592653589793, t = std::tan((1 - 2 * lowest / sr) * pi / 4), k = t * t, r = std::pow(1 - k * k, .25), e = .5 * (1 - r) / (1 + r);
+        const double pi = 3.141592653589793, t = al::same::tan((1 - 2 * lowest / sr) * pi / 4), k = t * t, r = al::same::pow(1 - k * k, .25), e = .5 * (1 - r) / (1 + r);
         const double e4 = e * e * e * e, q = e * (1 + e4 * (2 + e4 * (15 + 150 * e4))); const int o = 2 * N + 1;
         for (int j = 1; j <= N; j++) {
             double a = 0, b = .5;
-            for (int i = 0; i < 40; i++) a += (i & 1 ? -1 : 1) * std::pow(q, i * (i + 1)) * std::sin((2 * i + 1) * j * pi / o);
-            for (int i = 1; i < 40; i++) b += (i & 1 ? -1 : 1) * std::pow(q, i * i) * std::cos(2 * i * j * pi / o);
-            const double w = a * std::pow(q, .25) / b, v = w * w, x = std::sqrt((1 - v * k) * (1 - v / k)) / (1 + v);
+            for (int i = 0; i < 40; i++) a += (i & 1 ? -1 : 1) * al::same::pow(q, i * (i + 1)) * al::same::sin((2 * i + 1) * j * pi / o);
+            for (int i = 1; i < 40; i++) b += (i & 1 ? -1 : 1) * al::same::pow(q, i * i) * al::same::cos(2 * i * j * pi / o);
+            const double w = a * al::same::pow(q, .25) / b, v = w * w, x = std::sqrt((1 - v * k) * (1 - v / k)) / (1 + v);
             c[j - 1] = (1 - x) / (1 + x);
         }
     }

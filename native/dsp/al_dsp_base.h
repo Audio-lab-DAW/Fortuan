@@ -21,6 +21,7 @@
 //   al_fft.h          the real FFT for analysis, stems, spectral editing and render jobs
 //   al_resample.h     whole buffers from one sample rate to another
 #pragma once
+#include "al_same.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -32,11 +33,11 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kTau = 2 * kPi;
 
 inline double clampd(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
-inline double mtof(double note) { return 440.0 * std::exp2((note - 69.0) / 12.0); }
-inline double dbToGain(double db) { return std::pow(10.0, db * 0.05); }
-inline double gainToDb(double g) { return 20.0 * std::log10(std::max(g, 1e-12)); }
+inline double mtof(double note) { return 440.0 * al::same::exp2((note - 69.0) / 12.0); }
+inline double dbToGain(double db) { return al::same::pow(10.0, db * 0.05); }
+inline double gainToDb(double g) { return 20.0 * al::same::log10(std::max(g, 1e-12)); }
 // a time constant (seconds to reach 1 - 1/e) as a one-pole coefficient
-inline double tauCoef(double sec, double sr) { return sec <= 0 ? 0.0 : std::exp(-1.0 / (sec * sr)); }
+inline double tauCoef(double sec, double sr) { return sec <= 0 ? 0.0 : al::same::exp(-1.0 / (sec * sr)); }
 // values this small are zero: keeps denormals (and their CPU stalls) out of recursive state
 inline double flush(double v) { return (v > -1e-24 && v < 1e-24) ? 0.0 : v; }
 inline bool finite(double v) { return std::isfinite(v); }
@@ -51,7 +52,7 @@ struct Noise {
 // DC blocker: one zero at DC, one pole just inside (about 10 Hz at 48 kHz with the default)
 struct DcBlock {
     double r = 0.9987, x1 = 0, y1 = 0;
-    void setCutoff(double hz, double sr) { r = std::exp(-kTau * hz / sr); }
+    void setCutoff(double hz, double sr) { r = al::same::exp(-kTau * hz / sr); }
     void reset() { x1 = y1 = 0; }
     double tick(double x) { const double y = x - x1 + r * y1; x1 = x; y1 = flush(y); return y; }
 };
@@ -59,7 +60,7 @@ struct DcBlock {
 // equal-power pan, p in [-1, 1]
 inline void panGains(double p, double& gl, double& gr) {
     const double a = (clampd(p, -1, 1) + 1) * 0.25 * kPi;
-    gl = std::cos(a); gr = std::sin(a);
+    gl = al::same::cos(a); gr = al::same::sin(a);
 }
 
 }  // namespace dsp

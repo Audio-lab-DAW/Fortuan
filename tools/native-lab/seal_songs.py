@@ -4,7 +4,7 @@
 
 Writes scenes and their sounds from native/app/devices/catalog.json and inst_presets.json. No random numbers and no maths
 library in what is written, so the files are the same everywhere; they are made once and sent to each computer.
-  effects-1 to -3   every effect on a track of its own: as it starts, its first preset, its last preset
+  effects-1 to -3   every effect on a track of its own: as it starts, a preset from the middle, its last one
   instruments-1, -2 every instrument on a track of its own: its first and its last preset
 """
 import json, os, struct, sys
@@ -29,17 +29,14 @@ open(os.path.join(out, "src.wav"), "wb").write(b"RIFF" + struct.pack("<I", 36 + 
 notes = [{"p": p, "s": s, "l": l, "v": v} for p, s, l, v in [(36, 0, .5, .9), (38, 1, .25, .8), (42, 1.5, .2, .6), (48, 2, .9, .7), (52, 2, .9, .7), (55, 2, .9, .7), (60, 3, .4, .95), (40, 3.5, .4, .8), (45, 4, 2, .8), (64, 6, .5, 1), (57, 6.5, 1, .5)]]
 def write(name, nodes): json.dump({"sr": SR, "frames": SR * SECS, "quantum": 128, "bpm": 120, "master": .5, "masterFx": [], "nodes": nodes, "inputs": {"@master": [{"from": n["id"]} for n in nodes]}}, open(os.path.join(out, name + ".json"), "w"))
 SKIP = {"vst3", "outbd", "sdly"}
-def start(f):
-    p = {q["k"]: q["s"][2] for q in f.get("p", []) if isinstance(q.get("s"), list) and len(q["s"]) > 2}
-    if isinstance(f.get("start"), dict): p.update(f["start"])
-    return p
 def preset(f, k):
-    ps = [x for x in f.get("presets", []) if isinstance(x, dict)]
-    if not ps: return start(f)
-    q = ps[k]; return {**start(f), **(q["p"] if isinstance(q.get("p"), dict) else {a: b for a, b in q.items() if a not in ("name", "id", "g")})}
-for n, how in enumerate([start, lambda f: preset(f, 0), lambda f: preset(f, -1)]):
+    p = {q["k"]: q["s"][2] for q in f.get("p", []) if isinstance(q.get("s"), list) and len(q["s"]) > 2}
+    ps = f.get("presets") or [{}]
+    q = next((x for x in ps if x.get("id") == f.get("start")), ps[0]) if k is None else ps[int(k * (len(ps) - 1))]
+    return {**p, **{a: b for a, b in q.items() if a not in ("name", "id", "g", "v")}, **q.get("v", {})}
+for n, how in enumerate([None, .5, 1]):
     write("effects-%d" % (n + 1), [{"id": f["type"], "kind": "midi" if f.get("midi") else "audio", "vol": .5, "pan": 0, "aclips": [] if f.get("midi") else [{"file": "src.wav", "at": 0, "off": 0, "dur": SECS, "gain": 1}],
         **({"inst": {"preset": "saw", **ip["saw"]["new"]}, "clips": [{"s": 0, "l": 12, "off": 0, "notes": notes}]} if f.get("midi") else {}),
-        "fx": [{"id": f["type"], "type": f["type"], "p": how(f)}]} for f in cat["fx"] if f["type"] not in SKIP])
+        "fx": [{"id": f["type"], "type": f["type"], "p": preset(f, how)}]} for f in cat["fx"] if f["type"] not in SKIP])
 for n, k in enumerate([0, -1]):
     write("instruments-%d" % (n + 1), [{"id": t, "kind": "midi", "vol": .5, "pan": 0, "fx": [], "inst": {**(v["list"][k]["p"] if v.get("list") else v.get("new", {})), "preset": t}, "clips": [{"s": 0, "l": 12, "off": 0, "notes": notes}]} for t, v in ip.items() if t not in ("vst3", "outbi")])

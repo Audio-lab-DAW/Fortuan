@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <vector>
 #include "../../dsp/al_fft.h"
+#include "../../dsp/al_same.h"
 
 namespace al {
 namespace spk {
@@ -25,7 +26,7 @@ struct Bands {
     std::vector<double> edge;   // the bands' middles, with one more at each end
     int W = 0, n = 0; double sr = 48000;
     void init(int window, double rate) {   // the same bands at every rate for windows made by sized()
-        W = window; sr = rate; const double b = 48000.0 / (1 << (int)std::lround(std::log2(W * 48000.0 / sr))), top = std::min(16000.0, sr * .42);
+        W = window; sr = rate; const double b = 48000.0 / (1 << (int)std::lround(same::log2(W * 48000.0 / sr))), top = std::min(16000.0, sr * .42);
         edge.assign(1, 60.0);
         while (edge.back() < top) { const double f = edge.back(); edge.push_back(f + std::max(b, f < 5000 ? f * .0595 : f * .19)); }
         n = (int)edge.size() - 2;
@@ -33,7 +34,7 @@ struct Bands {
     int most() const { return (W / 2 + 1) * 6; }
     // semis: the pitch the spectrum is read at. Each bin is spread over its own width, so no band falls between two bins
     void ties(double semis, std::vector<Tie>& t) const {
-        t.clear(); const double r = std::exp2(semis / 12), b = sr / W; int j = 0;
+        t.clear(); const double r = same::exp2(semis / 12), b = sr / W; int j = 0;
         for (int k = 1; k <= W / 2; k++) {
             float w[4] = {0, 0, 0, 0}; int first = -1;
             for (int s = -1; s <= 1; s++) {
@@ -71,13 +72,13 @@ struct Hits {
         e += (double)x * x; const double q = x - px; px = x; d += q * q * 20;
         if (++c < hop) return false;
         const double a = std::sqrt((e + d) / hop) + 1e-5; c = 0; e = d = 0;
-        top = std::max(a, top * std::exp(-hop / (sr * 6)));
-        lv[hopNo & 63] = 20 * std::log10(a); hopNo++;
+        top = std::max(a, top * same::exp(-hop / (sr * 6)));
+        lv[hopNo & 63] = 20 * same::log10(a); hopNo++;
         // the hop looked at stands five behind the newest: the rise may take three more hops
         const long long i = hopNo - 5; if (i < 1 || i < quietTill) return false;
         double mean = 0; int m = 0; for (long long k = std::max(0LL, i - back); k < i; k++) { mean += lv[k & 63]; m++; }
         mean = m ? mean / m : -100; const double hi = std::max(std::max(lv[i & 63], lv[(i + 1) & 63]), std::max(lv[(i + 2) & 63], lv[(i + 3) & 63]));
-        if (hi - mean <= rise || hi <= 20 * std::log10(top) - 36 || lv[i & 63] - lv[(i - 1) & 63] <= 1.5) return false;
+        if (hi - mean <= rise || hi <= 20 * same::log10(top) - 36 || lv[i & 63] - lv[(i - 1) & 63] <= 1.5) return false;
         quietTill = i + (long long)(.05 * sr / hop);
         // the exact place: where the first quarter of the rise's peak is reached
         const long long from = w - 5LL * hop, till = w - hop; float pk = 0; const long long M = (long long)ring.size() - 1;

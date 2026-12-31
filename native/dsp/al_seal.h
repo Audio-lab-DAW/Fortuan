@@ -10,6 +10,7 @@
 //   parts   the stretch in kParts equal parts, each with 32 bits of hash and its power: where the sounds part
 // Header only: 421Thalamus fills it in a render (engine/mix/seal_ear.h), the app keeps and compares it.
 #pragma once
+#include "al_same.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -67,7 +68,7 @@ private:
     uint64_t all_ = 1, at_ = 0, h0_ = 0x243F6A8885A308D3ull, h1_ = 0x13198A2E03707344ull; double s_[kK] = {}, e_ = 0; int part_ = 0;
 };
 
-inline double db(double power) { return power > 1e-30 ? 10 * std::log10(power) : -300; }
+inline double db(double power) { return power > 1e-30 ? 10 * al::same::log10(power) : -300; }
 
 struct Diff {                               // one point against its twin
     bool same = true;                       // bit for bit
