@@ -41,24 +41,24 @@ bool getRaw(In& in, void* d, size_t n) { if (in.at + n > in.b.size()) { in.bad =
 
 // ---------------------------------------------------------------- on the main computer
 struct Bridge {
-    NetLine far; std::string why;   // why: it never got there
+    NetLine wire; std::string why;   // why: it never got there
     sys::Line* app = nullptr; std::mutex* appM = nullptr; Door* door = nullptr; sys::Mem* doorMem = nullptr;
     struct One { Shared* sh = nullptr; sys::Mem mem; uint32_t sent = 0; };
     std::map<uint32_t, One> list; std::mutex listM;
 
     void say(uint32_t op, uint32_t id, const std::vector<uint8_t>& body) { std::lock_guard<std::mutex> g(*appM); if (!sendMsg(*app, {(uint32_t)body.size(), op, id}, body, nullptr)) sys::leave(0); }
     bool open(const std::string& host, int port, const std::string& key) {
-        far.s = net::connectTo(host, port, 2000);
-        if (far.s == net::kNone) { why = "the helper computer does not answer"; return false; }
-        net::limit(far.s, 5000);
+        wire.s = net::connectTo(host, port, 2000);
+        if (wire.s == net::kNone) { why = "the helper computer does not answer"; return false; }
+        net::limit(wire.s, 5000);
         const std::string mine = net::nonce(), tongue = helperTongue();
         char theirs[16]; char back[33];
         const std::string hello = tongue + std::string(96 - std::min<size_t>(tongue.size(), 96), ' ');
-        if (!net::sendAll(far.s, hello.data(), 96) || !net::readAll(far.s, theirs, 16)) { why = "the helper computer does not answer"; return false; }
+        if (!net::sendAll(wire.s, hello.data(), 96) || !net::readAll(wire.s, theirs, 16)) { why = "the helper computer does not answer"; return false; }
         const std::string say = mine + net::proof(key, "app" + std::string(theirs, 16) + mine);
-        if (!net::sendAll(far.s, say.data(), say.size()) || !net::readAll(far.s, back, 33) || back[0] != 1) { why = "the helper computer refused: wrong code, or another Fortuan version"; return false; }
+        if (!net::sendAll(wire.s, say.data(), say.size()) || !net::readAll(wire.s, back, 33) || back[0] != 1) { why = "the helper computer refused: wrong code, or another Fortuan version"; return false; }
         if (std::string(back + 1, 32) != net::proof(key, "helper" + mine)) { why = "that helper computer does not know the code"; return false; }
-        net::limit(far.s, 0);
+        net::limit(wire.s, 0);
         std::thread([this] { hear(); }).detach();
         std::thread([this] { blocks(); }).detach();
         return true;
@@ -80,11 +80,11 @@ struct Bridge {
         if (h.op == opDestroy) { std::lock_guard<std::mutex> g(listM); const auto it = list.find(h.id); if (it != list.end()) { it->second.mem.end(sizeof(Shared)); list.erase(it); } }
         if (h.op == opWinApp || h.op == opWinFrame || h.op == opWinClose) return;   // the window is on the helper's own screen
         if (!why.empty()) return say(opReply, h.id, {});
-        if (!far.send(h.op, h.id, in.b)) sys::leave(0);
+        if (!wire.send(h.op, h.id, in.b)) sys::leave(0);
     }
     void hear() {
         for (Head h{}; ; ) {
-            In in; if (!far.read(h, in)) sys::leave(0);   // gone: the app sees its process end and makes the plug-in grey
+            In in; if (!wire.read(h, in)) sys::leave(0);   // gone: the app sees its process end and makes the plug-in grey
             if (h.op == kOpCrashed) sys::leave(kAsCrashed);
             if (h.op != kOpDone) { say(h.op, h.id, in.b); continue; }
             std::lock_guard<std::mutex> g(listM);
@@ -117,7 +117,7 @@ struct Bridge {
                     putRaw(o, sh->notes, sizeof(NoteEvent) * (size_t)notes); putRaw(o, sh->autos, sizeof(AutoVal) * (size_t)autos);
                     for (int k = 0; k < inCh; k++) putRaw(o, sh->in[k], sizeof(float) * (size_t)frames);
                     sh->plays.store(1);
-                    if (!far.send(kOpBlock, kv.first, o.b)) sys::leave(0);
+                    if (!wire.send(kOpBlock, kv.first, o.b)) sys::leave(0);
                 }
             }
             ++door->asleep;
@@ -146,7 +146,7 @@ struct Served {   // one plug-in of one connection
 };
 void serveOne(net::Sock s) {
     Server& S = server();
-    NetLine far; far.s = s;
+    NetLine wire; wire.s = s;
     net::limit(s, 5000);
     std::string key; { std::lock_guard<std::mutex> g(S.m); key = S.key; }
     char hello[96], said[48];
@@ -177,26 +177,26 @@ void serveOne(net::Sock s) {
     std::thread fromRoom([&] {
         for (Head h{}; ; ) {
             In in; if (!readMsg(line, h, in, nullptr)) break;
-            if (h.op == opEvent) { far.send(h.op, h.id, in.b); continue; }
+            if (h.op == opEvent) { wire.send(h.op, h.id, in.b); continue; }
             if (h.op != opReply) continue;   // windows stay on this computer
             Asked a{0, 0}; { std::lock_guard<std::mutex> g(askedM); if (!asked.empty()) { a = asked.front(); asked.pop_front(); } }
             if (a.op == kOpShow) {
                 const bool ok = in.v<bool>(); in.v<int>(); in.v<int>(); const std::string err = in.s();
-                far.send(opReply, h.id, Out().v(ok).s(err).b); continue;
+                wire.send(opReply, h.id, Out().v(ok).s(err).b); continue;
             }
             if (a.op == opCreate && in.v<bool>()) {   // the app keeps its own path, not this computer's
                 in.s(); getInfo(in); const BusLayout bl = in.v<BusLayout>();
                 std::lock_guard<std::mutex> g(listM); const auto it = list.find(h.id);
-                if (it != list.end()) { Out o; o.v(true).s(""); put(o, it->second->asked); o.v(bl); far.send(opReply, h.id, o.b); continue; }
+                if (it != list.end()) { Out o; o.v(true).s(""); put(o, it->second->asked); o.v(bl); wire.send(opReply, h.id, o.b); continue; }
             }
-            far.send(h.op, h.id, in.b);
+            wire.send(h.op, h.id, in.b);
         }
-        if (!closing.load()) far.send(kOpCrashed, 0, {});   // the process here ended by itself
+        if (!closing.load()) wire.send(kOpCrashed, 0, {});   // the process here ended by itself
         net::shut(s);
     });
     int32_t prio = 0;
     for (Head h{}; ; ) {
-        In in; if (!far.read(h, in)) break;
+        In in; if (!wire.read(h, in)) break;
         if (h.op == kOpBlock) {
             std::lock_guard<std::mutex> g(listM); const auto it = list.find(h.id); if (it == list.end() || !it->second->sh) continue;
             Shared* sh = it->second->sh;
@@ -215,15 +215,15 @@ void serveOne(net::Sock s) {
         // only what a plug-in needs: nothing with a pointer or a path of the other computer's
         const bool quiet = h.op == opSet || h.op == opWinClose;
         const bool fine = h.op == opCreate || h.op == opDestroy || (h.op >= opPrepare && h.op <= opHasEditor) || h.op == opClose || (h.op >= opCanResize && h.op <= opTouched) || h.op == kOpShow || h.op == opSet;
-        if (!fine) { far.send(opReply, h.id, {}); continue; }
+        if (!fine) { wire.send(opReply, h.id, {}); continue; }
         if (h.op == opCreate) {
             PluginInfo info = getInfo(in); if (in.bad) break;
             auto one = std::make_unique<Served>(); one->asked = info;
             std::string path;   // from this computer's own list, never from the network
             { std::lock_guard<std::mutex> g(S.m); const std::string is = info.uid + "\n";
               for (auto it = S.here.lower_bound(is); it != S.here.end() && !it->first.compare(0, is.size(), is) && path.empty(); ++it) if (formatOf(it->second)->name() == info.format) path = it->second; }
-            if (path.empty()) { far.send(opReply, h.id, Out().v(false).s(info.name + " is not installed on the helper computer").b); continue; }
-            if (!one->mem.make(sizeof(Shared))) { one->mem.end(sizeof(Shared)); far.send(opReply, h.id, Out().v(false).s("the helper computer has no memory for it").b); continue; }
+            if (path.empty()) { wire.send(opReply, h.id, Out().v(false).s(info.name + " is not installed on the helper computer").b); continue; }
+            if (!one->mem.make(sizeof(Shared))) { one->mem.end(sizeof(Shared)); wire.send(opReply, h.id, Out().v(false).s("the helper computer has no memory for it").b); continue; }
             one->sh = (Shared*)one->mem.p; one->key = "helper " + std::to_string(h.id);
             info.path = path;
             Out o; put(o, info); const sys::Gift g = kid.give(one->mem);
@@ -231,7 +231,7 @@ void serveOne(net::Sock s) {
             o.v(g.h[0]).v(g.h[1]).v(g.h[2]);
 #endif
             Served* p = one.get();
-            p->waits = std::thread([p, &far, id = h.id] {
+            p->waits = std::thread([p, &wire, id = h.id] {
                 uint32_t last = p->sh->ack.load(); int32_t mine = 0;
                 for (;;) {
                     p->sh->asleep = 1;
@@ -244,7 +244,7 @@ void serveOne(net::Sock s) {
                     Out o; o.b.reserve(32 + (size_t)frames * 4 * (size_t)outCh);
                     o.v(last).v((int32_t)sh->ok).v(sh->latency.load()).v((int32_t)sh->latChanged.exchange(0)).v((int32_t)sh->reload.exchange(0)).v((int32_t)frames).v((int32_t)outCh);
                     for (int k = 0; k < outCh; k++) putRaw(o, sh->out[k], sizeof(float) * (size_t)frames);
-                    far.send(kOpDone, id, o.b);
+                    wire.send(kOpDone, id, o.b);
                 }
             });
             { std::lock_guard<std::mutex> a(askedM); asked.push_back({opCreate, h.id}); }
@@ -253,10 +253,10 @@ void serveOne(net::Sock s) {
             continue;
         }
         Out o; o.b = in.b; uint32_t op = h.op;
-        if (op == kOpShow) { std::lock_guard<std::mutex> g(listM); const auto it = list.find(h.id); if (it == list.end()) { far.send(opReply, h.id, {}); continue; }
+        if (op == kOpShow) { std::lock_guard<std::mutex> g(listM); const auto it = list.find(h.id); if (it == list.end()) { wire.send(opReply, h.id, {}); continue; }
             o = Out().s(it->second->key).s(it->second->asked.name + " (helping)"); op = opWinOpen; }
         const bool known = [&] { std::lock_guard<std::mutex> g(listM); return list.count(h.id) != 0; }();
-        if (!known) { if (!quiet) far.send(opReply, h.id, {}); continue; }
+        if (!known) { if (!quiet) wire.send(opReply, h.id, {}); continue; }
         if (!quiet) { std::lock_guard<std::mutex> a(askedM); asked.push_back({h.op, h.id}); }
         tell(op, h.id, o, nullptr);
         if (h.op == opDestroy) {
