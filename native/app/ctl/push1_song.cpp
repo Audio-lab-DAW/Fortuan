@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a song played from the Push 1's pads (docs/native-ui/controllers.md, "Play a song"). Shift + User opens and leaves it.
 // Play starts and stops the loop, Record switches between learning (you play along) and playing, Delete forgets, the arrows choose
 // the song, the strip and Shift + the first dial share the speed between you and the song. The dials turn the effects, the two thin rows

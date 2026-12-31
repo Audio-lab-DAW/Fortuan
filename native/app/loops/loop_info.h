@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a sound file says about itself beside its sound: tempo, beats, key and cut points. Acid WAV ("acid"), markers
 // and slices in WAV ("cue ") and AIFF ("MARK"), Apple Loops in AIFF ("basc") and in CAF. See docs/native-ui/sound-files.md.
 #pragma once

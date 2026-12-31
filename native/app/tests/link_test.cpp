@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Ableton Link in the app (rest/link_sync.cpp): what others change reaches the song, what is changed here reaches them, and
 // nothing goes round in circles. No network: song::Engine::linkSim is what the others do. The sound's half: native/tests/link_check.cpp,
 // the network's: native/tests/link_net.cpp.   fortuan_native_link_test --out DIR      (exit 0 = every check passed)

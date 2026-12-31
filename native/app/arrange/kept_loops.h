@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the loops kept by name in the arrangement's ruler (Ilja's pick LN3, 26 Dec 2026; the song's side is
 // song/kept_loops.cpp). Each is a thin bracket along the ruler's top edge, behind the numbers and the loop itself: a click makes
 // it the loop, a right-click has its menu. Drawn with the ruler, so a playing song repaints nothing of it.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Electrum's picture (type "etrum"; see inst_pics.h and melt_places.h). Two pools of metal, gold on the left and
 // silver on the right, and in each the emblem of the instrument that stands there. Melt lets them run into each other.
 //   a click on the upper line   another instrument        a click on the emblem   opens it

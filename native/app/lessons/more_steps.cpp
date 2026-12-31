@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the ten tutorials Ilja picked on 26 Dec 2026 (Look around, Your first beat, Record your voice or a guitar, Save and
 // export a song, Chords that fit, A melody over chords, Synth basics, Effects, From loop to song, Levels, pan, sends and groups).
 // Each step says what it checks, its live line, where it happens, how it is done, and what has to be there first.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: tracks that hold notes and audio side by side (docs/native-ui/arrangement.md "Notes and audio on one track"):
 // the song model, what the engine is sent, songs from before, drags and drops, the way to an instrument.
 //   fortuan_native_mixed_test --out DIR      (exit 0 = every check passed)

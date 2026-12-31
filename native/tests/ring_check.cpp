@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The ring the reverbs share (dsp/al_ring.h) and the Space reverb built on it (core/dev_reverb.h), docs/reverb-ring.md.
 // The ring alone: it is as loud as its formula says and rings as long as asked in each of its three bands; held, it
 // neither fades nor grows for a minute, also with swinging lines and with Shimmer; a new size fades in without a click

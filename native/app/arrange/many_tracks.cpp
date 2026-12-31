@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // One hand, many tracks (Ilja, 24 Dec 2026): Mute, Solo and record held and moved on over other tracks, Alt-click on Solo, and
 // the volume or pan of several selected tracks at once. The headers and the Mixer both use this. docs/native-ui/arrangement.md,
 // "Many tracks at once".
@@ -22,6 +25,7 @@ bool ArrangeScreen::flagOf(Flag what, int t) const {
 }
 
 void ArrangeScreen::flagsChanged(const std::vector<double>& was, const std::vector<char>& wasHeard, const std::vector<int>& tracks, bool mute) {
+  for (ArrMapPanel* mp : fMaps) mp->songEdited();  // the shape drawn before Play leaves out what is silent (roast r4-map)
   // only what shows it is redrawn: the track's own header, and for Mute its clips and the thin bars it has in the rows of
   // the groups around it (Solo changes nothing in the clips). Before, every click drew the whole arrangement again.
   for (int t : tracks) {

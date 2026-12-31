@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Hear only what an effect changes (alengine 1.77, Ilja, 24 Dec 2026): one device of the playing song is listened to, what comes out of
 // it minus what went in. What went in waits as long as the device itself is late (its look-ahead, a plug-in's reported latency), or
 // the difference would be an echo and not a difference. The chain fills it while it runs that device (graph.h); its sound is not

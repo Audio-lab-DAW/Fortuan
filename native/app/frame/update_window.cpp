@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the one update window (Ilja, 28 Dec 2026): it keeps its size and place while the steps come and go in it: a new
 // version found, downloaded, installed, and after the restart what is new in it. Help > What Is New is the same window.
 #include <algorithm>
@@ -191,12 +194,11 @@ class LogoView : public View {
   }
   void paint(SkCanvas* c, const Ctx& x) override {
     LogoLook k = logoLook(x.th.flat ? x.th.panel : x.th.panel2);
-    k.bar = pageC(0xfff5c84c);
     const float t = fRun.t0 < 0 && fMoves ? fRun.from : std::clamp(fRun.at(fNow), 0.f, 1.f);
     k.other = t * t * (3 - 2 * t);
     k.otherWave = k.bar;
     k.phase = (float)std::remainder(fPhase.turned() * 3, 2 * 3.14159265358979);
-    k.waveWidth = 38;
+    k.line = 38;
     drawFortuanLogo(c, bounds(), k);
   }
 

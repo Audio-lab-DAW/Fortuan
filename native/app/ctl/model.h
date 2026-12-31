@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): what a controller can see and do in the app. The controllers (Push 1, generic
 // MIDI with MIDI learn) talk only to this interface; the app's screens (song, engine, devices, browser, Mixer, clip
 // launcher) implement it. Tests use a made-up model. Everything is called on the UI thread.

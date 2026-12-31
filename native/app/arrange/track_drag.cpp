@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: dragging a track by its header, the way the old app did it. The track (a group with everything in it) moves
 // with the hand, the other rows slide out of the way, and the list already has the new order while the button is down.
 // Between the tracks of a group means inside it; at a group's lower end moving right goes in, moving left goes out.

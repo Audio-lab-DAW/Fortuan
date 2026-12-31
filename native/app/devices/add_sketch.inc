@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The drawings of "+ Add effect" (add_sketch.h): id (songs keep it: never change one), name, a line about it, group, the sounds it
 // fits (soundWords() in add_sketch.cpp; a capital = it fits very well), its lines, its filled parts. In a box of 22 x 98 points: x from -11
 // to 11, y down. The set was picked by Ilja on 25 Dec 2026, 80 of the 140 on the page.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB H30
 // Echo Tape's checks (task NB H30 step 1): the research's test signals and pass criteria (docs/research-echo-tape.md 6.4),
 // run straight on the device at 48 kHz in 512-frame blocks. No listening needed; prints one line per check.

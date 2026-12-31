@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task CPP stage 1 (Ilja, 20 Dec 2026: "translate it to C++ and implement it seamlessly"): the page's waveform analysis in
 // 421Thalamus. Two ports of index.html, operation for operation, so the numbers are the page's to the bit:
 //   ajPeaks  = peaks(buf)          2000 bins of min/max of the channels' mean (every 3rd frame) and of each channel

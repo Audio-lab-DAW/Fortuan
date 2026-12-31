@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the controller mappings ("this knob on this device moves that parameter"), as the old app's Controllers
 // page had them: range, takeover, endless knobs, feedback, kept for every project (prefs midi.maps) or in the song (its "ctl"
 // value). No drawing, no timers: the hub hands in messages and asks for the feedback to send.

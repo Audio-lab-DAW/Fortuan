@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the CPU meter of a device (mixer/device_load.h says what it knows): a sign and a number in the dark box of the
 // corner, left of Mix and Gain, and the card of its right click: the last 30 seconds, the numbers, the heaviest devices of the song
 // and what helps. The card of a plug-in's window is the same one.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7 part B): the mastering page for an album (album.page, album.export).
 #include <algorithm>
 #include <cmath>
@@ -212,6 +215,7 @@ void installB(AppCore& app, Reg& C) {
 
   installRefs(app, C);
   installOsc(app, C);
+  installPhone(app, C);
   C("album.page", "Mastering page (album sequence)…", "File", "album mastering sequence gap crossfade loudness cd", [ap] {
     fillAlbum(*ap, openSheet(*ap, "album", std::make_unique<Sheet>("Mastering page", 560)));
   });

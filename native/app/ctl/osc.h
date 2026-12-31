@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: OSC (Open Sound Control 1.0), the messages and the network port. What they do: ctl/osc_remote.h.
 // A port listens in a thread that only waits for the network. What a device sends that nobody allowed is thrown away there: the
 // app gets its address, never its messages.

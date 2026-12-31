@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 16): files, export and recording.
 //  - Exporter: the song (or stems) rendered by 421Thalamus offline (the engine's 'bounce'), then loudness / limiter /
 //    dither on a worker thread, written as WAV, FLAC or MP3, with a loudness report beside the file.
@@ -18,6 +21,7 @@
 #include "files/audio.h"
 #include "files/live_rec.h"
 #include "files/note_rec.h"
+#include "files/take_safe.h"
 #include "files/voice_in.h"
 #include "midiwin/sound.h"
 #include "include/core/SkRect.h"
@@ -204,6 +208,11 @@ class FileServices {
   void keepPlayed();                      // what the armed tracks just heard becomes clips
   int earlySeconds() const;               // the setting rec.early, 0 = off
   std::string earlyLine() const { return fEarlySent; }  // tests
+  // ---- a crash or a power cut leaves nothing behind (take_safe.h)
+  TakeSafe safe;
+  int putBack(const LostTakes& l, std::string& err);         // take_back.cpp
+  std::string takesFolder();                                 // where a recording that begins now is written
+  std::function<void(song::Song&)> nameSong;                 // gives the song its name in the autosave folder
   const NoteRec& noteTake() const { return fNotes; }
   std::string monitorLine() const { return fMonSent; }  // tests
   // tests: what the input would say, 0..1; below 0 = ask the engine
@@ -216,6 +225,7 @@ class FileServices {
   bool inputWanted() const;
   std::function<bool()> front;  // the app is in front
   bool recording() const { return fRec != RecOff || (fLive && fLive->on()); }
+  bool taking() const { return recording() || fSlotSound; }  // or sound goes into a slot of the Clips view: the song has to stay until it is in
   LiveRecorder* live() { return fLive.get(); }  // recording while Live plays (live_rec.h)
   ui::View* tickView() { return fTick.get(); }  // the wake that recording uses
   bool fDiscard = false;  // the recording that ends now is thrown away (rec.discard)
@@ -301,6 +311,11 @@ class FileServices {
   std::vector<std::pair<double, float>> fTakeLevels;  // beat and input level of the running pass, for the wave in the red clip
   std::string fMonSent;                           // the monitor list the engine has
 };
+
+// the song's key: what Song info says, else the key that fits its notes best (then guessed). root -1 = nothing to say.
+// The start screen's picture and the chord windows both ask here, so they never give two answers
+struct KeyFit { int root = -1; bool minor = false, guessed = false; };
+KeyFit fittingKey(const song::Song& s);
 
 // the pictures a .421 carries at its front: {"preview/icon.png" 512x512, "preview/wide.png" 1280x720}: the song's name,
 // tempo, length, track count and its arrangement from edge to edge (Finder, Explorer, the start screen): song_picture.cpp

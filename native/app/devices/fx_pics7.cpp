@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: two pictures of 24 Dec 2026, the same touch engine as the other effects' (fx_pics3.cpp).
 //   Bouncy Notes   the ball's way and the notes it plays; the numbers are the engine's (native/engine/core/dev_midifx.h, Bouncy)
 //   Rack           its chains as they are added up: how loud, where, muted or alone, and what the macros move (dev_rack.h);

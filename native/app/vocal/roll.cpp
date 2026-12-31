@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Vocal window's melody grid (parts.h). Notes stand with their words, the line through them is the pitch
 // that was sung, the chords stand at the top. A note is moved and stretched by hand; the two dots of a picked one set how
 // it slides in and how much vibrato it has.

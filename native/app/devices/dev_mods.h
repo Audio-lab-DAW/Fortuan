@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a device's own modulators, inside its frame between the side rail and the picture (the rail's
 // button with the dot and the arrow). Slots in columns of three with the wave, the name, a map button and a bin;
 // a click opens the slot's controls beside them; the empty slots add one.

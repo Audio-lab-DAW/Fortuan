@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (Ilja's picks, 25 Dec 2026): the small signs that show that something plays, records or is being made.
 //   Cassette   the sound the Browser plays now
 //   Cartouche  a cassette in our cartouche; its tape winds from the left pack to the right one (the song's tab, Export)

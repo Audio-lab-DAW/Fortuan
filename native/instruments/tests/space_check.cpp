@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The room built into Plant and FX (instruments/space.h): the Stage's ring in its light form, in place of the old
 // eight lines (docs/space-room.md). What must hold: it begins when the old room did and is dense from there; it
 // rings as long as the old one did in every band and is as loud (the numbers below were measured on the old room

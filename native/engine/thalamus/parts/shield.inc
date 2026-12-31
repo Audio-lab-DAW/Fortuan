@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, after render.inc.
 // The dropout shield (Ilja, 31 Dec 2026). A block that is not ready in time was a hole in the sound: an instrument too heavy for one
 // block, a plug-in that stops to think, memory that has to come back from the disk. Now the sound card's own thread does not
@@ -48,6 +51,12 @@ struct Shield {
 static thread_local int64_t tlBlockNs = 0;
 // the moment the sound card asked for the block that is being rendered (a late one is rendered some ms after that)
 static int64_t blockNs() { return tlBlockNs ? tlBlockNs : steadyNs(); }
+// until when a plug-in of its own process may take in that block (0: as long as it likes): seven tenths of it, the rest is for what comes after
+static int64_t blockDue(int64_t askedNs, int frames) {
+    if (shieldPatient()) return 0;
+    const double period = frames / std::max(8000.0, E.rate.load(std::memory_order_relaxed)) * 1e9;
+    return askedNs + (int64_t)(period * (SHD.easedNow.load(std::memory_order_relaxed) ? 1.7 : 0.7));   // eased: a block more
+}
 static bool shieldBusy() { return SHD.done.load(std::memory_order_acquire) != SHD.posted.load(std::memory_order_acquire); }   // the sound thread has a block in hand
 static uint64_t shieldLate() { return SHD.holes.load(std::memory_order_relaxed); }
 
@@ -160,6 +169,9 @@ static void shieldRun() { if (!SHIELD_HERE || SHD.run.load()) return; SHD.make()
 static void shieldEnd() { if (!SHD.run.load()) return; SHD.run = false; SHD.go.open(); if (SHD.t.joinable()) SHD.t.join(); }
 // the stream has stopped: a late block may still be on its way
 static void shieldIdle() { for (int i = 0; SHD.run.load() && SHD.done.load(std::memory_order_acquire) != SHD.posted.load(std::memory_order_acquire) && i < 40000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50)); }
+// the card is gone and the song goes on without it (parts/standin.inc): what was heard last is no longer in line with the song, and a
+// block still kept for the next call is old. No stream runs, so the card's side is ours
+static void shieldForget() { if (!shieldBusy()) { SHD.eased = false; SHD.easedNow = false; SHD.carrying = false; SHD.bandOn = false; SHD.steady = 0; SHD.calm = 0; SHD.often = 0; } }
 static std::string shieldJson() {
     Shield& H = SHD;
     return "{\"on\":" + std::string(tf(H.on.load())) + ",\"active\":" + tf(H.ready.load() != 0 && H.ready.load() == H.want.load()) + ",\"blocks\":" + std::to_string(H.shielded.load()) + ",\"holes\":" + std::to_string(H.holes.load()) + ",\"late\":" + std::to_string(H.late.load()) +

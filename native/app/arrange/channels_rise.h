@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (Ilja's pick, 27 Dec 2026): how the Mixer opens and closes. Every channel comes up from the transport bar as one
 // strip, the one nearest to the button first, brakes hard and lands with a tiny push; closing, they drop the other way round.
 // As the Genie it is one kept picture of the window, moved as an overlay: nothing under it is painted again.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 /* task PF P7 test (for: task H37): loads pf-thumb.dll without registering it, asks for a 256 px thumbnail of a .421 and writes it as a BMP.
    test_thumb.exe pf-thumb.dll song.421 out.bmp  -> exit 0 and "ok <w>x<h> <non-blank pixels>" */
 #include <windows.h>

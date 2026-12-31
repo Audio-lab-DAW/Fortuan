@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: updates inside the app (task IAU, 22 Dec 2026). Connects frame/updater.h (what the window shows and
 // checks) with the network and the worker threads (ai/net.h) and with the file work (frame/update_install.h).
 // Only the real app does this: Host::appPath() is empty in tests, self-tests and the browser.
@@ -23,7 +26,7 @@ namespace fs = std::filesystem;
 void AppCore::wireUpdates() {
   auto& u = fFrame->updater;
   u.setBuild(std::atoi(FN_BUILD_NUMBER));
-  fFrame->updateBusy = [this] { return fArr->playing() || fFiles2->recording() || fB1->running() || (fFiles2->exporter() && fFiles2->exporter()->busy()); };
+  fFrame->updateBusy = [this] { return fArr->playing() || fFiles2->taking() || fB1->running() || (fFiles2->exporter() && fFiles2->exporter()->busy()); };
   const std::string app = fHost.appPath();
   if (app.empty() || !fAi || !fAi->http) return;
   const std::string dir = fHost.settingsDir() + "/updates", resultFile = dir + "/result.json";
@@ -128,12 +131,12 @@ void AppCore::wireUpdates() {
   };
   io.whyNot = [app] { return frame::whyNotReplaceable(app); };
   io.notNow = [this]() -> std::string {
-    if (fFiles2->recording()) return "Stop recording first.";
+    if (fFiles2->taking()) return "Stop recording first.";
     if (fB1->running()) return "Wait until benchmark is done.";
     return "";
   };
   io.waitFor = [this]() -> std::string {  // the restart that comes by itself after the download never cuts anything off
-    if (fFiles2->recording()) return "Restarts when recording stops.";
+    if (fFiles2->taking()) return "Restarts when recording stops.";
     if (fB1->running()) return "Restarts when benchmark is done.";
     if (fArr->playing()) return "Restarts when song stops.";
     if (fArr->mode() == ui::ArrangeScreen::Mode::Live) return "Restarts when Live is closed.";

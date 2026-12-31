@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 10): the piano roll (see piano_roll.h).
 #include "core/ui/materials.h"
 #include "core/ui/glass_windows.h"
@@ -697,7 +700,7 @@ std::vector<MenuItem> PianoRoll::keyItems() {
   static const char* NN[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
   for (int i = 0; i < 12; ++i) {
     MenuItem m; m.label = NN[i]; m.check = true; m.checked = scale > 0 && root == i;
-    m.run = [this, i] { root = i; if (scale == 0) scale = 1; refreshBar(); fCanvas->invalidate(); keyPicked(); };
+    m.run = [this, i] { root = i; if (scale == 0) scale = 1; refreshBar(); fCanvas->invalidate(); keyPicked(); refreshChords(); };
     rt.kids.push_back(m);
   }
   items.push_back(rt);
@@ -706,7 +709,7 @@ std::vector<MenuItem> PianoRoll::keyItems() {
   const auto& S = pr::scales();
   for (size_t i = 0; i < S.size(); ++i) {
     MenuItem m; m.label = i == 0 ? "No key (chromatic)" : S[i].name; m.check = true; m.checked = scale == (int)i;
-    m.run = [this, i] { scale = (int)i; refreshBar(); fCanvas->invalidate(); keyPicked(); };
+    m.run = [this, i] { scale = (int)i; refreshBar(); fCanvas->invalidate(); keyPicked(); refreshChords(); };
     items.push_back(m);
   }
   items.push_back({"-"});
@@ -717,6 +720,7 @@ std::vector<MenuItem> PianoRoll::keyItems() {
     for (int i : s) notes[i].p = pr::snapToScale(notes[i].p, root, pr::scales()[scale].mask);
     commit("Fit notes into key");
   }});
+  if (moreKey) moreKey(items);
   return items;
 }
 

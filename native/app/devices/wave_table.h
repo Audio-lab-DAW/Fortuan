@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the song's own wavetables for Wavetable and Ballistic (song key "wtu"), as in the old web app: up to 16 frames,
 // each 255 harmonics as a sine and a cosine part. Every edit gives a table a new number, so nothing that keeps one by its
 // number (the engine, the pictures) can hold an old one.

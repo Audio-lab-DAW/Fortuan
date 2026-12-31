@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: devices picked in the chain, their groups, and the way into the user's library (Ilja, 24 Dec 2026).
 //   Pick: a click on a device's name; Cmd / Ctrl + click = one more or less, Shift + click = up to there, a click on a group's
 //   name = all of it. While the keyboard is with the devices the editing commands (Group, Copy, Delete ...) mean them.

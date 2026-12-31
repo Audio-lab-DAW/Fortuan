@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Where one sound is followed by another from one frame to the next while the song plays (an instrument exchanged, a device moved, a
 // plug-in switched, a clip cut, a track gone): the step between the two is taken away over 10 ms and the bend over 64 frames, so nothing
 // clicks. The new sound is there from the first frame on. Kept by the thread that renders; armed by the edit, with that thread off the graph (parts/scene.inc, stCarry).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A): tempo changes, time signatures, the skipped part and the clock's formats.
 //   fortuan_native_tempo_test --out DIR [--song FILE]      (exit 0 = every check passed)
 // With the engine linked (FN_ENGINE) it also renders and plays two clicks across a tempo change in 421Thalamus.

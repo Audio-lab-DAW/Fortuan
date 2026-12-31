@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Vector FM (preset "vfm") and Orbit (preset "orb"), native (task NI run 7): the app's two FM synthesizers on a field of
 // particles. Written in C++ after the app's worklets 'al-vfm' and 'al-orb' (index.html, 'Vector FM (v0.176)', vfCore,
 // vfmCore, orbPhys, orbCore); both share one sound engine and differ only in how the particles move:
@@ -440,7 +443,7 @@ protected:
         } else for (int s = 0; s < P.n; s++) { F_.ref[s]++; sl[ns++] = s; }
         V& v = vo_[nv_++];
         v = V();
-        v.pitch = pitch; v.hz = dsp::mtof(kf_ ? pitch : 60); v.vel = std::max(0.0, std::min(1.5, vel)); v.born = cnt_++;
+        v.pitch = pitch; v.hz = dsp::mtof(kf_ ? tuned(pitch) : 60); v.vel = std::max(0.0, std::min(1.5, vel)); v.born = cnt_++;
         v.nz = (uint32_t)pitch * 7919u + (uint32_t)v.born * 104729u + 1u; if (!v.nz) v.nz = 1;
         v.ns = ns; for (int i = 0; i < ns; i++) v.sl[i] = sl[i];
         v.pair = pn_ || P.ops < 2; v.L = v.pair ? 2 : P.ops; v.n = v.pair ? ns * 2 : ns;

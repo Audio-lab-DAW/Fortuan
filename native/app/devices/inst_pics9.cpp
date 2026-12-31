@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the own picture of Carousel (25 Dec 2026, Ilja's pick I1; see inst_pics.h): the ring with its things standing on it, as
 // high as their notes, and the pins that turn inside. The ring's tuning is the engine's own (engine/core/carou_tune.h).
 #include <array>

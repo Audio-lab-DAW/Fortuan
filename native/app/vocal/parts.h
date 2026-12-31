@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the parts of the Vocal window (window.h). They draw what `Model` holds and say what the hand did through their
 // callbacks; only the window (window.cpp) writes the song.
 #pragma once

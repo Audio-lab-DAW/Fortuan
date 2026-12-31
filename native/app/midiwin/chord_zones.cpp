@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Chord Match in three zones (see ZoneTool in chordmatch.h; docs/native-ui/push.md): chords on top, one row that
 // changes the chord you hold, and a melody below whose columns always are the same step from the chord's root.
 #include <algorithm>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A): the Master row's picture, as in the web app: a loudness map (K-weighted momentary loudness on a
 // fixed scale, -48 to 0 LUFS), a waveform, a colour waveform (low, mid, high) or an outline.
 // One cell per quarter beat. A cell shows an instant estimate from the clips (dim), what was heard while the song played, or

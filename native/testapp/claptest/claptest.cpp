@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A small CLAP file for the checks (fortuan_native_play_test --plugins): "Fortuan Test Tone", an instrument whose level and
 // steps are parameters, and "Fortuan Test Gain", an effect. It holds the host to the rules it can see: init and activate on
 // the main thread, start_processing before process, a request_callback answered, a timer that comes. With FORTUAN_TEST_TIME set to
@@ -25,6 +28,7 @@ struct P {
     double sr = 48000, phase = 0; int key = -1; bool started = false;
     std::atomic<int> called{0}, ticks{0};
     std::string told;
+    const clap_host_thread_pool_t* pool = nullptr; const clap_process_t* now = nullptr; float g = 1; std::atomic<int> pieces{0}, wrong{0}; int64_t yes = 0, no = 0;   // clap.thread-pool
 };
 P* me(const clap_plugin_t* p) { return (P*)p->plugin_data; }
 
@@ -73,6 +77,28 @@ const clap_plugin_state_t state = {   // written and read a few bytes at a time,
     [](const clap_plugin_t* p, const clap_istream_t* s) { double v[2]; size_t n = 0; while (n < sizeof v) { const int64_t k = s->read(s, (char*)v + n, sizeof v - n); if (k <= 0) return false; n += (size_t)k; } me(p)->level = v[0]; me(p)->steps = v[1]; return true; }};
 const clap_plugin_timer_support_t timer = {[](const clap_plugin_t* p, clap_id) { me(p)->ticks++; }};
 
+// the gain in 64 pieces, each on whatever thread the host likes; FORTUAN_TEST_POOL names a file for what came of it
+const uint32_t kPieces = 64;
+void piece(P* p, uint32_t k) {
+    const auto* x = p->now; const uint32_t a = x->frames_count * k / kPieces, b = x->frames_count * (k + 1) / kPieces;
+    for (uint32_t i = a; i < b; i++) for (int c = 0; c < 2; c++) x->audio_outputs[0].data32[c][i] = x->audio_inputs[0].data32[c][i] * p->g;
+    p->pieces++;
+}
+const clap_plugin_thread_pool_t workers = {[](const clap_plugin_t* q, uint32_t k) {
+    P* p = me(q);
+    auto* t = (const clap_host_thread_check_t*)p->host->get_extension(p->host, CLAP_EXT_THREAD_CHECK);
+    if ((t && !t->is_audio_thread(p->host)) || k >= kPieces || p->pool->request_exec(p->host, 1)) p->wrong++;   // asked from inside: the host has to say no
+    piece(p, k); }};
+bool shared(P* p, const clap_process_t* x, float g) {
+    if (!p->pool) return false;
+    p->now = x; p->g = g; p->pieces = 0;
+    const bool ok = p->pool->request_exec(p->host, kPieces);
+    if (ok && p->pieces != (int)kPieces) p->wrong++;
+    (ok ? p->yes : p->no)++;
+    if ((p->yes + p->no) % 50 == 1) if (FILE* o = std::fopen(std::getenv("FORTUAN_TEST_POOL"), "w")) { std::fprintf(o, "yes %lld no %lld wrong %d\n", (long long)p->yes, (long long)p->no, p->wrong.load()); std::fclose(o); }
+    return ok;
+}
+
 const clap_plugin_t* make(const clap_host_t* host, bool tone) {
     P* p = new P; p->host = host; p->tone = tone;
     clap_plugin_t& c = p->plug;
@@ -80,6 +106,8 @@ const clap_plugin_t* make(const clap_host_t* host, bool tone) {
     c.init = [](const clap_plugin_t* p) {
         auto* t = (const clap_host_thread_check_t*)me(p)->host->get_extension(me(p)->host, CLAP_EXT_THREAD_CHECK);
         if (t && !t->is_main_thread(me(p)->host)) return false;
+        if (std::getenv("FORTUAN_TEST_POOL")) me(p)->pool = (const clap_host_thread_pool_t*)me(p)->host->get_extension(me(p)->host, CLAP_EXT_THREAD_POOL);
+        if (me(p)->pool && me(p)->pool->request_exec(me(p)->host, 4)) return false;   // outside of a block
         me(p)->host->request_callback(me(p)->host);
         if (auto* h = (const clap_host_timer_support_t*)me(p)->host->get_extension(me(p)->host, CLAP_EXT_TIMER_SUPPORT)) { clap_id id; h->register_timer(me(p)->host, 20, &id); }
         return true; };
@@ -95,6 +123,7 @@ const clap_plugin_t* make(const clap_host_t* host, bool tone) {
         hear(p, x->transport);
         for (uint32_t i = 0; i < x->in_events->size(x->in_events); i++) event(p, x->in_events->get(x->in_events, i));
         const float g = (float)std::pow(10.0, p->level / 20);
+        if (!p->tone && shared(p, x, g)) return CLAP_PROCESS_CONTINUE;
         for (uint32_t i = 0; i < x->frames_count; i++) {
             if (p->tone) {
                 const float s = p->key < 0 ? 0.f : (float)std::sin(p->phase) * g;
@@ -109,6 +138,7 @@ const clap_plugin_t* make(const clap_host_t* host, bool tone) {
         if (!std::strcmp(id, CLAP_EXT_PARAMS)) return &params;
         if (!std::strcmp(id, CLAP_EXT_STATE)) return &state;
         if (!std::strcmp(id, CLAP_EXT_TIMER_SUPPORT)) return &timer;
+        if (!std::strcmp(id, CLAP_EXT_THREAD_POOL) && std::getenv("FORTUAN_TEST_POOL")) return &workers;
         return nullptr; };
     c.on_main_thread = [](const clap_plugin_t* p) { me(p)->called++; };
     return &c;

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Rebuild a Song from its audio (Ilja, 30 Dec 2026). A finished song comes in, a song with its structure
 // comes out: tempo, bar lines, sections, one track per sound, the notes on instruments. It is exact from the first run: a
 // Rest track holds whatever the other tracks do not, so the tracks add up to the file sample for sample. What instruments

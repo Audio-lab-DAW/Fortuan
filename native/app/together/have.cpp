@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: which plug-ins and devices the people of a shared song have (together.h): who hears a finished sound instead,
 // and "Shared only": the Browser and the menus show only what everybody has.
 #include <algorithm>

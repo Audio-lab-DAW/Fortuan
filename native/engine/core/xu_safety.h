@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The safety stage of every user device and script (the page's XT_SG worklet, line by line, stereo): task NP 16's, moved
 // here from dev_xu.h unchanged by task NP 20 (lane V, 5 Dec) so the script instrument (native/instruments/xs_inst.cpp)
 // can use it without the device headers. A 10 ms fade in, a ceiling at -1 dB, 50 ms above +12 dB mutes for 1.5 s, three

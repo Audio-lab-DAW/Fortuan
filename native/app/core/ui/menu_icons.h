@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task VMN, Ilja 22 Dec 2026: menus you can read by their pictures). One table of small line pictures for
 // menu entries, found by what the entry says ("Delete track" = the bin), so every menu of the app gets them without a line
 // of code at the place that opens it. An entry that brings its own picture (MenuItem::icon) keeps it.

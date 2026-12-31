@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP samples): the clip log behind the Where it clipped window (the page's CLG, #clgPop).
 // Every meter period in which a track (or the master) went over 0 dBFS is one hit; hits are grouped per track and bar
 // (at most 200 places, the oldest go first). The log is fed from the engine's meter lines (ArrangeScreen::onMeters: track ids, and "@master"

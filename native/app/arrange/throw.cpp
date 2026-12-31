@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's Throw button (the web app's FX throws): hold it on a return and the selected track sends into
 // that return at the Throw level (or its own send if that is higher), let go and it is as before. While the song plays the
 // throw is written as automation on the track's send lane: a clean step up and down.

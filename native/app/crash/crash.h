@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: crash reports (Ilja, 28 Dec 2026: "it should also be clear what the person was doing when the application
 // crashes"). docs/native-ui/crash-reports.md.
 // While the app runs, the last steps (commands, edits, windows) stand in a small file that is mapped into memory: writing one

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS (tools/own-system): files without a desktop around it. docs/native-ui/own-system-files.md.
 // This file: the ready-made folders, the drives that are plugged in, and copying. Nothing here draws.
 //   Drives: the system opens them (fortuan-system/drives) and writes what they are into /run/fortuan/drives. One thread sleeps

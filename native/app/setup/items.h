@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the setup asks (Ilja's picks, 28 Dec 2026: docs/native-ui/setup.md). Every question is a setting the app
 // has anyway: an option is the values it writes, so an answer and a change in Settings are the same thing. New question = a row
 // in items.cpp and a drawing in pics.inc.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: another Mac's Finder and any phone (Ilja's pick FM3, 26 Dec 2026). Off at every start and in Live.
 // What the system's tool "share" wrote into share.json is shown: the name in Finder with its password, and the page's address.
 #include "core/app_core.h"

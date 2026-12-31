@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the recordings of plug-in tracks in the whole app with the real 421Thalamus (docs/native-ui/plugins.md, "Recordings
 // that stand in"): one is made while nothing plays, goes into the saved song without an edit, and plays where the plug-in is not.
 //   fortuan_native_standby_test --out DIR --plugins FOLDER     (FOLDER: al-strict-synth; exit 0 = every check passed)

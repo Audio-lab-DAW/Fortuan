@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RECB): notes played while recording, and how they land in the song. Fed by the same path as the
 // Capture ring (midiwin::Hub::onNote): MIDI keyboards, the Push, the keyboard piano and Chord Match.
 //  - a note goes into the MIDI clip under its start; where there is none a clip is made (whole bars, or the loop), and one

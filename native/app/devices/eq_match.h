@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Match in the Pro EQ (30 Dec 2026): bands that bring one sound's tone to another's. The tones come as third
 // octaves in dB, 31 Hz to 16 kHz, measured by the assistant's ears (ai/measure.h toneOf); reading the song and rendering the track
 // is rest/match_tone.cpp. Pure, no state.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RECB): Record (see files.h). Audio takes come from 421Thalamus as files; notes from the Capture
 // path (midiwin::Hub::onNote) into NoteRec. No timer of its own: while recording, one wake of the window's frame clock
 // about 20 times a second moves the picture of the take (only the new slice repaints) and follows the loop.
@@ -8,6 +11,7 @@
 #include <filesystem>
 #include <set>
 
+#include "arrange/live_signs.h"
 #include "rest/rest.h"
 #include "arrange/arrange.h"
 #include "arrange/bar_parts.h"
@@ -520,7 +524,7 @@ void FileServices::toggleRecord() {
         Json j = Json::parse("{" + res + "}", &parsed);
         int n = 0, first = -1;
         std::string err = ok ? "" : recordProblem(res);
-        if (ok && parsed && j.find("takes") && fArr->song() == fRecSong) placeTakes(*j.find("takes"), n, first, err);
+        if (ok && parsed && j.find("takes") && fArr->song() == fRecSong) { placeTakes(*j.find("takes"), n, first, err); safe.ended(); }
         endRecord(n, first, err);
       });
       return;
@@ -596,9 +600,7 @@ void FileServices::toggleRecord() {
     go();
     return;
   }
-  std::string dir = (s.audioDir().empty() ? fs::temp_directory_path().string() : fs::path(s.audioDir()).parent_path().string()) + "/takes";
-  std::error_code ec;
-  fs::create_directories(dir, ec);
+  const std::string dir = takesFolder();
   fRec = RecStarting;
   e.recordInput = recInput.empty() ? fFrame.prefs.text("audio.input") : recInput;
   recChanged();
@@ -621,6 +623,12 @@ void FileServices::toggleRecord() {
     }
     go();
   });
+}
+
+std::string FileServices::takesFolder() {
+  song::Song& s = *fArr->song();
+  if (nameSong) nameSong(s);
+  return safe.folder(s);
 }
 
 void FileServices::placeTakes(const Json& takes, int& n, int& first, std::string& err) {
@@ -865,7 +873,8 @@ void FileServices::drawTake(SkCanvas* c, const SkRect& area) {
     if (ti < 0 || s.tracks[(size_t)ti].hidden) return;
     const float y = fArr->rowTop(ti) - v.y0 + 2, h = fArr->rowHeight(ti) - 4;
     if (y > area.bottom() || y + h < 0) return;
-    c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + h), body);
+    if (ui::stageLook.tracks) ui::drawStageTake(c, SkRect::MakeLTRB(X(from), y, X(to), y + h));
+    else c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + h), body);
     const float bar = h >= 34 ? 14 : 3;
     c->drawRect(SkRect::MakeLTRB(X(from), y, X(to), y + bar), head);
     if (!notes) {  // how loud it came in so far, as a wave

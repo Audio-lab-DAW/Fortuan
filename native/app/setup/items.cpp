@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the questions of the setup and the settings they write (items.h).
 #include "setup/items.h"
 
@@ -77,7 +80,7 @@ std::vector<Item> make() {
   add("islands", "Transport bar", {O("0", "One bar", {{"look.barIslands", kOff}}), O("1", "Three islands", {{"look.barIslands", kOn}})}, "0", "Settings > Layout");
   add("trackcol", "Track colour", of("look.trackColour", {{"pureLight", "Pure light"}, {"deep", "Deeper"}, {"full", "Full"}}), "pureLight", "Settings > Look");
   add("clipfill", "Clip colour", of("look.clipFill", {{"pure", "Pure light"}, {"head", "Strong header"}, {"full", "Full colour"}}), "pure", "Settings > Look");
-  add("grid", "Grid lines", numbers("look.gridBright", {{10, "Faint"}, {30, "Normal"}, {70, "Bright"}}), "30", "Settings > Look");
+  add("grid", "Grid lines", numbers("look.gridBright", {{10, "Faint"}, {18, "Normal"}, {60, "Bright"}}), "18", "Settings > Look");
   add("snap", "Snap", of("arrange.snap", {{"auto", "Smart"}, {"bar", "Bar"}, {"off", "Off"}}), "auto", "Grid button over tracks", "top.snap");
   add("screen", "Kind of screen", of("screen.kind", {{"lcd", "LCD"}, {"qdoled", "QD-OLED"}, {"lgoled", "LG OLED"}, {"auto", "Not sure"}}), "auto", "Settings > Look");
   add("scroll", "Zoom", of("arrange.zoomStyle", {{"picture", "Like a picture"}, {"wide", "Wider only"}}), "picture", "Settings > Arrange");
@@ -169,12 +172,10 @@ bool holds(const frame::Prefs& p, const Option& o) {
 
 const std::vector<Step>& steps() {
   static const std::vector<Step> v = {
-      {"from", "Coming from", "Which program do you know?", "you", {"keys"}, {}},
-      {"look", "Look", "How should it look?", "you", {"theme", "zoom", "screen"}, {"look"}},
+      {"you", "You", "Which program, and which look?", "you", {"keys", "theme", "zoom", "screen"}, {"look"}},
       {"tracks", "Tracks", "What do you want on a track?", "song", {"hdr", "density", "layout"}, {"layout", "tracks", "clips"}},
-      {"tools", "Tools", "How do you pick a tool?", "song", {"picker", "trigger"}, {"mouse"}},
-      {"notes", "Notes", "Where do notes open?", "song", {"noteplace"}, {"notes", "play"}},
-      {"sound", "Sound", "Where should sound go?", "sound", {"output", "input"}, {"rec", "sound", "files"}}};
+      {"tools", "Tools and notes", "Tools and notes", "song", {"picker", "trigger", "noteplace"}, {"mouse", "notes", "play"}},
+      {"sound", "Sound", "Is your sound right?", "sound", {"output", "input"}, {"rec", "sound", "files"}}};
   return v;
 }
 const std::vector<Group>& groups() {

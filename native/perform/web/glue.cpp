@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Push live performer in a web page (Pad Lab): the same code as in the app, compiled to WebAssembly. One copy runs on the page and
 // learns, one in the sound worker and plays; what was learned goes over as numbers.
 //   zig c++ -target wasm32-wasi -mexec-model=reactor -O3 -fno-exceptions -I../.. glue.cpp ../*.cpp -o perform.wasm

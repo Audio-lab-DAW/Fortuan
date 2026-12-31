@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Start my mix (Ilja's pick, 30 Dec 2026: "Listens and proposes EQ, level and dynamics you can accept or undo").
 // Every track is measured once; what to change stands in one list, each line with a tick. "Apply" puts the ticked ones in as one
 // undo step. The sums are here (no drawing), the window and the song edits in startmix.cpp.

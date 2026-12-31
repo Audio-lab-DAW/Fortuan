@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP5): the Workshop's Commands tab: own keys (the clash loser gives its key up and gets it back),
 // My toolbar in the top bar, macros (registered, run as one undo step, renamed, deleted), the commands file.
 //   fortuan_native_workshop_test --out DIR      (exit 0 = every check passed)

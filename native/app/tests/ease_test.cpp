@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task EASE): keys, palette and docs/commands.md.
 //   fortuan_native_ease_test --out DIR [--commands FILE]      (exit 0 = every check passed; FILE is written from the registry)
 #include <algorithm>
@@ -1061,6 +1064,18 @@ void testLogoDots() {
   int dark = 0;
   for (int x = 60; x < 300; ++x) dark += !bright(x, 150);
   check(bright(30, 150) && dark > 20, "Logo: the wave is cut out of the pill");
+  // one line width (Ilja, 30 Dec 2026): the end line, and the wave measured across its tallest top, are equally thick
+  k.unit = 0.4f;
+  bm.eraseColor(0xff17191c);
+  ui::drawFortuanLogo(&c, SkRect::MakeWH(400, 300), k);
+  auto part = [&](int x, int y) { return (SkColorGetR(bm.getColor(x, y)) - 0x17) / (double)(0xf4 - 0x17); };
+  const auto at = [&](float x) { return (int)std::lround(200 + (x - k.mid) * k.unit); };
+  double line = 0, top = 0;
+  for (int x = at(800); x < at(890); ++x) line += std::min(1.0, part(x, 150));
+  for (int y = 150 - 70; y < 150; ++y) top += 1 - std::clamp(part(at(268), y), 0.0, 1.0);
+  check(std::fabs(line - 13) < 0.6 && std::fabs(top - line) < 0.8, "Logo: the wave and the end line are equally thick");
+  const SkColor gold = bm.getColor(at(845), 150);
+  check(SkColorGetR(gold) > 200 && SkColorGetB(gold) < 140 && ui::logoGold(0xffffffff) != ui::logoGold(0xff000000), "Logo: the end line is gold, deeper on a light surface");
 }
 
 void testSettingsMark(Rig& r) {
@@ -1314,17 +1329,24 @@ void testComfort(Rig& r) {
   const uint64_t painted = W.stats().framesDrawn;
   num("comfort.brightness", 50);
   num("comfort.warmth", 0);
-  P.set("comfort.night", frame::Json(true));
+  num("comfort.nightLevel", 100);
   const SkColor dark = color(px, py);
   check(W.veiled() && std::abs((int)SkColorGetR(dark) - (int)SkColorGetR(day) / 2) <= 2 && std::abs((int)SkColorGetB(dark) - (int)SkColorGetB(day) / 2) <= 2, "Night: 50 % brightness halves every colour");
   num("comfort.warmth", 100);
   const SkColor warm = color(px, py);
   check(SkColorGetB(warm) < SkColorGetB(dark) && std::abs((int)SkColorGetR(warm) - (int)SkColorGetR(dark)) <= 1, "Night: warmth takes the blue away");
   check(W.stats().framesDrawn == painted, "Night: nothing is painted again for it");
-  num("comfort.brightness", 80);
-  num("comfort.warmth", 40);
+  num("comfort.nightLevel", 50);
+  const SkColor half = color(px, py);
+  check(std::abs((int)SkColorGetR(half) - (int)SkColorGetR(day) * 3 / 4) <= 2 && SkColorGetB(half) > SkColorGetB(warm), "Night: half the slider is half as dark and half as warm");
+  P.reset("comfort.brightness");
+  P.reset("comfort.warmth");
   r.settle(0.5);
   r.shot("comfort-night");
+  r.app->frame().cmds.run("view.night");
+  check(!C.night() && C.level() == 0, "Night: its command switches it off");
+  r.app->frame().cmds.run("view.night");
+  check(C.night() && C.level() == 50, "Night: and back to where the slider stood");
   int minute = 12 * 60;
   C.minuteOfDay = [&] { return minute; };
   P.set("comfort.nightWhen", frame::Json("clock"));
@@ -1335,7 +1357,7 @@ void testComfort(Rig& r) {
   check(C.night(), "Night: over midnight");
   minute = 7 * 60;
   check(!C.night(), "Night: off at the second hour");
-  P.set("comfort.night", frame::Json(false));
+  num("comfort.nightLevel", 0);
   r.settle(0.5);
   check(!W.veiled(), "Night: off, the picture is as it was");
   // dim when idle

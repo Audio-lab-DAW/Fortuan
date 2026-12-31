@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the numbers inside the pictures of Move, Distort, Widen, Chop and the plate (Ilja, 28 Dec 2026: "maybe have some
 // numbers as well in the visuals"). Flat: no gradient, no light. One colour for each kind of number: blue time, violet pitch, amber level.
 #pragma once

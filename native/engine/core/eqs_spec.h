@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task EQS S1 (alengine 0.80): the Pro EQ's live spectrum from 421Thalamus (lane EQS owns this file).
 //
 // Each Pro EQ of the playing project (RenderContext::taps, so never an export's) whose page entry carries its device id

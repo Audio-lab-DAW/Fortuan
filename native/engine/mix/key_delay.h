@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The real delay from a key to the ear, measured with a microphone: it hears the key being hit and then Fortuan's own sound.
 // Both come in through the same microphone, so its own delay falls out, and the keyboard, USB, the sound card and the air are in.
 //   While it measures, a note that is played makes a short chirp (np_sound.h) at the very sample its instrument would start

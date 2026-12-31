@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Smart snap, the sums (no drawing, no song): which grid step a zoom asks for, and which of several places
 // something in the hand goes to. The arrangement (arrange/snap.cpp) and the note editor (pianoroll/note_snap.cpp) share it.
 #pragma once

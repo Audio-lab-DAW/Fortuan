@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: when the Detail devices of the song render. The engine does the work (engine/thalamus/parts/detail.inc): it records
 // what reaches a device while the song stands, then renders from the playhead on. This part says when it may record, and
 // tells the devices' pictures how far it is (devices/detail_state.h). It sleeps while the song has no Detail.

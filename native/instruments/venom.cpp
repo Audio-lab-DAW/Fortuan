@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Ballistic (preset "venom"), native (task NI run 4): the app's wavetable synth (the al-venom worklet, SND-9 unison and
 // 2x drive, SND-10a cubic table reads, SND-11 modulation), written fresh in C++ on native/dsp.
 //   Oscillators A and B: the 16 built-in tables (16 frames each, 8 band-limited mip levels, made here once per process
@@ -36,6 +39,7 @@
 #include <map>
 #include <mutex>
 #include <vector>
+#include "../engine/core/shelf.h"
 #include "../dsp/al_base64.h"
 #include "../dsp/al_dsp.h"
 #include "../dsp/al_fft.h"
@@ -400,11 +404,11 @@ public:
             for (int i = 0; i < mgN_ * 3; i++) mg_[i] = G.a[i].num(0);
         }
         // task NI run 5: A and B tables 16 and up are the project's own (S.wtu), sent by the page as "_wtua"/"_wtub"
-        auto user = [&](const char* key, const char* rec, std::shared_ptr<const std::vector<float>>& dst) {
+        auto user = [&](const char* key, const char* rec, Shelf<std::vector<float>>& dst) {
             const double w = o[key].num(-1); const JValue& R = o[rec];
             std::shared_ptr<const std::vector<float>> t;
             if (w >= 16 && R.t == JValue::Object && (long long)R["k"].num(-1) == (long long)w - 16) t = userTable(R);
-            std::atomic_store(&dst, t);
+            dst.put(t);
         };
         user("aw", "_wtua", uA_); user("bw", "_wtub", uB_);
         // the casts; the one before stays held here until the next change, so the audio thread never frees one
@@ -413,7 +417,7 @@ public:
             CastPtr t;
             if (k != 0 && R.t == JValue::Object && R["k"].num(0) == k) t = readCast(R, sr_);
             castNow_[c].swap(castWas_[c]); castNow_[c] = t;
-            std::atomic_store(&cast_[c], t);
+            cast_[c].put(t);
         }
         Params q; q.v = o; notes_.read(q);   // the notes the unison steps on
         inJson_ = true;
@@ -429,7 +433,7 @@ public:
             auto t = std::make_shared<Cast>(*castNow_[c]);
             t->setRate(sampleRate);
             castNow_[c].swap(castWas_[c]); castNow_[c] = t;
-            std::atomic_store(&cast_[c], CastPtr(t));
+            cast_[c].put(CastPtr(t));
         }
         Instrument::prepare(sampleRate);
     }
@@ -448,8 +452,8 @@ protected:
         buildMatrix();
     }
     // the user's own tables on A and B (null: the built-in table aw/bw); a live change of the table knob drops them
-    std::shared_ptr<const std::vector<float>> uA_, uB_, uAp_, uBp_; bool inJson_ = false;   // uAp_/uBp_: this block's (audio thread)
-    CastPtr cast_[2], castP_[2], castNow_[2], castWas_[2];   // A's and B's cast: handed over, this block's, held by the control side
+    Shelf<std::vector<float>> uA_, uB_; const std::vector<float>*uAp_ = nullptr, *uBp_ = nullptr; bool inJson_ = false;   // uAp_/uBp_: this block's (audio thread)
+    Shelf<Cast> cast_[2]; const Cast* castP_[2] = {}; CastPtr castNow_[2], castWas_[2];   // A's and B's cast: handed over, this block's, held by the control side
     struct CV {   // a voice's way through one oscillator's cast
         const Cast* of = nullptr;
         al::dsp::CastTravel go; int i = 0; double place = 0, st = 0, lev = 0, gain = 0, t = 0;   // the cycle before the place, the curves there
@@ -497,9 +501,9 @@ protected:
     }
     void settle() override { for (int k : kSmooth) cur_[k] = tgt_[k]; }
     void changed(const std::string& key) override {
-        if (!inJson_ && key == "aw") std::atomic_store(&uA_, std::shared_ptr<const std::vector<float>>());
-        if (!inJson_ && key == "bw") std::atomic_store(&uB_, std::shared_ptr<const std::vector<float>>());
-        if (!inJson_ && (key == "acn" || key == "bcn")) std::atomic_store(&cast_[key == "bcn"], CastPtr());
+        if (!inJson_ && key == "aw") uA_.off();
+        if (!inJson_ && key == "bw") uB_.off();
+        if (!inJson_ && (key == "acn" || key == "bcn")) cast_[key == "bcn"].off();
         auto it = keyIndex().find(key);
         if (it == keyIndex().end()) return;
         const int i = it->second;
@@ -514,8 +518,8 @@ protected:
     void onAllOff() override { for (V& v : all()) if (v.on) { v.rel = true; v.fast = true; } }
 
     void renderSpan(float* L, float* R, int n) override {
-        uAp_ = std::atomic_load(&uA_); uBp_ = std::atomic_load(&uB_);
-        castP_[0] = std::atomic_load(&cast_[0]); castP_[1] = std::atomic_load(&cast_[1]);
+        uA_.look(); uB_.look(); uAp_ = uA_.get(); uBp_ = uB_.get();
+        for (int c = 0; c < 2; c++) { cast_[c].look(); castP_[c] = cast_[c].get(); }
         for (int at = 0; at < n; at += kChunk) {   // the room works on pieces, all the rest sample by sample
             const int m = std::min((int)kChunk, n - at);
             double l[kChunk], r[kChunk], wdv[kChunk], mbv[kChunk], g[kChunk], rm[kChunk];
@@ -616,7 +620,7 @@ private:
         const int mono_ = Pi(mono);
         v.on = true; v.note = note; v.vel = vel; v.age = 0; v.rel = v.fast = false;
         v.es1 = v.es2 = v.es3 = v.es4 = 0; v.e1 = v.e2 = v.e3 = v.e4 = 0; v.mgi = 0; v.ac = 0; v.fmA = v.fmB = 0; v.cn = 0;
-        v.fq = (mono_ && P(gl) > 0) ? last_ : note; v.ps = 0; v.first = true; v.cv[0] = v.cv[1] = CV();
+        v.fq = tuned((mono_ && P(gl) > 0) ? (int)last_ : note); v.ps = 0; v.first = true; v.cv[0] = v.cv[1] = CV();
         v.os[0].init(); v.os[1].init(); std::memset(v.s, 0, sizeof v.s); std::memset(v.cbL, 0, 2048 * sizeof(float)); std::memset(v.cbR, 0, 2048 * sizeof(float)); v.cw = 0;
         const double T = (double)t_ / sr_;
         v.lp1 = Pi(l1m) ? fr1(T * lr(1)) : P(l1p) / 360; v.lp2 = Pi(l2m) ? fr1(T * lr(2)) : P(l2p) / 360;
@@ -949,12 +953,12 @@ private:
         for (int k = 0; k < nmx_; k++) mo[mx_[k][1]] += sv[mx_[k][0]] * mxa_[k];
         const int ft_ = Pi(ft), wA = Pi(awm), wB = Pi(bwm);
         const bool fo_ = Pi(fo) != 0;
-        const Cast *cA = castP_[0].get(), *cB = castP_[1].get();
+        const Cast *cA = castP_[0], *cB = castP_[1];
         // every 8 samples: pitch, unison spread, levels, filter coefficients (as the app)
         if (step) {
             if (us_ & 96) { v.x1 = std::exp2(mo[23] * 3); v.x2 = std::exp2(mo[24] * 3); }   // an LFO's speed: three octaves at 100 %
             const double gcf = P(gl) > 0 ? 1 - std::exp(-3 / (P(gl) * sr)) : 1;
-            if (const KeyGlide* kg = keyGlide()) kg->go(v.kp, v.fq, v.note, gcf); else v.fq += (v.note - v.fq) * gcf;
+            if (const KeyGlide* kg = keyGlide()) kg->go(v.kp, v.fq, tuned(v.note), gcf); else v.fq += (tuned(v.note) - v.fq) * gcf;
             const double base = v.fq, pAll = mo[10] * 24; double pA = mo[8] * 24 + pAll, pB = mo[9] * 24 + pAll;
             v.st0A = pA; v.st0B = pB;
             if (cA) { cast(v, 0, *cA, mo[4], mo[21], base + Pi(aoc) * 12 + Pi(ase) + P(afi) / 100 + pA - cA->root); pA += v.cv[0].st * P(acp); } else if (v.cv[0].of) v.cv[0] = CV();

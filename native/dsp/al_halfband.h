@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 2x and 4x by a polyphase IIR halfband: two chains of first-order all-passes, no latency to report (2.4 samples of delay
 // in the lows at 2x). Included one by one. Shared since task SE6 (24 Dec 2026): Filter v2, Drive, Saturate, Drum Bus, Glue
 // (engine/core, where it came from: dev_filt.h, task NB FX run 39 and tasks SE1 and SE3) and the Grid's voices.

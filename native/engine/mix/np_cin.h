@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NP 29 (alengine, 7 Dec): the count-in's clicks played by the engine, in the head start of a Play.
 // Before: with a count-in, 'play' got the head start ("inMs") and the page's web engine clicked the count-in on its own output,
 // so the clicks and the song's first beat came out of two devices (two latencies), and the web engine had to wake for them.

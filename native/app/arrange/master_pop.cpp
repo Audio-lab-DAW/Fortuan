@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer button's right-click window, as in the old app: the master's fader and meters, its highest
 // level, "Where it clipped" and Reset. Also "Go to bar" (a click on the BAR box).
 #include <algorithm>

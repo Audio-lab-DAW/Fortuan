@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the place the ear hears. The engine is ahead of it by the sound card's delay (some ms, on Bluetooth 0.2 s), so the
 // playhead shows where the engine was that long ago. It looks the place up instead of counting back: a loop, a jump and a tempo change
 // are then seen when they are heard.

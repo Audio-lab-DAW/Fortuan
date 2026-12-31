@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "core/ui/menu_icons.h"
 
 #include "core/ui/sharp.h"
@@ -185,7 +188,7 @@ const std::pair<const char*, const char*> kWords[] = {
     {"waveform", "wave"}, {"spectrum", "wave"}, {"spectral", "wave"}, {"strip", "crop"}, {"about", "info"}, {"help", "info"},
     {"what", "info"}, {"where", "find"}, {"window", "window"}, {"master", "bars"}, {"favourite", "star"}, {"star", "star"},
     {"merge", "box"}, {"join", "box"}, {"glue", "box"}, {"audio", "wave"}, {"midi", "keys"}, {"presets", "star"},
-    {"preset", "star"}, {"take", "tracks"}, {"takes", "tracks"}, {"playhead", "play"}, {"start", "play"}, {"restart", "play"},
+    {"preset", "star"}, {"file", "save"}, {"clip", "crop"}, {"transport", "play"}, {"mix", "sliders"}, {"view", "eye"}, {"take", "tracks"}, {"takes", "tracks"}, {"playhead", "play"}, {"start", "play"}, {"restart", "play"},
 };
 
 // the parts of a picture that close: they end where they began. A line that stays open (an arrow, a wave) gets no fill

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the CPU of every device (mixer/device_load.h): twice a second the Mixer's reading goes to the devices that are in
 // sight and to the plug-ins' windows, and to the open card of a right-click. Nothing at all while none of them shows.
 #include <algorithm>
@@ -71,7 +74,7 @@ ui::DeviceLoad AppCore::loadOf(const std::string& track, const std::string& id) 
     if (T.at(i).get("id").str() == track) {
       const fm::Value d = deviceIn(T.at(i), id);
       const std::string key = d.isObj() ? plugKeyOf(d) : std::string();
-      return fLoads.of(track, id, isOn(d), !key.empty() && fPlug && (fPlug->gone().count(key) || fPlugDown.count(key)));
+      return fLoads.of(track, id, isOn(d), !key.empty() && fPlug && (fPlug->down(key).state == dev::PlugDown::Off || fPlugDown.count(key)));
     }
   return {};
 }

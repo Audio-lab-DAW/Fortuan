@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The native instruments' interface and registry (task NB2, lane NB2: native/instruments/).
 //
 // An instrument takes notes and writes a stereo block. Notes land on the exact frame given (offset inside the next
@@ -20,6 +23,7 @@
 #include <string>
 #include <vector>
 #include "../engine/core/json_value.h"
+#include "../engine/core/key_tuning.h"
 #include "../engine/core/song_notes.h"
 #include "../dsp/al_dsp_base.h"
 
@@ -41,7 +45,7 @@ public:
     // the note that sounds at `now` on the way to tgt; the end of the way is always the note played, in the key or not
     double step(double now, double tgt) const {
         if (std::fabs(now - tgt) < .5) return tgt;
-        const double q = SongNotes::snap((int)std::lround(now), notes.at(beat));
+        const double q = tuning.at(SongNotes::snap((int)std::lround(now), notes.at(beat)));
         return (now < tgt ? q >= tgt : q <= tgt) ? tgt : q;
     }
     double stepHz(double now, double tgt) const { return now == tgt ? tgt : hz(step(st(now), st(tgt)), tgt); }
@@ -62,7 +66,7 @@ public:
         n += (want - n) * soft; f = std::fabs(want - n) < 1e-3 ? hz(want, want == t ? tgt : 0) : hz(n, 0);
         p.said = f;
     }
-    SongNotes notes; double beat = 0; bool on = false;
+    SongNotes notes; double beat = 0; bool on = false; KeyTuning tuning;
 private:
     static double st(double f) { return 69 + 12 * al::smath::log2(f / 440); }
     static double hz(double q, double same) { const double f = 440 * al::smath::exp2((q - 69) / 12); return same > 0 && std::fabs(f / same - 1) < 1e-9 ? same : f; }
@@ -80,14 +84,20 @@ public:
     // a number in the app's units; clamped to the knob's range
     void set(const std::string& key, double v) {
         for (const ParamInfo& p : params())
-            if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); vals_[key] = v; quiet_ = 0; changed(key); return; }
+            if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); placeOf(key) = v; quiet_ = 0; changed(key); return; }
         if (key == "og") { outDb_ = std::max(-24.0, std::min(24.0, v)); return; }   // the device's Gain fader, for an instrument with no "og" of its own
         if (key == "gkey") key_.on = v >= .5;
         else if (key == "kp") key_.notes.base = (uint16_t)(((int)v & 0xFFF) ? (int)v & 0xFFF : 0xFFF);   // the song's key moved
         quiet_ = 0; setExtra(key, v);
     }
+    // on the loading thread, once its settings are in: room for every number it has not been given yet
+    void places() { for (const ParamInfo& p : params()) if (!vals_.count(p.key)) spare_[p.key] = p.def; }
     // Glide in steps of the key: the notes it may use, from the instrument's settings (scene_load), and the song's beat
-    void keyNotes(const JValue& o) { if (o["gkey"].t == JValue::Undefined) return; Params q; q.v = o; key_.notes.read(q); }
+    void keyNotes(const JValue& o) { if (o["tun"].t == JValue::String) setTuning(o["tun"].s); if (o["gkey"].t == JValue::Undefined) return; Params q; q.v = o; key_.notes.read(q); }
+    // where the song's keys sound ("tun", engine/core/key_tuning.h; empty: as ever). Also while it plays, on the audio thread: the next
+    // note stands there. Drums, slices and the sung lines of a Vocal do not ask
+    void setTuning(const std::string& t) { if (t.empty() && !key_.tuning.on) return; key_.tuning.read(t); quiet_ = 0; for (int i = 0; i < 4; i++) if (Instrument* in = place(i)) in->setTuning(t); retuned(); }
+    void tuneAs(const Instrument& main) { if (key_.tuning.turn == main.key_.tuning.turn && key_.tuning.on == main.key_.tuning.on) return; key_.tuning = main.key_.tuning; for (int i = 0; i < 4; i++) if (Instrument* in = place(i)) in->tuneAs(main); retuned(); }   // an expression lane, as its track
     void keyBeat(double beat) { key_.beat = beat; }
     double outDb() const { return outDb_; }
     void setOutDb(double db) { outDb_ = db; }
@@ -252,6 +262,9 @@ private:
     KeyGlide key_;
 
 protected:
+    double tuned(int key) const { return key_.tuning.at(key); }   // the key in half steps, 69 = 440 Hz: what a note's pitch is worked out from
+    const KeyTuning& tuning() const { return key_.tuning; }
+    virtual void retuned() {}
     const KeyGlide* keyGlide() const { return key_.on ? &key_ : nullptr; }   // null: glide as ever
     double keySoft(double sec) const { return 1 - al::smath::exp(-sec / .003); }     // KeyGlide::go's soft for steps that far apart
     virtual void reset() {}
@@ -288,6 +301,12 @@ protected:
 
     double sr_ = 48000, bpm_ = 120;
     std::map<std::string, double> vals_;
+    std::map<std::string, double> spare_;   // a place for every number that has none yet: the first move of a knob takes no memory
+    double& placeOf(const std::string& key) {
+        auto it = vals_.find(key); if (it != vals_.end()) return it->second;
+        if (auto h = spare_.extract(key)) return vals_.insert(std::move(h)).position->second;
+        return vals_[key];
+    }
     double bendT_ = 0, bend_ = 0, modT_ = 0, pressT_ = 0, depth_ = 0, lfo_ = 0, pmRate_ = 0, pmC_ = 0, pmInc_ = 0;
 
 private:

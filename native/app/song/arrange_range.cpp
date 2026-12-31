@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-C): cut, copy, paste, move, mute and split a time range over tracks and lanes. A range is taken
 // out of, and laid over, the song with the same pieces of time as a section block (song/arrange_time.h), one track or lane
 // at a time, so repeat chains, fades, envelopes and bent lines are cut the same way everywhere.

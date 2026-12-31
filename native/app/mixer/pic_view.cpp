@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's pictures drawn from a look at the sound (pic_view.h): Tone, Clash, Punch, Ride, Spectrum
 // and the eight stereo pictures. Sizes and colours are those of the design Ilja picked (23 Dec 2026).
 #include "mixer/pic_view.h"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Cortex's features from audio in (task CX-E2): the input resampled to 16 kHz, the Live and the Studio pitch tracker, loudness
 // and brightness, one control frame every 64 samples (4 ms). Exactly docs/cortex-dsp.md section 2 (reference:
 // tools/cortex-lab/features.py; checks against tools/cortex-lab/refs/tracker.cxref in tests/cortex_check.cpp).

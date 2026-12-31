@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: see mix_in.h. A .mov or .mp4 is a tree of boxes: [size][name][...]. 'moov' says for every track where its
 // pieces (chunks) lie in the file. Here every piece of the picture (and of its time code track) is copied into a new 'mdat',
 // half a second of sound between them each time, and 'moov' is written again with the new places.

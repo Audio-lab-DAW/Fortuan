@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Bad Signal's crusher (25 Dec 2026): five converters that were never good enough, at a clock of their own.
 //
 //   stairs    plain numbers with too few bits. What the rounding does to the sound is the choice `dith`: nothing (the error follows

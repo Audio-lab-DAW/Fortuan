@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Outboard ('outbd'), 30 Dec 2026: sends a track to hardware on other outputs of the sound card and takes what comes back from its
 // inputs, in time with the song. An insert (a compressor, a pedal), a send alone, or an input alone (a synth that a MIDI track plays).
 //

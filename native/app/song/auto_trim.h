@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the trim of an automation lane (Ilja, 25 Dec 2026): one amount that lifts or lowers the whole line (the fader
 // in the lane's header), and dots of its own that bend that amount over time (the faint yellow line in the lane).
 //   S.pautoT["<knob>"] = {l: the fader, d: [dots of the trim line], o: [the lane as it was drawn, without its trim]}

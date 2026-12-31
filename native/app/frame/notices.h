@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): notifications. One gate in front of Window::notify (the page's NTQ rules, Ilja 15 Dec:
 // "too many notifications"): errors and results show; tips show once; quiet ones go only to the bell list. A list of the
 // last 100 notices (the bell), and every shown notice is also announced to the screen reader hook.
@@ -14,10 +17,12 @@ namespace fn::frame {
 class Notices {
  public:
   enum Mode { Auto, Loud, Quiet, Once };
-  struct Entry { std::string text; int kind; bool shown; double time; };
+  struct Entry { std::string text; int kind; bool shown; double time; std::function<void()> go = {}; };
   Notices(ui::Window& w, Prefs& p) : fWin(w), fPrefs(p) {}
   // true = a card was shown
   bool post(const std::string& text, int kind = 0, Mode m = Auto);
+  // no card: a line under the bell that opens something when pressed. The same text again takes the older one's place
+  void offer(const std::string& text, std::function<void()> go);
   const std::vector<Entry>& history() const { return fHist; }
   int unread() const { return fUnread; }
   void clear() { fHist.clear(); fUnread = 0; }

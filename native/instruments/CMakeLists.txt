@@ -227,3 +227,7 @@ add_executable(pno_render ${AL_NATIVE}/../tools/native-lab/pno_render.cpp $<TARG
 target_include_directories(pno_render PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(pno_render PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
 # ==== end task PNO ====
+# the song's own tuning: every instrument that plays keys follows it, and without one nothing changes (30 Dec)
+add_executable(tuning_check tests/tuning_check.cpp $<TARGET_OBJECTS:al_instruments>)
+target_include_directories(tuning_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
+target_compile_definitions(tuning_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)

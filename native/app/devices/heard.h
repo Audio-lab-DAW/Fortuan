@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the notes an instrument is playing now, for its picture (the old app's tm / act / age / hit). The sound engine
 // tells which notes its track got (song::Engine::playedNotes), AppCore hands them to the dock once a frame, PictureView keeps
 // them and draws the moving parts at most `rate` times a second, only while something sounds.

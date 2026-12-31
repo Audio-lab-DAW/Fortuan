@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Sound seal (docs/sound-seal.md) in the whole app with the real 421Thalamus: made after a save, compared after the
 // song is opened on another computer, left out once the song was changed; and the seal's own arithmetic (dsp/al_seal.h).
 //   fortuan_native_seal_test --out DIR     (exit 0 = every check passed)

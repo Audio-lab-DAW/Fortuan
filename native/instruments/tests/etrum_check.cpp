@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Electrum (etrum.cpp): two instruments in one, and the four ways of Melt between them.
 // ./etrum_check ; prints one line each, exit 1 when something is wrong.
 #include "../instrument.h"

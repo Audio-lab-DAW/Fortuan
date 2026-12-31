@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the name of a low clip (Ilja, 25 Dec 2026). Zoomed out this far a clip has no name strip: its notes, its wave and
 // its automation have the whole clip, and the name floats over them, small. While the pointer is near the name it steps back a
 // little, never away, so what lies under it reads. Moves only when the pointer comes or goes (the timeline's tick).

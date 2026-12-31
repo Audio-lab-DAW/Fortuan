@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: when the sound had gaps or the pictures came too late, Fortuan offers to report it (Ilja, 29 Dec 2026: "ask
 // people to send reports so it's not forced or anything, and they know what's going on"). It asks at most once a day, only
 // while nothing plays, in one small line that goes by itself. And it says when a crash this computer reported is fixed.

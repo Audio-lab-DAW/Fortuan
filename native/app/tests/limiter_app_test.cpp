@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Limiter in the whole app (28 Dec 2026): its picture shows the song, a click on Learn, Fix, a section, Copy, On / Off, the end
 // of a section and the white line does what it says, and Match and Dry are only heard. --engine: with 421Thalamus' own sound.
 #include <algorithm>

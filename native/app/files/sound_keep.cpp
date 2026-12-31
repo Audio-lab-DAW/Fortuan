@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RECB): Capture's sound buffer in the app: the engine's line, the input it listens to, and a kept
 // part's way into the song (midiwin/sound.h).
 #include <cmath>

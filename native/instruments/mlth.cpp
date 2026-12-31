@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Monolith ('mlth'), task MLT (19 Dec 2026): a modeling synth in the spirit of an exciter-into-resonators instrument. Something
 // sets an object ringing (Impact: a click, hard or soft, smeared into a scratch by Diffuse; Noise: white, coloured, crackle or a
 // pulse at the note, with its own envelope and a delay after the impact) and two resonators ring with it:
@@ -227,7 +230,7 @@ private:
         nSc_ = .015 * std::sqrt(.2 / Tx);
         ss_ = nl_ == 4 ? std::sin(th) / std::sqrt(3.0) : std::sin(th); oin_ = 4;
     }
-    double noteHz(int n) const { return 440 * std::pow(2.0, (n - 69 + tune_ + fine_ / 100) / 12); }
+    double noteHz(int n) const { return 440 * std::pow(2.0, (tuned(n) - 69 + tune_ + fine_ / 100) / 12); }
     // the per-note part: band and loop coefficients from the note's frequency now; keeps the states
     void design(Voice& v, bool keep) {
         const double sr = sr_, rel = v.held ? 1 : 1 - .97 * rdamp_, f = v.fNow * pm_, sp = spread_;

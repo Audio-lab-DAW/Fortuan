@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Ableton Link without a network (engine/mix/np_link.h, thalamus/parts/link.inc): the engine is compiled into this program, its device
 // callback is called by hand, and a made-up session with a clock of its own stands in for the others. What is measured is the sound:
 // a song with a click on every beat, louder on the first of each bar, against the session's beat at the moment the click leaves.

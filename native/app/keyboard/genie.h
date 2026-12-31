@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a window that is sucked into its button when it is hidden and flows out of it when it comes back (Ilja,
 // 6 Dec 2026: "like it's getting sucked inside of the button"; the button gets a little brighter as it arrives and settles).
 // It draws a picture of the window, bent like a funnel, as an overlay: nothing under it is painted again.

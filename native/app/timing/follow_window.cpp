@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: "Make the tempo follow this clip": a recording that was played freely stays as it is, the song's beats and bars go
 // onto what was played. The window shows the beats that were found before anything is changed: half or double speed, which one is
 // beat 1, a beat dragged to where it belongs, and what it sounds like with clicks. Keep writes it as one undo step.

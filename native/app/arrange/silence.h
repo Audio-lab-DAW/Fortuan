@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Insert silence window (Create > Insert Silence…, Cmd/Ctrl+I without a time range). Empty time goes in
 // on every track, and everything after it moves later: Song::editTime does the work, this only asks how much and where.
 #pragma once

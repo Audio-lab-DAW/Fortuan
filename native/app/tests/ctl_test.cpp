@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): headless checks of the controllers: the hub on a virtual MIDI system, generic MIDI and
 // MIDI learn, and the Push 1 profile byte for byte (hello, screen lines, pads, buttons, modes, hold menus, arpeggiator,
 // browser, pressure, stepped pulses, brightness, goodbye), plus a picture of the app's Push window.

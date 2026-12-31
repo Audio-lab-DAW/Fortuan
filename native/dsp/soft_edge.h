@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A held value that jumps between two samples, without the fold-back of a naive jump (25 Dec 2026: the crusher in Ballistic's
 // filter). The naive staircase plus what is missing between it and a band-limited step, 16 samples long; 8 samples late.
 #pragma once

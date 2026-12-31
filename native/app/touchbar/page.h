@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: one page of the touch strip above the keyboard (touchbar/bar.h). A page draws into the room it is given, in
 // points (the strip is 30 points high), and is told where a finger is. It has no timer: changed() is asked with the app's own
 // frames.

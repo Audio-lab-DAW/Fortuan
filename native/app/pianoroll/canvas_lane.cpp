@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the lane under the notes (Ilja's picks of 23 Dec 2026): loudness as flags, or as ribbon, dots, bars, lines,
 // stems or heat; a note's chance, slide and pressure in lanes of their own; the lane names in the key column, never over a
 // note's mark; and lines and curves pulled across a lane, which every note under them follows.

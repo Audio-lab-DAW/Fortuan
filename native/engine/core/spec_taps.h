@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Live pictures of the master and of single tracks for the app's analyser (native/app/arrange/analyser.h).
 //
 // The app names what it shows with {"cmd":"spectrum","ids":"@master,t3"} (at most SLOTS sources; asked again at least every

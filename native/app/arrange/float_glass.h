@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (Ilja, 22 Dec 2026): the devices panel and the transport bar float over the foot of the arrangement, which
 // goes on behind them as in the old web app. FloatHolder is the column at the window's foot that holds them: from the top,
 // as long as its parts float, it paints frosted glass behind each panel and lets everything beside the panels through (to

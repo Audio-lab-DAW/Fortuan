@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: headless checks of Vocal's real voice, line by line (singer/lines.h, singer/keeper.h).
 //   fortuan_native_singer_test --out DIR   (exit 0 = every check passed; FN_VERBOSE=1 prints all of them)
 // A stand-in for the singing network everywhere: it writes a quiet tone when the test lets it. The real one is never

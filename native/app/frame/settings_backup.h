@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: backups of every setting, as in the web app's Settings > General: the last three on this computer
 // (settings-backups.json beside settings.json), made by hand and before every reset and restore; one can be put back or
 // saved as a file. A restore runs through Prefs, so it takes effect at once, without a restart.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Echo in the whole app: which notes echo, its picture, its buttons, the lamps that repair.
 //   fortuan_native_echo_test --out DIR      (exit 0 = every check passed)
 #include <cmath>

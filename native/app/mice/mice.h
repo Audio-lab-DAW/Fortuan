@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the mice of Settings > Shortcuts > Mouse tools, drawn to look like the real ones (Ilja, 25 Dec 2026: "Model them
 // all and make it look like the actual mouse. And then you can put those tools on there"). mice_data.cpp holds them; it is written
 // by tools/native-app/mice/make.py. A model is layers of shapes; the light, the shade and the roundness are added here for all alike.

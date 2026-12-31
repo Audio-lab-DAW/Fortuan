@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Volumes and Device on the touch strip (Ilja's picks VL1 and DV1, 26 Dec 2026). A cell is a small fader: it moves
 // by as much as the finger slides, from where it stood, so a touch never makes it jump. On Volumes a tap mutes the track.
 #include <algorithm>

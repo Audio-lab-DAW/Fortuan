@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: the desktops that slide with the fingers (core/desktops.h), with pretended fingers and programs.
 //   fortuan_native_desks_test --out DIR     (exit 0 = every check passed)
 #include <cmath>

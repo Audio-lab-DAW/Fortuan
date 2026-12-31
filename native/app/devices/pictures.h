@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): device pictures, the left side of every device panel.
 // A picture is a pure function of the device's values: one drawing per family (a compressor's curve, a filter's
 // response, echo taps, a reverb tail, an LFO, a drive curve, a stereo field, notes, a synth's wave and envelope, the

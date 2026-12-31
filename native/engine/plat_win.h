@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB W1b (421Brain on Windows, docs/native-windows-build.md): the few POSIX things alengine uses, for Windows.
 // Kept narrow on purpose: <windows.h> stays in plat_win.cpp, so its macros never reach the engine's own code.
 // The sound socket (the page's sound when 421Brain is not the one playing) is a local named pipe on Windows:

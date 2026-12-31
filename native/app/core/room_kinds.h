@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the kinds of rooms room correction knows (docs/native-ui/room-correction.md). What Warm means there, how far up the
 // room is followed closely, how much a hole may be lifted, and where the microphone goes. Proposed values from reading, not from
 // measuring such rooms. The first 1, 3, 5, 7 or 9 spots are used, from the most to the least telling.

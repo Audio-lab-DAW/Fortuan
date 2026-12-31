@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the picture of a song, the one Ilja picked on 24 Dec 2026 (docs/native-ui/files-export.md). Every .421
 // carries it twice at its front: preview/icon.png 512x512 for Finder and Explorer, preview/wide.png 1280x720 for the
 // space-bar preview and the start screen. Top: the song's name and the logo. Under it the tempo as one giant number and the
@@ -62,10 +65,10 @@ void logo(SkCanvas* c, float xr, float cy, float h) {
   k.cut = kBg;
   k.dots = true;
   k.unit = h / 390;      // the pill is 390 of the logo's units tall
-  k.waveWidth = 42;      // a small picture: a heavier wave
+  k.line = 42;           // a small picture: a heavier line
   // drawFortuanLogo puts the logo's x 474 and the middle between the pill's top (317) and the dots' bottom (902.1) on the
-  // middle of its box; the end line ends at 867 and the pill's middle is at 512
-  const float u = k.unit, mx = xr - (867 - k.mid) * u, my = cy + ((317 + 902.1f) / 2 - 512) * u;
+  // middle of its box; the end line ends at 871 and the pill's middle is at 512
+  const float u = k.unit, mx = xr - (829 + k.line - k.mid) * u, my = cy + ((317 + 902.1f) / 2 - 512) * u;
   ui::drawFortuanLogo(c, SkRect::MakeXYWH(mx - 1, my - 1, 2, 2), k);
 }
 
@@ -308,6 +311,16 @@ void drawCover(SkCanvas* c, const SkImage* im, const SkRect& to, float r) {
 }
 }  // namespace
 
+KeyFit fittingKey(const song::Song& s) {
+  const fm::Value v = s.value().get("info").get("key");
+  const std::string named = v.isStr() ? std::string(v.str()) : std::string();
+  const Key k = keyOf(s, named);
+  std::string low = k.name;
+  for (char& c : low) c = (char)std::tolower((unsigned char)c);
+  const bool minor = low.find("min") != std::string::npos || (low.size() > 1 && low.back() == 'm');
+  return {k.root, minor, named.empty()};
+}
+
 std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& s, sk_sp<SkFontMgr> fonts) {
   static const TextKit kit(fonts);
   const fm::Value I = s.value().get("info");
@@ -354,7 +367,7 @@ std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& 
     p.text("BPM", 22 + bw + 6, base, 700, 13, kYellow);
     struct Col { std::string label, value, small; bool keys = false; };
     std::vector<Col> cols;
-    if (!key.name.empty()) cols.push_back({"Key", key.name, "", true});
+    if (!key.name.empty()) cols.push_back({info("key").empty() ? "Key, guessed" : "Key", key.name, "", true});
     cols.push_back({"Length", clock(endBeat > 0 ? s.tempo.secOf(endBeat) : 0), ""});
     cols.push_back({"Bars", std::to_string(std::max(0, bars)), std::to_string((int)s.sigs.at(0).n) + "/" + std::to_string((int)s.sigs.at(0).d)});
     cols.push_back({"Tracks", std::to_string(tracks), wide && audio ? std::to_string(audio) + " audio" : ""});

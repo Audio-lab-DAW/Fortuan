@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser's Files tab (Ilja, 24 Dec 2026: browse the computer in the Browser, and fold your own songs
 // open to drag their tracks into the song you work on, as in Ableton Live and Bitwig).
 //   At the left the places: recent songs and the folders they lie in, the computer's folders and drives, folders the user

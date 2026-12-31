@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the arrangement zoomed out (Ilja, 25 Dec 2026). A low clip has no name strip: notes, wave and automation have the
 // whole clip and the name floats over them; it steps back a little while the pointer is near it. Thin automation lanes show their
 // names whole. Part of lanes_test.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the chat inside Fortuan on the user's own Claude plan. Each question starts the user's own, unchanged
 // Claude Code (`claude -p`), which they signed in through Anthropic's own screens; it works on the song through the same
 // line as ai/connect.h. Fortuan never sees a login, a token or a key. Rules: docs/native-ui/connect-claude.md.

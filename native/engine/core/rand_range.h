@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A random range on an automation dot (24 Dec 2026): each pass of the song picks another value in it. A pass is a stretch that
 // plays without a jump: Play, a jump and every round of the loop begin a new one. The pick is worked out from the pass, the lane
 // and the dot, never remembered, so every audio thread, every edit while it plays and the picture on screen agree about it.

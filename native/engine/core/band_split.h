@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Eight bands that are the sound again when they are added (Abacus, 25 Dec 2026), made in two ways:
 //
 //   Even    no band is turned in phase and the eight add up to the input bit for bit (the last one is what the others leave).

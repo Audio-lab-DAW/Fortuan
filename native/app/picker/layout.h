@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Tool Picker, where every slot stands and what a point of the window means. Sums only: no drawing, no app.
 // The rules:
 //   - the middle is where the button went down and never moves while it is held; every shape leaves it free

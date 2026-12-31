@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): the cache of clip renders (the page's CDV.buf / CDV.last and the 150 ms debounce).
 // changed() (UI thread, after every song change) compares each audio clip's render key with the one it plays; a new key
 // renders 150 ms after the last change, on ONE worker thread, while the clip keeps playing its old render. A finished

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // task NB FX run 47: the analysis devices' part of a meter line. Per device of the playing project (by the page's id): the
 // Loudness and Meter readings of every 100 ms hop that ended since the last line ("m", the page's al-meter messages), and
@@ -250,7 +253,7 @@ static void meterLoop() {
                 if (id.empty() || !al::npsg::idOk(id)) continue;
                 const uint32_t key = (uint32_t)d.node << 16 | d.slot; auto it = drSeen.find(key);
                 const uint32_t was = it == drSeen.end() ? d.seq - 1 : it->second, dd = d.seq - was; if (!dd) continue; drSeen[key] = d.seq;
-                if (typed && isL) { thal::MeterFrame::DeviceLevel q{id, {}}; for (int z = 0; z < 3 && z < d.n; z++) q.v[z] = ds.v[z].load(std::memory_order_relaxed); F.levels.push_back(std::move(q)); continue; }
+                if (typed && isL) { thal::MeterFrame::DeviceLevel q{id, {}}; for (int z = 0; z < 3 && z < d.n; z++) q.v[z] = ds.v[z].load(std::memory_order_relaxed); for (int z = 3; z < d.n; z++) { const float vq = ds.v[z].load(std::memory_order_relaxed); q.sound.push_back(std::isfinite(vq) ? vq : 0.f); } F.levels.push_back(std::move(q)); continue; }
                 if (typed) {
                     F.reports.push_back({id, isI, (int)std::min<uint32_t>(dd, 16), {}}); std::vector<float>& o = F.reports.back().v;
                     for (int q = 0; q < d.n; q++) { const float vq = ds.v[q].load(std::memory_order_relaxed); o.push_back(std::isfinite(vq) ? vq : 0.f); }
@@ -258,7 +261,7 @@ static void meterLoop() {
                 }
                 std::string& o = isI ? di : isL ? dl : dr;
                 o += (o.empty() ? "" : ",") + std::string("\"") + id + "\":[" + std::to_string(std::min<uint32_t>(dd, 16));
-                for (int q = 0; q < d.n; q++) { char b[24]; const float vq = ds.v[q].load(std::memory_order_relaxed); snprintf(b, sizeof b, ",%.4g", std::isfinite(vq) ? (double)vq : 0.0); o += b; }
+                for (int q = 0; q < (isL ? std::min<int>(d.n, 3) : (int)d.n); q++) { char b[24]; const float vq = ds.v[q].load(std::memory_order_relaxed); snprintf(b, sizeof b, ",%.4g", std::isfinite(vq) ? (double)vq : 0.0); o += b; }
                 o += "]"; }
             if (!dr.empty()) { line += ",\"dr\":{" + dr + "}"; E.drSent++; }
             if (!dl.empty()) line += ",\"dl\":{" + dl + "}";

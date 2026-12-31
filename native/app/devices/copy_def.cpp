@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "devices/copy_def.h"
 
 #include <algorithm>
@@ -9,7 +12,7 @@
 
 namespace fn::dev {
 namespace {
-constexpr std::string_view kSign = "pcopy~";
+constexpr std::string_view kSign = "pcopy~", kFxSign = "fcopy~";  // (as long as each other)
 std::string safe(const std::string& s) {
   std::string o;
   for (unsigned char c : s) {
@@ -41,11 +44,12 @@ std::string num(double v) { char b[40]; std::snprintf(b, sizeof b, "%.9g", v); r
 }  // namespace
 
 bool isCopy(std::string_view t) { return t.substr(0, kSign.size()) == kSign; }
+bool isFxCopy(std::string_view t) { return t.substr(0, kFxSign.size()) == kFxSign; }
 
 std::string copyType(const CopyFace& f) {
   char col[16];
   std::snprintf(col, sizeof col, "%08x", (unsigned)f.color);
-  std::string s = std::string(kSign) + safe(f.name) + "~" + col + "~";
+  std::string s = std::string(f.fx ? kFxSign : kSign) + safe(f.name) + "~" + col + "~";
   for (size_t i = 0; i < f.dials.size(); ++i) {
     const CopyDial& d = f.dials[i];
     s += (i ? ";" : "") + safe(d.k) + "|" + safe(d.label) + "|" + safe(d.unit) + "|" + num(d.lo) + "|" + num(d.hi) + "|" + num(d.def) + "|" + (d.log ? "1" : "0");
@@ -56,10 +60,11 @@ std::string copyType(const CopyFace& f) {
 }
 
 bool readCopyType(const std::string& t, CopyFace& f) {
-  if (!isCopy(t)) return false;
+  if (!isCopy(t) && !isFxCopy(t)) return false;
   const std::vector<std::string> p = split(t.substr(kSign.size()), '~');
   if (p.size() < 3) return false;
   f = CopyFace();
+  f.fx = isFxCopy(t);
   f.name = plain(p[0]);
   f.color = (SkColor)std::strtoul(p[1].c_str(), nullptr, 16) | 0xff000000u;
   if (!p[2].empty())
@@ -78,7 +83,7 @@ bool readCopyType(const std::string& t, CopyFace& f) {
 }
 
 const DeviceDef* copyDef(const std::string& t) {
-  if (!isCopy(t)) return nullptr;
+  if (!isCopy(t) && !isFxCopy(t)) return nullptr;
   static std::mutex m;  // scenes are built beside the UI too
   static std::map<std::string, std::unique_ptr<DeviceDef>> made;
   std::lock_guard<std::mutex> l(m);
@@ -90,10 +95,10 @@ const DeviceDef* copyDef(const std::string& t) {
   d->name = f.name;
   d->group = "Copies";
   d->desc = "A recorded copy: these dials still turn";
-  d->inst = true;
+  d->inst = !f.fx;
   d->offered = false;
   d->color = f.color;
-  d->family = Family::Sampler;
+  d->family = f.fx ? Family::Drive : Family::Sampler;
   auto par = [&](const char* k, const char* label, const char* unit, double lo, double hi, double def, bool log, const char* tip) {
     ParamDef p;
     p.k = k; p.label = label; p.unit = unit; p.lo = lo; p.hi = hi; p.def = def; p.log = log; p.tip = tip;
@@ -104,7 +109,7 @@ const DeviceDef* copyDef(const std::string& t) {
   if (!f.dials.empty()) {
     Section s;
     s.name = f.name;
-    for (const CopyDial& c : f.dials) { par(c.k.c_str(), c.label.c_str(), c.unit.c_str(), c.lo, c.hi, c.def, c.log, "Recorded in steps, blended between"); s.params.push_back(c.k); }
+    for (const CopyDial& c : f.dials) { par(c.k.c_str(), c.label.c_str(), c.unit.c_str(), c.lo, c.hi, c.def, c.log, f.fx ? "Learned in steps, blended between" : "Recorded in steps, blended between"); s.params.push_back(c.k); }
     tab.sections.push_back(s);
   }
   if (!f.versions.empty()) {
@@ -116,6 +121,15 @@ const DeviceDef* copyDef(const std::string& t) {
       s.params.push_back(k);
     }
     tab.sections.push_back(s);
+  }
+  if (f.fx) {
+    par("cpmix", "Mix", "%", 0, 100, 100, false, "Between the sound as it comes in and the copy");
+    Section own;
+    own.name = "Copy";
+    own.params = {"cpmix"};
+    tab.sections.push_back(own);
+    d->tabs.push_back(tab);
+    return (made[t] = std::move(d)).get();
   }
   par("cpcut", "Filter", "Hz", 60, 20000, 20000, true, "Takes away what is above");
   par("cpatk", "Attack", "s", 0, 3, 0, false, "Fades each note in");

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the "Add audio" window of the old web app (impAsk, importFiles). Every file dropped on the arrangement or
 // picked for it asks: add it as audio, split it into stems, or turn it into notes, and whether the song takes over its tempo.
 #include <algorithm>

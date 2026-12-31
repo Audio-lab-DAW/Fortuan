@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Ceiba's picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics2.cpp).
 // The tree its engine tunes (native/engine/core/ceiba_tree.h, the same numbers): every branch is one ringing note, the longer the
 // lower, and stands where it is heard between left and right. A pull in the crown bends the branches: up and down how high the

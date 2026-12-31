@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the Mixer's Stage view asks of the song and writes into it (docs/native-ui/mixer.md, "The Stage
 // view"): the ready-made placements, another room with everybody in it, the first time Space goes on, and a sound's move
 // through the room as three lanes. No drawing here. Places are metres from the listener's ears (docs/stage-space.md).

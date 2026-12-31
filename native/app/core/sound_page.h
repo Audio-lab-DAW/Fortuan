@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the rows of Settings > Audio do beside the listening stage: the lists of outputs and inputs, the pair
 // of outputs, the read-outs under "Running now", the test tone, the measured recording delay, "Stop all sound" and
 // "Restart the audio engine". It also follows the computer when its default output changes. No own timer: the read-outs
@@ -31,6 +34,12 @@ class SoundPage {
   void normalLevel();
   void armed(bool any);        // a track that asks for the Recording setup is armed, or none is any more
   void testInput(bool on);
+  // while the test tone plays: how loud it leaves and how loud the input is (1 = 0 dB). pollTest() asks the engine
+  // again; testHears() is false while the input test is off (it did not open)
+  void pollTest();
+  double testOut() const { return fToneNow; }
+  double testIn() const { return fTestNow; }
+  bool testHears() const { return fTesting; }
   // the main device by rank (core/sound_rank.h)
   struct RankRow { std::string uid, name; bool on = true, here = false, now = false; };
   bool byRank() const;
@@ -38,11 +47,16 @@ class SoundPage {
   std::vector<RankRow> ranks(bool out) const;
   void rankMove(bool out, const std::string& uid, int by);
   void rankOn(bool out, const std::string& uid, bool on);
+  // a new app: ranks what is here by how likely it is meant (deviceScore), switches ranking on and takes number 1. Once,
+  // and only while nothing was chosen; again: also over what there is (the setup's "Default")
+  void autoPick(bool again = false);
+  struct Heard { std::string name, why; bool fine = true; };
+  Heard heard(bool out) const;       // what plays or records now, and in a few words why it is fine or not
   // ASIO (Windows): what its box in Settings > Audio says and does
   struct Asio { bool any = false; std::string text, button; };
   Asio asio() const;
   void asioGo();                     // the driver's own window, or change to the ASIO driver of the card in use
-  std::function<void()> onRanks;     // the lists or what is connected changed
+  void watchRanks(std::function<bool()> f) { fRankWatch.push_back(std::move(f)); }  // the lists or what is connected changed; false = stop asking
   std::function<bool()> taking;      // while it says true, a device that is still there is not swapped
   std::function<bool()> inputInUse;  // a track plays or records the input: the test leaves it open
   // the volume a player's own knob would have: the device's, or Fortuan's own level before it for a device with a fixed level
@@ -87,7 +101,7 @@ class SoundPage {
   bool measuring() const { return fMeasuring || fKeying; }
 
  private:
-  struct Now { bool known = false, open = false; std::string device, wire; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0;
+  struct Now { bool known = false, open = false; std::string device, wire, sent; bool standin = false; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0;
                int ups = 1; double cardRate = 0, upsMs = 0; long long over = 0; bool outside = false; std::string upsNote;
                bool alone = false, unmixed = false, flows = false; int asked = 0; std::string why, uid; };  // rate, buffer and latency are the engine's; cardRate is what the card runs at
   struct Device { std::string uid, name, transport; int outs = 0, ins = 0; bool defOut = false, defIn = false, pretend = false; double rate = 0, delayMs = 0; int bufMin = 0, bufMax = 0;
@@ -104,12 +118,18 @@ class SoundPage {
   void checkDirect();
   std::vector<PresentDevice> present(bool out) const;
   void mergeLists();                                // what is connected goes into the two ranked lists
+  void learnPick(bool out);                         // picked by hand twice over a higher one: it moves up
+  void ranksChanged();
+  std::vector<std::function<bool()>> fRankWatch;
+  bool fPicking = false;                            // autoPick: the card says what is used, no note for it
   void applyRanks(bool forceOut, bool forceIn);     // to the best of each list, when the best one changed
   std::string fBestOut, fBestIn;
   const Device* asioFor() const;                    // the ASIO driver of the card that plays through Windows now
   void oneAsio(bool outLeads);                      // one ASIO card at a time: the other side comes along
   std::string inputHint();     // of the input test; asks for the next level while it runs
   void cameBack();
+  std::string pathText() const;  // the way of the sound in one line: rate, format, exclusive or shared, converted or not, delay
+  double fTrip = 0;              // the measured way out and back in, ms
   void checkOutput();
   static std::string trouble(const Device& d, bool brief);  // why an output is not ideal for listening, "" = it is fine
   // the group "Interface and DAC": about the output in use
@@ -140,10 +160,12 @@ class SoundPage {
   std::function<void(bool)> fOpen;
   std::vector<std::string> fLive;  // the ids of settingLive() that point here
   bool fArmed = false, fTesting = false;
-  double fTestT = 0, fTestPeak = 0, fTestNow = 0;
+  double fTestT = 0, fTestPeak = 0, fTestNow = 0, fToneNow = 0;
   std::string fTested;             // what the input test found
   Now fNow;
   bool fTone = false, fMeasuring = false, fAsking = false, fHeard = false;
+  struct LastLook;
+  LastLook* fLook = nullptr;  // a hidden view of the window's root
   double fExtra = 0, fAskT = -1, fFollowT = -10;
   std::string fMeasured, fTrouble;
   bool fKeying = false;            // it waits for keys

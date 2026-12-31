@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task WLP stream 5): the warp view's round bar under the clip (see warp_bar.h).
 #include "core/ui/win_tab.h"
 #include "arrange/warp_bar.h"

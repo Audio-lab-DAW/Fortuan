@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Punch Card ('pcard', 25 Dec 2026): a card of 16 columns and eight rows tells the tape head what to do. Each column is one
 // note value; its holes add up.
 //

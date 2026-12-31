@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a time range made longer or shorter with everything in it, over all its tracks, by
 // command and from the menu (by hand: the marquee's handles, range_box.h). The clips are cut at the range, then clips, notes and
 // automation stretch together. A longer range covers what comes behind it, a shorter one leaves the rest empty. The song's side

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Pro EQ's graph (the web app's vizEQ2 and its analyser, tasks EQS S2 and S3): the live spectrum before
 // and after the EQ, every band's own curve, the sum, the dots, and what the pointer does with them.
 //   - The spectrum comes from 421Thalamus (its 'eqspec' reports, about 30 a second) only while a panel shows it.

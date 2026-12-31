@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Distort's picture (Ilja's pick, 28 Dec 2026: "before and after", flat, with numbers). Grey is the sound that goes in,
 // the colour is what comes out, over the last two seconds. The more the curve bends it, the further its colour goes, in six steps
 // from brown to yellow. Amber hangs down from the top as far as Squash holds the sound back, violet under it as far as Soft highs

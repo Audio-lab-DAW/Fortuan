@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Fortuan on OSC (see osc_remote.h).
 #include "ctl/osc_remote.h"
 
@@ -231,6 +234,29 @@ bool OscRemote::turn(const std::string& id, double v) {
   return true;
 }
 
+std::string OscRemote::idOf(const std::string& a) {
+  std::string r = a;
+  if (cut(r, "/track/")) {
+    const int t = number(r) - 1;
+    const auto ts = fHub.model().tracks();
+    return t < 0 || t >= (int)ts.size() ? "" : r == "volume" ? "hd:" + ts[(size_t)t].id : r == "pan" ? "hp:" + ts[(size_t)t].id : "";
+  }
+  if (a == "/master/volume") return "ms";
+  if (cut(r, "/knob/")) { const int k = number(r); if (k >= 1 && k <= 8 && r.empty()) return fHub.follow().resolve("@dev:" + std::to_string(k - 1)); }
+  return "";
+}
+
+bool OscRemote::applyFor(const Msg& m, std::map<std::string, std::string>& held) {
+  std::string a = m.addr;
+  if (a.size() <= 2 || a.compare(a.size() - 2, 2, "/z") != 0) return apply(m);
+  a.resize(a.size() - 2);
+  if (auto h = held.find(a); h != held.end()) { fHub.model().gestureEnd(h->second); held.erase(h); }
+  const std::string id = idOf(a);
+  if (id.empty() || m.args.empty()) return false;
+  if (m.args[0].num >= .5 && held.size() < 32) { fHub.model().gestureBegin(id); held[a] = id; }
+  return true;
+}
+
 bool OscRemote::apply(const Msg& m, uint32_t from) {
   Model& M = fHub.model();
   Follow& F = fHub.follow();
@@ -243,13 +269,7 @@ bool OscRemote::apply(const Msg& m, uint32_t from) {
   if (a.size() > 2 && a.compare(a.size() - 2, 2, "/z") == 0) {
     a.resize(a.size() - 2);
     if (auto h = fHeld.find(a); h != fHeld.end()) { M.gestureEnd(h->second.second); fHeld.erase(h); }
-    std::string r = a, id;
-    if (cut(r, "/track/")) {
-      const int t = number(r) - 1;
-      const auto ts = M.tracks();
-      if (t >= 0 && t < (int)ts.size()) id = r == "volume" ? "hd:" + ts[(size_t)t].id : r == "pan" ? "hp:" + ts[(size_t)t].id : "";
-    } else if (a == "/master/volume") id = "ms";
-    else if (cut(r, "/knob/")) { const int k = number(r); if (k >= 1 && k <= 8 && r.empty()) id = F.resolve("@dev:" + std::to_string(k - 1)); }
+    const std::string id = idOf(a);
     if (id.empty()) return false;
     if (press && fHeld.size() < 32) { M.gestureBegin(id); fHeld[a] = {from, id}; }
     return true;

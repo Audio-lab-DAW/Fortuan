@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-C): song time, sections, markers and scenes as a song, headless.
 //   fortuan_native_arrtime_test --out DIR   (exit code 0 = every check passed; PNGs in DIR)
 // A small song written here checks every beat after a block move, copy, insert and delete (clips, notes, automation,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // MPE for plug-ins: every finger bends, presses and slides its own note. The engine names the fingers (Instrument::fingers); a finger's
 // note goes to the plug-in on a MIDI channel of its own (2 to 16; channel 1 is for everything else), as an MPE keyboard would send it, and
 // each format carries that in its own way (VST3: note expression, CLAP: note expression, Audio Units: MIDI). A plug-in that does not
@@ -53,16 +56,23 @@ public:
             case FingerCtl::Slide: { const double s = std::max(0.0, std::min(1.0, v)); x.v[2] = (float)((s <= .5 ? 128 * s : 64 + 126 * (s - .5)) / 127); break; }
         }
         if (x.pitch < 0 || x.ends) return;   // for its next note
-        if (mpe_) say(x.ch, FingerCtl::what(kind), x.v[FingerCtl::what(kind)]); else together(FingerCtl::what(kind), f);
+        if (const int w = FingerCtl::what(kind); mpe_) say(x.ch, w, w ? x.v[w] : x.v[0] + x.tune); else together(FingerCtl::what(kind), f);
     }
+    // the song's own tuning (engine/core/key_tuning.h): a note no finger plays gets a free one, so that it can stand where its key sounds.
+    // Only a plug-in that knows MPE; for every other one the note stays where it is
+    void lend(int pitch) {
+        if (!mpe_ || on_[pitch] >= 0) return;
+        for (int f = FingerCtl::COUNT - 1; f >= FingerCtl::LIVE; f--) if (f_[f].pitch < 0) { f_[f].v[0] = f_[f].v[1] = 0; f_[f].v[2] = 64.f / 127; on_[pitch] = (int8_t)f; return; }
+    }
+    // tune: how far from its key the note sounds, in half steps
     // true: the note is a finger's and has been taken care of (noteOff: `plain`, the track's own note of that pitch is held too)
-    bool noteOn(int pitch, double vel) {
+    bool noteOn(int pitch, double vel, double tune = 0) {
         const int f = on_[pitch]; if (f < 0) return false;
         on_[pitch] = -1; F& x = f_[f]; end(f);
-        x.pitch = pitch; x.age = ++clock_;
+        x.pitch = pitch; x.age = ++clock_; x.tune = mpe_ ? (float)tune : 0;
         if (mpe_) {
             x.ch = freeChannel(f); ch_[x.ch] = {f, clock_};
-            for (int w = 0; w < 3; w++) say(x.ch, w, x.v[w]);   // where the finger is, before its note
+            for (int w = 0; w < 3; w++) say(x.ch, w, w ? x.v[w] : x.v[0] + x.tune);   // where the finger is, before its note
             note(true, x.ch, pitch, vel);
         } else { x.ch = 0; together(0, f); together(1, f); if (std::fabs(x.v[2] - 64.f / 127) > .001f) together(2, f); note(true, 0, pitch, vel); }
         return true;
@@ -78,7 +88,7 @@ public:
     int held() const { int n = 0; for (const F& x : f_) n += x.pitch >= 0; return n; }
 
 private:
-    struct F { int pitch = -1, ch = 0; bool ends = false; uint64_t age = 0; float v[3] = {0, 0, 64.f / 127}; };   // bend in semitones; pressure and slide 0..1
+    struct F { int pitch = -1, ch = 0; bool ends = false; uint64_t age = 0; float v[3] = {0, 0, 64.f / 127}, tune = 0; };   // bend in semitones; pressure and slide 0..1
     struct Ch { int f = -1; uint64_t at = 0; };
     static int pitchOf(double v) { return std::max(0, std::min(127, (int)std::lround(v))); }
     void clear() { for (F& x : f_) x = F(); for (Ch& c : ch_) c = Ch(); for (int i = 0; i < 128; i++) on_[i] = off_[i] = -1; clock_ = 0; }

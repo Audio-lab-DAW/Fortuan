@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // FM6 (preset "fm6"), native (task NI run 12): the app's six-operator FM instrument (task SND-17b, worklet al-fm6).
 // Written fresh in C++ on native/dsp from lane L's notes in docs/backlog-log.md ("NB needs: port al-fm6").
 //
@@ -136,7 +139,7 @@ protected:
         }
         V& v = *slot;
         v = V();
-        v.on = true; v.held = true; v.born = ++age_; v.pitch = pitch; v.vel = std::max(0.0, std::min(1.5, vel)); v.hz = dsp::mtof(pitch);
+        v.on = true; v.held = true; v.born = ++age_; v.pitch = pitch; v.vel = std::max(0.0, std::min(1.5, vel)); v.hz = dsp::mtof(tuned(pitch));
         for (int k = 0; k < kOps; k++) v.mf[k] = keyMod(v);
         v.falls = ks_.v > 0;
         voiceInc(v);

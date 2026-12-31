@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The note editor's keys (see note_bars.h). Where every control of the two round bars of 1.839 went:
 //   tools, Capture             Tools            clip: the bar's left end
 //   Snap (with a triplet key)  Grid             clip: the bar

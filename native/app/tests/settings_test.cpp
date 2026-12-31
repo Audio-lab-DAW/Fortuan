@@ -1,7 +1,11 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker "settings"): checks of the added Settings rows and the small frame windows.
 //   fortuan_native_settings_test --out DIR   (exit code 0 = every check passed; PNGs of each window go to DIR)
 // Schema has the page's rows, every row round-trips through Prefs (save + load), search finds sample rows, Snap and Follow
 // reach the arrangement, keyboard shortcuts / CPU box / What is new open and are drawn (UI ms per window printed).
+#include <thread>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -1237,6 +1241,19 @@ void testTemplates(const std::string& out) {
       const std::string dir = r.app->backupFolder(q->path);
       check(q->save("", err) && fs::exists(fs::path(dir)) && !fs::is_empty(fs::path(dir)), "Backups go into the app's folder when it is on");
       p.set("project.backupsInApp", Json(false));
+      {
+        const fs::path second = fs::path(dir).parent_path() / "second drive";
+        fs::create_directories(second);
+        p.set("project.backupCopy", Json(second.string()));
+        check(q->save("", err), "a save with a second backup folder");
+        const fs::path in = second / fs::path(dir).filename();
+        auto copies = [&] { int n = 0; std::error_code ec; for (auto& e : fs::directory_iterator(in, ec)) n += e.path().extension() == ".421"; return n; };
+        for (int i = 0; i < 100 && !copies(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        check(copies() == 1, "Backups: the saved song is copied into the second folder");
+        p.set("project.backupCopy", Json((second / "gone").string()));
+        check(q->save("", err) && !fs::exists(second / "gone"), "Backups: a second folder that is not there is left alone");
+        p.set("project.backupCopy", Json(std::string()));
+      }
       auto has = [&](const char* part) { std::string b; fm::zip::Reader z; return readFile(q->path, &b) && z.open(b, err) && z.find(part) != nullptr; };
       check(has("preview/wide.png"), "The song's picture is in its file");
       p.set("project.pictures", Json(false));
@@ -1878,6 +1895,7 @@ void testWindows(const std::string& out) {
     for (int i = 0; i < 90; ++i) { cpu->invalidate(); r.settle(1 / 60.0); }  // 1.5 s of drawn frames: AppCore asks the meter
     cpu->wakeAt(r.now + 1.5);  // plays on: it wakes itself
     check(cpu->value() == 37 && asked >= 1 && asked <= 2, "CPU meter: shows the engine's load, asked at most once a second");
+    check(cpu->past(0) == 37 && cpu->past(asked - 1) == 37 && cpu->past(asked) == -1, "CPU meter: every reading is kept for its wave, once");
     r.fr().cmds.run("view.cpu");
     check(r.findAny("Sound 37 %") != nullptr, "CPU box: the big number is the one in the transport bar");
     r.shot("cpu-box-engine");
@@ -2245,6 +2263,7 @@ void testScreenRate(const std::string& out) {
   Rig r(dir, out);
   r.host.hz = 240;
   r.app->newSong("");
+  r.fr().prefs.set("performance.more", Json(true));  // the rows looked at stand behind More
   openSettings(r.win(), r.fr().prefs, nullptr, "performance");
   r.settle(0.3);
   auto closed = [&](const char* row, const std::string& text) { View* v = r.findAny(row); return v && r.find(v, text + "  ▾"); };
@@ -2282,6 +2301,7 @@ void testPages(const std::string& out) {
   const float k = 2;
   r.host.hz = 240;  // the widest text of the Frame limit
   r.fr().prefs.set("general.splash", Json(false));
+  r.fr().prefs.set("performance.more", Json(true));  // every row has its place
   if (!gPagesTheme.empty()) r.fr().prefs.set("look.theme", Json(gPagesTheme));
   r.app->newSong("");
   r.settle(0.3);
@@ -2374,6 +2394,8 @@ void testPages(const std::string& out) {
     if (t.id != "mixer" && t.id != "plugins")
       for (auto& row : t.rows) {
         if (row.kind == SettingRow::Header || row.id == "layout.order" || row.id == "layout.headersRight") continue;
+        // rows of another format or of stems show only once the export makes use of them (roast r1-export)
+        if (row.id == "export.flac" || row.id == "export.mp3" || row.id == "export.stemsByGroup") continue;
         bool has = false;
         for (auto& d : said) has |= d == row.label || d.rfind(row.label + ": ", 0) == 0 || (row.id == "look.theme" && d.rfind("Theme: ", 0) == 0);
         if (!has) { ++missing; std::printf("     no place on its page: %s\n", row.id.c_str()); }

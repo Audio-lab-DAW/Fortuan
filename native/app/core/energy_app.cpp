@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Energy saver in the app: its settings, the computer's power and the leaf reach core/energy.h here, and what it says goes
 // to applyRates(), the look and the top bar. docs/native-ui/energy-saver.md
 #include <algorithm>

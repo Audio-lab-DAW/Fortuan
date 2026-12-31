@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Tide ('tide'), 25 Dec 2026: the sound lies under moving water, and the height of the water opens and closes it. Built only in
 // 421Thalamus. The water itself is core/water.h, shared with Tide Notes, the Tide modulator and the pictures.
 //

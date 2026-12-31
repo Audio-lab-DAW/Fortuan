@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan OS: battery and clock at the right end of the top bar, where a desktop would have them (Ilja's pick ST3, 27 Dec 2026).
 // While Live is on: how long you have been playing, against the set's length (Settings > System > Computer, or a click).
 // Looked at once a minute, by a thread that sleeps until then: no frame is drawn unless a word changes.

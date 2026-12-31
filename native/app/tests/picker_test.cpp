@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Tool Picker (picker/picker.h): where the slots stand, the gesture, that it can never stay in the hand, the
 // second picker, what is kept of it, and that a picker that stands still asks for no frame.
 //   fortuan_native_picker_test --out DIR      (exit 0 = every check passed; DIR gets the pictures)

@@ -1,5 +1,9 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The devices the engine core has so far (task NB-N3a). Each line: the app's device type, the ported processor.
 #include <mutex>
+#include "dev_fcopy.h"
 #include "dev_comp.h"
 #include "dev_crush.h"
 #include "dev_dynamics.h"
@@ -223,6 +227,7 @@ void registerCoreDevices() {
     deviceRegistry()["obsid"] = mk<obsid::Obsidian>();    // Crystal Forest, the glass that breaks when it is hit (dev_obsid.h)
     deviceRegistry()["serp"] = mk<serp::Serpent>();       // Serpent, a loop with effects inside it (dev_serp.h)
     // ---- creative devices, group G5 ----
+    deviceRegistry()["fcopy"] = mk<fcopy::Copy>();   // a copy of an effect that still turns
     deviceRegistry()["thrt"] = mk<thrtfx::Throat>();   // Throat as an effect (the instrument is native/instruments/thrt.cpp)
     // ---- end group G5 ----
     });

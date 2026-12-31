@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Push editor (the old app's Push 1 editor page). A picture of the real Push 1, live; click a button to
 // choose what it does (an action of the Push or any command of the app) and how it lights when off and on, always or only
 // with Shift, Select or Delete held, or in one pad or knob mode. The settings are PushMap's.

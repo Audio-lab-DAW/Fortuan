@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Link Audio over the real network code (mix/np_link_audio.h): Fortuan's engine on the null device and a second program in this process that
 // listens to Fortuan and plays to it. What is asked: does a sound of the other's half beat arrive in the middle between two of the song's
 // beats, in what Fortuan plays and in what it records. Without multicast it says so, and passes.

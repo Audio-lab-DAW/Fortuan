@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB 0.84 (BH2 E3's 'NB needs': Black Hole's Hawking 'hout'): a device's SECOND OUTPUT, routed to another track.
 // A test device ('nbauxtest', registered only in this check) passes its input through and adds half of it to its second
 // output. Checks: the taker hears exactly what the same signal would give through a plain connection (bits), with a send

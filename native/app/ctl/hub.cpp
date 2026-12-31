@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): controller hub, generic MIDI, MIDI learn, the virtual MIDI system (see hub.h).
 #include "ctl/hub.h"
 
@@ -235,7 +238,16 @@ Hub::Hub(std::unique_ptr<MidiSystem> midi, Model& model, frame::Prefs* prefs, st
   setMidi(std::move(fMidi));
 }
 
+// template pads still held on a controller that goes ("" = on every one): their notes end
+void Hub::padsUp(const std::string& name) {
+  for (auto it = fPads.begin(); it != fPads.end();)
+    if (name.empty() || it->first.rfind(name + ":", 0) == 0) { fModel.note(it->second.first, false, it->second.second, 0); it = fPads.erase(it); }
+    else ++it;
+}
+
 void Hub::setMidi(std::unique_ptr<MidiSystem> m) {
+  padsUp("");
+  if (onPorts) onPorts(false);
   for (auto& d : fDevs)
     if (d->s) d->s->detach();
   fDevs.clear();
@@ -249,6 +261,8 @@ void Hub::setMidi(std::unique_ptr<MidiSystem> m) {
 }
 
 Hub::~Hub() {
+  padsUp("");
+  if (onPorts) onPorts(false);
   if (fPractice) fPractice->detach();
   for (auto& d : fDevs)
     if (d->s) d->s->detach();  // goodbye: screens cleared, lights dark
@@ -315,6 +329,7 @@ void Hub::scan() {
   for (auto& old : fDevs) {
     auto it = std::find_if(next.begin(), next.end(), [&](auto& n) { return n->inId == old->inId; });
     if (it == next.end()) {
+      padsUp(old->name);
       if (old->s) old->s->detach();
       fMidi->close(old->inId);
     } else {
@@ -341,6 +356,7 @@ void Hub::scan() {
     if (l != fLogged) log(fLogged = l);
   }
   routeKeys();
+  if (onPorts) onPorts(true);
   changed();
   rewake();
 }
@@ -361,10 +377,6 @@ void Hub::startSurface(Device& d) {
   } else {
     d.s = std::make_unique<Generic>(*this, d.name, d.box);
     fTemplates.greet(d.name);
-    const std::string looks = looksLike(d.name);
-    if (!looks.empty() && worksAs(d.name).empty() && fHinted.insert(d.name).second)
-      tell(d.name + " looks like " + (looks == "mcu" ? "a Mackie Control" : looks == "hui" ? "a HUI" : "a Launchpad or APC") +
-           ". To let it control Fortuan, open Controllers and turn on Control surface.");
   }
   d.on = true;
   d.startedOut = d.outId;
@@ -397,9 +409,7 @@ void Hub::setOn(const std::string& name, bool on) {
 
 void Hub::stopSurface(Device& d) {
   if (d.s) {
-    for (auto it = fPads.begin(); it != fPads.end();)  // template pads still held on it
-      if (it->first.rfind(d.name + ":", 0) == 0) { fModel.note(it->second.first, false, it->second.second, 0); it = fPads.erase(it); }
-      else ++it;
+    padsUp(d.name);
     d.s->detach();
     d.s.reset();
   }
@@ -478,7 +488,8 @@ bool Hub::surface(const std::string& name) const {
   if (!as.empty() && as != "generic") return true;
   const frame::Json sw = fPrefs->get("midi.surfaces");
   const frame::Json* j = sw.find(name);
-  return j && j->boolean();
+  // a surface or grid known by its name works at once (Ilja, 30 Dec 2026: controllers are not a set-up); the user can say no
+  return j ? j->boolean() : !looksLike(name).empty();
 }
 void Hub::setSurface(const std::string& name, bool on) {
   if (!fPrefs) return;
@@ -589,6 +600,7 @@ void Hub::message(const std::string& inId, const uint8_t* b, size_t n) {
       const char type = c == 0xB0 ? 'c' : c == 0xE0 ? 'p' : c == 0x90 || c == 0x80 ? 'n' : 'a';
       last = {d->name, type, b[0] & 15, c == 0xE0 ? 0 : b[1], c == 0xE0 ? (d2 << 7) | b[1] : d2};
       if (onActivity) onActivity();
+      for (auto& [who, f] : heard) f(d->name);
       if (onMidi) onMidi(false);
       // the touch notes of a Push knob say nothing to MIDI learn: the turn does
       // (nor a motor fader's, nor how a HUI numbers its buttons)

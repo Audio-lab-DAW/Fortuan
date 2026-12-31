@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Two doubles side by side (24 Dec 2026): one SSE2 or NEON register, so a bank of filters or a stereo pair takes half the
 // steps. The compiler's own vector type, no intrinsics: every operation gives the bits the same operation on two plain
 // doubles gives, on every platform. For the audio thread; header only.

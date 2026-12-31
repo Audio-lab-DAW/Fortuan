@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): wires the clip devices into the app (one call from AppCore): the commands in the frame
 // registry (group "Clip"), the clip right-click entries, the gain line drawn on clips, renders after every song change
 // (on the window's frame clock, no timer of its own), and the rendered audio into the engine's scene (Song::playAs).

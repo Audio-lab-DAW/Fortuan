@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Sound Lab (View > Sound Lab). Rounds of the app's own presets: hear one, rate it with one key,
 // now and then choose the better of two. The keys are one of four systems, drawn on a keyboard at the foot of the window.
 #pragma once

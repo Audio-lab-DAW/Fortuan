@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The frame the note editor's small windows share (Feel, Chance, Slide, and the moves of moves_window.cpp): title, what it
 // works on, close, and its sliders with name and number inside.
 #pragma once

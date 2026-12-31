@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: versions of a MIDI clip (task: the note editor, stage 6, 24 Dec 2026). The clip holds the version that
 // plays, as always; `ver` is its letter and `vers` keeps the others: [{n: "A", notes, cc, pbr}]. A clip that never got a
 // second version has neither key.

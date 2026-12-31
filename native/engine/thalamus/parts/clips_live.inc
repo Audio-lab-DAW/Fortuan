@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // task NB launch (alengine 0.56): the waiting clips of the nodes this thread renders, before the quantum at frame P.
 // mode 0: every node (one path); 1: the device's thread on the two paths (its live nodes); 2: the playback thread (live: its mask)

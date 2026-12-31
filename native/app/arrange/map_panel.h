@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Map (Ilja's picks of 25 Dec 2026, "Song first"). Five pictures in one strip: the song, its scrolling
 // wave, the spectrum, the stereo picture and the levels.
 //   - The song's picture is as wide as the song is long, up to a limit that keeps room for the others; it grows with the song.

@@ -1,0 +1,265 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+// Plug-ins kept apart, checked and timed on every system: al-apart-check <Fortuan Trouble.clap> [time] [quick] [nowindows]
+//  - every kind of trouble the test effect makes stays in its own process, and it can be loaded again in place;
+//  - its window (Mac, Windows) opens over there, takes places and sizes, and goes when it crashes;
+//  - "time": what a block costs inside and apart, for one plug-in and for many, at 64 to 512 frames, in real time.
+#include "../../engine/plug/apart.h"
+#include "../../engine/plug/apart_sys.h"
+#include "../../engine/plug/plug_ui.h"
+#include "../../host/live_tools.h"
+#include "../../host/plugin_api.h"
+#include "../../common/json.h"
+#include "../../common/coreaudio.h"
+#ifdef __APPLE__
+#include <CoreAudio/CoreAudio.h>
+#endif
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <map>
+#include <vector>
+#ifdef _WIN32
+#include <psapi.h>
+#endif
+using namespace al;
+namespace {
+int bad = 0;
+bool need(bool ok, const std::string& w) { std::printf("%s %s\n", ok ? "ok  " : "FAIL", w.c_str()); std::fflush(stdout); bad += !ok; return ok; }
+void rest(int ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
+double ms(int64_t from) { return (double)((int64_t)nowNs() - from) / 1e6; }
+constexpr int kN = 128;
+struct Sound {
+    std::vector<float> l, r, a, b; float *out[2]; const float* in[2]; ProcessContext c;
+    explicit Sound(int n) : l(n, .25f), r(n, .25f), a(n), b(n) { out[0] = a.data(); out[1] = b.data(); in[0] = l.data(); in[1] = r.data(); }
+    bool block(PluginInstance& p, int n) { const bool ok = p.process(in, 2, out, 2, n, nullptr, 0, c) && plugSane(out, 2, n); c.samplePos += n; return ok; }
+};
+
+void trouble(const PluginInfo& info, bool all) {
+    std::string err; std::shared_ptr<PluginInstance> p, other;
+    plugUiSync([&] { p = apartCreate(info, "Trouble", err); other = apartCreate(info, "Another maker", err); });
+    if (!need(p && other, "loaded in two processes " + err)) return;
+    plugUiSync([&] { need(p->prepare(48000, 512, false, err) && other->prepare(48000, 512, false, err), "set up " + err); });
+    Sound s(kN), t(kN);
+    need(s.block(*p, kN) && std::fabs(s.a[5] - .25f) < 1e-6f, "sound goes through");
+    p->setParam(2, .5); rest(100); s.block(*p, kN); s.block(*p, kN);
+    need(std::fabs(s.a[5] - .125f) < 1e-4f, "a dial works");
+    std::vector<uint8_t> quiet; plugUiSync([&] { need(p->getState(quiet), "its settings are read"); });
+    std::atomic<int> told{0};
+    plugUiSync([&] { p->setEventSink([&](uint32_t k, uint32_t) { if (k == evCrashed) ++told; }); });
+    const char* what[] = {"", "crash in the audio thread", "hang in the audio thread", "", "", "crash on the main thread", "hang on the main thread", "end of its program"};
+    for (int k : {1, 2, 5, 6, 7}) {
+        if (!all && (k == 2 || k == 6)) continue;
+        told = 0; const int64_t t0 = (int64_t)nowNs(); double longest = 0; int fine = 0, blocks = 0;
+        p->setParam(1, k / 7.0);
+        if (k == 6) { std::thread ask([p] { rest(300); p->paramText(1, 0); }); ask.detach(); }   // whoever asks it something notices
+        while (!p->dead() && ms(t0) < 15000) {
+            const int64_t a = (int64_t)nowNs(); s.block(*p, kN); longest = std::max(longest, ms(a));
+            fine += t.block(*other, kN) && std::fabs(t.a[5] - .25f) < 1e-6f; ++blocks; rest(2);
+        }
+        char line[200]; std::snprintf(line, sizeof line, "%s: noticed after %.0f ms, the longest block %.1f ms, the other maker's sounded in %d of %d blocks", what[k], ms(t0), longest, fine, blocks);
+        need(p->dead() && fine == blocks && longest < 60, line);
+        for (int i = 0; i < 100 && !told; i++) rest(5);
+        need(told == 1 && !s.block(*p, kN) && p->stuck(), "it says so, once (" + p->runState().why + ")");
+        const int64_t t1 = (int64_t)nowNs(); bool back = false;
+        plugUiSync([&] { back = p->revive(quiet, err); });
+        std::snprintf(line, sizeof line, "loaded again in %.0f ms", ms(t1)); need(back, line + err);
+        s.block(*p, kN); need(s.block(*p, kN) && std::fabs(s.a[5] - .125f) < 1e-4f, "with its settings");
+    }
+    for (int k : {3, 4}) {
+        p->setParam(1, k / 7.0); rest(150); s.block(*p, kN);
+        need(!s.block(*p, kN) && !p->dead(), k == 3 ? "numbers that are none do not come through" : "sound that is far too loud does not come through");
+        p->setParam(1, 0); rest(150); s.block(*p, kN); s.block(*p, kN);
+        need(std::fabs(s.a[5] - .125f) < 1e-4f, "and it sounds again after");
+    }
+    {   // one that stops to think for 30 ms now and then, in a song whose blocks last 2.7 ms
+        p->setParam(3, .3); rest(150); s.block(*p, kN);
+        auto play = [&](bool due, int count, double& longest, int& gone) {
+            longest = 0; gone = 0; int64_t at = (int64_t)nowNs();
+            for (int i = 0; i < count; i++) {
+                if (due) apartDue() = at + 1900000;
+                const int64_t a = (int64_t)nowNs(); gone += !s.block(*p, kN); longest = std::max(longest, ms(a)); apartDue() = 0;
+                at += 2666667; const int64_t left = at - (int64_t)nowNs(); if (left > 0) std::this_thread::sleep_for(std::chrono::nanoseconds(left)); else at = (int64_t)nowNs();
+            }
+        };
+        double longest; int gone; char line[200];
+        play(false, 200, longest, gone); std::snprintf(line, sizeof line, "a slow one, nobody says how long there is: the longest block %.1f ms, left out of %d", longest, gone); need(longest > 20, line);
+        play(true, 400, longest, gone); std::snprintf(line, sizeof line, "a slow one in a song: the longest block %.1f ms, left out of %d of 400", longest, gone); need(longest < 12 && gone > 20 && gone < 250 && !p->dead(), line);
+        s.c.offline = true; play(false, 100, longest, gone); s.c.offline = false; need(!gone && longest > 20, "an export waits for it");
+        p->setParam(3, 0); rest(150); s.block(*p, kN); rest(50); s.block(*p, kN); need(s.block(*p, kN) && std::fabs(s.a[5] - .125f) < 1e-4f, "and it sounds again after");
+    }
+    const std::string poison = "ALCPcrash"; bool took = true;
+    plugUiSync([&] { took = p->setState(std::vector<uint8_t>(poison.begin(), poison.end())); });
+    for (int i = 0; i < 200 && !p->dead(); i++) rest(5);
+    need(!took && p->dead(), "broken settings end its process alone");
+    plugUiSync([&] { need(!p->revive(std::vector<uint8_t>(poison.begin(), poison.end()), err), "and with them it does not come back (" + err + ")"); });
+    plugUiSync([&] { p.reset(); other.reset(); });
+    need(apartJson() == "[]", "no process is left");
+    // two of one maker: whose doing it was, and one that ends often in a process of its own
+    std::shared_ptr<PluginInstance> a, b; bool set = false;
+    plugUiSync([&] { a = apartCreate(info, "One maker", err); b = apartCreate(info, "One maker", err); set = a && b && a->prepare(48000, 512, false, err) && b->prepare(48000, 512, false, err); });
+    need(set && apartPids().size() == 1, "two of one maker share a process " + err);
+    a->setParam(1, 1 / 7.0);
+    for (int i = 0; i < 500 && !a->dead(); i++) { s.block(*a, kN); if (!a->dead()) t.block(*b, kN); rest(2); }
+    rest(50);
+    need(a->dead() && b->dead() && a->runState().mine && !b->runState().mine, "both end, and it is known which one did it");
+    plugUiSync([&] { set = a->revive({}, err) && b->revive({}, err); });
+    need(set && apartJson().find("\"alone ") != std::string::npos, "one that ended comes back in a process of its own " + err);
+    plugUiSync([&] { a.reset(); b.reset(); });
+    // the rooms: a new one has its own, proven ones share whoever made them
+    const std::string file = info.path + "|" + info.uid;
+    apartByMaker(); apartRooms({}, {});
+    plugUiSync([&] { a = apartCreate(info, "One maker", err); }); need(a && apartJson().find("\"new ") != std::string::npos, "a new one has a room of its own " + err);
+    apartRooms({}, {file});
+    plugUiSync([&] { a.reset(); a = apartCreate(info, "One maker", err); b = apartCreate(info, "Another maker", err); set = a && b && a->prepare(48000, kN, false, err); });
+    need(set && apartPids().size() == 1 && apartJson().find("\"proven\"") != std::string::npos, "proven ones of two makers share a room " + err);
+    for (int i = 0; i < 375; i++) s.block(*a, kN);
+    const std::string ran = apartRan(); need((ran.find("\"s\":0.99") != std::string::npos || ran.find("\"s\":1.0") != std::string::npos) && ran.find(jstr(file)) != std::string::npos && apartRan().empty(), "how long it ran is told once");
+    apartByMaker(); plugUiSync([&] { a.reset(); b.reset(); });
+}
+
+void windows(const PluginInfo& info) {
+    if (!sys::kOwnWindows || !plugUiWindows()) return;
+    std::string err; std::shared_ptr<PluginInstance> p; int w = 0, h = 0; std::atomic<int> sw{0}; bool ok = false;
+    plugUiSync([&] {
+        winSizeSink([&](const std::string& k, int a, int) { if (k == "w") sw = a; });
+        p = apartCreate(info, "Trouble", err);
+        ok = p && p->prepare(48000, 512, false, err) && winOpen("w", "Trouble", p, [] {}, w, h, err, true);
+    });
+    need(ok && w == 320 && h == 200, "its window opens: " + std::to_string(w) + " x " + std::to_string(h) + " " + err);
+    PlugFrame f; f.x = 200; f.y = 200; f.w = w; f.h = h; int64_t t0 = 0; double cost = 0;
+    plugUiSync([&] { t0 = (int64_t)nowNs(); for (int i = 0; i < 100; i++) { f.x = 200 + i; ok = ok && winFrame("w", f, w, h, err); } cost = ms(t0) / 100; });
+    need(ok && cost < 1, "it is moved, " + std::to_string(cost) + " ms for the app each time");
+    w = 400; h = 260; plugUiSync([&] { ok = winResize("w", w, h, err); });
+    for (int i = 0; i < 100 && sw != 400; i++) rest(10);
+    need(ok && w == 400 && h == 260 && sw == 400, "it takes a size: " + std::to_string(w) + " x " + std::to_string(h) + ", told " + std::to_string(sw) + " " + err);
+    rest(500);
+#ifdef _WIN32
+    HWND at = FindWindowW(L"FortuanPlugPanel", nullptr); RECT r{}; if (at) GetWindowRect(at, &r);
+    DWORD pid = 0; if (at) GetWindowThreadProcessId(at, &pid);
+    need(at && IsWindowVisible(at) && r.left == 299 && r.top == 200 && apartPids() == std::vector<unsigned long>{pid}, "it stands where the app wants it, in the other process");
+    plugUiSync([] { winApp(false); }); rest(300); need(!IsWindowVisible(at), "it hides with the app");
+    plugUiSync([] { winApp(true); }); rest(300); need(IsWindowVisible(at), "and comes back with it");
+#endif
+    plugUiSync([&] { ok = winSnap("w", "apart-check.fnpx", err, [](const std::function<void()>& g) { g(); }) || err.size(); });
+    p->setParam(1, 1 / 7.0); Sound s(kN); for (int i = 0; i < 500 && !p->dead(); i++) { s.block(*p, kN); rest(2); }
+    need(p->dead(), "it crashes with its window open");
+    plugUiSync([&] { ok = winClose("w") && winOpenKeys().empty() && p->revive({}, err) && winOpen("w", "Trouble", p, [] {}, w, h, err, true); });
+    need(ok, "loaded again, its window opens again " + err);
+    plugUiSync([&] { winClose("w"); p.reset(); });
+    need(apartJson() == "[]", "its process ends with it");
+}
+
+double cpuMs() {   // this program and its helpers that have ended
+#ifdef _WIN32
+    FILETIME a, b, k, u; GetProcessTimes(GetCurrentProcess(), &a, &b, &k, &u); auto n = [](FILETIME f) { return (double)(((uint64_t)f.dwHighDateTime << 32) | f.dwLowDateTime) / 1e4; }; return n(k) + n(u);
+#else
+    double t = 0; for (int w : {RUSAGE_SELF, RUSAGE_CHILDREN}) { rusage r; getrusage(w, &r); t += r.ru_utime.tv_sec * 1e3 + r.ru_utime.tv_usec / 1e3 + r.ru_stime.tv_sec * 1e3 + r.ru_stime.tv_usec / 1e3; } return t;
+#endif
+}
+#ifdef __APPLE__
+// the sound card runs, silent, so that its workgroup ticks
+struct Card {
+    uint32_t dev = defaultOutputDevice(); AudioDeviceIOProcID io = nullptr; bool on = false;
+    static OSStatus still(AudioObjectID, const AudioTimeStamp*, const AudioBufferList*, const AudioTimeStamp*, AudioBufferList* out, const AudioTimeStamp*, void*) {
+        for (UInt32 i = 0; out && i < out->mNumberBuffers; i++) std::memset(out->mBuffers[i].mData, 0, out->mBuffers[i].mDataByteSize);
+        return noErr;
+    }
+    Card() { on = dev && AudioDeviceCreateIOProcID(dev, still, nullptr, &io) == noErr && AudioDeviceStart(dev, io) == noErr; }
+    ~Card() { if (on) AudioDeviceStop(dev, io); if (io) AudioDeviceDestroyIOProcID(dev, io); }
+};
+#else
+struct Card { uint32_t dev = 0; bool on = false; };
+#endif
+// with `group` the plug-ins' processes are in the sound card's workgroup, as in the app; the asking thread is in it both times
+void timing(const PluginInfo& info, bool quick, bool group, bool alone = false) {
+    Card card; if ((group || alone) && !card.on) { std::printf("no sound card here: nothing to compare\n"); return; }
+    if (alone) std::printf("without it\n");
+    if (group) std::printf("with the sound card's workgroup in the plug-ins' processes\n");
+    std::printf("frames plug-ins where   per plug-in and block: middle  99 %%   worst (microseconds)   share of the block   processor time\n");
+    const bool many_ = !group && !alone;
+    for (int n : {64, 128, 512}) for (int many : {1, 8, 32}) for (int way = 0; way < 3; way++) {   // way: 0 inside, 1 apart in one process, 2 apart, four makers
+        if (!many_ && (n != 128 || many == 8 || way != (many == 1 ? 1 : 2))) continue;   // the comparison: one plug-in, and 32 of four makers
+        if ((quick && (n == 512 || many == 32)) || (way == 2 && many < 8)) continue;
+        std::string err; std::vector<std::shared_ptr<PluginInstance>> v;
+        const double cpu0 = cpuMs();
+        plugUiSync([&] { for (int i = 0; i < many; i++) { std::shared_ptr<PluginInstance> p = way ? apartCreate(info, "Maker " + std::to_string(way == 2 ? i % 4 : 0), err) : formatOf(info.path)->create(info, err); if (p && p->prepare(48000, n, false, err)) v.push_back(p); } });
+        if (group && way) { bool in = false; std::thread t([&] { sys::beUrgent(1, n / 48000.0); Sound s(n); for (int i = 0; i < 200 && !in; i++) { apartGroup(card.dev); for (auto& p : v) s.block(*p, n); rest(5); in = apartGroup(card.dev) > 0; } }); t.join(); need(in, "their sound threads are in it"); }
+        if ((int)v.size() != many) { need(false, "timing: " + err); return; }
+        const double secs = quick ? 1 : 4; std::vector<double> us; double load = cpuMs(), wall = 0;
+        std::thread audio([&] {
+#ifdef __linux__
+            sys::beUrgent(20, 0);
+#else
+            sys::beUrgent(1, n / 48000.0);
+#endif
+#ifdef __APPLE__
+            WorkgroupJoin wj; std::string why; if (card.on) joinDeviceWorkgroup(card.dev, n / 48000.0, wj, why);
+#endif
+            Sound s(n); const int blocks = (int)(secs * 48000 / n); us.reserve((size_t)blocks);
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int b = 0; b < blocks; b++) {
+                std::this_thread::sleep_until(t0 + std::chrono::nanoseconds((int64_t)(1e9 * b * n / 48000)));
+                const int64_t a = (int64_t)nowNs(); for (auto& p : v) s.block(*p, n); us.push_back((double)((int64_t)nowNs() - a) / 1e3 / many);
+            }
+            wall = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+#ifdef __APPLE__
+            leaveDeviceWorkgroup(wj);
+#endif
+        });
+        audio.join();
+        plugUiSync([&] { v.clear(); });
+        load = cpuMs() - cpu0; std::sort(us.begin(), us.end());
+        std::printf("%6d %8d %-8s %27.1f %7.1f %7.1f %23.1f %% %14.1f %%\n", n, many, way == 0 ? "inside" : way == 1 ? "apart" : "apart x4", us[us.size() / 2], us[us.size() * 99 / 100], us.back(), us[us.size() / 2] * many / (1e4 * n / 48000), 100 * load / wall);
+        std::fflush(stdout);
+    }
+}
+// The plug-ins of this computer, no window opened: each one runs apart, takes sound, gives its settings and takes them again.
+// No names are written: the log is public
+void real(const std::string& self, int seconds) {
+    const int64_t t0 = (int64_t)nowNs(); int n = 0, good = 0; std::map<std::string, int> why; std::vector<PluginInfo> not_; double load = 0;
+    auto one = [&](const PluginInfo& i) {
+        std::string err, step = "load"; std::shared_ptr<PluginInstance> p; std::vector<uint8_t> st; bool ok = false; const int64_t t1 = (int64_t)nowNs(); ++n;
+        plugUiSync([&] { p = apartCreate(i, i.vendor, err); });
+        if (p) { step = "set up"; plugUiSync([&] { ok = p->prepare(48000, 512, false, err); }); load += ms(t1); }
+        if (ok) { step = "sound"; Sound s(kN); for (int k = 0; k < 50 && !p->dead(); k++) { s.block(*p, kN); rest(1); } ok = !p->dead(); }
+        if (ok) { step = "settings"; plugUiSync([&] { ok = p->getState(st) && p->setState(st); }); ok = ok && !p->dead(); }
+        if (ok) ++good; else { ++why[i.format + ": " + step]; not_.push_back(i); }
+        plugUiSync([&] { p.reset(); });
+    };
+    for (PluginFormat* F : pluginFormats()) {
+        if (F->listsAll()) { for (const ScanResult& r : F->listAll()) for (const PluginInfo& i : r.plugins) if (ms(t0) < seconds * 1e3 && i.vendor != "Apple") one(i); continue; }
+        for (const std::string& b : F->findBundles(F->defaultFolders())) {
+            if (ms(t0) > seconds * 1e3) break;
+            const ScanResult r = scanOutOfProcess(self, b, 20); if (r.ok && !r.plugins.empty()) one(r.plugins[0]);
+        }
+    }
+    std::printf("%d plug-ins of this computer: %d run apart, %.0f ms each to load\n", n, good, n ? load / n : 0.0);
+    for (auto& w : why) std::printf("     not: %s, %d\n", w.first.c_str(), w.second);
+    std::fflush(stdout);
+    for (const PluginInfo& i : not_) {   // do they do better inside?
+        std::string err; bool made = false, set = false, got = false, took = false; std::vector<uint8_t> st;
+        plugUiSync([&] { std::shared_ptr<PluginInstance> p = formatOf(i.path)->create(i, err); made = p != nullptr; set = p && p->prepare(48000, 512, false, err); got = set && p->getState(st); took = got && p->setState(st); });
+        std::printf("     inside: made %d, set up %d, settings read %d, taken %d\n", made, set, got, took); std::fflush(stdout);
+    }
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    int code = 0; if (scannerChildMain(argc, argv, code) || apartChild(argc, argv, code)) return code;
+    if (argc < 2) return 2;
+    std::setvbuf(stdout, nullptr, _IOLBF, 1 << 12);
+    bool all = false, time = false, quick = false, bare = false; for (int i = 2; i < argc; i++) { all |= !std::strcmp(argv[i], "real"); time |= !std::strcmp(argv[i], "time"); quick |= !std::strcmp(argv[i], "quick"); bare |= !std::strcmp(argv[i], "nowindows"); }
+    const std::string path = argv[1], self = std::filesystem::absolute(argv[0]).string();
+    return plugUiMain([=] {
+        setPluginMainPost([](std::function<void()> f) { plugUiPost(std::move(f)); });
+        const ScanResult r = formatOf(path)->scanInProcess(path);
+        if (!need(r.ok && !r.plugins.empty(), "found " + path + " " + r.error)) return 1;
+        const PluginInfo info = r.plugins[0];
+        if (all) real(self, 100); else if (!time) { trouble(info, !quick); if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) for (int i = 0; i < 6; i++) timing(info, quick, i % 2, !(i % 2)); }
+        std::printf("%s\n", bad ? "NOT OK" : "all good");
+        std::fflush(stdout);
+        return bad ? 1 : 0;
+    });
+}

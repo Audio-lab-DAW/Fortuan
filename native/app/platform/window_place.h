@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: where the app's window opens (Ilja, 23 Dec 2026). The first time in the middle of the screen, 85 % of its
 // free area; after that as it was left: size, place, display, maximized or full screen. Kept in window-place.json in the
 // settings folder. The same for every platform: a box is measured from its display's own corner, in the platform's units,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Vector Grain (preset "vgrain"), native (task NI run 10): a granular looper on a field of particles. Up to 16
 // particles move in a box (pulled by each other's mass, as magnets, to the middle, slowed by Drag; or carried by a slowly
 // changing stream); every particle loops one piece of the sample. Five values of a particle (left-right, up-down,
@@ -209,7 +212,7 @@ protected:
             F_.ref[s]++; v.g[v.ng++].s = s;
         } else for (int s = 0; s < P.n; s++) { F_.ref[s]++; v.g[v.ng++].s = s; }
         nv_++;
-        v.pitch = pitch; v.rate = kf_ ? std::exp2((pitch - 60) / 12.0) : 1; v.vel = std::max(0.0, std::min(1.5, vel)); v.born = cnt_++;
+        v.pitch = pitch; v.rate = kf_ ? std::exp2((tuned(pitch) - 60) / 12.0) : 1; v.vel = std::max(0.0, std::min(1.5, vel)); v.born = cnt_++;
         v.buf = mono_;
     }
     void onNoteOff(int pitch) override { for (int i = 0; i < nv_; i++) if (vo_[i].pitch == pitch && !vo_[i].rel) { vo_[i].rel = true; break; } }

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: sampled instruments of other programs: SoundFont (.sf2, .sf3) and SFZ. Each becomes zones for the Sampler
 // (native/instruments/sampler.cpp says what a zone can hold). What is read and what is left out: docs/native-ui/sound-files.md.
 #pragma once

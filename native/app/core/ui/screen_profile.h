@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the screen under the window is made of (Ilja, 30 Dec 2026: "detect the type of screen and array").
 // frame/screen_find.cpp fills it in when the window comes onto a screen; drawing code asks it, nothing else sets it.
 #pragma once

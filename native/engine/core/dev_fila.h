@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Filament ('fila') and Resonant Matter ('rmat') as effects in a track's chain: the track's sound (mono: the mean of L and R) rings
 // the string, tube or body of native/instruments/fila.cpp and rmat.cpp in Mode Effect at Note, Mix against the dry sound.
 // Two marks the app writes into a device's settings say what it may do (native/app/devices/catalog.cpp, DeviceState::fresh):

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // ---- task VE3 (alengine 1.42): the parameter table. Values by handle, read by the audio thread that owns the node ----
 // task VE8 (alengine 1.46): the slot a pass renders for, on the thread that renders ahead (see mgOut); 0 = the quantum about to play

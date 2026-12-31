@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Vocal window (window.h). It reads the clip in view into a Model, gives it to the parts and writes what
 // the hand did through song/vocals.h: every change is one undo step, a drag one in the end.
 #include "vocal/window.h"

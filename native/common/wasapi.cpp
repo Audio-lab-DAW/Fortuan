@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // WASAPI shared mode (Windows): the same device layer as coreaudio.cpp, for 421Brain on Windows. Task NB N3 W2
 // (docs/native-windows-build.md). Built only into Windows' alengine (AL_WASAPI); alengine_null keeps the null device for
 // the checks on GitHub's Windows machine, which has no sound card. Exclusive mode (setHog: the device's own format and

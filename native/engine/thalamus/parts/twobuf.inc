@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // task NB H26: the playback path's thread. Renders the playback nodes quantum by quantum ahead of the device, keeps the
 // loop's wrap itself, applies its own nodes' knobs and automation, and copies each playback node's output into the slot.
@@ -58,6 +61,7 @@ static void tbWorker() {
             E.tbNap.store(0, std::memory_order_seq_cst); continue;
         }
         const auto busy0 = std::chrono::steady_clock::now();
+        AL_RT_SCOPE;   // to the end of this turn
         const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
         partsTake(E.lvTbCfg); pn.pos = pos; partClock(pn, E.lvTbCfg, Q, la, lb);   // Live with parts, or the loop
         pos = pn.pos; if (pn.cut >= 0) pass = ++E.passGen;
@@ -94,7 +98,10 @@ static void tbWorker() {
         {   // as many threads as this song needs (see tbThreads)
             const float period = (float)(Q * 1e9 / g->sr); const int most = E.tbPool ? E.tbPool->threads() : 1;
             const int use = w - r < D / 2 ? most : std::min(most, 1 + (int)(work / (0.3f * period)));
+            // a slow plug-in may use up most of what is ready, never all of it (at the start nothing is, and nothing is heard yet)
+            apartDueAhead(shieldPatient() || w < 4 ? 0 : steadyNs() + (int64_t)(0.7 * period * (float)(w - r)));
             g->renderPlayback((size_t)pos, live.data(), E.tbPool.get(), use);
+            apartDueAhead(0);
             float sum = 0; for (size_t k = 0; k < N; k++) if (!live[k]) sum += g->nodes[k].nsNow;
             work += (sum - work) * (sum > work ? 0.25f : 0.01f);
             E.tbUsed.store(use, std::memory_order_relaxed); E.tbWork.store(work / period, std::memory_order_relaxed);

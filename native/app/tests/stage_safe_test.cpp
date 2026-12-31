@@ -1,0 +1,328 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+// What must not go wrong on a stage, in the running app with 421Thalamus on its pretend sound card:
+//  - the sound card is pulled out: the song keeps its time, and the sound comes back where the song would be;
+//  - the app is killed in the middle of a recording, as a power cut does: the next start puts the recording back;
+//  - Settings > Audio says the way of the sound in one line.
+// fortuan_native_stage_safe_test --out <folder>. (--record <folder> is the app that gets killed.)
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <thread>
+
+#include "arrange/arrange.h"
+#include "core/app_core.h"
+#include "core/sound_page.h"
+#include "files/audio.h"
+#include "files/files.h"
+#include "frame/frame.h"
+#include "frame/json.h"
+#include "frame/settings.h"
+#include "include/core/SkCanvas.h"
+#include "include/core/SkColorSpace.h"
+#include "include/core/SkSurface.h"
+#include "platform/fontmgr.h"
+#include "song/engine.h"
+#include "song/song.h"
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+namespace fs = std::filesystem;
+using namespace fn;
+using namespace fn::frame;
+using fn::ui::View;
+
+namespace {
+int gFails = 0;
+void check(bool ok, const std::string& what) {
+  std::printf("%s %s\n", ok ? "ok  " : "FAIL", what.c_str());
+  if (!ok) ++gFails;
+}
+struct TestHost : Host {
+  std::string dir;
+  sk_sp<SkFontMgr> fm = makeSystemFontMgr();
+  std::atomic<bool> ready{false};
+  void requestFrame() override {}
+  void wakeFromThread() override { ready = true; }
+  void setClipboardText(const std::string&) override {}
+  std::string clipboardText() override { return {}; }
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  void toggleFullScreen() override {}
+  void minimize() override {}
+  void quit() override {}
+  std::string settingsDir() override { return dir; }
+  sk_sp<SkFontMgr> fontMgr() override { return fm; }
+  std::string backendName() override { return "CPU raster"; }
+  double displayHz() override { return 60; }
+};
+struct Rig {
+  TestHost host;
+  std::unique_ptr<AppCore> app;
+  sk_sp<SkSurface> surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(1000, 700, SkColorSpace::MakeSRGB()));
+  std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+  double now() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); }
+  bool until(double s, const std::function<bool()>& done) {
+    for (const double end = now() + s; now() < end;) {
+      if (host.ready.exchange(false)) app->engineReady();
+      if (app->needsFrame(now())) { app->draw(surf->getCanvas(), 1000, 700, 1, now()); app->frameDone({2.0, -1, 16}); }
+      if (done()) return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(8));
+    }
+    return done();
+  }
+  void run(double s) { until(s, [] { return false; }); }
+  View* named(const std::string& t) {
+    std::function<View*(View*)> find = [&](View* v) -> View* {
+      if (v->hidden()) return nullptr;
+      if (const std::string d = v->describe(); d == t || (d.find(t) != std::string::npos && t != "Start normally")) return v;
+      for (auto& k : v->children()) if (View* f = find(k.get())) return f;
+      return nullptr;
+    };
+    auto ls = app->ui().layers();
+    for (auto it = ls.rbegin(); it != ls.rend(); ++it) if (View* f = find(*it)) return f;
+    return nullptr;
+  }
+  void click(View* v) {
+    const float z = app->ui().zoom();
+    const SkRect w = v->winRect(), b = SkRect::MakeLTRB(w.fLeft * z, w.fTop * z, w.fRight * z, w.fBottom * z);
+    app->pointer({PointerEvent::Move, b.centerX(), b.centerY()});
+    app->pointer({PointerEvent::Down, b.centerX(), b.centerY(), 0, 1, 0});
+    app->pointer({PointerEvent::Up, b.centerX(), b.centerY(), 0, 1, 0});
+  }
+  Json ask(const std::string& line) {
+    auto a = std::make_shared<std::string>();
+    app->arrangement()->engine().send(line, [a](const std::string& r) { *a = r; });
+    until(5, [&] { return !a->empty(); });
+    return Json::parse(*a);
+  }
+  void start(const std::string& dir, bool likeTheApp = false) {
+    host.dir = dir;
+    fs::create_directories(dir);
+    app = std::make_unique<AppCore>(host, 0, likeTheApp);
+  }
+  bool loaded() { return until(20, [&] { return app->arrangement()->stats.loadOk; }); }
+};
+void env(const char* k, const char* v) {
+#ifdef _WIN32
+  _putenv_s(k, v);
+#else
+  setenv(k, v, 1);
+#endif
+}
+int soundTracks(const song::Song& s) {
+  int n = 0;
+  for (auto& t : s.tracks) for (auto& c : t.clips) n += !c.buf.empty();
+  return n;
+}
+
+// the app that dies while it records: a song of its own, saved, or one that was never saved
+int recordUntilKilled(const std::string& dir, bool saved) {
+  Rig r;
+  r.start(dir);
+  r.app->newSong("", 90);
+  auto* A = r.app->arrangement();
+  std::string err;
+  if (saved && !A->song()->save(dir + "/Tour.421", err)) return 2;
+  if (!r.loaded()) return 3;
+  r.run(0.5);
+  A->locate(4);
+  A->selTrack = -1;
+  r.app->frame().cmds.run("transport.record");
+  if (!r.until(5, [&] { return r.app->fileServices().recording() && A->playing(); })) return 4;
+  r.run(4.2);
+  std::ofstream(dir + "/now") << "recording";
+  r.run(20);
+  return 5;  // nobody killed it
+}
+// the same program as an app of its own, which is ended without a word, as a power cut does
+struct Other {
+#ifdef _WIN32
+  PROCESS_INFORMATION p{};
+  bool start(const std::string& dir, bool saved) {
+    wchar_t exe[MAX_PATH] = {};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring line = L"\"" + std::wstring(exe) + L"\" --record \"" + fs::path(dir).wstring() + L"\" --saved " + (saved ? L"1" : L"0");
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    return CreateProcessW(exe, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &p) != 0;
+  }
+  bool ended(int& code) {
+    if (WaitForSingleObject(p.hProcess, 0) != WAIT_OBJECT_0) return false;
+    DWORD c = 0;
+    GetExitCodeProcess(p.hProcess, &c);
+    code = (int)c;
+    return true;
+  }
+  void kill() { TerminateProcess(p.hProcess, 1); WaitForSingleObject(p.hProcess, 10000); }
+  ~Other() { if (p.hThread) CloseHandle(p.hThread); if (p.hProcess) CloseHandle(p.hProcess); }
+#else
+  pid_t pid = -1;
+  std::string exe;
+  bool start(const std::string& dir, bool saved) {
+    pid = fork();
+    if (!pid) {
+      execl(exe.c_str(), exe.c_str(), "--record", dir.c_str(), "--saved", saved ? "1" : "0", (char*)nullptr);
+      _exit(9);
+    }
+    return pid > 0;
+  }
+  bool ended(int& code) {
+    int st = 0;
+    if (waitpid(pid, &st, WNOHANG) != pid) return false;
+    code = WIFEXITED(st) ? WEXITSTATUS(st) : -WTERMSIG(st);
+    return true;
+  }
+  void kill() { int st = 0; ::kill(pid, SIGKILL); waitpid(pid, &st, 0); }
+#endif
+};
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::string only, out = "stage-safe-out", record;
+  bool saved = false;
+  for (int i = 1; i + 1 < argc; i += 2) {
+    const std::string a = argv[i];
+    if (a == "--out") out = argv[i + 1];
+    if (a == "--record") record = argv[i + 1];
+    if (a == "--only") only = argv[i + 1];
+    if (a == "--saved") saved = argv[i + 1][0] == '1';
+  }
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
+  env("AL_NULL_INPUT_TONE", "440");
+  song::useThalamus();
+  if (!record.empty()) return recordUntilKilled(record, saved);
+  out = fs::absolute(out).string();
+  fs::remove_all(out);
+  fs::create_directories(out);
+
+  if (only != "kill") {  // ---- the sound card goes and comes back
+    Rig r;
+    r.start(out + "/unplug");
+    auto& P = r.app->frame().prefs;
+    auto* A = r.app->arrangement();
+    r.app->newSong("");
+    check(r.loaded(), "421Thalamus plays an empty song");
+    P.set("audio.output", Json("al-null-1"));
+    r.run(1);
+    auto& path = settingLive()["audio.path"];
+    path.value(); settingLive()["audio.nowDevice"].value();
+    r.run(0.5);
+    const std::string way = path.value();
+    check(way.find("48 kHz, 32-bit float") == 0 && way.find("shared") != std::string::npos && way.find("not converted") != std::string::npos && way.find(" ms") != std::string::npos, "Signal path: " + way);
+    auto beat = [&] { return A->engine().heardBeat(0, nullptr); };
+    A->play(0);
+    r.run(1);
+    const double t0 = r.now(), b0 = beat();
+    auto late = [&] { return ((beat() - b0) * 0.5 - (r.now() - t0)) * 1000; };  // ms, at 120 bpm
+    r.ask("{\"cmd\":\"null\",\"change\":\"unplug\",\"id\":1}");
+    check(r.until(3, [&] { return r.named("goes on silently") != nullptr; }), "Pulled out: it says that the song goes on");
+    double worst = 0;
+    for (int i = 0; i < 20; ++i) { r.run(0.1); worst = std::max(worst, std::fabs(late())); }
+    check(A->playing() && worst < 40, "Without the card the song keeps its time (at most " + std::to_string((int)worst) + " ms off)");
+    check(r.ask("{\"cmd\":\"running\"}").find("standin")->boolean(), "the engine plays into nothing");
+    settingLive()["audio.nowDevice"].value();
+    r.run(0.3);
+    check(path.value().find("Silent until") == 0, "Signal path: " + path.value());
+    r.ask("{\"cmd\":\"null\",\"change\":\"plug\",\"id\":1}");
+    check(r.until(3, [&] { const Json j = r.ask("{\"cmd\":\"running\"}"); return j.get("uid") == "al-null-1" && !j.find("standin")->boolean(); }) && A->playing(), "Back: it plays on the card again by itself");
+    r.run(0.5);
+    worst = 0;
+    for (int i = 0; i < 10; ++i) { r.run(0.1); worst = std::max(worst, std::fabs(late())); }
+    check(worst < 40, "and is where the song would be (at most " + std::to_string((int)worst) + " ms off)");
+    check(r.until(2, [&] { return r.named("plays again") != nullptr; }), "it says so");
+    // Stop and Play while it is gone
+    r.ask("{\"cmd\":\"null\",\"change\":\"unplug\",\"id\":1}");
+    r.run(0.5);
+    A->stop();
+    check(r.until(2, [&] { return !r.ask("{\"cmd\":\"status\"}").find("playing")->boolean(); }), "Stop works without a card");
+    A->play(8);
+    r.run(1);
+    check(A->playing() && std::fabs(beat() - 10) < 0.4, "and Play too: beat " + std::to_string(beat()));
+    P.set("audio.output", Json("al-null-2"));
+    check(r.until(3, [&] { return r.ask("{\"cmd\":\"running\"}").get("uid") == "al-null-2"; }) && A->playing(), "Another output: the song goes on there");
+    A->stop();
+    r.run(0.3);
+    // the other choices
+    r.ask("{\"cmd\":\"null\",\"change\":\"plug\",\"id\":1}");
+    r.run(0.4);
+    P.set("audio.unplug", Json("ask"));
+    A->play(0);
+    r.run(0.4);
+    r.ask("{\"cmd\":\"null\",\"change\":\"unplug\",\"id\":2}");
+    check(r.until(3, [&] { return !A->playing(); }), "Stop and ask: it stops");
+  }
+
+  // ---- the power goes in the middle of a recording
+  for (const bool ownFile : {true, false}) {
+    const std::string dir = out + (ownFile ? "/killed-saved" : "/killed-new"), what = ownFile ? "A saved song: " : "A song that was never saved: ";
+    fs::create_directories(dir);
+    Other app;
+#ifndef _WIN32
+    app.exe = argv[0];
+#endif
+    int code = 0;
+    bool dead = !app.start(dir, ownFile);
+    for (int i = 0; i < 600 && !fs::exists(dir + "/now") && !dead; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); dead = app.ended(code); }
+    check(!dead && fs::exists(dir + "/now"), what + "it records" + (dead ? " (it ended with " + std::to_string(code) + ")" : ""));
+    if (dead) continue;
+    app.kill();
+    std::string wav;
+    for (auto& e : fs::recursive_directory_iterator(dir + "/takes")) if (e.path().extension() == ".wav") wav = e.path().string();
+    check(!wav.empty(), what + "its sound lies in the settings folder");
+    if (wav.empty()) continue;
+    {  // the last header was written up to a second ago; make it as bad as it gets
+      std::fstream f(wav, std::ios::in | std::ios::out | std::ios::binary);
+      const char zero[4] = {};
+      f.seekp(40); f.write(zero, 4);
+    }
+    {
+      Rig r;
+      r.start(dir, true);
+      const bool asked = r.until(3, [&] { return r.named("Start normally") != nullptr; });
+      check(asked, what + "it asks how to start");
+      r.run(0.5);
+      if (asked) r.click(r.named("Start normally"));
+      check(r.loaded(), what + "the app starts again");
+      if (ownFile) {
+        const song::Song* s = r.app->arrangement()->song();
+        if (!s || s->path != dir + "/Tour.421") r.app->frame().openProject(dir + "/Tour.421");
+      }
+      check(r.until(6, [&] { const song::Song* s = r.app->arrangement()->song(); return s && soundTracks(*s) == 1; }), what + "the recording is back in it");
+      if (r.app->fileServices().safe.lost().size()) for (View* l : r.app->ui().layers()) { std::printf("     on the screen: %s\n", l->describe().c_str()); std::function<void(View*)> all = [&](View* v) { if (v->hidden()) return; if (!v->describe().empty()) std::printf("       %s\n", v->describe().c_str()); for (auto& k : v->children()) all(k.get()); }; all(l); }
+      song::Song* s = r.app->arrangement()->song();
+      double start = -1, secs = 0;
+      if (s) for (auto& t : s->tracks) for (auto& c : t.clips) { start = c.start; secs = s->tempo.span(c.start, c.start + c.len); }
+      check(std::fabs(start - 4) < 0.15 && secs > 3.5 && secs < 7, what + "at beat " + std::to_string(start) + ", " + std::to_string(secs) + " s long");
+      check(s && std::fabs(s->bpm - 90) < 0.01, what + "at its tempo");
+      check(r.named("Recording is back") != nullptr, what + "a note says so");
+      check(fs::exists(wav), what + "the file stays until the song is kept");
+      r.app->arrangement()->song()->save(dir + "/Kept.421", wav);
+      r.run(0.3);
+      bool left = false;
+      for (auto& e : fs::recursive_directory_iterator(dir + "/takes")) left |= e.path().extension() == ".wav";
+      check(!left, what + "then it goes");
+    }
+    Rig r;
+    r.start(dir);
+    check(r.app->fileServices().safe.lost().empty(), what + "and nothing comes back twice");
+  }
+  std::printf("%d failed\n", gFails);
+  return gFails ? 1 : 0;
+}

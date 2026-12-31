@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): what the analysis and AI features need from outside the core: HTTP (the assistant's
 // providers, model downloads), a key store (API keys, never in a file), and background work whose results come back on
 // the UI thread. Platforms fill in Http and KeyStore (net_mac.mm: NSURLSession + Keychain, net_win.cpp: WinHTTP +

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a song knows of its film (docs/native-ui/video.md). S.video = {path, name, at, dur, fps, w, h, tc, snd,
 // moments [{id, kind, name, s, len, must}], cuts [seconds], sounds [{id, kind, name, a, b, done}], mood [[second, 0..1]],
 // lufs, room}. Every time in it is a second of the film; `at` = the song's second at which the film begins. Nothing in it follows

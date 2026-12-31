@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The plug-ins' windows where alengine has none (the Linux build of the core): see plug_ui.h.
 #include "plug_ui.h"
 #include "plug_snap.h"
@@ -40,4 +43,6 @@ double plugUiZoomOf(const std::string&) { return 1; }
 bool plugUiSnapSpot(const std::string&, PlugSnapSpot&, std::string& err) { err = "plug-in windows open in the Mac app only"; return false; }
 bool plugUiSnap(const std::string&, const std::string&, std::string& err) { err = "plug-in windows open in the Mac app only"; return false; }
 void plugUiSizeSink(std::function<void(const std::string&, int, int)>) {}
+void plugUiGuest(std::function<void(const PlugKey&)>) {}
+void plugUiMenuKey(const PlugKey&) {}
 }  // namespace al

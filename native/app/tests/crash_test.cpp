@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: crash reports (crash/). The test starts itself again as a small program that really crashes, in every way
 // that matters, and reads what that left; then what is sent, and which names never go in.
 //   fortuan_native_crash_test --out DIR      (exit 0 = every check passed)

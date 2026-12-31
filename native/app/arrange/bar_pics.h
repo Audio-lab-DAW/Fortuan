@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the pictures a button of the bars can have, each with its own movement (Ilja, 25 Dec 2026: "options to
 // change the different icons with different animations"). The first of a list is the one the button came with; the button
 // draws that one itself. The choice is the setting ui.picture.<control id>, a picture's id.

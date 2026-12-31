@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Ableton Link: the network's half (the song's half is mix/np_link.h and parts/link.inc). Ableton's library, header only, GPL-2.0-or-later
 // (https://github.com/Ableton/link); its Link Audio class, which is Link plus sound between the same programs. Made at the first
 // linkSet(on), so a Fortuan that never uses Link has no thread and no socket of it.

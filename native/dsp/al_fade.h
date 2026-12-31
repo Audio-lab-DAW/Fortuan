@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // al_fade.h: the shape of a clip's fade. `fis` / `fos` of a clip (the scene's "si" / "so"): true = S (raised cosine), or
 // [skew, slope] = Ableton Live's fade, as measured from its exports: a cubic S, `skew` moves its middle, `slope` bends it;
 // [curve, shape, 1] = REAPER's fade, measured from its renders: shape 0 straight, 1 fast, 5 S, 6 sharp S, bent by curve.

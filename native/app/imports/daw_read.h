@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: reads a .dawproject (DAWproject 1.0, the open exchange format of Bitwig Studio, Cubase, Studio One and
 // others: a ZIP with project.xml and the sounds) into the neutral project of foreign.h. rest/dawproject.* writes one.
 // What is read: tempo with its changes, time signatures, markers, tracks (notes, audio, both), groups, returns, outputs and

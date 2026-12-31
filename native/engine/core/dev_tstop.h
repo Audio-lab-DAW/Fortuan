@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Tape Stop ('tstop'), written fresh 27 Dec 2026: a pattern of 16 steps on the song's beats (or Trigger, `hold`) in which the sound
 // is played from a memory of the last seconds instead.
 //

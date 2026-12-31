@@ -138,7 +138,8 @@ struct Flock {
     void turnTo(const double* heights, const int* share, int m) {
         int order[kMax];
         for (int i = 0; i < n; i++) order[i] = i;
-        std::stable_sort(order, order + n, [&](int a, int b) { return call[a] * grip[a] + y[a] * (1 - grip[a]) < call[b] * grip[b] + y[b] * (1 - grip[b]); });
+        double now[kMax]; for (int i = 0; i < n; i++) now[i] = call[i] * grip[i] + y[i] * (1 - grip[i]);
+        std::sort(order, order + n, [&](int a, int b) { return now[a] != now[b] ? now[a] < now[b] : a < b; });   // (stable_sort takes memory)
         int k = 0;
         for (int j = 0; j < m; j++) for (int c = 0; c < share[j] && k < n; c++) call[order[k++]] = heights[j];
     }

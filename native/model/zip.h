@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan song model (task NUI stage 2, T4): the ZIP container of a .421 file, as the page's pfZip* reads and writes it
 // (docs/project-file-v2-spec.md sections 2 and 15, Opus review items 1 and 11).
 // Reader: central directory from the end (zip64 too), the name rule, at most 100,000 entries, every local header must
@@ -109,7 +112,7 @@ public:
         std::sort(order.begin(), order.end());
         for (size_t k = 0; k < order.size(); k++) {
             Entry& en = entries_[order[k].second];
-            uint64_t limit = k + 1 < order.size() ? order[k + 1].first : cdOff;
+            uint64_t limit = k + 1 < order.size() ? std::min(order[k + 1].first, cdOff) : cdOff;
             if (en.local > limit || limit - en.local < 30) return fail(err, "has a damaged part " + en.name);
             const char* h = b_.data() + en.local;
             if (rd32(h) != 0x04034b50) return fail(err, "has a damaged part " + en.name);

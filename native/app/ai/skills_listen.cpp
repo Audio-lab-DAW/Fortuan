@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the assistant's listening skills for the mix (studio.h, ear.h): the mix check, gain staging, a rough balance,
 // making room with EQ, and mastering. Everything is measured on renders of this song; every change is worked out on a copy,
 // heard there, and made in one undo step.

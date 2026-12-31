@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What stands in Carousel's ring (25 Dec 2026): a string, the tongue of a steel comb, a bell, a wooden bar, a skin or a glass.
 //
 // Each is a set of ringing tones (native/engine/core/ring_bank.h says why in this form): pitch, ring time and loudness of every

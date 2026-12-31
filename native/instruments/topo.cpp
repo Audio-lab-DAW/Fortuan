@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Topograph ('topo'), task TPG (19 Dec 2026): wave terrain + scanned synthesis. An orbit flies over a landscape at the note's
 // frequency and the height under it is the sound; the landscape itself ripples like water (a 16 x 16 wave surface that the notes
 // push, that a held key keeps pressing and that rain can fall on), so the tone lives.
@@ -286,7 +289,7 @@ private:
         esize_ = p("esize") / 100; emorph_ = p("emorph") / 100; vsens_ = p("vsens") / 100;
         spread_ = p("spread") / 100; gain_ = std::pow(10.0, p("gain") / 20); glideMs_ = p("glide"); tune_ = p("tune"); fine_ = p("fine"); aDC_ = 1 - std::exp(-2 * kPi * 8 / R);
     }
-    double noteHz(int n) const { return 440 * std::pow(2.0, (n - 69 + tune_ + fine_ / 100) / 12); }
+    double noteHz(int n) const { return 440 * std::pow(2.0, (tuned(n) - 69 + tune_ + fine_ / 100) / 12); }
     // the two landscapes: built again when Terrain A / B or Detail changed, at most every 16 blocks while Detail moves
     void terrains() {
         if (tBuilt_ && ta_ == tTa_ && tb_ == tTb_ && det_ == tDet_) return;

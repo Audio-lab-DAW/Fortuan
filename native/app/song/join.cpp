@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Join clips (Cmd+J, the clip menu, the Glue tool). The picked clips of a track become one clip from the first
 // one's start to the last one's end; the empty space between them becomes part of it. Every note, controller and envelope
 // stays where it sounds. Audio can stay the recording it is only when its pieces lie end to end as they were cut; anything

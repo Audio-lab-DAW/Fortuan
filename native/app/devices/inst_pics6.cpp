@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Ballistic's picture (the instrument of type "venom"; see inst_pics.h). It follows the tab of the
 // parameters beside it and shows that part of the sound as something fired: the two wavetables beside each other as stacks of flight paths
 // that are turned by hand (wave_stack.h), or one of them large with the wave that really sounds in a sight, the envelopes as trajectories (launch, apex, cruise, impact), the filter as the target

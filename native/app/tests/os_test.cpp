@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS (os/): the Files window, opening and saving with a place, the card of a drive, the second copy,
 // what waits in Live, free plug-ins and sharing. Pretend drives in a folder, pretend system tools, the whole app around it.
 //   fortuan_native_os_test --out DIR [--theme NAME]     (exit 0 = every check passed)

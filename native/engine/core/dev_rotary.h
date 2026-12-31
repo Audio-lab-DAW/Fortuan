@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Chorus as a rotary speaker (30 Dec 2026): the wooden cabinet of an organ, with a horn for the highs that turns above a drum for the
 // lows, and two microphones before it. No recording and no maker's circuit is in it, only what turning does:
 //   the horn's mouth comes nearer and goes away: later and earlier by up to a millisecond (its pitch bends), louder and brighter towards you

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Plug-ins in the engine (task NB, N4: VST3 in the app). The scene loader stays free of any plug-in SDK: it asks these
 // hooks for a plug-in instrument or effect, and alengine fills them in when it is built with the VST 3 SDK
 // (engine/plug/vst3_nodes.cpp). Without the SDK the hooks are empty and a lenient load names the plug-in as left out.

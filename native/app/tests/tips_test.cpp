@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: every tip of the Tips window (tips/) is played to its end on the real arrangement, and its own proof is asked:
 // the function did what the tip says. Also the window itself: opened by its command, keys, the list, closing.
 //   fortuan_native_tips_test --out DIR [--only ID] [--film ID]      (exit 0 = every check passed)

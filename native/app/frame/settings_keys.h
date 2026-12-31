@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Shortcuts > Keys (Ilja, 25 Dec 2026: "we do not have a shortcuts tab in the settings. I think
 // that's probably very important"). Every command of the one registry with its keys, found by its name or by pressing the
 // key, changed with a click. The Keyboard shortcuts window of before is this page: help.shortcuts opens Settings here.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the master's loudness button and window (see loudness.h). Sizes, colours and texts are the web app's.
 #include "arrange/loudness.h"
 
@@ -127,7 +130,7 @@ void LoudModel::reset() {
 
 std::string LoudModel::look() const {
   char t[96];
-  std::snprintf(t, sizeof t, "%s %d", loudNumber(S).c_str(), (int)std::lround(std::clamp((S - target().lufs + 18) / 24, 0.f, 1.f) * 72));
+  std::snprintf(t, sizeof t, "%s %d %d", loudNumber(S).c_str(), (int)std::lround(std::clamp((S - target().lufs + 18) / 24, 0.f, 1.f) * 72), history ? fHead / 2 : 0);
   return t;
 }
 
@@ -243,21 +246,29 @@ LoudButton::LoudButton(LoudModel& m, std::function<void()> f) : WebButton("", nu
 }
 LoudButton::~LoudButton() { if (!fAlive.expired() && fM.button == this) fM.button = nullptr; }
 
-// A box that belongs to the Mixer beside it (Ilja's pick, 28 Dec 2026): the number, LUFS very small under it, and a light: green
+// A box that belongs to the Mixer beside it (Ilja's pick, 28 Dec 2026): the number, Lufs under it, and a light: green
 // on target or under it, amber louder, grey while nothing sounds
 void LoudButton::paint(SkCanvas* c, const Ctx& x) {
   const SkRect b = bounds().makeOutset(1, 1);
-  const bool flat = x.th.flat, sounds = fM.S > kNone, hot = hovered(), on = onFn && onFn();
-  if (!flat) drawLcd(c, b);
-  else if (on || hot) c->drawRRect(SkRRect::MakeRectXY(b, ctlCorner(4), ctlCorner(4)), fillP(on ? mix(x.th.accent, shaded(x.th.well), 0.24f) : mix(shaded(x.th.well), SK_ColorWHITE, 0.94f)));
+  const bool flat = x.th.flat, sounds = fM.S > kNone, hot = hovered(), on = onFn && onFn(), word = worded();
+  if (on || hot) openFace(c, x.th, b, on, hot, fPressed && hot);
+  // every digit has the same room and the word its own place: nothing moves while the number changes
+  const float base = wordLine(bounds()), foot = word ? base - kWordCap - 2 : b.bottom();
+  const SkFont num = x.text.inter(600, 7 * 11 / 8.f);  // digits exactly 7 points high
+  const float y = std::round(fShows == Shows::Target ? foot - 8 : (b.top() + 2 + foot) / 2 + 3.5f);  // the target's line stands under it
   SkPaint p = fillP(!sounds ? (flat ? x.th.dis : pageC(0xff5d6270)) : fM.S > fM.target().lufs + 1 ? kAmber : kGreen);
   p.setAntiAlias(true);
-  c->drawCircle(b.left() + 6.5f, b.top() + 12, 2.2f, p);
-  const SkFont num = x.text.inter(600, 11.5f), unit = x.text.inter(600, 5.5f);
+  if (fShows == Shows::History) paintMore(c, x, SkRect::MakeLTRB(b.left(), b.top(), b.right(), foot), sounds, p.getColor());
+  if (fShows == Shows::Target) paintMore(c, x, SkRect::MakeLTRB(b.left(), b.top(), b.right(), foot), sounds, p.getColor());
+  c->drawCircle(b.left() + 6, y - 3.5f, 2.2f, p);
   const std::string t = loudNumber(fM.S);
   const SkColor ink = flat ? x.th.ink : SK_ColorWHITE;
-  utf8::draw(c, t, b.right() - 5 - utf8::width(num, t), b.top() + 16, num, fillP(sounds || hot ? ink : withAlpha(ink, 0.6f)));
-  utf8::draw(c, "LUFS", b.right() - 5 - utf8::width(unit, "LUFS"), b.top() + 23.3f, unit, fillP(flat ? x.th.lab : pageC(0xff8a8f9c)));
+  const SkPaint q = fillP(sounds || hot ? ink : withAlpha(ink, 0.6f));
+  utf8::drawDigits(c, t, std::round(b.right() - 5 - utf8::digitsWidth(num, t)), y, num, q);
+  if (!word) return;
+  const std::string name = named ? fLabel->text() : "Lufs";
+  const SkFont f = x.text.inter(600, kWordSize);
+  utf8::draw(c, name, std::round(b.centerX() - utf8::width(f, name) / 2), base, f, fillP(wordInk(x)));  // in the middle of its box (Ilja's pick, 31 Dec 2026)
 }
 
 // ============================================================================================ the window

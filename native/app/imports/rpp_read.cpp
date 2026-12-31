@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: reads a REAPER project (see rpp_read.h). The file is text: a line holds words, "<NAME ..." opens a block and ">"
 // closes it; times are seconds. What the numbers sound like (fades, faders, envelopes) was measured from REAPER's own renders.
 #include "imports/rpp_read.h"
@@ -29,7 +32,7 @@ struct Node {
     if (i >= w.size()) return def;
     char* end = nullptr;
     const double v = std::strtod(w[i].c_str(), &end);
-    return end == w[i].c_str() || !std::isfinite(v) ? def : v;
+    return end == w[i].c_str() || !std::isfinite(v) ? def : std::clamp(v, -2e9, 2e9);  // a damaged file: still fits a whole number
   }
   const Node* kid(const char* n) const { for (auto& k : kids) if (k.is(n)) return &k; return nullptr; }
   double val(const char* n, size_t i, double def = 0) const { const Node* k = kid(n); return k ? k->num(i, def) : def; }

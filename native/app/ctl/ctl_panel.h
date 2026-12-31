@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Controllers window, with everything the old app's Controllers page had: MIDI learn, how new links behave, the
 // last message, every device with its switches, the list of links with a filter, and all options of the chosen link.
 #pragma once

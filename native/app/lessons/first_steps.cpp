@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the first four tutorials (A rolling bass, Sidechain kick and bass, A build with a filter sweep, Mixing a drop):
 // where each step happens and how the hand does it. What they check, say and do stands in Runner (runner.h).
 #include "arrange/arrange.h"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a sung line and the notes Sing makes of it, for its picture (see inst_sound.h). The voice is drawn by hand
 // here; the notes come from the engine's own note finder with the same settings as in the effect (engine/core/dev_midi.h, Sing).
 #include <algorithm>

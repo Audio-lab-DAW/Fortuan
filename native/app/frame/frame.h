@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): the app frame. One object ties the app's own services together and registers the
 // commands every menu, the palette and the keyboard use: Settings, start screen, About, command palette, notifications,
 // undo history and Time Machine, updater, performance report, crash guard, session restore.
@@ -67,6 +70,7 @@ class AppFrame {
   enum Restart { NoRestart, RestartNormal, RestartSafe } restart = NoRestart;
   // the question after a crash, with its report (feedback/crash_window.cpp); false = there is no report, the plain question comes
   std::function<bool(const std::string& body, std::function<void(int)> done)> askCrash;
+  std::function<void()> started;      // the start is done, the songs of the last time are back
   std::function<void()> sendWaiting;  // the start is done: a crash report that could not be sent last time
   std::function<bool()> relaunch;  // starts a second copy that waits for this one to end (frame/relaunch.cpp; tests replace it)
   // hooks the song layer (stage 2/6) and the platform fill in
@@ -100,6 +104,7 @@ class AppFrame {
   // (look.follow), with what is laid over it (look.safe, look.accentTrack).
   void applyLook();
   void liveView(bool on);           // the Live view opened or closed
+  std::string stageTheme() const;   // the theme Live shows in
   void partsLive(bool on);          // Live with parts went on or off: black, while live.black says so
   void trackColor(uint32_t color);  // the selected track's colour (0 = none is selected)
   void useThemeCode(const ui::ThemeCode& c, const std::string& said);  // the theme of a code, with a line that says so

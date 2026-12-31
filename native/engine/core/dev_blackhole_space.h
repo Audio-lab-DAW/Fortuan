@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Black Hole ('bhole'), task BH2 step E4: Space, the reverb part (contract section 3; the exact form is docs/black-hole-dsp.md
 // section 4, BH1 run 4, reference tools/bh-lab/bhspace.py with the constants C4). Stereo in, the wet signal out, no latency.
 //

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the user's own presets, per device ("My presets" in the preset menu). A preset keeps the device's whole
 // song value (an effect's p, an instrument's keys), so bands, steps, pads and patterns come along; what belongs to the song
 // (which track a sidechain listens to) stays with the device it is applied to; a sampler's audio comes along when the app

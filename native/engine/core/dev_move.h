@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Move ('move', the third way of Shaper, 28 Dec 2026): one mover drives a filter, a phaser, the sides and the level together.
 //
 //   The mover   a wave, eight steps, the loudness of the sound, its hits (each throws it to the other end) or chance. It runs from -1

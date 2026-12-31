@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task SPN): see splash.h.
 #include "frame/splash.h"
 
@@ -232,7 +235,6 @@ class SplashView : public View {
     logo.bar = mix(kGold, kUnlit, gold);
     logo.drawn = a;
     logo.unit = 0.29f * u;
-    logo.waveWidth = 42;
     drawFortuanLogo(c, SkRect::MakeXYWH(mid.x() - 130 * u, mid.y() - 70 * u, 260 * u, 140 * u), logo);
 
     p.setColor(kBand);

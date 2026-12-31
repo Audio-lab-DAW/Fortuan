@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the devices dock under the arrangement. One track's device chain (instrument, then
 // effects, then "+ Add effect"), and the browser drawer that slides up from behind the devices for live add.
 // The dock reads the song value and writes whole track keys ("inst", "fx") through write(); small value moves go to the
@@ -41,6 +44,9 @@ class DevicesDock : public ui::View {
   std::string helpAt(SkPoint, SkRect*) const override;  // arrange/tutorial.cpp
   std::string trackId() const;
   void openBrowser(bool inst);
+  void plugDown(const std::string& key);  // a plug-in stopped, or is back
+  std::function<PlugDown(const std::string& key)> pluginDown;
+  std::function<void(const std::string& key)> pluginAgain;
   void plugMoved(const std::string& key, bool other);  // a plug-in's values changed; other = its description, too
   void toggleBrowser();      // the Browser button: closes it, or opens it at the tab it was left at
   void openSamples();        // its Samples tab
@@ -166,6 +172,7 @@ class DevicesDock : public ui::View {
   void followSong(double beat, double bpm) { if (!hidden() && !fMods->hidden()) fMods->picture()->follow(beat, bpm); }  // the LFO's orbit
   void lanesChanged();            // a lane came, went or was drawn: every dial looks at its own again
   void updateLooks(double beat);  // every frame is fine: asks at most 30 times a second, only for dials that move
+  std::function<std::vector<ui::MenuItem>(int track, const std::string& fx)> copyRows;  // the effect menu's rows for a copy of it (copies/window_fx.cpp)
   std::function<void(int track, const std::string& fx)> freezeUpTo;  // the effect menu's "Freeze up to here"; not set = no such row
   // how late a device is, as words: fx = its place in the track, -1 = the instrument, -2 = the whole track; "" = not known
   std::function<std::string(const std::string& track, int fx)> delay;

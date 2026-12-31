@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the quantize edit shared by the note editor's quantize controls and the Quantize panel (quant_edit.h).
 #include "pianoroll/quant_edit.h"
 

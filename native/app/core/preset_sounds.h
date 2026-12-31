@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the recordings an own preset needs (a Sampler's sample). Each preset that has some keeps them in one
 // small .421 file in <settings>/preset-sounds, so the preset sounds the same in every song.
 #pragma once

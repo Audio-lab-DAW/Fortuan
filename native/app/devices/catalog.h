@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the device description format.
 // Every effect and instrument the page knows is described by data, made from the page's own tables (FXDEF, FXPRE,
 // FXSEL, PHY.reg, PRESETS, FBG/IBG) by tools/native-ui/devices_dump.py into devices/catalog.json, which is compiled in.

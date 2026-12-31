@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // ARA host in 421Thalamus (task ARA, docs/ara-plan.md). Only built with the VST 3 SDK (AL_WITH_VST3).
 //
 // ONE ARA DOCUMENT PER PLUG-IN (per ARA factory) for the whole song, shared by every track that carries that plug-in, as

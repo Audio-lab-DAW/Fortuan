@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a Settings page in the shape of Mixer channels (Ilja, 23 Dec 2026: the tiles of the round before were
 // "too many squares" and took too much room; "like how a channel shows, how it has one visual on one side and then all
 // the toggles on the other side").

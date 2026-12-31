@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: press again to close (Ilja, 26 Dec 2026). The button, the key or the menu entry that opened a window closes it
 // the second time: the assistant, Settings, Capture, the note editor, the Browser, and then every command that opens one.
 //   fortuan_native_again_test --out DIR

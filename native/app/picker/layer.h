@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Tool Picker, how it is drawn and how it moves. One layer over the whole window that takes no pointer
 // of its own: the gesture (picker/picker.h) tells it what is pointed at. Hits count from where things end up, never from where
 // a motion has them. It asks for frames only while a spring moves, and redraws only the slots that change.

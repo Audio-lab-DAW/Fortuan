@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan song model (task NUI stage 2, T2): operations, applied by path copy.
 //
 // The four shapes of native/engine/doc/doc.h and docs/native-state-protocol.md, each carrying the old value:

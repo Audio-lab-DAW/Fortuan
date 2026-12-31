@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Envelopes (task NB, N1): an ADSR with shaped stages, a one-shot AR, and envelope followers for dynamics
 // (peak and RMS, with attack and release). Written fresh for AudioLab.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task EQS S1
 // The Pro EQ's live spectrum (core/eqs_spec.h, alengine 0.80): the EQ's sound is bit for bit the same with the spectrum on or
 // off (normal, mid/side, linear phase, mono, odd call sizes); a 1 kHz sine shows its peak at the 1 kHz point (within one

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the small window of an instrument's dice (devices/dice.h): How far, a lock for every group of dials, Roll.
 // It belongs to the track that is shown: with another track it is that instrument's dice.
 #pragma once

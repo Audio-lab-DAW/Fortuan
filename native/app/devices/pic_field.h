@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the field that the particles of Vector Grain, Vector FM and Vector Delay fly in, for their pictures: its
 // rings, the box they may move in, and the two bars at its edges that set the box (inst_pics3.cpp, fx_pics5.cpp).
 #pragma once

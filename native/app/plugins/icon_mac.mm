@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the icon macOS has for an Audio Unit (pics.h). It comes from the unit's bundle or its maker's app; none of
 // the unit's code runs. A unit without an icon gets macOS's plain one, which many makers' units then share (pics.cpp drops it).
 #import <AppKit/AppKit.h>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A sound and the same sound a quarter turn behind (90 degrees), for single-sideband frequency shifting: two chains of six
 // all-passes each, whose outputs differ by a quarter turn from 10 Hz to 10 Hz below half the sample rate. The wrong sideband is
 // 54 dB down or more. No latency to report. An elliptic polyphase pair after Valenzuela and Constantinides (1983), the halfband

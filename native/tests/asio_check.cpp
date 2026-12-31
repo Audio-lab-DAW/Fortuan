@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The ASIO side of the device layer (common/asio_host.cpp) against a pretend driver (asio_fake.cpp): list, open, bits, delays, sizes,
 // rates, resets, unplug, hang. The registry entries it needs are its own and go again at the end; HKLM needs an administrator.
 #if defined(_WIN32)

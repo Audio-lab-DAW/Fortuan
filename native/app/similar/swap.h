@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: similar sounds, the swap (Ilja, 24 Dec 2026: "press the button and then you can swap all the sounds
 // for similar ones ... in the whole DAW"). What can be swapped (a target):
 //   a pad of the Drum kit     for another drum sound of the app (kit pads, kicks, Kick designer presets) or a one-shot

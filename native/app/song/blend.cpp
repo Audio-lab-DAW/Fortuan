@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a crossfade pulled over the border of two audio clips (24 Dec 2026, number 8 of the advanced gestures). Both clips
 // play on past the border for as long as their recordings go, and fade over what they share. The sound stays where it is in the song.
 #include <algorithm>

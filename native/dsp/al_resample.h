@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The one offline sample rate converter (task ONE, 22 Dec 2026): whole buffers, off the audio thread. Play-time reads use
 // al_sincread.h. A Kaiser-windowed sinc (48 zero crossings a side, beta 9), cut just under the lower of the two rates' top
 // frequencies: flat to about 0.9 of it (19.8 kHz at 44.1 kHz), everything that would fold back about 90 dB down. The usual

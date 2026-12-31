@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Catch playing another track's instrument (engine/core/note_send.h, bus_graph.h sentRun). A plucked tone on an audio track with
 // Catch, and an instrument track with a test instrument ('crec', registered only here) that writes down what it gets. Checks: the
 // note arrives, every note ends, the order of the tracks does not matter, the instrument track's own fader down changes nothing,

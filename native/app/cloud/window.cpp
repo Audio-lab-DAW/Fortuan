@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Cloud window (File > Cloud…, or the cloud in a song's tab) and its place in the app. Three pages: pick a
 // place, sign in, the songs.
 #include <algorithm>
@@ -96,15 +99,22 @@ class CloudWindow : public rest::Sheet {
   void places() {
     body->add<Label>("Songs on all your computers", 3, Label::Ink, 600);
     body->add<Label>("In a place of yours. No account, no email.", 1, Label::Mut);
+    // one big button; the three that need a server or an account wait behind More
+    Button* big = body->add<Button>("Use a Folder You Already Have", [this] { fC.fA.host().openFolderDialog([c = &fC](std::string p) { c->connectFolder(p); }); });
+    big->setOn(true);
+    big->height(44);
+    body->add<Label>(kKinds[0].what, 1, Label::Mut)->oneLine();
+    body->add<Button>(fMore ? "Less ▴" : "More ▾", [this] { fMore = !fMore; show(true); });
+    if (!fMore) return;
     for (const Kind& k : kKinds) {
+      if (std::string(k.id) == "folder") continue;
       View* r = body->add<View>();
       r->row().alignItems(1).gap(10).padding(4);
       View* t = r->add<View>();
       t->grow().shrink(1).gap(1);
       t->add<Label>(k.name, 2, Label::Ink, 600)->oneLine();
       t->add<Label>(k.what, 1, Label::Mut)->oneLine();
-      r->add<Button>(std::string(k.id) == "folder" ? "Pick…" : "Sign in", [this, id = std::string(k.id)] {
-        if (id == "folder") { fC.fA.host().openFolderDialog([c = &fC](std::string p) { c->connectFolder(p); }); return; }
+      r->add<Button>("Sign in", [this, id = std::string(k.id)] {
         fForm = id;
         fC.fSaid.clear();
         show();
@@ -197,6 +207,7 @@ class CloudWindow : public rest::Sheet {
 
   Cloud& fC;
   std::string fForm, fState;
+  bool fMore = false;  // the ways that need a server or an account
   std::vector<SongLine> fLines;
   bool fLater = false;
   Label* fHead = nullptr;

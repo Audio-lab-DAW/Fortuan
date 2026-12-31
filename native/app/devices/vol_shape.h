@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Volume Shaper's start and bands (engine/core/dev_md.h, Vs), as its panel, its picture and the song
 // read them. Start: the song's bar lines ("song" or nothing in the song), the notes of a track ("note": model/scene.h hands
 // the engine their beats) or the hits in a track's sound ("audio": its sidechain). Bands: one, two or three, and which follow.

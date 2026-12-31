@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: an opened channel in the Mixer (Ilja's design of 23 Dec 2026; docs/native-ui/mixer.md, "An opened
 // channel"). A click on a section of a channel opens that channel: it stands 134 points wide and the section shows its
 // larger controls, at normal size.

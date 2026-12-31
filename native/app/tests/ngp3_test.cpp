@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP3): the parity list's missing commands, run through the one registry on Fractals.
 //   fortuan_native_ngp3_test --out DIR [--song FILE]      (exit 0 = every check passed)
 #include <algorithm>

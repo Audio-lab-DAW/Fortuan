@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the small drawings of the setup's options (items.h). pics.inc holds them as shapes in a box of 32 x 22, a line
 // each: kind|line width|strength|colour|dashes|x y scale|path. Kinds: l line, q quiet line, a accent line, s solid, f faint
 // solid, A accent solid, t text ("x y size words", in the middle of x). An empty field = the usual.

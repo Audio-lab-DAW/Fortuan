@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the picture of Keys (type "keybd"; instruments/keybd.cpp). Each of its four keyboards shows the part that makes
 // its sound: the organ's nine drawbars, the tine in front of its pickup, the string with its mute, the tape between two reels.
 // Under it stand the keys; the ones that sound are lit, as loud as they sound. Beside them the horn of the turning speaker.

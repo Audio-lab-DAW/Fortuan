@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): Sing to notes, see sing.h.
 #ifndef _USE_MATH_DEFINES
 #define _USE_MATH_DEFINES  // M_PI in the instruments' headers on Windows

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the sample library as the tree of its folders (Ilja, 26 Dec 2026: "pick the folder and then the whole map
 // tree will appear on the browser"). Every folder the user added is a row at the top; it folds open into the folders in it
 // and its sounds. Only folders with sounds in them are there: the library is what is shown, nothing is read from the disk.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // task OVS (14 Dec 2026): the line reader. Commands run one at a time on run()'s thread (a project load can take seconds on a slow
 // Mac, 'status' takes the device lock); before, the shell's watchdog asked 'status' through that same queue, so a busy engine that
@@ -26,10 +29,11 @@ static std::string playAt(double beat, double inMs) {
     E.seekReq = (long long)std::llround(beat * framesPerBeat());   // last: the device's thread, which may take it at once, sets the wait itself when it follows Ableton Link
     E.playing = true;
     if (E.source.load() != 4) { stopSocket(); quiesce(); E.source = 4; }
+    if (E.devGone.load()) standIn();
     return "\"ok\":true,\"beat\":" + jnum(beat);
 }
 static void stopNow(bool hush) {   // task VKS: hush ends every sound now
-    if (E.devGone.load() && E.playing.load()) {   // the device is unplugged: its thread never runs the fade, so the transport stops here
+    if (E.devGone.load() && E.playing.load() && !E.standing.load()) {   // the device is unplugged: its thread never runs the fade, so the transport stops here
         const int was = E.source.load(); quiesce(); E.playing = false; E.stopReq = false; E.fade = 0; E.source = was; E.outPub = -1;
         return;
     }
@@ -67,7 +71,7 @@ static void startEngine() {
     E.watcher.start(onWatch, nullptr);
     shieldRun();
     E.mtRun = true; E.mtThread = std::thread(meterLoop);   // task NB, meters
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(AL_NULL_CARD)
     const char* backend = "coreaudio";
 #elif defined(AL_WASAPI)
     const char* backend = "wasapi";   // task NB N3 W2: Windows' shared mode (common/wasapi.cpp)
@@ -86,12 +90,14 @@ static void startEngine() {
     // (0.91: and a built-in device whose latency follows a knob, on every build, not only with VST3)
     E.latRun = true;
     E.latThread = std::thread([] {
-        uint64_t devSeen = 0;
+        uint64_t devSeen = 0; int ranTick = 0; (void)ranTick;
         while (E.latRun.load()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
 #ifdef AL_WITH_VST3
             if (E.latRun.load()) for (const std::string& l : vst3AraPump(true)) say(l);   // task ARA: analysis progress, changed edits, the plug-in's Play/Stop (nothing without an ARA plug-in)
             if (E.latRun.load()) for (const std::string& l : vst3Revive()) say(l);   // plug-ins whose process ended
+            if (E.latRun.load()) apartGroup(E.dev.load());
+            if (++ranTick % 240 == 0) if (const std::string l = apartRan(); !l.empty()) say("{\"ev\":\"plugran\",\"list\":" + l + "}");   // once a minute
 #endif
             std::lock_guard<std::mutex> g(E.cmdM);
             if (E.latRun.load()) lowTick(false);
@@ -330,7 +336,7 @@ static bool commandLine(const std::string& line) {
         std::lock_guard<std::mutex> g(E.devLock); const DeviceInfo d = outInfo(); const int f = al::outFirst(d.outChannels);
         say(re + "\"ok\":true,\"open\":" + tf(E.isOpen.load()) + "," + upJson() + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"rate\":" + jnum(d.rate) + ",\"songRate\":" + jnum(E.graph ? E.graph->sr : 0) + ",\"buffer\":" + std::to_string(d.buffer) + ",\"lowBuffer\":" + std::to_string(gLowB.set)
             + ",\"latencyFrames\":" + std::to_string(d.way()) + ",\"outChannels\":" + std::to_string(d.outChannels) + ",\"outFirst\":" + std::to_string(f + 1)
-            + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"deviceSkips\":" + std::to_string(E.stream.clockSkips.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "," + directJson(d) + "}"); }
+            + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"deviceSkips\":" + std::to_string(E.stream.clockSkips.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "," + directJson(d) + ",\"standin\":" + tf(E.standing.load()) + "}"); }
     else if (c == "recoffset") {
         const double v = m.num("ms", 0);
         if (!(v >= -1000 && v <= 1000)) say(re + "\"ok\":false,\"error\":\"ms is -1000 to 1000\"}");
@@ -463,7 +469,7 @@ static bool commandLine(const std::string& line) {
         say(re + r + "}");
     }
 #endif
-#ifndef __APPLE__
+#if !defined(__APPLE__) || defined(AL_NULL_CARD)
     // the null device only: change a pretend device as another program would ({"change":"rate","value":96000})
     else if (c == "null") { double x = 0; std::string e; if (m.has("id") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         e = nullExternal(m.str("change"), m.num("value", 0), m.has("id") ? (uint32_t)x : E.dev.load()); say(re + "\"ok\":" + tf(e.empty()) + ",\"error\":" + jstr(e) + "}"); }

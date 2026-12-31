@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // ---- task VE7 (alengine 1.45): the modulation graph (core/mod_graph.h). Eng::AutoSet is ModGraph: an 'auto' list is converted
 // into one here (each lane a target, each of its "mods" a source of its own with a route), a 'pgraph' names its targets by handle. ----

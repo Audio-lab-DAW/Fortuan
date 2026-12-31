@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: putting a downloaded update in place (task IAU, 22 Dec 2026). Everything between "the zip is checked" and
 // "the new app is open", the same code on Mac and Windows:
 //   1. in the running app, on a worker: unpackUpdate -> findPayload -> probeUpdate (the new program is started once and must

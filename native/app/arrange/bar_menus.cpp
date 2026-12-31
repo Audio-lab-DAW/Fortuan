@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the right-click menus of the two bars, entry by entry as in the old app (Quick actions on the logo, Play,
 // Record, the tempo box), and "Hide the ..." / "Customise the ..." for every control of the bars.
 // A hidden control keeps its key and command, and comes back from the logo's menu (Show again). The rules are settings
@@ -225,6 +228,7 @@ void ArrangeScreen::addControlItems(std::vector<MenuItem>& items, const std::str
   } else {
     items.push_back(line());
   }
+  if (id == "transport.mixer") versionsFirst(items, {{"look.mixerButton", "Mixer button shows"}}, {"skyline", "line", "bars"});
   if (id == "transport.mixer" && prefItem && static_cast<MixerButton*>(fMixerBtn)->look == MixerButton::Look::Skyline) items.push_back(prefItem("mixer.buttonColours", "Colours"));
   if (!barPictures(id).empty()) items.push_back(entry("Change picture…", [this, id] { if (const BarControl* b = findControl(id); b && b->view) choosePicture(id, b->view->winRect()); }));
   MenuItem h = entry("Hide the " + k->name, [this, id] { hideControl(id, true); });
@@ -437,7 +441,7 @@ void ArrangeScreen::recordMenu(View* at) {
     v.back().checked = cmdOn && cmdOn("rec.computerSong");
   }
   v.push_back({"-"});
-  for (auto [name, id] : {std::pair{"Punch in and out: only between the locators", "rec.punch"}, std::pair{"Fixed length: stop recording by itself", "rec.fixed"}, std::pair{"Quantize notes while recording", "rec.quantize"},
+  for (auto [name, id] : {std::pair{"Record Only Inside Loop", "rec.punch"}, std::pair{"Stop Recording by Itself", "rec.fixed"}, std::pair{"Quantize notes while recording", "rec.quantize"},
                           std::pair{"Loop recording of notes: one take lane per pass", "rec.midiTakes"}}) {
     const size_t n = v.size();
     addCmd(v, name, id);

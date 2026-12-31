@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the mice, written by tools/native-app/mice/make.py. Do not change this file by hand.
 #include "core/ui/view.h"
 #include "mice/mice.h"

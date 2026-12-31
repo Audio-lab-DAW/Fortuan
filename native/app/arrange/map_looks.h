@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Map's stereo picture and levels, each in several looks (Ilja, 25 Dec 2026: "different ways of showing
 // it", "all of them to be colored", black and white hidden in the right-click menu).
 //   MapStereo: Shape (as wide as the sound, red when it is out of phase) and Width (one bar) are drawn here; the others are

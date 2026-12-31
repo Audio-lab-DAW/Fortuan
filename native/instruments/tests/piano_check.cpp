@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // piano_check (22 Dec 2026): what the Piano ('pno') must keep doing. In tune, a knock before the strings, every noise slider heard
 // on its own and in front of the note at 100 %, softer blows darker, three different instruments, the same sound at every block
 // size, no NaN at any rate, and light enough for a pedalled 40-key wash.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the New project window and Song info, as in the web app (its #np and #pfInfo).
 #include <algorithm>
 #include <cmath>
@@ -14,6 +17,7 @@
 #include "core/ui/widgets.h"
 #include "files/files.h"
 #include "rest/name_lab.h"
+#include "rest/tuning_window.h"
 #include "include/core/SkCanvas.h"
 #include "core/ui/win_tab.h"
 #include "include/core/SkRRect.h"
@@ -239,7 +243,7 @@ bool AppCore::newSongFrom(const tpl::NewSong& n) {
     Value v = tpl::builtin(n.key, n.bpm);
     if (n.key.empty()) v = tpl::empty(n.bpm, n.audio, n.inst, [&](int i) { return std::string(kPalette[(n.colour + i) % 8]); });
     auto s = std::make_unique<song::Song>();
-    if (!s->openValue(v, name) || !openInNewTab(std::move(s))) return false;
+    if (!s->openValue(rest::withNewTuning(*this, v), name) || !openInNewTab(std::move(s))) return false;
   }
   noteTab();
   showTabs();

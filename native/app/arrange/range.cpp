@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-C): the time range on screen, as in the web app. Drawn with the right button while Ctrl (Cmd), Alt
 // or Shift is held (the key is read live: with it a range, without it a box around clips), or with the Marquee tool. A track in
 // it stands for its clips and its automation; a range inside one automation lane is that lane alone. Dragged straight down it

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the quick settings of a Vocal channel (docs/native-ui/vocals.md): six dials, a chip for each singer and the way
 // to the Vocal window. One drawing for both places in the Mixer: the opened channel (open_strip.cpp) and the Stage view's panel
 // (stage_panel.cpp). It keeps rectangles only; the view that shows it has the hand and the dials turn as knobs of the song

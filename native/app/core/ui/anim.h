@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 4): animation helpers. No timers: a view that animates calls animate() and reads its
 // tweens in tick(now) / paint() with the window's frame time, so every animation runs on the one frame clock.
 #pragma once

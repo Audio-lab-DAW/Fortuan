@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Live page in the arrangement's own timeline (the old app's task LVB). While Live is shown the song's
 // tracks hold the page's clips (Song::showLive), so clips are placed, moved and edited exactly as in the song; this file
 // adds what makes it Live: the page fills the width, 8 pads per track lie under the clips, the pad under the playhead

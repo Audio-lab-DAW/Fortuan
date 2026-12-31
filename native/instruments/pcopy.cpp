@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A changeable copy of an instrument (preset "pcopy", in a song "pcopy~<its dials>"): it plays recordings of a plug-in or of a
 // heavy instrument, and up to eight of its dials still turn (docs/native-ui/changeable-copies.md; the app records it in
 // native/app/copies/). Settings, "cp":
@@ -60,7 +63,7 @@ public:
                 u.loops.resize(roots_.size() * 2, 0.0);
                 runs_.push_back(std::move(u));
             }
-        weights_.init(places, ax_);
+        weights_.init(places, ax_, nv_);
         Instrument::setJson(o);
     }
     void setZoneSample(size_t i, Chan L, Chan R) override {
@@ -93,7 +96,7 @@ protected:
         v.on = true; v.born = ++age_; v.pitch = pitch; v.vel = vel; v.down = true; v.fade = 0; v.t = 0; v.off = -1; v.hop = 0;
         v.root = 0;
         for (size_t i = 1; i < roots_.size(); i++) if (std::abs(roots_[i] - pitch) < std::abs(roots_[(size_t)v.root] - pitch)) v.root = (int)i;
-        v.ratio = std::exp2((pitch - roots_[(size_t)v.root]) / 12.0);
+        v.ratio = std::exp2((tuned(pitch) - roots_[(size_t)v.root]) / 12.0);
         for (int k = 0; k <= kFft / 2; k++) { const double b = bandOf(k * sr_ / kFft / v.ratio); v.bin[(size_t)k] = (unsigned char)std::min(kBands - 2, (int)b); v.part[(size_t)k] = (float)(b - v.bin[(size_t)k]); }
         v.pos = 0; v.rounds = 0; v.run = -1; v.was = -1; v.x = 1; v.seen = 0; v.first = true;
         v.hL.fill(0); v.hR.fill(0); v.oL.fill(0); v.oR.fill(0);

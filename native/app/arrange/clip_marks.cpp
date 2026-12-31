@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a clip's small signs (tied to others, locked), and the drags that go with them (24 Dec 2026, numbers 1, 9, 16 and
 // 24 of the advanced gestures): rotate what is in a clip, a locked clip that stays where it is, automation that comes along.
 #include <algorithm>

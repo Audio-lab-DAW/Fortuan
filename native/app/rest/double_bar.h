@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Double, the tab of the audio clip editor for vocals (Ilja's picks DV1 and PL1, 28 Dec 2026). The clip shows the lead
 // on top and its doubles under it, one lane each. One click makes two doubles from the one take, or lines up the singer's own other
 // takes; then Tight, Level, Width and Soften S. In a lane every line leads from the lead's place to the word's own place: upright =

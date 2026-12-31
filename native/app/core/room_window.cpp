@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Room correction window (core/room_fix.h; docs/native-ui/room-correction.md): the room from above, whose spots
 // are measured in any order after the first, and beside it the curve as it grows while the tone plays. Nothing sounds different
 // before Apply; Before and After let you hear it first. Behind the question mark: which microphone does this job how well.
@@ -8,6 +11,7 @@
 #include "arrange/draw_util.h"
 #include "clips/clips.h"
 #include "core/app_core.h"
+#include "core/code_view.h"
 #include "core/phone_mic.h"
 #include "core/room_fix.h"
 #include "core/sound_page.h"
@@ -23,10 +27,6 @@
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "rest/rest_util.h"
-#if !defined(__EMSCRIPTEN__)  // the web preview has no network of its own, so no phone either (PhoneMic::possible)
-#include "../third_party/qrcodegen/qrcodegen.hpp"
-#define FN_PHONE_CODE 1
-#endif
 
 namespace fn {
 using ui::fillP;
@@ -389,29 +389,6 @@ class MicTable : public ui::View {
   RoomFix& fR;
   int fHot = -1;
 };
-#if defined(FN_PHONE_CODE)
-// the code a phone scans: black on white in every theme, with the white rim cameras need
-class CodeView : public ui::View {
- public:
-  static constexpr float kSide = 232;
-  explicit CodeView(const std::string& s) : fQ(qrcodegen::QrCode::encodeText(s.c_str(), qrcodegen::QrCode::Ecc::MEDIUM)) { width(kSide).height(kSide); }
-  std::string describe() const override { return "code for phone"; }
-  void paint(SkCanvas* c, const ui::Ctx&) override {
-    const SkRect b = bounds();
-    const int n = fQ.getSize();
-    const float u = kSide / (n + 8);
-    c->drawRect(b, fillP(SK_ColorWHITE));
-    SkPathBuilder p;
-    for (int y = 0; y < n; ++y) for (int x = 0; x < n; ++x) if (fQ.getModule(x, y)) p.addRect(SkRect::MakeXYWH(b.left() + (x + 4) * u, b.top() + (y + 4) * u, u, u));
-    SkPaint k = fillP(SK_ColorBLACK);
-    k.setAntiAlias(false);
-    c->drawPath(p.detach(), k);
-  }
-
- private:
-  qrcodegen::QrCode fQ;
-};
-#endif
 // the small window with the code; it goes by itself once the phone is there
 class PhoneSheet : public rest::Sheet {
  public:
@@ -419,7 +396,7 @@ class PhoneSheet : public rest::Sheet {
   explicit PhoneSheet(AppCore& a) : Sheet("Use your phone", kW), fA(a) {
     body->gap(12).alignItems(1);
 #if defined(FN_PHONE_CODE)
-    body->add<CodeView>(a.room().phone()->address());
+    body->add<ui::CodeView>(a.room().phone()->address());
 #endif
     body->add<ui::Label>("1. Point phone camera at code\n2. Tap link\n3. Allow microphone", 2, ui::Label::Ink)->lines(3);
     fSay = body->add<ui::Label>("", 2, ui::Label::Lab);

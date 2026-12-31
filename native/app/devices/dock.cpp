@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
 #include "core/ui/glass_windows.h"
 #include "core/ui/win_tab.h"
@@ -79,6 +82,9 @@ DevicesDock::DevicesDock() {
   fHost.changed = [this](const DeviceState& s, const std::string& k) { changed(s, k); };
   fHost.remove = [this](const std::string& id) { remove(id); };
   fHost.openPluginWindow = [this](const DeviceState& s) { if (openPluginWindow) openPluginWindow(s); };
+  auto keyOf = [](const DeviceState& s) { auto it = s.s.find("key"); return it == s.s.end() ? std::string() : it->second; };
+  fHost.pluginDown = [this, keyOf](const DeviceState& s) { return pluginDown ? pluginDown(keyOf(s)) : PlugDown{}; };
+  fHost.pluginAgain = [this, keyOf](const DeviceState& s) { if (pluginAgain) pluginAgain(keyOf(s)); };
   fHost.openPlugin = [this](const DeviceState& s) { if (openPlugin) openPlugin(s); };
   fHost.pluginWindowOpen = [this](const DeviceState& s) { return pluginWindowOpen && pluginWindowOpen(s); };
   fHost.sidechainName = [this](const DeviceState& s) {
@@ -780,6 +786,10 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
     z.sub = "Later effects stay live";
     items.push_back(std::move(z));
   }
+  if (copyRows && cur() == fTrack && fTrack >= 0) for (ui::MenuItem& m : copyRows(fTrack, id)) {
+    m.run = [this, run = std::move(m.run)] { flush(); run(); };
+    items.push_back(std::move(m));
+  }
   if (cur() == fTrack) foldItems(items, {id});
   items.push_back({"-"});
   ui::MenuItem del{"Delete", [this, id] { flush(); remove(id); }};
@@ -991,6 +1001,15 @@ void DevicesDock::plugMoved(const std::string& key, bool other) {
   if (cur() >= 0) for (DevicePanel* p : fChain->panels()) show(*p, trackValue());
   eachFloat([&](int t, DevicePanel& p) { if (t >= 0 && (size_t)t < fTracks.size()) show(p, fTracks.at((size_t)t)); });
   if (fTrack >= 0 && plugFace(key) && !plugFace(key)->def && !plugFace(key)->why.empty()) later();  // it could not be read: its card says so
+}
+
+void DevicesDock::plugDown(const std::string& key) {
+  auto show = [&](DevicePanel& p) {
+    auto k = p.state().s.find("key");
+    if (k != p.state().s.end() && k->second == key) p.showDown();
+  };
+  if (cur() >= 0) for (DevicePanel* p : fChain->panels()) show(*p);
+  eachFloat([&](int, DevicePanel& p) { show(p); });
 }
 
 std::string DevicesDock::trackId() const {

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (stage 7b): automation segment shapes, as the page's crvF / tlShape / tlBake (task TLA, PR 217).
 // A segment's look is set on its FIRST dot: c = bend (-1..1, a power curve) or, with s, a shape
 //   h hold, sc S-curve, st stairs, sn sine, pu pulse (c = steepness / count).

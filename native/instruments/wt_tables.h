@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The app's 12 built-in wavetables (task NB, 6 Dec, QS2's 'NB needs'): ONE copy of the recipes, shared by the
 // Wavetable instrument (wtab.cpp, task NI run 5) and Quasar's Matter (quasar.cpp, task QS2). Moved here unchanged
 // from wtab.cpp's anonymous namespace (quasar_wt.h was a copy); builtIn's tables are made once per process and

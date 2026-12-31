@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Tutorials (they began as the page's lessons, LM_LESSONS). Short courses on the open song. Each step checks the
 // song while you work (every 0.15 s on the window's frame clock, no timer of its own) and shows a live line with what it looks at.
 // A box stands beside the thing the step is about, with a ring and the result in green; a hand can show it ("Show me": done, then

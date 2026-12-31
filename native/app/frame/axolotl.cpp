@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the wireframe axolotl, see axolotl.h.
 #include "frame/axolotl.h"
 #include "core/ui/flat.h"
@@ -20,6 +23,7 @@
 #include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "include/core/SkVertices.h"
+#include "include/effects/SkGradientShader.h"
 
 namespace fn::frame {
 using namespace ui;
@@ -102,7 +106,9 @@ struct Scratch {
   std::vector<uint8_t> front;   // per triangle: it faces us
   std::vector<uint16_t> idx;    // the triangles that face us
   std::vector<float> depth;     // the depth picture
-  std::vector<SkPoint> seg[12];
+  std::vector<SkPoint> seg[16];  // [12..15] the lit edge, brighter and brighter
+  std::vector<V3> n;            // with a light: the corners' normals and colours
+  std::vector<SkColor> shade;
   std::vector<SkPoint> side;    // a line's pieces moved sideways
 };
 Scratch& scratch() { static Scratch s; return s; }
@@ -210,6 +216,18 @@ bool drawAxolotl(SkCanvas* c, SkPoint centre, float unit, float turn, const AxoL
       // (a fold inside the outline, a thigh in front of the belly, is a line like the others: drawn bold it made rings)
       const float lod = std::clamp(ed.size * unit / (k.lw * k.fine), 0.3f, 1.f);
       to = std::clamp((int)std::lround(bright(z) * lod * k.inner * kShades) - 1, 0, kShades - 1);
+    } else if (k.rim > 0) {  // light from one side: how far the edge here looks towards it
+      SkVector n{A.y() - B.y(), B.x() - A.x()};
+      if (n.normalize()) {
+        const auto body = [&](float d) {
+          const int gxi = (int)std::floor((mid.x() + n.x() * d - gx) / cell), gyi = (int)std::floor((mid.y() + n.y() * d - gy) / cell);
+          return gxi >= 0 && gyi >= 0 && gxi < gw && gyi < gh && s.depth[(size_t)gyi * gw + gxi] != kFar;
+        };
+        const bool ahead = body(2.6f * cell), behind = body(-2.6f * cell);
+        if (ahead && !behind) n = -n;
+        const float lit = ahead && behind ? 0 : (n.x() * k.from.x() + n.y() * k.from.y() + 0.15f) / 1.15f * k.rim;
+        to = lit > 0.12f ? 12 + std::min(3, (int)(lit * 4)) : std::clamp((int)std::lround(bright(z) * k.inner * kShades) - 1, 0, kShades - 1);
+      }
     }
     s.seg[to].push_back(A);
     s.seg[to].push_back(B);
@@ -244,19 +262,42 @@ bool drawAxolotl(SkCanvas* c, SkPoint centre, float unit, float turn, const AxoL
     path.close();
     SkPaint tint;
     tint.setAntiAlias(true);
-    tint.setColor(k.line);
-    tint.setAlphaf(0.09f);
+    tint.setColor(k.tail ? k.tail : k.line);
+    tint.setAlphaf(k.tail ? 0.2f : 0.09f);
     c->drawPath(path, tint);
-    line.setColor(mix(k.fill, k.line, 0.6f));
-    line.setStrokeWidth(k.lw * 1.15f);
+    line.setColor(mix(k.fill, k.tail ? k.tail : k.line, k.tail ? 0.85f : 0.6f));
+    line.setStrokeWidth(k.lw * (k.tail ? 1.8f : 1.15f));
     c->drawPath(path, line);
   }
+  if (k.rim > 0) {  // the body itself catches the light: a normal for every corner, from the triangles round it
+    s.n.assign(nv, V3{0, 0, 0});
+    for (size_t t = 0; t + 2 < s.idx.size(); t += 3) {
+      const auto at = [&](uint16_t i) { return V3{s.p[i].x() / unit, s.p[i].y() / unit, s.z[i]}; };
+      const V3 a = at(s.idx[t]), b = at(s.idx[t + 1]), d = at(s.idx[t + 2]);
+      V3 q = cross({b.x - a.x, b.y - a.y, b.z - a.z}, {d.x - a.x, d.y - a.y, d.z - a.z});
+      if (q.z > 0) q = {-q.x, -q.y, -q.z};  // towards us
+      for (int i = 0; i < 3; ++i) { V3& v = s.n[s.idx[t + i]]; v.x += q.x; v.y += q.y; v.z += q.z; }
+    }
+    s.shade.resize(nv);
+    for (size_t i = 0; i < nv; ++i) {
+      const V3 q = unit3(s.n[i]);
+      const float l = std::clamp((q.x * k.from.x() + q.y * k.from.y()) * 0.8f - q.z * 0.35f, 0.f, 1.f);
+      s.shade[i] = mix(k.fill, k.rimLight, l * l * l * 0.55f * k.rim);
+    }
+  }
   if (!s.idx.empty())
-    c->drawVertices(SkVertices::MakeCopy(SkVertices::kTriangles_VertexMode, (int)nv, s.p.data(), nullptr, nullptr, (int)s.idx.size(), s.idx.data()), SkBlendMode::kSrcOver, fill);
+    c->drawVertices(SkVertices::MakeCopy(SkVertices::kTriangles_VertexMode, (int)nv, s.p.data(), nullptr, k.rim > 0 ? s.shade.data() : nullptr, (int)s.idx.size(), s.idx.data()),
+                    k.rim > 0 ? SkBlendMode::kDst : SkBlendMode::kSrcOver, fill);
   const float px = c->getTotalMatrix().getMinScale();
   auto lines = [&](int i, SkColor col, float w) {
     if (s.seg[i].empty()) return;
     line.setColor(col);
+    line.setShader(nullptr);
+    if (k.tail && i < kShades) {
+      const SkPoint ends[2] = {{centre.x() - unit * 0.35f, centre.y() - unit * 0.55f}, {centre.x() + unit * 0.3f, centre.y() + unit * 0.7f}};
+      const SkColor cols[2] = {col, mix(k.fill, k.tail, (i + 1) / (float)kShades)};
+      line.setShader(SkGradientShader::MakeLinear(ends, cols, nullptr, 2, SkTileMode::kClamp));
+    }
     if (w * px < 1.3f) {  // a line of one pixel is a hairline: by far the cheapest
       line.setStrokeWidth(0);
       c->drawPoints(SkCanvas::kLines_PointMode, {s.seg[i].data(), s.seg[i].size()}, line);
@@ -287,6 +328,9 @@ bool drawAxolotl(SkCanvas* c, SkPoint centre, float unit, float turn, const AxoL
   };
   for (int i = 0; i < kShades; ++i) lines(i, mix(k.fill, k.line, (i + 1) / (float)kShades), k.lw);
   lines(kShades, k.line, k.sil);
+  line.setShader(nullptr);
+  if (k.rim > 0)  // the lit edge, stronger where it faces the light
+    for (int i = 0; i < 4; ++i) lines(12 + i, mix(k.fill, k.rimLight, 0.46f + 0.15f * i), k.lw + (k.sil - k.lw) * (i + 1) / 4);
   lines(11, mix(k.fill, k.gold, (1 - k.fade * 0.75f) * 0.9f), k.gw);
   lines(10, mix(k.fill, k.gold, 0.9f), k.gw);
   lines(9, mix(k.fill, k.gold, 1 - k.fade * 0.3f), k.gw * 2);
@@ -332,6 +376,7 @@ bool drawAxolotl(SkCanvas* c, SkPoint centre, float unit, float turn, const AxoL
 
 namespace {
 std::vector<AxolotlCard*>& cards() { static std::vector<AxolotlCard*> v; return v; }
+std::vector<NowAndThen*>& movers() { static std::vector<NowAndThen*> v; return v; }
 double clockNow() {
   if (axolotlHost().clock) return axolotlHost().clock();
   return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -342,7 +387,20 @@ AxoHost& axolotlHost() { static AxoHost h; return h; }
 
 void axolotlTimeUp() {
   for (AxolotlCard* v : cards()) v->step();
+  const double now = clockNow();
+  for (NowAndThen* v : std::vector<NowAndThen*>(movers()))
+    if (v->fDue >= 0 && now >= v->fDue - 0.004) { v->fDue = -1; v->slowTick(now); }
 }
+
+NowAndThen::NowAndThen() { movers().push_back(this); }
+NowAndThen::~NowAndThen() { auto& v = movers(); v.erase(std::remove(v.begin(), v.end(), this), v.end()); }
+void NowAndThen::after(double seconds) {
+  if (!axolotlHost().later) return;
+  fDue = clockNow() + seconds;
+  axolotlHost().later(seconds);
+}
+bool NowAndThen::may() { return !standing() && (!axolotlHost().front || axolotlHost().front()); }
+double NowAndThen::clock() { return clockNow(); }
 
 void axolotlTurn() {
   for (AxolotlCard* v : cards()) {
@@ -442,7 +500,7 @@ void AxolotlCard::paintOverlay(SkCanvas* c, const Ctx& x) {
   logo.cut = kCard;
   logo.dots = true;
   logo.unit = lu;
-  logo.waveWidth = 48;   // a small picture takes the heavier wave
+  logo.line = 42;   // a small picture takes a heavier line
   const SkPoint mid{left + (logo.mid - 69.8f) * lu, base - (707 - 609.55f) * lu};
   ui::drawFortuanLogo(c, SkRect::MakeLTRB(mid.fX - 1, mid.fY - 1, mid.fX + 1, mid.fY + 1), logo);
   utf8::draw(c, "Fortuan", left + logoW + gap, base, name, p);

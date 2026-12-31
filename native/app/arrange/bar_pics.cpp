@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The pictures come from Ilja's design pages (docs/native-ui/design-language.md, "Moving buttons" and "The picture on a
 // button"). Each is drawn on a field 24 high, in a layer of its own: `ink` for its lines, `kCut` for what is cut out of it. t = 0 is its look at rest.
 #include "arrange/bar_pics.h"

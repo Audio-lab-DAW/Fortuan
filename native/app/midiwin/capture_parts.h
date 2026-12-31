@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker midiwin): what the Capture window (capture_window.cpp) and the Capture history (windows.cpp)
 // share: the window's box, small texts, and a captured part on its way onto a track.
 #pragma once

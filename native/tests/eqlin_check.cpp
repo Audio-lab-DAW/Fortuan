@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB FX
 // The Pro EQ's linear-phase mode (dev_eq.h, task NB FX run 54, lane L's SND-5b, f.p.lin): exactly 2048 frames late at
 // 48 and 44.1 kHz and at any call size, a symmetric impulse response, the same level per frequency as the normal mode

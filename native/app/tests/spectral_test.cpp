@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker spectral): headless checks of the repair devices, the spectral edits and the Spectrum
 // view (synthetic signals: clicks removed, hum down by N dB, noise gated, room tail and S sounds turned down; edits by
 // time, band, harmonics and brush; Delete / Extract / Heal; the window drawn to a PNG).

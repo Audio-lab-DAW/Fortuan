@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Push live performer: the song in slices, played by the pads and by itself. One Stage makes the sound from the hits:
 //   what no pad took over plays on (backing); a linked pad plays its slices; a free pad plays a variation.
 //   Every stem is one line of sound: what starts in it ends what was sounding in it. So no voice can hang.

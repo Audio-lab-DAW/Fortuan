@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Ballistic's two windows for casts (devices/cast.h). Edit cast: a recorded sound's cycles at their places, its
 // pitch and level curve, its waves in 3D, the cycle tools, and how it was listened to. Blend: two casts become a third, part by
 // part. Both stay on their track and oscillator, follow undo, and draw only when something changed.

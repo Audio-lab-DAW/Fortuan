@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's part 6, the views switch on the pill and the Focus view, checked on the open Mixer with the
 // test song (included by mixer_test.cpp): thin channels, the panel with the selected channel large (its picture and the
 // picker, its effects with their dials, its sends, pan, width and note), what a narrow or low window leaves out, that the

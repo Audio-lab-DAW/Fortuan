@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP3, 21 Dec 2026): the commands of the parity list that had no entry in the native command
 // registry (/mnt/project-files/cpp-ui/parity-command-gaps.md). Each one runs a feature the native app already has
 // (arrangement, song layer, devices dock, piano roll, launcher, Mixer, files, frame) or a small one written here

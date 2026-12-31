@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a stack of single cycles standing in a room that is turned by hand (Ballistic's oscillators, later the
 // windows that edit recorded sounds). Every cycle stands on the ground at its own place, the first in front, and hides what is
 // behind it. Pure drawing: nothing here keeps time or asks for a frame.

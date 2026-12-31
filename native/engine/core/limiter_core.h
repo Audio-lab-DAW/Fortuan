@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The sound of the Master Limiter (dev_limiter.h, 27 Dec 2026): four stages one after the other, each for its own length of time.
 //   1 Level    slow and always linked: what stands longer than a tip (1 ms) comes down before it arrives, and goes back at two speeds.
 //              It leaves the Tips only as much as they are willing to cut at the moment

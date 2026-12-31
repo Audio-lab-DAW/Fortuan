@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: versions of a whole track (number 15 of Ilja's picks, 24 Dec 2026). A track with more than one keeps
 //   t.tv = {cur: id, list: [{id, name?, clips, lanes, tk?, pauto, pautoOff}, ...]}
 // The version that plays lives where a track's clips, lanes, takes (t.tk) and automation (S.pauto "t:<track>:...") always are:

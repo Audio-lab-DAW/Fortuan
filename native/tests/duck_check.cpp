@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Ducker (dev_nb.h): the plain duck, "Only this band" (bd) and the Spectral focus (fo "spec"), as in the web app's worklet:
 // the band around Focus goes down and the rest stays; Spectral lowers only the bands where the trigger plays, is a clean delay
 // of one frame while nothing ducks, and reports that delay; clean in any block size; the display report.   build/alduckcheck

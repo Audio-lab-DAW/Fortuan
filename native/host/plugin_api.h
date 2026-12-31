@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // AudioLab plug-in host layer: the one interface the engine talks to, whatever the plug-in format is.
 // Task NM1. Four implementations: VST3 (vst3_format.cpp), CLAP (clap_format.cpp), LV2 (lv2_format.cpp) and, on the Mac,
 // Audio Units (au_format.mm). Nothing in here names a format's own types, so the engine, the mixer, the project file and the tests do
@@ -174,7 +177,7 @@ public:
     virtual const void* araFactory() { return nullptr; }
     virtual const void* araBind(void* documentControllerRef, uint32_t knownRoles, uint32_t assignedRoles) { (void)documentControllerRef; (void)knownRoles; (void)assignedRoles; return nullptr; }
     virtual bool araSuspend(bool off) { (void)off; return false; }
-    struct RunState { bool active = false, processing = false; uint64_t blocks = 0; int64_t lastProcessNs = 0; std::string why; };
+    struct RunState { bool active = false, processing = false; uint64_t blocks = 0; int64_t lastProcessNs = 0; std::string why; bool mine = true; };   // mine: dead by its own doing (not another plug-in of its process)
     virtual RunState runState() const { return RunState(); }
     // the plug-in asked the host to reload it (VST3 restartComponent kReloadComponent): deactivate and set up again
     virtual bool takeReloadAsked() { return false; }
@@ -218,6 +221,9 @@ std::vector<PluginFormat*> pluginFormats();        // those of this system, the 
 PluginFormat* formatOf(const std::string& path);   // by the path: ".clap", ".lv2", "au:...", else VST3
 // a plug-in may ask for a call on the main thread: how such a call gets there (returns at once)
 void setPluginMainPost(std::function<void(std::function<void()>)> post);
+// Threads that work for a plug-in inside its audio call (clap.thread-pool): `enter` makes the calling thread as urgent as the
+// audio thread, on the system's own way, and says if it is now. Without it no plug-in gets such threads.
+void setPluginHelper(std::function<bool()> enter, std::function<void()> leave);
 void postPluginMain(std::function<void()> f);      // such a call; nothing happens while nobody has said how
 bool isLv2(const std::string& path);               // a folder that ends in .lv2, or a manifest.ttl in one that does not
 std::vector<std::string> findPluginFiles(const std::vector<std::string>& folders, const std::string& extension);

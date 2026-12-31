@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 11): the clip launcher's playing logic, no drawing. A launch waits for the next launch point
 // (S.ses.q or the clip's own quantise) and shows as queued until the playhead gets there. A launched track plays its slot clip
 // looped; its song clips are silent until "back to the song" (as the page's ftF8b*, clv* and cvp* parts).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Pro EQ's Match (30 Dec 2026). The track (or the mix, on the Master) is rendered up to the EQ over the loop or
 // the whole song, the reference is read from its file; both are measured on a job thread, devices/eq_match.h makes the bands.
 #include <filesystem>

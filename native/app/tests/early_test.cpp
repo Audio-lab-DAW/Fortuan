@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: recordings that start before Record, and hearing only what an effect changes (Ilja, 24 Dec 2026).
 //   fortuan_native_early_test --out DIR        (exit 0 = every check passed; PNGs in DIR)
 // The app over the test clock: what it asks 421Thalamus for, where the clip starts, pulling its edge, saving, undo, the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the see-through analyser (the web app's Spectrum button and #anz overlay): spectrum, spectrogram, stereo
 // field, scrolling waveform, loudness and correlation of the master and of tracks, floating or docked at an edge.
 //   - Analysers: the open ones, the sound data they share, what 421Thalamus is asked for. One per arrangement screen.

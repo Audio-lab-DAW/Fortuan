@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Tool Picker (Ilja, 28 Dec 2026: "hold middle click or any other modifier, and then all your tools appear
 // above your cursor in like a circle around it"). What is kept of it: several pickers, each with its own button or key, shape
 // and slots, in ONE setting ("picker.sets"). The Tool Bar (left, right and added mouse tools) stays and works beside it.

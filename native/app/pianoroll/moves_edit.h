@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the one edit behind the small windows Arpeggiate, Shuffle, Speed up / slow down and Flam (moves_window.cpp)
 // and the curve that lies over the notes while the speed window is open (moves_canvas.cpp). The result is always worked out
 // again from the notes as they were when a control first touched them (`base`), as the Quantize panel does it (quant_edit.h).

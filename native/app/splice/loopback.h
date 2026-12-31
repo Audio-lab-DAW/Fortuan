@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the other end of a sign-in in the web browser: one port of this computer (127.0.0.1 only, picked by the
 // system) that waits for the browser to come back with the code.
 #pragma once

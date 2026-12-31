@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The way between Outboard and the sound card (30 Dec 2026): the effect (engine/core/dev_outboard.h) and the instrument (instruments/outbi.cpp)
 // send sound to other outputs and notes to a MIDI output, and take what comes back from the inputs.
 //
@@ -168,6 +171,7 @@ private:
     bool on = false, here = false, locked = false, came = false;
 };
 inline Hub& hub() { static Hub h; return h; }
+inline Hub& hubMade = hub();   // when the program starts, not at the first block on the sound thread
 
 
 }  // namespace outb

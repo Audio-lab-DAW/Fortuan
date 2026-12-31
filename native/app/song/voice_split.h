@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: MIDI clips split into one track per voice (number 41 of the shortcuts list, 24 Dec 2026): chords by voice,
 // from the highest note to the lowest, a drum clip by drum. The new tracks lie below with a copy of the instrument.
 #pragma once

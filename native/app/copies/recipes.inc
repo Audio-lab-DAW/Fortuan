@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The dials that say most about a sound, by plug-in: RECIPE(part of its name, small letters; parts of its dials' names, best
 // first, with | between). Only names: no sound of a plug-in is ever shipped.
 RECIPE("serum", "filter 1 freq|filter 1 cutoff|fil cutoff|a wt pos|a wtpos|osc a wt pos|env 1 release|env1 rel|filter 1 res|fil reso|a warp|env 1 attack|macro 1")

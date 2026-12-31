@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: an icon for every row of Settings (Ilja's pick, 31 Dec 2026, Refine the Screen "an icon on every row"): the
 // small column left of a row says what the row is about, never its value, which the control beside it says already. The rows
 // here have no picture of their own in settings_pics.cpp, or only numbers there. settings_test fails on a row without one,
@@ -112,8 +115,11 @@ const std::map<std::string, Icon>& icons() {
   static const std::map<std::string, Icon> m = {
       // ---- general, help
       {"general.sendSearches", [](const P& p) { p.magnifier(-7, -3, 6, p.hi); p.arrow(6, 5, 16, -5, p.acc); }},
+      {"share.how", [](const P& p) { for (int k = 0; k < 4; ++k) p.box(-16 + k * 4.6f, 9 - (k * 7 % 11 + 5), 3, k * 7 % 11 + 5, p.hi, 1); p.arrow(4, 0, 17, 0, p.acc); }},
+      {"help.learned", [](const P& p) { p.sheet(-13, -10); for (int k = 0; k < 4; ++k) p.box(-9 + k * 4.6f, 6 - (k * 7 % 11 + 3), 3, k * 7 % 11 + 3, p.acc, 1); }},
       {"crash.send", [](const P& p) { p.sheet(-15, -10); p.line(-7.5f, -5, -7.5f, 2, p.rec, 2); p.dot(-7.5f, 6, 1.4f, p.rec); p.arrow(5, 0, 17, 0, p.acc); }},
       {"trouble.reports", [](const P& p) { p.sheet(-15, -10); p.poly({{-13, 5}, {-10, 1}, {-7, 4}, {-3, -2}}, p.acc, 1.5f); p.arrow(5, 0, 17, 0, p.acc); }},
+      {"developer.useLog", [](const P& p) { p.sheet(-13, -11, 17, 22); for (int i = 0; i < 3; ++i) p.line(-9, -5 + i * 5, 0, -5 + i * 5, p.lo, 1.4f); p.dot(11, 0, 4.5f, p.rec); }},
       {"help.setup", [](const P& p) { for (int i = 0; i < 3; ++i) { p.check(-11, -7 + i * 7, 2.6f, p.ok); p.line(-4, -7 + i * 7, 14, -7 + i * 7, p.hi, 1.8f); } }},
       {"help.benchmarkLight", [](const P& p) { gaugeAt(p, 70); }},
       {"help.heatTest", [](const P& p) { p.line(-5, -10, -5, 3, p.hi, 5); p.dot(-5, 6, 5, p.hi); p.line(-5, -3, -5, 5, p.rec, 2.2f); p.dot(-5, 6, 2.8f, p.rec); for (int i = 0; i < 3; ++i) p.line(4, -8 + i * 5, 9, -8 + i * 5, p.lo); }},

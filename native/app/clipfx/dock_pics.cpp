@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the pictures of the clip devices in the dock (see dock.h), drawn after the old web app's: the clip as it
 // sounds now with its fade dots and warp markers, the found notes, the repair devices' curves, the gain line, the slices.
 #include <algorithm>

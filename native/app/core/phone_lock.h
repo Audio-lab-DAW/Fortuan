@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the app and a phone used as microphone say to each other, locked with AES-256-GCM, so that the server
 // between them (phone/) passes on what it can't read. The secret stands in the code on screen and nowhere else.
 // phone/public/lock.js is the other side and says how a parcel is made up. Small and plain: a few hundred kilobytes a minute.

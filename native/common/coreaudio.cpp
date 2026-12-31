@@ -1,7 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Core Audio (HAL) device list and output stream. Task NM1. Uses the HAL directly (AudioObject properties and
 // an IOProc on the device), the lowest public level: the same level that gives exclusive use, the device's
 // real formats and its own buffer size.
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(AL_NULL_CARD)
 #include "coreaudio.h"
 #include "json.h"
 #include "../engine/sample_convert.h"
@@ -707,6 +710,14 @@ static bool rtPolicy(double periodSec) {
     pol.period = (uint32_t)(ns * ticksPerNs); pol.computation = (uint32_t)(ns * 0.5 * ticksPerNs);
     pol.constraint = (uint32_t)(ns * ticksPerNs); pol.preemptible = 1;
     return thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&pol, THREAD_TIME_CONSTRAINT_POLICY_COUNT) == KERN_SUCCESS;
+}
+void* deviceWorkgroup(uint32_t dev) {
+    if (__builtin_available(macOS 11.0, *)) {
+        AudioObjectPropertyAddress a = addr(kAudioDevicePropertyIOThreadOSWorkgroup);
+        os_workgroup_t wg = nullptr; UInt32 sz = sizeof(wg);
+        if (dev && AudioObjectHasProperty(dev, &a) && AudioObjectGetPropertyData(dev, &a, 0, nullptr, &sz, &wg) == noErr) return (void*)wg;
+    }
+    return nullptr;
 }
 bool joinDeviceWorkgroup(uint32_t dev, double periodSec, WorkgroupJoin& j, std::string& why) {
     static_assert(sizeof(os_workgroup_join_token_s) <= sizeof(j.token), "token space");

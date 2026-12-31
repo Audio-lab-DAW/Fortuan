@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Analog (the app's basic synth: the presets "saw", "square", "sub", "bass", "reese", "pad", "strings", "pluck",
 // "keys"; "analog" as a name of its own), native (task NB2). Written fresh: per note one band-limited oscillator,
 // or two detuned by +/- Detune cents, into a resonant low pass whose cutoff starts at 2.5 x Cutoff and settles on
@@ -57,7 +60,7 @@ protected:
         V& v = *slot;
         v = V();
         v.on = true; v.pitch = pitch; v.born = ++age_;
-        const double f = dsp::mtof(pitch), det = detS_.v;
+        const double f = dsp::mtof(tuned(pitch)), det = detS_.v;
         v.f0 = f; v.det = det;
         v.o[0].setFreq(f * std::pow(2.0, -det / 1200.0), sr_);
         v.o[1].setFreq(f * std::pow(2.0, det / 1200.0), sr_);

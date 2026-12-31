@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the picture of the two-part synth (type "meldo"; see inst_pics.h). Two waters, A on the left and B on the right,
 // each with the wave its engine really makes (the engine's own code draws it). Melt lets them run into each other. A drag inside a
 // half moves its two dials, across and up; the die in its corner rolls that half and leaves the other alone.

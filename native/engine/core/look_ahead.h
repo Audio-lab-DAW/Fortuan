@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Look-ahead of a device that works without one too (Compressor, OTT, Multiband Dynamics): how many frames its sound waits
 // behind its detector (`look` in ms, 0 to 10). A new device is saved with 0, so it adds no latency. One without the setting is
 // from a song made before 24 Dec 2026, when the wait was fixed: it keeps that (kCompMs, kMbandMs), so old songs sound as they did.

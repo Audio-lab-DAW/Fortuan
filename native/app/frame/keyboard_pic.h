@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the user's own keyboard as a picture (Ilja, 25 Dec 2026: "the right keyboard that the user has. So if it's a
 // QWERTY or an AZERTY, it needs to get the buttons right of every type of keyboard"). The shape (American, European, Japanese)
 // and what is printed on each key come from the computer (Host::keyboard()); a choice in the settings goes before it

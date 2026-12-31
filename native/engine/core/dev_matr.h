@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Material ('matr', 30 Dec 2026): any sound as if it were bigger, smaller or made of something else, with no delay.
 //
 //   Pieces     the sound is cut at its own period into pieces two periods long, one starting every period, and each piece is read

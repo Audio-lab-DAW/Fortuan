@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the recordings of tracks with plug-ins, see standby.h.
 #include "rest/standby.h"
 
@@ -8,6 +11,7 @@
 
 #include "arrange/arrange.h"
 #include "cmds/track_menu.h"
+#include "copies/copies.h"
 #include "core/app_core.h"
 #include "files/audio.h"
 #include "json.h"
@@ -30,8 +34,12 @@ Standby::Standby(AppCore& app) : fApp(app) { setHidden(true); }
 bool Standby::on() const { return fApp.frame().prefs.flag("plugins.standby"); }
 
 void Standby::look() {
+  copies::follow(fApp);
   const Song* s = songOf(fApp);
   if (!s) return;
+  if (nameOf(*s) == fSeen) {  // tell() has seen it: a plug-in that came back takes over
+    if (const std::string t = copies::stepIn(fApp, false); !t.empty()) fApp.ui().notify(t, 1);
+  }
   const bool fresh = nameOf(*s) != fSeen;  // tell() has not looked at it
   bool any = false;
   for (int i = 0; !any && i < (int)s->tracks.size(); ++i) any = !s->standbyPlugs(i).empty() || s->standbyHas(s->tracks[(size_t)i].id);
@@ -50,6 +58,7 @@ void Standby::changed() {
 void Standby::plugsChanged() {
   Song* s = songOf(fApp);
   if (!s) return;
+  if (const std::string t = copies::stepIn(fApp, false); !t.empty()) fApp.ui().notify(t, 1);
   std::string miss;
   for (auto& n : s->missingPlugs()) miss += n + "\n";
   if (miss == fMissing && !fSeen.empty()) return;
@@ -67,6 +76,8 @@ void Standby::tell() {
   if (who == fSeen) return;
   fSeen = who;
   fNo.clear();
+  const std::string step = copies::stepIn(fApp, true);
+  if (!step.empty()) fApp.ui().notify(step, 1);
   const auto miss = s->missingPlugs();
   fMissing.clear();
   for (auto& n : miss) fMissing += n + "\n";

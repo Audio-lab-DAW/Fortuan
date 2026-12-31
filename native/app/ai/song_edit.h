@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a song change put together from many small ones (the assistant's skills build whole setups: groups, returns,
 // effects, sends, clips, volume lines). An Edit starts from the song's value, changes its own copy and gives one new value
 // back, so the song takes it as ONE undo step (Song::restore) and nothing happens when a skill gives up half way.

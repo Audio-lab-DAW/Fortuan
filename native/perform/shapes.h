@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Push live performer: the shapes a player makes on the pads. Any pads, any grid: neighbours make one shape, and so does a pattern
 // that repeats with one pad free between (on, off, on, off, on). Pads count from the bottom left, row by row. No drawing, no app.
 #pragma once

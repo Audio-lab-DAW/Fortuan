@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: where a Map sits (Ilja, 26 Dec 2026: "dock it anywhere you want"). One Map shows at a time, at the foot of
 // the window, over the tracks, or as a column left or right of them; more than one only where the user asked for it.
 #pragma once

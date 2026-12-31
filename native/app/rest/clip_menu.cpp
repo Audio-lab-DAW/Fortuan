@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "rest/clip_menu.h"
 #include "core/live_parts.h"
 
@@ -783,6 +786,72 @@ void clipboardEntries(Menu& m, AppCore* ap, const std::string& id) {
 }
 
 // the old menu; `own` holds the native app's entries by their labels
+// The clip menu shows the ten entries used most; the rest wait behind More (roast r1-menu). What is used counts in the
+// settings ("arrange.menuUse", one "name=count;" for each), so the list follows its owner.
+std::string useName(const std::string& label) {  // "Warp 3 clips together" and "Join 2 clips into one" count as one thing each
+  std::string s;
+  for (char c : label) if (!std::isdigit((unsigned char)c) && c != ';' && c != '=') s += c;
+  return s;
+}
+std::map<std::string, int> menuUse(AppCore* ap) {
+  std::map<std::string, int> m;
+  const std::string s = ap->frame().prefs.text("arrange.menuUse");
+  for (size_t a = 0; a < s.size();) {
+    const size_t eq = s.find('=', a), end = s.find(';', a);
+    if (eq == std::string::npos || end == std::string::npos || eq > end) break;
+    m[s.substr(a, eq - a)] = std::atoi(s.c_str() + eq + 1);
+    a = end + 1;
+  }
+  return m;
+}
+void counts(AppCore* ap, MenuItem& it, const std::string& name) {
+  if (it.run) it.run = [ap, name, run = std::move(it.run)] {
+    auto m = menuUse(ap);
+    if (++m[name] > 1000) for (auto& [k, v] : m) v /= 2;
+    std::string s;
+    for (auto& [k, v] : m) if (v > 0) s += k + "=" + std::to_string(v) + ";";
+    ap->frame().prefs.set("arrange.menuUse", frame::Json(s));
+    run();
+  };
+  for (MenuItem& k : it.kids) counts(ap, k, name);
+}
+std::vector<MenuItem> shortened(AppCore* ap, std::vector<MenuItem> all) {
+  // before anything was used: these come first
+  static const char* kFirst[] = {"Warp", "Edit audio", "Bounce", "Split into stems…", "Open in piano roll", "Quantize notes (/)", "Lock", "Unlock",
+                                 "Join  clips", "Reverse", "Convert to MIDI…", "Groove", "Show envelope", "Transpose + octave", "Add a note…", "Edit note…"};
+  auto plain = [](const MenuItem& m) { return m.label != "-" && !m.head && !m.icons && !m.chips; };
+  const auto used = menuUse(ap);
+  std::vector<std::pair<int, size_t>> rank;
+  for (size_t i = 0; i < all.size(); ++i) {
+    if (!plain(all[i])) continue;
+    const std::string name = useName(all[i].label);
+    counts(ap, all[i], name);
+    int score = 0;
+    for (size_t k = 0; k < std::size(kFirst); ++k) if (name == kFirst[k]) score = 40 - (int)k;
+    if (auto it = used.find(name); it != used.end()) score += 100 * it->second;
+    if (all[i].disabled) score -= 1000000;  // what can't be done now gives its place to something that can
+    rank.push_back({-score, i});
+  }
+  if (rank.size() <= 12 || ap->frame().prefs.text("arrange.menuAll") == "on") return all;
+  std::sort(rank.begin(), rank.end());
+  std::set<size_t> front;
+  for (size_t k = 0; k < 10; ++k) front.insert(rank[k].second);
+  std::vector<MenuItem> top, more;
+  auto rule = [](std::vector<MenuItem>& v) { if (!v.empty() && v.back().label != "-" && !v.back().head) v.push_back({"-"}); };
+  for (size_t i = 0; i < all.size(); ++i) {
+    if (all[i].label == "-") { rule(top); rule(more); continue; }
+    if (plain(all[i])) (front.count(i) ? top : more).push_back(std::move(all[i]));
+    else top.push_back(std::move(all[i]));
+  }
+  while (!more.empty() && more.back().label == "-") more.pop_back();
+  rule(top);
+  MenuItem m;
+  m.label = "More";
+  m.kids = std::move(more);
+  top.push_back(std::move(m));
+  return top;
+}
+
 std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<MenuItem> own) {
   song::Song* S = songOf(*ap);
   ui::ArrangeScreen* A = ap->arrangement();
@@ -1002,7 +1071,7 @@ std::vector<MenuItem> build(AppCore* ap, const std::string& id, std::vector<Menu
   }
   if (audioClip && !audioClip->midi) castEntry(*ap, id, m);
   m.add("Paste as audio", [ap] { pasteAsAudio(*ap); }, "The copied clips as they sound, with their track's instrument and effects", "=edit.pasteAudio").disabled = A->clipboard().empty();
-  return m.items;
+  return shortened(ap, std::move(m.items));
 }
 }  // namespace
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NP 26 (lane V, alengine 0.98): the Capture panel's sound buffer ("keep what you just heard") on what 421Thalamus plays.
 // The web engine taps its own master (al-retro worklet); while 421Thalamus plays, that master is silent or asleep, so the
 // mix capture kept silence. This ring holds the last `sec` seconds of what the project plays, taken at the meters' point

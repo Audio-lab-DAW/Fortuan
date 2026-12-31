@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: words that are sung or rapped (28 Dec 2026, wave 1 of the vocals). What the window of wave 2 calls: a text over a
 // clip's notes, a word on one note, a melody or a rap flow for the words, takes, singers and where they stand. The song keeps it as
 // native/model/vocals.h says; every function here is one undo step (live: a drag, one step in the end). Nothing here draws.

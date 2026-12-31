@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a text field of several lines: wraps, scrolls, caret, selection (Shift + arrows, drag, double-click a word,
 // triple-click a line), clipboard, its own undo, input-method composing text. Enter starts a new line, Cmd/Ctrl + Enter sends.
 #pragma once

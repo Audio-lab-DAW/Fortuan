@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: loops kept by name (Ilja's pick LN3, 26 Dec 2026). S.loops = [{id, name, a, b}] in beats, by their start, beside
 // S.markers. They are places in the song: every edit that moves time takes them along (song/arrange_time.cpp), and they lie
 // across the sections as they like. The loop that plays (S.loopRange) knows nothing of them.

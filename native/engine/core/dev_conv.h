@@ -95,8 +95,7 @@ struct ConvReverb : shape::GridDevice {
     // one reverb with its impulse, made and warmed up to frame `at` of what was heard
     struct Made { std::unique_ptr<cr::Reverb> cv; bool ts = false; size_t len = 0, at = 0; };
     std::unique_ptr<Made> cv, old;
-    std::string key;         // the impulse playing or being made
-    IRSet pend{};
+    IRSet key{}, pend{};     // the impulse playing or being made; the one asked for next
     double changedAt = -1;   // the frame the impulse's knobs moved (a rebuild waits 120 ms after it)
     // what went in, newest last (whole blocks): the audio thread writes and moves `heard`, the maker reads before it
     std::vector<float> hl, hr; std::vector<uint8_t> hm; size_t hN = 0; std::atomic<size_t> heard{0};
@@ -119,9 +118,9 @@ struct ConvReverb : shape::GridDevice {
         const JValue& v = p.at("ts"); s.ts = v.t == JValue::Bool ? v.b : (v.t == JValue::Number ? v.n != 0 : false);
         return s;
     }
-    static std::string keyOf(const IRSet& s) {
-        char b[256]; snprintf(b, sizeof b, "%s/%.4f/%.3f/%.3f/%.2f/%.2f/%.3f/%d", s.type.c_str(), s.decay, s.pdel, s.size, s.damp, s.lowcut, s.width, s.ts ? 1 : 0);
-        return b;
+    static bool same(const IRSet& a, const IRSet& b) {
+        const auto eq = [](double x, double y, double step) { return std::lround(x * step) == std::lround(y * step); };
+        return a.type == b.type && a.ts == b.ts && eq(a.decay, b.decay, 1e4) && eq(a.pdel, b.pdel, 1e3) && eq(a.size, b.size, 1e3) && eq(a.damp, b.damp, 100) && eq(a.lowcut, b.lowcut, 100) && eq(a.width, b.width, 1e3);
     }
     std::unique_ptr<Made> make(const IRSet& s) const {
         const auto ir = genIR(ctx.sampleRate, s);
@@ -145,10 +144,9 @@ struct ConvReverb : shape::GridDevice {
     }
     void apply(bool first) {
         const IRSet s = readSet();
-        const std::string k = keyOf(s);
-        const JValue& src = p.at("src"); fileIR = src.t == JValue::String && src.s == "file";
-        if (first || !cv) { cv = make(s); key = k; }
-        else if (k != key) { pend = s; if (changedAt < 0) changedAt = now(); }
+                const JValue& src = p.at("src"); fileIR = src.t == JValue::String && src.s == "file";
+        if (first || !cv) { cv = make(s); key = s; }
+        else if (!same(s, key)) { pend = s; if (changedAt < 0) changedAt = now(); }
         else changedAt = -1;
         const double m = std::min(100.0, std::max(0.0, fin(p.nnNum("mix", 30), 30))) / 100, og = fin(p.nnNum("out", 0), 0);
         tDry = std::cos(m * dsp::kPi / 2);
@@ -173,7 +171,7 @@ struct ConvReverb : shape::GridDevice {
     }
     void block(float* L, float* R, double frame) override {
         if (changedAt > frame) changedAt = frame;
-        if (changedAt >= 0 && frame - changedAt >= .12 * ctx.sampleRate && !old && hN && slot.ask([&](IRSet& w) { w = pend; })) { changedAt = -1; key = keyOf(pend); }
+        if (changedAt >= 0 && frame - changedAt >= .12 * ctx.sampleRate && !old && hN && slot.ask([&](IRSet& w) { w = pend; })) { changedAt = -1; key = pend; }
         const bool mono = monoIn;
         const float* iR = mono ? L : R;
         const size_t h = heard.load(std::memory_order_relaxed);

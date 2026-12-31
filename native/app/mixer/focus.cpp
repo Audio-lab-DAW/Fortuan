@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's Focus view (see focus.h; docs/native-ui/mixer.md, "The Focus view"): the panel, and what the
 // Mixer needs for it (which view is on, how wide the panel is, the menus it opens).
 #include "mixer/focus.h"

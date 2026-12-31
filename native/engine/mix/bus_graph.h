@@ -19,6 +19,7 @@
 #include <atomic>
 #include <chrono>
 #include <climits>
+#include "../../common/rt_check.h"
 #include "ears.h"   // sidechain keys and notes from other tracks
 #include "seam.h"
 #include "stand_in.h"
@@ -191,7 +192,7 @@ struct BusNode : Ears {
     struct NpLv { std::unique_ptr<inst::Instrument> inst; int ch = -1, pitch = -1; bool held = false, sync = true; float g = 1.f, gT = 1.f;
         long quiet = 1L << 30; uint64_t age = 0; std::vector<float> L, R; float s = .5f, sT = .5f; bool fresh = false; };   // s: its pad slide, on its way to sT; fresh: nothing of the note is heard yet
     std::vector<NpLv> npLv; int npLvTick = 0; uint64_t npAge = 0; int8_t npMainP[16] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
-    static void npLvSync(BusNode& n, NpLv& x) { n.laneDials(*x.inst); x.inst->follow(*n.inst); x.inst->setOutDb(n.inst->outDb()); x.sync = false; }
+    static void npLvSync(BusNode& n, NpLv& x) { n.laneDials(*x.inst); x.inst->follow(*n.inst); x.inst->tuneAs(*n.inst); x.inst->setOutDb(n.inst->outDb()); x.sync = false; }
     // true when a new key is held (the engine's held count goes up; not when the channel's key is replaced)
     bool npOn(int ch, int p, double v, int Q, double srr, int off = 0) {
         ch &= 15; bool was = npOff(ch, Q, off);
@@ -701,6 +702,7 @@ struct BusGraph {
     struct PoolJob { BusGraph* g; size_t pos; bool meter; const float* in; };
     static void poolRun(void* c, int ni, int worker) {
         const PoolJob& j = *(const PoolJob*)c; BusGraph& g = *j.g; const size_t Q = (size_t)g.quantum;
+        AL_RT_SCOPE_IF(!j.meter);   // an export (meter) is in no hurry
         float* w[8];
         if (worker == 0) { float* own[8] = {g.pL.data(), g.pR.data(), g.ptL.data(), g.ptR.data(), g.pvL.data(), g.pvR.data(), g.psL.data(), g.psR.data()}; std::copy(own, own + 8, w); }
         else for (size_t k = 0; k < 8; k++) w[k] = g.poolW.data() + ((size_t)(worker - 1) * 8 + k) * Q;
@@ -1549,7 +1551,7 @@ struct BusGraph {
                     }
                     if (sync) x.inst->setOutDb(nd.inst->outDb());
                     if (sync) nd.laneDials(*x.inst);
-                    if (sync) x.inst->follow(*nd.inst);
+                    if (sync) { x.inst->follow(*nd.inst); x.inst->tuneAs(*nd.inst); }
                     if (!tmW.empty()) x.inst->setTempo(ctx.bpm);   // task NB tempo
                     x.inst->songPos(std::max(0L, (long)pos), ctx.beat0); songBeat(*x.inst, (size_t)std::max(0L, (long)pos));
                     x.inst->process(x.L.data(), x.R.data(), Q);

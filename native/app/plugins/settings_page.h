@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Plug-ins (Ilja, 22 Dec 2026: "a whole intuitive VST scanning thing in the settings").
 // What was found of each format (a click switches a format off and on), how far a running look is, the folders, and what did not
 // load and why. The look itself is PluginHost's (plugins.h). The page is drawn again only when something was found or changed.

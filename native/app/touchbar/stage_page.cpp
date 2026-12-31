@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Stage and Notes on the touch strip (Ilja's picks SM3 and NT1, 26 Dec 2026).
 // Stage only shows, for a look from a distance: the part, how many bars of it are left, what comes next. Notes is a piano of two
 // octaves that plays the selected track, with as many fingers as there are; a finger that slides goes from key to key.

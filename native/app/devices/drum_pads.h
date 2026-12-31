@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Drum kit's 16 pads (the old app's kitDev): what the song keeps per pad, the picture with the pads to click,
 // and the pad whose sound the dials show. The song: inst.pads[16] {type, name, tune, dec, tone, lvl, pan, mute, kp (the kick's
 // preset), k (a Kick designer's settings), buf / s / e (a slice of a recording), chk (choke: none = only hats stop the open hat,

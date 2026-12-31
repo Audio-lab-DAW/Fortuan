@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker spectral): spectral edits of an audio clip (the page's task CDR, stage 'spectral',
 // order 55). Edits stay shapes in c.cd.sp.edits: {id, on, op: att | erase | heal, db, k: box | harm | brush | lasso | sel,
 // t0, t1 (beats of the clip's audio), f0, f1 (Hz), f, n, w (harmonics: fundamental Hz, count, half-width in semitones),

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a tutorial puts on the screen: a ring around the thing the step is about, the result in green (notes to
 // place, the part of a dial, the number to reach), a hand while it shows or does the step, and the box that stands beside that
 // thing and never covers it. Box and arrow are one shape with one line around it, and it slides to the next thing: the arrow

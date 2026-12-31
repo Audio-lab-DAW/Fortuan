@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Save for Live. Sets are written, read back with our own reader and compared; the document's own rules are
 // looked at (well formed, each number once, everything that is pointed at is there). Whether Live opens them only Live can say:
 //   fortuan_native_als_write_test --out DIR     (exit 0 = every check passed)

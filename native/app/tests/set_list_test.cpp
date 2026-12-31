@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the set list in the whole app (docs/native-ui/set-list.md): the window, the next song made ready beside the one that
 // plays, the change on the bar, songs that need a short stop, the commands. On the test clock, with pictures at retina size.
 //   fortuan_native_set_list_test --out DIR [--theme NAME] [--engine 1]     (exit 0 = every check passed)
@@ -450,6 +453,26 @@ int main(int argc, char** argv) {
   check(set.songs().size() == 2 && fs::exists(files[2]), "taken out of the set: the song's file stays");
   a.run("set.list");
   check(a.find("set list") == nullptr, "the command shuts the window");
+
+  // ---- the list changes while its next song is read or stands ready
+  a.app->openSong(files[0]);
+  while (!set.songs().empty()) set.remove(0);
+  set.add({files[0], files[1], files[2]});
+  a.ready();
+  a.run("live.on");
+  a.live().launch(set.songs()[0].parts[0].id, 0);
+  a.settle(0.1);  // its next song is on its way
+  set.move(1, 2);
+  set.remove(2);
+  a.ready();
+  check(set.songs().size() == 2 && set.songs()[1].name == "Third Rail" && set.look(1) != SetList::Look::Missing, "the next song goes out of the set while it is made ready: the one after it is next");
+  set.remove(1);
+  a.ready();
+  check(set.songs().size() == 1 && A->playing(), "the last one too: the song plays on");
+  A->stop();
+  a.settle(0.2);
+  set.add({files[1]});
+  a.ready();
 
   // ---- the next start of the app
   {

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "cmds/track_menu.h"
 #include "core/safe_text.h"
 
@@ -269,7 +272,12 @@ bool unfreezeTracks(AppCore& app, const std::vector<int>& in) {
   int n = 0;
   std::string name;
   for (int t : leaves(*S, in)) {
-    if (S->tracks[t].frozen) { name = S->tracks[t].name; n += S->unfreezeTrack(t); }
+    if (S->tracks[t].frozen) {
+      name = S->tracks[t].name;
+      const auto moved = S->takesMoved(t);  // versions of the track: a plug-in gets its dials back as they were turned
+      n += S->unfreezeTrack(t);
+      for (const auto& m : moved) copies::turnBack(app, m.plug, m.to);
+    }
     else if (S->tracks[t].copied) { name = S->tracks[t].name; n += copies::unfreeze(app, t); }
   }
   if (!n) return false;

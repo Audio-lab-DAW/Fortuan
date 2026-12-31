@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): the song's chord lane as in the old app: the menus of a chord and of the lane, its editing by hand
 // (ArrChordRow), the Chords window (strip, progressions, write into a clip or a new track) and the Follow window (a track that
 // plays the lane by itself). The rules are in chord_lane.* and extras.*; nothing here runs while the song plays.
@@ -7,6 +10,7 @@
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
 #include "edits.h"
+#include "files/files.h"
 #include "pianoroll/chord_lane.h"
 #include "core/ui/win_tab.h"
 #include "pianoroll/piano_roll.h"
@@ -27,8 +31,19 @@ MenuItem lit(std::string label, bool on, std::function<void()> run) { MenuItem m
 }  // namespace
 
 // ---- the lane's own edits (each one undo step)
-pr::Key7 PianoRoll::laneKey7() const { return pr::key7(root, scale); }
+pr::Key7 PianoRoll::laneKey7() const {
+  if (scale <= 0 && fS->song())
+    if (const files::KeyFit f = files::fittingKey(*fS->song()); f.root >= 0) return pr::key7(f.root, f.minor ? 2 : 1);  // 1 Major, 2 Minor
+  return pr::key7(root, scale);
+}
 std::string PianoRoll::keyName() const { return std::string(kNames[root]) + (scale > 0 ? std::string(" ") + pr::scales()[(size_t)scale].name : ""); }
+// the key the chords go by: the one picked here, else the song's (what Song info says, else what fits its notes: the same
+// answer the song's picture on the start screen gives)
+std::string PianoRoll::laneKeyName() const {
+  if (scale > 0 || !fS->song()) return keyName();
+  const files::KeyFit f = files::fittingKey(*fS->song());
+  return f.root < 0 ? keyName() : std::string(kNames[f.root]) + (f.minor ? " Minor" : " Major") + (f.guessed ? " (guessed)" : "");
+}
 
 void PianoRoll::writeLane(pr::Lane l, const char* label, double selectAt) {
   song::Song* S = fS->song();
@@ -98,7 +113,7 @@ void PianoRoll::chordPick(SkPoint at, int i) {
   auto change = [this, i, c](auto f) { return [this, i, c, f] { pr::LaneChord n = c; f(n); setLaneChord(i, n, "Change chord"); }; };
   std::vector<MenuItem> it, row;
   it.push_back(head(pr::chordName(c.r, c.q) + " · bar " + barNo(c.b) + " · " + pr::roman(k, c)));
-  it.push_back(head("Chords of key (" + keyName() + ")"));
+  it.push_back(head("Chords of key (" + laneKeyName() + ")"));
   for (int d = 1; d <= 7; ++d) {
     const pr::LaneChord x = pr::degree(k, d);
     row.push_back(lit(pr::chordName(x.r, x.q), x.r == c.r && x.q == c.q, change([x](pr::LaneChord& n) { n.r = x.r; n.q = x.q; })));
@@ -154,14 +169,13 @@ std::vector<MenuItem> PianoRoll::laneItems(SkPoint at, double sb) {
   const pr::Key7 k = laneKey7();
   it.push_back(item("Add a chord here", [this, at, sb] { const int i = addChord(sb); if (i >= 0) chordPick(at, i); }));
   MenuItem fill = item("Fill a progression", nullptr);
-  fill.sub = (S->loopOn && a == S->loopA ? std::string("Over loop") : std::to_string((int)std::lround((e - a) / 4)) + " bars from bar " + barNo(a)) + ", in " + keyName();
+  fill.sub = (S->loopOn && a == S->loopA ? std::string("Over loop") : std::to_string((int)std::lround((e - a) / 4)) + " bars from bar " + barNo(a)) + ", in " + laneKeyName();
   for (bool sev : {false, true}) {
     if (sev) fill.kids.push_back({"-"});
     for (const auto& p : pr::progressions()) {
-      pr::Lane pat;
-      for (int d : p.deg) pat.push_back(pr::degree(k, d, sev));
+      const pr::Lane pat = pr::progressionChords(k, p, sev);
       std::string n = p.name;
-      fill.kids.push_back(item(n + (sev ? " (7ths)" : ""), [this, a, e, pat, n] { fillProgression(a, e, pat, n.substr(0, n.find(':'))); }));
+      fill.kids.push_back(item(pr::progressionName(k, p, sev), [this, a, e, pat, n] { fillProgression(a, e, pat, n.substr(0, n.find(':'))); }));
     }
   }
   it.push_back(fill);
@@ -326,7 +340,9 @@ class ChordsWindow : public LaneWindow {
   explicit ChordsWindow(PianoRoll* r) : LaneWindow(r, 440) {
     View* h = add<View>();
     h->row().alignItems(1).gap(8);
-    fKey = h->add<Label>("", 1, Label::Mut);
+    fKey = h->add<Button>("", [this] { openMenu(*window(), fR->keyItems(), under(fKey)); });
+    fKey->tip = "Key of the chords. Guessed from the notes until you pick one";
+    fKey->quiet = true;
     addWinTab(this, h, "Chord track", [this] { shut(); }, [this] {
       return std::vector<MenuItem>{lit("Show the chords as a lane on the timeline", fShow->on(), [this] { fR->showChordRow(!fShow->on()); refresh(); })};
     });
@@ -364,10 +380,19 @@ class ChordsWindow : public LaneWindow {
     fClear->tip = "Remove every chord";
 
     add<Box>(Box::Line)->height(1);
-    std::vector<std::string> ps;
-    for (const auto& p : pr::progressions()) ps.push_back(p.name);
     View* p = line(this, "Progression");
-    drop(p, ps, [this] { return o().prog; }, [this](int i) { o().prog = i; }, "A ready-made chord progression in the song's key");
+    fProg = p->add<Button>("", [this] {
+      std::vector<MenuItem> it;
+      const pr::Key7 k = fR->laneKey7();
+      for (int i = 0; i < (int)pr::progressions().size(); ++i) {
+        const pr::Progression& g = pr::progressions()[(size_t)i];
+        it.push_back(lit(pr::progressionName(k, g, o().sevenths), i == o().prog, [this, i] { o().prog = i; refresh(); }));
+        it.back().hover = [this, i](bool on) { if (on) hear(i); };  // pointed at: its chords sound one after another
+      }
+      openMenu(*window(), it, under(fProg));
+    });
+    fProg->grow();
+    fProg->tip = "A ready-made chord progression in the song's key. Point at one to hear it";
     static const std::vector<int> kBars = {4, 8, 16, 32};
     drop(p, {"4 bars", "8 bars", "16 bars", "32 bars"}, [this] { return (int)(std::find(kBars.begin(), kBars.end(), o().bars) - kBars.begin()); }, [this](int i) { o().bars = kBars[(size_t)i]; }, "How many bars to fill");
     View* s = line(this, "From bar");
@@ -391,6 +416,16 @@ class ChordsWindow : public LaneWindow {
     refresh();
   }
   std::string describe() const override { return "chords"; }
+  ~ChordsWindow() override { if (View::alive(fR)) quiet(); }
+  void wake(double now) override {
+    if (fHearAt < 0) return;
+    if (now < fHearNext) { wakeAt(fHearNext); return; }
+    quiet();
+    if (fHearAt >= (int)fHear.size()) { fHearAt = -1; return; }
+    for (const pr::Note& n : pr::chordNotes(fHear[(size_t)fHearAt], 0, o().octave)) { fR->preview(n.p, 0.6f, true); fOn.push_back(n.p); }
+    ++fHearAt;
+    wakeAt(fHearNext = now + 0.5);
+  }
   void shut() override {
     PianoRoll* r = fR;
     if (window()) window()->closeLayer(this);
@@ -403,7 +438,8 @@ class ChordsWindow : public LaneWindow {
     LaneWindow::refresh();
     for (Button* b : fEdit) b->setEnabled(cur() != nullptr);
     fClear->setEnabled(!fLane.empty());
-    fKey->setText("Key: " + fR->keyName());
+    fKey->setText("Key: " + fR->laneKeyName() + " ▾");
+    fProg->setText(pr::progressionName(fR->laneKey7(), pr::progressions()[(size_t)std::clamp(o().prog, 0, (int)pr::progressions().size() - 1)], o().sevenths) + " ▾");
     fSev->setOn(o().sevenths);
     View* row = fR->screen()->chordRow;
     fShow->setOn(row && !row->hidden(), false);
@@ -413,6 +449,22 @@ class ChordsWindow : public LaneWindow {
   void setStart(int bar) { fStart->setValue(std::to_string(bar)); }
 
  private:
+  void hear(int i) {
+    fHear = pr::progressionChords(fR->laneKey7(), pr::progressions()[(size_t)i], o().sevenths);
+    for (pr::LaneChord& c : fHear) c.l = 1;
+    fHearAt = 0;
+    fHearNext = 0;
+    if (window()) wakeAt(window()->now());
+  }
+  void quiet() {
+    for (int p : fOn) fR->preview(p, 0, false);
+    fOn.clear();
+  }
+  pr::Lane fHear;
+  std::vector<int> fOn;
+  int fHearAt = -1;
+  double fHearNext = 0;
+  Button* fProg = nullptr;
   PianoRoll::ChordOpts& o() { return fR->chordOpts; }
   song::Song* song() const { return fR->screen()->song(); }
   const pr::LaneChord* cur() const { const int i = fR->chordSel; return i >= 0 && i < (int)fLane.size() ? &fLane[(size_t)i] : nullptr; }
@@ -472,7 +524,7 @@ class ChordsWindow : public LaneWindow {
   }
 
   pr::Lane fLane;
-  Label* fKey = nullptr;
+  Button* fKey = nullptr;
   Toggle* fShow = nullptr;
   std::vector<Button*> fEdit;
   Button* fClear = nullptr;

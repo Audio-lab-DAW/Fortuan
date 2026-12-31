@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Synapse ('snps'), tasks RV-E1 and RV-U1 (19 Dec 2026): the second neural device, RAVE style. Sound in, a trained network
 // squeezes it into a few numbers per 256 samples and rebuilds it as the sound it was trained on (drums, Proxima Centauri,
 // Quasar). No pitch tracker: it works on drums, noise and chords. The network is ours (tools/synapse-lab, written from the

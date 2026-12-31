@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a mix of its own for every section of the song (number 48 of the picks, 24 Dec 2026).
 //
 // A section names a mix snapshot (S.sections[i].mix = S.snaps[k].id). While the song is inside it, volume, pan, sends, Mute, Solo,

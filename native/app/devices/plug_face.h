@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the devices, the lanes and the modulators know of a plug-in in the song. A plug-in keeps its own values
 // (song/plugs.cpp), so they are not in the song: a face holds its parameters as a device description, where each one stands and
 // the plug-in's own text for it. The app fills it from the engine (plugins/faces.h); everything here is the UI thread's.

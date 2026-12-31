@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Automation editor (Ilja, 25 Dec 2026: "it should look as much as one thing, just like the note editor on
 // the clips"). It has no window and no picture of its own: opening it zooms the arrangement in on the lane, the lane itself is
 // what is worked on (by hand as always, arrange/lane_hand.h), and the controls stand right under it, on the same piece.

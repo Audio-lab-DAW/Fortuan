@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Smart loop in the arrangement (Ilja, 30 Dec 2026): L and the loop button take the bars at the playhead that go round best
 // (song/smart_loop.h says which). The button's menu, the loop it shows in the ruler before it is taken, and the marks at
 // the lengths that go round while an end is dragged. docs/native-ui/smart-loop.md

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A smooth line through many points, cheap for the GPU (24 Dec 2026, benchmark B1 on the Mac mini).
 // SkCanvas::drawPath with an antialiased stroke through hundreds of points is the costliest way to draw a curve on Skia's
 // GPU backend: every frame the stroke is turned into an outline and the outline into a mask. The spectrum's two curves

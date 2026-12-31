@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A mixer scene in memory (task W2-C): everything around the nodes, and each node by itself, so that an edit shares the nodes it
 // did not touch. mix/scene_load.h makes a graph of it; dir: where file names in it start.
 #pragma once

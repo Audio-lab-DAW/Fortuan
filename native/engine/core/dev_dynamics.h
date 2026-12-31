@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The dynamics family of the web engine's worklets, ported statement by statement (task NB-N3a):
 //   limit -> 'al-limit' (class Lim), gate -> 'al-gate' (Gate), deess -> 'al-deess' (Dss)
 // Source: WLSRC in index.html (v0.229). Rules: every JavaScript number is a double here, every Float32Array

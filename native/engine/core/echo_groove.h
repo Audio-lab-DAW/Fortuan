@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Swing and Lean for the echoes with one simple loop (Echo delay, Timeless Delay), 27 Dec 2026.
 //
 // Lean moves the whole row of echoes by the same time, up to a quarter of a beat later (+) or earlier (-). Swing moves every second

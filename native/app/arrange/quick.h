@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the arrangement keeps for the moves that last as long as a key or the mouse is held (arrange/quick.cpp):
 // hearing one clip alone, scrubbing, the zoom box, the number of a chop. The keys themselves: ease/holds.cpp.
 #pragma once

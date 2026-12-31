@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker spectral): the small DSP kit of the repair devices and the spectral editor (its FFT is
 // the shared dsp/al_fft.h): Hann windows and one STFT pass that hands every frame's power to a callback which writes per-bin gains (the same
 // gains for every channel, like the page's cdrWStft), then overlap-adds the result.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a mix of its own for a section (song/section_mix.h), the arrangement's side of it: the headers, the Mixer and
 // the devices show the mix of the section the playhead is in, a fader in the hand is left alone by the sections' steps and
 // writes into that mix, and a standing song sounds as the section it stands in. Nothing here has a clock of its own: it is

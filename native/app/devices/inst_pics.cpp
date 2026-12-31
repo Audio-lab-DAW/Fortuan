@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the instruments' own pictures and grab points (see inst_pics.h). Drawn after the web app's pictures.
 #include "devices/inst_pics.h"
 
@@ -7,6 +10,7 @@
 #include <functional>
 #include <map>
 
+#include "devices/copy_def.h"
 #include "devices/drum_pads.h"
 #include "devices/inst_pics_kit.h"
 #include "devices/inst_sound.h"
@@ -1209,6 +1213,7 @@ bool psyRollPicked(DeviceState& s, const std::string& key) {
 }
 
 const InstPic* instPic(const std::string& type) {
+  if (isCopy(type)) return copyPic(type);
   static const std::map<std::string, InstPic> m = [] {
     std::map<std::string, InstPic> o;
     for (const char* t : {"saw", "square", "sub", "bass", "reese", "pad", "strings", "pluck", "keys"}) o[t] = {240, basicPaint, basicHandles};

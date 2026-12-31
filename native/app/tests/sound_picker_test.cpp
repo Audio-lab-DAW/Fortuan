@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Sound Lab in the whole app: a round, the four key systems, comparisons, what is kept.
 //   fortuan_native_soundpicker_test --out DIR [--engine]     (exit 0 = every check passed)
 // --engine (FN_ENGINE builds): with 421Thalamus: every sound of two rounds must be heard.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Catch's picture (30 Dec 2026), the same touch engine as the other effects' (fx_pics9.cpp).
 // Lines of pitch that flow to the left, the newest sound at the right edge: white and thin what is heard, in colour what is played for it,
 // in a second colour the harmony; a line is as thick as its note is loud, and the names of the notes stand where they sound now.

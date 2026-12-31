@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the microphone does for one instrument. Sing Synth and Mouth Kit play what they hear, Cortex can, and the
 // Sing effect plays the instrument of its track with it.
 // files/voice_in.cpp fills it; the pictures draw it and the panel's buttons show it. Not in the song.

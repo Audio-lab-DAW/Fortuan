@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Room correction, second half: from what was heard at a few spots (al_roomfit.h) to what the speakers get. Not for the sound
 // thread. What it does, in this order (reasons and sources: docs/native-ui/room-correction.md):
 //   1. the spots' average for each speaker, by power; spot 1 may count more; a spot weighs less where noise covers it

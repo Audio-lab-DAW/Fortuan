@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Linux: the few questions to X11 that SDL has no answer for. Xlib's header gives plain words (None, Bool,
 // Always) a meaning of their own, so only x11.cpp includes it.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Presets window on the computer's screen. It shows the lists the Push shows (presets with Browse; devices,
 // effects and instruments with Add), with the same rows picked: turning on the Push moves the rows here, a click here moves
 // the Push. It opens and closes with the list on the Push (Controllers::syncPushList).

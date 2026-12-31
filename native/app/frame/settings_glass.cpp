@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Settings > Look > Theme, at its foot: "Glass windows" (Ilja, 25 Dec 2026). Folded until it is wanted. Three big ticks on
 // top (Everything glass, A reasonable amount, All off), a short warning about speed, then one big tick for each group of
 // windows, which unfolds to a tick for every single one. The list is ui::glassGroups(); all of it is off as standard.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: checks of the Energy saver (core/energy.h, core/energy_app.cpp, docs/native-ui/energy-saver.md).
 //   fortuan_native_energy_test --out DIR   (exit code 0 = every check passed; PNGs go to DIR)
 // First the logic alone (no window, its own clock), then the app: what the settings and the computer's battery change in it,

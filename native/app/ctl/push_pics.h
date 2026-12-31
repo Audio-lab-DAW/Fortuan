@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the Push's 64 pads can show like a small screen: a picture for every function, and numbers (Ilja's picks of
 // 25 Dec 2026, "PI all" and NU5; docs/native-ui/push.md). A picture is drawn by a function of k: 0 to 1 while the function comes on,
 // 1 to 0 while it goes off. Rows count from the top here.

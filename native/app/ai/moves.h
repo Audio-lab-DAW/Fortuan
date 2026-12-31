@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the single mix moves the assistant's measured skills are made of (gain, fader, low cut, bell), on an Edit.
 // Its own devices carry a mark (`ax`), so asking twice corrects the first answer instead of stacking a second one on it.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB FX
 // Fractal (dev_crk.h, task NB FX run 41): every preset of the page on a chord is finite, not silent, at a sane level and
 // changes the sound; Mix 0 passes the sound untouched; fully open, the sound comes out 45 frames late (the latency the page

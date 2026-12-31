@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a Morph pad shows (song/morph.h): its dots, each with a colour, the pad tinted by how much each of them counts at
 // that place, and the finger. Drag anywhere: the finger; drag a dot: its place; double-click: what sounds now becomes a dot there.
 // It is drawn when something changes, and while a lane or a modulator moves the finger.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // libthalamus: 421Thalamus as a library (task NUI1, C++ stage 1, 21 Dec 2026).
 //
 // One engine per process (the engine's state is one object inside the library). Two ways in:
@@ -44,7 +47,7 @@ struct MeterFrame {
     struct Report { std::string id; bool instrument = false; int count = 1; std::vector<float> v; };   // what a device's or a track's instrument's picture shows
     std::vector<Report> reports;
     // the devices of the track that {"cmd":"levels"} names: the peak of what comes out, the energy going in and coming out (about a second)
-    struct DeviceLevel { std::string id; float v[3] = {}; };
+    struct DeviceLevel { std::string id; float v[3] = {}; std::vector<float> sound; };   // sound: the sound picture (ChainSlot::Scope::read)
     std::vector<DeviceLevel> levels;
     // the measuring devices (engine/core/dev_tap.h): Loudness and Meter one reading per 100 ms, always; Spectrum, Tuner and Meter
     // the samples since the last frame (interleaved, at most 8192 frames), only the ones asked for with {"cmd":"tap","want":"a,b"}
@@ -82,8 +85,12 @@ void runWindows();
 void pumpWindows(int ms);
 // task NUI13: safe mode (the app started after a crash): no plug-in is loaded from now on (a project's plug-ins are left out).
 void pluginsOff(bool off);
-// Linux: each maker's plug-ins in a process of their own, so that one that crashes does not end the app (plug/apart.h). For plug-ins loaded from now on.
+// Plug-ins in processes of their own, so that one that crashes does not end the app (plug/apart.h). For plug-ins loaded from now on.
 void pluginsApart(bool on);
+// "path|uid": those that each have a process of their own, and the proven ones, which share one. {"ev":"plugran","list":[...]}, once a
+// minute while plug-ins run, says how long each has and how heavy it is
+void pluginsRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven);
+std::vector<unsigned long> pluginProcesses();   // their pids: the app counts as in front while a plug-in's window is
 void start();               // threads (formats, pending output, device watcher, meters, latency), then the "ready" line
 bool command(const std::string& line);   // one protocol line; false after "quit" (then call shutdown)
 // What is played, for a track, from any thread: straight into the live queue, past the commands (which may be busy). a: the pitch, or a

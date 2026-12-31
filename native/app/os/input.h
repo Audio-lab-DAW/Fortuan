@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan OS, Settings > System: the trackpad, mice, the keyboard, and what the system's own switches do. Ilja's pick, 27 Dec
 // 2026; docs/native-ui/own-system-settings.md. Prefs ("sys.") are the truth. What a finger should feel at once goes into a file
 // in memory that X reads itself (input_shared.h); the rest goes to fortuan-system/settings, which keeps it in data/settings.env.

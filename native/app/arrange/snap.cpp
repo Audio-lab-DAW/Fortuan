@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-C): snap (see snap.h; the sums of Smart are in smart_snap.h). Nothing runs until something is dragged; the
 // list of places that pull is made once per drag.
 #include "arrange/snap.h"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how a clip with a groove (song/groove.h) shows it in the arrangement. In its name strip the groove's sign
 // and name; under the strip a thin line with a mark for every note or hit the groove moved, from its own place to where it
 // plays now: orange = earlier, blue = later, as in the Groove window and in Quantize. Zoomed far out only the sign is left.

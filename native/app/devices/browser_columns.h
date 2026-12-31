@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser's Columns, as in the Finder: what is chosen in one column shows what is in it in the next
 // (a group, its devices, a device's presets; a folder, what is in it). One view draws them all and only the rows that show;
 // every column scrolls by itself, and the row of columns moves sideways when there are more than fit.

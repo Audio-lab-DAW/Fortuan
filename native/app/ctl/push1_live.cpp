@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Live on the Push (docs/native-ui/controllers.md, "Live on the Push"). Session switches Live on and shows its page:
 // the buttons under the display are the parts of the song, their names stand above them; the pads are eight tracks against the
 // parts, a column under each name; the button at the right end of a row holds its track. Everything here goes through

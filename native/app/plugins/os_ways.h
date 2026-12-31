@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how a plug-in of this computer comes along to Fortuan OS (Ilja's pick TL3 TF2 TW2, 27 Dec 2026). Fortuan OS is
 // Linux, so a Mac plug-in can't run there. The list is plugins/os_ways.txt, compiled in; nothing here goes online.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB FX run 51: Clouds ('clouds', lane L's SND-19, v0.566) in the native engine, written from lane L's notes
 // (tools/engine-lab/snd/snd19_src.js, sndCldCore): the input (10 Hz DC blocker) goes into a ring of about 5 s per side; up to
 // 64 grains read it, each with its own start (Position back in time, moved by Scatter), length (Size), speed (Pitch, moved by

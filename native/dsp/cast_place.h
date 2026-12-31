@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A cast (a recorded sound as single cycles; native/app/devices/cast.h): where in the sound it is read, 0 (its first moment)
 // to 1 (its end). Ballistic (native/instruments/venom.cpp) and its picture in the app both use this, so the playhead in the
 // picture stands where the engine reads.

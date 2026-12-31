@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a Tide modulator shows (song/tide_mod.h): the water from bank to bank and a numbered float for every knob it
 // moves. While the engine plays, the water and the rings of its stones stand as the engine has them (core/mod_watch.h). While the
 // song stands it moves only under the pointer or right after a change, so an open Tide that nobody touches draws nothing.

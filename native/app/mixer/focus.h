@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's Focus view (docs/native-ui/mixer.md, "The Focus view"). Every channel is one row
 // (mixer/row.cpp), and this panel under them shows the one that is selected (Ilja's picks, 25 Dec 2026): its name, where it
 // goes and its note, a picture with one button to choose it, its effects, the dials of the effect that was clicked, its

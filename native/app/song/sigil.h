@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Sigil modulator in a song, {type: "sigil", p: {...}, routes: [{pid, d, c, s, at, x}]}: a dot that travels along
 // a shape and moves up to eight knobs. The shapes and the movement are the engine's (engine/core/sigil.h); here are its settings.
 //   p: syn, sync (beats a lap), hz, dir f|b|p, rt, sa / sb (a shape's id, "own" = the drawing da / db: [x, y, ...] -1..1), and its dials

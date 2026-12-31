@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: notes and chords out of a clip's audio, the web app's Convert to MIDI (a2mNotes) and "Chords from this
 // clip" (gnmAnalyse / gnmResult). Pure functions over 421Thalamus's a2m analysis; the windows are in clip_windows.cpp.
 #pragma once

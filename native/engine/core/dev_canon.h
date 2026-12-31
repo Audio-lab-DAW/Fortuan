@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Note devices that play by themselves, after the song's notes (25 Dec 2026): the Canon ('ncan').
 // They stand in the chain like every note device (dev_midifx.h) and take their notes from core/song_notes.h.
 //

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: MIDI learn on the whole app (AppCore, the real song): links by clicking, takeover, range, endless knobs, feedback,
 // kept in the song or for every project, the loop guard, and the Controllers window. Run by fortuan_native_ctl_test.
 #include <algorithm>

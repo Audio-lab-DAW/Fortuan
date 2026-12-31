@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the master's loudness button and window and the see-through analyser in the whole app, headless.
 //   fortuan_native_loud_test --out DIR [--song FILE] [--engine SECONDS]
 // With the test clock (made-up meters): the button, its narrow forms, the window, pin, target, Reset, idle. With --engine

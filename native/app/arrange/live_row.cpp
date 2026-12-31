@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // See live_row.h. Everything stands still but the line of the playing part: that is an overlay, and it moves only when it
 // lands on another pixel. The row is painted again when a part, a round or a name changes, never on a clock of its own.
 #include "arrange/live_row.h"
@@ -8,6 +11,7 @@
 
 #include "arrange/arrange.h"
 #include "arrange/draw_util.h"
+#include "arrange/live_signs.h"
 #include "arrange/sections.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
@@ -126,6 +130,10 @@ std::string partSays(ArrangeScreen* fS, const song::Section& s) {
   return r;
 }
 
+void LiveRow::partChanged(const std::string& id) {
+  for (int n = 0; n < count(); ++n) if (fIds[(size_t)n] == id) invalidate(partRect(n).makeOutset(2, 2));
+}
+
 void LiveRow::drawLayers(SkCanvas* c, const Ctx& x, const SkRect& r, int layers) {
   const std::string n = std::to_string(layers);
   const float w = textW(x, n, 10);
@@ -159,6 +167,10 @@ void LiveRow::paint(SkCanvas* c, const Ctx& x) {
     const bool now = L.part() == s.id, wait = L.waiting() == s.id;
     const SkColor face = th.strip;
     SkColor f = mix(s.color, face, now ? 0.30f : 0.12f);
+    // WP 2: the waiting part is hollow with a number that counts down. OP 1: the others step back
+    const bool hollow = wait && stageLook.parts, rest = stageLook.parts && !now && !wait;
+    if (rest) f = mix(s.color, face, 0.05f);
+    if (hollow) f = ground(th);
     if (fHot == n) f = shade(f, th.light ? -0.05f : 0.08f);
     c->drawRRect(SkRRect::MakeRectXY(q, r, r), fillP(f));
     c->save();
@@ -166,20 +178,33 @@ void LiveRow::paint(SkCanvas* c, const Ctx& x) {
     c->drawRect(SkRect::MakeXYWH(q.left(), q.top(), 3, q.height()), fillP(s.color));
     const float left = std::max(q.left() + 10, 6.f), end = std::min(q.right() - 6, seen - 4);
     float right = end - 1;
-    if (n < 9) {  // its key
+    if (hollow && fS->stageBars() > 0) {
+      const SkRect box = SkRect::MakeXYWH(q.right() - 36, q.top() + 5, 31, q.height() - 10);
+      const bool lit = fS->stageBlink() > 0.5f;
+      if (lit) c->drawRRect(SkRRect::MakeRectXY(box, r, r), fillP(th.ink));
+      const std::string k = std::to_string(fS->stageBars());
+      const float num = big ? 28 : 21;
+      textAt(c, x, k, std::round(box.centerX() - textW(x, k, num) / 2), box.centerY() + num * 0.36f, num, lit ? ground(th) : th.ink, false, true);
+      right = box.left() - 4;
+    } else if (n < 9) {  // its key
       const std::string k = std::to_string(n + 1);
       const float kw = textW(x, k, small);
       const bool dots = now && fS->liveRec.layers;
       if (!dots) { if (right - kw >= left) textAt(c, x, k, right - kw, q.top() + y1 - 0.5f, small, th.lab); right -= kw + 5; }
       else right -= 24;
     }
-    if (right - left > 24) textAt(c, x, cutTo(x, s.name, name, right - left), left, q.top() + y1, name, th.ink, false, now);
-    if (end - left > 24) textAt(c, x, cutTo(x, under(n), small, end - left), left, q.top() + y2, small, wait ? th.accent : now ? th.ink : th.lab);
+    if (right - left > 24) textAt(c, x, cutTo(x, s.name, name, right - left), left, q.top() + y1, name, rest ? th.lab : th.ink, false, now || hollow);
+    const float room = hollow ? right : end;
+    if (room - left > 24) textAt(c, x, cutTo(x, under(n), small, room - left), left, q.top() + y2, small, hollow ? th.ink : wait ? th.accent : now ? th.ink : rest ? th.mut : th.lab);
     c->restore();
     if (now) {
       SkPaint e = lineP(loopCol(), 1.5f);
       e.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.75f, 0.75f), r, r), e);
+    } else if (hollow) {
+      SkPaint e = lineP(th.ink, 3);
+      e.setAntiAlias(true);
+      c->drawRRect(SkRRect::MakeRectXY(q.makeInset(1.5f, 1.5f), r, r), e);
     } else if (wait) c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.75f, 0.75f), r, r), partDashes(th.accent, 1.5f));
     else if (s.side) c->drawRRect(SkRRect::MakeRectXY(q.makeInset(0.5f, 0.5f), r, r), partDashes(withAlpha(th.ink, 0.45f), 1));
     if (now && fS->liveRec.layers) drawLayers(c, x, q, fS->liveRec.layerCount);
@@ -370,6 +395,19 @@ bool LiveRow::scroll(const ScrollEvent& e, SkPoint) {
 void LiveCell::paint(SkCanvas* c, const Ctx& x) {
   const Theme& th = x.th;
   const float cy = topOf(this, fS) + LiveRow::buttonHigh(fS) / 2, w = bounds().width();
+  // CD 1: one very large number of bars, then the part that comes
+  if (const int bars = fS->liveLook().count ? fS->stageBars() : 0; bars > 0) {
+    const std::string k = std::to_string(bars), next = fS->stageNext();
+    const float big = fS->liveLook().big ? 46 : 34, kw = textW(x, k, big);
+    textAt(c, x, k, 8, cy + big * 0.36f, big, th.ink, false, true);
+    const float at = 8 + kw + 8;
+    if (w - at > 34) {
+      textAt(c, x, cutTo(x, std::string(bars == 1 ? "bar" : "bars") + (next.empty() ? " left" : ", then"), 11, w - at - 6), at, cy - 5, 11, th.lab);
+      if (!next.empty()) textAt(c, x, cutTo(x, next, 16, w - at - 22), at, cy + 13, 16, th.ink, false, true);
+    }
+    textAt(c, x, "\u25BE", w - 16, cy + 13, 12, hovered() ? th.ink : quiet(th));
+    return;
+  }
   textAt(c, x, "Live", 10, cy + 4.5f, 12, quiet(th));
   const std::string when = fS->livePlay().when(), say = when == "beat" ? "Next beat" : when == "end" ? "End of part" : when == "now" ? "At once" : "Next bar";
   const SkColor ink = hovered() ? th.ink : quiet(th);

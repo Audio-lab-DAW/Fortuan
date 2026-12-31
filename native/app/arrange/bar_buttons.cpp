@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "arrange/bar_buttons.h"
 
 #include <algorithm>
@@ -325,7 +328,9 @@ void CaptureButton::paint(SkCanvas* c, const Ctx& x) {
   WebButton::paint(c, x);
   const SkRect b = bounds();
   const float top = b.top(), left = b.left();
-  const SkRect tape = SkRect::MakeLTRB(left + kReelX, top + 2.5f, std::min(b.right() - 2.5f, left + kEnd), top + (words ? 17.5f : 25.5f));
+  const bool word = worded();
+  const float base = wordLine(b), end = word ? base - kWordCap - 3 : b.bottom() - 2.5f;
+  const SkRect tape = SkRect::MakeLTRB(left + kReelX, top + 1.5f, std::min(b.right() - 2.5f, left + kEnd), end);
   const float r = ctlCorner(2);
   const SkVector round4[4] = {{0, 0}, {r, r}, {r, r}, {0, 0}};
   SkRRect shape;
@@ -351,14 +356,20 @@ void CaptureButton::paint(SkCanvas* c, const Ctx& x) {
       }
     }
   }
-  const SkPoint m{left + kReelX, top + 14};
+  const SkPoint m{left + kReelX, tape.centerY()};
+  const float reel = std::min(1.f, tape.height() / 2 / kReel);  // it is as high as its tape
   const bool full = !fNotes.empty() || !fSound.empty();
-  if (!drawWorn(c, worn, SkRect::MakeXYWH(m.x() - 11, m.y() - 9, 22, 18), pageC(full ? 0xffd5d6da : 0xff8a8c94))) paintReel(c, x, m, full);
-  if (words) {
-    const SkFont f = x.text.inter(600, 7.5f);
+  if (!drawWorn(c, worn, SkRect::MakeXYWH(m.x() - 11, m.y() - 9, 22, 18), pageC(full ? 0xffd5d6da : 0xff8a8c94))) {
+    SkAutoCanvasRestore keep(c, true);
+    c->translate(m.x(), m.y());
+    c->scale(reel, reel);
+    paintReel(c, x, {0, 0}, full);
+  }
+  if (word) {
+    const SkFont f = x.text.inter(600, kWordSize);
     const std::string& name = fLabel->text();
     const std::string t = name.empty() ? "Capture" : name;
-    utf8::draw(c, t, tape.centerX() + kReel / 2 - utf8::width(f, t) / 2, top + 25.3f, f, fillP(x.th.flat ? x.th.lab : pageC(tinyInk)));
+    utf8::draw(c, t, std::round(b.centerX() - utf8::width(f, t) / 2), base, f, fillP(wordInk(x)));
   }
 }
 

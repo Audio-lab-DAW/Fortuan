@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Rebuild Song from Audio (rebuild/rebuild.h) against a song whose truth is known, and the exactness on the
 // real 421Thalamus: the rebuilt song, rendered, must be the file sample for sample. The scores have floors (kFloor below):
 // whoever improves the rebuild raises them, nobody lowers them. docs/native-ui/rebuild.md.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Task NUI stage 2 (T3): the change sets name exactly the objects whose own text changed (design section 12 point 4),
 // and the id index finds every object after every edit, undo and redo. Own text = the object written out with each
 // nested object that has an id replaced by its id. Expected = own text changed, or the id is only on one side, or its

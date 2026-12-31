@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how the assistant listens. A measured skill runs as one plain function on a job thread: it asks for a render
 // of the song (or of a changed copy nobody hears yet), waits for it, measures, tries the next thing, and at the end returns
 // what to do on the UI thread. The song itself is only touched there, in one step, so Stop leaves everything as it was.

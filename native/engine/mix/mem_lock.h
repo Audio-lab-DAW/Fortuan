@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The memory that sound is made of stays in memory. When a computer runs short of it, the system puts away what was not used for a
 // while (compressed, or on the disk), and a sample that is played for the first time in ten minutes then has to come back while the
 // sound card waits. Here the engine says which memory must stay: the queue of what is rendered ahead, the shield's own, and the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The changeable copy (pcopy.cpp) against the instruments it was made of: records one of Fortuan's own synths the way the app does
 // (native/app/copies/), plays the copy and compares. How near it is = the mean difference of the two sounds' band levels in dB.
 //   pcopy_check          the checks

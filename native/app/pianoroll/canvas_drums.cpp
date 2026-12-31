@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the note editor on a drum kit (Ilja's pick D3 of 23 Dec 2026): the key column turns into the kit's pads by
 // itself, bundled in groups that fold shut with a click; hits are the same outlined notes in their pad's colour and keep their
 // length. The rows are a kind of Fold (fFoldP, fFoldRow), so every tool, the box and the pointer work on them as they are.

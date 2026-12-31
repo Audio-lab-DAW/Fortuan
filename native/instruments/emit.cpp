@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Emit (preset "emit"), native (task NI run 9): a granular instrument. The picture is the spectrogram of a sample (time
 // from left to right, pitch from bottom to top); one or two emitters shoot particles across it. Every particle is a small
 // voice that plays the spot of the sample it is over: a stream of overlapping Hann grains (so its speed never changes the
@@ -233,7 +236,7 @@ private:
         const uint32_t seed = ((P_.seed * 7919u + (uint32_t)pitch * 104729u + 12345u) ^ 0x2545f491u);
         v.r.seed(seed); v.ar.seed(seed ^ 0x5bd1e995u);
         v.used = 1; v.pitch = pitch; v.held = 1; v.kill = 0; v.kz = 0; v.ck = 0; v.born = cnt_++; v.t = 0;
-        v.rate = P_.kf ? std::exp2((pitch - 60) / 12.0) : 1; v.vel = cl(vel, 0, 1.5); v.kg = 1; v.bornId = 0;
+        v.rate = P_.kf ? std::exp2((tuned(pitch) - 60) / 12.0) : 1; v.vel = cl(vel, 0, 1.5); v.kg = 1; v.bornId = 0;
         for (EmState& e : v.em) e = EmState();
         for (Lfo& l : v.lf) l = Lfo();
         for (Motion& m : v.mo) m = Motion();

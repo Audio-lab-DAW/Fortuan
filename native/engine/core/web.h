@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Web: knots on elastic threads, each knot moves a knob (Fortuan Native, 25 Dec 2026). Pull one and the others follow, let go and
 // all of them swing back. The engine and the pictures use the same functions.
 //

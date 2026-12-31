@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // half a second of a 1 kHz tone, stereo, 44.1 kHz, as Ogg Vorbis and as M4A (AAC; both made with ffmpeg), as base64
 #pragma once
 inline const char* const kOggSample =

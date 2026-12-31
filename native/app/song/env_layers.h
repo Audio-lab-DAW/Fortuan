@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: clip envelopes as layers (the page's task TLA model, PR 395; rules in the old docs/envelope-layers.md).
 //   clip.envL[k] = [{id, z, pts, s?, e?}]: pts = every dot of the layer in clip beats, s..e = its window when it was moved or
 //   resized by hand (none = the whole clip, following its length). A lane (one track, one parameter) shows and plays, at every

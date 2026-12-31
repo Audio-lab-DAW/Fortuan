@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Percussion (preset "perc"), native (task NI): the app's modal model (percModes / percPlay). Written fresh in C++ on
 // native/dsp. A hit rings a set of modes, the partials of a struck body (Beam, Marimba, String, Membrane, Plate,
 // Pipe, Tube: the app's ratio tables); Inharmonic stretches them. Each mode's level comes from the Hit point (a sine
@@ -77,7 +80,7 @@ protected:
         }
         V& v = *slot;
         v = V();
-        v.on = true; v.born = ++age_; v.vel = vel; v.f0 = dsp::mtof(pitch);
+        v.on = true; v.born = ++age_; v.vel = vel; v.f0 = dsp::mtof(tuned(pitch));
         for (int k = 0; k < kModes; k++) { v.re[k] = 0; v.im[k] = 1; v.env[k] = 1; v.fg[k] = 1; }   // every mode starts at the sine's zero
         // the strike: band-passed noise, its colour and level from the Mallet and Noise of this moment
         const double nz = p("noise") / 100, st = p("stiff");

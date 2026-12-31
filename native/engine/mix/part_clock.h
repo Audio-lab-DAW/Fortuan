@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Live with parts (25 Dec 2026, docs/native-ui/live-engine.md): where the song stands while Live is on. The part that plays goes
 // round; a waiting part takes over at a point of the bar, sample for sample, with nothing loaded and no gap; a held track goes on
 // round its own part. This header holds the clock alone (no track, no sound): the thread that renders ahead steps it, every

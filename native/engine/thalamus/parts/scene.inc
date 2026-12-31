@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // ---- task SM (the user, 8 Dec 2026: "the audio skips when you add a return track or an instrument track or an audio track ...
 // all of this needs to be seamless"). A changed structure (a track added or removed, a device added, a clip edited) loads the
@@ -143,6 +146,7 @@ static JValue stInstDiff(const JValue& was, const JValue& now, bool all) {
         const JValue* ov = all ? nullptr : was.get(kv.first);
         if (!ov || !sameValue(*ov, kv.second)) d.o.push_back(kv);
     }
+    if (!now.get("tun") && (all || was.get("tun"))) { JValue none; none.t = JValue::String; d.o.push_back({"tun", none}); }   // the song's own tuning was taken away
     return d;
 }
 // command thread, both graphs off every audio thread (quiesce), the new one already at frame P (seek)
@@ -172,6 +176,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
         n.round = o.round;
         n.volNow = o.volNow; n.panNow = o.panNow; n.panLNow = o.panLNow; n.panRNow = o.panRNow; n.fresh = o.fresh; n.monG = o.monG;   // the faders glide on from where they are
         if (again) { n.vol = o.vol; n.pan = o.pan; n.panL = o.panL; n.panR = o.panR; }
+        if (auto &s = g->nodes[(size_t)p.ni].stand, &was = old->nodes[(size_t)p.oi].stand; s && was) s->take(*was);
         if (heard(p.oi)) stSeams(old, g, p, at, rolling);
         if (n.oL.size() == o.oL.size()) { n.oL = o.oL; n.oR = o.oR; } if (n.preL.size() == o.preL.size()) { n.preL = o.preL; n.preR = o.preR; }   // its last block, for an edit that comes before the next one
         const int devs = p.slot.empty() ? 0 : stDevices(*o.chain, *n.chain, p.slot, p.ni, all, again, ghost, msgs);
@@ -395,7 +400,13 @@ static std::string loadProject(const std::string& path) {
     if (r.compare(0, 9, "\"ok\":true") == 0) E.projPath = path;
     return r;
 }
-static std::string loadAgain(bool rate = false) { valPlan(VS.song, 0); const SceneDoc d = E.doc; return loadDoc(d, rate ? SC_LOAD : SC_AGAIN); }
+// places in the song are counted in frames: at another rate the playhead and the loop stay at the same bar. No audio thread runs
+static void placesTo(double k) {
+    auto to = [k](long long x) { return x > 0 ? (long long)std::llround((double)x * k) : x; };
+    E.playFrame = to(E.playFrame.load()); E.loopA = to(E.loopA.load()); E.loopB = to(E.loopB.load()); E.seekReq = to(E.seekReq.load());
+    for (long long* p : {&E.lvDev.pos, &E.lvDev.a, &E.lvDev.b, &E.lvDev.old, &E.lvDev.tick, &E.lvDev.since, &E.lvDev.glide, &E.lvDev.pa, &E.lvDev.pb, &E.lvDev.poff, &E.lvDev.seamAt, &E.lvDev.seamFrom, &E.lvDev.seamTo, &E.lvDev.seamLen}) *p = to(*p);
+}
+static std::string loadAgain(bool rate = false) { valPlan(VS.song, 0); const SceneDoc d = E.doc; if (rate && E.graph && E.graph->sr > 0 && E.rate.load() > 0) placesTo(E.rate.load() / E.graph->sr); return loadDoc(d, rate ? SC_LOAD : SC_AGAIN); }
 #include "edit.inc"
 static bool numArg(const Msg& m, const char* k, double lo, double hi, bool whole, double& out, std::string& err);
 static double framesPerBeat() { BusGraph* g = E.graph; const double bpm = g ? g->ctx.lineBpm() : 120; return (g ? g->sr : E.rate.load()) * 60.0 / bpm; }

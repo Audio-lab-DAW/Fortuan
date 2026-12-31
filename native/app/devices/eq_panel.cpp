@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Pro EQ's hands: the pointer on its graph and the controls beside it (parts of PictureView and
 // DevicePanel, panel.h; the graph itself is eq.h).
 #include <algorithm>
@@ -104,6 +107,7 @@ int PictureView::addBand(double hz, double db, std::string type, double q) {
 }
 
 bool PictureView::scroll(const ScrollEvent& e, SkPoint p) {
+  if (fSoundOn) return false;
   if (fInst && fInst->wheel && e.dy != 0) {
     std::vector<std::string> keys;
     if (fInst->wheel(fD, fS, SkSize::Make(bounds().width(), bounds().height()), p, e.dy, keys)) sent(keys);

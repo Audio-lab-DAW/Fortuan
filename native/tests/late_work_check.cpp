@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Work that once came on the sound thread all at once: Metro far into a song, and the reverb of a device of your own while its
 // time is turned. Played as the playing song is (RenderContext::taps), block by block; the longest block tells.
 #include <chrono>

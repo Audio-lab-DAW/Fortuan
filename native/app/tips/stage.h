@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Tips, the stage. It shows a function on the real thing (Ilja, 24 Dec 2026: "visualized with the actual real
 // program mixed with your own visuals, so everything looks exactly like it does in the real program"): a window of its own
 // inside the Tips window, with the app's own arrangement, headers, note editor and Mixer, a small song and no sound. A tip is a

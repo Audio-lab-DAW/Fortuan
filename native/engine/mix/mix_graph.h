@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The mixer (task NB-N3b): tracks, their device chains, the master, rendered in fixed quanta. Next: the chains here
 // become the core's Chain (native/engine/core/graph.h, task NB-N3a) with the quantum as a parameter.
 // Portable C++ (no Core Audio here), so every check runs on Linux too.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Mackie Control and HUI mixing surfaces (Behringer X-Touch, Icon, Mackie and others in those modes), as in the old
 // app: 8 motor faders on the levels of 8 tracks, a master fader, knobs on pan, a send, or the selected track's device, equalizer,
 // instrument or own controls, Flip (faders and knobs swap), Rec / Solo / Mute / Select and a level meter per track, banks, transport,

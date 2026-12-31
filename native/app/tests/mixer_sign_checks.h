@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's part 4, the live effect signs, checked on the open Mixer with the test song (included by
 // mixer_test.cpp): a bar on an effect's tile for what it does right now, in the colour of what it does; the Master's
 // Clipper over the top of its level; a Pro EQ whose bands react draws its curve live, small on its tile and large as the

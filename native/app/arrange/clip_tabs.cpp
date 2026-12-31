@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the look of a clip's body and name strip, and what shows at the ends of the clip under the pointer.
 // Ilja's picks (13 to 24 Dec 2026): a selected clip has a light name strip with dark letters and a body only a little brighter, no
 // frame. The clip under the pointer has its two top corners lit, like a turned page (24 Dec, RP3; before that a tab stuck out of

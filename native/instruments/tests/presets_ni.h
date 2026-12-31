@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NI: the app's presets of the instruments task NI ported, one project object per line (the app's PLPRE for the
 // Plant, SBSPRE for the Sub (sbsParams), PCPRE for Percussion (percParams, Level 0.6), SMPRE for the Sampler (sampParams, the 'Your sample' ones on the choir, Level 0.6; and five variants 'x-...'), VNPRE for Ballistic (after PS_VENOM and its level trims, 'pk' = the preset's key), the four drum designers' PZPRE, WTPRE for the Wavetable (wtParams, 'pk' = the preset's key), GWPRE for the Growl (grwParams after PS_REST's trims, 'pk' = the preset's key), CRKIPRE for the Fractal (crkParams, 'pk'), ORBPRE for Orbit and VFMPRE for Vector FM (orbParams / vfmParams after PS_REST, 'pk'), BBIPRE for Bounce (bbiParams, 'ipk'), EMPRE for Emit (emParams after PS_REST, 'pk'), VGPRE for Vector Grain (vgParams after PS_REST, 'ipk'), GRPRE for the Grid (IPRE.grid[1] after its level trims: the patch g, 'ipk'), FM6PRE for FM6 (fm6Params, 'ipk'), every FX kind with the FX preset's Tone, Space and Level). Made from index.html; re-make when presets are added.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Sound seal's ear (dsp/al_seal.h): hung on a graph that renders offline, it takes the fingerprint of every point of the
 // mixer in that one render. Never on the playing project. Each node's points are written by the thread that renders the node.
 #pragma once

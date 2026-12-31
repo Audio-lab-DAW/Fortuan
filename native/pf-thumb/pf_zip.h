@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 /* task PF P7 (H37, lane O): find a picture at the front of a Fortuan 4:2:1 song file (.421) without the zip table.
    A .421 starts with plain stored parts (spec section 2 and the Opus review 1): mimetype "application/x-fortuan-song", then
    preview/icon.png (512 x 512) and preview/wide.png (1280 x 720), each with its real sizes and CRC in the local header. This reader walks at

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB FX
 // The Voice device (dev_voice.h, task NB FX run 46). Every preset of the page (the page's vp() defaults plus each
 // preset's changes): finite, not silent, a sane level, no click at the start; Natural is the input exactly D frames late

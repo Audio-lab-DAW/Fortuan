@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: songs of other apps (Ilja, 26 Dec 2026). Every app's file is read into ONE neutral project (this file),
 // and one builder turns that into a Fortuan song. A new app needs only a reader; a device of another app needs only a rule
 // in translate.cpp. Nothing here knows Fortuan's song or one app's file.

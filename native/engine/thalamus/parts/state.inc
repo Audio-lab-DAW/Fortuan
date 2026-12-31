@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // The engine itself. Runs on the Mac with Core Audio, and anywhere else with the null device (task NB-R2), so the
 // same code is tested on every push.
@@ -25,7 +28,7 @@ struct Eng {
     int listenFd = -1; std::thread sockThread; std::atomic<bool> sockRun{false}; std::atomic<uint64_t> sockFrames{0}; std::atomic<bool> sockClient{false};
     std::mutex clientLock; int clientFd = -1;   // task NB-R3: the connected sender, so stopSocket can end a read that would never return
     std::string sockPath;
-    std::atomic<float> peak{0}; std::atomic<int64_t> loudNs{0};   // when something last sounded
+    std::atomic<float> peak{0}, tonePeak{0}; std::atomic<int64_t> loudNs{0};   // when something last sounded
     std::atomic<uint64_t> worstGapUs{0};   // task NB-R5: the longest wait between two arrivals on the socket since the last reset
     // task NB-R4: output protection (C6), the stream restarted on a format change (C7), the device volume's ramp and ceiling
     std::atomic<uint64_t> nonFinite{0}, clipped{0}, formatRestarts{0};
@@ -49,7 +52,7 @@ struct Eng {
     // transport reaches the device's thread through atomics, read in render in the order play, seek, stop.
     BusGraph* graph = nullptr; std::string projPath; std::map<std::string, SceneOpts::Buf> audioCache;
     std::atomic<bool> hushReq{false}; bool hushPend = false; std::atomic<uint64_t> hushes{0};   // task VKS: Stop pressed again: every sound ends now (see renderProject)
-    std::atomic<bool> playing{false}, stopReq{false}, devGone{false}; std::atomic<long long> seekReq{-1}, waitFrames{0};
+    std::atomic<bool> playing{false}, stopReq{false}, devGone{false}, standing{false}; std::atomic<long long> seekReq{-1}, waitFrames{0};
     std::atomic<long long> loopA{-1}, loopB{-1};
     std::atomic<long long> playFrame{0};    // the graph's next frame to render (device's thread)
     std::vector<float> qL, qR; int qRead = 0, qFill = 0, fade = 0;
@@ -317,6 +320,7 @@ static inline void devLatCheck(BusGraph* g, int node) {
 }
 // one message into the sound; false: its place is gone
 static bool parApply(BusGraph* g, Eng::ParMsg& m) {
+    Params::Give done;   // what the message brought changes places with what was there (core/params.h), and goes with the message
     if (m.kind == PK_MASTER) { g->master = (float)m.v; return true; }
     if (m.kind == PK_FX && m.node == -2) { Chain* c = g->masterChain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).take(m.p); devLatCheck(g, -2); return true; } return false; }
     if (m.node < 0 || m.node >= (int)g->nodes.size()) return false;
@@ -338,6 +342,7 @@ static bool parApply(BusGraph* g, Eng::ParMsg& m) {
     else if (m.kind == PK_FX) { Chain* c = nd.chain.get(); if (c && m.slot >= 0 && m.slot < (int)c->size()) { c->slot(m.slot).take(m.p); devLatCheck(g, m.node); } else return false; }
     else if (m.kind == PK_INST && nd.inst) {   // numbers and on/off by key: the instruments' own set(), as automation does
         for (auto& kv : m.p.o) { if (kv.second.t == JValue::Number) nd.inst->set(kv.first, kv.second.n); else if (kv.second.t == JValue::Bool) nd.inst->set(kv.first, kv.second.b ? 1 : 0);
+            else if (kv.first == "tun" && kv.second.t == JValue::String) nd.inst->setTuning(kv.second.s);
             else if (kv.second.t == JValue::String && nd.inst->liveText(kv.first, kv.second.s)) { nd.inst->setText(kv.first, kv.second.s); nd.inst->stir(); } }
     } else return false;
     return true;
@@ -383,6 +388,10 @@ static void parSend(std::vector<Eng::ParMsg>& q, uint64_t seq) {
     std::lock_guard<std::mutex> l(E.parM);
     done.swap(E.parBin);
     if (q.empty() && seq > E.parDone) E.parDone = seq;
+    if (BusGraph* g = E.graph) for (auto& x : q) if (x.kind == PK_FX) {
+        Chain* c = x.node == -2 ? g->masterChain.get() : x.node >= 0 && x.node < (int)g->nodes.size() ? g->nodes[(size_t)x.node].chain.get() : nullptr;
+        if (c && x.slot >= 0 && x.slot < (int)c->size()) c->slot(x.slot).dev->proc().bring(x.p);
+    }
     for (auto& x : q) { x.gen = E.gen; x.seq = seq; E.parQ.push_back(std::move(x)); }
     E.parBin.reserve(E.parQ.size());
 }

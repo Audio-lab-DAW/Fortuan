@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The window to choose the drawing of "+ Add effect" (right click on it; Ilja, 25 Dec 2026): a search field, groups, the drawings
 // themselves. A click puts one on the track at once and the window stays, so a few can be tried. The small cross on a drawing
 // hides it: it is never given to a track again until it is brought back under Hidden.

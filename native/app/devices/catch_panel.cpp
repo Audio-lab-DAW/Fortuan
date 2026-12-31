@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Catch's sounds and harmonies, all in view in its panel (Ilja, 30 Dec 2026: no empty room, easier to understand).
 // Each sound is a tile with one wave of it, worked out from the engine's own overtones (engine/core/catch_sounds.h); each harmony a
 // tile with the played note and the notes it adds.

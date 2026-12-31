@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What each system needs to put an LV2 plug-in's own window into Fortuan's (lv2_view.cpp, lv2_view_mac.mm on the Mac).
 #pragma once
 #include "lv2_world.h"

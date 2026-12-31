@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Shortcuts > Macro devices (frame/settings_decks.h). Nothing here moves by itself: the picture is drawn
 // again when a device comes or goes, turns its page, or what stands on its keys changed.
 #include "frame/settings_decks.h"

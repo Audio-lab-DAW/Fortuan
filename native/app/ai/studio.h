@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the assistant's production skills share. They read the song (which track is the kick, the bass, the
 // vocal), change it in one step, offer up to four versions to compare (A / B / C, off, keep) and say why when teaching is on.
 // Rules for all of them: a question never changes the song; nothing is rendered or measured unless asked for; notes are never

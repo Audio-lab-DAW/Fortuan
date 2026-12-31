@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Remove silence window (designed with Ilja, 24 and 25 Dec 2026: round three of the design page).
 //
 //   - What it does to the clips happens in the song at once, in front of the user: the parts are real clips while the window is

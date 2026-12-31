@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: more effects with a picture you can take hold of (Ilja, 22 Dec 2026: change things on the visual
 // part). The same touch engine as fx_pics.cpp: a picture says how it is drawn and where its grab points are. Pure
 // functions of the device's values: nothing is drawn while nothing changes, and nothing here has a timer.

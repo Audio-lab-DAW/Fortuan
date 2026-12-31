@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // almathprobe: the engine's maths functions against the browser's (task NB-N3c). Input from
 // tools/native-lab/math_probe.py: 400,000 records of 8 doubles (a, sin a, cos a, d, 10^(d/20), exp(-d/7), l, log10 l).
 #include <cmath>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: more mouse tools (arrange/mouse_tools.h), their page in the settings with the user's own mouse and keyboard
 // (frame/settings_mouse.h), the pictures of the mice (mice/mice.h) and the keyboard (frame/keyboard_pic.h).
 //   fortuan_native_mouse_test --out DIR      (exit 0 = every check passed)

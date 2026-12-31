@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Push live performer: what goes on adapting to the player in Perform. Three kinds, each with its own switch, and one for all:
 //   Timing    how early or late each pad is hit against the others: the clock that follows the player leaves it out
 //   Variants  a variation that is played again at its place comes up sooner on other free pads

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (Ilja, 23 Dec 2026): the parts of the transport bar that lie over it or beside it, and when they come.
 //   - the second row (BarShelf): a child of the window's root, as the Map while it peeks, so it lies over everything and moves
 //     nothing. It comes while the pointer rests on its grip and goes when the pointer has left it; a click on the grip keeps it.
@@ -240,6 +243,10 @@ SkColor ArrangeScreen::shownColour(const std::string& id) const {
     for (const auto& t : fSong->tracks)
       if (t.id == id) return pageTheme().flat ? pageTheme().trackCol(t.color) : t.color;
   return pageC(0xffd5d6da);
+}
+
+void ArrangeScreen::keysNamed(bool qwerty) {
+  if (fKeysLit) fKeysLit->setQwerty(qwerty);
 }
 
 void ArrangeScreen::barWords(bool on) {

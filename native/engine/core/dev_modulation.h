@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The modulation and time family of the web engine's worklets, ported statement by statement (task NB-N3c):
 //   chorus -> 'al-chorus' (Cho), imager -> 'al-imager' (Img with Sp4), vocoder -> 'al-voc' (Voc)
 // Source: WLSRC in index.html (v0.230, the same text as v0.229). Same rules as dev_dynamics.h: JavaScript numbers
@@ -253,11 +256,16 @@ struct Voc : Processor {
     std::vector<std::array<double, 4>> mk, ck2;
     int vp = -1;
     bool haveVfr = false;
-    std::vector<double> vfr, ph2, step;
+    std::vector<double> vfr, ph2, step, cc;
     KGlide kgM, kgO;   // Mix, Out
     std::vector<float> late[2]; int lateAt = 0;   // the dry sound waits for the filters (lookAhead)
     double hiss, dip = 1;                         // the corner between voice and hiss (7 kHz at 48 kHz); the dip in which the number of bands changes
-    explicit Voc(RenderContext& cx) : sr(cx.sampleRate), ctx(&cx), hiss(1 - std::pow(.4, 48000 / cx.sampleRate)) { build(16); for (auto& d : late) d.assign((size_t)std::max(1, lookAhead()), 0.f); }
+    explicit Voc(RenderContext& cx) : sr(cx.sampleRate), ctx(&cx), hiss(1 - std::pow(.4, 48000 / cx.sampleRate)) {
+        std::vector<double> t; vocChord("", t);   // the table of chords, made here
+        for (auto* v : {&me, &ce, &gs}) v->reserve(32); fc.reserve(32); mz.reserve(64); cz.reserve(64); mk.reserve(32); ck2.reserve(32);
+        for (auto* v : {&vfr, &ph2, &step, &cc}) v->reserve(32);
+        build(16); for (auto& d : late) d.assign((size_t)std::max(1, lookAhead()), 0.f);
+    }
     int lookAhead() const override { return (int)std::lround(.00445 * sr); }   // the filter bank's own delay, as the page measured it
     void build(int n) {
         nb = n;
@@ -294,7 +302,7 @@ struct Voc : Processor {
         if (vp != pv || !haveVfr) {
             vp = pv; haveVfr = true;
             const double pi = p.nnNum("pitch", 48);
-            std::vector<double> cc;
+            cc.clear();
             // task NB 1.36 (task GEM's Vocoder note 1): the Chord menu writes only chordName; the page's CHD table decides, as the
             // worklet's x.sp does; the raw 'chord' array only when chordName is missing or unknown
             if (!vocChord(p.orStr("chordName", ""), cc)) {

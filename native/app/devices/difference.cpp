@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: hear only what an effect changes (Ilja, 24 Dec 2026). The Difference button on an effect's rail plays, in
 // place of the song, that effect's sound minus the sound that went into it (421Thalamus, parts/difference.inc). For listening
 // only: one effect at a time, never in the song, an export or an undo step. It ends when the button is out of sight (another

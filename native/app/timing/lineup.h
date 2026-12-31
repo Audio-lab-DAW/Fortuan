@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how far each word of a second recording is from the same word of the lead, for "Line up with the lead"
 // (timing/lineup_window.cpp, song/tempo_follow.cpp). Works for doubles, backing vocals, a DI and an amp: loudness, tone and
 // where the sound rises are matched over time. Pure logic: no window, no song.

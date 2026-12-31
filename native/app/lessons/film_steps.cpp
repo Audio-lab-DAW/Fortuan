@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the two tutorials on music to a film (docs/native-ui/video.md): what they check, say and do. A song without a
 // film gets the practice film (Scorer::practice): 16 seconds in which a stone falls out of the sky, lands in the sand and wakes.
 #include "arrange/arrange.h"

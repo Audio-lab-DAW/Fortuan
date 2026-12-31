@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Chimera ('chim'), 25 Dec 2026: two sounds melted into one. Each is taken apart into its colour (which frequencies are loud), its
 // rhythm (how loud, when, band by band) and its notes (the fine lines under the colour), and each of the three is mixed on its own.
 //

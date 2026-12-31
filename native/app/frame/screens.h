@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the screen under the window (Ilja, 30 Dec 2026; docs/native-ui/screens.md): finds out what it is, tells the
 // drawing (core/ui/screen_profile.h), and keeps what belongs to one screen: the interface size and its kind when picked by hand.
 #pragma once

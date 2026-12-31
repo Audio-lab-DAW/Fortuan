@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a song as another program gets it: the reverse of build.h. A song becomes a neutral project (foreign.h) that a
 // writer (als_write.h) puts into a file. Other programs have none of Fortuan's devices, so:
 //   - a track without devices goes as itself: its notes, or its recordings

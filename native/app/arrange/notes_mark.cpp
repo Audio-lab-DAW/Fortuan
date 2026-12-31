@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: notes to oneself on tracks and clips, see notes_mark.h. Nothing here runs by itself: the mark is part of
 // the picture of its clip or header, the text is a layer that opens once when the pointer comes onto it (docs/perf/cpu-rules.md).
 #include "arrange/notes_mark.h"

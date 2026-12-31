@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): Ableton Push 1 (Live Port) as the app's controller, rebuilt once from the page's
 // Push code (tasks FT-C2a/b, PSB, P1V, PBR, P1DC, PRP, PHM, PMX, PSS, PRZ, PFB). One state machine; every change ends
 // in paint(): the wanted screen, pad and button lights are computed from the state and only what differs from what the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Note devices that make their own notes (25 Dec 2026): Colony, Habit, Metro, Fireflies, Answer. They follow the song's beat
 // and the song's notes (core/song_notes.h), stand in the chain like every note device (dev_midifx.h), and every choice by
 // chance comes from a seed and the step it is made at, never from a clock: playback, an export and a start in the middle give

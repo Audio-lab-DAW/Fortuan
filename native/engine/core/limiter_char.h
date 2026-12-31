@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Master Limiter's characters (`alg` velvet, glass, ember, flint; dev_limiter.h, 28 Dec 2026): one engine, each character its own
 // set of amounts behind four dials. The sound is taken apart into BODY (what lasts) and SNAP (what is fast and new), so that both add
 // up to the sound itself (to -180 dB) when nothing is done:

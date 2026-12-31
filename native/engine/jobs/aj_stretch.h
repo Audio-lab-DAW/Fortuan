@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A warped clip's stretching, the one way for all: the arrangement's renders (ajob.h, kind "stretch"), a clip with devices or a pitch
 // (app/clipfx/pitch.cpp), the Pitch tool, Remove silence and the Spectrum window.
 //   kind: "" or "smooth" (Smooth), "ton" (Tones), "tex" (Texture), "beats", "pitch" / "repitch" / "re-pitch" (Re-Pitch), "cx" (Complex),

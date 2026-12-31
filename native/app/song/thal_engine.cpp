@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): 421Thalamus linked in-process (libthalamus, native/engine/thalamus/thalamus.h).
 // One engine per process. Its lines (answers, meters) arrive on the engine's writer thread and are kept for the UI;
 // a song loads on a worker thread (scene file in the work folder, then thal::loadProject), so the UI never waits.
@@ -87,6 +90,11 @@ class ThalEngine : public Engine {
       const al::SceneDoc doc = docOf(scene, dir, map, fresh);
       if (!fOpen) {
         std::string o = openChosen();
+        const size_t a = o.find("\"error\":\"");  // the answer is JSON: the person reads only its words
+        if (a != std::string::npos) {
+          const size_t b = o.find('"', a + 9);
+          o = o.substr(a + 9, b == std::string::npos ? b : b - a - 9);
+        }
         if (!fOpen) res = "the sound output did not open: " + o;
         else if (!fAhead) {
           // task SPB: look-ahead on, once, before the first song (switching it later would stop the sound for a moment).
@@ -732,6 +740,8 @@ class ThalEngine : public Engine {
   }
   void setPluginsOff(bool off) override { thal::pluginsOff(off); }
   void setPluginsApart(bool on) override { thal::pluginsApart(on); }
+  void setPluginRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven) override { thal::pluginsRooms(alone, proven); }
+  std::vector<unsigned long> pluginProcesses() const override { return thal::pluginProcesses(); }
 
   // ---- export and recording (stage 16). An export holds the engine for its length, so these lines run on their own
   // worker threads (not the engine thread, which keeps answering); answers come back by "req" through poll().
@@ -833,7 +843,7 @@ class ThalEngine : public Engine {
       if (mic <= 0) { done(false, std::string("\"ok\":false,\"error\":\"") + (mic < 0 ? "microphone refused" : "microphone asked") + "\""); return; }
     }
     ask("{\"cmd\":\"record\",\"tracks\":\"" + esc(tracks) + "\",\"dir\":\"" + esc(dir) + "\"" +
-        (recordInput.empty() ? std::string() : ",\"uid\":\"" + esc(recordInput) + "\"") + "}", std::move(done));
+        ",\"uid\":\"" + esc(recordInput) + "\"}", std::move(done));  // "" = the default input, also when another one is open
   }
   void hear(bool on, const std::string& uid, std::function<void(bool, std::string)> done) override {
     ask(on ? "{\"cmd\":\"hear\",\"on\":true" + (uid.empty() ? std::string() : ",\"uid\":\"" + esc(uid) + "\"") + "}" : std::string("{\"cmd\":\"hear\",\"on\":false}"),
@@ -1111,7 +1121,7 @@ class ThalEngine : public Engine {
     if (!levelsOf.empty())
       for (auto& p : f.levels) {
         const float in = p.v[1], went = p.v[2];
-        DeviceLevel l{std::move(p.id), p.v[0], in > 1e-7f && went > 1e-9f ? 10 * std::log10(went / in) : 0.f, 10 * std::log10(std::max(in, 1e-12f)), 10 * std::log10(std::max(went, 1e-12f))};
+        DeviceLevel l{std::move(p.id), p.v[0], in > 1e-7f && went > 1e-9f ? 10 * std::log10(went / in) : 0.f, 10 * std::log10(std::max(in, 1e-12f)), 10 * std::log10(std::max(went, 1e-12f)), std::move(p.sound)};
         auto at = std::find_if(fLevels.begin(), fLevels.end(), [&](const DeviceLevel& q) { return q.id == l.id; });
         if (at == fLevels.end()) fLevels.push_back(std::move(l)); else { l.peak = std::max(l.peak, at->peak); *at = std::move(l); }
       }

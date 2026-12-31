@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan song model (task NUI stage 2, T4): the .421 song file (docs/project-file-v2-spec.md) and old .audiolab files.
 //
 // Open: mimetype, manifest (with the page's refusal sentences for newer files), the song from its pieces in root.k
@@ -40,6 +43,7 @@ namespace pf {
 
 constexpr int kFormat = 2, kSongSchema = 1;
 constexpr const char* kMime = "application/x-fortuan-song";
+constexpr size_t kMaxTracks = 20000;   // more than any song: pack() and the readers keep to the same number
 inline const std::vector<std::string>& known() { static const std::vector<std::string> k = {"flac", "links"}; return k; }
 constexpr size_t kMaxJson = 64u << 20, kMaxManifest = 16u << 20;
 
@@ -99,7 +103,7 @@ inline bool open421(std::string bytes, Song& s, std::string& err) {
     if (!s.newer.empty()) { err = s.newer; return false; }
     Value root = s.manifest.get("root");
     const Value* m = root.find("m"); const Value* t = root.find("t");
-    if (!m || !m->isStr() || !t || !t->isArr() || t->size() > 2000) { err = "song table damaged"; return false; }
+    if (!m || !m->isStr() || !t || !t->isArr() || t->size() > kMaxTracks) { err = "song table damaged"; return false; }
     Value meta;
     if (!readPiece(z, std::string(m->str()), meta, err)) return false;
     if (!meta.isObj()) { err = "song settings damaged"; return false; }
@@ -216,7 +220,7 @@ inline bool readVersions(const Song& s, std::vector<History::Version>& to) {
         Value n = N.at(i), r = n.get("r"), t = r.get("t"), st = n.get("st"), f = n.get("fav");
         History::Version v;
         v.id = std::string(n.get("id").str());
-        bool ok = !v.id.empty() && v.id.size() <= 48 && v.id.rfind(kStepId, 0) != 0 && r.get("m").isStr() && t.isArr() && t.size() <= 2000 && z.find("obj/" + std::string(r.get("m").str()));
+        bool ok = !v.id.empty() && v.id.size() <= 48 && v.id.rfind(kStepId, 0) != 0 && r.get("m").isStr() && t.isArr() && t.size() <= kMaxTracks && z.find("obj/" + std::string(r.get("m").str()));
         for (uint32_t k = 0; ok && k < t.size(); k++) ok = t.at(k).isStr() && z.find("obj/" + std::string(t.at(k).str()));
         if (!ok) continue;
         v.parent = std::string(n.get("p").str());
@@ -240,7 +244,7 @@ inline bool readVersion(const Song& s, const std::string& id, Value& song) {
     for (uint32_t i = 0; i < N.size(); i++) {
         if (N.at(i).get("id").str() != id) continue;
         Value r = N.at(i).get("r"), t = r.get("t"), meta;
-        if (!r.get("m").isStr() || !readPiece(z, std::string(r.get("m").str()), meta, err) || !meta.isObj() || !t.isArr() || t.size() > 2000) return false;
+        if (!r.get("m").isStr() || !readPiece(z, std::string(r.get("m").str()), meta, err) || !meta.isObj() || !t.isArr() || t.size() > kMaxTracks) return false;
         std::vector<Value> tracks(t.size());
         for (uint32_t k = 0; k < t.size(); k++) if (!t.at(k).isStr() || !readPiece(z, std::string(t.at(k).str()), tracks[k], err)) return false;
         song = objWith(meta, key("tracks"), makeArr(std::move(tracks)));
@@ -278,7 +282,7 @@ inline bool readHistory(const Song& s, History& h) {
             auto it = nodes.find(id);
             if (id == head || it == nodes.end()) continue;
             Value R = it->second.get("r"), t = R.get("t"), meta;
-            if (!piece(R.get("m"), meta) || !meta.isObj() || !t.isArr() || t.size() > 2000) continue;
+            if (!piece(R.get("m"), meta) || !meta.isObj() || !t.isArr() || t.size() > kMaxTracks) continue;
             std::vector<Value> tracks(t.size());
             bool ok = true;
             for (uint32_t k = 0; ok && k < t.size(); k++) ok = piece(t.at(k), tracks[k]);
@@ -376,6 +380,7 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
     std::vector<std::pair<std::string, const std::string*>> pieces{{mh, &mtext}};
     std::vector<Value> th, tn;
     Value tracks = song.get("tracks");
+    if (tracks.size() > kMaxTracks) { err = "a song file holds " + std::to_string(kMaxTracks) + " tracks at most"; return false; }   // never a file that open() turns down
     for (uint32_t i = 0; i < tracks.size(); i++) {
         Value t = tracks.at(i); std::string h; const std::string& tx = cache.put(t, h);
         hs.push_back(h); pieces.push_back({h, &tx}); th.push_back(Value::str(h));

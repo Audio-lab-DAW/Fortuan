@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: MPE (MIDI Polyphonic Expression): every finger has a channel of its own, so its pitch bend, its pressure and its
 // slide move one note. Channel 1 (or 16, when the controller says so) is the master: what comes there is for all fingers.
 // One reading of it for both places that need it: the MIDI thread, which sounds the notes (ctl/direct.h, tracks by their engine

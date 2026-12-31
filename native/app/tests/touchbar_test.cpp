@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the touch strip above the keyboard (touchbar/): the song page and its hand, the fixed buttons, volume and
 // brightness, F1 to F12, the dark screen; and the way to a real Touch Bar, spoken with a pretend T1Bridge service.
 //   fortuan_native_touchbar_test --out DIR [--socket PATH]     (exit 0 = every check passed)

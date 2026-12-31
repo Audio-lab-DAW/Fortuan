@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The song's notes for any device (25 Dec 2026): which of the twelve notes are allowed at a beat. The song's scene works them
 // out (model/scene.h songNotes, for the types in songNotesFx) and hands them over as
 //   kp   12 bits, bit i: pitch class i is allowed (all twelve while the song has no key)

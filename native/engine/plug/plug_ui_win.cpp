@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The plug-ins' own windows in alengine on Windows (task NB N3 W4 part 2): see plug_ui.h. The Mac's plug_ui_mac.mm is the
 // model: the main thread runs the window loop, the command loop runs on a thread of its own, and every call a VST3 plug-in
 // expects on its UI thread goes through plugUiSync (a SendMessage to a hidden message-only window).
@@ -56,6 +59,7 @@ int gCascade = 0;
 std::function<void(const al::PlugKey&)> gKeySink;
 std::function<void(const std::string&, int, int)> gSizeSink;
 std::set<int> gHeld;   // Mac key numbers sent down and not yet up
+bool gGuest = false;   // these windows are laid over the window of another program, the app (apart.h)
 
 std::wstring wide(const std::string& s) {
     if (s.empty()) return L"";
@@ -319,6 +323,15 @@ bool onKey(const MSG& msg) {
     return false;   // the plug-in sees it too (its own shortcuts)
 }
 
+// A plug-in that took the keyboard (a text field, or its whole picture) gets no keys while another program is in front, and the app
+// is another program here. So it comes to the front, as it does inside the app; the app counts itself as in front meanwhile (apartHas).
+void guestFocus() {
+    HWND f = GetFocus(), root = nullptr;
+    if (!f || !ourRoot(f, root) || f == root) return;
+    DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    if (pid != GetCurrentProcessId()) SetForegroundWindow(root);
+}
+
 void dpiAware() {
     typedef BOOL(WINAPI * Fn)(HANDLE);
     Fn fn = (Fn)(void*)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDpiAwarenessContext");
@@ -327,6 +340,9 @@ void dpiAware() {
 }  // namespace
 
 namespace al {
+
+void plugUiGuest(std::function<void(const PlugKey&)>) { gGuest = true; }
+void plugUiMenuKey(const PlugKey&) {}
 
 int plugUiMain(const std::function<int()>& body) {
     const char* no = getenv("AL_ENGINE_NO_UI");
@@ -349,6 +365,7 @@ int plugUiMain(const std::function<int()>& body) {
         if (onKey(msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
+        if (gGuest && (msg.message == WM_LBUTTONDOWN || msg.message == WM_LBUTTONUP || msg.message == WM_RBUTTONUP)) guestFocus();
     }
     return 0;
 }

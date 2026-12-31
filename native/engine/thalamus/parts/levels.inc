@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // The level at each device of one track (Ilja, 25 Dec 2026): {"cmd":"levels","n":"<node>"|"@master"|""} says whose devices are
 // in sight; "" = none. Only that chain is measured (ChainSlot::level, core/graph.h), and it comes in the meter frames beside the devices'

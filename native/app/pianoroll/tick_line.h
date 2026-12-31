@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A setting that is on or off, in the note editor's windows (Ilja's pick SW1, 24 Dec 2026): a tick box with its name. The
 // whole line takes the press. A pressed button is for one of several values, or for a key of the bars.
 #pragma once

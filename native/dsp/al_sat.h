@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Saturation (task NB, N1): curves for drive and clipping, and a first-order antiderivative anti-aliasing (ADAA)
 // wrapper (Parker, Zavalishin, Le Bivic, "Reducing the aliasing of nonlinear waveshaping using continuous-time
 // convolution", DAFx 2016), which cuts aliasing without oversampling. Written fresh for AudioLab.

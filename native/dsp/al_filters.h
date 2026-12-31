@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Filters (task NB, N1), written fresh from the textbook methods: the topology-preserving (TPT, zero-delay
 // feedback) state-variable filter and ladder of Zavalishin, "The Art of VA Filter Design" (2.1), with Simper's
 // SVF formulation; the RBJ cookbook shapes are made from the SVF outputs. Stable at any cutoff below Nyquist and

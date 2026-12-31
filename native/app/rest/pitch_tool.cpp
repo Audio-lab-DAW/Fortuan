@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP8): the Pitch tool (the page's cpt.tool and the Pitch Editor's data, task CPE / CPT).
 // The notes live in the clip (c.cd.pe = {on, f, key, sc, n: [{s, e, p, d, dr, vb, fm, g, t, k, pl}]}, seconds of the recording,
 // the page's format) and the clip renders once through the render stage 'pitchEdit' (order 25) with 421Thalamus'

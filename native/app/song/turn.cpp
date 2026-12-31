@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a clip that turns around (Ilja's pick BN1, 27 Dec 2026). Bounce puts the audio in front and keeps what it was
 // made from behind it, in the same clip: its notes, or the audio clip with its edits and effects. Turned back, the audio stays
 // behind the notes. Docs: docs/native-ui/clip-editing.md, "Bounce".

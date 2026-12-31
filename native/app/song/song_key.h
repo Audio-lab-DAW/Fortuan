@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the whole song to another key (number 36 of the shortcuts list, 24 Dec 2026). Every note of the tracks that
 // take part moves by the same number of half steps, wherever it is kept (clips, their versions and takes, step clips, the
 // Clips view, the Live pages, the Stash, archived tracks), and with them the chord lane, the song's key, and the devices of

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): files downloaded on first use: neural models (stem splitter), the ONNX Runtime
 // library, and the Cortex instrument models (port of desktop/cortex-models.js). Everything lands in
 // <settings>/models/<id>/<file>, written as .part and renamed only when whole and (where a checksum is known) checked,

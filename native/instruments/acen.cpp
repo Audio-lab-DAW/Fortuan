@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Proxima Centauri ('acen'), task AS3 (the engine side): the alien spaceship synth, built only in 421Thalamus. Shown name
 // Proxima Centauri (the user, 6 Dec 2026); the id 'acen' and the docs' file names (docs/alpha-centauri-*) stay.
 // Contract: docs/alpha-centauri-instrument.md (ids, ranges, defaults); exact numbers: docs/alpha-centauri-dsp.md (lane AS1,
@@ -820,8 +823,8 @@ protected:
         // mono legato (Hover and Talk only: every Pulse, Tick, Beam and Warp note is a new hit): the sounding voice takes the new pitch
         if (mono && legatoMode() && held_ > 1) {
             for (V& v : v_) if (v.on && !v.fade && v.held && !v.rel) {
-                v.tgt = pitch; v.key = pitch; v.vel = as3::clampd(vel, 0, 1); accentOf(v);
-                if (p("glide") <= 0) v.semi = pitch;
+                v.tgt = tuned(pitch); v.key = pitch; v.vel = as3::clampd(vel, 0, 1); accentOf(v);
+                if (p("glide") <= 0) v.semi = v.tgt;
                 talkNote(v, lenFrames, true);   // R4: a legato note takes the next syllable; the mouth glides on
                 return;
             }
@@ -856,7 +859,7 @@ protected:
         for (V& v : v_) {
             if (!v.on || !v.held || v.key != pitch) continue;
             if (mono && legatoMode() && held_ > 0 && !v.win && !v.shot) {   // back to the newest key still held, legato
-                v.tgt = v.key = heldK_[held_ - 1];
+                v.key = heldK_[held_ - 1]; v.tgt = tuned(v.key);
                 if (p("glide") <= 0) v.semi = v.tgt;
                 continue;
             }
@@ -1346,7 +1349,7 @@ private:
         v.win = pulse || beam || (warp && shotOn);
         v.shot = !pulse && (shotOn || tick || beam);   // Tick and Beam are one-shots: a note off does not end them
         v.drift = kind == as3::Hover;
-        v.tgt = v.semi = pitch;
+        v.tgt = v.semi = tuned(pitch);
         const double g = p("glide");
         v.cGl = g > 0 ? 1 - std::exp(-1.0 / (g / 3 * 0.001 * sr_)) : 1;   // dsp doc 1.9: a one pole on the pitch, time constant Glide / 3
         v.ii = 0;
