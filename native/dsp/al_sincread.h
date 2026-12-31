@@ -4,6 +4,7 @@
 // bands for faster reads (speed 1 to 4: cut-off 1/speed rounded down a band, 9 bands). Each phase's taps sum to 1 (no level change). A read at speed 1 or slower keeps the instrument's 4-point cubic (nothing folds back there).
 // The table (1.2 MB) is built once, off the audio thread: every instrument that uses it calls sincBank() in its constructor.
 #pragma once
+#include "al_same.h"
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -19,7 +20,7 @@ struct SincBank {
         auto i0 = [](double x) { double s = 1, d = 1; for (int k = 1; k < 40; k++) { d *= (x / 2) / k; s += d * d; } return s; };
         const double beta = 7, ib = 1 / i0(beta), PI = 3.141592653589793;
         for (int b = 0; b < BANDS; b++) {
-            const double fc = std::exp2(-b / 4.0);
+            const double fc = al::smath::exp2(-b / 4.0);
             for (int p = 0; p <= PH; p++) {
                 const double f = (double)p / PH;
                 float* row = &t[((size_t)b * (PH + 1) + p) * TAPS];
@@ -27,7 +28,7 @@ struct SincBank {
                 for (int k = 0; k < TAPS; k++) {
                     const double d = (k - (ZC - 1)) - f;   // tap k reads sample i - (ZC - 1) + k; x = i + f
                     const double u = d / ZC, w = std::fabs(u) >= 1 ? 0 : i0(beta * std::sqrt(1 - u * u)) * ib;
-                    const double a = PI * fc * d, s = std::fabs(a) < 1e-12 ? 1 : std::sin(a) / a;
+                    const double a = PI * fc * d, s = std::fabs(a) < 1e-12 ? 1 : al::smath::sin(a) / a;
                     h[k] = fc * s * w; sum += h[k];
                 }
                 for (int k = 0; k < TAPS; k++) row[k] = (float)(h[k] / sum);
