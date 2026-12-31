@@ -338,8 +338,6 @@ public:
         s.mine = blamed.load(); if (dead()) s.why = ln()->proc->why; else if (!s.active) s.why = "being set up";
         return s;
     }
-    // first of all nobody calls it any more: `line` is the last member to go, and until then the process's reader would still find it
-    ~Remote() override { if (const auto l = ln()) { std::lock_guard<std::mutex> g(l->proc->listM); l->proc->list.erase(l->id); } }
     void event(uint32_t kind, uint32_t arg) { std::lock_guard<std::mutex> g(cbM); if (sink) sink(kind, arg); }
 };
 
