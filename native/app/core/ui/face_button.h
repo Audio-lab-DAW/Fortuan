@@ -5,6 +5,7 @@
 //   Tab    = no face: its word; the one that is open stands in a box
 //   Choice = one block of a ChoiceBox: a mark under it, tinted in the accent when chosen (drawChoiceCell)
 //   Tick   = a tick box and its word (a setting that is on or off)
+//   Switch = a small slide switch and its word (something that changes the sound)
 //   Drop   = opens a menu: a small arrow at its right end
 //   Main   = what the window is for: solid accent
 #pragma once
@@ -18,7 +19,7 @@ namespace fn::ui {
 
 class FaceButton : public Button {
  public:
-  enum Face { Key, Tab, Choice, Tick, Drop, Main };
+  enum Face { Key, Tab, Choice, Tick, Switch, Drop, Main };
   // pic: a small picture in front of the word (menu_icons.h), or alone when there is no word; "" = none. col: its colour, 0 = the word's
   FaceButton(Face f, const std::string& pic, const std::string& text, std::function<void()> click, SkColor col = 0, const std::string& name = "");
   std::string describe() const override { return fSaid.empty() ? Button::describe() : fSaid; }

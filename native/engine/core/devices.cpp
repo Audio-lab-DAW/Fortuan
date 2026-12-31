@@ -9,6 +9,8 @@
 #include "dev_modulation.h"
 #include "dev_fshift.h"
 #include "dev_tstop.h"
+#include "dev_looper.h"
+#include "dev_outboard.h"
 #include "dev_side.h"
 #include "dev_tdelay.h"
 #include "dev_nb.h"
@@ -22,6 +24,8 @@
 #include "dev_crk.h"
 #include "dev_dly2.h"
 #include "dev_sat.h"
+#include "dev_amp.h"
+#include "dev_satroute.h"
 #include "dev_conv.h"   // task NB FX run 44
 #include "dev_stft.h"   // task NB FX run 45
 #include "dev_voice.h"  // task NB FX run 46
@@ -46,7 +50,8 @@
 #include "dev_serp.h"      // Serpent
 #include "dev_latt.h"      // task LTC: Lattice as an effect
 // ==== end task PHY2 ====
-#include "dev_gdb.h"     // task GDB: Glue Compressor and Drum Bus
+#include "dev_gdb.h"
+#include "dev_strip.h"     // task GDB: Glue Compressor and Drum Bus
 #include "dev_rack.h"    // task NGP8: the Rack (chains side by side)
 #include "dev_stage.h"   // the Stage's room: a placed sound and the room's ring
 // ---- creative devices, group Time ----
@@ -60,7 +65,9 @@
 #include "dev_heat.h"    // Distort, the third way of Saturate
 #include "dev_move.h"    // Move, the third way of Shaper
 #include "dev_widen.h"   // Widen
+#include "dev_wear.h"    // Tape & Vinyl
 #include "dev_chop.h"    // Chop
+#include "dev_matr.h"    // Material
 #include "dev_tala.h"    // G3 spectrum: Talavera
 #include "dev_chim.h"    // G3 spectrum: Chimera
 #include "dev_dune.h"    // G3 spectrum: Dune
@@ -90,7 +97,7 @@ void registerCoreDevices() {
     // task NB-N3f: Chromium's DynamicsCompressorNode
     deviceRegistry()["comp"] = mk<comp::Comp>();
     deviceRegistry()["side"] = mk<side::Side>();
-    deviceRegistry()["drive"] = mk<sat::Drive>();   // the Saturate core, one band
+    deviceRegistry()["drive"] = mk<amp::Drive>();   // the Saturate core, one band; or an amplifier
     deviceRegistry()["tdelay"] = mk<tdl::TDelay>();
     // task NB-N3i: the Space reverb (Chromium's ConvolverNode with the app's generated impulse)
     deviceRegistry()["reverb"] = mk<rvb::SpaceReverb>();
@@ -128,7 +135,7 @@ void registerCoreDevices() {
     deviceRegistry()["bdelay"] = mk<dly2::BounceDelay>();
     deviceRegistry()["vdelay"] = mk<dly2::VectorDelay>();
     // task NB FX run 43: Saturate (lane L SND-16a)
-    deviceRegistry()["sat"] = mk<sat::Saturate>();
+    deviceRegistry()["sat"] = mk<sat::Ways>();
     deviceRegistry()["conv"] = mk<cvr::ConvReverb>();   // task NB FX run 44: Convolution reverb with True stereo
     // task NB FX run 45: the spectral three on one STFT base (2048 frames late, as the page's fxLat already compensates)
     deviceRegistry()["reson"] = mk<stft::Reson>();
@@ -185,7 +192,7 @@ void registerCoreDevices() {
     deviceRegistry()["tide"] = mk<tide::Tide>();         // Tide, the sound under moving water (dev_tide.h, water.h), built only in 421Thalamus
     // ==== end task PHY2 ====
     deviceRegistry()["glue"] = mk<gdb::Glue>();   // task GDB: the Glue Compressor (dev_gdb.h)
-    deviceRegistry()["dbus"] = mk<gdb::Bus>();    // task GDB: the Drum Bus (dev_gdb.h)
+    deviceRegistry()["dbus"] = mk<strip::Strip>();   // Strip: the Drum Bus (dev_gdb.h), a Vocal and a Master chain (dev_strip.h)
     deviceRegistry()["cortex"] = mk<cortexdev::Cortex>();   // Cortex as an effect: the track's sound plays its models (dev_cortex.h)
     deviceRegistry()["snps"] = mk<snpsdev::Synapse>();   // task RV-E1: Synapse, the RAVE-style neural effect (dev_synapse.h), built only in 421Thalamus
     deviceRegistry()["kstone"] = mk<kst::Keystone>();   // task KST: Keystone, the key-aware spectral reverb (dev_kstone.h)
@@ -198,12 +205,16 @@ void registerCoreDevices() {
     deviceRegistry()["catch"] = mk<catchn::Catch>();
     deviceRegistry()["bsig"] = mk<bsig::BadSignal>();
     deviceRegistry()["pcard"] = mk<pcard::PunchCard>();
+    deviceRegistry()["loopr"] = mk<loopr::Looper>();
+    deviceRegistry()["outbd"] = mk<outb::Outboard>();
     // ---- end group Time ----
     // ==== G3 spectrum, 25 Dec 2026 ====
     deviceRegistry()["heat"] = mk<heat::Heat>();
     deviceRegistry()["move"] = mk<move::Move>();
     deviceRegistry()["widen"] = mk<widen::Widen>();
+    deviceRegistry()["wear"] = mk<wear::Wear>();         // Tape & Vinyl (dev_wear.h)
     deviceRegistry()["chop"] = mk<chop::Chop>();
+    deviceRegistry()["matr"] = mk<matr::Matr>();         // Material: size and material of a sound (dev_matr.h)
     deviceRegistry()["tala"] = mk<tala::Talavera>();       // Talavera, a sound laid again out of pieces of others (dev_tala.h)
     deviceRegistry()["chim"] = mk<chim::Chimera>();       // Chimera, two sounds melted into one (dev_chim.h)
     deviceRegistry()["dune"] = mk<dune::Dune>();          // Dune, the sound as sand (dev_dune.h)

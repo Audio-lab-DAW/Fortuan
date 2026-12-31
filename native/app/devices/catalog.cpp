@@ -189,7 +189,7 @@ bool DeviceDef::blends() const {
                                           "util", "imager", "mband", "deess", "tstop", "duck", "vst3"};
   return !inst && !midi && (plug() || k.count(type));
 }
-bool DeviceDef::parts() const { return !inst && !midi && type != "spec" && type != "loud" && type != "tuner" && type != "measure" && type != "sdly"; }
+bool DeviceDef::parts() const { return !inst && !midi && type != "spec" && type != "loud" && type != "tuner" && type != "measure" && type != "sdly" && type != "outbd"; }
 std::vector<const ParamDef*> DeviceDef::common() const {
   static const ParamDef gain{"og", "Gain", "dB", -24, 24, 0, false, true, false, "turns this device up or down, after everything it does"};
   static const ParamDef mix{"omx", "Effect amount", "%", 0, 100, 100, false, true, false, "how much of the untouched sound comes back in"};
@@ -231,7 +231,7 @@ Family familyOf(const std::string& t, const std::string& g, bool inst) {
   if (in({"eq", "filter", "filter2", "afilt", "comb", "tide"})) return Family::Eq;
   if (in({"drive", "sat", "crush", "dbus", "clip"})) return Family::Drive;
   if (in({"reverb", "hall", "conv", "blur", "clouds", "bhole"})) return Family::Space;
-  if (in({"imager", "ftrot", "ftrack", "sdly", "util"})) return Family::Stereo;
+  if (in({"imager", "ftrot", "ftrack", "sdly", "outbd", "util"})) return Family::Stereo;
   if (in({"pshift", "pcorr", "voice", "cortex", "snps", "vocoder"})) return Family::Pitch;
   if (g == "Dynamics") return Family::Dynamics;
   if (g.rfind("Delay", 0) == 0) return Family::Delay;
