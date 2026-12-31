@@ -1,5 +1,5 @@
-v1.873 [fixed Capture] Sound buffer. Reopening a device while the buffer is changed no longer crashes.
-v1.873 [fixed Devices] Failed start. A device that does not start leaves nothing listening behind.
+v1.873 [fixed Sound] Sound buffer. Reopening a device while the buffer is changed no longer crashes.
+v1.873 [fixed Sound] Failed start. A device that does not start leaves nothing listening behind.
 v1.873 [fixed Controllers] Endless SysEx. A device that never ends one no longer fills memory (Mac).
 v1.873 [fixed Instruments] Followed track. Both tracks are now computed on the same thread.
 v1.873 [fixed Sound] Long delay. The reader no longer goes outside its table.

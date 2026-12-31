@@ -425,6 +425,13 @@ target_link_libraries(alclaimcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_ins
 add_executable(alaracheck tests/ara_check.cpp)   # its own stand-in plug-in: no SDK, nothing loaded
 add_executable(alplugratecheck tests/plugrate_check.cpp engine/plug/vst3_nodes.cpp engine/plug/ara_link.cpp engine/plug/plug_ui_other.cpp engine/plug/apart.cpp engine/plug/plug_snap.cpp host/scan.cpp)   # stand-ins: no SDK, nothing loaded
 target_link_libraries(alplugratecheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+if(APPLE)   # the plug-in code asks the device for its thread group
+  target_sources(alplugratecheck PRIVATE common/coreaudio.cpp common/nulldevice.cpp)
+  target_link_libraries(alplugratecheck PRIVATE "-framework CoreAudio" "-framework CoreFoundation" objc)
+elseif(NOT WIN32)
+  target_sources(alplugratecheck PRIVATE common/coreaudio.cpp common/nulldevice.cpp)
+  target_link_libraries(alplugratecheck PRIVATE pthread dl)
+endif()
 if(NOT WIN32)   # the engine's own file compiled into the test
   add_executable(alautocheck tests/auto_check.cpp engine/thalamus/render_fx.cpp common/coreaudio.cpp common/nulldevice.cpp engine/core/devices.cpp)
   target_include_directories(alautocheck PRIVATE engine/thalamus)

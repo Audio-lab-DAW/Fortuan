@@ -12,7 +12,9 @@ namespace al {
 PluginFormat* vst3Format() { return nullptr; }
 PluginFormat* clapFormat() { return nullptr; }
 PluginFormat* lv2Format() { return nullptr; }
+#ifdef __APPLE__   // elsewhere scan.cpp has it
 PluginFormat* auFormat() { return nullptr; }
+#endif
 namespace lv2 { std::string pathOf(const std::string&) { return ""; } }   // the rest of LV2 is not needed
 }
 

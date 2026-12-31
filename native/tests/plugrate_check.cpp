@@ -40,11 +40,14 @@ namespace al {
 PluginFormat* vst3Format() { static Format f; return &f; }
 PluginFormat* clapFormat() { return nullptr; }
 PluginFormat* lv2Format() { return nullptr; }
-PluginFormat* auFormat() { return nullptr; }
 void setPluginMainPost(std::function<void(std::function<void()>)>) {}
+void setPluginHelper(std::function<bool()>, std::function<void()>) {}
+#ifdef __APPLE__   // elsewhere the files built beside this one have these
+PluginFormat* auFormat() { return nullptr; }
 bool plugSnapWindow(const PlugSnapSpot&, const std::string&, std::string&) { return false; }
 void plugShotStart() {}
 void plugShotRun(double) {}
+#endif
 }
 
 int main() {

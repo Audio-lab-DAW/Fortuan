@@ -8,7 +8,7 @@ int main() {
     E.source = 0;
     E.autoCur = first; E.mgLast = first; E.autoW.store(first);   // as a loaded project leaves them
     auto* next = new Eng::AutoSet(); next->g = g;
-    mgInstall(next);                                              // a lane edited while stopped
+    mgInstall(next, 0);                                           // a lane edited while stopped
     Eng::AutoSet* S = E.autoW.load();                             // what the playback thread reads next
     const bool good = S->g == g && S == next;                  // reads freed memory when the pointer was left behind
     printf("%s the playback thread is handed the new automation\n", good ? "ok  " : "FAIL");
