@@ -13,6 +13,7 @@
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "devices/catalog.h"
+#include "fn_version.h"
 #include "rest/analysis.h"
 #include "rest/rest_util.h"
 #include "sha256.h"
@@ -86,7 +87,7 @@ SealWord sealWord(const seal::Seal& was, const seal::Seal& is, const Song& s) {
   std::stable_sort(own.begin(), own.end(), [](auto& a, auto& b) { return a.plugin != b.plugin ? !a.plugin : a.d.rel > b.d.rel; });
   const Found& f = own[0];
   const double lv = f.d.level;
-  std::string how = lv <= -299 ? "silent now" : lv >= 299 ? "was silent" : std::fabs(lv) >= 0.1 ? number(std::fabs(lv)) + " dB " + (lv > 0 ? "louder" : "quieter") : "difference " + number(std::max(0.0, -f.d.rel)) + " dB below it";
+  std::string how = lv <= -299 ? "silent now" : lv >= 299 ? "was silent" : std::fabs(lv) >= 0.1 ? number(std::fabs(lv)) + " dB " + (lv > 0 ? "louder" : "quieter") : "difference " + number(std::max(0.0, -f.d.rel)) + " dB under its sound";
   if (f.d.first > 0) how += ", from bar " + s.sigs.bar(was.from + (was.to - was.from) * f.d.first / seal::kParts + 1e-6);
   std::string t = "Sounds different: " + f.who + ", " + how;
   if (own.size() > 1) t += ". " + std::to_string(own.size() - 1) + " more";
@@ -212,6 +213,7 @@ void Sealer::done(const std::string& bytes, Want w, bool asked, uint64_t mark, c
     if (!seal::unpack(had, was) || !seal::unpack(bytes, is)) return;
     const SealWord say = sealWord(was, is, *s);
     ++fChecked;
+    fSaid = say.text;
     remember(fm::Sha256::hex(had).substr(0, 24) + " " + version());
     // by itself it speaks of Fortuan's own devices: a plug-in may play a little differently each time
     if (asked || (say.kind != SealWord::Unlike && say.kind != SealWord::Plugin)) fApp.ui().notify(say.text, say.kind <= SealWord::Close ? 1 : say.kind == SealWord::Unlike ? 0 : 2);

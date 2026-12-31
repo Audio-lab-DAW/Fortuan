@@ -181,7 +181,7 @@ int main(int argc, char** argv) {
     check(say({}, 0, 1).kind == W::Exact, "nothing differs");
     check(say({1, 2, 3, 4}, 1e-6f, 1).kind == W::Close, "120 dB under the sound: as saved");
     auto w = say({1, 2, 3, 4}, 0.1f, 1);
-    check(w.kind == W::Other && w.text.find("Vector Delay on Lead") != std::string::npos && w.text.find("dB below it, from bar 2") != std::string::npos, "the first device that differs is named, and where");
+    check(w.kind == W::Other && w.text.find("Vector Delay on Lead") != std::string::npos && w.text.find("dB under its sound, from bar 2") != std::string::npos, "the first device that differs is named, and where");
     w = say({2, 3, 4}, 0.3f, 1.5f);
     check(w.text.find("Chorus / Flanger on Lead") != std::string::npos && w.text.find("1.8 dB louder") != std::string::npos, "and by how many dB it is louder");
     b = a;
@@ -202,7 +202,11 @@ int main(int argc, char** argv) {
   for (int again = 0; again < 2; ++again) {
     Rig r(out + "/b");
     openIt(r);
-    if (!again) check(r.until(20, [&] { return r.app->sealer()->checked() == 1; }) && r.said("Sounds exactly as saved"), "opened on another computer: it says that it sounds the same");
+    if (!again) {
+      r.until(20, [&] { return r.app->sealer()->checked() == 1; });
+      check(r.app->sealer()->said() == "Sounds exactly as saved", "opened on another computer: it sounds the same (" + r.app->sealer()->said() + ")");
+      check(r.until(3, [&] { return r.said("Sounds exactly as saved"); }), "and the app says so");
+    }
     else { r.until(3, nullptr); check(!r.app->sealer()->checked(), "the next time it is known"); }
   }
   Sealer::asVersion = "99.0";

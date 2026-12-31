@@ -34,6 +34,7 @@ class Sealer : public ui::View {     // a hidden view of the window's root, as S
   void check();                      // asked for
   int made() const { return fMade; }
   int checked() const { return fChecked; }
+  const std::string& said() const { return fSaid; }  // what the last comparison found
   bool busy() const { return fRunning; }
   void wake(double now) override;
 
@@ -54,6 +55,7 @@ class Sealer : public ui::View {     // a hidden view of the window's root, as S
   bool fRead = false, fRunning = false;
   std::string fSig, fBytes;          // the last seal made here, and of what: an edit that was undone needs no new one
   std::string fNo;                   // what could not be rendered: not tried again
+  std::string fSaid;
   double fQuietAt = 0;
   int fMade = 0, fChecked = 0;
 };
