@@ -253,7 +253,7 @@ Plan planFor(const Song& S, int ti, bool full, bool whole) {
   p.whole = whole;
   p.notes = notesOf(S, ti, whole);
   p.dials = dialsOf(S, ti);
-  if (p.dials.size() > kDials) p.dials.resize(kDials);
+  if (p.dials.size() > kStartDials) p.dials.resize(kStartDials);
   return p;
 }
 

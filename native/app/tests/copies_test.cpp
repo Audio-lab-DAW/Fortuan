@@ -455,8 +455,42 @@ int main(int argc, char** argv) {
       check(a.pick("Sending") && a.find("★ Light · 38 MB"), "for Sending it recommends Light");
       check(a.pick("Instrument") && a.find(standard) && a.find("Every key · 340 MB"), "the window shows each closeness with its size");
       a.png("5-keys.png");
+      check(a.pick("Snapshot") && !a.find("Add sound as it is now"), "a snapshot is samples only: no dials, no versions");
+      a.png("6-snapshot.png");
+      check(a.pick("Dynamic snapshot") && a.find("Add sound as it is now"), "a dynamic snapshot has them again");
       if (rest::Sheet* sh = rest::findSheet("keep-dials")) sh->close();
       a.settle(.3);
+      {  // a snapshot records and plays with no dial at all
+        std::string done = "?";
+        copies::Plan still = copies::planFor(S, 0, false, false);
+        still.dials.clear();
+        copies::make(*a.app, still, [](double, double) {}, [&](std::string e) { done = e; });
+        check(a.until([&] { return !copies::busy(); }, 150) && done.empty() && S.isCopy(0), "a snapshot is recorded " + done);
+        if (S.isCopy(0)) {
+          const double d = apart(real, heard(a));
+          check(d < 2.5, "and sounds like the instrument: " + n2(d) + " dB apart");
+          S.undo();
+          a.app->arrangement()->edited(true);
+        }
+      }
+      {  // eight dials, the most a dynamic snapshot keeps
+        copies::Plan many = copies::planFor(S, 0, false, false);
+        for (const copies::Dial& d : copies::dialsOf(S, 0))
+          if ((int)many.dials.size() < copies::kDials && std::none_of(many.dials.begin(), many.dials.end(), [&](const copies::Dial& o) { return o.d.k == d.d.k; })) many.dials.push_back(d);
+        std::string done = "?";
+        const size_t n = many.dials.size();
+        for (copies::Dial& d : many.dials) d.steps = std::min(d.steps, 3);
+        copies::make(*a.app, many, [](double, double) {}, [&](std::string e) { done = e; });
+        check(n == 8 && a.until([&] { return !copies::busy(); }, 400) && done.empty() && S.isCopy(0), "eight dials are recorded " + done);
+        if (S.isCopy(0)) {
+          dev::CopyFace face;
+          check(dev::readCopyType(std::string(S.trackValue(0).get("inst").get("preset").str()), face) && face.dials.size() == 8, "the copy has all eight");
+          const double d = apart(real, heard(a));
+          check(d < 3, "untouched it sounds like the instrument: " + n2(d) + " dB apart");
+          S.undo();
+          a.app->arrangement()->edited(true);
+        }
+      }
       std::string why = "?";
       const copies::Plan p = copies::planFor(S, 0, false, true);
       const auto t1 = std::chrono::steady_clock::now();

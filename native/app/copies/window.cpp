@@ -88,7 +88,14 @@ class KeepSheet : public Sheet {
     fAll = dialsOf(S, ti);
     fP = planFor(S, ti, app.frame().prefs.text("copies.size") == "full", !hasNotes(S, ti));
     body->gap(8);
-    body->add<Label>(fP.name + " is recorded in steps. Then it needs almost no computer power, and these dials still turn. Clips and effects stay as they are.", 2, Label::Mut);
+    body->add<Label>(fP.name + " is recorded, then needs almost no computer power. Clips and effects stay as they are.", 2, Label::Mut);
+    View* k = body->add<View>();
+    k->row().alignItems(1).gap(6);
+    k->add<Label>("Kind", 2, Label::Ink, 600)->oneLine();
+    fStill = k->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Snapshot", [this] { kind(true); });
+    fStill->tip = "Samples only: plays back as recorded. Smallest";
+    fMoves = k->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Dynamic snapshot", [this] { kind(false); });
+    fMoves->tip = "Recorded in steps: up to eight dials still turn";
     fRows = body->add<View>();
     fRows->gap(4);
     fVers = body->add<View>();
@@ -124,7 +131,22 @@ class KeepSheet : public Sheet {
   std::string describe() const override { return "Keep dials window"; }
 
  private:
+  void kind(bool still) {
+    if (still == fOnly) return;
+    fOnly = still;
+    if (still) { fAsideD = std::move(fP.dials); fAsideV = std::move(fP.versions); fP.dials.clear(); fP.versions.clear(); }
+    else { fP.dials = std::move(fAsideD); fP.versions = std::move(fAsideV); }
+    show();
+  }
   void show() {
+    fStill->setOn(fOnly);
+    fMoves->setOn(!fOnly);
+    fStill->setEnabled(!fWork);
+    fMoves->setEnabled(!fWork);
+    fRows->setHidden(fOnly);
+    fVers->setHidden(fOnly);
+    fSmall->setHidden(fOnly);
+    fFull->setHidden(fOnly);
     fRows->clearChildren();
     for (size_t i = 0; i < fP.dials.size(); ++i) {
       const Dial& d = fP.dials[i];
@@ -142,7 +164,7 @@ class KeepSheet : public Sheet {
     }
     if (fP.dials.size() < kDials && fAll.size() > fP.dials.size()) {
       auto* b = fRows->add<ui::Button>("Add dial…", [this] { pick(fP.dials.size()); });
-      b->tip = "Up to four";
+      b->tip = "Up to eight";
       b->setEnabled(!fWork);
       fMore = b;
     } else fMore = nullptr;
@@ -280,12 +302,13 @@ class KeepSheet : public Sheet {
     AppCore* ap = &fA;
     note->setText("");
     const std::string name = fP.name;
+    const bool still = fOnly;
     auto w = make(fA, fP, [this, alive = fAlive](double done, double left) {
       if (!*alive) return;
       const int m = (int)std::ceil(left / 60);
       fSay->setText(std::to_string((int)std::lround(done * 100)) + "% · " + (left < 50 ? "less than a minute" : "about " + std::to_string(m) + (m == 1 ? " minute" : " minutes")) + " left");
-    }, [this, ap, alive = fAlive, name](std::string why) {
-      if (why.empty()) ap->ui().notify(name + " is frozen, its dials still turn. Unfreeze brings the real one back", 1);
+    }, [this, ap, alive = fAlive, name, still](std::string why) {
+      if (why.empty()) ap->ui().notify(name + (still ? " is frozen as a snapshot" : " is frozen, its dials still turn") + ". Unfreeze brings the real one back", 1);
       if (!*alive) { if (!why.empty() && why != "stopped") ap->ui().notify("Copy did not work: " + why, 3); return; }
       if (why.empty()) { close(); return; }
       fWork = nullptr;
@@ -306,8 +329,11 @@ class KeepSheet : public Sheet {
   std::map<std::string, std::map<std::string, double>> fPlugAt;  // a plug-in's dials when a version was added
   int fNo = 0;
   View *fRows, *fVers, *fClose, *fMore = nullptr;
-  ui::FaceButton *fFor[kForCount], *fSmall, *fFull, *fGo;
+  ui::FaceButton *fStill, *fMoves, *fFor[kForCount], *fSmall, *fFull, *fGo;
   int fPurpose = 0;
+  bool fOnly = false;  // a snapshot of samples only: no dials, no versions
+  std::vector<Dial> fAsideD;
+  std::vector<Version> fAsideV;
   Label *fSize, *fSay, *fDoes;
 };
 }  // namespace

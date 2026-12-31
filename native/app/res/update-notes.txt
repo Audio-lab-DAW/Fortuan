@@ -1,3 +1,4 @@
+v1.872 [new Instruments] Snapshot or Dynamic snapshot. Freeze as samples only, or with up to eight dials that still turn.
 v1.872 [better Instruments] Freeze asks what the copy is for. This song, Instrument, Live or Sending, each explained.
 v1.872 [new Look] Labs in Settings. Settings > Developer: Sound Lab and design picks, straight to your DAC, notes by voice.
 v1.872 [better Effects] Catch plays your instruments. Pick a track or a MIDI output, and drag a line against false notes.

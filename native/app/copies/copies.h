@@ -19,7 +19,7 @@ class Song;
 
 namespace fn::copies {
 
-inline constexpr int kDials = 4, kVersions = 4, kSteps = 5, kMostSteps = 9, kMostNotes = 12;
+inline constexpr int kDials = 8, kStartDials = 4, kVersions = 4, kSteps = 5, kMostSteps = 9, kMostNotes = 12;
 // the whole keyboard: a recording every few keys from kLow to kHigh, further where the track plays further, each in several
 // strengths of touch. How closely (Plan::detail) decides how large the copy gets
 inline constexpr int kLow = 24, kHigh = 96;
