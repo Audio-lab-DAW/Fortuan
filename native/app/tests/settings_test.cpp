@@ -253,7 +253,7 @@ void testSchema(const std::string& out) {
   {  // the app's words in other languages (core/lang.h)
     check(fn::lang::shown("Save") == "Save", "Language: English is as written");
     check(fn::lang::set("de") && !fn::lang::set("de"), "Language: a change is told once");
-    check(fn::lang::shown("Save As\xE2\x80\xA6") == "Speichern unter\xE2\x80\xA6" && fn::lang::shown("PLAY") == "WIEDERGABE", "Language: title case, the three dots and capitals find their word");
+    check(fn::lang::shown("Save As\xE2\x80\xA6") == "Speichern unter\xE2\x80\xA6" && fn::lang::shown("SAVE") == "SPEICHERN", "Language: title case, the three dots and capitals find their word");
     check(fn::lang::shown("Riff 3 (bounced)") == "Riff 3 (bounced)", "Language: a name stays");
     int same = 0;
     for (const char* code : {"nl", "es", "de", "fr"}) { fn::lang::set(code); same += fn::lang::shown("Undo") == "Undo"; }
