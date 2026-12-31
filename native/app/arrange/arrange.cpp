@@ -434,6 +434,7 @@ void ArrangeScreen::selectTrack(int t) {
   for (ArrOverview* o : fOverviews) o->invalidate();  // the selected track stands out in it
   if (!fMixer->hidden()) fMixer->valuesChanged();  // the selected channel's frame
   if (onSelTrack) onSelTrack(t);
+  if (onTrackShown) onTrackShown();
   captureChanged();
   if (onPlace) onPlace();
   viewChanged();
@@ -447,6 +448,7 @@ void ArrangeScreen::selectNoTrack() {
   fHeaders->invalidate();
   fTimeline->invalidate();
   if (!fMixer->hidden()) fMixer->valuesChanged();
+  if (onTrackShown) onTrackShown();
 }
 
 void ArrangeScreen::selectMaster(bool on) {
@@ -456,6 +458,7 @@ void ArrangeScreen::selectMaster(bool on) {
   fSelMaster = true;
   fSelMasterOver = selTrack;
   if (onSelMaster) onSelMaster();
+  if (onTrackShown) onTrackShown();
   viewChanged();
   if (onPlace) onPlace();
 }

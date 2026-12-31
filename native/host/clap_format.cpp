@@ -8,6 +8,7 @@
 //   - Parameters have plain ranges in CLAP; here they are 0..1, as in every other format.
 #include "plugin_api.h"
 #include "live_tools.h"
+#include "win_load.h"
 #include "../engine/mix/node_pool.h"
 #include "../third_party/clap/clap/clap.h"
 
@@ -117,7 +118,7 @@ struct Library {   // one per file, kept while a plug-in of it lives
         auto l = std::make_shared<Library>();
 #ifdef _WIN32
         l->lib = (void*)LoadLibraryExW(std::filesystem::u8path(path).wstring().c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
-        if (!l->lib) { err = "the file could not be loaded (" + std::to_string(GetLastError()) + ")"; return nullptr; }
+        if (!l->lib) { err = winLoadError(GetLastError()); return nullptr; }
         l->entry = (const clap_plugin_entry_t*)(void*)GetProcAddress((HMODULE)l->lib, "clap_entry");
 #else
         l->lib = dlopen(programOf(path).c_str(), RTLD_LOCAL | RTLD_NOW);

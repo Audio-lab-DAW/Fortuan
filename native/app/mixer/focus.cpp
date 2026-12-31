@@ -272,7 +272,15 @@ void FocusPane::build() {
   looks(true);
 }
 
+void FocusPane::fold(bool on) {
+  if (on == fP->opts.focusFold) return;
+  fP->opts.focusFold = on;
+  fP->optsChanged();
+  fP->rowInSight(fTrack);
+}
+
 void FocusPane::wake(double t) {
+  if (!hidden() && !held() && fBelow != (fP->devicesBelow && fP->devicesBelow(fTrack))) layout();
   if (fLate && !held()) sync();
 }
 
@@ -368,6 +376,8 @@ void FocusPane::layout() {
   fPick.clear();
   fFxAt = fSendAt = fPlaceAt = fDialAt = {0, 0};
   fFxShown = fSendShown = 0;
+  fBelow = fP->devicesBelow && fP->devicesBelow(fTrack);
+  fFoldR = fW < 40 || fH < 24 ? SkRect::MakeEmpty() : SkRect::MakeXYWH(kPad - 6, 9, 20, 20);
   song::Song* S = fP->song();
   if (!S || fTrack < -1 || fW < 40 || fH < 24) return;
   const bool mast = fTrack < 0;
@@ -375,9 +385,10 @@ void FocusPane::layout() {
   const bool body = B - kTop >= 20, sendsApart = !mast && avail >= 900, side = !mast && body && avail >= 480, fxCol = body && avail >= 300;
   const float sendW = sendsApart ? 150 : 0, placeW = side ? 156 : 0;
   float rest = avail - (sendW ? sendW + kGap : 0) - (placeW ? placeW + kGap : 0);
-  const float picW = !body ? 0 : fxCol ? std::clamp(rest * 0.36f, 110.f, 300.f) : avail;
+  // (the dials stand in the devices panel below: their room goes to the picture)
+  const float picW = !body ? 0 : !fxCol ? avail : fBelow ? std::clamp(rest - 180 - kGap, 110.f, 760.f) : std::clamp(rest * 0.36f, 110.f, 300.f);
   rest -= picW + kGap;
-  fFxW = !fxCol ? 0 : rest >= 180 + kGap + 2 * kDialW ? 180 : rest;
+  fFxW = !fxCol ? 0 : fBelow || rest >= 180 + kGap + 2 * kDialW ? std::min(rest, 180.f) : rest;
   const float dialW = fxCol ? std::max(0.f, rest - fFxW - kGap) : 0;
   const bool apart = dialW >= 2 * kDialW;  // the dials beside the list; else under it
   // ---- the note stands beside the name, at the right end
@@ -448,7 +459,7 @@ void FocusPane::layout() {
   }
   for (int i = fSendShown; i < nSends; ++i) hide(fSends[(size_t)i].d);
   // ---- the effects, and the dials of the one that was clicked
-  const int n = (int)fFx.size(), open = openedFx();
+  const int n = (int)fFx.size(), open = fBelow ? -1 : openedFx();
   const float fx = L + picW + kGap;
   int dialed = -1;
   if (fxCol && B - kTop >= kLabelH + kHeadStep) {
@@ -658,6 +669,7 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
     if (fEqOn) drawEq(c, x);
   }
   if (picOnly) return;
+  if (fBelow != (fP->devicesBelow && fP->devicesBelow(fTrack))) wakeAt(now());  // the devices panel came or went: the dials move there or back
   if (!fPlace.isEmpty() && !c->quickReject(fPlace)) {
     c->drawRect(fPlace, fillP(pageC(kWell)));
     const SkRect in = fPlace.makeInset(2, 2);
@@ -673,6 +685,11 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
   {
     float px = kPad;
     const float base = 25;
+    if (!fFoldR.isEmpty()) {
+      if (hotAt(Fold)) c->drawRRect(SkRRect::MakeRectXY(fFoldR, rad, rad), fillP(pageC(kRow)));
+      tri(c, fFoldR.centerX(), fFoldR.centerY(), 3.4f, !fP->opts.focusFold, hotAt(Fold) ? ink : lab);
+      px = fFoldR.right() + 4;
+    }
     if (t && fP->opts.number) {
       const std::string num = std::to_string(fTrack + 1);
       drawTxt(c, x, num, px, base, 13, col, 60, false, true, true);
@@ -840,6 +857,7 @@ void FocusPane::paintOver(SkCanvas* c, const Ctx& x) {
 FocusPane::Hit FocusPane::hit(SkPoint p) const {
   auto in = [&](const SkRect& r) { return !r.isEmpty() && r.contains(p.x(), p.y()); };
   if (in(fOutR)) return {Out, -1};
+  if (in(fFoldR)) return {Fold, -1};
   for (int i = 0; i < (int)fPick.size(); ++i) if (in(fPick[(size_t)i])) return {Pick, i};
   if (in(fPic)) return {Pic, -1};
   if (in(fPlace)) return {Place, -1};
@@ -853,6 +871,7 @@ FocusPane::Hit FocusPane::hit(SkPoint p) const {
 SkRect FocusPane::rectOf(const Hit& h) const {
   switch (h.what) {
     case Out: return fOutR;
+    case Fold: return fFoldR;
     case Pick: return pickRect(h.i);
     case FxDot: case FxHead: return headRect(h.i);
     case AddFx: return fAdd;
@@ -917,6 +936,7 @@ bool FocusPane::pointer(const PointerEvent& e, SkPoint p) {
       return true;
     }
     if (e.button != 0) return false;
+    if (h.what == Fold || (h.what == Nothing && e.clicks >= 2 && p.y() < kTop)) { fold(!P->opts.focusFold); return true; }
     switch (h.what) {
       case Out: P->outputMenu(tr, under(fOutR)); return true;
       case Pick: if (h.i == 1) P->openPictures(tr, under(fPick[1])); else step(h.i ? 1 : -1); return true;
@@ -960,6 +980,7 @@ bool FocusPane::pointer(const PointerEvent& e, SkPoint p) {
   if (from >= (int)fFx.size()) return true;
   if (!dragged) {  // a click: this effect shows its dials, when there is no room for everyone's
     openFx(from);
+    if (fBelow && tr >= 0 && P->goDevice) P->goDevice(tr, fFx[(size_t)from].id);  // its dials are below: that device comes into sight
     return true;
   }
   const int to = gap > from ? gap - 1 : gap;
@@ -977,6 +998,7 @@ std::string FocusPane::hintAt(SkPoint p) const {
     case Pick: return h.i == 1 ? "Picture \xC2\xB7 Click: choose another \xC2\xB7 Right-click: a picture of its own" : h.i ? "Next picture" : "Picture before";
     case Place: return "Stereo \xC2\xB7 Sideways: pan \xC2\xB7 Up and down: width \xC2\xB7 Double-click: middle";
     case Out: return "Output \xC2\xB7 Click: where sound goes";
+    case Fold: return fP->opts.focusFold ? "Click: show this channel large" : "Click: fold away, more channels fit";
     case FxDot: return "Effect \xC2\xB7 Click: on or off";
     case FxHead: return "Effect \xC2\xB7 Click: its dials \xC2\xB7 Double-click: open it \xC2\xB7 Drag: move it \xC2\xB7 Right-click: menu";
     case Note: return "Note \xC2\xB7 Click: write one";
@@ -991,6 +1013,7 @@ std::string FocusPane::helpAt(SkPoint p, SkRect* area) const {
   switch (h.what) {
     case Pick: return std::string(MixerPanel::picName(picture())) + "|" + MixerPanel::picTip(picture());
     case Place: return "Stereo and pan|Where the channel sits. Drag sideways: pan. Up or down: width.";
+    case Fold: return "Fold|Folds the large channel away, so more channels fit. It stays as you leave it.";
     case Out: return "Output|Where this channel's sound goes: the Master, a group or a return.";
     case FxDot: case FxHead: return "Effect|The dot switches it on or off. Click its name for its dials. Double-click opens it, drag moves it.";
     case Note: return "Note|A note to yourself about this channel.";

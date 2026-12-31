@@ -42,7 +42,7 @@ hold it and tap chords = a progression, a bar each; the strip strums; four dials
   pads, buttons, dials (drag or wheel), strip. Right-click a button = Push editor, a chord pad = its menu.
 - Right: **Now** (what the last touched control does: tap, hold, Shift, left dial; Teach me this; Change it; four switches), **Learn**, **Live setup**.
 - It draws only when the Push's lights or display changed (`Hub::pushPaint`).
-- No Push there: "Practise on the picture" (`Hub::practise`), a Push whose messages go nowhere. A real one takes over by itself, closing the window ends it.
+- No Push there: the page says so once, and any press on the picture (or Start on a lesson) begins practice (`PushView::ready`, `Hub::practise`), a Push whose messages go nowhere. A real one takes over by itself, closing the window ends it.
 
 ## The tutorial (`ctl/push_learn.*`, command `push.learn`)
 

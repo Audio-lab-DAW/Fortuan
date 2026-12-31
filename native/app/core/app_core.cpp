@@ -1090,6 +1090,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
 
   // the Mixer as in the web app: a double-click on a channel or an effect goes to the devices; Mono, Dim and L/R
   fArr->mixer()->modeItems = [this](int track, const std::string& fx) { return fDevices->modeItemsOn(track, fx); };
+  fArr->mixer()->devicesBelow = [this](int track) {
+    if (!fDevicesOn || fDevices->hidden() || fDevices->folded() || fDevices->clipShown() || track != (fArr->masterSelected() ? -1 : fArr->selTrack)) return false;
+    return fDevices->winRect().top() >= fArr->mixer()->winRect().bottom() - 8;  // a large Mixer covers them
+  };
   fArr->mixer()->goDevice = [this](int track, const std::string& fx) {
     fArr->selectTrack(track);
     showDevices(true);
