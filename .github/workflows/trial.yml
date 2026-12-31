@@ -1,0 +1,17 @@
+name: Stage safety on a Mac (trial, never join)
+on: { push: { branches: [safer-on-stage-trial] } }
+permissions: { contents: read }
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          SK=$(tools/native-app/fetch_skia.sh macos-Release-arm64 ~/skia)
+          cmake -S native/app -B b -DSKIA_DIR="$SK" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release > c.txt 2>&1 || { tail -40 c.txt; exit 1; }
+          cmake --build b --target thalamus_null -j 4 > t.txt 2>&1 || { grep -E 'error|Undefined|ld:' t.txt | head -40; tail -20 t.txt; exit 1; }
+          cmake --build b --target fortuan_native_stage_safe_test -j 4 > t.txt 2>&1 || { grep -E 'error|Undefined|ld:' t.txt | head -40; tail -20 t.txt; exit 1; }
+      - run: b/fortuan_native_stage_safe_test --out out
+      - if: ${{ !cancelled() }}
+        run: b/fortuan_native_stage_safe_test --out out2
