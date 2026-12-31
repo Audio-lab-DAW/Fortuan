@@ -642,6 +642,7 @@ static al::pw::Click PWK;
 #include "../mix/np_cin.h"   // task NP 29 (alengine 1.14): the count-in's clicks in the head start of a Play
 #include "../core/jsmath.h"   // task SLF: the modulators' sin and cos as the page's
 #include "../../dsp/al_mixmeasure.h"   // task W1-E: what the measuring export notes down
+#include "../mix/seal_ear.h"           // the Sound seal
 #include "../jobs/ajob.h"   // task CPP: the page's analysis and renders as jobs (waveform first)
 #include "../core/param_table.h"   // task VE3: the parameter table (values by handle)
 #include "../core/mod_graph.h"     // task VE7: the modulation graph (lanes, sources, routes, controls, the value law)

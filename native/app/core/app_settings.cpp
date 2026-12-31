@@ -44,6 +44,7 @@
 #include "mixer/strip_draw.h"
 #include "pianoroll/note_calm.h"
 #include "rest/autofreeze.h"
+#include "rest/seal.h"
 #include "rest/standby.h"
 #include "rest/rest.h"
 #include "sha256.h"
@@ -670,6 +671,7 @@ void AppCore::wireSettings() {
   };
   fFreeze = fUi.root()->add<rest::AutoFreeze>(*this);
   fStandby = fUi.root()->add<rest::Standby>(*this);
+  fSealer = fUi.root()->add<rest::Sealer>(*this);
   auto apart = [this] {  // Linux: the plug-ins in processes of their own; on Fortuan OS the recordings stand by for them
     const bool on = plug::apartHere() && fFrame->prefs.flag("plugins.apart");
     fArr->engine().setPluginsApart(on);
@@ -679,7 +681,7 @@ void AppCore::wireSettings() {
     if (song::Song* s = fArr->song(); s && all) { s->readStandby(); fArr->sendAgain(); }
   };
   apart();
-  fArr->onSettle = [this] { fFreeze->look(); fStandby->look(); if (fSinger) fSinger->look(); energyCopy(); togetherSettled(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
+  fArr->onSettle = [this] { fFreeze->look(); fStandby->look(); fSealer->look(); if (fSinger) fSinger->look(); energyCopy(); togetherSettled(); if (!fLiveTakes.empty() && !fArr->playing()) writeLiveTakes(); };
   openAudioDevice(false);
   sendListen();
   applyRates();
@@ -722,6 +724,7 @@ void AppCore::wireSettings() {
   p.observe([this, wheel, undoFile, inputs, arming, headroom, apart](const std::string& id) {
     auto& p = fFrame->prefs;
     if (id == "plugins.apart" || id == "plugins.standby") { apart(); if (id == "plugins.standby") fStandby->changed(); }
+    if (id == "project.seal") fSealer->look();
     fSound->changed(id);
     if (id == "room.on") {
       fRoom->send();
@@ -831,6 +834,7 @@ void AppCore::wireSettings() {
     backup(path, (int)fFrame->prefs.number("project.backups"), fFrame->prefs.flag("project.backupsInApp") ? backupFolder(path) : "");
   };
   song::Song::afterSave = [this](const song::Song& s) {
+    if (fSealer) fSealer->look();
     dropKept(s);  // the song's own file is newer now
     if (fCloud) fCloud->saved(s.path);
     togetherSaved(s);

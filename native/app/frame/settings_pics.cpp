@@ -712,6 +712,8 @@ const std::map<std::string, Entry>& table() {
       {"project.openBackup", {"Open a backup…", [](const P& p) { p.sheet(-14, -10); p.clock(8, 2, 7, p.acc); }}},
       {"project.songInfo", {"Song info…", [](const P& p) { p.sheet(-14, -10); p.dot(9, -6, 1.6f, p.acc); p.line(9, -2, 9, 8, p.acc, 2); }}},
       {"project.checkFile", {"Check file…", [](const P& p) { p.sheet(-14, -10); p.check(9, 2, 6, p.ok); }}},
+      {"project.checkSound", {"Check sound", [](const P& p) { p.bars(-15, 5, 5, 3.4f, 2, p.trk, 9, 1); p.check(10, 2, 6, p.ok); }}},
+      {"project.seal", {"Sound seal", [](const P& p) { p.sheet(-14, -10); p.ring(9, 2, 6.5f, p.acc, 1.8f); p.dot(9, 2, 2.4f, p.acc); }}},
       {"project.collectSamples", {"Collect samples", [](const P& p) { p.box(-9, -2, 18, 12, p.face, 2); p.bars(-6, 4, 4, 3.4f, 2, p.trk, 6, 1); p.arrow(-17, -10, -9, -4, p.acc, 2.6f); p.arrow(17, -10, 9, -4, p.acc, 2.6f); p.arrow(0, -12, 0, -5, p.acc, 2.6f); }}},
       {"project.missingSamples", {"Find missing…", [](const P& p) { p.magnifier(-3, -2, 7.5f, p.hi); p.text("?", -3, 1.8f, 10, p.org, true); }}},
       {"project.autosave", {"Autosave", [](const P& p) { p.sheet(-14, -10); p.turn(9, 1, 7, p.ok); }}},

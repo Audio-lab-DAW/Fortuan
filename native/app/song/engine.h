@@ -506,6 +506,10 @@ class Engine {
                        std::function<void(bool, std::string)> done) {
     (void)job; (void)workDir; done(false, "this engine cannot measure");
   }
+  // the Sound seal (dsp/al_seal.h) of a stretch goes into job.out, always with job.seed; it steps aside as measure() does
+  virtual void seal(const BounceJob& job, const std::string& workDir, std::function<void(bool, std::string)> done) {
+    (void)job; (void)workDir; done(false, "this engine cannot seal");
+  }
   // one device of the playing song (fx = the scene's fx index): on = start listening; off = done(ok, energy going in, coming
   // out) since then. Not ok when the song was loaded again in between.
   virtual void watchDevice(const std::string& track, int fx, bool on, std::function<void(bool, double, double)> done) {

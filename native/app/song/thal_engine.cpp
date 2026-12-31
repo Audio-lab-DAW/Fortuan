@@ -776,6 +776,13 @@ class ThalEngine : public Engine {
             num(fMap.line(j.to)) + ",\"auto\":\"" + esc(lineAuto(j.autoList, fMap)) + "\"}",
         std::move(done));
   }
+  void seal(const BounceJob& j, const std::string& dir, std::function<void(bool, std::string)> done) override {
+    const std::string scene = dir + "/seal-scene.json";
+    { std::ofstream f(scene, std::ios::binary); f << lineScene(j.scene, fMap); }
+    ask("{\"cmd\":\"bounce\",\"bg\":true,\"scene\":\"" + esc(scene) + "\",\"seal\":\"" + esc(j.out) + "\",\"seed\":" + std::to_string(j.seed) + ",\"rate\":" + num(j.rate) +
+            ",\"from\":" + num(fMap.line(j.from)) + ",\"to\":" + num(fMap.line(j.to)) + ",\"tail\":" + num(j.tail) + ",\"auto\":\"" + esc(lineAuto(j.autoList, fMap)) + "\"}",
+        std::move(done));
+  }
   double bounceProgress() const override { return fProgress; }
   void cancelBounce() override {
     fAsk.emplace_back([this] {
