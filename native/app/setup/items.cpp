@@ -59,7 +59,7 @@ std::vector<Item> make() {
   for (const std::string& id : ui::Theme::ids())
     if (id != "dark" && id != "bright-dark" && id != "light") themes.push_back({id, ui::Theme::load(id).name, {{"look.theme", Json(id)}}});
   add("theme", "Theme", themes, "dark", "View > Theme", "", "", 3);
-  add("zoom", "Size", numbers("look.zoom", {{.8, "Small"}, {1, "Normal"}, {1.25, "Large"}}), "1", "View > Larger Interface");
+  add("zoom", "Text and buttons", numbers("look.zoom", {{.8, "Small"}, {1, "Normal"}, {1.25, "Large"}}), "1", "View > Larger Interface");
   add("density", "Row height", of("look.density", {{"dense", "Dense"}, {"today", "Medium"}, {"roomy", "Roomy"}}), "dense", "Drag a track's lower edge");
   add("hdr", "Track controls", {O("min", "Few"), O("std", "Normal"), O("mix", "Mixing"), O("all", "All")}, "std", "Settings > Layout");
   add("layout", "Layout", rows({{"classic", "Classic", "arr,fx,tr,map"}, {"maptop", "Map on top", "map,arr,fx,tr"}, {"live", "Like Ableton", "tr,map,arr,fx"},
@@ -93,7 +93,7 @@ std::vector<Item> make() {
   add("middlec", "Middle C", of("look.middleC", {{"3", "C3"}, {"4", "C4"}}), "3", "Settings > Look");
   add("notecon", "Note contrast", of("look.noteContrast", {{"soft", "Soft"}, {"medium", "Medium"}, {"strong", "Strong"}}), "soft", "Settings > Look");
   add("stop", "After Stop", of("arrange.stop", {{"start", "Back to start"}, {"stay", "Stay there"}}), "start", "Settings > Arrange");
-  add("follow", "Follow", {O("off", "Off", {{"arrange.follow", kOff}}), O("page", "Page by page", {{"arrange.follow", kOn}, {"arrange.followMode", S("page")}}),
+  add("follow", "Follow playhead", {O("off", "Off", {{"arrange.follow", kOff}}), O("page", "Page by page", {{"arrange.follow", kOn}, {"arrange.followMode", S("page")}}),
                            O("centre", "Centred", {{"arrange.follow", kOn}, {"arrange.followMode", S("center")}})}, "page", "Right-click playhead");
   add("playhead", "Playhead", of("arrange.phColor", {{"white", "White"}, {"blue", "Blue"}, {"orange", "Orange"}}), "white", "Right-click playhead");
   add("countin", "Count-in", {O("0", "Off", {{"midi.countIn", kOff}}), O("1", "1 bar", {{"midi.countIn", kOn}, {"midi.countBars", S("1")}}),
@@ -287,6 +287,14 @@ std::vector<std::string> moreOf(AppCore& app, const Step& s) {
   std::vector<std::string> v;
   for (auto& id : s.more)
     for (auto& ch : chapters()) if (ch.id == id) for (auto& k : ch.items) if (counts(app, item(k))) v.push_back(k);
+  return v;
+}
+
+std::vector<std::string> differing(AppCore& app) {
+  std::vector<std::string> v;
+  for (auto& g : groups())
+    for (auto& id : itemsOf(g.id))
+      if (changed(app, item(id)) && std::find(v.begin(), v.end(), id) == v.end()) v.push_back(id);
   return v;
 }
 

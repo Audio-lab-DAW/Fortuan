@@ -59,6 +59,7 @@ void putBack(AppCore& app, const Item& i);               // its settings as in a
 bool changed(AppCore& app, const Item& i);
 std::vector<std::string> moreOf(AppCore& app, const Step& s);        // items behind "More"
 std::vector<std::string> itemsOf(const std::string& group);          // every item of a group
+std::vector<std::string> differing(AppCore& app);    // the items that are not as in a new app, in the order of the groups
 std::string lookOf(const std::string& program);          // the theme that goes with a program's shortcuts, "" = none
 
 // the small drawing of an option, 32 x 22 points at k = 1 in the middle of (cx, cy)

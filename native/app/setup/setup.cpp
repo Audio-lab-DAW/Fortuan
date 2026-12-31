@@ -390,37 +390,18 @@ class Tiles : public View {
 };
 
 namespace {
-// what "Default" would change in a group: the picture now, an arrow, the picture of a new app
-class Swaps : public View {
+// over the two choices of "Set up again": whose is which
+constexpr float kName = 112;
+class Columns : public View {
  public:
-  struct One { std::string item, name, now, then; };
-  Swaps(std::vector<One> v, std::function<bool()> back) : fV(std::move(v)), fBack(std::move(back)) { height((float)((fV.size() + 1) / 2) * 26); }
+  Columns() { height(16); }
   void paint(SkCanvas* c, const Ctx& x) override {
-    const SkFont f = x.text.inter(400, 11);
-    const bool back = fBack();
-    for (size_t i = 0; i < fV.size(); ++i) {
-      const One& o = fV[i];
-      const float w = bounds().width() / 2, l = (i % 2) * w, y = (float)(i / 2) * 26 + 13;
-      float tx = l;
-      if (hasPic(o.item, o.now) && hasPic(o.item, o.then)) {
-        drawPic(c, x.th, x.text, o.item, o.now, l + 15, y, back ? withAlpha(x.th.lab, .45f) : x.th.ink, .8f);
-        c->drawLine(l + 33, y, l + 40, y, lineOf(back ? x.th.accent : x.th.mut, 1.3f));
-        c->drawLine(l + 40, y, l + 37, y - 2.5f, lineOf(back ? x.th.accent : x.th.mut, 1.3f));
-        c->drawLine(l + 40, y, l + 37, y + 2.5f, lineOf(back ? x.th.accent : x.th.mut, 1.3f));
-        drawPic(c, x.th, x.text, o.item, o.then, l + 58, y, back ? x.th.ink : withAlpha(x.th.lab, .45f), .8f);
-        tx = l + 78;
-      }
-      std::string t = o.name;
-      const float room = l + w - 4 - tx;
-      if (utf8::width(f, t) > room) { while (!t.empty() && utf8::width(f, t + "…") > room) utf8::pop(t); t += "…"; }
-      utf8::draw(c, t, tx, y + 4, f, fillOf(x.th.lab));
-    }
+    const SkFont f = x.text.inter(600, 11);
+    const float l = 8 + kName + 8, half = (bounds().width() - l - 8) / 2;
+    int i = 0;
+    for (const char* t : {"Yours", "Standard"}) utf8::draw(c, t, l + half * (i++ + .5f) - utf8::width(f, t) / 2, 12, f, fillOf(x.th.mut));
   }
   bool hitSelf(SkPoint) const override { return false; }
-
- private:
-  std::vector<One> fV;
-  std::function<bool()> fBack;
 };
 
 // an answer on the last page: its drawing, what it is, where it is changed
@@ -482,17 +463,18 @@ Setup::~Setup() {
   if (gOpen == this) gOpen = nullptr;
 }
 
-Setup* openSetup(AppCore& app, bool first) {
+Setup* openSetup(AppCore& app, bool first, bool unasked) {
   if (gOpen) { app.ui().raise(gOpen); return gOpen; }
   app.showArrangement(true);
   if (first) app.openExample(exampleSong());
   if (first && app.sound()) app.sound()->autoPick();  // the likely speakers and microphone, before the question comes
   auto v = std::make_unique<Setup>(app, first);
   Setup* s = v.get();
+  s->fUnasked = unasked;
   gOpen = s;
   app.ui().openLayer(std::move(v), {0, 0}, false, false);
   app.ui().focus(s);
-  s->go(s->step());
+  if (!first && differing(app).empty()) s->go(0); else s->go(s->step());  // nothing to keep: the questions at once
   s->wake(app.ui().now());
   return s;
 }
@@ -648,24 +630,23 @@ void Setup::buildStep() {
   if (fMore) for (auto& id : moreOf(fApp, s)) addItem(t, id);
 }
 
+// every setting that is not as in a new app, by name: yours beside the standard one, each with its drawing and word
 void Setup::buildAgain() {
   View* t = fScroll->content();
-  for (auto& g : groups()) {
-    std::vector<Swaps::One> v;
-    for (auto& id : itemsOf(g.id))
-      if (const Item& i = item(id); changed(fApp, i)) v.push_back({id, i.name, valueOf(fApp, i), i.def});
-    Block* b = t->add<Block>(this, "");
-    View* head = b->add<View>();
-    head->row().alignItems(1).gap(8);
-    head->add<Label>(g.name, 2, Label::Ink, 600)->oneLine();
-    head->add<View>()->grow();
-    head->add<Label>(v.empty() ? "As it came" : std::to_string(v.size()) + " changed", 1, Label::Mut)->oneLine();
-    if (v.empty()) continue;
-    if (v.size() > 8) v.resize(8);
-    View* sw = b->add<Swaps>(std::move(v), [this, id = g.id] { return !keeps(id); });
-    fTiles.push_back(b->add<Tiles>("group." + g.id, std::vector<Option>{{"keep", "Keep mine", {}}, {"back", "Default", {}}}, 2,
-                                   [this, id = g.id] { return std::string(keeps(id) ? "keep" : "back"); },
-                                   [this, id = g.id, sw](const std::string& a) { keep(id, a == "keep"); sw->invalidate(); }));
+  t->add<Columns>();
+  Box* list = t->add<Box>(Box::None, 3, true);
+  list->padding(8, 6).gap(6);
+  for (auto& id : differing(fApp)) {
+    const Item& i = item(id);
+    View* r = list->add<View>();
+    r->row().alignItems(1).gap(8);
+    r->add<Label>(i.name, 2, Label::Ink, 600)->lines(2).width(kName);
+    const std::string mine = valueOf(fApp, i), theirs = i.def;
+    std::vector<Option> two = {{mine, labelOf(fApp, i, mine), {}}, {theirs, labelOf(fApp, i, theirs), {}}};
+    Tiles* k = r->add<Tiles>(id, two, 2, [this, id, mine, theirs] { return keeps(id) ? mine : theirs; },
+                             [this, id, mine](const std::string& v) { keep(id, v == mine); });
+    k->grow().shrink(1);
+    fTiles.push_back(k);
   }
 }
 
@@ -689,7 +670,8 @@ void Setup::build() {
   View* title = fCard->add<View>();
   title->row().alignItems(1).gap(7);
   if (ask) title->add<Label>(std::to_string(fStep + 1), 1, Label::Mut, 600)->oneLine();
-  title->add<Label>(ask ? now().ask : fStep == kAgain ? "Keep what you changed?" : "Ready", 4, Label::Ink, 600)->oneLine();
+  title->add<Label>(ask ? now().ask : fStep == kAgain ? "Keep your settings?" : "Ready", 4, Label::Ink, 600)->oneLine();
+  if (fStep == kAgain) fCard->add<Label>("These differ from standard", 2, Label::Lab)->oneLine();
   fScroll = fCard->add<ScrollView>();
   fScroll->content()->gap(8);
   if (ask) buildStep(); else if (fStep == kAgain) buildAgain(); else buildLast();
@@ -701,7 +683,10 @@ void Setup::build() {
     return q;
   };
   auto lead = [&](const char* text, Do a) { foot->add<FaceButton>(FaceButton::Main, "", text, [this, a] { act(a); }); };
-  if (fStep == kAgain) { button("Cancel", Close); foot->add<View>()->grow(); lead("Go on", Next); }
+  if (fStep == kAgain) {  // opened by itself: one button and done; asked for: on to the questions
+    foot->add<View>()->grow();
+    if (fUnasked) lead("Done", Next); else { button("Cancel", Close); lead("Next", Next); }
+  }
   else if (!ask) {
     button("Back", Back); button("Look around", Tour); foot->add<View>()->grow();
     // sharing what is learned (share/learned.h): a small tick beside Done that starts ticked (Ilja, 31 Dec); Done is what says yes
@@ -841,15 +826,16 @@ void Setup::wake(double t) {
       toneOff();
       if (fStep == kAgain) {
         frame::AppFrame& F = fApp.frame();
-        bool any = false;
-        for (auto& g : groups()) if (!keeps(g.id)) any = true;
-        if (any && !frame::SettingsBackups(F.prefs, F.info.product.empty() ? F.info.version : F.info.product).keep("before Set up again", (long long)std::time(nullptr))) {
+        std::vector<std::string> back;
+        for (auto& id : differing(fApp)) if (!keeps(id)) back.push_back(id);
+        if (!back.empty() && !frame::SettingsBackups(F.prefs, F.info.product.empty() ? F.info.version : F.info.product).keep("before Set up again", (long long)std::time(nullptr))) {
           fApp.ui().notify("The backup could not be saved, so nothing was reset", 3);
           return;
         }
-        for (auto& g : groups()) if (!keeps(g.id)) for (auto& id : itemsOf(g.id)) putBack(fApp, item(id));
-        if (!keeps("sound") && fApp.sound()) fApp.sound()->autoPick(true);
+        for (auto& id : back) putBack(fApp, item(id));
+        if ((!keeps("output") || !keeps("input")) && fApp.sound()) fApp.sound()->autoPick(true);
         fBackTo.clear();
+        if (fUnasked) { end(false); return; }
       }
       fStep = std::clamp(fStep + (a == Next ? 1 : -1), 0, (int)kLast);
       fMore = false;
@@ -883,7 +869,7 @@ void Setup::shareChosen() {
 
 void Setup::end(bool tour) {
   AppCore& app = fApp;
-  const bool first = fFirst, early = fStep != kLast && fStep != kAgain;
+  const bool first = fFirst, early = fStep != kLast && fStep != kAgain, unasked = fUnasked;
   toneOff();
   showNotes(false);
   frame::AppFrame& F = app.frame();
@@ -895,7 +881,7 @@ void Setup::end(bool tour) {
     if (early) app.ui().notify("Help > Set Up Again brings it back", 0);
     if (!tour && F.prefs.flag("general.startScreen")) F.cmds.run("file.start");
   }
-  if (!early) F.screens.asked();  // "Not sure" is an answer too
+  if (!early && !unasked) F.screens.asked();  // "Not sure" is an answer too
   if (tour) F.cmds.run("help.tour");
 }
 
@@ -967,12 +953,13 @@ void install(AppCore& app) {
     if (View* v = rest::findSheet("first")) ap->ui().raise(v);  // Fortuan OS asks for the keyboard and the place first
     return true;
   };
-  // somebody who has the app already sees it once, as "Set up again": it starts on keeping what they set
+  // somebody who has the app already sees what differs from a new app once, on keeping it; nothing differs: nothing opens
   F.seeSetupOnce = [ap] {
     frame::Prefs& P = ap->frame().prefs;
     if (P.text("setup.done") != "" || ap->frame().newcomer()) return false;
     P.set("setup.done", Json("done"));
-    openSetup(*ap, false);
+    if (differing(*ap).empty()) return false;
+    openSetup(*ap, false, true);
     return true;
   };
 }

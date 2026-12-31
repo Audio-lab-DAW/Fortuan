@@ -202,17 +202,42 @@ void testOld() {
   {
   Rig r(d, true);
   r.settle(1);
-  check(r.S() && !r.S()->first() && r.S()->step() == Setup::kAgain, "somebody who has the app already sees it once, as Set up again");
-  if (!r.S()) return;
-  check(r.P().text("setup.done") == "done", "it counts as seen at once");
-  r.S()->act(Setup::Close);
-  r.settle(1);
-  check(!r.S(), "Cancel leaves everything as it was");
+  check(!r.S() && r.P().text("setup.done") == "done", "somebody who has the app already and changed nothing is not asked");
   r.P().save();
   }
   Rig again(d, true);
   again.settle(1);
   check(!again.S(), "and it does not come back");
+  // nothing differs from a new app: asked for, the questions come at once
+  again.app->frame().cmds.run("help.setup");
+  again.settle(1);
+  check(again.S() && (setup::differing(*again.app).empty() == (again.S()->step() == 0)), "nothing to keep: the questions at once");
+  if (again.S()) again.S()->act(Setup::Close);
+  again.settle(1);
+}
+
+// opened by itself over an app in use with things changed: yours or standard, Done, and it is gone
+void testUnasked() {
+  const std::string d = fresh("unasked");
+  fs::create_directories(d);
+  { std::FILE* f = std::fopen((d + "/session.json").c_str(), "w"); std::fputs("{}", f); std::fclose(f); }
+  Rig r(d, true);
+  r.settle(1);
+  r.P().set("look.zoom", frame::Json(1.25));
+  r.P().set("browser.place", frame::Json("right"));
+  r.P().set("arrange.follow", frame::Json(false));
+  r.P().set("setup.done", frame::Json(""));
+  check(r.app->frame().seeSetupOnce(), "unasked: something differs, it opens by itself");
+  r.settle(1);
+  if (!r.S()) { check(false, "unasked: open"); return; }
+  r.shot("unasked");
+  r.S()->keep("follow", false);
+  r.settle(.3);
+  r.shot("unasked-standard");
+  r.next();
+  check(!r.S(), "unasked: Done closes it");
+  check(r.P().number("look.zoom") == 1.25 && r.P().text("browser.place") == "right", "unasked: yours is kept");
+  check(setup::valueOf(*r.app, setup::item("follow")) == "page", "unasked: the picked one is standard again");
 }
 
 void testNotes() {
@@ -269,11 +294,11 @@ void testAgain() {
     check(r.P().text("look.theme") == "light" && r.P().text("mixer.like") == "fortuan", std::string("again: shortcuts of ") + program + " leave a theme of one's own");
   }
   r.shot("again");
-  r.S()->keep("song", false);
+  for (auto& id : setup::itemsOf("song")) r.S()->keep(id, false);
   r.settle(.3);
   r.shot("again-default");
   r.next();
-  check(r.P().text("look.theme") == "light" && r.P().number("look.zoom") == 1.25, "again: You is kept");
+  check(r.P().text("look.theme") == "light" && r.P().number("look.zoom") == 1.25, "again: what was not picked back is kept");
   check(setup::valueOf(*r.app, setup::item("hdr")) == "std" && r.P().text("arrange.snap") == "auto", "again: Song is as it came");
   check(fs::exists(r.host.dir + "/settings-backups.json"), "again: a backup was made first");
   check(r.S() && r.S()->step() == 0, "again: then the questions");
@@ -295,6 +320,7 @@ int main(int argc, char** argv) {
   testSound();
   testOld();
   testAgain();
+  testUnasked();
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

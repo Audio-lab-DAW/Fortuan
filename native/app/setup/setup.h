@@ -21,7 +21,7 @@ void install(AppCore& app);  // the commands and the first start
 
 class Tiles;
 class Setup;
-Setup* openSetup(AppCore& app, bool first);  // first: with the example song and the covers; else "Set up again"
+Setup* openSetup(AppCore& app, bool first, bool unasked = false);  // first: with the example song and the covers; else "Set up again"
 Setup* current();                            // the open one, or null
 
 class Setup : public ui::View {
@@ -46,8 +46,8 @@ class Setup : public ui::View {
   void drop(const ui::View* in);                                    // rows of choices under it are about to go
   void grown();                                                     // the card's content changed its height
   const std::string& pointed() const { return fPointed; }
-  void keep(const std::string& group, bool on) { fBackTo[group] = !on; }
-  bool keeps(const std::string& group) const { auto it = fBackTo.find(group); return it == fBackTo.end() || !it->second; }
+  void keep(const std::string& item, bool on) { fBackTo[item] = !on; }  // "Set up again": yours, or the standard one
+  bool keeps(const std::string& item) const { auto it = fBackTo.find(item); return it == fBackTo.end() || !it->second; }
 
   SkRect cardRect() const { return fCard->winRect(); }
   SkRect part() const;                               // what the question is about, window points; empty = the whole app
@@ -72,6 +72,8 @@ class Setup : public ui::View {
   std::string describe() const override { return "Setup"; }
 
  private:
+  friend Setup* openSetup(AppCore&, bool, bool);
+  bool fUnasked = false;  // it opened by itself: the choice, then done
   SkSize fFit{0, 0};
   void build();
   void buildAgain();

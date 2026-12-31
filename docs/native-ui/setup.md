@@ -39,9 +39,13 @@ Beside Test: two level meters, Out (the tone as it leaves, engine status `tonePe
 
 ## Set up again
 
-The same card, without the example song and the covers. Its first page has each group with what differs from a new app, as
-pictures: "Keep mine" or "Default" per group. Before anything goes back, a settings backup is made ("before Set up again"); if
-it cannot be saved, nothing is reset. Then the four questions.
+The same card, without the example song and the covers. Its first page, "Keep your settings?", lists by name each setting
+that differs from a new app, with two choices: Yours (picked from the start) and Standard, each with its drawing and word.
+Before anything goes back, a settings backup is made ("before Set up again"); if it cannot be saved, nothing is reset.
+Nothing differs: the questions come at once.
+
+Asked for (Help menu, Settings): Next leads to the four questions. Opened by itself for an app already in use
+(`seeSetupOnce`): one button, Done; with nothing differing it does not open.
 
 ## Adding a question
 
