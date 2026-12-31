@@ -35,6 +35,12 @@ void KeepBeside::start(song::Song::CopyJob job, const std::string& id, uint64_t 
   j->slowS = slowS;
   j->pieces = fPieces;
   fJob = j;
+#ifdef __EMSCRIPTEN__  // the browser preview has no second thread
+  work(j);
+  j->song = {};
+  j->ended = true;
+  j->wake();
+#else
   fT = std::thread([j] {
 #ifdef __APPLE__
     pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
@@ -47,6 +53,7 @@ void KeepBeside::start(song::Song::CopyJob job, const std::string& id, uint64_t 
     j->ended = true;
     j->wake();
   });
+#endif
 }
 
 void KeepBeside::work(const std::shared_ptr<Job>& j) {
@@ -70,7 +77,7 @@ void KeepBeside::drop() {
 
 bool KeepBeside::take(Done& out) {
   if (!fJob || !fJob->ended) return false;
-  fT.join();
+  if (fT.joinable()) fT.join();
   const std::shared_ptr<Job> j = std::move(fJob);
   fJob.reset();
   if (j->dropped) return false;

@@ -285,6 +285,9 @@ class AppCore {
   void setDesktops(std::unique_ptr<DeskSystem> s);
 
   void endNow();                // the system or a script ends the app: unsaved changes into the autosave, then a clean end (no question)
+  bool keepBeside(song::Song& s);  // keepSong while the song plays: written by a thread of its own (core/keep_beside.h)
+  KeepBeside& beside() { return fBeside; }
+
  private:
   decks::Actions::App actionApp();  // what a macro key or a slot of the Tool Picker works on
   void pickerMods(uint32_t mods);
@@ -309,10 +312,8 @@ class AppCore {
   void keepTimeUp();
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
   int backupSongs(bool& ok);     // a copy of every open song now, where the backups of its saves are; how many
-  bool keepBeside(song::Song& s);  // the same while the song plays: written by a thread of its own (core/keep_beside.h)
   void besidePump();               // that copy is there
   std::string keptText(const song::Song& s) const;  // what stands beside such a file
-  KeepBeside& beside() { return fBeside; }
   bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written
   bool keepAll();               // the shown one and the ones in the other tabs
   static int nextTab() { static int n = 0; return ++n; }

@@ -714,6 +714,9 @@ class SettingsView : public Box {
     top->row().alignItems(1).gap(10);
     fSearch = top->add<TextField>("", "Search settings", 240.f);
     fSearch->onChange = [this](const std::string&) { fill(); };
+    fOften = top->add<Button>("Often used", [this] { selectOften(); });  // beside the search, not over the tabs: there it would push the card out of a low window
+    fOften->tip = "Settings you change most";
+    fOften->setHidden(oftenIds().size() < 3);
     addWinTab(this, top, "Settings")->canFill()->noGear();
     View* body = add<View>();
     body->row().gap(14).grow();
@@ -723,8 +726,6 @@ class SettingsView : public Box {
     sideScroll->grow();
     View* tabs = sideScroll->content();
     tabs->gap(2);
-    fOften = tabs->add<TabItem>("often", "Often used", [this] { selectOften(); });
-    fOften->setHidden(oftenIds().size() < 3);
     int idx = 0;
     for (auto& t : settingsSchema()) {
       int i = idx++;
@@ -824,7 +825,7 @@ class SettingsView : public Box {
     width(w).height(h);
     // the picture gives way to the list of pages: with the group headings the list is 600 tall, and a picture over it
     // would hide the last pages (a click on one then hit the picture)
-    const float art = std::min(172.f, h - (fOften->hidden() ? 686 : 718));
+    const float art = std::min(172.f, h - 686);
     fArt->setHidden(art < 118);
     if (art >= 118) fArt->height(art);
   }
@@ -1067,7 +1068,7 @@ class SettingsView : public Box {
   std::string fAboutOpt;
   float fW = 820, fH = 700;
   std::vector<TabItem*> fTabs;
-  TabItem* fOften = nullptr;  // over the tabs, once three settings were changed more than once
+  Button* fOften = nullptr;  // there once three settings were changed more than once
   bool fOftenOn = false, fPutsBack = false;
   std::set<std::string> fCounted;
   std::vector<RowView*> fRows;

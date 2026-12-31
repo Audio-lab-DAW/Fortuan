@@ -21,5 +21,5 @@ computer.
 - **Palette** (nothing typed): up to eight commands that were used more than once lately, then the last ones, then all others.
   With words typed they get a small push up. Counted: from the palette, a menu or a button. Not counted: a command run by its key
   (the hands know it), Play, Stop and Record.
-- **Settings > Often used**: over the tabs as soon as three settings were changed more than once. Up to twelve rows, each under the
+- **Settings > Often used**: a button beside the search as soon as three settings were changed more than once. Up to twelve rows, each under the
   name of its own page, and Settings opens there the first time. A setting counts once each time the window is open.

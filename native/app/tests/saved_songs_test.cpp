@@ -196,13 +196,13 @@ int main(int argc, char** argv) {
     a.app->arrangement()->edited(true);
     check(a.app->keepBeside(*S), "one more copy");
     check(S->save(own, err), "the song itself is saved before that copy is done " + err);
-    a.app->dropKept(*S);
+    a.app->frame().cmds.run("project.save");  // the app's own Save: the kept copy goes
     a.settle(1.2);
     check(!fs::exists(fs::u8path(a.host.dir + "/autosave/" + id + ".421")) && !a.app->beside().busy() && bpmOf(own) == 123, "then the older copy never comes back");
     a.app->beside().slowS = 0;
+    a.app->frame().prefs.set("project.autosaveMin", frame::Json(1.0));
     S->setBpm(124);
     a.app->arrangement()->edited(true);
-    a.app->frame().prefs.set("project.autosaveMin", frame::Json(1.0));
     check(a.until([&] { return !S->keepId.empty() && bpmOf(kept()) == 124; }, 64) && a.app->arrangement()->playing(), "and by itself, a minute after the last one, while it plays");
   }
   {
