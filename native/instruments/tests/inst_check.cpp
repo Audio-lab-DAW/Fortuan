@@ -252,6 +252,28 @@ int main(int argc, char** argv) {
             if (!ok) fails++;
         }
     }
+    // 31 Dec 2026: a Mouth Kit pad that plays a drum designer ("own", "op"): it plays that designer's sound, obeys the pad's dials and
+    // mute, the closed hat stops the open one, the plain pads beside it stay, and all of it ends
+    if (makeInstrument("vxkit") && makeInstrument("kick") && makeInstrument("zhat")) {
+        const std::string kick = "{\"type\":\"kick\",\"own\":\"kick\",\"op\":{\"tune\":28,\"len\":0.4,\"gain\":0.8}", hat = "\"own\":\"zhat\",\"op\":{\"dec\":1.2,\"gain\":0.7,\"vt\":0,\"rr\":0}";
+        auto kit = [&](const std::string& more) {
+            al::JValue v; std::string err;
+            if (!al::parseJson("{\"preset\":\"vxkit\",\"vp\":[" + kick + more + "},{\"type\":\"snare\"},{\"type\":\"chat\"," + hat + "},{\"type\":\"ohat\"," + hat + "}]}", v, err)) std::printf("kit json %s\n", err.c_str());
+            auto K = fresh("vxkit"); K->setJson(v); return K;
+        };
+        auto top = [](const Render& r, double a, double b) { double m = 0; for (size_t i = (size_t)(a * SR); i < (size_t)(b * SR); i++) m = std::max(m, (double)std::fabs(r.L[i])); return m; };
+        const std::vector<N> hit = {{.1, .05, 36, .9}};
+        const Render own = render(*kit(""), hit, 128, 1.5, 2), plain = render(*fresh("vxkit"), hit, 128, 1.5, 2), half = render(*kit(",\"lvl\":0.4"), hit, 128, 1.5, 2);
+        const Render other = render(*kit(""), hit, 37, 1.5, 2), mute = render(*kit(",\"mute\":true"), hit, 128, 1.5, 2);
+        const Render snare = render(*kit(""), {{.1, .05, 38, .9}}, 128, 1.5, 2), snare0 = render(*fresh("vxkit"), {{.1, .05, 38, .9}}, 128, 1.5, 2);
+        const Render open = render(*kit(""), {{.1, .05, 46, 1}}, 128, 1.5, 0), shut = render(*kit(""), {{.1, .05, 46, 1}, {.3, .05, 42, .05}}, 128, 1.5, 0);
+        struct { const char* what; bool ok; } T[] = {
+            {"plays, and not the plain pad", finite(own) && peakOf(own) > .05 && diffRms(own, plain) > .1 * rms(plain)},
+            {"Level at half is 6 dB less", std::fabs(peakOf(half) / peakOf(own) - .5) < .01}, {"mute", peakOf(mute) == 0},
+            {"the same at 37 frames per call", same(own, other)}, {"a plain pad beside it sounds as before", peakOf(snare) > .01 && diffRms(snare, snare0) < .5 * rms(snare0)},
+            {"ends", peakOf(own, (long)own.L.size() - (long)(.1 * SR)) < 1e-5}, {"the closed hat stops the open one", top(shut, .7, 1) < .1 * top(open, .7, 1)}};
+        for (auto& t : T) { std::printf("own pad  %s %s\n", t.ok ? "ok  " : "FAIL", t.what); if (!t.ok) fails++; }
+    }
     // task NI: every preset of the instruments task NI ported, as the project hands it (setJson): one low and one
     // middle note with their lengths, then a long tail. Each one: finite, sounds (peak above -40 dB), no runaway (peak
     // under +3 dB), ends (last 100 ms under -100 dB), and no click at the note's start or end (the biggest sample step in
