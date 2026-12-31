@@ -194,6 +194,7 @@ std::vector<ui::MenuItem> trackItems(Hub& h, std::string* slot, std::function<vo
       if (!h.sink->canHoldNotes(i)) continue;
       ui::MenuItem it;
       it.label = h.sink->trackName(i);
+      it.typed = true;
       it.check = true;
       std::string id = h.sink->trackId(i);
       it.checked = *slot == id;
