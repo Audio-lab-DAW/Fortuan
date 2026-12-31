@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+#include "ai/studio.h"
 #include "cmds/track_menu.h"
 #include "core/safe_text.h"
 
@@ -654,6 +655,14 @@ struct Menu {
       ex.disabled = t.frozen;
       v.push_back(ex);
     }
+    // a song with its own tuning: a melodic instrument may stay on 12-TET
+    if (inst && !S()->value().get("tun").isNull() && !ai::isKit(S()->value().get("tracks").at((size_t)ti))) {
+      const bool tet = S()->value().get("tracks").at((size_t)ti).get("tet").boolean();
+      MenuItem st = item("Stay on 12-TET", on(id, [m = *this, tet](int t) { if (m.S()->setTrackFlags({{t, !tet}}, "tet", "Stay on 12-TET", true)) m.A()->edited(true); }), "Ignores song's tuning");
+      st.check = true;
+      st.checked = tet;
+      v.push_back(std::move(st));
+    }
     std::vector<MenuItem> ro = routing(ti);
     if (ro.size() > 3) {
       MenuItem sub;
@@ -667,6 +676,10 @@ struct Menu {
     }
     if (t.group) {
       v.push_back(item(t.fold ? "Unfold group" : "Fold group", on(id, [m = *this, f = !t.fold](int t) { m.A()->headers()->fold(t, f); })));
+      MenuItem eg = item("Edit tracks together", on(id, [m = *this](int t) { m.A()->toggleEditGroup(t); }), "Move, cut, slip and warp them as one", "=track.editTogether");
+      eg.check = true;
+      eg.checked = t.editAll;
+      v.push_back(eg);
       MenuItem un = item("Ungroup", on(id, [m = *this](int t) {
         if (!m.S()->ungroup(t)) return;
         m.A()->edited(true);

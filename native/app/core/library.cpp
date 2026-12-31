@@ -15,6 +15,7 @@
 #include "clips/clips.h"
 #include "devices/browser.h"
 #include "devices/catalog.h"
+#include "devices/copy_def.h"
 #include "devices/dock.h"
 #include "devices/own_presets.h"
 #include "places/files_page.h"
@@ -24,13 +25,13 @@ namespace fn::library {
 namespace fs = std::filesystem;
 
 namespace {
-constexpr const char* kFolder[] = {"Device chains", "Tracks", "Channels"};
+constexpr const char* kFolder[] = {"Device chains", "Tracks", "Channels", "Snapshots"};
 fs::path u8(const std::string& s) { return fs::u8path(s); }
 std::string str(const fs::path& p) { auto s = p.u8string(); return std::string(s.begin(), s.end()); }
 std::string stem(const std::string& file) { return str(u8(file).stem()); }
 int kindOf(const std::string& file) {
   const std::string dir = str(u8(file).parent_path().filename());
-  for (int k = 0; k < 3; ++k) if (dir == kFolder[k]) return k;
+  for (int k = 0; k < 4; ++k) if (dir == kFolder[k]) return k;
   return Chains;
 }
 std::string lower(std::string s) {
@@ -79,18 +80,23 @@ const Known& known(Cache& C, const std::string& file, Kind kind) {
     if (k.inst) put(t.inst, true);
     for (auto& f : t.fxTypes) put(f, false);
     k.note = notes && !k.inst;
+    dev::CopyFace face;
+    if (kind == Snapshots && dev::readCopyType(t.inst, face)) {
+      it.maker = face.name;  // they are sorted by it
+      it.sub = face.dials.empty() ? "Snapshot" : "Dynamic Multisample";  // which of the two kinds
+    }
     if (it.sub.empty()) for (auto& n : names) it.sub += (it.sub.empty() ? "" : ", ") + n;
     if (!it.defs.empty()) it.def = it.defs[0];
     for (auto& n : names) it.find += " " + n;
   }
-  it.find = lower(it.name + " " + it.group + it.find);
+  it.find = lower(it.name + " " + it.group + " " + it.maker + " " + it.sub + it.find);
   return k;
 }
 
 std::vector<dev::BrowseItem> all(AppCore& app, Cache& C) {
   std::vector<dev::BrowseItem> v;
   std::error_code ec;
-  for (Kind kind : {Chains, Tracks, Channels}) {
+  for (Kind kind : {Chains, Tracks, Channels, Snapshots}) {
     std::vector<std::string> files;
     for (fs::directory_iterator it(u8(folder(app, kind)), ec), end; !ec && it != end; it.increment(ec)) {
       const std::string f = str(it->path());
@@ -159,6 +165,21 @@ void saved(AppCore& app, const std::string& file) {
   app.ui().notify("library.saved", text, 1, {{"Show it", [ap, key] { show(*ap, key); }}}, 8);
 }
 
+void keepSnapshot(AppCore& app, int track, const std::string& name) {
+  song::Song* S = app.arrangement()->song();
+  if (!S || track < 0 || track >= (int)S->tracks.size()) return;
+  const fs::path dir = u8(folder(app, Snapshots));
+  std::error_code ec;
+  fs::create_directories(dir, ec);
+  std::string base = trackpresets::safeName(name), use = base;
+  if (base.empty()) base = use = "Snapshot";
+  for (int n = 2; fs::exists(dir / u8(use + ".421"), ec); ++n) use = base + " " + std::to_string(n);  // nothing is replaced
+  const std::string file = str(dir / u8(use + ".421"));
+  std::string err;
+  if (!trackpresets::saveTrack(*S, track, file, err)) { app.ui().notify("Snapshot could not be kept in your library: " + err, 3); return; }
+  saved(app, file);
+}
+
 void moved(AppCore& app, const std::string& from, const std::string& to) {
   const Kind k = (Kind)kindOf(from);
   app.devicesDock()->browser()->savedRenamed(keyOf(k, stem(from)), to.empty() ? "" : keyOf(k, stem(to)));
@@ -181,7 +202,7 @@ void install(AppCore& app) {
   L.add = [ap, D](const dev::BrowseItem& it) {
     if (!ap->arrangement()->song()) { ap->ui().notify("Open a song first", 2); return; }
     switch (kindOf(it.path)) {
-      case Tracks: trackpresets::add(*ap, it.path); break;
+      case Tracks: case Snapshots: trackpresets::add(*ap, it.path); break;
       case Channels:
         if (ap->arrangement()->masterSelected()) ap->ui().notify("A channel goes on a track, not on the Master", 2);
         else trackpresets::applyTo(*ap, D->track(), it.name);
@@ -191,7 +212,7 @@ void install(AppCore& app) {
   };
   L.drag = [ap, D, cache](const dev::BrowseItem& it, int phase, SkPoint win) {
     const int kind = kindOf(it.path);
-    if (kind == Tracks) {
+    if (kind == Tracks || kind == Snapshots) {
       places::Drag d;
       d.kind = places::Drag::Tracks;
       d.path = it.path;

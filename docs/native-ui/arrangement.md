@@ -472,6 +472,8 @@ Ilja asked for the old web app's look back around the arrangement. `arrange/fram
   song, or a box for each end), `arrange.barShows`, `arrange.timeShows`, `arrange.tempoShows`, `arrange.loudShows` and
   `look.mixerButton`. The right-click menu of each shows them first, as the drawings of Settings (`prefPics`, `versionsFirst`).
   With one loop box `transport.locatorRight` is `gone`. A version without ticks is drawn only when something it shows is new.
+- The bar counts the beats in one place (Ilja, 31 Dec 2026): the dots by the bar number; with "Tempo and beat lights" the tempo
+  box instead, and the dots go; under Play only where neither is in sight (`ArrangeScreen::playBeatTo`).
 - Clock: setting `arrange.clock` (hms, ms, tc), or right-click the clock.
 - What follows since task W2-F: warp between two markers (`song::warpLine` breaks the straight lines at every change and every 1/2 beat of a glide), clip device renders (`ClipJob::secAt / beatsAt / offSec / lenSec`, `tempoKey` in the render key), MIDI clock out (`al::sync::BeatMap`, handed to the device's thread through a try-lock slot), MIDI time code and clock in, MIDI file export and import, DAWproject, Capture, the arpeggiator, the Mackie counter, and the bar numbers and new clips of every window (`SigMap::barAt / barEnd / bar / barBeat`).
 - Rule: `Clip::off` counts song beats when the clip is warped and beats of the first tempo when it is not. Ask `Song::offSec`, `Song::recStart`, `Song::beatsFor`, never `off * 60 / bpm`. Switching warp converts it (`Song::warpSwitched`).
