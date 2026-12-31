@@ -641,7 +641,7 @@ void installNames(AppCore& app, Reg& C) {
   auto& p = app.frame().prefs;
   for (const char* k : {"names.marks", "names.written", "names.mine", "names.songMarks", "names.songWritten"}) p.define(k, frame::Json(std::string()));
   AppCore* ap = &app;
-  C("view.nameLab", "Artist Name Lab", "View", "dj name stage name band alias pseudonym funny generator find idea artist", [ap] { openNames(*ap); });
+  C("view.nameLab", "Artist Name Lab", "Developer", "dj name stage name band alias pseudonym funny generator find idea artist", [ap] { openNames(*ap); });
   C("view.songNames", "Song Name Ideas", "View", "title track name suggest suggestion generator find idea what to call this song", [ap] { openNames(*ap, true); });
 }
 

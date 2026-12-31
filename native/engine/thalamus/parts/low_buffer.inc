@@ -85,7 +85,7 @@ static void cycleTick(int64_t now) {   // with the device lock held
     const uint64_t peak = E.stream.peakNs.exchange(0, std::memory_order_relaxed); if (!gCycleCan) return;
     const double block = outBuffer() / std::max(1.0, E.rate.load()) * 1e9, busy = block > 0 ? peak / block : 1;
     const bool wanted = E.lowWay.load() && !E.bouncing.load() && !E.ramping.load() && lowUsed(now) && block < .025e9 && NPK.leadFrames() == 0;   // several cards in step keep their distance
-    const bool quiet = !E.playing.load() && !E.recRun.load() && !E.monLive.load() && now - E.loudNs.load() >= LowBuffer::QUIET;
+    const bool quiet = !E.playing.load() && !E.recRun.load() && !E.monLive.load() && !PUL.on() && now - E.loudNs.load() >= LowBuffer::QUIET;
     cyclePut(gCycle.next(now, wanted, busy, E.stream.overloads.load() + E.stream.clockSkips.load(), quiet));
 }
 // four times a second, and at once when a track is armed or starts to listen (soon)

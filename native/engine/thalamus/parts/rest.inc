@@ -22,7 +22,7 @@ struct RestPoke { bool on; explicit RestPoke(bool o = true) : on(o) { if (on) re
 static bool restReads(const std::string& c, const Msg& m) {
     static const std::set<std::string> R = {"ping", "devices", "formats", "status", "running", "lat", "listenstate", "caps", "meters", "eqspec", "spectrum", "tap", "levels", "where", "selftest",
         "reset", "ajob", "rest", "pvsub", "pmap", "plugins", "pluglist", "plugstate", "plugparams", "plugvals", "bounce", "bouncecancel", "volume", "mute", "clock", "editor", "recoffset", "cardstat", "speakerstat"};
-    return R.count(c) || (c == "outlevel" && m.flag("peek", false)) || (c == "freeze" && m.flag("state", false));
+    return R.count(c) || (c == "outlevel" && m.flag("peek", false)) || ((c == "freeze" || c == "detail") && m.flag("state", false));
 }
 // the plug-in windows that show now (command thread and the main thread)
 struct PlugShown {
@@ -50,7 +50,7 @@ static bool restMay() {
     const int tb = E.tbState.load(std::memory_order_relaxed);
     return !E.playing.load() && E.seekReq.load() < 0 && E.fade == 0 && off(E.stopReq) && off(E.hushReq) && !E.hushPend && tb != 2 && tb != 3
         && E.liveIdle <= 0 && E.liveHeldN == 0 && E.liveGain <= 0.f && off(E.monLive) && off(E.monWant) && E.plArm.load(std::memory_order_relaxed) == 0
-        && off(E.recArmed) && off(E.recOn) && off(E.inOn) && off(E.bouncing) && !BRG.busy() && !PVW.playing() && !SCR.active() && RFT.idle()
+        && off(E.recArmed) && off(E.recOn) && off(E.inOn) && off(E.bouncing) && !BRG.busy() && !PVW.playing() && !SCR.active() && !PUL.on() && RFT.idle()
         && off(SPT.on) && off(SPT.live) && off(NPT.on) && off(NPT.live) && !NPX.measures() && !KEYD.measures() && !NPW.on() && !NPK.fed() && off(NPS.on) && NPO.now.load(std::memory_order_relaxed) == NPO.to.load(std::memory_order_relaxed)
         && gShown.n.load(std::memory_order_relaxed) == 0;
 }

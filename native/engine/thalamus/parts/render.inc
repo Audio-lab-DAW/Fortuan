@@ -450,7 +450,8 @@ static void render(void*, float** out, int, int frames) {
     {   // the sound card page (np_sound.h): each a relaxed load when it is off
         const double rate = E.rate.load(std::memory_order_relaxed);
         NPW.out(out, 2, frames);
-        if (!NPW.on() || NPW.corrected()) NPQ.process(out, 2, frames, rate, NPL.ceilNow());   // room correction (np_room.h): everything you hear, but not the test tone; a sweep only when it checks it
+        if (PUL.out(out[0], out[1], frames)) {}   // the app's own source, as it is
+        else if (!NPW.on() || NPW.corrected()) NPQ.process(out, 2, frames, rate, NPL.ceilNow());   // room correction (np_room.h): everything you hear, but not the test tone; a sweep only when it checks it
         NPT.mix(out[0], out[1], frames, rate);
         NPO.apply(out[0], out[1], frames, rate);
         NPX.out(out[0], out[1], frames, E.cbInNs.load(std::memory_order_relaxed));
