@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/screen_find.h"
+#include "core/ui/hdr.h"
 #include "include/core/SkRefCnt.h"
 
 class SkFontMgr;
@@ -277,6 +278,8 @@ class Host {
   virtual void volumeKeys(bool on) {}
   virtual bool volumeKeysAllowed() { return true; }  // false: the computer wants to be asked first (the Mac: Accessibility)
   virtual void askVolumeKeys() {}
+  // What the screen under the window can show above white (core/ui/hdr.h). A change: AppCore::hdrLook()
+  virtual ui::ScreenLight screenLight() { return {}; }
   virtual double pixelsPerMm() { return 0; }          // the display's pixels in a real millimetre, as it says itself (0 = not known)
   // The Visuals (visuals/wall.h): a full-screen window on another screen than the app's. false = there is no other screen,
   // or this platform cannot yet. It draws AppCore::visuals() while that says needsFrame(); wallWake() starts its clock again.

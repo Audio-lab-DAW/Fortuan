@@ -354,6 +354,7 @@ class MacWindow : public fn::Host {
   void wallWake() override;
   NSScreen* wallScreen();
   void wallPlace();  // after screens or the app's window moved: onto the other screen, or closed when there is none
+  bool layerHdr = false;  // the layer holds 16-bit float and asks the screen for light above white
   std::unique_ptr<fn::AppCore> core;
   sk_sp<SkFontMgr> fm = fn::makeSystemFontMgr();
   double lastFrame = -1;
@@ -705,6 +706,22 @@ class MacWindow : public fn::Host {
   bool volumeKeysAllowed() override { return AXIsProcessTrusted(); }
   void askVolumeKeys() override {
     if (selftestDir.empty()) AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge NSString*)kAXTrustedCheckOptionPrompt : @YES});
+  }
+  // EDR: 1.0 stays the white it is, values above it are brighter. "Potential" is what the screen gives once asked
+  fn::ui::ScreenLight screenLight() override {
+    NSScreen* s = window.screen ?: NSScreen.mainScreen;
+    fn::ui::ScreenLight l;
+    if (@available(macOS 10.15, *)) l.headroom = (float)s.maximumPotentialExtendedDynamicRangeColorComponentValue;
+    return l;
+  }
+  void layerFor(bool hdr) {
+    if (hdr == layerHdr) return;
+    layerHdr = hdr;
+    layer.pixelFormat = hdr ? MTLPixelFormatRGBA16Float : MTLPixelFormatBGRA8Unorm;
+    if (@available(macOS 10.11, *)) layer.wantsExtendedDynamicRangeContent = hdr;
+    CGColorSpaceRef cs = CGColorSpaceCreateWithName(hdr ? kCGColorSpaceExtendedSRGB : kCGColorSpaceSRGB);
+    layer.colorspace = cs;
+    CGColorSpaceRelease(cs);
   }
   double pixelsPerMm() override {
     NSScreen* s = window.screen ?: NSScreen.mainScreen;
@@ -1165,6 +1182,7 @@ void MacWindow::render(double now) {
       selftestStep(now);
       return;
     }
+    layerFor(fn::ui::hdr.on);
     const auto w0 = std::chrono::steady_clock::now();
     id<CAMetalDrawable> d = [layer nextDrawable];
     waitMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - w0).count();
@@ -1175,7 +1193,7 @@ void MacWindow::render(double now) {
     GrBackendRenderTarget rt = GrBackendRenderTargets::MakeMtl(w, h, ti);
     SkSurfaceProps props(0, kUnknown_SkPixelGeometry);
     auto surf = SkSurfaces::WrapBackendRenderTarget(gGpu.ctx.get(), rt, kTopLeft_GrSurfaceOrigin,
-                                                    kBGRA_8888_SkColorType, SkColorSpace::MakeSRGB(), &props);
+                                                    layerHdr ? kRGBA_F16_SkColorType : kBGRA_8888_SkColorType, SkColorSpace::MakeSRGB(), &props);
     if (!surf) return;
     core->draw(surf->getCanvas(), w, h, (float)renderScale, now);
     GrFlushInfo fi;
@@ -1700,6 +1718,7 @@ int main(int argc, const char* argv[]) {
     [mw.window makeFirstResponder:mw.view];
     if (behind) [mw.window orderFront:nil];
     else [mw.window makeKeyAndOrderFront:nil];
+    if (mw.core) mw.core->hdrLook();  // it stands on its screen now
     mw.halfRes = mw.core->frame().prefs.flag("performance.halfRes");
     mw.updateDrawableSize();
     if (!behind) [NSApp activateIgnoringOtherApps:YES];
