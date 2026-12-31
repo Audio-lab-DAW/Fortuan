@@ -28,6 +28,7 @@
 #include "rest/groove_window.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "rest/seal.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -495,8 +496,8 @@ void windowAndMenu(Rig& R) {
   R.settle(1);
   R.shot("9-light");
   R.app->frame().cmds.run("view.lightMode");
-  // idle: nothing is drawn
-  R.settle(1);
+  // idle: nothing is drawn (the Sound seal looks once, some seconds after the last change)
+  R.settle(rest::Sealer::quietSec + 2);
   int drawn = 0;
   for (int i = 0; i < 60; ++i) { R.now += 1 / 60.0; if (R.app->needsFrame(R.now)) { ++drawn; R.app->draw(R.surf->getCanvas(), R.W, R.H, 1, R.now); R.app->frameDone({2, -1, 16}); } }
   check(drawn <= 2, "with the window open and nothing moving nothing is drawn (" + std::to_string(drawn) + " frames in a second)");

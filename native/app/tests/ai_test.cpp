@@ -33,6 +33,7 @@
 #include "miniz/miniz.h"
 #include "json.h"
 #include "platform/fontmgr.h"
+#include "rest/seal.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -1413,6 +1414,7 @@ int main(int argc, char** argv) {
       return v;
     };
     const SkRect home = spot();
+    r.settle(rest::Sealer::quietSec + 2);  // the Sound seal looks once, some seconds after the last change
     {
       ui::View* hi = r.find(ai->assistantView, "Hi, I'm axolotl.");
       check(hi && home.height() > 200 && home.top() > hi->winRect().bottom(), "assistant: it swims under the greeting");

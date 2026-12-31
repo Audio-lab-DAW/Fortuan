@@ -1365,6 +1365,9 @@ void testStartup(const std::string& out) {
     check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "About: the window opens with the version (" + fn::frame::artVersionLine() + ")");
     r.shot("about-art");
     r.closeAll();
+    r.H = 1000;  // the card stands under the list of pages where there is room for it
+    r.surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(r.W, r.H, SkColorSpace::MakeSRGB()));
+    r.settle(0.2);
     r.fr().cmds.run("app.settings");
     r.settle(0.2);
     check(r.findAny("Fortuan " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the turning axolotl, the name and the version");

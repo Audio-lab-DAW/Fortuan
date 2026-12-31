@@ -122,6 +122,7 @@ SoundPage::~SoundPage() {
   for (auto& id : fLive) frame::settingLive()[id] = {};
   frame::settingsClosed() = nullptr;
   frame::settingsTop().erase("audio/0");
+  frame::settingsTop().erase("audio/1");
 }
 
 void SoundPage::command(const char* id, const char* title, const char* keywords, std::function<void()> run) {
