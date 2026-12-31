@@ -1,4 +1,5 @@
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
+#include "devices/gaia_time.h"
 #include "fn_version.h"
 #include "arrange/live_icons.h"
 #include "core/ui/anim.h"
@@ -275,6 +276,15 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     if (!s || !s->setTrackDevices(isMasterAt(t) ? -1 : t, k, std::move(v), false)) return;
     if (reload && usesProjectKey(*s) && !s->value().get("prKey").isObj()) putKey(*s, fArr->pianoRoll()->root, fArr->pianoRoll()->scaleKey());
     fArr->edited(reload);
+  };
+  fDevices->retune = [this](const dev::DeviceState& st) {  // Gaia's Song tuning: in the same undo step as the dial
+    song::Song* s = fArr->song();
+    fm::Value tun;
+    auto tone = st.s.find("tone");
+    auto pull = st.v.find("pull");
+    if (!s || tone == st.s.end() || !dev::earthTuning(s->value().get("tun"), tone->second, pull == st.v.end() ? 0 : pull->second, tun)) return;
+    s->amendNext();
+    if (s->setTuning(tun, false)) fArr->edited(true);
   };
   fDevices->echoView = [this](const std::string& track, const std::string& id, double beat) {
     song::Song* s = fArr->song();

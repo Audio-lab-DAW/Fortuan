@@ -67,6 +67,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "chorus") return {(float)std::fmod(t * 6.7, 1.), (float)std::fmod(t * 5.7, 1.), 1, quiet ? 0.f : .4f, .4f};  // Rotary: its horn, its drum, how fast, what comes out and goes in
   const float w = .5f + .5f * (float)std::sin(t * 9), lin = quiet ? 0 : .3f + .5f * w, cut = quiet ? 0 : -3 - 9 * w;
   if (type == "comp") return {cut, lin};
+  if (type == "gaia") return {quiet ? 0 : lin, 9000, 12};  // how loud its ringing is, its cutoff, the hour that lights the globe
   if (type == "limit") return {lin * 2, std::min(lin * 2, .98f), quiet ? 1 : 1 - .5f * w};
   if (type == "slim") return {lin * 2, std::min(lin * 2, .89f), quiet ? 1 : 1 - .5f * w};
   if (type == "mlim") return {lin * 2, std::min(lin * 2, .89f), quiet ? 1 : .6f, cut / 4, cut / 6, cut / 5, 0, 1.2f, 2.1f};
@@ -360,7 +361,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 54 && n == 2221, "instrument presets: 2221 in 54 instruments");
+  check(with == 55 && n == 2231, "instrument presets: 2231 in 55 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {

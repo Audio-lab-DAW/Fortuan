@@ -53,7 +53,7 @@ std::string_view deviceSounds(const std::string& type, bool inst) {
       {"kick", "Db"}, {"wtab", "Lwp"}, {"zsnare", "Dn"}, {"zclap", "Dv"}, {"zhat", "Dnm"}, {"ztom", "Dm"}, {"growl", "Bvx"}, {"emit", "Nwr"},
       {"vgrain", "Nwp"}, {"vfm", "Lmw"}, {"fm6", "Kml"}, {"orb", "Law"}, {"sbass", "Br"}, {"bball", "Mad"}, {"psyb", "Bax"}, {"crk", "Bda"},
       {"vxsyn", "Vl"}, {"vxkit", "Dv"}, {"venom", "Lxb"}, {"rmat", "Mq"}, {"fila", "Qv"}, {"mlth", "Mbd"}, {"latt", "Mdq"}, {"topo", "Pwl"},
-      {"pno", "Kqm"}, {"acen", "Bnl"}, {"quasar", "Dnb"}, {"cortex", "Vq"}, {"outbi", "Lk"}, {"carou", "Mak"}, {"keybd", "Kdm"}, {"cicad", "Nwr"}, {"starl", "Pwl"}, {"bfly", "Lwn"}, {"thrt", "Vl"},
+      {"pno", "Kqm"}, {"acen", "Bnl"}, {"quasar", "Dnb"}, {"cortex", "Vq"}, {"outbi", "Lk"}, {"carou", "Mak"}, {"keybd", "Kdm"}, {"cicad", "Nwr"}, {"gaia", "Pw"}, {"starl", "Pwl"}, {"bfly", "Lwn"}, {"thrt", "Vl"},
       {"canvs", "Pnl"}, {"vst3", "Lkpq"}};
   static const std::map<std::string, const char*, std::less<>> fx = {
       {"eq", "Ts"}, {"filter", "Tw"}, {"afilt", "Twa"}, {"filter2", "Tx"}, {"comb", "Tm"}, {"reson", "Tc"}, {"prism", "Tr"}, {"comp", "Cs"},
@@ -64,7 +64,7 @@ std::string_view deviceSounds(const std::string& type, bool inst) {
       {"pcard", "Ea"}, {"loopr", "Eq"}, {"abac", "Et"}, {"tstop", "Ne"}, {"sdly", "Se"}, {"outbd", "Se"}, {"ndelay", "Ea"}, {"ncan", "Eav"}, {"nrep", "Ae"}, {"reverb", "R"},
       {"hall", "R"}, {"conv", "Rm"}, {"kstone", "Rk"}, {"bhole", "Rn"}, {"blur", "Rn"}, {"clouds", "Rn"}, {"tide", "Wr"}, {"ntide", "Aw"},
       {"chorus", "W"}, {"phaser", "W"}, {"shaper", "Wc"}, {"ftms", "Wt"}, {"ftsf", "Nd"}, {"fshift", "Wx"}, {"tala", "Wm"}, {"chim", "Wv"},
-      {"dune", "Wn"}, {"pshift", "Vw"}, {"catch", "Vl"}, {"pcorr", "V"}, {"voice", "V"}, {"vocoder", "Vl"}, {"thrt", "V"}, {"sing", "V"}, {"snps", "Vl"},
+      {"dune", "Wn"}, {"pshift", "Vw"}, {"catch", "Vl"}, {"pcorr", "V"}, {"voice", "V"}, {"vocoder", "Vl"}, {"thrt", "V"}, {"gaia", "Ew"}, {"sing", "V"}, {"snps", "Vl"},
       {"cortex", "V"}, {"ceiba", "Mr"}, {"rmat", "Mq"}, {"fila", "Qv"}, {"latt", "Md"}, {"crk", "Dn"}, {"chord", "Ka"}, {"nharm", "Ak"},
       {"nstrum", "Qa"}, {"nlatch", "Ak"}, {"nbend", "Wa"}, {"nlfo", "Wa"}, {"nans", "Av"}};
   const auto& m = inst ? in : fx;

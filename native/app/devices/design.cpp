@@ -178,6 +178,15 @@ const Line kLines[] = {
      " || Notes > Chord: c:src / c:root c:scale c:srcT | Pitch: int! + reg* oct | Glide: glide det | Playing: c:plays / c:from | Tune: tune= fine="
      " || Insect > Drum skin: res! + rough / pr ribs | Swarm: vary* / seed= | Filter: cut* | Envelope: att rel / vsens"
      " || Place > Forest: depth! + width* haze* | Room: space* / pump*"},
+    {"gaia", true,                                      // tools/native-lab/creative_gaia.py
+     "Earth > Source: c:source / move* bright* | Tune the song: c:tone / pull! | ~Output: gain*"
+     " || Globe > Turning: c:spin / c:spinrate / turn! | Turn changes: tbright* tmove* / tspace* | Pulse: pulse!"
+     " || Day > Sun: c:clock / daybars= | Night: nspace! / sun* | Set time: utc= date= / lat= lon= / c:@tools"
+     " || Shape > Envelope: att* rel* / ring vsens | Tune: tune= fine= cut= | Room: space! / width*"},
+    {"gaia", false,
+     "Earth > Source: c:source / res! bright* | Tune the song: c:tone / pull! | ~Output: mix* / gain"
+     " || Globe > Turning: c:spin / c:spinrate / turn! | Turn changes: tbright* tspace* | Pulse: pulse!"
+     " || Day > Sun: c:clock / daybars= | Night: nspace! / sun* | Set time: utc= date= / lat= lon= / c:@tools | Sound: cut* width*"},
     {"carou", true,                                     // tools/native-lab/creative_carousel.py
      "Wheel > Turning: c:step / turn! + pins* gap | Feel: acc* loose / miss | Bow: rub* / press | Ring: c:tun / c:ord / strs* reach | Chord: c:src / c:root c:scale c:srcT | ~Output: gain*"
      " || Sound > Made of: c:mat / c:mat2 / c:pin | Touch: hard! + place* bright* | Ringing: ring! + stiff / bend wear | Letting go: rel* damp | Case: case* size / tick drone | Hand: vsens="

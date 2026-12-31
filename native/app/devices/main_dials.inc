@@ -49,6 +49,7 @@
     inst("etrum", "melt", "long", "melt");
     inst("keybd", "tone", "drive", "tone");
     inst("cicad", "many", "tog", "cut");
+    inst("gaia", "move", "ring", "cut");
     inst("starl", "cut", "land", "cut");
     inst("bfly", "cut", "place", "cut");
     inst("thrt", "size", "open", "open");
@@ -163,3 +164,4 @@
     fx("pcard", "skip", "tears");
     fx("loopr", "lev", "keep");
     fx("thrt", "size", "breath");
+    fx("gaia", "res", "mix");

@@ -61,6 +61,7 @@
 #include "dev_bsig.h"    // Bad Signal
 #include "dev_pcard.h"   // Punch Card
 #include "dev_thrt.h"    // Throat
+#include "dev_gaia.h"    // Gaia, the Earth as an effect
 // ---- end group Time ----
 #include "dev_heat.h"    // Distort, the third way of Saturate
 #include "dev_move.h"    // Move, the third way of Shaper
@@ -225,6 +226,7 @@ void registerCoreDevices() {
     // ---- creative devices, group G5 ----
     deviceRegistry()["thrt"] = mk<thrtfx::Throat>();   // Throat as an effect (the instrument is native/instruments/thrt.cpp)
     // ---- end group G5 ----
+    deviceRegistry()["gaia"] = mk<gaiafx::Gaia>();    // Gaia, the Earth as an effect (the instrument is native/instruments/gaia.cpp)
     });
 }
 }  // namespace al

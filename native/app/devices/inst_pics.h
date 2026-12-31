@@ -136,6 +136,7 @@ void addPics9(std::map<std::string, InstPic>& o);  // Carousel (inst_pics9.cpp)
 void addPicsMeldo(std::map<std::string, InstPic>& o);  // the two-part synth (inst_pics_meldo.cpp)
 void addPicsEtrum(std::map<std::string, InstPic>& o);  // Electrum (inst_pics_etrum.cpp)
 void addPicsCicadas(std::map<std::string, InstPic>& o);   // Cicadas (inst_pics_cicad.cpp)
+void addPicsGaia(std::map<std::string, InstPic>& o);      // Gaia, the Earth (inst_pics_gaia.cpp)
 void addPicsKeys(std::map<std::string, InstPic>& o);   // Keys (inst_pics_keybd.cpp)
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);

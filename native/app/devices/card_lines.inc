@@ -108,6 +108,7 @@
 {false, "bsig", "Bad connections"},
 {false, "pcard", "Punched tape"},
 {false, "thrt", "Talking sound"},
+{false, "gaia", "Earth rings"},
 {false, "catch", "Hears your notes"}, {false, "move", "Moves everything"}, {false, "heat", "Squash and heat"}, {false, "widen", "Wider, mono safe"}, {false, "wear", "Tape and vinyl"}, {false, "detail", "Adds new detail"}, {false, "chop", "Chopped repeats"},
 {true, "saw", "Bright, detuned"},
 {true, "square", "Hollow, retro"},
@@ -163,4 +164,5 @@
 {true, "etrum", "Melts two in one"},
 {true, "keybd", "Organ, piano"},
 {true, "cicad", "Sings along"},
+{true, "gaia", "The Earth"},
 {true, "outbi", "Your synth"},

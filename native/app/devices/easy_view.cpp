@@ -40,6 +40,8 @@ const Row kRows[] = {
     {"meldo", true, {"melt", "into", "long", "space"}},
     {"etrum", true, {"melt", "hard", "long", "gain"}},
     {"cicad", true, {"many", "tog", "chop", "depth"}},
+    {"gaia", true, {"move", "ring", "cut", "space"}},
+    {"gaia", false, {"res", "bright", "sun", "mix"}},
     {"thrt", true, {"front", "open", "talk", "space"}},
     {"canvs", true, {"pace", "cut", "ring", "space"}},
     {"thrt", false, {"size", "open", "talk", "mix"}},

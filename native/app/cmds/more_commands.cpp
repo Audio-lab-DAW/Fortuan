@@ -235,7 +235,7 @@ const std::vector<std::string>& moreCommandIds() {
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "inst.starl.add", "inst.bfly.add", "inst.thrt.add", "fx.thrt.add", "inst.canvs.add",  // group G5
-    "inst.carou.add", "inst.meldo.add", "inst.etrum.add", "inst.outbi.add", "inst.keybd.add", "inst.cicad.add",
+    "inst.carou.add", "inst.meldo.add", "inst.etrum.add", "inst.outbi.add", "inst.keybd.add", "inst.cicad.add", "inst.gaia.add", "fx.gaia.add",
     "fx.blackHole.add", "fx.fila.add", "fx.latt.add", "fx.prism.add", "fx.tide.add", "inst.acen.preview",
     "view.devices", "view.foldDevice", "view.foldDevices", "view.effectsBrowser", "view.instrumentBrowser", "view.pianoRoll", "view.keyboard", "keyboard.play", "view.chordLane",
     "chord.track", "ses.panel", "ses.back", "ses.stopAll", "ses.fromSections", "ses.capture", "project.save",
@@ -692,6 +692,7 @@ void installMoreCommands(AppCore& app) {
   C("inst.etrum.add", "Add an Electrum track (melts any two instruments into one)", "Insert", "electrum melt morph merge combine layer stack split two instruments container meld", instAdd("etrum"));
   C("inst.keybd.add", "Add a Keys track (organ, electric piano, clav and tape strings)", "Insert", "keys organ drawbar electric piano rhodes wurlitzer clavinet mellotron tape strings choir leslie rotary", instAdd("keybd"));
   C("inst.cicad.add", "Add a Cicadas track (a swarm that sings along with the song)", "Insert", "cicadas cicada insects crickets bugs summer night nature ambience background swarm chorus", instAdd("cicad"));
+  C("inst.gaia.add", "Add a Gaia track (the Earth as an instrument)", "Insert", "gaia earth planet om 432 schumann whistlers singing bowls hydrogen space cosmos tuning", instAdd("gaia"));
   C("inst.carou.add", "Add a Carousel track (a turning drum that plucks and bows a ring of strings, bells or wood)", "Insert", "carousel music box hurdy gurdy wheel pins strings bells marimba", instAdd("carou"));
   C("inst.thrt.add", "Add a Vocal track (a voice built from a real throat)", "Insert", "vocal throat voice mouth vowel formant choir talk sing", instAdd("thrt"));
   C("inst.canvs.add", "Add a Canvas track (paint sound)", "Insert", "canvas paint draw picture photo spectral image drawing", instAdd("canvs"));
@@ -703,6 +704,7 @@ void installMoreCommands(AppCore& app) {
     };
   };
   C("fx.thrt.add", "Add Talk Box to selected track", "Insert", "throat talk box mouth vowel formant vocoder copy singer", fxAdd("thrt"));
+  C("fx.gaia.add", "Add Gaia to selected track (the Earth as an effect)", "Insert", "gaia earth planet om 432 schumann whistlers singing bowls hydrogen space cosmos tuning resonator", fxAdd("gaia"));
   C("fx.blackHole.add", "Add Black Hole to selected track", "Insert", "black hole reverb", fxAdd("bhole"));
   C("fx.fila.add", "Add Filament to selected track", "Insert", "filament", fxAdd("fila"));
   C("fx.latt.add", "Add Lattice to selected track", "Insert", "lattice", fxAdd("latt"));

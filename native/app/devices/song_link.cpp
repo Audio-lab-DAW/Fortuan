@@ -411,7 +411,8 @@ Value newFx(const DeviceDef& d, const std::string& id) {
     o.set(fm::key("p"), newPlug(d));
     return o.build();
   }
-  return fxValue(Value(), DeviceState::begin(d, id));
+  DeviceState s = DeviceState::begin(d, id);
+  return fxValue(Value(), s);
 }
 Value newInst(const DeviceDef& d) {
   if (d.plug()) {

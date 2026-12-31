@@ -19,6 +19,7 @@ add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp ac
   topo.cpp   # task TPG: Topograph (topo), wave terrain + scanned synthesis
   starl.cpp bfly.cpp thrt.cpp canvs.cpp   # 25 Dec 2026, the creative instruments of group G5
   carou.cpp   # and of group G4: Carousel (carou)
+  gaia.cpp    # Gaia (gaia), the Earth: instrument (the effect is engine/core/dev_gaia.h)
   cicad.cpp   # Cicadas (cicad), a chorus that sings with the song (31 Dec 2026)
   meldo.cpp etrum.cpp keybd.cpp outbi.cpp   # 25 Dec 2026: the two-part synth (meldo), two sounds that melt into each other
   piano.cpp   # task PNO: Piano (pno), the modelled acoustic piano

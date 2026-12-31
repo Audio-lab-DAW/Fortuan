@@ -148,6 +148,7 @@ class DevicesDock : public ui::View {
   // out: a track key changes in the song (reload = the engine needs a new scene: devices added, removed, switched
   // on or off, a choice changed); params: live values for the engine ('params' list JSON)
   std::function<void(int track, const char* key, fm::Value v, bool reload)> write;
+  std::function<void(const DeviceState& gaia)> retune;  // Gaia's Song tuning or Tone was turned and written (gaia_song.cpp)
   std::function<void(const std::string& listJson)> params;
   std::function<void(const std::string& deviceId)> modulators;
   std::function<void(const std::string& pid, std::vector<ui::MenuItem>& items)> knobItems;  // MIDI learn's rows of a knob's menu
@@ -547,6 +548,8 @@ class DevicesDock : public ui::View {
   void stripTrack();
   View* fMain = nullptr;
   void put(const char* key, const fm::Value& v, bool reload);
+  void turnEarth();                       // what `retune` waits for
+  std::shared_ptr<DeviceState> fEarth;
   std::string shape() const;
   static std::vector<DeviceState> shownDevices(const fm::Value& t);  // ids and types of the shown devices
   void later();

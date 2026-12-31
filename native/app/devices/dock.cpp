@@ -2609,6 +2609,10 @@ void DevicesDock::changed(const DeviceState& st, const std::string& key) {
     v = fm::makeArr(std::move(xs));
   } else return;
   put(k, v, !live && key != "c:an" && key != "eqs" && key != "rc" && key != "noteLen" && key != "gpos");  // the Pro EQ's spectrum, the Remote Controls and a note length let go are no sound: no new scene
+  if (s.type == "gaia" && (key == "pull" || key == "tone")) {  // the song's tuning follows, once the dial is written
+    fEarth = std::make_shared<DeviceState>(s);
+    if (!fPending.on) turnEarth();
+  }
 }
 
 fm::Value DevicesDock::fxList(const std::string& tid, const std::string& id, const char* key) const {
@@ -2673,6 +2677,7 @@ void DevicesDock::put(const char* key, const fm::Value& v, bool reload) {
   flush();
   ++writes;
   if (write) write(cur(), key, v, reload);
+  turnEarth();
 }
 
 void DevicesDock::flush() {
@@ -2683,6 +2688,14 @@ void DevicesDock::flush() {
   ++writes;
   if (p.key == "mods") { if (mods) mods(p.track, p.v, true); return; }
   if (write) write(p.track, p.key.c_str(), p.v, p.scene);
+  turnEarth();
+}
+
+void DevicesDock::turnEarth() {
+  if (!fEarth) return;
+  const auto s = std::move(fEarth);
+  fEarth.reset();
+  if (retune) retune(*s);
 }
 
 // the track's devices as the dock shows them: a drum pad's Kick designer stands beside its kit
