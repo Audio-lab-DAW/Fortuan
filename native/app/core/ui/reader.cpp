@@ -4,6 +4,7 @@
 #include <cctype>
 #include <chrono>
 
+#include "core/lang.h"
 #include "core/ui/widgets.h"
 
 namespace fn::ui {
@@ -102,6 +103,10 @@ int Reader::add(ReaderNode n, int parent) {
   if (ReaderNode* p = find(parent)) p->kids.push_back(n.id);
   else fTop.push_back(n.id);
   const float z = fW.zoom();
+  if (n.role != Role::Row) {  // a row is a name of the song; "Mute, Bass" is one of ours and one of the song's
+    const size_t at = n.role == Role::Button ? n.name.find(", ") : std::string::npos;
+    n.name = at == std::string::npos ? lang::shown(n.name) : lang::shown(n.name.substr(0, at)) + n.name.substr(at);
+  }
   n.rect = SkRect::MakeLTRB(n.rect.left() * z, n.rect.top() * z, n.rect.right() * z, n.rect.bottom() * z);
   fIndex[n.id] = fAll.size();
   fAll.push_back(std::move(n));
