@@ -500,7 +500,7 @@ void openScaleLab(AppFrame& f, Host& host, Window& w) {
 void addScaleLab(AppFrame& f, Host& host, Window& w) {
   applyScalePicks(f.prefs);
   CommandDef d;
-  d.id = "view.scaleLab"; d.title = "Scaling Lab…"; d.group = "View"; d.keywords = "ruler size sharp pixel centimetre developer picks";
+  d.id = "view.scaleLab"; d.title = "Scaling Lab…"; d.group = "Developer"; d.keywords = "ruler size sharp pixel centimetre developer picks";
   d.run = [&f, &host, &w] { openScaleLab(f, host, w); };
   f.cmds.add(std::move(d));
 }
