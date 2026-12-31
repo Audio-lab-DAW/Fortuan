@@ -1744,7 +1744,7 @@ void testHowItWorks(const std::string& out) {
   r.settle(0.4);
   const ChangeGuide* newest = nullptr;  // the first big change of this version that says how it works
   for (auto& n : notes)
-    if (!newest) newest = guideFor(n.title);
+    if (!newest && compareVersions(n.version, r.fr().updater.current()) <= 0) newest = guideFor(n.title);  // the lines of the coming version may stand above
   check(newest && r.findAny("step " + newest->steps[0].first) != nullptr && r.findAny(newest->steps[0].second) != nullptr && r.findAny("Show me") != nullptr, "What is new: steps with their signs and a Show me button");
   r.shot("what-is-new");
   if (View* b = r.findAny("Show me")) {
@@ -1913,7 +1913,7 @@ void testWindows(const std::string& out) {
     tap("Level speed: Slow");
     check(P.text("mixer.meterBallistics") == "slow" && ui::MeterView::fall == 0.7f, "Mixer page: the speed of the levels is the first line on it");
     for (auto [t, id, v] : {std::tuple{"Hold peaks", "mixer.peakHold", "false"}, {"Level meters view", "mixer.levelWells", "true"}, {"Keep Master in view", "mixer.pinMaster", "false"},
-                            {"Red triangle when a channel clips", "mixer.clipFlash", "false"}, {"Group colour band", "mixer.groupBand", "true"}, {"EQ curve", "mixer.picture", "\"8\""}, {"Neon", "mixer.fader", "\"10\""},
+                            {"Red triangle when a channel clips", "mixer.clipFlash", "false"}, {"Group colour band", "mixer.groupBand", "true"}, {"EQ curve", "mixer.picture", "\"8\""}, {"Lamps", "mixer.fader", "\"34\""},
                             {"New sends are: Pre-fader", "mixer.sendMode", "\"pre\""}, {"Show sends when Mixer opens", "mixer.sendsOnOpen", "true"}, {"Compact", "mixer.compact", "true"}}) {
       tap(t);
       check(P.get(id).dump() == v, std::string("Mixer page: ") + t);
@@ -1984,7 +1984,7 @@ void testWindows(const std::string& out) {
     std::vector<std::string> ids;
     for (const char* t : {"Parts of a channel", "Parts of Master"})
       if (auto* m = static_cast<ui::ChannelMap*>(r.findAny(t))) for (auto& q : m->parts()) if (q.id != "pic.on") ids.push_back(q.id);  // (pic.on = mixer.picture, which has its tiles)
-    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.picture", "mixer.stereoPicture", "mixer.fader", "mixer.panControl", "mixer.panGhost", "mixer.levelShows", "mixer.levelColour", "mixer.scaleNumbers", "mixer.sendMode",
+    for (const char* q : {"mixer.meterBallistics", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.names", "mixer.tileLook", "mixer.picture", "mixer.stereoPicture", "mixer.like", "mixer.fader", "mixer.panControl", "mixer.panGhost", "mixer.levelShows", "mixer.levelColour", "mixer.scaleNumbers", "mixer.sendMode",
                           "mixer.sendsOnOpen", "mixer.stripPx", "mixer.compact", "mixer.masterPx", "mixer.faderPx", "mixer.buttonColours"}) ids.push_back(q);
     for (auto& t : settingsSchema())
       if (t.id == "mixer") for (auto& q : t.rows) if (q.kind != SettingRow::Header) check(std::count(ids.begin(), ids.end(), q.id) == 1, "Mixer page: shows " + q.id);

@@ -223,6 +223,7 @@ class RowView : public View {
       }
       case SettingRow::Slider:
         fSlider = ctl->add<Slider>(r.id == "look.zoom" ? 230.f : 150.f);  // the size of everything: a long bar, easy to set
+        fSlider->bipolar = r.lo < 0 && r.lo == -r.hi;  // 0 is the middle: it fills from there
         fSlider->setLook(Slider::Text);
         fSlider->quiet = true;
         if (r.id == "comfort.nightLevel") fSlider->ramp = {0xffe9edf5, 0xffe8a850, 0xff5a2f18};  // colour: day, evening, night (Ilja's pick NS 2, 30 Dec 2026)
@@ -313,6 +314,7 @@ class RowView : public View {
         break;
       case SettingRow::Slider:
         fSlider = ctl->add<Slider>(150.f);
+        fSlider->bipolar = r.lo < 0 && r.lo == -r.hi;
         fSlider->onChange = [this](float v) {
           fPrefs.set(fRow.id, Json(sliderAt(v)));
           sync();  // the knob sits on the step, also when the value stayed the same

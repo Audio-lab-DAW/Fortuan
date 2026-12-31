@@ -5,7 +5,7 @@ Echo knows your song. It shows every echo under the notes that make it, you pick
 ## The idea in one minute
 1. Press a button under **Start with**: **Slap** (one short echo that thickens a voice), **Groove** (a dotted echo that dances around the notes), **Throw** (only the end of a phrase echoes), **Wide** (short, to both sides), **Dub** (long and dark, from the end of a phrase).
 2. Set **Echo time**, **Echo count** and **Echo volume**, or drag in the picture.
-3. Turn **Duck echoes** until the melody is clear.
+3. Turn **Duck** until the melody is clear.
 
 ## The picture
 - At the top are your notes, or the words and hits of a recording. A lit one goes into the echo, a grey one does not. Click one to change it.
@@ -25,15 +25,15 @@ Six machines with their sign: Clean, Reel, Worn, Bucket, Phone, Oil. **More** ha
 **Straight** is 1/8, **Dotted** 1/8 dotted, **Triplet** 1/4 triplet, **Gallop** 1/8 with every second echo late.
 
 ## Page More
-- **Cut lows**, **Cut highs** and **Darken repeats**: what every echo loses compared with the one before.
+- **Low cut**, **High cut** and **Darken repeats**: what every echo loses compared with the one before.
 - **Middle**, **Bounce** or **Wide**, and **Stereo width**.
 - **Swing** moves every second echo, **Early/late** all of them.
-- **Mind the chords**: echoes of a note that is not in the next chord step back when that chord comes. It reads the chord lane, or the chords the other tracks play.
+- **Mind the chords**: echoes of a note that is not in the next chord duck when that chord comes. It reads the chord lane, or the chords the other tracks play.
 
 ## The three lamps
 They light up when something goes wrong, and a click repairs it with the smallest change:
-- **Mud**: low notes pile up. It raises **Cut lows**, and lowers **Echo volume** if that is not enough.
-- **Crowded**: the echoes cover the melody. It raises **Duck echoes**, then lowers **Echo volume**.
+- **Mud**: low notes pile up. It raises **Low cut**, and lowers **Echo volume** if that is not enough.
+- **Crowded**: the echoes cover the melody. It raises **Duck**, then lowers **Echo volume**.
 - **Mono**: the echoes get quieter on a mono speaker. It takes back **Stereo width**.
 
 A message says what changed. Undo takes it back.
