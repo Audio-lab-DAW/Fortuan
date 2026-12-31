@@ -24,6 +24,8 @@ using frame::Json;
 namespace {
 constexpr double kIdleAfter = 600;   // ten minutes
 constexpr float kIdleBright = 0.12f;
+constexpr const char* kLevel = "comfort.nightLevel";  // the one slider: 0 = off, 100 = as dark and warm as Darkest and Warmest say
+constexpr const char* kLast = "comfort.nightLast";    // where it stood before it was switched off
 constexpr const char* kHad = "comfort.focusHad";  // what Focus closed: "devices,mixer"
 }  // namespace
 
@@ -69,7 +71,16 @@ Comfort::Comfort(AppCore& app) : fA(app) {
 #endif
     return m.tm_hour * 60 + m.tm_min;
   };
-  app.frame().prefs.define(kHad, Json(std::string()));
+  auto& p = app.frame().prefs;
+  p.define(kHad, Json(std::string()));
+  p.define(kLast, Json(50.0));
+  if (p.flag("comfort.night")) {  // up to 1.870 Night was a switch with Brightness 80 and Warmth 40: the same picture on the slider
+    const bool own = !p.isDefault("comfort.brightness") || !p.isDefault("comfort.warmth");
+    if (own && p.isDefault("comfort.brightness")) p.set("comfort.brightness", Json(80.0));
+    if (own && p.isDefault("comfort.warmth")) p.set("comfort.warmth", Json(40.0));
+    p.set(kLevel, Json(own ? 100.0 : 50.0));
+    p.reset("comfort.night");
+  }
   fFade = app.ui().root()->add<Fade>(*this);
   fLast = clock();
 }
@@ -85,7 +96,7 @@ static int minuteOf(const std::string& hour) { return std::clamp(std::atoi(hour.
 
 bool Comfort::night() const {
   auto& p = fA.frame().prefs;
-  if (!p.flag("comfort.night")) return false;
+  if (p.number(kLevel) <= 0) return false;
   if (p.text("comfort.nightWhen") != "clock") return true;
   const int from = minuteOf(p.text("comfort.nightFrom")), to = minuteOf(p.text("comfort.nightTo")), t = minuteOfDay();
   return from <= to ? t >= from && t < to : t >= from || t < to;
@@ -94,6 +105,19 @@ bool Comfort::night() const {
 bool Comfort::busy() const {
   const ui::ArrangeScreen* A = fA.arrangement();
   return A && (A->playing() || fA.fileServices().recording());
+}
+
+float Comfort::level() const { return (float)std::clamp(fA.frame().prefs.number(kLevel), 0.0, 100.0); }
+
+void Comfort::setLevel(float v) {
+  auto& p = fA.frame().prefs;
+  v = std::round(std::clamp(v, 0.f, 100.f));
+  if (v != level()) p.set(kLevel, Json((double)v));
+}
+
+void Comfort::flipNight() {
+  auto& p = fA.frame().prefs;
+  setLevel(level() > 0 ? 0 : std::max(5.f, (float)p.number(kLast)));
 }
 
 void Comfort::show(float bright, float warm) {
@@ -105,8 +129,9 @@ void Comfort::show(float bright, float warm) {
 void Comfort::aim(double seconds) {
   auto& p = fA.frame().prefs;
   const bool n = night();
-  const float bright = (n ? std::clamp((float)p.number("comfort.brightness") / 100, 0.5f, 1.f) : 1.f) * (fIdle ? kIdleBright : 1.f);
-  const float warm = n ? std::clamp((float)p.number("comfort.warmth") / 100, 0.f, 1.f) : 0.f;
+  const float u = n ? level() / 100 : 0;
+  const float bright = (1 - u * (1 - std::clamp((float)p.number("comfort.brightness") / 100, 0.5f, 1.f))) * (fIdle ? kIdleBright : 1.f);
+  const float warm = u * std::clamp((float)p.number("comfort.warmth") / 100, 0.f, 1.f);
   fFade->start(bright, warm, seconds);
 }
 
@@ -116,7 +141,7 @@ void Comfort::arm() {
   const double now = clock();
   double in = -1;
   if (p.flag("comfort.idleDim") && !fIdle) in = std::max(1.0, fLast + kIdleAfter - now);
-  if (p.flag("comfort.night") && p.text("comfort.nightWhen") == "clock") {
+  if (level() > 0 && p.text("comfort.nightWhen") == "clock") {
     const int t = minuteOfDay();
     for (const char* k : {"comfort.nightFrom", "comfort.nightTo"}) {
       const int d = (minuteOf(p.text(k)) - t + 1440) % 1440;
@@ -165,6 +190,8 @@ void Comfort::apply(const std::string& id) {
   }
   if (id.empty() || id == "comfort.focus") setFocus(p.flag("comfort.focus"));
   if (id == "comfort.focus" || id == "comfort.staticDim") return;
+  if (id == kLevel && level() > 0) p.set(kLast, Json((double)level()));
+  if (id == kLast) return;
   if (id == "comfort.idleDim") { fIdle = false; fLast = clock(); }
   aim(id.empty() ? 0 : 0.2);
   arm();

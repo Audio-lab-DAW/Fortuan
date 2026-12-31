@@ -242,6 +242,10 @@ SkColor ArrangeScreen::shownColour(const std::string& id) const {
   return pageC(0xffd5d6da);
 }
 
+void ArrangeScreen::keysNamed(bool qwerty) {
+  if (fKeysLit) fKeysLit->setQwerty(qwerty);
+}
+
 void ArrangeScreen::barWords(bool on) {
   if (on == WebButton::words) return;
   WebButton::words = on;

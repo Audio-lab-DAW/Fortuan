@@ -193,6 +193,7 @@ void ArrangeScreen::edited(bool reload) {
   if (!fSong) return;
   if (const auto& u = fSong->history().undoSteps(); !u.empty()) crash::step("edit: " + u.back().label);
   ++phEpoch;
+  if (fClock && !playing()) fClock->set(fBeat, fSong.get());  // the song's parts, tempo and length stand in it
   syncLive();
   if (int a, b; !sel.empty() && fSong->findClip(*sel.begin(), a, b)) { for (ArrOverview* o : fOverviews) o->editedAt(fSong->tracks[(size_t)a].clips[(size_t)b].start); }
   // drop selected clips that are gone

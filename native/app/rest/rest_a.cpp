@@ -274,7 +274,7 @@ void installA(AppCore& app, Reg& C) {
     ap->ui().notify(on ? "MPE input is on: every finger bends, presses and slides its own note" : "MPE input is off", 0);
   }, [pp] { return pp->get("midi.mpe").str("auto") != "off"; });
   tog("view.midiio", "MIDI In / Out display on or off", "View", "midi in out activity display", "view.midiio", true,
-      "MIDI In / Out display is on: two lights in the transport bar while a MIDI device is on", "MIDI In / Out display is off");
+      "MIDI In / Out display is on: two arrows in the transport bar while a MIDI device is on", "MIDI In / Out display is off");
   tog("rec.midiTakes", "Loop recording of notes: take lanes or one take", "Edit", "takes loop overdub comp", "midi.takesOverdub", false,
       "Loop recording of notes: every pass goes into one take (overdub)", "Loop recording of notes: every pass becomes its own take lane");
   // core/app_settings.cpp tells the engine
@@ -291,6 +291,10 @@ void installA(AppCore& app, Reg& C) {
   A->onClockFormat = [pp](const std::string& f) { pp->set("arrange.clock", Json(f)); };
   pp->observe([A, pp](const std::string& id) { if (id == "arrange.clock") A->setClockFormat(pp->text(id)); });
   A->setClockFormat(P.text("arrange.clock"));
+  for (const char* k : {"arrange.loopShows", "arrange.barShows", "arrange.timeShows", "arrange.tempoShows", "arrange.loudShows"}) {
+    pp->observe([A, pp, k = std::string(k)](const std::string& id) { if (id == k) A->barShows(k, pp->text(k)); });
+    A->barShows(k, P.text(k));
+  }
   // task RST-A: what the Master lane shows, its lines and its height
   P.define("arrange.master", Json(std::string("loud")));
   P.define("arrange.masterBeats", Json(true));

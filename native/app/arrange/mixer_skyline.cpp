@@ -20,7 +20,7 @@
 namespace fn::ui {
 
 namespace {
-constexpr float kPad = 3, kMasterW = 7, kHigh = 20, kFoot = 0.8f;  // the drawing's measures: the tracks begin at 3, the master's 7 end at 3
+constexpr float kPad = 3, kMasterW = 7, kFoot = 0.8f;  // the drawing's measures: the tracks begin at 3, the master's 7 end at 3
 constexpr float kLeast = 2;                                        // a column is no narrower
 constexpr int kMost = 64;                                          // and there are never more
 constexpr int kReds = 20;                                          // the red fades in this many steps
@@ -276,15 +276,18 @@ std::string MixerButton::hintAt(SkPoint) const {
 // ============================================================================================ the picture
 
 void MixerButton::skyline(SkCanvas* c, const Ctx& x) {
-  const Theme& th = x.th.screen ? *x.th.screen : x.th;  // a small screen: dark in a light theme too
+  const Theme& th = x.th;
   const SkRect b = cell();
   const bool on = onFn ? onFn() : fOn, down = fPressed && hovered();
   const float g = on ? 0 : std::clamp(fGlow.at(fNow), 0.f, 1.f);
   const int lit = on ? kNone : over();
-  SkColor ground = on ? mix(th.accent, th.well, 0.24f) : mix(SK_ColorWHITE, th.well, 0.045f * g);
-  if (down) ground = mix(ground, SK_ColorBLACK, 0.8f);
+  // the same gray as its four neighbours, the levels float on it and the word stands under them (Ilja's pick, 30 Dec 2026)
+  const SkColor rest = th.flat ? shaded(th.strip) : pageC(0xff30313a);
+  SkColor ground = on ? mix(th.accent, rest, 0.42f) : mix(th.light ? SK_ColorBLACK : SK_ColorWHITE, rest, 0.06f * g);
+  if (down) ground = mix(ground, SK_ColorBLACK, 0.86f);
   const float rad = ctlCorner(4);
-  c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(ground));
+  openFace(c, th, b, false, false, false);
+  if (ground != rest) c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fillP(ground));
   const float back = lit != kNone ? 1 - 0.45f * g : 1;  // the others step back
   auto col = [&](SkColor k, float a = 1) { return mix(k, ground, a * back); };
   const SkColor grey = mix(th.lab, th.mut, 0.4f), red = th.meter[3];
@@ -295,11 +298,13 @@ void MixerButton::skyline(SkCanvas* c, const Ctx& x) {
   };
   auto redOf = [&](const Bar& k) { return fColours == Colours::Heat ? 0.f : k.red / (float)kReds; };  // the scale ends in red itself
   const int n = (int)fSky.size();
-  const float foot = b.bottom() - kFoot;
+  const bool word = worded();
+  const float line = wordLine(bounds()), foot = word ? line - kWordCap - 2 : b.bottom() - kFoot, high1 = foot - b.top() - (word ? 4 : 2);
   auto high = [](const Bar& k) { return k.h / (float)kSteps; };
-  auto yAt = [&](float h) { return foot - kHigh * h; };
+  auto yAt = [&](float h) { return foot - high1 * h; };
   {
     SkAutoCanvasRestore ar(c, true);
+    if (word) c->clipRect(SkRect::MakeLTRB(b.left(), b.top(), b.right(), foot));
     c->clipRRect(SkRRect::MakeRectXY(b.makeInset(0.9f, 0.9f), std::max(0.f, rad - 0.9f), std::max(0.f, rad - 0.9f)), true);
     const Field f(b, n);
     if (n > 0) {
@@ -336,7 +341,6 @@ void MixerButton::skyline(SkCanvas* c, const Ctx& x) {
       c->drawPath(p.detach(), q);
     }
     const float m = b.right() - kPad - kMasterW, bw = (kMasterW - 0.8f) / 2;
-    c->drawRect(SkRect::MakeLTRB(m - 1.6f, b.top(), b.right(), b.bottom()), fillP(mix(SK_ColorBLACK, ground, 0.4f)));
     for (int k = 0; k < 2; ++k) {
       const float h = high(fLrBar[k]);
       if (h > 0) c->drawRect(SkRect::MakeLTRB(m + k * (bw + 0.8f), yAt(h), m + k * (bw + 0.8f) + bw, b.bottom()), fillP(col(mix(red, base(h), redOf(fLrBar[k])))));
@@ -351,30 +355,25 @@ void MixerButton::skyline(SkCanvas* c, const Ctx& x) {
         if (z - a < kLeast) { const float mid = own.mid(lit); a = mid - kLeast / 2; z = mid + kLeast / 2; }
         if (n > 0) { const Bar& k = fSky[(size_t)std::min(n - 1, lit * n / tracks)]; h = high(k); r = redOf(k); }
       }
-      c->drawRect(SkRect::MakeLTRB(a, b.top(), z, b.bottom()), fillP(withAlpha(SK_ColorWHITE, 0.13f * g)));
+      c->drawRect(SkRect::MakeLTRB(a, b.top(), z, b.bottom()), fillP(withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.13f * g)));
       if (h > 0) c->drawRect(SkRect::MakeLTRB(a, yAt(h), z, b.bottom()), fillP(withAlpha(r > 0.5f ? red : th.ink, g)));
       const float y = yAt(fCap);
-      SkPaint cap = fillP(withAlpha(SK_ColorWHITE, g));
+      SkPaint cap = fillP(withAlpha(th.ink, g));
       cap.setAntiAlias(true);
       c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(a - 0.4f, y - 1.1f, z + 0.4f, y + 1.1f), 0.7f, 0.7f), cap);
     }
-    {  // the name, written out, with or without words on the bar (Ilja, 28 Dec 2026: three sliders beside the Browser's three books looked odd)
-      const std::string& name = fLabel->text();
-      const SkFont f8 = x.text.inter(600, 8);
-      SkPaint line = fillP(ground);  // an edge in the box's own colour keeps it readable over loud levels
-      line.setAntiAlias(true);
-      line.setStyle(SkPaint::kStroke_Style);
-      line.setStrokeWidth(2.4f);
-      line.setStrokeJoin(SkPaint::kRound_Join);
-      utf8::draw(c, name, b.left() + 4.2f, b.top() + 9.6f, f8, line);
-      utf8::draw(c, name, b.left() + 4.2f, b.top() + 9.6f, f8, fillP(mix(on || hovered() ? (SkColor)SK_ColorWHITE : th.ink, ground, 0.92f)));
-    }
   }
-  SkPaint edge = fillP(on ? th.accent : withAlpha(SK_ColorWHITE, 0.17f + 0.25f * g));
+  if (word) {
+    const std::string& name = fLabel->text();
+    const SkFont wf = x.text.inter(600, kWordSize);
+    utf8::draw(c, name, std::round(b.centerX() - utf8::width(wf, name) / 2), line, wf, fillP(wordInk(x)));
+  }
+  if (!on) return;
+  SkPaint edge = fillP(th.accent);
   edge.setAntiAlias(true);
   edge.setStyle(SkPaint::kStroke_Style);
-  edge.setStrokeWidth(0.8f);
-  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.4f, 0.4f), std::max(0.f, rad - 0.4f), std::max(0.f, rad - 0.4f)), edge);
+  edge.setStrokeWidth(1);
+  c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), std::max(0.f, rad - 0.5f), std::max(0.f, rad - 0.5f)), edge);
 }
 
 // ============================================================================================ the tag

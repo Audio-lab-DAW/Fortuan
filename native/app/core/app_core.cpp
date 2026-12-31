@@ -75,6 +75,7 @@
 #include "frame/keyboard_pic.h"
 #include "frame/settings_mouse.h"
 #include "frame/settings_theme.h"
+#include "frame/settings_look.h"
 #include "frame/windows_more.h"  // task NGP settings
 #include "frame/axolotl.h"
 #include "frame/settings.h"
@@ -1085,6 +1086,25 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     d.id = id; d.title = title; d.group = "Help"; d.run = std::move(run); d.keywords = kw;
     fFrame->cmds.add(std::move(d));
   };
+  fArr->prefPics = [this](const std::string& id, const std::vector<std::string>& only) {
+    ui::MenuItem m;
+    m.icons = true;
+    const frame::SettingRow* r = frame::findSetting(id);
+    if (!r) return m;
+    for (const std::string& o : r->options) {
+      const std::string value = o.substr(0, o.find('|')), key = id + "=" + value;
+      if (!only.empty() && std::find(only.begin(), only.end(), value) == only.end()) continue;
+      ui::MenuItem k;
+      k.label = frame::settingPicName(key);
+      k.tip = o.substr(o.find('|') + 1);
+      k.checked = fFrame->prefs.text(id) == value;
+      k.sideW = 66;
+      k.side = [key](SkCanvas* c, const ui::Ctx& x, const SkRect& b, bool lit) { frame::drawSettingPic(c, x, key, b, lit); };
+      k.run = [this, id, value] { fFrame->prefs.set(id, frame::Json(value)); };
+      m.kids.push_back(std::move(k));
+    }
+    return m;
+  };
   fArr->prefItem = [this](const std::string& id, const std::string& label) {
     ui::MenuItem m;
     m.label = label;
@@ -1170,6 +1190,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   vocal::install(*this);             // the Vocal window (vocal/window.cpp)
   rebuild::install(*this);           // Rebuild Song from Audio (rebuild/rebuild_cmd.cpp)
   fComfort = std::make_unique<Comfort>(*this);
+  fArr->nightNow = [this] { return fComfort->level(); };
+  fArr->setNight = [this](float v) { fComfort->setLevel(v); };
   ui::SettingsMark* mark = fArr->settingsMark();
   mark->front = [this] { return !fInBack && !fComfort->idle(); };
   frame::axolotlHost().later = [this](double s) { fHost.callLater(s); };  // the turning axolotl of the Settings card
@@ -1809,7 +1831,7 @@ void AppCore::appShown(bool shown) {
   if (shown && fComfort) nowAndThen();
   if (fFiles2) fFiles2->hear();
   if (shown && fComfort) readPower();
-  if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.night"); }  // the computer may have slept past the hour
+  if (shown && fComfort) { fComfort->input(); fComfort->apply("comfort.nightLevel"); }  // the computer may have slept past the hour
   applyRates();
   cloudShown(shown);
   togetherShown(shown);

@@ -7,6 +7,8 @@
 //   - the Map under it: map_panel.h
 // Look only: every control runs what the native app already does. Drawing rules (docs/perf/cpu-rules.md): no timers.
 #pragma once
+#include <array>
+#include <cmath>
 #include <functional>
 #include <string>
 #include <vector>
@@ -43,6 +45,11 @@ struct BarLook {
 };
 bool drawWorn(SkCanvas* c, const BarLook& l, const SkRect& box, SkColor ink);  // false = there is none: the button draws its own
 
+// The transport bar's parts are all this high, and every word under a sign stands on one line: capitals exactly 6 points high and
+// whole points from the edge, so that no letter is blurred (Ilja's picks, 30 Dec 2026)
+constexpr float kBarTall = 32, kWordSize = 8.25f, kWordCap = 6;
+inline float wordLine(const SkRect& b) { return std::round(b.centerY()) + kBarTall / 2 - 3; }  // the word's foot in a part whose middle is the bar's
+
 class WebButton : public Button {
  public:
   enum Style { Seg, Lcd, Plain, Tab };
@@ -60,6 +67,9 @@ class WebButton : public Button {
   // The words (Settings > Look > Words on the bar). Off, as it comes (Ilja, 28 Dec 2026: "no words"): the picture alone, larger, in the
   // middle. A name the user gave stays in sight.
   static bool words;
+  // The five buttons at the right end (Ilja's pick, 30 Dec 2026): always with their word, in one gray; open = the whole face is blue
+  bool captioned = false, wordLeft = false;  // wordLeft: a word that changes begins at the same place
+  bool worded() const { return (words || named || captioned) && bounds().height() >= 24; }  // the top row has no room for words
   bool named = false;
   float signTall = 17;            // the picture's height without words
   SkColor tinyInk = 0xffa3a7b3;
@@ -99,6 +109,10 @@ class WebButton : public Button {
   void light(SkCanvas* c, const Ctx& x, bool on, float rad);
   const Icon* fIcon;
 };
+
+// the face and the word of the five buttons at the right end of the transport bar; b = the whole face
+void openFace(SkCanvas* c, const Theme& th, const SkRect& b, bool on, bool hot, bool down);
+SkColor wordInk(const Ctx& x);
 
 // the page's .cb button group: one rounded face, the buttons side by side with hairlines between
 class WebGroup : public View {
@@ -141,13 +155,19 @@ void drawLcd(SkCanvas* c, const SkRect& r, float radius = 9);
 // loop start / end read-out (bars. beats. sixteenths. ticks)
 class LocatorLcd : public View {
  public:
-  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { height(28); cursor = Cursor::SizeV; card = 9; themeChanged(); }
-  void themeChanged() override { width(flatLook() ? kFlatW : kW); }
-  static constexpr float kW = 124, kFlatW = 69;  // the flat look has no box around it
+  LocatorLcd(ArrangeScreen* s, bool end) : fS(s), fEnd(end) { height(kBarTall); cursor = Cursor::SizeV; card = 9; themeChanged(); }
+  void themeChanged() override { width(fBoth ? (fNarrow ? kBothSmall : kBothW) : flatLook() ? kFlatW : kW); }
+  static constexpr float kW = 124, kBothW = 196, kBothSmall = 150, kFlatW = 69;  // the flat look has no box around it
   void paint(SkCanvas* c, const Ctx& x) override;
   bool pointer(const PointerEvent& e, SkPoint p) override;  // drag up/down: whole bars
   bool holdsPointer() const override { return true; }
-  std::string describe() const override { return fEnd ? "loop end" : "loop start"; }
+  std::string describe() const override { return fBoth ? "loop in the song" : fEnd ? "loop end" : "loop start"; }
+  Cursor cursorAt(SkPoint p, uint32_t mods) const override;
+  // one box with the whole song, the loop lit in it (Ilja's picks LP 3 and LE 2, 30 Dec 2026); the right locator is put away
+  void setBoth(bool on);
+  bool both() const { return fBoth; }
+  void setNarrow(bool on) { if (fNarrow != on) { fNarrow = on; themeChanged(); invalidate(); } }  // a narrow window: a shorter song before it is put away
+  SkPoint flagAt(bool end) const;  // the middle of an end's flag, local points
   double beat() const;
   const song::Section* part() const;  // the part of the song (section) it lies in, null = none
   std::function<void(SkPoint)> onMenu;  // right-click
@@ -157,6 +177,15 @@ class LocatorLcd : public View {
 
  private:
   void paintFlat(SkCanvas* c, const Ctx& x);
+  void paintBoth(SkCanvas* c, const Ctx& x);
+  bool pointerBoth(const PointerEvent& e, SkPoint p);
+  int hitBoth(SkPoint p) const;  // 1 / 2 = its start / end, 3 = the lit piece, 0 = beside it
+  SkRect songRect() const;
+  double span() const;
+  bool fBoth = false, fNarrow = false, fMoved = false;
+  int fHot = 0, fGrab = 0;
+  double fA0 = 0, fZ0 = 0, fEnd0 = 0;
+  SkPoint fDown{0, 0};
   ArrangeScreen* fS;
   bool fEnd;
   float fY0 = 0;
@@ -171,7 +200,7 @@ class TempoLcd : public NumberField {
   // the whole number large, always three decimals behind it, smaller and fainter, and every digit in a place of its own,
   // so nothing moves whatever the tempo is. A drag on the whole number moves whole BPM and leaves the decimals alone, a
   // drag on the decimals moves hundredths; Shift makes either ten times finer.
-  TempoLcd() : NumberField(120, 20, 999, "BPM", kDecimals) { screen = true; width(92); height(28); step = 1; }
+  TempoLcd() : NumberField(120, 20, 999, "BPM", kDecimals) { screen = true; width(92); height(kBarTall); step = 1; }
   static constexpr int kDecimals = 3;
   bool boxed = false;  // it stands in a box that draws the screen (with the metronome beside it)
   void paint(SkCanvas* c, const Ctx& x) override;
@@ -184,11 +213,19 @@ class TempoLcd : public NumberField {
   std::string hintAt(SkPoint) const override;
   std::function<void()> onGrab, onDrop;  // a drag starts and ends (one undo step)
   bool dragging() const;                 // the number is held: nothing else may write into it
+  // four lights walk along with the beat under the number (Ilja's pick VE 2, 30 Dec 2026); the ruler takes their place
+  void setLights(bool on);
+  bool lights() const { return fLights; }
+  void beatAt(int beat, int of);  // the beat of the bar at the playhead
   float pointX() const { return fPointX; }  // where the decimals start, from the box's left edge
   static constexpr float kStepW = 15;
   int hot = 0;  // -1 / 1: the pointer is over − / +
 
  private:
+  SkRect lightsRect() const;
+  void paintLights(SkCanvas* c, const Ctx& x, float alpha) const;
+  bool fLights = false;
+  int fBeat = 0, fOf = 4;
   double fShown = -1;   // the tempo the ruler shows; -1 = the tempo itself
   double fTickAt = -1;  // the last step's time
   double fDrawn = -1;   // where the ruler stood in the last picture
@@ -207,7 +244,7 @@ std::string clockText(double seconds, const std::string& format);
 // width). The tick strip at the foot scrolls with the playhead.
 class ArrClock : public View {
  public:
-  static constexpr float kW = 138, kTall = 28;
+  static constexpr float kW = 150, kTall = kBarTall;
   ArrClock();
   BarLook worn;  // the sign before the time
   std::function<void()> onBar;  // a click on the BAR box
@@ -225,8 +262,35 @@ class ArrClock : public View {
   const std::string& format() const { return fFormat; }
   const std::string& timeText() const { return fTime; }
   const std::string& barText() const { return fBars; }
+  // ---- versions (bar_versions.cpp), from Settings > Arrange > Bar read-outs or the right-click menu
+  enum class Bar { All, Beat, Part, Lights, InPart };
+  enum class Time { Played, Left, Both, Next, Song };
+  static Bar barOf(const std::string& id);
+  static Time timeOf(const std::string& id);
+  void setShows(const std::string& bar, const std::string& time);
+  struct Piece { float a = 0, b = 0; SkColor col = 0; bool operator==(const Piece&) const = default; };  // a part of the song, 0..1 of it
+  struct Said {  // what the version shows now
+    std::string bar, name, of, played, left, next, in2;
+    SkColor col = 0, nextCol = 0;
+    int beat = 0, beats = 4, in = 0, place = 0;
+    std::vector<Piece> pieces;
+    bool operator==(const Said&) const = default;
+  };
+  Time timeShows() const { return fTimeAs; }
+  const Said& said() const { return fSaid; }
+  std::function<void(int beat, int of)> onBeat;  // the beat of the bar at the playhead
 
  private:
+  static constexpr float kBarY = 13, kTimeY = 24;  // the two lines the numbers stand on
+  static constexpr float kDotsW = 30;  // the room of the beat dots
+  bool dotted() const { return fBar != Bar::Lights && fTimeAs != Time::Both && fTimeAs != Time::Next; }
+  static constexpr float kFrom = 36;  // where the numbers begin when they do not end at the right
+  bool reckon(double beat, const song::Song* S);
+  void paintBar(SkCanvas* c, const Ctx& x) const;
+  void paintTime(SkCanvas* c, const Ctx& x) const;
+  Bar fBar = Bar::All;
+  Time fTimeAs = Time::Played;
+  Said fSaid;
   std::string fBars, fTime, fFormat = "hms";
   int fSix = 0, fCells = 16, fPer = 4;  // sixteenths in the bar, and in one of its beats
   // the tick strip (10 points a beat, a long tick every bar) scrolls with the playhead: it rolls by how far it moved, at most 3 points a frame (bigger steps would look like jitter or like running backwards)
@@ -239,13 +303,15 @@ class ArrClock : public View {
   SkRect strip() const;
 };
 
-// the native CPU meter (Ilja, 22 Dec: no box, floating text): CPU and one number, refreshed at most once a second by the app
+// the native CPU meter (Ilja, 30 Dec): its last seconds as a wave, CPU and one number under it; a new reading at most once a second
 class CpuMeter : public Button {
  public:
   static constexpr float kW = 62;
-  CpuMeter() : Button("") { width(kW); height(28); fLabel->setHidden(true); }
+  CpuMeter() : Button("") { width(kW); height(kBarTall); fLabel->setHidden(true); }
   void set(double pct) { int v = (int)std::lround(pct); if (v != fV) { fV = v; invalidate(); } }
   int value() const { return fV; }  // -1 = nothing to measure
+  static constexpr int kPast = 27;  // readings in its wave, one a second, two points apart
+  int past(int ago) const { return ago < fCount ? fPast[(size_t)((fNext + kPast - 1 - ago) % kPast)] : -1; }  // 0 = the newest
   // the engine's load, 0..100 (-1 = none); asked at most once a second: while frames are drawn and a few seconds after Stop
   std::function<double()> read;
   void sample(bool playing);
@@ -257,16 +323,19 @@ class CpuMeter : public Button {
   std::string describe() const override { return "CPU " + (fV < 0 ? std::string("-") : std::to_string(fV) + "%"); }
 
  private:
+  void keep();
+  std::array<int, kPast> fPast{};
+  int fNext = 0, fCount = 0;
   int fV = -1, fLeft = 0;
   double fAt = -1;
 };
 
-// MIDI In / Out Display (Settings > Record and MIDI): two small words with a light each. In: a message came from a keyboard or
+// MIDI In / Out Display (Settings > Record and MIDI): an arrow down for in and one up for out, and MIDI under them. In: a message came from a keyboard or
 // controller. Out: one went to a control surface, or the MIDI clock runs. Drawn again only when a light goes on or off.
 class MidiLights : public Button {
  public:
   static constexpr float kW = 40, kLit = 0.14f;  // seconds a light stays on after the last message
-  MidiLights() : Button("") { width(kW); height(28); fLabel->setHidden(true); menuMark = false; }
+  MidiLights() : Button("") { width(kW); height(kBarTall); fLabel->setHidden(true); menuMark = false; }
   void light(bool out);
   bool lit(bool out) const { return fOn[out]; }
   void wake(double now) override;
@@ -283,7 +352,7 @@ class MidiLights : public Button {
 class LinkSign : public Button {
  public:
   static constexpr float kW = 38;
-  LinkSign() : Button("") { width(kW); height(28); fLabel->setHidden(true); menuMark = false; }
+  LinkSign() : Button("") { width(kW); height(kBarTall); fLabel->setHidden(true); menuMark = false; }
   void show(int others, bool waits);
   int others() const { return fOthers; }
   bool waits() const { return fWaits; }

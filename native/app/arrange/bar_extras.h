@@ -1,6 +1,6 @@
 // Fortuan Native (task RST-B): the extra parts of the transport bar (the old app's "Edit transport bar" > Add): a flexible gap,
 // a fixed space, a divider, time of day, song progress, tap tempo, loop length, work timer, section, previous / next section,
-// MIDI light, clip counter. Added on the Workshop's Controls page; kept in the setting ui.extras ("tod.1,gap.1").
+// MIDI light, clip counter, Night (a moon that opens its slider). Added on the Workshop's Controls page; kept in the setting ui.extras ("tod.1,gap.1").
 #pragma once
 #include <functional>
 #include <string>
@@ -37,11 +37,12 @@ class BarExtra : public View {
   const ExtraKind& kind() const { return fKind; }
 
  private:
+  void slide(float x);  // Night: the slider goes to this place
   ArrangeScreen* fS;
   const ExtraKind& fKind;
   std::string fText, fSub;
   float fPart = 0;      // progress 0..1
-  bool fHot = false, fBig = false;
+  bool fHot = false, fBig = false, fHeld = false;
   int fOver = 0;        // the arrow under the pointer (-1, 1)
   SkColor fInk = 0;
 };

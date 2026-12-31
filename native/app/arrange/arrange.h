@@ -452,7 +452,12 @@ class ArrangeScreen : public View, public ClipsHost {
   // ---- the bars' right-click menus (bar_menus.cpp): hooks set by AppCore
   std::function<bool(const std::string&)> hasCmd;        // the app has this command
   std::function<std::string(const std::string&)> pref;   // a setting as text ("" = its default)
+  std::function<float()> nightNow;  // Night, 0 (off) to 100: the slider of Settings > Look, and of the bar's Night part
+  std::function<void(float)> setNight;
   std::function<void(const std::string&, const std::string&)> setPref;  // "" = back to the default
+  // the versions of a button as a row of drawings at the top of its menu; only = these choices, none = all
+  std::function<MenuItem(const std::string& id, const std::vector<std::string>& only)> prefPics;
+  void versionsFirst(std::vector<MenuItem>& m, const std::vector<std::pair<const char*, const char*>>& rows, const std::vector<std::string>& only = {});  // rows: a setting and its name (bar_versions.cpp)
   std::function<MenuItem(const std::string& id, const std::string& label)> prefItem;  // a setting as a menu row: a tick, or a list of its choices
   void cpuMenu();  // the arrow beside CPU: the heaviest tracks, the Mixer's performance impact and every setting that changes the load
   void addControlItems(std::vector<MenuItem>& items, const std::string& id);  // "Hide the ..." and "Customise the ..."
@@ -536,6 +541,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void partsMenu(LocatorLcd* l, SkPoint at);
   void shrinkBar(bool on);                                // Settings > Layout > Shrink the transport bar
   void shelfTab(bool on);                                 // Settings > Layout > Bar's hover row
+  void keysNamed(bool qwerty);  // the keyboard button says and shows what the computer's keys are now
   void barWords(bool on);                                 // Settings > Look > Words on transport bar
   void barIslands(bool on);                               // Settings > Layout > Bar as three islands
   void midiSeen(int note);                                // a note came in from a keyboard or controller
@@ -1281,6 +1287,9 @@ class ArrangeScreen : public View, public ClipsHost {
   TrackSign trackSign(const std::string& id) const;  // what a track does now: it records, or it is being made
   bool recordingAudio = false;                       // nothing is skipped while audio records
   void setClockFormat(const std::string& f);         // hms | ms | tc
+  void barShows(const std::string& id, const std::string& v);  // which version of a read-out the bar shows (bar_versions.cpp)
+  size_t fLoopFold = 0;  // the bar's fold that makes the one loop box shorter
+  std::string fBarShows = "all", fTimeShows = "played";
   std::function<void(const std::string&)> onClockFormat;
   ArrClock* clock() const { return fClock; }
   View* chordRow = nullptr;

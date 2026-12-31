@@ -1314,17 +1314,24 @@ void testComfort(Rig& r) {
   const uint64_t painted = W.stats().framesDrawn;
   num("comfort.brightness", 50);
   num("comfort.warmth", 0);
-  P.set("comfort.night", frame::Json(true));
+  num("comfort.nightLevel", 100);
   const SkColor dark = color(px, py);
   check(W.veiled() && std::abs((int)SkColorGetR(dark) - (int)SkColorGetR(day) / 2) <= 2 && std::abs((int)SkColorGetB(dark) - (int)SkColorGetB(day) / 2) <= 2, "Night: 50 % brightness halves every colour");
   num("comfort.warmth", 100);
   const SkColor warm = color(px, py);
   check(SkColorGetB(warm) < SkColorGetB(dark) && std::abs((int)SkColorGetR(warm) - (int)SkColorGetR(dark)) <= 1, "Night: warmth takes the blue away");
   check(W.stats().framesDrawn == painted, "Night: nothing is painted again for it");
-  num("comfort.brightness", 80);
-  num("comfort.warmth", 40);
+  num("comfort.nightLevel", 50);
+  const SkColor half = color(px, py);
+  check(std::abs((int)SkColorGetR(half) - (int)SkColorGetR(day) * 3 / 4) <= 2 && SkColorGetB(half) > SkColorGetB(warm), "Night: half the slider is half as dark and half as warm");
+  P.reset("comfort.brightness");
+  P.reset("comfort.warmth");
   r.settle(0.5);
   r.shot("comfort-night");
+  r.app->frame().cmds.run("view.night");
+  check(!C.night() && C.level() == 0, "Night: its command switches it off");
+  r.app->frame().cmds.run("view.night");
+  check(C.night() && C.level() == 50, "Night: and back to where the slider stood");
   int minute = 12 * 60;
   C.minuteOfDay = [&] { return minute; };
   P.set("comfort.nightWhen", frame::Json("clock"));
@@ -1335,7 +1342,7 @@ void testComfort(Rig& r) {
   check(C.night(), "Night: over midnight");
   minute = 7 * 60;
   check(!C.night(), "Night: off at the second hour");
-  P.set("comfort.night", frame::Json(false));
+  num("comfort.nightLevel", 0);
   r.settle(0.5);
   check(!W.veiled(), "Night: off, the picture is as it was");
   // dim when idle

@@ -1878,6 +1878,7 @@ void testWindows(const std::string& out) {
     for (int i = 0; i < 90; ++i) { cpu->invalidate(); r.settle(1 / 60.0); }  // 1.5 s of drawn frames: AppCore asks the meter
     cpu->wakeAt(r.now + 1.5);  // plays on: it wakes itself
     check(cpu->value() == 37 && asked >= 1 && asked <= 2, "CPU meter: shows the engine's load, asked at most once a second");
+    check(cpu->past(0) == 37 && cpu->past(asked - 1) == 37 && cpu->past(asked) == -1, "CPU meter: every reading is kept for its wave, once");
     r.fr().cmds.run("view.cpu");
     check(r.findAny("Sound 37 %") != nullptr, "CPU box: the big number is the one in the transport bar");
     r.shot("cpu-box-engine");
