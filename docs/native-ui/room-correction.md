@@ -6,7 +6,7 @@ any spot in any order, measure again, several passes, a curve that grows while i
 
 **Tried only in rooms made by arithmetic and over a cable. Not yet in a real room, with a real microphone or a real speaker.**
 
-- **Where:** the Live menu, Settings > Arrange > Live, the menu Transport > Live, the command `room.correct`.
+- **Where:** the Live menu, Settings > Live, the menu Transport > Live, the command `room.correct`.
 - **Where it sits:** at the very end of what the device plays (`native/engine/mix/np_room.h`), behind every meter. Never in an export, a
   recording or the song.
 - **Apply:** measuring and settings change the curves on screen at once and the sound only at Apply. `preview` lets you hear it before.
