@@ -127,6 +127,21 @@ def heard(name, on):
 (l0, t0), (l1, t1) = heard("in_off", False), heard("in_on", True)
 check(l0 == 0 and l1 == 1 and t0 and t1 and abs(t0 - t1 - HOLD) < SR // 20, "the input is heard sooner by all the track waited", [t0, t1])
 
+# 5b. "Skip slow effects while you play": a compressor that looks 10 ms ahead is left out of the played track
+def latent(name, slow):
+    E = engine(name); s = scene(); s["nodes"][0]["clips"][0]["notes"] = [n for n in s["nodes"][0]["clips"][0]["notes"] if n["s"] != 4]
+    s["nodes"][0]["delay"] = 0; s["nodes"][0]["fx"] = [{"type": "comp", "id": "f1", "p": {"look": 10, "threshold": 0, "ratio": 1, "makeup": 0}}]
+    load(E, name, s); E.cmd(**dict(PLAYED, slow=slow))
+    E.cmd(cmd="play", beat=0, inMs=50); time.sleep(1.2)
+    lat = next(t for t in E.cmd(cmd="lat")["tracks"] if t["id"] == "a")
+    time.sleep(3); E.cmd(cmd="stop"); time.sleep(0.1); x = done(E); b = onsets(x, 1, 0.3); a = onsets(x, 0)
+    return lat, [min((n - c for n in a), key=abs) for k, c in enumerate(b[:-1]) if k != 3]   # no note at beat 4
+l0, d0 = latent("slow_kept", 0); l1, d1 = latent("slow_out", 3); l2, d2 = latent("slow_under", 12)
+check(l0["skip"] == [] and l0["all"] >= 480, "no limit: the slow effect stays", [l0])
+check(l1["skip"] == [0] and l1["all"] < 480, "over 3 ms: it is left out", [l1])
+check(l2["skip"] == [], "under 12 ms: it stays", [l2])
+check(together(d0) and together(d1) and together(d2), "left out or not, the track's own clips stay with the others", [d0, d1, d2])
+
 # 6. an export with a named track is the export without (renders never see it)
 E = EngineBase(); time.sleep(0.2); E.cmd(cmd="open", rate=SR, buffer=128)
 def bounce(name):

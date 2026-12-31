@@ -785,6 +785,7 @@ void AppCore::wireSettings() {
   };
   headroom();
   fArr->engine().reducedLatency(p.flag("audio.lowMonitor"));
+  fArr->engine().skipSlow(std::atof(p.text("audio.skipSlow").c_str()));
   p.observe([this, wheel, undoFile, inputs, arming, headroom, apart](const std::string& id) {
     auto& p = fFrame->prefs;
     if (id == "plugins.apart" || id == "plugins.standby") { apart(); if (id == "plugins.standby") fStandby->changed(); }
@@ -795,6 +796,7 @@ void AppCore::wireSettings() {
       if (p.flag(id) && !fRoom->applied()) openRoomWindow(*this);  // nothing measured yet
     }
     if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
+    if (id == "audio.skipSlow") fArr->engine().skipSlow(std::atof(p.text(id).c_str()));
     if (id == "export.seedOn") song::fixedSeed = p.flag(id);
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer" || id == "audio.direct") openAudioDevice(!fSound->switching());
     else if (id == "audio.upsample" || (id == "audio.upsampleFilter" && p.text("audio.upsample") != "off")) { openAudioDevice(false); fSound->sayUpsampling(); }
