@@ -5,10 +5,10 @@ Echo Tape is a tape and analogue echo effect. Instead of repeating a sound clean
 (Source of every name and range below: the Echo Tape panel in `index.html`, the engine in `native/engine/core/dev_echotape.h`, and `docs/research-echo-tape.md`. The recipes are starting points to tune by ear.)
 
 ## In Fortuan (the native app, from 1.851)
-- The picture shows the sound and its echoes over the time: what the left side plays stands above the middle line, the right side's part below it. Short times get more room than long ones. Drag the first echo sideways for **Time** (with a note value it takes the note that lies nearest), the second one up and down for **Repeats**, the ring for **Swing**.
+- The picture shows the sound and its echoes over the time: what the left side plays stands above the middle line, the right side's part below it. Short times get more room than long ones. Drag the first echo sideways for **Time** (with a note value it takes the note that lies nearest), the second one up and down for **Feedback**, the ring for **Swing**.
 - Under it is the tone: the first echo, and thinner the fourth, so you see how fast the repeats get dark. Drag its two points for **Cut low** and **Cut high**.
 - **Mode** has five ways: One echo, Two sides, Bounce, Pattern, Eight heads. In Two sides and Bounce the right side has its own point.
-- In **Pattern** the picture is the pattern: drag an echo sideways and up or down, double-click an empty place for a new one, double-click an echo to take it away (up to 16). The dashed line is where the pattern starts again: sideways it is the **Length**, up and down the **Repeats**. The preset group **Patterns** has six to start from.
+- In **Pattern** the picture is the pattern: drag an echo sideways and up or down, double-click an empty place for a new one, double-click an echo to take it away (up to 16). The dashed line is where the pattern starts again: sideways it is the **Length**, up and down the **Feedback**. The preset group **Patterns** has six to start from.
 - In **Eight heads** the line in the middle is one loop of tape with eight heads on it. Drag a head sideways for its place and up or down for its level; double-click it to lift it off the tape or put it back. The small ring at a head is its tone (up is thinner, down is darker) and its side (left, right). **Loop length** says how long the loop is, up to 8 beats. **Comes round** says what is recorded again: the whole loop, or only what the heads play. The preset group **Eight heads** has six to start from.
 - **Empty the loop** silences what is still going round, useful when Repeats stands above 100 %.
 - The tab **Colour** has three bands. **Low, Mid, High** set the tone of every echo; **per trip** is what each trip round the loop adds, so the echoes get thinner, darker or brighter one after the other. The thin curve in the picture (the fourth echo) shows it. A band that would grow for ever is held: the other two go down instead.
@@ -19,18 +19,18 @@ Echo Tape is a tape and analogue echo effect. Instead of repeating a sound clean
 ## The idea in one minute
 1. Choose a **Mode** (how the echoes are arranged: one echo, two separate left/right echoes, bouncing left and right, or a drawn pattern of taps).
 2. Choose a **Machine** (the character of the echo: clean digital, smooth studio tape, worn drifting tape, dark analogue bucket delay, gritty radio, or hazy space).
-3. Set **Time** (or a synced **Note**), **Repeats**, and **Blend** in the bottom dock.
+3. Set **Time** (or a synced **Note**), **Feedback**, and **Blend** in the bottom dock.
 4. Click **More** whenever you want rhythm feel (Swing, Lean, Pulse), stereo width, reverb-like Smear, Ducking under the dry sound, or fine tone and warmth tweaks.
 
-You can also drag straight on the Echo Trail picture: drag the first echo bar sideways to set **Time** (this switches Time to Free), drag the second echo bar up or down to set **Repeats**, and drag the bottom dot sideways to set **Cut high**. In **Pattern** mode, drag each tap sideways to place it in the bar and up or down for its volume.
+You can also drag straight on the Echo Trail picture: drag the first echo bar sideways to set **Time** (this switches Time to Free), drag the second echo bar up or down to set **Feedback**, and drag the bottom dot sideways to set **Cut high**. In **Pattern** mode, drag each tap sideways to place it in the bar and up or down for its volume.
 
-Tip: pick a Machine first, dial in **Time**, **Repeats** and **Blend**, then add **Warmth**, **Drag** and the cuts before opening **More**.
+Tip: pick a Machine first, dial in **Time**, **Feedback** and **Blend**, then add **Warmth**, **Drag** and the cuts before opening **More**.
 
 ## The four modes
 - **One**: a single stereo echo line. Both left and right keep their stereo image and echo together.
 - **Two**: two separate echoes, one left and one right, each with its own time (**Time** / **Note** on the left, **Time right** / **Note right** on the right). Use **Cross feed** to let the two sides feed into each other.
 - **Bounce**: ping-pong echo. The input is summed to mono and bounces left, then right, then left again (left uses the main time, right uses the right time).
-- **Pattern**: up to 16 taps placed along a loop of 1 to 8 beats. Drag taps directly on the picture; **Repeats** repeats the whole pattern.
+- **Pattern**: up to 16 taps placed along a loop of 1 to 8 beats. Drag taps directly on the picture; **Feedback** repeats the whole pattern.
 
 ## The sixteen machines
 - **Reel**: studio tape. Smooth, gently warm, only a slight darkening and very slow drift.
@@ -60,7 +60,7 @@ Tip: pick a Machine first, dial in **Time**, **Repeats** and **Blend**, then add
 
 **Front dock** (always visible along the bottom)
 - **Time**: delay time from 1.5 ms to 3000 ms (default 350 ms). Turning this knob switches Time sync to **Free**. Very short times (under 20 ms) make flange or doubling; 80 to 150 ms gives slapback.
-- **Repeats**: how much of the echo feeds back, 0 to 120 % (default 35 %). Above 100 % the echo runs away into a warm, self-oscillating howl kept safely under clipping by a limiter in the loop.
+- **Feedback**: how much of the echo feeds back, 0 to 120 % (default 35 %). Above 100 % the echo runs away into a warm, self-oscillating howl kept safely under clipping by a limiter in the loop.
 - **Blend**: dry/wet balance, 0 to 100 % (default 25 %). Set to 100 % when used on a return/send track.
 - **Warmth**: how strongly the echo saturates, 0 to 100 % (default 35 %). Adds soft compression and harmonics on the echo only; the dry sound stays clean.
 - **Drag**: tape wow and flutter, 0 to 100 % (default 25 %). Adds gentle pitch drift and chorus-like movement.
@@ -98,7 +98,7 @@ Tip: pick a Machine first, dial in **Time**, **Repeats** and **Blend**, then add
 - **Level out**: output trim for the wet echo (-24 to +12 dB).
 - **Duck**: pulls the echo down by up to 12 dB whenever the dry sound is loud (0 to 100 %), so the echoes bloom cleanly in the gaps between words or hits.
 - **Duck release**: how fast the echo rises back up after the dry sound stops, 50 to 1000 ms (default 300 ms).
-- **Kill loop**: button that empties the feedback loop immediately with a clean 10 ms fade. Handy after pushing **Repeats** past 100 %.
+- **Kill loop**: button that empties the feedback loop immediately with a clean 10 ms fade. Handy after pushing **Feedback** past 100 %.
 
 **More: Pattern controls** (for **Pattern** mode)
 - **Pattern length**: total length of the tap pattern, 1 to 8 beats (default 2).
@@ -114,6 +114,6 @@ Tip: pick a Machine first, dial in **Time**, **Repeats** and **Blend**, then add
 
 ## If it does not sound right
 - **No echo at all**: check that **421Thalamus** is turned on (in the web engine Echo Tape lets the sound pass through), and check that **Blend** is above 0 %.
-- **Runaway howl that will not stop**: **Repeats** is above 100 %. Click **More > Kill loop** to clear it at once, then turn **Repeats** below 95 %.
+- **Runaway howl that will not stop**: **Feedback** is above 100 %. Click **More > Kill loop** to clear it at once, then turn **Feedback** below 95 %.
 - **Echoes clutter the lead or vocal**: raise **Duck** (30 to 60 %), raise **Cut low** (150 to 300 Hz), and lower **Cut high** (3500 to 5000 Hz).
 - **Pitch swoops when automating Time**: switch Machine to **Clean** (crossfaded time changes), or lower **Glide** in **More**.

@@ -17,6 +17,7 @@
 #include "devices/plug_face.h"
 #include "devices/dev_mods.h"
 #include "devices/duck.h"
+#include "devices/easy_view.h"
 #include "devices/echo_cells.h"
 #include "devices/echo_song.h"
 #include "devices/family.h"
@@ -557,14 +558,14 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
     int i = handleAt(hs, p);
     const bool beside = i < 0;
     if (beside && fInst->tapFirst && fInst->tap(fD, fS, z, p, keys)) { sent(keys); return true; }
-    if (beside && fInst->jump != InstPic::No) {
+    PicHandle taken;
+    if (beside && fInst->jump != InstPic::No && !(fInst->pressFirst && fInst->press(fD, fS, z, p, taken))) {
       float best = 1e9f;
       for (int k = 0; k < (int)hs.size(); ++k) {
         const float gap = SkPoint::Distance({hs[k].x, hs[k].look == PicHandle::Line ? p.y() : hs[k].y}, p);
         if (gap < best) { best = gap; i = k; }
       }
     }
-    PicHandle taken;
     if (i < 0 && fInst->press && fInst->press(fD, fS, z, p, taken)) {
       fHeld = std::move(taken);
       fHot = fHeld.id;
@@ -1248,13 +1249,22 @@ void DevicePanel::editPlace(int place, const DeviceState& in, const std::string&
   fS.preset.clear();
   sync();
   fPic->invalidate();
-  emit(std::string(place ? "b:" : "a:") + key);
+  emit(melts::tag(place, key));
 }
 
 void DevicePanel::placeMenu(int place, bool presets, SkPoint at) {
   if (!window()) return;
   auto pick = [this, place](DeviceState in) { editPlace(place, in, "preset"); };
-  openMenu(*window(), presets ? melts::presets(fS, place, pick) : melts::instruments(fS, place, pick), at);
+  auto items = presets ? melts::presets(fS, place, pick) : melts::instruments(fS, place, pick);
+  if (!presets && place > 1 && melts::taken(fS, place))
+    items.insert(items.begin(), ui::MenuItem{"Remove Layer", [this, place] {
+      melts::clear(fS, place);
+      fS.preset.clear();
+      sync();
+      fPic->invalidate();
+      emit("preset");
+    }});
+  openMenu(*window(), std::move(items), at);
 }
 
 void DevicePanel::buildGrid() {
@@ -1285,7 +1295,7 @@ ui::ValueKind DevicePanel::kindFor(const ParamDef* q, bool lead) const {
 // low cut take from below, so they fill the usual way.
 static bool takesFromTop(const DeviceDef& d, const ParamDef& q) {
   auto has = [&](const char* w) { return q.label.find(w) != std::string::npos; };
-  if (q.unit == "dB") return d.type != "gate" && q.hi <= 0 && (has("hreshold") || has("Ceiling"));
+  if (q.unit == "dB") return d.type != "gate" && d.type != "duck" && d.type != "ftvs" && q.hi <= 0 && (has("hreshold") || has("Ceiling"));
   return q.unit == "Hz" && (has("igh cut") || has("igh Cut"));
 }
 
@@ -1305,10 +1315,12 @@ static std::pair<const char*, const char*> hearWords(const DeviceDef& d, const P
     if (l == "Threshold") return {"Higher: more quiet sound goes", ""};
     if (l == "Hold") return {"Longer: stays open after a sound", ""};
     if (l == "Floor") return {"Lower: closed gate is quieter", ""};
-  } else if (q.unit == "dB" && l.find("hreshold") != std::string::npos) return {"Lower: more of the sound is held back", ""};
+  } else if (d.type == "duck") {
+    if (l == "Threshold") return {"Lower: quieter hits duck too", ""};
+  } else if (d.type != "ftvs" && q.unit == "dB" && l.find("hreshold") != std::string::npos) return {"Lower: more of the sound is held back", ""};
   if (l == "Ceiling" && q.unit == "dB") return {"Lower: peaks are cut sooner", ""};
   if (l == "Look-ahead") return {"Longer: catches fast hits better", ""};
-  if (l == "Mix" && !d.inst && q.unit == "%") return {"Lower: more dry sound", ""};
+  if ((l == "Effect amount" || l == "Mix") && !d.inst && q.unit == "%") return {"Lower: more dry sound", ""};
   if (l == "Low cut") return {"Higher: thinner, less bass", ""};
   if (l == "High cut") return {"Lower: darker, less air", ""};
   if (l == "Pre-delay") return {"Longer: sound stays clear before room", ""};
@@ -1330,9 +1342,10 @@ static std::pair<const char*, const char*> hearWords(const DeviceDef& d, const P
 
 // What the big dial draws in its cap (Ilja's pick, 30 Dec 2026). Only where the picture is true whatever the sound is: a filter
 // that can be of several types, or a dial that steers many things at once, keeps the plain hand.
-static CapPic capPicOf(const DeviceDef& d, const ParamDef& q) {
+ui::CapPic capPicOf(const DeviceDef& d, const ParamDef& q) {
   const std::string &l = q.label, &u = q.unit, &t = d.type;
   if (d.plug() || t == "vst3") return CapPic::None;
+  if (l == "Threshold" && (t == "duck" || t == "ftvs")) return CapPic::None;  // the level that sets it off, it cuts nothing
   if (l == "Threshold" || l == "Ceiling") return t == "gate" ? CapPic::Open : CapPic::Cut;
   if (u == "dB" && (l == "Gain" || l == "Loudness" || l == "Input")) return CapPic::Louder;
   if (l == "Drive") return CapPic::Drive;
@@ -1524,6 +1537,9 @@ static bool lineRow(const std::vector<Cell>& cells) {
   return !cells.empty() && cells[0].choice && std::any_of(cells.begin(), cells.end(), [](const Cell& c) { return !c.choice && c.job == 3; });
 }
 // the width of a choice's button with its longest answer
+// a list in place of a strip where the strip would make the card too wide for a small window
+static bool asMenu(const DeviceDef& d, const ChoiceDef& ch) { return d.type == "comp" && ch.k == "style"; }
+
 static float choiceRoom(const ChoiceDef& ch) {
   size_t longest = 0;
   for (auto& o : ch.opts) longest = std::max(longest, o.second.size());
@@ -1554,7 +1570,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
       return;
     }
     if (castChoice(ch->k)) { addCast(picks, ch); return; }
-    if (!ch->tick() && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
+    if (!ch->tick() && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && !asMenu(fD, *ch) && ChoiceStrip::fits(ch->opts)) {
       auto* st = picks->add<ChoiceStrip>(shortChoiceName(ch->label), ch->opts, fD.color);
       if (title && ch->label == s.name) st->bare();
       st->onPick = [this, ch](const std::string& v) {
@@ -1784,7 +1800,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
           if (cell.choice) {
             const ChoiceDef* ch = fD.choice(cell.k);
             if (!ch) continue;
-            const bool strip = !ch->tick() && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts);
+            const bool strip = !ch->tick() && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && !asMenu(fD, *ch) && ChoiceStrip::fits(ch->opts);
             float cw = 18;
             if (strip) { for (auto& o : ch->opts) cw += 6.4f * o.second.size() + 14; }
             else cw = choiceRoom(*ch) + (ticks(*ch, cells) ? 18 : 0);  // the box of a tick
@@ -2019,7 +2035,7 @@ void DevicePanel::build() {
     }
     if (k.rfind("place:", 0) == 0) {  // Electrum's picture: "place:a:inst", "place:a:preset", "place:a:open"
       const SkRect r = fPic->winRect();
-      const int at = k[6] == 'b';
+      const int at = melts::placeOf(k[6]);
       if (k.substr(8) != "open") placeMenu(at, k.substr(8) == "preset", {r.left() + fPic->pressAt.x(), r.top() + fPic->pressAt.y()});
       else if (fHost && fHost->openPlace) fHost->openPlace(at);
       return;
@@ -2139,6 +2155,12 @@ void DevicePanel::build() {
     auto* b = topRow->add<Button>("Window", [this] { fHost->openDuck(fS.id); });
     b->shrink(0);
     b->tip = "Sidechain window: every setting with a live picture. It stays while you work on other tracks";
+  }
+  const bool twoFaces = !fBig && fS.pad < 0 && !easyDials(fD).empty();
+  if (twoFaces) {
+    auto* b = fTabsBar->add<Button>("Easy", [this] { showEasy(true); });
+    b->tip = "Easy: only its main dials, large, and the presets";
+    YGNodeStyleSetMargin(b->node(), YGEdgeRight, 6);  // another face, not a tab
   }
   for (int i = 0; i < (int)fD.tabs.size() && fD.tabs.size() > 1; ++i) {
     auto* b = fTabsBar->add<Button>(fD.tabs[i].name, [this, i] { selectTab(i); });
@@ -2302,6 +2324,11 @@ void DevicePanel::build() {
       if (lin) row->orderChildren(order); else br->setHidden(true);
     }
   }
+  if (twoFaces) buildEasy();
+  if ((fD.type == "outbd" || fD.type == "outbi") && !fChoices.empty() && fHost && fHost->hardware && !fS.id.empty()) {
+    fMeasure = fChoices.back().second->parent()->add<Button>("Measure", [this] { measureWay(); });
+    fMeasure->tip = fD.inst ? "Play six short notes on your synth and set Delay to the time they take" : "Send six short chirps through your hardware and set Delay to the time they take";
+  }
   selectTab(0);
   sync();
   int bits = fHost && fHost->shownView && !fS.id.empty() ? fHost->shownView(fS.id) : -1;
@@ -2309,7 +2336,9 @@ void DevicePanel::build() {
   if (bits > 0) {  // (0 = never folded)
     fShowVis = bits & 1;
     fShowPar = bits & 2;
-    if (bits >> 2) fBefore = bits >> 2;
+    if (bits >> 2 & 3) fBefore = bits >> 2 & 3;
+    fEasyOn = fEasy && (bits & kEasyBit);
+    if (fEasyOn) syncEasy();
     if (folded() && fHost && fHost->floating && fHost->floating(fS.id)) { fShowVis = fBefore & 1; fShowPar = fBefore & 2; }  // a window of its own opens open
   }
   applyShown();
@@ -2557,6 +2586,7 @@ std::string DevicePanel::choiceSays(const ChoiceDef* ch) const {
     if (fHost && fHost->samples) for (auto& [id, name] : fHost->samples()) if (id == ids[0]) return name;
     return "missing sound";
   }
+  if (portChoice(ch->k)) return v == "off" ? std::string() : v;
   if (!ownList(ch->k) || fD.type != "ftvs") return {};
   if (ch->k == "nf") {
     if (v.empty()) return {};
@@ -2575,6 +2605,7 @@ void DevicePanel::choiceMenu(const ChoiceDef* ch, SkPoint at) {
   if (ownList(ch->k) && !trackChoice(ch->k) && window()) {
     std::vector<std::pair<std::string, std::string>> opts = ch->opts;
     const std::string says = choiceSays(ch);
+    if (portChoice(ch->k) && fHost && fHost->midiOuts) for (auto& n : fHost->midiOuts()) opts.push_back({n, n});
     if (ch->k == "nf" && fHost && fHost->trackNotes)
       for (auto& [p, name] : fHost->trackNotes(fS.keySrc)) opts.push_back({std::to_string(p), name});
     if (ch->k == "bs" && vshape::bands(fS) == 2)
@@ -2735,9 +2766,9 @@ void DevicePanel::act(const ChoiceDef& ch) {
   } else if (what == "@pin" || what == "@ppre") {  // Electrum's places
     const ui::Button* b = nullptr;
     for (auto& [k, x] : fChoices) if (k == ch.k) b = x;
-    if (b) placeMenu(ch.k[0] == 'b', what == "@ppre", {b->winRect().left(), b->winRect().bottom() + 2});
+    if (b) placeMenu(melts::placeOf(ch.k[0]), what == "@ppre", {b->winRect().left(), b->winRect().bottom() + 2});
   } else if (what == "@popen") {
-    if (fHost && fHost->openPlace) fHost->openPlace(ch.k[0] == 'b');
+    if (fHost && fHost->openPlace && melts::taken(fS, melts::placeOf(ch.k[0]))) fHost->openPlace(melts::placeOf(ch.k[0]));
   } else if (what == "@pswap") {
     melts::swap(fS);
     fS.preset.clear();
@@ -3028,7 +3059,7 @@ void DevicePanel::showParams(bool on) { show(fShowVis, on); }
 
 void DevicePanel::keepShown() {
   if (fS.id.empty()) return;
-  const int bits = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0) | fBefore << 2;
+  const int bits = (fShowVis ? 1 : 0) | (fShowPar ? 2 : 0) | fBefore << 2 | (fEasyOn ? kEasyBit : 0);
   shownMemo()[fS.id] = bits;
   if (fHost && fHost->setShownView) fHost->setShownView(fS.id, bits);
 }
@@ -3163,15 +3194,18 @@ void DevicePanel::setBeat(double beat) {
 }
 
 void DevicePanel::applyShown() {
-  fPic->setHidden(!fShowVis || fRcOpen);
+  const bool easy = fEasyOn && fShowPar;  // it stands for both halves
+  if (fEasy) fEasy->setHidden(!easy);
+  fPic->setHidden(!fShowVis || fRcOpen || easy);
   if (fRc) {
-    fRc->setHidden(!fShowVis || !fRcOpen);
+    fRc->setHidden(!fShowVis || !fRcOpen || easy);
     fRcBtn->on = fRcOpen;
     fRcBtn->tip = std::string(fRcOpen ? "Hide" : "Show") + " Remote Controls (8 dials you map to any dial of this device)";
     fRcBtn->invalidate();
     if (fRcMap >= 0 && fRc->hidden()) mapRemote(-1);
   }
-  fSide->setHidden(!fShowPar);
+  fSide->setHidden(!fShowPar || easy);
+  if (!fBig) fTwin->setHidden(easy);
   const bool ctl = fShowVis && !fShowPar && !fRcOpen;
   fCtl->setHidden(!ctl);
   if (ctl) {
@@ -3252,11 +3286,12 @@ void DevicePanel::sync() {
         shown = ch->label;
         if (!v.empty()) shown += ": " + v;
         if (ch->opts[0].first == "@pin") {
-          const DeviceDef* in = melts::def(fS, ch->k[0] == 'b');
-          shown = (in ? in->name : ch->label) + " \xE2\x96\xBE";
+          const DeviceDef* in = melts::def(fS, melts::placeOf(ch->k[0]));
+          shown = (in ? in->name : "Add instrument") + " \xE2\x96\xBE";
         }
         if (ch->opts[0].first == "@ppre") {
-          const std::string name = melts::presetName(fS, ch->k[0] == 'b');
+          const std::string name = melts::presetName(fS, melts::placeOf(ch->k[0]));
+          b->setEnabled(melts::taken(fS, melts::placeOf(ch->k[0])));
           shown = (name.empty() ? "Presets" : name) + " \xE2\x96\xBE";
         }
         if (ch->opts[0].first == "@ab") {
@@ -3331,6 +3366,7 @@ void DevicePanel::sync() {
   if (fD.type == "catch") syncCatch();
   if (fPresetLabel) fPresetLabel->setText(presetText());
   syncRemotes();
+  syncEasy();
   if (fCompare) fCompare->setOn(!fS.on);
   fPower->on = fS.on;
   fPower->invalidate();
@@ -3393,6 +3429,28 @@ void DevicePanel::setLevel(const LevelNow& l) {
 }
 
 // Match level: the Gain that makes the device as loud as without it. Heard in the song while it plays, else measured in it
+void DevicePanel::measureWay() {
+  if (!fMeasure || !fMeasure->enabled()) return;
+  auto off = [this](const char* k) { const auto it = fS.s.find(k); return it == fS.s.end() || it->second.empty() || it->second == "off"; };
+  if (off(fD.inst ? "port" : "out") || off("in")) { if (window()) window()->notify(fD.inst ? "Choose MIDI output and Input first." : "Choose Output and Input first.", 0); return; }
+  fMeasure->setEnabled(false);
+  fMeasure->setText("Measuring\xE2\x80\xA6");
+  DeviceHost* h = fHost;
+  h->hardware(fD.inst ? std::string() : fS.id, [h, id = fS.id](bool ok, double ms, const std::string& why) { if (DevicePanel* p = h->panelOf ? h->panelOf(id) : nullptr) p->wayMeasured(ok, ms, why); });
+}
+
+void DevicePanel::wayMeasured(bool ok, double ms, const std::string& why) {
+  if (fMeasure) { fMeasure->setEnabled(true); fMeasure->setText("Measure"); }
+  if (ok) {
+    fS.v["delay"] = std::round(ms * 100) / 100;
+    emit("delay");
+    sync();
+  }
+  char b[96];
+  std::snprintf(b, sizeof b, "Your hardware takes %.1f ms. Delay makes up for it.", ms);
+  if (window()) window()->notify(ok ? std::string(b) : why, ok ? 1 : 2);
+}
+
 void DevicePanel::matchLevel() {
   if (fMatching || !fS.on || fD.inst || !fHost || !fHost->match || !fHost->panelOf) return;
   auto it = fS.v.find("og");
@@ -3425,6 +3483,7 @@ void DevicePanel::emit(const std::string& k) {
   volShaped(k);
   tilesPicked(k);
   syncRemotes();
+  syncEasy();
   if (fHost && fHost->changed) fHost->changed(fS, k);
 }
 
@@ -3566,6 +3625,13 @@ void DevicePanel::setFolded(bool f) {
 void DevicePanel::updateLooks(bool moving) {
   fModsMove = false;
   if (!fHost || !fHost->look || (moving && fFolded)) return;
+  if (fEasyOn)
+    for (auto& [k, d] : fEasyDials)
+      if (!moving || d->look().lane || d->look().mod) {
+        ++looksAsked;
+        d->setLook(fHost->look(fS.id, k));
+        fModsMove = fModsMove || (d->look().mod && (d->look().live || d->look().shown));
+      }
   if (fRcOpen && fShowVis) {
     const auto pages = remotes();
     for (int i = 0; i < 8; ++i)
@@ -3654,6 +3720,7 @@ void DevicePanel::eachDial(const std::function<void(const std::string&, const Vi
     for (const View* v = s; v && v != this; v = v->parent()) shown = shown && !v->hidden();
     if (shown) f(k, s);
   }
+  if (fEasyOn && fShowPar) { for (auto& [k, d] : fEasyDials) f(k, d); return; }
   if (!fRcOpen || !fShowVis) return;
   const auto pages = remotes();
   for (int i = 0; i < 8; ++i) if (fRcDials[i]) f(pages[fRcPage].s[i], fRcDials[i]);

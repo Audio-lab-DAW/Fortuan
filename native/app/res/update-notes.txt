@@ -1,10 +1,28 @@
+v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.
+v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.
+v1.872 [better Effects] Compressor characters. Clean, FET, Optical, Tube and Pumping, with a level history.
+v1.872 [better Effects] Same names for the same dials. Feedback, Threshold, Duck, Sub, Pan and Velocity on every device that has them.
 v1.872 [new Files] Rebuild a song from audio. Settings > Developer: tracks that add up to the file exactly, sections and muted notes.
 v1.872 [new Playing] Beat dots at the top. One dot a beat beside the bar number.
 v1.872 [new Effects] Material. Any sound bigger, smaller, or made of wood, metal or glass, with no delay.
 v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an echo that bends the distortion.
 v1.872 [better Look] Sharper dials. They turn smoothly and stand sharp when you let go.
 v1.872 [better Look] Finer lines. Grid lines are fainter and icon lines thinner.
+v1.872 [new Look] Fits your screen. Fortuan knows your screen and gives it the right size and line thickness.
 v1.872 [better Playing] Count-in in four big blocks. One numbered block a beat, along the foot of the tracks.
+v1.872 [new Effects] Drive is a guitar and bass amp. Five amps with their speakers and a microphone to drag.
+v1.872 [new! Instruments] Easy view for big devices. Only the main dials, large, and the presets.
+v1.872 [new Effects] Rotary speaker in Chorus. A horn and a drum that turn, slow to fast.
+v1.872 [new Instruments] Sampler slices you can shape. Pitch, level and backwards for each slice, in the picture.
+v1.872 [better Effects] Saturate has four orders. And a feedback that rings on a note you choose.
+v1.872 [new Effects] Pro EQ matches a song's tone. Pick a finished song, the bands are set for you.
+v1.872 [new Effects] Looper. Record what you play and build on top of it, in time.
+v1.872 [new! Instruments] Keys. Organ, electric piano, clav and tape strings in one light instrument.
+v1.872 [new Effects] Strip, a whole chain in one device. Drum Bus grew: Drums, Vocal or Master, one dial a step.
+v1.872 [new Effects] Outboard. Hardware effects and synths in your song, in time.
+v1.872 [new Instruments] Layer instruments in Electrum. Up to four at once, each on its own keys.
+v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
+v1.872 [new Help] How it works, in About. Fortuan's parts on one screen, from your hands to your ears.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.
 v1.871 [new Look] Blue start picture. The wave draws itself inside the logo, between two real sentences in hieroglyphs.
