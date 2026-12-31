@@ -249,6 +249,10 @@ emblem("canvs", "Canvas", "#c8761c", "#ffe9b0", glow(.4),   # a stroke of the br
        ("S1.7", "M46 6V38"), ("F", "M54 11a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0Z"))
 
 # ------------------------------------------------------------------------------------------------- Physical (golds)
+emblem("cicad", "Cicadas", "#5f8a35", "#ffd98a", glow(.4),   # a cicada from above: two long wings, its body, its eyes
+       ("Fa", "M31 11C20 12 10 22 7 35C17 35 27 27 32 17ZM37 11C48 12 58 22 61 35C51 35 41 27 36 17Z"),
+       ("F", "M34 6C38 6 40 9 40 13C40 21 37 30 34 36C31 30 28 21 28 13C28 9 30 6 34 6Z"),
+       ("F", "M26 8a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0ZM36.8 8a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0Z"))
 emblem("keybd", "Keys", "#a85a18", "#ffd08a",   # three drawbars over three keys
        ("F", rrect(16, 23, 11, 13, 2) + rrect(28.5, 23, 11, 13, 2) + rrect(41, 23, 11, 13, 2)),
        ("S2.6", "M21.5 4V11M34 4V15M46.5 4V8"),

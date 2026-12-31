@@ -83,6 +83,7 @@ static std::string frzWhy(int ni, const JValue& lanes) {
     for (auto& x : J["fx"].a) if (frzRounds(x["p"])) return "plays differently from round to round";
     if ((nd.inst && nd.inst->wantsInput())) return "listens to the microphone";
     for (auto& x : J["fx"].a) if (x["type"].str() == "sing") return "listens to the microphone";
+    for (auto& x : J["fx"].a) if (x["type"].str() == "detail") return "plays a render already";   // parts/detail.inc
     if (E.pgOn) return "modulated";
     if (ni == dfNow()) return "one of its effects is listened to";
     bool mods = false; frzLanes(lanes, nd.id, &mods); if (mods) return "modulated";

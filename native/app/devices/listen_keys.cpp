@@ -201,8 +201,8 @@ void DevicesDock::limiterLooks() {
   setTracks(fm::Value(fTracks));
   limiterDraw();
 }
-void DevicesDock::limiterDraw() {
-  auto draw = [](DevicePanel& p) { if (p.state().type == "mlim" && p.picture()) p.picture()->invalidate(); };
+void DevicesDock::pictureNews(const char* type) {
+  auto draw = [type](DevicePanel& p) { if (p.state().type == type && p.picture()) p.picture()->invalidate(); };
   for (DevicePanel* p : fChain->panels()) draw(*p);
   eachFloat([&](int, DevicePanel& p) { draw(p); });
 }
