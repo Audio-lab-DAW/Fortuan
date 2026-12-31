@@ -684,9 +684,14 @@ static al::np::RoomEq NPQ;
 static al::np::RoomSweep NPW;
 static std::thread gRoomThread;
 #include "../mix/np_cards.h"   // several sound cards in step
+#include "../mix/carry_on.h"
+#include "../mix/due_gate.h"
+#include "../mix/mem_lock.h"
 static al::np::Cards NPK;
 namespace outb = al::outb;
+static bool shieldBusy();   // parts/shield.inc
 static const float* leaderChannel(void*, int ch, int chans, int n) {   // speakers: each output of the open device; the pairs that Outboards send to are theirs
+    if (shieldBusy()) return nullptr;   // the block is still being made: its other outputs are not ours to read (Outboards and speakers are never shielded, so there is nothing in them)
     if (const float* x = outb::hub().channel(ch, chans, n, al::outFirst(chans))) return x;
     return NPK.channel(ch, chans, n);
 }
@@ -761,6 +766,7 @@ void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: 
 static void renderProject(float* L, float* R, int frames);
 #include "parts/link.inc"
 #include "parts/render.inc"
+#include "parts/shield.inc"   // a block that is late is not heard as a hole
 #include "parts/meters.inc"
 #include "parts/twobuf.inc"
 #include "parts/modgraph.inc"

@@ -212,6 +212,7 @@ class MeterView : public View {
   size_t clouds() const { return fClouds.size(); }  // tests: pictures on screen now
   float shownLevel(int ch = 0) const { return fShown[ch]; }
   float peak(int ch = 0) const { return fPeak[ch]; }
+  bool hot = false;  // at or over -1 dB: its peak lines shine on HDR screens (where the scale's top is not 0 dB, the owner says)
   void setPeaksForTest(float l, float r) { fPeak[0] = l; fPeak[1] = r; }  // tests: only the two lines
   void paint(SkCanvas* c, const Ctx& x) override;
   void wake(double now) override;

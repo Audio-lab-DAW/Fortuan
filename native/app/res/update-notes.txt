@@ -1,4 +1,5 @@
 v1.872 [better Instruments] Freeze asks what the copy is for. This song, Instrument, Live or Sending, each explained.
+v1.872 [new Clips] Keep going into the drop. Mark a build: it plays on with no gap, knobs held where it peaked.
 v1.872 [new Look] Labs in Settings. Settings > Developer: Sound Lab and design picks, straight to your DAC, notes by voice.
 v1.872 [better Effects] Catch plays your instruments. Pick a track or a MIDI output, and drag a line against false notes.
 v1.872 [new! Effects] Detail. New highs, crunch and sharper attacks, rendered while you listen, on a track or the Master.
@@ -14,6 +15,7 @@ v1.872 [new Mixer] Route button. Three strokes on each channel: where it plays, 
 v1.872 [better Mixer] Effects scroll in their slots. More than fit: turn the wheel. A mark at the top and bottom says how many more.
 v1.872 [better Mixer] Fewer faders to choose from. Column, Cap and Lamps stay; older designs show as Column.
 v1.872 [new Files] Rebuild a song from audio. Settings > Developer: tracks that add up to the file exactly, sections and muted notes.
+v1.872 [new Look] HDR light. On HDR screens playhead and loud peaks shine brighter than white. Settings > General > HDR light sets how much.
 v1.872 [new Playing] Beat dots at the top. One dot a beat beside the bar number.
 v1.872 [new Effects] Material. Any sound bigger, smaller, or made of wood, metal or glass, with no delay.
 v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an echo that bends the distortion.
@@ -36,6 +38,7 @@ v1.872 [new Effects] Strip, a whole chain in one device. Drum Bus grew: Drums, V
 v1.872 [new Effects] Outboard. Hardware effects and synths in your song, in time.
 v1.872 [new Files] Crunch in Upsample File. New grain for sharper, denser detail, saved as a new file.
 v1.872 [new Instruments] Layer instruments in Electrum. Up to four at once, each on its own keys.
+v1.872 [better Sound] No gaps when it gets heavy. A moment that comes too late is carried over, and your samples stay in memory.
 v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [new Help] How it works, in About. Fortuan's parts on one screen, from your hands to your ears.
 v1.872 [new Instruments] Freeze copies the whole keyboard. Freeze, Keep dials, Whole keyboard: play it on any key, soft or hard.

@@ -184,7 +184,7 @@ void ArrangeScreen::playheadMenu(SkPoint at) {
 // red while recording
 void drawPlayheadLine(SkCanvas* c, const View* v, const ArrangeScreen* A, const Theme& th, float px, float top, float bottom) {
   const ph::Now n = A->phNow();
-  ph::line(c, v, A->phLook, withAlpha(ph::lineColor(th, A->phLook, n), ph::lineAlpha(A->phLook, n)), px, top, bottom);
+  ph::line(c, v, A->phLook, withAlpha(ph::lineColor(th, A->phLook, n), ph::lineAlpha(A->phLook, n)), px, top, bottom, false, n.play);
   ph::keepSeen(c, const_cast<View*>(v), A->phLook, ph::lineColor(th, A->phLook, n), ph::seenShare(A->phLook, n), px, top, bottom);
 }
 
@@ -267,7 +267,7 @@ void ArrTimeline::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (px < ar.left() - 4 || px > ar.right() + 4) return blocks();
   const float a = ph::lineAlpha(L, n);
   const bool counting = L.countIn && F.cinT >= 0;
-  ph::line(c, this, L, withAlpha(ph::lineColor(x.th, L, n), a), px, 0, h, counting);  // the chosen look (default a hairline)
+  ph::line(c, this, L, withAlpha(ph::lineColor(x.th, L, n), a), px, 0, h, counting, n.play);  // the chosen look (default a hairline)
   if (!counting && L.contrast) {  // where it would sink into what it crosses it turns darker or lighter, piece by piece
     const float sh = ph::seenShare(L, n);
     const SkColor own = ph::lineColor(x.th, L, n);
@@ -373,7 +373,7 @@ void ArrRuler::paintOverlay(SkCanvas* c, const Ctx& x) {
   }
   if (seen) {
     const bool counting = L.countIn && F.cinT >= 0;
-    ph::line(c, this, L, withAlpha(col, ph::lineAlpha(L, n)), px, ph::lineTop(L, R), R.h, counting);
+    ph::line(c, this, L, withAlpha(col, ph::lineAlpha(L, n)), px, ph::lineTop(L, R), R.h, counting, n.play);
     if (L.head == "flag") n.flag = fS->phFlagText(fS->fBeat);
     ph::head(c, x, L, n, R, px, W);
     if (live) return;

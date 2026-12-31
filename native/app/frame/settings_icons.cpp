@@ -129,6 +129,7 @@ const std::map<std::string, Icon>& icons() {
       {"pointer.text", [](const P& p) { p.pointer(-15, -6, p.hi); p.frame(-3, -5, 19, 10, p.acc, 2); p.line(1, 0, 12, 0, p.acc, 1.8f); }},
       {"pointer.hideOnDials", [](const P& p) { p.ring(-7, 0, 8, p.hi, 1.8f); p.line(-7, 0, -3, -5, p.acc, 1.8f); p.pointer(7, -5, p.dim(p.lo)); p.line(5, 8, 18, -8, p.hi, 1.5f); }},
       {"pointer.arrowAgain", [](const P& p) { p.line(-15, 6, -7, -6, p.lo, 3); p.arrow(-4, 0, 4, 0, p.acc); p.pointer(9, -6, p.hi); }},
+      {"look.hdr", [](const P& p) { screen(p); p.dot(0, -2.5f, 3, p.org); for (int i = 0; i < 8; ++i) { const float a = i * 0.785f; p.line(std::cos(a) * 5, -2.5f + std::sin(a) * 5, std::cos(a) * 7.5f, -2.5f + std::sin(a) * 7.5f, p.org, 1.3f); } }},
       {"glass", [](const P& p) { p.rows(-18, -9, 36, 3, 5, 2, false); p.box(-7, -11, 22, 20, withAlpha(p.t.panel, 0.55f), 2.5f); p.frame(-7, -11, 22, 20, p.acc, 2.5f); }},
       {"layout.order", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-16, -10 + i * 7.5f, 22, 5, i == 1 ? p.acc : p.lo, 1.5f); p.arrow(13, 0, 13, -10, p.hi); p.arrow(13, 0, 13, 10, p.hi); }},
       {"layout.headersRight", [](const P& p) { p.win(); p.rows(-18, -6, 28, 3, 4, 2, false); p.box(12, -7, 6, 18, p.acc, 1); }},
