@@ -77,8 +77,8 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
     setByRank(!byRank());
     fUi.notify(byRank() ? "Main device connects by itself. Rank devices in Settings > Audio" : "Devices stay as chosen", 1);
   });
+  frame::settingsTop()["audio/0"] = [this](ui::View* page) { addDelayBox(page); addRankBox(page, *this); addAsioBox(page, *this); };
   frame::settingsTop()["audio/1"] = [this](ui::View* page) { addOwnSetups(page, *this); };
-  frame::settingsTop()["audio/0"] = [this](ui::View* page) { addRankBox(page, *this); addAsioBox(page, *this); };
   command("audio.asio", "ASIO: driver settings, or use sound card's ASIO driver", "asio driver panel control direct latency interface windows", [this] {
     if (asio().button.empty()) fUi.notify(asio().any ? asio().text : "No ASIO driver found", 0);
     else asioGo();
@@ -126,6 +126,7 @@ SoundPage::~SoundPage() {
   for (auto& id : fLive) frame::settingLive()[id] = {};
   frame::settingsClosed() = nullptr;
   frame::settingsTop().erase("audio/0");
+  frame::settingsTop().erase("audio/1");
 }
 
 void SoundPage::command(const char* id, const char* title, const char* keywords, std::function<void()> run) {

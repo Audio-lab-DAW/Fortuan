@@ -1786,6 +1786,8 @@ void testNotesAndKeys() {
   check(q.size() == 6 && q[0].big && q[0].kind == NoteLine::New && q[0].area == "Mixer" && q[0].title == "Volume from the button" && q[0].detail == "Drag there." &&
             q[0].text == "Volume from the button. Drag there.", "Change notes: kind, size, part, name and detail");
   check(q[1].title == "Seams" && q[4].kind == NoteLine::Plain && q[4].text == "[odd] stays" && !q[4].big, "Change notes: a sign that is none stays text");
+  const auto sys = parseUpdateNotes("v1.3 [fixed Sound, Windows] A. For one.\nv1.3 [fixed Sound, Mac] B. For one.\nv1.3 [fixed Sound, Linux] C. For one.\nv1.3 [new Fortuan OS] D. For one.\nv1.3 [new Look] E. For all.\n");
+  check(sys.size() == 5 && sys[0].area == "Sound" && sys[0].system == "Windows" && sys[3].system == "Fortuan OS" && forThisSystem(sys).size() == 2, "Change notes: only the lines for this system");
   const ChangeOrder o = orderChanges(q);
   check(o.big.size() == 1 && o.added.size() == 1 && o.better.size() == 1 && o.fixed.size() == 1 && o.plain.size() == 2, "Change notes: big ones apart, then new, better, fixed, and old lines");
   const auto many = parseUpdateNotes("v2.0 [new Look] A\nv2.0 [new Fortuan OS] B\nv2.0 [new Clips] C\nv2.0 [new Look] D\nv2.0 [new Clips] E\nv2.0 [better Clips] F\n");
