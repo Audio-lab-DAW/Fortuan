@@ -27,6 +27,9 @@ struct ChainSlot {
     std::shared_ptr<void> hold;             // task W2-C: a device kept from an earlier graph reads that graph's RenderContext: kept alive as long as the device (declared first, let go last)
     std::string type;
     bool on = true;
+    // "Skip slow effects while you play" (BusGraph::slowSkip): skip = this slot adds more delay than a played track may have. The
+    // device goes on running (its tails and buffers stay current), but what went in goes past it, at once. skipNow glides 0..1.
+    bool skip = false; float skipNow = 0.f;
     std::unique_ptr<WorkletShell> dev;
     JValue params;                           // the settings it was made with (the scene loader reads the Ducker's src)
     // task VE3 (alengine 1.42): numbers on their way to a new value. The audio thread that owns the chain adds them before the
@@ -414,6 +417,8 @@ public:
             if (!s.on) { if (s.rampN) rampEnd(s); continue; }   // task VE3: a device that is off takes its waiting numbers at once
             Processor& pr = s.dev->proc();
             pr.monoIn = m;
+            const bool past = s.skip || s.skipNow > 0.f, monoWas = m; float sL[kMaxBlock], sR[kMaxBlock];
+            if (past) { std::copy(L, L + n, sL); std::copy(m ? L : R, (m ? L : R) + n, sR); }
             float jL[kMaxBlock], jR[kMaxBlock]; if (s.join.on) { std::copy(L, L + n, jL); std::copy(m ? L : R, (m ? L : R) + n, jR); s.join.feed(L, R, n); }
             const bool heard = watch.load(std::memory_order_relaxed) == (int)si;
             if (heard) watchAdd(watchIn, L, R, n);
@@ -463,6 +468,11 @@ public:
             s.gain(L, R, n);
             if (s.join.on) { s.join.mix(jL, jR, L, R, n); m = false; }
             if (s.gate.used && s.gate.mix(L, R, n, std::max(pr.addedLatency(), pr.lookAhead()))) m = false;
+            if (past) {   // skipped while the track is played: a fade over one block in and out, so it never clicks
+                const float from = s.skipNow, to = s.skip ? 1.f : 0.f;
+                for (int i = 0; i < n; i++) { const float a = from + (to - from) * (float)(i + 1) / (float)n; L[i] += (sL[i] - L[i]) * a; R[i] += (sR[i] - R[i]) * a; }
+                s.skipNow = to; m = from >= 1.f && to >= 1.f ? monoWas : false;
+            }
             if (heard) watchAdd(watchOut, L, R, n);
             if (lv) s.level.after(L, R, n);
             if (df) df->out(L, R);
