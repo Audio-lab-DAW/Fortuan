@@ -158,7 +158,7 @@ int editUntilKilled(const std::string& dir, bool saved) {
 void killed(const std::string& exe, const std::string& out, const std::string& kind) {
   const bool saved = kind != "new";
   const std::string dir = out + "/killed-" + kind;
-  const std::string what = kind == "saved" ? "A saved song: " : kind == "new" ? "A song that was never saved: " : kind == "torn" ? "The last entry half written: " : "Its file saved elsewhere since: ";
+  const std::string what = kind == "saved" ? "A saved song: " : kind == "new" ? "A song that was never saved: " : kind == "torn" ? "The last entry half written: " : kind == "beside" ? "A copy that landed after the last edits: " : "Its file saved elsewhere since: ";
   fs::create_directories(dir);
   Other app;
 #ifndef _WIN32
@@ -187,6 +187,29 @@ void killed(const std::string& exe, const std::string& out, const std::string& k
   }
   std::string want = bytesOf(dir + "/song");
   if (kind == "torn") fs::resize_file(log, fs::file_size(log) - 7);
+  if (kind == "beside") {  // a whole copy was still being written when the last edits were made, and reached its place after them
+    fm::elog::Read r;
+    std::string err;
+    fm::elog::read(bytesOf(log), r, err);
+    const std::string id(r.state.get("kept").str());
+    auto copyAt = [&](const std::string& to, double off) {
+      fs::create_directories(to + "/autosave");
+      fs::copy_file(dir + "/Tour.421", to + "/autosave/" + id + ".421", fs::copy_options::overwrite_existing);
+      fs::last_write_time(to + "/autosave/" + id + ".421", fs::file_time_type::clock::now() + std::chrono::seconds(5));
+      char j[160];
+      std::snprintf(j, sizeof j, "{\"name\":\"Tour\",\"asof\":%.3f}", r.state.get("at").num() + off);
+      std::ofstream(to + "/autosave/" + id + ".json") << j;
+    };
+    const std::string other = dir + "-after";  // the other way round: the copy has them all
+    fs::create_directories(other);
+    fs::copy(dir + "/edits", other + "/edits", fs::copy_options::recursive);
+    copyAt(other, 0.5);
+    const std::string was = bytesOf(other + "/autosave/" + id + ".421");
+    files::EditSafe e;
+    e.open(other);
+    check(e.lost() && e.back(true, 20).empty() && bytesOf(other + "/autosave/" + id + ".421") == was && !filesIn(other + "/edits", "edits.log"), what + "a copy taken after the last edit stays as it is");
+    copyAt(dir, -0.5);
+  }
   const std::string tour = dir + "/Tour.421", tourWas = saved ? bytesOf(tour) : "";
   if (kind == "elsewhere") fs::last_write_time(tour, fs::file_time_type::clock::now() + std::chrono::seconds(30));
   {
@@ -203,7 +226,7 @@ void killed(const std::string& exe, const std::string& out, const std::string& k
     r.run(0.5);
     if (kind == "torn") check(s->tracks[0].name == "First name", what + "everything but that entry: " + s->tracks[0].name);
     else check(text(s->value()) == want, what + "exactly as it was when the app was killed");
-    check(s->path == (kind == "saved" || kind == "torn" ? tour : ""), what + "its file: \"" + s->path + "\"");
+    check(s->path == (kind != "new" && kind != "elsewhere" ? tour : ""), what + "its file: \"" + s->path + "\"");
     check(s->dirty(), what + "it counts as not saved");
     check(!saved || bytesOf(tour) == tourWas, what + "the file itself is untouched");
     std::string err;
@@ -255,7 +278,7 @@ int main(int argc, char** argv) {
   out = fs::absolute(out).string();
   fs::remove_all(out);
   fs::create_directories(out);
-  for (const char* k : {"saved", "new", "torn", "elsewhere"}) killed(argv[0], out, k);
+  for (const char* k : {"saved", "new", "torn", "elsewhere", "beside"}) killed(argv[0], out, k);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

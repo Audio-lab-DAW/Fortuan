@@ -54,6 +54,13 @@ fs::path u8(const std::string& s) { return fs::u8path(s); }
 std::string str(const fs::path& p) { auto s = p.u8string(); return std::string(s.begin(), s.end()); }
 double wall() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 
+double asofOf(const std::string& side) {
+  bool ok = false;
+  const Json j = Json::parse(side, &ok);
+  const Json* v = ok ? j.find("asof") : nullptr;
+  return v ? v->num(0) : 0;
+}
+
 void calm() {  // after everything else, the sound first of all
 #if defined(_WIN32)
   SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
@@ -99,6 +106,7 @@ struct EditSafe::Work {
     std::string name, path;
     std::vector<std::string> takes;
     std::vector<Sound> fresh;
+    double at = 0;                     // when the app handed it over
   };
   // ---- the app's side
   Item last;                                                 // what was handed over last
@@ -238,11 +246,14 @@ struct EditSafe::Work {
     b.set(fm::key("sounds"), i.sounds);
     b.set(fm::key("view"), i.view.isObj() ? i.view : fm::emptyObj());
     b.set(fm::key("song"), i.song);
+    b.set(fm::key("at"), Value::num(i.at));
     const Value to = b.build();
     bool ok = true;
     if (J.f && J.n && !(J.size > kGrown && J.size > 4 * J.first)) {
       const std::vector<fm::Op> ops = fm::elog::diff(J.state, to);
-      if (ops.empty()) { J.state = to; return true; }
+      bool same = true;  // but for the time
+      for (auto& o : ops) same = same && o.p.size() == 1 && o.p[0] == fm::Seg::key("at");
+      if (same) return true;
       const std::string e = fm::elog::entry(J.n, fm::elog::opsText(ops));
       ok = std::fwrite(e.data(), 1, e.size(), J.f) == e.size() && std::fflush(J.f) == 0;
       if (ok) { ++J.n; J.size += e.size(); unsynced = true; }
@@ -286,6 +297,7 @@ void EditSafe::note(const song::Song& s, std::vector<std::string> takes) {
   i.view = s.fileView();
   i.name = s.name;
   i.path = s.path;
+  i.at = wall();
   i.takes = std::move(takes);
   std::set<std::string>& has = W.has[s.keepId];
   std::vector<Value> list;
@@ -373,7 +385,14 @@ bool bringBack(const fs::path& dir, const std::string& kept, const Value& all, d
   };
   const fs::path file = autosave / u8(kept + ".421");
   const bool copy = fs::exists(file, ec);
-  if (copy && !ours && when(file) > at) { b.kept.clear(); return true; }  // the whole song was kept after the last edit: the app ended right then
+  // The copy may have reached the disk after an edit that is not in it (it is written beside a playing song): what counts is when the song
+  // was taken hold of, for the copy ("asof" beside it) and for the last edit ("at"). Without them, the times of the files.
+  double kept0 = when(file), last = at;
+  if (std::string t; copy && frame::readFile(str(autosave / u8(kept + ".json")), &t)) {
+    const double asof = asofOf(t), handed = all.get("at").isNum() ? all.get("at").num() : 0;
+    if (asof > 0 && handed > 0) kept0 = asof, last = handed;
+  }
+  if (copy && !ours && kept0 > last) { b.kept.clear(); return true; }  // the whole song was kept after the last edit: the app ended right then
   const bool own = !b.path.empty() && fs::exists(u8(b.path), ec);
   if (own && when(u8(b.path)) > at + 1) {  // its own file was saved again since (another computer): never written over
     b.apart = true;
@@ -417,6 +436,7 @@ bool bringBack(const fs::path& dir, const std::string& kept, const Value& all, d
   std::snprintf(text, sizeof text, "%.0f BPM, %d track%s, %d clip%s", all.get("song").get("bpm").isNum() ? all.get("song").get("bpm").num() : 120.0, (int)T.size(), T.size() == 1 ? "" : "s", (int)clips, clips == 1 ? "" : "s");
   Json j = Json::object();
   j.set("name", b.name).set("path", b.path).set("info", std::string(text));
+  if (all.get("at").isNum()) j.set("asof", all.get("at").num());
   if (!frame::writeFileAtomic(str(autosave / u8(kept + ".json")), j.dump(true))) { b.error = "the settings folder cannot be written"; return false; }
   return true;
 }

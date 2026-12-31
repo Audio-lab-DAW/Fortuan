@@ -120,6 +120,7 @@ bool AppCore::keepSong(song::Song& song) {
     return held();
   }
   std::string err;
+  const double asof = wall();
   const fs::path file = dir / u8(s->keepId + ".421");
   if (!s->saveCopy(str(file), err)) {
     fUi.notify("Your unsaved work could not be kept: " + err + ". Save the song yourself first (Ctrl or Cmd + S).", ui::kMustSee);
@@ -133,6 +134,7 @@ bool AppCore::keepSong(song::Song& song) {
   char info[80];
   std::snprintf(info, sizeof info, "%.0f BPM, %d track%s, %d clip%s", s->bpm, (int)s->tracks.size(), s->tracks.size() == 1 ? "" : "s", clips, clips == 1 ? "" : "s");
   j.set("info", std::string(info));
+  j.set("asof", asof);  // edits that were handed over later are not in it (files/edit_safe.cpp)
   fs::path side = file;
   side.replace_extension(".json");
   frame::writeFileAtomic(str(side), j.dump(true));

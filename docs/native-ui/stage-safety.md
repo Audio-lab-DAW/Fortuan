@@ -46,6 +46,8 @@ unplugged card, recording files or any code that reads a file.
   stops at the first one that is cut off or damaged and gives the state before it.
 - Its folder goes when the song is saved or kept (`EditSafe::done`). What is left at the next start becomes a kept copy in `autosave`
   (`EditSafe::back`, on another thread under the splash), and its tab opens that. One Undo step leads to the state before those edits.
+- A kept copy and the edits lie side by side for a moment: the later one counts, by when the song was taken hold of ("asof" in the `.json`
+  beside the copy, "at" in the log), not by when the file reached the disk. Whoever writes a kept copy writes "asof" too.
 - If the song's own file was saved elsewhere since, it becomes a song of its own. After three tries that ended the app it is left alone.
 - The switch is `project.autosave`. A crash of the app costs about 0.1 s of edits, a power cut at most about 2 s.
 - Not in it: a dial still held, what a plug-in changed inside itself since its settings were last read, and a Live take that waits to
