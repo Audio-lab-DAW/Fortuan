@@ -113,7 +113,7 @@ static void applyLiveTo(BusGraph* g, const Eng::LiveEv& e, int64_t now, int off 
     bool waitsBefore = false; for (int d = 0; d < E.tbDefN; d++) if (std::strcmp(E.tbDef[d].id, e.id) == 0) { waitsBefore = true; break; }
     if (!cbOwns(ni) || waitsBefore) {
         if (ni < Eng::TBN) E.tbDyn[ni].store(1, std::memory_order_relaxed);
-        if (E.tbDefN < 256) { E.tbDef[E.tbDefN++] = e; E.tbDeferred++; } else E.liveDropped++;
+        if (E.tbDefN < 256) { E.tbDef[E.tbDefN++] = e; E.tbDeferred++; } else { E.liveDropped++; if (e.kind != LV_ON && e.kind != LV_MON) E.lvLost = true; }
         return;
     }
     applyLiveOne(g, ni, e, now, off);
@@ -128,7 +128,7 @@ static int64_t steadyHold(int frames, int Q, double rate) {
 // Both wait here in order. A release for now takes the strikes along that were handed over early and did not sound yet.
 static void keepLater(const Eng::LiveEv& e) {
     int n = E.lvLaterN.load(std::memory_order_relaxed);
-    if (n >= 256) { E.liveDropped++; return; }
+    if (n >= 256) { E.liveDropped++; E.lvLost = true; return; }
     int i = n; for (; i > 0 && E.lvLater[i - 1].at > e.at; i--) E.lvLater[i] = E.lvLater[i - 1];
     E.lvLater[i] = e; if (e.ahead) E.lvLater[i].ns = e.at;
     E.lvLaterN.store(n + 1, std::memory_order_relaxed);
@@ -157,6 +157,7 @@ static void applyLive(BusGraph* g, int frames) {
     const int64_t now = steadyNs(); const double rate = std::max(1.0, E.rate.load(std::memory_order_relaxed));
     uint64_t r = E.lvR.load(std::memory_order_relaxed); const uint64_t w = E.lvW.load(std::memory_order_acquire);
     if (r == w) return;
+    const bool lost = E.lvLost.exchange(false, std::memory_order_acq_rel);
     const int64_t hold = steadyHold(frames, g ? g->quantum : frames, rate);
     for (; r < w; r++) {
         Eng::LiveEv e = E.liveQ[r % Eng::LIVEN];
@@ -165,6 +166,12 @@ static void applyLive(BusGraph* g, int frames) {
         if (!g || E.lvLaterN.load(std::memory_order_relaxed) >= 256) applyLiveTo(g, e, now); else keepLater(e);
     }
     E.lvR.store(r, std::memory_order_release);
+    if (lost && g) for (auto& n : g->nodes) if (n.inst) {   // a release found no room (over a thousand at once): nobody knows which key, so what is held ends
+        bool held = false; for (int k = 0; k < 128; k++) held |= n.liveHeld[k] != 0; for (auto& x : n.npLv) held |= x.held;
+        if (!held) continue;
+        Eng::LiveEv e; std::memcpy(e.id, n.id.c_str(), std::min(sizeof e.id - 1, n.id.size()) + 1); e.id[sizeof e.id - 1] = 0; e.kind = LV_PANIC; e.ns = now;
+        dropLater(e); applyLiveTo(g, e, now);
+    }
 }
 // before each quantum, whose first sample is the callback's sample i: what sounds inside it
 static void applyLiveQuantum(BusGraph* g, int i) {
@@ -225,7 +232,7 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
                 bool taken = false; if (Eng::AutoSet* S = E.autoCur; S && S->g == g && !I.shared()) for (auto& s : S->src) taken = taken || (s.type == ModGraph::PRESS && s.node == ni);
                 I.ctl(3, 0, taken ? 0 : v); break; }
             default: E.liveHeldN -= nd.npClear();   // task NP 23
-                for (int k = 0; k < 128; k++) if (nd.liveHeld[k]) { nd.liveHeld[k] = 0; E.liveHeldN--; } I.allNotesOff(0); nd.livePress = 0; nd.chordClear(); I.ctl(2, 0, 0); I.ctl(1, 1, 0); I.ctl(3, 0, 0); break;
+                for (int k = 0; k < 128; k++) if (nd.liveHeld[k]) { nd.liveHeld[k] = 0; E.liveHeldN--; } I.allNotesOff(0); nd.livePress = 0; nd.chordClear(); I.ctl(2, 0, 0); I.ctl(1, 1, 0); I.ctl(1, 64, 0); I.ctl(3, 0, 0); break;
         }
         E.liveApplied++;
     }
@@ -239,7 +246,8 @@ static bool pushLive(const std::string& id, int kind, int a, float v, int64_t at
     std::lock_guard<std::mutex> push(E.lvPushM);
     const uint64_t w = E.lvW.load(std::memory_order_relaxed);
     const bool key = kind == LV_ON || kind == LV_OFF || kind == LV_PANIC || kind == LV_MON || kind == LV_MOFF;   // the last eighth is theirs: bends and pressure never push a release out
-    if (w - E.lvR.load(std::memory_order_acquire) >= (key ? Eng::LIVEN : Eng::LIVEN / 8 * 7)) { E.liveDropped++; return false; }
+    const size_t room = kind == LV_ON || kind == LV_MON ? Eng::LIVEN / 16 * 15 : key ? Eng::LIVEN : Eng::LIVEN / 8 * 7;   // and strikes leave room for releases
+    if (w - E.lvR.load(std::memory_order_acquire) >= room) { E.liveDropped++; if (kind == LV_OFF || kind == LV_MOFF || kind == LV_PANIC) E.lvLost = true; return false; }
     Eng::LiveEv& e = E.liveQ[w % Eng::LIVEN];
     std::memcpy(e.id, id.c_str(), id.size() + 1); e.kind = kind; e.a = a; e.v = v; e.at = at; e.ahead = at != 0;
     e.ns = (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();

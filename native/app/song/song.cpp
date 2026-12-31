@@ -972,6 +972,7 @@ bool Song::clearSolos() {
 }
 void Song::setBpm(double b, bool live) {
   fm::Tx t = live && fLive ? fStore.amend() : fStore.begin("Tempo");
+  holdOffsets(t, std::clamp(b, 20.0, 999.0) / num(t.root().get("bpm"), 120));
   t.set({fm::Seg::key(fm::key("bpm"))}, Value::num(std::clamp(b, 20.0, 999.0)));
   holdToFilm(t, tempo, tempoOf(t.root(), std::clamp(b, 20.0, 999.0)));
   t.commit();
@@ -1586,7 +1587,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
     }
     out.push_back(t);
   }
-  S = fm::objWith(fm::objWithout(S, fm::key("mfx")), fm::key("tracks"), fm::makeArr(std::move(out)));
+  S = fm::objWith(fm::objWithout(fm::objWithout(S, fm::key("mfx")), fm::key("bmono")), fm::key("tracks"), fm::makeArr(std::move(out)));
   S = fm::objWithout(S, fm::key("space"));  // without the Stage's room: the part is placed in it when it plays in the song again
   if (!P.fx || !P.level) S = fm::objWithout(S, fm::key("sections"));  // a raw part has no sends for a section's mix to open
   if (const fm::ObjRep* o = S.get("pauto").obj()) {  // volume, pan and send lanes of a raw part do not play
@@ -1601,6 +1602,7 @@ std::string Song::sceneJsonPart(double sr, const std::string& audioDir, const Bo
     S = fm::objWith(S, fm::key("pauto"), A);
   }
   Value sc = sceneFrom(S, sr, audioDir, nullptr, &P);
+  if (P.back) sc = fm::scene::withoutTiming(sc);
   if (!P.sends) {  // no return is heard by anything
     std::set<std::string> ret;
     for (size_t i = 0; i < sc.get("nodes").size(); ++i) if (text(sc.get("nodes").at(i).get("kind")) == "return") ret.insert(text(sc.get("nodes").at(i).get("id")));

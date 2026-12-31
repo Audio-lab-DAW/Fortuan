@@ -41,6 +41,10 @@ public:
     explicit Fingers(Q& q, size_t most) : q_(q), most_(most) { clear(); }
     void mpe(bool on) { if (on != mpe_) { mpe_ = on; clear(); } }
     bool mpe() const { return mpe_; }
+    void takeFrom(const Fingers& o) {   // the fingers that are down go along to another wrapper of the same plug-in
+        if (mpe_ != o.mpe_) return;
+        std::copy(o.f_, o.f_ + FingerCtl::COUNT, f_); std::copy(o.ch_, o.ch_ + 16, ch_); std::copy(o.on_, o.on_ + 128, on_); std::copy(o.off_, o.off_ + 128, off_); clock_ = o.clock_; press_ = o.press_;
+    }
 
     void control(int kind, double v) {
         const int f = FingerCtl::finger(kind); F& x = f_[f];

@@ -80,6 +80,7 @@ std::string SongSink::place(int track, double beat, const CapturedClip& c) {
   for (size_t i = 0; i < cl.size(); ++i) items.push_back(cl.at(i));
   items.push_back(o.build());
   t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)track), Seg::key(K("clips"))}, fm::makeArr(std::move(items)));
+  if (!std::isnan(c.setBpm) && !s->tempo.on()) song::Song::holdOffsets(t, std::clamp(c.setBpm, 20.0, 999.0) / s->bpm);
   if (!std::isnan(c.setBpm) && !s->tempo.on()) t.set({Seg::key(K("bpm"))}, N(std::clamp(c.setBpm, 20.0, 999.0)));  // task CPT: one undo step with the clip
   if (!t.commit()) return "";
   if (edited) edited();

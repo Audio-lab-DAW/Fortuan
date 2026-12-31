@@ -255,11 +255,11 @@ bool Song::dropTake(int i) {
   return done(t, false);
 }
 
-Value relayVersions(const Value& t, const std::vector<TimeSeg>& segs) {
+Value relayVersions(const Value& t, const std::vector<TimeSeg>& segs, const TempoMap* tempo) {
   std::vector<Value> L = items(t.get("tv").get("list"));
   bool any = false;
   for (Value& v : L) {
-    if (v.get("clips").size()) { v = with(v, "clips", fm::makeArr(relayClips(items(v.get("clips")), segs))); any = true; }
+    if (v.get("clips").size()) { v = with(v, "clips", fm::makeArr(relayClips(items(v.get("clips")), segs, tempo))); any = true; }
     if (const Value tk = v.get("tk"); tk.isObj() && tk.get("a").isNum())
       for (const TimeSeg& g : segs)
         if (const double a = tk.get("a").num(); !g.copy && a >= g.a - 1e-6 && a < g.b - 1e-6) { v = with(v, "tk", with(tk, "a", Value::num(a - g.a + g.to))); break; }

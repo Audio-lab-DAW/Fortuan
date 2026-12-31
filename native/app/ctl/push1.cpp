@@ -642,6 +642,7 @@ void Push1::padMsg(int note, int vel, bool on) {
     return;
   }
   if (onPad) onPad(i, on);
+  if (!on) releasePad(note);  // what it plays ends with it, whatever the pads have become since
   if (songOn()) { songPad(i, on, vel); return; }
   if (on ? fView != View::None : fViewPads.count(i) > 0) {  // over what the pads play lies a view
     if (on) fViewPads.insert(i); else fViewPads.erase(i);

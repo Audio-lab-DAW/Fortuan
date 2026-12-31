@@ -9,6 +9,7 @@
 #include <cmath>
 #include <map>
 #include <regex>
+#include <set>
 #include <utility>
 
 #include "ctl/direct.h"
@@ -86,6 +87,8 @@ class Generic : public Surface, Fingers<int> {
   void detach() override {
     for (auto& [p, t] : fOn) fHub.model().note(t, false, p, 0);
     fOn.clear();
+    for (int t : fPedal) fHub.model().cc(t, 64, 0);
+    fPedal.clear();
     letGo();
   }
   void direct(DirectRoute& r) override {
@@ -135,6 +138,10 @@ class Generic : public Surface, Fingers<int> {
       return true;
     }
     if (c == 0xE0) { for (int t : tracks) m.bend(t, v); return true; }
+    if (c == 0xB0 && d1 == 64) {  // the pedal comes up where it went down, too
+      if (v > 0) fPedal.insert(tracks.begin(), tracks.end());
+      else { fPedal.insert(tracks.begin(), tracks.end()); tracks.assign(fPedal.begin(), fPedal.end()); fPedal.clear(); }
+    }
     if (c == 0xB0) { for (int t : tracks) m.cc(t, d1, v); return true; }
     if (c == 0xA0) { for (int t : tracks) m.pressure(t, d1, v); return true; }
     if (c == 0xD0) { for (int t : tracks) m.pressure(t, -1, v); return true; }
@@ -200,6 +207,7 @@ class Generic : public Surface, Fingers<int> {
   Hub& fHub;
   std::string fDev, fBox;
   std::vector<std::pair<int, int>> fOn;  // pitch, track
+  std::set<int> fPedal;  // the tracks whose sustain pedal is down
   std::map<int, Finger> fNext;  // MIDI 2.0: what was said about a note before it began
   bool fKnown = false, fNotes = false;  // it plays MPE by its name; it moves notes the MIDI 2.0 way
   bool fMpe = false;
