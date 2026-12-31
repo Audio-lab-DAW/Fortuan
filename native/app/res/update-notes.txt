@@ -3,8 +3,10 @@ v1.873 [fixed Mouse and keys] Mouse wheel scrolls lists a small step again. One 
 v1.873 [new Controllers, Mac] Other programs see Fortuan. Pick the MIDI port Fortuan in another DAW, with nothing to set up.
 v1.873 [new Controllers] Machine Control. Play, Stop and Locate go to and from Pro Tools or a recorder, under MIDI clock and time code.
 v1.873 [better Controllers] Stay locked while following. Drift from another device is corrected as you play.
+v1.873 [new Sound] Skip slow effects while you play. You hear yourself sooner. Choose over 3, 6 or 12 ms under Settings, Audio.
 v1.873 [new Live] Split layers by play style. Runs, chords and pads each get a track. Switch it on in the Record button's right-click menu.
 v1.873 [better Sound] Cleaner recordings at another rate. A 44.1 kHz file in a 48 or 96 kHz song is converted with 25 dB less error.
+v1.873 [better Instruments] 79 more sounds. Mouth Kit, Cortex, Sing Synth, Piano and Carousel now have at least 24 each, and Mouth Kit plays the drum designers.
 v1.872 [fixed Files] Recordings over 4 GB stay whole. Very long takes are saved, repaired after a crash and opened again.
 v1.872 [better Files] Clear words for a blocked plug-in. When Windows will not load one, Fortuan says why.
 v1.872 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
