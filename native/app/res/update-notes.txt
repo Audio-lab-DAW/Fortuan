@@ -5,6 +5,9 @@ v1.873 [new Clips] Edit a group's tracks together. Move, cut, slip, trim or warp
 v1.873 [new! Instruments] Snapshot library. Every whole-keyboard freeze is kept, sorted by plug-in, in Snapshots and among instruments.
 v1.873 [new Look] Theme brightness. Make any theme a few steps darker or brighter under Settings, Look. It stays readable at every step.
 v1.873 [better Look] Full track colours. Cubase style and other themes keep bright track colours. Theme's own gives their softer ones.
+v1.873 [new Files] Stems with or without reverb. Under Export, Returns: in each stem, separate stems, or both.
+v1.873 [new Instruments] Stay on 12-TET. In a song with its own tuning, a track's right-click menu keeps it on the usual one.
+v1.873 [better Help] Versions play equally loud. Switching A, B, C and off compares the sound, not the volume.
 v1.873 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.
 v1.873 [better Clips] Filled curves. Automation lines on clips have their ground filled.
 v1.873 [better Browser] Similar names. A sample search that finds nothing offers names spelled alike.
@@ -1086,3 +1089,4 @@ v1.872 [fixed Files] A power cut no longer loses your settings. A damaged file g
 v1.872 [new Files] Second place for song backups. Each save is also copied to a folder on another drive, in Settings > Project.
 v1.872 [better Plug-ins] A slow plug-in no longer stops the song. It is left out for a moment, everything else plays on.
 v1.872 [better Controllers] Push 1 pads light at once. The light goes out with the note, not after the screen.
+v1.873 [better Look] One beat counter in the bar. The dots by the bar number count; the Play button stays plain.

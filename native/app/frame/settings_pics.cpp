@@ -685,6 +685,9 @@ const std::map<std::string, Entry>& table() {
       {"export.midi", {"MIDI file too", [](const P& p) { p.sheet(-9, -11, 18, 22); for (int i = 0; i < 3; ++i) p.box(-6 + i * 4, -1 + ((i * 2) % 3) * 3, 5, 2.4f, p.org, 1.2f); }}},
       {"export.stems", {"Stems too", [](const P& p) { static const SkColor a[3] = {kTrack, kOrange, kGreen}; for (int i = 0; i < 3; ++i) { p.sheet(-17 + i * 12, -8, 10, 14); p.box(-17 + i * 12, 8, 10, 2.5f, p.dim(a[i], 1), 1); } }}},
       {"export.stemsByGroup", {"Stems by group", [](const P& p) { p.poly({{-18, -4}, {-18, -9}, {4, -9}, {4, -4}}, p.unit, 1.4f); for (int i = 0; i < 2; ++i) p.box(-16 + i * 10, -5, 8, 9, p.trk, 2); p.arrow(-7, 6, 6, 6, p.acc, 2.6f); p.sheet(9, -8, 10, 15); }}},
+      {"export.returns=each", {"", [](const P& p) { p.num("Wet", "in each stem"); }}},
+      {"export.returns=separate", {"", [](const P& p) { p.num("Dry", "plus returns"); }}},
+      {"export.returns=both", {"", [](const P& p) { p.num("Both", "wet plus returns"); }}},
       // ------------------------------------------------------------------------------------------------ Performance
       {"energy.mode=off", {"", [](const P& p) { p.num("Off", "full speed"); }}},
       {"energy.mode=auto", {"", [](const P& p) { p.num("Auto", "on battery"); }}},
