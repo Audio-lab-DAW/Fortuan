@@ -464,6 +464,15 @@ void drawMixerLook(SkCanvas* c, const Ctx& x, const std::string& n, const SkRect
     SkPathBuilder q;
     q.moveTo(cx - 4.5f, cy).lineTo(cx - 1, cy + 3.5f).lineTo(cx + 5, cy - 3.5f);
     c->drawPath(q.detach(), pen(k.ok, 2));
+  } else if (n == "tool.start") {  // three faders set, and a tick
+    for (int i = 0; i < 3; ++i) {
+      const float fx = cx - 17 + i * 9.f, at = y + 6 + (float)((i * 7) % 11);
+      c->drawLine(fx, y + 2, fx, r.bottom() - 2, pen(withAlpha(k.lo, 0.6f), 1.4f));
+      c->drawLine(fx - 3, at, fx + 3, at, pen(k.hi, 3));
+    }
+    SkPathBuilder q;
+    q.moveTo(cx + 8, cy).lineTo(cx + 12, cy + 4).lineTo(cx + 19, cy - 5);
+    c->drawPath(q.detach(), pen(k.ok, 2.2f));
   } else if (n == "tool.fit") {
     c->drawLine(cx - 18, y + 3, cx + 18, y + 3, pen(k.rec, 1.6f));
     for (int i = 0; i < 3; ++i) box(c, cx - 14 + i * 10, y + 9 + (i * 3) % 5, 7, h - 11 - (i * 3) % 5, k.ok, 1);
