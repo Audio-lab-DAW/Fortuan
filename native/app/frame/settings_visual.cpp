@@ -413,7 +413,7 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
     c->restore();
     return;
   }
-  if (r.id.rfind("mixer.", 0) == 0) {  // the Mixer's own pictures (mixer/mixer_look)
+  if (r.id.rfind("mixer.", 0) == 0) {  // the Mixer's own pictures (mixer/mixer_look); settingRowDrawn names them too
     static const std::map<std::string, std::string> looks = {
         {"mixer.peakHold", "hold"}, {"mixer.levelWells", "levels"}, {"mixer.pinMaster", "pinMaster"}, {"mixer.clipFlash", "clipFlash"},
         {"mixer.groupBand", "groupBand"}, {"mixer.effectSigns", "effectSigns"}, {"mixer.impact", "impact"}, {"mixer.sendsOnOpen", "sendsOnOpen"}, {"mixer.compact", "width.compact"}};
@@ -434,108 +434,15 @@ void pictogram(SkCanvas* c, const Ctx& x, const SettingRow& r, const Prefs& p, c
       return;
     }
   }
-  if (key.empty() || !hasSettingPic(key)) key = r.id;  // a number, a bar, a list or a text with a picture of its own
-  if (hasSettingPic(key)) {
-    c->save();
-    c->translate(cx, cy);
-    c->scale(0.78f, 0.78f);
-    drawSettingPic(c, x, key, SkRect::MakeXYWH(-24, -14, 48, 28), lit);
-    c->restore();
-    return;
-  }
-  const SkColor hi = withAlpha(t.lab, lit ? 0.9f : 0.45f), lo = withAlpha(t.mut, 0.55f);
-  switch (r.kind) {
-    case SettingRow::Slider: {  // a small gauge at the value
-      const double v = p.number(r.id);
-      const float k = r.hi > r.lo ? std::clamp((float)((v - r.lo) / (r.hi - r.lo)), 0.f, 1.f) : 0, l = cx - 12, e = cx + 12;
-      c->drawLine(l, cy, e, cy, penOf(lo, 3));
-      if (k > 0.01f) c->drawLine(l, cy, l + (e - l) * k, cy, penOf(t.accent, 3));
-      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(l + (e - l) * k - 1.2f, cy - 5, l + (e - l) * k + 1.2f, cy + 5), ui::markCorner(1.2f), ui::markCorner(1.2f)), inkOf(t.ink));
-      break;
-    }
-    case SettingRow::Number: {  // up and down
-      SkPathBuilder b;
-      b.moveTo(cx - 4, cy - 2).lineTo(cx, cy - 6).lineTo(cx + 4, cy - 2);
-      b.moveTo(cx - 4, cy + 2).lineTo(cx, cy + 6).lineTo(cx + 4, cy + 2);
-      c->drawPath(b.detach(), penOf(hi, 1.5f));
-      break;
-    }
-    case SettingRow::Choice: {
-      const auto o = optionsOf(r);
-      const std::string v = p.text(r.id);
-      std::string said = v;
-      int at = 0;
-      for (size_t i = 0; i < o.size(); ++i) if (o[i].first == v) { at = (int)i; said = o[i].second; }
-      if (r.id == "audio.output") {  // where the sound goes: a loudspeaker
-        SkPathBuilder b;
-        b.moveTo(cx - 9, cy - 3).lineTo(cx - 5, cy - 3).lineTo(cx, cy - 7).lineTo(cx, cy + 7).lineTo(cx - 5, cy + 3).lineTo(cx - 9, cy + 3).close();
-        c->drawPath(b.detach(), inkOf(hi));
-        c->drawArc(SkRect::MakeLTRB(cx - 3, cy - 4, cx + 5, cy + 4), -55, 110, false, penOf(t.accent, 1.5f));
-        c->drawArc(SkRect::MakeLTRB(cx - 5, cy - 8, cx + 10, cy + 8), -50, 100, false, penOf(withAlpha(t.accent, 0.6f), 1.5f));
-        break;
-      }
-      if (r.id == "audio.input") {  // where it comes from: a microphone
-        c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 3, cy - 8, cx + 3, cy + 2), ui::ctlCorner(3), ui::ctlCorner(3)), inkOf(hi));
-        c->drawArc(SkRect::MakeLTRB(cx - 6, cy - 5, cx + 6, cy + 5), 0, 180, false, penOf(t.accent, 1.5f));
-        c->drawLine(cx, cy + 5, cx, cy + 8, penOf(t.accent, 1.5f));
-        c->drawLine(cx - 3.5f, cy + 8, cx + 3.5f, cy + 8, penOf(t.accent, 1.5f));
-        break;
-      }
-      if (r.id == "keys.set") {  // two keycaps change places
-        for (int i = 0; i < 2; ++i) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(cx - 15 + i * 17, cy - 3, 13, 11), ui::markCorner(2.5f), ui::markCorner(2.5f)), i ? inkOf(t.accent) : penOf(hi, 1.3f));
-        c->drawArc(SkRect::MakeLTRB(cx - 8, cy - 11, cx + 8, cy + 1), 200, 130, false, penOf(hi, 1.3f));
-        c->drawLine(cx + 5.8f, cy - 8.6f, cx + 6.6f, cy - 5.2f, penOf(hi, 1.3f));
-        c->drawLine(cx + 3.2f, cy - 6.2f, cx + 6.6f, cy - 5.2f, penOf(hi, 1.3f));
-        break;
-      }
-      // a short value is the picture itself, as on the rows with a picture of their own ("Auto", "24 bit"); a key to hold
-      // is a keycap
-      const bool key = r.id.size() > 3 && r.id.compare(r.id.size() - 3, 3, "Key") == 0;
-      if (const size_t plus = said.find(" + "); key && plus != std::string::npos && said.find(" + ", plus + 1) == std::string::npos) {  // two keys together
-        for (int i = 0; i < 2; ++i) {
-          const float X = cx + (i ? 10.5f : -10.5f);
-          c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(X - 9.5f, cy - 8, X + 9.5f, cy + 8), ui::ctlCorner(3.5f), ui::ctlCorner(3.5f)), penOf(lo, 1.2f));
-          lookText(c, x, i ? said.substr(plus + 3) : said.substr(0, plus), X, cy + 2.8f, 7.5f, withAlpha(t.ink, 0.95f), 17, true, true);
-        }
-        break;
-      }
-      if (letters(said) <= (key ? 5u : 6u) && !said.empty()) {
-        if (key) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(cx - 16, cy - 8, cx + 16, cy + 8), ui::ctlCorner(3.5f), ui::ctlCorner(3.5f)), penOf(lo, 1.2f));
-        lookText(c, x, said, cx, cy + 3.6f, letters(said) > 4 ? 9.f : 10.f, withAlpha(t.ink, lit ? 0.95f : 0.5f), kStripW - 6, true, true);
-        break;
-      }
-      // else a short list, the chosen line lit
-      const int n = (int)std::clamp<size_t>(o.size(), 3, 4), sel = o.size() <= 4 ? at : (int)std::lround(at * 3.0 / std::max<size_t>(1, o.size() - 1));
-      for (int i = 0; i < n; ++i) {
-        const float y = cy + (i - (n - 1) / 2.f) * 4.6f;
-        c->drawLine(cx - 10, y, cx + (i == sel ? 6 : 2), y, penOf(i == sel ? t.accent : lo, 2));
-      }
-      SkPathBuilder b;
-      b.moveTo(cx + 8, cy - 1.5f).lineTo(cx + 11, cy + 1.5f).lineTo(cx + 14, cy - 1.5f);
-      c->drawPath(b.detach(), penOf(hi, 1.3f));
-      break;
-    }
-    case SettingRow::Text: {  // a line of writing and the caret
-      c->drawLine(cx - 10, cy + 4, cx + 4, cy + 4, penOf(lo, 2));
-      c->drawLine(cx + 8, cy - 6, cx + 8, cy + 6, penOf(hi, 1.5f));
-      break;
-    }
-    case SettingRow::Action: {  // something opens or runs
-      SkPathBuilder b;
-      b.moveTo(cx - 8, cy).lineTo(cx + 6, cy).moveTo(cx + 2, cy - 4.5f).lineTo(cx + 7, cy).lineTo(cx + 2, cy + 4.5f);
-      c->drawPath(b.detach(), penOf(hi, 1.6f));
-      break;
-    }
-    case SettingRow::Info: {  // a read-out: a small lamp
-      c->drawCircle(cx, cy, 5, penOf(lo, 1.3f));
-      c->drawCircle(cx, cy, 2.2f, inkOf(t.ok));
-      break;
-    }
-    default: {  // a switch without a picture of its own: a lamp
-      c->drawCircle(cx, cy, 4, lit ? inkOf(t.accent) : penOf(lo, 1.3f));
-      break;
-    }
-  }
+  const bool icon = hasRowIcon(r.id);  // what the row is about; the control beside it says the value
+  if (!icon && (key.empty() || !hasSettingPic(key))) key = r.id;  // a number, a bar, a list or a text with a picture of its own
+  c->save();
+  c->translate(cx, cy);
+  c->scale(0.78f, 0.78f);
+  const SkRect at = SkRect::MakeXYWH(-24, -14, 48, 28);
+  if (icon) drawRowIcon(c, x, r.id, at, lit);
+  else drawSettingPic(c, x, key, at, lit);
+  c->restore();
 }
 
 // ---- one section: its title and its rows, a hair-thin line between any two
@@ -703,6 +610,16 @@ class VisualPage : public View {
 };
 
 }  // namespace
+
+bool settingRowDrawn(const SettingRow& r) {
+  static const std::set<std::string> own = {"look.theme", "mixer.peakHold", "mixer.levelWells", "mixer.pinMaster", "mixer.clipFlash", "mixer.groupBand", "mixer.effectSigns",
+                                            "mixer.impact", "mixer.sendsOnOpen", "mixer.compact", "mixer.meterBallistics", "mixer.names", "mixer.tileLook", "mixer.panControl",
+                                            "mixer.stereoPicture", "mixer.sendMode"};
+  if (own.count(r.id) || hasRowIcon(r.id) || hasSettingPic(r.id)) return true;
+  if (r.kind != SettingRow::Choice) return false;
+  const auto o = optionsOf(r);
+  return !o.empty() && std::all_of(o.begin(), o.end(), [&](auto& q) { return hasSettingPic(r.id + "=" + q.first); });
+}
 
 // the program is built without run-time type information: a view is known to be a name (or a section) by its address
 // among the live ones, which each of them enters when it is made and leaves when it goes
