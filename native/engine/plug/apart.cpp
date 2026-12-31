@@ -162,7 +162,7 @@ public:
     bool maps[130] = {}; int fingers = 0;
     // audio thread
     AutoVal autos[kAutos]; int nAutos = 0;
-    std::mutex blockM; bool pending = false; int64_t sentAt = 0; int32_t prioSet = -1; bool wasOffline = false; int64_t usual = 0; NoteEvent kept[kNotes]; int nKept = 0;   // kept: the notes of the blocks it was not asked for; usual: how long a block has taken of late
+    std::mutex blockM; bool pending = false; int64_t sentAt = 0; int32_t prioSet = -1; bool wasOffline = false; int64_t usual = 0; NoteEvent kept[kNotes]; int nKept = 0; bool took = false;   // kept: the notes of the blocks it was not asked for; usual: how long a block has taken of late
     // the parameters as the plug-in last told them
     mutable std::mutex valM; mutable std::vector<ParamInfo> par; mutable int parAt = -1; mutable std::map<uint32_t, double> vals; mutable int64_t valsAt = 0;
     std::mutex cbM; std::function<void(uint32_t, uint32_t)> sink; std::function<void(int, int)> onSize; std::shared_ptr<int> alive = std::make_shared<int>(0);
@@ -239,6 +239,7 @@ public:
     }
     static std::shared_ptr<Line> lineOf(PluginInfo& info, const std::string& maker, std::string& err, Remote* to, BusLayout* bl);
     bool process(const float* const* in, int inCh, float** out, int outCh, int frames, const NoteEvent* notes, int noteCount, const ProcessContext& c) override {
+        took = false;
         if (!prepared.load(std::memory_order_acquire) || frames < 1 || frames > kFrames || !blockM.try_lock()) return false;
         std::lock_guard<std::mutex> one(blockM, std::adopt_lock);
         Proc* const proc = line->proc.get(); Shared* const sh = line->sh; auto dead = [proc] { return proc->dead.load(); };
@@ -249,6 +250,7 @@ public:
         if (pending) {   // the last block took too long
             if (sh->ack.load(std::memory_order_acquire) != was) { if ((int64_t)nowNs() - sentAt > kHungNs) proc->end("does not answer");
                 for (int k = 0; k < noteCount && nKept < kNotes; k++) if (!notes[k].on || nKept < kNotes / 2) { kept[nKept] = notes[k]; kept[nKept++].offset = 0; }   // or a key would hang: the ends of notes always
+                took = true;
                 return false;
             }
             pending = false;
@@ -263,7 +265,7 @@ public:
         nAutos = 0;
         for (int k = 0; k < inCh; k++) std::memcpy(sh->in[k], in[k], sizeof(float) * (size_t)frames);
         const uint32_t my = was + 1; sentAt = (int64_t)nowNs();
-        sh->req.store(my); proc->door->bell.fetch_add(1);
+        sh->req.store(my); proc->door->bell.fetch_add(1); took = true;
         if (!proc->door->awake.load() && proc->door->asleep.load()) proc->doorMem.wake(proc->door->bell, 0, false);
         int64_t until = sentAt + (c.offline ? 30000000000ll : std::max<int64_t>(25000000, (int64_t)(4e9 * frames / c.sampleRate)));
         if (!c.offline) {   // while it plays: as long as the block has; one that came to a late block still gets what it usually needs
@@ -292,6 +294,7 @@ public:
         return sh->ok != 0;
     }
     int latencySamples() const override { return lat.load(std::memory_order_relaxed); }
+    bool tookNotes() const override { return took; }
     bool stuck() const override { return gone.load(std::memory_order_relaxed); }
     bool mapsController(int k) const override { return k >= 0 && k < 130 && maps[k]; }
     int perNote() const override { return fingers; }
