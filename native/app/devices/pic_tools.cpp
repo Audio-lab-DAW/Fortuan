@@ -62,8 +62,6 @@ void drawToolSign(SkCanvas* c, const std::string& id, SkPoint m, SkColor ink) {
   } else if (id == "now") {  // a clock
     c->drawCircle(x, y, 6.5f, p);
     b.moveTo(x, y - 4).lineTo(x, y).lineTo(x + 3, y + 1.5f);
-  } else if (id == "bpm") {  // a metronome
-    b.moveTo(x - 5.5f, y + 6).lineTo(x - 2.2f, y - 6).lineTo(x + 2.2f, y - 6).lineTo(x + 5.5f, y + 6).close().moveTo(x, y + 6).lineTo(x + 4.8f, y - 3.5f);
   } else if (id == "clr") {
     b.moveTo(x - 4.5f, y - 4.5f).lineTo(x + 4.5f, y + 4.5f).moveTo(x + 4.5f, y - 4.5f).lineTo(x - 4.5f, y + 4.5f);
   } else if (id == "copy" || id == "paste") {  // two sheets; an arrow onto a sheet

@@ -6,6 +6,7 @@
 #include "devices/pic_controls.h"
 #include "devices/note_lengths.h"
 #include "devices/panel.h"
+#include "devices/gaia_time.h"
 #include "arrange/float_glass.h"
 #include "devices/add_sketch.h"
 #include "devices/cast.h"
@@ -2799,6 +2800,8 @@ void DevicePanel::act(const ChoiceDef& ch) {
     emit("c:swap");
   } else if (what == "@vocal") {  // the Vocal window
     if (fHost && fHost->vocal) fHost->vocal();
+  } else if (what == "@bpm") {  // Gaia: the song's tempo, not its own
+    if (songTempo()) songTempo()(117.45);
   } else if (what == "@zones") {
     if (fHost && fHost->zones) fHost->zones();
   } else if (what == "@tables") {

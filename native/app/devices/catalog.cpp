@@ -102,6 +102,7 @@ std::string ParamDef::format(double v) const {
     if (part < .005 || part > .995) return kNames[(int)std::lround(at)];
     return number(part * 100, 0) + " % " + kNames[(int)at + 1];
   }
+  if (u == "bars") return number(v, 0) + (v < 1.5 ? " bar" : " bars");
   if (u == "bit") return number(v, 0) + " bit";
   if (u == "bands") return number(v, 0);
   if (u == "stg") return number(v, 0) + " stages";

@@ -128,10 +128,8 @@ const char* turns(const DeviceState&, SkSize z, SkPoint p) {
   return std::hypot(p.x() - D.cx, p.y() - D.cy) <= D.r ? "Drag to turn it: across changes the sound" : nullptr;
 }
 
-const std::vector<PicTool> kTools = {{"now", "Now", "Light the globe for this moment and your time zone"},
-                                   {"bpm", "117.45 BPM", "Song tempo at which sixteenths come 7.83 times a second. Again: the tempo before"}};
+const std::vector<PicTool> kTools = {{"now", "Now", "Light the globe for this moment and your time zone"}};
 bool tool(const DeviceDef&, DeviceState& s, const std::string& id, std::vector<std::string>& keys) {
-  if (id == "bpm" && songTempo()) songTempo()(117.45);   // the song's, not Gaia's
   if (id != "now") return false;
   setEarthNow(s);
   s.s["clock"] = "set";

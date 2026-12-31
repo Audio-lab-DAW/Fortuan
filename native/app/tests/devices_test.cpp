@@ -364,7 +364,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 55 && n == 2231, "instrument presets: 2231 in 55 instruments");
+  check(with == 55 && n == 2235, "instrument presets: 2235 in 55 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -1366,10 +1366,14 @@ void gaiaChecks(const std::string& out) {
     auto* p = r.root->add<DevicePanel>(*d, s, &host);
     r.settle();
     const std::string kind = d->inst ? "inst" : "fx";
-    for (int i = 0; i < (int)d->tabs.size(); ++i) if (d->tabs[(size_t)i].name == "Ceremony") p->selectTab(i);
-    r.settle();
-    r.png(out + "/gaia-" + kind + (on ? "-on" : "-off") + ".png");
-    check(true, "Gaia: panel " + kind);
+    float width[2] = {};
+    for (int i = 0; i < (int)d->tabs.size(); ++i) {
+      p->selectTab(i);
+      r.settle();
+      if (d->tabs[(size_t)i].name == "Ceremony") width[on] = p->frame().width();
+      if (on || d->tabs[(size_t)i].name == "Ceremony") r.png(out + "/gaia-" + kind + (on ? "-on-" : "-off-") + d->tabs[(size_t)i].name + ".png");
+    }
+    check(on ? width[1] > 1000 : width[0] > 0 && width[0] < 1000, "Gaia: Ceremony's groups show only while it is on (" + kind + ")");
   }
   // the time of saving: written into every Gaia that asks for it, wherever it stands, and into no other
   fm::Value S;

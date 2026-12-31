@@ -49,7 +49,7 @@ INST = dict(
        dial('tune', 'Pitch', -24, 24, 0, 'st'), dial('fine', 'Fine pitch', -100, 100, 0, 'ct'), dial('vsens', 'Velocity', 0, 100, 50, '%'),
        dial('pull', 'Song tuning', 0, 100, 0, '%'), dial('gain', 'Volume', -24, 12, 0, 'dB')] + CEREP(),
     sel=[choice('source', 'Source', SRC, 'ring'), choice('tone', 'Tone', TONE, 'off'), choice('clock', 'Sun follows', CLOCK, 'song'),
-         choice('spin', 'Globe', SPIN, 'hand'), choice('spinrate', 'One turn', RATE, '4'), choice('nsource', 'Night source', NSRC, 'off'), choice('body', 'Shows', BODY, 'tone')] + CERE(),
+         choice('spin', 'Globe', SPIN, 'hand'), choice('spinrate', 'One turn', RATE, '4'), choice('tempo', '117.45 BPM', [('@bpm', '117.45 BPM')]), choice('nsource', 'Night source', NSRC, 'off'), choice('body', 'Shows', BODY, 'tone')] + CERE(),
     presets=[
         ('ringing', 'The Earth Rings', 'Pad', {}),
         ('deep', 'Deep Mantle', 'Drone', dict(att=4, rel=10, ring=20, move=70, bright=45, cut=2400, space=55)),
@@ -73,7 +73,7 @@ FX = dict(
       [dial('cut', 'Cutoff', 100, 20000, 20000, 'Hz', 1), dial('width', 'Stereo width', 0, 100, 50, '%'), dial('pull', 'Song tuning', 0, 100, 0, '%'),
        dial('mix', 'Effect amount', 0, 100, 35, '%'), dial('gain', 'Volume', -24, 12, 0, 'dB')] + CEREP(),
     sel=[choice('source', 'Source', SRC, 'ring'), choice('tone', 'Tone', TONE, 'off'), choice('clock', 'Sun follows', CLOCK, 'song'),
-         choice('spin', 'Globe', SPIN, 'hand'), choice('spinrate', 'One turn', RATE, '4'), choice('nsource', 'Night source', NSRC, 'off'), choice('body', 'Shows', BODY, 'tone')] + CERE(),
+         choice('spin', 'Globe', SPIN, 'hand'), choice('spinrate', 'One turn', RATE, '4'), choice('tempo', '117.45 BPM', [('@bpm', '117.45 BPM')]), choice('nsource', 'Night source', NSRC, 'off'), choice('body', 'Shows', BODY, 'tone')] + CERE(),
     presets=[
         ('ringing', 'Earth Behind It', {}),
         ('long', 'Planet Hall', dict(res=12, mix=45, width=80)),
@@ -139,6 +139,7 @@ TIPS = dict(
     turn='The globe turned by hand. Drag the globe', tbright='What turning the globe does to brightness', tmove='What turning the globe does to movement',
     tspace='What turning the globe does to space', pulse='A pulse at 7.83 Hz, the lowest Schumann resonance. 0: off',
     clock='Song position: sunrise at the first bar. Set time: the time, day and place below. When saved: the moment you last saved the song', spin='How the globe in the picture turns', spinrate='How long one turn takes, In time',
+    tempo='Sets the song to the tempo at which sixteenths come 7.83 times a second. Again: the tempo before',
     nsource='What rings by night. It fades in as the sun goes down', body='What the picture shows. ʻOumuamua was only ever seen as a dot: its shape is a best guess',
     cere='A place, a drone, bells, a count, a drum and voices, each on its own. They sound while the song plays',
     sacred='The room around everything on this track', samt='How much of the place is heard', ssize='Smaller or larger than it is',
