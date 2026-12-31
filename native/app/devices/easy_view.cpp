@@ -62,7 +62,7 @@ const Row kRows[] = {
     {"fila", true, {"loss", "bright", "hard", "lv"}},
     {"sbass", true, {"shp", "drv", "pt", "gl"}},
     {"sampler", true, {"start", "cut", "res", "gain"}},
-    {"bball", true, {"grav", "speed", "dec", "hard"}},
+    {"bball", true, {"speed", "dec", "hard"}},
     {"emit", true, {"rate1", "life1", "frc1", "gain"}},
     {"vgrain", true, {"num", "gsz", "gst", "gain"}},
     {"vfm", true, {"idx", "rat", "cut", "gain"}},
