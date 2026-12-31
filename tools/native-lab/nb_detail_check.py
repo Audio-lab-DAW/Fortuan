@@ -24,8 +24,8 @@ results.clear()
 song = copy.deepcopy(scene); song["nodes"] = [n for n in song["nodes"] if n["id"] in ("kick", "acid", "loop")]
 song["inputs"] = {"@master": [{"from": n["id"]} for n in song["nodes"]]}; song["masterFx"] = []; song["master"] = 1
 node(song, "loop")["vol"] = 1
-D = lambda i="dt", **p: {"type": "detail", "id": i, "p": dict({"_nbid": i, "cla": 0, "sha": 0, "air": 0, "tex": 0, "war": 0}, **p)}   # a dial left out would stand at its default
-FULL = dict(cla=100, sha=150, air=100, tex=80, war=60)
+D = lambda i="dt", **p: {"type": "detail", "id": i, "p": dict({"_nbid": i, "cla": 0, "sha": 0, "air": 0, "tex": 0, "war": 0, "cru": 0}, **p)}   # a dial left out would stand at its default
+FULL = dict(cla=100, sha=150, air=100, tex=80, war=60, cru=100)
 LIN = {"type": "eq", "id": "lq", "p": {"lin": True, "b": []}}
 LIM = {"type": "limit", "id": "lm", "p": {"look": 5, "ceil": -1, "gain": 3}}
 def solo(s, i): s = copy.deepcopy(s); s["nodes"] = [node(s, i)]; s["inputs"] = {"@master": [{"from": i}]}; return s
@@ -38,7 +38,7 @@ def sliders(x, **k):   # the whole sound through dsp/al_detail.h, as Upsample Fi
     n = len(x)
     while n and np.abs(x[n - 1]).max() < 3e-6: n -= 1
     a, b = os.path.join(out, "in.f32"), os.path.join(out, "out.f32"); x[:n].astype("<f4").tofile(a)
-    subprocess.run([tool, "--file", a, b, str(SR)] + [str(k.get(q, 0) / 100) for q in ("cla", "sha", "air", "tex", "war")], check=True)
+    subprocess.run([tool, "--file", a, b, str(SR)] + [str(k.get(q, 0) / 100) for q in ("cla", "sha", "air", "tex", "war", "cru")], check=True)
     y = np.zeros_like(x); y[:n] = np.fromfile(b, "<f4").reshape(-1, 2); return y
 class Song:
     def __init__(self, name, s):
@@ -76,7 +76,8 @@ half, _ = export(fx(loop, "loop", D(amt=50, **FULL))); check(off(half, (dry + y)
 tail, _ = export(fx(loop, "loop", D(**FULL)), 3, 9); k = int(round(3 * FPB)); w = wet[k:k + len(tail)]; check(off(tail[SR // 2:len(w)], w[SR // 2:]) < -60, "a part of the song has the same as in the whole", off(tail[SR // 2:len(w)], w[SR // 2:]))
 d2, _ = export(fx(loop, "loop", LIN, LIM)); w2, _ = export(fx(loop, "loop", LIN, LIM, D(**FULL)))
 check(off(w2, sliders(d2, **FULL)) < -80, "behind a linear phase EQ and a look-ahead", off(w2, sliders(d2, **FULL)))
-m0, _ = export(fx(song, "@master", LIN)); m1, _ = export(fx(song, "@master", LIN, D(**FULL))); check(off(m1, sliders(m0, **FULL)) < -70, "on the Master", off(m1, sliders(m0, **FULL)))
+m0, _ = export(fx(song, "@master", LIN)); m1, _ = export(fx(song, "@master", LIN, D(**FULL))); check(off(m1, sliders(m0, **FULL)) < -75, "on the Master", off(m1, sliders(m0, **FULL)))
+e = np.abs(m1 - sliders(m0, **FULL))[:960].max(); check(e < 1e-4, "the first attack of the song has all of it, no fade", float(e))
 two = fx(fx(song, "loop", D("d1", **FULL)), "@master", D("d2", sha=100)); t0, _ = export(fx(two, "@master")); t1, _ = export(two)
 check(off(t1, sliders(t0, sha=100)) < -80, "a device on the Master hears the one on a track", off(t1, sliders(t0, sha=100)))
 

@@ -73,7 +73,7 @@ static const FxDefault kFxDefaults[] = {
     {"pcard", "tears", 0}, {"pcard", "slack", 5}, {"pcard", "skip", 0}, {"pcard", "seed", 1}, {"pcard", "hit", -60}, {"pcard", "mix", 100},
     {"bsig", "squeeze", 60}, {"bsig", "lost", 25}, {"bsig", "jump", 20}, {"bsig", "recep", 85}, {"bsig", "crush", 0}, {"bsig", "clock", 8000}, {"bsig", "hop", 0}, {"bsig", "flips", 0}, {"bsig", "ride", 50}, {"bsig", "low", 150}, {"bsig", "seed", 1}, {"bsig", "hold", 0}, {"bsig", "mix", 100},
     // Distort, Move, Widen, Chop
-    {"detail", "cla", 35}, {"detail", "sha", 30}, {"detail", "air", 40}, {"detail", "tex", 30}, {"detail", "war", 20}, {"detail", "amt", 100},
+    {"detail", "cla", 35}, {"detail", "sha", 30}, {"detail", "air", 40}, {"detail", "tex", 30}, {"detail", "war", 20}, {"detail", "cru", 0}, {"detail", "amt", 100},
     {"heat", "squash", 20}, {"heat", "heat", 40}, {"heat", "soft", 60}, {"heat", "low", 0}, {"heat", "mid", 0}, {"heat", "high", 0}, {"heat", "mix", 100}, {"heat", "out", 0},
     {"move", "swing", 0}, {"move", "edge", 70}, {"move", "fil", 55}, {"move", "pha", 0}, {"move", "pan", 35}, {"move", "vol", 0}, {"move", "freq", 1300}, {"move", "res", 30}, {"move", "warm", 20}, {"move", "s1", 100}, {"move", "s2", 20}, {"move", "s3", 70}, {"move", "s4", 20}, {"move", "s5", 100}, {"move", "s6", 40}, {"move", "s7", 10}, {"move", "s8", 60},
     {"widen", "width", 60}, {"widen", "cents", 9}, {"widen", "gap", 15}, {"widen", "above", 280},

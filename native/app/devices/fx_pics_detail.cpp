@@ -13,7 +13,7 @@ using namespace pic;
 namespace {
 constexpr int kBands = 28;  // as Bands::B; the report: input peak, a render is heard, input levels, added levels (dB)
 struct Dot { const char *key, *name; double hz; };
-constexpr Dot kDots[] = {{"war", "Warmth", 260}, {"tex", "Inner detail", 800}, {"cla", "Clarity", 2300}, {"sha", "Sharpen", 6000}, {"air", "New highs", 15500}};
+constexpr Dot kDots[] = {{"war", "Warmth", 260}, {"tex", "Inner detail", 800}, {"cla", "Clarity", 2300}, {"sha", "Sharpen", 4800}, {"cru", "Crunch", 8800}, {"air", "New highs", 16500}};
 
 struct Box {
   float L, R, T, B;

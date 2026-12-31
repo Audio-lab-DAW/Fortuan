@@ -8,6 +8,7 @@
 //             under the limit is copied upwards and follows its slope and its movement
 //   texture   quiet inner detail comes up, band by band; loud moments and a steady noise floor stay where they are
 //   warmth    soft even harmonics of the low and middle range
+//   crunch    new second and third harmonics of 1.5 to 12 kHz, as strong at any level as their source: grain that was not there
 // Use:
 //   DetailSettings s = kDetailPresets[0].set;  DetailReport r;
 //   processDetail(in, out, 2, frames, rate, s, &r, [&](float p) { return !stopped; });   out may be in; false = stopped, out untouched
@@ -29,6 +30,7 @@
 #include <vector>
 #include "al_dsp_base.h"
 #include "al_fft.h"
+#include "al_oversample.h"
 #include "al_loudness.h"
 
 namespace al {
@@ -37,10 +39,11 @@ namespace dsp {
 struct DetailSettings {
     double clarity = 0, sharpen = 0, air = 0, texture = 0, warmth = 0;   // 0..3
     bool matchLoudness = true;
+    double crunch = 0;                                                  // 0..3 (last, so the presets keep their order)
 };
 
 struct DetailPreset { const char* name; const char* about; DetailSettings set; };
-inline constexpr int kDetailPresetCount = 6;
+inline constexpr int kDetailPresetCount = 7;
 inline const DetailPreset kDetailPresets[kDetailPresetCount] = {
     {"Subtle polish", "A little of everything: clearer and livelier, hard to point at.", {0.35, 0.3, 0.4, 0.3, 0.2, true}},
     {"Restore MP3 highs", "Builds new treble above the point where an MP3 was cut off.", {0, 0.15, 1, 0, 0, true}},
@@ -48,6 +51,7 @@ inline const DetailPreset kDetailPresets[kDetailPresetCount] = {
     {"Inner detail", "Brings up tails, breaths and rooms, with a warm middle.", {0.25, 0, 0.4, 1, 0.6, true}},
     {"Glass skeleton", "Wild: only the strongest tones stay, thin and glassy.", {3, 1, 2, 0.5, 0, true}},
     {"Overgrown", "Wild: attacks snap, tails swell up and the harmonics grow.", {1.2, 3, 2.5, 3, 3, true}},
+    {"Extra crunch", "New grain on top of the notes: sharp, dense and bright.", {0.5, 0.6, 0.6, 0.4, 0.1, true, 2}},
 };
 
 struct DetailReport {
@@ -105,6 +109,59 @@ struct Hold {
     void set(double sec, double sr) { c = tauCoef(sec, sr); }
     double tick(double v) { e = v > e ? v : flush(e * c); return e; }
 };
+
+// ---- crunch: new harmonics of the middle and high range ----
+// Each band is divided by its own peak level, so the harmonics are as strong in a quiet passage as in a loud one, shaped by
+// the second and third Chebyshev curves (a full-scale sine gives exactly its octave and twelfth), and only what lies above
+// the band is kept. Worked at up to 4 times the rate so that nothing folds back.
+inline bool crunchStage(Work& w, size_t n, double sr, double amount, const Step& step) {
+    constexpr int B = 3;
+    static constexpr double edge[B + 1] = {1500, 3000, 6000, 12000};
+    const int C = (int)w.size(), os = sr < 60000 ? 4 : sr < 120000 ? 2 : 1;
+    const double fs = sr * os, g2 = push(amount, .3, .9), g3 = push(amount, .2, .8);
+    // late: frames a round trip through the halfband filters delays the sound; PAD: run-in on both sides of a block
+    const size_t late = os == 1 ? 0 : os == 2 ? 31 : 47, RUN = 32768, PAD = std::max<size_t>(4096, (size_t)(.086 * sr));   // 20 times what the level remembers: a block, or a window, is as the whole
+    for (int c = 0; c < C; c++) {
+        const std::vector<float> src = w[(size_t)c];
+        for (size_t p = 0; p < n; p += RUN) {
+            const size_t len = std::min(RUN, n - p), a = p > PAD ? p - PAD : 0, b = std::min(n, p + len + PAD), m = b - a, mm = m + 64;
+            std::vector<double> x(mm * (size_t)os, 0.0);
+            Up2x u1, u2;
+            for (size_t i = 0; i < mm; i++) {
+                const double v = i < m ? src[a + i] : 0.0;
+                if (os == 1) x[i] = v;
+                else if (os == 2) u1.process(v, x[2 * i], x[2 * i + 1]);
+                else { double h0, h1; u1.process(v, h0, h1); u2.process(h0, x[4 * i], x[4 * i + 1]); u2.process(h1, x[4 * i + 2], x[4 * i + 3]); }
+            }
+            const size_t N = x.size();
+            std::vector<double> low[B + 1], h(N), under(N), sum(N, 0.0);
+            for (int j = 0; j <= B; j++) { low[j].resize(N); SoftLp lp; lp.set(edge[j], fs); lp.run(x.data(), low[j].data(), N, 0); }
+            for (int j = 0; j < B; j++) {
+                Hold env; env.set(.004, fs);
+                for (size_t i = 0; i < N; i++) {
+                    const double v = low[j + 1][i] - low[j][i], e = env.tick(std::fabs(v));
+                    if (e < 1e-7) { h[i] = 0; continue; }
+                    const double u = v / e;
+                    h[i] = e * (g2 * (2 * u * u - 1) + g3 * (4 * u * u * u - 3 * u));
+                }
+                SoftLp hp; hp.set(edge[j + 1], fs); hp.run(h.data(), under.data(), N, 0);
+                for (size_t i = 0; i < N; i++) sum[i] += h[i] - under[i];
+            }
+            Down2x d1, d2;
+            for (size_t i = 0; i < mm; i++) {
+                double y;
+                if (os == 1) y = sum[i];
+                else if (os == 2) y = d1.process(sum[2 * i], sum[2 * i + 1]);
+                else { const double h0 = d2.process(sum[4 * i], sum[4 * i + 1]), h1 = d2.process(sum[4 * i + 2], sum[4 * i + 3]); y = d1.process(h0, h1); }
+                if (i < late) continue;
+                const size_t at = a + i - late;
+                if (at >= p && at < p + len) w[(size_t)c][at] = (float)(w[(size_t)c][at] + y);
+            }
+            if (!step(((double)c + (double)(p + len) / (double)n) / C)) return false;
+        }
+    }
+    return true;
+}
 
 // ---- time domain: warmth, then sharpen ----
 inline bool timeStage(Work& w, size_t n, double sr, double sharpen, double warmth, const Step& step) {
@@ -461,10 +518,10 @@ inline bool processDetail(const float* const* in, float* const* out, int channel
     using namespace detail_impl;
     if (channels < 1 || channels > 2 || !(rate >= 8000 && rate <= 800000) || !in || !out) return false;
     const int C = channels; const size_t n = frames;
-    const double clarity = ctl(set.clarity), sharpen = ctl(set.sharpen), air = ctl(set.air), texture = ctl(set.texture), warmth = ctl(set.warmth);
-    const bool shape = clarity > 0 || sharpen > 0 || texture > 0 || warmth > 0;
+    const double clarity = ctl(set.clarity), sharpen = ctl(set.sharpen), air = ctl(set.air), texture = ctl(set.texture), warmth = ctl(set.warmth), crunch = ctl(set.crunch);
+    const bool shape = clarity > 0 || sharpen > 0 || texture > 0 || warmth > 0 || crunch > 0;
     DetailReport rep; DetailPlan pl;
-    const double cost[5] = {(sharpen > 0) * 1.0 + (warmth > 0) * .5 + (texture > 0 || air > 0) * .3, (clarity > 0) * 1.0 + (texture > 0) * .7, shape ? .3 : 0, air > 0 ? 1.0 : 0, .5};
+    const double cost[5] = {(sharpen > 0) * 1.0 + (warmth > 0) * .5 + (crunch > 0) * 1.0 + (texture > 0 || air > 0) * .3, (clarity > 0) * 1.0 + (texture > 0) * .7, shape ? .3 : 0, air > 0 ? 1.0 : 0, .5};
     double total = 0, done = 0; for (double c : cost) total += c;
     const auto part = [&](int i, double a, double b) -> Step { return [&, i, a, b](double p) { return !progress || progress((float)std::min(1.0, (done + cost[i] * (a + (b - a) * p)) / total)); }; };
     if (progress && !progress(0.f)) return false;
@@ -484,7 +541,9 @@ inline bool processDetail(const float* const* in, float* const* out, int channel
     const float* wp[2] = {w[0].data(), C > 1 ? w[1].data() : nullptr};
     rep.lufsIn = integratedLufs(wp[0], wp[1], n, rate); rep.truePeakInDb = truePeakDb(in, C, n);
     if ((texture > 0 || air > 0) && !look(w, n, texture > 0, air > 0, pl, part(0, 0, .3))) return false;
-    if (sharpen > 0 || warmth > 0) if (!timeStage(w, n, rate, sharpen, warmth, part(0, .3, 1))) return false;
+    const double split = crunch > 0 ? (sharpen > 0 || warmth > 0 ? .65 : .3) : 1;
+    if (sharpen > 0 || warmth > 0) if (!timeStage(w, n, rate, sharpen, warmth, part(0, .3, split))) return false;
+    if (crunch > 0) if (!crunchStage(w, n, rate, crunch, part(0, split, 1))) return false;
     done += cost[0];
     if (clarity > 0 || texture > 0) if (!toneStage(w, n, pl, clarity, texture, part(1, 0, 1))) return false;
     done += cost[1];
@@ -526,7 +585,7 @@ inline bool processDetailWindow(const float* const* in, float* const* out, size_
                                 double trimDb = 0, DetailReport* report = nullptr, const DetailProgress& progress = {}) {
     using namespace detail_impl;
     if (!plan.ok() || !in || !out || start > plan.frames || count > plan.frames - start) return false;
-    const double clarity = ctl(set.clarity), sharpen = ctl(set.sharpen), air = ctl(set.air), texture = ctl(set.texture), warmth = ctl(set.warmth), sr = plan.rate;
+    const double clarity = ctl(set.clarity), sharpen = ctl(set.sharpen), air = ctl(set.air), texture = ctl(set.texture), warmth = ctl(set.warmth), crunch = ctl(set.crunch), sr = plan.rate;
     DetailReport rep; rep.trimDb = trimDb;
     // room before and after for everything that remembers or looks ahead, from a place where the frames and the gain steps of the whole render start too
     const size_t N = fftSize(sr), grid = N / 4 * (size_t)std::max(1, (int)std::lround(sr / 12000));
@@ -534,7 +593,8 @@ inline bool processDetailWindow(const float* const* in, float* const* out, size_
     const size_t a = start > before ? (start - before) / grid * grid : 0, b = std::min(plan.frames, start + count + after), n = b - a;
     Work w = take(in, plan, a, n);
     const auto part = [&](double from, double to) -> Step { return [&, from, to](double p) { return !progress || progress((float)(from + (to - from) * p)); }; };
-    if (sharpen > 0 || warmth > 0) if (!timeStage(w, n, sr, sharpen, warmth, part(0, .35))) return false;
+    if (sharpen > 0 || warmth > 0) if (!timeStage(w, n, sr, sharpen, warmth, part(0, crunch > 0 ? .2 : .35))) return false;
+    if (crunch > 0) if (!crunchStage(w, n, sr, crunch, part(.2, .35))) return false;
     if (clarity > 0 || texture > 0) if (!toneStage(w, n, plan, clarity, texture, part(.35, .7))) return false;
     const double gain = dbToGain(trimDb);
     if (trimDb != 0) for (auto& v : w) for (float& x : v) x *= (float)gain;

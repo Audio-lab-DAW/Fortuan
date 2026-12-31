@@ -136,7 +136,7 @@ struct DeviceDef {
   // its knobs can have lanes and modulators. Sample Delay moves the whole track in time: a new plan, never a moving value
   bool automates() const { return type != "sdly"; }
   // Detail renders with its dials: a lane on one of them would be another render at every moment. Amount is a plain gain
-  bool automates(const std::string& key) const { return automates() && (type != "detail" || !(key == "cla" || key == "sha" || key == "air" || key == "tex" || key == "war")); }
+  bool automates(const std::string& key) const { return automates() && (type != "detail" || !(key == "cla" || key == "sha" || key == "air" || key == "tex" || key == "war" || key == "cru")); }
   fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
   std::string startId;            // an effect: the preset a new one starts with ("" = the dials' own start values)
   const Preset* startPreset() const {

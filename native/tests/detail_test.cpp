@@ -76,19 +76,19 @@ static void wav(const std::string& f, const St& s) {
     fclose(o);
 }
 
-// aldetailcheck --file <in> <out> <rate> <clarity> <sharpen> <new highs> <inner detail> <warmth>: raw 32-bit float stereo, for tools/native-lab/nb_detail_check.py
+// aldetailcheck --file <in> <out> <rate> <clarity> <sharpen> <new highs> <inner detail> <warmth> <crunch>: raw 32-bit float stereo, for tools/native-lab/nb_detail_check.py
 static int file(char** a) {
     std::FILE* f = std::fopen(a[0], "rb"); if (!f) return 2;
     std::vector<float> v; float b[4096]; for (size_t n; (n = std::fread(b, 4, 4096, f)) > 0;) v.insert(v.end(), b, b + n);
     std::fclose(f); const size_t n = v.size() / 2; std::vector<float> l(n), r(n); for (size_t i = 0; i < n; i++) { l[i] = v[2 * i]; r[i] = v[2 * i + 1]; }
-    DetailSettings s; s.clarity = std::atof(a[3]); s.sharpen = std::atof(a[4]); s.air = std::atof(a[5]); s.texture = std::atof(a[6]); s.warmth = std::atof(a[7]); s.matchLoudness = false;
+    DetailSettings s; s.clarity = std::atof(a[3]); s.sharpen = std::atof(a[4]); s.air = std::atof(a[5]); s.texture = std::atof(a[6]); s.warmth = std::atof(a[7]); s.crunch = std::atof(a[8]); s.matchLoudness = false;
     const float* in[2] = {l.data(), r.data()}; float* out[2] = {l.data(), r.data()}; if (!processDetail(in, out, 2, n, std::atof(a[2]), s)) return 3;
     for (size_t i = 0; i < n; i++) { v[2 * i] = l[i]; v[2 * i + 1] = r[i]; }
     f = std::fopen(a[1], "wb"); if (!f) return 2;
     const bool ok = std::fwrite(v.data(), 4, 2 * n, f) == 2 * n; return std::fclose(f) == 0 && ok ? 0 : 2;
 }
 int main(int argc, char** argv) {
-    if (argc == 10 && !std::strcmp(argv[1], "--file")) return file(argv + 2);
+    if (argc == 11 && !std::strcmp(argv[1], "--file")) return file(argv + 2);
     const double sr = 96000; const St full = song(sr, 8); St mp3 = full; cut(mp3.l, sr, 16000); cut(mp3.r, sr, 16000);
     const size_t n = full.l.size();
     // ---- off ----
@@ -165,6 +165,17 @@ int main(int argc, char** argv) {
         DetailSettings s; s.warmth = 1; const St y = run(t, s); const double h1 = band(y.l, sr, 350, 450), h2 = band(y.l, sr, 750, 850), h3 = band(y.l, sr, 1150, 1250);
         ok(h2 - h1 > -32 && h2 - h1 < -22, "warmth 1: second harmonic (dB)", h2 - h1); ok(h3 < h2 - 25, "hardly any third (dB)", h3 - h1);
     }
+    // ---- crunch ----
+    for (double q : {48000., 96000., 192000.}) {
+        St t = song(q, 2); for (size_t i = 0; i < t.l.size(); i++) t.l[i] = t.r[i] = (float)(.25 * std::sin(kTau * 4000 * (double)i / q));
+        DetailSettings s; s.crunch = 1; s.matchLoudness = false; const St y = run(t, s); const double h1 = band(y.l, q, 3900, 4100), h2 = band(y.l, q, 7900, 8100), h3 = band(y.l, q, 11900, 12100);
+        ok(h2 - h1 > -24 && h2 - h1 < -6, "crunch 1: the octave appears (dB under the tone)", h2 - h1, q); ok(h3 - h1 > -30, "and the twelfth (dB)", h3 - h1, q);
+        const Buf d = minus(y.l, t.l); ok(band(d, q, 100, 3000) - h1 < -55, "nothing new below (dB)", band(d, q, 100, 3000) - h1, q);
+        St hi = t; for (size_t i = 0; i < hi.l.size(); i++) hi.l[i] = hi.r[i] = (float)(.25 * std::sin(kTau * 11000 * (double)i / q));
+        const St z = run(hi, s); if (q == 48000) ok(band(z.l, q, 14900, 15100) - band(z.l, q, 10900, 11100) < -55, "nothing folds back from 33 kHz (dB)", band(z.l, q, 14900, 15100) - band(z.l, q, 10900, 11100));
+        St quiet = t; for (size_t i = 0; i < t.l.size(); i++) quiet.l[i] = quiet.r[i] = .01f * t.l[i];
+        const St v = run(quiet, s); ok(std::fabs((band(v.l, q, 7900, 8100) - band(v.l, q, 3900, 4100)) - (h2 - h1)) < .5, "the same grain 40 dB quieter (dB)", band(v.l, q, 7900, 8100) - band(v.l, q, 3900, 4100), q);
+    }
     // ---- all together ----
     for (int i = 0; i < kDetailPresetCount; i++) {
         DetailReport r; const St a = run(mp3, kDetailPresets[i].set, &r), b = run(mp3, kDetailPresets[i].set);
@@ -173,7 +184,7 @@ int main(int argc, char** argv) {
         if (argc > 1) wav(std::string(argv[1]) + "/after " + kDetailPresets[i].name + ".wav", a);
     }
     if (argc > 1) { wav(std::string(argv[1]) + "/before (cut at 16k).wav", mp3); wav(std::string(argv[1]) + "/original (uncut).wav", full); }
-    DetailSettings all; all.clarity = all.sharpen = all.air = all.texture = all.warmth = 3;
+    DetailSettings all; all.clarity = all.sharpen = all.air = all.texture = all.warmth = all.crunch = 3;
     {
         St m = mp3; m.r = m.l; const St y = run(m, all); ok(same(y.l, y.r), "the same on both sides stays the same on both sides");
         for (size_t i = 0; i < n; i++) m.r[i] = .5f * m.l[i];
@@ -188,9 +199,9 @@ int main(int argc, char** argv) {
     for (double q : {44100., 88200., 96000.}) {
         St x = song(q, 9); cut(x.l, q, 16000); cut(x.r, q, 16000); const float* i[2] = {x.l.data(), x.r.data()}; DetailPlan plan;
         ok(planDetail(i, 2, x.l.size(), q, plan), "plan of a sound, rate", q);
-        const char* names[] = {"window: clarity", "window: sharpen", "window: new highs", "window: inner detail", "window: warmth", "window: all, pushed"};
-        for (int k = 0; k < 6; k++) {
-            DetailSettings s; double* v[] = {&s.clarity, &s.sharpen, &s.air, &s.texture, &s.warmth}; for (int j = 0; j < 5; j++) *v[j] = k == 5 ? 3 : k == j ? 1 : 0;
+        const char* names[] = {"window: clarity", "window: sharpen", "window: new highs", "window: inner detail", "window: warmth", "window: crunch", "window: all, pushed"};
+        for (int k = 0; k < 7; k++) {
+            DetailSettings s; double* v[] = {&s.clarity, &s.sharpen, &s.air, &s.texture, &s.warmth, &s.crunch}; for (int j = 0; j < 6; j++) *v[j] = k == 6 ? 3 : k == j ? 1 : 0;
             DetailReport rep; const St y = run(x, s, &rep); double worst = -300;
             for (double at : {0., 2.7183, 5.1, 7.5}) {
                 const size_t a = (size_t)(at * q), n = std::min(x.l.size() - a, (size_t)(1.5 * q)); Buf l(n), r(n); float* o[2] = {l.data(), r.data()};
@@ -227,7 +238,7 @@ int main(int argc, char** argv) {
     {
         St m; m.sr = sr; for (int i = 0; i < 8; i++) { m.l.insert(m.l.end(), mp3.l.begin(), mp3.l.end()); m.r.insert(m.r.end(), mp3.r.begin(), mp3.r.end()); } m.l.resize((size_t)(60 * sr)); m.r.resize(m.l.size());
         const auto time = [&](const char* what, const DetailSettings& s) { const auto t = std::chrono::steady_clock::now(); run(m, s); printf("     %-10s %.2f s for a minute of stereo at 96 kHz\n", what, std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count()); };
-        DetailSettings s; s.clarity = 1; time("clarity", s); s = {}; s.sharpen = 1; time("sharpen", s); s = {}; s.air = 1; time("air", s); s = {}; s.texture = 1; time("texture", s); s = {}; s.warmth = 1; time("warmth", s); time("all", all);
+        DetailSettings s; s.clarity = 1; time("clarity", s); s = {}; s.sharpen = 1; time("sharpen", s); s = {}; s.air = 1; time("air", s); s = {}; s.texture = 1; time("texture", s); s = {}; s.warmth = 1; time("warmth", s); s = {}; s.crunch = 1; time("crunch", s); time("all", all);
     }
     printf("%d ok, %d failed\n", oks, fails);
     return fails ? 1 : 0;

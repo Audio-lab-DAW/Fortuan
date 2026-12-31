@@ -53,13 +53,13 @@ struct Bands {
 struct Chunk { uint32_t gen = 0; std::vector<float> L, R; Bands bands; };
 
 struct Dials {   // as the device holds them, in percent
-    static constexpr int N = 5;
-    float v[N] = {};   // clarity, sharpen, new highs, inner detail, warmth
-    static const char* key(int i) { static const char* const k[N] = {"cla", "sha", "air", "tex", "war"}; return k[i]; }
+    static constexpr int N = 6;
+    float v[N] = {};   // clarity, sharpen, new highs, inner detail, warmth, crunch
+    static const char* key(int i) { static const char* const k[N] = {"cla", "sha", "air", "tex", "war", "cru"}; return k[i]; }
     bool operator==(const Dials& o) const { return std::memcmp(v, o.v, sizeof v) == 0; }
     bool none() const { for (float x : v) if (x > 0) return false; return true; }
     dsp::DetailSettings set() const {
-        dsp::DetailSettings s; s.clarity = v[0] / 100; s.sharpen = v[1] / 100; s.air = v[2] / 100; s.texture = v[3] / 100; s.warmth = v[4] / 100;
+        dsp::DetailSettings s; s.clarity = v[0] / 100; s.sharpen = v[1] / 100; s.air = v[2] / 100; s.texture = v[3] / 100; s.warmth = v[4] / 100; s.crunch = v[5] / 100;
         s.matchLoudness = false;   // one gain for the whole song would need the whole render first; every device has Match
         return s;
     }
@@ -195,6 +195,7 @@ struct Detail : Processor {
                     if (x) { const size_t j = (size_t)(f - q * k->len); if (j < x->L.size()) { l = x->L[j]; r = x->R[j]; of = (uint64_t)(uintptr_t)k * 31 + x->gen; } }
                 }
                 if (rolls && f == lastAt + 1 && key && (f < 0 || f >= k->rec->frames())) of = key;   // the song simply ends: nothing to hide
+                if (f == 0 && !key && of && last[0] == 0 && last[1] == 0) { key = of; lastAt = -1; }   // and it simply begins: its first attack is whole
                 // another render than the one heard last (new dials, a jump, the first second that is ready): no step, 20 ms
                 if (of != key || (rolls && f != lastAt + 1)) { jump[0] = last[0] - l; jump[1] = last[1] - r; fade = 1; key = of; }
                 lastAt = f; add(l, r, step, oL[i], oR[i]);
