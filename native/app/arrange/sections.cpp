@@ -292,11 +292,7 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
       if (!go.isEmpty()) playArrow(c, {go.centerX(), go.centerY()}, 4.5f, ink);
       const float nx = go.isEmpty() ? std::max(r.left(), 0.f) + 8 : go.right() + 3;  // the name stays in sight
       const SkRect mk = mixMark((int)i);
-<<<<<<< HEAD
-      textAt(c, x, fitName(x, S->sections[i].name, 11, (mk.isEmpty() ? std::min(r.right() - 2, bounds().width()) : mk.left()) - nx), nx, r.bottom() - 5, 11, ink);
-=======
-      textAt(c, x, fShown[i] = fitName(x, S->sections[i].name, 11, (mk.isEmpty() ? std::min(r.right() - 2, bounds().width()) : mk.left()) - nx), nx, r.bottom() - 5, 11, th.ink);
->>>>>>> origin/main
+      textAt(c, x, fShown[i] = fitName(x, S->sections[i].name, 11, (mk.isEmpty() ? std::min(r.right() - 2, bounds().width()) : mk.left()) - nx), nx, r.bottom() - 5, 11, ink);
       if (S->sections[i].side) {  // beside the song: a dashed edge, as on its button in Live
         SkPaint e = lineP(withAlpha(th.ink, 0.5f));
         static const SkScalar on[2] = {4, 3};
