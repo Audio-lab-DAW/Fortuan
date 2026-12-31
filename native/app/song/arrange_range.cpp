@@ -12,6 +12,7 @@
 #include "json.h"
 #include "scene.h"
 #include "song/arrange_time.h"
+#include "song/carry.h"
 #include "song/range_work.h"
 
 namespace fn::song {
@@ -252,6 +253,17 @@ bool Song::clearRanges(const std::vector<RangeSel>& rs, const char* label) {
   if (!any) return false;
   tellHeld(*this, apart);
   w.write(t);
+  return t.commit();
+}
+
+bool Song::carryRange(const RangeSel& r, double until, bool rise, std::string& said) {
+  fm::Tx t = tx(rise ? "Keep rising into drop" : "Keep going into drop", false);
+  Work w(*this, t.root());
+  CarryDone d;
+  if (!carryOn(w, r, until, rise, d)) { said = d.why; return false; }
+  tellHeld(*this, {{d.from, d.until, r.tracks, {}}});
+  w.write(t);
+  said = carrySaid(*this, d, r.b, rise);
   return t.commit();
 }
 

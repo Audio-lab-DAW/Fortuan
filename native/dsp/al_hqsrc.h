@@ -12,6 +12,7 @@
 // All sums are double. No clipping here: a filter can lift peaks above full scale (about 1 dB in loud masters), so leave
 // room or limit afterwards.
 #pragma once
+#include "al_same.h"
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -61,7 +62,7 @@ namespace hq {
 
 inline double bessel0(double x) { double s = 1, d = 1; const double q = x * x * 0.25; for (int k = 1; k < 200; k++) { d *= q / ((double)k * k); s += d; if (d < s * 1e-18) break; } return s; }
 inline double kaiserBeta(double atten) { return 0.1102 * (atten - 8.7); }
-inline double sinc(double x) { const double a = kPi * x; return std::fabs(a) < 1e-9 ? 1 : std::sin(a) / a; }
+inline double sinc(double x) { const double a = kPi * x; return std::fabs(a) < 1e-9 ? 1 : al::smath::sin(a) / a; }
 
 // The interpolator above 2x and for odd ratios: reads between samples of a sound that leaves its upper half (0.6 to 1 of
 // Nyquist) empty. 32 taps, images 180 dB down.
@@ -124,9 +125,9 @@ public:
         ComplexFft<double> f(N);
         std::vector<double> ar(N), ai(N), br(N), bi(N);
         auto chirp = [step](size_t i) { return kPi * std::fmod(step * ((double)i * (double)i), 2.0); };
-        for (size_t i = 0; i < n; i++) { const double a = chirp(i); ar[i] = 0.5 * h_[i] * std::cos(a); ai[i] = -0.5 * h_[i] * std::sin(a); }
+        for (size_t i = 0; i < n; i++) { const double a = chirp(i); ar[i] = 0.5 * h_[i] * al::smath::cos(a); ai[i] = -0.5 * h_[i] * al::smath::sin(a); }
         for (size_t i = 0; i < std::max(n, count); i++) {
-            const double a = chirp(i), c = std::cos(a), s = std::sin(a);
+            const double a = chirp(i), c = al::smath::cos(a), s = al::smath::sin(a);
             if (i < count) { br[i] = c; bi[i] = s; }
             if (i && i < n) { br[N - i] = c; bi[N - i] = s; }
         }
@@ -165,7 +166,7 @@ private:
         for (size_t k = 0; k < L; k++) x[k] = h[k] / sum;
         f.forward(x.data(), X.data());
         std::vector<double> mag(B);
-        for (size_t k = 0; k < B; k++) { mag[k] = std::sqrt(power(X[k]) + 1e-19); X[k] = std::log(mag[k]); }
+        for (size_t k = 0; k < B; k++) { mag[k] = std::sqrt(power(X[k]) + 1e-19); X[k] = al::smath::log(mag[k]); }
         f.inverse(X.data(), x.data());
         for (size_t k = 1; k < N / 2; k++) { x[k] *= 2; x[N - k] = 0; }
         f.forward(x.data(), P.data());
