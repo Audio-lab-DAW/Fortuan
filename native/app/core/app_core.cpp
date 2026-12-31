@@ -66,6 +66,7 @@
 #include "cmds/arrange_commands.h"
 #include "cmds/live_commands.h"
 #include "cmds/more_commands.h"
+#include "rest/song_listen.h"
 #include "rest/seal.h"
 #include "rest/clip_menu.h"
 #include "rebuild/rebuild_cmd.h"
@@ -1215,6 +1216,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installArrangeCommands(*this);  // task W1-C: sections, markers, scenes as a song
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
+  rest::installListen(*this, fHost.settingsDir());
   fVideo = std::make_unique<video::Scorer>(*this);  // a film and its music
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   setup::install(*this);             // the setup of a new app (help.setup)

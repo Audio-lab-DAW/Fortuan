@@ -23,6 +23,7 @@
 #include "core/app_core.h"
 #include "core/live_parts.h"
 #include "ease/ease.h"
+#include "rest/song_listen.h"
 #include "frame/keyboard_pic.h"
 #include "frame/settings_keys.h"
 #include "frame/axolotl.h"
@@ -1630,6 +1631,16 @@ void testKeyWindow(Rig& r) {
 
 }  // namespace
 
+// Hear a song without opening it (rest/song_listen.h): what is kept, and where
+void testListen() {
+  using rest::listenFrames;
+  check(listenFrames(48000 * 20, 48000 * 2, 48000) == 48000 * 10, "Listen: ten seconds at most are kept");
+  check(listenFrames(48000 * 7, 48000 * 2, 48000) == 48000 * 5, "Listen: only what sounded since Play");
+  check(!listenFrames(48000 * 4, 48000 * 2, 48000) && !listenFrames(100, 200, 48000), "Listen: too little, or a new buffer, keeps nothing");
+  const std::string a = rest::listenFile("/songs/a.421");
+  check(!a.empty() && a == rest::listenFile("/songs/a.421") && a != rest::listenFile("/songs/b.421"), "Listen: each song has its own file");
+}
+
 int main(int argc, char** argv) {
   std::string out = "ease-out", md, menusMd;
   for (int i = 1; i < argc; ++i) {
@@ -1677,6 +1688,7 @@ int main(int argc, char** argv) {
     testSettingsMark(r);
     testAxolotlCard(r);
     testComfort(r);
+    testListen();
     testPalette(r);
   }
   testAxolotlPictures(out);

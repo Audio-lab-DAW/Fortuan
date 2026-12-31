@@ -49,6 +49,7 @@
 #include "mixer/mixer.h"
 #include "mixer/strip_draw.h"
 #include "pianoroll/note_calm.h"
+#include "rest/song_listen.h"
 #include "rest/autofreeze.h"
 #include "rest/detail_run.h"
 #include "rest/seal.h"
@@ -912,6 +913,7 @@ void AppCore::wireSettings() {
     if (fSealer) fSealer->look();
     dropKept(s);  // the song's own file is newer now
     copyBackup(s.path);
+    rest::listenKeep(*this, s.path);
     if (fCloud) fCloud->saved(s.path);
     togetherSaved(s);
     if (fFrame->prefs.flag("project.pngNext"))

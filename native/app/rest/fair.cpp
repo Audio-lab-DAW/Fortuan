@@ -17,6 +17,7 @@
 #include "rest/mixstore.h"
 #include "rest/mixwin.h"
 #include "rest/rest_util.h"
+#include "rest/song_listen.h"
 
 namespace fn::rest {
 namespace {
@@ -153,7 +154,7 @@ void fairCompare(AppCore& app, int track, const std::string& fx) {
 
 void installFair(AppCore& app, Reg& C) {
   AppCore* ap = &app;
-  app.arrangement()->onPlace = [ap] { mixPlaced(*ap); refsPlaced(*ap); };
+  app.arrangement()->onPlace = [ap] { mixPlaced(*ap); refsPlaced(*ap); listenMark(*ap); };
   app.arrangement()->onAdded = [ap](int t, const std::string& fx, std::function<void(bool, double)> done) {
     if (!addedLevel(*ap, t, fx, [done](bool ok, bool sounds, double db) { done(ok && sounds, db); })) done(false, 0);
   };
