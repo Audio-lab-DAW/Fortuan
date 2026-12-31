@@ -1,10 +1,16 @@
 v1.872 [new Instruments] Gaia, the Earth. Instrument and effect on a turning globe, and a dial that retunes the song from 440 to a tone of the Earth.
+v1.872 [better Effects] Sing through Voice. Tick Low delay on the Voice device, or pick a Live preset.
+v1.872 [better Instruments] Snapshot every plug-in track at once. Freeze, Keep dials, Every plug-in track.
+v1.872 [new Instruments] Snapshot or Dynamic snapshot. Freeze as samples only, or with up to eight dials that still turn.
+v1.872 [better Instruments] Freeze asks what the copy is for. This song, Instrument, Live or Sending, each explained.
 v1.872 [new Clips] Keep going into the drop. Mark a build: it plays on with no gap, knobs held where it peaked.
+v1.872 [fixed Sound] Fewer causes of dropouts. Metro deep into a song, turning a reverb in your own devices and heavy LV2 plug-ins no longer hold up the sound.
 v1.872 [new Look] Labs in Settings. Settings > Developer: Sound Lab and design picks, straight to your DAC, notes by voice.
 v1.872 [better Effects] Catch plays your instruments. Pick a track or a MIDI output, and drag a line against false notes.
 v1.872 [new! Effects] Detail. New highs, crunch and sharper attacks, rendered while you listen, on a track or the Master.
 v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.
 v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.
+v1.872 [new Look] New About page. Eight moving wire pictures, an axolotl lit from one side, and 21 features by what they do.
 v1.872 [better Effects] Compressor characters. Clean, FET, Optical, Tube and Pumping, with a level history.
 v1.872 [better Effects] Same names for the same dials. Feedback, Threshold, Duck, Sub, Pan and Velocity on every device that has them.
 v1.872 [better Playing] Standard terms for recording. Subdivision, Loop overdub, Auto-stop and Automation mode.
@@ -22,6 +28,12 @@ v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an ech
 v1.872 [better Look] An icon on every row of Settings. It shows what the row is about.
 v1.872 [better Tracks] Section names shorten well. Breakdown turns into Brk, Verse 2 into V2, never one letter.
 v1.872 [new Look] Fits your screen. Fortuan knows your screen and gives it the right size and line thickness.
+v1.872 [fixed Controllers] MIDI out on Windows. Notes, lights and clock go to the device you picked, not to Windows' own synth.
+v1.872 [better Playing] Steadier MIDI clock on Mac. Each beat of the clock leaves at its exact time, also while the computer is busy.
+v1.872 [new Controllers] Ready for the new Windows MIDI. Exact timing and MIDI 2.0, by itself once Windows 11 includes it.
+v1.872 [new Files] Sound seal. Open a song on another computer: Fortuan says it sounds exactly as saved, or names the device that differs.
+v1.872 [fixed Effects] Same echoes on every computer. Vector Delay, Quasar and Dune now play alike on Mac, Windows and Linux.
+v1.872 [fixed Files] Recorded plug-in tracks save anew. After a change the song file kept the older recording.
 v1.872 [better Playing] Count-in in four big blocks. One numbered block a beat, along the foot of the tracks.
 v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [new Effects] Drive is a guitar and bass amp. Five amps with their speakers and a microphone to drag.
@@ -29,6 +41,14 @@ v1.872 [new! Instruments] Easy view for big devices. Only the main dials, large,
 v1.872 [new Sound] Straight to DAC. Pick your DAC in Sound Lab: only Fortuan plays on it, and a line shows it.
 v1.872 [new Effects] Rotary speaker in Chorus. A horn and a drum that turn, slow to fast.
 v1.872 [new Instruments] Sampler slices you can shape. Pitch, level and backwards for each slice, in the picture.
+v1.872 [better Effects] Bypassed effect is dimmed. Power button stays clear.
+v1.872 [better Tracks] Frozen track says Frozen. Nothing is greyed.
+v1.872 [better Files] Saved or not, in words. The open song's tab says it.
+v1.872 [better Look] History with signs. A picture beside every step.
+v1.872 [better Tracks] Armed track shows red lane. Red frame on name and Ready to record in lane.
+v1.872 [new Files] Tracks come in one by one. When a song opens.
+v1.872 [better Tracks] Song parts shade tracks. Every other part is a shade lighter. Flags: a choice in Settings.
+v1.872 [better Notes] A colour for each chord. Same chord, same colour, in chord lane and piano roll.
 v1.872 [better Effects] Saturate has four orders. And a feedback that rings on a note you choose.
 v1.872 [new Effects] Pro EQ matches a song's tone. Pick a finished song, the bands are set for you.
 v1.872 [new Effects] Looper. Record what you play and build on top of it, in time.
@@ -39,7 +59,6 @@ v1.872 [new Effects] Outboard. Hardware effects and synths in your song, in time
 v1.872 [new Files] Crunch in Upsample File. New grain for sharper, denser detail, saved as a new file.
 v1.872 [new Instruments] Layer instruments in Electrum. Up to four at once, each on its own keys.
 v1.872 [better Sound] No gaps when it gets heavy. A moment that comes too late is carried over, and your samples stay in memory.
-v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [new Help] How it works, in About. Fortuan's parts on one screen, from your hands to your ears.
 v1.872 [new Instruments] Freeze copies the whole keyboard. Freeze, Keep dials, Whole keyboard: play it on any key, soft or hard.
 v1.872 [new Files] Exports say Fortuan. A normal file tag, "Fortuan 4:2:1", names the app that wrote a WAV, FLAC or MP3.

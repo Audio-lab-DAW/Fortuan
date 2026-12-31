@@ -871,6 +871,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   wirePlugs(startup);
   wireAra();
   fFrame->fillAbout = [this](frame::AboutInfo& a) {
+    if (fFrame->cmds.find("ctl.pushEditor")) a.openPush = [this] { fFrame->cmds.run("ctl.pushEditor"); };
     if (a.build.empty()) {  // "Dec 22 2026" -> "22 December 2026"
       static const char* full[12] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
       const std::string d = __DATE__;
@@ -1937,6 +1938,7 @@ bool AppCore::openSong(const std::string& p) {
     return false;
   }
   if (fArr->song() && !fArr->song()->damaged.empty()) fUi.notify(fArr->song()->damaged, 3);
+  fArr->revealTracks();
   return true;
 }
 

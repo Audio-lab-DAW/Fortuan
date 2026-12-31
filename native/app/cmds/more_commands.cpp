@@ -28,6 +28,7 @@
 #include "frame/json.h"
 #include "pianoroll/midi_file.h"
 #include "pianoroll/piano_roll.h"
+#include "rest/seal.h"
 #include "song/shape.h"
 #include "song/song.h"
 
@@ -831,6 +832,7 @@ void installMoreCommands(AppCore& app) {
   C("project.open", "Open project…", "File", "open", run("file.open"));
   C("project.saveAs", "Save as…", "File", "save as", run("file.saveAs"));
   C("project.export", "Export…", "File", "export bounce mixdown", run("file.export"));
+  C("project.checkSound", "Check sound", "File", "seal fingerprint same null test computer", [ap] { if (ap->sealer()) ap->sealer()->check(); });
   C("project.new", "New project…", "File", "new start tempo template", [ap] { ap->openNewSong(); });
   C("project.exportMidi", "Export MIDI (selected clip, or the whole song)", "File", "midi export mid", S([ap](ui::ArrangeScreen* a, song::Song* s) {
       std::vector<std::string> ids;
