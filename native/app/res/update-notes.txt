@@ -1,3 +1,4 @@
+v1.873 [better Fortuan OS] Touch Bar button lights at once. It answers your finger before the app does, and Performance report times the glass.
 v1.872 [new Sound] Your own setups. Name the sound as it is now, Club or Rehearsal, and switch with one click: Settings, Audio, Setups.
 v1.872 [new Live] Ready check at the Live button. Sound card, late buffers, controllers, samples and power, green or orange, then Go live. Off in Settings, under Live.
 v1.872 [better Files] Save and open side by side. One Save button, with Save as behind its arrow, and recent songs you can pin, under Settings, Project.
@@ -119,8 +120,6 @@ v1.872 [fixed Controllers] MIDI devices can come and go. A held pad ends when it
 v1.872 [better Mixer] Whole names in the slots. Timeless and Sidechain, not TmlsDly and SideCh. The EQ always reads Pro EQ.
 v1.872 [new Mixer] Pro EQ curve in its slot. Click its name: the slot grows and shows the real curve under it. Click again to close.
 v1.872 [new Mixer] Preset under the instrument. Click the instrument's slot: it grows and shows the preset, small and grey.
-v1.872 [better Fortuan OS] Touch Bar button lights at once. It answers your finger before the app does, and Performance report times the glass.
-v1.872 [fixed Fortuan OS] Touch Bar hears quick taps. Fingers are read while a picture goes to the glass.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.
 v1.871 [new Look] Blue start picture. The wave draws itself inside the logo, between two real sentences in hieroglyphs.
