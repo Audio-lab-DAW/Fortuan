@@ -2171,6 +2171,7 @@ void DevicePanel::build() {
   top->row().alignItems(1).gap(1).padding(1, 3);
   top->add<IconButton>(IconButton::Prev, [this] { stepPreset(-1); }, "Previous preset");
   auto* pb = top->add<PresetButton>(presetText());
+  pb->typed();
   pb->onStep = [this](int d) { stepPreset(d); };
   pb->onArrow = [this, pb](Key k) {
     openPresets(pb->winRect());

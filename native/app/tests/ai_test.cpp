@@ -36,6 +36,7 @@
 #include "miniz/miniz.h"
 #include "json.h"
 #include "platform/fontmgr.h"
+#include "rest/seal.h"
 #include "song/song.h"
 
 namespace fs = std::filesystem;
@@ -762,6 +763,7 @@ static void generateTests(const fs::path& root, const std::string& out) {
     clickAt(named(g, "Busy and loose"), .5f, .05f);
     int late = 0;
     for (auto& n : notes()) late += std::fabs(n.s * 4 - std::round(n.s * 4)) > 1e-3;
+    r.shot("generate-loose");
     check(late > 5 && steps() == s0 + 1, "at the top the notes are off the grid (" + std::to_string(late) + ")");
     clickAt(named(g, "Busy and loose"), .5f, .5f, 2);
     press(g, "▸ More");
@@ -1415,6 +1417,7 @@ int main(int argc, char** argv) {
       return v;
     };
     const SkRect home = spot();
+    r.settle(rest::Sealer::quietSec + 2);  // the Sound seal looks once, some seconds after the last change
     {
       ui::View* hi = r.find(ai->assistantView, "Hi, I'm axolotl.");
       check(hi && home.height() > 200 && home.top() > hi->winRect().bottom(), "assistant: it swims under the greeting");
