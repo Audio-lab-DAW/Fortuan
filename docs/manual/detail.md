@@ -25,4 +25,5 @@ The white line is the input, the coloured one what is added. One dot per dial, w
 ## Good to know
 - Exports have the full render, at the export's own sample rate. At 96 kHz or higher there is room for new highs above 20 kHz.
 - **Difference** plays only what Detail adds, **Match** compares at equal loudness.
+- Only **Amount** and the common dials take automation and modulators: the other five are one render for the whole song.
 - What it adds comes from one pass of the song. A sound in front of it that is different on every pass, such as a free-running LFO or a random range, does not meet it exactly.

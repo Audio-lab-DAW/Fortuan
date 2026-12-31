@@ -135,6 +135,8 @@ struct DeviceDef {
   std::set<std::string> lists;    // an effect: the settings its presets keep as a list or an object (Preset::lists); its state keeps these too
   // its knobs can have lanes and modulators. Sample Delay moves the whole track in time: a new plan, never a moving value
   bool automates() const { return type != "sdly"; }
+  // Detail renders with its dials: a lane on one of them would be another render at every moment. Amount is a plain gain
+  bool automates(const std::string& key) const { return automates() && (type != "detail" || !(key == "cla" || key == "sha" || key == "air" || key == "tex" || key == "war")); }
   fm::Value start;                // an instrument: what a new one starts with ("" preset id: startId)
   std::string startId;            // an effect: the preset a new one starts with ("" = the dials' own start values)
   const Preset* startPreset() const {
