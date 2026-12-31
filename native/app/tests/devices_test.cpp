@@ -1387,6 +1387,7 @@ void gaiaChecks(const std::string& out) {
   check(g.get("utc").num() >= 0 && T.get("mfx").at(0).get("p").get("date").num() >= 1, "Gaia: into the effect inside a rack and on the Master too");
   check(T.get("tracks").at(1).sameNode(S.get("tracks").at(1)), "Gaia: a set time stays as it is");
   check(earthSavedSong(T.get("tracks").at(1)).sameNode(T.get("tracks").at(1)), "Gaia: nothing to do: the same song");
+}
 
 // the sound picture of an effect (sound_view.h): its button, what it shows of the sound, and Delta
 static void soundPictures(const std::string& out) {
@@ -1810,7 +1811,7 @@ int main(int argc, char** argv) {
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
       const InstPic* ip = ownPic(d.type, inst);
-      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : inst && d.type == "grid" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
+      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : (inst && d.type == "grid") || d.type == "grfx" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
       if (p->mirrored()) check(pic.right() > box.right() - 8 && pic.left() > box.left() + 200, tag + ": picture on the right, the parameters left of it");
       else check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;

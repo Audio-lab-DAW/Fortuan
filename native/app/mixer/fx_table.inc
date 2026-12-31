@@ -73,6 +73,7 @@ static const FxDef kFxDefs[] = {
   {"ftvs", "Volume Shaper", "Volume", {}},
   {"gate", "Gate", "Gate", {}},
   {"glue", "Glue Compressor", "Glue", {}},
+  {"grfx", "Grid FX", "GridFX", {}},
   {"hall", "Hall", "Hall", {}},
   {"imager", "Stereo Imager", "Imager", {}},
   {"limit", "Classic Limiter", "Limiter", {}},

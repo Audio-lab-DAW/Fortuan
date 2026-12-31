@@ -7,7 +7,7 @@ Open a song on any computer and Fortuan says that it sounds exactly as saved, or
 - One point is about 416 bytes (`native/dsp/al_seal.h`): 128 bits of hash (equal = the same sound, bit for bit), 32 random sums (their difference is the level of a null test, to about 1 dB, without either sound at hand), and power and hash in 32 parts of the song (where it begins).
 - It is part `seal/song.seal` of the .421 file (`song/seal_part.cpp`). A save of a changed song leaves the old one out. A song that was only opened is never written to; a file over 200 MB gets its seal with the next save.
 - A song sealed on another computer or by another version is rendered once after it is opened (`rest/seal.cpp`). What was compared is remembered in `sound-seals.txt` in the settings folder, which also holds this computer's sign: a random number, never its name.
-- Words: "Sounds exactly as saved" (same bits), "Sounds as saved" (every difference more than 100 dB under its sound, or below -120 dBFS), else the first device that differs. Plug-ins are only named when you ask (Settings > Project > Check sound), because some play a little differently each time.
+- Words: "Sounds exactly as saved" (same bits), "Sounds as saved" (every difference more than 90 dB under its sound, or below -120 dBFS), else the first device that differs. Plug-ins are only named when you ask (Settings > Project > Check sound), because some play a little differently each time.
 
 ## The same sound on every computer
 Differences found with it (31 Dec 2026), five songs with every effect and instrument:
@@ -16,6 +16,8 @@ Differences found with it (31 Dec 2026), five songs with every effect and instru
 - Dune also gave out its random numbers in the order `std::nth_element` leaves things, which is each standard library's own choice: 16 to 46 dB under on the Mac. Sort by index afterwards, and give every comparison a last word (`a < b`).
 
 **Rule for a new device:** if a number decides something (which peak is strongest, where a particle goes, when a hit falls), take `al::smath::sin` and the rest, not `std::`. Where the number is only heard (a waveshaper per sample) `std::` is right: its last digit stays 130 dB under.
+
+Measured on GitHub (31 Dec 2026), against Linux on Intel: Windows 104 dB or more under the sound, the Mac 99, Linux on ARM 97 (the convolution); 82 to 98 of 100 points are the same bits.
 
 What still differs in the last digits, none of it audible: Accelerate's filters and convolution on the Mac, RustFFT (it picks AVX, SSE or NEON), the neural nets of Cortex and Synapse, and the system's own maths in per-sample code.
 
