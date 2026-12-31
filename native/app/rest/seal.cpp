@@ -155,9 +155,9 @@ void Sealer::check() {
   if (!A || !s) return needSong(fApp);
   readNotes();
   if (fRunning) return fApp.ui().notify("Checking already", 0);
-  if (!s->sealed() || s->dirty()) return fApp.ui().notify("Save the song first. Then it can be checked", 0);
+  if (!s->sealed() || s->dirty()) return fApp.ui().notify("Save song first", 0);
   if (s->sealBytes().empty()) return fApp.ui().notify("No seal in this song yet. It gets one shortly after a save", 0);
-  if (A->playing() || A->recording()) return fApp.ui().notify("Stop the song first", 0);
+  if (A->playing() || A->recording()) return fApp.ui().notify("Stop song first", 0);
   fApp.ui().notify("Checking sound…", 0);
   render(*s, Compare, true);
 }

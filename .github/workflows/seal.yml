@@ -43,5 +43,5 @@ jobs:
         with: { path: seals }
       - name: Side by side
         run: |
-          c++ -std=c++17 -O1 -o cmp tools/native-lab/seal_compare.cpp
+          c++ -std=c++17 -O1 -o cmp tools/native-lab/seal_compare.cpp native/third_party/fdlibm/ieee754.cc
           for o in ubuntu-24.04-arm windows-2025 macos-15; do for f in seals/seal-ubuntu-24.04/*.seal; do n=$(basename "$f"); echo "== $o $n"; ./cmp "$f" "seals/seal-$o/$n" || true; done; done | tee -a "$GITHUB_STEP_SUMMARY"

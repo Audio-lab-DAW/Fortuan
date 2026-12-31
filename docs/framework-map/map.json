@@ -46,6 +46,7 @@
     {"id": "rebuild", "kind": "work", "icon": "split", "name": "Rebuild Song", "sub": "a song back into tracks", "code": ["native/app/rebuild"]},
     {"id": "singer", "kind": "work", "icon": "mic", "name": "Real singer", "sub": "sings Vocal's lines", "code": ["native/app/singer"]},
     {"id": "mixcheck", "kind": "work", "icon": "check", "name": "Mix check", "sub": "levels, clashes, Start my mix"},
+    {"id": "seal", "kind": "work", "icon": "check", "name": "Sound seal", "sub": "same sound on every computer", "about": false, "code": ["native/app/rest/seal.cpp", "native/dsp/al_seal.h", "native/dsp/al_same.h"], "now": "Every save keeps a fingerprint of each device. Opened elsewhere, Fortuan says if it sounds the same.", "next": "Two computers on stage that check each other: Hot twin."},
     {"id": "similar", "kind": "work", "icon": "ear", "name": "Similar sounds", "sub": "listens to samples", "code": ["native/app/similar"]},
     {"id": "generate", "kind": "work", "icon": "piano", "name": "Generate and Sing", "sub": "ideas, hum to notes"},
     {"id": "copies", "kind": "work", "icon": "rec", "name": "Keep dials", "sub": "copies of instruments", "code": ["native/app/copies"]}
