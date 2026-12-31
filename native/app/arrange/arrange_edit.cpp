@@ -396,6 +396,12 @@ bool ArrangeScreen::showKnobLane(const std::string& pid, bool live) {
   const int ti = fSong->trackIndex(song::pidTrack(pid));
   if (ti < 0 || !song::findKnob(fSong->shown().get("tracks"), pid)) return false;
   const std::string key = "p:" + (live ? song::kLiveLane : "") + pid;
+  showTrackLane(ti, key);
+  return true;
+}
+
+void ArrangeScreen::showTrackLane(int ti, const std::string& key) {
+  if (!fSong || ti < 0 || ti >= (int)fSong->tracks.size()) return;
   if (fSong->showLane(ti, key, true)) edited(false);
   selectTrack(ti);
   const auto& L = fSong->tracks[ti].lanes;
@@ -405,7 +411,6 @@ bool ArrangeScreen::showKnobLane(const std::string& pid, bool live) {
     if (h > 0 && (top < fV.y0 || top + laneHeight(ti, (int)l) > fV.y0 + h)) fV.y0 = std::clamp(top - h / 2, 0.f, std::max(0.f, contentHeight() - h));
   }
   viewChanged();
-  return true;
 }
 
 bool ArrangeScreen::showLastKnob() { return !fLastKnob.empty() && showKnobLane(fLastKnob); }
@@ -1584,6 +1589,7 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
   if (fG == G::Take && e.kind != PointerEvent::Down) { takeDrag(e, p); return true; }
   if (e.kind == PointerEvent::Up) fS->snapHold(false);
   if (e.kind == PointerEvent::Down) {
+    fLinePress.clear();
     fS->focus();
     fS->snapHold(false);  // the clip edges are taken when the drag begins: by then it is known what is in the hand
     fP0 = p;
@@ -1672,6 +1678,9 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     }
     fHover = h;
     fGroupOn = false;
+    if (e.button == 0 && !e.mods && e.clicks <= 1 && now == ArrangeScreen::Tool::Pointer && !fOwnHand &&
+        (h.zone == ArrHit::Body || h.zone == ArrHit::Gain || h.zone == ArrHit::Slide))
+      fLinePress = fHand->foldedAt(p, h);
     const bool rangePress = e.button == 1 && (e.mods & (kCtrl | kPrimary | kShift | kAlt));  // right-drag with a key: a time range, over lanes too
     if (h.clip >= 0 && h.zone != ArrHit::Lane && fPick.empty()) {  // the background never selects a track
       fS->selectTrack(h.track); fS->fHeaders->invalidate(); }
@@ -2148,6 +2157,16 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     fG = G::None;
     if (g == G::WarpPiece) hoverPiece(p, e.mods);
     if (g == G::Blend && !fMoved && fBlendZone == ArrHit::BlendMid) g = G::Move;  // a click there is a click on the clip
+    // a click (no drag) on a folded automation line opens that lane, and only that one
+    if (const std::string key = std::exchange(fLinePress, {}); !key.empty() && !fMoved && (g == G::Move || g == G::Gain || g == G::Slip) &&
+        std::hypot(p.x() - fP0.x(), p.y() - fP0.y()) < 3) {
+      if (int a, b; S->findClip(fClipId, a, b)) {
+        fS->select({fClipId}, false);
+        fHand->nearFolded({-1, -1}, ArrHit());
+        fS->showTrackLane(a, key);
+        return true;
+      }
+    }
     if (g == G::Lanes) {
       if (SkRect r; fS->lanesClip(r)) fS->clipLanes->press(2, p, r, e);
       return true;
