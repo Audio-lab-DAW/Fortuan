@@ -26,6 +26,21 @@ int trackNamed(const song::Song& s, const char* name) {
     if (s.tracks[i].name == name) return (int)i;
   return -1;
 }
+// By id: -1 when the track is not in this song (another tab, or deleted).
+int trackOf(const song::Song* s, const std::string& id) {
+  for (size_t i = 0; s && !id.empty() && i < s->tracks.size(); ++i)
+    if (s->tracks[i].id == id) return (int)i;
+  return -1;
+}
+song::Song* shown(AppCore& app) { return app.arrangement() ? app.arrangement()->song() : nullptr; }
+// Floating point, saved as such: what may go past full scale or below a 24-bit step must come back after save and reopen.
+std::string addFloat(song::Song& s, const std::vector<float>& L, const std::vector<float>& R, double sr, std::string& err) {
+  const int bits = song::Song::recordBits;
+  song::Song::recordBits = 32;
+  const std::string buf = s.addRecording(L, R, sr, err);
+  song::Song::recordBits = bits;
+  return buf;
+}
 // The sixteen pads of the track's Drum kit: the song's hits, the rest off.
 bool setPads(song::Song& s, int t, const Kit& K, std::string& err) {
   std::vector<fm::Value> list;
@@ -43,7 +58,7 @@ bool setPads(song::Song& s, int t, const Kit& K, std::string& err) {
       std::vector<float> L = K.pads[i].shot.ch[0], R = K.pads[i].shot.ch[1];
       for (auto* c : {&L, &R})
         for (float& v : *c) v *= undo;
-      const std::string buf = s.addAudio(L, R, K.pads[i].shot.sr, err);
+      const std::string buf = addFloat(s, L, R, K.pads[i].shot.sr, err);
       if (buf.empty()) return false;
       o.set(fm::key("buf"), fm::Value::str(buf));
       o.set(fm::key("s"), num(0));
@@ -62,63 +77,73 @@ bool setPads(song::Song& s, int t, const Kit& K, std::string& err) {
 }  // namespace
 
 namespace {
-// One render of the song as it stands (or of one track alone) by the engine.
-void renderSong(AppCore& app, song::Song* s, int only, size_t frames, double bpm, double sr,
+// One render by the engine with these mutes (the song keeps its own). The song must still be the one shown, known by its
+// kit track.
+void renderSong(AppCore& app, const std::string& kit, const std::vector<bool>& mutes, size_t frames, double bpm, double sr,
                 std::function<void(bool, std::string, ai::Audio)> done) {
+  song::Song* s = shown(app);
+  if (trackOf(s, kit) < 0 || mutes.size() != s->tracks.size()) return done(false, "another song was opened", {});
   std::vector<bool> was;
   for (auto& t : s->tracks) was.push_back(t.mute);
-  if (only >= 0)
-    for (size_t i = 0; i < was.size(); ++i) s->setTrackFlag((int)i, "mute", (int)i != only);
+  for (size_t i = 0; i < was.size(); ++i) s->setTrackFlag((int)i, "mute", mutes[i]);
   song::Engine::BounceJob j;
   j.scene = s->sceneJsonOf(s->value(), sr, s->audioDir());
   j.autoList = s->autoListJson({});
-  if (only >= 0)
-    for (size_t i = 0; i < was.size(); ++i) s->setTrackFlag((int)i, "mute", was[i]);
+  for (size_t i = 0; i < was.size(); ++i) s->setTrackFlag((int)i, "mute", was[i]);
   const std::string dir = app.host().settingsDir();
   j.out = dir + "/rebuild-kit.wav";
   j.to = std::ceil((double)frames / sr * bpm / 60);
   j.rate = (int)sr;
   std::error_code ec;
   std::filesystem::remove(j.out, ec);
-  app.arrangement()->engine().bounce(j, dir, [&app, s, out = j.out, done](bool ok, std::string why) {
+  app.arrangement()->engine().bounce(j, dir, [&app, kit, out = j.out, done](bool ok, std::string why) {
     ai::Audio got;
     std::string err;
     if (!ok || !ai::readWav(out, got, err)) return done(false, ok ? err : why, {});
     std::error_code ec;
     std::filesystem::remove(out, ec);
-    if (!app.arrangement() || app.arrangement()->song() != s) return done(false, "another song was opened", {});
+    if (trackOf(shown(app), kit) < 0) return done(false, "another song was opened", {});
     done(true, "", std::move(got));
   });
 }
 
 struct Leftover {
   ai::Audio left, file;  // the leftover as it is now; what the whole song has to be (the parts added up, on the 24-bit grid)
+  std::string kit, audio, track;  // ids: the kit, the drum audio, the leftover
   size_t frames = 0;
   double bpm = 120, sr = 48000;
   int passes = 0;
   std::function<void(bool, std::string)> done;
 };
 
-// The leftover onto its track, then the whole song rendered: where a sample still misses the file (the engine adds in
-// floating point, and a loud sample has no bits to spare), the leftover takes the difference and it is rendered again.
-void placeLeftover(AppCore& app, song::Song* s, std::shared_ptr<Leftover> L) {
+// The mutes of the song as they would be with the devices on.
+std::vector<bool> withDevices(const song::Song& s, const Leftover& L) {
+  std::vector<bool> m;
+  for (auto& t : s.tracks) m.push_back(t.id == L.kit || t.id == L.track ? false : t.id == L.audio ? true : t.mute);
+  return m;
+}
+
+// The leftover onto its track (muted), then the whole song rendered with the devices on: where a sample still misses the
+// file (the engine adds in floating point, and a loud sample has no bits to spare), the leftover takes the difference and it
+// is rendered again. The song goes over to the devices only once no sample differs, so it is the file at every moment.
+void placeLeftover(AppCore& app, std::shared_ptr<Leftover> L) {
+  song::Song* s = shown(app);
+  if (trackOf(s, L->kit) < 0) return L->done(false, "another song was opened");
   const bool fades = song::Song::edgeFades;
-  const int bits = song::Song::recordBits;
   song::Song::edgeFades = false;
-  song::Song::recordBits = 32;  // floating point: it holds what the kit's samples lack, to the last bit
   std::string err;
-  const std::string buf = s->addRecording(L->left.ch[0], L->left.ch.back(), L->sr, err);
+  const std::string buf = addFloat(*s, L->left.ch[0], L->left.ch.back(), L->sr, err);
   int t = -1;
   const bool placed = !buf.empty() && !s->addAudioClip(-1, buf, 0, kLeftTrack, &t).empty() && t >= 0;
   song::Song::edgeFades = fades;
-  song::Song::recordBits = bits;
   if (!placed) return L->done(false, err);
   s->setTrackNum(t, "vol", 1);
   s->renameTrack(t, kLeftTrack);
-  const bool first = L->passes == 0;
-  if (first) swapDevices(app);
-  renderSong(app, s, -1, L->frames, L->bpm, L->sr, [&app, s, L](bool ok, std::string why, ai::Audio got) {
+  s->setTrackFlag(t, "mute", true);
+  L->track = s->tracks[(size_t)t].id;
+  renderSong(app, L->kit, withDevices(*s, *L), L->frames, L->bpm, L->sr, [&app, L](bool ok, std::string why, ai::Audio got) {
     if (!ok) return L->done(false, why);
+    song::Song* s = shown(app);
     size_t off = 0;
     for (size_t c = 0; c < L->left.ch.size(); ++c) {
       const std::vector<float>& g = got.ch[std::min(c, got.ch.size() - 1)];
@@ -126,27 +151,30 @@ void placeLeftover(AppCore& app, song::Song* s, std::shared_ptr<Leftover> L) {
       for (size_t i = 0; i < f.size() && i < g.size(); ++i)
         if (std::nearbyint(g[i] * 8388608.f) != f[i] * 8388608.f) { L->left.ch[c][i] += f[i] - g[i]; ++off; }
     }
-    if (!off) return L->done(true, "");
-    if (++L->passes > 4) {  // never leave a song that is not the file: back to the drum audio, without a leftover
-      swapDevices(app);
-      if (const int t = trackNamed(*s, kLeftTrack); t >= 0) s->deleteTrack(t);
-      return L->done(false, std::to_string(off) + " samples would differ");
+    if (!off) {
+      const std::vector<bool> m = withDevices(*s, *L);
+      for (size_t i = 0; i < m.size(); ++i) s->setTrackFlag((int)i, "mute", m[i]);
+      app.arrangement()->edited(true);
+      return L->done(true, "");
     }
-    if (const int t = trackNamed(*s, kLeftTrack); t >= 0) s->deleteTrack(t);
-    placeLeftover(app, s, L);
+    if (const int t = trackOf(s, L->track); t >= 0) s->deleteTrack(t);
+    if (++L->passes > 4) return L->done(false, std::to_string(off) + " samples would differ");
+    placeLeftover(app, L);
   });
 }
 }  // namespace
 
 void playDevices(AppCore& app, const Plan& P, double sr, std::function<void(bool, std::string)> done) {
-  song::Song* s = app.arrangement() ? app.arrangement()->song() : nullptr;
+  song::Song* s = shown(app);
   const Part* drums = nullptr;
   for (auto& p : P.parts)
     if (p.key == "drums") drums = &p;
-  const int kit = s ? trackNamed(*s, kKitTrack) : -1;
-  if (kit < 0 || !drums || trackNamed(*s, kLeftTrack) >= 0) return done(false, "no drum kit to put on");
+  const int kit = trackOf(s, P.kitTrack);
+  if (kit < 0 || !drums || trackOf(s, P.drumTrack) < 0) return done(false, "no drum kit to put on");
   auto L = std::make_shared<Leftover>();
   L->left = drums->audio;
+  L->kit = P.kitTrack;
+  L->audio = P.drumTrack;
   L->frames = P.frames;
   L->bpm = P.bpm;
   L->sr = sr;
@@ -156,13 +184,15 @@ void playDevices(AppCore& app, const Plan& P, double sr, std::function<void(bool
     for (size_t c = 0; c < L->file.ch.size(); ++c)
       for (size_t i = 0; i < L->file.ch[c].size(); ++i) L->file.ch[c][i] += P.parts[p].audio.ch[c][i];
   // the kit alone, as the engine plays it
-  renderSong(app, s, kit, P.frames, P.bpm, sr, [&app, s, L](bool ok, std::string why, ai::Audio got) {
+  std::vector<bool> alone(s->tracks.size(), true);
+  alone[(size_t)kit] = false;
+  renderSong(app, L->kit, alone, P.frames, P.bpm, sr, [&app, L](bool ok, std::string why, ai::Audio got) {
     if (!ok) return L->done(false, why);
     for (size_t c = 0; c < L->left.ch.size(); ++c) {
       const std::vector<float>& g = got.ch[std::min(c, got.ch.size() - 1)];
       for (size_t i = 0; i < L->left.ch[c].size() && i < g.size(); ++i) L->left.ch[c][i] -= g[i];
     }
-    placeLeftover(app, s, L);
+    placeLeftover(app, L);
   });
 }
 
@@ -171,7 +201,7 @@ void matchPresets(AppCore& app, const Plan& P, double sr, std::function<void(int
   sim::SimilarFeature* sim = app.similar();
   if (!s || !sim) return done(0);
   struct Track {
-    std::string name;
+    std::string name, id;
     sim::Print want;
     std::vector<sim::Sound> sounds;
     std::vector<sim::PresetChoice> presets;
@@ -182,13 +212,14 @@ void matchPresets(AppCore& app, const Plan& P, double sr, std::function<void(int
   static const std::pair<const char*, const char*> parts[] = {{"Bass notes", "bass"},    {"Piano notes", "piano"},
                                                               {"Guitar notes", "guitar"}, {"Vocal notes", "vocals"},
                                                               {"Horn notes", "horns"},   {"Other notes", "other"}};
-  for (auto& n : P.notes) {
+  for (size_t ni = 0; ni < P.notes.size() && ni < P.noteTracks.size(); ++ni) {
+    const Notes& n = P.notes[ni];
     const Part* part = nullptr;
     for (auto& [name, key] : parts)
       if (n.name == name)
         for (auto& p : P.parts)
           if (p.key == key) part = &p;
-    const int t = trackNamed(*s, n.name.c_str());
+    const int t = trackOf(s, P.noteTracks[ni]);
     if (!part || t < 0) continue;
     // the note to go by: the loudest of those long enough to tell a sound by
     const rest::HeardNote* best = nullptr;
@@ -203,6 +234,7 @@ void matchPresets(AppCore& app, const Plan& P, double sr, std::function<void(int
     if (!def || !sim::canListen(*def)) continue;
     Track x;
     x.name = n.name;
+    x.id = P.noteTracks[ni];
     x.want = sim::printOfAudio({part->audio.ch[0].begin() + (long)from, part->audio.ch[0].begin() + (long)to},
                                {part->audio.ch.back().begin() + (long)from, part->audio.ch.back().begin() + (long)to}, sr);
     if (!x.want.ok()) continue;
@@ -221,8 +253,8 @@ void matchPresets(AppCore& app, const Plan& P, double sr, std::function<void(int
   }
   if (all->empty()) return done(0);
   sim->listener.want(wanted, true);
-  sim->listener.when(keys, [&app, s, sim, all, done = std::move(done)] {
-    if (!app.arrangement() || app.arrangement()->song() != s) return done(0);
+  sim->listener.when(keys, [&app, sim, all, done = std::move(done)] {
+    song::Song* s = shown(app);
     int got = 0;
     for (auto& x : *all) {
       std::vector<const sim::Print*> pool;
@@ -232,7 +264,7 @@ void matchPresets(AppCore& app, const Plan& P, double sr, std::function<void(int
         pool.push_back(p ? p : &none);
       }
       const auto order = sim::rank(x.want, pool);
-      const int t = trackNamed(*s, x.name.c_str());
+      const int t = trackOf(s, x.id);
       if (order.empty() || t < 0) continue;
       const sim::PresetChoice& c = x.presets[(size_t)order.front().first];
       s->editTrack(t, "Closest preset", [&](fm::Value& v) {
@@ -242,7 +274,7 @@ void matchPresets(AppCore& app, const Plan& P, double sr, std::function<void(int
       s->renameTrack(t, x.name + ": " + c.name);
       ++got;
     }
-    app.arrangement()->edited(true);
+    if (got) app.arrangement()->edited(true);
     done(got);
   });
 }
@@ -261,6 +293,9 @@ bool swapDevices(AppCore& app) {
 }
 
 std::string build(AppCore& app, const Plan& P, double sr) {
+  P.drumTrack.clear();
+  P.kitTrack.clear();
+  P.noteTracks.assign(P.notes.size(), "");
   if (!app.newSong("empty", P.bpm)) return "a new song could not be made";
   song::Song* s = app.arrangement() ? app.arrangement()->song() : nullptr;
   if (!s) return "a new song could not be made";
@@ -276,12 +311,14 @@ std::string build(AppCore& app, const Plan& P, double sr) {
     int t = -1;
     if (buf.empty() || s->addAudioClip(-1, buf, 0, name, &t).empty() || t < 0) { song::Song::edgeFades = fades; return err.empty() ? "no track for " + p.name : err; }
     s->setTrackNum(t, "vol", 1);
+    if (p.key == "drums") P.drumTrack = s->tracks[(size_t)t].id;
   }
   song::Song::edgeFades = fades;
   for (int t = had - 1; t >= 0; --t)
     if (t < (int)s->tracks.size() && s->tracks[(size_t)t].clips.empty()) s->deleteTrack(t);
   const double spb = 60 / P.bpm, len = (double)P.frames / sr / spb;
-  for (auto& n : P.notes) {
+  for (size_t ni = 0; ni < P.notes.size(); ++ni) {
+    const Notes& n = P.notes[ni];
     const int t = cmds::addInstrumentTrackAtEnd(app, n.inst);
     if (t < 0) continue;
     const bool kit = n.inst == "drums" && !P.kit.pads.empty();  // the drum part's own hits on the pads
@@ -294,6 +331,8 @@ std::string build(AppCore& app, const Plan& P, double sr) {
       if (h.s >= 0 && h.s < len) g.push_back({h.s, h.l, h.p, h.v});
     double at = 0;
     ai::writeNotesClip(*s, t, g, name, at);
+    P.noteTracks[ni] = s->tracks[(size_t)t].id;
+    if (kit) P.kitTrack = s->tracks[(size_t)t].id;
   }
   for (auto& x : P.sections) s->addSection(x.name, x.bar * 4.0, x.bars * 4.0);
   app.arrangement()->edited(true);

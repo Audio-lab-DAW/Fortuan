@@ -55,6 +55,9 @@ struct Plan {
   std::vector<Section> sections;
   std::vector<Notes> notes;
   Kit kit;  // empty without a drum part
+  // filled by build(): the ids of the tracks it made, so that later work never touches a track the user made or another song
+  mutable std::string drumTrack, kitTrack;
+  mutable std::vector<std::string> noteTracks;  // as `notes`
 };
 
 // Every sample on the 24-bit grid (what a 16 or 24-bit file holds anyway), so that sums in the engine are exact.

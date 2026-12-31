@@ -248,6 +248,15 @@ int main(int argc, char** argv) {
       for (int i = 0; i < 40000 && !done; ++i) { frame(.02); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
       check(ok && !s->tracks[(size_t)kit].mute, "the kit is on, with its leftover");
       exact(app, frame, T.mix, P, "the song with the drum kit playing");
+      {  // saved and opened again, the kit playing: still the file
+        std::string e, a;
+        check(s->save(out + "/again.421", e), "saves " + e);
+        std::unique_ptr<song::Song> r = app.arrangement()->read(out + "/again.421", e, a);
+        check(r && app.arrangement()->openSong(std::move(r)), "opens again " + e + a);
+        settle();
+        s = app.arrangement()->song();
+        exact(app, frame, T.mix, P, "the song saved and opened again, the kit playing,");
+      }
       check(rebuild::swapDevices(app) && s->tracks[(size_t)kit].mute, "swap back to the drum audio");
       exact(app, frame, T.mix, P, "the song on its drum audio again");
     }
@@ -274,6 +283,18 @@ int main(int argc, char** argv) {
       rebuild::playDevices(app, Q, mix.sr, [&](bool o, std::string why) { done = true; ok = o; if (!o) std::printf("     %s\n", why.c_str()); });
       for (int i = 0; i < 40000 && !done; ++i) { frame(.02); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
       check(ok, what + ": the drum kit is on");
+    }
+    if (!Q.kit.pads.empty() && what != "your song") {  // another song opened while it works: that one is not touched (seven tabs at most)
+      check(rebuild::build(app, Q, mix.sr).empty(), what + " built once more");
+      settle();
+      bool done = false, ok = true;
+      rebuild::playDevices(app, Q, mix.sr, [&](bool o, std::string) { done = true; ok = o; });
+      app.newSong("empty", 120);
+      const size_t had = app.arrangement()->song()->tracks.size();
+      for (int i = 0; i < 40000 && !done; ++i) { frame(.02); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+      check(done && !ok && app.arrangement()->song()->tracks.size() == had, what + ": the other song is left alone");
+      check(rebuild::build(app, Q, mix.sr).empty(), what + " built again");
+      settle();
     }
     {
       int got = -1;
