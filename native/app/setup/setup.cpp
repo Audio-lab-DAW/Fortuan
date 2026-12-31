@@ -7,6 +7,7 @@
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "ctl/connected.h"
 #include "core/safe_text.h"
 #include "core/sound_page.h"
 #include "core/ui/face_button.h"
@@ -593,6 +594,7 @@ void Setup::buildStep() {
     fApp.sound()->findDevices(false);
     t->add<SoundCheck>(this, *fApp.sound(), [this](View* r) { addTest(r); },
                        [this](View* to) { to->gap(8); for (auto& id : now().items) addItem(to, id); })->show();
+    t->add<ctl::Connected>(fApp, [this] { grown(); });  // under the audio devices: what is connected plays by itself
   } else
   for (auto& id : s.items) if (counts(fApp, item(id))) addItem(t, id);
   if (fMore) for (auto& id : moreOf(fApp, s)) addItem(t, id);

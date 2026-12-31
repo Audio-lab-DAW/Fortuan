@@ -134,6 +134,7 @@ class Hub {
   // the last message of any device, for the Controllers window (onActivity is set only while it is open)
   struct Last { std::string dev; char type = 0; int ch = 0, num = 0, val = 0; } last;
   std::function<void()> onActivity;
+  std::map<const void*, std::function<void(const std::string& dev)>> heard;  // every message's device, for the lamps of ctl/connected
   std::function<void(bool out)> onMidi;  // a message came in, or went out to a device that is no pad controller (the lights in the bar)
   bool mpe() const;       // Settings: MPE input is not off: a controller that plays MPE is played as one
   bool mpeAll() const;    // it is Always: every keyboard is
@@ -191,7 +192,6 @@ class Hub {
   std::unordered_map<uint32_t, double> fEcho;  // short messages sent, and when
   bool fStopped = false;
   std::vector<std::string> fLater;  // lines from before anyone listened (the start of the app)
-  std::set<std::string> fHinted;
   double fFbAt = -1, fFbDue = -1;  // mapping feedback: the last time, the next time
   double fAsked = -1;
   double fStale = -1;  // appChangedSoon(): when it was asked

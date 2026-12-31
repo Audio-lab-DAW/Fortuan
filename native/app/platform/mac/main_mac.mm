@@ -632,6 +632,8 @@ class MacWindow : public fn::Host {
 #endif
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
+  std::vector<fn::MouseDevice> keyboards() override { return fn::platform::connectedKeyboards(); }
+  std::vector<fn::MouseDevice> gamepads() override { return fn::platform::connectedGamepads(); }
   int systemDark() override {
     NSAppearanceName n = [NSApp.effectiveAppearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
     return [n isEqualToString:NSAppearanceNameDarkAqua] ? 1 : 0;

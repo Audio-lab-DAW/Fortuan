@@ -8,7 +8,6 @@
 #include <yoga/Yoga.h>
 
 #include "ctl/controllers.h"
-#include "ctl/grid.h"
 #include "ctl/push1.h"
 #include "ctl/push_view.h"
 #include "ctl/shapeshift_view.h"
@@ -37,11 +36,6 @@ std::string speedName(double v) {
   char b[16];
   std::snprintf(b, sizeof b, "%gx", v);
   return b;
-}
-std::vector<std::pair<std::string, std::string>> kindNames() {
-  std::vector<std::pair<std::string, std::string>> v = {{"generic", "Keyboard or controller"}, {"mcu", "Mackie Control"}, {"hui", "HUI"}};
-  for (auto& k : Grid::kinds()) v.push_back(k);
-  return v;
 }
 }  // namespace
 
@@ -188,56 +182,23 @@ void CtlPanel::rebuild() {
   relayout();
 }
 
+// Everything connected (ctl/connected.h), and what a mixing surface or a grid does
 void CtlPanel::devices() {
   Hub& h = fC.hub();
-  fIn->add<Label>("Devices", 2, Label::Ink, 600);
-  if (h.devices().empty()) fIn->add<Label>("No MIDI device is connected. Plug one in: it turns on by itself.", 2);
+  if (fC.addConnected) fC.addConnected(fIn);
+  bool desk = false, grid = false;
   for (auto& d : h.devices()) {
-    View* row = fIn->add<View>();
-    row->row().gap(10).alignItems(1);
-    const std::string name = d->name;
-    row->add<Toggle>(d->on, [&h, name](bool on) { h.setOn(name, on); })->tip = "Use this device";
-    const bool push = d->s && std::string(d->s->profile()) == "push1";
-    row->add<Label>(name + (push ? "  (Ableton Push 1)" : d->isVirtual ? "  (software port)" : ""), 2);
-    if (!push) {
-      const std::string as = h.worksAs(name);
-      const auto kinds = kindNames();
-      std::string now = "Automatic: ";
-      const std::string looks = h.looksLike(name);
-      for (auto& [id, label] : kinds)
-        if (as.empty() ? id == (looks.empty() ? "generic" : looks) : id == as) now = (as.empty() ? now : "") + label;
-      menuButton(row, now, [&h, name, as, kinds] {
-        std::vector<MenuItem> v;
-        MenuItem a{"Automatic, by its name", [&h, name] { h.setWorksAs(name, ""); }};
-        a.check = true;
-        a.checked = as.empty();
-        v.push_back(a);
-        for (auto& [id, label] : kinds) {
-          MenuItem m{label, [&h, name, id = id] { h.setWorksAs(name, id); }};
-          m.check = true;
-          m.checked = as == id;
-          v.push_back(m);
-        }
-        return v;
-      })->tip = "What this device is to Fortuan";
-    }
-    if (!push && !d->outId.empty()) {  // the Push lights up by itself
-      row->add<Toggle>(h.surface(name), [&h, name](bool on) { h.setSurface(name, on); })->tip =
-          "On: the values of linked knobs go back to it (motor faders, lights). Off: Fortuan sends it nothing";
-      row->add<Label>("Control surface", 1, Label::Mut);
-    }
-    if (const std::string t = h.keyboardTrack(*d); !t.empty()) row->add<Label>("Plays " + t, 1, Label::Mut)->tip = "Each keyboard has its own track. Select another track and play this one: it goes there";
     const std::string profile = d->s ? d->s->profile() : "";
-    if (profile == "mcu" || profile == "hui")
-      fIn->add<Label>("Faders: 8 tracks and master. Knobs: Pan, Send, EQ, Plug-in or Instrument, press again for more. Flip: knobs on faders. F1 to F8: song parts. Read, Write, Touch, Latch: automation. Marker adds one, hold it with Rewind or Fast forward to jump. Wheel: Shift for bars, Scrub for fine steps.", 1, Label::Mut)->lines(3);
-    else if (profile == "grid")
-      fIn->add<Label>("8 tracks across, song parts down. A pad or the button on its right plays that part in Live. Arrows move the grid. Launchpad: Keys and Drums play notes. APC: faders on the 8 levels. Shift and track buttons 5, 6, 8: volume, pan, the selected device.", 1, Label::Mut)->lines(3);
-    if (!d->halt.empty()) {
+    desk |= profile == "mcu" || profile == "hui";
+    grid |= profile == "grid";
+    if (!d->halt.empty())
       fHalt = d->halt == "loop" ? "Stopped: what Fortuan sent came straight back (a MIDI loop). Turn the device on again to retry."
                                 : "Stopped: it sent far too many messages. Turn the device on again to retry.";
-      fIn->add<Label>(fHalt, 1, Label::Accent);
-    }
   }
+  if (desk)
+    fIn->add<Label>("Faders: 8 tracks and master. Knobs: Pan, Send, EQ, Plug-in or Instrument, press again for more. Flip: knobs on faders. F1 to F8: song parts. Read, Write, Touch, Latch: automation. Marker adds one, hold it with Rewind or Fast forward to jump. Wheel: Shift for bars, Scrub for fine steps.", 1, Label::Mut)->lines(3);
+  if (grid)
+    fIn->add<Label>("8 tracks across, song parts down. A pad or the button on its right plays that part in Live. Arrows move the grid. Launchpad: Keys and Drums play notes. APC: faders on the 8 levels. Shift and track buttons 5, 6, 8: volume, pan, the selected device.", 1, Label::Mut)->lines(3);
 }
 
 // phones, tablets and other programs over OSC: their own window

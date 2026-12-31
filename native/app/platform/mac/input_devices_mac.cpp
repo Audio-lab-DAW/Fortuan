@@ -113,6 +113,14 @@ void withReceiver(uint16_t product, const std::function<void(const std::function
   CFRelease(all);
 }
 
+std::vector<MouseDevice> connectedKeyboards() { return connected(kHIDUsage_GD_Keyboard); }
+std::vector<MouseDevice> connectedGamepads() {
+  std::vector<MouseDevice> out = connected(kHIDUsage_GD_GamePad);
+  for (MouseDevice& d : connected(kHIDUsage_GD_Joystick))
+    if (std::find(out.begin(), out.end(), d) == out.end()) out.push_back(std::move(d));
+  return out;
+}
+
 bool europeanKeyboard() { return KBGetLayoutType(LMGetKbdType()) == kKeyboardISO; }
 
 KeyboardInfo connectedKeyboard() {

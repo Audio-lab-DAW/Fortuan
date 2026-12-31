@@ -199,6 +199,9 @@ class Host {
   // the mice and the keyboard, for Settings > Shortcuts > Mouse tools. Read when asked; empty where nothing is known (tests, browser)
   virtual std::vector<MouseDevice> mice() { return {}; }
   virtual KeyboardInfo keyboard() { return {}; }
+  // every keyboard-like thing and every game controller, for the list of what is connected (ctl/connected.h). Names and ids only
+  virtual std::vector<MouseDevice> keyboards() { return {}; }
+  virtual std::vector<MouseDevice> gamepads() { return {}; }
   virtual void requestFrame() = 0;  // something changed: draw at the next display refresh
   virtual void freeFrames(bool on) {}  // Frame limit "No limit": do not wait for the display (the Mac always does)
   // The one call that may come from any thread: runs AppCore::engineReady() on the UI thread soon, without drawing.
