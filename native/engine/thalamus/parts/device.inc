@@ -1,9 +1,10 @@
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 static void closeDeviceLocked(bool releaseHog);
+static void directLeave();   // parts/direct.inc
 static void closeDevice(bool releaseHog) { std::lock_guard<std::mutex> g(E.devLock); closeDeviceLocked(releaseHog); if (gUp.dev) { upLeave(); E.stream.up.off(); } NPK.place(0); }
 static void closeDeviceLocked(bool releaseHog) {
     if (E.isOpen) { E.stream.stop(); E.isOpen = false; }
-    if (releaseHog && E.hog && E.dev) { int o; std::string e; setHog(E.dev, false, o, e); E.hog = false; }
+    if (releaseHog && E.hog && E.dev) { directLeave(); int o; std::string e; setHog(E.dev, false, o, e); E.hog = false; }
 }
 static void resetCounters() {
     E.stream.callbacks = 0; E.stream.framesTotal = 0; E.stream.overloads = 0; E.stream.clockSkips = 0; E.stream.minFrames = 0xffffffffu; E.stream.maxFrames = 0; E.stream.worstNs = 0; E.stream.sumNs = 0; E.peak = 0;
@@ -120,7 +121,7 @@ static std::string openDevice(const Msg& m) {
     E.dev = want; E.devGone = false; E.fallback = m.flag("fallback", true);
     DeviceInfo before = deviceInfo(want);
     if (before.outChannels < 1) return "\"ok\":false,\"error\":\"this device has no outputs\"";
-    if (m.flag("exclusive") && !E.hog) { int owner = -1; std::string e; bool ok = setHog(want, true, owner, e); E.hog = ok; if (!ok) notes += "exclusive use not taken (" + (e.empty() ? "held by process " + std::to_string(owner) : e) + "); "; }
+    if (m.flag("exclusive") && (!E.hog || deviceOwner(want) != (int)getpid())) { int owner = -1; std::string e; bool ok = setHog(want, true, owner, e); E.hog = ok; if (!ok) notes += "exclusive use not taken (" + (e.empty() ? "held by process " + std::to_string(owner) : e) + "); "; }
     double rate = m.num("rate", 0);
     int ups = upOpen(want, rate, upWant, upBefore);   // 1 = as ever
     if (ups < 2 && rate > 0 && rate != (upWant || upBefore > 1 ? deviceRate(want) : before.rate)) { double now = 0; std::string e; if (!setDeviceRate(want, rate, now, e)) notes += "rate not set, the device runs " + jnum(now) + " Hz" + (e.empty() ? "" : " (" + e + ")") + "; "; }
