@@ -176,6 +176,11 @@ int main(int argc, char** argv) {
     if (d.type == "perc") check(SkColorGetG(rest.getColor(rest.width() / 2, (int)(rest.height() * .55f))) > 90, "perc: its bar is there at rest");
     auto* arr = app->arrangement();
     arr->play(0);
+    if (d.type == "outbi") {  // no synth on the desk here: nothing sounds, so nothing may move
+      check(!settle(1, moving), name + ": rests without the synth on the desk");
+      if (arr->playing()) arr->togglePlay();
+      continue;
+    }
     const bool began = settle(3, moving);
     check(began, name + ": begins to move when its notes sound");
     check(settle(1, [&] { return !same(rest, look(pic)); }), name + ": what one sees changes");

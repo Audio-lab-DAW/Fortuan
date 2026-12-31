@@ -129,7 +129,7 @@ int main(int argc, char** argv) {
   if (!file.empty()) {  // any song: what the skills say about it, and how long they take
     check(r.app->openSong(file), "opens " + file);
     r.settle();
-    for (const char* q : {"Check my mix", "Check my mix in mono", "Check the kick and bass phase", "Stereo width check", "Fix-it list for my mix", "Energy map of my song", "Make room with EQ", "Balance mix", "Master it", "Export check"}) {
+    for (const char* q : {"Check my mix", "Check my mix in mono", "Check the kick and bass phase", "Stereo width check", "Fix-it list for my mix", "Energy map of my song", "Unmask with EQ", "Balance mix", "Master it", "Export check"}) {
       if (!only.empty() && only != q) continue;
       const std::string was = r.text(), said = r.ask(q);
       check(!a.waiting() && said.size() > 40, q);
@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
   pk = hear(r.hearSong({}, false)).peak;
   check(has(s, "around Vocal") && std::fabs(pk + 6) < 1, "a balance around the voice, peak " + fmtDb(pk));
   back("balance");
-  s = r.ask("Make room with EQ");
+  s = r.ask("Unmask with EQ");
   check(has(s, "Pad: low cut"), "the pad loses its rumble");
   {
     const Heard p = hear(r.hearSong({r.idOf("Pad")}, false));

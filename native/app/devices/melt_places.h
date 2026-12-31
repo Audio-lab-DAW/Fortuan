@@ -1,7 +1,9 @@
-// Fortuan Native: the two places of Electrum (type "etrum"), the container that melts any two of the app's instruments into each
+// Fortuan Native: the places of Electrum (type "etrum"), the container that melts any two of the app's instruments into each
 // other. Each place holds an instrument with all its settings, as the song keeps an instrument of a track (nest "a" and "b").
 // The two main dials of that instrument (main_dials.h) also stand on Electrum itself, as "a1", "a2", "b1" and "b2" in percent of
 // their way, so that they have lanes and modulators. Where one of the four stands is the truth: the setting inside follows it.
+// In the way "layer" they sound together, each on its own keys, and two more places, C and D, can hold an instrument; those stand empty
+// until one is picked.
 #pragma once
 #include <functional>
 #include <memory>
@@ -18,9 +20,15 @@ struct DeviceHost;
 struct NoteIn;
 
 namespace melts {
+constexpr int kPlaces = 4;
+bool layers(const DeviceState& s);                           // the way "layer": C, D and the key ranges count
+bool taken(const DeviceState& s, int place);                 // A and B always are
+void clear(DeviceState& s, int place);                       // C or D stands empty again
+std::string tag(int place, const std::string& key);          // "a:cut": what is told when "cut" of the instrument in A changed
+int placeOf(char letter);                                    // 0 to 3
 bool holds(const DeviceDef& d);                              // can this instrument stand in a place?
-const DeviceDef* def(const DeviceState& s, int place);       // the instrument there (0 = A, 1 = B)
-DeviceState state(const DeviceState& s, int place);          // and its settings; its id is "place:a" or "place:b"
+const DeviceDef* def(const DeviceState& s, int place);       // the instrument there (0 = A); null: an empty C or D
+DeviceState state(const DeviceState& s, int place);          // and its settings; its id is "place:a" to "place:d"
 void put(DeviceState& s, int place, const DeviceState& in);  // another instrument, or other settings of the same
 void swap(DeviceState& s);                                   // A and B with all that belongs to them
 std::string presetName(const DeviceState& s, int place);     // "" = own settings
