@@ -17,14 +17,15 @@ struct Reference {
     pv::Preview pv;
     std::atomic<bool> on{false};       // the reference is heard, not the mix
     std::atomic<float> gain{1.f};
+    std::atomic<float> trim{1.f};     // the mix's own listening level: the assistant's versions compared at one loudness. Never in an export
     // the device thread only
     float mixG = 1.f, refG = 0.f;
 
-    bool idle() const { return !on.load(std::memory_order_relaxed) && mixG == 1.f && !pv.playing(); }
+    bool idle() const { return !on.load(std::memory_order_relaxed) && trim.load(std::memory_order_relaxed) == 1.f && mixG == 1.f && !pv.playing(); }
     void process(float* L, float* R, int frames, double rate) {
         if (idle() || !(rate > 0)) return;
         const bool o = on.load(std::memory_order_relaxed);
-        const float a = (float)(1 - std::exp(-1 / (.004 * rate))), mt = o ? 0.f : 1.f, rt = o ? gain.load(std::memory_order_relaxed) : 0.f;
+        const float a = (float)(1 - std::exp(-1 / (.004 * rate))), mt = o ? 0.f : trim.load(std::memory_order_relaxed), rt = o ? gain.load(std::memory_order_relaxed) : 0.f;
         for (int at = 0; at < frames;) {
             const int n = std::min(256, frames - at); float l[256] = {}, r[256] = {};
             pv.mix(l, r, n, rate);

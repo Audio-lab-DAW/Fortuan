@@ -65,6 +65,7 @@ struct ExportSettings {
   bool preFader = false;       // stems before the track's fader, pan and sends (after its devices)
   bool level = false;          // of these: volume, pan and VCA are put in afterwards. So a track sounds as it goes to its group or the Master
   std::vector<std::string> returns;  // also these returns, each as it sounds, before the Master
+  std::string returnsMode = "each";  // stems: the returns in each stem | separate (dry stems, a stem per return) | both
   std::string stemDir;         // where the stems go, "" = "<name> stems/" beside the file
   static ExportSettings fromPrefs(const frame::Prefs& p);
 };

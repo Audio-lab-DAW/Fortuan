@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+#include "ai/studio.h"
 #include "cmds/track_menu.h"
 #include "core/safe_text.h"
 
@@ -653,6 +654,14 @@ struct Menu {
       MenuItem ex = item("Export track as MIDI file…", on(id, [m = *this](int t) { exportTrackMidi(*m.ap, t); }));
       ex.disabled = t.frozen;
       v.push_back(ex);
+    }
+    // a song with its own tuning: a melodic instrument may stay on 12-TET
+    if (inst && !S()->value().get("tun").isNull() && !ai::isKit(S()->value().get("tracks").at((size_t)ti))) {
+      const bool tet = S()->value().get("tracks").at((size_t)ti).get("tet").boolean();
+      MenuItem st = item("Stay on 12-TET", on(id, [m = *this, tet](int t) { if (m.S()->setTrackFlags({{t, !tet}}, "tet", "Stay on 12-TET", true)) m.A()->edited(true); }), "Ignores song's tuning");
+      st.check = true;
+      st.checked = tet;
+      v.push_back(std::move(st));
     }
     std::vector<MenuItem> ro = routing(ti);
     if (ro.size() > 3) {

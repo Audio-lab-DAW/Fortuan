@@ -468,6 +468,7 @@ std::vector<SettingTab> build() {
     T("export.midi", "Also write the song's notes as a MIDI file", false),
     T("export.stems", "Also export stems (one file per track)", false),
     T("export.stemsByGroup", "Stems by group: a group and its tracks in one file", false),
+    C("export.returns", "Returns", "each", {"each|In each stem", "separate|Separate stems", "both|Both"}, "Reverb and delay sends, in stems"),
     X("export.fileName", "File name", "{song}", "{song} = the song's name, {date} = today"),
     A("file.export", "Export mix", "Shows wave while it renders", "Export…"),
     A("file.exportStemsOnly", "Export stems (one file per track)", "Named after tracks, in a folder", "Export…"),
