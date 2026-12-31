@@ -47,6 +47,7 @@
     inst("carou", "turn", "miss", "bright");
     inst("meldo", "melt", "into", "melt");
     inst("etrum", "melt", "long", "melt");
+    inst("keybd", "tone", "drive", "tone");
     inst("starl", "cut", "land", "cut");
     inst("bfly", "cut", "place", "cut");
     inst("thrt", "size", "open", "open");
@@ -134,6 +135,8 @@
     fx("latt", "loss", "rattle");
     fx("ftrack", "m1", "m2");
     fx("sdly", "ms", "");
+    fx("outbd", "send", "ret");
+    inst("outbi", "ret", "delay", "ret");
     fx("glue", "thr", "range");
     fx("dbus", "drive", "trans");
     fx("kstone", "decay", "size");
@@ -156,4 +159,5 @@
     fx("catch", "blend", "bright");
     fx("bsig", "clock", "crush");
     fx("pcard", "skip", "tears");
+    fx("loopr", "lev", "keep");
     fx("thrt", "size", "breath");

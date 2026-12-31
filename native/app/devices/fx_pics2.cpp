@@ -45,6 +45,7 @@
 #include "devices/vol_shape.h"
 
 #define al fn_pic_al  // the engine's own curves, under the app's own names (see inst_sound.cpp)
+#include "../../engine/core/amp_voices.h"
 #include "../../engine/core/plate_tones.h"
 #include "../../engine/core/sat_curves.h"
 #include "../../engine/core/tape_read.h"
@@ -422,8 +423,118 @@ struct DriveBox {
   }
 };
 
+// The Drive as an amplifier: what it does to the tone, with Low, Middle and High to take hold of; under it one wave as it leaves the
+// valves, and the loudspeaker with the microphone before it, bright at its middle and dark at its edge. The numbers and filters are the
+// engine's (amp_voices.h).
+namespace amps = fn_pic_al::amp;
+struct AmpBox {
+  float L, R, T = 26, B, wL, wR, wT, wB, cx, cy, r;
+  int amp, cab;
+  double drive, d[3], mic, gain;
+  amps::Coef c[amps::kTone + amps::kCab];
+  static constexpr double kSr = 48000, kRange = 21;
+  static int of(const V& v) { return amps::ampOf(v.text("amp", "off")); }
+  AmpBox(const V& v, SkSize z) {
+    L = 10; R = z.width() - 10; B = z.height() * .5f; wL = L; wR = z.width() * .5f - 4; wT = B + 16; wB = z.height() - 10;
+    r = std::min((wB - wT) / 2, (R - wR) / 2 - 8); cx = R - r; cy = (wT + wB) / 2;
+    amp = std::max(0, of(v)); cab = amps::cabOf(v.text("cab", "own"), amp);
+    drive = clampd(v("drive", 30), 0, 100); mic = clampd(v("mic", 45), 0, 100);
+    d[0] = v("low", 50); d[1] = v("mid", 50); d[2] = v("high", 50);
+    const auto& q = amps::voice(amp);
+    gain = std::pow(10, (q.from + (q.to - q.from) * drive / 100) / 20 / q.valves);
+    amps::tone(q, d[0], d[1], d[2], kSr, c);
+    c[0] = amps::filter(amps::LowShelf, q.lf, .6, q.l0 + amps::toneDb(d[0]), kSr);  // without the lows that only come back
+    if (cab >= 0) amps::cab(amps::cabinet(cab), mic, kSr, c + amps::kTone);
+  }
+  static double hzAt(double u) { return 40 * std::pow(250., u); }  // 40 Hz to 10 kHz
+  float x(double hz) const { return L + (R - L) * (float)(std::log(hz / 40) / std::log(250.)); }
+  double db(double hz) const {
+    const double w = 6.283185307179586 * hz / kSr, c1 = std::cos(w), s1 = std::sin(w), c2 = std::cos(2 * w), s2 = std::sin(2 * w);
+    double sum = 0;
+    for (const auto& q : c) {
+      const double* k = q.c;
+      const double nr = k[0] + k[1] * c1 + k[2] * c2, ni = k[1] * s1 + k[2] * s2, dr = 1 + k[3] * c1 + k[4] * c2, di = k[3] * s1 + k[4] * s2;
+      sum += 10 * std::log10(std::max(1e-12, (nr * nr + ni * ni) / (dr * dr + di * di)));
+    }
+    return sum;
+  }
+  float y(double q) const { return (T + B) / 2 - (B - T) / 2 * (float)clampd(q / kRange, -1, 1); }
+  double at(int i) const { const auto& q = amps::voice(amp); return i == 0 ? q.lf : i == 1 ? q.mf : q.hf * 1.35; }  // where a dial is held
+  double out(double in) const {
+    const auto& q = amps::voice(amp);
+    const double rest = std::tanh(q.lean);
+    double v = in;
+    for (int k = 0; k < q.valves; ++k) v = std::tanh(v * gain + (k & 1 ? -q.lean : q.lean)) - (k & 1 ? -rest : rest);
+    return std::tanh(v * q.power * 1.6);
+  }
+  SkPath wave(double peak) const {  // as high as the louder half lets it, so that its shape can be seen
+    const double most = std::max({1e-6, std::fabs(out(.5)), std::fabs(out(-.5))});
+    SkPathBuilder p;
+    for (int i = 0; i <= 120; ++i) {
+      const double t = i / 120.;
+      const SkPoint q = {wL + (wR - wL) * (float)t, (wT + wB) / 2 - (wB - wT) / 2 * .9f * (float)clampd(out(peak * std::sin(t * 6.283185307)) / most, -1.05, 1.05)};
+      if (i) p.lineTo(q); else p.moveTo(q);
+    }
+    return p.detach();
+  }
+};
+std::string optName(const DeviceDef& d, const char* key, const std::string& id) {
+  if (const ChoiceDef* q = d.choice(key)) for (auto& [i, name] : q->opts) if (i == id) return name;
+  return id;
+}
+void ampPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
+  const V v{a.d, a.s};
+  const AmpBox W(v, z);
+  hline(c, W.y(0), W.L, W.R, stroke(white(.14f), 1));
+  SkPathBuilder p;
+  const int n = (int)(W.R - W.L) / 2;
+  for (int i = 0; i <= n; ++i) {
+    const double hz = AmpBox::hzAt((double)i / n);
+    if (i) p.lineTo(W.x(hz), W.y(W.db(hz))); else p.moveTo(W.x(hz), W.y(W.db(hz)));
+  }
+  area(c, p, W.L, W.R, W.B, fill(withAlpha(a.col, .14f)), stroke(a.col, 2));
+  hline(c, (W.wT + W.wB) / 2, W.wL, W.wR, stroke(white(.14f), 1));
+  c->drawPath(W.wave(.5), stroke(withAlpha(a.col, a.under ? .3f : 1), a.under ? 1 : 2));
+  // the loudspeaker
+  if (W.cab >= 0) {
+    c->drawCircle(W.cx, W.cy, W.r, fill(white(.07f)));
+    c->drawCircle(W.cx, W.cy, W.r, stroke(white(.4f), 1.5f));
+    c->drawCircle(W.cx, W.cy, W.r * .72f, stroke(white(.14f), 1));
+    c->drawCircle(W.cx, W.cy, W.r * .3f, fill(white(.16f)));
+  } else text(c, a, "No cabinet", W.cx, W.cy + 3, white(.45f), 9, 1);
+  const float w = text(c, a, optName(a.d, "amp", v.text("amp", "off")), W.L, 13, a.col, 9.5f, 0, true);
+  text(c, a, "Drive " + pct(W.drive), W.L + w + 6, 13, white(.5f), 9);
+}
+void ampHandles(const DeviceDef& d, const DeviceState& s, SkSize z, std::vector<PicHandle>& o) {
+  const AmpBox W(V{d, s}, z);
+  static const char* const kKey[3] = {"low", "mid", "high"};
+  static const char* const kName[3] = {"Low", "Middle", "High"};
+  for (int i = 0; i < 3; ++i)
+    o.push_back(handle(kKey[i], W.x(W.at(i)), W.y(W.db(W.at(i))), d.color, std::string(kName[i]) + " " + pct(W.d[i]), {kKey[i]}, [W, i](DeviceState& s, SkPoint, SkPoint by) {
+      s.v[kKey[i]] = std::round(clampd(W.d[i] - by.y() / (W.B - W.T) * 2 * AmpBox::kRange / .24, 0, 100));
+    }));
+  o.push_back(handle("drive", W.wL + (W.wR - W.wL) * .25f, W.wT + (W.wB - W.wT) * .05f, d.color, "Drive " + pct(W.drive), {"drive"}, [W](DeviceState& s, SkPoint, SkPoint by) {
+    s.v["drive"] = std::round(clampd(W.drive + (by.x() - by.y()) * 1.2, 0, 100));
+  }));
+  if (W.cab < 0) return;
+  PicHandle m = handle("mic", W.cx - W.r * .92f * (float)(W.mic / 100), W.cy, SK_ColorWHITE, W.mic < 5 ? "Mic at middle" : W.mic > 95 ? "Mic at edge" : "Mic " + pct(W.mic) + " to edge", {"mic"}, [W](DeviceState& s, SkPoint p, SkPoint) {
+    s.v["mic"] = std::round(clampd((W.cx - p.x()) / (W.r * .92f) * 100, 0, 100));
+  });
+  m.reach = 9;
+  o.push_back(std::move(m));
+}
+bool driveTap(const DeviceDef& d, DeviceState& s, SkSize z, SkPoint p, std::vector<std::string>& keys) {
+  if (p.y() < 20 && p.x() < z.width() - 30) { keys.push_back("menu:amp"); return true; }  // its name
+  if (AmpBox::of(V{d, s}) < 0) return false;
+  const AmpBox W(V{d, s}, z);
+  if (std::hypot(p.x() - W.cx, p.y() - W.cy) > W.r) return false;
+  keys.push_back("menu:cab");
+  return true;
+}
+
 void drivePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
+  if (AmpBox::of(v) >= 0) { ampPaint(c, z, a); return; }
   DriveBox W(v, z);
   hline(c, W.y(0), W.L, W.R, stroke(white(.14f), 1));
   for (double e : {-1., 1.}) hline(c, W.y(e), W.L, W.R, stroke(white(.08f), 1, true, 2, 3));  // full scale
@@ -444,6 +555,7 @@ void drivePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
 
 void driveHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
+  if (AmpBox::of(v) >= 0) { ampHandles(d, s, z, o); return; }
   DriveBox W(v, z);
   const double dLo = lo(d, "drive", 0), dHi = hi(d, "drive", 100), bLo = lo(d, "bias", -100), bHi = hi(d, "bias", 100);
   const double at = W.side();  // on the wave's side: up or to the left makes it steeper
@@ -458,6 +570,13 @@ void driveHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicU
 // the engine tells {.., .., the peak of the sound that goes into the curve}: the wave at the height the sound has now
 bool driveTold(const std::vector<float>& r) { return r.size() >= 3 && r[2] > .001f; }
 void driveMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  if (const V v{a.d, a.s}; AmpBox::of(v) >= 0) {
+    const AmpBox M(v, z);
+    const double in = std::min(1., std::pow(10, falling(a, {{dbOf(a.heard->rep(2)), 40}})[0] / 20));
+    c->drawPath(M.wave(in), stroke(a.col, 2));
+    if (M.cab >= 0) c->drawCircle(M.cx, M.cy, M.r * (.3f + .42f * (float)litOf(in)), stroke(white(.8f), 1.5f));
+    return;
+  }
   const DriveBox W(V{a.d, a.s}, z);
   const double peak = std::min(1.08, std::pow(10, falling(a, {{dbOf(a.heard->rep(2) / W.gain), 40}})[0] / 20));
   c->drawPath(W.wave(peak, false), stroke(white(.45f), 1));
@@ -483,8 +602,71 @@ struct WaveBox {
   float top() const { return mid - amp * (float)(depth / 100); }
 };
 
+// The Chorus as a rotary speaker, seen from above: the horn, the drum around it that turns the other way, and the two microphones before
+// it. While it plays the two stand where the engine has them (dev_rotary.h).
+struct SpinBox {
+  static constexpr SkColor kDrum = 0xff6aa8ff;  // colour: the drum, on the pictures' dark ground
+  float cx, cy, r, sL, sR, sY, dX = 13, dT = 34, dB;
+  double spin, warm, wide;
+  SpinBox(const V& v, SkSize z) {
+    cx = z.width() / 2 + 6; r = z.height() * .27f; cy = 28 + r;
+    sL = 42; sR = z.width() - 42; sY = z.height() - 15; dB = cy + r;
+    spin = clampd(v("spin", 0), 0, 100); warm = clampd(v("warm", 20), 0, 100); wide = clampd(v("width", 80), 0, 100);
+  }
+  static bool on(const V& v) { return v.text("mode", "chorus") == "rotary"; }
+  double turn() const { return wide / 100 * 1.5707963; }  // how far a microphone stands from the middle
+  SkPoint mic(int side) const { const float R = r + 13; return {cx + side * R * (float)std::sin(turn()), cy + R * (float)std::cos(turn())}; }
+  float sx() const { return sL + (sR - sL) * (float)(spin / 100); }
+  float dy() const { return dB - (dB - dT) * (float)(warm / 100); }
+  void wheels(SkCanvas* c, SkColor col, double horn, double drum) const {  // 0 = towards you, in turns
+    const float a = 90 - (float)drum * 360;
+    SkPaint d = stroke(kDrum, 6);
+    c->drawArc(SkRect::MakeXYWH(cx - r + 5, cy - r + 5, 2 * r - 10, 2 * r - 10), a - 50, 100, false, d);
+    c->save();
+    c->translate(cx, cy);
+    c->rotate(-(float)horn * 360);
+    SkPathBuilder p;  // the bell towards you; the other end is only there to balance it
+    const float q = r - 14;
+    p.moveTo(-3, 0).lineTo(-13, q).lineTo(13, q).lineTo(3, 0).lineTo(3, -q * .55f).lineTo(-3, -q * .55f).close();
+    c->drawPath(p.detach(), fill(col));
+    c->restore();
+    c->drawCircle(cx, cy, 5, fill(wellGround(0xff15171b)));
+  }
+};
+void spinPaint(SkCanvas* c, SkSize z, const PicArgs& a) {
+  const SpinBox W(V{a.d, a.s}, z);
+  c->drawCircle(W.cx, W.cy, W.r, fill(white(.05f)));
+  c->drawCircle(W.cx, W.cy, W.r, stroke(white(.25f), 1));
+  if (!a.under) W.wheels(c, a.col, .06, .44);
+  for (int s : {-1, 1}) { const SkPoint m = W.mic(s); c->drawCircle(m.x(), m.y(), 4, fill(white(.9f))); }
+  c->drawRect(SkRect::MakeLTRB(W.dX - 2, W.dT, W.dX + 2, W.dB), fill(white(.1f)));
+  c->drawRect(SkRect::MakeLTRB(W.dX - 2, W.dy(), W.dX + 2, W.dB), fill(kAmber));
+  hline(c, W.sY, W.sL, W.sR, stroke(white(.2f), 1.5f));
+  hline(c, W.sY, W.sL, W.sx(), stroke(a.col, 2.5f));
+  text(c, a, "Slow", W.sL - 8, W.sY + 3, white(.6f), 9, 2);
+  text(c, a, "Fast", W.sR + 8, W.sY + 3, white(.6f), 9);
+  const double u = W.spin / 100, hz = .8 * std::pow(6.7 / .8, u);
+  const float w = text(c, a, "Rotary", 10, 13, a.col, 9.5f, 0, true);
+  text(c, a, fmt("%.1f turns a second", hz), 10 + w + 6, 13, white(.5f), 9);
+}
+void spinHandles(const DeviceDef& d, const DeviceState& s, SkSize z, std::vector<PicHandle>& o) {
+  const SpinBox W(V{d, s}, z);
+  o.push_back(handle("spin", W.sx(), W.sY, d.color, "Speed " + pct(W.spin), {"spin"}, [W](DeviceState& s, SkPoint p, SkPoint) { s.v["spin"] = std::round(clampd((p.x() - W.sL) / (W.sR - W.sL) * 100, 0, 100)); }));
+  o.push_back(handle("warm", W.dX, W.dy(), kAmber, "Drive " + pct(W.warm), {"warm"}, [W](DeviceState& s, SkPoint p, SkPoint) { s.v["warm"] = std::round(clampd((W.dB - p.y()) / (W.dB - W.dT) * 100, 0, 100)); }));
+  const SkPoint m = W.mic(1);
+  o.push_back(handle("width", m.x(), m.y(), SK_ColorWHITE, "Width " + pct(W.wide), {"width"}, [W](DeviceState& s, SkPoint p, SkPoint) {
+    s.v["width"] = std::round(clampd(std::atan2(std::max(0.f, p.x() - W.cx), p.y() - W.cy) / 1.5707963 * 100, 0, 100));
+  }));
+}
+bool spinTold(const std::vector<float>& r) { return r.size() >= 5 && r[3] > kQuiet; }
+void spinMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
+  const V v{a.d, a.s};
+  if (SpinBox::on(v)) SpinBox(v, z).wheels(c, a.col, a.heard->rep(0), a.heard->rep(1));
+}
+
 void wavePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   V v{a.d, a.s};
+  if (SpinBox::on(v)) { spinPaint(c, z, a); return; }
   WaveBox W(a.d, v, z);
   const SkColor col = a.col;
   const bool tri = v.text("shape", "sine") == "triangle";
@@ -508,6 +690,7 @@ void wavePaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
 
 void waveHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
+  if (SpinBox::on(v)) { spinHandles(d, s, z, o); return; }
   WaveBox W(d, v, z);
   const double dLo = lo(d, "depth", 0), dHi = hi(d, "depth", 100);
   // the first crest: up and down is the depth
@@ -2874,6 +3057,8 @@ void moreFxPics(std::map<std::string, InstPic>& o) {
   shows("gate", gateTold, gateMove);
   shows("glue", glueTold, glueMove);
   shows("drive", driveTold, driveMove);
+  o["drive"].tap = driveTap;
+  shows("chorus", spinTold, spinMove);
   shows("deess", deessTold, deessMove);
   shows("mband", bandsTold, mbandMove);
   shows("ott", bandsTold, ottMove);
