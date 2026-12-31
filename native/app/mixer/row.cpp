@@ -19,6 +19,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRRect.h"
 #include "mixer/fader_looks.h"
+#include "mixer/focus.h"
 #include "mixer/mixer.h"
 #include "mixer/strip_draw.h"
 
@@ -250,7 +251,9 @@ void MixerPanel::paintRowHead(SkCanvas* c, const Ctx& x) const {
 float MixerPanel::focusHeight(float bodyH) const {
   int n = 1;  // the Master
   for (const MixerStrip* s : fStrips) n += !s->hidden();
-  const float all = bodyH + kRowRest, least = std::clamp(all * 0.46f, 130.f, 236.f);
+  const float all = bodyH + kRowRest;
+  if (opts.focusFold) return std::max(24.f, all - std::floor(std::max(0.f, all - FocusPane::kFolded) / kRowH + 0.01f) * kRowH);
+  const float least = std::clamp(all * 0.46f, 130.f, 236.f);
   const float h = std::min(std::clamp(all - n * kRowH, least, std::max(least, 330.f)), all - 3 * kRowH);
   return std::max(24.f, all - std::floor((all - h) / kRowH + 0.01f) * kRowH);  // whole rows over it, none cut in half
 }
