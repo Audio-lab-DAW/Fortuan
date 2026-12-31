@@ -90,7 +90,7 @@ class StripsArea : public View {
     for (auto& k : children()) if (!k->hidden()) content = std::max(content, k->frame().right() + kRowEnd);
     float minX = std::min(0.f, frame().width() - content);
     float nx = std::clamp(scrollOff.x() + d, minX, 0.f);
-    if (nx != scrollOff.x()) { scrollOff.fX = nx; invalidate(); if (fP->opts.cables) fP->cableLane()->invalidate(); }
+    if (nx != scrollOff.x()) { scrollOff.fX = nx; fP->rowScrolledT = fP->now(); invalidate(); if (fP->opts.cables) fP->cableLane()->invalidate(); }
     return true;
   }
   Cursor cursorAt(SkPoint p, uint32_t) const override { return fDrag >= 0 || fGap || edgeAt(p) >= 0 || gapOf(p) ? Cursor::SizeH : Cursor::None; }
@@ -515,6 +515,7 @@ void MixerStrip::place(float h) {
   }
   fPanMoves = !fPan.isEmpty() && S && t && (S->panRuled(fTrack) || (t->split && fP->screen()->knobOwned("t:" + t->id + ":pan")));
   if (!fPanMoves) { fPanWas.clear(); fPanSeen = -9; }
+  settleFxScroll();
   placeSigns();
   relayout();
   invalidate();
@@ -533,7 +534,73 @@ int MixerStrip::picture() const {
 SkRect MixerStrip::fxRect(int i) const {
   if (slim()) return i >= 0 && i < (int)fChips.size() ? fChips[(size_t)i] : SkRect::MakeEmpty();
   if (fOpen == MixerPanel::kSecFx && !fMore.isEmpty()) return i >= 0 && i < (int)fOpenFx.size() ? fOpenFx[i].head : fOpenAdd;  // opened: its name row
-  return wellRow(fFxArea, i + fInstRow);
+  return wellRow(fFxArea, i + fInstRow).makeOffset(0, -fxScroll());
+}
+
+int MixerStrip::fxCount() const { return master() ? (fP->song() ? (int)fP->song()->masterFx.size() : 0) : trk() ? (int)trk()->fx.size() : 0; }
+
+SkRect MixerStrip::fxListRect() const {
+  if (slim() || fFxArea.isEmpty() || fFxRows <= fInstRow) return SkRect::MakeEmpty();
+  return SkRect::MakeLTRB(fFxArea.left(), fFxArea.top() + fInstRow * kTileStep, fFxArea.right(), fFxArea.top() + fFxRows * kTileStep - (kTileStep - kTileH));
+}
+
+// the effects and "+ effect" under the last one; a single slot is too low to scroll in (its "+3 more" opens the list)
+float MixerStrip::fxScrollMax() const {
+  const int slots = fFxRows - fInstRow;
+  return fxListRect().isEmpty() || slots < 2 ? 0 : std::max(0, fxCount() + 1 - slots) * kTileStep;
+}
+
+float MixerStrip::fxScroll() const {
+  const float most = fxScrollMax();
+  if (most <= 0) return 0;
+  const auto it = fP->fxViews.find(master() ? "@master" : trk()->id);
+  return it == fP->fxViews.end() ? 0 : std::clamp(it->second.off, 0.f, most);
+}
+
+SkRect MixerStrip::fxMark(bool below) const {
+  const float most = fxScrollMax(), at = fxScroll();
+  if (most <= 0 || (below ? at > most - 0.5f : at < 0.5f)) return SkRect::MakeEmpty();
+  const SkRect l = fxListRect();
+  return below ? SkRect::MakeLTRB(l.left(), l.bottom() - kFxMarkH, l.right(), l.bottom()) : SkRect::MakeLTRB(l.left(), l.top(), l.right(), l.top() + kFxMarkH);
+}
+
+SkRect MixerStrip::fxClear() const {
+  SkRect r = fxListRect();
+  if (!fxMark(false).isEmpty()) r.fTop += kFxMarkH;
+  if (!fxMark(true).isEmpty()) r.fBottom -= kFxMarkH;
+  return r;
+}
+
+int MixerStrip::fxHidden(bool below) const {
+  if (fxMark(below).isEmpty()) return 0;
+  const SkRect r = fxClear();
+  int n = 0;
+  for (int i = 0; i < fxCount(); ++i) n += below ? fxRect(i).centerY() > r.bottom() : fxRect(i).centerY() < r.top();
+  return n;
+}
+
+void MixerStrip::settleFxScroll() {
+  if (fxListRect().isEmpty()) return;
+  const std::vector<song::Fx>& fx = master() ? fP->song()->masterFx : trk()->fx;
+  MixerPanel::FxView& v = fP->fxViews[master() ? "@master" : trk()->id];
+  const float most = fxScrollMax();
+  const int n = (int)fx.size();
+  const std::string last = fx.empty() ? "" : fx.back().id;
+  const bool atEnd = v.max > 0 && v.off > v.max - 0.5f, added = v.n > 0 && n == v.n + 1 && last != v.last;
+  v = {atEnd || added ? most : std::clamp(v.off, 0.f, most), most, n, last};
+}
+
+// The wheel over the slots: only the effects move, nothing of the channel is laid out again
+bool MixerStrip::scrollFx(float dy) {
+  const float most = fxScrollMax();
+  if (most <= 0) return false;
+  const float was = fxScroll(), to = std::clamp(was - dy, 0.f, most);
+  if (to == was) return true;  // at an end: the wheel does not start to move the channels instead
+  fP->fxViews[master() ? "@master" : trk()->id].off = to;
+  placeSigns();
+  relayout();
+  invalidate(fFxArea);
+  return true;
 }
 SkRect MixerStrip::sendRect(int i) const {
   if (fOpen == MixerPanel::kSecSends && !fMore.isEmpty()) return i >= 0 && i < (int)fOpenSends.size() ? fOpenSends[i] : SkRect::MakeEmpty();
@@ -585,12 +652,13 @@ MixerStrip::Hit MixerStrip::partAt(SkPoint p) const {
   if (slim() && in(fOpenAdd)) return {FxAdd, -1};
   for (int i = 0; i < (int)fChips.size(); ++i) if (in(fChips[(size_t)i])) return {FxSlot, i};
   if (fFxRows && in(fFxArea)) {
+    for (int below : {0, 1}) if (in(fxMark(below))) return {FxHid, below};
     int row = int((p.y() - fFxArea.top()) / kTileStep);
     if (row == fSingerRow) return {Singers, -1};
     if (row < fInstRow) return {Name, -1};
-    int i = row - fInstRow;
-    int n = master() ? (int)fP->song()->masterFx.size() : (int)trk()->fx.size();
-    if (i >= std::min(n, fFxRows - fInstRow - 1) || i < 0) return {FxAdd, -1};
+    const bool scrolls = fxScrollMax() > 0;
+    const int i = scrolls ? int((p.y() - fxListRect().top() + fxScroll()) / kTileStep) : row - fInstRow;
+    if (i >= (scrolls ? fxCount() : std::min(fxCount(), fFxRows - fInstRow - 1)) || i < 0) return {FxAdd, -1};
     return {FxSlot, i};
   }
   if (fSendRows && !fSendArea.isEmpty() && in(fSendArea)) {
@@ -862,15 +930,19 @@ static fm::Value& fxClipboard() {
   return v;
 }
 
-// "+3 more": the effects that have no room, by name; a click goes to the device. False: all of them show
+// The effects out of view, by name; a click goes to the device: a right-click on a mark of the slots, a click on "+3 more" of
+// a row or a single slot. False: all of them show
 bool MixerStrip::hiddenFxMenu(SkPoint at) {
   song::Song* S = fP->song();
   const std::vector<song::Fx>& fx = master() ? S->masterFx : trk()->fx;
   const int shown = slim() ? (int)fChips.size() : std::max(0, fFxRows - fInstRow - 1), tr = fTrack;
-  if ((int)fx.size() <= shown) return false;
+  const bool scrolls = fxScrollMax() > 0;
+  const SkRect clear = fxClear();
+  if (!scrolls && (int)fx.size() <= shown) return false;
   MixerPanel* P = fP;
   std::vector<MenuItem> items;
-  for (size_t i = (size_t)shown; i < fx.size(); ++i) {
+  for (size_t i = scrolls ? 0 : (size_t)shown; i < fx.size(); ++i) {
+    if (const float y = fxRect((int)i).centerY(); scrolls && y >= clear.top() && y <= clear.bottom()) continue;
     const FxInfo* fi = fxInfo(fx[i].type);
     MenuItem m;
     m.label = (fi ? std::string(fi->name) : slotName(fx[i])) + (fx[i].on ? "" : " \xC2\xB7 off");
@@ -1360,7 +1432,8 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
     if (e.button == 1) {  // right-click
       if (h.part == FxSlot) fxMenu(h.index, at);
       else if (h.part == Pan && !master() && fP->screen()) fP->screen()->panMenu(fTrack, at);
-      else if (h.part == FxAdd && hiddenFxMenu(at)) {}
+      else if (h.part == FxHid) hiddenFxMenu(at);
+      else if (h.part == FxAdd && fxScrollMax() <= 0 && hiddenFxMenu(at)) {}
       else if (h.part == FxAdd) {
         if (fxClipboard().isObj()) {
           MixerPanel* P = fP;
@@ -1447,7 +1520,8 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
         fCabling = false;
         return true;
       }
-      case FxAdd: if (!hiddenFxMenu(at)) fP->openAddEffect(fTrack, at); return true;
+      case FxHid: scrollFx((h.index ? -1 : 1) * std::max(1.f, std::floor(fxListRect().height() / kTileStep) - 1) * kTileStep); return true;
+      case FxAdd: if (fxScrollMax() > 0 || !hiddenFxMenu(at)) fP->openAddEffect(fTrack, at); return true;
       case Out: fDrag = Out; fDownAt = p; fCabling = false; return true;
       case SendPre: {
         std::vector<int> rets = returnsFor(S, fTrack);
@@ -1713,6 +1787,7 @@ bool MixerStrip::scroll(const ScrollEvent& e, SkPoint p) {
   // the wheel over a fader, the pan box or a send changes it (Alt = fine); sideways, and everywhere else, it scrolls the row
   if (std::fabs(e.dx) > std::fabs(e.dy) || e.dy == 0) return false;
   const Hit h = hit(p);
+  if (const SkRect l = fxListRect(); l.contains(p.x(), p.y()) && fP->now() - fP->rowScrolledT > 0.25 && scrollFx(e.dy)) return true;  // the effects, when they are more than slots
   if (h.part == More && scrollOpen(e.dy)) return true;  // the opened effects, when they are more than fit
   if (h.part != Fader && h.part != Send && (h.part != Pan || master())) return false;
   if (!e.momentum && fDrag == None) wheel(h, e.dy * (e.mods & kAlt ? 0.0004f : 0.002f));  // the finger left the pad: no drifting on
@@ -1821,8 +1896,12 @@ void MixerStrip::meter(const song::Meter& m) {
     const bool both = shows == MixerOpts::kPeakRms || shows == MixerOpts::kK14, peak = shows == MixerOpts::kPeakOnly || shows == MixerOpts::kTruePeak;
     const float pl = faderPos(topL), pr = faderPos(topR);
     fMeter->setAverage(peak ? pl : al, peak ? pr : ar);
+    fMeter->hot = top > 0.891f;
     fMeter->setLevel(both || peak ? pl : al, both || peak ? pr : ar);  // on the fader's scale, so a level reads against the cap and the dB numbers
-  } else fMeter->setLevel(levelPos(m.l), levelPos(m.r));
+  } else {
+    fMeter->setLevel(levelPos(m.l), levelPos(m.r));
+    fMeter->hot = top > 0.891f;
+  }
   if (!fPanScope->hidden() && !fPanScope->folded) {  // Cross: across = the difference, up = what both sides share
     std::vector<SkPoint> pts;
     const float pk = std::max(m.l, m.r);
