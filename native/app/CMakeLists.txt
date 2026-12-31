@@ -84,6 +84,8 @@ list(APPEND _embed "plugins/os_ways.txt" "${CMAKE_CURRENT_SOURCE_DIR}/plugins/os
 list(APPEND _embed "singing/words.bin" "${CMAKE_CURRENT_SOURCE_DIR}/../singing/words.bin")  # English words and their sounds (singing/words.h)
 list(APPEND _embed "devices/catalog.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/catalog.json")  # stage 9 device catalog
 list(APPEND _embed "devices/inst_presets.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/inst_presets.json")  # the instruments' presets and start values
+list(APPEND _embed "screens/lcd.bin" "${CMAKE_CURRENT_SOURCE_DIR}/res/screens/lcd.bin")  # known screens (core/screen_find.h; tools/native-app/make_screens.py)
+list(APPEND _embed "screens/oled.txt" "${CMAKE_CURRENT_SOURCE_DIR}/res/screens/oled.txt")
 list(APPEND _embed "devices/casts.json" "${CMAKE_CURRENT_SOURCE_DIR}/devices/casts.json")  # the recorded sounds that come with Ballistic (devices/cast_sounds.cpp)
 # similar sounds: what the app's own presets and drum sounds sound like (made by fortuan_native_similar_test --prints)
 list(APPEND _embed "similar/prints.json" "${CMAKE_CURRENT_SOURCE_DIR}/similar/prints.json")
@@ -111,7 +113,7 @@ endif()
 
 # ---- the platform-free core --------------------------------------------------------------------------------
 add_library(fn_core STATIC
-  core/app_core.cpp core/menu_bar.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/energy.cpp core/energy_app.cpp core/song_keep.cpp core/save_ask.cpp core/plug_keep.cpp core/load_feed.cpp core/ara_keep.cpp core/song_tabs.cpp core/set_list.cpp core/set_window.cpp core/room_fix.cpp core/phone_mic.cpp core/room_window.cpp core/sound_cards.cpp core/live_setup.cpp core/live_takes.cpp core/no_song.cpp core/window_top.cpp platform/window_place.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/library.cpp core/hud.cpp core/test_scene.cpp core/text.cpp platform/fontmgr.cpp core/desktops.cpp core/desktops_all.cpp
+  core/app_core.cpp core/menu_bar.cpp core/app_settings.cpp core/shader_cache.cpp core/comfort.cpp core/energy.cpp core/energy_app.cpp core/song_keep.cpp core/save_ask.cpp core/plug_keep.cpp core/load_feed.cpp core/ara_keep.cpp core/song_tabs.cpp core/set_list.cpp core/set_window.cpp core/room_fix.cpp core/phone_mic.cpp core/room_window.cpp core/sound_cards.cpp core/live_setup.cpp core/live_takes.cpp core/no_song.cpp core/window_top.cpp platform/window_place.cpp core/song_versions.cpp core/song_windows.cpp core/templates.cpp core/track_presets.cpp core/library.cpp core/hud.cpp core/test_scene.cpp core/text.cpp core/screen_find.cpp platform/fontmgr.cpp core/desktops.cpp core/desktops_all.cpp
   core/sound_page.cpp core/sound_rank.cpp
   core/sound_page.cpp
   core/preset_sounds.cpp
@@ -122,6 +124,7 @@ add_library(fn_core STATIC
   frame/updater.cpp frame/update_window.cpp frame/changes.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/axolotl.cpp frame/about.cpp frame/about_map.cpp frame/relaunch.cpp
   frame/update_install.cpp frame/icon_refresh.cpp core/app_update.cpp
   frame/time_machine.cpp
+  frame/screens.cpp
   core/ui/materials.cpp
   song/song.cpp song/tempo.cpp song/edit.cpp song/env_layers.cpp song/auto_colours.cpp song/notes.cpp song/clip_versions.cpp song/ses.cpp song/launcher.cpp song/engine.cpp song/measure.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp arrange/lane_hand.cpp arrange/lane_box.cpp arrange/lane_trim.cpp arrange/lane_list.cpp arrange/auto_menus.cpp arrange/arrange_clips.cpp arrange/map_box.cpp arrange/hands.cpp arrange/clip_tabs.cpp arrange/aim.cpp arrange/clip_name.cpp arrange/clip_info.cpp arrange/clip_groove.cpp arrange/track_drag.cpp arrange/many_tracks.cpp clips/clips.cpp arrange/auto_editor.cpp arrange/auto_room.cpp arrange/auto_tile.cpp arrange/auto_bend.cpp arrange/auto_shapes.cpp arrange/shapes_window.cpp arrange/silence.cpp arrange/clip_bar.cpp arrange/tempo_row.cpp arrange/warp_bar.cpp arrange/warp_bar_draw.cpp arrange/warp_view.cpp arrange/frame_bars.cpp arrange/live_icons.cpp arrange/live_moves.cpp arrange/settings_mark.cpp arrange/fortuan_logo.cpp arrange/loudness.cpp arrange/float_glass.cpp arrange/bar_menus.cpp mixer/mixer.cpp mixer/mixer_tools.cpp
   arrange/tools.cpp arrange/mouse_tools.cpp arrange/quick.cpp
@@ -555,6 +558,12 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(fortuan_native_setup_test PRIVATE fn_engine_check)
   else()
     target_link_libraries(fortuan_native_setup_test PRIVATE fn_core)
+  endif()
+  add_executable(fortuan_native_screens_test tests/screens_test.cpp)  # which screen this is, the size that fits it, lines of one real thickness
+  if(FN_ENGINE)
+    target_link_libraries(fortuan_native_screens_test PRIVATE fn_engine_check)
+  else()
+    target_link_libraries(fortuan_native_screens_test PRIVATE fn_core)
   endif()
   add_executable(fortuan_native_picker_test tests/picker_test.cpp)  # the Tool Picker: its shapes, the gesture, the second picker, on pretend presses
   target_compile_definitions(fortuan_native_picker_test PRIVATE FN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
