@@ -72,6 +72,23 @@ class ShapeshiftSong : public ui::View {
   int fWas = -1;
 };
 
+// what adapts to the player in Perform: the switches of the Push once more, and the answer to a shape on offer
+class ShapeshiftAdapt : public ui::View {
+ public:
+  explicit ShapeshiftAdapt(Controllers& c);
+  ~ShapeshiftAdapt() override;
+  std::string describe() const override { return "Adapt in Perform"; }
+  void sync();
+  ui::Toggle* toggle(int i) const { return fToggle[i]; }  // Adapt, Timing, Variants, Shapes
+  ui::Button* map() const { return fMap; }
+
+ private:
+  Controllers& fC;
+  ui::Toggle* fToggle[4] = {};
+  ui::Label* fOffer = nullptr;
+  ui::Button *fMap = nullptr, *fNo = nullptr;
+};
+
 class ShapeshiftView : public ui::Box {
  public:
   explicit ShapeshiftView(Controllers& c);
@@ -79,11 +96,13 @@ class ShapeshiftView : public ui::Box {
   std::string describe() const override { return "Shapeshift window"; }
   ShapeshiftScene* scene() const { return fScene; }
   ShapeshiftSong* song() const { return fSong; }
+  ShapeshiftAdapt* adapt() const { return fAdapt; }
 
  private:
   Controllers& fC;
   ShapeshiftScene* fScene = nullptr;
   ShapeshiftSong* fSong = nullptr;
+  ShapeshiftAdapt* fAdapt = nullptr;
   bool fPractised = false, fShowed = false;  // what this window switched on goes off with it
 };
 

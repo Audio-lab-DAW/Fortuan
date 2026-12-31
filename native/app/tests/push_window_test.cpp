@@ -466,6 +466,19 @@ int pushWindowChecks(const std::string& out) {
       check(!songs.error().empty() && songs.ready(), "a file that can't be read says so, the loop stays: " + songs.error());
       frames(2);
     }
+    {
+      ShapeshiftAdapt* ad = W3->adapt();
+      SongPads& songs = hub.songPads();
+      check(songs.adapting() == fn::perform::Adapting{} && ad->toggle(0)->on() && ad->toggle(3)->on(), "all kinds of adapting are on at first");
+      at(ad->toggle(1), {7, 7}, PointerEvent::Move); at(ad->toggle(1), {7, 7}, PointerEvent::Down); at(ad->toggle(1), {7, 7}, PointerEvent::Up);
+      check(!songs.adapting().timing, "a click on Timing switches it off");
+      songs.press(7);
+      frames(3);
+      check(!ad->toggle(3)->on() && !songs.adapting().shapes, "Shapes switched off on the Push: the window shows it");
+      shot("shapeshift-adapt.png");
+      songs.adapt({});
+      frames(2);
+    }
     const SkPoint near0 = sc->where(kPushW / 2, kPushH), grab{8 * sc->bounds().width() / kPushW, sc->bounds().height() * .5f};
     at(sc, grab, PointerEvent::Move); at(sc, grab, PointerEvent::Down);
     at(sc, {grab.x() + 120, grab.y() + 60}, PointerEvent::Move);

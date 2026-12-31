@@ -14,6 +14,7 @@
 #include "clipfx/audio.h"
 #include "ctl/hub.h"
 #include "ctl/push1.h"
+#include "ctl/push_wave.h"
 #include "ctl/song_pads.h"
 
 namespace fs = std::filesystem;
@@ -119,6 +120,18 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
   };
   press(p1::Play);
   check(s.deck().playing(), "Play starts the loop");
+  {
+    hub.tick();
+    const std::string bars{p1::kFullGlyph, p1::kHalfGlyph, p1::kRightGlyph};
+    check(p->lcd()[1].find_first_of(bars) != std::string::npos || p->lcd()[2].find_first_of(bars) != std::string::npos, "with nothing mapped yet the screen shows the loop's sound");
+    std::vector<float> x(13600, 0.f);  // silence, a soft part, a loud part, silence
+    for (int i = 3400; i < 6800; i++) x[(size_t)i] = i & 1 ? .05f : -.05f;
+    for (int i = 6800; i < 10200; i++) x[(size_t)i] = i & 1 ? .8f : -.8f;
+    const auto w = waveLines(waveMoments({{x.data(), nullptr}}, (long long)x.size()), 4);
+    check(w[3].substr(0, 17) == std::string(17, '_') && w[3].substr(51) == std::string(17, '_'), "silence is a flat line");
+    check(w[3].substr(17, 17) == std::string(17, p1::kFullGlyph) && w[2].substr(17, 17) == std::string(17, ' '), "a soft sound is one line high");
+    check(w[0].substr(34, 17) == std::string(17, p1::kFullGlyph), "a loud sound is the whole height");
+  }
   m.sent.clear();
   run(2, hand);
   const double secs = 2. * turn / a.rate;
@@ -218,6 +231,20 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
     const float f = s.follow();
     cc(p1::Shift, 127); cc(p1::Enc0, 5); cc(p1::Shift, 0);
     check(std::fabs(s.follow() - f - .1f) < 1e-4f, "Shift + the first dial: Follow");
+    {  // adapting: the same switches on dial and thin button, and what the window hears of it
+      int told = 0;
+      s.changed = [&] { ++told; };
+      cc(p1::Shift, 127); run(.02, {});
+      check(p->lcd()[1].find("Adapt") != std::string::npos && p->lcd()[1].find("Timing") != std::string::npos && p->lcd()[1].find("Variants") != std::string::npos && p->lcd()[1].find("Shapes") != std::string::npos,
+            "with Shift the display names what adapts: " + p->lcd()[1]);
+      press(p1::Row1 + 6);
+      check(!s.adapting().variants && s.adapting().on && !s.deck().adapting().variants && told == 1, "Shift + a thin button: Variants off, in the player too");
+      cc(p1::Enc0 + 4, 127); run(.02, {});
+      check(!s.adapting().on && told == 2, "Shift + dial 5 to the left: Adapt off");
+      cc(p1::Enc0 + 4, 1); press(p1::Row1 + 6); cc(p1::Shift, 0);
+      check(s.adapting() == perform::Adapting{} && told == 4, "and on again");
+      s.changed = nullptr;
+    }
     // a dial held still: eight effects under it, a hit puts one on its thin button
     using M = perform::Macro;
     auto touch = [&](int d, bool on) { m.inject("in:p1", {0x90, (uint8_t)d, (uint8_t)(on ? 127 : 0)}); };
@@ -256,6 +283,9 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
   m.inject("in:p1", {0xE0, 0, 64});
   hub.tick();
   check(p->lcd()[0].find("Kick") != std::string::npos || own, "the screen lists the shapes: " + p->lcd()[0]);
+  const char low = p->lcd()[3][0];
+  check((low == p1::kFullGlyph || low == p1::kHalfGlyph || low == p1::kEmptyGlyph) && p->lcd()[2].find(std::string(3, p1::kFullGlyph)) == std::string::npos,
+        "how sure is a column that goes up, no bar from left to right");
   press(p1::Delete);
   check(s.deck().learning() && s.deck().learned().links.empty(), "Delete forgets");
   press(p1::User);

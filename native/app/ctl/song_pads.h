@@ -61,11 +61,20 @@ class SongPads {
   int dialOf(perform::Macro m) const;
   void put(int dial, int row, perform::Macro m);  // the two buttons change places; on or off stays with the button
 
-  // the four dials
-  static constexpr int DIALS = 4;
+  // adapting in Perform (perform/adapt.h): the same switches in the window and on the Push
+  const perform::Adapting& adapting() const { return fAdapt; }
+  void adapt(perform::Adapting a);
+  std::function<void(const perform::Adapting&)> keep;  // to the settings
+  void answer(bool map);                               // the shape on offer: it is mapped, or not offered again
+  std::string offerText() const;                       // "Row of 3, lead"; empty: none
+  std::function<void()> changed;                       // the window: a switch moved or an offer came or went
+
+  // the dials with Shift; from the third on they are switches, and the thin button above them too
+  static constexpr int DIALS = 8;
   static const char* dialName(int i);
   std::string dialText(int i) const;
   void turn(int i, int clicks);
+  void press(int i);
   void follow(float f);
   float follow() const { return fFollow; }
 
@@ -76,6 +85,10 @@ class SongPads {
 
  private:
   void learned();
+  void flip(int i, bool on);
+  bool flag(int i) const;
+  perform::Adapting fAdapt;
+  std::string fOffered;
   std::string fDir, fErr;
   std::shared_ptr<perform::Deck> fDeck = std::make_shared<perform::Deck>();
   std::future<std::pair<std::shared_ptr<const perform::Loop>, std::string>> fRead;

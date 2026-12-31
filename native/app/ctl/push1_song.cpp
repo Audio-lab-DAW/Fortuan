@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cmath>
 
+#include "ctl/push_wave.h"
 #include "ctl/push1.h"
 #include "ctl/push_macro_light.h"
 #include "ctl/push_song_light.h"
@@ -83,6 +84,7 @@ void Push1::songButton(int cc, bool down) {
   SongPads& s = fHub.songPads();
   if (const int row = cc >= Row1 && cc < Row1 + 8 ? 0 : cc >= Row2 && cc < Row2 + 8 ? 1 : -1; row >= 0) {
     if (!s.ready()) return;
+    if (fShift && row == 0) { s.press(cc - Row1); return; }
     if (const int i = cc - (row ? Row2 : Row1); i == fSongPick) { fSongPickRow = row; return; }  // the held dial: which of its two
     const int i = cc - (row ? Row2 : Row1), stem = fSongHeld < 0 ? -1 : s.pad(fSongHeld, 100).stem;
     auto& d = s.deck();
@@ -108,7 +110,8 @@ void Push1::songButton(int cc, bool down) {
       s.deck().play(!s.deck().playing());
       break;
     case Rec: if (s.ready() && (!s.deck().learning() || !s.deck().learned().links.empty())) s.deck().learn(!s.deck().learning()); break;
-    case Delete: if (s.ready()) { s.deck().forget(); s.relearn(); } break;
+    case New: if (s.deck().offer().any()) s.answer(true); break;
+    case Delete: if (s.deck().offer().any()) { s.answer(false); break; } if (s.ready()) { s.deck().forget(); s.relearn(); } break;
     default: break;
   }
 }
@@ -152,6 +155,7 @@ void Push1::wantSongPads(Want& w) {
   const bool moves = s.deck().playing() && fSongMacro >= 0 && part >= 0 && mac.on((perform::Macro)fSongMacro);
   const float move = moves ? macroPads((perform::Macro)fSongMacro, mac.amount((perform::Macro)fSongMacro), beat) : 1;
   std::array<PadFrame, 64> frame{};
+  const auto& offer = s.deck().offer();  // a new shape: its pads blink with the beat
   std::array<bool, 64> answers{};  // Ilja's pick: a hit is answered by its whole shape
   for (auto& x : s.deck().learned().shapes)
     if (std::any_of(x.pads.begin(), x.pads.end(), [&](int i) { return fHub.now() - fHitT[(size_t)i] < .12; })) for (int i : x.pads) answers[(size_t)i] = true;
@@ -164,6 +168,7 @@ void Push1::wantSongPads(Want& w) {
                       : p.says == S::Linked || p.says == S::Learning || (p.says == S::Now && p.stem >= 0) ? PadFrame::Line : PadFrame::None;
     frame[(size_t)i] = {kind, rgb};
     if (answers[(size_t)i] && (p.says == SongPads::Says::Linked || p.says == SongPads::Says::Learning)) l.step = (int8_t)std::max<int>(l.step, fLv.info);
+    if (offer.any() && std::binary_search(offer.shape.pads.begin(), offer.shape.pads.end(), i) && p.says == S::Variation && beat - std::floor(beat) < .5) l.step = (int8_t)fLv.flash;
     if (move < 1 && p.stem == part && p.says == SongPads::Says::Linked) l.step = (int8_t)std::max(1, (int)std::lround(l.step * move));
     lit(w, i, l.rgb, l.step);
   }
@@ -192,6 +197,7 @@ void Push1::wantSongPads(Want& w) {
     w.btn[Rec] = s.deck().learning() ? dip : kFull;
   }
   if (ready && s.deck().hits()) w.btn[Delete] = kFull;
+  if (offer.any()) w.btn[New] = w.btn[Delete] = kFull;
   if (s.songs().size() > 1) w.btn[Left] = w.btn[Right] = kFull;
   if (ready)
     for (int k = 0; k < perform::kMacros; k++) {
@@ -202,6 +208,9 @@ void Push1::wantSongPads(Want& w) {
       if (fSongPick >= 0) c = d == fSongPick && row == fSongPickRow ? macroButton(m, true, 0, 0, false, true) : kOff;  // only the one that changes
       w.btn[(row ? Row2 : Row1) + d] = c;
     }
+
+  if (ready && fShift && fSongPick < 0)
+    for (int i = 0; i < 8; i++) w.btn[Row1 + i] = i < 2 ? kOff : s.dialText(i) == "On" ? kGreen : kAmberDim;
 
   auto& L = w.line;
   if (!ready) {
@@ -241,7 +250,10 @@ void Push1::wantSongPads(Want& w) {
       if (fSongTurned >= 0 && fHub.now() - fSongTurnT < 2) turnScreen(L, (perform::Macro)fSongTurned, mac.amount((perform::Macro)fSongTurned), part < 0 ? "Whole song" : loop->stemNames[(size_t)part]);
     }
     else if (dials) L[1] = cells8(cell[1]), L[2] = cells8(cell[2]);
-    else if (!d.learned().shapes.empty()) {  // Ilja's pick: the shapes. Their sound, their form, how sure it is, what they do
+    // Ilja's pick: the shapes. Their sound, their form, how sure it is, what they do. How sure is a column that goes up: on this
+    // display up and down is a level, left and right is what a dial turns (Ilja, 31 Dec 2026)
+    else if (!d.learned().shapes.empty()) {
+      std::vector<float> sure;
       for (auto& x : d.learned().shapes) {
         const perform::Link* k = nullptr;
         for (int i : x.pads) if (!k) k = d.learned().of(i);
@@ -249,11 +261,35 @@ void Push1::wantSongPads(Want& w) {
         std::string name = k->stem >= 0 ? loop->stemNames[(size_t)k->stem] : "several";
         if (!name.empty()) name[0] = (char)std::toupper((unsigned char)name[0]);
         const bool under = k->stem >= 0 && k->stem == part && fSongMacro >= 0;
-        cell[0].push_back(name); cell[1].push_back(x.name()); cell[2].push_back(bar(k->sure, false));
-        cell[3].push_back(under ? kSelGlyph + std::string(perform::macroName((perform::Macro)fSongMacro)) : "");
+        sure.push_back(k->sure);
+        cell[0].push_back("  " + name); cell[1].push_back("  " + x.name()); cell[2].push_back("");
+        cell[3].push_back(under ? std::string("  ") + kSelGlyph + perform::macroName((perform::Macro)fSongMacro) : "");
       }
       for (size_t i = 0; i < 4; i++) { cell[i].resize(4); L[i] = cells4(cell[i]); }
+      for (size_t n = 0; n < sure.size(); n++)
+        for (size_t k = 0; k < 4; k++)  // from the bottom line up, in the signs of the effect pictures
+          L[3 - k][n * 17] = sure[n] * 4 >= (float)k + .75f ? kFullGlyph : sure[n] * 4 >= (float)k + .3f ? kHalfGlyph : k ? ' ' : kEmptyGlyph;
     }
+    // nothing else to say: the loop's sound, and while it plays where it is
+    else if (loop->stems) {
+      if (fShapeOf != loop) {
+        const auto& a = *loop->stems;
+        std::vector<std::pair<const float*, const float*>> parts;
+        long long n = a.frames;
+        for (auto& x : a.stem) n = std::min(n, (long long)x.l.size() - a.pre);
+        if (n > 0)
+          for (auto& x : a.stem) parts.push_back({x.l.data() + a.pre, x.r.size() >= x.l.size() ? x.r.data() + a.pre : nullptr});
+        fShape = waveMoments(parts, std::max<long long>(0, n));
+        fShapeOf = loop;
+      }
+      // the hint stays while stopped, and while there is nothing mapped yet
+      const bool hint = !d.playing() || (d.learning() && d.learned().links.empty());
+      const double len = loop->song.len;
+      const int now = d.playing() ? std::clamp((int)(std::fmod(std::max(0.0, d.beat()), len) / len * kWaveMoments), 0, kWaveMoments - 1) : -1;
+      const auto wave = waveLines(fShape, hint ? 2 : 3, now);
+      for (size_t i = 0; i < wave.size(); i++) L[i + 1] = wave[i];
+    }
+    if (offer.any() && !dials && fSongPick < 0) L[3] = "  New shape: " + s.offerText().substr(0, 26) + ". New: map. Delete: no";
   }
   for (auto& l : L) { l.resize(68, ' '); for (auto& c : l) if ((unsigned char)c > 127) c = '?'; }
 }

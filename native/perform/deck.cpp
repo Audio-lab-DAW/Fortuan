@@ -65,7 +65,7 @@ void Deck::load(std::shared_ptr<const Loop> l) {
   fLoop = std::move(l);
   fMacros.clear();
   fTarget = -1;
-  if (fLoop) fMacros.make();
+  if (fLoop) fMacros.make(), fAdapt.load(&fLoop->song, fLoop->varied); else fAdapt.load(nullptr, {});
   forget();
 }
 
@@ -77,6 +77,7 @@ void Deck::give(bool fresh) {
   if (!t->set) return;
   t->rate = std::make_unique<Rate>();
   t->rate->make(fLoop->stems->rate);
+  t->bias = fAdapt.bias();
   delete fBack.exchange(nullptr);
   std::unique_ptr<Turn> before(fNext.exchange(nullptr));
   t->fresh = fresh || (before && before->fresh);  // one that was never picked up
@@ -90,6 +91,7 @@ void Deck::play(bool on) {
     const double len = fLoop->song.len;
     for (auto& h : fHits) fFrom = std::max(fFrom, (std::floor(h.at / len) + 1) * len);
     fLearnBeat = 0;
+    fAdapt.start();
     ++fStarts;
     fSaid.store(fStarts, std::memory_order_relaxed);
     give(true);
@@ -106,12 +108,26 @@ void Deck::learn(bool on) {
     fLearned = perform::learn(fLoop->song, fHits, 8, 8);
     keepIds(before, fLearned.shapes, fNextShape);
     fLearnedAt = fHits.size();
+    fAdapt.mapped();
   }
+  give(false);
+}
+
+void Deck::map() {
+  if (fLearning || !fAdapt.offer().any()) return;
+  std::vector<Hit> hits;
+  Offer o = fAdapt.take(hits);
+  for (auto& h : hits) fHits.push_back({h.pad, h.at + fFrom, h.vel});  // Record again: it is known there too
+  fLearnedAt = fHits.size();
+  for (auto& k : o.links) fLearned.links.push_back(std::move(k));
+  o.shape.id = fNextShape++;
+  fLearned.shapes.push_back(std::move(o.shape));
   give(false);
 }
 
 void Deck::forget() {
   fHits.clear(); fLearned = {}; fFrom = 0; fLearnedAt = 0; fLearning = true;
+  fAdapt.mapped();
   if (playing()) give(false);
 }
 
@@ -125,7 +141,10 @@ bool Deck::tick() {
     fHeard.push_back(t.h);
     if (fHeard.size() > 512) fHeard.erase(fHeard.begin());
     if (fLearning) fHits.push_back({t.h.pad, std::max(0., t.h.beat) + fFrom, t.h.vel});
+    else fAdapt.hit(fLearned, t.h.pad, t.h.beat, bpm(), t.h.kind, t.h.slice, t.h.vary, t.h.vel);
   }
+  if (!fLearning && fLoop && playing())
+    if (const double b = beat(); b < fLookBeat || b >= fLookBeat + 2) { fLookBeat = b; if (fAdapt.look(fLearned, b)) return true; }
   if (!fLearning || !fLoop || fHits.size() == fLearnedAt || fHits.size() < 4) return false;
   if (const double b = beat(); playing() && b >= fLearnBeat && b < fLearnBeat + 2) return false;  // every two beats, so the shapes are seen growing
   fLearnBeat = beat();
@@ -185,6 +204,7 @@ void Deck::mix(float* l, float* r, int frames, double rate, int64_t ns) {
   fRuns.store(true, std::memory_order_relaxed);
   fStage.fader(fFollow.load(std::memory_order_relaxed));
   fStage.reach(fMacros.on(Macro::Vary) ? fMacros.amount(Macro::Vary) : fReach.load(std::memory_order_relaxed));
+  fStage.bias(fTurn->bias.get(), !fMacros.on(Macro::Vary));  // with that effect on, its dial alone says which
   fStage.band(fBand.load(std::memory_order_relaxed));
   fStage.rescue(fRescue.load(std::memory_order_relaxed));
   Finger f;

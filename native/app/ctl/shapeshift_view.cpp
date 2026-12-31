@@ -400,7 +400,7 @@ void ShapeshiftSong::paint(SkCanvas* c, const ui::Ctx& x) {
   if (s.making()) {
     using S = SongPads::Step;
     const S st = s.step();
-    const char* what = st == S::Reading ? "Reading" : st == S::Loading ? "Getting the stem model, once" : st == S::Splitting ? "Splitting into stems" : "Cutting parts and variations";
+    const char* what = st == S::Reading ? "Reading" : st == S::Loading ? "Getting stem model, once" : st == S::Splitting ? "Splitting into stems" : "Cutting parts and variations";
     p.setColor(ui::withAlpha(x.th.accent, .3f));
     c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), r.width() * (float)std::clamp(s.done(), 0., 1.), r.height()), p);
     say(std::string(what) + (s.done() > 0 ? " " + std::to_string((int)(s.done() * 100)) + "%" : ""));
@@ -439,6 +439,43 @@ bool ShapeshiftSong::pointer(const PointerEvent& e, SkPoint p) {
   return on && (e.kind == PointerEvent::Down || e.kind == PointerEvent::Up);
 }
 
+// ---------------------------------------------------------------- adapting
+ShapeshiftAdapt::ShapeshiftAdapt(Controllers& c) : fC(c) {
+  height(26).row().alignItems(1).gap(8);
+  static const char* tips[] = {"Goes on adapting to you in Perform", "How early or late you hit each pad", "Variations you repeat come up sooner on free pads", "Offers free pads you repeat as a new shape"};
+  for (int i = 0; i < 4; i++) {
+    fToggle[i] = add<ui::Toggle>(true, [this, i](bool on) {
+      auto a = fC.hub().songPads().adapting();
+      (i == 0 ? a.on : i == 1 ? a.timing : i == 2 ? a.variants : a.shapes) = on;
+      fC.hub().songPads().adapt(a);
+      if (Push1* p = fC.hub().push()) p->refresh(), fC.hub().rewake();
+    });
+    fToggle[i]->tip = tips[i];
+    add<ui::Label>(SongPads::dialName(4 + i), 2, i ? ui::Label::Lab : ui::Label::Ink)->oneLine();
+    add<ui::View>()->width(i ? 4 : 14);
+  }
+  fOffer = add<ui::Label>("", 2, ui::Label::Ink);
+  fOffer->oneLine().grow(1);
+  auto answer = [this](bool yes) { fC.hub().songPads().answer(yes); if (Push1* p = fC.hub().push()) p->refresh(), fC.hub().rewake(); };
+  fMap = add<ui::Button>("Map", [answer] { answer(true); });
+  fNo = add<ui::Button>("Dismiss", [answer] { answer(false); });
+  fC.hub().songPads().changed = [this] { sync(); };
+  sync();
+}
+ShapeshiftAdapt::~ShapeshiftAdapt() { fC.hub().songPads().changed = nullptr; }
+void ShapeshiftAdapt::sync() {
+  const SongPads& s = fC.hub().songPads();
+  const auto& a = s.adapting();
+  const bool on[] = {a.on, a.timing, a.variants, a.shapes};
+  for (int i = 0; i < 4; i++) {
+    fToggle[i]->setOn(on[i]);
+    if (const float d = a.on || !i ? 1.f : .45f; fToggle[i]->alpha != d) fToggle[i]->alpha = d, fToggle[i]->invalidate();
+  }
+  const std::string t = s.offerText();
+  fOffer->setText(t.empty() ? "" : "New shape: " + t);
+  fMap->setHidden(t.empty()); fNo->setHidden(t.empty());
+}
+
 bool songDropped(Controllers& c, const std::string& path, SkPoint at) {
   if (!smp::isAudioFile(path)) return false;
   for (ui::View* l : c.window().layers())
@@ -456,8 +493,9 @@ ShapeshiftView::ShapeshiftView(Controllers& c) : ui::Box(ui::Box::Panel, 10, tru
   top->row().alignItems(1).height(ui::WinTab::kH);
   ui::addWinTab(this, top, kSongPadsName);
   fSong = add<ShapeshiftSong>(c);
+  fAdapt = add<ShapeshiftAdapt>(c);
   const SkSize win = c.window().size();
-  fScene = add<ShapeshiftScene>(c, std::clamp(std::min((win.width() - 60) / kPushW, (win.height() - 204) / kPushH), 1.1f, 2.4f));
+  fScene = add<ShapeshiftScene>(c, std::clamp(std::min((win.width() - 60) / kPushW, (win.height() - 238) / kPushH), 1.1f, 2.4f));
   add<ui::Label>("Push is a trademark of Ableton AG", 1, ui::Label::Mut);
   if (!c.hub().push()) c.hub().practise(true), fPractised = true;
   if (Push1* p = c.hub().push(); p && !p->songOn()) p->showSong(true), fShowed = true;

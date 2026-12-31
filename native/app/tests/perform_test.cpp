@@ -790,6 +790,48 @@ static void deck() {
   d.forget();
   ok(d.learning() && d.learned().links.empty() && d.hits() == 0, "forgotten: it learns again");
 
+  {  // a part is left out while it learns; in Perform it is played on free pads, offered, and mapped
+    const int last = m.s.slices.back().stem;
+    std::vector<std::pair<double, int>> known, both;
+    std::map<int, int> notes;
+    for (auto& x : m.s.slices) {
+      if (x.stem != last) known.push_back({x.at, pad[{x.stem, x.kind}]});
+      else if (!notes.count(x.note)) { const int n = (int)notes.size(); notes[x.note] = 38 + n % 2 + n / 2 * 8; }
+    }
+    std::sort(known.begin(), known.end());
+    known.erase(std::unique(known.begin(), known.end()), known.end());
+    both = known;
+    for (auto& x : m.s.slices) if (x.stem == last) both.push_back({x.at, notes[x.note]});
+    std::sort(both.begin(), both.end());
+    both.erase(std::unique(both.begin(), both.end()), both.end());
+    auto rounds = [&](const std::vector<std::pair<double, int>>& one, int n) { std::vector<std::pair<double, int>> o; for (int i = 0; i < n; ++i) for (auto& x : one) o.push_back({x.first + i * m.s.len, x.second}); return o; };
+    Deck e;
+    e.load(loop); e.follow(0); e.play(true);
+    run(e, turn * 2, m.a->rate, rounds(known, 2), 0, l, r);
+    e.learn(false);
+    const size_t before = e.learned().links.size();
+    e.play(false); run(e, 1000, m.a->rate, {}, 0, l, r); e.play(true);
+    // every free pad has to sound: the rings open while it plays
+    const int far = (int)std::ceil(8 * 32 / m.s.len);
+    run(e, turn * far, m.a->rate, rounds(both, far), 0, l, r);
+    ok(e.offer().any(), "a part played on free pads is offered: " + e.offer().shape.name() + ", " + std::to_string(e.offer().links.size()) + " pads of " + std::to_string(notes.size()));
+    const auto was = e.learned().links;
+    e.map();
+    ok(!e.offer().any() && e.learned().links.size() > before, "mapped: " + std::to_string(before) + " pads, now " + std::to_string(e.learned().links.size()));
+    bool kept = true;
+    for (size_t i = 0; i < was.size(); ++i) kept &= e.learned().links[i].pad == was[i].pad && e.learned().links[i].slices == was[i].slices;
+    ok(kept, "and the pads from before keep their sounds");
+    e.heard();
+    run(e, turn, m.a->rate, both, 0, l, r);
+    ok(e.playing() && e.lost() == 0, "it goes on without a stop");
+    e.play(false); run(e, 1000, m.a->rate, {}, 0, l, r); e.play(true);
+    e.heard();
+    run(e, turn, m.a->rate, both, .015, l, r);
+    int n = 0;
+    for (int i = (int)fpb; i < turn - 200; ++i) n += l[(size_t)i] != wantL[(size_t)i];
+    ok(n == 0, "all pads together give the song back: " + std::to_string(n) + " samples differ after the first beat");
+  }
+
   // another rate of the sound card
   for (double to : {48000., 96000., 32000.}) {
     auto s = std::make_shared<Stems>();
@@ -811,6 +853,112 @@ static void deck() {
   }
 }
 
+// adapting in Perform: made hits, no sound
+static void adapting() {
+  std::printf("\nadapting in Perform\n");
+  using fn::perform::Adapt;
+  using fn::perform::Adapting;
+  // 4 bars: a kick on every beat (pad 0), a hat on every half (pad 1), a lead of two notes that no pad has
+  Section s;
+  s.len = 16; s.bpm = 120;
+  std::vector<Vary> v;
+  int id = 0;
+  for (int b = 0; b < 16; ++b) {
+    s.slices.push_back({id++, 0, 0, 36, (double)b, .5, 1});
+    s.slices.push_back({id++, 0, 2, 42, b + .5, .5, 1});
+  }
+  const int lead = id;
+  for (int b = 0; b < 16; b += 4) for (int k = 0; k < 2; ++k) s.slices.push_back({id++, 1, 6, 60 + k * 3, b + .75 + k * 1.5, .5, 1});
+  int vid = 1000;
+  for (auto& x : s.slices) for (float a : {.2f, .4f, .6f, .8f}) v.push_back({vid++, x.id, a});
+  Learned l;
+  for (int p = 0; p < 2; ++p) {
+    Link k; k.pad = p; k.stem = 0; k.kind = p * 2; k.sure = 1;
+    for (auto& x : s.slices) if (x.stem == 0 && x.kind == p * 2) k.slices.push_back(x.id);
+    l.links.push_back(k);
+  }
+  l.shapes = shapesOf({0, 1}, 8, 8);
+  {
+    Adapt a;
+    a.load(&s, v);
+    for (int r = 0; r < 4; ++r) for (auto& x : s.slices) if (x.stem == 0)  // the hat hand 14 ms behind, both 9 ms ahead
+      a.hit(l, x.kind ? 1 : 0, r * 16 + x.at + (-.009 + (x.kind ? .014 : 0)) * 2 + (r + x.at < .1 ? .02 : 0), 120, Plays::Song, x.id, -1, 1);
+    const double d = a.bias()->late[1] - a.bias()->late[0];
+    ok(std::fabs(d - .014 * 24 / 32) < .002 && std::fabs(a.late(1) - a.late(0) - .014) < .002, "timing: a pad 14 ms behind the other is known (" + num(d * 1000) + " ms taken out)");
+    a.set({true, false, true, true});
+    ok(a.bias()->late[0] == 0 && a.bias()->late[1] == 0, "Timing off: at once nothing is taken out");
+    a.set({true, true, true, true});
+    ok(std::fabs(a.bias()->late[1] - a.bias()->late[0] - d) < 1e-6, "on again: what was measured is still there");
+    a.set({false, true, true, true});
+    ok(a.bias()->late[1] == 0, "Adapt off: all of it");
+  }
+  {
+    Adapt a;
+    a.load(&s, v);
+    Table t(s, l, v, 8, 8);
+    auto play = [&](int pad, double beat) { const auto q = t.hit(pad, beat, 0, .5f, 128, a.bias().get()); if (q.n) a.hit(l, pad, beat, 120, q.kind, q.play[0].slice, q.play[0].vary, 1); return q.n ? q.play[0] : fn::perform::Play{}; };
+    const auto plain = [&](int pad, double beat) { return t.hit(pad, beat, 0, .5f, 128).play[0]; };
+    // two free pads that play different variations of the same kick
+    int one = -1, two = -1;
+    for (int p = 2; p < 64 && two < 0; ++p) {
+      const auto q = plain(p, 4.02);
+      if (q.vary < 0) continue;
+      if (one < 0) one = p;
+      else if (const auto w = plain(one, 4.02); w.slice == q.slice && std::abs(w.vary - q.vary) == 1) two = p;
+    }
+    const auto mine = play(one, 4.02), other = plain(two, 4.02);
+    bool same = true;
+    for (int r = 1; r < 6; ++r) same &= play(one, r * 16 + 4.02).vary == mine.vary;
+    ok(two >= 0 && same, "a variation that is repeated stays the same");
+    const auto now = t.hit(two, 6 * 16 + 4.02, 0, .5f, 128, a.bias().get()).play[0];
+    ok(now.vary == mine.vary && other.vary != mine.vary, "and another free pad plays it too now (" + num(other.vary, 0) + " before, " + num(now.vary, 0) + " now)");
+    // that other pad was in use before the first became a favourite: nothing changes under the hand
+    Adapt b;
+    b.load(&s, v);
+    bool still = true;
+    for (int r = 0; r < 8; ++r)
+      for (int p : {one, two}) {
+        const auto q = t.hit(p, r * 16 + 4.02, 0, .5f, 128, b.bias().get()).play[0];
+        b.hit(l, p, r * 16 + 4.02, 120, Plays::Variation, q.slice, q.vary, 1);
+        still &= q.vary == (p == one ? mine.vary : other.vary);
+      }
+    ok(still, "two pads in use: neither changes its sound");
+    a.set({true, true, false, true});
+    ok(t.hit(two, 7 * 16 + 4.02, 0, .5f, 128, a.bias().get()).play[0].vary == other.vary, "Variants off: at once as mapped");
+  }
+  {
+    auto rounds = [&](Adapt& a, int from, int to, bool steady) {
+      bool news = false;
+      Rng g{std::mt19937(5)};
+      for (int r = from; r < to; ++r) {
+        for (int b = 0; b < 16; b += 4) for (int k = 0; k < 2; ++k) a.hit(l, 26 + k, steady ? r * 16 + b + .75 + k * 1.5 + g.n(.02) : r * 16 + g.u() * 16, 120, Plays::Variation, lead, -1, 1);
+        news |= a.look(l, r * 16 + 15.9);
+      }
+      return news;
+    };
+    Adapt a;
+    a.load(&s, v);
+    ok(!rounds(a, 0, 2, true), "shapes: two rounds are no shape yet");
+    ok(rounds(a, 2, 4, true) && a.offer().shape.pads == std::vector<int>({26, 27}) && a.offer().links.size() == 2 && a.offer().links[0].stem == 1, "the third makes an offer: " + a.offer().shape.name());
+    bool own = true;
+    for (auto& k : a.offer().links) for (int x : k.slices) own &= x >= lead;
+    ok(own, "it takes nothing from the pads that are mapped");
+    a.refuse();
+    ok(!a.offer().any() && !rounds(a, 4, 9, true), "refused: not offered again");
+    Adapt b;
+    b.load(&s, v);
+    ok(!rounds(b, 0, 12, false), "hits all over the place: no offer");
+    Adapt c;
+    c.load(&s, v);
+    c.set({true, true, true, false});
+    ok(!rounds(c, 0, 6, true), "Shapes off: no offer");
+    Adapt e;
+    e.load(&s, v);
+    rounds(e, 0, 4, true);
+    ok(e.look(l, 16 * 12.) && !e.offer().any(), "no longer played: the offer goes");
+  }
+}
+
 int main(int argc, char** argv) {
   int songs = 200;
   for (int i = 1; i + 1 < argc; ++i) if (!std::strcmp(argv[i], "--songs")) songs = std::atoi(argv[i + 1]);
@@ -822,6 +970,7 @@ int main(int argc, char** argv) {
   sound();
   unclear();
   deck();
+  adapting();
   std::printf("\n%d checks, %d failed\n", gAll, gBad);
   return gBad ? 1 : 0;
 }
