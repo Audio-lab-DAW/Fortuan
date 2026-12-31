@@ -1249,6 +1249,12 @@ ai::SongBridge AppCore::songBridge() {
   b.edited = [this] { fArr->edited(true); };
   b.selectTrack = [this](int t) { if (fArr->song() && t >= 0 && t < (int)fArr->song()->tracks.size()) fArr->selectTrack(t); };
   b.selectedClips = [this] { return fArr->selected(); };
+  b.markedRange = [this](song::RangeSel& r) {
+    double a, z;
+    if (!fArr->song() || !fArr->timeRange(a, z)) return false;
+    r = fArr->rangeSel();
+    return true;
+  };
   b.openClip = [this] { return fArr->pianoRoll() && fArr->pianoRoll()->isOpen() ? fArr->pianoRoll()->clipId : std::string(); };
   b.noteKey = [this]() -> std::pair<int, int> { auto* r = fArr->pianoRoll(); return r ? std::pair{r->root, r->scale} : std::pair{0, 0}; };
   b.selectedNotes = [this] { auto* r = fArr->pianoRoll(); return r && r->isOpen() ? r->selected() : std::vector<int>(); };
@@ -1921,6 +1927,7 @@ bool AppCore::openSong(const std::string& p) {
     return false;
   }
   if (fArr->song() && !fArr->song()->damaged.empty()) fUi.notify(fArr->song()->damaged, 3);
+  fArr->revealTracks();
   return true;
 }
 

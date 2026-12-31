@@ -486,6 +486,10 @@ class Song {
   static std::string standbySig(const std::string& scene, const std::string& autoList, double to);
   bool standbyHas(const std::string& track, const std::string& sig = "") const;
   void putStandby(const std::string& track, const Standby& s);
+  // ---- the Sound seal (song/seal_part.cpp): the fingerprint of what the song plays, in its file
+  std::string sealBytes() const;                                         // "" = it has none
+  void putSeal(const std::string& bytes);                                // of the song as it stands now
+  bool sealed() const { return fSealMark == keepMark(); }                // nothing was changed since the seal in hand (or the file) was made
   void readStandby();                                                    // after writeAudio, or when another plug-in went missing
   // ---- a track's finished sound in place of its devices (song/finished.cpp). Only in the engine's scene: never in the song or its file
   std::unordered_map<std::string, Finished> finished;                    // by track
@@ -712,6 +716,8 @@ class Song {
   // a time range over some tracks' clips and some lanes (task W1-C, song/arrange_range.cpp). Clips at the edges count with
   // the part inside; outside the range nothing moves
   RangeData copyRange(const RangeSel& r) const;
+  // "Keep going into the drop" (song/carry.h): the marked build goes on until `until`, one undo step. said = in words
+  bool carryRange(const RangeSel& r, double until, bool rise, std::string& said);
   bool clearRange(const RangeSel& r, const char* label = "Delete range");
   bool pasteRange(const RangeData& d, double at, int dTracks, const char* label = "Paste range");  // over what is there
   bool moveRange(const RangeSel& r, double at, int dTracks, bool copy);  // dTracks = visible tracks down
@@ -1397,6 +1403,8 @@ class Song {
   fm::Value standbyInScene(const fm::Value& scene, bool recording) const;
   std::string standbyBytes(const std::string& track) const;
   std::vector<std::string> standbyDropped() const;
+  void sealForSave(fm::pf::SaveInfo& info) const;
+  uint64_t fSealMark = 0;
   std::map<std::string, std::string> fStandWav;  // track -> the sound file in the audio folder
   uint64_t fOpenNo = 0;
   std::set<std::string> fPlugKeys;
