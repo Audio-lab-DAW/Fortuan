@@ -59,6 +59,7 @@ class SongModel : public Model {
   void cc(int track, int num, float v) override;
   void mpe(int track, const song::LiveEvent& e) override;
   void mpeTracks(const std::vector<int>& tracks) override;
+  void keyboardMarks(const std::map<std::string, std::string>& byTrack) override;
   int keyRoot() override { syncKey(); return fRoot; }
   std::string scaleName() override;
   std::vector<int> scale() override;

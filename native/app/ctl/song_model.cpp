@@ -291,6 +291,7 @@ void SongModel::mpe(int track, const song::LiveEvent& e) {
 }
 // The voices for the fingers cost memory and a new scene, so a track gets them when it is first played this way and keeps
 // them: going back and forth between tracks loads nothing again.
+void SongModel::keyboardMarks(const std::map<std::string, std::string>& byTrack) { fArr.setKeyMarks(byTrack); }
 void SongModel::mpeTracks(const std::vector<int>& tracks) {
   auto* s = fArr.song();
   if (!s) return;

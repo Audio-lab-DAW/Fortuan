@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -148,6 +149,7 @@ class Model {
   // ---- notes played live (the engine's live queue; recorded when recording)
   virtual void note(int track, bool on, int pitch, float vel) = 0;
   // the engine's id of a track, and the way to play it from any thread ("" / empty: everything goes through the app's thread)
+  virtual void keyboardMarks(const std::map<std::string, std::string>& byTrack) { (void)byTrack; }  // several keyboards: which one is on which track
   virtual std::string soundId(int track) { (void)track; return {}; }
   virtual song::LiveSink liveSink() { return {}; }
   virtual void padSong(std::shared_ptr<perform::Deck> d) { (void)d; }  // sounds beside the song (ctl/song_pads.h)

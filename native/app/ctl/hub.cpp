@@ -54,6 +54,14 @@ static std::string devName(const std::string& port) {
   return n;
 }
 
+// the thing the port belongs to: "MIDIIN2 (KeyLab 61)", "KeyLab 61 DAW" and "KeyLab 61 MIDI 1" are one keyboard
+static std::string boxName(const std::string& dev) {
+  static const std::regex win("^MIDIIN\\d+ \\((.*)\\)$", std::regex::icase), tail("[ :_-]+((midi|port|daw|incontrol|mcu|hui|mcu/hui|ctrl|din|ext|main)( ?\\d)?|(daw|midi) (in|out|port))$", std::regex::icase);
+  std::string n = std::regex_replace(dev, win, "$1"), was;
+  do { was = n; n = std::regex_replace(n, tail, ""); } while (n != was && !n.empty());
+  return n.empty() ? dev : n;
+}
+
 // ---------------------------------------------------------------- generic MIDI (keyboards, knobs)
 // Keyboards that play MPE from the box. All others say so themselves, or show it (Generic::shows)
 bool playsMpe(const std::string& device) {
@@ -68,7 +76,7 @@ bool playsMpe(const std::string& device) {
 namespace {
 class Generic : public Surface, Fingers<int> {
  public:
-  Generic(Hub& h, std::string dev) : fHub(h), fDev(std::move(dev)) { fKnown = playsMpe(fDev); look(); }
+  Generic(Hub& h, std::string dev, std::string box) : fHub(h), fDev(std::move(dev)), fBox(std::move(box)) { fKnown = playsMpe(fDev); look(); }
   const char* profile() const override { return "generic"; }
   void attach() override {}
   bool fingers() const override { return channels() || (fNotes && mpe.use != Mpe::Off); }
@@ -109,6 +117,7 @@ class Generic : public Surface, Fingers<int> {
     const MidiFine fine = midiFine();
     const float v = fine.on ? (float)fine.v : c == 0xE0 ? (float)(((d2 << 7) | d1) - 8192) / 8192.f : (float)(c == 0xD0 ? d1 : d2) / 127.f;
     look();
+    if (c == 0x90 && d2 > 0) fHub.keyboardPlayed(fBox);
     if (read(b[0] & 15, c, d1, d2, v, fine.on)) return true;
     if (!channels() && fNotes && mpe.use != Mpe::Off && named(b[0] & 15, c, d1, d2, v)) return true;
     if ((c == 0xA0 || c == 0xD0) && !mpe.pressure) return true;
@@ -154,18 +163,7 @@ class Generic : public Surface, Fingers<int> {
     letGo();
     refresh();
   }
-  std::vector<int> targets() override {  // armed instrument tracks, else the selected one
-    Model& m = fHub.model();
-    std::vector<int> r;
-    auto ts = m.tracks();
-    for (int i = 0; i < (int)ts.size(); i++)
-      if (ts[i].arm && ts[i].inst) r.push_back(i);
-    if (r.empty()) {
-      int s = m.selectedTrack();
-      if (s >= 0 && s < (int)ts.size() && ts[s].inst) r.push_back(s);
-    }
-    return r;
-  }
+  std::vector<int> targets() override { return fHub.keyboardPlays(fBox); }  // armed instrument tracks, else the selected one
   // MIDI 2.0: the notes of one channel, each with a finger of its own
   bool named(int ch, int c, int d1, int d2, float v) {
     if (c == 0xE0) { hand(v); return false; }
@@ -197,7 +195,7 @@ class Generic : public Surface, Fingers<int> {
   }
 
   Hub& fHub;
-  std::string fDev;
+  std::string fDev, fBox;
   std::vector<std::pair<int, int>> fOn;  // pitch, track
   std::map<int, Finger> fNext;  // MIDI 2.0: what was said about a note before it began
   bool fKnown = false, fNotes = false;  // it plays MPE by its name; it moves notes the MIDI 2.0 way
@@ -255,6 +253,22 @@ Hub::~Hub() {
 
 bool Hub::mpe() const { return !fPrefs || fPrefs->get("midi.mpe").str("auto") != "off"; }
 bool Hub::mpeAll() const { return fPrefs && fPrefs->get("midi.mpe").str("auto") == "on"; }
+bool Hub::eachItsOwn() const { return !fPrefs || fPrefs->get("midi.twoKeys").str("own") != "same"; }
+std::vector<std::string> Hub::keyboards() const {
+  std::vector<std::string> r;
+  for (auto& d : fDevs) if (d->s && std::string(d->s->profile()) == "generic") r.push_back(d->box);
+  return r;
+}
+std::vector<int> Hub::keyboardPlays(const std::string& box) { return fKeys.of(box, keyboards(), fModel.tracks(), fModel.selectedTrack(), eachItsOwn()); }
+void Hub::keyboardPlayed(const std::string& box) {
+  if (fKeys.touch(box, eachItsOwn() ? keyboardPlays(box) : std::vector<int>{}, fModel.tracks())) fKeyMoved = true;
+}
+std::string Hub::keyboardTrack(const Device& d) {
+  const auto ts = fModel.tracks();
+  if (!eachItsOwn() || !d.s || std::string(d.s->profile()) != "generic" || fKeys.marks(keyboards(), ts).empty()) return "";
+  const int t = fKeys.trackOf(d.box, ts);
+  return t < 0 ? "" : ts[(size_t)t].name;
+}
 bool Hub::pressure() const { return !fPrefs || fPrefs->get("midi.pressure").boolean(true); }
 
 Device* Hub::find(const std::string& name) {
@@ -282,6 +296,8 @@ void Hub::scan() {
     auto d = std::make_unique<Device>();
     d->name = devName(p.name);
     d->inId = p.id;
+    d->box = boxName(d->name);
+    for (auto& o : next) if (o->name == d->name) d->box += "'";  // a second one of the same kind
     d->isVirtual = isVirtualPort(p);
     for (auto& o : ports)
       if (!o.input && devName(o.name) == d->name) d->outId = o.id;
@@ -335,7 +351,7 @@ void Hub::startSurface(Device& d) {
   } else if (kind != "generic") {
     d.s = std::make_unique<Grid>(*this, kind, toDevice);
   } else {
-    d.s = std::make_unique<Generic>(*this, d.name);
+    d.s = std::make_unique<Generic>(*this, d.name, d.box);
     fTemplates.greet(d.name);
     const std::string looks = looksLike(d.name);
     if (!looks.empty() && worksAs(d.name).empty() && fHinted.insert(d.name).second)
@@ -576,6 +592,11 @@ void Hub::message(const std::string& inId, const uint8_t* b, size_t n) {
     }
     const bool was = d->s->fingers();
     d->s->message(b, n);
+    if (std::exchange(fKeyMoved, false)) {  // the first key of another keyboard, or on another track
+      routeKeys();
+      if (const std::string t = keyboardTrack(*d); !t.empty() && say) say(d->name + " plays " + t);
+      changed();
+    }
     if (d->s && d->s->fingers() != was) routeKeys();  // it has just said or shown that it plays MPE
     rewake();
     return;
@@ -669,6 +690,7 @@ void Hub::routeKeys() {
       if (m.dev == "*" || m.dev == d->name) to.linked.push_back(DirectRoute::control((m.type == 'n' ? 0x90 : m.type == 'p' ? 0xE0 : 0xB0) | m.ch, m.num));
   }
   fMidi->direct->route(std::move(r), fModel.liveSink());
+  fModel.keyboardMarks(eachItsOwn() ? fKeys.marks(keyboards(), fModel.tracks()) : std::map<std::string, std::string>{});
 }
 
 SongPads& Hub::songPads() {

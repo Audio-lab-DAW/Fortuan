@@ -33,6 +33,10 @@ Code: `native/app/ctl/`. Test: `build/fortuan_native_ctl_test --out DIR` (ctest 
 
 ## MPE, pressure and the MIDI lights (25 Dec 2026)
 Three switches the menus had and nothing followed. Their rows: Settings > Record and MIDI > Capture and controllers.
+- **Two keyboards** (`midi.twoKeys`: `own`, `same`; Ilja's pick, 31 Dec 2026), `ctl/key_tracks.h`: one keyboard alone plays the armed
+  instruments, else the selected one. Once a second one is played each has its own track: the keyboard you touch goes to the selected or
+  armed instrument that is free, else it stays, and the first time it takes the next instrument below. The headers show three keys and
+  the keyboard's number, Controllers says "Plays Bass". Record without an armed track keeps both. The ports of one keyboard count as one.
 - **MPE Input** (`midi.mpe`: `auto`, `on`, `off`; Automatic from the start), `Generic` in `hub.cpp`: channels 2 to 16 are fingers.
   Automatic plays a keyboard this way when its name is known (`playsMpe`), when it says so (the MPE Configuration Message, RPN 6;
   0 channels takes it back), or when two held notes bend apart on channels of their own (`shows`). Always: every keyboard.

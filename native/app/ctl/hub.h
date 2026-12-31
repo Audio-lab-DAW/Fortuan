@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "ctl/follow.h"
+#include "ctl/key_tracks.h"
 #include "ctl/maps.h"
 #include "ctl/midi.h"
 #include "ctl/model.h"
@@ -58,6 +59,7 @@ class Surface {
 
 struct Device {
   std::string name, inId, outId;
+  std::string box;  // the thing itself: a keyboard with several ports is one, two of the same kind are two
   bool isVirtual = false;
   bool on = false;
   std::unique_ptr<Surface> s;  // set while on
@@ -135,6 +137,9 @@ class Hub {
   bool mpe() const;       // Settings: MPE input is not off: a controller that plays MPE is played as one
   bool mpeAll() const;    // it is Always: every keyboard is
   bool pressure() const;  // Settings: pad and key pressure
+  std::vector<int> keyboardPlays(const std::string& box);  // the tracks a keyboard plays now (ctl/key_tracks.h)
+  void keyboardPlayed(const std::string& box);             // a key goes down on it
+  std::string keyboardTrack(const Device& d);              // the track it has for itself, "" while they share
   std::function<void(const std::string&)> say;  // a line for the user (linked, a device was stopped)
 
   // the app's pictures of a pad controller: called when its lights or screen changed (by the view that listens)
@@ -151,6 +156,10 @@ class Hub {
 
  private:
   std::string fLogged;
+  std::vector<std::string> keyboards() const;  // the boxes that are on
+  bool eachItsOwn() const;                     // Settings: Two keyboards
+  KeyTracks fKeys;
+  bool fKeyMoved = false;
   void changed() { if (onChanged) onChanged(); paintApp(); }
   void message(const std::string& inId, const uint8_t* b, size_t n);
   void move(const std::string& inId, const MidiNoteMove& m);

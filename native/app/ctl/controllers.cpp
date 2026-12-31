@@ -104,7 +104,7 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
     if (id == "midi.padBrightness" || id == "midi.pushHold")
       if (Push1* p = fHub->push()) p->reloadOpts();
     if (id == "midi.push1") fHub->scan();
-    if (id == "midi.mpe") fHub->appChanged();
+    if (id == "midi.mpe" || id == "midi.twoKeys") fHub->appChanged();
   });
 
   auto& R = fr.cmds;

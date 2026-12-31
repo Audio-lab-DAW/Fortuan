@@ -21,6 +21,8 @@ The order that everything follows: what is played goes to the engine first, the 
 - The playhead, the levels and the spectra wait for the ear (`arrange/heard.h`, `ThalEngine::late`). `beatNow()` is the heard place, for
   what is drawn; `edgeBeat()` is the engine's, for what is sent to it.
 
+- Two keyboards, a track each (Ilja's pick `framework.two`): `ctl/key_tracks.h`.
+
 ## Next, in this order
 1. Measure computer keys on a real Mac, Windows and Fortuan OS computer: `quickKeys().first` counts the presses that came the short way,
    `late` the ones that the window had first. If the Mac's stays 0, the way left is Input Monitoring, a permission: ask Ilja first.

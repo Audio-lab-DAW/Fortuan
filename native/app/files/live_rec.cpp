@@ -117,7 +117,10 @@ void LiveRecorder::begin(bool take, bool layers) {
   const bool own = take && !layers && !fLayers && fFrame.prefs.text("live.recordTo") == "song";
   if (layers || own) {
     for (int i = 0; i < (int)s->tracks.size(); ++i) if (fArr.armed(s->tracks[(size_t)i].id)) add(i);
-    if (layers && audio.empty() && notes.empty() && fArr.selTrack >= 0 && fArr.selTrack < (int)s->tracks.size()) add(fArr.selTrack);
+    if (layers && audio.empty() && notes.empty() && fArr.selTrack >= 0 && fArr.selTrack < (int)s->tracks.size()) {
+      add(fArr.selTrack);
+      if (!notes.empty()) for (int i = 0; i < (int)s->tracks.size(); ++i) if (i != fArr.selTrack && fArr.keyMarks().count(s->tracks[(size_t)i].id)) add(i);
+    }
     if (layers && audio.empty() && notes.empty()) { fWin.notify("Arm a track first: what you play goes into the part, one layer a round", 0); return; }
   }
   if (!on()) {

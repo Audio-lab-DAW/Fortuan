@@ -260,6 +260,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "midi.pushHold", T("view.midiio", "MIDI In / Out lights", true, "Two lights in the transport bar while a MIDI device is on: one for in, one for out", "midi activity display indicator input output monitor"));
     after(t, "midi.pushHold", T("midi.pressure", "Pad and key pressure", true, "Pressing harder on a held pad or key changes its sound", "aftertouch channel polyphonic pressure"));
     after(t, "midi.pushHold", C("midi.mpe", "MPE input", "auto", {"auto|Automatic", "on|Always", "off|Off"}, "Every finger bends, presses and slides its own note. Automatic: with Seaboard, LinnStrument, Osmose, Push 3 and other keyboards that play MPE or MIDI 2.0. Always: with every keyboard", "mpe polyphonic expression roli seaboard linnstrument osmose per note bend slide midi 2.0 ump"));
+    after(t, "midi.pushHold", C("midi.twoKeys", "Two keyboards", "own", {"own|Own track each", "same|Same track"}, "Own track: select a track, play a keyboard, and it goes there", "midi keyboards split route track second"));
     after(t, "ctl.mappings", o);
     after(t, "ctl.mappings", s);
 #ifndef __EMSCRIPTEN__

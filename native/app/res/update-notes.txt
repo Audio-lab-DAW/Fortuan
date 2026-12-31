@@ -40,10 +40,10 @@ v1.872 [new Effects] Outboard. Hardware effects and synths in your song, in time
 v1.872 [new Files] Crunch in Upsample File. New grain for sharper, denser detail, saved as a new file.
 v1.872 [new Instruments] Layer instruments in Electrum. Up to four at once, each on its own keys.
 v1.872 [better Sound] No gaps when it gets heavy. A moment that comes too late is carried over, and your samples stay in memory.
-v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [better Sound] Dials act at once while a song loads. Faders, pans and sends too, on a heavy song as well.
 v1.872 [better Playing] Your timing stays as played. Notes keep their spacing, also with a larger buffer.
 v1.872 [better Look] Playhead in step with what you hear. Meters too, also on Bluetooth.
+v1.872 [new Controllers] Two keyboards, a track each. Select a track, play a keyboard, and it goes there.
 v1.872 [new Help] How it works, in About. Fortuan's parts on one screen, from your hands to your ears.
 v1.872 [new Instruments] Freeze copies the whole keyboard. Freeze, Keep dials, Whole keyboard: play it on any key, soft or hard.
 v1.872 [new Files] Exports say Fortuan. A normal file tag, "Fortuan 4:2:1", names the app that wrote a WAV, FLAC or MP3.
