@@ -1039,6 +1039,7 @@ Position position() {
     p.rate = E.rate.load(std::memory_order_relaxed);
     p.framesPerBeat = E.outFpb.load(std::memory_order_relaxed);
     p.block = E.mrB.load(std::memory_order_relaxed);
+    if (p.rate > 0) p.late = std::max(0.0, E.outLat.load(std::memory_order_relaxed) + E.graphLead.load(std::memory_order_relaxed)) / p.rate;
     return p;
 }
 void setPrepare(const al::SceneDoc& doc, const std::string& autoList, const std::string& parts, uint32_t id) { std::lock_guard<std::mutex> g(E.cmdM); RestPoke rp; ::setPrepare(doc, autoList, parts, id); }

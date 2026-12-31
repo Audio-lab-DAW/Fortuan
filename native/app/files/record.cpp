@@ -713,7 +713,7 @@ void FileServices::writePass(bool) {
   // the loop's next pass plays them: only these tracks' clips are swapped, nothing reloads
   for (const std::string& id : ids) {
     const std::string node = s->trackClipsJson(id);
-    if (!node.empty()) fArr->engine().launch(id, node, fArr->beatNow());
+    if (!node.empty()) fArr->engine().launch(id, node, fArr->edgeBeat());
   }
 }
 

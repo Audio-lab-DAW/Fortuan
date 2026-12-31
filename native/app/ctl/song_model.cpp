@@ -342,6 +342,7 @@ bool SongModel::playing() { return fArr.playing(); }
 void SongModel::play() { if (!fArr.playing()) fArr.togglePlay(); }
 void SongModel::stop() { if (fArr.playing()) fArr.togglePlay(); }
 double SongModel::beat() { return fArr.playing() ? fArr.beatNow() : fArr.cursor(); }
+double SongModel::edgeBeat() { return fArr.playing() ? fArr.edgeBeat() : fArr.cursor(); }
 void SongModel::setBeat(double b) { fArr.locate(std::max(0.0, b)); }
 double SongModel::bpm() { return fArr.song() ? fArr.song()->bpm : 120; }
 double SongModel::tempoNow() { return fArr.song() ? fArr.song()->tempo.bpmAt(beat()) : 120; }
@@ -434,7 +435,7 @@ void SongModel::launch(int track, int scene) {
   L.transport = fArr.playing();
   // by the same rules as a click on the slot; a pad does not say when it is let go, so a "held" clip starts and plays on
   const bool held = fArr.song()->ses.pressOf(t, sc) == "hold";
-  if (!(held ? L.launch(t, sc, fArr.beatNow()) : fArr.hPress(t, sc)) && app.notify) app.notify("Could not launch this clip");
+  if (!(held ? L.launch(t, sc, fArr.edgeBeat()) : fArr.hPress(t, sc)) && app.notify) app.notify("Could not launch this clip");
   fArr.clipsView()->refresh();
 }
 void SongModel::launchScene(int scene) {
@@ -452,7 +453,7 @@ void SongModel::stopTrack(int track) {
   auto& L = fArr.launcher();
   if (t.empty() || !L.state(t)) return;  // it plays its song clips: an empty pad leaves them alone
   L.transport = fArr.playing();
-  L.stop(t, fArr.beatNow());
+  L.stop(t, fArr.edgeBeat());
   fArr.clipsView()->refresh();
 }
 

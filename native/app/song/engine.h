@@ -188,7 +188,10 @@ class Engine {
   int outputUpsample = 0;
   std::string outputUpsampleFilter;
   virtual bool playing() const = 0;
-  virtual double beat(double now) = 0;        // the beat heard now (now = the UI frame clock, seconds)
+  virtual double beat(double now) = 0;        // the beat the engine is at (now = the UI frame clock, seconds); it is heard late() later
+  // How long after that the ear hears it: the sound card, Bluetooth, what the song's effects hold back. The picture waits that long
+  // (ArrangeScreen::beatNow); the levels come that late by themselves. 0 where beat() is the heard one already (Live with parts).
+  virtual double late() { return 0; }
   virtual double bpm() const = 0;
   // The beat heard `age` seconds ago (the output's latency taken off): where a note played then belongs. NaN = not playing.
   // pass = how often the loop had come round by then (0 = the first time through) since playback started.

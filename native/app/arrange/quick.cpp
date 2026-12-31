@@ -90,6 +90,7 @@ double ArrangeScreen::hearBeat(double b, bool playing) {
 
 // the playhead stands at b, nothing plays from there
 void ArrangeScreen::placeHead(double b) {
+  fHeardPlace.clear();
   fBeat = b;
   fTimeline->playheadTo(b);
   fRuler->playheadTo(b);

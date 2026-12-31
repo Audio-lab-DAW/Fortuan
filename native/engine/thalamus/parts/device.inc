@@ -74,6 +74,7 @@ static std::string chosenBuffer(uint32_t dev, uint32_t size, uint32_t f) {
     uint32_t now = 0; std::string e; const bool ok = setDeviceBuffer(dev, take, now, e);
     return ok && take == want ? "" : "buffer not set to " + std::to_string(size) + ", the device takes " + std::to_string((d.bufferMin + f - 1) / f) + " to " + std::to_string(d.bufferMax / f) + " and runs " + std::to_string(now / f) + " frames; ";
 }
+static void latencyFresh();
 static std::string openDevice(const Msg& m) {
     auto t0 = std::chrono::steady_clock::now();
     if (!nbRetrying) { std::lock_guard<std::mutex> g(E.pendLock); E.pending = false; E.pendGen++; }   // task NB 1.03: any new open ends a wait
@@ -151,7 +152,7 @@ static std::string openDevice(const Msg& m) {
         ok = E.stream.start(want, render, nullptr, err);
     }
     gUp.asked = ups > 1; gUp.ms = ups > 1 ? E.stream.up.latency() / (E.rate.load() * ups) * 1000 : 0.0; if (!gUp.note.empty()) notes += gUp.note + "; ";
-    E.isOpen = ok;
+    E.isOpen = ok; if (ok) latencyFresh();   // the playhead and the levels wait for the ear
     if (E.inOn.load() && inCard() && !E.recRun.load() && (E.input.down.on() || ups > 1 || gUp.inputToo) && (E.input.down.factor() != ups || std::fabs(deviceRate(E.input.dev) - E.input.rate * E.input.down.factor()) > 0.5)) {   // the inputs of this card run at the new rate too (an ASIO driver has set itself up again already, without the DownStage)
         std::string e; const uint32_t in = E.input.dev; inAsk(); if (!E.input.start(in, onInput, nullptr, e)) E.inOn = false;
     }
@@ -237,7 +238,6 @@ static void nbPendWorker() {
     }
 }
 
-static void latencyFresh();
 static void watched(const std::string& w) {
     if (w == "buffer" || w == "latency") latencyFresh();   // an ASIO driver's own window changes both while it runs
     if (w == "devices" || w == "alive" || w == "default-output") {   // task NB 1.03: the waiting open looks again (not on this thread)

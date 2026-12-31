@@ -73,6 +73,7 @@ class SongModel : public Model {
   std::vector<std::pair<std::string, std::string>> returns() override;
   void record() override { run("transport.record"); }
   double beat() override;
+  double edgeBeat() override;
   void setBeat(double b) override;
   double bpm() override;
   double tempoNow() override;

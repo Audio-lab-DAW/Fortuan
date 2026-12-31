@@ -866,6 +866,11 @@ int main(int argc, char** argv) {
   const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   const double beat = e->beat(t), want = t * s.bpm / 60;
   need(e->playing(), "it plays");
+  {  // the picture waits for the ear: late() is what lies between the engine's beat and the heard one
+    const double late = e->late(), ahead = e->beat(t) - e->heardBeat(0);
+    std::printf("heard %.1f ms after the engine, by its own count %.1f ms\n", late * 1000, ahead * 60 / s.bpm * 1000);
+    need(late > 0 && std::fabs(ahead * 60 / s.bpm - late) < 0.012, "late() is the output's delay");
+  }
   need(pictures > 0 && masterPics > 0, "the tracks and the Master send stereo pictures");
   need(blank == 0, "no channel's stereo picture goes blank while it sounds");
   std::printf("stereo pictures: %d, %d of them held between two of the engine's, %d blank\n", pictures, repeated, blank);

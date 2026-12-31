@@ -41,7 +41,7 @@ void ArrangeScreen::setAutoMode(AutoRec m) {
   if (m == AutoRec::Off) return;
   autoMode = m;
   if (autoRec != AutoRec::Off) setAutoRec(m);  // the button shows it
-  else if (fRec.active) recEnd(fBeat);
+  else if (fRec.active) recEnd(fEdge);
   if (onAutoPrefs) onAutoPrefs();
   frameStateChanged();
 }

@@ -39,7 +39,7 @@ class ThalEngine : public Engine {
  public:
   ThalEngine() {
     thal::setSink([this](const std::string& l) { line(l); }, [] {});
-    thal::setMeters([this](thal::MeterFrame& f) { meterFrame(f); });  // task W2-C: the meters as plain data, no text
+    thal::setMeters([this](thal::MeterFrame& f) { meterIn(f); });  // task W2-C: the meters as plain data, no text
     thal::init(gArgv0.c_str());
     thal::attachWindows();  // UI thread (made by AppCore in main): plug-in windows open in the app
     thal::start();
@@ -372,6 +372,7 @@ class ThalEngine : public Engine {
     }
     return fSongBeat = b;
   }
+  double late() override { return fParts && liveNow().on ? 0 : std::min(thal::position().late, kLateMost); }
   double heardBeat(double age, int* pass) override {
     const long long now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     countPass(thal::position());
@@ -393,6 +394,7 @@ class ThalEngine : public Engine {
   bool meters(std::vector<std::pair<std::string, Meter>>& out) override {
     std::deque<Line> q;
     std::vector<std::string> ids;
+    metersDue();
     {
       std::lock_guard<std::mutex> g(fM);
       if (fLines.empty()) return false;
@@ -988,6 +990,22 @@ class ThalEngine : public Engine {
     }
   }
   // one measurement of the engine (its meter thread, about 60 a second): kept until the UI looks (meters())
+  // The levels, spectra and scopes are measured when the engine makes the sound: they wait until the ear hears it, with the playhead
+  static constexpr double kLateMost = 0.5;
+  void meterIn(thal::MeterFrame& f) {
+    const double late = std::min(thal::position().late, kLateMost);
+    std::lock_guard<std::mutex> g(fWaitM);
+    if (late < 0.008 && fWait.empty()) { meterFrame(f); return; }  // less than half a picture: not worth a copy
+    fWait.push_back({std::chrono::steady_clock::now() + std::chrono::microseconds((int64_t)((late - 0.004) * 1e6)), std::move(f)});
+    f = {};
+    takeDue();
+  }
+  void metersDue() { std::lock_guard<std::mutex> g(fWaitM); takeDue(); }
+  void takeDue() {  // under fWaitM
+    for (const auto now = std::chrono::steady_clock::now(); !fWait.empty() && (fWait.front().first <= now || fWait.size() > 64); fWait.pop_front()) meterFrame(fWait.front().second);
+  }
+  std::mutex fWaitM;  // before fM
+  std::deque<std::pair<std::chrono::steady_clock::time_point, thal::MeterFrame>> fWait;
   void meterFrame(thal::MeterFrame& f) {
     Line ln;
     ln.t = std::move(f.t);

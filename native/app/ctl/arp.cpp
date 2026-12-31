@@ -122,7 +122,7 @@ void Arp::heard(std::vector<int> notes, double sec) {
 }
 
 double Arp::beatAt(double now) const {
-  if (fM.playing()) return fM.beat();
+  if (fM.playing()) return fM.edgeBeat();
   return fB0 + (now - fT0) * std::max(20.0, fM.tempoNow()) / 60.0;
 }
 double Arp::stepStart(long n) const { return (n + ((n & 1) ? set.swing : 0.f)) * rateBeats(set.rate); }
