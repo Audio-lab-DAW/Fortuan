@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cmath>
 
+#include "ctl/push_wave.h"
 #include "ctl/push1.h"
 #include "ctl/push_macro_light.h"
 #include "ctl/push_song_light.h"
@@ -241,7 +242,10 @@ void Push1::wantSongPads(Want& w) {
       if (fSongTurned >= 0 && fHub.now() - fSongTurnT < 2) turnScreen(L, (perform::Macro)fSongTurned, mac.amount((perform::Macro)fSongTurned), part < 0 ? "Whole song" : loop->stemNames[(size_t)part]);
     }
     else if (dials) L[1] = cells8(cell[1]), L[2] = cells8(cell[2]);
-    else if (!d.learned().shapes.empty()) {  // Ilja's pick: the shapes. Their sound, their form, how sure it is, what they do
+    // Ilja's pick: the shapes. Their sound, their form, how sure it is, what they do. How sure is a column that goes up: on this
+    // display up and down is a level, left and right is what a dial turns (Ilja, 31 Dec 2026)
+    else if (!d.learned().shapes.empty()) {
+      std::vector<float> sure;
       for (auto& x : d.learned().shapes) {
         const perform::Link* k = nullptr;
         for (int i : x.pads) if (!k) k = d.learned().of(i);
@@ -249,10 +253,33 @@ void Push1::wantSongPads(Want& w) {
         std::string name = k->stem >= 0 ? loop->stemNames[(size_t)k->stem] : "several";
         if (!name.empty()) name[0] = (char)std::toupper((unsigned char)name[0]);
         const bool under = k->stem >= 0 && k->stem == part && fSongMacro >= 0;
-        cell[0].push_back(name); cell[1].push_back(x.name()); cell[2].push_back(bar(k->sure, false));
-        cell[3].push_back(under ? kSelGlyph + std::string(perform::macroName((perform::Macro)fSongMacro)) : "");
+        sure.push_back(k->sure);
+        cell[0].push_back("  " + name); cell[1].push_back("  " + x.name()); cell[2].push_back("");
+        cell[3].push_back(under ? std::string("  ") + kSelGlyph + perform::macroName((perform::Macro)fSongMacro) : "");
       }
       for (size_t i = 0; i < 4; i++) { cell[i].resize(4); L[i] = cells4(cell[i]); }
+      for (size_t n = 0; n < sure.size(); n++)
+        for (size_t k = 0; k < 4; k++)  // from the bottom line up, in the signs of the effect pictures
+          L[3 - k][n * 17] = sure[n] * 4 >= (float)k + .75f ? kFullGlyph : sure[n] * 4 >= (float)k + .3f ? kHalfGlyph : k ? ' ' : kEmptyGlyph;
+    }
+    // nothing else to say: the loop's sound, and while it plays where it is
+    else if (loop->stems) {
+      if (fShapeOf != loop) {
+        const auto& a = *loop->stems;
+        std::vector<std::pair<const float*, const float*>> parts;
+        long long n = a.frames;
+        for (auto& x : a.stem) n = std::min(n, (long long)x.l.size() - a.pre);
+        if (n > 0)
+          for (auto& x : a.stem) parts.push_back({x.l.data() + a.pre, x.r.size() >= x.l.size() ? x.r.data() + a.pre : nullptr});
+        fShape = waveMoments(parts, std::max<long long>(0, n));
+        fShapeOf = loop;
+      }
+      // the hint stays while stopped, and while there is nothing mapped yet
+      const bool hint = !d.playing() || (d.learning() && d.learned().links.empty());
+      const double len = loop->song.len;
+      const int now = d.playing() ? std::clamp((int)(std::fmod(std::max(0.0, d.beat()), len) / len * kWaveMoments), 0, kWaveMoments - 1) : -1;
+      const auto wave = waveLines(fShape, hint ? 2 : 3, now);
+      for (size_t i = 0; i < wave.size(); i++) L[i + 1] = wave[i];
     }
   }
   for (auto& l : L) { l.resize(68, ' '); for (auto& c : l) if ((unsigned char)c > 127) c = '?'; }

@@ -21,6 +21,8 @@
 #include "ctl/push_map.h"
 #include "ctl/push_pics.h"
 
+namespace fn::perform { struct Loop; }
+
 namespace fn::ctl {
 
 namespace p1 {
@@ -52,7 +54,7 @@ std::string cells4(const std::vector<std::string>& c);   // 4 boxes of 17 chars
 // and of every space). `wide`: the line has four boxes of 16, else eight cells of 8
 std::vector<std::pair<int, int>> selSpans(const std::string& line, bool wide);  // first column, width
 std::string selBar(std::string line, bool wide);
-constexpr char kSelGlyph = 127, kFullGlyph = 5, kHalfGlyph = 3, kEmptyGlyph = 6;
+constexpr char kSelGlyph = 127, kFullGlyph = 5, kHalfGlyph = 3, kEmptyGlyph = 6, kRightGlyph = 4;
 }  // namespace p1
 
 class Push1 : public Surface {
@@ -425,6 +427,8 @@ class Push1 : public Surface {
   int fSongTouch = -1, fSongPick = -1, fSongPickRow = 0;
   double fSongTouchT = 0;
   std::array<PadFrame, 64> fSongFrame{};
+  std::shared_ptr<const perform::Loop> fShapeOf;  // the loop whose shape fShape holds (ctl/push_wave.h)
+  std::vector<float> fShape;
   int fSongHeld = -1;                  // the pad that is held: an effect switched on now goes to its part
   std::array<int, 8> fSongRow{};       // each dial's effect that was touched last: 0 the upper, 1 the lower
   int fSongTurned = -1;                // the effect that is turned, and when
