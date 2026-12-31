@@ -49,6 +49,10 @@ const ChangeGuide* guideFor(const std::string& title);  // of the guides compile
 std::function<void(const std::string&)>& changeRunner();  // runs a guide's "Show me"
 
 void fillChanges(ui::View* into, std::vector<NoteLine> lines);           // clears `into` first
+// The first page of the news (Ilja, 31 Dec 2026: calm, like the About page): the big changes alone, two beside each other, no
+// boxes. `open` is called with the one that was pressed; its steps stand on their own page (fillFeature).
+void fillHighlights(ui::View* into, const std::vector<NoteLine>& lines, std::function<void(const NoteLine&)> open);
+void fillFeature(ui::View* into, const NoteLine& n);  // one big change with all its words and steps
 void addEarlier(ui::View* into, const std::vector<NoteLine>& all, const std::string& before);  // a folded line per older version
 
 // a small tick box and faint words, without a button's box; both get clear under the pointer
