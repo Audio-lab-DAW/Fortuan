@@ -21,6 +21,7 @@
 #include "files/audio.h"
 #include "files/live_rec.h"
 #include "files/note_rec.h"
+#include "files/edit_safe.h"
 #include "files/take_safe.h"
 #include "files/voice_in.h"
 #include "midiwin/sound.h"
@@ -210,6 +211,7 @@ class FileServices {
   std::string earlyLine() const { return fEarlySent; }  // tests
   // ---- a crash or a power cut leaves nothing behind (take_safe.h)
   TakeSafe safe;
+  EditSafe edits;  // every edit on the disk a moment after it was made
   int putBack(const LostTakes& l, std::string& err);         // take_back.cpp
   std::string takesFolder();                                 // where a recording that begins now is written
   std::function<void(song::Song&)> nameSong;                 // gives the song its name in the autosave folder

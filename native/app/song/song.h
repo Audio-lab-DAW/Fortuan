@@ -1318,6 +1318,8 @@ class Song {
   bool wasRecorded(const std::string& buf) const { return fRecorded.count(buf) > 0; }  // in this run
   size_t lostTracks() const { return fFile.lost.size(); }  // tracks of its file that could not be read
   bool hasNewAudio() const { return !fNewParts.empty(); }
+  const std::vector<fm::pf::SaveInfo::Part>& newParts() const { return fNewParts; }  // what its file does not have yet (files/edit_safe.h)
+  const fm::Value& fileView() const { return fFile.view; }                          // what is kept with the song and is no edit
   // Decodes the song's audio parts (FLAC, f32z) into WAV files in dir (once per buffer); returns how many are there.
   // want: only these sounds (the tracks taken out of another song need no more), none given = all
   int writeAudio(const std::string& dir, std::string& err, const std::function<bool(const std::string& id)>& want = {});

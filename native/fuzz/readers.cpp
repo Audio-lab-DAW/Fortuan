@@ -19,6 +19,7 @@
 #define HAVE_BITWIG_REAPER
 #endif
 #include "loops/sampled.h"
+#include "edit_log.h"
 #include "json.h"
 #include "pf421.h"
 #include "pianoroll/midi_file.h"
@@ -37,6 +38,10 @@ const struct { const char* name; Fn run; } kReaders[] = {
   {"song", [](const std::string& b) { fm::pf::Song s; std::string e; fm::pf::open421(b, s, e); fm::pf::History h; if (e.empty()) fm::pf::readHistory(s, h); }},
   {"audiolab", [](const std::string& b) { fm::pf::Song s; std::string e; fm::pf::openAudiolab(b, s, e); }},
   {"json", [](const std::string& b) { fm::Value v; std::string e; if (fm::json::read(b, v, e, fm::pf::fileJson())) { const std::string t = fm::json::toText(v); fm::Value w; if (!fm::json::read(t, w, e)) std::abort(); } }},
+  {"edits", [](const std::string& b) {  // the text of an entry; its checksum is right, or nothing after it would ever be read
+    fm::elog::Read r; std::string e;
+    fm::elog::read(b, r, e);
+    fm::elog::read(fm::elog::kMagic + fm::elog::entry(0, R"({"all":{"song":{"bpm":120,"tracks":[{"id":"t1","clips":[]}]}}})") + fm::elog::entry(1, b), r, e); }},
   {"zip", [](const std::string& b) { fm::zip::Reader z; std::string e, o; if (z.open(b, e)) for (const char* n : {"mimetype", "manifest.json", "project.xml", "a"}) z.get(n, 1 << 20, o, e); }},
   {"midi", [](const std::string& b) { double bpm = 0; fn::pr::MidiTime t; fn::pr::readMidi(b, &bpm, &t); }},
   {"sound", [](const std::string& b) { fn::files::Pcm p; std::string e; fn::files::readAudioBytes(b, p, e); }},

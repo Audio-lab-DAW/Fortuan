@@ -36,6 +36,22 @@ unplugged card, recording files or any code that reads a file.
   back to its track (`files/take_back.cpp`). The length in the file's head is repaired from its size. After three tries it is left alone.
 - A saved song has its recordings in it, so its takes are removed then.
 
+## Every edit survives a crash (for 1.873)
+- The autosave writes a whole song, so it waits for Stop (`AppCore::songTick`). In between, also while the song plays, each edit goes to
+  the end of `<settings folder>/edits/<run>/<n>/edits.log` (`files/edit_safe.h`, format in `model/edit_log.h`).
+- `AppCore::noteEdits()` hands over the song's root, a pointer to something that never changes. A thread of its own, after everything
+  else, works out what differs, writes it and asks the disk every 2 s to really keep it. It never touches the sound thread. Edits that
+  come faster than every 0.1 s become one entry, so a drag is a few entries.
+- The first entry is the whole song with its view and plug-in settings; new sounds lie beside the file. An entry has a checksum: reading
+  stops at the first one that is cut off or damaged and gives the state before it.
+- Its folder goes when the song is saved or kept (`EditSafe::done`). What is left at the next start becomes a kept copy in `autosave`
+  (`EditSafe::back`, on another thread under the splash), and its tab opens that. One Undo step leads to the state before those edits.
+- If the song's own file was saved elsewhere since, it becomes a song of its own. After three tries that ended the app it is left alone.
+- The switch is `project.autosave`. A crash of the app costs about 0.1 s of edits, a power cut at most about 2 s.
+- Not in it: a dial still held, what a plug-in changed inside itself since its settings were last read, and a Live take that waits to
+  be written until Stop (its recordings are safe, see above).
+- Test: `fortuan_native_edit_safe_test` (kills the app while it plays and is edited), on Linux, Windows and the Mac.
+
 ## The signal path
 - Settings > Audio, `audio.path` (`SoundPage::pathText`): rate, exclusive or shared, converted by the system or not, the measured delay.
 
