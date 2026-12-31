@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 
 #include "arrange/arrange.h"
@@ -64,6 +65,27 @@ MenuItem entry(std::string label, std::function<void()> run, std::string sub = {
 }
 MenuItem headRow(std::string label) { MenuItem m = entry(std::move(label), {}); m.head = true; return m; }
 
+
+// a knob's name in the room of its dial, without "…": the longest word gives letters first, so "Filter attack" and "Filter
+// decay" stay apart ("Filt atta", "Filt deca"). The whole name is in the dial's tip
+std::string dialName(const std::string& name, const std::function<float(const std::string&)>& wide, float room) {
+  std::vector<std::vector<std::string>> words(1);  // of UTF-8 letters
+  for (char ch : name) {
+    if (ch == ' ') { if (!words.back().empty()) words.emplace_back(); }
+    else if (((unsigned char)ch & 0xC0) == 0x80 && !words.back().empty()) words.back().back() += ch;
+    else words.back().emplace_back(1, ch);
+  }
+  for (;;) {
+    std::string s;
+    for (const auto& w : words) { if (!s.empty() && !w.empty()) s += ' '; for (const std::string& l : w) s += l; }
+    if (wide(s) <= room) return s;
+    auto big = std::max_element(words.begin(), words.end(), [](const auto& a, const auto& b) { return a.size() <= b.size(); });
+    if (big->size() > 3) big->pop_back();
+    else if (words.size() > 1) words.pop_back();
+    else return s;
+  }
+}
+
 }  // namespace
 
 // ============================================================================================ the plane they stand on
@@ -86,7 +108,7 @@ class ClipDials::Plane : public View {
       for (size_t i = 0; i < w.envs.size(); ++i) {
         const SkRect e = fD->envRect(w, (int)i);
         const bool from = fHeld && fRow == w.track && fKey == w.envs[i];
-        env(c, x, *S, *k, w.envs[i], e, from ? 0.35f : k->envOff.count(w.envs[i]) ? 0.4f : 1.f);
+        env(c, x, *S, *k, w.envs[i], e, from ? 0.35f : k->envOff.count(w.envs[i]) ? 0.4f : 1.f, e.right() <= bounds().width());
         if (!fHeld && fHot == w.track + "|" + w.envs[i]) c->drawRRect(SkRRect::MakeRectXY(e.makeInset(.5f, .5f), 3, 3), line(th.ink, 1));
       }
       if (fHeld && fDrags && !fTo.empty() && fTo == w.track && fTo != fRow) c->drawRRect(SkRRect::MakeRectXY(q.makeInset(1, 1), r, r), line(th.accent, 2));
@@ -183,12 +205,12 @@ class ClipDials::Plane : public View {
   }
 
   // the line over the whole clip, small
-  static void env(SkCanvas* c, const Ctx& x, const song::Song& S, const song::Clip& k, const std::string& key, const SkRect& q, float a) {
+  static void env(SkCanvas* c, const Ctx& x, const song::Song& S, const song::Clip& k, const std::string& key, const SkRect& q, float a, bool name = true) {
     c->drawRRect(SkRRect::MakeRectXY(q, 3, 3), fillP(withAlpha(x.th.bg, 0.9f)));
     const auto it = k.env.find(key);
     if (it == k.env.end() || it->second.empty()) return;
     const std::vector<song::Pt>& P = it->second;
-    const bool named = q.height() >= 30;
+    const bool named = name && q.height() >= 30;  // no name while the column slides open
     const SkRect in = SkRect::MakeLTRB(q.left() + 3, q.top() + (named ? 13 : 3), q.right() - 3, q.bottom() - 3);
     SkPath line;
     const int n = std::max(2, (int)in.width());
@@ -384,9 +406,12 @@ void ClipDials::drop(Row& r) {
 void ClipDials::fill(Row& r) {
   const fm::Value T = fS->song()->shown().get("tracks");
   const std::string track = r.track;
+  Label* ruler = fPlane->add<Label>("", 1, Label::Lab);  // measures a name as the dial writes it
+  ruler->oneLine();
+  auto wide = [ruler](const std::string& s) { ruler->setText(s); return ruler->measure(1000, false, 0, false).width(); };
   for (int i = 0; i < kDials; ++i) {
     const song::Knob k = r.pids[(size_t)i].empty() ? song::Knob() : song::findKnob(T, r.pids[(size_t)i]);
-    Dial* d = fPlane->add<Dial>(k ? k.kind == song::Knob::Vol ? std::string("Level") : k.label : std::string("Choose"), r.size);
+    Dial* d = fPlane->add<Dial>(k ? k.kind == song::Knob::Vol ? std::string("Level") : dialName(k.label, wide, kSlot - 3) : std::string("Choose"), r.size);
     d->width(kSlot);
     YGNodeStyleSetPositionType(d->node(), YGPositionTypeAbsolute);
     YGNodeStyleSetPosition(d->node(), YGEdgeLeft, kPad + (float)i * kSlot);
@@ -422,6 +447,7 @@ void ClipDials::fill(Row& r) {
     d->refresh();
     r.dials.push_back(d);
   }
+  fPlane->removeChild(ruler);
 }
 
 void ClipDials::sync(bool all) {
