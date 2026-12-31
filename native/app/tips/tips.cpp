@@ -480,6 +480,13 @@ const std::vector<Tip>& all() {
        {{kShift}, {0, Key::G}}, kMid, [](Screen& A) { pick(A, {{kGuitar, 1}, {kBass, 1}}); },
        [](Act& a) { a.key(Key::G, kShift, [](Screen& A) { A.tieSelection(); A.select({}, false); }).wait(0.3).to(clip(kGuitar, 1, 0.3f, 0.6f)).drag(by(4, 0), 1.4); },
        [](Screen& A) { return is(clipOf(A, kGuitar, 1).start, 20) && is(clipOf(A, kBass, 1).start, 16); }, "clip.tie"},
+      {"group.edit", "Clips", "Edit a group's tracks together", "Right-click a group, Edit Tracks Together: move, cut, slip or warp one clip and the others follow. For drums on many microphones.",
+       {{0, Key::Unknown, "right-click a group, Edit Tracks Together"}}, kMid, [](Screen& A) {
+         A.song()->groupTracks({kDrums, kGuitar}, nullptr);
+         A.edited(false);
+       },
+       [](Act& a) { a.click(header(0)).wait(0.3).run([](Screen& A) { A.toggleEditGroup(0); }).wait(0.8).to(clip(1, 2, 0.3f, 0.6f)).drag(by(4, 0), 1.4).wait(0.6); },
+       [](Screen& A) { return is(clipOf(A, 1, 2).start, 20) && is(clipOf(A, 2, 1).start, 20); }, "track.editTogether"},
       {"clip.lock", "Clips", "Lock a clip", "Right-click a clip, Lock: it can't be moved, cut or deleted by accident. Unlock is in the same place.",
        {{0, Key::Unknown, "right-click a clip, Lock"}}, kMid, {},
        [](Act& a) {
