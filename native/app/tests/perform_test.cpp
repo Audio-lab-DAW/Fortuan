@@ -545,6 +545,21 @@ static void sound() {
     d = differ(perform(st, 24, on), *m.a, 48);
     ok(all == m.s.slices.size() && hit < all && d == 0, std::to_string(hit) + " of " + std::to_string(all) + " sounds hit, the others follow by themselves: " + std::to_string(d) + " samples differ");
   }
+  {  // a bass that is next to silent on every beat never takes the kick's pad (roast of 31 Dec 2026: 5 of 100 players)
+    Section s;
+    s.len = 16; s.bpm = 145;
+    int id = 0;
+    for (int b = 0; b < 16; ++b) { s.slices.push_back({id++, 0, 0, -1, (double)b, 1, .8f}); for (int q = 0; q < 4; ++q) s.slices.push_back({id++, 1, 4, 33, b + q * .25, .25, q ? .7f : .03f}); }
+    Rng z{std::mt19937(5)};
+    int wrong = 0;
+    for (int k = 0; k < 100; ++k) {
+      std::vector<Hit> h;
+      for (int b = 0; b < 16; ++b) if (b % 4 != 3 || k & 1) h.push_back({0, b + .05 + (z.u() - .5) * .06, 1}), h.push_back({9, b + .5 + .05 + (z.u() - .5) * .06, 1});
+      const auto got = learn(s, h, 8, 8);
+      wrong += !got.of(0) || got.of(0)->stem != 0 || !got.of(9) || got.of(9)->stem != 1;
+    }
+    ok(!wrong, "sounds nobody can hear are never a pad's: " + std::to_string(wrong) + " of 100 players wrong");
+  }
   {  // variations are as loud as what they stand for
     Stems a = *m.a;
     for (size_t i = 0; i < a.varied.size(); ++i) for (auto* c : {&a.varied[i].second.l, &a.varied[i].second.r}) for (auto& x : *c) x *= i % 2 ? .5f : 1.6f;

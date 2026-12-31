@@ -50,6 +50,12 @@ std::vector<Voice> voicesOf(const Section& s) {
     v.back().slices.push_back(i);
   };
   for (int i : order) add(byKind[{s.slices[(size_t)i].stem, s.slices[(size_t)i].kind}], i), add(byStem[s.slices[(size_t)i].stem], i);
+  // nobody plays along with what can't be heard: next to nothing against the loudest of its stem. It stays the song's
+  std::map<int, float> loud;
+  for (auto& x : s.slices) loud[x.stem] = std::max(loud[x.stem], x.gain);
+  auto silent = [&](const Event& e) { return std::none_of(e.slices.begin(), e.slices.end(), [&](int i) { return s.slices[(size_t)i].gain > .08f * loud[s.slices[(size_t)i].stem]; }); };
+  for (auto& [k, evs] : byKind) std::erase_if(evs, silent);
+  for (auto& [k, evs] : byStem) std::erase_if(evs, silent);
   std::vector<Voice> out;
   std::map<int, int> parts;
   for (auto& [k, evs] : byKind) {
@@ -124,12 +130,6 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
   std::vector<std::vector<double>> on(vs.size());
   for (size_t j = 0; j < vs.size(); ++j) for (auto& e : vs[j].ev) on[j].push_back(e.at), all.push_back(e.at);
   std::sort(all.begin(), all.end());
-  // nobody plays along with what can't be heard: next to nothing against the loudest of its stem
-  std::map<int, float> loud;
-  for (auto& x : s.slices) loud[x.stem] = std::max(loud[x.stem], x.gain);
-  std::vector<std::vector<char>> heard(vs.size());
-  for (size_t j = 0; j < vs.size(); ++j)
-    for (auto& e : vs[j].ev) heard[j].push_back(std::any_of(e.slices.begin(), e.slices.end(), [&](int i) { return s.slices[(size_t)i].gain > .05f * loud[s.slices[(size_t)i].stem]; }));
 
   // the player's lateness: where the pads together agree best with the sounds (each pad with the one it fits best). A little
   // lateness is more likely than a lot: at a fast tempo the next sixteenth is only 90 ms away
@@ -170,7 +170,6 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
       f /= (double)h.size();
       for (size_t e = 0; e < on[j].size(); ++e) {
         const double o = on[j][e];
-        if (!heard[j][e]) continue;
         for (double t = o + s.len * std::ceil((first - o) / s.len); t <= last; t += s.len) {
           const auto k = std::lower_bound(h.begin(), h.end(), t + off);
           double m = 1e9;
@@ -248,7 +247,6 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
       if (taken.empty()) continue;
       for (size_t e = 0; e < vs[j].ev.size(); ++e) {  // a moment nobody hit goes with the one before it
         auto k = std::upper_bound(taken.begin(), taken.end(), e, [](size_t a, auto& b) { return a < b.first; });
-        if (!heard[j][e] && (k == taken.begin() || std::prev(k)->first != e)) continue;  // but what can't be heard stays the song's
         const int who = k == taken.begin() ? taken.back().second : std::prev(k)->second;
         for (int i : vs[j].ev[e].slices) if (owner[(size_t)i] < 0) {
           owner[(size_t)i] = who; mine[(size_t)who].push_back(s.slices[(size_t)i].id);
