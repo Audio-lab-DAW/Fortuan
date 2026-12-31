@@ -5,6 +5,10 @@
 #include <cmath>
 #include <tuple>
 
+#include "include/core/SkPath.h"
+#include "include/core/SkRRect.h"
+#include "include/core/SkPathBuilder.h"
+
 #include "arrange/arrange.h"
 #include "arrange/range_box.h"
 #include "arrange/notes_mark.h"
@@ -25,7 +29,7 @@ namespace fn::ui {
 // ---- the line itself
 
 namespace {
-struct HintPart { std::string text; bool lit = false; };
+struct HintPart { std::string text; bool lit = false; std::vector<std::string> keys; std::string rest; };
 
 // lit = the keys the part begins with are the ones held now
 std::vector<HintPart> hintParts(const std::string& hint, uint32_t mods) {
@@ -40,6 +44,7 @@ std::vector<HintPart> hintParts(const std::string& hint, uint32_t mods) {
     const size_t e = std::min(hint.find(sep, i), hint.size());
     std::string rest = hint.substr(i, e - i), names;
     uint32_t need = 0;
+    std::vector<std::string> keys;
     for (bool more = true; more;) {
       more = false;
       for (auto [word, bit, shown] : {std::tuple{"Shift", (uint32_t)kShift, "Shift"}, std::tuple{"Mod", (uint32_t)kPrimary, kMod}, std::tuple{"Alt", (uint32_t)kAlt, kOpt}}) {
@@ -48,11 +53,12 @@ std::vector<HintPart> hintParts(const std::string& hint, uint32_t mods) {
         need |= bit;
         more = rest[w.size()] == '+';
         names += shown + std::string(1, rest[w.size()]);
+        keys.push_back(shown);
         rest = rest.substr(w.size() + 1);
         break;
       }
     }
-    out.push_back({names + rest, need != 0 && (mods & (kShift | kPrimary | kAlt)) == need});
+    out.push_back({names + rest, need != 0 && (mods & (kShift | kPrimary | kAlt)) == need, keys, rest});
     if (e == hint.size()) break;
     i = e + sep.size();
   }
@@ -133,12 +139,41 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
     c->drawLine(cx - 1.8f, cy + 6.2f, cx + 1.8f, cy + 6.2f, p);
     at = 15;
   }
-  for (size_t i = 0; i < parts.size() && at < w; ++i) {
-    std::string t = parts[i].text;
+  else if (fHint.empty() && fStatus == kSoundOn) {  // a small speaker in front: the sound is on
+    const SkColor col = x.th.flat ? x.th.mut : pageC(0xff7d8292);
+    const float y = x.th.flat ? 13.5f : 15;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(col);
+    SkPathBuilder b;
+    b.moveTo(0, y - 2.5f).lineTo(2.5f, y - 2.5f).lineTo(6, y - 5.5f).lineTo(6, y + 5.5f).lineTo(2.5f, y + 2.5f).lineTo(0, y + 2.5f).close();
+    c->drawPath(b.detach(), p);
+    p.setStroke(true);
+    p.setStrokeWidth(1.2f);
+    c->drawArc(SkRect::MakeLTRB(4, y - 3.5f, 11, y + 3.5f), -50, 100, false, p);
+    at = 15;
+  }
+  // what a press does, and the two key tricks of most use (the held one among them), their keys drawn as keys (roast r1-hints)
+  std::vector<size_t> show;
+  if (!parts.empty()) show.push_back(0);
+  for (const bool lit : {true, false})
+    for (size_t i = 1; i < parts.size() && show.size() < 3; ++i)
+      if (parts[i].lit == lit && !parts[i].keys.empty()) show.push_back(i);
+  for (size_t i = 1; i < parts.size() && show.size() < 3; ++i)
+    if (parts[i].keys.empty()) show.push_back(i);
+  std::sort(show.begin(), show.end());
+  const float base = x.th.flat ? 17.5f : 19;  // on the line of the Browser button's name
+  const SkFont keyFont = x.text.inter(600, 9);
+  for (size_t n = 0; n < show.size() && at < w; ++n) {
+    const HintPart& q = parts[show[n]];
+    const SkColor col = q.lit ? x.th.ink : x.th.flat ? x.th.mut : pageC(0xff7d8292);
+    float keysW = 0;
+    for (const std::string& k : q.keys) keysW += widthOf(keyFont, k) + 12;
+    std::string t = q.keys.empty() ? q.text : q.rest;
     float tw = widthOf(f, t);
-    if (at + tw > w) {  // no room: a whole part goes, only the first one is cut
-      if (i) break;
-      while (!t.empty() && at + tw > w) {
+    if (at + keysW + tw > w) {  // no room: a whole part goes, only the first one is cut
+      if (n) break;
+      while (!t.empty() && at + keysW + tw > w) {
         while (!t.empty() && ((unsigned char)t.back() & 0xC0) == 0x80) t.pop_back();
         if (!t.empty()) t.pop_back();
         tw = widthOf(f, t + "…");
@@ -147,8 +182,18 @@ void HintLine::paint(SkCanvas* c, const Ctx& x) {
     }
     SkPaint p;
     p.setAntiAlias(true);
-    p.setColor(parts[i].lit ? x.th.ink : x.th.flat ? x.th.mut : pageC(0xff7d8292));
-    utf8::draw(c, t, at, x.th.flat ? 17.5f : 19, f, p);  // on the line of the Browser button's name
+    p.setColor(col);
+    for (const std::string& k : q.keys) {
+      const float kw = widthOf(keyFont, k) + 8;
+      SkPaint cap = p;
+      cap.setStroke(true);
+      cap.setStrokeWidth(1);
+      c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(at + .5f, base - 10.5f, kw, 14), 3, 3), cap);
+      c->drawLine(at + 2, base + 4.5f, at + kw - 1, base + 4.5f, cap);  // the key's lower edge
+      utf8::draw(c, k, at + 4.5f, base - .5f, keyFont, p);
+      at += kw + 4;
+    }
+    utf8::draw(c, t, at, base, f, p);
     at += tw + 14;
   }
 }

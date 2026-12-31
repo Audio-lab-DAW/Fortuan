@@ -11,6 +11,7 @@
 
 #include "../../dsp/al_fft.h"
 #include "arrange/arrange.h"
+#include "arrange/master_map.h"
 #include "arrange/draw_util.h"
 #include "arrange/polyline.h"
 #include "core/ui/materials.h"
@@ -420,14 +421,34 @@ void MapWave::paint(SkCanvas* c, const Ctx& x) {
     if (hx >= -2 && hx <= b.width() + 2) c->drawRect(SkRect::MakeXYWH(hx, 0, std::max(1.f, px), b.height()), fillP(withAlpha(0xffffffff, 0.9f)));
   }
   if (b.height() >= 34) {
-    if (!fLive && fSongT.chunks.empty()) {
-      const char* e = b.width() > 170 ? "Play song to draw its wave" : "Play to draw it";
-      SkFont g = f;
-      g.setSize(11);
-      const float ew = utf8::width(g, e);
-      // under the row of switches; no room there: no hint
-      const float y = std::max(b.centerY() - 4, switches ? switches->frame().bottom() - frame().top() + 11 : 0);
-      if (y <= b.height() - 5 && ew < b.width() - 8) utf8::draw(c, e, b.centerX() - ew / 2, y, g, fillP(SkColorSetARGB(90, 255, 255, 255)));
+    song::Song* song = fS->song();
+    if (!fLive && fSongT.chunks.empty() && song) {
+      // nothing played yet: the song's shape as its clips and notes give it, drawn at once (roast r4-map)
+      fS->master.update(*song);
+      const double gain = masterGainOf(*song);
+      const float mid = std::round((b.centerY() + (switches ? (switches->frame().bottom() - frame().top()) / 2 : 0)) * 1.f), half = std::max(6.f, b.bottom() - mid - 3);
+      bool any = false;
+      SkPaint bar = fillP(SkColorSetARGB(150, 150, 160, 176));  // colour: the Map is dark in every theme, a faint grey reads on it
+      for (float px0 = 0; px0 < b.width(); px0 += 2) {
+        // the whole song fitted to the picture (the live view has nothing before its playhead yet)
+        const double per = fS->master.cells() / (double)b.width();
+        const int from = (int)(px0 * per), to = std::max(from + 1, (int)((px0 + 2) * per));
+        float hi = 0;
+        for (int i = std::max(0, from); i < std::min(to, fS->master.cells()); ++i) hi = std::max({hi, fS->master.cell(i).mx, -fS->master.cell(i).mn});
+        const float h = std::min(1.f, hi * (float)gain) * half;
+        if (h < 0.5f) continue;
+        c->drawRect(SkRect::MakeLTRB(px0, mid - h, px0 + 1.5f, mid + h), bar);
+        any = true;
+      }
+      if (!any) {
+        const char* e = b.width() > 170 ? "Play song to draw its wave" : "Play to draw it";
+        SkFont g = f;
+        g.setSize(11);
+        const float ew = utf8::width(g, e);
+        // under the row of switches; no room there: no hint
+        const float y = std::max(b.centerY() - 4, switches ? switches->frame().bottom() - frame().top() + 11 : 0);
+        if (y <= b.height() - 5 && ew < b.width() - 8) utf8::draw(c, e, b.centerX() - ew / 2, y, g, fillP(SkColorSetARGB(90, 255, 255, 255)));
+      }
     }
   }
 }

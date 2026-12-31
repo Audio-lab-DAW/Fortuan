@@ -437,7 +437,7 @@ void ArrangeScreen::recordMenu(View* at) {
     v.back().checked = cmdOn && cmdOn("rec.computerSong");
   }
   v.push_back({"-"});
-  for (auto [name, id] : {std::pair{"Punch in and out: only between the locators", "rec.punch"}, std::pair{"Fixed length: stop recording by itself", "rec.fixed"}, std::pair{"Quantize notes while recording", "rec.quantize"},
+  for (auto [name, id] : {std::pair{"Record Only Inside Loop", "rec.punch"}, std::pair{"Stop Recording by Itself", "rec.fixed"}, std::pair{"Quantize notes while recording", "rec.quantize"},
                           std::pair{"Loop recording of notes: one take lane per pass", "rec.midiTakes"}}) {
     const size_t n = v.size();
     addCmd(v, name, id);

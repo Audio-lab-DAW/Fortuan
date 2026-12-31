@@ -118,6 +118,7 @@ class WebGroup : public View {
 // divides the hint; a part that begins with "Shift: ", "Mod: " or "Alt: " is bright while that key is held
 class HintLine : public View {
  public:
+  static constexpr const char* kSoundOn = "Sound On";  // what it says while the engine plays the song
   HintLine();
   const std::string& text() const { return fStatus; }
   void setText(const std::string& status);

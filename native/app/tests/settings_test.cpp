@@ -2245,6 +2245,7 @@ void testScreenRate(const std::string& out) {
   Rig r(dir, out);
   r.host.hz = 240;
   r.app->newSong("");
+  r.fr().prefs.set("performance.more", Json(true));  // the rows looked at stand behind More
   openSettings(r.win(), r.fr().prefs, nullptr, "performance");
   r.settle(0.3);
   auto closed = [&](const char* row, const std::string& text) { View* v = r.findAny(row); return v && r.find(v, text + "  ▾"); };
@@ -2282,6 +2283,7 @@ void testPages(const std::string& out) {
   const float k = 2;
   r.host.hz = 240;  // the widest text of the Frame limit
   r.fr().prefs.set("general.splash", Json(false));
+  r.fr().prefs.set("performance.more", Json(true));  // every row has its place
   if (!gPagesTheme.empty()) r.fr().prefs.set("look.theme", Json(gPagesTheme));
   r.app->newSong("");
   r.settle(0.3);
@@ -2374,6 +2376,8 @@ void testPages(const std::string& out) {
     if (t.id != "mixer" && t.id != "plugins")
       for (auto& row : t.rows) {
         if (row.kind == SettingRow::Header || row.id == "layout.order" || row.id == "layout.headersRight") continue;
+        // rows of another format or of stems show only once the export makes use of them (roast r1-export)
+        if (row.id == "export.flac" || row.id == "export.mp3" || row.id == "export.stemsByGroup") continue;
         bool has = false;
         for (auto& d : said) has |= d == row.label || d.rfind(row.label + ": ", 0) == 0 || (row.id == "look.theme" && d.rfind("Theme: ", 0) == 0);
         if (!has) { ++missing; std::printf("     no place on its page: %s\n", row.id.c_str()); }

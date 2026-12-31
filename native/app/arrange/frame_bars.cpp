@@ -898,13 +898,8 @@ void LocatorLcd::paintFlat(SkCanvas* c, const Ctx& x) {
   if (hovered()) c->drawRRect(SkRRect::MakeRectXY(b, ctlCorner(4), ctlCorner(4)), fillP(shaded(th.strip)));
   const float left = 4, right = b.right() - 3;
   float nx = left;
-  if (sec) {
-    SkPaint p = fillP(sec->color);
-    p.setAntiAlias(true);
-    if (look == Line) { c->drawRect(SkRect::MakeXYWH(nx, 4, 2, 8), p); nx += 6; }
-    else if (look == Flag) { drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(nx - 1, 3, 10, 10), sec->color); nx += 12; }
-    else { c->drawCircle(nx + 2.5f, 8, 2.5f, p); nx += 9; }
-  }
+  // the sign of a start or an end stands beside the part's name, so two ends in the same part are never alike
+  if (sec) { drawIcon(c, fEnd ? kLocR : kLocL, SkRect::MakeXYWH(nx - 1, 3, 10, 10), sec->color); nx += 12; }
   std::string n = sec ? sec->name : fEnd ? "Loop end" : "Loop start";
   const SkFont nf = x.text.inter(400, 10);
   if (const float room = right - nx; utf8::width(nf, n) > room) {

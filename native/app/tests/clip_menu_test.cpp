@@ -154,6 +154,7 @@ struct Rig {
     closeAll();
     auto s = std::make_unique<song::Song>();
     s->openValue(v, "clip menu test " + std::to_string(++songs));
+    app->frame().prefs.set("arrange.menuAll", frame::Json("on"));  // the checks look all over the menu: the whole one (the short one has its own check)
     s->writeAudio(dir + "/audio" + std::to_string(songs), err);  // the song's audio folder
     for (auto& [id, x] : std::vector<std::pair<std::string, std::vector<float>>>{{"b1", hits(4, .5)}, {"b2", tones({{60}, {64}, {67}, {72}}, 1)}, {"b3", tones({{57, 60, 64}, {53, 57, 60}}, 2)}})
       if (s->addAudioAs(id, x, x, 48000, err).empty()) check(false, "the test audio: " + err);
@@ -655,6 +656,13 @@ void testAudio(Rig& R) {
     if (gEngine) check(peak(S, R.clip("m1")->buf) > .01, "the MIDI clip is heard in its bounce");
     S->undo(); R.A->edited(true); R.settle();
     check(!R.clip("c1")->turns && R.clip("m1")->midi, "undo takes it all back"); }
+  R.fresh();
+  R.app->frame().prefs.set("arrange.menuAll", frame::Json(""));  // as it ships: ten entries, the rest behind More (roast r1-menu)
+  R.menu("c2");
+  check(R.findTop("More") && !R.findTop("Paste as audio"), "the clip menu shows the most used, the rest wait behind More");
+  R.shot("menu_short");
+  { KeyEvent esc; esc.down = true; esc.key = Key::Escape; R.app->key(esc); R.settle(); }
+  R.app->frame().prefs.set("arrange.menuAll", frame::Json("on"));
   R.fresh();
   R.A->select({"m1"}, false);
   R.A->copySelection(false);

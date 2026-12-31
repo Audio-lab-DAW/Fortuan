@@ -327,7 +327,8 @@ void MapLevels::paintNumber(SkCanvas* c, const Ctx& x) {
   // the digits end at a fixed place, so the number does not wander while it changes
   const float nw = textW(x, "\u221200.0", big, true);
   rightText(c, x, t, x0 + nw, y, big, col, true);
-  if (x0 + nw + 4 + textW(x, "LUFS", 9) <= e + 3) textAt(c, x, "LUFS", x0 + nw + 4, y, 9, x.th.lab);
+  if (x0 + nw + 4 + textW(x, "LUFS now", 9) <= e + 3) textAt(c, x, "LUFS now", x0 + nw + 4, y, 9, x.th.lab);
+  else if (x0 + nw + 4 + textW(x, "LUFS", 9) <= e + 3) textAt(c, x, "LUFS", x0 + nw + 4, y, 9, x.th.lab);
   // the bar: where the loudness stands, and the target
   const float by = y + 9, w = e - x0;
   auto at = [&](float v) { return x0 + std::clamp((v - T + 18) / 24, 0.f, 1.f) * w; };

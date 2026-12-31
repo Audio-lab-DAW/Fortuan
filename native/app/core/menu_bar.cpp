@@ -681,7 +681,6 @@ const BarLine kBar[] = {
     item("Assistant", "help.assistant"),
     item("Connect Claude…", "help.connectClaude"),
     line(),
-    item("Key Sheet", "help.keySheet"),
     item("Keyboard Shortcuts…", "help.shortcuts"),
     item("What Is New", "help.whatsNew"),
     item("Send Feedback…", "help.feedback"),

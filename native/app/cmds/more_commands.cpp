@@ -264,6 +264,7 @@ void installMoreCommands(AppCore& app) {
     d.id = id;
     d.title = title;
     d.group = group;
+    d.palette = std::string(id) != "help.keySheet";  // a second name of help.shortcuts: its key stays, search shows one
     d.keywords = kw;
     d.run = std::move(run);
     d.checked = std::move(checked);

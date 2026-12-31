@@ -518,6 +518,7 @@ float ArrMapPanel::least(int i) const {
 }
 
 void ArrMapPanel::songEdited() {
+  if (fWaveV) fWaveV->songEdited();  // the shape drawn before Play (roast r4-map)
   const float w = songWidth();
   if (w == fGrow.to) return;
   if (!window() || hidden() || column()) { fGrow.w.jump(w); fGrow.to = w; widths(w); return; }

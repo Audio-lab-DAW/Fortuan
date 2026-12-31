@@ -302,6 +302,11 @@ class FileServices {
   std::string fMonSent;                           // the monitor list the engine has
 };
 
+// the song's key: what Song info says, else the key that fits its notes best (then guessed). root -1 = nothing to say.
+// The start screen's picture and the chord windows both ask here, so they never give two answers
+struct KeyFit { int root = -1; bool minor = false, guessed = false; };
+KeyFit fittingKey(const song::Song& s);
+
 // the pictures a .421 carries at its front: {"preview/icon.png" 512x512, "preview/wide.png" 1280x720}: the song's name,
 // tempo, length, track count and its arrangement from edge to edge (Finder, Explorer, the start screen): song_picture.cpp
 std::vector<std::pair<std::string, std::string>> songPreviews(const song::Song& s, sk_sp<SkFontMgr> fonts);

@@ -327,6 +327,12 @@ bool Toggle::tick(double now) {
 }
 
 void Toggle::paint(SkCanvas* c, const Ctx& x) {
+  if (grey) {
+    Theme t = x.th;
+    t.accentFill = t.mut;
+    drawTick(c, t, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered());
+    return;
+  }
   drawTick(c, x.th, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered());
 }
 

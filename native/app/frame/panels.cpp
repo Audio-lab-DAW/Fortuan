@@ -32,6 +32,12 @@ class ListRow : public View {
     fC = add<Label>(std::move(c), 1, Label::Mut);
   }
   std::function<void(SkPoint)> onMenu;  // right-click
+  // a small picture of a new song's tracks in their colours, in front; the names then stand in one column (roast r3-start)
+  void picture(std::vector<uint32_t> tracks) {
+    fTracks = std::move(tracks);
+    fA->width(112);
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 52);
+  }
   void setNote(const std::string& t) { fC->setText(t); }
   // a sign before the words (the history's steps): room of its own, the picture by what was done
   void setSign(const ui::Glyph& g) {
@@ -44,6 +50,15 @@ class ListRow : public View {
   void setCurrent(bool c) { if (c != fCur) { fCur = c; invalidate(); } }
   void dim(bool d) { fA->setRole(d ? Label::Dis : Label::Ink); fB->setRole(d ? Label::Dis : Label::Lab); }
   void paint(SkCanvas* c, const Ctx& x) override {
+    if (!fTracks.empty()) {
+      const float h = std::min(30.f, bounds().height() - 4), step = h / (float)std::max<size_t>(6, fTracks.size());
+      float y = bounds().centerY() - step * (float)fTracks.size() / 2;
+      for (size_t i = 0; i < fTracks.size(); ++i, y += step) {
+        SkPaint t;
+        t.setColor(fTracks[i]);
+        c->drawRect(SkRect::MakeXYWH(8, y, 36, std::max(1.f, step - 1)), t);
+      }
+    }
     const auto sign = [&] {
       if (fSignRoom && fSign) ui::drawGlyph(c, fSign, {16, bounds().centerY()}, ui::familyColor(x.th, fSign.family), 14);
     };
@@ -66,7 +81,20 @@ class ListRow : public View {
   Label *fA, *fB, *fC;
   bool fCur = false, fSignRoom = false;
   ui::Glyph fSign;
+  std::vector<uint32_t> fTracks;
 };
+
+// the colours of a built-in new song's tracks, as core/templates.cpp lays them out
+std::vector<uint32_t> trackPicture(const std::string& key) {
+  constexpr uint32_t R = 0xffff6b6b, O = 0xffff9a3c, Y = 0xfff5c84c, G = 0xff3ecf8e, B = 0xff4c8dff, S = 0xff4cc9f0, P = 0xffff7ac8, M = 0xfff72585;  // colour: the colours of the tracks in a new song, the same in every theme
+  if (key == "beat") return {R, R, R, R, O, G, G, G, G, B, P};
+  if (key == "band") return {R, R, R, R, R, R, O, Y, Y, Y, Y, G, B, B, B, B};
+  if (key == "song") return {B, B, Y, G, R, O};
+  if (key == "voice") return {B, B, S, S, G, P};
+  if (key == "mix") return {R, R, R, O, O, G, G, G, G, B, B, B};
+  if (key.empty()) return {S, M};
+  return {};
+}
 
 // a recent song: the large picture its file carries, its name and folder under it. The pictures are read one per frame after
 // the start screen opened, so it opens at once.
@@ -216,7 +244,7 @@ const std::vector<Template>& builtinTemplates() {
 }
 
 View* openStart(Window& w, const std::vector<std::string>& recent, StartActions a, bool showAtStart) {
-  auto box = std::make_unique<PanelBox>(1006);
+  auto box = std::make_unique<PanelBox>(1066);
   PanelBox* b = box.get();
   Window* win = &w;
   View* top = b->add<View>();
@@ -226,7 +254,7 @@ View* openStart(Window& w, const std::vector<std::string>& recent, StartActions 
   View* body = b->add<View>();
   body->row().gap(18);
   View* left = body->add<View>();
-  left->width(324).gap(6);
+  left->width(384).gap(6);
   left->add<Label>("New project", 1, Label::Mut, 600);
   auto rows = std::make_shared<std::vector<std::pair<ListRow*, Template>>>();
   auto cur = std::make_shared<std::string>(a.forNew);
@@ -245,6 +273,7 @@ View* openStart(Window& w, const std::vector<std::string>& recent, StartActions 
       }
       openMenu(*win, std::move(m), p);
     };
+    if (auto pic = trackPicture(tc.key); !pic.empty()) r->picture(std::move(pic));
     rows->push_back({r, tc});
   };
   row(left, {"", "Empty song", "One instrument and one audio track", 120});

@@ -38,6 +38,8 @@ class SampleHost {
   // To Sampler: the sample on every key of a new Sampler track. false + why when it cannot.
   virtual bool toSampler(const Sample&, std::string* why) { if (why) *why = "There is no Sampler here"; return false; }
   virtual void pickFolder(std::function<void(const std::string&)> done) = 0;
+  // the recordings the open song holds, listed while no folder of samples was added (roast r4-samples)
+  virtual std::vector<Sample> songSounds() { return {}; }
 };
 
 class SampleRow;

@@ -257,7 +257,7 @@ void LoudButton::paint(SkCanvas* c, const Ctx& x) {
   const std::string t = loudNumber(fM.S);
   const SkColor ink = flat ? x.th.ink : SK_ColorWHITE;
   utf8::draw(c, t, b.right() - 5 - utf8::width(num, t), b.top() + 16, num, fillP(sounds || hot ? ink : withAlpha(ink, 0.6f)));
-  utf8::draw(c, "LUFS", b.right() - 5 - utf8::width(unit, "LUFS"), b.top() + 23.3f, unit, fillP(flat ? x.th.lab : pageC(0xff8a8f9c)));
+  utf8::draw(c, "LUFS now", b.right() - 5 - utf8::width(unit, "LUFS now"), b.top() + 23.3f, unit, fillP(flat ? x.th.lab : pageC(0xff8a8f9c)));
 }
 
 // ============================================================================================ the window

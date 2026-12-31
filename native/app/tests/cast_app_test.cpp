@@ -283,6 +283,7 @@ int main(int argc, char** argv) {
         "the matrix names what a recorded sound gives and takes");
 
   // ================================================================================ from a clip
+  app->frame().prefs.set("arrange.menuAll", frame::Json("on"));  // the whole clip menu, as in the clip menu checks (roast r1-menu)
   {
     int at = -1;
     std::string err;

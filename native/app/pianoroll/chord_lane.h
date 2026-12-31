@@ -27,7 +27,10 @@ std::string roman(const Key7& k, const LaneChord& c);  // "vi", "bVII", "vii°"
 SkColor chordColor(int root);                          // a colour for each chord (Ilja's pick, 31 Dec 2026), neighbours in fifths apart
 int chordJob(const Key7& k, const LaneChord& c);        // 0 home, 1 away, 2 tension, 3 outside the key: the lane's colours
 
-struct Progression { const char* name; int deg[4]; };
+struct Progression { const char* name; int deg[4]; bool minor = false; };
+// its four chords in the song's key: a major progression in a minor key stands in that key's relative major (A minor: C G Am F)
+std::vector<LaneChord> progressionChords(const Key7& k, const Progression& p, bool sevenths = false);
+std::string progressionName(const Key7& k, const Progression& p, bool sevenths = false);  // "Pop: C G Am F"
 const std::vector<Progression>& progressions();        // the page's FTC.PRE
 Lane fillBars(const Lane& pattern, double from, double to);  // one chord per bar, the pattern repeats
 Lane replaceRange(const Lane& l, double from, double to, const Lane& with);

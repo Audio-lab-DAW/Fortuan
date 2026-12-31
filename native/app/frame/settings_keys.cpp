@@ -1,5 +1,8 @@
 #include "frame/settings_keys.h"
 
+#include "arrange/mouse_tools.h"
+#include "core/ui/menu_icons.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -598,6 +601,19 @@ class KeysPage : public View {
     }
     if (v.empty()) return q;
     q.text = onKeycap(v[0]->title);
+    // a picture instead of half a word; the whole name comes on pointing at it (roast r3-keys)
+    using T = ui::ArrangeScreen::Tool;
+    static const std::pair<const char*, T> tools[] = {{"tool.pointer", T::Pointer}, {"tool.range", T::Marquee}, {"tool.scissors", T::Scissors}, {"tool.pencil", T::Pencil}, {"tool.eraser", T::Eraser}};
+    for (auto& [id, t] : tools)
+      if (v[0]->id == id) q.icon = [t = t](SkCanvas* c, const SkRect& r, SkColor col) { ui::drawToolIcon(c, t, r, col); };
+    ui::Glyph g = ui::menuGlyph(v[0]->title);
+    // what the first word does not tell: by the words of the name
+    static const std::pair<const char*, const char*> more[] = {{"Point at", "info"}, {"Next", "find"}, {"Full screen", "fit"}, {"Hand", "move"}, {"Slide", "move"},
+        {"Deactivate", "power"}, {"Fold", "folder"}, {"Metronome", "clock"}, {"Narrower", "grid"}, {"Wider", "grid"}, {"Smart", "grid"}, {"Cycle", "loop"}, {"Mouse", "sliders"}};
+    for (auto& [word, name] : more)
+      if (!g && v[0]->title.rfind(word, 0) == 0) g = ui::glyphNamed(name);
+    if (g && !q.icon)
+      q.icon = [g](SkCanvas* c, const SkRect& r, SkColor col) { ui::drawGlyph(c, g, {r.centerX(), r.centerY()}, col, r.width()); };
     q.color = tabColor(chapterOf(*v[0]).tab, window()->theme());
     q.tip = Registry::shortcutText(k, m) + ": " + v[0]->title;
     for (size_t i = 1; i < v.size(); ++i) q.tip += ". " + std::string(v[i]->where == "notes" ? "In note editor: " : "In arrangement: ") + v[i]->title;

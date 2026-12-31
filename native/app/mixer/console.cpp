@@ -790,7 +790,8 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     else std::snprintf(a, sizeof a, "-");
     const float big = fLoud.width() < 96 ? 16 : 20, aw = txtW(x, a, big, true, true);
     drawTxt(c, x, a, fLoud.left(), fLoud.top() + 17, big, th.ink, fLoud.width() - 14, false, true, true);
-    if (fLoud.left() + aw + 4 + txtW(x, "LUFS", 9, false, true) <= fLoud.right()) drawTxt(c, x, "LUFS", fLoud.left() + aw + 4, fLoud.top() + 17, 9, lab, 40, false, true);
+    const char* unit = fLoud.left() + aw + 4 + txtW(x, "LUFS now", 9, false, true) <= fLoud.right() ? "LUFS now" : "LUFS";
+    if (fLoud.left() + aw + 4 + txtW(x, unit, 9, false, true) <= fLoud.right()) drawTxt(c, x, unit, fLoud.left() + aw + 4, fLoud.top() + 17, 9, lab, 60, false, true);
     const bool hot = fP->peakOf("@master") > 1;  // the clip light: red once the Master went over 0 dB, until it is clicked
     c->drawCircle(fLoud.right() - 5, fLoud.top() + 6, 3, fillP(hot ? 0xffff3b3b : pageC(0xff2c2e36)));
     const SkRect bar = SkRect::MakeLTRB(fLoud.left(), fLoud.top() + 23, fLoud.right(), fLoud.top() + 26);
@@ -873,7 +874,7 @@ void MixerStrip::paintConsole(SkCanvas* c, const Ctx& x, Lit& lit) {
     struct Tick { double db; const char* t; };
     const bool finer = fOpen == MixerPanel::kSecLevel && !brief;  // the opened level: every 6 dB
     // small, and faint until the channel is pointed at or selected (Settings > Mixer > dB numbers)
-    const SkColor quiet = o.numbers == MixerOpts::kFaint && !sel && !hovered() && !fOpen ? mix(lab, levelBlock(), 0.45f) : lab;
+    const SkColor quiet = o.numbers == MixerOpts::kFaint && !sel && !hovered() && !fOpen ? mix(lab, levelBlock(), 0.12f) : lab;  // still readable (roast r1-dim)
     for (Tick k : {Tick{6, "+6"}, Tick{0, "0"}, Tick{-6, "-6"}, Tick{-12, "-12"}, Tick{-18, "-18"}, Tick{-24, "-24"}, Tick{-40, "-40"}}) {
       if (!nums || (brief && k.db == -40) || (!finer && (k.db == -6 || k.db == -18))) continue;
       if (o.numbers == MixerOpts::kThree && !finer && k.db != 0 && k.db != -12 && k.db != -40) continue;

@@ -1286,28 +1286,34 @@ std::vector<std::string> Song::drawnLanes(int track) const {
   return out;
 }
 
-bool Song::setLanes(int track, const std::vector<std::string>& keys) {
-  if (track < 0 || track >= (int)tracks.size()) return false;
-  fm::Tx t = fStore.begin(keys.empty() ? "Hide lanes" : "Show lanes");
-  Value tr = t.root().get("tracks").at(track);
-  std::vector<Value> L;
-  for (const std::string& k : keys) L.push_back(Str(k));
-  if (tr.get("lanes").size()) tr = with(tr, "lanesPrev", tr.get("lanes"));
-  t.set(trackP(track), with(tr, "lanes", fm::makeArr(std::move(L))));
-  return t.commit();
+// Which lanes are open is how the song is looked at, not the music: no undo step and no unsaved dot (roast r2-undo)
+bool Song::showLaneSets(const std::map<std::string, std::vector<std::string>>& byId, bool keepPrev) {
+  auto same = [&](const Track& t, const std::vector<std::string>& keys) { return t.lanes.size() == keys.size() && [&] {
+    for (size_t k = 0; k < keys.size(); ++k) if (t.lanes[k].key != keys[k]) return false;
+    return true; }(); };
+  if (std::all_of(tracks.begin(), tracks.end(), [&](const Track& t) { auto it = byId.find(t.id); return it == byId.end() || same(t, it->second); })) return false;
+  const bool saved = !dirty();
+  fStore.view([&](fm::Tx& t) {
+    for (size_t i = 0; i < t.root().get("tracks").size(); ++i) {
+      Value tr = t.root().get("tracks").at(i);
+      auto it = byId.find(text(tr.get("id")));
+      if (it == byId.end()) continue;
+      std::vector<Value> L;
+      for (const std::string& k : it->second) L.push_back(Str(k));
+      if (keepPrev && tr.get("lanes").size()) tr = with(tr, "lanesPrev", tr.get("lanes"));
+      t.set(trackP((int)i), with(tr, "lanes", fm::makeArr(std::move(L))));
+    }
+  });
+  if (saved) fSavedSeq = fStore.seq(), fSavedRoot = fStore.root();
+  return true;
 }
 
-bool Song::setAllLanes(const std::map<std::string, std::vector<std::string>>& byId) {
-  fm::Tx t = fStore.begin("Automation lanes");
-  for (size_t i = 0; i < tracks.size(); ++i) {
-    auto it = byId.find(tracks[i].id);
-    if (it == byId.end()) continue;
-    std::vector<Value> L;
-    for (const std::string& k : it->second) L.push_back(Str(k));
-    t.set(trackP((int)i), with(t.root().get("tracks").at(i), "lanes", fm::makeArr(std::move(L))));
-  }
-  return t.commit();
+bool Song::setLanes(int track, const std::vector<std::string>& keys) {
+  if (track < 0 || track >= (int)tracks.size()) return false;
+  return showLaneSets({{tracks[(size_t)track].id, keys}}, true);
 }
+
+bool Song::setAllLanes(const std::map<std::string, std::vector<std::string>>& byId) { return showLaneSets(byId, false); }
 
 bool Song::toggleLanes(int track) {
   if (track < 0 || track >= (int)tracks.size()) return false;

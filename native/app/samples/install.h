@@ -21,6 +21,7 @@ SamplesFeature* installSamples(frame::AppFrame& f, ui::Window& w, ui::ArrangeScr
 class ArrangeSampleHost : public SampleHost {
  public:
   ArrangeSampleHost(Host& host, ui::ArrangeScreen* arr) : fHost(host), fArr(arr) {}
+  std::vector<Sample> songSounds() override;
   SongInfo song() override;
   bool preview(const Sample& s, double rate, std::string* why) override;
   bool insert(const Sample& s, std::string* why) override;

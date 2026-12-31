@@ -22,6 +22,7 @@ bool ArrangeScreen::flagOf(Flag what, int t) const {
 }
 
 void ArrangeScreen::flagsChanged(const std::vector<double>& was, const std::vector<char>& wasHeard, const std::vector<int>& tracks, bool mute) {
+  for (ArrMapPanel* mp : fMaps) mp->songEdited();  // the shape drawn before Play leaves out what is silent (roast r4-map)
   // only what shows it is redrawn: the track's own header, and for Mute its clips and the thin bars it has in the rows of
   // the groups around it (Solo changes nothing in the clips). Before, every click drew the whole arrangement again.
   for (int t : tracks) {
