@@ -7,7 +7,7 @@
 // `skipped`, so a real song plays with what there is; the checks use strict mode, where it is an error.
 // Audio clips (the bridge): "aclips":[{"file":"k.wav","at":beat,"off":seconds,"dur":seconds,"gain":1,"fi":s,"fo":s,"ki":1,"ko":1,"si":0,"so":0}] on a node (with an instrument too: they join behind it, before the devices; "ain":true hands them to an instrument that listens instead); the
 // file is a 32-bit float WAV (mono or stereo), read once per load (and kept in `cache` across loads), resampled
-// (dsp/al_resample.h) when its rate is not the graph's.
+// (dsp/al_resample.h, its fine grade) when its rate is not the graph's.
 #pragma once
 #include "../../common/json.h"
 #include "../../common/wav.h"
@@ -16,6 +16,7 @@
 #include "../../dsp/al_resample.h"
 #include "scene_doc.h"
 #include "../plug/plug_hooks.h"   // task NB, N4: VST3 plug-ins (filled in by alengine when built with the SDK)
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <fstream>
@@ -24,6 +25,7 @@
 #include <memory>
 #include <mutex>
 #include <sstream>
+#include <thread>
 
 namespace al {
 
@@ -58,12 +60,17 @@ inline bool loadAudioFile(const std::string& path, double sr, SceneOpts& o, Scen
     if ((double)w.sr == sr) {
         L->resize(m); R->resize(m);
         for (size_t i = 0; i < m; i++) { (*L)[i] = w.data[i * w.ch]; (*R)[i] = w.ch > 1 ? w.data[i * w.ch + 1] : (*L)[i]; }
-    } else {                                     // another rate (44.1 kHz audio in a 48 kHz song): the shared band-limited converter
+    } else {                                     // another rate (44.1 kHz audio in a 48 kHz song): the shared band-limited converter, its fine grade
         const size_t n = m ? (size_t)std::floor((m - 1) * sr / (double)w.sr) + 1 : 0;
+#ifdef __EMSCRIPTEN__
+        const int threads = 1;
+#else
+        const int threads = std::clamp((int)std::thread::hardware_concurrency() / 2, 1, 4);
+#endif
         L->resize(n);
-        const dsp::Resampler rs((double)w.sr, sr);
-        rs.run(w.data.data(), m, (size_t)w.ch, L->data(), n);
-        if (w.ch > 1) { R->resize(n); rs.run(w.data.data() + 1, m, (size_t)w.ch, R->data(), n); } else *R = *L;
+        const dsp::Resampler rs((double)w.sr, sr, dsp::Resampler::fine);
+        rs.runSplit(w.data.data(), m, (size_t)w.ch, L->data(), n, threads);
+        if (w.ch > 1) { R->resize(n); rs.runSplit(w.data.data() + 1, m, (size_t)w.ch, R->data(), n, threads); } else *R = *L;
     }
     out.L = L; out.R = R;
     if (o.cache) (*o.cache)[key] = out;
