@@ -15,6 +15,7 @@
 
 #include "arrange/range_box.h"
 #include "crash/crash.h"
+#include "crash/use_log.h"
 #include "core/ui/sharp.h"
 #include "core/ui/grab.h"
 #include "core/ui/type_value.h"
@@ -191,7 +192,10 @@ void ArrangeScreen::refreshButtons() {
 
 void ArrangeScreen::edited(bool reload) {
   if (!fSong) return;
-  if (const auto& u = fSong->history().undoSteps(); !u.empty()) crash::step("edit: " + u.back().label);
+  if (const auto& u = fSong->history().undoSteps(); !u.empty()) {
+    crash::step("edit: " + u.back().label);
+    if (use::on()) use::edited(u.back().label, u.back().time, fSong->canRedo(), u.back().ops);
+  }
   ++phEpoch;
   if (fClock && !playing()) fClock->set(fBeat, fSong.get());  // the song's parts, tempo and length stand in it
   syncLive();

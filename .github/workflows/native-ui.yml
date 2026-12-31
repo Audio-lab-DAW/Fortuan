@@ -353,6 +353,8 @@ jobs:
         run: |
           set -o pipefail
           build/fortuan_native_crash_test --out nui-out/crash | tee crash.txt
+          build/fortuan_native_use_log_test --bench
+          python3 tools/use-log/test_use.py
           { echo "### Linux crash reports"; echo; echo '```'; grep -v '^ok' crash.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Cloud (songs between two computers, a made-up server, the own server's program)
         run: |

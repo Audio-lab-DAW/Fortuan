@@ -14,6 +14,7 @@
 #include "core/ui/text_area.h"
 #include "core/ui/widgets.h"
 #include "crash/crash.h"
+#include "crash/use_log.h"
 #include "feedback/feedback.h"
 #include "fn_version.h"
 #include "frame/frame.h"
@@ -511,6 +512,34 @@ int main(int argc, char** argv) {
     std::vector<std::string> sent = {"aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"};
     const auto said = feedback::fixedFor("# x\naaaaaaaaaaaa 1.872 closing the Mixer\r\nbbbbbbbbbbbb 1.872 closing the Mixer\nnothing\n", sent);
     check(said == std::vector<std::string>{"Fixed in 1.872: closing the Mixer"} && sent == std::vector<std::string>{"cccccccccccc"}, "a repaired crash is said once to who reported it");
+  }
+  {  // ---- the use log: off until it is switched on, then what is done here stands in it
+    const std::string dir = feedback::useFolder(*app);
+    check(!use::on() && !fs::exists(dir), "the use log is off");
+    prefs.set("developer.useLog", frame::Json(true));
+    check(use::on(), "and on at once");
+    app->ui().notify("Could not save the song", 3);
+    click(b);
+    settle(0.4);
+    if (View* t = findIn(win(), [](View* v) { return v->typing(); })) click(t);
+    for (Key k : {Key::S, Key::E}) key(k);
+    type("my secret words");
+    app->key({true, false, Key::Escape, 0});
+    app->frame().cmds.run("transport.metronome");
+    app->pointer({PointerEvent::Down, 600, 400});
+    app->pointer({PointerEvent::Move, 650, 430});
+    app->pointer({PointerEvent::Up, 650, 430});
+    prefs.set("developer.useLog", frame::Json(false));
+    check(!use::on(), "off again at once");
+    std::string s;
+    for (auto& e : fs::directory_iterator(dir)) { std::ifstream f(e.path(), std::ios::binary); s.append((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()); }
+    for (const char* w : {" start Fortuan ", " state ", " says 3 Could not save", " press left ", " do command transport.metronome", " type keys x2", " drag 600,400 to 650,430", " end closed"}) check(s.find(w) != std::string::npos, std::string("in the use log:") + w);
+    check(s.find("secret") == std::string::npos, "never what is typed");
+    std::ofstream(dir + "/on") << "";
+    feedback::installUse(*app);
+    check(use::on() && prefs.flag("developer.useLog") && !fs::exists(dir + "/on"), "a file named on switches it on, once");
+    prefs.set("developer.useLog", frame::Json(false));
+    std::printf("%s\n", s.substr(std::min<size_t>(s.size(), 64)).c_str());
   }
   prefs.set("look.theme", frame::Json(std::string("light")));
   click(b);

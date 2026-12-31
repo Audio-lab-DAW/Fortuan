@@ -458,7 +458,7 @@ if(WIN32)
 endif()  # task NGP7: the last parity commands
 target_sources(fn_core PRIVATE setup/items.cpp setup/pics.cpp setup/example.cpp setup/setup.cpp)  # the setup of a new app, and "Set up again"
 target_sources(fn_core PRIVATE lessons/lessons.cpp lessons/guide.cpp lessons/pics.cpp lessons/hand.cpp lessons/places.cpp lessons/first_steps.cpp lessons/more_steps.cpp lessons/film_steps.cpp lessons/help_menu.cpp lessons/find.cpp)  # Tutorials and the ? menu
-target_sources(fn_core PRIVATE core/ui/text_area.cpp feedback/feedback.cpp feedback/window.cpp feedback/screenshot.cpp feedback/crash_window.cpp feedback/trouble.cpp crash/crash.cpp)  # Feedback: the window beside ?, its screenshot; crash reports
+target_sources(fn_core PRIVATE core/ui/text_area.cpp feedback/feedback.cpp feedback/window.cpp feedback/screenshot.cpp feedback/crash_window.cpp feedback/trouble.cpp feedback/use.cpp crash/use_log.cpp crash/crash.cpp)  # Feedback: the window beside ?, its screenshot; crash reports
 target_sources(fn_core PRIVATE cloud/place.cpp cloud/keeper.cpp cloud/cloud.cpp cloud/window.cpp)  # songs in the user's own cloud
 target_sources(fn_core PRIVATE together/parts.cpp together/folder.cpp together/together.cpp together/sound.cpp together/outside.cpp together/have.cpp together/window.cpp)  # one song, several people
 target_sources(fn_core PRIVATE tips/tips.cpp tips/stage.cpp tips/demo_song.cpp tips/tips_window.cpp)  # Tips: every function on the real thing
@@ -841,6 +841,8 @@ if(NOT EMSCRIPTEN)
   target_link_libraries(fortuan_native_feedback_test PRIVATE fn_core)
   add_executable(fortuan_native_crash_test tests/crash_test.cpp)
   target_link_libraries(fortuan_native_crash_test PRIVATE fn_core)
+  add_executable(fortuan_native_use_log_test tests/use_log_test.cpp)
+  target_link_libraries(fortuan_native_use_log_test PRIVATE fn_core)
   add_executable(fortuan_native_cloud_test tests/cloud_test.cpp)
   target_link_libraries(fortuan_native_cloud_test PRIVATE fn_core)
   add_executable(fortuan_native_together_test tests/together_test.cpp)
@@ -1123,6 +1125,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME overview COMMAND fortuan_native_overview_test --out ${CMAKE_BINARY_DIR}/overview-out)
   add_test(NAME master COMMAND fortuan_native_master_test --out ${CMAKE_BINARY_DIR}/master-out)
   add_test(NAME crash COMMAND fortuan_native_crash_test --out ${CMAKE_BINARY_DIR}/crash-out)
+  add_test(NAME use_log COMMAND fortuan_native_use_log_test)
   add_test(NAME cloud COMMAND fortuan_native_cloud_test --out ${CMAKE_BINARY_DIR}/cloud-out)
   add_test(NAME together COMMAND fortuan_native_together_test --out ${CMAKE_BINARY_DIR}/together-out)
   add_test(NAME feedback COMMAND fortuan_native_feedback_test --out ${CMAKE_BINARY_DIR}/feedback-out)

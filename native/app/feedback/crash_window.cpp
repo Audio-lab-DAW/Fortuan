@@ -133,6 +133,7 @@ void installCrash(AppCore& app) {
     if (!A || !A->song()) return v;
     for (auto& t : A->song()->tracks) { v.push_back(t.name); for (auto& c : t.clips) v.push_back(c.name); }
     for (auto& s : A->song()->sections) v.push_back(s.name);
+    v.push_back(A->song()->name);
     return v;
   };
   crash::state = [a] {

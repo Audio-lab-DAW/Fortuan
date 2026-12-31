@@ -1,6 +1,7 @@
 // Fortuan Native: crash reports (see crash.h): the mapped file, the steps, and what runs in the moment of a crash. That part
 // may call almost nothing: no memory is asked for, no lock is taken, everything it writes to is there already.
 #include "crash/crash.h"
+#include "crash/use_log.h"
 
 #include <algorithm>
 #include <atomic>
@@ -508,6 +509,7 @@ const Report* last() { return gLast.get(); }
 void setLast(std::unique_ptr<Report> r) { gLast = std::move(r); }
 
 void end() {
+  use::end();
   if (gT && gT->state == Running) gT->state = Clean;
 }
 
@@ -550,6 +552,7 @@ std::string without(std::string s, const std::vector<std::string>& given) {
 }
 
 void step(std::string_view text) {
+  if (use::on() && !text.empty() && text.rfind("edit: ", 0) != 0) use::clean("do", std::string(text));  // an edit has a line of its own, with its values
   if (!gT || text.empty()) return;
   const uint32_t n = gT->count;
   if (n && text == gRaw) {
@@ -567,7 +570,7 @@ void step(std::string_view text) {
 }
 
 Doing::Doing(std::string_view what) {
-  if (!gT) return;
+  if (!gT) { if (use::on()) step(what); return; }
   if (state) put(gT->now, state());
   step(what);
   fWas = get(gT->busy);

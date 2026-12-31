@@ -31,6 +31,7 @@ v1.872 [new Look] Transport bar says more. Song part beside the bar, beat lights
 v1.872 [new Look] Pick what a button shows. Right-click bar counter, time, tempo, LUFS, loop or Mixer: small pictures to choose from.
 v1.872 [better Look] Buttons at the right end say what they are. Browser, Mixer, Lufs, Qwerty and Capture in one gray, blue while open.
 v1.872 [better Look] CPU shows its last half minute. A small wave with the number under it, and two arrows show notes coming in and going out.
+v1.872 [new Help] Record what I do. Settings > Developer keeps a small log on your computer, to find what went wrong. Off until you switch it on.
 v1.872 [new Effects] Material. Any sound bigger, smaller, or made of wood, metal or glass, with no delay.
 v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an echo that bends the distortion.
 v1.872 [better Look] Sharper dials. They turn smoothly and stand sharp when you let go.
