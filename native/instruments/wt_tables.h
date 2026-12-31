@@ -28,25 +28,25 @@ inline std::array<double, WTH> wtFrame(int ti, int i) {
         case 0:   // basic
             for (int n = 1; n < WTH; n++) {
                 const double sn = n == 1 ? 1 : 0, tri = n % 2 ? (1.0 / (n * n)) * ((((n - 1) / 2) % 2) ? -1 : 1) : 0, saw = 1.0 / n, sq = n % 2 ? 1.0 / n : 0;
-                const double p25 = al::same::sin(n * PI * .25) / n, p12 = al::same::sin(n * PI * .125) / n;
-                const double S[8] = {sn, tri * 1.2, saw * .7, sq * .8, p25 * .9, p12 * .9, saw, al::same::pow(std::fabs(al::same::sin(n * .7)), 2) / std::sqrt((double)n)};
+                const double p25 = al::smath::sin(n * PI * .25) / n, p12 = al::smath::sin(n * PI * .125) / n;
+                const double S[8] = {sn, tri * 1.2, saw * .7, sq * .8, p25 * .9, p12 * .9, saw, al::smath::pow(std::fabs(al::smath::sin(n * .7)), 2) / std::sqrt((double)n)};
                 a[n] = S[i];
             }
             break;
-        case 1: { const double d = .5 - t * .45; for (int n = 1; n < WTH; n++) a[n] = al::same::sin(n * PI * d) / n; } break;
+        case 1: { const double d = .5 - t * .45; for (int n = 1; n < WTH; n++) a[n] = al::smath::sin(n * PI * d) / n; } break;
         case 2: {
             static const double V[8][3] = {{800, 1150, 2900}, {400, 1700, 2600}, {270, 2140, 2950}, {450, 800, 2830}, {325, 700, 2530}, {600, 1040, 2250}, {500, 1850, 2450}, {350, 1400, 2500}};
             for (int n = 1; n < WTH; n++) {
                 const double f = n * 110.0; double g = 0;
-                for (int k = 0; k < 3; k++) { const double c = V[i][k]; g += al::same::exp(-al::same::pow((f - c) / (c * .16 + 60), 2)) * (k ? .7 : 1); }
-                a[n] = g / al::same::pow((double)n, .6) * (n == 1 ? 1.4 : 1);
+                for (int k = 0; k < 3; k++) { const double c = V[i][k]; g += al::smath::exp(-al::smath::pow((f - c) / (c * .16 + 60), 2)) * (k ? .7 : 1); }
+                a[n] = g / al::smath::pow((double)n, .6) * (n == 1 ? 1.4 : 1);
             }
         } break;
         case 3: {
             const double c = 1 + t * t * 26;
-            for (int n = 1; n < WTH; n++) { const double d = (n - c) / (1.2 + t * 1.5); a[n] = (1.0 / n) * (1 / (1 + std::max(0.0, n - c) * .35)) * (1 + 3.2 * al::same::exp(-d * d)); }
+            for (int n = 1; n < WTH; n++) { const double d = (n - c) / (1.2 + t * 1.5); a[n] = (1.0 / n) * (1 / (1 + std::max(0.0, n - c) * .35)) * (1 + 3.2 * al::smath::exp(-d * d)); }
         } break;
-        case 4: { static const int K[8] = {2, 3, 5, 4, 7, 6, 9, 8}; const int k = K[i]; for (int n = 1; n < WTH; n++) a[n] = (1 / al::same::pow((double)n, .55)) * (n % k == 0 ? 1 : (n == 1 ? .8 : .13)); } break;
+        case 4: { static const int K[8] = {2, 3, 5, 4, 7, 6, 9, 8}; const int k = K[i]; for (int n = 1; n < WTH; n++) a[n] = (1 / al::smath::pow((double)n, .55)) * (n % k == 0 ? 1 : (n == 1 ? .8 : .13)); } break;
         case 5: {
             static const double D[8][9] = {{1, 0, 0, 0, 0, 0, 0, 0, 0}, {1, 1, 0, 0, 0, 0, 0, 0, 0}, {1, 0, 1, 0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 0, 0, 0, 0, 0}, {1, 0, 1, 0, 1, 0, 0, 0, 0},
                                            {1, 1, 1, 1, 1, 1, 0, 0, 0}, {1, .5, 1, .6, .4, .7, .3, .5, .4}, {1, 1, .8, 1, .7, 1, .6, .8, 1}};
@@ -55,21 +55,21 @@ inline std::array<double, WTH> wtFrame(int ti, int i) {
         } break;
         case 6: {
             static const int M[8] = {3, 5, 7, 4, 6, 9, 11, 13}; const int m = M[i];
-            for (int n = 1; n < WTH; n++) { const int r = (n * m) % 11; a[n] = (1 / al::same::pow((double)n, .6)) * (r < 3 ? 1 : .18) + (n % m == 0 ? .5 / n : 0); }
+            for (int n = 1; n < WTH; n++) { const int r = (n * m) % 11; a[n] = (1 / al::smath::pow((double)n, .6)) * (r < 3 ? 1 : .18) + (n % m == 0 ? .5 / n : 0); }
         } break;
         case 7: {
             const double ph = t * PI * 3;
-            for (int n = 1; n < WTH; n++) a[n] = (1 / al::same::pow((double)n, .55)) * (.45 + .55 * al::same::sin(n * .45 + ph)) * (.5 + .5 * al::same::sin(n * .13 + ph * 1.7));
+            for (int n = 1; n < WTH; n++) a[n] = (1 / al::smath::pow((double)n, .55)) * (.45 + .55 * al::smath::sin(n * .45 + ph)) * (.5 + .5 * al::smath::sin(n * .13 + ph * 1.7));
         } break;
         case 8: {
             static const std::vector<std::vector<int>> C = {{1}, {1, 3}, {2, 5}, {3, 7}, {4, 9, 14}, {5, 11}, {6, 13, 18}, {8, 16, 21}};
-            for (int n = 1; n < WTH; n++) { double g = 0; for (int c : C[i]) g += al::same::exp(-al::same::pow((n - c) / 1.7, 2)); a[n] = g / al::same::pow((double)n, .35); }
+            for (int n = 1; n < WTH; n++) { double g = 0; for (int c : C[i]) g += al::smath::exp(-al::smath::pow((n - c) / 1.7, 2)); a[n] = g / al::smath::pow((double)n, .35); }
         } break;
-        case 9: { const double c = 3 + t * 30; for (int n = 1; n < WTH; n++) a[n] = (1.0 / n) * al::same::exp(-al::same::pow(n / c, 2)) * (1 + .25 * al::same::sin(n * 1.7 + i)); } break;
-        case 10: { const double s = 1 + t * 5.5; for (int n = 1; n < WTH; n++) a[n] = std::fabs(al::same::sin(n * PI * s / (s + 1.0))) / n; } break;
+        case 9: { const double c = 3 + t * 30; for (int n = 1; n < WTH; n++) a[n] = (1.0 / n) * al::smath::exp(-al::smath::pow(n / c, 2)) * (1 + .25 * al::smath::sin(n * 1.7 + i)); } break;
+        case 10: { const double s = 1 + t * 5.5; for (int n = 1; n < WTH; n++) a[n] = std::fabs(al::smath::sin(n * PI * s / (s + 1.0))) / n; } break;
         case 11: {
             static const int Q[8] = {2, 3, 4, 5, 6, 8, 10, 12}; const int q = Q[i];
-            for (int n = 1; n < WTH; n++) a[n] = (1 / al::same::pow((double)n, .45)) * (((n * q) & 7) < 3 ? 1 : .15) * ((n & 1) ? 1 : .8);
+            for (int n = 1; n < WTH; n++) a[n] = (1 / al::smath::pow((double)n, .45)) * (((n * q) & 7) < 3 ? 1 : .15) * ((n & 1) ? 1 : .8);
         } break;
         default: a[1] = 1;
     }
@@ -92,8 +92,8 @@ inline std::shared_ptr<const Table> buildTable(const std::vector<std::array<doub
         const auto& a = A[f];
         const std::array<double, WTH>* b = B ? &(*B)[f] : nullptr;
         for (int k = 0; k < NP; k++) {
-            const double w = 2 * 3.141592653589793 * k / NP, c2 = 2 * al::same::cos(w);
-            double s1 = al::same::sin(w), s0 = 0, u1 = al::same::cos(w), u0 = 1, v = 0;
+            const double w = 2 * 3.141592653589793 * k / NP, c2 = 2 * al::smath::cos(w);
+            double s1 = al::smath::sin(w), s0 = 0, u1 = al::smath::cos(w), u0 = 1, v = 0;
             for (int n = 1; n < WTH; n++) {
                 v += a[n] * s1;
                 if (b) { v += (*b)[n] * u1; const double q = c2 * u1 - u0; u0 = u1; u1 = q; }

@@ -62,7 +62,7 @@ struct SongNotes {
         for (int g = 0; steps && g < 600; g++) { q += steps > 0 ? 1 : -1; if (in(mask, q)) steps += steps > 0 ? -1 : 1; }
         return q;
     }
-    static double hz(double q) { return 440.0 * al::same::pow(2.0, (q - 69) / 12); }
+    static double hz(double q) { return 440.0 * al::smath::pow(2.0, (q - 69) / 12); }
 };
 
 }  // namespace al

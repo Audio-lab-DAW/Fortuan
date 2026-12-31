@@ -62,7 +62,7 @@ struct BhSpace {
         const long dmax = (long)(0.0137 * 2 * sr) + 4; for (auto& c : dbuf) for (auto& b : c) b.assign((size_t)dmax, 0.0);
         for (auto& c : dbO) for (auto& b : c) b.assign((size_t)dmax, 0.0);
         for (int i = 0; i < N; i++) { hin[0][i] = hb(5, i) / 4.0; hin[1][i] = hb(10, i) / 4.0; hout[i][0] = hb(3, i); hout[i][1] = hb(12, i); }
-        cDc = 1 - 2 * kPiS * 20 / sr; cRel = al::same::exp(-1 / (0.2 * sr)); c10 = 1 - al::same::exp(-1 / (0.010 * sr)); cGl = 1 - al::same::exp(-1 / (0.150 * sr));
+        cDc = 1 - 2 * kPiS * 20 / sr; cRel = al::smath::exp(-1 / (0.2 * sr)); c10 = 1 - al::smath::exp(-1 / (0.010 * sr)); cGl = 1 - al::smath::exp(-1 / (0.150 * sr));
         nHold = std::max(1.0, 0.050 * sr); nMute = std::max(1.0, 0.010 * sr); preStep = 1 / std::max(1.0, 0.030 * sr);
         design(true);
         reset();
@@ -74,7 +74,7 @@ struct BhSpace {
         for (auto& b : tap) std::fill(b.begin(), b.end(), 0.0);
         for (auto& c : dbuf) for (auto& b : c) std::fill(b.begin(), b.end(), 0.0);
         dX = 1; dPend = false;
-        for (int i = 0; i < N; i++) { apz[i] = zl[i] = zh[i] = 0; z1[0][i] = z1[1][i] = z2[0][i] = z2[1][i] = 0; api[i] = 0; ph[i] = 2 * kPiS * frac(i * 0.7548776662); dOff[i] = depth[i] * al::same::sin(ph[i]); dInc[i] = 0; }
+        for (int i = 0; i < N; i++) { apz[i] = zl[i] = zh[i] = 0; z1[0][i] = z1[1][i] = z2[0][i] = z2[1][i] = 0; api[i] = 0; ph[i] = 2 * kPiS * frac(i * 0.7548776662); dOff[i] = depth[i] * al::smath::sin(ph[i]); dInc[i] = 0; }
         for (int c = 0; c < 2; c++) { for (int k = 0; k < 4; k++) di[c][k] = 0; dcx[c] = dcy[c] = fb[c] = czl[c] = czh[c] = 0; }
         env = env2 = 0; dCnt = 0; quiet = 0;
     }
@@ -88,19 +88,19 @@ struct BhSpace {
         dX = 0;
     }
     static double frac(double x) { return x - std::floor(x); }
-    double sizeOf() const { return 0.05 * al::same::pow(160.0, expn / 100); }
+    double sizeOf() const { return 0.05 * al::smath::pow(160.0, expn / 100); }
     double swellLen() const { return -curve / 100 * 2.0 * clampd2(std::sqrt(sizeOf()), 0.5, 1.5); }
-    static double bandTime(double T, double db) { return db <= 0 ? T * al::same::exp2(db / 6) : T * (1 + 0.5 / 12 * db); }
-    static void shelfLo(double V, double fc, double sr, double* o) { const double K = al::same::tan(kPiS * fc / sr), s = std::sqrt(V), a0 = 1 + K / s; o[0] = (1 + K * s) / a0; o[1] = (K * s - 1) / a0; o[2] = (K / s - 1) / a0; }
-    static void shelfHi(double V, double fc, double sr, double* o) { const double K = al::same::tan(kPiS * fc / sr), s = std::sqrt(V), a0 = 1 / s + K; o[0] = (s + K) / a0; o[1] = (K - s) / a0; o[2] = (K - 1 / s) / a0; }
+    static double bandTime(double T, double db) { return db <= 0 ? T * al::smath::exp2(db / 6) : T * (1 + 0.5 / 12 * db); }
+    static void shelfLo(double V, double fc, double sr, double* o) { const double K = al::smath::tan(kPiS * fc / sr), s = std::sqrt(V), a0 = 1 + K / s; o[0] = (1 + K * s) / a0; o[1] = (K * s - 1) / a0; o[2] = (K / s - 1) / a0; }
+    static void shelfHi(double V, double fc, double sr, double* o) { const double K = al::smath::tan(kPiS * fc / sr), s = std::sqrt(V), a0 = 1 / s + K; o[0] = (s + K) / a0; o[1] = (K - s) / a0; o[2] = (K - 1 / s) / a0; }
     static void bell(double V, double f0, double Q, double sr, double* o) {
-        const double A = std::sqrt(V), w = 2 * kPiS * f0 / sr, al = al::same::sin(w) / (2 * Q), a0 = 1 + al / A;
-        o[0] = (1 + al * A) / a0; o[1] = -2 * al::same::cos(w) / a0; o[2] = (1 - al * A) / a0; o[3] = -2 * al::same::cos(w) / a0; o[4] = (1 - al / A) / a0;
+        const double A = std::sqrt(V), w = 2 * kPiS * f0 / sr, al = al::smath::sin(w) / (2 * Q), a0 = 1 + al / A;
+        o[0] = (1 + al * A) / a0; o[1] = -2 * al::smath::cos(w) / a0; o[2] = (1 - al * A) / a0; o[3] = -2 * al::smath::cos(w) / a0; o[4] = (1 - al / A) / a0;
     }
     // the knobs moved: targets of everything (dsp 4.2 to 4.6). snap: jump there (the first block)
     void design(bool snap) {
         size = sizeOf(); const bool nInv = curve < 0;
-        T = nInv ? clampd2(0.2 * swellLen(), 0.25, 0.6) : 0.5 * al::same::pow(120.0, curve / 100) * std::sqrt(size);
+        T = nInv ? clampd2(0.2 * swellLen(), 0.25, 0.6) : 0.5 * al::smath::pow(120.0, curve / 100) * std::sqrt(size);
         const double lsize = nInv ? std::min(size, 1.0) : size;
         static const double ms[N] = {20.3, 22.9, 25.1, 28.3, 31.9, 35.3, 39.7, 43.1, 48.7, 53.9, 59.3, 66.1, 72.7, 80.9, 89.3, 98.9};
         for (int i = 0; i < N; i++) {
@@ -122,7 +122,7 @@ struct BhSpace {
             const double W = swellLen() * sr; double e2 = 0; int nt[48]; double ng[48];
             for (int j = 1; j <= 48; j++) {
                 const long t = std::lround(W * (j - 0.5 + 0.7 * (frac(j * 0.6180339887) - 0.5)) / 48);
-                nt[j - 1] = (int)clampd2((double)t, 0, (double)tapMask - 2); const double gg = al::same::pow(nt[j - 1] / std::max(1.0, W), 2.0); ng[j - 1] = gg; e2 += gg * gg;
+                nt[j - 1] = (int)clampd2((double)t, 0, (double)tapMask - 2); const double gg = al::smath::pow(nt[j - 1] / std::max(1.0, W), 2.0); ng[j - 1] = gg; e2 += gg * gg;
             }
             const double nr = 1 / std::sqrt(std::max(e2, 1e-30));
             for (int j = 1; j <= 48; j++) ng[j - 1] *= nr * (j % 2 == 0 ? 1.0 : -1.0);
@@ -131,14 +131,14 @@ struct BhSpace {
             else if (tX < 1) { for (int j = 0; j < 48; j++) { ttP[j] = nt[j]; tgP[j] = ng[j]; } tPend = !same; }
             else if (!same) { for (int j = 0; j < 48; j++) { ttO[j] = tt[j]; tgO[j] = tg[j]; tt[j] = nt[j]; tg[j] = ng[j]; } tX = 0; }
             koutT = 0.7;
-        } else koutT = 0.5 * al::same::pow(size * 2.0 / (0.5 * al::same::pow(120.0, cv)), 0.25);
+        } else koutT = 0.5 * al::smath::pow(size * 2.0 / (0.5 * al::smath::pow(120.0, cv)), 0.25);
         invT = nInv ? 1 : 0; inv = nInv;
         const long np = std::lround(clampd2(pdelS, 0, 2) * sr);
         if (snap) { preNew = preOld = (double)np; preX = 1; prePend = -1; dg = dgT; kout = koutT; invMix = invT; }
         else if (preX < 1) prePend = (double)np == preNew ? -1.0 : (double)np;   // AGC 10: mid-crossfade, the newest value waits for its end
         else if ((double)np != preNew) { preOld = preNew; preNew = (double)np; preX = 0; }
         // the colour shelves on the wet output, at half the dB of Low and High
-        shelfLo(al::same::pow(10.0, 0.5 * lo / 20), 350, sr, csh[0]); shelfHi(al::same::pow(10.0, 0.5 * hi / 20), 2000, sr, csh[1]);
+        shelfLo(al::smath::pow(10.0, 0.5 * lo / 20), 350, sr, csh[0]); shelfHi(al::smath::pow(10.0, 0.5 * hi / 20), 2000, sr, csh[1]);
         filters();
         if (snap) lnorm = lnormT;
     }
@@ -149,14 +149,14 @@ struct BhSpace {
         for (int i = 0; i < N; i++) {
             apl[i] = std::min(apCap - 1, std::max(1L, std::lround(0.31 * Lc[i]))); if (api[i] >= apl[i]) api[i] = 0;
             const double tau = (Lc[i] + apl[i]) / sr; tm += tau;
-            g[i] = al::same::pow(10.0, -3 * tau / T);
-            shelfLo(al::same::pow(10.0, -3 * tau * (1 / Tlo - 1 / T)), 350, sr, o); for (int k = 0; k < 3; k++) FL[k][i] = o[k];
-            shelfHi(al::same::pow(10.0, -3 * tau * (1 / Thi - 1 / T)), 2000, sr, o); for (int k = 0; k < 3; k++) FH[k][i] = o[k];
-            const double vpk = al::same::pow(10.0, 3 * tau * 0.5 * (res / 100) / T);
+            g[i] = al::smath::pow(10.0, -3 * tau / T);
+            shelfLo(al::smath::pow(10.0, -3 * tau * (1 / Tlo - 1 / T)), 350, sr, o); for (int k = 0; k < 3; k++) FL[k][i] = o[k];
+            shelfHi(al::smath::pow(10.0, -3 * tau * (1 / Thi - 1 / T)), 2000, sr, o); for (int k = 0; k < 3; k++) FH[k][i] = o[k];
+            const double vpk = al::smath::pow(10.0, 3 * tau * 0.5 * (res / 100) / T);
             bell(vpk, 350, 3, sr, o); for (int k = 0; k < 5; k++) B1[k][i] = o[k];
             bell(vpk, 2000, 3, sr, o); for (int k = 0; k < 5; k++) B2[k][i] = o[k];
         }
-        const double q = 1 - al::same::pow(10.0, -6 * (tm / N) / T);
+        const double q = 1 - al::smath::pow(10.0, -6 * (tm / N) / T);
         lnormT = std::sqrt(q / 2) / std::max(1e-6, koutT);
     }
     static void fwht16(double* v) {
@@ -224,7 +224,7 @@ struct BhSpace {
             dCnt = 15;
             for (int i = 0; i < N; i++) {
                 ph[i] += 2 * kPiS * rate[i] / sr * 16 * (1 - hg); if (ph[i] > 2 * kPiS) ph[i] -= 2 * kPiS;
-                dInc[i] = (depth[i] * al::same::sin(ph[i]) - dOff[i]) / 16;
+                dInc[i] = (depth[i] * al::smath::sin(ph[i]) - dOff[i]) / 16;
             }
         }
         // the 16 lines, two at a time: the drifting all-pass read, the all-pass, shelves, bells, gain

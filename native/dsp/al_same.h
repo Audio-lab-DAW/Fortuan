@@ -1,7 +1,7 @@
 // The same maths on every computer. std::sin, exp, pow and the rest come from each system's own library, and Apple's,
 // Microsoft's and Linux's answers differ in the last digit now and then. Most devices do not mind (130 dB and more under the
 // sound), but one that decides something from the number (which line is strongest, which way a particle turns) can grow that
-// digit until it is heard. Such a device calls al::same:: instead of std::, and then a song sounds the same everywhere.
+// digit until it is heard. Such a device calls al::smath:: instead of std::, and then a song sounds the same everywhere.
 // fdlibm (native/third_party) is plain arithmetic, so its bits depend on nothing but -ffp-contract=off, which every target has.
 // Test: tools/native-lab/seal_nudge.c turns the system's last digits over; a device on al::same does not change at all.
 #pragma once
@@ -13,7 +13,7 @@
 #include "../third_party/fdlibm/ieee754.h"
 
 namespace al {
-namespace same {
+namespace smath {
 
 template <class T> using Out = std::conditional_t<std::is_same_v<T, float>, float, double>;   // as std:: does: float in, float out
 #define AL_SAME1(name) template <class T> inline Out<T> name(T x) { return (Out<T>)fdlibm::name((double)x); }
@@ -27,7 +27,7 @@ template <class A, class B> using Out2 = std::conditional_t<std::is_same_v<A, fl
 template <class A, class B> inline Out2<A, B> pow(A x, B y) { return (Out2<A, B>)fdlibm::pow((double)x, (double)y); }
 template <class A, class B> inline Out2<A, B> atan2(A y, B x) { return (Out2<A, B>)fdlibm::atan2((double)y, (double)x); }
 template <class A, class B> inline Out2<A, B> hypot(A x, B y) { return (Out2<A, B>)std::sqrt((double)x * (double)x + (double)y * (double)y); }   // sqrt is exact by rule everywhere
-template <class T> inline std::complex<T> exp(const std::complex<T>& z) { const T r = same::exp(z.real()); return {r * same::cos(z.imag()), r * same::sin(z.imag())}; }
+template <class T> inline std::complex<T> exp(const std::complex<T>& z) { const T r = smath::exp(z.real()); return {r * smath::cos(z.imag()), r * smath::sin(z.imag())}; }
 // 2^x: whole numbers exactly
 template <class T> inline Out<T> exp2(T v) {
     const double x = (double)v;
@@ -40,5 +40,5 @@ template <class T> inline Out<T> exp2(T v) {
 // a turn on the unit circle, for the FFT's tables (std::polar with radius 1)
 template <class T> inline std::complex<T> unit(T a) { return {(T)fdlibm::cos((double)a), (T)fdlibm::sin((double)a)}; }
 
-}  // namespace same
+}  // namespace smath
 }  // namespace al

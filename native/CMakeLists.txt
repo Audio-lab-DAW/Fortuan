@@ -70,6 +70,17 @@ if(APPLE)
   target_link_libraries(alnative_fused PRIVATE "-framework CoreAudio" "-framework CoreFoundation" objc)
 endif()
 
+# Chromium's copy of fdlibm (task NB-N3e): the sin, cos and exp its BiquadFilterNode computes coefficients with.
+# Always -ffp-contract=off, also in the 'fused' control (it stands for the browser, not for the device code).
+add_library(al_fdlibm STATIC third_party/fdlibm/ieee754.cc)
+target_compile_options(al_fdlibm PRIVATE -ffp-contract=off)
+if(APPLE)
+  # Chromium on the Mac runs a biquad with fixed values through Accelerate's vDSP_deq22D; so does the engine there
+  target_link_libraries(al_fdlibm PUBLIC "-framework Accelerate")
+endif()
+# dsp/al_same.h (31 Dec 2026): the same maths on every computer, used by the shared DSP headers, so every target below links it
+link_libraries(al_fdlibm)
+
 # ---- the engine, first part (task NB-N1): owns the audio output, driven by JSON lines -------------------
 # task NUI1 (C++ stage 1, 21 Dec 2026): 421Thalamus is the library 'thalamus' (engine/thalamus/, API in thalamus.h); alengine
 # is the thin program over it (engine/alengine_main.cpp: the line reader, the parent watch). The native app links 'thalamus'.
@@ -169,14 +180,6 @@ endif()
 add_library(al_jsmath INTERFACE)
 target_include_directories(al_jsmath INTERFACE third_party/llvm-libc third_party/llvm-libc/include third_party/signalsmith)   # signalsmith: task CPP stage 3b (Complex warp jobs)
 target_compile_definitions(al_jsmath INTERFACE LIBC_NAMESPACE=__llvm_libc_al)
-# Chromium's copy of fdlibm (task NB-N3e): the sin, cos and exp its BiquadFilterNode computes coefficients with.
-# Always -ffp-contract=off, also in the 'fused' control (it stands for the browser, not for the device code).
-add_library(al_fdlibm STATIC third_party/fdlibm/ieee754.cc)
-target_compile_options(al_fdlibm PRIVATE -ffp-contract=off)
-if(APPLE)
-  # Chromium on the Mac runs a biquad with fixed values through Accelerate's vDSP_deq22D; so does the engine there
-  target_link_libraries(al_fdlibm PUBLIC "-framework Accelerate")
-endif()
 # Chromium's FFT (task NB-N3g): since Chromium 158 FFTFrame is the RustFFT crate behind a small Rust wrapper
 # (rustfft_ffi.rs). The engine builds that same wrapper and crate version (Cargo.lock) with cargo and links it, so
 # the oscillators' tables (and later the convolver and the analyser) are the browser's bits.

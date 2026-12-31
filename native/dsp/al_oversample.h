@@ -29,7 +29,7 @@ struct HalfbandKernel {
             const int m = 2 * j + 1;   // the odd offsets from the centre
             const double r = (double)m / M;
             const double w = bessel0(beta * std::sqrt(std::max(0.0, 1 - r * r))) / d;
-            side[j] = al::same::sin(kPi * m / 2) / (kPi * m) * w;
+            side[j] = al::smath::sin(kPi * m / 2) / (kPi * m) * w;
             sum += 2 * side[j];
         }
         // centre exactly 0.5 and the side taps scaled to 0.5 together: unity at DC, and both phases of the

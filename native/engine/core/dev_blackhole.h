@@ -291,7 +291,7 @@ struct BlackHole : Processor {
         cUp = cof(0.015); cDown = cof(0.100); cKeyA = cof(0.001); cKeyR = cof(0.020); cOpen = cof(0.0005); thr = dbToGain(-66);
         lockN = steps(0.040); linkWin = steps(0.008); spanWin = steps(0.020);
         ms5 = 0.005 * sr; ms05 = 0.0005 * sr; ms025 = 0.00025 * sr;
-        cMid = 1 - al::same::exp(-1.0 / std::max(1, kCtl));
+        cMid = 1 - al::smath::exp(-1.0 / std::max(1, kCtl));
         // the lines: 1.15 s (Dilate's 500 ms, Smear's 80 ms and the splice search; in White the 500 ms look-ahead and a swell
         // reading up to 500 ms ahead of it), sized here, never in process()
         long n = 1; while (n < (long)(1.15 * sr) + 64) n <<= 1; lnMask = n - 1; lnMax = (double)(n - 8);
@@ -312,10 +312,10 @@ struct BlackHole : Processor {
         { long m = 1; while (m < (long)(2.05 * sr) + 64) m <<= 1; hwMask = obMask = m - 1; hwL.assign((size_t)m, 0.f); hwR.assign((size_t)m, 0.f); obL.assign((size_t)m, 0.f); obR.assign((size_t)m, 0.f); }
         spc.prepare(sr); sSp.setTime(20, sr);
         for (Smoother* m : {&sSmr, &sTrb, &sDop, &sMs}) m->setTime(20, sr);
-        ogK = al::same::exp(-1.0 / (0.010 * sr));
+        ogK = al::smath::exp(-1.0 / (0.010 * sr));
         dp.prepare(sr);
-        { const double fsH = sr / dp.H; hUp = 1 - al::same::exp(-1 / (0.015 * fsH)); hDown = 1 - al::same::exp(-1 / (0.100 * fsH)); hOpen = 1 - al::same::exp(-1 / (0.0005 * fsH)); }
-        drWin = std::max(64L, (long)std::lround(sr / 48)); cFlash = al::same::exp(-1 / (0.12 * sr)); drGap = (long long)(0.040 * sr);
+        { const double fsH = sr / dp.H; hUp = 1 - al::smath::exp(-1 / (0.015 * fsH)); hDown = 1 - al::smath::exp(-1 / (0.100 * fsH)); hOpen = 1 - al::smath::exp(-1 / (0.0005 * fsH)); }
+        drWin = std::max(64L, (long)std::lround(sr / 48)); cFlash = al::smath::exp(-1 / (0.12 * sr)); drGap = (long long)(0.040 * sr);
         build(24);
         resetBands();
     }
@@ -328,7 +328,7 @@ struct BlackHole : Processor {
         const double p1 = v[(i0 - 1) & mask], p2 = v[(i0 - 2) & mask], pm = ip >= 1 ? (double)v[(i0 + 1) & mask] : p0;
         return p0 + 0.5 * f * (p1 - pm + f * (2 * pm - 5 * p0 + 4 * p1 - p2 + f * (3 * (p0 - p1) + p2 - pm)));
     }
-    double cof(double t) const { return 1 - al::same::exp(-1 / (t * sr)); }   // dsp 1.4: c(t) = 1 - exp(-1 / (t fs))
+    double cof(double t) const { return 1 - al::smath::exp(-1 / (t * sr)); }   // dsp 1.4: c(t) = 1 - exp(-1 / (t fs))
     long steps(double secs) const { return std::max(1L, (long)std::lround(secs * sr)); }
     // a key reads on while this track is silent; long tails (Freeze's ghosts, Orbit) keep it running past the engine's 3 s of silence
     bool runsOnSilence() const override { return (keyL != nullptr && s.trig == 2) || nGhost > 0 || oLive > 1e-9 || (spRun && spc.quiet < (long)(0.5 * sr)); }
@@ -336,15 +336,15 @@ struct BlackHole : Processor {
 
     // ---- the shape table (dsp 1.5) ----
     void buildShape() {
-        const double e5 = al::same::exp(-5.0);
+        const double e5 = al::smath::exp(-5.0);
         for (int i = 0; i < kShapeN; i++) {
             const double u = (double)i / (kShapeN - 1);
-            tExp[i] = (al::same::exp(-5 * u) - e5) / (1 - e5);
+            tExp[i] = (al::smath::exp(-5 * u) - e5) / (1 - e5);
             tLin[i] = 1 - u;
             // free fall from rest: u(r) = (2 / pi) (acos(sqrt r) + sqrt(r (1 - r))), falling from u(1) = 0 to u(0) = 1; inverted by bisection
             double a = 0, b = 1;
             for (int it = 0; it < 60; it++) {
-                const double m = 0.5 * (a + b), um = (2 / kPi) * (al::same::acos(std::sqrt(m)) + std::sqrt(m * (1 - m)));
+                const double m = 0.5 * (a + b), um = (2 / kPi) * (al::smath::acos(std::sqrt(m)) + std::sqrt(m * (1 - m)));
                 if (um > u) a = m; else b = m;
             }
             tFall[i] = i == 0 ? 1.0 : i == kShapeN - 1 ? 0.0 : 0.5 * (a + b);
@@ -358,8 +358,8 @@ struct BlackHole : Processor {
     }
 
     // ---- the bank (dsp 1.2, 1.3): edges on the ERB-rate scale from 70 Hz to 14 kHz ----
-    static double erb(double f) { return 21.4 * al::same::log10(1 + 0.00437 * f); }
-    static double erbInv(double E) { return (al::same::pow(10.0, E / 21.4) - 1) / 0.00437; }
+    static double erb(double f) { return 21.4 * al::smath::log10(1 + 0.00437 * f); }
+    static double erbInv(double E) { return (al::smath::pow(10.0, E / 21.4) - 1) / 0.00437; }
     void build(int k) {
         K = std::max(8, std::min(kMaxK, k));
         const double E0 = erb(70), E1 = erb(std::min(14000.0, sr * 0.45));
@@ -376,7 +376,7 @@ struct BlackHole : Processor {
             per[b] = sr / fc[b];
             Wk[b] = std::max(1.0, (double)std::lround(0.012 * fc[b])) * per[b];   // whole periods, about 12 ms
             tLag[b] = std::min(0.0015, 0.1 / fc[b]);
-            beamF[b] = 1.5 + 3 * clampd(al::same::log2(fc[b] / 500) / 3, 0, 1);
+            beamF[b] = 1.5 + 3 * clampd(al::smath::log2(fc[b] / 500) / 3, 0, 1);
             L0[b] = 2 * std::max(1.0, (double)std::lround(0.070 * fc[b] / 2)) * per[b];   // dsp 2.3: the grain's search length
             closeS[b] = clampd(0.5 / fc[b], 0.004, 0.008) * sr;
         }
@@ -467,24 +467,24 @@ struct BlackHole : Processor {
         const double horS = s.hfree ? s.hor / 1000 : s.hbeats * 60 / bpm();
         const double T = m <= 0 ? 1e30 : std::max(1.0, horS * sr * (1 - 0.6 * over));
         const double hold = s.hold / 1000 * sr * (1 - over);
-        const double pEdge = 1.5 * al::same::pow(3.0, (50 - s.edge) / 50);
+        const double pEdge = 1.5 * al::smath::pow(3.0, (50 - s.edge) / 50);
         if ((T >= 1e29) != (sHor.v >= 1e29)) sHor.snap(T);   // AGC 5: Mass leaving 0 does not glide down from 'never'
         sFloor.set(d); sTex.set(tex); sHor.set(T); sHold.set(hold); sPlunge.set(s.plunge / 50); sP.set(pEdge);
         sMix.set(s.mix / 100); sLevel.set(dbToGain(s.level)); sSpin.set(s.spin / 100); sWid.set(s.swid / 100); sHeat.set(6 * s.heat / 100);
         sRingE.set(dbToGain(s.ring)); sFade.set(dbToGain(-s.pfade)); sOrb.set(s.orbits); sGap.set(s.pgap / 1000 * sr); sGlow.set(s.glow / 100 * 8);
         sHawk.set(s.hawk <= -90 ? 0.0 : dbToGain(s.hawk)); sHdel.set(std::min(2.0, s.hdfree ? s.hdel / 1000 : s.hdbeats * 60 / bpm()) * sr);
-        sTau.set(clampd(s.htemp / 100 * al::same::exp2((60 - s.mass) / 60), 0, 1));
+        sTau.set(clampd(s.htemp / 100 * al::smath::exp2((60 - s.mass) / 60), 0, 1));
         sCap.set(s.cap / 100); sOper.set(clampd(s.ofree ? s.oper / 1000 : s.obeats * 60 / bpm(), 0.002, 2.0) * sr); sFb.set(dbToGain(-s.odec));
         sAll.set(s.listen == 0 ? 1 : 0);
         sSmr.set(s.smear); sTrb.set(s.turb); sDop.set(s.dopp); sMs.set(s.mass);
         if (snap) for (Smoother* x : {&sSmr, &sTrb, &sDop, &sMs}) x->snap(x->target);
         kSmr = sSmr.v; kTrb = sTrb.v; kDop = sDop.v; kMs = sMs.v; lastBpm = bpm();
         { const bool a = s.ring != 0 || s.orbits > 0 || s.glow > 0 || s.hawk > -90 || s.cap > 0; if (exAct && !a) exQuiet = std::max(1L, (long)(0.6 * sr)); exAct = a; if (snap) exQuiet = a ? 0 : 1; }
-        { const double gh = 8000 * al::same::exp2(-s.mass / 75); if (gh != glowHz) { glowHz = gh; for (auto& b : glowF) { const double z1 = b.z1, z2 = b.z2; b.makeBp(gh, 10, sr); b.z1 = z1; b.z2 = z2; } } }
+        { const double gh = 8000 * al::smath::exp2(-s.mass / 75); if (gh != glowHz) { glowHz = gh; for (auto& b : glowF) { const double z1 = b.z1, z2 = b.z2; b.makeBp(gh, 10, sr); b.z1 = z1; b.z2 = z2; } } }
         sKept.set(s.listen == 2 ? 0 : 1); sSwal.set(s.listen == 2 ? 1 : 0);
         if (snap) for (Smoother* x : {&sFloor, &sTex, &sHor, &sHold, &sPlunge, &sP, &sMix, &sLevel, &sKept, &sSwal, &sSpin, &sWid, &sHeat, &sRingE, &sFade, &sOrb, &sGap, &sGlow, &sHawk, &sHdel, &sTau, &sCap, &sOper, &sFb, &sAll}) x->snap(x->target);
         Kwant = std::min(s.grain, kMaxK);
-        Dcap = 0.010 * sr * al::same::pow(50.0, s.dilate / 100);   // dsp 2.2 step 5: how far a head may fall behind
+        Dcap = 0.010 * sr * al::smath::pow(50.0, s.dilate / 100);   // dsp 2.2 step 5: how far a head may fall behind
         tidalTimes(); directions();
         // E3c: Freeze is off at -90 dB and in White; the look-ahead of White (also what the delay compensation is told)
         hangG = s.hang <= -90 ? 0.0 : dbToGain(s.hang); fzOn = hangG > 0 && !s.white;
@@ -506,9 +506,9 @@ struct BlackHole : Processor {
             double acc = 0, prev = 0;
             for (int i = 0; i < kShapeN; i++) {
                 const double u = (double)i / (kShapeN - 1), fl = m * (1 - shape(u, pa));
-                const double w = fl > 0 ? al::same::exp(s.bend * al::same::log(fl)) : 0.0;
+                const double w = fl > 0 ? al::smath::exp(s.bend * al::smath::log(fl)) : 0.0;
                 const double ct = w > 0 ? sgn * 100 * s.shift * w + (b & 1 ? -1.0 : 1.0) * 50 * (s.tear / 100) * w : 0.0;
-                const double v = 1 - al::same::exp2(ct / 1200);
+                const double v = 1 - al::smath::exp2(ct / 1200);
                 if (i > 0) acc += 0.5 * (prev + v) / (kShapeN - 1);
                 prev = v; Ik[b][i] = acc;
             }
@@ -535,7 +535,7 @@ struct BlackHole : Processor {
         const double m = pNum("mass", 60, 0, 150) / 100, over = std::max(0.0, m - 1) / 0.5;
         const double horS = syncFree(pSw("hsync"), true) ? pNum("hor", 180, 5, 4000) / 1000 : noteBeats(pSw("hnote"), 0.5) * syncMul(pSw("hsync")) * 60 / bpm();
         const double tk = std::fabs(pNum("tilt", 0, -100, 100) / 100 * pNum("tstr", 1, 0, 4) / 2);
-        const double T = m <= 0 ? 1e9 : horS * (1 - 0.6 * over) * al::same::exp2(tk);
+        const double T = m <= 0 ? 1e9 : horS * (1 - 0.6 * over) * al::smath::exp2(tk);
         return std::lround(std::min(T, 0.5) * sr);
     }
     bool deepFromP() const { return pIs("q", "Deep") && !pIs("pol", "White"); }
@@ -549,9 +549,9 @@ struct BlackHole : Processor {
         for (int j = 0; j < dp.G; j++) {
             int b = 0; while (b < K - 1 && dp.gCen[j] > edges[b]) b++;
             gBand[j] = b; const double f = dp.gCen[j];
-            gcA[j] = 1 - al::same::exp(-1 / (clampd(0.35 / f, 0.0002, 0.004) * fsH)); gcR[j] = 1 - al::same::exp(-1 / (clampd(3 / f, 0.003, 0.040) * fsH));
-            gcC[j] = 1 - al::same::exp(-1 / (clampd(0.5 / f, 0.004, 0.008) * fsH));
-            gTid[j] = al::same::exp2(-tk * (2 * dp.gPos[j] - 1));
+            gcA[j] = 1 - al::smath::exp(-1 / (clampd(0.35 / f, 0.0002, 0.004) * fsH)); gcR[j] = 1 - al::smath::exp(-1 / (clampd(3 / f, 0.003, 0.040) * fsH));
+            gcC[j] = 1 - al::smath::exp(-1 / (clampd(0.5 / f, 0.004, 0.008) * fsH));
+            gTid[j] = al::smath::exp2(-tk * (2 * dp.gPos[j] - 1));
             ge[j] = gsl[j] = gpk[j] = 0; gq[j] = std::sqrt(d); dp.gain[j] = gq[j]; gsince[j] = 1LL << 40; gext[j] = false;
         }
         for (int b = 0; b < kMaxK; b++) dqH[b] = dqN[b] = 0;
@@ -571,11 +571,11 @@ struct BlackHole : Processor {
             if (gsince[j] < hold + peakN && ge[j] > gpk[j]) gpk[j] = ge[j];
             double rr = 1;
             if (!still) { const double u = ((double)gsince[j] - hold) / std::max((double)dp.H, T * gTid[j]); rr = u <= 0 ? 1.0 : u >= 1 ? 0.0 : shape(u, pa); }
-            const double g = rr >= 1 ? 1.0 : rr <= 0 ? d : d + (1 - d) * al::same::pow(rr, pe);
+            const double g = rr >= 1 ? 1.0 : rr <= 0 ? d : d + (1 - d) * al::smath::pow(rr, pe);
             double gg = g;
             if (tex < 1 && gpk[j] > 0) {
                 const double gp = ge[j] > gpk[j] * g ? gpk[j] * g / ge[j] : 1.0;
-                gg = gp >= 1 ? al::same::pow(g, tex) : al::same::pow(g, tex) * al::same::pow(std::max(gp, 1e-12), 1 - tex);
+                gg = gp >= 1 ? al::smath::pow(g, tex) : al::smath::pow(g, tex) * al::smath::pow(std::max(gp, 1e-12), 1 - tex);
             }
             const double v = std::sqrt(gg);
             gq[j] += (v - gq[j]) * (v > gq[j] ? (gext[j] ? gcC[j] : hOpen) : gcC[j]);
@@ -585,7 +585,7 @@ struct BlackHole : Processor {
     }
 
     // dsp 1.5: tidal_k = 2^(-(Tilt / 100) (2 pos_k - 1) Stretch / 2)
-    void tidalTimes() { const double tk = s.tilt / 100 * s.tstr / 2; for (int b = 0; b < kMaxK; b++) tidal[b] = al::same::exp2(-tk * (2 * pos[b] - 1)); }
+    void tidalTimes() { const double tk = s.tilt / 100 * s.tstr / 2; for (int b = 0; b < kMaxK; b++) tidal[b] = al::smath::exp2(-tk * (2 * pos[b] - 1)); }
     // dsp 2.2 step 3: a trigger. If head A had fallen behind (or a fade runs), A becomes B and a new A starts at delay 0.
     // kind 1: own or linked onset (A in over 0.5 ms, B out as fast as the gain opens, moving on at its last ratio);
     // kind 2: an outside trigger (an equal-gain raised-cosine crossfade over the band's close time; waits for a splice to end)
@@ -681,26 +681,26 @@ struct BlackHole : Processor {
             r[b] = rr;
             if (rr != cR[b] || d != cD[b] || pe != cPe[b] || m != cM[b] || cEp[b] != epoch) {
                 cR[b] = rr; cD[b] = d; cPe[b] = pe; cM[b] = m; cEp[b] = epoch;
-                cG[b] = rr >= 1 ? 1.0 : rr <= 0 ? d : d + (1 - d) * al::same::pow(rr, pe); cLg[b] = al::same::log(std::max(cG[b], 1e-12));
+                cG[b] = rr >= 1 ? 1.0 : rr <= 0 ? d : d + (1 - d) * al::smath::pow(rr, pe); cLg[b] = al::smath::log(std::max(cG[b], 1e-12));
                 const double fl = m * (1 - rr);
                 cWs[b] = std::sqrt(fl);
                 cDim[b] = 1;
                 if (dimA > 0 && fl > 0) {
                     const double x = dimA * fl;
-                    if (!s.blue) { const double cut = 18000 * al::same::exp(x * -5.703782474656201), a4 = fc[b] / 18000, c4 = fc[b] / cut; cDim[b] = std::sqrt((1 + a4 * a4 * a4 * a4) / (1 + c4 * c4 * c4 * c4)); }
-                    else { const double cut = 20 * al::same::exp(x * 4.605170185988092), a4 = 20 / fc[b], c4 = cut / fc[b]; cDim[b] = std::sqrt((1 + a4 * a4 * a4 * a4) / (1 + c4 * c4 * c4 * c4)); }
+                    if (!s.blue) { const double cut = 18000 * al::smath::exp(x * -5.703782474656201), a4 = fc[b] / 18000, c4 = fc[b] / cut; cDim[b] = std::sqrt((1 + a4 * a4 * a4 * a4) / (1 + c4 * c4 * c4 * c4)); }
+                    else { const double cut = 20 * al::smath::exp(x * 4.605170185988092), a4 = 20 / fc[b], c4 = cut / fc[b]; cDim[b] = std::sqrt((1 + a4 * a4 * a4 * a4) / (1 + c4 * c4 * c4 * c4)); }
                 }
-                const double w = fl > 0 ? al::same::exp(s.bend * al::same::log(fl)) : 0.0;
+                const double w = fl > 0 ? al::smath::exp(s.bend * al::smath::log(fl)) : 0.0;
                 cents[b] = w > 0 ? sgn * 100 * s.shift * w + (b & 1 ? -1.0 : 1.0) * 50 * (s.tear / 100) * w : 0.0;
-                rho[b] = cents[b] == 0 ? 1.0 : al::same::exp2(cents[b] / 1200);
+                rho[b] = cents[b] == 0 ? 1.0 : al::smath::exp2(cents[b] / 1200);
             }
             const double g = cG[b];
             double gg;
             if (whiteCur || tex >= 1 || pk[b] <= 0) gg = g;   // no Texture press in White
             else {
                 const double gp = eN[b] > pk[b] * g ? pk[b] * g / eN[b] : 1.0;
-                if (gp >= 1) { const double x = tex * cLg[b]; if (x != cTx[b]) { cTx[b] = x; cTe[b] = al::same::exp(x); } }
-                gg = gp >= 1 ? cTe[b] : tex <= 0 ? gp : al::same::exp(tex * cLg[b] + (1 - tex) * al::same::log(std::max(gp, 1e-12)));
+                if (gp >= 1) { const double x = tex * cLg[b]; if (x != cTx[b]) { cTx[b] = x; cTe[b] = al::smath::exp(x); } }
+                gg = gp >= 1 ? cTe[b] : tex <= 0 ? gp : al::smath::exp(tex * cLg[b] + (1 - tex) * al::smath::log(std::max(gp, 1e-12)));
             }
             // dsp 3.2: r' = 1 - m (1 - r) reads everywhere outside the gain law
             const double rp = 1 - m * (1 - rr), fall = 1 - rp; rP[b] = rp;
@@ -722,11 +722,11 @@ struct BlackHole : Processor {
             double gdb = turbA * 6 * ws[b] * (2 * n - 1);
             // Spin (dsp 3.3, 3.4): the rate (Kepler), the phase (held at the front while the band is kept), Doppler and Haas lags
             if (spinV > 0) {
-                const double f = std::min(40.0, rate * (1 + s.kepler / 100 * (al::same::pow((rp + 0.5) / 1.5, -1.5) - 1)));
+                const double f = std::min(40.0, rate * (1 + s.kepler / 100 * (al::smath::pow((rp + 0.5) / 1.5, -1.5) - 1)));
                 fSp[b] = f;
-                if (f != fRot[b]) { fRot[b] = f; rotC[b] = al::same::cos(kTau * f / sr); rotS[b] = al::same::sin(kTau * f / sr); }
+                if (f != fRot[b]) { fRot[b] = f; rotC[b] = al::smath::cos(kTau * f / sr); rotS[b] = al::smath::sin(kTau * f / sr); }
                 if (ws[b] < 0.005) { sph[b] = 0; sS[b] = 0; sZ[b] = 1; }
-                else { sS[b] = al::same::sin(kTau * sph[b]); sZ[b] = al::same::cos(kTau * sph[b]); }
+                else { sS[b] = al::smath::sin(kTau * sph[b]); sZ[b] = al::smath::cos(kTau * sph[b]); }
                 dopA[b] = dg * std::min(0.003, 0.0044 / std::max(f, 1e-6)) * sr * wsRaw[b];
                 haasA[b] = spinV * std::min(0.0004, 0.25 / fc[b]) * sr * wsRaw[b];
                 gdb += dg * ws[b] * (-sS[b]) * beamF[b];
@@ -766,7 +766,7 @@ struct BlackHole : Processor {
             if (!fk[k] && std::fabs(nd - DA[k]) > 2) { DB[k] = DA[k]; oB[k][0] = oA[k][0]; oB[k][1] = oA[k][1]; bLive[k] = false; fk[k] = 2; ft[k] = 0; fLa[k] = closeS[k]; }
             DA[k] = nd;
             if (fk[k]) {
-                const double u = std::min(1.0, (double)++ft[k] / fLa[k]); gA = 0.5 - 0.5 * al::same::cos(kPi * u); gB = 1 - gA;
+                const double u = std::min(1.0, (double)++ft[k] / fLa[k]); gA = 0.5 - 0.5 * al::smath::cos(kPi * u); gB = 1 - gA;
                 if (u >= 1) { fk[k] = 0; gA = 1; gB = 0; }
             }
         } else {
@@ -777,7 +777,7 @@ struct BlackHole : Processor {
             const double t = (double)++ft[k];
             bool done;
             if (fk[k] == 1) { gA = std::min(1.0, t / fLa[k]); gB = std::max(0.0, 1 - t / fLb[k]); done = t >= std::max(fLa[k], fLb[k]); }
-            else { const double u = std::min(1.0, t / fLa[k]); gA = 0.5 - 0.5 * al::same::cos(kPi * u); gB = 1 - gA; done = t >= fLa[k]; }
+            else { const double u = std::min(1.0, t / fLa[k]); gA = 0.5 - 0.5 * al::smath::cos(kPi * u); gB = 1 - gA; done = t >= fLa[k]; }
             if (done) { const bool po = pendOut[k]; fk[k] = 0; pendOut[k] = false; gA = 1; gB = 0; if (po) { startSwitch(k, 2); if (fk[k]) { gA = 0; gB = 1; } } }
             if (DA[k] < 0) DA[k] = 0;
         } else if (DA[k] > 0 && DA[k] >= std::max(Dcap, Wk[k] + per[k])) {
@@ -1094,13 +1094,13 @@ struct BlackHole : Processor {
                 if (!oMerged) {
                     const double x = (double)(now - oT0) / std::max(1.0, oTc);
                     if (x < 1) {
-                        const double l1 = al::same::log(1 - x);
-                        D = oP0 * al::same::exp(0.375 * l1);
-                        const double ratio = 1 + 0.375 * (oP0 / oTc) * al::same::exp(-0.625 * l1);
+                        const double l1 = al::smath::log(1 - x);
+                        D = oP0 * al::smath::exp(0.375 * l1);
+                        const double ratio = 1 + 0.375 * (oP0 / oTc) * al::smath::exp(-0.625 * l1);
                         if (ratio >= 8 || D <= 0.001 * sr) { oMerged = true; oMgT = 0; }
                     } else { oMerged = true; oMgT = 0; D = 0.001 * sr; }
                 } else D = std::max(oD, 0.001 * sr);
-                og = std::min(al::same::exp(2.0 / 3 * al::same::log(std::max(1e-9, oP0 / std::max(D, 1.0)))), 4.0);
+                og = std::min(al::smath::exp(2.0 / 3 * al::smath::log(std::max(1e-9, oP0 / std::max(D, 1.0)))), 4.0);
             }
             if (ogX != 0) { og += ogX; ogX *= ogK; if (std::fabs(ogX) < 1e-7) ogX = 0; }   // AGC 7: Inspiral turned to 0 fades its gain
             ogLast = og;
@@ -1135,10 +1135,10 @@ struct BlackHole : Processor {
         if (hOn) {
             if (std::fabs(tau - hTauC) > 1e-4) {
                 hTauC = tau;
-                Bq b; b.make(40 * al::same::pow(100.0, tau), sr, true);
+                Bq b; b.make(40 * al::smath::pow(100.0, tau), sr, true);
                 for (auto& h : hhp) { const double z1 = h.z1, z2 = h.z2; h = b; h.z1 = z1; h.z2 = z2; }
-                const double fcn = 500 * al::same::pow(16.0, tau), a = fcn * 0.6484197773255048, bb = std::min(fcn * 1.5422108254079407, 0.45 * sr);
-                cNh = al::same::exp(-kTau * a / sr); cNl = 1 - al::same::exp(-kTau * bb / sr);
+                const double fcn = 500 * al::smath::pow(16.0, tau), a = fcn * 0.6484197773255048, bb = std::min(fcn * 1.5422108254079407, 0.45 * sr);
+                cNh = al::smath::exp(-kTau * a / sr); cNl = 1 - al::smath::exp(-kTau * bb / sr);
                 hNorm = 1 / std::sqrt((1.0 / 3) / (sr / 2) * (kPi / 2) * bb * bb / (a + bb));
             }
             const double h0 = hhp[0].t(swv[0]), h1 = hhp[1].t(swv[1]);
@@ -1168,7 +1168,7 @@ struct BlackHole : Processor {
         if (s.insp > 0) {
             if (old > 0 && oP0 > 1 && oD > 1 && oD <= oP0) {   // same law, new speed: the point of the curve that gives today's D
                 oTc = 3.75 * oP0 / (s.insp / 100);
-                const double x0 = 1 - al::same::pow(oD / oP0, 1 / 0.375);
+                const double x0 = 1 - al::smath::pow(oD / oP0, 1 / 0.375);
                 oT0 = now - (long long)std::llround(x0 * oTc);
             } else { oP0 = oD > 1 ? oD : sOper.v; oT0 = now; oTc = 3.75 * oP0 / (s.insp / 100); }
         } else {   // Inspiral off: the loop goes back to Period through the head crossfade, its gain fades back to 1
@@ -1211,14 +1211,14 @@ struct BlackHole : Processor {
         if (rms < 1e-4 || L < 4) { gL[k] = 0; return; }   // under -80 dBFS: no ghost
         const double m = std::min(s.mass / 100, 1.0), sgn = s.blue ? 1.0 : -1.0, lg = s.linger * sr;
         gL[k] = L; gIL[k] = 1.0 / L; gN[k] = std::min(hangG * fzPk[k] / (1.414 * rms), 63.0957344480193);
-        gRate[k] = rho[k]; gRmul[k] = al::same::exp2(sgn * s.shift / 12 / lg);
-        gDim[k] = dimGain(k, m); gPh[k] = 0; gT[k] = 0; gEnv[k] = 1; gDec[k] = al::same::pow(10.0, -3 / lg); gEnd[k] = (long)(1.67 * lg); gFd[k] = 0;
+        gRate[k] = rho[k]; gRmul[k] = al::smath::exp2(sgn * s.shift / 12 / lg);
+        gDim[k] = dimGain(k, m); gPh[k] = 0; gT[k] = 0; gEnv[k] = 1; gDec[k] = al::smath::pow(10.0, -3 / lg); gEnd[k] = (long)(1.67 * lg); gFd[k] = 0;
     }
     // Dim's gain of band k at fall fl (the same law as control's cache)
     double dimGain(int b, double fl) const {
         const double x = s.dim / 100 * fl; if (x <= 0) return 1;
-        if (!s.blue) { const double cut = 18000 * al::same::exp(x * -5.703782474656201), a4 = fc[b] / 18000, c4 = fc[b] / cut; return std::sqrt((1 + a4 * a4 * a4 * a4) / (1 + c4 * c4 * c4 * c4)); }
-        const double cut = 20 * al::same::exp(x * 4.605170185988092), a4 = 20 / fc[b], c4 = cut / fc[b]; return std::sqrt((1 + a4 * a4 * a4 * a4) / (1 + c4 * c4 * c4 * c4));
+        if (!s.blue) { const double cut = 18000 * al::smath::exp(x * -5.703782474656201), a4 = fc[b] / 18000, c4 = fc[b] / cut; return std::sqrt((1 + a4 * a4 * a4 * a4) / (1 + c4 * c4 * c4 * c4)); }
+        const double cut = 20 * al::smath::exp(x * 4.605170185988092), a4 = 20 / fc[b], c4 = cut / fc[b]; return std::sqrt((1 + a4 * a4 * a4 * a4) / (1 + c4 * c4 * c4 * c4));
     }
     void freeze(double* gh, int i, long w) {   // frame i of the chunk
         nGhost = 0;
@@ -1454,7 +1454,7 @@ struct BlackHole : Processor {
     // contract 4 and docs/black-hole-display.md: 0..23 band levels in dB (what the band lets through, lows first), 24..47 the
     // radii r' (1 = in orbit), 48 attack flash, 49 spin phase, 50 orbit phase, 51 orbit level dB, 52 Hawking level dB, 53 freeze
     // 0..1, 54 redshift now in semitones (positive = down), 55 triggers counted. Bands past K read as silent and in orbit.
-    static float drDb(double a) { return (float)(a > 1e-6 ? 20 * al::same::log10(a) : -120.0); }
+    static float drDb(double a) { return (float)(a > 1e-6 ? 20 * al::smath::log10(a) : -120.0); }
     void report() {
         for (int b = 0; b < kMaxK; b++) {
             const bool on = b < K;
@@ -1466,7 +1466,7 @@ struct BlackHole : Processor {
           drV[49] = bm >= 0 ? (float)sph[bm] : 0.f; }   // the spin phase of the band that falls most
         drV[50] = oOn && oD > 1 ? (float)std::fmod((double)(now - oT0) / oD, 1.0) : 0.f;
         drV[51] = drDb(0.5 * oLive);
-        drV[52] = (float)(hawkLvl > 1e-12 ? 10 * al::same::log10(hawkLvl) : -120.0);
+        drV[52] = (float)(hawkLvl > 1e-12 ? 10 * al::smath::log10(hawkLvl) : -120.0);
         drV[53] = K > 0 ? (float)clampd((double)nGhost / K, 0, 1) : 0.f;
         drV[54] = (float)(-redNow);
         drV[55] = (float)drTrig;
@@ -1491,8 +1491,8 @@ struct BlackHole : Processor {
         hEnv = 0; oLive = 0; oMerged = false; oGold = 0; oGnew = 1; oMg = oMgT = 1; hTauC = -1;
         snapCtl = true;
     }
-    std::vector<std::pair<std::string, double>> meters() const override { return {{"bands", (double)K}, {"triggers", (double)triggers}, {"redshift", redNow}, {"splices", (double)splices}, {"hawking", hawkLvl > 0 ? 10 * al::same::log10(hawkLvl) : -200},
-        {"freeze", frzLvl > 0 ? 10 * al::same::log10(frzLvl) : -200}, {"lookahead", (double)laCur}}; }
+    std::vector<std::pair<std::string, double>> meters() const override { return {{"bands", (double)K}, {"triggers", (double)triggers}, {"redshift", redNow}, {"splices", (double)splices}, {"hawking", hawkLvl > 0 ? 10 * al::smath::log10(hawkLvl) : -200},
+        {"freeze", frzLvl > 0 ? 10 * al::smath::log10(frzLvl) : -200}, {"lookahead", (double)laCur}}; }
     void flushTiny() override {}
 };
 
