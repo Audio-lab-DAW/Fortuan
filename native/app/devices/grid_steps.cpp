@@ -254,7 +254,7 @@ ui::View* StepsView::controls(ui::View* to, const Patch& p, int mod) {
   for (auto& q : k.knobs) {
     if (q.number()) continue;
     if (!words) { words = to->add<ui::View>(); words->row().gap(4).alignItems(1); }
-    auto* b = words->add<ui::Button>(m.word(q));
+    auto* b = words->add<ui::Button>(q.sound ? soundName(fHost, m.word(q)) : m.word(q));
     b->tip = q.p.label;
     if (q.formula) {
       b->onClick = [this, id = m.id, now = m.word(q)] {
@@ -265,6 +265,15 @@ ui::View* StepsView::controls(ui::View* to, const Patch& p, int mod) {
       continue;
     }
     b->drop();
+    if (q.sound) {
+      b->onClick = [this, b, id = m.id, now = m.word(q)] {
+        const SkRect r = b->winRect();
+        if (window()) askSound(*window(), fHost, now, {r.left(), r.bottom() + 2}, [this, w = std::weak_ptr<int>(fAlive), id](const std::string& s) {
+          if (!w.expired()) change([&](Patch& g) { const int i = g.find(id); if (i >= 0) g.set(i, "buf", Value::str(s)); return i >= 0; });
+        });
+      };
+      continue;
+    }
     b->onClick = [this, b, id = m.id, q = &q, now = m.word(q)] {
       std::vector<ui::MenuItem> items;
       for (auto& o : q->opts) {

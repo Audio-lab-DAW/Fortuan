@@ -2,6 +2,7 @@
 // with "Sound in" for the track's sound. One held voice at the song's rate, so nothing is added to the delay.
 #pragma once
 #include <memory>
+#include <vector>
 #include "../engine/core/json_value.h"
 
 namespace al {
@@ -13,6 +14,8 @@ struct GridEffect {
     virtual void load(const JValue& p, double sampleRate) = 0;
     // one knob "g<module>_<knob>" to a new number; it glides. Audio thread
     virtual void knob(const std::string& key, double v) = 0;
+    // the sound of module i, a Sample, at the song's rate. Off the audio thread, before the first render
+    virtual void sound(size_t i, std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R) = 0;
     // n frames of the patch's Output; L and R may not be the buffers written to
     virtual void render(const float* L, const float* R, float* oL, float* oR, int n) = 0;
 };

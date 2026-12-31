@@ -35,6 +35,7 @@
 #include <memory>
 #include "../dsp/al_dsp.h"
 #include "../dsp/al_halfband.h"
+#include "../dsp/al_sincread.h"
 #include "../engine/core/macro_osc.h"
 #include "../engine/core/filter_models.h"
 #include "../common/formula.h"
@@ -48,7 +49,7 @@ namespace inst {
 namespace {
 enum MT { NOTE, VEL, KEY, OSC, SUB, WT, PULSE, SUPER, NOISE, FILT, LADDER, COMB, FMT, FOLD, DRIVE, CRUSH, RING, ADSR, AD, LFO, SH,
           VCA, MIX, ATTEN, SLEW, DELAY, CHORUS, PAN, VERB, OUT,
-          SOUND, SOUND_LAST = SOUND + 10, MORPH, IN, FOLLOW, FORM, NTYPES };   // SOUND on: Rosetta's sound engines (engine/core/macro_osc.h), one module each
+          SOUND, SOUND_LAST = SOUND + 10, MORPH, IN, FOLLOW, FORM, SAMP, NTYPES };   // SOUND on: Rosetta's sound engines (engine/core/macro_osc.h), one module each
 const int kSound[] = {MacroOsc::Swarm, MacroOsc::Bend, MacroOsc::Arcade, MacroOsc::Endless, MacroOsc::KickStorm, MacroOsc::DustLoop, MacroOsc::Modem, MacroOsc::Rain, MacroOsc::ChordKey, MacroOsc::Reed, MacroOsc::Papel};
 const float kSoundGain[] = {2.0f, 1.6f, 1.9f, 1.9f, 1.9f, 1.3f, 1.9f, 4.0f, 2.0f, 2.7f, 2.2f};   // beside a saw of the Oscillator (tools/native-lab/grid_sounds_check.cpp)
 inline bool isSound(int t) { return t >= SOUND && t <= SOUND_LAST; }
@@ -95,7 +96,9 @@ const TDef kT[NTYPES] = {
     {"in", "Sound in", 0, {0, 0}, {{nullptr, 0, 0, 0}}},
     {"follow", "Follower", 1, {0, 0}, {{"a", .001, .5, .005}, {"r", .01, 2, .15}, {"gain", .5, 8, 2}, {nullptr, 0, 0, 0}}},
     // the producer's own maths (common/formula.h): x what comes in, m the second socket, a and b the dials, y what it gave last
-    {"form", "Formula", 2, {0, 1}, {{"a", 0, 10, 2}, {"b", 0, 10, 1}, {nullptr, 0, 0, 0}}}};
+    {"form", "Formula", 2, {0, 1}, {{"a", 0, 10, 2}, {"b", 0, 10, 1}, {nullptr, 0, 0, 0}}},
+    // the producer's own sound: a file of the song, played from Start; what comes in at Trigger starts it again
+    {"samp", "Sample", 1, {1, 0}, {{"start", 0, 100, 0}, {"semi", -24, 24, 0}, {"lvl", 0, 100, 80}, {nullptr, 0, 0, 0}}}};
 #undef AL_SOUND
 int typeOf(const std::string& s) { for (int t = 0; t < NTYPES; t++) if (s == kT[t].name) return t; return -1; }
 int nParams(int t) { int n = 0; while (n < 5 && kT[t].p[n].k) n++; return n; }
@@ -144,6 +147,12 @@ public:
         if (key == "quality") { if (quality(v) != hq_) { hq_ = quality(v); allocVoices(); } return; }
         int i; char k[32];
         if (std::sscanf(key.c_str(), "g%d_%31s", &i, k) == 2 && i >= 0 && i < (int)M_.size()) { if (std::strcmp(k, "e")) modText(M_[i], k, v); M_[i].stale = true; }   // a new formula comes with the patch: reading one allocates
+    }
+    // the sound of module i (a Sample), at the song's rate. Off the audio thread, before the first note
+    void setZoneSample(size_t i, std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R) override {
+        if (i >= M_.size() || M_[i].t != SAMP || !L || L->size() < 2) return;
+        M_[i].L = L; M_[i].R = R && R->size() == L->size() ? R : L; M_[i].stale = true;
+        sinc_ = &dsp::sincBank();
     }
 
 protected:
@@ -218,6 +227,7 @@ protected:
         dsp::Smoother sm[5];
         int wave = W_SAW, ftype = 0, vowel = 0, oct = -1;
         Formula form;
+        std::string buf; std::shared_ptr<const std::vector<float>> L, R; bool loop = false, fixed = false;   // Sample
         std::vector<int> src[2];          // the voice side's sources of each input
         std::vector<int> sharedSrc;       // shared modules feeding this one's signal input (shared modules and Outputs)
         bool wide = false, shared = false, live = false;
@@ -321,6 +331,8 @@ protected:
         else if (k == "vowel") { static const char* vw = "aeiou"; for (int q = 0; q < 5; q++) if (!v.empty() && v[0] == vw[q]) m.vowel = q; }
         else if (k == "oct") m.oct = v == "-2" ? -2 : -1;
         else if (k == "e" && m.t == FORM) m.form.load(true, v);
+        else if (k == "how") m.loop = v == "loop";
+        else if (k == "pitch") m.fixed = v == "fixed";
     }
 
     // the patch: modules, cables, which run per voice and which once, the knobs
@@ -347,6 +359,10 @@ protected:
                     const JValue& x = m["p"][P.k];
                     keep[key(i, P.k)] = dsp::clampd(x.t == JValue::Number ? x.n : P.def, P.lo, P.hi);
                 }
+            }
+            if (d.t == SAMP) {   // a new patch keeps the sounds that were there
+                d.buf = m["p"]["buf"].str();
+                if (i < M_.size() && M_[i].t == SAMP && M_[i].buf == d.buf) { d.L = M_[i].L; d.R = M_[i].R; }
             }
             M.push_back(std::move(d)); ids.push_back(m["id"].str());
         }
@@ -379,7 +395,7 @@ protected:
         // wide (stereo): Pan and Reverb make it, signal inputs pass it on
         for (int pass = 0; pass < nm + 1; pass++)
             for (int j = 0; j < nm; j++) {
-                bool w = M[j].t == PAN || M[j].t == VERB || M[j].t == IN;
+                bool w = M[j].t == PAN || M[j].t == VERB || M[j].t == IN || M[j].t == SAMP;
                 if (M[j].t >= 0) for (int b = 0; b < kT[M[j].t].nIn; b++) if (!kT[M[j].t].cvIn[b]) for (int s : M[j].src[b]) w = w || M[s].wide;
                 for (int s : M[j].sharedSrc) w = w || M[s].wide;
                 M[j].wide = w;
@@ -539,6 +555,11 @@ protected:
             // Web Audio's low and high pass take their Q in dB (the resonance peak); band pass, notch and peak a plain Q
             case FILT: case LADDER: c[0] = 1 / dsp::clampd(m.t == LADDER || m.ftype <= 1 ? std::pow(10.0, P[1] / 20) : P[1], .025, 100); c[1] = 1 / std::pow(10.0, .6 / 20); break;
             case SOUND: case SOUND + 1: case SOUND + 2: case SOUND + 3: case SOUND + 4: case SOUND + 5: case SOUND + 6: case SOUND + 7: case SOUND + 8: case SOUND + 9: case SOUND + 10: c[0] = std::exp2(P[2] / 12); break;
+            case SAMP: {   // where it starts, where a loop's join begins and how long that join is (10 ms at most), the speed, the level
+                const double N = m.L ? (double)m.L->size() : 0;
+                c[0] = P[0] / 100 * std::max(0.0, N - .01 * sr_); c[1] = std::min(.01 * sr_, (N - c[0]) / 4); c[2] = N - c[1];
+                c[3] = std::exp2(P[1] / 12) * sr_ / sr; c[4] = P[2] / 100; c[5] = 1 / (.002 * sr); break;
+            }
             case MORPH: c[0] = vfilt::qOf(P[2] / 100); break;
             case FOLD: c[0] = 1 + P[0] / 100 * 6; c[1] = c[0] * dsp::kPi / 2; break;
             case DRIVE: c[0] = 1 + P[0] / 100 * 20; c[1] = std::tanh(c[0]); break;
@@ -548,6 +569,26 @@ protected:
             case AD: c[0] = 1 / std::max(1.0, P[0] * sr); c[1] = std::exp(-1 / ((P[1] / 3 + .001) * sr)); break;
             default: break;
         }
+    }
+    // a Sample's sound at x, read band-limited at any speed; a loop's join fades its beginning in over its end
+    void sampleAt(const Mod& m, double x, double d, double& l, double& r) const {
+        const std::vector<float>&A = *m.L, &B = *m.R; const long N = (long)A.size();
+        auto get = [&](double at, double& gl, double& gr) {
+            if (at >= N + 32) { gl = gr = 0; return; }
+            auto rd = [&](const std::vector<float>& b) { return dsp::sincRead(*sinc_, [&](long k) -> double { return k < 0 || k >= N ? 0 : b[(size_t)k]; }, at, d, b.data(), N); };
+            gl = rd(A); gr = &A == &B ? gl : rd(B);
+        };
+        get(x, l, r);
+        if (m.loop && x > m.c[2]) {
+            const double w = std::min(1.0, (x - m.c[2]) / m.c[1]); double hl, hr;
+            get(m.c[0] + x - m.c[2], hl, hr); l += (hl - l) * w; r += (hr - r) * w;
+        }
+    }
+    static double onward(const Mod& m, double x, double d) {
+        x += d;
+        if (!m.loop) return x;
+        const double N = m.c[2] + m.c[1], len = m.c[2] - m.c[0];   // the end plays the beginning by then: on from behind the join
+        return x >= N ? (len > 1 ? m.c[0] + m.c[1] + std::fmod(x - N, len) : m.c[0]) : x;
     }
     // a filter's cutoff (g = tan(pi fc / rate)) and resonance (k = 1 / Q): dsp::Svf::set without a tangent for each filter
     static void coef(dsp::Svf& f, double g, double k) { f.A = 1; f.g = g; f.k = k; f.a1 = 1.0 / (1.0 + g * (g + k)); f.a2 = g * f.a1; f.a3 = g * f.a2; }
@@ -629,6 +670,20 @@ protected:
                 else if (ty != s.e) { s.mc.type(ty, c[0]); s.e = ty; }
                 yl = s.mo[0].tick(s.mc, a[0][0]); yr = m.wide ? s.mo[1].tick(s.mc, a[0][1]) : yl;
                 return;
+            }
+            case SAMP: {   // e: where it plays; sph: where it played before a Trigger, lq: how much of that is left
+                if (!m.L) return;
+                const double N = (double)m.L->size(), d = std::min(64.0, c[3] * (m.fixed ? pm : f / 261.6255653005986));
+                if (s.lfc < 0) { s.lfc = 1; s.e = c[0]; s.lq = 0; s.hold = 1; }
+                if (a[0][0] < .4) s.hold = 0;
+                else if (a[0][0] >= .5 && s.hold == 0) { s.hold = 1; s.sph = s.e; s.lq = 1; s.e = c[0]; }
+                sampleAt(m, s.e, d, yl, yr); s.e = onward(m, s.e, d);
+                if (s.lq > 0) {
+                    double ol, orr; sampleAt(m, s.sph, d, ol, orr); s.sph = onward(m, s.sph, d);
+                    yl += (ol - yl) * s.lq; yr += (orr - yr) * s.lq; s.lq = std::max(0.0, s.lq - c[5]);
+                }
+                if (!m.loop && s.e > N) s.e = N + 64;
+                yl *= c[4]; yr *= c[4]; return;
             }
             case COMB: {   // Karplus: the loop holds one period (less the damping filter's own delay)
                 const double fr = std::max(4.0, f * P[0]), fb = std::min(.985, P[1] / 100), damp = P[2];
@@ -808,6 +863,7 @@ protected:
     V v_[kSlots];
     dsp::Smoother gain_;
     double relS_ = .5, adS_ = 0;
+    const dsp::SincBank* sinc_ = nullptr;   // built off the audio thread, with the first sound given
     uint16_t key_ = 0xFFF;
     int hq_ = 0, os_ = 2, since_ = 0;   // the song's quality; steps a voice takes per sample; samples since the last flush
     double vr_ = 96000;                 // the voices' own rate
@@ -826,6 +882,7 @@ public:
         start(60, 1.0);    // the one voice, held for as long as the effect is there
     }
     void knob(const std::string& key, double v) override { set(key, v); }
+    void sound(size_t i, std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R) override { setZoneSample(i, L, R); }
     void render(const float* L, const float* R, float* oL, float* oR, int n) override {
         inL_ = L; inR_ = R;
         renderSpan(oL, oR, n);

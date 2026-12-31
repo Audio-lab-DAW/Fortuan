@@ -42,6 +42,7 @@ struct GridFxDevice : Processor {
             }
         }
     }
+    void giveRuns(const std::vector<Run>& runs) override { for (size_t i = 0; i < runs.size(); i++) if (runs[i].l) g->sound(i, runs[i].l, runs[i].r); }   // one for each module
     void flushTiny() override {}
     bool runsOnSilence() const override { return true; }
     double tailSleepSec() const override { return 8; }

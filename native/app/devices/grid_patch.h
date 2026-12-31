@@ -26,8 +26,9 @@ struct Knob {
   ParamDef p;                          // a number
   std::vector<std::string> opts;       // or a list of words (then p only has its key and name)
   bool formula = false;                // or a line of maths (common/formula.h)
+  bool sound = false;                  // or one of the song's sounds (its id)
   bool list() const { return !opts.empty(); }
-  bool number() const { return opts.empty() && !formula; }
+  bool number() const { return opts.empty() && !formula && !sound; }
 };
 struct Kind {
   std::string type, name;
@@ -86,7 +87,7 @@ struct Patch {
 
 // where the parts of a module sit, points of the patch
 struct Ctl {
-  enum What { Opt, Big, Med, Text, Maths } what = Big;
+  enum What { Opt, Big, Med, Text, Maths, Sound } what = Big;
   const Knob* k = nullptr;
   std::string word;                    // Opt: what a click chooses
   float x = 0, y = 0, r = 0;           // the dial's middle

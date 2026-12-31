@@ -52,7 +52,8 @@ struct TestHost : Host {
   void requestFrame() override {}
   void setClipboardText(const std::string&) override {}
   std::string clipboardText() override { return {}; }
-  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done({}); }
+  std::string pick;  // what the user chooses in the file dialog
+  void openFileDialog(std::function<void(std::vector<std::string>)> done) override { done(pick.empty() ? std::vector<std::string>{} : std::vector<std::string>{pick}); }
   void saveFileDialog(const std::string&, std::function<void(std::string)> done) override { done(""); }
   void toggleFullScreen() override {}
   void minimize() override {}
@@ -231,6 +232,44 @@ void formula() {
   check(near(c.first, .3), "one that cannot be read lets the sound through");
   check(std::isfinite(d.first) && std::fabs(d.first) <= 4.01f, "and none is louder than 4");
 }
+
+// the Sample module, heard through Grid FX's engine: a 1 kHz tone that lasts a second
+void samples() {
+  auto tone = std::make_shared<std::vector<float>>(48000);
+  for (int i = 0; i < 48000; ++i) (*tone)[(size_t)i] = .5f * (float)std::sin(i * 6.283185307 * 1003.3 / 48000);
+  auto play = [&](const std::string& p, const std::string& more, int N, bool give = true) {
+    al::JValue j;
+    std::string err;
+    al::parseJson("{\"mix\":100,\"g\":{\"mods\":[{\"id\":\"i\",\"type\":\"in\",\"p\":{}},{\"id\":\"s\",\"type\":\"samp\",\"p\":{\"buf\":\"b\"" + p +
+                  "}},{\"id\":\"o\",\"type\":\"out\",\"p\":{}}],\"cables\":[{\"a\":\"i\",\"ao\":0,\"b\":\"s\",\"bi\":0},{\"a\":\"s\",\"ao\":0,\"b\":\"o\",\"bi\":0}]},\"g1_lvl\":100,\"g2_lvl\":1" + more + "}", j, err);
+    al::RenderContext c;
+    c.sampleRate = 48000;
+    auto dv = al::deviceRegistry().at("grfx")(c);
+    dv->init(j);
+    dv->ready();
+    std::vector<al::Processor::Run> runs(3);
+    if (give) { runs[1].l = tone; runs[1].r = tone; }
+    dv->giveRuns(runs);
+    std::vector<float> in((size_t)N, 0.f), L((size_t)N), R((size_t)N);
+    for (int i = 60000; i < std::min(N, 60400); ++i) in[(size_t)i] = 1;  // a trigger, after the tone has ended
+    for (int at = 0; at < N; at += 128) dv->process(in.data() + at, in.data() + at, L.data() + at, R.data() + at, std::min(128, N - at));
+    return L;
+  };
+  auto rms = [](const std::vector<float>& v, int a, int b) { double e = 0; for (int i = a; i < b; ++i) e += v[(size_t)i] * v[(size_t)i]; return std::sqrt(e / (b - a)); };
+  auto rounds = [](const std::vector<float>& v, int a, int b) { int n = 0; for (int i = a + 1; i < b; ++i) n += v[(size_t)i - 1] < 0 && v[(size_t)i] >= 0; return n; };
+  auto step = [](const std::vector<float>& v, int a, int b) { float m = 0; for (int i = a + 1; i < b; ++i) m = std::max(m, std::fabs(v[(size_t)i] - v[(size_t)i - 1])); return m; };
+  const auto once = play("", "", 72000);
+  double off = 0;
+  for (int i = 100; i < 47000; ++i) off = std::max(off, (double)std::fabs(once[(size_t)i] - (*tone)[(size_t)i]));
+  check(off < 1e-3, "a sound plays as it was recorded (" + std::to_string(off) + ")");
+  check(rms(once, 49000, 59000) < 1e-6 && rms(once, 60500, 71000) > .3, "Once ends, and a trigger starts it again");
+  const auto loop = play(",\"how\":\"loop\"", ",\"g1_start\":37.3", 144000);
+  check(rms(loop, 100000, 140000) > .3 && step(loop, 200, 144000) < .09f, "Loop goes round without a click (" + std::to_string(step(loop, 200, 144000)) + ")");
+  const auto up = play("", ",\"g1_semi\":12", 20000), far = play(",\"how\":\"loop\"", ",\"g1_semi\":24,\"g1_start\":100", 96000);
+  check(std::abs(rounds(up, 1000, 13000) - 502) <= 2, "twelve up is twice as fast (" + std::to_string(rounds(up, 1000, 13000)) + ")");
+  check(rms(far, 1000, 90000) < 1 && std::isfinite(rms(far, 1000, 90000)), "the dials at their ends stay sound");
+  check(rms(play("", "", 9600, false), 0, 9600) == 0, "a Sample without a sound is silent");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -270,6 +309,7 @@ int main(int argc, char** argv) {
   ownEffects(*cat.fx("grfx"));
   steps();
   formula();
+  samples();
   auto* D = app->devicesDock();
   auto* S = app->arrangement()->song();
   auto& E = app->arrangement()->engine();
@@ -679,6 +719,60 @@ int main(int argc, char** argv) {
     check(dev::deviceFrom(dev::deviceText(none, dev::grid::Make::Notes), dev::grid::Make::Effect, &why).isNull() && why.find("Grid Notes") != std::string::npos, "a note effect's file says where it belongs");
     app->arrangement()->selectTrack(0);
     ready();
+  }
+
+  // ---- a sound of the user's own: chosen by hand, heard, kept in the device file
+  {
+    std::vector<float> x(48000);
+    for (int i = 0; i < 48000; ++i) x[(size_t)i] = .5f * (float)std::sin(i * 6.283185307 * 440 / 48000);
+    host.pick = out + "/tone.wav";
+    check(song::writeSound(host.pick, x, x, 48000), "the test sound");
+    const Value before = g();
+    dev::grid::Patch q;
+    const std::string sm = q.mods[(size_t)q.add("samp", 0, 1)].id, ou = q.mods[(size_t)q.add("out", 8, 1)].id;
+    q.plug(sm, 0, ou, 0);
+    check(dev::deviceProblems(q.write(), dev::grid::Make::Instrument)[0] == "Sample has no sound", "the check says that a Sample has none");
+    D->chain()->panel("inst")->editGrid(q.write(), "g");
+    ready();
+    V = small();
+    if (V) V->fit();
+    settle(0.2);
+    click(ctl("samp", "buf"));
+    settle(0.1);
+    png("sample-menu.png");
+    clickOn("Load a File\xE2\x80\xA6");
+    ready();
+    const std::string id(mods().at(0).get("p").get("buf").str());
+    check(!id.empty() && S->audio.count(id), "the file is in the song and in the module");
+    check(S->sceneJson(48000, S->audioDir()).find("\"file\"") != std::string::npos, "the engine is told where it is");
+    png("sample-device.png");
+    D->gridEditor("inst");
+    ready();
+    png("sample-editor.png");
+    D->gridWindow()->showSteps(true);
+    ready();
+    png("sample-steps.png");
+    D->gridEditor("inst");
+    ready();
+    E.note("t1", true, 60, 0.9f);
+    check(level() > .02f, "and heard when a note plays");
+    E.note("t1", false, 60, 0);
+    const std::string file = dev::deviceText(g(), dev::grid::Make::Instrument, D->soundOut);
+    std::string why;
+    const Value back = dev::deviceFrom(file, dev::grid::Make::Instrument, &why, D->soundIn);
+    const std::string id2(back.get("mods").at(0).get("p").get("buf").str());
+    check(!id2.empty() && id2 != id && S->audio.count(id2) && S->audio[id2].len == 48000, "the device file brings the sound along (" + std::to_string(file.size()) + " bytes)");
+    const size_t had = S->audio.size();
+    dev::deviceFrom(file, dev::grid::Make::Instrument, &why, D->soundIn);
+    check(S->audio.size() == had, "opened twice, the sound is there once");
+    check(dev::deviceFrom(dev::deviceText(g(), dev::grid::Make::Instrument), dev::grid::Make::Instrument, &why, D->soundIn).get("mods").at(0).get("p").get("buf").str().empty(), "a file without its sound asks for one");
+    app->arrangement()->undo();
+    ready();
+    check(mods().at(0).get("p").get("buf").str().empty(), "undo takes it out of the module");
+    D->chain()->panel("inst")->editGrid(before, "g");
+    ready();
+    host.pick.clear();
+    V = small();
   }
 
   // every preset: drawn, all modules and cables known

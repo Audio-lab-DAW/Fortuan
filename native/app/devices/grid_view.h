@@ -27,6 +27,11 @@ struct GridHost {
   grid::Make make = grid::Make::Instrument;
   std::function<void(const std::string& name, const std::string& text)> saveFile;  // a device file; empty: no dialogs here
   std::function<void(std::function<void(const std::string& text)>)> openFile;
+  // a Sample module: the song's sounds (id, name), a file for it (done gets the new sound's id)
+  std::function<std::vector<std::pair<std::string, std::string>>()> samples;
+  std::function<void(std::function<void(const std::string& id)> done)> loadSample;
+  std::function<std::string(const std::string& id)> soundOut;            // a sound as text for a device file; "": there is no such sound
+  std::function<std::string(const std::string& text)> soundIn;           // back into this song: its id; "": it cannot be read
 };
 
 // the part of the patch a view shows: its left top corner (points of the patch) and the zoom
@@ -36,6 +41,10 @@ struct GridLook { float x = 0, y = 0, z = 0; };  // z 0: not looked at yet, fits
 void modulePicture(SkCanvas* c, const grid::Mod& m, const grid::Kind& k, const SkRect& r);
 // a line of maths is asked for until it can be read; done gets it
 void askFormula(ui::Window& w, const std::string& now, std::function<void(const std::string&)> done);
+
+// a Sample's sound: its name, and the menu that chooses another
+std::string soundName(const GridHost& h, const std::string& id);
+void askSound(ui::Window& w, const GridHost& h, const std::string& now, SkPoint at, std::function<void(const std::string& id)> done);
 
 class FrontView;
 class StepsView;

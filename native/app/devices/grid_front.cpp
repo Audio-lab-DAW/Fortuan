@@ -2,6 +2,7 @@
 #include "devices/grid_front.h"
 
 #include <algorithm>
+#include <map>
 #include <set>
 
 #include "clips/clips.h"
@@ -16,7 +17,7 @@ using fm::Value;
 namespace {
 const SkColor kColors[] = {0xffb583ff, 0xff4cc9f0, 0xff3ecf8e, 0xffff9a3c, 0xffff4d6d, 0xfff5c84c};  // colour: the 6 front colours a maker picks, the same in every theme
 const char* const kColorNames[] = {"Violet", "Blue", "Green", "Orange", "Red", "Yellow"};
-constexpr size_t kMaxMods = 128, kMaxCables = 512, kMaxText = 200000;
+constexpr size_t kMaxMods = 128, kMaxCables = 512;
 
 Value with(const Value& o, const char* k, Value v) {
   return fm::objWith(o.isObj() ? o : fm::ObjBuilder().build(), fm::key(k), std::move(v));
@@ -52,6 +53,7 @@ std::vector<std::string> deviceProblems(const Value& g, Make make) {
   if (!feeds(p)) out.push_back(make == Make::Notes ? "Nothing reaches Notes Out" : "Nothing reaches Output");
   else if (make == Make::Effect && !wired(p, "in")) out.push_back("Track's sound is not used");
   else if (make == Make::Notes && !wired(p, "nin")) out.push_back("Track's notes are not used");
+  for (auto& m : p.mods) if (m.type == "samp" && m.raw.get("p").get("buf").str().empty()) { out.push_back("Sample has no sound"); break; }
   if (p.front.get("name").str().empty()) out.push_back("No name");
   if (p.frontItems().empty()) out.push_back("No dials on front");
   return out;
@@ -83,24 +85,34 @@ Value deviceFix(const Value& g, Make make) {
   return p.write();
 }
 
-std::string deviceText(const Value& g, Make make) {
+std::string deviceText(const Value& g, Make make, const SoundText& soundOut) {
   if (!g.isObj()) return {};
   fm::ObjBuilder o;
   o.set(fm::key("fortuan"), Value::str("device"));
   o.set(fm::key("v"), Value::num(1));
   o.set(fm::key("kind"), Value::str(make == Make::Notes ? "notes" : make == Make::Effect ? "effect" : "instrument"));
   o.set(fm::key("g"), g);
+  if (soundOut) {
+    fm::ObjBuilder all;
+    std::set<std::string> in;
+    for (auto& m : Patch::read(g).mods) {
+      const std::string id(m.raw.get("p").get("buf").str());
+      if (id.empty() || !in.insert(id).second) continue;
+      if (std::string s = soundOut(id); !s.empty()) all.set(fm::key(id), Value::str(s)); else in.erase(id);
+    }
+    if (!in.empty()) o.set(fm::key("sounds"), all.build());
+  }
   return fm::json::toText(o.build());
 }
 
-Value deviceFrom(const std::string& text, Make make, std::string* why) {
+Value deviceFrom(const std::string& text, Make make, std::string* why, const SoundText& soundIn) {
   auto no = [&](const char* w) {
     if (why) *why = w;
     return Value();
   };
   Value j;
   std::string err;
-  if (text.size() > kMaxText || !fm::json::read(text, j, err) || j.get("fortuan").str() != "device") return no("This is not a device file.");
+  if (text.size() > kDeviceBytes || !fm::json::read(text, j, err) || j.get("fortuan").str() != "device") return no("This is not a device file.");
   if (j.get("v").num() != 1) return no("This device was made with a newer Fortuan.");
   const std::string_view is = j.get("kind").str();
   if (const Make m = is == "notes" ? Make::Notes : is == "effect" ? Make::Effect : Make::Instrument; m != make)
@@ -108,7 +120,15 @@ Value deviceFrom(const std::string& text, Make make, std::string* why) {
   const Value g = j.get("g");
   if (!g.get("mods").isArr() || !g.get("cables").isArr() || g.get("mods").size() > kMaxMods || g.get("cables").size() > kMaxCables)
     return no("This device file is damaged.");
-  return Patch::read(g).write();
+  Patch p = Patch::read(g);
+  std::map<std::string, std::string> here;  // the file's sounds under the names this song gives them
+  for (size_t i = 0; i < p.mods.size(); ++i) {
+    const std::string id(p.mods[i].raw.get("p").get("buf").str());
+    if (id.empty() || !soundIn) continue;
+    if (!here.count(id)) { const Value s = j.get("sounds").get(id); here[id] = s.isStr() ? soundIn(std::string(s.str())) : std::string(); }
+    p.set((int)i, "buf", Value::str(here[id]));
+  }
+  return p.write();
 }
 
 FrontView::FrontView(GridHost host, bool inWindow) : fHost(std::move(host)), fWindow(inWindow) {
@@ -248,7 +268,7 @@ void FrontView::fileMenu(SkPoint at) {
     fHost.openFile([this, w](const std::string& text) {
       if (w.expired()) return;
       std::string why;
-      const Value g = deviceFrom(text, fHost.make, &why);
+      const Value g = deviceFrom(text, fHost.make, &why, fHost.soundIn);
       if (g.isObj()) { if (fHost.edit) fHost.edit(g, "g"); refresh(); }
       else if (window()) ui::openDialog(*window(), "Can't open device", why, {"OK"}, [](int) {});
     });
@@ -263,10 +283,12 @@ void FrontView::fileMenu(SkPoint at) {
 }
 
 void FrontView::save() {
-  auto write = [](const GridHost& host) {
+  auto write = [this](const GridHost& host) {
     const Value g = host.patch();
     const std::string name(g.get("front").get("name").str());
-    host.saveFile(name.empty() ? "My device" : name, deviceText(g, host.make));
+    const std::string text = deviceText(g, host.make, host.soundOut);
+    if (text.size() > kDeviceBytes) { if (window()) ui::openDialog(*window(), "Can't save device", "Its sounds are too long for one file. Use shorter ones.", {"OK"}, [](int) {}); return; }
+    host.saveFile(name.empty() ? "My device" : name, text);
   };
   const std::vector<std::string> bad = deviceProblems(fHost.patch(), fHost.make);
   if (bad.empty() || !window()) { write(fHost); return; }

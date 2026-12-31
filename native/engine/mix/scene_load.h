@@ -389,6 +389,19 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             }
             ch.slot(ch.size() - 1).dev->proc().giveRuns(runs);
         }
+        else if (type == "grfx") {   // the Grid as an effect: the sounds its Sample modules play, one place for each module
+            std::vector<Processor::Run> runs; bool any = false;
+            for (const JValue& m : d["p"]["g"]["mods"].a) {
+                Processor::Run q; std::string e2;
+                if (m["p"]["file"].t == JValue::String) {
+                    SceneOpts::Buf b;
+                    if (loadAudioFile(sceneRel(dir, m["p"]["file"].s), g.sr, opt, b, e2) && b.L) { q.l = b.L; q.r = b.R; q.sr = g.sr; any = true; }
+                    else if (opt.skipped) opt.skipped->push_back("sample " + m["p"]["file"].s + ": " + e2);
+                }
+                runs.push_back(std::move(q));
+            }
+            if (any) ch.slot(ch.size() - 1).dev->proc().giveRuns(runs);
+        }
         gateOf(ch, d);
         made.sig.push_back(sig); made.from.push_back(j);
         return true;
@@ -509,6 +522,16 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                 if (f.t == JValue::String && !f.s.empty()) I.setText(std::string(k) + "path", sceneRel(dir, f.s));
             }
             // ---- end task CX-E1 ----
+            // the Grid: the sound of each Sample module
+            if (J["preset"].str() == "grid") {
+                const auto& U = J["g"]["mods"].a;
+                for (size_t i = 0; i < U.size(); i++) {
+                    if (U[i]["p"]["file"].t != JValue::String) continue;
+                    SceneOpts::Buf ub; std::string ue;
+                    if (loadAudioFile(sceneRel(dir, U[i]["p"]["file"].s), g.sr, opt, ub, ue)) { I.setZoneSample(i, ub.L, ub.R); B.Z.push_back({i, ub}); }
+                    else if (opt.skipped) opt.skipped->push_back("sample " + U[i]["p"]["file"].s + " (track " + b.id + "): " + ue);
+                }
+            }
             // a changeable copy (instruments/pcopy.cpp): the recorded runs, and its map, whose numbers are read as they lie in the file
             if (preset.compare(0, 5, "pcopy") == 0 && J["cp"].t == JValue::Object) {
                 const JValue& cp = J["cp"]; std::string ce;

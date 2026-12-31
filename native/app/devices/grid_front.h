@@ -12,9 +12,12 @@
 
 namespace fn::dev {
 
-// the device file (.421d): the text to write, and the patch read back. Empty text / a null value: not a device of this kind
-std::string deviceText(const fm::Value& g, grid::Make make);
-fm::Value deviceFrom(const std::string& text, grid::Make make, std::string* why);
+// the device file (.421d): the text to write, and the patch read back. Empty text / a null value: not a device of this kind.
+// The sounds its Sample modules play travel in it (GridHost's soundOut and soundIn). The file has at most kDeviceBytes
+constexpr size_t kDeviceBytes = 48u << 20;
+using SoundText = std::function<std::string(const std::string&)>;
+std::string deviceText(const fm::Value& g, grid::Make make, const SoundText& soundOut = {});
+fm::Value deviceFrom(const std::string& text, grid::Make make, std::string* why, const SoundText& soundIn = {});
 
 // the check before sharing: what another producer would trip over, in short lines (none: fine), and the patch with what can
 // be mended on its own mended (the way to Output, a name, the first dials). Nothing is ever taken away

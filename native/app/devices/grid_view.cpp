@@ -279,6 +279,13 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
       const float x = u * 2 - 1;
       return t == "fold" ? std::sin(x * a * 1.5707963f) : t == "drive" ? std::tanh(x * a) / std::tanh(a) : std::round(x * st) / st;
     });
+  } else if (t == "samp") {  // the sound from its Start on
+    const float from = P("start") / 100;
+    const std::vector<float> v = songWave(W("buf"), 64);
+    for (int i = 0; i < 64; ++i) {
+      const float x = r.left() + 2 + (w - 4) * i / 64, lo = v[(size_t)i * 2], hi = v[(size_t)i * 2 + 1];
+      c->drawRect(SkRect::MakeLTRB(x, r.centerY() - hi * h * .45f - .4f, x + (w - 4) / 64 * .8f, r.centerY() - lo * h * .45f + .4f), fill(withAlpha(col, i / 64.f < from ? .25f : .9f)));
+    }
   } else if (t == "form") {  // what goes in from left to right, what comes out as the height
     al::Formula f;
     f.load(true, W("e"));
@@ -333,7 +340,7 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
 }
 
 SkColor socketColor(const std::string& n) {
-  return n == "gate" ? 0xfff5d33c : n == "notes" ? cats()[kNotes].color : n == "fm" ? 0xffff9a3c : n == "cut" || n == "morph" || n == "cv" || n == "1st" || n == "2nd" || n == "m" ? 0xffb583ff : flatPage(0xffd6d8e0);
+  return n == "gate" ? 0xfff5d33c : n == "notes" ? cats()[kNotes].color : n == "fm" ? 0xffff9a3c : n == "cut" || n == "morph" || n == "cv" || n == "1st" || n == "2nd" || n == "m" || n == "trig" ? 0xffb583ff : flatPage(0xffd6d8e0);
 }
 std::string shortWord(const std::string& w) {
   static const std::map<std::string, std::string> m = {{"lowpass", "LP"}, {"highpass", "HP"}, {"bandpass", "BP"}, {"notch", "Nt"}, {"peaking", "Pk"}};
@@ -352,6 +359,28 @@ void askFormula(ui::Window& w, const std::string& now, std::function<void(const 
     if (f.compile(t, &why)) { done(t); return; }
     ui::openDialog(w, "Can't read formula", why, {"Cancel", "Edit"}, [&w, t, done](int i) { if (i == 1) askFormula(w, t, done); });
   });
+}
+
+std::string soundName(const GridHost& h, const std::string& id) {
+  if (id.empty()) return "Choose Sound";
+  if (h.samples) for (auto& [i, name] : h.samples()) if (i == id) return name;
+  return "Sound is missing";
+}
+
+void askSound(ui::Window& w, const GridHost& h, const std::string& now, SkPoint at, std::function<void(const std::string&)> done) {
+  std::vector<ui::MenuItem> items;
+  if (h.loadSample) items.push_back({"Load a File\xE2\x80\xA6", [load = h.loadSample, done] { load([done](const std::string& id) { if (!id.empty()) done(id); }); }});
+  if (h.samples) {
+    const auto all = h.samples();
+    if (!all.empty() && !items.empty()) items.push_back(ui::MenuItem{"-"});
+    for (auto& [id, name] : all) {
+      ui::MenuItem m{name, [done, id = id] { done(id); }};
+      m.check = true;
+      m.checked = id == now;
+      items.push_back(std::move(m));
+    }
+  }
+  if (!items.empty()) openMenu(w, std::move(items), at);
 }
 
 // ------------------------------------------------------------------------------------------------- GridView
@@ -471,7 +500,8 @@ Cursor GridView::cursorAt(SkPoint p, uint32_t) const {
   if (h.in >= 0 || h.out >= 0) return Cursor::Cross;
   if (h.ctl >= 0) {
     const Mod& m = patch().mods[h.mod];
-    return layout(m, *kind(m.type)).ctls[h.ctl].what == Ctl::Opt || layout(m, *kind(m.type)).ctls[h.ctl].what == Ctl::Maths ? Cursor::Point : Cursor::SizeV;
+    const Ctl::What what = layout(m, *kind(m.type)).ctls[h.ctl].what;
+    return what == Ctl::Opt || what == Ctl::Maths || what == Ctl::Sound ? Cursor::Point : Cursor::SizeV;
   }
   return h.mod >= 0 ? Cursor::Grab : Cursor::None;
 }
@@ -525,15 +555,17 @@ bool GridView::pointer(const PointerEvent& e, SkPoint p) {
         invalidate();
         return true;
       }
-      if (c.what == Ctl::Maths) {
-        if (window()) askFormula(*window(), m.word(*c.k), [this, w = std::weak_ptr<int>(fAlive), id = fHeldId, name](const std::string& t) {
+      if (c.what == Ctl::Maths || c.what == Ctl::Sound) {
+        auto put = [this, w = std::weak_ptr<int>(fAlive), id = fHeldId, name](const std::string& t) {
           if (w.expired()) return;
           Patch g = patch();
           const int i = g.find(id);
           if (i < 0) return;
           g.set(i, name, Value::str(t));
           edit(g, "g");
-        });
+        };
+        if (window() && c.what == Ctl::Maths) askFormula(*window(), m.word(*c.k), put);
+        else if (window()) { const SkPoint v = toView({c.hit.left(), c.hit.bottom()}); askSound(*window(), fHost, m.word(*c.k), {here.left() + v.x(), here.top() + v.y() + 2}, put); }
         invalidate();
         return true;
       }
@@ -822,9 +854,9 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
       }
       continue;
     }
-    if (q.what == Ctl::Maths) {
+    if (q.what == Ctl::Maths || q.what == Ctl::Sound) {
       c->drawRRect(round(q.hit, 2), fill(fHot.mod == index && fHot.ctl == (int)i ? flatPage(0xff2c2f37) : flatPage(0xff1f2126)));
-      std::string s = m.word(*q.k);
+      std::string s = q.what == Ctl::Sound ? soundName(fHost, m.word(*q.k)) : m.word(*q.k);
       bool cut = false;
       while (s.size() > 1 && utf8::width(f75, s) > q.hit.width() - 12) { s.pop_back(); while (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0x80) s.pop_back(); cut = true; }
       say(c, cut ? s + "\xE2\x80\xA6" : s, q.hit.left() + 4, q.y + 2.8f, f75, flatPage(0xffeef0f4));

@@ -45,6 +45,13 @@ Knob maths() {
   q.formula = true;
   return q;
 }
+Knob ownSound() {
+  Knob q;
+  q.p.k = "buf";
+  q.p.label = "Sound";
+  q.sound = true;
+  return q;
+}
 }  // namespace
 
 const std::vector<Kind>& kinds() {
@@ -70,6 +77,9 @@ const std::vector<Kind>& kinds() {
         {"wt", "Morph osc", 1, {"fm", "morph"}, {"out"}, {n("morph", "Morph", 0, 1, .4, "x%"), semi, n("fm", "FM", 0, 100, 0, "%")}, 5, 3, "M2 15c3-8 5-8 7 0l4-8v8l4-8 5 8"},
         {"pulse", "Pulse", 1, {"fm"}, {"out"}, {n("width", "Width", 5, 95, 25, "%"), semi, n("fm", "FM", 0, 100, 0, "%")}, 5, 3, "M2 17V7h5v10h10V7h5"},
         {"super", "Supersaw", 1, {}, {"out"}, {n("det", "Detune", 0, 60, 18, "ct"), semi}, 5, 3, "M2 17 8 7v10l6-10v10l6-10v10"},
+        {"samp", "Sample", 1, {"trig"}, {"out"},
+         {ownSound(), w("how", "Play", {"once", "loop"}), w("pitch", "Pitch", {"key", "fixed"}), semi, n("start", "Start", 0, 100, 0, "%"), n("lvl", "Volume", 0, 100, 80, "%")}, 6, 4,
+         "M3 12h2M7 7v10M10 4v16M13 8v8M16 5v14M19 10v4M21 12h1"},
         {"filt", "Filter", 2, {"in", "cut"}, {"out"},
          {w("type", "Type", {"lowpass", "highpass", "bandpass", "notch", "peaking"}), n("cut", "Cutoff", 40, 16000, 1200, "Hz", true), res(.1, 20, 4), n("mod", "Env", 0, 100, 50, "%")},
          5, 3, "M2 9h10c3 0 4-3 5 0s2 9 5 11"},
@@ -151,7 +161,7 @@ const Kind* kind(const std::string& type) {
   for (auto& k : kinds()) if (k.type == type) return &k;
   return nullptr;
 }
-bool controls(const std::string& s) { return s == "cv" || s == "cut" || s == "morph" || s == "fm" || s == "1st" || s == "2nd" || s == "m"; }
+bool controls(const std::string& s) { return s == "cv" || s == "cut" || s == "morph" || s == "fm" || s == "1st" || s == "2nd" || s == "m" || s == "trig"; }
 int Kind::mainIn() const {
   for (size_t i = 0; i < ins.size(); ++i) if (!controls(ins[i])) return (int)i;
   return -1;
@@ -174,6 +184,7 @@ std::string Mod::word(const Knob& k) const {
   if (v.isStr()) return std::string(v.str());
   if (v.isNum()) return std::to_string((int)v.num());  // the Sub osc's octave
   if (k.formula) return al::Formula::kStart;
+  if (k.sound) return {};
   return k.p.unit.empty() ? k.opts[0] : k.p.unit;
 }
 
@@ -319,7 +330,7 @@ int Patch::add(const std::string& type, double x, double y) {
   const Kind* k = kind(type);
   if (!k) return -1;
   fm::ObjBuilder p, m;
-  for (auto& q : k->knobs) p.set(fm::key(q.p.k), q.formula ? Value::str(al::Formula::kStart) : q.list() ? Value::str(q.p.unit.empty() ? q.opts[0] : q.p.unit) : Value::num(q.p.def));
+  for (auto& q : k->knobs) p.set(fm::key(q.p.k), q.formula ? Value::str(al::Formula::kStart) : q.sound ? Value::str("") : q.list() ? Value::str(q.p.unit.empty() ? q.opts[0] : q.p.unit) : Value::num(q.p.def));
   const SkPoint at = freeAt(*this, *k, x, y);
   const std::string id = fm::edits::newId();
   m.set(fm::key("id"), Value::str(id));
@@ -382,9 +393,9 @@ Layout layout(const Mod& m, const Kind& k) {
   float ct = T.top() + 15;
   std::vector<const Knob*> nums, words;
   for (auto& q : k.knobs) {
-    if (q.formula) {
+    if (q.formula || q.sound) {
       const SkRect h = SkRect::MakeLTRB(cl, ct, cr, ct + 13);
-      L.ctls.push_back({Ctl::Maths, &q, "", h.centerX(), h.centerY(), 0, h});
+      L.ctls.push_back({q.sound ? Ctl::Sound : Ctl::Maths, &q, "", h.centerX(), h.centerY(), 0, h});
       ct += 15;
     } else (q.list() ? words : nums).push_back(&q);
   }

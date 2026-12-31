@@ -103,6 +103,7 @@ struct DeviceHost {
   std::function<GridLook*(const std::string& id)> gridLook;
   std::function<void(const std::string& name, const std::string& text)> saveDevice;  // a device file (grid_front.h)
   std::function<void(std::function<void(const std::string& text)>)> openDevice;
+  std::function<std::string(const std::string&)> soundOut, soundIn;  // a device file's sounds (grid_view.h)
   std::function<ui::DialLook(const std::string& id, const std::string& key)> look;
   // a modulator's own dials (song/mod_dials.h ids): the same three
   std::function<ui::DialLook(const std::string& pid)> modLook;

@@ -172,6 +172,8 @@ DevicesDock::DevicesDock() {
   };
   fHost.gridLook = [this](const std::string& id) { return &fGridLooks[id == "inst" ? trackId() : trackId() + ":" + id]; };
   fHost.saveDevice = [this](const std::string& name, const std::string& text) { if (saveDevice) saveDevice(name, text); };
+  fHost.soundOut = [this](const std::string& id) { return soundOut ? soundOut(id) : std::string(); };
+  fHost.soundIn = [this](const std::string& s) { return soundIn ? soundIn(s) : std::string(); };
   fHost.openDevice = [this](std::function<void(const std::string&)> done) { if (openDevice) openDevice(std::move(done)); };
   fHost.voice = [this](const DeviceState& s) { return voice && ((s.inst && s.pad < 0) || s.type == "sing") && fTrack >= 0 ? voice(trackId()) : nullptr; };
   fHost.voiceAsk = [this](const DeviceState&, VoiceAsk what, SkPoint at) {
@@ -1310,6 +1312,10 @@ void DevicesDock::gridEditor(const std::string& dev) {
   h.hear = [this](int pitch, bool on) { if (hear) hear(fGridOn, pitch, on); };
   h.saveFile = fHost.saveDevice;
   h.openFile = fHost.openDevice;
+  h.samples = fHost.samples;
+  h.loadSample = [this](std::function<void(const std::string&)> done) { if (loadSample) loadSample(std::move(done)); };
+  h.soundOut = fHost.soundOut;
+  h.soundIn = fHost.soundIn;
   // above the devices, as large as fits
   const SkRect r = winRect();
   const SkSize W = window()->size();

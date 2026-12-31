@@ -10,6 +10,7 @@
 #include "arrange/settings_mark.h"
 #include "arrange/warp_bar.h"
 #include "arrange/loop_hand.h"
+#include "ai/train.h"
 #include "cloud/cloud.h"
 #include "together/together.h"
 #include "core/app_core.h"
@@ -60,6 +61,7 @@
 #include "devices/gauge.h"
 #include "devices/preset_wheel.h"
 #include "files/audio.h"
+#include "devices/grid_front.h"
 #include "clips/clips.h"
 #include "visuals/wall.h"
 #include "copies/copies.h"
@@ -565,13 +567,33 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       std::ofstream(std::filesystem::u8path(path), std::ios::binary) << text;
     });
   };
+  fDevices->soundOut = [this](const std::string& id) {  // a device file's sounds: lossless, as text
+    const std::string path = fArr->song() ? fArr->song()->wavPath(id) : "";
+    files::Pcm p;
+    std::string err;
+    return path.empty() || !files::readAudio(path, p, err) ? std::string() : ai::toBase64(files::encodeFlac(p, 24));
+  };
+  fDevices->soundIn = [this](const std::string& text) -> std::string {
+    song::Song* s = fArr->song();
+    if (!s) return {};
+    uint64_t h = 1469598103934665603ull;  // the same sound is in a song once
+    for (unsigned char c : text) h = (h ^ c) * 1099511628211ull;
+    char id[24];
+    std::snprintf(id, sizeof id, "d%016llx", (unsigned long long)h);
+    if (s->audio.count(id)) return id;
+    files::Pcm p;
+    std::string err;
+    return files::readAudioBytes(ai::fromBase64(text), p, err) ? s->addAudioAs(id, p.L, p.R, p.sr, err) : std::string();
+  };
   fDevices->openDevice = [this](std::function<void(const std::string&)> done) {
     fHost.openFileDialog([done = std::move(done)](std::vector<std::string> paths) {
       if (paths.empty()) return;
       std::ifstream f(std::filesystem::u8path(paths[0]), std::ios::binary);
-      std::string text(200001, '\0');  // a device file is small (grid_front.cpp takes no more)
+      f.seekg(0, std::ios::end);
+      std::string text((size_t)std::clamp<std::streamoff>(f.tellg(), 0, (std::streamoff)dev::kDeviceBytes + 1), '\0');  // grid_front.cpp takes no more
+      f.seekg(0);
       f.read(text.data(), (std::streamsize)text.size());
-      text.resize((size_t)f.gcount());
+      text.resize((size_t)std::max<std::streamsize>(0, f.gcount()));
       done(text);
     });
   };
