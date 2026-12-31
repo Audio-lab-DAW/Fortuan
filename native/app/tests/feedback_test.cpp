@@ -200,7 +200,7 @@ int main(int argc, char** argv) {
   key(Key::V, kPrimary);
   check(T->value().size() == 4000 && T->scrolled() > 100, "4,000 signs are the most, the field scrolls to the caret");
   shot("long");
-  { ScrollEvent e; const SkRect r = T->winRect(); e.x = r.centerX(); e.y = r.centerY(); e.dy = 100; app->scroll(e); settle(0.1); }
+  { ScrollEvent e; const SkRect r = T->winRect(); e.x = r.centerX(); e.y = r.centerY(); e.dy = 100000; app->scroll(e); settle(0.1); }  // dy is points now, not notches
   check(T->scrolled() < 1, "the wheel scrolls it");
   key(Key::A, kPrimary);
   type("The metronome is too loud when I record vocals.");
@@ -538,6 +538,7 @@ int main(int argc, char** argv) {
     const auto said = feedback::fixedFor("# x\naaaaaaaaaaaa 1.872 closing the Mixer\r\nbbbbbbbbbbbb 1.872 closing the Mixer\nnothing\n", sent);
     check(said == std::vector<std::string>{"Fixed in 1.872: closing the Mixer"} && sent == std::vector<std::string>{"cccccccccccc"}, "a repaired crash is said once to who reported it");
   }
+#ifndef _WIN32  // the use log is not built for Windows (crash/use_log.cpp)
   {  // ---- the use log: off until it is switched on, then what is done here stands in it
     const std::string dir = feedback::useFolder(*app);
     check(!use::on() && !fs::exists(dir), "the use log is off");
@@ -566,6 +567,7 @@ int main(int argc, char** argv) {
     prefs.set("developer.useLog", frame::Json(false));
     std::printf("%s\n", s.substr(std::min<size_t>(s.size(), 64)).c_str());
   }
+#endif
   prefs.set("look.theme", frame::Json(std::string("light")));
   click(b);
   settle(0.5);
