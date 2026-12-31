@@ -3,6 +3,7 @@
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Browser's long lists (see browser_list.h).
 #include "devices/browser_list.h"
+#include "core/ui/menu_icons.h"
 
 #include "core/ui/soon.h"
 
@@ -461,7 +462,11 @@ void BrowseList::paint(SkCanvas* c, const Ctx& x) {
       const float pw = line1 ? 30 : kPicW, ph = line1 ? 17 : kPicH, ls = line1 ? 15 : 17;
       const SkRect pic = SkRect::MakeXYWH(r.left() + (flush() ? 8 : 3), std::round(r.centerY() - ph / 2), pw, ph);
       fPics->draw(c, x, it, pic, true);
-      const float lg = logo(SkRect::MakeXYWH(pic.right() + 7, r.centerY() - ls / 2, ls, ls)) ? ls + 6 : 0;
+      float lg = 0;
+      if (it.group == "Snapshots") {  // its sign, so that a snapshot is told from the instrument wherever it is listed
+        ui::drawGlyph(c, ui::glyphNamed("tab.snapshots"), {pic.right() + 7 + ls / 2, r.centerY()}, x.th.accent, ls - 1);
+        lg = ls + 6;
+      } else if (logo(SkRect::MakeXYWH(pic.right() + 7, r.centerY() - ls / 2, ls, ls))) lg = ls + 6;
       const float tx = pic.right() + 8 + lg;
       if (line1) {
         for (const TableColumns::Slot& k : slot) {
