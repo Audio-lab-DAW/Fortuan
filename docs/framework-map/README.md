@@ -1,8 +1,10 @@
 # The framework map
 
 How Fortuan is put together, on one screen. `map.json` is the only source; `build.py` makes two pages from it:
-`map.html` for Ilja (built, planned, being built, goals and next steps) and `about.html`, the simple one that is meant for the About window later
-(what is built, and what is coming, greyed and marked Soon; `about: false` keeps a box or wire off it).
+`map.html` for Ilja (built, planned, being built, goals and next steps) and `about.html`, the simple one.
+The app's About window shows that simple map under **How it works** (native/app/frame/about_map.cpp): `map.json` is compiled in, so a change
+here reaches the app with its next version. The plan of the boxes is fixed in that file; names, sub-lines, lists and Soon come from the map.
+Keep them short, they are on screen. An item with `about: false` stays off.
 
 ## Keeping it current
 Change `map.json` in the same pull request when you add, remove or rewire a part of the app, or when something planned gets built.

@@ -49,9 +49,9 @@ void fxGlyph(SkCanvas* c, const std::string& ty, const SkRect& r, SkColor ink) {
   static const char* const kCurve[] = {"eq", "filter", "afilt", "comb", "reson", "imager", "spec"};
   static const char* const kKnee[] = {"comp", "glue", "mlim", "slim", "limit", "ott", "mband", "deess", "loud", "trans"};
   static const char* const kDip[] = {"side", "duck"};
-  static const char* const kEcho[] = {"ech", "delay", "tdelay", "vdelay", "bdelay", "etape", "sdly", "abac", "colib", "pcard", "serp", "chop"};
+  static const char* const kEcho[] = {"ech", "delay", "tdelay", "vdelay", "bdelay", "etape", "sdly", "abac", "colib", "pcard", "serp", "chop", "loopr"};
   static const char* const kTail[] = {"reverb", "conv", "hall", "clouds", "bhole", "blur", "tstop", "ceiba"};
-  static const char* const kBend[] = {"drive", "clip", "crush", "dbus", "sat", "bsig", "obsid", "heat"};
+  static const char* const kBend[] = {"drive", "clip", "crush", "dbus", "sat", "bsig", "obsid", "heat", "wear"};
   static const char* const kWave[] = {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf", "ftrot", "prism", "tide", "move", "widen"};
   auto in = [&](const char* const* a, size_t n) { for (size_t i = 0; i < n; ++i) if (ty == a[i]) return true; return false; };
   const float x = r.left(), y = r.top(), w = r.width(), h = r.height();
@@ -941,7 +941,7 @@ void MixerStrip::paintConsoleOver(SkCanvas* c, const Ctx& x) {
     c->drawRect(r, fillP(0xe60b0c10));
     drawTxt(c, x, n, r.centerX(), r.bottom() - 2.7f, 9, 0xffff4b6a, 99, true, true, true);
   }
-  if (fFlashT > 0) c->drawRRect(SkRRect::MakeRectXY(edgeBox(), corner(5.5f, kBoxR), corner(5.5f, kBoxR)), strokeP(calmFlash ? 0x80ff3b3b : 0xffff3b3b, 2));  // it clipped
+  paintClip(c);
   if ((fOnGrip || fDrag == Grip) && !gripRect().isEmpty()) c->drawRect(SkRect::MakeLTRB(fW - kIn, 0, fW, fH), fillP(withAlpha(th.accent, fDrag == Grip ? 1.f : 0.7f)));  // the edge that sets the width: beside the controls
 }
 

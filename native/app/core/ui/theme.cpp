@@ -83,7 +83,7 @@ SkColor litColor(const Theme& t, SkColor own) {
 SkColor kindColor(const Theme& t, ValueKind k) {
   switch (k) {
     case ValueKind::Level: return t.light ? 0xff9a6200 : 0xffe7ba5a;
-    case ValueKind::Time: return t.light ? 0xff1f62c8 : 0xff6aa8ff;
+    case ValueKind::Time: return t.light ? 0xff0b7a6c : 0xff35c9b0;  // turquoise: blue means switched on (Ilja's pick, 30 Dec 2026)
     case ValueKind::Freq: return t.light ? 0xff7445cf : 0xffb79cf7;
     case ValueKind::Amount: return mix(t.ink, t.lab, 0.5f);
     case ValueKind::None: break;
