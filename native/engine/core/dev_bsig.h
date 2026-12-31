@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Bad Signal ('bsig', 25 Dec 2026): a broken connection in five parts, one after the other, each doing what the real one does.
 //
 //   Squeeze     a transform codec with too few bits (poor_codec.h), 128 kbit/s down to 6.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the Browser, a panel left or right of the song or a window of its own (devices/dock.h).
 // Its plain tabs are Instruments, Effects, Presets (every preset of every device in one list) and Samples (Ilja, 23 Dec
 // 2026; before that samples had a drawer of their own). Beside them, as round pills in their own colours, the tabs of what the

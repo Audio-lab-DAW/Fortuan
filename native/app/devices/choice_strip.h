@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a choice of two to five things shown side by side in one sunk-in row, the chosen one lit in the device's
 // colour. Wave shapes are drawn instead of written. Used by the redesigned devices (design.h) where a list button used to
 // hide what the other choices are.

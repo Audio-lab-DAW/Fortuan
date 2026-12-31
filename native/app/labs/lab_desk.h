@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: one open Lab (Settings > Developer): what its page asks for and what it is told. The platform's window only
 // carries text both ways (platform/mac/labs_mac.mm); everything else is here and runs in a test without a window.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB FX
 // The Convolution reverb (dev_conv.h, task NB FX run 44): every preset of the page with True stereo off and on, on a chord:
 // finite, not silent, a sane level, the tail differs from the dry; Mix 0 is the dry sound; a longer Decay gives a longer tail;

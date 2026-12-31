@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Timeless delay ('tdelay'): a tape-like delay whose repeats wobble, darken and saturate.
 //
 // Written again on 27 Dec 2026, sample by sample. The first version copied the web app's node graph with its faults: each

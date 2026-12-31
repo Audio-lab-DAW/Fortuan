@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What a Sing device hears and plays (engine/core/dev_midi.h), told to the app like the Mouth Kit's hits and the Sing Synth's
 // pitch (vx_kit_io.h): about 50 lines a second while its track listens, and one at once whenever a note begins or ends.
 //   {"ev":"vxp","n":"<track>","r":sung pitch (0 = none),"c":the note it plays (0 = silent),"k":how many notes began so far,

@@ -46,7 +46,7 @@ enum K { TOG, REST, BIRDS, LAND, GLIDE, RNG, OCT, DET, VIB, TONE, VARY, CUT, RES
          WIDTH, DEPTH, SPACE, HK, HX, HY, SEED, TUNE, FINE, VSENS, GAIN, kN };
 
 struct Now {   // the settings a tick works with
-    double v[kN]; double pmSt = 0; double landS = 1; int sky = 0, start = 0; double sr = 48000;
+    double v[kN]; double pmSt = 0; double landS = 1; int sky = 0, start = 0; double sr = 48000; const KeyTuning* keys = nullptr;
 };
 
 // ---- one flock and its voices
@@ -93,15 +93,15 @@ struct Bank {
         static const int kOct[5] = {0, 12, -12, 24, -24}; const int no = std::max(0, std::min(4, (int)std::lround(N.v[OCT])));
         for (int o = 0; o <= no; o++) for (int i = 0; i < m; i++) {
             const int q = s[i] + kOct[o]; if (q < 21 || q > 108) continue;
-            bool dup = false; for (int j = 0; j < k; j++) if (std::fabs(h[j] - q) < .5) { w[j] += .4; dup = true; }
-            if (!dup && k < 190) { h[k] = q; w[k++] = o == 0 ? 1 : o == 1 ? .75 : o == 2 ? .6 : .45; }
+            bool dup = false; for (int j = 0; j < k; j++) if (std::fabs(h[j] - N.keys->at(q)) < .5) { w[j] += .4; dup = true; }
+            if (!dup && k < 190) { h[k] = N.keys->at(q); w[k++] = o == 0 ? 1 : o == 1 ? .75 : o == 2 ? .6 : .45; }
         }
         for (int i = 1; i < k; i++) for (int j = i; j > 0 && h[j] < h[j - 1]; j--) { std::swap(h[j], h[j - 1]); std::swap(w[j], w[j - 1]); }
         const int n = std::max(1, std::min(NB, (int)std::lround(N.v[BIRDS])));
         double sum = 0; for (int i = 0; i < k; i++) sum += w[i];
         int share[192]; double run = 0; int given = 0;            // the birds shared out by weight, none lost to rounding
         for (int i = 0; i < k; i++) { run += w[i]; const int up = (int)std::floor(run / sum * n + .5); share[i] = up - given; given = up; }
-        heights = k; low = s[0]; while (low > 46) low -= 12; while (low < 26) low += 12;
+        heights = k; low = N.keys->at(s[0]); while (low > 46) low -= 12; while (low < 26) low += 12;
         if (!lowSet) { lowNow = low; lowSet = true; }
         double mean = 0; for (int i = 0; i < k; i++) mean += h[i] * share[i]; mean = (mean / n - 60) / 24;
         for (int i = 0; i < k; i++) h[i] = (h[i] - 60) / 24;
@@ -390,7 +390,7 @@ private:
     void look() { const double c = std::exp(-CT / (.012 * sr_)); kc_ = 1 - std::exp(-1 / (.01 * sr_)); for (Glide& g : g_) g.go(c); }
     void fill() {
         for (int i = 0; i < kN; i++) now_.v[i] = g_[i].v;
-        now_.v[BIRDS] = g_[BIRDS].t; now_.v[OCT] = g_[OCT].t; now_.pmSt = pmSt_; now_.sky = sky_; now_.start = start_; now_.sr = sr_;
+        now_.v[BIRDS] = g_[BIRDS].t; now_.v[OCT] = g_[OCT].t; now_.pmSt = pmSt_; now_.sky = sky_; now_.start = start_; now_.sr = sr_; now_.keys = &tuning();
         now_.landS = landBeats_ > 0 ? landBeats_ * 60 / bpm_ : now_.v[LAND];
     }
     // the notes a flock lands on: its keys, or the song's chord or key round the lowest key

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the window of Artist Name Lab. See name_lab.h; the names and what is learned are in name_bank.h.
 // Two halves, artist names and song names: the same window over another bank. A song name is taken as the open song's title.
 // At the left the sections, at the top the name that is up in a cartouche (the logo's ring: Egyptians drew it round a king's

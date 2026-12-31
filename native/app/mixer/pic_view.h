@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's pictures that are drawn from a look at the sound (Ilja's picks of 23 Dec 2026):
 //   Tone    three bands, as tall as the low, the middle and the high part are loud
 //   Clash   the same, with the channel that fights it: its bands as dashed lines, red where both are strong

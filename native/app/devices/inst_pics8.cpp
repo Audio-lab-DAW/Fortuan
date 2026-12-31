@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Canvas's picture, the sheet you paint on (group G5, 25 Dec 2026; see inst_pics.h, canvas_paper.h).
 //
 // The sheet is an image that is made anew only when its text changed. While it plays, lines go over it and what they touch lights up: a few boxes,

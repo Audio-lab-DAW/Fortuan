@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the start after a crash: what is known about it (crash/crash.h), what the person was doing in their own
 // words, and one press that goes on and sends it. The tick is on, and what goes out can be read first. What could not be sent
 // waits in crash-unsent.json for the next start.
@@ -133,6 +136,7 @@ void installCrash(AppCore& app) {
     if (!A || !A->song()) return v;
     for (auto& t : A->song()->tracks) { v.push_back(t.name); for (auto& c : t.clips) v.push_back(c.name); }
     for (auto& s : A->song()->sections) v.push_back(s.name);
+    v.push_back(A->song()->name);
     return v;
   };
   crash::state = [a] {

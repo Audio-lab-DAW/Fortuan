@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): what the note editor shows at its bottom left, as in the old web app (its task PRV): how
 // velocity looks (in its lane, canvas_lane.cpp; on the notes: plain, brightness, level line, heat colour) and the
 // wave ghost, a picture of how the clip sounds drawn behind or inside the notes.

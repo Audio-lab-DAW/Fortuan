@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Proxima Centauri's own checks (task AS3): what inst_check does not ask. Build: cmake -S native/instruments -B build-inst &&
 // cmake --build build-inst --target acen_check && build-inst/acen_check   (exit code 1 on a failure)
 //   pattern  the seeded hash of dsp doc 1.5 gives AS1's check numbers

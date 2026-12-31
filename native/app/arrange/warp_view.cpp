@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the warp view shows and takes besides its markers (docs/native-ui/warp-kinds.md): each piece's kind and how
 // far it is stretched, the hits at the clip's foot, the small button beside a picked marker, and the pitch line.
 #include <algorithm>

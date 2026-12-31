@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): plain audio buffers for the analysis features (stems, listening, mix checks):
 // WAV read/write, resampling, mono. Not real-time code: these run on job threads. The FFT is dsp/al_fft.h (RealFft).
 #pragma once

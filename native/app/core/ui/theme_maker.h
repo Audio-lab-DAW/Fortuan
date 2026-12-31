@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the theme maker (docs/native-ui/themes.md). Every colour of a theme is computed from five numbers, the
 // theme code that people share:
 //   FT-b.c.w.k.a    brightness 0..100 (over 54 a light theme), contrast 0..100, warmth -100 cool .. 100 warm,

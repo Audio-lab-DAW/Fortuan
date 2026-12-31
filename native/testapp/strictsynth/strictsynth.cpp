@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // "AL Strict Synth" (tasks NL5 and NL7): a test instrument for the host, never shipped. It behaves the way we suspect Phase Plant
 // and Pigments behave: its processor makes no sound until its controller has sent it the patch, and the controller only
 // does that after the host has given it the processor's state (setComponentState), from a loader thread, as a big

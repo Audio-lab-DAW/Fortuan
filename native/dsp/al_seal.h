@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Sound seal: a fingerprint of what every track and every device of a song plays, small enough to live in the song's file.
 // Two seals of one song, made on two computers or by two versions, say whether the sound is the same to the last bit, and if
 // it is not, which device is the first to differ, how loud the difference is and where in the song it lies.

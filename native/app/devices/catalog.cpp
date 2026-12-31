@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the device catalog (see catalog.h).
 #include "devices/catalog.h"
 #include "devices/copy_def.h"
@@ -601,6 +604,7 @@ uint64_t Catalog::pluginsVersion() { return plugs().version; }
 
 const DeviceDef* Catalog::fx(const std::string& t) const {
   for (auto& d : fFx) if (d.type == t) return &d;
+  if (isFxCopy(t)) return copyDef(t);
   return plugOf(t, false);
 }
 const DeviceDef* Catalog::inst(const std::string& t) const {
@@ -618,9 +622,15 @@ std::vector<Catalog::Group> Catalog::groups(bool inst, bool all, bool soon) cons
   std::vector<Group> g;
   const auto& has = plugs().shared;
   auto hidden = [&](const DeviceDef& d) { return !all && has && !has(d); };
+  // the plain ready sounds stand in their own list, after the whole instruments
+  Group ready{"Ready sounds", 0xff9aa4b8, {}};  // colour: a group's own mark, as in the catalog
   for (auto& d : inst ? fInst : fFx) {
     if ((!d.offered && !soon) || d.type == "vst3" || hidden(d)) continue;  // (the plug-ins themselves come below)
     if (!inst && (d.type == "spec" || d.type == "loud")) continue;  // Meter has both as a view: one entry, and older songs keep theirs
+    if (inst) {
+      static const char* kReady[] = {"saw", "square", "sub", "bass", "reese", "pad", "strings", "pluck", "keys"};
+      if (std::any_of(std::begin(kReady), std::end(kReady), [&](const char* t) { return d.type == t; })) { ready.items.push_back(&d); continue; }
+    }
     auto it = std::find_if(g.begin(), g.end(), [&](const Group& x) { return x.name == d.group; });
     if (it == g.end()) {
       g.push_back({d.group, d.color, {}});
@@ -628,6 +638,7 @@ std::vector<Catalog::Group> Catalog::groups(bool inst, bool all, bool soon) cons
     }
     it->items.push_back(&d);
   }
+  if (!ready.items.empty()) g.push_back(std::move(ready));
   if (soon) for (auto& x : g) std::stable_partition(x.items.begin(), x.items.end(), [](const DeviceDef* d) { return d->offered; });
   std::map<std::string, Group> p;
   for (auto* d : plugs().now)

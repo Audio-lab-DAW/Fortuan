@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the way to the Touch Bar on macOS (touchbar/strip.h), through Apple's NSTouchBar: one item that is a view over the
 // whole width Fortuan gets. macOS keeps its own Esc at the left and its own volume and brightness at the right, and shows what the
 // person chose in System Settings while Fn is held; so this strip is plain(). A Mac without a Touch Bar never asks for the view:

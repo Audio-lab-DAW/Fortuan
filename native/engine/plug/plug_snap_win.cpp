@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Windows' part of plug_snap.h: the window prints itself, also what the graphics card drew (PW_RENDERFULLCONTENT).
 #ifndef NOMINMAX
 #define NOMINMAX

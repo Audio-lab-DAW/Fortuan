@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's Stage view over 421Thalamus (run by mixer_test.cpp with --only engine, where the app is built
 // with the sound engine): what the picture says is what the engine plays. A sound dragged to the left is heard on the left
 // while it is still held, another room and the test sound are heard, and the song stays as loud as it was.

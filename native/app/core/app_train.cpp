@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Cortex's Train page in the app (ai/train.h does the work, devices/train_box.h shows it): where recordings come
 // from, when training has to wait, and how a finished model gets onto a track and into the song.
 #include "ai/ai.h"

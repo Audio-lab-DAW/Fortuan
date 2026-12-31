@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: checks of the plug-ins' pictures in the Browser (plugins/pics.h, devices/plug_pics.h).
 //   fortuan_native_plug_pics_test --out DIR
 // Makes a folder of pretend plug-ins (a snapshot, an own icon, a maker's shared icon, the stock icon everybody has, a broken

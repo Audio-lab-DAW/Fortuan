@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // almodel: command line for the song model (task NUI stage 2). Design: docs/native-ui/song-model.md.
 //   almodel text IN OUT [IN OUT ...]   read each JSON text and write it back as the page's JSON.stringify would
 //   almodel bench FILE [ROUNDS]        time reading and writing a JSON text, count memory

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-C): the song's time line as a whole. Sections (S.sections) and markers (S.markers
 // [{id,name,b,color}]), and every edit that moves time on all tracks at once: insert, delete, duplicate time, a section
 // dragged or copied as a block, all scenes laid out as a song. Such an edit is a list of pieces (TimeSeg): each piece of
@@ -344,8 +347,8 @@ bool Song::relayTime(const std::vector<TimeSeg>& in, const char* label) {
   const Value T = R.get("tracks");
   for (size_t i = 0; i < T.size(); ++i) {
     const std::vector<Value> cl = items(T.at(i).get("clips"));
-    if (!cl.empty()) { t.set(clipsP((int)i), fm::makeArr(relayClips(cl, segs))); any = true; }
-    if (const Value tv = relayVersions(T.at(i), segs); tv.isObj()) { t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("tv"))}, tv); any = true; }
+    if (!cl.empty()) { t.set(clipsP((int)i), fm::makeArr(relayClips(cl, segs, &tempo))); any = true; }
+    if (const Value tv = relayVersions(T.at(i), segs, &tempo); tv.isObj()) { t.set({Seg::key(K("tracks")), Seg::idx((uint32_t)i), Seg::key(K("tv"))}, tv); any = true; }
     const Value tk = T.at(i).get("tk");  // loop takes: the folder starts where its clips went
     if (tk.isObj() && tk.get("a").isNum())
       for (auto& [at, copy] : placesOf(segs, num(tk.get("a"))))
@@ -377,6 +380,7 @@ bool Song::relayTime(const std::vector<TimeSeg>& in, const char* label) {
       o.set(K("ramp"), Value::boolean(L[i].ramp));
       out.push_back(o.build());
     }
+    holdOffsets(t, r6(L[0].bpm) / num(R.get("bpm"), 120));
     t.set(rootKey("bpm"), N(r6(L[0].bpm)));
     t.set(rootKey("tempoRamp0"), Value::boolean(L[0].ramp));
     t.set(rootKey("tempo"), fm::makeArr(std::move(out)));

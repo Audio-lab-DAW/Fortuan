@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Sound seal (docs/sound-seal.md). After a save it renders the song once in the background, while nothing
 // plays, and keeps the fingerprint of every device in the song's file. A song that was sealed on another computer or by another
 // version is rendered once after it is opened, and Fortuan says whether it sounds the same, or which device differs.
@@ -36,7 +39,7 @@ class Sealer : public ui::View {     // a hidden view of the window's root, as S
   int checked() const { return fChecked; }
   const std::string& said() const { return fSaid; }  // what the last comparison found
   bool busy() const { return fRunning; }
-  void wake(double now) override;
+  void timeUp();  // AppCore::timeUp
 
  private:
   enum Want { Nothing, Make, Compare };
@@ -56,7 +59,9 @@ class Sealer : public ui::View {     // a hidden view of the window's root, as S
   std::string fSig, fBytes;          // the last seal made here, and of what: an edit that was undone needs no new one
   std::string fNo;                   // what could not be rendered: not tried again
   std::string fSaid;
-  double fQuietAt = 0;
+  void waitFor(double seconds);
+  void next();
+  double fQuietAt = 0, fDue = -1;  // steady clock
   int fMade = 0, fChecked = 0;
 };
 

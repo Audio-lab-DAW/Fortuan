@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: other programs in the folder of a shared song (outside.h, together.h). First the files, for any thread; then what
 // the app does with them: writing at Send, offers of what came back, taking one.
 #include "together/outside.h"

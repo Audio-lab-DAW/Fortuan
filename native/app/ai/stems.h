@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): the stem splitter with the page's model drop-down (task SGM, six choices):
 //   um   Unmix · 7 parts          several models in order (unmix.h)
 //   n4   Balanced · 4 stems       HTDemucs v4 (Meta)              waveform in/out, 7.8 s chunks, 25 % linear cross-fades

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the tracks' look in the flat themes (Ilja's picks of 26 Dec 2026: TN2 CT1 WR3 NB2 LI3 SP5 SD2 SC3 HC4).
 // A track's header is filled with its colour, in one lightness for every hue (Theme::tone). Its number strip and its controls are
 // one darker step of the same colour, the row of small signs a smaller step; the writing is white. So that every part of a header
