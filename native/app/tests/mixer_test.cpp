@@ -657,6 +657,59 @@ int main(int argc, char** argv) {
     settle(0.2);
     s0 = M->strips()[0];
   }
+  {  // a click on a Pro EQ's name: its slot grows and shows the real curve under the name (Ilja, 31 Dec 2026)
+    using MS = ui::MixerStrip;
+    const size_t n0 = S->tracks[1].fx.size();
+    fm::Value real;
+    std::string err;
+    fm::json::read(R"({"id":"tallq001","type":"eq","on":true,"p":{"out":0,"bands":[{"t":"highpass","f":60,"g":0,"q":0.7,"on":true,"sl":24,"pl":"st"},)"
+      R"({"t":"peaking","f":260,"g":-5,"q":1.6,"on":true,"sl":12,"pl":"st"},{"t":"peaking","f":3000,"g":4,"q":0.9,"on":true,"sl":12,"pl":"st"},{"t":"highshelf","f":9000,"g":6,"q":0.7,"on":true,"sl":12,"pl":"st"}]}})", real, err);
+    S->addFx(1, real, 0);
+    M->commit(true);
+    settle(0.4);
+    s0 = M->strips()[1];
+    const int e = 0;
+    check(S->tracks[1].fx[0].type == "eq", "the Kick has a Pro EQ");
+    const float low = s0->fxRect(e + 1).top() - s0->fxRect(e).top();
+    check(s0->fxCurve(e).isEmpty() && low == ui::strip::kTileStep, "a Pro EQ's slot is one row at first");
+    check(ui::fxShortName("eq") == "Pro EQ" && ui::fxShortName("tdelay") == "Timeless", "and it reads Pro EQ, a Timeless Timeless");
+    auto press = [&](const SkRect& r) { const SkPoint q = at(s0, r); click(q.x(), q.y()); settle(0.5); s0 = M->strips()[1]; };
+    const SkRect name0 = s0->fxRect(e);
+    press(name0);
+    const SkRect curve = s0->fxCurve(e);
+    check(!curve.isEmpty() && curve.top() >= s0->fxRect(e).bottom() && curve.height() >= 50, "a click on its name: the curve stands under the name");
+    check(s0->fxRect(e + 1).top() >= curve.bottom() && M->openTrack() < 0, "the next effect moves down, the channel stays closed");
+    check(s0->hit({curve.centerX(), curve.centerY()}).part == MS::FxSlot && s0->hit({curve.centerX(), curve.centerY()}).index == e, "the curve belongs to its slot");
+    { const SkRect r = s0->fxRect(e + 1); check(s0->hit({r.centerX(), r.centerY()}).index == e + 1, "and the slot under it is the next effect"); }
+    shot("mixer-eq-tall");
+    press(s0->fxRect(e));
+    check(s0->fxCurve(e).isEmpty() && s0->fxRect(e + 1).top() - s0->fxRect(e).top() == low, "the name again: as it was");
+    press(s0->fxRect(e));
+    press(s0->fxCurve(e));
+    check(M->openTrack() == 1 && M->openSec() == ui::MixerPanel::kSecFx, "a click on the curve opens the channel's effects with their dials");
+    M->openSection(0, 0);
+    M->tallSlots.clear();
+    M->commit(true);
+    settle(0.4);
+    int withInst = -1;
+    for (int i = 0; i < (int)M->strips().size() && withInst < 0; ++i) if (!M->strips()[(size_t)i]->instSlot().isEmpty()) withInst = i;
+    check(withInst >= 0, "a channel with an instrument");
+    if (withInst >= 0) {
+      auto tap = [&] { MS* s = M->strips()[(size_t)withInst]; SkRect r = s->instSlot(); r.fBottom = r.top() + 16; const SkPoint q = at(s, r); click(q.x(), q.y()); settle(0.5); };
+      const float was = M->strips()[(size_t)withInst]->instSlot().height(), next = M->strips()[(size_t)withInst]->fxRect(0).top();
+      tap();
+      MS* s = M->strips()[(size_t)withInst];
+      check(s->instTall() && s->instSlot().height() > was && s->fxRect(0).top() == next + ui::strip::kTileStep, "a click on the instrument's slot: one row taller, the effects move down");
+      check(!s->instPreset().empty(), "with its preset under the name: " + s->instPreset());
+      shot("mixer-inst-tall");
+      tap();
+      check(!M->strips()[(size_t)withInst]->instTall(), "again: as it was");
+    }
+    while (S->tracks[1].fx.size() > n0) S->removeFx(1, 0);
+    M->commit(true);
+    settle(0.4);
+    s0 = M->strips()[0];
+  }
   S->removeFx(0, slot);
   M->commit(true);
   check(S->tracks[0].fx.size() == nfx, "remove takes it out again");
@@ -2432,11 +2485,18 @@ int main(int argc, char** argv) {
       mv->setLevel(0, 0);
       settle(0.05);
     }
+    M->openSection(-1, ui::MixerPanel::kSecNone);
+    settle(0.3);
     p = at(st(1), st(1)->fxRect(0));
     click(p.x(), p.y());
     check(A->selTrack == 1 && !app.ui().topLayer(), "a click on an effect selects its track and opens no menu");
     settle(0.1);
-    check(M->openTrack() == 1 && M->openSec() == ui::MixerPanel::kSecFx, "and it opens that channel's effects");
+    check(M->openTrack() < 0 && !st(1)->fxCurve(0).isEmpty(), "a Pro EQ's name: its slot grows, no channel opens");
+    p = at(st(1), st(1)->fxCurve(0));
+    click(p.x(), p.y());
+    settle(0.1);
+    check(M->openTrack() == 1 && M->openSec() == ui::MixerPanel::kSecFx, "its curve opens that channel's effects");
+    M->tallSlots.clear();
     M->openSection(-1, ui::MixerPanel::kSecNone);
     settle(0.7);
     check(M->openTrack() < 0, "closed again");
