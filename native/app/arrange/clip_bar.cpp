@@ -18,6 +18,7 @@ ClipBar::ClipBar(ArrangeScreen* s) : Box(Box::Panel2, 8, true), fS(s) {
   setHidden(true);
   add<Label>("Audio clip", 1, Label::Mut);
   fName = add<Label>("", 2, Label::Ink, 600);
+  fName->typed();
   fName->width(150);
   fName->lines(1);
   add<Label>("Gain", 1, Label::Lab);

@@ -130,7 +130,7 @@ class TakeSheet : public Sheet {
       l->row().alignItems(1).gap(10).padding(4, 6);
       View* t = l->add<View>();
       t->grow().shrink(1).gap(1);
-      t->add<Label>(r.name, 2, Label::Ink, 600)->oneLine();
+      t->add<Label>(r.name, 2, Label::Ink, 600)->typed().oneLine();
       std::string s = r.linux_ ? "Comes along as it is" : plug::wayWords(w);
       if (!there && fSong) s += ". Its recording plays";
       auto* say = t->add<Label>((r.maker.empty() ? "" : r.maker + " · ") + s, 1, Label::Custom);
