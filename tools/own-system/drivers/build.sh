@@ -46,6 +46,16 @@ printf 'obj-m := applespi-tap.o\napplespi-tap-y := applespi.o\nccflags-y += -I$(
 make -s "$J" -C "$KDIR" M="$PWD" modules
 cp applespi-tap.ko "$MODS/"
 
+echo "== USB sound cards, with a short queue"
+# The kernel's own driver hands up to twelve pieces of sound to the USB controller ahead of time, on top of the program's
+# buffer, and a key waits behind them. usb-queue.patch adds a limit in time (etc/modprobe.d/fortuan.conf sets it)
+mkdir -p /src/usb; tar --strip-components=3 -xjf "/usr/src/linux-source-$BASE.tar.bz2" -C /src/usb "linux-source-$BASE/sound/usb"
+cd /src/usb
+patch -s -p1 < ../usb-queue.patch
+sed -i '/^obj-/d' Makefile; echo 'obj-m := snd-usb-audio.o' >> Makefile
+make -s "$J" -C "$KDIR" M="$PWD" modules
+cp snd-usb-audio.ko "$MODS/"
+
 for m in "$MODS"/*.ko; do
   strip --strip-debug "$m"
   v=$(modinfo -F vermagic "$m"); [ "${v%% *}" = "$KVER" ] || { echo "$m is made for $v"; exit 1; }

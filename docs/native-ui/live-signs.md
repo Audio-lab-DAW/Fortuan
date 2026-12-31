@@ -19,7 +19,7 @@ The mode is called Live, its colour is the theme's red. Code: `arrange/live_sign
 
 The Touch Bar (countdown, Live in place of esc) is in `touchbar/`.
 
-## Settings > Arrange > How Live shows
+## Settings > Live > How Live shows
 
 | Id | Standard | |
 |---|---|---|

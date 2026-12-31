@@ -17,6 +17,7 @@
 #include <sched.h>
 #include <sys/eventfd.h>
 #include <sys/inotify.h>
+#include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -468,8 +469,8 @@ struct Bus {   // the few calls of libdbus used here; DBusError is 32 bytes with
         errFree(&err); shut(c); unref(c); return ok;
     }
 };
-bool goRealtime(std::string& say) {
-    sched_param p{}; p.sched_priority = 60;
+bool goRealtime(std::string& say, int prio = 60) {
+    sched_param p{}; p.sched_priority = prio;
     bool ok = pthread_setschedparam(pthread_self(), SCHED_FIFO | SCHED_RESET_ON_FORK, &p) == 0;
     if (!ok) {
         static std::once_flag o; static Bus bus;
@@ -491,7 +492,7 @@ void endRealtime() {
     const int id = myTid(); for (auto& t : gRt) { int me = id; t.compare_exchange_strong(me, 0); }
     sched_param p{}; sched_setscheduler(0, SCHED_OTHER, &p);
 }
-struct Realtime { bool on; Realtime() { std::string s; on = goRealtime(s); } ~Realtime() { if (on) endRealtime(); } };
+struct Realtime { bool on; explicit Realtime(int prio = 60) { std::string s; on = goRealtime(s, prio); } ~Realtime() { if (on) endRealtime(); } };
 }  // namespace
 bool joinDeviceWorkgroup(uint32_t dev, double, WorkgroupJoin& j, std::string& why) {
     if (j.joined) leaveDeviceWorkgroup(j);
@@ -602,6 +603,25 @@ void lost(uint32_t dev) {   // unplugged: this thread ends, as the Mac's does; t
     { std::lock_guard<std::mutex> g(gLock); if (Dev* d = find(dev)) { d->there = d->known = false; gGone++; if (d->shared()) gAgain = 10; } }
     post("alive", dev); post("devices", 0);
 }
+// Fortuan OS: the system is a packed file, maybe on a slow stick, and there is no swap. Under memory pressure the kernel drops
+// program code and reads it again when it is needed: the sound thread would wait for the stick. So what was used once stays.
+void keepCode() {
+    rlimit l{}; if (getrlimit(RLIMIT_MEMLOCK, &l) != 0 || l.rlim_cur != RLIM_INFINITY) return;
+    FILE* f = fopen("/proc/self/maps", "r"); if (!f) return;
+    char line[4400];
+    while (fgets(line, sizeof line, f)) {
+        unsigned long a = 0, b = 0, inode = 0; char how[5] = "";
+        if (sscanf(line, "%lx-%lx %4s %*x %*x:%*x %lu", &a, &b, how, &inode) == 4 && inode && how[0] == 'r' && how[2] == 'x') mlock2((void*)a, b - a, MLOCK_ONFAULT);
+    }
+    fclose(f);
+}
+// ... and tools/own-system/programs/fortuan-pace.c keeps a core ready for this thread: it is told which one it is
+void sayThread(bool here) {
+    static const bool os = getenv("FORTUAN_SYSTEM") != nullptr; if (!os) return;
+    static std::atomic<int> said{0}; int was = here ? 0 : myTid();   // the first of several outputs has it
+    if (!said.compare_exchange_strong(was, here ? myTid() : 0)) return;
+    if (FILE* f = fopen("/run/fortuan/pace.d/sound", "w")) { if (here) fprintf(f, "%d\n", myTid()); fclose(f); }
+}
 // starts the thread and waits until its device runs; the body calls ready("") or ready(what is wrong)
 template <class Body> bool launch(const void* self, Body body, std::string& err) {
     Run* r = runFor(self, true);
@@ -634,9 +654,12 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             for (snd_pcm_sframes_t room; (room = snd_pcm_avail_update(p.h)) >= (snd_pcm_sframes_t)n;) if (snd_pcm_writei(p.h, buf.data(), n) <= 0) break;
             return snd_pcm_start(p.h);
         };
+        pthread_setname_np(pthread_self(), "fortuan-sound");
+        if (getenv("FORTUAN_SYSTEM")) keepCode();
         int s = fill(); if (s < 0) { ready(why(s)); return; }
         ready("");
-        Realtime rt;
+        Realtime rt(75);   // before the engine's helpers (60): what they do is for later, this is for now
+        sayThread(true);
         auto recover = [&](int x) {
             if (gone(x)) return false;
             overloads++;
@@ -676,6 +699,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             if (!ok) { lost(dev); break; }
         }
         snd_pcm_drop(p.h);
+        sayThread(false);
     }, err);
     return running;
 }
