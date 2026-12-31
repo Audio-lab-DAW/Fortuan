@@ -307,6 +307,11 @@ void asioChecks(Rig& r, const std::string& out) {
 }
 
 int main(int argc, char** argv) {
+#ifdef __APPLE__
+  // the pretend sound cards are not in a Mac build (common/nulldevice.cpp): here it would change the real ones, their rate and volume too
+  std::printf("skipped: no pretend sound cards on a Mac\n");
+  return 0;
+#endif
   std::string out = "sound-out";
   bool bt = false;
   for (int i = 1; i + 1 < argc; i += 2) {
@@ -659,6 +664,69 @@ int main(int argc, char** argv) {
     P.reset("audio.upsampleFilter");
     check(runs(1, 44100, 44100) && live["audio.upsample"].hint() == row, "Upsampling off: the card is back at the engine's rate");
     r.run(1);
+  }
+  {  // straight to the DAC (31 Dec 2026)
+    SoundPage* SP = r.app->sound();
+    auto now = [&] { return r.ask("{\"cmd\":\"running\"}"); };
+    auto yes = [&](const char* k) { const Json j = now(); const Json* b = j.find(k); return b && b->boolean(); };
+    auto line = [&](const std::string& s) { return r.until(5, [&] { SP->look(); return SP->directLine().find(s) != std::string::npos; }); };
+    auto why = [&](const std::string& s) { return r.until(5, [&] { SP->look(); return SP->direct().why.find(s) != std::string::npos; }); };
+    auto change = [&](const std::string& what, int v) { r.ask("{\"cmd\":\"null\",\"change\":\"" + what + "\",\"value\":" + std::to_string(v) + ",\"id\":1}"); };
+    P.set("audio.profile", Json(""));
+    { const bool ok = P.text("audio.direct") == "auto" && line("Shared") && !yes("exclusive"); check(ok, "Direct: a pretend card is no DAC, it stays shared: " + SP->directLine() + ". " + SP->direct().why); }
+    P.set("audio.profile", Json("gryphon"));
+    { const bool ok = line("Direct") && yes("exclusive") && yes("unmixed") && now().get("handedToUs").find("24-bit integer") == 0; check(ok, "Direct: on by itself for a DAC: " + SP->directLine()); }
+    check(SP->directLine() == "Direct \xC2\xB7 AudioLab null output \xC2\xB7 24 bit \xC2\xB7 44.1 kHz \xC2\xB7 nothing else mixed in" && SP->direct().state == 3, "Direct: the whole line");
+    { const bool ok = live["audio.bitCheck"].hint().find("No other program is mixed in.") != std::string::npos; check(ok, "Direct: the bit-perfect check says so: " + live["audio.bitCheck"].hint()); }
+    r.page();
+    check(live["audio.directIs"].value && live["audio.directIs"].value().find("Direct") == 0, "Direct: Settings shows the line");
+    r.shot(out + "/direct.png");
+    {  // the source of a listening test: its own numbers reach the output, at its own rate
+      std::atomic<int> frames{0};
+      double got = 0; int state = 0;
+      SP->takeOutput(96000, [&](float* L, float* R, int n) { for (int i = 0; i < n; ++i) L[i] = R[i] = 0.25f; frames += n; }, [&](double rate, const SoundPage::Direct& d) { got = rate; state = d.state; });
+      check(r.until(5, [&] { return frames > 9600; }) && got == 96000 && state == 3, "Listening source: 96 kHz, direct, it is asked for sound");
+      int again = 0, ends = 0;
+      SP->takeOutput(48000, [&](float* L, float* R, int n) { for (int i = 0; i < n; ++i) L[i] = R[i] = 0; }, [&](double rate, const SoundPage::Direct&) { again = (int)rate; }, [&] { ++ends; });
+      check(r.until(5, [&] { return again == 48000; }) && ends == 0, "Listening source: another rate while it is held");
+      A->play(0);
+      check(ends == 1 && r.until(5, [&] { return rate() == 44100 && A->playing(); }), "Song started: the output is given back, told once");
+      A->stop();
+      frames = 0; got = 0;
+      SP->takeOutput(96000, [&](float* L, float* R, int n) { for (int i = 0; i < n; ++i) L[i] = R[i] = 0.25f; frames += n; }, [&](double rate, const SoundPage::Direct&) { got = rate; });
+      r.until(5, [&] { return got == 96000 && frames > 0; });
+      SP->giveOutput();
+      const int at = frames;
+      check(r.until(5, [&] { return rate() == 44100 && songRate() == 44100; }) && frames - at < 9600, "Listening source ended: the song's rate is back");
+    }
+    P.set("audio.direct", Json("mixed"));
+    { const bool ok = line("Only Fortuan") && yes("exclusive") && !yes("unmixed"); check(ok, "Direct, system makes numbers: " + SP->directLine()); }
+    P.set("audio.direct", Json("off"));
+    { const bool ok = line("Shared") && !yes("exclusive") && SP->direct().why == "Straight to DAC is off" && now().get("onTheWire").find("24-bit integer") == 0; check(ok, "Direct off: shared again, and not left at a format nobody else can play in: " + now().get("onTheWire")); }
+    change("hog", 4242);
+    P.set("audio.direct", Json("on"));
+    { const bool ok = why("another program has it") && line("Shared") && now().get("onTheWire").find("not mixable") == std::string::npos; check(ok, "Direct: taken by another program, it plays shared and says why: " + SP->direct().why); }
+    change("hog", -1);
+    change("no-unmixed", 1);
+    P.set("audio.direct", Json("off"));
+    P.set("audio.direct", Json("on"));
+    { const bool ok = line("Only Fortuan") && why("Not direct"); check(ok, "Direct: a card without such a format, the next best: " + SP->directLine() + ". " + SP->direct().why + (ok ? "" : " " + r.ask("{\"cmd\":\"running\"}").dump())); }
+    change("no-unmixed", 0);
+    change("silent-unmixed", 1);
+    P.set("audio.direct", Json("off"));
+    P.set("audio.direct", Json("on"));
+    { const bool ok = why("took no sound") && line("Only Fortuan"); check(ok, "Direct: opened but silent is noticed: " + SP->direct().why); }
+    change("silent-unmixed", 0);
+    P.set("audio.direct", Json("off"));
+    P.set("audio.direct", Json("on"));
+    check(line("Direct"), "Direct: it works again");
+    P.set("audio.output", Json(""));
+    { const bool ok = line("Shared") && !yes("exclusive"); check(ok, "Direct: the system default is never taken: " + SP->direct().why); }
+    P.set("audio.output", Json("al-null-1"));
+    check(line("Direct"), "Direct: the chosen device again");
+    P.reset("audio.direct");
+    P.set("audio.profile", Json("scarlett"));
+    check(line("Shared") && !yes("exclusive"), "Direct: an interface stays shared by itself, so other programs are heard");
   }
   // the card's own volume
   auto volume = [&] { const Json j = r.ask("{\"cmd\":\"devices\"}"); return j.find("devices")->a[0].getNum("volume"); };
