@@ -19,6 +19,7 @@
 
 #include "arrange/hdr_layout.h"
 #include "core/app_core.h"
+#include "frame/start_sound.h"
 #include "core/track_presets.h"
 #include "core/ui/anim.h"
 #include "core/ui/materials.h"
@@ -747,6 +748,32 @@ ui::ArrangeScreen* startApp(Rig& r) {
   r.fr().showStartup();
   r.settle(0.1);
   return r.app->arrangement();
+}
+
+// The start-up sound (frame/start_sound.h): at launch, once, and Play lets go of it.
+void testStartSound(const std::string& out) {
+  std::vector<float> L, R;
+  double rate = 0;
+  check(startSound(L, R, rate) && L.size() == R.size() && rate == 44100 && L.size() > 3 * 44100 && L.size() < 5 * 44100, "Start-up sound: built in, 3 to 5 s of stereo");
+  const std::string dir = (fs::path(out) / "state" / "start-sound").string();
+  fs::remove_all(dir);
+  Rig r(dir, out);
+  r.fr().prefs.set("setup.done", Json("done"));
+  r.fr().prefs.set("general.splash", Json(false));
+  auto& e = r.app->arrangement()->engine();
+  e.testSounds = true;  // no real engine here: it counts as sounding
+  r.app->newSong("");
+  r.fr().showStartup();
+  r.settle(0.3);
+  check(e.previewsPlayed == 1, "Start-up sound: plays at launch");
+  r.fr().showStartup();
+  r.settle(0.2);
+  check(e.previewsPlayed == 1, "Start-up sound: once per launch");
+  const int stops = e.previewStops;
+  e.play(0);
+  r.settle(0.2);
+  check(e.previewStops == stops + 1, "Start-up sound: Play fades it out");
+  e.stop();
 }
 
 void testAskSave(const std::string& out) {
@@ -2656,6 +2683,7 @@ int main(int argc, char** argv) {
   if (pagesOnly) { testPages(out); std::printf("%d failed\n", gFails); return gFails ? 1 : 0; }
   testSchema(out);
   testWired();
+  testStartSound(out);
   testLayout(out, song);
   testApplied(out);
   testComesBack(out);
