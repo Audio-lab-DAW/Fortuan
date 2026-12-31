@@ -57,6 +57,7 @@
 #include "cmds/live_commands.h"
 #include "cmds/more_commands.h"
 #include "rest/clip_menu.h"
+#include "rebuild/rebuild_cmd.h"
 #include "cmds/track_menu.h"
 #include "rest/analysis.h"
 #include "rest/rest_util.h"
@@ -502,6 +503,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
     }
     return o;
   };
+  fDevices->hardware = [this](const std::string& name, bool synth, std::function<void(bool, double, const std::string&)> done) { fileServices().measureOutboard(name, synth, std::move(done)); };
   fDevices->loadSample = [this](std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done)); };
   fDevices->soundFile = [this](const std::string& path, std::function<void(const std::string&)> done) { fileServices().importSample(std::move(done), path); };
   fDevices->loadPicture = [this](std::function<void(const std::string&)> done) {
@@ -1149,6 +1151,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   library::install(*this);           // the user's library (core/library.cpp)
   trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
   vocal::install(*this);             // the Vocal window (vocal/window.cpp)
+  rebuild::install(*this);           // Rebuild Song from Audio (rebuild/rebuild_cmd.cpp)
   fComfort = std::make_unique<Comfort>(*this);
   ui::SettingsMark* mark = fArr->settingsMark();
   mark->front = [this] { return !fInBack && !fComfort->idle(); };
@@ -1702,6 +1705,7 @@ AppCore::~AppCore() {
   song::Song::afterSave = nullptr;
   song::Song::previews = nullptr;  // it reads this app's settings
   song::Song::versionsForFile = nullptr;
+  rest::catchShutdown();
   rest::syncShutdown();  // task NGP8: the MIDI clock thread sends through the controllers' MIDI and reads the engine
   // stage 9b: the dock's drawer pages point into features that are siblings in the root; the root's children are
   // destroyed in an order the C++ library picks (libc++: last first), so the pages go now
@@ -1736,6 +1740,8 @@ void AppCore::themeTrack() {  // Settings > Look > Accent follows the track
   const int t = fArr->selTrack;
   fFrame->trackColor(s && fArr->trackShown(t) && t >= 0 && t < (int)s->tracks.size() ? s->tracks[(size_t)t].color : 0);
 }
+
+void AppCore::screenMaybeChanged() { if (fFrame) fFrame->screens.look(); }
 
 void AppCore::systemLookChanged() {
   if (!fFrame) return;

@@ -227,6 +227,7 @@ void FocusPane::build() {
     Fx e;
     e.id = f.id;
     e.type = f.type;
+    e.name = f.name;
     const std::string mine = pre + f.id + ":";
     for (const song::Knob& k : knobs)
       if (k.kind == song::Knob::Fx && k.pid.compare(0, mine.size(), mine) == 0 && e.knobs.size() < kMost) e.knobs.push_back({wire(k, 0, k.label), k, dialRoom(k)});
@@ -733,7 +734,7 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
       if (hotAt(FxHead, i) || (fDragging && fDragFx == i) || i == openedFx()) c->drawRRect(SkRRect::MakeRectXY(h, rad, rad), fillP(pageC(kPicked)));
       c->drawCircle(h.left() + 6, h.centerY(), hotAt(FxDot, i) ? 3.4f : 2.4f, fillP(on ? th.ok : th.dis));
       const FxInfo* info = fxInfo(e.type);
-      drawTxt(c, x, info ? std::string(info->name) : fxShortName(e.type), h.left() + 14, h.centerY() + 4, 11.5f, on ? ink : lab, h.width() - 14 - 26, false, false, true);
+      drawTxt(c, x, info ? std::string(info->name) : e.name.empty() ? fxShortName(e.type) : e.name, h.left() + 14, h.centerY() + 4, 11.5f, on ? ink : lab, h.width() - 14 - 26, false, false, true);
       const SkRect g = SkRect::MakeXYWH(h.right() - 21, h.centerY() - 4.5f, 17, 9);
       if (e.sign && !e.sign->hidden() && e.type == "eq") drawBands(c, g, e.bands, e.moves, on);  // a Pro EQ whose bands react: its real curve
       else MixerStrip::glyph(c, e.type, g, withAlpha(mut, on ? 1.f : 0.5f));
@@ -746,7 +747,8 @@ void FocusPane::paint(SkCanvas* c, const Ctx& x) {
   }
   if (const int o = openedFx(); o >= 0 && fDialAt.x() > 0) {
     const FxInfo* info = fxInfo(fFx[(size_t)o].type);
-    head(fDialAt, info ? info->name : fxShortName(fFx[(size_t)o].type).c_str());
+    const std::string plain = fFx[(size_t)o].name.empty() ? fxShortName(fFx[(size_t)o].type) : fFx[(size_t)o].name;
+    head(fDialAt, info ? info->name : plain.c_str());
   }
   // ---- its sends, its place, its note
   if (fSendAt.x() > 0) {
