@@ -6,7 +6,7 @@ v1.872 [new Playing] Beat dots at the top. One dot a beat beside the bar number.
 v1.872 [new Effects] Material. Any sound bigger, smaller, or made of wood, metal or glass, with no delay.
 v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an echo that bends the distortion.
 v1.872 [better Playing] Count-in in four big blocks. One numbered block a beat, along the foot of the tracks.
-v1.872 [fixed Sound] Upsampling works with ASIO sound cards on Windows, also while recording.
+v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [new Help] How it works, in About. Fortuan's parts on one screen, from your hands to your ears.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.
