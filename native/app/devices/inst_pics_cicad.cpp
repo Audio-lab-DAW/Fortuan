@@ -98,7 +98,7 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   if (!a.under) swarm(c, F, v, a, nullptr);
   if (a.thumb) return;
   static constexpr const char* kName[6] = {"Hum", "Pharaoh", "Ticks and buzz", "Evening", "Siren", "Rattle"};
-  text(c, a, kName[songOf(v)] + fmt(", %.0f singers", v("many", 20)), F.L, 20, white(.62f), 10, 0, true);
+  text(c, a, kName[songOf(v)] + fmt(", %.0f voices", v("many", 20)), F.L, 20, white(.62f), 10, 0, true);
   foot(c, F, v, a);
 }
 void move(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {

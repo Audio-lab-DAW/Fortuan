@@ -35,7 +35,7 @@
     inst("crk", "spd", "tone", "tone");
     inst("vxsyn", "cut", "sub", "cut");
     inst("venom", "fc", "ap", "fc");
-    inst("rmat", "size", "damp", "damp");
+    inst("rmat", "tune", "damp", "damp");
     inst("fila", "loss", "bright", "bright");
     inst("mlth", "odec", "ihard", "mtilt");
     inst("latt", "loss", "tens", "loss");
@@ -131,7 +131,7 @@
     fx("ech", "beat", "rep");
     fx("bhole", "mass", "hor");
     fx("prism", "amt", "spread");
-    fx("rmat", "size", "bright");
+    fx("rmat", "tune", "bright");
     fx("fila", "loss", "bright");
     fx("latt", "loss", "rattle");
     fx("ftrack", "m1", "m2");

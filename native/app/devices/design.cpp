@@ -62,7 +62,7 @@ const Line kLines[] = {
     // ---- the large ones: tabs named after what they hold (the automatic tabs were called Main, More, Shape, Detail ...)
     {"etape", false,
      "Echo > Machine: c:mode / c:mach / c:hfb / c:empty | Echo: c:sync / c:note / rep! + time* glide / patlen= | Detail: drive= fade= tone= duck= duckr= | ~Output: blend* / level"
-     " || Tape > Warmth: c:wtype / warm* + lheat= oheat= age= | Drag: c:dshape / drag* + drate dlink | Tone: lowc [] highc"
+     " || Tape > Warmth: c:wtype / warm* + oheat= age= | Drag: c:dshape / drag* + drate dlink | Tone: lowc [] highc"
      " || Colour > Every echo: cl= cm= ch= | Each trip: el= em= eh= | Bands: cfl= cfm= cfh="
      " || Stereo > Right side: c:noteR / timeR* offset | Width: spread* | Cross feed: xfeed* xbias"
      " || Pattern > Rhythm: c:patshape / c:patpan / swing= lean= pulse= | Smear: c:splace / smear* + ssize | Timing: c:leanw / c:unlock"
@@ -98,7 +98,7 @@ const Line kLines[] = {
     {"latt", false,
      "Surface: c:grid / c:gshape / c:edge | Pitch: c:ksrc / c:knote / c:ksrcT | Material: tens! / stiff + loss* / hiloss | Rattle: c:rtype / rattle* gap | Pick-up: c:hifi / px= py= pwid= | ~Output: mix* / gain"},
     {"rmat", false,
-     "Object > Shape: c:shape / modes= size= | Material: mat! / inh + damp* / bright | Ring: bloom / mute | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / lv"
+     "Object > Shape: c:shape / modes= | Material: mat! / inh + damp* / bright | Ring: bloom / mute | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: mix* / lv"
      " || Play > Exciter: c:exc / c:mode | Strike: strike* hard* / pick noise | Bow and width: bpres bspd / pwid"
      " || Ratios > Free ratios: free1= free2= free3= free4= + free5= free6= free7= free8="
      " || Keys > Voices: voices= glide= | Tune: tune= fine="},
@@ -400,7 +400,7 @@ const Line kLines[] = {
      "Pattern > Pattern: c:md / c:kf / spd! + ns* len* | Levels: l1 l2 l3 l4 / l5 l6 l7 l8 | Feel: shp= sm= sw= | Chance: rl= rt= seed= | ~Output: mix*"
      " || Sound > Sound: c:wv / c:oc / c:rtg | Colour: tone! + det* / sub* | Envelope: att ^ rel vs | Phaser: pha phr phf | 3D: spr* / dep"},
     {"rmat", true,
-     "Object > Shape: c:shape / modes= size= | Material: mat! / inh + damp* / bright | Ring: bloom / mute | Ratios: free1= free2= free3= free4= + free5= free6= free7= free8="
+     "Object > Shape: c:shape / modes= | Material: mat! / inh + damp* / bright | Ring: bloom / mute | Ratios: free1= free2= free3= free4= + free5= free6= free7= free8="
      " || Play > Exciter: c:exc / c:mode / hard* noise bpres bspd | Where: strike= pick= pwid= | Voice: voices= glide= tune= fine= | Pitch: c:ksrc / c:knote / c:ksrcT | ~Output: lv* / mix"},
     {"fila", true,
      "String > Model: c:body / c:len | String: loss! / nonlin + bright* / stiff | Sympathetic: c:syset / symp* | Body: c:bodyr"

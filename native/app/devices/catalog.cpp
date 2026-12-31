@@ -620,6 +620,7 @@ std::vector<Catalog::Group> Catalog::groups(bool inst, bool all, bool soon) cons
   auto hidden = [&](const DeviceDef& d) { return !all && has && !has(d); };
   for (auto& d : inst ? fInst : fFx) {
     if ((!d.offered && !soon) || d.type == "vst3" || hidden(d)) continue;  // (the plug-ins themselves come below)
+    if (!inst && (d.type == "spec" || d.type == "loud")) continue;  // Meter has both as a view: one entry, and older songs keep theirs
     auto it = std::find_if(g.begin(), g.end(), [&](const Group& x) { return x.name == d.group; });
     if (it == g.end()) {
       g.push_back({d.group, d.color, {}});

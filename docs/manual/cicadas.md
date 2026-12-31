@@ -16,7 +16,7 @@ A swarm of up to 48 cicadas that sings along with your song. Add it to an empty 
 - **Sings when**: while the song plays, or only while a key is held.
 
 ## Insect
-- A real cicada clicks a small drum skin into a hollow belly. **Pulse rate** is how often, **Ribs** how many clicks a stroke, **Whistle** how clearly the belly rings.
+- A real cicada clicks a small drum skin into a hollow belly. **Pulse rate** is how often, **Ribs** how many clicks a stroke, **Resonance** how clearly the belly rings.
 
 ## Place
 - **Distance** and **Forest** put them far behind the song. **Ducking** dips them on every beat, like a sidechain.
@@ -24,4 +24,4 @@ A swarm of up to 48 cicadas that sings along with your song. Add it to an empty 
 ## In the picture
 Each insect sits where you hear it: left to right, and higher for a higher note. Its wings light up while it sings. Drag the ring: across for Together, up for Distance. Drag the end of the bar at the foot for Call length.
 
-Nothing in it is a recording. 48 singers take about four percent of a processor core, 20 take less.
+Nothing in it is a recording. 48 voices take about four percent of a processor core, 20 take less.
