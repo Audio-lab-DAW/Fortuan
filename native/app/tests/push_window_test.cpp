@@ -487,7 +487,7 @@ int pushWindowChecks(const std::string& out) {
       check(std::fabs(src.bpm - 120) < .01 && src.from > 18 && src.to < 46, "120 bpm, its loud bars (" + std::to_string(src.from) + " to " + std::to_string(src.to) + " s)");
       ShapeshiftSong* strip = W3->song();
       ui::View* sv = strip;
-      const float X = 150 + (sv->bounds().width() - 150) * .1f;
+      const float X = 150 + (strip->songRight() - 150) * .1f;
       at(sv, {X, 20}, PointerEvent::Move);
       shot("shapeshift-song.png");
       at(sv, {X, 20}, PointerEvent::Down); at(sv, {X, 20}, PointerEvent::Up);
@@ -496,17 +496,18 @@ int pushWindowChecks(const std::string& out) {
       check(std::fabs(songs.source().from - 6) < .6 && songs.songs().size() == was + 2, "from " + std::to_string(songs.source().from) + " s, beside the first");
       frames(2);
       check(!strip->half()->hidden() && strip->half()->enabled() && !strip->twice()->hidden(), "the speed can be halved or doubled");
+      const auto cut = [&] { for (int i = 0; i < 100 && (songs.making() || songs.loading()); ++i) until([&] { return !songs.making() && !songs.loading(); }); };  // a slow loop is long parts
       strip->half()->onClick();
       check(songs.making(), "Half: the same place is cut again");
-      until([&] { return !songs.making() && !songs.loading(); });
+      cut();
       check(std::fabs(songs.source().bpm - 60) < .01 && songs.ready() && songs.error().empty(), "60 bpm now " + std::to_string(songs.source().bpm) + " " + songs.error());
       frames(2);
       strip->twice()->onClick();
-      until([&] { return !songs.making() && !songs.loading(); });
+      cut();
       check(std::fabs(songs.source().bpm - 120) < .01 && songs.error().empty(), "Double: 120 again " + songs.error());
       frames(2);
       strip->bars()->onClick();
-      until([&] { return !songs.making() && !songs.loading(); });
+      cut();
       check(songs.source().bars == 4 && std::fabs(songs.source().bpm - 120) < .01 && songs.ready(), "4 bars " + std::to_string(songs.source().bars) + " " + songs.error());
       frames(2);
       shot("shapeshift-recut.png");
