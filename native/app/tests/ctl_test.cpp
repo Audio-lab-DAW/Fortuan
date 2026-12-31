@@ -19,6 +19,7 @@
 #include "keyboard/quick_keys.h"
 #include "ctl/ump.h"
 #include "ctl/hub.h"
+#include "ctl/midi_held.h"
 #include "frame/store.h"
 #include "ctl/push1.h"
 #include "ctl/push_help.h"
@@ -639,6 +640,28 @@ void directKeyChecks() {
         "it comes up on the track it was pressed on, too: nothing goes on sounding");
   send({0xB0, 64, 0});
   check(model.direct.size() == 1, "once is enough");
+  // unplugged with a key and the pedal down: both let go, although no release ever comes
+  send({0x90, 70, 100});
+  send({0xB0, 64, 127});
+  model.direct.clear();
+  model.notes.clear();
+  m.unplug("Keystation 49 MIDI In");
+  hub.scan();
+  auto said = [&](const std::string& x) { return std::find(model.direct.begin(), model.direct.end(), x) != model.direct.end(); };
+  check(said("t6 off 70") && std::any_of(model.direct.begin(), model.direct.end(), [](const std::string& x) { return x.rfind("t6 cc 64", 0) == 0 || x.rfind("t6 64", 0) == 0; }),
+        "a keyboard is unplugged with a key and the pedal down: both come up (" + (model.direct.empty() ? std::string("nothing") : model.direct.front() + ", " + model.direct.back()) + ")");
+  check(std::none_of(model.notes.begin(), model.notes.end(), [](auto& n) { return n.on; }), "and nothing is struck");
+  m.plug({"in:kb", "Keystation 49 MIDI In", "M-Audio", true, false}, {});
+  hub.scan();
+  hub.appChanged();
+  {  // the system lost some messages: what was down comes up, once, keys before pedals
+    HeldKeys<int> down;
+    for (const std::vector<uint8_t>& b : {std::vector<uint8_t>{0xB1, 64, 127}, {0x90, 60, 90}, {0x90, 62, 90}, {0x90, 62, 0}, {0x91, 60, 90}, {0xF8}}) down.see(1, b);
+    down.see(2, {0x90, 60, 90});
+    down.see(2, {0x80, 60, 0});
+    using L = std::vector<std::pair<int, std::vector<uint8_t>>>;
+    check(down.letGo() == L{{1, {0x80, 60, 0}}, {1, {0x81, 60, 0}}, {1, {0xB1, 64, 0}}} && down.letGo().empty(), "messages were lost: the keys and the pedal that are down come up");
+  }
   model.sel = 7;
   hub.appChanged();
   hub.maps().learnMode(true);

@@ -189,7 +189,7 @@ struct BusNode : Ears {
     // NP 3 lanes) and the 'mpe' command plays a channel's note on a free lane, so its bend (control kind 4, semitones) and its
     // pressure (gain = pressure squared, glided over about 5 ms) move that note alone. No free lane: the track's own instrument
     // plays it without bend. An idle lane (released and quiet for a second) is not rendered: a track nobody plays costs nothing.
-    struct NpLv { std::unique_ptr<inst::Instrument> inst; int ch = -1, pitch = -1; bool held = false, sync = true; float g = 1.f, gT = 1.f;
+    struct NpLv { std::unique_ptr<inst::Instrument> inst; int ch = -1, pitch = -1; bool held = false, sync = true, up = false; float g = 1.f, gT = 1.f;
         long quiet = 1L << 30; uint64_t age = 0; std::vector<float> L, R; float s = .5f, sT = .5f; bool fresh = false; };   // s: its pad slide, on its way to sT; fresh: nothing of the note is heard yet
     std::vector<NpLv> npLv; int npLvTick = 0; uint64_t npAge = 0; int8_t npMainP[16] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
     static void npLvSync(BusNode& n, NpLv& x) { n.laneDials(*x.inst); x.inst->follow(*n.inst); x.inst->tuneAs(*n.inst); x.inst->setOutDb(n.inst->outDb()); x.sync = false; }
@@ -207,13 +207,14 @@ struct BusNode : Ears {
         NpLv& x = npLv[k];
         if (x.sync || x.quiet > 0) npLvSync(*this, x);
         x.inst->ctl(4, 0, 0); x.inst->noteOn(off, p, v, -1); NOTE_TAP.put(tapId, p, v, 0);
-        x.ch = ch; x.pitch = p; x.held = true; x.g = x.gT = 1.f; x.s = x.sT = .5f; x.fresh = true; x.quiet = 0; x.age = ++npAge;
+        x.ch = ch; x.pitch = p; x.held = true; x.up = false; x.g = x.gT = 1.f; x.s = x.sT = .5f; x.fresh = true; x.quiet = 0; x.age = ++npAge;
         return !was;
     }
     // true when a held key ended
     bool npOff(int ch, int Q, int off = 0) {
         ch &= 15;
-        for (auto& x : npLv) if (x.held && x.ch == ch) { x.inst->noteOff(off, x.pitch); NOTE_TAP.put(tapId, x.pitch, 0, 0); x.held = false; x.ch = -1; return true; }
+        for (auto& x : npLv) if (x.held && x.ch == ch) { if (pedal) { x.up = true; x.ch = -1; return false; } x.inst->noteOff(off, x.pitch); NOTE_TAP.put(tapId, x.pitch, 0, 0); x.held = false; x.ch = -1; return true; }
+        if (npMainP[ch] >= 0 && pedal && inst && !inst->fingers()) { const int p = npMainP[ch]; npMainP[ch] = -1; if (pedMain[p]) { nOff(off, p, Q); return true; } pedMain[p] = 1; return false; }
         if (npMainP[ch] >= 0 && inst && inst->fingers() && !noteBus) inst->ctl(FingerCtl::of(ch, FingerCtl::Off), 0, npMainP[ch]);
         if (npMainP[ch] >= 0) { nOff(off, npMainP[ch], Q); npMainP[ch] = -1; return true; }
         return false;
@@ -225,11 +226,25 @@ struct BusNode : Ears {
     void npSlide(int ch, double v) { ch &= 15; if (npPlug(ch, FingerCtl::Slide, v)) return; for (auto& x : npLv) if (x.held && x.ch == ch) { x.sT = (float)std::max(0.0, std::min(1.0, v)); if (x.fresh) x.s = x.sT; return; } }
     int npClear() {   // the held keys that ended
         int k = 0;
-        for (auto& x : npLv) { if (x.held) k++; x.inst->allNotesOff(0); x.inst->ctl(4, 0, 0); x.held = false; x.ch = -1; x.gT = 1.f; }
+        for (auto& x : npLv) { if (x.held) k++; x.inst->allNotesOff(0); x.inst->ctl(4, 0, 0); x.held = x.up = false; x.ch = -1; x.gT = 1.f; }
+        for (auto& p : pedMain) if (p) { k++; p = 0; }
+        pedal = false; std::memset(pedKey, 0, sizeof pedKey);
         for (auto& p : npMainP) if (p >= 0) { k++; p = -1; }
         return k;
     }
     // ---- end task NP 23 (lanes) ----
+    // The sustain pedal, for an instrument that does not take it itself (Instrument::control): a key let go while it is down stays in
+    // liveHeld and is marked here, so whatever keeps a held key sounding keeps this one, until the pedal comes up.
+    bool pedal = false; uint8_t pedKey[128] = {}, pedMain[128] = {};   // pedMain: fingers that found no lane (npOff)
+    int pedalUp(int off, int Q) {   // the held keys that ended
+        int k = 0; pedal = false;
+        for (int p = 0; p < 128; p++) {
+            if (pedKey[p]) { pedKey[p] = 0; if (liveHeld[p]) { liveHeld[p] = 0; k++; } nOff(off, p, Q); }
+            if (pedMain[p]) { pedMain[p] = 0; k++; nOff(off, p, Q); }
+        }
+        for (auto& x : npLv) if (x.held && x.up) { x.inst->noteOff(off, x.pitch); NOTE_TAP.put(tapId, x.pitch, 0, 0); x.held = x.up = false; k++; }
+        return k;
+    }
     // an instrument that is played by another track's notes (Resonant Matter, Filament: ksrc "MIDI track"): that track; the source lists it in fol
     std::string instNoteSrc; std::vector<BusNode*> fol; int lastNote = -1;
     // ---- task NB 0.84: the second outputs other tracks take from this node's devices (chain slot, a quantum each, zeroed per quantum) ----
