@@ -444,8 +444,9 @@ void PrCanvas::drawRuler(SkCanvas* c, const Ctx& x) {
     if (r.right() > z) continue;  // no room for all of it
     fPills[i] = r;
     ++chordsDrawn;
-    c->drawRoundRect(r, r.height() / 2, r.height() / 2, fillP(withAlpha(amber, fR->chordSel == (int)i ? 0.3f : 0.13f)));
-    say(c, x, pr::chordName(k.r, k.q), r.left() + 6, r.centerY() + 3.4f, 9.5f, 600, light ? th.ink : mix(amber, SK_ColorWHITE, 0.85f));
+    const SkColor tint = pr::chordColor(k.r);
+    c->drawRoundRect(r, r.height() / 2, r.height() / 2, fillP(withAlpha(tint, fR->chordSel == (int)i ? 0.55f : 0.32f)));
+    say(c, x, pr::chordName(k.r, k.q), r.left() + 6, r.centerY() + 3.4f, 9.5f, 600, light ? th.ink : mix(tint, SK_ColorWHITE, 0.85f));
   }
   // the clip: what of the notes it plays, a line at the foot (as the arrangement shows its sections) with an end to take on
   // each side

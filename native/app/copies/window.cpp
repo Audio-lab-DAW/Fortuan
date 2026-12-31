@@ -23,6 +23,14 @@ using ui::View;
 namespace {
 constexpr const char* kId = "keep-dials";
 
+// what the copy is for, and the closeness that suits it (★). Fortuan picks one by the track; any can be chosen
+struct For { const char *name, *does; int detail; };  // detail -1: only the notes of this song
+constexpr For kFor[] = {{"This song", "Records only notes this song plays. Smallest and quickest.", -1},
+                        {"Instrument", "Play it on any key. Suits most sounds.", kStandard},
+                        {"Live", "For stage: more strengths of touch, so it follows your hands closer.", 2},
+                        {"Sending", "For someone without this plug-in: whole keyboard, smallest to send.", 0}};
+constexpr int kForCount = 4;
+
 // the steps of one dial: a dot each, the one where the dial stands now ringed. Drag, scroll or the arrow keys: more or fewer
 class Dots : public View {
  public:
@@ -80,19 +88,28 @@ class KeepSheet : public Sheet {
     fAll = dialsOf(S, ti);
     fP = planFor(S, ti, app.frame().prefs.text("copies.size") == "full", !hasNotes(S, ti));
     body->gap(8);
-    body->add<Label>(fP.name + " is recorded in steps. Then it needs almost no computer power, and these dials still turn. Clips and effects stay as they are.", 2, Label::Mut);
+    body->add<Label>(fP.name + " is recorded, then needs almost no computer power. Clips and effects stay as they are.", 2, Label::Mut);
+    View* k = body->add<View>();
+    k->row().alignItems(1).gap(6);
+    k->add<Label>("Kind", 2, Label::Ink, 600)->oneLine();
+    fStill = k->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Snapshot", [this] { kind(true); });
+    fStill->tip = "Samples only: plays back as recorded. Smallest";
+    fMoves = k->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Dynamic snapshot", [this] { kind(false); });
+    fMoves->tip = "Recorded in steps: up to eight dials still turn";
     fRows = body->add<View>();
     fRows->gap(4);
     fVers = body->add<View>();
     fVers->row().alignItems(1).gap(6);
     View* n = body->add<View>();
     n->row().alignItems(1).gap(6);
-    fPlayed = n->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Played notes", [this] { keys(false); });
-    fPlayed->tip = "Records only the notes this track plays. Smallest and quickest";
-    fWhole = n->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Whole keyboard", [this] { keys(true); });
-    fWhole->tip = "Records across the keyboard, soft to hard, so it can be played like an instrument";
+    n->add<Label>("For", 2, Label::Ink, 600)->oneLine();
+    for (int i = 0; i < kForCount; ++i) {
+      fFor[i] = n->add<ui::FaceButton>(ui::FaceButton::Choice, "", kFor[i].name, [this, i] { purpose(i); });
+      fFor[i]->tip = kFor[i].does;
+    }
     fClose = body->add<View>();
     fClose->row().alignItems(1).gap(6);
+    fDoes = body->add<Label>("", 2, Label::Mut);
     View* q = body->add<View>();
     q->row().alignItems(1).gap(6);
     fSmall = q->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Small", [this] { fP.full = false; show(); });
@@ -102,18 +119,38 @@ class KeepSheet : public Sheet {
     q->add<View>()->grow();
     fSize = q->add<Label>("", 2, Label::Ink, 600);
     fSize->oneLine();
+    fEveryRow = body->add<View>();
+    fEveryRow->row().alignItems(1).gap(6);
+    fEvery = fEveryRow->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Every plug-in track", [this] { fEach = !fEach; show(); });
+    fEvery->tip = "Records each plug-in track, one after other, with same kind and closeness";
     View* act = body->add<View>();
     act->row().alignItems(1).gap(8);
     fSay = act->add<Label>("", 1, Label::Mut);
     fSay->oneLine().grow().shrink(1);
     fGo = act->add<ui::FaceButton>(ui::FaceButton::Main, "", "Record copy", [this] { go(); });
+    fPurpose = fP.whole ? 1 : 0;  // notes there: this song; an empty track: an instrument
     show();
   }
   ~KeepSheet() override { *fAlive = false; }
   std::string describe() const override { return "Keep dials window"; }
 
  private:
+  void kind(bool still) {
+    if (still == fOnly) return;
+    fOnly = still;
+    if (still) { fAsideD = std::move(fP.dials); fAsideV = std::move(fP.versions); fP.dials.clear(); fP.versions.clear(); }
+    else { fP.dials = std::move(fAsideD); fP.versions = std::move(fAsideV); }
+    show();
+  }
   void show() {
+    fStill->setOn(fOnly);
+    fMoves->setOn(!fOnly);
+    fStill->setEnabled(!fWork);
+    fMoves->setEnabled(!fWork);
+    fRows->setHidden(fOnly);
+    fVers->setHidden(fOnly);
+    fSmall->setHidden(fOnly);
+    fFull->setHidden(fOnly);
     fRows->clearChildren();
     for (size_t i = 0; i < fP.dials.size(); ++i) {
       const Dial& d = fP.dials[i];
@@ -131,7 +168,7 @@ class KeepSheet : public Sheet {
     }
     if (fP.dials.size() < kDials && fAll.size() > fP.dials.size()) {
       auto* b = fRows->add<ui::Button>("Add dial…", [this] { pick(fP.dials.size()); });
-      b->tip = "Up to four";
+      b->tip = "Up to eight";
       b->setEnabled(!fWork);
       fMore = b;
     } else fMore = nullptr;
@@ -147,18 +184,20 @@ class KeepSheet : public Sheet {
       b->tip = "Set the instrument differently first. Each version gets a dial that blends it in";
       b->setEnabled(!fWork);
     }
-    fPlayed->setOn(!fP.whole);
-    fWhole->setOn(fP.whole);
     song::Song* S = rest::songOf(fA);
-    fPlayed->setEnabled(!fWork && S && hasNotes(*S, S->trackIndex(fP.track)));
-    fWhole->setEnabled(!fWork);
+    for (int i = 0; i < kForCount; ++i) {
+      fFor[i]->setOn(fPurpose == i);
+      fFor[i]->setEnabled(!fWork && (i > 0 || (S && hasNotes(*S, S->trackIndex(fP.track)))));
+    }
+    const Detail& t = kDetails[fP.detail];
+    fDoes->setText(std::string(kFor[fPurpose].does) + (!fP.whole ? "" : std::string(" ") + t.name + ": " + (t.every == 1 ? "every key" : "every " + std::to_string(t.every) + " keys") + ", " + std::to_string(t.touches) + " strengths of touch."));
     fClose->clearChildren();
     for (int i = 0; fP.whole && i < kDetailCount; ++i) {  // how closely, each with what it costs
       Plan q = fP;
       q.detail = i;
       q.notes = S ? notesOf(*S, S->trackIndex(fP.track), true, i) : fP.notes;
-      auto* b = fClose->add<ui::FaceButton>(ui::FaceButton::Choice, "", std::string(i == kStandard ? "★ " : "") + kDetails[i].name + " · " + sizeText(sizeOf(q).bytes), [this, i] { fP.detail = i; keys(true); });
-      b->tip = (i == kStandard ? "Recommended. " : "") + std::string(i == 3 ? "Every key" : "Every " + std::to_string(kDetails[i].every) + " keys") + ", " + std::to_string(kDetails[i].touches) + " strengths of touch";
+      auto* b = fClose->add<ui::FaceButton>(ui::FaceButton::Choice, "", std::string(i == kFor[fPurpose].detail ? "★ " : "") + kDetails[i].name + " · " + sizeText(sizeOf(q).bytes), [this, i] { fP.detail = i; keys(true); });
+      b->tip = (i == kFor[fPurpose].detail ? "Recommended. " : "") + std::string(i == 3 ? "Every key" : "Every " + std::to_string(kDetails[i].every) + " keys") + ", " + std::to_string(kDetails[i].touches) + " strengths of touch";
       b->setOn(fP.detail == i);
       b->setEnabled(!fWork);
     }
@@ -166,9 +205,17 @@ class KeepSheet : public Sheet {
     fFull->setOn(fP.full);
     fSmall->setEnabled(!fWork);
     fFull->setEnabled(!fWork);
+    fEveryRow->setHidden(others().empty());
+    fEvery->setOn(fEach);
+    fEvery->setEnabled(!fWork);
     fGo->setText(fWork ? "Stop" : "Record copy");
     size();
     relayout();
+  }
+  void purpose(int i) {
+    fPurpose = i;
+    if (kFor[i].detail >= 0) fP.detail = kFor[i].detail;
+    keys(kFor[i].detail >= 0);
   }
   void keys(bool whole) {
     song::Song* S = rest::songOf(fA);
@@ -177,9 +224,32 @@ class KeepSheet : public Sheet {
     fP.notes = notesOf(*S, S->trackIndex(fP.track), whole, fP.detail);
     show();
   }
+  // the other plug-in tracks, and what each would record: the same kind, purpose and closeness as here
+  std::vector<int> others() const {
+    song::Song* S = rest::songOf(fA);
+    std::vector<int> v;
+    if (S) for (int i : plugTracks(*S)) if (S->tracks[(size_t)i].id != fP.track) v.push_back(i);
+    return v;
+  }
+  std::vector<Plan> plans() const {
+    std::vector<Plan> v{fP};
+    song::Song* S = rest::songOf(fA);
+    if (!S || !fEach) return v;
+    for (int i : others()) {
+      Plan p = planFor(*S, i, fP.full, fP.whole || !hasNotes(*S, i));
+      p.detail = fP.detail;
+      if (p.whole) p.notes = notesOf(*S, i, true, p.detail);
+      if (fOnly) p.dials.clear();
+      v.push_back(std::move(p));
+    }
+    return v;
+  }
   void size() {
     const Size s = sizeOf(fP);
-    fSize->setText("About " + sizeText(s.bytes));
+    double bytes = s.bytes;
+    const std::vector<Plan> all = plans();
+    for (size_t i = 1; i < all.size(); ++i) bytes += sizeOf(all[i]).bytes;
+    fSize->setText("About " + sizeText(bytes) + (all.size() > 1 ? " for " + std::to_string(all.size()) + " tracks" : ""));
     if (!fWork) fSay->setText(std::to_string(s.runs) + " recordings of " + std::to_string(fP.notes.size()) + (fP.notes.size() == 1 ? " note" : " notes"));
   }
   void pick(size_t i) {
@@ -261,18 +331,23 @@ class KeepSheet : public Sheet {
         for (Dial& d : fP.dials) if (const auto it = f->v.find(d.d.k); it != f->v.end()) d.d.def = std::clamp(it->second * 100, 0.0, 100.0);
     AppCore* ap = &fA;
     note->setText("");
+    const std::vector<Plan> all = plans();
     const std::string name = fP.name;
-    auto w = make(fA, fP, [this, alive = fAlive](double done, double left) {
+    const bool still = fOnly;
+    const int n = (int)all.size();
+    auto w = makeAll(fA, all, [this, alive = fAlive, n](int i, double done, double left) {
       if (!*alive) return;
       const int m = (int)std::ceil(left / 60);
-      fSay->setText(std::to_string((int)std::lround(done * 100)) + "% · " + (left < 50 ? "less than a minute" : "about " + std::to_string(m) + (m == 1 ? " minute" : " minutes")) + " left");
-    }, [this, ap, alive = fAlive, name](std::string why) {
-      if (why.empty()) ap->ui().notify(name + " is frozen, its dials still turn. Unfreeze brings the real one back", 1);
-      if (!*alive) { if (!why.empty() && why != "stopped") ap->ui().notify("Copy did not work: " + why, 3); return; }
+      fSay->setText((n > 1 ? "Track " + std::to_string(i + 1) + " of " + std::to_string(n) + " · " : std::string()) + std::to_string((int)std::lround(done * 100)) + "% · " + (left < 50 ? "less than a minute" : "about " + std::to_string(m) + (m == 1 ? " minute" : " minutes")) + " left");
+    }, [this, ap, alive = fAlive, name, still, n](int made, std::string why) {
+      if (made > 0) ap->ui().notify((n > 1 ? std::to_string(made) + (made == 1 ? " track is frozen" : " tracks are frozen") : name + (still ? " is frozen as a snapshot" : " is frozen, its dials still turn")) + ". Unfreeze brings the real one back", 1);
+      const bool failed = !why.empty() && why != "stopped";
+      if (!*alive) { if (failed) ap->ui().notify("Copy did not work: " + why, 3); return; }
       if (why.empty()) { close(); return; }
       fWork = nullptr;
+      if (made > 0) { if (failed) ap->ui().notify("Copy did not work: " + why, 3); close(); return; }  // this track may be frozen now
       show();
-      note->setText(why == "stopped" ? "Stopped. Nothing was changed" : "Did not work: " + why + ". Nothing was changed");
+      note->setText(failed ? "Did not work: " + why + ". Nothing was changed" : "Stopped. Nothing was changed");
     });
     if (!*fAlive || !busy()) return;
     fWork = w;
@@ -283,13 +358,19 @@ class KeepSheet : public Sheet {
   AppCore& fA;
   Plan fP;
   std::vector<Dial> fAll;
-  std::shared_ptr<Work> fWork;
+  std::shared_ptr<Batch> fWork;
   std::shared_ptr<bool> fAlive = std::make_shared<bool>(true);
   std::map<std::string, std::map<std::string, double>> fPlugAt;  // a plug-in's dials when a version was added
   int fNo = 0;
   View *fRows, *fVers, *fClose, *fMore = nullptr;
-  ui::FaceButton *fPlayed, *fWhole, *fSmall, *fFull, *fGo;
-  Label *fSize, *fSay;
+  ui::FaceButton *fEvery, *fStill, *fMoves, *fFor[kForCount], *fSmall, *fFull, *fGo;
+  int fPurpose = 0;
+  View* fEveryRow = nullptr;
+  bool fEach = false;
+  bool fOnly = false;  // a snapshot of samples only: no dials, no versions
+  std::vector<Dial> fAsideD;
+  std::vector<Version> fAsideV;
+  Label *fSize, *fSay, *fDoes;
 };
 }  // namespace
 

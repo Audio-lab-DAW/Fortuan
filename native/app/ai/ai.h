@@ -5,6 +5,7 @@
 // The song is reached only through SongBridge (filled by AppCore), so this module never wraps another one: where a song
 // change is not built yet (stage 7/8/10 own them) the bridge function is empty and the feature says what it did instead.
 #pragma once
+#include "song/arrange_range.h"
 #include <functional>
 #include <memory>
 #include <set>
@@ -65,6 +66,7 @@ struct SongBridge {
   std::function<std::vector<int>()> selectedTracks;                    // the tracks of the selection, in song order
   std::function<void(int track)> selectTrack;
   std::function<std::vector<std::string>()> selectedClips;             // clip ids
+  std::function<bool(song::RangeSel&)> markedRange;                    // the time range marked in the arrangement
   // a render of `song` (a changed copy of the open one) to a WAV file, off the speakers: these tracks (none = all), beats
   std::function<void(const fm::Value& song, const std::vector<std::string>& tracks, double from, double to, double tail,
                      std::function<void(const std::string& wav)> done)> listen;  // "" = it did not work

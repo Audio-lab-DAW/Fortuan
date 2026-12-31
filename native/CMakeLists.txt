@@ -70,6 +70,17 @@ if(APPLE)
   target_link_libraries(alnative_fused PRIVATE "-framework CoreAudio" "-framework CoreFoundation" objc)
 endif()
 
+# Chromium's copy of fdlibm (task NB-N3e): the sin, cos and exp its BiquadFilterNode computes coefficients with.
+# Always -ffp-contract=off, also in the 'fused' control (it stands for the browser, not for the device code).
+add_library(al_fdlibm STATIC third_party/fdlibm/ieee754.cc)
+target_compile_options(al_fdlibm PRIVATE -ffp-contract=off)
+if(APPLE)
+  # Chromium on the Mac runs a biquad with fixed values through Accelerate's vDSP_deq22D; so does the engine there
+  target_link_libraries(al_fdlibm PUBLIC "-framework Accelerate")
+endif()
+# dsp/al_same.h (31 Dec 2026): the same maths on every computer, used by the shared DSP headers, so every target below links it
+link_libraries(al_fdlibm)
+
 # ---- the engine, first part (task NB-N1): owns the audio output, driven by JSON lines -------------------
 # task NUI1 (C++ stage 1, 21 Dec 2026): 421Thalamus is the library 'thalamus' (engine/thalamus/, API in thalamus.h); alengine
 # is the thin program over it (engine/alengine_main.cpp: the line reader, the parent watch). The native app links 'thalamus'.
@@ -169,14 +180,6 @@ endif()
 add_library(al_jsmath INTERFACE)
 target_include_directories(al_jsmath INTERFACE third_party/llvm-libc third_party/llvm-libc/include third_party/signalsmith)   # signalsmith: task CPP stage 3b (Complex warp jobs)
 target_compile_definitions(al_jsmath INTERFACE LIBC_NAMESPACE=__llvm_libc_al)
-# Chromium's copy of fdlibm (task NB-N3e): the sin, cos and exp its BiquadFilterNode computes coefficients with.
-# Always -ffp-contract=off, also in the 'fused' control (it stands for the browser, not for the device code).
-add_library(al_fdlibm STATIC third_party/fdlibm/ieee754.cc)
-target_compile_options(al_fdlibm PRIVATE -ffp-contract=off)
-if(APPLE)
-  # Chromium on the Mac runs a biquad with fixed values through Accelerate's vDSP_deq22D; so does the engine there
-  target_link_libraries(al_fdlibm PUBLIC "-framework Accelerate")
-endif()
 # Chromium's FFT (task NB-N3g): since Chromium 158 FFTFrame is the RustFFT crate behind a small Rust wrapper
 # (rustfft_ffi.rs). The engine builds that same wrapper and crate version (Cargo.lock) with cargo and links it, so
 # the oscillators' tables (and later the convolver and the analyser) are the browser's bits.
@@ -243,6 +246,10 @@ add_subdirectory(instruments)
 add_executable(albus engine/mix/albus.cpp engine/core/devices.cpp)
 target_compile_options(albus PRIVATE -ffp-contract=off)
 target_link_libraries(albus PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+# the Sound seal: a fingerprint of every track and device, compared between computers (dsp/al_seal.h)
+add_executable(alseal engine/alseal.cpp engine/core/devices.cpp)
+target_compile_options(alseal PRIVATE -ffp-contract=off)
+target_link_libraries(alseal PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
 # the shared DSP toolkit (native/dsp/, task NB, N1): its 'does it work' checks
 add_executable(aldspcheck tests/dsp_check.cpp)
 # export and upsampling: the sample rate converter, the noise shaper, the detail sliders (native/dsp/al_hqsrc.h, al_noiseshape.h, al_detail.h)
@@ -283,6 +290,10 @@ target_compile_options(alringcheck PRIVATE -ffp-contract=off)
 target_link_libraries(alringcheck PRIVATE al_jsmath al_fdlibm)
 # room correction: the measuring and the bells that put a room right (dsp/al_roomfit.h)
 add_executable(alroomfitcheck tests/roomfit_check.cpp)
+add_executable(alshieldcheck tests/shield_check.cpp)   # a sound carried on, memory that stays (the dropout shield)
+if(WIN32)
+  target_sources(alshieldcheck PRIVATE engine/plat_win.cpp)
+endif()
 add_executable(alfollowcheck tests/follow_check.cpp)   # several sound cards in step
 # task NB FX run 41: Fractal (dev_crk.h)
 add_executable(alcrkcheck tests/crk_check.cpp)
@@ -349,6 +360,11 @@ target_link_libraries(alstagecheck PRIVATE al_jsmath al_fdlibm al_rustfft al_ins
 add_executable(alnotefxcheck tests/notefx_check.cpp engine/core/devices.cpp)
 target_compile_options(alnotefxcheck PRIVATE -ffp-contract=off)
 target_link_libraries(alnotefxcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+# work that is too long for one block: Metro far into a song, the reverb of a device of your own
+add_executable(allatecheck tests/late_work_check.cpp engine/core/devices.cpp)
+target_compile_options(allatecheck PRIVATE -ffp-contract=off)
+target_include_directories(allatecheck PRIVATE third_party/lv2)
+target_link_libraries(allatecheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
 # the sound rules for new devices, one table (tools/native-lab/sound_gate.cpp); built only when asked for
 add_executable(sound_gate EXCLUDE_FROM_ALL ../tools/native-lab/sound_gate.cpp engine/core/devices.cpp)
 target_include_directories(sound_gate PRIVATE engine/core)
