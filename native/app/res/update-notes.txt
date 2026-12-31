@@ -1003,3 +1003,31 @@ v1.773 Hit detection, the loudness map and the sample browser's listening (key, 
 v1.770 Long audio clips get their waveform (peaks, bands and loudness body) from 421Thalamus now, off the screen thread, with the same picture as before (needs the new app build; the page computes it as before otherwise).
 v1.766 The tabs above the devices are now off by default (more room); turn them on in Settings > Layout > Panels > Device tabs.
 v1.872 [better Look] Logo at the top right. The cartouche, your Settings button, now stands beside the notifications.
+v1.872 [better Look] A calmer, clearer screen. Clip names only when they add something, loop marks by section name, track number lights with its sound.
+v1.872 [better Clips] Clip menu shows what you use most. The rest is under More.
+v1.872 [better Look] Simpler Settings. Performance is one Quiet to Fast slider. Export shows only rows that count.
+v1.872 [better Notes] Chords follow the song's key. Progressions show real chords and play when pointed at.
+v1.872 [better Playing] Keyboard piano plays the nearest instrument. Showing lanes is no longer an undo step.
+v1.872 [better Browser] Sound browser starts with this song. Its recordings come first, and Map shows the song before Play.
+v1.872 [better Look] Pictures where you start. New songs, tutorials and shortcut keys; keys drawn in hints; ready sounds in their own list.
+v1.872 [better Mixer] Stage sounds move apart. Sounds standing on each other no longer hide each other.
+v1.872 [fixed Sound] Always the microphone you chose. A recording never comes from another input that was still open.
+v1.872 [fixed Sound] The bar stays when the sample rate changes. Playhead and loop keep their place, and a recording keeps its pitch.
+v1.872 [fixed Files] Unsaved work is kept more safely. The autosave comes on time, archived tracks count, and a newer file is never written over.
+v1.872 [better Files] Time Machine brings back plug-in settings. Going back to a version now restores its sound too.
+v1.872 [fixed Live] Set lists hold when you change them live. Take out or move the next song while it gets ready.
+v1.872 [fixed Controllers] MIDI devices can come and go. A held pad ends when its controller is unplugged, and a new device gets the clock.
+v1.872 [new Sound] Sound card pulled out, song goes on. It keeps its time in silence and sounds again when the card is back.
+v1.872 [new Playing] Recordings survive a power cut. The next start puts them back on their track.
+v1.872 [new Sound] Signal path in one line. Rate, exclusive or shared, converted or not, and the delay, in Settings > Audio.
+v1.872 [fixed Files] Damaged files no longer close or freeze Fortuan. Songs, sampler files and Ableton sets.
+v1.872 [better Sound] Steadier while you turn dials. EQ, instruments and note effects no longer make the sound wait for memory.
+v1.872 [better Speed] Full speed on Windows. It no longer slows Fortuan down in the background. CLAP plug-ins may use several processor cores.
+v1.872 [new Plug-ins] Plug-in crashes stay outside. The plug-in turns grey and loads again, the song plays on.
+v1.872 [new Effects] Freeze one effect, keep its dials. A learned copy for any sound, or exact versions of the track.
+v1.872 [new Files] Copies for missing plug-ins. They play where a plug-in is missing, and your turns come back home.
+v1.872 [new Controllers] Your phone as a controller. Knobs, device window, keys and mixer. Nothing to install.
+v1.872 [new Notes] Own tunings. Edit, Tuning: maqam, makam, gamelan, moods, 432 Hz and more, or load a scale file and drag a key up or down.
+v1.872 [fixed Files] A power cut no longer loses your settings. A damaged file gives way to the last good one.
+v1.872 [new Files] Second place for song backups. Each save is also copied to a folder on another drive, in Settings > Project.
+v1.872 [better Plug-ins] A slow plug-in no longer stops the song. It is left out for a moment, everything else plays on.
