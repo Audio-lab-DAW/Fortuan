@@ -18,6 +18,8 @@ namespace fn {
 namespace ui { class ArrangeScreen; class Window; }
 namespace frame { class AppFrame; struct Json; }
 
+void addOwnSetups(ui::View* page, class SoundPage& sound);
+
 class SoundPage {
  public:
   SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, std::function<void(bool say)> openOutput);
@@ -31,6 +33,13 @@ class SoundPage {
   void keyDelay();             // from a key to the ear, with a microphone: starts it, or stops it while it waits for keys
   void opening();              // the output is about to open: a device the sound was not on before comes in softly
   void setup(const std::string& mode, bool byArming = false, bool say = true);  // "listen" or "rec": its output and input
+  // your own setups (core/sound_own.cpp): "listen", "rec" or "own:<name>"
+  void useSetup(const std::string& mode) { setup(mode); }
+  const std::string& setupInUse() const { return fSetup; }
+  std::vector<std::string> ownSetups() const;
+  void saveOwn(const std::string& name);
+  void removeOwn(const std::string& name);
+  void renameOwn(const std::string& from, const std::string& to);
   void normalLevel();
   void armed(bool any);        // a track that asks for the Recording setup is armed, or none is any more
   void testInput(bool on);
@@ -148,6 +157,8 @@ class SoundPage {
   void dropped(const frame::Json& j);               // the engine was late: which track cost the most
   bool heardBefore(const std::string& uid);         // and from now on it is known
   std::string outputNow() const;
+  void keepFormat(const std::string& which);  // sample rate and buffer, with a setup
+  void useFormat(const std::string& which);
   void event(const std::string& line);
   void askNow(std::function<void()> then = {});
   void sendTone();

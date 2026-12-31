@@ -7,11 +7,15 @@
 // While "test" stands there, /run/fortuan/heat is written once a second: sums since the start and the readings now.
 //   PACE=full in data/settings.env: always full speed (but the heat test still tries the others), and the firmware's own heat limits stay.
 //   PACE=quiet: the same as without it, but the processor may take less power and chooses its own speed, also while playing; never while Live is on. A change: restart fortuan-pace.service.
+//   /run/fortuan/pace.d/sound   the number of Fortuan's sound thread (native/common/alsa.cpp): "the sound's own core" below
 #define _GNU_SOURCE
 #include <alsa/asoundlib.h>
 #include <fcntl.h>
 #include <glob.h>
 #include <poll.h>
+#include <pthread.h>
+#include <sched.h>
+#include <stdatomic.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -105,6 +109,123 @@ static void heatLimit(const char* how) {
   globfree(&g);
 }
 
+// ---- the sound's own core
+// A core that sleeps deeply needs up to a millisecond to wake (Intel's own numbers for this chip), and the sound card's
+// interrupt lands on any core. With the lane on, the last core sleeps only lightly while the computer is in use, the sound
+// cards' and USB's interrupts and Fortuan's sound thread go there, and all other interrupts go elsewhere. Fortuan's helpers
+// may still use it; the sound thread goes before them.
+// Whether that helps is measured on this very computer, not believed: the first time something plays for a while, a thread that
+// lives as the sound thread does at a buffer of 32 is woken every 0.67 ms, in turns without and with the lane. The lane stays
+// only if nothing came later with it. Kept in data/sound-lane, once for every version of the system. LANE=on|off in settings.env decides without it.
+enum { kLight = 20, kTurn = 15, kTurns = 4, kLate = 333 };   // microseconds a wake from sleep may take; seconds a turn; turns; microseconds: half of 32 samples
+#define KEPT "/run/fortuan/disk/data/sound-lane"
+static cpu_set_t laneCpus, allCpus; static int laneFirst = -1, laneNow, laneTid; static char laneOthers[256];
+static void laneFind(void) {
+  const char* t = getenv("LANE_CPUS");   // for the test: which ones it would be
+  char list[64] = "", at[120]; int cores = 0;
+  CPU_ZERO(&allCpus); CPU_ZERO(&laneCpus);
+  const int n = (int)sysconf(_SC_NPROCESSORS_CONF);
+  for (int i = 0; i < n && i < CPU_SETSIZE; i++) {
+    snprintf(at, sizeof at, "/sys/devices/system/cpu/cpu%d/topology/thread_siblings_list", i);
+    char s[64]; if (!word(at, s, sizeof s)) continue;   // switched off
+    CPU_SET(i, &allCpus);
+    if (atoi(s) == i) { cores++; snprintf(list, sizeof list, "%s", s); }
+  }
+  if (t) snprintf(list, sizeof list, "%s", t); else if (cores < 4) return;   // too few to give one a second job
+  for (char* p = list; *p;) {   // "3,7" or "6-7"
+    char* e; const long a = strtol(p, &e, 10); long b = a;
+    if (e == p) return;
+    if (*e == '-') b = strtol(e + 1, &e, 10);
+    for (long k = a; k <= b && k < CPU_SETSIZE; k++) CPU_SET((int)k, &laneCpus);
+    p = *e == ',' ? e + 1 : e; if (*e && *e != ',') return;
+  }
+  size_t o = 0;
+  for (int i = 0; i < CPU_SETSIZE; i++) {
+    if (CPU_ISSET(i, &laneCpus)) { if (laneFirst < 0) laneFirst = i; }
+    else if (CPU_ISSET(i, &allCpus) && o < sizeof laneOthers - 8) o += (size_t)snprintf(laneOthers + o, sizeof laneOthers - o, "%s%d", o ? "," : "", i);
+  }
+  if (!o) laneFirst = -1;
+}
+static void laneIrqs(int on) {
+  char line[2048], first[16], all[272]; snprintf(first, sizeof first, "%d", laneFirst); snprintf(all, sizeof all, "%s,%d", laneOthers, laneFirst);
+  FILE* f = fopen("/proc/interrupts", "r");
+  if (!f) return;
+  while (fgets(line, sizeof line, f)) {
+    char* e; const long irq = strtol(line, &e, 10);
+    if (*e != ':' || e == line) continue;
+    const int sound = strstr(e, "xhci") || strstr(e, "snd");
+    char at[64]; snprintf(at, sizeof at, "/proc/irq/%ld/smp_affinity_list", irq);   // some belong to one core for good and say no
+    put(at, on ? (sound ? first : laneOthers) : all);
+  }
+  fclose(f);
+}
+static int isSound(int tid) { char at[64], n[32]; snprintf(at, sizeof at, "/proc/%d/comm", tid); return tid > 0 && word(at, n, sizeof n) && !strcmp(n, "fortuan-sound"); }
+static void laneThread(void) {   // the thread may have changed since: a new start, another card
+  static int had; char s[32]; word(SAY "/sound", s, sizeof s); const int t = atoi(s); laneTid = isSound(t) ? t : 0;
+  if (had && had != laneTid && isSound(had)) sched_setaffinity(had, sizeof allCpus, &allCpus);
+  had = laneTid;
+  if (laneTid) sched_setaffinity(laneTid, sizeof laneCpus, laneNow ? &laneCpus : &allCpus);
+}
+static void lane(int on) {
+  if (laneFirst < 0 || on == laneNow) return;
+  laneNow = on;
+  for (int i = 0; i < CPU_SETSIZE; i++) if (CPU_ISSET(i, &laneCpus)) {
+    char at[96], v[12]; snprintf(at, sizeof at, "/sys/devices/system/cpu/cpu%d/power/pm_qos_resume_latency_us", i); snprintf(v, sizeof v, "%d", on ? kLight : 0); put(at, v);   // 0: as deep as it likes
+  }
+  laneIrqs(on); laneThread();
+}
+// the measuring: woken every 0.67 ms, how late was it?
+static atomic_int mGo; static _Atomic long mWorst, mLate, mWakes; static pthread_t mThread;
+static void* measureWakes(void* x) {
+  (void)x;
+  const struct sched_param sp = {.sched_priority = 75};
+  if (pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp)) return NULL;   // no real time: nothing counted, nothing kept
+  struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
+  while (atomic_load(&mGo)) {
+    t.tv_nsec += 666667; if (t.tv_nsec >= 1000000000) { t.tv_nsec -= 1000000000; t.tv_sec++; }
+    clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, NULL);
+    struct timespec n; clock_gettime(CLOCK_MONOTONIC, &n);
+    const long us = (n.tv_sec - t.tv_sec) * 1000000 + (n.tv_nsec - t.tv_nsec) / 1000;
+    mWakes++; if (us > mWorst) mWorst = us;
+    if (us > kLate) { mLate++; if (us > 2000) t = n; }
+  }
+  return NULL;
+}
+static void measureOn(int go) {
+  if (go == atomic_load(&mGo)) return;
+  atomic_store(&mGo, go);
+  if (go) { mWorst = mLate = mWakes = 0; if (pthread_create(&mThread, NULL, measureWakes, NULL)) { atomic_store(&mGo, 0); return; } pthread_setaffinity_np(mThread, sizeof laneCpus, laneNow ? &laneCpus : &allCpus); }
+  else pthread_join(mThread, NULL);
+}
+static int laneKept = -1;   // -1: not measured yet
+static const char* version(void) { static char v[64]; if (!*v && word("/etc/fortuan-system/version", v, sizeof v)) v[strcspn(v, " ")] = 0; return *v ? v : "-"; }
+static void laneRead(void) {
+  const char* s = getenv("LANE"); char k[200], how[8] = "", of[64] = "";
+  if (s && (!strcmp(s, "on") || !strcmp(s, "off"))) { laneKept = !strcmp(s, "on"); return; }
+  if (word(KEPT, k, sizeof k) && sscanf(k, "%7s %63s", how, of) == 2 && !strcmp(of, version())) laneKept = !strcmp(how, "on");
+}
+static void laneStep(double t, int inUse, int playing) {   // once a second
+  static double since = -1, turnAt; static int turn = -1; static long worst[2], late[2], wakes[2];
+  const char* f = getenv("LANE_TURN"); const double len = f ? atof(f) : kTurn;
+  if (laneFirst < 0) return;
+  laneThread();
+  if (laneKept >= 0) { lane(laneKept && inUse); return; }
+  if (!playing || !laneTid) { if (turn >= 0) { measureOn(0); lane(0); turn = -1; } since = -1; return; }   // it stopped: another time, from the start
+  if (since < 0) since = t;
+  if (turn < 0) { if (t - since < len) return; memset(worst, 0, sizeof worst); memset(late, 0, sizeof late); memset(wakes, 0, sizeof wakes); turn = 0; turnAt = t; lane(0); measureOn(1); return; }
+  if (t - turnAt < len) return;
+  const int w = turn & 1; measureOn(0);
+  if (mWorst > worst[w]) worst[w] = mWorst;
+  late[w] += mLate; wakes[w] += mWakes;
+  if (++turn < kTurns) { turnAt = t; lane(turn & 1); measureOn(1); return; }
+  turn = -1; since = -1;
+  if (!wakes[0] || !wakes[1]) { laneKept = 0; lane(0); return; }
+  laneKept = late[1] <= late[0] && worst[1] < worst[0]; lane(laneKept);
+  printf("the sound's own core: %s. Latest waking without it %ld us (%ld over %d), with it %ld us (%ld over)\n", laneKept ? "on" : "off", worst[0], late[0], kLate, worst[1], late[1]);
+  FILE* o = fopen(KEPT ".new", "w");
+  if (o) { fprintf(o, "%s %s %ld %ld %ld %ld\n", laneKept ? "on" : "off", version(), worst[0], late[0], worst[1], late[1]); fclose(o); rename(KEPT ".new", KEPT); }
+}
+
 // ---- is it used? Keys, the trackpad, the Touch Bar; notes and knobs of any controller. It only listens
 static snd_seq_t* seq; static int port;
 static void listenTo(int client, int p) {
@@ -148,6 +269,13 @@ static void openInputs(void) {
   if (glob("/dev/input/event*", 0, NULL, &g) == 0)
     for (size_t i = 0; i < g.gl_pathc && nInputs < kInputs; i++) { const int fd = open(g.gl_pathv[i], O_RDONLY | O_NONBLOCK | O_CLOEXEC); if (fd >= 0) inputs[nInputs++] = fd; }
   globfree(&g);
+}
+// What was written: 1 the word (also the same one again, which keeps a heat test going), 2 only another file, the sound thread's number
+static int notes(int fd) {
+  char b[4096] __attribute__((aligned(__alignof__(struct inotify_event)))); int any = 0; ssize_t n;
+  while ((n = read(fd, b, sizeof b)) > 0)
+    for (char* at = b; at < b + n;) { const struct inotify_event* e = (const struct inotify_event*)at; any |= !e->len || !strcmp(e->name, "say") ? 1 : 2; at += sizeof *e + e->len; }
+  return any;
 }
 static int drain(int fd) { char b[4096]; int any = 0; while (read(fd, b, sizeof b) > 0) any = 1; return any; }
 
@@ -225,7 +353,8 @@ int main(void) {
   inotify_add_watch(note, SAY, IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE);
   const int came = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
   inotify_add_watch(came, "/dev/input", IN_CREATE | IN_DELETE);
-  openControllers(); openInputs();
+  openControllers(); openInputs(); laneFind(); laneRead();
+  laneNow = 1; lane(0);   // as this program may have left it when it was last stopped
   double used = now(), testAt = 0, lookAt = 0, scanAt = 0, load = 0;
   int busy = word(SAY "/say", say, sizeof say) && !strncmp(say, "busy", 4), live = busy && strstr(say, "live"), test = 0, full = 1;
   char a[8], b[8];
@@ -235,7 +364,7 @@ int main(void) {
     if (scanAt && t >= scanAt) { scanAt = 0; openInputs(); if (!seq) openControllers(); }   // a new keyboard is ready a moment after it came
     if (test && t - testAt > kTestEnds) test = 0;
     if (t >= lookAt) {
-      load = worked(); lookAt = t + 1;
+      load = worked(); lookAt = t + 1; laneStep(t, full && !test, busy && !test);
       if (load > kWorks || (full && load > kQuiet)) used = t;
       if (test) measure(load);
     }
@@ -260,7 +389,9 @@ int main(void) {
     if (seq) touched |= controllers();
     if (touched) used = now();
     if (drain(came)) scanAt = now() + 0.5;
-    if (drain(note)) {
+    const int news = notes(note);
+    if (news && laneNow) laneThread();
+    if (news & 1) {
       word(SAY "/say", say, sizeof say);
       busy = !strncmp(say, "busy", 4); live = busy && strstr(say, "live"); test = 0; used = now();
       if (sscanf(say, "test %7s %7s", a, b) == 2 && (!strcmp(a, "full") || !strcmp(a, "even") || !strcmp(a, "rest")) && (!strcmp(b, "auto") || !strcmp(b, "core") || !strcmp(b, "low"))) { test = 1; testAt = now(); }
