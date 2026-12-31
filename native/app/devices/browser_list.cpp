@@ -99,7 +99,7 @@ void drawTagDots(SkCanvas* c, SkPoint o, float r, unsigned tags) {
 // commands; a sample: its wave
 void ItemPics::draw(SkCanvas* c, const Ctx& x, const BrowseItem& it, const SkRect& pic, bool row) {
   if (const uint64_t v = version ? version() : 0; v != fV) { fPics.clear(); fV = v; }
-  if (fTheme != x.th.id) { fPics.clear(); fTheme = x.th.id; }
+  if (fTheme != x.th.look) { fPics.clear(); fTheme = x.th.look; }
   if (it.kind == BrowseItem::Own && own && own(c, x, it, pic)) return;
   if (it.kind == BrowseItem::Saved && it.defs.size() > 1) {  // a chain: its first devices beside each other
     const int n = (int)std::min<size_t>(it.defs.size(), row ? 2 : 3);

@@ -1,4 +1,6 @@
 v1.873 [new! Instruments] Snapshot library. Every whole-keyboard freeze is kept, sorted by plug-in, in Snapshots and among instruments.
+v1.873 [new Look] Theme brightness. Make any theme a few steps darker or brighter under Settings, Look. It stays readable at every step.
+v1.873 [better Look] Full track colours. Cubase style and other themes keep bright track colours. Theme's own gives their softer ones.
 v1.873 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.
 v1.873 [better Clips] Filled curves. Automation lines on clips have their ground filled.
 v1.873 [better Browser] Similar names. A sample search that finds nothing offers names spelled alike.
