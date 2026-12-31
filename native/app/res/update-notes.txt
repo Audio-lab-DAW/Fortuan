@@ -1,3 +1,5 @@
+v1.873 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
+v1.873 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
 v1.873 [new Live] Clip dials. Four dials beside Hold for the clip that plays, own ones for every clip. Right-click to choose.
 v1.872 [new Sound] Your own setups. Name the sound as it is now, Club or Rehearsal, and switch with one click: Settings, Audio, Setups.
 v1.872 [new Live] Ready check at the Live button. Sound card, late buffers, controllers, samples and power, green or orange, then Go live. Off in Settings, under Live.
@@ -64,6 +66,7 @@ v1.872 [new Files] Sound seal. Open a song on another computer: Fortuan says it 
 v1.872 [fixed Effects] Same echoes on every computer. Vector Delay, Quasar and Dune now play alike on Mac, Windows and Linux.
 v1.872 [fixed Files] Recorded plug-in tracks save anew. After a change the song file kept the older recording.
 v1.872 [better Playing] Count-in in four big blocks. One numbered block a beat, along the foot of the tracks.
+v1.872 [fixed Sound] Upsampling works with ASIO on Windows. Also while recording.
 v1.872 [fixed Sound] Sound errors in plain words. When no sound output opens, the top bar says why, without code.
 v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [new Effects] Drive is a guitar and bass amp. Five amps with their speakers and a microphone to drag.
