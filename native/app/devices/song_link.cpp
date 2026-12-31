@@ -330,6 +330,8 @@ Value instValue(const Value& old, const DeviceState& st) {
   const DeviceState& s = kit.type.empty() ? st : kit;
   Value o = withRemotes(writeFlat(old, s), s);
   for (auto& [k, x] : s.nest) o = fm::objWith(o, fm::key(k), x);
+  if (s.inst && s.type == "etrum")  // an emptied layer is gone, not left as it was
+    for (const char* k : {"c", "d", "cm", "dm"}) if (!s.nest.count(k)) o = fm::objWithout(o, fm::key(k));
   if (s.inst && s.type == "venom")  // Ballistic's matrix also as the three lists older versions read
     for (const char* q : {"ms", "mt", "ma"}) {
       std::vector<Value> xs;

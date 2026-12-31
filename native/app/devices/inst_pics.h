@@ -88,6 +88,7 @@ struct InstPic {
   bool (*press)(const DeviceDef&, const DeviceState&, SkSize, SkPoint, PicHandle& held) = nullptr;  // a press beside the grab points that takes hold of something
   bool (*tap)(const DeviceDef&, DeviceState&, SkSize, SkPoint, std::vector<std::string>& keys) = nullptr;  // a click beside the grab points; true: it changed something. The key "menu:k" opens choice k's list there
   bool (*paper)(SkSize, SkPoint) = nullptr;  // a press there beside the grab points paints (sheetStroke)
+  bool pressFirst = false;  // with jump: what press() takes hold of goes before the nearest grab point
   bool tapFirst = false;  // with jump: a press beside the grab points is that click where there is something to click, and takes the nearest one along elsewhere
   const char* (*turns)(const DeviceState&, SkSize, SkPoint) = nullptr;  // a drag there turns the picture (the pointer is an open hand): what to say about it; null: it does not
   const char* (*says)(const DeviceState&, SkSize, SkPoint) = nullptr;    // what a click there does, as a tooltip; null: nothing
@@ -117,6 +118,7 @@ struct InstPic {
   double (*tail)(const DeviceDef&, const DeviceState&) = nullptr;  // seconds it goes on moving after a note's end; null: its release
   bool mirror = false;   // the picture stands right of the parameters, not left (Throat: its mouth looks at them)
 };
+void addPicsOutboard(std::map<std::string, InstPic>& o);  // Outboard, the instrument (fx_pics_outb.cpp)
 void addPics2(std::map<std::string, InstPic>& o);  // FX, Percussion, Plant, Sampler, Wavetable, Bounce (inst_pics2.cpp)
 void addPics3(std::map<std::string, InstPic>& o);  // Emit, Vector Grain, Vector FM, Orbit (inst_pics3.cpp)
 void addPics4(std::map<std::string, InstPic>& o);  // Resonant Matter, Filament, Monolith, Lattice, Topograph, Piano (inst_pics4.cpp)
@@ -131,6 +133,7 @@ sk_sp<SkImage> soundPicture(const std::string& id);  // a sound left to right, 4
 void addPics9(std::map<std::string, InstPic>& o);  // Carousel (inst_pics9.cpp)
 void addPicsMeldo(std::map<std::string, InstPic>& o);  // the two-part synth (inst_pics_meldo.cpp)
 void addPicsEtrum(std::map<std::string, InstPic>& o);  // Electrum (inst_pics_etrum.cpp)
+void addPicsKeys(std::map<std::string, InstPic>& o);   // Keys (inst_pics_keybd.cpp)
 // the tab of the parameters a device shows (by the device's id): a picture that follows the tabs draws that part
 void setPicTab(const std::string& deviceId, int tab);
 int picTab(const std::string& deviceId);

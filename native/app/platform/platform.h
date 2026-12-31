@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "core/screen_find.h"
 #include "include/core/SkRefCnt.h"
 
 class SkFontMgr;
@@ -204,6 +205,8 @@ class Host {
   virtual std::string clipboardText() = 0;
   // opens an https page in the user's web browser; false = it could not (tests, headless, the browser build)
   virtual bool openUrl(const std::string& url) { return false; }
+  // opens a file of our own with the program the system has for it; false = it has none
+  virtual bool openFile(const std::string& path) { return false; }
   // Opens the platform's file dialog; the callback gets the chosen paths (empty when cancelled).
   virtual void openFileDialog(std::function<void(std::vector<std::string>)> done) = 0;
   // The platform's window to choose one folder: files cannot be picked in it. The callback gets the folder ("" = cancelled).
@@ -274,6 +277,7 @@ class Host {
   virtual void askVolumeKeys() {}
   virtual double pixelsPerMm() { return 0; }          // the display's pixels in a real millimetre, as it says itself (0 = not known)
   virtual std::string displayName() { return {}; }   // which display the window is on; the same name after a restart
+  virtual ScreenInfo screenInfo() { return {}; }     // what that display is (core/screen_find.h). Another one: AppCore::screenMaybeChanged()
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
   // Where the text caret is (window points), so the input method's candidate window opens next to it. Optional.
   virtual void setTextInputRect(float x, float y, float w, float h) {}
