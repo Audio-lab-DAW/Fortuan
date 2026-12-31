@@ -66,3 +66,9 @@ menu: Right-click a vocal clip
 click: Pick Double vocal
 listen: Play and set how loud
 show: clip.vocalDouble
+
+== Open Cubase and Logic songs
+click: Choose File, Import, Cubase or Logic
+click: Pick the song of the other program
+listen: Press play, what is missing is listed
+show: file.importCubase

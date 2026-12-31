@@ -21,6 +21,8 @@
 #include "files/audio.h"
 #include "imports/als_read.h"
 #include "imports/bitwig_read.h"
+#include "imports/cpr_read.h"
+#include "imports/logic_read.h"
 #include "imports/rpp_read.h"
 #include "imports/daw_read.h"
 #include "rest/rest.h"
@@ -668,14 +670,16 @@ std::unique_ptr<song::Song> makeSong(Built& B, const std::string& name, std::str
 std::string trackId(int index) { return "tim" + std::to_string(index); }
 
 bool isForeign(const std::string& path) { return !foreignApp(path).empty(); }
-std::string foreignApp(const std::string& path) { return isAbletonSet(path) ? "Ableton Live" : isDawproject(path) ? "DAWproject" : isBitwigProject(path) ? "Bitwig Studio" : isReaperProject(path) ? "REAPER" : ""; }
-std::string foreignKind(const std::string& path) { return isAbletonSet(path) ? "Ableton Live Set" : isBitwigProject(path) ? "Bitwig Studio project" : isReaperProject(path) ? "REAPER project" : foreignApp(path); }
+std::string foreignApp(const std::string& path) { return isAbletonSet(path) ? "Ableton Live" : isDawproject(path) ? "DAWproject" : isBitwigProject(path) ? "Bitwig Studio" : isReaperProject(path) ? "REAPER" : isCubaseProject(path) ? "Cubase" : isLogicProject(path) ? "Logic" : ""; }
+std::string foreignKind(const std::string& path) { return isAbletonSet(path) ? "Ableton Live Set" : isBitwigProject(path) ? "Bitwig Studio project" : isReaperProject(path) ? "REAPER project" : isCubaseProject(path) ? "Cubase project" : isLogicProject(path) ? "Logic project" : foreignApp(path); }
 
 bool readForeign(const std::string& path, Project& out, std::string& err, bool deep) {
   if (isAbletonSet(path)) return readAbleton(path, out, err, deep);
   if (isDawproject(path)) return readDawproject(path, out, err, deep);
   if (isBitwigProject(path)) return readBitwig(path, out, err, deep);
   if (isReaperProject(path)) return readReaper(path, out, err, deep);
+  if (isCubaseProject(path)) return readCubase(path, out, err, deep);
+  if (isLogicProject(path)) return readLogic(path, out, err, deep);
   err = "is not a file of an app Fortuan reads";
   return false;
 }
@@ -693,8 +697,9 @@ std::unique_ptr<song::Song> openForeign(const std::string& path, Report& rep, st
 
 std::string toSongFile(const std::string& path, std::string& err, Report* rep) {
   std::error_code ec;
-  const auto when = fs::last_write_time(fs::u8path(path), ec);
-  const auto size = fs::file_size(fs::u8path(path), ec);
+  const std::string saved = isLogicProject(path) ? logicData(path) : path;
+  const auto when = fs::last_write_time(fs::u8path(saved), ec);
+  const auto size = fs::file_size(fs::u8path(saved), ec);
   const std::string key = std::to_string(std::hash<std::string>{}(path + "|" + std::to_string(size) + "|" + std::to_string((long long)when.time_since_epoch().count())));
   const fs::path dir = fs::temp_directory_path() / "fortuan-other-apps";
   fs::create_directories(dir, ec);
