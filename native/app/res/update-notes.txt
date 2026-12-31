@@ -1,3 +1,4 @@
+v1.873 [better Mouse and keys] Fits your mouse. Its buttons go by their own names, and on a trackpad alone you hold Q for your tools.
 v1.873 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.
 v1.873 [better Clips] Filled curves. Automation lines on clips have their ground filled.
 v1.873 [better Browser] Similar names. A sample search that finds nothing offers names spelled alike.
