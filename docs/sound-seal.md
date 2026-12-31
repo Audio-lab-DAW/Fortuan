@@ -13,6 +13,7 @@ Open a song on any computer and Fortuan says that it sounds exactly as saved, or
 Differences found with it (31 Dec 2026), five songs with every effect and instrument:
 - Vector Delay drew two random numbers inside one function call. Compilers may do that in either order: 5 dB under the sound, plainly another echo. Draw them one by one, first.
 - Quasar and Dune decide things from numbers whose last digit comes from the system's own `sin`, `exp` and `pow`: 53 to 62 dB under. They use `al::smath` now (`native/dsp/al_same.h`), as do the shared filters, the FFT's tables and Black Hole.
+- Dune also gave out its random numbers in the order `std::nth_element` leaves things, which is each standard library's own choice: 16 to 46 dB under on the Mac. Sort by index afterwards, and give every comparison a last word (`a < b`).
 
 **Rule for a new device:** if a number decides something (which peak is strongest, where a particle goes, when a hit falls), take `al::smath::sin` and the rest, not `std::`. Where the number is only heard (a waveshaper per sample) `std::` is right: its last digit stays 130 dB under.
 
@@ -24,4 +25,4 @@ What still differs in the last digits, none of it audible: Accelerate's filters 
     build/alseal take songs/effects-1.json a.seal
     c++ -std=c++17 -O2 tools/native-lab/seal_compare.cpp native/third_party/fdlibm/ieee754.cc -o seal_compare
     ./seal_compare a.seal b.seal          # 0 the same bits, 1 nothing audible, 3 may be heard
-`tools/native-lab/seal_nudge.c` is "another computer" on this one: it turns the last digits of the system's maths. `.github/workflows/seal.yml` compares Linux on Intel and ARM, Windows and the Mac. App test: `fortuan_native_seal_test`.
+`tools/native-lab/seal_nudge.c` is "another computer" on this one: it turns the last digits of the system's maths. Building alseal with `clang++ -stdlib=libc++` stands in for the Mac's standard library. `.github/workflows/seal.yml` compares Linux on Intel and ARM, Windows and the Mac. App test: `fortuan_native_seal_test`.
