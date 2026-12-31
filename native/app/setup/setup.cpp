@@ -709,6 +709,7 @@ void Setup::end(bool tour) {
     if (early) app.ui().notify("Help > Set Up Again brings it back", 0);
     if (!tour && F.prefs.flag("general.startScreen")) F.cmds.run("file.start");
   }
+  if (!early) F.screens.asked();  // "Not sure" is an answer too
   if (tour) F.cmds.run("help.tour");
 }
 

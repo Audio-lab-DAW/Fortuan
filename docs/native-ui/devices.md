@@ -1165,3 +1165,9 @@ nothing of theirs is copied) and for Gemini's point 8 (guitar-catcher-new-year.m
   `c:@lamps` in the design line), `echo_panel.cpp` (what they do).
 - While Throw is held, `hold` goes to the engine only; it is never in the song (`song::gEchoHeld` puts it into a scene built meanwhile).
 - Catalog entry: `tools/native-lab/echo_device.py`, run again after a conflict in catalog.json. Test: `fortuan_native_echo_test`.
+
+### Easy, the second face of a big device (30 Dec 2026, `easy_view.cpp`)
+- `easyDials(d)` names three or four dials of every device with tabs; one without a row gets its two main dials and its mix or gain. The view
+  is a card of its own in the body (`DevicePanel::buildEasy`); while it shows, the picture, the parameters' card and the twin button are
+  hidden. Its dials are stand-ins for the device's own (`DevicePanel::standIn`, the same as the Remote Controls').
+- It is kept as bit 16 of the shown bits (`DeviceHost::shownView`), with the song and without an undo step.
