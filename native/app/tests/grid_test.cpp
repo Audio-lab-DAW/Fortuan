@@ -229,11 +229,11 @@ void formula() {
     for (int k = 0; k < 40; ++k) dv->process(L.data(), R.data(), oL.data(), oR.data(), 128);
     return std::pair<float, float>{oL[127], oR[127]};
   };
-  auto near = [](float a, double b) { return std::fabs(a - b) < 1e-3; };
+  auto close3 = [](float a, double b) { return std::fabs(a - b) < 1e-3; };
   auto a = out("tanh(x*a)", .3f), b = out("x*b/2", .3f), c = out("broken(", .3f), d = out("x*1000", .3f);
-  check(near(a.first, std::tanh(.6)) && near(a.second, -std::tanh(.6)), "a formula shapes left and right (" + std::to_string(a.first) + ")");
-  check(near(b.first, .15), "with its dials");
-  check(near(c.first, .3), "one that cannot be read lets the sound through");
+  check(close3(a.first, std::tanh(.6)) && close3(a.second, -std::tanh(.6)), "a formula shapes left and right (" + std::to_string(a.first) + ")");
+  check(close3(b.first, .15), "with its dials");
+  check(close3(c.first, .3), "one that cannot be read lets the sound through");
   check(std::isfinite(d.first) && std::fabs(d.first) <= 4.01f, "and none is louder than 4");
 }
 
@@ -269,9 +269,9 @@ void samples() {
   check(rms(once, 49000, 59000) < 1e-6 && rms(once, 60500, 71000) > .3, "Once ends, and a trigger starts it again");
   const auto loop = play(",\"how\":\"loop\"", ",\"g1_start\":37.3", 144000);
   check(rms(loop, 100000, 140000) > .3 && step(loop, 200, 144000) < .09f, "Loop goes round without a click (" + std::to_string(step(loop, 200, 144000)) + ")");
-  const auto up = play("", ",\"g1_semi\":12", 20000), far = play(",\"how\":\"loop\"", ",\"g1_semi\":24,\"g1_start\":100", 96000);
+  const auto up = play("", ",\"g1_semi\":12", 20000), high = play(",\"how\":\"loop\"", ",\"g1_semi\":24,\"g1_start\":100", 96000);
   check(std::abs(rounds(up, 1000, 13000) - 502) <= 2, "twelve up is twice as fast (" + std::to_string(rounds(up, 1000, 13000)) + ")");
-  check(rms(far, 1000, 90000) < 1 && std::isfinite(rms(far, 1000, 90000)), "the dials at their ends stay sound");
+  check(rms(high, 1000, 90000) < 1 && std::isfinite(rms(high, 1000, 90000)), "the dials at their ends stay sound");
   check(rms(play("", "", 9600, false), 0, 9600) == 0, "a Sample without a sound is silent");
 }
 
@@ -316,13 +316,13 @@ void devicesInside() {
       for (int at = 0, b = first; at < N; at += b, b = 128) { b = std::min(b, N - at); c.currentFrame = at; dv->process(x.data() + at, x.data() + at, L.data() + at, R.data() + at, b); }
       return L;
     };
-    auto far = [&](const std::vector<float>& a, const std::vector<float>& b) { double m = 0; for (size_t i = 0; i < a.size(); ++i) m = std::max(m, (double)std::fabs(a[i] - b[i])); return m; };
+    auto apart = [&](const std::vector<float>& a, const std::vector<float>& b) { double m = 0; for (size_t i = 0; i < a.size(); ++i) m = std::max(m, (double)std::fabs(a[i] - b[i])); return m; };
     const auto a = run(100, 128);
     double peak = 0;
     bool fine = true;
     for (float v : a) { fine = fine && std::isfinite(v); peak = std::max(peak, (double)std::fabs(v)); }
     check(fine && peak > 1e-4 && peak < 8, k.name + " sounds in a patch (peak " + std::to_string(peak) + ")");
-    std::printf("  %-22s peak %.3f  change %.3f\n", k.name.c_str(), peak, far(a, x));
+    std::printf("  %-22s peak %.3f  change %.3f\n", k.name.c_str(), peak, apart(a, x));
     if (k.knob("omx")) { const auto dry = run(0, 128); double m = 0; for (int i = 2000; i < N; ++i) m = std::max(m, (double)std::fabs(dry[(size_t)i] - x[(size_t)i])); check(m < 1e-5, k.name + ": amount 0 is the dry sound"); }
     for (auto& pr : k.dev->presets) if (pr.twin < 0) { const Value v = devicePreset(*k.dev, pr); check(v.isObj(), k.name + " takes " + pr.name); break; }
     for (auto& q : k.knobs) if (q.list()) { const Value v = deviceWord(*k.dev, p.mods[1].raw.get("p"), q.p.k, q.opts.back()); dev::grid::Mod m = p.mods[1]; m.raw = fm::objWith(m.raw, fm::key("p"), v); check(m.word(q) == q.opts.back(), k.name + ": " + q.p.label + " can be set (" + m.word(q) + ")"); }
@@ -351,7 +351,7 @@ void wishing() {
     for (int at = 0; at < N; at += 120) { c.currentFrame = at; dv->process(x.data() + at, x.data() + at, L.data() + at, R.data() + at, 120); }
     return L;
   };
-  auto far = [&](const std::vector<float>& a, const std::vector<float>& b) { double m = 0; for (size_t i = 0; i < a.size(); ++i) m = std::isfinite(a[i]) ? std::max(m, (double)std::fabs(a[i] - b[i])) : 1e9; return m; };
+  auto apart = [&](const std::vector<float>& a, const std::vector<float>& b) { double m = 0; for (size_t i = 0; i < a.size(); ++i) m = std::isfinite(a[i]) ? std::max(m, (double)std::fabs(a[i] - b[i])) : 1e9; return m; };
   auto right = [&](const Patch& p) {  // every cable fits, one cable per input that is no note input
     for (auto& c : p.cables) {
       const int a = p.find(c.a), b = p.find(c.b);
@@ -374,10 +374,10 @@ void wishing() {
       check(says.size() < 60, std::string(w.name) + " says it in one short line");
       const size_t n = p.mods.size();
       const std::vector<float> once = notes ? x : run(p);
-      if (!notes) check(far(once, x) > .01 && far(once, x) < 4, std::string(w.name) + " is heard (" + std::to_string(far(once, x)) + ")");
+      if (!notes) check(apart(once, x) > .01 && apart(once, x) < 4, std::string(w.name) + " is heard (" + std::to_string(apart(once, x)) + ")");
       for (int i = 0; i < 12; ++i) grant(p, w.id);
       check(p.mods.size() == n && right(p) && p.frontItems().size() == 1, std::string(w.name) + " asked again is more of it, never another module");
-      if (!notes) check(far(run(p), once) > .001 && far(run(p), x) < 4, std::string(w.name) + " at its end is heard");
+      if (!notes) check(apart(run(p), once) > .001 && apart(run(p), x) < 4, std::string(w.name) + " at its end is heard");
       check(!grant(all, w.id).empty(), std::string(w.name) + " after the others");
       Patch none;
       none.add(notes ? "nin" : "in", 0, 0);
@@ -388,7 +388,7 @@ void wishing() {
       std::string order;
       for (auto& s : readSteps(all).steps) order += all.mods[(size_t)s.mod].type + " ";
       check(order.find("fx:widen") < order.find("fx:etape") && order.find("fx:etape") < order.find("fx:hall") && order.find("fx:hall") < order.find("fx:side") && order.find("drive") < order.find("fx:widen"), "tone, width, echo, reverb, pump: " + order);
-      check(far(run(all), x) < 6, "all of them together stay in bounds");
+      check(apart(run(all), x) < 6, "all of them together stay in bounds");
     }
   }
   // the filter's Cutoff is held by an envelope: the wobble brings its own filter
@@ -498,11 +498,11 @@ int main(int argc, char** argv) {
   auto g = [&] { return S->value().get("tracks").at(0).get("inst").get("g"); };
   auto mods = [&] { return g().get("mods"); };
   auto cables = [&] { return (int)g().get("cables").size(); };
-  auto small = [&]() -> dev::GridView* { auto* p = D->chain()->panel("inst"); return p ? p->grid() : nullptr; };
-  check(small() != nullptr, "the patch shows in the device");
-  if (!small()) return 1;
+  auto inDevice = [&]() -> dev::GridView* { auto* p = D->chain()->panel("inst"); return p ? p->grid() : nullptr; };
+  check(inDevice() != nullptr, "the patch shows in the device");
+  if (!inDevice()) return 1;
 
-  dev::GridView* V = small();
+  dev::GridView* V = inDevice();
   auto L = [&](const char* type, int nth = 0) {  // where a module's parts are
     for (auto& m : V->patch().mods) if (m.type == type && nth-- == 0) return dev::grid::layout(m, *dev::grid::kind(m.type));
     std::printf("no module %s\n", type);
@@ -585,7 +585,7 @@ int main(int argc, char** argv) {
       D->write(0, "inst", fm::objWith(inst, fm::key("g"), fm::objWith(patch, fm::key("cables"), parse(cables))), true);
       D->setTracks(S->value().get("tracks"));
       ready();
-      V = small();
+      V = inDevice();
     };
     std::string across = "[";
     const auto& ms = V->patch().mods;
@@ -613,7 +613,7 @@ int main(int argc, char** argv) {
     D->write(0, "inst", inst, true);
     D->setTracks(S->value().get("tracks"));
     ready();
-    V = small();
+    V = inDevice();
     check(V && cables() == 5, "the start patch is back");
   }
 
@@ -736,7 +736,7 @@ int main(int argc, char** argv) {
     drag(q, {q.x(), q.y() - 60});
     settle(0.7);
     check(num("out", "lvl") > lv, "a knob in the window");
-    check(small()->patch().mods[5].num(*dev::grid::kind("out")->knob("lvl")) == num("out", "lvl"), "the device shows it too");
+    check(inDevice()->patch().mods[5].num(*dev::grid::kind("out")->knob("lvl")) == num("out", "lvl"), "the device shows it too");
     const float z = V->look().z;
     const SkRect r = V->winRect();
     app->scroll({r.centerX(), r.centerY(), 0, 20, true, Phase::None, false, kPrimary});
@@ -770,7 +770,7 @@ int main(int argc, char** argv) {
     // another track in the dock: the window goes on with its own
     app->arrangement()->selectTrack(1);
     ready();
-    check(D->gridWindow() == B && !small(), "the window stays while another track shows");
+    check(D->gridWindow() == B && !inDevice(), "the window stays while another track shows");
     const double l2 = num("out", "lvl");
     const SkPoint q2 = ctl("out", "lvl");
     drag(q2, {q2.x(), q2.y() + 40});
@@ -781,7 +781,7 @@ int main(int argc, char** argv) {
     check(mods().at(0).get("p").get("wave").str() == "sine" && D->track() == 1, "also a word");
     app->arrangement()->selectTrack(0);
     ready();
-    V = small();
+    V = inDevice();
     check(V != nullptr, "the patch shows again");
     button(V, "Editor");
     settle(0.3);
@@ -976,7 +976,7 @@ int main(int argc, char** argv) {
     check(dev::deviceProblems(q.write(), dev::grid::Make::Instrument)[0] == "Sample has no sound", "the check says that a Sample has none");
     D->chain()->panel("inst")->editGrid(q.write(), "g");
     ready();
-    V = small();
+    V = inDevice();
     if (V) V->fit();
     settle(0.2);
     click(ctl("samp", "buf"));
@@ -1013,7 +1013,7 @@ int main(int argc, char** argv) {
     D->chain()->panel("inst")->editGrid(before, "g");
     ready();
     host.pick.clear();
-    V = small();
+    V = inDevice();
   }
 
   // ---- a whole device behind the voices: Echo Tape in an instrument, its card, its dials
@@ -1025,7 +1025,7 @@ int main(int argc, char** argv) {
     q.plug(tp, 0, ou, 0);
     D->chain()->panel("inst")->editGrid(q.write(), "g");
     ready();
-    V = small();
+    V = inDevice();
     if (V) V->fit();
     E.note("t1", true, 60, 0.9f);
     check(level() > .01f, "an instrument with Echo Tape in it is heard");
@@ -1055,7 +1055,7 @@ int main(int argc, char** argv) {
     D->gridEditor("inst");
     D->chain()->panel("inst")->editGrid(before, "g");
     ready();
-    V = small();
+    V = inDevice();
   }
 
   // every preset: drawn, all modules and cables known
@@ -1064,7 +1064,7 @@ int main(int argc, char** argv) {
   for (int i = 0; i < (int)P->def().presets.size(); ++i) {
     P->applyPreset(i);
     settle(0.03);
-    V = small();
+    V = inDevice();
     const auto& p = V->patch();
     for (auto& m : p.mods) if (!dev::grid::kind(m.type)) ++bad;
     for (auto& cb : p.cables) {
