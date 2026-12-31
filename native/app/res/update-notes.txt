@@ -1,3 +1,4 @@
+v1.872 [better Effects] Man, woman and other voices live. Tick Low delay: characters, Formant and harmonies now keep up with your singing.
 v1.872 [better Effects] Sing through Voice. Tick Low delay on the Voice device, or pick a Live preset.
 v1.872 [better Instruments] Snapshot every plug-in track at once. Freeze, Keep dials, Every plug-in track.
 v1.872 [new Instruments] Snapshot or Dynamic snapshot. Freeze as samples only, or with up to eight dials that still turn.

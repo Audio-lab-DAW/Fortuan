@@ -154,9 +154,31 @@ int main() {
         check("live: tells the graph 4 ms (samples)", vox::Voice::fastLatOf(SR) == 192, (double)vox::Voice::fastLatOf(SR));
         run(VP({{"live", "true"}}), L, R, v, 128); double md = 0; for (size_t i = 400; i < v.size(); i++) md = std::max(md, (double)std::fabs(L[i] - v[i - 192]));
         check("live, nothing to change: the input 4 ms late (max diff)", md == 0, md);
-        // a man's voice cannot be done this way: the same bits as without live
-        run(VP({{"ch", "\"man\""}}), L, R, v, 128); run(VP({{"ch", "\"man\""}, {"live", "true"}}), L2, R2, v, 128);
-        check("live with a character: the full voices, same bits", diffSum(L, L2) == 0, diffSum(L, L2));
+        // the voice's shape held apart: a vowel with one clear resonance at 1 kHz
+        auto vowel = sung(150, 3, .12); { double y1 = 0, y2 = 0; const double rr = std::exp(-M_PI * 120 / SR), c = 2 * rr * std::cos(2 * M_PI * 1000 / SR);
+            for (float& x : vowel) { const double y = x * .12 + c * y1 - rr * rr * y2; y2 = y1; y1 = y; x = (float)y; } }
+        // the pitch heard and where the resonance is (the harmonics' weighted middle between 500 and 2500 Hz)
+        auto shapeAt = [&](const std::vector<float>& x, double f0) { double s = 0, sw = 0; for (double f = f0 * std::ceil(500 / f0); f < 2500; f += f0) { const double a = harm(x, f, b0, b1); s += a * a * f; sw += a * a; } return s / std::max(1e-18, sw); };
+        const double dryAt = shapeAt(vowel, 150);
+        struct Case { const char* n; std::map<std::string, std::string> o; double ratio, lo, hi; };
+        for (const Case& k : std::vector<Case>{{"pitch +12", {{"pitch", "12"}}, 2, .85, 1.2}, {"woman", {{"ch", "\"woman\""}}, 2, 1.07, 1.35},
+                                               {"man", {{"ch", "\"man\""}}, 1, .9, 1.1}, {"deep", {{"ch", "\"deep\""}}, 1, .74, .93},
+                                               {"formant +6", {{"fm", "6"}}, 1, 1.1, 1.6}, {"giant", {{"ch", "\"giant\""}}, .5, .65, .88}}) {
+            auto o = k.o; o["live"] = "true"; run(VP(o), L, R, vowel, 128);
+            const double f0 = 150 * k.ratio, f = strongest(L, f0 * .9, f0 * 1.1, b0, b1), at = shapeAt(L, f0) / dryAt, lv = db(rms(L, b0, b1)) - db(rms(vowel, b0, b1));
+            const std::string n = std::string("live ") + k.n;
+            check(n + ": on its pitch (Hz)", finite(L) && std::fabs(f - f0) < f0 * .012, f);
+            check(n + ": the resonance where it belongs (times the dry)", at > k.lo && at < k.hi, at);
+            check(n + ": level (dB vs dry)", std::fabs(lv) < 6, lv);
+            check(n + ": no click (largest step / peak)", maxStep(L, b0, b1) < peak(L) * .8, maxStep(L, b0, b1) / peak(L));
+        }
+        { std::vector<float> noise((size_t)SR); uint32_t sd = 5; for (float& x : noise) { sd ^= sd << 13; sd ^= sd >> 17; sd ^= sd << 5; x = (float)((sd / 4294967296.0 - .5) * .2); }
+          run(VP({{"ch", "\"woman\""}, {"live", "true"}}), L, R, noise, 128); const double lv = db(rms(L, 24000, 48000)) - db(rms(noise, 24000, 48000));
+          check("live with a character: breath and s sounds keep their level (dB vs dry)", finite(L) && std::fabs(lv) < 4, lv); }
+        run(VP({{"ch", "\"man\""}, {"live", "true"}, {"nv", "8"}, {"harm", "\"triad\""}, {"fsp", "1.2"}, {"corr", "100"}}), L, R, v, 128);
+        check("live choir with a character: finite, sound, no burst when the voice starts (peak / input's)", finite(L) && finite(R) && rms(L, b0, b1) > 1e-3 && peak(L) < 2.6 * peak(v), peak(L) / peak(v));
+        run(VP({{"pitch", "19"}}), L, R, v, 128); run(VP({{"pitch", "19"}, {"live", "true"}}), L2, R2, v, 128);
+        check("live beyond an octave: the full voices, same bits", diffSum(L, L2) == 0, diffSum(L, L2));
         run(VP({{"corr", "100"}, {"spd", "20"}, {"nv", "4"}, {"det", "15"}, {"dbl", "60"}, {"live", "true"}}), L, R, v, 128);
         check("live with doubles: finite, left and right differ", finite(L) && finite(R) && diffSum(L, R) / L.size() > .01, diffSum(L, R) / L.size());
         run(VP({{"corr", "100"}, {"spd", "0"}}), L, R, v, 128, [&](vox::Voice& d, size_t i) { if (i == 72000 / 128 * 128) d.set(jv(q)); });
