@@ -14,3 +14,6 @@ No firmware of Apple or Broadcom is in it. This branch is never merged into main
 `drivers-2.tar.zst` (27 Dec 2026) is the same with the trackpad's driver beside it (applespi-tap.ko: taps and pressure,
 `tools/own-system/drivers/trackpad.patch`). Which file a version takes is `DRIVERS_FILE` in its `versions.env`; the older
 file stays for the versions that ask for it.
+
+`drivers-3.tar.zst` (31 Dec 2026) is the same with the Touch Bar service changed (fingers and pictures on threads of their
+own, `tools/own-system/drivers/touchbar.patch`).
