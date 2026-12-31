@@ -357,8 +357,9 @@ struct Kid {
         posix_spawnattr_t at; posix_spawnattr_init(&at); posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);   // none of the app's files
         for (int i = 0; i < 3; i++) posix_spawn_file_actions_addinherit_np(&fa, i);
         char* av[] = {self, &name[0], &who[0], nullptr};
-        if (__builtin_available(macOS 11.0, *))
-            if ((ask = newPort()) && mach_port_insert_right(mach_task_self(), ask, ask, MACH_MSG_TYPE_MAKE_SEND) == KERN_SUCCESS) posix_spawnattr_set_registered_ports_np(&at, &ask, 1);
+        // (in the system since macOS 11, without a line in the SDK's headers; without it the process only misses the workgroup)
+        static const auto setPorts = (int (*)(posix_spawnattr_t*, mach_port_t*, uint32_t))dlsym(RTLD_DEFAULT, "posix_spawnattr_set_registered_ports_np");
+        if (setPorts && (ask = newPort()) && mach_port_insert_right(mach_task_self(), ask, ask, MACH_MSG_TYPE_MAKE_SEND) == KERN_SUCCESS) setPorts(&at, &ask, 1);
         e = posix_spawn(&pid, self, &fa, &at, av, *_NSGetEnviron());
         if (ask) mach_port_mod_refs(mach_task_self(), ask, MACH_PORT_RIGHT_SEND, -1);   // (the process has its own)
         posix_spawnattr_destroy(&at);
