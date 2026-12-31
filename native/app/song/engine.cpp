@@ -585,6 +585,8 @@ void Engine::askLatencies() {
       x.all = (int)t.get("all").num();
       x.low = t.get("low").boolean();
       for (size_t k = 0; k < fx.size(); ++k) x.fx.push_back((int)fx.at(k).num());
+      const fm::Value sk = t.get("skip");
+      for (size_t k = 0; k < sk.size(); ++k) x.skip.push_back((int)sk.at(k).num());
     }
     latencies = std::move(l);
   });
@@ -602,7 +604,9 @@ std::string Engine::delayOf(const std::string& track, int fx) const {
   auto it = latencies.tracks.find(track);
   if (it == latencies.tracks.end() || fx >= (int)it->second.fx.size()) return "";
   const int f = fx < 0 ? it->second.inst : it->second.fx[(size_t)fx];
-  return f < 0 ? "" : delayText(f, latencies.rate);
+  if (f < 0) return "";
+  const std::vector<int>& sk = it->second.skip;
+  return delayText(f, latencies.rate) + (std::find(sk.begin(), sk.end(), fx) != sk.end() ? ", left out while you play" : "");
 }
 
 std::string Engine::delayOfAll(const std::string& track) const {
