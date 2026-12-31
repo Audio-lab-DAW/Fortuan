@@ -90,11 +90,11 @@ void ara(const PluginInfo& info) {
     plugUiSync([] { araSetArchives({}); }); t.close(); plugUiSync([&] { kept = araStoreArchives(); }); need(kept.empty(), "another song: they are gone");
     pump();
     if (!t.open(info, true, "Long")) return;
-    AraClip lo; lo.L = noise(48000L * 300, 9); lo.R = noise(48000L * 300, 10); lo.len = 48000L * 300; lo.src = "long.wav"; lo.id = "l"; double giveIn = 0, giveOut = 0, longOut = 0, longIn = 0; int64_t t0 = (int64_t)nowNs();
-    t0 = (int64_t)nowNs(); t.give({lo}); giveOut = ms(t0); t.notes("l"); longOut = ms(t0); t.close();
+    AraClip lo; lo.L = noise(48000L * 300, 9); lo.R = noise(48000L * 300, 10); lo.len = 48000L * 300; lo.src = "long.wav"; lo.id = "l"; double giveIn = 0, giveOut = 0; int64_t t0 = (int64_t)nowNs();
+    t0 = (int64_t)nowNs(); t.give({lo}); giveOut = ms(t0); t.close();
     if (!t.open(info, false, "Long")) return;
-    t0 = (int64_t)nowNs(); t.give({lo}); giveIn = ms(t0); t.notes("l"); longIn = ms(t0); t.close();
-    std::snprintf(line, sizeof line, "a block of %d: %.1f us in the app, %.1f us apart (of %.0f). 5 minutes of stereo: %.0f ms to hand over and read in the app, %.0f apart; with the analysis %.0f and %.0f", kN, inside * 1000, outside * 1000, kN / .048, giveIn, giveOut, longIn, longOut);
+    t0 = (int64_t)nowNs(); t.give({lo}); giveIn = ms(t0); t.close();
+    std::snprintf(line, sizeof line, "a block of %d: %.1f us in the app, %.1f us apart (of %.0f). 5 minutes of stereo: %.0f ms to hand over and read in the app, %.0f apart", kN, inside * 1000, outside * 1000, kN / .048, giveIn, giveOut);
     plugUiSync([] { araShutdown(); });
     std::printf("     %s\n", line);
 }
