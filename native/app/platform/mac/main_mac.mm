@@ -351,6 +351,7 @@ class MacWindow : public fn::Host {
   FNWallView* wallView = nil;
   bool wallWindow(bool on) override;
   bool wallCan() override { return true; }
+  std::string wallScreenName() override;
   void wallWake() override;
   NSScreen* wallScreen();
   void wallPlace();  // after screens or the app's window moved: onto the other screen, or closed when there is none
@@ -1336,6 +1337,10 @@ bool MacWindow::wallWindow(bool on) {
 
 void MacWindow::wallWake() { [wallView wake]; }
 
+std::string MacWindow::wallScreenName() {
+  NSScreen* s = wallScreen();
+  return s ? std::string(s.localizedName.UTF8String) : std::string();
+}
 void MacWindow::wallPlace() {
   if (!wall) return;
   if (NSScreen* to = wallScreen()) {

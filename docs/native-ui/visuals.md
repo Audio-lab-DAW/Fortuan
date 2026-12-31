@@ -9,9 +9,10 @@ Fortuan is not on; with one screen, or with mirroring on, it says so. Unplugging
 - No stills (Ilja, 31 Dec 2026): the screen shows moving pre-rendered video from video models, in time with the music and
   matched to sounds (a clap on screen for a clap), with light and the played pads as options. Video is not built yet; until
   then it is light on black. The Show can draw a frame behind the light (`Show::pictures`).
+- A screen is connected while Fortuan runs: a small notice "Start Visuals?" (Start, Not now, Don't ask again for that screen).
+- While they run, a small preview sits in the lower right of the arrangement (command "Visuals Preview" turns it off).
 - Rest: it draws while the song plays and for 8 seconds after the last note, then the picture stands and nothing is drawn.
 - Code: `native/app/visuals/` (show.cpp draws and knows nothing of the app, wall.cpp joins it to the app),
   `FNWallView` in `platform/mac/main_mac.mm`. Test: `tests/visuals_test.cpp`.
 - Choices: SDK part `visuals` (Live & Push, 11 questions). What runs now are the starting answers, not Ilja's picks.
-- Not built: video clips; the Windows and Linux windows; the choices other than the starting answers; a preview on the own screen; opening
-  by itself when a screen is plugged in; the notes of the song's own clips (only played notes move it).
+- Not built: video clips; the Windows and Linux windows; the choices other than the starting answers; the notes of the song's own clips (only played notes move it).

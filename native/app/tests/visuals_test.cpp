@@ -48,6 +48,7 @@ struct TestHost : Host {
   bool wallWindow(bool on) override { wall = on && second; return wall; }
   void wallWake() override { ++wakes; }
   bool wallCan() override { return true; }
+  std::string wallScreenName() override { return second ? "Projector" : ""; }
 };
 
 // the mean brightness of a part of the picture, 0..255
@@ -142,8 +143,19 @@ int main(int argc, char** argv) {
     w->draw(c, 640, 360, 100);
     check(w->needsFrame(101) && !w->needsFrame(100 + Show::kRest + 1), "and it rests again afterwards");
     png(*s, out + "/wall.png");
+    check(w->preview() && !w->preview()->hidden(), "a small preview shows while they run");
+    app->frame().cmds.run("view.visualsPreview");
+    check(w->preview()->hidden(), "the preview can be turned off");
+    app->frame().cmds.run("view.visualsPreview");
     app->frame().cmds.run("view.visuals");
     check(!w->on() && !host.wall, "the command closes it");
+    check(w->preview()->hidden(), "and the preview goes");
+    host.second = false;
+    app->screenMaybeChanged();
+    host.second = true;
+    app->screenMaybeChanged();
+    settle(.3);
+    check(!w->on(), "a new screen only asks");
   }
   std::printf("%s\n", gFails ? "FAILED" : "all ok");
   return gFails ? 1 : 0;

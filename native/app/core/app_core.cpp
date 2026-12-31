@@ -1756,6 +1756,7 @@ void AppCore::screenMaybeChanged() {
   if (!fFrame) return;
   fFrame->screens.look();
   hdrLook();  // also when it is the same screen: HDR may have been switched in the system
+  if (fWall) fWall->screensChanged();
 }
 
 void AppCore::systemLookChanged() {
@@ -2158,7 +2159,7 @@ bool AppCore::prepare(int widthPx, int heightPx, float scale, double now) {
   if (fB1) fB1->frameBegins();
   fScale = scale;
   fDrawnAt = now;
-  if (fWall && fWall->on() && fArr && fArr->playing()) fHost.wallWake();  // the transport started: the second screen moves too
+  if (fWall && fWall->on() && fArr && fArr->playing()) fWall->poke();  // the transport started: the second screen moves too
   // The frame-rate read-out asks for no frame of its own (until 24 Dec 2026 it had every display frame presented: on a
   // still screen that was 240 pictures a second for its number alone, and benchmark B1 counted them). It is drawn with
   // every frame that is presented anyway, and a frame nothing changed in is a frame kept up with.
