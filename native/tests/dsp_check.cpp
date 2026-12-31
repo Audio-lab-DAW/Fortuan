@@ -230,6 +230,20 @@ int main() {
         check("resample: a steady level stays", std::fabs(y[1600] - 0.25f) < 1e-6, y[1600]);
         resample(dc.data(), 5, 1, 44100, 48000, y.data(), y.size());
         check("resample: silence after the end", y[3000] == 0, y[3000]);
+        // the fine grade: what a song's recordings go through; the same numbers from one thread and from four
+        {
+            const size_t n = 44100 * 20, m = 48000 * 20; std::vector<float> x(n), one(m), four(m);
+            for (size_t i = 0; i < n; i++) x[i] = (float)(0.5 * std::sin(kTau * 1000 * i / 44100.0));
+            const Resampler rs(44100, 48000, Resampler::fine); rs.runSplit(x.data(), n, 1, one.data(), m, 1); rs.runSplit(x.data(), n, 1, four.data(), m, 4);
+            double e = 0; for (size_t i = 48000; i < m - 48000; i++) { const double d = one[i] - 0.5 * std::sin(kTau * 1000 * i / 48000.0); e += d * d; }
+            const double db = 10 * std::log10(e / (m - 96000) / 0.125 + 1e-20);
+            check("resample, fine: a 1 kHz tone stays the same (dB of the difference)", db < -130, db);
+            check("resample, fine: one thread or four, the same samples", one == four, 0);
+            const Resampler down(96000, 44100, Resampler::fine); std::vector<float> h(96000), l(44100);
+            for (size_t i = 0; i < h.size(); i++) h[i] = (float)(0.5 * std::sin(kTau * 23500 * i / 96000.0));
+            down.run(h.data(), h.size(), 1, l.data(), l.size()); double p = 0; for (size_t i = 11025; i < 33075; i++) p += (double)l[i] * l[i];
+            const double al = 10 * std::log10(p / 22050 / 0.125 + 1e-20); check("resample, fine: above the new top is gone (dB)", al < -130, al);
+        }
     }
     // ---- the complex transform: against the plain sum, and there and back (352 = Cortex's size at 44.1 kHz) ----
     for (int n : {64, 352, 2048}) {
