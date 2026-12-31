@@ -21,7 +21,7 @@ const q = (s, ...v) => DB.prepare(s).bind(...v);
 
 // Stand-ins for every outside service.
 let mails = [], down = {}, people = {}, jwt = {};
-const HOSTS = { 'api.resend.com': 'resend', 'api.mailjet.com': 'mailjet', 'api.smtp2go.com': 'smtp2go', 'api.brevo.com': 'brevo', 'api.ahasend.com': 'ahasend' };
+const HOSTS = { 'api.resend.com': 'resend', 'api.mailjet.com': 'mailjet', 'api.smtp2go.com': 'smtp2go', 'api.brevo.com': 'brevo', 'api.ahasend.com': 'ahasend', 'email.eu-central-1.amazonaws.com': 'ses' };
 const FETCH = async (url, init) => {
   const h = new URL(url).hostname, mail = HOSTS[h];
   if (mail) {
@@ -29,14 +29,14 @@ const FETCH = async (url, init) => {
     if (down[mail]) return new Response('', { status: down[mail] });
     const ref = 'ref-' + mails.length;
     mails.push({ by: mail, body: init.body, ref, sid: JSON.parse(init.body).Messages?.[0].CustomID });
-    return Response.json({ id: ref, messageId: ref, data: mail === 'ahasend' ? [{ id: ref, status: 'queued' }] : { email_id: ref, succeeded: 1 } });
+    return Response.json({ id: ref, messageId: ref, MessageId: ref, data: mail === 'ahasend' ? [{ id: ref, status: 'queued' }] : { email_id: ref, succeeded: 1 } });
   }
   if (url.endsWith('/token') || url.endsWith('access_token')) return Response.json({ access_token: 'a', id_token: 'x.' + Buffer.from(JSON.stringify(jwt)).toString('base64url') + '.y' });
   if (url.endsWith('/user/emails')) return Response.json(people.emails);
   return Response.json(people.user);
 };
 const HOOK = 'whsec_' + Buffer.from('resend-secret').toString('base64');
-const ENV = { DB, FETCH, HOOK_KEY: 'hk', RESEND_HOOK: HOOK, AHASEND_HOOK: 'aha-whsec-s', AHASEND_KEY: 'k', AHASEND_ACCOUNT: 'acc', ORIGIN: 'https://id.test', MAIL_FROM: 'Fortuan <signin@id.test>', OWNER_KEY: 'o', RESEND_KEY: 'k', MAILJET_KEY: 'k', MAILJET_SECRET: 's', SMTP2GO_KEY: 'k', BREVO_KEY: 'k',
+const ENV = { DB, FETCH, SES_KEY_ID: 'AKID', SES_SECRET: 's', HOOK_KEY: 'hk', RESEND_HOOK: HOOK, AHASEND_HOOK: 'aha-whsec-s', AHASEND_KEY: 'k', AHASEND_ACCOUNT: 'acc', ORIGIN: 'https://id.test', MAIL_FROM: 'Fortuan <signin@id.test>', OWNER_KEY: 'o', RESEND_KEY: 'k', MAILJET_KEY: 'k', MAILJET_SECRET: 's', SMTP2GO_KEY: 'k', BREVO_KEY: 'k',
   ...Object.fromEntries(['GOOGLE', 'MICROSOFT', 'DISCORD', 'GITHUB'].flatMap(p => [[p + '_ID', 'cid'], [p + '_SECRET', 's']])) };
 beforeEach(async () => { mails = []; down = {}; for (const t of ['accounts', 'ways', 'passkeys', 'sessions', 'requests', 'tickets', 'hits', 'mail', 'sends']) await q('DELETE FROM ' + t).run(); });
 
@@ -87,18 +87,19 @@ test('every mail service failing, one by one and all', async () => {
   assert.equal(a.status, 503); assert((await a.json()).error);
 });
 test('a silent service is passed over, a full one rests, a broken one rests', async () => {
-  down = { mailjet: 'hang' };
-  assert.equal(await send(ENV, { to: 'a@b.co', subject: 's', text: 't', html: 'h' }, { wait: 50 }), 'resend');
-  down = { mailjet: 429 }; await q('DELETE FROM mail').run(); await send(ENV, { to: 'a@b.co' });
+  down = { ses: 'hang' };
+  assert.equal(await send(ENV, { to: 'a@b.co', subject: 's', text: 't', html: 'h' }, { wait: 50 }), 'brevo');
+  down = { ses: 429 }; await q('DELETE FROM mail').run(); await send(ENV, { to: 'a@b.co' });
   assert((await state(ENV))[0].resting);
-  down = { mailjet: 500 }; await q('DELETE FROM mail').run();
+  down = { ses: 500 }; await q('DELETE FROM mail').run();
   for (let i = 0; i < 3; i++) await send(ENV, { to: 'a@b.co' });
   assert((await state(ENV))[0].resting);
 });
 test('the day\'s limit is never passed, and the last part is kept for people with an account', async () => {
-  const day = new Date().toISOString().slice(0, 10), fill = async (name, n) => q('INSERT OR REPLACE INTO mail (day, provider, sent) VALUES (?,?,?)', day, name, n).run();
+  const day = new Date().toISOString().slice(0, 10); await q('DELETE FROM mail').run();
+  const fill = async (name, n) => q('INSERT OR REPLACE INTO mail (day, provider, sent) VALUES (?,?,?)', day, name, n).run();
   await signIn('old@b.co');
-  await fill('resend', 100); await fill('mailjet', 200); await fill('smtp2go', 200); await fill('brevo', 300); await fill('ahasend', 0);
+  await fill('ses', 1000); await fill('resend', 100); await fill('mailjet', 200); await fill('smtp2go', 200); await fill('brevo', 300); await fill('ahasend', 0);
   const before = mails.length;
   const stranger = await (await ask(await start(), 'new@b.co')).json(), known = await (await ask(await start(), 'old@b.co')).json();
   assert.deepEqual(stranger, known); assert.equal(mails.length, before + 1);
@@ -201,13 +202,13 @@ async function report(m, kind) {
     const sig = createHmac('sha256', 'aha-whsec-s').update(`i.${at}.${body}`).digest('base64');
     return worker.fetch(new Request('https://id.test/hook/ahasend', { method: 'POST', body, headers: { 'webhook-id': 'i', 'webhook-timestamp': at, 'webhook-signature': 'v1,' + sig } }), ENV);
   }
-  const events = { mailjet: [{ event: kind === 'delivered' ? 'sent' : 'bounce', CustomID: m.sid }], smtp2go: { event: kind === 'delivered' ? 'delivered' : 'bounce', email_id: m.ref }, brevo: { event: kind === 'delivered' ? 'delivered' : 'hard_bounce', 'message-id': m.ref } };
+  const events = { ses: { Type: 'Notification', Message: JSON.stringify({ eventType: kind === 'delivered' ? 'Delivery' : 'Bounce', mail: { messageId: m.ref } }) }, mailjet: [{ event: kind === 'delivered' ? 'sent' : 'bounce', CustomID: m.sid }], smtp2go: { event: kind === 'delivered' ? 'delivered' : 'bounce', email_id: m.ref }, brevo: { event: kind === 'delivered' ? 'delivered' : 'hard_bounce', 'message-id': m.ref } };
   return call('POST', `/hook/${m.by}/hk`, events[m.by]);
 }
 const age = ms => q('UPDATE sends SET at = at - ?', ms).run();
 
 test('the two groups take turns, and a whole group may fail', async () => {
-  assert.deepEqual(SERVICES.map(s => s.group), ['other', 'cloudflare', 'other', 'cloudflare', 'other']);
+  assert.deepEqual(SERVICES.map(s => s.group), ['other', 'cloudflare', 'other', 'cloudflare', 'other', 'other']);
   for (const group of ['cloudflare', 'other']) {
     await q('DELETE FROM mail').run(); await q('DELETE FROM hits').run();
     down = Object.fromEntries(SERVICES.filter(s => s.group === group).map(s => [s.name, 500]));
@@ -216,11 +217,11 @@ test('the two groups take turns, and a whole group may fail', async () => {
   }
 });
 test('accepted but late: the same sign-in goes once more through the other group', async () => {
-  const r = await start(); await ask(r, 'a@b.co'); assert.equal(mails[0].by, 'mailjet');
+  const r = await start(); await ask(r, 'a@b.co'); assert.equal(mails[0].by, 'ses');
   await wait(r); assert.equal(mails.length, 1);
   await age(31e3);
   await wait(r); await wait(r); await call('GET', '/api/sent?r=' + r.id);
-  assert.equal(mails.length, 2); assert.equal(mails[1].by, 'resend');
+  assert.equal(mails.length, 2); assert.equal(mails[1].by, 'brevo');
   await age(60e3); await wait(r); assert.equal(mails.length, 2);
   // Either link works, once.
   const links = mails.map(m => /https:\/\/id\.test(\/l\/[\w-]+)/.exec(m.body)[1]);
@@ -248,13 +249,13 @@ test('send again takes another service, and then the ways without mail come firs
   await ask(r, 'a@b.co'); assert.notEqual(mails[0].by, mails[1].by); assert(first(await page()));
 });
 test('a service that keeps bringing mail late rests', async () => {
-  for (let i = 0; i < 5; i++) await q("INSERT INTO sends (id, request, provider, ref, at) VALUES (?, 'x', 'mailjet', ?, ?)", 'i' + i, 'i' + i, Date.now() - 120e3).run();
-  assert(await judge(ENV, 'mailjet')); assert((await state(ENV))[0].resting);
-  await ask(await start(), 'a@b.co'); assert.equal(mails.at(-1).by, 'resend');
+  for (let i = 0; i < 5; i++) await q("INSERT INTO sends (id, request, provider, ref, at) VALUES (?, 'x', 'ses', ?, ?)", 'i' + i, 'i' + i, Date.now() - 120e3).run();
+  assert(await judge(ENV, 'ses')); assert((await state(ENV))[0].resting);
+  await ask(await start(), 'a@b.co'); assert.equal(mails.at(-1).by, 'brevo');
 });
 test('a refused sender falls back to the second address', async () => {
   let n = 0; const fetcher = async (u, init) => new Response('{}', { status: n++ ? 200 : 403 });
-  assert.equal(await send({ ...ENV, MAIL_FROM2: 'login@other.test' }, { to: 'a@b.co' }, { fetcher }), 'mailjet'); assert.equal(n, 2);
+  assert.equal(await send({ ...ENV, SES_KEY_ID: '', BREVO_KEY: '', MAIL_FROM2: 'login@other.test' }, { to: 'a@b.co' }, { fetcher }), 'mailjet'); assert.equal(n, 2);
 });
 test('any subset of services works, one alone too', async () => {
   for (const s of SERVICES) {
@@ -262,4 +263,10 @@ test('any subset of services works, one alone too', async () => {
     const only = { DB, FETCH, MAIL_FROM: ENV.MAIL_FROM, ...Object.fromEntries(s.keys.map(k => [k, 'k'])) };
     assert.equal(await send(only, { to: 'a@b.co', subject: 's', text: 't', html: 'h' }), s.name);
   }
+});
+test('Amazon asks to confirm its reports, and only Amazon is visited', async () => {
+  const seen = [], env = { ...ENV, FETCH: async u => { seen.push(u); return new Response(''); } };
+  for (const SubscribeURL of ['https://sns.eu-central-1.amazonaws.com/?Action=ConfirmSubscription', 'https://evil.test/x'])
+    await worker.fetch(new Request('https://id.test/hook/ses/hk', { method: 'POST', body: JSON.stringify({ Type: 'SubscriptionConfirmation', SubscribeURL }) }), env);
+  assert.deepEqual(seen, ['https://sns.eu-central-1.amazonaws.com/?Action=ConfirmSubscription']);
 });

@@ -30,8 +30,19 @@ const READ = {
   mailjet: e => [e.CustomID, { sent: 'delivered', bounce: 'bounced', blocked: 'bounced' }[e.event]],
   smtp2go: e => [e.email_id, { delivered: 'delivered', bounce: e.bounce === 'soft' ? '' : 'bounced', reject: 'bounced' }[e.event]],
   brevo: e => [e['message-id'], { delivered: 'delivered', hard_bounce: 'bounced', blocked: 'bounced', invalid_email: 'bounced' }[e.event]],
+  ses: e => [e.mail?.messageId, { Delivery: 'delivered', Bounce: e.bounce?.bounceType === 'Transient' ? '' : 'bounced', Reject: 'bounced' }[e.eventType || e.notificationType]],
   ahasend: e => [e.data?.id, { 'message.delivered': 'delivered', 'message.bounced': 'bounced', 'message.failed': 'bounced' }[e.type]]
 };
+
+async function unwrap(env, e) {
+  if (e?.Type === 'SubscriptionConfirmation') {
+    const u = URL.canParse(e.SubscribeURL) && new URL(e.SubscribeURL);
+    if (u && u.protocol === 'https:' && /^sns\.[a-z0-9-]+\.amazonaws\.com$/.test(u.hostname)) await (env.FETCH || fetch)(u.href, { signal: AbortSignal.timeout(5000) });
+    return null;
+  }
+  if (e?.Type !== 'Notification') return e;
+  try { return JSON.parse(e.Message); } catch { return null; }
+}
 
 // null: not from the service. Otherwise whether anything changed.
 export async function hook(env, req, name, secret) {
@@ -39,6 +50,8 @@ export async function hook(env, req, name, secret) {
   // The others do not sign: their address holds a secret only they were given.
   if (SIGNED[name] ? !await signed(env, req, name, raw) : !env.HOOK_KEY || !await equal(secret || '', env.HOOK_KEY)) return null;
   let list; try { list = [JSON.parse(raw)].flat(); } catch { list = [Object.fromEntries(new URLSearchParams(raw))]; }
+  // Amazon's reports come wrapped by its notice service (SNS), which first asks us to confirm the address.
+  if (name === 'ses') list = (await Promise.all(list.map(e => unwrap(env, e)))).filter(Boolean);
   let changed = false;
   for (const e of list.slice(0, 500)) {
     const [ref, state] = READ[name](e || {});

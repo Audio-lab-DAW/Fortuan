@@ -284,7 +284,7 @@ async function remove(env, id) {
 async function route(req, env) {
   const url = new URL(req.url), path = url.pathname, m = req.method;
   // Delivery reports come first: a service sends many from one address.
-  const report = /^\/hook\/(resend|mailjet|smtp2go|brevo|ahasend)(?:\/([\w-]+))?$/.exec(path);
+  const report = /^\/hook\/(ses|resend|mailjet|smtp2go|brevo|ahasend)(?:\/([\w-]+))?$/.exec(path);
   if (report && m === 'POST') {
     const changed = await hook(env, req, report[1], report[2]);
     if (changed === null) return json({ error: 'Not found' }, 404);

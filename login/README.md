@@ -15,8 +15,8 @@ A signed-in computer can let a new one in by its number (`POST /api/letin`), and
 Also: `/api/me`, `/api/signout`, `/api/signout-all`, `DELETE /api/account`, `/api/ways`, `/api/health`.
 
 ## What keeps it working
-- Mail takes turns between two groups: Mailjet, Resend, SMTP2GO, Brevo, AhaSend (200 + 100 + 200 + 300 + 200 a day free,
-  checked 30 Dec 2026; SMTP2GO and AhaSend 1,000 a month). Any of them may be left out. Set a service's keys only
+- Amazon SES sends (main; paid per mail, `SES_DAY` caps a day, 1,000 unless set). Behind it, taking turns between two
+  groups: Brevo, Mailjet, Resend, SMTP2GO, AhaSend (300 + 200 + 100 + 200 + 200 a day free, checked 30 Dec 2026; SMTP2GO and AhaSend 1,000 a month). Any of them may be left out. Set a service's keys only
   after a real test mail through it arrived in Gmail, Outlook and iCloud. Resend and Brevo stand behind Cloudflare, like this server. Error, full or
   5 s silent: the next. Limits are counted here.
 - "Accepted" is not "arrived": with delivery reports set up, a mail not delivered in 30 s goes once more through the
@@ -36,11 +36,13 @@ Also: `/api/me`, `/api/signout`, `/api/signout-all`, `DELETE /api/account`, `/ap
 ## Secrets (`wrangler secret put NAME`, on the Mac mini, never in a file or a chat)
 `ORIGIN` (the server's own address), `PASS_KEY`, `MAIL_FROM`, `OWNER_EMAIL`, `OWNER_KEY`,
 `RESEND_KEY`, `MAILJET_KEY`, `MAILJET_SECRET`, `SMTP2GO_KEY`, `BREVO_KEY`,
-`AHASEND_KEY`, `AHASEND_ACCOUNT`, `AHASEND_HOOK`, `HOOK_KEY`, `RESEND_HOOK`, `MAIL_FROM2` (optional second sender, Mailjet and SMTP2GO),
+`SES_KEY_ID`, `SES_SECRET` (an IAM key that may only send), `SES_REGION` (eu-central-1 unless set), `SES_DAY`, `AHASEND_KEY`, `AHASEND_ACCOUNT`, `AHASEND_HOOK`, `HOOK_KEY`, `RESEND_HOOK`, `MAIL_FROM2` (optional second sender, Mailjet and SMTP2GO),
 `GOOGLE_ID`, `GOOGLE_SECRET`, `MICROSOFT_ID`, `MICROSOFT_SECRET`, `DISCORD_ID`, `DISCORD_SECRET`, `GITHUB_ID`, `GITHUB_SECRET`.
 Return address to register with each service: `ORIGIN/auth/google/back` (same for the others).
 
 ## Delivery reports (webhooks), set up at each service
+Amazon: an SNS topic for Delivery, Bounce and Reject, subscribed over HTTPS to `ORIGIN/hook/ses/KEY`
+(confirmed by the server itself).
 Resend: `ORIGIN/hook/resend`, events delivered, bounced, failed; put its signing secret in `RESEND_HOOK`.
 AhaSend: `ORIGIN/hook/ahasend`, delivered, bounced, failed; its signing secret in `AHASEND_HOOK`.
 The others do not sign, so their address holds `HOOK_KEY` (32 random characters):
@@ -49,6 +51,10 @@ reject; JSON), `ORIGIN/hook/brevo/KEY` (delivered, hard bounce, blocked, invalid
 
 Not built: the guard that signs in with real test mailboxes through each service and reads them back. It runs
 outside Cloudflare, needs the server online, and must warn by something else than these mail services.
+
+## Real-send test
+`node tools/mailtest.mjs you@example.com` sends one real mail through each service that has keys in `.dev.vars`;
+add `--takeover` to break the earlier services on purpose and see each backup take over.
 
 ## Before it goes online
 Set ORIGIN (passkeys are tied to it). SPF, DKIM and DMARC for each mail service before the first mail.
