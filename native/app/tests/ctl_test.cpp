@@ -757,6 +757,7 @@ void directMoveChecks() {
   hub.appChanged();
   now += 3;
   hub.tick();
+  for (int k = 0; k < 40; k++) { now += .1; hub.tick(); }  // the sign it starts with has gone
   m.sent.clear();
   const V down = send("in:p1", {0x90, 36, 100});
   check(down.size() == 1 && down[0].rfind("t0 on ", 0) == 0 && model.notes.size() == 1 && model.saidAlready == 1 && down[0] == "t0 on " + std::to_string(model.notes[0].p),
@@ -767,7 +768,7 @@ void directMoveChecks() {
   const auto head = padMessage(0, 0);
   for (auto& x : m.sent) if (x.b.size() == head.size() && std::equal(head.begin(), head.begin() + 8, x.b.begin())) lamp.push_back(x.b);
   check(!m.sent.empty() && !lamp.empty() && m.sent[0].b == lamp[0] && lamp[0] != std::vector<uint8_t>(head.begin(), head.end()), "its light goes out with the note, before the app draws anything");
-  check(lamp.size() == 2 && lamp[0] == lamp[1], "and the app then says the same light (" + std::to_string(lamp.size()) + ")");
+  check(lamp.size() == 2 && lamp[0] == lamp[1], "and the app then says the same light (" + std::to_string(lamp.size()) + [&] { std::string t; for (auto& l : lamp) { t += "; "; for (size_t k = 9; k < 15; k++) t += std::to_string(l[k]) + " "; } return t; }() + ")");
   now += .2;
   hub.tick();
   lamp.clear();
