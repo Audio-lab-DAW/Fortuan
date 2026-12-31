@@ -20,6 +20,7 @@ class DetailRun : public ui::View {  // a hidden view of the window's root, as A
   explicit DetailRun(AppCore& app);
   ~DetailRun() override;
   void look();                              // somebody pressed Stop, edited, turned a dial
+  void turned(const std::string& id);       // a dial moved: the engine renders already, the picture says so
   bool resting() const { return !fPending && !fRunning && !fWatch; }
   void wake(double now) override;
 

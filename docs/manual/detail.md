@@ -20,7 +20,7 @@ An edit or a dial in front of Detail makes the render old. It is taken away at o
 Above 100 % is sound design.
 
 ## The picture
-The white line is the input, the coloured one what is added. One dot per dial, where in the spectrum it works: drag it up for more. Top right: how far the render is.
+The white line is the input, the coloured one what is added. One dot per dial, where in the spectrum it works: drag it up for more. At the top: how far the render is.
 
 ## Good to know
 - Exports have the full render, at the export's own sample rate. At 96 kHz or higher there is room for new highs above 20 kHz.

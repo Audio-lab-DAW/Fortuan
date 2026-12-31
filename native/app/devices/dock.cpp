@@ -2553,6 +2553,7 @@ void DevicesDock::browserHeight(float h) {
 void DevicesDock::changed(const DeviceState& st, const std::string& key) {
   if (cur() < 0) return;
   if (touched) touched(trackId(), st.inst ? "inst" : st.id);
+  if (st.type == "detail" && key != "amt" && key != "on" && detailTurned) detailTurned(st.id);
   DeviceState s = st;  // (the panel's own state: it can be read again from the song below)
   fm::Value t = trackValue();
   if (s.type == "mlim" && key == "sty" && s.s["aus"] != "0") {  // a hand on Style: Learn leaves it alone from now on

@@ -1,6 +1,6 @@
 // Fortuan Native: Detail's picture. A spectrum: grey is the input, the device's colour what the render adds. The levels were worked out
 // with the render (engine/core/dev_detail.h: Bands), so nothing is measured while it plays. One dot per dial, where in the
-// spectrum it works; up is more. Top right: how far the render is (detail_state.h).
+// spectrum it works; up is more. At the top: how far the render is (detail_state.h).
 #include <algorithm>
 #include <cmath>
 
@@ -40,7 +40,7 @@ void detailPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   text(c, a, "Added detail", X.L, 14, a.col, 9.5f, 0, true);
   const auto it = detail::states().find(a.s.id);
   const detail::State s = it == detail::states().end() ? detail::State{} : it->second;
-  text(c, a, detail::words(s), X.R, 14, s.recorded && s.ready >= 1 ? white(.6f) : fxc::kAmber, 9, 2);
+  text(c, a, detail::words(s), X.L + 72, 14, s.recorded && s.ready >= 1 ? white(.6f) : fxc::kAmber, 9, 0);  // the window has buttons at the right
 }
 
 bool detailTold(const std::vector<float>& r) { return r.size() >= 2 + 2 * kBands && r[1] > .5f && r[0] > kQuiet; }

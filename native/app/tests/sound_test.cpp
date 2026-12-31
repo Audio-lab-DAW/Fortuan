@@ -865,9 +865,11 @@ int main(int argc, char** argv) {
     A->edited(true);
     r.run(.2);
     r.app->devicesDock()->setFolded(false);
+    for (auto* l : r.app->ui().layers()) r.app->ui().closeLayer(l);
     auto st = [&] { auto& m = dev::detail::states(); auto i = m.find(id); return i == m.end() ? dev::detail::State{} : i->second; };
     const double from = r.now();
-    check(r.until(25, [&] { return st().recorded && st().ready >= 1; }), "Detail: rendered by itself after it is added (" + std::to_string(r.now() - from) + " s): " + dev::detail::words(st()));
+    const bool made = r.until(25, [&] { return st().recorded && st().ready >= 1; });
+    check(made, "Detail: rendered by itself after it is added (" + std::to_string(r.now() - from) + " s): " + dev::detail::words(st()));
     check(r.until(3, [&] { return r.app->detailRun()->resting(); }), "Detail: then the app asks the engine for nothing more");
     r.run(.5);
     r.shot(out + "/detail-rendered.png");

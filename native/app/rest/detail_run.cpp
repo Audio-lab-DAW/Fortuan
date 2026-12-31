@@ -39,6 +39,12 @@ void DetailRun::look() {
   if (!fRunning) clock(.1);
 }
 
+void DetailRun::turned(const std::string& id) {
+  if (auto i = dev::detail::states().find(id); i != dev::detail::states().end() && i->second.recorded) i->second.ready = 0;
+  fWatch = true;
+  if (!fRunning) clock(.15);
+}
+
 void DetailRun::wake(double t) {
   ui::ArrangeScreen* A = fApp.arrangement();
   if (!A) return;
