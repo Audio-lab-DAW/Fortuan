@@ -188,9 +188,9 @@ def main():
                     pass
         files = find(a.root, a.out)
         todo = [f for f in files if f not in done]
+        have, errors, started = len(files) - len(todo), 0, time.time()   # count before --limit cuts
         if a.limit:
             todo = todo[:a.limit]
-        have, errors, started = len(files) - len(todo), 0, time.time()
 
         def progress(n):
             json.dump({'found': len(files), 'done': have + n, 'errors_this_run': errors,
