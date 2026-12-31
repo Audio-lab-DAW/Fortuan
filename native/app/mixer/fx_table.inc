@@ -1,7 +1,7 @@
 // made by tools/native-app/mixer_fx_table.py from index.html (FXCAT, SDL_FX, SDL_INST) and native/model/params.json (the page is gone: edit here now)
 static const FxCat kFxCats[] = {
   {"Dynamics", {"comp", "glue", "mlim", "slim", "limit", "gate", "ott", "mband", "trans", "deess", "side", "reson", "loud", "duck"}},
-  {"EQ & filter", {"eq", "filter", "afilt", "comb", "tide"}},
+  {"EQ & filter", {"eq", "detail", "filter", "afilt", "comb", "tide"}},
   {"Space & time", {"ech", "delay", "tdelay", "reverb", "conv", "blur"}},
   {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat", "heat", "wear"}},
   {"Modulation", {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf", "move"}},
@@ -32,6 +32,7 @@ static const FxDef kFxDefs[] = {
   {"widen", "Widen", "Widen", {}},
   {"wear", "Tape & Vinyl", "Vinyl", {{"wobble", 30.0}, {"hiss", 20.0}, {"bump", 35.0}, {"wear", 30.0}, {"mix", 100.0}, {"out", 0.0}}},
   {"chop", "Chop", "Chop", {}},
+  {"detail", "Detail", "Detail", {{"cla", 35.0}, {"sha", 30.0}, {"air", 40.0}, {"tex", 30.0}, {"war", 20.0}, {"cru", 0.0}, {"amt", 100.0}}},
   {"afilt", "Auto Filter", "AutoFlt", {}},
   {"arp", "Arpeggiator", "Arp", {}},
   {"bdelay", "Bounce Delay", "BncDly", {}},

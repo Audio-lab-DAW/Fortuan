@@ -811,6 +811,7 @@ void punchCardPics(std::map<std::string, InstPic>& o);  // fx_pics_pcard.cpp
 void moverPics(std::map<std::string, InstPic>& o);  // fx_pics_move.cpp
 void heatPics(std::map<std::string, InstPic>& o);   // fx_pics_heat.cpp: Distort
 void widenPics(std::map<std::string, InstPic>& o);  // fx_pics_widen.cpp
+void detailPics(std::map<std::string, InstPic>& o);  // fx_pics_detail.cpp
 void wearPics(std::map<std::string, InstPic>& o);   // fx_pics_wear.cpp: Tape & Vinyl
 void matrPics(std::map<std::string, InstPic>& o);  // fx_pics_matr.cpp: Material
 void chopPics(std::map<std::string, InstPic>& o);   // fx_pics_chop.cpp
@@ -878,6 +879,7 @@ const InstPic* fxPic(const std::string& type) {
     heatPics(o);
     widenPics(o);
     wearPics(o);
+    detailPics(o);
     chopPics(o);
     matrPics(o);
     // group Ringing and feedback
