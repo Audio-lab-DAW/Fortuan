@@ -418,10 +418,17 @@ bool ArrTimeline::resetHandle(const ArrHit& h) {
       for (const std::string& id : S->chainOf(c.id)) ok = S->setClipGain(id, 0, true) || ok;
       S->endGesture();
       break;
-    case ArrHit::FadeIn: ok = S->setFades(c.id, 0, c.fo, false); break;
-    case ArrHit::FadeOut: ok = S->setFades(c.id, c.fi, 0, false); break;
-    case ArrHit::FadeInCurve: ok = S->setFadeCurve(c.id, true, 0, false); break;
-    case ArrHit::FadeOutCurve: ok = S->setFadeCurve(c.id, false, 0, false); break;
+    case ArrHit::FadeIn: case ArrHit::FadeOut: case ArrHit::FadeInCurve: case ArrHit::FadeOutCurve: {
+      const bool in = h.zone == ArrHit::FadeIn || h.zone == ArrHit::FadeInCurve, bend = h.zone == ArrHit::FadeInCurve || h.zone == ArrHit::FadeOutCurve;
+      for (const std::string& id : S->editMates(c.id, in ? 0 : 1)) {
+        int a, b;
+        if (!S->findClip(id, a, b) || S->tracks[(size_t)a].clips[(size_t)b].midi) continue;
+        const song::Clip k = S->tracks[(size_t)a].clips[(size_t)b];
+        ok = (bend ? S->setFadeCurve(id, in, 0, true) : S->setFades(id, in ? 0 : k.fi, in ? k.fo : 0, true)) || ok;
+      }
+      S->endGesture();
+      break;
+    }
     default: return false;
   }
   if (ok) fS->edited();

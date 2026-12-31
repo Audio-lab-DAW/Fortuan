@@ -383,7 +383,7 @@ void simpler(const FDevice& d, Ctx& c) {
 
 const FDevice* firstInstrument(const std::vector<FDevice>& chain) {
   for (auto& d : chain) {
-    if (d.kind == "ableton:OriginalSimpler" || d.kind == "ableton:MultiSampler") return &d;
+    if (d.kind == "ableton:OriginalSimpler" || d.kind == "ableton:MultiSampler" || d.kind == "flstudio:Sampler") return &d;
     if (!d.chains.empty()) for (auto& ch : d.chains) if (const FDevice* x = firstInstrument(ch.devices)) return x;
     if (d.instrument) return &d;
   }
@@ -659,6 +659,7 @@ const std::unordered_map<std::string, Rule>& rules() {
       {"bitwig:plugin", bitwigPlugin},
       {"bitwig:Tool", bitwigTool},
       {"reaper:ReaEQ", reaEq},
+      {"flstudio:Sampler", simpler},
   };
   return r;
 }
