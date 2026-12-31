@@ -41,6 +41,15 @@ Sampler is Fortuan's **all-purpose sample player and granular instrument**. Load
   - **`Rain texture`**: a `3.0 s` stereo ambience of soft filtered noise and ~40 delicate droplets per second per side.
   - Plus any audio clips already in your project (**`Audio 1`**, **`Audio 2`**, …) or **`Load a file…`** to browse from disk.
 
+#### Slices in the picture (in Fortuan)
+A Sampler made from a clip with **Slice > To Sampler** shows its slices side by side, 16 at a time (the arrows at the top turn the page):
+- **Strip on top**: click a slice to play it backwards. Drag over several to turn them all.
+- **Wave**: drag it up or down for the slice's own pitch, in semitones (24 up or down).
+- **Bars below**: draw the levels, from off to +12 dB.
+- **Double-click** a wave or a bar to put it back.
+- Every slice that sounds shows where it is.
+The same values stand in the **Zones** window (**Pitch**, **dB**, **Rev**), for every kind of zone.
+
 #### Classic & One-shot sliders
 - **`Start`** (`0%` to `100%`, default `0%`): sets where playback begins inside the sample. Pull forward to skip dead air, trim a kick's click, or isolate a single syllable of a vocal.
 - **`End`** (`0%` to `100%`, default `100%`): sets where playback ends (or loops back to `Start` in Classic mode). If `Start` and `End` cross, Sampler cleanly plays between whichever is lower and higher (keeping at least a short loop window in 421Thalamus so it never stalls).

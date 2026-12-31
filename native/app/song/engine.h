@@ -453,6 +453,9 @@ class Engine {
   struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
   virtual void syncOut(bool on, bool clock, bool mtc, double fps) { (void)on; (void)clock; (void)mtc; (void)fps; }
   virtual size_t syncDrain(std::vector<SyncMsg>& out) { (void)out; return 0; }
+  // the notes of the instrument Outboard for the synths on the desk: `port` the name of the MIDI output, ns 0 = at once. One thread
+  struct HardwareNote { int64_t ns = 0; std::string port; unsigned char b[3] = {}; };
+  virtual size_t hardwareDrain(std::vector<HardwareNote>& out) { (void)out; return 0; }
   // Ableton Link (native/engine/thalamus/thalamus.h has the whole story): the song keeps tempo and beat with others on this network.
   // Without a sound engine nothing is there; tests put what the others do into `linkSim`
   struct LinkWant { bool on = false, startStop = false; double bpm = 120, bar = 4, offsetMs = 0; } linkWant;
