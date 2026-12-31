@@ -8,15 +8,20 @@
 #include <cmath>
 #include <set>
 
+#include "../../common/formula.h"
 #include "edits.h"
 
 namespace fn::dev::grid {
 using fm::Value;
 
+Make makeOf(const std::string& d, bool inst) { return inst ? Make::Instrument : d == "grnt" ? Make::Notes : Make::Effect; }
+bool isGrid(const std::string& d, bool inst) { return inst ? d == "grid" : d == "grfx" || d == "grnt"; }
+const char* deviceName(Make m) { return m == Make::Instrument ? "Grid" : m == Make::Notes ? "Grid Notes" : "Grid FX"; }
+
 const std::vector<Cat>& cats() {
   static const std::vector<Cat> c = {{"I/O", 0xfff5c84c}, {"Oscillators", 0xffff4d6d}, {"Filters", 0xff3ecf8e}, {"Shapers", 0xffff9a3c},
                                      {"Modulators", 0xff2dd4bf}, {"Math & routing", 0xffb583ff}, {"Effects", 0xff4cc9f0},
-                                     {"Rosetta's sounds", 0xffe879d2}};  // colour: a kind of module has its colour in every theme
+                                     {"Rosetta's sounds", 0xffe879d2}, {"Notes", 0xffc4e04a}};  // colour: a kind of module has its colour in every theme
   return c;
 }
 
@@ -33,6 +38,13 @@ Knob w(const char* k, const char* label, std::vector<std::string> opts) {
   q.opts = std::move(opts);
   return q;
 }
+Knob maths() {
+  Knob q;
+  q.p.k = "e";
+  q.p.label = "Formula";
+  q.formula = true;
+  return q;
+}
 }  // namespace
 
 const std::vector<Kind>& kinds() {
@@ -45,7 +57,8 @@ const std::vector<Kind>& kinds() {
       Kind k{type, name, kSounds, {"1st", "2nd"}, {"out"}, {n("x", x, 0, 100, x0, "%"), n("y", y, 0, 100, y0, "%"), semi}, 5, 3, icon};
       return k;
     };
-    return std::vector<Kind>{
+    auto beats = [](const char* k, const char* label, double lo, double hi, double def) { return n(k, label, lo, hi, def, "len", true); };
+    std::vector<Kind> list{
         {"note", "Note in", 0, {}, {"gate"}, {}, 3, 2, "M9 18V5l10-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM19 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"},
         {"out", "Output", 0, {"in"}, {}, {n("lvl", "Volume", 0, 1, .6, "x%")}, 3, 2, "M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"},
         {"in", "Sound In", 0, {}, {"out"}, {}, 3, 2, "M3 12h12M11 8l4 4-4 4M19 5v14"},
@@ -100,7 +113,36 @@ const std::vector<Kind>& kinds() {
         sound("chord", "Chord key", "Wave", 60, "Top", 0, "M4 18h16M4 14h16M4 10h16M4 6h16"),
         sound("reed", "Reed", "Mouth", 45, "Ring", 40, "M3 14V6h3v10M9 17V6h3v13M15 20V6h3v16M2 6h18"),
         sound("papel", "Papel picado", "Holes", 45, "Turn", 30, "M3 4h18v12l-3 4-3-4-3 4-3-4-3 4-3-4zM9 9h.1M15 9h.1M12 12h.1"),
+        {"form", "Formula", 3, {"in", "m"}, {"out"}, {maths(), n("a", "a", 0, 10, 2, ""), n("b", "b", 0, 10, 1, "")}, 6, 3, "M8 20c4 0 3-16 8-16M6 11h9M15 14l6 6M21 14l-6 6"},
+        // the note effects' own (engine/core/dev_grid_notes.h)
+        {"nin", "Notes In", kNotes, {}, {"notes"}, {}, 3, 2, "M3 12h9M8 8l4 4-4 4M15 5h6v14h-6z"},
+        {"nout", "Notes Out", kNotes, {"notes"}, {}, {}, 3, 2, "M3 5h6v14H3zM12 12h9M17 8l4 4-4 4"},
+        {"ntrans", "Transpose", kNotes, {"notes", "cv"}, {"notes"}, {n("semi", "Transpose", -36, 36, 0, "st"), n("mod", "Mod amount", -36, 36, 12, "st")}, 5, 3, "M4 18h6M14 6h6M12 20V8M8 12l4-4 4 4"},
+        {"nchance", "Chance", kNotes, {"notes", "cv"}, {"yes", "no"}, {n("amt", "Chance", 0, 100, 50, "%")}, 4, 3, "M4 4h16v16H4zM8 8h.1M16 8h.1M12 12h.1M8 16h.1M16 16h.1"},
+        {"nlevel", "Note Velocity", kNotes, {"notes", "cv"}, {"notes"}, {n("lvl", "Velocity", -100, 100, 0, "%"), n("mod", "Mod amount", -100, 100, 50, "%")}, 5, 3, "M4 20V14M9 20V10M14 20V7M19 20V4"},
+        {"nlength", "Note Length", kNotes, {"notes", "cv"}, {"notes"}, {beats("len", "Length", .0625, 8, .25), n("mod", "Mod amount", -100, 100, 50, "%")}, 5, 3, "M4 9h12v6H4zM20 5v14"},
+        {"nwait", "Note Delay", kNotes, {"notes", "cv"}, {"notes"}, {beats("time", "Time", .0625, 4, .25), n("mod", "Mod amount", -100, 100, 50, "%")}, 5, 3, "M4 6v12M8 12h5M10 9l3 3-3 3M16 9h5v6h-5z"},
+        {"nrepeat", "Note Repeat", kNotes, {"notes"}, {"notes"},
+         {w("how", "Repeat", {"times", "held"}), beats("time", "Time", .0625, 4, .25), n("n", "Repeats", 1, 16, 4, "n"), n("fade", "Fade", 0, 100, 25, "%"), n("semi", "Transpose", -12, 12, 0, "st")}, 6, 3,
+         "M3 9h4v6H3zM10 9h3v6h-3zM16 10h2v4h-2zM21 11h.1v2h-.1z"},
+        {"nkey", "Key Lock", kNotes, {"notes"}, {"notes"}, {w("scale", "Scale", {"song", "major", "minor", "five", "blues"}), n("root", "Root", 0, 11, 0, "root")}, 6, 3, "M3 6h18v12H3zM8 6v7M13 6v7M18 6v7"},
+        {"nchord", "Chord", kNotes, {"notes"}, {"notes"}, {n("a", "2nd note", -24, 24, 4, "st"), n("b", "3rd note", -24, 24, 7, "st"), n("c", "4th note", -24, 24, 0, "st"), n("lvl", "Velocity", 0, 100, 80, "%")}, 6, 3,
+         "M5 18h14M5 13h14M5 8h14"},
+        {"nsteps", "Note Steps", kNotes, {"notes"}, {"notes"},
+         {beats("rate", "Rate", .125, 4, .25), n("n", "Steps", 1, 8, 8, "n"), n("s1", "1", -24, 24, 0, "st"), n("s2", "2", -24, 24, 0, "st"), n("s3", "3", -24, 24, 0, "st"), n("s4", "4", -24, 24, 0, "st"),
+          n("s5", "5", -24, 24, 0, "st"), n("s6", "6", -24, 24, 0, "st"), n("s7", "7", -24, 24, 0, "st"), n("s8", "8", -24, 24, 0, "st")}, 11, 3, "M3 18h4v-5h4V8h4v6h4v-3h2"},
+        {"nsplit", "Split", kNotes, {"notes"}, {"low", "high"}, {n("key", "Split point", 0, 127, 60, "note")}, 4, 3, "M3 12h6M9 12l5-6h7M9 12l5 6h7"},
+        {"ndice", "Dice", 4, {}, {"cv"}, {}, 2, 2, "M4 4h16v16H4zM8 8h.1M16 8h.1M12 12h.1M8 16h.1M16 16h.1"},
     };
+    for (Kind& k : list) {
+      const std::string& t = k.type;
+      if (t == "note") k.in = 1;
+      else if (t == "vel" || t == "key") k.in = 5;
+      else if (t == "in") k.in = 2;
+      else if (t == "lfo" || t == "sh" || t == "atten" || t == "mix" || t == "form") k.in = 7;
+      else if (k.cat == kNotes || t == "ndice") k.in = 4;
+    }
+    return list;
   }();
   return all;
 }
@@ -108,6 +150,15 @@ const std::vector<Kind>& kinds() {
 const Kind* kind(const std::string& type) {
   for (auto& k : kinds()) if (k.type == type) return &k;
   return nullptr;
+}
+bool controls(const std::string& s) { return s == "cv" || s == "cut" || s == "morph" || s == "fm" || s == "1st" || s == "2nd" || s == "m"; }
+int Kind::mainIn() const {
+  for (size_t i = 0; i < ins.size(); ++i) if (!controls(ins[i])) return (int)i;
+  return -1;
+}
+bool plugs(const Kind& a, int ao, const Kind& b, int bi) {
+  if (ao < 0 || bi < 0 || ao >= (int)a.outs.size() || bi >= (int)b.ins.size()) return false;
+  return (a.cat == kNotes) == (b.cat == kNotes && b.ins[bi] == "notes");
 }
 const Knob* Kind::knob(const std::string& k) const {
   for (auto& q : knobs) if (q.p.k == k) return &q;
@@ -122,6 +173,7 @@ std::string Mod::word(const Knob& k) const {
   const Value v = raw.get("p").get(k.p.k);
   if (v.isStr()) return std::string(v.str());
   if (v.isNum()) return std::to_string((int)v.num());  // the Sub osc's octave
+  if (k.formula) return al::Formula::kStart;
   return k.p.unit.empty() ? k.opts[0] : k.p.unit;
 }
 
@@ -138,6 +190,7 @@ Patch Patch::read(const Value& g) {
     p.cables.push_back({std::string(c.get("a").str()), std::string(c.get("b").str()), (int)c.get("ao").num(), (int)c.get("bi").num()});
   }
   p.front = g.get("front");
+  if (g.get("look").isStr()) p.look = std::string(g.get("look").str());
   if (g.get("v").isNum() && g.get("v").num() == 3) return p;
   std::set<double> rows;
   for (auto& m : p.mods) rows.insert(m.y);
@@ -182,6 +235,7 @@ Value Patch::write() const {
   g.set(fm::key("cables"), fm::makeArr(std::move(cs)));
   g.set(fm::key("v"), Value::num(3));
   if (front.isObj()) g.set(fm::key("front"), front);
+  if (!look.empty()) g.set(fm::key("look"), Value::str(look));
   return g.build();
 }
 
@@ -194,7 +248,7 @@ std::vector<Patch::Front> Patch::frontItems() const {
     const int m = find(f.m);
     const Kind* k = m >= 0 ? kind(mods[m].type) : nullptr;
     const Knob* q = k ? k->knob(f.k) : nullptr;
-    if (q && !q->list()) out.push_back(std::move(f));
+    if (q && q->number()) out.push_back(std::move(f));
   }
   return out;
 }
@@ -224,7 +278,7 @@ bool Patch::toggleFront(const std::string& m, const std::string& k) {
     const int i = find(m);
     const Kind* q = i >= 0 ? kind(mods[i].type) : nullptr;
     const Knob* knob = q ? q->knob(k) : nullptr;
-    if (!knob || knob->list() || items.size() >= kFront) return false;
+    if (!knob || !knob->number() || items.size() >= kFront) return false;
     items.push_back({m, k, knob->p.label});
   }
   setFront(items);
@@ -265,7 +319,7 @@ int Patch::add(const std::string& type, double x, double y) {
   const Kind* k = kind(type);
   if (!k) return -1;
   fm::ObjBuilder p, m;
-  for (auto& q : k->knobs) p.set(fm::key(q.p.k), q.list() ? Value::str(q.p.unit.empty() ? q.opts[0] : q.p.unit) : Value::num(q.p.def));
+  for (auto& q : k->knobs) p.set(fm::key(q.p.k), q.formula ? Value::str(al::Formula::kStart) : q.list() ? Value::str(q.p.unit.empty() ? q.opts[0] : q.p.unit) : Value::num(q.p.def));
   const SkPoint at = freeAt(*this, *k, x, y);
   const std::string id = fm::edits::newId();
   m.set(fm::key("id"), Value::str(id));
@@ -295,7 +349,10 @@ void Patch::remove(int i) {
 }
 
 void Patch::plug(const std::string& a, int ao, const std::string& b, int bi) {
-  std::erase_if(cables, [&](const Cable& c) { return c.b == b && c.bi == bi; });
+  const int i = find(b);
+  const Kind* k = i >= 0 ? kind(mods[i].type) : nullptr;
+  const bool many = k && k->cat == kNotes && bi < (int)k->ins.size() && k->ins[bi] == "notes";
+  std::erase_if(cables, [&](const Cable& c) { return c.b == b && c.bi == bi && (!many || (c.a == a && c.ao == ao)); });
   cables.push_back({a, b, ao, bi});
 }
 
@@ -324,7 +381,13 @@ Layout layout(const Mod& m, const Kind& k) {
   const float cl = T.left() + (k.ins.empty() ? 5 : 15), cr = T.right() - (k.outs.empty() ? 5 : 15), cb = T.bottom() - 3;
   float ct = T.top() + 15;
   std::vector<const Knob*> nums, words;
-  for (auto& q : k.knobs) (q.list() ? words : nums).push_back(&q);
+  for (auto& q : k.knobs) {
+    if (q.formula) {
+      const SkRect h = SkRect::MakeLTRB(cl, ct, cr, ct + 13);
+      L.ctls.push_back({Ctl::Maths, &q, "", h.centerX(), h.centerY(), 0, h});
+      ct += 15;
+    } else (q.list() ? words : nums).push_back(&q);
+  }
   if (!words.empty()) {
     const float each = (cr - cl) / words.size();
     for (size_t j = 0; j < words.size(); ++j) {

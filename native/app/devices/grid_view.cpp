@@ -4,6 +4,9 @@
 // Fortuan Native: the Grid's patch you can touch, see grid_view.h.
 #include "devices/grid_view.h"
 #include "devices/grid_front.h"
+#include "devices/grid_steps.h"
+#include "../../common/formula.h"
+#include "clips/clips.h"
 #include "core/ui/materials.h"
 
 #include <yoga/Yoga.h>
@@ -47,6 +50,7 @@ const ui::Icon kAdd{24, {{"M12 4v16M4 12h16", 2.6f}}};
 const ui::Icon kBig{24, {{"M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", 2}}};
 const ui::Icon kIn{24, {{"M16.5 10.5a6 6 0 1 1-12 0a6 6 0 1 1 12 0M15 15l5 5M8 10.5h5M10.5 8v5", 2}}};
 const ui::Icon kOut{24, {{"M16.5 10.5a6 6 0 1 1-12 0a6 6 0 1 1 12 0M15 15l5 5M8 10.5h5", 2}}};
+const ui::Icon kRow{24, {{"M3 8h5v8H3zM16 8h5v8h-5zM9 12h5M12 9.5l2.5 2.5-2.5 2.5", 2}}};
 const ui::Icon kFit{24, {{"M4 4h6v6H4zM14 14h6v6h-6zM14 4h6v6h-6zM4 14h6v6H4z", 2}}};
 
 // a flat button with an icon and, under it, a word
@@ -198,7 +202,7 @@ bool runs(const std::string& t) {  // its little screen moves while a note sound
   for (const char* q : {"osc", "sub", "wt", "pulse", "super", "noise", "lfo", "sh"}) if (t == q) return true;
   return false;
 }
-bool lights(const std::string& t, const Kind& k) { return t == "note" || t == "out" || k.cat == 1 || k.cat == 4; }  // oscillators, modulators
+bool lights(const std::string& t, const Kind& k) { return t == "note" || t == "nin" || t == "nout" || t == "out" || k.cat == 1 || k.cat == 4; }  // oscillators, modulators
 
 // tm: seconds the patch has been sounding, the waves run with it
 void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor col, float tm = 0) {
@@ -275,6 +279,28 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
       const float x = u * 2 - 1;
       return t == "fold" ? std::sin(x * a * 1.5707963f) : t == "drive" ? std::tanh(x * a) / std::tanh(a) : std::round(x * st) / st;
     });
+  } else if (t == "form") {  // what goes in from left to right, what comes out as the height
+    al::Formula f;
+    f.load(true, W("e"));
+    double y = 0;
+    plot([&](float u) { y = f.run(u * 2 - 1, 0, P("a"), P("b"), y); return (float)std::clamp(y, -1.1, 1.1); });
+  } else if (k.cat == kNotes) {  // notes as bars: left to right in time, higher = higher
+    auto bar = [&](float x0, float x1, float up, float a = 1) {
+      const float y = r.centerY() - std::clamp(up, -1.f, 1.f) * (h * .5f - 3);
+      c->drawRect(SkRect::MakeLTRB(r.left() + 2 + x0 * (w - 4), y - 1.2f, r.left() + 2 + x1 * (w - 4), y + 1.2f), fill(withAlpha(col, a)));
+    };
+    if (t == "ntrans") { bar(.05f, .45f, 0, .35f); bar(.55f, .95f, P("semi") / 24); }
+    else if (t == "nchance") for (int i = 0; i < 6; ++i) bar(i / 6.f + .02f, i / 6.f + .12f, 0, (i * 5 % 6 + .5f) / 6 < P("amt") / 100 ? 1 : .2f);
+    else if (t == "nlevel") for (int i = 0; i < 4; ++i) bar(i * .25f + .03f, i * .25f + .2f, 0, std::clamp(.55f + P("lvl") / 200, .08f, 1.f));
+    else if (t == "nlength") { const float l = std::log2(P("len") / .0625f) / 7; bar(.05f, .95f, 0, .18f); bar(.05f, .1f + .85f * l, 0); }
+    else if (t == "nwait") { const float l = std::log2(P("time") / .0625f) / 6; bar(.05f, .25f, 0, .25f); bar(.1f + .6f * l, .3f + .6f * l, 0); }
+    else if (t == "nrepeat") { const int n = W("how") == "held" ? 8 : (int)P("n"); float a = 1; for (int i = 0; i < std::min(n, 10); ++i, a *= 1 - P("fade") / 100) bar(i * .1f + .01f, i * .1f + .08f, i * P("semi") / 24, std::max(.12f, a)); }
+    else if (t == "nkey") for (int i = 0; i < 5; ++i) bar(i * .2f + .02f, i * .2f + .16f, -.8f + i * .4f, i % 2 ? .45f : 1);
+    else if (t == "nchord") { bar(.2f, .8f, -.6f); for (const char* q : {"a", "b", "c"}) if (P(q) != 0) bar(.2f, .8f, -.6f + P(q) / 12, .3f + .6f * P("lvl") / 100); }
+    else if (t == "nsteps") for (int i = 0; i < (int)P("n"); ++i) { const std::string q = "s" + std::to_string(i + 1); bar(i * .125f + .01f, i * .125f + .11f, P(q.c_str()) / 24); }
+    else if (t == "nsplit") { const float y = r.centerY() - (P("key") - 64) / 64 * h * .4f; c->drawLine(r.left(), y, r.right(), y, stroke(col, 1.2f)); bar(.2f, .45f, .75f, .8f); bar(.55f, .8f, -.75f, .4f); }
+  } else if (t == "ndice") {
+    for (int i = 0; i < 6; ++i) c->drawCircle(r.left() + (i + .5f) * w / 6, r.centerY() - std::fmod(std::sin((i + 1) * 91.7f) * 43758.5f, 1.f) * h * .35f, 1.6f, fill(col));
   } else if (t == "ring") {
     plot([&](float u) { return std::sin(u * 18.849556f) * std::sin(u * 18.849556f * P("ratio")); });
   } else if (t == "adsr") {
@@ -307,7 +333,7 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
 }
 
 SkColor socketColor(const std::string& n) {
-  return n == "gate" ? 0xfff5d33c : n == "fm" ? 0xffff9a3c : n == "cut" || n == "morph" || n == "cv" || n == "1st" || n == "2nd" ? 0xffb583ff : flatPage(0xffd6d8e0);
+  return n == "gate" ? 0xfff5d33c : n == "notes" ? cats()[kNotes].color : n == "fm" ? 0xffff9a3c : n == "cut" || n == "morph" || n == "cv" || n == "1st" || n == "2nd" || n == "m" ? 0xffb583ff : flatPage(0xffd6d8e0);
 }
 std::string shortWord(const std::string& w) {
   static const std::map<std::string, std::string> m = {{"lowpass", "LP"}, {"highpass", "HP"}, {"bandpass", "BP"}, {"notch", "Nt"}, {"peaking", "Pk"}};
@@ -316,6 +342,17 @@ std::string shortWord(const std::string& w) {
 }
 const char* kHelp = "How Grid works";
 }  // namespace
+
+void modulePicture(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r) { screen(c, m, k, r, cats()[k.cat].color); }
+
+void askFormula(ui::Window& w, const std::string& now, std::function<void(const std::string&)> done) {
+  ui::askText(w, "Formula: x is what comes in, a and b are the dials", now, [&w, done](const std::string& t) {
+    al::Formula f;
+    std::string why;
+    if (f.compile(t, &why)) { done(t); return; }
+    ui::openDialog(w, "Can't read formula", why, {"Cancel", "Edit"}, [&w, t, done](int i) { if (i == 1) askFormula(w, t, done); });
+  });
+}
 
 // ------------------------------------------------------------------------------------------------- GridView
 GridView::GridView(GridHost host, bool big, GridLook look) : fHost(std::move(host)), fBig(big), fLook(look), fFit(look.z <= 0) {
@@ -331,6 +368,7 @@ GridView::GridView(GridHost host, bool big, GridLook look) : fHost(std::move(hos
                                  [this] { if (fHost.bigEditor) fHost.bigEditor(); });
   fEditor = ed;
   put(ed, -1, 8, 32, -1);
+  put(this->add<IconWord>(kRow, "Steps", "Show this device as steps, from left to right. The same device, without cables.", [this] { if (onSteps) onSteps(); }), -1, 43, 74, -1);
   put(this->add<IconWord>(kFit, "Fit", "Fit to view: zooms so every module is visible.", [this] { fit(); }), -1, 43, 32, -1);
   put(this->add<IconWord>(kIn, "", "Zoom in", [this] { zoomStep(1); }), -1, -1, 32, 30);
   put(this->add<IconWord>(kOut, "", "Zoom out", [this] { zoomStep(-1); }), -1, -1, 32, 8);
@@ -433,7 +471,7 @@ Cursor GridView::cursorAt(SkPoint p, uint32_t) const {
   if (h.in >= 0 || h.out >= 0) return Cursor::Cross;
   if (h.ctl >= 0) {
     const Mod& m = patch().mods[h.mod];
-    return layout(m, *kind(m.type)).ctls[h.ctl].what == Ctl::Opt ? Cursor::Point : Cursor::SizeV;
+    return layout(m, *kind(m.type)).ctls[h.ctl].what == Ctl::Opt || layout(m, *kind(m.type)).ctls[h.ctl].what == Ctl::Maths ? Cursor::Point : Cursor::SizeV;
   }
   return h.mod >= 0 ? Cursor::Grab : Cursor::None;
 }
@@ -484,6 +522,18 @@ bool GridView::pointer(const PointerEvent& e, SkPoint p) {
       const std::string name = c.k->p.k;
       if (c.what == Ctl::Opt) {
         if (m.word(*c.k) != c.word) { q.set(h.mod, name, Value::str(c.word)); edit(q, "g"); }
+        invalidate();
+        return true;
+      }
+      if (c.what == Ctl::Maths) {
+        if (window()) askFormula(*window(), m.word(*c.k), [this, w = std::weak_ptr<int>(fAlive), id = fHeldId, name](const std::string& t) {
+          if (w.expired()) return;
+          Patch g = patch();
+          const int i = g.find(id);
+          if (i < 0) return;
+          g.set(i, name, Value::str(t));
+          edit(g, "g");
+        });
         invalidate();
         return true;
       }
@@ -571,12 +621,14 @@ bool GridView::pointer(const PointerEvent& e, SkPoint p) {
   }
   if (was == Cable) {
     Patch q = patch();
+    const int from = q.find(fHeldId);
+    const Kind* src = from >= 0 ? kind(q.mods[from].type) : nullptr;
     for (auto& m : q.mods) {
       const Kind* k = kind(m.type);
-      if (!k || m.id == fHeldId || q.find(fHeldId) < 0) continue;
+      if (!k || !src || m.id == fHeldId) continue;
       const Layout L = layout(m, *k);
       for (size_t i = 0; i < L.ins.size(); ++i)
-        if (SkPoint::Distance(L.ins[i], w) < 10) {
+        if (SkPoint::Distance(L.ins[i], w) < 10 && plugs(*src, fHeld.out, *k, (int)i)) {
           q.plug(fHeldId, fHeld.out, std::string(m.id), (int)i);
           edit(q, "g");
           hearNote();
@@ -619,7 +671,7 @@ void GridView::moduleMenu(int m, SkPoint win, int ctl) {
   head.head = true;
   items.push_back(head);
   const std::vector<Ctl> ctls = layout(p.mods[m], *kind(p.mods[m].type)).ctls;
-  if (ctl >= 0 && ctl < (int)ctls.size() && ctls[ctl].what != Ctl::Opt) {  // on a time or a rate: the number of a note length, once
+  if (ctl >= 0 && ctl < (int)ctls.size() && ctls[ctl].k->number()) {  // on a time or a rate: the number of a note length, once
     const ParamDef q = ctls[ctl].k->p;
     ui::MenuItem note = noteMenu(q, 0, [this, id, q](double beats) {
       Patch g = patch();
@@ -630,7 +682,7 @@ void GridView::moduleMenu(int m, SkPoint win, int ctl) {
     }, nullptr);
     if (!note.label.empty()) items.push_back(std::move(note));
   }
-  if (ctl >= 0 && ctl < (int)ctls.size() && ctls[ctl].what != Ctl::Opt) {
+  if (ctl >= 0 && ctl < (int)ctls.size() && ctls[ctl].k->number()) {
     const std::string k = ctls[ctl].k->p.k;
     const bool on = p.onFront(id, k);
     ui::MenuItem front{on ? "Take Off Front" : "Put on Front", [this, id, k] {
@@ -667,8 +719,7 @@ void GridView::addMenu(SkPoint win, bool here, SkPoint cell) {
     const SkRect b = patch().bounds();
     cell = {std::round(b.left() / kCell), std::round(b.top() / kCell)};
   }
-  // the effect has no keys to follow; the instrument has no track coming in
-  auto fits = [this](const grid::Kind& k) { return fHost.effect ? k.type != "note" && k.type != "vel" && k.type != "key" : k.type != "in"; };
+  auto fits = [this](const grid::Kind& k) { return k.fits(fHost.make); };  // an effect has no keys to follow, an instrument no track coming in
   auto card = std::make_unique<Card>("add module");
   Card* box = card.get();
   box->row().gap(6).alignItems(0);
@@ -677,6 +728,7 @@ void GridView::addMenu(SkPoint win, bool here, SkPoint cell) {
   for (size_t ci = 0; ci < cats().size(); ++ci) {
     int n = 1;
     for (auto& k : kinds()) if (k.cat == (int)ci && fits(k)) ++n;
+    if (n == 1) continue;
     if (rows + n > 12) { col = box->add<ui::View>(); col->gap(1); rows = 0; }  // the next column
     rows += n;
     auto* h = col->add<ui::Label>(cats()[ci].name, 1, ui::Label::Mut, 600);
@@ -745,7 +797,7 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
     a.moveTo(T.right() - 9, T.top() + 5.2f).lineTo(T.right() - 6, T.top() + 7.6f).lineTo(T.right() - 9, T.top() + 10).close();
     c->drawPath(a.detach(), fill(col));
   }
-  if (m.type == "note") {  // five keys
+  if (m.type == "note" || m.type == "nin" || m.type == "nout") {  // five keys
     const float kx = T.centerX() - 16, ky = T.top() + 20;
     for (int i = 0; i < 5; ++i) c->drawRect(SkRect::MakeXYWH(kx + i * 6.6f, ky, 5.6f, 16), fill(flatPage(0xffe6e7ea)));
     for (int i : {0, 1, 3}) c->drawRect(SkRect::MakeXYWH(kx + i * 6.6f + 4, ky, 3.6f, 10), fill(flatPage(0xff16171b)));
@@ -768,6 +820,14 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
       } else {
         say(c, shortWord(q.word), q.x, q.y + 2.6f, f75, on ? flatPage(0xff0b0c0f) : flatPage(SkColorSetARGB(153, 220, 222, 230)), 1);
       }
+      continue;
+    }
+    if (q.what == Ctl::Maths) {
+      c->drawRRect(round(q.hit, 2), fill(fHot.mod == index && fHot.ctl == (int)i ? flatPage(0xff2c2f37) : flatPage(0xff1f2126)));
+      std::string s = m.word(*q.k);
+      bool cut = false;
+      while (s.size() > 1 && utf8::width(f75, s) > q.hit.width() - 12) { s.pop_back(); while (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0x80) s.pop_back(); cut = true; }
+      say(c, cut ? s + "\xE2\x80\xA6" : s, q.hit.left() + 4, q.y + 2.8f, f75, flatPage(0xffeef0f4));
       continue;
     }
     const double v = m.num(*q.k);
@@ -801,12 +861,12 @@ void GridView::drawModule(SkCanvas* c, const ui::Ctx& x, const Mod& m, const Kin
     const SkPoint q = L.ins[i];
     c->drawCircle(q.x(), q.y(), 3.2f, fill(flatPage(0xff0c0d10)));
     c->drawCircle(q.x(), q.y(), 3.2f, stroke(socketColor(k.ins[i]), 1.5f));
-    if (k.ins[i] != "in") say(c, k.ins[i], q.x() - 3, q.y() + 10, f6, flatPage(SkColorSetARGB(102, 220, 222, 230)));
+    if (k.ins[i] != "in" && k.ins[i] != "notes") say(c, k.ins[i], q.x() - 3, q.y() + 10, f6, flatPage(SkColorSetARGB(102, 220, 222, 230)));
   }
   for (size_t i = 0; i < L.outs.size(); ++i) {
     const SkPoint q = L.outs[i];
     c->drawCircle(q.x(), q.y(), 3.4f, fill(col));
-    if (k.outs[i] != "out") say(c, k.outs[i], q.x() + 3, q.y() + 10, f6, flatPage(SkColorSetARGB(102, 220, 222, 230)), 2);
+    if (k.outs[i] != "out" && k.outs[i] != "notes") say(c, k.outs[i], q.x() + 3, q.y() + 10, f6, flatPage(SkColorSetARGB(102, 220, 222, 230)), 2);
   }
 }
 
@@ -988,9 +1048,11 @@ GridWindow::GridWindow(std::string title, GridHost host, SkSize size) : fHost(ho
   };
   auto* plus = btn("+ Module", "Add a module (or right-click empty space)", nullptr);
   plus->onClick = [this, plus] { const SkRect r = plus->winRect(); fView->addMenu({r.left(), r.bottom() + 2}, false, {0, 0}); };
-  btn("Fit", "Zooms so every module is visible", [this] { fView->fit(); });
-  btn("\xE2\x88\x92", "Zoom out", [this] { fView->zoomStep(-1); });
-  btn("+", "Zoom in", [this] { fView->zoomStep(1); });
+  fAsSteps = btn("Steps", "One step after the other, from left to right", [this] { showSteps(true); });
+  fAsCables = btn("Cables", "Every module and every cable. The same device", [this] { showSteps(false); });
+  fCableTools.push_back(btn("Fit", "Zooms so every module is visible", [this] { fView->fit(); }));
+  fCableTools.push_back(btn("\xE2\x88\x92", "Zoom out", [this] { fView->zoomStep(-1); }));
+  fCableTools.push_back(btn("+", "Zoom in", [this] { fView->zoomStep(1); }));
   auto* q = btn("?", kHelp, nullptr);
   q->onClick = [this, q] { const SkRect r = q->winRect(); fView->help({r.left(), r.bottom() + 340}); };
   auto* note = head->add<ui::Label>(
@@ -1001,7 +1063,8 @@ GridWindow::GridWindow(std::string title, GridHost host, SkSize size) : fHost(ho
 #endif
       0, ui::Label::Mut);
   note->lines(1).grow().shrink(1);
-  fTab = ui::addWinTab(this, head, (fHost.effect ? "Grid FX \xC2\xB7 " : "Grid \xC2\xB7 ") + title, [this] { close(); }, [this] {
+  fCableTools.insert(fCableTools.end(), {plus, q, note});
+  fTab = ui::addWinTab(this, head, deviceName(fHost.make) + std::string(" \xC2\xB7 ") + title, [this] { close(); }, [this] {
     return std::vector<ui::MenuItem>{{"Fit: every module visible", [this] { fView->fit(); }}, {"Zoom in", [this] { fView->zoomStep(1); }}, {"Zoom out", [this] { fView->zoomStep(-1); }}};
   });
   fTab->canFill();
@@ -1011,17 +1074,43 @@ GridWindow::GridWindow(std::string title, GridHost host, SkSize size) : fHost(ho
     fFront->height(fFront->empty() ? 46 : 92);
     relayout();
   };
+  fSteps = add<StepsView>(host, true);
+  fSteps->onEdited = [this] { fFront->refresh(); };
+  fSteps->grow().shrink(1);
   fView = add<GridView>(std::move(host), true);
   fView->onEdited = [this] { fFront->refresh(); };
   fView->grow();
+  fFront->onEdited = [this] { if (!fSteps->hidden()) fSteps->refresh(); };
+  sync();
   fView->onLook = [this] {
     if (onLook) onLook();
     if (fDrawn.on || link().on) wakeAt(now());
   };
 }
+void GridWindow::showSteps(bool on) {
+  Patch p = Patch::read(fHost.patch());
+  if (p.steps(fHost.make) == on) return;
+  p.look = on ? "steps" : "cables";
+  fHost.edit(p.write(), "gpos");
+  sync();
+}
+
+void GridWindow::sync() {
+  const bool on = Patch::read(fHost.patch()).steps(fHost.make);
+  fAsSteps->setOn(on);
+  fAsCables->setOn(!on);
+  for (ui::View* v : fCableTools) v->setHidden(on);
+  if (on) fSteps->refresh();
+  if (fSteps->hidden() == on || fView->hidden() != on) {
+    fSteps->setHidden(!on);
+    fView->setHidden(on);
+    relayout();
+  }
+}
+
 GridWindow::~GridWindow() { if (onGone) onGone(); }
 
-void GridWindow::setTitle(const std::string& t) { fTab->setName((fHost.effect ? "Grid FX \xC2\xB7 " : "Grid \xC2\xB7 ") + t); }
+void GridWindow::setTitle(const std::string& t) { fTab->setName(deviceName(fHost.make) + std::string(" \xC2\xB7 ") + t); }
 
 void GridWindow::close() {
   if (!window()) return;
@@ -1033,6 +1122,7 @@ void GridWindow::close() {
 void GridWindow::refresh() {
   if (!fHost.patch().isObj()) { close(); return; }
   fFront->refresh();
+  sync();
   fView->invalidate();
 }
 
@@ -1074,7 +1164,7 @@ SkRect GridWindow::shown() const {
 GridWindow::Link GridWindow::link() const {
   Link k;
   SkRect d;
-  if (!device || !device(d) || d.isEmpty()) return k;
+  if (fView->hidden() || !device || !device(d) || d.isEmpty()) return k;
   const SkRect r = winRect();
   k.up = d.bottom() <= r.top() + 4;
   if (!k.up && r.bottom() >= d.top() - 4) return k;

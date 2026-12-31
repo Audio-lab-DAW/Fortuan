@@ -22,6 +22,7 @@
 #include "devices/dock.h"
 #include "devices/grid_front.h"
 #include "devices/grid_patch.h"
+#include "devices/grid_steps.h"
 #include "devices/grid_view.h"
 #include "devices/song_link.h"
 #include "include/core/SkCanvas.h"
@@ -83,7 +84,7 @@ void ownEffects(const dev::DeviceDef& d) {
     const Value M = g.get("mods");
     for (size_t i = 0; i < M.size(); ++i)
       for (const auto& q : dev::grid::kind(std::string(M.at(i).get("type").str()))->knobs)
-        if (!q.list()) p.set(fm::key("g" + std::to_string(i) + "_" + q.p.k), M.at(i).get("p").get(q.p.k).isNum() ? M.at(i).get("p").get(q.p.k) : Value::num(q.p.def));
+        if (q.number()) p.set(fm::key("g" + std::to_string(i) + "_" + q.p.k), M.at(i).get("p").get(q.p.k).isNum() ? M.at(i).get("p").get(q.p.k) : Value::num(q.p.def));
     al::JValue j;
     std::string e;
     al::parseJson(fm::json::toText(p.build()), j, e);
@@ -130,26 +131,105 @@ void ownEffects(const dev::DeviceDef& d) {
     for (const auto& f : dev::grid::Patch::read(g).frontItems()) check(!f.n.empty(), pr.name + ": front dial named");
     check(dev::grid::Patch::read(g).frontItems().size() == g.get("front").get("items").size(), pr.name + ": every front dial has its knob");
     if (pr.id != "empty") {
-      const auto bad = dev::deviceProblems(g, true);
+      const auto bad = dev::deviceProblems(g, dev::grid::Make::Effect);
       check(bad.empty(), pr.name + ": passes the check before sharing" + (bad.empty() ? std::string() : " (" + bad[0] + ")"));
     }
     if (pr.id == "wobble") {
       const Value none = parse("{\"mods\":[],\"cables\":[],\"v\":3}");
-      const Value fixed = dev::deviceFix(none, true);
+      const Value fixed = dev::deviceFix(none, dev::grid::Make::Effect);
       std::vector<float> fL, fR;
-      check(!dev::deviceProblems(none, true).empty() && dev::deviceProblems(fixed, true).empty(), "the check mends an empty patch");
+      check(!dev::deviceProblems(none, dev::grid::Make::Effect).empty() && dev::deviceProblems(fixed, dev::grid::Make::Effect).empty(), "the check mends an empty patch");
       run(fixed, 100, fL, fR);
       check(diff(fL, L) < 1.0 && diff(fL, L) >= 0, "the mended patch sounds");
       std::vector<float> tL, tR;
       run(g, 100, tL, tR, "g1_cut", 6000);
       check(diff(tL, oL, N / 2) > .01, "a knob turned while it plays changes the sound");
-      const std::string file = dev::deviceText(g, true);
+      const std::string file = dev::deviceText(g, dev::grid::Make::Effect);
       std::string why;
-      check(fm::equal(dev::deviceFrom(file, true, &why), dev::grid::Patch::read(g).write()), "a device file opens as it was saved");
-      check(dev::deviceFrom(file, false, &why).isNull() && !why.empty(), "an effect's file is not opened as an instrument");
-      check(dev::deviceFrom("{\"mods\":1}", true, &why).isNull(), "another file is turned down");
+      check(fm::equal(dev::deviceFrom(file, dev::grid::Make::Effect, &why), dev::grid::Patch::read(g).write()), "a device file opens as it was saved");
+      check(dev::deviceFrom(file, dev::grid::Make::Instrument, &why).isNull() && !why.empty(), "an effect's file is not opened as an instrument");
+      check(dev::deviceFrom("{\"mods\":1}", dev::grid::Make::Effect, &why).isNull(), "another file is turned down");
     }
   }
+}
+// the steps: the same patch read as a row, and each edit of it (devices/grid_steps.h)
+void steps() {
+  using namespace dev::grid;
+  auto add = [](Patch& p, const char* t, double x) { return p.mods[(size_t)p.add(t, x, 1)].id; };
+  auto row = [](const Patch& p) {
+    std::string s;
+    for (auto& q : readSteps(p).steps) {
+      s += (s.empty() ? "" : " ") + p.mods[(size_t)q.mod].type;
+      for (auto& x : q.sides) s += (x.moves ? "<" : "+") + p.mods[(size_t)x.mod].type;
+    }
+    return s;
+  };
+  auto is = [&](const Patch& p, const std::string& want, const char* what) { check(row(p) == want, std::string(what) + ": " + row(p)); };
+  Patch p;
+  const std::string in = add(p, "in", 0), out = add(p, "out", 10);
+  is(p, "out", "nothing plugged in");
+  p.plug(in, 0, out, 0);
+  is(p, "in out", "straight through");
+  const std::string f = stepBefore(p, out, "filt"), d = stepBefore(p, out, "drive");
+  is(p, "in filt drive out", "a step is added before another");
+  check(stepBefore(p, out, "osc").empty() && stepBefore(p, out, "lfo").empty() && stepBefore(p, out, "ntrans").empty(), "what sound does not go through is not a step");
+  const std::string l = stepMover(p, f, "lfo");
+  is(p, "in filt<lfo drive out", "an LFO moves the filter");
+  check(!canMove(p, f) && !canMove(p, d) && stepMover(p, f, "lfo").empty(), "one control input, one mover");
+  check(stepSwap(p, f, d), "two steps change places");
+  is(p, "in drive filt<lfo out", "with what moves them");
+  check(!stepSwap(p, in, d) && !stepSwap(p, f, out), "the ways in and out stay where they are");
+  for (size_t a = 0; a < p.mods.size(); ++a) for (size_t b = 0; b < a; ++b)
+    check(!SkRect::Intersects(layout(p.mods[a], *kind(p.mods[a].type)).box, layout(p.mods[b], *kind(p.mods[b].type)).box), "no module lies on another");
+  stepRemove(p, in);
+  is(p, "in drive filt<lfo out", "the way in cannot be removed");
+  stepRemove(p, f);
+  is(p, "in drive out", "a step goes, its LFO goes with it");
+  check(p.mods.size() == 3 && readSteps(p).loose == 0, "nothing is left over");
+  const std::string m = stepBefore(p, out, "mix"), o = add(p, "noise", 5);
+  p.plug(o, 0, m, 1);
+  is(p, "in drive mix+noise out", "what is mixed in stands in the card");
+  add(p, "verb", 20);
+  check(readSteps(p).loose == 1, "a module on its own is counted");
+  Patch round;
+  round.mods = p.mods;
+  round.plug(d, 0, d, 0);
+  round.plug(d, 0, out, 0);
+  is(round, "drive out", "a loop of cables ends");
+  // notes: several may come together, a note cable fits no control input
+  Patch n;
+  const std::string ni = add(n, "nin", 0), no = add(n, "nout", 30), c = add(n, "nchance", 5), t = add(n, "ntrans", 12);
+  n.plug(ni, 0, c, 0);
+  n.plug(c, 0, no, 0);
+  n.plug(c, 1, t, 0);
+  n.plug(t, 0, no, 0);
+  check(n.cables.size() == 4, "a note input takes as many cables as come");
+  is(n, "nin nchance nout+ntrans", "the other way of the notes stands in the last card");
+  check(!plugs(*kind("nin"), 0, *kind("ntrans"), 1) && !plugs(*kind("lfo"), 0, *kind("ntrans"), 0) && plugs(*kind("ndice"), 0, *kind("ntrans"), 1), "notes and controls keep to their own inputs");
+}
+
+// the Formula module, heard through Grid FX's engine
+void formula() {
+  auto out = [](const char* e, float in) {
+    al::JValue j;
+    std::string err;
+    al::parseJson(std::string("{\"mix\":100,\"g\":{\"mods\":[{\"id\":\"i\",\"type\":\"in\",\"p\":{}},{\"id\":\"f\",\"type\":\"form\",\"p\":{\"e\":\"") + e +
+                  "\"}},{\"id\":\"o\",\"type\":\"out\",\"p\":{}}],\"cables\":[{\"a\":\"i\",\"ao\":0,\"b\":\"f\",\"bi\":0},{\"a\":\"f\",\"ao\":0,\"b\":\"o\",\"bi\":0}]},\"g1_a\":2,\"g1_b\":1,\"g2_lvl\":1}", j, err);
+    al::RenderContext c;
+    c.sampleRate = 48000;
+    auto dv = al::deviceRegistry().at("grfx")(c);
+    dv->init(j);
+    dv->ready();
+    std::vector<float> L(128, in), R(128, -in), oL(128), oR(128);
+    for (int k = 0; k < 40; ++k) dv->process(L.data(), R.data(), oL.data(), oR.data(), 128);
+    return std::pair<float, float>{oL[127], oR[127]};
+  };
+  auto near = [](float a, double b) { return std::fabs(a - b) < 1e-3; };
+  auto a = out("tanh(x*a)", .3f), b = out("x*b/2", .3f), c = out("broken(", .3f), d = out("x*1000", .3f);
+  check(near(a.first, std::tanh(.6)) && near(a.second, -std::tanh(.6)), "a formula shapes left and right (" + std::to_string(a.first) + ")");
+  check(near(b.first, .15), "with its dials");
+  check(near(c.first, .3), "one that cannot be read lets the sound through");
+  check(std::isfinite(d.first) && std::fabs(d.first) <= 4.01f, "and none is louder than 4");
 }
 }  // namespace
 
@@ -188,6 +268,8 @@ int main(int argc, char** argv) {
   app->showDevices(true);
   app->arrangement()->selectTrack(0);
   ownEffects(*cat.fx("grfx"));
+  steps();
+  formula();
   auto* D = app->devicesDock();
   auto* S = app->arrangement()->song();
   auto& E = app->arrangement()->engine();
@@ -506,6 +588,25 @@ int main(int argc, char** argv) {
     D->gridEditor(id);
     ready();
     check(D->gridWindow() != nullptr, "the big editor opens for the effect");
+    check(!D->gridWindow()->steps()->hidden() && D->gridWindow()->view()->hidden(), "an own effect starts as steps");
+    png("own-effect-steps.png");
+    {  // a step more and away again, by hand
+      dev::StepsView* T = D->gridWindow()->steps();
+      std::vector<ui::View*> plus;
+      std::function<void(ui::View*)> all = [&](ui::View* v) { if (v->describe() == "+") plus.push_back(v); for (auto& k : v->children()) all(k.get()); };
+      all(T);
+      check(plus.size() == 2, "a + before each step that takes sound");
+      if (!plus.empty()) {
+        const SkRect r = plus.back()->winRect();
+        click({r.centerX(), r.centerY()});
+        settle(0.2);
+        png("own-effect-steps-add.png");
+        app->ui().closeLayersAbove(D->gridWindow());
+      }
+    }
+    D->gridWindow()->showSteps(false);
+    ready();
+    check(D->gridWindow()->steps()->hidden() && !D->gridWindow()->view()->hidden() && fx().get("p").get("g").get("look").str() == "cables", "the switch shows the cables, and the song keeps it");
     png("own-effect-editor.png");
     dev::GridView* W = D->gridWindow()->view();
     auto at = [&](SkPoint world) { const SkPoint q = W->toView(world); const SkRect r = W->winRect(); return SkPoint{r.left() + q.x(), r.top() + q.y()}; };
@@ -540,6 +641,42 @@ int main(int argc, char** argv) {
     ready();
     check(!D->gridWindow(), "the editor closes again");
     png("own-effect-device-front.png");
+    // the same as a note effect
+    check(app->frame().cmds.run("fx.grnt.add"), "Add Grid Notes");
+    ready();
+    const Value F = S->value().get("tracks").at(1).get("fx");
+    std::string note;
+    for (size_t i = 0; i < F.size(); ++i) if (F.at(i).get("type").str() == "grnt") note = std::string(F.at(i).get("id").str());
+    check(!note.empty() && D->chain()->panel(note) && D->chain()->panel(note)->grid(), "the note effect shows in the device dock");
+    png("own-notes-device.png");
+    D->gridEditor(note);
+    ready();
+    check(D->gridWindow() && !D->gridWindow()->steps()->hidden(), "and opens as steps");
+    png("own-notes-steps.png");
+    if (D->gridWindow()) {
+      D->gridWindow()->showSteps(false);
+      ready();
+      png("own-notes-cables.png");
+      clickOn("+ Module");
+      check(find("add Chance") && find("add Formula") && !find("add Filter") && !find("add Reverb"), "only what works on notes is offered");
+      png("own-notes-add.png");
+      app->ui().closeLayersAbove(nullptr);
+    }
+    D->gridEditor(note);
+    for (const auto& pr : cat.fx("grnt")->presets) {
+      dev::DeviceState st = dev::DeviceState::fresh(*cat.fx("grnt"), "n");
+      st.apply(*cat.fx("grnt"), pr);
+      const auto q = dev::grid::Patch::read(st.nest["g"]);
+      const auto bad = dev::deviceProblems(st.nest["g"], dev::grid::Make::Notes);
+      check(pr.id == "empty" || bad.empty(), pr.name + ": passes the check" + (bad.empty() ? std::string() : " (" + bad[0] + ")"));
+      check(q.frontItems().size() == st.nest["g"].get("front").get("items").size(), pr.name + ": every front dial has its knob");
+      for (auto& cb : q.cables) check(dev::grid::plugs(*dev::grid::kind(q.mods[q.find(cb.a)].type), cb.ao, *dev::grid::kind(q.mods[q.find(cb.b)].type), cb.bi), pr.name + ": every cable fits");
+      for (auto& m : q.mods) check(dev::grid::kind(m.type)->fits(dev::grid::Make::Notes), pr.name + ": every module works on notes");
+    }
+    const Value none = parse("{\"mods\":[],\"cables\":[],\"v\":3}");
+    check(dev::deviceProblems(dev::deviceFix(none, dev::grid::Make::Notes), dev::grid::Make::Notes).size() <= 1, "the check mends an empty note effect");
+    std::string why;
+    check(dev::deviceFrom(dev::deviceText(none, dev::grid::Make::Notes), dev::grid::Make::Effect, &why).isNull() && why.find("Grid Notes") != std::string::npos, "a note effect's file says where it belongs");
     app->arrangement()->selectTrack(0);
     ready();
   }

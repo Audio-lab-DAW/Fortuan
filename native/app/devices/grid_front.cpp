@@ -28,7 +28,7 @@ int colorOf(const Value& front) {
 // the ids of the modules whose signal reaches an Output
 std::set<std::string> heard(const Patch& p) {
   std::set<std::string> s;
-  for (auto& m : p.mods) if (m.type == "out") s.insert(m.id);
+  for (auto& m : p.mods) if (m.type == "out" || m.type == "nout") s.insert(m.id);
   for (bool more = true; more;) {
     more = false;
     for (auto& k : p.cables) if (s.count(k.b) && s.insert(k.a).second) more = true;
@@ -42,39 +42,40 @@ bool wired(const Patch& p, const std::string& type) {
 // anything but the Output feeds the Output
 bool feeds(const Patch& p) {
   const std::set<std::string> s = heard(p);
-  return std::any_of(p.mods.begin(), p.mods.end(), [&](const Mod& m) { return m.type != "out" && s.count(m.id); });
+  return std::any_of(p.mods.begin(), p.mods.end(), [&](const Mod& m) { return m.type != "out" && m.type != "nout" && s.count(m.id); });
 }
 }  // namespace
 
-std::vector<std::string> deviceProblems(const Value& g, bool effect) {
+std::vector<std::string> deviceProblems(const Value& g, Make make) {
   const Patch p = Patch::read(g);
   std::vector<std::string> out;
-  if (!feeds(p)) out.push_back("Nothing reaches Output");
-  else if (effect && !wired(p, "in")) out.push_back("Track's sound is not used");
+  if (!feeds(p)) out.push_back(make == Make::Notes ? "Nothing reaches Notes Out" : "Nothing reaches Output");
+  else if (make == Make::Effect && !wired(p, "in")) out.push_back("Track's sound is not used");
+  else if (make == Make::Notes && !wired(p, "nin")) out.push_back("Track's notes are not used");
   if (p.front.get("name").str().empty()) out.push_back("No name");
   if (p.frontItems().empty()) out.push_back("No dials on front");
   return out;
 }
 
-Value deviceFix(const Value& g, bool effect) {
+Value deviceFix(const Value& g, Make make) {
   Patch p = Patch::read(g);
   auto first = [&p](const char* type) {
     for (auto& m : p.mods) if (m.type == type) return m.id;
     const int i = p.add(type, p.mods.empty() ? 0 : p.bounds().right() / kCell + 1, 1);
     return i < 0 ? std::string() : p.mods[i].id;
   };
-  if (effect && !feeds(p)) {  // the track's sound straight through
-    const std::string in = first("in"), o = first("out");
+  if (make != Make::Instrument && !feeds(p)) {  // the track's sound, or its notes, straight through
+    const std::string in = first(make == Make::Notes ? "nin" : "in"), o = first(make == Make::Notes ? "nout" : "out");
     if (!in.empty() && !o.empty()) p.plug(in, 0, o, 0);
   }
-  if (p.front.get("name").str().empty()) p.front = with(p.front, "name", Value::str(effect ? "My effect" : "My instrument"));
+  if (p.front.get("name").str().empty()) p.front = with(p.front, "name", Value::str(make == Make::Notes ? "My note effect" : make == Make::Effect ? "My effect" : "My instrument"));
   if (p.frontItems().empty()) {
     const std::set<std::string> s = heard(p);
     for (auto& m : p.mods) {  // one dial of each module that is heard, four at most
       const Kind* k = kind(m.type);
       if (!k || m.type == "out" || !s.count(m.id) || p.frontItems().size() >= 4) continue;
       for (auto& q : k->knobs)
-        if (!q.list()) { p.toggleFront(m.id, q.p.k); break; }
+        if (q.number()) { p.toggleFront(m.id, q.p.k); break; }
     }
     for (auto& m : p.mods)  // only the Output has a dial: its level
       if (m.type == "out" && p.frontItems().empty()) p.toggleFront(m.id, "lvl");
@@ -82,17 +83,17 @@ Value deviceFix(const Value& g, bool effect) {
   return p.write();
 }
 
-std::string deviceText(const Value& g, bool effect) {
+std::string deviceText(const Value& g, Make make) {
   if (!g.isObj()) return {};
   fm::ObjBuilder o;
   o.set(fm::key("fortuan"), Value::str("device"));
   o.set(fm::key("v"), Value::num(1));
-  o.set(fm::key("kind"), Value::str(effect ? "effect" : "instrument"));
+  o.set(fm::key("kind"), Value::str(make == Make::Notes ? "notes" : make == Make::Effect ? "effect" : "instrument"));
   o.set(fm::key("g"), g);
   return fm::json::toText(o.build());
 }
 
-Value deviceFrom(const std::string& text, bool effect, std::string* why) {
+Value deviceFrom(const std::string& text, Make make, std::string* why) {
   auto no = [&](const char* w) {
     if (why) *why = w;
     return Value();
@@ -101,7 +102,9 @@ Value deviceFrom(const std::string& text, bool effect, std::string* why) {
   std::string err;
   if (text.size() > kMaxText || !fm::json::read(text, j, err) || j.get("fortuan").str() != "device") return no("This is not a device file.");
   if (j.get("v").num() != 1) return no("This device was made with a newer Fortuan.");
-  if ((j.get("kind").str() == "effect") != effect) return no(effect ? "This is an instrument. Open it in a Grid track." : "This is an effect. Open it in a Grid FX device.");
+  const std::string_view is = j.get("kind").str();
+  if (const Make m = is == "notes" ? Make::Notes : is == "effect" ? Make::Effect : Make::Instrument; m != make)
+    return no(m == Make::Notes ? "This is a note effect. Open it in a Grid Notes device." : m == Make::Effect ? "This is an effect. Open it in a Grid FX device." : "This is an instrument. Open it in a Grid track.");
   const Value g = j.get("g");
   if (!g.get("mods").isArr() || !g.get("cables").isArr() || g.get("mods").size() > kMaxMods || g.get("cables").size() > kMaxCables)
     return no("This device file is damaged.");
@@ -116,6 +119,7 @@ FrontView::FrontView(GridHost host, bool inWindow) : fHost(std::move(host)), fWi
 void FrontView::write(Patch p, const std::string& key) {
   if (fHost.edit) fHost.edit(p.write(), key);
   refresh();
+  if (onEdited) onEdited();
 }
 
 void FrontView::refresh() {
@@ -189,6 +193,7 @@ void FrontView::build() {
       if (i < 0) return;
       g.set(i, def.k, Value::num(def.fromNorm(t)));
       if (fHost.edit) fHost.edit(g.write(), "gk:" + std::to_string(i) + ":" + def.k);
+      if (onEdited) onEdited();
     };
     d->onMenu = [this, id = f.m, k = def.k](SkPoint at) { dialMenu(id, k, at); };
     fDials.push_back(d);
@@ -243,13 +248,13 @@ void FrontView::fileMenu(SkPoint at) {
     fHost.openFile([this, w](const std::string& text) {
       if (w.expired()) return;
       std::string why;
-      const Value g = deviceFrom(text, fHost.effect, &why);
+      const Value g = deviceFrom(text, fHost.make, &why);
       if (g.isObj()) { if (fHost.edit) fHost.edit(g, "g"); refresh(); }
       else if (window()) ui::openDialog(*window(), "Can't open device", why, {"OK"}, [](int) {});
     });
   }});
   // picked for the builder, not built yet (docs/native-ui/soon.md)
-  for (const char* name : {"Steps View", "Formula Module", "Share Device"}) {
+  for (const char* name : {"Share Device"}) {
     ui::MenuItem it{name, {}};
     it.soon = true;
     items.push_back(std::move(it));
@@ -261,29 +266,29 @@ void FrontView::save() {
   auto write = [](const GridHost& host) {
     const Value g = host.patch();
     const std::string name(g.get("front").get("name").str());
-    host.saveFile(name.empty() ? "My device" : name, deviceText(g, host.effect));
+    host.saveFile(name.empty() ? "My device" : name, deviceText(g, host.make));
   };
-  const std::vector<std::string> bad = deviceProblems(fHost.patch(), fHost.effect);
+  const std::vector<std::string> bad = deviceProblems(fHost.patch(), fHost.make);
   if (bad.empty() || !window()) { write(fHost); return; }
   std::string text;
   for (auto& s : bad) text += (text.empty() ? "" : "\n") + s;
   ui::openDialog(*window(), "Check device", text, {"Fix and save", "Save anyway", "Cancel"},
                  [this, write, w = std::weak_ptr<int>(fAlive)](int i) {
     if (w.expired() || i < 0 || i > 1) return;
-    if (i == 0 && fHost.edit) { fHost.edit(deviceFix(fHost.patch(), fHost.effect), "g"); refresh(); }
+    if (i == 0 && fHost.edit) { fHost.edit(deviceFix(fHost.patch(), fHost.make), "g"); refresh(); }
     write(fHost);
   });
 }
 
 void FrontView::check() {
   if (!window()) return;
-  const std::vector<std::string> bad = deviceProblems(fHost.patch(), fHost.effect);
+  const std::vector<std::string> bad = deviceProblems(fHost.patch(), fHost.make);
   if (bad.empty()) { ui::openDialog(*window(), "Check device", "Ready to share", {"OK"}, [](int) {}); return; }
   std::string text;
   for (auto& s : bad) text += (text.empty() ? "" : "\n") + s;
   ui::openDialog(*window(), "Check device", text, {"Fix", "Cancel"}, [this, w = std::weak_ptr<int>(fAlive)](int i) {
     if (w.expired() || i != 0 || !fHost.edit) return;
-    fHost.edit(deviceFix(fHost.patch(), fHost.effect), "g");
+    fHost.edit(deviceFix(fHost.patch(), fHost.make), "g");
     refresh();
   });
 }

@@ -8,7 +8,7 @@
 // Output, and take no control input) run ONCE for the whole instrument instead, fed by every voice: the same sound
 // (they are linear), a tail that rings on after the voice that fed it ends, and far less CPU.
 //
-// The 42 modules: Note in, Velocity, Keytrack, Oscillator, Sub osc, Morph osc, Pulse, Supersaw, Noise, Filter,
+// The modules: Note in, Velocity, Keytrack, Oscillator, Sub osc, Morph osc, Pulse, Supersaw, Noise, Filter,
 // Ladder 24, Comb, Formant, Wavefolder, Drive, Bitcrush, Ring mod, Envelope (ADSR), AD env, LFO, Sample & hold, Amp,
 // Mixer, Attenuvert, Slew, Delay, Chorus, Pan, Reverb, Output, Type filter
 // (one dial from low-pass over band and high-pass to notch: engine/core/filter_models.h), and eleven of Rosetta's sound engines (26 Dec 2026). Cables that close a loop read the previous sample.
@@ -37,6 +37,7 @@
 #include "../dsp/al_halfband.h"
 #include "../engine/core/macro_osc.h"
 #include "../engine/core/filter_models.h"
+#include "../common/formula.h"
 #include "grid_verb.h"
 #include "grid_fx.h"
 #include "instrument.h"
@@ -47,7 +48,7 @@ namespace inst {
 namespace {
 enum MT { NOTE, VEL, KEY, OSC, SUB, WT, PULSE, SUPER, NOISE, FILT, LADDER, COMB, FMT, FOLD, DRIVE, CRUSH, RING, ADSR, AD, LFO, SH,
           VCA, MIX, ATTEN, SLEW, DELAY, CHORUS, PAN, VERB, OUT,
-          SOUND, SOUND_LAST = SOUND + 10, MORPH, IN, FOLLOW, NTYPES };   // SOUND on: Rosetta's sound engines (engine/core/macro_osc.h), one module each
+          SOUND, SOUND_LAST = SOUND + 10, MORPH, IN, FOLLOW, FORM, NTYPES };   // SOUND on: Rosetta's sound engines (engine/core/macro_osc.h), one module each
 const int kSound[] = {MacroOsc::Swarm, MacroOsc::Bend, MacroOsc::Arcade, MacroOsc::Endless, MacroOsc::KickStorm, MacroOsc::DustLoop, MacroOsc::Modem, MacroOsc::Rain, MacroOsc::ChordKey, MacroOsc::Reed, MacroOsc::Papel};
 const float kSoundGain[] = {2.0f, 1.6f, 1.9f, 1.9f, 1.9f, 1.3f, 1.9f, 4.0f, 2.0f, 2.7f, 2.2f};   // beside a saw of the Oscillator (tools/native-lab/grid_sounds_check.cpp)
 inline bool isSound(int t) { return t >= SOUND && t <= SOUND_LAST; }
@@ -92,7 +93,9 @@ const TDef kT[NTYPES] = {
     {"morph", "Type filter", 2, {0, 1}, {{"ty", 0, 100, 0}, {"cut", 40, 16000, 1200}, {"res", 0, 100, 30}, {"tmod", -100, 100, 50}, {"mod", 0, 100, 0}}},
     // the two for the Grid as an effect (grid_fx.h): the track's sound, and how loud what comes in is
     {"in", "Sound in", 0, {0, 0}, {{nullptr, 0, 0, 0}}},
-    {"follow", "Follower", 1, {0, 0}, {{"a", .001, .5, .005}, {"r", .01, 2, .15}, {"gain", .5, 8, 2}, {nullptr, 0, 0, 0}}}};
+    {"follow", "Follower", 1, {0, 0}, {{"a", .001, .5, .005}, {"r", .01, 2, .15}, {"gain", .5, 8, 2}, {nullptr, 0, 0, 0}}},
+    // the producer's own maths (common/formula.h): x what comes in, m the second socket, a and b the dials, y what it gave last
+    {"form", "Formula", 2, {0, 1}, {{"a", 0, 10, 2}, {"b", 0, 10, 1}, {nullptr, 0, 0, 0}}}};
 #undef AL_SOUND
 int typeOf(const std::string& s) { for (int t = 0; t < NTYPES; t++) if (s == kT[t].name) return t; return -1; }
 int nParams(int t) { int n = 0; while (n < 5 && kT[t].p[n].k) n++; return n; }
@@ -140,7 +143,7 @@ public:
     void setText(const std::string& key, const std::string& v) override {
         if (key == "quality") { if (quality(v) != hq_) { hq_ = quality(v); allocVoices(); } return; }
         int i; char k[32];
-        if (std::sscanf(key.c_str(), "g%d_%31s", &i, k) == 2 && i >= 0 && i < (int)M_.size()) { modText(M_[i], k, v); M_[i].stale = true; }
+        if (std::sscanf(key.c_str(), "g%d_%31s", &i, k) == 2 && i >= 0 && i < (int)M_.size()) { if (std::strcmp(k, "e")) modText(M_[i], k, v); M_[i].stale = true; }   // a new formula comes with the patch: reading one allocates
     }
 
 protected:
@@ -214,6 +217,7 @@ protected:
         int t = -1, np = 0;
         dsp::Smoother sm[5];
         int wave = W_SAW, ftype = 0, vowel = 0, oct = -1;
+        Formula form;
         std::vector<int> src[2];          // the voice side's sources of each input
         std::vector<int> sharedSrc;       // shared modules feeding this one's signal input (shared modules and Outputs)
         bool wide = false, shared = false, live = false;
@@ -316,6 +320,7 @@ protected:
         else if (k == "type") m.ftype = v == "highpass" ? 1 : v == "bandpass" ? 2 : v == "notch" ? 3 : v == "peaking" ? 4 : 0;
         else if (k == "vowel") { static const char* vw = "aeiou"; for (int q = 0; q < 5; q++) if (!v.empty() && v[0] == vw[q]) m.vowel = q; }
         else if (k == "oct") m.oct = v == "-2" ? -2 : -1;
+        else if (k == "e" && m.t == FORM) m.form.load(true, v);
     }
 
     // the patch: modules, cables, which run per voice and which once, the knobs
@@ -330,6 +335,7 @@ protected:
             const JValue& m = mods.a[i];
             Mod d; d.t = typeOf(m["type"].str());
             d.wave = d.t == SUB || d.t == LFO ? W_SINE : W_SAW;
+            if (d.t == FORM) d.form.load(false, "");
             if (d.t >= 0) {
                 d.np = nParams(d.t);
                 for (auto& kv : m["p"].o) {
@@ -716,6 +722,10 @@ protected:
                 yl = a[0][0] * gn; yr = a[0][1] * gn; return;
             }
             case MIX: yl = (a[0][0] + a[1][0]) * .7; yr = (a[0][1] + a[1][1]) * .7; return;
+            case FORM:   // y: kept in x1, each side its own
+                yl = s.x1[0] = dsp::flush(m.form.run(a[0][0], a[1][0], P[0], P[1], s.x1[0]));
+                yr = m.wide ? s.x1[1] = dsp::flush(m.form.run(a[0][1], a[1][0], P[0], P[1], s.x1[1])) : yl;
+                return;
             case ATTEN: yl = a[0][0] * P[0]; yr = a[0][1] * P[0]; return;
             case SLEW: {
                 const double fc = 1 / (dsp::kTau * P[0]);

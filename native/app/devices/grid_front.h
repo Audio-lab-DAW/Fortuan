@@ -1,4 +1,4 @@
-// Fortuan Native: the front of an own device (a Grid instrument or effect): its name, its colour and the dials its maker
+// Fortuan Native: the front of an own device (a Grid instrument, effect or note effect): its name, its colour and the dials its maker
 // put there. Turning one turns the module's knob. It stands above the patch in the Grid's window, and in the device in
 // place of the patch once it has a dial. A device can be saved as a file and opened by another producer: the file is data
 // only (the patch and the front), never a program.
@@ -13,13 +13,13 @@
 namespace fn::dev {
 
 // the device file (.421d): the text to write, and the patch read back. Empty text / a null value: not a device of this kind
-std::string deviceText(const fm::Value& g, bool effect);
-fm::Value deviceFrom(const std::string& text, bool effect, std::string* why);
+std::string deviceText(const fm::Value& g, grid::Make make);
+fm::Value deviceFrom(const std::string& text, grid::Make make, std::string* why);
 
 // the check before sharing: what another producer would trip over, in short lines (none: fine), and the patch with what can
 // be mended on its own mended (the way to Output, a name, the first dials). Nothing is ever taken away
-std::vector<std::string> deviceProblems(const fm::Value& g, bool effect);
-fm::Value deviceFix(const fm::Value& g, bool effect);
+std::vector<std::string> deviceProblems(const fm::Value& g, grid::Make make);
+fm::Value deviceFix(const fm::Value& g, grid::Make make);
 
 class FrontView : public ui::View {
  public:
@@ -28,6 +28,7 @@ class FrontView : public ui::View {
   bool empty() const { return fCount == 0; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   std::string describe() const override { return "device front"; }
+  std::function<void()> onEdited;          // it changed the patch: a dial turned, a name
   std::function<void()> onFrontChanged;    // a dial came or went: the device shows its front or its patch
 
  private:
