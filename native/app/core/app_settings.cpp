@@ -242,6 +242,7 @@ void AppCore::applyRates() {
   ui::stillNow = fEnergy.still();
   dev::EqGraph::lean = light;
   dev::Heard::motion = !light && !back;  // the instruments' pictures move while they play
+  ui::MeterView::calm = p.flag("mixer.calmMeters");
   const bool follow = p.flag("look.systemMotion");  // the computer's own accessibility settings
   ui::Tween::instant = light || p.flag("look.reduceMotion") || (follow && fHost.reduceMotion() == 1);
   dev::Heard::calm = ui::calmFlash = follow && fHost.dimFlashing() == 1;
@@ -807,7 +808,7 @@ void AppCore::wireSettings() {
         m->live("@master", "gain", song::masterGainAt(S->masterDb <= -60 ? -60 : S->masterDb + (m->guardOn() ? m->guardDb() : 0)));
       }
     }
-    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion" || id == "look.hdr") { applyRates(); fUi.invalidateAll(); if (id == "performance.freeze") fFreeze->changed(); }
+    else if (id.rfind("performance.", 0) == 0 || id == "look.reduceMotion" || id == "look.systemMotion" || id == "look.hdr" || id == "mixer.calmMeters") { applyRates(); fUi.invalidateAll(); if (id == "performance.freeze") fFreeze->changed(); }
     else if (id == "audio.input") { fFiles2->syncMonitor(true); fFiles2->syncEarly(); }
     else if (id == "rec.early") fFiles2->syncEarly();
     else if (id == "audio.inputChannels" || id == "audio.hearInput") {

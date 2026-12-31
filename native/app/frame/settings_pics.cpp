@@ -837,6 +837,7 @@ const std::map<std::string, Entry>& table() {
       {"plugins.presets", {"Presets in browser", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-15, -10 + i * 7, 9, 5.5f, i ? p.face : p.acc, 1.2f); p.line(-2, -7.2f + i * 7, 14 - (i % 2) * 5, -7.2f + i * 7, i ? p.lo : p.hi, 1.6f); } }}},
       {"plugins.tidyPresets", {"Tidy preset names", [](const P& p) { p.text("A_", -12, 4, 10, p.lo, true); p.arrow(-4, 0.5f, 3, 0.5f, p.acc, 2.8f); p.text("Ab", 11, 4, 11, p.hi, true); }}},
       {"plugins.list", {"", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-15, -9 + i * 7, 5, 5, p.acc, 1.2f); p.line(-5, -6.5f + i * 7, 13 - (i % 2) * 5, -6.5f + i * 7, p.lo, 1.6f); } }}},
+      {"mixer.calmMeters", {"Calm meters", [](const P& p) { p.box(-13, -6, 8, 18, p.lo, 1.5f); p.box(-3, -2, 8, 14, p.lo, 1.5f); p.box(7, -12, 8, 24, p.org, 1.5f); }}},
       {"mixer.stripPx", {"", [](const P& p) { p.box(-5, -10, 10, 20, p.face, 2); p.arrow(6, 0, 16, 0, p.acc, 3.2f); p.arrow(-6, 0, -16, 0, p.acc, 3.2f); }}},
       {"mixer.masterPx", {"", [](const P& p) { p.box(-5, -10, 10, 20, p.face, 2); p.text("M", 0, 4, 9, p.hi, true); p.arrow(6, 0, 16, 0, p.acc, 3.2f); p.arrow(-6, 0, -16, 0, p.acc, 3.2f); }}},
       {"mixer.faderPx", {"", [](const P& p) { p.line(0, -11, 0, 11, p.lo, 2); p.box(-6, -3, 12, 6, p.hi, 1.5f); p.arrow(12, 0, 12, -10, p.acc, 3); p.arrow(12, 0, 12, 10, p.acc, 3); }}},
