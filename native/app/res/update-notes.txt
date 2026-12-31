@@ -22,6 +22,9 @@ v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an ech
 v1.872 [better Look] An icon on every row of Settings. It shows what the row is about.
 v1.872 [better Tracks] Section names shorten well. Breakdown turns into Brk, Verse 2 into V2, never one letter.
 v1.872 [new Look] Fits your screen. Fortuan knows your screen and gives it the right size and line thickness.
+v1.872 [new Files] Sound seal. Open a song on another computer: Fortuan says it sounds exactly as saved, or names the device that differs.
+v1.872 [fixed Effects] Same echoes on every computer. Vector Delay, Quasar and Dune now play alike on Mac, Windows and Linux.
+v1.872 [fixed Files] Recorded plug-in tracks save anew. After a change the song file kept the older recording.
 v1.872 [better Playing] Count-in in four big blocks. One numbered block a beat, along the foot of the tracks.
 v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [new Effects] Drive is a guitar and bass amp. Five amps with their speakers and a microphone to drag.
