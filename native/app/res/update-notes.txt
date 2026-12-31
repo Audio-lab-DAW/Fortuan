@@ -1,4 +1,4 @@
-v1.872 [new Instruments] Gaia, the Earth. Instrument and effect on a turning globe, and a dial that retunes the song from 440 to a tone of the Earth.
+v1.873 [new Instruments] Gaia, the Earth. Instrument and effect on a turning globe, and a dial that retunes the song from 440 to a tone of the Earth.
 v1.872 [new Sound] A sound at start. A short one each time Fortuan opens. Switch it off in Settings.
 v1.872 [better Effects] Sing through Voice. Tick Low delay on the Voice device, or pick a Live preset.
 v1.872 [better Instruments] Snapshot every plug-in track at once. Freeze, Keep dials, Every plug-in track.
