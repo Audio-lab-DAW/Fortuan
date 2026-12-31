@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: MIDI on Linux (ALSA's sequencer) for ctl::MidiSystem. One thread sleeps until a message comes or a device is
 // plugged in or out (the sequencer announces it); both go to the main thread at once. Ports are named as Windows names them,
 // because the controller profiles know those names: a box's first port has the box's name, the next ones are "MIDIIN2 (box)".

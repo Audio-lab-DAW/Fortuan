@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: device extras in the whole app (own presets, track effects on / off, effect and device area menus).
 //   fortuan_native_extras_test --out DIR [--engine SECONDS]      (exit 0 = every check passed)
 // --engine (FN_ENGINE builds): with 421Thalamus, the Pro EQ's part plays that long and its live spectrum must show the note.

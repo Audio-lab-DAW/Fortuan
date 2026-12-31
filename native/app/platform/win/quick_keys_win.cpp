@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Windows: the keyboard for the keyboard piano, by raw input on a thread of its own (keyboard/quick_keys.h). The
 // window goes on getting its keys as ever. Only while one of this program's windows is in front.
 #ifndef NOMINMAX

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): the arrangement's link to the sound engine.
 // The window apps link 421Thalamus in-process (libthalamus, thal_engine.cpp, CMake option FN_ENGINE); the headless tests
 // and the browser build use SimEngine, a clock with the same contract and no sound. The UI never waits on the engine:
@@ -250,7 +253,9 @@ class Engine {
   // the names of a plug-in's own presets, read into a file in such a process too (plugPresets there, the format of its lines)
   using PresetNames = WindowPicture;
   virtual PresetNames presetNames() const { return {}; }
-  virtual void setPluginsApart(bool) {}                 // Linux: each maker's plug-ins in a process of their own (engine/plug/apart.h)
+  virtual void setPluginsApart(bool) {}                 // plug-ins in processes of their own (engine/plug/apart.h)
+  virtual void setPluginRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven) { (void)alone; (void)proven; }  // "path|uid": each in one of its own; all together in one
+  virtual std::vector<unsigned long> pluginProcesses() const { return {}; }  // the pids of those processes
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
   // Clip launching (the 'clips' command, switched on the frame, no reload): a track's clips replaced by nodeJson
@@ -323,7 +328,7 @@ class Engine {
   // the level at each device of the track whose devices are in sight ("" = none, "@master"): the engine measures only that one. peak:
   // of what comes out (0..1 and over), louder: how many dB the device makes the sound louder, over about a second (0 while it is
   // silent), in and out: how loud it is there (dB). "inst": what the instrument gives. The newest of each since the last call, by the devices' ids (false = none).
-  struct DeviceLevel { std::string id; float peak = 0, louder = 0, in = -120, out = -120; };
+  struct DeviceLevel { std::string id; float peak = 0, louder = 0, in = -120, out = -120; std::vector<float> sound = {}; };  // sound: what went in and came out (devices/sound_view.h)
   virtual void showLevels(const std::string& track) { levelsOf = track; }
   virtual bool deviceLevels(std::vector<DeviceLevel>& out) { (void)out; return false; }
   std::string levelsOf;

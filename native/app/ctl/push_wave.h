@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #pragma once
 // A sound's shape on the orange screen (Ilja, 31 Dec 2026: the most there is to see, sound told apart from silence, easy to know
 // a sound by). Over USB the screen has no upper or lower half cell and no grey: only a whole cell, its left half, its right half.

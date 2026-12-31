@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What is played live on a track, on its way into the engine's live queue (thal::live): the one shape for keys, pads, wheels and fingers.
 #pragma once
 #include <cstdint>

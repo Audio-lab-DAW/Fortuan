@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // Lowest latency by itself (alengine 1.76, Ilja, 24 Dec 2026): while a track is armed, monitored or played from keys, the sound card runs
 // with a small buffer; afterwards it gets its usual one back. Only when the buffer is on Automatic ("open" without "buffer") and 'played'

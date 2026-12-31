@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Song key window (number 36 of the shortcuts list, 24 Dec 2026). One big number, -12 to +12: drag it and
 // every note of the ticked tracks moves with it, the chord lane and the song's key too, and what follows the song's key: the
 // note editor, the keyboard piano and Chord Match. Drums, casts, slices and audio stay unless they are ticked.

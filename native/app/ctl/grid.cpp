@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Launchpad and APC (see grid.h). Bytes: Novation's Launchpad Mini [MK3] programmer's reference and Akai's APC40 Mk2
 // communications protocol; the APC mini's numbers as the open-source scripts use them. To be confirmed on real devices.
 #include "ctl/grid.h"

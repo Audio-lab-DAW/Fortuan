@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3/4): the headless platform. Draws the app core with Skia's CPU raster backend into one
 // surface, drives the widget gallery with scripted input, writes PNGs and a JSON summary, and fails on any broken contract.
 //   fortuan_native_headless --out DIR [--size 1280x800] [--scale 2] [--shapes 2000] [--fonts DIR (WASM)]

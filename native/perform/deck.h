@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Push live performer: a loop between the pads and the sound card. The app's thread loads, learns and shows; whoever has the hit (the
 // MIDI system's own thread) says so with hit(); the sound thread runs mix(). Nothing waits for anything: a hit goes through one ring,
 // a newly learned Set through one slot and the one before back through another, what sounded comes back through a second ring.

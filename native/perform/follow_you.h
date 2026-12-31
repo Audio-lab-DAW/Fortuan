@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Push live performer: the song follows the player ("reverse quantizing"). Two estimates run side by side: where the player is and how
 // fast (a Kalman filter over the hits whose place in the song is known), and where the song is, whose speed is steered to the player.
 // The song never jumps: only its speed changes. One fader, 0..2:

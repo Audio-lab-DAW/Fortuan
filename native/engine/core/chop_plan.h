@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Which piece Chop lays where (dev_chop.h): from its settings and the song's place alone, so the engine and the device's picture work
 // out the same pieces, and an export is what was heard. No audio in here.
 #pragma once

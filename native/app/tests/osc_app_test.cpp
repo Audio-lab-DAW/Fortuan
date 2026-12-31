@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: OSC on the whole app (AppCore, the real song): the messages byte for byte, who is heard and who is not, what a phone
 // gets back, over real sockets on this computer. Run by fortuan_native_ctl_test.
 #include <algorithm>

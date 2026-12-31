@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The measured pianos behind the Piano ('pno'): three real instruments, taken apart by tools/piano-lab (fit.py, pack.py) and packed
 // into tools/piano-lab/piano.pnm, which CMake compiles in as piano_builtin.inc.
 //   Per measured key: every partial of the strings (its real frequency, its strength at eight blows from the softest to the

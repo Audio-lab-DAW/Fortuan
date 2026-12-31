@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what is played goes straight to the engine (see direct.h).
 #include "ctl/direct.h"
 
@@ -19,6 +22,7 @@ void DirectNotes::route(Routes r, song::LiveSink sink) {
     if (r.count(it->first)) { ++it; continue; }
     it->second.letHeldGo();
     it->second.letGo();
+    it->second.pedalUp();
     it = fPorts.erase(it);
   }
   fSink = std::move(sink);  // now: what was let go still needed the one before
@@ -67,7 +71,7 @@ void DirectNotes::lift(Port& p, std::map<int, Held>::iterator it) {
 std::shared_ptr<const MidiSounded> DirectNotes::play(const std::string& port, const uint8_t* b, size_t n, MidiFine fine) {
   if (n < 2 || b[0] < 0x80 || b[0] >= 0xF0) return nullptr;
   const int c = b[0] & 0xF0, ch = b[0] & 15, d1 = b[1], d2 = n > 2 ? b[2] : 0, key = ch << 8 | d1;
-  std::lock_guard<std::mutex> g(fM);
+  std::unique_lock<std::mutex> g(fM);
   const auto at = fPorts.find(port);
   if (at == fPorts.end() || !fSink) return nullptr;
   Port& p = at->second;
@@ -80,6 +84,8 @@ std::shared_ptr<const MidiSounded> DirectNotes::play(const std::string& port, co
     if (std::find(r.linked.begin(), r.linked.end(), DirectRoute::control(b[0], d1)) != r.linked.end()) return;
     const float v = fine.on ? (float)fine.v : c == 0xE0 ? (float)((d2 << 7 | d1) - 8192) / 8192.f : (float)(c == 0xD0 ? d1 : d2) / 127.f;
     if (!r.pads && p.read(ch, c, d1, d2, v, fine.on)) return;
+    if (c == 0xB0 && d1 == 64 && v <= 0 && r.cc) p.pedal.insert(r.tracks.begin(), r.tracks.end()), p.pedalUp();  // it comes up where it went down
+    else if (c == 0xB0 && d1 == 64 && r.cc) p.pedal.insert(r.tracks.begin(), r.tracks.end());
     if (r.song) {
       if (c != 0x90 || !d2 || d1 < 36 || d1 > 99) return;
       r.song->hit(d1 - 36, v, midiNowNs());
@@ -92,7 +98,7 @@ std::shared_ptr<const MidiSounded> DirectNotes::play(const std::string& port, co
       else if (const auto& notes = (*r.pads)[(size_t)(d1 & 127)]; !notes.empty()) strike(p, key, {r.tracks, notes, true}, r.vel ? (*r.vel)[(size_t)(d2 & 127)] : v);
     } else if (c == 0xE0 && r.wheel != DirectRoute::None) {
       for (auto& t : r.tracks) say(t, r.wheel == DirectRoute::Bend ? E{E::Bend, 0, v} : E{E::Cc, 1, (v + 1) / 2});
-    } else if (c == 0xB0 && r.cc) {
+    } else if (c == 0xB0 && r.cc && (d1 != 64 || v > 0)) {
       for (auto& t : r.tracks) say(t, {E::Cc, d1, v});
     } else if (c == 0xD0 && r.pressure) {
       for (auto& t : r.tracks) press(t, -1, v);
@@ -104,6 +110,14 @@ std::shared_ptr<const MidiSounded> DirectNotes::play(const std::string& port, co
   }();
   fSaid = nullptr;
   if (said->empty()) return nullptr;
+  const bool lit = c == 0x90 && d2 && d1 >= 36 && d1 < 100 && r.hit && !r.lightOut.empty();
+  const auto hit = lit ? r.hit : nullptr;
+  const std::string out = lit ? r.lightOut : "";
+  g.unlock();
+  if (hit) {  // the sound is on its way: now the light
+    std::lock_guard<std::mutex> l(fLampM);
+    if (const auto& m = (*hit)[(size_t)(d1 - 36)]; fLamp && m[0]) fLamp(out, m.data(), m.size());
+  }
   return said;
 }
 

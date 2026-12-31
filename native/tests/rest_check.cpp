@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Energy saver, "Engine rests when stopped" (engine/thalamus/parts/rest.inc, 27 Dec 2026). The engine itself is compiled into this
 // program and its device callback is called by hand, one block after the other, so every run is the same to the sample:
 //   - it rests five seconds after the last sound, only when asked, and its meters read silence then;

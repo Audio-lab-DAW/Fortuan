@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Compressor ('comp') in the native engine: Compressor v2 (task NB, 7 Dec 2026; before that the browser's
 // DynamicsCompressorNode, task NB-N3f, which left the v2 knobs Knee, Detector (rms), Sidechain high-pass and Mix silent).
 //

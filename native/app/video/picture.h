@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the film's picture in a window of its own (docs/native-ui/video.md). It shows the frame at the playhead, also
 // while the film is wound or a moment is moved. Before every moment a ring with its picture fills at the top right (Ilja's pick
 // CD3, in place of the bar that crosses the picture for conductors of film music) and a round flash marks a must; at its foot

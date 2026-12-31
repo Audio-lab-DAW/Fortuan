@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the shapes of the Automation editor, the list under its shape button: every shape as a picture, by kind, one's own
 // first. At its foot the range can be saved as one of them.
 #pragma once

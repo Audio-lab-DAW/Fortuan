@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Waveform levels (task ONE, 22 Dec 2026): the lowest and highest sample of every 64, 256, 1024, 4096 ... frames of a
 // recording (left and right mixed), so a waveform of any length is drawn from about one pair per pixel at any zoom.
 // Beside each pair: how loud the sound is there (30 ms around it), for the solid part of a waveform.

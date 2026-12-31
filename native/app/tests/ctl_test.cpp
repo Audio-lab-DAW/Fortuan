@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): headless checks of the controllers: the hub on a virtual MIDI system, generic MIDI and
 // MIDI learn, and the Push 1 profile byte for byte (hello, screen lines, pads, buttons, modes, hold menus, arpeggiator,
 // browser, pressure, stepped pulses, brightness, goodbye), plus a picture of the app's Push window.
@@ -626,6 +629,18 @@ void directKeyChecks() {
   check(model.direct == V{"t7 on 62"}, "no track armed: the selected one, at once after the change");
   send({0x90, 62, 0});
   check(model.direct == V{"t7 off 62"}, "velocity 0 is a release");
+  // the pedal goes down on one track and comes up after another was selected
+  send({0xB0, 64, 127});
+  check(model.direct.size() == 1, "the sustain pedal goes to the selected track");
+  model.sel = 6;
+  hub.appChanged();
+  send({0xB0, 64, 0});
+  check(model.direct.size() == 2 && std::any_of(model.direct.begin(), model.direct.end(), [](const std::string& x) { return x.rfind("t7 ", 0) == 0; }),
+        "it comes up on the track it was pressed on, too: nothing goes on sounding");
+  send({0xB0, 64, 0});
+  check(model.direct.size() == 1, "once is enough");
+  model.sel = 7;
+  hub.appChanged();
   hub.maps().learnMode(true);
   send({0x90, 64, 90});
   check(model.direct.empty(), "MIDI learn: the key is not played past the app");
@@ -742,9 +757,24 @@ void directMoveChecks() {
   hub.appChanged();
   now += 3;
   hub.tick();
+  for (int k = 0; k < 40; k++) { now += .1; hub.tick(); }  // the sign it starts with has gone
+  m.sent.clear();
   const V down = send("in:p1", {0x90, 36, 100});
   check(down.size() == 1 && down[0].rfind("t0 on ", 0) == 0 && model.notes.size() == 1 && model.saidAlready == 1 && down[0] == "t0 on " + std::to_string(model.notes[0].p),
         "a pad of the Push: the engine hears it first, the same note as the app's (" + text(down) + ")");
+#ifndef _WIN32
+  hub.appChanged();
+  std::vector<std::vector<uint8_t>> lamp;  // what pad 1 was told
+  const auto head = padMessage(0, 0);
+  for (auto& x : m.sent) if (x.b.size() == head.size() && std::equal(head.begin(), head.begin() + 8, x.b.begin())) lamp.push_back(x.b);
+  check(!m.sent.empty() && !lamp.empty() && m.sent[0].b == lamp[0] && lamp[0] != std::vector<uint8_t>(head.begin(), head.end()), "its light goes out with the note, before the app draws anything");
+  check(lamp.size() == 2 && lamp[0] == lamp[1], "and the app then says the same light (" + std::to_string(lamp.size()) + [&] { std::string t; for (auto& l : lamp) { t += "; "; for (size_t k = 9; k < 15; k++) t += std::to_string(l[k]) + " "; } return t; }() + ")");
+  now += .2;
+  hub.tick();
+  lamp.clear();
+  for (auto& x : m.sent) if (x.b.size() == head.size() && std::equal(head.begin(), head.begin() + 8, x.b.begin())) lamp.push_back(x.b);
+  check(lamp.size() == 3 && lamp[2] != lamp[1], "the flash ends as ever");
+#endif
   const V up = send("in:p1", {0x80, 36, 0});
   check(up.size() == 1 && up[0].rfind("t0 off ", 0) == 0, "and its release");
   model.sel = 5;

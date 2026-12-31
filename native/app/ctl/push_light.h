@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how bright the Push 1's pads are (Ilja, 25 Dec 2026: "a system that you can accurately have the right
 // brightnesses, know how many steps there are"; docs/native-ui/push.md). A pad takes any colour with 8 bits a channel, but the eye
 // does not see those 255 values as even steps. So the app works in 12 steps that look evenly spaced, and four names for the ones in

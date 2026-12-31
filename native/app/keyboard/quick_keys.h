@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the computer's keys as an instrument, without the app's thread. The app says ahead of time which note every key
 // plays (plays); a thread that only reads the keyboard sounds them (key), however busy the picture is. The app gets the same
 // keys from the window as before: it records and shows them, and sounds the ones that did not come this way (took).

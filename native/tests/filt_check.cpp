@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB FX
 // Filter v2 and the Auto Filter (dev_filt.h, task NB FX run 39): every model makes sound and stays finite and bounded at
 // full resonance and drive on loud noise; knobs turned while a tone plays glide (no click); a block size of 32 or 512

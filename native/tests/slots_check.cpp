@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Dials straight to the sound (engine/thalamus/parts/slots.inc, 31 Dec 2026). The engine is compiled into this program:
 //   - a value from the hand is in the sound while the command thread is busy, and goes on in the scene that takes over;
 //   - the newest value stays, whatever arrives late: scenes, lists, other values;

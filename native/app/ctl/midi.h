@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): MIDI in and out. One small contract the platform fills (Core MIDI on Mac, Windows
 // MIDI Services or WinMM on Windows) and a virtual one for the headless tests. The backend hands every incoming message to the app
 // on the UI thread (it posts from its own MIDI thread), so the controller code never takes a lock and reacts the moment

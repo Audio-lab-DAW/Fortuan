@@ -1,12 +1,17 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the direct way of what is played to the engine, with nothing of the app's thread in it. That thread says ahead of
 // time what a port plays (routes); the MIDI system's own thread plays it (play) and hands the message on together with what it has
 // sounded, so the app records and shows it and sounds only the rest (MidiSounded, ctl/midi.h). A key that went down this way comes up
 // this way, on the same tracks, whatever changed in between.
 #pragma once
 #include <array>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,6 +32,9 @@ struct DirectRoute {
   enum Wheel : uint8_t { None, Bend, Mod } wheel = None;  // what the pitch wheel or a touch strip moves
   Mpe mpe;                      // keyboards
   std::shared_ptr<perform::Deck> song;  // a song is played from the pads (ctl/song_pads.h): a hit is only that
+  using Lights = std::array<std::array<uint8_t, 16>, 64>;
+  std::shared_ptr<const Lights> hit;  // what lights each pad (from note 36 on) as it is hit, before the app's thread knows of it
+  std::string lightOut;               // where to
   std::vector<int> linked;      // controls that move something else (control()): the app's thread has them
   static int control(int status, int num) { return ((status & 0xF0) == 0x80 ? status + 0x10 : status) << 8 | ((status & 0xF0) == 0xE0 ? 0 : num); }
 };
@@ -35,6 +43,8 @@ class DirectNotes {
  public:
   using Routes = std::map<std::string, DirectRoute>;  // by input port id
   void route(Routes r, song::LiveSink sink);          // app's thread
+  using Lamp = std::function<void(const std::string& out, const uint8_t* b, size_t n)>;
+  void lamp(Lamp f) { std::lock_guard<std::mutex> g(fLampM); fLamp = std::move(f); }  // null: no lights; back when none is being sent
   // one whole message; fine: its MIDI 2.0 value. What it sounded, null: nothing
   std::shared_ptr<const MidiSounded> play(const std::string& port, const uint8_t* b, size_t n, MidiFine fine = {});
 
@@ -44,6 +54,8 @@ class DirectNotes {
     DirectNotes* all = nullptr;
     DirectRoute r;
     std::map<int, Held> held;  // channel and key -> what it plays
+    std::set<std::string> pedal;  // the tracks whose sustain pedal this one holds down
+    void pedalUp() { for (auto& t : pedal) all->say(t, {song::LiveEvent::Cc, 64, 0}); pedal.clear(); }
     std::vector<std::string> targets() override { return r.tracks; }
     void sound(const std::string& t, const song::LiveEvent& e) override { all->say(t, e); }
     void switched() override { letHeldGo(); }
@@ -56,6 +68,8 @@ class DirectNotes {
 
   std::mutex fM;  // held for a lookup and the engine's queue, never while the app does anything else
   song::LiveSink fSink;
+  std::mutex fLampM;  // never taken with fM
+  Lamp fLamp;
   std::map<std::string, Port> fPorts;
   std::map<std::pair<std::string, int>, int> fPads;        // (track, note) -> how many pads hold it
   std::map<std::string, std::map<int, float>> fPress;      // track -> note -> pressure: the hardest counts, as in SongModel::pressure

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Push window (Ilja, 25 Dec 2026: "an accommodating window that shows the appropriate information regarding the
 // Push", "help you navigate and see what you're doing", the tutorial and your own live setup inside it; docs/native-ui/push.md).
 // Top: where the Push is, what is switched on, and the sixteen pages to go to. Left: the Push as it stands now, every pad, light and

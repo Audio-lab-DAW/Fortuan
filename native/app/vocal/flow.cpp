@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Vocal window's rap grid (parts.h). One bar a row in steps of a quarter beat, or a third for triplets. A
 // syllable is a block: its colour is its rhyme, a tall one has an accent. Kick and snare of the song stand above.
 #include <algorithm>

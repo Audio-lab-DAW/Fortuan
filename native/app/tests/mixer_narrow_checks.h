@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer with few channels, made narrow, and at other interface sizes (included by mixer_test.cpp; alone:
 // mixer_test --only narrow). Ilja, 24 Dec 2026: the pill was cut off at the right, so the Mixer could not be closed; and
 // "why is the master channel so wide?". So at every width: the gear, A, B and the X stand whole inside the window, no two

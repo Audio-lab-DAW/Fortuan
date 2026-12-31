@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the plate reverb's picture (Hall with Type Plate; Ilja, 28 Dec 2026: "each function should have its own shape
 // on the visual part ... you can understand how the sound would sound just by looking at it"). It is the sheet itself, seen from
 // the front, with the wave one hit makes in it: left to right is time, front to back low to high notes, the height is how loud.

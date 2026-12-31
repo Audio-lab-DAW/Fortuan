@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): the live arpeggiator behind the Push's Repeat button (task PRP). Held notes are
 // played in a style at a rate; while the song plays the steps follow the song's beat, when stopped a free clock at the
 // song tempo. Stepped from the frame clock: due() says when the next note starts or ends, step(now) plays what is due.

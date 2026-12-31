@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // task NB, the bridge: the project on the device's thread, quantum by quantum (128 frames) through a small buffer
 // task NB, input monitoring (alengine 0.17): which nodes listen to the input now (device's thread, every callback).
@@ -100,7 +103,9 @@ static uint32_t drCollect(BusGraph* g, int n, Eng::DrSlot* tab, bool playbackPat
         if (!c || !c->levels.load(std::memory_order_relaxed)) return;
         if (node != Eng::DR_MASTER && dn < (uint32_t)Eng::DRN) { const float v[3] = {c->source.pk, 0.f, (float)c->source.out}; drPut(tab[dn], v, 3, c->source.seq, node, (uint16_t)(Eng::DR_SOURCE | Eng::DR_LEVEL)); dn++; }
         for (size_t k = 0; k < c->size() && k < Eng::DR_SOURCE && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = c->slot(k); if (!s.on) continue;
-            const float v[3] = {s.level.pk, (float)s.level.in, (float)s.level.out}; drPut(tab[dn], v, 3, s.level.seq, node, (uint16_t)(k | Eng::DR_LEVEL)); dn++; }
+            float v[Processor::DR_MAX] = {s.level.pk, (float)s.level.in, (float)s.level.out};   // then the sound picture (ChainSlot::Scope)
+            static_assert(3 + 1 + 4 * ChainSlot::Scope::kSend <= Processor::DR_MAX, "the sound picture fits a report");
+            const int m = 3 + s.scope.read(v + 3); drPut(tab[dn], v, m, s.level.seq, node, (uint16_t)(k | Eng::DR_LEVEL)); dn++; }
     };
     if (!playbackPath) levels(g->masterChain.get(), Eng::DR_MASTER);
     for (int i = 0; i < n; i++) if (playbackPath ? live[i] == 0 : cbOwns(i)) levels(g->nodes[i].chain.get(), (uint16_t)i);
@@ -147,6 +152,7 @@ static void ovsQuantum(BusGraph* g, long long pf, bool keep) {
     g->renderLive(pos, E.ovsMask, E.ovsSrcL, E.ovsSrcR, E.qL.data(), E.qR.data());
     E.ovsQuanta++; E.ovsNodes += n;
 }
+static int64_t blockDue(int64_t askedNs, int frames);
 static int64_t blockNs();   // parts/shield.inc: when the card asked for this block
 static void renderProject(float* L, float* R, int frames) {
     E.madeN = 0;
@@ -208,7 +214,7 @@ static void renderProject(float* L, float* R, int frames) {
             for (auto& n : g->nodes) if (n.inst) {
                 E.liveHeldN -= n.npClear();
                 for (int k = 0; k < 128; k++) n.liveHeld[k] = 0;
-                n.inst->allNotesOff(0); n.chordClear(); n.inst->ctl(1, 1, 0);
+                n.inst->allNotesOff(0); n.chordClear(); n.inst->ctl(1, 1, 0); n.inst->ctl(1, 64, 0);
             }
             g->clearDelays();
         }
@@ -360,7 +366,9 @@ static void renderProject(float* L, float* R, int frames) {
 // one block; render(), which the sound card calls, is around it (parts/shield.inc)
 static void shieldSide(int src);
 static void renderBlock(float** out, int frames) {
+    AL_RT_SCOPE;
     E.gapAt = -1; const int64_t askedNs = blockNs();
+    struct Due { ~Due() { apartDue() = 0; } } due; apartDue() = blockDue(askedNs, frames);   // a slow plug-in does not hold up the others
     outb::hub().begin(frames, askedNs, E.rate.load(std::memory_order_relaxed), E.monWant.load(std::memory_order_relaxed) ? E.monRing.data() : nullptr, Eng::MONCAP, Eng::MONS, E.monCh.load(std::memory_order_relaxed), E.monW.load(std::memory_order_acquire));   // Outboards (core/dev_outboard.h)
     NPK.begin();   // speakers (np_cards.h): a callback that ends early is silent on every output
     { const int64_t ns = askedNs; E.cbInNs.store(ns, std::memory_order_relaxed); E.cbAtNs.store(ns, std::memory_order_relaxed); E.cbFrames.store(frames, std::memory_order_relaxed); }   // task OVS: the watchdog's 'ping' sees a callback that never ends
@@ -441,7 +449,8 @@ static void renderBlock(float** out, int frames) {
         if (!(on && f0 < 0)) Q.g.block(on, on ? f0 : -1, E.outFpb.load(std::memory_order_relaxed), rate, frames - k, [&](const al::sync::Msg& m) {
             const uint64_t w = Q.w.load(std::memory_order_relaxed);
             if (w - Q.r.load(std::memory_order_acquire) >= 256) { Q.dropped++; return; }
-            Q.ev[w % 256].ns = t0 + (int64_t)((m.off + k) / rate * 1e9); Q.ev[w % 256].m = m; Q.w.store(w + 1, std::memory_order_release); Q.sent++;
+            Q.ev[w % 256].ns = t0 + (int64_t)((m.off + k + E.outLat.load(std::memory_order_relaxed) + E.graphLead.load(std::memory_order_relaxed)) / rate * 1e9);   // when it is heard, not when it is made
+             Q.ev[w % 256].m = m; Q.w.store(w + 1, std::memory_order_release); Q.sent++;
         });
     }
     if (PVW.playing()) {   // task NGP2: previews, past every meter, whether the song plays or not; held at full scale
@@ -464,6 +473,11 @@ static void renderBlock(float** out, int frames) {
         else if (!NPW.on() || NPW.corrected()) NPQ.process(out, 2, frames, rate, NPL.ceilNow());   // room correction (np_room.h): everything you hear, but not the test tone; a sweep only when it checks it
         NPT.mix(out[0], out[1], frames, rate);
         NPO.apply(out[0], out[1], frames, rate);
+        if (NPT.live.load(std::memory_order_relaxed)) {   // what leaves with the test tone, after everything (status "tonePeak")
+            float tp = E.tonePeak.load(std::memory_order_relaxed);
+            for (int i = 0; i < frames; i++) tp = std::max(tp, std::max(std::fabs(out[0][i]), std::fabs(out[1][i])));
+            E.tonePeak.store(tp, std::memory_order_relaxed);
+        }
         NPX.out(out[0], out[1], frames, E.cbInNs.load(std::memory_order_relaxed));
         KEYD.out(out[0], out[1], frames, E.cbInNs.load(std::memory_order_relaxed));
         NPK.run(out[0], out[1], frames, rate, src == 4 ? NPB.done(NPO.now.load(std::memory_order_relaxed)) : nullptr);   // other sound cards beside this one, speakers, buses (np_cards.h)

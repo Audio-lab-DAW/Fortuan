@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: two or more MIDI keyboards, a track each (Ilja's pick, 31 Dec 2026). One keyboard alone plays the armed instruments,
 // else the selected one. From the moment a second one is played, each has a track of its own:
 //   - the keyboard you touch goes to the armed or selected instrument, unless another keyboard is there already;

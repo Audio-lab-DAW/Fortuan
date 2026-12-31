@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how a pad of a song looks on the Push (SongPads::Pad says what it means). Nothing else decides it, so another look
 // goes here. Lights change on half beats and hits only: the Push 1 flickers when they are streamed.
 #pragma once

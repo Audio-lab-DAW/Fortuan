@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on the Mac: the keyboard for the keyboard piano on a queue of its own, from Apple's Game Controller framework
 // (keyboard/quick_keys.h). It only tells a program the keys while that program is in front, so it needs no permission; reading the keyboard any
 // other way asks for Input Monitoring. Where the system says nothing here, the window's own keys play as ever.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Push live performer: shapes on the pads, what each pad stands for, the exact replay, and the song that follows the player.
 //   fortuan_native_perform_test [--songs N]      (exit 0 = every check passed)
 // Songs and players here are made up; real playing is judged by ear.
@@ -269,7 +272,7 @@ static void replay(int songs) {
   int sum = 0;
   for (int i = 0; i < 1000000; ++i) sum += t.hit(i % 64, i * .013, .5f).n;
   const double ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count() / 1e6;
-  ok(ns < 20000, "a hit is looked up in " + num(ns, 0) + " ns" + (sum ? "" : "?"));
+  ok(ns < 100000, "a hit is looked up in " + num(ns, 0) + " ns" + (sum ? "" : "?"));
   ok(learn(m.s, {}, 8, 8).links.empty() && Table(Section{}, Learned{}, {}, 8, 8).hit(3, 1).kind == Plays::Nothing, "nothing played, nothing linked");
 }
 

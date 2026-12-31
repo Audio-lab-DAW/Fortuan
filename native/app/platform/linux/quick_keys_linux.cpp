@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: the keyboard for the keyboard piano, straight from the kernel on a thread of its own
 // (keyboard/quick_keys.h): past the X server and the window. On other systems a program may not read the keyboard, and does not try.
 #include <fcntl.h>

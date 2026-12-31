@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Core Audio (HAL) device list and a plain output stream. macOS only. Task NM1.
 #pragma once
 #include <atomic>
@@ -181,5 +184,8 @@ struct WorkgroupJoin { void* wg = nullptr; alignas(16) unsigned char token[64] =
 bool joinDeviceWorkgroup(uint32_t dev, double periodSec, WorkgroupJoin& j, std::string& why);
 void leaveDeviceWorkgroup(WorkgroupJoin& j);
 bool workgroupCancelled(const WorkgroupJoin& j);
+#ifdef __APPLE__
+void* deviceWorkgroup(uint32_t dev);   // its os_workgroup_t (os_release it), null = none: for the plug-ins' processes (engine/plug/apart.h)
+#endif
 
 }  // namespace al

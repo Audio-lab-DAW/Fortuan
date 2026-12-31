@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): the keyboard piano window of the old web app (its tasks KBR, KBS and KQP). The computer's
 // keys play the armed instrument tracks, or the selected one, at any time, with no clip open. The window shows which key
 // plays which note (Keyboard: the user's own keyboard as it is, Piano with 1 to 5 rows, Pads), can be played with the mouse, moved, scaled, made compact, and
@@ -91,6 +94,7 @@ class KeyPiano : public View {
   std::vector<int> lit() const;
   std::string settings() const;
   void apply(const std::string& json);
+  std::function<void(std::vector<MenuItem>& to)> moreScale;  // rows at the end of the scale menu: the song's tuning (rest/tuning_menu.cpp)
   std::function<void()> onSettings, onState;  // save; the transport button's light
   SkSize sizedFor() const { return fSizedFor; }  // the window's size at the last refresh()
   void refresh();                    // the head's texts, the size and the picture

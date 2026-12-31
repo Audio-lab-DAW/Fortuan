@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3): the Windows platform layer. Win32 window, ONE DXGI flip-model swap chain per window
 // that Skia (Ganesh, Direct3D 12) draws into, frame clock = the swap chain's frame-latency waitable object (one frame in
 // flight, display rate, no frames while the app core has nothing to draw). Input: mouse, wheel and precision touchpad
@@ -32,6 +35,7 @@
 #ifdef small  // rpcndr.h: #define small char (a field name in the device pictures)
 #undef small
 #endif
+#include "../../../common/win_steady.h"
 #include "fn_version.h"
 #include "crash/crash.h"
 #include "bench/b1.h"
@@ -602,6 +606,7 @@ class WinWindow : public fn::Host {
     return MAKELPARAM(p.x, p.y);
   }
   WPARAM ncDown = 0;       // the window button being pressed (HTMINBUTTON...)
+  HWINEVENTHOOK front = nullptr;  // while one of its plug-ins' windows is in front (frontMoved)
   bool altUsed = false;    // Alt was held for something else: letting go does not open the menu
 
   // ---- the window opens where it was left
@@ -695,6 +700,8 @@ class WinWindow : public fn::Host {
   std::string backendName() override { return gGpu.name; }
   std::vector<fn::MouseDevice> mice() override { return fn::platform::connectedMice(); }
   fn::KeyboardInfo keyboard() override { return fn::platform::connectedKeyboard(); }
+  std::vector<fn::MouseDevice> keyboards() override { return fn::platform::connectedKeyboards(); }
+  std::vector<fn::MouseDevice> gamepads() override { return fn::platform::connectedGamepads(); }
   int systemDark() override {
     DWORD v = 1, n = sizeof(v);
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",
@@ -1086,6 +1093,24 @@ static int heldOf(WPARAM wp) {  // PointerEvent::held
   return (wp & MK_LBUTTON ? 1 : 0) | (wp & MK_RBUTTON ? 2 : 0) | (wp & MK_MBUTTON ? 4 : 0) | (wp & MK_XBUTTON1 ? 8 : 0) | (wp & MK_XBUTTON2 ? 16 : 0);
 }
 
+static DWORD processOfThread(DWORD thread) {
+  DWORD pid = 0;
+  if (HANDLE t = thread ? OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, thread) : nullptr) { pid = GetProcessIdOfThread(t); CloseHandle(t); }
+  return pid;
+}
+// The window of a plug-in belongs to a process of its own (engine/plug/apart.h). While that one is in front the app is still
+// shown; what comes to the front next is told here (on the app's own thread)
+static void CALLBACK frontMoved(HWINEVENTHOOK, DWORD, HWND h, LONG, LONG, DWORD, DWORD) {
+  WinWindow* w = gMain;
+  if (!w || !w->core || !w->front) return;
+  DWORD pid = 0;
+  GetWindowThreadProcessId(h, &pid);
+  if (w->core->pluginProcess(pid)) return;
+  UnhookWinEvent(w->front);
+  w->front = nullptr;
+  if (pid != GetCurrentProcessId()) w->core->appShown(false);
+}
+
 static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   WinWindow* w = gMain;
   if (!w || !w->core || w->hwnd != h) return DefWindowProcW(h, msg, wp, lp);
@@ -1189,6 +1214,13 @@ static LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (w->core) w->core->keysLost();
       break;
     case WM_ACTIVATEAPP:
+      if (w->front) { UnhookWinEvent(w->front); w->front = nullptr; }
+      if (!wp && w->core->pluginProcess(processOfThread((DWORD)lp))) {  // a click into the window of one of its own plug-ins: it stays shown
+        w->core->keysLost();
+        w->front =  // and it hears what comes to the front after that
+            SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, frontMoved, 0, 0, WINEVENT_OUTOFCONTEXT);
+        return 0;
+      }
       if (!wp) w->core->keysLost();
       w->core->appShown(wp != 0);
       if (wp) w->core->capsLock(GetKeyState(VK_CAPITAL) & 1);
@@ -1375,6 +1407,7 @@ static std::wstring songArgument() {
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
+  al::steadyProcess();  // Windows 11 must not slow the sound down
   std::vector<std::string> a8;
   for (int i = 0; i < __argc; ++i) a8.push_back(toUtf8(__wargv[i]));
   std::vector<char*> av;

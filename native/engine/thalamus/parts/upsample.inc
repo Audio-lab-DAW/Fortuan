@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // Upsampling of the live output (Settings > Audio, 29 Dec 2026): 'open' takes "upsample" (0 off, 2, 4, 8, or -1 = the highest up to 8
 // that the card takes) and "upsampleFilter" (reference, apodizing, intermediate, minimum, gentle). "rate" stays the ENGINE's rate: the

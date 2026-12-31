@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): the controllers in the app (see controllers.h).
 #include "ctl/controllers.h"
 #include "ctl/song_pads.h"
@@ -33,6 +36,14 @@ class Controllers::OscClock : public ui::View {
   OscRemote* osc = nullptr;
   void wake(double) override {
     if (osc) osc->tick();
+  }
+};
+
+class Controllers::PhoneClock : public ui::View {
+ public:
+  Phone* phone = nullptr;
+  void wake(double) override {
+    if (phone) phone->tick();
   }
 };
 
@@ -82,7 +93,7 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
   fHub->editPush = [this](const std::string& id) { openPushEditor(id); };
   fHub->rewake();
   fOscClock = std::make_unique<OscClock>();
-  fOsc = std::make_unique<OscRemote>(*fHub, fr.prefs, std::move(wake));
+  fOsc = std::make_unique<OscRemote>(*fHub, fr.prefs, wake);
   fOscClock->osc = fOsc.get();
   fOsc->wakeAt = [this](double due) { fWin.wakeAt(fOscClock.get(), fWin.now() + std::max(0.0, due - fHub->now())); };
   fOsc->onAsk = [this](uint32_t ip) {
@@ -90,6 +101,26 @@ Controllers::Controllers(frame::AppFrame& fr, ui::Window& w, Model& model, std::
     auto say = [this, ip](OscRemote::Is s) { return [this, ip, s] { fOsc->set(ip, s); }; };
     fWin.notify("osc." + osc::ipText(ip), osc::ipText(ip) + " wants to control Fortuan (OSC)", 2,
                 {{"This time", say(OscRemote::Is::Allowed)}, {"Always", say(OscRemote::Is::Always)}, {"Block", say(OscRemote::Is::Blocked)}});
+  };
+  fPhoneClock = std::make_unique<PhoneClock>();
+  fPhone = std::make_unique<Phone>(*fHub, *fOsc, fr.prefs, std::move(wake));
+  fPhoneClock->phone = fPhone.get();
+  fPhone->wakeAt = [this](double due) { fWin.wakeAt(fPhoneClock.get(), fWin.now() + std::max(0.0, due - fHub->now())); };
+  fPhone->onAsk = [this](const std::string& id) {
+    const Phone::Dev& d = fPhone->devices().at(id);
+    fPhoneNotes.insert(id);
+    auto say = [this, id](Phone::Is s) { return [this, id, s] { fPhone->set(id, s); }; };
+    fWin.notify("phone." + id, d.name + " wants to control Fortuan. Same number on phone? " + d.code, 2,
+                {{"This time", say(Phone::Is::Allowed)}, {"Always", say(Phone::Is::Always)}, {"Block", say(Phone::Is::Blocked)}});
+  };
+  fPhone->onChanged = [this] {
+    for (auto it = fPhoneNotes.begin(); it != fPhoneNotes.end();) {
+      const auto d = fPhone->devices().find(*it);
+      if (d != fPhone->devices().end() && d->second.is == Phone::Is::Asks) { ++it; continue; }
+      fWin.dropNote("phone." + *it);
+      it = fPhoneNotes.erase(it);
+    }
+    if (onPhone) onPhone();
   };
   fOsc->onChanged = [this] {
     for (auto it = fOscNotes.begin(); it != fOscNotes.end();) {  // decided in the other place, or OSC is off
@@ -152,6 +183,8 @@ Controllers::~Controllers() {
   for (ui::View* l : fWin.layers())
     if (l->describe() == "Push 1" || l->describe() == "Controllers" || l->describe() == "Push editor" || l->describe() == "Push list" || l->describe() == "Shapeshift window") fWin.closeLayer(l);
   fWin.freeClosedLayers();  // they still know the hub
+  fPhone->onChanged = nullptr;
+  fPhone.reset();  // before the OSC it speaks through
   fOsc->onChanged = nullptr;
   fOsc.reset();
   fHub->maps().say = nullptr;

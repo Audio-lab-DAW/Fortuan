@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included by scene.inc, not compiled alone.
 // ---- task W2-C (22 Dec 2026): the song after an edit. The app hands over the whole scene in memory (no file, no text), sharing
 // the tracks that did not change with the one before; what differs decides the way, the cheapest one that does it:

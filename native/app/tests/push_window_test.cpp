@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Push window on the whole app (ctl/push_view.h, ctl/push_learn.h, core/live_setup.h): what it shows, its pages, a
 // lesson, the live setup, practice without a Push. Run by fortuan_native_ctl_test; the pictures are in its --out folder.
 #include <algorithm>

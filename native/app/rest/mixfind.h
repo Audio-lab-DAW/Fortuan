@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-E): what the Mix check finds. Pure: the measurements of one pass (dsp/al_mixmeasure.h) and a few
 // facts about the tracks in, one sorted list out. Every finding names a place in the song (Show me) and, where a change is
 // safe to make, that change (Fix). No drawing, no song edits here (mixcheck.cpp does them).

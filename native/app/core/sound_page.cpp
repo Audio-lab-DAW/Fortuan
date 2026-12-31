@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "core/sound_page.h"
 
 #include <algorithm>
@@ -141,6 +144,7 @@ void SoundPage::setLive() {
     if (!fNow.open) return std::string("Nothing: no output is open");
     return fNow.device + (fNow.outs > 2 ? ", outputs " + std::to_string(fNow.first) + " + " + std::to_string(fNow.first + 1) : "");
   };
+  live("audio.path").value = [this] { return pathText(); };
   live("audio.nowRate").value = [this] {
     if (!fNow.open || fNow.rate <= 0) return std::string("–");
     return num(fNow.rate / 1000) + " kHz, " + std::to_string(fNow.buffer) + " samples (" + num(fNow.buffer / fNow.rate * 1000) + " ms)" + (fNow.low ? ", small while you play or record" : "") +
@@ -243,7 +247,7 @@ void SoundPage::changed(const std::string& id) {
     if (id == "audio.output") { fGone.clear(); fUi.dropNote("unplug"); }
     if (id == "audio.input") { fArr.engine().inputIsNetwork = p.text(id) == "link"; fTested.clear(); if (fTesting) testInput(false); }
     oneAsio(id == "audio.output");
-    if (!fBusy) keepChoice();
+    if (!fBusy) { keepChoice(); if (byRank()) learnPick(id == "audio.output"); }
     findDevices(false, [this] { checkOutput(); });
   }
   else if (id == "audio.buffer" || id == "audio.sampleRate") { fHeard = false; fMeasured.clear(); fKeySaid.clear(); }
@@ -341,7 +345,7 @@ void SoundPage::findDevices(bool say, std::function<void()> then) {
     if (byRank()) mergeLists();
     checkDirect();
     if (then) then();
-    if (onRanks) onRanks();
+    ranksChanged();
     if (onVolume) onVolume();
     if (onKeys) onKeys();
   });
@@ -451,13 +455,16 @@ void SoundPage::setByRank(bool on) {
   fBestOut.clear();
   fBestIn.clear();
   if (on) findDevices(false, [this] { applyRanks(true, true); });
-  if (onRanks) onRanks();
+  ranksChanged();
 }
 
 std::vector<PresentDevice> SoundPage::present(bool out) const {
   std::vector<PresentDevice> here;
   for (auto& d : fDevices)  // Bluetooth, programs in between and an ASIO driver that nobody chose yet start unticked
-    if ((out ? d.outs : d.ins) > 0) here.push_back({d.uid, d.name, !isAsio(d.transport) && (d.pretend || !(bluetooth(d.transport, d.name) || passesOn(d.transport, d.name)))});
+    if ((out ? d.outs : d.ins) > 0) here.push_back({d.uid, d.name, !isAsio(d.transport) && (d.pretend || !(bluetooth(d.transport, d.name) || passesOn(d.transport, d.name))),
+                                                   isAsio(d.transport) ? 0 : deviceScore(d.name, d.transport, d.ins, d.outs, out, out ? d.defOut : d.defIn)});
+  if (std::none_of(here.begin(), here.end(), [](const PresentDevice& p) { return p.on; }))  // only Bluetooth here: it is what there is
+    for (auto& p : here) p.on = p.score >= 10;
   return here;
 }
 
@@ -500,7 +507,79 @@ void SoundPage::applyRanks(bool forceOut, bool forceIn) {
     fBusy = true;  // not a choice made by hand: the setups keep theirs, and the line below says it
     p.set(id, frame::Json(b));
     fBusy = busy;
-    fUi.notify(out ? "rankOut" : "rankIn", (out ? "Plays through " : "Records from ") + nameOf(b, out), 1, {}, 4);
+    if (!fPicking) fUi.notify(out ? "rankOut" : "rankIn", (out ? "Plays through " : "Records from ") + nameOf(b, out), 1, {}, 4);
+  }
+}
+
+// ---- the right one without asking, and learning from what is picked
+
+void SoundPage::ranksChanged() {
+  std::erase_if(fRankWatch, [](const std::function<bool()>& f) { return !f(); });
+}
+
+void SoundPage::autoPick(bool again) {
+  auto& p = fFrame.prefs;
+  if (!again && (p.flag("state.audio.autoPicked") || !p.text("audio.output").empty() || !p.text("audio.input").empty())) return;
+  p.set("state.audio.autoPicked", frame::Json(true));
+  findDevices(false, [this] {
+    auto& p = fFrame.prefs;
+    for (const bool out : {true, false}) {
+      std::vector<PresentDevice> here = present(out);
+      std::stable_sort(here.begin(), here.end(), [](const PresentDevice& a, const PresentDevice& b) { return a.on != b.on ? a.on : a.score > b.score; });
+      std::vector<RankedDevice> list;
+      mergeRanks(list, here);
+      p.set(out ? "state.audio.rankOut" : "state.audio.rankIn", frame::Json(ranksText(list)));
+    }
+    p.set("state.audio.byRank", frame::Json(true));
+    fPicking = true;
+    applyRanks(true, true);
+    fPicking = false;
+    ranksChanged();
+  });
+}
+
+void SoundPage::learnPick(bool out) {
+  auto& p = fFrame.prefs;
+  const std::string key = out ? "state.audio.rankOut" : "state.audio.rankIn", mem = out ? "state.audio.learnOut" : "state.audio.learnIn";
+  const std::string c = p.text(out ? "audio.output" : "audio.input");
+  std::vector<RankedDevice> list = parseRanks(p.text(key));
+  const std::string best = bestRank(list, present(out));
+  auto at = [&](const std::string& uid) { return std::find_if(list.begin(), list.end(), [&](const RankedDevice& d) { return d.uid == uid; }); };
+  auto pick = at(c), top = at(best);
+  if (pick == list.end() || top == list.end() || pick == top || (pick->on && pick < top)) return;
+  if (p.text(mem) != c + "\t" + best) { p.set(mem, frame::Json(c + "\t" + best)); return; }  // once may be by chance
+  RankedDevice d = *pick;
+  d.on = true;
+  list.erase(pick);
+  list.insert(at(best), d);
+  p.set(key, frame::Json(ranksText(list)));
+  p.set(mem, frame::Json(std::string()));
+  (out ? fBestOut : fBestIn) = c;
+  fUi.notify("rankLearn", d.name + " is ranked higher now: you picked it twice", 1, {}, 5);
+  ranksChanged();
+}
+
+SoundPage::Heard SoundPage::heard(bool out) const {
+  const std::string uid = fFrame.prefs.text(out ? "audio.output" : "audio.input");
+  if (!out && uid == "link") return {"Ableton Link Audio", "Over network", true};
+  const Device* d = device(uid, out);
+  const bool gone = !d && !uid.empty();
+  if (!d) d = device("", out);
+  if (!d) return {out ? "No speakers" : "No microphone", out ? "Plug some in" : "Recording needs one", false};
+  if (gone) return {d->name, "Chosen one is unplugged", false};
+  if (out) if (const std::string w = trouble(*d, true); !w.empty()) return {d->name, w, false};
+  DeviceProfile prof;
+  const DeviceKind k = d->pretend ? DeviceKind::Other : deviceKind(d->name, d->transport, d->ins, d->outs, deviceProfile(d->name, "", prof) ? &prof : nullptr);
+  switch (k) {
+    case DeviceKind::Interface: return {d->name, "Your interface", true};
+    case DeviceKind::Dac: return {d->name, "Your DAC", true};
+    case DeviceKind::Usb: return {d->name, "Plugged in by USB", true};
+    case DeviceKind::Headphones: return {d->name, "Headphones", true};
+    case DeviceKind::BuiltIn: return {d->name, "Built into computer", true};
+    case DeviceKind::Display: return {d->name, "Screen's sound", true};
+    case DeviceKind::Bluetooth: return {d->name, out ? "Bluetooth: sound comes late" : "Bluetooth mic: low quality", false};
+    case DeviceKind::Virtual: return {d->name, "Other software in between", false};
+    default: return {d->name, (out ? d->defOut : d->defIn) ? "Computer's choice" : "Connected", true};
   }
 }
 
@@ -556,7 +635,7 @@ void SoundPage::asioGo() {
   }
   p.set("audio.output", frame::Json(uid));
   if (both) p.set("audio.input", frame::Json(uid));
-  if (onRanks) onRanks();
+  ranksChanged();
 }
 
 void SoundPage::oneAsio(bool outLeads) {
@@ -580,7 +659,7 @@ void SoundPage::rankMove(bool out, const std::string& uid, int by) {
     }
   fFrame.prefs.set(key, frame::Json(ranksText(list)));
   applyRanks(out, !out);
-  if (onRanks) onRanks();
+  ranksChanged();
 }
 
 void SoundPage::rankOn(bool out, const std::string& uid, bool on) {
@@ -589,7 +668,7 @@ void SoundPage::rankOn(bool out, const std::string& uid, bool on) {
   for (auto& d : list) if (d.uid == uid) d.on = on;
   fFrame.prefs.set(key, frame::Json(ranksText(list)));
   applyRanks(out, !out);
-  if (onRanks) onRanks();
+  ranksChanged();
 }
 
 std::vector<SoundPage::RankRow> SoundPage::ranks(bool out) const {
@@ -626,6 +705,16 @@ void SoundPage::testInput(bool on) {
   });
 }
 
+void SoundPage::pollTest() {
+  fArr.engine().send("{\"cmd\":\"status\"}", [this](const std::string& a) {
+    const frame::Json j = frame::Json::parse(a);
+    fToneNow = j.getNum("tonePeak");
+    if (!fTesting) { fTestNow = 0; return; }
+    fTestNow = song::inputPeak(song::InReader::Test, j.getNum("inPeak"));
+    fTestPeak = std::max(fTestPeak, fTestNow);
+  });
+}
+
 std::string SoundPage::inputHint() {
   if (!fTesting) return fTested.empty() ? "Shows for 8 seconds how loud it is. Nothing is recorded" : fTested;
   if (fUi.now() - fTestT > 8) {
@@ -633,11 +722,7 @@ std::string SoundPage::inputHint() {
     return fTested = fTestPeak > 0.003 ? "Working: this input hears you. Loudest " + num(20 * std::log10(fTestPeak)) + " dB"
                                        : "No signal: check the cable, the channel, or pick another input";
   }
-  fArr.engine().send("{\"cmd\":\"status\"}", [this](const std::string& a) {
-    if (!fTesting) return;
-    fTestNow = song::inputPeak(song::InReader::Test, frame::Json::parse(a).getNum("inPeak"));
-    fTestPeak = std::max(fTestPeak, fTestNow);
-  });
+  pollTest();
   const double db = fTestNow > 1e-5 ? 20 * std::log10(fTestNow) : -100;
   std::string bar;
   for (int k = 0; k < 20; ++k) bar += db > -60 + 3 * k ? "▮" : "▯";
@@ -679,19 +764,46 @@ void SoundPage::normalLevel() {
   if (onVolume) onVolume();
 }
 
+std::string SoundPage::pathText() const {
+  if (!fNow.known) return "–";
+  if (fNow.standin) return "Silent until " + (fGoneName.empty() ? std::string("the sound card") : fGoneName) + " is back";
+  if (!fNow.open || fNow.rate <= 0) return "Nothing: no output is open";
+  // the format on the cable is the one that counts; a system that does not tell it names the one it takes from Fortuan
+  std::string f = fNow.wire.empty() ? fNow.sent : fNow.wire;
+  f = f.substr(0, f.find(','));
+  const Device* d = device(outputNow(), true);
+  const bool same = fNow.songRate <= 0 || std::fabs(fNow.rate - fNow.songRate) < 0.5;
+  std::string way = same ? "not converted" : "converted from " + num(fNow.songRate / 1000) + " kHz";
+  if (fNow.ups > 1 && fNow.cardRate > 0) way = "upsampled to " + num(fNow.cardRate / 1000) + " kHz";
+  if (d && bluetooth(d->transport, d->name)) way = "compressed for Bluetooth";
+  else if (d && !d->pretend && passesOn(d->transport, d->name)) way = "goes on through other software";
+  std::string t = num(fNow.rate / 1000) + " kHz" + (f.empty() ? "" : ", " + f) + "  ·  " + (d && isAsio(d->transport) ? "ASIO" : fNow.alone ? (fNow.unmixed ? "direct" : "exclusive") : "shared") + "  ·  " + way +
+                  "  ·  " + num(fNow.latency / fNow.rate * 1000) + " ms";
+  return fHeard ? t + ", measured " + num(fTrip) + " ms out and in" : t;
+}
+
 void SoundPage::lost() {
   auto& p = fFrame.prefs;
   const std::string mode = p.text("audio.unplug");
   fGone = fOn;
   endPull();
   if (mode == "keep") { fOpen(false); return; }  // the default output, brought in softly; it says so itself
-  if (fArr.playing()) fArr.stop();
+  // the engine keeps the song's time by itself (parts/standin.inc): Live, the lights and the notes go on. A recording ends,
+  // so that its take is kept
+  const bool goesOn = mode == "hold" && fArr.playing() && !(taking && taking());
+  if (fArr.playing() && !goesOn) fArr.stop();
   const Device* next = device("", true);
   if (!next) for (auto& d : fDevices) if (d.outs > 0 && !isAsio(d.transport)) { next = &d; break; }
   std::vector<ui::Window::NoteButton> b;
+  if (goesOn) {
+    if (next) b.push_back({"Play through " + next->name, [this, uid = next->uid] { fFrame.prefs.set("audio.output", frame::Json(uid)); }});
+    b.push_back({"Stop", [this] { if (fArr.playing()) fArr.stop(); }});
+    fUi.notify("unplug", fGoneName + " was unplugged. Song goes on silently until it is back", 2, std::move(b), 0);
+    return;
+  }
   const std::string t = fGoneName + " was unplugged. Playback stopped";
   if (next) b.push_back({"Play through " + next->name, [this, uid = next->uid] { fFrame.prefs.set("audio.output", frame::Json(uid)); }});
-  if (mode == "ask") b.push_back({"Wait for it", nullptr});
+  if (mode != "wait") b.push_back({"Wait for it", nullptr});
   fUi.notify("unplug", mode == "wait" ? t + " until it is back" : t, 2, std::move(b), mode == "wait" ? 10 : 0);  // "ask" is a question: it stays
 }
 
@@ -739,10 +851,11 @@ void SoundPage::askNow(std::function<void()> then) {
     frame::Json j = frame::Json::parse(a, &ok);
     fNow = {};
     fNow.known = true;
+    if (ok && j.find("standin")) fNow.standin = j.find("standin")->boolean();
     if (ok && j.find("open") && j.find("open")->boolean()) {
       fNow.open = true;
       auto yes = [&j](const char* k) { const frame::Json* b = j.find(k); return b && b->boolean(); };
-      fNow.device = j.get("device"); fNow.uid = j.get("uid"); fNow.wire = j.get("onTheWire");
+      fNow.device = j.get("device"); fNow.uid = j.get("uid"); fNow.wire = j.get("onTheWire"); fNow.sent = j.get("handedToUs");
       fNow.alone = yes("exclusive"); fNow.unmixed = yes("unmixed"); fNow.flows = yes("flows");
       if (const frame::Json* d = j.find("direct")) { fNow.asked = (int)d->getNum("asked"); fNow.why = d->get("why"); }
       fNow.rate = j.getNum("rate"); fNow.songRate = j.getNum("songRate"); fNow.latency = j.getNum("latencyFrames");
@@ -972,6 +1085,7 @@ void SoundPage::event(const std::string& l) {
     if (j.find("ok") && j.find("ok")->boolean()) {
       fHeard = true;
       fExtra = j.getNum("extraMs");
+      fTrip = j.getNum("ms");
       fMeasured = "Out and back in: " + num(j.getNum("ms")) + " ms. The sound card reports " + num(j.getNum("deviceMs")) + " ms of it, so " + num(fExtra) + " ms is left for the recording delay";
     } else if (j.getNum("level") < 1e-4) {
       fTrouble = "Nothing came in. Check the input device, its cable or microphone, and Fortuan's microphone permission";
@@ -1027,8 +1141,18 @@ void SoundPage::dropped(const frame::Json& j) {
   else fUi.notify("dropout", "The sound drops out. The heaviest track is \xE2\x80\x9C" + name + "\xE2\x80\x9D: it needs " + std::to_string(share) + " % of the time" + (j.find("live") && j.find("live")->boolean() ? " while it plays live" : " of one core"), 0, {}, 8);
 }
 
+struct SoundPage::LastLook : ui::View {
+  explicit LastLook(SoundPage& p) : page(p) { setHidden(true); }
+  void wake(double) override { page.rateChanged(); }
+  SoundPage& page;
+};
+
 void SoundPage::rateChanged() {
-  if (fUi.now() - fFollowT < 2 && wantedRate() <= 0 && wantedUpsample() == 0) return;  // never in a loop with a program that sets it back
+  if (fUi.now() - fFollowT < 2 && wantedRate() <= 0 && wantedUpsample() == 0) {  // never in a loop with a program that sets it back: one last look when it has settled
+    if (!fLook) fLook = fUi.root()->add<LastLook>(*this);
+    fLook->wakeAt(fFollowT + 2.05);
+    return;
+  }
   askNow([this] {
     if (!fNow.open || fNow.songRate <= 0) return;
     for (auto& d : fDevices) if (d.uid == outputNow()) d.rate = fNow.rate * fNow.ups;

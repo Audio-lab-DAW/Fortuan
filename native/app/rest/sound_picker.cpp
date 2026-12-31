@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Sound Lab. See sound_picker.h. The look, the keys and the order of a round follow the listening
 // page the app's presets were first rated on: a round of sounds, one key each, the list with the current one in the middle,
 // the wave with a loop strip over it and a keyboard drawn at the foot. Nothing moves while nothing plays.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12, made whole 22 Dec 2026): ctl::Model over the open song. Everything a controller does is
 // the app's own action: knobs turn through ArrangeScreen::turnKnob (automation, modulators, one undo step per turn), the
 // selection, arm button, Mixer, clip launcher, key and undo are the ones on the screen, notes also go to Capture.

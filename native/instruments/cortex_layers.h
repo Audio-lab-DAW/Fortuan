@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Cortex v2 sound layers (task CX-E3): the wavetable and the shaper of docs/cortex-dsp.md 7.3 and 7.4 (reference:
 // tools/cortex-lab/refsynth.py, controls2 / wave_tables / wavetable / shaper), the control frame of one model (Ctl), and the
 // blend of up to four models' frames (contract docs/cortex-device.md 2.6). Shared by cortex.cpp and tests/cortex_check.cpp.

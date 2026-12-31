@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): Windows MIDI for ctl::MidiSystem. WinMM lists the ports, on every Windows, so names and saved
 // choices stay as they are. Each port that Windows MIDI Services has too (midi_services.h, Windows 11 25H2 and later) is opened there:
 // exact times in and out, MIDI 2.0. The others, and every port on an older Windows, are opened by WinMM. The service takes a moment

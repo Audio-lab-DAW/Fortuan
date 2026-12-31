@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the window of a singing network the user may download (singer_files.h): what it does, what it weighs
 // and who made it, then Download or Not now. It can be closed while it downloads. A still picture; no frames of its own,
 // only while a download runs it looks five times a second (wakeAt, the window's frame clock).

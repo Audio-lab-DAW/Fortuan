@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Novation Launchpad (Mini MK3, X, Pro MK3) and Akai APC (APC40 MK2, APC mini, APC mini mk2), as in the old app: the grid
 // shows 8 tracks across and the clip launcher's scenes down, the buttons on its right launch a scene, the arrows move it. Launchpads
 // also play notes in key (Keys) and a 4x4 drum kit (Drums). APCs: faders on the 8 levels (Shift + track buttons: pan, the selected

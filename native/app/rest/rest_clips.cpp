@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7): linked clips, Shift-drag copies, MIDI clips bounced onto audio tracks, note chance and slide
 // windows, automation over a range, fair compare, record the launcher to the arrangement, CPU per track; the Sheet window.
 #include <algorithm>
@@ -135,8 +138,6 @@ namespace {
 struct CpuJob {
   std::atomic<bool> done{false};
   std::string json;
-  std::thread th;
-  ~CpuJob() { if (th.joinable()) th.join(); }
 };
 class CpuSheet : public Sheet {
  public:
@@ -150,10 +151,11 @@ class CpuSheet : public Sheet {
   }
   void measure() {
     if (fJob && !fJob->done) return;
+    if (fTh.joinable()) fTh.join();
     fJob = std::make_shared<CpuJob>();
     std::shared_ptr<CpuJob> j = fJob;
     song::Engine* e = &fApp.arrangement()->engine();
-    j->th = std::thread([j, e] { j->json = e->statusJson(); j->done = true; });
+    fTh = std::thread([j, e] { j->json = e->statusJson(); j->done = true; });
     fList->setText("Measuring…");
     if (window()) wakeAt(window()->now() + 0.1);
   }
@@ -199,9 +201,11 @@ class CpuSheet : public Sheet {
     if (t >= 0) for (auto& f : S->tracks[t].fx) if (f.id == dv) return f.type;
     return dv;
   }
+  ~CpuSheet() override { if (fTh.joinable()) fTh.join(); }  // the sheet ends its own thread: a thread cannot wait for itself
   int shown = -1;
 
  private:
+  std::thread fTh;
   AppCore& fApp;
   ui::ValueTable* fList;
   std::shared_ptr<CpuJob> fJob;
@@ -622,7 +626,7 @@ const std::vector<std::string>& ids() {
     "inst.quasar.ab", "fx.blackHole.setB", "fx.blackHole.ab", "inst.acen.abduct", "inst.acen.loadSample", "inst.fila.render",
     "inst.rmat.render", "inst.latt.render", "inst.mlth.render", "inst.topo.render", "inst.acen.render", "inst.cortex.render",
     "export.groupStems", "clip.linkedDup", "clip.unique", "clip.tie", "clip.lock", "clip.rotateLater", "clip.rotateEarlier", "auto.stay", "clip.dragCopy", "clip.marquee", "edit.bounce", "edit.pasteAudio", "note.chance", "note.expr",
-    "auto.range", "auto.piece", "auto.curve", "auto.box", "auto.random", "song.key", "clip.splitVoices", "fx.fair", "fx.fairOff", "ses.record",
+    "auto.range", "auto.piece", "auto.curve", "auto.box", "auto.random", "song.key", "song.tuning", "clip.splitVoices", "fx.fair", "fx.fairOff", "ses.record",
     // part B
     "ref.panel", "ref.flip", "ref.mode", "ref.loopLoud", "album.page", "album.export", "mix.mfit", "arr.phrases", "arr.build",
     "ni.energyArc", "ni.drawArc", "ni.mixCheck", "ni.gainStaging", "ni.clashes", "ni.monoLoss", "ni.hpHints", "ni.freqMap", "ni.kickBass", "ni.levelJourney", "ni.clipExplain", "ni.harmonicRuler", "help.tour",
@@ -661,6 +665,7 @@ void install(AppCore& app) {
   installClipMenu(app);
   installBounce(app, C);
   installSongKey(app, C);
+  installTuning(app, C);
   installPicker(app, C);
   installNames(app, C);
   labs::installLabs(app);

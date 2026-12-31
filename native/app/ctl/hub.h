@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): the controller hub. Owns the MIDI system, finds devices, puts a profile on each
 // (Push 1, or generic MIDI with MIDI learn), turns recognised controllers on by themselves (never virtual ports), and
 // gives each one the app through ctl::Model. Event driven: a message is handled the moment the backend delivers it on
@@ -80,6 +83,7 @@ class Hub {
   ~Hub();
 
   MidiSystem* midi() { return fMidi.get(); }
+  void padsUp(const std::string& name);
   void setMidi(std::unique_ptr<MidiSystem> m);  // another MIDI system (tests: a VirtualMidi in the whole app)
   Model& model() { return fModel; }
   frame::Prefs* prefs() { return fPrefs; }
@@ -133,6 +137,7 @@ class Hub {
   // the last message of any device, for the Controllers window (onActivity is set only while it is open)
   struct Last { std::string dev; char type = 0; int ch = 0, num = 0, val = 0; } last;
   std::function<void()> onActivity;
+  std::map<const void*, std::function<void(const std::string& dev)>> heard;  // every message's device, for the lamps of ctl/connected
   std::function<void(bool out)> onMidi;  // a message came in, or went out to a device that is no pad controller (the lights in the bar)
   bool mpe() const;       // Settings: MPE input is not off: a controller that plays MPE is played as one
   bool mpeAll() const;    // it is Always: every keyboard is
@@ -150,6 +155,7 @@ class Hub {
   std::function<void()> onPushList;  // the list on the Push's screen opened, moved or closed: the Presets window follows
   std::function<void()> openWindow;  // opens the Controllers window
   std::function<void(const std::string& control)> editPush;  // opens the Push editor at a button
+  std::function<void(bool there)> onPorts;   // the MIDI ports changed; false: the MIDI system goes away (MIDI clock and time code)
   std::function<void()> onChanged;   // device list, on/off or a mapping changed (Controllers window repaints)
   std::function<void(const std::string&)> log;  // ports that come and go, for controllers.log (nothing while nothing changes)
   std::string status() const;        // one line: "Core MIDI: 2 devices, Push 1 on"
@@ -189,7 +195,6 @@ class Hub {
   std::unordered_map<uint32_t, double> fEcho;  // short messages sent, and when
   bool fStopped = false;
   std::vector<std::string> fLater;  // lines from before anyone listened (the start of the app)
-  std::set<std::string> fHinted;
   double fFbAt = -1, fFbDue = -1;  // mapping feedback: the last time, the next time
   double fAsked = -1;
   double fStale = -1;  // appChangedSoon(): when it was asked

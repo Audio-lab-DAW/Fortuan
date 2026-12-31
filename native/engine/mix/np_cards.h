@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // More than one sound card at once (Settings > Audio > Several sound cards). The output that is open leads; every card in the list
 // plays the same sound, kept in step with it (dsp/al_follow.h).
 //
@@ -165,12 +168,13 @@ struct Cards {
 private:
     void placeAll(uint32_t leader) {
         if (!leader) { for (auto& c : cards) { c->stream.stop(); c->open = false; c->error = "no output is open"; } on = false; delay = 0; extra = 0; resolve(0); return; }
-        const DeviceInfo L = info(leader); const double lead = latencyOf(L); double wait = 0; bool any = false;
+        const DeviceInfo L = info(leader); const double lead = latencyOf(L); double wait = 0; bool any = false, asio = L.transport == "ASIO";   // asio: one ASIO driver runs at a time, and the leader comes first
         for (size_t i = 0; i < cards.size(); i++) {
             Card& c = *cards[i]; c.all = this; const uint32_t dev = deviceByUid(c.want.uid); const DeviceInfo d = dev ? deviceInfo(dev) : DeviceInfo();
-            const bool can = dev && dev != leader && d.outChannels > 0 && d.rate > 0;
+            const bool second = dev && dev != leader && asio && d.transport == "ASIO", can = dev && dev != leader && d.outChannels > 0 && d.rate > 0 && !second;
+            asio = asio || (can && d.transport == "ASIO");
             if (c.open && (!can || dev != c.dev || d.rate != c.rate || c.index != (int)i || !c.stream.running)) { c.stream.stop(); c.open = false; }
-            c.index = (int)i; c.error = can ? "" : dev && dev == leader ? "it leads already" : dev ? "it has no outputs" : "not connected"; c.dev = dev;
+            c.index = (int)i; c.error = can ? "" : dev && dev == leader ? "it leads already" : second ? "one ASIO card plays at a time: choose this one without ASIO" : dev ? "it has no outputs" : "not connected"; c.dev = dev;
             if (!can) { c.follow.state = follow::Follower::waiting; continue; }
             c.rate = d.rate; c.outs = d.outChannels; c.latency = latencyOf(d); c.block = d.buffer / d.rate; c.follow.gain = (float)std::pow(10.0, c.want.db / 20);
             wait = std::max(wait, c.block + .008 + c.latency - lead - c.want.ms / 1000); any = true;   // .008: a callback that comes early, the reader's reach

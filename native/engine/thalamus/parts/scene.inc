@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // ---- task SM (the user, 8 Dec 2026: "the audio skips when you add a return track or an instrument track or an audio track ...
 // all of this needs to be seamless"). A changed structure (a track added or removed, a device added, a clip edited) loads the
@@ -143,6 +146,7 @@ static JValue stInstDiff(const JValue& was, const JValue& now, bool all) {
         const JValue* ov = all ? nullptr : was.get(kv.first);
         if (!ov || !sameValue(*ov, kv.second)) d.o.push_back(kv);
     }
+    if (!now.get("tun") && (all || was.get("tun"))) { JValue none; none.t = JValue::String; d.o.push_back({"tun", none}); }   // the song's own tuning was taken away
     return d;
 }
 // command thread, both graphs off every audio thread (quiesce), the new one already at frame P (seek)
@@ -172,6 +176,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
         n.round = o.round;
         n.volNow = o.volNow; n.panNow = o.panNow; n.panLNow = o.panLNow; n.panRNow = o.panRNow; n.fresh = o.fresh; n.monG = o.monG;   // the faders glide on from where they are
         if (again) { n.vol = o.vol; n.pan = o.pan; n.panL = o.panL; n.panR = o.panR; }
+        if (auto &s = g->nodes[(size_t)p.ni].stand, &was = old->nodes[(size_t)p.oi].stand; s && was) s->take(*was);
         if (heard(p.oi)) stSeams(old, g, p, at, rolling);
         if (n.oL.size() == o.oL.size()) { n.oL = o.oL; n.oR = o.oR; } if (n.preL.size() == o.preL.size()) { n.preL = o.preL; n.preR = o.preR; }   // its last block, for an edit that comes before the next one
         const int devs = p.slot.empty() ? 0 : stDevices(*o.chain, *n.chain, p.slot, p.ni, all, again, ghost, msgs);
@@ -182,7 +187,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             std::memcpy(n.sentBy, o.sentBy, sizeof n.sentBy); n.sentN = o.sentN; std::memcpy(n.npMainP, o.npMainP, sizeof n.npMainP); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); n.liveLast = o.liveLast;
             if (p.lanes) { std::swap(n.nx, o.nx); n.nxTick = o.nxTick; }
             bool placed = false;
-            if (p.notes) { std::swap(n.chs, o.chs); std::swap(n.noteBus, o.noteBus); n.sgHeld = o.sgHeld; n.sgBent = o.sgBent; n.sgH[0] = o.sgH[0]; n.sgH[1] = o.sgH[1]; n.fxCtl = o.fxCtl; }
+            if (p.notes) { std::swap(n.chs, o.chs); std::swap(n.noteBus, o.noteBus); n.sgHeld = o.sgHeld; if (o.sgDrums) { n.sgDrums = true; std::memcpy(n.sgEnds, o.sgEnds, sizeof n.sgEnds); } n.sgBent = o.sgBent; n.sgH[0] = o.sgH[0]; n.sgH[1] = o.sgH[1]; n.fxCtl = o.fxCtl; }
             else { bool held = o.chs.nq > 0; for (auto& h : o.chs.held) if (h.n) held = true; if (held) n.inst->allNotesOff(0); }   // another chain: the chord's notes cannot be followed
             if (!p.notes && (n.noteBus || o.noteBus)) {   // a note device came, went or moved: what it played ends, held keys go through the new ones
                 n.fxCtlEnd(o.fxCtl);   // what a Bend or a Note LFO held on the instrument
@@ -197,7 +202,7 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             if (!n.instByp) {
                 const size_t e0 = BusGraph::firstAt(o.notes, at);
                 for (size_t i = 0; i < e0; i++) { const NoteEv& e = o.notes[i]; if (e.on != 1 || e.len <= 0 || e.frame + e.len < at) continue;
-                    if (!BusGraph::holds(n.notes, e, at) && !n.liveHeld[e.pitch & 127]) { n.nOff(0, e.pitch, Q); k.ended++; } }
+                    if (!BusGraph::endsIn(n.notes, e, at, n) && !n.liveHeld[e.pitch & 127]) { n.nOff(0, e.pitch, Q); k.ended++; } }
                 if (n.inst->chases() && E.playing.load() && !placed) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];   // Psy Bass's roll: a note drawn or moved over this place plays from here
                     if (e.on == 1 && e.len > 0 && e.frame + e.len > at && !BusGraph::holds(o.notes, e, at) && !n.liveHeld[e.pitch & 127]) n.nOnE(0, e, e.frame + e.len - at, Q, g->sr); }
             } else n.inst->allNotesOff(0);
@@ -309,6 +314,8 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
         kept = stCarry(old, g.get(), stP, stM, pf, ghost, how, keep.dirty, stMsgs);
         frzCarry(old, g.get(), E.doc, doc, E.playing.load());
     }
+    if (old && !stOk) for (auto& n : g->nodes) if (n.inst && n.inst->shared())   // made anew while the song stands: a plug-in is the same one, and still holds its keys
+        if (const int oi = old->find(n.id); oi >= 0) { BusNode& o = old->nodes[(size_t)oi]; if (o.inst && o.inst->shared() == n.inst->shared()) { n.inst->takeHeld(*o.inst); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); n.liveLast = o.liveLast; } }
     {   // task W2-F: the MIDI clock follows the new song's tempo changes
         std::unique_ptr<al::sync::BeatMap> bm;
         if (g->tmW.size() > 1) { bm.reset(new al::sync::BeatMap()); bm->w = g->tmW; bm->b = g->tmB; bm->end = g->tmT.back() / g->ctx.lineBpm(); }
@@ -393,7 +400,13 @@ static std::string loadProject(const std::string& path) {
     if (r.compare(0, 9, "\"ok\":true") == 0) E.projPath = path;
     return r;
 }
-static std::string loadAgain(bool rate = false) { valPlan(VS.song, 0); const SceneDoc d = E.doc; return loadDoc(d, rate ? SC_LOAD : SC_AGAIN); }
+// places in the song are counted in frames: at another rate the playhead and the loop stay at the same bar. No audio thread runs
+static void placesTo(double k) {
+    auto to = [k](long long x) { return x > 0 ? (long long)std::llround((double)x * k) : x; };
+    E.playFrame = to(E.playFrame.load()); E.loopA = to(E.loopA.load()); E.loopB = to(E.loopB.load()); E.seekReq = to(E.seekReq.load());
+    for (long long* p : {&E.lvDev.pos, &E.lvDev.a, &E.lvDev.b, &E.lvDev.old, &E.lvDev.tick, &E.lvDev.since, &E.lvDev.glide, &E.lvDev.pa, &E.lvDev.pb, &E.lvDev.poff, &E.lvDev.seamAt, &E.lvDev.seamFrom, &E.lvDev.seamTo, &E.lvDev.seamLen}) *p = to(*p);
+}
+static std::string loadAgain(bool rate = false) { valPlan(VS.song, 0); const SceneDoc d = E.doc; if (rate && E.graph && E.graph->sr > 0 && E.rate.load() > 0) placesTo(E.rate.load() / E.graph->sr); return loadDoc(d, rate ? SC_LOAD : SC_AGAIN); }
 #include "edit.inc"
 static bool numArg(const Msg& m, const char* k, double lo, double hi, bool whole, double& out, std::string& err);
 static double framesPerBeat() { BusGraph* g = E.graph; const double bpm = g ? g->ctx.lineBpm() : 120; return (g ? g->sr : E.rate.load()) * 60.0 / bpm; }

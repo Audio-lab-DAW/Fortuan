@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how the effects on the dials look on the Push (perform/macros.h). Ilja's picks of 30 Dec 2026: an effect's thin button
 // does what the effect does, one that is off stands dim and still, and the pads of the part it works on move along.
 // The two thin rows can not show the same: the lower one has any colour of the palette in three strengths, the upper one only red,

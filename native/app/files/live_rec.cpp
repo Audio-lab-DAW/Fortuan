@@ -1,4 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: see live_rec.h.
+#include "arrange/live_signs.h"
 #include "files/live_rec.h"
 
 #include <algorithm>
@@ -147,9 +151,7 @@ void LiveRecorder::begin(bool take, bool layers) {
     song::Engine& e = fArr.engine();
     std::string list;
     for (const std::string& id : audio) list += std::string(list.empty() ? "" : ",") + "{\"id\":" + quoted(id) + ",\"ch\":" + inputChannels(fF.trackInput(s->trackIndex(id))) + "}";
-    const std::string dir = (s->audioDir().empty() ? fs::temp_directory_path().string() : fs::path(s->audioDir()).parent_path().string()) + "/takes";
-    std::error_code ec;
-    fs::create_directories(dir, ec);
+    const std::string dir = fF.takesFolder();
     fStarting = true;
     e.refreshLatency();
     e.recordInput = fFrame.prefs.text("audio.input");
@@ -556,7 +558,8 @@ void LiveRecorder::draw(SkCanvas* c, const SkRect& area) const {
       const auto d = fDrawn.find(t);
       const double a = std::max(r.t0, fLayers ? fFrom : fT0) > r.t0 ? place(std::max(r.t0, fLayers ? fFrom : fT0)) : r.a, z = d == fDrawn.end() ? place(tickNow()) : d->second;
       if (z <= a) continue;
-      c->drawRect(SkRect::MakeLTRB(X(a), y, X(z), y + h), body);
+      if (ui::stageLook.tracks) ui::drawStageTake(c, SkRect::MakeLTRB(X(a), y, X(z), y + h));
+      else c->drawRect(SkRect::MakeLTRB(X(a), y, X(z), y + h), body);
       c->drawRect(SkRect::MakeLTRB(X(a), y, X(z), y + 3), head);
       if (list == &fAudio) continue;
       for (const Note& n : fPlayed) {
@@ -606,6 +609,7 @@ void LiveRecorder::ended() {
   if (fDrop) fWin.notify("New song was thrown away", 0);
   if (take && fHeard) finishTake(fOwnSound);
   fOwnSound.clear();
+  fF.safe.ended();
   fTake = fLayers = fEnding = fOwn = fBusy = fDrop = false;
   fRound.clear();
   fPlayed.clear();

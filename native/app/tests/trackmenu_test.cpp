@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A): the track menus and the menu under the tracks: every entry of the web app's menus is there, in
 // its order, and does its work; several selected tracks; freeze and bounce give the same sound; the spectrum overlay.
 //   fortuan_native_trackmenu_test --out DIR [--song FILE]      (exit 0 = every check passed)

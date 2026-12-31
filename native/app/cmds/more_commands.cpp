@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP3): the parity list's missing commands (see more_commands.h).
 #include "cmds/more_commands.h"
 #include "core/live_parts.h"
@@ -264,6 +267,7 @@ void installMoreCommands(AppCore& app) {
     d.id = id;
     d.title = title;
     d.group = group;
+    d.palette = std::string(id) != "help.keySheet";  // a second name of help.shortcuts: its key stays, search shows one
     d.keywords = kw;
     d.run = std::move(run);
     d.checked = std::move(checked);

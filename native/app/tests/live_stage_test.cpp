@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Live's Stage window, the macros, the XY pad and the Fill of its parts (docs/native-ui/live-stage.md): the song's
 // side, then the whole app on the test clock with pictures at retina size; with --engine 1 instead what 421Thalamus plays.
 //   fortuan_native_live_stage_test --out DIR [--theme NAME] [--engine 1]     (exit 0 = every check passed)
@@ -395,6 +398,7 @@ void screen(const std::string& out, const std::string& theme) {
   check(W != nullptr, "live.stage opens the window");
   if (!W) return;
   a.png("stage-off.png");
+  a.settle(3);  // the look at the sound seal after a song opens (rest/seal.h) is over
   const int still0 = a.drawn;
   a.settle(1);
   check(a.drawn - still0 <= 2, "it stands still and draws nothing (" + std::to_string(a.drawn - still0) + ")");

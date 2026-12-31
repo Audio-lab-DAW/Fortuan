@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Every control of every Settings page, worked with the pointer (Ilja, 28 Dec 2026: "go through every setting in the software
 // and the OS and make sure each one works and its number updates"). No list of rows is kept here: the pages are walked, so a
 // new row is checked without a line added. Included by settings_test.cpp after Rig.
@@ -135,6 +138,7 @@ void testEveryControl(const std::string& out) {
           const float from = v0 < 0.5f ? 0.3f : 0.6f, to = v0 < 0.5f ? 0.65f : 0.15f;
           const std::string before = s->read();
           auto id = [&] {  // the setting the drag changed (others can follow it: a switch of the glass, a window's place)
+            for (auto& c : changed) if (c == "performance.speed") return c;  // it sets three others, which are told first
             for (auto& c : changed) if (auto* f = findSetting(c); f && f->label == row) return c;  // the row's own, before one that follows it
             for (auto& c : changed) if (findSetting(c)) return c;
             return std::string();

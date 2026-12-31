@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Push live performer: the sixteen effects on the eight dials (Ilja, 30 Dec 2026). They work on the loop's sound in the song's own beat,
 // so they stay in time when the song follows the player. A dial has two: `row` 0 is the upper thin button, 1 the lower.
 //   0 does nothing; Filter and Pitch do nothing in the middle. All off and rung out: not one sample is touched.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Grid's patch (the instrument's part "g": modules and cables), as the old web app kept and laid it out.
 // The 42 modules with their knobs, where every knob, socket and small screen of a module sits, and the edits of a patch.
 // Nothing here draws or keeps a window: grid_view.h does.

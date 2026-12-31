@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // ALSA (Linux): the same device layer as coreaudio.cpp, for the app on Linux. Built only into the library the window app
 // links (AL_ALSA); the checks keep the null device (nulldevice.cpp), which is what a build machine without a sound card has.
 //   devices   first "default": what the computer plays through (PipeWire, PulseAudio or ALSA's own mixer), shared with the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB FX
 // OTT and Multiband Dynamics (dev_mb.h, task NB FX run 37): knobs turned while a tone plays glide (no click), the
 // same settings twice give the same bits, nothing is NaN, a block size of 32 or 512 changes nothing. Run under

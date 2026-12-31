@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 10): headless checks of the piano roll with the test clock (no sound).
 //   fortuan_native_pianoroll_test --out DIR [--song FILE]   (exit code 0 = every check passed; PNGs + summary.json in DIR)
 // First the note operations on their own (quantize, Back to played, velocity, length, slice, scales), then the piano roll
@@ -2835,7 +2838,7 @@ int main(int argc, char** argv) {
       auto str = [&] { std::string t; for (auto& c : S->chords()) t += pr::chordName(c.r, c.q) + "@" + std::to_string((int)std::lround(c.b)) + "+" + std::to_string((int)std::lround(c.l)) + " "; return t; };
       const int key0 = R->root, scale0 = R->scale;
       R->root = 0;
-      R->scale = 0;
+      R->scale = 1;  // C Major picked: with none picked the chords go by the song's own key
       A->snap = "1 beat";
       S->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}});
       A->edited(false);
@@ -2866,7 +2869,7 @@ int main(int argc, char** argv) {
       key(Key::Escape);
       S->loopOn = false;
       std::vector<ui::MenuItem> li = R->laneItems({200, 200}, 16);
-      check(runItem(li, "Fill a progression", "Pop: I V vi IV"), "the lane's menu fills a progression");
+      check(runItem(li, "Fill a progression", "Pop: C G Am F"), "the lane's menu fills a progression");
       check(S->chords().size() == 11 && str().find("C@16+4 G@20+4 Am@24+4 F@28+4 C@32+4") != std::string::npos, "8 bars of it from the clicked bar: " + str());
       shot("chord-lane-progression");
 

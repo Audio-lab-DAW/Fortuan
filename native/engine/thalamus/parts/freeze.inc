@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // ---- the automatic background freeze (22 Dec 2026): a track that costs a lot and that nobody edits plays from a recording of
 // itself. The song and its scene do not change, and neither does the graph: the track's instrument and devices stay in their place

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The notes one track's instrument just got, for the picture of that instrument in the app (its pads light up, its playhead runs).
 // The threads that render (the device's, the playback path's) put them in, one UI thread takes them out: no lock, no allocation.
 // Only the watched track of the graph that plays is written, so every other note costs one comparison, and exports write nothing.

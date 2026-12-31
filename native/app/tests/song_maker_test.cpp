@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a song file -> a loop for the pads (ctl/song_maker.h), with made-up songs whose speed, first beat and parts are known.
 //   fortuan_native_song_maker_test                         the checks
 //   fortuan_native_song_maker_test <song> <folder> [start] a real one, split by the app's own model (private audio stays here)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Ballistic and Wavetable, 25 Dec 2026: Spread, looping envelopes, LFO shapes and tools, LFOs as fast as a tone, unison in
 // steps of the key, the phaser and the crusher of each note. Off they change nothing (inst_check and the presets), here they are on:
 // they do what their tips say, nothing clicks, nothing folds back, nothing is allocated, the block size does not matter.

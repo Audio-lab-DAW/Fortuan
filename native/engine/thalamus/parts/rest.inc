@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // Rest (Energy saver, 27 Dec 2026): {"cmd":"rest","on":true[,"after":5000]} or thal::setRest lets the engine sleep while the song stands.
 // Once nothing has sounded for `after` milliseconds and nothing needs it, a callback writes silence and returns: no song, no plug-in, no
