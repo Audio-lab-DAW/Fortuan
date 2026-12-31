@@ -99,6 +99,7 @@ v1.872 [new Files] Exports say Fortuan. A normal file tag, "Fortuan 4:2:1", name
 v1.872 [new Help] Ask what it hears. The assistant listens to a track or the song and says what it sounds like.
 v1.872 [fixed Sound] Exports end where you set them. The tail only rings out, and the limiter no longer clicks.
 v1.872 [fixed Sound] No more stuck notes. The sustain pedal, Panic and plug-in reloads let go of every note.
+v1.872 [fixed Instruments] Sustain pedal on every instrument. Before, only the piano and some plug-ins held the notes.
 v1.872 [fixed Sound] Automation stays with its sound. Also behind effects that add delay.
 v1.872 [new Controllers] Shapeshift: play a song on Push 1. Choose a song, play along, then the pads play it and it follows your speed.
 v1.872 [better Sound] Every key goes straight to the sound. Pads, wheels, pressure and computer keys no longer wait for the screen.
