@@ -238,6 +238,7 @@ struct Eng {
     // track); their delay drops to their own late nudge (BusGraph::played reads these flags by node index)
     std::atomic<uint8_t> plFlag[TBN] = {}; std::mutex plM; std::string plIds = "[]", plNow = "[]"; std::atomic<int> plN{0}, plArm{0};   // plArm: how many of them are armed
     std::atomic<int> lowWay{1};   // reduced latency while a track is played or sung on (BusGraph::lowStep); 0: off
+    std::atomic<int> lowSlow{0};  // "Skip slow effects while you play": the delay a played track may have, tenths of a ms; 0: any
     std::atomic<uint64_t> tbLate{0}, tbPrimes{0}, tbPrimeFrames{0}, tbHandovers{0}, tbQuanta{0}, tbDeferred{0}, tbRuns{0};
     // The playback path over all cores (mix/node_pool.h). tbThreads: the setting "Processing threads" (0 = automatic); tbPool: that many
     // threads less one, made by tbAlloc (command thread, the playback path stopped). How many of them a quantum uses follows the

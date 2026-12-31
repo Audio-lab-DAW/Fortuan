@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 4): see widgets.h.
+#include "core/lang.h"
 #include "core/ui/text_index.h"
 #include "core/ui/title_case.h"
 #include "core/ui/widgets.h"
@@ -117,12 +118,13 @@ void Label::build(const Ctx* x, float w) {
   st.color = colorFn ? colorFn(t) : fRole == Ink ? t.ink : fRole == Lab ? t.lab : fRole == Mut ? t.mut : fRole == Dis ? t.dis : fRole == Unit ? t.unit
            : fRole == Accent ? t.accent : fRole == OnAccent ? t.onAccent : fColor;
   if (!enabled()) st.color = t.dis;
-  fP = win->text().layout(fText, st, w);
+  const std::string said = fTable || fTyped ? fText : lang::shown(fText);
+  fP = win->text().layout(said, st, w);
   if (fSnug) {  // a cut text reports a little less than it needs: down in small steps until it fits
     const float full = st.size;
     for (int i = 1; i <= 5 && fP && fP->didExceedMaxLines(); ++i) {
       st.size = full * (1 - .04f * i);
-      fP = win->text().layout(fText, st, w);
+      fP = win->text().layout(said, st, w);
     }
   }
   fPW = w;
@@ -1652,7 +1654,7 @@ void TextField::paint(SkCanvas* c, const Ctx& x) {
     TextStyle st;
     st.size = t.fs2;
     st.color = t.dis;
-    x.text.layout(fPlaceholder, st, 1e5f)->paint(c, 0, 0);
+    x.text.layout(lang::shown(fPlaceholder), st, 1e5f)->paint(c, 0, 0);
   } else {
     fP->paint(c, 0, 0);
   }
@@ -1946,7 +1948,7 @@ class MenuView : public View {
   bool scroll(const ScrollEvent& e, SkPoint) override {
     if (!clips) return false;
     closeSub();
-    scrollTo(-scrollOff.y() - (e.precise ? e.dy : e.dy * 48));
+    scrollTo(-scrollOff.y() - e.dy);
     return true;
   }
   void paintOver(SkCanvas* c, const Ctx& x) override {
@@ -2177,7 +2179,8 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     two->shrink(0);
     subBox = two;
     YGNodeStyleSetMargin(two->node(), YGEdgeLeft, lead);
-    auto* l = two->add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : fIt.soon ? Label::Mut : Label::Ink, fIt.main ? 600 : 400);
+    auto* l = two->add<Label>(fIt.typed ? fIt.label : menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : fIt.soon ? Label::Mut : Label::Ink, fIt.main ? 600 : 400);
+    if (fIt.typed) l->typed();
     if (fIt.danger) l->setColor(0xffff6b6b);
     if (fIt.disabled && !fIt.soon) l->setEnabled(false);
     l->lines(1).shrink(0);
@@ -2193,7 +2196,8 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     return;
   }
   row().alignItems(1).height(24).padding(0, 10).gap(18);
-  auto* l = add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : fIt.soon ? Label::Mut : Label::Ink, fIt.main ? 600 : 400);
+  auto* l = add<Label>(fIt.typed ? fIt.label : menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : fIt.soon ? Label::Mut : Label::Ink, fIt.main ? 600 : 400);
+  if (fIt.typed) l->typed();
   if (fIt.danger) l->setColor(0xffff6b6b);
   // task CTX: grows from its own width, not from 0: the menu is as wide as its longest row, so no row wraps
   l->oneLine();
@@ -2463,7 +2467,7 @@ void ScrollView::scrollTo(float y) {
 bool ScrollView::scroll(const ScrollEvent& e, SkPoint) {
   float max = std::max(0.f, fContent->frame().height() - bounds().height());
   if (max <= 0) return false;
-  scrollTo(-scrollOff.y() - (e.precise ? e.dy : e.dy * 40));
+  scrollTo(-scrollOff.y() - e.dy);  // points from every system, a wheel's notch too
   return true;
 }
 

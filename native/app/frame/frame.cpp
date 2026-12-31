@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+#include "core/lang.h"
 #include "frame/frame.h"
 #include "crash/crash.h"
 #include "frame/settings_keys.h"
@@ -69,6 +70,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
   prefs.define("updates.olderStayed", Json(""));  // the older copies of the app that could not go to the Trash
   prefs.define("updates.refused", Json(""));  // a version that could not be put in place: Automatic updates leaves it to a click
   prefs.define("updates.checked", Json(0));  // when the update page last answered
+  prefs.define("live.splitStyles", Json(false));  // layers go to a track for each play style (files/play_style.h)
   prefs.define("live.recordTo", Json("auto"));  // what Record does while Live is on: auto, song or part (files/live_rec.h)
   prefs.define("updates.skip", Json(""));    // the version the user went back from: not offered by itself any more
   prefs.define("look.ownThemes", Json::array());  // the saved themes of Settings > Look > Theme
@@ -112,6 +114,7 @@ void AppFrame::begin() {
   std::error_code ec;
   if (std::filesystem::remove(safeNextFile(), ec)) fSafe = true;  // the last run asked for it
   prefs.load();
+  if (lang::set(prefs.text("look.language"))) fWin.wordsChanged();
   carryOldLook(prefs);
   offerThemes();
   bool found = false;
@@ -137,6 +140,7 @@ void AppFrame::begin() {
     if (id == "look.ownThemes") offerThemes();
     if (id == "look.stageLive" || id == "live.black" || id == "live.light") fLiveOwn = false;
     if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "live.black" || id == "live.light" || id == "live.ground" || id == "live.clips" || id == "look.safe" || id == "look.accentTrack") applyLook();
+    if (id == "look.language" && lang::set(prefs.text("look.language"))) fWin.wordsChanged();
     if (fClock) static_cast<ClockView*>(fClock)->saveSoon();
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
@@ -147,6 +151,7 @@ void AppFrame::begin() {
   updater.setOrigin("https://github.com/Audio-lab-DAW/", "https://github.com/Fortuan-Audio/", "https://github.com/Fortuan421/");  // every name the account has had
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
+    if (updateMark) updateMark(v);
     if (saidLater(v) || fetchUpdate()) return;
     fOffer = !offerUpdate();  // something is open or playing: a line now, the window when the user comes back to the app
     if (fOffer) notices.post("Fortuan " + v + " is out. Help > Check for Updates installs it.", 0, updateBusy && updateBusy() ? Notices::Once : Notices::Loud);
@@ -163,6 +168,7 @@ void AppFrame::begin() {
   updater.lastCheck = prefs.number("updates.checked");
   updater.onChecked = [this] { prefs.set("updates.checked", Json(updater.lastCheck)); };
   updater.onReady = [this] {
+    if (updateMark) updateMark(updater.manifest().label());
     if (updater.going()) {
       fUpdateWaited = false;
       updateStep(-1);

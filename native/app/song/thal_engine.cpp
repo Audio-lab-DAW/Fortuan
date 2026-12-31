@@ -103,7 +103,7 @@ class ThalEngine : public Engine {
           const char* e = std::getenv("FN_LOOKAHEAD_MS");
           const int ms = e ? std::atoi(e) : 40;
           if (ms > 0) thal::command("{\"cmd\":\"twobuf\",\"on\":true,\"aheadMs\":" + std::to_string(ms) + "}");
-          thal::liveTracks(ids, armed, low);
+          thal::liveTracks(ids, armed, low, slow);
         }
       }
       if (fOpen) {
@@ -900,7 +900,7 @@ class ThalEngine : public Engine {
     return o;
   }
   void sendLiveTracks() override {
-    post([ids = liveIds, armed = liveArmed, low = lowMonitor] { thal::liveTracks(ids, armed, low); });
+    post([ids = liveIds, armed = liveArmed, low = lowMonitor, slow = slowMs] { thal::liveTracks(ids, armed, low, slow); });
   }
   bool fParts = false;  // Live is on
   bool fAhead = false;  // engine thread: look-ahead was set

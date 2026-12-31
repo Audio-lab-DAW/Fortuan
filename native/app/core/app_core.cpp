@@ -34,6 +34,7 @@
 #include "mixer/mixer.h"
 #include "spectral/view.h"
 
+#include <fstream>
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -557,6 +558,22 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fDevices->pluginAgain = [this](const std::string& key) { if (fPlug) fPlug->again(key); };
   fDevices->openPluginWindow = [this](const dev::DeviceState& s) { openPlugWindow(s, true); };
   fDevices->pluginWindowOpen = [this](const dev::DeviceState& s) { auto it = s.s.find("key"); return it != s.s.end() && plugWindowOf(it->second) != nullptr; };
+  fDevices->saveDevice = [this](const std::string& name, const std::string& text) {  // own devices (devices/grid_front.h)
+    fHost.saveFileDialog(name + ".421d", [text](std::string path) {
+      if (path.empty() || text.empty()) return;
+      std::ofstream(std::filesystem::u8path(path), std::ios::binary) << text;
+    });
+  };
+  fDevices->openDevice = [this](std::function<void(const std::string&)> done) {
+    fHost.openFileDialog([done = std::move(done)](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      std::ifstream f(std::filesystem::u8path(paths[0]), std::ios::binary);
+      std::string text(200001, '\0');  // a device file is small (grid_front.cpp takes no more)
+      f.read(text.data(), (std::streamsize)text.size());
+      text.resize((size_t)f.gcount());
+      done(text);
+    });
+  };
   fDevices->askName = [this](const std::string& title, const std::string& first, std::function<void(const std::string&)> done) {
     ui::askText(fUi, title, first, std::move(done));
   };
@@ -960,6 +977,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   setTouchBar(startup ? tbar::makeStrip() : nullptr);
   fArr->onHeard = [this] { fDevices->invalidate(); };
   fArr->onState = [this] { sayKeys(); trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
+  fFrame->updateMark = [this](const std::string& v) { fArr->showUpdate(v); };
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     if (fG.files) fG.files->setText("Opened 1 file: " + p);
@@ -1071,6 +1089,10 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
 
   // the Mixer as in the web app: a double-click on a channel or an effect goes to the devices; Mono, Dim and L/R
   fArr->mixer()->modeItems = [this](int track, const std::string& fx) { return fDevices->modeItemsOn(track, fx); };
+  fArr->mixer()->devicesBelow = [this](int track) {
+    if (!fDevicesOn || fDevices->hidden() || fDevices->folded() || fDevices->clipShown() || track != (fArr->masterSelected() ? -1 : fArr->selTrack)) return false;
+    return fDevices->winRect().top() >= fArr->mixer()->winRect().bottom() - 8;  // a large Mixer covers them
+  };
   fArr->mixer()->goDevice = [this](int track, const std::string& fx) {
     fArr->selectTrack(track);
     showDevices(true);

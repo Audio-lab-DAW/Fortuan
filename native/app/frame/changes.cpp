@@ -9,6 +9,7 @@
 #include <memory>
 #include <sstream>
 
+#include "bench/heat.h"
 #include "core/ui/flat.h"
 #include "core/ui/materials.h"
 #include "core/ui/resources.h"
@@ -55,6 +56,8 @@ bool readSign(NoteLine& n) {
   else if (kind == "fixed") n.kind = NoteLine::Fixed;
   else { n.big = false; return false; }
   n.area = n.text.substr(gap + 1, end - gap - 1);
+  if (const size_t c = n.area.find(", "); c != std::string::npos) { n.system = n.area.substr(c + 2); n.area.resize(c); }
+  if (n.area == "Fortuan OS") n.system = n.area;
   size_t k = end + 1;
   while (k < n.text.size() && n.text[k] == ' ') ++k;
   n.text = n.text.substr(k);
@@ -185,14 +188,28 @@ void addLine(View* to, const NoteLine& n) {
   wide(h, n.title, 2, Label::Ink, 400, 2);
 }
 
-// dot and name of a line in a column; the same in the column and in the box over it, so nothing moves
-void fillName(View* to, const NoteLine& n) {
+std::string firstSentence(const std::string& s) {
+  const size_t end = s.find(". ");
+  return end == std::string::npos ? s : s.substr(0, end + 1);
+}
+bool saysMore(const NoteLine& n) { return firstSentence(n.detail).size() < n.detail.size(); }
+
+struct Words : View {  // the pointer belongs to the row
+  bool hitSelf(SkPoint) const override { return false; }
+};
+
+// dot, name and sentence of a line in a column; the same in the column and in the box over it, so nothing moves
+void fillName(View* to, const NoteLine& n, bool all) {
   to->row().gap(8).padding(3, 6);
-  to->add<KindMark>(n.kind);
-  wide(to, n.title, 2, Label::Ink, 400, 3);
+  if (n.kind == NoteLine::Plain) to->add<KindMark>(n.kind);
+  View* words = to->add<Words>();
+  words->grow().shrink(1).gap(1);
+  words->width(0);
+  words->add<Label>(n.title, 2, Label::Ink, 500)->lines(3);
+  if (!n.detail.empty()) words->add<Label>(all ? n.detail : firstSentence(n.detail), 2, Label::Lab)->lines(all ? 12 : 6);
 }
 
-// The box with the sentence about the line under the pointer. It lies over the lines below instead of pushing them away, so
+// The box with all that is said about the line under the pointer. It lies over the lines below instead of pushing them away, so
 // the list stands still while the pointer goes down it. One for the whole list; the pointer goes through it.
 class NoteBox : public View {
  public:
@@ -205,15 +222,11 @@ class NoteBox : public View {
   void show(View* row, const NoteLine& n) {
     fRow = row;
     clearChildren();
-    fillName(add<View>(), n);
-    View* more = add<View>();
-    YGNodeStyleSetPadding(more->node(), YGEdgeLeft, 22);
-    YGNodeStyleSetPadding(more->node(), YGEdgeRight, 6);
-    YGNodeStyleSetPadding(more->node(), YGEdgeBottom, 6);
-    Label* l = more->add<Label>(n.detail, 2, Label::Lab);
+    fillName(add<View>(), n, true);
+    Label few(firstSentence(n.detail), 2, Label::Lab), all(n.detail, 2, Label::Lab);
     const float k = std::max(0.01f, parent()->winScale());
     const SkRect r = row->winRect(), base = parent()->winRect();
-    const float w = r.width() / k, h = l->measure(w - 28, true, 1e6f, false).height() + 6;
+    const float w = r.width() / k, h = all.measure(w - 28, true, 1e6f, false).height() - few.measure(w - 28, true, 1e6f, false).height();
     float top = (r.top() - base.top()) / k;
     const View* room = parent();  // what it scrolls in: at its foot the box moves up as far as it must
     while (room && !room->clips) room = room->parent();
@@ -245,10 +258,10 @@ class NoteBox : public View {
 
 class NoteRow : public View {
  public:
-  NoteRow(const NoteLine* n, std::shared_ptr<std::vector<NoteLine>> keep, NoteBox* box) : fN(n), fKeep(std::move(keep)), fBox(box) { fillName(this, *n); }
-  std::string describe() const override { return fN->detail.empty() ? "" : "note row"; }
+  NoteRow(const NoteLine* n, std::shared_ptr<std::vector<NoteLine>> keep, NoteBox* box) : fN(n), fKeep(std::move(keep)), fBox(box) { fillName(this, *n, false); }
+  std::string describe() const override { return saysMore(*fN) ? "note row" : ""; }
   void hoverChanged() override {
-    if (fN->detail.empty()) return;
+    if (!saysMore(*fN)) return;
     if (hovered()) fBox->show(this, *fN);
     else fBox->leave(this);
   }
@@ -378,6 +391,50 @@ void addCard(View* to, const NoteLine& n) {
   if (const ChangeGuide* g = guideFor(n.title)) addGuide(card, *g);
 }
 
+// a big change on the first page: picture, what kind, name and one sentence; a press opens how it works
+class Highlight : public View {
+ public:
+  Highlight(const NoteLine& n, std::function<void()> press) : fPress(std::move(press)), fTitle(n.title) {
+    if (fPress) cursor = Cursor::Point;
+    row().gap(12).padding(8, 8);
+    grow().shrink(1);
+    width(0);
+    add<AreaPicture>(n.area);
+    View* words = add<Words>();
+    words->grow().shrink(1).gap(3);
+    words->width(0);
+    View* kind = words->add<View>();
+    kind->row().gap(6).alignItems(1);
+    Label* k = kind->add<Label>(kindWord(n.kind), 1, Label::Custom, 600);
+    k->colorFn = [kind = n.kind](const Theme& t) { return kindInk(t, kind); };
+    kind->add<Label>(n.area, 1, Label::Mut)->oneLine();
+    words->add<Label>(n.title, 3, Label::Ink, 600)->lines(2);
+    if (!n.detail.empty()) words->add<Label>(firstSentence(n.detail), 2, Label::Lab)->lines(3);
+  }
+  std::string describe() const override { return "highlight " + fTitle; }
+  void hoverChanged() override { invalidate(); }
+  bool pointer(const PointerEvent& e, SkPoint p) override {
+    if (!fPress || e.button != 0) return false;
+    if (e.kind == PointerEvent::Up && bounds().contains(p.x(), p.y())) {
+      auto press = fPress;  // it takes this view away
+      press();
+      return true;
+    }
+    return e.kind == PointerEvent::Down;
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    if (!fPress || !hovered()) return;
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(quietFace(x.th));
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), ctlCorner(6), ctlCorner(6)), p);
+  }
+
+ private:
+  std::function<void()> fPress;
+  std::string fTitle;
+};
+
 std::string count(size_t n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
 
 }  // namespace
@@ -450,6 +507,22 @@ std::vector<NoteLine> notesBetween(const std::vector<NoteLine>& all, const std::
   return r;
 }
 
+bool forThisSystem(const NoteLine& n) {
+  if (n.system.empty()) return true;
+#if defined(_WIN32)
+  return n.system == "Windows";
+#elif defined(__APPLE__)
+  return n.system == "Mac";
+#else
+  return n.system == "Linux" || (n.system == "Fortuan OS" && bench::fortuanOS());
+#endif
+}
+std::vector<NoteLine> forThisSystem(const std::vector<NoteLine>& all) {
+  std::vector<NoteLine> r;
+  for (auto& n : all) if (forThisSystem(n)) r.push_back(n);
+  return r;
+}
+
 ChangeOrder orderChanges(const std::vector<NoteLine>& lines) {
   ChangeOrder o;
   std::map<std::string, int> weight;  // of a part of the app: a new thing counts three times one that got better
@@ -492,8 +565,8 @@ void fillChanges(View* c, std::vector<NoteLine> given) {
   for (auto* col : {&o.added, &o.better, &o.fixed}) {
     if (col->empty()) continue;
     if (!columns) { columns = c->add<View>(); columns->row().gap(8); }
-    View* b = columns->add<Box>(Box::Panel, 7, true);
-    b->grow().shrink(1).padding(9, 5);
+    View* b = columns->add<View>();
+    b->grow().shrink(1).padding(4, 0);
     b->width(0);
     View* head = b->add<View>();
     head->padding(0, 6);
@@ -524,6 +597,40 @@ void addEarlier(View* c, const std::vector<NoteLine>& all, const std::string& be
     }
     i = k;
   }
+}
+
+void fillHighlights(View* c, const std::vector<NoteLine>& lines, std::function<void(const NoteLine&)> open) {
+  c->clearChildren();
+  c->gap(14);
+  View* pair = nullptr;
+  int i = 0;
+  for (const NoteLine& n : lines) {
+    if (!n.big) continue;
+    if (i++ % 2 == 0) { pair = c->add<View>(); pair->row().gap(14); }
+    std::function<void()> press;
+    if (guideFor(n.title) || saysMore(n)) press = [open, n] { open(n); };
+    pair->add<Highlight>(n, std::move(press));
+  }
+  if (i % 2) pair->add<View>()->grow().width(0);  // a last one alone keeps its half
+}
+
+void fillFeature(View* c, const NoteLine& n) {
+  c->clearChildren();
+  c->gap(16);
+  View* top = c->add<View>();
+  top->row().gap(14).alignItems(1);
+  top->add<AreaPicture>(n.area);
+  View* words = top->add<View>();
+  words->grow().shrink(1).gap(3);
+  words->width(0);
+  View* kind = words->add<View>();
+  kind->row().gap(6).alignItems(1);
+  Label* k = kind->add<Label>(kindWord(n.kind), 1, Label::Custom, 600);
+  k->colorFn = [kind = n.kind](const Theme& t) { return kindInk(t, kind); };
+  kind->add<Label>(n.area, 1, Label::Mut)->oneLine();
+  words->add<Label>(n.title, 4, Label::Ink, 600)->lines(3);
+  if (!n.detail.empty()) c->add<Label>(n.detail, 3, Label::Lab)->lines(8);
+  if (const ChangeGuide* g = guideFor(n.title)) addGuide(c, *g);
 }
 
 // ---------------------------------------------------------------- a tick box with faint words

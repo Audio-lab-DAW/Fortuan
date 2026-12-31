@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "../../common/wav64.h"
 #include "files/run_lock.h"
 #include "frame/store.h"
 #include "json.h"
@@ -27,25 +28,28 @@ std::string str(const fs::path& p) { auto s = p.u8string(); return std::string(s
 double wall() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 constexpr const char* kSong = "song.info";  // not .json: those are the engine's, one per take
 
-// The engine's own WAV: 44 bytes, then 32-bit float stereo. Its sizes are written once a second, so after a power cut the
-// file is longer than it says; what is really there counts.
+// The engine's own WAV: its header, then 32-bit float stereo. Its sizes are written once a second, so after a power cut the
+// file is longer than it says; what is really there counts. A take from before 1.873 has no room for sizes over 4 GB: it says
+// 4 GB at most.
 double mend(const std::string& wav) {
+  namespace w64 = al::wav64;
   std::error_code ec;
   const uint64_t size = fs::file_size(u8(wav), ec);
-  if (ec || size < 44 + 8) return 0;
+  if (ec || size < w64::kPlain + 8) return 0;
   std::fstream f(u8(wav), std::ios::in | std::ios::out | std::ios::binary);
-  unsigned char h[44];
-  if (!f.read((char*)h, 44)) return 0;
-  uint32_t rate = 0;
-  std::memcpy(&rate, h + 24, 4);
-  if (std::memcmp(h, "RIFF", 4) || std::memcmp(h + 8, "WAVEfmt ", 8) || rate < 8000 || rate > 768000) return 0;
-  const uint64_t frames = std::min<uint64_t>((size - 44) / 8, (0xffffffffull - 36) / 8);
-  const uint32_t data = (uint32_t)(frames * 8), riff = data + 36;
-  uint32_t said = 0;
-  std::memcpy(&said, h + 40, 4);
-  if (said != data) {
-    f.seekp(4); f.write((const char*)&riff, 4);
-    f.seekp(40); f.write((const char*)&data, 4);
+  uint8_t h[w64::kRoom] = {}, now[w64::kRoom];
+  if (!f.read((char*)h, (std::streamsize)std::min<uint64_t>(size, sizeof h)) || !w64::isWav(h)) return 0;
+  const bool room = !std::memcmp(h + 12, "JUNK", 4) || !std::memcmp(h + 12, "ds64", 4);
+  const size_t at = room ? w64::kRoom : w64::kPlain;
+  if (size < at + 8 || std::memcmp(h + at - 32, "fmt ", 4)) return 0;
+  const uint32_t rate = (uint32_t)w64::get(h + at - 20, 4);
+  if (rate < 8000 || rate > 768000) return 0;
+  uint64_t frames = (size - at) / 8;
+  if (!room) frames = std::min<uint64_t>(frames, (w64::kMost - w64::kRoom) / 8);
+  w64::head(now, rate, 2, frames, room);
+  if (std::memcmp(h, now, at)) {
+    f.seekp(0);
+    f.write((const char*)now, (std::streamsize)at);
     if (!f.flush()) return 0;
   }
   return (double)frames / rate;

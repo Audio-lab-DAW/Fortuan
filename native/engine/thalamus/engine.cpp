@@ -91,6 +91,7 @@
 // alengine 0.25, new rule 1.76: {"cmd":"played","ids":"[ids]","now":"[ids]","on":bool} names the tracks that may be played live
 //   and those about to be (armed). While such a track is played or sung on it waits for nobody (no compensation hold, no early
 //   shift), and its own clips stay in time with the others: BusGraph::lowStep. Renders and exports never see it.
+//   "slow": ms (0 = off): such a track also leaves out its own effects that take its effects' delay over that (BusGraph::slowSkip).
 // alengine 0.26 (task NB H30 step 1): the effect 'etape' (Echo Tape, core/dev_echotape.h), native only.
 // alengine 0.27 (task NB H30 step 2): Echo Tape's Swing, Pulse, Pattern's tap swing and pan shapes (patpan).
 //   Also Acid v2 (lane L's SND-7): a diode-style ladder with the drive in the loop, the accent capacitor, Accent decay,
@@ -1026,10 +1027,10 @@ bool countIn(Clicks c) {
 bool difference(const std::string& track, int at, const std::string& fx, bool on) {
     std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp; return dfSet(track, at, fx, on).rfind("\"ok\":true", 0) == 0;
 }
-void liveTracks(const std::vector<std::string>& ids, const std::vector<std::string>& armed, bool lowWay) {
+void liveTracks(const std::vector<std::string>& ids, const std::vector<std::string>& armed, bool lowWay, double slowMs) {
     auto list = [](const std::vector<std::string>& v) { std::string s = "["; for (auto& x : v) s += (s.size() > 1 ? "," : "") + jstr(x); return s + "]"; };
     const std::string a = list(ids), b = list(armed);
-    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp; liveDeclare(a); E.lowWay = lowWay ? 1 : 0; playedDeclare(&a, &b);
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp; liveDeclare(a); E.lowWay = lowWay ? 1 : 0; E.lowSlow = lowSlowOf(slowMs); playedDeclare(&a, &b);
 }
 bool clickGain(double gain) { if (!(gain >= 0 && gain <= 4)) return false; PWK.gain.store((float)gain); return true; }
 bool listen(const Listening& s) {

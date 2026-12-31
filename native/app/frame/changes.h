@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what is new in a version (Ilja, 28 Dec 2026): the lines of native/app/res/update-notes.txt and the list the
-// update window makes of them. The big changes stand on top as cards with a picture, the others as short names in three
-// columns, New, Better and Fixed; the sentence about one comes under the pointer (Ilja's pick, 28 Dec 2026: WY1 LO1 BI1 SM2 KI3
-// SE3 AU2). How a line is written: docs/design/change-notes.md.
+// update window makes of them. The big changes stand on top as cards with a picture, the others as names in three
+// columns, New, Better and Fixed (Ilja's pick, 28 Dec 2026: WY1 LO1 BI1 SM2 KI3 SE3 AU2), each with its first sentence (31 Dec
+// 2026); what else there is to say comes under the pointer. Lines for another system stay out. How a line is written: docs/design/change-notes.md.
 #pragma once
 #include <functional>
 #include <string>
@@ -20,11 +20,15 @@ struct NoteLine {
   Kind kind = Plain;          // Plain = a line from before 1.863, without a sign
   bool big = false;
   std::string area, title, detail;
+  std::string system;  // "Windows", "Mac", "Linux" or "Fortuan OS": only those see it; "" = everybody
 };
 std::vector<NoteLine> parseUpdateNotes(const std::string& text);  // newest version first
 std::string embeddedUpdateNotes();                                // native/app/res/update-notes.txt as compiled in
 // only the lines newer than `since` and no newer than `upTo` (either may be empty: no limit)
 std::vector<NoteLine> notesBetween(const std::vector<NoteLine>& all, const std::string& since, const std::string& upTo);
+
+bool forThisSystem(const NoteLine& n);
+std::vector<NoteLine> forThisSystem(const std::vector<NoteLine>& all);
 
 // what the list shows, in its order: in each column the part of the app with the most new things first, its lines together
 struct ChangeOrder {
@@ -45,6 +49,10 @@ const ChangeGuide* guideFor(const std::string& title);  // of the guides compile
 std::function<void(const std::string&)>& changeRunner();  // runs a guide's "Show me"
 
 void fillChanges(ui::View* into, std::vector<NoteLine> lines);           // clears `into` first
+// The first page of the news (Ilja, 31 Dec 2026: calm, like the About page): the big changes alone, two beside each other, no
+// boxes. `open` is called with the one that was pressed; its steps stand on their own page (fillFeature).
+void fillHighlights(ui::View* into, const std::vector<NoteLine>& lines, std::function<void(const NoteLine&)> open);
+void fillFeature(ui::View* into, const NoteLine& n);  // one big change with all its words and steps
 void addEarlier(ui::View* into, const std::vector<NoteLine>& all, const std::string& before);  // a folded line per older version
 
 // a small tick box and faint words, without a button's box; both get clear under the pointer

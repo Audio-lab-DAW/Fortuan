@@ -367,6 +367,7 @@ class TabStrip : public View {
       v->turned = fRun.turned();
       v->setCloud(t[i].cloud, t[i].cloudText);
       v->setMates(t[i].mates, t[i].matesText);
+      v->name->typed(t[i].name != "Untitled");  // a song's name stays as typed
       v->name->setText((!song && t[i].dirty ? "• " : "") + t[i].name);
       v->unsaved = t[i].dirty;
       v->state->setHidden(!song);
@@ -1407,6 +1408,13 @@ void ArrangeScreen::shrinkBar(bool on) {
   b->animate();
 }
 
+void ArrangeScreen::showUpdate(const std::string& version) {
+  if (!fUpdateBtn || fUpdateBtn->hidden() == version.empty()) return;
+  fUpdateBtn->tip = "Fortuan " + version + " is out";
+  fUpdateBtn->setHidden(version.empty());
+  relayout();
+}
+
 void ArrangeScreen::showSaved(bool dirty) {
   fName->setText(fSong->name);
   static_cast<TabStrip*>(fTabStrip)->unsaved(dirty);
@@ -1504,6 +1512,18 @@ void ArrangeScreen::buildTopBar() {
   sp->movesWindow = true;
   fStatus = bar->add<HintLine>();
   fStatus->minWidth(112);  // "421Thalamus: ready" stays readable; only a long message is shortened (task CTX)
+  // a new version: a small button that waits here, no window over the song (Ilja's pick UP2, 31 Dec 2026)
+  auto* up = bar->add<WebButton>("Update", nullptr, [this] { if (runCmd) runCmd("help.checkUpdates"); });
+  fUpdateBtn = up;
+  up->style = WebButton::Plain;
+  up->ground = WebButton::Ghost;
+  up->ink = 0xff6ea8ff;  // colour: the blue of an update in every theme
+  up->textSize = 11.5f;
+  up->textWeight = 600;
+  up->width(58);
+  up->height(20);
+  marginTop(up, 3);
+  up->setHidden(true);
   // Energy saver's leaf, on the left of the buttons: they stay where they are when it comes and goes
   WebGroup* ge = group(32);
   auto* leaf = fLeaf = ge->add<LeafButton>([this] { if (onLeaf) onLeaf(); });

@@ -72,6 +72,7 @@ class AppFrame {
   std::function<bool(const std::string& body, std::function<void(int)> done)> askCrash;
   std::function<void()> started;      // the start is done, the songs of the last time are back
   std::function<void()> sendWaiting;  // the start is done: a crash report that could not be sent last time
+  std::function<void(const std::string& version)> updateMark;  // a new version is out: the app shows its button
   std::function<bool()> relaunch;  // starts a second copy that waits for this one to end (frame/relaunch.cpp; tests replace it)
   // hooks the song layer (stage 2/6) and the platform fill in
   std::function<void(const std::string& path)> openProject;     // load a project file

@@ -132,7 +132,7 @@ int main(int argc, char** argv) {
     {  // the last header was written up to a second ago; make it as bad as it gets
       std::fstream f(wav, std::ios::in | std::ios::out | std::ios::binary);
       const char zero[4] = {};
-      f.seekp(40); f.write(zero, 4);
+      f.seekp(76); f.write(zero, 4);  // the size of its sound (common/wav64.h)
     }
     {
       Rig r;

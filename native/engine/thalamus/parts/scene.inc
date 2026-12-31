@@ -344,7 +344,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     vl.unlock();
     if (head) setJoin(*head);
     else if (!E.lvText.empty()) { std::string e; partsSet(E.lvText, e); partsTake(E.lvDevCfg); }   // Live with parts: the held tracks by their new numbers
-    E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; E.graph->lowWay = &E.lowWay; plResolve();   // reduced latency
+    E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; E.graph->lowWay = &E.lowWay; E.graph->lowSlow = &E.lowSlow; plResolve();   // reduced latency
     tbAlloc(); tbResolveDecl();   // task NB H26
     dfCarry();   // the device whose difference is listened to
     lvCarry();   // the track whose devices show their level
