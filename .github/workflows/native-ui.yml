@@ -404,6 +404,11 @@ jobs:
           set -o pipefail
           build/fortuan_native_listen_test --out nui-out/listen | tee listen.txt
           { echo "### Linux assistant listening skills"; echo; echo '```'; grep '^FAIL\|checks' listen.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Rebuild Song from Audio (tracks add up to the file, sample for sample)
+        run: |
+          set -o pipefail
+          build/fortuan_native_rebuild_test --out nui-out/rebuild | tee rebuild.txt
+          { echo "### Linux rebuild song"; echo; echo '```'; grep '^FAIL\|checks\|score\|differ' rebuild.txt || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Lanes and modulators for every knob (dials, Touch and Latch; exports through the engine)
         run: |
           set -o pipefail
