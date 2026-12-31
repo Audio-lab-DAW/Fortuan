@@ -68,6 +68,15 @@ inline void pause() {
 #ifdef _WIN32
 // ================================================================ Windows
 constexpr bool kOwnWindows = true;   // the plug-ins' windows are windows of their own process, laid over the app's
+// a wait with a limit ends at the system's next tick, up to 16 ms late; this timer does not (Windows 10 1803 and later, else null)
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+struct FineTimer {
+    HANDLE h = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    ~FineTimer() { if (h) CloseHandle(h); }
+    bool set(int64_t ns) { LARGE_INTEGER t; t.QuadPart = -std::max<int64_t>(1, ns / 100); return h && SetWaitableTimer(h, &t, 0, nullptr, nullptr, FALSE); }
+};
 struct Gift { uint64_t h[3] = {}; };   // the handles, as numbers the other process can use
 struct Mem {
     void* p = nullptr; HANDLE map = nullptr, ev[2] = {};   // ev 0: a block is there, 1: it is done
@@ -81,7 +90,14 @@ struct Mem {
     void shared() {}
     void end(size_t) { if (p) UnmapViewOfFile(p); if (map) CloseHandle(map); for (HANDLE& e : ev) if (e) { CloseHandle(e); e = nullptr; } p = nullptr; map = nullptr; }
     void wake(Word&, int which, bool = true) { SetEvent(ev[which]); }   // one sleeper
-    void wait(Word& a, uint32_t is, int64_t ns, int which) { if (a.load(std::memory_order_acquire) == is) WaitForSingleObject(ev[which], ns > 0 ? (DWORD)std::max<int64_t>(1, ns / 1000000) : INFINITE); }
+    void wait(Word& a, uint32_t is, int64_t ns, int which) {
+        if (a.load(std::memory_order_acquire) != is) return;
+        if (ns > 0 && ns < 50000000) {
+            static thread_local FineTimer fine;
+            if (fine.set(ns)) { const HANDLE both[2] = {ev[which], fine.h}; WaitForMultipleObjects(2, both, FALSE, INFINITE); return; }
+        }
+        WaitForSingleObject(ev[which], ns > 0 ? (DWORD)std::max<int64_t>(1, ns / 1000000) : INFINITE);
+    }
 };
 struct Line {
     HANDLE r = nullptr, w = nullptr;
