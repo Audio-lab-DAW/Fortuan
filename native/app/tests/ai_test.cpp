@@ -351,7 +351,23 @@ void skillsTest(const std::string& dir, const std::string& out) {
   }
 
   // versions: switching keeps what was changed by hand in between; keep and off
+  // versions play equally loud while compared: stand-in renders, off at 0.1, A 0.2, B 0.4, C 0.1
+  const auto realListen = ai->bridge.listen;
+  auto renders = std::make_shared<int>(0);
+  ai->bridge.listen = [renders, dir = std::filesystem::temp_directory_path().string()](const fm::Value&, const std::vector<std::string>&, double, double, double, std::function<void(const std::string&)> done) {
+    static const float level[4] = {0.1f, 0.2f, 0.4f, 0.1f};
+    const float g = level[(*renders)++ % 4];
+    Audio t;
+    t.sr = 48000;
+    t.ch.assign(2, std::vector<float>(96000));
+    for (auto& c : t.ch) for (size_t i = 0; i < c.size(); ++i) c[i] = g * std::sin(float(i) * 0.13f);
+    std::string err;
+    const std::string wav = dir + "/version.wav";
+    done(writeWav(wav, t, err) ? wav : "");
+  };
   ask("Sidechain the bass to the kick, 3 ways");
+  auto heard = [&] { return r.app->arrangement()->engine().trimNow; };
+  check(*renders == 4 && std::fabs(heard() - 0.5f) < 0.01f, "A is twice as loud as the song without it, so it plays at half: " + std::to_string(heard()));
   VariantSet* vs = ai->studio->set();
   check(vs && vs->v.size() == 3 && vs->cur == 0, "three versions, A is on");
   const std::string withA = text(root());
@@ -367,12 +383,22 @@ void skillsTest(const std::string& dir, const std::string& out) {
   s->setTrackNum(1, "vol", .5);
   ask("Switch to B");
   vs = ai->studio->set();
+  check(std::fabs(heard() - 0.25f) < 0.01f, "B plays at a quarter");
   check(vs && vs->cur == 1 && text(root()) != withA && std::fabs(s->tracks[1].vol - .5) < 1e-6, "B is on and the fader moved by hand stays");
   ask("Compare off");
   check(ai->studio->set() && ai->studio->set()->cur == -1 && s->tracks.size() == count, "off: the song without them");
+  check(std::fabs(heard() - 1.f) < 0.01f, "off is the quietest: as it is");
+  ask("Switch to B");
+  r.app->arrangement()->edited(false);
+  check(std::fabs(heard() - 0.25f) < 0.01f, "nothing changed: still matched");
+  s->setTrackNum(3, "vol", .6);
+  r.app->arrangement()->edited(false);
+  check(std::fabs(heard() - 1.f) < 0.01f, "another change ends the level match");
   ask("Switch to C");
   ask("Keep C");
   check(!ai->studio->set() && text(root()) != startText, "kept: the set is gone, the change stays");
+  check(heard() == 1.f, "kept: the listening level is the song's own");
+  ai->bridge.listen = realListen;
   s->setTrackNum(2, "vol", .4);
   check(!a.undoLast() && std::fabs(s->tracks[2].vol - .4) < 1e-6, "the undo button leaves a later change by hand alone");
   r.closeAll();
