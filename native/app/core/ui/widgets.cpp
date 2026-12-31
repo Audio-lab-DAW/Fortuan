@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 4): see widgets.h.
+#include "core/lang.h"
 #include "core/ui/text_index.h"
 #include "core/ui/title_case.h"
 #include "core/ui/widgets.h"
@@ -117,12 +118,13 @@ void Label::build(const Ctx* x, float w) {
   st.color = colorFn ? colorFn(t) : fRole == Ink ? t.ink : fRole == Lab ? t.lab : fRole == Mut ? t.mut : fRole == Dis ? t.dis : fRole == Unit ? t.unit
            : fRole == Accent ? t.accent : fRole == OnAccent ? t.onAccent : fColor;
   if (!enabled()) st.color = t.dis;
-  fP = win->text().layout(fText, st, w);
+  const std::string said = fTable || fTyped ? fText : lang::shown(fText);
+  fP = win->text().layout(said, st, w);
   if (fSnug) {  // a cut text reports a little less than it needs: down in small steps until it fits
     const float full = st.size;
     for (int i = 1; i <= 5 && fP && fP->didExceedMaxLines(); ++i) {
       st.size = full * (1 - .04f * i);
-      fP = win->text().layout(fText, st, w);
+      fP = win->text().layout(said, st, w);
     }
   }
   fPW = w;
@@ -1652,7 +1654,7 @@ void TextField::paint(SkCanvas* c, const Ctx& x) {
     TextStyle st;
     st.size = t.fs2;
     st.color = t.dis;
-    x.text.layout(fPlaceholder, st, 1e5f)->paint(c, 0, 0);
+    x.text.layout(lang::shown(fPlaceholder), st, 1e5f)->paint(c, 0, 0);
   } else {
     fP->paint(c, 0, 0);
   }
