@@ -12,6 +12,7 @@ ROOT = os.path.join(HERE, '..', '..')
 NOTES = os.path.join(ROOT, 'native', 'app', 'res', 'update-notes.txt')
 AREAS = ('Tracks', 'Clips', 'Notes', 'Automation', 'Mixer', 'Instruments', 'Effects', 'Browser', 'Map', 'Live', 'Playing', 'Sound',
          'Controllers', 'Plug-ins', 'Files', 'Export', 'Look', 'Mouse and keys', 'Help', 'Speed', 'Updates', 'Fortuan OS')
+SYSTEMS = ('Windows', 'Mac', 'Linux')  # "[fixed Sound, Windows]": only they see the line
 SIGN = re.compile(r'\[(new|better|fixed)(!?) ([^\]]+)\] ')
 NAME, DETAIL, BIG = 48, 180, 4  # letters in the name, letters after it, big changes in one version
 
@@ -32,8 +33,13 @@ def errors(text, first=(1, 863)):
             bad.append(f'{no}: no sign like "[new Mixer]": {l[:80]}')
             continue
         name, _, detail = m[2][s.end():].partition('. ')
-        if s[3] not in AREAS:
-            bad.append(f'{no}: "{s[3]}" is no part of the app. Use one of: {", ".join(AREAS)}')
+        area, _, system = s[3].partition(', ')
+        if system and system not in SYSTEMS:
+            bad.append(f'{no}: "{system}" is no system. Use one of: {", ".join(SYSTEMS)}')
+        if not detail and tuple(map(int, m[1].split('.'))) >= (1, 873):
+            bad.append(f'{no}: a sentence is missing after the name: {name}')
+        if area not in AREAS:
+            bad.append(f'{no}: "{area}" is no part of the app. Use one of: {", ".join(AREAS)}')
         if len(name.rstrip('.')) > NAME:
             bad.append(f'{no}: the name has {len(name)} letters, at most {NAME}: {name}')
         if len(detail) > DETAIL:
