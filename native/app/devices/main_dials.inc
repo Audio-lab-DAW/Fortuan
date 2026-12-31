@@ -48,6 +48,7 @@
     inst("meldo", "melt", "into", "melt");
     inst("etrum", "melt", "long", "melt");
     inst("keybd", "tone", "drive", "tone");
+    inst("cicad", "many", "tog", "cut");
     inst("starl", "cut", "land", "cut");
     inst("bfly", "cut", "place", "cut");
     inst("thrt", "size", "open", "open");
