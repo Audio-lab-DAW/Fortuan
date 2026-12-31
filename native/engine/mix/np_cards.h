@@ -159,6 +159,7 @@ struct Cards {
     // ---- the leader's thread
     void begin() { lead.fresh = false; }                           // first thing in its callback: one that does not come to run() is silent
     const float* channel(int ch, int chans, int n) { return spN.load(std::memory_order_relaxed) > 0 ? lead.channel(ch, chans, n) : nullptr; }
+    bool speaks() const { return on.load(std::memory_order_relaxed) || spN.load(std::memory_order_relaxed) > 0; }   // other cards, or speakers of their own
     double leadFrames() const { return extra.load(std::memory_order_relaxed); }
     std::mutex m; std::vector<std::unique_ptr<Card>> cards; double ms = 0;   // m: the list
 private:

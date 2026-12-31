@@ -1270,6 +1270,12 @@ ai::SongBridge AppCore::songBridge() {
   b.edited = [this] { fArr->edited(true); };
   b.selectTrack = [this](int t) { if (fArr->song() && t >= 0 && t < (int)fArr->song()->tracks.size()) fArr->selectTrack(t); };
   b.selectedClips = [this] { return fArr->selected(); };
+  b.markedRange = [this](song::RangeSel& r) {
+    double a, z;
+    if (!fArr->song() || !fArr->timeRange(a, z)) return false;
+    r = fArr->rangeSel();
+    return true;
+  };
   b.openClip = [this] { return fArr->pianoRoll() && fArr->pianoRoll()->isOpen() ? fArr->pianoRoll()->clipId : std::string(); };
   b.noteKey = [this]() -> std::pair<int, int> { auto* r = fArr->pianoRoll(); return r ? std::pair{r->root, r->scale} : std::pair{0, 0}; };
   b.selectedNotes = [this] { auto* r = fArr->pianoRoll(); return r && r->isOpen() ? r->selected() : std::vector<int>(); };
@@ -1432,6 +1438,7 @@ ai::SongBridge AppCore::songBridge() {
 void AppCore::frameDone(const FrameTiming& t) {
   fStats.add(t);
   feedDock();
+  if (ui::hdr.on && fHdrGuard.feed(t.gpuMs, 1000 / (fHost.displayHz() > 0 ? fHost.displayHz() : 60))) hdrLook();
   fFrame->frameDone(t, fUi.stats().dirtyShare);
   fB1->frame(t, fUi.stats().dirtyShare);
   if (!fB1->running()) feedback::troubleFrame(*this, t.cpuMs);
@@ -1763,7 +1770,11 @@ void AppCore::themeTrack() {  // Settings > Look > Accent follows the track
   fFrame->trackColor(s && fArr->trackShown(t) && t >= 0 && t < (int)s->tracks.size() ? s->tracks[(size_t)t].color : 0);
 }
 
-void AppCore::screenMaybeChanged() { if (fFrame) fFrame->screens.look(); }
+void AppCore::screenMaybeChanged() {
+  if (!fFrame) return;
+  fFrame->screens.look();
+  hdrLook();  // also when it is the same screen: HDR may have been switched in the system
+}
 
 void AppCore::systemLookChanged() {
   if (!fFrame) return;
@@ -2214,7 +2225,7 @@ void AppCore::draw(SkCanvas* c, int widthPx, int heightPx, float scale, double n
       fHudFpsT = now;
     }
     const ui::DrawStats& d = fUi.stats();
-    HudInfo hi{fHost.backendName(), fHost.displayHz(), shapeCount(), animating(), scale, widthPx, heightPx};
+    HudInfo hi{ui::hdr.on ? fHost.backendName() + " HDR" : fHost.backendName(), fHost.displayHz(), shapeCount(), animating(), scale, widthPx, heightPx};
     hi.dirtyShare = d.dirtyShare;
     hi.dirtyRects = d.dirtyRects;
     hi.views = d.viewsPainted;
