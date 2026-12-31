@@ -18,9 +18,11 @@ struct Line {
 
 // The order inside a line is the order the sound takes, left to right. The first group holds what you reach for first.
 const Line kLines[] = {
+    {"wear", false,
+     "Tape & Vinyl: c:medium / wobble! + wear* | Noise and lows: hiss= bump= | ~Output: mix* + out | $Listen: c:@compare c:@diff"},
     // ---- dynamics
     {"comp", false,
-     "1 Catch: threshold! + ratio* + knee | 2 Shape: attack* ^ release* | 3 Level: makeup* + mix | Side chain: hpf= rms= look= | $Listen: c:@compare c:@diff"},
+     "1 Catch: c:style / threshold! + ratio* + knee | 2 Shape: attack* ^ release* | 3 Level: makeup* + mix | Side chain: hpf= rms= look= | $Listen: c:@compare c:@diff"},
     {"mlim", false,
      "Main > 1 Loudness: gain! + ceil* / c:tp | 2 Character: c:alg | & {alg=own} Its sound: sty= c:aus | & {alg=velvet,glass,ember,flint} Its sound: smo* snp* wrm* bdy* | $Listen: c:@listen c:@diff"
      " || Stages > Stages on: c:lvl / c:tips / c:pks | Timing: rls= | Left and right: lnk= | Extra: c:sub / c:live / ease="},
@@ -440,9 +442,13 @@ const Line kLines[] = {
      "Main > 1 Mover: c:drv / c:rate / edge= swing= | 2 What moves: fil= pha= pan= vol= | 3 Tone: freq! + res= warm= / c:opp"
      " || Steps > Steps: s1* s2* s3* s4* s5* s6* s7* s8*"},
     {"heat", false,
-     "1 Squash: squash! / c:rel | 2 Heat: heat! + soft* / c:metal / c:lows | 3 Tone: low* mid* high* | ~Output: mix* / out | $Listen: c:@compare c:@diff"},
+     "Heat > 1 Squash: squash! / c:rel | 2 Heat: heat! + soft* / c:metal / c:lows | 3 Tone: low* mid* high* | ~Output: mix* / out | $Listen: c:@compare c:@diff"
+     " || Crush > In tune: crush! / c:note | Also: grit* shadow*"
+     " || Echo > Echo: echo! / c:etime / feed= | Into the heat: bend!"},
     {"widen", false,
      "1 Copies: width! / c:how | 2 How different: cents* gap* | 3 Where: c:safe / above= | $Listen: c:@compare c:@diff"},
+    {"matr", false,
+     "1 Size: size! / c:order / repeat= | 2 Made of: amount! + ring* / c:body | 3 Shake: shake* speed* | ~Output: mix* / out | $Listen: c:@compare c:@diff"},
     {"chop", false,
      "1 Cut: c:cut / soft= / c:dir | 2 Lay: rep! + pitch* / c:after / scat= | 3 Room: room= / c:sides | ~Output: mix* | $Listen: c:@compare c:@diff"},
     {"catch", false,

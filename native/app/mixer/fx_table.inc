@@ -3,7 +3,7 @@ static const FxCat kFxCats[] = {
   {"Dynamics", {"comp", "glue", "mlim", "slim", "limit", "gate", "ott", "mband", "trans", "deess", "side", "reson", "loud", "duck"}},
   {"EQ & filter", {"eq", "filter", "afilt", "comb", "tide"}},
   {"Space & time", {"ech", "delay", "tdelay", "reverb", "conv", "blur"}},
-  {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat", "heat"}},
+  {"Colour & distortion", {"drive", "clip", "crush", "dbus", "sat", "heat", "wear"}},
   {"Modulation", {"chorus", "phaser", "shaper", "fshift", "ftvs", "ftms", "ftsf", "move"}},
   {"Pitch & voice", {"pshift", "pcorr", "catch", "tuner", "vocoder"}},
   {"MIDI", {"chord", "arp", "mutil", "bnotes", "nrep", "nstrum", "nlatch", "nlen", "nquant", "nvel", "nfilt", "nmono", "nrand", "nacc", "ndelay", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"}},
@@ -13,7 +13,7 @@ static const FxCat kFxCats[] = {
   {"More", {"prism"}},
   // creative devices, group Time
   {"Time & glitch", {"abac", "colib", "bsig", "pcard", "tstop", "chop"}},
-  {"Spectrum", {"tala", "chim", "dune"}},  // G3, 25 Dec 2026
+  {"Spectrum", {"tala", "chim", "dune", "matr"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
   {"Ringing & feedback", {"ceiba", "obsid", "serp"}},
   {"Voice & mouth", {"thrt"}},  // group G5
@@ -28,6 +28,7 @@ static const FxDef kFxDefs[] = {
   {"move", "Move", "Move", {}},
   {"heat", "Distort", "Distort", {}},
   {"widen", "Widen", "Widen", {}},
+  {"wear", "Tape & Vinyl", "Vinyl", {{"wobble", 30.0}, {"hiss", 20.0}, {"bump", 35.0}, {"wear", 30.0}, {"mix", 100.0}, {"out", 0.0}}},
   {"chop", "Chop", "Chop", {}},
   {"afilt", "Auto Filter", "AutoFlt", {}},
   {"arp", "Arpeggiator", "Arp", {}},
@@ -37,6 +38,7 @@ static const FxDef kFxDefs[] = {
   {"bnotes", "Bouncy Notes", "BncNote", {}},
   {"chim", "Chimera", "Chimera", {}},
   {"dune", "Dune", "Dune", {}},
+  {"matr", "Material", "Material", {}},
   {"ceiba", "Ceiba", "Ceiba", {}},  // group Ringing and feedback
   {"obsid", "Crystal Forest", "Cryst", {}},
   {"serp", "Serpent", "Serp", {}},

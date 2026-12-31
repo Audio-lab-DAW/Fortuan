@@ -145,11 +145,13 @@
     fx("tala", "size", "layers");
     fx("chim", "note", "size");
     fx("dune", "trails", "wind");
+    fx("matr", "size", "amount");
     fx("serp", "bite", "climb");
     fx("colib", "birds", "oct");
     fx("move", "freq", "fil");
     fx("heat", "heat", "squash");
     fx("widen", "width", "cents");
+    fx("wear", "wobble", "wear");
     fx("chop", "rep", "pitch");
     fx("catch", "blend", "bright");
     fx("bsig", "clock", "crush");

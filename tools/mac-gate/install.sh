@@ -18,10 +18,10 @@ cat > "$A" <<P
 </dict></plist>
 P
 for i in 1 2 3 4 5; do launchctl bootstrap "gui/$UID" "$A" 2>/dev/null && break; sleep 1; done
-E="$HOME/actions-runner/.env"
+E="$HOME/actions-runner/.env"; N="$(sysctl -n hw.ncpu)"  # the gate holds back what is too much
 if [ -f "$E" ] && ! grep -q JOB_STARTED "$E"; then
   [ -z "$(tail -c1 "$E")" ] || echo >> "$E"
-  printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s/runner-start.sh\nCMAKE_BUILD_PARALLEL_LEVEL=4\nCARGO_BUILD_JOBS=4\nFN_JOBS=4\n' "$D" >> "$E"
+  printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s/runner-start.sh\nCMAKE_BUILD_PARALLEL_LEVEL=%s\nCARGO_BUILD_JOBS=%s\nFN_JOBS=%s\n' "$D" "$N" "$N" "$N" >> "$E"
   echo "the GitHub runner reads this when it starts next"
 fi
 sleep 2; "$D/gate.py" status

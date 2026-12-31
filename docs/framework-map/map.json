@@ -22,7 +22,7 @@
    "items": [
     {"id": "playback", "kind": "sound", "icon": "song", "name": "Playback", "sub": "clips, tempo, warping by kind and piece", "code": ["native/engine/thalamus"], "now": "128 samples at a time while you play: 2.7 ms at 48 kHz.", "goal": "64 samples or fewer, without a click.", "next": "Reserve a processor core for sound on Fortuan OS, then try 64."},
     {"id": "instruments", "kind": "sound", "icon": "piano", "name": "Instruments", "sub": "49 built in", "code": ["native/instruments"]},
-    {"id": "effects", "kind": "sound", "icon": "fx", "name": "Effects and MIDI tools", "sub": "104 built in", "code": ["native/engine/core"]},
+    {"id": "effects", "kind": "sound", "icon": "fx", "name": "Effects and MIDI tools", "sub": "105 built in", "code": ["native/engine/core"]},
     {"id": "plugins", "kind": "sound", "icon": "plug", "name": "Your plug-ins", "sub": "VST3, CLAP, LV2, with ARA", "code": ["native/engine/plug", "native/host"], "note": "Each maker's plug-ins run in a process of their own: one that crashes stops alone, turns grey and is loaded again. ARA plug-ins run inside the app.", "now": "Every system: kept apart, no added delay. ARA plug-ins (Melodyne) still run inside.", "goal": "A broken plug-in never stops the music.", "next": "A crash of an ARA plug-in must not close Fortuan either.", "step": 3},
     {"id": "mixgraph", "kind": "sound", "icon": "mix", "name": "Mixer", "sub": "tracks, groups, sends, master", "code": ["native/engine/mix"]},
     {"id": "mod", "kind": "notes", "icon": "mod", "name": "Modulation", "sub": "moves any dial"},
@@ -42,8 +42,9 @@
    "title": "On your computer, in the background",
    "items": [
     {"id": "stems", "kind": "work", "icon": "split", "name": "Unmix and stem split", "sub": "a program of its own", "code": ["native/app/ai/stems.h", "native/app/ai/unmix.h"]},
+    {"id": "rebuild", "kind": "work", "icon": "split", "name": "Rebuild Song", "sub": "a song back into tracks", "code": ["native/app/rebuild"]},
     {"id": "singer", "kind": "work", "icon": "mic", "name": "Real singer", "sub": "sings Vocal's lines", "code": ["native/app/singer"]},
-    {"id": "mixcheck", "kind": "work", "icon": "check", "name": "Mix check", "sub": "levels, clashes"},
+    {"id": "mixcheck", "kind": "work", "icon": "check", "name": "Mix check", "sub": "levels, clashes, Start my mix"},
     {"id": "similar", "kind": "work", "icon": "ear", "name": "Similar sounds", "sub": "listens to samples", "code": ["native/app/similar"]},
     {"id": "generate", "kind": "work", "icon": "piano", "name": "Generate and Sing", "sub": "ideas, hum to notes"},
     {"id": "copies", "kind": "work", "icon": "rec", "name": "Keep dials", "sub": "copies of instruments", "code": ["native/app/copies"]}
@@ -53,7 +54,7 @@
    "title": "Online, only when used",
    "items": [
     {"id": "assistant", "kind": "net", "icon": "chat", "name": "Assistant", "sub": "the service you choose"},
-    {"id": "updates", "kind": "net", "icon": "down", "name": "Updates", "sub": "new versions"},
+    {"id": "updates", "kind": "net", "icon": "down", "name": "Updates", "sub": "new versions", "code": ["tools/release-watch"], "note": "Daily: what is ready by midday is out in the evening, and a script on GitHub checks that it arrived and starts failed steps again."},
     {"id": "splice", "kind": "net", "icon": "net", "name": "Splice", "sub": "samples", "code": ["native/app/splice"]},
     {"id": "feedback", "kind": "net", "icon": "chat", "name": "Feedback", "sub": "reports to the makers", "code": ["native/app/feedback", "native/app/crash", "feedback", "tools/bugs"], "note": "Crash and performance reports go out only when you say so. A script puts the same ones together and opens what is new; that starts a repair."},
     {"id": "together", "kind": "song", "icon": "file", "name": "Work together", "sub": "a folder you share", "list": ["Take turns, or send and accept", "Finished sound where a plug-in is missing", "Sets for and from Ableton Live"], "code": ["native/app/together", "native/app/song/finished.cpp", "native/app/imports/als_write.cpp"]}

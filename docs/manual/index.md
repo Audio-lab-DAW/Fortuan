@@ -55,6 +55,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Black Hole](black-hole.md) — Pulls long pads and tails into a shrinking, darkening, redshifted fall (421Thalamus).
 - [Blur](blur.md) — Four-tap stereo smear, haze, freeze-pad, and loop-stutter effect with orbiting ring display, three canvas handles (`Size · blur`, `Hold`, `Mix`), loop `Tone` low-pass filter, and 23 presets.
 - [Bounce Delay](bounce-delay.md) — Zero-latency physics-based bouncing-ball multi-tap delay (`2–24` bounces) with tempo-synced or millisecond `First gap` / `The whole round` fit, accelerating / reverse wind-up / steady shapes, `Bounciness`, `Fade`, stereo `Pan sweep`, soft-limited round `Feedback`, `Tone` low-pass, live flight display, and 14 presets.
+- [Material](material.md) — Any sound bigger, smaller, or made of wood, metal, glass, skin or tin, with no delay; the pitch stays.
 - [Chop](chop.md) — Cuts what you just played into small pieces and lays them after it; each repeat is cut and moved again, so it climbs or sinks.
 - [Chorus / Flanger](chorus.md) — Four-mode stereo modulation effect (Chorus, Ensemble, Flanger, Dimension) with Sine/Triangle LFO, tempo sync, positive/negative Feedback, stereo Width, and Wet low/high cut filters.
 - [Classic Limiter](classic-limiter.md) — The Limiter of older songs, with five styles. Old songs keep it and sound as before.
@@ -116,6 +117,7 @@ Plain-language guides to the instruments and effects in Fortuan: what each devic
 - [Voice](voice.md) — All-in-one vocal processor with live pitch correction (`Hard` to `400 ms`), 9 character voices (`Man`, `Woman`, `Child`, `Giant`, `Robot`), stereo `Doubler`, up to 8-voice harmony `Choir`, Melodyne-style per-note pitch/drift/vibrato/formant/level `Editor`, one-click Pop vocal chains, local `AI voice` conversion (desktop app), and 23 presets.
 - [Vocoder](vocoder.md) — Channel vocoder (`4–32` bands, `90 Hz–12 kHz`) with built-in 4-waveform chord synth (11 voicings), `Noise carrier`, `Sibilance`, `Formant shift`, `Band width`, live band bars & 6-octave carrier keyboard, and 18 presets.
 - [Volume Shaper](volume-shaper.md) — Zero-latency sample-accurate drawn volume curve (`1/16 note` to `4 bars`) triggered on bar lines, another track's MIDI notes (including single drum pads / muted ghost kicks), or audio hits, with 1/2/3-band Linkwitz–Riley splitting, `Depth`, `Smooth`, `Offset`, 6 curve tools, and 19 presets.
+- [Tape & Vinyl](tape-and-vinyl.md) — Tape, cassette or record: wobble, hiss, head bump and wear, without any echo.
 - [Widen](widen.md) — Two copies beside your sound, one a little higher on the left, one a little lower on the right; in mono only your sound is left.
 
 ## MIDI effects

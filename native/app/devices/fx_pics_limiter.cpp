@@ -10,6 +10,7 @@
 // the dot pushes the sound against it.
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include "core/ui/menu_icons.h"
 #include "devices/inst_pics_kit.h"
@@ -105,6 +106,11 @@ void drawBtn(SkCanvas* c, const PicArgs& a, const Btn& b) {
   const SkColor ink = b.on ? SK_ColorWHITE : white(.78f);
   ui::drawGlyph(c, ui::glyphNamed(b.glyph), {b.r.left() + 10, b.r.centerY()}, ink, 11);
   text(c, a, b.word, b.r.left() + 19, b.r.centerY() + 3.6f, ink, 10);
+  if (!std::strcmp(b.id, "learn")) {  // a button that sets a dial has a small corner (Ilja's pick KS8, 30 Dec 2026)
+    SkPathBuilder p;
+    p.moveTo(b.r.right() - 6, b.r.top()); p.lineTo(b.r.right(), b.r.top()); p.lineTo(b.r.right(), b.r.top() + 6); p.close();
+    c->drawPath(p.detach(), fill(ink));
+  }
 }
 SkColor songColour(const lims::Song& S, int col, int band) {
   const lims::Look& k = lims::look();
