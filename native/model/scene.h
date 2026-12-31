@@ -144,6 +144,8 @@ inline bool songNotesFx(std::string_view t) {
         "ceiba", "obsid", "serp", "carou",
         // G5 instruments
         "starl", "canvs",
+        // Cicadas (31 Dec 2026)
+        "cicad",
         // the two-part synth
         "meldo",
         // the unison of the wavetable synths in steps of the key
@@ -821,7 +823,7 @@ private:
         for (size_t i = 0; i < T.size(); i++) {
             const Value t = T.at(i); const std::string_view inst = t.get("inst").get("preset").str();
             if (idText(t.get("id")) == self || truthy(t.get("mute")) || inst.empty()) continue;
-            if (inst == "drums" || inst == "kick" || inst == "perc" || inst == "zsnare" || inst == "zclap" || inst == "zhat" || inst == "ztom" || inst == "vxkit" || inst == "sfx") continue;
+            if (inst == "drums" || inst == "kick" || inst == "perc" || inst == "zsnare" || inst == "zclap" || inst == "zhat" || inst == "ztom" || inst == "vxkit" || inst == "sfx" || inst == "cicad") continue;   // cicadas follow the chords, they don't make them
             const Value cl = t.get("clips");
             for (size_t c = 0; c < cl.size(); c++) {
                 const Value C = cl.at(c), N = C.get("notes"); if (!truthy(N) || truthy(C.get("mute"))) continue;

@@ -162,4 +162,5 @@
 {true, "meldo", "Two in one"},
 {true, "etrum", "Melts two in one"},
 {true, "keybd", "Organ, piano"},
+{true, "cicad", "Sings along"},
 {true, "outbi", "Your synth"},

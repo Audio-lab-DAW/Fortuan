@@ -60,6 +60,7 @@
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlTypes.h"
 #include "platform/fontmgr.h"
+#include "ai/connect.h"
 #include "ai/unmix.h"
 #include "frame/update_install.h"
 #include "bench/b1.h"
@@ -426,6 +427,7 @@ class MacWindow : public fn::Host {
     NSURL* u = [NSURL URLWithString:nsText(url)];
     return u && [NSWorkspace.sharedWorkspace openURL:u];
   }
+  bool openFile(const std::string& path) override { return [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:nsText(path)]]; }
   std::string clipboardText() override {
     NSString* s = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
     return s ? std::string(s.UTF8String) : std::string();
@@ -1582,6 +1584,7 @@ int main(int argc, const char* argv[]) {
     int code = 0;
     if (fn::frame::updateChild(argc, argv, code)) return code;
     if (fn::ai::splitChild(argc, argv, code)) return code;  // a stem split works beside the app, never in it
+    if (fn::ai::mcpChild(argc, argv, code)) return code;  // Claude's line to the app (ai/connect.h)
   }
   #ifdef FN_ENGINE
   {  // task NUI13: the VST3 scan loads each plug-in bundle in a child process that is this same program
