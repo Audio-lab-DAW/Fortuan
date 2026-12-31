@@ -6,7 +6,7 @@ CU="$1"
   [ "$out" -gt 0 ] || continue
   loop=""; case "$l" in *BlackHole*|*Loopback*) [ "$in" -gt 0 ] && loop=--loop;; esac
   echo "== $l"
-  "$CU" run --uid "$uid" --secs 4 $loop < /dev/null
-  "$CU" run --uid "$uid" --secs 4 --buffers 128 --work .3 $loop < /dev/null
+  "$CU" run --uid "$uid" --secs 1.5 --buffers 64,128,512 --usages 1,.5,.25 $loop < /dev/null
+  "$CU" run --uid "$uid" --secs 1.5 --buffers 128 --usages 1,.5,.25 --work .3 $loop < /dev/null
 done
 true

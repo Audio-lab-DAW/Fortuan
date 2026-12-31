@@ -42,7 +42,7 @@ static bool running(AudioObjectID d) { UInt32 r = 0; return get(d, at(kAudioDevi
 struct Press { uint64_t ns; };
 struct Run {
     double rate = 48000, work = 0; UInt32 buffer = 0; bool loop = false;
-    std::vector<double> lead; size_t leads = 0;   // ms, reserved before the start
+    std::vector<double> lead, lag; size_t leads = 0, lags = 0;   // ms, reserved before the start
     std::atomic<int> overloads{0}; int skips = 0; double next = -1; UInt64 hostNext = 0;
     std::atomic<uint64_t> press{0};               // a key that waits, host ns
     std::vector<float> chirp, heard; size_t heardN = 0; uint64_t heard0 = 0; long play = -1;
@@ -58,6 +58,7 @@ static OSStatus proc(AudioObjectID, const AudioTimeStamp*, const AudioBufferList
     Run& r = *(Run*)ctx; const UInt64 now = AudioGetCurrentHostTime(); const uint64_t ns = AudioConvertHostTimeToNanos(now);
     if (out) for (UInt32 b = 0; b < out->mNumberBuffers; b++) if (out->mBuffers[b].mData) memset(out->mBuffers[b].mData, 0, out->mBuffers[b].mDataByteSize);
     if (outT && (outT->mFlags & kAudioTimeStampHostTimeValid) && r.leads < r.lead.size()) r.lead[r.leads++] = ((double)AudioConvertHostTimeToNanos(outT->mHostTime) - (double)ns) * 1e-6;
+    if (inT && in && in->mNumberBuffers && (inT->mFlags & kAudioTimeStampHostTimeValid) && r.lags < r.lag.size()) r.lag[r.lags++] = ((double)ns - (double)AudioConvertHostTimeToNanos(inT->mHostTime)) * 1e-6;
     if (outT && (outT->mFlags & kAudioTimeStampSampleTimeValid)) { if (r.next >= 0 && std::fabs(outT->mSampleTime - r.next) > .5) r.skips++; r.next = outT->mSampleTime + r.buffer; }
     if (r.loop && in && in->mNumberBuffers && in->mBuffers[0].mData && inT) {
         const AudioBuffer& b = in->mBuffers[0]; const UInt32 n = b.mDataByteSize / (4 * b.mNumberChannels); const float* x = (const float*)b.mData;
@@ -99,12 +100,12 @@ int main(int c, char** v) {
     CFRunLoopRef none = nullptr; auto rl = at(kAudioHardwarePropertyRunLoop); AudioObjectSetPropertyData(kAudioObjectSystemObject, &rl, 0, nullptr, sizeof none, &none);
     UInt32 was = 512; get(dev, at(kAudioDevicePropertyBufferFrameSize), was);
     UInt32 safety = 0; get(dev, at(kAudioDevicePropertySafetyOffset, kAudioObjectPropertyScopeOutput), safety);
-    printf("%s, safety offset %u, our callback busy %.0f %% of a block\n buffer usage(asked/kept) | lead ms: median  1%%  99%% | blocks overloads skips%s\n", text(dev, kAudioObjectPropertyName).c_str(), safety, work * 100, loop ? " | press to return ms: median 5% 95% (found of pressed)" : "");
+    printf("%s, safety offset %u, our callback busy %.0f %% of a block\n buffer usage(asked/kept) | lead ms: median  1%%  99%% | blocks overloads skips | input lag%s\n", text(dev, kAudioObjectPropertyName).c_str(), safety, work * 100, loop ? " | press to return ms: median 5% 95% (found of pressed)" : "");
     for (double b : numbers(buffers)) for (double u : numbers(usages)) {
         Run r; r.work = work; r.loop = loop; get(dev, at(kAudioDevicePropertyNominalSampleRate), r.rate);
         put(dev, at(kAudioDevicePropertyBufferFrameSize), (UInt32)b); get(dev, at(kAudioDevicePropertyBufferFrameSize), r.buffer);
         const bool took = put(dev, at(kAudioDevicePropertyIOCycleUsage), (Float32)u); Float32 kept = -1; get(dev, at(kAudioDevicePropertyIOCycleUsage), kept);
-        r.lead.resize((size_t)((secs + 2) * r.rate / std::max<UInt32>(1, r.buffer))); r.chirp = chirpAt(r.rate); r.heard.assign(loop ? (size_t)(secs * r.rate) : 0, 0.f); r.pressed.assign(1000, 0);
+        r.lead.resize((size_t)((secs + 2) * r.rate / std::max<UInt32>(1, r.buffer))); r.lag = r.lead; r.chirp = chirpAt(r.rate); r.heard.assign(loop ? (size_t)(secs * r.rate) : 0, 0.f); r.pressed.assign(1000, 0);
         AudioDeviceIOProcID id = nullptr; if (AudioDeviceCreateIOProcID(dev, proc, &r, &id) != noErr) { printf("no IOProc\n"); return 4; }
         auto ov = at(kAudioDeviceProcessorOverload); AudioObjectAddPropertyListener(dev, &ov, overloaded, &r);
         if (AudioDeviceStart(dev, id) != noErr) { printf("does not start\n"); return 5; }
@@ -114,6 +115,7 @@ int main(int c, char** v) {
         AudioDeviceStop(dev, id); usleep(50000); const int over = r.overloads; AudioObjectRemovePropertyListener(dev, &ov, overloaded, &r); AudioDeviceDestroyIOProcID(dev, id);
         std::vector<double> l(r.lead.begin() + std::min<size_t>(r.leads, 20), r.lead.begin() + r.leads);
         printf(" %6u  %.2f/%.2f%s | %7.3f %7.3f %7.3f | %6zu %4d %4d", r.buffer, u, kept, took ? "" : " refused", pct(l, .5), pct(l, .01), pct(l, .99), r.leads, over, r.skips);
+        if (r.lags > 20) printf(" | %7.3f", pct(std::vector<double>(r.lag.begin() + 20, r.lag.begin() + r.lags), .5));
         if (loop) {
             std::vector<double> ms;
             for (size_t k = 0; k < r.taken; k++) {
@@ -125,6 +127,13 @@ int main(int c, char** v) {
             printf(" | %7.3f %7.3f %7.3f (%zu of %zu)", pct(ms, .5), pct(ms, .05), pct(ms, .95), ms.size(), r.taken);
         }
         printf("\n"); fflush(stdout);
+    }
+    {   // changed while it runs, 20 times: does a block get lost?
+        Run r; get(dev, at(kAudioDevicePropertyNominalSampleRate), r.rate); put(dev, at(kAudioDevicePropertyBufferFrameSize), (UInt32)128); get(dev, at(kAudioDevicePropertyBufferFrameSize), r.buffer);
+        AudioDeviceIOProcID id = nullptr; auto ov = at(kAudioDeviceProcessorOverload); AudioDeviceCreateIOProcID(dev, proc, &r, &id); AudioObjectAddPropertyListener(dev, &ov, overloaded, &r); AudioDeviceStart(dev, id);
+        usleep(300000); r.skips = 0; r.overloads = 0; for (int k = 0; k < 20; k++) { put(dev, at(kAudioDevicePropertyIOCycleUsage), (Float32)(k & 1 ? 1 : .5)); usleep(100000); }
+        AudioDeviceStop(dev, id); usleep(50000); AudioObjectRemovePropertyListener(dev, &ov, overloaded, &r); AudioDeviceDestroyIOProcID(dev, id);
+        printf(" changed 20 times while it ran: %d overloads, %d skips\n", (int)r.overloads, r.skips);
     }
     put(dev, at(kAudioDevicePropertyIOCycleUsage), (Float32)1); put(dev, at(kAudioDevicePropertyBufferFrameSize), was);
     return 0;
