@@ -34,14 +34,14 @@
 
 ## Bugs not to write again (Ilja, 31 Dec 2026; what each came from: docs/bugs/PREVENT.md)
 Read before changing notes, recording, saving, export, devices, threads or the engine. A repair carries a test that fails without it.
-1. What is started is ended where it was started (notes, pedal, pads): release goes to the owner, not to today's track or mode; it is never dropped; mode change, unplug, rebuild and panic all release.
-2. A new kind of thing joins every list: grep the siblings and follow them (save, undo, Time Machine, recovery, bounce/export, freeze, quit, panic, device change).
+1. What is started is ended where it was started (notes, pedal, pads): release goes to the owner, not to today's track or mode; it is never dropped; mode change, unplug, rebuild, lost input (queue or driver overflow) and panic all release.
+2. A new kind of thing joins every list: grep the siblings and follow them (save, undo, Time Machine, recovery, bounce/export, freeze, quit, panic, device change). A bounce or export sounds like playback: each offset once, same automation, pan law, mutes and sends.
 3. One rule lives in one function. After a repair, grep for the other paths that need it.
-4. Nothing stays frozen at the old sample rate, tempo, buffer or device: recompute, keep positions musical or in seconds, check that the device opened is the one asked for, settle once more after a cooldown.
-5. Every time says which clock it is on (input, output, delay-compensated). No fixed allowance or silent cap; test with a large delay.
+4. Nothing stays frozen at the old sample rate, tempo, buffer or device: recompute, keep positions musical or in seconds, check that the device opened is the one asked for, settle once more after a cooldown. Never switch rate while recording.
+5. Every time says which clock it is on (input, output, delay-compensated) and its unit: seconds stay seconds when the tempo changes. No fixed allowance or silent cap; test with a large delay.
 6. The sound thread does not build, allocate, wait or drain without a limit. Prepare elsewhere, keep a fallback.
 7. A thread or callback has one owner: stop and join it, then free. No new detached threads. A late answer checks that its target is still the same one; flags reset on cancel.
-8. Check the ends: what is written can be read back (same limits), smallest and largest values, very fast changes.
+8. Check the ends: what is written can be read back (same limits), smallest and largest values, very fast changes. Check before replacing a good file.
 
 ## Soon (Ilja, 30 Dec 2026)
 - What Ilja asked for or picked and is not built yet shows in its place in the app with a dashed line, a little grey, and "Soon" (docs/native-ui/soon.md). The pull request that builds it takes the mark away.
