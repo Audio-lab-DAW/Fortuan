@@ -1,0 +1,14 @@
+{
+ "id": "57703181",
+ "key": "[\"looks\",\"out of reach\"]",
+ "tag": "bc14d450",
+ "from": "looks",
+ "kind": "out of reach",
+ "name": "3 controls cannot be clicked",
+ "count": 3,
+ "frames": [
+  "covered | Automation editor |  by device comp < twin button < Show / hide visual part",
+  "covered | Peak | Automation editor by device comp",
+  "covered | Tilt | Automation editor by device comp < Character: Clean"
+ ]
+}
