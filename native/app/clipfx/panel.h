@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): the clip devices in the app: ClipFx (one per window: the model, the render cache, the
 // windows) and its windows: the Audio Clip device panel (Clip / Fades / Warp / Slices / Clip FX tabs, picture left),
 // Remove silence (silence_win.cpp) and Bounce / Consolidate (#bncWin). The gain line is drawn on the clips in the arrangement

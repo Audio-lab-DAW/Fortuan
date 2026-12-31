@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: every knob a lane or a modulator can move, by its id (feature audit step 1, 22 Dec 2026).
 //   t:<track>:vol | t:<track>:pan | t:<track>:sd-<return>      the track's volume, pan and sends
 //   t:<track>:panl | t:<track>:panr                            split stereo pan: where its left and right channel sit (while it is on)

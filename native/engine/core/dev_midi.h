@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB FX run 48: the MIDI devices in the native engine: Chord ('chord'), Arpeggiator ('arp'), MIDI Toolkit ('mutil')
 // and Bouncy Notes ('bnotes'). They change notes before the instrument, never the sound: in a chain they pass the audio
 // through untouched (output = input, bit for bit).

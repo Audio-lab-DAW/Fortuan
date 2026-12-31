@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's picture menu, in two halves (Ilja's pick, 23 Dec 2026). On the left the four pictures that
 // tell you something (Tone, Clash, Punch, Ride), on the right the five that show the sound (Wave, Spectrum, Spectrogram,
 // EQ curve, Stereoscope) and "None". Each entry is a small picture, its name and one line on what it is for. Under them:

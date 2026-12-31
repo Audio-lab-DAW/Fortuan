@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Drum kit (preset "drums"), native (task NB2): 16 pads on the notes 36 to 51 (C1 to D#2), each one of the app's
 // pad types (kick, snare, clap, rim, closed hat, open hat, shaker, tom, conga, cowbell, crash, ride, the Kick
 // designer pad, empty) with Tune, Decay, Tone, Level and Pan, and the Level of the whole kit. Written fresh in C++

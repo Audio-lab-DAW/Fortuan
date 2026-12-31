@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Mouth Kit (preset "vxkit"), native (task VX-5, lane V): the drum kit of the app's Mouth Kit (task VX-3) in 421Brain.
 // The app's Mouth Kit plays seven pads with the Drum kit's pad voices: kick, snare, closed hat, open hat, clap, rim and
 // tom on the General MIDI notes 36, 38, 42, 46, 39, 37 and 45. Here the same: the native Drum kit ("drums") plays them,

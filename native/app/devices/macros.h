@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the macro device of a track (the web app's t.macro). Dials, sliders, XY pads and buttons on a grid of six
 // rows; each moves any number of knobs, in the whole song, each knob over its own range. Design adds, moves, sizes, names and
 // colours them. What a macro does to the knobs is in arrange/macro_turn.cpp.

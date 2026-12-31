@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the devices dock (dock.h).
 #include "core/ui/glass_windows.h"
 #include "core/ui/win_tab.h"
@@ -79,6 +82,9 @@ DevicesDock::DevicesDock() {
   fHost.changed = [this](const DeviceState& s, const std::string& k) { changed(s, k); };
   fHost.remove = [this](const std::string& id) { remove(id); };
   fHost.openPluginWindow = [this](const DeviceState& s) { if (openPluginWindow) openPluginWindow(s); };
+  auto keyOf = [](const DeviceState& s) { auto it = s.s.find("key"); return it == s.s.end() ? std::string() : it->second; };
+  fHost.pluginDown = [this, keyOf](const DeviceState& s) { return pluginDown ? pluginDown(keyOf(s)) : PlugDown{}; };
+  fHost.pluginAgain = [this, keyOf](const DeviceState& s) { if (pluginAgain) pluginAgain(keyOf(s)); };
   fHost.openPlugin = [this](const DeviceState& s) { if (openPlugin) openPlugin(s); };
   fHost.pluginWindowOpen = [this](const DeviceState& s) { return pluginWindowOpen && pluginWindowOpen(s); };
   fHost.sidechainName = [this](const DeviceState& s) {
@@ -156,15 +162,17 @@ DevicesDock::DevicesDock() {
   };
   fHost.castCan = [this](const std::string& what) { return castCan && castCan(what); };
   fHost.castBusy = [this](int osc) { return castBusy && fTrack >= 0 && castBusy(trackId(), osc); };
-  fHost.gridEditor = [this] { gridEditor(); };
+  fHost.gridEditor = [this](const std::string& id) { gridEditor(id); };
   fHost.openPlace = [this](int place) { openPlace(place); };
-  fHost.gridOpen = [this] { return fGridWin && fTrack >= 0 && trackId() == fGridOn; };
-  fHost.gridFrame = [this](SkRect& r) {
-    if (!fGridWin || trackId() != fGridOn) return false;
+  fHost.gridOpen = [this](const std::string& id) { return fGridWin && fTrack >= 0 && trackId() == fGridOn && id == fGridDev; };
+  fHost.gridFrame = [this](const std::string& id, SkRect& r) {
+    if (!fGridWin || trackId() != fGridOn || id != fGridDev) return false;
     r = fGridWin->shown();
     return !r.isEmpty();
   };
-  fHost.gridLook = [this] { return &fGridLooks[trackId()]; };
+  fHost.gridLook = [this](const std::string& id) { return &fGridLooks[id == "inst" ? trackId() : trackId() + ":" + id]; };
+  fHost.saveDevice = [this](const std::string& name, const std::string& text) { if (saveDevice) saveDevice(name, text); };
+  fHost.openDevice = [this](std::function<void(const std::string&)> done) { if (openDevice) openDevice(std::move(done)); };
   fHost.voice = [this](const DeviceState& s) { return voice && ((s.inst && s.pad < 0) || s.type == "sing") && fTrack >= 0 ? voice(trackId()) : nullptr; };
   fHost.voiceAsk = [this](const DeviceState&, VoiceAsk what, SkPoint at) {
     flush();  // a dial that was just turned goes into the song first
@@ -780,6 +788,10 @@ std::vector<ui::MenuItem> DevicesDock::effectMenu(const std::string& id) {
     z.sub = "Later effects stay live";
     items.push_back(std::move(z));
   }
+  if (copyRows && cur() == fTrack && fTrack >= 0) for (ui::MenuItem& m : copyRows(fTrack, id)) {
+    m.run = [this, run = std::move(m.run)] { flush(); run(); };
+    items.push_back(std::move(m));
+  }
   if (cur() == fTrack) foldItems(items, {id});
   items.push_back({"-"});
   ui::MenuItem del{"Delete", [this, id] { flush(); remove(id); }};
@@ -993,6 +1005,15 @@ void DevicesDock::plugMoved(const std::string& key, bool other) {
   if (fTrack >= 0 && plugFace(key) && !plugFace(key)->def && !plugFace(key)->why.empty()) later();  // it could not be read: its card says so
 }
 
+void DevicesDock::plugDown(const std::string& key) {
+  auto show = [&](DevicePanel& p) {
+    auto k = p.state().s.find("key");
+    if (k != p.state().s.end() && k->second == key) p.showDown();
+  };
+  if (cur() >= 0) for (DevicePanel* p : fChain->panels()) show(*p);
+  eachFloat([&](int, DevicePanel& p) { show(p); });
+}
+
 std::string DevicesDock::trackId() const {
   if (cur() < 0 || (size_t)cur() >= fTracks.size()) return "";
   return std::string(trackValue().get("id").str());
@@ -1175,13 +1196,18 @@ bool DevicesDock::castDrop(SkPoint win, const std::string& path) {
 
 // ---- the Grid's big editor: it stays on its track while the dock shows another one
 int DevicesDock::gridTrack() const {
-  for (size_t i = 0; i < fTracks.size(); ++i)
-    if (fTracks.at(i).get("id").str() == fGridOn && fTracks.at(i).get("inst").get("preset").str() == "grid") return (int)i;
+  for (size_t i = 0; i < fTracks.size(); ++i) {
+    if (fTracks.at(i).get("id").str() != fGridOn) continue;
+    if (fGridDev == "inst") return fTracks.at(i).get("inst").get("preset").str() == "grid" ? (int)i : -1;
+    const fm::Value F = fTracks.at(i).get("fx");
+    for (size_t k = 0; k < F.size(); ++k)
+      if (F.at(k).get("id").str() == fGridDev && F.at(k).get("type").str() == "grfx") return (int)i;
+  }
   return -1;
 }
 
 GridView* DevicesDock::gridView() const {
-  DevicePanel* p = fChain->panel("inst");
+  DevicePanel* p = fChain->panel(fGridDev);
   return p ? p->grid() : nullptr;
 }
 
@@ -1240,26 +1266,39 @@ void DevicesDock::syncPlaces() {
 
 void DevicesDock::closeGrid() { if (fGridWin) fGridWin->close(); }
 
-void DevicesDock::gridEditor() {
+void DevicesDock::gridEditor(const std::string& dev) {
   if (!window() || fTrack < 0) return;
   const std::string id = trackId();
-  const bool again = fGridWin && fGridOn == id;
+  const bool again = fGridWin && fGridOn == id && fGridDev == dev;
   closeGrid();
   if (again) return;
   fGridOn = id;
+  fGridDev = dev;
+  const bool effect = dev != "inst";
+  // the device as the song has it now, on whichever track the editor works
+  auto state = [this](int i, DeviceState& out) {
+    for (auto& s : devicesOfTrack(fTracks.at((size_t)i)))
+      if (s.id == fGridDev) { out = s; return true; }
+    return false;
+  };
   GridHost h;
-  h.patch = [this, w = std::weak_ptr<int>(fAlive)] {
+  h.effect = effect;
+  h.patch = [this, state, effect, w = std::weak_ptr<int>(fAlive)] {
     const int i = w.expired() ? -1 : gridTrack();
     if (i < 0) return fm::Value();
-    const fm::Value g = fTracks.at((size_t)i).get("inst").get("g");
-    return g.isObj() ? g : Catalog::get().inst("grid")->start.get("g");
+    DeviceState s;
+    if (state(i, s))
+      if (auto it = s.nest.find("g"); it != s.nest.end() && it->second.isObj()) return it->second;
+    const DeviceDef* d = effect ? Catalog::get().fx("grfx") : Catalog::get().inst("grid");
+    return effect ? DeviceState::begin(*d, fGridDev).nest["g"] : d->start.get("g");
   };
-  h.edit = [this](const fm::Value& g, const std::string& key) {
+  h.edit = [this, state](const fm::Value& g, const std::string& key) {
     const int i = gridTrack();
     if (i < 0) return;
-    DevicePanel* p = i == fTrack ? fChain->panel("inst") : nullptr;
+    DevicePanel* p = i == fTrack ? fChain->panel(fGridDev) : nullptr;
     if (p && p->grid()) { p->editGrid(g, key); return; }
-    DeviceState s = devicesOfTrack(fTracks.at((size_t)i)).at(0);  // another track shows in the dock
+    DeviceState s;  // another track shows in the dock
+    if (!state(i, s)) return;
     s.nest["g"] = g;
     const int shown = fTrack;
     fTrack = i;
@@ -1269,6 +1308,8 @@ void DevicesDock::gridEditor() {
     fTrack = shown;
   };
   h.hear = [this](int pitch, bool on) { if (hear) hear(fGridOn, pitch, on); };
+  h.saveFile = fHost.saveDevice;
+  h.openFile = fHost.openDevice;
   // above the devices, as large as fits
   const SkRect r = winRect();
   const SkSize W = window()->size();

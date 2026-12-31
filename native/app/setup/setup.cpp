@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the card of the setup, what it covers and what it points at (setup.h).
 #include "setup/setup.h"
 
@@ -7,7 +10,9 @@
 
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "ctl/connected.h"
 #include "core/safe_text.h"
+#include "core/sound_page.h"
 #include "core/ui/face_button.h"
 #include "core/ui/menu_icons.h"
 #include "devices/dock.h"
@@ -40,15 +45,15 @@ SkRect onScreen(const View* v) {
   return r.intersect(SkRect::MakeWH(s.width(), s.height())) ? r : SkRect::MakeEmpty();
 }
 
-// how far it is: six bars, each a step higher than the one before. A click goes there
+// how far it is: a bar a question, each a step higher than the one before. A click goes there
 class Bars : public View {
  public:
-  explicit Bars(Setup* s) : fS(s) { width(6 * kW - 4).height(20); cursor = Cursor::Point; }
+  explicit Bars(Setup* s) : fS(s) { width(Setup::kLast * kW - 4).height(20); cursor = Cursor::Point; }
   static constexpr float kW = 14;
-  int at(SkPoint p) const { return std::clamp((int)(p.x() / kW), 0, 5); }
+  int at(SkPoint p) const { return std::clamp((int)(p.x() / kW), 0, Setup::kLast - 1); }
   void paint(SkCanvas* c, const Ctx& x) override {
-    for (int i = 0; i < 6; ++i) {
-      const float h = 5 + i * 2.6f;
+    for (int i = 0; i < Setup::kLast; ++i) {
+      const float h = 6 + i * 4.3f;
       const bool now = i == fS->step(), done = i < fS->step();
       c->drawRect(SkRect::MakeXYWH(i * kW, 19 - h, kW - 4, h), fillOf(now ? x.th.accent : done ? withAlpha(x.th.accent, .5f) : withAlpha(x.th.ink, i == fHot ? .34f : .16f)));
     }
@@ -104,6 +109,138 @@ class Block : public Box {
   std::string fId;
 };
 }  // namespace
+
+// Beside Test: how loud the tone leaves and how loud the input is, from -60 to 0 dB. It moves only while the tone plays.
+class TestMeters : public View {
+ public:
+  explicit TestMeters(SoundPage& s) : fSound(s) { width(190).height(30); shrink(1); }
+  bool hitSelf(SkPoint) const override { return false; }
+  void start() { fAsked = 0; animate(); invalidate(); }
+  bool tick(double now) override {
+    const bool on = fSound.tone();
+    if (on && now - fAsked < 0.05) return true;  // the engine is asked twenty times a second
+    fAsked = now;
+    if (on) fSound.pollTest();
+    const int out = steps(on ? fSound.testOut() : 0), in = steps(on ? fSound.testIn() : 0);
+    if (out != fOut || in != fIn) { fOut = out; fIn = in; invalidate(); }
+    return on;
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    bar(c, x, 2, "Out", fOut);
+    bar(c, x, 17, fSound.tone() && !fSound.testHears() ? "No in" : "In", fIn);
+  }
+
+ private:
+  static constexpr int kSteps = 20;
+  static int steps(double v) { return v > 1e-3 ? std::clamp(int((20 * std::log10(v) + 60) / 3 + 1), 0, kSteps) : 0; }
+  void bar(SkCanvas* c, const Ctx& x, float y, const char* name, int lit) const {
+    SkFont font = x.text.inter(500, 10);
+    c->drawString(name, 0, y + 9, font, fillOf(x.th.mut));
+    for (int k = 0; k < kSteps; ++k)
+      c->drawRect(SkRect::MakeXYWH(36 + k * 7.5f, y + 1, 5.5f, 9), fillOf(k < lit ? (k >= kSteps - 2 ? x.th.warn : x.th.ok) : x.th.well));
+  }
+  SoundPage& fSound;
+  double fAsked = 0;
+  int fOut = 0, fIn = 0;
+};
+
+// The sound question: what plays and records now, each with why, so there is often nothing to do but Next. Under it the
+// switching by rank with its two lists, or with that off the two rows of choices. It builds itself again when a device comes
+// or goes.
+class SoundCheck : public Box {
+ public:
+  SoundCheck(Setup* s, SoundPage& sound, std::function<void(View*, std::function<void()>)> lists, std::function<void(View*)> choices)
+      : Box(Box::None, 3, true), fS(s), fSound(sound), fLists(std::move(lists)), fChoices(std::move(choices)) {
+    gap(6);
+    fSound.watchRanks([this, alive = std::weak_ptr<int>(fAlive)] {
+      if (alive.expired()) return false;
+      if (window()) wakeAt(window()->now());
+      return true;
+    });
+  }
+  bool hitSelf(SkPoint) const override { return true; }
+  void hoverWithin(bool in) override { if (in) fS->point("output"); }
+  void wake(double) override { if (said() != fSaid) show(); }
+  void show() {
+    fSaid = said();
+    fS->drop(this);
+    clearChildren();
+    View* now = add<View>();
+    now->padding(8, 4).gap(4);
+    for (const bool out : {true, false}) add_(now, out);
+    View* r = now->add<View>();
+    r->row();
+    r->alignItems(1).gap(10);
+    TestMeters* meters = nullptr;
+    auto slot = std::make_shared<TestMeters*>(nullptr);
+    fLists(r, [slot] { if (*slot) (*slot)->start(); });  // the test tone
+    meters = r->add<TestMeters>(fSound);
+    *slot = meters;
+    if (fSound.tone()) meters->start();
+    View* sw = add<View>();
+    sw->padding(8, 4).gap(3);
+    View* row = sw->add<View>();
+    row->row();
+    FaceButton* on = row->add<FaceButton>(FaceButton::Tick, "", "Switch by itself, by rank", [this] { fSound.setByRank(!fSound.byRank()); });
+    on->setOn(fSound.byRank());
+    sw->add<Label>("Number 1 is used. Unplug it and the next one takes over.", 1, Label::Mut)->lines(2);
+    if (fSound.byRank()) {
+      View* l = add<View>();
+      l->padding(8, 0).gap(2);
+      addRankLists(l, fSound);
+    } else {
+      fChoices(add<View>());
+    }
+    relayout();
+    fS->grown();
+  }
+
+ private:
+  // a green tick or an amber mark, the side, the device and why
+  class Mark : public View {
+   public:
+    explicit Mark(bool ok) : fOk(ok) { width(16).height(16); }
+    void paint(SkCanvas* c, const Ctx& x) override {
+      const SkColor col = fOk ? x.th.ok : x.th.warn;
+      c->drawCircle(8, 8, 7.5f, fillOf(withAlpha(col, .22f)));
+      const SkPaint p = lineOf(col, 1.8f);
+      if (fOk) { c->drawLine(4.5f, 8.2f, 7, 10.6f, p); c->drawLine(7, 10.6f, 11.6f, 5.6f, p); }
+      else { c->drawLine(8, 4.2f, 8, 9, p); c->drawCircle(8, 11.8f, 1.1f, fillOf(col)); }
+    }
+    bool hitSelf(SkPoint) const override { return false; }
+
+   private:
+    bool fOk;
+  };
+  void add_(View* to, bool out) {
+    const SoundPage::Heard h = fSound.heard(out);
+    View* v = to->add<View>();
+    v->row().alignItems(1).gap(8);
+    v->add<Mark>(h.fine);
+    v->add<Label>(out ? "Speakers" : "Microphone", 1, Label::Mut)->width(70);
+    View* t = v->add<View>();
+    t->shrink(1).grow();
+    t->add<Label>(h.name, 2, Label::Ink, 600)->oneLine();
+    t->add<Label>(h.why, 1, Label::Mut)->oneLine();
+  }
+  std::string said() const {
+    std::string s = fSound.byRank() ? "1" : "0";
+    for (const bool out : {true, false}) {
+      const SoundPage::Heard h = fSound.heard(out);
+      s += h.name + "|" + h.why + "|";
+      for (auto& r : fSound.ranks(out)) s += r.uid + (r.on ? "+" : "-") + (r.here ? "h" : "") + (r.now ? "n" : "") + ";";
+    }
+    for (const char* id : {"audio.output", "audio.input"})
+      for (auto& c : frame::settingChoices()[id]) s += c + ";";
+    return s;
+  }
+  Setup* fS;
+  SoundPage& fSound;
+  std::function<void(View*, std::function<void()>)> fLists;
+  std::function<void(View*)> fChoices;
+  std::string fSaid;
+  std::shared_ptr<int> fAlive = std::make_shared<int>(0);
+};
 
 // The options of a question side by side in one dark well, each with its small drawing. Under the pointer the drawing of the
 // answer now slides out and the pointed one slides in, so the difference is seen before the click.
@@ -349,6 +486,7 @@ Setup* openSetup(AppCore& app, bool first) {
   if (gOpen) { app.ui().raise(gOpen); return gOpen; }
   app.showArrangement(true);
   if (first) app.openExample(exampleSong());
+  if (first && app.sound()) app.sound()->autoPick();  // the likely speakers and microphone, before the question comes
   auto v = std::make_unique<Setup>(app, first);
   Setup* s = v.get();
   gOpen = s;
@@ -400,7 +538,7 @@ SkRect Setup::part() const {
     return SkRect::MakeLTRB(w.left(), w.top(), w.right(), std::clamp(w.top() + last.bottom(), w.top() + 40, w.bottom()));
   }
   if (id == "tools") { SkRect r = control("top.toolLeft"); r.join(control("top.toolRight")); return r; }
-  if (id == "notes" && fFirst && A->pianoRoll() && A->pianoRoll()->isOpen()) return onScreen(A->pianoRoll());
+  if (id == "tools" && fPointed == "noteplace" && fFirst && A->pianoRoll() && A->pianoRoll()->isOpen()) return onScreen(A->pianoRoll());
   if (id == "sound") {  // the transport bar alone: all that is not taller than a bar around Play
     const BarControl* b = A->findControl("transport.play");
     const View* v = b ? b->view : nullptr;
@@ -442,7 +580,7 @@ void Setup::veils(std::vector<SkRRect>& out) const {
 
 void Setup::uncover(bool atOnce) {
   fReached = std::max(fReached, fStep);
-  constexpr int at[kCovers] = {1, 2, 3, 5};
+  constexpr int at[kCovers] = {1, 1, 2, 3};
   for (int i = 0; i < kCovers; ++i) {
     const float to = fFirst && fReached < at[i] ? 1.f : 0.f;
     if (atOnce || standing()) { fCover[i].to = to; fCover[i].pend = false; fCover[i].w.jump(to); }
@@ -469,19 +607,43 @@ void Setup::addItem(View* to, const std::string& id) {
     });
     r->add<Label>("Its look and mixer too", 2, Label::Lab)->oneLine();
   }
-  if (id == "output") {
-    auto said = [] { auto& l = frame::settingLive()["audio.tone"]; return l.button && l.button() == "Stop" ? std::string("Stop") : std::string("Test"); };
-    View* r = b->add<View>();
-    r->row();
-    Button* t = r->add<Button>(said());
-    t->glows = t->menuMark = false;
-    t->onClick = [this, t, said] { fApp.frame().cmds.run("audio.tone"); t->setText(said()); };
-  }
+  if (id == "output" && !fApp.sound()) addTest(b);
+}
+
+void Setup::addTest(View* to, std::function<void()> after) {
+  auto said = [] { auto& l = frame::settingLive()["audio.tone"]; return l.button && l.button() == "Stop" ? std::string("Stop") : std::string("Test"); };
+  Button* t = to->add<Button>(said());
+  t->glows = t->menuMark = false;
+  t->onClick = [this, t, said, after] {
+    fApp.frame().cmds.run("audio.tone");
+    t->setText(said());
+    if (after && fApp.sound()) { fApp.sound()->testInput(fApp.sound()->tone()); after(); }  // the input is heard with it
+  };
+}
+
+void Setup::drop(const View* in) {
+  std::erase_if(fTiles, [&](const Tiles* k) {
+    for (const View* p = k; p; p = p->parent()) if (p == in) return true;
+    return false;
+  });
+}
+
+void Setup::grown() {
+  if (!window()) return;
+  fFresh = window()->now();
+  animate();
+  invalidate();
 }
 
 void Setup::buildStep() {
   const Step& s = now();
   View* t = fScroll->content();
+  if (s.id == "sound" && fApp.sound()) {
+    fApp.sound()->findDevices(false);
+    t->add<SoundCheck>(this, *fApp.sound(), [this](View* r, std::function<void()> after) { addTest(r, std::move(after)); },
+                       [this](View* to) { to->gap(8); for (auto& id : now().items) addItem(to, id); })->show();
+    t->add<ctl::Connected>(fApp, [this] { grown(); });  // under the audio devices: what is connected plays by itself
+  } else
   for (auto& id : s.items) if (counts(fApp, item(id))) addItem(t, id);
   if (fMore) for (auto& id : moreOf(fApp, s)) addItem(t, id);
 }
@@ -511,6 +673,7 @@ void Setup::buildLast() {
   Block* b = fScroll->content()->add<Block>(this, "");
   b->gap(0);
   for (auto& s : steps()) for (auto& id : s.items) if (const Item& i = item(id); counts(fApp, i)) b->add<Answer>(fApp, i);
+  fScroll->content()->add<Label>("Sharing sends counts of your timing and touch, by itself while small. Never your music or name", 1, Label::Lab)->lines(2);
 }
 
 void Setup::build() {
@@ -539,7 +702,13 @@ void Setup::build() {
   };
   auto lead = [&](const char* text, Do a) { foot->add<FaceButton>(FaceButton::Main, "", text, [this, a] { act(a); }); };
   if (fStep == kAgain) { button("Cancel", Close); foot->add<View>()->grow(); lead("Go on", Next); }
-  else if (!ask) { button("Back", Back); foot->add<View>()->grow(); button("Look around", Tour); lead("Done", Finish); }
+  else if (!ask) {
+    button("Back", Back); button("Look around", Tour); foot->add<View>()->grow();
+    // sharing what is learned (share/learned.h): a small tick beside Done that starts ticked (Ilja, 31 Dec); Done is what says yes
+    foot->add<Toggle>(shareTicked(), [this](bool on) { fShare = on; });
+    foot->add<Label>("Share what it learns", 1, Label::Ink)->oneLine();
+    lead("Done", Finish);
+  }
   else {
     if (fStep > 0) button("Back", Back); else button("Skip", Close);
     const size_t n = moreOf(fApp, now()).size();
@@ -549,7 +718,7 @@ void Setup::build() {
   }
   fPointed = ask ? now().items.front() : "";
   uncover(fStands.isEmpty());
-  showNotes(ask && now().id == "notes");
+  showNotes(false);
   fFresh = window()->now();
   invalidate();
   animate();
@@ -666,8 +835,8 @@ void Setup::wake(double t) {
     case Rebuild: build(); return;
     case More: fMore = !fMore; build(); return;
     case Close: end(false); return;
-    case Finish: end(false); return;
-    case Tour: end(true); return;
+    case Finish: shareChosen(); end(false); return;
+    case Tour: shareChosen(); end(true); return;
     case Next: case Back:
       toneOff();
       if (fStep == kAgain) {
@@ -679,6 +848,7 @@ void Setup::wake(double t) {
           return;
         }
         for (auto& g : groups()) if (!keeps(g.id)) for (auto& id : itemsOf(g.id)) putBack(fApp, item(id));
+        if (!keeps("sound") && fApp.sound()) fApp.sound()->autoPick(true);
         fBackTo.clear();
       }
       fStep = std::clamp(fStep + (a == Next ? 1 : -1), 0, (int)kLast);
@@ -691,8 +861,24 @@ void Setup::wake(double t) {
 }
 
 void Setup::toneOff() {
+  if (fApp.sound() && fApp.sound()->tone()) fApp.sound()->testInput(false);
   auto& l = frame::settingLive()["audio.tone"];
   if (l.button && l.button() == "Stop") fApp.frame().cmds.run("audio.tone");
+}
+
+// Ticked from the start until the card was once answered; after that it shows what was chosen
+bool Setup::shareTicked() const {
+  if (fShare >= 0) return fShare == 1;
+  const frame::Prefs& P = fApp.frame().prefs;
+  const std::string how = P.text("share.how");
+  return how == "always" || (how != "never" && !P.flag("share.chosen"));
+}
+
+void Setup::shareChosen() {
+  frame::Prefs& P = fApp.frame().prefs;
+  const bool on = shareTicked(), never = P.text("share.how") == "never";
+  P.set("share.how", Json(std::string(on ? "always" : never ? "never" : "ask")));
+  P.set("share.chosen", Json(true));
 }
 
 void Setup::end(bool tour) {

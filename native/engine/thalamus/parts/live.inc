@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone (task NUI1).
 // Live with parts (alengine 1.79, Ilja, 25 Dec 2026): the part that plays goes round, a waiting one takes over at a point of the bar,
 // held tracks go on round their own part. The clock: mix/part_clock.h; a track's side of a seam: BusGraph::partNode, partSeam.

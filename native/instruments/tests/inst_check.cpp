@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The native instruments' "does it work" checks (task NB2, N5): for every registered instrument (or the ones named
 // on the command line), with a pattern of notes at 48 kHz:
 //   sound   it makes sound (peak above -40 dB) and no runaway level (peak under +6 dB)

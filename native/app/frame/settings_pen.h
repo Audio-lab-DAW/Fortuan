@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The pen the small pictures of the Settings pages are drawn with (settings_pics.cpp: one per switch and choice;
 // settings_icons.cpp: one per row that has no such picture), and the small things many of them share.
 #pragma once

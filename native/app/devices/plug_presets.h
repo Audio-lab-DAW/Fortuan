@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the presets the plug-ins of this computer bring along (Ilja, 25 Dec 2026), as the Browser, the device
 // panels and a plug-in's window show them.
 //   - the store: per plug-in (its type in the catalog) its presets. The app fills it (plugins/preset_keeper.h).

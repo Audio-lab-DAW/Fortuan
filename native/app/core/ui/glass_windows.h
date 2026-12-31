@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Full glass windows (Ilja, 25 Dec 2026): Settings > Look > Theme > Glass has one tick for every window of the app, a tick for
 // each group of them, and three big ones: Everything glass, A reasonable amount, All off (the standard). This file is the
 // list of the windows; glass_windows.cpp holds the list and how a window (class Window) keeps the picture its glass shows.

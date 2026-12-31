@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 4): see widgets.h.
 #include "core/ui/text_index.h"
 #include "core/ui/title_case.h"
@@ -105,7 +108,7 @@ void Label::build(const Ctx* x, float w) {
   if (!win) return;
   const Theme& t = win->theme();
   TextStyle st;
-  st.size = fsOf(t, fSize);
+  st.size = fsOf(t, fSize) * fScaled;
   st.weight = fWeight;
   st.mono = fMono;
   st.typewriter = fTable;
@@ -214,6 +217,8 @@ void drawListArrow(SkCanvas* c, SkPoint p, SkColor ink) {
   q.setStrokeJoin(SkPaint::kRound_Join);
   c->drawPath(b.detach(), q);
 }
+
+void drawRightClickArrow(SkCanvas* c, SkPoint p, SkColor ink) { drawListArrow(c, p, ink); }
 
 SkColor quietFace(const Theme& t, bool hot) { return withAlpha(t.ink, hot ? 0.11f : 0.055f); }
 
@@ -327,6 +332,12 @@ bool Toggle::tick(double now) {
 }
 
 void Toggle::paint(SkCanvas* c, const Ctx& x) {
+  if (grey) {
+    Theme t = x.th;
+    t.accentFill = t.mut;
+    drawTick(c, t, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered());
+    return;
+  }
   drawTick(c, x.th, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered());
 }
 
@@ -553,6 +564,14 @@ void Dial::setSides(std::string left, std::string right) {
 }
 
 const std::string& Dial::read() const { return fValue->text(); }
+void Dial::setHeavy(bool on) {
+  if (on == (heavy > 1)) return;
+  heavy = on ? 1.8f : 1.f;
+  fValue->scale(on ? 1.6f : 1.f);
+  fValue->height((fAsked >= kLead ? kLeadValueH : kValueH) * (on ? 1.5f : 1.f));
+  relayout();
+  invalidate();
+}
 
 void Dial::setName(const std::string& n) { fName->setText(n); }
 
@@ -638,6 +657,7 @@ void Dial::valueChanged() {
     else if (!window()) { fStep.to = to; fStep.end(); }
   }
   fLastV = fV;
+  handMoved(fDragging || fWheel);
   if (!fDragging) return;
   if (!fTurning) {
     fTurning = true;
@@ -648,6 +668,13 @@ void Dial::valueChanged() {
   fTickLeft = std::clamp(fTickLeft + (fV - fTickV) * rulerPoints(), -36.f, 36.f);  // the ruler follows, and ends exactly at the value
   fTickV = fV;
   animate();
+}
+// the hand's angle is new: turned by hand or by a lane it goes free, set from elsewhere it stands on its place at once
+void Dial::handMoved(bool turned) {
+  if (steps > 1) return;
+  const float a = handDeg(shown());
+  if (!turned || !window()) fRest.put(a);
+  else if (fRest.move(a, now())) animate();
 }
 void Dial::turnStart() {
   fFrom = fValue->text();
@@ -674,8 +701,12 @@ bool Dial::tick(double t) {
   const float step = std::fabs(fTickLeft) < 0.05f || Tween::instant ? fTickLeft : std::clamp(fTickLeft * (1 - std::pow(0.78f, frames)), -3 * frames, 3 * frames);
   fTickLeft -= step;
   const bool stepping = fStep.step(t), fading = fOn.step(t);
-  invalidate();
-  return fTurn != to || fTickLeft != 0 || stepping || fading;
+  const bool resting = fRest.step(t, fWheel ? 0.15 : fDragging || (fLook.lane && fLook.on) ? 0.4 : 0.05);  // let go: it settles at once
+  if (!resting) fWheel = false;
+  const bool busy = fTurn != to || fTickLeft != 0 || step != 0 || stepping || fading;
+  if (busy || fBusy || fRest.changed) invalidate();  // a hand that only waits to settle paints nothing
+  fBusy = busy;
+  return busy || resting;
 }
 
 void Dial::setLook(const DialLook& l) {
@@ -690,6 +721,7 @@ void Dial::setLook(const DialLook& l) {
   const float v = fLook.v;
   fLook = l;
   if (!ruled) fLook.v = v;
+  if (ruled && !fDragging) handMoved(l.lane && l.on);
   if (ruled && !fDragging) refresh();
   const SkRect b = bounds();
   const bool was = fMovedFace;
@@ -712,12 +744,18 @@ bool Dial::key(const KeyEvent& e) {
 void Dial::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   const Style f = face();
-  const float S = fCap, k = S / 30, dev = std::max(0.1f, pixelScale());
-  // the hand stands in as many places as its ring has pixels, so each step moves it one pixel (Ilja, 30 Dec 2026)
-  const float V = steps > 1 ? shown() : dialPlace(shown(), (endless ? 2.f : 1.5f) * kPi * 12.6f * k * dev);
+  const float S = fCap, k = S / 30;
   // the ring's box stands 2 points under the top, as it always did; a count's larger cap stands in the middle of its room
-  const float cx = bounds().width() / 2, cy = std::round((f == Count ? 2 + (fTop - 5) / 2 : 2 + S / 2) * dev * 2) / (dev * 2);  // the middle of a pixel or its edge: the ring is equal on all sides
-  const bool lead = fSize >= kLead, hot = hovered() || fDragging;
+  const bool lead = fSize >= kLead;
+  const float ptrW = (f == Needle ? std::max(1.2f, 1.5f * k) : lead ? 2.3f : std::max(1.4f, 1.8f * k)) * heavy;
+  // the middle of a pixel or its edge, as the hand's width needs it: ring and hand are equal on all sides
+  const SkPoint hub = handHub(c, {bounds().width() / 2, f == Count ? 2 + (fTop - 5) / 2 : 2 + S / 2}, ptrW);
+  const float cx = hub.x(), cy = hub.y();
+  // smooth while it turns, on the nearest sharp place when it stands still (Ilja, 30 Dec 2026)
+  const bool still = steps > 1 ? !(fStep.pend || fStep.w.running(x.now)) : fRest.still();
+  if (still && fRest.wants() != handDeg(shown())) fRest.put(handDeg(shown()));  // its first picture
+  const float V = steps > 1 ? shown() : std::clamp((fRest.at() - handDeg(0)) / (handDeg(1) - handDeg(0)), 0.f, 1.f);
+  const bool hot = hovered() || fDragging;
   // switched off it is grey; the change is a short fade
   const float on = fOn.at(x.now);
   const SkColor acc = ui::mix(kind != ValueKind::None ? kindColor(t, kind) : color ? color : t.accent, t.dis, on), ink = ui::mix(t.ink, t.mut, on);
@@ -725,8 +763,8 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
   const SkColor mc = ui::mix(fLook.color ? fLook.color : color ? color : t.accent, t.dis, on);  // what moves it
   const SkColor face0 = capFace(t), capCol = hot ? ui::mix(face0, t.light ? SK_ColorBLACK : SK_ColorWHITE, 0.93f) : face0;
   // line widths in points: the page's, which are a little finer on the lead and never thinner than a hairline on a trim
-  const float trW = lead ? 2.2f : std::max(1.4f, 1.8f * k), hairW = lead ? 1.7f : std::max(1.1f, 1.25f * k);
-  const float ptrW = lead ? 2.3f : std::max(1.4f, 1.8f * k), tkW = std::max(1.f, 1.1f * k);
+  const float trW = (lead ? 2.2f : std::max(1.4f, 1.8f * k)) * heavy, hairW = (lead ? 1.7f : std::max(1.1f, 1.25f * k)) * heavy;
+  const float tkW = std::max(1.f, 1.1f * k);
 
   auto P = [&](float deg, float r) { const float a = deg * kPi / 180; return SkPoint{cx + std::cos(a) * r * k, cy + std::sin(a) * r * k}; };
   auto arc = [&](float r, float a0, float a1, const SkPaint& p) {
@@ -735,6 +773,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
     c->drawArc(SkRect::MakeLTRB(cx - r * k, cy - r * k, cx + r * k, cy + r * k), a0, a1 - a0, false, p);
   };
   auto ray = [&](float deg, float r0, float r1, const SkPaint& p) { c->drawLine(P(deg, r0), P(deg, r1), p); };
+  auto hand = [&](float deg, float r0, float r1) { drawHand(c, hub, deg, r0 * k, r1 * k, ptrW, ink, capCol, still && (fTurn == 0 || fTurn == 1)); };
   auto cap = [&](float r) {
     c->drawCircle(cx, cy, r * k, fill(capCol));
     c->drawCircle(cx, cy, r * k, stroke(track, 1));
@@ -755,7 +794,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       for (int i = 0; i < n; ++i) ray(-90 + 360.f * i / n, 13.4f, 14.6f, stroke(withAlpha(ink, 0.45f * fTurn), 1));
     }
     cap(capR = 9.6f);
-    ray(a, 4 + 3 * pull, 8.5f, roundCap(ink, ptrW));
+    hand(a, 4 + 3 * pull, 8.5f);
   } else switch (f) {
     case Lead:  // notch and ring: the cap fills the dial, the value is a thread at its rim
       arc(12.9f, 135, 405, roundCap(track, hairW));
@@ -764,7 +803,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       if (pictured()) {
         drawCapPic(c, capPic, {cx, cy}, 10.6f * k, shown(), acc, withAlpha(ink, 0.32f));
         c->drawCircle(P(av, 9.1f), 1.05f * k, fill(ink));
-      } else ray(av, 5.8f + 1.6f * pull, 9.3f, roundCap(ink, ptrW));
+      } else hand(av, 5.8f + 1.6f * pull, 9.3f);
       break;
     case Scale: {  // cap and scale: one mark for each position, the pointer on the chosen one
       const int n = std::max(1, steps - 1), at = std::clamp((int)std::lround(V * n), 0, n);
@@ -774,7 +813,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
         else ray(135 + 270.f * i / n, 11, 13.6f, roundCap(mark, tkW));
       }
       cap(8.6f);
-      ray(135 + 270 * shownAt / n, 2.8f, 7.4f, roundCap(ink, ptrW));
+      hand(135 + 270 * shownAt / n, 2.8f, 7.4f);
       break;
     }
     case Count: {  // the number in the cap, a dot on the ring for its place
@@ -794,13 +833,13 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       ray(135, 11.8f, 13.6f, roundCap(mark, tkW));
       ray(405, 11.8f, 13.6f, roundCap(mark, tkW));
       cap(capR = 9.3f);
-      ray(av, 4.4f + 2.6f * pull, capR - 1.1f, roundCap(ink, ptrW));
+      hand(av, 4.4f + 2.6f * pull, capR - 1.1f);
       break;
     case Needle: {  // a balance: no cap, a hand that points at the side that gets more; that side's name is the brighter one
       arc(11.4f, 135, 405, roundCap(track, trW));
       arc(11.4f, 270, av, roundCap(acc, trW));
       ray(270, 12.6f, 14.4f, roundCap(mark, tkW));
-      ray(av, 0, 9.6f, roundCap(ink, std::max(1.2f, 1.5f * k)));
+      hand(av, 0, 9.6f);
       c->drawCircle(cx, cy, 1.9f * k, fill(ink));
       const std::string& l = dryWet && fSides[0].empty() ? kDry : fSides[0];
       const std::string& r = dryWet && fSides[1].empty() ? kWet : fSides[1];
@@ -815,7 +854,7 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       arc(12.6f, 135, 405, roundCap(track, trW));
       arc(12.6f, from, av, roundCap(acc, trW));
       cap(capR = 9.6f);
-      ray(av, 4 + 3 * pull, 8.5f, roundCap(ink, ptrW));
+      hand(av, 4 + 3 * pull, 8.5f);
       break;
   }
 
@@ -828,16 +867,17 @@ void Dial::paint(SkCanvas* c, const Ctx& x) {
       if (runs) c->drawCircle(P(135 + 270 * std::clamp(V + fLook.now, 0.f, 1.f), 14.6f), 2.1f, fill(mc));
     }
   } else if (mv) {  // the bar under the cap, in the foot of the ring: the whole travel; where it is set, how far it gets moved, where it is now
+    const float E = shown();  // the bar is exact
     const float bh = S < kStd ? 3 : 4, bw = std::min(40.f, bounds().width() - 4), x0 = cx - bw / 2, y0 = cy + S / 2 - 1 - bh;
     c->drawRect(SkRect::MakeXYWH(x0, y0, bw, bh), fill(wellOf(t)));
     if (fLook.mod) {
-      const float a = x0 + bw * std::clamp(V + fLook.lo, 0.f, 1.f), b = x0 + bw * std::clamp(V + fLook.hi, 0.f, 1.f);
+      const float a = x0 + bw * std::clamp(E + fLook.lo, 0.f, 1.f), b = x0 + bw * std::clamp(E + fLook.hi, 0.f, 1.f);
       c->drawRect(SkRect::MakeLTRB(a, y0, std::max(b, a + 1), y0 + bh), fill(withAlpha(mc, 0.38f)));
     }
-    const float xs = std::clamp(x0 + bw * V, x0 + 0.5f, x0 + bw - 0.5f);
+    const float xs = std::clamp(x0 + bw * E, x0 + 0.5f, x0 + bw - 0.5f);
     c->drawRect(SkRect::MakeLTRB(xs - 0.5f, y0 - 1, xs + 0.5f, y0 + bh), fill(ink));
     if (runs) {
-      const float xn = std::clamp(x0 + bw * std::clamp(V + fLook.now, 0.f, 1.f), x0 + 1.5f, x0 + bw - 1.5f);
+      const float xn = std::clamp(x0 + bw * std::clamp(E + fLook.now, 0.f, 1.f), x0 + 1.5f, x0 + bw - 1.5f);
       c->drawRect(SkRect::MakeLTRB(xn - 1.5f, y0, xn + 1.5f, y0 + bh), fill(mc));
     } else if (!fLook.mod) {  // a lane alone: it stands where the lane has it, and the bar is filled up to there
       c->drawRect(SkRect::MakeLTRB(x0, y0, xs, y0 + bh), fill(withAlpha(mc, 0.38f)));
@@ -968,6 +1008,7 @@ bool Dial::press(const PointerEvent& e, SkPoint p) {
 
 bool Dial::scroll(const ScrollEvent& e, SkPoint) {  // rolling up turns it up, as in the web app
   takeShown();
+  fWheel = steps < 2;
   if (steps > 1) {  // a notch of the wheel is one state; a trackpad gathers travel until it is a state
     const float one = 1.f / (steps - 1);
     fScrollAcc += e.precise ? e.dy * 0.004f : (e.dy > 0 ? one : -one);
@@ -1244,7 +1285,15 @@ void Slider::paint(SkCanvas* c, const Ctx& x) {
   c->save();
   c->clipRRect(rr, true);
   const float a = bipolar ? std::min(xv, mid) : fromEnd ? xv : b.left(), z = bipolar ? std::max(xv, mid) : fromEnd ? b.right() : xv;
-  if (z - a > 0.5f) c->drawRect(SkRect::MakeLTRB(a, b.top(), z, b.bottom()), fill(full));
+  if (ramp.size() > 1) {
+    const SkPoint ends[2] = {{b.left(), 0}, {b.right(), 0}};
+    SkPaint way = fill(SK_ColorWHITE);
+    way.setShader(SkGradientShader::MakeLinear(ends, ramp.data(), nullptr, (int)ramp.size(), SkTileMode::kClamp));
+    c->drawRect(SkRect::MakeLTRB(b.left(), b.bottom() - 5, b.right(), b.bottom()), way);
+    const float h = std::clamp(xv, b.left() + 1.5f, b.right() - 1.5f);
+    c->drawRect(SkRect::MakeLTRB(h - 2.5f, b.top(), h + 2.5f, b.bottom()), fill(well));
+    c->drawRect(SkRect::MakeLTRB(h - 1.5f, b.top(), h + 1.5f, b.bottom()), fill(ink));
+  } else if (z - a > 0.5f) c->drawRect(SkRect::MakeLTRB(a, b.top(), z, b.bottom()), fill(full));
   if (bipolar) c->drawRect(SkRect::MakeLTRB(mid - 0.5f, b.top(), mid + 0.5f, b.bottom()), fill(line2(t)));
   if (steps > 2 && steps <= 24)  // it clicks: a faint mark at each state
     for (int k = 1; k < steps - 1; ++k) {
@@ -2093,7 +2142,9 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
   // an entry with a tick gets a picture only in a menu of commands (where others have one), never in a plain list of choices
   if (!fIt.icon && !fIt.onOff && !fIt.head && !fIt.chips && !fIt.icons && fIt.swatches.empty() && (!fIt.check || lead > 14)) fGlyph = menuGlyph(fIt.label);
   if (fIt.icons) {
-    row().height(42).padding(0, 4);
+    const bool drawn = !fIt.kids.empty() && fIt.kids[0].side;
+    row().height(drawn ? 56 : 42).padding(0, 4);
+    if (drawn) gap(2);
     for (auto& k : fIt.kids) add<MenuIcon>(fMenu, k);
     return;
   }
@@ -2297,7 +2348,7 @@ MenuIcon::MenuIcon(MenuView* m, MenuItem it) : fMenu(m), fIt(std::move(it)) {
   tip = fIt.tip;
   if (fIt.shortcut.rfind('=', 0) == 0) cmd = fIt.shortcut.substr(1);  // its key goes behind the tip
   setEnabled(!fIt.disabled);
-  alignItems(1).shrink(0).height(40).padding(0, 6).minWidth(48).grow().justify(2);
+  alignItems(1).shrink(0).height(fIt.side ? 54 : 40).padding(0, 6).minWidth(fIt.side ? fIt.sideW : 48).grow().justify(2);
   YGNodeStyleSetPadding(node(), YGEdgeBottom, 4);
   auto* l = add<Label>(menuCaps(fIt.label), 1, Label::Custom);
   l->lines(1).shrink(0);
@@ -2309,6 +2360,17 @@ void MenuIcon::paint(SkCanvas* c, const Ctx& x) {
   const Theme& t = x.th;
   const float q = ctlCorner(4);
   if (hovered() && enabled()) c->drawRRect(SkRRect::MakeRectXY(bounds(), q, q), fill(withAlpha(t.ink, 0.12f)));
+  if (fIt.side) {
+    const SkRect r = SkRect::MakeLTRB(3, 4, bounds().width() - 3, 34);
+    c->drawRRect(SkRRect::MakeRectXY(r, q, q), fill(t.flat ? t.panel2 : withAlpha(t.ink, 0.06f)));
+    fIt.side(c, x, r.makeInset(3, 3), fIt.checked);
+    if (fIt.checked) {
+      SkPaint p = fill(t.accent);
+      p.setStyle(SkPaint::kStroke_Style);
+      p.setStrokeWidth(1.5f);
+      c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.75f, 0.75f), q, q), p);
+    }
+  }
   if (fIt.icon) fIt.icon(c, {bounds().centerX(), 13}, !enabled() ? t.dis : fIt.danger ? 0xffff6b6b : fIt.checked ? t.accent : t.ink);
 }
 
@@ -2568,7 +2630,43 @@ class Toast : public Box {
   double fSeconds;
   double fT0 = -1, fOut = -1;
 };
+// A warning on stage: large words in a thick frame, gone with one press. It takes no key.
+class BigNotice : public Box {
+ public:
+  BigNotice(const std::string& text, int kind) : Box(Box::None), fKind(kind) {
+    cursor = Cursor::Point;
+    alignItems(1).gap(12).padding(28, 36);
+    YGNodeStyleSetMaxWidth(node(), 640);
+    YGNodeStyleSetMinWidth(node(), 420);
+    auto* l = add<Label>(text, 4, Label::Ink, 700);
+    l->scale(2.0f);
+    l->lines(5).center();
+    add<Label>("Press to close", 3, Label::Lab);
+    outset = 8;
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    const Theme& t = x.th;
+    c->drawRRect(SkRRect::MakeRectXY(bounds(), t.radiusL, t.radiusL), fill(t.panel));
+    c->drawRRect(SkRRect::MakeRectXY(bounds().makeInset(3, 3), t.radiusL, t.radiusL), stroke(fKind == 2 ? t.warn : t.over, 6));
+  }
+  bool pointer(const PointerEvent& e, SkPoint) override {
+    if (e.kind == PointerEvent::Down) window()->closeLayer(this);
+    return true;
+  }
+  bool hitSelf(SkPoint) const override { return true; }
+  std::string describe() const override { return "Big notice"; }
+
+ private:
+  int fKind;
+};
 }  // namespace
+
+std::unique_ptr<View> makeBigNotice(const std::string& text, int kind) {
+  if (noticeHeard) noticeHeard(text, kind);
+  auto v = std::make_unique<BigNotice>(text, kind);
+  v->movable = false;
+  return v;
+}
 
 View* openDialog(Window& w, const std::string& title, const std::string& body, std::vector<std::string> buttons,
                  std::function<void(int)> done) {

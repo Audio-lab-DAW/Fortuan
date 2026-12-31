@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: which mouse belongs to a Logitech receiver (Bolt, Unifying, Lightspeed). The receiver calls itself "USB
 // Receiver" whatever is paired with it, but it answers when it is asked: Logitech's HID++ protocol, as Solaar speaks it
 // (https://github.com/pwr-Solaar/Solaar). Only questions are sent, nothing on the receiver or the mouse is changed.

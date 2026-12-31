@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: macro devices on the Mac (decks/link.h): HID devices through IOKit, serial ones (Loupedeck, TourBox) through
 // their /dev/cu file. The system says when something is plugged in or out; nothing looks around by itself.
 #include <CoreFoundation/CoreFoundation.h>

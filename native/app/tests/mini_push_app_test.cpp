@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the small Push in the keyboard piano on the whole app: a Push 1, then a Launchpad, on a virtual MIDI system.
 // Run by fortuan_native_ctl_test.
 #include <chrono>

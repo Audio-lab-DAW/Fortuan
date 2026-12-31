@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: one song, several people (docs/native-ui/together.md). A song in parts: each track is one, and "song" is what
 // is left (tempo, sections, master, chords, launcher scenes). Every part has one holder, who alone changes it, and says which
 // versions went into it (cloud::Seen), so every computer that has the same files comes to the same answer: no server, no clock.

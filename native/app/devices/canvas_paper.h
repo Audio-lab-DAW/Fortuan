@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Canvas's sheet as the app paints on it (inst_pics8.cpp). The sheet itself, its text and the brush are the engine's
 // (native/engine/core/canvas_pic.h), so the picture is always what sounds.
 #pragma once

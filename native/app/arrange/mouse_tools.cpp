@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: more mouse tools (mouse_tools.h): their setting, which press has which tool, their buttons over the tracks.
 // A press with an added tool is a press of the left button with that tool: ArrTimeline::pointer takes the tool's own keys and
 // button off the event until the mouse is let go, so every tool works as it does on the left button. A modifier counts on clips

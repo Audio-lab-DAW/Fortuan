@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): the small windows of the app frame: undo history, Time Machine, start screen, About.
 // Each takes its data through a small interface so stage 2's song model (undo stack, snapshots) plugs in without this code
 // knowing the model.

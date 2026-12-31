@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-E): the measurement store and the Mix check window.
 //   fortuan_native_mix_test --out DIR [--song FILE] [--engine]      (exit 0 = every check passed)
 #include <cmath>

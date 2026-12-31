@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The reference track (native/app/rest/references.cpp): a finished song the app plays in place of the mix, wired as in the web
 // app: mix -> gain 1 or 0, reference -> gain 0 or 1, both -> the listening stage (stereo, mono, side, sub, small speaker). The
 // mix keeps running underneath and every meter still reads it. A change of side or level is a 4 ms one-pole ramp (no click).

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Room correction (dsp/al_roomfit.h, al_roomsolve.h) in made-up rooms: a shoebox whose walls throw the sound back, two real-life
 // speakers in it, a microphone that has its own clock, and noise. The measuring finds what is there, the correction helps at spots
 // it has never heard, too, and it keeps its hands off what it can't put right.   build/alroomfitcheck [1 to 7: only that part]

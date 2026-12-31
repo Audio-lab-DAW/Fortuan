@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // ---- the automatic background freeze (22 Dec 2026): a track that costs a lot and that nobody edits plays from a recording of
 // itself. The song and its scene do not change, and neither does the graph: the track's instrument and devices stay in their place
@@ -229,6 +232,7 @@ static std::string freezeCmd(const Msg& m, const std::string& re) {
     std::pair<std::string, std::shared_ptr<FrzTake>> got; { std::lock_guard<std::mutex> l(E.frzM); std::swap(got, E.frzDone); for (auto& x : E.frzNew) E.frzNo.insert(x); E.frzNew.clear(); }
     if (got.second) E.frzTakes[got.first] = got.second;   // whether it still fits is asked below, by its signature
     std::vector<std::pair<double, int>> order; bool dirty = false; int on = 0; std::set<std::string> here;
+    std::vector<uint8_t> marks; { std::lock_guard<std::mutex> l(valM); marks = E.dirty; }
     for (size_t i = 0; i < g->nodes.size(); i++) {
         const std::string& id = g->nodes[i].id; here.insert(id); const auto c = E.frzCost.find(id);
         if (c == E.frzCost.end() || c->second < least || !frzWhy((int)i, lanes).empty()) continue;
@@ -238,7 +242,7 @@ static std::string freezeCmd(const Msg& m, const std::string& re) {
     std::sort(order.begin(), order.end());
     for (auto& w : order) {
         const int ni = w.second; const std::string id = g->nodes[(size_t)ni].id;
-        if ((size_t)ni < E.dirty.size() && (E.dirty[(size_t)ni] & DT_DEV)) { dirty = true; continue; }
+        if ((size_t)ni < marks.size() && (marks[(size_t)ni] & DT_DEV)) { dirty = true; continue; }
         const FrzIds S = frzIds(ni, lanes, la, lb); if (!S.ok || E.frzNo.count(S.sig)) continue;
         auto it = E.frzTakes.find(id); const bool have = it != E.frzTakes.end() && it->second->sig == S.sig;
         if (have && frzNow(ni) == BusNode::FRZ_ON && E.frzOn[id] == S.sig) { on++; continue; }

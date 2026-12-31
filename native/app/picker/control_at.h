@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Tool Picker, which control stands under a point of the window, and pressing it later from a slot. For the
 // Map cable (picker/edit.h). A control is named by the best word it has, in this order:
 //   1  a button a view paints itself (View::actionSpots): "track:solo:@<track id>", any other "spot:<its id>"

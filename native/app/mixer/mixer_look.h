@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the drawn controls that the Mixer's ⚙ menu (mixer_menu.cpp) and Settings > Mixer (frame/settings_mixer.cpp)
 // share. Every choice is a small picture of what it does: a channel whose parts are clicked on and off, tiles for the level
 // speed, the pictures, the fader designs and the pan controls. Nothing moves by itself; a level-speed tile drops once at its

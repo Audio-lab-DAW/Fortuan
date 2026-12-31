@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: cutting an audio clip into slices: the cut points (hits, the beat grid, equal parts, or set by hand), a slice to
 // hear, and the slices on a Drum kit or a Sampler. Used by the Slice window and by the Slices mode inside the clip.
 #pragma once

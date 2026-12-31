@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The About window's eight pictures (Ilja, 31 Dec 2026: "a picture each", floating, without a ground, "stylized and matched with how
 // the axolotl looks"): small wire models in the axolotl's manner, turned and seen a little from above, the far lines fainter. The room
 // goes all the way round. Each moves in three different ways, as the map does (about_map.cpp):

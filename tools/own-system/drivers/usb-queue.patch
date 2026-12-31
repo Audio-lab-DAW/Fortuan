@@ -1,0 +1,44 @@
+--- a/endpoint.c
++++ b/endpoint.c
+@@ -4,6 +4,7 @@
+ 
+ #include <linux/gfp.h>
+ #include <linux/init.h>
++#include <linux/moduleparam.h>
+ #include <linux/ratelimit.h>
+ #include <linux/usb.h>
+ #include <linux/usb/audio.h>
+@@ -21,6 +22,11 @@
+ #include "clock.h"
+ #include "quirks.h"
+ 
++/* Fortuan: how much sound may wait at the USB controller, out of reach of a rewrite */
++static unsigned int queue_us;
++module_param(queue_us, uint, 0644);
++MODULE_PARM_DESC(queue_us, "Longest playback queue at the USB controller in microseconds (0: as usual).");
++
+ enum {
+ 	EP_STATE_STOPPED,
+ 	EP_STATE_RUNNING,
+@@ -1221,6 +1227,11 @@
+ 			minsize -= minsize >> 3;
+ 		minsize = max(minsize, 1u);
+ 
++		/* Fortuan: a short queue, in pieces no longer than a quarter of it */
++		if (queue_us)
++			max_packs_per_urb = min(max_packs_per_urb,
++						max(1u, queue_us * packs_per_ms / 4000));
++
+ 		/* how many packets will contain an entire ALSA period? */
+ 		max_packs_per_period = DIV_ROUND_UP(ep->cur_period_bytes, minsize);
+ 
+@@ -1237,6 +1248,9 @@
+ 		/* try to use enough URBs to contain an entire ALSA buffer */
+ 		max_urbs = min((unsigned) MAX_URBS,
+ 				MAX_QUEUE * packs_per_ms / urb_packs);
++		if (queue_us)
++			max_urbs = clamp(queue_us * packs_per_ms / 1000 / urb_packs,
++					 2u, max(2u, max_urbs));
+ 		ep->nurbs = min(max_urbs, urbs_per_period * ep->cur_buffer_periods);
+ 	}
+ 

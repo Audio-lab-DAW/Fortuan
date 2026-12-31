@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // alnative: test A of task NM1. A small native program that
 //   devices            lists the audio devices through Core Audio (rates, buffer sizes, volume the computer can set)
 //   play               opens the default output through Core Audio and plays a file for a moment

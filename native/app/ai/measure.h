@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the measurements behind the assistant's measured skills (skills_listen*.cpp): one track or the whole mix as
 // it is heard, which sounds hide each other, how kick and bass add up, what a voice needs, where a part should ride, and the
 // tone of a mix against a reference. Pure functions over audio; they run on a job thread.

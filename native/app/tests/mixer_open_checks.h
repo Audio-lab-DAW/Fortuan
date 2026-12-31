@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: an opened channel with more effects than fit, checked on the open Mixer with the test song (included by
 // mixer_test.cpp): every effect is there, the rows scroll inside the opened box, and the signs, dials and drags follow. Also the
 // signs of the effects that turn the sound down with one setting and only shape it with another (LFO Shaper, Step FX) and of

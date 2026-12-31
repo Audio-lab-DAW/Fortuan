@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The notes Catch plays elsewhere, told to the app: for a MIDI output, and for Record and Capture on the track it plays.
 // The audio thread never waits; the app takes them every millisecond while a Catch sends.
 #pragma once

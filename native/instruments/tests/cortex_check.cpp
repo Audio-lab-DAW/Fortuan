@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task CX-E1: Cortex's checks. (1) the engine's decoder, controls, harmonic bank and noise layer against the lab's reference
 // bundles (tools/cortex-lab/refs/*.cxref, float64 numpy) within docs/cortex-dsp.md section 5's tolerances; (2) the built-in
 // models equal the files in the repository; (3) refusals (damaged file, unknown arch); task CX-E3: v2 layers and performers; (4) the instrument: notes sound, end,

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the effects' pictures show of the sound that passes (InstPic::told and ::move; 24 Dec 2026). While a
 // picture can be seen, the engine tells what its effect does right now (Processor::drRead in native/engine/core); the parts here
 // are drawn over the still picture. One look for all of them: white is the sound, amber what is taken away from it. A delay and a

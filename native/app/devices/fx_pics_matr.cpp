@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Material's picture. The sixteen bars are the tones of what it is made of, from the engine's own table
 // (engine/core/material_body.h): where a bar stands is its pitch, how tall it is how loud, how far its tail reaches how long it
 // rings. Above them one piece of the sound, as it comes in (grey) and as it is read back (colour): bigger stretches it.
