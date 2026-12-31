@@ -21,6 +21,7 @@
 #include <set>
 #include <string>
 
+#include "core/lang.h"
 #include "arrange/hdr_layout.h"
 #include "core/app_core.h"
 #include "frame/start_sound.h"
@@ -249,6 +250,16 @@ void testSchema(const std::string& out) {
   check(n > 0 && ok == n, "Prefs: every row round-trips through settings.json (" + std::to_string(ok) + "/" + std::to_string(n) + ")");
   for (auto& id : q.changedIds()) q.reset(id);
   check(q.changedCount() == 0 && q.flag("general.tooltips"), "Prefs: reset brings the defaults back");
+  {  // the app's words in other languages (core/lang.h)
+    check(fn::lang::shown("Save") == "Save", "Language: English is as written");
+    check(fn::lang::set("de") && !fn::lang::set("de"), "Language: a change is told once");
+    check(fn::lang::shown("Save As\xE2\x80\xA6") == "Speichern unter\xE2\x80\xA6" && fn::lang::shown("PLAY") == "WIEDERGABE", "Language: title case, the three dots and capitals find their word");
+    check(fn::lang::shown("Riff 3 (bounced)") == "Riff 3 (bounced)", "Language: a name stays");
+    int same = 0;
+    for (const char* code : {"nl", "es", "de", "fr"}) { fn::lang::set(code); same += fn::lang::shown("Undo") == "Undo"; }
+    check(same == 0, "Language: all four have their words");
+    fn::lang::set("en");
+  }
 
   // search
   auto hit = [](const std::string& q, const std::string& id) {
