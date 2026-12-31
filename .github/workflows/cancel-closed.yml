@@ -19,3 +19,5 @@ jobs:
           gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs" -f branch="$BRANCH" -f event=pull_request -f per_page=50 \
             --jq '.workflow_runs[] | select(.status != "completed" and .id != '"$GITHUB_RUN_ID"') | select(.name != "Cancel closed") | .id' |
           while read -r id; do gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" || true; done
+      # GitHub runs the watch's timer only now and then: each closed pull request is one more look
+      - run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/release-watch.yml/dispatches" -f ref=main || true
