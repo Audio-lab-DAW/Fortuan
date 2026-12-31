@@ -51,6 +51,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
     : prefs(host.settingsDir()),
       guard(host.settingsDir()),
       notices(win, prefs),
+      screens(host, win, prefs, notices),
       updater(i.product.empty() ? i.version : i.product, i.platform, host.settingsDir(), {}),
       timeMachine(host.settingsDir() + "/timemachine", 50),
       info(std::move(i)),
@@ -59,6 +60,7 @@ AppFrame::AppFrame(Host& host, Window& win, FrameInfo i)
       fBench(win, perf) {
   defineSettings(prefs);
   setArtVersion(info.product.empty() ? info.version : info.product, info.release);  // task SPN
+  Screens::define(prefs);
   prefs.define("updates.later", Json(""));   // the version the user said Later to, and when
   prefs.define("updates.laterAt", Json(0));
   prefs.define("updates.olderStayed", Json(""));  // the older copies of the app that could not go to the Trash
@@ -113,6 +115,7 @@ void AppFrame::begin() {
   session = loadSession(host().settingsDir(), &found);
   fNewcomer = !found && !prefs.changedCount();
   perf.setDisplayHz(fHost.displayHz());
+  screens.begin();
   if (fSafe) fWin.setTheme(Theme::kDefault);
   else applyLook();
   prefs.observe([this](const std::string& id) {
@@ -196,7 +199,7 @@ void AppFrame::applyLook() {
     themeFlags = f;
     fWin.setTheme(id);
   }
-  float z = (float)prefs.number("look.zoom");
+  float z = (float)screens.step(prefs.number("look.zoom"));
   if (z >= Window::kZoomMin && z <= Window::kZoomMax) fWin.setZoom(z);
 }
 
@@ -425,7 +428,10 @@ void AppFrame::shutdown() {
   if (relaunch) relaunch();
 }
 
-void AppFrame::frameDone(const FrameTiming& t, double dirtyShare) { perf.frame(t, dirtyShare); }
+void AppFrame::frameDone(const FrameTiming& t, double dirtyShare) {
+  perf.frame(t, dirtyShare);
+  if (fStarted && !fStarting && !fWin.topLayer()) screens.tellSoon();
+}
 
 ReportHeader AppFrame::reportHeader() {
   ReportHeader h;
@@ -541,7 +547,15 @@ void AppFrame::registerCommands() {
         if (!p.empty() && !themePicture(p[0])) notices.post("That picture could not be read. PNG, JPEG and WebP work", 2, Notices::Loud);
       });
     }, Key::Unknown, 0, "image photo colours look");
-  auto zoomBy = [this](float d) { float z = std::round((float)(d == 0 ? 1.0 : prefs.number("look.zoom") + d) * 20) / 20; prefs.set("look.zoom", Json(std::clamp(z, Window::kZoomMin, Window::kZoomMax))); };
+  auto zoomBy = [this](float d) {
+    if (!screens.info().id.empty()) {  // a known screen: steps of whole pixels, and back to the size that fits it
+      const double z = std::clamp(screens.step(prefs.number("look.zoom")) + (d > 0 ? 0.125 : -0.125), (double)Window::kZoomMin, (double)Window::kZoomMax);
+      prefs.set("look.zoom", Json(d == 0 ? screens.natural() : screens.step(z)));
+      return;
+    }
+    float z = std::round((float)(d == 0 ? 1.0 : prefs.number("look.zoom") + d) * 20) / 20;
+    prefs.set("look.zoom", Json(std::clamp(z, Window::kZoomMin, Window::kZoomMax)));
+  };
   C("view.zoomIn", "Bigger interface", "View", [zoomBy] { zoomBy(0.1f); }, Key::Plus, kPrimary);
   C("view.zoomOut", "Smaller interface", "View", [zoomBy] { zoomBy(-0.1f); }, Key::Minus, kPrimary);
   C("view.zoomReset", "Actual size", "View", [zoomBy] { zoomBy(0); }, Key::Num0, kPrimary);
