@@ -2,13 +2,6 @@
 # "== " and the note's name without its full stop, then 2 to 4 steps "sign: words", and "show: command" for the Show me button.
 # Signs: add, click, menu (right-click), drag, play, stop, listen, settings.
 
-== Keep going into the drop
-drag: Mark the build over its track
-menu: Right-click the marked part
-click: Pick Keep Going Into Drop
-play: Play across the drop and compare
-show: tool.range
-
 == Detail
 add: Add Detail to a track or Master
 stop: Stop song, it renders by itself
