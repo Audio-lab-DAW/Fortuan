@@ -243,6 +243,8 @@ class ArrangeScreen : public View, public ClipsHost {
   SkRect tabMatesBox(int tab) const;  // the two people in the tab of a song that is worked on together; empty = none
   std::string tabText() const;  // what the shown song's tab says
   void setHolders(std::map<std::string, std::string> byTrack);  // who else has a track (app/together): a still chip in its header
+  void setKeyMarks(const std::map<std::string, std::string>& byTrack);
+  const std::map<std::string, std::string>& keyMarks() const { return fKeyMarks; }
   const std::string& holderOf(const std::string& track) const { static const std::string none; auto i = fHolders.find(track); return i == fHolders.end() ? none : i->second; }
   std::function<void(int tab, TabAct act, SkPoint at, int to)> onTab;
   song::Song* song() const { return fSong.get(); }
@@ -1873,6 +1875,7 @@ class ArrangeScreen : public View, public ClipsHost {
   MixerPanel* fMixer = nullptr;
   Button* fMixerBtn = nullptr;
   View* fTabStrip = nullptr;
+  std::map<std::string, std::string> fKeyMarks;  // track -> the numbers of the MIDI keyboards that play it (ctl/key_tracks.h)
   std::map<std::string, std::string> fHolders;  // track -> who has it, when that is somebody else
   Label* fName = nullptr;
   HintLine* fStatus = nullptr;  // the engine's state, or what is under the pointer (task EASE)

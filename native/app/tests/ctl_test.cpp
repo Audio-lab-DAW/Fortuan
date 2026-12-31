@@ -50,6 +50,8 @@ struct Fake : Model {
   struct M { std::string kind; int t, ch, p; float v; };
   std::vector<M> fingers;   // what MPE played
   std::vector<int> voices;  // the tracks with voices for the fingers
+  std::map<std::string, std::string> marks;
+  void keyboardMarks(const std::map<std::string, std::string>& by) override { marks = by; }
   float bent = 0;
   bool play_ = false, metro = false, mixer = false;
   double beat_ = 0, bpm_ = 120;
@@ -615,6 +617,77 @@ void directKeyChecks() {
   send({0x90, 66, 90});
   check(model.direct.empty(), "controllers stopped: nothing sounds");
   model.direct.clear();
+}
+
+// Ilja's pick: several keyboards, a track each (ctl/key_tracks.h)
+void twoKeyboardChecks() {
+  using V = std::vector<std::string>;
+  Fake model;
+  model.engine = true;
+  model.sel = 2;
+  frame::Prefs P("");
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& m = *vm;
+  m.plug({"in:a", "Keystation 49 MIDI In", "M-Audio", true, false}, {});
+  m.plug({"in:b", "Launchkey Mini MIDI 1", "Novation", true, false}, {});
+  m.plug({"in:b2", "Launchkey Mini MIDI 2", "Novation", true, false}, {});
+  Hub hub(std::move(vm), model, &P, [] { return 1.0; });
+  V said;
+  hub.say = [&](const std::string& t) { said.push_back(t); };
+  auto hit = [&](const char* port, int key) {
+    model.direct.clear();
+    m.inject(port, {0x90, (uint8_t)key, 100});
+    const V r = model.direct;
+    m.inject(port, {0x80, (uint8_t)key, 0});
+    return r;
+  };
+  using M = std::map<std::string, std::string>;
+  check(hit("in:a", 60) == V{"t2 on 60"} && model.marks.empty() && said.empty(), "one keyboard plays the selected track, and nothing is shown");
+  check(hit("in:b", 61) == V{"t3 on 61"}, "the second one's very first key: the next instrument, straight to the engine");
+  check(model.marks == M{{"t2", "1"}, {"t3", "2"}}, "now the headers show both");
+  check(said == V{"Launchkey Mini MIDI 1 plays " + model.ts[3].name}, "and it is said once");
+  check(hit("in:b2", 62) == V{"t3 on 62"}, "its second port is the same keyboard");
+  check(hit("in:a", 60) == V{"t2 on 60"} && hit("in:b", 61) == V{"t3 on 61"} && said.size() == 1, "each stays on its own");
+  model.sel = 3;
+  hub.appChanged();
+  check(hit("in:a", 60) == V{"t2 on 60"}, "the other keyboard's track is selected: nobody loses its track");
+  model.sel = 6;
+  hub.appChanged();
+  check(hit("in:b", 61) == V{"t6 on 61"} && hit("in:a", 60) == V{"t2 on 60"}, "a free track is selected: the keyboard that is played goes there, the other one stays");
+  model.direct.clear();
+  m.inject("in:a", {0xE0, 0, 96});
+  check(model.direct == V{"t2 bend 0"}, "the pitch wheel, too");
+  model.ts[4].arm = model.ts[5].arm = true;
+  hub.appChanged();
+  check(hit("in:a", 60) == V{"t4 on 60"} && hit("in:b", 61) == V{"t5 on 61"}, "two armed tracks: one each");
+  model.ts[5].arm = false;
+  hub.appChanged();
+  check(hit("in:b", 61) == V{"t5 on 61"} && hit("in:a", 60) == V{"t4 on 60"}, "one armed track that is taken: the other keyboard keeps its own");
+  P.set("midi.twoKeys", frame::Json("same"));
+  hub.appChanged();
+  check(hit("in:a", 60) == V{"t4 on 60"} && hit("in:b", 61) == V{"t4 on 61"} && model.marks.empty(), "Settings, Same track: both play the armed one, as before");
+  P.set("midi.twoKeys", frame::Json("own"));
+  hub.appChanged();
+  check(model.marks.size() == 2, "and back");
+  m.unplug("Launchkey Mini MIDI 1");
+  m.unplug("Launchkey Mini MIDI 2");
+  hub.scan();
+  model.ts[4].arm = false;
+  hub.appChanged();
+  check(model.marks.empty() && hit("in:a", 60) == V{"t6 on 60"}, "one is unplugged: the one left follows the selection again");
+  // two of the same kind are two; a keyboard is not lost without a free instrument
+  Fake few;
+  few.engine = true;
+  for (size_t i = 1; i < few.ts.size(); ++i) few.ts[i].inst = false;
+  auto vm2 = std::make_unique<VirtualMidi>();
+  VirtualMidi& n = *vm2;
+  n.plug({"in:x", "nanoKEY2", "KORG", true, false}, {});
+  n.plug({"in:y", "nanoKEY2", "KORG", true, false}, {});
+  Hub twins(std::move(vm2), few, nullptr, [] { return 1.0; });
+  n.inject("in:x", {0x90, 60, 100});
+  few.direct.clear();
+  n.inject("in:y", {0x90, 64, 100});
+  check(few.direct == V{"t0 on 64"} && few.marks == M{{"t0", "1+2"}}, "one instrument in the song: both play it");
 }
 
 // everything else that is played: moves of a keyboard, the pads of a Push and a Launchpad
@@ -1784,6 +1857,7 @@ int main(int argc, char** argv) {
   switchOnChecks();
   heardChecks();
   directKeyChecks();
+  twoKeyboardChecks();
   directMoveChecks();
   quickKeyChecks();
   mpeChecks(out);

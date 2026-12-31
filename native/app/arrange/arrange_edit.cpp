@@ -2935,6 +2935,14 @@ void ArrHeaders::paintRow(SkCanvas* c, const Ctx& page, int i, Lit& lit) {
     textAt(c, x, n, chip.left() + 4, chip.centerY() + 3.5f, 10, th.ink);
     right = chip.left();
   }
+  if (const auto k = fS->keyMarks().find(t.id); k != fS->keyMarks().end() && right - nx > 52) {  // which MIDI keyboard plays it: three keys and its number
+    const float cw = 19 + textW(x, k->second, 10);
+    const SkRect chip = SkRect::MakeXYWH(right - 5 - cw, nb - 11.5f, cw, 15);
+    c->drawRRect(SkRRect::MakeRectXY(chip, markCorner(3), markCorner(3)), fillP(th.strip));
+    for (int q = 0; q < 3; ++q) c->drawRect(SkRect::MakeXYWH(chip.left() + 4 + q * 3.5f, chip.top() + 3.5f, 2.5f, 8), fillP(th.ink));
+    textAt(c, x, k->second, chip.left() + 16, chip.centerY() + 3.5f, 10, th.ink);
+    right = chip.left();
+  }
   c->clipRect(SkRect::MakeLTRB(nx - 2, y, right - 3, y + h));
   std::string nm = fS->shownName(t.id, t.name);
   if (textW(x, nm, ns) > right - 5 - nx) {  // cut with an ellipsis like the web (Kick & B...)

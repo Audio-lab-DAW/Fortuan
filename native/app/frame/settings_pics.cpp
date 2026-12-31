@@ -457,6 +457,7 @@ const std::map<std::string, Entry>& table() {
       {"browser.listen", {"Play clicked samples", [](const P& p) { p.wave(-17, 3, 0, 6, 3, p.trk, 1.6f); p.poly({{8, -6}, {17, 0}, {8, 6}}, p.ok, 1, true); }}},
       {"samples.soundSearch", {"Search samples by sound", [](const P& p) { p.wave(-17, 0, 0, 6, 3, p.trk, 1.6f); p.ring(9, -2, 5.5f, p.hi, 1.7f); p.line(13, 2, 17, 7, p.hi, 2); }}},
       {"midi.mpe", {"MPE input", [](const P& p) { for (int i = 0; i < 3; ++i) { const float x = -11 + i * 11.f, y = i == 1 ? -4.f : i ? 3.f : 5.f; p.line(x, 11, x, y, p.lo, 1.4f); p.dot(x, y, 3.2f, i == 1 ? p.acc : p.hi); } p.arc(0, -4, 8, -150, 120, p.acc, 1.4f); }}},
+      {"midi.twoKeys", {"Two keyboards", [](const P& p) { for (int s = -1; s < 2; s += 2) { for (int i = 0; i < 3; ++i) p.box(-16 + i * 4.5f, s * 6 - 4.f, 3.5f, 8, s < 0 ? p.hi : p.acc, 1); p.arrow(-1, s * 6.f, 6, s * 6.f, p.lo, 2.4f); p.box(9, s * 6 - 3.f, 9, 6, s < 0 ? p.hi : p.acc, 1.5f); } }}},
       {"midi.pressure", {"Pressure", [](const P& p) { p.box(-13, 4, 26, 6, p.face, 2); p.arrow(0, -11, 0, 1, p.acc, 3.2f); }}},
       {"view.midiio", {"MIDI lights", [](const P& p) { p.line(-12, -5, 2, -5, p.hi, 1.8f); p.line(-12, 5, 2, 5, p.lo, 1.8f); p.dot(10, -5, 3.4f, p.ok); p.dot(10, 5, 3.4f, p.dim(p.lo, 0.6f)); }}},
       {"link.on", {"Ableton Link", [](const P& p) { p.ring(-10, 0, 6, p.hi, 1.6f); p.ring(10, 0, 6, p.acc, 1.6f); for (int i = -1; i < 2; ++i) p.dot(i * 3.f, 0, 1.1f, p.lo); p.line(-10, 0, -10, -3.5f, p.hi, 1.5f); p.line(10, 0, 10, -3.5f, p.acc, 1.5f); }}},

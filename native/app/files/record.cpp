@@ -554,7 +554,11 @@ void FileServices::toggleRecord() {
     for (int i = 0; i < (int)s.tracks.size(); ++i) if (fArr->armed(s.tracks[(size_t)i].id)) take(i);
   if (tracks.empty() && fRecNotes.empty() && !recNewTrack && fArr->selTrack >= 0 && fArr->selTrack < (int)s.tracks.size() &&
       !(special && !audioTrack(s, fArr->selTrack)))
+  {
     take(fArr->selTrack);
+    if (!fRecNotes.empty())  // two keyboards, a track each: what the other one plays is kept, too
+      for (int i = 0; i < (int)s.tracks.size(); ++i) if (i != fArr->selTrack && fArr->keyMarks().count(s.tracks[(size_t)i].id)) take(i);
+  }
   if (refused && tracks.empty() && fRecNotes.empty()) return;
   if (tracks.empty() && fRecNotes.empty()) {
     fRecAudio = {"new"};
