@@ -29,7 +29,7 @@ jobs:
       - name: The songs and their seals
         run: |
           python3 tools/native-lab/seal_songs.py songs || python tools/native-lab/seal_songs.py songs
-          A=$(ls build/alseal build/Release/alseal.exe 2>/dev/null | head -1)
+          A=build/alseal; [ -f "$A" ] || A=$(find build -name alseal.exe -print -quit); [ -n "$A" ]
           for s in songs/*.json; do "$A" take "$s" "out/$(basename "$s" .json).seal"; done
       - uses: actions/upload-artifact@v4
         with: { name: 'seal-${{ matrix.os }}', path: out }
