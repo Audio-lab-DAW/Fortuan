@@ -142,6 +142,7 @@ struct FxInfo {
 const std::vector<FxInfo>& fxCatalogue();
 const FxInfo* fxInfo(const std::string& type);
 std::string fxShortName(const std::string& type);  // the mixer's short name (SDL_FX), max 7 characters
+std::string slotName(const song::Fx& f);  // what a slot reads: a plug-in its product name, else the short name
 std::string instShortName(const std::string& type);  // the same for an instrument (the Vocal has its type from the Talk Box effect)
 std::string fxBrief(const std::string& type);  // the same, "" for a device without one (a plug-in)
 std::vector<std::pair<std::string, std::vector<std::string>>> fxCategories();
@@ -421,6 +422,7 @@ class MixerStrip : public View {
   int fFxRows = 0, fSendRows = 0, fInstRow = 0;  // fInstRow 1 = the instrument chip is the first row of the inserts
   SkRect fLevels{0, 0, 0, 0};                     // where a design draws the two levels
   std::string fInst;                              // the instrument's type (chip), "" = none
+  std::string fInstName;                          // what its chip reads
   MeterView *fMeter = nullptr, *fPanScope = nullptr, *fRed = nullptr;
   std::vector<MeterView*> fSigns;            // the live signs: as many as were ever needed at once, the spare ones hidden
   std::vector<int> fSignFx;                  // the effect each stands for (its place in the chain), -1 = spare

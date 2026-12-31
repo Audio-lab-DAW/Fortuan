@@ -2,6 +2,7 @@ v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what
 v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.
 v1.872 [better Effects] Compressor characters. Clean, FET, Optical, Tube and Pumping, with a level history.
 v1.872 [better Effects] Same names for the same dials. Feedback, Threshold, Duck, Sub, Pan and Velocity on every device that has them.
+v1.872 [better Mixer] Plug-in names in slots. A third-party plug-in shows its own name, not VST3.
 v1.872 [new Mixer] Mixer like the program you know. Faders, buttons and colours in the way of Ableton, REAPER, Logic and five more. Settings > Mixer > Mixer like, or at setup.
 v1.872 [new Mixer] Route button. Three strokes on each channel: where it plays, what it sends to and what comes in.
 v1.872 [better Mixer] Fewer faders to choose from. Column, Cap and Lamps stay; older designs show as Column.

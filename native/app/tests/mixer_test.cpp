@@ -2818,6 +2818,9 @@ int main(int argc, char** argv) {
           bool sends = false;
           for (const ui::MenuItem& m : st((int)i)->routeItems()) sends = sends || m.label == "Sends To";
           check(!sends, "a return's route menu offers no sends");
+          song::Fx own, plug;
+          own.type = "eq", plug.type = "vst3", plug.name = "Pro-Q 3";
+          check(ui::slotName(plug) == "Pro-Q 3" && ui::slotName(own) == ui::fxShortName("eq"), "a plug-in's slot reads its own name");
           const std::string ret = S->tracks[i].id;
           const int src = 1;
           S->setSend(src, ret, 0);

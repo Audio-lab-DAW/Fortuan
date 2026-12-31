@@ -96,7 +96,7 @@ void well(SkCanvas* c, const SkRect& r, float rad, SkColor fill = 0) {
 
 // The effect tiles in their five looks (Ilja, 24 Dec 2026: the ⚙ menu's Effect tiles). One place draws them all: the
 // channels, the Add effect window and the small channel in the menu.
-void strip::fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit, bool picture, SkColor col, bool sel) {
+void strip::fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit, bool picture, SkColor col, bool sel, const std::string& name) {
   const Theme& th = x.th;
   const SkColor lab = labC(), mut = pageC(0xff8a8e9b), dot = on ? th.ok : th.dis;
   const bool pic = tileHasPicture(r), front = tileLook == kTilePicture;
@@ -127,12 +127,12 @@ void strip::fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string
       c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(ground));
       c->drawCircle(r.left() + 6, r.centerY(), 2, fillP(dot));
   }
-  drawTxt(c, x, fxShortName(type), r.left() + at, r.centerY() + 3.5f, 9.5f, on ? inkC() : lab, r.width() - at - 2 - (pic && !front ? 19 : 0));
+  drawTxt(c, x, name.empty() ? fxShortName(type) : name, r.left() + at, r.centerY() + 3.5f, 9.5f, on ? inkC() : lab, r.width() - at - 2 - (pic && !front ? 19 : 0));
   if (pic && picture) fxGlyph(c, type, tilePicture(r), withAlpha(front && col ? readable(col, th) : mut, on ? 1.f : 0.5f));
 }
 
-void strip::instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, SkColor col, bool sel) {
-  const std::string name = instShortName(type);
+void strip::instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, SkColor col, bool sel, const std::string& shown) {
+  const std::string name = shown.empty() ? instShortName(type) : shown;
   const SkColor ink = readable(col, x.th);
   switch (tileLook) {
     case kTileWell:
@@ -618,7 +618,7 @@ void MixerStrip::paintTiles(SkCanvas* c, const Ctx& x, SkColor col) {
     const int slots = fFxRows - fInstRow - 1, shown = std::min((int)fx.size(), slots);
     tileGround(c, fFxArea, (int)std::lround((fFxArea.height() + 2) / kTileStep), fInstRow + std::max(0, shown), col);
     const bool sel = selected();
-    if (fInstRow) instTile(c, x, wellRow(fFxArea, 0), fInst, col, sel);
+    if (fInstRow) instTile(c, x, wellRow(fFxArea, 0), fInst, col, sel, fInstName);
     if (fSingerRow >= 0) {  // who sings: two heads and how many
       const SkRect r = singersRect();
       if (tileLook != kTileWell && tileLook != kTileLine) c->drawRRect(SkRRect::MakeRectXY(r, corner(4, kCtlR), corner(4, kCtlR)), fillP(th.flat ? tileFace(sel) : pageC(kRow)));
@@ -629,7 +629,7 @@ void MixerStrip::paintTiles(SkCanvas* c, const Ctx& x, SkColor col) {
       const LiveEq* q = liveEq(i);
       const SkRect r = fxRect(i);
       if (c->quickReject(r)) continue;  // a redraw of the levels or of one sign does not reach it
-      fxTile(c, x, r, fx[i].type, fx[i].on, false, !q, col, sel);
+      fxTile(c, x, r, fx[i].type, fx[i].on, false, !q, col, sel, fx[i].name);
       if (q && tileHasPicture(r)) drawLiveEq(c, tilePicture(r), *q, fx[i].on);
     }
     if (shown <= slots && slots >= 0) {
@@ -944,7 +944,7 @@ void MixerStrip::paintConsoleOver(SkCanvas* c, const Ctx& x) {
 }
 
 std::vector<std::pair<std::string, SkRect>> MixerStrip::parts() const {
-  return {{"Effects", fFxArea}, {"Sends", fSendArea}, {"To", fOut}, {"Stereo", fPan}, {"Volume", fLevelBlock}};
+  return {{"Effects", fFxArea}, {"Sends", fSendArea}, {"Out", fOut}, {"Stereo", fPan}, {"Volume", fLevelBlock}};
 }
 
 }  // namespace fn::ui

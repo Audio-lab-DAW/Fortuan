@@ -237,7 +237,7 @@ class StripsArea : public View {
   float fX0 = 0;
 };
 
-// The parts' names, standing sideways at the left of the channels: Effects, To, Stereo, Volume. They stay while the
+// The parts' names, standing sideways at the left of the channels: Effects, Out, Stereo, Volume. They stay while the
 // channels scroll by.
 class PartNames : public View {
  public:
@@ -251,7 +251,7 @@ class PartNames : public View {
     const float top = s->frame().top();
     for (const auto& [name, r] : s->parts()) {
       const float w = txtW(x, name, 9.5f);
-      if (r.isEmpty() || w > r.height()) continue;
+      if (r.isEmpty() || w > r.height() + 4) continue;  // (a name may use half of the gap on each side of its row)
       c->save();
       c->translate(bounds().centerX() + 2, std::round(top + r.centerY() + w / 2));
       c->rotate(-90);
@@ -344,6 +344,7 @@ std::string fxBrief(const std::string& t) {
     if (t == k && t != "vst3") return v;
   return "";
 }
+std::string slotName(const song::Fx& f) { return f.name.empty() ? fxShortName(f.type) : f.name; }
 std::string instShortName(const std::string& t) { return t == "thrt" ? "Vocal" : fxShortName(t); }
 std::string fxShortName(const std::string& t) {
   const std::string s = fxBrief(t);
@@ -420,6 +421,9 @@ void MixerStrip::place(float h) {
     fm::Value ty = S->trackValue(fTrack).get("inst").get("preset");
     if (ty.isStr()) fInst = ty.str();
   }
+  fInstName = fInst.empty() ? "" : instShortName(fInst);
+  if (fInst == "vst3")
+    if (const fm::Value n = S->trackValue(fTrack).get("inst").get("vst3").get("name"); n.isStr() && !n.str().empty()) fInstName = n.str();
   fSingers = S && fTrack >= 0 && VocalQuick::vocal(*S, fTrack) ? (int)song::vocals::crew(S->trackValue(fTrack)).size() : 0;
   fSingerRow = -1;
   fVoice.clear();
@@ -869,7 +873,7 @@ bool MixerStrip::hiddenFxMenu(SkPoint at) {
   for (size_t i = (size_t)shown; i < fx.size(); ++i) {
     const FxInfo* fi = fxInfo(fx[i].type);
     MenuItem m;
-    m.label = (fi ? std::string(fi->name) : fxShortName(fx[i].type)) + (fx[i].on ? "" : " \xC2\xB7 off");
+    m.label = (fi ? std::string(fi->name) : slotName(fx[i])) + (fx[i].on ? "" : " \xC2\xB7 off");
     m.run = [P, tr, id = fx[i].id] { if (tr < 0) P->selectOnly(-1); else if (P->goDevice) P->goDevice(tr, id); };  // (the Master: its effects show in the dock)
     items.push_back(std::move(m));
   }
