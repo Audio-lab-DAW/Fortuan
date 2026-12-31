@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: knobs turned from a controller (the Push, MIDI learn). A controller sends a message per click, up to a few
 // hundred a second: the engine hears each one, the song value and the views follow once a frame, one turn = one undo step.
 #include <algorithm>

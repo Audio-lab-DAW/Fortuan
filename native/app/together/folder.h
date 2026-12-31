@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the folder several people share for one song (docs/native-ui/together.md, section 2 and 3). A sync program of
 // theirs carries it. "<Song> Together/Fortuan/" holds together.json (which song), people/<person>.json (all one person has now;
 // only that computer writes it) and pieces/<sha256> (parts and sounds: written once, never changed). So no two computers ever

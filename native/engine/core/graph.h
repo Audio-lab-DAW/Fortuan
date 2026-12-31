@@ -195,6 +195,40 @@ struct ChainSlot {
         }
         void start() { const uint32_t s = seq; *this = Level(); seq = s; }
     } level;
+    // The device's sound picture (30 Dec 2026), measured with its level: the lowest and highest point of what goes in and of what
+    // comes out, every kPer frames. A device that hands its sound on late is set against what went in that much earlier. The last
+    // kSend points go with every report, `count` says how many there have been.
+    struct Scope {
+        static constexpr int kPer = 256, kSend = 15, kKeep = 64;
+        float inLo = 0.f, inHi = 0.f, outLo = 0.f, outHi = 0.f; int inN = 0, outN = 0; uint32_t inCount = 0, count = 0;
+        float in[kKeep][2] = {}, sent[kSend][4] = {};
+        static void reach(float& lo, float& hi, float a, float b) { lo = std::min(lo, std::min(a, b)); hi = std::max(hi, std::max(a, b)); }
+        void before(const float* L, const float* R, int n) {
+            for (int i = 0; i < n; i++) {
+                reach(inLo, inHi, L[i], R[i]);
+                if (++inN == kPer) { float* p = in[inCount++ % kKeep]; p[0] = inLo; p[1] = inHi; inLo = inHi = 0.f; inN = 0; }
+            }
+        }
+        void after(const float* L, const float* R, int n, int late) {   // after before() of the same block
+            const uint32_t back = (uint32_t)std::min(kKeep - 1 - kMaxBlock / kPer, std::max(0, (late + kPer / 2) / kPer));
+            for (int i = 0; i < n; i++) {
+                reach(outLo, outHi, L[i], R[i]);
+                if (++outN != kPer) continue;
+                float* p = sent[count % kSend];
+                const bool had = count >= back && count - back < inCount;
+                const float* q = in[(count - back) % kKeep];
+                p[0] = had ? q[0] : 0.f; p[1] = had ? q[1] : 0.f; p[2] = outLo; p[3] = outHi;
+                count++; outLo = outHi = 0.f; outN = 0;
+            }
+        }
+        // count, then the last kSend points, the oldest first
+        int read(float* o) const {
+            o[0] = (float)(count % (1u << 22));
+            for (int k = 0; k < kSend; k++) { const float* p = sent[(count + (uint32_t)k) % kSend]; for (int j = 0; j < 4; j++) o[1 + 4 * k + j] = std::isfinite(p[j]) ? p[j] : 0.f; }
+            return 1 + 4 * kSend;
+        }
+        void start() { *this = Scope(); }
+    } scope;
     // values for the device, on the thread that owns it; "@on" is the gate's
     void take(const JValue& p) {
         if (gate.used) for (auto& kv : p.o) if (kv.first == "@on" && kv.second.t == JValue::Number) gate.goal = (float)std::max(0.0, std::min(1.0, kv.second.n));
@@ -312,7 +346,7 @@ public:
     // the choices and switches with which an effect's sound jumps (measured: a click above -40 dB), so that it fades over them (WorkletShell::set)
     static const char* jumps(const std::string& type) {
         static const char* const k[][2] = {
-            {"afilt", " type q "}, {"filter2", " model mode os "}, {"comb", " mode "}, {"tide", " mode bands "}, {"prism", " band dir "}, {"voice", " rg ch one keep "},
+            {"afilt", " type q "}, {"filter2", " model mode os "}, {"comb", " mode "}, {"tide", " mode bands "}, {"prism", " band dir "}, {"voice", " rg ch one keep live "},
             {"clip", " ph os tp delta "}, {"limit", " style tp "}, {"slim", " tp "}, {"mlim", " alg live sub tp lvl tips pks "}, {"mband", " mode "}, {"gate", " listen "}, {"deess", " listen "}, {"trans", " focus "}, {"dbus", " shape comp job "},
             {"duck", " ls fo "}, {"util", " bmf "}, {"imager", " solo "}, {"crush", " shape "}, {"fshift", " mode dir "}, {"chorus", " mode shape "}, {"snps", " m "}, {"bsig", " edge kind "},
             {"shaper", " tgt "}, {"ftvs", " bs bnd "}, {"ftms", " on_flt "}, {"crk", " md "}, {"serp", " lap "}, {"bhole", " q pol "}, {"etape", " mach wtype "}, {"ech", " mach side "}, {"vdelay", " ft ty "},
@@ -383,7 +417,7 @@ public:
             float jL[kMaxBlock], jR[kMaxBlock]; if (s.join.on) { std::copy(L, L + n, jL); std::copy(m ? L : R, (m ? L : R) + n, jR); s.join.feed(L, R, n); }
             const bool heard = watch.load(std::memory_order_relaxed) == (int)si;
             if (heard) watchAdd(watchIn, L, R, n);
-            if (lv) { if (!levelsWas) s.level.start(); s.level.before(L, R, n); }
+            if (lv) { if (!levelsWas) { s.level.start(); s.scope.start(); } s.level.before(L, R, n); s.scope.before(L, R, n); }
             if (s.gate.used) s.gate.keep(L, R, n);
             // The untouched sound is kept while something asks for it, and always where the device is late. At rest a device that is not
             // late needs none of it, and going round the ring (up to 256 KB each) was the dearest part of a light effect.
@@ -432,6 +466,7 @@ public:
             if (heard) watchAdd(watchOut, L, R, n);
             if (lv) s.level.after(L, R, n);
             if (df) df->out(L, R);
+            if (lv) s.scope.after(df ? df->L.data() : L, df ? df->R.data() : R, n, std::max(pr.lookAhead(), pr.addedLatency()));   // while Delta is heard: the difference (L and R stay the device's own)
             if (tap) tap->slot(si, L, R, n);
         }
         if (stand && standAt >= slots_.size()) stand->mix(L, R, n, m);

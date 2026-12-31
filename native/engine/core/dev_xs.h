@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NP 19 (lane V, 5 Dec): script devices (task XT-EX6's "script" in a device file, the small language of
 // docs/script-language.md) in 421Brain, device type "xs". The page plays such a device with a worklet that runs JavaScript
 // its own compiler (xtScCompile) wrote. This engine runs no user text and no JavaScript: the page compiles the same script

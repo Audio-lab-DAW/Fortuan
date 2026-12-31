@@ -132,7 +132,6 @@
 5 pianoroll/feel_windows.cpp
 15 pianoroll/note_calm.cpp
 3 pianoroll/piano_roll.h
-4 pianoroll/piano_roll_more.cpp
 6 pianoroll/pic_look.h
 2 pianoroll/quantize_window.cpp
 1 pianoroll/sing_window.cpp

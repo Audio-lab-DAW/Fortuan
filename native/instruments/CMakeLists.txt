@@ -9,6 +9,13 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 set(AL_NATIVE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+# dsp/al_same.h: the same maths on every computer; every target links it
+if(NOT TARGET al_fdlibm)
+  add_library(al_fdlibm STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fdlibm/ieee754.cc)
+  target_compile_options(al_fdlibm PRIVATE -ffp-contract=off)
+endif()
+link_libraries(al_fdlibm)
+
 # an OBJECT library, so the linker keeps every instrument's registration
 add_library(al_instruments OBJECT kick.cpp drumkit.cpp analog.cpp psybass.cpp acid.cpp
   plant.cpp quasar.cpp sfx.cpp pzdrums.cpp sbass.cpp perc.cpp sampler.cpp venom.cpp wtab.cpp growl.cpp fractal.cpp particle_fm.cpp bounce.cpp emit.cpp vgrain.cpp grid.cpp fm6.cpp vx_synth.cpp vx_kit.cpp xs_inst.cpp
@@ -220,3 +227,7 @@ add_executable(pno_render ${AL_NATIVE}/../tools/native-lab/pno_render.cpp $<TARG
 target_include_directories(pno_render PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include ${CMAKE_CURRENT_BINARY_DIR})
 target_compile_definitions(pno_render PRIVATE LIBC_NAMESPACE=__llvm_libc_al)
 # ==== end task PNO ====
+# the song's own tuning: every instrument that plays keys follows it, and without one nothing changes (30 Dec)
+add_executable(tuning_check tests/tuning_check.cpp $<TARGET_OBJECTS:al_instruments>)
+target_include_directories(tuning_check PRIVATE ${AL_NATIVE}/third_party/llvm-libc ${AL_NATIVE}/third_party/llvm-libc/include)
+target_compile_definitions(tuning_check PRIVATE LIBC_NAMESPACE=__llvm_libc_al)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Morph pad of a device in a song, a modulator {type: "morph", dev, p: {...}, routes: [{pid, d: 1}]}: up to five
 // settings of one device as dots on a pad, one finger between them. How much each dot counts: engine/core/morph.h.
 //   p: px, py (the finger, knobs like any other), amt, dots: [{x, y, name, v: {dial: 0..1 of its travel}, s: {choice: value}}], and

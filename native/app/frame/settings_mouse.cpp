@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Shortcuts > Mouse tools (frame/settings_mouse.h). Nothing here moves by itself but the name of a
 // pressed button, which fades once; while the page is open it looks every two seconds whether another mouse was plugged in.
 #include "frame/settings_mouse.h"

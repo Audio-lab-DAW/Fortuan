@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the handles of the Marquee, and what a marquee and a selection look like (Ilja's picks of 25 Dec 2026).
 // - A marquee (a time range) can be transformed as in Photoshop: its sides stretch it, its top and bottom make it stronger or
 //   weaker, a corner tilts it, the dot in the middle bends it (up and down) or moves its middle in time (sideways). Green

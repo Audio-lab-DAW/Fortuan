@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the Generate window makes, without any window (the old app's tasks GNX, GNC and GNM):
 //   Euclid  one instrument, or a full kit of five layers: steps, hits, turn, length (5 % of a step to 4 bars), hold, swing,
 //           humanize, velocity shapes, chance, rolls; basses follow the chords

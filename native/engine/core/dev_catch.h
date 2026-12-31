@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Catch ('catch', 30 Dec 2026): it hears which notes are played in a sound, chords too, and plays them with another sound that
 // follows how each one is played: its loudness, its bends, its vibrato. For a guitar, a voice, a piano, a synth, a whole loop.
 //

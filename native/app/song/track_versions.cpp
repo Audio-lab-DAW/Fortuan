@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: versions of a whole track (number 15 of Ilja's picks, 24 Dec 2026). A track with more than one keeps
 //   t.tv = {cur: id, list: [{id, name?, clips, lanes, tk?, pauto, pautoOff}, ...]}
 // The version that plays lives where a track's clips, lanes, takes (t.tk) and automation (S.pauto "t:<track>:...") always are:
@@ -252,11 +255,11 @@ bool Song::dropTake(int i) {
   return done(t, false);
 }
 
-Value relayVersions(const Value& t, const std::vector<TimeSeg>& segs) {
+Value relayVersions(const Value& t, const std::vector<TimeSeg>& segs, const TempoMap* tempo) {
   std::vector<Value> L = items(t.get("tv").get("list"));
   bool any = false;
   for (Value& v : L) {
-    if (v.get("clips").size()) { v = with(v, "clips", fm::makeArr(relayClips(items(v.get("clips")), segs))); any = true; }
+    if (v.get("clips").size()) { v = with(v, "clips", fm::makeArr(relayClips(items(v.get("clips")), segs, tempo))); any = true; }
     if (const Value tk = v.get("tk"); tk.isObj() && tk.get("a").isNum())
       for (const TimeSeg& g : segs)
         if (const double a = tk.get("a").num(); !g.copy && a >= g.a - 1e-6 && a < g.b - 1e-6) { v = with(v, "tk", with(tk, "a", Value::num(a - g.a + g.to))); break; }

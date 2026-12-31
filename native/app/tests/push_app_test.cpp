@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a Push 1 on the whole app (AppCore, the real song, the test clock), not on a made-up model: every knob,
 // button and pad must reach the song on the screen. Run by fortuan_native_ctl_test.
 #include <algorithm>

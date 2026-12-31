@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The song's notes for any device (25 Dec 2026): which of the twelve notes are allowed at a beat. The song's scene works them
 // out (model/scene.h songNotes, for the types in songNotesFx) and hands them over as
 //   kp   12 bits, bit i: pitch class i is allowed (all twelve while the song has no key)
@@ -8,6 +11,7 @@
 //        "src" = "bass", the same for a bass: bits 24 to 27 hold the chord's root + 1, where a bar or the chord begins
 // Read once when a setting arrives, then asked by beat. No allocation in at() and next().
 #pragma once
+#include "../../dsp/al_same.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -61,7 +65,7 @@ struct SongNotes {
         for (int g = 0; steps && g < 600; g++) { q += steps > 0 ? 1 : -1; if (in(mask, q)) steps += steps > 0 ? -1 : 1; }
         return q;
     }
-    static double hz(double q) { return 440.0 * std::pow(2.0, (q - 69) / 12); }
+    static double hz(double q) { return 440.0 * al::smath::pow(2.0, (q - 69) / 12); }
 };
 
 }  // namespace al

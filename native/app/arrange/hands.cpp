@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: moving around the arrangement by hand, the way the old app worked. Empty space is dragged like paper and
 // glides on when it is let go; double-clicks make things; the edges of a header make the tracks taller; the handles on
 // an audio clip set its gain and the curve of its fades. The glide runs on the window's frame clock, only while it moves.

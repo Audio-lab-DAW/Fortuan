@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 4): the widget gallery window content. Every widget of the toolkit in the page's look,
 // one tab with the stage 3 shape test (2,000 animated shapes) so the display-rate check still runs in the real app.
 #pragma once

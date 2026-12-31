@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a double worked out from one sung take, without a network. The voice is sung "again": every word a little earlier
 // or later, the notes a little beside the first ones, the vibrato on its own, the voice a touch bigger or smaller; S and T stay with
 // the lead. Measurements: docs/native-ui/tempo-lineup.md. Pure logic.

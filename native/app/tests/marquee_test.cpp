@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the marquee (arrange/range_box.h, arrange/marquee_draw.cpp), driven with real pointer and key events, no sound.
 //   fortuan_native_marquee_test --out DIR [--song FILE]   (exit code 0 = every check passed; PNGs in DIR)
 // Its handles on sound, notes and curves, the tooltip, the lasso, phrases, hits, Space, the strip for all tracks.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: an audio clip opened in place (task AED, a double-click): the arrangement zooms to the clip, its track grows and
 // the clip loops. This holds the view; what is on the clip and under it are its lanes (rest/clip_lanes) and the one bar of its
 // editor (ModeBar, rest/clip_modes). Only the bar's X or Escape leaves; the view and the loop go back.

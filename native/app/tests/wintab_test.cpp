@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task WCN): the title on every window. Opens each window in turn; it must have its name at the left and the
 // gear, full size (where the window can use the room) and the X at the right, all in one line inside the window, always there,
 // with nothing under them. Then each one is used: the gear and a right-click open the window's menu, a drag by the name moves

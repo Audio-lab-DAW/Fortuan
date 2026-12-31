@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: macros (devices/macros.h) and the knobs they move, both ways. Everything goes through turnKnob, so a macro is
 // heard at once, writes automation in Touch and Latch like a hand would, and one drag is one undo step.
 //  - turnMacro: a macro moves its knobs.

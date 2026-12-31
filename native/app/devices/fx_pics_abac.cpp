@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Abacus' picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics9.cpp).
 // Eight rods from bass to air, eight steps high; a bead stands as many steps up as its part of the sound comes later
 // (engine/core/dev_abac.h). A press anywhere on a rod brings its bead there. While sound passes every bead grows and lightens

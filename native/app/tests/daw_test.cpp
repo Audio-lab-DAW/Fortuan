@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: DAWproject both ways. The test writes a project as other programs write one (names with spaces, seconds,
 // plug-ins with their settings, the format's own devices, expressions, controllers, a clip launcher), opens it, looks at
 // every part, writes it out again and opens that.

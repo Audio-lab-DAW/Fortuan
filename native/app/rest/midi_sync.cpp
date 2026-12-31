@@ -1,11 +1,14 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP8): MIDI clock and time code (the page's midi.sync, FT-F39).
 // Send: 421Thalamus makes the clock (24 a beat), Start / Continue / Stop, Song Position and MIDI Time Code at the samples they
-// belong to (native/engine/mix/np_sync.h); a small thread here hands them to the chosen MIDI outputs every millisecond, with
-// the time they are due (the engine's time plus the offset in the window, for the output's own delay).
+// belong to (native/engine/mix/np_sync.h); a small thread here hands them to the chosen MIDI outputs
+// (rest/midi_due.h), with the time they are due (the engine's time plus the offset in the window, for the output's own delay).
 // Follow: what a MIDI input sends (clock, Start, Continue, Stop, Song Position, time code) moves the song's tempo and transport.
-// MIDI ports: the controllers' MIDI system (ctl/midi.h, Core MIDI / WinMM) gives the outputs and inputs; its onSync hands
-// incoming clock and time code to syncInput(). syncPorts() holds extra outputs (tests: a virtual port). Messages wait in
-// the send thread until their time comes, then go out. Prefs: midi.sync.out, .clock, .mtc, .fps, .port, .offsetMs,
+// MIDI ports: the controllers' MIDI system (ctl/midi.h, Core MIDI / Windows MIDI) gives the outputs and inputs; its onSync hands
+// incoming clock and time code to syncInput(). syncPorts() holds extra outputs (tests: a virtual port). An output
+// that keeps the time itself gets its messages early; for the others they wait in the send thread until their time comes. Prefs: midi.sync.out, .clock, .mtc, .fps, .port, .offsetMs,
 // .follow, .inPort.
 #include <algorithm>
 #include <atomic>
@@ -23,6 +26,7 @@
 #include "ctl/midi.h"
 #include "frame/frame.h"
 #include "frame/json.h"
+#include "rest/midi_due.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
 #include "song/engine.h"
@@ -42,10 +46,10 @@ std::string gFollowPort;   // "" = any input
 
 int64_t nowNs() { return (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-using Ports = std::vector<SyncPort>;
+using Ports = SyncPorts;
 
-// the send thread: engine -> ports. The engine stamps each message with the time its sample leaves the speakers (a
-// little in the future); the message waits here until then (plus the offset), so the other device hears it in time.
+// the send thread: engine -> ports. The engine stamps each message with the moment of its sample inside the block, a little in
+// the future.
 struct Sender {
   std::atomic<bool> run{false}, held{false};
   std::thread th;
@@ -59,24 +63,16 @@ struct Sender {
     if (run) return;
     eng = e; run = true;
     th = std::thread([this] {
-      std::vector<song::Engine::SyncMsg> ev, wait;
+      std::vector<song::Engine::SyncMsg> ev;
+      DueMessages due;
       while (run) {
         ev.clear();
         if (eng) eng->syncDrain(ev);
         const int64_t off = offsetNs.load();
-        for (auto& m : ev) { m.ns += off; if (wait.size() < 8192) wait.push_back(std::move(m)); }
-        if (!wait.empty()) {
+        for (auto& m : ev) due.add(m.ns + off, std::move(m.bytes));
+        if (due.waiting()) {
           std::shared_ptr<const Ports> ps; { std::lock_guard<std::mutex> g(pm); ps = ports; }
-          const int64_t now = nowNs();
-          size_t k = 0;
-          for (; k < wait.size(); ++k) {  // in order; a time more than 2 s away is a broken stamp: send it now
-            const auto& m = wait[k];
-            if (m.ns > now + 300000 && m.ns < now + 2000000000LL) break;
-            if (held) continue;
-            for (auto& sp : *ps) if (sp.send) sp.send(m.bytes.data(), (int)m.bytes.size(), m.ns);
-            if (!ps->empty()) sent++;
-          }
-          wait.erase(wait.begin(), wait.begin() + (long)k);
+          sent += (uint64_t)due.step(nowNs(), ps, held);
         }
         std::this_thread::sleep_for(std::chrono::microseconds(500));
       }
@@ -150,7 +146,8 @@ void apply(AppCore& app) {
       if (p.input || (pick.empty() ? controllerPort(p) : p.name != pick)) continue;
       if (!M->open(p.id)) continue;
       const std::string id = p.id;
-      use.push_back({p.name, [M, id](const unsigned char* b, int n, int64_t) { M->send(id, b, (size_t)n); }});
+      use.push_back({p.name, [M, id](const unsigned char* b, int n, int64_t) { M->send(id, b, (size_t)n); },
+                     [M, id](const unsigned char* b, int n, int64_t at) { return M->sendAt(id, b, (size_t)n, at); }});
     }
   }
   for (auto& sp : syncPorts())
@@ -287,6 +284,11 @@ void installSync(AppCore& app, Reg& C) {
   P.define("midi.sync.inPort", Json(std::string()));
   P.define("midi.sync.follow", Json(false));
   if (P.flag("midi.sync.out") || P.flag("midi.sync.follow")) apply(app);
+  if (auto* c = app.controllers())   // a device that comes back gets the clock again
+    c->hub().onPorts = [ap](bool there) {
+      if (!there) { sender().setPorts({}); return; }
+      if (ap->frame().prefs.flag("midi.sync.out") || ap->frame().prefs.flag("midi.sync.follow")) apply(*ap);
+    };
   C("midi.sync", "MIDI clock and time code\u2026", "Transport", "midi clock sync time code mtc follow send external", [ap] {
     apply(*ap);
     fillSync(*ap, openSheet(*ap, "midisync", std::make_unique<Sheet>("MIDI clock and time code", 520)));

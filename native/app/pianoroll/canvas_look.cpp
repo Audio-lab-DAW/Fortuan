@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the look of the note editor's canvas, in a clip and in the window alike (Ilja's picks of 23 Dec 2026,
 // boards F1 and F2 of the note editor redesign): outlined notes with their names, selected notes plain white that light only
 // the edges of the notes around them, a key column with every name and the key's rows lit, the ruler with chord names and the
@@ -444,8 +447,9 @@ void PrCanvas::drawRuler(SkCanvas* c, const Ctx& x) {
     if (r.right() > z) continue;  // no room for all of it
     fPills[i] = r;
     ++chordsDrawn;
-    c->drawRoundRect(r, r.height() / 2, r.height() / 2, fillP(withAlpha(amber, fR->chordSel == (int)i ? 0.3f : 0.13f)));
-    say(c, x, pr::chordName(k.r, k.q), r.left() + 6, r.centerY() + 3.4f, 9.5f, 600, light ? th.ink : mix(amber, SK_ColorWHITE, 0.85f));
+    const SkColor tint = pr::chordColor(k.r);
+    c->drawRoundRect(r, r.height() / 2, r.height() / 2, fillP(withAlpha(tint, fR->chordSel == (int)i ? 0.55f : 0.32f)));
+    say(c, x, pr::chordName(k.r, k.q), r.left() + 6, r.centerY() + 3.4f, 9.5f, 600, light ? th.ink : mix(tint, SK_ColorWHITE, 0.85f));
   }
   // the clip: what of the notes it plays, a line at the foot (as the arrangement shows its sections) with an end to take on
   // each side

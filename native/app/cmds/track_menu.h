@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A): the track menus of the web app (right-click a track header, an empty part of its row, or the
 // space under the tracks), entry by entry as in /mnt/project-files/restore/old-right-click-menus.md, and what they do.
 #pragma once
@@ -23,7 +26,7 @@ bool freezeUpTo(AppCore& app, int track, const std::string& fx);
 bool unfreezeTracks(AppCore& app, const std::vector<int>& tracks);
 bool bounceTrack(AppCore& app, int track);  // to a new audio track under it; the original is muted
 // a track's automation for a recording of it: its fader, pan and sends stay with the live track; fxToo false = its effects too
-std::string recordingAuto(const song::Song& S, int track, bool fxToo);
+std::string recordingAuto(const song::Song& S, int track, bool fxToo, bool levelToo = false);  // levelToo: the fader and the pan are in the recording
 bool freezing();                            // a recording for one of these is being made
 // the track's notes as a MIDI file; "" = a file dialog asks where
 bool exportTrackMidi(AppCore& app, int track, const std::string& path = "");

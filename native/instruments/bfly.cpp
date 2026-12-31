@@ -68,8 +68,8 @@ struct Voice {
         const double lf = N.v[FLYA] / 100 * .5 * std::sin(dsp::TAU * N.v[FLYR] * tt), e = N.v[PENV] / 100 * std::exp(-tt / std::max(.004, N.v[FDEC] / 2.5));
         return dsp::clamp(N.v[PLACE] / 100 + lf + e, 0, 1);
     }
-    void begin(const Now& N, int ky, double vl, unsigned long b, double fromNote) {
-        on = true; rel = kill = change = false; key = ky; vel = vl; born = b; t = 0; killG = chG = L = 1; noteT = ky; note = fromNote; pos = CT; fresh = true;
+    void begin(const Now& N, int ky, double vl, unsigned long b, double fromNote, double to) {
+        on = true; rel = kill = change = false; key = ky; vel = vl; born = b; t = 0; killG = chG = L = 1; noteT = to; note = fromNote; pos = CT; fresh = true;
         amp = subPh = subInc = subG = 0; std::memset(f1, 0, sizeof f1); std::memset(f2, 0, sizeof f2);
         flights(N);
     }
@@ -294,18 +294,18 @@ protected:
         for (int i = 0; i < nh_; i++) if (held_[i] == pitch) { for (int j = i + 1; j < nh_; j++) held_[j - 1] = held_[j]; nh_--; break; }
         if (nh_ < 32) held_[nh_++] = pitch;
         fill();
-        const double was = lastNote_ >= 0 && g_[GLIDE].t > .001 ? lastNote_ : pitch; lastNote_ = pitch;
-        if (mono_) for (Voice& v : v_) if (v.on && !v.rel && !v.kill) { v.noteT = pitch; v.key = pitch; if (g_[GLIDE].t < .001) v.note = pitch; return; }   // legato: the flight goes on
+        const double at = tuned(pitch), was = lastNote_ >= 0 && g_[GLIDE].t > .001 ? lastNote_ : at; lastNote_ = at;
+        if (mono_) for (Voice& v : v_) if (v.on && !v.rel && !v.kill) { v.noteT = at; v.key = pitch; if (g_[GLIDE].t < .001) v.note = at; return; }   // legato: the flight goes on
         int busy = 0; Voice* old = nullptr;
         for (Voice& v : v_) if (v.on && !v.kill) { if (v.key == pitch || mono_) { v.kill = true; continue; } busy++; if (!old || (v.rel && !old->rel) || (v.rel == old->rel && v.born < old->born)) old = &v; }
         if (busy >= VOICES && old) old->kill = true;
         Voice* b = nullptr; for (Voice& v : v_) if (!v.on && v.pos >= CT) { b = &v; break; }
         if (!b) { b = &v_[0]; for (Voice& v : v_) if (v.killG < b->killG) b = &v; }
-        b->begin(now_, pitch, vel, ++age_, was); still_ = false;
+        b->begin(now_, pitch, vel, ++age_, was, at); still_ = false;
     }
     void onNoteOff(int pitch) override {
         for (int i = 0; i < nh_; i++) if (held_[i] == pitch) { for (int j = i + 1; j < nh_; j++) held_[j - 1] = held_[j]; nh_--; break; }
-        if (mono_ && nh_) { for (Voice& v : v_) if (v.on && !v.rel && !v.kill && v.key == pitch) { v.key = held_[nh_ - 1]; v.noteT = v.key; lastNote_ = v.key; if (g_[GLIDE].t < .001) v.note = v.key; } return; }
+        if (mono_ && nh_) { for (Voice& v : v_) if (v.on && !v.rel && !v.kill && v.key == pitch) { v.key = held_[nh_ - 1]; v.noteT = lastNote_ = tuned(v.key); if (g_[GLIDE].t < .001) v.note = v.noteT; } return; }
         for (Voice& v : v_) if (v.on && v.key == pitch) v.rel = true;
     }
     void onAllOff() override { nh_ = 0; for (Voice& v : v_) if (v.on) v.rel = v.kill = true; }

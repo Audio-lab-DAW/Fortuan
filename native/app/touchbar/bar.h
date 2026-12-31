@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what stands on the touch strip above the keyboard (Ilja, 26 Dec 2026: pick TB2, then PB1 AU3 LK3 AB3). From left
 // to right: Esc, or in Live its sign (Ilja: "a live on escape"), Play, Record, the button with the list of pages, the page, in Live
 // the countdown and the lock, and volume, screen light and key light: a touch on their left or right half is one step down or up, a

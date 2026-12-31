@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the colours, corners and type sizes of a theme. A theme is one look (the flat design language) in the
 // colours that the theme maker computes from five numbers (core/ui/theme_maker.h, docs/native-ui/themes.md). Interface size
 // (Settings > General) is `zoom`.

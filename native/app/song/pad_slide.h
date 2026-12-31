@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the slide on the pads (MPE, controller 74). How high on its pad a finger stands, 0 (low) .. 1 (high), moves one
 // dial of the track's instrument for that one note: the middle leaves the dial where it stands, up goes one way, down the other.
 // The path is kept in the note ("nex": {"pt": [[part of the note, 0..1], ...]}); which dial it moves and how far is the track's

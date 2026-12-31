@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "arrange/bar_move.h"
 
 #include <algorithm>
@@ -40,7 +43,7 @@ std::string capital(std::string s) {
   return s;
 }
 const char* sample(const std::string& kind) {  // what a tile of the shelf shows
-  static const std::map<std::string, const char*> s = {{"tod", "12:20"}, {"prog", "36 %"}, {"tap", "Tap"}, {"sel", "Loop 16 bars"}, {"work", "1:42h"}, {"sect", "Drop"}, {"midi", "C#3"}, {"clip", "3"}};
+  static const std::map<std::string, const char*> s = {{"tod", "12:20"}, {"prog", "36 %"}, {"tap", "Tap"}, {"sel", "Loop 16 bars"}, {"work", "1:42h"}, {"sect", "Drop"}, {"midi", "C#3"}, {"clip", "3"}, {"night", "40 %"}};
   auto it = s.find(kind);
   return it == s.end() ? "" : it->second;
 }
@@ -78,7 +81,7 @@ void BarMover::strips() {
     const float k = shown ? v[i]->winScale() : 1;
     s.x0 = s.r.left() + 8 * k;
     s.x1 = s.r.right() - 8 * k;
-    s.h = (i ? 28 : 21) * k;
+    s.h = (i ? kBarTall : 21) * k;
   }
 }
 
@@ -843,7 +846,7 @@ void BarMover::paint(SkCanvas* c, const Ctx& x) {
   }
   if (!fDrag) return;
   float px = fPt.x() - fHold.x();
-  const float h = 28;
+  const float h = kBarTall;
   bool stays = false;
   for (auto& id : fMoving) if (const Part* q = find(id)) {
     const float w = std::min(q->room ? 60.f : q->w, 260.f);

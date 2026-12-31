@@ -1,5 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 12): MIDI in and out. One small contract the platform fills (Core MIDI on Mac, Windows
-// MIDI (WinMM) on Windows) and a virtual one for the headless tests. The backend hands every incoming message to the app
+// MIDI Services or WinMM on Windows) and a virtual one for the headless tests. The backend hands every incoming message to the app
 // on the UI thread (it posts from its own MIDI thread), so the controller code never takes a lock and reacts the moment
 // a message arrives, without waiting for a display frame. Ports come and go (hot-plug): changed() is called, the hub
 // rescans. Nothing polls.
@@ -10,9 +13,11 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include "song/live_event.h"
 
 namespace fn::ctl {
 
@@ -47,12 +52,13 @@ struct MidiNoteMove {
   double v = 0;
 };
 
-// A key that the MIDI system's own thread already sounded on these tracks: the app's thread records it and shows it, and
-// does not sound it a second time there.
-struct MidiSounded {
-  bool on = false;
-  int pitch = 0;
-  std::vector<std::string> tracks;
+// What the MIDI system's own thread already sounded of a message (ctl/direct.h): the app's thread records it and shows it, and does
+// not sound it a second time.
+struct MidiSounded : std::vector<std::pair<std::string, song::LiveEvent>> {
+  bool has(const std::string& track, const song::LiveEvent& e) const {
+    for (auto& [t, x] : *this) if (x.kind == e.kind && x.a == e.a && x.ch == e.ch && t == track) return true;
+    return false;
+  }
 };
 inline const MidiSounded*& midiSounded() { static const MidiSounded* s = nullptr; return s; }  // app's thread
 struct MidiSoundedBy {  // for one message
@@ -60,51 +66,7 @@ struct MidiSoundedBy {  // for one message
   ~MidiSoundedBy() { midiSounded() = nullptr; }
 };
 
-// The direct way of a keyboard's notes to the engine, with nothing of the app's thread in it. That thread says which port
-// plays which tracks (route); the MIDI thread plays (play). A key that went down this way comes up this way, on the same
-// tracks, whatever changed in between.
-class DirectNotes {
- public:
-  using Sink = std::function<void(const std::string& track, bool on, int pitch, float vel)>;
-  using Routes = std::map<std::string, std::vector<std::string>>;  // input port id -> engine track ids
-  void route(Routes r, Sink sink) {
-    std::lock_guard<std::mutex> g(fM);
-    fRoutes = std::move(r);
-    fSink = std::move(sink);
-  }
-  // one whole message; fine: its MIDI 2.0 value. Null: not a key that goes this way
-  std::shared_ptr<const MidiSounded> play(const std::string& port, const uint8_t* b, size_t n, MidiFine fine = {}) {
-    if (n != 3 || ((b[0] & 0xF0) != 0x90 && (b[0] & 0xF0) != 0x80)) return nullptr;
-    const bool on = (b[0] & 0xF0) == 0x90 && b[2] > 0;
-    const Key key{port, (b[0] & 15) << 8 | b[1]};
-    std::lock_guard<std::mutex> g(fM);
-    if (!fSink) return nullptr;
-    auto said = std::make_shared<MidiSounded>(MidiSounded{on, b[1], {}});
-    const auto held = fHeld.find(key);
-    if (!on) {
-      if (held == fHeld.end()) return nullptr;
-      said->tracks = std::move(held->second);
-      fHeld.erase(held);
-    } else {
-      const auto r = fRoutes.find(port);
-      if (r == fRoutes.end() || r->second.empty()) return nullptr;
-      said->tracks = r->second;
-      if (held != fHeld.end() && held->second != said->tracks)  // struck again after the tracks changed: the old ones let go
-        for (auto& t : held->second) fSink(t, false, b[1], 0);
-      fHeld[key] = said->tracks;
-    }
-    const float v = !on ? 0.f : fine.on ? (float)fine.v : b[2] / 127.f;
-    for (auto& t : said->tracks) fSink(t, on, b[1], v);
-    return said;
-  }
-
- private:
-  using Key = std::pair<std::string, int>;  // port, channel and note
-  std::mutex fM;  // held for a lookup and the engine's queue, never while the app does anything else
-  Routes fRoutes;
-  Sink fSink;
-  std::map<Key, std::vector<std::string>> fHeld;
-};
+class DirectNotes;  // ctl/direct.h
 
 struct MidiPort {
   std::string id;        // stable while plugged in ("in:<uid>" / "out:<uid>")
@@ -116,8 +78,9 @@ struct MidiPort {
 
 class MidiSystem {
  public:
+  MidiSystem();
   virtual ~MidiSystem() = default;
-  const std::shared_ptr<DirectNotes> direct = std::make_shared<DirectNotes>();  // shared: a MIDI thread may outlive this
+  const std::shared_ptr<DirectNotes> direct;  // shared: a MIDI thread may outlive this
   void deliver(const std::string& inId, const struct MidiIn& m, int64_t at);  // for the backends, UI thread: to the callback it belongs to (ctl/ump.h)
   virtual std::string name() const = 0;  // "Core MIDI", "Windows MIDI", "virtual"
   virtual std::string error() const { return {}; }  // why MIDI could not start ("" = running)
@@ -125,6 +88,9 @@ class MidiSystem {
   virtual bool open(const std::string& portId) = 0;  // input: messages start arriving; output: send() works
   virtual void close(const std::string& portId) = 0;
   virtual bool send(const std::string& outId, const uint8_t* bytes, size_t n) = 0;  // one complete message (or SysEx)
+  // The same, leaving at that moment (steady clock, ns) by the system's own clock: hand it over a little before. False: this output
+  // cannot, so wait and send() it
+  virtual bool sendAt(const std::string& outId, const uint8_t* bytes, size_t n, int64_t atNs) { (void)outId; (void)bytes; (void)n; (void)atNs; return false; }
   // UI thread: one complete message from an open input (SysEx whole, running status already expanded)
   std::function<void(const std::string& inId, const uint8_t* bytes, size_t n)> onMessage;
   std::function<void(const std::string& inId, const MidiNoteMove& m)> onNoteMove;  // UI thread, MIDI 2.0 only
@@ -141,7 +107,7 @@ inline bool isSyncMessage(const uint8_t* b, size_t n) {
   if (b[0] == 0xF8 || b[0] == 0xFA || b[0] == 0xFB || b[0] == 0xFC || b[0] == 0xF1 || b[0] == 0xF2) return true;
   return n == 10 && b[0] == 0xF0 && b[1] == 0x7F && b[3] == 0x01 && b[4] == 0x01;
 }
-// send() may be called from another thread than the UI thread (the clock sender): the platform backends lock their
+// send() and sendAt() may be called from another thread than the UI thread (the clock sender): the platform backends lock their
 // port tables for that.
 
 // Core MIDI / WinMM when the program was built for that platform; nullptr elsewhere (Linux: no MIDI yet).

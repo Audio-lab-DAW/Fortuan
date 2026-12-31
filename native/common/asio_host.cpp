@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // ASIO (Windows), see asio_host.h. How it is built:
 //   thread    every call into a driver is made on one thread of its own (COM apartment, message loop, a window that is never
 //             shown), as drivers expect it. The others wait for it with a time limit: a driver that hangs costs an error, not the app

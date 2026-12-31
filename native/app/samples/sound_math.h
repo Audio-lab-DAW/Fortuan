@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: finding samples by how they sound, the part that needs no model and no app (docs/native-ui/sound-search.md):
 //   - SoundFront: what the listening model hears: 10 s of mono at 48 kHz as 1001 x 64 mel levels in dB
 //   - WordPieces: typed text as the numbers the word model reads (byte-level BPE, the RoBERTa / GPT-2 vocabulary)

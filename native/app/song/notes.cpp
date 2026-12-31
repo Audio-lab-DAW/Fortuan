@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 10): note edits for the piano roll. Notes stay in the page's shape (c.notes:
 // [{s,l,p,v, m, qo, ql, nex, ch, rt, cd ...}]); each write is one transaction on the stage 2 store (live = one undo step
 // per drag, closed by endGesture), so undo, the engine's scene and saving all see the same notes.

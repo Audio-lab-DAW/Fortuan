@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): what the clip devices need from the song, as a small interface (frame/panels.h
 // pattern). SongModel (song_model.cpp) is the adapter over today's song::Song + the arrangement; tests use their own.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a repeated clip in the hand (Ilja's picks of 27 Dec 2026, EN1 SM1 EM2 CN2 SN1 NB1 CT1 DC1). Its ends move where
 // the pointer goes, at the corner and at the edge below it; every repeat keeps its length. They stop on the grid, at whole repeats
 // and at the clip beside them. Its first seam makes every repeat longer or shorter, while the clip stays where it is. A double-click

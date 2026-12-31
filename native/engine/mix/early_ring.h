@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Sound from before Record (alengine 1.77, Ilja, 24 Dec 2026): the last seconds of the input channels that armed tracks take, kept
 // all the time, so that a take can begin before Record was pressed. The input's thread only writes (push: no lock, no allocation);
 // everything that makes, frees or copies happens under `m` on other threads. Positions count input frames since the ring began.

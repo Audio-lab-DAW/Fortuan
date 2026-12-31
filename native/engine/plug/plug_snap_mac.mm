@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Mac's part of plug_snap.h. plugSnapWindow asks the window server for a window of this very process (macOS 14.4): that
 // needs no screen-recording permission and shows what OpenGL and Metal drew. Before that, or when it gives nothing, the view draws itself once more into a bitmap (cacheDisplayInRect): this needs no
 // screen-recording permission. A view drawn by Metal or OpenGL may come out empty; the app drops an empty picture.

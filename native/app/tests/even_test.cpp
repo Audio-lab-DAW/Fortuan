@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: notes and waves true to their place at every zoom (Ilja, 23 Dec 2026).
 //   fortuan_native_even_test --out DIR [--shots 1] [--time 1]     (exit 0 = every check passed)
 // 16th notes over 8 bars in the arrangement at two pixels a point, from far out to far in: every note has to show with the
