@@ -805,6 +805,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void takeLaneMenu(int track, int k, double beat, SkPoint at);
   void takesMenu(int track, std::vector<MenuItem>& out);         // the track's and the comp clips' menu entries
   bool useTake(int track, int k, double beat, double a, double b);  // a..b from take k; the set is the one at `beat`
+  bool useTakeSet(int track, const std::string& set, int k, double a, double b);
   std::function<void(std::vector<MenuItem>&)> takeMenuExtra;     // Record adds its switch
   std::vector<MenuItem> laneMenuItems(int track, int lane);   // the lane menu (a submenu of the shape and envelope menus)
   // automation by hand (arrange/lane_hand.h)
@@ -1089,7 +1090,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string&, const std::vector<double>&, SkPoint)> onKinds;  // the card with the kinds of stretching (rest/warp_kinds.h)
   std::function<void()> onGroove;                   // opens the Groove window (rest/groove_window.cpp)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
-  std::function<void(bool otherSong)> onBeforeLoad; // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
+  std::function<void(bool otherSong)> onBeforeLoad;
+  std::function<void()> songHook;  // every change of the song (the assistant's level match ends with it) // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
   std::function<void(int track)> onEditTrack;       // task WLP2: the header's e button (AppCore shows the devices dock)
@@ -1323,6 +1325,8 @@ class ArrangeScreen : public View, public ClipsHost {
   RangeBox* box() const { return fRangeBox; }    // its handles, its tooltip and its walking lines (range_box.h)
   std::vector<Range> more;                       // the ones drawn before it with Shift held; what is done, is done in all
   void setRange(const Range& r, bool keep = false);  // {} = none. keep: the others stay
+  void wholeGroup(Range& r) const;               // on a track edited together with others: all of them
+  bool toggleEditGroup(int track);               // its group's tracks are edited together, or each on its own (song/edit_group.cpp)
   std::vector<Range> ranges() const;             // all, `range` last
   bool addRange();                               // the next one is drawn beside it. false = there is none yet
   void dropRange();                              // the newest goes, the one before it is the active one again
@@ -2311,6 +2315,7 @@ class ArrTimeline : public View {
   int fQuickN = 0;
   song::Song::Repeats fRep;  // the clip or chain whose end is pulled (G::Repeat, G::RepeatL, G::ChainR, G::ChainL), or whose first seam is (G::Seam)
   song::Song::Repeats fRep0; // the same as it was at the press
+  std::vector<song::Song::Repeats> fRepMates, fRepMates0;  // those of its edit group (song/edit_group.cpp)
   song::Song::Stretch fStretch;              // Shift on a clip's edge: the clips as they were when the drag began
   song::Song::Slip fSlip;                    // Shift+Alt-drag: what is in the clips moves, from how it was at the press
   bool fSlipRange = false, fSlipOpen = false;  // only the part in the time range (cut out when the drag begins) · fSlip is filled
@@ -2335,8 +2340,14 @@ class ArrTimeline : public View {
   double fGain0 = 0, fGainBy = 0;  // the gain at the press; how far the hand is from there, in dB
   float fGainY = 0;
   float fFadeGrab = 0;  // from a fade's square inwards to where the hand took it; the Fade tool takes the fade's end itself
-  bool groupOpen(const std::string& id);
+  bool groupOpen(const std::string& id, ArrHit::Zone zone);
+  // the clips a drag on this one works on: the selected ones when it is one of them, else itself; with those of its edit group.
+  // edge 0 / 1 = only the ones that begin / end with it, 2 = without them (gain is each clip's own)
+  std::vector<std::string> inHand(const std::string& id, int edge = -1) const;
+  void mateRepeats(int edge);                  // the same end, or first seam, of its edit group's clips goes along with fRep
   song::Song::Blend fBlend;
+  std::vector<song::Song::Blend> fBlendMates;  // the same border on the tracks edited together
+  std::vector<song::Song::Blend> blendMates(const song::Song::Blend& q) const;
   ArrHit::Zone fBlendZone = ArrHit::None;
   bool fBlendTold = false;
   struct BlendPlace { float l = 0, r = 0, top = 0, bottom = 0; SkPoint dot{0, 0}; };  // l = r: a border without a crossfade

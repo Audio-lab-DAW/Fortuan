@@ -271,8 +271,39 @@ void Push1::wantSongPads(Want& w) {
       if (fSongTurned >= 0 && fHub.now() - fSongTurnT < 2) turnScreen(L, (perform::Macro)fSongTurned, mac.amount((perform::Macro)fSongTurned), part < 0 ? "Whole song" : loop->stemNames[(size_t)part]);
     }
     else if (dials) L[1] = cells8(cell[1]), L[2] = cells8(cell[2]);
-    // Ilja's pick: the shapes. Their sound, their form, how sure it is, what they do. How sure is a column that goes up: on this
-    // display up and down is a level, left and right is what a dial turns (Ilja, 31 Dec 2026)
+    // Ilja's pick while performing: the pad shapes, each one in miniature, flashing with the song. A cell is a pad: its left half
+    // at rest, whole while it sounds. A shape higher than the three lines is squeezed into them. In front how sure it is, going up
+    else if (!d.learning() && !d.learned().shapes.empty()) {
+      size_t box = 0;
+      for (size_t i = 1; i < 4; i++) L[i] = std::string(68, ' ');
+      for (auto& x : d.learned().shapes) {
+        const perform::Link* k = nullptr;
+        for (int i : x.pads) if (!k) k = d.learned().of(i);
+        if (!k || box == 4) continue;
+        const size_t at = box++ * 17;
+        int left = 7, right = 0, low = 7, high = 0;
+        bool sounds = false;
+        for (int i : x.pads) {
+          left = std::min(left, i % 8), right = std::max(right, i % 8), low = std::min(low, i / 8), high = std::max(high, i / 8);
+          sounds |= s.pad(i, fHub.now() - fHitT[(size_t)i]).says == SongPads::Says::Now || fHub.now() - fHitT[(size_t)i] < .12;
+        }
+        const int rows = high - low + 1;
+        for (int i : x.pads) {
+          const int up = i / 8 - low, line = 3 - (rows <= 3 ? up : up * 3 / rows);
+          L[(size_t)line][at + 2 + (size_t)(i % 8 - left)] = sounds ? kFullGlyph : kHalfGlyph;
+        }
+        for (int n = 0; n < 3; n++)
+          L[(size_t)(3 - n)][at] = k->sure * 3 >= (float)n + .75f ? kFullGlyph : k->sure * 3 >= (float)n + .3f ? kHalfGlyph : n ? ' ' : kEmptyGlyph;
+        std::string name = k->stem >= 0 ? loop->stemNames[(size_t)k->stem] : "several";
+        if (!name.empty()) name[0] = (char)std::toupper((unsigned char)name[0]);
+        const size_t col = at + 2 + (size_t)(right - left + 1) + 1, room = col < at + 16 ? at + 16 - col : 0;
+        const auto put = [&](size_t line, const std::string& t) { if (room) L[line].replace(col, std::min(room, t.size()), t.substr(0, room)); };
+        put(1, name);
+        if (k->stem >= 0 && k->stem == part && fSongMacro >= 0) put(2, perform::macroName((perform::Macro)fSongMacro));
+      }
+    }
+    // While it learns: the shapes in words. Their sound, their form, how sure it is, what they do. How sure is a column that goes
+    // up: on this display up and down is a level, left and right is what a dial turns (Ilja, 31 Dec 2026)
     else if (!d.learned().shapes.empty()) {
       std::vector<float> sure;
       for (auto& x : d.learned().shapes) {

@@ -379,7 +379,7 @@ class RowView : public View {
     if (id == "export.normalize") return fPrefs.text("export.loudness") != "off";
     if (id == "export.ceiling") return !fPrefs.flag("export.truePeak") && fPrefs.text("export.loudness") == "off";
     if (id == "export.seed") return !fPrefs.flag("export.seedOn");
-    if (id == "export.stemsByGroup") return !fPrefs.flag("export.stems");
+    if (id == "export.stemsByGroup" || id == "export.returns") return !fPrefs.flag("export.stems");
     return false;
   }
   bool onlyUsed = false;  // the pages and the Export window; a search finds every row
