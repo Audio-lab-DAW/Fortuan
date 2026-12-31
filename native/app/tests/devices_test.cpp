@@ -1306,16 +1306,9 @@ static void soundPictures(const std::string& out) {
   r.settle();
   auto shot = [&](const std::string& name) { r.settle(); r.png(out + "/sound-" + name + ".png"); };
   check(p->soundButton() && !p->picture()->soundShown(), "sound picture: an effect has its button, and starts with its own picture");
-  View* key = nullptr;
-  std::function<void(View*)> walk = [&](View* at) {
-    if (at->hidden()) return;
-    if (at->tip.rfind("Sound:", 0) == 0 && at->winRect().left() > p->winRect().left() + 40) key = at;
-    for (auto& k : at->children()) walk(k.get());
-  };
-  walk(p);
-  check(key, "sound picture: Sound stands beside Delta in the listening strip");
+  View* key = p->soundButton();
+  check(key && !key->hidden() && key->winRect().left() > p->winRect().left() + 40, "sound picture: its button stands on the card beside Presets");
   if (key) r.click({key->winRect().centerX(), key->winRect().centerY()});
-  else p->showSound(true);
   check(p->picture()->soundShown(), "sound picture: shown in place of the device's picture");
   // made-up hits: what comes out is held under a third
   float count = 0;

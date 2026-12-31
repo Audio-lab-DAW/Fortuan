@@ -1770,11 +1770,6 @@ void DevicePanel::buildFoot(View* side, const Section& s) {
       fDiffFoot = button("difference", "Delta", "Delta: hear only what this effect adds and takes away. Click again for the song. Never saved or exported",
                          [this] { fHost->difference(fS.id); });
       fDiffFoot->setOn(fDiffBtn->on);
-      if (fSoundBtn) {
-        fSoundFoot = button("wave", "Sound", "Sound: what goes in and comes out, in place of device picture. Click again for picture",
-                            [this] { showSound(!fSoundBtn->on); });
-        fSoundFoot->setOn(fSoundBtn->on);
-      }
     } else if (const ChoiceDef* ch = cell.choice ? fD.choice(cell.k) : nullptr) {
       addChoice(foot, ch, false);
       fChoices.back().second->height(20);
@@ -2006,10 +2001,6 @@ void DevicePanel::build() {
                                      "Delta: hear only what this effect adds and takes away. Click again for the song. Never saved or exported");
     fDiffBtn->width(22).height(20);
     fDiffBtn->on = fHost->differs && fHost->differs(fS.id);
-    fSoundBtn = rail->add<IconButton>(IconButton::Sound, [this] { showSound(!fSoundBtn->on); },
-                                      "Sound: what goes in and comes out. Click again for device picture");
-    fSoundBtn->width(22).height(20);
-    fSoundBtn->on = soundKept().count(fS.id) > 0;
   }
   if (fHost && fHost->remotesView) {
     fRcBtn = rail->add<IconButton>(IconButton::Remotes, [this] { showRemotes(!fRcOpen); }, "Remote Controls");
@@ -2064,7 +2055,6 @@ void DevicePanel::build() {
   if (fBig) fBody->wrap().width(bigEq.width() + 2 * kPad);  // the graph takes the first line, the controls the second
   fPic = fBody->add<PictureView>(fD, fS, picWidth(), picHeight());
   if (fD.type == "grid" && fD.inst) buildGrid();
-  if (fSoundBtn) { fPic->showSound(fSoundBtn->on); fPic->soundDelta(fDiffBtn->on); }
   fPic->onTouch = [this](const std::string& k) {
     if (k.rfind("menu:", 0) == 0) {
       const SkRect r = fPic->winRect();
@@ -2174,6 +2164,15 @@ void DevicePanel::build() {
   }
   // the modulators (Map) at the card's top right, where the web device had its eye / pin buttons
   topRow->add<View>()->grow(1);  // pushes the rest to the right; the card is as wide as the row needs
+  // an effect's sound picture (sound_view.h): here and not on the rail, where it would take the name's room
+  if (fDiffBtn) {
+    fSoundBtn = topRow->add<IconButton>(IconButton::Sound, [this] { showSound(!fSoundBtn->on); },
+                                        "Sound: what goes in and comes out. Click again for device picture");
+    fSoundBtn->width(22).height(20);
+    fSoundBtn->on = soundKept().count(fS.id) > 0;
+    fPic->showSound(fSoundBtn->on);
+    fPic->soundDelta(fDiffBtn->on);
+  }
   // the pin, at the card's top right as in the web app
   if (fHost && fHost->floatDevice && fS.pad < 0) {
     const bool out = fHost->floating && fHost->floating(fS.id);
@@ -3198,7 +3197,6 @@ void DevicePanel::stripButtons() {
   // Difference: folded it shows only while it is on (the right-click menu has it, too); where the listening strip shows, it stands there
   if (fDiffBtn) fDiffBtn->setHidden(fFolded ? !fDiffBtn->on : fDiffFoot && fShowPar);
   if (fRcBtn) fRcBtn->setHidden(fFolded);
-  if (fSoundBtn) fSoundBtn->setHidden(fFolded || (fSoundFoot && fShowPar));  // the listening strip has it, as with Delta
   if (fChangeBtn) fChangeBtn->setHidden(fFolded);
   if (fMods) fModsBtn->setHidden(fFolded && !fModsOpen && !fMods->count());
 }
@@ -3401,7 +3399,6 @@ void DevicePanel::showSound(bool on) {
   else soundKept().erase(fS.id);
   fSoundBtn->on = on;
   fSoundBtn->invalidate();
-  if (fSoundFoot) fSoundFoot->setOn(on);
   fPic->showSound(on);
   if (on && !fShowVis) showVisual(true);
 }
