@@ -19,6 +19,7 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "midiwin/midiwin.h"
 
@@ -68,22 +69,23 @@ void paintPadFrame(SkCanvas* c, const SkRect& pad, float corner, const PadFrame&
   if (!f.kind) return;
   SkPaint p;
   p.setAntiAlias(true);
-  p.setStyle(SkPaint::kStroke_Style);
-  const float w = std::max(1.f, pad.width() * .028f);
-  p.setStrokeWidth(w);
   p.setColor(rgbColor(f.rgb));
-  if (f.kind != PadFrame::Dashed) {
-    c->drawRRect(SkRRect::MakeRectXY(pad.makeInset(w / 2, w / 2), corner, corner), p);
-    if (f.kind == PadFrame::Line) return;
-    const float in = pad.width() * (f.kind == PadFrame::Soon ? .32f : .14f);  // it grows until it is time
-    p.setStrokeWidth(w * 1.6f);
-    p.setColor(SK_ColorWHITE);
-    c->drawRRect(SkRRect::MakeRectXY(pad.makeInset(in, in * pad.height() / pad.width()), corner, corner), p);
+  const float s = pad.width(), x = pad.centerX(), y = pad.centerY();
+  if (f.kind == PadFrame::Dot || f.kind == PadFrame::Held) { c->drawCircle(x, y, std::max(1.f, s * (f.kind == PadFrame::Held ? .17f : .07f)), p); return; }
+  if (f.kind == PadFrame::Home) {  // a house
+    SkPathBuilder h;
+    h.moveTo(x, y - s * .24f).lineTo(x + s * .26f, y).lineTo(x + s * .17f, y).lineTo(x + s * .17f, y + s * .2f);
+    h.lineTo(x - s * .17f, y + s * .2f).lineTo(x - s * .17f, y).lineTo(x - s * .26f, y).close();
+    p.setColor(SkColorSetRGB(40, 40, 44));  // colour: the Push itself
+    c->drawPath(h.detach(), p);
     return;
   }
-  const float d = std::max(2.f, pad.width() * .1f), iv[2] = {d, d};
-  p.setPathEffect(SkDashPathEffect::Make(SkSpan<const SkScalar>(iv, 2), 0));
-  c->drawRRect(SkRRect::MakeRectXY(pad.makeInset(d * .6f, d * .6f), corner, corner), p);
+  // the only frame: it grows until it is time
+  const float in = s * (f.kind == PadFrame::Soon ? .32f : .14f);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(std::max(1.f, s * .028f) * 1.6f);
+  p.setColor(SK_ColorWHITE);
+  c->drawRRect(SkRRect::MakeRectXY(pad.makeInset(in, in * pad.height() / s), corner, corner), p);
 }
 
 void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::Ctx& x) {
