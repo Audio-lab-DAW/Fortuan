@@ -199,6 +199,8 @@ std::vector<SettingTab> build() {
   t.push_back({"audio", "Audio", {
     H("Sound card"),
     C("audio.output", "Output device", "", {"|System default"}, "", "sound card speakers headphones"),
+    C("audio.direct", "Straight to DAC", "auto", {"auto|Automatic: on for DACs", "on|On", "mixed|On, system makes numbers", "off|Off"}, "Only Fortuan plays on it, in its own bits. Other programs are silent there. No sound? Choose the third one", "exclusive hog integer bit-perfect direct dac ifi unmixed wasapi"),
+    I("audio.directIs", "What reaches it now", "direct dac exclusive bits khz proof signal path"),
     C("audio.outPair", "Output channels", "0", {"0|1 + 2"}, "Which two outputs of the sound card play", "pair headphones 3 4"),
     C("audio.input", "Input device", "", {"|System default"}, "For recording", "microphone"),
     C("audio.inputChannels", "Input channels", "1+2", {"1+2|Stereo: inputs 1 + 2", "1|Input 1 only", "2|Input 2 only"}, "A track can have its own: right-click its record button. One input = one microphone", "mono stereo left right"),
@@ -556,8 +558,11 @@ std::vector<SettingTab> build() {
     A("sys.fresh", "Start fresh", "Every setting as it came. Songs, sounds and plug-ins stay", "Start…"),
   }});
   t.push_back({"developer", "Developer", {
-    H("Sharpness and size"),
+    H("Labs"),
+    A("dev.soundLab", "Sound Lab…", "Pick sounds, straight through your sound card", "Open"),
+    A("dev.sdk", "Desktop SDK…", "Pick how Fortuan looks and works", "Open"),
     A("view.scaleLab", "Scaling Lab…", "A ruler for this screen, and picks of how sharp Fortuan is drawn", "Open"),
+    A("view.nameLab", "Artist Name Lab…", "Find a stage name", "Open"),
     H("Workshop"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
     A("song.rebuild", "Rebuild Song from Audio…", "A WAV becomes tracks, sections and notes that add up to it exactly", "Choose…"),

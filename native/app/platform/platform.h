@@ -16,6 +16,7 @@
 class SkFontMgr;
 
 namespace fn {
+namespace labs { struct LabWindow; }
 
 enum Mod : uint32_t { kShift = 1, kCtrl = 2, kAlt = 4, kCmd = 8 };  // kCmd = Command on Mac, Windows key on Windows
 
@@ -202,6 +203,7 @@ class Host {
   virtual void freeFrames(bool on) {}  // Frame limit "No limit": do not wait for the display (the Mac always does)
   // The one call that may come from any thread: runs AppCore::engineReady() on the UI thread soon, without drawing.
   virtual void wakeFromThread() {}
+  virtual bool openLab(const labs::LabWindow& w) { return false; }  // a window with a Lab's page (labs/labs.h); false = none here
   virtual void setClipboardText(const std::string& utf8) = 0;
   virtual std::string clipboardText() = 0;
   // opens an https page in the user's web browser; false = it could not (tests, headless, the browser build)

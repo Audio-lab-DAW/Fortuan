@@ -58,6 +58,7 @@
 #include "include/gpu/ganesh/mtl/GrMtlBackendSurface.h"
 #include "include/gpu/ganesh/mtl/GrMtlDirectContext.h"
 #include "include/gpu/ganesh/mtl/GrMtlTypes.h"
+#include "platform/mac/labs_mac.h"
 #include "platform/fontmgr.h"
 #include "ai/connect.h"
 #include "ai/unmix.h"
@@ -401,6 +402,7 @@ class MacWindow : public fn::Host {
     return true;
   }
   void wakeFromThread() override;
+  bool openLab(const fn::labs::LabWindow& w) override { return selftestDir.empty() && fn::mac::openLab(w); }
   void setClipboardText(const std::string& s) override {
     NSPasteboard* pb = NSPasteboard.generalPasteboard;
     [pb clearContents];
@@ -1488,6 +1490,8 @@ int main(int argc, const char* argv[]) {
       if (a == "--selftest-window") selftestWindow = argv[i + 1];
       if (a == "--bench") bench = argv[i + 1];
     }
+    // --lab-check <settings folder> <id> <out folder> [script]: a Lab's window by itself, 12 s, then a picture and what was heard
+    if (argc >= 5 && std::string(argv[1]) == "--lab-check") return fn::mac::labCheck(argv[2], argv[3], argv[4], argc > 5 ? argv[5] : "");
     const bool haveGpu = gGpu.make();
     if (!selftest.empty()) {  // CI: offscreen Metal, no window
       MacWindow host;
