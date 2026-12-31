@@ -5,7 +5,9 @@ on:
   schedule:
     - cron: '13,43 * * * *'
   workflow_run:
-    workflows: [Downloads]
+    # not only the clock: GitHub ran none of the timed looks in the first five hours (31 Dec), so every build, system
+    # picture and Store run that ends starts a look too
+    workflows: [Downloads, 'Fortuan Native (C++ app preview)', 'Own system', 'Microsoft Store package']
     types: [completed]
   workflow_dispatch:
 permissions:
