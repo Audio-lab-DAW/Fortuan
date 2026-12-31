@@ -73,6 +73,7 @@ static const FxDefault kFxDefaults[] = {
     {"heat", "squash", 20}, {"heat", "heat", 40}, {"heat", "soft", 60}, {"heat", "low", 0}, {"heat", "mid", 0}, {"heat", "high", 0}, {"heat", "mix", 100}, {"heat", "out", 0},
     {"move", "swing", 0}, {"move", "edge", 70}, {"move", "fil", 55}, {"move", "pha", 0}, {"move", "pan", 35}, {"move", "vol", 0}, {"move", "freq", 1300}, {"move", "res", 30}, {"move", "warm", 20}, {"move", "s1", 100}, {"move", "s2", 20}, {"move", "s3", 70}, {"move", "s4", 20}, {"move", "s5", 100}, {"move", "s6", 40}, {"move", "s7", 10}, {"move", "s8", 60},
     {"widen", "width", 60}, {"widen", "cents", 9}, {"widen", "gap", 15}, {"widen", "above", 280},
+    {"wear", "wobble", 30}, {"wear", "hiss", 20}, {"wear", "bump", 35}, {"wear", "wear", 30}, {"wear", "mix", 100}, {"wear", "out", 0},
     {"hall", "swell", 0}, {"hall", "aside", 0},
     {"matr", "size", 0}, {"matr", "repeat", 1}, {"matr", "amount", 40}, {"matr", "ring", 50}, {"matr", "shake", 0}, {"matr", "speed", 30}, {"matr", "mix", 100}, {"matr", "out", 0},
     {"heat", "crush", 0}, {"heat", "grit", 0}, {"heat", "shadow", 0}, {"heat", "echo", 0}, {"heat", "bend", 0}, {"heat", "feed", 35},
