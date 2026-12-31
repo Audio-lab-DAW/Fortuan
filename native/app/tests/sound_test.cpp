@@ -464,6 +464,36 @@ int main(int argc, char** argv) {
   A->disarmAll();
   check(P.text("audio.setup") == "rec", "The Recording setup chosen by hand stays when nothing is armed");
   P.set("audio.setup", Json("listen"));
+
+  // a setup of your own: output, input, rate and buffer under a name
+  SoundPage& own = *r.app->sound();
+  const std::string listenOut = P.text("audio.output"), listenBuf = P.text("audio.buffer");
+  own.saveOwn("Club");
+  P.set("audio.output", Json("al-null-2"));  // changed while it is on: kept in it
+  P.set("audio.buffer", Json("128"));
+  check(own.ownSetups() == std::vector<std::string>{"Club"} && P.text("audio.setup") == "own:Club", "Your own setup: saved and in use");
+  P.set("audio.setup", Json("listen"));
+  check(P.text("audio.setup") == "listen" && P.text("audio.buffer") == listenBuf, "Back to Listening: its buffer too");
+  P.set("audio.setup", Json("own:Club"));
+  check(P.text("audio.output") == "al-null-2" && P.text("audio.buffer") == "128", "Your own setup brings its output and buffer");
+  A->arm(audId, true);
+  A->arm(audId, false);
+  check(P.text("audio.setup") == "own:Club", "Disarmed: back to your own setup");
+  own.renameOwn("Club", "Stage");
+  check(own.setupInUse() == "own:Stage" && own.ownSetups() == std::vector<std::string>{"Stage"}, "Your own setup: renamed");
+  openSettings(r.app->ui(), P, [&](const std::string& id) { r.app->frame().cmds.run(id); }, "audio");
+  r.run(0.3);
+  r.click(r.named("Page: Setups"));
+  r.run(0.5);
+  r.shot(out + "/audio-own-setups.png");
+  View* first = r.named("Page: Sound card");
+  check(r.named("Stage") != nullptr && r.named("New setup…") != nullptr, "Your own setups stand on the page");
+  r.click(first);  // Settings opens where it was left: back to the first page for what follows
+  r.run(0.3);
+  r.app->ui().closeLayer(r.app->ui().topLayer());
+  own.removeOwn("Stage");
+  check(own.ownSetups().empty() && P.text("audio.setup") == "listen" && P.text("audio.buffer") == listenBuf, "Your own setup: removed, Listening is back");
+  P.set("audio.output", Json(listenOut));
   r.run(0.5);
   r.page();
   View* testIn = r.rowButton("Test input");
