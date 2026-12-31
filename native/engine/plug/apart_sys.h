@@ -41,6 +41,7 @@
 #include <mach-o/dyld.h>
 #include <mach/mach.h>
 #include <mach/mach_time.h>
+#include <os/workgroup.h>
 #include <sys/event.h>
 #else
 #include <linux/futex.h>
@@ -174,6 +175,65 @@ struct Gift { int fd = -1; };
 inline void own(int fd) { fcntl(fd, F_SETFD, FD_CLOEXEC); }
 
 #ifdef __APPLE__
+// The sound card's workgroup reaches the other process as a Mach port, so that macOS plans its sound threads together with the sound
+// card's own (the same deadline, on fast cores). `ask` is born with the process: it sends the app a port of its own through it, and
+// gets the group's port there, again whenever it is another one.
+struct PortMsg { mach_msg_header_t h; mach_msg_body_t b; mach_msg_port_descriptor_t p; };
+struct PortGot { PortMsg m; mach_msg_trailer_t t; };
+inline bool sendPort(mach_port_t to, mach_port_t port, mach_msg_type_name_t how) {
+    PortMsg m{}; m.h.msgh_bits = MACH_MSGH_BITS_COMPLEX | MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0); m.h.msgh_size = sizeof m; m.h.msgh_remote_port = to; m.h.msgh_id = 421;
+    m.b.msgh_descriptor_count = 1; m.p.name = port; m.p.disposition = how; m.p.type = MACH_MSG_PORT_DESCRIPTOR;
+    const kern_return_t k = mach_msg(&m.h, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof m, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL);
+    if (k != KERN_SUCCESS && how == MACH_MSG_TYPE_MOVE_SEND) mach_port_deallocate(mach_task_self(), port);
+    return k == KERN_SUCCESS;
+}
+inline mach_port_t gotPort(mach_port_t at, bool waits) {
+    PortGot g{}; const kern_return_t k = mach_msg(&g.m.h, MACH_RCV_MSG | (waits ? 0 : MACH_RCV_TIMEOUT), 0, sizeof g, at, 0, MACH_PORT_NULL);
+    if (k != KERN_SUCCESS) return MACH_PORT_NULL;
+    const mach_port_t p = g.m.h.msgh_id == 421 && (g.m.h.msgh_bits & MACH_MSGH_BITS_COMPLEX) && g.m.b.msgh_descriptor_count == 1 ? g.m.p.name : MACH_PORT_NULL;
+    if (!p) mach_msg_destroy(&g.m.h);
+    return p;
+}
+inline mach_port_t newPort() { mach_port_t p = MACH_PORT_NULL; return mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &p) == KERN_SUCCESS ? p : MACH_PORT_NULL; }
+// the process's side
+struct Group {
+    std::mutex m; os_workgroup_t now = nullptr; std::atomic<uint32_t> no{0}, joined{0};   // no: counts the groups that came; joined: threads in one
+};
+inline Group& group() { static Group g; return g; }
+inline void groupListen() {
+    if (__builtin_available(macOS 11.0, *)) {
+        mach_port_array_t born = nullptr; mach_msg_type_number_t n = 0;
+        if (mach_ports_lookup(mach_task_self(), &born, &n) != KERN_SUCCESS || !born) return;
+        const mach_port_t app = n ? born[0] : MACH_PORT_NULL;
+        vm_deallocate(mach_task_self(), (vm_address_t)born, n * sizeof *born);
+        const mach_port_t mine = app ? newPort() : MACH_PORT_NULL;
+        if (!mine || !sendPort(app, mine, MACH_MSG_TYPE_MAKE_SEND)) return;
+        std::thread([mine] {
+            if (__builtin_available(macOS 11.0, *)) for (;;) {
+                const mach_port_t p = gotPort(mine, true); if (!p) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); continue; }
+                os_workgroup_t w = os_workgroup_create_with_port("Fortuan plug-ins", p); mach_port_deallocate(mach_task_self(), p);
+                if (!w) continue;
+                Group& g = group(); { std::lock_guard<std::mutex> l(g.m); std::swap(g.now, w); } ++g.no;
+                if (w) os_release(w);
+            }
+        }).detach();
+    }
+}
+// a sound thread's place in it. follow() before a block: one load while nothing changed
+struct InGroup {
+    os_workgroup_t in = nullptr; uint32_t no = 0; alignas(16) unsigned char token[64] = {};
+    void follow(bool urgent) {
+        Group& g = group(); const uint32_t is = urgent ? g.no.load(std::memory_order_acquire) : 0; if (is == no) return;
+        if (__builtin_available(macOS 11.0, *)) {
+            static_assert(sizeof(os_workgroup_join_token_s) <= sizeof token);
+            os_workgroup_t next = nullptr;
+            if (is) { if (!g.m.try_lock()) return; next = g.now; if (next) os_retain(next); g.m.unlock(); }
+            if (in) { os_workgroup_leave(in, (os_workgroup_join_token_t)token); os_release(in); in = nullptr; --g.joined; }
+            no = is;
+            if (next && os_workgroup_join(next, (os_workgroup_join_token_t)token) == 0) { in = next; ++g.joined; } else if (next) os_release(next);
+        }
+    }
+};
 // macOS 14.4 has a public call; the one below it is what the C++ library itself waits with
 extern "C" int __ulock_wait(uint32_t op, void* addr, uint64_t value, uint32_t us);
 extern "C" int __ulock_wake(uint32_t op, void* addr, uint64_t value);
@@ -269,6 +329,18 @@ struct Line {
 };
 struct Kid {
     pid_t pid = -1; int st = 0;
+#ifdef __APPLE__
+    mach_port_t ask = MACH_PORT_NULL, to = MACH_PORT_NULL; uint32_t told = 0;   // told: the number of the group it was given last
+    void tellGroup(os_workgroup_t wg, uint32_t no) {
+        if (told == no || !ask) return;
+        if (__builtin_available(macOS 11.0, *)) {
+            if (!to) to = gotPort(ask, false);
+            mach_port_t p = MACH_PORT_NULL; if (!to || os_workgroup_copy_port(wg, &p) != 0) return;
+            if (sendPort(to, p, MACH_MSG_TYPE_MOVE_SEND)) told = no;
+        }
+    }
+    ~Kid() { if (to) mach_port_deallocate(mach_task_self(), to); if (ask) mach_port_mod_refs(mach_task_self(), ask, MACH_PORT_RIGHT_RECEIVE, -1); }
+#endif
     bool start(Line& mine, const std::string& maker) {
         int sv[2];
         if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv)) return false;
@@ -285,7 +357,10 @@ struct Kid {
         posix_spawnattr_t at; posix_spawnattr_init(&at); posix_spawnattr_setflags(&at, POSIX_SPAWN_CLOEXEC_DEFAULT);   // none of the app's files
         for (int i = 0; i < 3; i++) posix_spawn_file_actions_addinherit_np(&fa, i);
         char* av[] = {self, &name[0], &who[0], nullptr};
+        if (__builtin_available(macOS 11.0, *))
+            if ((ask = newPort()) && mach_port_insert_right(mach_task_self(), ask, ask, MACH_MSG_TYPE_MAKE_SEND) == KERN_SUCCESS) posix_spawnattr_set_registered_ports_np(&at, &ask, 1);
         e = posix_spawn(&pid, self, &fa, &at, av, *_NSGetEnviron());
+        if (ask) mach_port_mod_refs(mach_task_self(), ask, MACH_PORT_RIGHT_SEND, -1);   // (the process has its own)
         posix_spawnattr_destroy(&at);
 #else
         const ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1); self[n > 0 ? n : 0] = 0;

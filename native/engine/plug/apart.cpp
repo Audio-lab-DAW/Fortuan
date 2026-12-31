@@ -15,6 +15,7 @@
 #include <set>
 
 #include "../../common/json.h"
+#include "../../common/coreaudio.h"
 #ifdef __linux__
 #include <poll.h>
 #include <sys/eventfd.h>
@@ -40,7 +41,7 @@ struct Shared {
 // What a process's sound threads wait at. Waking a thread costs far more than most plug-ins do in a block, so one that has just
 // finished a block looks out for the next a moment longer, where that has paid off before: the plug-ins of a track come one after
 // the other. bell: counts the blocks put anywhere; awake: threads that look out; asleep: threads to wake.
-struct Door { std::atomic<uint32_t> bell, awake, asleep; };
+struct Door { std::atomic<uint32_t> bell, awake, asleep, joined; };   // joined: threads in the sound card's workgroup (Mac)
 constexpr int64_t kLookNs = 40000;
 // ---- the lines on the socket: length, kind, the plug-in's number, then the values in order
 enum Op : uint32_t { opReply = 1, opEvent, opSize, opDoor, opCreate, opDestroy, opPrepare, opParams, opVals, opSet, opText, opGetState, opSetState,
@@ -117,10 +118,21 @@ struct Proc {
 std::mutex gProcM;
 std::map<std::string, std::weak_ptr<Proc>> gProcs;
 std::atomic<int> gOn{-1};
-std::mutex gAloneM; std::set<std::string> gAlone;   // path|uid: the plug-ins that end often
-std::string makerFor(const PluginInfo& i, const std::string& maker) {
-    const std::string me = i.path + "|" + i.uid; std::lock_guard<std::mutex> g(gAloneM);
-    return gAlone.count(me) ? "alone " + me : maker.empty() ? i.path : maker;
+// path|uid. gSplit: ended, or may have, since the app started
+std::mutex gRoomM; std::set<std::string> gAlone, gProven, gSplit; bool gMixed = false;
+std::string fileOf(const PluginInfo& i) { return i.path + "|" + i.uid; }
+std::string roomFor(const PluginInfo& i, const std::string& maker) {
+    const std::string me = fileOf(i), own = "new " + me;
+    {
+        std::lock_guard<std::mutex> g(gRoomM);
+        if (gAlone.count(me) || gSplit.count(me)) return "alone " + me;
+        if (gMixed && gProven.count(me)) return "proven";
+        if (!gMixed) return maker.empty() ? i.path : maker;
+    }
+    // a new one: a room of its own while there are few of those, more on a computer with more cores. Every room costs a wake-up a block
+    std::lock_guard<std::mutex> g(gProcM); int n = 0;
+    for (auto& kv : gProcs) if (kv.first.compare(0, 4, "new ") == 0) if (auto p = kv.second.lock(); p && !p->dead.load()) { if (kv.first == own) return own; ++n; }
+    return n < std::max(2, (int)std::thread::hardware_concurrency() / 2) || maker.empty() ? own : "maker " + maker;
 }
 
 // a stand-in's plug-in in one process: another one takes its place after a crash (revive)
@@ -140,6 +152,7 @@ public:
     std::atomic<bool> prepared{false}, gone{false}, blamed{false};   // gone: no sound comes from it now; blamed: its process ended by it
     mutable std::atomic<int> lat{0};                   // its latency as last seen: asked for by the audio thread
     std::atomic<uint64_t> blocks{0}; std::atomic<int64_t> lastNs{0};
+    std::atomic<int64_t> ranUs{0}; std::atomic<float> heavy{0};   // since the last apartRan(); heavy: the share of a block it takes
     int64_t tail = 0;
     bool maps[130] = {}; int fingers = 0;
     // audio thread
@@ -202,7 +215,7 @@ public:
     // its process ended: a new one takes its place, while the song plays (the new one is loaded and set first)
     bool revive(const std::vector<uint8_t>& state, std::string& err) override {
         if (!dead()) return true;
-        std::shared_ptr<Line> l = lineOf(pinfo, makerFor(pinfo, maker), err, nullptr, nullptr); if (!l) return false;
+        std::shared_ptr<Line> l = lineOf(pinfo, roomFor(pinfo, maker), err, nullptr, nullptr); if (!l) return false;
         Setup s = setUp(*l, sr, block, off); err = s.err; if (!s.ok) return false;
         if (!state.empty()) { In r; l->proc->call(opSetState, l->id, Out().d(state), r, 60); }
         if (l->proc->dead.load()) { err = l->proc->why; return false; }
@@ -251,6 +264,10 @@ public:
             sh->asleep = 0;
         }
         usual += ((int64_t)nowNs() - sentAt - usual) / 8;
+        if (!c.offline) {
+            const double blockNs = 1e9 * frames / std::max(1.0, c.sampleRate);
+            ranUs.fetch_add((int64_t)(blockNs / 1000), std::memory_order_relaxed); heavy.store((float)(usual / blockNs), std::memory_order_relaxed);
+        }
         if (dead()) return false;
         for (int k = 0; k < outCh; k++) std::memcpy(out[k], sh->out[std::min(k, kCh - 1)], sizeof(float) * (size_t)frames);
         blocks.fetch_add(1, std::memory_order_relaxed); lastNs.store((int64_t)nowNs(), std::memory_order_relaxed); say.ok = true;
@@ -328,10 +345,15 @@ void Proc::read() {
     { std::lock_guard<std::mutex> g(replyM); } replyCv.notify_all();
     std::lock_guard<std::mutex> g(listM);
     for (auto& w : waits) { w.second.first->ack.fetch_xor(0x80000000u); w.second.second.wake(w.second.first->ack, 1); }   // whoever waits for a block goes on at once
-    // whose doing it was: the ones a thread was in. Nobody (a thread of a plug-in's own): any of them could be
+    // whose doing it was: the ones a thread was in. Nobody (a thread of a plug-in's own): any of them could be. Then each comes back
+    // in a room of its own and none is counted: if it happens again it is known who it was
     auto in = [&](uint32_t id) { const auto w = waits.find(id); return w != waits.end() && (w->second.first->plays.load() || w->second.first->asked.load()); };
     bool some = false; for (auto& w : waits) some |= in(w.first);
-    for (auto& kv : list) if (kv.second) { const bool mine = !some || in(kv.first); kv.second->blamed = mine; kv.second->event(evCrashed, mine); }
+    std::set<std::string> files; for (auto& kv : list) if (kv.second) files.insert(fileOf(kv.second->pinfo));
+    const bool sure = some || files.size() < 2;
+    auto mine = [&](uint32_t id) { return sure && (!some || in(id)); };
+    { std::lock_guard<std::mutex> r(gRoomM); for (auto& kv : list) if (kv.second && (!sure || mine(kv.first))) gSplit.insert(fileOf(kv.second->pinfo)); }
+    for (auto& kv : list) if (kv.second) { kv.second->blamed = mine(kv.first); kv.second->event(evCrashed, mine(kv.first)); }
 }
 Proc::~Proc() {
     { std::lock_guard<std::mutex> g(sendM); line.cut(); }   // it leaves when its line is cut; one that hangs is ended
@@ -382,13 +404,19 @@ struct Players {
     std::atomic<int> top{0}; int threads = 0; sys::Mem mem; Door* door = nullptr;
     static bool waits(Hosted* h) { return h->sh->req.load() != h->taken.load(); }
     bool any() { for (int i = 0, n = top.load(); i < n; i++) { ++at[i].in; Hosted* h = at[i].h.load(); const bool w = h && waits(h); --at[i].in; if (w) return true; } return false; }
-    bool play(int32_t& prio) {
+#ifdef __APPLE__
+    using InGroup = sys::InGroup;
+#else
+    struct InGroup { void follow(bool) {} };
+#endif
+    bool play(int32_t& prio, InGroup& group) {
         for (int i = 0, n = top.load(); i < n; i++) {
             Place& a = at[i]; ++a.in; Hosted* h = a.h.load(); uint32_t was = h ? h->taken.load() : 0; const uint32_t r = h ? h->sh->req.load() : 0;
             const bool mine = h && r != was && h->taken.compare_exchange_strong(was, r);
             if (mine) {
                 --door->awake; if (door->asleep.load() && any()) mem.wake(door->bell, 0, false);   // there is work for another one
-                if (const int32_t want = h->sh->prio.load(); want != prio) { prio = want; sys::beUrgent(want, h->sh->frames / std::max(1.0, h->sh->ctx.sampleRate)); }
+                if (const int32_t want = h->sh->prio.load(); want != prio) { prio = want; if (want <= 0) group.follow(false); sys::beUrgent(want, h->sh->frames / std::max(1.0, h->sh->ctx.sampleRate)); }
+                group.follow(prio > 0);
                 h->block(r); ++door->awake;
             }
             --a.in; if (mine) return true;
@@ -396,13 +424,16 @@ struct Players {
         return false;
     }
     void run() {
-        int32_t prio = 0; int paid = 0, turn = 0;   // paid: how often looking out has found something of late
+        InGroup group; int32_t prio = 0; int paid = 0, turn = 0;   // paid: how often looking out has found something of late
         ++door->awake;
         for (;;) {
-            while (play(prio)) {}
+            while (play(prio, group)) {}
+#ifdef __APPLE__
+            door->joined.store(sys::group().joined.load(), std::memory_order_relaxed);
+#endif
             if (paid > 0 || ++turn % 256 == 0) {
                 const int64_t end = (int64_t)nowNs() + kLookNs; bool got = false;
-                while (!got && (int64_t)nowNs() < end) { for (int i = 0; i < 8; i++) sys::pause(); got = play(prio); }
+                while (!got && (int64_t)nowNs() < end) { for (int i = 0; i < 8; i++) sys::pause(); got = play(prio, group); }
                 paid = std::clamp(paid + (got ? 2 : -1), 0, 8);
                 if (got) continue;
             }
@@ -575,11 +606,44 @@ bool apartOn() {
     return o > 0;
 }
 void apartSet(bool on) { gOn = on ? 1 : 0; }
-void apartAlone(std::set<std::string> files) { std::lock_guard<std::mutex> g(gAloneM); gAlone = std::move(files); }
+void apartRooms(std::set<std::string> alone, std::set<std::string> proven) { std::lock_guard<std::mutex> g(gRoomM); gAlone = std::move(alone); gProven = std::move(proven); gMixed = true; }
+void apartByMaker() { std::lock_guard<std::mutex> g(gRoomM); gAlone.clear(); gProven.clear(); gSplit.clear(); gMixed = false; }
+int apartGroup(uint32_t device) {
+#ifdef __APPLE__
+    static std::mutex m; static os_workgroup_t wg = nullptr; static uint32_t of = 0, no = 0;
+    static const bool off = [] { const char* e = getenv("AL_NO_WORKGROUP"); return e && *e == '1'; }();
+    if (off || !device) return 0;
+    std::vector<std::shared_ptr<Proc>> all; { std::lock_guard<std::mutex> g(gProcM); for (auto& kv : gProcs) if (auto p = kv.second.lock(); p && !p->dead.load()) all.push_back(std::move(p)); }
+    if (all.empty()) return 0;
+    int in = 0; std::lock_guard<std::mutex> one(m);
+    if (__builtin_available(macOS 11.0, *)) {
+        if (of != device || (wg && os_workgroup_testcancel(wg))) {
+            if (wg) os_release(wg);
+            wg = (os_workgroup_t)deviceWorkgroup(device); of = device; ++no;
+        }
+        if (wg) for (auto& p : all) { p->kid.tellGroup(wg, no); in += (int)p->door->joined.load(); }
+    }
+    return in;
+#else
+    (void)device; return 0;
+#endif
+}
+std::string apartRan() {
+    std::vector<std::shared_ptr<Proc>> all; { std::lock_guard<std::mutex> g(gProcM); for (auto& kv : gProcs) if (auto p = kv.second.lock()) all.push_back(std::move(p)); }
+    struct R { double s = 0, load = 0; }; std::map<std::string, R> by;
+    for (auto& p : all) {
+        std::lock_guard<std::mutex> l(p->listM);
+        for (auto& kv : p->list) if (kv.second) if (const int64_t us = kv.second->ranUs.exchange(0); us > 0) {
+            R& r = by[fileOf(kv.second->pinfo)]; r.s = std::max(r.s, us / 1e6); r.load = std::max(r.load, (double)kv.second->heavy.load());
+        }
+    }
+    std::string s; for (auto& kv : by) s += (s.empty() ? "[" : ",") + std::string("{\"file\":") + jstr(kv.first) + ",\"s\":" + std::to_string(kv.second.s) + ",\"load\":" + std::to_string(kv.second.load) + "}";
+    return s.empty() ? s : s + "]";
+}
 
 std::unique_ptr<PluginInstance> apartCreate(const PluginInfo& info, const std::string& maker, std::string& err) {
     auto r = std::make_unique<Remote>(); r->maker = maker; r->pinfo = info;
-    r->line = Remote::lineOf(r->pinfo, makerFor(info, maker), err, r.get(), &r->bl);
+    r->line = Remote::lineOf(r->pinfo, roomFor(info, maker), err, r.get(), &r->bl);
     if (!r->line) return nullptr;
     r->lat = r->line->sh->latency.load();
     return r;
@@ -592,6 +656,9 @@ bool apartChild(int argc, char** argv, int& code) {
     if (!sys::childLine(argc, argv, c.line)) return true;
     gChild = &c;
     sys::watchApp(c.line);
+#ifdef __APPLE__
+    sys::groupListen();
+#endif
 #ifdef __linux__
     setPluginMainPost([](std::function<void()> f) { c.post(std::move(f)); });
     plugUiAttach();   // (X11's error messages do not end this process)
@@ -619,7 +686,7 @@ std::string apartJson() {
     std::lock_guard<std::mutex> g(gProcM); std::string s = "["; bool first = true;
     for (auto& kv : gProcs) if (auto p = kv.second.lock(); p && !p->dead.load()) {
         std::lock_guard<std::mutex> l(p->listM);
-        s += std::string(first ? "" : ",") + "{\"maker\":" + jstr(kv.first) + ",\"pid\":" + std::to_string(p->kid.pid) + ",\"plugins\":" + std::to_string(p->list.size()) + "}"; first = false;
+        s += std::string(first ? "" : ",") + "{\"room\":" + jstr(kv.first) + ",\"pid\":" + std::to_string(p->kid.pid) + ",\"plugins\":" + std::to_string(p->list.size()) + "}"; first = false;
     }
     return s + "]";
 }

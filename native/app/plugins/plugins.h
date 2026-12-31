@@ -127,9 +127,10 @@ class PluginHost {
   dev::PlugDown down(const std::string& key) const;
   void again(const std::string& key);
   void again();                                        // all that are off
-  // how often a plug-in has stopped in the last 30 days (kept in <settings>/plug-stops.json). From kOften times on it runs in
-  // a process of its own, where it takes none of its maker's others with it
-  static constexpr int kOften = 3;
+  // Which plug-ins share a process (Ilja's pick, "Smart mix"): one that stopped in the last 30 days (<settings>/plug-stops.json) or
+  // is heavy runs on its own, one that has played for half an hour without a stop is proven and shares one with the others that
+  // are, the rest are new (<settings>/plug-ran.json; a new version of a plug-in is new again). The engine asks for it when it loads one
+  static constexpr double kProvenSec = 1800, kHeavy = 0.15;  // of the time a block has
   int stops(const std::string& path, const std::string& uid) const;
 
   // ARA (Melodyne...): the first ARA plug-in on an audio track plays its clips (the song's scene marks it)
@@ -216,6 +217,10 @@ class PluginHost {
   std::map<std::string, std::vector<int64_t>> fStops;  // path|uid -> when it stopped (seconds)
   void stopped(const std::string& file);
   void tellStops(bool save);
+  struct Ran { double sec = 0, load = 0; std::string version; };
+  std::map<std::string, Ran> fRan;           // path|uid -> how long it has played since it last stopped, how heavy it is
+  void ran(const Json& list);
+  void tellRooms();
   void setDown(const std::string& key, dev::PlugDown::State s);
   std::set<std::string> fQuiet;              // of fWindows: opened by the app itself with its track, not by a hand
   bool handOn(const std::string& key) const { return fWindows.count(key) && !fQuiet.count(key); }

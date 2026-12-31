@@ -208,8 +208,15 @@ PluginHost::PluginHost(song::Engine& e, std::string dir) : fE(e), fDir(std::move
       bool ok = false;
       const Json j = Json::parse(ss.str(), &ok);
       if (ok) for (auto& kv : j.o) for (auto& t : kv.second.a) fStops[kv.first].push_back((int64_t)t.num());
-      tellStops(false);
     }
+    if (std::ifstream s(fDir + "/plug-ran.json", std::ios::binary); s) {
+      std::stringstream ss;
+      ss << s.rdbuf();
+      bool ok = false;
+      const Json j = Json::parse(ss.str(), &ok);
+      if (ok) for (auto& kv : j.o) fRan[kv.first] = {kv.second.getNum("s"), kv.second.getNum("load"), kv.second.get("v")};
+    }
+    tellStops(false);
   }
 }
 
@@ -353,28 +360,67 @@ void PluginHost::stopped(const std::string& file) {
   auto& v = fStops[file];
   v.push_back(today());
   if (v.size() > 50) v.erase(v.begin());
+  if (fRan.erase(file)) ran({});  // it has to prove itself again
   tellStops(true);
 }
 
+namespace {
+void writeJson(const std::string& to, const Json& j) {
+  const std::string tmp = to + ".tmp";
+  { std::ofstream f(tmp, std::ios::binary); f << j.dump(true); }
+  std::error_code ec;
+  std::filesystem::rename(std::filesystem::path(std::u8string(tmp.begin(), tmp.end())), std::filesystem::path(std::u8string(to.begin(), to.end())), ec);
+}
+}  // namespace
+
+void PluginHost::ran(const Json& list) {
+  for (const Json& x : list.a) {
+    const std::string file = x.get("file");
+    const auto cut = file.rfind('|');
+    if (cut == std::string::npos) continue;
+    const Found* f = find(file.substr(0, cut), file.substr(cut + 1));
+    Ran& r = fRan[file];
+    if (f && f->version != r.version) r = {0, 0, f->version};
+    r.sec = std::min(r.sec + x.getNum("s"), 1e6);
+    r.load += (x.getNum("load") - r.load) * (r.load > 0 ? 0.2 : 1);  // (one busy minute does not make it heavy)
+  }
+  tellRooms();
+  if (fDir.empty()) return;
+  Json j = Json::object();
+  for (auto& [file, r] : fRan) {
+    Json o = Json::object();
+    o.set("s", Json(std::round(r.sec)));
+    o.set("load", Json(std::round(r.load * 1000) / 1000));
+    o.set("v", Json(r.version));
+    j.set(file, std::move(o));
+  }
+  writeJson(fDir + "/plug-ran.json", j);
+}
+
+void PluginHost::tellRooms() {
+  std::vector<std::string> alone, proven;
+  for (auto& s : fStops) alone.push_back(s.first);
+  for (auto& [file, r] : fRan) {
+    if (fStops.count(file)) continue;
+    if (r.load >= kHeavy) alone.push_back(file);
+    else if (r.sec >= kProvenSec) proven.push_back(file);
+  }
+  fE.setPluginRooms(alone, proven);
+}
+
 void PluginHost::tellStops(bool save) {
-  std::vector<std::string> often;
   Json j = Json::object();
   for (auto it = fStops.begin(); it != fStops.end();) {
     auto& v = it->second;
     v.erase(std::remove_if(v.begin(), v.end(), [since = today() - kStopDays](int64_t t) { return t <= since; }), v.end());
     if (v.empty()) { it = fStops.erase(it); continue; }
-    if ((int)v.size() >= kOften) often.push_back(it->first);
     Json a = Json::array();
     for (int64_t t : v) a.a.push_back(Json((double)t));
     j.set(it->first, std::move(a));
     ++it;
   }
-  fE.setPluginsAlone(often);
-  if (!save || fDir.empty()) return;
-  const std::string to = fDir + "/plug-stops.json", tmp = to + ".tmp";
-  { std::ofstream f(tmp, std::ios::binary); f << j.dump(true); }
-  std::error_code ec;
-  std::filesystem::rename(std::filesystem::path(std::u8string(tmp.begin(), tmp.end())), std::filesystem::path(std::u8string(to.begin(), to.end())), ec);
+  tellRooms();
+  if (save && !fDir.empty()) writeJson(fDir + "/plug-stops.json", j);
 }
 
 dev::PlugDown PluginHost::down(const std::string& key) const {
@@ -591,6 +637,7 @@ void PluginHost::event(const std::string& line) {
   if (!ok) return;
   const std::string ev = e.get("ev"), key = e.get("key");
   if (key == kListenKey) return;
+  if (ev == "plugran") { if (const auto* l = e.find("list")) ran(*l); return; }
   if (ev == "ara") { if (onAra) onAra(e); return; }  // task ARA
   if (ev == "scan") {
     fProg = {(int)e.getNum("done"), (int)e.getNum("all"), e.get("name")};
@@ -1852,7 +1899,7 @@ void PluginsWindow::rebuild(const std::vector<Loaded>& loaded, const std::string
     const int stops = fH.stops(p.path, p.uid);
     if (stops) kind += " \xC2\xB7 stopped " + std::string(stops == 1 ? "once" : std::to_string(stops) + " times");
     auto* r = c->add<Row>(p.name, p.vendor + "  \xC2\xB7  " + kind, forWindows(p.path) ? 0xfff2c94c : p.inst ? 0xff5f8fd8 : 0xff9a7bd0);  // colour: the yellow mark of a test, the same in every theme
-    r->tip = stops >= PluginHost::kOften ? p.path + "\nStops often: runs apart from its maker's others" : p.path;
+    r->tip = stops ? p.path + "\nStopped before: runs on its own" : p.path;
     if (onAdd && !fH.safeMode())
       r->add<Button>("Add", [this, p] { if (onAdd) onAdd(p); })->tip = p.inst ? "A new track with " + p.name : p.name + " on the selected track";
   }

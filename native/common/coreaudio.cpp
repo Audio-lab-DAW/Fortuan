@@ -702,6 +702,14 @@ static bool rtPolicy(double periodSec) {
     pol.constraint = (uint32_t)(ns * ticksPerNs); pol.preemptible = 1;
     return thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&pol, THREAD_TIME_CONSTRAINT_POLICY_COUNT) == KERN_SUCCESS;
 }
+void* deviceWorkgroup(uint32_t dev) {
+    if (__builtin_available(macOS 11.0, *)) {
+        AudioObjectPropertyAddress a = addr(kAudioDevicePropertyIOThreadOSWorkgroup);
+        os_workgroup_t wg = nullptr; UInt32 sz = sizeof(wg);
+        if (dev && AudioObjectHasProperty(dev, &a) && AudioObjectGetPropertyData(dev, &a, 0, nullptr, &sz, &wg) == noErr) return (void*)wg;
+    }
+    return nullptr;
+}
 bool joinDeviceWorkgroup(uint32_t dev, double periodSec, WorkgroupJoin& j, std::string& why) {
     static_assert(sizeof(os_workgroup_join_token_s) <= sizeof(j.token), "token space");
     if (j.joined) leaveDeviceWorkgroup(j);

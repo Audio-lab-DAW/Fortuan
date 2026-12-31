@@ -691,7 +691,7 @@ class ThalEngine : public Engine {
   }
   void setPluginsOff(bool off) override { thal::pluginsOff(off); }
   void setPluginsApart(bool on) override { thal::pluginsApart(on); }
-  void setPluginsAlone(const std::vector<std::string>& files) override { thal::pluginsAlone(files); }
+  void setPluginRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven) override { thal::pluginsRooms(alone, proven); }
   std::vector<unsigned long> pluginProcesses() const override { return thal::pluginProcesses(); }
 
   // ---- export and recording (stage 16). An export holds the engine for its length, so these lines run on their own

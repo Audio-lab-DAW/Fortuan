@@ -179,8 +179,8 @@ class FakeEngine : public song::Engine {
     fDue.push_back({std::move(done), a});
   }
   std::vector<bool> offCalls;
-  void setPluginsAlone(const std::vector<std::string>& f) override { alone = f; }
-  std::vector<std::string> alone;
+  void setPluginRooms(const std::vector<std::string>& a, const std::vector<std::string>& p) override { alone = a; proven = p; }
+  std::vector<std::string> alone, proven;
   bool renews = false;  // a plug-in that stopped can be loaded again
   bool covered = false;  // something of the app lies over the plug-in's window
 
@@ -1122,11 +1122,24 @@ int main(int argc, char** argv) {
       std::ofstream(dir + "/plug-stops.json") << "{\"/V/A.vst3|1\":[" + t + "," + t + "," + t + "],\"/V/B.vst3|2\":[" + old + "," + old + "," + t + "]}";
       FakeEngine e;
       PluginHost h(e, dir);
-      check(h.stops("/V/A.vst3", "1") == 3 && h.stops("/V/B.vst3", "2") == 1 && e.alone == std::vector<std::string>{"/V/A.vst3|1"}, "stopped: after a new start the ones that stop often get a process of their own");
+      check(h.stops("/V/A.vst3", "1") == 3 && h.stops("/V/B.vst3", "2") == 1 && e.alone == std::vector<std::string>{"/V/A.vst3|1", "/V/B.vst3|2"} && e.proven.empty(), "stopped: after a new start the ones that stopped get a process of their own");
       e.onEvent(R"({"ev":"plug","key":"kc","k":"crash","path":"/V/C.vst3","uid":"3","name":"C","mine":true})");
       FakeEngine e2;
       PluginHost h2(e2, dir);
       check(h2.stops("/V/C.vst3", "3") == 1 && h2.stops("/V/A.vst3", "1") == 3 && h2.down("kc").state == dev::PlugDown::Fine, "stopped: a new one is written down, and a new start forgets nothing");
+      // which ones share a process: half an hour without a stop, and light
+      const auto minute = [&](const char* f, double load) { e.onEvent(std::string(R"({"ev":"plugran","list":[{"file":")") + f + R"(","s":60,"load":)" + std::to_string(load) + "}]}"); };
+      const auto in = [](const std::vector<std::string>& v, const char* f) { return std::find(v.begin(), v.end(), f) != v.end(); };
+      for (int i = 0; i < 29; i++) { minute("/V/D.vst3|4", 0.02); minute("/V/H.vst3|5", 0.3); }
+      check(!in(e.proven, "/V/D.vst3|4") && in(e.alone, "/V/H.vst3|5"), "rooms: a plug-in is new for its first half hour, a heavy one runs on its own");
+      minute("/V/D.vst3|4", 0.02);
+      check(in(e.proven, "/V/D.vst3|4"), "rooms: then it is proven and shares a process");
+      FakeEngine e3;
+      { PluginHost h3(e3, dir); }
+      check(in(e3.proven, "/V/D.vst3|4") && in(e3.alone, "/V/H.vst3|5"), "rooms: a new start remembers it");
+      e.onEvent(R"({"ev":"plug","key":"kd","k":"crash","path":"/V/D.vst3","uid":"4","name":"D","mine":true})");
+      check(!in(e.proven, "/V/D.vst3|4") && in(e.alone, "/V/D.vst3|4"), "rooms: one stop and it runs on its own");
+      fs::remove(dir + "/plug-ran.json");
     }
     fs::remove(dir + "/plug-stops.json");
     Rig r(dir, out);

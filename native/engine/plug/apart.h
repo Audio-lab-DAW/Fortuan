@@ -1,5 +1,7 @@
-// Plug-ins beside the app (docs/native-ui/plugins.md, "Kept apart"): each maker's plug-ins run in one process of their
-// own, this same program started with "--al-plug-host". One that crashes or hangs takes only its maker's plug-ins with it.
+// Plug-ins beside the app (docs/native-ui/plugins.md, "Kept apart"): the plug-ins run in processes of their
+// own, "rooms", this same program started with "--al-plug-host". One that crashes or hangs takes only its room with it. Who shares
+// one (Ilja's pick, "Smart mix"): the proven, light ones all together, which costs least; a new, a heavy and a once crashed one each
+// has its own, and where there are many new ones the rest go by maker.
 //  - The app holds a stand-in, an ordinary PluginInstance: calls go over a socket, the sound through shared memory, one round trip
 //    a block. On Linux the window is drawn into the app's (an X11 window works across processes). On the Mac and Windows it is a
 //    panel of the process's own, laid over the app's window at the same place as before: win...() below.
@@ -20,8 +22,16 @@ struct PluginInfo;
 
 bool apartOn();              // AL_PLUG_APART=1, or apartSet(true)
 void apartSet(bool on);      // for plug-ins loaded from now on
-void apartAlone(std::set<std::string> files);   // "path|uid" of the ones that end often: each in a process of its own, away from its maker's others
-// maker: whoever has the same one shares a process; "" = the file's own
+// "path|uid" of the ones that crashed or are heavy: each has a room of its own; proven: they share one. From the first call on the
+// rooms are mixed as said above, before it they go by maker. Only for plug-ins loaded from now on: nothing moves while it plays
+void apartRooms(std::set<std::string> alone, std::set<std::string> proven);
+void apartByMaker();         // as before any call (tests)
+// The Mac: the sound card's workgroup goes to the processes, so that their sound threads are planned together with it. Often, off the
+// audio thread: only looks while nothing changed. Returns how many threads are in it (0 elsewhere)
+int apartGroup(uint32_t device);
+// What has run since the last call, [{"file":"path|uid","s":seconds,"load":share of a block's time}], "" = nothing
+std::string apartRan();
+// maker: whoever has the same one shares a process where the rooms go by maker; "" = the file's own
 std::unique_ptr<PluginInstance> apartCreate(const PluginInfo& info, const std::string& maker, std::string& err);
 bool apartChild(int argc, char** argv, int& code);   // first thing in main()
 std::string apartJson();     // [{"maker":..,"pid":..,"plugins":..}]: the processes that run now

@@ -7,6 +7,11 @@
 #include "../../engine/plug/plug_ui.h"
 #include "../../host/live_tools.h"
 #include "../../host/plugin_api.h"
+#include "../../common/json.h"
+#include "../../common/coreaudio.h"
+#ifdef __APPLE__
+#include <CoreAudio/CoreAudio.h>
+#endif
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -80,11 +85,19 @@ void trouble(const PluginInfo& info, bool all) {
     for (int i = 0; i < 500 && !a->dead(); i++) { s.block(*a, kN); if (!a->dead()) t.block(*b, kN); rest(2); }
     rest(50);
     need(a->dead() && b->dead() && a->runState().mine && !b->runState().mine, "both end, and it is known which one did it");
-    apartAlone({info.path + "|" + info.uid});
-    plugUiSync([&] { set = a->revive({}, err) && b->revive({}, err); a.reset(); });
-    plugUiSync([&] { a = apartCreate(info, "One maker", err); });
-    need(set && a && apartJson().find("alone ") != std::string::npos, "one that ends often gets a process of its own " + err);
-    apartAlone({}); plugUiSync([&] { a.reset(); b.reset(); });
+    plugUiSync([&] { set = a->revive({}, err) && b->revive({}, err); });
+    need(set && apartJson().find("\"alone ") != std::string::npos, "one that ended comes back in a process of its own " + err);
+    plugUiSync([&] { a.reset(); b.reset(); });
+    // the rooms: a new one has its own, proven ones share whoever made them
+    const std::string file = info.path + "|" + info.uid;
+    apartByMaker(); apartRooms({}, {});
+    plugUiSync([&] { a = apartCreate(info, "One maker", err); }); need(a && apartJson().find("\"new ") != std::string::npos, "a new one has a room of its own " + err);
+    apartRooms({}, {file});
+    plugUiSync([&] { a.reset(); a = apartCreate(info, "One maker", err); b = apartCreate(info, "Another maker", err); set = a && b && a->prepare(48000, kN, false, err); });
+    need(set && apartPids().size() == 1 && apartJson().find("\"proven\"") != std::string::npos, "proven ones of two makers share a room " + err);
+    for (int i = 0; i < 375; i++) s.block(*a, kN);
+    const std::string ran = apartRan(); need((ran.find("\"s\":0.99") != std::string::npos || ran.find("\"s\":1.0") != std::string::npos) && ran.find(jstr(file)) != std::string::npos && apartRan().empty(), "how long it ran is told once");
+    apartByMaker(); plugUiSync([&] { a.reset(); b.reset(); });
 }
 
 void windows(const PluginInfo& info) {
@@ -126,13 +139,31 @@ double cpuMs() {   // this program and its helpers that have ended
     double t = 0; for (int w : {RUSAGE_SELF, RUSAGE_CHILDREN}) { rusage r; getrusage(w, &r); t += r.ru_utime.tv_sec * 1e3 + r.ru_utime.tv_usec / 1e3 + r.ru_stime.tv_sec * 1e3 + r.ru_stime.tv_usec / 1e3; } return t;
 #endif
 }
-void timing(const PluginInfo& info, bool quick) {
+#ifdef __APPLE__
+// the sound card runs, silent, so that its workgroup ticks
+struct Card {
+    uint32_t dev = defaultOutputDevice(); AudioDeviceIOProcID io = nullptr; bool on = false;
+    static OSStatus still(AudioObjectID, const AudioTimeStamp*, const AudioBufferList*, const AudioTimeStamp*, AudioBufferList* out, const AudioTimeStamp*, void*) {
+        for (UInt32 i = 0; out && i < out->mNumberBuffers; i++) std::memset(out->mBuffers[i].mData, 0, out->mBuffers[i].mDataByteSize);
+        return noErr;
+    }
+    Card() { on = dev && AudioDeviceCreateIOProcID(dev, still, nullptr, &io) == noErr && AudioDeviceStart(dev, io) == noErr; }
+    ~Card() { if (on) AudioDeviceStop(dev, io); if (io) AudioDeviceDestroyIOProcID(dev, io); }
+};
+#else
+struct Card { uint32_t dev = 0; bool on = false; };
+#endif
+// with `group` the plug-ins' processes are in the sound card's workgroup, as in the app; the asking thread is in it both times
+void timing(const PluginInfo& info, bool quick, bool group) {
+    Card card; if (group && !card.on) { std::printf("no sound card here: nothing to compare\n"); return; }
+    if (group) std::printf("with the sound card's workgroup in the plug-ins' processes\n");
     std::printf("frames plug-ins where   per plug-in and block: middle  99 %%   worst (microseconds)   share of the block   processor time\n");
     for (int n : {64, 128, 512}) for (int many : {1, 8, 32}) for (int way = 0; way < 3; way++) {   // way: 0 inside, 1 apart in one process, 2 apart, four makers
         if ((quick && (n == 512 || many == 32)) || (way == 2 && many < 8)) continue;
         std::string err; std::vector<std::shared_ptr<PluginInstance>> v;
         const double cpu0 = cpuMs();
         plugUiSync([&] { for (int i = 0; i < many; i++) { std::shared_ptr<PluginInstance> p = way ? apartCreate(info, "Maker " + std::to_string(way == 2 ? i % 4 : 0), err) : formatOf(info.path)->create(info, err); if (p && p->prepare(48000, n, false, err)) v.push_back(p); } });
+        if (group && way) { bool in = false; std::thread t([&] { sys::beUrgent(1, n / 48000.0); Sound s(n); for (int i = 0; i < 200 && !in; i++) { apartGroup(card.dev); for (auto& p : v) s.block(*p, n); rest(5); in = apartGroup(card.dev) > 0; } }); t.join(); need(in, "their sound threads are in it"); }
         if ((int)v.size() != many) { need(false, "timing: " + err); return; }
         const double secs = quick ? 1 : 4; std::vector<double> us; double load = cpuMs(), wall = 0;
         std::thread audio([&] {
@@ -141,6 +172,9 @@ void timing(const PluginInfo& info, bool quick) {
 #else
             sys::beUrgent(1, n / 48000.0);
 #endif
+#ifdef __APPLE__
+            WorkgroupJoin wj; std::string why; if (card.on) joinDeviceWorkgroup(card.dev, n / 48000.0, wj, why);
+#endif
             Sound s(n); const int blocks = (int)(secs * 48000 / n); us.reserve((size_t)blocks);
             const auto t0 = std::chrono::steady_clock::now();
             for (int b = 0; b < blocks; b++) {
@@ -148,6 +182,9 @@ void timing(const PluginInfo& info, bool quick) {
                 const int64_t a = (int64_t)nowNs(); for (auto& p : v) s.block(*p, n); us.push_back((double)((int64_t)nowNs() - a) / 1e3 / many);
             }
             wall = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+#ifdef __APPLE__
+            leaveDeviceWorkgroup(wj);
+#endif
         });
         audio.join();
         plugUiSync([&] { v.clear(); });
@@ -198,7 +235,7 @@ int main(int argc, char** argv) {
         const ScanResult r = formatOf(path)->scanInProcess(path);
         if (!need(r.ok && !r.plugins.empty(), "found " + path + " " + r.error)) return 1;
         const PluginInfo info = r.plugins[0];
-        if (all) real(self, 100); else if (!time) { trouble(info, !quick); if (!bare) windows(info); } else timing(info, quick);
+        if (all) real(self, 100); else if (!time) { trouble(info, !quick); if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) timing(info, quick, true); }
         std::printf("%s\n", bad ? "NOT OK" : "all good");
         std::fflush(stdout);
         return bad ? 1 : 0;

@@ -844,11 +844,11 @@ void pluginsApart(bool on) {
     (void)on;
 #endif
 }
-void pluginsAlone(const std::vector<std::string>& files) {
+void pluginsRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven) {
 #ifdef AL_WITH_VST3
-    apartAlone({files.begin(), files.end()});
+    apartRooms({alone.begin(), alone.end()}, {proven.begin(), proven.end()});
 #else
-    (void)files;
+    (void)alone; (void)proven;
 #endif
 }
 std::vector<unsigned long> pluginProcesses() {
