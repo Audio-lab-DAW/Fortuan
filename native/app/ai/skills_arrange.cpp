@@ -15,6 +15,8 @@
 #include "devices/catalog.h"
 #include "edits.h"
 #include "scene.h"
+#include "song/arrange_time.h"
+#include "song/carry.h"
 #include "song/song.h"
 
 namespace fn::ai {
@@ -755,6 +757,82 @@ std::string arrange(Studio& st, const std::string& words, int startBar) {
          ". Risers, impacts, a snare roll and filter sweeps are in; one undo takes it all back." + st.why();
 }
 
+// ==================================================================================================== wishes on the song
+struct WishAsk {
+  double a = 0, b = 0, until = 0;  // beats; 0, 0 = the marked part, else the build section
+  std::vector<std::string> tracks;
+  bool rising = false;             // which version is on first
+};
+
+// the part a wish is about: what was asked, else what is marked, else the section called a build
+bool wishRange(Studio& st, const WishAsk& q, song::RangeSel& r) {
+  song::Song* s = st.song();
+  if (q.b <= q.a && st.ai.bridge.markedRange && st.ai.bridge.markedRange(r) && q.tracks.empty()) return !r.tracks.empty();
+  double a = q.a, b = q.b;
+  if (b <= a && st.ai.bridge.markedRange && st.ai.bridge.markedRange(r)) a = r.a, b = r.b;
+  if (b <= a)
+    for (const song::Section& sec : s->sections)
+      if (!sec.side && rx(lowerText(sec.name), "build|rise|riser")) { a = sec.start; b = sec.start + sec.len; break; }
+  if (b <= a) return false;
+  r = {a, b, {}, {}};
+  std::vector<int> tracks;
+  const Edit e(s->value());
+  for (const std::string& id : q.tracks) if (const int t = e.track(id); t >= 0) tracks.push_back(t);
+  if (tracks.empty() && st.selectedTrack() >= 0) tracks.push_back(st.selectedTrack());
+  for (int t : tracks) {
+    if (t >= (int)s->tracks.size() || s->tracks[(size_t)t].bus) continue;
+    r.tracks.push_back(t);
+    const std::string id = ":" + s->tracks[(size_t)t].id + ":";
+    for (const auto& [pid, pts] : s->pauto)
+      if (!pts.empty() && (":" + pid + ":").find(id) != std::string::npos && pid.rfind("live|", 0) != 0) r.pids.push_back(pid);
+  }
+  return !r.tracks.empty();
+}
+
+std::string carry(Studio& st, const WishAsk& q) {
+  song::Song* s = st.song();
+  if (!s) return "Open a song first.";
+  song::RangeSel r;
+  if (!wishRange(st, q, r)) return "Mark the build first: drag a range over its tracks, then say it again.";
+  const double until = q.until > r.b ? q.until : song::carryUntil(*s, r.b);
+  VariantSet set;
+  set.kind = "carry";
+  set.title = "Keep going into bar " + std::to_string(barOf(r.b));
+  set.off = s->value();
+  std::string said, why;
+  for (const bool rise : {false, true}) {
+    song::RangeWork w(*s, s->value());
+    song::CarryDone d;
+    if (!song::carryOn(w, r, until, rise, d)) { why = d.why; break; }
+    Edit e(s->value());
+    for (auto& [t, clips] : w.cl) e.set(t, "clips", fm::makeArr(std::vector<Value>(clips)));
+    if (!w.pa.empty()) {
+      Value all = e.top("pauto").isObj() ? e.top("pauto") : fm::emptyObj();
+      for (auto& [pid, pts] : w.pa) all = put(all, pid.c_str(), song::pointsValue(pts));
+      e.setTop("pauto", all);
+    }
+    if (!rise) said = song::carrySaid(*s, d, r.b, false);
+    if (rise && !d.lanes) break;  // no knob moves: both versions would sound the same
+    set.v.push_back({rise ? "Keep rising" : "Hold build", rise ? "the knobs keep moving for half the way, then hold" : "everything stays where the build ended",
+                     rise ? "rise" : "hold", e.build()});
+  }
+  if (set.v.empty()) return why;
+  if (q.rising && set.v.size() > 1) std::swap(set.v[0], set.v[1]);  // A is the one that is on: what was asked for
+  st.did("Carried build over", "The drop usually resets the sound. Carrying one part straight through keeps the flow while the rest changes around it.");
+  return st.make(std::move(set), said) + st.why();
+}
+
+// "more of this": the marked part once more, on every track, with everything behind it moved along
+std::string moreOfThis(Studio& st) {
+  song::Song* s = st.song();
+  song::RangeSel r;
+  if (!s) return "Open a song first.";
+  if (!st.ai.bridge.markedRange || !st.ai.bridge.markedRange(r)) return "Mark the part you like first, then say it again.";
+  if (!s->editTime(2, r.a, r.b)) return "That part could not be repeated.";
+  if (st.ai.bridge.edited) st.ai.bridge.edited();
+  return "Added that part once more (" + fmtNum((r.b - r.a) / s->barBeats(r.a)) + " bars). One undo takes it back.";
+}
+
 // ==================================================================================================== sentences
 int intIn(const std::string& s, const char* p, int def = 0) {
   RxGroups m;
@@ -765,6 +843,14 @@ double beatsWord(const std::string& w) { return w == "half a" || w == "half" ? .
 std::string rule(Studio& st, const std::string& text) {
   const std::string s = trimText(lowerText(text));
   RxGroups m;
+  if (!isQuestion(s)) {
+    if (rx(s, "\\bkeep(?:s|ing)?\\b.*\\b(?:going|flowing|rising|building)\\b|\\bcarry (?:it |this |the \\w+ )?(?:on|over|through|into)\\b|\\bcontinues? (?:into|through|with) (?:the )?drop|\\bstays? (?:at|where) the build|\\bhold (?:the )?build|\\b(?:no|without(?: a)?) (?:pause|gap|break)\\b.*\\bdrop\\b|\\bflow(?:s|ing)? (?:in)?to (?:the )?drop")) {
+      WishAsk q;
+      q.rising = rx(s, "\\bkeeps? (?:on )?(?:rising|building|climbing)\\b");
+      return carry(st, q);
+    }
+    if (rx(s, "\\bmore of (?:this|that|it)\\b|\\b(?:i )?(?:like|love) this(?: part)?\\b.*\\b(?:more|longer|again)\\b|\\bmake this (?:part )?longer\\b")) return moreOfThis(st);
+  }
   const bool mixy = rx(s, "\\bsidechain|\\bduck|\\bpump|\\bglue\\b");
   const bool drumsAsked = rx(s, "\\b(?:beat|drums|write|trap|house|techno|dnb|hip.?hop)\\b");
   const bool fill = rx(s, "\\bfills?\\b") && !rx(s, "\\bno fills?\\b|without (?:a |any )?fills?") && rx(s, "\\b(?:add|put|insert|place|need|want|give me)\\b.*\\bfills?\\b|\\bfills? (?:at|into|before)\\b") && !drumsAsked;
@@ -827,7 +913,8 @@ void addArrangeSkills(Studio& st) {
   Skill s;
   s.id = "arrange";
   s.title = "Arranging";
-  s.menu = {{"Arrange", "Transitions", "Transition into bar 17"}, {"Arrange", "Transitions", "Add a 2 bar fill into bar 9"}, {"Arrange", "Transitions", "Filter sweep into bar 17"},
+  s.menu = {{"Arrange", "Marked part", "Keep going into drop"}, {"Arrange", "Marked part", "Keep rising into drop"}, {"Arrange", "Marked part", "More of this"},
+            {"Arrange", "Transitions", "Transition into bar 17"}, {"Arrange", "Transitions", "Add a 2 bar fill into bar 9"}, {"Arrange", "Transitions", "Filter sweep into bar 17"},
             {"Arrange", "Transitions", "Silence gap before bar 17"}, {"Arrange", "Transitions", "Tape stop and fill into bar 17"}, {"Arrange", "Transitions", "Riser and crash into bar 17"},
             {"Arrange", "Variations", "Make a B version"}, {"Arrange", "Variations", "Make a B version with a rhythm shift"}, {"Arrange", "Variations", "Make a B version with inverted chords"},
             {"Arrange", "Variations", "Make a B version, octave and fewer notes"}, {"Arrange", "Whole song", "Arrange my loop"}, {"Arrange", "Whole song", "Arrange it as a club track"},
@@ -836,11 +923,31 @@ void addArrangeSkills(Studio& st) {
             {"Write", "Bass", "Lock bass to kick"}, {"Write", "Bass", "Lock the bass to the kick, between the kicks"}, {"Write", "Bass", "Lock bass to kick, tight"},
             {"Mix", "Spaces", "Set up shared spaces"}, {"Mix", "Spaces", "Set up two shared spaces"}, {"Mix", "Spaces", "Replace reverbs with shared spaces"}};
   s.local = [S](const std::string& t) { return rule(*S, t); };
-  s.sys = [] {
-    return std::string("Arranging: transitions, bass_lock, variation and spaces each build up to three versions to compare (A is on, switch with compare); arrange_song turns the loop into a full structure. "
+  s.sys = [S] {
+    std::string marked;
+    song::RangeSel r;
+    if (S->song() && S->ai.bridge.markedRange && S->ai.bridge.markedRange(r)) {
+      marked = " The user has marked bars " + std::to_string(barOf(r.a)) + " to " + std::to_string(barOf(r.b - kEps)) + " on:";
+      for (int t : r.tracks) if (t < (int)S->song()->tracks.size()) marked += " " + S->song()->tracks[(size_t)t].name + ";";
+      marked += " \"this\" means that part.";
+    }
+    return marked + std::string(" Wishes: keep_going carries a build over the next part without a gap. Arranging: transitions, bass_lock, variation and spaces each build up to three versions to compare (A is on, switch with compare); arrange_song turns the loop into a full structure. "
                        "Bars count from 1. Never use them to answer a question.");
   };
   s.tools = {
+      {"keep_going", "Carry a build into the drop: its tracks play on without a gap and their knobs stay where the build ended (or keep rising). Default: the marked part, over the next section.",
+       toolSchema({{"from_bar", "number", "first bar of the build"}, {"to_bar", "number", "the bar the drop starts on"}, {"until_bar", "number", "the bar where it may stop"}, {"tracks", "strings", "default the marked or selected ones"}, {"rising", "boolean", ""}}),
+       [S](const Json& in) {
+         WishAsk q;
+         const int f = (int)in.getNum("from_bar", 0), t = (int)in.getNum("to_bar", 0), u = (int)in.getNum("until_bar", 0);
+         if (f > 0 && t > f) q.a = beatOfBar(f), q.b = beatOfBar(t);
+         if (u > 1) q.until = beatOfBar(u);
+         q.tracks = S->trackArgs(in, "tracks");
+         q.rising = argOn(in, "rising");
+         return carry(*S, q);
+       }},
+      {"more_of_this", "Play the marked part once more (all tracks, the rest of the song moves along).", toolSchema({}),
+       [S](const Json&) { return moreOfThis(*S); }},
       {"transitions", "Build versions of a transition into a bar (the downbeat the new part starts on). parts: fill, crash, reverse, riser, sweep, tape, gap, impact; none = three ready combinations.",
        toolSchema({{"bar", "number", "the downbeat"}, {"parts", "strings", ""}, {"bars_before", "number", "length of a sweep or riser, default 1"}, {"fill_beats", "number", ""}, {"gap_beats", "number", ""}, {"tape_beats", "number", ""}, {"variants", "number", "1..3"}}, {"bar"}),
        [S](const Json& in) {

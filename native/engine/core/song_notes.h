@@ -8,6 +8,7 @@
 //        "src" = "bass", the same for a bass: bits 24 to 27 hold the chord's root + 1, where a bar or the chord begins
 // Read once when a setting arrives, then asked by beat. No allocation in at() and next().
 #pragma once
+#include "../../dsp/al_same.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -61,7 +62,7 @@ struct SongNotes {
         for (int g = 0; steps && g < 600; g++) { q += steps > 0 ? 1 : -1; if (in(mask, q)) steps += steps > 0 ? -1 : 1; }
         return q;
     }
-    static double hz(double q) { return 440.0 * std::pow(2.0, (q - 69) / 12); }
+    static double hz(double q) { return 440.0 * al::smath::pow(2.0, (q - 69) / 12); }
 };
 
 }  // namespace al

@@ -1,5 +1,5 @@
 // A changeable copy of an instrument (preset "pcopy", in a song "pcopy~<its dials>"): it plays recordings of a plug-in or of a
-// heavy instrument, and up to four of its dials still turn (docs/native-ui/changeable-copies.md; the app records it in
+// heavy instrument, and up to eight of its dials still turn (docs/native-ui/changeable-copies.md; the app records it in
 // native/app/copies/). Settings, "cp":
 //   held, rel   seconds a recorded note is held, and how long it is measured after
 //   roots       the recorded notes
@@ -29,7 +29,7 @@ using namespace pcopy;
 
 class PlugCopy : public Instrument {
     using Chan = std::shared_ptr<const std::vector<float>>;
-    static constexpr int kVoices = 16, kDials = 4, kVersions = 4, kAxes = kDials + 1 + kVersions, kMaxRuns = 160;
+    static constexpr int kVoices = 16, kDials = 8, kVersions = 4, kAxes = kDials + 1 + kVersions, kMaxRuns = 160;
 public:
     PlugCopy() : fft_(kFft) { own(); }
     const std::vector<ParamInfo>& params() const override { return params_; }

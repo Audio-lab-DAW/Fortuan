@@ -253,7 +253,7 @@ Plan planFor(const Song& S, int ti, bool full, bool whole) {
   p.whole = whole;
   p.notes = notesOf(S, ti, whole);
   p.dials = dialsOf(S, ti);
-  if (p.dials.size() > kDials) p.dials.resize(kDials);
+  if (p.dials.size() > kStartDials) p.dials.resize(kStartDials);
   return p;
 }
 
@@ -492,6 +492,56 @@ void stop(AppCore& app, const std::shared_ptr<Work>& w) {
   w->stopped = true;
   if (w->next == 0 && !w->warm) { finish(app, w, "stopped"); return; }
   app.arrangement()->engine().cancelBounce();
+}
+
+struct Batch {
+  std::vector<Plan> plans;
+  std::function<void(int, double, double)> step;
+  std::function<void(int, std::string)> end;
+  std::shared_ptr<Work> now;
+  std::string why;
+  size_t at = 0;
+  int made = 0;
+  bool stopped = false;
+};
+namespace {
+void nextPlan(AppCore& app, const std::shared_ptr<Batch>& b) {
+  if (b->stopped || b->at >= b->plans.size()) {
+    b->now = nullptr;
+    b->end(b->made, b->stopped ? "stopped" : b->why);
+    return;
+  }
+  AppCore* ap = &app;
+  const int i = (int)b->at;
+  auto w = make(app, b->plans[b->at], [b, i](double done, double left) { b->step(i, done, left); }, [ap, b](std::string why) {
+    if (why.empty()) ++b->made;
+    else if (why == "stopped") b->stopped = true;
+    else if (b->why.empty()) b->why = b->plans[b->at].name + ": " + why;
+    ++b->at;
+    nextPlan(*ap, b);
+  });
+  if (!w->ended) b->now = w;
+}
+}  // namespace
+std::shared_ptr<Batch> makeAll(AppCore& app, std::vector<Plan> plans, std::function<void(int, double, double)> step, std::function<void(int, std::string)> end) {
+  auto b = std::make_shared<Batch>();
+  b->plans = std::move(plans);
+  b->step = std::move(step);
+  b->end = std::move(end);
+  if (gBusy) { b->end(0, "another copy is being made"); return b; }
+  nextPlan(app, b);
+  return b;
+}
+void stop(AppCore& app, const std::shared_ptr<Batch>& b) {
+  if (!b) return;
+  b->stopped = true;
+  if (b->now) stop(app, b->now);
+}
+std::vector<int> plugTracks(const Song& S) {
+  std::vector<int> v;
+  for (int i = 0; i < (int)S.tracks.size(); ++i)
+    if (canCopy(S, i) && dev::songPlug(S.trackValue(i).get("inst")).isObj()) v.push_back(i);
+  return v;
 }
 
 namespace {

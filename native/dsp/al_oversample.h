@@ -6,6 +6,7 @@
 // Latency: a round trip (up, then down) is 2 * (2H - 1) inner samples = 2H - 1 outer frames (31 at H = 16).
 // Written fresh for AudioLab.
 #pragma once
+#include "al_same.h"
 #include "al_dsp_base.h"
 
 namespace al {
@@ -28,7 +29,7 @@ struct HalfbandKernel {
             const int m = 2 * j + 1;   // the odd offsets from the centre
             const double r = (double)m / M;
             const double w = bessel0(beta * std::sqrt(std::max(0.0, 1 - r * r))) / d;
-            side[j] = std::sin(kPi * m / 2) / (kPi * m) * w;
+            side[j] = al::smath::sin(kPi * m / 2) / (kPi * m) * w;
             sum += 2 * side[j];
         }
         // centre exactly 0.5 and the side taps scaled to 0.5 together: unity at DC, and both phases of the

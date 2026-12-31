@@ -186,6 +186,11 @@ class Engine {
   // (dsp/al_hqsrc.h); set before setOutput(), which opens the output with them. The buffer stays the engine's.
   int outputUpsample = 0;
   std::string outputUpsampleFilter;
+  // the sound card for Fortuan alone (thal::openOutput, `direct`): 0 shared, 1 in its own whole numbers, 2 the system makes them. As above
+  int outputDirect = 0;
+  // a source of the app's own on the output instead of the song (thal::pullPlay); an empty one ends it
+  virtual void playPull(std::function<void(float* left, float* right, int frames)> f) { (void)f; }
+  std::function<void()> beforePlay;   // called just before the song is told to play (whoever holds the output gives it back)
   virtual bool playing() const = 0;
   virtual double beat(double now) = 0;        // the beat heard now (now = the UI frame clock, seconds)
   virtual double bpm() const = 0;
@@ -505,6 +510,10 @@ class Engine {
   virtual void measure(const BounceJob& job, const std::string& workDir,
                        std::function<void(bool, std::string)> done) {
     (void)job; (void)workDir; done(false, "this engine cannot measure");
+  }
+  // the Sound seal (dsp/al_seal.h) of a stretch goes into job.out, always with job.seed; it steps aside as measure() does
+  virtual void seal(const BounceJob& job, const std::string& workDir, std::function<void(bool, std::string)> done) {
+    (void)job; (void)workDir; done(false, "this engine cannot seal");
   }
   // one device of the playing song (fx = the scene's fx index): on = start listening; off = done(ok, energy going in, coming
   // out) since then. Not ok when the song was loaded again in between.

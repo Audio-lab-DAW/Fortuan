@@ -1,3 +1,4 @@
+#include "core/ui/menu_icons.h"
 #include "frame/panels.h"
 
 #include <algorithm>
@@ -32,14 +33,26 @@ class ListRow : public View {
   }
   std::function<void(SkPoint)> onMenu;  // right-click
   void setNote(const std::string& t) { fC->setText(t); }
+  // a sign before the words (the history's steps): room of its own, the picture by what was done
+  void setSign(const ui::Glyph& g) {
+    if (fSignRoom) return;
+    fSign = g;
+    fSignRoom = true;
+    YGNodeStyleSetPadding(node(), YGEdgeLeft, 30);
+    relayout();
+  }
   void setCurrent(bool c) { if (c != fCur) { fCur = c; invalidate(); } }
   void dim(bool d) { fA->setRole(d ? Label::Dis : Label::Ink); fB->setRole(d ? Label::Dis : Label::Lab); }
   void paint(SkCanvas* c, const Ctx& x) override {
-    if (!fCur && !hovered()) return;
+    const auto sign = [&] {
+      if (fSignRoom && fSign) ui::drawGlyph(c, fSign, {16, bounds().centerY()}, ui::familyColor(x.th, fSign.family), 14);
+    };
+    if (!fCur && !hovered()) return sign();
     SkPaint p;
     p.setAntiAlias(true);
     p.setColor(fCur ? ui::accentBody(withAlpha(x.th.accentFill, 0.8f)) : ui::faceBody(withAlpha(x.th.accentFill, 0.3f)));
     c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(x.th.radius), ui::ctlCorner(x.th.radius)), p);
+    sign();
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Down && e.button == 1 && onMenu) { onMenu({e.x, e.y}); return true; }
@@ -51,7 +64,8 @@ class ListRow : public View {
  private:
   std::function<void(int)> fClick;
   Label *fA, *fB, *fC;
-  bool fCur = false;
+  bool fCur = false, fSignRoom = false;
+  ui::Glyph fSign;
 };
 
 // a recent song: the large picture its file carries, its name and folder under it. The pictures are read one per frame after
@@ -171,6 +185,9 @@ View* openHistory(Window& w, HistoryModel& m, SkPoint at, int dir, std::function
     const std::string when = e.time > 0 ? agoText(t - e.time) : "";
     auto* r = c->add<ListRow>(e.verb, e.name + (e.detail.empty() ? "" : (e.name.empty() ? "" : " · ") + e.detail), when,
                               [&m, win, b, steps](int) { win->closeLayer(b); m.jump(steps); });
+    ui::Glyph g = ui::menuGlyph(e.verb + " " + e.name);
+    if (!g) g = ui::glyphNamed(e.verb.rfind("Add", 0) == 0 ? "plus" : e.verb.rfind("Delete", 0) == 0 || e.verb.rfind("Remove", 0) == 0 ? "bin" : "pencil");
+    r->setSign(g);
     r->tip = std::string(steps < 0 ? "Undo " : "Redo ") + std::to_string(std::abs(steps)) + (std::abs(steps) == 1 ? " step" : " steps");
     return r;
   };

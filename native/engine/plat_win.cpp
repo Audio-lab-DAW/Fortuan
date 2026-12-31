@@ -104,4 +104,29 @@ void SoundPipe::endClient() { if (h) DisconnectNamedPipe((HANDLE)h); }
 void SoundPipe::stop() { if (stopEv) SetEvent((HANDLE)stopEv); }
 void SoundPipe::close() { if (h) { DisconnectNamedPipe((HANDLE)h); CloseHandle((HANDLE)h); h = nullptr; } }
 
+size_t pageSize() { SYSTEM_INFO s; GetSystemInfo(&s); return s.dwPageSize; }
+unsigned long long memoryBytes() { MEMORYSTATUSEX m; m.dwLength = sizeof m; return GlobalMemoryStatusEx(&m) ? m.ullTotalPhys : 0; }
+bool lockRoom(unsigned long long bytes) {   // Windows locks no more than the smallest working set, 200 KB unless a program asks for more
+    SIZE_T lo = 0, hi = 0; DWORD how = 0; if (!GetProcessWorkingSetSizeEx(GetCurrentProcess(), &lo, &hi, &how)) return false;
+    lo += (SIZE_T)bytes + (64u << 20); if (hi < lo + (256u << 20)) hi = lo + (256u << 20);
+    return SetProcessWorkingSetSizeEx(GetCurrentProcess(), lo, hi, QUOTA_LIMITS_HARDWS_MIN_DISABLE | QUOTA_LIMITS_HARDWS_MAX_DISABLE) != 0;
+}
+bool lockMemory(void* p, size_t n) { return VirtualLock(p, n) != 0; }
+void unlockMemory(void* p, size_t n) { VirtualUnlock(p, n); }
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+DueGate::DueGate() : ev(CreateSemaphoreW(nullptr, 0, 0x7fffffffL, nullptr)) {
+    timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    if (!timer) timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);   // before Windows 10 1803
+}
+DueGate::~DueGate() { if (timer) CloseHandle(timer); if (ev) CloseHandle(ev); }
+void DueGate::open() { ReleaseSemaphore(ev, 1, nullptr); }
+void DueGate::wait(long long ns) {
+    if (ns <= 0) return;
+    LARGE_INTEGER t; t.QuadPart = -(ns / 100 > 0 ? ns / 100 : 1);
+    if (!timer || !SetWaitableTimer(timer, &t, 0, nullptr, nullptr, FALSE)) { WaitForSingleObject(ev, (DWORD)(ns / 1000000)); return; }
+    HANDLE h[2] = {ev, timer}; WaitForMultipleObjects(2, h, FALSE, INFINITE);
+}
+
 }  // namespace alwin

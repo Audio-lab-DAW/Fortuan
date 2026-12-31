@@ -1,8 +1,8 @@
-// The About window (Ilja, 25 Dec 2026: "make it clean", the main features and the rest behind a button). Left a picture:
-// the wireframe axolotl of the old About picture, drawn live, swimming in flat water. Right the name, the version and six
-// features; "More features" turns that side to the whole list with the facts about this copy under it, "How it works" turns
-// the whole window to the framework map (about_map.cpp).
-// Sizes are points on a window 900 wide; a smaller app window makes all of it smaller (u), a narrow one leaves the picture out.
+// The About window (Ilja, 25 Dec 2026: "make it clean"; 31 Dec: "a picture each"). Left the wireframe axolotl, drawn live, swimming in
+// flat water. Right the name, the version and eight ideas, each with a small wire model (about_pics.cpp). "More features" turns the
+// whole window to the list with a line about each and the facts about this copy, "How it works" or a press on Shortest path turns it to
+// the framework map (about_map.cpp).
+// Sizes are points on a window 960 wide; a smaller app window makes all of it smaller (u), a narrow one leaves the axolotl out.
 // At rest only the axolotl and the bubbles move: an overlay, 20 pictures a second (frame/axolotl.h, docs/perf/cpu-rules.md).
 #include <algorithm>
 #include <cmath>
@@ -27,47 +27,38 @@ using namespace ui;
 
 namespace {
 
-constexpr float kW = 900, kH = 540, kArt = 320, kPad = 40;  // the window, the picture in it, the air round the text
+constexpr float kW = 960, kH = 600, kArt = 320, kPad = 40;  // the window, the picture in it, the air round the text
 
-// feature pictures, 20 x 20, 1.5 lines
-const Icon kTracks{20, {{"M2 4.5h9M5 10h12M2 15.5h7M12.5 15.5h5.5", 3.f}}};
-const Icon kKeys{20, {{"M4 3h12a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 16 17H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 3zM7.5 11v6M12.5 11v6", 1.5f}, {"M6 3h3v8H6zM11 3h3v8h-3z", 0}}};
-const Icon kDial{20, {{"M4.7 15.8a7.5 7.5 0 1 1 10.6 0M10 10.5l3-4", 1.5f}}};
-const Icon kRoom{20, {{"M10 2l7 4v8l-7 4-7-4V6zM3 6l7 4 7-4M10 10v8", 1.5f}}};
-const Icon kPlay{20, {{"M4 3h3.5v5H4zM12.5 3H16v5h-3.5zM4 12h3.5v5H4z", 1.5f}, {"M12.5 11.5l5 3-5 3z", 0}}};
-const Icon kStems{20, {{"M3 5h14M3 10h10M3 15h6M13.5 13a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0", 1.5f}}};
-
-struct Feat { const Icon* ic; std::string name; const char* what; };
-
-// the whole list: three columns; the line about each stands in its tip
+// the whole list: three columns, each with a picture, and a line about everything. Names say what a thing does: its own name in
+// Fortuan means nothing to somebody who does not know it yet (Ilja, 31 Dec 2026)
 struct Item { const char* name; const char* what; };
-struct Column { const char* title; std::vector<Item> items; };
+struct Column { const char* title; const char* pic; std::vector<Item> items; };
 const std::vector<Column>& columns() {
   static const std::vector<Column> c = {
-      {"Write", {
+      {"Write", "follow", {
           {"Piano roll", "Notes with chance, slides, quantize and swing"},
-          {"Chord Match", "Chords on top, matching notes below"},
-          {"Generate", "Melodies, basses, chords and drum rhythms to start from"},
-          {"Capture", "Keeps what you just played, even if you were not recording"},
-          {"Sing", "Hum a melody and an instrument plays it"},
-          {"Cortex", "A neural instrument that learns sounds"},
-          {"Synapse", "Any sound becomes drums or synths"}}},
-      {"Shape", {
+          {"Chord matching", "Chords on top, matching notes below"},
+          {"Part generator", "Melodies, basses, chords and rhythms to start from"},
+          {"Retroactive recording", "Keeps what you just played, armed or not"},
+          {"Voice to notes", "Hum a melody, an instrument plays it"},
+          {"Neural synthesizer", "Train it on your own recordings"},
+          {"Sample to instrument", "One recording becomes a drum kit or a synth"}}},
+      {"Shape", "sound", {
           {"Audio warping", "Any recording locks to grid"},
           {"Pitch editor", "Reshape sung notes right on clip"},
-          {"Automation editor", "Draw, bend and simplify every move"},
-          {"Modulators", "LFO, Random and Steps on any knob"},
-          {"Groove", "Take the feel of one clip and give it to others"},
-          {"Mix check", "Finds levels, clashes and mono problems"},
-          {"Reference tracks", "Compare your mix with songs you like"}}},
-      {"Play and work", {
-          {"Set List", "Several songs in a row, without a gap between them"},
-          {"Push 1", "Display, pads, knobs and mixer"},
-          {"Your shortcuts", "Keys like in the music program you know"},
-          {"Time Machine", "Go back to any earlier version of the song"},
-          {"Assistant", "Answers questions and changes the song when you ask"},
-          {"421Thalamus", "Fortuan's own sound engine, for steady playback"},
-          {"Tips", "Plays every shortcut for you on a small Fortuan"}}}};
+          {"Stem separation", "Vocals, drums and more out of one recording"},
+          {"Automation and modulators", "Curves, LFO, Random and Steps on any dial"},
+          {"Groove transfer", "Feel of one clip, given to others"},
+          {"Mix analysis", "Finds levels, clashes and mono problems"},
+          {"Reference tracks", "Compare your mix, matched in loudness"}}},
+      {"Play and work", "live", {
+          {"Set list", "Several songs in a row, without a gap"},
+          {"Ableton Push 1", "Display, pads, dials and mixer"},
+          {"Shortcuts of other programs", "Keep keys you already know"},
+          {"Version history", "Back to an earlier state of a song"},
+          {"Assistant", "Answers questions, changes a song when asked"},
+          {"Own sound engine", "421Thalamus, built for steady playback"},
+          {"Shortcut trainer", "Shows every shortcut on a small Fortuan"}}}};
   return c;
 }
 
@@ -88,12 +79,14 @@ void place(View* v, float x, float y, float w, float h) {
 }
 
 // ---- the picture: flat layers of water, each edge a wave, and the axolotl swimming in them. The same in every theme.
-constexpr SkColor kWater[4] = {0xff1d5266, 0xff143f52, 0xff0d2d3e, 0xff08202e};  // colour: the picture's water, light at the top
+constexpr SkColor kWater[4] = {0xff1f4a68, 0xff1b3757, 0xff182a47, 0xff131f38};  // colour: the picture's water, light at the top
 constexpr SkColor kSky = 0xff2b6a7c;     // colour: the picture's light over the water
 constexpr SkColor kFoam = 0xff9fd8de;    // colour: the picture's thin light lines
-constexpr SkColor kBody = 0xff103546;    // colour: the axolotl's body
-constexpr SkColor kMesh = 0xffb4ecf2;    // colour: the axolotl's lines
-constexpr SkColor kGills = 0xfff5a3c7;   // colour: the axolotl's gills and eyes
+constexpr SkColor kBody = 0xff1c2a58;    // colour: the axolotl's body
+constexpr SkColor kMesh = 0xff4fe0c8;    // colour: the axolotl's lines, at the head: the pictures' teal
+constexpr SkColor kMesh2 = 0xffb39bff;   // colour: and at the tail: the pictures' violet
+constexpr SkColor kLight = 0xffffdf9e;   // colour: the light on its side: the pictures' amber
+constexpr SkColor kGills = 0xffff9fc0;   // colour: the axolotl's gills and eyes: the pictures' pink
 
 class AboutPicture : public AxolotlCard {
  public:
@@ -139,42 +132,28 @@ class AboutPicture : public AxolotlCard {
       c->drawCircle(at, q.r * u, line(withAlpha(kFoam, 0.55f * a), 1));
     }
     AxoLook k;
-    k.line = kMesh; k.gold = kGills; k.fill = kBody;
-    k.lw = 0.6f; k.gw = 0.9f; k.sil = 1.2f; k.fine = 8; k.inner = 0.6f;
+    k.line = kMesh; k.tail = kMesh2; k.gold = kGills; k.fill = kBody;
+    k.lw = 0.6f; k.gw = 0.9f; k.sil = 1.5f; k.fine = 6; k.inner = 0.85f;
+    k.rim = 1; k.rimLight = kLight;  // no line round it: light from the upper left (Ilja, 31 Dec 2026)
     // it does not spin: it looks round slowly, a little up and down with the water
-    const float s = std::sin(t * 2 * (float)M_PI), unit = 126 * u;
-    drawAxolotl(c, {b.centerX(), b.height() * 0.50f + 5 * u * std::sin(t * 4 * (float)M_PI)}, unit, kFacing + 34 * s, k, 10, 8);
+    const float s = std::sin(t * 2 * (float)M_PI), unit = 113 * u;  // hands and tail stay in the picture over the whole turn
+    drawAxolotl(c, {b.centerX(), b.height() * 0.50f + 5 * u * std::sin(t * 4 * (float)M_PI)}, unit, kFacing + 28 * s, k, 10, 8);
   }
 
  private:
   static constexpr float kFacing = -12;
 };
 
-// ---- a feature: its picture, its name and a line about it
-class FeatView : public View {
- public:
-  explicit FeatView(Feat f) : fF(std::move(f)) {}
-  float u = 1;
-  bool hitSelf(SkPoint) const override { return false; }
-  std::string describe() const override { return fF.name; }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    drawIcon(c, *fF.ic, SkRect::MakeXYWH(0, 1 * u, 20 * u, 20 * u), x.th.accent);
-    draw(c, x.text.inter(600, 14 * u), fF.name, 30 * u, 13 * u, x.th.ink);
-    draw(c, x.text.inter(400, 12 * u), fF.what, 30 * u, 31 * u, x.th.lab);
-  }
-
- private:
-  Feat fF;
-};
-
-// ---- a name in the whole list; the line about it is its tip
+// ---- a name in the whole list and the line about it
 class ItemView : public View {
  public:
-  explicit ItemView(const Item& i) : fI(i) { tip = i.what; }
+  explicit ItemView(const Item& i) : fI(i) {}
   float u = 1;
+  bool hitSelf(SkPoint) const override { return false; }
   std::string describe() const override { return fI.name; }
   void paint(SkCanvas* c, const Ctx& x) override {
-    draw(c, x.text.inter(400, 13 * u), fI.name, 0, 15 * u, hovered() ? x.th.accent : x.th.ink);
+    draw(c, x.text.inter(600, 13 * u), fI.name, 0, 13 * u, x.th.ink);
+    draw(c, x.text.inter(400, 11.5f * u), fI.what, 0, 29 * u, x.th.lab);
   }
 
  private:
@@ -224,15 +203,19 @@ class AboutView : public View {
     Window* win = &w;
     fMain = add<Side>();
     fAll = add<Side>();
-    const auto some = [](int n, const char* what) { return n > 0 ? std::to_string(n) + " " + what : "Built-in " + std::string(what); };
-    const Feat feats[6] = {
-        {&kTracks, "Record and arrange", "Sound and notes on one timeline"},
-        {&kKeys, some(i.instruments, "instruments"), "Synths, basses, drums and keys"},
-        {&kDial, some(i.effects, "effects"), "Plus your VST3, CLAP and LV2 plug-ins"},
-        {&kRoom, "Mix in 3D", "Every sound has its place in a room"},
-        {&kPlay, "Live", "Play your song's parts by hand"},
-        {&kStems, "Stem splitter", "Vocals and drums from any song"}};
-    for (const Feat& f : feats) fFeats.push_back(fMain->add<FeatView>(f));
+    std::string sounds = "Synths, basses, drums, keys and effects";
+    if (i.instruments > 0 && i.effects > 0) sounds = std::to_string(i.instruments) + " instruments, " + std::to_string(i.effects) + " effects, and your plug-ins";
+    const struct { const char *id, *name; std::string what; std::function<void()> press; } ideas[8] = {
+        {"sound", "Sound", sounds, nullptr},
+        {"room", "Room", "Every sound has its place around you", nullptr},
+        {"live", "Live", "Play your song's parts by hand", nullptr},
+        {"follow", "Follow", "A tempo map made from your recording", nullptr},
+        {"push", "Push", "Notes, drums and clips on 64 pads", i.openPush ? std::function<void()>([this, win, f = i.openPush] { win->closeLayer(this); f(); }) : nullptr},
+        {"steady", "Steady", "Saves by itself and keeps backups", nullptr},
+        {"sharp", "Sharp", "Drawn for the exact pixels of your screen", nullptr},
+        {"path", "Shortest path", "From the key to the speaker without a detour", [this] { turn(Map); }}};
+    for (int k = 0; k < 8; ++k) fPics.push_back(addAboutPic(*fMain, k, ideas[k].id, ideas[k].name, ideas[k].what, ideas[k].press));
+    for (size_t k = 0; k < 3; ++k) fColPics.push_back(addAboutPic(*fAll, (int)k, columns()[k].pic, columns()[k].title, "", nullptr));
     for (const Column& c : columns()) for (const Item& it : c.items) fItems.push_back(fAll->add<ItemView>(it));
 
     std::string plat = i.platform.rfind("mac", 0) == 0 ? "macOS" : i.platform.rfind("win", 0) == 0 ? "Windows" : i.platform.rfind("linux", 0) == 0 ? "Linux" : i.platform;
@@ -255,6 +238,7 @@ class AboutView : public View {
     fMap->setHidden(true);
     fit(w);
   }
+  void open() { for (PicView* p : fPics) p->open(); }
   std::string describe() const override { return "Fortuan 4:2:1 " + artVersionLine(); }
   bool canFocus() const override { return true; }
   bool key(const KeyEvent& e) override {
@@ -266,12 +250,12 @@ class AboutView : public View {
   void paint(SkCanvas* c, const Ctx& x) override {
     if (window() && window()->size() != fFor) { fit(*window()); relayout(); }  // follows the window
     const SkRect b = bounds();
-    const float rad = winCorner(14), l = fLeft + kPad * fU, u = fU;
+    const float rad = winCorner(14), l = fLeft + (fTurned == All ? 32 : kPad) * fU, u = fU;
     c->drawRRect(SkRRect::MakeRectXY(b, rad, rad), fill(x.th.panel));
     if (fTurned == Map) return;  // the map draws its own side
     // the logo and the name are one mark, as on the Settings card: the pill as tall as the capitals, on the name's baseline
     const SkFont name = x.text.inter(700, 34 * u);
-    const float base = 74 * u, lu = 34 * u * 0.727f / 390;
+    const float base = 66 * u, lu = 34 * u * 0.727f / 390;
     constexpr float kLogoLeft = 133;  // the pill's left edge in the logo's units: it lines up with the writing below
     LogoLook logo = logoLook(x.th.panel);
     logo.pill = logo.bar = x.th.ink;
@@ -279,16 +263,16 @@ class AboutView : public View {
     const SkPoint mid{l + (logo.mid - kLogoLeft) * lu, base - 34 * u * 0.727f / 2};
     drawFortuanLogo(c, SkRect::MakeLTRB(mid.fX - 1, mid.fY - 1, mid.fX + 1, mid.fY + 1), logo);
     draw(c, name, "Fortuan", l + (867 - kLogoLeft) * lu + 13 * u, base, x.th.ink);
-    draw(c, x.text.inter(400, 13.5f * u), artVersionLine(), l, base + 30 * u, x.th.lab);
-    const float right = b.right() - kPad * u;
-    c->drawRect(SkRect::MakeLTRB(l, b.bottom() - 80 * u, right, b.bottom() - 80 * u + 1), fill(x.th.line));
-    if (fTurned == Main) return;
-    const float cw = (right - l) / 3;
-    for (size_t i = 0; i < columns().size(); ++i) draw(c, x.text.inter(600, 12 * u), columns()[i].title, l + cw * float(i), 150 * u, x.th.lab);
+    draw(c, x.text.inter(500, 14 * u), "A studio you play.", l, base + 25 * u, x.th.ink);
+    draw(c, x.text.inter(400, 12 * u), artVersionLine(), l, base + 43 * u, x.th.lab);
+    const float right = b.right() - (fTurned == All ? 32 : kPad) * u;
+    c->drawRect(SkRect::MakeLTRB(l, b.bottom() - 74 * u, right, b.bottom() - 74 * u + 1), fill(x.th.line));
+    if (fTurned == Main) { draw(c, x.text.inter(400, 12.5f * u), "Open source. Your songs stay with you.", l, b.bottom() - 90 * u, x.th.lab); return; }
+    const float cw = (right - l) / float(fFacts.size());
     for (size_t i = 0; i < fFacts.size(); ++i) {
-      const float fx = l + cw * float(i % 3), fy = (376 + 40 * float(i / 3)) * u;
+      const float fx = l + cw * float(i), fy = b.bottom() - 112 * u;
       draw(c, x.text.inter(400, 11 * u), fFacts[i].first, fx, fy, x.th.lab);
-      draw(c, x.text.inter(400, 12 * u), fFacts[i].second, fx, fy + 16 * u, x.th.ink);
+      draw(c, x.text.inter(400, 12 * u), fFacts[i].second, fx, fy + 17 * u, x.th.ink);
     }
   }
   void paintOver(SkCanvas* c, const Ctx& x) override {
@@ -303,6 +287,7 @@ class AboutView : public View {
     Side* sides[3] = {fMain, fAll, fMap};
     for (int k = 0; k < 3; ++k) if (k != p) sides[k]->setHidden(true);
     sides[p]->come();
+    for (PicView* v : p == All ? fColPics : p == Main ? fPics : std::vector<PicView*>{}) v->open();
     fMore->setText(p == Main ? "More features" : "Back");
     fMore->back = p != Main;
     fHow->setHidden(p != Main);
@@ -313,8 +298,8 @@ class AboutView : public View {
   }
   void fit(Window& win) {
     const SkSize ws = fFor = win.size();
-    const bool map = fTurned == Map, pic = !map && ws.width() * 0.94f >= 620;
-    const float full = map ? kMapW : ws.width() * 0.94f >= 620 ? kW : kW - kArt, tall = map ? kMapH : kH;
+    const bool map = fTurned == Map, pic = fTurned == Main && ws.width() * 0.94f >= 620;
+    const float full = map ? kMapW : fTurned == All || ws.width() * 0.94f >= 620 ? kW : kW - kArt, tall = map ? kMapH : kH;
     fU = std::max(0.45f, std::min({1.f, ws.width() * 0.94f / full, ws.height() * 0.92f / tall}));
     const float u = fU, w = std::round(full * u), h = std::round(tall * u);
     fLeft = pic ? std::round(kArt * u) : 0;
@@ -326,30 +311,34 @@ class AboutView : public View {
     place(fAll, 0, 0, w, h);
     place(fMap, 0, 0, w, h);
     fMap->layoutMap(u);
-    const float l = fLeft + kPad * u, room = w - kPad * u - l;
-    for (size_t i = 0; i < fFeats.size(); ++i) {
-      fFeats[i]->u = u;
-      place(fFeats[i], l + float(i % 2) * room / 2, (174 + 88 * float(i / 2)) * u, room / 2 - 4 * u, 36 * u);
+    const float side = (fTurned == All ? 32 : kPad) * u, l = fLeft + side, room = w - side - l;
+    for (size_t i = 0; i < fPics.size(); ++i) {
+      fPics[i]->u = u;
+      place(fPics[i], l - 8 * u + float(i % 2) * (room / 2 + 8 * u), (122 + 93 * float(i / 2)) * u, room / 2 + 4 * u, kPicH * u);
     }
     size_t n = 0;
-    for (size_t k = 0; k < columns().size(); ++k)
+    for (size_t k = 0; k < columns().size(); ++k) {
+      const float x = l + float(k) * room / 3;
+      fColPics[k]->u = u;
+      place(fColPics[k], x - 10 * u, 114 * u, room / 3 - 6 * u, kPicH * u);
       for (size_t i = 0; i < columns()[k].items.size(); ++i, ++n) {
         fItems[n]->u = u;
-        place(fItems[n], l + float(k) * room / 3, (160 + 25 * float(i)) * u, room / 3 - 6 * u, 23 * u);
+        place(fItems[n], x, (200 + 39 * float(i)) * u, room / 3 - 10 * u, 34 * u);
       }
+    }
     for (AboutButton* b : {fMore, fHow, fCopy, fUpd, fX}) b->u = u;
-    const float by = h - 54 * u, bh = 28 * u, uw = fUpd->need(win.text()), cw = fCopy->need(win.text());
+    const float by = h - 50 * u, bh = 28 * u, uw = fUpd->need(win.text()), cw = fCopy->need(win.text());
     const float bl = map ? 32 * u : l, mw = fMore->need(win.text());
     place(fMore, bl, map ? h - 40 * u : by, mw, bh);
     place(fHow, l + mw + 22 * u, by, fHow->need(win.text()), bh);
-    place(fUpd, w - kPad * u - uw, by, uw, bh);
-    place(fCopy, w - kPad * u - uw - 8 * u - cw, by, cw, bh);
+    place(fUpd, w - side - uw, by, uw, bh);
+    place(fCopy, w - side - uw - 8 * u - cw, by, cw, bh);
     place(fX, w - 40 * u, 12 * u, 28 * u, 28 * u);
   }
   AboutPicture* fPic;
   Side *fMain, *fAll;
   MapSide* fMap;
-  std::vector<FeatView*> fFeats;
+  std::vector<PicView*> fPics, fColPics;
   std::vector<ItemView*> fItems;
   std::vector<std::pair<std::string, std::string>> fFacts;
   AboutButton *fMore, *fHow, *fCopy, *fUpd, *fX;
@@ -361,7 +350,10 @@ class AboutView : public View {
 }  // namespace
 
 View* openAbout(Window& w, const AboutInfo& i) {
-  View* v = w.openLayer(std::make_unique<AboutView>(w, i), {0, 0}, true);
+  auto made = std::make_unique<AboutView>(w, i);
+  AboutView* about = made.get();
+  View* v = w.openLayer(std::move(made), {0, 0}, true);
+  about->open();
   v->focus();
   return v;
 }

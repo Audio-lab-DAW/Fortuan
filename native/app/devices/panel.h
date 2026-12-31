@@ -478,6 +478,7 @@ class DevicePanel : public ui::View {
   void setReduction(float dB) { if (wantsReduction()) fRed->setLevel(dB / 24); }
   ui::MeterView* reductionView() const { return fRed; }
   void paint(SkCanvas* c, const ui::Ctx& x) override;
+  void paintOver(SkCanvas* c, const ui::Ctx& x) override;  // a bypassed device: dimmed beside its rail
   bool pointer(const PointerEvent& e, SkPoint p) override;
   std::string describe() const override { return "device " + fD.type; }
 

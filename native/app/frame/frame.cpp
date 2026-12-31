@@ -284,6 +284,10 @@ void AppFrame::showStartup() {
     fCrashed = false;  // asked once
     return;
   }
+  if (!fSoundPlayed && !fSafe && prefs.flag("general.startSound") && playStartSound) {  // with the splash or without it
+    fSoundPlayed = true;
+    playStartSound();
+  }
   fStarting = true;  // the system says "in front" while the splash still covers the window
   auto reopened = std::make_shared<bool>(false);
   // step = true: under the splash, called on every frame until it says it is done, so that the splash goes on drawing

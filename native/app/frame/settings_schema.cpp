@@ -70,9 +70,11 @@ std::vector<SettingTab> build() {
     S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
     C("look.density", "Density", "dense", {"dense|Dense", "today|Medium", "roomy|Roomy"}, "How tall the tracks are. Tracks you made taller or lower yourself keep their height", "track height compact spacing"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
+    C("look.hdr", "HDR light", "on", {"off|Off", "soft|Soft", "on|Normal", "strong|Strong"}, "On HDR screens playhead and loud peaks shine brighter than white. All else stays as it is", "hdr edr oled brightness glow"),
     T("look.systemMotion", "Follow the computer's Reduce motion and Dim flashing lights", true, "Accessibility settings of the Mac, animation effects on Windows. Off: Fortuan always moves and flashes", "accessibility animation photosensitive"),
     H("When Fortuan starts"),
     T("general.splash", "Show Fortuan splash screen at start", !std::getenv("FORTUAN_SYSTEM")),
+    T("general.startSound", "Start-up sound", !std::getenv("FORTUAN_SYSTEM"), "A short sound each time Fortuan opens. It is in no song", "startup chime jingle boot audio splash arrival"),
     T("general.fullScreen", "Always start in full screen", false, "Off: Fortuan opens as you left it, with the same size and place", "fullscreen maximize window start-up"),
     T("general.startScreen", "Show start screen at start-up", false, "Recent projects, templates, open a file"),
     T("general.restoreSession", "Reopen last song at start", true, "As you left it, unsaved work too", "session reopen last"),
@@ -198,6 +200,8 @@ std::vector<SettingTab> build() {
   t.push_back({"audio", "Audio", {
     H("Sound card"),
     C("audio.output", "Output device", "", {"|System default"}, "", "sound card speakers headphones"),
+    C("audio.direct", "Straight to DAC", "auto", {"auto|Automatic: on for DACs", "on|On", "mixed|On, system makes numbers", "off|Off"}, "Only Fortuan plays on it, in its own bits. Other programs are silent there. No sound? Choose the third one", "exclusive hog integer bit-perfect direct dac ifi unmixed wasapi"),
+    I("audio.directIs", "What reaches it now", "direct dac exclusive bits khz proof signal path"),
     C("audio.outPair", "Output channels", "0", {"0|1 + 2"}, "Which two outputs of the sound card play", "pair headphones 3 4"),
     C("audio.input", "Input device", "", {"|System default"}, "For recording", "microphone"),
     C("audio.inputChannels", "Input channels", "1+2", {"1+2|Stereo: inputs 1 + 2", "1|Input 1 only", "2|Input 2 only"}, "A track can have its own: right-click its record button. One input = one microphone", "mono stereo left right"),
@@ -312,6 +316,7 @@ std::vector<SettingTab> build() {
   t.push_back({"arrange", "Arrange", {
     H("Grid"),
     C("arrange.snap", "Snap", "auto", {"auto|Smart: follows the zoom and what is there"}, "Same as the Grid button over the tracks"),
+    T("arrange.partFlags", "Song parts as flags", false, "Flags and lines in place of coloured blocks and shading", "sections verse chorus markers"),
     H("Loop"),
     C("arrange.loopAt", "Loop button and key", "playhead", {"playhead|Best bars at playhead", "last|Last loop again"}, "Best bars: takes the bars around the playhead that go round without a gap", "smart loop cycle seamless perfect automatic"),
     C("arrange.loopLength", "Smart loop length", "0", {"0|Best fit", "1|1 bar", "2|2 bars", "4|4 bars", "8|8 bars", "16|16 bars"}, "Best fit: 1 to 8 bars, whichever goes round best", "loop bars automatic"),
@@ -332,6 +337,8 @@ std::vector<SettingTab> build() {
     T("live.black", "Black", true, "Everything goes black while Live is on. Your theme comes back afterwards", "live dark stage theme look"),
     T("live.bigParts", "Larger parts", true, "Parts over tracks are larger", "live big buttons size"),
     T("live.stepBack", "Building tools step back", true, "Editing buttons are fainter while Live is on. They come back under the pointer", "live dim quiet tools"),
+    H("Before going live"),
+    T("live.readyCheck", "Ready check at Live button", true, "Sound card, late buffers, controllers, samples and power, then Go live", "live perform stage check show"),
     // the playhead (Ilja's pick of 23 Dec 2026): Settings > Arrange > Playhead shows these beside a small playhead that
     // does what they say (frame/settings_playhead.cpp); arrange/playhead.h says what each one draws
     H("Playhead marker"),
@@ -373,6 +380,8 @@ std::vector<SettingTab> build() {
     A("project.openBackup", "Open a backup…", "An earlier save of this song, opened as a new tab"),
     A("project.songInfo", "Song info…", "Title, artist, key, tags, notes and cover, saved in the song"),
     A("project.checkFile", "Check file…", "Reads every part of the song file and checks it", "Check"),
+    A("project.checkSound", "Check sound", "Compares the song with how it sounded when saved", "Check", "seal fingerprint same null test"),
+    T("project.seal", "Sound seal", true, "Each save keeps a fingerprint of every device. On another computer or version Fortuan says if the song sounds the same, or what differs", "fingerprint same computer version check null"),
     A("project.collectSamples", "Collect all samples", "Everything inside the song file, so it can be sent", "Collect"),
     A("project.missingSamples", "Find missing samples…", "Samples that were moved or are on another computer", "Find"),
     H("Autosave and backups"),
@@ -453,10 +462,11 @@ std::vector<SettingTab> build() {
     C("improve.format", "Format of new file", "wav", {"wav|WAV", "flac|FLAC (up to 192 kHz)"}),
   }});
   t.push_back({"performance", "Performance", {
-    H("Energy saver"),  // core/energy.h, docs/native-ui/energy-saver.md
+    H("Speed and battery"),  // core/energy.h, docs/native-ui/energy-saver.md
     C("energy.mode", "Energy saver", "off", {"off|Off", "auto|Auto", "on|On"}, "Auto: on battery, or with the computer's low power mode. Sound, timing, recording and export never change",
       "battery laptop power eco low power mode plugged in saving"),
     I("energy.now", "Right now", "battery saving plugged in percent"),
+    H("Details"),  // folded on the page (settings_visual.cpp)
     T("energy.frames", "Fewer frames", true, "30 a second, 60 while you use mouse or keys. The playhead stays smooth", "fps battery"),
     T("energy.meters", "Slower meters", true, "Levels and moving pictures 15 a second", "battery"),
     T("energy.look", "Lighter look", true, "No blurred glass, no soft shadows", "battery blur frost"),
@@ -555,8 +565,11 @@ std::vector<SettingTab> build() {
     A("sys.fresh", "Start fresh", "Every setting as it came. Songs, sounds and plug-ins stay", "Start…"),
   }});
   t.push_back({"developer", "Developer", {
-    H("Sharpness and size"),
+    H("Labs"),
+    A("dev.soundLab", "Sound Lab…", "Pick sounds, straight through your sound card", "Open"),
+    A("dev.sdk", "Desktop SDK…", "Pick how Fortuan looks and works", "Open"),
     A("view.scaleLab", "Scaling Lab…", "A ruler for this screen, and picks of how sharp Fortuan is drawn", "Open"),
+    A("view.nameLab", "Artist Name Lab…", "Find a stage name", "Open"),
     H("Workshop"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
     A("song.rebuild", "Rebuild Song from Audio…", "A WAV becomes tracks, sections and notes that add up to it exactly", "Choose…"),
@@ -575,9 +588,22 @@ std::vector<SettingTab> build() {
       break;
     }
   addMoreSettings(t);  // task NGP: the rest of the page's rows (settings_more.cpp)
+  // Live has its own page (Ilja's pick of 31 Dec 2026): its rows are written with the arrangement's and move here
+  SettingTab live{"live", "Live", {}};
+  for (SettingTab& tab : t) {
+    if (tab.id != "arrange") continue;
+    bool mine = false;
+    std::vector<SettingRow> stay;
+    for (SettingRow& r : tab.rows) {
+      if (r.kind == SettingRow::Header) mine = r.label == "Live" || r.label == "How Live shows" || r.label == "Before going live";
+      (mine ? live.rows : stay).push_back(std::move(r));
+    }
+    tab.rows = std::move(stay);
+  }
+  t.push_back(std::move(live));
   // The tabs in the order of the list (Ilja, 24 Dec 2026: rearranged so that things are found): how the app looks, the
   // song's two views, sound in and out, files, the machine. The blocks above stay where they are in this file.
-  static const char* const order[] = {"general", "system", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
+  static const char* const order[] = {"general", "system", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "live", "project", "export", "performance", "developer"};
   auto place = [](const std::string& id) {
     int n = 0;
     for (const char* o : order) { if (id == o) return n; ++n; }

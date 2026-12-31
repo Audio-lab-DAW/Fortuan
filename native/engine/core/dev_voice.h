@@ -10,6 +10,11 @@
 //     apart, each grain read faster or slower for the formant, and reads them D samples late (D = 2 periods of the
 //     lowest pitch of the You range: 65, 85 or 140 Hz), so every grain is complete when it plays. The sum is divided
 //     by the window sum and multiplied by the square root of its slow average (level kept when the pitch moves).
+// Low delay ("live", 31 Dec 2026), for singing through it: instead of waiting D samples for whole grains, each voice reads
+// the input a few milliseconds back at the changed speed and, when it drifts too near or too far, jumps one period with a
+// crossfade. 4 ms reported; the true delay moves between 2 ms and about 2 ms + one period. It only works for small shifts
+// that keep the singer's own voice, so it is used when Voice is Natural, Formant 0, Pitch within 2 semitones, no One note
+// and no harmony interval; anything else is sung by the grains as before.
 // The output, dry and wet alike, is exactly D frames late: the page's fxLat already sends D (vxLat) to delay
 // compensation for 'voice', so addedLatency stays 0 here (reporting it too would hold the other tracks twice).
 // Glides: Mix, Pitch and Formant glide per sample (8 ms); the other knobs act per grain and are crossfaded by the
@@ -133,6 +138,25 @@ struct Grains {
     void norm(double w2, double& o, double al, bool open) { ws += al * (w2 - ws); const double lv = std::sqrt(std::max(ws, .25)); o *= w2 <= 1e-3 ? 0 : open && ws < 1 ? 1 / (lv * std::max(w2, 1.0)) : lv / (open ? std::max(w2, 1.0) : w2); }
 };
 
+// one voice of the low-delay mode: how far behind it reads (samples) and the reading it is leaving
+struct Tap {
+    double d = -1, d2 = 0; int f = 0, fn = 0;
+    void reset() { d = -1; f = fn = 0; }
+    // r: speed, T: one period, lo: nearest it may read, xf: the longest crossfade
+    double tick(double now, double r, double T, double lo, double xf, const float* X, int64_t XM) {
+        if (d < 0) { d = lo + .5 * T; f = fn = 0; }
+        double y = rd(X, XM, now - std::max(2.0, d));
+        if (f < fn) { const double w = (double)f / fn; y = rd(X, XM, now - std::max(2.0, d2)) * (1 - w) + y * w; d2 += 1 - r; f++; }
+        d += 1 - r;
+        if (f >= fn) {
+            double to = -1;
+            if (d < lo) to = d + T; else if (d > lo + 1.25 * T) to = d - T;
+            if (to >= 0) { d2 = d; d = to; f = 0; fn = std::max(16, (int)std::min(T, xf)); }
+        }
+        return y;
+    }
+};
+
 struct Voice : Processor {
     struct Lane { int64_t dv = 0; double det = 0, pan = 0, fm = 0, g = 1, gv = 0, lf = .11, lp = 0, la = 0, cs = 1, sn = 0, l = 1, r = 0; int hs = 0, ho = 0; bool on = false; };   // gv, l, r: the level and the place now, on their way to g, cs, sn
     const double sr;
@@ -145,6 +169,7 @@ struct Voice : Processor {
     int vo = 0, cls = -1, hn = 0; double hist[48];
     int maxL = 0, minL = 2, W = 0; std::vector<double> dd, rr;
     int64_t D = 0;
+    Tap tap[12]; bool fast = false;
     Grains vox[12]; Lane L[12]; double gC = 0;   // 0 to 7 the voices, 8 and 9 the doubler; a lane that is not on fades out with its last settings
     // the knobs
     std::string rg = "n", ch = "none"; double corr = 0, spd = 0, tune = 0; int key = 0; std::vector<int> sc, hsc; bool keep = true, idw = true;
@@ -164,7 +189,14 @@ struct Voice : Processor {
         (void)tabs();
     }
     static int64_t latOf(double sr, const std::string& r) { const double fmin = r == "l" ? 65 : r == "h" ? 140 : 85; return (int64_t)std::lround(2 * sr / fmin); }
-    int lookAhead() const override { return (int)latOf(sr, p.orStr("rg", "n")); }
+    static int64_t fastLatOf(double sr) { return (int64_t)std::lround(.004 * sr); }
+    // may the low-delay way sing these settings?
+    static bool fastOf(const Params& p) {
+        if (!Params::truthy(p.at("live")) || Params::truthy(p.at("one"))) return false;
+        if (p.orStr("ch", "none") != "none" || p.orNum("fm", 0) != 0 || std::fabs(p.orNum("pitch", 0)) > 2) return false;
+        return std::lround(p.orNum("nv", 1)) <= 1 || p.orStr("harm", "uni") == "uni";
+    }
+    int lookAhead() const override { return (int)(fastOf(p) ? fastLatOf(sr) : latOf(sr, p.orStr("rg", "n"))); }
     void set(const JValue& np) override { Processor::set(np); configure(); }
     // the knobs; also at the first block (the graph gives a device its first settings with init(), which only stores them)
     void configure() {
@@ -172,7 +204,9 @@ struct Voice : Processor {
         const double fmin = rg == "l" ? 65 : rg == "h" ? 140 : 85, sd = dec.sd;
         maxL = (int)std::ceil(sd / fmin); minL = std::max(2, (int)std::floor(sd / 1100)); W = maxL;
         dd.assign(maxL + 3, 0); rr.assign(maxL + 3, 0);
-        const int64_t d2 = latOf(sr, rg); if (D != d2) { D = d2; for (Grains& g : vox) g.reset(); }
+        const bool was = fast; fast = fastOf(p);
+        const int64_t d2 = fast ? fastLatOf(sr) : latOf(sr, rg); if (D != d2) { D = d2; for (Grains& g : vox) g.reset(); }
+        if (was != fast) { for (Tap& t : tap) t.reset(); if (!first) wvS.snap(0); }   // fade over from the dry voice
         corr = clampd(p.orNum("corr", 0), 0, 100) / 100; spd = std::max(0.0, p.orNum("spd", 0)); tune = p.orNum("tune", 0);
         key = (int)p.orNum("key", 0);
         static const struct { const char* n; int s[12]; int k; } SC[] = {
@@ -310,12 +344,21 @@ struct Voice : Processor {
             if (quiet >= SZ) { oL[i] = 0; oR[i] = 0; continue; }
             if (wv <= 0) { oL[i] = (float)dl; oR[i] = (float)dr; continue; }
             double sL = 0, sR = 0, o;
+            // low delay: the correction of the newest mark, and one period of the voice
+            const int64_t nm = (MK.head - 1) & MK.M; const bool voiced = fast && MK.head > 0 && mv[nm];
+            const double T = vo ? Tc : sr * .005;
             for (int v = 0; v < 12; v++) {
                 Lane& Q = L[v]; Grains& gx = vox[v];
                 Q.gv = Q.g + (Q.gv - Q.g) * gC; if (std::fabs(Q.gv - Q.g) < 1e-9) Q.gv = Q.g;
-                if (!Q.on && Q.gv == 0) { gx.reset(); continue; }
+                if (!Q.on && Q.gv == 0) { gx.reset(); tap[v].reset(); continue; }
                 Q.l = Q.cs + (Q.l - Q.cs) * gC; if (std::fabs(Q.l - Q.cs) < 1e-9) Q.l = Q.cs;
                 Q.r = Q.sn + (Q.r - Q.sn) * gC; if (std::fabs(Q.r - Q.sn) < 1e-9) Q.r = Q.sn;
+                if (fast) {
+                    double rr2 = 1;
+                    if (voiced) rr2 = std::exp2((ms[nm] + pitS.v + (Q.det + Q.la * std::sin(kTau * Q.lf * (double)n / sr + Q.lp)) / 100) / 12);
+                    o = tap[v].tick((double)(n - 1 - Q.dv), rr2, T, .002 * sr, .006 * sr, X.data(), XM);
+                    const double s = o * Q.gv; sL += s * Q.l; sR += s * Q.r; continue;
+                }
                 const double t = (double)(n - 1 - D - Q.dv);
                 if (t >= gx.due) gx.feed(t, MK, [&](int64_t k, double& rr2, double& F) { par(Q, k, rr2, F); });
                 const double ws = gx.tick(t, X.data(), XM, o); gx.norm(ws, o, .002, one);

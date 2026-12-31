@@ -19,6 +19,7 @@
 #include "include/core/SkFont.h"
 #include "include/core/SkPaint.h"
 #include "json.h"
+#include "labs/labs.h"
 #include "pianoroll/piano_roll.h"
 #include "arrange/lane_hand.h"
 #include "rest/clip_menu.h"
@@ -662,6 +663,7 @@ void install(AppCore& app) {
   installSongKey(app, C);
   installPicker(app, C);
   installNames(app, C);
+  labs::installLabs(app);
   installVoices(app, C);
   installTake(app, C);
   installSync(app, C);

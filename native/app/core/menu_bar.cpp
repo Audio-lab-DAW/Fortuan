@@ -557,8 +557,6 @@ const BarLine kBar[] = {
     item("Map", "view.map"),
     item("Browser", "view.browser"),
     item("Presets", "view.presets"),
-    item("Sound Lab", "view.soundPicker"),
-    item("Artist Name Lab", "view.nameLab"),
     item("Favourites", "view.favourites"),
     item("Samples", "view.samples"),
     item("Stash", "view.stash"),
@@ -669,8 +667,6 @@ const BarLine kBar[] = {
     item("OSC Remote Control…", "osc.panel"),
     line(),
     item("Notifications…", "view.notifications"),
-    item("Scaling Lab…", "view.scaleLab"),
-    item("Workshop: Every Setting by Its Id", "view.workshop"),
     item("Workshop: Commands, Macros and My Toolbar", "view.commandsTab"),
     item("What Is Changed", "view.whatIsChanged"),
 

@@ -75,7 +75,7 @@ static void lowTick(bool soon) {
     LowBuffer& B = gLowB; const int64_t now = steadyNs();
     std::unique_lock<std::mutex> g(E.devLock, std::try_to_lock);
     if (!g.owns_lock() || !E.isOpen.load() || !E.dev || E.devGone.load()) return;
-    const uint64_t drops = E.stream.overloads.load(), un = E.monUnder.load();
+    const uint64_t drops = E.stream.overloads.load() + shieldLate(), un = E.monUnder.load();
     if (B.set && !B.counting && now - B.since > LowBuffer::GRACE) { B.counting = true; B.drops = drops; B.unders = un; }   // the change itself does not count
     if (B.set && B.counting) {
         if (drops < B.drops) B.drops = drops;   // the counters were set back

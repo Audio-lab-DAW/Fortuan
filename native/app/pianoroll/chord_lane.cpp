@@ -1,5 +1,6 @@
 // Fortuan Native (task NTE): editing the song's chord lane (see chord_lane.h).
 #include "pianoroll/chord_lane.h"
+#include "song/song.h"
 
 #include <algorithm>
 #include <cmath>
@@ -76,6 +77,11 @@ std::string roman(const Key7& k, const LaneChord& c) {
   const auto& iv = chordQ(c.q).iv;
   if (has(iv, 3) && !has(iv, 4)) for (char& ch : s) { if (ch == 'I') ch = 'i'; else if (ch == 'V') ch = 'v'; }
   return s + (has(iv, 6) && has(iv, 3) && !has(iv, 7) ? "°" : "");
+}
+
+SkColor chordColor(int root) {
+  const auto& c = song::sectionColors();
+  return c[(size_t)(((root % 12 + 12) % 12) * 7 % 12) % c.size()];
 }
 
 int chordJob(const Key7& k, const LaneChord& c) {

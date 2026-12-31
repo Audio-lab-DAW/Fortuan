@@ -146,17 +146,16 @@ bool MixerPanel::dropAt(SkPoint win, int from, int slot, bool copy, int& track, 
   const SkRect w = s->winRect();
   const int n = (int)(s->master() ? S->masterFx : S->tracks[s->track()].fx).size();
   const SkRect a = s->fxRect(0);
-  const float top = s->openSec() == kSecFx ? std::max(a.top(), s->moreRect().top()) : a.top();
-  if (win.y() < w.top() + top - 24 || win.y() > w.top() + s->fxRect(std::max(n, wellRows())).bottom()) return false;
+  const bool slots = s->fxScrollMax() > 0;  // more effects than slots: they scroll there
+  const float top = s->openSec() == kSecFx ? std::max(a.top(), s->moreRect().top()) : slots ? s->fxListRect().top() : a.top();
+  if (win.y() < w.top() + top - 24 || win.y() > w.top() + (slots ? s->fxListRect() : s->fxRect(std::max(n, wellRows()))).bottom()) return false;
   track = s->track();
-  at = std::clamp((int)std::floor((win.y() - w.top() - a.top()) / 17 + 0.5f), 0, n);
-  if (s->openSec() == kSecFx) {  // an opened channel: its effects stand further apart
-    at = 0;
-    while (at < n && win.y() > w.top() + s->fxRect(at).centerY()) ++at;
-  }
+  at = 0;
+  while (at < n && win.y() > w.top() + s->fxRect(at).centerY()) ++at;
   if (track == from && !copy && (at == slot || at == slot + 1)) at = slot;  // back where it was
   SkRect r = s->fxRect(at);
   if (const SkRect box = s->openListRect(); !box.isEmpty()) r.offsetTo(r.left(), std::clamp(r.top(), box.top() + 1.5f, box.bottom()));  // the line stays in the opened box
+  else if (slots) r.offsetTo(r.left(), std::clamp(r.top(), s->fxListRect().top() + 1.5f, s->fxListRect().bottom()));
   r.offset(w.left(), w.top());
   line = SkRect::MakeXYWH(r.left(), r.top() - 1.5f, r.width(), 2);
   return true;
@@ -172,6 +171,9 @@ void MixerPanel::fxDragMove(int from, int slot, SkPoint win, bool copy) {
   int t = -1, at = 0;
   SkRect l;
   fDropOn = true;
+  if (MixerStrip* s = stripAt(win))  // held over a mark of the slots: they move on that way
+    for (bool below : {false, true})
+      if (s->fxMark(below).makeOffset(s->winRect().left(), s->winRect().top()).contains(win.x(), win.y())) { s->scrollFx(below ? -6 : 6); break; }
   fDropOk = S && dropAt(win, from, slot, copy, t, at, l);
   if (!fDropOk) return;
   const SkRect me = winRect();

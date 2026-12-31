@@ -4,6 +4,7 @@
 // methods are textbook ones: the TPT state-variable filter (Zavalishin, "The Art of VA Filter Design", and
 // Simper's SVF notes), PolyBLEP (Valimaki and Huovilainen), xorshift32 (Marsaglia). No third-party code.
 #pragma once
+#include "../dsp/al_same.h"
 #include "../dsp/al_filters.h"
 #include <cmath>
 #include <algorithm>
@@ -17,8 +18,8 @@ constexpr double PI = 3.14159265358979323846;
 constexpr double TAU = 2 * PI;
 
 inline double clamp(double v, double a, double b) { return v < a ? a : v > b ? b : v; }
-inline double mtof(double n) { return 440.0 * std::pow(2.0, (n - 69.0) / 12.0); }
-inline double dbToGain(double db) { return std::pow(10.0, db / 20.0); }
+inline double mtof(double n) { return 440.0 * al::smath::pow(2.0, (n - 69.0) / 12.0); }
+inline double dbToGain(double db) { return al::smath::pow(10.0, db / 20.0); }
 // a value that has fallen this far is zero: keeps denormals out of the filters' state
 inline double flush(double v) { return (v > -1e-20 && v < 1e-20) ? 0.0 : v; }
 
@@ -74,7 +75,7 @@ struct Osc {
 // a gain that follows its target in about `ms` milliseconds (one pole): settings move without clicks
 struct Smooth {
     double v = 0, t = 0, c = 0;
-    void init(double ms, double sr) { c = std::exp(-1.0 / (ms * 0.001 * sr)); }
+    void init(double ms, double sr) { c = al::smath::exp(-1.0 / (ms * 0.001 * sr)); }
     void snap(double x) { v = t = x; }
     double tick() { v = t + (v - t) * c; return v; }
 };
@@ -86,12 +87,12 @@ struct ExpEnv {
     void start(double pk, double att, double dec, double sr, double fl = 0.0008) {
         peak = pk; floorV = fl; nAtt = std::max(1L, (long)std::lround(att * sr)); nEnd = std::max(nAtt + 1, (long)std::lround(dec * sr));
         up = pk / (double)nAtt; v = 0; n = 0; on = true;
-        mul = std::pow(fl / std::max(1e-9, pk), 1.0 / (double)(nEnd - nAtt));
+        mul = al::smath::pow(fl / std::max(1e-9, pk), 1.0 / (double)(nEnd - nAtt));
     }
     // from where it is now, down to `to` in `sec`
     void fall(double from, double to, double sec, double sr) {
         v = from; peak = from; nAtt = 0; n = 0; nEnd = std::max(1L, (long)std::lround(sec * sr)); floorV = to;
-        mul = std::pow(std::max(1e-9, to) / std::max(1e-9, from), 1.0 / (double)nEnd); on = true;
+        mul = al::smath::pow(std::max(1e-9, to) / std::max(1e-9, from), 1.0 / (double)nEnd); on = true;
     }
     double tick() {
         if (!on) return 0;
@@ -111,7 +112,7 @@ struct Halfband2x {
         const double be = 10.2, d = bi0(be); double sm = 0;
         for (int n = 0; n < L; n++) {
             const int m = n - M; const double r = (double)m / M, w = bi0(be * std::sqrt(std::max(0.0, 1 - r * r))) / d;
-            const double sn = m == 0 ? .5 : (m % 2 == 0 ? 0 : std::sin(PI * m / 2) / (PI * m));
+            const double sn = m == 0 ? .5 : (m % 2 == 0 ? 0 : al::smath::sin(PI * m / 2) / (PI * m));
             h[n] = sn * w; sm += h[n];
         }
         for (double& x : h) x /= sm;
@@ -132,7 +133,7 @@ struct Seg {
     double a = 0, b = 0, E = 0, r = 0, x = 1, c = 0; long n = 1, i = 0;
     void set(double from, double to, double len, double curve) {
         a = from; b = to; n = std::max(1L, (long)std::lround(len)); i = 0; c = curve; x = 1;
-        if (c > 1e-4) { E = std::exp(-c); r = std::exp(-c / (double)n); } else { E = 0; r = 0; }
+        if (c > 1e-4) { E = al::smath::exp(-c); r = al::smath::exp(-c / (double)n); } else { E = 0; r = 0; }
     }
     bool done() const { return i >= n; }
     double tick() {
@@ -164,7 +165,7 @@ struct Adsr {
 // equal-power pan of a mono sound, p in [-1, 1]
 inline void panGains(double p, double& gl, double& gr) {
     const double x = (clamp(p, -1, 1) + 1) * 0.5;
-    gl = std::cos(x * PI * 0.5); gr = std::sin(x * PI * 0.5);
+    gl = al::smath::cos(x * PI * 0.5); gr = al::smath::sin(x * PI * 0.5);
 }
 
 }  // namespace dsp

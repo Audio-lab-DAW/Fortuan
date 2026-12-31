@@ -451,10 +451,61 @@ int main(int argc, char** argv) {
       copies::open(*a.app, 0);
       a.settle(.3);
       const std::string standard = std::string("★ Standard · ") + copies::sizeText(copies::sizeOf(copies::planFor(S, 0, false, true)).bytes);
-      check(a.pick("Whole keyboard") && a.find(standard) && a.find("Every key · 340 MB"), "the window shows each closeness with its size");
+      check(a.pick("Live") && a.find("★ Fine · 102 MB"), "for Live it recommends Fine");
+      check(a.pick("Sending") && a.find("★ Light · 38 MB"), "for Sending it recommends Light");
+      check(a.pick("Instrument") && a.find(standard) && a.find("Every key · 340 MB"), "the window shows each closeness with its size");
       a.png("5-keys.png");
+      check(a.pick("Snapshot") && !a.find("Add sound as it is now"), "a snapshot is samples only: no dials, no versions");
+      a.png("6-snapshot.png");
+      check(a.pick("Dynamic snapshot") && a.find("Add sound as it is now"), "a dynamic snapshot has them again");
       if (rest::Sheet* sh = rest::findSheet("keep-dials")) sh->close();
       a.settle(.3);
+      {  // a snapshot records and plays with no dial at all
+        std::string done = "?";
+        copies::Plan still = copies::planFor(S, 0, false, false);
+        still.dials.clear();
+        copies::make(*a.app, still, [](double, double) {}, [&](std::string e) { done = e; });
+        check(a.until([&] { return !copies::busy(); }, 150) && done.empty() && S.isCopy(0), "a snapshot is recorded " + done);
+        if (S.isCopy(0)) {
+          const double d = apart(real, heard(a));
+          check(d < 2.5, "and sounds like the instrument: " + n2(d) + " dB apart");
+          S.undo();
+          a.app->arrangement()->edited(true);
+        }
+      }
+      {  // eight dials, the most a dynamic snapshot keeps
+        copies::Plan many = copies::planFor(S, 0, false, false);
+        for (const copies::Dial& d : copies::dialsOf(S, 0))
+          if ((int)many.dials.size() < copies::kDials && std::none_of(many.dials.begin(), many.dials.end(), [&](const copies::Dial& o) { return o.d.k == d.d.k; })) many.dials.push_back(d);
+        std::string done = "?";
+        const size_t n = many.dials.size();
+        for (copies::Dial& d : many.dials) d.steps = std::min(d.steps, 3);
+        copies::make(*a.app, many, [](double, double) {}, [&](std::string e) { done = e; });
+        check(n == 8 && a.until([&] { return !copies::busy(); }, 400) && done.empty() && S.isCopy(0), "eight dials are recorded " + done);
+        if (S.isCopy(0)) {
+          dev::CopyFace face;
+          check(dev::readCopyType(std::string(S.trackValue(0).get("inst").get("preset").str()), face) && face.dials.size() == 8, "the copy has all eight");
+          const double d = apart(real, heard(a));
+          check(d < 3, "untouched it sounds like the instrument: " + n2(d) + " dB apart");
+          S.undo();
+          a.app->arrangement()->edited(true);
+        }
+      }
+      {  // several tracks in one go, one after the other
+        S.duplicateTracks({0});
+        a.app->arrangement()->edited(true);
+        a.settle(.3);
+        check(S.tracks.size() == 2 && copies::plugTracks(S).empty(), "two tracks, neither with a plug-in");
+        int made = -1, last = 0;
+        std::string end = "?";
+        std::vector<copies::Plan> two{copies::planFor(S, 0, false, false), copies::planFor(S, 1, false, false)};
+        copies::makeAll(*a.app, two, [&](int i, double, double) { last = std::max(last, i); }, [&](int n, std::string e) { made = n; end = e; });
+        check(a.until([&] { return made >= 0; }, 400) && made == 2 && end.empty() && last == 1 && S.isCopy(0) && S.isCopy(1), "both are recorded in one go " + end);
+        for (int i = 0; i < 3; ++i) S.undo();
+        a.app->arrangement()->edited(true);
+        a.settle(.3);
+        check(S.tracks.size() == 1 && !S.isCopy(0), "undo takes it back");
+      }
       std::string why = "?";
       const copies::Plan p = copies::planFor(S, 0, false, true);
       const auto t1 = std::chrono::steady_clock::now();

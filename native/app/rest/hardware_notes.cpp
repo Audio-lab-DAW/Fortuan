@@ -1,5 +1,6 @@
 // Fortuan Native: the notes of the instrument Outboard (native/instruments/outbi.cpp) to the synths on the desk. The engine stamps each
-// with the moment it leaves; a thread here waits for it and sends it to its MIDI output. It runs only while such an instrument
+// with the moment it leaves; a thread here hands it to its MIDI output a little before when that output keeps the time itself
+// (MidiSystem::sendAt), and waits for the moment otherwise. It runs only while such an instrument
 // stands in the song.
 #include <algorithm>
 #include <atomic>
@@ -23,8 +24,8 @@
 
 namespace fn::rest {
 namespace {
-using Send = std::function<void(const unsigned char*, int)>;
-using Ports = std::map<std::string, Send>;
+struct Out { std::function<void(const unsigned char*, int)> send; std::function<bool(const unsigned char*, int, int64_t)> early = nullptr; };
+using Ports = std::map<std::string, Out>;
 int64_t nowNs() { return (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 struct NoteSender {
@@ -44,13 +45,19 @@ struct NoteSender {
           std::shared_ptr<const Ports> ps;
           { std::lock_guard<std::mutex> g(m); ps = ports; }
           const int64_t now = nowNs();
-          size_t k = 0;
-          for (; k < wait.size(); ++k) {
-            const auto& n = wait[k];
-            if (n.ns > now + 200000 && n.ns < now + 2000000000LL) break;  // (a time further away is a broken stamp: at once)
-            if (const auto it = ps->find(n.port); it != ps->end()) it->second(n.b, (n.b[0] & 0xe0) == 0xc0 ? 2 : 3);  // program and pressure are two bytes long
-          }
-          wait.erase(wait.begin(), wait.begin() + (long)k);
+          // in order for each output, so a note never passes the one before it
+          std::vector<std::string> behind;
+          std::erase_if(wait, [&](const song::Engine::HardwareNote& n) {
+            if (std::find(behind.begin(), behind.end(), n.port) != behind.end()) return false;
+            const bool due = n.ns <= now + 200000 || n.ns >= now + 2000000000LL;  // (a time further away is a broken stamp: at once)
+            const auto it = ps->find(n.port);
+            const int len = (n.b[0] & 0xe0) == 0xc0 ? 2 : 3;  // program and pressure are two bytes long
+            if (it == ps->end()) return due;
+            if (n.ns > now && n.ns < now + 20000000LL && it->second.early && it->second.early(n.b, len, n.ns)) return true;
+            if (!due) { behind.push_back(n.port); return false; }
+            it->second.send(n.b, len);
+            return true;
+          });
         }
         std::this_thread::sleep_for(std::chrono::microseconds(500));
       }
@@ -90,9 +97,10 @@ class NotePump : public ui::View {  // owns the thread's life, and looks once a 
       if (p.input || use.count(p.name) || std::find(names.begin(), names.end(), p.name) == names.end()) continue;
       seen.push_back(p.id);
       if (!M->open(p.id)) continue;
-      use[p.name] = [M, id = p.id](const unsigned char* b, int n) { M->send(id, b, (size_t)n); };
+      use[p.name] = {[M, id = p.id](const unsigned char* b, int n) { M->send(id, b, (size_t)n); },
+                     [M, id = p.id](const unsigned char* b, int n, int64_t at) { return M->sendAt(id, b, (size_t)n, at); }};
     }
-    for (auto& sp : syncPorts()) if (sp.send) use[sp.name] = [send = sp.send](const unsigned char* b, int n) { send(b, n, 0); };  // tests
+    for (auto& sp : syncPorts()) if (sp.send) use[sp.name] = {[send = sp.send](const unsigned char* b, int n) { send(b, n, 0); }};  // tests
     if (seen != fSeen || !notes().run) { fSeen = seen; notes().set(std::move(use)); }
     notes().start(&A->engine());
     wakeAt(fNow + 1);

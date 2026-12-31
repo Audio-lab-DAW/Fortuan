@@ -13,6 +13,7 @@
 #include "arrange/lane_hand.h"
 #include "arrange/measure.h"
 #include "arrange/range_box.h"
+#include "song/carry.h"
 
 namespace fn::ui {
 
@@ -320,6 +321,18 @@ void ArrangeScreen::rangeMenu(SkPoint at) {
   items.push_back({"-"});
   add("Loop this range", [this, a, b] { loopRange(a, b); });
   add("Play from here", [this, a] { play(a); });
+  if (!rangeSel().tracks.empty() && more.empty()) {
+    // wishes on the song (song/carry.h)
+    auto carry = [this](bool rise) {
+      const song::RangeSel r = rangeSel();
+      std::string said;
+      const bool ok = fSong->carryRange(r, song::carryUntil(*fSong, r.b), rise, said);
+      if (ok) edited(true);
+      if (window()) window()->notify(said, 0);
+    };
+    add("Keep Going Into Drop", [carry] { carry(false); });
+    add("Keep Rising Into Drop", [carry] { carry(true); });
+  }
   if (!rangeSel().tracks.empty()) {
     add("Mute what is inside", [this] { rangeMute(); });
     add("Split clips at its edges", [this] { rangeSplit(); });

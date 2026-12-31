@@ -581,7 +581,8 @@ private:
         if (!hears_) return;
         for (Dial& x : dials_) if (x.fromLane) { sendSet(x, x.lane); x.fromLane = false; }
         uint32_t port, type, n;
-        while (fromUi_.get(port, type, n, inMsg_.data())) for (Seq& s : seqs_) if (s.p->in && s.p->index == port) s.add(0, type, n, inMsg_.data());
+        const size_t upTo = fromUi_.now();
+        while (fromUi_.get(port, type, n, inMsg_.data(), upTo)) for (Seq& s : seqs_) if (s.p->in && s.p->index == port) s.add(0, type, n, inMsg_.data());
         if (askAll_.exchange(false) && !d.params.empty()) { const Ids& k = Ids::get(); Object o(k.patchGet); hears_->add(0, k.Object, o.n, o.b); }
     }
     void note(const NoteEvent& n, int frames) {
