@@ -1,0 +1,69 @@
+# Fortuan sign-in server
+
+An account is never needed to use Fortuan. It is for later: settings, presets and shared pages.
+This version keeps the address, the ways in and the computers. Nothing else. No password.
+
+A Cloudflare Worker with a D1 database, on the free plan. `npm install && npm test` runs it on a local database;
+`npm run dev` serves it. Ways in and mail services show up only when their keys are set, so it runs with none.
+
+## One way in for everything
+1. App: `POST /api/start {computer}` gives `id`, `wait`, a six-digit `number`, and `open`, the page for the browser.
+2. Email: the mail has one button and, in its own strip under it, a six-digit code.
+   Button: `GET /o/T` sends that computer's browser to `http://127.0.0.1:PORT/signin?t=T` (the app gave `port` at
+   start and listens there). The app answers it and calls `POST /api/open {t}` with its wait key. Both keys must be of
+   one sign-in, so a tricked press gives nobody else access, and a scanner opening the page changes nothing.
+   Pressed on a phone or from another network, or with the app silent for a minute, `/o/T` shows a page that says
+   to type the code instead (with a link to go on, except on a phone).
+   Code (mail read elsewhere): typed in Fortuan (`POST /api/code {id, code}`) or the browser page. Five tries a
+   sign-in, twenty a day an address.
+   A service or a passkey: in the browser, then one press under the same number. A passkey is never required.
+3. App: `GET /api/wait` with the wait key, about every 2 s while its window is open, gets the session key once.
+
+A signed-in computer can let a new one in by its number (`POST /api/letin`), and add ways in (start with its key).
+Also: `/api/me`, `/api/signout`, `/api/signout-all`, `DELETE /api/account`, `/api/ways`, `/api/health`.
+
+## What keeps it working
+- Amazon SES sends (main; paid per mail, `SES_DAY` caps a day, 1,000 unless set). Behind it, taking turns between two
+  groups: Brevo, Mailjet, Resend, SMTP2GO, AhaSend (300 + 200 + 100 + 200 + 200 a day free, checked 30 Dec 2026; SMTP2GO and AhaSend 1,000 a month). Any of them may be left out. Set a service's keys only
+  after a real test mail through it arrived in Gmail, Outlook and iCloud. Resend and Brevo stand behind Cloudflare, like this server. Error, full or
+  5 s silent: the next. Limits are counted here.
+- "Accepted" is not "arrived": with delivery reports set up, a mail not delivered in 30 s goes once more through the
+  other group, a refused address is shown at once, and a service that is often late rests. "Send again" uses
+  another service; after two mails the ways without mail stand first.
+- Above 80 % of the day, mail goes only to addresses that already have an account, and OWNER_EMAIL is told.
+- The four services, passkeys and letting in from another computer need no mail.
+- A signed-in computer keeps its key for a year. Any server fault answers 503, never "signed out": the app
+  must keep its key on anything but 401, and never make opening a song wait for this server.
+- With `PASS_KEY` (an Ed25519 private key as JWK) the app gets a signed pass it can check by itself.
+- A new computer on an account that has others: a mail with "sign it out".
+- The same code runs on any machine with Node 22 and SQLite: `npm run node` (`src/sqlite.js`, `node.js`).
+- Not built: copying accounts to a second server, a second address in the app, daily encrypted copies, a guard
+  that tries a sign-in. A backup without a disk (Amazon Lambda) would need another store than SQLite.
+  Until then, while Cloudflare is down, nobody new can sign in.
+
+## Secrets (`wrangler secret put NAME`, on the Mac mini, never in a file or a chat)
+`ORIGIN` (the server's own address), `PASS_KEY`, `MAIL_FROM`, `OWNER_EMAIL`, `OWNER_KEY`,
+`RESEND_KEY`, `MAILJET_KEY`, `MAILJET_SECRET`, `SMTP2GO_KEY`, `BREVO_KEY`,
+`SES_KEY_ID`, `SES_SECRET` (an IAM key that may only send), `SES_REGION` (eu-central-1 unless set), `SES_DAY`, `AHASEND_KEY`, `AHASEND_ACCOUNT`, `AHASEND_HOOK`, `HOOK_KEY`, `RESEND_HOOK`, `MAIL_FROM2` (optional second sender, Mailjet and SMTP2GO),
+`GOOGLE_ID`, `GOOGLE_SECRET`, `MICROSOFT_ID`, `MICROSOFT_SECRET`, `DISCORD_ID`, `DISCORD_SECRET`, `GITHUB_ID`, `GITHUB_SECRET`.
+Return address to register with each service: `ORIGIN/auth/google/back` (same for the others).
+
+## Delivery reports (webhooks), set up at each service
+Amazon: an SNS topic for Delivery, Bounce and Reject, subscribed over HTTPS to `ORIGIN/hook/ses/KEY`
+(confirmed by the server itself).
+Resend: `ORIGIN/hook/resend`, events delivered, bounced, failed; put its signing secret in `RESEND_HOOK`.
+AhaSend: `ORIGIN/hook/ahasend`, delivered, bounced, failed; its signing secret in `AHASEND_HOOK`.
+The others do not sign, so their address holds `HOOK_KEY` (32 random characters):
+`ORIGIN/hook/mailjet/KEY` (sent, bounce, blocked; grouped is fine), `ORIGIN/hook/smtp2go/KEY` (delivered, bounce,
+reject; JSON), `ORIGIN/hook/brevo/KEY` (delivered, hard bounce, blocked, invalid email).
+
+Not built: the guard that signs in with real test mailboxes through each service and reads them back. It runs
+outside Cloudflare, needs the server online, and must warn by something else than these mail services.
+
+## Real-send test
+`node tools/mailtest.mjs you@example.com` sends one real mail through each service that has keys in `.dev.vars`;
+add `--takeover` to break the earlier services on purpose and see each backup take over.
+
+## Before it goes online
+Set ORIGIN (passkeys are tied to it). SPF, DKIM and DMARC for each mail service before the first mail.
+A privacy row in PRIVACY.md with the app's window. One real run of each way in.
