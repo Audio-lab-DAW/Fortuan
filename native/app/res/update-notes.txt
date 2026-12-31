@@ -35,6 +35,7 @@ v1.872 [new Effects] Strip, a whole chain in one device. Drum Bus grew: Drums, V
 v1.872 [new Effects] Outboard. Hardware effects and synths in your song, in time.
 v1.872 [new Files] Crunch in Upsample File. New grain for sharper, denser detail, saved as a new file.
 v1.872 [new Instruments] Layer instruments in Electrum. Up to four at once, each on its own keys.
+v1.872 [better Sound] No gaps when it gets heavy. A moment that comes too late is carried over, and your samples stay in memory.
 v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [new Help] How it works, in About. Fortuan's parts on one screen, from your hands to your ears.
 v1.872 [new Instruments] Freeze copies the whole keyboard. Freeze, Keep dials, Whole keyboard: play it on any key, soft or hard.
