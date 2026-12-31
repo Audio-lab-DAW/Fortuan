@@ -885,7 +885,7 @@ class ThalEngine : public Engine {
     });
   }
   std::string playedLine() const {
-    return "{\"cmd\":\"played\",\"ids\":\"" + listOf(liveIds) + "\",\"now\":\"" + listOf(liveArmed) + "\",\"on\":" + (lowMonitor ? "true}" : "false}");
+    return "{\"cmd\":\"played\",\"ids\":\"" + listOf(liveIds) + "\",\"now\":\"" + listOf(liveArmed) + "\",\"on\":" + (lowMonitor ? "true" : "false") + ",\"slow\":" + std::to_string((int)slowMs) + "}";
   }
   // the live tracks as the engine wants them: a JSON list inside a JSON string
   static std::string listOf(const std::vector<std::string>& ids) {

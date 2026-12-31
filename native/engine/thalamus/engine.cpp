@@ -91,6 +91,7 @@
 // alengine 0.25, new rule 1.76: {"cmd":"played","ids":"[ids]","now":"[ids]","on":bool} names the tracks that may be played live
 //   and those about to be (armed). While such a track is played or sung on it waits for nobody (no compensation hold, no early
 //   shift), and its own clips stay in time with the others: BusGraph::lowStep. Renders and exports never see it.
+//   "slow": ms (0 = off): such a track also leaves out its own effects that take its effects' delay over that (BusGraph::slowSkip).
 // alengine 0.26 (task NB H30 step 1): the effect 'etape' (Echo Tape, core/dev_echotape.h), native only.
 // alengine 0.27 (task NB H30 step 2): Echo Tape's Swing, Pulse, Pattern's tap swing and pan shapes (patpan).
 //   Also Acid v2 (lane L's SND-7): a diode-style ladder with the drive in the loop, the accent capacitor, Accent decay,
