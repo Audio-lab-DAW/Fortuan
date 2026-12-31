@@ -201,6 +201,12 @@ const std::map<std::string, Icon>& icons() {
       {"keys.set", [](const P& p) { p.frame(-17, -3, 14, 12, p.hi, 2.5f); p.box(4, -3, 14, 12, p.acc, 2.5f); p.arc(0, -2, 9, 215, 105, p.hi); p.poly({{8.2f, -11}, {7.2f, -6.6f}, {2.9f, -7.6f}}, p.hi); }},
       {"keys.layout", [](const P& p) { keyboard(p); }},
       {"keyboard.shiftKeys", [](const P& p) { keycap(p, -9, 0, 14, p.hi); p.poly({{-13, 1}, {-9, -3.5f}, {-5, 1}}, p.acc, 1.6f); p.line(-9, -3, -9, 3, p.acc, 1.6f); p.line(1, 0, 5, 0, p.lo); p.line(3, -2, 3, 2, p.lo); keycap(p, 12, 0, 11, p.hi); }},
+      {"tool.more", [](const P& p) { mouse(p, -8); p.pointer(6, -6, p.acc); }},
+      {"picker.page", [](const P& p) { p.pads(-16, -9, 3, 2, 8, 2.5f, [&p](int i, int j) { return i == 1 && j == 0 ? p.acc : p.lo; }); p.pointer(-2, -4, p.hi); }},
+      {"deck.page", [](const P& p) { for (int i = 0; i < 6; ++i) { const float X = -11 + (i % 3) * 11.f, Y = i < 3 ? -5.5f : 5.5f; p.ring(X, Y, 3.8f, i == 0 ? p.acc : p.hi, 1.4f); p.line(X, Y, X + 2, Y - 3, i == 0 ? p.acc : p.hi, 1.3f); } }},
+      {"performance.frameLimit", [](const P& p) { screen(p); faster(p, -5, -2.5f, p.acc); }},
+      {"performance.mixerRate", [](const P& p) { fader(p, -11, p.hi); fader(p, -1, p.hi); faster(p, 8, 0, p.acc); }},
+      {"export.format", [](const P& p) { p.sheet(-8, -11, 17, 22); p.bars(-5.5f, 3, 5, 2.6f, 1.6f, p.acc, 9); }},
       {"keyboard.keepKeys", [](const P& p) { keycap(p, -8, 0, 14, p.hi); p.check(9, 0, 5, p.ok); }},
       // ---- mixer
       {"mixer.channelNumber", [](const P& p) { strip(p); p.line(-2, -8, -3.2f, 0, p.acc, 1.5f); p.line(3, -8, 1.8f, 0, p.acc, 1.5f); p.line(-5, -5.6f, 5, -5.6f, p.acc, 1.5f); p.line(-5.6f, -2.4f, 4.4f, -2.4f, p.acc, 1.5f); }},

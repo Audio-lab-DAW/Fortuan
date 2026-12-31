@@ -654,7 +654,10 @@ void MixerStrip::paintTiles(SkCanvas* c, const Ctx& x, SkColor col) {
         c->drawRect(m, fillP(pageC(kWell)));
         const std::string n = std::to_string(fxHidden(below)) + (m.width() >= 60 ? " more" : "");
         const float w = txtW(x, n, 9, false, true), x0 = std::round(m.centerX() - (w + 10) / 2);
-        tri(c, x0 + 3, m.centerY(), 2.8f, below, inkC());
+        c->save();
+        if (!below) c->scale(1, -1), c->translate(0, -2 * m.centerY());  // the upper one points up
+        tri(c, x0 + 3, m.centerY(), 2.8f, true, inkC());
+        c->restore();
         drawTxt(c, x, n, x0 + 10, m.centerY() + 3.2f, 9, inkC(), m.width() - 12, false, true);
       }
   }
