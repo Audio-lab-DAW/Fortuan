@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the note editor as a floating window (Ilja, 23 Dec 2026: "like we had it in the web version", and a
 // real floating window, not a strip docked under the tracks). The same PianoRoll, the same round bars of icon buttons
 // the editor inside a clip has, now at the top of a window that stands over the arrangement:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Vocal's real voices, line by line (28 Dec 2026, wave 2 of the vocals). A network (network.h) sings the lines of the lead, the
 // doubles and the harmonies one after the other. A line never sung before is silent until it is there; one that was edited goes on in its last
 // version until then. Nothing else stands in for it (Ilja, 29 Dec 2026: no robot voice where a real one is meant).

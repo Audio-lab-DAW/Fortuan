@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: reference tracks, as in the old app (references.h). Up to eight finished songs, each brought to one loudness
 // (the mix's, -14 or -9 LUFS) with a trim on top. Shift+X flips between the mix and the last one, at the same place in the song
 // or at its own cue. The engine plays the reference before the listening modes, in place of the mix, which keeps running
@@ -409,7 +412,18 @@ class RefWin : public Sheet {
     if (!S) return;
     AppCore* ap = &fApp;
     body->clearChildren();
+    fState = nullptr;
+    fPic = nullptr;
     const auto refs = refList(*S);
+    if (refs.empty()) {  // nothing to compare with yet: one big button, the rest comes with the first song (roast r2-reference)
+      auto* big = body->add<ui::Button>("Add reference\xE2\x80\xA6", [ap] { add(*ap); });
+      big->tip = "Choose one or more audio files (WAV, FLAC or MP3)";
+      big->height(170);
+      body->add<ui::Label>("Pick a finished song you like, to compare with yours.", 1, ui::Label::Mut)->lines(2);
+      if (!run().msg.empty()) body->add<ui::Label>(run().msg, 1, ui::Label::Mut)->lines(2);
+      note->setText("");
+      return;
+    }
     const Target T = target(*S);
     Run& r = run();
     auto rowOf = [](ui::View* in) { ui::View* v = in->add<ui::View>(); v->row().alignItems(1).gap(6); return v; };
@@ -460,7 +474,6 @@ class RefWin : public Sheet {
     head->add<ui::Label>("Loudness", 1, ui::Label::Mut)->width(66);
     head->add<ui::Label>("Trim dB", 1, ui::Label::Mut)->width(62);
     head->add<ui::Label>("Start at", 1, ui::Label::Mut)->width(96 + 6 + 26);
-    if (refs.empty()) body->add<ui::Label>("No references yet. Add a finished track you like (WAV, FLAC or MP3).", 2, ui::Label::Mut);
     for (int i = 0; i < (int)refs.size(); ++i) {
       const Value& q = refs[(size_t)i];
       const bool on = r.act == i, cue = atCue(q);

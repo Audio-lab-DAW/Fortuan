@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the smart loop (song/smart_loop.h, arrange/smart_loop.cpp, docs/native-ui/smart-loop.md).
 //   fortuan_native_smart_loop_test --out DIR   (exit 0 = every check passed; PNGs go to DIR)
 // First which bars it picks in small songs whose best loop is known, then L, the button, its menu and the ruler in the app.

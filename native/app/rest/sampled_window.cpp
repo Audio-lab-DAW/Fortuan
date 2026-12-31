@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a SoundFont or an SFZ file as a new track with a Sampler. A SoundFont with several sounds first shows its list.
 #include <algorithm>
 #include <filesystem>

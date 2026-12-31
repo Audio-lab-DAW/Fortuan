@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): headless checks of the arrangement with the test clock (no sound).
 //   fortuan_native_arrange_test --out DIR [--song FILE]   (exit code 0 = every check passed; PNGs + summary.json in DIR)
 // Opens Fractals (tools/test-songs/Fractals_remake.audiolab), draws it, plays, follows, zooms, scrolls, mutes, and
@@ -118,6 +121,7 @@ int main(int argc, char** argv) {
   settle(0.3);
   check(app.arrangement()->hidden(), "the gallery shows until a song is opened");
   check(app.openSong(songPath), "Fractals opens (" + songPath + ")");
+  app.frame().prefs.set("arrange.menuAll", frame::Json("on"));  // the checks use the whole clip menu (its short form has its own check)
   ui::ArrangeScreen* A = app.arrangement();
   check(!A->hidden(), "opening a song shows the arrangement");
   settle(0.6);
@@ -969,9 +973,12 @@ int main(int argc, char** argv) {
       std::vector<size_t> n0;
       for (const auto& t : S->tracks) n0.push_back(t.lanes.size());
       clickAt(A->headers()->masterRect(9));
-      bool all = true;
-      for (const auto& t : S->tracks) all &= !t.lanes.empty();
-      check(all && A->allLanesOn(), "the Lanes button opens the automation lanes of every track");
+      bool all = true, any = false;
+      for (size_t i = 0; i < S->tracks.size(); ++i) {
+        all &= S->drawnLanes((int)i).empty() || !S->tracks[i].lanes.empty();
+        any |= !S->tracks[i].lanes.empty();
+      }
+      check(all && any && A->allLanesOn(), "the Lanes button opens every lane with movement, and one empty lane where the song has none");
       A->view().y0 = std::max(0.f, A->masterTop() - 200);
       settle(0.1);
       clickAt(A->headers()->masterRect(9));
@@ -1505,6 +1512,28 @@ int main(int argc, char** argv) {
       bool starts = false;
       for (auto& q : S->sections) starts |= std::fabs(q.start - at1) < 1e-6;
       check(at1 > at0 && starts, "the arrow jumps to the next section");
+      {  // Night: its moon opens the slider, a drag moves the setting, the moon closes it
+        auto press = [&](float x, float y, float to) {
+          app.pointer({PointerEvent::Down, x, y, 0, 1, 0});
+          if (to != x) app.pointer({PointerEvent::Move, to, y, 0, 1, 0});
+          app.pointer({PointerEvent::Up, to, y, 0, 0, 0});
+          settle(0.3);
+        };
+        ui::BarExtra* n = part("night");
+        const float shut = n->winRect().width();
+        press(n->winRect().left() + 12, n->winRect().centerY(), n->winRect().left() + 12);
+        const SkRect o = n->winRect();
+        check(o.width() > shut + 100 && n->text() == "Off", "the Night part opens its slider");
+        press(o.left() + 40, o.centerY(), o.left() + 35 + 38);
+        check(P.number("comfort.nightLevel") == 50 && n->text() == "50 %", "dragging it sets Night (" + n->text() + ")");
+        P.set("comfort.nightLevel", frame::Json(20.0));
+        settle(0.3);
+        check(n->text() == "20 %", "and it follows Settings");
+        shot("bar-night");
+        P.reset("comfort.nightLevel");
+        press(o.left() + 12, o.centerY(), o.left() + 12);
+        check(std::fabs(n->winRect().width() - shut) < 1, "its moon closes it");
+      }
       A->midiSeen(60);
       check(part("midi")->text() == "C3", "the MIDI light names the note");
       A->extraState.worked = 3725;
@@ -1539,9 +1568,10 @@ int main(int argc, char** argv) {
       A->moveControl("transport.home", -1);
       settle(0.2);
       check(x("transport.home") == home0 && app.frame().prefs.isDefault("ui.order.home") && app.frame().prefs.isDefault("ui.order.transport.home"), "moved back: nothing is kept");
+      const int isle0 = A->islandOf("+transport.home");
       A->moveControl("+transport.home", -1);
       settle(0.2);
-      check(x("transport.home") != home0, "a whole group moves in its bar");
+      check(A->islandOf("+transport.home") == isle0 - 1, "a whole group moves in its bar: over the gap to the left island (" + std::to_string(isle0) + ", " + std::to_string(A->islandOf("+transport.home")) + ")");  // where the gap is at its smallest its place stays the same
       for (int i = 0; i < 40; ++i) A->moveControl("transport.clock", 1);  // over the free space, to the right end and no further
       settle(0.3);
       check(x("transport.clock") > clock0 + 200 && A->findControl("transport.clock")->view->winRect().right() < app.ui().size().width(), "a control goes to the other end of the bar");

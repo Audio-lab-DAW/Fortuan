@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the pitch a voice really sang, every 20 ms (30 Dec 2026). The notes are known, so it is looked for around them and never
 // lands an octave off. Used by fortuan-singer: for the line the Vocal window shows, and for singing a line again along a changed one.
 #pragma once

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's Blind test (mixer/compare.cpp, MixerPanel::setBlind). While it runs, nothing in the window
 // may show which of the two mixes is on. The two mixes differ in volume, pan, mute, solo and the Master's level, so every
 // place that shows those asks here: the Mixer covers its channels, the track headers and the track strip beside the devices

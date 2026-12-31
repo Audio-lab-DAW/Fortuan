@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A small table of names and values: the names in one column, the values right-aligned in the next, both in the text
 // typeface (Ilja, 24 Dec 2026, his pick NU1). It takes lines whose value stands after two or more spaces, as a report for
 // the clipboard writes them; a line without such a value is a heading or a sentence of its own.

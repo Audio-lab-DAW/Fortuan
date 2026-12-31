@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The effects written fresh on the shared toolkit (task NB, streamline X1, N1, N6): close to the app's devices in
 // level and character, not bit for bit. Each reads the settings the page keeps in f.p (FXDEF / ABXP in index.html).
 //   filter  Low-pass filter    freq (Hz), q (the web biquad's resonance in dB)

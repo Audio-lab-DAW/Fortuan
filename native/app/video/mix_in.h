@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a song's mix put into the film it was made for (docs/native-ui/video.md). The picture is copied as it is, never
 // made anew: no quality is lost and it is quick. The film's old sound does not come along, the mix is written uncompressed.
 // Reads .mov and .mp4, writes .mov (QuickTime, every editing program and every video site takes it).

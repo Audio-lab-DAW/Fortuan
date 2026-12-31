@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Quasar ('quasar'), task QS2 (lane QS2, the engine side): the black hole instrument, built only in 421Thalamus. It makes its
 // own sound from black hole physics and sends each note through the Black Hole effect's sections (lane BH2's code, reused as
 // it is: native/engine/core/dev_blackhole.h). Contract: docs/quasar-instrument.md (ids, ranges, defaults); exact numbers:
@@ -294,9 +297,9 @@ protected:
         v.ev = fate_ == Event ? eventNow_ : -1;
         v.fate = (fate_ == Event && eventNow_ == qs2::EvMerge) ? Merge : fate_;   // the Event Merge is the Fate Merge, played once
         v.shot = p("shot") >= 0.5 || fate_ == Event;   // an Event plays once, whatever the key does
-        v.tgt = pitch; v.semi = (p("glide") > 0 && lastSemi_ >= 0) ? lastSemi_ : pitch;
+        v.tgt = tuned(pitch); v.semi = (p("glide") > 0 && lastSemi_ >= 0) ? lastSemi_ : v.tgt;
         v.cGl = p("glide") > 0 ? 1 - smath::exp(-1.0 / (p("glide") * 0.001 / 4 * sr_)) : 1;
-        lastSemi_ = pitch;
+        lastSemi_ = v.tgt;
         const double fN = noteFreq(v, 1);
         // ---- Binary: the inspiral (Peters 1964, lowest order; docs/quasar-dsp.md 1.1): the loudest moment (the merge) at
         //      kappa x the note at exactly Spiral time, climbing span octaves from the note-on; f ~ u^(-3/8), level ~ f^(2/3)

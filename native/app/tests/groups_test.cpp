@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: devices picked in the chain, groups of them, and the user's library, in the whole app with mouse and keys.
 //   fortuan_native_groups_test --out DIR [--theme ID]     (exit 0 = every check passed)
 #include <chrono>

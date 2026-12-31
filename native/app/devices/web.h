@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a Web modulator shows (song/web.h): the net with its knots. A knot that moves a knob is a small dial with
 // its value as a ring and the knob's name; a thread lights up as it is stretched. Pull a knot and let go, or click it to pluck it.
 // While the engine runs the net, the picture shows the engine's knots and tells it about the hand (al::web::desk); without outputs

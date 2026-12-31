@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Filament ('fila'), task PHY2: a digital waveguide string and tube, an instrument (and an effect: audio in as the exciter),
 // built only in 421Thalamus. Contract: docs/physical-devices.md sections 0 and 3. Exact DSP: docs/physical-dsp.md section 3
 // (task PHY1, tools/phy-lab/waveguide.py; it wins over the contract). Shared parts: phy_kit.h (Part 3 added with this file).
@@ -346,7 +349,7 @@ private:
         }
     }
     bool tube() const { return model_ == MReed || model_ == MJet; }
-    double noteHz(int note) const { return 440.0 * std::pow(2.0, (note - 69 + tune_ + fine_ / 100) / 12.0); }
+    double noteHz(int note) const { return 440.0 * std::pow(2.0, (tuned(note) - 69 + tune_ + fine_ / 100) / 12.0); }
     // the loop's design at the voice's frequency now; keeps the states (glide, bend, a knob that moves while it rings)
     // soft: a dial moved or the effect got another note, so the voice fades from its old taps to the new ones (glide and bend go in small steps)
     void design(Voice& v, bool soft = false) {

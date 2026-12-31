@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Growl (preset "growl"), native (task NI run 6): the app's growl bass for dubstep, EDM, drum and bass and psytrance.
 // Written fresh in C++ on native/dsp after the app's grwRender (index.html, 'Growl (instrument, v0.168)'). The app works
 // every note out once as a buffer; here every voice runs in real time with the same steps:
@@ -107,7 +110,7 @@ protected:
         }
         V& v = *slot;
         v = V();
-        v.on = true; v.pitch = pitch; v.born = ++age_; v.vel = vel; v.f0 = dsp::mtof(pitch);
+        v.on = true; v.pitch = pitch; v.born = ++age_; v.vel = vel; v.f0 = dsp::mtof(tuned(pitch));
         v.dur = lenFrames > 0 ? lenFrames / sr_ : 1.0;
         v.dur = std::max(.02, std::min(10.0, v.dur));
         v.seed = ((uint32_t)std::lround(v.f0 * 100) ^ 0x9e3779b9u) ^ (uint32_t)(age_ * 2654435761u);

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Hall reverb ('hall'): the lush one, with Size, Modulation, Shimmer and Freeze. Rebuilt on the ring the Mixer's
 // Stage taught (dsp/al_ring.h, docs/reverb-ring.md). Ilja, 24 Dec 2026: "use what you learned here to implement it
 // into other devices like Reverb and other appropriate devices".

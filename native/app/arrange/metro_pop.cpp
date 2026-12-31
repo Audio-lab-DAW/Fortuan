@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the metronome's menu (Ilja, 24 Dec 2026). A right-click on the metronome opens it over the button:
 // first only what is used every day (on, volume, sound, count-in, tap tempo). "Advanced" opens two more columns beside
 // it with everything else, in small groups: when it clicks, the count-in, the beat with its accents, tap tempo; the

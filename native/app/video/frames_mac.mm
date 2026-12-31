@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: see frames.h. The Mac: AVFoundation reads the file, frames in a row through an AVAssetReader that is made
 // anew for each seek. Compiled with ARC.
 #import <AVFoundation/AVFoundation.h>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Chorus as a rotary speaker (dev_rotary.h, 30 Dec 2026): turns as fast as it says, takes its time to get there, bends the pitch and
 // the level of the highs more than those of the lows, is about as loud as what goes in, and moves without a click.
 //   build/alrotarycheck            build/alrotarycheck --wav FILE   slow, fast and slow again
