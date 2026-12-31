@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 16): see files.h.
+#include "../../common/wav64.h"
 #include "files/files.h"
 
 #include "edits.h"
@@ -552,7 +553,7 @@ bool BounceWave::read() {
   float buf[2 * 8192];
   bool any = false;
   for (int k = 0; k < 24; ++k) {  // at most 1.5 MB a call: it catches up over the next frames
-    std::fseek(fFile, (long)(kHead + fAt * 8), SEEK_SET);
+    al::wav64::seek(fFile, kHead + fAt * 8);
     const size_t n = std::fread(buf, 8, 8192, fFile);
     if (!n) break;
     for (size_t i = 0; i < n; ++i) {

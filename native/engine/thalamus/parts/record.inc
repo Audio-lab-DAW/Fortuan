@@ -172,12 +172,9 @@ static void recSide(const RecFile& f, uint32_t sr, bool open, RecSync* sync = nu
     const std::string t = "{\"id\":" + jstr(f.id) + ",\"name\":" + jstr(f.name) + ",\"project\":" + jstr(proj) + ",\"wav\":" + jstr(f.path) + ",\"beat\":" + jnum(f.beat) + ",\"rate\":" + std::to_string(sr) + ",\"take\":" + std::to_string(f.n) + ",\"open\":" + (open ? "true" : "false") + ",\"frames\":" + std::to_string(f.frames) + ",\"pre\":" + std::to_string(f.pre) + ",\"time\":" + std::to_string((long long)time(nullptr)) + "}\n";
     fwrite(t.data(), 1, t.size(), j); fflush(j); if (sync) sync->once(j); fclose(j);
 }
-static void recHeader(FILE* f, uint32_t sr, uint64_t frames) {
-    const uint32_t dl = (uint32_t)std::min<uint64_t>(frames * 8, 0xffffffffull - 36), riff = 36 + dl, fmtLen = 16, byteRate = sr * 8; const uint16_t fmt = 3, ch = 2, align = 8, bits = 32;
-    fseek(f, 0, SEEK_SET);
-    fwrite("RIFF", 1, 4, f); fwrite(&riff, 4, 1, f); fwrite("WAVEfmt ", 1, 8, f); fwrite(&fmtLen, 4, 1, f); fwrite(&fmt, 2, 1, f); fwrite(&ch, 2, 1, f);
-    fwrite(&sr, 4, 1, f); fwrite(&byteRate, 4, 1, f); fwrite(&align, 2, 1, f); fwrite(&bits, 2, 1, f); fwrite("data", 1, 4, f); fwrite(&dl, 4, 1, f);
-    fseek(f, 0, SEEK_END);
+static void recHeader(FILE* f, uint32_t sr, uint64_t frames) {   // over 4 GB it says so in the room it kept (wav64.h)
+    uint8_t h[al::wav64::kRoom]; const size_t n = al::wav64::head(h, sr, 2, frames, true);
+    fseek(f, 0, SEEK_SET); fwrite(h, 1, n, f); fseek(f, 0, SEEK_END);
 }
 // a take's writer: the sound from before the take goes into the file first; f.pre says how much. A silent beginning stays out.
 static void recEarlyWrite(RecFile& f, uint64_t end) {
