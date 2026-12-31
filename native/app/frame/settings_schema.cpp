@@ -557,7 +557,7 @@ std::vector<SettingTab> build() {
     H("Workshop"),
     A("view.workshop", "Workshop: every setting by its id…", "Also the ones without a control here"),
     A("song.rebuild", "Rebuild Song from Audio…", "A WAV becomes tracks, sections and notes that add up to it exactly", "Choose…"),
-    A("song.rebuildSwap", "Swap Drum Kit and Drum Audio", "In a rebuilt song: hear drums from the kit or as split", "Swap"),
+    A("song.rebuildSwap", "Swap Drum Kit", "In a rebuilt song: hear drums from the kit or as split", "Swap"),
     H("Help and repair"),
     A("help.safeMode", "Restart in safe mode"),
     A("help.showFolder", "Show settings folder"),
