@@ -488,6 +488,7 @@ const BarLine kBar[] = {
     item("Ableton Link…", "link.panel"),
 #endif
     item("MIDI Clock and Time Code…", "midi.sync"),
+    item("Audio Time Code…", "ltc.sync"),
     item("Stop All Sound", "transport.panic"),
     item("Restart Audio Engine", "audio.restart"),
 

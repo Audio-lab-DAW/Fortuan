@@ -204,6 +204,20 @@ std::string renderFx(const std::string& chainJson, std::vector<float>& L, std::v
 struct SyncEvent { int64_t ns = 0; std::vector<unsigned char> bytes; };
 void syncOut(bool on, bool clock, bool mtc, double fps);
 size_t syncDrain(std::vector<SyncEvent>& out);
+// Audio time code, LTC (parts/ltc.inc, mix/np_ltc.h): sent on one output of the device, followed from one input. Off until asked.
+struct LtcWant {
+    bool send = false; int out = 1;            // the device's output, from 0: it carries time code and nothing else
+    int rate = 2;                              // al::ltc::Rate: what is sent
+    double levelDb = -12, startSec = 0;        // startSec: the time code at the song's start, in seconds
+    double sendLateMs = 0, followLateMs = 0;
+    bool follow = false; std::string inUid; int in = 0; double freewheelMs = 500;   // inUid "": the input that is open, else the computer's own
+};
+std::string ltcSet(const LtcWant& w);          // "" or why the input could not be opened
+struct LtcNow {
+    bool sending = false, following = false, locked = false, inputOpen = false;
+    double sendSec = -1, heardSec = -1, errMs = 0; int heardRate = 2, outChannels = 0, inChannels = 0; float inPeak = 0; uint64_t slips = 0;
+};
+LtcNow ltcNow();                               // takes no lock: any thread
 // the notes of the instrument Outboard: which MIDI output (its name), what, and when it leaves (0: at once). For one thread
 struct HardwareNote { int64_t ns = 0; std::string port; uint8_t b[3] = {}; };
 size_t hardwareDrain(std::vector<HardwareNote>& out);
