@@ -119,6 +119,7 @@ void DevicePanel::buildEasy() {
   pill->row().alignItems(1).gap(1);
   pill->add<IconButton>(IconButton::Prev, [this] { stepPreset(-1); }, "Previous preset");
   auto* pb = pill->add<PresetButton>(presetText());
+  pb->typed();
   pb->onStep = [this](int d) { stepPreset(d); };
   pb->tip = "Presets: click, then play them live with arrow keys (scroll: step, right-click: list)";
   pb->width(160).shrink(0);

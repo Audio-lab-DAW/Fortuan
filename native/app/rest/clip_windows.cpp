@@ -111,7 +111,7 @@ class AudioToMidi : public Sheet {
     top->row().alignItems(1).gap(4);
     for (auto [m, l] : {std::pair{"melody", "Melody"}, {"chords", "Chords"}, {"drums", "Drums"}})
       fModes.push_back({m, top->add<ui::Button>(l, [this, m = std::string(m)] { P.mode = m; if (m == "drums") { P.inst = "drums"; fInst->set("drums"); } sliders(); detect(); })});
-    top->add<Label>(fName, 2, Label::Lab)->lines(1);
+    top->add<Label>(fName, 2, Label::Lab)->typed().lines(1);
     top->add<View>()->grow();
     fRoll = top->add<ui::SignView>(ui::Sign::Roll, 18);
     fRoll->run(true);
