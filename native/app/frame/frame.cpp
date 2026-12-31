@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+#include "core/lang.h"
 #include "frame/frame.h"
 #include "crash/crash.h"
 #include "frame/settings_keys.h"
@@ -112,6 +113,7 @@ void AppFrame::begin() {
   std::error_code ec;
   if (std::filesystem::remove(safeNextFile(), ec)) fSafe = true;  // the last run asked for it
   prefs.load();
+  if (lang::set(prefs.text("look.language"))) fWin.wordsChanged();
   carryOldLook(prefs);
   offerThemes();
   bool found = false;
@@ -137,6 +139,7 @@ void AppFrame::begin() {
     if (id == "look.ownThemes") offerThemes();
     if (id == "look.stageLive" || id == "live.black" || id == "live.light") fLiveOwn = false;
     if (id == "look.theme" || id == "look.zoom" || id == "look.stageLive" || id == "live.black" || id == "live.light" || id == "live.ground" || id == "live.clips" || id == "look.safe" || id == "look.accentTrack") applyLook();
+    if (id == "look.language" && lang::set(prefs.text("look.language"))) fWin.wordsChanged();
     if (fClock) static_cast<ClockView*>(fClock)->saveSoon();
   });
   if (fWin.root() && !fClock) fClock = fWin.root()->add<ClockView>(*this);
