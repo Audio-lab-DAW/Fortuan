@@ -13,6 +13,7 @@
 #include "core/ui/soon.h"
 #include "ctl/controllers.h"
 #include "ctl/grid.h"
+#include "ctl/playable.h"
 #include "frame/frame.h"
 #include "frame/store.h"
 #include "keyboard/key_piano.h"
@@ -324,13 +325,29 @@ std::vector<Connected::Row> Connected::otherRows() {
   };
   std::vector<MouseDevice> all = fKeyboards;
   all.insert(all.end(), fMice.begin(), fMice.end());
+  Playable& P = fApp.playable();
+  // a list of the ready layouts of `from`, the one in use on the button
+  auto layouts = [&](Row& r, PlayFrom from) {
+    const std::string used = P.layout(from);
+    for (auto& [id, label] : playLayouts(from)) {
+      if (id == used) r.button = label;
+      r.picks.push_back({label, id == used, [this, from, id = id] { fApp.playable().setLayout(from, id); changed(); }});
+    }
+  };
   for (const MouseDevice& d : all) {
     if (!isKeypad(d) || !fresh(d)) continue;
     Row r;
     r.name = d.name.empty() ? "Gaming keypad" : d.name;
     r.info = plays ? "Its keys play notes, as the keyboard does." : "Its keys are shortcuts, as on the keyboard.";
-    keys(r);
-    r.soon = "Own buttons";
+    if (fApp.host().canOwnKeypad(d)) {
+      layouts(r, PlayFrom::Keypad);
+      const std::string used = P.layout(PlayFrom::Keypad);
+      if (used == "pads") r.info = "Buttons of its own: drum pads and transport.";
+      if (used == "control") r.info = "Buttons of its own: transport, tracks and devices.";
+    } else {
+      keys(r);
+      r.soon = "Own buttons";
+    }
     rows.push_back(std::move(r));
   }
   for (const MouseDevice& d : fPads) {
@@ -340,6 +357,13 @@ std::vector<Connected::Row> Connected::otherRows() {
     r.info = "Connected.";
     r.live = false;
     r.soon = "Playing";
+    if (fApp.host().canPlayPads()) {
+      layouts(r, PlayFrom::GamePad);
+      const std::string used = P.layout(PlayFrom::GamePad);
+      r.live = used != "off";
+      r.info = used == "pads" ? "Buttons play drum pads." : used == "control" ? "Buttons run transport and tracks." : "Off.";
+      r.soon = "Stick playing";
+    }
     rows.push_back(std::move(r));
   }
   for (const MouseDevice& d : fMice) {
@@ -351,7 +375,13 @@ std::vector<Connected::Row> Connected::otherRows() {
     r.button = "Use";
     r.picks.push_back({"Drum pads to click", plays && mode == 2, [this] { playKeys(2); }});
     r.picks.push_back({"Piano keys to click", plays && mode == 0, [this] { playKeys(0); }});
-    if (pad) r.soon = "Finger playing";
+    if (pad && fApp.host().canPlayFingers()) {
+      const bool on = P.fingers();
+      if (on) r.info = "Fingers play 4 by 4 drum pads. Esc ends.", r.button = "Finger Pads";
+      r.picks.push_back({"Finger Drum Pads", on, [this, on] { fApp.playable().setLayout(PlayFrom::Fingers, on ? "off" : "pads"); changed(); }});
+    } else if (pad) {
+      r.soon = "Finger playing";
+    }
     rows.push_back(std::move(r));
   }
   return rows;
@@ -405,7 +435,7 @@ void Connected::addRow(const Row& r) {
     l->lines(2);
     YGNodeStyleSetMargin(l->node(), YGEdgeLeft, 18);
   }
-  if (!r.soon.empty()) box->add<ui::SoonRow>(r.soon, r.soon == "Own buttons" ? "Apart from your main keyboard" : r.soon == "Playing" ? "Sticks and buttons make sound" : "Fingers on trackpad itself");
+  if (!r.soon.empty()) box->add<ui::SoonRow>(r.soon, r.soon == "Own buttons" ? "Apart from your main keyboard" : r.soon == "Playing" ? "Sticks and buttons make sound" : r.soon == "Stick playing" ? "Sticks bend and move sound" : "Fingers on trackpad itself");
 }
 
 void Connected::build() {
@@ -456,7 +486,7 @@ void Connected::wake(double t) {
   }
   if (lamps) wakeAt(t + 0.26);
   const std::vector<MouseDevice> keyboards = fApp.host().keyboards(), pads = fApp.host().gamepads();
-  if (keyboards != fKeyboards || pads != fPads) fAsked = false;
+  if (keyboards != fKeyboards || pads != fPads) fAsked = false, fApp.playable().apply();
   std::vector<Row> a = midiRows(), decks = deckRows(), b = otherRows();
   a.insert(a.end(), decks.begin(), decks.end());
   if (fStale || signature(a, b) != fSig) {

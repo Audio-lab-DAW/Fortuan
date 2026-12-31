@@ -205,6 +205,13 @@ class Host {
   // every keyboard-like thing and every game controller, for the list of what is connected (ctl/connected.h). Names and ids only
   virtual std::vector<MouseDevice> keyboards() { return {}; }
   virtual std::vector<MouseDevice> gamepads() { return {}; }
+  // Playing with them (ctl/playable.h); false = not on this computer. What is pressed comes back as AppCore::playButton/playFinger
+  virtual bool canOwnKeypad(const MouseDevice&) { return false; }
+  virtual void ownKeypad(const MouseDevice&, bool own) {}  // its keys stop typing and become buttons of their own
+  virtual bool canPlayPads() { return false; }
+  virtual void watchPads(bool on) {}
+  virtual bool canPlayFingers() { return false; }
+  virtual void watchFingers(bool on) {}
   virtual void requestFrame() = 0;  // something changed: draw at the next display refresh
   virtual void freeFrames(bool on) {}  // Frame limit "No limit": do not wait for the display (the Mac always does)
   // The one call that may come from any thread: runs AppCore::engineReady() on the UI thread soon, without drawing.

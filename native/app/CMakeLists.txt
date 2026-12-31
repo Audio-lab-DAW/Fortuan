@@ -146,7 +146,7 @@ add_library(fn_core STATIC
   arrange/bar_move.cpp arrange/bar_pics.cpp
   arrange/mixer_skyline.cpp arrange/channels_rise.cpp arrange/bar_buttons.cpp arrange/bar_extras.cpp arrange/bar_parts.cpp arrange/bar_place.cpp
   song/song.cpp song/edit.cpp song/engine.cpp arrange/arrange.cpp arrange/arrange_edit.cpp arrange/knob_turn.cpp
-  ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/osc.cpp ctl/osc_remote.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/connected.cpp ctl/song_model.cpp
+  ctl/hub.cpp ctl/maps.cpp ctl/follow.cpp ctl/templates.cpp ctl/mackie.cpp ctl/osc.cpp ctl/osc_remote.cpp ctl/grid.cpp ctl/learn_view.cpp ctl/ctl_panel.cpp ctl/push1.cpp ctl/arp.cpp ctl/push_view.cpp ctl/controllers.cpp ctl/connected.cpp ctl/playable.cpp ctl/song_model.cpp
   files/early.cpp arrange/early_sound.cpp devices/difference.cpp devices/sound_view.cpp devices/listen_keys.cpp devices/limiter_song.cpp devices/corner.cpp devices/load_meter.cpp devices/catalog.cpp devices/main_dials.cpp devices/dice.cpp devices/dice_window.cpp devices/melt_places.cpp devices/pictures.cpp devices/emblems.cpp devices/fx_cards.cpp devices/panel.cpp devices/add_sketch.cpp devices/preset_wheel.cpp devices/eq.cpp devices/eq_match.cpp devices/eq_panel.cpp devices/remotes.cpp devices/easy_view.cpp devices/dev_mods.cpp devices/duck.cpp devices/browser.cpp devices/browser_list.cpp devices/browse_look.cpp devices/browser_columns.cpp devices/browser_preview.cpp devices/browse_part.cpp devices/overview_plan.cpp devices/tags.cpp
   song/devices_edit.cpp song/fx_groups.cpp song/double_clip.cpp song/join.cpp song/knobs.cpp song/pad_slide.cpp song/plugs.cpp song/standby.cpp song/seal_part.cpp song/finished.cpp devices/song_link.cpp devices/note_lengths.cpp devices/own_presets.cpp devices/macros.cpp arrange/macro_turn.cpp devices/track_pick.cpp devices/dock.cpp devices/dock_groups.cpp devices/mods.cpp devices/track_strip.cpp  # stage 9 part 2
   devices/family.cpp devices/drag.cpp devices/quick_add.cpp devices/sketch_picker.cpp  # task W2-A
@@ -266,7 +266,7 @@ endif()
 target_link_libraries(fn_core PRIVATE fn_faad)
 # MIDI (stage 12): Core MIDI on Mac, Windows MIDI Services or WinMM on Windows, none elsewhere (tests use ctl::VirtualMidi)
 if(APPLE AND NOT EMSCRIPTEN)
-  target_sources(fn_core PRIVATE platform/mac/midi_mac.cpp platform/mac/input_devices_mac.cpp platform/mac/quick_keys_mac.mm platform/mac/deck_io_mac.cpp)
+  target_sources(fn_core PRIVATE platform/mac/midi_mac.cpp platform/mac/input_devices_mac.cpp platform/mac/play_mac.mm platform/mac/quick_keys_mac.mm platform/mac/deck_io_mac.cpp)
   target_link_libraries(fn_core PUBLIC "-framework CoreMIDI" "-framework GameController" "-framework CoreFoundation" "-framework IOKit" "-framework Carbon")
 elseif(WIN32)
   target_sources(fn_core PRIVATE platform/win/midi_win.cpp platform/win/input_devices_win.cpp platform/win/quick_keys_win.cpp platform/win/deck_io_win.cpp)

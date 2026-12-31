@@ -100,7 +100,11 @@ Three switches the menus had and nothing followed. Their rows: Settings > Record
   works, and it lights when the device sends. One list per device with ready layouts (none for the Push). Keyboards with a
   known template: Instrument, Mixer levels, Mixer pans, Live control, Keys only (Prefs `midi.layout`). Macro devices:
   Standard, Tracks first, Editing first, and the user's own keys kept (Prefs `deck.own`). It looks again every 1.5 s while shown.
-  Keypads type ordinary keys, so they cannot be told apart from the keyboard yet: buttons of their own are Soon.
+  Playing with the rest (ctl/playable.h): a Razer Tartarus or Orbweaver can have buttons of its own (Drum Pads, or Transport and
+  Tracks). On the Mac this is macOS's own per-device key remap (hidutil, no permission), on only while Fortuan is in front: the
+  keypad then sends F13, F16 to F20 and number-pad keys, so those keys of another keyboard do the same meanwhile. A game
+  controller's buttons play drum pads by themselves. Finger pads turn the trackpad into 4 by 4 pads, for this run only, Esc ends
+  them. Mac only; sticks are Soon. Not tried on a real keypad or game controller.
 - `ctl_panel.*`: the Controllers window. "Send Values Back" per device (Prefs `midi.surfaces`): only those get values back, at
   most 30 a second. On from the start for a surface or grid known by its name.
 - `follow.*`: targets that follow the app: `@dev:0-7` (the selected track's device), `@vol:` / `@pan:0-7` (a bank of 8 tracks), `@ms`, `@pad:0-15`

@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "ctl/playable.h"
 #include "core/ui/hdr.h"
 #include "core/comfort.h"
 #include "core/energy.h"
@@ -178,6 +179,10 @@ class AppCore {
   // stage 6: the arrangement (shown once a song is open, or View > Arrangement)
   ui::ArrangeScreen* arrangement() const { return fArr; }
   ui::KeyPiano* keyPiano() const { return fKeys; }
+  // keypad, game controller and trackpad as instruments (ctl/playable.h); the platform says what was pressed
+  ctl::Playable& playable();
+  void playButton(ctl::PlayFrom from, int code, bool down, float vel = 0.8f);
+  void playFinger(int finger, float x, float y, bool down);
   dev::DevicesDock* devicesDock() const { return fDevices; }
   ui::View* bottomBar() const { return fArrBottom; }  // the transport bar and the Map
   bool devicesOn() const { return fDevicesOn; }
@@ -578,6 +583,7 @@ class AppCore {
   const song::Song* fTrainSong = nullptr;   // the song the training was started in
   std::unique_ptr<ai::AiServices> fAi;      // after fFrame: destroyed before it
   std::unique_ptr<files::FileServices> fFiles2;  // after fFrame: destroyed before it
+  std::unique_ptr<ctl::Playable> fPlayable;
   std::unique_ptr<ctl::SongModel> fCtlModel;  // the controllers' view of the open song
   std::unique_ptr<ctl::Controllers> fCtl;  // after fFrame: destroyed first (goodbye to the Push)
   std::unique_ptr<decks::Decks> fDecks;    // the macro devices; after fCtl, whose followed knobs they turn
