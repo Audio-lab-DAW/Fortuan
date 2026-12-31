@@ -175,6 +175,8 @@ public:
     // setActive(false)) so the playback regions may change; araSuspend(false) switches it back on as prepare() left it.
     // Main thread only; the caller keeps the audio thread out (vst3_nodes.cpp's gate).
     virtual const void* araFactory() { return nullptr; }
+    // while somebody holds this, its code stays loaded: the ARA document and ARA itself are closed after the last instance is gone
+    virtual std::shared_ptr<void> stayLoaded() { return nullptr; }
     virtual const void* araBind(void* documentControllerRef, uint32_t knownRoles, uint32_t assignedRoles) { (void)documentControllerRef; (void)knownRoles; (void)assignedRoles; return nullptr; }
     virtual bool araSuspend(bool off) { (void)off; return false; }
     struct RunState { bool active = false, processing = false; uint64_t blocks = 0; int64_t lastProcessNs = 0; std::string why; bool mine = true; };   // mine: dead by its own doing (not another plug-in of its process)

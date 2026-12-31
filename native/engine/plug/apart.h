@@ -10,7 +10,7 @@
 //    panel of the process's own, laid over the app's window at the same place as before: win...() below.
 //  - A process that ended: the stand-ins are dead() and silent, and say so ({"ev":"plug","k":"crash"}). vst3Revive() loads them
 //    again in place, with the settings they were last read with, while the song plays. One that ends again soon waits for a hand.
-// ARA plug-ins stay inside: they share memory with the app by design.
+//  - ARA plug-ins (Melodyne) too: all of one kind in one room, since they share a document (ara_link.h, apart_ara.inc).
 #pragma once
 #include <functional>
 #include <memory>
@@ -40,7 +40,7 @@ void apartDueAhead(int64_t ns);
 // What has run since the last call, [{"file":"path|uid","s":seconds,"load":share of a block's time}], "" = nothing
 std::string apartRan();
 // maker: whoever has the same one shares a process where the rooms go by maker; "" = the file's own
-std::unique_ptr<PluginInstance> apartCreate(const PluginInfo& info, const std::string& maker, std::string& err);
+std::unique_ptr<PluginInstance> apartCreate(const PluginInfo& info, const std::string& maker, std::string& err, bool ara = false);   // ara: it will be bound to the song's ARA document
 bool apartChild(int argc, char** argv, int& code);   // first thing in main()
 std::string apartJson();     // [{"maker":..,"pid":..,"plugins":..}]: the processes that run now
 std::vector<unsigned long> apartPids();   // of those processes: the app counts as in front while one of them is

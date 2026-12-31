@@ -1,4 +1,5 @@
 v1.873 [better Mouse and keys] Fits your mouse. Its buttons go by their own names, and on a trackpad alone you hold Q for your tools.
+v1.873 [better Automation] Click a line to open it. On a clip, the line that lights up opens its own lane, and only that one.
 v1.873 [better Controllers] Push screen draws your pad shapes. In Shapeshift, performing, each shape flashes with the song. The picked item has a triangle in front.
 v1.873 [new Files] Open FL Studio, Studio One, Pro Tools. Use File > Import. Check sounds by ear: not every device or setting comes along.
 v1.873 [new Clips] Edit a group's tracks together. Move, cut, slip, trim or warp one drum microphone and the others follow. Right-click the group to switch it on.
@@ -18,6 +19,7 @@ v1.873 [new Sound] Skip slow effects while you play. You hear yourself sooner. C
 v1.873 [new Live] Split layers by play style. Runs, chords and pads each get a track. Switch it on in the Record button's right-click menu.
 v1.873 [better Sound] Cleaner recordings at another rate. A 44.1 kHz file in a 48 or 96 kHz song is converted with 25 dB less error.
 v1.873 [better Instruments] 79 more sounds. Mouth Kit, Cortex, Sing Synth, Piano and Carousel now have at least 24 each, and Mouth Kit plays the drum designers.
+v1.873 [better Effects] Melodyne crashes stay outside. ARA plug-ins run apart too, and come back with your edits.
 v1.872 [fixed Sound] Song keeps its tempo. A speaker that changes its rate no longer makes the song race.
 v1.872 [new Clips] Edit a group's tracks together. Move, cut, slip, trim or warp one drum microphone and the others follow. Right-click the group to switch it on.
 v1.872 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.
