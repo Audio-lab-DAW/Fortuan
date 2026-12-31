@@ -135,6 +135,33 @@ int main() {
         const double f = strongest(L, 210, 245, b0, b1);
         check("settings from init() only: plays and corrects (Hz)", finite(L) && std::fabs(f - 233.08) < 1.5, f);
     }
+    {   // ---- low delay (live) ----
+        const auto q = VP({{"corr", "100"}, {"spd", "0"}, {"live", "true"}});
+        for (double hz : {90.0, 227.0, 600.0}) {
+            const auto u = sung(hz, 3, .2); run(q, L, R, u, 128);
+            const double want = 440 * std::exp2((std::round(69 + 12 * std::log2(hz / 440)) - 69) / 12);
+            const double f = strongest(L, want * .96, want * 1.04, b0, b1), lv = db(rms(L, b0, b1)) - db(rms(u, b0, b1));
+            check("live: " + std::to_string((int)hz) + " Hz comes out on the note (Hz)", finite(L) && std::fabs(f - want) < want * .006, f);
+            check("live: level kept at " + std::to_string((int)hz) + " Hz (dB vs dry)", std::fabs(lv) < 1.5, lv);
+            check("live: no click at " + std::to_string((int)hz) + " Hz (largest step / input's)", maxStep(L, b0, b1) < 1.5 * maxStep(u, b0, b1), maxStep(L, b0, b1) / maxStep(u, b0, b1));
+        }
+        // how late a sound comes out: noise (no pitch, so the reading stays where it starts) against the input
+        std::vector<float> nz((size_t)(SR)); uint32_t z = 5; for (auto& x : nz) { z ^= z << 13; z ^= z >> 17; z ^= z << 5; x = (float)(.2 * ((double)z / 4294967296.0 - .5)); }
+        run(q, L, R, nz, 128);
+        int lag = 0; double best = -1e9;
+        for (int d = 0; d < 1500; d++) { double c = 0; for (size_t i = 24000; i < 36000; i++) c += (double)L[i] * nz[i - d]; if (c > best) { best = c; lag = d; } }
+        check("live: noise comes out within 6 ms (ms)", lag * 1000.0 / SR < 6, lag * 1000.0 / SR);
+        check("live: tells the graph 4 ms (samples)", vox::Voice::fastLatOf(SR) == 192, (double)vox::Voice::fastLatOf(SR));
+        run(VP({{"live", "true"}}), L, R, v, 128); double md = 0; for (size_t i = 400; i < v.size(); i++) md = std::max(md, (double)std::fabs(L[i] - v[i - 192]));
+        check("live, nothing to change: the input 4 ms late (max diff)", md == 0, md);
+        // a man's voice cannot be done this way: the same bits as without live
+        run(VP({{"ch", "\"man\""}}), L, R, v, 128); run(VP({{"ch", "\"man\""}, {"live", "true"}}), L2, R2, v, 128);
+        check("live with a character: the full voices, same bits", diffSum(L, L2) == 0, diffSum(L, L2));
+        run(VP({{"corr", "100"}, {"spd", "20"}, {"nv", "4"}, {"det", "15"}, {"dbl", "60"}, {"live", "true"}}), L, R, v, 128);
+        check("live with doubles: finite, left and right differ", finite(L) && finite(R) && diffSum(L, R) / L.size() > .01, diffSum(L, R) / L.size());
+        run(VP({{"corr", "100"}, {"spd", "0"}}), L, R, v, 128, [&](vox::Voice& d, size_t i) { if (i == 72000 / 128 * 128) d.set(jv(q)); });
+        check("live switched on while singing: no click (largest step)", maxStep(L, 70000, 76000) < 1.6 * maxStep(L, b0, b1), maxStep(L, 70000, 76000) / maxStep(L, b0, b1));
+    }
     // ---- cost ----
     {
         const auto t0 = std::chrono::steady_clock::now(); run(VP({{"nv", "8"}, {"spr", "45"}, {"det", "18"}, {"fsp", "1.2"}, {"corr", "80"}, {"dbl", "100"}}), L, R, v, 128);
