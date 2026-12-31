@@ -23,6 +23,7 @@ v1.872 [better Effects] Saturate has four orders. And a feedback that rings on a
 v1.872 [new Effects] Pro EQ matches a song's tone. Pick a finished song, the bands are set for you.
 v1.872 [new Effects] Looper. Record what you play and build on top of it, in time.
 v1.872 [new! Instruments] Keys. Organ, electric piano, clav and tape strings in one light instrument.
+v1.872 [new Instruments] Cicadas. A swarm in the background that sings your chords, on your beat.
 v1.872 [new Effects] Strip, a whole chain in one device. Drum Bus grew: Drums, Vocal or Master, one dial a step.
 v1.872 [new Effects] Outboard. Hardware effects and synths in your song, in time.
 v1.872 [new Files] Crunch in Upsample File. New grain for sharper, denser detail, saved as a new file.
