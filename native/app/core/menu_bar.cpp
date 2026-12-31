@@ -239,6 +239,7 @@ const BarLine kBar[] = {
     line(),
     item("Group Tracks", "track.group"),
     item("Ungroup", "track.ungroup"),
+    item("Edit Tracks Together", "track.editTogether"),
     item("Fold or Unfold", "track.fold"),
     item("Fold or Unfold Every Group", "track.foldAll"),
     line(),

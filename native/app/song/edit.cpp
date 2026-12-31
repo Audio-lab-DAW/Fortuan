@@ -795,13 +795,16 @@ int Song::splitClips(const std::vector<std::string>& all, double at) {
   // only what the cut goes through (a locked clip elsewhere is nothing to tell); of a repeated clip the repeat that lies there, or
   // the one that begins there: a cut on a seam parts the repeats
   std::vector<std::string> under;
+  std::set<std::string> groups;  // tracks edited together are cut together
+  auto take = [&](const Clip& c) {
+    const bool hit = (at > c.start + 0.01 && at < c.start + c.len - 0.01) || (c.chain >= 0 && c.repI > 0 && std::fabs(at - c.start) <= 0.01);
+    if (hit && std::find(under.begin(), under.end(), c.id) == under.end()) under.push_back(c.id);
+    return hit;
+  };
   for (const std::string& id : all)
-    for (const std::string& q : chainOf(id)) {
-      int a, b;
-      if (!findClip(q, a, b) || std::find(under.begin(), under.end(), q) != under.end()) continue;
-      const Clip& c = tracks[(size_t)a].clips[(size_t)b];
-      if ((at > c.start + 0.01 && at < c.start + c.len - 0.01) || (c.chain >= 0 && c.repI > 0 && std::fabs(at - c.start) <= 0.01)) under.push_back(q);
-    }
+    for (const std::string& q : chainOf(id))
+      if (int a, b; findClip(q, a, b) && take(tracks[(size_t)a].clips[(size_t)b]) && !tracks[(size_t)a].editIn.empty()) groups.insert(tracks[(size_t)a].editIn);
+  if (!groups.empty()) for (const Track& t : tracks) if (groups.count(t.editIn)) for (const Clip& c : t.clips) take(c);
   const std::vector<std::string> ids = freeOf(under);
   if (ids.empty()) return 0;
   fm::Tx t = fStore.begin("Split");
