@@ -15,6 +15,7 @@
 #include "core/app_core.h"
 #include "core/project_page.h"
 #include "core/ready_check.h"
+#include "rest/why_silent.h"
 #include "loops/sampled.h"
 #include "core/desktops.h"
 #include "core/preset_sounds.h"
@@ -1215,6 +1216,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   cmds::installArrangeCommands(*this);  // task W1-C: sections, markers, scenes as a song
   cmds::installTrackMenu(*this);  // task RST-A: the track menus and the menu under the tracks (cmds/track_menu.cpp)
   rest::install(*this);              // task NGP7: the features behind the last parity commands (rest/)
+  installWhySilent(*this);           // "Why no sound?" (rest/why_silent.h)
   fVideo = std::make_unique<video::Scorer>(*this);  // a film and its music
   lessons::install(*this);           // task NGP4: Lessons (help.lessons, lm.*)
   setup::install(*this);             // the setup of a new app (help.setup)
@@ -2212,7 +2214,7 @@ void AppCore::setTouchBar(std::unique_ptr<tbar::Strip> s) {
 }
 
 void AppCore::engineReady() {
-  if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); if (fSet) fSet->frame(); noteAwake(); }
+  if (auto* a = arrangement()) { a->engine().poll(); a->stepExtras(fUi.now()); if (fSet) fSet->frame(); watchGuard(*this); noteAwake(); }
   if (fAi) fAi->jobs.pump();  // the training helper said something
   if (fPics) fPics->pump();
   if (fDecks) fDecks->pump();  // a key of a macro device

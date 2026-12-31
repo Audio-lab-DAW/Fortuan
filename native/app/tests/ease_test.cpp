@@ -39,6 +39,7 @@
 #include "mixer/mixer.h"
 #include "pianoroll/piano_roll.h"
 #include "platform/fontmgr.h"
+#include "rest/why_silent.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -1630,6 +1631,39 @@ void testKeyWindow(Rig& r) {
 
 }  // namespace
 
+// "Why no sound?" (rest/why_silent.h): each thing in the way is named, and its button clears it
+void testSilence(Rig& r) {
+  auto found = [&](const char* word) {
+    for (const Silence& f : whySilent(*r.app)) if (f.says.find(word) != std::string::npos) return f;
+    return Silence{};
+  };
+  auto* A = r.app->arrangement();
+  auto& e = A->engine();
+  A->selTrack = 0;
+  check(found("is muted").says.empty(), "No sound: nothing is said to be muted as the song comes");
+  A->song()->setTrackFlag(0, "mute", true);
+  Silence f = found("is muted");
+  check(!f.says.empty() && f.fix, "No sound: a muted track is named, with a button");
+  if (f.fix) f.fix();
+  check(!A->song()->tracks[0].mute, "No sound: the button unmutes it");
+  A->song()->setTrackFlag(1, "solo", true);
+  f = found("soloed");
+  check(!f.says.empty() && f.fix, "No sound: a solo elsewhere is named");
+  if (f.fix) f.fix();
+  check(!A->song()->anySolo(), "No sound: the button takes the solo off");
+  A->song()->setTrackNum(0, "vol", 0);
+  f = found("fader is all the way down");
+  if (f.fix) f.fix();
+  check(!f.says.empty() && A->song()->tracks[0].vol > 0.5, "No sound: a fader at the bottom is named and lifted");
+  e.guardSim = 2;
+  f = found("feedback howl");
+  check(!f.says.empty() && f.fix, "No sound: the output guard is named");
+  if (f.fix) f.fix();
+  check(e.guardState() == 0, "No sound: the button lets the sound back");
+  openWhySilent(*r.app);
+  r.app->frame().cmds.run("help.noSound");
+}
+
 int main(int argc, char** argv) {
   std::string out = "ease-out", md, menusMd;
   for (int i = 1; i < argc; ++i) {
@@ -1677,6 +1711,7 @@ int main(int argc, char** argv) {
     testSettingsMark(r);
     testAxolotlCard(r);
     testComfort(r);
+    testSilence(r);
     testPalette(r);
   }
   testAxolotlPictures(out);

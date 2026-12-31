@@ -567,6 +567,7 @@ Made from the list in native/app/core/menu_bar.cpp, do not edit by hand: `fortua
 - Key Sheet (Shift+/) `help.keySheet`
 - Keyboard Shortcuts… (Ctrl+/) `help.shortcuts`
 - What Is New `help.whatsNew`
+- Why No Sound? `help.noSound`
 - Send Feedback… `help.feedback`
 
 - Run Performance Test… `help.benchmark`

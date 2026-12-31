@@ -385,6 +385,7 @@ const std::map<std::string, Entry>& table() {
       {"audio.buffer=2048", {"", [](const P& p) { p.num("2048", "samples"); }}},
       {"audio.buffer=4096", {"", [](const P& p) { p.num("4096", "samples"); }}},
       {"audio.buffer=8192", {"", [](const P& p) { p.num("8192", "samples"); }}},
+      {"audio.guard", {"Output guard", [](const P& p) { p.speaker(-12, 0, 13, p.hi); p.arrow(2, -9, 14, 9, p.org, 2.4f); }}},
       {"audio.lowMonitor", {"Reduced latency", [](const P& p) { p.mic(-14, 0, 9, p.hi); p.arrow(-7, -3, 3, -3, p.acc, 2.4f); p.arrow(-7, 3, 3, 3, p.acc, 2.4f); p.phones(13, 1, 6.5f, p.hi); }}},
       {"audio.checkDevice", {"Check output", [](const P& p) { p.speaker(-14, 0, 16, p.hi); p.check(9, 0, 6, p.ok); }}},
       {"audio.setup=listen", {"Listening", [](const P& p) { p.phones(0, 2, 10, p.hi); }}},
