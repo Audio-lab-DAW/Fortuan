@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "arrange/arrange.h"
+#include "arrange/section_name.h"
 #include "arrange/draw_util.h"
 #include "arrange/live_signs.h"
 #include "arrange/live_row.h"
@@ -174,16 +175,8 @@ void ArrSectionRow::paintOverlay(SkCanvas* c, const Ctx& x) {
   if (px >= area().left() - 4 && px <= area().right() + 4 && foot > top) drawPlayheadLine(c, this, fS, x.th, px, top, foot);
 }
 
-// a name shortened with … to the room it has (nothing when not even a letter fits)
-static std::string fitName(const Ctx& x, std::string s, float size, float room) {
-  if (textW(x, s, size) <= room) return s;
-  while (!s.empty()) {
-    while (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0x80) s.pop_back();
-    if (!s.empty()) s.pop_back();
-    while (!s.empty() && s.back() == ' ') s.pop_back();
-    if (!s.empty() && textW(x, s + "…", size) <= room) return s + "…";
-  }
-  return s;
+static std::string fitName(const Ctx& x, const std::string& s, float size, float room) {
+  return sectionShort(s, [&](const std::string& q) { return textW(x, q, size); }, room);
 }
 
 // closed: a tab with the name, a line along the top to the section's end, a tick there
@@ -201,6 +194,7 @@ void ArrSectionRow::paintTab(SkCanvas* c, const Ctx& x, int i, SkRect r, bool he
   const SkRect go = playMark(i);
   const float pad = kTabL + (go.isEmpty() ? 0 : kPlayW), most = r.right() - 8 - a;  // 8: a piece of the line and the tick
   const std::string name = most > pad + kTabR ? fitName(x, s.name, kTabFont, most - pad - kTabR) : "";
+  fShown[(size_t)i] = name;
   float w = name.empty() ? std::min(4.f, r.right() - a) : pad + textW(x, name, kTabFont) + kTabR;
   if (w <= 0) return;
   // NX 1: the waiting part's mark blinks over the song
@@ -246,6 +240,7 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
   const float mh = markH();
   c->clipRect(b);
   const bool blockHeld = fMoved && fG == G::Block;
+  fShown.resize(S ? S->sections.size() : 0);
   if (slim()) {
     if (!S) return;
     if (strip()) {
@@ -288,7 +283,7 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
       if (!go.isEmpty()) playArrow(c, {go.centerX(), go.centerY()}, 4.5f, th.ink);
       const float nx = go.isEmpty() ? std::max(r.left(), 0.f) + 8 : go.right() + 3;  // the name stays in sight
       const SkRect mk = mixMark((int)i);
-      textAt(c, x, fitName(x, S->sections[i].name, 11, (mk.isEmpty() ? std::min(r.right() - 2, bounds().width()) : mk.left()) - nx), nx, r.bottom() - 5, 11, th.ink);
+      textAt(c, x, fShown[i] = fitName(x, S->sections[i].name, 11, (mk.isEmpty() ? std::min(r.right() - 2, bounds().width()) : mk.left()) - nx), nx, r.bottom() - 5, 11, th.ink);
       if (S->sections[i].side) {  // beside the song: a dashed edge, as on its button in Live
         SkPaint e = lineP(withAlpha(th.ink, 0.5f));
         static const SkScalar on[2] = {4, 3};
@@ -399,7 +394,7 @@ bool ArrSectionRow::pointer(const PointerEvent& e, SkPoint p) {
     setHot(i);
     setHotMark(slim() ? markerHit(p) : -1);
     if (playMark(i).contains(p.x(), p.y())) tip = "Live from this part: it goes round until you choose another";
-    else tip = i >= 0 && mixMark(i).contains(p.x(), p.y()) ? "Plays with mix \"" + S->mixName(S->sectionMix(i)) + "\". Click for more" : "";
+    else tip = i >= 0 && mixMark(i).contains(p.x(), p.y()) ? "Plays with mix \"" + S->mixName(S->sectionMix(i)) + "\". Click for more" : shownName(i) != (i >= 0 ? S->sections[(size_t)i].name : "") ? S->sections[(size_t)i].name : "";  // a name that is cut short stands here in full
   }
   if (e.kind == PointerEvent::Down) {
     fMoved = false;
