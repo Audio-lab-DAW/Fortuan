@@ -17,6 +17,7 @@ void DirectNotes::route(Routes r, song::LiveSink sink) {
     if (r.count(it->first)) { ++it; continue; }
     it->second.letHeldGo();
     it->second.letGo();
+    it->second.pedalUp();
     it = fPorts.erase(it);
   }
   fSink = std::move(sink);  // now: what was let go still needed the one before
@@ -78,13 +79,15 @@ std::shared_ptr<const MidiSounded> DirectNotes::play(const std::string& port, co
     if (std::find(r.linked.begin(), r.linked.end(), DirectRoute::control(b[0], d1)) != r.linked.end()) return;
     const float v = fine.on ? (float)fine.v : c == 0xE0 ? (float)((d2 << 7 | d1) - 8192) / 8192.f : (float)(c == 0xD0 ? d1 : d2) / 127.f;
     if (!r.pads && p.read(ch, c, d1, d2, v, fine.on)) return;
+    if (c == 0xB0 && d1 == 64 && v <= 0 && r.cc) p.pedal.insert(r.tracks.begin(), r.tracks.end()), p.pedalUp();  // it comes up where it went down
+    else if (c == 0xB0 && d1 == 64 && r.cc) p.pedal.insert(r.tracks.begin(), r.tracks.end());
     if (r.tracks.empty()) return;
     if (c == 0x90 && d2) {
       if (!r.pads) strike(p, key, {r.tracks, {d1}}, v);
       else if (const auto& notes = (*r.pads)[(size_t)(d1 & 127)]; !notes.empty()) strike(p, key, {r.tracks, notes, true}, r.vel ? (*r.vel)[(size_t)(d2 & 127)] : v);
     } else if (c == 0xE0 && r.wheel != DirectRoute::None) {
       for (auto& t : r.tracks) say(t, r.wheel == DirectRoute::Bend ? E{E::Bend, 0, v} : E{E::Cc, 1, (v + 1) / 2});
-    } else if (c == 0xB0 && r.cc) {
+    } else if (c == 0xB0 && r.cc && (d1 != 64 || v > 0)) {
       for (auto& t : r.tracks) say(t, {E::Cc, d1, v});
     } else if (c == 0xD0 && r.pressure) {
       for (auto& t : r.tracks) press(t, -1, v);

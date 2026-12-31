@@ -149,7 +149,7 @@ struct Eng {
     struct LiveEv { char id[48]; int kind = 0, a = 0; float v = 0; int64_t ns = 0, at = 0; bool ahead = false; };   // at: when it sounds (0: a fixed moment after it was played, see steadyHold); ahead: handed over early (an arpeggiator, a strum)
     static constexpr size_t LIVEN = 1024;
     LiveEv liveQ[LIVEN]; std::atomic<uint64_t> lvW{0}, lvR{0};
-    LiveEv lvLater[256]; std::atomic<int> lvLaterN{0};   // what is to sound later, in order (device's thread)
+    LiveEv lvLater[256]; std::atomic<int> lvLaterN{0}; std::atomic<bool> lvLost{false};   // what is to sound later, in order (device's thread)
     al::link::CallbackClock lvClock; int64_t lvT0 = 0; int lvOff = 0;   // when this callback's first sample leaves; callbacks in a row that came off that line (device's thread)
     std::mutex lvPushM;   // one writer of liveQ at a time: the commands, and liveNote (thalamus.h) from a MIDI thread
     std::atomic<uint64_t> liveIn{0}, liveApplied{0}, liveDropped{0}, liveUnknown{0}, liveWaitMaxUs{0}, liveWaitSumUs{0};

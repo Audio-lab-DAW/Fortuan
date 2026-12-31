@@ -89,6 +89,33 @@ std::vector<TempoPt> Song::ledTempo(const Value& c, double& a, double& z) {
   return r;
 }
 
+// where a recording that is not warped begins counts in beats of the first tempo: when that changes by r, the same sound stays at its edge
+void Song::holdOffsets(fm::Tx& t, double r) {
+  if (!(r > 0) || std::fabs(r - 1) < 1e-9) return;
+  auto held = [&](const Value& C, std::vector<Value>& out) {
+    bool any = false;
+    for (size_t j = 0; j < C.size(); ++j) {
+      Value c = C.at(j);
+      const Value on = c.get("warp").get("on");
+      if (c.get("buf").isStr() && !(on.isBool() && on.boolean()) && num(c.get("off")) != 0) { c = with(c, "off", Value::num(num(c.get("off")) * r)); any = true; }
+      out.push_back(std::move(c));
+    }
+    return any;
+  };
+  const Value T = t.root().get("tracks");
+  for (size_t i = 0; i < T.size(); ++i) {
+    if (T.at(i).get("film").isBool() && T.at(i).get("film").boolean()) continue;  // holdToFilm has them
+    const Seg tr = Seg::key(fm::key("tracks")), at = Seg::idx((uint32_t)i);
+    std::vector<Value> cl;
+    if (held(T.at(i).get("clips"), cl)) t.set({tr, at, Seg::key(fm::key("clips"))}, fm::makeArr(std::move(cl)));
+    const Value V = T.at(i).get("tv").get("list");  // its other versions
+    for (size_t v = 0; v < V.size(); ++v) {
+      std::vector<Value> vc;
+      if (held(V.at(v).get("clips"), vc)) t.set({tr, at, Seg::key(fm::key("tv")), Seg::key(fm::key("list")), Seg::idx((uint32_t)v), Seg::key(fm::key("clips"))}, fm::makeArr(std::move(vc)));
+    }
+  }
+}
+
 void Song::leadTempo(fm::Tx& t) const {
   const Value lead = t.root().get("tlead");
   if (!lead.isObj()) return;
@@ -115,15 +142,7 @@ void Song::leadTempo(fm::Tx& t) const {
   const TempoMap next = mapOf(L);
   if (next == now) return;
   const double r = next.first() / now.first();
-  if (std::fabs(r - 1) > 1e-9)
-    for (size_t i = 0; i < T.size(); ++i) {  // where a recording that is not warped begins counts in beats of the first tempo
-      const Value C = t.root().get("tracks").at(i).get("clips");
-      for (size_t j = 0; j < C.size(); ++j) {
-        const Value c = C.at(j);
-        if (!c.get("buf").isStr() || (c.get("warp").get("on").isBool() && c.get("warp").get("on").boolean()) || num(c.get("off")) == 0) continue;
-        t.set({Seg::key(fm::key("tracks")), Seg::idx((uint32_t)i), Seg::key(fm::key("clips")), Seg::idx((uint32_t)j), Seg::key(fm::key("off"))}, Value::num(num(c.get("off")) * r));
-      }
-    }
+  holdOffsets(t, r);
   t.set({Seg::key(fm::key("bpm"))}, Value::num(std::clamp(r6(L[0].bpm), 20.0, 999.0)));
   t.set({Seg::key(fm::key("tempoRamp0"))}, Value::boolean(L[0].ramp));
   t.set({Seg::key(fm::key("tempo"))}, tempoValue(L));

@@ -22,7 +22,7 @@ fm::Value clipEnvMoved(fm::Value clip, const std::function<double(double)>& f); 
 fm::Value pointsValue(const std::vector<Pt>& pts);
 std::vector<Pt> pointsOf(const fm::Value& pts);  // read, in time order
 // t.tv with the clips, takes and automation of the versions that wait laid out anew; null = nothing in them (song/track_versions.cpp)
-fm::Value relayVersions(const fm::Value& track, const std::vector<TimeSeg>& segs);
+fm::Value relayVersions(const fm::Value& track, const std::vector<TimeSeg>& segs, const TempoMap* tempo = nullptr);
 
 // one track's clips laid out as the pieces say: cut at the pieces' edges, first use of a clip keeps its id. tempo: a recording is
 // cut in seconds, as the engine plays it in a song with tempo changes

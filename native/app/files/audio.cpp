@@ -598,13 +598,12 @@ PostReport postProcess(Pcm& io, const PostOpts& o) {
       std::vector<float> gain(n);
       const size_t win = 2 * half + 1;
       for (size_t i = 0; i < n + half; ++i) {
-        acc += i < n ? h[i] : 1.0;
+        acc += h[std::min(i, n - 1)];
         if (i >= win) acc -= h[i - win];
         if (i >= half) {
           size_t at = i - half;
           size_t cnt = std::min(win, i + 1);
-          gain[at] = (float)(acc / (double)cnt);
-          gain[at] = std::min(gain[at], h[at]);
+          gain[at] = (float)(acc / (double)cnt);  // (never the steps of h itself: they click)
         }
       }
       float lowest = 1;

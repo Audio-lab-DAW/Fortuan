@@ -57,6 +57,7 @@
 namespace al {
 
 struct ModGraph {
+    struct Wrap { long long next = -1; bool on = false; } wrap[4];   // by thread (own): the loop has just begun again (applyAutoSet)
     struct Route { int src = -1; double d = 0; bool key = false; };   // key: what it adds goes in steps of the song's notes (Lane::ky)
     // In key: a knob that moves a pitch, and which notes it may stand on. A frequency (abs) stands on the notes themselves; a transpose
     // of an instrument moves the note that was played last, and that one has to land on them

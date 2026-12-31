@@ -245,6 +245,11 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
     // heard at most half a quantum, 1.3 ms, from its beat)
     const double bpf = g->ctx.lineBpm() / (60.0 * g->sr); const bool parts = pn && pn->run();   // parts: a held track's lanes stand where the track does (partOf)
     const int N = (int)g->nodes.size(); const bool srcOn = playing || S->idle;
+    // a lane is read where the sound that passes its target now stands in the song: devices with a look-ahead make that earlier than the clock.
+    // Just behind the loop's wrap that is still the end of the round before
+    const bool lates = playing && (g->target > 0 || g->masterLat > 0); const long long loopA = std::llround(g->bars.loopA.load(std::memory_order_relaxed) / bpf), loopB = std::llround(g->bars.loopB.load(std::memory_order_relaxed) / bpf);
+    { auto& w = S->wrap[own & 3]; if (frame + g->quantum != w.next) { if (frame != w.next) w.on = loopB > loopA && w.next >= loopB - g->quantum && w.next <= loopB + g->quantum && frame >= loopA && frame < loopA + g->quantum; w.next = frame + g->quantum; } }
+    const bool wrapped = S->wrap[own & 3].on;
     const double f0 = fsec >= 0 ? fsec : (double)frame / g->sr;   // the Free clock: fsec, or the frame in an export
     auto mine = [&](int node) -> bool {
         if (own == 3) return live && node >= 0 && node < N && live[node];   // task NB H26 step 3: one node's
@@ -314,7 +319,13 @@ static void applyAutoSet(Eng::AutoSet* S, BusGraph* g, long long frame, bool for
         if (!playing && !x && L.drv < 0 && !rt) continue;   // a lane without a handle rests while the song stands, as always
         ModGraph::LaneSt& st = S->ls[li];
         const PartOf po = partOf(pn, L.kind == PK_SEND && L.node >= 0 && L.slot >= 0 && L.slot < (int)g->nodes[(size_t)L.node].in.size() ? g->nodes[(size_t)L.node].in[(size_t)L.slot].from : L.node, frame, g->quantum);
-        const double bEnd = (double)std::max(po.from, po.place + g->quantum) * bpf, bMid = std::max((double)po.from, (double)po.place + 0.5 * g->quantum) * bpf;
+        long long late = 0;
+        if (lates && L.kind != PK_INST) {
+            if (L.kind == PK_SEND && L.node >= 0 && L.slot >= 0 && L.slot < (int)g->nodes[(size_t)L.node].in.size()) { const auto& c = g->nodes[(size_t)L.node].in[(size_t)L.slot]; late = g->soundLate(c.from, -1) + g->waitOf(c.late, c.from); }
+            else late = g->soundLate(L.node, L.kind == PK_FX && L.slot >= 0 ? L.slot : -1);
+        }
+        const long long place = late && !po.len && wrapped && po.place >= loopA && po.place - late < loopA ? po.place - late + (loopB - loopA) : po.place - late;
+        const double bEnd = (double)std::max(po.from, place + g->quantum) * bpf, bMid = std::max((double)po.from, (double)place + 0.5 * g->quantum) * bpf;
         if (!L.picks.empty()) { if (srcOn) pickNow(g, S, L, {bMid, f0 + 0.5 * g->quantum / g->sr, bpm, playing, (double)po.a * bpf, (double)po.len * bpf, po.round}); continue; }
         const uint32_t pass = L.part && po.len ? partPass(po.no, po.round) : po.len && po.a != pn->a ? po.round * 2654435761u + (uint32_t)po.a : songPass;   // a part's own ranges pick once a round
         const bool mid = L.kind == PK_FX || L.kind == PK_INST, held = x && x->hold.load(std::memory_order_relaxed) != 0;

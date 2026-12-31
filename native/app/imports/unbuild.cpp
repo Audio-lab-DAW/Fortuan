@@ -283,11 +283,23 @@ static Sides sidesOf(double l, double r, double pan) {
   auto at = [&](double x) { return ((pan > 0 ? x + pan * (1 - x) : x + pan * (1 + x)) + 1) * 0.7853981633974483; };
   return {(float)std::cos(at(l)), (float)std::sin(at(l)), (float)std::cos(at(r)), (float)std::sin(at(r))};
 }
+// a song of another program pans as it does there (al::PanLaw::at in dsp/al_mix.h)
+static double lawAt(const Level& l, double p) {
+  const double x = (std::clamp(p, -1.0, 1.0) + 1) / 2, k = l.lawK;
+  switch (l.law) {
+    case 1: return p == 0 ? 1 : (4 * l.lawMid - k) * x + (2 * k - 4 * l.lawMid) * x * x;
+    case 2: return std::pow(std::min(1.0, 2 * x), k);
+    case 3: return k * std::pow(std::sin(x * 1.5707963267948966), 2 * std::log2(k));
+    case 4: return std::pow(std::min(1.0, 2 * x), 2);
+    case 5: return std::min(1.0, 2 * x);
+    default: return 1;
+  }
+}
 std::string Level::key() const {
   std::string k = track.empty() ? "" : "l";
   char b[96];
   auto num = [&](double v) { std::snprintf(b, sizeof b, " %.9g", v); k += b; };
-  for (double v : {vol, vca, pan, split ? panL : -1, split ? panR : 1}) num(v);
+  for (double v : {vol, vca, pan, split ? panL : -1, split ? panR : 1, (double)law, lawK, lawMid}) num(v);
   for (auto* L : {&volLane, &panLane}) { k += "|"; for (auto& p : *L) { num(p.b); num(p.v); num(p.c); k += p.s; } }
   return k;
 }
@@ -302,6 +314,9 @@ Level levelOf(const song::Song& s, const std::string& track) {
   const std::string vid = "t:" + t.id + ":vol", pid = "t:" + t.id + ":pan";
   if (laneOf(s, vid)) l.volLane = s.pauto.at(vid);
   if (laneOf(s, pid)) l.panLane = s.pauto.at(pid);
+  if (const Value w = s.value().get("panLaw"); w.isArr() && w.size() >= 2) {
+    l.law = std::clamp((int)w.at(0).num(), 0, 5); l.lawK = std::clamp(w.at(1).num(), 1.0, 4.0); l.lawMid = w.size() > 2 ? w.at(2).num() : 1;
+  }
   l.tempo = std::make_shared<song::TempoMap>(s.tempo);
   return l;
 }
@@ -316,6 +331,7 @@ void applyLevel(const Level& l, files::Pcm& p) {
     const double b = vl || pl ? l.tempo->beatOf(sec) : 0;
     const double vol = vl ? vk.real(song::ptsAt(l.volLane, b, 0)) : l.vol, pan = pl ? pk.real(song::ptsAt(l.panLane, b, 0.5)) : l.pan;
     g = (float)(vol * l.vca);
+    if (l.law && !l.split) return Sides{(float)lawAt(l, -pan), 0, 0, (float)lawAt(l, pan)};
     return sidesOf(l.split ? l.panL : -1, l.split ? l.panR : 1, std::clamp(pan, -1.0, 1.0));  // (with -1 and 1 it is the ordinary pan)
   };
   constexpr size_t kStep = 128;  // a lane moves in steps this small, with straight lines between them

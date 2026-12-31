@@ -219,7 +219,7 @@ public:
         else if (k == "way") way_ = v == "back" ? 1 : v == "both" ? 2 : v == "still" ? 3 : 0;
         else if (k == "rep") once_ = v == "once";
         else if (k == "play") song_ = v == "song";
-        else if (k == "keys") { held_ = v == "held"; fixed_ = held_ || v == "fixed"; }
+        else if (k == "keys") { const bool h = held_, f = fixed_; held_ = v == "held"; fixed_ = held_ || v == "fixed"; if (h != held_ || f != fixed_) regrip(); }
         else if (k == "src") { free_ = v.empty() || v == "off"; semis_ = v == "semi"; }
     }
     bool liveText(const std::string& k, const std::string&) const override { return k == "pic" || k == "len" || k == "way" || k == "rep" || k == "play" || k == "keys"; }
@@ -281,6 +281,12 @@ protected:
     }
 
 private:
+    // what the keys do has changed while some are down: what sounds belongs to those keys now, in the new way, and ends with them
+    void regrip() {
+        int n = 0, low = -1; for (int k = 0; k < 128; k++) if (down_[k]) { n++; if (low < 0) low = k; }
+        const uint16_t m = keysNow();
+        for (Voice& v : voice_) if (v.on && !v.rel && !v.kill) { if (!n) v.rel = true; else if (held_) v.keys = m; else if (fixed_) v.held = n; else { if (!down_[v.key & 127]) v.key = low; v.keys = 0; } }
+    }
     uint16_t keysNow() const { uint16_t m = 0; for (int k = 0; k < 128; k++) if (down_[k]) m |= (uint16_t)(1u << (k % 12)); return m; }
     int seedNow() const { return (int)std::lround(g_[SEED].t); }
     Voice& fresh() {

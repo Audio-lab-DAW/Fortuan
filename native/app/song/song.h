@@ -384,6 +384,7 @@ class Song {
   double skipA = 0, skipB = 0;
   bool setTempoMap(const std::vector<TempoPt>& L, bool live, const char* label = "Tempo change");  // [0] = the first tempo
   // ---- song/tempo_follow.cpp: the tempo follows a recording, a second voice goes onto the lead (docs/native-ui/tempo-lineup.md)
+  static void holdOffsets(fm::Tx& t, double r);  // in every step that changes the song's first tempo, by the factor r
   void holdToFilm(fm::Tx& t, const TempoMap& from, const TempoMap& to) const;  // tracks with `film`, in every step that changes the tempo
   FollowPlan followPlan(const FollowAsk& q) const;  // what followClip would write
   bool followClip(const FollowAsk& q);              // one undo step: the tempo map, and the clips that keep their seconds
@@ -1236,7 +1237,8 @@ class Song {
   // clips or instrument, without the track's effects, level, pan, sends and automation (MIDI devices stay: they make notes).
   // level off (single tracks only): the effects count, the track's own level, pan and sends do not. upTo >= 0: only the
   // first upTo effects. sends off: what the part sends to the returns is not in its sound.
-  struct BouncePart { std::vector<std::string> tracks, clips; std::string group; bool fx = true, level = true; int upTo = -1; bool sends = true; };
+  struct BouncePart { std::vector<std::string> tracks, clips; std::string group; bool fx = true, level = true; int upTo = -1; bool sends = true;
+    bool back = false; };  // back: the sound goes back on its own track, whose timing (Sample Delay) it gets there
   std::string sceneJsonPart(double sampleRate, const std::string& audioDir, const BouncePart& part) const;
 
   // ---- new audio (stage 16: recordings, imported files). The audio is written into the song file at the next save (FLAC

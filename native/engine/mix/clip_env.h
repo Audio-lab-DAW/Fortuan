@@ -58,22 +58,21 @@ struct ClipEnv {
             if (pn) { const float p = std::max(-1.f, std::min(1.f, envAt(1, r + m * .5, .5f, pass) * 2.f - 1.f));
                 if (p <= 0) { const float x = (p + 1.f) * 1.5707963f; xl = std::cos(x); pr = std::sin(x); side = -1; }
                 else { const float x = p * 1.5707963f; pl = std::cos(x); xr = std::sin(x); side = 1; } }
-            float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+            float a1 = 1, a2 = 0, a3 = 0;   // a state variable filter: the same curve as a biquad's, and quiet however fast the cutoff moves
             if (fl) {
                 const float fc = std::min(nyq, 30.f * std::pow(20000.f / 30.f, envAt(2, r, 1.f, pass)));
                 const float rv = envAt(3, r, 0.f, pass), qdb = P[3].empty() ? .9f : .7f + rv * rv * 17.f;
-                const float w = 2.f * 3.14159265f * fc / (float)sr, cw = std::cos(w), al = std::sin(w) / (2.f * std::pow(10.f, qdb / 20.f)), a0 = 1.f + al;
-                b0 = (1.f - cw) * .5f / a0; b1 = (1.f - cw) / a0; b2 = b0; a1 = -2.f * cw / a0; a2 = (1.f - al) / a0;
+                const float t = std::tan(3.14159265f * fc / (float)sr), k = std::pow(10.f, -qdb / 20.f);
+                a1 = 1.f / (1.f + t * (t + k)); a2 = t * a1; a3 = t * a2;
             }
             for (int j = 0; j < m; j++) {
                 const int k = i0 + j; const float g = g0 + (g1 - g0) * (float)(j + 1) / m;
                 float l = L[k] * g, rr = R[k] * g;
                 if (side < 0) { const float nl = l + rr * xl, nr = rr * pr; l = nl; rr = nr; }
                 else if (side > 0) { const float nl = l * pl, nr = rr + l * xr; l = nl; rr = nr; }
-                if (fl) {   // transposed direct form II
-                    const float yl = b0 * l + zL1; zL1 = b1 * l - a1 * yl + zL2; zL2 = b2 * l - a2 * yl;
-                    const float yr = b0 * rr + zR1; zR1 = b1 * rr - a1 * yr + zR2; zR2 = b2 * rr - a2 * yr;
-                    l = yl; rr = yr;
+                if (fl) {
+                    auto low = [&](float x, float& z1, float& z2) { const float d = x - z2, u = a1 * z1 + a2 * d, y = z2 + a2 * z1 + a3 * d; z1 = 2.f * u - z1; z2 = 2.f * y - z2; return y; };
+                    l = low(l, zL1, zL2); rr = low(rr, zR1, zR2);
                 }
                 L[k] = l; R[k] = rr;
             }

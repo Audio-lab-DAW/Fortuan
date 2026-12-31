@@ -273,6 +273,14 @@ int main(int argc, char** argv) {
     lim.ceiling = -1;
     files::PostReport r2 = files::postProcess(hot, lim);
     check(r2.after.truePeak <= -0.85 && r2.limitedDb < -3, "true-peak limiter: +3 dBFS comes out at or under -1 dBTP (" + fmt(r2.after.truePeak) + ", " + fmt(r2.limitedDb) + " dB)");
+    files::Pcm burst = sine(100, .5, 1.0);  // one loud hit: the limiter opens and closes without a step in its gain
+    for (size_t i = 24000; i < 24300; ++i) burst.L[i] = burst.R[i] = burst.L[i] + 1.2f * (float)std::sin(3.14159265358979 * (double)(i - 24000) / 300);
+    const std::vector<float> raw = burst.L;
+    lim.ceiling = -1;
+    files::postProcess(burst, lim);
+    double step = 0, was2 = 1;
+    for (size_t i = 23000; i < 26000; ++i) if (std::fabs(raw[i]) > .05) { const double g = burst.L[i] / raw[i]; if (std::fabs(raw[i - 1]) > .05) step = std::max(step, std::fabs(g - was2)); was2 = g; }
+    check(step < .03, "the limiter's gain moves without steps (" + fmt(step) + ")");
     files::Pcm held = sine(1000, .8995, 2.0);  // -0.92 dBFS: what a Limiter on the Master at -1 dB may leave
     const std::vector<float> was = held.L;
     lim.allow = .15;

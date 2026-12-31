@@ -385,6 +385,7 @@ bool Song::setTempoMap(const std::vector<TempoPt>& L, bool live, const char* lab
     out.push_back(o.build());
   }
   fm::Tx t = tx(label, live);
+  Song::holdOffsets(t, std::clamp(r6(L[0].bpm), 20.0, 999.0) / num(t.root().get("bpm"), 120));
   t.set({fm::Seg::key(fm::key("bpm"))}, N(std::clamp(r6(L[0].bpm), 20.0, 999.0)));
   t.set({fm::Seg::key(fm::key("tempoRamp0"))}, Value::boolean(L[0].ramp));
   t.set({fm::Seg::key(fm::key("tempo"))}, fm::makeArr(std::move(out)));

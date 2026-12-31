@@ -394,8 +394,8 @@ class ThalEngine : public Engine {
     }
     double b = thal::heardBeat(now - (long long)(std::max(-0.25, age) * 1e9));
     int k = fPass;
+    if (fLoop && k > 0 && b < fHeard.line(fLoopA)) { b += fHeard.line(fLoopB) - fHeard.line(fLoopA); --k; }  // heard: still the end of the pass before (counted in time, the tempo may differ there)
     if (std::isfinite(b)) b = fHeard.unline(b);
-    if (fLoop && k > 0 && b < fLoopA) { b += fLoopB - fLoopA; --k; }  // heard: still the end of the pass before
     if (pass) *pass = k;
     return b;
   }

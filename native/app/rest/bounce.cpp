@@ -238,6 +238,7 @@ void bounceNext(AppCore& app, std::shared_ptr<Jobs> L, size_t i, std::function<v
   part.clips = idsOf(G);
   part.fx = j.how.sound > 0;
   part.level = j.how.sound > 1;
+  part.back = true;
   part.sends = false;  // the clip goes on through the track's sends when it plays
   const double tail = !j.how.tail ? 0 : S->trackTail(t, part.fx ? song::Song::Render::Post : song::Song::Render::Pre);
   renderPart(app, part, j.a, j.b, tail, [=](files::Pcm a) {

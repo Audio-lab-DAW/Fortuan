@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -42,6 +43,8 @@ class DirectNotes {
     DirectNotes* all = nullptr;
     DirectRoute r;
     std::map<int, Held> held;  // channel and key -> what it plays
+    std::set<std::string> pedal;  // the tracks whose sustain pedal this one holds down
+    void pedalUp() { for (auto& t : pedal) all->say(t, {song::LiveEvent::Cc, 64, 0}); pedal.clear(); }
     std::vector<std::string> targets() override { return r.tracks; }
     void sound(const std::string& t, const song::LiveEvent& e) override { all->say(t, e); }
     void switched() override { letHeldGo(); }

@@ -606,6 +606,18 @@ void directKeyChecks() {
   check(model.direct == V{"t7 on 62"}, "no track armed: the selected one, at once after the change");
   send({0x90, 62, 0});
   check(model.direct == V{"t7 off 62"}, "velocity 0 is a release");
+  // the pedal goes down on one track and comes up after another was selected
+  send({0xB0, 64, 127});
+  check(model.direct.size() == 1, "the sustain pedal goes to the selected track");
+  model.sel = 6;
+  hub.appChanged();
+  send({0xB0, 64, 0});
+  check(model.direct.size() == 2 && std::any_of(model.direct.begin(), model.direct.end(), [](const std::string& x) { return x.rfind("t7 ", 0) == 0; }),
+        "it comes up on the track it was pressed on, too: nothing goes on sounding");
+  send({0xB0, 64, 0});
+  check(model.direct.size() == 1, "once is enough");
+  model.sel = 7;
+  hub.appChanged();
   hub.maps().learnMode(true);
   send({0x90, 64, 90});
   check(model.direct.empty(), "MIDI learn: the key is not played past the app");

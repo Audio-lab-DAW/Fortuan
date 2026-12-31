@@ -277,6 +277,46 @@ void engine(const std::string& dir) {
   e->stop();
 }
 #endif
+// faults that a search turned up (31 Dec 2026): each was wrong before
+void found() {
+  song::Song s;
+  std::string err;
+  fm::Value v;
+  const char* text = R"({"bpm":120,"bmono":{"on":true,"f":120},"tracks":[
+    {"id":"a","name":"Take","vol":1,"clips":[{"id":"c","buf":"x","start":4,"len":4,"off":4}],
+     "tv":{"list":[{"id":"v1","clips":[]},{"id":"v2","clips":[{"id":"d","buf":"x","start":0,"len":4,"off":2}]}]}},
+    {"id":"b","name":"Down","vol":0,"sends":{"r":0.5},"sendPre":{"r":true},"clips":[]},
+    {"id":"d","name":"Late","vol":1,"fx":[{"id":"sd","type":"sdly","p":{"ms":10}}],"clips":[{"id":"n","start":0,"len":4,"notes":[{"p":60,"s":0,"l":1,"v":0.8}]}],"inst":{"preset":"pluck"}},
+    {"id":"r","name":"Hall","kind":"return","vol":1,"clips":[]}]})";
+  check(fm::json::read(text, v, err) && s.openValue(v, "found"), "a song " + err);
+  auto down = [&](bool on) {
+    const std::vector<double> was = s.liveVols();
+    fm::Tx t = s.store().begin("Mute");
+    t.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx(1), fm::Seg::key(fm::key("mute"))}, fm::Value::boolean(on));
+    t.commit();
+    return s.levelParams(was);
+  };
+  const std::string on = down(true), off = down(false);
+  check(on.find("\"hush\",\"v\":1") != std::string::npos && off.find("\"hush\",\"v\":0") != std::string::npos, "Mute with the fader all the way down silences the sends before the fader: " + on + off);
+  song::Song::BouncePart p;
+  p.tracks = {"d"};
+  p.level = false;
+  const std::string away = s.sceneJsonPart(48000, "", p);
+  p.back = true;
+  const std::string back = s.sceneJsonPart(48000, "", p);
+  check(away.find("nudgeUs") != std::string::npos && back.find("nudgeUs") == std::string::npos, "a bounce that goes back on its track has the Sample Delay once");
+  check(back.find("masterBmono") == std::string::npos && s.sceneJson(48000, "").find("masterBmono") != std::string::npos, "and nothing of the Master's Bass Mono");
+  s.setBpm(60);
+  const fm::Value T = s.value().get("tracks").at(0);
+  check(about(T.get("clips").at(0).get("off").num(), 2) && about(T.get("tv").get("list").at(1).get("clips").at(0).get("off").num(), 1), "another tempo: a cut recording still starts at the same sound, in every version");
+  s.setBpm(120);
+  const std::vector<float> two(96000, .1f);
+  const std::string buf = s.addAudio(two, two, 48000, err);
+  int at = 0;
+  const std::string id = s.addAudioClip(0, buf, -0.5, "early", &at);
+  const fm::Value c = s.clipValue(id);
+  check(about(c.get("start").num(), 0) && about(c.get("off").num(), 0.5) && about(c.get("len").num(), 3.5, .01), "a take that begins before the song keeps its place: " + n2(c.get("off").num()) + ", " + n2(c.get("len").num()));
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -292,6 +332,7 @@ int main(int argc, char** argv) {
   out = fs::absolute(out).string();
   maps();
   follow(out);
+  found();
 
   {
     TestHost host;

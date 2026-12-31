@@ -151,6 +151,7 @@ static std::string bounceStart(const Msg& m, const std::string& re) {
         }
         AS = AS1;
         const double fpb = g->sr * 60.0 / g->ctx.lineBpm();
+        const long songEnd = (long)std::llround(to * fpb); g->endSources(songEnd); for (auto& P : dj.pass) P.G->endSources(songEnd);   // the tail is what rings, not what the song plays next
         const long long f0 = std::llround(from * fpb), n = std::llround((to - from) * fpb) + std::llround(tail * g->sr);
         if (n <= 0 || n > 0x1fffffffLL) { delete AS; delete XT; return "\"ok\":false,\"error\":\"the export is too long for one WAV file\""; }
         FILE* f = measure.empty() ? fopen(outp.c_str(), "wb") : nullptr;
