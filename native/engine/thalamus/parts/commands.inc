@@ -414,6 +414,7 @@ static bool commandLine(const std::string& line) {
     else if (c == "played") {   // reduced latency: {"ids":"[...]"} the tracks that may be played, {"now":"[...]"} those about to be (armed), {"on":bool}
         { std::lock_guard<std::mutex> l(E.plM); if (m.has("ids")) E.plIds = m.str("ids").empty() ? "[]" : m.str("ids"); if (m.has("now")) E.plNow = m.str("now").empty() ? "[]" : m.str("now"); }
         if (m.has("on")) E.lowWay = m.flag("on") ? 1 : 0;
+        if (m.has("slow")) E.lowSlow = (int)std::lround(std::max(0.0, std::min(1000.0, m.num("slow", 0))) * 10);   // ms; 0: effects are never skipped
         const int n = plResolve(); frzDeclared(); if (m.str("now").size() > 2) lowTick(true);
         say(re + "\"ok\":true,\"played\":" + std::to_string(n) + "}");
     }
