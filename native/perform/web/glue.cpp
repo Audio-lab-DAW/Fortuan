@@ -1,10 +1,11 @@
 // The Push live performer in a web page (Pad Lab): the same code as in the app, compiled to WebAssembly. One copy runs on the page and
 // learns, one in the sound worker and plays; what was learned goes over as numbers.
-//   zig c++ -target wasm32-wasi -mexec-model=reactor -O3 -fno-exceptions -I../.. glue.cpp ../*.cpp -o perform.wasm
+//   zig c++ -target wasm32-wasi -mexec-model=reactor -O3 -s -fno-exceptions -std=c++20 -I../.. glue.cpp ../{adapt,links,shapes,stage}.cpp -o perform.wasm
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 
+#include "perform/adapt.h"
 #include "perform/stage.h"
 
 using namespace fn::perform;
@@ -15,12 +16,13 @@ std::shared_ptr<Stems> gStems = std::make_shared<Stems>();
 Section gSong;
 std::vector<Vary> gVary;
 std::vector<Hit> gHits;
-Learned gLearned;
+Learned gLearned, gBase;
+Adapt gAdapt;
 std::unique_ptr<Set> gSet, gOld;
 Stage gStage;
 std::string gText;
 std::vector<double> gWire;
-float gL[1024], gR[1024], gSaid[4];
+float gL[1024], gR[1024], gSaid[5];
 int gCols = 8, gRows = 8, gFill = 1, gNext = 1;
 bool gStarted = false;
 
@@ -37,6 +39,26 @@ Learned filled() {  // which free pads vary the song: none, those in and beside 
     double least = 1e9;
     for (auto& s : l.shapes) for (int q : s.pads) if (const double d = std::hypot(p % gCols - q % gCols, p / gCols - q / gCols); d < least) least = d, best = &s;
     if (best) best->around.push_back(p);
+  }
+  return l;
+}
+
+Learned fromWire() {
+  size_t i = 1;
+  auto get = [&] { return i < gWire.size() ? gWire[i++] : 0.; };
+  Learned l;
+  l.late = get();
+  for (int n = (int)get(); n > 0; --n) {
+    Link k;
+    k.pad = (int)get(); k.stem = (int)get(); k.kind = (int)get(); k.note = (int)get(); k.sure = (float)get();
+    for (int m = (int)get(); m > 0; --m) k.slices.push_back((int)get());
+    for (int m = (int)get(); m > 0; --m) k.heads.push_back((int)get());
+    l.links.push_back(std::move(k));
+  }
+  for (int n = (int)get(); n > 0; --n) {
+    Shape s;
+    for (auto* v : {&s.pads, &s.holes, &s.around}) for (int m = (int)get(); m > 0; --m) v->push_back((int)get());
+    l.shapes.push_back(std::move(s));
   }
   return l;
 }
@@ -60,13 +82,22 @@ API(vary) void vary(int id, int of, double amount, int n, int h0, int h1, int al
   gStems->varied.push_back({id, std::move(s)});
 }
 API(varyAt) float* varyAt(int i, int right) { auto& s = gStems->varied[(size_t)i].second; return right ? s.r.data() : s.l.data(); }
+API(ready) void ready() { matchVaried(*gStems, gSong, gVary); }  // all sounds are in
 
 // the page's half: hits in, links out
-API(forget) void forget() { gHits.clear(); gLearned = {}; gNext = 1; }
+API(forget) void forget() { gHits.clear(); gLearned = {}; gBase = {}; gNext = 1; }
+API(more) void more() { gHits.clear(); gBase = gLearned; }  // what is noted from now on is added to what is known
+API(back) void back() {  // room(n) holds the numbers of wire(1): a map that was kept
+  auto before = gLearned.shapes;
+  gLearned = fromWire();
+  gLearned.shapes = shapesOf(gSong, gLearned.links, gCols, gRows);
+  keepIds(before, gLearned.shapes, gNext);
+  more();
+}
 API(note) void note(int pad, double beat) { gHits.push_back({pad, beat, 1}); }
 API(learnNow) void learnNow() {
   auto before = gLearned.shapes;
-  gLearned = learn(gSong, gHits, gCols, gRows);
+  gLearned = learnMore(gSong, gBase, gHits, gCols, gRows);
   keepIds(before, gLearned.shapes, gNext);
 }
 API(wire) double* wire(int fill) {  // [count of numbers, late, links: n (pad stem kind note sure n ids..), shapes: n (pads, holes, around)]
@@ -74,18 +105,18 @@ API(wire) double* wire(int fill) {  // [count of numbers, late, links: n (pad st
   const Learned l = filled();
   auto& w = gWire;
   w = {0, l.late, (double)l.links.size()};
-  for (auto& k : l.links) { for (double x : {(double)k.pad, (double)k.stem, (double)k.kind, (double)k.note, (double)k.sure, (double)k.slices.size()}) w.push_back(x); for (int i : k.slices) w.push_back(i); }
+  for (auto& k : l.links) { for (double x : {(double)k.pad, (double)k.stem, (double)k.kind, (double)k.note, (double)k.sure, (double)k.slices.size()}) w.push_back(x); for (int i : k.slices) w.push_back(i); w.push_back((double)k.heads.size()); for (int i : k.heads) w.push_back(i); }
   w.push_back((double)l.shapes.size());
   for (auto& s : l.shapes) for (auto* v : {&s.pads, &s.holes, &s.around}) { w.push_back((double)v->size()); for (int p : *v) w.push_back(p); }
   w[0] = (double)w.size();
   return w.data();
 }
 API(tell) const char* tell() {  // for drawing
-  gText = "{\"late\":" + std::to_string(gLearned.late) + ",\"links\":[";
+  gText = "{\"late\":" + std::to_string(gLearned.late) + ",\"home\":" + std::to_string(homePad(gLearned, gCols, gRows)) + ",\"links\":[";
   auto list = [](const std::vector<int>& v) { std::string o = "["; for (size_t i = 0; i < v.size(); ++i) o += (i ? "," : "") + std::to_string(v[i]); return o + "]"; };
   for (size_t i = 0; i < gLearned.links.size(); ++i) {
     auto& k = gLearned.links[i];
-    gText += std::string(i ? "," : "") + "{\"pad\":" + std::to_string(k.pad) + ",\"stem\":" + std::to_string(k.stem) + ",\"kind\":" + std::to_string(k.kind) + ",\"sure\":" + std::to_string(k.sure) + ",\"slices\":" + list(k.slices) + "}";
+    gText += std::string(i ? "," : "") + "{\"pad\":" + std::to_string(k.pad) + ",\"stem\":" + std::to_string(k.stem) + ",\"kind\":" + std::to_string(k.kind) + ",\"sure\":" + std::to_string(k.sure) + ",\"slices\":" + list(k.slices) + ",\"heads\":" + list(k.heads) + "}";
   }
   gText += "],\"shapes\":[";
   for (size_t i = 0; i < gLearned.shapes.size(); ++i) {
@@ -99,35 +130,28 @@ API(tell) const char* tell() {  // for drawing
 // the sound worker's half
 API(room) double* room(int n) { gWire.assign((size_t)n, 0); return gWire.data(); }
 API(take) int take() {  // the numbers of wire(): play with them from now on
-  size_t i = 1;
-  auto get = [&] { return i < gWire.size() ? gWire[i++] : 0.; };
-  Learned l;
-  l.late = get();
-  for (int n = (int)get(); n > 0; --n) {
-    Link k;
-    k.pad = (int)get(); k.stem = (int)get(); k.kind = (int)get(); k.note = (int)get(); k.sure = (float)get();
-    for (int m = (int)get(); m > 0; --m) k.slices.push_back((int)get());
-    l.links.push_back(std::move(k));
-  }
-  for (int n = (int)get(); n > 0; --n) {
-    Shape s;
-    for (auto* v : {&s.pads, &s.holes, &s.around}) for (int m = (int)get(); m > 0; --m) v->push_back((int)get());
-    l.shapes.push_back(std::move(s));
-  }
+  const Learned l = fromWire();
+  if (!gAdapt.bias()) { gAdapt.load(&gSong, gVary); gAdapt.set({true, false, true, false}); }
+  for (auto& k : l.links) gAdapt.hold(k.pad, false);
+  gStage.bias(gAdapt.bias().get(), true);
   auto next = Set::make(gStems, gSong, l, gVary, gCols, gRows);
   if (!next) return 0;
   if (gStarted) gStage.swap(next.get());
   gOld = std::move(gSet); gSet = std::move(next);
   return 1;
 }
-API(start) void start() { if (gSet) gStage.start(gSet.get()), gStarted = true; }
+API(start) void start() { if (gSet) gStage.start(gSet.get()), gStarted = true; gAdapt.start(); }
+API(hold) int hold(int pad) { gAdapt.hold(pad, !gAdapt.held(pad)); return gAdapt.held(pad); }
+API(held) int held(int pad) { return gAdapt.held(pad); }
+API(homing) int homing() { return gStage.homing(); }
 API(fader) void fader(double song, double you) { gStage.fader((float)song, (float)you); }
 API(band) void band(int on) { gStage.band(on != 0); }
 API(rescue) void rescue(int on) { gStage.rescue(on != 0); }
 API(strict) void strict(int on) { gStage.strict(on != 0); }
 API(reach) void reach(double x) { gStage.reach((float)x); }
-API(hit) float* hit(int pad, int at) {
-  const auto s = gStage.hit(pad, at);
+API(hit) float* hit(int pad, int at, float vel) {  // vel 0..1, the middle is the original
+  const auto s = gStage.hit(pad, at, 0, vel);
+  gAdapt.hit({}, pad, s.beat, gStage.bpm(), s.kind, s.slice, s.vary, vel, s.base);
   gSaid[0] = (float)s.kind; gSaid[1] = (float)s.slice; gSaid[2] = (float)s.vary;
   return gSaid;
 }

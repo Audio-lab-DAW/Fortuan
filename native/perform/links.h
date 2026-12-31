@@ -25,6 +25,7 @@ struct Link {
   int stem = -1, kind = -1, note = -1;  // -1: more than one, or none (stem)
   float sure = 0;                       // 0..1
   std::vector<int> slices;              // that it plays when the same is played again
+  std::vector<int> heads;               // those of them that were hit; the others follow the one before by themselves. Empty: all
 };
 
 struct Learned {
@@ -34,19 +35,26 @@ struct Learned {
   const Link* of(int pad) const { for (auto& l : links) if (l.pad == pad) return &l; return nullptr; }
 };
 Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows);
+// Played along once more: it adds. A pad that is not touched keeps what it has; one that is played again changes only when the new
+// one is sure.
+Learned learnMore(const Section& s, const Learned& before, const std::vector<Hit>& hits, int cols, int rows);
+std::vector<Shape> shapesOf(const Section& s, const std::vector<Link>& links, int cols, int rows);
+// The pad that brings the song back as it was (Stage::home): a corner that nobody uses, top right first. -1: nothing is linked, or no pad is left
+int homePad(const Learned& l, int cols, int rows);
 
 // The pads that nobody played vary the song: each like the nearest linked pad, the further away the further from the song.
 struct Free { int pad = 0, lead = 0, ring = 1; float amount = 0; };  // ring: pads from the nearest linked one; 1 also inside a shape
-std::vector<Free> freePads(const Learned& l, int cols, int rows);
+std::vector<Free> freePads(const Learned& l, int cols, int rows);  // without the home pad
 
 // What a hit does. Fixed size, no memory taken while playing.
 struct Play { int slice = -1, vary = -1; double after = 0; };  // after: beats from the hit until it sounds
 struct Plays {
   static constexpr int MAX = 32;
-  enum Kind : uint8_t { Nothing, Song, Variation } kind = Nothing;
+  enum Kind : uint8_t { Nothing, Song, Variation, Home } kind = Nothing;
   int n = 0;
   double room = 0;   // Song: beats to half way to the nearest other moment of the pad; the nearer to it, the less the place says
   float sure = 0;    // Song: of the pad's link
+  int base = -1;     // Variation: the slice of its lead at this place, what a held pad is remembered by
   double place = 0;  // Song: the beat in the song that was meant, for the clock that follows the player (follow_you.h)
   std::array<Play, MAX> play;
 };
@@ -61,6 +69,7 @@ struct Bias {
     like = std::vector<std::atomic<float>>(varies.size());
     pin = std::vector<std::atomic<int>>(slices.size() * PADS);
     for (auto& x : pin) x = -1;
+    for (auto& x : held) x = -1;
   }
   static int at(const std::vector<int>& a, int id) { const auto i = std::lower_bound(a.begin(), a.end(), id); return i == a.end() || *i != id ? -1 : (int)(i - a.begin()); }
   int varyAt(int id) const { return at(varies, id); }
@@ -69,7 +78,9 @@ struct Bias {
   std::vector<int> slices, varies;          // ids, rising
   std::array<std::atomic<float>, PADS> late{};  // seconds, of a pad against the others
   std::vector<std::atomic<float>> like;     // 0..1, of each variation
-  std::vector<std::atomic<int>> pin;        // slice, pad: the variation it keeps, or -1
+  // a pad that is held plays the same in every round
+  std::array<std::atomic<int>, PADS> held{};    // the round it stays in, or -1
+  std::vector<std::atomic<int>> pin;        // base slice, pad: what it played there. A variation, or -2 - slice for the song's own sound; -1: nothing yet
 };
 
 class Table {
@@ -78,24 +89,32 @@ class Table {
   Table() = default;
   Table(const Section& s, const Learned& l, const std::vector<Vary>& v, int cols, int rows);
   // you: 0..1, how much the player is pulled to the song: an early hit waits for its place, a late one sounds at once
-  // reach: how far variations go from the song: 0 near, .5 as far as the pad lies from its shape, 1 far
+  // reach: which variations free pads take: 0 the nearest to the song, .5 all of them in turn, 1 the farthest
+  // Free pads that are open at the same moment all play something different, and each takes the next one in the next round
   // open: free pads up to this ring sound
   Plays hit(int pad, double beat, float you = 0, float reach = .5f, int open = PADS, const Bias* bias = nullptr);
   const std::vector<int>& backing() const { return fBacking; }  // slices that no pad took over: they play on by themselves
+  int home() const { return fHome; }
   int leads(int pad) const { return pad >= 0 && pad < PADS ? fPad[(size_t)pad].lead : -1; }  // a variation pad: the linked pad it comes from
   void restart() { for (auto& e : fEvents) e.round = -1; }
 
  private:
   struct Event { double at = 0, early = 0, late = 0; int first = 0, n = 0; long long round = -1; };  // a taken moment and what follows it (fRun)
   struct Run { int slice = 0; double after = 0; };
-  struct Voice { double at = 0; int slice = 0; };
-  struct Pad { int first = 0, n = 0; int voice0 = 0, voices = 0; int lead = -1, ring = 0; float amount = 0, sure = 1; };
+  struct Voice { double at = 0; int slice = 0; int vary0 = 0, varies = 0; };
+  struct Pad { int first = 0, n = 0; int voice0 = 0, voices = 0; int lead = -1, ring = 0, rank = 0, leads0 = 0, leads = 0; float amount = 0, sure = 1; };
+  int voiceAt(const Pad& lead, double x) const;  // its sound at this place: the one that began last
+  Play variation(int pad, double x, long long round, float reach, int open, const Bias* bias, int& base) const;
   std::array<Pad, PADS> fPad{};
   std::vector<Event> fEvents;
   std::vector<Run> fRun;
   std::vector<Voice> fVoice;
   std::vector<Vary> fVary;  // by slice, then amount
   std::vector<int> fBacking;
+  std::vector<int> fFree;   // free pads, the nearest first
+  std::vector<int> fLeads;  // of each free pad all linked ones, the nearest first
+  std::vector<std::pair<int, int>> fOf;  // variation -> slice, rising
+  int fHome = -1;
   double fLen = 16;
 };
 

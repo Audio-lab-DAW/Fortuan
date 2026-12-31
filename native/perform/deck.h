@@ -52,7 +52,10 @@ class Deck {
   bool playing() const { return fWant.load(std::memory_order_relaxed); }
   void learn(bool on);                       // on: the song as it is, hits are kept; off: the pads play
   bool learning() const { return fLearning; }
-  void forget();
+  void forget();                             // the map is empty, it learns
+  bool canUndo() const { return !fUndo.links.empty() || !fUndo.shapes.empty(); }
+  void undo();                               // the map before the last forget() or learn(true); again: back
+  void restore(Learned l);                   // a map that was kept: the pads play at once
   bool tick();                               // now and then: takes what was hit, learns; true: links or shapes are new
   const Learned& learned() const { return fLearned; }
   // adapting while it plays (adapt.h)
@@ -62,16 +65,21 @@ class Deck {
   void map();                                // yes: it joins the others, what was mapped stays as it is
   void refuse() { fAdapt.refuse(); }
   const Adapt& adapted() const { return fAdapt; }
-  size_t hits() const { return fHits.size(); }
-  struct Heard { int pad = 0; float vel = 0; double beat = 0; Plays::Kind kind = Plays::Nothing; int slice = -1, vary = -1; };
+  size_t hits() const { return fHits.size(); }  // since the loop or the learning began
+  bool hold(int pad);                        // a free pad plays the same in every round, or the next one again; true: it is held now
+  bool held(int pad) const { return fAdapt.held(pad); }
+  struct Heard { int pad = 0; float vel = 0; double beat = 0; Plays::Kind kind = Plays::Nothing; int slice = -1, vary = -1, base = -1; };
   std::vector<Heard> heard();                // since the last call
 
   // ---- any thread
   void hit(int pad, float vel, int64_t ns);  // ns: steady clock, when the finger came down
-  // the pads of one column (pad % 8) choose an effect while its dial is held: they are not played. -1: all play
+  // the pads of one column (pad % 8) choose an effect while its dial is held: they are not played. -1: all play, kAll: none does
+  static constexpr int kAll = -2;
   void pick(int col) { fPick.store(col, std::memory_order_relaxed); }
   void follow(float f) { fFollow.store(f, std::memory_order_relaxed); }   // 0 the player is pulled .. 1 the song follows .. 2 more than that
-  void reach(float x) { if (fReach.exchange(x, std::memory_order_relaxed) != x) fAdapt.unpin(); }  // app's thread
+  void reach(float x) { fReach.store(x, std::memory_order_relaxed); }
+  void fixed(bool on) { fFixed.store(on, std::memory_order_relaxed); }  // every hit as loud as the original, however hard
+  bool homing() const { return fHoming.load(std::memory_order_relaxed); }  // the home pad was hit, the bar is still to come
   void band(bool on) { fBand.store(on, std::memory_order_relaxed); }
   void rescue(bool on) { fRescue.store(on, std::memory_order_relaxed); }
   // free pads open up while you play: those beside yours first, a ring more after every 8 bars in which you played
@@ -108,7 +116,9 @@ class Deck {
   Learned fLearned;
   Adapt fAdapt;
   bool fLearning = true;
-  double fFrom = 0;     // added to the hits of this start, so that they do not lie on those before
+  void relearn();
+  void again();         // what is hit from now on is added to what is known
+  Learned fBase, fUndo;
   size_t fLearnedAt = 0;
   double fLearnBeat = 0, fLookBeat = 0;
   int fNextShape = 1;
@@ -120,7 +130,7 @@ class Deck {
   struct Told { Heard h; uint32_t start = 0; };
   Ring<Told, 512> fOut;
   std::atomic<Turn*> fNext{nullptr}, fBack{nullptr};
-  std::atomic<bool> fWant{false}, fRuns{false}, fBand{true}, fRescue{false};
+  std::atomic<bool> fWant{false}, fRuns{false}, fBand{true}, fRescue{false}, fFixed{false}, fHoming{false};
   std::atomic<float> fFollow{1}, fReach{.5f};
   std::atomic<double> fBeat{0}, fBpm{0};
   std::atomic<uint32_t> fSaid{0};
@@ -132,6 +142,7 @@ class Deck {
   Macros fMacros;
   int fApart = -1;      // the part the effects work on now
   float fGain = 0;
+  int fHomed = 0;
   uint32_t fStart = 0;
   static constexpr double OPENS = 32;  // beats
   long long fPart = -1;               // of OPENS beats, the last one with a hit

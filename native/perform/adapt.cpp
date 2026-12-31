@@ -15,16 +15,44 @@ static double off(double a, double b, double len) { double d = std::fmod(a - b, 
 
 void Adapt::load(const Section* s, const std::vector<Vary>& v) {
   fSong = s;
+  fVary = v;
   fBias = std::make_shared<Bias>(s ? s->slices : std::vector<Slice>{}, v);
   fLike.assign(fBias->varies.size(), 0);
   mapped();
 }
 
-void Adapt::start() { unpin(); fFree.clear(); fOffer = {}; fRound = 0; }
+void Adapt::start() { std::erase_if(fPins, [&](auto& x) { return !held(x.first); }); fFree.clear(); fOffer = {}; fRound = 0; }
 
-void Adapt::unpin() {
-  fPins.clear();
-  if (fBias) for (auto& p : fBias->pin) p.store(-1, std::memory_order_relaxed);
+void Adapt::mapped() {
+  fPads.clear(); fRecent.clear(); fRefused.clear();
+  if (fBias) { for (auto& x : fBias->held) x.store(-1, std::memory_order_relaxed); for (auto& x : fBias->pin) x.store(-1, std::memory_order_relaxed); }
+  start();
+  like(0);
+}
+
+void Adapt::hold(int pad, bool on) {
+  if (!fSong || pad < 0 || pad >= Bias::PADS || on == held(pad)) return;
+  auto& pins = fPins[pad];
+  for (auto& p : pins) if (auto* at = fBias->pinOf(pad, p.base)) at->store(on ? p.id : -1, std::memory_order_relaxed);
+  if (on) {
+    long long last = fRound;
+    if (!pins.empty()) last = std::max_element(pins.begin(), pins.end(), [](auto& a, auto& b) { return a.round < b.round; })->round;
+    fBias->held[(size_t)pad].store((int)(last % 1000000), std::memory_order_relaxed);
+    for (auto& p : pins) if (p.round == last) favour(p.id);
+  } else fBias->held[(size_t)pad].store(-1, std::memory_order_relaxed);
+  show();
+}
+
+// this one, and those of the same part that are as far from the song
+void Adapt::favour(int id) {
+  auto of = [&](int slice) { return std::find_if(fSong->slices.begin(), fSong->slices.end(), [&](auto& x) { return x.id == slice; }); };
+  const auto v = std::find_if(fVary.begin(), fVary.end(), [&](auto& x) { return x.id == id; });
+  if (v == fVary.end()) return;
+  const auto s = of(v->of);
+  if (s == fSong->slices.end()) return;
+  std::map<int, bool> same;  // slices of its stem and kind
+  for (auto& x : fSong->slices) if (x.stem == s->stem && x.kind == s->kind) same[x.id] = true;
+  for (auto& x : fVary) if (same.count(x.of) && std::fabs(x.amount - v->amount) < .06f) if (const int i = fBias->varyAt(x.id); i >= 0) fLike[(size_t)i] = 1;
 }
 
 void Adapt::like(float keep) { for (auto& x : fLike) x *= keep; show(); }
@@ -42,23 +70,17 @@ void Adapt::show() {
     fBias->late[(size_t)p].store((float)std::clamp(x, -kMost, kMost), std::memory_order_relaxed);
   }
   for (size_t i = 0; i < fLike.size(); ++i) fBias->like[i].store(variants() ? fLike[i] : 0, std::memory_order_relaxed);
-  if (!variants()) unpin();
 }
 
 void Adapt::newRound(long long r) {
   fRound = r;
-  for (auto& [pad, pins] : fPins)
-    std::erase_if(pins, [&, p = pad](const Pin& x) {
-      if (r - x.round <= 2) return false;
-      if (auto* at = fBias->pinOf(p, x.slice)) at->store(-1, std::memory_order_relaxed);
-      return true;
-    });
+  for (auto& [pad, pins] : fPins) if (!held(pad)) std::erase_if(pins, [&](const Pin& x) { return r - x.round > 1; });
   std::erase_if(fFree, [&](const Hit& h) { return r - (long long)std::floor(h.at / fSong->len) > kKeep; });
   like(.95f);
 }
 
-void Adapt::hit(const Learned& l, int pad, double beat, double bpm, Plays::Kind kind, int slice, int vary, float vel) {
-  if (!fSong || pad < 0 || pad >= Bias::PADS || kind == Plays::Nothing || !(beat >= 0)) return;
+void Adapt::hit(const Learned& l, int pad, double beat, double bpm, Plays::Kind kind, int slice, int vary, float vel, int base) {
+  if (!fSong || pad < 0 || pad >= Bias::PADS || kind == Plays::Nothing || kind == Plays::Home || !(beat >= 0)) return;
   const double len = fSong->len;
   if (const auto r = (long long)std::floor(beat / len); r > fRound) newRound(r);
   if (kind == Plays::Song) {
@@ -79,17 +101,12 @@ void Adapt::hit(const Learned& l, int pad, double beat, double bpm, Plays::Kind 
   }
   if (l.of(pad)) return;  // its own pad at another moment
   fFree.push_back({pad, beat, vel});
-  if (vary < 0 || !variants()) return;
+  if (base < 0) return;
   auto& pins = fPins[pad];
-  const auto it = std::find_if(pins.begin(), pins.end(), [&](const Pin& p) { return p.slice == slice; });
-  if (it == pins.end()) pins.push_back({slice, vary, beat, fRound});
-  else {
-    if (it->vary == vary && it->round < fRound && std::fabs(off(beat, it->at, len)) < kSame)
-      if (const int i = fBias->varyAt(vary); i >= 0) fLike[(size_t)i] = std::min(1.f, fLike[(size_t)i] + .34f);
-    it->vary = vary; it->at = beat; it->round = fRound;
-  }
-  if (auto* at = fBias->pinOf(pad, slice)) at->store(vary, std::memory_order_relaxed);
-  show();
+  const int id = vary >= 0 ? vary : -2 - slice;
+  if (const auto it = std::find_if(pins.begin(), pins.end(), [&](const Pin& p) { return p.base == base; }); it != pins.end()) *it = {base, id, fRound};
+  else pins.push_back({base, id, fRound});
+  if (held(pad)) if (auto* at = fBias->pinOf(pad, base)) at->store(id, std::memory_order_relaxed);
 }
 
 bool Adapt::look(const Learned& l, double beat) {

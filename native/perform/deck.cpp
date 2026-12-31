@@ -65,6 +65,7 @@ void Deck::load(std::shared_ptr<const Loop> l) {
   fLoop = std::move(l);
   fMacros.clear();
   fTarget = -1;
+  fLearned = {}; fUndo = {};
   if (fLoop) fMacros.make(), fAdapt.load(&fLoop->song, fLoop->varied); else fAdapt.load(nullptr, {});
   forget();
 }
@@ -88,8 +89,7 @@ void Deck::play(bool on) {
   if (on == playing() || (on && !fLoop)) return;
   if (on) {
     tick();
-    const double len = fLoop->song.len;
-    for (auto& h : fHits) fFrom = std::max(fFrom, (std::floor(h.at / len) + 1) * len);
+    if (fLearning) again();
     fLearnBeat = 0;
     fAdapt.start();
     ++fStarts;
@@ -103,22 +103,55 @@ void Deck::learn(bool on) {
   if (on == fLearning) return;
   tick();
   fLearning = on;
-  if (!on && fLoop) {
-    auto before = fLearned.shapes;
-    fLearned = perform::learn(fLoop->song, fHits, 8, 8);
-    keepIds(before, fLearned.shapes, fNextShape);
-    fLearnedAt = fHits.size();
+  if (on) {
+    if (!fLearned.links.empty()) fUndo = fLearned;
+    again();
+  } else if (fLoop) {
+    if (!fHits.empty()) relearn();
     fAdapt.mapped();
   }
   give(false);
+}
+
+void Deck::again() { fBase = fLearned; fHits.clear(); fLearnedAt = 0; }
+
+void Deck::relearn() {
+  auto before = fLearned.shapes;
+  fLearned = learnMore(fLoop->song, fBase, fHits, 8, 8);
+  keepIds(before, fLearned.shapes, fNextShape);
+  fLearnedAt = fHits.size();
+}
+
+void Deck::restore(Learned l) {
+  if (!fLoop) return;
+  std::erase_if(l.links, [](const Link& k) { return k.pad < 0 || k.pad > 63; });
+  l.shapes = shapesOf(fLoop->song, l.links, 8, 8);
+  keepIds(fLearned.shapes, l.shapes, fNextShape);
+  fLearned = std::move(l);
+  fLearning = fLearned.links.empty();
+  fAdapt.mapped();
+  again();
+  give(false);
+}
+
+void Deck::undo() {
+  if (!canUndo()) return;
+  Learned now = fLearned, to = std::exchange(fUndo, {});
+  restore(std::move(to));
+  fUndo = std::move(now);
+}
+
+bool Deck::hold(int pad) {
+  if (fLearning || !fLoop || fLearned.of(pad) || pad == homePad(fLearned, 8, 8)) return false;
+  tick();
+  fAdapt.hold(pad, !fAdapt.held(pad));
+  return fAdapt.held(pad);
 }
 
 void Deck::map() {
   if (fLearning || !fAdapt.offer().any()) return;
   std::vector<Hit> hits;
   Offer o = fAdapt.take(hits);
-  for (auto& h : hits) fHits.push_back({h.pad, h.at + fFrom, h.vel});  // Record again: it is known there too
-  fLearnedAt = fHits.size();
   for (auto& k : o.links) fLearned.links.push_back(std::move(k));
   o.shape.id = fNextShape++;
   fLearned.shapes.push_back(std::move(o.shape));
@@ -126,7 +159,9 @@ void Deck::map() {
 }
 
 void Deck::forget() {
-  fHits.clear(); fLearned = {}; fFrom = 0; fLearnedAt = 0; fLearning = true;
+  if (!fLearned.links.empty()) fUndo = fLearned;
+  fLearned = {}; fLearning = true;
+  again();
   fAdapt.mapped();
   if (playing()) give(false);
 }
@@ -140,23 +175,20 @@ bool Deck::tick() {
     if (t.start != fStarts) continue;  // from before the last start
     fHeard.push_back(t.h);
     if (fHeard.size() > 512) fHeard.erase(fHeard.begin());
-    if (fLearning) fHits.push_back({t.h.pad, std::max(0., t.h.beat) + fFrom, t.h.vel});
-    else fAdapt.hit(fLearned, t.h.pad, t.h.beat, bpm(), t.h.kind, t.h.slice, t.h.vary, t.h.vel);
+    if (fLearning) fHits.push_back({t.h.pad, std::max(0., t.h.beat), t.h.vel});
+    else fAdapt.hit(fLearned, t.h.pad, t.h.beat, bpm(), t.h.kind, t.h.slice, t.h.vary, t.h.vel, t.h.base);
   }
   if (!fLearning && fLoop && playing())
     if (const double b = beat(); b < fLookBeat || b >= fLookBeat + 2) { fLookBeat = b; if (fAdapt.look(fLearned, b)) return true; }
   if (!fLearning || !fLoop || fHits.size() == fLearnedAt || fHits.size() < 4) return false;
   if (const double b = beat(); playing() && b >= fLearnBeat && b < fLearnBeat + 2) return false;  // every two beats, so the shapes are seen growing
   fLearnBeat = beat();
-  auto before = fLearned.shapes;
-  fLearned = perform::learn(fLoop->song, fHits, 8, 8);
-  keepIds(before, fLearned.shapes, fNextShape);
-  fLearnedAt = fHits.size();
+  relearn();
   return true;
 }
 
 void Deck::hit(int pad, float vel, int64_t ns) {
-  if (pad % 8 == fPick.load(std::memory_order_relaxed)) return;
+  if (const int p = fPick.load(std::memory_order_relaxed); p == kAll || pad % 8 == p) return;
   std::lock_guard<std::mutex> g(fHitM);
   if (!fIn.put({pad, vel, ns})) fLost.fetch_add(1, std::memory_order_relaxed);
 }
@@ -186,6 +218,8 @@ void Deck::make(float* l, float* r, int n) {
 void Deck::mix(float* l, float* r, int frames, double rate, int64_t ns) {
   if (!(rate > 0) || frames <= 0) return;
   const bool want = fWant.load(std::memory_order_acquire);
+  fStage.band(fBand.load(std::memory_order_relaxed));
+  fStage.rescue(fRescue.load(std::memory_order_relaxed));
   if (!fBack.load(std::memory_order_acquire))  // the slot back is free: the next one may come in
     if (Turn* t = fNext.exchange(nullptr, std::memory_order_acq_rel)) {
       const bool same = fTurn && fTurn->loop == t->loop;
@@ -205,19 +239,17 @@ void Deck::mix(float* l, float* r, int frames, double rate, int64_t ns) {
   fStage.fader(fFollow.load(std::memory_order_relaxed));
   fStage.reach(fMacros.on(Macro::Vary) ? fMacros.amount(Macro::Vary) : fReach.load(std::memory_order_relaxed));
   fStage.bias(fTurn->bias.get(), !fMacros.on(Macro::Vary));  // with that effect on, its dial alone says which
-  fStage.band(fBand.load(std::memory_order_relaxed));
-  fStage.rescue(fRescue.load(std::memory_order_relaxed));
   Finger f;
   while (fIn.take(f)) {  // as soon as it can sound; the place it is judged by is where the finger came down
     const double ago = ns && f.ns ? std::clamp((double)(ns - f.ns) * 1e-9, 0., .05) : 0;
     fStage.open(fOpen.load(std::memory_order_relaxed));
-    const auto s = fStage.hit(f.pad, 0, ago);
-    if (const auto part = (long long)std::floor(fStage.beat() / OPENS); s.kind != Plays::Nothing && part != fPart) {
+    const auto s = fStage.hit(f.pad, 0, ago, fFixed.load(std::memory_order_relaxed) ? .6f : f.vel);
+    if (const auto part = (long long)std::floor(fStage.beat() / OPENS); s.kind != Plays::Nothing && s.kind != Plays::Home && part != fPart) {
       if (fPart >= 0) fOpen.fetch_add(1, std::memory_order_relaxed);
       fPart = part;
     }
     Told t;
-    t.h = {f.pad, f.vel, fStage.beat() - ago * fStage.bpm() / 60, s.kind, s.slice, s.vary};
+    t.h = {f.pad, f.vel, fStage.beat() - ago * fStage.bpm() / 60, s.kind, s.slice, s.vary, s.base};
     t.start = fStart;
     if (!fOut.put(t)) fLost.fetch_add(1, std::memory_order_relaxed);
   }
@@ -233,6 +265,8 @@ void Deck::mix(float* l, float* r, int frames, double rate, int64_t ns) {
       if (down > 0) fGain = std::max(0.f, fGain - down);
     }
   }
+  if (const int h = fStage.homed(); h != fHomed) { fHomed = h; for (int k = 0; k < kMacros; ++k) fMacros.on((Macro)k, false); }  // the effects go too
+  fHoming.store(fStage.homing(), std::memory_order_relaxed);
   fBeat.store(fStage.beat(), std::memory_order_relaxed);
   fBpm.store(fStage.bpm(), std::memory_order_relaxed);
 }

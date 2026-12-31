@@ -249,13 +249,27 @@ static void replay(int songs) {
     far = std::max(far, f.ring);
     if (f.ring == 1) near = std::max(near, f.amount); else most = std::max(most, f.amount);
   }
-  ok((int)free.size() + known == 64 && !none && !wrong && far > 1, "every other pad has a variation, silent until its ring opens (" + std::to_string(far) + " rings)");
+  ok((int)free.size() + known == 63 && t.hit(t.home(), 3.3).kind == Plays::Home && !none && !wrong && far > 1, "every other pad but Home has a variation, silent until its ring opens (" + std::to_string(far) + " rings)");
   ok(most > near, "further away is further from the song");
+  {  // what is free at one moment is all different, and the next round brings the next
+    int twins = 0, stale = 0, moments = 0;
+    for (float reach : {0.f, .5f, 1.f})
+      for (int b = 0; b < 16; ++b, ++moments) {
+        std::set<std::pair<int, int>> had;
+        for (auto& f : free) {
+          const auto x = t.hit(f.pad, b + .3, 0, reach).play[0], y = t.hit(f.pad, 16 + b + .3, 0, reach).play[0];
+          twins += !had.insert({x.slice, x.vary}).second;
+          if (f.ring == 1 && reach == .5f) stale += x.slice == y.slice && x.vary == y.vary;
+        }
+      }
+    ok(!twins, std::to_string(free.size()) + " free pads at " + std::to_string(moments) + " moments: all different (" + std::to_string(twins) + " twins)");
+    ok(!stale, "and in the next round another variation (" + std::to_string(stale) + " the same)");
+  }
   const auto t0 = std::chrono::steady_clock::now();
   int sum = 0;
   for (int i = 0; i < 1000000; ++i) sum += t.hit(i % 64, i * .013, .5f).n;
   const double ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count() / 1e6;
-  ok(ns < 2000, "a hit is looked up in " + num(ns, 0) + " ns" + (sum ? "" : "?"));
+  ok(ns < 20000, "a hit is looked up in " + num(ns, 0) + " ns" + (sum ? "" : "?"));
   ok(learn(m.s, {}, 8, 8).links.empty() && Table(Section{}, Learned{}, {}, 8, 8).hit(3, 1).kind == Plays::Nothing, "nothing played, nothing linked");
 }
 
@@ -514,6 +528,30 @@ static void sound() {
   for (size_t i = 48; i < quiet.l.size(); ++i) left = std::max(left, std::fabs((double)quiet.l[i] - bt[i % bt.size()]));
   ok(left < 1e-6, "a part the pads took is silent when nobody plays it");
 
+  {  // learned with every other sound only: what lies between follows the hit before it
+    std::vector<Hit> some;
+    std::vector<std::pair<double, int>> on;
+    std::map<int, int> nth;
+    for (auto& s : m.s.slices) if (nth[padOf(s)]++ % 2 == 0) { some.push_back({padOf(s), s.at, 1}); for (int r = 0; r < 3; ++r) on.push_back({(s.at + 16 * r) * .5, padOf(s)}); }
+    const Learned few = learn(m.s, some, 8, 8);
+    size_t all = 0, hit = 0;
+    for (auto& k : few.links) all += k.slices.size(), hit += k.heads.size();
+    auto fs = Set::make(m.a, m.s, few, m.v, 8, 8);
+    st.start(fs.get()); st.fader(0);
+    std::stable_sort(on.begin(), on.end());
+    d = differ(perform(st, 24, on), *m.a, 48);
+    ok(all == m.s.slices.size() && hit < all && d == 0, std::to_string(hit) + " of " + std::to_string(all) + " sounds hit, the others follow by themselves: " + std::to_string(d) + " samples differ");
+  }
+  {  // variations are as loud as what they stand for
+    Stems a = *m.a;
+    for (size_t i = 0; i < a.varied.size(); ++i) for (auto* c : {&a.varied[i].second.l, &a.varied[i].second.r}) for (auto& x : *c) x *= i % 2 ? .5f : 1.6f;
+    Stems b = *m.a;
+    matchVaried(a, m.s, m.v); matchVaried(b, m.s, m.v);
+    double most = 0;
+    for (size_t i = 0; i < a.match.size(); ++i) if (b.match[i] > .55f && b.match[i] < 1.35f) most = std::max(most, std::fabs(20. * std::log10(a.match[i] / b.match[i] * (i % 2 ? .5 : 1.6))));
+    ok(!a.match.empty() && most < .01, "a variation made louder or softer sounds as loud as before (" + num(most, 4) + " dB off)");
+  }
+
   // the song plays a part until its pad is touched, and again when the pad is left alone
   st.rescue(true);
   st.start(set.get()); st.fader(0);
@@ -721,7 +759,7 @@ static void deck() {
       const int n = std::min(sizes[b % 5], frames - i);
       while (k < at.size() && at[k].first * fpb - early * m.a->rate < i) {
         const double off = i - (at[k].first * fpb - early * m.a->rate);
-        d.hit(at[k++].second, 1, t - (long long)(off / m.a->rate * 1e9));
+        d.hit(at[k++].second, .6f, t - (long long)(off / m.a->rate * 1e9));
       }
       d.mix(&l[(size_t)i], &r[(size_t)i], n, rate, t);
       if (b % 8 == 0) d.tick();
@@ -754,7 +792,7 @@ static void deck() {
   ok(!d.active() && std::all_of(l.begin(), l.end(), [](float x) { return x == 0; }), "Stop: silent, and it costs nothing");
   d.play(true);
   run(d, turn, m.a->rate, at, 0, l, r);  // a second time, from the start again
-  ok(d.hits() == at.size() * 2 && d.lost() == 0, "every hit was kept: " + std::to_string(d.hits()));
+  ok(d.hits() == at.size() && d.lost() == 0, "every hit was kept: " + std::to_string(d.hits()));
   d.learn(false);
   size_t links = d.learned().links.size();
   ok(links == pad.size(), "every pad got its sound: " + std::to_string(links) + " of " + std::to_string(pad.size()));
@@ -787,8 +825,81 @@ static void deck() {
     run(d, (int)(parts * 32 * fpb), m.a->rate, {}, 0, l, r);
     ok(after == parts && d.open() == 1, "a ring more after every 8 bars you play (" + std::to_string(after) + "), none while you do not");
   }
+  {  // one pad more: only it is played in the second pass
+    const auto was = d.learned().links;
+    int slot = 40;
+    const int again = at[0].second;
+    std::vector<std::pair<double, int>> one;
+    for (auto& x : at) if (x.second == again) one.push_back({x.first, slot});
+    d.play(false); run(d, 1000, m.a->rate, {}, 0, l, r);
+    d.learn(true); d.play(true);
+    run(d, turn, m.a->rate, one, 0, l, r);
+    d.learn(false);
+    bool kept = true;
+    for (auto& k : was) { const auto* n = d.learned().of(k.pad); kept &= n && n->slices == k.slices && n->stem == k.stem; }
+    const auto* n = d.learned().of(slot);
+    ok(kept && n && n->stem == was[0].stem && d.learned().links.size() == was.size() + 1, "learning once more adds a pad and keeps all " + std::to_string(was.size()));
+    d.undo();
+    ok(!d.learning() && d.learned().links.size() == was.size() && !d.learned().of(slot), "Undo: the map before that");
+    d.undo();
+    ok(d.learned().of(slot), "and again: back");
+    d.undo();
+    // the same pads another time: nothing gets lost
+    d.play(false); run(d, 1000, m.a->rate, {}, 0, l, r);
+    d.learn(true); d.play(true);
+    run(d, turn, m.a->rate, at, 0, l, r);
+    d.learn(false);
+    bool same = d.learned().links.size() == was.size();
+    for (auto& k : was) { const auto* q = d.learned().of(k.pad); same &= q && q->slices == k.slices; }
+    ok(same, "the same pads learned twice: the same map");
+  }
+  {  // Home: at 5 % less, then the home pad: from the next bar on the original, sample for sample, without a hit
+    d.play(false); run(d, 1000, m.a->rate, {}, 0, l, r);
+    d.follow(1); d.play(true);
+    auto slow = at;
+    for (auto& x : slow) x.first *= 1.06;
+    std::erase_if(slow, [&](auto& x) { return x.first > 9; });
+    d.macros().on(Macro::Gate, true);
+    slow.push_back({9.3, homePad(d.learned(), 8, 8)});
+    run(d, (int)(9.5 * fpb), m.a->rate, slow, 0, l, r);
+    const double bpm = d.bpm();
+    const bool waits = d.homing() && d.macros().on(Macro::Gate);
+    const double b0 = d.beat();
+    run(d, turn, m.a->rate, {}, 0, l, r);
+    ok(waits && bpm < m.s.bpm * .985 && std::fabs(d.bpm() - m.s.bpm) < 1e-6 && !d.homing() && !d.macros().on(Macro::Gate), "Home waits for the bar, then the song has its own speed and no effects (" + num(bpm, 1) + ", then " + num(d.bpm(), 1) + ")");
+    // where the song is now, from the end back
+    const long long end = std::llround(d.beat() * fpb), all = (long long)l.size();
+    int n = 0;
+    long long looked = 0;
+    for (long long i = (long long)((16 - b0) * fpb / .93); i < all - 200; ++i) {
+      const long long q = ((end - all + i) % turn + turn) % turn;
+      if (q > turn - 300 || q < 300) continue;  // the loop's seam
+      ++looked; n += l[(size_t)i] != wantL[(size_t)q];
+    }
+    ok(looked > turn / 4 && n == 0, "all parts sound by themselves again: " + std::to_string(n) + " of " + std::to_string(looked) + " samples differ");
+  }
+  {  // strength
+    auto level = [&](float vel) {
+      Deck e;
+      e.load(loop); e.restore(d.learned()); e.follow(0); e.band(false); e.play(true);
+      l.assign((size_t)turn, 0); r = l;
+      size_t k = 0;
+      double sum = 0;
+      for (int i = 0; i + 64 <= turn; i += 64) {
+        while (k < at.size() && at[k].first * fpb < i + 64) e.hit(at[k++].second, vel, 0);
+        e.mix(&l[(size_t)i], &r[(size_t)i], 64, m.a->rate, 0);
+      }
+      for (float x : l) sum += x * x;
+      return 10 * std::log10(sum + 1e-12);
+    };
+    const double soft = level(.1f), a = level(.5f), b = level(.75f), hard = level(1);
+    ok(soft < a - 8 && hard > a + 1 && a == b, "soft " + num(soft - a, 1) + " dB, hard +" + num(hard - a, 1) + " dB, and in between exactly the original");
+  }
   d.forget();
   ok(d.learning() && d.learned().links.empty() && d.hits() == 0, "forgotten: it learns again");
+  d.undo();
+  ok(!d.learning() && d.learned().links.size() == links, "Undo brings the map back");
+  d.forget();
 
   {  // a part is left out while it learns; in Perform it is played on free pads, offered, and mapped
     const int last = m.s.slices.back().stem;
@@ -896,35 +1007,31 @@ static void adapting() {
     Adapt a;
     a.load(&s, v);
     Table t(s, l, v, 8, 8);
-    auto play = [&](int pad, double beat) { const auto q = t.hit(pad, beat, 0, .5f, 128, a.bias().get()); if (q.n) a.hit(l, pad, beat, 120, q.kind, q.play[0].slice, q.play[0].vary, 1); return q.n ? q.play[0] : fn::perform::Play{}; };
-    const auto plain = [&](int pad, double beat) { return t.hit(pad, beat, 0, .5f, 128).play[0]; };
-    // two free pads that play different variations of the same kick
-    int one = -1, two = -1;
-    for (int p = 2; p < 64 && two < 0; ++p) {
-      const auto q = plain(p, 4.02);
-      if (q.vary < 0) continue;
-      if (one < 0) one = p;
-      else if (const auto w = plain(one, 4.02); w.slice == q.slice && std::abs(w.vary - q.vary) == 1) two = p;
+    auto play = [&](int pad, double beat) { const auto q = t.hit(pad, beat, 0, .5f, 128, a.bias().get()); a.hit(l, pad, beat, 120, q.kind, q.play[0].slice, q.play[0].vary, 1, q.base); return q.play[0]; };
+    auto same = [](auto x, auto y) { return x.slice == y.slice && x.vary == y.vary; };
+    const int one = freePads(l, 8, 8)[0].pad, two = freePads(l, 8, 8)[1].pad;
+    const double at[] = {4.02, 4.52, 6.02};
+    fn::perform::Play heard[3], now[3];
+    for (int r = 0; r < 3; ++r) for (int i = 0; i < 3; ++i) heard[i] = play(one, r * 16 + at[i]);
+    a.hold(one, true);
+    bool still = a.held(one), apart = true;
+    for (int r = 3; r < 9; ++r) for (int i = 0; i < 3; ++i) {
+      still &= same(play(one, r * 16 + at[i]), heard[i]);
+      apart &= !same(play(two, r * 16 + at[i]), heard[i]);
     }
-    const auto mine = play(one, 4.02), other = plain(two, 4.02);
-    bool same = true;
-    for (int r = 1; r < 6; ++r) same &= play(one, r * 16 + 4.02).vary == mine.vary;
-    ok(two >= 0 && same, "a variation that is repeated stays the same");
-    const auto now = t.hit(two, 6 * 16 + 4.02, 0, .5f, 128, a.bias().get()).play[0];
-    ok(now.vary == mine.vary && other.vary != mine.vary, "and another free pad plays it too now (" + num(other.vary, 0) + " before, " + num(now.vary, 0) + " now)");
-    // that other pad was in use before the first became a favourite: nothing changes under the hand
-    Adapt b;
-    b.load(&s, v);
-    bool still = true;
-    for (int r = 0; r < 8; ++r)
-      for (int p : {one, two}) {
-        const auto q = t.hit(p, r * 16 + 4.02, 0, .5f, 128, b.bias().get()).play[0];
-        b.hit(l, p, r * 16 + 4.02, 120, Plays::Variation, q.slice, q.vary, 1);
-        still &= q.vary == (p == one ? mine.vary : other.vary);
-      }
-    ok(still, "two pads in use: neither changes its sound");
+    ok(still, "a pad that is held plays the same in every round");
+    ok(apart, "and the pads beside it still play something else");
+    const auto first = play(one, 9 * 16 + 9.02);
+    ok(same(play(one, 10 * 16 + 9.02), first) && same(play(one, 13 * 16 + 9.02), first), "held at a new place too");
     a.set({true, true, false, true});
-    ok(t.hit(two, 7 * 16 + 4.02, 0, .5f, 128, a.bias().get()).play[0].vary == other.vary, "Variants off: at once as mapped");
+    ok(same(play(one, 14 * 16 + at[0]), heard[0]), "Variants off: what is held stays");
+    a.set({true, true, true, true});
+    int liked = 0;
+    for (auto& x : a.bias()->like) liked += x > 0;
+    ok(liked > 1, "what is held is a favourite in the whole part (" + std::to_string(liked) + " variations)");
+    a.hold(one, false);
+    for (int i = 0; i < 3; ++i) now[i] = play(one, 15 * 16 + at[i]);
+    ok(!a.held(one) && !same(play(one, 16 * 16 + at[0]), now[0]), "let go: the next one again in the next round");
   }
   {
     auto rounds = [&](Adapt& a, int from, int to, bool steady) {

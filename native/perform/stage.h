@@ -7,7 +7,9 @@
 // Two slices side by side in the song that meet within 0.4 ms are one sound, without any fade.
 // render() and hit() take no memory and never wait: they belong to the sound thread. The Set is made ahead on another thread.
 #pragma once
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <utility>
@@ -32,16 +34,28 @@ struct Stems {  // the loop's audio, all at one rate; together the stems are the
   bool seamless = false;         // the loop's end runs into its own beginning
   std::vector<Sound> stem;       // by Slice::stem
   std::vector<std::pair<int, Sound>> varied;           // by Vary::id, rising
+  std::vector<float> match;      // of each of them: as loud as what it stands for (matchVaried); empty: as they are
   struct Hold { int slice = 0, a = 0, b = 0; bool alike = true; };
   std::vector<Hold> holds;       // of the slices themselves, rising
 };
 
+// how much louder or softer each variation has to be to sound as loud as its original (ITU-R BS.1770 weighting). Once, before it is played
+void matchVaried(Stems& a, const Section& s, const std::vector<Vary>& v);
+
+// a hit's strength, 0..1, as gain. The middle is exactly 1: a normal hit gives the original's samples
+inline float strength(float vel) {
+  constexpr float lo = .45f, hi = .8f;
+  vel = std::clamp(vel, 0.f, 1.f);
+  return vel < lo ? std::pow(10.f, -.7f * (lo - vel) / lo) : vel > hi ? std::pow(10.f, .15f * (vel - hi) / (1 - hi)) : 1.f;  // -14 dB .. +3 dB
+}
+
 struct Set {  // everything the sound thread needs
-  struct Seg { int slice = -1, stem = 0, kind = 0; long long from = 0, to = 0, hold0 = 0, hold1 = 0; bool alike = true, taken = false, large = false; int pad = -1; };
+  struct Seg { int slice = -1, stem = 0, kind = 0; long long from = 0, to = 0, hold0 = 0, hold1 = 0; bool alike = true, taken = false, large = false; int pad = -1; long long run = 0; };  // run: how far behind the hit it follows
   std::shared_ptr<const Stems> stems;
   Section song;
   Table table;
   double late = 0, fpb = 24000;
+  std::vector<double> loud;               // of each stem: mean square
   std::vector<Seg> segs;                  // by stem, then place; side by side, they fill their stem
   std::vector<std::pair<int, int>> byId;  // slice id -> seg, rising
   std::array<float, Table::PADS> calm{};  // beats without a hit after which the song plays the pad's part again
@@ -64,10 +78,14 @@ class Stage {
   void bias(const Bias* b, bool variants) { fBias = b; fBiasVary = variants; }  // what adapting changed (adapt.h); the caller keeps it alive
   void rescue(bool on) { fRescue = on; }  // a part whose pad is left alone for a while is played by the song again, until the next hit
   void strict(bool on) { fStrict = on; }  // a linked pad away from its moments: nothing
-  struct Said { Plays::Kind kind = Plays::Nothing; double beat = 0; int slice = -1, vary = -1; };
-  Said hit(int pad, int at = 0, double ago = 0);  // at: frames into the next render(); ago: seconds since the finger came down
+  struct Said { Plays::Kind kind = Plays::Nothing; double beat = 0; int slice = -1, vary = -1, base = -1; };
+  Said hit(int pad, int at = 0, double ago = 0, float vel = .6f);  // at: frames into the next render(); ago: seconds since the finger came down
   void render(float* l, float* r, int frames) { render(l, r, frames, -1, l, r); }  // adds to l and r
   void render(float* l, float* r, int frames, int apart, float* al, float* ar);     // that stem to al and ar instead
+  // on the next bar the song is back as it was: its own speed, all its parts, each until its pad is hit again
+  void home();
+  bool homing() const { return fHomeAt >= 0; }
+  int homed() const { return fHomed; }  // how often it was
   double beat() const { return fClock.beat(); }
   double bpm() const { return fClock.bpm(); }
   double ahead() const { return fClock.ahead(); }
@@ -91,17 +109,21 @@ class Stage {
     int in = 0, inLen = 1;
     int out = 0, outLen = 0;            // outLen > 0: something else took the stem
     int ring = -1;                      // behind its end
+    float gain = 1, goal = 1;
   };
-  struct Due { bool on = false; long long frame = -1; double at = 0, ref = 0; int seg = 0; const Sound* var = nullptr; };  // frame, or song frame `at`
+  struct Due { bool on = false; long long frame = -1; double at = 0, ref = 0; int seg = 0; const Sound* var = nullptr; float gain = 1; };  // frame, or song frame `at`
   struct Lane {
     std::array<Voice, 6> v;
     int now = -1;
     std::array<Due, 24> due;
+    double want = 0, have = 0;          // energy of the original and of what was played, the last seconds
+    float fix() const;                  // so much louder or softer the next variation comes, that the stem stays as loud as the song's
     int next = 0; long long round = 0;  // the stem's own player: the seg it comes to
   };
   void lane(Lane& x, int stem, float* l, float* r, int n);
-  void begin(Lane& x, int seg, const Sound* var, bool onBeat, double ref, double now);
+  void begin(Lane& x, int seg, const Sound* var, bool onBeat, double ref, double now, float gain = 1);
   void mix(Lane& x, int stem, float* l, float* r, int a, int b);
+  void weigh(Lane& x, int stem, const float* l, const float* r, int n);
   void keepUp(Lane& x, int stem, double now, int n);
   void look(const Voice& v, int stem, long long p, float& l, float& r) const;
   bool goesOn(const Voice& v, const Set::Seg& g, long long p, int ahead) const;
@@ -115,6 +137,11 @@ class Stage {
   bool fBiasVary = true;
   bool fBand = true, fRescue = false, fStrict = false;
   std::array<double, Table::PADS> fLast{};  // the beat of each pad's last hit
+  std::array<bool, Table::PADS> fBack{};    // the song plays this pad's part until it is hit
+  struct Hold { double place = -1e18; float gain = 1; };
+  std::array<Hold, Table::PADS> fHit{};     // each pad's last hit in the song: what follows it until the next hit comes by itself
+  double fHomeAt = -1;                  // song frame of that bar
+  int fHomed = 0;
   double fSpeed = 1;
   long long fFrame = 0;                 // rendered since start
   std::array<Lane, STEMS> fLane;
