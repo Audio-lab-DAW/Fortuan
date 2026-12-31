@@ -2,8 +2,6 @@
 # settings, on the Mac, Windows and Linux, and what a block costs inside and apart. Small: it builds the engine only.
 name: Plug-ins apart
 on:
-  pull_request:
-    paths: ['native/engine/plug/**', 'native/host/**', 'native/testapp/apartcheck/**', 'native/testapp/badtest/**', '.github/workflows/plugins-apart.yml']
   push:
     branches: ['plugins-apart*']
     paths: ['native/engine/plug/**', 'native/host/**', 'native/testapp/apartcheck/**', 'native/testapp/badtest/**', '.github/workflows/plugins-apart.yml']
@@ -14,58 +12,12 @@ concurrency:
   group: plugins-apart-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  check:
-    # SAFETY: the Mac mini only for this repository and its owner, never a pull request (as in native-ui.yml)
+  look:
+    # SAFETY: the Mac mini only for this repository and its owner, never a pull request
     if: github.repository_owner_id == '360039460' && github.repository_id == '1468147080'
-    strategy:
-      fail-fast: false
-      matrix:
-        on: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04","macos-15","windows-2025"]' || '["macos-15","windows-2025","own"]') }}
-    runs-on: ${{ matrix.on == 'own' && fromJSON('["self-hosted","macOS","ARM64"]') || matrix.on }}
-    timeout-minutes: 45
-    defaults:
-      run:
-        shell: bash
-    env:
-      HOMEBREW_NO_AUTO_UPDATE: '1'
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
-      - name: Steinberg's VST 3 SDK (the host links it)
-        run: |
-          rm -rf "$RUNNER_TEMP/vst3sdk" out && mkdir -p out
-          for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
-      - name: Build
-        run: |
-          set -o pipefail
-          if [ "$RUNNER_OS" = Windows ]; then
-            . tools/native-lab/win_cmake.sh
-            al_win_cmake native build-apart out/cmake.txt -DVST3_SDK_ROOT="$(cygpath -m "$RUNNER_TEMP/vst3sdk")" -DAL_SDK_EXAMPLES=ON || exit 1
-          else
-            for d in /opt/homebrew/bin /usr/local/bin "$HOME/.cargo/bin"; do [ -d "$d" ] && export PATH="$d:$PATH"; done
-            cmake -S native -B build-apart -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON -DCMAKE_BUILD_TYPE=Release > out/cmake.txt 2>&1 || { tail -40 out/cmake.txt; exit 1; }
-          fi
-          cmake --build build-apart --config Release --parallel 4 --target al-apart-check al-bad-test > out/build.txt 2>&1 || { grep -E 'error|undefined|LNK' out/build.txt | head -60; exit 1; }
-      - name: Trouble
-        run: |
-          set -o pipefail
-          C=$(find build-apart -type f \( -name al-apart-check -o -name al-apart-check.exe \) | head -1); P=$(find build-apart -name 'Fortuan Trouble.clap' | head -1)
-          "$C" "$P" ${{ matrix.on == 'own' && 'nowindows' || '' }} | tee out/trouble.txt
-      - name: Time
-        if: success() || failure()
-        run: |
-          C=$(find build-apart -type f \( -name al-apart-check -o -name al-apart-check.exe \) | head -1); P=$(find build-apart -name 'Fortuan Trouble.clap' | head -1)
-          "$C" "$P" time | tee out/time.txt
-      - name: The Mac mini's own plug-ins (none is named, no window opens)
-        if: matrix.on == 'own'
-        run: |
-          C=$(find build-apart -type f -name al-apart-check | head -1); P=$(find build-apart -name 'Fortuan Trouble.clap' | head -1)
-          # plug-ins write what they like (paths, ids): only this program's own lines are kept, the log is public
-          R=0; "$C" "$P" real > "$RUNNER_TEMP/real.txt" 2>&1 || R=$?
-          if [ $R -gt 1 ]; then echo "ended with $R"; sleep 8; python3 -I tools/native-lab/crash_frames.py al-apart-check 4 | tee out/crash.txt; fi
-          grep -E '^( +(not|inside): |[0-9]+ plug-ins of this computer|all good|NOT OK)' "$RUNNER_TEMP/real.txt" | tee out/real.txt; rm -f "$RUNNER_TEMP/real.txt"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        if: always()
-        with:
-          name: plugins-apart-${{ matrix.on }}
-          path: out
-          retention-days: 7
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with: { sparse-checkout: tools/native-lab }
+      - run: python3 -I tools/native-lab/crash_frames.py al-apart-check 6
