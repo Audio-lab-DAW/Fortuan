@@ -754,8 +754,7 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
 - Opens with Shift+O (`view.overview`, the whole song fitted) or by zooming out: `zoomTo` ends at `farEnd()` and gives the
   rest of the zoom to `pushed()`. The far end (Ilja, 25 Dec 2026: it opened much too soon): the song, its automation included and at least
   64 beats, fills 45 % of the width; when the tracks get thinner with the zoom it goes on until they are at their lowest, down to 25 %. The
-  movement that gets there ends there, however long it is. Only a new one (after 0.25 s of rest), and more than 0.35 of it in the log
-  of the scale, goes on into the overview (`pastEnd()`). Setting `arrange.overview` (Settings › Arrange › Zoom and scroll), on. Never while an
+  same movement goes on into the overview from there, with no stop and no second push (Ilja, 31 Dec 2026: it was stuck there). Setting `arrange.overview` (Settings › Arrange › Zoom and scroll), on. Never while an
   editor is open in a clip or the Automation editor in a lane, nor on Live and Clips.
 - The way in is a morph (Ilja, 25 Dec 2026: "gradual without any snapping", "perfectly proportional", "you almost don't see the crossfade").
   The rows are drawn by the arrangement's own code: `drawRows()` lends `ArrView` the overview's scale and calls `ArrTimeline::rowGround`,
@@ -763,8 +762,9 @@ Settings > Arrange > Playing and clips; applied in `core/app_settings.cpp` (`hab
   and one look, and a change to how clips look is at once in the overview too. Never give the overview a clip drawing of its own again. Only what is around
   the rows (headers, rulers, tools, Master) fades over, and automation the arrangement does not show at that moment comes in.
 - By zoom the way lies on a stretch of the scale (`fBandA`, all overview, to `fBandB`, all arrangement; 0.6 in the log) and goes as far as the zoom
-  has gone (`fS1`). Left halfway for 0.2 s the rest goes by time in 0.45 s without zooming; only a touch of it (under a quarter) goes back to the
-  arrangement's scale. Shift+O, Esc and a double-click play it by time, 0.26 s, quartic; a press or a zoom ends that at once (`land()`).
+  has gone (`fS1`). Under fingers that rest on a trackpad it waits (`gesture()`). Once they lift, or after 0.2 s without a zoom (mouse wheel), the
+  rest goes by time in 0.45 s without zooming, on to where the zoom was heading; only a touch of the way (under 0.15) goes back.
+  Shift+O, Esc and a double-click play it by time, 0.26 s, quartic; a press or a zoom ends that at once (`land()`).
 - The way out (Ilja, 25 Dec 2026): within 0.7 s (`kLinger`) of being all in it, zooming in goes back at once. Later it takes 0.3 (`kMore`) more
   zoom than the scale it was left at before the way out begins, and the arrangement goes on at the scale it has then (`aim()`).
 - Nothing slides (Ilja, 23 Dec 2026): from a zoomed-in view all the way out, the bar and the track under the pointer stay under it. The
