@@ -164,7 +164,10 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   sound read the same beat (`macroLight`), so a thin button does what the effect does; off = dim and still. The upper row has only red,
   amber, yellow and green: amber, and green for the dial in your hand; the lower one an effect's own colour in three strengths (`push_macro_light.h`). With both of a dial on, it turns the one switched on last.
   A hit lights its whole shape. A known pad stands brighter the surer the song is of it; a pad that can become a variation is dark on the Push and has a dashed frame
-  in the app's windows, a known one a thin line in its colour, and a frame that grows from a beat before it is due. The screen lists the shapes; while a dial or thin button is touched, the effects.
+  in the app's windows, a known one a thin line in its colour, and a frame that grows from a beat before it is due. The screen lists the shapes, how sure each is as a level going up; while a dial or thin button is touched, the effects.
+  Before there are shapes it draws the loop's sound (`ctl/push_wave.h`): 136 moments across (a cell's left and right half), up to
+  three lines high, average strength measured between the sound's own quiet and loud moments, silence a flat line, and while it
+  plays a line that moves. Over USB the screen has no upper or lower half cell and no grey.
   A hit goes from the MIDI thread to the sound thread (`DirectRoute::song`), never through the app's. The look of a pad is made in
   `push_song_light.h` only.
   **The window** (`shapeshift_view.*`, the command and menu entry "Shapeshift window"; the older Push window stays): the Push in 3D,
