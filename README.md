@@ -17,3 +17,7 @@ file stays for the versions that ask for it.
 
 `drivers-3.tar.zst` (31 Dec 2026) is the same with the Touch Bar service changed (fingers and pictures on threads of their
 own, `tools/own-system/drivers/touchbar.patch`).
+
+`drivers-4.tar.zst` (31 Dec 2026) is the same with `snd-usb-audio.ko` beside it: the kernel's own USB sound driver from the
+sources of linux 7.0.0-44.44 (Ubuntu, GPL-2.0-only), with a limit on the sound that waits at the USB controller
+(`tools/own-system/drivers/usb-queue.patch`).
