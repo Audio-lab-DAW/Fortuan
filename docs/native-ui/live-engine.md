@@ -88,6 +88,8 @@ is over with what still came; if you pressed Undo in between it stays away. The 
 (`{"cmd":"record","now":true}`), packed on another thread; only the track's clips go to the engine, nothing is loaded again. A
 silent round (below -56 dB) makes no layer.
 
+With `live.splitStyles` on, the notes of a layer go to a track for each play style: [play-styles.md](play-styles.md).
+
 `ArrangeScreen::liveRec` tells the screen: `take`, `layers`, `seconds`, `layerCount`; `onParts` and `livePartsChanged()` are
 called when one changes, but not for `seconds`: the row of parts looks at it once a frame and draws a new second.
 Commands: `live.record`, `live.layers`, `live.keep`, `live.recordTo.auto|song|part`.

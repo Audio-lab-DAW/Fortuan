@@ -7,6 +7,7 @@ v1.873 [new Effects] Wishes in Grid. Dirtier, Wider, More Space or Pump on Beat 
 v1.873 [new Help] First steps for your own device. One step at a time, ticked off as you go, in the Grid editor.
 v1.873 [new Files] Share Device. Name, picture, maker, licence, 10 seconds of sound and a level check in one file. Remixes keep the first maker.
 v1.873 [new Look] Picture and moving screen. Give your own device a face, under Device… in its front.
+v1.873 [new Live] Split layers by play style. Runs, chords and pads each get a track. Switch it on in the Record button's right-click menu.
 v1.872 [fixed Files] Recordings over 4 GB stay whole. Very long takes are saved, repaired after a crash and opened again.
 v1.872 [better Files] Clear words for a blocked plug-in. When Windows will not load one, Fortuan says why.
 v1.872 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
