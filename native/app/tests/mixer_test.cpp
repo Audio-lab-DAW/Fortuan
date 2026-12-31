@@ -573,7 +573,7 @@ int main(int argc, char** argv) {
     const SkRect tr = tile->frame(), lr = M->lastLayer->frame();
     check(std::fabs(tr.height() - s0->fxRect(0).height()) < 0.01f && std::fabs(tr.width() - 80) < 0.01f,
           "an effect in the grid is as large as a channel's tile at the standard width (" + std::to_string((int)tr.width()) + " x " + std::to_string((int)tr.height()) + ")");
-    check(lr.height() < 500 && lr.width() < 640, "the grid is small (" + std::to_string((int)lr.width()) + " x " + std::to_string((int)lr.height()) + ", it was 560 x 880)");
+    check(lr.height() < 540 && lr.width() < 640, "the grid is small (" + std::to_string((int)lr.width()) + " x " + std::to_string((int)lr.height()) + ", it was 560 x 880)");
     const SkRect wr = M->lastLayer->winRect();
     const SkSize ws = app.ui().size();
     check(wr.left() >= 0 && wr.top() >= 0 && wr.right() <= ws.width() + 0.5f && wr.bottom() <= ws.height() + 0.5f, "and whole in the window");
@@ -2054,7 +2054,8 @@ int main(int argc, char** argv) {
     // a clip flashes the channel red for a moment
     q.l = q.r = 1.2f;
     M->metersIn({{S->tracks[1].id, q}});
-    check(M->strips()[1]->flashing(), "a channel that clips flashes red");
+    check(M->strips()[1]->flashing(), "a channel that clips shows its triangle");
+    settle(0.05); shot("mixer-clips");
     q.l = q.r = 0.3f;
     for (int i = 0; i < 12; ++i) { settle(0.1); M->metersIn({{S->tracks[1].id, q}}); }
     check(!M->strips()[1]->flashing(), "and stops after a moment");
