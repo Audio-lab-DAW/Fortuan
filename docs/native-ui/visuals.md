@@ -14,5 +14,6 @@ Fortuan is not on; with one screen, or with mirroring on, it says so. Unplugging
 - Rest: it draws while the song plays and for 8 seconds after the last note, then the picture stands and nothing is drawn.
 - Code: `native/app/visuals/` (show.cpp draws and knows nothing of the app, wall.cpp joins it to the app),
   `FNWallView` in `platform/mac/main_mac.mm`. Test: `tests/visuals_test.cpp`.
-- Choices: SDK part `visuals` (Live & Push, 11 questions). What runs now are the starting answers, not Ilja's picks.
+- Choices: SDK part `visuals` (Live & Push). Built from the picks: ask on connection, small preview, one shared animation is
+  picked but not applied yet, no text on screen.
 - Not built: video clips; the Windows and Linux windows; the choices other than the starting answers; the notes of the song's own clips (only played notes move it).
