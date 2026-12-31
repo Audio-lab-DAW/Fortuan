@@ -1,3 +1,4 @@
+v1.872 [better Instruments] Freeze asks what the copy is for. This song, Instrument, Live or Sending, each explained.
 v1.872 [new Look] Labs in Settings. Settings > Developer: Sound Lab and design picks, straight to your DAC, notes by voice.
 v1.872 [better Effects] Catch plays your instruments. Pick a track or a MIDI output, and drag a line against false notes.
 v1.872 [new! Effects] Detail. New highs, crunch and sharper attacks, rendered while you listen, on a track or the Master.

@@ -11,7 +11,8 @@ and for a producer who does not have the plug-in.
 - Whole keyboard (30 Dec): instead of the notes of this song, a recording every few keys from C1 to C7 (wider where the track
   plays further), in several touches: the copy is then an instrument to play. Light (every 6 keys, 2 touches), **Standard**
   (every 4, 4; recommended and preselected), Fine (every 3, 6), Every key (8). Each choice shows its size. A track without notes
-  starts here. Not for drum kits: a key without its own recording is moved up to two half steps.
+  starts here. A row "For" sets it: This song (only its notes), Instrument (★ Standard), Live (★ Fine), Sending (★ Light),
+  with a line saying what the choice does (Ilja, 31 Dec: purpose and descriptions). Not for drum kits: a key without its own recording is moved up to two half steps.
 - The window (`copies/window.cpp`): up to four dials, each with its steps as dots (drag for more or fewer, 2 to 9, five at first), up to
   four more versions of the sound, Small or Full, and the size before anything is recorded.
 - Settings > Plug-ins > Copies: Small or Full, for new copies.

@@ -23,6 +23,14 @@ using ui::View;
 namespace {
 constexpr const char* kId = "keep-dials";
 
+// what the copy is for, and the closeness that suits it (★). Fortuan picks one by the track; any can be chosen
+struct For { const char *name, *does; int detail; };  // detail -1: only the notes of this song
+constexpr For kFor[] = {{"This song", "Records only notes this song plays. Smallest and quickest.", -1},
+                        {"Instrument", "Play it on any key. Suits most sounds.", kStandard},
+                        {"Live", "For stage: more strengths of touch, so it follows your hands closer.", 2},
+                        {"Sending", "For someone without this plug-in: whole keyboard, smallest to send.", 0}};
+constexpr int kForCount = 4;
+
 // the steps of one dial: a dot each, the one where the dial stands now ringed. Drag, scroll or the arrow keys: more or fewer
 class Dots : public View {
  public:
@@ -87,12 +95,14 @@ class KeepSheet : public Sheet {
     fVers->row().alignItems(1).gap(6);
     View* n = body->add<View>();
     n->row().alignItems(1).gap(6);
-    fPlayed = n->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Played notes", [this] { keys(false); });
-    fPlayed->tip = "Records only the notes this track plays. Smallest and quickest";
-    fWhole = n->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Whole keyboard", [this] { keys(true); });
-    fWhole->tip = "Records across the keyboard, soft to hard, so it can be played like an instrument";
+    n->add<Label>("For", 2, Label::Ink, 600)->oneLine();
+    for (int i = 0; i < kForCount; ++i) {
+      fFor[i] = n->add<ui::FaceButton>(ui::FaceButton::Choice, "", kFor[i].name, [this, i] { purpose(i); });
+      fFor[i]->tip = kFor[i].does;
+    }
     fClose = body->add<View>();
     fClose->row().alignItems(1).gap(6);
+    fDoes = body->add<Label>("", 2, Label::Mut);
     View* q = body->add<View>();
     q->row().alignItems(1).gap(6);
     fSmall = q->add<ui::FaceButton>(ui::FaceButton::Choice, "", "Small", [this] { fP.full = false; show(); });
@@ -107,6 +117,7 @@ class KeepSheet : public Sheet {
     fSay = act->add<Label>("", 1, Label::Mut);
     fSay->oneLine().grow().shrink(1);
     fGo = act->add<ui::FaceButton>(ui::FaceButton::Main, "", "Record copy", [this] { go(); });
+    fPurpose = fP.whole ? 1 : 0;  // notes there: this song; an empty track: an instrument
     show();
   }
   ~KeepSheet() override { *fAlive = false; }
@@ -147,18 +158,20 @@ class KeepSheet : public Sheet {
       b->tip = "Set the instrument differently first. Each version gets a dial that blends it in";
       b->setEnabled(!fWork);
     }
-    fPlayed->setOn(!fP.whole);
-    fWhole->setOn(fP.whole);
     song::Song* S = rest::songOf(fA);
-    fPlayed->setEnabled(!fWork && S && hasNotes(*S, S->trackIndex(fP.track)));
-    fWhole->setEnabled(!fWork);
+    for (int i = 0; i < kForCount; ++i) {
+      fFor[i]->setOn(fPurpose == i);
+      fFor[i]->setEnabled(!fWork && (i > 0 || (S && hasNotes(*S, S->trackIndex(fP.track)))));
+    }
+    const Detail& t = kDetails[fP.detail];
+    fDoes->setText(std::string(kFor[fPurpose].does) + (!fP.whole ? "" : std::string(" ") + t.name + ": " + (t.every == 1 ? "every key" : "every " + std::to_string(t.every) + " keys") + ", " + std::to_string(t.touches) + " strengths of touch."));
     fClose->clearChildren();
     for (int i = 0; fP.whole && i < kDetailCount; ++i) {  // how closely, each with what it costs
       Plan q = fP;
       q.detail = i;
       q.notes = S ? notesOf(*S, S->trackIndex(fP.track), true, i) : fP.notes;
-      auto* b = fClose->add<ui::FaceButton>(ui::FaceButton::Choice, "", std::string(i == kStandard ? "★ " : "") + kDetails[i].name + " · " + sizeText(sizeOf(q).bytes), [this, i] { fP.detail = i; keys(true); });
-      b->tip = (i == kStandard ? "Recommended. " : "") + std::string(i == 3 ? "Every key" : "Every " + std::to_string(kDetails[i].every) + " keys") + ", " + std::to_string(kDetails[i].touches) + " strengths of touch";
+      auto* b = fClose->add<ui::FaceButton>(ui::FaceButton::Choice, "", std::string(i == kFor[fPurpose].detail ? "★ " : "") + kDetails[i].name + " · " + sizeText(sizeOf(q).bytes), [this, i] { fP.detail = i; keys(true); });
+      b->tip = (i == kFor[fPurpose].detail ? "Recommended. " : "") + std::string(i == 3 ? "Every key" : "Every " + std::to_string(kDetails[i].every) + " keys") + ", " + std::to_string(kDetails[i].touches) + " strengths of touch";
       b->setOn(fP.detail == i);
       b->setEnabled(!fWork);
     }
@@ -169,6 +182,11 @@ class KeepSheet : public Sheet {
     fGo->setText(fWork ? "Stop" : "Record copy");
     size();
     relayout();
+  }
+  void purpose(int i) {
+    fPurpose = i;
+    if (kFor[i].detail >= 0) fP.detail = kFor[i].detail;
+    keys(kFor[i].detail >= 0);
   }
   void keys(bool whole) {
     song::Song* S = rest::songOf(fA);
@@ -288,8 +306,9 @@ class KeepSheet : public Sheet {
   std::map<std::string, std::map<std::string, double>> fPlugAt;  // a plug-in's dials when a version was added
   int fNo = 0;
   View *fRows, *fVers, *fClose, *fMore = nullptr;
-  ui::FaceButton *fPlayed, *fWhole, *fSmall, *fFull, *fGo;
-  Label *fSize, *fSay;
+  ui::FaceButton *fFor[kForCount], *fSmall, *fFull, *fGo;
+  int fPurpose = 0;
+  Label *fSize, *fSay, *fDoes;
 };
 }  // namespace
 

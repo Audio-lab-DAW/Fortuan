@@ -451,7 +451,9 @@ int main(int argc, char** argv) {
       copies::open(*a.app, 0);
       a.settle(.3);
       const std::string standard = std::string("★ Standard · ") + copies::sizeText(copies::sizeOf(copies::planFor(S, 0, false, true)).bytes);
-      check(a.pick("Whole keyboard") && a.find(standard) && a.find("Every key · 340 MB"), "the window shows each closeness with its size");
+      check(a.pick("Live") && a.find("★ Fine · 102 MB"), "for Live it recommends Fine");
+      check(a.pick("Sending") && a.find("★ Light · 38 MB"), "for Sending it recommends Light");
+      check(a.pick("Instrument") && a.find(standard) && a.find("Every key · 340 MB"), "the window shows each closeness with its size");
       a.png("5-keys.png");
       if (rest::Sheet* sh = rest::findSheet("keep-dials")) sh->close();
       a.settle(.3);
