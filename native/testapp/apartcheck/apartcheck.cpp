@@ -154,11 +154,14 @@ struct Card {
 struct Card { uint32_t dev = 0; bool on = false; };
 #endif
 // with `group` the plug-ins' processes are in the sound card's workgroup, as in the app; the asking thread is in it both times
-void timing(const PluginInfo& info, bool quick, bool group) {
-    Card card; if (group && !card.on) { std::printf("no sound card here: nothing to compare\n"); return; }
+void timing(const PluginInfo& info, bool quick, bool group, bool alone = false) {
+    Card card; if ((group || alone) && !card.on) { std::printf("no sound card here: nothing to compare\n"); return; }
+    if (alone) std::printf("without it\n");
     if (group) std::printf("with the sound card's workgroup in the plug-ins' processes\n");
     std::printf("frames plug-ins where   per plug-in and block: middle  99 %%   worst (microseconds)   share of the block   processor time\n");
+    const bool many_ = !group && !alone;
     for (int n : {64, 128, 512}) for (int many : {1, 8, 32}) for (int way = 0; way < 3; way++) {   // way: 0 inside, 1 apart in one process, 2 apart, four makers
+        if (!many_ && (n != 128 || many == 8 || way != (many == 1 ? 1 : 2))) continue;   // the comparison: one plug-in, and 32 of four makers
         if ((quick && (n == 512 || many == 32)) || (way == 2 && many < 8)) continue;
         std::string err; std::vector<std::shared_ptr<PluginInstance>> v;
         const double cpu0 = cpuMs();
@@ -235,7 +238,7 @@ int main(int argc, char** argv) {
         const ScanResult r = formatOf(path)->scanInProcess(path);
         if (!need(r.ok && !r.plugins.empty(), "found " + path + " " + r.error)) return 1;
         const PluginInfo info = r.plugins[0];
-        if (all) real(self, 100); else if (!time) { trouble(info, !quick); if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) timing(info, quick, true); }
+        if (all) real(self, 100); else if (!time) { trouble(info, !quick); if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) for (int i = 0; i < 6; i++) timing(info, quick, i % 2, !(i % 2)); }
         std::printf("%s\n", bad ? "NOT OK" : "all good");
         std::fflush(stdout);
         return bad ? 1 : 0;
