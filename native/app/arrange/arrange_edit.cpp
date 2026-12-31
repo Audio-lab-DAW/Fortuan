@@ -1064,6 +1064,46 @@ SkRect ArrTimeline::soundRect(const song::Clip& k, const SkRect& r) const {
   return SkRect::MakeLTRB(r.left(), r.top(), r.right(), std::clamp(fS->clipLanes->soundBottom(r), bodyTop(r), r.bottom()));
 }
 
+// ---- a clip whose sound file is gone (Ilja's pick MF3, 31 Dec 2026): faint diagonal lines, a red line, a warning triangle and Find
+namespace {
+bool soundMissing(const song::Song& s, const song::Clip& k) { return !k.midi && !k.buf.empty() && s.wavPath(k.buf).empty() && !s.audio.count(k.buf); }
+// the Find button, at the clip's first seen place beside the triangle; empty when the clip is too small for it
+SkRect findBox(const SkRect& body) {
+  const float left = std::max(body.left(), 0.f);
+  if (body.height() < 17 || body.right() - left < 66) return SkRect::MakeEmpty();
+  return SkRect::MakeXYWH(left + 24, std::round(body.centerY() - 8), 38, 16);
+}
+}  // namespace
+
+void ArrTimeline::drawMissing(SkCanvas* c, const Ctx& x, const SkRect& body) const {
+  const Theme& th = x.th;
+  const float l = std::max(body.left(), 0.f), r = std::min(body.right(), bounds().width()), h = body.height();
+  if (r <= l || h <= 3) return;
+  c->save();
+  c->clipRect(SkRect::MakeLTRB(l, body.top(), r, body.bottom()));
+  SkPaint d = lineP(SkColorSetARGB(30, 255, 255, 255), 1);  // colour: faint white hatching over any clip colour
+  d.setAntiAlias(true);
+  for (float at = body.left() + std::floor((l - h - body.left()) / 10) * 10; at < r; at += 10) c->drawLine(at, body.bottom(), at + h, body.top(), d);
+  c->drawRect(SkRect::MakeXYWH(l, std::round(body.centerY()) - 1, r - l, 2), fillP(th.rec));
+  if (r - l >= 20) {
+    const float cx = l + 12, cy = std::round(body.centerY()), k = std::min(8.f, h / 2);
+    SkPaint warn = fillP(0xffffc53d);  // colour: a warning is amber in every theme
+    warn.setAntiAlias(true);
+    c->drawPath(tri({cx, cy - k}, {cx + k * 1.1f, cy + k * 0.85f}, {cx - k * 1.1f, cy + k * 0.85f}), warn);
+    c->drawRect(SkRect::MakeXYWH(cx - 0.8f, cy - k * 0.4f, 1.6f, k * 0.7f), fillP(0xff1d2027));  // colour: the mark on the amber triangle
+    c->drawRect(SkRect::MakeXYWH(cx - 0.8f, cy + k * 0.45f, 1.6f, 1.6f), fillP(0xff1d2027));  // colour: the mark on the amber triangle
+  }
+  if (const SkRect b = findBox(body); !b.isEmpty()) {
+    c->drawRRect(rr(b, 4), fillP(th.rec));
+    textAt(c, x, "Find", b.centerX() - textW(x, "Find", 10.5f, true) / 2, b.centerY() + 3.8f, 10.5f, SK_ColorWHITE, true);  // colour: on the red button
+  }
+  c->restore();
+}
+
+bool ArrTimeline::findPressed(const song::Clip& k, const SkRect& clip, SkPoint p) const {
+  return soundMissing(*fS->fSong, k) && findBox(clipBody(soundRect(k, clip))).contains(p.x(), p.y());
+}
+
 void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, float h) {
   const Theme& th = x.th;
   const song::Track& t = fS->fSong->tracks[ti];
@@ -1272,6 +1312,7 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     utf8::draw(c, gl, lx + 11, by - 0.5f, gf, fillP(ink));
   }
   // warp markers (audio clips with warp on); the clip under the warp tool shows the web's warp view (warp_bar_draw.cpp)
+  if (!work && soundMissing(*fS->fSong, k)) drawMissing(c, x, body);
   if (!k.midi && !work) drawWarp(c, x, k, snd, SkRect::MakeLTRB(r.left(), r.top(), r.right(), bodyTop(r) - 1), clipInk(t.color, th, dim));
   if (!k.midi && !work && measureLook.waves && (seld || fHover.clipId == k.id))
     paintWaveScale(c, x, *fS->fSong, k, body, fS->fV.ppb, bounds().width(), true);
@@ -1691,6 +1732,11 @@ bool ArrTimeline::press(const PointerEvent& e, SkPoint p) {
     }
     fClipId = c.id;
     fB0 = beatAt(p.x());
+    if (findPressed(c, clipRect(h.track, h.clip), p) && fS->runCmd) {
+      fG = G::None;
+      fS->runCmd("project.missingSamples");
+      return true;
+    }
     // task NGP8: a tool from outside (the Pitch tool) takes the press on a clip
     if (open && (fS->toolNow() == ArrangeScreen::Tool::Pitch || fS->editingIn(c.id)) && fS->toolGesture && fS->toolGesture(0, c.id, p, clipRect(h.track, h.clip), e.mods, e.clicks)) {
       fG = G::Hook;
