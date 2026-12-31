@@ -68,30 +68,20 @@ inline bool readPlanar(const std::string& path, std::vector<std::vector<float>>&
     FILE* f = fopenUtf8(path, "rb");
     if (!f) { err = "cannot open " + path; return false; }
     struct C { FILE* f; ~C() { fclose(f); } } closer{f};
-    uint8_t h[12]; if (fread(h, 1, 12, f) != 12 || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVE", 4)) { err = "not a WAV file"; return false; }
-    uint16_t fmt = 0, bits = 0, ch = 0;
-    for (;;) {
-        uint8_t c[8]; if (fread(c, 1, 8, f) != 8) { err = "no data in WAV file"; return false; }
-        uint32_t len; memcpy(&len, c + 4, 4);
-        if (!memcmp(c, "fmt ", 4)) {
-            if (len < 16 || len > 65536) { err = "the WAV file's format chunk has a wrong size"; return false; }
-            std::vector<uint8_t> b(len + (len & 1)); if (fread(b.data(), 1, b.size(), f) != b.size()) { err = "short WAV file"; return false; }
-            uint32_t r; memcpy(&fmt, &b[0], 2); memcpy(&ch, &b[2], 2); memcpy(&r, &b[4], 4); memcpy(&bits, &b[14], 2); sr = (int)r;
-        } else if (!memcmp(c, "data", 4)) {
-            if (fmt != 3 || bits != 32 || ch < 1) { err = "only 32-bit float WAV is supported"; return false; }
-            const long here = ftell(f); fseek(f, 0, SEEK_END); const long end = ftell(f); fseek(f, here, SEEK_SET);
-            const size_t have = end > here ? (size_t)(end - here) : 0, bytes = std::min<size_t>(len, have), frames = bytes / (4u * ch);
-            const int nc = std::min<int>(2, ch); out.assign((size_t)nc, std::vector<float>(frames));
-            std::vector<float> buf((size_t)ch * 16384); size_t at = 0;
-            while (at < frames) {
-                const size_t n = std::min<size_t>(16384, frames - at);
-                if (fread(buf.data(), 4u * ch, n, f) != n) { err = "short WAV file"; return false; }
-                for (int k = 0; k < nc; k++) { float* o = out[k].data() + at; for (size_t i = 0; i < n; i++) o[i] = buf[i * ch + k]; }
-                at += n;
-            }
-            return true;
-        } else if (fseek(f, (long)len + (len & 1), SEEK_CUR) != 0) { err = "no data in WAV file"; return false; }
+    wav64::Info w;
+    if (const char* e = wav64::find(f, w)) { err = e; return false; }
+    if (w.fmt != 3 || w.bits != 32 || w.ch < 1) { err = "only 32-bit float WAV is supported"; return false; }
+    sr = (int)w.sr;
+    const size_t ch = (size_t)w.ch, frames = (size_t)(w.len / (4u * ch)); const int nc = std::min<int>(2, w.ch);
+    out.assign((size_t)nc, std::vector<float>(frames));
+    std::vector<float> buf(ch * 16384); size_t at = 0;
+    while (at < frames) {
+        const size_t n = std::min<size_t>(16384, frames - at);
+        if (fread(buf.data(), 4u * ch, n, f) != n) { err = "short WAV file"; return false; }
+        for (int k = 0; k < nc; k++) { float* o = out[k].data() + at; for (size_t i = 0; i < n; i++) o[i] = buf[i * ch + k]; }
+        at += n;
     }
+    return true;
 }
 
 // a JSON number as JavaScript would parse it back to the same double; NaN and the infinities as strings (the page reads them with Number)
