@@ -236,9 +236,9 @@ bit darker." This is the look of the Mixer's channels now; the Level meters view
   is white, its tick red. The fader's cap is **a plain line across the column** (in the accent while the channel is selected), so the
   column is the fader's groove: the level is drawn on the fader's own scale (`faderPos`, 0 dB at 0.707 of the height), so a level
   that reaches the line of 0 dB is at 0 dB. No mark of the other mix on the fader.
-- Fader designs (⚙ menu, `mixer.fader`): 24. **Column** (7, the standard), **Twin column** (23: two slim columns, left and
-  right) and **Colour bars** (24: the earlier flat bars with the bar-and-pointer cap) are drawn by the Console itself
-  (`ownFaderLook`, `columnSize`); the others keep their groove, levels and cap from `fader_looks.cpp` in the same place.
+- Fader designs (⚙ menu, right-click a fader, `mixer.fader`): 11, all drawn by the Console itself (`fader_looks.*`,
+  `columnSize`): Fortuan's **Column** (7, the standard), **Cap** (32) and **Lamps** (34), and one for each of eight programs
+  (38..45). Older designs that a setting still names show as the Column.
 - **The orange bar** (what the channel's compressors, gates and limiters take away) stands right of the column, from the top.
 - **Selected**: the number moves onto a chip in a darker shade of the channel's colour (66 % colour, 34 % black), the key stays
   solid and keeps its size, no outline. The channel stands on an even ground of its own from top to bottom (a good half step of grey in
@@ -444,6 +444,15 @@ Ilja's picks of 23 Dec 2026 (rounds 4 to 6). Code: `mixer/compare.cpp`; the titl
 - Tests: `tests/mixer_compare_checks.h` (run by mixer_test): the title, the bar and its parts, A/B in the song with undo, save
   and reopen, names, Match loudness with a fed Master meter, Switch on the bar, Blind test, Keep as a version, Ref, the
   history with its window, notes, the marks and their switch. The engine's trim: `tools/native-lab/np_listen_check.py`.
+
+## More effects than slots (31 Dec 2026, Ilja's pick)
+
+The effects scroll inside their slots with the wheel; the strip, the instrument and the row of channels stay. A thin mark over
+the first and the last slot says how many are out of view on that side ("3 more" with an arrow) and is there only while some
+are. A click on a mark brings the effects on that side, a right-click lists them by name, an effect held over a mark while it is
+dragged scrolls them. "+ effect" is the last row of the list. Code: `MixerStrip::fxListRect`, `fxMark`, `fxHidden`,
+`scrollFx`; the place of each channel is kept in `MixerPanel::fxViews`. The rows of the Focus view keep "+N more". A wheel
+that has just moved the channels sideways does not catch on the slots for a quarter of a second.
 
 ## An opened channel (24 Dec 2026, Mixer redesign part 3)
 
@@ -831,3 +840,17 @@ Edit commands "Split stereo pan on or off" (`track.splitPan`) and Track > Split 
 - A mono sound sits in the middle of the two. A sound in the Stage's room uses the middle too.
 - Code: `song/split_pan.cpp` (the song), `arrange/split_pan.{h,cpp}` (the box, the hand, the menu; one for all four places).
   Test: `fortuan_native_split_pan_test`, with `--engine` for the sound.
+
+## The Mixer as other programs have it (30 Dec 2026)
+
+Ilja, 29 Dec: people from Ableton, REAPER and the others should find their way at once, with their shortcuts, faders and
+colours, in our own shapes. `mixer.like` (Settings > Mixer > Mixer like; `kMixLikes` in `mixer/fader_looks.h`) sets per
+program: the fader design, the order of Mute, Solo, record and route, whether they stand in a column beside the fader
+(REAPER, Cubase, Pro Tools) or in a row under it, the Mute and Solo colours, and for Live and FL a Mute button that is lit
+while the channel sounds. Choosing one also sets its fader. In the setup, the program picked for shortcuts brings its
+colour theme and its mixer too ("Its look and mixer too"; on unless a theme of your own is set, which then stays). A channel too narrow or short for a column puts
+the buttons in the row. The route button (every look) is three strokes: plays, sends, receives; a click lists outputs,
+"Sends To" and "Receives From".
+
+Not from the programs' screens: the button colours and orders are from memory of them. The Level meters view and the Focus
+rows keep Fortuan's buttons.

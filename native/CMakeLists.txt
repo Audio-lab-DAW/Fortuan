@@ -283,6 +283,10 @@ target_compile_options(alringcheck PRIVATE -ffp-contract=off)
 target_link_libraries(alringcheck PRIVATE al_jsmath al_fdlibm)
 # room correction: the measuring and the bells that put a room right (dsp/al_roomfit.h)
 add_executable(alroomfitcheck tests/roomfit_check.cpp)
+add_executable(alshieldcheck tests/shield_check.cpp)   # a sound carried on, memory that stays (the dropout shield)
+if(WIN32)
+  target_sources(alshieldcheck PRIVATE engine/plat_win.cpp)
+endif()
 add_executable(alfollowcheck tests/follow_check.cpp)   # several sound cards in step
 # task NB FX run 41: Fractal (dev_crk.h)
 add_executable(alcrkcheck tests/crk_check.cpp)
@@ -349,6 +353,11 @@ target_link_libraries(alstagecheck PRIVATE al_jsmath al_fdlibm al_rustfft al_ins
 add_executable(alnotefxcheck tests/notefx_check.cpp engine/core/devices.cpp)
 target_compile_options(alnotefxcheck PRIVATE -ffp-contract=off)
 target_link_libraries(alnotefxcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+# work that is too long for one block: Metro far into a song, the reverb of a device of your own
+add_executable(allatecheck tests/late_work_check.cpp engine/core/devices.cpp)
+target_compile_options(allatecheck PRIVATE -ffp-contract=off)
+target_include_directories(allatecheck PRIVATE third_party/lv2)
+target_link_libraries(allatecheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
 # the sound rules for new devices, one table (tools/native-lab/sound_gate.cpp); built only when asked for
 add_executable(sound_gate EXCLUDE_FROM_ALL ../tools/native-lab/sound_gate.cpp engine/core/devices.cpp)
 target_include_directories(sound_gate PRIVATE engine/core)
@@ -359,6 +368,10 @@ add_executable(sound_audit EXCLUDE_FROM_ALL ../tools/native-lab/sound_audit.cpp 
 target_include_directories(sound_audit PRIVATE engine/core ../tools/native-lab)
 target_compile_options(sound_audit PRIVATE -ffp-contract=off)
 target_link_libraries(sound_audit PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+# Catch playing another track's instrument, through the bus graph
+add_executable(alcatchcheck tests/catch_route_check.cpp engine/core/devices.cpp)
+target_compile_options(alcatchcheck PRIVATE -ffp-contract=off)
+target_link_libraries(alcatchcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
 # Psy Bass's roll through the bus graph
 add_executable(alrollcheck tests/roll_check.cpp engine/core/devices.cpp)
 target_compile_options(alrollcheck PRIVATE -ffp-contract=off)

@@ -146,6 +146,7 @@ struct ArchEntry {
 struct Fx {  // one effect slot (the page's t.fx[i]: {id, type, on, p})
   std::string id, type;
   bool on = true;
+  std::string name;  // a third-party plug-in's product name, "" for Fortuan's own
 };
 
 // How a pan carries a place along: to the right it closes the gap to the right speaker, to the left the one to the left
@@ -711,6 +712,8 @@ class Song {
   // a time range over some tracks' clips and some lanes (task W1-C, song/arrange_range.cpp). Clips at the edges count with
   // the part inside; outside the range nothing moves
   RangeData copyRange(const RangeSel& r) const;
+  // "Keep going into the drop" (song/carry.h): the marked build goes on until `until`, one undo step. said = in words
+  bool carryRange(const RangeSel& r, double until, bool rise, std::string& said);
   bool clearRange(const RangeSel& r, const char* label = "Delete range");
   bool pasteRange(const RangeData& d, double at, int dTracks, const char* label = "Paste range");  // over what is there
   bool moveRange(const RangeSel& r, double at, int dTracks, bool copy);  // dTracks = visible tracks down

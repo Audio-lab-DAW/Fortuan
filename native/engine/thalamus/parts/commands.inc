@@ -65,6 +65,7 @@ static void startEngine() {
     { std::lock_guard<std::mutex> g(E.noteM); E.noteRun = true; E.notes.clear(); }
     E.noteThread = std::thread(watchWorker);
     E.watcher.start(onWatch, nullptr);
+    shieldRun();
     E.mtRun = true; E.mtThread = std::thread(meterLoop);   // task NB, meters
 #ifdef __APPLE__
     const char* backend = "coreaudio";
@@ -102,7 +103,7 @@ static void startEngine() {
                     stDrain(); E.stSwap = true; quiesce(); stDrained();   // as a reload (task SM): the frames rendered ahead play out, a callback in here waits: no gap
                     const int ch = E.graph->relatency();
                     E.graphLead = (double)E.graph->sourceDelay();
-                    if (E.tbOn.load()) { tbAlloc(); tbResolveDecl(); E.tbRearm = E.playing.load() && E.tbK > 0; }   // the playback path runs ahead again from the next callback (task HVO)
+                    if (E.tbOn.load()) { tbAlloc(); memStays(); tbResolveDecl(); E.tbRearm = E.playing.load() && E.tbK > 0; }   // the playback path runs ahead again from the next callback (task HVO)
                     E.source = was; E.stSwap = false; E.devLatDone = sq; E.devLatRuns++;
                     say("{\"ev\":\"devlatency\",\"latencyFrames\":" + std::to_string(E.graph->sourceDelay()) + ",\"nodes\":" + std::to_string(ch) + "}");
                 }
@@ -148,7 +149,7 @@ static bool commandLine(const std::string& line) {
     if (c == "devices") say(re + "\"defaultOutput\":" + std::to_string(defaultOutputDevice()) + ",\"defaultInput\":" + std::to_string(defaultInputDevice()) + ",\"devices\":" + devicesJson(listDevices()) + "}");
     else if (c == "formats") { double x = 0; std::string e; if (m.has("id") && !m.has("uid") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         uint32_t d = m.has("uid") ? deviceByUid(m.str("uid")) : m.has("id") ? (uint32_t)x : E.dev.load(); say(re + "\"formats\":" + formatsJson(d) + "}"); }
-    else if (c == "open") say(re + openDevice(m) + "}");
+    else if (c == "open") say(re + openDirect(m, (int)m.num("direct", 0)) + "}");
     else if (c == "asiopanel") {   // the ASIO driver's own window; Windows only
         std::string e = "this is not an ASIO device"; bool ok = false;
 #ifdef AL_WASAPI
@@ -231,6 +232,7 @@ static bool commandLine(const std::string& line) {
         if (!readScene(m.str("path"), d, e)) say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); else { if (E.doc.head) d.dir = E.doc.dir; say(re + applyScene(d, false) + "}"); }
     }
     else if (c == "bounce") { const std::string r = bounceStart(m, re); if (!r.empty()) say(re + r + "}"); }   // task NB, export (answered when the file is written)
+    else if (c == "detail") { const std::string r = detailCmd(m, re); if (!r.empty()) say(re + r + "}"); }   // Detail inside the song (parts/detail.inc)
     else if (c == "freeze") { const std::string r = freezeCmd(m, re); if (!r.empty()) say(re + r + "}"); }   // the automatic background freeze (parts/freeze.inc)
     else if (c == "bouncecancel") { const bool was = E.bouncing.load(); E.bounceCancel = true; say(re + "\"ok\":true,\"wasExporting\":" + tf(was) + "}"); }
     else if (c == "rest") {   // Energy saver (parts/rest.inc)
@@ -263,7 +265,7 @@ static bool commandLine(const std::string& line) {
         if (rq.empty()) { al::aj::runner().push([m]() { al::aj::run(m); }); say(re + "\"ok\":true,\"queued\":true}"); }
         else al::aj::runner().push([m, re]() { say(re + al::aj::run(m) + "}"); });
     }
-    else if (c == "clips") say(re + clipsCmd(m) + "}");   // task NB launch (alengine 0.56)
+    else if (c == "clips") { const size_t n = E.audioCache.size(); say(re + clipsCmd(m) + "}"); if (E.audioCache.size() != n) memStays(); }   // task NB launch (alengine 0.56)
     else if (c == "caps") say(re + "\"ok\":true,\"instIn\":true,\"userDev\":true,\"vxk\":true,\"listen\":true,\"listenCeil\":true,\"tone\":true,\"roundtrip\":true,\"room\":true,\"cards\":true,\"speakers\":true,\"outpair\":true,\"scriptDev\":true,\"scriptInst\":true,\"devRead\":true,\"devGr\":true,\"devDuck\":true,\"where\":true,\"click\":true,\"clickLevels\":4,\"mpe\":true,\"instDr\":true,\"eqSpec\":true,\"drMax\":64,\"devOut2\":true,\"voiceIn\":true,\"retro\":true,\"cin\":true,\"sendPre\":true,\"clipEnv\":true,\"effIn\":true,\"cortex\":true,\"cortexIn\":true,\"cortexV2\":true,\"cortexBody\":true,\"sing\":true,\"singh\":true,\"synapse\":true,\"preview\":true,\"ajob\":[\"wave\",\"hits\",\"listen\",\"map\",\"warp\",\"cx\",\"a2m\",\"cpe\"]}");   // task CPP 1.69: a2m, cpe   // task CPP 1.68: cx   // task CPP 1.67: warp   // task CPP 1.66: hits, listen, map   // task SNG5 1.64: singh   // task RV-E1 1.60: synapse   // task SNG3 1.54: sing   // task CX-E4 1.53: cortexBody   // task CX-E3 1.52: cortexV2   // task CX-E2 1.51: cortexIn   // task CX-E1 1.50: cortex   // task NB 1.33: effIn   // task NB 1.25: clipEnv   // task NB 1.24: sendPre   // task NP 29: cin   // task NP 26: retro   // task NP 25: voiceIn   // NB 0.84: devOut2   // NB 0.81: drMax   // task PW 3: devGr; PW 3b: devDuck; NB 0.79: instDr
     else if (c == "cin") {   // task NP 29 (alengine 1.14): the count-in's clicks for the next 'play'
         std::string e; bool ok = true; al::np::CinSet* S = nullptr;
@@ -328,7 +330,7 @@ static bool commandLine(const std::string& line) {
         std::lock_guard<std::mutex> g(E.devLock); const DeviceInfo d = outInfo(); const int f = al::outFirst(d.outChannels);
         say(re + "\"ok\":true,\"open\":" + tf(E.isOpen.load()) + "," + upJson() + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"rate\":" + jnum(d.rate) + ",\"songRate\":" + jnum(E.graph ? E.graph->sr : 0) + ",\"buffer\":" + std::to_string(d.buffer) + ",\"lowBuffer\":" + std::to_string(gLowB.set)
             + ",\"latencyFrames\":" + std::to_string(d.latency + d.safetyOffset + d.streamLatency + d.buffer) + ",\"outChannels\":" + std::to_string(d.outChannels) + ",\"outFirst\":" + std::to_string(f + 1)
-            + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"deviceSkips\":" + std::to_string(E.stream.clockSkips.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "}"); }
+            + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"deviceSkips\":" + std::to_string(E.stream.clockSkips.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "," + directJson(d) + "}"); }
     else if (c == "recoffset") {
         const double v = m.num("ms", 0);
         if (!(v >= -1000 && v <= 1000)) say(re + "\"ok\":false,\"error\":\"ms is -1000 to 1000\"}");
@@ -360,6 +362,13 @@ static bool commandLine(const std::string& line) {
     else if (c == "pv") { const std::string r = pvCmd(m); if (!rq.empty()) say(re + r + "}"); }   // task VE3: values by handle (fire and forget)
     else if (c == "ph") { const std::string r = phCmd(m); if (!rq.empty()) say(re + r + "}"); }
     else if (c == "pmap") say(re + pmapCmd(m) + "}");
+    else if (c == "shield") {   // the dropout shield (parts/shield.inc)
+        if (m.has("on")) SHD.on = m.flag("on", true);
+        if (m.has("swapMs")) SHD.swapUs = (int)(std::max(0.0, std::min(500.0, m.num("swapMs", 0))) * 1000);
+        if (m.has("stallMs")) { SHD.stallEvery = (int)m.num("every", 0); SHD.stallUs = (int)(std::max(0.0, std::min(500.0, m.num("stallMs", 0))) * 1000); }
+        if (m.has("memory")) { gMemStays = m.flag("memory", true); memStays(); }
+        say(re + "\"ok\":true,\"shield\":" + shieldJson() + ",\"memory\":" + memJson() + "}");
+    }
     else if (c == "lat") say(re + "\"ok\":true," + latJson() + "}");
     else if (c == "devwatch") {   // task W1-E: {"n":"<node>","i":<the scene's fx index>,"on":true} listens to one device of the playing project; "on":false answers what it heard and stops
         BusGraph* g = E.graph; const int ni = g ? g->find(m.str("n")) : -1, i = (int)m.num("i", -1);
@@ -386,7 +395,7 @@ static bool commandLine(const std::string& line) {
         if (on != E.tbOn.load() || ah != E.tbAheadMs.load() || (other && on)) {
             const int was = E.source.load(); quiesce();
             E.tbOn = on; E.tbAheadMs = ah; E.tbState = on ? 1 : 0;
-            tbAlloc();
+            tbAlloc(); memStays();
             if (on && !E.tbThRun.load()) { E.tbThRun = true; E.tbThread = std::thread(tbWorker); }
             E.source = was;
             if (E.playing.load() && E.graph) E.seekReq = E.playFrame.load();   // the playback nodes were ahead: every node to where the sound is
@@ -541,6 +550,7 @@ static void shutdownEngine() {
     vst3CloseAllWindows();
 #endif
     E.bounceCancel = true; if (E.bounceThread.joinable()) E.bounceThread.join();   // task NB, export: a running export stops
+    DTLW.end();
     E.mtRun = false; if (E.mtThread.joinable()) E.mtThread.join();   // task NB, meters
     if (E.recRun.load()) { Msg off; off.v["off"] = "true"; recordCmd(off); }   // task NB, recording: the takes are closed
     NPX.cancel = true; if (gTripThread.joinable()) gTripThread.join();
@@ -548,7 +558,7 @@ static void shutdownEngine() {
     inStop();
     E.source = 0;
     setShutdown();   // the set list: the next song's thread and the one that rings out
-    quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join(); E.tbPool.reset();   // task NB H26
+    shieldIdle(); shieldEnd(); MLK.want({}); MLK.end(); quiesce(); E.tbThRun = false; if (E.tbThread.joinable()) E.tbThread.join(); E.tbPool.reset();   // task NB H26
     delete E.pvTab.exchange(nullptr); E.pvOld.clear();   // task VE3
     delete E.graph; E.graph = nullptr;
 #ifdef AL_WITH_VST3

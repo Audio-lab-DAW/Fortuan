@@ -31,6 +31,8 @@ cp build/hda/codecs/cirrus/snd-hda-codec-cs8409.ko "$MODS/"
 
 echo "== T1 chip (Touch Bar)"   # without its camera and fingerprint parts: Fortuan needs neither
 cd /src/t1bridge
+# fingers and pictures on threads of their own, no finger report lost (Ilja, 30 Dec 2026: "it cannot lag ever")
+patch -s -p1 < touchbar.patch
 for m in t1-cfgsel appletbdrm-t1; do make -s "$J" -C kernel/$m KDIR="$KDIR"; done
 cp kernel/t1-cfgsel/t1_cfgsel.ko kernel/appletbdrm-t1/appletbdrm.ko "$MODS/"
 cargo build -q --locked --offline --release -p t1-touchbar-hw --bin t1-touchbar-hw --features service

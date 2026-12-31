@@ -129,7 +129,9 @@ static std::string applyScene(const SceneDoc& d, bool fresh) {
     const size_t nq = q.size(), ns = swaps.size();
     if (nq) parSend(q, 0);
     for (auto& c : swaps) clipsQueue(std::move(c));
+    if (!swaps.empty()) memStays();
     E.doc = d; std::fill(E.dirty.begin(), E.dirty.end(), (uint8_t)0);
+    dtlNow();
     if (nq || ns) E.edits[ns ? 1 : 0]++;
     return std::string("\"ok\":true,\"way\":\"") + (ns ? "clips" : nq ? "values" : "none") + "\",\"nodes\":" + std::to_string(N) + ",\"rate\":" + jnum(g->sr) + ",\"latencyFrames\":" + std::to_string(g->sourceDelay()) +
            ",\"values\":" + std::to_string(nq) + ",\"tracks\":" + std::to_string(ns) + ",\"loadMs\":" + jnum(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()) + ",\"skipped\":" + E.skippedText;
