@@ -1,3 +1,4 @@
+v1.872 [new Look] Labs in Settings. Settings > Developer: Sound Lab and design picks, straight to your DAC, notes by voice.
 v1.872 [better Effects] Catch plays your instruments. Pick a track or a MIDI output, and drag a line against false notes.
 v1.872 [new! Effects] Detail. New highs, crunch and sharper attacks, rendered while you listen, on a track or the Master.
 v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.
@@ -22,6 +23,7 @@ v1.872 [better Playing] Count-in in four big blocks. One numbered block a beat, 
 v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [new Effects] Drive is a guitar and bass amp. Five amps with their speakers and a microphone to drag.
 v1.872 [new! Instruments] Easy view for big devices. Only the main dials, large, and the presets.
+v1.872 [new Sound] Straight to DAC. Pick your DAC in Sound Lab: only Fortuan plays on it, and a line shows it.
 v1.872 [new Effects] Rotary speaker in Chorus. A horn and a drum that turn, slow to fast.
 v1.872 [new Instruments] Sampler slices you can shape. Pitch, level and backwards for each slice, in the picture.
 v1.872 [better Effects] Saturate has four orders. And a feedback that rings on a note you choose.
