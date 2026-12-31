@@ -5,6 +5,7 @@
 #include "devices/grid_view.h"
 #include "devices/emblems.h"
 #include "devices/grid_front.h"
+#include "devices/grid_help.h"
 #include "devices/grid_steps.h"
 #include "../../common/formula.h"
 #include "clips/clips.h"
@@ -1111,15 +1112,29 @@ GridWindow::GridWindow(std::string title, GridHost host, SkSize size) : fHost(ho
   note->lines(1).grow().shrink(1);
   fCableTools.insert(fCableTools.end(), {plus, q, note});
   fTab = ui::addWinTab(this, head, deviceName(fHost.make) + std::string(" \xC2\xB7 ") + title, [this] { close(); }, [this] {
-    return std::vector<ui::MenuItem>{{"Fit: every module visible", [this] { fView->fit(); }}, {"Zoom in", [this] { fView->zoomStep(1); }}, {"Zoom out", [this] { fView->zoomStep(-1); }}};
+    ui::MenuItem first{"Show First Steps", [this] { fHelp->guide(!fHelp->guiding()); }};
+    first.check = true;
+    first.checked = fHelp->guiding();
+    return std::vector<ui::MenuItem>{first, {"Fit: every module visible", [this] { fView->fit(); }}, {"Zoom in", [this] { fView->zoomStep(1); }}, {"Zoom out", [this] { fView->zoomStep(-1); }}};
   });
   fTab->canFill();
+  // what the first steps want to know: an edit, a save
+  fHost.edit = host.edit = [this, f = std::move(host.edit)](const fm::Value& g, const std::string& key) {
+    if (f) f(g, key);
+    if (fHelp) fHelp->saw(key);
+  };
+  if (host.saveFile) fHost.saveFile = host.saveFile = [this, f = std::move(host.saveFile)](const std::string& name, const std::string& text) {
+    fHelp->did('s');
+    f(name, text);
+  };
   fFront = add<FrontView>(host, true);
   fFront->height(fFront->empty() ? 46 : 92);
   fFront->onFrontChanged = [this] {
     fFront->height(fFront->empty() ? 46 : 92);
     relayout();
   };
+  fHelp = add<HelpBar>(host);
+  fHelp->onEdited = [this] { refresh(); };
   fSteps = add<StepsView>(host, true);
   fSteps->onEdited = [this] { fFront->refresh(); };
   fSteps->grow().shrink(1);
@@ -1154,6 +1169,11 @@ void GridWindow::sync() {
   }
 }
 
+void GridWindow::heard(const std::vector<NoteIn>& in, float level, bool stopped) {
+  if (!stopped && (!in.empty() || level > .001f)) fHelp->did('h');
+  fView->heard(in, level, stopped);
+}
+
 GridWindow::~GridWindow() { if (onGone) onGone(); }
 
 void GridWindow::setTitle(const std::string& t) { fTab->setName(deviceName(fHost.make) + std::string(" \xC2\xB7 ") + t); }
@@ -1181,6 +1201,7 @@ bool GridWindow::key(const KeyEvent& e) {
 void GridWindow::fitTo(SkSize space) {
   if (space == fSpace && !fSizing) return;
   fSpace = space;
+  fHelp->setHidden(fSize.height() < 300);  // a low window keeps its room for the modules
   width(std::clamp(fSize.width(), 420.f, std::max(420.f, space.width() - 8))).height(std::clamp(fSize.height(), 240.f, std::max(240.f, space.height() - 8)));
 }
 

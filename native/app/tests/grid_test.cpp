@@ -21,6 +21,7 @@
 #include "../../engine/core/device.h"
 #include "devices/dock.h"
 #include "devices/grid_front.h"
+#include "devices/grid_help.h"
 #include "devices/grid_patch.h"
 #include "devices/grid_steps.h"
 #include "devices/grid_view.h"
@@ -317,6 +318,74 @@ void devicesInside() {
   }
   check(n >= 45, "the devices are there (" + std::to_string(n) + ")");
 }
+// the wishes: each adds modules that stand in the chain and are heard, with its dial on the front; asked again it is more of it
+void wishing() {
+  using namespace dev::grid;
+  const int N = 24000;
+  std::vector<float> x(N);
+  for (int i = 0; i < N; ++i) x[(size_t)i] = (i / 6000) % 2 ? 0.f : .4f * (float)(2 * std::fmod(i * 110.0 / 48000, 1.0) - 1);
+  auto run = [&](const Patch& p) {
+    fm::ObjBuilder o;
+    o.set(fm::key("g"), p.write());
+    o.set(fm::key("mix"), Value::num(100));
+    al::JValue j;
+    std::string e;
+    al::parseJson(fm::json::toText(o.build()), j, e);
+    al::RenderContext c;
+    c.sampleRate = 48000;
+    auto dv = al::deviceRegistry().at("grfx")(c);
+    dv->init(j);
+    dv->ready();
+    std::vector<float> L((size_t)N), R((size_t)N);
+    for (int at = 0; at < N; at += 120) { c.currentFrame = at; dv->process(x.data() + at, x.data() + at, L.data() + at, R.data() + at, 120); }
+    return L;
+  };
+  auto far = [&](const std::vector<float>& a, const std::vector<float>& b) { double m = 0; for (size_t i = 0; i < a.size(); ++i) m = std::isfinite(a[i]) ? std::max(m, (double)std::fabs(a[i] - b[i])) : 1e9; return m; };
+  auto right = [&](const Patch& p) {  // every cable fits, one cable per input that is no note input
+    for (auto& c : p.cables) {
+      const int a = p.find(c.a), b = p.find(c.b);
+      if (a < 0 || b < 0 || !plugs(*kind(p.mods[(size_t)a].type), c.ao, *kind(p.mods[(size_t)b].type), c.bi)) return false;
+    }
+    for (auto& m : p.mods) for (auto& q : kind(m.type)->knobs) if (q.number() && (m.num(q) < q.p.lo || m.num(q) > q.p.hi)) return false;
+    return readSteps(p).loose == 0;
+  };
+  for (bool notes : {false, true}) {
+    Patch start;
+    const std::string in = start.mods[(size_t)start.add(notes ? "nin" : "in", 0, 1)].id, out = start.mods[(size_t)start.add(notes ? "nout" : "out", 6, 1)].id;
+    start.plug(in, 0, out, 0);
+    if (!notes) start.set(1, "lvl", Value::num(1));
+    Patch all = start;
+    for (auto& w : wishes()) {
+      if (w.notes != notes) continue;
+      Patch p = start;
+      const std::string says = grant(p, w.id);
+      check(!says.empty() && p.mods.size() > start.mods.size() && right(p) && p.frontItems().size() == 1, std::string(w.name) + " adds modules and a dial (" + says + ")");
+      check(says.size() < 60, std::string(w.name) + " says it in one short line");
+      const size_t n = p.mods.size();
+      const std::vector<float> once = notes ? x : run(p);
+      if (!notes) check(far(once, x) > .01 && far(once, x) < 4, std::string(w.name) + " is heard (" + std::to_string(far(once, x)) + ")");
+      for (int i = 0; i < 12; ++i) grant(p, w.id);
+      check(p.mods.size() == n && right(p) && p.frontItems().size() == 1, std::string(w.name) + " asked again is more of it, never another module");
+      if (!notes) check(far(run(p), once) > .001 && far(run(p), x) < 4, std::string(w.name) + " at its end is heard");
+      check(!grant(all, w.id).empty(), std::string(w.name) + " after the others");
+      Patch none;
+      none.add(notes ? "nin" : "in", 0, 0);
+      check(grant(none, w.id).empty() && none.mods.size() == 1, std::string(w.name) + " without an Output leaves the patch alone");
+    }
+    check(right(all), notes ? "all note wishes together fit" : "all wishes together fit");
+    if (!notes) {
+      std::string order;
+      for (auto& s : readSteps(all).steps) order += all.mods[(size_t)s.mod].type + " ";
+      check(order.find("fx:widen") < order.find("fx:etape") && order.find("fx:etape") < order.find("fx:hall") && order.find("fx:hall") < order.find("fx:side") && order.find("drive") < order.find("fx:widen"), "tone, width, echo, reverb, pump: " + order);
+      check(far(run(all), x) < 6, "all of them together stay in bounds");
+    }
+  }
+  // the filter's Cutoff is held by an envelope: the wobble brings its own filter
+  Patch e;
+  const std::string o = e.mods[(size_t)e.add("osc", 0, 0)].id, f = e.mods[(size_t)e.add("filt", 6, 0)].id, a = e.mods[(size_t)e.add("adsr", 6, 4)].id, z = e.mods[(size_t)e.add("out", 12, 0)].id;
+  e.plug(o, 0, f, 0); e.plug(f, 0, z, 0); e.plug(a, 0, f, 1);
+  check(!grant(e, "wobble").empty() && right(e) && e.mods.size() == 6, "an envelope keeps its filter");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -358,6 +427,7 @@ int main(int argc, char** argv) {
   formula();
   samples();
   devicesInside();
+  wishing();
   auto* D = app->devicesDock();
   auto* S = app->arrangement()->song();
   auto& E = app->arrangement()->engine();
@@ -691,6 +761,27 @@ int main(int argc, char** argv) {
         png("own-effect-steps-add.png");
         app->ui().closeLayersAbove(D->gridWindow());
       }
+    }
+    {  // the first steps and a wish, by hand
+      dev::HelpBar* H = D->gridWindow()->help();
+      check(H->guiding(), "the axolotl shows the first steps");
+      const Value was = fx().get("p").get("g");
+      clickOn("Wider");
+      settle(0.2);
+      check(fx().get("p").get("g").get("mods").size() == was.get("mods").size() + 1 && H->says() == "Widen added", "Wider adds a module: " + H->says());
+      png("wish-wider.png");
+      clickOn("Wider");
+      settle(0.1);
+      png("wish-again.png");
+      check(app->frame().prefs.text("grid.firstSteps").find('m') != std::string::npos, "a new module ticks its step off");
+      H->guide(false);
+      settle(0.1);
+      check(!H->guiding(), "the steps can go");
+      png("wish-no-steps.png");
+      app->arrangement()->undo();
+      app->arrangement()->undo();
+      ready();
+      check(fm::json::toText(fx().get("p").get("g").get("mods")) == fm::json::toText(was.get("mods")), "undo takes the wish back");
     }
     D->gridWindow()->showSteps(false);
     ready();

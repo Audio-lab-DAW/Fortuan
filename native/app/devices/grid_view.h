@@ -31,6 +31,8 @@ struct GridHost {
   std::function<std::vector<std::pair<std::string, std::string>>()> samples;
   std::function<void(std::function<void(const std::string& id)> done)> loadSample;
   std::function<std::string(const std::string& id)> soundOut;            // a sound as text for a device file; "": there is no such sound
+  std::function<std::string()> learned;                                  // the first steps that are done (grid_help.h)
+  std::function<void(const std::string&)> setLearned;
   std::function<std::string(const std::string& text)> soundIn;           // back into this song: its id; "": it cannot be read
 };
 
@@ -52,6 +54,7 @@ void openAllDials(ui::Window& w, const GridHost& h, const std::string& id, SkPoi
 ui::MenuItem devicePresets(const DeviceDef& d, std::function<void(const fm::Value& settings)> done);
 
 class FrontView;
+class HelpBar;
 class StepsView;
 
 class GridView : public ui::View {
@@ -131,6 +134,8 @@ class GridWindow : public ui::View {
   std::function<void()> onLook;            // another part of the patch shows
   GridView* view() const { return fView; }
   StepsView* steps() const { return fSteps; }
+  HelpBar* help() const { return fHelp; }
+  void heard(const std::vector<NoteIn>& in, float level, bool stopped);
   void showSteps(bool on);                 // the same device, seen as steps or as cables
   void refresh();                          // the song changed
   void close();
@@ -157,6 +162,7 @@ class GridWindow : public ui::View {
   GridView* fView;
   FrontView* fFront = nullptr;
   StepsView* fSteps = nullptr;
+  HelpBar* fHelp = nullptr;
   ui::Button *fAsSteps = nullptr, *fAsCables = nullptr;
   std::vector<ui::View*> fCableTools;      // what only the cables need: Fit, zoom, help
   void sync();                             // which of the two shows

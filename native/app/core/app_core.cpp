@@ -567,6 +567,8 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
       std::ofstream(std::filesystem::u8path(path), std::ios::binary) << text;
     });
   };
+  fDevices->gridLearned = [this] { return fFrame->prefs.text("grid.firstSteps"); };
+  fDevices->setGridLearned = [this](const std::string& s) { fFrame->prefs.set("grid.firstSteps", frame::Json(s)); };
   fDevices->soundOut = [this](const std::string& id) {  // a device file's sounds: lossless, as text
     const std::string path = fArr->song() ? fArr->song()->wavPath(id) : "";
     files::Pcm p;
@@ -723,6 +725,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fFrame->begin();
   fFrame->prefs.define("voice.mouthKit", frame::Json());          // the sounds the user taught the Mouth Kit (files/voice_in.h)
   fFrame->prefs.define("voice.headphonesHint", frame::Json(false));  // the headphones hint was shown
+  fFrame->prefs.define("grid.firstSteps", frame::Json(""));  // building a device: the first steps that are done (devices/grid_help.h)
   fFrame->prefs.define("devices.ownPresets", frame::Json(std::string()));
   fFrame->prefs.define("devices.favourites", frame::Json(std::string()));  // devices/browser.h setMarks
   fFrame->prefs.define("devices.recent", frame::Json(std::string()));

@@ -1351,7 +1351,7 @@ void DevicePanel::buildGrid() {
   h.bigEditor = [this] { if (fHost && fHost->gridEditor) fHost->gridEditor(fS.id); };
   h.bigOpen = [this] { return fHost && fHost->gridOpen && fHost->gridOpen(fS.id); };
   h.make = grid::makeOf(fD.type, fD.inst);
-  if (fHost) { h.saveFile = fHost->saveDevice; h.openFile = fHost->openDevice; h.samples = fHost->samples; h.loadSample = fHost->loadSample; h.soundOut = fHost->soundOut; h.soundIn = fHost->soundIn; }
+  if (fHost) { h.saveFile = fHost->saveDevice; h.openFile = fHost->openDevice; h.samples = fHost->samples; h.loadSample = fHost->loadSample; h.soundOut = fHost->soundOut; h.soundIn = fHost->soundIn; h.learned = fHost->gridLearned; h.setLearned = fHost->setGridLearned; }
   GridLook* kept = fHost && fHost->gridLook ? fHost->gridLook(fS.id) : nullptr;
   const bool open = h.bigOpen();
   fGrid = fPic->add<GridView>(h, false, kept ? *kept : GridLook());
