@@ -321,6 +321,12 @@ bool idle(const std::string& type, const DeviceState& s, const std::string& key)
     if (key == "fdec") return value(s, "fenv", 0) == 0 && value(s, "penv", 0) == 0;
     if (key == "subo") return value(s, "sub", 0) <= 0;
   }
+  if (type == "keybd") {
+    if (key == "srate") return value(s, "sway", 0) <= 0;
+    if (key == "turn") return text(s, "spin", "off") == "off";
+    if (key == "pt") return value(s, "perc", 0) <= 0;
+    if (key == "vc") return value(s, "vdep", 0) <= 0;
+  }
   if (type == "etrum" && key == "after") return value(s, "long", 0) == 0;
   if (type == "meldo") {
     const std::string src = text(s, "src", "song");
