@@ -31,7 +31,11 @@ struct Said {                         // a line of the engine's report (dev_catc
 };
 
 struct Room {
-  float L = 9, R, T = 13, B, foot0, foot1;
+  float L = 27, R, T = 13, B, foot0, foot1;
+  // the gauge at the left edge: how loud a note is (0 = -60 dB, 100 = -10 dB), and the line under which none is played
+  static constexpr float kGauge = 13;
+  float levelY(double v) const { return B - 5 - (B - T - 22) * (float)(clampd(v, 0, 100) / 100); }
+  double levelAt(float py) const { return clampd(100 * (B - 5 - py) / (B - T - 22), 0, 100); }
   double lo = 50, hi = 76;            // the pitches from bottom to top
   explicit Room(SkSize z) {
     R = z.width() - 34;
@@ -189,6 +193,14 @@ void sounds(SkCanvas* c, const Room& G, const PicArgs& a) {
   c->drawLine(S.mid.left(), S.bar, S.mid.left() + S.mid.width() * t, S.bar, stroke(a.col, 2));
 }
 
+// the gauge and its line (Faintest): under it false notes are left out
+void gauge(SkCanvas* c, const Room& G, double floor) {
+  const float x = Room::kGauge, y = G.levelY(floor);
+  c->drawLine(x, G.levelY(100), x, G.levelY(0), stroke(white(.14f), 2));
+  if (floor > 0) c->drawRect(SkRect::MakeLTRB(x - 7, y, x + 7, G.B - 1), fill(withAlpha(kAmber, .13f)));
+  c->drawLine(x - 8, y, x + 8, y, stroke(withAlpha(kAmber, floor > 0 ? .95f : .5f), 1.6f));
+}
+
 // what the lines are, written at the example's first note; while sound passes, one line of words on top
 void words(SkCanvas* c, const Room& G, const PicArgs& a, const Example& E) {
   const float x = G.L + (G.R - G.L) * (float)Example::kFrom[0] + 1;
@@ -214,8 +226,9 @@ void catchPaint(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   Room G(z);
   V v{a.d, a.s};
   const Example E(a.d, a.s);
-  c->drawRRect(cornered(SkRect::MakeLTRB(G.L - 3, G.T - 4, G.R + 28, G.B + 2), 5), fill(white(.03f)));
+  c->drawRRect(cornered(SkRect::MakeLTRB(2, G.T - 4, G.R + 28, G.B + 2), 5), fill(white(.03f)));
   sounds(c, G, a);
+  gauge(c, G, v("floor", 0));
   if (a.under) { key(c, G, a, E); return; }
   E.range(G);
   text(c, a, v.text("time", "live") == "clip" ? "no delay" : "20 ms delay", G.L + 3, G.T + 8, white(.6f), 9, 0);
@@ -282,6 +295,10 @@ void catchMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {
   lines([](const Flow::Bit& b, int s) { return b.play[s]; }, withAlpha(playedCol(a), .35f + .65f * mix), 1);
   lines([](const Flow::Bit& b, int s) { return b.heard[s]; }, white(kHeard), 0);
   c->restore();
+  for (int s = 0; s < kSlots; ++s) if (said.at(s, 0) > 0) {  // each note that is heard, on the gauge: grey under the line
+    const double lv = (20 * std::log10(std::max(1e-5f, said.at(s, 3))) + 60) * 2;
+    c->drawCircle(Room::kGauge, G.levelY(lv), 3, fill(said.at(s, 2) > 0 ? playedCol(a) : white(.45f)));
+  }
   // the notes that sound now, by name; two that would cover each other: the louder one
   struct Tag { float y, loud; double p; SkColor c; };
   std::vector<Tag> tags;
@@ -320,6 +337,8 @@ void catchHandles(const DeviceDef& d, const DeviceState& st, SkSize z, const Pic
                        [U](DeviceState& s, SkPoint p, SkPoint) { s.v["release"] = Ex::back((U(p.x()) - Ex::kTo[2]) / (1 - Ex::kTo[2]), 20, 10000); }));
   o.push_back(handle("glide", X(E.slideEnd(2)), G.y(Ex::kNote[2] + up) - 11, kAmber, "Glide " + msText(E.glide / 1000), {"glide"},
                      [U](DeviceState& s, SkPoint p, SkPoint) { s.v["glide"] = Ex::back((U(p.x()) - Ex::kFrom[2]) / ((Ex::kTo[2] - Ex::kFrom[2]) * .9), 0, 1000); }));
+  o.push_back(handle("floor", Room::kGauge + 7, G.levelY(v("floor", 0)), kAmber, "Faintest " + pct(v("floor", 0)), {"floor"},
+                     [G](DeviceState& s, SkPoint p, SkPoint) { s.v["floor"] = std::round(G.levelAt(p.y())); }));
   const Strip S = strip(G);
   PicHandle b = handle("blend", S.mid.left() + S.mid.width() * (float)clampd(v("blend", 0) / 100, 0, 1), S.bar, SK_ColorWHITE, "A to B " + pct(v("blend", 0)), {"blend"},
                        [S](DeviceState& s, SkPoint p, SkPoint) { s.v["blend"] = 100 * clampd((p.x() - S.mid.left()) / S.mid.width(), 0, 1); });

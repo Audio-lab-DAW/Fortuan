@@ -499,6 +499,7 @@ def _heat():   # before and after: grey hits, what they become over them
         out += [R(5 + i * 4, 30 - h, 3, 2 * h, GHOST), R(5 + i * 4, 30 - min(h, 13), 3, 2 * min(h, 13), C, 1 if h > 13 else .6)]
     return out
 P["heat"] = _heat()
+P["detail"] = [S("M6 50C22 20 34 26 46 30S66 38 74 46", 1.4, GHOST), S("M6 50C22 20 34 26 46 30l3 -8l3 9l4 -12l3 12l5 -14l4 13l5 -13l4 12l5 -10l4 11l4 -7l4 9", 1.8, C)]
 P["wear"] = [S(circ(30, 30, 24), 1.4, C), S(circ(30, 30, 15), 1.0, GHOST), D(30, 30, 4, INK), S("M60 30q6 -14 12 0t12 0t12 0", 1.8, C), S("M60 46h38", 1.2, GHOST, .7)]
 P["widen"] = [S("M8 50H96", 1.2, GHOST), S("M20 50V22M84 50V16", 1.6, GHOST), S("M20 22L84 16", 1.4, C, .7), S(circ(20, 22, 9), 1.2, C, .5), S(circ(84, 16, 11), 1.2, C, .5), D(20, 22, 5, C), D(84, 16, 5, C), D(52, 50, 6, INK)]
 def _chop():   # three rows of pieces, each later than the one under it
@@ -731,6 +732,7 @@ L = {
     "mlim": [lr(2.5, 3.5, 19, 3, 1), lr(3.5, 9, 3.4, 12), lr(8, 9, 3.4, 12), lr(12.5, 13, 3.4, 8, 0, .6), lr(17, 9, 3.4, 12)],
     "move": [ls("M4 18C9 18 13 6 20 5", 2.2, 0, .6), ld(13.5, 10.5, 4, 1)],
     "heat": [ls("M3 12C5 3 8 3 10.5 7H13.5C16 7 14 17 17 17C19 17 20 15 21 12", 2.6)],
+    "detail": [ls("M3 17C7 17 8 9 11 9", 2.4), ls("M11 9l2 6l2 -9l2 9l2 -6l2 3", 2, 1)],
     "wear": [ls(circ(12, 12, 8), 1.8, 1), ld(12, 12, 2.6)],
     "widen": [ld(12, 16, 3.2, 1), ld(4.5, 9, 2.8), ld(19.5, 7, 2.8), ls("M7.3 8.700L16.7 7.4", 1.6, 0, .6)],
     "matr": [lr(4, 4, 3, 16), lr(10, 9, 3, 11, 1), lr(16, 13, 3, 7)],
