@@ -27,6 +27,7 @@
 #include <cstdlib>
 #include <memory>
 #include <mutex>
+#include "../engine/core/shelf.h"
 #include "../dsp/al_dsp.h"
 #include "../dsp/al_kept.h"
 #include "../engine/core/song_notes.h"
@@ -65,7 +66,7 @@ std::shared_ptr<const Table> userTable(const JValue& R) {
 
 class Wavetable : public Instrument {
 public:
-    Wavetable() { tab_ = builtIn(0); }
+    Wavetable() { tab_.put(builtIn(0)); }
     const std::vector<ParamInfo>& params() const override {
         static const std::vector<ParamInfo> P = {
             {"pos", "Position", "x%", 0, 1, .2}, {"lfoRate", "Scan rate", "Hz", .05, 20, .4, false},   // acts only with Scan depth up
@@ -105,7 +106,7 @@ protected:
         for (int i = 0; i < kNT; i++) if (wt_ == kWtNames[i]) t = builtIn(i);
         if (!t && !wt_.empty() && wt_[0] == 'u' && user_ && wt_ == userK_) t = user_;
         if (!t) t = builtIn(0);
-        std::atomic_store(&tab_, t);
+        tab_.put(t);
     }
     void reset() override {
         for (V& v : v_) v.on = false;
@@ -141,7 +142,7 @@ protected:
         V& v = *slot;
         v = V();
         v.on = true; v.pitch = pitch; v.born = ++age_; v.pk = vel; v.f0 = dsp::mtof(pitch);
-        v.tab = std::atomic_load(&tab_);
+        tab_.look(); v.tab = tab_.now();
         // the band-limited level: the highest harmonic stays under Nyquist with the widest detune and a full bend up
         const double fTop = v.f0 * std::exp2((det_.target + 2) / 1200.0) * std::exp2(kBendSt / 12.0);
         const double mh = std::floor(sr_ * .5 / fTop);
@@ -286,7 +287,7 @@ private:
     double jitter() { seed_ = seed_ * 1664525u + 1013904223u; return ((seed_ >> 8) & 0xFFFF) / 65535.0 * 2 - 1; }
     V v_[kPoly + 4];
     std::string wt_ = "basic", userK_;
-    std::shared_ptr<const Table> tab_, user_;
+    Shelf<Table> tab_; std::shared_ptr<const Table> user_;
     dsp::Svf::Mode ft_ = dsp::Svf::LP;
     dsp::Kept q_;
     dsp::Smoother pos_, lfr_, lam_, pen_, uni_, det_, wid_, cut_, res_, fen_, sub_, noi_, sus_, gain_, og_, spo_, scu_;

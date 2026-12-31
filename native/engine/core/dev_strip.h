@@ -10,6 +10,7 @@
 // A dial at 0 is a stage that is away: with all at 0 what comes in goes out untouched (Master: as late as its limiter looks ahead).
 // Every dial glides. Read once every 32 samples: a few numbers, no allocation while it plays.
 #pragma once
+#include "shelf.h"
 #include <memory>
 
 #include "../../instruments/space.h"
@@ -40,6 +41,7 @@ struct Strip : gdb::Bus {
     Svf cut, ess, essAll, body, air, lowS, side; Svf mono; double gate = 0, tame = 0, env = 0, slow = 0, cy = 0, cs = 0, fastE = 0, allE = 0;
     double aF = 0, rF = 0, rG = 0, aC = 0, rC = 0, rS = 0, rA = 0, rE = 0, wx[2] = {}, wF[2] = {}, wy[2] = {}, dcx[2] = {}, dcy[2] = {}, dcA = 0;
     std::unique_ptr<inst::SpaceRoom> room; std::unique_ptr<mlim::Core> lim; std::vector<float> a, b, c, dry[2]; size_t dAt = 0;
+    struct Loud { std::unique_ptr<mlim::Core> lim; std::vector<float> a, b, c, dry[2]; }; Brought<std::unique_ptr<inst::SpaceRoom>> newRoom; Brought<Loud> newLoud;
     bool warmOn = false; int at = 0;
     float work[kStages] = {}, tell[2 + kStages] = {}; double pIn = 0, pOut = 0; int cntS = 0; uint32_t sq = 0;
 
@@ -50,6 +52,18 @@ struct Strip : gdb::Bus {
     static int jobOf(const std::string& s) { return s == "vocal" ? Vocal : s == "master" ? Master : Drums; }
     void ready() override { Bus::ready(); take(); }
     void set(const JValue& np) override { Bus::set(np); take(); }
+    std::unique_ptr<inst::SpaceRoom> makeRoom() const { auto r = std::make_unique<inst::SpaceRoom>(); r->prepare(sr); return r; }
+    std::unique_ptr<Loud> makeLoud() const {
+        auto n = std::make_unique<Loud>(); n->lim = std::make_unique<mlim::Core>(sr, false);
+        for (auto* x : {&n->a, &n->b, &n->c}) x->assign(kCt, 0.f);
+        for (auto& d : n->dry) d.assign((size_t)std::max(1, n->lim->delay), 0.f);
+        return n;
+    }
+    void bring(const JValue& np) override {   // what another job needs, before the sound thread asks for it
+        Bus::bring(np); const JValue& j = np["job"]; if (j.t != JValue::String) return;
+        if (jobOf(j.s) == Vocal) newRoom.bring([&] { return std::make_unique<std::unique_ptr<inst::SpaceRoom>>(makeRoom()); });
+        if (jobOf(j.s) == Master) newLoud.bring([&] { return makeLoud(); });
+    }
     void setNum(int i, double x) override { Bus::setNum(i, x); }   // (it calls set() with nothing new)
     int lookAhead() const override { return job == Master && lim ? lim->delay : 0; }
     double at100(const char* k) const { const double x = p.nnNum(k, 0) / 100; return x == x ? std::max(-1., std::min(1., x)) : 0; }
@@ -58,8 +72,8 @@ struct Strip : gdb::Bus {
         if (job == Drums) return;
         for (int i = 0; i < kStages; i++) t[i] = at100(kKey[job][i]);
         mixT = std::min(1., std::max(0., p.nnNum("mix", 100) / 100)); outT = std::exp(std::min(12., std::max(-12., p.nnNum("out", 0))) * kDb);
-        if (job == Vocal && !room) { room = std::make_unique<inst::SpaceRoom>(); room->prepare(sr); }
-        if (job == Master && !lim) { lim = std::make_unique<mlim::Core>(sr, false); for (auto* x : {&a, &b, &c}) x->assign(kCt, 0.f); for (auto& d : dry) d.assign((size_t)std::max(1, lim->delay), 0.f); }
+        if (job == Vocal && !room) { if (auto* n = newRoom.take()) room = std::move(*n); else room = makeRoom(); }
+        if (job == Master && !lim) { std::unique_ptr<Loud> own; Loud* n = newLoud.take(); if (!n) { own = makeLoud(); n = own.get(); } lim = std::move(n->lim); a.swap(n->a); b.swap(n->b); c.swap(n->c); for (int i = 0; i < 2; i++) dry[i].swap(n->dry[i]); }
         if (!begun || was != job) { begun = true; for (int i = 0; i < kStages; i++) v[i] = v0[i] = t[i]; mixV = mixT; outV = outT; shape(); }
     }
     void shape() {   // the filters where the dials stand

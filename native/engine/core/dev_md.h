@@ -183,6 +183,7 @@ inline double clI0(double x) { double s = 1, t = 1; for (int k = 1; k < 40; k++)
 // from the old sum only in the last bits of a double (about 1e-16 of full scale).
 struct ClFold {   // a symmetric, evenly spaced tap list: (mid ? gm x[-om] : 0) + sum of g[i] (x[-(oa + i st)] + x[-(ob - i st)])
     std::vector<double> g; int oa = 0, ob = 0, st = 1; double gm = 0; int om = 0; bool mid = false, ok = false;
+    void clear() { g.clear(); oa = ob = om = 0; st = 1; gm = 0; mid = ok = false; }
     void make(const std::vector<std::pair<double, int>>& t) {
         g.clear(); mid = false; ok = true;
         const int n = (int)t.size(), h = n / 2;
@@ -211,6 +212,10 @@ struct ClStage {   // one 2x stage, up or down, linear phase or minimum phase
     ClFold fP[2], fD; bool fold = false;
     std::vector<double> h, d;              // each 2 M long: sample i also at i + M
     int liveD = 0;                         // down: how many more pairs until the history holds only zeros
+    void clear() {   // as new, and what memory it has stays
+        lin = fold = false; a = ClAllpass(); b = ClAllpass(); c = 0; M = 64; wpos = vpos = liveD = 0;
+        P[0].clear(); P[1].clear(); Dn.clear(); h.clear(); d.clear(); fP[0].clear(); fP[1].clear(); fD.clear();
+    }
     void init(int stage, bool linear) {
         lin = linear;
         if (!lin) {
@@ -313,9 +318,10 @@ struct Clip : Processor {
         const int nN = osN();
         return (p.is("ph", "lin") ? (nN == 8 ? 43 : nN == 4 ? 41 : nN == 2 ? 35 : 0) : 0) + (p.notFalse("tp") ? tp.la : 0);
     }
+    void ready() override { build(8, true); key.clear(); }   // the longest filters once, so that a switch later finds its memory there
     void build(int n, bool lin) {
         N = n; ns = n == 8 ? 3 : n == 4 ? 2 : n == 2 ? 1 : 0;
-        for (auto& c2 : ch) for (int i = 0; i < 3; i++) { c2.up[i] = ClStage(); c2.dw[i] = ClStage(); c2.dt[i] = ClStage(); if (i < ns) { c2.up[i].init(i, lin); c2.dw[i].init(i, lin); c2.dt[i].init(i, lin); } }
+        for (auto& c2 : ch) for (int i = 0; i < 3; i++) { for (ClStage* s : {&c2.up[i], &c2.dw[i], &c2.dt[i]}) s->clear(); if (i < ns) { c2.up[i].init(i, lin); c2.dw[i].init(i, lin); c2.dt[i].init(i, lin); } }
     }
     // one base-rate sample through the oversampled curve; dry: the same sample through the same filters. Returns what the
     // curve took off (clipped minus dry). Task SE3: the filters are linear, so the dry sound and the part taken off come
@@ -449,7 +455,7 @@ struct Vs : Processor {
     int tg = 0, bn = 1; bool sm = false, all = true, bs[3] = {true, false, false};
     Glide2 gg; double g = -1, pk = 0, es = INFINITY, lastQ = 0, lastG = 1; long gl = 0; long ti = -1; bool arm = true, u = false;
     VsBq C[5]; double st[36] = {0};
-    explicit Vs(RenderContext& cx) : c(cx), sr(cx.sampleRate) {}
+    explicit Vs(RenderContext& cx) : c(cx), sr(cx.sampleRate) { P.reserve(256); TB.reserve(2048); }
     static double cycBeats(const JValue& v) {
         const std::string s = v.t == JValue::String ? v.s : v.t == JValue::Number ? (v.n == 1 ? "1" : v.n == 2 ? "2" : v.n == 4 ? "4" : "") : "";
         return s == "1/16" ? .25 : s == "1/8" ? .5 : s == "1/4" ? 1 : s == "1/2" ? 2 : s == "1" ? 4 : s == "2" ? 8 : s == "4" ? 16 : 1;
@@ -480,7 +486,7 @@ struct Vs : Processor {
             Start s{v.t == JValue::Object ? v["b"].num(NAN) : v.t == JValue::Number ? v.n : NAN, {}}; if (v.t == JValue::Object) noteChance(v, s.luck);
             if (std::isfinite(s.at)) TB.push_back(s);
         }
-        std::stable_sort(TB.begin(), TB.end()); ti = on = -1;
+        if (!std::is_sorted(TB.begin(), TB.end())) std::sort(TB.begin(), TB.end()); ti = on = -1;
     }
     void set(const JValue& np) override { Processor::set(np); read(); gl = std::lround(.012 * sr); if (g >= 0) gg.snap(g); }
     bool runsOnSilence() const override { return tg == 2; }

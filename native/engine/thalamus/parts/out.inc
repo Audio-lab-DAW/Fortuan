@@ -10,7 +10,7 @@ namespace out {
 static void stdWrite(const std::string& l) { fputs(l.c_str(), stdout); fputc('\n', stdout); }
 static void stdFlush() { fflush(stdout); }
 std::function<void(const std::string&)> wr = stdWrite; std::function<void()> fl = stdFlush;
-std::mutex m; std::condition_variable cv; std::deque<std::string> q; bool run = false, started = false; std::thread t;
+std::mutex m; std::condition_variable cv; std::deque<std::string> q; bool run = false, started = false, closed = false; std::thread t;   // closed: after stop(), the sink may be gone
 std::atomic<uint64_t> dropped{0}; std::atomic<size_t> waiting{0}, waitingMax{0};
 const size_t OUT_MAX = 4096;
 void writer() {
@@ -25,14 +25,14 @@ void writer() {
         lk.lock();
     }
 }
-void start() { std::lock_guard<std::mutex> g(m); if (started) return; run = true; started = true; t = std::thread(writer); }
-void stop() { { std::lock_guard<std::mutex> g(m); if (!started) return; run = false; cv.notify_all(); } if (t.joinable()) t.join(); std::lock_guard<std::mutex> g(m); started = false; }
+void start() { std::lock_guard<std::mutex> g(m); if (started) return; closed = false; run = true; started = true; t = std::thread(writer); }
+void stop() { { std::lock_guard<std::mutex> g(m); if (!started) return; run = false; cv.notify_all(); } if (t.joinable()) t.join(); std::lock_guard<std::mutex> g(m); started = false; closed = true; }
 }  // namespace out
 static void say(const std::string& line0) {
     std::string line = line0;                       // one answer is one line: text inside strings is escaped, so any line break here is layout only
     for (auto& c : line) if (c == '\n' || c == '\r') c = ' ';
     std::lock_guard<std::mutex> g(out::m);
-    if (!out::started) { out::wr(line); out::fl(); return; }
+    if (!out::started) { if (!out::closed) { out::wr(line); out::fl(); } return; }   // a job thread may still answer after shutdown
     if (out::q.size() >= out::OUT_MAX && line.compare(0, 6, "{\"ev\":") == 0 && line.compare(0, 13, "{\"ev\":\"key\"") != 0) { out::dropped++; return; }   // task NB N1: a key's up is never dropped
     out::q.push_back(std::move(line));
     size_t n = out::q.size(); out::waiting = n; if (n > out::waitingMax.load()) out::waitingMax = n;

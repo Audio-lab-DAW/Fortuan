@@ -132,6 +132,7 @@ class AppCore {
 
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
   bool closeAsked(bool system = false) { return mayQuit(system); }  // system: the computer logs off or shuts down, so nothing is asked
+  void takesBack(bool start);  // recordings a crash or a power cut left behind go back into their songs
   bool reopenLast();  // the song as it was at the last quit, never-saved work included; false = there is none
   // the same in steps, for the splash: the file is read on another thread while the window goes on drawing.
   // 0 = still reading (call again on a later frame), 1 = the song is back, -1 = there is none
@@ -291,6 +292,9 @@ class AppCore {
   void openAudioDevice(bool say);
   // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
   void wireKeep();
+  double fKeepDue = -1;       // when the autosave looks again by itself (steady clock, timeUp), -1 = not asked for
+  void keepLater(double s);
+  void keepTimeUp();
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
   int backupSongs(bool& ok);     // a copy of every open song now, where the backups of its saves are; how many
   bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written
@@ -308,6 +312,7 @@ class AppCore {
     bool gone = false;                 // the app ends and the user did not want it saved: the next start opens its file, if it has one
     bool bySet = false;                // the set list opened it: its tab goes when the next song has taken over, unless it was changed
   };
+  bool apartFromNewer(SongTab& t) const;
   std::vector<SongTab> fTabs;
   int fTab = 0;
   bool fTabBusy = false;
@@ -360,7 +365,8 @@ class AppCore {
   void renameTab(int i);
   // core/live_takes.cpp: songs made of what was played in Live. Each is a tab at once; its file is written when nothing plays
   // (writing a big song takes a moment), at the latest when its tab is opened or the song it came from goes
-  struct LiveTake { fm::Value root; std::string name, kept; song::Song* from = nullptr; };
+  struct LiveTake { fm::Value root; std::string name, kept; song::Song* from = nullptr; std::shared_ptr<song::Song> own; };  // own: its song is closed, the take could not be written yet
+  void songGone(std::unique_ptr<song::Song> s);  // a song that closes: kept in memory while a take still needs its sound
   std::vector<LiveTake> fLiveTakes;
   std::string addLiveTake(fm::Value root);
   bool writeLiveTakes(const song::Song* from = nullptr);  // null = all; false = one could not be written
@@ -424,6 +430,7 @@ class AppCore {
   void takeFileVersions(song::Song& s);  // the versions in the song's file join the Time Machine's list (once per file)
   bool versionsForFile(const song::Song& s, bool saving, fm::pf::History& h);
   void versionsOutOfFile();
+  bool fTakesDue = false;                 // a song was opened, and there are recordings to bring back
   std::string giveKeepId(song::Song& s);  // its name in the autosave folder
   std::string fSaveNode;  // the version the save under way writes into the file
   double fSaveTime = 0;

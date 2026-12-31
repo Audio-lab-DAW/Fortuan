@@ -58,6 +58,7 @@ static void tbWorker() {
             E.tbNap.store(0, std::memory_order_seq_cst); continue;
         }
         const auto busy0 = std::chrono::steady_clock::now();
+        AL_RT_SCOPE;   // to the end of this turn
         const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
         partsTake(E.lvTbCfg); pn.pos = pos; partClock(pn, E.lvTbCfg, Q, la, lb);   // Live with parts, or the loop
         pos = pn.pos; if (pn.cut >= 0) pass = ++E.passGen;

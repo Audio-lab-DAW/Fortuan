@@ -160,6 +160,9 @@ static void shieldRun() { if (!SHIELD_HERE || SHD.run.load()) return; SHD.make()
 static void shieldEnd() { if (!SHD.run.load()) return; SHD.run = false; SHD.go.open(); if (SHD.t.joinable()) SHD.t.join(); }
 // the stream has stopped: a late block may still be on its way
 static void shieldIdle() { for (int i = 0; SHD.run.load() && SHD.done.load(std::memory_order_acquire) != SHD.posted.load(std::memory_order_acquire) && i < 40000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50)); }
+// the card is gone and the song goes on without it (parts/standin.inc): what was heard last is no longer in line with the song, and a
+// block still kept for the next call is old. No stream runs, so the card's side is ours
+static void shieldForget() { if (!shieldBusy()) { SHD.eased = false; SHD.easedNow = false; SHD.carrying = false; SHD.bandOn = false; SHD.steady = 0; SHD.calm = 0; SHD.often = 0; } }
 static std::string shieldJson() {
     Shield& H = SHD;
     return "{\"on\":" + std::string(tf(H.on.load())) + ",\"active\":" + tf(H.ready.load() != 0 && H.ready.load() == H.want.load()) + ",\"blocks\":" + std::to_string(H.shielded.load()) + ",\"holes\":" + std::to_string(H.holes.load()) + ",\"late\":" + std::to_string(H.late.load()) +

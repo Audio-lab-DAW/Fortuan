@@ -19,9 +19,7 @@ void FileServices::slotSoundStart(const std::string& track, std::function<void(b
   if (fRec != RecOff || fSlotSound) { fWin.notify("A recording is running already. End it first.", 1); started(false); return; }
   song::Engine& e = fArr->engine();
   e.refreshLatency();
-  const std::string dir = (s->audioDir().empty() ? fs::temp_directory_path().string() : fs::path(s->audioDir()).parent_path().string()) + "/takes";
-  std::error_code ec;
-  fs::create_directories(dir, ec);
+  const std::string dir = takesFolder();
   std::string id;
   fm::json::writeString(id, track);
   fSlotSound = true;
@@ -32,6 +30,7 @@ void FileServices::slotSoundStart(const std::string& track, std::function<void(b
       fWin.notify("Recording did not start. " + recordProblem(res), 3);
     }
     started(ok);
+    if (!ok) if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }
   });
 }
 
@@ -55,6 +54,8 @@ void FileServices::slotSoundStop(std::function<void(ui::SlotSound&&)> done) {
       }
     }
     done(std::move(out));
+    safe.ended();
+    if (auto f = std::move(onRecorded)) { onRecorded = nullptr; f(-1); }  // Quit waits for it
   });
 }
 

@@ -19,11 +19,14 @@
 //   - a setting is looked up once per hit, not by name for every sample (PzPar).
 #include <array>
 #include <cmath>
+#include <algorithm>
 #include <map>
+#include <optional>
 #include <memory>
 #include <vector>
 #include "../dsp/al_dsp.h"
 #include "../engine/core/aside.h"
+#include "../engine/core/shelf.h"
 #include "instrument.h"
 
 namespace al {
@@ -66,8 +69,7 @@ struct PzPar {
 struct TomGen {
     double sr, tune, sweep, body, skin, click, noise, dec, drive; long n, i = 0;
     PzRng R; PzLp hp; double p1 = 0, p2 = 0;
-    TomGen(const std::map<std::string, double>& P, double sr_, int sd, double rate) : sr(sr_), R(17 + sd * 7919), hp(2500, sr_) {
-        const PzPar g(P);
+    template <class G> TomGen(const G& g, double sr_, int sd, double rate) : sr(sr_), R(17 + sd * 7919), hp(2500, sr_) {   // g: a setting by its name
         tune = g("tune") * rate; sweep = g("sweep"); body = g("body"); skin = g("skin"); click = g("click"); noise = g("noise"); dec = g("dec"); drive = g("drive");
         n = (long)std::ceil(sr * (dec * 1.3 + .06));
     }
@@ -88,23 +90,25 @@ struct TomGen {
 
 // A rendered hit. Whole (Snare, Clap, Hat) or made as far as it is played (the Tom): need() before reading.
 struct Hit {
-    std::vector<float> whole; std::unique_ptr<float[]> part; const float* d = nullptr; size_t n = 0, done = 0;
-    std::unique_ptr<TomGen> gen; double nm = 1; long fd = 0;
+    std::vector<float> whole; std::unique_ptr<float[]> part; const float* d = nullptr; size_t n = 0, done = 0, room = 0;
+    std::optional<TomGen> gen; double nm = 1; long fd = 0;
     explicit Hit(std::vector<float>&& w) : whole(std::move(w)), d(whole.data()), n(whole.size()), done(whole.size()) {}
-    Hit(const std::map<std::string, double>& P, double sr, int sd, double rate) : gen(new TomGen(P, sr, sd, rate)) {
-        TomGen& G = *gen; n = (size_t)std::max(0L, G.n); part.reset(new float[n + 1]); d = part.get();
+    explicit Hit(size_t frames) : part(new float[frames + 1]), room(frames) { d = part.get(); }   // an empty one for the Tom (the memory costs nothing until it is played)
+    template <class G> void tom(const G& g, double sr, int sd, double rate) {
+        gen.emplace(g, sr, sd, rate); TomGen& T = *gen; n = std::min(room, (size_t)std::max(0L, T.n));
         fd = std::min((long)n, (long)std::floor(sr * .004));
         // the start, until the rest cannot hold the peak (asked every 32 samples; a silent Tom ends at once)
-        std::vector<double> head; head.reserve(4096); double pk = 0;
-        while ((size_t)G.i < n) {
-            if (!(G.i & 31) && G.i) { const double c = G.ceilFrom(G.i); if (c * 1.000001 < pk || c == 0) break; }
-            const double x = G.one(); head.push_back(x); pk = std::max(pk, std::fabs(x));
+        double pk = 0; size_t head = 0;
+        while (head < n) {
+            if (!(T.i & 31) && T.i) { const double c = T.ceilFrom(T.i); if (c * 1.000001 < pk || c == 0) break; }
+            const double x = T.one(); part[head++] = (float)x; pk = std::max(pk, std::fabs(x));
         }
         nm = pk > 0 ? .95 / pk : 1;
-        for (size_t k = 0; k < head.size(); k++) put(k, head[k]);
-        done = head.size();
+        for (size_t k = 0; k < head; k++) put(k, part[k]);
+        done = head;
         if (done >= n) gen.reset();
     }
+    static size_t tomRoom(double sr) { return (size_t)std::ceil(sr * (1.4 * 1.3 + .06)) + 2; }   // the longest Decay
     void put(size_t k, double x) {   // normalised to 0.95, the last 4 ms faded (the app's pzBuf)
         float o = (float)(x * nm);
         if (k + (size_t)fd >= n) o *= (float)(long)(n - 1 - k) / fd;
@@ -181,7 +185,7 @@ std::vector<float> renderPz(PzTy ty, const std::map<std::string, double>& P, dou
             else d[i] = x * env;
         }
     } else {
-        TomGen G(P, sr, sd, rate); d.assign(std::max(0L, G.n), 0);
+        TomGen G(g, sr, sd, rate); d.assign(std::max(0L, G.n), 0);
         for (double& x : d) x = G.one();
     }
     // normalise to 0.95 and fade the last 4 ms (the app's pzBuf)
@@ -222,13 +226,14 @@ public:
     }
     ~PzDrum() override { aside_.close(); }
     void setLive(bool on) override { aside_.open(on); }
-    void setJson(const JValue& o) override { Instrument::setJson(o); cache_.clear(); dirty_ = false; warm(); }   // control side: render now
+    void setJson(const JValue& o) override { Instrument::setJson(o); cache_.clear(); dirty_ = false; warm(); prime(); }   // control side: render now
 
 protected:
     void reset() override {
         for (V& v : v_) v.on = false;
         gS_.setTime(5, sr_); gS_.snap(p("gain")); morph_ = false; since_ = 1L << 30; hits_ = 0; lastSd_ = -1; cache_.clear(); dirty_ = false;
-        warm();
+        if (ty_ == pzTom && (pool_.empty() || pool_[0]->room != Hit::tomRoom(sr_))) { pool_.clear(); for (int i = 0; i < 16; i++) pool_.push_back(std::make_shared<Hit>(Hit::tomRoom(sr_))); }
+        warm(); prime();
     }
     void settle() override { gS_.snap(p("gain")); morph_ = false; }
     void changed(const std::string& key) override {
@@ -322,22 +327,42 @@ private:
     HitBuf hitFor(int semis, int sd) {
         if (dirty_ && !aside_.live()) { cache_.clear(); dirty_ = false; }
         const int key = semis * 4 + sd;
-        auto it = cache_.find(key);
-        if (it != cache_.end()) return it->second;
-        if (cache_.size() > 64) cache_.clear();
-        return cache_[key] = make(ty_, vals(), sr_, key);
+        if (HitBuf* h = cache_.find(key)) return *h;
+        if (aside_.live()) {   // on the sound thread nothing is rendered whole
+            if (ty_ == pzTom) { if (HitBuf h = spare()) { h->tom([this](const char* k) { return p(k); }, sr_, sd, std::exp2(semis / 12.0)); cache_.put(key, h); return h; } }
+            else if (HitBuf* h = cache_.find(semis * 4)) { dirty_ = true; return *h; }   // this take is on its way: the plain one now
+        }
+        HitBuf h = make(ty_, vals(), sr_, key); cache_.put(key, h); return h;
     }
-    static HitBuf make(PzTy ty, const std::map<std::string, double>& P, double sr, int key) {
+    // the Tom's own hits, made as they play: one nobody plays, else the oldest that is only remembered
+    HitBuf spare() {
+        for (int t = 0; t < 2; t++) {
+            for (HitBuf& h : pool_) if (h.use_count() == 1) return h;
+            for (int i = 0; i < cache_.n; i++) if (cache_.e[i].h->room && cache_.e[i].h.use_count() == 2 && std::find(pool_.begin(), pool_.end(), cache_.e[i].h) != pool_.end()) { cache_.take(i); break; }
+        }
+        return nullptr;
+    }
+    HitBuf make(PzTy ty, const std::map<std::string, double>& P, double sr, int key) {   // never on the sound thread while the song plays
         const int sd = key & 3; const double rate = std::exp2((key - sd) / 4 / 12.0);
-        if (ty == pzTom) return std::make_shared<Hit>(P, sr, sd, rate);
-        return std::make_shared<Hit>(renderPz(ty, P, sr, sd, rate));
+        HitBuf h;
+        if (ty == pzTom) { h = std::make_shared<Hit>(Hit::tomRoom(sr)); h->tom(PzPar(P), sr, sd, rate); }
+        else h = std::make_shared<Hit>(renderPz(ty, P, sr, sd, rate));
+        keep_.add(h); return h;
     }
+    struct Cache {   // the hits that are there, the oldest first
+        struct E { int key = 0; HitBuf h; }; E e[65]; int n = 0;
+        HitBuf* find(int k) { for (int i = 0; i < n; i++) if (e[i].key == k) return &e[i].h; return nullptr; }
+        void take(int i) { for (; i + 1 < n; i++) e[i] = std::move(e[i + 1]); e[--n].h.reset(); }
+        void put(int k, const HitBuf& h) { if (HitBuf* o = find(k)) { *o = h; return; } if (n == 65) take(0); e[n].key = k; e[n++].h = h; }
+        void clear() { while (n) e[--n].h.reset(); }
+    };
     // while the song plays the new hits are made beside the sound (engine/core/aside.h): those that sound now and those the next
     // note may ask for. A note that comes before they are done starts with the hit there is and goes over into the new one.
     struct Want { PzTy ty = pzSnare; std::map<std::string, double> P; double sr = 48000; std::array<int, 12> key{}; int n = 0; };
-    using Made = std::map<int, HitBuf>;
+    struct Made { std::array<HitBuf, 12> h; std::array<int, 12> key{}; int n = 0; };
+    void prime() { aside_.prime([&](Want& w) { for (const ParamInfo& pi : params()) w.P[pi.key] = p(pi.key); }); }
     void follow() {
-        if (std::unique_ptr<Made> m = aside_.take()) { cache_.swap(*m); remorph(false); aside_.drop(std::move(m)); }
+        if (std::unique_ptr<Made> m = aside_.take()) { cache_.clear(); for (int i = 0; i < m->n; i++) cache_.put(m->key[i], m->h[i]); remorph(false); aside_.drop(std::move(m)); }
         if (dirty_ && since_ >= (long)(.025 * sr_) && aside_.ask([&](Want& w) {
                 w.ty = ty_; w.sr = sr_; w.n = 0; for (const ParamInfo& pi : params()) w.P[pi.key] = p(pi.key);
                 auto add = [&](int k) { for (int i = 0; i < w.n; i++) if (w.key[i] == k) return; w.key[w.n++] = k; };
@@ -350,7 +375,7 @@ private:
         const int xf = std::max(1, (int)(.006 * sr_));
         for (V& x : v_) {
             if (!x.on || x.fade) continue;
-            if (!anew && !cache_.count(x.semis * 4 + x.sd)) continue;
+            if (!anew && !cache_.find(x.semis * 4 + x.sd)) continue;
             HitBuf h = hitFor(x.semis, x.sd);
             if (h == x.buf) continue;
             V* slot = nullptr;
@@ -363,11 +388,11 @@ private:
     static constexpr double kC = .9965;   // about 6 ms at 48 kHz
     PzTy ty_;
     V v_[8];
-    std::map<int, HitBuf> cache_;
+    Cache cache_; std::vector<HitBuf> pool_; Keep keep_;
     bool dirty_ = true, morph_ = false;
     long since_ = 1L << 30; uint32_t hits_ = 0; int lastSd_ = -1, semis_ = 0;
     dsp::Smoother gS_;
-    Slot<Want, Made> aside_{[](const Want& w) { std::unique_ptr<Made> m(new Made); for (int i = 0; i < w.n; i++) (*m)[w.key[i]] = make(w.ty, w.P, w.sr, w.key[i]); return m; }};
+    Slot<Want, Made> aside_{[this](const Want& w) { std::unique_ptr<Made> m(new Made); for (; m->n < w.n; m->n++) { m->key[m->n] = w.key[m->n]; m->h[m->n] = make(w.ty, w.P, w.sr, w.key[m->n]); } return m; }};
 };
 
 namespace {

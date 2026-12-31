@@ -87,7 +87,7 @@ class SoundPage {
   bool measuring() const { return fMeasuring || fKeying; }
 
  private:
-  struct Now { bool known = false, open = false; std::string device, wire; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0;
+  struct Now { bool known = false, open = false; std::string device, wire, sent; bool standin = false; double rate = 0, songRate = 0, latency = 0; bool low = false; int buffer = 0, outs = 2, first = 1; long long drops = 0, skips = 0;
                int ups = 1; double cardRate = 0, upsMs = 0; long long over = 0; bool outside = false; std::string upsNote;
                bool alone = false, unmixed = false, flows = false; int asked = 0; std::string why, uid; };  // rate, buffer and latency are the engine's; cardRate is what the card runs at
   struct Device { std::string uid, name, transport; int outs = 0, ins = 0; bool defOut = false, defIn = false, pretend = false; double rate = 0, delayMs = 0; int bufMin = 0, bufMax = 0;
@@ -110,6 +110,8 @@ class SoundPage {
   void oneAsio(bool outLeads);                      // one ASIO card at a time: the other side comes along
   std::string inputHint();     // of the input test; asks for the next level while it runs
   void cameBack();
+  std::string pathText() const;  // the way of the sound in one line: rate, format, exclusive or shared, converted or not, delay
+  double fTrip = 0;              // the measured way out and back in, ms
   void checkOutput();
   static std::string trouble(const Device& d, bool brief);  // why an output is not ideal for listening, "" = it is fine
   // the group "Interface and DAC": about the output in use
@@ -144,6 +146,8 @@ class SoundPage {
   std::string fTested;             // what the input test found
   Now fNow;
   bool fTone = false, fMeasuring = false, fAsking = false, fHeard = false;
+  struct LastLook;
+  LastLook* fLook = nullptr;  // a hidden view of the window's root
   double fExtra = 0, fAskT = -1, fFollowT = -10;
   std::string fMeasured, fTrouble;
   bool fKeying = false;            // it waits for keys

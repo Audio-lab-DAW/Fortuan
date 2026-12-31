@@ -80,6 +80,7 @@ class Hub {
   ~Hub();
 
   MidiSystem* midi() { return fMidi.get(); }
+  void padsUp(const std::string& name);
   void setMidi(std::unique_ptr<MidiSystem> m);  // another MIDI system (tests: a VirtualMidi in the whole app)
   Model& model() { return fModel; }
   frame::Prefs* prefs() { return fPrefs; }
@@ -150,6 +151,7 @@ class Hub {
   std::function<void()> onPushList;  // the list on the Push's screen opened, moved or closed: the Presets window follows
   std::function<void()> openWindow;  // opens the Controllers window
   std::function<void(const std::string& control)> editPush;  // opens the Push editor at a button
+  std::function<void(bool there)> onPorts;   // the MIDI ports changed; false: the MIDI system goes away (MIDI clock and time code)
   std::function<void()> onChanged;   // device list, on/off or a mapping changed (Controllers window repaints)
   std::function<void(const std::string&)> log;  // ports that come and go, for controllers.log (nothing while nothing changes)
   std::string status() const;        // one line: "Core MIDI: 2 devices, Push 1 on"

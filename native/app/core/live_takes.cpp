@@ -28,7 +28,14 @@ std::string AppCore::tabName(int i) const {
 
 void AppCore::wireLiveTakes() {
   fArr->onSongLeaves = [this] { writeLiveTakes(); };
+  fArr->onGone = [this](std::unique_ptr<song::Song> s) { songGone(std::move(s)); };
   if (fFiles2 && fFiles2->live()) fFiles2->live()->onTake = [this](fm::Value root) { return addLiveTake(std::move(root)); };
+}
+
+void AppCore::songGone(std::unique_ptr<song::Song> s) {
+  if (!s || std::none_of(fLiveTakes.begin(), fLiveTakes.end(), [&](const LiveTake& t) { return t.from == s.get(); })) return;
+  const std::shared_ptr<song::Song> own = std::move(s);
+  for (LiveTake& t : fLiveTakes) if (t.from == own.get()) t.own = own;
 }
 
 std::string AppCore::addLiveTake(fm::Value root) {

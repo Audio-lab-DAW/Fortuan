@@ -19,6 +19,7 @@
 #include <atomic>
 #include <chrono>
 #include <climits>
+#include "../../common/rt_check.h"
 #include "ears.h"   // sidechain keys and notes from other tracks
 #include "seam.h"
 #include "stand_in.h"
@@ -695,6 +696,7 @@ struct BusGraph {
     struct PoolJob { BusGraph* g; size_t pos; bool meter; const float* in; };
     static void poolRun(void* c, int ni, int worker) {
         const PoolJob& j = *(const PoolJob*)c; BusGraph& g = *j.g; const size_t Q = (size_t)g.quantum;
+        AL_RT_SCOPE_IF(!j.meter);   // an export (meter) is in no hurry
         float* w[8];
         if (worker == 0) { float* own[8] = {g.pL.data(), g.pR.data(), g.ptL.data(), g.ptR.data(), g.pvL.data(), g.pvR.data(), g.psL.data(), g.psR.data()}; std::copy(own, own + 8, w); }
         else for (size_t k = 0; k < 8; k++) w[k] = g.poolW.data() + ((size_t)(worker - 1) * 8 + k) * Q;

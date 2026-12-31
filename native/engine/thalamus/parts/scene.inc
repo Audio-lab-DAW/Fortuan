@@ -393,7 +393,13 @@ static std::string loadProject(const std::string& path) {
     if (r.compare(0, 9, "\"ok\":true") == 0) E.projPath = path;
     return r;
 }
-static std::string loadAgain(bool rate = false) { valPlan(VS.song, 0); const SceneDoc d = E.doc; return loadDoc(d, rate ? SC_LOAD : SC_AGAIN); }
+// places in the song are counted in frames: at another rate the playhead and the loop stay at the same bar. No audio thread runs
+static void placesTo(double k) {
+    auto to = [k](long long x) { return x > 0 ? (long long)std::llround((double)x * k) : x; };
+    E.playFrame = to(E.playFrame.load()); E.loopA = to(E.loopA.load()); E.loopB = to(E.loopB.load()); E.seekReq = to(E.seekReq.load());
+    for (long long* p : {&E.lvDev.pos, &E.lvDev.a, &E.lvDev.b, &E.lvDev.old, &E.lvDev.tick, &E.lvDev.since, &E.lvDev.glide, &E.lvDev.pa, &E.lvDev.pb, &E.lvDev.poff, &E.lvDev.seamAt, &E.lvDev.seamFrom, &E.lvDev.seamTo, &E.lvDev.seamLen}) *p = to(*p);
+}
+static std::string loadAgain(bool rate = false) { valPlan(VS.song, 0); const SceneDoc d = E.doc; if (rate && E.graph && E.graph->sr > 0 && E.rate.load() > 0) placesTo(E.rate.load() / E.graph->sr); return loadDoc(d, rate ? SC_LOAD : SC_AGAIN); }
 #include "edit.inc"
 static bool numArg(const Msg& m, const char* k, double lo, double hi, bool whole, double& out, std::string& err);
 static double framesPerBeat() { BusGraph* g = E.graph; const double bpm = g ? g->ctx.lineBpm() : 120; return (g ? g->sr : E.rate.load()) * 60.0 / bpm; }

@@ -76,6 +76,8 @@ jobs:
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
           cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine > /dev/null
+      - name: A CLAP plug-in computes on our own threads
+        run: python3 tools/native-lab/clap_pool_check.py build/engine-lab/alengine "build/CLAP/Fortuan Test.clap"
       - name: App icon files
         run: python3 tools/native-app/check_icon.py
       - name: No new literal colours (a colour comes from the theme)
@@ -211,6 +213,7 @@ jobs:
           set -o pipefail
           build/fortuan_native_files_test --out nui-out/files --engine | tee files.txt
           build/fortuan_native_sound_test --out nui-out/sound | tee sound.txt
+          build/fortuan_native_stage_safe_test --out nui-out/stage-safe | tee stage-safe.txt
           build/fortuan_native_sound_test --out nui-out/sound-bt --bluetooth 1 | tee sound-bt.txt
           { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
@@ -471,6 +474,7 @@ jobs:
           build/fortuan_native_stash_test --out nui-out/stash-orbit --theme orbit | tee -a stash.txt
           build/fortuan_native_live_screen_test --out nui-out/live-screen | tee live-screen.txt
           build/fortuan_native_live_screen_test --out nui-out/live-screen-orbit --theme orbit | tee -a live-screen.txt
+          build/fortuan_native_saved_songs_test --out nui-out/saved-songs | tee saved-songs.txt
           build/fortuan_native_set_list_test --out nui-out/set-list | tee set-list.txt
           build/fortuan_native_set_list_test --out nui-out/set-list-orbit --theme orbit | tee -a set-list.txt
           build/fortuan_native_set_list_test --out nui-out/set-list-sound --engine 1 | tee -a set-list.txt
@@ -790,6 +794,7 @@ jobs:
           build/Release/fortuan_native_als_write_test.exe --out nui-out/als || bad="$bad als"
           build/Release/fortuan_native_stash_test.exe --out nui-out/stash || bad="$bad stash"
           build/Release/fortuan_native_live_screen_test.exe --out nui-out/live-screen || bad="$bad live-screen"
+          build/Release/fortuan_native_saved_songs_test.exe --out nui-out/saved-songs || bad="$bad saved-songs"
           build/Release/fortuan_native_set_list_test.exe --out nui-out/set-list || bad="$bad set-list"
           build/Release/fortuan_native_live_stage_test.exe --out nui-out/live-stage || bad="$bad live-stage"
           build/Release/fortuan_native_live_mix_test.exe --out nui-out/live-mix || bad="$bad live-mix"
@@ -822,6 +827,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           build/Release/fortuan_native_files_test.exe --out nui-out/files | tail -3
+      - name: Pulled-out sound card and a recording after a power cut
+        if: ${{ !cancelled() }}
+        run: |
+          build/Release/fortuan_native_stage_safe_test.exe --out nui-out/stage-safe
       - name: Controller checks
         if: ${{ !cancelled() }}
         run: |
@@ -973,6 +982,7 @@ jobs:
           run mixer --song tools/test-songs/Fractals_remake.audiolab
           run pianoroll --song tools/test-songs/Fractals_remake.audiolab
           ( set -o pipefail; $TB/fortuan_native_files_test --out nui-out/files | tail -3 )
+          $TB/fortuan_native_stage_safe_test --out nui-out/stage-safe   # a pulled-out card, a recording after a power cut
           $TB/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)
         run: |

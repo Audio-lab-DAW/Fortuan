@@ -50,14 +50,14 @@ static std::string earlyCmd(const Msg& m) {
     const uint32_t dev = uid == "computer" || uid == "link" ? 0 : uid.empty() ? defaultInputDevice() : deviceByUid(uid);
     if (dev && deviceInfo(dev).transport.rfind("Bluetooth", 0) == 0) return off("\"ok\":true,\"sec\":0,\"why\":\"bluetooth\"");
     gEarWant = true; gEarUid = uid;
-    if (!E.recRun.load() && (!E.inOn.load() || (gInUid != uid && !E.monWant.load() && !gHear.on.load()))) {
+    if (!E.recRun.load() && (!E.inOn.load() || (otherInput(m) && !E.monWant.load() && !gHear.on.load()))) {
         Msg on; on.v["on"] = "true"; if (!uid.empty()) on.v["uid"] = uid;
         const std::string r = inputCmd(on); if (r.compare(0, 9, "\"ok\":true") != 0) return off(r);
     }
     uint64_t ch = 0; for (auto& t : a.a) { int c0, c1; if (earlyCh(t, c0, c1)) ch |= 1ull << c0 | 1ull << c1; }
     std::lock_guard<std::mutex> l(gEar.m);
     if (!gEar.set(sec, E.input.rate, ch)) { gEar.set(0, 0, 0); return "\"ok\":false,\"error\":\"not enough memory to keep the sound\""; }
-    gEar.on = ch != 0 && E.inOn.load() && gInUid == uid;
+    gEar.on = ch != 0 && E.inOn.load() && !otherInput(m);
     int n = 0; for (uint64_t x = ch; x; x &= x - 1) n++;
     return "\"ok\":true,\"sec\":" + std::to_string(gEar.sec) + ",\"channels\":" + std::to_string(n) + ",\"kept\":" + jnum(gEar.rate > 0 ? std::min((double)gEar.sec, (double)(gEar.w.load() - gEar.base.load()) / gEar.rate) : 0);
 }

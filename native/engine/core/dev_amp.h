@@ -33,7 +33,7 @@ struct Amp : Processor {
     double a = 0, slow = 0, pull = 0, cAtt = 0, cRel = 0, turn = 1; int cnt = 0; double tuned[4] = {-1, -1, -1, -1};
     Coef cPre[2], cTone[kTone], cCab[kCab]; double kLo = 0, kDull = 0, kDc = 0, bias = 0, rest = 0;
     static constexpr double kLift = 7.4;   // the plain curve is this much louder than what goes in at Output 0, and a new Drive takes it off there: so does an amp
-    explicit Amp(RenderContext& c) : sr(c.sampleRate) { a = 1 - std::exp(-1 / (sr * .008)); slow = 1 - std::exp(-1 / (sr * .025)); cAtt = 1 - std::exp(-1 / (sr * .008)); cRel = 1 - std::exp(-1 / (sr * .14)); }
+    explicit Amp(RenderContext& c) : sr(c.sampleRate) { p.room(); a = 1 - std::exp(-1 / (sr * .008)); slow = 1 - std::exp(-1 / (sr * .025)); cAtt = 1 - std::exp(-1 / (sr * .008)); cRel = 1 - std::exp(-1 / (sr * .14)); }
     void set(const JValue& np) override { Processor::set(np); dirty = true; }
     double dial(const char* k, double d) const { return std::min(100., std::max(0., p.nnNum(k, d))); }
     void targets() {

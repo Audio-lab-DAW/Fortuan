@@ -26,10 +26,11 @@ static std::string playAt(double beat, double inMs) {
     E.seekReq = (long long)std::llround(beat * framesPerBeat());   // last: the device's thread, which may take it at once, sets the wait itself when it follows Ableton Link
     E.playing = true;
     if (E.source.load() != 4) { stopSocket(); quiesce(); E.source = 4; }
+    if (E.devGone.load()) standIn();
     return "\"ok\":true,\"beat\":" + jnum(beat);
 }
 static void stopNow(bool hush) {   // task VKS: hush ends every sound now
-    if (E.devGone.load() && E.playing.load()) {   // the device is unplugged: its thread never runs the fade, so the transport stops here
+    if (E.devGone.load() && E.playing.load() && !E.standing.load()) {   // the device is unplugged: its thread never runs the fade, so the transport stops here
         const int was = E.source.load(); quiesce(); E.playing = false; E.stopReq = false; E.fade = 0; E.source = was; E.outPub = -1;
         return;
     }
@@ -67,7 +68,7 @@ static void startEngine() {
     E.watcher.start(onWatch, nullptr);
     shieldRun();
     E.mtRun = true; E.mtThread = std::thread(meterLoop);   // task NB, meters
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(AL_NULL_CARD)
     const char* backend = "coreaudio";
 #elif defined(AL_WASAPI)
     const char* backend = "wasapi";   // task NB N3 W2: Windows' shared mode (common/wasapi.cpp)
@@ -330,7 +331,7 @@ static bool commandLine(const std::string& line) {
         std::lock_guard<std::mutex> g(E.devLock); const DeviceInfo d = outInfo(); const int f = al::outFirst(d.outChannels);
         say(re + "\"ok\":true,\"open\":" + tf(E.isOpen.load()) + "," + upJson() + ",\"device\":" + jstr(d.name) + ",\"uid\":" + jstr(d.uid) + ",\"rate\":" + jnum(d.rate) + ",\"songRate\":" + jnum(E.graph ? E.graph->sr : 0) + ",\"buffer\":" + std::to_string(d.buffer) + ",\"lowBuffer\":" + std::to_string(gLowB.set)
             + ",\"latencyFrames\":" + std::to_string(d.way()) + ",\"outChannels\":" + std::to_string(d.outChannels) + ",\"outFirst\":" + std::to_string(f + 1)
-            + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"deviceSkips\":" + std::to_string(E.stream.clockSkips.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "," + directJson(d) + "}"); }
+            + ",\"overloads\":" + std::to_string(E.stream.overloads.load()) + ",\"deviceSkips\":" + std::to_string(E.stream.clockSkips.load()) + ",\"onTheWire\":" + jstr(d.physicalFormat) + "," + directJson(d) + ",\"standin\":" + tf(E.standing.load()) + "}"); }
     else if (c == "recoffset") {
         const double v = m.num("ms", 0);
         if (!(v >= -1000 && v <= 1000)) say(re + "\"ok\":false,\"error\":\"ms is -1000 to 1000\"}");
@@ -463,7 +464,7 @@ static bool commandLine(const std::string& line) {
         say(re + r + "}");
     }
 #endif
-#ifndef __APPLE__
+#if !defined(__APPLE__) || defined(AL_NULL_CARD)
     // the null device only: change a pretend device as another program would ({"change":"rate","value":96000})
     else if (c == "null") { double x = 0; std::string e; if (m.has("id") && !numArg(m, "id", 1, 4294967295.0, true, x, e)) { say(re + "\"ok\":false,\"error\":" + jstr(e) + "}"); return true; }
         e = nullExternal(m.str("change"), m.num("value", 0), m.has("id") ? (uint32_t)x : E.dev.load()); say(re + "\"ok\":" + tf(e.empty()) + ",\"error\":" + jstr(e) + "}"); }

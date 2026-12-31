@@ -551,7 +551,7 @@ bool readSfz(const std::string& path, Sampled& out, std::string& err) {
   for (const Ops& o : regions) {
     auto has = [&](const char* k) { return o.count(k) > 0; };
     auto txt = [&](const char* k) { auto i = o.find(k); return i == o.end() ? std::string() : i->second; };
-    auto num = [&](const char* k, double def) { auto i = o.find(k); if (i == o.end()) return def; const double v = std::atof(i->second.c_str()); return std::isfinite(v) ? v : def; };
+    auto num = [&](const char* k, double def) { auto i = o.find(k); if (i == o.end()) return def; const double v = std::atof(i->second.c_str()); return std::isfinite(v) ? std::clamp(v, -1e9, 1e9) : def; };
     const std::string trig = txt("trigger");
     if (trig == "release" || trig == "release_key" || trig == "legato") continue;
     if (has("sw_last") && noteOf(txt("sw_last"), -1) != swDefault) continue;

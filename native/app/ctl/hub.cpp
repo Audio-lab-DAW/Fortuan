@@ -227,7 +227,16 @@ Hub::Hub(std::unique_ptr<MidiSystem> midi, Model& model, frame::Prefs* prefs, st
   setMidi(std::move(fMidi));
 }
 
+// template pads still held on a controller that goes ("" = on every one): their notes end
+void Hub::padsUp(const std::string& name) {
+  for (auto it = fPads.begin(); it != fPads.end();)
+    if (name.empty() || it->first.rfind(name + ":", 0) == 0) { fModel.note(it->second.first, false, it->second.second, 0); it = fPads.erase(it); }
+    else ++it;
+}
+
 void Hub::setMidi(std::unique_ptr<MidiSystem> m) {
+  padsUp("");
+  if (onPorts) onPorts(false);
   for (auto& d : fDevs)
     if (d->s) d->s->detach();
   fDevs.clear();
@@ -241,6 +250,8 @@ void Hub::setMidi(std::unique_ptr<MidiSystem> m) {
 }
 
 Hub::~Hub() {
+  padsUp("");
+  if (onPorts) onPorts(false);
   if (fPractice) fPractice->detach();
   for (auto& d : fDevs)
     if (d->s) d->s->detach();  // goodbye: screens cleared, lights dark
@@ -307,6 +318,7 @@ void Hub::scan() {
   for (auto& old : fDevs) {
     auto it = std::find_if(next.begin(), next.end(), [&](auto& n) { return n->inId == old->inId; });
     if (it == next.end()) {
+      padsUp(old->name);
       if (old->s) old->s->detach();
       fMidi->close(old->inId);
     } else {
@@ -333,6 +345,7 @@ void Hub::scan() {
     if (l != fLogged) log(fLogged = l);
   }
   routeKeys();
+  if (onPorts) onPorts(true);
   changed();
   rewake();
 }
@@ -389,9 +402,7 @@ void Hub::setOn(const std::string& name, bool on) {
 
 void Hub::stopSurface(Device& d) {
   if (d.s) {
-    for (auto it = fPads.begin(); it != fPads.end();)  // template pads still held on it
-      if (it->first.rfind(d.name + ":", 0) == 0) { fModel.note(it->second.first, false, it->second.second, 0); it = fPads.erase(it); }
-      else ++it;
+    padsUp(d.name);
     d.s->detach();
     d.s.reset();
   }

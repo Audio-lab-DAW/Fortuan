@@ -361,6 +361,7 @@ class Song {
   bool open(const std::string& path, std::string& err);
   bool openValue(const fm::Value& song, const std::string& name);  // a song value (tests, templates)
   bool empty() const { return tracks.empty(); }
+  bool nothing() const;  // no track, none in the archive either, and no file: there is nothing to keep
 
   std::string damaged;  // tracks that could not be read when the file was opened (what to say); empty: all of it read
   std::string path, name;

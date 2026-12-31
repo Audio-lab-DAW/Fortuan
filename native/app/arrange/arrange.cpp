@@ -883,6 +883,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) 
   picLand();
   if (s->audioDir().empty()) { std::string e; s->writeAudio(fWorkDir + "/audio", e); }  // a new song: where its recordings go
   if (fSong && onPark) onPark(std::move(fSong));
+  else if (fSong && onGone) onGone(std::move(fSong));
   fTurns.clear();
   fHands.clear();
   fMasterLive = false;

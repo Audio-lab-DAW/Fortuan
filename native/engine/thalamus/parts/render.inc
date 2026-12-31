@@ -360,6 +360,7 @@ static void renderProject(float* L, float* R, int frames) {
 // one block; render(), which the sound card calls, is around it (parts/shield.inc)
 static void shieldSide(int src);
 static void renderBlock(float** out, int frames) {
+    AL_RT_SCOPE;
     E.gapAt = -1; const int64_t askedNs = blockNs();
     outb::hub().begin(frames, askedNs, E.rate.load(std::memory_order_relaxed), E.monWant.load(std::memory_order_relaxed) ? E.monRing.data() : nullptr, Eng::MONCAP, Eng::MONS, E.monCh.load(std::memory_order_relaxed), E.monW.load(std::memory_order_acquire));   // Outboards (core/dev_outboard.h)
     NPK.begin();   // speakers (np_cards.h): a callback that ends early is silent on every output

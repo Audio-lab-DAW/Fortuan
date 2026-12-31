@@ -109,7 +109,7 @@ public:
         std::sort(order.begin(), order.end());
         for (size_t k = 0; k < order.size(); k++) {
             Entry& en = entries_[order[k].second];
-            uint64_t limit = k + 1 < order.size() ? order[k + 1].first : cdOff;
+            uint64_t limit = k + 1 < order.size() ? std::min(order[k + 1].first, cdOff) : cdOff;
             if (en.local > limit || limit - en.local < 30) return fail(err, "has a damaged part " + en.name);
             const char* h = b_.data() + en.local;
             if (rd32(h) != 0x04034b50) return fail(err, "has a damaged part " + en.name);

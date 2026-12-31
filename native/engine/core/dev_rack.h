@@ -21,6 +21,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "shelf.h"
 #include "graph.h"
 #include "delay_ring.h"
 #include "rack_split.h"
@@ -175,7 +176,7 @@ struct Rack : Processor {
     BackIn loop;
     std::string sig;
     bool worklet() const override { return false; }
-    void ready() override { build(); }
+    void ready() override { build(); side = p; sideHad.clear(); for (auto& b : br) sideHad.push_back(b.had); }
     void flushTiny() override {}
     size_t chains() const { return br.size(); }
     size_t devicesIn(size_t i) const { return i < br.size() && br[i].chain ? br[i].chain->size() : 0; }
@@ -230,8 +231,42 @@ struct Rack : Processor {
         }
         for (int k = 0; k < 3; k++) rest.goal[k] = split.mode && k < split.n && !heard[k] && !solo ? 1.f : 0.f;   // a muted chain still has its part
     }
+    // ---- a changed device in the rack: worked out on the thread that sends it, so that the sound thread takes no memory
+    struct Plan { bool same = true; std::vector<std::vector<JValue>> had, say; std::vector<Turn> turns; };   // had: each device's settings, say: the message with them
+    Post<Plan> post; Params side; std::vector<std::vector<JValue>> sideHad;   // side: the settings as the sending thread knows them (a macro on a lane is only in p)
+    void bring(const JValue& np) override {
+        side.assign(np);
+        bool lists = false; for (auto& kv : np.o) lists |= kv.second.t != JValue::Number;
+        if (!lists) return;
+        auto plan = std::make_unique<Plan>(); plan->same = shape(side.v) == sig;
+        const JValue& ch = side.v["ch"];
+        if (plan->same && ch.t == JValue::Array) {
+            for (size_t i = 0; i < br.size() && i < ch.a.size(); i++) {
+                std::vector<JValue> had, say;
+                playing(ch.a[i], [&](size_t k, const JValue& d) {
+                    had.push_back(effective(side.v, d)); say.push_back(had.back());
+                    if (k < br[i].chain->size() && !(i < sideHad.size() && k < sideHad[i].size() && sameValue(sideHad[i][k], had.back()))) br[i].chain->slot(k).dev->proc().bring(say.back());
+                });
+                plan->had.push_back(std::move(had)); plan->say.push_back(std::move(say));
+            }
+            sideHad = plan->had; plan->turns = turnsOf(side.v, plan->had);
+        }
+        post.put(std::move(plan)); markBrought(np);
+    }
+    void follow(Plan& n) {
+        turns.swap(n.turns);   // (the old ones go with the plan; a new shape has none)
+        if (!n.same) return;   // the app reloads the track then
+        for (size_t i = 0; i < br.size() && i < n.had.size(); i++)
+            for (size_t k = 0; k < n.had[i].size() && k < br[i].had.size() && k < br[i].chain->size(); k++) {
+                if (sameValue(n.had[i][k], br[i].had[k])) continue;
+                br[i].had[k].o.swap(n.had[i][k].o); Params::Give give; br[i].chain->slot(k).dev->set(n.say[i][k]);
+            }
+        macros(); pads();
+    }
     void set(const JValue& np) override {
+        const bool brought = wasBrought(np);
         Processor::set(np);
+        if (brought) { levels(); if (!post.take([&](Plan& n) { follow(n); })) macros(); return; }
         bool numbers = true; for (auto& kv : np.o) numbers &= kv.second.t == JValue::Number;
         levels();
         if (numbers) { macros(); return; }        // the macros and the output: what a lane or a modulator moves
@@ -246,22 +281,25 @@ struct Rack : Processor {
             playing(ch.a[i], [&](size_t k, const JValue& d) {
                 if (k >= br[i].chain->size() || k >= br[i].had.size()) return;
                 JValue now = effective(p.v, d); if (sameValue(now, br[i].had[k])) return;
-                br[i].chain->slot(k).dev->set(now); br[i].had[k] = std::move(now);
+                { Params::Give whole(false); br[i].chain->slot(k).dev->set(now); }   // (now is remembered below)
+                br[i].had[k] = std::move(now);
             });
         pads();
     }
-    void findTurns() {
-        turns.clear(); const JValue &ch = p.v["ch"], &mm = p.v["mm"];
-        if (ch.t != JValue::Array || mm.t != JValue::Array) return;
-        for (size_t i = 0; i < br.size() && i < ch.a.size(); i++)
+    void findTurns() { std::vector<std::vector<JValue>> had; for (auto& b : br) had.push_back(b.had); turns = turnsOf(p.v, had); }
+    std::vector<Turn> turnsOf(const JValue& all, const std::vector<std::vector<JValue>>& had) const {
+        std::vector<Turn> turns; const JValue &ch = all["ch"], &mm = all["mm"];
+        if (ch.t != JValue::Array || mm.t != JValue::Array) return turns;
+        for (size_t i = 0; i < br.size() && i < ch.a.size() && i < had.size(); i++)
             playing(ch.a[i], [&](size_t k, const JValue& d) {
-                if (k >= br[i].chain->size() || k >= br[i].had.size() || d["id"].t != JValue::String) return;
+                if (k >= br[i].chain->size() || k >= had[i].size() || d["id"].t != JValue::String) return;
                 for (size_t q = 0; q < mm.a.size(); q++) {
-                    if (mm.a[q].t != JValue::Object || mm.a[q]["d"].str() != d["id"].s || br[i].had[k][mm.a[q]["k"].str()].t != JValue::Number) continue;
-                    Turn t{i, k, q, JValue()}; t.one.t = JValue::Object; t.one.o.emplace_back(mm.a[q]["k"].str(), br[i].had[k][mm.a[q]["k"].str()]);
+                    if (mm.a[q].t != JValue::Object || mm.a[q]["d"].str() != d["id"].s || had[i][k][mm.a[q]["k"].str()].t != JValue::Number) continue;
+                    Turn t{i, k, q, JValue()}; t.one.t = JValue::Object; t.one.o.emplace_back(mm.a[q]["k"].str(), had[i][k][mm.a[q]["k"].str()]);
                     turns.push_back(std::move(t));
                 }
             });
+        return turns;
     }
     void macros() {
         bool any = false;

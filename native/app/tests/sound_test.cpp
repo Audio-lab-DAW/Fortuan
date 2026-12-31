@@ -495,6 +495,7 @@ int main(int argc, char** argv) {
   // unplugged: it stops and asks; back: it is there again; the other choices
   auto level = [&] { return r.ask("{\"cmd\":\"outlevel\",\"peek\":true}").getNum("now", -1); };
   const std::string pull = "{\"cmd\":\"null\",\"change\":\"unplug\",\"id\":1}", plug = "{\"cmd\":\"null\",\"change\":\"plug\",\"id\":1}";
+  P.set("audio.unplug", Json("ask"));  // (as it comes, the song goes on silently: stage_safe_test)
   A->play(0);
   r.run(0.4);
   r.ask(pull);

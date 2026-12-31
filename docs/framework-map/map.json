@@ -26,7 +26,7 @@
     {"id": "plugins", "kind": "sound", "icon": "plug", "name": "Your plug-ins", "sub": "VST3, CLAP, LV2, with ARA", "code": ["native/engine/plug", "native/host"], "note": "Run inside the app: one that crashes can take Fortuan down. The first scan runs apart.", "now": "Mac and Windows: inside the app, so one crash closes Fortuan. Linux: kept apart.", "goal": "A broken plug-in never stops the music.", "next": "Keep plug-ins apart on Mac and Windows too.", "step": 3},
     {"id": "mixgraph", "kind": "sound", "icon": "mix", "name": "Mixer", "sub": "tracks, groups, sends, master", "code": ["native/engine/mix"]},
     {"id": "mod", "kind": "notes", "icon": "mod", "name": "Modulation", "sub": "moves any dial"},
-    {"id": "record", "kind": "sound", "icon": "rec", "name": "Recorder", "sub": "takes, Capture", "now": "No count of lost or stuck notes yet.", "goal": "Not one in a million notes.", "next": "A test that plays a million notes and counts them."}
+    {"id": "record", "kind": "sound", "icon": "rec", "name": "Recorder", "sub": "takes, Capture, kept through a power cut", "now": "No count of lost or stuck notes yet.", "goal": "Not one in a million notes.", "next": "A test that plays a million notes and counts them."}
    ]
   },
   {

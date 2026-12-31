@@ -80,12 +80,14 @@ public:
     // a number in the app's units; clamped to the knob's range
     void set(const std::string& key, double v) {
         for (const ParamInfo& p : params())
-            if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); vals_[key] = v; quiet_ = 0; changed(key); return; }
+            if (p.key == key) { v = std::max(p.min, std::min(p.max, v)); placeOf(key) = v; quiet_ = 0; changed(key); return; }
         if (key == "og") { outDb_ = std::max(-24.0, std::min(24.0, v)); return; }   // the device's Gain fader, for an instrument with no "og" of its own
         if (key == "gkey") key_.on = v >= .5;
         else if (key == "kp") key_.notes.base = (uint16_t)(((int)v & 0xFFF) ? (int)v & 0xFFF : 0xFFF);   // the song's key moved
         quiet_ = 0; setExtra(key, v);
     }
+    // on the loading thread, once its settings are in: room for every number it has not been given yet
+    void places() { for (const ParamInfo& p : params()) if (!vals_.count(p.key)) spare_[p.key] = p.def; }
     // Glide in steps of the key: the notes it may use, from the instrument's settings (scene_load), and the song's beat
     void keyNotes(const JValue& o) { if (o["gkey"].t == JValue::Undefined) return; Params q; q.v = o; key_.notes.read(q); }
     void keyBeat(double beat) { key_.beat = beat; }
@@ -280,6 +282,12 @@ protected:
 
     double sr_ = 48000, bpm_ = 120;
     std::map<std::string, double> vals_;
+    std::map<std::string, double> spare_;   // a place for every number that has none yet: the first move of a knob takes no memory
+    double& placeOf(const std::string& key) {
+        auto it = vals_.find(key); if (it != vals_.end()) return it->second;
+        if (auto h = spare_.extract(key)) return vals_.insert(std::move(h)).position->second;
+        return vals_[key];
+    }
     double bendT_ = 0, bend_ = 0, modT_ = 0, pressT_ = 0, depth_ = 0, lfo_ = 0, pmRate_ = 0, pmC_ = 0, pmInc_ = 0;
 
 private:

@@ -125,11 +125,14 @@ struct Processor {
     Params p;  // this.p
     int pv = 0;  // this.pv: counts settings that arrived as messages after the device was made
     // processorOptions.p: the settings the worklet is made with (no message, pv stays)
-    void init(const JValue& np) { p.assign(np); }
+    void init(const JValue& np) { p.assign(np); p.room(); }
     // task NB FX run 47: called once on the loading thread after init (Chain::add), before the first block
     virtual void ready() {}
     // port.onmessage {p}: Object.assign(this.p, d.p); this.pv++
     virtual void set(const JValue& np) { p.assign(np); pv++; }
+    // np is on its way to set(), and this is the thread that sends it: what the device has to make for it (memory, tables) is made
+    // here and left where set() finds it. The device plays meanwhile: hand over with an atomic, touch nothing else.
+    virtual void bring(const JValue& np) { (void)np; }
     // ---- task VE3 (alengine 1.42): one number by its place in the settings, for the parameter table (param_table.h). The audio
     // thread that owns the device finds the place once (numIdx) and then writes the number where it is: no text, no merge, no
     // allocation. A device with its own set() (a dirty flag, new coefficients) is told through that same set() with an empty
@@ -225,13 +228,15 @@ struct Processor {
 class WorkletShell {
 public:
     // jumps: the settings with which the sound jumps, with spaces around each (Chain::jumps)
-    WorkletShell(std::unique_ptr<Processor> proc, const RenderContext& ctx, const char* jumps = "") : p_(std::move(proc)), ctx_(ctx), jumps_(jumps), sr_(ctx.sampleRate) { if (*jumps) { held_.v.o.reserve(64); fade_.resize(3 * kMaxWin); } }
+    WorkletShell(std::unique_ptr<Processor> proc, const RenderContext& ctx, const char* jumps = "") : p_(std::move(proc)), ctx_(ctx), jumps_(jumps), sr_(ctx.sampleRate) { (void)never(); if (*jumps) { held_.v.o.reserve(64); fade_.resize(3 * kMaxWin); } }
     Processor& proc() { return *p_; }
     // Settings on the thread that owns the device. While it sounds, a change with which the sound jumps waits: the device fades out
     // over 2.5 ms, the change goes in, it fades in again over 8 ms. What comes in the meantime joins it, the last value wins.
     void set(const JValue& np) {
         if (!waits_ && !(ran_ && !skipping() && !tailAsleep() && jump(np))) { p_->set(np); return; }
-        waits_ = true; held_.assign(np);
+        waits_ = true;
+        if (Params::giving()) for (auto& kv : np.o) for (auto& h : held_.v.o) if (h.first.empty()) { h.first = kv.first; break; } else if (h.first == kv.first) break;   // a free place first
+        held_.assign(np);
     }
     // ctx.currentFrame must be the frame of L[0].
     void process(const float* L, const float* R, float* oL, float* oR, int n) {
@@ -273,7 +278,9 @@ private:
     }
     void change() {
         const int late = p_->lookAhead(), added = p_->maxAddedLatency();
-        waits_ = false; out_ = 1; in_ = 0; p_->set(held_.v); held_.v.o.clear();
+        waits_ = false; out_ = 1; in_ = 0; 
+        { Params::Give give; p_->set(held_.v); }
+        for (auto& kv : held_.v.o) kv.first.clear();   // what was there before stays in the free places until the next change: nothing is let go here
         if (p_->lookAhead() != late || p_->maxAddedLatency() != added) latMoved.fetch_add(1, std::memory_order_relaxed);
     }
     const char* jumps_;

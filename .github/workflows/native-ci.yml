@@ -7,6 +7,7 @@ name: Native CI (task NB)
 #   linux:  Release and AddressSanitizer + UndefinedBehaviorSanitizer builds of every native target; alengine
 #           selftest, the ring under two threads, the mixer (10 scenes) and every ported device (all presets, at
 #           128 and 7 frames per call) against the web engine rendered in headless Chromium, bit for bit
+#   rtsan:  nothing on the sound thread waits; broken-files: damaged files thrown at every reader
 #   tsan:   the ring under two threads, and the whole engine on the null device, with ThreadSanitizer
 #   (linux also runs the engine on the null device end to end: the rate contract, the hand-over bit for bit, a
 #   device that changes rate while sound plays, 300 source switches under load; task NB-R2)
@@ -126,6 +127,7 @@ jobs:
           python3 tools/native-lab/np_sound_check.py build/alengine build/albus out/sound | tee out/sound-page.txt   # Settings > Audio
           python3 tools/native-lab/np_room_check.py build/alengine build/albus out/room | tee out/room.txt   # room correction
           python3 tools/native-lab/np_cards_check.py build/alengine build/albus out/cards | tee out/cards.txt   # several sound cards in step
+          python3 tools/native-lab/card_change_check.py build/alengine build/albus out/cardchange | tee out/card-change.txt   # the right input, another rate, a second ASIO card
           python3 tools/native-lab/np_speakers_check.py build/alengine build/albus out/speakers | tee out/speakers.txt   # every output a speaker of its own
           python3 tools/native-lab/np_speaker_tracks_check.py build/alengine build/albus out/speaker-tracks | tee out/speaker-tracks.txt   # a track to speakers of its own
           python3 tools/native-lab/stage_test_sound_check.py build/alengine build/albus out/stage-sound | tee out/stage-sound.txt   # the Stage's test sound (docs/stage-space.md)
@@ -259,6 +261,33 @@ jobs:
             out/*.json
           retention-days: 14
 
+  rtsan:   # the sound thread never waits: clang's RealtimeSanitizer over the engine's own checks (native/common/rt_check.h)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          wget -qO- https://apt.llvm.org/llvm.sh > llvm.sh && sudo bash llvm.sh 20 > llvm.txt 2>&1 || { tail -20 llvm.txt; exit 1; }
+          python3 -c "import numpy" 2>/dev/null || pip3 install --user --break-system-packages numpy
+          cmake -S native -B build-rt -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20 -DAL_RTSAN=ON > cmake-rt.txt 2>&1 || { tail -30 cmake-rt.txt; exit 1; }
+          cmake --build build-rt --target alengine albus rt_devices -j 4 2>&1 | grep -E ' error' || true
+          set -o pipefail
+          python3 tools/native-lab/rt_check.py build-rt/alengine build-rt/albus out-rt --slow 4 | tee rt.txt
+          { echo '```'; cat rt.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  broken-files:   # damaged songs, MIDI, sounds, sets and SoundFonts thrown at the readers (native/fuzz)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cmake -S native/fuzz -B build-fuzz -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ > cmake-fuzz.txt 2>&1 || { tail -30 cmake-fuzz.txt; exit 1; }
+          cmake --build build-fuzz -j 4 2>&1 | grep -E ' error' || true
+          python3 tools/native-lab/fuzz_check.py build-fuzz/fortuan_fuzz fuzz-work --seconds 90
+      - uses: actions/upload-artifact@v4
+        if: failure()   # the file that broke a reader: it goes to native/fuzz/found/<reader>/ with the repair
+        with: { name: broken-files, path: "fuzz-work/*/*-*", if-no-files-found: ignore, retention-days: 30 }
+
   tsan:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -389,7 +418,7 @@ jobs:
       - name: 'The engine plays a project on the null device (task NB, the bridge)'
         run: |
           set -o pipefail
-          python3 tools/native-lab/engine_project_test.py build/alengine build/albus out/project | tee out/engine-project.txt
+          python3 tools/native-lab/engine_project_test.py build/alengine_null build/albus out/project | tee out/engine-project.txt   # the pretend card: it records what it plays
           python3 tools/native-lab/nb_export_check.py build/alengine build/albus out/export | tee out/engine-export.txt   # task NB, export
       - name: "The mixer's buses against the references made on Linux (task NB-N3d; the Mac's own references below decide)"
         continue-on-error: true

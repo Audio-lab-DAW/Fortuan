@@ -9,7 +9,7 @@
 // /path.wav.2.wav and so on.
 // nullExternal() changes a device as another program would (rate, volume, unplug, a new uid): the watcher then tells the
 // engine on its own thread, like a HAL listener. The engine's "null" command reaches it (Linux builds only).
-#ifndef __APPLE__
+#if !defined(__APPLE__) || defined(AL_NULL_CARD)   // AL_NULL_CARD: the Mac checks of a pulled-out card
 #include <cmath>
 #include "coreaudio.h"
 #include "json.h"

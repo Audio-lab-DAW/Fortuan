@@ -520,7 +520,7 @@ void FileServices::toggleRecord() {
         Json j = Json::parse("{" + res + "}", &parsed);
         int n = 0, first = -1;
         std::string err = ok ? "" : recordProblem(res);
-        if (ok && parsed && j.find("takes") && fArr->song() == fRecSong) placeTakes(*j.find("takes"), n, first, err);
+        if (ok && parsed && j.find("takes") && fArr->song() == fRecSong) { placeTakes(*j.find("takes"), n, first, err); safe.ended(); }
         endRecord(n, first, err);
       });
       return;
@@ -596,9 +596,7 @@ void FileServices::toggleRecord() {
     go();
     return;
   }
-  std::string dir = (s.audioDir().empty() ? fs::temp_directory_path().string() : fs::path(s.audioDir()).parent_path().string()) + "/takes";
-  std::error_code ec;
-  fs::create_directories(dir, ec);
+  const std::string dir = takesFolder();
   fRec = RecStarting;
   e.recordInput = recInput.empty() ? fFrame.prefs.text("audio.input") : recInput;
   recChanged();
@@ -621,6 +619,12 @@ void FileServices::toggleRecord() {
     }
     go();
   });
+}
+
+std::string FileServices::takesFolder() {
+  song::Song& s = *fArr->song();
+  if (nameSong) nameSong(s);
+  return safe.folder(s);
 }
 
 void FileServices::placeTakes(const Json& takes, int& n, int& first, std::string& err) {

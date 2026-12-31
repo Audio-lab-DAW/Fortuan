@@ -42,7 +42,7 @@ std::vector<int> AppCore::unsavedTabs() {
   noteTab();
   for (size_t i = 0; i < fTabs.size(); ++i) {
     const song::Song* s = (int)i == fTab ? fArr->song() : fTabs[i].song.get();
-    if (s ? s->dirty() && !(s->empty() && s->path.empty()) : fTabs[i].dirty) out.push_back(fTabs[i].uid);
+    if (s ? s->dirty() && !s->nothing() : fTabs[i].dirty) out.push_back(fTabs[i].uid);
   }
   return out;
 }

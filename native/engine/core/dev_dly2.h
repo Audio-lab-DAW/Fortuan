@@ -20,6 +20,7 @@
 //   live for a number of beats and fade. Lines are allocated the first time a particle uses them.
 // Neither looks ahead: no latency to report.
 #pragma once
+#include <array>
 #include <cmath>
 #include <string>
 #include <cstdlib>
@@ -152,9 +153,9 @@ struct VectorDelay : Processor {
     struct Gl { double v = 0; bool set = false; double step(double tgt, double a) { if (!set) { v = tgt; set = true; } else v += (tgt - v) * a; return v; } } gG, gP, gC, gF, gD, gW;
     double kGain = .8, kPan = 0, kCut = 7000, kFb = .45, kDry = 1, kWet = .7;
     Noise rnd; double nrm = -1, simT = 0; double lastF = -1; double nextBurst = -1; int slot = 0; bool dirty = true, first = true;
-    uint32_t seedNow = 0; std::string motKey;
+    uint32_t seedNow = 0; std::array<double, 6> motKey{-1};
     std::vector<double> wl, wr;
-    explicit VectorDelay(RenderContext& cx) : c(cx), sr(cx.sampleRate), wl(BLK), wr(BLK) {}
+    explicit VectorDelay(RenderContext& cx) : c(cx), sr(cx.sampleRate), wl(BLK), wr(BLK) { s.scl.reserve(12); }
     bool runsOnSilence() const override { return true; }
     double tailSleepSec() const override { return 3 + (std::isfinite(s.time) ? std::min(std::max(s.time, 0.0), 4.0) : 4.0); }   // task NB 1.21: quiet 3 s past the delay time (at most 4 s)
     void ready() override { for (V& u : v) u.ln.alloc((size_t)(sr * 4.4) + 64); }   // all sixteen, so that Particles never asks the system for memory while sound plays
@@ -173,11 +174,11 @@ struct VectorDelay : Processor {
         q.damp = p.at("damp").t == JValue::Undefined ? true : p.truthy("damp"); q.rec = p.truthy("rec"); q.rev = p.truthy("rev");
         const char* TK[5] = {"tx", "ty", "td", "ts", "tm"}, *AK[5] = {"ax", "ay", "ad", "as", "am"}; const int TD[5] = {PAN, CUT, TIME, OFF, OFF}; const double AD[5] = {100, 50, 35, 0, 0};
         for (int k = 0; k < 5; k++) { const JValue& x = p.at(TK[k]); q.tg[k] = x.t == JValue::String ? tgOf(x.s) : TD[k]; q.am[k] = clampd(pnum(p, AK[k], AD[k]), -100, 100) / 100; }
-        { const std::string ps = pstr(p, "psc", "free"); q.psc = ps == "free" ? 0 : 1; q.scl.clear();
-          static const struct { const char* k; std::vector<int> s; } SC[] = {{"major", {0, 2, 4, 5, 7, 9, 11}}, {"minor", {0, 2, 3, 5, 7, 8, 10}}, {"dorian", {0, 2, 3, 5, 7, 9, 10}},
-              {"phrygian", {0, 1, 3, 5, 7, 8, 10}}, {"lydian", {0, 2, 4, 6, 7, 9, 11}}, {"mixolydian", {0, 2, 4, 5, 7, 9, 10}}, {"harmonic minor", {0, 2, 3, 5, 7, 8, 11}},
-              {"major pentatonic", {0, 2, 4, 7, 9}}, {"minor pentatonic", {0, 3, 5, 7, 10}}, {"blues", {0, 3, 5, 6, 7, 10}}, {"whole tone", {0, 2, 4, 6, 8, 10}}};
-          for (const auto& e : SC) if (ps == e.k) q.scl = e.s; }
+        { const JValue& ps = p.at("psc"); q.psc = ps.t != JValue::String || ps.s == "free" ? 0 : 1; q.scl.clear();   // (the names are long: no copy)
+          static const struct { const char* k; int s[7]; int n; } SC[] = {{"major", {0, 2, 4, 5, 7, 9, 11}, 7}, {"minor", {0, 2, 3, 5, 7, 8, 10}, 7}, {"dorian", {0, 2, 3, 5, 7, 9, 10}, 7},
+              {"phrygian", {0, 1, 3, 5, 7, 8, 10}, 7}, {"lydian", {0, 2, 4, 6, 7, 9, 11}, 7}, {"mixolydian", {0, 2, 4, 5, 7, 9, 10}, 7}, {"harmonic minor", {0, 2, 3, 5, 7, 8, 11}, 7},
+              {"major pentatonic", {0, 2, 4, 7, 9}, 5}, {"minor pentatonic", {0, 3, 5, 7, 10}, 5}, {"blues", {0, 3, 5, 6, 7, 10}, 6}, {"whole tone", {0, 2, 4, 6, 8, 10}, 6}};
+          if (q.psc) for (const auto& e : SC) if (ps.s == e.k) q.scl.assign(e.s, e.s + e.n); }
         { const std::string mo = pstr(p, "mot", "f"); q.mot = mo == "w" ? 1 : mo == "k" ? 2 : 0; }
         q.grav = clampd(pnum(p, "grav", 30), -100, 100) / 100; q.mag = clampd(pnum(p, "mag", 0), 0, 100) / 100; q.cen = clampd(pnum(p, "cen", 40), 0, 100) / 100;
         q.drag = clampd(pnum(p, "drag", 0), 0, 100) / 100; q.flow = clampd(pnum(p, "flow", 50), 0, 100) / 100; q.det = clampd(pnum(p, "det", 30), 0, 100) / 100;
@@ -192,7 +193,7 @@ struct VectorDelay : Processor {
         q.burst = (int)std::lround(clampd(pnum(p, "burst", 1), 1, 8)); q.life = std::max(.05, pnum(p, "life", 2)); q.skip = clampd(pnum(p, "skip", 0), 0, 100) / 100;
         q.fade = clampd(pnum(p, "fade", 50), 0, 100) / 100; q.fsh = clampd(pnum(p, "fsh", 0), -100, 100) / 100;
         // what moves the particles: a change restarts them from the seed (as the web's save points do)
-        const std::string key = std::to_string(q.seed) + "," + std::to_string(q.n) + "," + std::to_string(q.em) + "," + std::to_string(q.mass) + "," + std::to_string(q.rm) + "," + std::to_string(q.kick);
+        const std::array<double, 6> key{(double)q.seed, (double)q.n, q.em ? 1. : 0., q.mass, q.rm, q.kick};
         if (key != motKey) { motKey = key; spawnAll(); }
         for (int i = 0; i < NS; i++) if (!s.em && i < s.n && !v[i].rec) openLine(v[i]);
     }

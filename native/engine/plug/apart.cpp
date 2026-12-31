@@ -1,4 +1,5 @@
 // Plug-ins in processes of their own: see apart.h.
+#include "plug_helpers.h"
 #include "apart.h"
 #include "plug_ui.h"
 #include "../../host/live_tools.h"
@@ -202,6 +203,9 @@ public:
     mutable std::mutex valM; mutable std::vector<ParamInfo> par; mutable int parAt = -1; mutable std::map<uint32_t, double> vals; mutable int64_t valsAt = 0;
     std::mutex cbM; std::function<void(uint32_t, uint32_t)> sink; std::function<void(int, int)> onSize; std::shared_ptr<int> alive = std::make_shared<int>(0);
 
+    ~Remote() override {   // its process may still speak: from here on nobody calls it, while everything the call needs is still there
+        if (const auto l = ln(); l && l->proc) { std::lock_guard<std::mutex> g(l->proc->listM); const auto it = l->proc->list.find(l->id); if (it != l->proc->list.end() && it->second == this) it->second = nullptr; }
+    }
     bool ask(uint32_t op, const Out& o, In& r, int secs = 10) const { const auto l = ln(); return l->proc->call(op, l->id, o, r, secs) && !r.bad; }
     bool dead() const override { return ln()->proc->dead.load(); }
     const PluginInfo& info() const override { return pinfo; }
@@ -545,6 +549,7 @@ bool apartChild(int argc, char** argv, int& code) {
     rlimit none{0, 0}; setrlimit(RLIMIT_CORE, &none);
     fcntl(kSock, F_SETFD, FD_CLOEXEC);
     static Child c;   // never taken apart: many plug-ins crash while they are unloaded
+    plugHelpersOn();
     setPluginMainPost([](std::function<void()> f) { c.post(std::move(f)); });
     plugUiAttach();   // (X11's error messages do not end this process)
     std::thread([] { for (;;) { pollfd f{kSock, POLLRDHUP, 0}; if (poll(&f, 1, -1) > 0 && (f.revents & (POLLRDHUP | POLLHUP | POLLERR | POLLNVAL))) { std::this_thread::sleep_for(std::chrono::milliseconds(300)); _exit(0); } } }).detach();   // the app is gone, whatever a plug-in is doing
