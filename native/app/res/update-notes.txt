@@ -1,3 +1,4 @@
+v1.873 [new Help] Assistant animals, one per job. Mix, master, arrange, write and sound. It picks who answers, or press one to hold it.
 v1.873 [new Live] Split layers by play style. Runs, chords and pads each get a track. Switch it on in the Record button's right-click menu.
 v1.872 [fixed Files] Recordings over 4 GB stay whole. Very long takes are saved, repaired after a crash and opened again.
 v1.872 [better Files] Clear words for a blocked plug-in. When Windows will not load one, Fortuan says why.
