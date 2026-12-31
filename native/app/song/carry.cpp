@@ -1,0 +1,198 @@
+// Fortuan Native: see song/carry.h.
+#include "song/carry.h"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include <tuple>
+
+#include "edits.h"
+#include "song/arrange_time.h"
+#include "song/shape.h"
+
+namespace fn::song {
+using fm::Value;
+
+namespace {
+constexpr double kEps = 1e-6;
+fm::KeyId K(const char* k) { return fm::key(k); }
+Value with(const Value& o, const char* k, Value v) { return fm::objWith(o, K(k), std::move(v)); }
+double num(const Value& v, double d = 0) { return v.isNum() && std::isfinite(v.num()) ? v.num() : d; }
+bool muted(const Value& c) { const Value m = c.get("mute"); return m.isBool() ? m.boolean() : num(m) != 0; }
+double startOf(const Value& c) { return num(c.get("start")); }
+double endOf(const Value& c) { return startOf(c) + num(c.get("len")); }
+
+// the notes that are heard in [a, b), as (place from a, pitch, length) in 1/96 beats
+using Sig = std::set<std::tuple<long, int, long>>;
+Sig notesIn(const std::vector<Value>& clips, double a, double b) {
+  Sig out;
+  for (const Value& c : clips) {
+    const Value ns = c.get("notes");
+    if (muted(c) || !ns.isArr() || startOf(c) >= b - kEps || endOf(c) <= a + kEps) continue;
+    const double at = startOf(c) - num(c.get("off"));
+    for (size_t i = 0; i < ns.size(); ++i) {
+      const Value n = ns.at(i);
+      const double s = at + num(n.get("s"));
+      if (s < std::max(a, startOf(c)) - kEps || s >= std::min(b, endOf(c)) - kEps) continue;
+      out.insert({std::lround((s - a) * 96), (int)num(n.get("p"), 60), std::lround(num(n.get("l")) * 96)});
+    }
+  }
+  return out;
+}
+
+// the beat where the last sound of [a, b) ends (a: nothing sounds)
+double lastSound(const std::vector<Value>& clips, double a, double b) {
+  double last = a;
+  for (const Value& c : clips) {
+    if (muted(c) || startOf(c) >= b - kEps || endOf(c) <= a + kEps) continue;
+    const Value ns = c.get("notes");
+    if (!ns.isArr()) { last = std::max(last, std::min(b, endOf(c))); continue; }
+    const double at = startOf(c) - num(c.get("off"));
+    for (size_t i = 0; i < ns.size(); ++i) {
+      const Value n = ns.at(i);
+      const double s = at + num(n.get("s"));
+      if (s < startOf(c) - kEps || s >= std::min(b, endOf(c)) - kEps) continue;
+      last = std::max(last, std::min({b, endOf(c), s + num(n.get("l"))}));
+    }
+  }
+  return last;
+}
+
+// how much of the track's end repeats: the shortest of 1, 2, 4, 8 bars that is there twice; a part that gets busier keeps
+// its last bar (that is the peak of the build); else up to four bars
+double unitOf(const std::vector<Value>& clips, double a, double e, double bar) {
+  const double room = e - a;
+  for (int n : {1, 2, 4, 8}) {
+    const double u = n * bar;
+    if (u > room + kEps || e - 2 * u < -kEps) break;
+    const Sig last = notesIn(clips, e - u, e);
+    if (!last.empty() && last == notesIn(clips, e - 2 * u, e - u)) return u;
+  }
+  if (room >= 2 * bar - kEps && notesIn(clips, e - bar, e).size() > notesIn(clips, e - 2 * bar, e - bar).size()) return bar;
+  return std::max(std::min(bar, room), std::min(4 * bar, std::floor(room / bar + kEps) * bar));
+}
+
+// an envelope that climbs or falls over the clip would start again in every copy: the copies stay at where it ended.
+// One that comes back to where it began (a pump, a wobble) is left alone
+Value holdRamps(Value clip) {
+  const Value env = clip.get("env");
+  const fm::ObjRep* o = env.obj();
+  if (!o) return clip;
+  const double len = num(clip.get("len"));
+  for (uint32_t i = 0; i < o->size(); ++i) {
+    const std::vector<Pt> p = pointsOf(o->valAt(i));
+    if (p.size() < 2) continue;
+    const double first = ptsAt(p, 0, p.front().v), end = ptsAt(p, std::max(0.0, len - 1e-3), p.back().v);
+    if (std::fabs(end - first) < 0.08) continue;
+    const fm::KeyId key = o->keyAt(i);
+    auto flat = [&](const Value& pts) {
+      std::vector<Value> r;
+      for (size_t k = 0; k < pts.size(); ++k) r.push_back(with(pts.at(k), "v", Value::num(end)));
+      return fm::makeArr(std::move(r));
+    };
+    clip = with(clip, "env", fm::objWith(clip.get("env"), key, flat(o->valAt(i))));
+    const Value layers = clip.get("envL");
+    if (const fm::ObjRep* lo = layers.obj())
+      for (uint32_t j = 0; j < lo->size(); ++j) {
+        if (lo->keyAt(j) != key) continue;
+        std::vector<Value> ls;
+        for (size_t k = 0; k < lo->valAt(j).size(); ++k) { Value l = lo->valAt(j).at(k); ls.push_back(with(l, "pts", flat(l.get("pts")))); }
+        clip = with(clip, "envL", fm::objWith(layers, key, fm::makeArr(std::move(ls))));
+      }
+  }
+  return clip;
+}
+}  // namespace
+
+double carryUntil(const Song& s, double b) {
+  const double bar = s.barBeats(b);
+  double best = 0;
+  for (const Section& q : s.sections)
+    if (!q.side && q.start <= b + bar + kEps && q.start + q.len > b + bar - kEps && (best == 0 || q.start + q.len < best)) best = q.start + q.len;
+  return best > b + kEps ? best : b + 8 * bar;
+}
+
+bool carryOn(RangeWork& w, const RangeSel& r, double until, bool rise, CarryDone& done) {
+  const double a = r.a, b = r.b, bar = w.s.barBeats(std::max(0.0, b - kEps));
+  done = {};
+  if (b - a < bar - kEps) { done.why = "Mark at least one bar of the build."; return false; }
+  if (until <= b + kEps) { done.why = "There is nothing after the marked part to carry into."; return false; }
+  done.from = b;
+  done.until = until;
+
+  for (int t : r.tracks) {
+    const std::vector<Value> was = w.clips(t);
+    const double last = lastSound(was, a, b);
+    if (last <= a + kEps) continue;  // it does not play in the build: left as it is
+    // a silence before the end that the bar before it did not have is the gap of the old drop: the carry starts before it
+    double from = b;
+    if (b - last >= 1 - kEps && b - bar > a + kEps) {
+      const double before = lastSound(was, std::max(a, b - 2 * bar), b - bar);
+      if (b - last > (b - bar) - before + 0.5) from = std::max(a, b - bar * std::ceil((b - last) / bar - kEps));
+    }
+    if (from - a < bar - kEps) from = b;
+    const double unit = unitOf(was, a, from, bar);
+    if (unit <= kEps) continue;
+    const RangeSel source{from - unit, from, {t}, {}};
+    RangeData piece = w.take(source);
+    if (piece.rows.empty() || piece.rows[0].clips.empty()) continue;
+    for (Value& c : piece.rows[0].clips) c = holdRamps(c);
+    // one clip over the whole stretch comes as one repeating clip
+    const bool chain = piece.rows[0].clips.size() == 1 && std::fabs(startOf(piece.rows[0].clips[0])) < kEps &&
+                       std::fabs(num(piece.rows[0].clips[0].get("len")) - unit) < kEps;
+    w.clear({from, until, {t}, {}});
+    for (double pos = from; pos < until - kEps; pos += unit) {
+      RangeData d = piece;
+      if (until - pos < unit - kEps)
+        d.rows[0].clips = relayClips(d.rows[0].clips, {{0, until - pos, 0, true}});
+      w.put(d, pos, 0);
+    }
+    if (chain) {
+      const std::string rg = fm::edits::newId();
+      for (Value& c : w.clips(t))
+        if (startOf(c) >= from - kEps && startOf(c) < until - kEps) c = with(with(c, "rg", Value::str(rg)), "rgL", Value::num(unit));
+    }
+    done.from = std::min(done.from, from);
+    done.gap = done.gap || from < b - kEps;
+    done.unit = std::max(done.unit, unit);
+    ++done.tracks;
+  }
+  if (!done.tracks) { done.why = "Nothing plays on the marked tracks in this part."; return false; }
+
+  for (const std::string& pid : r.pids) {
+    const std::vector<Pt> lane = w.lane(pid);
+    if (lane.empty()) continue;
+    double from = b, end = ptsAt(lane, b - 1e-3, lane.front().v);
+    const double earlier = ptsAt(lane, std::max(a, b - bar), end);
+    // a volume that drops to silence right before the end is the old gap too
+    if (pid.size() > 4 && pid.compare(pid.size() - 4, 4, ":vol") == 0 && end < 0.05 && earlier > 0.1) {
+      from = std::max(a, b - bar);
+      end = earlier;
+    }
+    const double back = std::max(a, from - 4 * bar), len = until - from;
+    const double slope = from - back > kEps ? (end - ptsAt(lane, back, end)) / (from - back) : 0;
+    bool moves = false;
+    for (const Pt& p : lane) if (p.b >= from - kEps && p.b <= until + kEps && std::fabs(p.v - end) > 1e-4) moves = true;
+    const bool climbs = rise && std::fabs(slope) > 1e-6;
+    if (!moves && !climbs && std::fabs(ptsAt(lane, until - 1e-3, end) - end) < 1e-4) continue;  // it stays there anyway
+    Pt p;
+    std::vector<Pt> hold;
+    p.b = 0; p.v = end; hold.push_back(p);
+    if (climbs) { p.b = len / 2; p.v = std::clamp(end + slope * len / 2, 0.0, 1.0); hold.push_back(p); }
+    p.b = len; hold.push_back(p);
+    w.lane(pid) = layLane(lane, hold, len, from, from, until);
+    ++done.lanes;
+  }
+  return true;
+}
+
+std::string carrySaid(const Song& s, const CarryDone& d, double b, bool rise) {
+  const double bar = s.barBeats(b);
+  auto n = [](int v, const char* one, const char* more) { return std::to_string(v) + " " + (v == 1 ? one : more); };
+  std::string out = n(d.tracks, "track keeps", "tracks keep") + " going for " + n((int)std::lround((d.until - b) / bar), "bar", "bars");
+  if (d.gap) out += ", with no gap before it";
+  if (d.lanes) out += ". " + n(d.lanes, "knob", "knobs") + (rise ? (d.lanes == 1 ? " keeps moving, then holds" : " keep moving, then hold") : (d.lanes == 1 ? " stays" : " stay") + std::string(" where the build ended"));
+  return out + ".";
+}
+
+}  // namespace fn::song
