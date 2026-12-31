@@ -1281,9 +1281,9 @@ void ArrTimeline::drawClip(SkCanvas* c, const Ctx& x, int ti, int ci, float y, f
     p.setPathEffect(SkDashPathEffect::Make(iv, 0));
     c->drawRRect(rr(r.makeInset(1.25f, 1.25f), CR), p);
   }
-  if (stageLook.clips) {  // on stage: what does not play stands far back, and a muted clip says so (Ilja, 30 Dec 2026: OT2, MU2)
+  if (stageLook.clips) {  // on stage: what does not play stands a step back, and a muted clip says so (Ilja: OT1 on 31 Dec 2026, MU2)
     double a = 0, b = 0;
-    if (fS->liveSpanOf(ti, a, b) && (k.start >= b - 1e-6 || k.start + k.len <= a + 1e-6)) fillClip(th.flat ? CR : 4, fillP(withAlpha(th.bg, 0.66f)));
+    if (fS->liveSpanOf(ti, a, b) && (k.start >= b - 1e-6 || k.start + k.len <= a + 1e-6)) fillClip(th.flat ? CR : 4, fillP(withAlpha(th.bg, 0.5f)));
     const float left = std::max(r.left(), 0.f), room = std::min(r.right(), bounds().width()) - left;
     if (dim && room >= 64 && r.height() >= 22) {
       const float size = std::min(18.f, r.height() - 8), w = textW(x, "Muted", size) + 14;

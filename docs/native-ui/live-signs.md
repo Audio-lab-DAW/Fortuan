@@ -45,7 +45,7 @@ Each group is a switch under How Live shows and in Live's menu. All are on as st
 | `live.ground` | dark mode's ground: black, near black, dark grey as standard (BG2) |
 | `live.countdown` | one very large number of bars at the top left, "bars, then Drop" (CD1) |
 | `live.partSigns` | the waiting part is hollow with a number that counts down (WP2), its mark in the ruler blinks (NX1), the others step back (OP1) |
-| `live.clips` | stronger clip colours (CL1), the playing bar lighter (PB1), silent clips far back (OT2), "Muted" on muted clips (MU2) |
+| `live.clips` | stronger clip colours (CL1), the playing bar lighter (PB1), silent clips a step back (OT1), "Muted" on muted clips (MU2) |
 | `live.tracks` | name, large M and S, wide level (HD1, ME2), too loud (CP1), recording red (RC2), thick selection (SE1), more space (LN2), gold frame and lock on a held track (HE5), master bars with a dB scale and LUFS (MX5) |
 | `live.lines` | thick automation with dots and the value now (AL2) |
 | `live.dials` | the Stage window's dials thicker, numbers larger (MC1) |
