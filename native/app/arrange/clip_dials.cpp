@@ -27,7 +27,7 @@ namespace {
 constexpr const char* kEnvKeys[] = {"vol", "pan", "cut", "res"};
 const char* envName(const std::string& k) { return k == "vol" ? "Volume" : k == "pan" ? "Pan" : k == "cut" ? "Cutoff" : "Resonance"; }
 SkColor envCol(const song::Song& S, const std::string& k) {  // as in its lane (lane_hand.cpp)
-  return song::parseColor(S.value().get("acol").get(k).str(), k == "pan" ? 0xff8fe3ff : k == "cut" ? 0xffb583ff : k == "res" ? 0xffff9a8a : 0xffffe08a);
+  return song::parseColor(S.value().get("acol").get(k).str(), k == "pan" ? 0xff8fe3ff : k == "cut" ? 0xffb583ff : k == "res" ? 0xffff9a8a : 0xffffe08a);  // colour: an envelope has its lane's colour, the song keeps it and it is the same in every theme
 }
 
 DialLook lookOf(const ArrangeScreen::KnobLook& k) {
@@ -43,7 +43,7 @@ DialLook lookOf(const ArrangeScreen::KnobLook& k) {
   l.now = (float)k.mod.now;
   l.wave = k.mod.wave;
   for (int i = 0; i < DialLook::kWave; ++i) l.w[i] = k.mod.w[i];
-  l.color = 0xff4cc9f0;
+  l.color = 0xff4cc9f0;  // colour: a moving knob's range, the same blue as on the devices
   return l;
 }
 
@@ -395,7 +395,6 @@ void ClipDials::fill(Row& r) {
     if (!k) {  // an empty place: a press opens the list
       d->format = [](float) { return std::string(); };
       d->setValue(0);
-      d->color = 0xff8a8e9b;
       d->onPress = [this, d, clip, i] { const SkRect w = d->winRect(); dialMenu(clip(), i, {w.left(), w.bottom()}); };
       d->tip = "Choose a knob for this clip";
       d->refresh();
