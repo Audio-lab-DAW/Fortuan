@@ -2475,7 +2475,7 @@ void testPages(const std::string& out) {
       for (auto& row : t.rows) {
         if (row.kind == SettingRow::Header || row.id == "layout.order" || row.id == "layout.headersRight") continue;
         // rows of another format or of stems show only once the export makes use of them (roast r1-export)
-        if (row.id == "export.flac" || row.id == "export.mp3" || row.id == "export.stemsByGroup") continue;
+        if (row.id == "export.flac" || row.id == "export.mp3" || row.id == "export.stemsByGroup" || row.id == "export.returns") continue;
         if (t.id == "project" && row.kind == SettingRow::Action) continue;  // the Save and Open columns hold these (checked above)
         bool has = false;
         for (auto& d : said) has |= d == row.label || d.rfind(row.label + ": ", 0) == 0 || (row.id == "look.theme" && d.rfind("Theme: ", 0) == 0);
@@ -2628,7 +2628,7 @@ void testPages(const std::string& out) {
       check(r.findAny("Theme Chalkboard") != nullptr, "... until More themes is pressed");
       r.click(r.findAny("Theme Dark"));
       r.settle(0.3);
-      View* sl = r.findAny("Theme slider Brightness");
+      View* sl = r.findAny("Theme slider Dark-Light");
       check(sl != nullptr, "Theme page: has the sliders");
       if (sl) {
         const SkRect b = sl->winRect();

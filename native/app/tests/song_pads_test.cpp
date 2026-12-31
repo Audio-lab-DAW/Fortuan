@@ -303,7 +303,7 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
   now += 3; hub.tick();
   m.inject("in:p1", {0xE0, 0, 64});
   hub.tick();
-  check(p->lcd()[0].find("Kick") != std::string::npos || own, "the screen lists the shapes: " + p->lcd()[0]);
+  check(p->lcd()[1].find("Kick") != std::string::npos || own, "performing, the screen names each drawn shape: " + p->lcd()[1]);
   const char low = p->lcd()[3][0];
   check((low == p1::kFullGlyph || low == p1::kHalfGlyph || low == p1::kEmptyGlyph) && p->lcd()[2].find(std::string(3, p1::kFullGlyph)) == std::string::npos,
         "how sure is a column that goes up, no bar from left to right");

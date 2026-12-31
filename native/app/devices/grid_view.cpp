@@ -922,7 +922,7 @@ void GridView::paint(SkCanvas* c, const ui::Ctx& x) {
   inPatch();
   for (const Wire& w : wires) if (!w.front) { wire(w); arrow(w); }
   c->restore();
-  if (moving) fStill.draw(c, {W, H}, x.th.id, [&](SkCanvas* q) { q->clear(0); paintModules(q, x, L); });
+  if (moving) fStill.draw(c, {W, H}, x.th.look, [&](SkCanvas* q) { q->clear(0); paintModules(q, x, L); });
   else paintModules(c, x, L);
   inPatch();
   if (moving) {
