@@ -893,6 +893,7 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string&)> onLaneHistory;
   bool knobOwned(const std::string& pid) const;               // a lane, a modulator or the recording has a say
   bool showKnobLane(const std::string& pid, bool live = false);                  // its lane shown, its track selected, scrolled into view
+  void showTrackLane(int track, const std::string& key);                         // the same for any lane key, a clip envelope's too
   bool showLastKnob();
   void knobLaneOff(const std::string& pid, bool off);
   struct KnobLook { bool lane = false, on = false; double v = 0; song::ModReach mod; };
@@ -1090,7 +1091,8 @@ class ArrangeScreen : public View, public ClipsHost {
   std::function<void(const std::string&, const std::vector<double>&, SkPoint)> onKinds;  // the card with the kinds of stretching (rest/warp_kinds.h)
   std::function<void()> onGroove;                   // opens the Groove window (rest/groove_window.cpp)
   std::function<void()> onSongChanged;              // stage 9: the devices dock reads the song again
-  std::function<void(bool otherSong)> onBeforeLoad; // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
+  std::function<void(bool otherSong)> onBeforeLoad;
+  std::function<void()> songHook;  // every change of the song (the assistant's level match ends with it) // task ARA: the song's scene goes to the engine now (otherSong: not the song it plays)
   std::function<void()> onState;                    // play, loop, tool, Mixer... changed (the controllers' lights follow)
   std::function<void(int track)> onSelTrack;        // stage 9b: the selected track changed (header / clip click)
   std::function<void(int track)> onEditTrack;       // task WLP2: the header's e button (AppCore shows the devices dock)
@@ -2379,6 +2381,7 @@ class ArrTimeline : public View {
   bool fPickBehind = false;                 // with Alt, or on a sound: shown behind the notes instead
   std::string fTabPick;                     // Shift on a clip beside the note window: its tab, on release
   std::set<std::string> fPickedAll;         // the clips that were selected when one of them was pressed: a double-click opens them all
+  std::string fLinePress;                   // the folded automation line that was pressed: a click opens its lane
   std::string fMark;                        // the clip whose two arrows were pressed (turn_mark.h)
   std::string fPick;                        // Shift on another clip while a note editor is open in a clip: a click edits it too
   std::set<std::string> fPickSel;           // the selection from before that press

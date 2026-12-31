@@ -310,7 +310,6 @@ std::string makeSet(Studio& st, Ask q) {
   }
   if (set.v.empty()) return "Nothing was built. " + joinText(skipped, "; ") + ".";
   std::string extra;
-  if (q.glue && set.v.size() > 1) extra = "The versions are not level-matched: louder often sounds better, so compare them at the same loudness.";
   if (!skipped.empty()) extra += (extra.empty() ? "" : " ") + std::string("Not built: ") + joinText(skipped, "; ") + ".";
   return st.make(std::move(set), extra);
 }
