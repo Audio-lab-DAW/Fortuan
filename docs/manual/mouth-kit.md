@@ -10,7 +10,7 @@ Mouth Kit is Fortuan's **beatbox-to-drums instrument**. Beatbox into your microp
 1. **Put on headphones and click `Listen`.** Adding Mouth Kit loads **`Psytrance kit`** with **`Balanced`** detection (`~23 ms` analysis window). Click **`Listen`** in the top-left — or **arm the track** — to open your microphone (using the input device and channel set in **Settings › Audio**). Keep headphones on so speaker playback does not re-trigger the microphone.
 2. **Beatbox straight away on the 4 core pads.** **Kick** (`b`/`p`/`"boom"`), **Snare** (`"pf"`/`"k"`/`"psh"`), **Closed hat** (`"t"`/`"ts"`), and **Open hat** (`"tsss"`) are active immediately using built-in starting examples. Each detected hit lights up its pad with a white confidence ring, and a hat that keeps ringing `80 ms` later automatically opens into an **Open hat** (while a short hit chokes an open hat back to closed).
 3. **Teach your own sounds (and unlock Clap, Rim, and Tom).** Click any pad on the display (or in the pad bar) and click **`Teach <pad>`**, then make your sound **8 times** into the mic. Teaching makes recognition dramatically more accurate for your voice and microphone, unlocks the three extra dimmed pads (**Clap**, **Rim**, and **Tom** — each activates after at least `3` taught hits), and is remembered for you in every future project.
-4. **Play any other drum track or record straight to MIDI.** Leave the target menu on **`Plays this kit`** to use Mouth Kit's 4 built-in kits, or switch it to **`Plays <Track name>`** to drive a [Drum kit](drum-kit.md) or any other instrument track live. Arm the Mouth Kit track and press **Record** to write every beatboxed hit as a `1/16`-note General MIDI drum hit — automatically back-dated by the analysis delay so your groove lands right on time.
+4. **Play any other drum track or record straight to MIDI.** Leave the target menu on **`Plays this kit`** to use Mouth Kit's 25 built-in kits, or switch it to **`Plays <Track name>`** to drive a [Drum kit](drum-kit.md) or any other instrument track live. Arm the Mouth Kit track and press **Record** to write every beatboxed hit as a `1/16`-note General MIDI drum hit — automatically back-dated by the analysis delay so your groove lands right on time.
 
 ## The 7 pads and MIDI layout
 
@@ -63,14 +63,24 @@ Mouth Kit uses the exact same General MIDI drum notes as Fortuan's [Drum kit](dr
 
 *(Engine note: with **421Thalamus** on, Mouth Kit's hit detector, 21-feature classifier, hat ring-out check, and drum playback all run directly inside the native audio engine on the monitored input buffer for the lowest possible beatbox-to-sound latency, while sending hit, confidence, and teaching events back to the display and MIDI recorder. Recorded MIDI clips and keyboard notes play the exact same 7-pad drum engine in both 421Thalamus and the web engine.)*
 
-## Built-in kits (4)
+## Built-in kits (25)
 
-Pick a kit from the device header's preset menu (each sets the kick model and per-pad `Tune`, `Decay`, and `Tone`):
+Pick a kit from the device header's preset menu. The first four set the kick model and per-pad `Tune`, `Decay`, and `Tone`:
 
 - **Psytrance kit** *(default when added)* — Punchy `Psy · Zap` kick with bright, tight snare (`Decay 0.9×`), crisp hats (`Closed 0.8×`, `Open 0.9×`), snappy clap, pitched-up rim (`+2 st`), and tight tom (`−3 st`, `0.8×`).
 - **Techno kit** — Classic `Techno 909` kick, darker snare, longer open hat and clap (`1.25×`), and deep tom (`−5 st`).
 - **808 kit** — Long `Trap 808` sub kick, darker low snare (`−2 st`, `1.3×`), tight closed hat (`0.7×`), long open hat (`1.4×`) and clap (`1.3×`), and subby low tom (`−7 st`, `1.6×`).
 - **Acoustic-ish kit** — Warm `Lo-fi thump` kick with longer natural-ringing snare (`1.4×`), open hat (`1.6×`), and tom (`−2 st`, `1.4×`), plus softer clap and low rim (`−2 st`).
+
+In the other 21 every pad plays a sound of the drum designers (Kick, Snare, Clap, Hat, Tom and Percussion), with their stereo rooms, and no two hits alike. The pad's dials move that designer's own settings, and the picture shows what each pad is: a Conga can sit on the Tom's pad.
+
+- **Techno**: Warehouse, Hard Techno, Minimal Clicks, 909 Machine.
+- **House**: Disco House, Deep House, Two-Step Garage, Log Drum.
+- **Psytrance**: Full-On Night, Dark Forest.
+- **Hip hop and trap**: Long 808 Trap, Boom Bap, Drill, Dusty Tape.
+- **Drum and bass**: Rollers, Neuro.
+- **EDM**: Stadium, Eighties Gate.
+- **Live drums**: Rock Room, Hand Drums, Metal Shop.
 
 ## Three quick recipes (starting points)
 
