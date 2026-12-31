@@ -109,6 +109,10 @@ bool hasSettingPic(const std::string& key);
 std::string settingPicName(const std::string& key);
 void drawSettingPic(SkCanvas* c, const ui::Ctx& x, const std::string& key, const SkRect& r, bool lit);
 void drawThemePic(SkCanvas* c, const ui::Theme& th, const SkRect& r);  // a theme: a few tracks in its colours
+// settings_icons.cpp: an icon for a row whose picture would be a number or a word, or that has none, by the row's id
+bool hasRowIcon(const std::string& id);
+void drawRowIcon(SkCanvas* c, const ui::Ctx& x, const std::string& id, const SkRect& r, bool lit);
+bool settingRowDrawn(const SettingRow& r);  // settings_visual.cpp: the row has a drawn picture at its left, whatever its value
 std::string layoutPresetName(const Prefs& p);  // "Classic", or "Your own"
 
 // the preview at the top of a page, if it has one: "look" a small arrangement in the theme's colours
