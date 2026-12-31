@@ -15,7 +15,6 @@ inline std::map<std::string, State>& states() { static std::map<std::string, Sta
 inline std::string words(const State& s) {
   if (s.recorded) return s.ready >= 1 ? "Rendered" : "Rendering " + std::to_string((int)(s.ready * 100)) + " %";
   if (s.recording) return "Recording input";
-  if (s.why == "modulated") return "Bypassed: modulators in song";
   if (s.why == "silent" || s.why == "no clips") return "No input";
   if (s.why == "too long") return "Bypassed: song too long";
   if (!s.why.empty()) return "Bypassed: " + s.why;
