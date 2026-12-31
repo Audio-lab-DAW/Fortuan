@@ -473,6 +473,7 @@ void ArrangeScreen::toggleArm(int t) {
 void ArrangeScreen::arm(const std::string& id, bool on) {
   if (id.empty() || !(on ? fArmed.insert(id).second : fArmed.erase(id) > 0)) return;
   if (fHeaders) fHeaders->invalidate();
+  if (fTimeline) fTimeline->invalidate();  // the red lane
   if (fMode == Mode::Clips) fClipsV->canvas()->invalidate();  // red dots in its empty slots
   syncLiveTracks();
   if (onArmed) onArmed();
@@ -482,6 +483,7 @@ void ArrangeScreen::disarmAll() {
   if (fArmed.empty()) return;
   fArmed.clear();
   if (fHeaders) fHeaders->invalidate();
+  if (fTimeline) fTimeline->invalidate();
   syncLiveTracks();
   if (onArmed) onArmed();
   if (onState) onState();
@@ -1536,6 +1538,13 @@ void ArrangeScreen::followMenu(SkPoint at) {  // the Follow button's menu
   openMenu(*window(), items, at);
 }
 void ArrangeScreen::phKick() { if (fRuler) fRuler->animate(); }
+void ArrangeScreen::revealTracks() {
+  if (Tween::instant || !window()) return;
+  revealT = 0;  // the clock starts at the first frame: loading may have taken a while
+  revealed = -1;
+  phKick();
+  playheadLookChanged();
+}
 void ArrangeScreen::grabPlayhead(double b, bool free) {
   fPhWas = playing();
   if (fPhWas) stop();
@@ -2503,6 +2512,16 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       if (!fS->sel.empty()) for (size_t j = 0; j < t.clips.size(); ++j) if (t.clips[j].early > 0) drawEarly(c, x, (int)i, (int)j, y, h);
       if ((int)i == tabTrack && !fS->isHeld((int)i)) drawTabs(c, x, tabTrack, tabClip);  // over the clips beside it
       if (!fS->isHeld((int)i)) drawBlends(c, x, (int)i);
+      if (fS->armed(t.id) && !fS->recordingAudio) {  // armed: the free part of its lane is red and says so
+        double end = 0;
+        for (const song::Clip& k : t.clips) end = std::max(end, k.start + k.len);
+        const SkRect ar = this->area();
+        const float from = std::max(ar.left(), std::round(xOf(end)));
+        if (from < ar.right()) {
+          c->drawRect(SkRect::MakeLTRB(from, y + 1, ar.right(), y + h - 1), fillP(withAlpha(th.rec, 0.14f)));
+          textAt(c, x, "Ready to record", from + 12, y + std::min(h, 48.f) / 2 + 4, 12, withAlpha(th.ink, 0.85f));
+        }
+      }
     }
     auto leaving = fS->lanesLeaving.find(t.id);  // just closed: they show until the rows below cover them
     const bool gone = leaving != fS->lanesLeaving.end();
@@ -2527,6 +2546,19 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       c->clipRect(SkRect::MakeLTRB(clip.left(), my, clip.right(), my + mh));
       fS->master.paint(c, x, SkRect::MakeLTRB(b.left(), my, b.right(), my + mh), clip, *S, v.x0, v.ppb, masterGainOf(*S), fS->mapRendering);
       c->restore();
+    }
+  }
+  // song parts down the tracks (Ilja, 31 Dec 2026): every other part a shade lighter; as flags: a line at each start
+  if (!S->liveOn) {
+    std::vector<const song::Section*> parts;
+    for (const song::Section& s : S->sections)
+      if (!s.side) parts.push_back(&s);
+    std::sort(parts.begin(), parts.end(), [](const song::Section* a, const song::Section* b) { return a->start < b->start; });
+    for (size_t i = 0; i < parts.size(); ++i) {
+      const float a = std::round(xOf(parts[i]->start)), z = std::round(xOf(parts[i]->start + parts[i]->len));
+      if (z < clip.left() || a > clip.right()) continue;
+      if (fS->partFlags) c->drawRect(SkRect::MakeLTRB(a, clip.top(), a + 1.5f, clip.bottom()), fillP(withAlpha(th.ink, 0.45f)));
+      else if (i % 2) c->drawRect(SkRect::MakeLTRB(a, clip.top(), z, clip.bottom()), fillP(withAlpha(th.light ? SK_ColorBLACK : SK_ColorWHITE, 0.06f)));
     }
   }
   // row lines

@@ -538,7 +538,7 @@ inline bool pack(const Value& song, const Value& view, const Song* old, const Sa
     if (haveOld) for (auto& e : oz.entries()) {
         if (e.name == "mimetype" || e.name == "info.json" || e.name == "manifest.json" || e.name.rfind("cover/", 0) == 0 || (info.noPictures && e.name.rfind("preview/", 0) == 0) || w.has(e.name)) continue;
         if (std::find(info.drop.begin(), info.drop.end(), e.name) != info.drop.end()) continue;
-        if (renewed(e.name)) continue;   // a new one under the same name comes below (a standby recording made again)
+        if (renewed(e.name)) continue;   // a part made again under its old name (a recording of a plug-in track, the Sound seal): the new one is written below
         if (ownHistory && (e.name.rfind("history/", 0) == 0 || (e.name.rfind("obj/", 0) == 0 && !oldPieces.count(e.name)))) continue;   // pieces nothing names any more
         if (!w.addRaw(e, oz.raw(e))) { err = "cannot copy " + e.name; return false; }
     }

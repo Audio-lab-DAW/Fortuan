@@ -322,6 +322,7 @@ bool Song::open(const std::string& p, std::string& err) {
   if (!openValue(song, n)) { err = "has no tracks"; return false; }
   putHistory(hist);
   openPlugs(true);
+  fSealMark = keepMark();
   return true;
 }
 
@@ -418,6 +419,7 @@ bool Song::openValue(const Value& v, const std::string& nm) {
   fSavedRoot = fStore.root();
   fViewDirty = false;
   openPlugs(false);
+  fSealMark = keepMark();
   return true;
 }
 
@@ -496,6 +498,7 @@ bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bo
   info.version = "native";
   info.parts = fNewParts;
   info.drop = standbyDropped();
+  sealForSave(info);
   addCover(info.parts);
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
   return fm::pf::save(p, v, fFile.view, old, info, fPieces, err, 0);
@@ -523,6 +526,7 @@ bool Song::save(const std::string& to, std::string& err) {
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
   info.parts = fNewParts;
   info.drop = standbyDropped();
+  sealForSave(info);
   addCover(info.parts);
   if (previews)  // the song's pictures (stage 16), renewed at every save
     for (auto& [n, png] : previews(*this)) {

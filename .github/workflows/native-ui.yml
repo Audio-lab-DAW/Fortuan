@@ -123,6 +123,8 @@ jobs:
         run: |
           build/fortuan_native_energy_test --out nui-out/energy | tee energy.txt
           { echo "### Linux energy saver"; echo; echo '```'; tail -3 energy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: HDR light (nothing changes where nothing shines, lit things pass white, Windows gets the system's white)
+        run: build/fortuan_native_hdr_test
       - name: Whole pixels - the song scrolls by them, icons are fitted to them
         run: build/fortuan_native_pixel_test --out nui-out/pixel
       - name: Labs - their sound, their clock, the folder they keep in step through (docs/native-ui/labs.md)
@@ -715,6 +717,7 @@ jobs:
           build/Release/fortuan_native_windowtop_test.exe --out nui-out/windowtop || bad="$bad windowtop"
           build/Release/fortuan_native_settings_test.exe --out nui-out/settings || bad="$bad settings"
           build/Release/fortuan_native_energy_test.exe --out nui-out/energy || bad="$bad energy"
+          build/Release/fortuan_native_hdr_test.exe || bad="$bad hdr"
           build/Release/fortuan_native_link_test.exe --out nui-out/link || bad="$bad link"
           build/Release/fortuan_native_layout_test.exe --out nui-out/layout --part controls || bad="$bad layout"
           build/Release/fortuan_native_devices_test.exe --out nui-out/devices --ids docs/ids-devices.txt || bad="$bad devices"
@@ -724,6 +727,7 @@ jobs:
           FN_VERBOSE=1 build/Release/fortuan_native_ai_test.exe --out nui-out/ai || bad="$bad ai"
           build/Release/fortuan_native_spectral_test.exe --out nui-out/spectral || bad="$bad spectral"
           build/Release/fortuan_native_midiwin_test.exe --out nui-out/midiwin || bad="$bad midiwin"
+          build/Release/fortuan_native_midi_win_test.exe || bad="$bad midi_win"
           build/Release/fortuan_native_quick_test.exe --out nui-out/quick --engine || bad="$bad quick"
           build/Release/fortuan_native_mixed_test.exe --out nui-out/mixed || bad="$bad mixed"
           build/Release/fortuan_native_mouse_test.exe --out nui-out/mouse || bad="$bad mouse"
@@ -912,11 +916,40 @@ jobs:
         with:
           path: ~/skia
           key: skia-${{ runner.os }}-${{ hashFiles('native/app/skia.lock') }}
+      # Compiling from zero took 66 minutes, the longest wait before an update. Compiled files are kept between runs
+      # (GitHub's Macs only): main saves them, every run reads them. No ccache (install failed) = a plain build.
+      - name: Compile cache tool
+        if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
+        continue-on-error: true
+        run: |
+          command -v ccache > /dev/null 2>&1 || brew install ccache
+          C="$(command -v ccache)"
+          {
+            echo "CCACHE_DIR=$HOME/ccache-mac"
+            echo "CCACHE_MAXSIZE=900M"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_COMPILERCHECK=content"
+            for L in C CXX OBJC OBJCXX; do echo "CMAKE_${L}_COMPILER_LAUNCHER=$C"; done
+          } >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
+        with:
+          path: ~/ccache-mac
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-
       - name: Build Apple Silicon and Intel, join them into one app
         run: |
           rm -rf "$RUNNER_TEMP/vst3sdk"
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+      - name: Compile cache use
+        if: always() && env.CCACHE_DIR != ''
+        run: ccache --show-stats
+      - uses: actions/cache/save@v4
+        if: always() && env.CCACHE_DIR != '' && github.ref == 'refs/heads/main'
+        with:
+          path: ~/ccache-mac
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: App icon in the bundle
         run: python3 tools/native-app/check_icon.py "nui-out/Fortuan Native.app"
       - name: Headless checks (CPU raster)

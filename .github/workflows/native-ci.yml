@@ -85,6 +85,8 @@ jobs:
           build/alfollowcheck > out/follow.txt || { cat out/follow.txt; exit 1; }; tail -1 out/follow.txt   # several sound cards in step
           build/alshieldcheck > out/shield.txt || { cat out/shield.txt; exit 1; }; tail -1 out/shield.txt   # the dropout shield: a sound carried on, memory that stays
           AL_TEST_SLOW=1 build-asan/alshieldcheck > out/shield-asan.txt || { cat out/shield-asan.txt; exit 1; }
+          build/allatecheck > out/late.txt || { cat out/late.txt; exit 1; }; tail -1 out/late.txt   # work too long for one block: Metro far into a song, a reverb being turned
+          AL_TEST_SLOW=1 build-asan/allatecheck > out/late-asan.txt || { cat out/late-asan.txt; exit 1; }
           build/alhallcheck > out/hall.txt || { cat out/hall.txt; exit 1; }; tail -1 out/hall.txt   # the Hall on the same ring
           build-asan/alhallcheck > out/hall-asan.txt || { cat out/hall-asan.txt; exit 1; }
           build/alwarpcheck > out/warp.txt || { cat out/warp.txt; exit 1; }; tail -1 out/warp.txt   # the warp kinds and their settings

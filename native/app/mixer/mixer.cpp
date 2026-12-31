@@ -1896,8 +1896,12 @@ void MixerStrip::meter(const song::Meter& m) {
     const bool both = shows == MixerOpts::kPeakRms || shows == MixerOpts::kK14, peak = shows == MixerOpts::kPeakOnly || shows == MixerOpts::kTruePeak;
     const float pl = faderPos(topL), pr = faderPos(topR);
     fMeter->setAverage(peak ? pl : al, peak ? pr : ar);
+    fMeter->hot = top > 0.891f;
     fMeter->setLevel(both || peak ? pl : al, both || peak ? pr : ar);  // on the fader's scale, so a level reads against the cap and the dB numbers
-  } else fMeter->setLevel(levelPos(m.l), levelPos(m.r));
+  } else {
+    fMeter->setLevel(levelPos(m.l), levelPos(m.r));
+    fMeter->hot = top > 0.891f;
+  }
   if (!fPanScope->hidden() && !fPanScope->folded) {  // Cross: across = the difference, up = what both sides share
     std::vector<SkPoint> pts;
     const float pk = std::max(m.l, m.r);
