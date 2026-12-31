@@ -409,7 +409,7 @@ void AppCore::checkFile() {
     for (auto& e : z.entries()) {
       std::string out, why;
       ++parts;
-      if (z.get(e.name, (size_t)2 << 30, out, why)) total += out.size();
+      if (z.get(e.name, (size_t)-1, out, why)) total += out.size();
       else bad.push_back((e.name.rfind("audio/", 0) == 0 ? "a recording (" + e.name.substr(6) + ")" : e.name) + ": " + why);
     }
   if (bad.empty()) {
