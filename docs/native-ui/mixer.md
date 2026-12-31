@@ -660,7 +660,11 @@ the last one.
   whole Mixer; a channel with a picture of its own changes that one. The Clash mark says "fights 5" here.
 - Effects: each with its dot, its whole name, its small picture and its live sign. Drag a name to move the effect, double-click
   it for the device, right-click for its menu, "+ effect" adds one.
-- The dials of one effect, the one that was clicked last (`openFx`).
+- The dials of one effect, the one that was clicked last (`openFx`). While the devices panel under the Mixer shows the same
+  channel (`MixerPanel::devicesBelow`) its dials are there: the picture takes their room, and a click on a name shows that
+  device below (31 Dec 2026, "a device shown twice").
+- The arrow before the name folds the panel to one line (`fold`, `MixerOpts::focusFold`, saved in `window.mixerView`), a
+  double-click on that line too. The rows get the room.
 - Stereo and pan: the stereo picture with the line of the pan (drag it sideways, up and down for the width: the row's own pan
   does the work), under it Pan and Width as dials.
 - Sends as bars in their return's colour (`SendBar`, a `Dial` that is drawn as a bar; right-click: before or after the fader,
