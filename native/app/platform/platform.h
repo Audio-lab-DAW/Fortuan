@@ -284,6 +284,11 @@ class Host {
   // What the screen under the window can show above white (core/ui/hdr.h). A change: AppCore::hdrLook()
   virtual ui::ScreenLight screenLight() { return {}; }
   virtual double pixelsPerMm() { return 0; }          // the display's pixels in a real millimetre, as it says itself (0 = not known)
+  // The Visuals (visuals/wall.h): a full-screen window on another screen than the app's. false = there is no other screen,
+  // or this platform cannot yet. It draws AppCore::visuals() while that says needsFrame(); wallWake() starts its clock again.
+  virtual bool wallWindow(bool on) { return false; }
+  virtual bool wallCan() { return false; }  // false: no such window on this platform yet
+  virtual void wallWake() {}
   virtual std::string displayName() { return {}; }   // which display the window is on; the same name after a restart
   virtual ScreenInfo screenInfo() { return {}; }     // what that display is (core/screen_find.h). Another one: AppCore::screenMaybeChanged()
   virtual double displayHz() = 0;         // refresh rate of the window's display (0 unknown)
