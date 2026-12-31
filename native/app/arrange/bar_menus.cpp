@@ -256,12 +256,10 @@ void ArrangeScreen::openBarMenu(View* at, std::vector<MenuItem> items) {
   if (!w) return;
   const SkRect r = at->winRect();
   float h = 12;
-  for (auto& m : items) h += m.label == "-" ? 9 : m.chips ? 28 : m.head ? 26 : m.sub.empty() ? 24 : 36;
+  for (auto& m : items) h += m.label == "-" ? 9 : m.icons ? 66 : m.chips ? 28 : m.head ? 26 : m.sub.empty() ? 24 : 36;  // icons: a row of pictures
   const bool top = r.centerY() < w->size().height() / 2;
-  View* m = openMenu(*w, std::move(items), {r.left(), top ? r.bottom() + 2 : std::max(4.f, r.top() - h - 4)});
-  if (top) return;
-  w->layoutNow();  // its real height, pictures and all: it never covers the button (a tapped tempo shows there)
-  w->placeLayer(m, {r.left(), std::max(4.f, r.top() - m->winRect().height() - 4)});
+  const bool beside = !top && h + 4 > r.top();  // too tall for the room above the bar: to the side of what was pressed, never over it
+  openMenu(*w, std::move(items), {beside ? r.right() + 8 : r.left(), top ? r.bottom() + 2 : std::max(4.f, r.top() - h - 4)});
 }
 
 // ---- the menus

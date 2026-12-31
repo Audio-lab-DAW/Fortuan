@@ -420,6 +420,12 @@ void testApplied(const std::string& out) {
   }
 }
 
+// a song's tab, with or without the dot of an unsaved change
+template <class R> View* songTab(R& r, const std::string& name) {
+  View* v = r.find(r.win().root(), "tab • " + name);
+  return v ? v : r.find(r.win().root(), "tab " + name);
+}
+
 // a log-off (as an update or a crash) asks nothing: what was open comes back as it was, a never-saved song too (Ilja, 14 Dec 2026)
 void testComesBack(const std::string& out) {
   const std::string dir = (fs::path(out) / "state" / "back").string();
@@ -1809,7 +1815,11 @@ void testHowItWorks(const std::string& out) {
       r.app->pointer({e, w.centerX() * r.win().zoom(), w.centerY() * r.win().zoom(), 0, 1, 0});
     r.settle(0.4);
     r.shot("what-is-new-show-me");
-    check(r.findAny("Words on transport bar") != nullptr, "What is new: Show me opens the Settings page of the change");
+    const ChangeGuide* led = nullptr;  // the first change in the list whose button it is
+    for (auto& n : notes)
+      if (const ChangeGuide* g = guideFor(n.title); !led && g && !g->show.empty() && compareVersions(n.version, r.fr().updater.current()) <= 0) led = g;
+    if (led && led->show.rfind("settings:", 0) == 0)
+      check(r.findAny("Words on transport bar") != nullptr, "What is new: Show me opens the Settings page of the change");
   }
   r.closeAll();
   r.fr().shutdown();

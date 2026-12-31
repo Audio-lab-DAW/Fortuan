@@ -84,12 +84,14 @@ class ShapeshiftAdapt : public ui::View {
   void sync();
   ui::Toggle* toggle(int i) const { return fToggle[i]; }  // Adapt, Timing, Variants, Shapes
   ui::Button* map() const { return fMap; }
+  ui::Button* undo() const { return fUndo; }
+  ui::Button* clear() const { return fClear; }
 
  private:
   Controllers& fC;
   ui::Toggle* fToggle[4] = {};
   ui::Label* fOffer = nullptr;
-  ui::Button *fMap = nullptr, *fNo = nullptr;
+  ui::Button *fMap = nullptr, *fNo = nullptr, *fUndo = nullptr, *fClear = nullptr;
 };
 
 class ShapeshiftView : public ui::Box {

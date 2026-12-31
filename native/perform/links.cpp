@@ -50,6 +50,12 @@ std::vector<Voice> voicesOf(const Section& s) {
     v.back().slices.push_back(i);
   };
   for (int i : order) add(byKind[{s.slices[(size_t)i].stem, s.slices[(size_t)i].kind}], i), add(byStem[s.slices[(size_t)i].stem], i);
+  // nobody plays along with what can't be heard: next to nothing against the loudest of its stem. It stays the song's
+  std::map<int, float> loud;
+  for (auto& x : s.slices) loud[x.stem] = std::max(loud[x.stem], x.gain);
+  auto silent = [&](const Event& e) { return std::none_of(e.slices.begin(), e.slices.end(), [&](int i) { return s.slices[(size_t)i].gain > .08f * loud[s.slices[(size_t)i].stem]; }); };
+  for (auto& [k, evs] : byKind) std::erase_if(evs, silent);
+  for (auto& [k, evs] : byStem) std::erase_if(evs, silent);
   std::vector<Voice> out;
   std::map<int, int> parts;
   for (auto& [k, evs] : byKind) {
@@ -124,12 +130,6 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
   std::vector<std::vector<double>> on(vs.size());
   for (size_t j = 0; j < vs.size(); ++j) for (auto& e : vs[j].ev) on[j].push_back(e.at), all.push_back(e.at);
   std::sort(all.begin(), all.end());
-  // nobody plays along with what can't be heard: next to nothing against the loudest of its stem
-  std::map<int, float> loud;
-  for (auto& x : s.slices) loud[x.stem] = std::max(loud[x.stem], x.gain);
-  std::vector<std::vector<char>> heard(vs.size());
-  for (size_t j = 0; j < vs.size(); ++j)
-    for (auto& e : vs[j].ev) heard[j].push_back(std::any_of(e.slices.begin(), e.slices.end(), [&](int i) { return s.slices[(size_t)i].gain > .05f * loud[s.slices[(size_t)i].stem]; }));
 
   // the player's lateness: where the pads together agree best with the sounds (each pad with the one it fits best). A little
   // lateness is more likely than a lot: at a fast tempo the next sixteenth is only 90 ms away
@@ -170,7 +170,6 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
       f /= (double)h.size();
       for (size_t e = 0; e < on[j].size(); ++e) {
         const double o = on[j][e];
-        if (!heard[j][e]) continue;
         for (double t = o + s.len * std::ceil((first - o) / s.len); t <= last; t += s.len) {
           const auto k = std::lower_bound(h.begin(), h.end(), t + off);
           double m = 1e9;
@@ -234,7 +233,7 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
       if (std::fabs(nearest(on[j], x - off, s.len, &e)) * sec < .11) ++claims[{j, e}].by[i];
     }
   }
-  std::vector<std::vector<int>> mine(pads.size());
+  std::vector<std::vector<int>> mine(pads.size()), heads(pads.size());
   std::vector<int> owner(s.slices.size(), -1);
   for (int whole = 0; whole < 2; ++whole)
     for (size_t j = 0; j < vs.size(); ++j) {
@@ -248,9 +247,11 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
       if (taken.empty()) continue;
       for (size_t e = 0; e < vs[j].ev.size(); ++e) {  // a moment nobody hit goes with the one before it
         auto k = std::upper_bound(taken.begin(), taken.end(), e, [](size_t a, auto& b) { return a < b.first; });
-        if (!heard[j][e] && (k == taken.begin() || std::prev(k)->first != e)) continue;  // but what can't be heard stays the song's
         const int who = k == taken.begin() ? taken.back().second : std::prev(k)->second;
-        for (int i : vs[j].ev[e].slices) if (owner[(size_t)i] < 0) owner[(size_t)i] = who, mine[(size_t)who].push_back(s.slices[(size_t)i].id);
+        for (int i : vs[j].ev[e].slices) if (owner[(size_t)i] < 0) {
+          owner[(size_t)i] = who; mine[(size_t)who].push_back(s.slices[(size_t)i].id);
+          if (k != taken.begin() && std::prev(k)->first == e) heads[(size_t)who].push_back(s.slices[(size_t)i].id);
+        }
       }
     }
   for (size_t i = 0; i < pads.size(); ++i) {
@@ -261,22 +262,76 @@ Learned learn(const Section& s, const std::vector<Hit>& hits, int cols, int rows
       const double n = (double)byPad[pads[i]].size();
       l.stem = v.stem; l.kind = v.kind; l.note = v.note;
       l.sure = (float)(agree[i][(size_t)got[i]] * n / (n + .5));
-      l.slices = mine[i];
+      l.slices = mine[i]; l.heads = heads[i];
     }
     out.links.push_back(std::move(l));
   }
+  out.shapes = shapesOf(s, out.links, cols, rows);
+  return out;
+}
+
+std::vector<Shape> shapesOf(const Section& s, const std::vector<Link>& links, int cols, int rows) {
   std::set<int> other;  // stems with something else than drums (kinds 0 to 3): the drums are one instrument, also when they come in two stems
   for (auto& x : s.slices) if (x.kind < 0 || x.kind > 3) other.insert(x.stem);
-  out.shapes = shapesOf(pads, cols, rows, [&](int p) { const Link* l = out.of(p); return !l || l->sure <= .5f || l->stem < 0 ? -1 : other.count(l->stem) ? l->stem : 1000; });
+  std::vector<int> pads;
+  for (auto& k : links) pads.push_back(k.pad);
+  std::sort(pads.begin(), pads.end());
+  return shapesOf(pads, cols, rows, [&](int p) {
+    for (auto& k : links) if (k.pad == p) return k.sure <= .5f || k.stem < 0 ? -1 : other.count(k.stem) ? k.stem : 1000;
+    return -1;
+  });
+}
+
+Learned learnMore(const Section& s, const Learned& before, const std::vector<Hit>& hits, int cols, int rows) {
+  if (before.links.empty()) return learn(s, hits, cols, rows);
+  if (hits.empty()) return before;
+  auto good = [](const Link& k) { return k.sure >= .5f && k.stem >= 0; };
+  std::set<int> played, taken;
+  for (auto& h : hits) played.insert(h.pad);
+  for (auto& k : before.links) if (!played.count(k.pad) && good(k)) taken.insert(k.slices.begin(), k.slices.end());
+  Section rest = s;
+  std::erase_if(rest.slices, [&](const Slice& x) { return taken.count(x.id) > 0; });
+  const Learned now = learn(rest, hits, cols, rows), whole = taken.empty() ? now : learn(s, hits, cols, rows);
+  Learned out;
+  out.late = hits.size() >= 8 ? whole.late : before.late;
+  for (auto& k : whole.links) {
+    const Link* n = now.of(k.pad);
+    const Link* was = before.of(k.pad);
+    Link best = n ? *n : k;
+    if (!good(best) || best.slices.empty() || k.sure > best.sure + .2f) {  // it plays with a sound that another pad has: they share it
+      if (good(k)) best = k; else if (was && was->stem >= 0) best = *was;
+    }
+    out.links.push_back(std::move(best));
+  }
+  for (auto& k : before.links) if (!played.count(k.pad)) out.links.push_back(k);
+  // every slice has one pad: those that were not played again first, then the surer one
+  std::set<int> have;
+  std::vector<Link*> order;
+  for (auto& k : out.links) order.push_back(&k);
+  std::stable_sort(order.begin(), order.end(), [&](auto* a, auto* b) { return std::make_tuple(played.count(a->pad) > 0 || !good(*a), -a->sure) < std::make_tuple(played.count(b->pad) > 0 || !good(*b), -b->sure); });
+  for (auto* k : order) {
+    std::erase_if(k->slices, [&](int id) { return !have.insert(id).second; });
+    std::erase_if(k->heads, [&](int id) { return std::find(k->slices.begin(), k->slices.end(), id) == k->slices.end(); });
+  }
+  std::sort(out.links.begin(), out.links.end(), [](auto& a, auto& b) { return a.pad < b.pad; });
+  out.shapes = shapesOf(s, out.links, cols, rows);
   return out;
+}
+
+int homePad(const Learned& l, int cols, int rows) {
+  if (l.links.empty()) return -1;
+  for (int p : {cols * rows - 1, cols * (rows - 1), cols - 1, 0}) if (!l.of(p)) return p;
+  for (int p = cols * rows - 1; p >= 0; --p) if (!l.of(p)) return p;
+  return -1;
 }
 
 std::vector<Free> freePads(const Learned& l, int cols, int rows) {
   std::vector<Free> out;
   std::vector<char> inside((size_t)(cols * rows));
   for (auto& s : l.shapes) for (int p : s.holes) if (p >= 0 && p < cols * rows) inside[(size_t)p] = 1;
+  const int home = homePad(l, cols, rows);
   for (int b = 0; b < cols * rows; ++b) {
-    if (l.of(b)) continue;
+    if (l.of(b) || b == home) continue;
     double best = 1e9;
     Free f{b, -1, 1, 0};
     for (auto& k : l.links) {
@@ -300,6 +355,8 @@ Table::Table(const Section& s, const Learned& l, const std::vector<Vary>& v, int
   std::set<int> taken;
   fVary = v;
   std::sort(fVary.begin(), fVary.end(), [](auto& a, auto& b) { return std::tie(a.of, a.amount, a.id) < std::tie(b.of, b.amount, b.id); });
+  for (auto& x : fVary) fOf.push_back({x.id, x.of});
+  std::sort(fOf.begin(), fOf.end());
 
   // the taken moments again, now from the slices: a pad's slices in a row, cut where the player hits
   for (auto& k : l.links) {
@@ -335,12 +392,91 @@ Table::Table(const Section& s, const Learned& l, const std::vector<Vary>& v, int
     if (f.pad >= PADS || f.lead >= PADS || fPad[(size_t)f.pad].voices || !fPad[(size_t)f.lead].voices) continue;
     Pad& p = fPad[(size_t)f.pad];
     p.lead = f.lead; p.ring = f.ring; p.amount = f.amount;
+    fFree.push_back(f.pad);
+    p.leads0 = (int)fLeads.size();
+    for (auto& k : l.links) if (k.pad >= 0 && k.pad < PADS && fPad[(size_t)k.pad].voices) fLeads.push_back(k.pad);
+    p.leads = (int)fLeads.size() - p.leads0;
+    auto far = [&](int q) { return q == f.lead ? -1. : std::hypot(q % cols - f.pad % cols, q / cols - f.pad / cols); };
+    std::stable_sort(fLeads.begin() + p.leads0, fLeads.end(), [&](int a, int b) { return far(a) < far(b); });
   }
+  std::stable_sort(fFree.begin(), fFree.end(), [&](int a, int b) { auto &x = fPad[(size_t)a], &y = fPad[(size_t)b]; return std::tie(x.ring, x.amount) < std::tie(y.ring, y.amount); });
+  std::map<int, int> rank;
+  for (int q : fFree) fPad[(size_t)q].rank = rank[fPad[(size_t)q].lead]++;
+  for (auto& x : fVoice) {
+    const auto a = std::lower_bound(fVary.begin(), fVary.end(), x.slice, [](const Vary& y, int id) { return y.of < id; });
+    x.vary0 = (int)(a - fVary.begin());
+    while (x.vary0 + x.varies < (int)fVary.size() && fVary[(size_t)(x.vary0 + x.varies)].of == x.slice) ++x.varies;
+  }
+  if (const int h = homePad(l, cols, rows); h < PADS) fHome = h;
+}
+
+int Table::voiceAt(const Pad& p, double x) const {
+  const auto b = fVoice.begin() + p.voice0, end = b + p.voices;
+  const auto it = std::upper_bound(b, end, x + 1. / 3, [](double t, const Voice& v) { return t < v.at; });
+  return (int)((it == b ? std::prev(end) : std::prev(it)) - fVoice.begin());
+}
+
+// The free pads choose one after the other, the nearest first, each what no other has: so this pad's answer is what is left for it, and
+// a pad further out never changes one further in. First the variations of the sound beside it, then of the other pads' sounds, then of
+// the ones before. A few microseconds at most.
+Play Table::variation(int pad, double x, long long round, float reach, int open, const Bias* bias, int& base) const {
+  std::array<int, PADS> used;
+  int n = 0;
+  auto is = [&](int id) { return std::find(used.begin(), used.begin() + n, id) == used.begin() + n; };
+  auto baseOf = [&](const Pad& p) { return fVoice[(size_t)voiceAt(fPad[(size_t)p.lead], x)].slice; };
+  auto heldAt = [&](int q) { return bias && bias->held[(size_t)q].load(std::memory_order_relaxed) >= 0 ? bias->pinned(q, baseOf(fPad[(size_t)q])) : -1; };
+  auto play = [&](int id) {
+    if (id < -1) return Play{-2 - id, -1, 0};
+    const auto it = std::lower_bound(fOf.begin(), fOf.end(), std::pair<int, int>{id, std::numeric_limits<int>::min()});
+    return it != fOf.end() && it->first == id ? Play{it->second, id, 0} : Play{};
+  };
+  base = baseOf(fPad[(size_t)pad]);
+  if (bias) {
+    if (const int id = heldAt(pad); id != -1) if (const Play y = play(id); y.slice >= 0) return y;
+    for (int q : fFree) if (const int id = heldAt(q); id != -1 && n < PADS / 2) used[(size_t)n++] = id;
+  }
+  for (int q : fFree) {
+    const Pad& p = fPad[(size_t)q];
+    if (p.ring > open) break;
+    if (q != pad && heldAt(q) != -1) continue;
+    const int stays = bias ? bias->held[(size_t)q].load(std::memory_order_relaxed) : -1;
+    const long long turn = p.rank + (stays >= 0 ? stays : round);
+    int id = -1;
+    for (int back = 0; back < 4 && id == -1; ++back)
+      for (int k = 0; k < p.leads && id == -1; ++k) {
+        const Pad& from = fPad[(size_t)fLeads[(size_t)(p.leads0 + k)]];
+        if (back >= from.voices) continue;
+        const Voice& v = fVoice[(size_t)(from.voice0 + (voiceAt(from, x) - from.voice0 + from.voices - back) % from.voices)];
+        std::array<std::pair<float, int>, 16> o;
+        const int all = std::min(v.varies, 16);
+        if (!all) continue;
+        for (int i = 0; i < all; ++i) {
+          const Vary& y = fVary[(size_t)(v.vary0 + i)];
+          const int at = bias ? bias->varyAt(y.id) : -1;
+          o[(size_t)i] = {y.amount - (at >= 0 ? .3f * bias->like[(size_t)at].load(std::memory_order_relaxed) : 0), y.id};
+        }
+        std::sort(o.begin(), o.begin() + all);
+        const int w = std::max(1, all - (int)std::lround(std::fabs(reach - .5f) * 2 * (float)(all - 1))), first = reach > .5f ? all - w : 0;
+        for (int i = 0; i < w && id == -1; ++i)
+          if (const int c = o[(size_t)(first + (turn + i) % w)].second; is(c)) id = c;
+      }
+    for (int back = 0; back < 4 && id == -1; ++back)  // nothing made for these sounds: the song's own
+      for (int k = 0; k < p.leads && id == -1; ++k) {
+        const Pad& from = fPad[(size_t)fLeads[(size_t)(p.leads0 + k)]];
+        if (back >= from.voices) continue;
+        if (const int c = -2 - fVoice[(size_t)(from.voice0 + (voiceAt(from, x) - from.voice0 + from.voices - back) % from.voices)].slice; is(c)) id = c;
+      }
+    if (id == -1) id = -2 - baseOf(p);
+    if (q == pad) return play(id);
+    if (n < PADS) used[(size_t)n++] = id;
+  }
+  return {base, -1, 0};
 }
 
 Plays Table::hit(int pad, double beat, float you, float reach, int open, const Bias* bias) {
   Plays out;
   if (pad < 0 || pad >= PADS || !std::isfinite(beat)) return out;
+  if (pad == fHome) { out.kind = Plays::Home; return out; }
   const Pad& p = fPad[(size_t)pad];
   const double x = wrap(beat, fLen);
   const long long round = (long long)std::floor(beat / fLen);
@@ -364,25 +500,17 @@ Plays Table::hit(int pad, double beat, float you, float reach, int open, const B
       return out;
     }
   }
-  const Pad& from = p.lead >= 0 ? fPad[(size_t)p.lead] : p;
-  if (!from.voices || (p.lead >= 0 && p.ring > open)) return out;
-  // what its sound does at this place of the song: the one that began last
-  const auto b = fVoice.begin() + from.voice0, end = b + from.voices;
-  auto it = std::upper_bound(b, end, x + 1. / 3, [](double t, const Voice& v) { return t < v.at; });
-  const int slice = it == b ? std::prev(end)->slice : std::prev(it)->slice;
+  if (p.lead >= 0 ? p.ring > open : !p.voices) return out;
   out.kind = Plays::Variation;
   out.n = 1;
-  out.play[0] = {slice, -1, 0};
-  const float want = reach < .5f ? p.amount * 2 * reach : p.amount + (1 - p.amount) * (2 * reach - 1);
-  float best = p.lead >= 0 ? 1e9f : .1f;  // its own pad at another moment: the song's own sound, unless a very close one is there
-  for (auto q = std::lower_bound(fVary.begin(), fVary.end(), slice, [](const Vary& a, int s) { return a.of < s; }); q != fVary.end() && q->of == slice; ++q) {
-    float d = std::fabs(q->amount - want);
-    if (bias && p.lead >= 0) {
-      if (const int k = bias->varyAt(q->id); k >= 0) d -= .3f * bias->like[(size_t)k].load(std::memory_order_relaxed);
-      if (bias->pinned(pad, slice) == q->id) d = -1;
-    }
-    if (d < best) best = d, out.play[0].vary = q->id;
-  }
+  if (p.lead >= 0) { out.play[0] = variation(pad, x, round, reach, open, bias, out.base); return out; }
+  // its own pad at another moment: the song's own sound, unless a very close one is there
+  const Voice& v = fVoice[(size_t)voiceAt(p, x)];
+  out.play[0] = {v.slice, -1, 0};
+  const float want = std::max(0.f, 2 * reach - 1);
+  float best = .1f;
+  for (int i = 0; i < v.varies; ++i)
+    if (const Vary& q = fVary[(size_t)(v.vary0 + i)]; std::fabs(q.amount - want) < best) best = std::fabs(q.amount - want), out.play[0].vary = q.id;
   return out;
 }
 

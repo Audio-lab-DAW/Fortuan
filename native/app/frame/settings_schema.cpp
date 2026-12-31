@@ -321,7 +321,6 @@ std::vector<SettingTab> build() {
   t.push_back({"arrange", "Arrange", {
     H("Grid"),
     C("arrange.snap", "Snap", "auto", {"auto|Smart: follows the zoom and what is there"}, "Same as the Grid button over the tracks"),
-    T("arrange.partFlags", "Song parts as flags", false, "Flags and lines in place of coloured blocks and shading", "sections verse chorus markers"),
     H("Loop"),
     C("arrange.loopAt", "Loop button and key", "playhead", {"playhead|Best bars at playhead", "last|Last loop again"}, "Best bars: takes the bars around the playhead that go round without a gap", "smart loop cycle seamless perfect automatic"),
     C("arrange.loopLength", "Smart loop length", "0", {"0|Best fit", "1|1 bar", "2|2 bars", "4|4 bars", "8|8 bars", "16|16 bars"}, "Best fit: 1 to 8 bars, whichever goes round best", "loop bars automatic"),
