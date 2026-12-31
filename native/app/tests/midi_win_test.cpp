@@ -68,6 +68,7 @@ struct Known { std::wstring name, endpoint; UINT number; BYTE group; INT32 flow;
 std::vector<Known> known;
 std::vector<Sent> sent;
 std::atomic<IReceived*> listener{nullptr};
+std::atomic<bool> hold{false};  // the service is not up yet
 std::atomic<int> made{0}, dropped{0}, slowMs{0}, lives{0};
 INT32 mode = 0;
 bool present = true, opens = true;
@@ -146,7 +147,7 @@ struct Maker : Insp<ISessionStatics> {
   HRESULT STDMETHODCALLTYPE Create(HSTRING, ISession** r) override { *r = new Session; return S_OK; }
 };
 struct Api : Insp<IApi> {
-  HRESULT STDMETHODCALLTYPE EnsureServiceAvailable(boolean* r) override { *r = 1; return S_OK; }
+  HRESULT STDMETHODCALLTYPE EnsureServiceAvailable(boolean* r) override { while (hold) Sleep(1); *r = 1; return S_OK; }
   HRESULT STDMETHODCALLTYPE GetCurrentlySelectedApiMode(INT32* r) override { *r = mode; return S_OK; }
 };
 HRESULT factory(HSTRING, REFIID id, void** r) {
@@ -188,6 +189,7 @@ int main() {
   }
   P::said.clear();
   {
+    P::hold = true;
     auto M = makePlatformMidi();
     std::vector<std::pair<std::vector<uint8_t>, double>> got;  // and the fine value
     std::vector<std::vector<uint8_t>> clock;
@@ -195,6 +197,7 @@ int main() {
     M->onMessage = [&](const std::string& id, const uint8_t* b, size_t n) { if (id == "in:Keys") got.push_back({{b, b + n}, midiFine().on ? midiFine().v : -1}); age = midiEventAge(); };
     M->onSync = [&](const std::string&, const uint8_t* b, size_t n) { clock.push_back({b, b + n}); };
     M->open("in:Keys"); M->open("out:Keys"); M->open("out:Old box");
+    P::hold = false;
     check(until([] { return P::did("close in 0") && P::did("close out 1") && P::listener.load(); }), "ports opened before the service ran move over to it");
     check(P::made == 1, "input and output of a device share one connection");
     check(!P::did("close out 2") && !M->sendAt("out:Old box", (const uint8_t*)"\xF8", 1, midiNowNs()), "a port the service calls by another name stays with WinMM");
@@ -228,7 +231,9 @@ int main() {
     P::outs.erase(P::outs.begin() + 1);
     bool told = false;
     M->onPortsChanged = [&] { told = true; };
-    SendMessageW(FindWindowExW(HWND_MESSAGE, nullptr, L"FortuanMidiSink", nullptr), WM_DEVICECHANGE, DBT_DEVICEREMOVECOMPLETE, 0);
+    HWND sink = nullptr;  // this program's own: another copy of the test may run
+    for (DWORD pid = 0; pid != GetCurrentProcessId() && (sink = FindWindowExW(HWND_MESSAGE, sink, L"FortuanMidiSink", nullptr));) GetWindowThreadProcessId(sink, &pid);
+    SendMessageW(sink, WM_DEVICECHANGE, DBT_DEVICEREMOVECOMPLETE, 0);
     check(until([&] { return told && P::dropped == 1; }) && !M->send("out:Keys", on, 3), "a device that is unplugged is let go");
     P::ins = {{L"Keys"}, {L"Old box"}};
     P::outs.insert(P::outs.begin() + 1, P::Dev{L"Keys"});
