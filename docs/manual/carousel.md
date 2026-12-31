@@ -59,12 +59,12 @@ Turn it slowly and it is a music box. Turn it fast and the plucks melt into a bo
 
 ## Presets
 - **Music boxes**: Music Box, Toy Shop, Frozen Music Box, Thumb Wheel.
-- **Strings**: Clockwork Guitar, Hammered Storm.
-- **Bass**: Bass Wheel.
-- **Bells and glass**: Bell Ringers, Sparks off the Rim, Under the Pagoda.
-- **Wood and skins**: Wooden Wheel, Two Marimbas, Ring of Drums.
+- **Strings**: Clockwork Guitar, Hammered Storm, Wire Sixteenths, Glass Harp Wheel.
+- **Bass**: Bass Wheel, Sub Wheel, Rubber Band Bass.
+- **Bells and glass**: Bell Ringers, Sparks off the Rim, Under the Pagoda, Bronze Clock, Crystal Triplets.
+- **Wood and skins**: Wooden Wheel, Two Marimbas, Ring of Drums, Log Drums.
 - **Bowed**: Wet Fingers on Glass.
-- **Rhythm from your chord**: Keys on a Wheel, Five Pins, No Repeat.
+- **Rhythm from your chord**: Keys on a Wheel, Five Pins, No Repeat, Chord Clockwork.
 
 ## How it works
 Every thing in the ring is up to 48 ringing tones that a touch sets in motion, each with its own length, so a string keeps its high tones at every
