@@ -335,7 +335,7 @@ Table::Table(const Section& s, const Learned& l, const std::vector<Vary>& v, int
   }
 }
 
-Plays Table::hit(int pad, double beat, float you, float reach, int open) {
+Plays Table::hit(int pad, double beat, float you, float reach, int open, const Bias* bias) {
   Plays out;
   if (pad < 0 || pad >= PADS || !std::isfinite(beat)) return out;
   const Pad& p = fPad[(size_t)pad];
@@ -372,8 +372,14 @@ Plays Table::hit(int pad, double beat, float you, float reach, int open) {
   out.play[0] = {slice, -1, 0};
   const float want = reach < .5f ? p.amount * 2 * reach : p.amount + (1 - p.amount) * (2 * reach - 1);
   float best = p.lead >= 0 ? 1e9f : .1f;  // its own pad at another moment: the song's own sound, unless a very close one is there
-  for (auto q = std::lower_bound(fVary.begin(), fVary.end(), slice, [](const Vary& a, int s) { return a.of < s; }); q != fVary.end() && q->of == slice; ++q)
-    if (const float d = std::fabs(q->amount - want); d < best) best = d, out.play[0].vary = q->id;
+  for (auto q = std::lower_bound(fVary.begin(), fVary.end(), slice, [](const Vary& a, int s) { return a.of < s; }); q != fVary.end() && q->of == slice; ++q) {
+    float d = std::fabs(q->amount - want);
+    if (bias && p.lead >= 0) {
+      if (const int k = bias->varyAt(q->id); k >= 0) d -= .3f * bias->like[(size_t)k].load(std::memory_order_relaxed);
+      if (bias->pinned(pad, slice) == q->id) d = -1;
+    }
+    if (d < best) best = d, out.play[0].vary = q->id;
+  }
   return out;
 }
 

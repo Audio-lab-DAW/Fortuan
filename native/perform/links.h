@@ -5,7 +5,9 @@
 //   What no pad took over plays on by itself. Other pads, or other moments, are variations.
 // Times are beats from the start of the section; the section goes round, so hits of several rounds count on (at >= len).
 #pragma once
+#include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -49,6 +51,27 @@ struct Plays {
   std::array<Play, MAX> play;
 };
 
+// What adapting changed (adapt.h): written on the app's thread, read by the sound thread while it plays. The ids never change.
+struct Bias {
+  static constexpr int PADS = 128;
+  Bias(const std::vector<Slice>& s, const std::vector<Vary>& v) {
+    for (auto& x : s) slices.push_back(x.id);
+    for (auto& x : v) varies.push_back(x.id);
+    std::sort(slices.begin(), slices.end()); std::sort(varies.begin(), varies.end());
+    like = std::vector<std::atomic<float>>(varies.size());
+    pin = std::vector<std::atomic<int>>(slices.size() * PADS);
+    for (auto& x : pin) x = -1;
+  }
+  static int at(const std::vector<int>& a, int id) { const auto i = std::lower_bound(a.begin(), a.end(), id); return i == a.end() || *i != id ? -1 : (int)(i - a.begin()); }
+  int varyAt(int id) const { return at(varies, id); }
+  std::atomic<int>* pinOf(int pad, int slice) { const int i = at(slices, slice); return i < 0 || pad < 0 || pad >= PADS ? nullptr : &pin[(size_t)i * PADS + (size_t)pad]; }
+  int pinned(int pad, int slice) const { const int i = at(slices, slice); return i < 0 || pad < 0 || pad >= PADS ? -1 : pin[(size_t)i * PADS + (size_t)pad].load(std::memory_order_relaxed); }
+  std::vector<int> slices, varies;          // ids, rising
+  std::array<std::atomic<float>, PADS> late{};  // seconds, of a pad against the others
+  std::vector<std::atomic<float>> like;     // 0..1, of each variation
+  std::vector<std::atomic<int>> pin;        // slice, pad: the variation it keeps, or -1
+};
+
 class Table {
  public:
   static constexpr int PADS = 128;
@@ -57,7 +80,7 @@ class Table {
   // you: 0..1, how much the player is pulled to the song: an early hit waits for its place, a late one sounds at once
   // reach: how far variations go from the song: 0 near, .5 as far as the pad lies from its shape, 1 far
   // open: free pads up to this ring sound
-  Plays hit(int pad, double beat, float you = 0, float reach = .5f, int open = PADS);
+  Plays hit(int pad, double beat, float you = 0, float reach = .5f, int open = PADS, const Bias* bias = nullptr);
   const std::vector<int>& backing() const { return fBacking; }  // slices that no pad took over: they play on by themselves
   int leads(int pad) const { return pad >= 0 && pad < PADS ? fPad[(size_t)pad].lead : -1; }  // a variation pad: the linked pad it comes from
   void restart() { for (auto& e : fEvents) e.round = -1; }

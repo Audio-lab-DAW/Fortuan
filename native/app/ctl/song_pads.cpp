@@ -220,12 +220,13 @@ bool SongPads::tick() {
   if (fRead.valid() && fRead.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
     auto [l, err] = fRead.get();
     fErr = err;
-    if (l) { fDeck->load(std::move(l)); fDeck->follow(fFollow); fDeck->reach(fReach); fDeck->band(fBand); fDeck->rescue(fRescue); fSaid = {}; }
+    if (l) { fDeck->load(std::move(l)); fDeck->follow(fFollow); fDeck->reach(fReach); fDeck->band(fBand); fDeck->rescue(fRescue); fDeck->adapt(fAdapt); fSaid = {}; }
     learned();
     if (routed) routed();
     news = true;
   }
   if (fDeck->tick()) { learned(); news = true; }
+  if (const auto o = offerText(); o != fOffered) { fOffered = o; news = true; if (changed) changed(); }
   for (auto& h : fDeck->heard()) if (h.pad >= 0 && h.pad < 64) { fSaid[(size_t)h.pad] = h; news = true; }
   return news;
 }
@@ -268,13 +269,12 @@ void SongPads::put(int dial, int row, perform::Macro m) {
   x.on(was, b);
 }
 
-const char* SongPads::dialName(int i) { static const char* n[] = {"Follow", "Vary", "Backing", "Takeover"}; return n[i & 3]; }
+const char* SongPads::dialName(int i) { static const char* n[] = {"Follow", "Vary", "Backing", "Takeover", "Adapt", "Timing", "Variants", "Shapes"}; return n[i & 7]; }
 std::string SongPads::dialText(int i) const {
   switch (i) {
     case 0: return fFollow < .005f ? "Grid" : std::fabs(fFollow - 1) < .005f ? "Player" : std::to_string((int)std::lround(fFollow * 100)) + "%";
     case 1: return std::to_string((int)std::lround(fReach * 100)) + "%";
-    case 2: return fBand ? "On" : "Off";
-    default: return fRescue ? "On" : "Off";
+    default: return flag(i) ? "On" : "Off";
   }
 }
 void SongPads::follow(float f) { fFollow = std::clamp(f, 0.f, 2.f); fDeck->follow(fFollow); }
@@ -284,8 +284,42 @@ void SongPads::turn(int i, int c) {
     fClicks += c;
     if (const int go = fClicks / 6) { fClicks -= go * 6; fReach = std::clamp(fReach + .25f * (float)go, 0.f, 1.f); fDeck->reach(fReach); }
   }
-  if (i == 2) { fBand = c > 0; fDeck->band(fBand); }
-  if (i == 3) { fRescue = c > 0; fDeck->rescue(fRescue); }
+  if (i > 1 && c) flip(i, c > 0);
+}
+void SongPads::press(int i) { if (i > 1 && i < DIALS) flip(i, !flag(i)); }
+bool SongPads::flag(int i) const {
+  const bool f[] = {fBand, fRescue, fAdapt.on, fAdapt.timing, fAdapt.variants, fAdapt.shapes};
+  return i > 1 && i < DIALS && f[i - 2];
+}
+void SongPads::flip(int i, bool on) {
+  if (flag(i) == on) return;
+  if (i == 2) { fBand = on; fDeck->band(on); return; }
+  if (i == 3) { fRescue = on; fDeck->rescue(on); return; }
+  auto a = fAdapt;
+  (i == 4 ? a.on : i == 5 ? a.timing : i == 6 ? a.variants : a.shapes) = on;
+  adapt(a);
+}
+void SongPads::adapt(perform::Adapting a) {
+  if (a == fAdapt) return;
+  fAdapt = a;
+  fDeck->adapt(a);
+  fOffered = offerText();
+  if (keep) keep(a);
+  if (changed) changed();
+}
+void SongPads::answer(bool map) {
+  if (map) fDeck->map(), learned(); else fDeck->refuse();
+  fOffered = offerText();
+  if (changed) changed();
+}
+std::string SongPads::offerText() const {
+  const auto& o = fDeck->offer();
+  if (!o.any() || !ready()) return {};
+  std::vector<int> stems;
+  std::string t = o.shape.name();
+  for (auto& k : o.links)
+    if (std::find(stems.begin(), stems.end(), k.stem) == stems.end()) stems.push_back(k.stem), t += ", " + fDeck->loop()->stemNames[(size_t)k.stem];
+  return t;
 }
 
 }  // namespace fn::ctl

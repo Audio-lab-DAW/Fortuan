@@ -151,6 +151,11 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   Delete forgets, Left / Right choose the song. The strip and Shift + dial 1 share the speed (0 = the song's, 1 = yours, 2 = more than
   yours); Shift + dial 2 how far the other pads go (0 to 100 % in five steps), 3 the rest of the song, 4 whether the song fills in for a
   pad you leave alone (off at first). The pads beside yours vary first; after every 8 bars in which you play, a ring further out opens.
+  In Perform it goes on adapting (`native/perform/adapt.*`), right away, in three kinds, each with a switch, and one for all: **Timing** (how early
+  or late a pad is hit against the others, taken out by the clock that follows), **Variants** (a variation played again at its place comes up
+  sooner on other free pads) and **Shapes** (free pads played the same for three rounds are offered as a new shape: New maps them, Delete
+  does not). No pad in use changes its sound and no mapped pad loses one. The switches are Shift + dial 5 to 8 or the thin button above them,
+  and the row under the song in the Shapeshift window; both are one state (`SongPads::adapting`, setting `push.adaptOff`).
   The dials turn sixteen effects (`native/perform/macros.*`), two each, and the two thin rows switch them, several at once: Stutter /
   Filter, Gate / Echo, Pump / Reverb, Slow / Reverse, Swing / Pitch, Drive / Crush, Vary / Width, Build / Freeze (upper / lower). A dial held still for a third of a second (not turned) shows the eight effects of one
   row in the pads under it, the top pad first: a hit there puts that effect on the dial's thin button (it changes places with the one
@@ -159,7 +164,10 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   sound read the same beat (`macroLight`), so a thin button does what the effect does; off = dim and still. The upper row has only red,
   amber, yellow and green: amber, and green for the dial in your hand; the lower one an effect's own colour in three strengths (`push_macro_light.h`). With both of a dial on, it turns the one switched on last.
   A hit lights its whole shape. A known pad stands brighter the surer the song is of it; a pad that can become a variation is dark on the Push and has a dashed frame
-  in the app's windows, a known one a thin line in its colour, and a frame that grows from a beat before it is due. The screen lists the shapes; while a dial or thin button is touched, the effects.
+  in the app's windows, a known one a thin line in its colour, and a frame that grows from a beat before it is due. The screen lists the shapes, how sure each is as a level going up; while a dial or thin button is touched, the effects.
+  Before there are shapes it draws the loop's sound (`ctl/push_wave.h`): 136 moments across (a cell's left and right half), up to
+  three lines high, average strength measured between the sound's own quiet and loud moments, silence a flat line, and while it
+  plays a line that moves. Over USB the screen has no upper or lower half cell and no grey.
   A hit goes from the MIDI thread to the sound thread (`DirectRoute::song`), never through the app's. The look of a pad is made in
   `push_song_light.h` only.
   **The window** (`shapeshift_view.*`, the command and menu entry "Shapeshift window"; the older Push window stays): the Push in 3D,
