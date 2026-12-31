@@ -1758,7 +1758,7 @@ void blurHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   b.look = PicHandle::Ring;
   b.reach = 9;
   o.push_back(b);
-  o.push_back(handle("hold", M.x(2 * M.at(0)), M.y(M.again()), kAmber, "Hold " + pct(M.hold) + ": how loud it goes round again", {"hold"},
+  o.push_back(handle("hold", M.x(2 * M.at(0)), M.y(M.again()), kAmber, "Feedback " + pct(M.hold) + ": how loud it goes round again", {"hold"},
                      [M](DeviceState& s, SkPoint p, SkPoint) { s.v["hold"] = clampd((M.B - p.y()) / ((M.B - M.T) * .92f) / .78 * 99, 0, 99); }));
 }
 
