@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>Lab check</title>
+<body style="font:20px -apple-system,sans-serif;background:#123;color:#fff;padding:40px"><h1>Lab check</h1><pre id="o"></pre>
+<script type="module">
+// What a Lab page needs, in the app's own window (platform/mac/labs_mac.mm, --lab-check): a file beside it, a kept pick that comes
+// back, a sound that starts, stops and says so. It says "all good" as a pick, which the check reads from the folder.
+const o = document.getElementById('o'), say = t => { o.textContent += t + '\n' };
+try {
+  const w = await (await fetch('words.json')).json(); say('file: ' + w.word);
+  const part = await fetch('words.json', { headers: { Range: 'bytes=0-1' } }); say('part of a file: ' + part.status);
+  const db = await claude.use('db');
+  say('from the web: ' + (await db.doc('answers/web').get()).data()?.pick);
+  let seen; const back = new Promise(r => seen = r);
+  db.collection('answers').onSnapshot(s => { if (s.docs.some(d => d.id === 'here')) seen() });
+  await db.doc('answers/here').set({ pick: 'A', at: Date.now() }); await back; say('pick kept');
+  localStorage.setItem('a', '1'); say('storage: ' + localStorage.getItem('a'));
+  const c = new AudioContext({ sampleRate: 96000 }), b = c.createBuffer(1, 48000, 96000), d = b.getChannelData(0), g = c.createGain();
+  for (let i = 0; i < d.length; i++) d[i] = Math.sin(i * 2 * Math.PI * 1000 / 96000) * .5;
+  g.connect(c.destination);
+  const s = c.createBufferSource(); s.buffer = b; s.connect(g);
+  const end = new Promise(r => s.onended = r), t0 = performance.now();
+  s.start(c.currentTime + .05); await end;
+  const ms = Math.round(performance.now() - t0); say('half a second of sound took ' + ms + ' ms, clock ' + c.currentTime.toFixed(2));
+  const ok = w.word === 'here' && part.status === 206 && ms > 400 && ms < 1500 && c.currentTime > .5;
+  await db.doc('answers/check').set({ pick: ok ? 'all good' : o.textContent, at: Date.now() }); say(ok ? 'all good' : 'NOT good');
+} catch (e) { say(String(e?.stack || e)); (await claude.use('db')).doc('answers/check').set({ pick: String(e), at: Date.now() }) }
+</script>

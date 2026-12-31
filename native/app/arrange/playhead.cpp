@@ -1,4 +1,5 @@
 // Fortuan Native: the playhead's drawing parts (arrange/playhead.h).
+#include "core/ui/hdr.h"
 #include "arrange/playhead.h"
 
 #include <algorithm>
@@ -93,7 +94,7 @@ float lineTop(const Look& l, const Rows& r) {
   return r.a + std::round((r.b - r.a) / 2);
 }
 
-void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, float top, float bottom, bool dashed) {
+void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, float top, float bottom, bool dashed, float playing) {
   if (bottom <= top) return;
   const float lw = 1 / v->pixelScale() + (l.width - 1);
   const SkRect r = lineRect(v, l, px, top, bottom);
@@ -106,7 +107,7 @@ void line(SkCanvas* c, const View* v, const Look& l, SkColor col, float px, floa
     c->drawRect(SkRect::MakeLTRB(px - 6 - lw / 2, top, px + 6 + lw / 2, bottom), fillP(withAlpha(col, 0.1f * a)));
     c->drawRect(SkRect::MakeLTRB(px - 2.5f - lw / 2, top, px + 2.5f + lw / 2, bottom), fillP(withAlpha(col, 0.2f * a)));
   }
-  c->drawRect(r, fillP(col));
+  c->drawRect(r, shinePaint(col, Shine::Playhead, playing));
 }
 
 void clipPiece(SkCanvas* c, const View* v, const Look& l, SkColor clip, float alpha, float px, float top, float bottom) {
