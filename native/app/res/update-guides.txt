@@ -8,6 +8,12 @@ menu: Right-click the marked part
 click: Pick Keep Going Into Drop
 play: Play across the drop and compare
 
+== Start my mix
+menu: Choose Mix > Start My Mix
+click: Untick what you do not want
+click: Press Apply
+listen: Play it, or press Undo
+
 == Real singer for Vocal
 add: Add Vocal to a track and write words
 click: Get the singer, a one-time download
