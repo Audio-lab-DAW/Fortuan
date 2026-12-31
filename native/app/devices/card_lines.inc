@@ -107,7 +107,7 @@
 {false, "bsig", "Bad connections"},
 {false, "pcard", "Punched tape"},
 {false, "thrt", "Talking sound"},
-{false, "catch", "Hears your notes"}, {false, "move", "Moves everything"}, {false, "heat", "Squash and heat"}, {false, "widen", "Wider, mono safe"}, {false, "chop", "Chopped repeats"},
+{false, "catch", "Hears your notes"}, {false, "move", "Moves everything"}, {false, "heat", "Squash and heat"}, {false, "widen", "Wider, mono safe"}, {false, "wear", "Tape and vinyl"}, {false, "chop", "Chopped repeats"},
 {true, "saw", "Bright, detuned"},
 {true, "square", "Hollow, retro"},
 {true, "sub", "Deep, round"},

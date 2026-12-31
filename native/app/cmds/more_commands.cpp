@@ -716,6 +716,7 @@ void installMoreCommands(AppCore& app) {
   C("fx.move.add", "Add Move to selected track", "Insert", "move filter phaser pan tremolo wobble sweep", fxAdd("move"));
   C("fx.heat.add", "Add Distort to selected track", "Insert", "distort saturate overdrive warm squash heat", fxAdd("heat"));
   C("fx.widen.add", "Add Widen to selected track", "Insert", "widen wide stereo double detune", fxAdd("widen"));
+  C("fx.wear.add", "Add Tape & Vinyl to selected track", "Insert", "tape vinyl cassette wobble wow flutter hiss crackle lo-fi record", fxAdd("wear"));
   C("fx.chop.add", "Add Chop to selected track", "Insert", "chop pieces slices pitch echo granular", fxAdd("chop"));
   C("fx.ceiba.add", "Add Ceiba to selected track", "Insert", "ceiba tree ring resonator", fxAdd("ceiba"));
   C("fx.obsid.add", "Add Crystal Forest to selected track", "Insert", "crystal obsidian glass crack shatter distortion", fxAdd("obsid"));

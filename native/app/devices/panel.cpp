@@ -1541,6 +1541,9 @@ static bool lineRow(const std::vector<Cell>& cells) {
   return !cells.empty() && cells[0].choice && std::any_of(cells.begin(), cells.end(), [](const Cell& c) { return !c.choice && c.job == 3; });
 }
 // the width of a choice's button with its longest answer
+// a list in place of a strip where the strip would make the card too wide for a small window
+static bool asMenu(const DeviceDef& d, const ChoiceDef& ch) { return d.type == "comp" && ch.k == "style"; }
+
 static float choiceRoom(const ChoiceDef& ch) {
   size_t longest = 0;
   for (auto& o : ch.opts) longest = std::max(longest, o.second.size());
@@ -1571,7 +1574,7 @@ View* DevicePanel::buildGroup(View* page, const Section& s, bool title) {
       return;
     }
     if (castChoice(ch->k)) { addCast(picks, ch); return; }
-    if (!ch->tick() && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts)) {
+    if (!ch->tick() && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && !asMenu(fD, *ch) && ChoiceStrip::fits(ch->opts)) {
       auto* st = picks->add<ChoiceStrip>(shortChoiceName(ch->label), ch->opts, fD.color);
       if (title && ch->label == s.name) st->bare();
       st->onPick = [this, ch](const std::string& v) {
@@ -1801,7 +1804,7 @@ void DevicePanel::packGroups(View* page, const Tab& t, View* header) {
           if (cell.choice) {
             const ChoiceDef* ch = fD.choice(cell.k);
             if (!ch) continue;
-            const bool strip = !ch->tick() && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && ChoiceStrip::fits(ch->opts);
+            const bool strip = !ch->tick() && !ch->action() && !ch->presets() && !tableChoice(ch->k) && !modelChoice(ch->k) && !asMenu(fD, *ch) && ChoiceStrip::fits(ch->opts);
             float cw = 18;
             if (strip) { for (auto& o : ch->opts) cw += 6.4f * o.second.size() + 14; }
             else cw = choiceRoom(*ch) + (ticks(*ch, cells) ? 18 : 0);  // the box of a tick
