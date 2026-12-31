@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """One gate for all heavy background work on Ilja's Mac mini, and the watchdog behind it. See README.md.
-  gate.py run [--name N] [--now] [--jobs N] [--mem GB] [--wait MIN] -- command ...
+  gate.py run [--name N] [--analysis] [--jobs N] [--mem GB] [--wait MIN] -- command ...
+  gate.py pause [HOURS]   hold everything of ours now (no hours: until 'go');  gate.py go: carry on
   gate.py status          what runs, what is allowed right now, and why
   gate.py watch           the watchdog (LaunchAgent com.fortuan.gate)
   gate.py runner-start    GitHub runner hook: the job passes the same gate
@@ -8,7 +9,7 @@ Exit 75 = the gate did not start the job, or stopped it: use GitHub's Mac, or tr
 import ctypes, ctypes.util, fcntl, json, os, re, signal, struct, subprocess, sys, time
 
 HOME = os.environ.get("GATE_HOME") or os.path.expanduser("~/.fortuan-gate")
-LOCK, JOB, LOG, NOAI, BEAT, OFF, ROOM = (os.path.join(HOME, f) for f in ("lock", "job.json", "gate.log", "no-ai", "beat", "closed", "room.json"))
+LOCK, JOB, LOG, NOAI, BEAT, OFF, ROOM, PAUSE, HELD = (os.path.join(HOME, f) for f in ("lock", "job.json", "gate.log", "no-ai", "beat", "closed", "room.json", "pause", "held.json"))
 FAKE = os.environ.get("GATE_FAKE")  # tests only: a JSON file with made-up readings
 GB = 1 << 30
 
@@ -16,7 +17,11 @@ START_LEVEL = 45      # % of memory that must be free before a job starts (16 GB
 STOP_LEVEL = 25       # below this the watchdog stops our work; macOS itself warns far later
 KILL_LEVEL = 12       # below this it is ended without waiting for a clean exit
 AI_LEVEL = 55         # the local model takes 6 GB: it is loaded only above this while Ilja is away
-AI_BESIDE = 70, 30    # while Ilja uses the Mac: % free to load it (it takes about 36), % free to keep it
+AI_REST = 600         # after memory ran short the local AI waits this long, not loading again and again
+QUIET = 600           # seconds without input (and no video playing) before the local AI and analysis may work (Ilja, 31 Dec)
+OURS_MAX = 6 * GB     # one analysis may never hold more than this, day or night (31 Dec: ACE-Step held 12.3 GB)
+OURS_BESIDE = 2 * GB  # held beside Ilja it still keeps its memory: above this it is ended
+OURS_LIGHT = 180      # seconds of steady processor work before a program of ours counts as an analysis
 SWAP_START, SWAP_STOP = 2 * GB, 5 * GB
 DISK_START, DISK_STOP = 12 * GB, 5 * GB
 AI_IN = "the local AI is still in memory"
@@ -30,7 +35,7 @@ HEAVY = re.compile(r"^(clang(\+\+)?(-\d+)?|cc1(plus)?|ld|ld64(\..*)?|lld|gnumake
                    r"clap-validator|fortuan_native_.*)$")
 COMPILER = re.compile(r"^(clang(\+\+)?(-\d+)?|cc1(plus)?|ld|ld64(\..*)?|lld|rustc|swift-frontend|wasm-opt|dsymutil)$")
 OUR_TOOL = re.compile(r"(/claude-code[^/]*/|/\.local/(bin|share)/claude|/Runner\.(Worker|Listener)$|/(codex|copilot|agy|vibe)$)")
-OUR_DIRS = tuple(os.path.expanduser(p) for p in ("~/Desktop/Fortuan/", "~/actions-runner/", "~/.cache/fortuan-native/", "~/local-ai/")) + ("/private/tmp/claude-",)
+OUR_DIRS = tuple(os.path.expanduser(p) for p in ("~/Desktop/Fortuan/", "~/actions-runner/", "~/.cache/fortuan-native/", "~/local-ai/")) + ("/Volumes/External SSD/Claude extra/",) + ("/private/tmp/claude-",)
 
 libc = ctypes.CDLL("/usr/lib/libSystem.dylib", use_errno=True)
 
@@ -49,6 +54,26 @@ def idle():
     out = subprocess.run(["/usr/sbin/ioreg", "-c", "IOHIDSystem", "-d", "4"], capture_output=True, text=True, errors="ignore").stdout
     m = re.search(r'"HIDIdleTime" = (\d+)', out)
     return int(m[1]) / 1e9 if m else 0
+
+def watching():  # a film needs no mouse: an app that keeps the screen on counts as Ilja being there
+    if FAKE:
+        return fake().get("video", False)
+    out = subprocess.run(["/usr/bin/pmset", "-g", "assertions"], capture_output=True, text=True, errors="ignore").stdout
+    return any(m[1] not in ("caffeinate", "powerd", "Claude") for m in re.finditer(r"pid \d+\((.*?)\).* (?:PreventUserIdleDisplaySleep|NoDisplaySleepAssertion) ", out))
+
+def paused():  # Ilja's own pause button, with or without an end
+    try:
+        t = open(PAUSE).read().strip()
+        if t and float(t) < time.time():
+            os.remove(PAUSE); return False
+        return True
+    except ValueError:
+        return True
+    except OSError:
+        return False
+
+def swap_bad(r, limit):  # macOS leaves old pages in swap for hours: only a sign of trouble while memory is short too
+    return r["swap"] > limit and (r["level"] < 50 or r["pressure"] > 1)
 
 def reading():
     s = os.statvfs(os.path.expanduser("~"))
@@ -114,17 +139,19 @@ HOST = libc.mach_host_self()
 
 def share(use, away, r):  # how many cores our work may use at this moment
     n = CORES - use if away else min(BESIDE, CORES - SPARE - use)
+    if paused():
+        return 0
     if r["level"] < STOP_LEVEL + 10:
         n = min(n, 2)  # memory gets short: fewer compilers long before anything has to be ended
     return max(1, int(n + 0.5))
 
-def room():  # the watchdog's latest answer: (cores, nobody there)
+def room():  # the watchdog's latest answer: (cores, nobody there, analysis may work)
     try:
         if time.time() - os.path.getmtime(ROOM) < 20:
-            d = json.load(open(ROOM)); return d["cores"], d["away"]
+            d = json.load(open(ROOM)); return d["cores"], d["away"], d["quiet"]
     except (OSError, ValueError, KeyError):
         pass
-    return 1, False
+    return 1, False, False
 
 def rank(pid, away):  # background class = small cores and slow disk only; off while nobody is there
     libc.setpriority(4, pid, 0 if away else 0x1000)  # PRIO_DARWIN_PROCESS, PRIO_DARWIN_BG
@@ -149,8 +176,27 @@ def ours(ps, p):  # started by one of our threads or the runner, never by Ilja
     up = list(chain(ps, p.pid))
     if any(OUR_TOOL.search(path(a.pid)) for a in up[1:]):
         return True
-    top = up[-1]  # its starter is gone: then the folder it works in decides
-    return top.ppid == 1 and ".app/" not in path(top.pid) and (cwd(p.pid) + "/").startswith(OUR_DIRS)
+    top = up[-1]  # its starter is gone: then the folder it works in or lives in decides
+    return top.ppid == 1 and not app(top) and ((cwd(p.pid) + "/").startswith(OUR_DIRS) or path(p.pid).startswith(OUR_DIRS))
+
+def app(p):  # a program with a window; Python calls itself Python.app, and Apple's tools live inside Xcode.app
+    return ".app/" in path(p.pid).replace("/Python.app/", "/").replace(".app/Contents/Developer/", "/")
+
+def groups(ps, inside):
+    """Everything of ours outside the gate that is not a compiler, by the command it belongs to: {(pid, start): [programs]}"""
+    out = {}
+    for p in ps.values():
+        if p.pid in inside or p.pid == os.getpid() or p.name == "ollama" or HEAVY.match(p.name) or not path(p.pid):
+            continue
+        if app(p) or OUR_TOOL.search(path(p.pid)) or p.name.startswith("Runner.") or not ours(ps, p):
+            continue
+        top = p
+        for a in chain(ps, p.pid):
+            if OUR_TOOL.search(path(a.pid)) or app(a):
+                break
+            top = a
+        out.setdefault((top.pid, top.start), []).append(p)
+    return out
 
 def log(text):
     line = time.strftime("%d %b %H:%M:%S ") + text
@@ -188,13 +234,17 @@ def job():  # the job inside the gate, or None
 def ai_loaded(ps):  # the model itself is the 'runner' child of 'ollama serve'
     return [p for p in ps.values() if p.name == "ollama" and p.ppid in ps and ps[p.ppid].name == "ollama"]
 
-def why_not():  # reasons a job may not start at this moment
+def why_not(analysis=False):  # reasons a job may not start at this moment
     r, out = reading(), []
     if os.path.exists(OFF):
         out.append("the gate is closed: " + open(OFF).read().strip())
+    if paused():
+        out.append("Ilja paused all background work")
+    if analysis and not room()[2]:
+        out.append("Ilja is using the Mac, analysis waits")
     if r["level"] < START_LEVEL or r["pressure"] > 1:
         out.append(f"only {r['level']} % of memory free, {START_LEVEL} needed")
-    if r["swap"] > SWAP_START:
+    if swap_bad(r, SWAP_START):
         out.append(f"{r['swap'] / GB:.1f} GB swapped out")
     if r["disk"] < DISK_START:
         out.append(f"only {r['disk'] / GB:.0f} GB of disk free, {DISK_START // GB} needed")
@@ -206,8 +256,8 @@ def why_not():  # reasons a job may not start at this moment
 
 class Gate:
     """Holds the lock and looks after one job: its size, and as many compilers as the Mac can spare each second."""
-    def __init__(self, name, jobs=CORES, mem=6, wait=8):
-        self.name, self.mem = name, min(mem, 6) * GB
+    def __init__(self, name, jobs=CORES, mem=6, wait=8, analysis=False):
+        self.analysis = analysis; self.name, self.mem = name, min(mem, 6) * GB
         self.jobs = max(1, min(jobs, CORES)); self.wait = wait * 60
         self.fd = None
 
@@ -222,7 +272,7 @@ class Gate:
                 except OSError:
                     mine = False
                 if mine:
-                    why = why_not()
+                    why = why_not(self.analysis)
                     if why == [AI_IN]:
                         open(ask, "w").close()
                     if not why:
@@ -253,18 +303,23 @@ class Gate:
                 own = kids + ([ps[root]] if group and root in ps else [])
                 mine = {p.pid: p.start for p in own if group or HEAVY.match(p.name)}
                 size = sum(footprint(p.pid) for p in own); peak = max(peak, size)
-                cores, away = room()
+                cores, away, quiet = room(); hold = self.analysis and not quiet or cores == 0
                 if away != was:
                     was = away; log(f"{self.name}: " + ("nobody at the Mac, all it can give" if away else f"beside Ilja, {cores} cores now"))
                 for p in own:
                     rank(p.pid, away)
                 comp = sorted((p for p in own if COMPILER.match(p.name)), key=lambda p: (p.start, p.pid))
                 over = (over or time.time()) if size > self.mem else 0
-                may = 1 if over or size > self.mem * 0.8 else min(self.jobs, cores); most, least = max(most, may), min(least, may)
+                may = 0 if hold else 1 if over or size > self.mem * 0.8 else min(self.jobs, cores); most, least = max(most, may), min(least, may)
                 for i, p in enumerate(comp):  # the oldest go on, the others wait: 'make -j' cannot flood the Mac
                     if (i >= may) != p.stopped:
                         send(p.pid, signal.SIGSTOP if i >= may else signal.SIGCONT)
-                if over and time.time() - over > 15:
+                for p in own:  # the rest of it stands still too
+                    if not COMPILER.match(p.name) and p.name != "Runner.Worker" and (group or HEAVY.match(p.name)) and hold != p.stopped:
+                        send(p.pid, signal.SIGSTOP if hold else signal.SIGCONT)
+                if hold and size > OURS_BESIDE:
+                    reason = f"Ilja is using the Mac and it held {size / GB:.1f} GB"
+                elif over and time.time() - over > 15:
                     reason = f"it used {size / GB:.1f} GB, {self.mem / GB:.0f} allowed"
                 elif os.path.exists(os.path.join(HOME, "stop")):
                     reason = open(os.path.join(HOME, "stop")).read().strip() or "stopped by the watchdog"
@@ -286,7 +341,7 @@ class Gate:
 def run(a):
     if os.environ.get("FORTUAN_GATE"):  # already inside
         os.execvp(a.command[0], a.command)
-    g = Gate(a.name or os.path.basename(a.command[0]), a.jobs, a.mem, a.wait)
+    g = Gate(a.name or os.path.basename(a.command[0]), a.jobs, a.mem, a.wait, a.analysis)
     why = g.enter()
     if why:
         print("gate: NOT started, " + why + ". Use GitHub's Mac, or try later.", file=sys.stderr); return 75
@@ -329,10 +384,47 @@ def runner_hold(worker, w, name, wait):
             p = procs().get(worker); return bool(p) and p.start == start
         g.look_after(worker, alive, False)
 
+def analysis(state, gs, quiet, r, low, text):
+    """Programs of ours that never asked the gate (Python, ffmpeg, a music AI): any that work long or hold much memory."""
+    now, seen, size = time.time(), state.setdefault("seen", {}), {}
+    for k in [k for k in seen if k not in gs]:
+        del seen[k]
+    state["mine"], held = [], []
+    for k, own in gs.items():
+        size[k] = sum(footprint(p.pid) for p in own); used = {p.pid: cpu(p.pid) for p in own}
+        g = seen.setdefault(k, {"t": now, "used": used, "work": 0, "is": False})
+        dt = now - g["t"]
+        if dt >= 5 or FAKE:
+            busy = sum(max(0, c - g["used"].get(i, 0)) for i, c in used.items()) / max(dt, 0.1)
+            g["work"] = max(0, g["work"] + (dt if busy > 0.4 else -dt)); g["t"], g["used"] = now, used
+        name = next((p.name for p in own if footprint(p.pid) * 2 > size[k]), own[0].name)
+        if not g["is"] and (g["work"] > OURS_LIGHT or size[k] > GB):
+            g["is"] = True; log(f"counts as analysis, not started through the gate: {name}, {size[k] / GB:.1f} GB, in {cwd(own[-1].pid)}")
+        if not g["is"]:
+            continue
+        why = (f"it held {size[k] / GB:.1f} GB, {OURS_MAX // GB} allowed" if size[k] > OURS_MAX else
+               f"Ilja is using the Mac and it held {size[k] / GB:.1f} GB" if not quiet and size[k] > OURS_BESIDE else
+               "memory or disk is short" if low and state["low"] >= 3 and size[k] > GB // 2 or r["level"] < KILL_LEVEL else "")
+        if why:
+            log(f"STOPPED: {name}, {why} ({text})"); end(own, hard=low); continue
+        state["mine"] += own
+        if not quiet:
+            held += [p.pid for p in own]
+        if g.get("held", False) == quiet:
+            g["held"] = not quiet; log(f"{'goes on' if quiet else 'held while Ilja uses the Mac'}: {name}")
+        for p in own:
+            rank(p.pid, quiet)
+            if p.stopped == quiet:
+                send(p.pid, signal.SIGCONT if quiet else signal.SIGSTOP)
+    if held != state.get("held2", []):
+        state["held2"] = held
+        with open(HELD, "w") as f:
+            json.dump(held, f)
+
 def tick(state):
     """One look of the watchdog. Stops only our own heavy programs; Ilja's are never touched."""
     r = reading(); ps = procs(); j = job(); ai = ai_loaded(ps)
-    low = r["level"] < STOP_LEVEL or r["pressure"] > 1 or r["swap"] > SWAP_STOP or r["disk"] < DISK_STOP
+    low = r["level"] < STOP_LEVEL or r["pressure"] > 1 or swap_bad(r, SWAP_STOP) or r["disk"] < DISK_STOP
     state["low"] = state.get("low", 0) + 1 if low else 0
     text = f"{r['level']} % memory free, {r['swap'] / GB:.1f} GB swapped, {r['disk'] / GB:.0f} GB disk free"
     waiting = False
@@ -346,9 +438,16 @@ def tick(state):
     here = idle() < AWAY
     # loading the model takes memory for a moment: with nobody there it gets about 6 s, unless it is really short
     dip = low and ai and not here and state["low"] < 4 and r["level"] >= 15 and r["pressure"] < 4 and r["disk"] >= DISK_STOP
-    need = AI_BESIDE[bool(ai)] if here else 0 if ai else AI_LEVEL
-    ai_no = ("a build is running or waiting" if j or waiting else "too little memory or disk" if low and not dip else
-             f"{r['level']} % of memory free, {need} needed" + (" while Ilja uses the Mac" if here else "") if r["level"] < need else "")
+    quiet = not here and not paused() and idle() >= QUIET
+    if quiet and time.time() - state.get("asked", 0) > 30:
+        state["asked"], state["video"] = time.time(), watching()
+    quiet = quiet and not state.get("video")
+    if low and ai and not dip:
+        state["rest"] = time.time() + AI_REST
+    need = 0 if ai else AI_LEVEL
+    ai_no = ("Ilja paused all background work" if paused() else "Ilja is using the Mac" if not quiet else "a build is running or waiting" if j or waiting else
+             "too little memory or disk" if low and not dip else "memory was short, it rests for 10 minutes" if state.get("rest", 0) > time.time() else
+             f"{r['level']} % of memory free, {need} needed" if r["level"] < need else "")
     if ai_no:
         with open(NOAI, "w") as f:
             f.write(ai_no)
@@ -359,13 +458,14 @@ def tick(state):
     # heavy programs of ours that did not come through the gate
     inside = {p.pid for p in tree(ps, j["root"])} | {j["root"]} if j else set()
     stray = [p for p in ps.values() if HEAVY.match(p.name) and p.pid not in inside and (FAKE or p.name != "clang-421") and ours(ps, p)]  # clang-421: the test's stand-in
+    analysis(state, groups(ps, inside), quiet, r, low, text)
     # what Ilja's programs use right now decides how much ours may take
-    use = state.setdefault("load", Load()).look([p for p in ps.values() if p.pid in inside] + stray + ai)
+    use = state.setdefault("load", Load()).look([p for p in ps.values() if p.pid in inside] + stray + ai + state["mine"])
     cores = share(use, not here, r)
     with open(ROOM + ".new", "w") as f:  # ai: the part of the time the local AI may work
-        json.dump({"cores": cores, "away": not here, "use": round(use, 1), "ai": 1.0 if not here else round(min(0.8, max(0.2, 1 - (use + SPARE) / CORES)), 2)}, f)
+        json.dump({"cores": cores, "away": not here, "quiet": quiet, "use": round(use, 1), "ai": 1.0}, f)
     os.replace(ROOM + ".new", ROOM)
-    state["busy"] = bool(j or stray or ai)
+    state["busy"] = bool(j or stray or ai or state["mine"])
     # held back, not ended: it may be the build of a chat Ilja works in. All of them together get what is free (1 beside a job)
     may = 0 if low else 1 if j else cores
     comp = sorted((p for p in stray if COMPILER.match(p.name)), key=lambda p: (p.start, p.pid))
@@ -390,8 +490,13 @@ def tick(state):
 
 def watch():
     os.makedirs(HOME, exist_ok=True); log("watchdog started"); state = {}
+    try:  # a watchdog that was killed may have left something held
+        for pid in json.load(open(HELD)):
+            send(pid, signal.SIGCONT)
+    except (OSError, ValueError):
+        pass
     def leave(*_):  # nothing stays held when the watchdog is taken away
-        for pid in state.get("held", []):
+        for pid in state.get("held", []) + state.get("held2", []):
             send(pid, signal.SIGCONT)
         sys.exit(0)
     signal.signal(signal.SIGTERM, leave)
@@ -410,7 +515,7 @@ def watch():
 def status():
     j = job(); why = why_not(); r = reading()
     print(f"{r['level']} % memory free, pressure {r['pressure']}, {r['swap'] / GB:.1f} GB swapped, {r['disk'] / GB:.0f} GB disk free")
-    c, away = room(); print(f"our work may use {c} of {CORES} cores now, " + ("nobody is at the Mac" if away else "beside Ilja"))
+    c, away, quiet = room(); print(f"our work may use {c} of {CORES} cores now, " + ("nobody is at the Mac" if away else "beside Ilja") + "; local AI and analysis: " + ("yes" if quiet else "paused by Ilja" if paused() else "wait until nobody uses the Mac"))
     print(f"running: {j['name']}" if j else "running: nothing"); print("a job may start: " + ("no, " + "; ".join(why) if why else "yes"))
     if os.path.exists(LOG):
         print("".join(open(LOG).readlines()[-8:]), end="")
@@ -423,6 +528,8 @@ def main():
     s = sub.add_parser("run"); s.add_argument("--name"); s.add_argument("--now", action="store_true", help="no longer needed: every job runs beside Ilja now")
     s.add_argument("--jobs", type=int, default=CORES); s.add_argument("--mem", type=float, default=6); s.add_argument("--wait", type=float, default=8, help="minutes")
     s.add_argument("command", nargs=argparse.REMAINDER)
+    s.add_argument("--analysis", action="store_true", help="scans, listening, music AI: works only while nobody uses the Mac")
+    s = sub.add_parser("pause"); s.add_argument("hours", nargs="?", type=float); sub.add_parser("go")
     s = sub.add_parser("runner-start"); s.add_argument("--wait", type=float, default=10)
     sub.add_parser("status"); sub.add_parser("watch"); a = ap.parse_args()
     if a.do == "run":
@@ -430,6 +537,14 @@ def main():
         if not a.command:
             ap.error("no command")
         return run(a)
+    if a.do == "pause":
+        with open(PAUSE, "w") as f:
+            f.write(str(time.time() + a.hours * 3600) if a.hours else "")
+        return print("everything of ours stands still" + (f" for {a.hours:g} h" if a.hours else " until 'gate.py go'"))
+    if a.do == "go":
+        if os.path.exists(PAUSE):
+            os.remove(PAUSE)
+        return print("background work may go on")
     return {"status": status, "watch": watch, "runner-start": lambda: runner_start(a)}[a.do]()
 
 if __name__ == "__main__":

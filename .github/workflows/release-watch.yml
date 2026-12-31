@@ -1,0 +1,30 @@
+name: Update watch
+# Did the update really arrive? Plain script, no AI: tools/release-watch/README.md. It looks twice an hour, starts again
+# what only failed by bad luck, and writes the rest into the issue "Update watch".
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_run:
+    workflows: [Downloads]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write   # to start a failed step again
+  issues: write
+concurrency:
+  group: release-watch
+  cancel-in-progress: false
+jobs:
+  watch:
+    if: github.repository_id == '1468147080'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          sparse-checkout: tools/release-watch
+      - run: python3 tools/release-watch/test_watch.py
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release-watch/watch.py --act
