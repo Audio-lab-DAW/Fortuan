@@ -208,6 +208,7 @@ class MixerStrip : public View {
               Scale,    // the dB numbers beside the level: a click opens the level
               Singers,  // a Vocal: who sings (a click opens its quick settings, mixer/vocal_quick.h)
               Impact_,  // the performance impact (mixer/impact.cpp): a click lists what in the channel needs how much
+              FxHid,    // the mark over effects scrolled out of the slots (index 0 = above, 1 = below): a click brings them
               More };   // the opened section's own controls (index: MixerStrip::moreAt)
   struct Hit { Part part = None; int index = -1; };
   Hit hit(SkPoint p) const;
@@ -266,6 +267,14 @@ class MixerStrip : public View {
   float openScroll() const;
   float openScrollMax() const { return std::max(0.f, fOpenAll - fOpenList.height()); }
   bool scrollOpen(float dy);                        // false = nothing to scroll
+  // more effects than slots: they scroll in the slots (the instrument stays), and a mark at the top and at the bottom says how
+  // many are out of view there
+  SkRect fxListRect() const;                        // the slots the effects have, empty = none show
+  float fxScroll() const;                           // how far they are scrolled, and how far they can be (0 = all of them fit)
+  float fxScrollMax() const;
+  SkRect fxMark(bool below) const;                  // empty = nothing is out of view on that side
+  int fxHidden(bool below) const;                   // how many are
+  bool scrollFx(float dy);                          // false = nothing to scroll
   SkRect dialRect(int fx, int k) const;             // its k-th dial (empty: it shows no dials, or has fewer)
   SkRect sendDialRect(int i) const;
   int dialsOf(int fx) const;                        // how many dials that effect shows now (0 = only its name)
@@ -294,6 +303,9 @@ class MixerStrip : public View {
   void setPan(double p, bool commit);
   void fxMenu(int slot, SkPoint at);
   bool hiddenFxMenu(SkPoint at);
+  SkRect fxClear() const;                     // the slots without the marks
+  int fxCount() const;
+  void settleFxScroll();                      // after a layout: the slots stay where they were, a new effect at the end comes into view
   void outMenu();  // under its output
   bool slim() const;                          // the Focus view: a channel is one row (mixer/row.cpp)
   void placeRow();
@@ -682,6 +694,9 @@ class MixerPanel : public View {
   int openSec() const { return openTrack() < 0 ? 0 : fOpenSec; }
   int openFx() const { return fOpenFxAt; }
   float openScroll = 0;        // the opened effects' box: how far it is scrolled (one channel is open at a time)
+  struct FxView { float off = 0, max = 0; int n = 0; std::string last; };
+  std::map<std::string, FxView> fxViews;  // the effects in a channel's slots: how far they are scrolled (by track id, "@master")
+  double rowScrolledT = -9;    // when the wheel last moved the channels sideways: on its way it does not catch on the slots
   bool openReveal = false;     // the effect that was clicked is brought into view with the next layout
   bool openedJustNow() const { return window() && now() - fOpenedT < 0.6; }  // by the click before this one
   void openLater(int track, int sec, int fx = -1);  // from a click on a channel: after the click, because the widths change
