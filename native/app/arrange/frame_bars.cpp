@@ -367,6 +367,7 @@ class TabStrip : public View {
       v->turned = fRun.turned();
       v->setCloud(t[i].cloud, t[i].cloudText);
       v->setMates(t[i].mates, t[i].matesText);
+      v->name->typed(t[i].name != "Untitled");  // a song's name stays as typed
       v->name->setText((!song && t[i].dirty ? "• " : "") + t[i].name);
       v->unsaved = t[i].dirty;
       v->state->setHidden(!song);

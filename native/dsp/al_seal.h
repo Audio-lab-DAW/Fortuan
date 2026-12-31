@@ -24,7 +24,7 @@
 namespace al::seal {
 
 constexpr int kK = 32, kParts = 32;
-constexpr double kSame = -100;   // dB: a difference this far under the sound itself (and nothing over kFloor) is not worth a word
+constexpr double kSame = -90;    // dB: a difference this far under the sound itself is not worth a word. The convolution alone comes to -97 between Intel and ARM
 constexpr double kFloor = -120;  // dBFS
 
 struct Point {

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+#include "core/lang.h"
 #include "frame/settings.h"
 #include "core/ui/win_tab.h"
 #include "frame/settings_backup.h"
@@ -156,7 +157,7 @@ std::vector<std::pair<std::string, std::string>> choices(const SettingRow& r) {
   for (auto& s : optionsOf(r)) {
     size_t bar = s.find('|');
     const std::string value = s.substr(0, bar);
-    o.push_back({value, optionText(value, bar == std::string::npos ? s : s.substr(bar + 1))});
+    o.push_back({value, lang::shown(optionText(value, bar == std::string::npos ? s : s.substr(bar + 1)))});
   }
   return o;
 }

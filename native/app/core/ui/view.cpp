@@ -321,6 +321,13 @@ static void themeWalk(View* v, bool sizes) {
   for (auto& k : v->children()) themeWalk(k.get(), sizes);
 }
 
+void Window::wordsChanged() {
+  if (fRoot) themeWalk(fRoot.get(), true);
+  for (auto& l : fLayers) themeWalk(l.v.get(), true);
+  invalidateAll();
+  layoutDirty();
+}
+
 void Window::setTheme(const std::string& id) {
   const Theme was = std::move(fTheme);
   fTheme = Theme::load(id);

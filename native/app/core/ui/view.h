@@ -341,6 +341,7 @@ class Window {
   // ---- theme and interface size
   const Theme& theme() const { return fTheme; }
   void setTheme(const std::string& id);
+  void wordsChanged();  // another language (core/lang.h): every text is set and measured again
   // interface size; layout happens in points / zoom. A small window takes less than asked: Settings must stay reachable
   static constexpr float kZoomMin = 0.5f, kZoomMax = 2.f;
   void setZoom(float z);

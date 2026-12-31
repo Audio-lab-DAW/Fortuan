@@ -1423,6 +1423,7 @@ std::vector<MenuItem> MixerStrip::routeItems() {
     const std::string id = S->tracks[(size_t)r].id;
     MenuItem m;
     m.label = S->tracks[(size_t)r].name;
+    m.typed = true;
     m.check = true;
     m.checked = sendLevel(*trk(), id) > 0;
     m.run = [P, tr, id, on = m.checked] {
@@ -1438,6 +1439,7 @@ std::vector<MenuItem> MixerStrip::routeItems() {
   for (int i : feeders()) {
     MenuItem m;
     m.label = S->tracks[(size_t)i].name;
+    m.typed = true;
     m.disabled = true;
     from.kids.push_back(m);
   }

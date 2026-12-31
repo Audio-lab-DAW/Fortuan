@@ -268,6 +268,8 @@ const std::map<std::string, Icon>& icons() {
       {"sys.accelKind", [](const P& p) { p.line(-15, 10, -15, -10, p.lo); p.line(-15, 10, 15, 10, p.lo); p.line(-13, 8, 12, -3, p.lo, 1.4f); p.poly({{-13, 8}, {-2, 5}, {4, -1}, {8, -9}}, p.acc, 1.8f); }},
       {"sys.accelLive", [](const P& p) { p.poly({{-16, 8}, {-6, 5}, {-1, 0}, {3, -9}}, p.acc, 1.8f); p.dot(12, 0, 4, p.rec); }},
       {"sys.layout", [](const P& p) { keyboard(p); }},
+      {"song.rebuildSwap", [](const P& p) { p.turn(0, 0, 8.5f, p.acc, 1.8f); p.dot(0, 0, 3, p.hi); }},
+      {"look.language", [](const P& p) { p.ring(0, 0, 11, p.hi); p.line(-11, 0, 11, 0, p.lo, 1.1f); p.c->drawOval(SkRect::MakeXYWH(p.cx - 5, p.cy - 11, 10, 22), P::pen(p.acc, 1.4f)); }},
       {"sys.repeatWait", [](const P& p) { keycap(p, -9, 0, 12, p.hi); p.clock(9, 0, 7, p.acc); }},
       {"sys.repeatRate", [](const P& p) { keycap(p, -10, 0, 12, p.hi); for (int i = 0; i < 4; ++i) p.line(1 + i * 4.5f, -5, 1 + i * 4.5f, 5, p.acc, 1.8f); }},
       {"sys.accents", [](const P& p) { keycap(p, 0, 4, 13, p.hi); for (int i = 0; i < 3; ++i) p.dot(-9 + i * 9, -8, 2.6f, i == 1 ? p.acc : p.lo); p.line(1, -12, 3, -10.5f, p.acc, 1.2f); }},
