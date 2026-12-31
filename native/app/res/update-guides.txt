@@ -53,7 +53,7 @@ listen: Press Match and listen
 == Echo that knows your song
 add: Add Echo to a track
 click: Pick Slap, Groove or Throw
-drag: Turn up Make room
+drag: Turn up Duck
 
 == Double a vocal in one click
 menu: Right-click a vocal clip
