@@ -284,6 +284,7 @@ void AppFrame::openFromSystem(const std::string& path) {
 }
 
 void AppFrame::showStartup() {
+  if (prefs.recovered) notices.post("Settings file was damaged. Your last good settings are back", 3, Notices::Loud), prefs.recovered = false;
   if (fCrashed || crash::last()) {  // a crash while closing: the guard had finished already
     std::string body = "Fortuan did not close properly last time.";
     if (fSafe) body += " It has happened " + std::to_string(guard.consecutiveCrashes()) + " times in a row, so it started in safe mode: the default look and no plug-ins.";

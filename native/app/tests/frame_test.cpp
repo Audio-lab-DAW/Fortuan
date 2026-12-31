@@ -156,7 +156,13 @@ void testJsonAndStores() {
     writeFileAtomic(d + "/settings.json", "{ broken");
     Prefs q(d);
     defineSettings(q);
-    check(!q.load() && q.number("look.zoom") == 1.0 && fs::exists(d + "/settings.json.bad"), "Prefs: a damaged file is moved aside, defaults used");
+    check(q.load() && q.recovered && q.number("look.zoom") == 1.25 && fs::exists(d + "/settings.json.bad"), "Prefs: a damaged file is moved aside, the last good copy stands in");
+    check(q.save() && fs::exists(d + "/settings.json"), "Prefs: and is written again");
+    writeFileAtomic(d + "/settings.json", "");  // what a power cut can leave
+    fs::remove(d + "/settings.json.good");
+    Prefs n(d);
+    defineSettings(n);
+    check(!n.load() && !n.recovered && n.number("look.zoom") == 1.0, "Prefs: damaged and no good copy: defaults used");
     writeFileAtomic(d + "/settings.json", R"({"values":{"look.zoom":"wide"}})");
     Prefs r(d);
     defineSettings(r);

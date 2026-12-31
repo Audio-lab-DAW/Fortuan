@@ -241,6 +241,7 @@ class AppCore {
   bool newSongFrom(const tpl::NewSong& n);
   void openSongInfo();
   std::string backupFolder(const std::string& path) const;
+  void copyBackup(const std::string& path);  // the saved song into Settings' second backup folder
   std::string takeCover(const std::string& path);  // the id of the picture for info.coverId ("" = said why not)
   struct Missing { std::string buf, clip, file; };  // a sound the song uses and does not have
   std::vector<Missing> missingSounds() const;
