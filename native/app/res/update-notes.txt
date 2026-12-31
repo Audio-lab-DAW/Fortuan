@@ -26,6 +26,9 @@ v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an ech
 v1.872 [better Look] An icon on every row of Settings. It shows what the row is about.
 v1.872 [better Tracks] Section names shorten well. Breakdown turns into Brk, Verse 2 into V2, never one letter.
 v1.872 [new Look] Fits your screen. Fortuan knows your screen and gives it the right size and line thickness.
+v1.872 [fixed Controllers] MIDI out on Windows. Notes, lights and clock go to the device you picked, not to Windows' own synth.
+v1.872 [better Playing] Steadier MIDI clock on Mac. Each beat of the clock leaves at its exact time, also while the computer is busy.
+v1.872 [new Controllers] Ready for the new Windows MIDI. Exact timing and MIDI 2.0, by itself once Windows 11 includes it.
 v1.872 [new Files] Sound seal. Open a song on another computer: Fortuan says it sounds exactly as saved, or names the device that differs.
 v1.872 [fixed Effects] Same echoes on every computer. Vector Delay, Quasar and Dune now play alike on Mac, Windows and Linux.
 v1.872 [fixed Files] Recorded plug-in tracks save anew. After a change the song file kept the older recording.

@@ -23,6 +23,28 @@ static double both(uint32_t v) {  // -1..1, the middle (0x80000000) exactly 0
   return d / (d < 0 ? 2147483648.0 : 2147483647.0);
 }
 
+std::vector<uint32_t> umpOf(const uint8_t* b, size_t n, int group) {
+  if (!n || b[0] < 0x80) return {};
+  const uint32_t g = (uint32_t)(group & 15) << 24;
+  if (b[0] != 0xF0) {
+    const uint32_t kind = b[0] < 0xF0 ? 2 : 1, d1 = n > 1 ? b[1] & 127 : 0, d2 = n > 2 ? b[2] & 127 : 0;
+    return {kind << 28 | g | (uint32_t)b[0] << 16 | d1 << 8 | d2};
+  }
+  const size_t end = b[n - 1] == 0xF7 ? n - 1 : n;
+  std::vector<uint32_t> out;
+  out.reserve((end + 5) / 6 * 2 + 2);
+  for (size_t at = 1; at == 1 || at < end; at += 6) {
+    const size_t len = std::min<size_t>(6, end - at);
+    const bool first = at == 1, last = at + 6 >= end;
+    const uint32_t part = first && last ? 0 : first ? 1 : last ? 3 : 2;
+    uint8_t d[6] = {};
+    for (size_t i = 0; i < len; ++i) d[i] = b[at + i] & 127;
+    out.push_back(3u << 28 | g | part << 20 | (uint32_t)len << 16 | (uint32_t)d[0] << 8 | d[1]);
+    out.push_back((uint32_t)d[2] << 24 | (uint32_t)d[3] << 16 | (uint32_t)d[4] << 8 | d[5]);
+  }
+  return out;
+}
+
 size_t UmpReader::length(uint32_t first) {
   static const uint8_t kWords[16] = {1, 1, 1, 2, 2, 4, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4};
   return kWords[first >> 28];
