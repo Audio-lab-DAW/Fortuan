@@ -165,7 +165,7 @@ void SoundPage::setLive() {
   kd.button = [this] { return std::string(fKeying ? "Stop" : fKeySaid.empty() ? "Measure" : "Again"); };
   kd.hint = [this] {
     if (fKeying) return fKeys ? "Heard " + std::to_string(fKeys) + " of 6. Keep going" : std::string("Hit one key of your MIDI keyboard or pad 6 times, about one a second");
-    return !fKeySaid.empty() ? fKeySaid : std::string("Real delay, keyboard and speaker included. Select an instrument track and put a microphone between key and speaker, or hold a headphone to it");
+    return !fKeySaid.empty() ? fKeySaid : std::string("Real delay, keyboard and speaker included. Select an instrument track, put a microphone near both");
   };
   live("audio.normalLevel").button = [this] { return std::string(fLow ? "Normal level" : "It is normal"); };
   live("audio.setupAuto").button = [] { return std::string("Fill"); };
