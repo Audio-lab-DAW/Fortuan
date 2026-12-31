@@ -265,6 +265,7 @@ const BarLine kBar[] = {
     item("Move", "fx.move.add"),
     item("Distort", "fx.heat.add"),
     item("Widen", "fx.widen.add"),
+    item("Tape & Vinyl", "fx.wear.add"),
     item("Chop", "fx.chop.add"),
     item("Ceiba", "fx.ceiba.add"),  // creative devices, group Ringing and feedback
     item("Crystal Forest", "fx.obsid.add"),
@@ -493,6 +494,7 @@ const BarLine kBar[] = {
     item("VCA Faders", "mix.vca"),
     item("Routing Map", "mix.routing"),
     line(),
+    item("Start My Mix", "mix.start"),
     item("Check My Mix", "ni.mixCheck"),
     sub("Checks"),
     item("Gain Staging", "ni.gainStaging"),
