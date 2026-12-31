@@ -1,6 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 4): see view.h.
 #include "core/pointers.h"
 #include "crash/crash.h"
+#include "crash/use_log.h"
 #include "core/ui/view.h"
 
 #include "core/ui/hdr.h"
@@ -750,6 +754,10 @@ void Window::layoutAll() {
       if (l.v.get() == *it) {
         YGNodeCalculateLayout(l.v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
         const float h = YGNodeLayoutGetHeight(l.v->fNode);
+        if (l.v->describe() == "Big notice") {  // in the middle, and the others stack as if it were not there
+          l.at = {(fSize.width() - YGNodeLayoutGetWidth(l.v->fNode)) / 2, (fSize.height() - h) / 2};
+          continue;
+        }
         y -= h;
         if (noteAvoidBottom > noteAvoidTop && y < noteAvoidBottom + 4 && y + h > noteAvoidTop - 4) y = noteAvoidTop - 8 - h;  // over the band
         for (auto& o : fLayers) {  // over a window that asks for it (its place as last laid out)
@@ -2408,7 +2416,10 @@ void Window::placeLayer(View* v, SkPoint at, bool byHand) {
 }
 
 void Window::notify(const std::string& text, int kind) {
-  View* t = openLayer(makeToast(text, kind), {0, 0}, false, false);
+  if (use::on()) use::clean("says", std::to_string(kind) + " " + text);
+  auto made = makeToast(text, kind);
+  if (bigNotes && kind >= 2) made = makeBigNotice(text, kind);
+  View* t = openLayer(std::move(made), {0, 0}, false, false);
   fToasts.push_back(t);
   t->animate();
   if (fToasts.size() <= 4) return;
@@ -2421,8 +2432,10 @@ void Window::dropNote(const std::string& key) {
 }
 
 void Window::notify(const std::string& key, const std::string& text, int kind, std::vector<NoteButton> buttons, double seconds) {
+  if (use::on()) use::clean("says", std::to_string(kind) + " " + text);
   dropNote(key);
-  View* t = openLayer(makeToast(text, kind, std::move(buttons), seconds), {0, 0}, false, false);
+  auto made = bigNotes && kind >= 2 && buttons.empty() ? makeBigNotice(text, kind) : makeToast(text, kind, std::move(buttons), seconds);
+  View* t = openLayer(std::move(made), {0, 0}, false, false);
   fToasts.push_back(t);
   fNotes.emplace_back(key, t);
   t->animate();

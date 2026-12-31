@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Throat sings words (vox.h, 28 Dec 2026): it sounds, is in tune, keeps the consonants before the beat (across the loop's end too), comes in
 // inside a note, follows the tempo, sings the same at every block size and nearly the same at every rate, leaves the clip's own notes to
 // the score, sings what is played by hand, asks for no memory while it plays, and is silent afterwards. Exit 1 on a failure.
@@ -14,6 +17,7 @@
 
 static bool gWatch = false; static long gMade = 0;
 void* operator new(std::size_t n) { if (gWatch) gMade++; if (void* p = std::malloc(n ? n : 1)) return p; std::abort(); }
+void* operator new(std::size_t n, const std::nothrow_t&) noexcept { if (gWatch) gMade++; return std::malloc(n ? n : 1); }   // std::stable_sort asks this way
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 

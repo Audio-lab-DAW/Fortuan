@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-B): the old app's small measuring drawings over the arrangement (Settings > Look > Measuring).
 // Nothing here runs by itself: they are drawn with the ruler, a clip or the overlay that shows them anyway.
 #include <algorithm>

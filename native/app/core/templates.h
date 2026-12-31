@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: new songs. The five built-in templates (Ilja's layouts of 10 Dec 2026: named and coloured tracks, groups,
 // returns with their sends, a master chain), your own ones (Save as template…), the one New starts with, and "Start me a
 // loop" (drums, bass and chords from the Generate code, one undo step).

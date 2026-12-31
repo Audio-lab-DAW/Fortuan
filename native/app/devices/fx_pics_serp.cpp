@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Serpent's picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics2.cpp).
 // Left the loop: a snake that bites its own tail. The sound goes in at the head, runs back through the body and is bitten again
 // at the tail; while it passes, every part of the body is lit as loud as the sound that is there now. Pull the head for Bite

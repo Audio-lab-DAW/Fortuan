@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the chains of a Rack hear when its sound is split (30 Dec 2026). The names and which chain takes which part,
 // for the Rack's picture (fx_pics7.cpp) and its window (rest/racks.cpp). The sound: native/engine/core/rack_split.h.
 #pragma once

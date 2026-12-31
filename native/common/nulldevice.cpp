@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The null device (task NB-R2): the same device layer as coreaudio.cpp, for machines without Core Audio (Linux
 // CI, a build machine with no sound card). Two pretend outputs that behave like the user's two DACs in the ways
 // the engine has to respect:
@@ -9,7 +12,7 @@
 // /path.wav.2.wav and so on.
 // nullExternal() changes a device as another program would (rate, volume, unplug, a new uid): the watcher then tells the
 // engine on its own thread, like a HAL listener. The engine's "null" command reaches it (Linux builds only).
-#ifndef __APPLE__
+#if !defined(__APPLE__) || defined(AL_NULL_CARD)   // AL_NULL_CARD: the Mac checks of a pulled-out card
 #include <cmath>
 #include "coreaudio.h"
 #include "json.h"
@@ -125,6 +128,7 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     if (changed) post("buffer", dev);
     return true;
 }
+bool setCycleUsage(uint32_t dev, double use) { return getenv("AL_NULL_CYCLE") && deviceThere(dev) && use >= .1 && use <= 1; }   // tests: a card that can call later (the number alone; its calls stay as they are)
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); if (!d) { err = "no such device"; return false; }
     int me = (int)getpid();
@@ -304,6 +308,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
             self->callbacks++; self->framesTotal += made; self->sumNs += ns;
             if (ns > self->worstNs.load()) self->worstNs = ns;
+            if (ns > self->peakNs.load()) self->peakNs = ns;
             if (lateHoles && ns > (uint64_t)(n / rate * 1e9)) for (int c = 0; c < 2; c++) std::fill(out[c], out[c] + n, 0.f);
             if (made < self->minFrames.load()) self->minFrames = made;
             if (made > self->maxFrames.load()) self->maxFrames = made;

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 /* task PF P7 (H37, lane O): the Windows Explorer thumbnail of a Fortuan 4:2:1 song (.421).
    An IThumbnailProvider with IInitializeWithStream: reads the first 1 MB of the file, finds preview/icon.png with pf_find (../pf_zip.h),
    decodes it with WIC and hands Explorer a 32-bit bitmap of the size it asked for. It knows nothing else of the song. Explorer runs it in its

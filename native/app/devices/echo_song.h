@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the picture of the Echo (type ech) knows of the song: two bars of its track with the notes, the chords
 // and how loud it is. The dock hands it over whenever the song or the bars change (song/echo_parts.h makes it); the picture
 // only draws it. By the device's id, kept while the app runs.

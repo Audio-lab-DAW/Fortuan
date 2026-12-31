@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: one song, several people (docs/native-ui/together.md): the rules, damaged folders, a thousand random steps with
 // a sync program between three people, and the whole app on two computers.
 //   fortuan_native_together_test --out DIR [--rounds N] [--seeds N] [--only rules|offers|others]      (exit 0 = every check passed)
@@ -490,6 +493,24 @@ void theOffers(const std::string& out) {
   ana.done();
   check(ana.T()->on() && ana.made.size() == 3, "it is shared, with three finished sounds");
   check(ana.S()->finished.empty() && !ana.T()->missingHere(ana.id("Keys")), "Ana has the plug-in: nothing stands in");
+  {  // copies of a plug-in go along only after a yes (copies/leave.cpp)
+    fm::Value before = ana.S()->trackValue(ana.track("Guitar"));
+    ana.S()->editTracks({ana.track("Guitar")}, "Copy", [](fm::Value& t) {
+      t = fm::objWith(t, fm::key("inst"), json(R"({"preset":"vst3","vst3":{"path":"/none/Twin.vst3","uid":"7F","name":"Twin","key":"k7"},"spare":{"preset":"pcopy~Twin","cp":{}}})"));
+    });
+    ana.A()->edited(true);
+    ana.made.clear();
+    ana.T()->send();
+    ana.done();
+    check(ana.made.empty() && ana.named("Send copies"), "a copy of a plug-in is not sent without a question");
+    ana.press("Without copies");
+    ana.done();
+    check(!ana.S()->hasSpare(ana.track("Guitar")) && ana.T()->unsent().empty(), "Without copies: it is taken out, the rest is sent");
+    ana.S()->editTracks({ana.track("Guitar")}, "Back", [&](fm::Value& t) { t = before; });
+    ana.A()->edited(true);
+    ana.send();
+    check(ana.T()->unsent().empty(), "and no question where there is none");
+  }
   const std::string anaSong = pathOf(ana);
   ana.stop();
   sync(ana, ben);

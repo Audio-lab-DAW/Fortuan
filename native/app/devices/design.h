@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: devices laid out by hand (Ilja, 22 Dec 2026: every instrument and effect easier to read, in the order
 // the sound goes through it, with the dial sizes saying what matters).
 // A design is one line of text per device (design.cpp). It only says WHERE every control stands and how big its dial is:

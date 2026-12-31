@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: similar sounds, the listener. It plays the sounds the app makes itself (sounds.h) once, on the side,
 // and writes what it heard into the book (prints.h). It uses 421Thalamus's background render, the same one a preset click
 // in the Browser uses: only while the song stands, and given up the moment somebody plays, records or exports (Ilja's rule:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the pictures of the tutorials (pics.h). Each action is one line in table(): which scene, with which words and
 // values. A new action takes a scene that is there, or a new one beside them.
 #include "lessons/pics.h"

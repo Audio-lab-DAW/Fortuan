@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task CPP stage 3 (Ilja, 20 Dec 2026: "translate it to C++ and implement it seamlessly"): the warp renders that the page's warp
 // worker made, ports of index.html operation for operation, so a render is the worker's to the bit:
 //   smooth  = warpRender(chs,sr,pts,o)       Smooth (WSOLA), with Tones (o.ton, o.gs) and Texture (o.tex, o.g, o.f)

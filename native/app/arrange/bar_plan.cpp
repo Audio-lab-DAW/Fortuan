@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what stands where on the top row and the transport bar when every button can be moved by itself (Ilja,
 // 25 Dec 2026: "let's have everything become movable"). The window for it is bar_move.cpp.
 // The order of a bar is still its setting ui.order.<bar> (controls.cpp). New in it: "=id", a control that stands by itself,
@@ -17,7 +20,7 @@ namespace fn::ui {
 
 namespace {
 
-constexpr float kTopH = 20, kTopMargin = 3, kBarH = 28;  // a button group on the top row, and on the transport bar
+constexpr float kTopH = 20, kTopMargin = 3, kBarH = kBarTall;  // a button group on the top row, and on the transport bar
 
 std::vector<std::string> split(const std::string& s, char by) {
   std::vector<std::string> v;

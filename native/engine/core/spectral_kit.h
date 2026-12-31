@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What the spectrum devices share (Talavera, Chimera, Dune; 25 Dec 2026): bands that follow the ear, a finder of hits that works
 // while the sound passes, and the place of the song a device's own clock stands for. No allocation after the constructors.
 #pragma once

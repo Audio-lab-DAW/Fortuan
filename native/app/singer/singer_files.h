@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the singing networks the user may download, and the window that asks. Vocal needs one
 // to sing with a real voice; without it only the robot effect sings. Nothing is fetched until the user presses Download.
 // One download state for each network, kept while the app runs: closing the window does not stop it.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Master Limiter (type `mlim`, 27 Dec 2026). The Limiter (`limit`, dev_dynamics.h) and the Clipper (`clip`, dev_md.h) stay as they were.
 // Its numbers: gain (the push) and ceil, sty 0 Clean, 1 Punch, 2 Loud and between, rls -100 faster to 100 slower,
 // lnk how much left and right move together (%, the body gets there twice as soon as the hits), ease (dB, a part of the song turned down before it is pushed),

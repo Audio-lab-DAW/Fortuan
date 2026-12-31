@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: music and sound to picture, headless (docs/native-ui/video.md): the sums behind it (fit.h, score.h), the mix
 // put into a film (mix_in.h), and the whole way in the app: add a film, its cuts, moments, tempo, sounds, a new cut, export.
 //   fortuan_native_video_test --out DIR [--engine] [--film FILE]   (the films are made with ffmpeg; without it only the sums)

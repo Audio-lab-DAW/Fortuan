@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Live (Ilja, 25 Dec 2026; docs/native-ui/live-engine.md). Live plays the parts of the song (its sections,
 // song/parts.cpp): the part you are in goes round, one you choose takes over on the next bar. No drawing here. This class knows
 // which part plays, which waits, what a part's rule says and which tracks are held; the engine (Engine::setParts) makes the seam.

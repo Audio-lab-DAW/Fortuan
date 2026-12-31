@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker midiwin): where Capture and Chord Match plug into the rest of the app.
 //  - Note source: whoever receives played notes (MIDI input, keyboard piano, the Push's note pads; devices stage 1055 and
 //    controllers stage 1053) calls midiwin::Hub::noteOn / noteOff / control (midiwin.h). Nothing else is needed.

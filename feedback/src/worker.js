@@ -2,7 +2,7 @@ import start from '../public/questions.json' with { type: 'json' };
 
 const MAX = { text: 4000, more: 2000, contact: 200, daw: 60, ver: 20, os: 60 };
 // So D1's free 500 MB cannot fill: only the newest are kept.
-const KEEP = { pictures: 450, crashes: 5000 }, PIC = 700000, FRESH = 15 * 60e3, DAY = 864e5;
+const KEEP = { pictures: 450, crashes: 5000, lessons: 50000 }, PIC = 700000, FRESH = 15 * 60e3, DAY = 864e5;
 const FRAME = /^[^+\n]{1,90}\+0x[0-9a-f]{1,16}$/;
 // A crash, a run ended from outside in a command, sound that came too late, pictures that came too late.
 const KINDS = ['crash', 'froze', 'late', 'slow'];
@@ -87,6 +87,35 @@ async function crash(req, env) {
   return json({ id });
 }
 
+// What copies of the app learned from playing (docs/native-ui/sharing.md): counts only, from people who said yes. Nothing
+// that says who: no name, no id, no address, and only the day.
+const LISTS = { step: 16, late: 16, loud: 16, len: 8, move: 25 }, MOST = 1e6, FEWEST = 50;
+function counts(b) {
+  const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  if (b.v !== 1 || !int(b.notes, FEWEST, MOST)) return null;
+  const out = { notes: b.notes };
+  for (const [k, n] of Object.entries(LISTS)) {
+    if (!Array.isArray(b[k]) || b[k].length !== n) return null;
+    out[k] = b[k];
+  }
+  const total = a => a.reduce((s, v) => s + v, 0);
+  if (![out.step, out.len, out.move].every(a => a.every(v => int(v, 0, MOST)) && total(a) <= MOST)) return null;
+  // on each sixteenth: never later or harder than its own number of notes allows
+  if (!out.step.every((n, i) => int(out.late[i], -200 * n, 200 * n) && int(out.loud[i], 0, 127 * n))) return null;
+  return total(out.step) <= out.notes ? out : null;
+}
+async function lesson(req, env) {
+  const { b, no } = await body(req, env); if (no) return no;
+  const c = counts(b);
+  if (!c) return json({ error: 'That could not be read.' }, 400);
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO lessons (id,at,ver,plat,data) VALUES (?,?,?,?,?)')
+      .bind(crypto.randomUUID(), Math.floor(Date.now() / DAY) * DAY, str(b.ver, MAX.ver), str(b.plat, 20), JSON.stringify(c)),
+    trim(env, 'lessons')
+  ]);
+  return json({ ok: true });
+}
+
 // The answer's random id is the permission.
 async function addPicture(id, req, env) {
   const no = await busy(req, env); if (no) return no;
@@ -167,6 +196,7 @@ export default {
       if (path === '/api/ballot' && m === 'PUT') return await ballot(req, env);
       if (path === '/api/answers' && m === 'POST') return await send(req, env);
       if (path === '/api/crashes' && m === 'POST') return await crash(req, env);
+      if (path === '/api/lessons' && m === 'POST') return await lesson(req, env);
       const one = path.match(/^\/api\/answers\/([0-9a-f-]{36})$/);
       if (one && m === 'DELETE') return await takeBack(one[1], env);
       const pic = path.match(/^\/api\/answers\/([0-9a-f-]{36})\/picture$/);
@@ -189,6 +219,10 @@ export default {
         if (path === '/api/crashes' && m === 'GET') {
           const results = await since('crashes', 'SELECT * FROM crashes', req.url, env);
           return json({ crashes: results.map(r => ({ ...r, stack: JSON.parse(r.stack), trail: JSON.parse(r.trail) })) });
+        }
+        if (path === '/api/lessons' && m === 'GET') {
+          const results = await since('lessons', 'SELECT * FROM lessons', req.url, env);
+          return json({ lessons: results.map(r => ({ ...r, data: JSON.parse(r.data) })) });
         }
         if (path === '/api/wishes' && m === 'PUT') return await putWishes(req, env);
         if (path === '/api/page' && m === 'PUT') {

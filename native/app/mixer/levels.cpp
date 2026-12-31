@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Mixer's Level meters view (Ilja, 22 Dec 2026): every channel in view at once, its name, a big meter with a dB scale,
 // the highest peak over it, the average level and the volume under it; the Master adds the loudness of the mix.
 // The bars are the strip's own MeterView, drawn in the window's one meter pass. The numbers change at most four times a

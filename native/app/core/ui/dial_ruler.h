@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the ruler under a dial while it is turned (Ilja, 26 Dec 2026: the ticks line up with the numbers). Its marks
 // stand at round values of what the dial says: long ones at 50 and 60, a shorter one at 55, on a lead one for each unit, too.
 // The dial's own way of writing its value is asked, as typing a value does (type_value.h), so no control needs a table:

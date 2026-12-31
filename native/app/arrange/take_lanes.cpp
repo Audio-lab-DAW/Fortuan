@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RECB): take lanes in the arrangement, as in the old app (tasks LT H22 R2, FT-F7a, FT-F7b): one row
 // per take under the track, newest on top. Drag across a lane to use that part, click it (or its header) to use all of it.
 // Drawn with the timeline from what updateRows' song holds; the rows are read again only when the track's takes change.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task GDB (Ilja, 14 Dec 2026): the Glue Compressor ('glue') and the Drum Bus ('dbus') in 421Thalamus.
 //
 // Written from the page's own processors (gdbGlueCore / gdbBusCore in index.html, block 'task GDB'): the same design, line for

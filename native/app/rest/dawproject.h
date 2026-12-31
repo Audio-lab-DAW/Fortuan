@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7 part C): writes a song as a DAWproject 1.0 (the open exchange format of Bitwig Studio, Cubase,
 // Studio One and others): a ZIP with project.xml, metadata.xml, the sounds and the settings of the plug-ins. In it: tempo
 // (changes too) and time signatures, tracks, groups, returns and sends, volume, pan, mute, solo, colour, output, sections as

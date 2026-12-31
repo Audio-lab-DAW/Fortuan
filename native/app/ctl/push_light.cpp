@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how bright the Push 1's pads are (see push_light.h).
 #include "ctl/push_light.h"
 
@@ -57,6 +60,24 @@ std::array<uint8_t, 16> stripMessage(const std::array<uint8_t, 24>& led) {
   for (int i = 0; i < 8; i++) m[(size_t)(7 + i)] = (uint8_t)(led[(size_t)(i * 3)] | led[(size_t)(i * 3 + 1)] << 2 | led[(size_t)(i * 3 + 2)] << 4);
   m[15] = 0xF7;
   return m;
+}
+
+std::array<uint8_t, 24> stripPicture(StripShows kind, float v) {
+  std::array<uint8_t, 24> l{};
+  const float at = std::clamp(v, 0.f, 1.f) * 23;
+  const bool middle = std::fabs(at - 11.5f) < .6f;
+  for (int i = 0; i < 24; i++) {
+    uint8_t& q = l[(size_t)i];
+    const bool mark = i == (int)std::lround(at), centre = i == 11 || i == 12;
+    const bool between = !middle && (at > 11.5f ? i > 11 && (float)i <= at + .5f : i < 12 && (float)i >= at - .5f);
+    switch (kind) {
+      case StripShows::Bar: q = (float)i < v * 24 - .01f ? 3 : 0; break;
+      case StripShows::Level: { const int top = (int)std::lround(std::clamp(v, 0.f, 1.f) * 24) - 1; q = i == top ? 3 : i < top ? 1 : 0; break; }
+      case StripShows::Dot: q = mark ? 3 : centre ? 1 : 0; break;
+      case StripShows::Middle: q = between ? 3 : centre ? middle ? 3 : 1 : 0; break;
+    }
+  }
+  return l;
 }
 
 // ================================================================ the light check

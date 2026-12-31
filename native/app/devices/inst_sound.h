@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the sound behind an instrument's picture. The Kick designer, the drum designers, Sub and Psy Bass draw the
 // very hit or note they play, so the picture asks the engine's own code for it (native/instruments/), offline, on the UI
 // thread, and only when a value moved (inst_pics.cpp keeps the last one).

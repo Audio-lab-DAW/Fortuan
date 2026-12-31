@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Looper (dev_looper.h): records, plays exactly what came in, layers, undo, speeds, in time with the song, goes on in a device made
 // anew, and never clicks.   build/allooprcheck
 #include "../engine/core/dev_looper.h"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the notes of the instrument Outboard (native/instruments/outbi.cpp) to the synths on the desk. The engine stamps each
 // with the moment it leaves; a thread here hands it to its MIDI output a little before when that output keeps the time itself
 // (MidiSystem::sendAt), and waits for the moment otherwise. It runs only while such an instrument

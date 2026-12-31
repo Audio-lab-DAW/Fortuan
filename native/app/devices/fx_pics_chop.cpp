@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Chop's picture (Ilja's pick, 28 Dec 2026: "pieces in rows", easier to understand, with more numbers). The lowest row
 // is what you play, white. Every row over it is one repeat of it, cut into pieces: moved right is later (blue), a row further is the
 // next repeat at its next pitch (violet), and how loud it stands is amber. When the pitch goes down, the rows go down too. One hit is

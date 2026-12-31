@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: your own track presets: a whole track without its clips (instrument, effects, mixer settings), a
 // group with its tracks. Each one is a small .421 song in <library>/Tracks/ (core/library.h), so its samples travel with it and the
 // file can be given to someone else.

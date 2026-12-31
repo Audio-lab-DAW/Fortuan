@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Cortex's sound parts (task CX-E1): decoder outputs -> controls, the harmonic bank and the filtered-noise layer, exactly as
 // docs/cortex-dsp.md section 4 (reference: tools/cortex-lab/refsynth.py). Shared by cortex.cpp and tests/cortex_check.cpp.
 // Nothing here allocates after make(); everything runs on the audio thread.

@@ -6,86 +6,83 @@
 :root{--page:#16181c;--card:#1f2228;--ink:#eef0f3;--sub:#9aa1ac;--sound:#2fd0b5;--notes:#b39bff;--song:#6fb2ff;--screen:#ff9fc0;--work:#f2bd57;--net:#9aa4b2}
 @media(prefers-color-scheme:light){:root:not([data-theme=dark]){--page:#f4f5f7;--card:#fff;--ink:#181b20;--sub:#5d6470;--sound:#0b8a78;--notes:#6a47d6;--song:#1d6fc4;--screen:#c23a6c;--work:#9a6600;--net:#5d6775}}
 :root[data-theme=light]{--page:#f4f5f7;--card:#fff;--ink:#181b20;--sub:#5d6470;--sound:#0b8a78;--notes:#6a47d6;--song:#1d6fc4;--screen:#c23a6c;--work:#9a6600;--net:#5d6775}
+*{box-sizing:border-box}
 body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,sans-serif;padding:24px}
-main{max-width:1180px;margin:auto}h1{font-size:24px;margin:0 0 2px}h2{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--sub);margin:0 0 10px;font-weight:600}
-.lead{color:var(--sub);margin:0 0 22px}.scroll{overflow-x:auto}#map{position:relative;min-width:920px;padding:14px 0}
-.cols{display:grid;grid-template-columns:1fr 1.05fr 1.25fr .8fr;gap:56px}.col{display:flex;flex-direction:column;gap:12px}
-.col:last-of-type{justify-content:center}.col:nth-child(2){gap:48px}.col:nth-child(3){gap:16px;border:1px solid color-mix(in srgb,var(--sound) 45%,transparent);border-radius:8px;padding:12px;margin:-13px}
-.card{position:relative;background:var(--card);border:1.5px solid var(--c);border-radius:6px;padding:9px 12px;display:grid;grid-template-columns:24px 1fr;column-gap:10px;align-items:center}
-.card b{display:block;font-weight:600}.card small{color:var(--sub)}.card ul{grid-column:2;margin:8px 0 2px;padding:0;list-style:none;line-height:1.9}
-.card p{grid-column:2;margin:6px 0 0;font-size:12px;color:var(--work)}
-.planned{border-style:dashed;background:transparent}.building{border-style:dotted}
-.card:is(.planned,.building){border-color:color-mix(in srgb,var(--c) 55%,var(--sub))}.card:is(.planned,.building) :is(b,small,svg){opacity:.65}
-.card .soon{grid-column:2;justify-self:start;font-size:11px;color:var(--sub)}
-svg.ic{width:24px;height:24px;fill:none;stroke:var(--c);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-#wires path{fill:none;stroke:var(--c);stroke-width:2}#wires path.planned{stroke-dasharray:6 5}#wires marker path{fill:var(--c);stroke:none}
-.rows{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:40px}.row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.row .card{grid-template-columns:20px 1fr;padding:8px 9px;column-gap:8px;font-size:13px}.row svg.ic{width:20px;height:20px}
-.key{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:22px;color:var(--sub);font-size:12.5px}.key i{display:inline-block;width:11px;height:11px;border-radius:2px;background:var(--c);margin-right:6px}
+main{max-width:1180px;margin:auto}h1{font-size:24px;margin:0 0 2px}h2{font-size:15px;margin:0;font-weight:650}
+.lead{color:var(--sub);margin:0 0 20px}
 .sound{--c:var(--sound)}.notes{--c:var(--notes)}.song{--c:var(--song)}.screen{--c:var(--screen)}.work{--c:var(--work)}.net{--c:var(--net)}
-.work-list{margin-top:34px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px}
-.work-list ul{margin:0;padding:0;list-style:none}.work-list li{padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--sub) 25%,transparent)}
-.work-list span{color:var(--sub)}
-.goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:0 0 14px}
-.goal{background:var(--card);border-radius:6px;padding:10px 12px}.goal b{display:block;font-size:30px;line-height:1.1}.goal p{margin:2px 0 8px;font-size:12.5px;color:var(--sub)}
-.goal em{display:block;font-style:normal;font-weight:600;color:var(--work)}.goal.measured em{color:var(--sound)}.goal small{color:var(--sub)}
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:0 0 18px}
-button{font:inherit;color:inherit;text-align:left;cursor:pointer}.steps button{background:var(--card);border:1.5px solid var(--sound);border-radius:6px;padding:10px 12px}
-.n{display:inline-block;min-width:18px;height:18px;border-radius:9px;background:var(--sound);color:var(--page);font-size:12px;font-weight:700;text-align:center;line-height:18px;margin-right:7px}
-.card .n{position:absolute;top:-9px;right:-7px;margin:0}
-.card.more{cursor:pointer}.card.more:focus-visible,.card.open{outline:2px solid var(--ink);outline-offset:2px}
-.card dl{grid-column:1/-1;margin:8px 0 0;display:none;font-size:12.5px}.card.open dl{display:block}
-.card dt{color:var(--c);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-top:6px}.card dd{margin:0}
-details summary{cursor:pointer;color:var(--sub)}
-@media(max-width:920px){.rows{grid-template-columns:1fr}}@media(max-width:520px){.row{grid-template-columns:1fr 1fr}body{padding:16px}}
+/* two straight lines: what you hear, and under it what you see. The parts stand in a grid, so nothing can cross */
+#map{display:grid;grid-template-columns:minmax(200px,1fr) 74px minmax(0,2.9fr) 74px minmax(200px,1fr);align-items:stretch}
+.group{background:var(--card);border-radius:10px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.group>h2{margin-bottom:6px}.group>h2 small{display:block;font-weight:400;font-size:12.5px;color:var(--sub)}
+.engine{box-shadow:inset 0 0 0 2px var(--sound)}
+.link{position:relative;display:grid;place-items:center;color:var(--c);font-size:12px;font-weight:650;text-align:center;line-height:1.25}
+.link svg{width:100%;height:16px;display:block;overflow:visible}.link line{stroke:var(--c);stroke-width:3}.link path{fill:var(--c)}
+.link span{position:absolute;top:50%;left:0;right:0;margin-top:12px}
+.link.v{height:64px}.link.v svg{width:16px;height:64px}.link.v span{margin:0;left:50%;right:auto;padding-left:18px;transform:translateY(-50%);text-align:left;white-space:nowrap}
+.tile{display:flex;gap:10px;align-items:center;width:100%;min-width:0;border:0;background:none;color:inherit;font:inherit;text-align:left;border-radius:6px;padding:7px 8px}
+.tile b{display:block;font-weight:600;line-height:1.25}.tile small{color:var(--sub);display:block;line-height:1.3}.tile>span{min-width:0;overflow-wrap:break-word}
+button.tile{cursor:pointer}button.tile:hover{background:color-mix(in srgb,var(--c) 10%,transparent)}
+button.tile[aria-expanded=true]{background:color-mix(in srgb,var(--c) 18%,transparent)}button:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+svg.ic{flex:none;width:24px;height:24px;fill:none;stroke:var(--c);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.soft{border:1px dashed color-mix(in srgb,var(--c) 60%,transparent)}.soft>span,.soft svg{opacity:.72}
+.chain{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.chain .tile{flex-direction:column;text-align:center;gap:5px;padding:9px 4px;position:relative}
+.chain .tile:not(:last-child)::after{content:"";position:absolute;right:-7px;top:16px;border:5px solid transparent;border-left:7px solid var(--sound);border-right:0}
+.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px;border-top:1px solid color-mix(in srgb,var(--sub) 25%,transparent);margin-top:6px;padding-top:6px}
+.words{margin:2px 8px 0;color:var(--sub);font-size:12.5px}
+.info{border-left:3px solid var(--c);margin:6px 0 2px;padding:2px 0 2px 12px;font-size:13px}.info dl{margin:0}.info dt{color:var(--c);font-weight:700;font-size:12px;margin-top:4px}.info dd{margin:0}
+.rows{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:22px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.key{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:18px;color:var(--sub);font-size:12.5px}.key i{display:inline-block;width:11px;height:11px;border-radius:2px;background:var(--c);margin-right:6px}
+.more{margin-top:34px}.more>h2{margin:0 0 10px}
+.goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin:0 0 30px}
+.goal b{display:block;font-size:26px;line-height:1.1}.goal p{margin:2px 0 6px;color:var(--sub)}.goal em{display:block;font-style:normal;font-weight:600;color:var(--work)}.goal.measured em{color:var(--sound)}.goal small{color:var(--sub)}
+.lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}.lists ul{margin:8px 0 0;padding:0;list-style:none}.lists li{padding:7px 0;border-bottom:1px solid color-mix(in srgb,var(--sub) 25%,transparent)}.lists span{color:var(--sub);display:block}
+details summary{cursor:pointer;color:var(--sub);margin-top:8px}
+@media(max-width:980px){#map{display:flex;flex-direction:column}.link{height:44px}.link:not(.v){display:none}.link.v,.link.v svg{height:44px}.link.v.only{display:grid}.rows{grid-template-columns:1fr}.link.saved{order:1}.files{order:2}}
+@media(min-width:981px){.link.only{display:none}}
+@media(max-width:640px){body{padding:16px}.chain{grid-template-columns:1fr;gap:10px}.chain .tile{flex-direction:row;text-align:left;gap:10px;padding:6px 8px}.chain .tile:not(:last-child)::after{right:auto;left:15px;top:auto;bottom:-9px;border:5px solid transparent;border-top:7px solid var(--sound);border-bottom:0}}
 </style></head><body><main>
 <h1>__TITLE__</h1><p class="lead">__LEAD__</p>
-<div class="goals" id="goals"></div><div class="steps" id="steps"></div>
-<div class="scroll"><div id="map"><div class="cols" id="cols"></div><svg id="wires" aria-hidden="true"></svg></div></div>
-<div class="rows" id="rows"></div><div class="key" id="key"></div><div class="work-list" id="work"></div>
+<div id="map"></div>
+<div class="rows" id="rows"></div><div class="key" id="key"></div><div class="more" id="more"></div>
 </main><script>
 const D=__DATA__, about=D.about;
 const ICONS={keys:'M3 5h18v14H3zM9 13v6M15 13v6M8 5v8h2V5M14 5v8h2V5',mouse:'M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM12 3v7',mic:'M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM6 11a6 6 0 0 0 12 0M12 17v4',file:'M6 3h8l4 4v14H6zM14 3v4h4M9 13c1.5-3 2.5 3 4 0s1.5 0 2 0',screen:'M3 4h18v13H3zM8 21h8M12 17v4M6 8h8M9 11h9M7 14h6',song:'M4 6h16M4 12h16M4 18h10M8 4v4M15 10v4',piano:'M9 17a3 2.5 0 1 1-1-2V5l11-2v12a3 2.5 0 1 1-1-2',fx:'M5 4v16M12 4v16M19 4v16M3 9h4M10 15h4M17 7h4',mod:'M3 12c3-9 6-9 9 0s6 9 9 0',mix:'M6 3v18M12 3v18M18 3v18M4 14h4M10 8h4M16 12h4',rec:'M12 5a7 7 0 1 0 .1 0M12 9a3 3 0 1 0 .1 0',plug:'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',out:'M4 9h4l5-5v16l-5-5H4zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',split:'M3 12h6l5-6h7M9 12l5 6h7M14 12h7',check:'M4 4h16v16H4zM8 12l3 3 5-6',ear:'M7 9a5 5 0 0 1 10 0c0 4-4 4-4 8a3 3 0 0 1-6 0M10 10a2 2 0 0 1 4 0',chat:'M4 5h16v11H10l-5 4v-4H4z',down:'M12 4v11M7 11l5 5 5-5M4 20h16',net:'M12 3a9 9 0 1 0 .1 0M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18'};
 const $=id=>document.getElementById(id), el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-const shown=x=>!about||x.about!==false;
-function card(n){const c=el('div',`card ${n.kind} ${n.status||'built'}`);c.id='n-'+n.id;
-  c.innerHTML=`<svg class="ic" viewBox="0 0 24 24"><path d="${ICONS[n.icon]}"/></svg>`;
-  const d=el('div');d.append(el('b','',n.name),el('small','',n.sub));c.append(d);
-  if(n.status&&n.status!=='built')c.append(el('span','soon','Soon'));
-  if(n.list){const u=el('ul');n.list.forEach(s=>u.append(el('li','',s)));c.append(u)}
-  if(!about&&n.note&&!n.now)c.append(el('p','',n.note));
-  if(!about&&n.goal){const l=el('dl');for(const [k,t] of [['Now',n.now],['Goal',n.goal],['Next',n.next]])l.append(el('dt','',k),el('dd','',t));c.append(l);
-    c.classList.add('more');c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-expanded','false');
-    const flip=()=>c.setAttribute('aria-expanded',c.classList.toggle('open'));c.onclick=flip;
-    c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}};
-    if(n.step)c.append(el('span','n',n.step))}
+const shown=x=>!about||x.about!==false, SVG=(w,h,b)=>`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${b}</svg>`;
+const all=D.columns.concat(D.rows).flatMap(g=>g.items).filter(shown), name=id=>(all.find(n=>n.id===id)||{}).name;
+const [you,app,engine,hear]=D.columns.map(g=>g.items.filter(shown)), take=(l,...ids)=>l.filter(n=>ids.includes(n.id)), rest=(l,...ids)=>l.filter(n=>!ids.includes(n.id));
+// a part: its icon and name; a tap says how it is going, under its own group
+function tile(n,box){const more=!about&&(n.goal||n.note), c=el(more?'button':'div',`tile ${n.kind}`+(n.status&&n.status!=='built'?' soft':''));
+  c.innerHTML=`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n.icon]||ICONS.fx}"/></svg>`;
+  const d=el('span');d.append(el('b','',n.name),el('small','',(n.status&&n.status!=='built'?'Soon. ':'')+n.sub));c.append(d);
+  if(more){c.type='button';c.setAttribute('aria-expanded','false');c.onclick=()=>{const was=c.getAttribute('aria-expanded')==='true';
+    box.querySelectorAll('.info').forEach(x=>x.remove());box.querySelectorAll('[aria-expanded]').forEach(x=>x.setAttribute('aria-expanded','false'));if(was)return;
+    c.setAttribute('aria-expanded','true');const i=el('div','info '+n.kind),l=el('dl'),to=D.wires.filter(w=>w.from===n.id).map(w=>name(w.to)).filter(Boolean);
+    for(const [k,t] of [['Now',n.now||n.note],['Goal',n.goal],['Next',n.next],['Goes to',to.join(', ')]])if(t)l.append(el('dt','',k),el('dd','',t));
+    i.append(l);const at=c.parentNode===box?c:c.parentNode;at.after(i)}}
   return c}
-for(const [where,list,cls] of [['cols',D.columns,'col'],['rows',D.rows,'row']])for(const g of list){
-  const s=el('section'),b=el('div',cls);g.items.filter(shown).forEach(n=>b.append(card(n)));
-  if(cls==='col'){b.prepend(el('h2','',g.title));$(where).append(b)}else{s.append(el('h2','',g.title),b);$(where).append(s)}}
-function draw(){const s=$('wires'),o=$('map').getBoundingClientRect(),NS='http://www.w3.org/2000/svg';s.innerHTML='<defs>'+['sound','notes','song'].map(k=>`<marker id="m-${k}" class="${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z"/></marker>`).join('')+'</defs>';
-  const seen={};
-  for(const w of D.wires.filter(shown)){const A=$('n-'+w.from),B=$('n-'+w.to);if(!A||!B)continue;
-    const a=A.getBoundingClientRect(),b=B.getBoundingClientRect(),X=v=>v-o.left,Y=v=>v-o.top;let d;
-    if(w.lane!=null){const u=$('n-screen').getBoundingClientRect(),v=$('n-song').getBoundingClientRect(),
-      ly=Y(u.bottom)+(v.top-u.bottom)*(w.lane?.72:.28),x1=X(a.right),x2=X(b.left),l=X(u.left),r=X(u.right),y1=Y(a.top)+a.height/2+(w.status?14:0),y2=Y(b.top)+b.height/2+(w.status?12:0);
-      d=`M${x1} ${y1}C${x1+30} ${y1} ${l-30} ${ly} ${l} ${ly}H${r}C${r+35} ${ly} ${x2-35} ${y2} ${x2} ${y2}`}
-    else if(Math.abs(a.left-b.left)<10){const x=X(a.left+a.width/2);d=`M${x} ${Y(a.bottom)+1}L${x} ${Y(b.top)-1}`}
-    else{const x1=X(a.right),x2=X(b.left),y1=Y(a.top)+Math.min(a.height/2,40)+(w.status?14:0);
-      const y2=Y(b.top)+Math.min(b.height/2,40)+(seen[w.to]||0);seen[w.to]=(seen[w.to]||0)+12;const m=(x2-x1)/2;
-      d=`M${x1} ${y1}C${x1+m} ${y1} ${x2-m} ${y2} ${x2} ${y2}`}
-    const p=document.createElementNS(NS,'path');p.setAttribute('d',d);p.setAttribute('class',`${w.kind} ${w.status||''}`);p.setAttribute('marker-end',`url(#m-${w.kind})`);if(w.both)p.setAttribute('marker-start',`url(#m-${w.kind})`);s.append(p)}}
-new ResizeObserver(draw).observe($('map'));document.fonts.ready.then(draw);
-for(const [k,t] of [['sound','Sound'],['notes','Notes and dials'],['song','Your song'],['screen','What you see'],['work','Background work'],['net','Online']]){const e=el('span',k);e.append(el('i'),t);$('key').append(e)}
-$('key').append(el('span','','Greyed and marked Soon: not built yet'+(about?'.':' (dashed: planned, dotted: being built). Tap a box for now, goal and next. 1 to 3: best next steps.')));
-$('key').append(el('span','','Runs on '+D.platforms));
-function listing(title,rows){const s=el('section'),u=el('ul');rows.forEach(([n,w])=>{const li=el('li');li.append(el('b','',n));if(w)li.append(el('span','','  '+w));u.append(li)});s.append(el('h2','',title),u);$('work').append(s)}
-if(!about){listing('Also planned',D.next.map(x=>[x.name,x.what]));
-  if(D.prs.length){listing(`Being built (open work on ${D.date})`,D.prs.map(p=>[p.title,p.isDraft?'':'ready to merge']));
-    const s=$('work').lastChild,x=el('details');x.append(el('summary','',D.prs.length+' things being built'),s.querySelector('ul'));s.append(x)}
-  for(const g of D.goals){const t=el('div','goal'+(g.measured?' measured':''));t.append(el('b','',g.big),el('p','',g.what),el('small','','Now'),el('em','',g.now));if(g.how)t.append(el('small','',g.how));$('goals').append(t)}
-  for(const n of D.columns.concat(D.rows).flatMap(g=>g.items).filter(n=>n.step).sort((a,b)=>a.step-b.step)){
-    const b=el('button');b.append(el('span','n',n.step),el('b','',n.name),el('div','',n.next));
-    b.onclick=()=>{const c=$('n-'+n.id);if(!c.classList.contains('open'))c.click();c.scrollIntoView({block:'center',behavior:'smooth'})};$('steps').append(b)}}
+function group(cls,title,sub,items){const g=el('section','group '+cls);if(title){const h=el('h2','',title);if(sub)h.append(el('small','',sub));g.append(h)}items.forEach(n=>g.append(tile(n,g)));
+  items.filter(n=>n.list).forEach(n=>g.append(el('p','words',n.list.join(', '))));return g}
+// a straight line between two groups; both = it goes both ways
+function link(v,kind,text,both,only){const l=el('div',`link ${v?'v':''} ${only?'only':''} ${kind}`);
+  l.innerHTML=v?SVG(16,64,`<line x1="8" y1="${both?12:4}" x2="8" y2="52"/><path d="M1 50H15L8 62z"/>${both?'<path d="M1 14H15L8 2z"/>':''}`):SVG(74,16,`<line x1="${both?14:6}" y1="8" x2="60" y2="8"/><path d="M58 1V15L70 8z"/>${both?'<path d="M16 1V15L4 8z"/>':''}`);
+  if(text)l.append(el('span','',text));return l}
+const M=$('map'), chain=['playback','instruments','effects','plugins','mixgraph'], E=group('engine','Sound engine','421Thalamus: everything you hear is made here',[]);
+{const c=el('div','chain'),s=el('div','side');chain.forEach(id=>take(engine,id).forEach(n=>c.append(tile(n,E))));rest(engine,...chain).forEach(n=>s.append(tile(n,E)));E.append(c,s)}
+const gap=()=>el('div','gap');
+M.append(group('','You play','',rest(you,'files')),link(0,'notes','at once'),link(1,'notes','at once',0,1),E,link(0,'sound','sound'),link(1,'sound','sound',0,1),group('','You hear','',hear),
+  gap(),gap(),link(1,'song','after the sound',1),gap(),gap(),
+  group('files','','',take(you,'files')),link(0,'song','saved',1),group('','','',rest(app,'screen')),link(0,'screen','drawn'),link(1,'screen','drawn',0,1),group('','','',take(app,'screen')),link(1,'song','saved',1,1));M.lastChild.classList.add('saved');
+for(const g of D.rows){const s=el('section','group'),t=el('div','two');s.append(el('h2','',g.title));g.items.filter(shown).forEach(n=>t.append(tile(n,s)));s.append(t);$('rows').append(s)}
+for(const [k,t] of [['notes','Notes and dials'],['sound','Sound'],['song','Your song'],['screen','What you see'],['work','Background work'],['net','Online']]){const e=el('span',k);e.append(el('i'),t);$('key').append(e)}
+$('key').append(el('span','','Dashed: not in your app yet'+(about?'':'. Tap a part to see how it is going')),el('span','','Runs on '+D.platforms));
+function listing(title,rows){const s=el('section'),u=el('ul');rows.forEach(([n,w])=>{const li=el('li');li.append(el('b','',n));if(w)li.append(el('span','',w));u.append(li)});s.append(el('h2','',title),u);return s}
+if(!about){const G=el('div','goals'),L=el('div','lists');
+  for(const g of D.goals){const t=el('div','goal'+(g.measured?' measured':''));t.append(el('b','',g.big),el('p','',g.what),el('em','',g.now));if(g.how)t.append(el('small','',g.how));G.append(t)}
+  L.append(listing('Best next steps',all.filter(n=>n.step).sort((a,b)=>a.step-b.step).map(n=>[n.name,n.next])),listing('Also planned',D.next.map(x=>[x.name,x.what])));
+  if(D.prs.length){const s=listing(`Being built on ${D.date}`,D.prs.map(p=>[p.title,p.isDraft?'':'ready'])),x=el('details');x.append(el('summary','',D.prs.length+' things'),s.querySelector('ul'));s.append(x);L.append(s)}
+  $('more').append(el('h2','','Goals, and where we are'),G,L)}
 </script></body></html>
