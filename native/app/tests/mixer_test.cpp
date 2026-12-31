@@ -595,26 +595,62 @@ int main(int argc, char** argv) {
     click(w.left() + fr.left() + 5, w.top() + fr.centerY());
     check(!S->tracks[0].fx[slot].on, "the slot's dot switches the effect off");
   }
-  {  // more effects than the channel has room for: "+3 more" lists the rest, a click goes to that device
+  {  // more effects than the channel has room for: they scroll in their slots, and a mark says how many are out of view
+     // (Ilja, 31 Dec 2026). The marks' right-click still lists them by name
     const size_t n0 = S->tracks[0].fx.size();
     for (int i = 0; i < 24; ++i) S->addFx(0, "comp", {});
     M->commit(true);
     settle(0.2);
     s0 = M->strips()[0];
-    int more = 0;
-    while (more < 24 && s0->hit({s0->fxRect(more).centerX(), s0->fxRect(more).centerY()}).part == ui::MixerStrip::FxSlot) ++more;
+    const int n = (int)S->tracks[0].fx.size();
+    using MS = ui::MixerStrip;
+    auto shown = [&] { int c = 0; for (int i = 0; i < n; ++i) { const SkRect r = s0->fxRect(i); c += s0->hit({r.centerX(), r.centerY()}).part == MS::FxSlot && s0->hit({r.centerX(), r.centerY()}).index == i; } return c; };
+    auto wheel = [&](float dy) {
+      const SkRect w = s0->winRect(), l = s0->fxListRect();
+      ScrollEvent e{};
+      e.x = w.left() + l.centerX();
+      e.y = w.top() + l.centerY();
+      e.dy = dy;
+      app.ui().scroll(e);
+      settle(0.05);
+    };
+    settle(0.4);
+    const SkPoint off0 = M->stripsArea()->scrollOff;
+    check(s0->fxScrollMax() > 0 && s0->fxHidden(false) + s0->fxHidden(true) > 0 && shown() < n, "more effects than slots: they can be scrolled (" + std::to_string(shown()) + " of " + std::to_string(n) + " in view)");
+    wheel(9000);
+    check(s0->fxScroll() == 0 && s0->fxHidden(false) == 0 && s0->fxMark(false).isEmpty() && !s0->fxMark(true).isEmpty() && s0->fxHidden(true) > 0, "at the top only the lower mark shows: " + std::to_string(s0->fxHidden(true)) + " more below");
+    shot("mixer-slots-top");
+    wheel(-60);
+    check(s0->fxHidden(false) > 0 && s0->fxHidden(true) > 0 && !s0->fxMark(false).isEmpty() && !s0->fxMark(true).isEmpty(), "on the way both marks show: " + std::to_string(s0->fxHidden(false)) + " above, " + std::to_string(s0->fxHidden(true)) + " below");
+    shot("mixer-slots-middle");
+    wheel(-9000);
+    check(s0->fxScroll() == s0->fxScrollMax() && s0->fxHidden(true) == 0 && s0->fxMark(true).isEmpty() && s0->fxHidden(false) > 0, "at the end only the upper mark shows");
+    check(M->stripsArea()->scrollOff == off0, "and the channels stay where they are");
+    {
+      const SkRect r = s0->fxRect(n - 1);
+      const auto h = s0->hit({r.centerX(), r.centerY()});
+      check(h.part == MS::FxSlot && h.index == n - 1, "the last effect can be pressed there");
+    }
+    shot("mixer-slots-end");
+    const float end = s0->fxScroll();
+    SkPoint q = at(s0, s0->fxMark(false));
+    click(q.x(), q.y());
+    settle(0.1);
+    check(s0->fxScroll() < end, "a click on a mark brings the effects on that side");
+    wheel(9000);
     int asked = 0;
     std::string went;
     const auto go0 = M->goDevice;
     M->goDevice = [&](int, const std::string& id) { ++asked; went = id; };
-    const SkPoint q = at(s0, s0->fxRect(more));
-    click(q.x(), q.y());
+    const int first = n - s0->fxHidden(true);
+    q = at(s0, s0->fxMark(true));
+    click(q.x(), q.y(), 1, 1);
     settle(0.2);
-    check(M->lastLayer && app.ui().hasLayer(M->lastLayer) && more < 24, "+ more opens a list (" + std::to_string(more) + " have room)");
+    check(M->lastLayer && app.ui().hasLayer(M->lastLayer), "a right-click on it lists them by name");
     app.key({true, false, Key::Down, 0});
     app.key({true, false, Key::Enter, 0});
     settle(0.2);
-    check(asked == 1 && went == S->tracks[0].fx[(size_t)more].id, "its first line goes to the first effect that had no room");
+    check(asked == 1 && went == S->tracks[0].fx[(size_t)first].id, "its first line goes to the first effect out of view");
     M->goDevice = go0;
     while (S->tracks[0].fx.size() > n0) S->removeFx(0, (int)S->tracks[0].fx.size() - 1);
     M->commit(true);
