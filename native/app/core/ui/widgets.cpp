@@ -2179,7 +2179,8 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     two->shrink(0);
     subBox = two;
     YGNodeStyleSetMargin(two->node(), YGEdgeLeft, lead);
-    auto* l = two->add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : fIt.soon ? Label::Mut : Label::Ink, fIt.main ? 600 : 400);
+    auto* l = two->add<Label>(fIt.typed ? fIt.label : menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : fIt.soon ? Label::Mut : Label::Ink, fIt.main ? 600 : 400);
+    if (fIt.typed) l->typed();
     if (fIt.danger) l->setColor(0xffff6b6b);
     if (fIt.disabled && !fIt.soon) l->setEnabled(false);
     l->lines(1).shrink(0);
@@ -2195,7 +2196,8 @@ MenuRow::MenuRow(MenuView* m, MenuItem it, int i) : index(i), fMenu(m), fIt(std:
     return;
   }
   row().alignItems(1).height(24).padding(0, 10).gap(18);
-  auto* l = add<Label>(menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : fIt.soon ? Label::Mut : Label::Ink, fIt.main ? 600 : 400);
+  auto* l = add<Label>(fIt.typed ? fIt.label : menuCaps(fIt.label), 2, fIt.danger ? Label::Custom : fIt.soon ? Label::Mut : Label::Ink, fIt.main ? 600 : 400);
+  if (fIt.typed) l->typed();
   if (fIt.danger) l->setColor(0xffff6b6b);
   // task CTX: grows from its own width, not from 0: the menu is as wide as its longest row, so no row wraps
   l->oneLine();
