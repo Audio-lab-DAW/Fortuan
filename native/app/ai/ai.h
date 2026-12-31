@@ -12,10 +12,12 @@
 #include <vector>
 
 #include "ai/assistant.h"
+#include "ai/connect.h"
 #include "value.h"
 #include "ai/generate.h"
 #include "ai/listen.h"
 #include "ai/models.h"
+#include "ai/plan_chat.h"
 #include "ai/net.h"
 #include "ai/stems.h"
 #include "ai/train.h"
@@ -112,6 +114,16 @@ struct AiServices {
   Skills skills;
   std::unique_ptr<Studio> studio;  // the production skills' shared part
   Assistant assistant;
+  // Connect Claude (ai/connect.h): off until the user adds Fortuan to Claude; then it stays on
+  std::unique_ptr<Link> claude;
+  ui::View* openConnect();
+  std::string connectClaude();      // the line to Claude, on; returns <settings>/claude
+  std::string addToClaude();        // writes the extension and opens it; returns what to do next
+  void addToClaudeCode(std::function<void(std::string)> said);
+  void disconnectClaude();
+  ui::View* connectView = nullptr;
+  std::unique_ptr<PlanChat> plan;       // chat here on the user's own plan
+  void chatOnPlan(std::function<void(std::string)> said);  // signs in if needed, then the assistant answers with it
   std::string platform, dir;  // settings folder of the app
 
   // background work with the result on the UI thread (the pump drains it on frames, no timer)

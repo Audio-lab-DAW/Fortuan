@@ -549,6 +549,7 @@ std::vector<Fx> fxOf(const Value& L) {
     x.type = text(f.get("type"));
     Value on = f.get("on");
     x.on = !(on.isBool() && !on.boolean());
+    if (x.type == "vst3") x.name = text(f.get("p").get("name"));
     o.push_back(x);
   }
   return o;

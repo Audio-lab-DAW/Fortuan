@@ -15,6 +15,8 @@
 
 #include "arrange/live_icons.h"
 #include "core/app_core.h"
+#include "devices/detail_state.h"
+#include "rest/detail_run.h"
 #include "cmds/more_commands.h"
 #include "core/sound_page.h"
 #include "devices/catalog.h"
@@ -908,6 +910,45 @@ int main(int argc, char** argv) {
     r.run(2);
     check(G.of(id["spec"]).sounded == sounded && G.of(id["measure"]).history >= std::min(was + 10, (int)dev::Gauge::kHistory), "out of sight only the loudness is measured on");
     A->stop();
+  }
+
+  // Detail: a few moments after it is added its input is recorded and rendered, without anybody asking; a dial renders again while
+  // the song plays; an edit in front takes the render away. The sound itself: tools/native-lab/nb_detail_check.py
+  {
+    std::vector<float> L(48000 * 6);
+    uint32_t seed = 7;
+    for (size_t i = 0; i < L.size(); ++i) { seed = seed * 1664525u + 1013904223u; L[i] = (0.25f * std::sin(float(i) * 0.06f) + 0.1f * ((float)seed / 4294967296.f - .5f)) * std::exp(-float(i % 24000) / 6000.f); }
+    std::string err;
+    song::Song& S = *A->song();
+    int t = -1;
+    S.addAudioTrack((int)S.tracks.size() - 1, "Drums", S.addAudio(L, L, 48000, err), 0, "Loop", "Add a track", &t);
+    const std::string id = "dtl-1";
+    S.addFx(t, dev::newFx(*dev::Catalog::get().fx("detail"), id));
+    A->selectTrack(t);
+    A->edited(true);
+    r.run(.2);
+    r.app->devicesDock()->setFolded(false);
+    for (auto* l : r.app->ui().layers()) r.app->ui().closeLayer(l);
+    auto st = [&] { auto& m = dev::detail::states(); auto i = m.find(id); return i == m.end() ? dev::detail::State{} : i->second; };
+    const double from = r.now();
+    const bool made = r.until(25, [&] { return st().recorded && st().ready >= 1; });
+    check(made, "Detail: rendered by itself after it is added (" + std::to_string(r.now() - from) + " s): " + dev::detail::words(st()));
+    check(r.until(3, [&] { return r.app->detailRun()->resting(); }), "Detail: then the app asks the engine for nothing more");
+    r.run(.5);
+    r.shot(out + "/detail-rendered.png");
+    A->play(0);
+    r.run(1);
+    r.shot(out + "/detail-playing.png");
+    dev::DevicePanel* p = r.app->devicesDock()->limiterPanel(id);
+    check(p, "Detail: its window");
+    if (p) p->setValue("cla", 120);
+    check(r.until(4, [&] { return st().recorded && st().ready < 1; }) && r.until(20, [&] { return st().recorded && st().ready >= 1; }), "Detail: a dial turned while the song plays renders again");
+    A->stop();
+    r.run(.5);
+    S.addFx(t, "util", {});
+    A->edited(true);
+    r.run(2);
+    check(st().recorded, "Detail: an effect behind it leaves the render alone");
   }
 
   // the Volume Shaper starts its curve from another track's notes: a tone is heard from the first note on; without a track

@@ -416,7 +416,7 @@ void tapeHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi
   }
   const float mid = (E.fT + E.fB) / 2 + 2;
   o.push_back(handle("lo", E.fx(v("lowc", 100)), mid, kTone, "Cut low " + hzText(v("lowc", 100)), {"lowc"}, [E](DeviceState& s, SkPoint p, SkPoint) { s.v["lowc"] = clampd(E.hz(p.x()), 20, 1000); }));
-  o.push_back(handle("hi", E.fx(v("highc", 6000)), mid, kTone, "Cut high " + hzText(v("highc", 6000)), {"highc"}, [E](DeviceState& s, SkPoint p, SkPoint) { s.v["highc"] = clampd(E.hz(p.x()), 1000, 20000); }));
+  o.push_back(handle("hi", E.fx(v("highc", 6000)), mid, kTone, "High cut " + hzText(v("highc", 6000)), {"highc"}, [E](DeviceState& s, SkPoint p, SkPoint) { s.v["highc"] = clampd(E.hz(p.x()), 1000, 20000); }));
 }
 
 // Pattern: a double-click on an echo takes it away, elsewhere it puts a new one there, as loud as the pointer is high

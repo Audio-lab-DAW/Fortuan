@@ -123,11 +123,11 @@ void matterMove(SkCanvas* c, SkSize z, const PicArgs& a, const PicUi&) {  // the
 void matterHandles(const DeviceDef& d, const DeviceState& s, SkSize z, const PicUi&, std::vector<PicHandle>& o) {
   V v{d, s};
   const Body B(z);
-  const double st = v("strike", 36), pk = v("pick", 50), sz = v("size", 1);
+  const double st = v("strike", 36), pk = v("pick", 50), tn = v("tune");
   o.push_back(handle("strike", B.x0 + B.W * (float)st / 100, B.cy - B.H * .6f, kHi, "Strike at " + pct(st), {"strike"}, slide("strike", st, 100 / B.W, 0, 100)));
   o.push_back(handle("pick", B.x0 + B.W * (float)pk / 100, B.cy + B.H * .6f, kOr, "Pick-up at " + pct(pk), {"pick"}, slide("pick", pk, 100 / B.W, 0, 100)));
-  o.push_back(handle("size", std::min(z.width() - 8, B.cx + B.W / 2 + 10), B.cy, SK_ColorWHITE, fmt("Size %.2fx", sz), {"size"},
-                     [sz](DeviceState& s, SkPoint, SkPoint q) { s.v["size"] = clampd(sz * std::exp(q.x() / 70), .25, 4); }));
+  o.push_back(handle("tune", std::min(z.width() - 8, B.cx + B.W / 2 + 10), B.cy, SK_ColorWHITE, fmt("Pitch %+.1f st", tn), {"tune"},
+                     [tn](DeviceState& s, SkPoint, SkPoint q) { s.v["tune"] = std::round(clampd(tn + q.x() / 4, -36, 36)); }));
 }
 
 // ================================================================================================= Filament: the string or tube
