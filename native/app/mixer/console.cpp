@@ -14,6 +14,7 @@
 
 #include "arrange/arrange.h"
 #include "core/ui/materials.h"
+#include "devices/pictures.h"
 #include "devices/song_link.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkPathBuilder.h"
@@ -97,12 +98,19 @@ void well(SkCanvas* c, const SkRect& r, float rad, SkColor fill = 0) {
 }
 }  // namespace
 
+constexpr float kLeastName = 7.25f;  // a slot's name gets smaller down to this before it is cut
+
+bool strip::tileShowsPicture(const Ctx& x, const SkRect& r, const std::string& type, const std::string& name) {
+  if (!tileHasPicture(r)) return false;
+  return tileLook == kTilePicture || txtW(x, name.empty() ? fxShortName(type) : name, kLeastName) <= r.width() - 13 - 2 - 19;
+}
+
 // The effect tiles in their five looks (Ilja, 24 Dec 2026: the ⚙ menu's Effect tiles). One place draws them all: the
 // channels, the Add effect window and the small channel in the menu.
 void strip::fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string& type, bool on, bool lit, bool picture, SkColor col, bool sel, const std::string& name) {
   const Theme& th = x.th;
   const SkColor lab = labC(), mut = pageC(0xff8a8e9b), dot = on ? th.ok : th.dis;
-  const bool pic = tileHasPicture(r), front = tileLook == kTilePicture;
+  const bool pic = tileShowsPicture(x, r, type, name), front = tileLook == kTilePicture;
   const SkColor face = th.flat ? tileFace(sel) : pageC(kRow), ground = lit ? mix(face, lab, 0.14f) : face;
   const float rad = corner(4, kCtlR);
   float at = 11;  // the name begins here
@@ -130,7 +138,7 @@ void strip::fxTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::string
       c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fillP(ground));
       c->drawCircle(r.left() + 6, r.centerY(), 2, fillP(dot));
   }
-  drawTxt(c, x, name.empty() ? fxShortName(type) : name, r.left() + at, r.centerY() + 3.5f, 9.5f, on ? inkC() : lab, r.width() - at - 2 - (pic && !front ? 19 : 0));
+  drawFit(c, x, name.empty() ? fxShortName(type) : name, r.left() + at, r.centerY() + 3.5f, 9.5f, kLeastName, on ? inkC() : lab, r.width() - at - 2 - (pic && !front ? 19 : 0));
   if (pic && picture) fxGlyph(c, type, tilePicture(r), withAlpha(front && col ? readable(col, th) : mut, on ? 1.f : 0.5f));
 }
 
@@ -140,21 +148,21 @@ void strip::instTile(SkCanvas* c, const Ctx& x, const SkRect& r, const std::stri
   switch (tileLook) {
     case kTileWell:
       c->drawRect(SkRect::MakeXYWH(r.left() + 5, r.centerY() - 2, 4, 4), fillP(ink));
-      drawTxt(c, x, name, r.left() + 13, r.centerY() + 3.6f, 10, ink, r.width() - 15, false, false, true);
+      drawFit(c, x, name, r.left() + 13, r.centerY() + 3.6f, 10, kLeastName, ink, r.width() - 15, false, true);
       break;
     case kTileEdge:
       c->drawRect(r, fillP(mix(col, pageC(kSlate), 0.13f)));
       c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.left() + 2, r.bottom()), fillP(col));
-      drawTxt(c, x, name, r.left() + 7, r.centerY() + 3.6f, 10, ink, r.width() - 9, false, false, true);
+      drawFit(c, x, name, r.left() + 7, r.centerY() + 3.6f, 10, kLeastName, ink, r.width() - 9, false, true);
       break;
     case kTileLine:
       c->drawCircle(r.left() + 5, r.centerY(), 4.5f, fillP(col));
-      drawTxt(c, x, name, r.left() + 13, r.centerY() + 3.6f, 10, ink, r.width() - 15, false, false, true);
+      drawFit(c, x, name, r.left() + 13, r.centerY() + 3.6f, 10, kLeastName, ink, r.width() - 15, false, true);
       break;
     default:  // a tile like the effects', with a small square of the channel's colour (Ilja, 25 Dec 2026: no solid fill)
       c->drawRRect(SkRRect::MakeRectXY(r, corner(4, kCtlR), corner(4, kCtlR)), fillP(x.th.flat ? tileFace(sel) : pageC(kRow)));
       c->drawRect(SkRect::MakeXYWH(r.left() + 3, r.centerY() - 3, 6, 6), fillP(col));
-      drawTxt(c, x, name, r.left() + 12, r.centerY() + 3.5f, 9.5f, inkC(), r.width() - 14);
+      drawFit(c, x, name, r.left() + 12, r.centerY() + 3.5f, 9.5f, kLeastName, inkC(), r.width() - 14);
   }
 }
 
@@ -253,13 +261,16 @@ void MixerStrip::placeSigns() {
     fSigns[k]->setLevel(0);
     fSignFx[k] = -1;
   }
-  if (!eqs.empty()) {  // their bands, as the devices read them
-    fm::Value T = t ? S->trackValue(fTrack) : fm::Value();
-    if (!t) { const fm::Value all = dev::tracksAndMaster(S->shown()); T = all.at(all.size() - 1); }
-    for (const dev::DeviceState& d : dev::devicesOfTrack(T))
-      for (LiveEq& q : eqs) if (q.id == d.id) { q.bands = d.bands; q.shown.resize(d.bands.size(), 0); }
+  for (int i = 0; fx && !fFxArea.isEmpty() && i < (int)fx->size(); ++i) {  // and the ones whose slot shows the curve
+    if (fxCurve(i).isEmpty() || std::any_of(eqs.begin(), eqs.end(), [&](const LiveEq& q) { return q.fx == i; })) continue;
+    LiveEq q;
+    q.fx = i;
+    q.id = (*fx)[(size_t)i].id;
+    for (const LiveEq& old : fLiveEq) if (old.id == q.id) q.shown = old.shown;
+    eqs.push_back(std::move(q));
   }
   fLiveEq = std::move(eqs);
+  readEqBands();
   const SkRect lv = slim() ? SkRect::MakeEmpty() : fCol.isEmpty() ? SkRect::MakeEmpty() : SkRect::MakeLTRB(fCol.left() + 1, fCol.top(), fCol.right() - 1, fCol.bottom());
   if (fCutFx >= 0 && !lv.isEmpty()) {
     if (!fCut) {
@@ -278,6 +289,68 @@ void MixerStrip::placeSigns() {
     fCut->setLevel(0);
   }
   signsIn();
+}
+
+// Their bands, as the devices read them
+void MixerStrip::readEqBands() {
+  if (fLiveEq.empty()) return;
+  song::Song* S = fP->song();
+  fEqBandsOf = master() ? S->value().get("mfx") : S->trackValue(fTrack).get("fx");
+  fm::Value T = master() ? fm::Value() : S->trackValue(fTrack);
+  if (master()) { const fm::Value all = dev::tracksAndMaster(S->shown()); T = all.at(all.size() - 1); }
+  for (const dev::DeviceState& d : dev::devicesOfTrack(T))
+    for (LiveEq& q : fLiveEq) if (q.id == d.id) { q.bands = d.bands; q.shown.resize(d.bands.size(), 0); }
+}
+
+// A Pro EQ's curve in its slot, under the name: what the whole EQ does from 20 Hz to 20 kHz, over a line at 0 dB, with a
+// line at 100 Hz, 1 kHz and 10 kHz and a dot where each band stands. 12 dB up and down, 24 when a band goes further.
+void MixerStrip::drawTallEq(SkCanvas* c, const Ctx& x, const SkRect& r, const LiveEq& q, bool on, bool sel) {
+  const Theme& th = x.th;
+  std::vector<dev::Band> bands;
+  std::vector<int> which;
+  double most = 0;
+  for (size_t i = 0; i < q.bands.size(); ++i) {
+    if (!q.bands[i].on) continue;
+    bands.push_back(q.bands[i]);
+    which.push_back((int)i);
+    if (i < q.shown.size()) bands.back().g += q.shown[i];
+    most = std::max(most, std::fabs(bands.back().g));
+  }
+  const float half = most > 11.5 ? 24 : 12;
+  if (tileLook != kTileWell) c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeLTRB(r.left(), r.top() + 1, r.right(), r.bottom()), corner(4, kCtlR), corner(4, kCtlR)), fillP(th.flat ? tileFace(sel) : pageC(kWell)));
+  const SkRect in = SkRect::MakeLTRB(r.left() + 3, r.top() + 3, r.right() - 3, r.bottom() - 11);
+  const SkColor line = withAlpha(labC(), 0.22f), ink = withAlpha(kSignEq, on ? 1.f : 0.45f);
+  const std::pair<double, const char*> marks[] = {{100, "100"}, {1000, "1k"}, {10000, "10k"}};
+  for (const auto& [hz, text] : marks) {
+    const float at = std::round(dev::eqmap::x(in, hz));
+    c->drawRect(SkRect::MakeXYWH(at, in.top(), 1, in.height()), fillP(line));
+    drawTxt(c, x, text, at - txtW(x, text, 7.5f) / 2, r.bottom() - 3, 7.5f, labC(), 30);
+  }
+  for (float db : {-half / 2, 0.f, half / 2}) c->drawRect(SkRect::MakeXYWH(in.left(), std::round(dev::eqmap::y(in, db, half)), in.width(), 1), fillP(db == 0 ? withAlpha(labC(), 0.5f) : withAlpha(labC(), 0.12f)));
+  auto sum = [&](double hz) { double d = 0; for (const dev::Band& b : bands) d += b.db(hz); return d; };
+  SkAutoCanvasRestore back(c, true);
+  c->clipRect(in.makeOutset(1, 0));
+  const int n = std::max(48, (int)in.width() * 2);
+  SkPathBuilder p;
+  for (int i = 0; i <= n; ++i) {
+    const float X = in.left() + in.width() * i / n;
+    const SkPoint at{X, dev::eqmap::yFree(in, sum(dev::eqmap::hz(in, X)), half)};
+    if (i) p.lineTo(at);
+    else p.moveTo(at);
+  }
+  const SkPath curve = p.snapshot();
+  const float zero = dev::eqmap::y(in, 0, half);
+  p.lineTo(in.right(), zero);
+  p.lineTo(in.left(), zero);
+  p.close();
+  c->drawPath(p.detach(), fillP(withAlpha(kSignEq, on ? 0.22f : 0.1f)));  // filled from 0 dB: what is lifted and what is cut
+  SkPaint s = strokeP(ink, 1.4f);
+  s.setStrokeJoin(SkPaint::kRound_Join);
+  c->drawPath(curve, s);
+  for (size_t i = 0; i < bands.size(); ++i) {
+    const SkPoint at{std::clamp(dev::eqmap::x(in, bands[i].f), in.left() + 2, in.right() - 2), std::clamp(dev::eqmap::y(in, sum(bands[i].f), half), in.top() + 2, in.bottom() - 2)};
+    c->drawCircle(at, 2, fillP(withAlpha(dev::eqmap::bandColor(which[i]), on ? 1.f : 0.45f)));
+  }
 }
 
 void MixerStrip::signsIn() {
@@ -308,6 +381,7 @@ void MixerStrip::signsIn() {
     }
     if (!moved) continue;
     if (const SkRect r = fxRect(q.fx); tileHasPicture(r) || (fOpen == MixerPanel::kSecFx && openShows(r))) invalidate(r);
+    if (const SkRect r = fxCurve(q.fx); !r.isEmpty()) invalidate(r);
     if (fEqOn && !fPic.isEmpty()) { fEqPic = nullptr; invalidate(fPic); }
   }
 }
@@ -410,8 +484,10 @@ void MixerStrip::placeConsole() {
     if (!master() && S && t && t->kind != "return")
       for (const song::Track& r : S->tracks) if (r.kind == "return" && &r != t) ++nret;
     const bool openVoice = fOpen == MixerPanel::kSecVocal;
-    const int inst = fInst.empty() ? 0 : fSingers && !openVoice ? 2 : 1, pk = panKind();  // (a Vocal: "Singers N" under its instrument)
-    int fxRows = o.fx ? (fOpen ? inst + nfx + 1 : std::min(inst + nfx + 1, 8)) : 0,  // (an opened channel hides no effect while there is room)
+    const bool preset = !fInst.empty() && !fOpen && fP->tallSlots.count("inst:" + t->id) > 0;  // its slot was clicked: the preset stands under the name
+    const int inst = fInst.empty() ? 0 : (fSingers && !openVoice ? 2 : 1) + preset, pk = panKind();  // (a Vocal: "Singers N" under its instrument)
+    const int grown = o.fx ? fxRow(nfx) - nfx + preset : 0;  // rows of the slots that were clicked: a Pro EQ's curve, the preset
+    int fxRows = o.fx ? (fOpen ? inst + nfx + 1 : std::min(inst - preset + nfx + 1, 8)) + grown : 0,  // (an opened channel hides no effect while there is room)
          sendRows = o.sends ? nret : 0;
     int wellRows = master() ? fxRows : std::max(fxRows, o.fx ? fP->wellRows() : 0);
     bool out = o.out && !master(), pic = picture() >= 0, pan = !master() && o.pan;
@@ -432,7 +508,7 @@ void MixerStrip::placeConsole() {
     };
     const float avail = bottom - over - y;
     // where the Mixer is not tall enough for everything, the level keeps a good height first: three rows of effects then
-    while (!openFx && !fOpen && wellRows > 3 && need() > avail - kGoodFader) { if (wellRows > fxRows) --wellRows; else wellRows = --fxRows; }
+    while (!openFx && !fOpen && wellRows > 3 + grown && need() > avail - kGoodFader) { if (wellRows > fxRows) --wellRows; else wellRows = --fxRows; }
     while (need() > avail - kMinFader) {  // short: the sends go first, then the empty tile rows, effects, the output, the picture, the pan
       if (dialed > 1) --dialed;  // an opened channel: fewer effects show dials, the tall picture gets lower
       else if (picH > 64) picH -= 11;
@@ -455,7 +531,8 @@ void MixerStrip::placeConsole() {
     const float spare = o.faderH > 0 ? std::max(0.f, avail - need() - std::max(o.faderH, kMinFader)) : 0;
     fFxRows = fxRows;
     fInstRow = std::clamp(inst, 0, std::max(0, fxRows - 1));
-    fSingerRow = fSingers && !openVoice && fInstRow > 1 ? 1 : -1;
+    fPresetRow = preset && fInstRow > 1 ? 1 : -1;
+    fSingerRow = fSingers && !openVoice && fInstRow > 1 + instTall() ? 1 + instTall() : -1;
     fSendRows = sendRows;
     auto tiles = [&] {
       if (openVoice) y = layOpenVoice(y, voice) + 6;
@@ -623,8 +700,13 @@ void MixerStrip::paintTiles(SkCanvas* c, const Ctx& x, SkColor col) {
     const std::vector<song::Fx>& fx = master() ? S->masterFx : t->fx;
     const bool scrolls = fxScrollMax() > 0;
     const int slots = scrolls ? (int)fx.size() : fFxRows - fInstRow - 1, shown = std::min((int)fx.size(), slots);
-    tileGround(c, fFxArea, (int)std::lround((fFxArea.height() + 2) / kTileStep), scrolls ? fFxRows : fInstRow + std::max(0, shown), col);
+    tileGround(c, fFxArea, (int)std::lround((fFxArea.height() + 2) / kTileStep), scrolls ? fFxRows : fInstRow + fxRow(std::max(0, shown)), col);
     const bool sel = selected();
+    if (instTall()) {  // the preset, small and grey, in one tile with the name
+      const SkRect r = wellRow(fFxArea, fPresetRow);
+      if (tileLook == kTiles || tileLook == kTilePicture) c->drawRRect(SkRRect::MakeRectXY(instSlot(), corner(4, kCtlR), corner(4, kCtlR)), fillP(th.flat ? tileFace(sel) : pageC(kRow)));
+      drawFit(c, x, instPreset(), r.left() + 12, r.centerY() + 1.5f, 8.5f, kLeastName, labC(), r.width() - 14);
+    }
     if (fInstRow) instTile(c, x, wellRow(fFxArea, 0), fInst, col, sel, fInstName);
     if (fSingerRow >= 0) {  // who sings: two heads and how many
       const SkRect r = singersRect();
@@ -636,10 +718,14 @@ void MixerStrip::paintTiles(SkCanvas* c, const Ctx& x, SkColor col) {
     if (scrolls) c->clipRect(fxListRect());
     for (int i = 0; i < shown; ++i) {
       const LiveEq* q = liveEq(i);
-      const SkRect r = fxRect(i);
+      const SkRect r = fxRect(i), curve = fxCurve(i);
+      if (q && !curve.isEmpty() && !c->quickReject(curve)) {
+        if (!(master() ? S->value().get("mfx") : S->trackValue(fTrack).get("fx")).sameNode(fEqBandsOf)) readEqBands();  // a band was moved
+        drawTallEq(c, x, curve, *q, fx[i].on, sel);
+      }
       if (c->quickReject(r)) continue;  // a redraw of the levels or of one sign does not reach it
       fxTile(c, x, r, fx[i].type, fx[i].on, false, !q, col, sel, fx[i].name);
-      if (q && tileHasPicture(r)) drawLiveEq(c, tilePicture(r), *q, fx[i].on);
+      if (q && curve.isEmpty() && tileShowsPicture(x, r, fx[i].type, fx[i].name)) drawLiveEq(c, tilePicture(r), *q, fx[i].on);
     }
     if (shown <= slots && slots >= 0) {
       const SkRect r = fxRect(shown);
