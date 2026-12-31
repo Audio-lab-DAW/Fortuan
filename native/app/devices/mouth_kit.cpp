@@ -104,7 +104,8 @@ void paint(SkCanvas* c, SkSize z, const PicArgs& a) {
     const Value p = padAt(a.s, i);
     const double lvl = on ? v("lvl", .8) : p.get("lvl").isNum() ? p.get("lvl").num() : .8;
     c->drawRect(SkRect::MakeXYWH(r.left() + 7, r.bottom() - 8, (r.width() - 14) * (float)clampd(lvl, 0, 1), 2.5f), fill(withAlpha(kPad[i].color, .8f)));
-    text(c, a, kPad[i].name, r.centerX(), r.bottom() + 12, white(on ? .95f : .6f), 9.5f, 1, on);
+    const Value called = p.get("name");  // a kit names its own: a Conga on the Tom's pad
+    text(c, a, called.isStr() && !called.str().empty() ? std::string(called.str()) : kPad[i].name, r.centerX(), r.bottom() + 12, white(on ? .95f : .6f), 9.5f, 1, on);
   }
   std::string kit = "Kit";
   for (auto& p : a.d.presets) if (p.id == a.s.preset) kit = p.name;
