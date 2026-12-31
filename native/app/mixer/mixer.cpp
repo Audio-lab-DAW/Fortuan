@@ -237,7 +237,7 @@ class StripsArea : public View {
   float fX0 = 0;
 };
 
-// The parts' names, standing sideways at the left of the channels: Effects, To, Stereo, Volume. They stay while the
+// The parts' names, standing sideways at the left of the channels: Effects, Out, Stereo, Volume. They stay while the
 // channels scroll by.
 class PartNames : public View {
  public:
@@ -251,7 +251,7 @@ class PartNames : public View {
     const float top = s->frame().top();
     for (const auto& [name, r] : s->parts()) {
       const float w = txtW(x, name, 9.5f);
-      if (r.isEmpty() || w > r.height()) continue;
+      if (r.isEmpty() || w > r.height() + 4) continue;  // (a name may use half of the gap on each side of its row)
       c->save();
       c->translate(bounds().centerX() + 2, std::round(top + r.centerY() + w / 2));
       c->rotate(-90);
@@ -344,6 +344,7 @@ std::string fxBrief(const std::string& t) {
     if (t == k && t != "vst3") return v;
   return "";
 }
+std::string slotName(const song::Fx& f) { return f.name.empty() ? fxShortName(f.type) : f.name; }
 std::string instShortName(const std::string& t) { return t == "thrt" ? "Vocal" : fxShortName(t); }
 std::string fxShortName(const std::string& t) {
   const std::string s = fxBrief(t);
@@ -420,12 +421,15 @@ void MixerStrip::place(float h) {
     fm::Value ty = S->trackValue(fTrack).get("inst").get("preset");
     if (ty.isStr()) fInst = ty.str();
   }
+  fInstName = fInst.empty() ? "" : instShortName(fInst);
+  if (fInst == "vst3")
+    if (const fm::Value n = S->trackValue(fTrack).get("inst").get("vst3").get("name"); n.isStr() && !n.str().empty()) fInstName = n.str();
   fSingers = S && fTrack >= 0 && VocalQuick::vocal(*S, fTrack) ? (int)song::vocals::crew(S->trackValue(fTrack)).size() : 0;
   fSingerRow = -1;
   fVoice.clear();
   fVoiceHead = SkRect::MakeEmpty();
   fFxRows = fSendRows = fInstRow = 0;
-  fThrowR = fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fArm = fLoud = fPic = fPeak = fNum = fAvg = fReads = fTruePk = fTarget = fStereo = SkRect::MakeEmpty();
+  fThrowR = fFxArea = fSendArea = fOut = fPan = fMute = fSolo = fArm = fRoute = fLoud = fPic = fPeak = fNum = fAvg = fReads = fTruePk = fTarget = fStereo = SkRect::MakeEmpty();
   fMonoR = fDimR = fSwapR = fGuardRst = fCol = fNote = fImpact = fMore = fOpenReads = fOpenInst = fOpenAdd = fOpenList = fFxBlock = fLevelBlock = SkRect::MakeEmpty();
   fOpenAll = 0;
   fChips.clear();
@@ -526,12 +530,6 @@ int MixerStrip::picture() const {
   return !master() && fP->opts.picture ? MixerOpts::picLive(fP->opts.pic) : -1;
 }
 
-const FaderLook* MixerStrip::look() const {
-  const int n = opt().fader;
-  if (fP->opts.meters || fShortMaster || ownFaderLook(n)) return nullptr;
-  return &faderLook(n);
-}
-
 SkRect MixerStrip::fxRect(int i) const {
   if (slim()) return i >= 0 && i < (int)fChips.size() ? fChips[(size_t)i] : SkRect::MakeEmpty();
   if (fOpen == MixerPanel::kSecFx && !fMore.isEmpty()) return i >= 0 && i < (int)fOpenFx.size() ? fOpenFx[i].head : fOpenAdd;  // opened: its name row
@@ -576,6 +574,7 @@ MixerStrip::Hit MixerStrip::partAt(SkPoint p) const {
   auto in = [&](const SkRect& r) { return !r.isEmpty() && r.contains(p.x(), p.y()); };
   if (in(fMute)) return {Mute, -1};
   if (in(fSolo)) return {Solo, -1};
+  if (in(fRoute)) return {Route, -1};
   if (in(fArm)) return {Arm, -1};
   if (in(fThrowR)) return {Throw, -1};
   for (Part q : {Mono, Dim, Swap, GuardReset})
@@ -607,7 +606,7 @@ MixerStrip::Hit MixerStrip::partAt(SkPoint p) const {
   if (in(fPan)) return {Pan, -1};
   SkRect fz = slim() ? fFader.makeOutset(3, 0) : fFader.makeOutset(14, 8);
   if (fP->opts.meters) fz = fNum;  // the volume is a number there
-  if (in(fz) || in(fNum)) return {Fader, -1};
+  if (in(fz) || in(fNum) || (!fP->opts.meters && !slim() && in(capRect()))) return {Fader, -1};  // (a wide cap reaches past the lane)
   // the dB numbers beside the level, and the numbers of an opened channel: a click opens the level (or closes it again)
   if (!fP->opts.meters && !slim() && !master() && !fShortMaster && !fFader.isEmpty() && p.y() >= fFader.top() && p.y() <= fFader.bottom() &&
       ((opt().scale && p.x() < fFader.left() - 14) || in(fOpenReads)))
@@ -768,6 +767,7 @@ void MixerStrip::actionSpots(std::vector<ActionSpot>& out) const {
   put("track:mute", "Mute", fMute);
   put("track:solo", "Solo", fSolo);
   put("track:arm", "Record arm", fArm);
+  put("strip:route", "Routing", fRoute);
   if (!fP->opts.meters && !slim()) put("strip:out", "Output", fOut);
 }
 
@@ -873,7 +873,7 @@ bool MixerStrip::hiddenFxMenu(SkPoint at) {
   for (size_t i = (size_t)shown; i < fx.size(); ++i) {
     const FxInfo* fi = fxInfo(fx[i].type);
     MenuItem m;
-    m.label = (fi ? std::string(fi->name) : fxShortName(fx[i].type)) + (fx[i].on ? "" : " \xC2\xB7 off");
+    m.label = (fi ? std::string(fi->name) : slotName(fx[i])) + (fx[i].on ? "" : " \xC2\xB7 off");
     m.run = [P, tr, id = fx[i].id] { if (tr < 0) P->selectOnly(-1); else if (P->goDevice) P->goDevice(tr, id); };  // (the Master: its effects show in the dock)
     items.push_back(std::move(m));
   }
@@ -1199,7 +1199,7 @@ std::vector<MenuItem> MixerPanel::faderItems() {
   for (int i = 0; i < kFaderLooks; ++i) {
     const int n = faderAt(i);
     MenuItem m;
-    m.label = faderLook(n).name;
+    m.label = faderName(n);
     m.check = true;
     m.checked = opts.fader == n;
     m.run = [this, n] { opts.fader = n; optsChanged(); };
@@ -1247,6 +1247,71 @@ std::vector<MenuItem> MixerPanel::outputItems(int tr) {
     items.push_back(ng);
     for (MenuItem& nr : P->newReturnItems(tr)) items.push_back(std::move(nr));
   }
+  return items;
+}
+
+bool MixerPanel::sendOpen(const song::Track& from, const std::string& ret) {
+  if (from.kind == "return") return false;  // (a return's own sends are not played)
+  if (sendLevel(from, ret) > 0) return true;
+  song::Song* S = song();
+  if (!S) return false;
+  if (!fLinksOf.sameNode(S->value())) { fLinksOf = S->value(); fLinks = S->sendLinks(); }  // read once for each change of the song
+  return std::count(fLinks.begin(), fLinks.end(), "t:" + from.id + ":sd-" + ret) > 0;
+}
+
+bool MixerStrip::sendsOut() const {
+  song::Song* S = fP->song();
+  if (!S || !trk()) return false;
+  for (int r : returnsFor(S, fTrack))
+    if (fP->sendOpen(*trk(), S->tracks[(size_t)r].id)) return true;
+  return false;
+}
+
+std::vector<int> MixerStrip::feeders() const {
+  std::vector<int> from;
+  song::Song* S = fP->song();
+  if (!S || !trk()) return from;
+  const std::string mine = trk()->id;
+  for (size_t i = 0; i < S->tracks.size(); ++i) {
+    const song::Track& o = S->tracks[i];
+    if (o.id != mine && (o.out == mine || (o.out.empty() && o.grp == mine) || (trk()->kind == "return" && fP->sendOpen(o, mine)))) from.push_back((int)i);
+  }
+  return from;
+}
+
+std::vector<MenuItem> MixerStrip::routeItems() {
+  std::vector<MenuItem> items = fP->outputItems(fTrack);
+  song::Song* S = fP->song();
+  if (items.empty() || !trk()) return items;
+  MixerPanel* P = fP;
+  const int tr = fTrack;
+  MenuItem to, from;
+  to.label = "Sends To";
+  for (int r : trk()->kind == "return" ? std::vector<int>() : returnsFor(S, tr)) {  // (a return's own sends are not played)
+    const std::string id = S->tracks[(size_t)r].id;
+    MenuItem m;
+    m.label = S->tracks[(size_t)r].name;
+    m.check = true;
+    m.checked = sendLevel(*trk(), id) > 0;
+    m.run = [P, tr, id, on = m.checked] {
+      song::Song* s = P->song();
+      s->setSend(tr, id, on ? 0 : 0.5);
+      if (!on && P->opts.sendPre) { s->amendNext(); s->setSendPre(tr, id, true); }  // new sends before the fader, when Settings says so
+      P->commit(true);
+    };
+    to.checked |= m.checked;
+    to.kids.push_back(m);
+  }
+  from.label = "Receives From";
+  for (int i : feeders()) {
+    MenuItem m;
+    m.label = S->tracks[(size_t)i].name;
+    m.disabled = true;
+    from.kids.push_back(m);
+  }
+  if (!to.kids.empty() || !from.kids.empty()) items.push_back({"-"});
+  if (!to.kids.empty()) items.push_back(to);
+  if (!from.kids.empty()) items.push_back(from);
   return items;
 }
 
@@ -1339,6 +1404,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       case Clip: fP->resetPeak("@master"); return true;
       case TruePk: fTpMax = 0; invalidate(fTruePk); return true;
       case Target: targetMenu(); return true;
+      case Route: fP->lastLayer = openMenu(*window(), routeItems(), SkPoint{wr.left() + fRoute.left(), wr.top() + fRoute.bottom() + 2}); return true;
       case Mono: case Dim: case Swap:
         if (fP->toggleCheck) fP->toggleCheck(h.part);
         invalidate();
@@ -1453,7 +1519,7 @@ bool MixerStrip::pointer(const PointerEvent& e, SkPoint p) {
       if (e.clicks >= 2) { setGain(1.0, true); fP->linkMove(fTrack, 1.0, true); return true; }
       fDrag = Fader;
       float pos = faderPos(gain()), capY = fFader.bottom() - pos * fFader.height();
-      if (!fP->opts.meters && !slim() && std::fabs(p.y() - capY) > 8) {  // not on the cap: the cap jumps here
+      if (!fP->opts.meters && !slim() && std::fabs(p.y() - capY) > std::max(8.f, capRect().height() / 2)) {  // not on the cap: the cap jumps here
         pos = std::clamp((fFader.bottom() - p.y()) / fFader.height(), 0.f, 1.f);
         setGain(faderGain(pos), false);
         fP->linkMove(fTrack, faderGain(pos), false);

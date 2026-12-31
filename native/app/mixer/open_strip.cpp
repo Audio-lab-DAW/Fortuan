@@ -294,7 +294,7 @@ void MixerStrip::paintOpen(SkCanvas* c, const Ctx& x, Lit& lit) {
     if (!fOpenInst.isEmpty()) {
       c->drawRRect(SkRRect::MakeRectXY(fOpenInst, corner(4, kCtlR), corner(4, kCtlR)), fillP(shownCol(t->color)));
       const float l = (0.299f * SkColorGetR(shownCol(t->color)) + 0.587f * SkColorGetG(shownCol(t->color)) + 0.114f * SkColorGetB(shownCol(t->color))) / 255;
-      drawTxt(c, x, instShortName(fInst), fOpenInst.left() + 6, fOpenInst.centerY() + 3.6f, 10, l < 0.28f ? 0xffeceef2 : kKeyInk, fOpenInst.width() - 9, false, false, true);
+      drawTxt(c, x, fInstName, fOpenInst.left() + 6, fOpenInst.centerY() + 3.6f, 10, l < 0.28f ? 0xffeceef2 : kKeyInk, fOpenInst.width() - 9, false, false, true);
     }
     for (int i = 0; i < (int)fOpenFx.size() && i < (int)t->fx.size(); ++i) {
       const song::Fx& f = t->fx[i];
