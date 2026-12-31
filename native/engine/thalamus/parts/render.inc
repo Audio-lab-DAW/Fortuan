@@ -232,6 +232,7 @@ static void renderProject(float* L, float* R, int frames) {
     }
     if (g && !on && E.fade == 0) {   // task NB, live notes: the transport stands; render for live keys only
         if (!E.liveStopped) {        // just stopped: the clips' notes end; keys still held sound on
+            for (auto& n : g->nodes) if (n.inst && n.pedal) { E.liveHeldN -= n.pedalUp(0, g->quantum); n.pedal = true; }   // what only the pedal holds ends with the song, it is not struck again
             E.liveStopped = true; E.qRead = E.qFill = 0; E.liveGain = E.liveHeldN > 0 ? 1.f : 0.f;
             E.ovsCold = E.liveHeldN == 0; std::fill(E.ovsStale, E.ovsStale + Eng::TBN, (uint8_t)(E.liveHeldN == 0 ? 1 : 0));   // task OVS: the song's state stays frozen until a key renders a track again
             if (E.liveHeldN == 0) E.liveIdle = 0;   // task VKS: a key played while the song ran no longer keeps the whole song's tails sounding for 10 s   // task NB RL1: after Stop the tails stay muted, as before
@@ -261,7 +262,8 @@ static void renderProject(float* L, float* R, int frames) {
         if (E.wasLiveOnly) { g->liveOnly = false; E.wasLiveOnly = false; g->clearDelays(); }   // task NB, live notes
         E.liveStopped = false; E.lvHead = false; BRG.cut.store(true, std::memory_order_relaxed);
         E.passDev = ++E.passGen; g->seek((size_t)sk); g->forgetSeams(); partsSeek(g, sk); E.playFrame = sk; E.qRead = E.qFill = 0; E.fade = 0;
-        for (auto& n : g->nodes) if (n.inst) for (int k = 0; k < 128; k++) if (n.liveHeld[k]) n.nOn(0, k, 0.8, -1, g->quantum, g->sr);   // a held key goes on sounding
+        for (auto& n : g->nodes) if (n.inst) for (int k = 0; k < 128; k++) if (n.liveHeld[k]) {   // a held key goes on sounding
+            if (n.pedKey[k]) { n.pedKey[k] = n.liveHeld[k] = 0; E.liveHeldN--; } else n.nOn(0, k, 0.8, -1, g->quantum, g->sr); }
         // task NB H26: from here the playback thread renders the playback nodes ahead (the device's thread has just set every
         // node to the jump, so both start from the same place). Live: the page's tracks, armed or listening ones, and keys
         // played in the last 4 s; the rest goes (back) to the playback path.

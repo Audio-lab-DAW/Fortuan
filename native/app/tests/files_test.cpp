@@ -319,7 +319,7 @@ int main(int argc, char** argv) {
     const uint64_t four = 4ull * 3600 * 48000, two = 2 * 48000;  // four hours: 5.5 GB
     check(take("a", four, four - 48000, true) && take("b", four, 1000, true) && take("c", two, 0, true) && take("d", two, 0, false) && take("e", four, 1000, false), "takes as a power cut leaves them");
     files::WavInfo w;
-    check(files::wavInfo(run + "/a.wav", w) && std::fabs(w.secs - (4 * 3600 - 1)) < 0.01 && w.channels == 2, "a WAV of 5.5 GB says how long it is: " + fmt(w.secs));
+    check(files::wavInfo(run + "/a.wav", w) && std::fabs(w.secs - (4 * 3600 - 1)) < 0.01 && w.channels == 2, "a WAV of 5.5 GB says how long it is");
     {
       files::TakeSafe safe;
       safe.open(dir);

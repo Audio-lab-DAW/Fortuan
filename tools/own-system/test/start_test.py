@@ -174,7 +174,8 @@ if {'start', 'unplug', 'power'} & set(do):
         check((r.get('input') or {}).get('doubled', 0) > 0, 'a key that comes twice at once is noticed', r.get('input'))
         if a.drivers:
             fits = dict(re.findall(r'CHECK driver-(\S+) (\w*)', open(m.serial, errors='replace').read()))
-            check(len(fits) == 4 and set(fits.values()) == {'fits'}, "the MacBook's drivers fit this kernel", fits)
+            check(len(fits) == 5 and set(fits.values()) == {'fits'}, "the MacBook's drivers fit this kernel", fits)
+            check(r.get('usb_queue_us') == 2000, 'USB sound cards have the short queue', r.get('usb_queue_us'))
         p = m.picture('1-started')
         for _ in range(5):   # the stand-in fills the screen and then draws on it: a slow machine is caught between the two
             colours = int(subprocess.run(['identify', '-format', '%k', p], capture_output=True, text=True).stdout or 0)
