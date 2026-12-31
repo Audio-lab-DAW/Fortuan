@@ -107,7 +107,7 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     C("midi.clickRhythm", "Subdivision", "beat", {"beat|None", "8|Eighths", "8t|Triplets", "16|Sixteenths"}, "Softer clicks between beats", "clicks between metronome"),
     S("midi.clickAccent", "Accent level", 100, 0, 100, 1, " %", "How loud the first beat of a bar clicks"),
     S("midi.clickBeat", "Beat level", 80, 0, 100, 1, " %", "How loud the other beats click"),
-    S("midi.clickBetween", "Subdivision level", 50, 0, 100, 1, " %", "How loud clicks between beats are", "level between beats"),
+    S("midi.clickBetween", "Subdivision level", 50, 0, 100, 1, " %", "How loud clicks between beats are"),
     S("midi.clickPitch", "Click pitch", 0, -12, 12, 1, " st", "Every click higher or lower, in semitones"),
     C("midi.clickMute", "Silent bars", "0", {"0|None", "1|1 bar", "2|2 bars", "4|4 bars"}, "To practise: the click stops for these bars and comes back", "metronome practice gap"),
     C("midi.clickEvery", "Click bars", "4", {"1|1 bar", "2|2 bars", "4|4 bars", "8|8 bars"}, "Bars with click before silent bars", "metronome practice gap"),
