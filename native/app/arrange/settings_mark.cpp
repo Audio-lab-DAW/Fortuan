@@ -72,6 +72,7 @@ void SettingsMark::aim() {
 void SettingsMark::hoverChanged() {
   WebButton::hoverChanged();
   aim();
+  overlayMoved();  // the arrow: while Settings is open nothing else changes when the pointer comes or goes
   if (hovered() ? !moves() : !fWaves) return;
   if (!fWaves) { fRun.jump(0); fPhase.rest(); fBase = 0; }
   if (!hovered()) fBase += 6.283185307 * std::round((fPhase.turned() * 8 - fBase) / 6.283185307);
@@ -140,7 +141,7 @@ void SettingsMark::stilled() {
 // no button face: the pill is the button
 void SettingsMark::paint(SkCanvas*, const Ctx&) { useOverlay(); }
 
-void SettingsMark::paintOverlay(SkCanvas* c, const Ctx&) {
+void SettingsMark::paintOverlay(SkCanvas* c, const Ctx& x) {
   const float h = ease(std::clamp(fHover.at(fNow), 0.f, 1.f)), press = fPress.at(fNow);
   const SkColor rest = pageC(0xffc9cfe6), bright = pageC(0xfff4f6ff), gold = pageC(0xfff5c84c);
   const SkColor under = flatLook() ? shaded(pageTheme().panel) : pageC(0xff232529);
@@ -187,6 +188,9 @@ void SettingsMark::paintOverlay(SkCanvas* c, const Ctx&) {
       c->drawPath(p.detach(), g);
     }
   }
+  // the arrow that says a right-click has more, only under the pointer (Ilja, 30 Dec 2026)
+  if (const float seen = fOpen && !hovered() ? 0 : h; seen > 0)
+    drawRightClickArrow(c, {kWidth - 4, cy + 0.5f}, SkColorSetA(x.th.lab, (U8CPU)std::lround(SkColorGetA(x.th.lab) * seen)));
   // Low latency mode (Ilja, 23 Dec 2026): a blue dot on the pill's upper right corner. A ring: on Auto, waiting. In a dark
   // ring of its own, so it reads on the pill and beside it.
   const int low = lowLatency ? lowLatency() : 0;

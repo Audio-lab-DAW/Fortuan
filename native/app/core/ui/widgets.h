@@ -122,6 +122,8 @@ class Button : public View {
   float fOutset = 3;
 };
 void drawListArrow(SkCanvas* c, SkPoint centre, SkColor ink);  // the one arrow of everything that opens a list
+// The arrow that says a right-click has more, beside a button under the pointer. One place, for every button of the bars
+void drawRightClickArrow(SkCanvas* c, SkPoint centre, SkColor ink);
 
 // a tick box, 0 = empty .. 1 = ticked (a Toggle's box; the Mixer's small channel draws its own)
 void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot);

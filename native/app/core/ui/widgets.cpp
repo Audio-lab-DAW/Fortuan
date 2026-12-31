@@ -215,6 +215,8 @@ void drawListArrow(SkCanvas* c, SkPoint p, SkColor ink) {
   c->drawPath(b.detach(), q);
 }
 
+void drawRightClickArrow(SkCanvas* c, SkPoint p, SkColor ink) { drawListArrow(c, p, ink); }
+
 SkColor quietFace(const Theme& t, bool hot) { return withAlpha(t.ink, hot ? 0.11f : 0.055f); }
 
 void Button::paint(SkCanvas* c, const Ctx& x) {

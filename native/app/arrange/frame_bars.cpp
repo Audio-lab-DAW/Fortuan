@@ -1462,16 +1462,6 @@ void ArrangeScreen::buildTopBar() {
     marginTop(g, 3);
     return g;
   };
-  // the app's own button in the corner (Ilja's pick, 28 Dec 2026): a click opens Settings, a right-click the quick actions
-  auto* logo = fMark = bar->add<SettingsMark>([this] { if (runCmd) runCmd("view.settings"); });
-  logo->style = WebButton::Plain;
-  logo->width(SettingsMark::kWidth);
-  logo->height(SettingsMark::kTall);
-  marginTop(logo, 1);
-  logo->tip = "Settings. Right-click: quick actions and Low latency mode. A blue dot: Low latency mode is on";
-  logo->onRightClick = [this, logo] { logoMenu(logo); };
-  logo->lowLatency = [this] { return latency == 0 ? 0 : latencyActive() ? 2 : 1; };
-  barControl("transport.logo", "Fortuan menu button", logo, SettingsMark::kWidth, true, logo);
   auto* tabs = bar->add<TabStrip>(this);
   fTabStrip = tabs;
   fName = tabs->set({{"No song open", false}}, 0);
@@ -1592,6 +1582,18 @@ void ArrangeScreen::buildTopBar() {
   bell->grow();
   bell->tip = "Recent notifications. Right-click: which ones show as cards";
   bell->onRightClick = [this, bell] { bellMenu(bell); };
+  // the app's own button, last in the row: in the top right corner (Ilja, 30 Dec 2026: signs are read towards it, and it no
+  // longer stands beside the song tab's cassette). A click opens Settings, a right-click the quick actions
+  auto* logo = fMark = bar->add<SettingsMark>([this] { if (runCmd) runCmd("view.settings"); });
+  logo->style = WebButton::Plain;
+  logo->menuMark = false;  // no corner mark on the logo: it shows its own arrow beside the pill, under the pointer
+  logo->width(SettingsMark::kWidth);
+  logo->height(SettingsMark::kTall);
+  marginTop(logo, 1);
+  logo->tip = "Settings. Right-click: quick actions and Low latency mode. A blue dot: Low latency mode is on";
+  logo->onRightClick = [this, logo] { logoMenu(logo); };
+  logo->lowLatency = [this] { return latency == 0 ? 0 : latencyActive() ? 2 : 1; };
+  barControl("transport.logo", "Fortuan menu button", logo, SettingsMark::kWidth, true, logo);
   for (WebButton* b : std::initializer_list<WebButton*>{leaf, un, re, tm, hp, fb, bell}) b->ground = WebButton::Ghost;
   // what can be hidden, renamed and moved (bar_menus.cpp, controls.cpp)
   barControl("top.new", "New song button", plus, 22, false, plus);
