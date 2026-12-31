@@ -599,7 +599,7 @@ void PianoRoll::ghostMenu(SkPoint at) {
     bool midi = false;
     for (const song::Clip& c : t.clips) midi |= c.midi;
     if (!midi) continue;
-    MenuItem m; m.label = t.name; m.check = true; m.checked = ghostTracks.count(t.id);
+    MenuItem m; m.label = t.name; m.typed = true; m.check = true; m.checked = ghostTracks.count(t.id);
     std::string id = t.id;
     m.run = [this, id] { if (!ghostTracks.erase(id)) ghostTracks.insert(id); refreshBar(); fCanvas->invalidate(); };
     items.push_back(m);

@@ -161,7 +161,7 @@ class ThemeChip : public View {
     fPanel = t.panel;
     fGround = t.bg;
     fAccent = t.accent;
-    add<Label>(fName, 2, Label::Ink)->oneLine();
+    add<Label>(fName, 2, Label::Ink)->typed().oneLine();
   }
   bool canFocus() const override { return true; }
   bool enterPresses() const override { return true; }
