@@ -277,6 +277,7 @@ const std::map<std::string, Entry>& table() {
   static const std::map<std::string, Entry> m = {
       // ------------------------------------------------------------------------------------------------ General
       {"general.splash", {"Splash screen", [](const P& p) { p.win(); p.box(-10, -2, 20, 8, p.acc, 4); p.line(-5, 2, 3, 2, p.t.bg, 1.5f); }}},
+      {"general.startSound", {"Start sound", [](const P& p) { p.win(); p.dot(-7, 4, 3, p.acc); p.line(-4, 4, -4, -6, p.acc, 1.8f); p.line(-4, -6, 4, -8, p.acc, 1.8f); p.line(4, -8, 4, 2, p.acc, 1.8f); p.dot(1, 2, 3, p.acc); }}},
       {"general.fullScreen", {"Full screen", [](const P& p) { p.frame(-19, -12, 38, 24, p.lo, 3); p.arrow(-4, -2.5f, -14, -8.5f, p.hi); p.arrow(4, 2.5f, 14, 8.5f, p.hi); }}},
       {"general.startScreen", {"Start screen", [](const P& p) { p.win(); for (int i = 0; i < 3; ++i) p.box(-15.5f + i * 11, -4, 9, 12, i == 0 ? p.acc : p.dim(p.hi, 0.55f), 2); }}},
       {"general.tooltips", {"Tooltips", [](const P& p) { p.pointer(-15, -2, p.hi); p.box(-5, -11, 24, 13, p.unit, 3); p.line(-1, -7, 14, -7, p.t.bg, 1.4f); p.line(-1, -3, 9, -3, p.t.bg, 1.4f); }}},

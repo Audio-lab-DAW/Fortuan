@@ -93,6 +93,7 @@ list(APPEND _embed "similar/prints.json" "${CMAKE_CURRENT_SOURCE_DIR}/similar/pr
 foreach(_n png txt)
   list(APPEND _embed "art/splash-signs.${_n}" "${CMAKE_CURRENT_SOURCE_DIR}/res/splash/signs.${_n}")
 endforeach()
+list(APPEND _embed "sound/start.wav" "${CMAKE_CURRENT_SOURCE_DIR}/res/sound/start.wav")  # the sound at start-up (frame/start_sound.cpp)
 # the wireframe axolotl of the Settings card, the About window and the assistant (frame/axolotl.cpp; tools/native-app/axolotl/pack_axolotl.py)
 list(APPEND _embed "ai/bsr53-trunk.onnx.gz" "${CMAKE_CURRENT_SOURCE_DIR}/ai/graphs/bsr53-trunk.onnx.gz")  # Unmix, Sax & Brass: graphs without weights (ai/unmix.h)
 list(APPEND _embed "ai/bsr53-head.onnx.gz" "${CMAKE_CURRENT_SOURCE_DIR}/ai/graphs/bsr53-head.onnx.gz")
@@ -122,7 +123,7 @@ add_library(fn_core STATIC
   core/pointers.cpp core/ui/view.cpp core/ui/again.cpp core/ui/soon.cpp core/ui/widgets.cpp core/ui/type_value.cpp core/ui/dial_ruler.cpp core/ui/dial_cap.cpp core/ui/glass_windows.cpp core/ui/win_tab.cpp core/ui/menu_icons.cpp core/ui/face_button.cpp core/ui/live_sign.cpp core/ui/hdr.cpp core/ui/theme.cpp core/ui/theme_maker.cpp
   frame/json.cpp frame/store.cpp frame/commands.cpp frame/settings.cpp frame/settings_look.cpp frame/settings_layout.cpp frame/settings_pics.cpp frame/settings_icons.cpp frame/settings_visual.cpp frame/settings_mixer.cpp frame/settings_schema.cpp frame/perf.cpp
   frame/settings_backup.cpp frame/settings_tools.cpp frame/scale_lab.cpp
-  frame/updater.cpp frame/update_window.cpp frame/changes.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/axolotl.cpp frame/about.cpp frame/about_map.cpp frame/relaunch.cpp
+  frame/updater.cpp frame/update_window.cpp frame/changes.cpp frame/panels.cpp frame/notices.cpp frame/frame.cpp frame/splash.cpp frame/start_sound.cpp frame/axolotl.cpp frame/about.cpp frame/about_map.cpp frame/about_pics.cpp frame/relaunch.cpp
   frame/update_install.cpp frame/icon_refresh.cpp core/app_update.cpp
   frame/time_machine.cpp
   frame/screens.cpp

@@ -27,6 +27,11 @@ struct AxoLook {
   float fade = 0.55f;          // lines at the back are this much fainter
   float inner = 0.75f;         // the lines inside the outline, against the outline
   float lw = 1, gw = 1.4f, sil = 1.8f;  // line widths in points: squares, gills, outline
+  // light from one side instead of an outline all round (the About window): how strong 0..1, its colour, where it comes from
+  float rim = 0;
+  SkColor rimLight = 0xffffffff;
+  SkVector from{-0.6f, -0.8f};
+  SkColor tail = 0;            // the squares' colour goes over to this one across the picture; 0 = one colour
   float fine = 7;              // squares smaller than this many line widths draw fainter
 };
 AxoLook axoGold();        // gold lines, white gills and eyes (the Settings card)
@@ -45,6 +50,25 @@ struct AxoHost {
 AxoHost& axolotlHost();
 void axolotlTimeUp();   // AppCore::timeUp: the next picture of every card that turns
 void axolotlTurn();     // something that decides whether they may move changed
+
+// Something else that moves now and then by itself, on the same clock and never on the frame clock (the About pictures): while it
+// waits there is no frame at all.
+class NowAndThen {
+ public:
+  NowAndThen();
+  virtual ~NowAndThen();
+  void after(double seconds);    // slowTick() then; a later call replaces an earlier one
+  void never() { fDue = -1; }
+  static bool may();             // the app is in front and nobody asked for less motion
+  static double clock();
+
+ protected:
+  virtual void slowTick(double now) = 0;
+
+ private:
+  friend void axolotlTimeUp();
+  double fDue = -1;
+};
 
 // the room it needs over a whole turn at elev 10, dist 8, gills and fins included, in units from its centre
 // (measured by tests/ease_test.cpp)

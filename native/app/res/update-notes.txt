@@ -1,4 +1,5 @@
 v1.872 [new Live] Clip dials. Four dials beside Hold for the clip that plays, own ones for every clip. Right-click to choose.
+v1.872 [new Sound] A sound at start. A short one each time Fortuan opens. Switch it off in Settings.
 v1.872 [better Effects] Sing through Voice. Tick Low delay on the Voice device, or pick a Live preset.
 v1.872 [better Instruments] Snapshot every plug-in track at once. Freeze, Keep dials, Every plug-in track.
 v1.872 [new Instruments] Snapshot or Dynamic snapshot. Freeze as samples only, or with up to eight dials that still turn.
@@ -10,6 +11,7 @@ v1.872 [better Effects] Catch plays your instruments. Pick a track or a MIDI out
 v1.872 [new! Effects] Detail. New highs, crunch and sharper attacks, rendered while you listen, on a track or the Master.
 v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.
 v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.
+v1.872 [new Look] New About page. Eight moving wire pictures, an axolotl lit from one side, and 21 features by what they do.
 v1.872 [better Effects] Compressor characters. Clean, FET, Optical, Tube and Pumping, with a level history.
 v1.872 [better Effects] Same names for the same dials. Feedback, Threshold, Duck, Sub, Pan and Velocity on every device that has them.
 v1.872 [better Playing] Standard terms for recording. Subdivision, Loop overdub, Auto-stop and Automation mode.
