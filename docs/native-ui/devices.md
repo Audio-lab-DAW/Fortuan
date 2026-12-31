@@ -1148,6 +1148,15 @@ A cast is a recorded sound as a wavetable that keeps how it moves: single cycles
 - Presets and controls: `tools/native-lab/water_devices.py` writes both catalog entries. After a conflict in catalog.json run it before
   `fx_preset_loudness.py --apply`.
 
+## Material (`matr`) and Distort's Crush and Echo (30 Dec 2026)
+
+Own designs for what a tone shifter and a recombining distortion delay do (Nudist Audio's Fermenter and Nudistort were the ask;
+nothing of theirs is copied) and for Gemini's point 8 (guitar-catcher-new-year.md in the project's files).
+- `dev_matr.h`: period-long grains read faster or slower (the pitch stays, no added delay), then sixteen resonances of a material
+  (`material_body.h`, shared with the picture `fx_pics_matr.cpp`). Catalog entry: `tools/native-lab/material_device.py`.
+- `heat_crush.h`: note-tuned sample and hold, mu-law grit, a sine on the heard pitch, an echo whose Bend goes through the curve.
+  All at 0 is Distort as before, sample for sample. Dials and presets: `tools/native-lab/five_effects.py`.
+
 ## The Echo (`ech`, 28 Dec 2026)
 - Sound: `native/engine/core/dev_echo.h` (three EchoTape units). The scene gives it `ev`, which notes echo and which of them the next
   chord does not hold (`echoLine` in `native/model/scene.h`). A picked note has `"th": 1`; a sound clip has `"th": [[from, length], ...]`.

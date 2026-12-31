@@ -776,6 +776,7 @@ void punchCardPics(std::map<std::string, InstPic>& o);  // fx_pics_pcard.cpp
 void moverPics(std::map<std::string, InstPic>& o);  // fx_pics_move.cpp
 void heatPics(std::map<std::string, InstPic>& o);   // fx_pics_heat.cpp: Distort
 void widenPics(std::map<std::string, InstPic>& o);  // fx_pics_widen.cpp
+void matrPics(std::map<std::string, InstPic>& o);  // fx_pics_matr.cpp: Material
 void chopPics(std::map<std::string, InstPic>& o);   // fx_pics_chop.cpp
 void talaveraPic(std::map<std::string, InstPic>& o);  // fx_pics_tala.cpp (G3 spectrum)
 void chimeraPic(std::map<std::string, InstPic>& o);  // fx_pics_chim.cpp (G3 spectrum)
@@ -841,6 +842,7 @@ const InstPic* fxPic(const std::string& type) {
     heatPics(o);
     widenPics(o);
     chopPics(o);
+    matrPics(o);
     // group Ringing and feedback
     ceibaPics(o);
     obsidPics(o);
