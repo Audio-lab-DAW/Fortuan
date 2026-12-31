@@ -8,14 +8,14 @@ static const FxCat kFxCats[] = {
   {"Pitch & voice", {"pshift", "pcorr", "catch", "tuner", "vocoder"}},
   {"MIDI", {"chord", "arp", "mutil", "bnotes", "nrep", "nstrum", "nlatch", "nlen", "nquant", "nvel", "nfilt", "nmono", "nrand", "nacc", "ndelay", "nharm", "nseq", "nbend", "nlfo", "ntide", "ncan", "colny", "nhab", "nmet", "nffl", "nans"}},
   {"Utility", {"util", "imager", "spec"}},
-  {"Delay & space", {"hall", "clouds", "vdelay", "bdelay", "etape", "bhole", "gaia"}},
+  {"Delay & space", {"hall", "clouds", "vdelay", "bdelay", "etape", "bhole"}},
   {"Stereo & utility", {"ftrot", "sdly", "widen", "outbd"}},
   {"More", {"prism"}},
   // creative devices, group Time
   {"Time & glitch", {"abac", "colib", "bsig", "pcard", "tstop", "chop", "loopr"}},
   {"Spectrum", {"tala", "chim", "dune", "matr"}},  // G3, 25 Dec 2026
   // group Ringing and feedback
-  {"Ringing & feedback", {"ceiba", "obsid", "serp"}},
+  {"Ringing & feedback", {"ceiba", "obsid", "serp", "gaia"}},
   {"Voice & mouth", {"thrt"}},  // group G5
 };
 // type, whole name, and the name in a Mixer slot: one whole word that says most, never cut and never without its vowels;
