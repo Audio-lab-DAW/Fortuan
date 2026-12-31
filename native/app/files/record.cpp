@@ -9,6 +9,7 @@
 #include <set>
 
 #include "arrange/live_signs.h"
+#include "rest/rest.h"
 #include "arrange/arrange.h"
 #include "arrange/bar_parts.h"
 #include "arrange/takes.h"
@@ -154,6 +155,7 @@ void FileServices::measureOutboard(const std::string& name, bool synth, std::fun
 void FileServices::syncMonitor(bool force) {
   song::Song* s = fArr ? fArr->song() : nullptr;
   if (fVoice) fVoice->songChanged();
+  rest::catchSong();
   std::string list;
   if (s && recInput.empty())
     for (int i = 0; i < (int)s->tracks.size(); ++i) {
