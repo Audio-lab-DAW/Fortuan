@@ -393,7 +393,7 @@ int main(int argc, char** argv) {
     if (r.app->ui().layers().size() == layers0 + 1) {
       ui::View* menu = r.app->ui().layers().back();
       const SkRect mr = menu->winRect();
-      const SkPoint row{mr.left() + 60, mr.top() + 4 + 18};
+      const SkPoint row{mr.left() + 60, mr.top() + 109};  // under the "Tempo shows" pictures
       check(!mr.intersects(T->winRect()), "the menu does not cover the tempo: the taps show there");
       r.frames(20);
       r.png(out + "/5-tempo-menu.png", SkRect::MakeLTRB(mr.left() - 200, mr.top() - 10, mr.right() + 200, A->transportRow()->winRect().bottom()));
