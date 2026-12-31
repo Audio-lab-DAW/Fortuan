@@ -22,11 +22,17 @@ struct State {
   AppCore* app = nullptr;
   Listener in;
   double look = 0;
-  bool dirty = false, busy = false;
+  bool dirty = false, busy = false, told = false;  // told: a big one was asked about since the start
 };
 State gS;  // one app
 
 double today() { return (double)(std::time(nullptr) / 86400); }
+std::string sizeOf(size_t bytes) {
+  char b[24];
+  if (bytes < 1000 * 1000) std::snprintf(b, sizeof b, "%zu KB", (bytes + 999) / 1000);
+  else std::snprintf(b, sizeof b, "%.1f MB", bytes / 1e6);
+  return b;
+}
 bool online(AppCore& app) { return app.ai() && app.ai()->http; }
 frame::Prefs& prefs(AppCore& app) { return app.frame().prefs; }
 
@@ -45,9 +51,15 @@ class LearnedWindow : public Box {
     add<Label>("It learns how people play, so it can follow them better. It never plays for you.", 2, Label::Lab)->lines(2);
     const Learned& l = gS.in.learned;
     add<Label>(inWords(l), 2, Label::Ink)->lines(6);
+    // point by point, with what each one helps to improve (Ilja, 31 Dec)
+    add<Label>("Upload of about " + sizeOf(bodyOf(l).size()) + ". What it helps improve:", 1, Label::Mut)->oneLine();
+    for (const char* item : {"Timing on each 16th: following you in time", "How hard you play: answering your touch",
+                             "Note lengths: phrasing as you do", "Steps between notes: playing along in key",
+                             "Version and kind of computer: finding faults"})
+      add<Label>(item, 1, Label::Lab)->oneLine();
     add<Label>("Exactly what is shared", 1, Label::Mut);
     auto* s = add<ScrollView>();
-    s->height(130);
+    s->height(90);
     s->content()->padding(8);
     s->content()->add<Label>(asSent(l), 1, Label::Lab)->table();
     add<Label>("Never your music, sounds or names. Nothing that says who you are.", 1, Label::Lab)->lines(2);
@@ -122,6 +134,7 @@ void install(AppCore& app) {
   frame::Prefs& p = prefs(app);
   p.define("share.learned", frame::Json(std::string()));
   p.define("share.asked", frame::Json(0.0));
+  p.define("share.chosen", frame::Json(false));
   gS.in.learned = Learned::read(frame::Json::parse(p.text("share.learned")));
   midiwin::hub().heard = [](const std::string& track, int pitch, float vel, bool on, double beat) {
     midiwin::Hub& h = midiwin::hub();
@@ -149,8 +162,13 @@ void frame(AppCore& app) {
   const std::string how = prefs(app).text("share.how");
   const double since = today() - prefs(app).number("share.asked");
   const int n = gS.in.learned.notes;
-  if (how == "always" && n >= kSend && since >= 1) send(app);
-  else if (how == "ask" && n >= kAsk && since >= 7 && online(app)) {
+  const bool itself = how == "always" && bodyOf(gS.in.learned).size() < kSmall;  // Ilja: by itself unless it is big
+  if (itself) { if (n >= kSend && since >= 1) send(app); }
+  else if (how == "always" && n >= kSend && !gS.told && online(app)) {
+    // a big one never goes by itself: a line under the bell that stays, again after each start, until it is answered
+    gS.told = true;
+    app.frame().notices.offer("Fortuan wants to share " + sizeOf(bodyOf(gS.in.learned).size()) + ". See what", [a = &app] { open(*a); });
+  } else if (how == "ask" && n >= kAsk && since >= 7 && online(app)) {
     prefs(app).set("share.asked", frame::Json(today()));
     app.frame().notices.offer("Fortuan learned from your playing. Look and share", [a = &app] { open(*a); });
   }

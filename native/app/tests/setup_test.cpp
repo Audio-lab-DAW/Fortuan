@@ -179,9 +179,11 @@ void testFirst(int w, int h, const std::string& tag) {
     r.settle(1);
     r.app->ui().onInvalid = nullptr;
     check(asked == 0, tag + "it stands still and paints nothing (" + std::to_string(asked) + ")");
+    check(r.P().text("share.how") == "ask", tag + "nothing is shared before Done");
     r.S()->act(Setup::Finish);
     r.settle(1);
     check(!r.S() && r.P().text("setup.done") == "done" && r.tracks() == own, tag + "Done leaves an empty song");
+    check(r.P().text("share.how") == "always" && r.P().flag("share.chosen"), tag + "the share tick starts ticked and Done says yes");
     check(r.app->tabCount() == 1, tag + "in one tab");
     r.P().save();
   }

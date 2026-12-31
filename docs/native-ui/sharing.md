@@ -9,7 +9,9 @@ keys, MIDI, Push). On each 16th of a bar: how many notes, milliseconds behind th
 note to the next. Timing only while the song runs; it includes the sound card's delay. No neural network is trained from this yet.
 
 **Settings > General > "Share what Fortuan learns"** (`share.how`): `ask` (default), `always`, `never` (also stops counting).
-The first-start setup's tick sets `always`; unticked stays `ask`.
+The first-start setup's last card has a small tick beside Done (Ilja's pick, 31 December): it starts ticked. Done or Look around writes it: ticked `always`, unticked `ask` (`never` stays). Skipped or closed, nothing is written.
+A big one is offered under the bell with its size, again after each start; the window lists each item and what it helps improve.
+By itself only while what goes is under 64 KB (it is under 1 KB today); anything bigger asks first.
 
 **Asking:** at 500 new notes, at most once a week, never while the song plays: one line under the bell that opens the window. No
 card, no sound. **Automatically:** at 200 new notes, at most once a day. The window "What Fortuan learned" (Help menu, or the

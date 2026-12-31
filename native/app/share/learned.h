@@ -18,6 +18,7 @@ namespace fn::share {
 constexpr int kSteps = 16, kLengths = 8, kMoves = 25;  // sixteenths of a bar; note lengths; -12 .. +12 semitones
 constexpr int kEnough = 50;    // fewer notes than this say nothing: never sent
 constexpr int kAsk = 500;      // this many new notes are worth asking about
+constexpr size_t kSmall = 64 * 1024;  // bytes: what goes by itself; anything bigger asks first
 constexpr int kSend = 200;     // and this many are sent by itself, once Automatically is chosen
 
 // What was learned since the last sharing. Plain sums, so that the sums of many people can be added up.

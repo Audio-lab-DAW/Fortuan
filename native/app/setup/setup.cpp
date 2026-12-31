@@ -623,12 +623,7 @@ void Setup::buildLast() {
   Block* b = fScroll->content()->add<Block>(this, "");
   b->gap(0);
   for (auto& s : steps()) for (auto& id : s.items) if (const Item& i = item(id); counts(fApp, i)) b->add<Answer>(fApp, i);
-  // sharing what is learned (share/learned.h): a tick that starts empty, on the last card so that it is no step of its own
-  View* r = fScroll->content()->add<View>();
-  r->row().alignItems(1).gap(7);
-  r->add<Toggle>(fApp.frame().prefs.text("share.how") == "always", [this](bool on) { fApp.frame().prefs.set("share.how", Json(std::string(on ? "always" : "ask"))); });
-  r->add<Label>("Share what Fortuan learns", 2, Label::Ink)->oneLine();
-  fScroll->content()->add<Label>("How you play: timing and touch. Never your music or name", 1, Label::Lab)->lines(2);
+  fScroll->content()->add<Label>("Sharing sends counts of your timing and touch, by itself while small. Never your music or name", 1, Label::Lab)->lines(2);
 }
 
 void Setup::build() {
@@ -657,7 +652,13 @@ void Setup::build() {
   };
   auto lead = [&](const char* text, Do a) { foot->add<FaceButton>(FaceButton::Main, "", text, [this, a] { act(a); }); };
   if (fStep == kAgain) { button("Cancel", Close); foot->add<View>()->grow(); lead("Go on", Next); }
-  else if (!ask) { button("Back", Back); foot->add<View>()->grow(); button("Look around", Tour); lead("Done", Finish); }
+  else if (!ask) {
+    button("Back", Back); button("Look around", Tour); foot->add<View>()->grow();
+    // sharing what is learned (share/learned.h): a small tick beside Done that starts ticked (Ilja, 31 Dec); Done is what says yes
+    foot->add<Toggle>(shareTicked(), [this](bool on) { fShare = on; });
+    foot->add<Label>("Share what it learns", 1, Label::Ink)->oneLine();
+    lead("Done", Finish);
+  }
   else {
     if (fStep > 0) button("Back", Back); else button("Skip", Close);
     const size_t n = moreOf(fApp, now()).size();
@@ -784,8 +785,8 @@ void Setup::wake(double t) {
     case Rebuild: build(); return;
     case More: fMore = !fMore; build(); return;
     case Close: end(false); return;
-    case Finish: end(false); return;
-    case Tour: end(true); return;
+    case Finish: shareChosen(); end(false); return;
+    case Tour: shareChosen(); end(true); return;
     case Next: case Back:
       toneOff();
       if (fStep == kAgain) {
@@ -812,6 +813,21 @@ void Setup::wake(double t) {
 void Setup::toneOff() {
   auto& l = frame::settingLive()["audio.tone"];
   if (l.button && l.button() == "Stop") fApp.frame().cmds.run("audio.tone");
+}
+
+// Ticked from the start until the card was once answered; after that it shows what was chosen
+bool Setup::shareTicked() const {
+  if (fShare >= 0) return fShare == 1;
+  const frame::Prefs& P = fApp.frame().prefs;
+  const std::string how = P.text("share.how");
+  return how == "always" || (how != "never" && !P.flag("share.chosen"));
+}
+
+void Setup::shareChosen() {
+  frame::Prefs& P = fApp.frame().prefs;
+  const bool on = shareTicked(), never = P.text("share.how") == "never";
+  P.set("share.how", Json(std::string(on ? "always" : never ? "never" : "ask")));
+  P.set("share.chosen", Json(true));
 }
 
 void Setup::end(bool tour) {

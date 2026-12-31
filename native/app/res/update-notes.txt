@@ -27,7 +27,7 @@ v1.872 [new Effects] Drive is a guitar and bass amp. Five amps with their speake
 v1.872 [new! Instruments] Easy view for big devices. Only the main dials, large, and the presets.
 v1.872 [new Effects] Rotary speaker in Chorus. A horn and a drum that turn, slow to fast.
 v1.872 [new Instruments] Sampler slices you can shape. Pitch, level and backwards for each slice, in the picture.
-v1.872 [new Help] Share what Fortuan learns. Only counts of your timing and touch, and only if you say yes.
+v1.872 [new Help] Share what Fortuan learns. Only counts of your timing and touch. Untick in setup.
 v1.872 [better Effects] Saturate has four orders. And a feedback that rings on a note you choose.
 v1.872 [new Effects] Pro EQ matches a song's tone. Pick a finished song, the bands are set for you.
 v1.872 [new Effects] Looper. Record what you play and build on top of it, in time.

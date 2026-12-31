@@ -83,6 +83,9 @@ class Setup : public ui::View {
   void toneOff();
   AppCore& fApp;
   bool fFirst, fMore = false;
+  bool shareTicked() const;
+  void shareChosen();
+  int fShare = -1;  // the share tick: -1 = not switched yet, else 0 / 1
   int fLookAsked = -1;  // "Its look and mixer too": -1 = not switched yet, else 0 / 1
   int fStep = 0, fTo = -2, fObs = 0;
   Do fDo = None;
