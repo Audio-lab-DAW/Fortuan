@@ -311,6 +311,9 @@ void found() {
   check(about(T.get("clips").at(0).get("off").num(), 2) && about(T.get("tv").get("list").at(1).get("clips").at(0).get("off").num(), 1), "another tempo: a cut recording still starts at the same sound, in every version");
   s.setBpm(120);
   const std::vector<float> two(96000, .1f);
+  const std::string dir = (fs::temp_directory_path() / "fortuan-found-audio").string();
+  fs::create_directories(dir);
+  s.writeAudio(dir, err);
   const std::string buf = s.addAudio(two, two, 48000, err);
   int at = 0;
   const std::string id = s.addAudioClip(0, buf, -0.5, "early", &at);
