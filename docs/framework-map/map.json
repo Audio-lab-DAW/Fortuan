@@ -32,7 +32,7 @@
   {
    "title": "You hear",
    "items": [
-    {"id": "out", "kind": "sound", "icon": "out", "name": "Speakers", "sub": "or headphones", "list": ["Mac: Core Audio", "Windows: WASAPI, ASIO", "Linux: ALSA", "First start picks and ranks by itself", "Upsampling to DAC, off at start"], "code": ["native/common"], "now": "Mac mini, looped back: 2.5 ms from played to back at 128 samples. Settings > Audio measures key to ear. Straight to DAC tried on pretend sound cards only.", "goal": "Key to sound under 3 ms on Fortuan OS with a fast sound card.", "next": "The same with a real sound card and a cable.", "step": 2},
+    {"id": "out", "kind": "sound", "icon": "out", "name": "Speakers", "sub": "or headphones", "list": ["Mac: Core Audio", "Windows: WASAPI, ASIO", "Linux: ALSA", "First start picks and ranks by itself", "Straight to DAC, nothing mixed in", "Upsampling to DAC, off at start"], "code": ["native/common"], "now": "Mac mini, looped back: 2.5 ms from played to back at 128 samples. Settings > Audio measures key to ear. Straight to DAC tried on pretend sound cards only.", "goal": "Key to sound under 3 ms on Fortuan OS with a fast sound card.", "next": "The same with a real sound card and a cable.", "step": 2},
     {"id": "gear", "kind": "sound", "icon": "plug", "name": "Your hardware", "sub": "effects and synths, through Outboard", "code": ["native/engine/mix"]},
     {"id": "asio", "kind": "sound", "icon": "out", "name": "ASIO", "sub": "Windows, past the mixer", "list": ["Driver of the card maker", "Joins the ranked devices"], "code": ["native/common/asio_host.cpp"], "now": "Built. Not yet tried with a real sound card.", "goal": "The shortest way to the sound card on Windows.", "next": "Try it on a Windows PC with an audio interface."}
    ]

@@ -107,12 +107,46 @@ class Block : public Box {
 };
 }  // namespace
 
+// Beside Test: how loud the tone leaves and how loud the input is, from -60 to 0 dB. It moves only while the tone plays.
+class TestMeters : public View {
+ public:
+  explicit TestMeters(SoundPage& s) : fSound(s) { width(190).height(30); shrink(1); }
+  bool hitSelf(SkPoint) const override { return false; }
+  void start() { fAsked = 0; animate(); invalidate(); }
+  bool tick(double now) override {
+    const bool on = fSound.tone();
+    if (on && now - fAsked < 0.05) return true;  // the engine is asked twenty times a second
+    fAsked = now;
+    if (on) fSound.pollTest();
+    const int out = steps(on ? fSound.testOut() : 0), in = steps(on ? fSound.testIn() : 0);
+    if (out != fOut || in != fIn) { fOut = out; fIn = in; invalidate(); }
+    return on;
+  }
+  void paint(SkCanvas* c, const Ctx& x) override {
+    bar(c, x, 2, "Out", fOut);
+    bar(c, x, 17, fSound.tone() && !fSound.testHears() ? "No in" : "In", fIn);
+  }
+
+ private:
+  static constexpr int kSteps = 20;
+  static int steps(double v) { return v > 1e-3 ? std::clamp(int((20 * std::log10(v) + 60) / 3 + 1), 0, kSteps) : 0; }
+  void bar(SkCanvas* c, const Ctx& x, float y, const char* name, int lit) const {
+    SkFont font = x.text.inter(500, 10);
+    c->drawString(name, 0, y + 9, font, fillOf(x.th.mut));
+    for (int k = 0; k < kSteps; ++k)
+      c->drawRect(SkRect::MakeXYWH(36 + k * 7.5f, y + 1, 5.5f, 9), fillOf(k < lit ? (k >= kSteps - 2 ? x.th.warn : x.th.ok) : x.th.well));
+  }
+  SoundPage& fSound;
+  double fAsked = 0;
+  int fOut = 0, fIn = 0;
+};
+
 // The sound question: what plays and records now, each with why, so there is often nothing to do but Next. Under it the
 // switching by rank with its two lists, or with that off the two rows of choices. It builds itself again when a device comes
 // or goes.
 class SoundCheck : public Box {
  public:
-  SoundCheck(Setup* s, SoundPage& sound, std::function<void(View*)> lists, std::function<void(View*)> choices)
+  SoundCheck(Setup* s, SoundPage& sound, std::function<void(View*, std::function<void()>)> lists, std::function<void(View*)> choices)
       : Box(Box::None, 3, true), fS(s), fSound(sound), fLists(std::move(lists)), fChoices(std::move(choices)) {
     gap(6);
     fSound.watchRanks([this, alive = std::weak_ptr<int>(fAlive)] {
@@ -133,7 +167,13 @@ class SoundCheck : public Box {
     for (const bool out : {true, false}) add_(now, out);
     View* r = now->add<View>();
     r->row();
-    fLists(r);  // the test tone
+    r->alignItems(1).gap(10);
+    TestMeters* meters = nullptr;
+    auto slot = std::make_shared<TestMeters*>(nullptr);
+    fLists(r, [slot] { if (*slot) (*slot)->start(); });  // the test tone
+    meters = r->add<TestMeters>(fSound);
+    *slot = meters;
+    if (fSound.tone()) meters->start();
     View* sw = add<View>();
     sw->padding(8, 4).gap(3);
     View* row = sw->add<View>();
@@ -193,7 +233,8 @@ class SoundCheck : public Box {
   }
   Setup* fS;
   SoundPage& fSound;
-  std::function<void(View*)> fLists, fChoices;
+  std::function<void(View*, std::function<void()>)> fLists;
+  std::function<void(View*)> fChoices;
   std::string fSaid;
   std::shared_ptr<int> fAlive = std::make_shared<int>(0);
 };
@@ -566,11 +607,15 @@ void Setup::addItem(View* to, const std::string& id) {
   if (id == "output" && !fApp.sound()) addTest(b);
 }
 
-void Setup::addTest(View* to) {
+void Setup::addTest(View* to, std::function<void()> after) {
   auto said = [] { auto& l = frame::settingLive()["audio.tone"]; return l.button && l.button() == "Stop" ? std::string("Stop") : std::string("Test"); };
   Button* t = to->add<Button>(said());
   t->glows = t->menuMark = false;
-  t->onClick = [this, t, said] { fApp.frame().cmds.run("audio.tone"); t->setText(said()); };
+  t->onClick = [this, t, said, after] {
+    fApp.frame().cmds.run("audio.tone");
+    t->setText(said());
+    if (after && fApp.sound()) { fApp.sound()->testInput(fApp.sound()->tone()); after(); }  // the input is heard with it
+  };
 }
 
 void Setup::drop(const View* in) {
@@ -592,7 +637,7 @@ void Setup::buildStep() {
   View* t = fScroll->content();
   if (s.id == "sound" && fApp.sound()) {
     fApp.sound()->findDevices(false);
-    t->add<SoundCheck>(this, *fApp.sound(), [this](View* r) { addTest(r); },
+    t->add<SoundCheck>(this, *fApp.sound(), [this](View* r, std::function<void()> after) { addTest(r, std::move(after)); },
                        [this](View* to) { to->gap(8); for (auto& id : now().items) addItem(to, id); })->show();
     t->add<ctl::Connected>(fApp, [this] { grown(); });  // under the audio devices: what is connected plays by itself
   } else
@@ -813,6 +858,7 @@ void Setup::wake(double t) {
 }
 
 void Setup::toneOff() {
+  if (fApp.sound() && fApp.sound()->tone()) fApp.sound()->testInput(false);
   auto& l = frame::settingLive()["audio.tone"];
   if (l.button && l.button() == "Stop") fApp.frame().cmds.run("audio.tone");
 }

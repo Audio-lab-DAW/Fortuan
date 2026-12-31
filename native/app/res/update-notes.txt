@@ -4,14 +4,15 @@ v1.872 [new Instruments] Snapshot or Dynamic snapshot. Freeze as samples only, o
 v1.872 [better Instruments] Freeze asks what the copy is for. This song, Instrument, Live or Sending, each explained.
 v1.872 [new Clips] Keep going into the drop. Mark a build: it plays on with no gap, knobs held where it peaked.
 v1.872 [fixed Sound] Fewer causes of dropouts. Metro deep into a song, turning a reverb in your own devices and heavy LV2 plug-ins no longer hold up the sound.
+v1.872 [new Sound] Test with meters. The setup test shows what goes out and what the microphone hears.
+v1.872 [new Sound] Speakers and microphone picked. The first start chooses them, shows why, and switches by rank.
+v1.872 [better Sound] Sound devices learn. Pick one twice over a higher one and it moves up.
+v1.872 [better Help] Setup in four steps. Program and look, tracks, tools and notes, sound.
 v1.872 [new Look] Labs in Settings. Settings > Developer: Sound Lab and design picks, straight to your DAC, notes by voice.
 v1.872 [better Effects] Catch plays your instruments. Pick a track or a MIDI output, and drag a line against false notes.
 v1.872 [new Effects] Sound picture on every effect. Press the wave button beside Presets: grey stays, blue is added, amber is taken away.
 v1.872 [new! Effects] Detail. New highs, crunch and sharper attacks, rendered while you listen, on a track or the Master.
 v1.872 [new Controllers] See every connected controller. Keyboards, pads, Stream Deck, trackpad and keypads in one list, with ready layouts.
-v1.872 [new Sound] Speakers and microphone picked. The first start chooses them, shows why, and switches by rank.
-v1.872 [better Sound] Sound devices learn. Pick one twice over a higher one and it moves up.
-v1.872 [better Help] Setup in four steps. Program and look, tracks, tools and notes, sound.
 v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.
 v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.
 v1.872 [new Look] New About page. Eight moving wire pictures, an axolotl lit from one side, and 21 features by what they do.

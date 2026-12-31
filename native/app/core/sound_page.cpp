@@ -702,6 +702,16 @@ void SoundPage::testInput(bool on) {
   });
 }
 
+void SoundPage::pollTest() {
+  fArr.engine().send("{\"cmd\":\"status\"}", [this](const std::string& a) {
+    const frame::Json j = frame::Json::parse(a);
+    fToneNow = j.getNum("tonePeak");
+    if (!fTesting) { fTestNow = 0; return; }
+    fTestNow = song::inputPeak(song::InReader::Test, j.getNum("inPeak"));
+    fTestPeak = std::max(fTestPeak, fTestNow);
+  });
+}
+
 std::string SoundPage::inputHint() {
   if (!fTesting) return fTested.empty() ? "Shows for 8 seconds how loud it is. Nothing is recorded" : fTested;
   if (fUi.now() - fTestT > 8) {
@@ -709,11 +719,7 @@ std::string SoundPage::inputHint() {
     return fTested = fTestPeak > 0.003 ? "Working: this input hears you. Loudest " + num(20 * std::log10(fTestPeak)) + " dB"
                                        : "No signal: check the cable, the channel, or pick another input";
   }
-  fArr.engine().send("{\"cmd\":\"status\"}", [this](const std::string& a) {
-    if (!fTesting) return;
-    fTestNow = song::inputPeak(song::InReader::Test, frame::Json::parse(a).getNum("inPeak"));
-    fTestPeak = std::max(fTestPeak, fTestNow);
-  });
+  pollTest();
   const double db = fTestNow > 1e-5 ? 20 * std::log10(fTestNow) : -100;
   std::string bar;
   for (int k = 0; k < 20; ++k) bar += db > -60 + 3 * k ? "▮" : "▯";
