@@ -151,6 +151,7 @@ void AppFrame::begin() {
   updater.setOrigin("https://github.com/Audio-lab-DAW/", "https://github.com/Fortuan-Audio/", "https://github.com/Fortuan421/");  // every name the account has had
   updater.onFound = [this] {
     const std::string v = updater.manifest().label();
+    if (updateMark) updateMark(v);
     if (saidLater(v) || fetchUpdate()) return;
     fOffer = !offerUpdate();  // something is open or playing: a line now, the window when the user comes back to the app
     if (fOffer) notices.post("Fortuan " + v + " is out. Help > Check for Updates installs it.", 0, updateBusy && updateBusy() ? Notices::Once : Notices::Loud);
@@ -167,6 +168,7 @@ void AppFrame::begin() {
   updater.lastCheck = prefs.number("updates.checked");
   updater.onChecked = [this] { prefs.set("updates.checked", Json(updater.lastCheck)); };
   updater.onReady = [this] {
+    if (updateMark) updateMark(updater.manifest().label());
     if (updater.going()) {
       fUpdateWaited = false;
       updateStep(-1);
