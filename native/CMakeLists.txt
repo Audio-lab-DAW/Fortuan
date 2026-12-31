@@ -360,6 +360,11 @@ target_link_libraries(alstagecheck PRIVATE al_jsmath al_fdlibm al_rustfft al_ins
 add_executable(alnotefxcheck tests/notefx_check.cpp engine/core/devices.cpp)
 target_compile_options(alnotefxcheck PRIVATE -ffp-contract=off)
 target_link_libraries(alnotefxcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+# work that is too long for one block: Metro far into a song, the reverb of a device of your own
+add_executable(allatecheck tests/late_work_check.cpp engine/core/devices.cpp)
+target_compile_options(allatecheck PRIVATE -ffp-contract=off)
+target_include_directories(allatecheck PRIVATE third_party/lv2)
+target_link_libraries(allatecheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
 # the sound rules for new devices, one table (tools/native-lab/sound_gate.cpp); built only when asked for
 add_executable(sound_gate EXCLUDE_FROM_ALL ../tools/native-lab/sound_gate.cpp engine/core/devices.cpp)
 target_include_directories(sound_gate PRIVATE engine/core)
