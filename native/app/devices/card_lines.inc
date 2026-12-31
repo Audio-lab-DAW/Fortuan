@@ -100,6 +100,7 @@
 {false, "tala", "Sound in tiles"},
 {false, "chim", "Two in one"},
 {false, "dune", "Sound as sand"},
+{false, "matr", "Size and stuff"},
 {false, "serp", "Changing echo"},
 {false, "colib", "Hovering birds"},
 {false, "bsig", "Bad connections"},

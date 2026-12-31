@@ -440,9 +440,13 @@ const Line kLines[] = {
      "Main > 1 Mover: c:drv / c:rate / edge= swing= | 2 What moves: fil= pha= pan= vol= | 3 Tone: freq! + res= warm= / c:opp"
      " || Steps > Steps: s1* s2* s3* s4* s5* s6* s7* s8*"},
     {"heat", false,
-     "1 Squash: squash! / c:rel | 2 Heat: heat! + soft* / c:metal / c:lows | 3 Tone: low* mid* high* | ~Output: mix* / out | $Listen: c:@compare c:@diff"},
+     "Heat > 1 Squash: squash! / c:rel | 2 Heat: heat! + soft* / c:metal / c:lows | 3 Tone: low* mid* high* | ~Output: mix* / out | $Listen: c:@compare c:@diff"
+     " || Crush > In tune: crush! / c:note | Also: grit* shadow*"
+     " || Echo > Echo: echo! / c:etime / feed= | Into the heat: bend!"},
     {"widen", false,
      "1 Copies: width! / c:how | 2 How different: cents* gap* | 3 Where: c:safe / above= | $Listen: c:@compare c:@diff"},
+    {"matr", false,
+     "1 Size: size! / c:order / repeat= | 2 Made of: amount! + ring* / c:body | 3 Shake: shake* speed* | ~Output: mix* / out | $Listen: c:@compare c:@diff"},
     {"chop", false,
      "1 Cut: c:cut / soft= / c:dir | 2 Lay: rep! + pitch* / c:after / scat= | 3 Room: room= / c:sides | ~Output: mix* | $Listen: c:@compare c:@diff"},
     {"catch", false,
