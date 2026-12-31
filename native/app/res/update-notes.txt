@@ -63,6 +63,9 @@ v1.872 [new Help] How it works, in About. Fortuan's parts on one screen, from yo
 v1.872 [new Instruments] Freeze copies the whole keyboard. Freeze, Keep dials, Whole keyboard: play it on any key, soft or hard.
 v1.872 [new Files] Exports say Fortuan. A normal file tag, "Fortuan 4:2:1", names the app that wrote a WAV, FLAC or MP3.
 v1.872 [new Help] Ask what it hears. The assistant listens to a track or the song and says what it sounds like.
+v1.872 [better Mixer] Whole names in the slots. Timeless and Sidechain, not TmlsDly and SideCh. The EQ always reads Pro EQ.
+v1.872 [new Mixer] Pro EQ curve in its slot. Click its name: the slot grows and shows the real curve under it. Click again to close.
+v1.872 [new Mixer] Preset under the instrument. Click the instrument's slot: it grows and shows the preset, small and grey.
 v1.871 [new Files] Open Bitwig and REAPER projects. Tracks, notes, recordings, automation and plug-ins come along.
 v1.871 [new Sound] Main device connects itself. Rank sound cards in Settings > Audio, and the next one takes over when one goes.
 v1.871 [new Look] Blue start picture. The wave draws itself inside the logo, between two real sentences in hieroglyphs.
