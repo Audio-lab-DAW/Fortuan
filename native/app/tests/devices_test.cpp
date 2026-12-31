@@ -1307,6 +1307,56 @@ static void extrasPics(const std::string& out) {
   check(SkPngEncoder::Encode(&f, pm, {}), "extras: the page of pictures");
 }
 
+// the sound picture of an effect (sound_view.h): its button, what it shows of the sound, and Delta
+static void soundPictures(const std::string& out) {
+  SoundView v;
+  std::vector<float> quiet(61, 0.f);
+  quiet[0] = 15;
+  check(!v.feed(quiet) && v.points() == 15 && !v.heard(), "sound picture: silence asks for no new drawing");
+  quiet[0] = 17;
+  check(!v.feed(quiet) && v.points() == 17, "sound picture: only the points not seen yet are added");
+  const Catalog& cat = Catalog::get();
+  Rig r(900, 256);
+  DeviceHost dev;
+  bool delta = false;
+  dev.difference = [&](const std::string&) { delta = !delta; };
+  dev.differs = [&](const std::string&) { return delta; };
+  const DeviceDef& d = *cat.fx("comp");
+  auto* p = r.root->add<DevicePanel>(d, DeviceState::fresh(d, "snd1"), &dev);
+  r.settle();
+  auto shot = [&](const std::string& name) { r.settle(); r.png(out + "/sound-" + name + ".png"); };
+  check(p->soundButton() && !p->picture()->soundShown(), "sound picture: an effect has its button, and starts with its own picture");
+  View* key = p->soundButton();
+  check(key && !key->hidden() && key->winRect().left() > p->winRect().left() + 40, "sound picture: its button stands on the card beside Presets");
+  if (key) r.click({key->winRect().centerX(), key->winRect().centerY()});
+  check(p->picture()->soundShown(), "sound picture: shown in place of the device's picture");
+  // made-up hits: what comes out is held under a third
+  float count = 0;
+  for (int k = 0; k < 60; ++k) {
+    LevelNow l;
+    l.louder = -2.4f;
+    l.sound.assign(61, 0.f);
+    for (int i = 0; i < 15; ++i) {
+      const int t = k * 15 + i;
+      const float env = std::exp(-(float)(t % 94) / 22.f) * .9f + .04f, wobble = .75f + .25f * std::sin(t * 2.1f);
+      const float in = env * wobble, o = std::min(in, .34f + (in - .34f) * .25f);
+      const float q[4] = {-in * .92f, in, -o * .92f, o};
+      for (int j = 0; j < 4; ++j) l.sound[(size_t)(1 + 4 * i + j)] = q[j];
+    }
+    l.sound[0] = count += 15;
+    p->setLevel(l);
+  }
+  check(p->picture()->sound().points() == SoundView::kPoints && p->picture()->sound().heard(), "sound picture: the last seconds are kept");
+  shot("comp");
+  delta = true;
+  p->setDifference(true);
+  check(p->picture()->sound().points() == 0, "sound picture: Delta starts it again, with the difference");
+  shot("delta-empty");
+  p->showSound(false);
+  check(!p->picture()->soundShown(), "sound picture: the button gives the device's picture back");
+  shot("own");
+}
+
 int main(int argc, char** argv) {
   std::string out = "devices-out", ids = "";
   for (int i = 1; i + 1 < argc; ++i) {
@@ -1314,6 +1364,11 @@ int main(int argc, char** argv) {
     if (std::string(argv[i]) == "--ids") ids = argv[i + 1];
   }
   fs::create_directories(out);
+  if (argc > 1 && std::string(argv[argc - 1]) == "--sound") {
+    soundPictures(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[argc - 1]) == "--touch") {  // only the instrument pictures' grab points
     instPresets();
     instSettings();
@@ -1781,6 +1836,7 @@ int main(int argc, char** argv) {
   }
   plateSheet(out);
   extrasPics(out);
+  soundPictures(out);
   touchPictures(out);
   turnWaves(out);
   bothWaves(out);

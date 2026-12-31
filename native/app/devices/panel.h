@@ -21,6 +21,7 @@
 #include "devices/inst_pics.h"
 #include "devices/pictures.h"
 #include "devices/plug_down.h"
+#include "devices/sound_view.h"
 #include "devices/train.h"
 #include "song/measure.h"
 #include "value.h"
@@ -208,6 +209,12 @@ class PictureView : public ui::View {
   void setDuck(int count, float key, float gain);  // a report of the Ducker
   // a report of the live spectrum (the EQ's picture then moves until it has fallen away)
   void setSpectrum(const std::vector<float>& post, const std::vector<float>& pre, const std::vector<float>& moves);
+  // an effect's sound picture in place of its own (sound_view.h): shown, what the engine measured, and whether Delta is heard
+  void showSound(bool on);
+  bool soundShown() const { return fSoundOn; }
+  void soundTold(const std::vector<float>& report, float louder);
+  void soundDelta(bool on) { if (on != fDelta) { fDelta = on; if (fSoundOn) { fSound.clear(); View::invalidate(); } } }
+  const SoundView& sound() const { return fSound; }
   void measured();  // a measuring device: its gauge has something new (gauge.h)
   bool tick(double now) override;
   int addBand(double hz, double db, std::string type = "", double q = 0);  // its number, -1 = there are 12 already
@@ -225,7 +232,7 @@ class PictureView : public ui::View {
   PicUi& ui() { return fUi; }
   std::function<void()> onSteps;  // Arpeggiator: a step's bar (loudness) or its transpose under it was dragged
   void paint(SkCanvas* c, const ui::Ctx& x) override;
-  Cursor cursorAt(SkPoint p, uint32_t) const override { return slidesAt(p) || (fDrag && fHeld.look == PicHandle::Thumb) ? Cursor::SizeH : fUi.draw && !fDrag ? Cursor::Cross : fDrag ? Cursor::Grabbing : turnsAt(p) ? Cursor::Grab : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
+  Cursor cursorAt(SkPoint p, uint32_t) const override { return fSoundOn ? Cursor::None : slidesAt(p) || (fDrag && fHeld.look == PicHandle::Thumb) ? Cursor::SizeH : fUi.draw && !fDrag ? Cursor::Cross : fDrag ? Cursor::Grabbing : turnsAt(p) ? Cursor::Grab : fD.type == "eq" || fPair.x || fPair.y ? Cursor::Cross : Cursor::None; }
   bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent& e, SkPoint p) override;
   void hoverChanged() override;
@@ -275,6 +282,10 @@ class PictureView : public ui::View {
   const char* turnsAt(SkPoint p) const;  // a drag there turns the picture itself
   Moving fMove;
   StillCopy fStill;
+  SoundView fSound;
+  std::vector<ui::View*> fUnder;  // what lies over the picture (a Grid's patch), put away while the sound picture shows
+  bool fSoundOn = false, fDelta = false;
+  float fLouder = 0;
   int fPaints = 0;
   double fToldAt = -1;  // when a report last had something to show
   double fPlace = -1, fRan = -1, fRanAt = -1;  // fRan: the song's place at the last runs(), and when that was
@@ -292,7 +303,7 @@ class PictureView : public ui::View {
 // a small icon button (power, Map, fold, remove, preset arrows)
 class IconButton : public ui::View {
  public:
-  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar, Save, Difference };
+  enum Icon { Power, Map, Fold, Close, Prev, Next, Plus, Picture, Sliders, Trash, Pin, Mods, Change, Remotes, Similar, Save, Difference, Sound };
   IconButton(Icon i, std::function<void()> click, std::string tip);
   bool on = false;
   bool shift = false;  // Shift was down at the click
@@ -429,6 +440,8 @@ class DevicePanel : public ui::View {
   // the dials' lane dots and modulation ranges. moving: only the ones that move, on the page that shows (while the song plays)
   ListenKeys* listenKeys() const { return fKeys; }  // Match and Dry of the Limiter; null = it has none
   void setDifference(bool on);  // its Difference button is lit
+  void showSound(bool on);      // the sound picture in place of the device's own (sound_view.h); kept by the device while the app runs
+  IconButton* soundButton() const { return fSoundBtn; }
   void updateLooks(bool moving);
   bool modsMove() const { return fModsMove; }  // after updateLooks: a shown dial has a modulator whose place can be drawn
   uint64_t looksAsked = 0;
@@ -666,7 +679,7 @@ class DevicePanel : public ui::View {
   void remoteMenu(int slot, SkPoint at);
   void remotePageMenu(int page, SkPoint at);
   View* fRc = nullptr;
-  IconButton *fRcBtn = nullptr, *fDiffBtn = nullptr;
+  IconButton *fRcBtn = nullptr, *fDiffBtn = nullptr, *fSoundBtn = nullptr;
   RemoteMap* fRcOver = nullptr;
   std::vector<RemotePage> fRcFirst;             // what it starts with: the device's first dials
   std::array<ui::Dial*, 8> fRcDials{};

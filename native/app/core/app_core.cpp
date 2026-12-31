@@ -1565,7 +1565,7 @@ void AppCore::feedLevels() {
   fLevelSlot = slot;
   if (!e.deviceLevels(fLevels)) return;
   for (auto& l : fLevels) {
-    fDevices->setLevel(of, l.id, {l.peak, l.louder, l.in, l.out});
+    fDevices->setLevel(of, l.id, {l.peak, l.louder, l.in, l.out, l.sound});
     if (l.id == "inst" && of == fDevices->trackId()) fDevices->strip()->source(l.out, l.peak);
   }
   evenStep(of, fUi.now());

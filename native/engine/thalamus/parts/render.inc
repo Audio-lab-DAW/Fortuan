@@ -100,7 +100,9 @@ static uint32_t drCollect(BusGraph* g, int n, Eng::DrSlot* tab, bool playbackPat
         if (!c || !c->levels.load(std::memory_order_relaxed)) return;
         if (node != Eng::DR_MASTER && dn < (uint32_t)Eng::DRN) { const float v[3] = {c->source.pk, 0.f, (float)c->source.out}; drPut(tab[dn], v, 3, c->source.seq, node, (uint16_t)(Eng::DR_SOURCE | Eng::DR_LEVEL)); dn++; }
         for (size_t k = 0; k < c->size() && k < Eng::DR_SOURCE && dn < (uint32_t)Eng::DRN; k++) { ChainSlot& s = c->slot(k); if (!s.on) continue;
-            const float v[3] = {s.level.pk, (float)s.level.in, (float)s.level.out}; drPut(tab[dn], v, 3, s.level.seq, node, (uint16_t)(k | Eng::DR_LEVEL)); dn++; }
+            float v[Processor::DR_MAX] = {s.level.pk, (float)s.level.in, (float)s.level.out};   // then the sound picture (ChainSlot::Scope)
+            static_assert(3 + 1 + 4 * ChainSlot::Scope::kSend <= Processor::DR_MAX, "the sound picture fits a report");
+            const int m = 3 + s.scope.read(v + 3); drPut(tab[dn], v, m, s.level.seq, node, (uint16_t)(k | Eng::DR_LEVEL)); dn++; }
     };
     if (!playbackPath) levels(g->masterChain.get(), Eng::DR_MASTER);
     for (int i = 0; i < n; i++) if (playbackPath ? live[i] == 0 : cbOwns(i)) levels(g->nodes[i].chain.get(), (uint16_t)i);

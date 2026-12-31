@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <map>
 #include <set>
 #include <tuple>
@@ -156,6 +157,18 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       }
       SkPaint q = line(on ? x.th.onAccent : ink, 1.5f);
       q.setStrokeJoin(SkPaint::kRound_Join);
+      c->drawPath(a.detach(), q);
+      break;
+    }
+    case Sound: {  // a small filled wave; lit while the sound picture shows
+      static const float kH[] = {.1f, .45f, .25f, 1, .55f, .8f, .2f, .5f, .1f};
+      SkPathBuilder a;
+      a.moveTo(r.left(), r.centerY());
+      for (int i = 0; i < 9; ++i) a.lineTo(r.left() + r.width() * i / 8, r.centerY() - kH[i] * r.height() / 2);
+      for (int i = 8; i >= 0; --i) a.lineTo(r.left() + r.width() * i / 8, r.centerY() + kH[i] * r.height() / 2);
+      a.close();
+      SkPaint q = line(on ? x.th.accentFill : ink, 1);
+      q.setStyle(SkPaint::kStrokeAndFill_Style);
       c->drawPath(a.detach(), q);
       break;
     }
@@ -295,6 +308,9 @@ bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 // ------------------------------------------------------------------------------------------------- PictureView
+namespace {
+std::set<std::string>& soundKept() { static std::set<std::string> ids; return ids; }  // the devices whose sound picture shows
+}  // namespace
 PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) : fD(d), fS(s), fPair(touchPair(d)) {
   screen = true;
   width(w).height(h);
@@ -347,8 +363,35 @@ void PictureView::told(const std::vector<float>& report) {
   animate();
 }
 
+void PictureView::showSound(bool on) {
+  if (on == fSoundOn) return;
+  fSoundOn = on;
+  fSound.clear();
+  if (on) {
+    for (auto& k : children())
+      if (!k->hidden()) { fUnder.push_back(k.get()); k->setHidden(true); }
+  } else {
+    for (ui::View* k : fUnder) k->setHidden(false);
+    fUnder.clear();
+  }
+  View::invalidate();
+}
+
+void PictureView::soundTold(const std::vector<float>& report, float louder) {
+  if (!fSoundOn || !window()) return;
+  fLouder = louder;
+  if (fSound.feed(report) && Heard::motion) View::invalidate();
+}
+
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
   PicArgs args{fD, fS, fD.color, x.th, false, voice ? voice() : nullptr, &x.text, fEq.get(), fDuck.get()};
+  if (fSoundOn) {
+    c->save();
+    c->clipRRect(x.th.flat ? SkRRect::MakeRect(bounds()) : SkRRect::MakeRectXY(bounds(), 6, 6), !x.th.flat);
+    fSound.paint(c, bounds(), args, fDelta, fLouder);
+    c->restore();
+    return;
+  }
   fUi.mic = args.voice && args.voice->on;
   args.from = from.c_str();
   if (fInst) {
@@ -519,6 +562,7 @@ const char* PictureView::turnsAt(SkPoint p) const {
 }
 
 std::string PictureView::hintAt(SkPoint p) const {
+  if (fSoundOn) return "Sound at this device, newest at right";
   if (const char* t = slidesAt(p)) return t;
   if (fInst && fInst->says) { const char* t = fInst->says(fS, SkSize::Make(bounds().width(), bounds().height()), p); return t ? t : ""; }
   if (const char* t = fDrag ? nullptr : turnsAt(p)) return t;
@@ -661,6 +705,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
+  if (fSoundOn) return false;
   if (fD.type == "arp" && fS.steps.size() == 16) {  // the lower half is drawn with the pointer, the grab points are the touch engine's
     const bool press = e.kind == PointerEvent::Down && e.button == 0;
     if (fStep >= 0 || (press && p.y() >= stepmap::inner(bounds()).top() && handleAt(handles(), p) < 0)) return stepPointer(e, p);
@@ -2150,6 +2195,15 @@ void DevicePanel::build() {
   }
   // the modulators (Map) at the card's top right, where the web device had its eye / pin buttons
   topRow->add<View>()->grow(1);  // pushes the rest to the right; the card is as wide as the row needs
+  // an effect's sound picture (sound_view.h): here and not on the rail, where it would take the name's room
+  if (fDiffBtn) {
+    fSoundBtn = topRow->add<IconButton>(IconButton::Sound, [this] { showSound(!fSoundBtn->on); },
+                                        "Sound: what goes in and comes out. Click again for device picture");
+    fSoundBtn->width(22).height(20);
+    fSoundBtn->on = soundKept().count(fS.id) > 0;
+    fPic->showSound(fSoundBtn->on);
+    fPic->soundDelta(fDiffBtn->on);
+  }
   // the pin, at the card's top right as in the web app
   if (fHost && fHost->floatDevice && fS.pad < 0) {
     const bool out = fHost->floating && fHost->floating(fS.id);
@@ -3411,8 +3465,19 @@ void DevicePanel::sync() {
   if (fCtl) fCtl->changed();
 }
 
+void DevicePanel::showSound(bool on) {
+  if (!fSoundBtn || !fPic) return;
+  if (on) soundKept().insert(fS.id);
+  else soundKept().erase(fS.id);
+  fSoundBtn->on = on;
+  fSoundBtn->invalidate();
+  fPic->showSound(on);
+  if (on && !fShowVis) showVisual(true);
+}
+
 void DevicePanel::setDifference(bool on) {
   if (fDiffFoot) fDiffFoot->setOn(on);
+  if (fPic && fSoundBtn) fPic->soundDelta(on);
   if (!fDiffBtn || fDiffBtn->on == on) return;
   fDiffBtn->on = on;
   fDiffBtn->invalidate();
@@ -3461,6 +3526,7 @@ void DevicePanel::cornerBack() {
 
 void DevicePanel::setLevel(const LevelNow& l) {
   fLevelNow = l;
+  if (fPic && fSoundBtn && !fPic->hidden()) fPic->soundTold(l.sound, l.louder);
   if (fCorner && fShowPar && !fFolded) fCorner->setLevel(l);
 }
 

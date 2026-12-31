@@ -6,6 +6,7 @@ v1.872 [new Clips] Keep going into the drop. Mark a build: it plays on with no g
 v1.872 [fixed Sound] Fewer causes of dropouts. Metro deep into a song, turning a reverb in your own devices and heavy LV2 plug-ins no longer hold up the sound.
 v1.872 [new Look] Labs in Settings. Settings > Developer: Sound Lab and design picks, straight to your DAC, notes by voice.
 v1.872 [better Effects] Catch plays your instruments. Pick a track or a MIDI output, and drag a line against false notes.
+v1.872 [new Effects] Sound picture on every effect. Press the wave button beside Presets: grey stays, blue is added, amber is taken away.
 v1.872 [new! Effects] Detail. New highs, crunch and sharper attacks, rendered while you listen, on a track or the Master.
 v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.
 v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.

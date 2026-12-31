@@ -104,6 +104,7 @@ int PictureView::addBand(double hz, double db, std::string type, double q) {
 }
 
 bool PictureView::scroll(const ScrollEvent& e, SkPoint p) {
+  if (fSoundOn) return false;
   if (fInst && fInst->wheel && e.dy != 0) {
     std::vector<std::string> keys;
     if (fInst->wheel(fD, fS, SkSize::Make(bounds().width(), bounds().height()), p, e.dy, keys)) sent(keys);
