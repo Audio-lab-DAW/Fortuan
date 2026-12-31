@@ -47,6 +47,12 @@ Nothing differs: the questions come at once.
 Asked for (Help menu, Settings): Next leads to the four questions. Opened by itself for an app already in use
 (`seeSetupOnce`): one button, Done; with nothing differing it does not open.
 
+## Size and place (Ilja, 31 Dec 2026)
+
+Everything of a page is seen at once: the card is drawn larger on a large screen and takes up to three columns before it
+scrolls. Only the middle scrolls; the buttons at the foot are always on the screen. The card can be dragged by any empty
+part; a new page brings it wholly back on the screen. `setup_test` (testAllAtOnce) holds this at six screen sizes.
+
 ## Adding a question
 
 1. A row in `setup/items.cpp` (`make()`): id, name, options (value, label, the settings each one writes), the default, where

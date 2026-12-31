@@ -50,6 +50,9 @@ class Setup : public ui::View {
   bool keeps(const std::string& item) const { auto it = fBackTo.find(item); return it == fBackTo.end() || !it->second; }
 
   SkRect cardRect() const { return fCard->winRect(); }
+  float cardScale() const { return fCard->fitScale(); }
+  int cardColumns() const { return fCols; }
+  bool cardScrolls() const { return fScroll && fScroll->content()->frame().height() > fScroll->frame().height() + 1; }
   SkRect part() const;                               // what the question is about, window points; empty = the whole app
   SkRect later() const;                              // the button of the pointed question; empty = it is not on the screen
   enum Cover { Middle, Heads, Top, Foot, kCovers };
@@ -60,7 +63,7 @@ class Setup : public ui::View {
   bool hitSelf(SkPoint p) const override;
   bool canFocus() const override { return true; }
   bool ownsSpace() const override { return true; }
-  bool pointer(const PointerEvent& e, SkPoint) override { return e.kind == PointerEvent::Down; }
+  bool pointer(const PointerEvent& e, SkPoint p) override;
   bool scroll(const ScrollEvent&, SkPoint) override { return true; }
   bool key(const KeyEvent& e) override;
   bool text(const TextEvent&) override { return true; }
@@ -82,6 +85,8 @@ class Setup : public ui::View {
   void addItem(ui::View* to, const std::string& id);
   void addTest(ui::View* to, std::function<void()> after = {});
   void stand();
+  void flowIn(ui::View* v, float pad);
+  void columns(int n);
   void uncover(bool atOnce);
   void showNotes(bool on);
   void end(bool tour);
@@ -103,6 +108,11 @@ class Setup : public ui::View {
   ui::Glide fCover[kCovers];
   double fFresh = 0;
   int fReached = 0;
+  ui::View* fFlow = nullptr;  // whose children stand in the columns
+  float fFlowPad = 0;
+  int fCols = 1;
+  bool fDrag = false, fByHand = false;  // the card under the hand, and whether it was ever moved by it
+  SkPoint fGrab{0, 0}, fHand{0, 0};
 };
 
 }  // namespace fn::setup

@@ -33,6 +33,8 @@ using frame::Json;
 
 namespace {
 constexpr float kCard = 412, kPad = 12, kGap = 16, kPicW = 34, kCellH = 32;
+constexpr float kCol = kCard - 2 * kPad, kColGap = 8;  // a column of the card: a wide screen gets up to three side by side
+constexpr float kBigW = 1150, kBigH = 720, kMostBig = 1.75f, kLeastBig = .85f;  // how large the card is drawn (stand)
 Setup* gOpen = nullptr;
 
 SkPaint fillOf(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
@@ -377,7 +379,7 @@ class Tiles : public View {
     const SkRect w = winRect(), r = cell(i);
     View* top = this;
     while (top->parent()) top = top->parent();
-    openMenu(*window(), std::move(m), {w.left() + r.left(), w.top() + r.bottom() + 2}, top);
+    openMenu(*window(), std::move(m), {w.left() + r.left() * winScale(), w.top() + r.bottom() * winScale() + 2}, top);
   }
   std::string fItem;
   std::vector<Option> fAll;
@@ -394,14 +396,19 @@ namespace {
 constexpr float kName = 112;
 class Columns : public View {
  public:
-  Columns() { height(16); }
+  explicit Columns(const int& n) : fN(n) { height(16); }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkFont f = x.text.inter(600, 11);
-    const float l = 8 + kName + 8, half = (bounds().width() - l - 8) / 2;
-    int i = 0;
-    for (const char* t : {"Yours", "Standard"}) utf8::draw(c, t, l + half * (i++ + .5f) - utf8::width(f, t) / 2, 12, f, fillOf(x.th.mut));
+    for (int n = 0; n < fN; ++n) {
+      const float l = n * (kCol + kColGap) + 8 + kName + 8, half = (kCol - 16 - kName - 8) / 2;
+      int i = 0;
+      for (const char* t : {"Yours", "Standard"}) utf8::draw(c, t, l + half * (i++ + .5f) - utf8::width(f, t) / 2, 12, f, fillOf(x.th.mut));
+    }
   }
   bool hitSelf(SkPoint) const override { return false; }
+
+ private:
+  const int& fN;
 };
 
 // an answer on the last page: its drawing, what it is, where it is changed
@@ -571,6 +578,23 @@ void Setup::uncover(bool atOnce) {
 }
 
 // ---- the card
+// what lies in `v` goes into the card's columns; `pad` = what v's own padding takes of a column
+void Setup::flowIn(View* v, float pad) {
+  fFlow = v;
+  fFlowPad = pad;
+  v->row().wrap().alignItems(0);
+}
+
+void Setup::columns(int n) {
+  fCols = n;
+  fCard->width(n * kCol + (n - 1) * kColGap + 2 * kPad);
+  if (fFlow == fScroll->content()) fFlow->row().wrap().alignItems(0);
+  for (auto& k : fFlow->children()) k->width(kCol - fFlowPad);
+  if (fFlow == fScroll->content()) return;
+  // the headings and the box around the rows span every column
+  for (auto& k : fScroll->content()->children()) k->width(n * kCol + (n - 1) * kColGap);
+}
+
 void Setup::addItem(View* to, const std::string& id) {
   const Item& i = item(id);
   Block* b = to->add<Block>(this, id);
@@ -633,9 +657,10 @@ void Setup::buildStep() {
 // every setting that is not as in a new app, by name: yours beside the standard one, each with its drawing and word
 void Setup::buildAgain() {
   View* t = fScroll->content();
-  t->add<Columns>();
+  t->add<Columns>(fCols);
   Box* list = t->add<Box>(Box::None, 3, true);
   list->padding(8, 6).gap(6);
+  flowIn(list, 16);
   for (auto& id : differing(fApp)) {
     const Item& i = item(id);
     View* r = list->add<View>();
@@ -653,6 +678,7 @@ void Setup::buildAgain() {
 void Setup::buildLast() {
   Block* b = fScroll->content()->add<Block>(this, "");
   b->gap(0);
+  flowIn(b, 16);
   for (auto& s : steps()) for (auto& id : s.items) if (const Item& i = item(id); counts(fApp, i)) b->add<Answer>(fApp, i);
   fScroll->content()->add<Label>("Sharing sends counts of your timing and touch, by itself while small. Never your music or name", 1, Label::Lab)->lines(2);
 }
@@ -674,7 +700,15 @@ void Setup::build() {
   if (fStep == kAgain) fCard->add<Label>("These differ from standard", 2, Label::Lab)->oneLine();
   fScroll = fCard->add<ScrollView>();
   fScroll->content()->gap(8);
+  if (fByHand) {  // where the hand left it, but wholly on the screen
+    const SkSize W = window()->size();
+    fHand = {std::clamp(fHand.x(), 12.f, std::max(12.f, W.width() - fStands.width() - 12)), std::clamp(fHand.y(), 4.f, std::max(4.f, W.height() - fStands.height() - 4))};
+  }
+  fCols = 1;
+  fFlow = fScroll->content();
+  fFlowPad = 0;
   if (ask) buildStep(); else if (fStep == kAgain) buildAgain(); else buildLast();
+  columns(1);
   View* foot = fCard->add<View>();
   foot->row().alignItems(1).gap(6);
   auto button = [&](const std::string& text, Do a) {
@@ -697,7 +731,7 @@ void Setup::build() {
   else {
     if (fStep > 0) button("Back", Back); else button("Skip", Close);
     const size_t n = moreOf(fApp, now()).size();
-    if (n) button(fMore ? "Less" : "More (" + std::to_string(n) + ")", More)->setOn(fMore);
+    if (n) button(fMore ? "Fewer choices" : "More choices", More)->setOn(fMore);
     foot->add<View>()->grow();
     lead("Next", Next);
   }
@@ -762,10 +796,25 @@ void Setup::point(const std::string& id) {
 
 // ---- where the card stands: beside its part, never over it
 void Setup::stand() {
+  // Everything at once and large (Ilja, 31 Dec 2026): more columns before anything would be cut or drawn small, and it only
+  // scrolls on a screen that is too small for all of it
   const SkSize W = window()->size();
-  const float chrome = fCard->frame().height() - fScroll->frame().height(), want = fScroll->content()->frame().height();
-  const float most = std::max(80.f, W.height() - 24 - chrome);
-  if (want > 0 && std::fabs(fScroll->frame().height() - std::min(want, most)) > .5f) { fScroll->height(std::min(want, most)); fFresh = window()->now(); return; }
+  const float k = fCard->fitScale();
+  const float chrome = fCard->frame().height() / k - fScroll->frame().height(), want = fScroll->content()->frame().height();
+  const float wide = fCard->frame().width() / k;
+  if (want <= 0 || wide < 10) return;
+  const float availW = std::max(100.f, W.width() - 24), availH = std::max(100.f, W.height() - 24);
+  const float big = std::clamp(std::min(W.width() / kBigW, W.height() / kBigH), 1.f, kMostBig);
+  const float tall = availH / (chrome + want);
+  if (tall < big && fCols < 3 && (int)fFlow->children().size() > fCols && availW / (wide + kCol + kColGap) > std::max(tall, kLeastBig)) {
+    columns(fCols + 1);
+    fFresh = window()->now();
+    return;
+  }
+  const float to = std::max(kLeastBig, std::min({big, tall, availW / wide}));
+  if (std::fabs(to - k) > .005f) { fCard->drawAt(to); fFresh = window()->now(); return; }
+  const float high = std::min(want, std::max(80.f, availH / k - chrome));
+  if (std::fabs(fScroll->frame().height() - high) > .5f) { fScroll->height(high); fFresh = window()->now(); return; }
   const float w = fCard->frame().width(), h = fCard->frame().height();
   if (w < 10 || h < 10) return;
   const SkRect p = part(), top = coverRect(Middle);
@@ -790,6 +839,11 @@ void Setup::stand() {
       }
     }
   }
+  // moved by hand: it stands where it was put. Placed by the app, at a new page or size, it is all on the screen again, so its
+  // buttons are never out of reach (Ilja, 31 Dec 2026)
+  if (fByHand) r.offsetTo(fHand.x(), fHand.y());
+  if (!fByHand) r.offsetTo(inX(r.left()), std::clamp(r.top(), 4.f, std::max(4.f, W.height() - h - 4)));
+  else if (!fDrag) r.offsetTo(r.left(), std::clamp(r.top(), 4.f, std::max(4.f, W.height() - h - 4)));  // its foot, with the buttons, stays up
   r = SkRect::MakeXYWH(std::round(r.left()), std::round(r.top()), w, h);
   if (p != fPart || later() != fLater) { fPart = p; fLater = later(); invalidate(); }
   if (r == fStands && fCard->alpha > 0) return;
@@ -801,6 +855,22 @@ void Setup::stand() {
   invalidate();
 }
 void Setup::laidOut() { if (window() && window()->size() != SkSize{fSeen.width(), fSeen.height()}) { fSeen = SkRect::MakeWH(window()->size().width(), window()->size().height()); wakeAt(window()->now()); } }
+
+// the card is dragged by any part of it that is not a choice or a button
+bool Setup::pointer(const PointerEvent& e, SkPoint p) {
+  if (e.kind == PointerEvent::Down && e.button == 0 && fStands.contains(p.x(), p.y())) {
+    fDrag = true;
+    fGrab = {p.x() - fStands.left(), p.y() - fStands.top()};
+  } else if (e.kind == PointerEvent::Move && fDrag) {
+    fByHand = true;
+    const SkSize W = window()->size();
+    fHand = {std::clamp(p.x() - fGrab.x(), 40 - fStands.width(), W.width() - 40), std::clamp(p.y() - fGrab.y(), 4.f, W.height() - 40)};
+    stand();
+  } else if (e.kind == PointerEvent::Up) {
+    fDrag = false;  // it stays where the hand left it, part of it off the screen too
+  }
+  return e.kind == PointerEvent::Down || fDrag || e.kind == PointerEvent::Up;
+}
 
 bool Setup::tick(double t) {
   if (!fScroll) return false;

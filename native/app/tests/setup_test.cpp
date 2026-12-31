@@ -240,6 +240,47 @@ void testUnasked() {
   check(setup::valueOf(*r.app, setup::item("follow")) == "page", "unasked: the picked one is standard again");
 }
 
+// everything at once (Ilja, 31 Dec 2026): on every usual screen no page of the card scrolls, "More" open too, and on a large
+// screen the card is drawn large
+void testAllAtOnce() {
+  for (auto [w, h] : {std::pair{900, 600}, std::pair{1000, 640}, std::pair{1280, 800}, {1440, 900}, {1920, 1080}, {2560, 1440}}) {
+    const std::string size = std::to_string(w) + "x" + std::to_string(h);
+    Rig r(fresh(("room" + size).c_str()), true, w, h);
+    r.settle(1);
+    if (!r.S()) { check(false, size + ": the setup is open"); return; }
+    auto fits = [&](const std::string& what) {
+      r.settle(1.5);
+      const SkRect card = r.S()->cardRect();
+      if (w >= 1280) check(!r.S()->cardScrolls(), size + " " + what + ": everything at once, " + std::to_string(r.S()->cardColumns()) + " columns");
+      check(SkRect::MakeWH((float)w, (float)h).contains(card), size + " " + what + ": inside the window");
+      if (w >= 1920) check(r.S()->cardScale() >= 1, size + " " + what + ": not drawn small");
+      r.shot(size + "-" + what);
+    };
+    for (int i = 0; i <= Setup::kLast; ++i) {
+      r.S()->go(i);
+      fits("page" + std::to_string(i));
+      if (i < Setup::kLast && !setup::moreOf(*r.app, setup::steps()[(size_t)i]).empty()) { r.S()->act(Setup::More); fits("page" + std::to_string(i) + "more"); }
+    }
+    r.S()->go(1);
+    r.settle(1.5);
+    const SkRect at = r.S()->cardRect();
+    ui::Window& U = r.app->ui();
+    const float gx = at.left() + at.width() / 2, gy = at.top() + 12;
+    U.pointer({PointerEvent::Move, gx, gy});
+    U.pointer({PointerEvent::Down, gx, gy, 0, 1, 0});
+    U.pointer({PointerEvent::Move, gx + 90, gy + 30});
+    U.pointer({PointerEvent::Up, gx + 90, gy + 30, 0, 1, 0});
+    r.settle(1);
+    check(std::abs(r.S()->cardRect().left() - at.left()) > 40, size + ": the card can be dragged");
+    r.S()->go(2);
+    r.settle(1.5);
+    check(SkRect::MakeWH((float)w, (float)h).contains(r.S()->cardRect()), size + ": moved by hand, the next page is wholly on the screen");
+    if (w == 2560) check(r.S()->cardScale() > 1.4f, size + ": a large screen gets a large card");
+    r.S()->act(Setup::Close);
+    r.settle(1);
+  }
+}
+
 void testNotes() {
   Rig r(fresh("notes"), true);
   r.settle(1);
@@ -321,6 +362,7 @@ int main(int argc, char** argv) {
   testOld();
   testAgain();
   testUnasked();
+  testAllAtOnce();
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }
