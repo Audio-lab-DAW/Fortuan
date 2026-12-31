@@ -1,3 +1,5 @@
+v1.873 [new Files] Open FL Studio, Studio One, Pro Tools. Use File > Import. Check sounds by ear: not every device or setting comes along.
+v1.873 [new Clips] Edit a group's tracks together. Move, cut, slip, trim or warp one drum microphone and the others follow. Right-click the group to switch it on.
 v1.873 [new! Instruments] Snapshot library. Every whole-keyboard freeze is kept, sorted by plug-in, in Snapshots and among instruments.
 v1.873 [new Look] Theme brightness. Make any theme a few steps darker or brighter under Settings, Look. It stays readable at every step.
 v1.873 [better Look] Full track colours. Cubase style and other themes keep bright track colours. Theme's own gives their softer ones.
