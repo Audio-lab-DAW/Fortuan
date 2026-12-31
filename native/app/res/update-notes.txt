@@ -58,6 +58,7 @@ v1.872 [new Files] Sound seal. Open a song on another computer: Fortuan says it 
 v1.872 [fixed Effects] Same echoes on every computer. Vector Delay, Quasar and Dune now play alike on Mac, Windows and Linux.
 v1.872 [fixed Files] Recorded plug-in tracks save anew. After a change the song file kept the older recording.
 v1.872 [better Playing] Count-in in four big blocks. One numbered block a beat, along the foot of the tracks.
+v1.872 [fixed Sound] Sound errors in plain words. When no sound output opens, the top bar says why, without code.
 v1.872 [fixed Sound] Upsampling works with ASIO. On Windows, also while recording.
 v1.872 [new Effects] Drive is a guitar and bass amp. Five amps with their speakers and a microphone to drag.
 v1.872 [new! Instruments] Easy view for big devices. Only the main dials, large, and the presets.
