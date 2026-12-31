@@ -13,7 +13,8 @@ namespace fn::ui {
 namespace {
 // the logo's own measures (docs/brand/fortuan-logo.svg, a 1024 square): the pill, the end line, the wave inside the pill
 constexpr float kPillL = 131, kPillR = 773, kTop = 317, kBot = 707, kBarL = 829, kMidY = 512;
-constexpr float kWaveL = 176.5f, kWaveR = 727.5f, kWaveA = 120.2f, kOther = 80;
+constexpr float kAir = 0.9f, kTallest = 96 / 440.f, kOther = 80;  // the wave: air to the pill's ends in line widths, height by length
+constexpr float kButton = 40;  // the Settings button's line (settings_mark.cpp)
 // the dots of docs/brand/fortuan-logo-dots.svg in the same units: their line, radii, the gap in a group and between groups
 constexpr float kDotY = 844, kDotR[3] = {27.7f, 40.1f, 58.1f}, kDotGap = 16.6f, kGroupGap = 44.3f, kDotMid = 474;
 constexpr int kDotN[3] = {4, 2, 1};
@@ -27,7 +28,8 @@ float dotsRight() { return kDotMid + groupWidth(1) / 2 + kGroupGap + groupWidth(
 // the wave from its left end to the part `upTo` of its length: half a wave, one wave, two waves, each third half as tall
 // `run` mixes it with a wave of one height that travels to the right
 // `other` mixes it with the kept version (G1 of round 7: every third as tall as the others), which `at` moves along
-SkPath wave(float upTo, float run, float at, float other) {
+SkPath wave(float line, float upTo, float run, float at, float other) {
+  const float left = kPillL + line * (kAir + 0.5f), right = kPillR - line * (kAir + 0.5f), tall = (right - left) * kTallest;
   constexpr int kN = 288;  // 48 points for the tightest turns: fewer show as flats when the logo is large
   constexpr float kCycles[3] = {0.5f, 1, 2}, kTall[3] = {1, 0.5f, 0.25f};
   SkPathBuilder b;
@@ -35,8 +37,8 @@ SkPath wave(float upTo, float run, float at, float other) {
   const int n = std::clamp((int)std::lround(kN * upTo), 1, kN);
   for (int i = 0; i <= n; ++i) {
     const int third = std::min(2, i * 3 / kN);
-    const float u = (float)i / kN, still = kTall[third] * (1 - other) * std::sin(phase) + kOther / kWaveA * other * std::sin(phase - at * other);
-    const SkPoint p{kWaveL + (kWaveR - kWaveL) * u, kMidY - kWaveA * (run > 0 ? still + (0.85f * std::sin(u * kPi) * std::sin(u * 9 - at) - still) * run : still)};
+    const float u = (float)i / kN, still = kTall[third] * (1 - other) * std::sin(phase) + kOther / tall * other * std::sin(phase - at * other);
+    const SkPoint p{left + (right - left) * u, kMidY - tall * (run > 0 ? still + (0.85f * std::sin(u * kPi) * std::sin(u * 9 - at) - still) * run : still)};
     i ? b.lineTo(p) : b.moveTo(p);
     phase += 2 * kPi * kCycles[third] * 3 / kN;
   }
@@ -88,7 +90,7 @@ void drawFortuanLogo(SkCanvas* c, const SkRect& box, const LogoLook& k) {
   line.setStrokeCap(SkPaint::kRound_Cap);
   line.setStrokeJoin(SkPaint::kRound_Join);
   if (k.punch && o < 0.5f) line.setBlendMode(SkBlendMode::kClear);
-  c->drawPath(wave(k.drawn, k.run, k.phase, o), line);
+  c->drawPath(wave(k.line, k.drawn, k.run, k.phase, o), line);
   if (k.dots) {
     float x = dotsLeft();
     for (int g = 0; g < 3; ++g) {
@@ -99,6 +101,6 @@ void drawFortuanLogo(SkCanvas* c, const SkRect& box, const LogoLook& k) {
   c->restore();
 }
 
-SkPath logoWave(float run, float phase, float other) { return wave(1, run, phase, other); }
+SkPath logoWave(float run, float phase, float other) { return wave(kButton, 1, run, phase, other); }
 
 }  // namespace fn::ui

@@ -232,7 +232,6 @@ class SplashView : public View {
     logo.bar = mix(kGold, kUnlit, gold);
     logo.drawn = a;
     logo.unit = 0.29f * u;
-    logo.line = 42;
     drawFortuanLogo(c, SkRect::MakeXYWH(mid.x() - 130 * u, mid.y() - 70 * u, 260 * u, 140 * u), logo);
 
     p.setColor(kBand);
