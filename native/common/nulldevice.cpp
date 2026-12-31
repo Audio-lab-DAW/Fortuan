@@ -292,6 +292,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
         const int chans = infoChannels(), step = micAll ? std::max(0, atoi(getenv("AL_NULL_MIC_ALL"))) : 0; const double drop = getenv("AL_NULL_MIC_DROP") ? atof(getenv("AL_NULL_MIC_DROP")) : 0;
         std::vector<std::vector<float>> wide((size_t)chans, std::vector<float>(8192, 0.f)), room((size_t)chans); std::vector<size_t> roomW((size_t)chans, 0); std::vector<float> roomG((size_t)chans, 1.f), mic(8192, 0.f);
         for (int c = 0; c < chans; c++) { room[(size_t)c].assign((size_t)(c * step), 0.f); roomG[(size_t)c] = (float)std::pow(10.0, -drop * c / 20); }
+        const bool lateHoles = getenv("AL_NULL_LATE") != nullptr;   // tests: a block that comes later than its own length is a hole, as on a real card
         while (r->run.load()) {
             double rate; uint32_t n; bool here;
             { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(self->dev); here = d != nullptr; rate = d ? d->rate : 48000; n = d ? d->buffer : 256; }
@@ -303,6 +304,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
             self->callbacks++; self->framesTotal += made; self->sumNs += ns;
             if (ns > self->worstNs.load()) self->worstNs = ns;
+            if (lateHoles && ns > (uint64_t)(n / rate * 1e9)) for (int c = 0; c < 2; c++) std::fill(out[c], out[c] + n, 0.f);
             if (made < self->minFrames.load()) self->minFrames = made;
             if (made > self->maxFrames.load()) self->maxFrames = made;
             if (!self->vFloat) {   // task NB-R4: an integer format: the bytes are written as for the DAC, the recording is what they decode to
