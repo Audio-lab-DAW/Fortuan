@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the shortcuts of other DAWs (key_sets.h). One table per DAW, as text:
 //   area  command  keys ...      // a remark
 //   area  ?  keys ... = what the key does in that DAW     (a quiet key: nothing here answers to it)

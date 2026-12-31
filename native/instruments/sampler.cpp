@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Sampler (preset "sampler"), native (task NI): the app's sampPlay (Classic, One-shot and Grains), written fresh in
 // C++ on native/dsp.
 //   Classic: the sample from Start to End, looped between them while the key is held (Loop, on by default), with a
@@ -145,11 +148,11 @@ protected:
                 }
                 const Zone& z = zones_[g.second[pick]];
                 if (z.group) for (V& v : v_) if (v.on && !v.fade && v.group == z.group && v.born <= before) v.fade = v.fadeN = std::max(1, (int)(.006 * sr_));
-                startVoice(pitch, vel, z.b, std::exp2(((pitch - z.root) * z.perKey + z.cents) / 1200.0), z.rich ? &z : nullptr);
+                startVoice(pitch, vel, z.b, std::exp2(((tuned(pitch) - z.root) * z.perKey + z.cents) / 1200.0), z.rich ? &z : nullptr);
             }
             return;
         }
-        startVoice(pitch, vel, buf_, std::exp2((pitch - 60) / 12.0));
+        startVoice(pitch, vel, buf_, std::exp2((tuned(pitch) - 60) / 12.0));
     }
     void startVoice(int pitch, double vel, const Buf& sb, double base, const Zone* z = nullptr) {
         if (!sb.L || sb.L->size() < 16) return;

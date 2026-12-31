@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Push window (see push_view.h).
 #include "ctl/push_view.h"
 
@@ -13,9 +16,11 @@
 #include "ctl/push_editor.h"
 #include "ctl/push_help.h"
 #include "ctl/push_learn.h"
+#include "include/effects/SkDashPathEffect.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPath.h"
+#include "include/core/SkPathBuilder.h"
 #include "include/core/SkRRect.h"
 #include "midiwin/midiwin.h"
 
@@ -61,6 +66,29 @@ SkColor pushButtonColor(int cc, uint8_t v) {
 }
 
 // the LCD: amber cells on a dark glass, four blocks of 17
+void paintPadFrame(SkCanvas* c, const SkRect& pad, float corner, const PadFrame& f) {
+  if (!f.kind) return;
+  SkPaint p;
+  p.setAntiAlias(true);
+  p.setColor(rgbColor(f.rgb));
+  const float s = pad.width(), x = pad.centerX(), y = pad.centerY();
+  if (f.kind == PadFrame::Dot || f.kind == PadFrame::Held) { c->drawCircle(x, y, std::max(1.f, s * (f.kind == PadFrame::Held ? .17f : .07f)), p); return; }
+  if (f.kind == PadFrame::Home) {  // a house
+    SkPathBuilder h;
+    h.moveTo(x, y - s * .24f).lineTo(x + s * .26f, y).lineTo(x + s * .17f, y).lineTo(x + s * .17f, y + s * .2f);
+    h.lineTo(x - s * .17f, y + s * .2f).lineTo(x - s * .17f, y).lineTo(x - s * .26f, y).close();
+    p.setColor(SkColorSetRGB(40, 40, 44));  // colour: the Push itself
+    c->drawPath(h.detach(), p);
+    return;
+  }
+  // the only frame: it grows until it is time
+  const float in = s * (f.kind == PadFrame::Soon ? .32f : .14f);
+  p.setStyle(SkPaint::kStroke_Style);
+  p.setStrokeWidth(std::max(1.f, s * .028f) * 1.6f);
+  p.setColor(SK_ColorWHITE);
+  c->drawRRect(SkRRect::MakeRectXY(pad.makeInset(in, in * pad.height() / s), corner, corner), p);
+}
+
 void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::Ctx& x, const char* without) {
   const SkColor amber = SkColorSetRGB(255, 186, 72), glass = SkColorSetRGB(24, 20, 10);
   const float lh = (lcd.height() - 10) / 4;
@@ -89,6 +117,7 @@ void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::
       }
       if (ch == (unsigned char)p1::kFullGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, cw - 2, lh - 6), p);
       else if (ch == (unsigned char)p1::kHalfGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, (cw - 2) / 2, lh - 6), p);
+      else if (ch == (unsigned char)p1::kRightGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1 + (cw - 2) / 2, y0 + 3, (cw - 2) / 2, lh - 6), p);
       else if (ch == (unsigned char)p1::kEmptyGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + lh / 2 - .5f, cw - 2, 1), p);
       else if (ch == 127) {
         SkPath t;

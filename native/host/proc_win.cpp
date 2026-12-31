@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NB N3 W4: child processes on Windows for the VST3 scanner and the probe (see proc_win.h).
 #include "proc_win.h"
 #ifndef WIN32_LEAN_AND_MEAN

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the song on the touch strip (Ilja's picks TB2, then SG3 TP2 DG2, 26 Dec 2026). The parts' names, every track's
 // clips in its colour, the loop, and the playhead; what has been played is darker. The song without the playhead is one kept picture.
 // While a finger is on it, the 16 bars around the finger spread over the whole width, so that a slide can aim at single beats; the

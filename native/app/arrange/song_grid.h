@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-B): the arrangement's grid as the old app drew it (dsA1Bands / dsA1Lines): soft bands over groups
 // of bars, one-pixel lines for bars, beats, eighths and sixteenths that fade in with the zoom, a stronger line every 4 bars.
 // Settings > Look > Arrangement grid sets it. One drawing for every place that shows the song's grid.
@@ -12,12 +15,16 @@ class SkCanvas;
 namespace fn::ui {
 
 struct SongGridLook {
-  float bright = 30;        // 0..100 (look.gridBright)
+  float bright = 18;        // 0..100 (look.gridBright)
   bool sixteenths = true;   // thin ticks between beats
   bool fourBars = true;     // stronger lines every 4 bars
   bool fine = false;         // 1/32 and 1/64 lines close up (Smart snap goes to them)
 };
 extern SongGridLook songGridLook;
+
+// Live is on (live_signs.cpp): the grid is read from a step away in a badly lit room. Bars only, no beats (Ilja, 30 Dec),
+// drawn clear, four-bar lines strongest and two device pixels wide. Brightness 0 still hides it
+extern bool songGridStage;
 
 // how much of a level is in at this line distance (points): 0 under 8, 1 from 16 on
 float gridFade(double px);

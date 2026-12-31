@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: moving everything on the two bars by hand (arrange/bar_move.h, bar_plan.cpp) and the pictures a button can
 // have (bar_pics.h), in the whole app, headless. Pictures at twice the size.
 //   fortuan_native_move_test --out DIR [--theme ID]

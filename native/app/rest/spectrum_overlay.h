@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A): the web app's spectrum overlay (spo*): see-through windows with the live spectrum of one or
 // more tracks, or the master, drawn over each other. 421Thalamus measures (Engine::showSpectra); a window is fed by the
 // arrangement's meter steps and draws only when a new curve is there. No own timers.

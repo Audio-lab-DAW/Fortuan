@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The plug-ins' own windows in alengine on the Mac (task NB, VST3 part 3): see plug_ui.h.
 // alengine is a helper of the desktop app, so it runs as an accessory (no Dock icon, no menu bar). A plug-in window
 // floats above other windows, so it stays in view when the user clicks back into AudioLab to play; it is brought to
@@ -7,6 +10,7 @@
 #include "plug_ui.h"
 #include "plug_drag.h"
 #include "plug_snap.h"
+#include "apart.h"
 #include "../../host/plugin_api.h"
 #include <algorithm>
 #include <atomic>
@@ -21,6 +25,7 @@
 #include <set>
 #include <thread>
 #include <unistd.h>
+#include <dlfcn.h>
 
 namespace {
 struct OpenWin {
@@ -51,6 +56,8 @@ int gCascade = 0;
 std::function<void(const al::PlugKey&)> gKeySink;
 std::set<int> gHeld;   // virtual key numbers sent down and not yet up
 id gKeyMon = nil;
+std::function<void(const al::PlugKey&)> gMenuSink;   // this is a process of plug-ins (plugUiGuest): shortcuts for the app's menu
+bool menuKey(NSEvent* e);
 // task NB N1 part 2: the app (Electron) is in front and shown; a plug-in resized its own view
 bool gAppShown = true;
 std::function<void(const std::string&, int, int)> gSizeSink;
@@ -197,6 +204,7 @@ void dragDown(const std::string& key, NSEvent* e) {
     }
     [super sendEvent:e];
 }
+- (BOOL)performKeyEquivalent:(NSEvent*)e { return [super performKeyEquivalent:e] || menuKey(e); }
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (BOOL)canBecomeMainWindow { return NO; }
 - (void)keyDown:(NSEvent*)e { (void)e; }
@@ -309,7 +317,45 @@ NSEvent* onKey(NSEvent* ev) {
 }
 }  // namespace
 
+namespace {
+bool menuKey(NSEvent* e) {
+    if (!gMenuSink || e.type != NSEventTypeKeyDown || !(e.modifierFlags & NSEventModifierFlagCommand)) return false;
+    al::PlugKey k; k.vk = (int)e.keyCode; k.mods = modsOf(e.modifierFlags); k.rep = e.isARepeat; k.chars = e.charactersIgnoringModifiers.UTF8String ?: "";
+    gMenuSink(k);
+    return true;
+}
+bool gGuest = false;
+}  // namespace
+
 namespace al {
+
+// macOS would start this program, which is the app's own, as a second Fortuan with a Dock icon and in front of the first one
+void plugUiGuest(std::function<void(const PlugKey&)> menu) {
+    gGuest = true; gMenuSink = std::move(menu);
+    NSDictionary* plist = NSBundle.mainBundle.infoDictionary;
+    if ([plist isKindOfClass:NSMutableDictionary.class]) ((NSMutableDictionary*)plist)[@"LSUIElement"] = @"1";
+    static id busy = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical reason:@"plug-ins of an open song"];
+    (void)busy;
+    // a program that is not in front may not change the pointer, and this one never is: a plug-in's hands and arrows need this
+    typedef int (*Conn)(void); typedef int (*Set)(int, int, CFStringRef, CFTypeRef);
+    if (Conn me = (Conn)dlsym(RTLD_DEFAULT, "_CGSDefaultConnection"))
+        if (Set set = (Set)dlsym(RTLD_DEFAULT, "CGSSetConnectionProperty")) set(me(), me(), CFSTR("SetsCursorInBackground"), kCFBooleanTrue);
+    // a dialog of the plug-in's own made this program the one in front: when it is gone the app is that again
+    [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification object:nil queue:nil usingBlock:^(NSNotification*) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(100 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+            if (!NSApp.isActive) return;
+            for (NSWindow* w in NSApp.windows) if (w.visible && ![w isKindOfClass:ALPlugPanel.class]) return;
+            [[NSRunningApplication runningApplicationWithProcessIdentifier:getppid()] activateWithOptions:0];
+        });
+    }];
+}
+void plugUiMenuKey(const PlugKey& k) {
+    const NSEventModifierFlags f = NSEventModifierFlagCommand | (k.mods & 1u ? NSEventModifierFlagShift : 0) | (k.mods & 2u ? NSEventModifierFlagControl : 0) | (k.mods & 4u ? NSEventModifierFlagOption : 0);
+    NSString* c = [NSString stringWithUTF8String:k.chars.c_str()] ?: @"";
+    NSEvent* e = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:f timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:0 context:nil
+                                characters:c charactersIgnoringModifiers:c isARepeat:k.rep keyCode:(unsigned short)k.vk];
+    if (e) [NSApp.mainMenu performKeyEquivalent:e];
+}
 
 int plugUiMain(const std::function<int()>& body) {
     const char* no = getenv("AL_ENGINE_NO_UI");
@@ -320,7 +366,7 @@ int plugUiMain(const std::function<int()>& body) {
         // task RN (5 Dec 2026): the plug-in host belongs to "Fortuan 4:2:1 Alpha": its name and the Fortuan icon (bin/fortuan-icon.png,
         // next to this executable) wherever macOS shows it (Force Quit, a plug-in window's switcher); still no Dock icon (accessory).
         @try {
-            [[NSProcessInfo processInfo] setProcessName:@"Fortuan 4:2:1 Alpha Plug-in Host"];
+            [[NSProcessInfo processInfo] setProcessName:gGuest ? @"Fortuan Plug-ins" : @"Fortuan 4:2:1 Alpha Plug-in Host"];
             NSString* exe = [[NSBundle mainBundle] executablePath];
             NSString* png = exe ? [[exe stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"fortuan-icon.png"] : nil;
             NSImage* icon = png ? [[NSImage alloc] initWithContentsOfFile:png] : nil;
@@ -392,11 +438,13 @@ void plugUiAttach() {
         NSWindow* w = n.object;
         for (auto& kv : gOpen) if (kv.second.win == w) return;   // a plug-in's own dialog
         gSheetOn = w;
+        winSheet(true);
         for (auto& kv : gOpen) if (kv.second.panel && kv.second.win.visible) panelFront(kv.second.win);
     }];
     [nc addObserverForName:NSWindowDidEndSheetNotification object:nil queue:nil usingBlock:^(NSNotification* n) {
         if (n.object != gSheetOn) return;
         gSheetOn = nil;
+        winSheet(false);
         for (auto& kv : gOpen) panelShow(kv.second);
     }];
 }

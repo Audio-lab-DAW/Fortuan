@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Connect Claude. Claude on this computer (the desktop app, or Claude Code) works on the open song with the
 // assistant's own tools, on the user's own Claude plan: Fortuan sees no key and no login. docs/native-ui/connect-claude.md.
 //

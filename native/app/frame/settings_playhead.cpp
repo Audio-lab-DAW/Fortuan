@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Arrange > Playhead (frame/settings_playhead.h).
 // The small playhead plays one short scene for the row the pointer is on or that was just changed, then stands still on a
 // telling moment: an open Settings page asks for no frames while nothing moves (docs/perf/cpu-rules.md). A click on the

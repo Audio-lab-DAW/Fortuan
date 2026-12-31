@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a finished line in its file: a WAV of 24 kHz, 16 bit, and in a part of its own ("f0 ") the pitch that was sung (pitch.h).
 #pragma once
 #include <string>

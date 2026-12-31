@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Widen's picture (Ilja's pick, 28 Dec 2026: "dots you can move"). The sound is seen from above: white is your sound,
 // the two blue dots are its copies. Further out is wider, further up is later; a dot is as large as the copy is loud. The violet
 // rings tell its pitch: tight ones are higher, wide ones lower. The ring round the white dot is Only above: what lies under it stays

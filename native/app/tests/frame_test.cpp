@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): headless checks of the app frame (settings, palette, start screen, About, history,
 // Time Machine, notifications, updater, performance report, crash guard, session restore).
 //   fortuan_native_frame_test --out DIR      (exit code 0 = every check passed; PNGs of each window go to DIR)
@@ -156,7 +159,13 @@ void testJsonAndStores() {
     writeFileAtomic(d + "/settings.json", "{ broken");
     Prefs q(d);
     defineSettings(q);
-    check(!q.load() && q.number("look.zoom") == 1.0 && fs::exists(d + "/settings.json.bad"), "Prefs: a damaged file is moved aside, defaults used");
+    check(q.load() && q.recovered && q.number("look.zoom") == 1.25 && fs::exists(d + "/settings.json.bad"), "Prefs: a damaged file is moved aside, the last good copy stands in");
+    check(q.save() && fs::exists(d + "/settings.json"), "Prefs: and is written again");
+    writeFileAtomic(d + "/settings.json", "");  // what a power cut can leave
+    fs::remove(d + "/settings.json.good");
+    Prefs n(d);
+    defineSettings(n);
+    check(!n.load() && !n.recovered && n.number("look.zoom") == 1.0, "Prefs: damaged and no good copy: defaults used");
     writeFileAtomic(d + "/settings.json", R"({"values":{"look.zoom":"wide"}})");
     Prefs r(d);
     defineSettings(r);
@@ -1365,9 +1374,8 @@ void testStartup(const std::string& out) {
     check(r.findAny("Fortuan 4:2:1 " + fn::frame::artVersionLine()) != nullptr, "About: the window opens with the version (" + fn::frame::artVersionLine() + ")");
     r.shot("about-art");
     r.closeAll();
-    r.H = 1000;  // the card stands under the list of pages where there is room for it
+    r.H = 940;  // a window tall enough for the card under the list of pages and their group names
     r.surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(r.W, r.H, SkColorSpace::MakeSRGB()));
-    r.settle(0.2);
     r.fr().cmds.run("app.settings");
     r.settle(0.2);
     check(r.findAny("Fortuan " + fn::frame::artVersionLine()) != nullptr, "Settings: the card shows the turning axolotl, the name and the version");

@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fortuan</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#101214">
+<style>
+:root { --bg: #101214; --card: #1b1e22; --well: #0b0c0e; --ink: #eceef0; --mut: #9aa0a8; --blue: #3a7bf0; --lit: #6aa8ff; --red: #e0405a; --gold: #edc82f }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.3 system-ui, sans-serif; overflow: hidden; touch-action: none; overscroll-behavior: none }
+body { display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+button { font: inherit; color: inherit; background: var(--card); border: 0; border-radius: 10px; min-height: 44px; min-width: 44px; padding: 0 12px }
+button:active { filter: brightness(1.4) }
+button.on { background: var(--blue); color: #fff }
+#top { display: flex; gap: 6px; padding: 6px; align-items: center }
+#rec.on { background: var(--red) }
+#pos { flex: 1; text-align: center; font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; white-space: nowrap }
+#pos b { font-size: 20px } #pos small { display: block; color: var(--mut); overflow: hidden; text-overflow: ellipsis }
+#track { display: flex; gap: 6px; padding: 0 6px 6px; align-items: center }
+#name { flex: 1; min-width: 0; text-align: center; border-radius: 10px; padding: 11px 8px; background: var(--card); border-left: 6px solid var(--blue); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600 }
+#pages { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 6px }
+.page { display: none; flex: 1; min-width: 0; min-height: 0; flex-direction: column }
+.page.show { display: flex }
+#tabs { display: flex; gap: 6px; padding: 6px }
+#tabs button { flex: 1; padding: 0 }
+.head { display: flex; gap: 6px; align-items: center; margin-bottom: 6px }
+.head span { flex: 1; min-width: 0; text-align: center; color: var(--mut); overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#knobs { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; gap: 6px }
+.knob { background: var(--card); border-radius: 12px; position: relative; overflow: hidden; min-height: 0 }
+.knob i { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: var(--blue); opacity: .55; transform-origin: bottom }
+.knob div { position: absolute; left: 0; right: 0; text-align: center; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none }
+.knob .n { top: 8px; color: #cfd3d8 } .knob .t { bottom: 8px; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums }
+@media (max-height: 479px) and (orientation: landscape) { #knobs { grid-template-columns: repeat(4, 1fr) } }
+.knob.none { opacity: .25 }
+#shot { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: var(--well); border-radius: 12px; position: relative; overflow: hidden }
+#shot img { max-width: 100%; max-height: 100%; display: block; -webkit-user-drag: none; pointer-events: none }
+#shot small { position: absolute; bottom: 12px; color: var(--mut); display: none }
+@media (max-width: 500px) and (orientation: portrait) { #shot.has small { display: block } }
+#shot p { position: absolute; color: var(--mut); text-align: center; padding: 20px }
+#keys { flex: 1; min-height: 0; position: relative }
+#keys div { position: absolute; border-radius: 0 0 8px 8px; background: #e9ebee; border: 1px solid #0b0c0e; display: flex; align-items: flex-end; justify-content: center; color: #6b7077; padding-bottom: 8px; font-size: 12px; overflow: hidden }
+#keys div.black { background: #1d2024; z-index: 1 } #keys div.pad { border-radius: 12px; border: 0; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000 }
+#keys div.down { background: var(--lit) !important }
+#bend { height: 44px; background: var(--card); border-radius: 10px; flex: 1; position: relative }
+#bend i { position: absolute; left: 50%; top: 6px; bottom: 6px; width: 4px; margin-left: -2px; background: var(--lit); border-radius: 2px }
+#mix { flex: 1; min-height: 0; display: flex; gap: 6px; overflow-x: auto; touch-action: pan-x; overscroll-behavior: contain }
+.strip { width: 76px; flex: none; background: var(--card); border-radius: 12px; display: flex; flex-direction: column; gap: 6px; padding: 6px }
+.strip.sel { outline: 2px solid var(--lit); outline-offset: -2px }
+.strip .nm { text-align: center; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-top: 4px solid var(--c, #555); padding-top: 4px; min-height: 28px }
+.strip .fad { flex: 1; min-height: 80px; background: var(--well); border-radius: 8px; position: relative; overflow: hidden; touch-action: none }
+.strip .fad u { position: absolute; left: 0; width: 8px; bottom: 0; height: 100%; background: linear-gradient(0deg, #2fa36b 70%, var(--gold) 92%, var(--red)); clip-path: inset(100% 0 0 0) }
+.strip .fad i { position: absolute; left: 12px; right: 4px; height: 26px; border-radius: 6px; background: #c9ced5; margin-bottom: -13px }
+.strip .fad i::after { content: ""; position: absolute; left: 4px; right: 4px; top: 12px; height: 2px; background: #14161a }
+.strip .pan { height: 30px; background: var(--well); border-radius: 8px; position: relative; touch-action: none }
+.strip .pan i { position: absolute; width: 4px; top: 4px; bottom: 4px; margin-left: -2px; background: var(--lit); border-radius: 2px }
+.strip .ms { display: flex; gap: 4px } .strip .ms button { flex: 1; min-width: 0; padding: 0; min-height: 40px; background: var(--well) }
+.strip .mu.on { background: var(--gold); color: #000 } .strip .so.on { background: var(--blue) }
+#over { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 24px; z-index: 5 }
+#over b { font-size: 48px; letter-spacing: 8px; font-variant-numeric: tabular-nums } #over.off { display: none }
+#ptr { position: fixed; z-index: 9; left: 0; top: 0; width: 22px; height: 30px; display: none; pointer-events: none }
+</style>
+</head>
+<body>
+<div id="top">
+  <button id="play" aria-label="Play">▶</button><button id="rec" aria-label="Record">●</button>
+  <div id="pos"><b>1.1</b><small></small></div>
+  <button id="loop">Loop</button><button id="undo" aria-label="Undo">↶</button><button id="full" aria-label="Full screen">⛶</button>
+</div>
+<div id="track"><button data-go="-1" aria-label="Previous track">‹</button><div id="name">No track</div><button data-go="1" aria-label="Next track">›</button></div>
+<div id="pages">
+  <section class="page" id="p-knobs">
+    <div class="head"><button data-say="/device/prev" aria-label="Previous device">‹</button><span id="dev"></span><button data-say="/device/next" aria-label="Next device">›</button><button data-say="/knobs/next" id="bank">1/1</button></div>
+    <div id="knobs"></div>
+  </section>
+  <section class="page" id="p-window"><div id="shot"><img alt=""><p>Select a track in Fortuan. Its devices show here.</p><small>Turn phone for a bigger picture</small></div></section>
+  <section class="page" id="p-keys">
+    <div class="head"><button id="down">Oct −</button><button id="up">Oct +</button><button id="inkey">In key</button><div id="bend"><i></i></div></div>
+    <div id="keys"></div>
+  </section>
+  <section class="page" id="p-mix"><div id="mix"></div></section>
+</div>
+<div id="tabs"><button data-p="knobs">Knobs</button><button data-p="window">Window</button><button data-p="keys">Keys</button><button data-p="mix">Mixer</button></div>
+<div id="over"><div id="msg">Connecting…</div><b id="code"></b><div id="more"></div></div>
+<svg id="ptr" viewBox="0 0 22 30"><path d="M2 2v22l6-6 4 10 4-2-4-9h8z" fill="#fff" stroke="#000" stroke-width="1.5"/></svg>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+const V = {};                                    // address -> value, as Fortuan said it
+let ws = null, okd = false, wait = 300;
+const say = (a, ...x) => { if (okd && ws && ws.readyState === 1) ws.send(JSON.stringify([a, ...x])); };
+const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; };
+let secret = keep('key') || '';
+const device = () => { const u = navigator.userAgent; return /iPad/.test(u) ? 'iPad' : /iPhone/.test(u) ? 'iPhone' : (/Android [\d.]+; ([^;)]+)/.exec(u) || [])[1] || 'Phone'; };
+function over(msg, code, more) { $('#over').classList.toggle('off', !msg); $('#msg').textContent = msg || ''; $('#code').textContent = code || ''; $('#more').textContent = more || ''; }
+
+function connect() {
+  ws = new WebSocket('ws://' + location.host + '/ws');
+  ws.binaryType = 'blob';
+  ws.onopen = () => { wait = 300; ws.send(JSON.stringify({ key: secret, name: device() })); };
+  ws.onclose = () => { okd = false; mouse(0); over('No connection to Fortuan', '', 'It connects again by itself.'); setTimeout(connect, wait = Math.min(5000, wait * 1.7)); };
+  ws.onmessage = (e) => {
+    if (typeof e.data !== 'string') { picture(e.data); return; }
+    const m = JSON.parse(e.data);
+    if (m.key) { secret = m.key; keep('key', secret); }
+    if (m.ask) { okd = false; over('Allow this phone in Fortuan', m.ask, 'Check that Fortuan shows the same number.'); }
+    if (m.no) { okd = false; over('Fortuan does not allow this phone'); }
+    if (m.ok) { okd = true; over(''); pageSeen(); awake(); }
+    if (m.v) { Object.assign(V, m.v); draw(m.v); }
+    if (m.shot) { shot = m.shot; if (!shot.w) { $('#shot img').removeAttribute('src'); $('#shot p').hidden = false; $('#shot').classList.remove('has'); } }
+    if ('mouse' in m) mouse(m.mouse);
+    if ('wheel' in m) wheel(m.wheel);
+  };
+}
+
+// ---- pages: one on a phone, two side by side once there is room (a foldable that is open, a tablet)
+let show = (keep('pages') || 'knobs,mix').split(',').filter((p) => $('#p-' + p));
+if (!show.length) show = ['knobs', 'mix'];
+const two = () => innerWidth >= 640 && innerHeight >= 480 && innerWidth > innerHeight * .8;  // a phone on its side is low: one page, as big as it gets
+function pages() {
+  const now = two() ? show.slice(0, 2) : show.slice(0, 1);
+  for (const p of $$('.page')) { const i = now.indexOf(p.id.slice(2)); p.classList.toggle('show', i >= 0); p.style.order = i; }
+  for (const b of $$('#tabs button')) b.classList.toggle('on', now.includes(b.dataset.p));
+  if (now.includes('keys')) keys();
+  if (now.includes('mix')) mixer();
+  pageSeen();
+}
+const seen = (p) => $('#p-' + p).classList.contains('show');
+function pageSeen() { const r = $('#shot').getBoundingClientRect(); say('/window', seen('window') ? 1 : 0, Math.round(r.width * Math.min(2, devicePixelRatio || 1))); }
+$('#tabs').addEventListener('click', (e) => { const p = e.target.dataset.p; if (!p) return; show = [p, ...show.filter((x) => x !== p)]; keep('pages', show.join(',')); pages(); });
+addEventListener('resize', () => { clearTimeout(pages.t); pages.t = setTimeout(pages, 80); });
+
+// ---- one finger, one thing: down, move, up with the finger's id
+const fingers = new Map();
+function hold(el, f) {
+  el.addEventListener('pointerdown', (e) => {
+    const h = f(e);
+    if (!h) return;
+    e.preventDefault();
+    try { el.setPointerCapture(e.pointerId); } catch (x) {}
+    fingers.set(e.pointerId, h);
+  });
+}
+addEventListener('pointermove', (e) => { const h = fingers.get(e.pointerId); if (h && h.move) h.move(e); }, { passive: false });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { const h = fingers.get(e.pointerId); fingers.delete(e.pointerId); if (h && h.up) h.up(e); });
+addEventListener('contextmenu', (e) => e.preventDefault());
+// a value between 0 and 1 that a finger turns; what it shows is the finger's until it lets go
+function turn(a, e, across, size, set) {
+  let v = V[a] || 0, x = across ? e.clientX : -e.clientY, last = v, due = 0;
+  say(a + '/z', 1);
+  return {
+    move(e) {
+      const q = across ? e.clientX : -e.clientY;
+      v = Math.min(1, Math.max(0, v + (q - x) / size));
+      x = q;
+      if (v === last) return;
+      last = V[a] = v;
+      set(v);
+      if (!due) due = requestAnimationFrame(() => { due = 0; say(a, +last.toFixed(4)); });
+    },
+    up() { if (due) { cancelAnimationFrame(due); say(a, +last.toFixed(4)); } say(a + '/z', 0); },
+  };
+}
+const tap2 = (el, f) => { let t = 0; el.addEventListener('pointerdown', (e) => { if (e.timeStamp - t < 300) f(); t = e.timeStamp; }); };
+
+// ---- top
+$('#play').onclick = () => say('/toggle', 1);
+$('#rec').onclick = () => say('/record', 1);
+$('#loop').onclick = () => say('/loop', V['/loop'] ? 0 : 1);
+$('#undo').onclick = () => say('/undo', 1);
+$('#full').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); };
+for (const b of $$('[data-say]')) b.onclick = () => say(b.dataset.say, 1);
+for (const b of $$('[data-go]')) b.onclick = () => { const n = (V['/selected'] || 0) + +b.dataset.go; if (n >= 1 && n <= (V['/tracks'] || 0)) say('/track/' + n + '/select', 1); };
+let lock = null;
+async function awake() { try { if (navigator.wakeLock && !lock) { lock = await navigator.wakeLock.request('screen'); lock.onrelease = () => { lock = null; }; } } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && okd) awake(); });
+
+// ---- knobs: the whole field is the knob, up is more
+for (let i = 1; i <= 8; ++i) {
+  const k = document.createElement('div');
+  k.className = 'knob none';
+  k.innerHTML = '<i></i><div class="n"></div><div class="t"></div>';
+  $('#knobs').append(k);
+  hold(k, (e) => (k.classList.contains('none') ? null : turn('/knob/' + i, e, false, 260, () => knob(i))));
+}
+function knob(i) {
+  const k = $('#knobs').children[i - 1], a = '/knob/' + i, n = V[a + '/name'] || '';
+  k.classList.toggle('none', !n);
+  k.children[0].style.transform = 'scaleY(' + (n ? V[a] || 0 : 0) + ')';
+  k.children[1].textContent = n;
+  k.children[2].textContent = V[a + '/text'] || '';
+}
+
+// ---- window: a picture of the devices, touched as if it were the screen
+let shot = { w: 0, h: 0 }, url = '';
+function picture(b) {
+  const img = $('#shot img'), u = URL.createObjectURL(b);
+  img.onload = () => { if (url) URL.revokeObjectURL(url); url = u; say('/seen'); };
+  img.onerror = () => say('/seen');
+  img.src = u;
+  $('#shot p').hidden = true;
+  $('#shot').classList.add('has');
+}
+function on(e) { const r = $('#shot img').getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map((v) => +v.toFixed(4)); }
+let first = 0;
+hold($('#shot'), (e) => {
+  if (!shot.w || first) return null;   // Fortuan has one pointer: the first finger is it
+  const p = on(e);
+  if (p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1) return null;
+  first = 1;
+  say('/touch', 0, ...p);
+  let due = 0, q = p;
+  return { move(e) { q = on(e); if (!due) due = requestAnimationFrame(() => { due = 0; say('/touch', 1, ...q); }); }, up(e) { cancelAnimationFrame(due); first = 0; say('/touch', 2, ...on(e)); } };
+});
+$('#shot').addEventListener('wheel', (e) => say('/touch', 3, ...on(e), -e.deltaY), { passive: true });
+
+// ---- keys, or a drum kit's 16 pads
+let oct = +(keep('oct') || 4), inKey = keep('inkey') === '1';
+$('#down').onclick = () => { oct = Math.max(0, oct - 1); keep('oct', oct); keys(); };
+$('#up').onclick = () => { oct = Math.min(8, oct + 1); keep('oct', oct); keys(); };
+$('#inkey').onclick = () => { inKey = !inKey; keep('inkey', inKey ? '1' : '0'); keys(); };
+const names = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+function keys() {
+  const box = $('#keys'), W = box.clientWidth, H = box.clientHeight, pads = V['/pads'] ? V['/pads'].split('\n') : null;
+  if (!W || !H) return;
+  const shape = [W, H, oct, inKey, V['/pads'], V['/scale'], V['/root']].join('|');
+  if (keys.was === shape) return;
+  keys.was = shape;
+  box.textContent = '';
+  const put = (x, y, w, h, pitch, cls, label, color) => {
+    const k = document.createElement('div');
+    k.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+    if (color) k.style.background = '#' + color;
+    k.className = cls;
+    k.textContent = label;
+    k.dataset.pitch = pitch;
+    box.append(k);
+  };
+  $('#inkey').classList.toggle('on', inKey);
+  if (pads) {
+    for (let i = 0; i < 16; ++i) { const p = pads[i] || '333333'; put((i % 4) * W / 4 + 3, (3 - (i >> 2)) * H / 4 + 3, W / 4 - 6, H / 4 - 6, 36 + i, 'pad', p.slice(6), p.slice(0, 6)); }
+    return;
+  }
+  const rows = H > 420 ? 2 : 1, n = Math.max(7, Math.round(W / 56)), h = H / rows;
+  for (let r = 0; r < rows; ++r) {
+    const top = (rows - 1 - r) * h, base = 12 * (oct + 1);
+    if (inKey) {
+      const s = (V['/scale'] || '0,2,4,5,7,9,11').split(',').map(Number), w = W / n;
+      for (let i = 0; i < n; ++i) { const d = i + r * n, p = base + (V['/root'] || 0) + s[d % s.length] + 12 * Math.floor(d / s.length); if (p < 128) put(i * w, top, w, h - 4, p, '', names[p % 12]); }
+      continue;
+    }
+    const white = [0, 2, 4, 5, 7, 9, 11], w = W / n;
+    for (let i = 0; i < n; ++i) {
+      const d = i + r * n, p = base + white[d % 7] + 12 * Math.floor(d / 7);
+      if (p > 127) break;
+      put(i * w, top, w, h - 4, p, '', d % 7 ? '' : 'C' + (Math.floor(p / 12) - 1));
+      if (p < 127 && ![2, 6].includes(d % 7) && i < n - 1) put((i + 1) * w - w * .3, top, w * .6, h * .6, p + 1, 'black', '');
+    }
+  }
+}
+hold($('#keys'), (e) => {
+  const id = e.pointerId % 1000;
+  let now = null;
+  const at = (e) => { const k = document.elementFromPoint(e.clientX, e.clientY); return k && k.dataset && k.dataset.pitch ? k : null; };
+  const go = (k, e) => {
+    if (k === now) return;
+    if (now) now.classList.remove('down');
+    now = k;
+    if (!k) { say('/key', id, 0, 0); return; }
+    k.classList.add('down');
+    const r = k.getBoundingClientRect();   // lower on the key is harder
+    say('/key', id, +k.dataset.pitch, +(.35 + .65 * Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))).toFixed(2));
+  };
+  go(at(e), e);
+  return { move(e) { go(at(e), e); }, up() { go(null); } };
+});
+hold($('#bend'), (e) => {
+  const r = $('#bend').getBoundingClientRect(), set = (v) => { $('#bend i').style.left = 50 + 50 * v + '%'; say('/bend', +v.toFixed(3)); }, x = e.clientX;
+  return { move(e) { set(Math.min(1, Math.max(-1, (e.clientX - x) / (r.width / 2)))); }, up() { set(0); } };
+});
+
+// ---- mixer
+const strips = new Map();
+function strip(i) {
+  let s = strips.get(i);
+  if (s) return s;
+  const h = i ? '/track/' + i + '/' : '/master/';
+  s = document.createElement('div');
+  s.className = 'strip';
+  s.innerHTML = '<div class="nm"></div>' + (i ? '<div class="pan"><i></i></div>' : '') + '<div class="fad"><u></u><i></i></div>' + (i ? '<div class="ms"><button class="mu">M</button><button class="so">S</button></div>' : '');
+  if (i) {
+    s.querySelector('.nm').addEventListener('click', () => say(h + 'select', 1));
+    s.querySelector('.mu').onclick = () => say(h + 'mute', V[h + 'mute'] ? 0 : 1);
+    s.querySelector('.so').onclick = () => say(h + 'solo', V[h + 'solo'] ? 0 : 1);
+    const p = s.querySelector('.pan');
+    hold(p, (e) => turn(h + 'pan', e, true, 160, () => one(i)));
+    tap2(p, () => say(h + 'pan', .5));
+  }
+  const f = s.querySelector('.fad');
+  hold(f, (e) => turn(h + 'volume', e, false, f.clientHeight, () => one(i)));
+  strips.set(i, s);
+  return s;
+}
+function one(i) {
+  const s = strips.get(i), h = i ? '/track/' + i + '/' : '/master/';
+  if (!s) return;
+  s.querySelector('.nm').textContent = i ? V[h + 'name'] || '' : 'Master';
+  s.style.setProperty('--c', i ? V[h + 'color'] || '#555' : '#edc82f');
+  s.querySelector('.fad i').style.bottom = 'calc(13px + (100% - 26px) * ' + (V[h + 'volume'] || 0) + ')';
+  if (!i) return;
+  s.querySelector('.pan i').style.left = 4 + 92 * (V[h + 'pan'] ?? .5) + '%';
+  s.querySelector('.mu').classList.toggle('on', !!V[h + 'mute']);
+  s.querySelector('.so').classList.toggle('on', !!V[h + 'solo']);
+  s.classList.toggle('sel', V['/selected'] === i);
+}
+function level(i) { const s = strips.get(i); if (s) s.querySelector('.fad u').style.clipPath = 'inset(' + (100 - 100 * (V[i ? '/track/' + i + '/level' : '/master/level'] || 0)) + '% 0 0 0)'; }
+function mixer() {
+  const n = Math.min(64, V['/tracks'] || 0), box = $('#mix');
+  for (const [i, s] of strips) if (i > n) { s.remove(); strips.delete(i); }
+  for (let i = 0; i <= n; ++i) { const s = strip(i); if (s.parentNode !== box) box.append(s); one(i); level(i); }
+}
+
+// ---- what changed
+function draw(v) {
+  let mix = false, key = false;
+  const st = new Set(), lv = new Set(), kn = new Set();
+  for (const a in v) {
+    const t = /^\/track\/(\d+)\/(\w+)/.exec(a), k = /^\/knob\/(\d)/.exec(a);
+    if (t) (t[2] === 'level' ? lv : st).add(+t[1]);
+    else if (k) kn.add(+k[1]);
+    else if (a === '/tracks') mix = true;
+    else if (a === '/selected') for (const i of strips.keys()) st.add(i);
+    else if (a === '/master/level') lv.add(0);
+    else if (a === '/master/volume') st.add(0);
+    else if (a === '/pads' || a === '/scale' || a === '/root') key = true;
+  }
+  if (mix && seen('mix')) mixer(); else st.forEach(one);
+  lv.forEach(level);
+  kn.forEach(knob);
+  if (key && seen('keys')) keys();
+  if ('/play' in v) { $('#play').textContent = v['/play'] ? '■' : '▶'; $('#play').classList.toggle('on', !!v['/play']); }
+  if ('/record' in v) $('#rec').classList.toggle('on', !!v['/record']);
+  if ('/loop' in v) $('#loop').classList.toggle('on', !!v['/loop']);
+  if ('/bar' in v || '/count' in v) $('#pos b').textContent = V['/bar'] + '.' + V['/count'];
+  if ('/section' in v || '/tempo' in v) $('#pos small').textContent = (V['/section'] ? V['/section'] + ' · ' : '') + Math.round((V['/tempo'] || 0) * 100) / 100 + ' BPM';
+  if ('/device' in v) $('#dev').textContent = v['/device'];
+  if ('/bank' in v || '/banks' in v) { $('#bank').textContent = V['/bank'] + '/' + Math.max(1, V['/banks']); $('#bank').style.visibility = V['/banks'] > 1 ? '' : 'hidden'; }
+  const i = V['/selected'];
+  $('#name').textContent = i ? V['/track/' + i + '/name'] || '' : 'No track';
+  $('#name').style.borderColor = i ? V['/track/' + i + '/color'] || '' : '';
+}
+
+// ---- the computer's mouse walks over
+const ptr = { on: false, x: 0, y: 0, down: null };
+function fire(type, el) { if (el) el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 999, pointerType: 'mouse', clientX: ptr.x, clientY: ptr.y, buttons: ptr.down ? 1 : 0 })); }
+function mouse(m) {
+  if (!m) { if (ptr.down) { const d = ptr.down; ptr.down = null; fire('pointerup', d); } ptr.on = false; $('#ptr').style.display = 'none'; return; }
+  if (!ptr.on) { ptr.on = true; ptr.side = m[3] || 0; ptr.x = ptr.side ? innerWidth - 5 : 4; ptr.y = innerHeight * (m[4] ?? .5); $('#ptr').style.display = 'block'; }
+  const x = ptr.x + m[0];
+  if ((ptr.side ? x > innerWidth - 1 : x < 0) && !ptr.down) { say('/mouse/back'); return; }
+  ptr.x = Math.min(innerWidth - 1, Math.max(0, x));
+  ptr.y = Math.min(innerHeight - 1, Math.max(0, ptr.y + m[1]));
+  $('#ptr').style.transform = `translate(${ptr.x}px,${ptr.y}px)`;
+  const el = document.elementFromPoint(ptr.x, ptr.y);
+  if (m[2] === 1) { ptr.down = el; fire('pointerdown', el); }
+  else if (m[2] === 0) { const d = ptr.down; ptr.down = null; fire('pointerup', d); if (d && d === el && d.click) d.click(); }
+  else fire('pointermove', ptr.down || el);
+}
+
+function wheel(dy) { const el = document.elementFromPoint(ptr.x, ptr.y); if (el && el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -dy, clientX: ptr.x, clientY: ptr.y }))) for (let q = el; q; q = q.parentElement) if (q.scrollHeight > q.clientHeight + 1) { q.scrollTop -= dy; break; } }
+
+pages();
+connect();
+</script>
+</body>
+</html>

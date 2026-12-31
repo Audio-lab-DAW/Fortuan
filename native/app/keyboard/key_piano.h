@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): the keyboard piano window of the old web app (its tasks KBR, KBS and KQP). The computer's
 // keys play the armed instrument tracks, or the selected one, at any time, with no clip open. The window shows which key
 // plays which note (Keyboard: the user's own keyboard as it is, Piano with 1 to 5 rows, Pads), can be played with the mouse, moved, scaled, made compact, and
@@ -79,6 +82,7 @@ class KeyPiano : public View {
   // Alt they are shortcuts as ever. Settings > Shortcuts > Advanced lets some through:
   bool shiftKeys = false;            // Shift + a key runs the shortcut of the key alone
   std::string keepKeys;              // these stay shortcuts and play nothing: "AFK"
+  void sayKeys(bool front);          // to the thread that reads the keyboard; front: a key now would be a note (nothing is typed, no question is open)
   bool owns(const KeyEvent& e) const;  // this press is the piano's and no shortcut
   bool shiftRuns(const KeyEvent& e) const;  // this press with Shift is the shortcut of the key alone
   std::function<KeyboardInfo()> askKeyboard;  // the keyboard in use, its shape and letters
@@ -90,6 +94,7 @@ class KeyPiano : public View {
   std::vector<int> lit() const;
   std::string settings() const;
   void apply(const std::string& json);
+  std::function<void(std::vector<MenuItem>& to)> moreScale;  // rows at the end of the scale menu: the song's tuning (rest/tuning_menu.cpp)
   std::function<void()> onSettings, onState;  // save; the transport button's light
   SkSize sizedFor() const { return fSizedFor; }  // the window's size at the last refresh()
   void refresh();                    // the head's texts, the size and the picture
@@ -127,6 +132,9 @@ class KeyPiano : public View {
   SkSize fSizedFor = {0, 0};
   struct Held { int id; std::vector<std::pair<std::string, int>> notes; std::vector<int> pitches; };
   std::vector<std::string> targets() const;
+  bool plainKey(const KeyEvent& e, int pos);
+  std::vector<std::string> fSaidTracks;
+  std::vector<std::vector<int>> fSaidPads;
   void changed();
   bool nearIt(SkPoint win) const;    // the pointer is on the window or close to it
   bool inUse() const;                // something in it is being dragged or held

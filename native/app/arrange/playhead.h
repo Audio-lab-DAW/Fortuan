@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the playhead's look (Ilja's pick of 23 Dec 2026, 22:11Z). One set of drawing parts for the arrangement's
 // ruler and tracks and for the live picture in Settings > Arrange > Playhead, so that the picture shows what the app does.
 // Everything here is a few thin shapes drawn in an overlay (View::paintOverlay): nothing under the playhead is painted again

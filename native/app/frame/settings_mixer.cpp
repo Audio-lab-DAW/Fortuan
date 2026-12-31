@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Mixer (Ilja, 22 Dec 2026: "a wall of text", the speed of the levels was not to be found;
 // 23 Dec: too many squares). The channel picture, the pictures above the fader and the fader designs are pictures to click;
 // every plain switch, choice and size is one line in a strip (settings_visual.cpp). The settings are the schema's, as everywhere: search still lists them as rows, and "Reset this page" knows them all.

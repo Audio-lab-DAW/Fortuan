@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W2-C): edits reach 421Thalamus as the changed part only. A song through the linked engine (null
 // device), played while it is edited: every kind of edit is timed and must take its own way (a value, a clip swap, a part), never
 // a load of the whole song; the tracks an edit does not touch play on.

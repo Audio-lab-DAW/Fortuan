@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: music and sound to picture (docs/native-ui/video.md). The Scorer owns the open film and everything that is
 // done with it; the film strip over the tracks (film_row.h), the picture (picture.h) and the six steps (steps.h) only show it.
 // The song keeps it all in S.video (score.h). Nothing runs on a timer: the playhead and the film's own threads say when.

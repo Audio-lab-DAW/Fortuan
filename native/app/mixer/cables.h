@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's cables, as in the web app. A lane under the channels shows every send, output to a group
 // and sidechain as a cable; a dot under each channel starts a new one, a click on a cable changes or removes it.
 // The cables only show and edit what is in the song (t.sends, t.out / t.grp, the sources of sidechain effects and

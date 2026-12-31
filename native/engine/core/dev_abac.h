@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Abacus ('abac', 25 Dec 2026): eight rods from bass to air; a bead pushed up its rod makes that part of the sound come later by
 // as many steps. The kick stays, the hats move, and a loop is a new rhythm.
 //

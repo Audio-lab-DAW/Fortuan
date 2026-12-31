@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Push editor (see push_editor.h).
 #include "ctl/push_editor.h"
 
@@ -123,6 +126,7 @@ void PushPicture::paint(SkCanvas* c, const ui::Ctx& x) {
         p.setColor(lit);
         c->drawRRect(SkRRect::MakeRectXY(r.makeInset(2, 2), ui::markCorner(2), ui::markCorner(2)), p);
       }
+      if (pad && live && ps) paintPadFrame(c, r, ui::markCorner(2), ps->padFrame(k.num - 36));
       if (live && ps && (pad || k.column >= 0 || k.id.rfind("sc", 0) == 0)) {  // what it is now
         const std::string t = fitText(pad ? texts[(size_t)(k.num - 36)] : ps->buttonText(k.num), tiny, r.width() - 4);
         if (!t.empty()) {

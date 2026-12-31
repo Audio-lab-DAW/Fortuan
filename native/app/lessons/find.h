@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The search of the ? menu (Ilja, 28 Dec 2026): what somebody types, read the way they mean it. "how do I record my voice"
 // finds the vocal tutorial: filler words are dropped, a plural finds its singular, words that mean the same find each
 // other, and when nothing matches as typed, one wrong letter in a longer word is let through.

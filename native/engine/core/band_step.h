@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A step in a sound that stays inside the band (25 Dec 2026; Obsidian). A value that jumps between two samples has overtones
 // without end, and those above half the rate fold back as wrong notes. Here the jump is the running sum of a Kaiser-windowed
 // sinc, 16 samples to either side: what is left of the folded tones lies 85 dB and more under the wave.

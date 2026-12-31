@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: two gestures on automation lanes (LaneHand, arrange/lane_hand.h):
 //   - the piece of a curve inside a time range on one lane, for the handles around it (arrange/range_box.h)
 //   - the random range of a dot (Cmd+Option-drag, song/auto_random.h): a bar from its lowest to its highest value

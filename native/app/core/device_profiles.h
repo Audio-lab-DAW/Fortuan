@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what is known about well-known sound cards and converters (DACs), by the name they give themselves: the
 // rates, bits and channels they have and what to watch for. The list is the old app's "Interface and DAC" page (DEVP).
 #pragma once

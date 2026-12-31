@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A plug-in's window is moved by an empty spot of the plug-in's own picture (Ilja, 28 Dec 2026), and never by a button or a dial.
 // The press always goes to the plug-in. Only when all of this holds does the window follow the pointer:
 //  - the left button is held and the pointer has gone kFar points, kWait seconds or more after the press;

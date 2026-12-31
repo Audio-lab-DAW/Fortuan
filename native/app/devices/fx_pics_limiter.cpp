@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the pictures of the Limiter's mode Master and of the Simple Limiter (28 Dec 2026).
 //
 // The Limiter, from top to bottom: boxes for what is shown and for the sections; the sections; the song from start to end with

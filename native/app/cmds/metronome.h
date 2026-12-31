@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the metronome (Ilja, 24 Dec 2026: a simple menu on its button that opens into every advanced setting,
 // "just like Cubase has", with the best of the other programs). What was looked at: Cubase (click while playing, while
 // recording, in the count-in; a click pattern with accent levels for each time signature; pitch and level of each kind of

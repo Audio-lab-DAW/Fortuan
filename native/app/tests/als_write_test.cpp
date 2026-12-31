@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Save for Live. Sets are written, read back with our own reader and compared; the document's own rules are
 // looked at (well formed, each number once, everything that is pointed at is there). Whether Live opens them only Live can say:
 //   fortuan_native_als_write_test --out DIR     (exit 0 = every check passed)
@@ -502,6 +505,14 @@ void aSong(const fs::path& out) {
   const Level lev = levelOf(s, "t1");
   applyLevel(lev, p);
   check(nearly(p.L[500], 0.7 * std::cos(0.25 * M_PI / 2), 1e-5) && nearly(p.R[500], 0.7 * (1 + std::sin(0.25 * M_PI / 2)), 1e-5), "level and pan, by the engine's law");
+  Level two = lev;  // a song that came from a program where a pan only turns the other side down
+  two.law = 2;
+  Pcm q;
+  q.sr = kRate;
+  q.L.assign(1000, 1.f);
+  q.R.assign(1000, 1.f);
+  applyLevel(two, q);
+  check(nearly(q.L[500], 0.7 * 0.75, 1e-5) && nearly(q.R[500], 0.7, 1e-5) && two.key() != lev.key(), "and by the law of the program the song came from");
   check(levelOf(s, "nobody").track.empty() && lev.key() == levelOf(s, "t1").key() && lev.key() != levelOf(s, "t4").key(), "no track, no level; each level has its name");
 }
 }  // namespace

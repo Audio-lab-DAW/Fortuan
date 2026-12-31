@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The scene loader (task NB): a mixer scene (JSON, the format albus.cpp describes) into a BusGraph. Shared by albus
 // (offline renders, every check) and alengine (the bridge: the engine plays the project the page sends).
 // Lenient mode (the bridge): a device or instrument the engine has no native version of yet is left out and named in
@@ -94,9 +97,23 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
         // the page's rule: a clip with its own pitch bend or mod wheel lane (pb, 1, 77, 73, 72) keeps it and ignores the slide
         bool npOwn = false;
         if (c["cc"].t == JValue::Object) for (const char* k : {"pb", "1", "77", "73", "72"}) { const JValue& L = c["cc"][k]; if (L.t == JValue::Array && !L.a.empty()) npOwn = true; }
+        // the clip's own sustain pedal: a note that ends while it is down goes on until it comes up, or its key is struck again
+        std::vector<std::pair<double, bool>> ped; std::map<int, std::vector<double>> hits;
+        if (c["cc"].t == JValue::Object) if (const JValue& L = c["cc"]["64"]; L.t == JValue::Array && !L.a.empty()) {
+            for (auto& q : L.a) ped.push_back({q["b"].num(0), q["v"].num(0) >= .5});
+            std::stable_sort(ped.begin(), ped.end(), [](auto& x, auto& y) { return x.first < y.first; });
+            for (auto& nt : c["notes"].a) if (!(nt["m"].t == JValue::Bool && nt["m"].b)) hits[(int)nt["p"].num(60)].push_back(nt["s"].num(0));
+        }
+        auto held = [&](int p, double s, double l) {
+            bool down = false; double up = 1e9;
+            for (auto& [b, on] : ped) if (b <= s + l) down = on; else if (!on) { up = b; break; }
+            if (!down) return l;
+            for (double h : hits[p]) if (h >= s + l) up = std::min(up, h);
+            return std::max(l, up - s);
+        };
         for (auto& nt : c["notes"].a) {
             if (nt["m"].t == JValue::Bool && nt["m"].b) continue;
-            const double ns = nt["s"].num(0), nl = std::max(1e-3, nt["l"].num(0.25));
+            const double ns = nt["s"].num(0), nl = held((int)nt["p"].num(60), ns, std::max(1e-3, nt["l"].num(0.25)));
             if (ns < off || ns >= off + cl) continue;
             const double endBeat = std::min(cs + ns - off + nl, cs + cl);   // cut at the clip's end
             NoteEv on; on.frame = std::lround((cs + ns - off) * fpb); on.on = 1; on.pitch = (int)nt["p"].num(60); on.vel = nt["v"].num(0.8);
@@ -125,7 +142,7 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
                 e.vel = pb ? pbK * std::max(-1.0, std::min(1.0, qv * 2 - 1)) : std::max(0.0, std::min(1.0, qv));
                 notes.push_back(e); any = true;
             }
-            if (any && (pb || num == 1)) { NoteEv e; e.on = 2; e.frame = std::lround((cs + cl) * fpb); e.ctl = pb ? pbCtl : 1; e.pitch = num; e.vel = 0; notes.push_back(e); }
+            if (any && (pb || num == 1 || num == 64)) { NoteEv e; e.on = 2; e.frame = std::lround((cs + cl) * fpb); e.ctl = pb ? pbCtl : 1; e.pitch = num; e.vel = 0; notes.push_back(e); }
         }
     }
 }
@@ -211,8 +228,8 @@ inline void stSig(const JValue& v, std::string& o, bool skip = false) {
     }
 }
 // a text of an instrument that a playing one takes as a live value too (Instrument::liveText); "ppk" only names the pattern
-inline bool instTextLive(const std::string& preset, const std::string& key) { 
-    return (preset == "psyb" && (key == "pat" || key == "poc" || key == "ppk")) ||
+inline bool instTextLive(const std::string& preset, const std::string& key) {
+    return key == "tun" || (preset == "psyb" && (key == "pat" || key == "poc" || key == "ppk")) ||
            (preset == "etrum" && key == "way") || (preset == "thrt" && key == "vn") ||
            (preset == "canvs" && (key == "pic" || key == "len" || key == "way" || key == "rep" || key == "play" || key == "keys"));
 }
@@ -356,6 +373,22 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             }
             if (!L.empty()) ch.slot(ch.size() - 1).dev->proc().giveSound(L, R);
         }
+        else if (d["p"]["fc"]["runs"].t == JValue::Array) {   // a copy of an effect: responses as they lie in their files, takes at the song's rate
+            std::vector<Processor::Run> runs; const bool takes = d["p"]["fc"]["mode"].str() == "takes";
+            for (const JValue& r : d["p"]["fc"]["runs"].a) {
+                Processor::Run q; std::string e2; const std::string f = r["file"].t == JValue::String ? sceneRel(dir, r["file"].s) : "";
+                if (f.empty()) e2 = "no file";
+                else if (takes) { SceneOpts::Buf b; if (loadAudioFile(f, g.sr, opt, b, e2) && b.L) { q.l = b.L; q.r = b.R; q.sr = g.sr; } }
+                else if (Wav w; wavRead(f, w, e2) && w.ch > 0) {
+                    auto l = std::make_shared<std::vector<float>>(w.frames()), rr = std::make_shared<std::vector<float>>(w.frames());
+                    for (size_t i = 0; i < l->size(); i++) { (*l)[i] = w.data[i * (size_t)w.ch]; (*rr)[i] = w.data[i * (size_t)w.ch + (w.ch > 1 ? 1 : 0)]; }
+                    q.l = l; q.r = rr; q.sr = w.sr;
+                }
+                if (!q.l && opt.skipped) opt.skipped->push_back("copy " + f + ": " + e2);
+                runs.push_back(std::move(q));
+            }
+            ch.slot(ch.size() - 1).dev->proc().giveRuns(runs);
+        }
         gateOf(ch, d);
         made.sig.push_back(sig); made.from.push_back(j);
         return true;
@@ -456,7 +489,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
             else if (!b.inst && opt.lenient) { if (opt.skipped) opt.skipped->push_back("instrument " + preset + " (track " + b.id + ")"); }
             else if (!b.inst) { err = "no native instrument for the preset '" + preset + "' (track " + b.id + ")"; return false; }
             b.instByp = n["inst"]["byp"].t == JValue::Bool && n["inst"]["byp"].b;   // task NB, item 5
-            if (b.inst) { b.inst->prepare(g.sr); b.inst->setTempo(g.ctx.lineBpm()); if (b.inst->hardware()) b.inst->setText("_nbid", b.id); b.inst->setJson(n["inst"]); b.inst->keyNotes(n["inst"]);
+            if (b.inst) { b.inst->prepare(g.sr); b.inst->setTempo(g.ctx.lineBpm()); if (b.inst->hardware()) b.inst->setText("_nbid", b.id); b.inst->setJson(n["inst"]); b.inst->keyNotes(n["inst"]); b.inst->places();
             // the files an instrument plays; what was read stays in B, for the expression lanes. An instrument that holds others: each place its own
             struct InstBufs { SceneOpts::Buf S; std::vector<std::pair<size_t, SceneOpts::Buf>> Z, P; };
             InstBufs bufs[5];
@@ -565,7 +598,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                     for (size_t k = 0; k < ends.size(); k++) if (ends[k] <= x.on && (li < 0 || ends[k] < ends[(size_t)li])) li = (int)k;   // the one that has been quiet the longest: a note that still rings keeps its bend
                     if (li < 0 && ends.size() < (size_t)BusNode::LANES) {
                         BusNode::NxLane L; L.inst = makeInst(b.lanesKept);
-                        if (L.inst) { L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]); L.inst->keyNotes(n["inst"]);
+                        if (L.inst) { L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]); L.inst->keyNotes(n["inst"]); L.inst->places();
                             sameFiles(*L.inst);
                             b.nx.push_back(std::move(L)); ends.push_back(0); li = (int)ends.size() - 1; }
                     }
@@ -606,7 +639,7 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
                 for (int li = 0; li < nl; li++) {
                     BusNode::NpLv L; L.inst = makeInst(b.instKept);
                     if (!L.inst) break;
-                    L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]); L.inst->keyNotes(n["inst"]);
+                    L.inst->prepare(g.sr); L.inst->setTempo(g.ctx.lineBpm()); L.inst->setJson(n["inst"]); L.inst->keyNotes(n["inst"]); L.inst->places();
                     sameFiles(*L.inst);
                     b.npLv.push_back(std::move(L));
                 }

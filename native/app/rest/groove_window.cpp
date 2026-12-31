@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: grooves in the arrangement, see groove_window.h. The window from top to bottom:
 //   the grooves: the song's own, then the ready-made ones. A click puts one on the selected clips, at once
 //   the picture: the groove's 1/16 (thin line = the straight grid, block = where it plays, its height = how loud), and under

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Detail's picture. A spectrum: grey is the input, the device's colour what the render adds. The levels were worked out
 // with the render (engine/core/dev_detail.h: Bands), so nothing is measured while it plays. One dot per dial, where in the
 // spectrum it works; up is more. At the top: how far the render is (detail_state.h).

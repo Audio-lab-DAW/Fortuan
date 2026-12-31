@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP2): the last native gaps: preview sound, live notes from Chord Match, new audio saved in the song.
 //   fortuan_native_ngp2_test --out DIR [--song FILE] [--engine]      (exit 0 = every check passed)
 // Test clock (SimEngine) counts what would sound: a Sample browser preview reaches the engine at the file's rate, Chord

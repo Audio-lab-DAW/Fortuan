@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // panel_check: can the app's panels set everything the instruments play?
 //
 // Nine instruments had settings that their presets carried and their engines played, but no panel offered: FM6 showed its six

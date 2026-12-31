@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what goes along to Fortuan OS, in a folder "For Fortuan OS" on the shared part of the disk, a stick or any other
 // place both systems open: Plug-ins (files the user got for it), Songs, and free.json (free plug-ins that have a Linux version;
 // only their names, Fortuan OS asks before it gets one). Files only: nothing here draws or goes online.

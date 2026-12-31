@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: grooves, headless (song/groove.h, rest/groove_window.h): reading one from notes and from audio, putting it
 // on notes and audio, taking it off, undo, saving, the right-click menu, the Groove window and the marks on the clips.
 //   fortuan_native_groove_test --out DIR [--engine]   (exit 0 = every check passed; PNGs go to DIR; --engine: 421Thalamus

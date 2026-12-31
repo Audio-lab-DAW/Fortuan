@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the beats in a recording that was played freely, for "Make the tempo follow this clip" (timing/follow_window.cpp,
 // song/tempo_follow.cpp). Capture's findPulse (midiwin/pulse.h) says which tempo a player kept at the start; here the beat is
 // then followed through the whole recording, however far the player speeds up or slows down. Pure logic: no window, no song.

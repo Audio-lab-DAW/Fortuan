@@ -1,0 +1,15 @@
+{
+  "name": "fortuan-login",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "test": "node --test test/test.mjs && STORE=sqlite node --test test/test.mjs",
+    "node": "node node.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}
