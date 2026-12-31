@@ -299,6 +299,10 @@ const std::map<std::string, Entry>& table() {
       // ------------------------------------------------------------------------------------------------ Look
       {"look.follow", {"Day and night", [](const P& p) { p.sun(-9, 0, 9, p.unit); p.moon(10, 0, 7, p.hi); p.line(0, -11, 0, 11, p.lo, 1); }}},
       {"look.stageLive", {"Stage in Live", [](const P& p) { p.box(-15, -10, 30, 20, SK_ColorBLACK, 2); p.line(-9, 4, 9, 4, p.lo, 1.2f); for (int i = 0; i < 3; ++i) p.box(-9 + i * 7, -4, 4, 6, i == 1 ? p.acc : p.lo, 1); }}},
+      {"look.shade", {"Theme brightness", [](const P& p) { p.moon(-11, 0, 6, p.lo); p.sun(10, 0, 8, p.unit); }}},
+      {"look.trackHues", {"Track colours", [](const P& p) { for (int i = 0; i < 3; ++i) p.box(-14, -10 + i * 7.5f, 28, 5.5f, i == 0 ? kTrack : i == 1 ? kOrange : kGreen, 1.5f); }}},
+      {"look.trackHues=full", {"Full colours", [](const P& p) { p.box(-14, -8, 8, 16, kTrack, 1.5f); p.box(-4, -8, 8, 16, kOrange, 1.5f); p.box(6, -8, 8, 16, kGreen, 1.5f); }}},
+      {"look.trackHues=theme", {"Theme's own", [](const P& p) { p.box(-14, -8, 8, 16, p.dim(kTrack, 0.5f), 1.5f); p.box(-4, -8, 8, 16, p.dim(kOrange, 0.5f), 1.5f); p.box(6, -8, 8, 16, p.dim(kGreen, 0.5f), 1.5f); }}},
       {"look.safe", {"Colour-blind safe", [](const P& p) { static const SkColor a[3] = {0xff4d9fe8, 0xffedc82f, 0xffd83f92}; for (int i = 0; i < 3; ++i) p.box(-14 + i * 10, -5, 8, 10, a[i], 1.5f); }}},  // colour: the colours this setting brings
       {"look.accentTrack", {"Accent from track", [](const P& p) { p.box(-16, -8, 14, 16, p.face, 2); p.box(-16, -8, 3, 16, kOrange, 1); p.line(2, 4, 16, 4, p.lo, 3); p.line(2, 4, 10, 4, kOrange, 3); }}},
       {"look.recolourTracks", {"Recolour tracks", [](const P& p) { static const SkColor a[3] = {kTrack, kOrange, kGreen}; for (int i = 0; i < 3; ++i) { p.box(-19, -10 + i * 7.5f, 14, 5.5f, p.dim(p.lo, 0.7f), 1.5f); p.box(5, -10 + i * 7.5f, 14, 5.5f, p.dim(a[i], 1), 1.5f); } p.arrow(-3, 0, 3, 0, p.hi, 2.6f); }}},
@@ -684,6 +688,9 @@ const std::map<std::string, Entry>& table() {
       {"export.midi", {"MIDI file too", [](const P& p) { p.sheet(-9, -11, 18, 22); for (int i = 0; i < 3; ++i) p.box(-6 + i * 4, -1 + ((i * 2) % 3) * 3, 5, 2.4f, p.org, 1.2f); }}},
       {"export.stems", {"Stems too", [](const P& p) { static const SkColor a[3] = {kTrack, kOrange, kGreen}; for (int i = 0; i < 3; ++i) { p.sheet(-17 + i * 12, -8, 10, 14); p.box(-17 + i * 12, 8, 10, 2.5f, p.dim(a[i], 1), 1); } }}},
       {"export.stemsByGroup", {"Stems by group", [](const P& p) { p.poly({{-18, -4}, {-18, -9}, {4, -9}, {4, -4}}, p.unit, 1.4f); for (int i = 0; i < 2; ++i) p.box(-16 + i * 10, -5, 8, 9, p.trk, 2); p.arrow(-7, 6, 6, 6, p.acc, 2.6f); p.sheet(9, -8, 10, 15); }}},
+      {"export.returns=each", {"", [](const P& p) { p.num("Wet", "in each stem"); }}},
+      {"export.returns=separate", {"", [](const P& p) { p.num("Dry", "plus returns"); }}},
+      {"export.returns=both", {"", [](const P& p) { p.num("Both", "wet plus returns"); }}},
       // ------------------------------------------------------------------------------------------------ Performance
       {"energy.mode=off", {"", [](const P& p) { p.num("Off", "full speed"); }}},
       {"energy.mode=auto", {"", [](const P& p) { p.num("Auto", "on battery"); }}},

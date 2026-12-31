@@ -228,7 +228,8 @@ Theme Theme::load(const std::string& want) {
       {"studio-protools", {0xff4a6fd6, 0xff3fa65a, 0xff9b5bc9, 0xffc94f9b, 0xffc8423a, 0xffe0a23a, 0xff3fb5c4, 0xff8bc34a, 0xffd66b3a}},
       {"studio-reaper", {0xff818989, 0xff8f9a9a, 0xff7c8c88, 0xff9a9790, 0xff868c9a, 0xff958a8f, 0xff79908f, 0xffa0a096}},
       {"studio-studioone", {0xff4f8fe0, 0xff45b0c8, 0xff55b97e, 0xff9ec25a, 0xffe2c24e, 0xffe68f45, 0xffd9605c, 0xffc964a8, 0xff8f72d0, 0xff8c9bb0}}};
-  if (const auto it = pals.find(t.id); it != pals.end()) t.palette = it->second;
+  // with full track colours a program's look keeps Fortuan's bright ones, also for new tracks
+  if (const auto it = pals.find(t.id); it != pals.end() && !themeFlags.fullTracks) t.palette = it->second;
   return t;
 }
 

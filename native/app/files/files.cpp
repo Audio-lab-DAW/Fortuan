@@ -99,6 +99,7 @@ ExportSettings ExportSettings::fromPrefs(const frame::Prefs& p) {
   e.midi = p.flag("export.midi");
   e.stemsByGroup = p.flag("export.stemsByGroup");
   e.fileName = p.text("export.fileName");
+  if (const std::string r = p.text("export.returns"); r == "separate" || r == "both") e.returnsMode = r;
   if (e.fileName.empty()) e.fileName = "{song}";
   return e;
 }
@@ -341,6 +342,14 @@ bool Exporter::start(const ExportSettings& es, const std::string& outPath, doubl
         it->second.push_back(t.id);
       }
     }
+    // the returns as stems of their own, after the tracks'
+    if (es.returnsMode != "each" && es.only.empty() && es.returns.empty())
+      for (const std::string& id : imports::returnsFor(fSong)) {
+        const int i = fSong.trackIndex(id);
+        if (i < 0) continue;
+        stems.push_back({id, {id}});
+        fJobs.push_back({fSong.tracks[i].name, "", {}, true});
+      }
     // file names (unique) and the kept tracks
     std::set<std::string> used;
     for (size_t i = 0; i < stems.size(); ++i) {
@@ -403,6 +412,16 @@ void Exporter::next() {
       p.tracks = x.only;
       p.level = p.sends = false;
       return fSong.sceneJsonPart(rate, fSong.audioDir(), p);
+    }
+    if (fES.returnsMode == "separate" && !x.only.empty()) {  // a dry stem: no return is heard
+      fm::Value S = cleaned ? clean : fSong.value();
+      const fm::Value T = S.get("tracks");
+      std::vector<fm::Value> out;
+      for (size_t i = 0; i < T.size(); ++i) {
+        const fm::Value t = T.at(i);
+        out.push_back(t.get("kind").str() == "return" ? fm::objWith(t, fm::key("mute"), fm::Value::boolean(true)) : t);
+      }
+      return fSong.sceneJsonOf(fm::objWith(S, fm::key("tracks"), fm::makeArr(std::move(out))), rate, fSong.audioDir(), x.only);
     }
     if (cleaned) return fSong.sceneJsonOf(clean, rate, fSong.audioDir(), x.only);
     return x.only.empty() ? fSong.sceneJson(rate, fSong.audioDir()) : fSong.sceneJsonOnly(rate, fSong.audioDir(), x.only);
@@ -908,7 +927,7 @@ class ExportPanel : public Box {
     sv->height(330);
     sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"export.preset", "export.format", "export.bitDepth", "export.flac", "export.mp3", "export.rate", "export.range",
                                                              "export.tail", "export.loudness", "export.normalize", "export.truePeak", "export.ceiling",
-                                                             "export.dither", "export.render", "export.filter", "export.seedOn", "export.seed", "export.midi", "export.stems", "export.stemsByGroup", "export.report", "export.fileName"},
+                                                             "export.dither", "export.render", "export.filter", "export.seedOn", "export.seed", "export.midi", "export.stems", "export.stemsByGroup", "export.returns", "export.report", "export.fileName"},
                                                        [this](const std::string& id) { fFr.cmds.run(id); }));
     View* pre = add<View>();
     pre->row().gap(8);

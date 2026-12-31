@@ -1634,14 +1634,6 @@ int main(int argc, char** argv) {
   for (int v : {40, 60, 90, 127}) m.inject("in:kb", {0xB0, 21, (uint8_t)v});
   check(std::fabs(model.vals["fx:t0:0:Drive"] - 1.0) < 1e-6, "the learned knob moves Drive");
 
-  // ---- what is chosen: a lit bar on the display, letters stay readable
-  {
-    using namespace p1;
-    const std::string g(1, kSelGlyph), f(1, kFullGlyph);
-    check(selBar(cells8({g + "Bass", "Lead"}), false).substr(0, 13) == f + "Bass" + f + f + f + " Lead", "chosen cell: full cells around the name, the next cell as it was");
-    check(selBar(cells8({"Bass", g + "Drums A"}), false).substr(9, 8) == f + "Drums" + f + f, "a name that fills its cell gives its last letter");
-    check(selBar(cells4({g + "Deep Sub", "x"}), true).substr(0, 18) == f + "Deep" + f + "Sub" + std::string(7, kFullGlyph) + " x", "wide boxes: the bar goes over the whole box");
-  }
   // ---- the tabs of the Push window and its knobs
   {
     p->showTab(Push1::Tab::Arp);

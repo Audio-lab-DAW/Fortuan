@@ -105,6 +105,8 @@ class Studio {
   std::string pick(int i);                      // -1 = off
   std::string keep(int i);
   std::string drop();                           // the song as before the set
+  void levelMatchSet();                         // measures the song without and with each version, then they play equally loud
+  void songMoved();                             // the song changed by something else: the listening level is its own again
   std::string compareRule(const std::string& s);  // "hear B", "switch to C", "keep B", "compare off" ("" = something else)
   std::shared_ptr<FixList> fixes;               // the newest list
   bool isDone(const FixItem& it) const;         // its change is in the song (Undo takes the tick away)
@@ -124,6 +126,12 @@ class Studio {
   Value fMixOf;
   VariantSet fSet;
   Value fStamp;                                 // the song right after the set's newest change
+  std::vector<double> fLoud;                    // LUFS of the set: [0] off, then each version (empty = not measured)
+  int fMeasure = 0;                             // counts the sets: an older measurement is dropped
+  void measureNext(int run, std::vector<double> got, double from, double to);
+  void trim();                                  // the version that is on plays as loud as the quietest of the set
+  void untrim();
+  bool fTrimmed = false;
   std::vector<std::pair<std::string, std::string>> fWhy;
 };
 

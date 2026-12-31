@@ -79,22 +79,6 @@ uint8_t shade(uint8_t full, int s) {
   return (uint8_t)(g + std::clamp(s + 1, 0, 3));
 }
 
-std::vector<std::pair<int, int>> selSpans(const std::string& line, bool wide) {
-  std::vector<std::pair<int, int>> r;
-  const int w = wide ? 16 : 8;
-  for (int i = 0; i < (int)line.size(); i++)
-    if (line[i] == kSelGlyph) { r.push_back({i, std::min(w, (int)line.size() - i)}); i += w - 1; }
-  return r;
-}
-std::string selBar(std::string line, bool wide) {
-  for (auto [at, w] : selSpans(line, wide)) {
-    line[at] = kFullGlyph;
-    for (int k = at + 1; k < at + w; k++)
-      if (line[k] == ' ' || k == at + w - 1) line[k] = kFullGlyph;  // a name that fills its cell gives its last letter: the bar shows at both ends
-  }
-  return line;
-}
-
 std::string bar(double n, bool bi) {
   if (!std::isfinite(n)) return "";
   n = std::clamp(n, 0.0, 1.0);
@@ -1682,11 +1666,6 @@ void Push1::paint() {
   Want w;
   want(w);
   bool changed = false;
-  if (w.wide != fWide) {  // the same letters may be a bar of another width now
-    fWide = w.wide;
-    for (int i = 0; i < 4; i++)
-      if (w.line[i].find(kSelGlyph) != std::string::npos) fSentLine[i] = std::string(68, '\x01');
-  }
   for (int i = 0; i < 4; i++)
     if (w.line[i] != fSentLine[i]) { sendLine(i, w.line[i]); changed = true; }
   for (int i = 0; i < 64; i++) {
@@ -1738,7 +1717,7 @@ void Push1::sendLine(int i, const std::string& s) {
   for (char c : s) blank &= c == ' ';
   if (blank) { send({SX[0], SX[1], SX[2], SX[3], (uint8_t)(kClear + i), 0, 0, 0xF7}); return; }
   std::vector<uint8_t> m = {SX[0], SX[1], SX[2], SX[3], (uint8_t)(kLine + i), 0, 69, 0};
-  for (char c : selBar(s, fWide)) m.push_back((uint8_t)c & 127);
+  for (char c : s) m.push_back((uint8_t)c & 127);
   m.push_back(0xF7);
   fSend(m.data(), m.size());
 }
@@ -2164,7 +2143,6 @@ void Push1::wantScreen(Want& w) {
     r2.push_back("");
     r3.push_back("Same button: back");
     L = {cells4(title), cells4(r1), cells4(r2), cells4(r3)};
-    w.wide = true;
     return;
   }
   if (pg == Page::Scales || (pg == Page::Hold && fHoldBtn == Scales)) {
