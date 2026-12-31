@@ -826,7 +826,7 @@ class ImprovePanel : public Box {
     top->row().alignItems(1).gap(10);
     ui::addWinTab(this, top, "Upsample File", [this] { window()->closeLayer(this); }, [] { return std::vector<ui::MenuItem>{}; });
     const auto name = fs::path(fs::u8path(path)).filename().u8string();
-    add<Label>(std::string(name.begin(), name.end()), 2, Label::Ink);
+    add<Label>(std::string(name.begin(), name.end()), 2, Label::Ink)->typed();
     add<Label>("Your file stays. A new one is made beside it.", 1, Label::Lab);
     auto* sv = add<ScrollView>();
     sv->height(330);
