@@ -99,16 +99,17 @@ void addMoreSettings(std::vector<SettingTab>& t) {
   // "Metronome while recording")
   front(t, "midi", {
     H("Count-in and metronome"),
+    // the metronome's menu (a right-click on the metronome, arrange/metro_pop.cpp) shows the same settings; cmds/metronome.h reads them
     T("midi.metronome", "Metronome on", false, "Click plays with song", "click tick"),
     T("midi.countIn", "Count-in", false, "Bars of clicks before song starts", "pre-roll preroll"),
+    S("midi.clickVolume", "Metronome volume", 70, 0, 100, 1, " %"),
+    C("midi.clickSound", "Metronome sound", "click", {"click|Click", "wood|Wood block", "beep|Beep", "sticks|Sticks", "bell|Cowbell"}, "", "click tick"),
+    H("More"),  // folded on the page (settings_visual.cpp)
     C("midi.countBars", "Count-in length", "1", {"1|1 bar", "2|2 bars", "3|3 bars", "4|4 bars"}, "", "pre-roll"),
     C("midi.countWhen", "Count-in before", "both", {"both|Playing and recording", "rec|Recording only"}, "", "pre-roll preroll"),
     T("midi.clickPlay", "Click while song plays", true, "", "metronome"),
     T("midi.clickRec", "Click while recording", true, "", "metronome"),
     T("midi.clickCount", "Click during count-in", true, "", "metronome"),
-    // the metronome's menu (a right-click on the metronome, arrange/metro_pop.cpp) shows the same settings; cmds/metronome.h reads them
-    S("midi.clickVolume", "Metronome volume", 70, 0, 100, 1, " %"),
-    C("midi.clickSound", "Metronome sound", "click", {"click|Click", "wood|Wood block", "beep|Beep", "sticks|Sticks", "bell|Cowbell"}, "", "click tick"),
     C("midi.clickRhythm", "Subdivision", "beat", {"beat|None", "8|Eighths", "8t|Triplets", "16|Sixteenths"}, "Softer clicks between beats", "clicks between metronome"),
     S("midi.clickAccent", "Accent level", 100, 0, 100, 1, " %", "How loud the first beat of a bar clicks"),
     S("midi.clickBeat", "Beat level", 80, 0, 100, 1, " %", "How loud the other beats click"),
@@ -251,7 +252,6 @@ void addMoreSettings(std::vector<SettingTab>& t) {
     after(t, "arrange.snap", T("arrange.snapEdges", "Snap to clip edges and the loop too", false, "Magnetic: other clips' edges and the loop pull as well. Not with Snap on Smart", "magnetic edges"));
     after(t, "layout.viz", T("arrange.tempoLane", "Tempo and time signature lane", false, "Over the tracks: double-click for a tempo change, right-click for a time signature", "bpm meter tempo track"));
     after(t, "layout.viz", T("arrange.sections", "Sections and markers", false, "A strip under the ruler for the parts of the song: intro, verse, chorus", "song parts arrangement markers"));
-    after(t, "arrange.sections", T("arrange.partFlags", "Song parts as flags", false, "Flags and lines in place of coloured blocks and shading", "sections verse chorus markers"));
     after(t, "layout.viz", H("Over tracks"));
     after(t, "arrange.pinch", T("arrange.autozoom", "Selected track opens tall", false, "The others stay low", "auto track zoom height"));
     after(t, "midi.capTempo", C("capture.sound", "Capture keeps sound of", "mix", {"mix|Mix", "in|My input", "off|Nothing"}, "Notes are always kept. Nothing: no sound is kept", "capture audio sound buffer input microphone"));
