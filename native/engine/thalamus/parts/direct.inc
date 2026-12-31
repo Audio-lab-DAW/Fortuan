@@ -38,7 +38,7 @@ static std::string openDirect(const Msg& m, int want) {
         if (!E.dev || !deviceThere(E.dev)) return r;   // the device is not there: nothing to try
         const DeviceInfo d = deviceInfo(E.dev);
         if (d.transport == "ASIO") { if (ok) { gDir.mode = 1; return r; } break; }
-        if (!E.hog) { gDir.why = d.hogPid > 0 && d.hogPid != (int)getpid() ? "another program has it for itself" : "it can't be used by one program alone"; break; }
+        if (!E.hog) { gDir.why = d.hogPid > 0 && d.hogPid != (int)getpid() ? "another program has it for itself" : "it can't be used by one program alone"; std::lock_guard<std::mutex> g(E.devLock); directLeave(); break; }
         const bool plays = ok && directFlows(), wire = directWire(d);
         if (plays && (wire || step == 2)) { gDir.mode = wire ? 1 : 2; if (wire) gDir.why.clear(); return r; }
         gDir.why = !ok ? "it did not open that way" : !plays ? "it opened but took no sound" : "it has no format of its own without the system's mixer";
