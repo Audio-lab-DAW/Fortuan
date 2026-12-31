@@ -1830,16 +1830,15 @@ void testHowItWorks(const std::string& out) {
   for (auto& n : notes)
     if (!newest && compareVersions(n.version, r.fr().updater.current()) <= 0) newest = guideFor(n.title);  // the lines of the coming version may stand above
   View* big = nullptr;  // the first page shows the big changes only: a press opens one with its steps
+  newest = nullptr;
   std::function<void(View*)> walk = [&](View* v) {
     if (v->hidden()) return;
-    if (!big && v->describe().rfind("highlight ", 0) == 0) big = v;
+    if (const std::string d = v->describe(); !big && d.rfind("highlight ", 0) == 0)
+      if (const ChangeGuide* g = guideFor(d.substr(10)); g && !g->show.empty()) big = v, newest = g;
     for (auto& k : v->children()) walk(k.get());
   };
   if (View* w = r.findAny("updates")) walk(w);
   if (big) { r.click(big); r.settle(0.4); }
-  newest = nullptr;
-  for (auto& n : notes)
-    if (const ChangeGuide* g = guideFor(n.title); !newest && g && r.findAny(g->steps[0].second)) newest = g;
   check(newest && r.findAny("step " + newest->steps[0].first) != nullptr && r.findAny("Show me") != nullptr, "What is new: a big change opens with its steps, their signs and a Show me button");
   r.shot("what-is-new");
   if (View* b = r.findAny("Show me")) {
