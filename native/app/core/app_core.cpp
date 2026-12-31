@@ -1002,6 +1002,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   setTouchBar(startup ? tbar::makeStrip() : nullptr);
   fArr->onHeard = [this] { fDevices->invalidate(); };
   fArr->onState = [this] { sayKeys(); trainHold(); if (fCtl) fCtl->hub().appChangedSoon(); if (fDecks) fDecks->soon(); };  // the controllers' lights and screens follow the app
+  fFrame->updateMark = [this](const std::string& v) { fArr->showUpdate(v); };
   fFrame->openProject = [this](const std::string& p) {
     fFiles = {p};
     if (fG.files) fG.files->setText("Opened 1 file: " + p);

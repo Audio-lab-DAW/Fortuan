@@ -7,6 +7,10 @@ v1.873 [new Effects] Wishes in Grid. Dirtier, Wider, More Space or Pump on Beat 
 v1.873 [new Help] First steps for your own device. One step at a time, ticked off as you go, in the Grid editor.
 v1.873 [new Files] Share Device. Name, picture, maker, licence, 10 seconds of sound and a level check in one file. Remixes keep the first maker.
 v1.873 [new Look] Picture and moving screen. Give your own device a face, under Device… in its front.
+v1.873 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.
+v1.873 [better Clips] Filled curves. Automation lines on clips have their ground filled.
+v1.873 [better Browser] Similar names. A sample search that finds nothing offers names spelled alike.
+v1.873 [better Updates] Update button. It waits at the top when a new version is out.
 v1.873 [better Updates] Calmer Updates window. Big changes stand alone, the whole list is under All changes, and the step line shows only while updating.
 v1.873 [fixed Mouse and keys] Mouse wheel scrolls lists a small step again. One notch no longer jumps a whole page.
 v1.873 [new Sound] Skip slow effects while you play. You hear yourself sooner. Choose over 3, 6 or 12 ms under Settings, Audio.
