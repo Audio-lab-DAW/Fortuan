@@ -257,6 +257,8 @@ class AppCore {
   std::vector<Missing> missingSounds() const;
   void collectSamples();
   void findMissing();
+  void huntMissing(std::vector<std::string> known, std::vector<std::string> roots, double seconds);  // looks, then asks
+  void askForMissing();
   void foundSounds(const std::vector<std::string>& paths);
   bool newDefault();  // the template picked for new songs (Start screen, right-click), else the plain one
   plug::PluginHost& plugins() { return *fPlug; }  // stage 13: VST3 plug-ins
