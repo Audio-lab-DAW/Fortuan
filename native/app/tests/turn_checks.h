@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // One Bounce, where the clip turns around (Ilja's picks BN1 and BO1, 27 Dec 2026): song/turn.cpp, rest/bounce.cpp, the two arrows
 // on the clip, the switches in the editors, the options box. Part of clip_menu_test.cpp (--only turn); its sound needs --engine.
 #include "arrange/turn_mark.h"

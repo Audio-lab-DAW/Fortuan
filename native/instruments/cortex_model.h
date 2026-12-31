@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Cortex models (task CX-E1): the .cortex container (docs/cortex-dsp.md section 1) read into a ready decoder, and the store of
 // loaded models. Control side only: parsing, the CRC and the file read never run on the audio thread.
 //

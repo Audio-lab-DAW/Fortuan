@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Tool Picker, the gesture. AppCore gives it every press, move, key and
 // scroll before anything else in the app hears of it:
 //   down      the middle is fixed there; the picker stands around it at once (or after Picker::delay)

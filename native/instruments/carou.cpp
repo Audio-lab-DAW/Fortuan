@@ -168,7 +168,7 @@ private:
 
     // the thing at place i with the note it should have: the one that rings there, or a new one while the old rings out
     Thing* at(int i, int pitch) {
-        Slot& s = sl_[i]; const Make m = makeOf(i, pitch);
+        Slot& s = sl_[i]; const Make m = makeOf(i, tuned(pitch));
         if (s.now < 0 || s.pitch != pitch || s.stuff != m.stuff) {
             int b = -1; for (int k = 0; k < kThings; k++) if (!held(k) && (b < 0 || !th_[k].on || (th_[b].on && th_[k].lvl < th_[b].lvl))) { b = k; if (!th_[k].on) break; }
             s.now = b; s.pitch = pitch; s.stuff = m.stuff; s.fresh = true; th_[b].clear(); th_[b].make(m, sr_); s.made = m;

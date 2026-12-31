@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task CPP stage 4 (Ilja, 20 Dec 2026: "translate it to C++ and implement it seamlessly"): the Pitch Editor and Audio to MIDI's
 // maths in 421Thalamus, ports of index.html operation for operation, so the answers are the page's to the bit:
 //   a2m    = a2mCore(x,sr)          the pitch line (YIN), level, aperiodicity, flux, note salience (chords), bands, flatness, envelope

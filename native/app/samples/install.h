@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP samples): wires the sample library and the clip log into the app with one call from AppCore.
 //   commands: smp.panel (Sample browser…), smp.addFolder, smp.rescan, mix.whereClipped (Where it clipped…), mix.clearClips
 //   the listening thread runs only while the transport is stopped (fed by ArrangeScreen::onMeters)
@@ -21,6 +24,7 @@ SamplesFeature* installSamples(frame::AppFrame& f, ui::Window& w, ui::ArrangeScr
 class ArrangeSampleHost : public SampleHost {
  public:
   ArrangeSampleHost(Host& host, ui::ArrangeScreen* arr) : fHost(host), fArr(arr) {}
+  std::vector<Sample> songSounds() override;
   SongInfo song() override;
   bool preview(const Sample& s, double rate, std::string* why) override;
   bool insert(const Sample& s, std::string* why) override;

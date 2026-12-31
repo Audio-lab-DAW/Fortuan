@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NGP
 // Fortuan Native (task NGP, worker midiwin): headless checks of Capture and Chord Match: the capture ring, phrase split,
 // takes, quantize and placement on a real song; Chord Match's 80 presets, Melody fit, next-chord hints (the cases of

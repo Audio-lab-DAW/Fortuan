@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): an audio clip's device settings as the render reads them (the page's c.cd, c.gain,
 // fades, c.warp). Parsed on the UI thread from the clip's song value into plain numbers, so the worker never reads the song.
 //   c.cd = {st, ct, fm, rev, pol, mono, swap,      Audio Clip device (semitones, cents, formant semitones, switches)

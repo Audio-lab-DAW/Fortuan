@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The note effects inside 421Thalamus (engine/core/dev_midifx.h): Arpeggiator, MIDI Toolkit, Bouncy Notes, with the Chord.
 // A test instrument ('nrec', registered only here) writes down every note it gets, at its frame. Checks: the patterns of
 // each device from clip notes and from live keys, the order of the chain, a start in the middle and other block sizes give

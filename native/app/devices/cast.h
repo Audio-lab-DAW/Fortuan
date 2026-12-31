@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: casts for Ballistic (song key "casts"). A cast is a recorded sound as a wavetable that keeps how it moves:
 // single cycles at their own places in the sound, a pitch curve, a level curve and the attack as samples. Two casts blend
 // part by part into a new one. docs/native-ui/devices.md, "Casts".

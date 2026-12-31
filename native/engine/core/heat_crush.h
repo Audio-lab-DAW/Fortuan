@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Distort's Crush and Echo (30 Dec 2026). All of it rests at 0, and then Distort is what it was, sample for sample.
 //
 //   Note crush  the sound is held in steps at a whole multiple of a note's frequency, so what the steps add is in tune with that note.

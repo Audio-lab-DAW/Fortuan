@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RECB): Capture's sound buffer. The last seconds of the mix (or of the audio input) stay in
 // 421Thalamus's ring (native/engine/mix/np_retro.h, its command 'retro'), always, also with the window closed; the ring
 // stands still in silence. This class says what it listens to, keeps the peaks for the Capture window (asked for only while

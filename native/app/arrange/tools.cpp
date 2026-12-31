@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the arrangement's tools beside the pointer, as in the old app. One tool for the left mouse button and one
 // for the right; both act on clips in the track rows only (not on lanes, not in the ruler). The right button's "Menu" is the
 // right-click menu with the right-drag selection. Also the drag modes: what a dropped clip does to the clips it lands on.

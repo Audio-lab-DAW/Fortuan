@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: checks of the two main dials, the dice and the slide on the pads (devices/main_dials.h, devices/dice.h,
 // song/pad_slide.h), called from devices_test.cpp.
 #pragma once

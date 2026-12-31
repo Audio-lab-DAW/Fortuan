@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What the time effects of the creative set share (Abacus, Colibri, Bad Signal, Punch Card, Echo Tape's heads; 25 Dec 2026):
 // a stereo memory of the last seconds, reads from it at any place and speed, and a splice between two reads that fits the
 // two sounds it joins.

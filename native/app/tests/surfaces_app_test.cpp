@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: controller templates, Mackie Control, HUI, Launchpad and APC on the whole app (AppCore, the real song), with the bytes
 // such devices send and expect. Run by fortuan_native_ctl_test.
 #include <algorithm>
@@ -12,11 +15,14 @@
 #include "arrange/arrange.h"
 #include "core/app_core.h"
 #include "core/ui/widgets.h"
+#include "ctl/connected.h"
 #include "ctl/controllers.h"
 #include "ctl/ctl_panel.h"
 #include "ctl/grid.h"
 #include "ctl/mackie.h"
 #include "ctl/push1.h"
+#include "decks/decks.h"
+#include "keyboard/key_piano.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkImage.h"
 #include "include/core/SkPixmap.h"
@@ -51,6 +57,10 @@ struct AppHost : Host {
   sk_sp<SkFontMgr> fontMgr() override { return fm; }
   std::string backendName() override { return "CPU raster"; }
   double displayHz() override { return 60; }
+  std::vector<MouseDevice> plugged, typed, sticks;
+  std::vector<MouseDevice> mice() override { return plugged; }
+  std::vector<MouseDevice> keyboards() override { return typed; }
+  std::vector<MouseDevice> gamepads() override { return sticks; }
 };
 using Bytes = std::vector<uint8_t>;
 }  // namespace
@@ -162,10 +172,16 @@ int surfacesAppChecks(const std::string& out) {
   // ---- Mackie Control
   const std::string X = "X-Touch INT";
   plug(X);
-  check(hub.surfaces("mcu") == 0 && m.sent.empty(), "a mixing surface gets nothing until it is turned on as one");
+  wait();
+  check(hub.surfaces("mcu") == 1, "a mixing surface known by its name works at once");
+  hub.setSurface(X, false);
+  wait();
+  check(hub.surfaces("mcu") == 0, "Send values back off: it is a plain controller");
+  m.sent.clear();
+  wait();
   hub.setSurface(X, true);
   wait();
-  check(hub.surfaces("mcu") == 1, "Control surface on: it is a Mackie Control");
+  check(hub.surfaces("mcu") == 1, "and on again: a Mackie Control");
   Mackie* mc = nullptr;
   for (auto& d : hub.devices())
     if (d->name == X) mc = static_cast<Mackie*>(d->s.get());
@@ -367,5 +383,42 @@ int surfacesAppChecks(const std::string& out) {
   frames(5);
   check(panel->detailsOpen() && panel->winRect().bottom() <= 800, "the window fits the screen with everything open");
   shot("surfaces.png");
+
+  // ---- everything connected, in one list (ctl/connected.h)
+  app->ui().closeLayer(panel);
+  frames(2);
+  host.plugged = {{0x1532, 0x022b, "Razer Tartarus V2"}, {0x05ac, 0x0340, "Apple Internal Keyboard / Trackpad"}};
+  host.typed = {{0x1532, 0x022b, "Razer Tartarus V2"}};
+  host.sticks = {{0x054c, 0x0ce6, "DualSense Wireless Controller"}};
+  auto list = std::make_unique<Connected>(*app);
+  auto names = list->names();
+  auto listed = [&](const std::string& n) { return std::count(names.begin(), names.end(), n); };
+  check(listed("MPK mini 3") == 1 && listed("Computer keyboard") == 1 && listed("Razer Tartarus V2") == 1 &&
+        listed("Apple Internal Keyboard / Trackpad") == 1 && listed("DualSense Wireless Controller") == 1,
+        "keyboards, keypads, trackpad and game controllers are listed once each");
+  auto knob1 = [&] { for (auto& x : hub.maps().all()) if (x.dev == "MPK mini 3" && x.type == 'c' && x.num == 70) return x.target; return std::string(); };
+  check(list->choose("MPK mini 3", "Mixer levels") && knob1() == "@vol:0", "Mixer levels: the knobs turn track levels");
+  list->wake(0);
+  check(list->choose("MPK mini 3", "Live control") && hub.maps().of("@cmd:play"), "Live control: pads run the transport");
+  list->wake(0);
+  check(list->choose("MPK mini 3", "Keys only") && hub.templates().inUse("MPK mini 3").empty(), "Keys only: no knob links");
+  list->wake(0);
+  check(list->choose("MPK mini 3", "Instrument") && hub.maps().of("@dev:0") && hub.maps().of("@pad:0"), "and back to Instrument");
+  list->wake(0);
+  check(list->choose("Razer Tartarus V2", "Note keys") && app->keyPiano()->active(), "the keypad's keys play notes");
+  list->wake(0);
+  check(list->choose("Computer keyboard", "Shortcuts") && !app->keyPiano()->active(), "and are shortcuts again");
+  for (const decks::Model& dm : decks::models()) {
+    for (auto& r : deckLayouts(dm))
+      if (decks::writeLayout(deckLayout(dm, r.id)).empty()) check(false, dm.id + ": empty layout " + r.id);
+  }
+  const decks::Model* mk2 = decks::model("sd-mk2");
+  check(mk2 && deckLayouts(*mk2).size() == 3 && deckLayout(*mk2, "mix").at(0, 0) == decks::starter(*mk2).at(1, 0), "a Stream Deck: Tracks first puts that page in front");
+  list.reset();
+
+  auto* again = static_cast<CtlPanel*>(app->controllers()->openWindow());
+  frames(5);
+  check(again->winRect().bottom() <= 800, "the Controllers window with the list fits");
+  shot("connected.png");
   return gFails;
 }

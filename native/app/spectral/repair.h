@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker spectral): the five repair devices of an audio clip (the page's task CDR, stage
 // 'repair', order 50): De-click, De-hum, De-noise, De-reverb, De-ess. Pure functions on float channels.
 // Data = the page's c.cd.sp.rp = {click,hum,noise,verb,ess}: {on, ab (1 = Before: not heard), amt (0..1 wet, native extra,

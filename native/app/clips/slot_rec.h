@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: playing new clips into the slots of the Clips view (the old app's task CLV 3).
 //   Sound    the same on an armed audio track: the app's recorder runs from the click on; at the end the part from the launch
 //            point on becomes the clip, which plays on at once, in time (an Open take runs on to the next bar line).

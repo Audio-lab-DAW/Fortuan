@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W2-A): an effect dragged by its name: along the chain, or onto another track. This is what shows
 // meanwhile: the line where it lands, or the track it lands on, and one line of text at the pointer.
 #pragma once

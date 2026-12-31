@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Remove silence, the part without a window (Ilja, 24 and 25 Dec 2026; docs/native-ui/clip-editing.md). A sound
 // starts at the threshold and is over once it has stayed under the "ends at" level for as long as the shortest pause; some time
 // before and after it is kept. What lies between is silence, and one of six things happens to it.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7): the features behind the last parity commands (docs/native-ui/last-gaps-2.md).
 //  rest_a.cpp: device A/B states and renders, the Quality switch for the whole song, timing nudge, linked clips,
 //  drag-copy / marquee hints, MIDI clips bounced onto audio tracks, note chance and slide windows, automation over a range,

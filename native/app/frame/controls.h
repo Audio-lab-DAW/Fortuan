@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-B): the Controls page of the Workshop: every button of the bars can be hidden, renamed and moved
 // (Settings > Layout > Top bar and transport bar, or right-click a button > Customise). The page (settings_tools.cpp) only draws the list;
 // who owns the buttons (arrange/controls.cpp) fills this in.

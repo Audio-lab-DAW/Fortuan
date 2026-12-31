@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The particles of the Vector Map modulator (Fortuan Native, 22 Dec 2026), after the web app's vfCore and vmAt.
 //
 // Up to 16 particles in a square from -1 to 1. Two kinds of motion: Forces (they pull each other by their mass, push or pull like

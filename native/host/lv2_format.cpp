@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // LV2 plug-ins behind the AudioLab plug-in interface (plugin_api.h). LV2 (native/third_party/lv2, ISC licence) is a small C
 // interface; everything about a plug-in stands in text files beside its program (lv2_world.h). How Fortuan keeps to it:
 //   - A plug-in is made for one sample rate and one largest block. When either changes it is made again, with its settings.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the split stereo pan's control (24 Dec 2026). One box for the track headers, the Mixer, its Focus panel and
 // the strip beside the devices: a bracket [ where the left channel sits, a bracket ] where the right one sits, a band between.
 //   drag a bracket   that channel alone          drag the band, or Alt anywhere   both together (the track's pan)

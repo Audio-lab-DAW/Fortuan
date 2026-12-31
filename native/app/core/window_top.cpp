@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the window has no title bar (Ilja, 23 Dec 2026: "integrated, like Ableton and Bitwig"). The window's own
 // buttons stand in the song tabs' row: on the Mac the system's real ones at the left (platform/mac), on Windows three drawn
 // here at the right, which the platform reports to Windows as its own, so snap layouts and the rest go on working. The

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a Detail device's picture knows of its render (31 Dec 2026), by the effect's id. rest/detail_run.cpp asks the
 // engine and fills it; the picture (fx_pics_detail.cpp) only reads it. Nothing in it is saved.
 #pragma once

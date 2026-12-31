@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Cortex ('cortex'), task CX-E1 (15 Dec 2026): the neural instrument, first engine stage. A small trained network (the
 // model's decoder) turns pitch and loudness into the controls of a harmonic bank and a filtered-noise layer, 250 times a
 // second. Contract: docs/cortex-device.md (ids, ranges); exact formulas: docs/cortex-dsp.md sections 1 to 6 (v1 models);
@@ -269,7 +272,7 @@ private:
         v.tail = false;
         v.pitch = pitch; v.vel = vel; v.born = ++born_; v.released = false; v.endAt = -1;
         v.humanCt = par_.human * 6 * hrand(); v.humanDb = par_.human * 2 * hrand();
-        v.st = v.glideFrom = pitch; v.glideFrames = 0;
+        v.st = v.glideFrom = tuned(pitch); v.glideFrames = 0;
         v.pkDb = -10 + (-60 + 50 * clampd(vel, 0, 1) + 10) * par_.dyn;
         if (fresh) {   // a voice from silence: fresh GRU state, phase and noise (docs/cortex-dsp.md 3: reset on a note from silence)
             freshState(v, A); v.pn.reset();
@@ -284,7 +287,7 @@ private:
     }
     void legato(Voice& v, int pitch, double vel) {
         (void)vel;
-        v.glideFrom = currentSt(v, v.k + 1); v.st = pitch; v.pitch = pitch; v.glideAt = v.k + 1;
+        v.glideFrom = currentSt(v, v.k + 1); v.st = tuned(pitch); v.pitch = pitch; v.glideAt = v.k + 1;
         v.glideFrames = (int)std::lround(par_.glide / 1000.0 * kFrameRate);
         v.released = false;
         const Model* A = mx_[0].load(std::memory_order_acquire);

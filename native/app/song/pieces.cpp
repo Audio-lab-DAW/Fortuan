@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: clips chopped into equal pieces, copies painted one after another, and a clip drawn as long as the hand goes.
 // Everything is worked out from the clips as they were when the key or the mouse went down, so a step back brings them back
 // exactly and one move is one undo step. Also the scene of one clip alone (the Listen tool).

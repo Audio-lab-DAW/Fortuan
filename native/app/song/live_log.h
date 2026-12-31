@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what Live plays, written down while it plays (Ilja, 25 Dec 2026, extras LX2 and LX3; docs/native-ui/live-engine.md,
 // "Recording"). One look a frame, taken with the look LivePlay takes anyway. Times are ticks: beats since Live runs, on the
 // engine's straight line, which no jump and no round interrupts. song/live_take.h makes a song of it.

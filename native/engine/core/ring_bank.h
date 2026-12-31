@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // A bank of ringing tones that can move (25 Dec 2026; Ceiba, Obsidian, Carousel).
 //
 // Each tone is one complex number that turns and shrinks: z = r e^(jw) z + x, heard as its imaginary part. Compared with the

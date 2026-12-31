@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task RV-E1: Synapse's checks. (1) the engine's stream (synapse_nn.h) against the lab's PyTorch output
 // (tools/synapse-lab/refs/<id>.cxref: input, y0 at default controls, y1 with Shape/Width moved, the engine's own noise
 // sequence) within docs/synapse-dsp.md section 6's tolerance; (2) the built-in model equals the repository's file;

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Space reverb ('reverb'): a room that grows with its Decay, built on what the Mixer's Stage taught
 // (docs/stage-space.md, docs/reverb-ring.md). Ilja, 24 Dec 2026: "use what you learned here to implement it into
 // other devices like Reverb".

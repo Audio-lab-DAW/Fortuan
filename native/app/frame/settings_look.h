@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the drawn parts of the Settings window (task WLP, 22 Dec 2026): tab icons, the cards rows sit in, and
 // small previews that show what the rows below them do. Everything is drawn from the theme; nothing here moves by itself.
 #pragma once

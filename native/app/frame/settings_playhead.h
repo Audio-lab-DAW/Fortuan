@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Arrange > Playhead (Ilja, 23 Dec 2026: "as visual as possible with a mini playhead that shows
 // animations and stuff that you are changing"). A small arrangement with a playhead that does what the row under the pointer
 // says, drawn with the app's own playhead parts (arrange/playhead.h); the markers and the colours are pictures to click,
