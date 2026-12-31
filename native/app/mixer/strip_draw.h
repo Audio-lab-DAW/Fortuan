@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "core/ui/hdr.h"
 #include "arrange/loudness.h"
 #include "core/safe_text.h"
 #include "core/ui/materials.h"
@@ -179,7 +180,7 @@ inline void clipSign(SkCanvas* c, float cx, float cy, float h) {
   SkPaint edge = strokeP(kClipEdge, 3);
   edge.setStrokeJoin(SkPaint::kRound_Join);
   c->drawPath(p, edge);
-  c->drawPath(p, fillP(kClipRed));
+  c->drawPath(p, shinePaint(kClipRed, Shine::Clip));  // over 0 dB, only while it happens
   c->drawRect(SkRect::MakeLTRB(cx - 1, t + h * 0.36f, cx + 1, t + h * 0.68f), fillP(kClipEdge));
   c->drawRect(SkRect::MakeLTRB(cx - 1, t + h * 0.77f, cx + 1, t + h * 0.9f), fillP(kClipEdge));
 }

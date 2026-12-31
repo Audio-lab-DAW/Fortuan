@@ -310,8 +310,14 @@ void skillsTest(const std::string& dir, const std::string& out) {
           });
         s->restore(e.build(), "Longer");
       }
-      const std::string was = text(root());
       r.app->arrangement()->selectTrack(0);
+      if (m.section == "Marked part") {  // the first four bars of the first track are marked
+        std::string row;
+        for (size_t t = 0; t < s->tracks.size() && row.empty(); ++t)
+          if (!s->tracks[t].clips.empty()) row = s->tracks[t].id + "|";
+        r.app->arrangement()->setRange({0, 16, row, row});
+      }
+      const std::string was = text(root());
       if (m.section == "Variations") for (auto& t : s->tracks) if (t.name == "Lead") r.app->arrangement()->select({t.clips[0].id}, false);
       const size_t before = s->store().undoSteps().size();
       a.send(m.phrase);
@@ -327,6 +333,7 @@ void skillsTest(const std::string& dir, const std::string& out) {
       if (steps) { a.undoLast(); if (text(root()) != was) why += " undo leaves something"; }
       check(why.empty(), "\"" + m.phrase + "\"" + why + " -> " + said.substr(0, 160));
       if (std::getenv("FN_VERBOSE")) std::printf("  [%s / %s] %s\n    %s\n", m.tab.c_str(), m.section.c_str(), m.phrase.c_str(), said.c_str());
+      r.app->arrangement()->setRange({});
       reset();
     }
   check(lines > 70, "the lists hold " + std::to_string(lines) + " sentences");

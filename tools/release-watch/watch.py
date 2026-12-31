@@ -91,10 +91,12 @@ def look_at_release(res, world):
             dispatch(res, world, 'downloads.yml', {'tag': tag}, f'{tag} lacks {", ".join(lost)}')
         if not all(n in names for n in LINUX):
             res.problems.append(f'{tag} has no full set of Linux packages')
-        elif not all(n in names for n in OS_FILES):
+        elif OS_FILES[0] not in names:
             run = world.build_run(build)
             if run:
                 dispatch(res, world, 'own-system.yml', {'release_tag': tag, 'app_run': str(run)}, f'{tag} lacks Fortuan OS')
+        elif OS_FILES[1] not in names:   # the MacBook app is made by its own workflow; the system need not be built again
+            dispatch(res, world, 'own-system-mac-app.yml', {'release_tag': tag}, f'{tag} lacks {OS_FILES[1]}')
 
     for release, asset, workflow in MODELS:
         if not world.has_asset(release, asset):
