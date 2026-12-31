@@ -32,6 +32,17 @@
 ## CPU rules for every new feature (Ilja, 11 Dec 2026, task CPR)
 - Read docs/perf/cpu-rules.md before adding anything that draws, moves, lights up or measures. A new feature joins the shared engine for its kind of work (in the native app: the one frame and dirty rectangles of the view tree, `animate()` only while something moves, no own timers or threads for drawing). The app must stay fluid for live use in front of an audience. "CPU friendly" always also means GPU friendly.
 
+## Bugs not to write again (Ilja, 31 Dec 2026; what each came from: docs/bugs/PREVENT.md)
+Read before changing notes, recording, saving, export, devices, threads or the engine. A repair carries a test that fails without it.
+1. What is started is ended where it was started (notes, pedal, pads): release goes to the owner, not to today's track or mode; it is never dropped; mode change, unplug, rebuild and panic all release.
+2. A new kind of thing joins every list: grep the siblings and follow them (save, undo, Time Machine, recovery, bounce/export, freeze, quit, panic, device change).
+3. One rule lives in one function. After a repair, grep for the other paths that need it.
+4. Nothing stays frozen at the old sample rate, tempo, buffer or device: recompute, keep positions musical or in seconds, check that the device opened is the one asked for, settle once more after a cooldown.
+5. Every time says which clock it is on (input, output, delay-compensated). No fixed allowance or silent cap; test with a large delay.
+6. The sound thread does not build, allocate, wait or drain without a limit. Prepare elsewhere, keep a fallback.
+7. A thread or callback has one owner: stop and join it, then free. No new detached threads. A late answer checks that its target is still the same one; flags reset on cancel.
+8. Check the ends: what is written can be read back (same limits), smallest and largest values, very fast changes.
+
 ## Soon (Ilja, 30 Dec 2026)
 - What Ilja asked for or picked and is not built yet shows in its place in the app with a dashed line, a little grey, and "Soon" (docs/native-ui/soon.md). The pull request that builds it takes the mark away.
 
