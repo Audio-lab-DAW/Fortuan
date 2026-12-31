@@ -178,6 +178,9 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   Any song: Choose Song in the Shapeshift window, or drop a file on it (`ctl/song_maker.*`): speed and beat 1, four stems with the app's own model, parts and
   variations. Its loudest 8 bars become the loop; a click on its waveform takes others, as a loop of its own. One steady tempo is assumed. The Push's arrows choose.
   Tests: `macros_test.cpp` (the effects alone, needs nothing else) and `song_pads_test.cpp`, part of `fortuan_native_ctl_test`; `FN_PAD_SONG=<folder>` runs it with a real loop.
+  **The strip's lights** (`stripPicture` in `ctl/push_light.h`) say what kind of value is in the hand: an amount from the bottom,
+  a volume as a dim column with a bright top, a frequency, the pitch bend or who leads the speed as one mark, pan and other
+  two-sided values from the middle. While a dial is turned they show its value, unless a finger is on the strip.
 - **Live on the Push** (`push1_live.cpp`; the parts: [live-engine.md](live-engine.md), [live-screen.md](live-screen.md)): Session = Live on and
   its page, again = Live off and back to the notes. The upper buttons under the display are the parts of the song, their names stand above
   them on the last line, `+` after the last one makes a new part (Shift + it = a copy of the playing one). Green = plays, yellow and

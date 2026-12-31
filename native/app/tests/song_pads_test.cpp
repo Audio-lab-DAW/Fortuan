@@ -121,6 +121,16 @@ void songPadsChecks(Model& model, const std::string& out, const std::function<vo
   press(p1::Play);
   check(s.deck().playing(), "Play starts the loop");
   {
+    const auto bar = stripPicture(StripShows::Bar, .5f), level = stripPicture(StripShows::Level, .5f), dot = stripPicture(StripShows::Dot, 1.f),
+               left = stripPicture(StripShows::Middle, 0.f), even = stripPicture(StripShows::Middle, .5f);
+    check(bar[0] == 3 && bar[11] == 3 && bar[12] == 0, "strip: an amount is lit from the bottom");
+    check(level[0] == 1 && level[11] == 3 && level[12] == 0, "strip: a volume is a dim column with a bright top");
+    check(dot[23] == 3 && dot[0] == 0 && dot[11] == 1, "strip: a place is one mark");
+    check(left[0] == 3 && left[11] == 3 && left[13] == 0 && even[11] == 3 && even[10] == 0, "strip: two-sided is lit from the middle");
+    hub.tick();
+    check((p->strip(11) == 3 || p->strip(12) == 3) && !p->strip(0) && !p->strip(23), "the strip shows who leads the speed");
+  }
+  {
     hub.tick();
     const std::string bars{p1::kFullGlyph, p1::kHalfGlyph, p1::kRightGlyph};
     check(p->lcd()[1].find_first_of(bars) != std::string::npos || p->lcd()[2].find_first_of(bars) != std::string::npos, "with nothing mapped yet the screen shows the loop's sound");
