@@ -291,6 +291,7 @@ struct BusNode : Ears {
     // track's mode; the input's channels monC0/monC1 replace the track's source, crossfaded over 64 frames (monG)
     bool monOn = false; int monC0 = 0, monC1 = 0; float monG = 0;
     bool ovsRamp = false;   // task OVS: this quantum's output fades in over 64 frames (a track's frozen song state joining the stopped render)
+    bool hw() const { return (chain && chain->hardware) || (inst && inst->hardware()); }   // it plays through the sound card's other outputs and inputs (core/dev_outboard.h): always live
     bool plug = false;   // task OVS: holds a VST3 plug-in (instrument or effect): kept called while the transport stands, if plug-ins are kept
     // task NP 25 (alengine 0.89): mode "add" (the Voice device's Live): the input times monGain is added to the track's sound
     bool monAdd = false; float monGain = 1.f;

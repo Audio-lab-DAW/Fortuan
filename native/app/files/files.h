@@ -197,6 +197,8 @@ class FileServices {
   std::vector<ui::MenuItem> inputItems(int track);         // which input channels a track listens to
   VoiceIn* voice() { return fVoice.get(); }                // Sing Synth, Mouth Kit and Cortex on the microphone
   bool punching() const;                  // Record keeps only what lies between the locators (rec.punch)
+  void measureOutboard(const std::string& name, bool synth, std::function<void(bool ok, double ms, const std::string& why)> done);  // the way through the hardware (devices/panel.cpp)
+  bool outboardOpen() const { return fOutbOpen; }  // an Outboard takes from the input: it stays open
   void syncMonitor(bool force = false);   // tells the engine which tracks hear the input (sent only when it changed)
   // ---- sound from before Record (early.cpp)
   void syncEarly();                       // tells the engine which armed inputs to keep, and for how long (sent only when it changed)
@@ -301,6 +303,7 @@ class FileServices {
   double fixedSeconds(double from) const;            // how long a take that began at `from` is
   double fLoopA = 0, fLoopB = 0;
   double fDrawnTo = 0;
+  bool fOutbOpen = false;
   std::vector<std::pair<double, float>> fTakeLevels;  // beat and input level of the running pass, for the wave in the red clip
   std::string fMonSent;                           // the monitor list the engine has
 };

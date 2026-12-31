@@ -146,6 +146,7 @@ public:
     // before prepare(): the song plays, so long work may be done beside the sound (engine/core/aside.h) and is heard a few
     // milliseconds later. Never said for an export or a test: they sound the same every time
     virtual void setLive(bool on) { (void)on; }
+    virtual bool hardware() const { return false; }   // it plays a synth outside through the sound card (outbi.cpp): its track runs on the device's thread
 
     // ---- audio thread ----
     // events for the next process() call, at frame `offset` of it (0 .. n-1); any order
