@@ -1914,6 +1914,7 @@ bool AppCore::openSong(const std::string& p) {
     return false;
   }
   if (fArr->song() && !fArr->song()->damaged.empty()) fUi.notify(fArr->song()->damaged, 3);
+  fArr->revealTracks();
   return true;
 }
 

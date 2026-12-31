@@ -275,16 +275,29 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
       const bool held = blockHeld && (int)i == fIdx;
       const SkColor panel = th.flat ? th.panel : pageC(ArrRuler::kBarLow);
       auto face = [&](float share, float k) { return th.light ? mix(S->sections[i].color, panel, share) : brighter(mix(S->sections[i].color, panel, 0.44f), k); };  // on paper more colour stands out, not more light
-      c->drawRRect(SkRRect::MakeRectXY(r, corner, corner), fillP(held ? face(0.75f, 1.45f) : (int)i == fHot ? face(0.6f, 1.22f) : face(0.44f, 1)));
+      if (fS->partFlags) {  // a pole at the start and a white flag with the name
+        const float nameW = textW(x, fitName(x, S->sections[i].name, 11, r.width() - 14), 11);
+        const float l = std::max(r.left(), 0.f), z = std::min(r.right(), l + nameW + 24);
+        c->drawRect(SkRect::MakeXYWH(r.left(), r.top(), 2, r.height()), fillP(th.ink));
+        SkPath flag;
+        flag.moveTo(l, r.top() + 2);
+        flag.lineTo(z, r.top() + 2);
+        flag.lineTo(z - 6, r.centerY() + 1);
+        flag.lineTo(z, r.bottom());
+        flag.lineTo(l, r.bottom());
+        flag.close();
+        c->drawPath(flag, fillP(held || (int)i == fHot ? th.ink : withAlpha(th.ink, 0.86f)));
+      } else c->drawRRect(SkRRect::MakeRectXY(r, corner, corner), fillP(held ? face(0.75f, 1.45f) : (int)i == fHot ? face(0.6f, 1.22f) : face(0.44f, 1)));
       if ((int)i == sel) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), corner, corner), lineP(withAlpha(th.light ? th.ink : SK_ColorWHITE, 0.6f)));
       if (r.width() < 14) continue;
       c->save();
       c->clipRect(r.makeInset(2, 0));
       const SkRect go = playMark((int)i);
-      if (!go.isEmpty()) playArrow(c, {go.centerX(), go.centerY()}, 4.5f, th.ink);
+      const SkColor ink = fS->partFlags ? th.bg : th.ink;  // dark on the white flag
+      if (!go.isEmpty()) playArrow(c, {go.centerX(), go.centerY()}, 4.5f, ink);
       const float nx = go.isEmpty() ? std::max(r.left(), 0.f) + 8 : go.right() + 3;  // the name stays in sight
       const SkRect mk = mixMark((int)i);
-      textAt(c, x, fitName(x, S->sections[i].name, 11, (mk.isEmpty() ? std::min(r.right() - 2, bounds().width()) : mk.left()) - nx), nx, r.bottom() - 5, 11, th.ink);
+      textAt(c, x, fitName(x, S->sections[i].name, 11, (mk.isEmpty() ? std::min(r.right() - 2, bounds().width()) : mk.left()) - nx), nx, r.bottom() - 5, 11, ink);
       if (S->sections[i].side) {  // beside the song: a dashed edge, as on its button in Live
         SkPaint e = lineP(withAlpha(th.ink, 0.5f));
         static const SkScalar on[2] = {4, 3};

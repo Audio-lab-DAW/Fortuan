@@ -1,3 +1,11 @@
+v1.872 [better Effects] Bypassed effect is dimmed. Power button stays clear.
+v1.872 [better Tracks] Frozen track says Frozen. Nothing is greyed.
+v1.872 [better Files] Saved or not, in words. The open song's tab says it.
+v1.872 [better Look] History with signs. A picture beside every step.
+v1.872 [better Tracks] Armed track shows red lane. Red frame on name and Ready to record in lane.
+v1.872 [new Files] Tracks come in one by one. When a song opens.
+v1.872 [better Tracks] Song parts shade tracks. Every other part is a shade lighter. Flags: a choice in Settings.
+v1.872 [better Notes] A colour for each chord. Same chord, same colour, in chord lane and piano roll.
 v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.
 v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.
 v1.872 [better Effects] Compressor characters. Clean, FET, Optical, Tube and Pumping, with a level history.

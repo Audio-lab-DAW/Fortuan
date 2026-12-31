@@ -817,6 +817,17 @@ void DevicePanel::paint(SkCanvas* c, const Ctx& x) {
   c->drawRRect(SkRRect::MakeRectXY(b.makeInset(0.5f, 0.5f), rad, rad), line(cardEdge(withAlpha(pageC(SK_ColorWHITE), fS.on ? 0.1f : 0.06f)), 1));
 }
 
+// Bypassed: everything but the rail stands back, so it reads at a glance and the power button stays clear (Ilja, 31 Dec 2026)
+void DevicePanel::paintOver(SkCanvas* c, const Ctx& x) {
+  if (fS.on) return;
+  const SkRect b = bounds();
+  SkAutoCanvasRestore keep(c, true);
+  c->clipRRect(SkRRect::MakeRectXY(b.makeInset(1, 1), cardCorner(10), cardCorner(10)), true);
+  SkPaint p;
+  p.setColor(withAlpha(cardBody(pageC(0xff0c0d11)), 0.5f));
+  c->drawRect(mirrored() ? SkRect::MakeLTRB(b.left(), b.top(), b.right() - kRailW, b.bottom()) : SkRect::MakeLTRB(kRailW, b.top(), b.right(), b.bottom()), p);
+}
+
 // what is picked in the chain: the rail on a tint of the accent, no line around the device (Ilja, 23 Dec 2026)
 static void pickedRail(SkCanvas* c, const Ctx& x, const SkRect& r) {
   SkPaint p;

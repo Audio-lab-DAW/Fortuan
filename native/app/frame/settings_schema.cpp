@@ -318,6 +318,7 @@ std::vector<SettingTab> build() {
     C("arrange.loopStart", "Smart loop starts", "wait", {"wait|At right moment", "now|At once"}, "Right moment: plays on and goes round on a bar line. At once: the bars you just heard", "loop sync wait instant"),
     C("arrange.loopColor", "Loop colour", "yellow", {"yellow|Yellow", "grey|Light grey", "blue|Bright blue"}, "The loop in the ruler, its lines, its button, and the playhead inside it", "loop cycle color yellow blue grey gray"),
     H("Following playhead"),
+    T("arrange.partFlags", "Song parts as flags", false, "Flags and lines in place of coloured blocks and shading", "sections verse chorus markers"),
     T("arrange.follow", "Follow playhead", true),
     T("arrange.followResume", "Follow again 3 s after you scroll", true),
     C("arrange.followMode", "How it follows", "page", {"center|Keep centred", "stay|Stay in place", "lead|Look ahead", "page|Page by page", "edge|Push at edge"}, "Also on a right-click on playhead"),
