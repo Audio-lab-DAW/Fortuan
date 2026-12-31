@@ -186,6 +186,22 @@ def find(root, out):
     return sorted(files, key=order)
 
 
+def collect_notes(root, out, files):
+    """Ilja's own words: Song.txt beside Song.mp3 in Ilja's Picks, gathered into notes.json each run."""
+    notes = {}
+    for rel, *_ in files:
+        if not rel.startswith("Ilja's Picks/"):
+            continue
+        txt = os.path.join(root, os.path.splitext(rel)[0] + '.txt')
+        try:
+            with open(txt, encoding='utf-8', errors='replace') as fh:
+                notes[rel] = fh.read(4000).strip()
+        except OSError:
+            pass
+    with open(os.path.join(out, 'notes.json'), 'w', encoding='utf-8') as fh:
+        json.dump(notes, fh, ensure_ascii=False, indent=1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('root')
@@ -216,6 +232,7 @@ def main():
                     pass
         files = find(a.root, a.out)
         todo = [f for f in files if f not in done]
+        collect_notes(a.root, a.out, files)
         have, errors, started = len(files) - len(todo), 0, time.time()   # count before --limit cuts
         if a.limit:
             todo = todo[:a.limit]
