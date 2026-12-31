@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Colibri ('colib', 25 Dec 2026): one to four birds that drink tiny loops from what was just played. A bird picks a flower, one
 // sixteenth of the last two bars, repeats what sounded there in note values for a few beats, slower, as it is or an octave up,
 // and flies on.

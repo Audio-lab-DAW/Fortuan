@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB FX
 // The analysis devices (dev_tap.h, task NB FX run 47): Loudness, Spectrum, Tuner and Meter pass the sound bit for bit (any
 // block size, mono or stereo); a device of the playing project with an id hands every frame to its ring, an export's

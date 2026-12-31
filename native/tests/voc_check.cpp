@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // for: task NB 1.36
 // The Vocoder in 421Thalamus (dev_modulation.h Voc, task GEM's Vocoder notes, 9 Dec): (1) the Chord menu's chordName decides the
 // carrier's notes (the stale 'chord' array is ignored when chordName is known); (2) the display report carries the modulator's

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Topograph ('topo'), task TPG (19 Dec 2026): wave terrain + scanned synthesis. An orbit flies over a landscape at the note's
 // frequency and the height under it is the sound; the landscape itself ripples like water (a 16 x 16 wave surface that the notes
 // push, that a held key keeps pressing and that rain can fall on), so the tone lives.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // FX (preset "sfx"), native (task NI): the app's curve-driven effects synth (risers, downlifters, sweeps, lasers,
 // impacts, percussion). Written fresh in C++ on native/dsp after the app's sfxPlay and its table SFK2: each kind has a
 // source (noise, saw, square, sine, triangle or a two-sine FM pair), a pitch or filter curve and an amp curve (each a

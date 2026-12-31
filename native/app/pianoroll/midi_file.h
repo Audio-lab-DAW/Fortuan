@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 10): Export MIDI (the page's project.exportMidi): a Standard MIDI File, type 1,
 // 480 ticks a beat, the song's tempo and time signatures with every change (a glide as steps of 1/4 beat), one track per instrument track with notes. A track with
 // notes that bend, press or slide by themselves is written as MPE (a channel for each such note), and read back. Muted clips and notes are left out.

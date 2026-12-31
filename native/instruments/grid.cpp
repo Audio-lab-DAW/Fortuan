@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Grid (preset "grid"), native (task NI run 11): the app's modular patch (gridPlay / gridPlay2, the GM module set).
 // Written fresh in C++ on native/dsp; not a translation of the Web Audio graph. A patch is the project's own
 // inst.g = {mods:[{id,type,p}], cables:[{a,ao,b,bi}]}. Every note runs its own copy of the patch (a voice), as the app

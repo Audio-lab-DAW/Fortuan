@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: checks of the note editor's drum mode (pianoroll/drum_rows.h, canvas_drums.cpp), called from
 // pianoroll_test.cpp after note_canvas_checks.h (its Rig).
 #pragma once

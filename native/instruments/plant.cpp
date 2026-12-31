@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Plant (preset "plant"), native (task NI): the app's layered hybrid synth. Written fresh in C++ on native/dsp after
 // the app's plantPlay: per note two waves (w1, w2: sawtooth, square, triangle, sine) blended by Morph, each as up to 7
 // unison oscillators spread by Width (cents) and panned by Stereo, an optional sine FM modulator (FM, FM ratio: the

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how the tutorials work inside (lessons.h says what they are). The Runner looks at the open song: is this step
 // right, what does its live line say, how is it done. A step's Work says where it happens (Place), so the box can stand beside
 // that thing, the ring and the green ghost of the result lie on it, and the hand can do it.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 10): headless checks of the piano roll with the test clock (no sound).
 //   fortuan_native_pianoroll_test --out DIR [--song FILE]   (exit code 0 = every check passed; PNGs + summary.json in DIR)
 // First the note operations on their own (quantize, Back to played, velocity, length, slice, scales), then the piano roll
@@ -20,6 +23,7 @@
 #include "core/app_core.h"
 #include "core/ui/anim.h"
 #include "frame/keyboard_pic.h"
+#include "keyboard/quick_keys.h"
 #include "keyboard/genie.h"
 #include "keyboard/glissando.h"
 #include "include/core/SkCanvas.h"
@@ -2219,6 +2223,30 @@ int main(int argc, char** argv) {
     R->quantizeWindowClosed();
     frame();
   }
+  // ---- the computer's keys straight to the engine: the thread that reads them knows what each plays, and when it plays nothing
+  {
+    ui::KeyPiano* K = app.keyPiano();
+    ui::QuickKeys& q = ui::quickKeys();
+    const bool was = K->active();
+    K->setPlay(true);
+    app.sayKeys();
+    const auto n0 = R->played.size();
+    auto tap = [&](int place, Key k) {
+      const uint32_t a = q.first;
+      q.key(place, true); app.key({true, false, k, 0, (uint8_t)place}); frame();
+      q.key(place, false); app.key({false, false, k, 0, (uint8_t)place}); frame();
+      return q.first - a;
+    };
+    check(tap(37, Key::Z) == 1 && q.late == 0, "the computer's keys sound before the window has them");
+    check(R->played.size() == n0 + 1, "and are remembered once");
+    app.keysLost();
+    auto silent = [&] { const uint32_t a = q.first; q.key(37, true); q.key(37, false); return q.first == a; };
+    check(silent(), "another program is in front: silent");
+    app.sayKeys();
+    K->setPlay(false);
+    check(silent(), "the keys are shortcuts again: silent at once");
+    K->setPlay(was);
+  }
   // ---- keyboard piano: A plays C, scale lock + chords play a chord of the key
   {
     R->keysOn = true;
@@ -2810,7 +2838,7 @@ int main(int argc, char** argv) {
       auto str = [&] { std::string t; for (auto& c : S->chords()) t += pr::chordName(c.r, c.q) + "@" + std::to_string((int)std::lround(c.b)) + "+" + std::to_string((int)std::lround(c.l)) + " "; return t; };
       const int key0 = R->root, scale0 = R->scale;
       R->root = 0;
-      R->scale = 0;
+      R->scale = 1;  // C Major picked: with none picked the chords go by the song's own key
       A->snap = "1 beat";
       S->setChords({{0, 4, 0, "maj"}, {4, 4, 9, "min"}});
       A->edited(false);
@@ -2841,7 +2869,7 @@ int main(int argc, char** argv) {
       key(Key::Escape);
       S->loopOn = false;
       std::vector<ui::MenuItem> li = R->laneItems({200, 200}, 16);
-      check(runItem(li, "Fill a progression", "Pop: I V vi IV"), "the lane's menu fills a progression");
+      check(runItem(li, "Fill a progression", "Pop: C G Am F"), "the lane's menu fills a progression");
       check(S->chords().size() == 11 && str().find("C@16+4 G@20+4 Am@24+4 F@28+4 C@32+4") != std::string::npos, "8 bars of it from the clicked bar: " + str());
       shot("chord-lane-progression");
 

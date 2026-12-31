@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task WLP stream 5): warp markers drawn inside audio clips with the web app's look (the page's wzDeco).
 // Every warped clip: a short mark at each hit marker, a longer one with a head where a marker was set by hand, in the wave's own
 // colour. The marker under the pointer or being dragged is a white line from top to foot. The clip under the Warp tool (its warp

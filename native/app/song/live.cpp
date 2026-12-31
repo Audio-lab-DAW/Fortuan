@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Live pages' data (S.live = {on, pg:[{id, n?, bars, t:{trackId:[clips]}}], cur, song, sl}), same shapes as
 // the page (lvb*). A Live page is a looping mini arrangement of N bars with its own clips. While it is shown (on), every
 // track's clip list IS the page's list and the song's lists wait in live.song (its loop in live.sl), so every tool of the

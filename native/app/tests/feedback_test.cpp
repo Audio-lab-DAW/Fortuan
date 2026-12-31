@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Feedback window (feedback/) on the whole app with a made-up server: one press and one can write, what is
 // sent and what is not, no connection, taking back, the statements; and the text field of several lines.
 //   fortuan_native_feedback_test --out DIR      (exit 0 = every check passed)
@@ -14,6 +17,7 @@
 #include "core/ui/text_area.h"
 #include "core/ui/widgets.h"
 #include "crash/crash.h"
+#include "crash/use_log.h"
 #include "feedback/feedback.h"
 #include "fn_version.h"
 #include "frame/frame.h"
@@ -24,6 +28,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "share/learned.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -512,6 +517,34 @@ int main(int argc, char** argv) {
     const auto said = feedback::fixedFor("# x\naaaaaaaaaaaa 1.872 closing the Mixer\r\nbbbbbbbbbbbb 1.872 closing the Mixer\nnothing\n", sent);
     check(said == std::vector<std::string>{"Fixed in 1.872: closing the Mixer"} && sent == std::vector<std::string>{"cccccccccccc"}, "a repaired crash is said once to who reported it");
   }
+  {  // ---- the use log: off until it is switched on, then what is done here stands in it
+    const std::string dir = feedback::useFolder(*app);
+    check(!use::on() && !fs::exists(dir), "the use log is off");
+    prefs.set("developer.useLog", frame::Json(true));
+    check(use::on(), "and on at once");
+    app->ui().notify("Could not save the song", 3);
+    click(b);
+    settle(0.4);
+    if (View* t = findIn(win(), [](View* v) { return v->typing(); })) click(t);
+    for (Key k : {Key::S, Key::E}) key(k);
+    type("my secret words");
+    app->key({true, false, Key::Escape, 0});
+    app->frame().cmds.run("transport.metronome");
+    app->pointer({PointerEvent::Down, 600, 400});
+    app->pointer({PointerEvent::Move, 650, 430});
+    app->pointer({PointerEvent::Up, 650, 430});
+    prefs.set("developer.useLog", frame::Json(false));
+    check(!use::on(), "off again at once");
+    std::string s;
+    for (auto& e : fs::directory_iterator(dir)) { std::ifstream f(e.path(), std::ios::binary); s.append((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()); }
+    for (const char* w : {" start Fortuan ", " state ", " says 3 Could not save", " press left ", " do command transport.metronome", " type keys x2", " drag 600,400 to 650,430", " end closed"}) check(s.find(w) != std::string::npos, std::string("in the use log:") + w);
+    check(s.find("secret") == std::string::npos, "never what is typed");
+    std::ofstream(dir + "/on") << "";
+    feedback::installUse(*app);
+    check(use::on() && prefs.flag("developer.useLog") && !fs::exists(dir + "/on"), "a file named on switches it on, once");
+    prefs.set("developer.useLog", frame::Json(false));
+    std::printf("%s\n", s.substr(std::min<size_t>(s.size(), 64)).c_str());
+  }
   prefs.set("look.theme", frame::Json(std::string("light")));
   click(b);
   settle(0.5);
@@ -527,6 +560,54 @@ int main(int argc, char** argv) {
       check(b.get("text") == "Nothing found for: granular freeze" && b.get("src") == "search" && b.get("area") == "own:Search" && !b.get("ver").empty() && b.get("os").empty() && b.get("contact").empty(),
             "with the words and the version only");
     }
+  }
+  {  // ---- what Fortuan learned from playing: counts only, shared when the person says so
+    share::Listener in;
+    // 120 bpm: a sixteenth is 125 ms; every note 10 ms behind the beat
+    for (int i = 0; i < 40; ++i) {
+      const double beat = i * 0.5 + 0.02, t = i * 0.25;
+      in.note("Secret Track", 60 + (i % 2) * 2, 100 / 127.0f, true, beat, 120, t);
+      in.note("Secret Track", 60 + (i % 2) * 2, 0, false, beat, 120, t + 0.1);
+    }
+    const share::Learned& l = in.learned;
+    check(l.notes == 40 && l.step[0] == 5 && l.late[0] == 50 && l.loud[0] == 500 && l.len[1] == 40 && l.move[14] == 20 && l.move[10] == 19,
+          "played notes are added up: beat, loudness, length, step to the next");
+    check(share::inWords(l).find("about 10 ms behind the beat") != std::string::npos, "said in words");
+    const std::string sent = share::bodyOf(l);
+    check(sent.find("Secret") == std::string::npos && sent.find("\"notes\":40") != std::string::npos && share::Learned::read(frame::Json::parse(sent)).json().dump() == l.json().dump(),
+          "what is sent has the counts and no names");
+
+    answers(200);
+    share::Listener& mine = share::listener(*app);
+    mine.forget();
+    mine.learned = l;
+    size_t at = asked().size();
+    check(!share::send(*app) && asked().size() == at, "too little is never sent");
+    mine.learned.notes = 60;
+    check(share::send(*app) && until([&] { return asked().size() == at + 1; }), "Share sends it");
+    check(asked().back().url == feedback::server + "/api/lessons" && until([&] { settle(0.1); return mine.learned.notes == 0; }), "to the server, and it starts again");
+    settle(0.5);
+    answers(0);
+    mine.learned = l;
+    mine.learned.notes = 60;
+    at = asked().size();
+    check(share::send(*app) && until([&] { return asked().size() == at + 1; }), "with no connection it is tried");
+    mine.learned.notes += 5;
+    check(until([&] { settle(0.1); return mine.learned.notes == 65; }) && mine.learned.step[0] == 5, "and kept, with what was played meanwhile");
+    answers(200);
+
+    // nothing by itself: asked quietly, under the bell
+    mine.forget();
+    mine.learned = l;
+    mine.learned.notes = share::kAsk;
+    app->frame().prefs.set("share.asked", frame::Json(0.0));
+    at = asked().size();
+    settle(2.5);
+    const auto& h = app->frame().notices.history();
+    check(asked().size() == at && !h.empty() && h.front().go && !h.front().shown, "enough for a question: a line under the bell, no card, nothing sent");
+    share::open(*app);
+    settle(0.5);
+    shot("learned");
   }
   app->frame().shutdown();
   app.reset();

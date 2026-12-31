@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the picture of the Echo (type ech), Ilja's pick EV1 TH3 CD1 of 28 Dec 2026 (engine/core/dev_echo.h).
 // Two bars of the song: the notes on top (lit = it echoes; a click changes that), under them the track as it sounds, then one row
 // for every echo, exactly where it is heard. Drag a row sideways for the time, up or down for more or fewer of them. Where the

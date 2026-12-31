@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: how Bounce works, the small box behind its arrow (Ilja's pick BO1, 27 Dec 2026): Sound, Tail, and Bounce for
 // what is selected. Bounce itself asks nothing and works as it was set here last. Docs: docs/native-ui/clip-editing.md, "Bounce".
 #include <array>

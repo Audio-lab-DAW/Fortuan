@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: "Line up with the lead": the words of a second voice (a double, a backing vocal, an amp next to its DI) go onto the
 // words of the lead. Only the second clip gets warp markers; the lead is never touched. The window shows both, with a line from every
 // word to its twin; "How tight" pulls them together before and after they are written, as the same undo step.

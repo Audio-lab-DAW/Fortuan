@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task WLP stream 5): the floating bar of the editors inside clips, in the web app's look (pic.css / #wzBar):
 // dark rounded bar, pill buttons, amber "on" state, small line icons. In the flat look (docs/native-ui/design-language.md) the
 // bar is a solid panel and its pills are the app's usual keys, the accent while on. Used by the bars of sound clips

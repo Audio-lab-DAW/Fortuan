@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Sleep (Instrument::restsExact): every instrument, with its own settings and with knobs at random, plays a note, is silent
 // for 9 s and plays another one. With and without sleep every sample must be the same (below 1e-30 a tail's last denormals).
 // ./rest_check [instrument] ; prints one line each, exit 1 when one differs.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the dice of an instrument. A roll moves its dials and choices to somewhere else; How far says whether the sound
 // stays a cousin of what it was (a few dials, a little) or becomes a stranger (all of them, anywhere). A group of dials can be
 // locked and stays as it is. Levels, tuning and mixes are never rolled, and neither is what decides whether the instrument sounds

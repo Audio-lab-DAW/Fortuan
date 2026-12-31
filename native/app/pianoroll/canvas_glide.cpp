@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: notes that glide, drawn and edited (Ilja's picks of 23 Dec 2026: G2 drag a note's end onto the next one, G3 a
 // double-click adds a point, G4 the Slide tool; board R2-G). A glide is part of its note: one body in the note's colour and
 // light, at the real pitch, in the same mesh as every other note. The path itself: glide.h.

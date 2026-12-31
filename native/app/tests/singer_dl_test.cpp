@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: headless checks of the singing networks' download and its window (singer/singer_files.h).
 //   fortuan_native_singer_dl_test --out DIR
 // Yes and no, progress, stop, a damaged file, no connection, the second address, the window closed and opened again,

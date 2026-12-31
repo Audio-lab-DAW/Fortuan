@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the channel panel beside the devices (devices/track_strip.h, 25 Dec 2026), in the whole app.
 //   fortuan_native_channel_panel_test --out DIR          (exit 0 = every check passed)
 // Real pointer, wheel and key events: every value moves from where it stands (nothing jumps to the pointer), Shift, typed

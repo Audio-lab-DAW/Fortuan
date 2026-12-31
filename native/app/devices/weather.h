@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a Weather modulator shows (song/weather.h). Left the map: lines of equal pressure, the wind as strokes, rain
 // as rings, warm and cold ground, and a cross at the place that is listened to. Right the forecast: wind, warmth, pressure and rain
 // for the next lows, read from the numbers that will sound, with a numbered dot for every knob.

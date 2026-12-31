@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: ARA plug-ins (Melodyne, VocAlign, SpectraLayers...) and the song (task ARA, docs/ara-plan.md).
 // 421Thalamus keeps one ARA document per plug-in for the whole song (engine/plug/ara_link.h). What the user edits in the
 // plug-in lives in that document; here it finds its way into the song file and back:

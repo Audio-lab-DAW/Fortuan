@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP clipfx): Slice & Rearrange (the page's task CSL, c.cd.sl): cut points, play order, shuffle,
 // the render (stage 30) and "To drum pads".
 #pragma once

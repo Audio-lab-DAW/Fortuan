@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // task NUI1 (C++ stage 1): a song played through libthalamus in-process, the way the native app will use the engine:
 // no alengine, no pipe; the typed calls of thalamus.h, the lines collected from the sink.
 //

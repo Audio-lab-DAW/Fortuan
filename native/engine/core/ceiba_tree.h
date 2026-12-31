@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The tree of Ceiba: which branches there are, how long each one is and where it stands. Pure numbers, std only: the engine
 // (dev_ceiba.h) tunes its ringing tones by it and the picture (native/app/devices/fx_pics_ceiba.cpp) draws the same tree.
 // Branch 0 is the trunk; branch i carries 2 i + 1 and 2 i + 2, so 63 of them are six levels.

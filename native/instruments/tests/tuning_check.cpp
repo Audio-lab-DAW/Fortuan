@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The song's own tuning (engine/core/key_tuning.h): the text is read right, a song without one sounds the same to the bit, and every
 // instrument that plays keys follows. A tuning that lifts all keys by 100 cents must make key 60 sound as key 61 does without it.
 // ./tuning_check [instrument]   ./tuning_check print   (a number for the sound of each instrument, to compare two builds)

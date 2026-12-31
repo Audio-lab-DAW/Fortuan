@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Easy, the second face of a big device (Ilja, 29 and 30 Dec 2026): three or four large dials and the presets in place
 // of the picture, the tabs and all the rest. Every dial is one of the device's own, so its lane, modulators, presets and undo stay as they
 // are; nothing in the sound changes. The picture is away, so it costs nothing while it shows.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the OSC window (View > OSC Remote Control…): the switch, the devices that may control Fortuan, where lights and
 // visuals listen, and the addresses. What it all does: ctl/osc_remote.h.
 #include <cmath>

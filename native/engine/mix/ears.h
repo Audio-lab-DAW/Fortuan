@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What the devices of a chain listen to beside the sound that runs through them: another track's sound (a sidechain key) and
 // another track's newest note. The tracks and the Master have the same ears, and so has a device that stands inside a Rack or in
 // Serpent's loop (Processor::inner): it hears its key as if it stood on the track itself.

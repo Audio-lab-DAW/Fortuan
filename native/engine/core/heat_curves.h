@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // What Distort (dev_heat.h) does to a level: its metals, how far Heat drives into them, how much Squash holds back. A file of its own
 // because the device's picture (native/app/devices/fx_pics_heat.cpp) works with the same numbers.
 #pragma once

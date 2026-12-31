@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The Drive's amplifiers and their cabinets (30 Dec 2026): what makes each of them itself, as numbers. A file of its own because the app
 // draws the tone with the same numbers and the same filters (native/app/devices/fx_pics2.cpp). Made by ear and by measuring for
 // Fortuan; no recording of a cabinet and no circuit of a maker is in it.

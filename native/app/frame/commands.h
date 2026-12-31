@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): the ONE command registry. Menus, the command palette, keyboard shortcuts and (later)
 // Push buttons and the assistant's tools all run the same entries; nothing keeps a second list of what the app can do.
 // This replaces the page's xtCommands registry; ids stay the same ("transport.play", "view.themeNext", ...) so the parity

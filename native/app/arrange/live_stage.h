@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Stage window of Live (Ilja, 25 Dec 2026; docs/native-ui/live-stage.md): a floating window to play a song
 // from, readable from a step back. The playing part and the next one with its countdown, large part buttons, a Hold button per
 // track, and under them the 8 macros, the XY pad and the Fill key of the part that plays. It works from an ArrangeScreen alone.

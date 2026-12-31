@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: the windows that ask for a file, a folder, or a name and a place to save. Everything in the app
 // that opens the computer's own file window comes here (LinuxWindow in platform/linux/main_linux.cpp).
 #pragma once

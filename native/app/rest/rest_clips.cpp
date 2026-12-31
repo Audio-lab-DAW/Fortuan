@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7): linked clips, Shift-drag copies, MIDI clips bounced onto audio tracks, note chance and slide
 // windows, automation over a range, fair compare, record the launcher to the arrangement, CPU per track; the Sheet window.
 #include <algorithm>
@@ -135,8 +138,6 @@ namespace {
 struct CpuJob {
   std::atomic<bool> done{false};
   std::string json;
-  std::thread th;
-  ~CpuJob() { if (th.joinable()) th.join(); }
 };
 class CpuSheet : public Sheet {
  public:
@@ -150,10 +151,11 @@ class CpuSheet : public Sheet {
   }
   void measure() {
     if (fJob && !fJob->done) return;
+    if (fTh.joinable()) fTh.join();
     fJob = std::make_shared<CpuJob>();
     std::shared_ptr<CpuJob> j = fJob;
     song::Engine* e = &fApp.arrangement()->engine();
-    j->th = std::thread([j, e] { j->json = e->statusJson(); j->done = true; });
+    fTh = std::thread([j, e] { j->json = e->statusJson(); j->done = true; });
     fList->setText("Measuring…");
     if (window()) wakeAt(window()->now() + 0.1);
   }
@@ -199,9 +201,11 @@ class CpuSheet : public Sheet {
     if (t >= 0) for (auto& f : S->tracks[t].fx) if (f.id == dv) return f.type;
     return dv;
   }
+  ~CpuSheet() override { if (fTh.joinable()) fTh.join(); }  // the sheet ends its own thread: a thread cannot wait for itself
   int shown = -1;
 
  private:
+  std::thread fTh;
   AppCore& fApp;
   ui::ValueTable* fList;
   std::shared_ptr<CpuJob> fJob;
@@ -442,7 +446,7 @@ class LaunchWatch : public ui::View {
     ui::ArrangeScreen* A = fApp.arrangement();
     if (!fR->armed || !A) return false;
     const bool pl = A->playing();
-    if (fR->wasPlaying && !pl) finish(A->beatNow());
+    if (fR->wasPlaying && !pl) finish(A->edgeBeat());
     fR->wasPlaying = pl;
     return true;
   }
@@ -602,12 +606,12 @@ void installClips(AppCore& app, Reg& C) {
         // what plays now counts from here
         if (song::Song* S = songOf(*ap))
           for (auto& t : S->tracks)
-            if (const song::LaunchState* st = a->launcher().state(t.id); st && !st->playing.empty()) rec->segs.push_back({t.id, st->playing, a->beatNow(), -1});
+            if (const song::LaunchState* st = a->launcher().state(t.id); st && !st->playing.empty()) rec->segs.push_back({t.id, st->playing, a->edgeBeat(), -1});
         rec->wasPlaying = a->playing();
         watch->animate();
         ap->ui().notify("Record to arrangement is on: what the launcher plays is written into the arrangement when you stop.", 0);
       } else {
-        if (a->playing()) watch->finish(a->beatNow());
+        if (a->playing()) watch->finish(a->edgeBeat());
         ap->ui().notify("Record to arrangement is off", 0);
       }
     }, [rec] { return rec->armed; });

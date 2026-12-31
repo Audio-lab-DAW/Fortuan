@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Vector Grain (preset "vgrain"), native (task NI run 10): a granular looper on a field of particles. Up to 16
 // particles move in a box (pulled by each other's mass, as magnets, to the middle, slowed by Drag; or carried by a slowly
 // changing stream); every particle loops one piece of the sample. Five values of a particle (left-right, up-down,

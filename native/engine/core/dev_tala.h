@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Talavera ('tala'), 25 Dec 2026: the sound that comes in is laid again out of small pieces of other sounds, like a wall of tiles.
 //
 // The tiles come from one of our own sets (tala_sets.inc: presets of our instruments, played when the device is made), from a

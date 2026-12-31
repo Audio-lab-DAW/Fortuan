@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Throat sings words (vox.h, 28 Dec 2026): it sounds, is in tune, keeps the consonants before the beat (across the loop's end too), comes in
 // inside a note, follows the tempo, sings the same at every block size and nearly the same at every rate, leaves the clip's own notes to
 // the score, sings what is played by hand, asks for no memory while it plays, and is silent afterwards. Exit 1 on a failure.

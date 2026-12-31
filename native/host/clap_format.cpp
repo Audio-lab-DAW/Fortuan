@@ -8,6 +8,7 @@
 //   - Parameters have plain ranges in CLAP; here they are 0..1, as in every other format.
 #include "plugin_api.h"
 #include "live_tools.h"
+#include "../engine/mix/node_pool.h"
 #include "../third_party/clap/clap/clap.h"
 
 #include <algorithm>
@@ -15,10 +16,12 @@
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <thread>
 #ifdef _WIN32
@@ -44,6 +47,43 @@ void postMain(std::function<void()> f) { postPluginMain(std::move(f)); }
 thread_local bool tAudio = false;   // this thread is inside a plug-in's audio call
 struct AudioMark { bool was = tAudio; AudioMark() { tAudio = true; } ~AudioMark() { tAudio = was; } };
 std::thread::id gMain;              // the thread that made the plug-ins
+
+// ---- threads for plug-ins that ask for some while they make a block (clap.thread-pool) -----------------------------------
+// One small pool for all of them, made when the first such plug-in is loaded. One plug-in at a time: another one that asks
+// meanwhile hears "no" and does its work itself, as CLAP foresees; the audio thread never waits for the pool.
+std::mutex gHelperM;
+std::function<bool()> gHelperEnter;
+std::function<void()> gHelperLeave;
+class Helpers {
+public:
+    static std::shared_ptr<Helpers> get() {
+        static std::mutex m; static std::weak_ptr<Helpers> one;
+        std::lock_guard<std::mutex> l(m);
+        auto h = one.lock(); if (!h) one = h = std::make_shared<Helpers>();
+        return h;
+    }
+    Helpers() {
+        std::lock_guard<std::mutex> l(gHelperM);
+        const int n = std::min(4, autoThreads());   // the one that asks is one of them
+        any_ = std::getenv("FORTUAN_POOL_ANY") != nullptr;   // checks on a machine without real-time threads
+        if ((!gHelperEnter && !any_) || n < 2) return;
+        plan_.make(NodePool::MAXJ, {});
+        pool_ = std::make_unique<NodePool>(n, NodePool::Hooks{
+            [this, in = gHelperEnter](int) { tAudio = true; if (!in || !in()) slow_ = true; }, [out = gHelperLeave](int) { if (out) out(); }, nullptr});
+    }
+    bool run(const clap_plugin_t* plug, const clap_plugin_thread_pool_t* ext, uint32_t n) {
+        if (!pool_ || n > (uint32_t)NodePool::MAXJ || (slow_.load() && !any_)) return false;   // slower than the audio thread: it would wait for them
+        if (busy_.exchange(true, std::memory_order_acquire)) return false;
+        plan_.order.resize(n);   // never more than it had when it was made: nothing is allocated
+        for (uint32_t i = 0; i < n; i++) plan_.order[i] = (int)i;
+        struct Job { const clap_plugin_t* p; const clap_plugin_thread_pool_t* e; } j{plug, ext};
+        pool_->run(plan_, nullptr, [](void* c, int i, int) { auto* j = (Job*)c; j->e->exec(j->p, (uint32_t)i); }, &j, pool_->threads());
+        busy_.store(false, std::memory_order_release);
+        return true;
+    }
+private:
+    std::atomic<bool> busy_{false}, slow_{false}; bool any_ = false; JobPlan plan_; std::unique_ptr<NodePool> pool_;
+};
 
 // ---- the library file ----------------------------------------------------------------------------------------------------
 std::string programOf(const std::string& bundle) {
@@ -200,6 +240,8 @@ public:
         tailExt_ = (const clap_plugin_tail_t*)plug->get_extension(plug, CLAP_EXT_TAIL);
         gui_ = (const clap_plugin_gui_t*)plug->get_extension(plug, CLAP_EXT_GUI);
         timer_ = (const clap_plugin_timer_support_t*)plug->get_extension(plug, CLAP_EXT_TIMER_SUPPORT);
+        workers_ = (const clap_plugin_thread_pool_t*)plug->get_extension(plug, CLAP_EXT_THREAD_POOL);
+        if (workers_ && workers_->exec) helpers_ = Helpers::get();
         render_ = (const clap_plugin_render_t*)plug->get_extension(plug, CLAP_EXT_RENDER);
         readPorts();
         readParams();
@@ -310,7 +352,9 @@ public:
         p.audio_outputs = outBuf_.data(); p.audio_outputs_count = (uint32_t)outBuf_.size();
         const clap_input_events_t ie = events_.list(); const clap_output_events_t oe = outEvents();
         p.in_events = &ie; p.out_events = &oe;
+        inBlock_.store(true, std::memory_order_relaxed);
         const clap_process_status r = plug->process(plug, &p);
+        inBlock_.store(false, std::memory_order_relaxed);
         steady_ += frames; blocks_++; lastNs_ = (int64_t)nowNs();
         if (r == CLAP_PROCESS_ERROR || out_.empty()) return false;
         const Port& m = out_[0];
@@ -647,7 +691,13 @@ private:
             [](const clap_host_t* h, uint32_t w, uint32_t hh) { Instance* s = self(h); postMainFor(s, [s, w, hh] { if (s->open_ && s->resized_) s->resized_((int)w, (int)hh); }); return true; },
             [](const clap_host_t*) { return false; }, [](const clap_host_t*) { return false; },
             [](const clap_host_t*, bool) {}};
+        static const clap_host_thread_pool_t pool = {[](const clap_host_t* h, uint32_t n) {   // only from inside a block
+            Instance* s = self(h);
+            if (!tAudio || !s->helpers_ || !s->inBlock_.load(std::memory_order_relaxed)) return false;
+            return n == 0 || s->helpers_->run(s->plug, s->workers_, n);
+        }};
         static const struct { const char* id; const void* p; } all[] = {
+            {CLAP_EXT_THREAD_POOL, &pool},
             {CLAP_EXT_LOG, &log}, {CLAP_EXT_THREAD_CHECK, &thread}, {CLAP_EXT_LATENCY, &latency}, {CLAP_EXT_TAIL, &tail}, {CLAP_EXT_STATE, &state}, {CLAP_EXT_PARAMS, &params},
             {CLAP_EXT_AUDIO_PORTS, &ports}, {CLAP_EXT_NOTE_PORTS, &notePorts}, {CLAP_EXT_TIMER_SUPPORT, &timers}, {CLAP_EXT_GUI, &gui},
 #ifdef __linux__
@@ -670,6 +720,9 @@ private:
     const clap_plugin_gui_t* gui_ = nullptr;
     const clap_plugin_timer_support_t* timer_ = nullptr;
     const clap_plugin_render_t* render_ = nullptr;
+    const clap_plugin_thread_pool_t* workers_ = nullptr;
+    std::shared_ptr<Helpers> helpers_;
+    std::atomic<bool> inBlock_{false};
     std::vector<ParamInfo> shown_;
     std::map<uint32_t, Range> range_;
     std::vector<Port> in_, out_;
@@ -775,6 +828,9 @@ public:
 };
 }  // namespace
 
+void setPluginHelper(std::function<bool()> enter, std::function<void()> leave) {
+    std::lock_guard<std::mutex> g(gHelperM); gHelperEnter = std::move(enter); gHelperLeave = std::move(leave);
+}
 void setPluginMainPost(std::function<void(std::function<void()>)> post) {
 #ifdef __linux__
     RunLoop::setPost(post);

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The song's own tuning (30 Dec 2026): where each key of the keyboard sounds. The scene (model/scene.h, tuneText) hands it to every
 // instrument as "tun", whole numbers so that every computer reads the same:
 //   "<key of the first note> <shift> <step 1> <step 2> ... <the step that starts again>"     all but the first in 1/1000 cent

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The workshop behind an LFO (25 Dec 2026): five more shapes, and ten tools that change a wave before it moves a knob. One set for
 // the whole app: the modulators (mod_graph.h) and their pictures, Ballistic, the two-part synth. std only.
 //

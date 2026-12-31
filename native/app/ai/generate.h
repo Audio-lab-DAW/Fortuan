@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): the Generate engine (the page's Generate window, tasks FT-F15, GNX, GNC, GNM):
 //   Euclid    even hits (Bjorklund) per kit role, swing, humanize, velocity shapes, chance, rolls, hold, full kit
 //   Melody    hook forms (AABA, ABAB, AAAA), chord notes on strong beats, phrases end on the home note, roles

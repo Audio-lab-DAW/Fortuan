@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // MPE for plug-ins: every finger bends, presses and slides its own note. The engine names the fingers (Instrument::fingers); a finger's
 // note goes to the plug-in on a MIDI channel of its own (2 to 16; channel 1 is for everything else), as an MPE keyboard would send it, and
 // each format carries that in its own way (VST3: note expression, CLAP: note expression, Audio Units: MIDI). A plug-in that does not
@@ -38,6 +41,10 @@ public:
     explicit Fingers(Q& q, size_t most) : q_(q), most_(most) { clear(); }
     void mpe(bool on) { if (on != mpe_) { mpe_ = on; clear(); } }
     bool mpe() const { return mpe_; }
+    void takeFrom(const Fingers& o) {   // the fingers that are down go along to another wrapper of the same plug-in
+        if (mpe_ != o.mpe_) return;
+        std::copy(o.f_, o.f_ + FingerCtl::COUNT, f_); std::copy(o.ch_, o.ch_ + 16, ch_); std::copy(o.on_, o.on_ + 128, on_); std::copy(o.off_, o.off_ + 128, off_); clock_ = o.clock_; press_ = o.press_;
+    }
 
     void control(int kind, double v) {
         const int f = FingerCtl::finger(kind); F& x = f_[f];

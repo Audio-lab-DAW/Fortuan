@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Note lengths on ms and Hz dials (devices/note_lengths.h): the right-click menu, what the dial shows, the tempo, undo, files.
 // Part of extras_test.cpp (its App, seed and check).
 #pragma once

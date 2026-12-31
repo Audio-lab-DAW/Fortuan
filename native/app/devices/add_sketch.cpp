@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The drawings of the "+ Add effect" strip and the lot that gives a track one: see add_sketch.h for the rules.
 #include "devices/add_sketch.h"
 

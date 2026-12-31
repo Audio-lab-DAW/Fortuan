@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Vector FM (preset "vfm") and Orbit (preset "orb"), native (task NI run 7): the app's two FM synthesizers on a field of
 // particles. Written in C++ after the app's worklets 'al-vfm' and 'al-orb' (index.html, 'Vector FM (v0.176)', vfCore,
 // vfmCore, orbPhys, orbCore); both share one sound engine and differ only in how the particles move:

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: keeps the faces of the song's plug-ins (devices/plug_face.h) as the plug-ins stand. A plug-in is read when a
 // panel shows it; after that only what it says itself is followed: its values once per edit, and while a hand is on it in its own
 // window at most 30 times a second. Nothing runs while nothing changes.

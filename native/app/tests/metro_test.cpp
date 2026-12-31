@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the metronome's menu and tap tempo (Ilja, 24 Dec 2026), headless in the whole app. A right-click on the
 // metronome opens the menu over the bar; "Advanced" opens the rest beside it and the everyday part does not move; the
 // count-in, the accents, the levels, silent bars and tap tempo reach the settings and the engine's click line; the
@@ -390,7 +393,7 @@ int main(int argc, char** argv) {
     if (r.app->ui().layers().size() == layers0 + 1) {
       ui::View* menu = r.app->ui().layers().back();
       const SkRect mr = menu->winRect();
-      const SkPoint row{mr.left() + 60, mr.top() + 4 + 18};
+      const SkPoint row{mr.left() + 60, mr.top() + 109};  // under the "Tempo shows" pictures
       check(!mr.intersects(T->winRect()), "the menu does not cover the tempo: the taps show there");
       r.frames(20);
       r.png(out + "/5-tempo-menu.png", SkRect::MakeLTRB(mr.left() - 200, mr.top() - 10, mr.right() + 200, A->transportRow()->winRect().bottom()));

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan OS: the questions of the first start (Ilja's pick FS3, 27 Dec 2026): everything that can be found is found and chosen
 // already, and it still asks. The keyboard's letters come from what macOS remembers in this Mac's own memory (only read), the
 // place from its country, mice, keyboards, controllers and sound cards from the system. Also "Start fresh".
