@@ -142,6 +142,23 @@ static void tbAlloc() {
     E.tbK = dmax + 1; E.tbNodes = (int)N; E.tbDefN = 0;
     for (int i = 0; i < Eng::TBN; i++) { E.tbDyn[i].store(0); E.tbLastNote[i] = 0; }
 }
+// what must not leave the memory (mix/mem_lock.h): the queue, the shield, every track's own block, and the song's samples: short ones, which
+// are what an instrument plays, before long recordings, which are rendered ahead. The command thread, after a load, an edit, new clips
+static al::MemLock MLK; static std::atomic<bool> gMemStays{true};
+static void memStays() {
+    if (!SHIELD_HERE) return;
+    std::vector<al::MemLock::Part> v; auto add = [&](const auto& x) { if (!x.empty()) v.push_back(al::MemLock::part(x)); };
+    if (gMemStays.load() && E.graph) {
+        for (auto* x : {&SHD.hL, &SHD.hR, &SHD.xL, &SHD.xR, &SHD.pL, &SHD.pR, &SHD.cL, &SHD.cR, &SHD.bL, &SHD.bR, &E.qL, &E.qR, &E.cuRing}) add(*x);
+        for (auto& s : E.tbQ) { add(s.data); add(s.live); add(s.df); }
+        for (auto& n : E.graph->nodes) { add(n.oL); add(n.oR); add(n.preL); add(n.preR); }
+        std::vector<const std::vector<float>*> s; for (auto& b : E.audioCache) for (auto* c : {b.second.L.get(), b.second.R.get()}) if (c && !c->empty()) s.push_back(c);
+        std::sort(s.begin(), s.end(), [](auto* a, auto* b) { return a->size() != b->size() ? a->size() < b->size() : a < b; });
+        s.erase(std::unique(s.begin(), s.end()), s.end()); for (auto* c : s) add(*c);
+    }
+    MLK.want(std::move(v));
+}
+static std::string memJson() { return "{\"on\":" + std::string(tf(gMemStays.load())) + ",\"asked\":" + std::to_string(MLK.asked.load()) + ",\"locked\":" + std::to_string(MLK.locked.load()) + ",\"refused\":" + std::to_string(MLK.refused.load()) + ",\"rounds\":" + std::to_string(MLK.rounds.load()) + "}"; }
 // the page's live tracks by id, against the playing graph (command thread)
 static int tbResolveDecl() {
     BusGraph* g = E.graph; int n = 0;
@@ -174,6 +191,7 @@ static int plResolve() {
 static void quiesce() {
     E.source = 0;
     for (int i = 0; E.inRender.load() && !E.inSpin.load() && i < 200000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50));   // task SM: a waiting callback (inSpin) touches nothing
+    for (int i = 0; SHD.peek.load() && i < 40000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50));   // the shield looks at the queue
     tbHalt();   // task NB H26: and the playback path's thread off the graph
     E.pvEpoch.fetch_add(1);   // task VE3: both audio threads are off: whatever the caller changes in the graph now, the parameter table's found places are looked up again
 }

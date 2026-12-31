@@ -123,6 +123,8 @@ jobs:
           { echo "### Linux energy saver"; echo; echo '```'; tail -3 energy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Whole pixels - the song scrolls by them, icons are fitted to them
         run: build/fortuan_native_pixel_test --out nui-out/pixel
+      - name: Labs - their sound, their clock, the folder they keep in step through (docs/native-ui/labs.md)
+        run: build/fortuan_native_labs_test
       - name: Screens - recognised, the size that fits each, lines of one real thickness
         run: build/fortuan_native_screens_test --out nui-out/screens
       - name: Arrangement (stage 6) - Fractals with its vocals, drawn, played on the test clock, zoomed, muted
@@ -961,6 +963,14 @@ jobs:
             F=$(ls -t ~/Library/Logs/DiagnosticReports/Fortuan*Native*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 6000 "$F"; exit 1;; esac
           W=$(cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"); echo "window: $W"
           { echo "### Mac window"; echo; echo '```'; echo "$W"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Labs window - the page, its picks and its sound (docs/native-ui/labs.md)
+        run: |
+          L="$PWD/nui-out/lab"; rm -rf "$L"; mkdir -p "$L/settings/labs/check"
+          cp -R native/app/tests/labs_page "$L/settings/labs/check/site"
+          echo '{"docs":{"answers/web":{"pick":"B","at":1}}}' > "$L/settings/labs/check/in.json"
+          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --lab-check "$L/settings" check "$L" & P=$!; sleep 25; kill $P 2>/dev/null || true; wait $P || true )
+          cat "$L/lab.json" "$L"/settings/labs/check/out/*.json || true
+          grep -q 'all good' "$L"/settings/labs/check/out/*.json && grep -q '"rate":96000,"peak":0.5' "$L/lab.json" || { echo "::error title=Labs window::see nui-out/lab"; exit 1; }
       - name: A song opens with a double-click (GitHub's Macs only)
         if: runner.environment == 'github-hosted'
         run: tools/native-app/mac/test_open_song.sh "nui-out/Fortuan Native.app" tools/test-songs/Fractals_remake.421

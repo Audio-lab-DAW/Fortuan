@@ -656,6 +656,23 @@ static al::ref::Reference RFT;
 #include "../mix/pv_scrub.h"   // the song's sound under the hand (the Listen tool on the ruler)
 static al::pv::Scrub SCR;
 static std::atomic<thal::LiveSource*> gLiveSource{nullptr};   // the pads that play a song (liveSource)
+// a source of the app's own instead of the song: past the master's stages, straight to the output (thal::pullPlay)
+struct Pull {
+    std::atomic<thal::PullFn*> cur{nullptr}; std::atomic<bool> in{false}; std::mutex m;
+    void set(thal::PullFn f) {   // never the device's thread. When it returns, the source before is not called any more
+        std::lock_guard<std::mutex> g(m);
+        thal::PullFn* was = cur.exchange(f ? new thal::PullFn(std::move(f)) : nullptr);
+        while (in.load()) std::this_thread::sleep_for(std::chrono::microseconds(200));
+        delete was;
+    }
+    bool on() const { return cur.load(std::memory_order_relaxed) != nullptr; }
+    bool out(float* L, float* R, int n) {   // the device's thread
+        if (!on()) return false;
+        in.store(true); thal::PullFn* p = cur.load(); if (p) (*p)(L, R, n); in.store(false);
+        return p != nullptr;
+    }
+};
+static Pull PUL;
 static std::mutex gPreviewLock;   // the previews' one writer at a time (command thread, typed calls); never the command lock
 #include "../mix/sp_test.h"   // the Stage's test sound: a sound of the room's own, past every meter (docs/stage-space.md)
 static al::sptest::Player SPT;
@@ -671,9 +688,14 @@ static al::np::RoomEq NPQ;
 static al::np::RoomSweep NPW;
 static std::thread gRoomThread;
 #include "../mix/np_cards.h"   // several sound cards in step
+#include "../mix/carry_on.h"
+#include "../mix/due_gate.h"
+#include "../mix/mem_lock.h"
 static al::np::Cards NPK;
 namespace outb = al::outb;
+static bool shieldBusy();   // parts/shield.inc
 static const float* leaderChannel(void*, int ch, int chans, int n) {   // speakers: each output of the open device; the pairs that Outboards send to are theirs
+    if (shieldBusy()) return nullptr;   // the block is still being made: its other outputs are not ours to read (Outboards and speakers are never shielded, so there is nothing in them)
     if (const float* x = outb::hub().channel(ch, chans, n, al::outFirst(chans))) return x;
     return NPK.channel(ch, chans, n);
 }
@@ -748,6 +770,7 @@ void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: 
 static void renderProject(float* L, float* R, int frames);
 #include "parts/link.inc"
 #include "parts/render.inc"
+#include "parts/shield.inc"   // a block that is late is not heard as a hole
 #include "parts/meters.inc"
 #include "parts/twobuf.inc"
 #include "parts/modgraph.inc"
@@ -764,6 +787,7 @@ static void renderProject(float* L, float* R, int frames);
 #include "parts/early.inc"
 #include "parts/status.inc"
 #include "parts/device.inc"
+#include "parts/direct.inc"
 #include "parts/commands.inc"
 
 // ---- task NUI1: the library's API (thalamus.h) ------------------------------------------------------------------------
@@ -911,15 +935,17 @@ std::string applyScene(const al::SceneDoc& doc, bool fresh, uint32_t song, uint6
     valPlan(song, upto);
     return ::applyScene(doc, fresh);
 }
-std::string openOutput(const std::string& uid, double rate, int buffer, int upsample, const std::string& filter) {
+std::string openOutput(const std::string& uid, double rate, int buffer, int upsample, const std::string& filter, int direct) {
     std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
     Msg m;
     if (upsample) { m.v["upsample"] = std::to_string(upsample); m.v["upsampleFilter"] = filter; }
     if (!uid.empty()) m.v["uid"] = uid;
     if (rate > 0) m.v["rate"] = jnum(rate);
     if (buffer > 0) m.v["buffer"] = std::to_string(buffer);
-    return openDevice(m);
+    return openDirect(m, direct);
 }
+void pullPlay(PullFn f) { PUL.set(std::move(f)); RestPoke rp; }
+void pullStop() { PUL.set(nullptr); }
 void closeOutput() {
     std::lock_guard<std::mutex> l(E.cmdM);
     { std::lock_guard<std::mutex> g(E.pendLock); E.pending = false; E.pendGen++; }   // task NB 1.03: ends a wait
