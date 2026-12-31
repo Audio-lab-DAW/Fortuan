@@ -5,7 +5,8 @@
 
 ROOT is the drive. Results go to OUTDIR/results.jsonl (one line a file) and
 OUTDIR/progress.json. Nothing under ROOT is changed except OUTDIR.
-rights: "mine" (ROOT/Listening/Mine, may train), "study" (never train),
+rights: "mine" (listed in mine.txt beside this script: clearly Ilja's own, may train),
+"study" (never train; the default, also for everything in ROOT/Ilja's Picks),
 "ask" (project folders, owner not confirmed; treated as study until then).
 """
 import argparse, json, os, re, subprocess, sys, time
@@ -15,8 +16,9 @@ import numpy as np
 EXT = {'.wav', '.mp3', '.flac', '.aif', '.aiff', '.m4a', '.ogg', '.aac', '.opus', '.wma'}
 SR = 44100
 MAX_S = 600            # a longer file is measured on its first ten minutes
-FIRST = ['Listening', 'Music', 'Downloads', 'Cubase Projects', 'Bitwig Projects']
+FIRST = ["Ilja's Picks", 'Music', 'Downloads', 'Cubase Projects', 'Bitwig Projects']
 ASK = ('Cubase Projects/', 'Bitwig Projects/')
+MINE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mine.txt')
 NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 MAJ = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
 MIN = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
@@ -28,8 +30,11 @@ def rights(rel):
     low = rel.lower()
     if 'suno' in low or 'chatgpt' in low:
         return 'study'
-    if rel.startswith('Listening/Mine/'):
-        return 'mine'
+    if os.path.exists(MINE):               # one path a line, relative to ROOT; a folder ends with /
+        for line in open(MINE, encoding='utf-8'):
+            m = line.strip()
+            if m and (rel == m or (m.endswith('/') and rel.startswith(m))):
+                return 'mine'
     if rel.startswith(ASK):
         return 'ask'
     return 'study'
