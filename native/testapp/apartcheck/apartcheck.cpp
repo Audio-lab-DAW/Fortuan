@@ -96,6 +96,17 @@ void trouble(const PluginInfo& info, bool all) {
     plugUiSync([&] { need(!p->revive(std::vector<uint8_t>(poison.begin(), poison.end()), err), "and with them it does not come back (" + err + ")"); });
     plugUiSync([&] { p.reset(); other.reset(); });
     need(apartJson() == "[]", "no process is left");
+    {   // taken away while they call the app without a break: once a call came to one that was half gone (31 Dec 2026)
+        std::atomic<int> calls{0}, lost{0}; int made = 0; const int n = 150;
+        plugUiSync([&] { other = apartCreate(info, "Trouble", err); });   // keeps the process
+        for (int i = 0; i < n; i++) {
+            plugUiSync([&] { p = apartCreate(info, "Trouble", err); if (p && p->prepare(48000, 512, false, err)) { ++made; p->setEventSink([&, live = std::make_shared<int>(1)](uint32_t, uint32_t) { ++calls; rest(1); lost += *live != 1; }); p->setParam(4, 1); } });
+            const int had = calls; for (int k = 0; k < 40 && calls < had + 3; k++) { if (p) s.block(*p, kN); rest(1); }
+            plugUiSync([&] { p.reset(); });
+        }
+        plugUiSync([&] { other.reset(); });
+        need(made == n && calls > n && !lost, std::to_string(n) + " taken away while they call the app (" + std::to_string(calls) + " calls)");
+    }
     // two of one maker: whose doing it was, and one that ends often in a process of its own
     std::shared_ptr<PluginInstance> a, b; bool set = false;
     plugUiSync([&] { a = apartCreate(info, "One maker", err); b = apartCreate(info, "One maker", err); set = a && b && a->prepare(48000, 512, false, err) && b->prepare(48000, 512, false, err); });

@@ -116,7 +116,7 @@ struct Proc {
         r = std::move(reply); return true;
     }
     void end(const char* w) { bool no = false; if (stopping.compare_exchange_strong(no, true)) { stopWhy = w; kid.kill(); } }
-    std::atomic<bool> stopping{false}; std::string stopWhy;
+    std::atomic<bool> stopping{false}; std::atomic<const char*> stopWhy{nullptr};
     void read();
     ~Proc();
 };
@@ -245,6 +245,7 @@ public:
         struct Say { std::atomic<bool>& g; bool ok = false; ~Say() { g.store(!ok, std::memory_order_relaxed); } } say{gone};
         if (dead()) return false;
         const uint32_t was = sh->req.load(std::memory_order_relaxed);
+        if (pending && c.offline) for (int i = 0; i < 3000 && sh->ack.load(std::memory_order_acquire) != was && !dead(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(1));   // an export leaves nothing out
         if (pending) {   // the last block took too long
             if (sh->ack.load(std::memory_order_acquire) != was) { if ((int64_t)nowNs() - sentAt > kHungNs) proc->end("does not answer");
                 for (int k = 0; k < noteCount && nKept < kNotes; k++) if (!notes[k].on || nKept < kNotes / 2) { kept[nKept] = notes[k]; kept[nKept++].offset = 0; }   // or a key would hang: the ends of notes always
@@ -337,6 +338,8 @@ public:
         s.mine = blamed.load(); if (dead()) s.why = ln()->proc->why; else if (!s.active) s.why = "being set up";
         return s;
     }
+    // first of all nobody calls it any more: `line` is the last member to go, and until then the process's reader would still find it
+    ~Remote() override { if (const auto l = ln()) { std::lock_guard<std::mutex> g(l->proc->listM); l->proc->list.erase(l->id); } }
     void event(uint32_t kind, uint32_t arg) { std::lock_guard<std::mutex> g(cbM); if (sink) sink(kind, arg); }
 };
 
@@ -357,7 +360,7 @@ void Proc::read() {
     }
     kid.ended();
     { bool no = false; stopping.compare_exchange_strong(no, true); }
-    why = kid.why(); if (!stopWhy.empty()) why = stopWhy;
+    why = kid.why(); if (const char* w = stopWhy.load()) why = w;
     dead = true;
     { std::lock_guard<std::mutex> g(replyM); } replyCv.notify_all();
     std::lock_guard<std::mutex> g(listM);
