@@ -3,7 +3,7 @@
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Grid's patch you can touch, see grid_view.h.
 #include "devices/grid_view.h"
-#include "devices/emblems.h"
+#include "devices/fx_cards.h"
 #include "devices/grid_front.h"
 #include "devices/grid_help.h"
 #include "devices/grid_steps.h"
@@ -97,8 +97,9 @@ class KindRow : public ui::Button {
     glows = false;
     label()->setHidden(true);
     padding(0);
-    width(126).height(22);
+    width(k.dev ? kDevice : kModule).height(26);
   }
+  static constexpr float kModule = 126, kDevice = 148;
   void paint(SkCanvas* c, const ui::Ctx& x) override {
     if (hovered() || focused()) c->drawRRect(round(bounds(), 5), fill(withAlpha(x.th.ink, 0.1f)));
     ui::drawIcon(c, fIcon, SkRect::MakeXYWH(6, 4, 14, 14), cats()[fKind.cat].color);
@@ -214,7 +215,7 @@ void screen(SkCanvas* c, const Mod& m, const Kind& k, const SkRect& r, SkColor c
   c->save();
   c->clipRect(r, true);
   c->drawRect(r, fill(flatPage(0xff08090b)));
-  if (k.dev && drawEmblem(c, r, k.dev->type, 0)) { c->restore(); return; }
+  if (k.dev && drawFxPicture(c, r.makeInset(2, 2), k.dev->type, col)) { c->restore(); return; }
   c->drawRect(r.makeInset(.5f, .5f), stroke(white(.06f), 1));
   for (int q = 1; q < 4; ++q) c->drawLine(r.left() + r.width() * q / 4, r.top(), r.left() + r.width() * q / 4, r.bottom(), stroke(white(.045f), 1));
   c->drawLine(r.left(), r.centerY(), r.right(), r.centerY(), stroke(white(.045f), 1));
@@ -641,7 +642,7 @@ bool GridView::pointer(const PointerEvent& e, SkPoint p) {
   if (e.kind != PointerEvent::Up || fDrag == None) return false;
   const auto was = fDrag;
   fDrag = None;
-  if (was == Turn && fBig && p.y() < -8) {  // a dial dragged up out of the patch goes onto the front, its value as it was
+  if (was == Turn && toFront && toFront(p + SkPoint{winRect().left(), winRect().top()})) {  // a dial dragged up out of the patch goes onto the front, its value as it was
     Patch q = patch();
     const int i = q.find(fHeldId);
     const Kind* k = i >= 0 ? kind(q.mods[i].type) : nullptr;
@@ -769,27 +770,42 @@ void GridView::addMenu(SkPoint win, bool here, SkPoint cell) {
   auto fits = [this](const grid::Kind& k) { return k.fits(fHost.make); };  // an effect has no keys to follow, an instrument no track coming in
   auto card = std::make_unique<Card>("add module");
   Card* box = card.get();
-  box->row().gap(6).alignItems(0);
-  ui::View* col = nullptr;
+  box->gap(10);
+  // the columns first: whole devices stand in columns of their own, wider because their names are longer
+  std::vector<size_t> order;
+  for (size_t i = 0; i < cats().size(); ++i) { if (i != 6) order.push_back(i); if (i == 0) order.push_back(6); }  // Effects under I/O: both are short
+  std::vector<std::vector<size_t>> cols;
   int rows = 99;
-  for (size_t ci = 0; ci < cats().size(); ++ci) {
+  float wide = 20;
+  for (size_t ci : order) {
     int n = 1;
     for (auto& k : kinds()) if (k.cat == (int)ci && fits(k)) ++n;
     if (n == 1) continue;
-    if (rows + n > 12) { col = box->add<ui::View>(); col->gap(1); rows = 0; }  // the next column
+    if (rows + n > 12) { cols.push_back({}); rows = 0; wide += ((int)ci >= kDevices ? KindRow::kDevice : KindRow::kModule) + 6; }
     rows += n;
-    auto* h = col->add<ui::Label>(cats()[ci].name, 1, ui::Label::Mut, 600);
-    h->margin(4);
-    for (auto& k : kinds())
-      if (k.cat == (int)ci && fits(k))
-        col->add<KindRow>(k, [this, W, box, cell, type = k.type] {
-          W->closeLayer(box);
-          if (!ui::View::alive(this)) return;
-          Patch q = patch();
-          const int i = q.add(type, cell.x(), cell.y());
-          if (i >= 0) fSel = q.mods[i].id;
-          edit(q, "g");
-        });
+    cols.back().push_back(ci);
+  }
+  const bool two = wide > W->size().width() - 16;  // no room for all of them side by side: the devices go below
+  ui::View* line = nullptr;
+  bool below = false;
+  for (auto& groups : cols) {
+    const bool device = (int)groups[0] >= kDevices;
+    if (!line || (two && device && !below)) { line = box->add<ui::View>(); line->row().gap(6).alignItems(0); below = device; }
+    ui::View* col = line->add<ui::View>();
+    col->gap(1);
+    for (size_t ci : groups) {
+      col->add<ui::Label>(cats()[ci].name, 1, ui::Label::Mut, 600)->margin(4);
+      for (auto& k : kinds())
+        if (k.cat == (int)ci && fits(k))
+          col->add<KindRow>(k, [this, W, box, cell, type = k.type] {
+            W->closeLayer(box);
+            if (!ui::View::alive(this)) return;
+            Patch q = patch();
+            const int i = q.add(type, cell.x(), cell.y());
+            if (i >= 0) fSel = q.mods[i].id;
+            edit(q, "g");
+          });
+    }
   }
   W->closeLayersAbove(nullptr);
   W->openLayer(std::move(card), win, false, true)->focus();
@@ -1140,6 +1156,7 @@ GridWindow::GridWindow(std::string title, GridHost host, SkSize size) : fHost(ho
   fSteps->grow().shrink(1);
   fView = add<GridView>(std::move(host), true);
   fView->onEdited = [this] { fFront->refresh(); };
+  fView->toFront = [this](SkPoint w) { return fFront->winRect().contains(w.x(), w.y()); };
   fView->grow();
   fFront->onEdited = [this] { if (!fSteps->hidden()) fSteps->refresh(); };
   sync();

@@ -87,6 +87,7 @@ class GridView : public ui::View {
   SkPoint toWorld(SkPoint local) const { return {local.x() / fLook.z + fLook.x, local.y() / fLook.z + fLook.y}; }
   std::function<bool(SkRect&)> frameOf;  // small view: the part the big editor shows (points of the patch)
   void bigChanged();                     // the big editor opened or closed
+  std::function<bool(SkPoint win)> toFront;  // big: a dial let go there goes onto the front
   std::function<void()> onSteps;         // small view: show it as steps
 
  private:

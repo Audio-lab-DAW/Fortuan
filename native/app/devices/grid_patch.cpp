@@ -58,7 +58,7 @@ Knob ownSound() {
 // the app's devices that work inside a patch: a sound in, a sound out, nothing late, no files or other tracks of their own
 const std::vector<std::vector<const char*>> kInside = {
     {"etape", "ech", "tdelay", "bdelay", "vdelay", "hall", "reverb", "clouds", "blur", "kstone", "abac"},
-    {"drive", "sat", "heat", "crush", "wear", "bsig", "prism", "filter2", "afilt", "comb", "tide"},
+    {"drive", "sat", "heat", "crush", "wear", "prism", "filter2", "afilt", "comb", "tide"},
     {"comp", "glue", "ott", "gate", "trans", "clip", "dbus", "side", "mband", "deess"},
     {"phaser", "chorus", "shaper", "ftvs", "ftms", "ftsf", "fshift", "pshift", "dune", "chop", "pcard"},
     {"util", "imager", "widen", "ftrot", "rmat", "fila", "latt", "ceiba", "thrt", "serp", "colib"}};

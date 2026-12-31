@@ -303,6 +303,14 @@ void devicesInside() {
       auto dv = al::deviceRegistry().at("grfx")(c);
       dv->init(j);
       dv->ready();
+      {
+        auto own = al::deviceRegistry().at(k.dev->type)(c);
+        al::JValue none;
+        al::parseJson("{}", none, e);
+        own->init(none);
+        own->ready();
+        check(own->addedLatency() == 0, k.name + " by itself is not late");
+      }
       check(dv->addedLatency() == 0, k.name + " is not late");
       std::vector<float> L((size_t)N), R((size_t)N);
       for (int at = 0, b = first; at < N; at += b, b = 128) { b = std::min(b, N - at); c.currentFrame = at; dv->process(x.data() + at, x.data() + at, L.data() + at, R.data() + at, b); }
@@ -900,7 +908,13 @@ int main(int argc, char** argv) {
     // drag a dial up out of the patch: onto the front, its value as it was
     const double fb = p("lfo", "rate"), vol = p("out", "lvl");
     const SkPoint b = knobAt("out", "lvl");
-    drag(b, {b.x(), W->winRect().top() - 30});
+    const SkRect fr = under(D->gridWindow(), "device front")->winRect();
+    drag(b, {b.x(), fr.bottom() + 20});
+    ready();
+    check(front() == had, "a dial let go above the patch but beside the front is only turned");
+    app->arrangement()->undo();
+    ready();
+    drag(b, {b.x(), fr.centerY()});
     ready();
     check(front() == had + 1 && std::fabs(p("out", "lvl") - vol) < 1e-6, "a dial dragged up goes onto the front and keeps its value");
     check(std::fabs(p("lfo", "rate") - fb) < 1e-9, "nothing else moved");
@@ -994,8 +1008,7 @@ int main(int argc, char** argv) {
     dev::deviceFrom(file, dev::grid::Make::Instrument, &why, D->soundIn);
     check(S->audio.size() == had, "opened twice, the sound is there once");
     check(dev::deviceFrom(dev::deviceText(g(), dev::grid::Make::Instrument), dev::grid::Make::Instrument, &why, D->soundIn).get("mods").at(0).get("p").get("buf").str().empty(), "a file without its sound asks for one");
-    app->arrangement()->undo();
-    ready();
+    for (int i = 0; i < 3; ++i) { app->arrangement()->undo(); ready(); }  // Cables, Steps, the file
     check(mods().at(0).get("p").get("buf").str().empty(), "undo takes it out of the module");
     D->chain()->panel("inst")->editGrid(before, "g");
     ready();

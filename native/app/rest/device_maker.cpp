@@ -43,7 +43,7 @@ void renderDevice(AppCore& app, const Value& g, Make make, std::function<void(st
   const dev::DeviceDef* grid = dev::Catalog::get().inst("grid");
   const dev::DeviceDef* fx = make == Make::Instrument ? nullptr : dev::Catalog::get().fx(make == Make::Notes ? "grnt" : "grfx");
   if (!grid || (make != Make::Instrument && !fx)) return no("Could not render sound");
-  Value inst = fm::objWith(grid->start, fm::key("type"), Value::str("grid"));
+  Value inst = fm::objWith(grid->start, fm::key("preset"), Value::str("grid"));
   std::vector<Value> chain;
   if (fx) {  // heard on the Grid's own first sound
     const Value f = dev::newFx(*fx, "x");

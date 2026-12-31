@@ -191,6 +191,7 @@ void FrontView::build() {
 
   ui::View* left = add<ui::View>();
   left->gap(4).width(124).shrink(0);
+  if (fWindow && items.empty()) left->row().width(230);  // the front is one line high
   auto* title = left->add<ui::Button>(name.empty() ? std::string("Name Device") : name);
   title->tip = "Rename this device";
   title->onClick = [this, name] {

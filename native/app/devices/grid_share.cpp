@@ -202,7 +202,7 @@ void drawFrontPicture(SkCanvas* c, const SkRect& r, const Value& front, SkColor 
 }
 
 // ------------------------------------------------------------------------------------------------- the moving screen
-FrontScreen::FrontScreen(std::string kind, SkColor color) : fKind(std::move(kind)), fColor(color) { width(150).shrink(1).alignSelf(4); }
+FrontScreen::FrontScreen(std::string kind, SkColor color) : fKind(std::move(kind)), fColor(color) { width(150).shrink(1).alignSelf(3); }
 
 void FrontScreen::heard(const std::vector<NoteIn>& in, float level, bool stopped) {
   fLevel = level;
