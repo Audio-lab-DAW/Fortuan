@@ -345,6 +345,8 @@ Right-click a clip, Groove, Extract groove: how early, late, loud and soft it pl
 Another clip gets it from the same menu or with a click in the Groove window. Code: `song/groove.*` (reading, places, storing),
 `rest/groove_window.*` (window, menu, commands), `arrange/clip_groove.cpp` (what the clip shows).
 
+- **What it goes on:** the selected clips; with none selected all clips of the selected track, or of a group's tracks. The heading
+  says so ("Bass: 2 clips"). The list shows whole rows, and there is one sentence of help at a time.
 - **Nothing to commit.** A groove is a setting of the clip. The notes and the hits really stand where it puts them, so the note
   editor, the sound, exports and copies all agree; each one keeps where it came from (`n.gr`, `warp.pts[i].o`). Timing, Accents,
   Before / After and Take it off work at any time later, also in a song that was saved and opened.
