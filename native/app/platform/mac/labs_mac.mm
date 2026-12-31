@@ -235,7 +235,7 @@ bool openLab(const LabWindow& w) {
   return true;
 }
 
-int labCheck(const std::string& dir, const std::string& id, const std::string& out, const std::string& script) {
+int labCheck(const std::string& dir, const std::string& labId, const std::string& out, const std::string& script) {
   [NSApplication sharedApplication];
   NSApp.activationPolicy = NSApplicationActivationPolicyRegular;
   [NSFileManager.defaultManager createDirectoryAtPath:ns(out) withIntermediateDirectories:YES attributes:nil error:nil];
@@ -264,17 +264,17 @@ int labCheck(const std::string& dir, const std::string& id, const std::string& o
   }).detach();
   checking = true;
   LabWindow w;
-  w.id = id; w.title = "Lab"; w.before = LabDesk::before(48000, true);
-  w.desk = std::make_shared<LabDesk>(dir, id, true, std::move(o));
+  w.id = labId; w.title = "Lab"; w.before = LabDesk::before(48000, true);
+  w.desk = std::make_shared<LabDesk>(dir, labId, true, std::move(o));
   w.output = [] { return std::string("48 kHz, 24 bit, straight to the DAC"); };
   w.outputs = [] { return std::vector<ui::MenuItem>(); };
   w.watch = [](const void*, std::function<void()>) {};
   openLab(w);
   [NSApp activateIgnoringOtherApps:YES];
   auto after = [](double s, void (^b)(void)) { dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(s * NSEC_PER_SEC)), dispatch_get_main_queue(), b); };
-  after(4, ^{ if (!script.empty()) [labsOpen()[id].web evaluateJavaScript:ns(script) completionHandler:^(id, NSError* e) { if (e) std::printf("script: %s\n", e.description.UTF8String); }]; });
+  after(4, ^{ if (!script.empty()) [labsOpen()[labId].web evaluateJavaScript:ns(script) completionHandler:^(id, NSError* e) { if (e) std::printf("script: %s\n", e.description.UTF8String); }]; });
   after(12, ^{
-    [labsOpen()[id].web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage* i, NSError*) {
+    [labsOpen()[labId].web takeSnapshotWithConfiguration:nil completionHandler:^(NSImage* i, NSError*) {
       if (NSData* t = i.TIFFRepresentation) [[[NSBitmapImageRep imageRepWithData:t] representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:ns(out + "/lab.png") atomically:YES];
       std::lock_guard g(h->mx);
       std::ofstream(out + "/lab.json") << "{\"rate\":" << h->asked << ",\"peak\":" << h->peak << ",\"loud\":" << h->loud << "}\n";
