@@ -258,6 +258,11 @@ void testAgain() {
   check(r.S() && !r.S()->first() && r.S()->step() == Setup::kAgain, "again: it asks what to keep");
   if (!r.S()) return;
   check(!r.S()->covered(Setup::Middle) && r.app->arrangement()->song() == mine, "again: the user's own song stays, nothing is covered");
+  for (const char* program : {"reaper", "fortuan"}) {
+    r.S()->chosen("keys", program);
+    r.settle(.2);
+    check(r.P().text("look.theme") == "light" && r.P().text("mixer.like") == "fortuan", std::string("again: shortcuts of ") + program + " leave a theme of one's own");
+  }
   r.shot("again");
   r.S()->keep("song", false);
   r.settle(.3);

@@ -123,6 +123,10 @@ jobs:
           { echo "### Linux energy saver"; echo; echo '```'; tail -3 energy.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Whole pixels - the song scrolls by them, icons are fitted to them
         run: build/fortuan_native_pixel_test --out nui-out/pixel
+      - name: Labs - their sound, their clock, the folder they keep in step through (docs/native-ui/labs.md)
+        run: build/fortuan_native_labs_test
+      - name: Screens - recognised, the size that fits each, lines of one real thickness
+        run: build/fortuan_native_screens_test --out nui-out/screens
       - name: Arrangement (stage 6) - Fractals with its vocals, drawn, played on the test clock, zoomed, muted
         run: |
           cmake --build build --target almodel
@@ -721,6 +725,7 @@ jobs:
           build/Release/fortuan_native_mouse_test.exe --out nui-out/mouse || bad="$bad mouse"
           build/Release/fortuan_native_picker_test.exe --out nui-out/picker || bad="$bad picker"
           build/Release/fortuan_native_setup_test.exe --out nui-out/setup || bad="$bad setup"
+          build/Release/fortuan_native_screens_test.exe --out nui-out/screens || bad="$bad screens"
           build/Release/fortuan_native_decks_test.exe --out nui-out/decks || bad="$bad decks"
           build/Release/fortuan_native_clip_menu_test.exe --out nui-out/clip-menu --engine || bad="$bad clip_menu"
           build/Release/fortuan_native_groove_test.exe --out nui-out/groove --engine || bad="$bad groove"
@@ -953,6 +958,14 @@ jobs:
             F=$(ls -t ~/Library/Logs/DiagnosticReports/Fortuan*Native*.ips 2>/dev/null | head -1); [ -z "$F" ] || head -c 6000 "$F"; exit 1;; esac
           W=$(cat nui-out/window/window.json 2>/dev/null || echo "no window on this machine"); echo "window: $W"
           { echo "### Mac window"; echo; echo '```'; echo "$W"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Labs window - the page, its picks and its sound (docs/native-ui/labs.md)
+        run: |
+          L="$PWD/nui-out/lab"; rm -rf "$L"; mkdir -p "$L/settings/labs/check"
+          cp -R native/app/tests/labs_page "$L/settings/labs/check/site"
+          echo '{"docs":{"answers/web":{"pick":"B","at":1}}}' > "$L/settings/labs/check/in.json"
+          ( "nui-out/Fortuan Native.app/Contents/MacOS/Fortuan Native" --lab-check "$L/settings" check "$L" & P=$!; sleep 25; kill $P 2>/dev/null || true; wait $P || true )
+          cat "$L/lab.json" "$L"/settings/labs/check/out/*.json || true
+          grep -q 'all good' "$L"/settings/labs/check/out/*.json && grep -q '"rate":96000,"peak":0.5' "$L/lab.json" || { echo "::error title=Labs window::see nui-out/lab"; exit 1; }
       - name: A song opens with a double-click (GitHub's Macs only)
         if: runner.environment == 'github-hosted'
         run: tools/native-app/mac/test_open_song.sh "nui-out/Fortuan Native.app" tools/test-songs/Fractals_remake.421
@@ -1052,7 +1065,7 @@ jobs:
   web:
     # the same C++ app built to WebAssembly (Skia on WebGL 2): the browser preview, 'tools/native-app/dev.sh preview'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45   # the build alone takes 17 to 28 minutes
+    timeout-minutes: 75   # a slow machine needed 40 for compiling alone (30 Dec 2026)   # the build alone takes 17 to 28 minutes
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
       - name: Tools
