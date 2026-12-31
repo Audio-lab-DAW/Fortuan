@@ -277,6 +277,7 @@ const std::map<std::string, Entry>& table() {
   static const std::map<std::string, Entry> m = {
       // ------------------------------------------------------------------------------------------------ General
       {"general.splash", {"Splash screen", [](const P& p) { p.win(); p.box(-10, -2, 20, 8, p.acc, 4); p.line(-5, 2, 3, 2, p.t.bg, 1.5f); }}},
+      {"general.startSound", {"Start sound", [](const P& p) { p.win(); p.dot(-7, 4, 3, p.acc); p.line(-4, 4, -4, -6, p.acc, 1.8f); p.line(-4, -6, 4, -8, p.acc, 1.8f); p.line(4, -8, 4, 2, p.acc, 1.8f); p.dot(1, 2, 3, p.acc); }}},
       {"general.fullScreen", {"Full screen", [](const P& p) { p.frame(-19, -12, 38, 24, p.lo, 3); p.arrow(-4, -2.5f, -14, -8.5f, p.hi); p.arrow(4, 2.5f, 14, 8.5f, p.hi); }}},
       {"general.startScreen", {"Start screen", [](const P& p) { p.win(); for (int i = 0; i < 3; ++i) p.box(-15.5f + i * 11, -4, 9, 12, i == 0 ? p.acc : p.dim(p.hi, 0.55f), 2); }}},
       {"general.tooltips", {"Tooltips", [](const P& p) { p.pointer(-15, -2, p.hi); p.box(-5, -11, 24, 13, p.unit, 3); p.line(-1, -7, 14, -7, p.t.bg, 1.4f); p.line(-1, -3, 9, -3, p.t.bg, 1.4f); }}},
@@ -492,6 +493,7 @@ const std::map<std::string, Entry>& table() {
       {"live.edgeThick", {"Thick edge", [](const P& p) { liveEdge(p, 0, 3.4f); }}},
       {"live.black", {"Black", [](const P& p) { p.box(-17, -11, 34, 22, SK_ColorBLACK, 2); p.box(-13, -6, 12, 5, p.trk, 1); p.box(1, 1, 12, 5, p.org, 1); }}},
       {"live.bigParts", {"Larger parts", [](const P& p) { p.box(-19, -8, 11, 16, p.lo); p.box(-6, -8, 12, 16, p.org); p.box(8, -8, 11, 16, p.lo); }}},
+      {"arrange.partFlags", {"Song parts as flags", [](const P& p) { for (int i = 0; i < 2; ++i) { const float x = -16 + i * 18.f; p.box(x, -11, 2, 22, p.lo); p.box(x + 2, -11, 11, 8, i ? p.org : p.trk); } }}},
       {"live.readyCheck", {"Ready check at Live button", [](const P& p) { for (int i = 0; i < 3; ++i) { p.box(-17, -11 + i * 8.5f, 5, 5, i == 2 ? p.org : p.dim(p.lo, 0.9f)); p.box(-8, -10 + i * 8.5f, 24, 3, p.trk); } }}},
       {"live.stepBack", {"Tools step back", [](const P& p) { for (int i = 0; i < 4; ++i) p.box(-18 + i * 9.5f, -11, 7.5f, 5, p.dim(p.lo, 0.35f)); p.box(-18, -2, 20, 5, p.trk); p.box(-6, 6, 24, 5, p.org); }}},
       {"arrange.phStyle=logic", {"Hairline", [](const P& p) { playheadLook(p, p.hi, 1, 0); }}},

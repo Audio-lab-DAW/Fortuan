@@ -1,9 +1,14 @@
 // The About window's "How it works" (Ilja, 29 and 30 Dec 2026): the simple framework map, from the hands to the ears. The parts,
 // their names and what is coming come from docs/framework-map/map.json, compiled in, so the map changes with the program.
 // The plan is fixed, so that no lines cross (as on the map's pages): what you play, the engine and what you hear on one line;
-// your files, the song and the screen under it; the background and online work at the foot. Nothing here moves.
+// your files, the song and the screen under it; the background and online work at the foot.
+// Three moves, all different (Ilja, 31 Dec 2026), drawn as an overlay so that the map under them is never painted again:
+// - it opens: one light runs once from the hands to the ears, and each part on the way answers;
+// - the pointer on a part: a line is drawn round it and its connection fills. Then it stands still;
+// - now and then, much slower: a glow goes from box to box. Between two of them no frame is drawn at all.
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -13,10 +18,12 @@
 #include "core/ui/soon.h"
 #include "core/ui/theme.h"
 #include "frame/about_parts.h"
+#include "frame/axolotl.h"
 #include "frame/json.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkFont.h"
 #include "include/core/SkPathBuilder.h"
+#include "include/core/SkPathMeasure.h"
 #include "include/core/SkRRect.h"
 #include "yoga/Yoga.h"
 
@@ -45,17 +52,6 @@ const Icon& mapIcon(const std::string& name) {
   }();
   for (auto& e : all) if (e.first == name) return e.second;
   return all[7].second;  // fx
-}
-
-// what a colour says: the kind of thing that flows. A light and a dark set, as on the map's pages.
-SkColor kindInk(const Theme& t, const std::string& kind) {
-  const bool light = SkColorGetR(t.panel) + SkColorGetG(t.panel) + SkColorGetB(t.panel) > 384;
-  if (kind == "sound") return light ? 0xff0b8a78 : 0xff2fd0b5;   // colour: the map's sound
-  if (kind == "notes") return light ? 0xff6a47d6 : 0xffb39bff;   // colour: the map's notes and dials
-  if (kind == "song") return light ? 0xff1d6fc4 : 0xff6fb2ff;    // colour: the map's song
-  if (kind == "screen") return light ? 0xffc23a6c : 0xffff9fc0;  // colour: the map's screen
-  if (kind == "work") return light ? 0xff9a6600 : 0xfff2bd57;    // colour: the map's background work
-  return light ? 0xff5d6775 : 0xff9aa4b2;                        // colour: the map's online
 }
 
 SkPaint fill(SkColor c) { SkPaint p; p.setAntiAlias(true); p.setColor(c); return p; }
@@ -95,10 +91,18 @@ class PartView : public View {
   explicit PartView(Part p) : fP(std::move(p)) { tip = fP.tip; }
   Shape shape = Row;
   float u = 1;
+  SkRect slot = SkRect::MakeEmpty();             // where it stands, in the map's points
+  std::function<void(PartView*, bool)> onHover;  // the pointer came or left
+  void hoverChanged() override { invalidate(); if (onHover) onHover(this, hovered()); }
+  const std::string& kind() const { return fP.kind; }
+  SkPoint picture() const {  // the middle of its picture, in the map's points
+    const float is = shape == Small ? 16.f : 22.f;
+    return shape == Tall ? SkPoint{slot.centerX(), slot.top() + 8 + is / 2} : SkPoint{slot.left() + 6 + is / 2, slot.centerY()};
+  }
   std::string describe() const override { return fP.name + (fP.soon ? " (soon)" : ""); }
   void paint(SkCanvas* c, const Ctx& x) override {
     const SkRect r = bounds();
-    const SkColor ink = kindInk(x.th, fP.kind);
+    const SkColor ink = mapInk(x.th, fP.kind);
     if (hovered() && !tip.empty()) c->drawRRect(SkRRect::MakeRectXY(r, ctlCorner(5), ctlCorner(5)), fill(withAlpha(ink, 0.12f)));
     if (fP.soon) drawSoonLine(c, x.th, r, ctlCorner(5));
     const float is = (shape == Small ? 16 : 22) * u;
@@ -126,7 +130,7 @@ class PartView : public View {
 
 struct Group { std::string title; std::vector<Part> parts; };
 
-class Map : public MapSide {
+class Map : public MapSide, NowAndThen {
  public:
   explicit Map(const AboutInfo& info) {
     const res::Blob* b = res::find("map/framework.json");
@@ -152,11 +156,13 @@ class Map : public MapSide {
         (std::string(key) == "columns" ? fColumns : fRows).push_back(std::move(out));
       }
     }
+    fLayers = addAboutPic(*this, 0, "path", "Two paths", "Sound first, screen after", nullptr);
     fColumns.resize(4);
     fRows.resize(2);
     const auto make = [this](const Part& p, PartView::Shape s) {
       PartView* v = add<PartView>(p);
       v->shape = s;
+      v->onHover = [this](PartView* p, bool in) { point(p, in); };
       return v;
     };
     // you play (and your files, on the second line)
@@ -179,6 +185,7 @@ class Map : public MapSide {
     const auto put = [u](PartView* v, float x, float y, float w, float h) {
       if (!v) return;
       v->u = u;
+      v->slot = SkRect::MakeXYWH(x, y, w, h);
       place(v, x * u, y * u, w * u, h * u);
     };
     const auto column = [&](const std::vector<PartView*>& l, float x) {
@@ -194,9 +201,13 @@ class Map : public MapSide {
     put(fFiles, 32, 402, 174, 58);
     put(fSong, 278, 402, 184, 58);
     put(fScreen, 578, 402, 184, 58);
-    for (size_t k = 0; k < 2; ++k)
+    fLayers->u = u;
+    place(fLayers, 818 * u, 392 * u, 200 * u, kPicH * u);
+    for (size_t k = 0; k < 2; ++k) {
+      const float row = fFoot[k].size() > 6 ? 23 : 34;  // a third row still stands in the box
       for (size_t i = 0; i < fFoot[k].size(); ++i)
-        put(fFoot[k][i], 32 + 506 * float(k) + 157 * float(i % 3), 522 + 34 * float(i / 3), 152, 30);
+        put(fFoot[k][i], 32 + 506 * float(k) + 157 * float(i % 3), 522 + row * float(i / 3), 152, std::min(30.f, row));
+    }
   }
 
   void paint(SkCanvas* c, const Ctx& x) override {
@@ -226,9 +237,9 @@ class Map : public MapSide {
     text("From your hands to your ears.", 32, 74, 400, 12.5f, x.th.lab);
     box(rect(24, 96, 190, 254), "You play");
     box(rect(270, 96, 500, 254), "Sound engine · 421Thalamus");
-    c->drawRRect(SkRRect::MakeRectXY(rect(270, 96, 500, 254).makeInset(1, 1), winCorner(8), winCorner(8)), stroke(kindInk(x.th, "sound"), 1.5f * u));
+    c->drawRRect(SkRRect::MakeRectXY(rect(270, 96, 500, 254).makeInset(1, 1), winCorner(8), winCorner(8)), stroke(mapInk(x.th, "sound"), 1.5f * u));
     box(rect(826, 96, 190, 254), "You hear");
-    const SkColor notes = kindInk(x.th, "notes"), sound = kindInk(x.th, "sound"), song = kindInk(x.th, "song"), screen = kindInk(x.th, "screen");
+    const SkColor notes = mapInk(x.th, "notes"), sound = mapInk(x.th, "sound"), song = mapInk(x.th, "song"), screen = mapInk(x.th, "screen");
     arrow(218, 190, 266, 190, notes);
     text("notes", 242, 208, 600, 11, notes, 0.5f);
     arrow(774, 190, 822, 190, sound);
@@ -255,14 +266,164 @@ class Map : public MapSide {
     float kx = 160;  // the key to the colours, beside the Back button
     for (const auto& [kind, what] : {std::pair<const char*, const char*>{"notes", "Notes and dials"}, {"sound", "Sound"}, {"song", "Your song"},
                                     {"screen", "What you see"}, {"work", "Background work"}, {"net", "Online"}}) {
-      c->drawRRect(SkRRect::MakeRectXY(rect(kx, 621, 9, 9), 2 * u, 2 * u), fill(kindInk(x.th, kind)));
+      c->drawRRect(SkRRect::MakeRectXY(rect(kx, 621, 9, 9), 2 * u, 2 * u), fill(mapInk(x.th, kind)));
       text(what, kx + 14, 630, 400, 11.5f, x.th.lab);
       kx += 30 + utf8::width(x.text.inter(400, 11.5f * u), what) / u;
     }
     text("Runs on " + fPlatforms, kMapW - 24, 630, 400, 11.5f, x.th.lab, 1);
+    useOverlay();
+  }
+
+  // ---- the three moves
+  void come() override {
+    stilled();
+    Side::come();
+    fLayers->open();
+    if (standing()) return;
+    fComing = fOpen = true;
+    animate();
+  }
+  void stilled() override {
+    fComing = fOpen = fSlow = false;
+    fOpenAt = fSlowAt = -1;
+    fOver = nullptr;
+    fRound.end();
+    never();
+  }
+  bool tick(double now) override {
+    bool more = false;
+    if (fComing) more = fComing = Side::tick(now);
+    if (fOpen) {
+      if (fOpenAt < 0) fOpenAt = now;
+      fOpen = now < fOpenAt + kOpen;
+      more |= fOpen;
+      if (!fOpen) after(kRest);
+    }
+    more |= fRound.step(now);
+    overlayMoved();
+    return more;
+  }
+  void slowTick(double now) override {
+    if (hidden() || fOpen) return;
+    const bool may = NowAndThen::may() && !fOver;  // nobody looks, or the pointer shows something: later
+    if (!fSlow && !may) { after(kRest); return; }
+    if (!fSlow) fSlowAt = now;
+    fSlowK = float((now - fSlowAt) / kSlow);
+    fSlow = fSlowK < 1 && may;
+    overlayMoved();
+    after(fSlow ? 0.05 : kRest);  // 20 pictures a second while it glows
+  }
+
+  void paintOverlay(SkCanvas* c, const Ctx& x) override {
+    c->save();
+    c->scale(fU, fU);
+    if (fOpen && fOpenAt >= 0) paintOpen(c, x, float(x.now - fOpenAt));
+    if (fSlow) paintSlow(c, x, fSlowK);
+    if (fOver) paintPart(c, x, fRound.at(x.now));
+    c->restore();
   }
 
  private:
+  static constexpr double kOpen = 2.8, kSlow = 11, kRest = 25;  // seconds
+
+  void point(PartView* p, bool in) {
+    if (!in && fOver != p) return;  // the next part has it already
+    fOver = in ? p : nullptr;
+    fRound.w.jump(0);
+    fRound.to = 0;
+    fRound.pend = false;
+    if (in) { fRound.aim(1, 0.45); if (Tween::instant) fRound.end(); else animate(); }
+    overlayMoved();
+  }
+
+  // the light from the hands to the ears: along the notes' arrow, through the pictures of the engine's chain, out to the speakers
+  void paintOpen(SkCanvas* c, const Ctx& x, float t) {
+    const SkColor notes = mapInk(x.th, "notes"), sound = mapInk(x.th, "sound");
+    const auto ring = [&](const PartView* p, float at, SkColor col) {  // answers once, from the moment `at`
+      const float k = (t - at) / 0.6f;
+      if (k <= 0 || k >= 1) return;
+      const SkPoint m = p->picture();
+      c->drawCircle(m, 14 + 7 * easeOut(k), stroke(withAlpha(col, 1 - k), 2));
+    };
+    for (size_t i = 0; i < fYou.size(); ++i) ring(fYou[i], 0.15f + 0.1f * float(i), notes);
+    if (fChain.empty()) return;
+    const float y = fChain[0]->picture().y(), from = 0.55f, dur = 1.35f;
+    SkPathBuilder b;
+    b.moveTo(218, 190).lineTo(262, 190).cubicTo(278, 190, 278, y, 296, y).lineTo(744, y).cubicTo(762, y, 762, 190, 778, 190).lineTo(820, 190);
+    const SkPath way = b.detach();
+    SkPathMeasure m(way, false);
+    const float len = m.getLength(), k = (t - from) / dur, tail = 110, head = (len + tail) * easeInOut(std::clamp(k, 0.f, 1.f));
+    if (k > 0 && k < 1) {
+      constexpr int kSteps = 6;
+      for (int i = 0; i < kSteps; ++i) {  // the tail, fainter to its end
+        const float a = std::clamp(head - tail * float(i + 1) / kSteps, 0.f, len), z = std::clamp(head - tail * float(i) / kSteps, 0.f, len);
+        SkPathBuilder s;
+        if (z <= a || !m.getSegment(a, z, &s, true)) continue;
+        SkPaint p = stroke(withAlpha(a < 56 ? notes : sound, 0.9f * (1 - float(i) / kSteps)), 4);
+        p.setStrokeCap(SkPaint::kButt_Cap);
+        c->drawPath(s.detach(), p);
+      }
+      SkPoint at;
+      SkVector dir;
+      if (head < len && m.getPosTan(head, &at, &dir)) c->drawCircle(at, 4.5f, fill(x.th.ink));
+    }
+    // when the light passes a part: the time at which the eased way reaches its picture
+    const auto passes = [&](float d) {
+      const float w = std::clamp(d / (len + tail), 0.f, 1.f);
+      return from + dur * (w < 0.5f ? std::cbrt(w / 4) : 1 - std::cbrt(2 * (1 - w)) / 2);
+    };
+    const float start = 44 + (len - 44 - 448 - 42) / 2;  // the way's length up to x = 296: a straight, then one of two equal bends
+    for (const PartView* p : fChain) ring(p, passes(start + p->picture().x() - 296), sound);
+    for (size_t i = 0; i < fHear.size(); ++i) ring(fHear[i], passes(len) + 0.1f * float(i), sound);
+  }
+
+  // the slow one: a glow on the boxes' edges, one after the other
+  void paintSlow(SkCanvas* c, const Ctx& x, float k) {
+    static const struct { float l, t, w, h; const char* kind; } kBox[] = {
+        {24, 394, 190, 74, "song"}, {270, 394, 200, 74, "song"}, {24, 96, 190, 254, "notes"}, {270, 96, 500, 254, "sound"}, {826, 96, 190, 254, "sound"}, {570, 394, 200, 74, "screen"}};
+    constexpr float n = 6, span = 2;  // each glows for two steps: the next one starts while it is brightest
+    for (int i = 0; i < 6; ++i) {
+      const float q = (k * (n + span - 1) - float(i)) / span;
+      if (q <= 0 || q >= 1) continue;
+      const float a = std::sin(q * (float)M_PI);
+      const SkRect r = SkRect::MakeXYWH(kBox[i].l, kBox[i].t, kBox[i].w, kBox[i].h);
+      const SkColor col = mapInk(x.th, kBox[i].kind);
+      const float rad = winCorner(8) / fU;
+      c->drawRRect(SkRRect::MakeRectXY(r.makeOutset(2, 2), rad + 2, rad + 2), stroke(withAlpha(col, 0.16f * a * a), 6));
+      c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), stroke(withAlpha(col, 0.7f * a * a), 1.5f));
+    }
+  }
+
+  // the pointer on a part: a line round it, and its connection
+  void paintPart(SkCanvas* c, const Ctx& x, float k) {
+    const PartView* p = fOver;
+    const SkColor col = mapInk(x.th, p->kind());
+    const float rad = ctlCorner(5) / fU;
+    SkPathMeasure m(SkPath::RRect(SkRRect::MakeRectXY(p->slot, rad, rad)), true);
+    SkPathBuilder s;
+    if (k > 0 && m.getSegment(0, m.getLength() * std::min(k, 1.f), &s, true)) c->drawPath(s.detach(), stroke(col, 1.5f));
+    const auto fills = [&](float x0, float y0, float x1, float y1, SkColor to) {
+      if (k > 0) c->drawLine(x0, y0, x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, stroke(withAlpha(to, 0.4f), 7));
+    };
+    const auto in = [&](const std::vector<PartView*>& l) { return std::find(l.begin(), l.end(), p) != l.end(); };
+    if (in(fYou)) fills(220, 190, 262, 190, col);
+    else if (in(fHear)) fills(818, 190, 776, 190, col);
+    else if (p == fFiles) fills(220, 431, 262, 431, col);
+    else if (p == fSong) { fills(370, 388, 370, 358, col); fills(476, 431, 564, 431, col); }
+    else if (p == fScreen) fills(564, 431, 476, 431, col);
+    else if (const auto it = std::find(fChain.begin(), fChain.end(), p); it != fChain.end()) {  // where its sound comes from and goes to
+      const SkPoint at = p->picture();
+      if (it != fChain.begin()) fills(at.x() - 16, at.y(), (*(it - 1))->picture().x() + 16, at.y(), col);
+      if (it + 1 != fChain.end()) fills(at.x() + 16, at.y(), (*(it + 1))->picture().x() - 16, at.y(), col);
+    }
+  }
+
+  bool fComing = false, fOpen = false, fSlow = false;
+  double fOpenAt = -1, fSlowAt = -1;
+  float fSlowK = 0;
+  PicView* fLayers = nullptr;  // the way through the layers, in the free place beside the screen
+  PartView* fOver = nullptr;
+  Glide fRound;
   std::vector<Group> fColumns, fRows;
   std::string fPlatforms;
   std::vector<PartView*> fYou, fChain, fSide, fHear, fFoot[2];
@@ -271,6 +432,17 @@ class Map : public MapSide {
 };
 
 }  // namespace
+
+// what a colour says: the kind of thing that flows. A light and a dark set, as on the map's pages.
+SkColor mapInk(const Theme& t, const std::string& kind) {
+  const bool light = SkColorGetR(t.panel) + SkColorGetG(t.panel) + SkColorGetB(t.panel) > 384;
+  if (kind == "sound") return light ? 0xff0b8a78 : 0xff2fd0b5;   // colour: the map's sound
+  if (kind == "notes") return light ? 0xff6a47d6 : 0xffb39bff;   // colour: the map's notes and dials
+  if (kind == "song") return light ? 0xff1d6fc4 : 0xff6fb2ff;    // colour: the map's song
+  if (kind == "screen") return light ? 0xffc23a6c : 0xffff9fc0;  // colour: the map's screen
+  if (kind == "work") return light ? 0xff9a6600 : 0xfff2bd57;    // colour: the map's background work
+  return light ? 0xff5d6775 : 0xff9aa4b2;                        // colour: the map's online
+}
 
 MapSide* addAboutMap(View& parent, const AboutInfo& info) { return parent.add<Map>(info); }
 
