@@ -1,8 +1,8 @@
 # The framework: what comes next
 
 Ilja wants the inside of Fortuan to get better round after round, with research, ideas and their picks. This list is where a next
-session starts. Ilja picks in the Framework Lab (https://claude.ai/artifact/GLehow1n3Y4n5APRsHxxsc; its files are in the project
-folder `framework-lab/`, picks in its database, `lab/picks`): build what is picked, add new rounds behind the open one, at least two.
+session starts. Ilja picks in the Desktop SDK, part "Inside Fortuan" (project folder `sdk/parts/framework`, picks `answers/framework.*`):
+build what is picked. A question goes there only when it is a matter of taste (`sdk/review/RULES.md`); what has one right answer is built.
 
 The order that everything follows: what is played goes to the engine first, the sound card second, the song and the screen last.
 
@@ -12,6 +12,11 @@ The order that everything follows: what is played goes to the engine first, the 
 - Push arpeggiator and strums: handed over 40 ms ahead, placed by the engine.
 - A song edited while it plays: the new version takes over in 0.07 ms (0.14 at most, 120 times measured on Linux, 5 tracks, blocks of
   128 and 64), without a gap. A single pointer swap would gain nothing.
+
+- Steady timing (Ilja's pick S15, 27 Nov): a played note sounds one buffer after it was played (8 ms at most), at its own sample
+  (`steadyHold`, `applyLiveQuantum`). `tools/native-lab/nb_steady_check.py` measures it on the recorded sound.
+- The playhead, the levels and the spectra wait for the ear (`arrange/heard.h`, `ThalEngine::late`). `beatNow()` is the heard place, for
+  what is drawn; `edgeBeat()` is the engine's, for what is sent to it.
 
 ## Next, in this order
 1. Measure computer keys on a real Mac, Windows and Fortuan OS computer: `quickKeys().first` counts the presses that came the short way,
@@ -25,3 +30,6 @@ The order that everything follows: what is played goes to the engine first, the 
 5. A test that plays a million notes and finds every lost or stuck one.
 6. Key to sound, measured with a cable from the output to the input.
 7. MIDI 2.0 moves of single named notes still go by the app's thread.
+8. Pad lights: the MIDI thread answers a hit with the light itself (`ctl/direct.*`). Wait for the Push lights of PR 1957.
+9. The played tracks render 128 samples at once (`scene.inc`, `quantum`), so a buffer of 32 or 64 does not make a key faster yet. A
+   shorter quantum for them alone; check first that automation and modulators sound the same.

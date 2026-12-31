@@ -994,18 +994,18 @@ class ThalEngine : public Engine {
   static constexpr double kLateMost = 0.5;
   void meterIn(thal::MeterFrame& f) {
     const double late = std::min(thal::position().late, kLateMost);
-    std::lock_guard<std::mutex> g(fWaitM);
-    if (late < 0.008 && fWait.empty()) { meterFrame(f); return; }  // less than half a picture: not worth a copy
-    fWait.push_back({std::chrono::steady_clock::now() + std::chrono::microseconds((int64_t)((late - 0.004) * 1e6)), std::move(f)});
+    std::lock_guard<std::mutex> g(fLateM);
+    if (late < 0.008 && fLate.empty()) { meterFrame(f); return; }  // less than half a picture: not worth a copy
+    fLate.push_back({std::chrono::steady_clock::now() + std::chrono::microseconds((int64_t)((late - 0.004) * 1e6)), std::move(f)});
     f = {};
     takeDue();
   }
-  void metersDue() { std::lock_guard<std::mutex> g(fWaitM); takeDue(); }
-  void takeDue() {  // under fWaitM
-    for (const auto now = std::chrono::steady_clock::now(); !fWait.empty() && (fWait.front().first <= now || fWait.size() > 64); fWait.pop_front()) meterFrame(fWait.front().second);
+  void metersDue() { std::lock_guard<std::mutex> g(fLateM); takeDue(); }
+  void takeDue() {  // under fLateM
+    for (const auto now = std::chrono::steady_clock::now(); !fLate.empty() && (fLate.front().first <= now || fLate.size() > 64); fLate.pop_front()) meterFrame(fLate.front().second);
   }
-  std::mutex fWaitM;  // before fM
-  std::deque<std::pair<std::chrono::steady_clock::time_point, thal::MeterFrame>> fWait;
+  std::mutex fLateM;  // before fM
+  std::deque<std::pair<std::chrono::steady_clock::time_point, thal::MeterFrame>> fLate;
   void meterFrame(thal::MeterFrame& f) {
     Line ln;
     ln.t = std::move(f.t);

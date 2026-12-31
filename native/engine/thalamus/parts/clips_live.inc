@@ -140,7 +140,15 @@ static void dropLater(const Eng::LiveEv& e) {
     }
     E.lvLaterN.store(k, std::memory_order_relaxed);
 }
-static void liveClock(int frames) { E.lvT0 = (int64_t)(E.lvClock.next((double)E.cbInNs.load(std::memory_order_relaxed) * 1e-3, frames, std::max(1.0, E.rate.load(std::memory_order_relaxed))) * 1e3); }
+static void liveClock(int frames) {
+    const double rate = std::max(1.0, E.rate.load(std::memory_order_relaxed)), now = (double)E.cbInNs.load(std::memory_order_relaxed) * 1e-3;
+    double at = E.lvClock.next(now, frames, rate);
+    // the card calls earlier or later from now on (its share of the buffer was changed): eight in a row on one side, start anew there
+    const int side = std::fabs(now - at) < 0.25e6 * frames / rate ? 0 : now > at ? 1 : -1;
+    E.lvOff = side && side * E.lvOff >= 0 ? E.lvOff + side : side;
+    if (std::abs(E.lvOff) >= 8) { E.lvOff = 0; E.lvClock.reset(); at = E.lvClock.next(now, frames, rate); }
+    E.lvT0 = (int64_t)(at * 1e3);
+}
 // once a callback: what came since the last one gets its moment
 static void applyLive(BusGraph* g, int frames) {
     const int64_t now = steadyNs(); const double rate = std::max(1.0, E.rate.load(std::memory_order_relaxed));
