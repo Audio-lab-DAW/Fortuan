@@ -184,10 +184,10 @@ void testEditGroups(Rig& R) {
   R.A->edited(true);
   R.settle();
   auto drift = [&](const std::string& lead) {  // the furthest a moment of the take lies from itself on another microphone, in beats
-    double far = 0;
+    double apart = 0;
     for (double s = 1; s <= 8; s += .25)
-      for (int t = 0; t < N; ++t) far = std::max(far, std::fabs(R.S->beatOfSecond(*R.clip("a" + std::to_string(t)), s + (t == 5 ? .5 : 0)) - R.S->beatOfSecond(*R.clip(lead), s)));
-    return far;
+      for (int t = 0; t < N; ++t) apart = std::max(apart, std::fabs(R.S->beatOfSecond(*R.clip("a" + std::to_string(t)), s + (t == 5 ? .5 : 0)) - R.S->beatOfSecond(*R.clip(lead), s)));
+    return apart;
   };
   check(same(R.S->beatOfSecond(*R.clip("a0"), 3), 8.4) && drift("a0") < 1e-6, "every microphone follows, none drifts (" + std::to_string(drift("a0")) + " beats)");
   check(!R.clip("z")->warpOn, "the bass is not warped");
@@ -197,7 +197,7 @@ void testEditGroups(Rig& R) {
   R.S->setWarp("a5", true, &w, false);
   R.A->edited(true);
   R.settle();
-  check([&] { double far = 0; for (double s = 1; s <= 8; s += .25) far = std::max(far, std::fabs(R.S->beatOfSecond(*R.clip("a0"), s) - R.S->beatOfSecond(*R.clip("a5"), s + .5))); return far < 1e-6 && drift("a0") < 1e-6; }(), "any of them may lead");
+  check([&] { double apart = 0; for (double s = 1; s <= 8; s += .25) apart = std::max(apart, std::fabs(R.S->beatOfSecond(*R.clip("a0"), s) - R.S->beatOfSecond(*R.clip("a5"), s + .5))); return apart < 1e-6 && drift("a0") < 1e-6; }(), "any of them may lead");
   R.A->select({"a0"}, false);
   R.A->openWarpView("a0");
   R.settle(.6);
@@ -225,9 +225,9 @@ void testEditGroups(Rig& R) {
     R.S->setWarp("a0", true, &w, false);
     R.A->edited(true);
     R.settle();
-    double far = 0;
-    for (double s = 1; s <= 8; s += .25) far = std::max({far, std::fabs(R.S->beatOfSecond(*R.clip("a5"), s + gap) - R.S->beatOfSecond(*R.clip("a0"), s)), std::fabs(R.S->beatOfSecond(*R.clip("a3"), s) - R.S->beatOfSecond(*R.clip("a0"), s))});
-    check(R.clip("a5")->warpOn && far < 1e-4, "with tempo changes in the song too (" + std::to_string(far) + ", " + std::to_string(gap) + " s)"); }
+    double apart = 0;
+    for (double s = 1; s <= 8; s += .25) apart = std::max({apart, std::fabs(R.S->beatOfSecond(*R.clip("a5"), s + gap) - R.S->beatOfSecond(*R.clip("a0"), s)), std::fabs(R.S->beatOfSecond(*R.clip("a3"), s) - R.S->beatOfSecond(*R.clip("a0"), s))});
+    check(R.clip("a5")->warpOn && apart < 1e-4, "with tempo changes in the song too (" + std::to_string(apart) + ", " + std::to_string(gap) + " s)"); }
   while (song() != was && R.S->canUndo()) undo();
 
   // ---- repeats: a corner pulled on one repeats all

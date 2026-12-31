@@ -3,9 +3,9 @@
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Push live performer: what goes on adapting to the player in Perform. Three kinds, each with its own switch, and one for all:
 //   Timing    how early or late each pad is hit against the others: the clock that follows the player leaves it out
-//   Variants  a variation that is played again at its place comes up sooner on other free pads
+//   Variants  a variation that is held, and those like it in the same part, come up sooner on the other free pads
 //   Shapes    free pads played the same way for three rounds are offered as a new shape. Nothing is mapped before map()
-// No sound that is being repeated changes: a free pad keeps its variation at a place for as long as it is played there (pin).
+// Free pads take the next variation in every round (Table::variation). A pad that is held plays what it played last, in every round.
 // Everything here is the app's thread; the sound thread only reads Bias.
 #pragma once
 #include <atomic>
@@ -28,13 +28,14 @@ struct Offer { Shape shape; std::vector<Link> links; bool any() const { return !
 class Adapt {
  public:
   void load(const Section* s, const std::vector<Vary>& v);  // another loop: all is forgotten. The section must stay
-  void mapped() { fPads.clear(); fRecent.clear(); start(); fRefused.clear(); like(0); }  // learned anew
-  void start();                                             // the loop begins again: its rounds count from 0
+  void mapped();                                            // learned anew: nothing is held any more
+  void start();                                             // the loop begins again: its rounds count from 0. What is held stays
   void set(Adapting a) { fSet = a; if (!shapes()) fOffer = {}; show(); }
   const Adapting& get() const { return fSet; }
-  void unpin();                                             // the player asked for others: a dial was turned
+  void hold(int pad, bool on);                              // a free pad plays the same in every round, as it did last
+  bool held(int pad) const { return pad >= 0 && pad < Bias::PADS && fBias && fBias->held[(size_t)pad].load(std::memory_order_relaxed) >= 0; }
   // one hit in Perform, beat as Deck::Heard says it
-  void hit(const Learned& l, int pad, double beat, double bpm, Plays::Kind kind, int slice, int vary, float vel);
+  void hit(const Learned& l, int pad, double beat, double bpm, Plays::Kind kind, int slice, int vary, float vel, int base = -1);
   bool look(const Learned& l, double beat);                 // now and then; true: there is an offer, or it is gone
   const Offer& offer() const { return fOffer; }
   Offer take(std::vector<Hit>& hits);                       // yes: its links, and what was played for them
@@ -50,13 +51,15 @@ class Adapt {
   void like(float keep);
   void newRound(long long r);
   struct Timing { double late = 0; int n = 0; };
-  struct Pin { int slice = 0; int vary = 0; double at = 0; long long round = 0; };
+  struct Pin { int base = 0, id = 0; long long round = 0; };  // id: as in Bias::pin
+  void favour(int id);
   const Section* fSong = nullptr;
   Adapting fSet;
   std::shared_ptr<Bias> fBias;
   std::map<int, Timing> fPads;
   std::vector<double> fRecent;                  // the last hits' distance from their places, seconds
-  std::map<int, std::vector<Pin>> fPins;        // by pad
+  std::map<int, std::vector<Pin>> fPins;        // by pad: what it played where, last
+  std::vector<Vary> fVary;
   std::vector<float> fLike;
   std::vector<Hit> fFree;                       // on free pads, the last rounds
   std::set<std::vector<int>> fRefused;

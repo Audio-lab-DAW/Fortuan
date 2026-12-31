@@ -424,6 +424,30 @@ int pushWindowChecks(const std::string& out) {
       wait(.8);
       shot("shapeshift.png");
       check(!d.learned().shapes.empty(), "shapes are found: " + std::to_string(d.learned().shapes.size()));
+      ShapeshiftAdapt* ad = W3->adapt();
+      ad->sync();
+      frames(2);
+      const size_t pads = d.learned().links.size();
+      int free = -1;
+      for (int i = 0; i < 64 && free < 0; ++i) if (songs.pad(i, 100).says == SongPads::Says::Variation) free = i;
+      const PushControl* fp = nullptr;
+      for (const PushControl& k : pushControls()) if (k.kind == PushControl::Pad && k.num == 36 + free) fp = &k;
+      check(free >= 0 && fp, "there is a free pad");
+      if (fp) {
+        PointerEvent e;
+        e.kind = PointerEvent::Down; e.button = 1;
+        sc->pointer(e, sc->where(fp->x + fp->w / 2, fp->y + fp->h / 2, 2));
+        frames(2);
+        check(d.held(free), "a right click on a free pad: it keeps its variation");
+        shot("shapeshift-held.png");
+      }
+      check(!ad->clear()->hidden() && ad->undo()->hidden(), "Clear Map is there, nothing to undo yet");
+      click(ad->clear(), {8, 8});
+      frames(2);
+      check(d.learned().links.empty() && ad->clear()->hidden() && !ad->undo()->hidden(), "Clear Map: empty, with a way back");
+      click(ad->undo(), {8, 8});
+      frames(2);
+      check(d.learned().links.size() == pads && !d.learning(), "Undo: the map is back");
     }
     {  // a song file dropped on it becomes a loop (a made-up split: everything is drums)
       clipfx::Buf w;
