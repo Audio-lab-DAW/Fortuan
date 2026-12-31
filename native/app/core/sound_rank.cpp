@@ -6,9 +6,11 @@
 #include <memory>
 #include <sstream>
 
+#include "arrange/draw_util.h"
 #include "core/sound_page.h"
 #include "core/ui/face_button.h"
 #include "core/ui/widgets.h"
+#include "frame/settings.h"
 
 namespace fn {
 
@@ -178,7 +180,57 @@ class AsioBox : public ui::Box {
   SoundPage::Asio fNow;
 };
 
+class BigDelay : public ui::View {
+ public:
+  BigDelay() { width(20).height(38).shrink(0); }
+  bool hitSelf(SkPoint) const override { return false; }
+  std::string describe() const override { return fText; }
+  void set(const std::string& t) { if (t != fText) { fText = t; fW = 0; invalidate(); } }
+  void paint(SkCanvas* c, const ui::Ctx& x) override {
+    const float w = std::ceil(ui::textW(x, fText, 32)) + 1;
+    if (w != fW) { fW = w; width(w); relayout(); }
+    ui::textAt(c, x, fText, 0, 31, 32, x.th.ink);
+  }
+
+ private:
+  std::string fText;
+  float fW = 0;
+};
+
+// The delay between a note and the ear, big enough to read while playing a buffer size against it (Ilja, 31 Dec 2026)
+class DelayBox : public ui::Box {
+ public:
+  DelayBox() : ui::Box(ui::Box::Panel, 8, true) {
+    row().alignItems(1).gap(14).padding(10, 14).shrink(0);
+    fMs = add<BigDelay>();
+    ui::View* words = add<ui::View>();
+    words->grow().shrink(1).gap(2);
+    words->add<ui::Label>("Delay to your ears", 2, ui::Label::Ink);
+    fHow = words->add<ui::Label>("", 1, ui::Label::Mut);
+    fHow->lines(2);
+    show();
+  }
+  std::string describe() const override { return "delay now"; }
+  void wake(double) override {
+    for (const ui::View* v = this; v; v = v->parent()) if (v->hidden()) return;  // another page is open: laidOut() begins again
+    show();
+    wakeAt(now() + 0.5);  // with the page's own read-outs
+  }
+  void laidOut() override { wakeAt(now() + 0.5); }
+
+ private:
+  void show() {
+    auto live = [](const char* id) { auto& l = frame::settingLive()[id]; return l.value ? l.value() : std::string("–"); };
+    fMs->set(live("audio.nowDelay"));
+    fHow->setText(live("audio.nowRate"));
+  }
+  BigDelay* fMs;
+  ui::Label* fHow;
+};
+
 }  // namespace
+
+void addDelayBox(ui::View* page) { page->add<DelayBox>(); }
 
 void addAsioBox(ui::View* page, SoundPage& sound) { page->add<AsioBox>(sound); }
 

@@ -418,6 +418,41 @@ void windowAndMenu(Rig& R) {
   R.A->select({"bass", "loop", "hats"}, false);
   R.settle(.1);
   R.shot("6-three-clips");
+  {  // whole rows of grooves, and no clip selected: the selected track's
+    ui::View* list = nullptr;
+    std::vector<ui::View*> tiles;
+    bool one = false;
+    std::function<void(ui::View*)> each = [&](ui::View* v) {
+      if (v->describe() == "scroll" && !list) list = v;
+      if (std::fabs(v->winRect().height() - 48) < .5f && std::fabs(v->winRect().width() - 129) < .5f) tiles.push_back(v);
+      one |= v->describe() == "Bass: 2 clips";
+      for (auto& k : v->children()) each(k.get());
+    };
+    each(rest::findSheet("groove"));
+    bool whole = list && !tiles.empty();
+    if (list) for (ui::View* t : tiles) whole &= t->winRect().bottom() <= list->winRect().bottom() + .5f || t->winRect().top() >= list->winRect().bottom() - .5f;
+    check(whole, "the list shows whole rows (" + std::to_string(tiles.size()) + " grooves)");
+    R.A->select({}, false);
+    R.A->selectTrack(3);
+    R.settle(.1);
+    each(rest::findSheet("groove"));
+    R.shot("6b-a-track");
+    std::string text;
+    std::function<void(ui::View*)> words = [&](ui::View* v) { if (!v->hidden()) text += v->describe() + "\n"; for (auto& k : v->children()) words(k.get()); };
+    words(rest::findSheet("groove"));
+    check(one || text.find("Bass: 2 clips") != std::string::npos, "no clip selected: it takes the clips of the selected track");
+    check(R.click("Triplet shuffle") && R.clip("bass2")->groove && R.clip("bass")->groove, "and puts the groove on them");
+    R.S->undo();
+    R.A->edited(true);
+    R.A->selectNoTrack();
+    R.settle(.1);
+    R.shot("6c-nothing");
+    text.clear();
+    words(rest::findSheet("groove"));
+    check(text.find("No clip selected") == std::string::npos && text.find("Select the clips") == std::string::npos, "nothing selected: one sentence, in the picture");
+    R.A->select({"bass", "loop", "hats"}, false);
+    R.settle(.1);
+  }
   check(R.click("Take it off") && !R.clip("bass")->groove && !R.clip("loop")->groove, "Take it off, for all selected clips");
   R.S->undo();
   R.A->edited(true);

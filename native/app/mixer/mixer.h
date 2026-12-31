@@ -47,6 +47,7 @@ struct MixerOpts {
   static const char* viewName(int v);
   static int viewOf(const std::string& id);
   int view = kConsole;
+  bool focusFold = false;  // Focus: the large channel under the rows is folded away to its name
   // the Stage view: from where one looks at the room (RoomCam::View), how it is turned, how large it is, and whether the
   // first echoes of the picked sound are drawn (mixer/stage.h)
   int stCam = 0;
@@ -563,6 +564,7 @@ class MixerPanel : public View {
   std::function<void(const MixerOpts&)> onOpts;  // AppCore keeps them in the settings
   std::function<void(const std::string&)> runCmd;  // AppCore: runs a registry command (the Master's Fit to headroom)
   std::function<std::vector<ui::MenuItem>(int track, const std::string& fxId)> modeItems;  // AppCore: a merged device's modes
+  std::function<bool(int track)> devicesBelow;  // AppCore: this track's devices are open under the Mixer, in sight (Focus then leaves its dials to them)
   std::function<void(int track, const std::string& fxId)> goDevice;  // AppCore: shows a track's devices, at one of them
   // a singer of a Vocal in the hand: the Stage tells the Vocal window (singerHeld), the window the Stage (StagePane::singerMoved)
   std::function<void(int track, int singer, double x, double y)> singerHeld;

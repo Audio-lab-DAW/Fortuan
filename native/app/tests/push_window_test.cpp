@@ -343,7 +343,13 @@ int pushWindowChecks(const std::string& out) {
   frames(3);
   check(!app->controllers()->hub().push(), "no Push is on");
   shot("window-nopush.png");
-  if (ui::View* s = named(V, "Practise on picture")) click(s, mid(s));
+  {
+    int said = 0;
+    std::function<void(ui::View*)> count = [&](ui::View* v) { if (v->hidden()) return; said += v->describe().find("No Push") != std::string::npos; for (auto& k : v->children()) count(k.get()); };
+    count(V);
+    check(said == 0, "that no Push is there stands once, in the head, and nowhere else (" + std::to_string(said) + ")");
+  }
+  click(V->picture(), spot("pad36"));
   Push1* q = app->controllers()->hub().push();
   check(q && app->controllers()->hub().practising(), "Practise on the picture: a Push without a Push");
   if (q) {

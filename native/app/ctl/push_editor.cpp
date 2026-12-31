@@ -76,7 +76,7 @@ void PushPicture::paint(SkCanvas* c, const ui::Ctx& x) {
   for (const PushControl& k : pushControls()) {
     const SkRect r = rectOf(k);
     if (k.kind == PushControl::Screen) {
-      paintPushScreen(c, r, ps, x);
+      paintPushScreen(c, r, ps, x, live ? "Press any pad" : "No Push 1 connected");
     } else if (k.kind == PushControl::Knob) {
       p.setColor(SkColorSetRGB(52, 52, 57));
       c->drawOval(r, p);

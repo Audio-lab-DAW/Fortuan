@@ -112,7 +112,7 @@ const std::map<std::string, Icon>& icons() {
   static const std::map<std::string, Icon> m = {
       // ---- general, help
       {"general.sendSearches", [](const P& p) { p.magnifier(-7, -3, 6, p.hi); p.arrow(6, 5, 16, -5, p.acc); }},
-      {"crash.send", [](const P& p) { p.sheet(-15, -10); p.line(-7.5f, -5, -7.5f, 2, p.rec, 2); p.dot(-7.5f, 6, 1.4f, p.rec); p.arrow(5, 0, 17, 0, p.acc); }},
+      {"crash.reports", [](const P& p) { p.sheet(-15, -10); p.line(-7.5f, -5, -7.5f, 2, p.rec, 2); p.dot(-7.5f, 6, 1.4f, p.rec); p.arrow(5, 0, 17, 0, p.acc); }},
       {"trouble.reports", [](const P& p) { p.sheet(-15, -10); p.poly({{-13, 5}, {-10, 1}, {-7, 4}, {-3, -2}}, p.acc, 1.5f); p.arrow(5, 0, 17, 0, p.acc); }},
       {"help.setup", [](const P& p) { for (int i = 0; i < 3; ++i) { p.check(-11, -7 + i * 7, 2.6f, p.ok); p.line(-4, -7 + i * 7, 14, -7 + i * 7, p.hi, 1.8f); } }},
       {"help.benchmarkLight", [](const P& p) { gaugeAt(p, 70); }},

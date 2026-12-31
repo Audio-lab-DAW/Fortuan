@@ -1152,6 +1152,7 @@ class ArrangeScreen : public View, public ClipsHost {
   bool trackPicked(int t) const;  // selected: one of several, or the one that shows as selected
   bool trackShown(int t) const { return t == selTrack && !fSelNone && !masterSelected(); }  // drawn as the selected track
   std::function<void()> onSelMaster;
+  std::function<void()> onTrackShown;  // another track, none or the Master shows as the selected one
   const song::Meter& masterNow() const { return fMasterNow; }  // the master's meter
   void selectTrack(int t);                          // sets selTrack and tells onSelTrack when it changed
   // task SPB: tells the engine which tracks must answer at once: the selected one, the armed one, the open piano roll's

@@ -355,6 +355,7 @@ int main(int argc, char** argv) {
   const bool known = r.until(3, [&] { return text("audio.nowRate").find("kHz") != std::string::npos; });
   check(known, "Running now: " + text("audio.nowDevice") + "; " + text("audio.nowRate") + "; delay " + text("audio.nowDelay") + "; dropouts " + text("audio.nowDrops"));
   check(r.named(text("audio.nowRate")) != nullptr, "Running now: the page shows it");
+  check(r.named("delay now") && r.named(text("audio.nowDelay")) && r.named(text("audio.nowDelay"))->winRect().height() > 35, "The delay stands large at the top");
   check(settingChoices()["audio.output"].size() == 3 && settingChoices()["audio.outPair"].size() == 2, "The lists hold 2 outputs and the pairs 1 + 2 and 3 + 4");
   r.shot(out + "/audio.png");
   const long long d0 = drawn();

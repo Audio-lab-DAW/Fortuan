@@ -768,6 +768,9 @@ class GenerateWindow : public ui::Box {
     else {
       const gen::Heard* h = S.tab == gen::Match ? hear() : nullptr;
       fAi.generated = gen::make(S, fT, h);
+      std::vector<std::pair<float, float>> first;
+      for (const auto& n : fAi.generated) if (n.s < fT.off + 2 - 1e-3) first.push_back({(float)(n.s - fT.off), (float)std::clamp(n.v, 0.0, 1.0)});
+      fPad->hits(std::move(first));
       fPut = gen::laneFor(S, fT, h);
       std::vector<pr::LaneChord> names;
       if (S.tab == gen::Chords) names = fPut.empty() ? gen::chordsOf(S, fT) : fPut;

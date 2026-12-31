@@ -6,6 +6,7 @@
 #include <memory>
 #include <sstream>
 
+#include "bench/heat.h"
 #include "core/ui/flat.h"
 #include "core/ui/materials.h"
 #include "core/ui/resources.h"
@@ -52,6 +53,8 @@ bool readSign(NoteLine& n) {
   else if (kind == "fixed") n.kind = NoteLine::Fixed;
   else { n.big = false; return false; }
   n.area = n.text.substr(gap + 1, end - gap - 1);
+  if (const size_t c = n.area.find(", "); c != std::string::npos) { n.system = n.area.substr(c + 2); n.area.resize(c); }
+  if (n.area == "Fortuan OS") n.system = n.area;
   size_t k = end + 1;
   while (k < n.text.size() && n.text[k] == ' ') ++k;
   n.text = n.text.substr(k);
@@ -182,14 +185,28 @@ void addLine(View* to, const NoteLine& n) {
   wide(h, n.title, 2, Label::Ink, 400, 2);
 }
 
-// dot and name of a line in a column; the same in the column and in the box over it, so nothing moves
-void fillName(View* to, const NoteLine& n) {
+std::string firstSentence(const std::string& s) {
+  const size_t end = s.find(". ");
+  return end == std::string::npos ? s : s.substr(0, end + 1);
+}
+bool saysMore(const NoteLine& n) { return firstSentence(n.detail).size() < n.detail.size(); }
+
+struct Words : View {  // the pointer belongs to the row
+  bool hitSelf(SkPoint) const override { return false; }
+};
+
+// dot, name and sentence of a line in a column; the same in the column and in the box over it, so nothing moves
+void fillName(View* to, const NoteLine& n, bool all) {
   to->row().gap(8).padding(3, 6);
   to->add<KindMark>(n.kind);
-  wide(to, n.title, 2, Label::Ink, 400, 3);
+  View* words = to->add<Words>();
+  words->grow().shrink(1).gap(1);
+  words->width(0);
+  words->add<Label>(n.title, 2, Label::Ink, 500)->lines(3);
+  if (!n.detail.empty()) words->add<Label>(all ? n.detail : firstSentence(n.detail), 2, Label::Lab)->lines(all ? 12 : 6);
 }
 
-// The box with the sentence about the line under the pointer. It lies over the lines below instead of pushing them away, so
+// The box with all that is said about the line under the pointer. It lies over the lines below instead of pushing them away, so
 // the list stands still while the pointer goes down it. One for the whole list; the pointer goes through it.
 class NoteBox : public View {
  public:
@@ -202,15 +219,11 @@ class NoteBox : public View {
   void show(View* row, const NoteLine& n) {
     fRow = row;
     clearChildren();
-    fillName(add<View>(), n);
-    View* more = add<View>();
-    YGNodeStyleSetPadding(more->node(), YGEdgeLeft, 22);
-    YGNodeStyleSetPadding(more->node(), YGEdgeRight, 6);
-    YGNodeStyleSetPadding(more->node(), YGEdgeBottom, 6);
-    Label* l = more->add<Label>(n.detail, 2, Label::Lab);
+    fillName(add<View>(), n, true);
+    Label few(firstSentence(n.detail), 2, Label::Lab), all(n.detail, 2, Label::Lab);
     const float k = std::max(0.01f, parent()->winScale());
     const SkRect r = row->winRect(), base = parent()->winRect();
-    const float w = r.width() / k, h = l->measure(w - 28, true, 1e6f, false).height() + 6;
+    const float w = r.width() / k, h = all.measure(w - 28, true, 1e6f, false).height() - few.measure(w - 28, true, 1e6f, false).height();
     float top = (r.top() - base.top()) / k;
     const View* room = parent();  // what it scrolls in: at its foot the box moves up as far as it must
     while (room && !room->clips) room = room->parent();
@@ -242,10 +255,10 @@ class NoteBox : public View {
 
 class NoteRow : public View {
  public:
-  NoteRow(const NoteLine* n, std::shared_ptr<std::vector<NoteLine>> keep, NoteBox* box) : fN(n), fKeep(std::move(keep)), fBox(box) { fillName(this, *n); }
-  std::string describe() const override { return fN->detail.empty() ? "" : "note row"; }
+  NoteRow(const NoteLine* n, std::shared_ptr<std::vector<NoteLine>> keep, NoteBox* box) : fN(n), fKeep(std::move(keep)), fBox(box) { fillName(this, *n, false); }
+  std::string describe() const override { return saysMore(*fN) ? "note row" : ""; }
   void hoverChanged() override {
-    if (fN->detail.empty()) return;
+    if (!saysMore(*fN)) return;
     if (hovered()) fBox->show(this, *fN);
     else fBox->leave(this);
   }
@@ -444,6 +457,22 @@ std::vector<NoteLine> notesBetween(const std::vector<NoteLine>& all, const std::
   std::vector<NoteLine> r;
   for (auto& n : all)
     if ((since.empty() || compareVersions(n.version, since) > 0) && (upTo.empty() || compareVersions(n.version, upTo) <= 0)) r.push_back(n);
+  return r;
+}
+
+bool forThisSystem(const NoteLine& n) {
+  if (n.system.empty()) return true;
+#if defined(_WIN32)
+  return n.system == "Windows";
+#elif defined(__APPLE__)
+  return n.system == "Mac";
+#else
+  return n.system == "Linux" || (n.system == "Fortuan OS" && bench::fortuanOS());
+#endif
+}
+std::vector<NoteLine> forThisSystem(const std::vector<NoteLine>& all) {
+  std::vector<NoteLine> r;
+  for (auto& n : all) if (forThisSystem(n)) r.push_back(n);
   return r;
 }
 

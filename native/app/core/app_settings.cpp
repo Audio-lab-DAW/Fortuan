@@ -373,6 +373,7 @@ void AppCore::wireSettings() {
       num("pitch", -2, 2, o.stPitch);
       num("zoom", 0.5f, 4, o.stZoom);
       if (const frame::Json e = k.get("echoes"); e.type == frame::Json::Bool) o.stEcho = e.b;
+      if (const frame::Json e = k.get("fold"); e.type == frame::Json::Bool) o.focusFold = e.b;
     }
     o.meters = p.flag("mixer.levelWells");
     o.compact = p.flag("mixer.compact");
@@ -454,7 +455,7 @@ void AppCore::wireSettings() {
     q.set("grid", frame::Json(o.stGrid ? 1 : 0)).set("trail", frame::Json(o.stTrail ? 1 : 0)).set("phase", frame::Json(o.stPhase ? 1 : 0));
     p.set("window.mixerPics", q);
     p.set("window.mixerView", frame::Json::object().set("view", frame::Json(std::string(ui::MixerOpts::viewId(o.view)))).set("picture", frame::Json(std::string(ui::MixerPanel::picId(o.pic))))
-          .set("cam", frame::Json((double)o.stCam)).set("yaw", frame::Json((double)o.stYaw)).set("pitch", frame::Json((double)o.stPitch)).set("zoom", frame::Json((double)o.stZoom)).set("echoes", frame::Json(o.stEcho)));
+          .set("cam", frame::Json((double)o.stCam)).set("yaw", frame::Json((double)o.stYaw)).set("pitch", frame::Json((double)o.stPitch)).set("zoom", frame::Json((double)o.stZoom)).set("echoes", frame::Json(o.stEcho)).set("fold", frame::Json(o.focusFold)));
     p.set("mixer.levelWells", frame::Json(o.meters));
     p.set("mixer.compact", frame::Json(o.compact));
     p.set("mixer.stripPx", frame::Json((double)o.stripW));

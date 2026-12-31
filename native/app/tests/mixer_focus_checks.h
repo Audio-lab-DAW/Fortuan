@@ -38,6 +38,8 @@ inline void mixerFocusChecks(MixRig& R) {
   if (A->playing()) space();
   closeAll();
   const MO keep = M->opts;
+  const auto below = M->devicesBelow;
+  M->devicesBelow = nullptr;  // as with the devices panel closed
   std::vector<bool> folds;
   for (const auto& t : S->tracks) folds.push_back(t.fold);
   const float width0 = M->savedWidth(), height0 = M->panelHeight();
@@ -171,6 +173,38 @@ inline void mixerFocusChecks(MixRig& R) {
     check(apart && all.size() >= 5, "none of its " + std::to_string(all.size()) + " dials covers another or leaves the panel");
   }
   R.shot("mixer-focus");
+
+  {  // folded away, and back
+    const float rows0 = M->stripsArea()->winRect().height();
+    tap(P, P->foldRect());
+    check(M->opts.focusFold && P->winRect().height() < ui::FocusPane::kFolded + MP::kRowH && M->stripsArea()->winRect().height() > rows0, "the arrow folds the lower half away, the rows get its room (" + num(rows0) + " to " + num(M->stripsArea()->winRect().height()) + ")");
+    check(app.frame().prefs.get("window.mixerView").find("fold") && app.frame().prefs.get("window.mixerView").find("fold")->boolean(), "and the settings keep it");
+    R.shot("mixer-focus-folded");
+    tap(P, P->foldRect());
+    check(!M->opts.focusFold && P->dialsOf(1) > 0 && std::fabs(M->stripsArea()->winRect().height() - rows0) < 1, "the arrow again brings it back");
+  }
+  {  // the devices panel under the Mixer shows the same effects: their dials are there, once
+    const float wide0 = P->historyView()->winRect().width();
+    std::string gone;
+    const auto go = M->goDevice;
+    M->goDevice = [&](int, const std::string& id) { gone = id; };
+    M->devicesBelow = [](int) { return true; };
+    P->wakeAt(P->now());
+    R.settle(0.3);
+    int dials = 0;
+    for (int j = 0; j < 4; ++j) dials += P->dialsOf(j);
+    check(P->dialsBelow() && !dials && P->effects() == 4, "with the devices panel below: the effects' names, no second set of dials");
+    R.shot("mixer-focus-devices-below");
+    tap(P, P->headRect(2));
+    check(gone == S->tracks[(size_t)k].fx[2].id, "a click on a name shows that device below");
+    M->goDevice = go;
+    M->devicesBelow = nullptr;
+    P->wakeAt(P->now());
+    R.settle(0.3);
+    check(!P->dialsBelow() && P->historyView()->winRect().width() <= wide0 + 0.5f, "panel closed: the dials are back");
+    P->openFx(1);
+    R.settle(0.1);
+  }
 
   // the dials
   auto turn = [&](ui::Dial* d, float dy) {
@@ -413,6 +447,7 @@ inline void mixerFocusChecks(MixRig& R) {
   tapView(M->viewButton(MO::kConsole));
   check(M->view() == MO::kConsole && P->hidden() && !st(vis[0])->picRect().isEmpty() && st(vis[0])->stripW() > 50, "a click on Console brings the channels back as they were");
   M->opts = keep;
+  M->devicesBelow = below;
   M->optsChanged();
   M->setPlace(place0.x(), place0.y(), width0, height0);
   R.settle(0.3);

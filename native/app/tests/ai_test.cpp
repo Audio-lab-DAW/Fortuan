@@ -759,6 +759,7 @@ static void generateTests(const fs::path& root, const std::string& out) {
     clickAt(named(g, "Busy and loose"), .5f, .05f);
     int late = 0;
     for (auto& n : notes()) late += std::fabs(n.s * 4 - std::round(n.s * 4)) > 1e-3;
+    r.shot("generate-loose");
     check(late > 5 && steps() == s0 + 1, "at the top the notes are off the grid (" + std::to_string(late) + ")");
     clickAt(named(g, "Busy and loose"), .5f, .5f, 2);
     press(g, "▸ More");

@@ -221,7 +221,7 @@ class Picture : public ui::View {
       }
       rows.push_back(std::move(r));
     }
-    const float h = kGroove + kRow * (rows.size() < 2 ? 1.f : rows.size() == 2 ? 1.5f : 1.8f);
+    const float h = rows.empty() ? kGroove : kGroove + kRow * (rows.size() < 2 ? 1.f : rows.size() == 2 ? 1.5f : 1.8f);
     if (h != fH) { fH = h; height(h); }
     if (rows.empty() || rows[0].id != first) { fX0 = rows.empty() ? 0 : std::floor(rows[0].from / 4 + 1e-6) * 4; fSpan = 4; }
     show(fX0, fSpan);
@@ -268,7 +268,7 @@ class Picture : public ui::View {
     }
     const float foot = kGroove - 6;
     if (g.empty()) {
-      ui::emptyLine(c, x, rows.empty() ? "Right-click a clip and choose Extract groove, or pick a groove above" : "This clip has no groove: pick one above", SkRect::MakeLTRB(0, kRuler, W, foot), (kRuler + foot) / 2 + 4);
+      ui::emptyLine(c, x, rows.empty() ? "Select clips or a track, then pick a groove" : "Pick a groove above", SkRect::MakeLTRB(0, kRuler, W, foot), (kRuler + foot) / 2 + 4);
     } else {
       const double ms = msPerBeat() * kStep, amount = set.off ? 0 : 1;
       const float tall = foot - kRuler - 16;
@@ -295,8 +295,7 @@ class Picture : public ui::View {
       }
       if (px > 14) textAt(c, x, "ms", W - 18, kRuler + 10, 9, withAlpha(ink, 0.45f));
     }
-    c->drawRect(SkRect::MakeXYWH(0, foot, W, 1), fillP(withAlpha(ink, 0.25f)));
-    if (rows.empty()) ui::emptyLine(c, x, "Select the clips that should have the groove", SkRect::MakeLTRB(0, kGroove, W, H), (kGroove + H) / 2);
+    if (!rows.empty()) c->drawRect(SkRect::MakeXYWH(0, foot, W, 1), fillP(withAlpha(ink, 0.25f)));
     const float rh = rows.empty() ? 0 : (H - kGroove) / (float)rows.size();
     for (size_t i = 0; i < rows.size(); ++i) {
       const SkRect r = SkRect::MakeXYWH(0, kGroove + rh * (float)i, W, rh);
@@ -414,7 +413,6 @@ class GrooveWindow : public GrooveSheet {
     fRead = head->add<FaceButton>(FaceButton::Key, "", "Extract groove", [this] { if (const auto ids = targets(); !ids.empty()) extractGroove(fApp, ids[0]); });
     fRead->tip = "Keep the timing and accents of the selected clip as a groove";
     fList = body->add<ui::ScrollView>();
-    fList->height(kList);
     fPic = body->add<Picture>(fApp);
     fSaid = body->add<Label>("", 2, Label::Ink);
     fSaid->lines(2);
@@ -448,7 +446,8 @@ class GrooveWindow : public GrooveSheet {
   void refresh() override {
     song::Song* S = songOf(fApp);
     if (!S || fPushing) return;
-    const std::vector<std::string> ids = targets();
+    int track = -1;
+    const std::vector<std::string> ids = targets(&track);
     const song::Clip* lead = nullptr;
     int n = 0, on = 0, notes = 0;
     bool mixed = false;  // not all of them have the same one
@@ -464,7 +463,8 @@ class GrooveWindow : public GrooveSheet {
     fPic->refresh(ids);
     const song::Clip* first = ids.empty() ? nullptr : clipOf(S, ids[0]);
     const std::string name = !first ? "" : fPic->rows.empty() ? first->name : fPic->rows[0].name;
-    fFor->setText(!n ? "No clip selected" : n == 1 ? name + (on ? " has the groove \"" + lead->groove->name + "\"" : "") : plural(n, "clip") + (on == n && mixed ? " with different grooves" : on == n ? " with the groove \"" + lead->groove->name + "\"" : ""));
+    const std::string of = track < 0 ? "" : S->tracks[(size_t)track].name + ": ";  // no clip is selected: the selected track's
+    fFor->setText(!n ? "" : of + (n == 1 ? name + (on ? " has the groove \"" + lead->groove->name + "\"" : "") : plural(n, "clip") + (on == n && mixed ? " with different grooves" : on == n ? " with the groove \"" + lead->groove->name + "\"" : "")));
     fRead->setEnabled(n == 1);
     tiles();
     if (!fTiming->dragging()) fTiming->setValue((float)fPic->set.timing);
@@ -474,7 +474,7 @@ class GrooveWindow : public GrooveSheet {
     fBefore->setOn(on && fPic->set.off);
     fAfter->setOn(on && !fPic->set.off);
     for (ui::Button* b : {(ui::Button*)fBefore, (ui::Button*)fAfter, (ui::Button*)fOff}) b->setEnabled(on);
-    fSaid->setText(words(n, on));
+    say(words(n, on));
   }
   // a groove to look at that no selected clip has yet (just extracted)
   void look(const Groove& g) override {
@@ -487,11 +487,21 @@ class GrooveWindow : public GrooveSheet {
   const Picture& picture() const { return *fPic; }
 
  private:
-  static constexpr float kList = 156;
-  std::vector<std::string> targets() const {
+  // the selected clips; without one all clips of the selected track (*track = it), of a group those of its tracks
+  std::vector<std::string> targets(int* track = nullptr) const {
     std::vector<std::string> r;
     const song::Song* S = songOf(fApp);
     for (const std::string& id : fApp.screen->selected()) if (clipOf(S, id)) r.push_back(id);
+    const int sel = fApp.screen->selTrack;
+    if (S && r.empty() && sel >= 0 && sel < (int)S->tracks.size() && fApp.screen->trackShown(sel)) {
+      std::set<std::string> in{S->tracks[(size_t)sel].id};
+      for (bool more = true; more;) {  // groups can hold groups
+        more = false;
+        for (const song::Track& t : S->tracks) if (!t.grp.empty() && in.count(t.grp) && in.insert(t.id).second) more = true;
+      }
+      for (const song::Track& t : S->tracks) if (in.count(t.id)) for (const song::Clip& c : t.clips) r.push_back(c.id);
+      if (track && !r.empty()) *track = sel;
+    }
     std::sort(r.begin(), r.end(), [&](const std::string& a, const std::string& b) {  // from the top, then from the left
       int ta = 0, tb = 0;
       const double sa = clipOf(S, a, &ta)->start, sb = clipOf(S, b, &tb)->start;
@@ -528,6 +538,18 @@ class GrooveWindow : public GrooveSheet {
       group("From your clips", own, true);
       group("Ready-made", readyGrooves(), false);
     }
+    // whole rows, never half a one: three, on a tall window four
+    const ui::Window* win = fApp.screen->window();
+    const int most = win && win->size().height() >= 860 ? 4 : 3;
+    float h = 0;
+    int seen = 0;
+    for (auto& v : fList->content()->children()) {
+      const bool row = !v->children().empty();  // else a title
+      if (seen == most) break;
+      h += (h > 0 ? 5 : 0) + (row ? 48 : std::ceil(static_cast<Label*>(v.get())->measure(1e6f, false, 1e6f, false).height()));
+      seen += row;
+    }
+    if (h != fListH) { fListH = h; fList->height(h); relayout(); }
     bool found = false;  // the same groove under two names lights once, its own name first
     for (auto& [t, g] : fTiles) { const bool on = !fPic->g.empty() && g.name == fPic->g.name && alike(g, fPic->g); t->setOn(on); found |= on; }
     if (!found && !fPic->g.empty()) for (auto& [t, g] : fTiles) if (alike(g, fPic->g)) { t->setOn(true); break; }
@@ -573,7 +595,7 @@ class GrooveWindow : public GrooveSheet {
     fPushing = false;
     if (live) { fApp.screen->timeline()->dropPictures(); fApp.screen->liveEdited(); }
     fPic->refresh(targets());
-    fSaid->setText(words((int)targets().size(), (int)ids.size()));
+    say(words((int)targets().size(), (int)ids.size()));
   }
   void settle() {
     if (song::Song* S = songOf(fApp)) { S->endGesture(); fApp.screen->timeline()->dropPictures(); fApp.screen->edited(true); }
@@ -582,8 +604,12 @@ class GrooveWindow : public GrooveSheet {
     if (fPic->set.off != off) grooveOnOff(fApp, targets());
   }
 
+  void say(const std::string& s) {
+    fSaid->setText(s);
+    if (fSaid->hidden() != s.empty()) { fSaid->setHidden(s.empty()); relayout(); }
+  }
   std::string words(int n, int on) const {
-    if (fPic->g.empty()) return !n ? "" : "Pick a groove: you hear it at once and can take it off any time.";
+    if (fPic->g.empty()) return "";  // the picture says it
     const double ms = fPic->msPerBeat();
     if (!on) {
       std::string s = "\"" + fPic->g.name + "\": ";
@@ -592,7 +618,7 @@ class GrooveWindow : public GrooveSheet {
       for (size_t i = 0; i < fPic->g.t.size(); ++i) if (fPic->g.hit[i]) { a = std::min(a, fPic->g.t[i]); z = std::max(z, fPic->g.t[i]); }
       if (a * beat > -kStill && z * beat < kStill) s += "only accents, its timing is straight";
       else s += (z * beat >= kStill ? "up to " + song::grooveMs(z * beat) : "") + (z * beat >= kStill && a * beat <= -kStill ? ", " : "") + (a * beat <= -kStill ? "up to " + song::grooveMs(a * beat) : "");
-      return s + ". Select the clips that should play like this, then click it.";
+      return s + (n ? ". Click it to put it on." : ". Select clips or a track, then click it.");
     }
     int moved = 0, still = 0, soft = 0;
     double a = 0, z = 0;
@@ -619,7 +645,7 @@ class GrooveWindow : public GrooveSheet {
       if (still) s += ". " + std::to_string(still) + (still == 1 ? " stays" : " stay") + " in place";
     }
     if (soft) s += ". " + std::to_string(soft) + (soft == 1 ? " is" : " are") + " louder or softer";
-    if (n > on) s += ". " + std::to_string(n - on) + " of the selected clips " + (n - on == 1 ? "has" : "have") + " no groove";
+    if (n > on) s += ". " + std::to_string(n - on) + " of the clips " + (n - on == 1 ? "has" : "have") + " no groove";
     return s + ".";
   }
 
@@ -632,6 +658,7 @@ class GrooveWindow : public GrooveSheet {
   std::vector<std::pair<Tile*, Groove>> fTiles;
   std::string fKey;
   bool fPushing = false, fShown = false;
+  float fListH = 0;
 };
 GrooveWindow* theWindow() { return static_cast<GrooveWindow*>(findSheet("groove")); }
 
@@ -816,6 +843,7 @@ void installGroove(AppCore& app) {
   auto chain = [](std::function<void()>& f) { f = [before = f] { if (before) before(); if (GrooveWindow* w = theWindow()) w->refresh(); }; };
   chain(A->onSongChanged);
   chain(A->onSelection);
+  chain(A->onTrackShown);
 }
 
 }  // namespace fn::rest

@@ -476,9 +476,9 @@ class UpdateView : public Box {
     if (coming) {
       std::string all;
       for (auto& l : fU.newSince()) all += l + "\n";
-      fLines = parseUpdateNotes(all);
+      fLines = forThisSystem(parseUpdateNotes(all));
     } else {
-      const auto own = parseUpdateNotes(embeddedUpdateNotes());
+      const auto own = forThisSystem(parseUpdateNotes(embeddedUpdateNotes()));
       if (fPage == Updated && !fSince.empty()) fLines = notesBetween(own, fSince, fU.current());
       else {
         fLines.clear();
