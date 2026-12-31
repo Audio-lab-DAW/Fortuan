@@ -55,8 +55,8 @@ jobs:
         run: |
           C=$(find build-apart -type f \( -name al-apart-check -o -name al-apart-check.exe \) | head -1); P=$(find build-apart -name 'Fortuan Trouble.clap' | head -1)
           "$C" "$P" time | tee out/time.txt
-      - name: ARA, with Celemony's test plug-in
-        if: success() || failure()
+      - name: ARA, with Celemony's test plug-in   # the mini tries its own ARA plug-ins below
+        if: matrix.on != 'own' && (success() || failure())
         env:
           ARA_SDK_COMMIT: a2b1aac1d1d5c4eed387db85a9c0cdb7d460254c   # the same as native-ui.yml
         run: |

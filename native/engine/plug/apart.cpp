@@ -248,7 +248,7 @@ public:
     // its process ended: a new one takes its place, while the song plays (the new one is loaded and set first)
     bool revive(const std::vector<uint8_t>& state, std::string& err) override {
         if (!dead()) return true;
-        std::unique_lock<std::mutex> far(gFarM, std::defer_lock); if (araRoom) far.lock();
+        std::unique_lock<std::mutex> away(gFarM, std::defer_lock); if (araRoom) away.lock();
         PluginInfo same = pinfo;   // (the reader of the old one may still be saying whose doing it was)
         std::shared_ptr<Line> l = lineOf(same, room(), err, nullptr, nullptr); if (!l) return false;
         if (ara && !ara->bindTo(*l, err)) return false;

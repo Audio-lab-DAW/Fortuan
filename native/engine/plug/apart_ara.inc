@@ -193,7 +193,7 @@ bool Child::ara(const Head& h, In& in, sys::Gift gift) {
                     AraClip c; c.at = (long)in.v<int64_t>(); c.off = (long)in.v<int64_t>(); c.len = (long)in.v<int64_t>(); c.src = in.s(); c.id = in.s(); if (in.bad) break;
                     auto s = gFarSounds[tag].lock();
                     if (!s) { s = std::make_shared<FarSound>(); s->tag = tag; s->frames = (long)frames; s->ch = two ? 2 : 1; gFarSounds[tag] = s; }
-                    s->given = given; c.far = s; v.push_back(std::move(c));
+                    s->given = given; c.away = s; v.push_back(std::move(c));
                 }
                 o.s(H->link->setClips(v, sr, bpm)).v(H->link->regions()).v(H->link->sources()).v(H->link->holds()).v(H->link->current());
                 v.clear(); for (auto g = gFarSounds.begin(); g != gFarSounds.end();) g = g->second.expired() ? gFarSounds.erase(g) : std::next(g);

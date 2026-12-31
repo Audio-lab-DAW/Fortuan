@@ -235,14 +235,14 @@ void timing(const PluginInfo& info, bool quick, bool group, bool alone = false) 
 // No names are written: the log is public
 #include "aracheck.inc"
 void real(const std::string& self, int seconds) {
-    const int64_t t0 = (int64_t)nowNs(); int n = 0, good = 0; std::map<std::string, int> why; std::vector<PluginInfo> not_; double load = 0; int araN = 0, araGood = 0;
+    const int64_t t0 = (int64_t)nowNs(); int n = 0, good = 0; std::map<std::string, int> why; std::vector<PluginInfo> not_; double load = 0; int araN = 0, araGood = 0, araPlays = 0;
     auto one = [&](const PluginInfo& i) {
         std::string err, step = "load"; std::shared_ptr<PluginInstance> p; std::vector<uint8_t> st; bool ok = false; const int64_t t1 = (int64_t)nowNs(); ++n;
         plugUiSync([&] { p = apartCreate(i, i.vendor, err); });
         if (p) { step = "set up"; plugUiSync([&] { ok = p->prepare(48000, 512, false, err); }); load += ms(t1); }
         if (ok) { step = "sound"; Sound s(kN); for (int k = 0; k < 50 && !p->dead(); k++) { s.block(*p, kN); rest(1); } ok = !p->dead(); }
         if (ok) { step = "settings"; plugUiSync([&] { ok = p->getState(st) && p->setState(st); }); ok = ok && !p->dead(); }
-        if (i.ara && i.isEffect) { ++araN; araGood += araReal(i); }
+        if (i.ara && i.isEffect) { ++araN; const int k = araReal(i); araGood += k > 0; araPlays += k > 1; }
         if (ok) ++good; else { ++why[i.format + ": " + step]; not_.push_back(i); }
         plugUiSync([&] { p.reset(); });
     };
@@ -254,7 +254,7 @@ void real(const std::string& self, int seconds) {
         }
     }
     std::printf("%d plug-ins of this computer: %d run apart, %.0f ms each to load\n", n, good, n ? load / n : 0.0);
-    std::printf("%d ARA plug-ins of this computer: %d play a clip apart, and again after their process ended\n", araN, araGood);
+    std::printf("%d ARA plug-ins of this computer: %d sound apart as in the app, also after their process ended, %d play the clip at once\n", araN, araGood, araPlays);
     for (auto& w : why) std::printf("     not: %s, %d\n", w.first.c_str(), w.second);
     std::fflush(stdout);
     for (const PluginInfo& i : not_) {   // do they do better inside?

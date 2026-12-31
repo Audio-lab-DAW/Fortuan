@@ -65,7 +65,7 @@ void ara(const PluginInfo& info) {
     const int holds = t.l->holds(); AraClip a2 = a; a2.gain = .25f;
     need(t.give({a2, b}).empty() && t.l->holds() == holds, "a gain needs nothing of the plug-in"); const auto soft = t.play(20000, 12800, true); t.give({a, b});
     { const auto full = t.play(20000, 12800, true); double d = 0; for (size_t i = 0; i < full.size(); i++) d = std::max(d, (double)std::fabs(full[i] - 2 * soft[i])); need(d < 1e-6, "and is heard"); }
-    AraClip far = a; far.at = 48000 * 7; need(t.give({a, b, far}).find("1 new") != std::string::npos && !same(t.play(48000 * 7, 12800, true), t.play(48000 * 11, 12800, true)), "a new clip on the same sound plays"); t.give({a, b});
+    AraClip away = a; away.at = 48000 * 7; need(t.give({a, b, away}).find("1 new") != std::string::npos && !same(t.play(48000 * 7, 12800, true), t.play(48000 * 11, 12800, true)), "a new clip on the same sound plays"); t.give({a, b});
     // a second track with it: the same document
     if (!u.open(info, true, "Second")) return;
     AraClip c = b; c.at = 0; c.id = "c3"; u.give({c}); need(apartPids().size() == 1, "two tracks, one process");
@@ -98,8 +98,9 @@ void ara(const PluginInfo& info) {
     plugUiSync([] { araShutdown(); });
     std::printf("     %s\n", line);
 }
-// one of this computer's own: does it play a clip apart as it does in the app, and again after its process ended? Nothing names it
-bool araReal(const PluginInfo& info) {
+// one of this computer's own, apart, and again after its process ended: 2 = it plays the clip, 1 = as in the app (one that waits for
+// a hand lets the track's sound through), 0 = neither. Nothing names it
+int araReal(const PluginInfo& info) {
     auto wave = std::make_shared<std::vector<float>>(48000 * 4); for (size_t i = 0; i < wave->size(); i++) (*wave)[i] = .3f * (float)std::sin(i * .0288);
     AraClip c; c.L = wave; c.len = 48000 * 4; c.src = "tone.wav"; c.id = "c";
     auto loud = [](const std::vector<float>& v) { double e = 0; for (float f : v) if (f != 9.f) e += (double)f * f; return std::sqrt(e / std::max<size_t>(1, v.size())); };
@@ -114,5 +115,6 @@ bool araReal(const PluginInfo& info) {
     out.close();
     const int apartBad = bad - was; if (in.open(info, false, "ARA")) { in.give({c}); d = listen(in); } in.close(); plugUiSync([] { araPump(); araSetArchives({}); araShutdown(); });
     std::printf("     ara: apart %.3f, edits saved %d, back %d, %.3f; in the app %.3f\n", a, left, back, b, d);
-    bad = was; return !apartBad && back && a > .05 && b > .05;
+    bad = was; const bool as = std::fabs(a - d) < .01 && std::fabs(b - d) < .01;
+    return apartBad || !back || !as ? 0 : a > .15 ? 2 : 1;   // (the clip is .212, the track's sound .125)
 }

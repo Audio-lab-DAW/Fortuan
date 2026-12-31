@@ -39,8 +39,8 @@ std::string js(const std::string& s) {
 std::string num(double v) { if (!std::isfinite(v)) return "0"; char b[40]; std::snprintf(b, sizeof b, "%.9g", v); return b; }
 
 struct Src {   // an audio source: one sound file at the graph's rate, and the plug-in's edit of it
-    std::shared_ptr<const std::vector<float>> L, R; std::shared_ptr<AraSound> far;
-    const void* sound() const { return far ? (const void*)far.get() : (const void*)L.get(); }
+    std::shared_ptr<const std::vector<float>> L, R; std::shared_ptr<AraSound> away;
+    const void* sound() const { return away ? (const void*)away.get() : (const void*)L.get(); }
     std::string id, modId;
     long frames = 0; double sr = 48000; int ch = 2;
     ARAAudioSourceRef ref = nullptr;
@@ -105,7 +105,7 @@ struct AraDoc {
     static ARABool ARA_CALL readSamples(ARAAudioAccessControllerHostRef, ARAAudioReaderHostRef r, ARASamplePosition pos, ARASampleCount n, void* const bufs[]) {
         const Reader* rd = (const Reader*)r; const Src* s = rd->s;
         if (!s || n < 0) return kARAFalse;
-        if (s->far) return s->far->read(pos, n, bufs, rd->f64) ? kARATrue : kARAFalse;
+        if (s->away) return s->away->read(pos, n, bufs, rd->f64) ? kARATrue : kARAFalse;
         const std::vector<float>* ch[2] = {s->L.get(), s->R.get()};
         for (int c = 0; c < s->ch; c++) {
             const std::vector<float>& v = *ch[c < 2 ? c : 1];
@@ -378,7 +378,7 @@ std::string AraLink::setClips(const std::vector<AraClip>& clips, double sr, doub
                                         (ARASampleCount)s->frames, s->sr, (ARAChannelCount)s->ch, kARAFalse};
     };
     auto fillSrc = [&](Src* s, const AraClip& c) {
-        s->sr = sr; s->far = c.far; if (c.far) { s->L.reset(); s->R.reset(); s->frames = c.far->frames; s->ch = c.far->ch; return; }
+        s->sr = sr; s->away = c.away; if (c.away) { s->L.reset(); s->R.reset(); s->frames = c.away->frames; s->ch = c.away->ch; return; }
         s->L = c.L; s->R = c.R ? c.R : c.L; s->frames = (long)c.L->size(); s->sr = sr; s->ch = (c.R && c.R.get() != c.L.get()) ? 2 : 1;
     };
     for (auto& sw : swapped) {
@@ -456,7 +456,7 @@ std::string AraLink::setClips(const std::vector<AraClip>& clips, double sr, doub
 
 void AraLink::keepLevels(const std::vector<AraClip>& clips) {
     Lv* t = new Lv();
-    for (const AraClip& x : clips) { AraClip c = x; c.L.reset(); c.R.reset(); c.far.reset(); c.src.clear(); if (!c.flat()) t->flat = false; t->c.push_back(c); }
+    for (const AraClip& x : clips) { AraClip c = x; c.L.reset(); c.R.reset(); c.away.reset(); c.src.clear(); if (!c.flat()) t->flat = false; t->c.push_back(c); }
     std::stable_sort(t->c.begin(), t->c.end(), [](const AraClip& a, const AraClip& b) { return a.at < b.at; });
     lv_.store(t);
     delete lvOld_; lvOld_ = lvCur_; lvCur_ = t;
@@ -602,8 +602,8 @@ std::vector<AraArchive> araStoreArchives() {
         D.changed = false;
         live.insert(a.factory); out.push_back(std::move(a));
     }
-    const size_t near = out.size(); araFarStore(out, gArchEpoch);
-    for (size_t i = near; i < out.size(); i++) live.insert(out[i].factory);
+    const size_t here = out.size(); araFarStore(out, gArchEpoch);
+    for (size_t i = here; i < out.size(); i++) live.insert(out[i].factory);
     for (auto& kv : gArch) if (!live.count(kv.first)) out.push_back(kv.second);
     return out;
 }
