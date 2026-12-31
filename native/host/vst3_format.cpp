@@ -371,6 +371,7 @@ public:
     }
     bool mapsController(int c) const override { return c >= 0 && c < 130 && midiMap[c] != kNoParamId; }
     // task ARA stage 2: see plugin_api.h
+    std::shared_ptr<void> stayLoaded() override { return module; }
     const void* araFactory() override {
         if (!component) return nullptr;
         FUnknownPtr<ARA::IPlugInEntryPoint> ep(component);

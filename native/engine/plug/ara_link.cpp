@@ -25,7 +25,7 @@ namespace {
 const ARAAPIGeneration kHostGen = kARAAPIGeneration_2_0_Final;
 
 std::mutex gInitM;
-std::set<const ARAFactory*> gInited;   // initializeARAWithConfiguration once per factory for the life of the engine
+std::map<const ARAFactory*, std::shared_ptr<void>> gInited;   // initializeARAWithConfiguration once per factory for the life of the engine, and its code stays loaded until then (Windows unloads it with the last instance)
 
 std::string js(const std::string& s) {
     std::string o = "\"";
@@ -285,7 +285,7 @@ std::shared_ptr<AraLink> AraLink::make(std::shared_ptr<PluginInstance> p, const 
         if (!gInited.count(f)) {
             ARAInterfaceConfiguration cfg = {ARA_IMPLEMENTED_STRUCT_SIZE(ARAInterfaceConfiguration, assertFunctionAddress), kHostGen, nullptr};
             f->initializeARAWithConfiguration(&cfg);
-            gInited.insert(f);
+            gInited[f] = p->stayLoaded();
         }
     }
     std::shared_ptr<AraDoc> doc;
@@ -650,7 +650,7 @@ void araShutdown() {
     reap(false);
     std::lock_guard<std::mutex> g(gInitM);
     for (auto it = gInited.begin(); it != gInited.end();) {
-        const ARAFactory* f = *it;
+        const ARAFactory* f = it->first;
         bool used = false;
         for (auto& kv : gDocs) if (kv.second->f == f) used = true;
         if (used) { ++it; continue; }
