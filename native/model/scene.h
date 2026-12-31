@@ -310,7 +310,7 @@ public:
             { auto it = nudge.find(id); if (it != nudge.end() && it->second > 0) n.set(key("nudgeUs"), Value::num(it->second)); }
             if (!bus && truthy(inst)) {
                 Value I = instOf(inst);
-                if (const std::string tune = tuning::engineText(S_.get("tun")); !tune.empty()) I = objWith(I, key("tun"), Value::str(tune));   // the song's own tuning (model/song_tuning.h)
+                if (const std::string tune = tuning::engineText(S_.get("tun")); !tune.empty()) I = objWith(I, key("tun"), Value::str(truthy(t.get("tet")) ? std::string() : tune));   // the song's own tuning (model/song_tuning.h); a track may stay on 12-TET: "" = as ever
                 if (std::string_view p = I.get("preset").str(); p == "vxsyn" || p == "vxkit") I = objWith(I, key("npvk"), Value::str(idText(t.get("id"))));  // the name these two answer the microphone under
                 std::vector<Value> clips;
                 Value cl = t.get("clips");

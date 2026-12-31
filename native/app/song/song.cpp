@@ -796,6 +796,7 @@ void Song::rebuild() {
     k.bus = k.kind == "group" || k.kind == "return";
     k.group = k.kind == "group";
     k.fold = truthy(t.get("fold"));
+    k.editAll = k.group && truthy(t.get("editAll"));
     k.frozen = t.get("frz").isObj();
     k.copied = dev::isCopy(t.get("inst").get("preset").str());
     k.inst = !k.bus && t.get("inst").isObj();

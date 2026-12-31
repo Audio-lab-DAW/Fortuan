@@ -409,22 +409,22 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
     if (fInst->live) {  // a measuring device: its scales stand still, the values move
       args.gauge = gauges().find(fS.id);
       args.under = true;
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.look, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       fInst->live(c, z, args, fUi);
       ++movePaints;
     } else if (fInst->over && fDuck && fDuck->live(now())) {
       args.under = true;
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.look, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       fInst->over(c, z, args, fUi);
       ++movePaints;
     } else if (fMove.on) {
       args.under = true;
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.look, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       args.heard = &fMove.notes;
       fInst->move(c, z, args, fUi);
       ++movePaints;
     } else if (fPlace >= 0) {  // the song's place moves over it
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.look, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       fInst->head(c, z, args, fPlace);
       ++movePaints;
     } else {

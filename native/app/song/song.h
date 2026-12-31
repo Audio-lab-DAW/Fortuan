@@ -127,8 +127,9 @@ struct Clip {
   double early = 0;        // recorded with sound from before Record: this many seconds at its recording's start (c.early, files/early.cpp)
   std::string tie;         // tied with the clips of the same id (c.tie): picked, moved, copied and deleted together (song/clip_hold.cpp)
   bool tied = false;       // there are others with this tie in the song
+  int bond = -1;           // the set it belongs to, tied or in an edit group (song/edit_group.cpp); -1 = on its own
   bool lock = false;       // locked by the user (c.lock)
-  bool held = false;       // locked, or tied to a clip that is: nothing moves, trims, cuts or deletes it
+  bool held = false;       // locked, or in a set with a clip that is: nothing moves, trims, cuts or deletes it
   double cut = 0;          // launcher copies only: beats cut off the front (a render of the clip starts that much later)
 };
 
@@ -177,6 +178,8 @@ struct Track {
   float mxw = 0;                                        // the Mixer strip's own width (t.mxw), 0 = the Mixer's width
   SkColor color = 0xff7a8bff;
   int depth = 0;  // how many groups it sits in
+  bool editAll = false;   // a group: its tracks are edited together (t.editAll, song/edit_group.cpp)
+  std::string editIn;     // the group whose tracks are edited together with this one, "" = none
   bool mute = false, solo = false, bus = false, group = false, fold = false;
   bool film = false;  // it stays with the film: its clips keep their seconds when the tempo changes (docs/native-ui/video.md)
   bool hidden = false;  // inside a folded group
@@ -645,7 +648,13 @@ class Song {
   // ---- tied and locked clips (song/clip_hold.cpp)
   bool tieClips(const std::vector<std::string>& ids);    // two or more clips: one group; false = they are one already
   bool untieClips(const std::vector<std::string>& ids);
-  std::vector<std::string> tiedTo(const std::string& id) const;  // the clip with all it is tied to, and their repeats
+  std::vector<std::string> tiedTo(const std::string& id) const;  // the clip with its whole set (tied, or edited together), and their repeats
+  // ---- the tracks of a group edited together (song/edit_group.cpp)
+  // the clip itself first, then those of its edit group that play with it, one id for a repeated clip. edge 0 = only the ones that begin with it, 1 = that end with it
+  std::vector<std::string> editMates(const std::string& id, int edge = -1) const;
+  std::vector<int> editTracks(int track) const;  // the track, or all that are edited together with it
+  int editGroupOf(int track) const;              // the group that is edited together, else the one it is in; -1 = none
+  bool setEditAll(int group, bool on);
   bool lockClips(const std::vector<std::string>& ids, bool on);
   bool held(const std::string& id) const;
   std::vector<std::string> freeOf(const std::vector<std::string>& ids) const;  // without the locked ones; tells the user when there were some
@@ -899,6 +908,7 @@ class Song {
   bool unlinkWarps(const std::vector<std::string>& ids);
   bool starWarp(const std::string& id);                     // makes it the reference, or no longer
   bool setWarpValues(const std::vector<std::pair<std::string, fm::Value>>& v, const char* label);  // each clip's own c.warp
+  void warpMates(fm::Tx& t) const;                          // a warp changed in an edit group: its clips are warped together from now on
   void shareWarp(fm::Tx& t) const;                          // an edit's warp goes to its group and its repeats, before the commit
   std::vector<WarpPt> warpMarks(const Clip& c) const;       // its markers; none yet: the plain ones
   static std::vector<WarpPt> warpPts(const fm::Value& warp);
