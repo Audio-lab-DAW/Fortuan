@@ -1,8 +1,8 @@
-v1.873 [fixed Files] Recordings over 4 GB stay whole. Very long takes are saved, repaired after a crash and opened again.
-v1.873 [better Files] Clear words for a blocked plug-in. When Windows will not load one, Fortuan says why.
 v1.873 [new Instruments] Gaia, the Earth. Instrument and effect on a turning globe, and a dial that retunes the song from 440 to a tone of the Earth.
 v1.873 [new Instruments] Ceremony in Gaia. A cathedral, temple, cave or desert around your sound, with drones, bells, counted rounds, a drum and voices.
 v1.873 [new Instruments] Real planets in Gaia. The globe can be the Moon, the Sun, any planet, Pluto or ʻOumuamua, each with its tone.
+v1.872 [fixed Files] Recordings over 4 GB stay whole. Very long takes are saved, repaired after a crash and opened again.
+v1.872 [better Files] Clear words for a blocked plug-in. When Windows will not load one, Fortuan says why.
 v1.872 [new Effects] Build your own effect. Add Grid FX, patch it, drag dials to its front.
 v1.872 [new Instruments] Your own front for Grid. Name, colour and up to 8 dials, checked and saved as a file.
 v1.872 [new Look] Dutch, Spanish, German and French. The 200 most seen words, under Settings, General, Language.
