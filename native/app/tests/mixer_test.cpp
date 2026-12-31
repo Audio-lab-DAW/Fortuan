@@ -308,8 +308,8 @@ int main(int argc, char** argv) {
   }
   double msFull = fullMs(5);
 
-  // idle: nothing drawn
-  settle(0.3);
+  // idle: nothing drawn (once the Sound seal has looked at the song that was opened, 3 s after it: rest/seal.h)
+  settle(3.5);
   int drawn = 0;
   for (int i = 0; i < 30; ++i) drawn += frame();
   check(drawn == 0, "idle with the Mixer open: no frames drawn (" + std::to_string(drawn) + ")");
