@@ -431,7 +431,7 @@ void screen(const std::string& out, const std::string& theme) {
       if (v->hidden()) return false;
       std::vector<ui::View::KnobSpot> q;
       v->knobSpots(q);
-      for (auto& s : q) if (s.pid == pid) { at = in(v, s.r); return true; }
+      for (auto& s : q) if (s.pid == pid && in(v, s.r).x() >= 0) { at = in(v, s.r); return true; }  // one that is on screen
       for (auto& k : v->children()) if (look(k.get(), at)) return true;
       return false;
     };

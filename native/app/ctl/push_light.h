@@ -39,7 +39,7 @@ struct PadLight {
 };
 // what only a window can draw on a pad, the real one has just its light
 struct PadFrame {
-  enum Kind : uint8_t { None, Dashed, Line, Soon, Next } kind = None;  // can become a variation; known; and it comes in a beat, in half a beat
+  enum Kind : uint8_t { None, Dot, Held, Home, Soon, Next } kind = None;  // plays variations; keeps one; brings the song back; its moment comes in a beat, in half a beat
   uint32_t rgb = 0;
   bool operator==(const PadFrame& o) const { return kind == o.kind && (!kind || rgb == o.rgb); }
 };

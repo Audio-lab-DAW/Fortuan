@@ -14,7 +14,8 @@
 namespace fn::ctl {
 
 inline uint32_t songColour(const std::string& part, int stem) {
-  static constexpr struct { const char* id; uint32_t rgb; } known[] = {{"kick", 0xff3010}, {"drums", 0xff3010}, {"tops", 0xffb000}, {"bass", 0x1060ff}, {"synth", 0xb020ff}, {"vocals", 0xff40a0}, {"rest", 0x20d060}};
+  // checked as red-green blind eyes see them: any two differ in brightness too
+  static constexpr struct { const char* id; uint32_t rgb; } known[] = {{"kick", 0xff3010}, {"drums", 0xff3010}, {"tops", 0xffb000}, {"bass", 0x1060ff}, {"synth", 0xd890ff}, {"vocals", 0xff40a0}, {"rest", 0x20d060}};
   for (auto& k : known) if (part == k.id) return k.rgb;
   static constexpr uint32_t more[] = {0x00d0c0, 0xff7000, 0x60ff20, 0x8060ff};
   return stem < 0 ? 0xffffff : more[stem & 3];
@@ -30,7 +31,9 @@ inline PadLight songLight(const SongPads::Pad& p, uint32_t rgb, const PadLevels&
     case S::Linked: return at(rgb, std::max(2, (int)std::lround(p.level * lv.mark)));     // Ilja's pick: known well is bright, a guess is dim
     case S::Next: return at(rgb, p.level < 1 ? lv.mark + 1 : lv.info + 1);              // it grows until it is time, brighter than any that waits
     case S::Now: return at(p.stem < 0 ? 0xffffff : rgb, lv.flash);                    // Ilja's pick: the colour always says which part it is
-    case S::Variation: return at(0, 0);                                              // Ilja's pick: a dashed frame in the Push window, the real pad stays dark
+    case S::Variation: return at(0, 0);                                              // Ilja's pick: a dot in the Push window, the real pad stays dark
+    case S::Held: return at(rgb, 1);
+    case S::Home: return at(0xffffff, p.level > 0 ? lv.flash : 2);
     case S::OffSong: return at(0xffffff, 2);
   }
   return at(0, 0);

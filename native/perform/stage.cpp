@@ -68,27 +68,75 @@ std::unique_ptr<Set> Set::make(std::shared_ptr<const Stems> a, Section s, const 
   std::sort(o->byId.begin(), o->byId.end());
   for (auto& k : l.links) {  // whose is it, and how long are its pauses
     if (k.pad < 0 || k.pad >= Table::PADS) continue;
-    std::vector<long long> at;
+    std::vector<long long> at, head;
+    for (int id : k.heads) if (const auto it = std::lower_bound(o->byId.begin(), o->byId.end(), std::pair<int, int>{id, -1}); it != o->byId.end() && it->first == id) head.push_back(o->segs[(size_t)it->second].from);
+    std::sort(head.begin(), head.end());
     for (int id : k.slices) {
       const auto it = std::lower_bound(o->byId.begin(), o->byId.end(), std::pair<int, int>{id, -1});
-      if (it != o->byId.end() && it->first == id) o->segs[(size_t)it->second].pad = k.pad, at.push_back(o->segs[(size_t)it->second].from);
+      if (it != o->byId.end() && it->first == id) {
+        auto& g = o->segs[(size_t)it->second];
+        g.pad = k.pad; at.push_back(g.from);
+        if (const auto h = std::upper_bound(head.begin(), head.end(), g.from); !head.empty()) g.run = h == head.begin() ? g.from + a->frames - head.back() : g.from - *std::prev(h);
+      }
     }
     std::sort(at.begin(), at.end());
     long long most = at.empty() ? 0 : at.front() + a->frames - at.back();
     for (size_t i = 1; i < at.size(); ++i) most = std::max(most, at[i] - at[i - 1]);
     o->calm[(size_t)k.pad] = (float)std::max(4., 1.5 * (double)most / fpb);
   }
+  for (auto& x : a->stem) {
+    double sum = 0;
+    const auto& r = x.r.empty() ? x.l : x.r;
+    for (size_t i = 0; i < x.l.size(); i += 8) sum += x.l[i] * x.l[i] + r[i] * r[i];
+    o->loud.push_back(sum * 8 / std::max<double>(1, (double)x.l.size()));
+  }
   o->stems = std::move(a);
   o->song = std::move(s);
   return o;
 }
 
+void matchVaried(Stems& a, const Section& s, const std::vector<Vary>& v) {
+  a.match.assign(a.varied.size(), 1);
+  if (s.len <= 0 || a.rate <= 0) return;
+  // the two filters of BS.1770, for this rate
+  struct Two { double b0, b1, b2, a1, a2; };
+  auto shelf = [&] { const double k = std::tan(kPi * 1681.974450955533 / a.rate), q = .7071752369554196, vh = std::pow(10, 3.999843853973347 / 20), vb = std::pow(vh, .4996667741545416), n = 1 + k / q + k * k;
+    return Two{(vh + vb * k / q + k * k) / n, 2 * (k * k - vh) / n, (vh - vb * k / q + k * k) / n, 2 * (k * k - 1) / n, (1 - k / q + k * k) / n}; }();
+  auto high = [&] { const double k = std::tan(kPi * 38.13547087602444 / a.rate), q = .5003270373238773, n = 1 + k / q + k * k; return Two{1, -2, 1, 2 * (k * k - 1) / n, (1 - k / q + k * k) / n}; }();
+  auto loud = [&](const Sound& x, long long from, long long n) {
+    double sum = 0;
+    for (auto* c : {&x.l, x.r.empty() ? &x.l : &x.r}) {
+      double p1 = 0, p2 = 0, q1 = 0, q2 = 0;
+      for (long long i = std::max(0LL, from); i < std::min<long long>(from + n, (long long)c->size()); ++i) {
+        const double in = (*c)[(size_t)i], y = shelf.b0 * in + p1;
+        p1 = shelf.b1 * in - shelf.a1 * y + p2; p2 = shelf.b2 * in - shelf.a2 * y;
+        const double z = high.b0 * y + q1;
+        q1 = high.b1 * y - high.a1 * z + q2; q2 = high.b2 * y - high.a2 * z;
+        sum += z * z;
+      }
+    }
+    return sum;
+  };
+  const double fpb = (double)a.frames / s.len;
+  for (auto& x : v) {
+    const auto k = std::lower_bound(a.varied.begin(), a.varied.end(), x.id, [](auto& p, int id) { return p.first < id; });
+    const auto o = std::find_if(s.slices.begin(), s.slices.end(), [&](auto& p) { return p.id == x.of; });
+    if (k == a.varied.end() || k->first != x.id || o == s.slices.end() || o->stem < 0 || o->stem >= (int)a.stem.size()) continue;
+    const long long n = std::min<long long>(std::llround(o->len * fpb), (long long)k->second.l.size() - a.lead);
+    const double was = loud(a.stem[(size_t)o->stem], a.pre + std::llround(o->at * fpb), n), is = loud(k->second, a.lead, n);
+    if (n > 0 && was > 1e-7 && is > 1e-7) a.match[(size_t)(k - a.varied.begin())] = (float)std::clamp(std::sqrt(was / is), .25, 2.8);
+  }
+}
+
 void Stage::start(Set* s) {
   fSet = s;
+  fBack.fill(false);
+  fHomeAt = -1;
   for (auto& x : fLane) x = {};
   fSplices = fHolds = fLost = fFrame = 0;
   fSpeed = 1;
   fLast.fill(-1e9);
+  fHit.fill({});
   if (!s) return;
   fClock.start(0, 60 * s->stems->rate / s->fpb);
   s->table.restart();
@@ -131,7 +179,7 @@ bool Stage::goesOn(const Voice& v, const Set::Seg& g, long long p, int ahead) co
 }
 
 // onBeat: `lead` before its beat, by the clock. Otherwise now, from the beat itself (a finger)
-void Stage::begin(Lane& x, int seg, const Sound* var, bool onBeat, double ref, double now) {
+void Stage::begin(Lane& x, int seg, const Sound* var, bool onBeat, double ref, double now, float gain) {
   const Set::Seg& g = fSet->segs[(size_t)seg];
   const Stems& a = *fSet->stems;
   const int lead = onBeat ? a.lead : 0;
@@ -139,10 +187,11 @@ void Stage::begin(Lane& x, int seg, const Sound* var, bool onBeat, double ref, d
   if (c && !var && goesOn(*c, g, c->pos, lead)) {  // one sound with the one before
     if (c->to == a.frames && g.from == 0) c->pos -= a.frames, c->var0 -= a.frames;
     c->seg = seg; c->to = g.to; c->hold0 = g.hold0; c->hold1 = g.hold1; c->alike = g.alike;
-    c->ref = ref; c->slip = 0; c->ring = -1; c->own = onBeat;
+    c->ref = ref; c->slip = 0; c->ring = -1; c->own = onBeat; c->goal = gain;
     return;
   }
   if (c && c->on && c->own && !onBeat && !var && c->seg == seg && c->ring < 0 && !c->outLen && std::llabs(c->pos - g.from) < (long long)(.06 * a.rate)) {
+    c->goal = gain;
     c->own = false;  // the song had just begun it: the finger takes it over
     return;
   }
@@ -163,18 +212,27 @@ void Stage::begin(Lane& x, int seg, const Sound* var, bool onBeat, double ref, d
   v.hold0 = g.hold0; v.hold1 = g.hold1; v.alike = g.alike;
   if (var) v.hold0 = v.var0 + var->hold0, v.hold1 = v.var0 + var->hold1, v.alike = var->alike;
   v.in = v.inLen = in;
+  v.gain = v.goal = gain;
   x.now = k;
 }
 
-Stage::Said Stage::hit(int pad, int at, double ago) {
+void Stage::home() {
+  if (!fSet || fHomeAt >= 0) return;
+  const double bar = 4 * fSet->fpb, now = fClock.beat() * fSet->fpb + fSet->stems->lead + CHUNK;
+  fHomeAt = (double)std::llround((std::floor(now / bar) + 1) * bar);
+}
+
+Stage::Said Stage::hit(int pad, int at, double ago, float vel) {
   Said said;
   if (!fSet) return said;
   at = std::max(0, at);
   const double sec = at / fSet->stems->rate, fpb = fSet->fpb, beat = fClock.beat() + sec * fClock.bpm() / 60;
   const Plays p = fSet->table.hit(pad, beat - ago * fClock.bpm() / 60, fYou, fReach, fOpen, fBiasVary ? fBias : nullptr);
-  if (pad >= 0 && pad < Table::PADS) fLast[(size_t)pad] = beat;
+  if (p.kind == Plays::Home) { home(); said.kind = p.kind; said.beat = beat; return said; }
+  if (pad >= 0 && pad < Table::PADS) fLast[(size_t)pad] = beat, fBack[(size_t)pad] = false;
+  const float hard = strength(vel);
   if (fStrict && p.kind == Plays::Variation && fSet->table.leads(pad) < 0) return said;
-  said.kind = p.kind; said.beat = beat;
+  said.kind = p.kind; said.beat = beat; said.base = p.base;
   for (int i = 0; i < p.n; ++i) {
     const Play& q = p.play[(size_t)i];
     const auto it = std::lower_bound(fSet->byId.begin(), fSet->byId.end(), std::pair<int, int>{q.slice, -1});
@@ -182,11 +240,14 @@ Stage::Said Stage::hit(int pad, int at, double ago) {
     if (said.slice < 0) said.slice = q.slice, said.vary = q.vary;
     const Set::Seg& g = fSet->segs[(size_t)it->second];
     Due d;
-    d.on = true; d.seg = it->second;
+    d.on = true; d.seg = it->second; d.gain = hard;
     if (q.vary >= 0) {
       const auto& all = fSet->stems->varied;
       const auto k = std::lower_bound(all.begin(), all.end(), q.vary, [](auto& a, int id) { return a.first < id; });
-      if (k != all.end() && k->first == q.vary && !k->second.l.empty()) d.var = &k->second;
+      if (k != all.end() && k->first == q.vary && !k->second.l.empty()) {
+        d.var = &k->second;
+        if (const size_t i = (size_t)(k - all.begin()); i < fSet->stems->match.size()) d.gain *= fSet->stems->match[i];
+      }
     }
     const double here = beat * fpb;
     if (p.kind == Plays::Song) {
@@ -207,11 +268,34 @@ Stage::Said Stage::hit(int pad, int at, double ago) {
       else twice |= o.seg == d.seg && o.ref == d.ref && !d.var && !o.var;  // notes of one chord
     }
     if (twice) continue;
+    if (p.kind == Plays::Variation) d.gain *= x.fix();
     if (room) *room = d; else ++fLost;
   }
+  if (p.kind == Plays::Song && pad < Table::PADS) fHit[(size_t)pad] = {p.place * fpb, hard};
   if (p.kind == Plays::Song) fClock.hit(p.place, p.sure, fSet->late + (fBias && pad >= 0 && pad < Bias::PADS ? fBias->late[(size_t)pad].load(std::memory_order_relaxed) : 0), ago - sec, p.room);
   else if (p.kind == Plays::Variation && fSet->table.leads(pad) < 0) fClock.spare();
   return said;
+}
+
+float Stage::Lane::fix() const {
+  const double r = have > 0 ? want / have : 1;
+  return r > .933 && r < 1.072 ? 1.f : (float)std::clamp(std::sqrt(r), .794, 1.259);  // .3 dB is nothing; 2 dB at most
+}
+
+// over some 4 s: how loud the stem is in the song at this place, and how loud it was played
+void Stage::weigh(Lane& x, int stem, const float* l, const float* r, int n) {
+  const Stems& a = *fSet->stems;
+  const Sound& s = a.stem[(size_t)stem];
+  const double keep = std::exp(-n / (4 * a.rate)), still = fSet->loud[(size_t)stem] * a.rate * .5;  // it begins as if all was right
+  if (x.have <= 0) x.want = x.have = still;
+  double want = 0, have = 0;
+  const long long from = a.pre + (long long)std::fmod(std::max(0., fClock.beat() * fSet->fpb), (double)a.frames), all = (long long)s.l.size();
+  for (int i = 0; i < n; i += 4) {
+    have += l[i] * l[i] + r[i] * r[i];
+    if (from + i < all) { const float p = s.l[(size_t)(from + i)], q = s.r.empty() ? p : s.r[(size_t)(from + i)]; want += p * p + q * q; }
+  }
+  x.want = x.want * keep + want * 4 + still * (1 - keep) * .1;
+  x.have = x.have * keep + have * 4 + still * (1 - keep) * .1;
 }
 
 // the sound stays with the clock: a held part goes round, a long one is spliced
@@ -260,7 +344,7 @@ void Stage::mix(Lane& x, int stem, float* l, float* r, int a, int b) {
     if (!v.on) continue;
     int i = a;
     // the plain way: one stretch of the stem, nothing touched
-    if (!v.in && !v.cross && !v.outLen && v.ring < 0) {
+    if (!v.in && !v.cross && !v.outLen && v.ring < 0 && v.gain == 1 && v.goal == 1) {
       const int n = (int)std::min<long long>(b - a, v.to + kNear - v.pos);
       for (; i < a + n; ++i) { float p, q; look(v, stem, v.pos++, p, q); l[i] += p; r[i] += q; }
     }
@@ -281,6 +365,8 @@ void Stage::mix(Lane& x, int stem, float* l, float* r, int a, int b) {
         p = p * m + p2 * o; q = q * m + q2 * o;
         --v.cross;
       }
+      if (v.gain != v.goal) v.gain = std::fabs(v.goal - v.gain) < .004f ? v.goal : v.gain + (v.goal > v.gain ? .004f : -.004f);  // one sound goes on, struck differently: some ms
+      g *= v.gain;
       if (v.in) { g *= 1 - (float)v.in / (float)(v.inLen + 1); --v.in; }
       if (v.outLen) {
         g *= 1 - (float)(v.out + 1) / (float)(v.outLen + 1);
@@ -314,10 +400,15 @@ void Stage::lane(Lane& x, int stem, float* l, float* r, int n) {
     if ((int)soon > at) keepUp(x, stem, P + at * fSpeed, (int)soon - at), mix(x, stem, l, r, at, (int)soon), at = (int)soon;
     if (own) {
       const bool left = g.taken && fRescue && g.pad >= 0 && fClock.beat() - fLast[(size_t)g.pad] > fSet->calm[(size_t)g.pad];
-      if ((!g.taken || left) && fBand) begin(x, x.next, nullptr, true, ref, P + at * fSpeed);
+      const bool back = g.taken && ((fHomeAt >= 0 && ref >= fHomeAt - 1) || (g.pad >= 0 && fBack[(size_t)g.pad]));
+      const Voice* c = x.now >= 0 ? &x.v[(size_t)x.now] : nullptr;
+      const Hold* h = g.pad >= 0 ? &fHit[(size_t)g.pad] : nullptr;
+      if (g.taken && !left && !back) {  // nobody hit it when it was learned: it goes on from the hit before, unless a variation sounds
+        if (h && g.run > 0 && h->place < ref - 1 && h->place > ref - (double)g.run - 1 && !(c && c->on && c->var && !c->outLen && c->ring < 0)) begin(x, x.next, nullptr, true, ref, P + at * fSpeed, h->gain);
+      } else if (fBand) begin(x, x.next, nullptr, true, ref, P + at * fSpeed);
       if (++x.next == a1) x.next = a0, ++x.round;
     } else {
-      begin(x, pad->seg, pad->var, false, pad->ref, P + at * fSpeed);
+      begin(x, pad->seg, pad->var, false, pad->ref, P + at * fSpeed, pad->gain);
       pad->on = false;
     }
   }
@@ -329,11 +420,24 @@ void Stage::render(float* l, float* r, int frames, int apart, float* al, float* 
   const double rate = fSet->stems->rate;
   for (int f = 0; f < frames;) {
     const int n = std::min(CHUNK, frames - f);
+    if (fHomeAt >= 0 && fClock.beat() * fSet->fpb + fSpeed * n > fHomeAt - fSet->stems->lead) {  // from here on every sample is the original's
+      fClock.start((fHomeAt - fSet->stems->lead) / fSet->fpb, 60 * rate / fSet->fpb);
+      for (auto& x : fLane) for (auto& d : x.due) d.on = false;
+      fBack.fill(true);
+      fHomeAt = -1;
+      ++fHomed;
+    }
     float a[CHUNK] = {}, b[CHUNK] = {}, c[CHUNK] = {}, d[CHUNK] = {};
     // the clock's speed over this chunk is known only after it: use the last one, the difference is far below a sample
     fSpeed = std::max(.05, fClock.bpm() / 60 * fSet->fpb / rate);
     if (std::fabs(fSpeed - 1) < 1e-9) fSpeed = 1;
-    for (int t = 0; t < (int)fSet->stems->stem.size(); ++t) lane(fLane[(size_t)t], t, t == apart ? c : a, t == apart ? d : b, n);
+    for (int t = 0; t < (int)fSet->stems->stem.size(); ++t) {
+      float p[CHUNK] = {}, q[CHUNK] = {};
+      lane(fLane[(size_t)t], t, p, q, n);
+      weigh(fLane[(size_t)t], t, p, q, n);
+      float *x = t == apart ? c : a, *y = t == apart ? d : b;
+      for (int i = 0; i < n; ++i) x[i] += p[i], y[i] += q[i];
+    }
     // never over full scale; below it nothing is touched. A plain clip: loud songs have short peaks, and a limiter without delay turned
     // the whole song down after each (measured by the sound part: 0.7 dB more lost, and three times the error in the highs)
     for (int i = 0; i < n; ++i) l[f + i] += std::clamp(a[i], -1.f, 1.f), r[f + i] += std::clamp(b[i], -1.f, 1.f);
