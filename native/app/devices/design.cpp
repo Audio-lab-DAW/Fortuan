@@ -171,6 +171,10 @@ const Line kLines[] = {
      "Keys > Keyboard: c:kind | & {kind=organ}Percussion: c:pt / perc* click* | {kind=organ}Drawbars: d1= / d2= / d3= / d4= / d5= | {kind=organ}Higher: d6= / d7= / d8= / d9= | {kind=organ}Scanner: c:vc / vdep*"
      " | {kind=epiano}Struck: c:ep / ring! bell* bark* | {kind=clav}String: c:pick / ring! mute* bite* | {kind=tape}Tape: c:reel / age! att | {kind=tape}End: c:ends | ~Output: gain*"
      " || Sound > Amplifier: drive! + tone* | Speaker: c:spin / turn* | Sway: sway* / srate | Hand: vsens rel / width | Tune: tune= fine="},
+    {"cicad", true,                                     // tools/native-lab/creative_cicada.py
+     "Swarm > Song: c:song / many! + tog* | Calls: c:rate cyc / c:turn / call* | Rhythm: c:pat / c:div / chop* notel | Notes: c:src / c:root c:scale c:srcT | ~Output: gain*"
+     " || Insect > Drum skin: res! + rough / pr ribs | Pitch: int* reg / oct det glide | Swarm: vary* / seed= | Filter: cut* | Envelope: att rel / vsens"
+     " || Place > Forest: depth! + width* haze* | Room: space* / pump* | Playing: c:plays / c:from | Tune: tune= fine="},
     {"carou", true,                                     // tools/native-lab/creative_carousel.py
      "Wheel > Turning: c:step / turn! + pins* gap | Feel: acc* loose / miss | Bow: rub* / press | Ring: c:tun / c:ord / strs* reach | Chord: c:src / c:root c:scale c:srcT | ~Output: gain*"
      " || Sound > Made of: c:mat / c:mat2 / c:pin | Touch: hard! + place* bright* | Ringing: ring! + stiff / bend wear | Letting go: rel* damp | Case: case* size / tick drone | Hand: vsens="

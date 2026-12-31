@@ -1250,6 +1250,7 @@ const InstPic* instPic(const std::string& type) {
     addPicsMeldo(o);
     addPicsEtrum(o);
     addPicsKeys(o);
+    addPicsCicadas(o);
     return o;
   }();
   auto it = m.find(type);
