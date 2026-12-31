@@ -182,9 +182,11 @@ void ArrangeScreen::loopSignTo(double beat, bool looping) {
   fLoopSign->passAt(in ? (beat - a) / (b - a) : -1, in ? (int)std::lround((b - a) / fSong->barBeats(a)) : 1);
 }
 
-// one block for each beat of the bar; in a long bar (9/8, 12/8) one for each quarter, so that they can still be counted
+// The bar counts the beats in one place (Ilja, 31 Dec 2026): the dots by the bar number or the tempo's lights. Play has its
+// blocks only where neither is in sight. One block for each beat of the bar; in a long bar (9/8, 12/8) one for each quarter, so that they can still be counted
 void ArrangeScreen::playBeatTo(double beat, bool playing) {
-  if (!playing) return fPlayStop->beatAt(0, 0);
+  const bool counted = (fClock->countsBeats() && inTree(fClock)) || (static_cast<TempoLcd*>(fTempo)->lights() && inTree(fTempo));
+  if (!playing || counted) return fPlayStop->beatAt(0, 0);
   const song::SigMap::Pos p = fSong->sigs.pos(std::max(0.0, beat));
   const int n = p.sig ? p.sig->n : 4, of = n <= 8 ? n : std::max(1, (int)std::lround(p.len));
   fPlayStop->beatAt(std::clamp((int)std::floor(p.in / p.len * of + 1e-6) + 1, 1, of), of);

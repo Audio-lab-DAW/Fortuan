@@ -410,6 +410,7 @@ void ArrangeScreen::barShows(const std::string& id, const std::string& v) {
     fClock->set(fBeat, fSong.get());
   } else if (id == "arrange.tempoShows") {
     static_cast<TempoLcd*>(fTempo)->setLights(v == "lights");
+    fClock->setDots(v != "lights");
   } else if (id == "arrange.loudShows") {
     static_cast<LoudButton*>(fLoudBtn)->setShows(v == "number" ? LoudButton::Shows::Number : v == "history" ? LoudButton::Shows::History : LoudButton::Shows::Target);
     loud.history = v == "history";
