@@ -130,6 +130,7 @@ std::vector<MenuItem> MixerPanel::heaviestItems(int most) {
   for (auto& [pct, i] : v) {
     MenuItem m;
     m.label = S->tracks[(size_t)i].name;
+    m.typed = true;
     m.value = Impact::text(pct);
     m.bar = (float)(pct / std::max(10.0, v[0].first));
     m.barCol = Impact::colour(Impact::heat(pct));

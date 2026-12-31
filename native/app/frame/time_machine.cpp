@@ -492,7 +492,7 @@ class TmWindow : public Box {
     head->row().alignItems(1).gap(10).padding(10, 14);
     auto* q = head->add<Button>("?");
     q->tip = "It saves itself: a dot appears seconds after you stop editing. Drag the timeline or use the arrow keys to see that moment. Go back and carry on: a fork grows from there, nothing is lost. Enter: go back. 1 to 5: stars. H: heart.";
-    head->add<Label>(fH.name, 2, Label::Mut);
+    head->add<Label>(fH.name, 2, Label::Mut)->typed();
     head->add<View>()->grow();
     fState = head->add<Label>("", 1, Label::Mut);
     head->add<Button>("Snapshot now", [this] { snap(); })->tip = "Save a named version right now";
