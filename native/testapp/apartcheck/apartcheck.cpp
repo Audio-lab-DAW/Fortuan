@@ -36,6 +36,46 @@ struct Sound {
     bool block(PluginInstance& p, int n) { const bool ok = p.process(in, 2, out, 2, n, nullptr, 0, c) && plugSane(out, 2, n); c.samplePos += n; return ok; }
 };
 
+void troubleAt(const char* where) {   // for the processes that start from here on
+#ifdef _WIN32
+    _putenv_s("FORTUAN_TROUBLE_AT", where);
+#else
+    if (*where) setenv("FORTUAN_TROUBLE_AT", where, 1); else unsetenv("FORTUAN_TROUBLE_AT");
+#endif
+}
+// before the first block: while its file is looked at, while it is made and switched on; and one that answers nonsense
+void early(const PluginInfo& info, const std::string& self) {
+    auto scan = [&](const char* where, int secs) { troubleAt(where); const int64_t t0 = (int64_t)nowNs(); ScanResult r = scanOutOfProcess(self, info.path, secs); char s[200]; std::snprintf(s, sizeof s, "%s: %.0f ms, %s", *where ? where : "well again", ms(t0), r.error.c_str()); return std::make_pair(r, std::string(s)); };
+    { auto [r, s] = scan("scan-crash", 20); need(!r.ok && r.crashed && r.plugins.empty(), s); }
+    { auto [r, s] = scan("scan-hang", 2); need(!r.ok && r.timedOut && r.plugins.empty() && r.seconds < 6, s); }
+    { auto [r, s] = scan("scan-no", 20); need(!r.ok && !r.crashed && !r.timedOut && !r.error.empty(), s); }
+    { auto [r, s] = scan("", 20); need(r.ok && r.plugins.size() == 1, s); }
+    Sound s(kN);
+    for (const char* where : {"make-crash", "init-crash", "init-no", "on-crash", "on-no", "start-no", "block-no"}) {
+        troubleAt(where); std::string err; std::shared_ptr<PluginInstance> p; bool set = false, sound = false; const int64_t t0 = (int64_t)nowNs();
+        plugUiSync([&] { p = apartCreate(info, "Trouble", err); set = p && p->prepare(48000, 512, false, err); });
+        if (set) for (int i = 0; i < 20; i++) sound |= s.block(*p, kN);
+        const std::string w = where; const bool made = w[0] == 'o' || w[0] == 's' || w[0] == 'b', on = w == "start-no" || w == "block-no"; const double took = ms(t0);
+        char line[200]; std::snprintf(line, sizeof line, "%s: no sound, said in %.0f ms (%s)", where, took, err.empty() && p ? p->runState().why.c_str() : err.c_str());
+        need((bool)p == made && set == on && !sound && took < 5000 && (on || !err.empty()), line);
+        plugUiSync([&] { p.reset(); });
+    }
+    troubleAt("odd"); std::string err; std::shared_ptr<PluginInstance> p; bool set = false, sane = true;
+    plugUiSync([&] { p = apartCreate(info, "Trouble", err); set = p && p->prepare(48000, 512, false, err); });
+    if (need(set, "odd: loaded " + err)) {
+        bool sound = true; for (int i = 0; i < 100; i++) { sound &= s.block(*p, kN); if (i == 20) for (uint32_t k = 5; k < 8; k++) { p->setParam(k, .7); ModVal m; m.id = k; m.amount = .5; p->modulate(m); } }
+        plugUiSync([&] {
+            for (auto& i : p->params()) { const double v = p->getParam(i.id); sane &= v >= 0 && v <= 1 && i.defaultValue >= 0 && i.defaultValue <= 1 && i.steps >= 0 && i.name.size() < 1100; p->paramText(i.id, v); }
+            sane &= p->params().size() == 7; p->takeTouchedParams();
+        });
+        need(sound && !p->dead(), "odd: it sounds, whatever it says beside that");
+        need(sane, "odd: every knob has a place between 0 and 1");
+        need(p->latencySamples() == 0, "odd: a delay of hours is none (" + std::to_string(p->latencySamples()) + ")");
+    }
+    plugUiSync([&] { p.reset(); }); troubleAt("");
+    need(apartJson() == "[]", "no process is left of these");
+}
+
 void trouble(const PluginInfo& info, bool all) {
     std::string err; std::shared_ptr<PluginInstance> p, other;
     plugUiSync([&] { p = apartCreate(info, "Trouble", err); other = apartCreate(info, "Another maker", err); });
@@ -269,7 +309,8 @@ int main(int argc, char** argv) {
         const ScanResult r = formatOf(path)->scanInProcess(path);
         if (!need(r.ok && !r.plugins.empty(), "found " + path + " " + r.error)) return 1;
         const PluginInfo info = r.plugins[0];
-        if (all) real(self, 100); else if (!time) { trouble(info, !quick); if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) for (int i = 0; i < 6; i++) timing(info, quick, i % 2, !(i % 2)); }
+        if (all) real(self, 100); else if (!time) { trouble(info, !quick); early(info, self);   // (last: a file that ended once gets one room for all of its own)
+            if (!bare) windows(info); } else { timing(info, quick, false); if (sys::kOwnWindows) for (int i = 0; i < 6; i++) timing(info, quick, i % 2, !(i % 2)); }
         std::printf("%s\n", bad ? "NOT OK" : "all good");
         std::fflush(stdout);
         return bad ? 1 : 0;
