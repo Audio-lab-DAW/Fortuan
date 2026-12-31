@@ -369,6 +369,10 @@ add_executable(sound_audit EXCLUDE_FROM_ALL ../tools/native-lab/sound_audit.cpp 
 target_include_directories(sound_audit PRIVATE engine/core ../tools/native-lab)
 target_compile_options(sound_audit PRIVATE -ffp-contract=off)
 target_link_libraries(sound_audit PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
+# Catch playing another track's instrument, through the bus graph
+add_executable(alcatchcheck tests/catch_route_check.cpp engine/core/devices.cpp)
+target_compile_options(alcatchcheck PRIVATE -ffp-contract=off)
+target_link_libraries(alcatchcheck PRIVATE al_jsmath al_fdlibm al_rustfft al_instruments)
 # Psy Bass's roll through the bus graph
 add_executable(alrollcheck tests/roll_check.cpp engine/core/devices.cpp)
 target_compile_options(alrollcheck PRIVATE -ffp-contract=off)

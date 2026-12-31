@@ -187,6 +187,11 @@ class Engine {
   // (dsp/al_hqsrc.h); set before setOutput(), which opens the output with them. The buffer stays the engine's.
   int outputUpsample = 0;
   std::string outputUpsampleFilter;
+  // the sound card for Fortuan alone (thal::openOutput, `direct`): 0 shared, 1 in its own whole numbers, 2 the system makes them. As above
+  int outputDirect = 0;
+  // a source of the app's own on the output instead of the song (thal::pullPlay); an empty one ends it
+  virtual void playPull(std::function<void(float* left, float* right, int frames)> f) { (void)f; }
+  std::function<void()> beforePlay;   // called just before the song is told to play (whoever holds the output gives it back)
   virtual bool playing() const = 0;
   virtual double beat(double now) = 0;        // the beat heard now (now = the UI frame clock, seconds)
   virtual double bpm() const = 0;

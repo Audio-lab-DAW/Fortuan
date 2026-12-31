@@ -70,6 +70,7 @@ AiServices::AiServices(ui::Window& w, frame::AppFrame& f, SongBridge b, std::uni
   addMixSkills(*studio);
   addArrangeSkills(*studio);
   addWriteSkills(*studio);
+  addHearSkills(*studio);
   addListenSkills(*studio);
   addCheckSkills(*studio);
   addFixSkills(*studio);
