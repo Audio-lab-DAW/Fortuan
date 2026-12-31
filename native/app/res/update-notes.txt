@@ -1,6 +1,5 @@
 v1.872 [new Files] Terminal. In the Help menu: type commands, or paste a fix and read it before it runs.
 v1.872 [new! Mixer] Start my mix. Levels, EQ and compression proposed. Tick what you want, Apply, or Undo.
-v1.872 [new Files] Terminal. In the Help menu: type commands, or paste a fix and read it before it runs.
 v1.872 [new Effects] Tape and vinyl. Wobble, hiss, head bump and wear, with no echo.
 v1.872 [better Effects] Compressor characters. Clean, FET, Optical, Tube and Pumping, with a level history.
 v1.872 [new Files] Rebuild a song from audio. Settings > Developer: tracks that add up to the file exactly, sections and muted notes.
