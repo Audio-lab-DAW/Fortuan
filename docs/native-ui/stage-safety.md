@@ -15,7 +15,8 @@ unplugged card, recording files or any code that reads a file.
 - The same check plays every effect and instrument with every preset, dial and menu (`native/tests/rt_devices.cpp`). A new device is in it
   by itself. `rt_devices <catalog> <presets> - sums` says how loud each one was: compare it before and after a change that must not be heard.
 - After `Processor::set(np)`, numbers and texts in `np` can still be read, a list cannot (it has changed places): read it in `p`.
-- Not free yet: a device inside a Rack or Serpent that is changed while the song plays takes a little memory.
+- A device that holds others (Rack, Serpent) works out their new settings in `bring` and hands them over with `Post`; the message carries the
+  mark `_brought`. Without the mark (an export, a test) `set` works them out itself.
 
 ## Damaged files
 - `native/fuzz`: every reader (songs, zip, JSON, MIDI, sound files, SoundFont, SFZ, Ableton and DAWproject sets) gets millions of

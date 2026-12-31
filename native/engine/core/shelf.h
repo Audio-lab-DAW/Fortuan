@@ -1,6 +1,7 @@
 // Handing things to the sound thread, which never waits, takes no memory and lets none go (docs/native-ui/stage-safety.md).
 //   Shelf    a table made elsewhere, the newest one counts (a drawn wave, a cast): put() anywhere else, look() and get() on the sound thread
 //   Brought  a part a device needs only in one of its ways: made in Processor::bring, taken in set()
+//   Post     something made for each message, the newest one counts: put() in Processor::bring, take() and done() in set()
 //   Keep     holds what was made until nobody else does, so the last one to let go is never the sound thread
 #pragma once
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+#include "json_value.h"
 
 namespace al {
 
@@ -53,5 +55,25 @@ public:
 private:
     std::atomic<T*> at_{nullptr}; T* had_ = nullptr; bool made_ = false;   // made once, so had_ is never let go on the way
 };
+
+template <class T> class Post {
+    struct Box { std::unique_ptr<T> what; Box* next = nullptr; };
+public:
+    ~Post() { delete at_.load(); clean(); }
+    void put(std::unique_ptr<T> t) { clean(); Box* b = new Box; b->what = std::move(t); delete at_.exchange(b, std::memory_order_acq_rel); }   // not on the sound thread
+    // the sound thread: f(what) with the newest one; nothing there: a newer one than this message's was taken already
+    template <class F> bool take(F f) {
+        Box* b = at_.exchange(nullptr, std::memory_order_acq_rel); if (!b) return false;
+        f(*b->what); b->next = used_.load(std::memory_order_relaxed);
+        while (!used_.compare_exchange_weak(b->next, b, std::memory_order_acq_rel)) {}   // let go at the next put
+        return true;
+    }
+private:
+    void clean() { for (Box* b = used_.exchange(nullptr, std::memory_order_acq_rel); b;) { Box* n = b->next; delete b; b = n; } }
+    std::atomic<Box*> at_{nullptr}, used_{nullptr};
+};
+// The mark a device puts on a message in bring(): what it needs has been made. A message without it (an export, a test) is worked out in set()
+inline void markBrought(const JValue& np) { JValue one; one.t = JValue::Bool; one.b = true; const_cast<JValue&>(np).o.emplace_back("_brought", std::move(one)); }
+inline bool wasBrought(const JValue& np) { for (const auto& kv : np.o) if (kv.first == "_brought") return true; return false; }
 
 }  // namespace al

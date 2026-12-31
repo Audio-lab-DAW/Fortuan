@@ -114,8 +114,15 @@ struct Serpent : Processor {
     }
     double stepNow = 1, keepVTo = 1, keepAllTo = 1, heldTo = 1, duckTo = 1, thinNow = 0, topG2 = 1, rest = 0;
     double shadeTo = 1, thinC = 0, venomTo = 1, venomGain = 1;
+    Post<JValue> toInside;   // what the devices in the loop get, made on the thread that sends it (Rack::bring)
+    void bring(const JValue& np) override {
+        if (!inside || np["ch"].t != JValue::Array) return;
+        auto m = std::make_unique<JValue>(chOf(np)); inside->bring(*m); toInside.put(std::move(m)); markBrought(np);
+    }
     void set(const JValue& np) override {
+        const bool brought = wasBrought(np);
         Processor::set(np);
+        if (brought) { toInside.take([&](JValue& m) { Params::Give give; inside->set(m); }); late = inside->lookAhead(); return; }
         if (np.t == JValue::Object && np.o.size() == 1 && np.o[0].first != "ch") return;
         if (inside && p.at("ch").t == JValue::Array) { inside->set(chOf(p.v)); late = inside->lookAhead(); }
     }
