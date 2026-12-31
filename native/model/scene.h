@@ -144,6 +144,8 @@ inline bool songNotesFx(std::string_view t) {
         "ceiba", "obsid", "serp", "carou",
         // G5 instruments
         "starl", "canvs",
+        // Cicadas (31 Dec 2026)
+        "cicad",
         // the two-part synth
         "meldo",
         // the unison of the wavetable synths in steps of the key
@@ -659,8 +661,9 @@ private:
             auto on = [&](size_t i) { return i < b.size() && b[i] == '1'; };
             p = objWith(p, key("bs"), Value::str(b.empty() ? "10" : std::string(on(0) ? "1" : "0") + (on(1) || on(2) ? "1" : "0")));
         }
+        // the name a Pro EQ's live spectrum, a measuring device's readings and a Looper's tape come under (eqs_spec.h, dev_tap.h, dev_looper.h)
+        if (const std::string_view ty = f.get("type").str(); id.isStr() && (ty == "eq" || ty == "loud" || ty == "spec" || ty == "tuner" || ty == "measure" || ty == "loopr" || ty == "outbd" || ty == "detail")) p = objWith(p, key("_nbid"), id);
         // the name a Pro EQ's live spectrum and a measuring device's readings come under (eqs_spec.h, dev_tap.h)
-        if (const std::string_view ty = f.get("type").str(); id.isStr() && (ty == "eq" || ty == "loud" || ty == "spec" || ty == "tuner" || ty == "measure")) p = objWith(p, key("_nbid"), id);
         if (f.get("type").str() == "mlim" && truthy(f.get("sec").get("on"))) p = limiterSections(f, p);
         // Quality: "High quality everywhere" is the song's own "sq" ('clean'), so it holds for every device, one added later, one on the
         // Master and one in a Rack alike. An older song wrote it at each effect ("q", 'clean' or 'classic'): that one goes first.
@@ -820,7 +823,7 @@ private:
         for (size_t i = 0; i < T.size(); i++) {
             const Value t = T.at(i); const std::string_view inst = t.get("inst").get("preset").str();
             if (idText(t.get("id")) == self || truthy(t.get("mute")) || inst.empty()) continue;
-            if (inst == "drums" || inst == "kick" || inst == "perc" || inst == "zsnare" || inst == "zclap" || inst == "zhat" || inst == "ztom" || inst == "vxkit" || inst == "sfx") continue;
+            if (inst == "drums" || inst == "kick" || inst == "perc" || inst == "zsnare" || inst == "zclap" || inst == "zhat" || inst == "ztom" || inst == "vxkit" || inst == "sfx" || inst == "cicad") continue;   // cicadas follow the chords, they don't make them
             const Value cl = t.get("clips");
             for (size_t c = 0; c < cl.size(); c++) {
                 const Value C = cl.at(c), N = C.get("notes"); if (!truthy(N) || truthy(C.get("mute"))) continue;
@@ -1140,7 +1143,7 @@ private:
     // dial in a place reaches the engine while the song plays (native/instruments/etrum.cpp)
     Value etrumInst(const Value& I) const {
         Value o = I;
-        for (const char* k : {"a", "b"}) {
+        for (const char* k : {"a", "b", "c", "d"}) {
             if (!I.get(k).isObj() || I.get(k).get("preset").str() == "etrum") continue;
             const Value J = instOf(I.get(k)); ObjBuilder rest;
             for (uint32_t i = 0; J.isObj() && i < J.obj()->size(); i++) {

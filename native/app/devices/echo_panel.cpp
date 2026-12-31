@@ -145,15 +145,15 @@ void DevicePanel::echoFix(int lamp, float v) {
     std::snprintf(b, sizeof b, "Echo volume %.0f to %.0f dB", was, to);
     says += (says.empty() ? "" : ", ") + std::string(b);
   };
-  if (lamp == 0) {  // too much under 200 Hz: a higher Cut lows, 12 dB an octave
+  if (lamp == 0) {  // too much under 200 Hz: a higher Low cut, 12 dB an octave
     double over = (v - .9) * 10;
     const double was = fS.get(fD, "lowc"), to = std::clamp(was * std::pow(2, over / 12), was, std::max(was, 400.0));
-    if (to > was * 1.01) { fS.v["lowc"] = std::round(to); keys.push_back("lowc"); says = "Cut lows " + hz(was) + " to " + hz(to); over -= 12 * std::log2(to / was); }
+    if (to > was * 1.01) { fS.v["lowc"] = std::round(to); keys.push_back("lowc"); says = "Low cut " + hz(was) + " to " + hz(to); over -= 12 * std::log2(to / was); }
     if (over > 1) down(over);
-  } else if (lamp == 1) {  // loud while the melody plays: Duck echoes is up to 20 dB
+  } else if (lamp == 1) {  // loud while the melody plays: Duck is up to 20 dB
     double over = (v - .9) * 9;
     const double was = fS.get(fD, "room"), to = std::min(100.0, std::ceil(was + over * 5));
-    if (to > was) { fS.v["room"] = to; keys.push_back("room"); char b[64]; std::snprintf(b, sizeof b, "Duck echoes %.0f to %.0f %%", was, to); says = b; over -= (to - was) / 5; }
+    if (to > was) { fS.v["room"] = to; keys.push_back("room"); char b[64]; std::snprintf(b, sizeof b, "Duck %.0f to %.0f %%", was, to); says = b; over -= (to - was) / 5; }
     if (over > 1) down(over);
   } else {  // left and right take each other away
     const double was = fS.get(fD, "width"), to = std::floor(was * std::clamp(.85 / v, .3, .95));

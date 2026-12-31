@@ -827,7 +827,7 @@ class ImprovePanel : public Box {
     auto* sv = add<ScrollView>();
     sv->height(330);
     sv->content()->addChild(frame::makeSettingsList(fr.prefs, {"improve.rate", "improve.filter", "improve.detail", "improve.clarity", "improve.sharpen",
-                                                             "improve.air", "improve.texture", "improve.warmth", "improve.bits", "improve.format"},
+                                                             "improve.air", "improve.texture", "improve.warmth", "improve.crunch", "improve.bits", "improve.format"},
                                                     [this](const std::string& id) { fFr.cmds.run(id); }));
     fStatus = add<Label>(fIm.busy() ? "Still making another file…" : "", 2, Label::Lab);
     View* row = add<View>();
