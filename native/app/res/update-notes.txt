@@ -1,5 +1,8 @@
 v1.873 [better Updates] Calmer Updates window. Big changes stand alone, the whole list is under All changes, and the step line shows only while updating.
 v1.873 [fixed Mouse and keys] Mouse wheel scrolls lists a small step again. One notch no longer jumps a whole page.
+v1.873 [new Controllers, Mac] Other programs see Fortuan. Pick the MIDI port Fortuan in another DAW, with nothing to set up.
+v1.873 [new Controllers] Machine Control. Play, Stop and Locate go to and from Pro Tools or a recorder, under MIDI clock and time code.
+v1.873 [better Controllers] Stay locked while following. Drift from another device is corrected as you play.
 v1.873 [new Live] Split layers by play style. Runs, chords and pads each get a track. Switch it on in the Record button's right-click menu.
 v1.873 [better Sound] Cleaner recordings at another rate. A 44.1 kHz file in a 48 or 96 kHz song is converted with 25 dB less error.
 v1.872 [fixed Files] Recordings over 4 GB stay whole. Very long takes are saved, repaired after a crash and opened again.

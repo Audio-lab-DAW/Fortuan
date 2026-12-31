@@ -468,7 +468,7 @@ class Engine {
   // task NGP8: MIDI clock and time code out (421Thalamus times them to the sample, np_sync.h); syncDrain: the messages made
   // since the last call, each with the steady-clock time (ns) its sample left for the device. Any thread.
   struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
-  virtual void syncOut(bool on, bool clock, bool mtc, double fps) { (void)on; (void)clock; (void)mtc; (void)fps; }
+  virtual void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc = false) { (void)on; (void)clock; (void)mtc; (void)fps; (void)mmc; }
   virtual size_t syncDrain(std::vector<SyncMsg>& out) { (void)out; return 0; }
   // the notes of the instrument Outboard for the synths on the desk: `port` the name of the MIDI output, ns 0 = at once. One thread
   struct HardwareNote { int64_t ns = 0; std::string port; unsigned char b[3] = {}; };

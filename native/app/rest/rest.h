@@ -117,6 +117,7 @@ void catchPump();                        // what Catch played since the last cal
 void catchShutdown();                    // its sender thread stops (with syncShutdown)
 std::vector<std::string> midiOutNames(); // the MIDI outputs a device can send to
 void syncShutdown();  // the clock sender thread stops (AppCore teardown: before the MIDI system and the engine go)
+void syncLockStep(AppCore& app, double nowSec);   // Stay locked: moves the playhead back to the followed device
 int syncFollowApply(AppCore& app);   // what the followed device did since the last call, applied (bits of SyncFollow)
 // Ableton Link (link_sync.cpp)
 void linkApply(AppCore& app);              // a link.* setting changed

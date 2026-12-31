@@ -26,6 +26,7 @@
 #include "json.h"
 #include "../../engine/jobs/aj_pitch.h"
 #include "../../engine/mix/np_sync.h"
+#include "ctl/midi.h"
 #include "../../engine/core/note_send.h"
 #include "../../instruments/catch_tell.h"
 #include "midiwin/midiwin.h"
@@ -430,6 +431,44 @@ int main(int argc, char** argv) {
     check(b.size() == 4 && !q.waiting(), "while the clock is held nothing goes out");
     q.add(t + 9000000 * ms, {0xF8}); q.step(t + 100 * ms, ports, false);
     check(b.size() == 6 && !q.waiting(), "a broken time is not waited for");
+  }
+
+  // ---- Machine Control, and Stay locked
+  {
+    using al::sync::Msg;
+    std::vector<Msg> ev;
+    auto emit = [&](const Msg& m) { ev.push_back(m); };
+    al::sync::SyncGen g; g.clock = false; g.mmc = true; g.fps = 25;
+    g.block(true, (long long)(10 * 48000), 24000, 48000, 128, emit);
+    check(ev.size() == 2 && ev[0].len == 13 && ev[0].b[4] == 0x44 && (ev[0].b[7] & 31) == 0 && ev[0].b[9] == 10 && ev[1].len == 6 && ev[1].b[4] == 0x03, "Machine Control on Play: Locate to 10 s, then Deferred Play");
+    al::sync::SyncFollow f;
+    for (auto& m : ev) f.bytes(m.b, m.len, 1.0);
+    int c = f.take();
+    check((c & al::sync::SyncFollow::kLocate) && (c & al::sync::SyncFollow::kPlay) && std::fabs(f.timeSec - 10) < 0.05, "and a follower reads it: there, and playing");
+    ev.clear();
+    g.block(false, -1, 24000, 48000, 128, emit);
+    check(ev.size() == 1 && ev[0].b[4] == 0x01, "Machine Control on Stop");
+    f.bytes(ev[0].b, ev[0].len, 2.0);
+    check((f.take() & al::sync::SyncFollow::kStop) && !f.running, "and the follower stops");
+    const uint8_t rec[6] = {0xF0, 0x7F, 0x7F, 0x06, 0x06, 0xF7};
+    check(!fn::ctl::isMmcTransport(rec, 6) && fn::ctl::isMmcTransport(ev[0].b, ev[0].len), "Record Strobe is left to the controllers, Stop is transport");
+
+    al::sync::DriftLock k;   // a fixed delay of 80 ms is kept, what grows away from it is taken back
+    double moved = 0, t = 0;
+    for (; t < 10; t += 0.02) moved += k.check(0.08, t);
+    check(moved == 0, "Stay locked: a steady delay is left alone");
+    double at = -1;
+    for (double d = 0.08; t < 60 && at < 0; t += 0.02) {
+      d += 0.00004;   // 2 ms a second
+      const double mv = k.check(d, t);
+      if (mv != 0) { at = t; moved = mv; }
+    }
+    check(at > 0 && moved < -0.02 && moved > -0.08, "Stay locked: drift past 30 ms is taken back (" + std::to_string(moved) + " s at " + std::to_string(at) + ")");
+    al::sync::DriftLock k2;
+    double m2 = 0;
+    for (t = 0; t < 5; t += 0.02) m2 += k2.check(0.0, t);
+    for (; t < 10; t += 0.02) m2 += k2.check(7.0, t);
+    check(m2 == 0, "Stay locked: a moved playhead is not dragged back");
   }
 
   // ---- MIDI clock window, ports and follow
