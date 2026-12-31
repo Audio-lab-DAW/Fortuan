@@ -156,6 +156,7 @@
     fx("heat", "heat", "squash");
     fx("widen", "width", "cents");
     fx("wear", "wobble", "wear");
+    fx("detail", "amt", "cla");
     fx("chop", "rep", "pitch");
     fx("catch", "blend", "bright");
     fx("bsig", "clock", "crush");
