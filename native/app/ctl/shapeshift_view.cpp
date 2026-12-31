@@ -470,7 +470,7 @@ ShapeshiftAdapt::ShapeshiftAdapt(Controllers& c) : fC(c) {
   fNo = add<ui::Button>("Dismiss", [answer] { answer(false); });
   auto then = [this](void (SongPads::*f)()) { (fC.hub().songPads().*f)(); if (Push1* p = fC.hub().push()) p->refresh(), fC.hub().rewake(); };
   fUndo = add<ui::Button>("Undo", [then] { then(&SongPads::undo); });
-  fUndo->tip = "The map before";
+  fUndo->tip = "Map before";
   fClear = add<ui::Button>("Clear Map", [then] { then(&SongPads::forget); });
   fC.hub().songPads().changed = [this] { sync(); };
   sync();

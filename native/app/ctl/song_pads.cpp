@@ -262,7 +262,7 @@ perform::Learned SongPads::kept(const Loop& loop) const {
 
 void SongPads::learned() {
   fKnown = {};
-  fHome = fDeck->learning() ? -1 : perform::homePad(fDeck->learned(), 8, 8);
+  fHome = perform::homePad(fDeck->learned(), 8, 8);
   const auto& l = fDeck->learned();
   const auto& loop = fDeck->loop();
   if (!loop) return;
@@ -327,7 +327,7 @@ SongPads::Pad SongPads::pad(int i, double sinceHit) const {
   const auto& loop = fDeck->loop();
   if (!loop) return {};
   int stem = k.stem, look = k.look;
-  if (i == fHome) return {Says::Home, fDeck->homing() ? 1.f : 0.f};
+  if (i == fHome && !fDeck->learning()) return {Says::Home, fDeck->homing() ? 1.f : 0.f};
   if (said.slice >= 0 && sinceHit < .12)
     for (auto& s : loop->song.slices) if (s.id == said.slice && s.stem != stem) stem = look = s.stem;
   if (sinceHit < .12) return {!fDeck->learning() && said.kind == perform::Plays::Nothing ? Says::OffSong : Says::Now, 1, stem, look};

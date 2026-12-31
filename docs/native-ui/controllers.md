@@ -167,11 +167,16 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
 - **Play a song** (`push1_song.cpp`, `song_pads.*`, the player itself in `native/perform/deck.*`): Shift + User opens it, User leaves it; also
   the command "Shapeshift: play a song on Push" (a working name, `kSongPadsName`). Play starts and stops a loop. While Record is lit it learns: the song plays as it is and you play
   along on any pads. Press Record and the pads play the song: the same pads give the original back, pads beside them play variations.
-  Delete forgets, Left / Right choose the song. The strip and Shift + dial 1 share the speed (0 = the song's, 1 = yours, 2 = more than
+  Sounds you did not hit while learning follow the hit before them (`Link::heads`). Record again adds to the map; Delete clears it, Undo brings
+  it back. The map is kept beside the loop (`map.json`) and is there again when the loop is opened. **Home**, the free pad top right (white, a
+  house in the windows), brings the song back on the next bar: its own speed, all its parts, no effects. **Strength**: soft hits play soft, hard
+  ones loud, between 45 and 80 % exactly the original (`strength()` in `perform/stage.h`); Accent makes every hit the original. Free pads that are open at the same moment
+  all play something different and take the next variation in every round; Select + a free pad (right-click in the window) keeps its variation. Every variation is
+  as loud as its original (`matchVaried`, once, when the loop is read), and the next ones correct slowly what is left, 2 dB at most. Left / Right choose the song. The strip and Shift + dial 1 share the speed (0 = the song's, 1 = yours, 2 = more than
   yours); Shift + dial 2 how far the other pads go (0 to 100 % in five steps), 3 the rest of the song, 4 whether the song fills in for a
   pad you leave alone (off at first). The pads beside yours vary first; after every 8 bars in which you play, a ring further out opens.
   In Perform it goes on adapting (`native/perform/adapt.*`), right away, in three kinds, each with a switch, and one for all: **Timing** (how early
-  or late a pad is hit against the others, taken out by the clock that follows), **Variants** (a variation played again at its place comes up
+  or late a pad is hit against the others, taken out by the clock that follows), **Variants** (a variation you keep comes up
   sooner on other free pads) and **Shapes** (free pads played the same for three rounds are offered as a new shape: New maps them, Delete
   does not). No pad in use changes its sound and no mapped pad loses one. The switches are Shift + dial 5 to 8 or the thin button above them,
   and the row under the song in the Shapeshift window; both are one state (`SongPads::adapting`, setting `push.adaptOff`).
@@ -182,8 +187,8 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   on the whole song; switched on with a pad held, on that pad's part only. All off: not one sample is touched. Their light and their
   sound read the same beat (`macroLight`), so a thin button does what the effect does; off = dim and still. The upper row has only red,
   amber, yellow and green: amber, and green for the dial in your hand; the lower one an effect's own colour in three strengths (`push_macro_light.h`). With both of a dial on, it turns the one switched on last.
-  A hit lights its whole shape. A known pad stands brighter the surer the song is of it; a pad that can become a variation is dark on the Push and has a dashed frame
-  in the app's windows, a known one a thin line in its colour, and a frame that grows from a beat before it is due. The screen lists the shapes, how sure each is as a level going up; while a dial or thin button is touched, the effects.
+  A hit lights its whole shape. A known pad stands brighter the surer the song is of it; a pad that plays variations is dark on the Push and has a small dot
+  in the app's windows, a big one when it is kept. The only frame is the one that grows from a beat before a pad is due (roast of 31 Dec 2026, in place of the hairline); a shape has one colour. The screen lists the shapes, how sure each is as a level going up; while a dial or thin button is touched, the effects.
   Before there are shapes it draws the loop's sound (`ctl/push_wave.h`): 136 moments across (a cell's left and right half), up to
   three lines high, average strength measured between the sound's own quiet and loud moments, silence a flat line, and while it
   plays a line that moves. Over USB the screen has no upper or lower half cell and no grey.
@@ -191,7 +196,7 @@ Brought back from the old app (commit `8264f85b`), with the same timings.
   `push_song_light.h` only.
   **The window** (`shapeshift_view.*`, the command and menu entry "Shapeshift window"; the older Push window stays): the Push in 3D,
   straight from above; a drag turns it gently, never mirrored; four small tilts bottom right. A found shape draws its line round
-  itself, then its gaps fill up and it rises. Without a Push it opens a practice one. The player's name is `kSongPadsName`, its sign
+  itself, then its gaps fill up, it rises and the line goes. Without a Push it opens a practice one. The player's name is `kSongPadsName`, its sign
   `shapeshift_sign.h`: each is written once. Not done: the shapes as small pads on the Push's display (its half-block signs are not
   checked on a real one). Loops are private folders in `Push songs` in the settings folder: song.json, variations.json, WAV files.
   Any song: Choose Song in the Shapeshift window, or drop a file on it (`ctl/song_maker.*`): speed and beat 1, four stems with the app's own model, parts and
