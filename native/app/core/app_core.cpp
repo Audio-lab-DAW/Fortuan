@@ -57,6 +57,7 @@
 #include "cmds/live_commands.h"
 #include "cmds/more_commands.h"
 #include "rest/clip_menu.h"
+#include "rebuild/rebuild_cmd.h"
 #include "cmds/track_menu.h"
 #include "rest/analysis.h"
 #include "rest/rest_util.h"
@@ -1169,6 +1170,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   library::install(*this);           // the user's library (core/library.cpp)
   trackpresets::install(*this);      // your own track presets (core/track_presets.cpp)
   vocal::install(*this);             // the Vocal window (vocal/window.cpp)
+  rebuild::install(*this);           // Rebuild Song from Audio (rebuild/rebuild_cmd.cpp)
   fComfort = std::make_unique<Comfort>(*this);
   fArr->nightNow = [this] { return fComfort->level(); };
   fArr->setNight = [this](float v) { fComfort->setLevel(v); };
