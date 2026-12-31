@@ -1,4 +1,5 @@
 v1.873 [new! Files] Open Cubase and Logic songs. File, Import: tracks, clips, notes and mixer come along; plug-ins of those programs do not.
+v1.873 [new Clips] Edit a group's tracks together. Move, cut, slip, trim or warp one drum microphone and the others follow. Right-click the group to switch it on.
 v1.873 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.
 v1.873 [better Clips] Filled curves. Automation lines on clips have their ground filled.
 v1.873 [better Browser] Similar names. A sample search that finds nothing offers names spelled alike.
