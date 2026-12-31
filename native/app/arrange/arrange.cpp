@@ -864,8 +864,13 @@ std::vector<std::string> ArrangeScreen::warpRun(const std::string& lead, int* le
 }
 
 bool ArrangeScreen::linkPicked(const std::string& lead) {
-  int left = 0;
-  const std::vector<std::string> run = warpRun(lead, &left);
+  int left = 0, t = -1, i = -1;
+  std::vector<std::string> run = warpRun(lead, &left);
+  if (fSong && fSong->findClip(lead, t, i) && !fSong->tracks[(size_t)t].editIn.empty() && !fSong->tracks[(size_t)t].clips[(size_t)i].midi) {  // edited together: all of them, also more than five
+    run = fSong->editMates(lead);
+    std::erase_if(run, [&](const std::string& id) { int a, b; return !fSong->findClip(id, a, b) || fSong->tracks[(size_t)a].clips[(size_t)b].midi; });
+    left = 0;
+  }
   if (left > 0 && window()) window()->notify("Up to five clips right above each other warp together; " + std::to_string(left) + (left == 1 ? " picked clip is" : " picked clips are") + " not among them", 1);
   if (run.size() < 2) return false;
   if (fWarpBar) fWarpBar->keep(run);  // Reset goes back to before
