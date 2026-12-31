@@ -40,7 +40,7 @@ namespace fn {
 namespace tpl { struct NewSong; }
 namespace bench { class B1Runner; }
 namespace smp { class SamplesFeature; }
-namespace rest { class AutoFreeze; class Standby; }
+namespace rest { class AutoFreeze; class DetailRun; class Standby; }
 namespace singer { class Keeper;
 class Network; }
 namespace video { class Scorer; }
@@ -139,6 +139,7 @@ class AppCore {
   void setListenMode(const std::string& mode) { fListenMode = mode; sendListen(); }
   void sendListen();
   rest::AutoFreeze* autoFreeze() { return fFreeze; }
+  rest::DetailRun* detailRun() { return fDetail; }
   singer::Keeper* singer() { return fSinger; }  // Vocal's real voice
   void wireSinger();  // core/app_sing.cpp
   void wireSinger(std::unique_ptr<singer::Network> net);  // a test gives its own network
@@ -565,6 +566,7 @@ class AppCore {
   std::vector<std::string> fFiles;
   rest::Standby* fStandby = nullptr;    // Settings > Plug-ins: keep a recording of plug-in tracks
   singer::Keeper* fSinger = nullptr;    // Vocal's real voice, line by line (a view of the window)
+  rest::DetailRun* fDetail = nullptr;    // renders the Detail devices of the song
   rest::AutoFreeze* fFreeze = nullptr;  // Settings > Performance: freeze heavy tracks in the background (a view of the window)
   std::unique_ptr<SoundCards> fCards;  // several sound cards (core/sound_cards.cpp)
   std::unique_ptr<RoomFix> fRoom;     // room correction (core/room_fix.cpp)

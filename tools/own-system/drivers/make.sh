@@ -13,7 +13,7 @@ get() {  # <folder> <address> <commit>
   git init -q "$W/src/$1"; git -C "$W/src/$1" fetch -q --depth 1 "$2" "$3"; git -C "$W/src/$1" checkout -q FETCH_HEAD
 }
 get sound "$SOUND_REPO" "$SOUND_COMMIT"
-get t1bridge "$T1_REPO" "$T1_COMMIT"
+get t1bridge "$T1_REPO" "$T1_COMMIT"; cp "$HERE/touchbar.patch" "$W/src/t1bridge/"
 get trackpad "$TOUCH_REPO" "$TOUCH_COMMIT"; cp "$HERE/trackpad.patch" "$W/src/trackpad/"
 (cd "$W/src/t1bridge" && mkdir -p .cargo && cargo vendor --locked vendor > .cargo/config.toml 2> /dev/null)
 cp "$HERE/build.sh" "$W/src/"
@@ -39,6 +39,6 @@ install -Dm644 "$T/LICENSE" "$W/tree/usr/share/doc/t1bridge/copyright"; cat "$T/
 install -Dm644 "$W/src/trackpad/LICENSE" "$W/tree/usr/share/doc/applespi-tap/copyright"
 printf 'Source: %s at %s, changed by tools/own-system/drivers/trackpad.patch\n' "$TOUCH_REPO" "$TOUCH_COMMIT" > "$W/tree/usr/share/doc/applespi-tap/SOURCES"
 install -Dm644 "$W/src/sound/LICENSE" "$W/tree/usr/share/doc/snd-hda-macbookpro/copyright"
-printf 'Sources: %s at %s\n%s at %s\n' "$SOUND_REPO" "$SOUND_COMMIT" "$T1_REPO" "$T1_COMMIT" > "$W/tree/usr/share/doc/snd-hda-macbookpro/SOURCES"
+printf 'Sources: %s at %s\n%s at %s, changed by tools/own-system/drivers/touchbar.patch\n' "$SOUND_REPO" "$SOUND_COMMIT" "$T1_REPO" "$T1_COMMIT" > "$W/tree/usr/share/doc/snd-hda-macbookpro/SOURCES"
 tar -C "$W/tree" --owner=0 --group=0 --sort=name --mtime="@$(git -C "$T" log -1 --format=%ct)" -cf - usr | zstd -q -f -o "$OUT/drivers.tar.zst"
 ls -la "$OUT/drivers.tar.zst"
