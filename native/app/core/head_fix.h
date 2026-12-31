@@ -14,6 +14,7 @@
 
 namespace fn {
 class AppCore;
+namespace frame { struct Json; }
 
 struct HeadModel { std::string maker, model, by, bands; double pre = 0; std::string name() const { return maker + " " + model; } };
 
@@ -22,6 +23,7 @@ struct HeadSet {
   std::string output;                   // the output's name they are plugged into
   double amount = 1;                    // 0..1
   al::head::Matches ears, speakers;     // rounds matched on them, and on speakers
+  al::head::Lav lav;                    // what a microphone at the ear heard; once an ear has both, it counts in place of the matches
 };
 
 class HeadFix {
@@ -67,6 +69,14 @@ class HeadFix {
   void same();                          // as loud: the next band
   void cancel();
 
+ // ---- measuring with a microphone at the ear: one sweep for each ear and each of headphones and speakers
+  bool measuring() const { return fEar >= 0; }
+  std::string measure(int ear, bool speakers);  // "" = the sweep plays; else why not
+  void stopMeasure();
+  void clearMeasures();
+  const std::string& measureTrouble() const { return fMeasureTrouble; }
+  void event(const frame::Json& j);     // {"ev":"roomsweep"} while measuring
+
  private:
   static constexpr const char* kNone = "none";
   std::string out() const;
@@ -78,7 +88,9 @@ class HeadFix {
   AppCore& fA;
   std::vector<HeadModel> fCatalog;
   std::vector<HeadSet> fSets;
-  int fNow = -1, fStep = -1;
+  int fNow = -1, fStep = -1, fEar = -1;
+  bool fEarSpeakers = false;
+  std::string fMeasureTrouble;
   bool fOnSpeakers = false;
   std::vector<int> fOrder;
   std::array<double, al::head::kBands> fRound{};

@@ -727,7 +727,10 @@ void AppCore::wireSettings() {
   fHead = std::make_unique<HeadFix>(*this);
   fCards = std::make_unique<SoundCards>(*this);
   fSound->onCards = [this](const frame::Json& j) { fCards->event(j); };
-  fSound->onRoom = [this](const frame::Json& j) { fRoom->event(j); };
+  fSound->onRoom = [this](const frame::Json& j) {
+    if (headIf() && headIf()->measuring()) headIf()->event(j);
+    else fRoom->event(j);
+  };
   fSound->keysAllowed = [this] { return fHost.volumeKeysAllowed(); };
   fSound->askKeys = [this] { fHost.askVolumeKeys(); };
   fSound->onKeys = [this, was = false]() mutable {

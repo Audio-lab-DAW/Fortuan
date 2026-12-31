@@ -22,6 +22,15 @@ difference is used, at most 6 dB. More rounds are averaged.
 
 Loudness matching is rough, a few dB from try to try, and says least in the bass and above 8 kHz.
 
+## Measuring with a lavalier mic
+A cheap lavalier rests at the entrance of the ear canal. For each ear: one sweep on the headphones, then, with the headphones off
+and the mic not moved, one on the speakers (left, then right; the near one counts). What is added is speakers minus headphones, so
+the mic's own colour and the ear's shape drop out, and no reference mic is needed. Only 200 Hz to 8 kHz is used (the room rules
+below, the mic's place above), at most 9 dB. One ear is enough; two are averaged. Once an ear has both sweeps, this counts in place
+of the matching by ear. It listens to the input chosen in Settings. Not for in-ears. The sweeps go around every correction.
+
+Not yet tried with a real lavalier.
+
 ## Ideas, not built
-Lavalier microphones at the ear canal, checked against a reference microphone first. A phone on a flat board for left against right
-and worn pads. Left and right matched apart. Blind rounds that compare corrected with not corrected.
+A phone on a flat board for left against right and worn pads. Left and right corrected apart. Blind rounds that compare corrected
+with not corrected.

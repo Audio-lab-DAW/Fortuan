@@ -41,6 +41,22 @@ al::head::Matches readMatches(const Json* j) {
   m.rounds = std::max(0, (int)j->getNum("rounds"));
   return m;
 }
+void readEars(const Json* j, std::array<double, al::head::kBands> (&v)[2], bool (&has)[2]) {
+  for (size_t e = 0; j && e < 2 && e < j->a.size(); ++e) {
+    if (j->a[e].a.size() != (size_t)al::head::kBands) continue;
+    for (size_t i = 0; i < v[e].size(); ++i) v[e][i] = j->a[e].a[i].num();
+    has[e] = true;
+  }
+}
+Json earsJson(const std::array<double, al::head::kBands> (&v)[2], const bool (&has)[2]) {
+  Json j = Json::array();
+  for (int e = 0; e < 2; ++e) {
+    Json a = Json::array();
+    if (has[e]) for (double d : v[e]) a.push(std::round(d * 100) / 100);
+    j.push(std::move(a));
+  }
+  return j;
+}
 }  // namespace
 
 HeadFix::HeadFix(AppCore& app) : fA(app) {
@@ -106,6 +122,8 @@ void HeadFix::load() {
       s.amount = std::clamp(q.getNum("amount", 1), 0.0, 1.0);
       s.ears = readMatches(q.find("ears"));
       s.speakers = readMatches(q.find("speakers"));
+      readEars(q.find("lavPhones"), s.lav.phones, s.lav.hasPhones);
+      readEars(q.find("lavSpeakers"), s.lav.speakers, s.lav.hasSpeakers);
       fSets.push_back(std::move(s));
     }
   fNow = std::min((int)fSets.size() - 1, std::max(0, (int)j.getNum("now")));
@@ -118,6 +136,7 @@ void HeadFix::save() const {
     Json q = Json::object();
     q.set("maker", s.model.maker).set("model", s.model.model).set("by", s.model.by).set("bands", s.model.bands).set("pre", s.model.pre);
     q.set("output", s.output).set("amount", s.amount).set("ears", matchesJson(s.ears)).set("speakers", matchesJson(s.speakers));
+    q.set("lavPhones", earsJson(s.lav.phones, s.lav.hasPhones)).set("lavSpeakers", earsJson(s.lav.speakers, s.lav.hasSpeakers));
     L.push(std::move(q));
   }
   j.set("now", std::max(0, fNow)).set("level", fLevel).set("list", std::move(L));
@@ -133,6 +152,7 @@ void HeadFix::changed() {
 
 void HeadFix::add(const HeadModel& m) {
   cancel();
+  stopMeasure();
   size_t i = 0;
   while (i < fSets.size() && fSets[i].model.name() != m.name()) ++i;
   if (i == fSets.size()) fSets.push_back({m, out()});
@@ -145,6 +165,7 @@ void HeadFix::add(const HeadModel& m) {
 void HeadFix::pick(int i) {
   if (i < 0 || i >= (int)fSets.size()) return;
   cancel();
+  stopMeasure();
   fNow = i;
   save();
   changed();
@@ -152,6 +173,7 @@ void HeadFix::pick(int i) {
 void HeadFix::remove() {
   if (fNow < 0) return;
   cancel();
+  stopMeasure();
   fSets.erase(fSets.begin() + fNow);
   fNow = std::min(fNow, (int)fSets.size() - 1);
   save();
@@ -193,7 +215,8 @@ std::vector<Bell> HeadFix::modelCurve() const { return set() ? al::head::readBan
 std::vector<Bell> HeadFix::fullCurve() const {
   std::vector<Bell> v = modelCurve();
   if (!set()) return v;
-  for (const Bell& b : al::head::bellsFor(al::head::wanted(set()->ears, set()->speakers))) v.push_back(b);
+  const auto want = set()->lav.ready() ? set()->lav.wanted() : al::head::wanted(set()->ears, set()->speakers);
+  for (const Bell& b : al::head::bellsFor(want)) v.push_back(b);
   if (v.size() > 32) v.resize(32);
   for (Bell& b : v) b.db *= set()->amount;
   return v;
@@ -227,6 +250,7 @@ void HeadFix::tone() {
 }
 std::string HeadFix::begin(bool speakers) {
   if (!set()) return "Choose headphones first";
+  stopMeasure();
   if (fA.arrangement()->playing()) return "Stop song first";  // never into a show by itself
   if (speakers && !set()->ears.rounds) return "Match on headphones first";
   if (fA.sound() && fA.sound()->tone()) fA.sound()->toneOn(false);
@@ -275,6 +299,73 @@ void HeadFix::cancel() {
   if (!matching()) return;
   fStep = -1;
   fA.arrangement()->engine().send("{\"cmd\":\"headtone\",\"on\":false}", nullptr);
+  changed();
+}
+
+// ---- measuring with a microphone at the ear
+std::string HeadFix::measure(int ear, bool speakers) {
+  if (!set()) return "Choose headphones first";
+  if (measuring()) return "Measuring already";
+  cancel();
+  auto& engine = fA.arrangement()->engine();
+  if (fA.arrangement()->playing()) return "Stop song first";
+  if (engine.microphone(true) < 0) return "This computer does not let Fortuan use the microphone";
+  if (fA.sound() && fA.sound()->tone()) fA.sound()->toneOn(false);
+  fEar = ear ? 1 : 0;
+  fEarSpeakers = speakers;
+  fMeasureTrouble.clear();
+  const auto& p = fA.frame().prefs;
+  const std::string in = p.text("audio.input");
+  // headphones: one sweep on both sides, the microphone's ear hears it. Speakers: left, then right; the near one counts
+  engine.send("{\"cmd\":\"roomsweep\",\"db\":" + std::string(speakers ? "-20" : "-30") + ",\"speakers\":" + (speakers ? "2" : "1") + ",\"ch\":" +
+                  std::to_string(std::max(0, std::atoi(p.text("audio.inputChannels").c_str()) - 1)) + (in.empty() ? "" : ",\"uid\":" + Json(in).dump()) + "}",
+              [this](const std::string& a) {
+                bool ok = false;
+                const Json j = Json::parse(a, &ok);
+                const Json* yes = ok ? j.find("ok") : nullptr;
+                if (yes && yes->b) return;  // what it heard comes as an event
+                fEar = -1;
+                fMeasureTrouble = "Not measured: " + (ok ? j.get("error", "the engine did not answer") : std::string("the engine did not answer"));
+                if (onChanged) onChanged();
+              });
+  if (onChanged) onChanged();
+  return {};
+}
+void HeadFix::event(const Json& j) {
+  if (!measuring() || j.get("ev") != "roomsweep") return;
+  const int ear = fEar;
+  fEar = -1;
+  const Json* yes = j.find("ok");
+  const Json* sides = j.find("side");
+  const size_t side = fEarSpeakers ? (size_t)ear : 0;
+  const Json* db = sides && sides->a.size() > side ? sides->a[side].find("db") : nullptr;
+  const std::string fault = j.get("fault");
+  // the far speaker may be too weak at this ear: only the near one is used
+  const bool heard = (yes && yes->b) || (fault == "side" && (size_t)j.getNum("missing", -1) != side);
+  if (!heard || !db || !set()) {
+    fMeasureTrouble = fault == "clipped" ? "Too loud for microphone. Turn its input down" : fault == "quiet" ? "Too quiet. Turn volume up" : fault == "gap" ? "Recording had a gap. Measure again" : "Nothing heard. Check microphone";
+  } else {
+    std::vector<double> v;
+    for (const Json& x : db->a) v.push_back(x.num());
+    al::head::Lav& l = fSets[(size_t)fNow].lav;
+    (fEarSpeakers ? l.speakers : l.phones)[ear] = al::head::bandsOf(v);
+    (fEarSpeakers ? l.hasSpeakers : l.hasPhones)[ear] = true;
+    save();
+  }
+  changed();
+}
+void HeadFix::stopMeasure() {
+  if (!measuring()) return;
+  fEar = -1;
+  fA.arrangement()->engine().send("{\"cmd\":\"roomstop\"}", nullptr);
+  if (onChanged) onChanged();
+}
+void HeadFix::clearMeasures() {
+  if (fNow < 0) return;
+  stopMeasure();
+  fSets[(size_t)fNow].lav = {};
+  fMeasureTrouble.clear();
+  save();
   changed();
 }
 }  // namespace fn

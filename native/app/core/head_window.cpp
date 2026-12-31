@@ -128,6 +128,25 @@ class HeadSheet : public rest::Sheet {
     fRounds = go->add<ui::Label>("", 2, ui::Label::Lab);
     fRounds->oneLine().grow().shrink(1);
     fClear = go->add<ui::FaceButton>(ui::FaceButton::Key, "", "Clear matches", [this] { fH.clearMatches(); });
+    ui::View* mic = row(fIdle);
+    mic->add<ui::FaceButton>(ui::FaceButton::Key, "", "Measure with lavalier mic", [this] { fMics = !fMics; sync(); });
+    fMicSay = mic->add<ui::Label>("", 2, ui::Label::Lab);
+    fMicSay->oneLine().grow().shrink(1);
+    fMic = fIdle->add<ui::View>();
+    fMic->gap(8);
+    fMic->add<ui::Label>("Rest mic at entrance of ear canal. Measure with headphones on, then take them off and measure speakers without moving mic. Same for other ear. Not for in-ears.", 2, ui::Label::Lab)->lines(2);
+    for (int e = 0; e < 2; ++e) {
+      ui::View* steps = row(fMic);
+      steps->add<ui::Label>(e ? "Right ear" : "Left ear", 2, ui::Label::Lab)->width(70);
+      for (int k = 0; k < 2; ++k)
+        fSteps[e * 2 + k] = steps->add<ui::FaceButton>(ui::FaceButton::Key, "play", k ? "Speakers" : "Headphones", [this, e, k] {
+          fTrouble = fH.measure(e, k);
+          sync();
+        });
+    }
+    ui::View* end = row(fMic);
+    fMicClear = end->add<ui::FaceButton>(ui::FaceButton::Key, "", "Clear measurements", [this] { fH.clearMeasures(); });
+    fMicStop = end->add<ui::FaceButton>(ui::FaceButton::Key, "stop", "Stop", [this] { fH.stopMeasure(); });
 
     fRun = fPage->add<ui::View>();
     fRun->gap(8);
@@ -150,7 +169,7 @@ class HeadSheet : public rest::Sheet {
     sync();
   }
   ~HeadSheet() override {
-    if (HeadFix* h = fA.headIf()) { h->onChanged = nullptr; h->cancel(); }
+    if (HeadFix* h = fA.headIf()) { h->onChanged = nullptr; h->cancel(); h->stopMeasure(); }
   }
   bool key(const KeyEvent& e) override {
     if (fH.matching() && e.down) {
@@ -165,7 +184,7 @@ class HeadSheet : public rest::Sheet {
     const bool run = fH.matching(), find = !run && (fAdding || !s);
     fPick->setText(s ? s->model.name() : "No headphones yet");
     fOn->setOn(fH.on(), false);
-    const std::string why = !fTrouble.empty() ? fTrouble : fH.why();
+    const std::string why = !fTrouble.empty() ? fTrouble : !fH.measureTrouble().empty() ? fH.measureTrouble() : fH.why();
     if (fSay->text() != why) fSay->setText(why);
     fHere->setHidden(!s || fH.why().rfind("Only for", 0) != 0 || run);
     fRemove->setHidden(!s || find || run);
@@ -175,6 +194,20 @@ class HeadSheet : public rest::Sheet {
     fLine->setHidden(run);
     fIdle->setHidden(run);
     fRun->setHidden(!run);
+    fMic->setHidden(!fMics);
+    if (s) {
+      const al::head::Lav& l = s->lav;
+      int done = 0;
+      for (int i = 0; i < 4; ++i) {
+        const bool has = i % 2 ? l.hasSpeakers[i / 2] : l.hasPhones[i / 2];
+        done += has;
+        fSteps[i]->setText(std::string(i % 2 ? "Speakers" : "Headphones") + (has ? ", done" : ""));
+        fSteps[i]->setEnabled(!fH.measuring());
+      }
+      fMicSay->setText(fH.measuring() ? "Measuring" : l.ready() ? "Measured. It counts in place of matching by ear" : done ? "Measure both headphones and speakers at one ear" : "");
+      fMicClear->setEnabled(done > 0);
+      fMicStop->setHidden(!fH.measuring());
+    }
     if (s) {
       if (!fAmount->dragging()) fAmount->setValue((float)s->amount);
       fBy->setText(s->model.by.empty() ? "No published curve. Ears only" : "Curve: " + s->model.by + ". OPRA, CC BY-SA 4.0");
@@ -230,7 +263,10 @@ class HeadSheet : public rest::Sheet {
   }
   AppCore& fA;
   HeadFix& fH;
-  bool fAdding = false;
+  bool fAdding = false, fMics = false;
+  ui::View* fMic = nullptr;
+  ui::Label* fMicSay = nullptr;
+  ui::FaceButton *fSteps[4] = {}, *fMicClear = nullptr, *fMicStop = nullptr;
   std::string fTrouble;
   std::vector<int> fFoundNow;
   std::vector<ui::Button*> fHits;

@@ -1,3 +1,4 @@
+v1.873 [better Sound] Headphone lavalier measuring. One sweep on headphones and one on speakers, for each ear.
 v1.873 [new Sound] Headphone correction without a microphone. Pick your model, then match noises by ear. It is under Transport, Headphone Correction.
 v1.873 [new Files] Missing samples are found for you. The clip shows Find; Fortuan looks by itself, then asks which folder.
 v1.873 [better Clips] Filled curves. Automation lines on clips have their ground filled.

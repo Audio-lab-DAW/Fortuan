@@ -77,6 +77,36 @@ inline std::array<double, kBands> wanted(const Matches& phones, const Matches& s
     return w;
 }
 
+// What a cheap microphone at the ear heard (a lavalier), from the headphones and from speakers, for each ear. It is the same
+// microphone in the same place both times, so its own colour and the shape of the ear are gone from the difference. Below 200 Hz the
+// room is in charge of what speakers do, above 8 kHz the place of the microphone: neither is corrected.
+struct Lav {
+    std::array<double, kBands> phones[2]{}, speakers[2]{};
+    bool hasPhones[2]{}, hasSpeakers[2]{};
+    bool ear(int e) const { return hasPhones[e] && hasSpeakers[e]; }
+    bool ready() const { return ear(0) || ear(1); }
+    std::array<double, kBands> wanted() const {
+        std::array<double, kBands> w{}; const int n = (int)ear(0) + (int)ear(1);
+        for (int i = 0; n && i < kBands; ++i) {
+            if (i == kRef || kHz[i] < 200 || kHz[i] > 8000) continue;
+            double d = 0;
+            for (int e = 0; e < 2; ++e) if (ear(e)) d += (speakers[e][(size_t)i] - speakers[e][kRef]) - (phones[e][(size_t)i] - phones[e][kRef]);
+            w[(size_t)i] = std::clamp(d / n, -9.0, 9.0);
+        }
+        return w;
+    }
+};
+// a measured curve (al_roomfit.h's points) at the bands: the power within a sixth of an octave each side
+inline std::array<double, kBands> bandsOf(const std::vector<double>& db) {
+    std::array<double, kBands> v{};
+    for (int i = 0; i < kBands; ++i) {
+        double power = 0; int n = 0;
+        for (size_t k = 0; k < db.size(); ++k) if (std::fabs(std::log2(room::pointHz((int)k) / kHz[i])) <= 1.0 / 6) power += std::pow(10, db[k] / 10), ++n;
+        v[(size_t)i] = n ? 10 * std::log10(power / n + 1e-20) : 0;
+    }
+    return v;
+}
+
 // bells that together do that at the band centres
 inline std::vector<room::Bell> bellsFor(const std::array<double, kBands>& w) {
     static const double q[kBands] = {1.2, 1.2, 1.2, 1.2, 1.2, 1.3, 1.6, 2.4, 3.0, 2.4};

@@ -44,6 +44,18 @@ int main() {
     for (double v : head::wanted(only, {})) most = std::max(most, std::fabs(v));
     check(most < 1e-9, "average ears on flat headphones ask for nothing without speakers");
     check(head::equalLoudness(0) - head::equalLoudness(head::kRef) > 10 && head::equalLoudness(6) < head::equalLoudness(head::kRef), "average hearing: bass needs more, 4 kHz less");
+    {
+        head::Lav m;
+        check(!m.ready(), "nothing measured with a microphone");
+        for (int e = 0; e < 2; ++e) for (int i = 0; i < head::kBands; ++i) m.phones[e][(size_t)i] = -20 + 3 * e, m.speakers[e][(size_t)i] = -35;
+        m.speakers[0][6] = -31; m.speakers[0][0] = -20;
+        m.hasPhones[0] = true;
+        check(!m.ready(), "headphones alone say nothing");
+        m.hasSpeakers[0] = true;
+        check(std::fabs(m.wanted()[6] - 4) < 1e-9 && m.wanted()[0] == 0 && m.wanted()[head::kRef] == 0, "speakers minus headphones, not in the bass");
+        m.hasPhones[1] = m.hasSpeakers[1] = true;
+        check(std::fabs(m.wanted()[6] - 2) < 1e-9, "two ears are averaged");
+    }
     std::printf("%d failed\n", gFails);
     return gFails ? 1 : 0;
 }

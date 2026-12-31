@@ -194,6 +194,31 @@ int main(int argc, char** argv) {
     a.settle(0.4);
     a.png("head-4-matched.png");
     check(a.find("Match on headphones") != nullptr, "back to the curve");
+    // a microphone at the ear: headphones and speakers, one sweep each. On the null device both come back the same: nothing to add
+    if (engine) {
+      for (int sp = 0; sp < 2; ++sp) {
+        check(h.measure(0, sp).empty() && h.measuring(), sp ? "speakers are measured" : "headphones are measured");
+        a.until([&] { return !h.measuring(); }, 15);
+        check(!h.measuring() && h.measureTrouble().empty() && (sp ? h.set()->lav.hasSpeakers[0] : h.set()->lav.hasPhones[0]), "and the sweep is heard  " + h.measureTrouble());
+      }
+      double most = 0;
+      for (double d : h.set()->lav.wanted()) most = std::max(most, std::fabs(d));
+      check(h.set()->lav.ready() && most < 1, "the same both times adds nothing  " + std::to_string(most));
+      h.clearMeasures();
+    }
+    // and as the engine would answer: speakers 4 dB stronger at 2 kHz
+    const auto answer = [&](bool speakers) {
+      std::string db;
+      for (int k = 0; k < al::room::kPoints; ++k) db += (k ? "," : "") + std::string(speakers && std::fabs(std::log2(al::room::pointHz(k) / 2000)) < 0.4 ? "-16" : "-20");
+      check(h.measure(1, speakers).empty(), "a sweep for the right ear");
+      h.event(frame::Json::parse("{\"ev\":\"roomsweep\",\"ok\":true,\"side\":[{\"db\":[" + db + "]},{\"db\":[" + db + "]}]}"));
+    };
+    answer(false);
+    answer(true);
+    check(h.set()->lav.ready() && std::fabs(al::head::curveDb(h.fullCurve(), 2000) - al::head::curveDb(h.modelCurve(), 2000) - 2) < 0.7, "what the microphone heard is in the curve, at half for Amount 0.5");
+    a.click(mid(a.find("Measure with lavalier mic")->winRect()));
+    a.settle(0.3);
+    a.png("head-5-mic.png");
     h.setOn(false);
     check(!h.heard(), "off: nothing is changed");
     h.setOn(true);
@@ -204,7 +229,7 @@ int main(int argc, char** argv) {
     App a(out, theme, true);
     HeadFix& h = a.app->head();
     a.until([&] { return h.heard(); }, 3);
-    check(h.set() && h.set()->amount == 0.5 && h.set()->ears.rounds == 1 && h.set()->speakers.rounds == 1, "the next start knows the headphones and the matches");
+    check(h.set() && h.set()->amount == 0.5 && h.set()->ears.rounds == 1 && h.set()->speakers.rounds == 1 && h.set()->lav.ready(), "the next start knows the headphones and the matches");
     check(h.heard(), "and they are heard again");
     h.remove();
     check(!h.set() && !h.heard(), "removed: nothing is left of it");
