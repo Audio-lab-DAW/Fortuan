@@ -12,18 +12,19 @@ wanted 32 GB. The screen's own process got no turn for 40 seconds, and macOS end
 | Rule | Value |
 |---|---|
 | Jobs at once | 1; the next one waits (`--wait` minutes, 8 unless given) |
-| Compilers at once | 4, whatever `-j` says; the others are held. 2 with `--now` |
+| Compilers at once, nobody at the Mac (5 min) | all 10 cores less what other programs use, normal priority |
+| Compilers at once, Ilja at the Mac | what Ilja's programs leave, less 2 spare cores: 1 to 6, looked at every second; less at once when Ilja needs more, back up over a few seconds. The others are held, whatever `-j` says |
+| Memory gets short (under 35 % free) | 2 compilers |
 | Memory of a job | 6 GB, `--mem` for less |
-| Priority | macOS's background class: the small cores and slow disk access only |
+| Priority beside Ilja | macOS's background class: the 6 small cores and slow disk access only |
 | Starts only with | 45 % of memory free, less than 2 GB swapped out, 12 GB of disk free, the local AI out of memory |
-| Ilja at the Mac (10 min) | no start; a running job is paused, and ended after 20 min |
-| `--now` | only when Ilja is waiting for this very result |
+| Local AI (6 GB, never beside a job) | loads with 55 % of memory free, 70 % beside Ilja; then works the part of the time `room.json` gives it |
 
 Exit code **75**: the gate did not start the job, or stopped it. Use GitHub's Mac or try later; never go around it.
 
-**The watchdog** (LaunchAgent `com.fortuan.gate`) looks every 5 seconds. It ends our job when free memory falls below 25 %, unloads the local AI
+**The watchdog** (LaunchAgent `com.fortuan.gate`) looks every 5 seconds, every second while something of ours runs, and writes what is free to `room.json`. It ends our job when free memory falls below 25 %, unloads the local AI
 when a job wants in, memory is short or Ilja needs it, and holds back builds that did not come through the gate, also those of a chat Ilja works
-in: all of them together get 2 compilers at background priority (1 beside a job), the others are held until it is their turn. They are ended only
+in: all of them together get what is free (1 beside a job), the others are held until it is their turn. They are ended only
 when memory or disk stays short. It never touches a program Ilja started, or an app.
 
 **GitHub's runner** calls `runner-start.sh` before each job, so `machine: own` and `own-quiet` pass the same gate. Refused = the job fails
