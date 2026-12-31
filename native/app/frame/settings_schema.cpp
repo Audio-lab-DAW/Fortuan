@@ -118,7 +118,7 @@ std::vector<SettingTab> build() {
     H("Note editor"),
     C("look.noteContrast", "Note contrast", "soft", {"soft|Soft", "medium|Medium", "strong|Strong"}, "How far notes, names and lines stand out from the ground", "piano roll eyes calm brightness readable"),
     H("Arrangement grid"),
-    S("look.gridBright", "Grid lines brightness", 30, 0, 100, 1, " %", "0 hides them", "arrangement lines"),
+    S("look.gridBright", "Grid lines brightness", 18, 0, 100, 1, " %", "0 hides them", "arrangement lines"),
     T("look.gridTicks", "Thin lines between beats", true, "", "ticks sixteenths grid"),
     T("look.grid4", "Stronger lines every 4 bars", true, "", "bar lines grid"),
     C("arrange.gridAfter", "Grid after song end", "fade", {"fade|Fade out", "hatch|Fine hatch", "dots|Dots", "bars|Dashed bar lines", "cross|Crosses", "none|Nothing"}, "How the empty space right of the song end is drawn", "outside empty"),

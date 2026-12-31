@@ -10,6 +10,7 @@
 
 #include "core/ui/dial_cap.h"
 #include "core/ui/anim.h"
+#include "core/ui/sharp_hand.h"
 #include "core/ui/dial_ruler.h"
 #include "core/ui/view.h"
 
@@ -298,6 +299,11 @@ class Dial : public ValueView {
   bool fLaid = false, fWasOn = true, fMovedFace = false;
   bool fBare = false;                                  // the read-out is a bare number ("16", "â2"): it can stand in a cap
   float fLastV = 0.5f;
+  HandRest fRest;                                      // free while it turns, on a sharp place when it stands still
+  bool fWheel = false;                                 // the wheel turns it
+  bool fBusy = false;                                  // the tick before this one moved something
+  float handDeg(float v) const { return endless ? -90 + 360 * v : 135 + 270 * v; }
+  void handMoved(bool turned);
   Glide fStep, fOn;                                    // a stepped pointer on its way to the next mark; the fade to grey when switched off
   Label *fName, *fValue;
 };

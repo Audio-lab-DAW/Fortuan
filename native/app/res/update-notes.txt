@@ -27,6 +27,8 @@ v1.872 [new Look] HDR light. On HDR screens playhead and loud peaks shine bright
 v1.872 [new Playing] Beat dots at the top. One dot a beat beside the bar number.
 v1.872 [new Effects] Material. Any sound bigger, smaller, or made of wood, metal or glass, with no delay.
 v1.872 [new Effects] Distort Crush and Echo. A crush tuned to a note, and an echo that bends the distortion.
+v1.872 [better Look] Sharper dials. They turn smoothly and stand sharp when you let go.
+v1.872 [better Look] Finer lines. Grid lines are fainter and icon lines thinner.
 v1.872 [better Look] An icon on every row of Settings. It shows what the row is about.
 v1.872 [better Tracks] Section names shorten well. Breakdown turns into Brk, Verse 2 into V2, never one letter.
 v1.872 [new Look] Fits your screen. Fortuan knows your screen and gives it the right size and line thickness.
