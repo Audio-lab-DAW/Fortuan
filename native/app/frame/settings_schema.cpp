@@ -316,13 +316,13 @@ std::vector<SettingTab> build() {
   t.push_back({"arrange", "Arrange", {
     H("Grid"),
     C("arrange.snap", "Snap", "auto", {"auto|Smart: follows the zoom and what is there"}, "Same as the Grid button over the tracks"),
+    T("arrange.partFlags", "Song parts as flags", false, "Flags and lines in place of coloured blocks and shading", "sections verse chorus markers"),
     H("Loop"),
     C("arrange.loopAt", "Loop button and key", "playhead", {"playhead|Best bars at playhead", "last|Last loop again"}, "Best bars: takes the bars around the playhead that go round without a gap", "smart loop cycle seamless perfect automatic"),
     C("arrange.loopLength", "Smart loop length", "0", {"0|Best fit", "1|1 bar", "2|2 bars", "4|4 bars", "8|8 bars", "16|16 bars"}, "Best fit: 1 to 8 bars, whichever goes round best", "loop bars automatic"),
     C("arrange.loopStart", "Smart loop starts", "wait", {"wait|At right moment", "now|At once"}, "Right moment: plays on and goes round on a bar line. At once: the bars you just heard", "loop sync wait instant"),
     C("arrange.loopColor", "Loop colour", "yellow", {"yellow|Yellow", "grey|Light grey", "blue|Bright blue"}, "The loop in the ruler, its lines, its button, and the playhead inside it", "loop cycle color yellow blue grey gray"),
     H("Following playhead"),
-    T("arrange.partFlags", "Song parts as flags", false, "Flags and lines in place of coloured blocks and shading", "sections verse chorus markers"),
     T("arrange.follow", "Follow playhead", true),
     T("arrange.followResume", "Follow again 3 s after you scroll", true),
     C("arrange.followMode", "How it follows", "page", {"center|Keep centred", "stay|Stay in place", "lead|Look ahead", "page|Page by page", "edge|Push at edge"}, "Also on a right-click on playhead"),
@@ -337,6 +337,8 @@ std::vector<SettingTab> build() {
     T("live.black", "Black", true, "Everything goes black while Live is on. Your theme comes back afterwards", "live dark stage theme look"),
     T("live.bigParts", "Larger parts", true, "Parts over tracks are larger", "live big buttons size"),
     T("live.stepBack", "Building tools step back", true, "Editing buttons are fainter while Live is on. They come back under the pointer", "live dim quiet tools"),
+    H("Before going live"),
+    T("live.readyCheck", "Ready check at Live button", true, "Sound card, late buffers, controllers, samples and power, then Go live", "live perform stage check show"),
     // the playhead (Ilja's pick of 23 Dec 2026): Settings > Arrange > Playhead shows these beside a small playhead that
     // does what they say (frame/settings_playhead.cpp); arrange/playhead.h says what each one draws
     H("Playhead marker"),
@@ -460,10 +462,11 @@ std::vector<SettingTab> build() {
     C("improve.format", "Format of new file", "wav", {"wav|WAV", "flac|FLAC (up to 192 kHz)"}),
   }});
   t.push_back({"performance", "Performance", {
-    H("Energy saver"),  // core/energy.h, docs/native-ui/energy-saver.md
+    H("Speed and battery"),  // core/energy.h, docs/native-ui/energy-saver.md
     C("energy.mode", "Energy saver", "off", {"off|Off", "auto|Auto", "on|On"}, "Auto: on battery, or with the computer's low power mode. Sound, timing, recording and export never change",
       "battery laptop power eco low power mode plugged in saving"),
     I("energy.now", "Right now", "battery saving plugged in percent"),
+    H("Details"),  // folded on the page (settings_visual.cpp)
     T("energy.frames", "Fewer frames", true, "30 a second, 60 while you use mouse or keys. The playhead stays smooth", "fps battery"),
     T("energy.meters", "Slower meters", true, "Levels and moving pictures 15 a second", "battery"),
     T("energy.look", "Lighter look", true, "No blurred glass, no soft shadows", "battery blur frost"),
@@ -585,9 +588,22 @@ std::vector<SettingTab> build() {
       break;
     }
   addMoreSettings(t);  // task NGP: the rest of the page's rows (settings_more.cpp)
+  // Live has its own page (Ilja's pick of 31 Dec 2026): its rows are written with the arrangement's and move here
+  SettingTab live{"live", "Live", {}};
+  for (SettingTab& tab : t) {
+    if (tab.id != "arrange") continue;
+    bool mine = false;
+    std::vector<SettingRow> stay;
+    for (SettingRow& r : tab.rows) {
+      if (r.kind == SettingRow::Header) mine = r.label == "Live" || r.label == "How Live shows" || r.label == "Before going live";
+      (mine ? live.rows : stay).push_back(std::move(r));
+    }
+    tab.rows = std::move(stay);
+  }
+  t.push_back(std::move(live));
   // The tabs in the order of the list (Ilja, 24 Dec 2026: rearranged so that things are found): how the app looks, the
   // song's two views, sound in and out, files, the machine. The blocks above stay where they are in this file.
-  static const char* const order[] = {"general", "system", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "project", "export", "performance", "developer"};
+  static const char* const order[] = {"general", "system", "look", "layout", "keys", "arrange", "mixer", "audio", "midi", "chords", "plugins", "live", "project", "export", "performance", "developer"};
   auto place = [](const std::string& id) {
     int n = 0;
     for (const char* o : order) { if (id == o) return n; ++n; }
