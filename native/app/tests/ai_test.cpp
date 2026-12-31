@@ -14,6 +14,7 @@
 #include <set>
 #include <thread>
 
+#include "samples/sound_model.h"
 #include "ai/ai.h"
 #include "ai/gen_maker.h"
 #include "ai/studio.h"
@@ -282,7 +283,7 @@ void skillsTest(const std::string& dir, const std::string& out) {
     for (auto& m : k.menu) {
       if (m.section == "Check") continue;  // measures; tested above
       ++lines;
-      if (k.id == "listen" || k.id == "checks" || k.id == "fixit") {  // these listen first (what they hear and do: listen_test); here a test tone
+      if (k.id == "hear" || k.id == "listen" || k.id == "checks" || k.id == "fixit") {  // these listen first (what they hear and do: listen_test); here a test tone
         const std::string was = text(root());
         const size_t before = s->store().undoSteps().size();
         r.app->arrangement()->selectTrack(0);
@@ -387,6 +388,31 @@ void skillsTest(const std::string& dir, const std::string& out) {
   ask("Another one");
   check(text(root()) != one, "another one: a new melody (" + a.messages().back().text.substr(0, 90) + ")");
   reset();
+  // what do you hear: measured always; with the sound model (a stand-in here) also what it sounds like, and the song stays
+  {
+    const std::string was = text(root());
+    std::string said = ask("What do you hear?");
+    check(said.find("LUFS") != std::string::npos && said.find("Search by sound") != std::string::npos && text(root()) == was, "hearing without the model: numbers only -> " + said.substr(0, 120));
+    struct StandIn : fn::smp::SoundModel {
+      StandIn() : SoundModel("", "linux-x64", nullptr) {}
+      bool installed() const override { return true; }
+      bool ready(const fn::ai::Progress&, const std::atomic<bool>&, std::string&) override { return true; }
+      bool hearMono(const std::vector<float>&, const std::function<bool()>&, std::vector<float>& v, std::string&) override { v.assign(fn::smp::kSoundDim, 0.f); v[0] = 1; return true; }
+      bool readQuery(const std::string& w, std::vector<float>& v, std::string&) override {
+        v.assign(fn::smp::kSoundDim, 0.f);
+        v[0] = w == "drum beat" || w == "techno" || w == "dark" ? .9f : .1f;
+        return true;
+      }
+    };
+    fn::smp::testSoundModel = []() -> std::shared_ptr<fn::smp::SoundModel> { return std::make_shared<StandIn>(); };
+    said = ask("What do you hear?");
+    fn::smp::testSoundModel = nullptr;
+    check(said.find("drum beat") != std::string::npos && said.find("techno") != std::string::npos && said.find("dark") != std::string::npos && text(root()) == was, "hearing with the model -> " + said.substr(0, 200));
+    std::string name;
+    for (auto& t : s->tracks) if (name.empty() && !t.clips.empty()) name = t.name;
+    said = ask("What does the " + name + " sound like?");
+    check(!name.empty() && said.find("I listened to " + name + ",") == 0, "hearing one named track -> " + said.substr(0, 120));
+  }
   ask("Lock bass to kick");
   check(ai->studio->set() && text(root()) != startText, "bass lock gives versions");
   reset();
