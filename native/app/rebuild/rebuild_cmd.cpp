@@ -164,7 +164,7 @@ void placeLeftover(AppCore& app, std::shared_ptr<Leftover> L) {
     if (!off) {
       const int kit = trackOf(s, L->kit), audio = trackOf(s, L->audio), left = trackOf(s, L->track);
       if (kit < 0 || audio < 0 || left < 0) return L->done(false, "the drum tracks were changed");
-      s->setTrackFlags({{kit, false}, {left, false}, {audio, true}}, "mute", "Drums on the kit", false);  // one Undo step
+      s->setTrackFlags({{kit, false}, {left, false}, {audio, true}}, "mute", "Drums on kit", false);  // one Undo step
       app.arrangement()->edited(true);
       return L->done(true, "");
     }
