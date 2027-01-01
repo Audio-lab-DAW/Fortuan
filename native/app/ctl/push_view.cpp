@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Push window (see push_view.h).
+#include "yoga/Yoga.h"
 #include "ctl/push_view.h"
 
 #include <algorithm>
@@ -247,7 +248,14 @@ class PushNow : public View {
  public:
   explicit PushNow(PushView& v) : fV(v) {
     gap(10);
-    View* head = add<View>();
+    // all of it scrolls but the last row, so "Light check" stays on the screen however small the window is drawn
+    ui::ScrollView* sc = add<ui::ScrollView>();
+    sc->grow().shrink(1);
+    YGNodeStyleSetFlexBasis(sc->node(), 0);
+    YGNodeStyleSetMinHeight(sc->node(), 0);
+    View* in = sc->content();
+    in->gap(10);
+    View* head = in->add<View>();
     head->row().gap(12).alignItems(1);
     fPic = head->add<PicView>(pic::Help, 56);
     View* t = head->add<View>();
@@ -256,22 +264,21 @@ class PushNow : public View {
     fSub = t->add<Label>("", 1, Label::Mut);
     static const char* kinds[4] = {"Tap", "Hold", "Shift", "Left dial"};
     for (int i = 0; i < 4; i++) {
-      fRow[i] = add<View>();
+      fRow[i] = in->add<View>();
       fRow[i]->row().gap(10);
       Label* k = fRow[i]->add<Label>(kinds[i], 2, Label::Mut);
       k->width(56).shrink(0);
       fText[i] = fRow[i]->add<Label>("", 2, Label::Ink);
       fText[i]->lines(3).grow().shrink(1);
     }
-    View* b = add<View>();
+    View* b = in->add<View>();
     b->row().gap(6);
     fTeach = b->add<Button>("Teach me this", [this] { if (const Lesson* l = lessonFor(fId)) fV.learn(l->id); });
     fEdit = b->add<Button>("Change it", [this] { if (fV.hub().editPush) fV.hub().editPush(fId); });
     fEdit->tip = "Another job for this button, and how it lights";
-    fHere = add<View>();
+    fHere = in->add<View>();
     fHere->gap(6).padding(10, 0);
-    add<View>()->grow();
-    View* sw = add<View>();
+    View* sw = in->add<View>();
     sw->gap(6);
     static const char* names[4] = {"Repeat (arpeggiator)", "Scales: stay in key", "A chord on every pad", "Chord Match"};
     for (int i = 0; i < 4; i++) {

@@ -135,7 +135,7 @@ static void ovsQuantum(BusGraph* g, long long pf, bool keep) {
         const BusNode& nd = g->nodes[i];
         bool w = (E.tbLastNote[i] && now - E.tbLastNote[i] < 10000000000LL) || nd.monOn || nd.monG > 0.f || nd.hw() || (keep && nd.plug);
         if (nd.noteBus && nd.inst && E.liveIdle > 0 && g->nodes[i].noteFxBusy()) { w = true; E.liveIdle = std::max(E.liveIdle, (long long)(E.rate.load() * 2)); }   // a ball still bounces, an echo still plays
-        if (!w && nd.inst) { for (int k = 0; k < 128 && !w; k++) w = nd.liveHeld[k] != 0; for (const auto& x : nd.npLv) if (x.held || x.quiet < ring) { w = true; break; } }
+        if (!w && nd.inst) { for (int k = 0; k < 128 && !w; k++) w = nd.liveSounds(k); for (const auto& x : nd.npLv) if (x.held || x.quiet < ring) { w = true; break; } }
         E.ovsWant[i] = w ? 1 : 0; E.ovsMask[i] = 0;
     }
     if (E.ovsCold) {   // the master chain still holds the song's last moment (a limiter's look-ahead): one quantum of silence through it first, not heard
@@ -211,9 +211,10 @@ static void renderProject(float* L, float* R, int frames) {
     if (E.hushPend && !E.playing.load() && E.fade == 0) {   // the notes, held keys, pedal and delay lines end; the live gain fades in 64 samples
         E.hushPend = false; E.liveIdle = 0; E.liveStopped = true;
         if (g) {
+            g->clearPush();
             for (auto& n : g->nodes) if (n.inst) {
                 E.liveHeldN -= n.npClear();
-                for (int k = 0; k < 128; k++) n.liveHeld[k] = 0;
+                n.clearKeys(); n.clearClips();
                 n.inst->allNotesOff(0); n.chordClear(); n.inst->ctl(1, 1, 0); n.inst->ctl(1, 64, 0);
             }
             g->clearDelays();
@@ -223,7 +224,7 @@ static void renderProject(float* L, float* R, int frames) {
     const bool on = E.playing.load();
     if (E.lvJoin) { E.lvJoin = false; if (on && BRG.left() > 0) { E.waitFrames = BRG.left(); E.lvHead = true; } }   // the next song of the set goes on where its head ends
     else if (E.lvHead && E.waitFrames.load(std::memory_order_relaxed) <= 0) E.lvHead = false;
-    applyLiveDeferred(g);   // task NB H26
+    if (!on) applyLiveDeferred(g);   // while rolling, take deferred notes after placing the tracks below
     {   // task NB H26: stopped, or a jump asked while the playback path runs: it stops first (silence until it has, well under a quantum)
         const int st = E.tbState.load(std::memory_order_acquire);
         const bool jump = E.seekReq.load(std::memory_order_relaxed) >= 0;
@@ -236,7 +237,7 @@ static void renderProject(float* L, float* R, int frames) {
             E.liveStopped = true; E.qRead = E.qFill = 0; E.liveGain = E.liveHeldN > 0 ? 1.f : 0.f;
             E.ovsCold = E.liveHeldN == 0; std::fill(E.ovsStale, E.ovsStale + Eng::TBN, (uint8_t)(E.liveHeldN == 0 ? 1 : 0));   // task OVS: the song's state stays frozen until a key renders a track again
             if (E.liveHeldN == 0) E.liveIdle = 0;   // task VKS: a key played while the song ran no longer keeps the whole song's tails sounding for 10 s   // task NB RL1: after Stop the tails stay muted, as before
-            for (auto& n : g->nodes) if (n.inst) { n.inst->allNotesOff(0); n.chordClear(); for (int k = 0; k < 128; k++) if (n.liveHeld[k]) n.nOn(0, k, 0.8, -1, g->quantum, g->sr); }
+            for (auto& n : g->nodes) if (n.inst) { n.inst->allNotesOff(0); n.clearClips(); n.chordClear(); n.restoreLive(0, g->quantum, g->sr); }
         }
         const bool audible = liveSoon(frames) || E.liveIdle > 0 || E.liveHeldN > 0 || E.monLive.load(std::memory_order_relaxed) || E.hwLive;   // alengine 0.17: or a track listens to the input
         const bool keep = E.plugKeep.load(std::memory_order_relaxed) && !exporting();   // task NB RL1 (an export shares the plug-ins)
@@ -245,7 +246,7 @@ static void renderProject(float* L, float* R, int frames) {
             const long long pf = E.playFrame.load(std::memory_order_relaxed);
             const float tgt = audible ? 1.f : 0.f;
             for (int i = 0; i < frames; i++) {
-                if (E.qRead >= E.qFill) { applyLiveQuantum(g, i); monFetch(g); outb::hub().quantum(i, g->quantum); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
+                if (E.qRead >= E.qFill) { g->beginMagnetBlock(-1); applyLiveQuantum(g, i); monFetch(g); outb::hub().quantum(i, g->quantum); if (applyAutoStand(g, std::max(0LL, pf))) E.modQ++;   // task VE7: the hand's base, the macros, an idle graph's sources
                     ovsQuantum(g, pf, keep); dfHear(g, nullptr, g->quantum); E.qRead = 0; E.qFill = g->quantum; if (!audible) E.keepQuanta++; }   // task OVS: the nodes that can sound
                 if (E.liveGain != tgt) E.liveGain = tgt > E.liveGain ? std::min(1.f, E.liveGain + 1.f / 64) : std::max(0.f, E.liveGain - 1.f / 64);
                 L[i] = E.qL[E.qRead] * E.liveGain; R[i] = E.qR[E.qRead] * E.liveGain; NPB.put(i, E.qRead, E.liveGain); LKB.put(i, E.qRead, E.liveGain); outb::hub().put(i, E.qRead, E.liveGain); E.qRead++;
@@ -261,13 +262,14 @@ static void renderProject(float* L, float* R, int frames) {
     if (sk >= 0) {
         if (E.wasLiveOnly) { g->liveOnly = false; E.wasLiveOnly = false; g->clearDelays(); }   // task NB, live notes
         E.liveStopped = false; E.lvHead = false; BRG.cut.store(true, std::memory_order_relaxed);
+        for (auto& n : g->nodes) if (n.inst) E.liveHeldN -= n.releasePedalKeys(0, g->quantum);
         E.passDev = ++E.passGen; g->seek((size_t)sk); g->forgetSeams(); partsSeek(g, sk); E.playFrame = sk; E.qRead = E.qFill = 0; E.fade = 0;
-        for (auto& n : g->nodes) if (n.inst) for (int k = 0; k < 128; k++) if (n.liveHeld[k]) {   // a held key goes on sounding
-            if (n.pedKey[k]) { n.pedKey[k] = n.liveHeld[k] = 0; E.liveHeldN--; } else n.nOn(0, k, 0.8, -1, g->quantum, g->sr); }
+        for (auto& n : g->nodes) if (n.inst)
+            n.restoreLive(0, g->quantum, g->sr, E.playing.load() && !n.noteBus && n.inst->chases());
         // task NB H26: from here the playback thread renders the playback nodes ahead (the device's thread has just set every
         // node to the jump, so both start from the same place). Live: the page's tracks, armed or listening ones, and keys
         // played in the last 4 s; the rest goes (back) to the playback path.
-        E.tbRearm = false; E.tbPrimeSpin = false; hvoArm(g, sk, frames);   // task HVO: the arming is shared with the re-arm after a reload
+        E.tbRearm = false; E.tbPrimeSpin = std::exchange(gDawSpin, false) && !E.lvHead; hvoArm(g, sk, frames);   // task HVO: the arming is shared with the re-arm after a reload
     }
     else if (on && E.tbRearm.load(std::memory_order_acquire) && E.fade == 0 && (E.lvHead || E.waitFrames.load(std::memory_order_relaxed) == 0) && !E.tbDrain.load(std::memory_order_acquire)) {
         E.tbRearm = false;   // task HVO: after a reload while playing, the playback path takes its nodes back from the frame the sound stands on
@@ -299,7 +301,6 @@ static void renderProject(float* L, float* R, int frames) {
             int x = 2; E.tbState.compare_exchange_strong(x, 1, std::memory_order_acq_rel);
             std::fill(E.cbLive.begin(), E.cbLive.end(), (uint8_t)1); E.tbPrime = false; two = false; E.tbDrains++;
         }
-        if (E.qRead >= E.qFill) applyLiveQuantum(g, i);
         if (E.qRead >= E.qFill && two) {   // task NB H26: the next quantum from the playback path's queue, the live nodes rendered now
             const uint64_t r = E.tbR.load(std::memory_order_relaxed); uint64_t w = E.tbW.load(std::memory_order_acquire);
             if (E.tbPrime && E.tbPrimeSpin) {   // task HVO: a re-arm mid-song waits here for the first two slots instead of a gap
@@ -327,11 +328,11 @@ static void renderProject(float* L, float* R, int frames) {
             }
             if (cuStep(g, r, sl)) nl--;   // task NB H26 step 3: a quiet live node on its way back plays from the catch-up ring
             E.tbLiveN.store(nl, std::memory_order_relaxed); E.tbPlayN.store((int)N - nl, std::memory_order_relaxed);
+            g->beginMagnetBlock((long)pf);
             if (sl.pn.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, E.cbLive.data(), 1);
-            applyLiveDeferred(g);
             E.passDev = sl.pass;
+            applyQuantumInput(g, i, (long)pf, 1);
             applyAuto(g, pf);
-            applyClips(g, pf, 1, nullptr);   // task NB launch
             monFetch(g); outb::hub().quantum(i, g->quantum);
             g->renderLive((size_t)pf, E.cbLive.data(), E.cbSrcL.data(), E.cbSrcR.data(), E.qL.data(), E.qR.data());
             dfHear(g, &sl, Q);
@@ -344,12 +345,13 @@ static void renderProject(float* L, float* R, int frames) {
         }
         if (E.qRead >= E.qFill) {
             long long pf = E.playFrame.load(std::memory_order_relaxed);
-            const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
+            const long long la = gDawRolls ? -1 : E.loopA.load(std::memory_order_relaxed), lb = gDawRolls ? -1 : E.loopB.load(std::memory_order_relaxed);
             partsTake(E.lvDevCfg); E.lvDev.pos = pf; partClock(E.lvDev, E.lvDevCfg, g->quantum, la, lb);   // Live with parts, or the loop
             pf = E.lvDev.pos; if (E.lvDev.cut >= 0) E.passDev = ++E.passGen;
+            g->beginMagnetBlock((long)pf);
             g->loopHere(E.lvDev); if (E.lvDev.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, nullptr, 0);
+            applyQuantumInput(g, i, (long)pf, 0);
             applyAuto(g, pf);   // task NB, automation in the engine
-            applyClips(g, pf, 0, nullptr);   // task NB launch
             monFetch(g); outb::hub().quantum(i, g->quantum);        // task NB, input monitoring
             g->renderQuantum((size_t)pf, E.qL.data(), E.qR.data()); dfHear(g, nullptr, g->quantum);
             E.qRead = 0; E.qFill = g->quantum;
@@ -374,7 +376,7 @@ static void renderBlock(float** out, int frames) {
     outb::hub().begin(frames, askedNs, E.rate.load(std::memory_order_relaxed), E.monWant.load(std::memory_order_relaxed) ? E.monRing.data() : nullptr, Eng::MONCAP, Eng::MONS, E.monCh.load(std::memory_order_relaxed), E.monW.load(std::memory_order_acquire));   // Outboards (core/dev_outboard.h)
     NPK.begin();   // speakers (np_cards.h): a callback that ends early is silent on every output
     { const int64_t ns = askedNs; E.cbInNs.store(ns, std::memory_order_relaxed); E.cbAtNs.store(ns, std::memory_order_relaxed); E.cbFrames.store(frames, std::memory_order_relaxed); }   // task OVS: the watchdog's 'ping' sees a callback that never ends
-    E.inRender.store(1);
+    E.inRender.store(1); gLtcStamp = LtcStamp(); gLtcStamp.askedNs = askedNs;
     int src = E.source.load(); bool cut = false;
     if (src == 0 && E.stSwap.load()) {   // task SM: a reload is swapping the graph in: wait for it (at most 5 ms, with a big buffer a quarter of it: a gap would be as long as the buffer), then play on
         E.inSpin.store(1);
@@ -406,8 +408,10 @@ static void renderBlock(float** out, int frames) {
     } else if (src == 4) {
         E.startOff = -1;
         const auto t0 = std::chrono::steady_clock::now(); const uint64_t pa0 = E.parApplied.load(std::memory_order_relaxed), as0 = E.autoSets.load(std::memory_order_relaxed), lv0 = E.liveApplied.load(std::memory_order_relaxed);
-        BusGraph* const sg = E.graph; NPB.begin(sg, E.loads, frames + (link ? LINK_MOST : 0)); LKB.begin(sg, E.loads, frames + (link ? LINK_MOST : 0));   // a track or group to speakers of its own (np_buses.h)
-        if (link) linkRender(sg, out, frames); else renderProject(out[0], out[1], frames);
+        const bool song = E.playing.load(std::memory_order_relaxed) && E.seekReq.load(std::memory_order_relaxed) < 0 && E.fade == 0 && !E.stopReq.load(std::memory_order_relaxed);
+        const int chase = link ? 0 : ltcSlip(frames, song && E.waitFrames.load(std::memory_order_relaxed) <= 0 && !E.recArmed.load() && !E.recOn.load());
+        BusGraph* const sg = E.graph; NPB.begin(sg, E.loads, frames + (link || chase ? LINK_MOST : 0)); LKB.begin(sg, E.loads, frames + (link || chase ? LINK_MOST : 0));   // a track or group to speakers of its own (np_buses.h)
+        if (link) linkRender(sg, out, frames); else if (chase) slipRender(out, frames, frames + chase); else renderProject(out[0], out[1], frames);
         NPB.end(sg); LKB.end(sg);
         slowNote(t0, frames, pa0, as0, lv0);
     } else { memset(out[0], 0, sizeof(float) * frames); memset(out[1], 0, sizeof(float) * frames); }
@@ -439,6 +443,11 @@ static void renderBlock(float** out, int frames) {
         PWK.mix(out[0], out[1], frames, rolls);   // task PW 5: the click, past the meters and the listening stage (as the web click)
         NPC.mix(out[0], out[1], frames, rolls);   // task NP 29: the count-in's clicks, at the same point
     }
+    if (src == 4 && E.playing.load(std::memory_order_relaxed)) {   // audio time code: where this block stands in the song
+        long long f0 = E.outPub.load(std::memory_order_relaxed); if (E.startOff >= 0) { gLtcStamp.k = E.startOff; f0 = E.startFrame; }
+        if (f0 >= 0) { gLtcStamp.playing = true; gLtcStamp.f0 = f0 - (long long)std::llround(E.graphLead.load(std::memory_order_relaxed)); }
+    }
+    ltcMeasure(gLtcStamp, (double)gLtcStamp.f0, E.outLat.load(std::memory_order_relaxed), E.rate.load(std::memory_order_relaxed), frames);
     if (NPS.on.load(std::memory_order_relaxed)) {   // task NGP8: MIDI clock and time code, at their samples in this block
         SyncOutRing& Q = NPS; const int gen = Q.gen.load(std::memory_order_relaxed);
         if (Q.seen != gen) { Q.seen = gen; Q.g.clock = Q.clock.load(); Q.g.mtc = Q.mtc.load(); Q.g.fps = Q.fps.load(); Q.g.was = false; }   // new settings: position again

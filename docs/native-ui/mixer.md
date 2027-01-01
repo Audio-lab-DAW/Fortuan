@@ -704,7 +704,8 @@ play, its sound, Goes round, and a marker that can be dragged; it stops when the
 
 **The hand.** A click picks a sound. A drag moves it on its own height, Alt-drag moves it up and down, from Inside a drag
 turns it round the head. It stops 15 cm before a wall. The pan follows the place (x / distance) and, while "Fader moves it"
-is on, so does the volume: twice as far away is 6 dB quieter. All of it is one undo step. While it is dragged only the engine
+is on, so does the volume: twice as far away is 6 dB quieter, and nearer never raises it past 0 dB (or past where it
+already stood, if higher). All of it is one undo step. While it is dragged only the engine
 hears it, the song is written when the hand lets go (`StagePane::turn`, `Drag::light`); a sound with a lane on one of these
 goes through the song at every step, because the lane has to be switched off. A drag on the ground turns the room, the wheel
 zooms, a double-click puts the camera back. A room larger than the picture goes on under its lower edge and not behind the buttons,

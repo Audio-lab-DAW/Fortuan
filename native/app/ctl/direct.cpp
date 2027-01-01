@@ -3,6 +3,7 @@
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what is played goes straight to the engine (see direct.h).
 #include "ctl/direct.h"
+#include "engine/core/key_magnet.h"
 
 namespace fn::ctl {
 
@@ -12,8 +13,10 @@ using E = song::LiveEvent;
 
 void DirectNotes::say(const std::string& t, const E& e) {
   if (!fSink) return;
-  fSink(t, e);
-  if (fSaid) fSaid->push_back({t, e});
+  E sent = e;
+  if (e.kind == E::On || e.kind == E::FingerOn) sent.take = song::nextTakeAttack();
+  fSink(t, sent);
+  if (fSaid) fSaid->push_back({t, sent});
 }
 
 void DirectNotes::route(Routes r, song::LiveSink sink) {
@@ -29,6 +32,7 @@ void DirectNotes::route(Routes r, song::LiveSink sink) {
   for (auto& [id, to] : r) {
     Port& p = fPorts[id];
     p.all = this;
+    p.player = song::playerId(id);
     const bool fingers = p.channels();
     p.mpe = to.mpe;
     p.r = std::move(to);
@@ -46,24 +50,30 @@ void DirectNotes::press(const std::string& t, int note, float v) {
 // pads may share a note (chords do): it is struck again, and ends with the last pad that holds it
 void DirectNotes::strike(Port& p, int key, Held h, float v) {
   if (const auto was = p.held.find(key); was != p.held.end() && (h.pad || was->second.tracks != h.tracks)) lift(p, was);
+  if (h.voicing) {
+    h.harmony = p.r.pushId.empty() ? al::magnet::pushSource : p.r.pushId;
+    say(h.harmony, {E::VoicingOn, h.voicing});
+  }
   for (int note : h.notes)
     for (auto& t : h.tracks) {
-      if (h.pad && fPads[{t, note}]++ > 0) say(t, {E::Off, note, 0});
-      say(t, {E::On, note, v});
+      if (h.pad && p.pads[{t, note}]++ > 0) say(t, {E::Off, note, 0, 0, 0, p.player});
+      say(t, {E::On, note, v, h.pad ? 0 : key >> 8, 0, p.player});
     }
   p.held[key] = std::move(h);
 }
 void DirectNotes::lift(Port& p, std::map<int, Held>::iterator it) {
+  const int channel = it->first >> 8;
   const Held h = std::move(it->second);
   p.held.erase(it);
+  if (h.voicing) say(h.harmony, {E::VoicingOff, h.voicing});
   for (int note : h.notes)
     for (auto& t : h.tracks) {
       if (h.pad) {
-        const auto n = fPads.find({t, note});
-        if (n != fPads.end() && --n->second > 0) continue;
-        if (n != fPads.end()) fPads.erase(n);
+        const auto n = p.pads.find({t, note});
+        if (n != p.pads.end() && --n->second > 0) continue;
+        if (n != p.pads.end()) p.pads.erase(n);
       }
-      say(t, {E::Off, note, 0});
+      say(t, {E::Off, note, 0, h.pad ? 0 : channel, 0, p.player});
       press(t, note, 0);
     }
 }
@@ -92,10 +102,12 @@ std::shared_ptr<const MidiSounded> DirectNotes::play(const std::string& port, co
       said->push_back({"", {E::On, d1, v}});  // the app's thread only shows it
       return;
     }
-    if (r.tracks.empty()) return;
+    if (r.tracks.empty() && !r.pushHarmony) return;
     if (c == 0x90 && d2) {
       if (!r.pads) strike(p, key, {r.tracks, {d1}}, v);
-      else if (const auto& notes = (*r.pads)[(size_t)(d1 & 127)]; !notes.empty()) strike(p, key, {r.tracks, notes, true}, r.vel ? (*r.vel)[(size_t)(d2 & 127)] : v);
+      else if (const auto& notes = (*r.pads)[(size_t)(d1 & 127)]; !notes.empty())
+        strike(p, key, {r.tracks, notes, true, r.pushHarmony ? al::magnet::packVoicing(notes) : 0},
+               r.vel ? (*r.vel)[(size_t)(d2 & 127)] : v);
     } else if (c == 0xE0 && r.wheel != DirectRoute::None) {
       for (auto& t : r.tracks) say(t, r.wheel == DirectRoute::Bend ? E{E::Bend, 0, v} : E{E::Cc, 1, (v + 1) / 2});
     } else if (c == 0xB0 && r.cc && (d1 != 64 || v > 0)) {

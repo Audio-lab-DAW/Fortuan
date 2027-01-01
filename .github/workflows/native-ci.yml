@@ -82,6 +82,8 @@ jobs:
           build/alringcheck > out/ring.txt || { cat out/ring.txt; exit 1; }; tail -1 out/ring.txt   # the reverbs' ring and the Space reverb on it: loudness, ring times, freeze, no clicks, any block size (docs/reverb-ring.md)
           build-asan/alringcheck > out/ring-asan.txt || { cat out/ring-asan.txt; exit 1; }
           seq 7 | xargs -P 4 -I{} sh -c 'build/alroomfitcheck {} > out/roomfit-{}.txt' || { cat out/roomfit-*.txt; exit 1; }; tail -qn 1 out/roomfit-*.txt | sort | uniq -c   # room correction in made-up rooms, in seven parts
+          build/alltccheck out > out/ltc.txt || { cat out/ltc.txt; exit 1; }; tail -1 out/ltc.txt   # audio time code (LTC): sent under the song, followed without a click
+          build-asan/alltccheck out > out/ltc-asan.txt || { cat out/ltc-asan.txt; exit 1; }
           build/alfollowcheck > out/follow.txt || { cat out/follow.txt; exit 1; }; tail -1 out/follow.txt   # several sound cards in step
           build/alshieldcheck > out/shield.txt || { cat out/shield.txt; exit 1; }; tail -1 out/shield.txt   # the dropout shield: a sound carried on, memory that stays
           AL_TEST_SLOW=1 build-asan/alshieldcheck > out/shield-asan.txt || { cat out/shield-asan.txt; exit 1; }
@@ -162,6 +164,7 @@ jobs:
           build/alslotcheck out/slots > out/slots.txt || { cat out/slots.txt; exit 1; }; tail -1 out/slots.txt   # dials reach the sound while a song loads (31 Dec)
           build-asan/alrestcheck out/rest-asan > out/rest-asan.txt || { cat out/rest-asan.txt; exit 1; }
           build/allinkcheck out/link > out/link.txt || { cat out/link.txt; exit 1; }; tail -1 out/link.txt   # Ableton Link: the song holds to a made-up session (28 Dec)
+          build/aldawcheck out/daw > out/daw.txt || { cat out/daw.txt; exit 1; }; tail -1 out/daw.txt   # Fortuan Bridge: inside another DAW, bit for bit and on its beat
           build/allinknet out/link/link-1200.json | tee out/linknet.txt   # and to a second real one over the network; says so and passes where there is no multicast
           build/allinkaudio out/link/link-1200.json out/link | tee out/linkaudio.txt   # and sound both ways (28 Dec)
           python3 tools/native-lab/nb_sleep_check.py build/albus out/sleep | tee out/engine-sleep.txt   # silent instruments and devices are not rendered (22 Dec)
