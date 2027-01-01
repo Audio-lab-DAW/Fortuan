@@ -1200,6 +1200,11 @@ if(EMSCRIPTEN)
   # headless in Node: the same checks as on Linux, run on the WASM build (real files through NODERAWFS)
   target_link_options(fortuan_native_headless PRIVATE "-sNODERAWFS=1" "-sENVIRONMENT=node")
 elseif(APPLE)
+  # Preview must not claim links intended for the installed app.
+  set(FN_LINK_SCHEMES "")
+  if(NOT FN_PREVIEW)
+    set(FN_LINK_SCHEMES "<string>fortuan</string>")
+  endif()
   # the app icon (the cartouche, docs/brand/README.md, built by tools/native-app/make_icon.py). 16 and 32 px are is32 / il32 pictures: PNGs under icp4 / icp5
   # show as noise inside an .app (tools/native-app/check_icon.py fails on them)
   set(_icns "${CMAKE_CURRENT_SOURCE_DIR}/res/icon/icon.icns")
