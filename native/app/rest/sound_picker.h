@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Sound Lab (View > Sound Lab). Rounds of the app's own presets: hear one, rate it with one key,
-// now and then choose the better of two. The keys are one of four systems, drawn on a keyboard at the foot of the window.
+// now and then choose the better of two. The keys are one of seven layouts, drawn on a keyboard at the foot of the window.
 #pragma once
 #include <memory>
 #include <string>
@@ -36,6 +36,6 @@ PickerState pickerState();
 // the key systems, in menu order (0 = Numbers, the standard)
 enum PickerAct {
   kWeak, kOkay, kGreat, kAmazing, kSwitch, kLoop, kHalf, kTwice, kStart, kRepeat, kDry, kBeat, kFavorite, kTweak, kMelody,
-  kBack, kLater, kPickerActs
+  kBack, kLater, kDislike, kBroken, kLast, kLike, kPickerActs
 };
 }  // namespace fn::rest

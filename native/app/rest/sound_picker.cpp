@@ -7,8 +7,9 @@
 #include "rest/sound_picker.h"
 
 #include <algorithm>
-#include <cstring>
+#include <chrono>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <map>
 #include <random>
@@ -25,6 +26,8 @@
 #include "frame/frame.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkPathBuilder.h"
+#include "json.h"
+#include "labs/lab_folder.h"
 #include "platform/platform.h"
 #include "rest/analysis.h"
 #include "rest/preset_listen.h"
@@ -48,7 +51,53 @@ constexpr SkColor kMarkKey = 0xff271b3b, kMarkInk = 0xffdcc6ff, kPlayKey = 0xff1
 constexpr const char* kRateName[4] = {"Weak", "Okay", "Great", "Amazing"};
 constexpr const char* kDuelName[4] = {"A better", "B better", "Same", "Both weak"};
 constexpr const char* kActName[kPickerActs] = {"Weak", "Okay", "Great", "Amazing", "Switch", "Loop", "Half", "Twice", "Start",
-    "Repeat", "Dry first", "Beat", "Favourite", "Tweak", "Melody", "Back", "Later"};
+    "Repeat", "Dry first", "Beat", "Favourite", "Tweak", "Next Melody", "Back", "Later", "Dislike", "Broken", "Last Melody", "Like"};
+// the melodies a sound is played with (drums keep their own pattern). 0: the instrument's own phrase; the rest: start, length, semitones over its root
+struct Note { float s, l; int p; };
+struct Tune {
+  std::string name, shape, rhythm, scale;  // the last three: what is learnt from (empty: made by hand)
+  std::vector<Note> notes;
+};
+// the instrument's own phrase, five written by hand, then every shape in every rhythm (64)
+const std::vector<Tune>& tunes() {
+  static const std::vector<Tune> all = [] {
+    std::vector<Tune> t{
+        {"Own Phrase", "", "", "", {}},
+        {"Major Run", "", "", "", {{0, .45f, 0}, {.5f, .45f, 4}, {1, .45f, 7}, {1.5f, .45f, 12}, {2, .45f, 11}, {2.5f, .45f, 7}, {3, .45f, 9}, {3.5f, .45f, 4}}},
+        {"Minor Line", "", "", "", {{0, .7f, 0}, {.75f, .7f, 3}, {1.5f, .45f, 7}, {2, .9f, 5}, {3, .45f, 3}, {3.5f, .45f, 2}}},
+        {"Long Fifths", "", "", "", {{0, 1.9f, 0}, {2, 1.9f, 7}}},
+        {"Octave Bounce", "", "", "", {{0, .2f, 0}, {.5f, .2f, 12}, {1, .2f, 0}, {1.75f, .2f, 12}, {2, .2f, -2}, {2.5f, .2f, 10}, {3, .2f, 3}, {3.5f, .4f, 5}}},
+        {"Off-Beat Fifths", "", "", "", {{.5f, .3f, 0}, {.5f, .3f, 7}, {1.5f, .3f, 0}, {1.5f, .3f, 7}, {2.5f, .3f, -4}, {2.5f, .3f, 3}, {3.5f, .3f, -2}, {3.5f, .3f, 5}}}};
+    struct Shape { const char* name; int step[8]; bool major; };  // steps of the scale
+    static const Shape kShape[8] = {
+        {"Rising", {0, 1, 2, 3, 4, 5, 6, 7}, true},    {"Falling", {7, 6, 4, 3, 2, 1, 0, 0}, false},
+        {"Arch", {0, 2, 4, 7, 6, 4, 2, 0}, true},      {"Valley", {4, 2, 0, -1, 0, 2, 3, 4}, false},
+        {"Leaps", {0, 4, 2, 7, 4, 9, 7, 4}, true},     {"Turns", {0, 1, 0, -1, 0, 2, 1, 0}, false},
+        {"Pedal", {0, 7, 0, 5, 0, 4, 0, 2}, false},    {"Call and Answer", {0, 2, 4, 4, 5, 3, 1, 0}, true}};
+    struct Beat { const char* name; std::vector<std::pair<float, float>> at; };
+    const Beat kBeatOf[8] = {
+        {"Eighths", {{0, .45f}, {.5f, .45f}, {1, .45f}, {1.5f, .45f}, {2, .45f}, {2.5f, .45f}, {3, .45f}, {3.5f, .45f}}},
+        {"Quarters", {{0, .9f}, {1, .9f}, {2, .9f}, {3, .9f}}},
+        {"Dotted", {{0, .7f}, {.75f, .7f}, {1.5f, .45f}, {2, .7f}, {2.75f, .7f}, {3.5f, .45f}}},
+        {"Off-Beat", {{.5f, .35f}, {1.5f, .35f}, {2.5f, .35f}, {3.5f, .35f}}},
+        {"Gallop", {{0, .4f}, {.5f, .2f}, {.75f, .2f}, {1, .4f}, {1.5f, .4f}, {2, .4f}, {2.5f, .2f}, {2.75f, .2f}, {3, .9f}}},
+        {"Held", {{0, 1.4f}, {1.5f, 1.4f}, {3, .9f}}},
+        {"Triplets", {{0, .3f}, {.3333f, .3f}, {.6667f, .3f}, {1, .9f}, {2, .3f}, {2.3333f, .3f}, {2.6667f, .3f}, {3, .9f}}},
+        {"Syncopated", {{0, .6f}, {.75f, .4f}, {1.25f, .6f}, {2, .6f}, {2.75f, .4f}, {3.25f, .6f}}}};
+    static const int kMajor[7] = {0, 2, 4, 5, 7, 9, 11}, kMinor[7] = {0, 2, 3, 5, 7, 8, 10};
+    for (const Shape& s : kShape)
+      for (const Beat& b : kBeatOf) {
+        Tune u{std::string(s.name) + " " + b.name, s.name, b.name, s.major ? "Major" : "Minor", {}};
+        for (size_t i = 0; i < b.at.size(); ++i) {
+          const int d = s.step[i * 8 / std::max<size_t>(8, b.at.size())], oct = d < 0 ? -1 : d / 7;
+          u.notes.push_back({b.at[i].first, b.at[i].second, oct * 12 + (s.major ? kMajor : kMinor)[d - oct * 7]});
+        }
+        t.push_back(std::move(u));
+      }
+    return t;
+  }();
+  return all;
+}
 
 // ---------------------------------------------------------------- the key systems
 // A key is a letter or sign (by what it types), an arrow and the like, or a place on the keyboard (KeyEvent::pos).
@@ -64,24 +113,37 @@ struct System {
 };
 constexpr K key(Key k) { return {k, 0, 0}; }
 constexpr K at(uint8_t p, uint8_t p2 = 0) { return {Key::Unknown, p, p2}; }
+constexpr int kSystemCount = 7;
 // places: number row 1 = under Esc, 2..11 = 1..0; Q row from 14; A row from 26; Z row from 37; 48 = left of Z (European)
-const System kSystems[4] = {
+const System kSystems[kSystemCount] = {
     {"Numbers", "1 to 4, higher is better. Letters are first letters",
      {key(Key::Num1), key(Key::Num2), key(Key::Num3), key(Key::Num4), key(Key::S), key(Key::L), key(Key::LeftBracket), key(Key::RightBracket),
-      key(Key::Num0), key(Key::R), key(Key::E), key(Key::B), key(Key::F), key(Key::T), key(Key::N), key(Key::Left), key(Key::Right)},
+      key(Key::Num0), key(Key::R), key(Key::E), key(Key::B), key(Key::F), key(Key::T), key(Key::N), key(Key::Left), key(Key::Right), key(Key::D), key(Key::U), key(Key::M), key(Key::Y)},
      {key(Key::Num1), key(Key::Num2), key(Key::Num3), key(Key::Num4)}},
     {"Arrows", "One hand, no looking: left weak, right great, up amazing",
      {key(Key::Left), key(Key::Down), key(Key::Right), key(Key::Up), key(Key::S), key(Key::L), key(Key::LeftBracket), key(Key::RightBracket),
-      key(Key::Num0), key(Key::R), key(Key::E), key(Key::B), key(Key::F), key(Key::T), key(Key::N), key(Key::Backspace), key(Key::Enter)},
+      key(Key::Num0), key(Key::R), key(Key::E), key(Key::B), key(Key::F), key(Key::T), key(Key::N), key(Key::Backspace), key(Key::Enter), key(Key::D), key(Key::U), key(Key::M), key(Key::Y)},
      {key(Key::Left), key(Key::Right), key(Key::Up), key(Key::Down)}},
     {"Left Hand", "Rating under resting fingers, right hand stays on the mouse",
      {at(26), at(27), at(28), at(29), at(14), at(15), at(16), at(17), at(18), at(40), at(39), at(41), at(30), at(31), at(38),
-      key(Key::Left), key(Key::Right)},
+      key(Key::Left), key(Key::Right), at(37), at(19), at(42), at(43)},
      {at(26), at(27), at(28), at(29)}},
     {"Ilja's", "Bottom row, numbers for A or B and the loop",
      {at(39), at(38), at(37), at(48, 1), at(41), at(3, 34), at(4), at(5), at(6), at(40), at(16), at(33), at(42), at(43), at(32),
-      key(Key::Left), key(Key::Right)},
+      key(Key::Left), key(Key::Right), at(28), key(Key::U), at(30), at(31)},
      {at(48, 1), at(37), at(38), at(39)}},
+    {"Low Row", "Z X C V: Z is A better, X is B better",
+     {at(37), at(38), at(39), at(40), key(Key::S), key(Key::L), key(Key::LeftBracket), key(Key::RightBracket),
+      key(Key::Num0), key(Key::R), key(Key::E), key(Key::B), key(Key::F), key(Key::T), key(Key::N), key(Key::Left), key(Key::Right), key(Key::D), key(Key::U), key(Key::M), key(Key::Y)},
+     {at(37), at(38), at(39), at(40)}},
+    {"Right Hand", "M , . / along the bottom right",
+     {at(43), at(44), at(45), at(46), key(Key::S), key(Key::L), key(Key::LeftBracket), key(Key::RightBracket),
+      key(Key::Num0), key(Key::R), key(Key::E), key(Key::B), key(Key::F), key(Key::T), key(Key::N), key(Key::Left), key(Key::Right), key(Key::D), key(Key::U), key(Key::H), key(Key::Y)},
+     {at(43), at(44), at(45), at(46)}},
+    {"Home Row", "J K L ; under the right fingers, G loops",
+     {at(32), at(33), at(34), at(35), key(Key::S), key(Key::G), key(Key::LeftBracket), key(Key::RightBracket),
+      key(Key::Num0), key(Key::R), key(Key::E), key(Key::B), key(Key::F), key(Key::T), key(Key::N), key(Key::Left), key(Key::Right), key(Key::D), key(Key::U), key(Key::H), key(Key::Y)},
+     {at(32), at(33), at(34), at(35)}},
 };
 // what an American keyboard has at the places, for when the computer does not say
 const char* kUs[49] = {"", "`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P",
@@ -168,7 +230,14 @@ class Picker : public ui::View {
     movable = false;
     auto& p = app.frame().prefs;
     fMarks = readMarks(p.text("picker.marks"));
-    fSys = std::clamp((int)p.number("picker.keys"), 0, 3);
+    fSys = std::clamp((int)p.number("picker.keys"), 0, kSystemCount - 1);
+    std::istringstream bad(p.text("picker.badMelodies"));
+    for (int i; bad >> i;) if (isTune(i)) fBad.insert(i);
+    std::istringstream recent(p.text("picker.recentMelodies"));
+    for (int i; recent >> i;) if (isTune(i)) fRecent.push_back(i);
+    fTaste = readMarks(p.text("picker.melodyTaste"));
+    fMelody = std::clamp((int)p.number("picker.melody"), 0, (int)tunes().size() - 1);
+    if (fBad.count(fMelody)) fMelody = nextTune();
     fDryFirst = p.flag("picker.dry");
     fBody = p.flag("picker.body");
     if (SoundPage* s = app.sound()) { s->watch(this, [this] { invalidate(); }); s->look(); }
@@ -219,7 +288,7 @@ class Picker : public ui::View {
       for (int i = kSwitch; i < kPickerActs; ++i) if (hits(s.act[i], e)) { act(i); return true; }
       return true;
     }
-    for (int i = 0; i < kPickerActs; ++i) if (hits(s.act[i], e)) { if (!e.repeat || i >= kBack) act(i); return true; }
+    for (int i = 0; i < kPickerActs; ++i) if (hits(s.act[i], e)) { if (!e.repeat || i == kBack || i == kLater) act(i); return true; }
     return true;  // the app's own keys are not for in here
   }
 
@@ -249,10 +318,18 @@ class Picker : public ui::View {
       case kFavorite: favourite(); break;
       case kTweak:
         if (turn().b >= 0) break;
-        fMarks[snd(turn().a).key] = "t";
-        save(); advance(0);
+        mark(snd(turn().a).key, "t");
+        advance(0);
         break;
-      case kMelody: ++fMelody; ++fGen; fCache.clear(); load(true); break;
+      case kMelody: learn(fMelody, -0.25); setMelody(nextTune()); break;
+      case kLast: lastMelody(); break;
+      case kLike: likeMelody(); break;
+      case kDislike: dislikeMelody(); break;
+      case kBroken:
+        if (turn().b >= 0) break;
+        mark(snd(turn().a).key, "x");
+        advance(4);
+        break;
       case kBack: go(fAt - 1); break;
       case kLater: later(); break;
       default: break;
@@ -317,7 +394,7 @@ class Picker : public ui::View {
     const bool duel = turn().b >= 0;
     const Sound& s = snd(side());
     const float boardH = std::clamp(all.height() * 0.30f, 170.f, 232.f);
-    const float boardTop = all.height() - boardH - 40;
+    const float boardTop = all.height() - boardH - 70;  // two rows of buttons under it
     const float listW = std::min(360.f, W * 0.36f), stageR = R - listW - 24, stageW = stageR - L;
     paintList(c, x, SkRect::MakeXYWH(stageR + 24, 64, listW, boardTop - 76));
 
@@ -372,18 +449,36 @@ class Picker : public ui::View {
 
     paintBoard(c, x, SkRect::MakeXYWH(L, boardTop, W, boardH));
     // under it: the key system, the wave's look, dry first, beat
-    float ox = L;
+    float ox = L, oy = all.height() - 32;
     auto opt = [&](const std::string& t, bool on, std::function<void()> run) {
-      const SkRect r = SkRect::MakeXYWH(ox, all.height() - 32, textW(x, t, 12) + 20, 24);
+      const SkRect r = SkRect::MakeXYWH(ox, oy, textW(x, t, 12) + 20, 24);
       button(c, x, r, t, on, std::move(run));
       ox = r.right() + 6;
       return r;
     };
-    fKeysBtn = opt(std::string("Keys: ") + kSystems[fSys].name + (fSys == 0 ? " (standard)" : ""), false, [this] { keysMenu(); });
+    // a drop-down says so: an arrow at its end
+    auto drop = [&](const std::string& t, std::function<void()> run) {
+      const SkRect r = SkRect::MakeXYWH(ox, oy, textW(x, t, 12) + 36, 24);
+      c->drawRect(r, fillP(th.panel2));
+      textAt(c, x, t, r.left() + 10, r.centerY() + 4, 12, th.ink);
+      const float ax = r.right() - 14, ay = r.centerY();
+      c->drawPath(SkPathBuilder().moveTo(ax - 4, ay - 2).lineTo(ax, ay + 2).lineTo(ax + 4, ay - 2).detach(), lineP(th.mut, 1.4f));
+      fHits.push_back({r, std::move(run)});
+      ox = r.right() + 6;
+      return r;
+    };
+    fKeysBtn = drop(std::string("Keys: ") + kSystems[fSys].name + (fSys == 0 ? " (standard)" : ""), [this] { keysMenu(); });
     opt("Beat  " + label(kSystems[fSys].act[kBeat]), fBeat, [this] { act(kBeat); });
     opt("Dry first  " + label(kSystems[fSys].act[kDry]), fDryFirst, [this] { act(kDry); });
     opt(std::string("Wave: ") + (fBody ? "Body and peaks" : "Solid"), false, [this] { fBody = !fBody; fApp.frame().prefs.set("picker.body", frame::Json(fBody)); invalidate(); });
-    opt("Melody  " + label(kSystems[fSys].act[kMelody]), false, [this] { act(kMelody); });
+    // the melody, on a row of its own above
+    ox = L; oy -= 30;
+    fMelodyBtn = drop(std::string("Melody: ") + tunes()[(size_t)fMelody].name, [this] { melodyMenu(); });
+    opt("Last  " + label(kSystems[fSys].act[kLast]), false, [this] { act(kLast); });
+    opt("Next  " + label(kSystems[fSys].act[kMelody]), false, [this] { act(kMelody); });
+    opt("Like  " + label(kSystems[fSys].act[kLike]), false, [this] { act(kLike); });
+    opt("Dislike  " + label(kSystems[fSys].act[kDislike]), false, [this] { act(kDislike); });
+    opt("Broken Sound  " + label(kSystems[fSys].act[kBroken]), false, [this] { act(kBroken); });
   }
 
   bool tick(double now) override {
@@ -412,7 +507,165 @@ class Picker : public ui::View {
     *fAlive = false;
     if (window()) window()->closeLayer(this);
   }
-  void save() { fApp.frame().prefs.set("picker.marks", frame::Json(writeMarks(fMarks))); }
+  void mark(const std::string& k, const std::string& m) {
+    fMarks[k] = m;
+    fApp.frame().prefs.set("picker.marks", frame::Json(writeMarks(fMarks)));
+    record("appRatings/" + doc(k), {{"key", k}, {"mark", m}});
+  }
+  static std::string doc(std::string k) { std::replace(k.begin(), k.end(), '/', '~'); return k; }
+  // beside the other picks of the Sound Lab (labs/lab_folder.h): Fortuan Link takes them to the web
+  void record(const std::string& path, const std::vector<std::pair<const char*, std::string>>& data) {
+    fm::ObjBuilder d, o;
+    for (auto& [k, v] : data) d.set(fm::key(k), Value::str(v));
+    o.set(fm::key("path"), Value::str(path));
+    o.set(fm::key("op"), Value::str("set"));
+    o.set(fm::key("data"), d.build());
+    o.set(fm::key("t"), Value::num((double)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()));
+    fLab.put(fm::json::toText(o.build()));
+  }
+
+  // ------------------------------------------------------------ melodies
+  static bool isTune(int i) { return i >= 0 && i < (int)tunes().size(); }
+  // what is known of a melody: its own points, and a share of the points of its shape, rhythm and scale
+  static std::vector<std::pair<std::string, double>> traits(int m) {
+    const Tune& t = tunes()[(size_t)m];
+    std::vector<std::pair<std::string, double>> k{{"m " + std::to_string(m), 1.0}};
+    if (!t.shape.empty()) { k.push_back({"s " + t.shape, 0.4}); k.push_back({"r " + t.rhythm, 0.4}); k.push_back({"c " + t.scale, 0.15}); }
+    return k;
+  }
+  double points(const std::string& k) const {
+    const auto at = fTaste.find(k);
+    return at == fTaste.end() ? 0.0 : std::atof(at->second.c_str());
+  }
+  double taste(int m) const {
+    double s = 0;
+    for (auto& [k, w] : traits(m)) s += w * points(k);
+    return s;
+  }
+  void learn(int m, double by) {
+    for (auto& [k, w] : traits(m)) fTaste[k] = std::to_string(std::clamp(points(k) + by, -4.0, 4.0));
+    fApp.frame().prefs.set("picker.melodyTaste", frame::Json(writeMarks(fTaste)));
+    record("appMelodies/taste", {{"points", writeMarks(fTaste)}});
+  }
+  // the next one: not disliked, not heard lately, what the points favour, with some luck so new kinds still turn up
+  int nextTune() {
+    std::set<int> lately(fRecent.end() - std::min<size_t>(fRecent.size(), 16), fRecent.end());
+    std::uniform_real_distribution<double> luck(0, 1.5);
+    int best = fMelody;
+    double top = -1e9;
+    for (int i = 0; i < (int)tunes().size(); ++i) {
+      if (i == fMelody || fBad.count(i)) continue;
+      const double s = taste(i) + luck(fRng) - (lately.count(i) ? 100 : 0);
+      if (s > top) { top = s; best = i; }
+    }
+    return best;
+  }
+  // fRecent is the trail of melodies heard, in order. A new one goes in right after the one it replaces, and going back
+  // takes nothing off it: every melody heard stays one press or one click away
+  void setMelody(int m) {
+    if (m == fMelody) return;
+    auto at = std::find(fRecent.begin(), fRecent.end(), fMelody);
+    if (at == fRecent.end()) fRecent.push_back(fMelody);
+    fRecent.erase(std::remove(fRecent.begin(), fRecent.end(), m), fRecent.end());
+    fRecent.insert(std::find(fRecent.begin(), fRecent.end(), fMelody) + 1, m);
+    if (fRecent.size() > 48) fRecent.erase(fRecent.begin(), fRecent.end() - 48);
+    playMelody(m);
+  }
+  void playMelody(int m) {
+    fMelody = m;
+    std::string s;
+    for (int i : fRecent) s += std::to_string(i) + " ";
+    fApp.frame().prefs.set("picker.recentMelodies", frame::Json(s));
+    fApp.frame().prefs.set("picker.melody", frame::Json((double)m));
+    ++fGen; fCache.clear(); load(true);
+    invalidate();
+  }
+  // back to the one before; again goes further back
+  void lastMelody() {
+    auto at = std::find(fRecent.begin(), fRecent.end(), fMelody);
+    while (at != fRecent.begin() && at != fRecent.end() && fBad.count(*(at - 1))) --at;
+    if (at == fRecent.begin() || at == fRecent.end()) { fApp.ui().notify("No earlier melody", 0); return; }
+    const int was = *(at - 1), left = fMelody;
+    learn(was, 0.5);
+    playMelody(was);
+    fApp.ui().notify("Back to " + tunes()[(size_t)was].name + ", from " + tunes()[(size_t)left].name, 0);
+  }
+  void likeMelody() {
+    learn(fMelody, 1.5);
+    fApp.ui().notify("Liked " + tunes()[(size_t)fMelody].name, 0);
+  }
+  void keepBad() {
+    std::string s, names;
+    for (int i : fBad) { s += std::to_string(i) + " "; names += (names.empty() ? "" : ", ") + tunes()[(size_t)i].name; }
+    fApp.frame().prefs.set("picker.badMelodies", frame::Json(s));
+    record("appMelodies/disliked", {{"names", names}});
+  }
+  void dislikeMelody() {
+    if (fBad.size() + 1 >= tunes().size()) { fApp.ui().notify("Last melody left. Bring one back under Melody", 0); return; }
+    const int was = fMelody;
+    fBad.insert(was);
+    keepBad();
+    learn(was, -1);
+    setMelody(nextTune());
+    fApp.ui().notify("Will not play " + tunes()[(size_t)was].name + " again", 0);
+  }
+  ui::MenuItem tuneItem(int i) {
+    ui::MenuItem m;
+    m.label = tunes()[(size_t)i].name;
+    m.check = true;
+    m.checked = fMelody == i;
+    m.run = [this, alive = fAlive, i] {
+      if (!*alive) return;
+      if (fBad.erase(i)) keepBad();
+      focus();
+      setMelody(i);
+    };
+    return m;
+  }
+  // lately heard on top, then the liked, every melody by its shape, and the disliked (choosing one brings it back)
+  void melodyMenu() {
+    if (!window()) return;
+    std::vector<ui::MenuItem> items;
+    auto head = [&](const char* t) { ui::MenuItem h; h.head = true; h.label = t; items.push_back(std::move(h)); };
+    auto group = [&](const std::string& name, const std::vector<int>& ids) {
+      if (ids.empty()) return;
+      ui::MenuItem m;
+      m.label = name;
+      for (int i : ids) m.kids.push_back(tuneItem(i));
+      items.push_back(std::move(m));
+    };
+    head("Playing");
+    items.push_back(tuneItem(fMelody));
+    std::vector<int> heard;  // newest first
+    for (size_t i = fRecent.size(); i-- > 0 && heard.size() < 12;)
+      if (fRecent[i] != fMelody && !fBad.count(fRecent[i])) heard.push_back(fRecent[i]);
+    if (!heard.empty()) {
+      head("Heard Before");
+      for (int i : heard) items.push_back(tuneItem(i));
+    }
+    head("All Melodies");
+    std::vector<int> liked, hand, bad(fBad.begin(), fBad.end());
+    for (int i = 0; i < (int)tunes().size(); ++i) {
+      if (points("m " + std::to_string(i)) >= 1 && !fBad.count(i)) liked.push_back(i);
+      if (tunes()[(size_t)i].shape.empty()) hand.push_back(i);
+    }
+    group("Liked", liked);
+    group("Written", hand);
+    std::map<std::string, std::vector<int>> shapes;
+    std::vector<std::string> order;
+    for (int i = (int)hand.size(); i < (int)tunes().size(); ++i) {
+      auto& v = shapes[tunes()[(size_t)i].shape];
+      if (v.empty()) order.push_back(tunes()[(size_t)i].shape);
+      v.push_back(i);
+    }
+    for (const std::string& s : order) group(s, shapes[s]);
+    group("Disliked", bad);
+    above(std::move(items), fMelodyBtn);
+  }
+  void above(std::vector<ui::MenuItem> items, const SkRect& btn) {
+    const SkRect w = winRect();
+    ui::openMenuAbove(*window(), std::move(items), {w.left() + btn.left() * winScale(), w.top() + btn.top() * winScale()}, this);
+  }
 
   // ------------------------------------------------------------ the round
   // unrated first; every fifth is a comparison of two presets of one device; one in twenty is a Great one again
@@ -453,8 +706,8 @@ class Picker : public ui::View {
   void rate(int r) {
     if (turn().b >= 0 || fRound.empty()) return;
     static const char* kMark[4] = {"w", "o", "g", "a"};
-    fMarks[snd(turn().a).key] = kMark[r];
-    save();
+    mark(snd(turn().a).key, kMark[r]);
+    if (r > 0 && snd(turn().a).d->group.find("rum") == std::string::npos) learn(fMelody, 0.15 * r);
     advance(r);
   }
   void answer(int i) {
@@ -463,7 +716,8 @@ class Picker : public ui::View {
     const std::string a = snd(turn().a).key, b = snd(turn().b).key;
     duels[a + " " + b] = i == 0 ? "a" : i == 1 ? "b" : i == 2 ? "same" : "weak";
     fApp.frame().prefs.set("picker.duels", frame::Json(writeMarks(duels)));
-    if (i == 3) { fMarks[a] = "w"; fMarks[b] = "w"; save(); }
+    record("appDuels/" + doc(a) + "--" + doc(b), {{"a", a}, {"b", b}, {"answer", duels[a + " " + b]}});
+    if (i == 3) { mark(a, "w"); mark(b, "w"); }
     advance(i);
   }
   void advance(int done) {
@@ -552,12 +806,10 @@ class Picker : public ui::View {
     const dev::DeviceDef* src = s.d->inst ? s.d : drumFx && drums ? drums : C.inst("saw");
     if (!src) src = &C.instruments().front();
     Phrase f = phraseFor(*src, "");
-    // the other melody: the same rhythm in a major key, up and down instead of one chord
-    if (fMelody % 2 && src != drums && src->group.find("rum") == std::string::npos) {
-      static const int kUp[8] = {0, 4, 7, 12, 11, 7, 9, 4};
+    if (const Tune& tune = tunes()[(size_t)fMelody]; !tune.notes.empty() && src != drums && src->group.find("rum") == std::string::npos) {
       const int root = f.notes.front().p;
       std::vector<song::Song::ENote> n;
-      for (int k = 0; k < 8; ++k) { song::Song::ENote e = f.notes.front(); e.s = k * 0.5; e.l = 0.45; e.p = root + kUp[k]; e.v = 0.85; n.push_back(e); }
+      for (const Note& k : tune.notes) { song::Song::ENote e = f.notes.front(); e.s = k.s; e.l = k.l; e.p = root + k.p; e.v = 0.85; n.push_back(e); }
       f.notes = n; f.beats = 4;
     }
     if (!s.d->inst) f.tail = std::max(f.tail, s.d->family == dev::Family::Delay || s.d->family == dev::Family::Space ? 2.5 : 1.0);
@@ -795,8 +1047,8 @@ class Picker : public ui::View {
       while (!name.empty() && textW(x, name, on ? 15.f : 13.f) > row.width() - 120) utf8::pop(name);
       textAt(c, x, name, row.left() + 30, row.centerY() + 5, on ? 15.f : 13.f, on ? x.th.ink : x.th.mut, false, on);
       if (t.done >= 0) {
-        const std::string m = t.b >= 0 ? kDuelName[t.done] : kRateName[t.done];
-        textAt(c, x, m, row.right() - 10 - textW(x, m, 12), row.centerY() + 4, 12, t.b >= 0 ? x.th.mut : kRate[t.done], false, true);
+        const std::string m = t.b >= 0 ? kDuelName[t.done] : t.done == 4 ? "Broken" : kRateName[t.done];
+        textAt(c, x, m, row.right() - 10 - textW(x, m, 12), row.centerY() + 4, 12, t.b >= 0 || t.done == 4 ? x.th.mut : kRate[t.done], false, true);
       }
       fHits.push_back({row, [this, i] { go(i); }});
     }
@@ -841,7 +1093,7 @@ class Picker : public ui::View {
         ink = kOnFill;
         t = duel ? kDuelName[rate] : kRateName[rate];
       } else if (what >= 0) {
-        const bool mark = what == kFavorite || what == kTweak || what == kMelody, move = what == kBack || what == kLater;
+        const bool mark = what == kFavorite || what == kTweak || what == kMelody || what == kDislike || what == kBroken || what == kLast || what == kLike, move = what == kBack || what == kLater;
         bg = move ? x.th.panel2 : mark ? kMarkKey : kPlayKey;
         ink = move ? x.th.ink : mark ? kMarkInk : kPlayInk;
         t = kActName[what];
@@ -879,7 +1131,7 @@ class Picker : public ui::View {
   void keysMenu() {
     if (!window()) return;
     std::vector<ui::MenuItem> items;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < kSystemCount; ++i) {
       ui::MenuItem m;
       m.label = std::string(kSystems[i].name) + (i == 0 ? " (standard)" : "");
       m.sub = kSystems[i].why;
@@ -889,20 +1141,20 @@ class Picker : public ui::View {
         if (!*alive) return;
         fSys = i;
         fApp.frame().prefs.set("picker.keys", frame::Json((double)i));
+        record("appKeys/now", {{"layout", kSystems[i].name}});
         focus();
         invalidate();
       };
       items.push_back(std::move(m));
     }
-    const SkRect w = winRect();
-    ui::openMenu(*window(), items, {w.left() + fKeysBtn.left(), w.top() + fKeysBtn.top() - 210}, this);
+    above(std::move(items), fKeysBtn);
   }
   void paintHelp(SkCanvas* c, const Ctx& x, float L, float y) {
     const System& s = kSystems[fSys];
     textAt(c, x, std::string("Keys: ") + s.name, L, y + 20, 22, x.th.ink, false, true);
     y += 52;
     for (int i = 0; i < kPickerActs; ++i) {
-      const float col = i < 9 ? L : L + 380, row = y + (i < 9 ? i : i - 9) * 26;
+      const float col = i < 11 ? L : L + 380, row = y + (i < 11 ? i : i - 11) * 26;
       textAt(c, x, label(s.act[i]), col, row, 14, x.th.ink, false, true);
       std::string what = kActName[i];
       if (i < 4)
@@ -910,13 +1162,13 @@ class Picker : public ui::View {
           if (s.duel[d].key == s.act[i].key && s.duel[d].pos == s.act[i].pos) what += std::string(", in A or B: ") + kDuelName[d];
       textAt(c, x, what, col + 80, row, 14, x.th.mut);
     }
-    y += 260;
+    y += 292;
     textAt(c, x, "Space play or stop \xC2\xB7 Tab switch \xC2\xB7 Esc end round \xC2\xB7 ? close this help", L, y, 14, x.th.mut);
   }
   void paintEnd(SkCanvas* c, const Ctx& x, float L, float W) {
     textAt(c, x, "Round done", L, 110, 34, x.th.ink, false, true);
     int n[4] = {};
-    for (const Turn& t : fRound) if (t.done >= 0 && t.b < 0) ++n[t.done];
+    for (const Turn& t : fRound) if (t.done >= 0 && t.done < 4 && t.b < 0) ++n[t.done];
     for (int i = 0; i < 4; ++i) {
       const SkRect r = SkRect::MakeXYWH(L + i * 140, 140, 132, 80);
       c->drawRect(r, fillP(x.th.panel));
@@ -933,6 +1185,10 @@ class Picker : public ui::View {
   AppCore& fApp;
   std::mt19937 fRng;
   bool fNewest = false;  // a round of the newest presets only
+  labs::LabFolder fLab{fApp.host().settingsDir(), "sound"};
+  std::set<int> fBad;
+  std::vector<int> fRecent;  // the melodies heard, in order
+  Marks fTaste;
   std::shared_ptr<bool> fAlive = std::make_shared<bool>(true);
   Marks fMarks;
   std::vector<Turn> fRound;
@@ -947,7 +1203,7 @@ class Picker : public ui::View {
   struct Env { float lo, hi, rms; };
   std::vector<Env> fEnv;
   std::vector<Hit> fHits;
-  SkRect fStrip = SkRect::MakeEmpty(), fWave = SkRect::MakeEmpty(), fKeysBtn = SkRect::MakeEmpty(), fOutBtn = SkRect::MakeEmpty(), fCards[2];
+  SkRect fStrip = SkRect::MakeEmpty(), fWave = SkRect::MakeEmpty(), fKeysBtn = SkRect::MakeEmpty(), fMelodyBtn = SkRect::MakeEmpty(), fOutBtn = SkRect::MakeEmpty(), fCards[2];
   KeyboardInfo fLabels;
 };
 
@@ -980,6 +1236,10 @@ void installPicker(AppCore& app, Reg& C) {
   p.define("picker.marks", frame::Json(std::string()));
   p.define("picker.duels", frame::Json(std::string()));
   p.define("picker.keys", frame::Json(0.0));
+  p.define("picker.melody", frame::Json(0.0));
+  p.define("picker.badMelodies", frame::Json(std::string()));
+  p.define("picker.recentMelodies", frame::Json(std::string()));
+  p.define("picker.melodyTaste", frame::Json(std::string()));
   p.define("picker.dry", frame::Json(false));
   p.define("picker.body", frame::Json(false));
   AppCore* ap = &app;
