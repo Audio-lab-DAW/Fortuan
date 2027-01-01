@@ -307,7 +307,11 @@ class AppCore {
   void trashOlderCopies(const std::vector<frame::AppCopy>& old);  // and says so
   void wireUpdates();  // core/app_update.cpp: updates inside the app
   void applyRates();
-  void openAudioDevice(bool say);
+  void openAudioDevice(bool say, bool again = false);
+  void outputTimeUp();
+  double fOutDue = -1;        // when an output that did not open is tried again (steady clock, timeUp), -1 = not
+  int fOutTries = 0, fOutTurn = 0;
+  bool fOutByHand = false;
   // core/song_keep.cpp: unsaved work is never lost (Ilja, 14 Dec 2026)
   void wireKeep();
   double fKeepDue = -1;       // when the autosave looks again by itself (steady clock, timeUp), -1 = not asked for
