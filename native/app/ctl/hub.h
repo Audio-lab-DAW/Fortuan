@@ -87,6 +87,8 @@ class Hub {
   void setMidi(std::unique_ptr<MidiSystem> m);  // another MIDI system (tests: a VirtualMidi in the whole app)
   Model& model() { return fModel; }
   frame::Prefs* prefs() { return fPrefs; }
+  bool padsThroughMix() const;
+  void padsThroughMix(bool on);
   SongPads& songPads();  // a song played from the pads
   double now() const { return fClock(); }
 

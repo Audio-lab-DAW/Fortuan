@@ -189,6 +189,8 @@ class ThalEngine : public Engine {
   void playScrub(Samples L, Samples R, double rate, double from) override { thal::scrubSound(std::move(L), std::move(R), rate, from); }
   void moveScrub(double sec) override { thal::scrubTo(sec); }
   void endScrub() override { thal::scrubStop(); }
+  void padsThroughMix(bool on) override { thal::padsThroughMix(on); }
+  double padMasterDelayMs() const override { return thal::padMasterDelayMs(); }
   void padSong(std::shared_ptr<perform::Deck> d) override {
     struct Source : thal::LiveSource {
       std::shared_ptr<perform::Deck> d;

@@ -181,6 +181,35 @@ void SoundBuffer::keep(double a, double b, int track, double at) {
   });
 }
 
+void SoundBuffer::bounce(double a, double b) {
+  if (fSrc != Mix || !saveWav) return;
+  const int gen = fGen;
+  saveWav([this, a, b, gen](std::string out) mutable {
+    if (out.empty()) return;
+    if (fSrc != Mix || gen != fGen || a < oldest()) {
+      if (notify) notify("That mix is no longer in Capture", 2);
+      return;
+    }
+    const double frames = (double)std::llround((b - a) * fRate);
+    write(a, b, [this, out = std::move(out), frames](const std::string& path, uint64_t, const std::string& answer) {
+      namespace fs = std::filesystem;
+      const Json j = Json::parse(answer);
+      if (!good(j) || frames < 1 || j.getNum("frames") != frames) {
+        if (notify) notify("Could not read captured mix", 3);
+        return;
+      }
+      const fs::path file = fs::u8path(out);
+      fs::path part = file;
+      part += ".fortuan-" + fs::path(path).filename().string();
+      std::error_code ec;
+      const bool ready = fs::copy_file(fs::u8path(path), part, ec);
+      if (ready) fs::rename(part, file, ec);
+      if (ready && ec) { std::error_code ignored; fs::remove(part, ignored); }
+      if (notify) notify(ready && !ec ? "Live mix saved" : "Could not save live mix", ready && !ec ? 1 : 3);
+    });
+  });
+}
+
 void SoundBuffer::hear(double a, double b) {
   stopHear();
   const int mine = ++fHear;

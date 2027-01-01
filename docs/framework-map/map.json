@@ -25,6 +25,7 @@
     {"id": "instruments", "kind": "sound", "icon": "piano", "name": "Instruments", "sub": "49 built in", "code": ["native/instruments"]},
     {"id": "effects", "kind": "sound", "icon": "fx", "name": "Effects and MIDI tools", "sub": "107 built in", "code": ["native/engine/core"], "note": "Catch hears the notes in a sound and plays another track or a MIDI output."},
     {"id": "plugins", "kind": "sound", "icon": "plug", "name": "Your plug-ins", "sub": "VST3, CLAP, LV2, with ARA", "code": ["native/engine/plug", "native/host"], "note": "Proven, light plug-ins share one process; new, heavy and once crashed ones each run alone. One that crashes turns grey and is loaded again. ARA plug-ins too, one process for each kind.", "now": "Every system: kept apart, no added delay. ARA plug-ins (Melodyne) too.", "goal": "A broken plug-in never stops the music.", "next": "Try the ARA way with Melodyne itself.", "step": 3},
+    {"id": "shapeshift", "kind": "sound", "icon": "keys", "name": "Shapeshift", "sub": "pad performance through master effects", "code": ["native/perform", "native/app/ctl/shapeshift_view.cpp"], "note": "Pads through the mix is on by default. Capture can keep the live mix or bounce it to WAV. Shapeshift shows master effect delay while you play."},
     {"id": "mixgraph", "kind": "sound", "icon": "mix", "name": "Mixer", "sub": "tracks, groups, sends, master", "code": ["native/engine/mix"]},
     {"id": "mod", "kind": "notes", "icon": "mod", "name": "Modulation", "sub": "moves any dial"},
     {"id": "record", "kind": "sound", "icon": "rec", "name": "Recorder", "sub": "takes, Capture, play styles, kept through a power cut", "now": "No count of lost or stuck notes yet.", "goal": "Not one in a million notes.", "next": "A test that plays a million notes and counts them."}
@@ -82,6 +83,9 @@
   {"from": "screen", "to": "song", "kind": "song", "both": true},
   {"from": "song", "to": "playback", "kind": "song"},
   {"from": "effects", "to": "gear", "kind": "sound", "both": true},
+  {"from": "midi", "to": "shapeshift", "kind": "notes"},
+  {"from": "shapeshift", "to": "mixgraph", "kind": "sound"},
+  {"from": "mixgraph", "to": "record", "kind": "sound"},
   {"from": "mixgraph", "to": "out", "kind": "sound"},
   {"from": "playback", "to": "instruments", "kind": "sound"},
   {"from": "instruments", "to": "effects", "kind": "sound"},

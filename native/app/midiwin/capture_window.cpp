@@ -782,6 +782,8 @@ class SoundShelf : public Shelf {
     };
     item("Listen", [hp, a, b] { hp->stopListen(); hp->sound.hear(a, b); });
     item("Keep " + clockText(b - a) + " as a clip", [hp, a, b] { hp->sound.keep(a, b); });
+    if (hp->sound.source() == SoundBuffer::Mix && hp->sound.saveWav)
+      item("Bounce live mix…", [hp, a, b] { hp->sound.bounce(a, b); });
     item("Keep all sound, " + clockText(fH.sound.now() - fH.sound.oldest()), [hp] { hp->sound.keep(hp->sound.oldest(), hp->sound.now()); });
     openMenu(*window(), std::move(m), at);
   }

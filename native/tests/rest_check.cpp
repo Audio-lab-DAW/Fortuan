@@ -46,6 +46,98 @@ static void setup(bool rest, int n, double quiet) {
     playAt(0, 0); run(1, n); stopNow(false); run(quiet, n);
 }
 
+// A deterministic stereo source on the same entry point as the Shapeshift Deck.
+struct CheckPads : thal::LiveSource {
+    int made = 0;
+    bool tone = true, on = true;
+    bool active() const override { return on; }
+    static float sample(int i) { return (i % 16 + 1) / 64.f; }
+    void mix(float* L, float* R, int n, double, int64_t) override {
+        for (int i = 0; i < n; ++i, ++made) if (tone) {
+            L[i] += sample(made); R[i] -= sample(made);
+        }
+    }
+};
+
+static void checkPads(const std::string& folder) {
+    auto pads = std::make_shared<CheckPads>();
+    thal::liveSource(pads);
+    const std::string scene = folder + "/pads-mix.json";
+    const auto load = [&](const std::string& fx) {
+        {
+            std::ofstream out(scene);
+            out << "{\"sr\":48000,\"quantum\":128,\"bpm\":120,\"master\":0.5,\"masterFx\":[" << fx
+                << "],\"nodes\":[],\"inputs\":{\"@master\":[]}}";
+        }
+        check(loadProject(scene).compare(0, 9, "\"ok\":true") == 0, "loads pad mix scene");
+    };
+    load("");
+    check(NPR.listen(0, 1, SR), "opens Mix Capture");
+    std::vector<float> dry;
+    const uint64_t meterStart = E.mrW.load();
+    block(53, &dry);
+    block(177, &dry);
+    bool exact = dry.size() == 460;
+    for (size_t i = 0; i < dry.size() / 2; ++i) {
+        exact &= dry[i * 2] == CheckPads::sample((int)i) && dry[i * 2 + 1] == -CheckPads::sample((int)i);
+    }
+    check(exact && pads->made == 230, "pads are sample exact without master effects, including the first frame");
+    check(E.mrW.load() == meterStart + 230 && E.mrL[meterStart & (Eng::MRN - 1)] == dry[0] &&
+          E.mrR[(meterStart + 229) & (Eng::MRN - 1)] == dry.back(), "master meters receive the pads");
+
+    const std::string wave = folder + "/live-mix.wav";
+    Msg bounce; bounce.v["out"] = wave; bounce.v["n"] = "230";
+    const std::string saved = retroCmd(bounce);
+    Wav file; std::string error;
+    check(saved.compare(0, 9, "\"ok\":true") == 0 && wavRead(wave, file, error) && file.data == dry,
+          "Capture's live WAV is sample exact");
+
+    load("{\"type\":\"comp\",\"p\":{\"look\":0,\"ratio\":1,\"makeup\":6}}");
+    // Make the stopped graph render quanta like it does for a live instrument or monitored voice.
+    E.liveStopped = true;
+    E.ovsCold = false;
+    E.liveIdle = SR;
+    E.qRead = E.qFill = 0;
+    pads->made = 0;
+    std::vector<float> wet;
+    block(53, &wet);
+    block(177, &wet);
+    const double gain = std::pow(10., 6. / 20.);
+    bool processed = wet.size() == dry.size();
+    for (size_t i = 0; i < wet.size() && i < dry.size(); ++i)
+        processed &= std::fabs(wet[i] - dry[i] * gain) < 1e-6;
+    check(processed && pads->made == 230 && thal::padMasterDelayMs() == 0,
+          "master gain reaches every pad sample across partial quanta without queue delay");
+
+    check(retroCmd(bounce).compare(0, 9, "\"ok\":true") == 0 &&
+          wavRead(wave, file, error) && file.data == wet, "the bounce includes the master effects");
+
+    thal::padsThroughMix(false);
+    const uint64_t before = NPR.written();
+    std::vector<float> bypass;
+    block(16, &bypass);
+    check(bypass[0] == CheckPads::sample(230) && NPR.written() == before + 16 &&
+          E.mrL[(E.mrW.load() - 16) & (Eng::MRN - 1)] == 0.f,
+          "routing off restores dry pads after the master meter");
+    thal::padsThroughMix(true);
+
+    load("{\"type\":\"comp\",\"p\":{\"look\":10,\"ratio\":1,\"makeup\":0}}");
+    E.liveIdle = 0;
+    pads->tone = false;
+    block(1024);
+    pads->tone = true; pads->made = 0;
+    std::vector<float> delayed;
+    block(53, &delayed);
+    const double reported = thal::padMasterDelayMs();
+    pads->on = false;
+    block(512, &delayed);
+    const auto onset = std::find_if(delayed.begin(), delayed.end(), [](float x) { return x != 0.f; });
+    check(reported == 10. && onset - delayed.begin() == 960,
+          "10 ms master look-ahead is reported and adds only its own 480 frames");
+    thal::liveSource(nullptr);
+    NPR.set(0, SR);
+}
+
 int main(int argc, char** argv) {
     if (argc > 1) std::filesystem::create_directories(argv[1]);
     scenePath = std::string(argc > 1 ? argv[1] : ".") + "/rest-scene.json"; writeScene();
@@ -130,6 +222,7 @@ int main(int argc, char** argv) {
     // ---- what it saves here (a song without a plug-in: the engine renders no track while the song stands anyway)
     auto cost = [&](bool rest) { setup(rest, 128, 9); const auto t0 = std::chrono::steady_clock::now(); run(20, 128); return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / 20 * 100; };
     const double c0 = cost(false), c1 = cost(true); printf("     the callback, song stopped: %.4f %% of a core awake, %.4f %% resting\n", c0, c1);
+    checkPads(argc > 1 ? argv[1] : ".");
     printf("%d checks, %d failed\n", good + bad, bad); fflush(stdout);
     std::_Exit(bad ? 1 : 0);
 }

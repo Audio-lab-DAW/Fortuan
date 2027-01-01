@@ -104,6 +104,7 @@
     {"Before fader (pre)", "Before Fader (Pre)"},
     {"Best fit", "Best Fit"},
     {"Both to one place", "Both to One Place"},
+    {"Bounce live mix…", "Bounce Live Mix…"},
     {"Bounce to new track", "Bounce to New Track"},
     {"Bounce with options…", "Bounce with Options…"},
     {"Box around Selected Dots", "Box Around Selected Dots"},

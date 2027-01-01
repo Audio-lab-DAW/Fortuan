@@ -234,6 +234,8 @@ std::vector<CDevice> SongModel::devices(int track) {
   return r;
 }
 
+void SongModel::padsThroughMix(bool on) { fArr.engine().padsThroughMix(on); }
+double SongModel::padMasterDelayMs() const { return fArr.engine().padMasterDelayMs(); }
 void SongModel::padSong(std::shared_ptr<perform::Deck> d) { fArr.engine().padSong(std::move(d)); }
 song::LiveSink SongModel::liveSink() { return fArr.engine().liveSink(); }
 

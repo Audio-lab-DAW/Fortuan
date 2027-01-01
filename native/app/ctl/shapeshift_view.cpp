@@ -513,14 +513,29 @@ ShapeshiftView::ShapeshiftView(Controllers& c) : ui::Box(ui::Box::Panel, 10, tru
   top->row().alignItems(1).height(ui::WinTab::kH);
   ui::addWinTab(this, top, kSongPadsName);
   fSong = add<ShapeshiftSong>(c);
+  auto* mix = add<View>();
+  mix->height(23).row().alignItems(1).gap(8);
+  auto* through = mix->add<ui::Toggle>(c.hub().padsThroughMix(), [this](bool on) { fC.hub().padsThroughMix(on); });
+  through->tip = "Send pads through master effects and Capture";
+  mix->add<ui::Label>("Pads through the mix", 2, ui::Label::Lab)->oneLine();
+  auto* delay = mix->add<ui::Label>("", 2, ui::Label::Mut);
+  delay->oneLine();
+  c.hub().pushPaint[this] = [this, delay] {
+    const double ms = fC.hub().model().padMasterDelayMs();
+    char text[64] = {};
+    if (ms > 0) std::snprintf(text, sizeof text, "Master effects add %.2f ms", ms);
+    delay->setText(text);
+  };
+  c.hub().pushPaint[this]();
   fAdapt = add<ShapeshiftAdapt>(c);
   const SkSize win = c.window().size();
-  fScene = add<ShapeshiftScene>(c, std::clamp(std::min((win.width() - 60) / kPushW, (win.height() - 238) / kPushH), 1.1f, 2.4f));
+  fScene = add<ShapeshiftScene>(c, std::clamp(std::min((win.width() - 60) / kPushW, (win.height() - 269) / kPushH), 1.1f, 2.4f));
   add<ui::Label>("Push is a trademark of Ableton AG", 1, ui::Label::Mut);
   if (!c.hub().push()) c.hub().practise(true), fPractised = true;
   if (Push1* p = c.hub().push(); p && !p->songOn()) p->showSong(true), fShowed = true;
 }
 ShapeshiftView::~ShapeshiftView() {
+  fC.hub().pushPaint.erase(this);
   if (Push1* p = fC.hub().push(); p && fShowed && p->songOn()) p->showSong(false);
   if (fPractised && fC.hub().practising()) fC.hub().practise(false);
 }

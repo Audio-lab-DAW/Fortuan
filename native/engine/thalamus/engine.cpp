@@ -662,6 +662,11 @@ static al::ref::Reference RFT;
 #include "../mix/pv_scrub.h"   // the song's sound under the hand (the Listen tool on the ruler)
 static al::pv::Scrub SCR;
 static std::atomic<thal::LiveSource*> gLiveSource{nullptr};   // the pads that play a song (liveSource)
+static std::atomic<bool> gPadsThroughMix{true};
+static std::atomic<double> gPadMasterDelayMs{0};
+static double gPadTailSec = 0.;   // device thread: master effects still ringing after pads stop
+static uint64_t gPadTailLoad = 0;
+
 // a source of the app's own instead of the song: past the master's stages, straight to the output (thal::pullPlay)
 struct Pull {
     std::atomic<thal::PullFn*> cur{nullptr}; std::atomic<bool> in{false}; std::mutex m;
@@ -782,7 +787,7 @@ void (*gLinkEnd)() = nullptr;                  // set by it once Link was used: 
 #include "parts/difference.inc"
 #include "parts/levels.inc"
 #include "parts/rest.inc"
-static void renderProject(float* L, float* R, int frames);
+static void renderProject(float* L, float* R, int frames, thal::LiveSource* pads, bool padTail);
 #include "parts/link.inc"
 #include "parts/render.inc"
 #include "parts/shield.inc"   // a block that is late is not heard as a hole
@@ -1053,6 +1058,8 @@ void scrubSound(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<con
     SCR.sound(std::move(L), std::move(R), rate, from);
 }
 void scrubTo(double sec) { SCR.to(sec); }
+void padsThroughMix(bool on) { gPadsThroughMix.store(on, std::memory_order_relaxed); }
+double padMasterDelayMs() { return gPadMasterDelayMs.load(std::memory_order_relaxed); }
 void liveSource(std::shared_ptr<LiveSource> s) {
     static std::vector<std::shared_ptr<LiveSource>> keep;   // the device's thread may still be in the one before
     std::lock_guard<std::mutex> l(gPreviewLock);
