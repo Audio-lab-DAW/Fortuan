@@ -171,6 +171,7 @@ bool decodeAlac(const std::string& cfg, const std::vector<std::string_view>& pac
   for (const auto& p : packets) {
     if ((int64_t)L.size() >= end) { whole = false; break; }
     BitReader b(p);
+    got[1].clear();  // if this packet has no right channel, fill it with silence below
     int have = 0;
     size_t n = 0;
     bool ok = true;

@@ -96,6 +96,19 @@ bool readTrack(View file, View trak, double movieScale, Track& t) {
       t.config = std::string(a.substr(std::min<size_t>(4, a.size())));
     }
   }
+  // the edit list says which part is sound (an empty edit before it is a pause, left out)
+  const View elst = box(trak, {"edts", "elst"});
+  const bool e64 = be(elst, 0, 1) == 1;
+  const size_t es = e64 ? 20 : 12;
+  for (uint64_t i = 0; i < be(elst, 4, 4) && 8 + (i + 1) * es <= elst.size(); ++i) {
+    const size_t at = 8 + (size_t)i * es;
+    const int64_t start = e64 ? (int64_t)be(elst, at + 8, 8) : (int32_t)be(elst, at + 4, 4);
+    if (start < 0) continue;
+    if (t.scale > 0) t.skip = (double)start / t.scale;
+    const double d = (double)be(elst, at, e64 ? 8 : 4);
+    if (movieScale > 0 && d > 0) t.len = d / movieScale;
+    break;
+  }
   // where each packet is
   const View stsz = box(stbl, {"stsz"}), stsc = box(stbl, {"stsc"});
   View stco = box(stbl, {"stco"});
@@ -114,19 +127,6 @@ bool readTrack(View file, View trak, double movieScale, Track& t) {
       t.packets.push_back(file.substr((size_t)at, (size_t)size));
       at += size;
     }
-  }
-  // the edit list says which part is sound (an empty edit before it is a pause, left out)
-  const View elst = box(trak, {"edts", "elst"});
-  const bool e64 = be(elst, 0, 1) == 1;
-  const size_t es = e64 ? 20 : 12;
-  for (uint64_t i = 0; i < be(elst, 4, 4) && 8 + (i + 1) * es <= elst.size(); ++i) {
-    const size_t at = 8 + (size_t)i * es;
-    const int64_t start = e64 ? (int64_t)be(elst, at + 8, 8) : (int32_t)be(elst, at + 4, 4);
-    if (start < 0) continue;
-    if (t.scale > 0) t.skip = (double)start / t.scale;
-    const double d = (double)be(elst, at, e64 ? 8 : 4);
-    if (movieScale > 0 && d > 0) t.len = d / movieScale;
-    break;
   }
   return !t.packets.empty();
 }

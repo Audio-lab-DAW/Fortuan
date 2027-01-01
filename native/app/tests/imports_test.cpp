@@ -6,6 +6,7 @@
 //   fortuan_native_imports_test --out DIR          (exit 0 = every check passed)
 //   fortuan_native_imports_test --sets DIR [--save DIR]   reads every project under DIR and says what it found (a tool:
 //                                                  --save writes each as a .421)
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -338,13 +339,13 @@ std::string bwText(uint32_t key, const std::string& t) { std::string b; be32(b, 
 std::string bwO(uint32_t key, const std::string& fields) { return bwF(key, 0x09, bwObj(fields)); }
 std::string bwList(uint32_t key, const std::vector<std::string>& each) { std::string b; for (auto& f : each) b += bwObj(f); be32(b, 3); return bwF(key, 0x12, b); }
 // a project with one track that holds one clip
-void bwProject(const fs::path& to, const std::string& clip, const std::string& more) {
+void bwProject(const fs::path& to, const std::string& clip, const std::string& more, bool audio = false) {
   std::string end;
   be32(end, 3);
-  const std::string track = bwInt(2343, 1) + bwO(11256, bwO(11662, bwF(543, 0x12, clip + end)));
+  const std::string track = bwInt(2343, audio ? 1 : 0) + bwO(11256, bwO(11662, bwF(543, 0x12, clip + end)));
   std::string d = "BtWg" + std::string(42, '0');
   d.replace(16, 8, "0000002e");
-  d += bwObj(bwO(400, bwO(1245, bwList(1246, {track})) + more));
+  d += bwObj(bwO(400, more) + bwO(1245, bwList(1246, {track})));
   std::ofstream(to, std::ios::binary) << d;
 }
 std::string bwClip(const std::string& lines, double len, uint32_t cls) {
@@ -381,14 +382,16 @@ void damagedFiles(const std::string& out) {
     for (auto& m : p.markers) finite = finite && std::isfinite(m.b);
     size_t notes = 0;
     for (auto& t : p.tracks) for (auto& c : t.clips) for (auto& n : c.notes) { ++notes; finite = finite && std::isfinite(n.s) && std::isfinite(n.l); }
-    check(ok && notes == 2 && finite && p.bpm == 120, "a Bitwig project with NaN and infinity: every number is a number " + err);
+    check(ok && p.tracks.size() == 1 && p.tracks[0].kind == imports::FTrack::Midi &&
+              notes == 2 && p.markers.size() == 2 && finite && p.bpm == 120,
+          "a Bitwig project with NaN and infinity imports both notes and both markers with finite values " + err);
   }
   // Bitwig: a recording whose name walks out of the project
   {
     const std::string file = bwO(4766, bwText(1298, "../secret.wav"));
     const std::string ev = bwDouble(687, 0) + bwDouble(38, 4) + bwO(648, bwO(525, bwO(1204, file)));
     const fs::path f = proj / "walk.bwproject";
-    bwProject(f, bwClip(bwList(6347, {bwList(543, {ev})}), 4, 238), "");
+    bwProject(f, bwClip(bwList(6347, {bwList(543, {ev})}), 4, 238), "", true);
     const bool ok = imports::readBitwig(f.string(), p, err);
     const bool one = ok && !p.tracks.empty() && p.tracks[0].clips.size() == 1;
     check(one && p.tracks[0].clips[0].file.empty() && p.tracks[0].clips[0].fileName == "secret.wav", "a sound's name cannot walk out of a Bitwig project");
@@ -433,9 +436,15 @@ void damagedFiles(const std::string& out) {
       return imports::readStudioOne(f.string(), p, err);
     };
     const auto notes = [&] { size_t n = 0; for (auto& t : p.tracks) for (auto& c : t.clips) n += c.notes.size(); return n; };
-    check(song(std::string("{i\x01" "aSd\x7f\xc0\x00\x00xyz}", 14)) && notes() == 0, "a Studio One text whose length is NaN is refused " + err);
+    const auto reportedDamage = [&] {
+      return std::find(p.notes.begin(), p.notes.end(), "part of a damaged performance") != p.notes.end();
+    };
     const std::string real = std::string("{i\x06" "events[{i\x05" "pitchi<}");
-    check(song(real + "]}") && notes() == 1, "a Studio One note in binary JSON");
+    check(song(real + "]}") && p.tracks.size() == 1 && notes() == 1 && !reportedDamage(),
+          "a Studio One read replaces the previous project with its own track and note");
+    const char nanLength[] = "]i\x01" "aSd\x7f\xc0\0\0}";
+    check(song(real + std::string(nanLength, sizeof nanLength - 1)) && notes() == 1 && reportedDamage(),
+          "a Studio One text whose length is NaN is reported while earlier notes are kept");
     check(song(real + std::string(5000000, 'T') + "]}") && notes() == 0, "a Studio One notes file with millions of entries is left out");
   }
   // files far larger than any project of that kind: refused before they are read into memory

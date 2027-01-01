@@ -99,7 +99,7 @@ struct Reader {
   std::map<std::string, int> byChannel;            // mixer channel id -> our track
   std::map<std::string, std::string> kindOf;       // mixer channel id -> its group ("AudioGroup", ...)
   std::vector<std::unique_ptr<XmlNode>> docs;
-  size_t envelopes = 0, patterns = 0, takes = 0, fades = 0, tooBig = 0;
+  size_t envelopes = 0, patterns = 0, takes = 0, fades = 0, tooBig = 0, damaged = 0;
 
   const XmlNode* xml(const std::string& name) {
     std::string t, e, err;
@@ -213,6 +213,7 @@ struct Reader {
       Ubj u{bytes};
       const Val root = u.value();
       if (u.full) { ++tooBig; return; }
+      if (u.bad) ++damaged;  // keep complete events read before the damage
       if (const Val* ev = root.get("events")) for (const Val& n : ev->a) if (n.get("pitch")) note(n.num("start"), n.num("length", 0.25), n.num("pitch", 60), n.num("velocity", 0.8), n.num("mute") != 0);
       if (const Val* env = root.get("envelopes")) for (const Val& l : env->a) {
         const std::string id = l.str("identity");
@@ -399,6 +400,7 @@ struct Reader {
     if (envelopes) P.notes.push_back(std::to_string(envelopes) + " automation lanes");
     if (patterns) P.notes.push_back(std::to_string(patterns) + " pattern parts");
     if (tooBig) P.notes.push_back("notes of " + std::to_string(tooBig) + " parts too big to read");
+    if (damaged) P.notes.push_back(damaged == 1 ? "part of a damaged performance" : "parts of " + std::to_string(damaged) + " damaged performances");
     if (takes) P.notes.push_back(std::to_string(takes) + " other takes");
     if (fades) P.notes.push_back("speed of " + std::to_string(fades) + " audio events");
     P.notes.push_back("fades and gain of audio events");
@@ -414,6 +416,7 @@ bool readStudioOne(const std::string& path, Project& out, std::string& err, bool
   std::string bytes;
   if (!readBytes(path, bytes)) { err = "cannot be read"; return false; }
   const fs::path file = fs::u8path(path);
+  out = Project();
   out.app = "Studio One";
   out.name = utf8(file.stem());
   out.file = path;

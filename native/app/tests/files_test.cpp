@@ -143,13 +143,23 @@ void damagedSound() {
   w.put(7, 3);
   const std::vector<std::string_view> two{w.b};
   const bool ok = files::decodeAlac(alacSetup(4096), two, 0, -1, INT64_MAX, p.L, p.R, p.sr, total, err);
-  check(ok && p.L.size() == p.R.size() && p.L.size() <= 4096, "Apple Lossless with two channels of unlike length: nothing read outside");
+  const float sample = 1000.f / 32768.f;
+  check(ok && p.L == std::vector<float>{sample} && p.R == std::vector<float>{sample},
+        "Apple Lossless with two channels of unlike length keeps the first channel's frame count and both samples");
+  BitsOut mono;
+  plainElement(mono, 1);
+  mono.put(7, 3);
+  const bool missingRight = files::decodeAlac(alacSetup(4096), {w.b, mono.b}, 0, -1, INT64_MAX, p.L, p.R, p.sr, total, err);
+  check(missingRight && p.L == std::vector<float>{sample, sample} && p.R == std::vector<float>{sample, 0.f},
+        "an Apple Lossless packet missing its right channel keeps that frame silent on the right");
   files::decodeAlac(alacSetup(4096), two, 1e300, -1, INT64_MAX, p.L, p.R, p.sr, total, err);
   check(p.L.empty(), "a start far past the sound leaves nothing, without a crash");
   const bool many = files::readAudioBytes(repeatingM4a(200, 1000, ""), p, err);
   check(many && p.frames() < 100000, "an .m4a that names one byte 200000 times: no more packets than its size holds, " + std::to_string(p.frames()) + " frames");
   const std::string elst = be(1u << 24, 4) + be(1, 4) + be(0, 8) + be(0x7000000000000000ull, 8) + be(1, 4);  // starts 8e18 seconds in
   check(!files::readAudioBytes(repeatingM4a(1, 4, elst), p, err), "an .m4a whose sound starts at an impossible time is refused: " + err);
+  check(!files::readAudioBytes(repeatingM4a(200, 1000, elst), p, err),
+        "an .m4a whose packet table is cut short still respects its start time");
 }
 
 int main(int argc, char** argv) {
