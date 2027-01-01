@@ -83,9 +83,9 @@ class Generic : public Surface, Fingers<int> {
   Generic(Hub& h, std::string dev, std::string box) : fHub(h), fDev(std::move(dev)), fBox(std::move(box)) { fKnown = playsMpe(fDev); look(); }
   const char* profile() const override { return "generic"; }
   void attach() override {}
-  bool fingers() const override { return channels() || (fNotes && mpe.use != Mpe::Off); }
+  bool fingers() const override { return channels() || names(); }
   void detach() override {
-    for (auto& [p, t] : fOn) fHub.model().note(t, false, p, 0);
+    for (const auto& note : fOn) fHub.model().note(note.track, false, note.pitch, 0);
     fOn.clear();
     for (int t : fPedal) fHub.model().cc(t, 64, 0);
     fPedal.clear();
@@ -97,8 +97,8 @@ class Generic : public Surface, Fingers<int> {
     r.cc = true;
     r.pressure = mpe.pressure;
     r.wheel = DirectRoute::Bend;
-    if (!fNotes || channels() || mpe.use == Mpe::Off)  // the fingers of MIDI 2.0 have no channels: the app's thread plays them
-      for (int t : targets()) if (std::string id = fHub.model().soundId(t); !id.empty()) r.tracks.push_back(std::move(id));
+    r.named = true;
+    for (int t : targets()) if (std::string id = fHub.model().soundId(t); !id.empty()) r.tracks.push_back(std::move(id));
   }
   void refresh() override {  // another track, another song, or the switch in Settings
     look();
@@ -120,21 +120,21 @@ class Generic : public Surface, Fingers<int> {
     }
     if (n < 2 || b[0] >= 0xF0) return false;
     const int c = b[0] & 0xF0, d1 = b[1], d2 = n > 2 ? b[2] : 0;
+    const int ch = b[0] & 15;
     const MidiFine fine = midiFine();
     const float v = fine.on ? (float)fine.v : c == 0xE0 ? (float)(((d2 << 7) | d1) - 8192) / 8192.f : (float)(c == 0xD0 ? d1 : d2) / 127.f;
     look();
     if (c == 0x90 && d2 > 0) fHub.keyboardPlayed(fBox);
-    if (read(b[0] & 15, c, d1, d2, v, fine.on)) return true;
-    if (!channels() && fNotes && mpe.use != Mpe::Off && named(b[0] & 15, c, d1, d2, v)) return true;
-    if ((c == 0xA0 || c == 0xD0) && !mpe.pressure) return true;
+    const bool off = c == 0x80 || (c == 0x90 && !d2);
+    if (off) {
+      for (auto it = fOn.begin(); it != fOn.end();)
+        if (it->ch == ch && it->pitch == d1) { m.note(it->track, false, d1, 0); it = fOn.erase(it); } else ++it;
+    }
+    if (read(ch, c, d1, d2, v, fine.on)) return true;
+    if (off || ((c == 0xA0 || c == 0xD0) && !mpe.pressure)) return true;
     auto tracks = targets();
     if (c == 0x90 && d2 > 0) {
-      for (int t : tracks) m.note(t, true, d1, v), fOn.emplace_back(d1, t);  // every one of them lets go later
-      return true;
-    }
-    if (c == 0x80 || c == 0x90) {
-      for (auto it = fOn.begin(); it != fOn.end();)
-        if (it->first == d1) { m.note(it->second, false, d1, 0); it = fOn.erase(it); } else ++it;
+      for (int t : tracks) m.note(t, true, d1, v), fOn.push_back({ch, d1, t});  // every one of them lets go later
       return true;
     }
     if (c == 0xE0) { for (int t : tracks) m.bend(t, v); return true; }
@@ -147,20 +147,11 @@ class Generic : public Surface, Fingers<int> {
     if (c == 0xD0) { for (int t : tracks) m.pressure(t, -1, v); return true; }
     return false;
   }
-  // MIDI 2.0: one note moves. A note that sounds already plays on as it is, the next ones have a finger each
   void move(const MidiNoteMove& mv) override {
     look();
-    if (mpe.use == Mpe::Off || channels()) return;
-    if (!fNotes) { fNotes = true; refresh(); }
-    const int i = holder(mv.ch, mv.note);
-    Finger& f = i >= 0 ? fFingers[i] : fNext[mv.note & 127];  // before its note: where that one begins
-    if (mv.kind == MidiNoteMove::Reset) { f.bend = 0; f.press = 0; f.slide = .5f; f.slides = f.presses = false; }
-    else if (mv.kind == MidiNoteMove::Bend) f.bend = (float)(mv.v * fNoteRange);
-    else if (mv.kind == MidiNoteMove::Pitch) f.bend = (float)mv.v;
-    else if (mv.kind == MidiNoteMove::Slide) { f.slide = (float)mv.v; f.slides = true; }
-    if (i < 0) return;
-    sendBend(i);
-    if (f.slides) sendSlide(i);
+    const bool was = fingers();
+    moveNamed(mv);
+    if (!was && fingers()) refresh();
   }
 
  private:
@@ -168,48 +159,18 @@ class Generic : public Surface, Fingers<int> {
   void sound(const int& t, const song::LiveEvent& e) override { fHub.model().mpe(t, e); }
   void begins(const std::vector<int>& tracks) override { fHub.model().mpeTracks(tracks); }
   void switched() override {
-    for (auto& [p, t] : fOn) fHub.model().note(t, false, p, 0);
+    for (const auto& note : fOn) fHub.model().note(note.track, false, note.pitch, 0);
     fOn.clear();
     letGo();
     refresh();
   }
   std::vector<int> targets() override { return fHub.keyboardPlays(fBox); }  // armed instrument tracks, else the selected one
-  // MIDI 2.0: the notes of one channel, each with a finger of its own
-  bool named(int ch, int c, int d1, int d2, float v) {
-    if (c == 0xE0) { hand(v); return false; }
-    const int i = c == 0xA0 || c == 0x80 || c == 0x90 ? holder(ch, d1) : -1;
-    if (c == 0x90 && d2 > 0) {
-      if (i >= 0) end(i);
-      int k = -1;
-      for (int q = 0; q < 16; ++q) if (fFingers[q].pitch < 0 && (k < 0 || fFingers[q].age < fFingers[k].age)) k = q;  // the one that has been up the longest
-      if (k < 0) return false;  // more than 16: a plain note
-      Finger& f = fFingers[k];
-      const uint64_t age = f.age;
-      f = std::exchange(fNext[d1], {});
-      f.ch = ch;
-      f.age = age;
-      begin(k, d1, v);
-      return true;
-    }
-    if (i < 0) {
-      if (c == 0xA0) { fNext[d1].press = v; fNext[d1].presses = true; return true; }
-      return false;
-    }
-    if (c == 0xA0) { fFingers[i].press = v; fFingers[i].presses = true; sendPress(i); }
-    else end(i);
-    return true;
-  }
-  int holder(int ch, int note) const {
-    for (int i = 0; i < 16; ++i) if (fFingers[i].pitch == note && fFingers[i].ch == ch) return i;
-    return -1;
-  }
-
   Hub& fHub;
   std::string fDev, fBox;
-  std::vector<std::pair<int, int>> fOn;  // pitch, track
+  struct HeldNote { int ch, pitch, track; };
+  std::vector<HeldNote> fOn;
   std::set<int> fPedal;  // the tracks whose sustain pedal is down
-  std::map<int, Finger> fNext;  // MIDI 2.0: what was said about a note before it began
-  bool fKnown = false, fNotes = false;  // it plays MPE by its name; it moves notes the MIDI 2.0 way
+  bool fKnown = false;  // it plays MPE by its name
   bool fMpe = false;
 };
 }  // namespace
@@ -251,7 +212,10 @@ void Hub::setMidi(std::unique_ptr<MidiSystem> m) {
   for (auto& d : fDevs)
     if (d->s) d->s->detach();
   fDevs.clear();
-  if (fMidi) fMidi->direct->lamp(nullptr);
+  if (fMidi) {
+    fMidi->direct->lamp(nullptr);
+    fMidi->direct->route({}, {});
+  }
   fMidi = std::move(m);
   if (fMidi) {
     fMidi->direct->lamp([to = fMidi.get()](const std::string& out, const uint8_t* b, size_t n) { to->send(out, b, n); });
@@ -263,7 +227,10 @@ void Hub::setMidi(std::unique_ptr<MidiSystem> m) {
 }
 
 Hub::~Hub() {
-  if (fMidi) fMidi->direct->lamp(nullptr);
+  if (fMidi) {
+    fMidi->direct->lamp(nullptr);
+    fMidi->direct->route({}, {});
+  }
   padsUp("");
   if (onPorts) onPorts(false);
   if (fPractice) fPractice->detach();
@@ -611,7 +578,10 @@ void Hub::message(const std::string& inId, const uint8_t* b, size_t n) {
       const bool touch = (type == 'n' && ((b[1] < 36 && profile == "push1") || (b[1] >= 104 && profile == "mcu") || profile == "hui")) ||
                          (type == 'c' && profile == "hui" && (b[1] == 0x0F || b[1] == 0x2F));
       const bool done = fMaps.learnOn() && type == 'c' && profile == "push1" && b[1] == p1::User;  // the button that ends MIDI learn
-      if (!touch && !done && learnInput(d->name, b, n)) return;
+      const auto* sounded = midiSounded();
+      const bool fingerOff = n == 3 && (c == 0x80 || (c == 0x90 && !d2)) && sounded &&
+                            std::any_of(sounded->begin(), sounded->end(), [](const auto& event) { return event.second.kind == song::LiveEvent::FingerOff; });
+      if (!touch && !done && !fingerOff && learnInput(d->name, b, n)) return;
     }
     const bool was = d->s->fingers();
     d->s->message(b, n);
@@ -704,10 +674,12 @@ void Hub::routeKeys() {
   if (!fMidi) return;
   DirectNotes::Routes r;
   const bool plays = !fStopped && !fMaps.learnOn() && fMaps.relearning().empty();
+  const bool learnNotes = (fMaps.learnOn() && !fMaps.picked().empty()) || !fMaps.relearning().empty();
   for (auto& d : fDevs) {
     if (!d->s) continue;
     DirectRoute& to = r[d->inId];
     d->s->direct(to);
+    to.learnNotes = to.named && learnNotes;
     to.lightOut = d->outId;
     if (!plays || (fTemplates.guiding() && fTemplates.guideDevice() == d->name)) { to.tracks.clear(); to.song.reset(); }
     for (auto& m : fMaps.all())
@@ -847,7 +819,7 @@ void VirtualMidi::injectUmp(const std::string& inId, const std::vector<uint32_t>
   UmpReader().read(words.data(), words.size(), got);
   for (MidiIn& m : got) {
     if (!isOpen(inId)) continue;
-    if (!m.b.empty()) m.sounded = direct->play(inId, m.b.data(), m.b.size(), m.fine);
+    direct->play(inId, m);
     deliver(inId, m, 0);
   }
 }

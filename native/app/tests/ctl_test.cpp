@@ -109,7 +109,7 @@ struct Fake : Model {
   // the direct way of a keyboard's notes: what the MIDI thread played, and whether the app's thread was told it was played
   std::vector<std::string> direct;
   bool engine = false;  // the direct way exists
-  int saidAlready = 0;
+  int saidAlready = 0, fingersAlready = 0;
   std::string soundId(int t) override { return engine ? ts[(size_t)t].id : std::string(); }
   song::LiveSink liveSink() override {
     if (!engine) return {};
@@ -125,6 +125,7 @@ struct Fake : Model {
   void bend(int t, float v) override { bent = v; }
   void mpe(int t, const song::LiveEvent& e) override {
     static const char* k[] = {"on", "off", "bend", "press", "slide"};
+    if (const auto* said = midiSounded(); said && said->has(ts[(size_t)t].id, e)) ++fingersAlready;
     fingers.push_back({k[e.kind - song::LiveEvent::FingerOn], t, e.ch, e.a, e.v});
   }
   void mpeTracks(const std::vector<int>& ts) override { voices = ts; }
@@ -805,6 +806,113 @@ void directMoveChecks() {
   const V other = send("in:p1", {0x90, 36, 100});
   check(other.size() == 1 && other[0].rfind("t5 on ", 0) == 0, "another track: its pads at once");
   send("in:p1", {0x80, 36, 0});
+}
+
+// A complete MIDI 2.0 burst reaches the engine while the app thread is still waiting.
+void directNamedChecks() {
+  using V = std::vector<std::string>;
+  Fake model;
+  model.engine = true;
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& midi = *vm;
+  Hub hub(std::move(vm), model, nullptr, [] { return 10.; });
+  const std::string port = "in:ump";
+  midi.plug({port, "Fine Keys", "Someone", true, false}, {});
+  auto receive = [&](const std::vector<uint32_t>& words) {
+    std::vector<MidiIn> messages;
+    auto bytes = std::move(midi.onMessage);
+    auto move = std::move(midi.onNoteMove);
+    auto heard = []() -> std::shared_ptr<const MidiSounded> {
+      if (const auto* sounded = midiSounded()) return std::make_shared<MidiSounded>(*sounded);
+      return {};
+    };
+    midi.onMessage = [&](const std::string&, const uint8_t* b, size_t n) {
+      messages.push_back({std::vector<uint8_t>(b, b + n), midiFine(), {}, heard()});
+    };
+    midi.onNoteMove = [&](const std::string&, const MidiNoteMove& m) { messages.push_back({{}, {}, m, heard()}); };
+    midi.injectUmp(port, words);
+    midi.onMessage = std::move(bytes);
+    midi.onNoteMove = std::move(move);
+    return messages;
+  };
+  auto deliver = [&](const std::vector<MidiIn>& messages) {
+    for (const auto& m : messages) midi.deliver(port, m, midiNowNs());
+  };
+
+  const auto burst = receive({
+    0x40603C00, 0x90000000,  // channel 1, C: bend before the note
+    0x40913C00, 0xFFFF0000,  // channel 2, same C: starts unbent
+    0x40903C00, 0xFFFF0000,  // channel 1, C: starts bent
+    0x40103C4A, 0xFFFFFFFF,  // channel 1, C: slide
+    0x40A13C00, 0xFFFFFFFF,  // channel 2, C: pressure
+    0x40013C03, 0x7B000000,  // channel 2, C: pitch 61.5
+    0x40F03C01, 0,           // channel 1, C: reset its bend
+  });
+  const V expected = {"t0 f-on 60", "t0 f-on 60", "t0 f-bend 60", "t0 f-slide 60",
+                      "t0 f-press 60", "t0 f-bend 60", "t0 f-bend 60"};
+  check(model.direct == expected && model.fingers.empty(), "MIDI 2.0 named notes and moves reach the engine before the app handles the burst");
+  deliver(burst);
+  check(model.fingers.size() == expected.size() && model.fingersAlready == (int)expected.size() &&
+        model.fingers[0].ch != model.fingers[1].ch && model.fingers[2].ch == model.fingers[1].ch &&
+        model.fingers[4].ch == model.fingers[0].ch && model.fingers[5].v == 1.5f && model.fingers[6].v == 0,
+        "MIDI 2.0 app callbacks see the same moves and can record them without sounding them twice");
+
+  model.sel = 1;
+  hub.appChanged();
+  model.direct.clear();
+  const auto end = receive({0x40613C00, 0xA0000000, 0x40813C00, 0, 0x40803C00, 0});
+  check(model.direct == V{"t0 f-bend 60", "t0 f-off 60", "t0 f-off 60"},
+        "MIDI 2.0 moves and releases stay on the track that started each note");
+  deliver(end);
+  model.direct.clear();
+  deliver(receive({0x40903E00, 0xFFFF0000}));
+  midi.unplug("Fine Keys");
+  check(model.direct == V{"t1 f-on 62", "t1 f-off 62"}, "MIDI 2.0 unplug releases a held note from the direct route");
+}
+
+void namedReleaseChecks() {
+  using V = std::vector<std::string>;
+  Fake model;
+  model.engine = true;
+  auto vm = std::make_unique<VirtualMidi>();
+  VirtualMidi& midi = *vm;
+  Hub hub(std::move(vm), model, nullptr, [] { return 10.; });
+  const std::string port = "in:ump";
+  midi.plug({port, "Fine Keys", "Someone", true, false}, {});
+  auto send = [&](std::vector<uint32_t> words) { midi.injectUmp(port, words); };
+
+  send({0x40903C00, 0xFFFF0000});  // plain C on channel 1
+  model.sel = 2;
+  hub.appChanged();
+  send({0x40613C00, 0x80000000, 0x40913C00, 0xFFFF0000});  // named C on channel 2, on a different track
+  model.direct.clear();
+  model.notes.clear();
+  send({0x40813C00, 0});
+  check(model.notes.empty() && model.direct == V{"t2 f-off 60"},
+        "releasing a named note leaves a plain note of the same pitch on another channel held");
+  model.direct.clear();
+  send({0x40803C00, 0});
+  check(model.notes.size() == 1 && !model.notes[0].on && model.notes[0].t == 0 && model.direct == V{"t0 off 60"},
+        "the plain note is recorded as released on its original track when its own channel lets go");
+
+  send({0x40923E00, 0xFFFF0000, 0x40E20000, 0xA0000000});  // channel 3 holds D and bends
+  model.direct.clear();
+  send({0x40E10000, 0x60000000});  // the released channel 2 bends differently
+  check(model.direct == V{"t2 f-bend 62", "t2 bend 0"},
+        "a released named note cannot make channel bends switch the direct route to MPE and cut off the held note");
+  send({0x40823E00, 0});
+
+  midi.unplug("Fine Keys");
+  midi.plug({port, "Fine Keys", "Someone", true, false}, {});
+  send({0x40604000, 0x80000000});  // enable named notes on a fresh route
+  hub.maps().learnOne("hd:t2");
+  send({0x40904100, 0xFFFF0000});  // learn F and keep that key down
+  const int heard = model.fingersAlready;
+  model.direct.clear();
+  send({0x40904300, 0xFFFF0000, 0x40804300, 0});  // play and release G before releasing F
+  check(model.direct == V{"t2 f-on 67", "t2 f-off 67"} && model.fingersAlready == heard + 2,
+        "a note used by MIDI learn leaves the direct and recording finger slots in sync");
+  send({0x40804100, 0});
 }
 
 // the computer's keys: the thread that reads them and the window say the same key, in either order
@@ -1932,6 +2040,8 @@ int main(int argc, char** argv) {
   directKeyChecks();
   twoKeyboardChecks();
   directMoveChecks();
+  directNamedChecks();
+  namedReleaseChecks();
   quickKeyChecks();
   mpeChecks(out);
   gFails += pushAppChecks(out + "/app");

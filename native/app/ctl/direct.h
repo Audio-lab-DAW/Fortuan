@@ -29,6 +29,8 @@ struct DirectRoute {
   std::shared_ptr<const Pads> pads;                   // the notes each pad plays; null: a keyboard, note for note
   std::shared_ptr<const std::array<float, 128>> vel;  // the strength of a pad's hit; null: as played
   bool cc = false, pressure = false;
+  bool named = false;  // generic keyboards can play MIDI 2.0 named notes
+  bool learnNotes = false;  // note-ons are for MIDI learn
   enum Wheel : uint8_t { None, Bend, Mod } wheel = None;  // what the pitch wheel or a touch strip moves
   Mpe mpe;                      // keyboards
   std::shared_ptr<perform::Deck> song;  // a song is played from the pads (ctl/song_pads.h): a hit is only that
@@ -47,6 +49,8 @@ class DirectNotes {
   void lamp(Lamp f) { std::lock_guard<std::mutex> g(fLampM); fLamp = std::move(f); }  // null: no lights; back when none is being sent
   // one whole message; fine: its MIDI 2.0 value. What it sounded, null: nothing
   std::shared_ptr<const MidiSounded> play(const std::string& port, const uint8_t* b, size_t n, MidiFine fine = {});
+
+  void play(const std::string& port, struct MidiIn& m);
 
  private:
   struct Held { std::vector<std::string> tracks; std::vector<int> notes; bool pad = false; };
