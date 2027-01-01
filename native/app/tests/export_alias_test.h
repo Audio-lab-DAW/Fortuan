@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <numbers>
 #include <string>
 #include <thread>
@@ -38,12 +39,25 @@ inline void checkExportAliasing(song::Engine& engine, const std::string& path,
      "fx":[{"id":"clipper","type":"clip","on":true,"p":{"os":"1x","tp":false,"gain":12,"ceil":-6,"knee":50}}]}]})", project, err)
       && fixture.openValue(project, "Export Aliasing");
   if (!opened) { check(false, "High-quality render aliasing fixture: " + err); return; }
-  fixture.writeAudio(path + "/audio", err);
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path audioDir = fs::absolute(fs::path(path) / "audio", ec);
+  if (ec) { check(false, "High-quality render aliasing fixture: " + ec.message()); return; }
+  fixture.writeAudio(audioDir.string(), err);
   const std::string sample = fixture.addAudio(tone, tone, rate, err);
   if (sample.empty() || fixture.addAudioClip(0, sample, 0, "Test Tone").empty()) {
     check(false, "High-quality render aliasing fixture: could not add the test tone " + err);
     return;
   }
+
+  // The engine resolves a relative clip path beside the bounce scene.
+  fm::Value scene;
+  const bool readScene = fm::json::read(fixture.sceneJson(rate, fixture.audioDir()), scene, err);
+  const fs::path clipFile{std::string(scene.get("nodes").at(0).get("aclips").at(0).get("file").str())};
+  const fs::path resolved = fs::path(path) / clipFile;
+  const bool clipReady = readScene && !clipFile.empty() && fs::is_regular_file(resolved, ec);
+  check(clipReady, "High-quality render aliasing fixture: engine can find the tone at " + resolved.string());
+  if (!clipReady) return;
 
   auto render = [&](int multiple, files::Pcm& pcm) {
     files::ExportSettings settings;
