@@ -5,6 +5,7 @@
 // sizes the table. The audio thread sees it with the rest of the graph.
 #pragma once
 #include "../core/key_magnet.h"
+#include <string>
 #include <vector>
 
 namespace al::magnet {
@@ -12,23 +13,17 @@ namespace al::magnet {
 enum class Layout { Pitches, KeySteps, ChordSteps };
 
 struct TrackSettings {
-    bool present = false, on = false;
+    bool on = false;
     Settings pull;
     Layout layout = Layout::Pitches;
+    Follow follow = Follow::Auto;
+    std::string leader;
 
     void read(const JValue& v) {
-        present = v.t == JValue::Object;
         on = v["on"].t == JValue::Bool && v["on"].b;
-        const auto& mode = v["mode"].s;
-        const auto& role = v["role"].s;
-        pull.mode = role == "bass" ? Mode::Root : role == "chords" ? Mode::Colour : Mode::Melody;
-        if (mode == "off") pull.mode = Mode::Off;
-        if (mode == "guide") pull.mode = Mode::Guide;
-        if (mode == "root") pull.mode = Mode::Root;
-        if (mode == "chord") pull.mode = Mode::Chord;
-        if (mode == "colour") pull.mode = Mode::Colour;
-        if (mode == "scale") pull.mode = Mode::Scale;
-        if (mode == "melody") pull.mode = Mode::Melody;
+        follow = followMode(v["source"].s);
+        leader = v["leader"].s;
+        pull.mode = trackMode(v["mode"].s, v["role"].s);
         const auto& strength = v["strength"].s;
         pull.strength = strength == "gentle" ? Strength::Gentle : strength == "firm" ? Strength::Firm :
                         strength == "strict" ? Strength::Strict : Strength::Auto;
@@ -46,6 +41,56 @@ struct TrackSettings {
         const int q = SongNotes::walk(p / 12 * 12 + root, degree[p % 12], tones);
         if (q < 0) return q + 12;
         return q > 127 ? q - 12 * ((q - 127 + 11) / 12) : q;
+    }
+};
+
+// Pitch-class counts plus the real lowest MIDI note. A Push pad can add or
+// remove its entire voicing in one event, including notes shared with other pads.
+struct HeldInput {
+    struct State {
+        uint16_t notes = 0;
+        int low = 128;
+        Chord settled;
+        double changedMs = -1;
+        Chord chord() const { return low < 128 ? Chord{notes, 0, low % 12, low % 12} : Chord{}; }
+        Chord interpreted(double ms) const {
+            if (settled.notes && ms - changedMs < recognitionMs) return settled;
+            if (pitchClasses(notes) >= 3) return chord();
+            return notes ? settled : Chord{};
+        }
+    };
+    static constexpr double recognitionMs = 40;
+    std::array<unsigned, 12> classes{};
+    std::array<unsigned, 128> basses{};
+    uint16_t notes = 0;
+    int low = 128;
+    Chord settled;
+    double changedMs = -1;
+
+    void change(uint16_t mask, int bass, bool down) {
+        if (!mask || bass < 0 || bass > 127) return;
+        if (down) {
+            ++basses[bass];
+            low = std::min(low, bass);
+        } else {
+            if (!basses[bass]) return;
+            --basses[bass];
+            if (bass == low) while (low < 128 && !basses[low]) ++low;
+        }
+        for (int p = 0; p < 12; ++p) if (SongNotes::in(mask, p)) {
+            if (down) { ++classes[p]; notes |= 1u << p; }
+            else if (classes[p] && !--classes[p]) notes &= ~(1u << p);
+        }
+    }
+
+    void key(int p, bool down) { if (p >= 0 && p < 128) change(1u << (p % 12), p, down); }
+    State state() const { return {notes, low, settled, changedMs}; }
+    void recognise(State before, double ms) {
+        if (before.notes == notes && before.low == low) return;
+        if (pitchClasses(before.notes) >= 3 && (!settled.notes || ms - before.changedMs >= recognitionMs))
+            settled = before.chord();
+        else if (!before.notes && ms - before.changedMs >= recognitionMs) settled = {};
+        changedMs = ms;
     }
 };
 
