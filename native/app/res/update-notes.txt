@@ -1,4 +1,7 @@
 v1.873 [better Files] Every edit kept while playing. If Fortuan stops in the middle of a song, your edits are back at the next start.
+v1.873 [new Controllers, Mac] Other programs see Fortuan. Pick the MIDI port Fortuan in another DAW, with nothing to set up.
+v1.873 [new Controllers] Machine Control. Play, Stop and Locate go to and from Pro Tools or a recorder, under MIDI clock and time code.
+v1.873 [better Controllers] Stay locked while following. Drift from another device is corrected as you play.
 v1.873 [better Look] Grey means not now. A box or switch that cannot be pressed is never blue.
 v1.873 [fixed Files] Cloud sign-in says what is missing. An empty field is named and gets the caret.
 v1.873 [fixed Sound] Device lists follow your cards. Switch a sound card on and an open list shows it at once.
