@@ -109,7 +109,7 @@ struct BitsOut {
   void put(uint64_t v, int bits) {
     for (int i = bits - 1; i >= 0; --i, ++n) {
       if (!(n & 7)) b += '\0';
-      b.back() = (char)((uint8_t)b.back() | (((v >> i) & 1) << (7 - (n & 7))));
+      b.back() = (char)((uint8_t)b.back() | (((i < 64 ? v >> i : 0) & 1) << (7 - (n & 7))));
     }
   }
 };
