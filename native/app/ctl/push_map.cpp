@@ -291,7 +291,7 @@ const std::vector<PushAction>& pushActions() {
       {"openmixer", "Open Mixer", "Windows", -1, false, "view.mixer"},
       {"openbrowser", "Open instrument browser", "Windows", -1, false, "view.instrumentBrowser"},
       {"openpiano", "Open clip in piano roll", "Windows", -1, false, "view.pianoRoll"},
-      {"automode", "Automation: Read, Write, Touch, Latch", "Transport", Automation},
+      {"automode", "Automation: Read, Write, Touch, Latch, Trim", "Transport", Automation},
       {"learn", "MIDI learn on / off", "Windows", -1, false, "ctl.learn"},
       {"automation", "Show automation lanes", "Windows", -1, false, "view.automation"},
       {"zoomIn", "Bigger interface", "Windows", -1, false, "view.zoomIn"},

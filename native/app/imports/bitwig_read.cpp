@@ -9,10 +9,10 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
-#include <fstream>
 #include <set>
 #include <unordered_map>
 
+#include "imports/common.h"
 #include "imports/daw_read.h"
 #include "imports/plug_state.h"
 #include "zip.h"
@@ -54,14 +54,16 @@ struct Tree {
   std::vector<Val*> refs;
 
   Tree(const std::string& bytes, size_t at) : d(bytes), p(at) {}
-  bool need(size_t n) { if (bad || n > d.size() - p) bad = true; return !bad; }
+  size_t things = 0;                                // values and objects read: each takes far more memory than its bytes
+  static constexpr size_t kMostThings = 20000000;
+  bool need(uint64_t n) { if (bad || n > d.size() - p) bad = true; return !bad; }
   uint64_t be(int n) { if (!need((size_t)n)) return 0; uint64_t v = 0; for (int i = 0; i < n; ++i) v = v << 8 | (uint8_t)d[p++]; return v; }
   std::string text() {
     const uint32_t n = (uint32_t)be(4);
     std::string o;
     if (!(n & 0x80000000u)) { if (need(n)) { o = d.substr(p, n); p += n; } return o; }
     const size_t m = (size_t)(n & 0x7fffffffu);
-    if (!need(m * 2)) return o;
+    if (!need((uint64_t)m * 2)) return o;
     for (size_t i = 0; i < m; ++i) {
       uint32_t c = (uint32_t)be(2);
       if (c >= 0xD800 && c < 0xDC00 && i + 1 < m) { c = 0x10000 + ((c - 0xD800) << 10) + ((uint32_t)be(2) - 0xDC00); ++i; }
@@ -74,6 +76,7 @@ struct Tree {
   }
   void object(uint32_t cls, Val& v) {
     v.t = 9;
+    if (++things > kMostThings) { bad = true; return; }
     if (cls == 1) { v.t = 0x0b; v.ref = (uint32_t)be(4); return; }
     if (++depth > 400 || all.size() > 20000000) { bad = true; --depth; return; }
     all.push_back({cls, {}});
@@ -89,6 +92,7 @@ struct Tree {
   }
   void value(Val& v) {
     v.t = (uint8_t)be(1);
+    if (++things > kMostThings) { bad = true; return; }
     auto sign = [&](int n) { const uint64_t x = be(n); return n == 1 ? (double)(int8_t)x : n == 2 ? (double)(int16_t)x : n == 4 ? (double)(int32_t)x : (double)(int64_t)x; };
     switch (v.t) {
       case 0x01: v.n = sign(1); break;
@@ -103,7 +107,7 @@ struct Tree {
       case 0x0a: break;
       case 0x0b: v.ref = (uint32_t)be(4); break;
       case 0x0d: { const uint32_t n = (uint32_t)be(4); if (need(n)) { v.s = d.substr(p, n); p += n; } break; }
-      case 0x0f: { const uint32_t n = (uint32_t)be(4); if (need((size_t)n * 4)) p += (size_t)n * 4; break; }
+      case 0x0f: { const uint32_t n = (uint32_t)be(4); if (need((uint64_t)n * 4)) p += (size_t)n * 4; break; }
       case 0x12:
         while (!bad) {
           const uint32_t c = (uint32_t)be(4);
@@ -124,11 +128,12 @@ struct Tree {
         }
         break;
       case 0x15: case 0x16: if (need(16)) { v.s = d.substr(p, 16); p += 16; } break;
-      case 0x17: { const uint32_t n = (uint32_t)be(4); if (need((size_t)n * 4)) p += (size_t)n * 4; break; }
+      case 0x17: { const uint32_t n = (uint32_t)be(4); if (need((uint64_t)n * 4)) p += (size_t)n * 4; break; }
       case 0x19: { const uint32_t n = (uint32_t)be(4); for (uint32_t i = 0; i < n && !bad; ++i) text(); break; }
       case 0x1a: object((uint32_t)be(4), v); text(); break;
       default: bad = true;
     }
+    if ((v.t == 0x06 || v.t == 0x07) && !std::isfinite(v.n)) { v.t = 0x0a; v.n = 0; }  // no number: the usual value then
   }
   // references become the objects they mean
   void resolve(Val& v) {
@@ -147,7 +152,7 @@ uint32_t colorOf(const Obj& o, uint32_t key) {
     for (int k = 0; k < 4; ++k) x = x << 8 | (uint8_t)v->s[(size_t)(i * 4 + k)];
     float f;
     std::memcpy(&f, &x, 4);
-    c = c << 8 | (uint32_t)std::lround(std::clamp(f, 0.f, 1.f) * 255);
+    c = c << 8 | (uint32_t)std::lround(std::clamp(std::isfinite(f) ? f : 0.f, 0.f, 1.f) * 255);
   }
   return c;
 }
@@ -175,6 +180,7 @@ struct Reader {
     const Obj* w = file->obj(4766);
     name = w ? w->str(1298) : "";
     if (name.empty()) name = file->str(4767);
+    name = bareName(name);                                           // looked for beside the project by this name
     if (!deep) return "";
     std::vector<fs::path> look;
     const std::string rel = w ? w->str(3386) : "";
@@ -595,9 +601,8 @@ bool isBitwigProject(const std::string& path) { return lower(U(fs::u8path(path).
 bool readBitwig(const std::string& path, Project& out, std::string& err, bool deep) {
   out = Project();
   const fs::path file = fs::u8path(path);
-  std::ifstream in(file, std::ios::binary);
-  if (!in) { err = "cannot be read"; return false; }
-  const std::string d((std::istreambuf_iterator<char>(in)), {});
+  std::string d;
+  if (!readProject(path, d, err)) return false;
   auto hex = [&](size_t at) { size_t v = 0; for (size_t i = at; i < at + 8; ++i) { const char c = d[i]; if (!std::isxdigit((unsigned char)c)) return (size_t)0; v = v * 16 + (size_t)(std::isdigit((unsigned char)c) ? c - '0' : (c | 32) - 'a' + 10); } return v; };
   if (d.size() < 50 || d.compare(0, 4, "BtWg")) { err = "is not a Bitwig Studio project"; return false; }
   const size_t start = hex(16);

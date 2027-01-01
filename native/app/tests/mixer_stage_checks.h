@@ -207,6 +207,8 @@ inline void mixerStageChecks(MixRig& R) {
     check(nearTo(S->tracks[(size_t)k].pan, std::clamp(p.x / d1, -1.0, 1.0), 0.02), "its pan points where it stands (" + num(S->tracks[(size_t)k].pan) + ")");
     check(nearTo(20 * std::log10(S->tracks[(size_t)k].vol / v0), 20 * std::log10(d0 / d1), 0.15), "Fader moves it: twice as far away is 6 dB quieter (" + num(20 * std::log10(S->tracks[(size_t)k].vol / v0)) + " dB)");
     check((int)A->engine().paramsSent > sent0 + 5, "the engine hears it on the way");
+    check(st::louder(0.5, 3, 0.3) == 1.0 && st::louder(1.4, 3, 0.3) == 1.4 && nearTo(st::louder(0.5, 2, 4), 0.25, 1e-9),
+          "Fader moves it: close to the head it stops at 0 dB, or where the fader already stood");
     {  // meanwhile its strip and the panel follow the hand, the song is written once, at the end
       undoTo(u);
       M->selectOnly(k);

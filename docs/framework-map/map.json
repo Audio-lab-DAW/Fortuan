@@ -4,39 +4,308 @@
   {
    "title": "You",
    "items": [
-    {"id": "hands", "kind": "notes", "icon": "mouse", "name": "Computer keys and mouse", "sub": "straight to the engine", "now": "Built for 1.872: the keyboard is read beside the screen, so a busy picture cannot hold a note back. A click on the drawn piano goes straight in too, but the screen has to see the click first.", "goal": "Heard as fast as a MIDI key.", "next": "Time it on a Mac, on Windows and on Fortuan OS."},
-    {"id": "midi", "kind": "notes", "icon": "keys", "name": "MIDI controllers", "sub": "keyboards, Push, MPE, ready layouts", "now": "Straight to the engine, then to the screen. Notes in 1.871, 0.03 ms typical on the Mac mini. Bend, wheels, pressure and pads in 1.872. Every note then sounds the same short moment after you play it, so your timing stays as played. Two keyboards play a track each. A song's own loop can be played from Push: it learns which pad is which sound, then follows your speed. While you play it adapts to your timing, to variations you repeat and to new shapes, each with a switch. The dials turn sixteen effects on it, and the lights show what each does. A window shows the Push in 3D with the shapes you play.", "goal": "Under 0.1 ms, also with a busy screen.", "next": "Time it with your own keyboard. Windows MIDI Services is built in and starts by itself once Windows has it (2027).", "step": 1},
-    {"id": "phone", "kind": "net", "icon": "net", "name": "Phone", "sub": "knobs, window, keys, mixer", "list": ["Its browser opens a page Fortuan gives", "Same Wi-Fi, or a cable with adb", "Asks first"], "code": ["native/app/ctl/phone.cpp"]},
-    {"id": "mic", "kind": "sound", "icon": "mic", "name": "Mic and line in", "sub": "recording"},
-    {"id": "files", "kind": "song", "icon": "file", "name": "Your files", "sub": ".421 songs, samples"}
+    {
+     "id": "hands",
+     "kind": "notes",
+     "icon": "mouse",
+     "name": "Computer keys and mouse",
+     "sub": "straight to the engine",
+     "now": "Built for 1.872: the keyboard is read beside the screen, so a busy picture cannot hold a note back. A click on the drawn piano goes straight in too, but the screen has to see the click first.",
+     "goal": "Heard as fast as a MIDI key.",
+     "next": "Time it on a Mac, on Windows and on Fortuan OS."
+    },
+    {
+     "id": "midi",
+     "kind": "notes",
+     "icon": "keys",
+     "name": "MIDI controllers",
+     "sub": "keyboards, Push, MPE, ready layouts",
+     "now": "Straight to the engine, then to the screen. Notes in 1.871, 0.03 ms typical on the Mac mini. Bend, wheels, pressure and pads in 1.872. Every note then sounds the same short moment after you play it, so your timing stays as played. Two keyboards play a track each. Other programs link through MIDI clock, time code, Machine Control and, on the Mac, a port of its own called Fortuan. A song's own loop can be played from Push: it learns which pad is which sound, then follows your speed. While you play it adapts to your timing, to variations you repeat and to new shapes, each with a switch. The dials turn sixteen effects on it, and the lights show what each does. A window shows the Push in 3D with the shapes you play.",
+     "goal": "Under 0.1 ms, also with a busy screen.",
+     "next": "Time it with your own keyboard. Windows MIDI Services is built in and starts by itself once Windows has it (2027).",
+     "step": 1
+    },
+    {
+     "id": "phone",
+     "kind": "net",
+     "icon": "net",
+     "name": "Phone",
+     "sub": "knobs, window, keys, mixer",
+     "list": [
+      "Its browser opens a page Fortuan gives",
+      "Same Wi-Fi, or a cable with adb",
+      "Asks first"
+     ],
+     "code": [
+      "native/app/ctl/phone.cpp"
+     ]
+    },
+    {
+     "id": "bridge",
+     "kind": "net",
+     "icon": "net",
+     "name": "Other DAW",
+     "sub": "through Fortuan Bridge",
+     "list": [
+      "A plug-in in the other DAW: VST3 or CLAP",
+      "Sound and MIDI both ways, bit for bit",
+      "Follows its Play, place and tempo",
+      "Its delay is reported, so it lines up"
+     ],
+     "code": [
+      "native/bridge",
+      "native/common/daw_bridge_dev.cpp",
+      "native/app/rest/daw_bridge.cpp"
+     ]
+    },
+    {
+     "id": "mic",
+     "kind": "sound",
+     "icon": "mic",
+     "name": "Mic and line in",
+     "sub": "recording"
+    },
+    {
+     "id": "files",
+     "kind": "song",
+     "icon": "file",
+     "name": "Your files",
+     "sub": ".421 songs, samples"
+    }
    ]
   },
   {
    "title": "The app",
    "items": [
-    {"id": "screen", "kind": "screen", "icon": "screen", "name": "Screen", "sub": "drawn with Skia", "list": ["Knows its screen, fits size and lines to it", "HDR light on HDR screens (Mac, Windows)", "Arrange", "Clip launcher (Live)", "Piano roll", "Vocal window: words to singing, rap flow grid", "Devices", "Mixer and 3D room, with each singer", "Automation", "Browser", "Help and tutorials", "Sound Lab", "Artist Name Lab, with names for songs", "Most seen words in Dutch, Spanish, German, French"], "code": ["native/app/core/screen_find.cpp", "native/app/arrange", "native/app/mixer", "native/app/pianoroll", "native/app/vocal", "native/app/devices", "native/app/lessons"], "now": "Drawn with Skia at the screen's own rate, up to 240. Playhead and levels wait for the ear: you see what you hear, on Bluetooth too (1.872). Dropped pictures are not counted yet.", "goal": "240 a second, none dropped, every edge sharp at any size.", "next": "Build your UI scaling pick, draw per colour on QD-OLED, then count dropped pictures."},
-    {"id": "song", "kind": "song", "icon": "song", "name": "The song", "sub": "one model of everything", "list": ["Undo and Time Machine", "Autosave", "Save, open and export", "High-quality render", "Upsample File", "Own tunings, scale files"], "code": ["native/model"]}
+    {
+     "id": "screen",
+     "kind": "screen",
+     "icon": "screen",
+     "name": "Screen",
+     "sub": "drawn with Skia",
+     "list": [
+      "Knows its screen, fits size and lines to it",
+      "HDR light on HDR screens (Mac, Windows)",
+      "Arrangement with cable bends per tab",
+      "Clip launcher (Live)",
+      "Piano roll",
+      "Vocal window: words to singing, rap flow grid",
+      "Devices",
+      "Mixer and 3D room, with each singer",
+      "Automation",
+      "Browser",
+      "Help and tutorials",
+      "Fortuan links (Mac and Windows): open a view",
+      "Sound Lab",
+      "Artist Name Lab, with names for songs",
+      "Most seen words in Dutch, Spanish, German, French"
+     ],
+     "code": [
+      "native/app/core/screen_find.cpp",
+      "native/app/core/place_link.h",
+      "native/app/core/song_tabs.cpp",
+      "native/app/arrange",
+      "native/app/mixer",
+      "native/app/pianoroll",
+      "native/app/vocal",
+      "native/app/devices",
+      "native/app/lessons"
+     ],
+     "now": "Drawn with Skia at the screen's own rate, up to 240. Playhead and levels wait for the ear: you see what you hear, on Bluetooth too (1.872). Dropped pictures are not counted yet.",
+     "goal": "240 a second, none dropped, every edge sharp at any size.",
+     "next": "Build your UI scaling pick, draw per colour on QD-OLED, then count dropped pictures."
+    },
+    {
+     "id": "song",
+     "kind": "song",
+     "icon": "song",
+     "name": "The song",
+     "sub": "one model of everything",
+     "list": [
+      "Undo and Time Machine",
+      "Autosave, and every edit kept while playing",
+      "Save, open and export",
+      "High-quality render",
+      "Upsample File",
+      "Own tunings, scale files",
+      "Group tracks edited together",
+      "Magnet and Play cable assignments"
+     ],
+     "code": [
+      "native/model",
+      "native/app/mixer/cables.h",
+      "native/app/mixer/cables.cpp"
+     ]
+    }
    ]
   },
   {
    "title": "Sound engine · 421Thalamus",
    "items": [
-    {"id": "playback", "kind": "sound", "icon": "song", "name": "Playback", "sub": "clips, tempo, warping by kind and piece", "list": ["Dropout shield: a late block is carried over"], "code": ["native/engine/thalamus"], "now": "128 samples at a time while you play: 2.7 ms at 48 kHz.", "goal": "64 samples or fewer, without a click.", "next": "Reserve a processor core for sound on Fortuan OS, then try 64."},
-    {"id": "instruments", "kind": "sound", "icon": "piano", "name": "Instruments", "sub": "49 built in", "code": ["native/instruments"]},
-    {"id": "effects", "kind": "sound", "icon": "fx", "name": "Effects and MIDI tools", "sub": "107 built in", "code": ["native/engine/core"]},
-    {"id": "plugins", "kind": "sound", "icon": "plug", "name": "Your plug-ins", "sub": "VST3, CLAP, LV2, with ARA", "code": ["native/engine/plug", "native/host"], "note": "Run inside the app: one that crashes can take Fortuan down. The first scan runs apart.", "now": "Mac and Windows: inside the app, so one crash closes Fortuan. Linux: kept apart.", "goal": "A broken plug-in never stops the music.", "next": "Keep plug-ins apart on Mac and Windows too.", "step": 3},
-    {"id": "mixgraph", "kind": "sound", "icon": "mix", "name": "Mixer", "sub": "tracks, groups, sends, master", "code": ["native/engine/mix"]},
-    {"id": "mod", "kind": "notes", "icon": "mod", "name": "Modulation", "sub": "moves any dial"},
-    {"id": "record", "kind": "sound", "icon": "rec", "name": "Recorder", "sub": "takes, Capture, kept through a power cut", "now": "No count of lost or stuck notes yet.", "goal": "Not one in a million notes.", "next": "A test that plays a million notes and counts them."}
+    {
+     "id": "playback",
+     "kind": "sound",
+     "icon": "song",
+     "name": "Playback",
+     "sub": "clips, tempo, warping by kind and piece",
+     "list": [
+      "Dropout shield: a late block is carried over"
+     ],
+     "code": [
+      "native/engine/thalamus"
+     ],
+     "now": "128 samples at a time while you play: 2.7 ms at 48 kHz.",
+     "goal": "64 samples or fewer, without a click.",
+     "next": "Reserve a processor core for sound on Fortuan OS, then try 64."
+    },
+    {
+     "id": "instruments",
+     "kind": "sound",
+     "icon": "piano",
+     "name": "Instruments",
+     "sub": "49 built in",
+     "code": [
+      "native/instruments"
+     ]
+    },
+    {
+     "id": "effects",
+     "kind": "sound",
+     "icon": "fx",
+     "name": "Effects and MIDI tools",
+     "sub": "107 built in",
+     "code": [
+      "native/engine/core"
+     ],
+     "note": "Catch hears the notes in a sound and plays another track or a MIDI output."
+    },
+    {
+     "id": "key-magnet",
+     "kind": "notes",
+     "icon": "piano",
+     "name": "Key Magnet",
+     "sub": "song, track or Push harmony",
+     "code": [
+      "native/engine/core/key_magnet.h",
+      "native/engine/core/magnet_learning.h",
+      "native/engine/mix/harmony.h",
+      "native/engine/mix/bus_graph.h",
+      "native/app/core/magnet_learning.h",
+      "native/app/ctl/push1_chords.cpp",
+      "native/app/files/note_rec.cpp",
+      "native/app/mixer/cables.cpp"
+     ],
+     "now": "Follow song chords, played pitches or recognised leader chords. Auto learns by project, track and input. Record keeps played and corrected pitches."
+    },
+    {
+     "id": "plugins",
+     "kind": "sound",
+     "icon": "plug",
+     "name": "Your plug-ins",
+     "sub": "VST3, CLAP, LV2, with ARA",
+     "code": [
+      "native/engine/plug",
+      "native/host"
+     ],
+     "note": "Proven, light plug-ins share one process; new, heavy and once crashed ones each run alone. One that crashes turns grey and is loaded again. ARA plug-ins too, one process for each kind.",
+     "now": "Every system: kept apart, no added delay. ARA plug-ins (Melodyne) too.",
+     "goal": "A broken plug-in never stops the music.",
+     "next": "Try the ARA way with Melodyne itself.",
+     "step": 3
+    },
+    {
+     "id": "mixgraph",
+     "kind": "sound",
+     "icon": "mix",
+     "name": "Mixer",
+     "sub": "tracks, groups, sends, master",
+     "code": [
+      "native/engine/mix"
+     ]
+    },
+    {
+     "id": "mod",
+     "kind": "notes",
+     "icon": "mod",
+     "name": "Modulation",
+     "sub": "moves any dial"
+    },
+    {
+     "id": "record",
+     "kind": "sound",
+     "icon": "rec",
+     "name": "Recorder",
+     "sub": "takes, Capture, play styles, kept through a power cut"
+    }
    ]
   },
   {
    "title": "You hear and see",
    "items": [
-    {"id": "out", "kind": "sound", "icon": "out", "name": "Speakers", "sub": "or headphones", "list": ["Mac: Core Audio", "Windows: WASAPI, ASIO", "Linux: ALSA", "First start picks and ranks by itself", "Straight to DAC, nothing mixed in", "Upsampling to DAC, off at start"], "code": ["native/common"], "now": "Mac mini, looped back: 2.5 ms from played to back at 128 samples. Settings > Audio measures key to ear. Straight to DAC tried on pretend sound cards only.", "goal": "Key to sound under 3 ms on Fortuan OS with a fast sound card.", "next": "The same with a real sound card and a cable.", "step": 2},
-    {"id": "gear", "kind": "sound", "icon": "plug", "name": "Your hardware", "sub": "effects and synths, through Outboard", "code": ["native/engine/mix"]},
-    {"id": "asio", "kind": "sound", "icon": "out", "name": "ASIO", "sub": "Windows, past the mixer", "list": ["Driver of the card maker", "Joins the ranked devices"], "code": ["native/common/asio_host.cpp"], "now": "Built. Not yet tried with a real sound card.", "goal": "The shortest way to the sound card on Windows.", "next": "Try it on a Windows PC with an audio interface."},
-    {"id": "visuals", "kind": "screen", "icon": "screen", "name": "Second screen", "sub": "visuals, Mac", "code": ["native/app/visuals"], "now": "Your videos follow the tempo and start on your sounds. Not tried on a real second screen.", "goal": "One cable to a projector, video synced to the song.", "next": "Try it on your screen.", "step": 1}
+    {
+     "id": "out",
+     "kind": "sound",
+     "icon": "out",
+     "name": "Speakers",
+     "sub": "or headphones",
+     "list": [
+      "Mac: Core Audio",
+      "Windows: WASAPI, ASIO",
+      "Linux: ALSA",
+      "First start picks and ranks by itself",
+      "Straight to DAC, nothing mixed in",
+      "Upsampling to DAC, off at start"
+     ],
+     "code": [
+      "native/common"
+     ],
+     "now": "Mac mini, looped back: 2.5 ms from played to back at 128 samples. Settings > Audio measures key to ear. Straight to DAC tried on pretend sound cards only.",
+     "goal": "Key to sound under 3 ms on Fortuan OS with a fast sound card.",
+     "next": "The same with a real sound card and a cable.",
+     "step": 2
+    },
+    {
+     "id": "gear",
+     "kind": "sound",
+     "icon": "plug",
+     "name": "Your hardware",
+     "sub": "effects, synths, time code",
+     "code": [
+      "native/engine/mix",
+      "native/app/rest/ltc_sync.cpp"
+     ]
+    },
+    {
+     "id": "asio",
+     "kind": "sound",
+     "icon": "out",
+     "name": "ASIO",
+     "sub": "Windows, past the mixer",
+     "list": [
+      "Driver of the card maker",
+      "Joins the ranked devices"
+     ],
+     "code": [
+      "native/common/asio_host.cpp"
+     ],
+     "now": "Built. Not yet tried with a real sound card.",
+     "goal": "The shortest way to the sound card on Windows.",
+     "next": "Try it on a Windows PC with an audio interface."
+    },
+    {
+     "id": "visuals",
+     "kind": "screen",
+     "icon": "screen",
+     "name": "Second screen",
+     "sub": "visuals, Mac",
+     "code": [
+      "native/app/visuals"
+     ],
+     "now": "Your videos follow the tempo and start on your sounds. Not tried on a real second screen.",
+     "goal": "One cable to a projector, video synced to the song.",
+     "next": "Try it on your screen.",
+     "step": 1
+    }
    ]
   }
  ],
@@ -44,60 +313,375 @@
   {
    "title": "On your computer, in the background",
    "items": [
-    {"id": "stems", "kind": "work", "icon": "split", "name": "Unmix and stem split", "sub": "a program of its own", "code": ["native/app/ai/stems.h", "native/app/ai/unmix.h"]},
-    {"id": "rebuild", "kind": "work", "icon": "split", "name": "Rebuild Song", "sub": "a song back into tracks", "code": ["native/app/rebuild"]},
-    {"id": "singer", "kind": "work", "icon": "mic", "name": "Real singer", "sub": "sings Vocal's lines", "code": ["native/app/singer"]},
-    {"id": "builder", "kind": "work", "icon": "mod", "name": "Your own devices", "sub": "patch, front, device file", "list": ["Grid: instrument and effect", "Own front, up to 8 dials", "Save and open a device file", "Check and fix before sharing"], "code": ["native/app/devices/grid_front.cpp", "native/instruments/grid_fx.h"]},
-    {"id": "mixcheck", "kind": "work", "icon": "check", "name": "Mix check", "sub": "levels, clashes, Start my mix"},
-    {"id": "seal", "kind": "work", "icon": "check", "name": "Sound seal", "sub": "same sound on every computer", "about": false, "code": ["native/app/rest/seal.cpp", "native/dsp/al_seal.h", "native/dsp/al_same.h"], "now": "Every save keeps a fingerprint of each device. Opened elsewhere, Fortuan says if it sounds the same.", "next": "Two computers on stage that check each other: Hot twin."},
-    {"id": "ears", "kind": "work", "icon": "ear", "name": "Fortuan Ears", "sub": "says what it hears", "code": ["native/app/ai/ears.h", "tools/listening"], "note": "Measures a track or the song and, with the sound search model, says what it sounds like. The assistant asks it."},
-    {"id": "similar", "kind": "work", "icon": "ear", "name": "Similar sounds", "sub": "listens to samples", "code": ["native/app/similar"]},
-    {"id": "generate", "kind": "work", "icon": "piano", "name": "Generate and Sing", "sub": "ideas, hum to notes"},
-    {"id": "copies", "kind": "work", "icon": "rec", "name": "Keep dials", "sub": "copies of instruments, effects", "code": ["native/app/copies"]}
+    {
+     "id": "stems",
+     "kind": "work",
+     "icon": "split",
+     "name": "Unmix and stem split",
+     "sub": "a program of its own",
+     "code": [
+      "native/app/ai/stems.h",
+      "native/app/ai/unmix.h"
+     ]
+    },
+    {
+     "id": "rebuild",
+     "kind": "work",
+     "icon": "split",
+     "name": "Rebuild Song",
+     "sub": "a song back into tracks",
+     "code": [
+      "native/app/rebuild"
+     ]
+    },
+    {
+     "id": "singer",
+     "kind": "work",
+     "icon": "mic",
+     "name": "Real singer",
+     "sub": "sings Vocal's lines",
+     "code": [
+      "native/app/singer"
+     ]
+    },
+    {
+     "id": "builder",
+     "kind": "work",
+     "icon": "mod",
+     "name": "Your own devices",
+     "sub": "patch, front, device file",
+     "list": [
+      "Grid: instrument, effect, note effect",
+      "Steps or cables, own formulas and sounds",
+      "Whole devices as modules",
+      "Wishes and first steps",
+      "Own front: dials, picture, moving screen",
+      "Share window: one file with sound, maker, licence"
+     ],
+     "code": [
+      "native/app/devices/grid_front.cpp",
+      "native/app/devices/grid_steps.cpp",
+      "native/app/devices/grid_help.cpp",
+      "native/app/devices/grid_share.cpp",
+      "native/app/rest/device_maker.cpp",
+      "native/instruments/grid_fx.h",
+      "native/engine/core/dev_grid_notes.h",
+      "native/common/formula.h"
+     ]
+    },
+    {
+     "id": "mixcheck",
+     "kind": "work",
+     "icon": "check",
+     "name": "Mix check",
+     "sub": "levels, clashes, Start my mix"
+    },
+    {
+     "id": "seal",
+     "kind": "work",
+     "icon": "check",
+     "name": "Sound seal",
+     "sub": "same sound on every computer",
+     "about": false,
+     "code": [
+      "native/app/rest/seal.cpp",
+      "native/dsp/al_seal.h",
+      "native/dsp/al_same.h"
+     ],
+     "now": "Every save keeps a fingerprint of each device. Opened elsewhere, Fortuan says if it sounds the same.",
+     "next": "Two computers on stage that check each other: Hot twin."
+    },
+    {
+     "id": "ears",
+     "kind": "work",
+     "icon": "ear",
+     "name": "Fortuan Ears",
+     "sub": "says what it hears",
+     "code": [
+      "native/app/ai/ears.h",
+      "tools/listening"
+     ],
+     "note": "Measures a track or the song and, with the sound search model, says what it sounds like. The assistant asks it."
+    },
+    {
+     "id": "similar",
+     "kind": "work",
+     "icon": "ear",
+     "name": "Similar sounds",
+     "sub": "listens to samples",
+     "code": [
+      "native/app/similar"
+     ]
+    },
+    {
+     "id": "generate",
+     "kind": "work",
+     "icon": "piano",
+     "name": "Generate and Sing",
+     "sub": "ideas, hum to notes"
+    },
+    {
+     "id": "copies",
+     "kind": "work",
+     "icon": "rec",
+     "name": "Keep dials",
+     "sub": "copies of instruments, effects",
+     "code": [
+      "native/app/copies"
+     ]
+    }
    ]
   },
   {
    "title": "Online, only when used",
    "items": [
-    {"id": "claude", "kind": "net", "icon": "chat", "name": "Your Claude", "sub": "works on your song", "code": ["native/app/ai"], "note": "Claude on this computer uses the assistant's tools, on the user's own plan. Off until added."},
-    {"id": "assistant", "kind": "net", "icon": "chat", "name": "Assistant", "sub": "the service you choose"},
-    {"id": "updates", "kind": "net", "icon": "down", "name": "Updates", "sub": "new versions", "code": ["tools/release-watch"], "note": "Daily: what is ready by midday is out in the evening, and a script on GitHub checks that it arrived and starts failed steps again."},
-    {"id": "splice", "kind": "net", "icon": "net", "name": "Splice", "sub": "samples", "code": ["native/app/splice"]},
-    {"id": "feedback", "kind": "net", "icon": "chat", "name": "Feedback", "sub": "reports to the makers", "code": ["native/app/feedback", "native/app/crash", "native/app/share", "feedback", "tools/bugs", "tools/use-log"], "note": "Crash and performance reports, and what Fortuan learned from playing (counts only), go out only when you say so. A script puts the same ones together and opens what is new; that starts a repair. Record what I do, off unless switched on, keeps a small log of what is done."},
-    {"id": "signin", "kind": "net", "icon": "net", "name": "Sign-in", "sub": "an account if you want one", "status": "building", "code": ["login"], "note": "The server is written: one-button mail, Amazon SES with five services as backups, Google, Microsoft, Discord, GitHub, passkeys. Not online yet, and the app has no window for it yet."},
-    {"id": "labs", "kind": "net", "icon": "net", "name": "Labs", "sub": "sound and design picks", "about": false, "list": ["Sound Lab, straight to the DAC", "Desktop SDK", "The same picks on phone and here", "Notes by voice"], "code": ["native/app/labs"]},
-    {"id": "together", "kind": "song", "icon": "file", "name": "Work together", "sub": "a folder you share", "list": ["Take turns, or send and accept", "Finished sound where a plug-in is missing", "Sets for and from Ableton Live"], "code": ["native/app/together", "native/app/song/finished.cpp", "native/app/imports/als_write.cpp"]}
+    {
+     "id": "claude",
+     "kind": "net",
+     "icon": "chat",
+     "name": "Your Claude",
+     "sub": "works on your song",
+     "code": [
+      "native/app/ai"
+     ],
+     "note": "Claude on this computer uses the assistant's tools, on the user's own plan. Off until added."
+    },
+    {
+     "id": "assistant",
+     "kind": "net",
+     "icon": "chat",
+     "name": "Assistant",
+     "sub": "a team of animals",
+     "code": [
+      "native/app/ai/team.cpp",
+      "native/app/arrange/animals.cpp"
+     ],
+     "note": "One engine, a helper per job; runs on the service you choose."
+    },
+    {
+     "id": "updates",
+     "kind": "net",
+     "icon": "down",
+     "name": "Updates",
+     "sub": "new versions",
+     "code": [
+      "native/app/frame/updater.cpp",
+      "tools/native-app/make_manifest.py",
+      "tools/native-app/keep_older.py",
+      "tools/native-app/hand_publish.py"
+     ],
+     "note": "Updates and older versions come from downloads.fortuan421.com first, with GitHub as a fallback. The app checks file size and SHA-256 before unpacking."
+    },
+    {
+     "id": "splice",
+     "kind": "net",
+     "icon": "net",
+     "name": "Splice",
+     "sub": "samples",
+     "code": [
+      "native/app/splice"
+     ]
+    },
+    {
+     "id": "feedback",
+     "kind": "net",
+     "icon": "chat",
+     "name": "Feedback",
+     "sub": "reports to the makers",
+     "code": [
+      "native/app/feedback",
+      "native/app/crash",
+      "native/app/share",
+      "feedback",
+      "tools/bugs",
+      "tools/use-log"
+     ],
+     "note": "Crash and performance reports, and what Fortuan learned from playing (counts only), go out only when you say so. A script puts the same ones together and opens what is new; that starts a repair. Record what I do, off unless switched on, keeps a small log of what is done."
+    },
+    {
+     "id": "signin",
+     "kind": "net",
+     "icon": "net",
+     "name": "Sign-in",
+     "sub": "an account if you want one",
+     "status": "building",
+     "code": [
+      "login"
+     ],
+     "note": "Email, Google, Microsoft, Discord, GitHub and passkeys. Private Users page and app count are in draft. Account window is in a separate pull request."
+    },
+    {
+     "id": "daily-run",
+     "kind": "net",
+     "icon": "net",
+     "name": "Daily App Count",
+     "sub": "one flag when you opt in",
+     "status": "building",
+     "about": false,
+     "code": [
+      "native/app/core",
+      "login"
+     ],
+     "note": "The app remembers its first launch per UTC day. The server keeps only the total. Off to start."
+    },
+    {
+     "id": "labs",
+     "kind": "net",
+     "icon": "net",
+     "name": "Labs",
+     "sub": "sound and design picks",
+     "about": false,
+     "list": [
+      "Sound Lab, straight to the DAC: key layouts, melodies that learn your taste",
+      "Desktop SDK",
+      "The same picks on phone and here",
+      "Notes by voice"
+     ],
+     "code": [
+      "native/app/labs"
+     ]
+    },
+    {
+     "id": "together",
+     "kind": "song",
+     "icon": "file",
+     "name": "Work together",
+     "sub": "a folder you share",
+     "list": [
+      "Take turns, or send and accept",
+      "Finished sound where a plug-in is missing",
+      "Sets for and from Ableton Live"
+     ],
+     "code": [
+      "native/app/together",
+      "native/app/song/finished.cpp",
+      "native/app/imports/als_write.cpp"
+     ]
+    }
    ]
   }
  ],
  "wires": [
-  {"from": "phone", "to": "screen", "kind": "net", "both": true},
-  {"from": "screen", "to": "visuals", "kind": "notes"},
-  {"from": "hands", "to": "instruments", "kind": "notes"},
-  {"from": "midi", "to": "instruments", "kind": "notes"},
-  {"from": "instruments", "to": "song", "kind": "notes"},
-  {"from": "screen", "to": "mod", "kind": "notes"},
-  {"from": "mic", "to": "record", "kind": "sound"},
-  {"from": "files", "to": "song", "kind": "song"},
-  {"from": "screen", "to": "song", "kind": "song", "both": true},
-  {"from": "song", "to": "playback", "kind": "song"},
-  {"from": "effects", "to": "gear", "kind": "sound", "both": true},
-  {"from": "mixgraph", "to": "out", "kind": "sound"},
-  {"from": "playback", "to": "instruments", "kind": "sound"},
-  {"from": "instruments", "to": "effects", "kind": "sound"},
-  {"from": "effects", "to": "plugins", "kind": "sound"},
-  {"from": "plugins", "to": "mixgraph", "kind": "sound"}
+  {
+   "from": "phone",
+   "to": "screen",
+   "kind": "net",
+   "both": true
+  },
+  {
+   "from": "screen",
+   "to": "visuals",
+   "kind": "notes"
+  },
+  {
+   "from": "hands",
+   "to": "instruments",
+   "kind": "notes"
+  },
+  {
+   "from": "midi",
+   "to": "instruments",
+   "kind": "notes"
+  },
+  {
+   "from": "instruments",
+   "to": "song",
+   "kind": "notes"
+  },
+  {
+   "from": "screen",
+   "to": "mod",
+   "kind": "notes"
+  },
+  {
+   "from": "mic",
+   "to": "record",
+   "kind": "sound"
+  },
+  {
+   "from": "files",
+   "to": "song",
+   "kind": "song"
+  },
+  {
+   "from": "screen",
+   "to": "song",
+   "kind": "song",
+   "both": true
+  },
+  {
+   "from": "song",
+   "to": "playback",
+   "kind": "song"
+  },
+  {
+   "from": "effects",
+   "to": "gear",
+   "kind": "sound",
+   "both": true
+  },
+  {
+   "from": "mixgraph",
+   "to": "out",
+   "kind": "sound"
+  },
+  {
+   "from": "playback",
+   "to": "instruments",
+   "kind": "sound"
+  },
+  {
+   "from": "instruments",
+   "to": "effects",
+   "kind": "sound"
+  },
+  {
+   "from": "effects",
+   "to": "plugins",
+   "kind": "sound"
+  },
+  {
+   "from": "plugins",
+   "to": "mixgraph",
+   "kind": "sound"
+  }
  ],
  "platforms": "Mac, Windows, Linux and Fortuan OS",
  "next": [
-  {"name": "Fortuan OS: a processor core only for sound", "what": "Then 64 samples at a time in place of 128: 1.3 ms, not 2.7."},
-  {"name": "Notes counted", "what": "A test that plays a million notes and finds every lost or stuck one."}
+  {
+   "name": "Fortuan OS: a processor core only for sound",
+   "what": "Then 64 samples at a time in place of 128: 1.3 ms, not 2.7."
+  }
  ],
  "goals": [
-  {"big": "0.1 ms", "what": "Key to sound engine, also with a busy screen", "now": "0.03 ms typical, 0.07 ms in 99 of 100", "how": "Mac mini, a test program as the keyboard. In 1.871.", "measured": true},
-  {"big": "3 ms", "what": "Key to sound, Fortuan OS with a fast card", "now": "Not measured", "how": "Needs 64 samples or fewer: 128 alone is 2.7 ms."},
-  {"big": "0", "what": "Lost or stuck notes in 1 million", "now": "Not measured"},
-  {"big": "240", "what": "Pictures a second, none dropped", "now": "Not measured"},
-  {"big": "1,000 h", "what": "Without a crash", "now": "Not measured"}
+  {
+   "big": "0.1 ms",
+   "what": "Key to sound engine, also with a busy screen",
+   "now": "0.03 ms typical, 0.07 ms in 99 of 100",
+   "how": "Mac mini, a test program as the keyboard. In 1.871.",
+   "measured": true
+  },
+  {
+   "big": "3 ms",
+   "what": "Key to sound, Fortuan OS with a fast card",
+   "now": "Not measured",
+   "how": "Needs 64 samples or fewer: 128 alone is 2.7 ms."
+  },
+  {
+   "big": "0",
+   "what": "Lost or stuck notes in 1 million",
+   "now": "Live engine check in CI",
+   "how": "Counts strikes and releases at two instruments."
+  },
+  {
+   "big": "240",
+   "what": "Pictures a second, none dropped",
+   "now": "Not measured"
+  },
+  {
+   "big": "1,000 h",
+   "what": "Without a crash",
+   "now": "Not measured"
+  }
  ]
 }

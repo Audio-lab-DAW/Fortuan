@@ -27,6 +27,8 @@
 #include "devices/design.h"
 #include "devices/emblems.h"
 #include "devices/fx_cards.h"
+#include "devices/gaia_bodies.h"
+#include "devices/gaia_time.h"
 #include "devices/gauge.h"
 #include "devices/heard.h"
 #include "devices/inst_pics.h"
@@ -36,6 +38,7 @@
 #include "devices/mods.h"
 #include "devices/song_link.h"
 #include "json.h"
+#include "../../engine/core/earth.h"
 #include "devices/catalog.h"
 #include "devices/panel.h"
 #include "devices/track_pick.h"
@@ -70,6 +73,7 @@ std::vector<float> madeReport(const std::string& type, double t, bool quiet = fa
   if (type == "chorus") return {(float)std::fmod(t * 6.7, 1.), (float)std::fmod(t * 5.7, 1.), 1, quiet ? 0.f : .4f, .4f};  // Rotary: its horn, its drum, how fast, what comes out and goes in
   const float w = .5f + .5f * (float)std::sin(t * 9), lin = quiet ? 0 : .3f + .5f * w, cut = quiet ? 0 : -3 - 9 * w;
   if (type == "comp") return {cut, lin};
+  if (type == "gaia") return {quiet ? 0 : lin, 9000, 12, 0, 0};  // how loud its ringing is, its cutoff, the hour that lights the globe, where Ceremony counts, its rounds
   if (type == "limit") return {lin * 2, std::min(lin * 2, .98f), quiet ? 1 : 1 - .5f * w};
   if (type == "slim") return {lin * 2, std::min(lin * 2, .89f), quiet ? 1 : 1 - .5f * w};
   if (type == "mlim") return {lin * 2, std::min(lin * 2, .89f), quiet ? 1 : .6f, cut / 4, cut / 6, cut / 5, 0, 1.2f, 2.1f};
@@ -363,7 +367,7 @@ void instPresets() {
       if (back.size() != 1 || !back[0].same(list[0]) || back[0].preset != p.id) { ++bad; if (first.empty()) first = d.type + "/" + p.id + " reopened"; }
     }
   }
-  check(with == 54 && n == 2221, "instrument presets: 2221 in 54 instruments");
+  check(with == 55 && n == 2314, "instrument presets: 2314 in 55 instruments");
   check(bad == 0, "instrument presets reach the song unchanged: " + first);
   // two names in one effect's list never stand for the same settings (the Clipper had lost fifteen presets' values that way)
   {
@@ -1310,6 +1314,81 @@ static void extrasPics(const std::string& out) {
   check(SkPngEncoder::Encode(&f, pm, {}), "extras: the page of pictures");
 }
 
+// Gaia: every body it can show, the panel with its groups, the time of saving (devices/gaia_bodies.h, gaia_time.h)
+void gaiaChecks(const std::string& out) {
+  const DeviceDef *inst = Catalog::get().inst("gaia"), *fx = Catalog::get().fx("gaia");
+  check(inst && fx, "Gaia: in the catalog");
+  if (!inst || !fx) return;
+  // every tone and body of the lists is one the engine and the picture know
+  for (const DeviceDef* d : {inst, fx}) {
+    for (auto& [o, name] : d->choice("tone")->opts) check(o == "off" || (al::earth::toneHz(o) > 0 && bodyIs(al::earth::bodyOf("tone", o))), "Gaia: the tone " + o + " has its Hz and a body");
+    for (auto& [o, name] : d->choice("body")->opts) check(o == "tone" || bodyIs(o), "Gaia: the body " + o + " can be drawn");
+    check(d->choice("body")->opts.size() == bodyIds().size() + 1 && d->choice("tone")->opts.size() == std::size(al::earth::kTones) + 1, "Gaia: none is missing from the lists");
+  }
+  constexpr int P = 360, C = 5;
+  auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(P * C, P * 3, SkColorSpace::MakeSRGB()));
+  surf->getCanvas()->clear(0xff07090d);
+  std::vector<uint32_t> seen;
+  for (size_t i = 0; i < bodyIds().size(); ++i) {
+    const std::string& id = bodyIds()[i];
+    auto im = bodyImage(id, P, 0, id == "moon" ? 0 : id == "pluto" ? 32 : 15, {-15, 12}, 9.5);
+    SkPixmap pm;
+    check(im && im->peekPixels(&pm), "Gaia: " + id + " is drawn");
+    if (!im) continue;
+    double sum = 0, sq = 0;
+    int in = 0;
+    uint32_t mark = 0;
+    for (int y = 0; y < P; y += 3) for (int x = 0; x < P; x += 3) {
+      const uint32_t c = *pm.addr32(x, y);
+      if (SkColorGetA(c) < 250) continue;
+      const double l = ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3.0;
+      sum += l, sq += l * l, ++in, mark = mark * 31 + c;
+    }
+    const double mean = in ? sum / in : 0, dev = in ? std::sqrt(std::max(0.0, sq / in - mean * mean)) : 0;
+    check(in > 400 && mean > 25 && dev > 8 && mean < 235, "Gaia: " + id + " is lit and has its map (" + std::to_string((int)mean) + ", " + std::to_string((int)dev) + ")");
+    check(std::find(seen.begin(), seen.end(), mark) == seen.end(), "Gaia: " + id + " looks like no other");
+    seen.push_back(mark);
+    surf->getCanvas()->drawImage(im, (float)(i % C) * P, (float)(i / C) * P);
+  }
+  SkPixmap pm;
+  surf->peekPixels(&pm);
+  SkFILEWStream f((out + "/gaia-bodies.png").c_str());
+  check(SkPngEncoder::Encode(&f, pm, {}), "Gaia: the page of bodies");
+  check(bodyKept("moon", 300, 10, 0, {}, 8) == bodyKept("moon", 300, 10.05, 0, {}, 8) && bodyKept("moon", 300, 10, 0, {}, 8) != bodyKept("moon", 300, 12, 0, {}, 8), "Gaia: drawn anew only when it has turned");
+  // Ceremony is folded away until it is on
+  for (const DeviceDef* d : {inst, fx}) for (bool on : {false, true}) {
+    Rig r(1500, 250);
+    DeviceHost host;
+    host.remotesView = [](const std::string&) { return std::pair<bool, int>(false, 0); };
+    host.setRemotesView = [](const std::string&, bool, int) {};
+    host.change = host.difference = host.modulators = [](const std::string&) {};
+    DeviceState s = DeviceState::fresh(*d, "g1");
+    s.inst = d->inst;
+    s.s["cere"] = on ? "on" : "off";
+    s.s["tone"] = on ? "moon" : "saturn";
+    auto* p = r.root->add<DevicePanel>(*d, s, &host);
+    r.settle();
+    const std::string kind = d->inst ? "inst" : "fx";
+    float width[2] = {};
+    for (int i = 0; i < (int)d->tabs.size(); ++i) {
+      p->selectTab(i);
+      r.settle();
+      if (d->tabs[(size_t)i].name == "Ceremony") width[on] = p->frame().width();
+      if (on || d->tabs[(size_t)i].name == "Ceremony") r.png(out + "/gaia-" + kind + (on ? "-on-" : "-off-") + d->tabs[(size_t)i].name + ".png");
+    }
+    check(on ? width[1] > 1000 : width[0] > 0 && width[0] < 1000, "Gaia: Ceremony's groups show only while it is on (" + kind + ")");
+  }
+  // the time of saving: written into every Gaia that asks for it, wherever it stands, and into no other
+  fm::Value S;
+  std::string e;
+  fm::json::read(R"({"tracks":[{"id":"a","inst":{"type":"gaia","clock":"saved","utc":-5,"cut":900},"fx":[{"id":"r","type":"frack","p":{"on":1},"fx":[{"id":"g","type":"gaia","p":{"clock":"saved","utc":-5}}]}]},{"id":"b","inst":{"type":"gaia","clock":"set","utc":-5},"fx":[]}],"mfx":[{"id":"m","type":"gaia","p":{"clock":"saved"}}]})", S, e);
+  const fm::Value T = earthSavedSong(S), a = T.get("tracks").at(0), g = a.get("fx").at(0).get("fx").at(0).get("p");
+  check(a.get("inst").get("utc").num() >= 0 && a.get("inst").get("date").num() >= 1 && a.get("inst").get("cut").num() == 900, "Gaia: a save writes the time into the instrument");
+  check(g.get("utc").num() >= 0 && T.get("mfx").at(0).get("p").get("date").num() >= 1, "Gaia: into the effect inside a rack and on the Master too");
+  check(T.get("tracks").at(1).sameNode(S.get("tracks").at(1)), "Gaia: a set time stays as it is");
+  check(earthSavedSong(T.get("tracks").at(1)).sameNode(T.get("tracks").at(1)), "Gaia: nothing to do: the same song");
+}
+
 // the sound picture of an effect (sound_view.h): its button, what it shows of the sound, and Delta
 static void soundPictures(const std::string& out) {
   SoundView v;
@@ -1385,6 +1464,11 @@ int main(int argc, char** argv) {
   if (argc > 1 && std::string(argv[argc - 1]) == "--plate") {
     plateSheet(out);
     extrasPics(out);
+    std::printf("%d checks, %d failed\n", gChecks, gFails);
+    return gFails ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[argc - 1]) == "--gaia") {
+    gaiaChecks(out);
     std::printf("%d checks, %d failed\n", gChecks, gFails);
     return gFails ? 1 : 0;
   }
@@ -1727,7 +1811,7 @@ int main(int argc, char** argv) {
       maxW = std::max(maxW, (int)box.width());
       SkRect pic = p->picture()->winRect();
       const InstPic* ip = ownPic(d.type, inst);
-      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : (inst && d.type == "grid") || d.type == "grfx" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
+      check(std::fabs(pic.width() - (d.type == "eq" ? 440 : (inst && d.type == "grid") || d.type == "grfx" || d.type == "grnt" ? 640 : ip ? ip->width : 196)) < 0.5f && std::fabs(pic.height() - 202) < 0.5f, tag + ": picture keeps its size");
       if (p->mirrored()) check(pic.right() > box.right() - 8 && pic.left() > box.left() + 200, tag + ": picture on the right, the parameters left of it");
       else check(pic.left() < box.left() + 40, tag + ": picture on the left (after the side rail)");
       bool ok = true;
@@ -4732,6 +4816,7 @@ int main(int argc, char** argv) {
     check(dock->drawerOpen().empty(), "drawers: closing it again");
   }
 
+  gaiaChecks(out);
   std::printf("%d checks, %d failed\n", gChecks, gFails);
   return gFails ? 1 : 0;
 }

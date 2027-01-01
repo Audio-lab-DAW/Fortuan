@@ -18,6 +18,8 @@ on:
       - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
+      - 'native/tests/dac_render_check.cpp'
+      - 'native/tests/million_notes_check.cpp'
       - 'tools/native-app/**'
       - '.github/workflows/native-ui.yml'
   push:
@@ -29,6 +31,7 @@ on:
       - 'native/dsp/**'
       - 'native/model/**'
       - 'native/instruments/**'
+      - 'native/tests/dac_render_check.cpp'
       - 'tools/native-app/**'
       - '.github/workflows/native-ui.yml'
   workflow_dispatch:
@@ -75,11 +78,20 @@ jobs:
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           cmake -S native/app -B build -G Ninja -DSKIA_DIR="$SK" -DVST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" -DAL_SDK_EXAMPLES=ON
           cmake --build build
-          cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine > /dev/null
+          cmake --build build --target al-strict-synth al-clap-test al-lv2-test alengine aldacrendercheck almillionnotescheck > /dev/null
+      - name: Measure DAC render residual
+        run: |
+          report=$(build/engine-lab/aldacrendercheck)
+          printf '%s\n' "$report"
+          grep -Exq 'Drop threshold met: (yes|no)' <<< "$report"
+      - name: A million live notes reach and leave the instruments
+        run: build/engine-lab/almillionnotescheck
       - name: A CLAP plug-in computes on our own threads
         run: python3 tools/native-lab/clap_pool_check.py build/engine-lab/alengine "build/CLAP/Fortuan Test.clap"
       - name: App icon files
         run: python3 tools/native-app/check_icon.py
+      - name: No vague errors, no disabled button that reacts (docs/design/clear-controls.md)
+        run: python3 tools/native-app/check_clear.py
       - name: No new literal colours (a colour comes from the theme)
         run: python3 tools/native-app/check_colours.py
       - name: Headless checks (widget gallery script, dirty areas, idle = no frames, screenshots vs golden)
@@ -213,9 +225,23 @@ jobs:
           set -o pipefail
           build/fortuan_native_files_test --out nui-out/files --engine | tee files.txt
           build/fortuan_native_sound_test --out nui-out/sound | tee sound.txt
+          build/fortuan_native_daw_app_test --out nui-out/daw-app | tee daw-app.txt   # Fortuan Bridge: the app inside another DAW
           build/fortuan_native_stage_safe_test --out nui-out/stage-safe | tee stage-safe.txt
+          build/fortuan_native_edit_safe_test --out nui-out/edit-safe | tee edit-safe.txt
           build/fortuan_native_sound_test --out nui-out/sound-bt --bluetooth 1 | tee sound-bt.txt
           { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Decode IAMF exports with libiamf
+        env:
+          LIBIAMF_COMMIT: 63cafdd9b2d7bdba08cfeec2f008718198d7362e # v2.0.1
+        run: |
+          git init -q "$RUNNER_TEMP/libiamf"
+          git -C "$RUNNER_TEMP/libiamf" fetch -q --depth 1 https://github.com/AOMediaCodec/libiamf.git "$LIBIAMF_COMMIT"
+          git -C "$RUNNER_TEMP/libiamf" checkout -q --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/libiamf" submodule update --init --recursive --depth 1
+          cmake -S "$RUNNER_TEMP/libiamf/code" -B "$RUNNER_TEMP/iamf-build" -G Ninja \
+            -DIAMF_TEST_TOOL=ON -DIAMF_ENABLE_BINAURALIZER=OFF -DENABLE_BUILD_CODECS=OFF
+          cmake --build "$RUNNER_TEMP/iamf-build" --target iamfdec
+          python3 tools/native-app/check_iamf.py "$RUNNER_TEMP/iamf-build/test/tools/iamfdec/iamfdec" nui-out/files
       - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
         run: |
           set -o pipefail
@@ -330,8 +356,10 @@ jobs:
           build/fortuan_native_parts_test --out nui-out/parts-tempo --engine tempo
       - name: Recording in Live - a new song of what was played against what was heard, layers of notes and sound
         run: |
+          build/fortuan_native_play_style_test
           build/fortuan_native_liverec_test --out nui-out/liverec
           build/fortuan_native_liverec_test --out nui-out/liverec-layers --engine layers
+          build/fortuan_native_liverec_test --out nui-out/liverec-split --engine split
           build/fortuan_native_liverec_test --out nui-out/liverec-stage --engine stage
       - name: Song time, sections, markers, scenes as a song (task W1-C)
         run: |
@@ -839,6 +867,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           build/Release/fortuan_native_stage_safe_test.exe --out nui-out/stage-safe
+          build/Release/fortuan_native_edit_safe_test.exe --out nui-out/edit-safe
       - name: Controller checks
         if: ${{ !cancelled() }}
         run: |
@@ -860,6 +889,7 @@ jobs:
           mkdir -p pkg/"Fortuan Native"
           cp "build/Release/Fortuan Native.exe" build/Release/icudtl.dat build/Release/*-OFL.txt pkg/"Fortuan Native"/
           cp -r build/Release/bench pkg/"Fortuan Native"/   # task NBM: the benchmark B1 songs
+          [ -d build/Release/daw-bridge ] && cp -r build/Release/daw-bridge pkg/"Fortuan Native"/   # Fortuan Bridge, the plug-in for other DAWs
           cp -r build/Release/licences pkg/"Fortuan Native"/   # the licence, notices and added terms
           cp build/Release/fortuan-singer.exe pkg/"Fortuan Native"/   # Vocal's real singers: the app looks for it beside itself
           (cd pkg && 7z a -bd -tzip ../Fortuan-Native-windows-x64.zip "Fortuan Native" > /dev/null)
@@ -957,6 +987,11 @@ jobs:
           rm -rf "$RUNNER_TEMP/vst3sdk"
           for i in 1 2 3; do git clone --quiet --depth 1 --branch v3.8.1_build_84 --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git "$RUNNER_TEMP/vst3sdk" && break; rm -rf "$RUNNER_TEMP/vst3sdk"; sleep $((i * 20)); done
           VST3_SDK_ROOT="$RUNNER_TEMP/vst3sdk" bash tools/native-app/build_mac.sh "$HOME/skia" nui-out
+      - name: Measure DAC render residual
+        if: github.event_name != 'workflow_dispatch' || inputs.machine != 'own'
+        run: |
+          cmake --build "$TB" --target aldacrendercheck
+          "$TB/engine-lab/aldacrendercheck"
       - name: Compile cache use
         if: always() && env.CCACHE_DIR != ''
         run: ccache --show-stats
@@ -995,6 +1030,7 @@ jobs:
           run pianoroll --song tools/test-songs/Fractals_remake.audiolab
           ( set -o pipefail; $TB/fortuan_native_files_test --out nui-out/files | tail -3 )
           $TB/fortuan_native_stage_safe_test --out nui-out/stage-safe   # a pulled-out card, a recording after a power cut
+          $TB/fortuan_native_edit_safe_test --out nui-out/edit-safe     # killed while it plays: every edit comes back
           $TB/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)
         run: |

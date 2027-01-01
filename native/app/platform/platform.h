@@ -174,6 +174,7 @@ struct WindowTop {
   bool menu = false;          // the button that opens the menu bar, at the left end of the room
   bool buttons = false;       // minimize, maximize and close, over the room at the right
   bool maximized = false;
+  float corner = 10;          // the radius of the window's own round corners (macOS 26 rounds them more)
 };
 // What is at a point of that row for the platform: empty places of it move the window.
 enum class WindowPart : uint8_t { None, Drag, Minimize, Maximize, Close };

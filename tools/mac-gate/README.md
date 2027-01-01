@@ -12,6 +12,7 @@ the local AI then; now it knows every program of ours.
     ~/.fortuan-gate/heavy --name "what it is" -- command ...
     ~/.fortuan-gate/heavy --analysis --name "what it is" -- command ...    scans, listening, music AI: only while nobody uses the Mac
     ~/.fortuan-gate/gate.py status
+    ~/.fortuan-gate/gate.py away | back       Ilja says they are leaving (a walk): analysis and the local AI start at once
     ~/.fortuan-gate/gate.py pause [hours]      everything of ours stands still; ~/.fortuan-gate/gate.py go lets it on
 
 | Rule | Value |
@@ -22,10 +23,10 @@ the local AI then; now it knows every program of ours.
 | Memory gets short (under 35 % free) | 2 compilers |
 | Memory of a job | 6 GB, `--mem` for less |
 | Priority beside Ilja | macOS's background class: the 6 small cores and slow disk access only |
-| Starts only with | 45 % of memory free, less than 2 GB swapped out (counts only under 50 % free), 12 GB of disk free, the local AI out of memory |
+| Starts only with | 45 % of memory free (35 % for analysis and `--beside-ai` jobs with nobody there), less than 2 GB swapped out (counts only under 50 % free), 12 GB of disk free, the local AI out of memory |
 | Local AI and analysis (Ilja, 31 Dec) | only after 10 minutes without mouse or keyboard and with no film playing. When Ilja is back: the AI leaves memory at once, `--analysis` jobs are held, and ended if they hold over 2 GB or have a window (held, it would look frozen) |
 | A film playing | an app that keeps the screen on. Not counted: programs of the running job or of our threads, and Fortuan with `--bench` or `--selftest` |
-| Local AI (6 GB, never beside a job) | loads with 55 % of memory free; after a memory stop it rests 10 minutes |
+| Local AI (4 GB; beside no job but a `--beside-ai` one) | loads with 38 % of memory free; after a memory stop it rests 10 minutes |
 | Programs of ours that never asked | any that hold over 1 GB or work steadily for 3 minutes count as analysis: held beside Ilja, ended there over 2 GB, and over 6 GB always. Git is never held: it is ended only over 6 GB or when memory is short |
 
 An analysis must be able to stand still for hours or be ended: save after each file and carry on from there. A LaunchAgent may queue jobs through

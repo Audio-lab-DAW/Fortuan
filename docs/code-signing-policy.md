@@ -23,4 +23,4 @@ Everyone with one of these roles must use multi-factor authentication for GitHub
 See the [privacy policy](../PRIVACY.md).
 
 ## Reporting a problem
-If a signed file looks wrong, open an [issue](https://github.com/Fortuan421/Fortuan/issues), or write to SignPath at support@signpath.io.
+If a signed file looks wrong, open an [issue](https://github.com/Fortuan421/Fortuan/issues), or write to [hello@fortuan421.com](mailto:hello@fortuan421.com) or to SignPath at support@signpath.io.

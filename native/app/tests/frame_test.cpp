@@ -567,9 +567,9 @@ void testUpdater(const std::string& out) {
   r.settle(0.3);
   check(r.findAny("New update available") != nullptr, "Updates window: 'New update available'");
   r.shot("updates");
-  check(r.findAny("Installed") != nullptr && r.findAny("99.5") != nullptr && r.findAny("Last checked") != nullptr && r.findAny("Today") != nullptr, "Updates window: installed, newest and last checked stand in their boxes");
+  View* steps = r.findAny("update steps");
+  check(!steps || steps->hidden(), "Updates window: no step line before an update is on its way");
   check(r.findAny("New window") != nullptr && r.findAny("Older") == nullptr, "Updates window: what is new, only what is newer than this version");
-  check(r.findAny("Fortuan is 212 MB on this computer") != nullptr, "Updates window: the size of the app");
   check(r.fr().prefs.number("updates.checked") > 1.6e9, "The time of the last look is kept");
   r.click(r.findAny("Update and restart"));
   r.settle(0.3);
@@ -907,6 +907,30 @@ void testUpdater(const std::string& out) {
     check(w && q.findAny("Updated to Fortuan " + cur) != nullptr && q.findAny("Here is what changed since 1.866.") != nullptr && q.findAny("logo") != nullptr,
           "What is new: after an update the window says so, and the logo stands");
     q.shot("updates-updated");
+    auto seen = [&](const char* n) { View* v = q.findAny(n); return v && !v->hidden(); };
+    check(!seen("update steps") && !seen("Copy") && !seen("Turn on automatic updates"), "What is new: no step line, no extras");
+    {  // one big change, and back
+      View* one = nullptr;
+      std::function<void(View*)> walk = [&](View* v) {
+        if (v->hidden()) return;
+        if (!one && v->describe().rfind("highlight ", 0) == 0) one = v;
+        for (auto& k : v->children()) walk(k.get());
+      };
+      walk(w);
+      if (one) {
+        q.click(one);
+        q.settle(0.4);
+        check(seen("\xE2\x80\xB9 Back"), "What is new: a big change opens on its own page");
+        q.shot("updates-feature");
+        q.click(q.findAny("\xE2\x80\xB9 Back"));
+        q.settle(0.4);
+      }
+    }
+    if (seen("All changes \xE2\x80\xBA")) {
+      q.click(q.findAny("All changes \xE2\x80\xBA"));
+      q.settle(0.4);
+      q.shot("updates-all");
+    }
     {  // the sentence comes under the pointer and moves nothing
       View* list = w;
       std::vector<View*> rows;
@@ -948,15 +972,19 @@ void testUpdater(const std::string& out) {
     const SkRect told = w ? w->winRect() : SkRect();
     q.settle(20);
     check(q.findAny("updates") != nullptr, "What is new: it does not go away by itself");
+    q.click(q.findAny("Done"));
+    q.settle(0.3);
+    check(q.findAny("updates") == nullptr && q.fr().prefs.text("updates.seen") == cur, "What is new: Done closes it");
+    q.fr().cmds.run("help.checkUpdates");  // the switch stands on the update page
+    q.settle(0.3);
     q.click(q.findAny("Turn on automatic updates"));
     q.settle(0.3);
     check(q.fr().prefs.flag("general.autoUpdate") && q.findAny("Automatic updates are on") != nullptr, "The quiet button switches automatic updates on");
     q.click(q.findAny("Automatic updates are on"));
     q.settle(0.3);
     check(!q.fr().prefs.flag("general.autoUpdate"), "A second click switches them off again");
-    q.click(q.findAny("Done"));
+    q.closeAll();
     q.settle(0.3);
-    check(q.findAny("updates") == nullptr && q.fr().prefs.text("updates.seen") == cur, "What is new: Done closes it");
     q.fr().lookForNews(false);
     check(!q.fr().hasNews(), "What is new: shown once");
     q.fr().cmds.run("help.checkUpdates");

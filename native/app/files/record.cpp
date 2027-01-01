@@ -345,7 +345,8 @@ void FileServices::installRecord() {
       if (!on) beat = fixedEnd(&pass);
       else return;
     }
-    if (on) fNotes.noteOn(track, p, v, beat, pass); else fNotes.noteOff(track, p, beat, pass);
+    if (on) fNotes.noteOn(track, p, v, beat, pass, song::takeAttack, -1, song::takeOwner);
+    else fNotes.noteOff(track, p, beat, pass, song::takeOwner);
   };
   fArr->onPlayedExpr = [this](const std::string& track, int p, char kind, float v, double age) {
     if (fRec != RecOn || std::find(fRecNotes.begin(), fRecNotes.end(), track) == fRecNotes.end()) return;
@@ -408,6 +409,7 @@ void FileServices::installRecord() {
         tick("Layers when a track is armed, else a new song", to.empty() || to == "auto", "live.recordTo.auto");
         tick("Always a new song, with the armed tracks in it", to == "song", "live.recordTo.song");
         tick("Always layers into part that plays", to == "part", "live.recordTo.part");
+        tick("Split layers by play style", fFrame.prefs.flag("live.splitStyles"), "live.splitStyles");
         { MenuItem m; m.label = "Make a song of what was just played"; m.disabled = fArr->liveLog.log.empty(); m.run = [this] { fFrame.cmds.run("live.keep"); }; items.push_back(m); }
         items.push_back({"-"});
       }
@@ -515,21 +517,31 @@ void FileServices::toggleRecord() {
     double now = e.heardBeat(0, &pass);
     if (fVoice) fVoice->recordEnds();
     if (fFixDone) now = fixedEnd(&pass);
-    fNotes.write(s, true, now, pass);
-    if (fFixDone && !fLoopOn) fNotes.fitClips(s, s.sigs.pos(s.sigs.nearestBar(fFixFrom) + 1e-6).start, now);
+    fRec = RecStopping;
+    fFinishRecordBy = fWin.now() + .15;
+    const auto writeNotes = [this, now, pass] {
+      if (auto* song = fArr->song(); song && song == fRecSong) {
+        fNotes.write(*song, true, now, pass);
+        if (fFixDone && !fLoopOn) fNotes.fitClips(*song, song->sigs.pos(song->sigs.nearestBar(fFixFrom) + 1e-6).start, now);
+      }
+    };
     if (!fRecAudio.empty()) {
-      fRec = RecStopping;
-      e.recordStop([this](bool ok, std::string res) {
-        bool parsed = false;
-        Json j = Json::parse("{" + res + "}", &parsed);
-        int n = 0, first = -1;
-        std::string err = ok ? "" : recordProblem(res);
-        if (ok && parsed && j.find("takes") && fArr->song() == fRecSong) { placeTakes(*j.find("takes"), n, first, err); safe.ended(); }
-        endRecord(n, first, err);
+      e.recordStop([this, writeNotes](bool ok, std::string res) {
+        fFinishRecord = [this, writeNotes, ok, res = std::move(res)] {
+          writeNotes();
+          bool parsed = false;
+          Json j = Json::parse("{" + res + "}", &parsed);
+          int n = 0, first = -1;
+          std::string err = ok ? "" : recordProblem(res);
+          if (ok && parsed && j.find("takes") && fArr->song() == fRecSong) { placeTakes(*j.find("takes"), n, first, err); safe.ended(); }
+          endRecord(n, first, err);
+        };
+        finishRecordWhenReady();
       });
       return;
     }
-    endRecord(0, -1, "");
+    fFinishRecord = [this, writeNotes] { writeNotes(); endRecord(0, -1, ""); };
+    finishRecordWhenReady();
     return;
   }
   if (fRec != RecOff) return;
@@ -721,6 +733,7 @@ void FileServices::endRecord(int takes, int first, const std::string& err) {
 
 void FileServices::writePass(bool) {
   song::Song* s = fArr->song();
+  fNotes.readPitches(fArr->engine());
   const std::vector<std::string> ids = fNotes.write(*s);
   if (ids.empty()) return;
   fArr->edited(false);
@@ -792,7 +805,9 @@ void FileServices::hearLater() {
 
 void FileServices::recTick() {
   fLive->tick();
+  if (fRec == RecStopping) { finishRecordWhenReady(); return; }
   if (fRec != RecOn) return;
+  fNotes.readPitches(fArr->engine());
   song::Song* s = fArr->song();
   if (s != fRecSong) {  // another song was opened: the notes have no place any more
     fNotes.begin(0, false, 0, 0);
@@ -843,6 +858,19 @@ void FileServices::recTick() {
   };
   for (auto& id : fRecAudio) row(id);
   for (auto& id : fRecNotes) row(id);
+}
+
+void FileServices::finishRecordWhenReady() {
+  if (!fFinishRecord) return;
+  if (fArr->song() == fRecSong) {
+    fNotes.readPitches(fArr->engine());
+    if (fNotes.pendingPitches() && fWin.now() < fFinishRecordBy) {
+      fWin.wakeAt(fTick.get(), std::min(fWin.now() + .01, fFinishRecordBy));
+      return;
+    }
+  }
+  auto finish = std::exchange(fFinishRecord, {});
+  finish();
 }
 
 void FileServices::drawTake(SkCanvas* c, const SkRect& area) {

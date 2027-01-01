@@ -1,22 +1,24 @@
 #!/usr/bin/python3
 """One gate for all heavy background work on Ilja's Mac mini, and the watchdog behind it. See README.md.
-  gate.py run [--name N] [--analysis] [--jobs N] [--mem GB] [--wait MIN] -- command ...
+  gate.py run [--name N] [--analysis] [--beside-ai] [--jobs N] [--mem GB] [--wait MIN] -- command ...
   gate.py pause [HOURS]   hold everything of ours now (no hours: until 'go');  gate.py go: carry on
   gate.py status          what runs, what is allowed right now, and why
+  gate.py away | back   Ilja says they are leaving: analysis and the local AI start now, not after the quiet wait
   gate.py watch           the watchdog (LaunchAgent com.fortuan.gate)
   gate.py runner-start    GitHub runner hook: the job passes the same gate
 Exit 75 = the gate did not start the job, or stopped it: use GitHub's Mac, or try again later."""
 import ctypes, ctypes.util, fcntl, json, os, re, signal, struct, subprocess, sys, time
 
 HOME = os.environ.get("GATE_HOME") or os.path.expanduser("~/.fortuan-gate")
-LOCK, JOB, LOG, NOAI, BEAT, OFF, ROOM, PAUSE, HELD = (os.path.join(HOME, f) for f in ("lock", "job.json", "gate.log", "no-ai", "beat", "closed", "room.json", "pause", "held.json"))
+LOCK, JOB, LOG, NOAI, BEAT, OFF, ROOM, PAUSE, HELD, LEAVING = (os.path.join(HOME, f) for f in ("lock", "job.json", "gate.log", "no-ai", "beat", "closed", "room.json", "pause", "held.json", "leaving"))
 FAKE = os.environ.get("GATE_FAKE")  # tests only: a JSON file with made-up readings
 GB = 1 << 30
 
 START_LEVEL = 45      # % of memory that must be free before a job starts (16 GB: about 7 GB)
+AWAY_LEVEL = 35       # the same for analysis with nobody there: the Mac rests near 42 % (measured 31 Dec)
 STOP_LEVEL = 25       # below this the watchdog stops our work; macOS itself warns far later
 KILL_LEVEL = 12       # below this it is ended without waiting for a clean exit
-AI_LEVEL = 55         # the local model takes 6 GB: it is loaded only above this while Ilja is away
+AI_LEVEL = 38         # loading the 4 GB model at 41 % free left 45 % (macOS compresses the rest, 31 Dec); 55 never came
 AI_REST = 600         # after memory ran short the local AI waits this long, not loading again and again
 QUIET = 600           # seconds without input (and no video playing) before the local AI and analysis may work (Ilja, 31 Dec)
 OURS_MAX = 6 * GB     # one analysis may never hold more than this, day or night (31 Dec: ACE-Step held 12.3 GB)
@@ -93,6 +95,15 @@ def windows():  # the programs with a window on the screen now; None: could not 
 def shown(own):  # does one of these programs have a window? Stopped, it would look like a frozen app
     w = windows()
     return any(app(p) if w is None else p.pid in w for p in own)
+
+def leaving():  # Ilja said they are leaving; over with the first real input after 3 minutes
+    try:
+        age = time.time() - os.path.getmtime(LEAVING)
+    except OSError:
+        return False
+    if age > 180 and idle() < 30:
+        os.remove(LEAVING); return False
+    return True
 
 def paused():  # Ilja's own pause button, with or without an end
     try:
@@ -280,7 +291,7 @@ def job():  # the job inside the gate, or None
 def ai_loaded(ps):  # the model itself is the 'runner' child of 'ollama serve'
     return [p for p in ps.values() if p.name == "ollama" and p.ppid in ps and ps[p.ppid].name == "ollama"]
 
-def why_not(analysis=False):  # reasons a job may not start at this moment
+def why_not(analysis=False, beside_ai=False):  # reasons a job may not start at this moment
     r, out = reading(), []
     if os.path.exists(OFF):
         out.append("the gate is closed: " + open(OFF).read().strip())
@@ -288,22 +299,23 @@ def why_not(analysis=False):  # reasons a job may not start at this moment
         out.append("Ilja paused all background work")
     if analysis and not room()[2]:
         out.append("Ilja is using the Mac, analysis waits")
-    if r["level"] < START_LEVEL or r["pressure"] > 1:
-        out.append(f"only {r['level']} % of memory free, {START_LEVEL} needed")
+    need = AWAY_LEVEL if (analysis or beside_ai) and room()[2] else START_LEVEL
+    if r["level"] < need or r["pressure"] > 1:
+        out.append(f"only {r['level']} % of memory free, {need} needed")
     if swap_bad(r, SWAP_START):
         out.append(f"{r['swap'] / GB:.1f} GB swapped out")
     if r["disk"] < DISK_START:
         out.append(f"only {r['disk'] / GB:.0f} GB of disk free, {DISK_START // GB} needed")
     if time.time() - (os.path.getmtime(BEAT) if os.path.exists(BEAT) else 0) > 60:
         out.append("the watchdog is not running")
-    if ai_loaded(procs()):
+    if not beside_ai and ai_loaded(procs()):
         out.append(AI_IN)
     return out
 
 class Gate:
     """Holds the lock and looks after one job: its size, and as many compilers as the Mac can spare each second."""
-    def __init__(self, name, jobs=CORES, mem=6, wait=8, analysis=False):
-        self.analysis = analysis; self.name, self.mem = name, min(mem, 6) * GB
+    def __init__(self, name, jobs=CORES, mem=6, wait=8, analysis=False, beside_ai=False):
+        self.analysis, self.beside_ai = analysis, beside_ai; self.name, self.mem = name, min(mem, 6) * GB
         self.jobs = max(1, min(jobs, CORES)); self.wait = wait * 60
         self.fd = None
 
@@ -318,7 +330,7 @@ class Gate:
                 except OSError:
                     mine = False
                 if mine:
-                    why = why_not(self.analysis)
+                    why = why_not(self.analysis, self.beside_ai)
                     if why == [AI_IN]:
                         open(ask, "w").close()
                     if not why:
@@ -337,7 +349,7 @@ class Gate:
 
     def look_after(self, root, alive, group):
         """Until alive() is False. group: end everything under root (our own command); else only its heavy programs (the runner)."""
-        json.dump({"gate": os.getpid(), "root": root, "name": self.name, "since": time.time()}, open(JOB + ".new", "w"))
+        json.dump({"gate": os.getpid(), "root": root, "name": self.name, "beside_ai": self.beside_ai, "since": time.time()}, open(JOB + ".new", "w"))
         os.rename(JOB + ".new", JOB)
         if os.path.exists(os.path.join(HOME, "stop")):
             os.remove(os.path.join(HOME, "stop"))  # meant for an earlier job
@@ -393,7 +405,7 @@ class Gate:
 def run(a):
     if os.environ.get("FORTUAN_GATE"):  # already inside
         os.execvp(a.command[0], a.command)
-    g = Gate(a.name or os.path.basename(a.command[0]), a.jobs, a.mem, a.wait, a.analysis)
+    g = Gate(a.name or os.path.basename(a.command[0]), a.jobs, a.mem, a.wait, a.analysis, a.beside_ai)
     why = g.enter()
     if why:
         print("gate: NOT started, " + why + ". Use GitHub's Mac, or try later.", file=sys.stderr); return 75
@@ -490,17 +502,18 @@ def tick(state):
             except (OSError, ValueError):
                 os.remove(os.path.join(HOME, f))
     # the local AI: never beside a job, and only with room for it
-    here = idle() < AWAY
+    gone = leaving()
+    here = idle() < AWAY and not gone
     # loading the model takes memory for a moment: with nobody there it gets about 6 s, unless it is really short
     dip = low and ai and not here and state["low"] < 4 and r["level"] >= 15 and r["pressure"] < 4 and r["disk"] >= DISK_STOP
-    quiet = not here and not paused() and idle() >= QUIET
-    if quiet and time.time() - state.get("asked", 0) > 30:
+    quiet = not here and not paused() and (gone or idle() >= QUIET)
+    if quiet and not gone and time.time() - state.get("asked", 0) > 30:
         state["asked"], state["video"] = time.time(), watching(ps, inside)
-    quiet = quiet and not state.get("video")
+    quiet = quiet and (gone or not state.get("video"))
     if low and ai and not dip:
         state["rest"] = time.time() + AI_REST
     need = 0 if ai else AI_LEVEL
-    ai_no = ("Ilja paused all background work" if paused() else "Ilja is using the Mac" if not quiet else "a build is running or waiting" if j or waiting else
+    ai_no = ("Ilja paused all background work" if paused() else "Ilja is using the Mac" if not quiet else "a build is running or waiting" if j and not j.get("beside_ai") or waiting else
              "too little memory or disk" if low and not dip else "memory was short, it rests for 10 minutes" if state.get("rest", 0) > time.time() else
              f"{r['level']} % of memory free, {need} needed" if r["level"] < need else "")
     if ai_no:
@@ -586,6 +599,8 @@ def main():
     s.add_argument("--jobs", type=int, default=CORES); s.add_argument("--mem", type=float, default=6); s.add_argument("--wait", type=float, default=8, help="minutes")
     s.add_argument("command", nargs=argparse.REMAINDER)
     s.add_argument("--analysis", action="store_true", help="scans, listening, music AI: works only while nobody uses the Mac")
+    s.add_argument("--beside-ai", action="store_true", help="a light job: the local AI may stay loaded beside it")
+    sub.add_parser("away"); sub.add_parser("back")
     s = sub.add_parser("pause"); s.add_argument("hours", nargs="?", type=float); sub.add_parser("go")
     s = sub.add_parser("runner-start"); s.add_argument("--wait", type=float, default=10)
     sub.add_parser("status"); sub.add_parser("watch"); a = ap.parse_args()
@@ -594,6 +609,13 @@ def main():
         if not a.command:
             ap.error("no command")
         return run(a)
+    if a.do == "away":
+        open(LEAVING, "w").close()
+        return print("away: analysis and the local AI start now, until the mouse or keys move (after 3 minutes)")
+    if a.do == "back":
+        if os.path.exists(LEAVING):
+            os.remove(LEAVING)
+        return print("back")
     if a.do == "pause":
         with open(PAUSE, "w") as f:
             f.write(str(time.time() + a.hours * 3600) if a.hours else "")

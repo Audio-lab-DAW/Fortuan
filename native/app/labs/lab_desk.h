@@ -45,6 +45,7 @@ class LabDesk {
   ~LabDesk();
   LabFolder& folder() { return fFolder; }
   void message(const std::string& json);      // from the page
+  std::function<void(const std::string&)> onPut;  // a pick the page kept
   std::vector<std::string> tick();            // about 30 times a second: script lines for the page
   bool sounding() const { return fHeld; }
   void lost();                                // the output was taken away (the song plays, the device is gone)

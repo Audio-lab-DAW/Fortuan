@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Push window (see push_view.h).
+#include "yoga/Yoga.h"
 #include "ctl/push_view.h"
 
 #include <algorithm>
@@ -102,19 +103,12 @@ void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* ps, const ui::
   for (int l = 0; l < 4; l++) {
     const std::string s = ps ? ps->lcd()[l] : (l == 1 ? std::string((68 - std::min<size_t>(68, std::strlen(without))) / 2, ' ') + without : std::string());
     const float y0 = lcd.top() + 5 + l * lh;
-    const auto spans = p1::selSpans(s, ps && ps->wideLines());  // what is chosen: a lit bar with dark letters
-    auto chosen = [&](int i) { for (auto [at, w] : spans) if (i >= at && i < at + w) return true; return false; };
     for (int i = 0; i < 68; i++) {
       const float cx = lcd.left() + i * cw;
       p.setColor(SkColorSetARGB(18, 255, 190, 80));  // the faint LCD cell
       c->drawRect(SkRect::MakeXYWH(cx + .5f, y0 + 1, cw - 1, lh - 2), p);
       const unsigned char ch = i < (int)s.size() ? (unsigned char)s[i] : ' ';
       p.setColor(amber);
-      if (chosen(i)) {
-        c->drawRect(SkRect::MakeXYWH(cx, y0 + 1, cw, lh - 2), p);
-        p.setColor(glass);
-        if (ch == 127) continue;
-      }
       if (ch == (unsigned char)p1::kFullGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, cw - 2, lh - 6), p);
       else if (ch == (unsigned char)p1::kHalfGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1, y0 + 3, (cw - 2) / 2, lh - 6), p);
       else if (ch == (unsigned char)p1::kRightGlyph) c->drawRect(SkRect::MakeXYWH(cx + 1 + (cw - 2) / 2, y0 + 3, (cw - 2) / 2, lh - 6), p);
@@ -254,7 +248,14 @@ class PushNow : public View {
  public:
   explicit PushNow(PushView& v) : fV(v) {
     gap(10);
-    View* head = add<View>();
+    // all of it scrolls but the last row, so "Light check" stays on the screen however small the window is drawn
+    ui::ScrollView* sc = add<ui::ScrollView>();
+    sc->grow().shrink(1);
+    YGNodeStyleSetFlexBasis(sc->node(), 0);
+    YGNodeStyleSetMinHeight(sc->node(), 0);
+    View* in = sc->content();
+    in->gap(10);
+    View* head = in->add<View>();
     head->row().gap(12).alignItems(1);
     fPic = head->add<PicView>(pic::Help, 56);
     View* t = head->add<View>();
@@ -263,22 +264,21 @@ class PushNow : public View {
     fSub = t->add<Label>("", 1, Label::Mut);
     static const char* kinds[4] = {"Tap", "Hold", "Shift", "Left dial"};
     for (int i = 0; i < 4; i++) {
-      fRow[i] = add<View>();
+      fRow[i] = in->add<View>();
       fRow[i]->row().gap(10);
       Label* k = fRow[i]->add<Label>(kinds[i], 2, Label::Mut);
       k->width(56).shrink(0);
       fText[i] = fRow[i]->add<Label>("", 2, Label::Ink);
       fText[i]->lines(3).grow().shrink(1);
     }
-    View* b = add<View>();
+    View* b = in->add<View>();
     b->row().gap(6);
     fTeach = b->add<Button>("Teach me this", [this] { if (const Lesson* l = lessonFor(fId)) fV.learn(l->id); });
     fEdit = b->add<Button>("Change it", [this] { if (fV.hub().editPush) fV.hub().editPush(fId); });
     fEdit->tip = "Another job for this button, and how it lights";
-    fHere = add<View>();
+    fHere = in->add<View>();
     fHere->gap(6).padding(10, 0);
-    add<View>()->grow();
-    View* sw = add<View>();
+    View* sw = in->add<View>();
     sw->gap(6);
     static const char* names[4] = {"Repeat (arpeggiator)", "Scales: stay in key", "A chord on every pad", "Chord Match"};
     for (int i = 0; i < 4; i++) {

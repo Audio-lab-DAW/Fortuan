@@ -44,7 +44,21 @@ static SkColor banded(SkColor c, float bandL, float bandC, float yellow = 0.05f)
   return out;
 }
 
+// the same hue with nothing greyed out of it: the strongest channel nearly full, the weakest nearly none. A grey stays.
+static SkColor pureOf(SkColor c) {
+  float hsv[3];
+  SkColorToHSV(c, hsv);
+  if (hsv[1] < 0.12f) return c;
+  hsv[1] = std::max(hsv[1], 0.92f);
+  hsv[2] = 0.96f;
+  return SkHSVToColor(SkColorGetA(c), hsv);
+}
+
 SkColor Theme::tone(SkColor c, float lighter, float strength) const {
+  if (pure && strength >= 0.5f) {  // a step down is a little darker, a step up a little whiter; muted calls (strength under half) stay grey
+    const SkColor v = pureOf(c);
+    return lighter < 0 ? mix(v, SK_ColorBLACK, 1 + std::max(-0.6f, lighter) * 0.5f) : mix(SK_ColorWHITE, v, std::min(0.8f, lighter * 1.4f));
+  }
   if (toneL <= 0) return c;
   struct Seen { SkColor in = 0, out = 0; float l = 0, k = 0; };  // as in trackCol
   static Seen seen[128];
@@ -54,9 +68,10 @@ SkColor Theme::tone(SkColor c, float lighter, float strength) const {
   return e.out;
 }
 
-SkColor Theme::clipCol(SkColor c) const { return toneL > 0 ? tone(c) : lkBandL > 0 ? trackCol(c) : lkMixA > 0 ? mix(lkMix, c, lkMixA) : c; }
+SkColor Theme::clipCol(SkColor c) const { return pure ? pureOf(c) : toneL > 0 ? tone(c) : lkBandL > 0 ? trackCol(c) : lkMixA > 0 ? mix(lkMix, c, lkMixA) : c; }
 
 SkColor Theme::trackCol(SkColor c) const {
+  if (pure) return pureOf(c);
   if (lkBandL <= 0) return c;
   // a song has a handful of track colours and every clip of every frame asks: remember the last ones (the UI thread only)
   struct Seen { SkColor in = 0, out = 0; float l = 0, k = 0, m = 0; };
@@ -72,7 +87,7 @@ static float luma(SkColor c) {
   auto l = [](unsigned v) { const float f = v / 255.f; return f <= 0.04045f ? f / 12.92f : std::pow((f + 0.055f) / 1.055f, 2.4f); };
   return 0.2126f * l(SkColorGetR(c)) + 0.7152f * l(SkColorGetG(c)) + 0.0722f * l(SkColorGetB(c));
 }
-static float contrast(SkColor a, SkColor b) { const float x = luma(a), y = luma(b); return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f); }
+float contrast(SkColor a, SkColor b) { const float x = luma(a), y = luma(b); return (std::max(x, y) + 0.05f) / (std::min(x, y) + 0.05f); }
 SkColor litColor(const Theme& t, SkColor own) {
   if (!t.flat) return own;
   const int r = SkColorGetR(own), g = SkColorGetG(own), b = SkColorGetB(own);
@@ -191,12 +206,17 @@ static Theme classic() {
 Theme Theme::load(const std::string& want) {
   if (want == "classic") return classic();
   ThemeCode c;
-  if (parseThemeCode(want, c)) return makeTheme(c, themeFlags);
+  if (parseThemeCode(want, c)) {
+    Theme m = makeTheme(c, themeFlags);
+    m.pure = themeFlags.pure;
+    return m;
+  }
   const SavedTheme* s = builtInTheme(want);
   if (!s) s = builtInTheme(kDefault);
   parseThemeCode(s->code, c);
   Theme t = makeTheme(c, themeFlags);
   t.id = s->id;
+  t.pure = themeFlags.pure;
   t.name = s->name;
   // the track colours a program is known by: for new tracks and "Also recolour the tracks in this project"
   static const std::map<std::string, std::vector<SkColor>> pals = {
@@ -208,7 +228,8 @@ Theme Theme::load(const std::string& want) {
       {"studio-protools", {0xff4a6fd6, 0xff3fa65a, 0xff9b5bc9, 0xffc94f9b, 0xffc8423a, 0xffe0a23a, 0xff3fb5c4, 0xff8bc34a, 0xffd66b3a}},
       {"studio-reaper", {0xff818989, 0xff8f9a9a, 0xff7c8c88, 0xff9a9790, 0xff868c9a, 0xff958a8f, 0xff79908f, 0xffa0a096}},
       {"studio-studioone", {0xff4f8fe0, 0xff45b0c8, 0xff55b97e, 0xff9ec25a, 0xffe2c24e, 0xffe68f45, 0xffd9605c, 0xffc964a8, 0xff8f72d0, 0xff8c9bb0}}};
-  if (const auto it = pals.find(t.id); it != pals.end()) t.palette = it->second;
+  // with full track colours a program's look keeps Fortuan's bright ones, also for new tracks
+  if (const auto it = pals.find(t.id); it != pals.end() && !themeFlags.fullTracks) t.palette = it->second;
   return t;
 }
 
