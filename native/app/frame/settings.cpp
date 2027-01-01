@@ -441,9 +441,9 @@ class RowView : public View {
   }
   // "as fast as the screen" names the rate of the screen the window is on, and the window can go to another one
   bool ofScreen() const { return fChoice && fRow.kind == SettingRow::Choice && fRow.def.str() == "display"; }
-  bool live() const { return fLive || ofScreen(); }
+  bool live() const { return fLive || ofScreen() || (fChoice && ofSound()); }
   void syncLive() {
-    if (ofScreen()) syncChoice(fPrefs.get(fRow.id));
+    if (ofScreen() || (fChoice && ofSound())) syncChoice(fPrefs.get(fRow.id));  // the chosen card went or came back
     if (!fLive) return;
     auto put = [](Label* l, const std::string& s) { if (l && l->text() != s) l->setText(s); };
     if (fRow.kind == SettingRow::Info && fLive->value) put(fValue, fLive->value());
@@ -543,7 +543,27 @@ class RowView : public View {
     double x = fRow.lo + v * (fRow.hi - fRow.lo);
     return std::clamp(std::round(x / fRow.step) * fRow.step, fRow.lo, fRow.hi);
   }
+  // a sound card list can change while it is open (a card plugged in): it is filled again where it stands
+  bool ofSound() const { return fRow.id.rfind("audio.", 0) == 0 && settingChoices().count(fRow.id); }
   void openChoices() {
+    if (ofSound()) {
+      auto list = [prefs = &fPrefs, row = &fRow] {
+        std::vector<ui::MenuItem> items;
+        const std::string cur = prefs->get(row->id).str();
+        for (auto& c : choices(*row)) {
+          ui::MenuItem m;
+          m.label = c.second;
+          m.check = true;
+          m.checked = c.first == cur;
+          m.run = [prefs, id = row->id, v = c.first] { prefs->set(id, Json(v)); };
+          items.push_back(std::move(m));
+        }
+        return items;
+      };
+      const SkRect r = fChoice->winRect();
+      ui::liveMenu(openMenu(*window(), list(), {r.x(), r.bottom() + 2}), list);
+      return;
+    }
     std::vector<ui::MenuItem> items;
     std::string cur = fPrefs.get(fRow.id).str();
     for (auto& c : choices(fRow)) {
@@ -617,6 +637,8 @@ class TabItem : public View {
     fL = add<Label>(std::move(title), 3, Label::Lab);
     row().alignItems(1);
     fL->grow().shrink(1);
+    if (fId == "developer") fL->colorFn = [this](const Theme& t) { return ink(t); };
+    if (fL->colorFn) fL->setRole(Label::Custom);
     fN = add<Label>("", 1, Label::Accent);
     fN->setHidden(true);
     clips = false;
@@ -628,7 +650,7 @@ class TabItem : public View {
     fN->setHidden(!n);
     tip = n ? t + (n == 1 ? " setting on this page differs" : " settings on this page differ") + " from the default" : "";
   }
-  void setOn(bool on) { if (on != fOn) { fOn = on; fL->setRole(on ? Label::OnAccent : Label::Lab); fN->setRole(on ? Label::OnAccent : Label::Accent); invalidate(); } }
+  void setOn(bool on) { if (on != fOn) { fOn = on; if (fL->colorFn) fL->refresh(); else fL->setRole(on ? Label::OnAccent : Label::Lab); fN->setRole(on ? Label::OnAccent : Label::Accent); invalidate(); } }
   void paint(SkCanvas* c, const Ctx& x) override {
     if (fOn || hovered()) {
       SkPaint p;
@@ -636,7 +658,10 @@ class TabItem : public View {
       p.setColor(fOn ? x.th.accentFill : ui::faceBody(withAlpha(x.th.accentFill, 0.35f)));
       c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(x.th.radius), ui::ctlCorner(x.th.radius)), p);
     }
-    drawTabIcon(c, fId, SkRect::MakeXYWH(10, bounds().centerY() - 7.5f, 15, 15), fOn ? x.th.onAccent : tabColor(fId, x.th));
+    const bool quiet = fL->colorFn != nullptr;
+    if (quiet && hovered() != fLit) { fLit = hovered(); fL->refresh(); }
+    const SkColor icon = quiet ? ink(x.th) : fOn ? x.th.onAccent : tabColor(fId, x.th);
+    drawTabIcon(c, fId, SkRect::MakeXYWH(10, bounds().centerY() - 7.5f, 15, 15), icon);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Up && e.button == 0) { fClick(); return true; }
@@ -645,10 +670,21 @@ class TabItem : public View {
   std::string describe() const override { return fL->text(); }
 
  private:
+  // Developer sits almost in the background (Ilja, 1 Jan 2027: "barely readable, but still readable"): a grey worked
+  // out from each theme's own window colour, the plain label colour under the pointer, the usual one when open.
+  SkColor ink(const Theme& t) const {
+    if (fOn) return t.onAccent;
+    if (hovered()) return t.lab;
+    const SkColor ground = t.flat ? t.panel : t.panel2;  // what the Settings window is filled with
+    float share = 0.2f;
+    while (share < 1 && ui::contrast(ui::mix(t.lab, ground, share), ground) < 2.2f) share += 0.02f;
+    return ui::mix(t.lab, ground, share);
+  }
+
   std::function<void()> fClick;
   std::string fId;
   Label *fL, *fN;
-  bool fOn = false;
+  bool fOn = false, fLit = false;
 };
 
 // The foot of the window says in words what the row under the pointer does: its name and default at the left, the

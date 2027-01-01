@@ -35,8 +35,9 @@ struct ThemeFlags {
   float accentHue = -1;   // the accent takes this hue (the selected track's); -1 = the theme's own
   int shade = 0;          // Theme brightness: steps darker (-) or brighter (+). A dark theme stays dark, a light one light
   bool fullTracks = false;  // track colours in full, whatever the theme's Colour says (the app's own default is on)
+  bool pure = false;      // track colours pure and bright (Live, live.clips): nothing pale
   static constexpr int kShadeSteps = 2;  // each way
-  bool operator==(const ThemeFlags& o) const { return safe == o.safe && accentHue == o.accentHue && shade == o.shade && fullTracks == o.fullTracks; }
+  bool operator==(const ThemeFlags& o) const { return safe == o.safe && accentHue == o.accentHue && shade == o.shade && fullTracks == o.fullTracks && pure == o.pure; }
 };
 
 extern ThemeFlags themeFlags;  // the ones in use; Theme::load reads them, AppFrame::applyLook sets them
