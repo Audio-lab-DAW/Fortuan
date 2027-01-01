@@ -126,10 +126,44 @@ inline bool soundsWithoutClips(const Value& track) {
 }
 // a note device that can follow the song's key (its choice "scale" says "project")
 inline bool keyedNoteFx(std::string_view t) { return t == "mutil" || t == "nrand" || t == "nseq" || t == "nfilt"; }
-// The devices that follow the song's notes the general way (engine/core/song_notes.h): p.src says where the allowed notes come
-// from ("song" the song's key, "scale" an own one in p.scale and p.root, "chords" the chord lane, "track" the notes of the track
-// p.srcT, "off" any note) and the scene puts p.kp, p.kr and p.tl beside it (songNotes below). Effects, note devices and
-// instruments alike: a new device needs its type here, nothing else.
+inline bool sliceZone(const Value& zone) {
+    const Value low = zone.get("lo"), high = zone.get("hi");
+    return zone.get("name").str().rfind("Slice ", 0) == 0 && low.isNum() && high.isNum() && low.num() == high.num();
+}
+
+inline bool sliceInstrument(const Value& inst) {
+    const Value zones = inst.get("zones");
+    size_t slices = 0;
+    for (size_t i = 0; i < zones.size(); ++i) slices += sliceZone(zones.at(i));
+    return slices > 1 && slices * 2 > zones.size();
+}
+
+inline bool magnetPitched(const Value& inst) {
+    const auto type = inst.get("preset").str();
+    if (type.empty() || type == "vst3" || type == "outbi") return false; // no keyswitch information
+    for (const auto* trigger : {"drums", "kick", "perc", "pzd", "pzdrums", "zsnare", "zclap", "zhat",
+                                "ztom", "vxkit", "snps", "sfx", "thrt"})
+        if (type == trigger) return false;
+    if (type == "venom" && (numOr0(inst.get("acn")) || numOr0(inst.get("bcn")))) return false;
+    if (type == "sampler") {
+        const Value zones = inst.get("zones");
+        for (size_t i = 0; i < zones.size(); ++i) if (sliceZone(zones.at(i))) return false;
+    }
+    if (type == "etrum") for (const char* k : {"a", "b", "c", "d"})
+        if (const Value place = inst.get(k); place.isObj() && !magnetPitched(place)) return false;
+    return true;
+}
+
+inline Value magnetDefaults() {
+    ObjBuilder settings;
+    settings.set(key("on"), Value::boolean(true));
+    settings.set(key("mode"), Value::str("auto"));
+    settings.set(key("strength"), Value::str("auto"));
+    settings.set(key("role"), Value::str("melody"));
+    return settings.build();
+}
+
+// Devices that follow the song's notes get p.kp, p.kr and p.tl for their chosen source (SongNotes).
 inline bool songNotesFx(std::string_view t) {
     static const std::string_view T[] = {
         // G1 notes
@@ -341,6 +375,7 @@ public:
                     if (vocals::harmonies(I)) I = objWith(I, key("vk"), fitNotes(idText(t.get("id"))));
                 }
                 n.set(key("inst"), I);
+                if (const Value settings = t.get("kmag"); settings.isObj() && magnetPitched(inst)) n.set(key("kmag"), settings);
                 n.set(key("clips"), makeArr(std::move(clips)));
                 // audio beside the notes: it joins behind the instrument (bus_graph.h clipsJoin)
                 for (size_t c = 0; c < cl.size(); c++)

@@ -926,9 +926,10 @@ void pluginsOff(bool off) {
 void start() { startEngine(); }
 bool command(const std::string& line) { return commandLine(line); }
 void live(const std::string& id, Live kind, int a, float v, int channel, int64_t at) {
-    static_assert((int)Live::Panic == LV_PANIC && (int)Live::FingerSlide == LV_MSLIDE);
+    static_assert((int)Live::Panic == LV_PANIC && (int)Live::FingerSlide == LV_MSLIDE &&
+                  (int)Live::MagnetBypass == LV_MAGNET_BYPASS);
     if (id.empty() || id.size() >= sizeof(Eng::LiveEv::id) || !std::isfinite(v)) return;
-    if (kind >= Live::FingerOn) a = (a & 127) | (channel & 15) << 8;
+    if (kind >= Live::FingerOn && kind <= Live::FingerSlide) a = (a & 127) | (channel & 15) << 8;
     if (kind == Live::FingerBend) v = std::max(-48.f, std::min(48.f, v));
     else if (kind > Live::Panic) v = std::max(0.f, std::min(1.f, v));
     pushLive(id, (int)kind, a, v, at);
@@ -1198,7 +1199,8 @@ void playedNotes(std::vector<PlayedNote>& out) {
     for (; gTapRead != w; gTapRead++) {
         const uint64_t e = NOTE_TAP.ev[gTapRead % NoteTap::N].load(std::memory_order_acquire);
         if ((uint32_t)(e >> 32) != gTapRead + 1) { if ((int32_t)((uint32_t)(e >> 32) - gTapRead - 1) < 0) break; continue; }   // not written yet: next time; overwritten: skipped
-        out.push_back({(int)(e & 127), ((e >> 8) & 127) / 127.f, ((e >> 16) & 0xffff) / 100.f});
+        if (e & 0x8000) out.push_back({(int)(e & 127), 0, 0, (int)((e >> 8) & 127), (uint16_t)(e >> 16)});
+        else out.push_back({(int)(e & 127), ((e >> 8) & 127) / 127.f, ((e >> 16) & 0xffff) / 100.f});
     }
 }
 Load load() {
