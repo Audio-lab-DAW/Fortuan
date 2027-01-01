@@ -33,6 +33,7 @@ struct BrowseItem {
   std::vector<const DeviceDef*> defs;  // Saved: the devices in it that are known here
   std::string key;                 // Tags' key; Sound: its path
   std::string name, sub;           // sub: the device of a preset, what a sample is
+  std::string maker;               // a snapshot: the plug-in or instrument it was recorded from
   std::string group;               // Preset: its sound group
   std::string find;                // lower case, what a search looks through
   std::string raw;                 // a plug-in's preset: its own name, when it is shown with a tidier one

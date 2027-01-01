@@ -235,7 +235,7 @@ const std::vector<std::string>& moreCommandIds() {
     "edit.copy", "edit.cut", "edit.paste", "edit.delete", "edit.redoAlt", "clip.duplicate", "clip.split", "clip.glue",
     "clip.mute", "clip.rename", "clip.xfade", "clip.nudge", "clip.nudgeBig", "clip.nudgeFine", "clip.moveToTrack",
     "time.insert", "time.delete", "time.duplicate", "arr.insertBars", "arr.secDelete", "arr.secDup", "track.mute",
-    "track.solo", "track.group", "track.ungroup", "track.newAudio", "track.newInstrument", "view.automation", "auto.lastKnob", "auto.simplify",
+    "track.solo", "track.group", "track.ungroup", "track.editTogether", "track.newAudio", "track.newInstrument", "view.automation", "auto.lastKnob", "auto.simplify",
     "clip.quantize16", "clip.newSteps", "clip.toSteps", "clip.editSteps", "clip.toNotes", "smp.slice",
     "inst.fila.add", "inst.latt.add", "inst.mlth.add", "inst.quasar.add", "inst.rmat.add", "inst.topo.add", "inst.acen.add",
     "inst.starl.add", "inst.bfly.add", "inst.thrt.add", "fx.thrt.add", "inst.canvs.add",  // group G5
@@ -557,6 +557,7 @@ void installMoreCommands(AppCore& app) {
       tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr(std::move(out)));
       if (tx.commit()) a->edited(true);
     }));
+  C("track.editTogether", "Edit group's tracks together, or one by one", "Edit", "edit group phase locked multi mic drums link", S([](ui::ArrangeScreen* a, song::Song*) { a->toggleEditGroup(a->selTrack); }));
   C("track.lookColors", "Colour tracks with theme's colours", "Edit", "recolour palette look theme", S([ap](ui::ArrangeScreen* a, song::Song* s) {
       std::vector<SkColor> pal = ap->ui().theme().palette;
       if (pal.empty()) pal = {0xff4c8dff, 0xff3ecf8e, 0xfff5c84c, 0xffff6b6b, 0xffff9a3c, 0xffb583ff, 0xff4cc9f0, 0xffff7ac8};

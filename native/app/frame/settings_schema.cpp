@@ -70,7 +70,7 @@ std::vector<SettingTab> build() {
     // the size of everything comes first (Ilja, 24 Dec 2026: "quite an important thing, it should be easy to find"). Live's
     // first tab begins with its zoom and Bitwig's User Interface page with its scaling
     H("Size and motion"),
-    S("look.zoom", "Interface size", 1.0, 0.5, 2.0, 0.05, " ×", "Cmd/Ctrl + = / - / 0"),
+    S("look.zoom", "Interface size", 1.0, 0.5, 3.0, 0.05, " ×", "How big everything is"),
     C("look.density", "Density", "dense", {"dense|Dense", "today|Medium", "roomy|Roomy"}, "How tall the tracks are. Tracks you made taller or lower yourself keep their height", "track height compact spacing"),
     T("look.reduceMotion", "Fewer animations", false, "Fades and slides become instant", "motion accessibility"),
     C("look.hdr", "HDR light", "on", {"off|Off", "soft|Soft", "on|Normal", "strong|Strong"}, "On HDR screens playhead and loud peaks shine brighter than white. All else stays as it is", "hdr edr oled brightness glow"),
@@ -109,13 +109,15 @@ std::vector<SettingTab> build() {
   }});
   t.push_back({"look", "Look", {
     C("look.theme", "Theme", ui::Theme::kDefault, {}, "Colours of whole app"),
+    S("look.shade", "Theme brightness", 0, -2, 2, 1, "", "Same theme, darker or brighter", "lighter dimmer steps"),
+    C("look.trackHues", "Track colours with a theme", "full", {"full|Full colours", "theme|Theme's own"}, "Full: bright track colours in every theme. Theme's own: as soft as program it is named after", "cubase live logic fl studio vivid pastel bright deep pure"),
     T("look.follow", "Follow day and night", false, "One theme while the computer is light, another while it is dark", "automatic system appearance light dark mode"),
     C("look.dayTheme", "Theme for day", "light", {}, "Used with “Follow day and night”, while the computer is light", "light mode"),
     C("look.nightTheme", "Theme for night", ui::Theme::kDefault, {}, "Used with “Follow day and night”, while the computer is dark", "dark mode"),
     T("look.stageLive", "Stage in Live view", false, "The Live view puts on Stage, black with quiet writing. Leaving it brings your theme back", "performance black gig"),
     T("look.safe", "Safe for colour blindness", false, "Mute, Solo, Record and levels in colours everyone can tell apart", "daltonism deuteranopia protanopia accessibility"),
     T("look.accentTrack", "Accent follows track", false, "Values and lit buttons take the colour of the selected track", "highlight colour hue"),
-    T("look.recolourTracks", "Also recolour tracks in this project", false, "When you pick the colours of another DAW", "daw style colours"),
+    T("look.recolourTracks", "Also recolour tracks in this project", false, "When you pick another DAW's theme with its own track colours", "daw style colours"),
     A("theme.fromPicture", "Theme from a picture…", "Its lightness, its greys and its strongest colour become a theme. A picture dropped on the Theme page does the same", "Choose…", "image photo cover art colours"),
     H("Screen"),
     C("screen.kind", "Kind of screen", "auto", {"auto|Found by itself", "lcd|LCD", "qdoled|QD-OLED", "lgoled|LG OLED", "other|Something else"}, "How its red, green and blue dots stand. Every screen keeps its own", "monitor display oled lcd pixel subpixel sharp"),
@@ -388,7 +390,7 @@ std::vector<SettingTab> build() {
     C("arrange.loopShows", "Loop shows", "song", {"song|Whole song, loop lit in it", "boxes|One box per end"}, "Right-click loop box changes it too", "transport bar locator start end song part"),
     C("arrange.barShows", "Bar counter shows", "part", {"all|Bar, beat, sixteenth, ticks", "beat|Bar and beat", "part|Bar, beat and song part", "lights|Bar and beat lights", "inpart|Bar inside song part"}, "Right-click bar counter changes it too", "transport bar position section"),
     C("arrange.timeShows", "Time shows", "song", {"played|Time played", "left|Time left", "both|Played and left", "next|Next song part", "song|Place in song"}, "Right-click time changes it too", "transport bar clock remaining section"),
-    C("arrange.tempoShows", "Tempo box shows", "lights", {"number|Tempo", "lights|Tempo and beat lights"}, "Right-click tempo changes it too", "transport bar bpm beat"),
+    C("arrange.tempoShows", "Tempo box shows", "number", {"number|Tempo", "lights|Tempo and beat lights"}, "Right-click tempo changes it too", "transport bar bpm beat"),
     C("arrange.loudShows", "LUFS shows", "target", {"number|Number", "target|Number and target", "history|Number and last seconds"}, "Right-click LUFS changes it too", "transport bar loudness target"),
     H("Time clock"),
     C("arrange.clock", "Time clock shows", "hms", {"hms|Hours, minutes, seconds.milliseconds", "ms|Minutes and seconds.milliseconds", "tc|Timecode, 30 frames a second"}, "Right-click clock changes it too", "timecode smpte"),
@@ -466,6 +468,7 @@ std::vector<SettingTab> build() {
     T("export.midi", "Also write the song's notes as a MIDI file", false),
     T("export.stems", "Also export stems (one file per track)", false),
     T("export.stemsByGroup", "Stems by group: a group and its tracks in one file", false),
+    C("export.returns", "Returns", "each", {"each|In each stem", "separate|Separate stems", "both|Both"}, "Reverb and delay sends, in stems"),
     X("export.fileName", "File name", "{song}", "{song} = the song's name, {date} = today"),
     A("file.export", "Export mix", "Shows wave while it renders", "Export…"),
     A("file.exportStemsOnly", "Export stems (one file per track)", "Named after tracks, in a folder", "Export…"),

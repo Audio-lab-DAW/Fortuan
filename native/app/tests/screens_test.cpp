@@ -23,6 +23,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "setup/items.h"
 #include "setup/setup.h"
 
 namespace fs = std::filesystem;
@@ -143,6 +144,35 @@ struct Rig {
 };
 bool alike(double a, double b) { return std::fabs(a - b) < 1e-6; }
 
+// Ilja, 31 Dec 2026: "Default" put a 4K screen at 100 %, too small to use
+void neverTiny(const std::string& out) {
+  fs::remove_all(out + "/4k");
+  ScreenInfo s = desk();
+  s.high = 2160;
+  Rig r(out + "/4k", s);
+  auto& P = r.app->frame().prefs;
+  check(alike(r.zoom(), 1.875), "a 4K screen starts at a size made for it: " + std::to_string(r.zoom()));
+  P.set("look.zoom", frame::Json(1.5));
+  check(alike(r.zoom(), 1.5), "a smaller one can be picked");
+  P.reset("look.zoom");
+  check(alike(r.zoom(), 1.875), "putting the size back gives that one, not 100 %");
+  P.set("look.zoom", frame::Json(1.5));
+  setup::putBack(*r.app, setup::item("zoom"));
+  check(alike(r.zoom(), 1.875), "and so does Default in Set up again");
+  P.set("look.zoom", frame::Json(0.5));
+  check(alike(r.zoom(), 1.25), "nothing goes under the smallest size that can be read: " + std::to_string(r.zoom()));
+  r.app->frame().cmds.run("view.zoomOut");
+  check(alike(r.zoom(), 1.25), "nor do the keys");
+  frame::Json all = P.get("screen.own"), me = *all.find(s.id);
+  me.set("zoom", frame::Json(1.0));
+  all.set(s.id, me);
+  P.set("screen.own", all);
+  ScreenInfo other = s;
+  other.resampled = true;  // the screen is looked at again
+  r.go(other);
+  check(alike(r.zoom(), 1.875), "a tiny size kept from before becomes the usual one: " + std::to_string(r.zoom()));
+}
+
 void inTheApp(const std::string& out) {
   for (const char* d : {"a", "b", "c", "none"}) fs::remove_all(out + "/" + d);
   {
@@ -237,6 +267,7 @@ int main(int argc, char** argv) {
   reading();
   lines();
   inTheApp(out);
+  neverTiny(out);
   std::printf("%d failed\n", gFails);
   return gFails ? 1 : 0;
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 3/4): see app_core.h.
+#include "ai/studio.h"
 #include "fn_version.h"
 #include "arrange/live_icons.h"
 #include "core/ui/anim.h"
@@ -1218,6 +1219,7 @@ AppCore::AppCore(Host& host, int shapes, bool startup) : fHost(host), fText(host
   fB1->silent = [this](bool on) { if (fSound) fSound->hush(on); rest::syncHold(on); };
   B("help.benchmarkStop", "Stop benchmark", [this] { fB1->stopRun(); }, "performance test cancel");
   fAi = std::make_unique<ai::AiServices>(fUi, *fFrame, songBridge());
+  if (fArr) fArr->songHook = [this] { if (fAi) fAi->studio->songMoved(); };
   wireTraining();
   wireSinger();
   // a song file for the pads (ctl/song_maker.h): split by the app's own four-part model, which it downloads once
@@ -1352,6 +1354,14 @@ ai::SongBridge AppCore::songBridge() {
   b.playing = [this] { return fArr->playing(); };
   b.selectedTrack = [this] { return fArr->song() ? fArr->selTrack : -1; };
   b.edited = [this] { fArr->edited(true); };
+  b.compareRange = [this]() -> std::pair<double, double> {
+    song::Song* s = fArr->song();
+    if (!s) return {0, 0};
+    if (s->loopOn && s->loopB > s->loopA) return {s->loopA, std::min(s->loopB, s->loopA + 64)};
+    const double from = std::floor(fArr->beatNow() / 4) * 4;
+    return {from, from + 32};
+  };
+  b.mixTrim = [this](float g) { fArr->engine().mixTrim(g); };
   b.selectTrack = [this](int t) { if (fArr->song() && t >= 0 && t < (int)fArr->song()->tracks.size()) fArr->selectTrack(t); };
   b.selectedClips = [this] { return fArr->selected(); };
   b.markedRange = [this](song::RangeSel& r) {

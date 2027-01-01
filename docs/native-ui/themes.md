@@ -42,8 +42,8 @@ The setting `look.theme` holds the id of a saved theme or a code.
 - **Dark** (default), **Bright dark** (Ilja's pick of 25 December 2026, first made for the Microsoft Store pictures: lighter
   panels, a dark song area, clips in nearly their full colour), **Light** (a bright room), **High contrast** (weak eyes, a bad screen, a projector), **Stage**
   (black, dim writing, for a dark room and OLED screens).
-- **Like other software**: Live, Logic, FL Studio, Cubase, Bitwig, REAPER, Pro Tools. Colours only, no copied shapes. They
-  bring their own colours for new tracks; "Also recolour the tracks" gives them to the tracks that are there.
+- **Like other software**: Live, Logic, FL Studio, Cubase, Bitwig, REAPER, Pro Tools. Colours only, no copied shapes. With
+  `look.trackHues` on the theme's own they bring their own colours for new tracks, and "Also recolour the tracks" gives them to the tracks that are there.
 - **More** (folded away): the colours of the themes from before, under their old ids, so a setting of an earlier version
   still finds its theme.
 
@@ -56,6 +56,8 @@ To add one: a line in `builtInThemes()`. There are few on purpose; a theme needs
 | `look.follow`, `look.dayTheme`, `look.nightTheme` | a theme for the computer's light mode and one for its dark mode. A theme picked by hand becomes the one of the half that is on |
 | `look.stageLive` | the Live view wears Stage, leaving it brings the picked theme back |
 | `look.safe` | Mute light yellow, Solo blue, Record magenta, levels from blue over yellow to magenta: apart for the three kinds of colour blindness (`theme_test` measures it) |
+| `look.shade` | Theme brightness: two steps darker or brighter over any theme. Only the ground moves, inside the theme's own half (dark or light); writing and panels are worked out from it again |
+| `look.trackHues` | Track colours with a theme: full (default, bright in every theme, also for new tracks) or the theme's own (its Colour value and a program's track colours). Moving the Colour slider picks the theme's own |
 | `look.accentTrack` | the accent takes the hue of the selected track, in four short steps, then it rests |
 | `theme.fromPicture` | a PNG, JPEG or WebP gives a theme; a picture can also be dropped on the Theme page |
 

@@ -88,7 +88,7 @@ class BrowserDrawer : public ui::View {
  public:
   BrowserDrawer();
   // the tabs: the four plain ones, then the user's own
-  enum Tab { Instruments, Effects, Presets, Samples, Favourites, Tagged, Everything, Files, Splice, Library, Stash };  // (kept by number)
+  enum Tab { Instruments, Effects, Presets, Samples, Favourites, Tagged, Everything, Files, Splice, Library, Stash, Snapshots };  // (kept by number)
   void showTab(Tab t, int tag = 0);  // tag: which one of Tagged, 1..8
   Tab tab() const { return fTab; }
   int tagShown() const { return fTab == Tagged ? fTag : 0; }
@@ -118,6 +118,7 @@ class BrowserDrawer : public ui::View {
   // and the Stash's (arrange/stash_page.h): clips kept out of the song
   void setStashView(std::unique_ptr<ui::View> v, std::function<void()> shown);
   void dropStashView();
+  std::vector<BrowseItem> snapshots() const;  // of the library, sorted by the plug-in they were recorded from
   ui::View* stashTab() const { return fBStash; }  // its button: clips can be dropped there too
   bool pageMode() const { return fTab == Samples || fTab == Files || fTab == Splice || fTab == Stash; }  // a page of the app's fills the drawer
   // ---- presets and marks
@@ -311,11 +312,12 @@ class BrowserDrawer : public ui::View {
   std::string fWas;
   void info();
   const DeviceDef* fSel = nullptr;
-  ui::FaceButton *fBInst, *fBFx, *fBAll = nullptr, *fBSamples = nullptr, *fBFiles = nullptr, *fBSplice = nullptr, *fBStash = nullptr, *fBAdd;
+  ui::FaceButton *fBInst, *fBFx, *fBAll = nullptr, *fBSamples = nullptr, *fBFiles = nullptr, *fBSplice = nullptr, *fBStash = nullptr, *fBSnaps = nullptr, *fBAdd;
   ui::Button* fBClose;
   ui::FaceButton *fBSort = nullptr, *fBGroups = nullptr;
   ui::Button* fBFloat = nullptr;
   ui::Label* fAsk;
+  View *fSnapGap = nullptr;
   View *fBar = nullptr, *fBody = nullptr, *fSamples = nullptr, *fFiles = nullptr, *fSplice = nullptr, *fStash = nullptr;
   std::function<void()> fFilesShown, fSpliceShown, fStashShown;
   ui::TextField* fSearch;
