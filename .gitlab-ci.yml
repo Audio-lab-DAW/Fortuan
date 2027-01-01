@@ -9,7 +9,7 @@ workflow:
 
 linux:
   rules:
-    - if: $MSIX_ONLY == "1"   # the Store package alone
+    - if: $MSIX_ONLY == "1" || $CI_COMMIT_BRANCH == "claude/store-msix"   # the Store package alone: a pipeline only counts for the download when all of it passed
       when: never
     - if: $CI_PIPELINE_SOURCE != "push"
   image: ubuntu:24.04
