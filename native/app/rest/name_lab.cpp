@@ -624,6 +624,7 @@ void openNames(AppCore& app, bool songs) {
   if (!gLab || &gLab->app != &app) gLab = std::make_shared<Lab>(app);
   gLab->load();
   ui::Window& w = app.ui();
+  if (auto& labs = app.frame().labs; labs && !(gLab->win && w.hasLayer(gLab->win))) labs->note("view.nameLab", "opened");
   if (gLab->win && w.hasLayer(gLab->win)) {
     if (songs || gLab->songs) gLab->win->songs(songs);
     w.bringBack(gLab->win);

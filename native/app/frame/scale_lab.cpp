@@ -41,7 +41,7 @@ const std::vector<Ask>& asks() {
       {"GV", "Grid", "How clear should grid lines be?", {{"GV1", "Faint", [](Look& l) { l.grid = 18; }}, {"GV0", "Medium", [](Look& l) { l.grid = 30; }}, {"GV2", "Clear", [](Look& l) { l.grid = 60; }}}},
       {"WV", "Wave", "How should a wave end?", {{"WV1", "Sharp", [](Look& l) { l.s.wave = true; }}, {"WV2", "Soft", [](Look& l) { l.s.wave = false; }}}},
       {"DH", "Dials", "Which dial hands look best?", {{"DH1", "Softer", [](Look& l) { l.s.hand = 1.4f; }}, {"DH2", "Balanced", [](Look& l) { l.s.hand = 2; }}, {"DH3", "Harder", [](Look& l) { l.s.hand = 3; }}}, true},
-      {"MV", "Scrolling", "How should song move?", {{"MV2", "Whole pixels", [](Look& l) { l.s.scroll = true; }}, {"MV3", "In between", [](Look& l) { l.s.scroll = false; }}}, true},
+      {"MX", "Scrolling", "How should song move?", {{"MV2", "Whole pixels", [](Look& l) { l.s.scroll = true, l.s.detail = false; }}, {"MV4", "Mix", [](Look& l) { l.s.scroll = l.s.detail = true; }}, {"MV3", "In between", [](Look& l) { l.s.scroll = l.s.detail = false; }}}, true},
       // follow-ups: only where the choices can really be told apart, and only what the pick before left open. `like` = whose example
       {"GF", "Faint grid", "How faint should grid lines be?", {{"GF1", "Fainter", [](Look& l) { l.grid = 10; }}, {"GF2", "Faint", [](Look& l) { l.grid = 18; }}, {"GF3", "Less faint", [](Look& l) { l.grid = 24; }}}, false, "GV", {"GV1"}, "GV"},
       {"GC", "Clear grid", "How clear should grid lines be?", {{"GC1", "Less clear", [](Look& l) { l.grid = 44; }}, {"GC2", "Clear", [](Look& l) { l.grid = 60; }}, {"GC3", "Clearer", [](Look& l) { l.grid = 85; }}}, false, "GV", {"GV2"}, "GV"},
@@ -53,7 +53,7 @@ const std::vector<Ask>& asks() {
 // What Ilja picked in the preview on 30 Dec 2026, three times each, all the same. It counts as answered, so the Lab begins with
 // what is new; "Go through it again" asks these too.
 const char* pickedBefore(const std::string& id) {
-  static constexpr std::pair<const char*, const char*> k[] = {{"IC", "IC1"}, {"IW", "IW1"}, {"LN", "LN1"}, {"GV", "GV1"}, {"WV", "WV1"}, {"MV", "MV2"}};
+  static constexpr std::pair<const char*, const char*> k[] = {{"IC", "IC1"}, {"IW", "IW1"}, {"LN", "LN1"}, {"GV", "GV1"}, {"WV", "WV1"}};
   for (auto& [q, code] : k) if (id == q) return code;
   return nullptr;
 }
@@ -102,6 +102,14 @@ float loud(double at) {  // a wave: a hit on every beat that dies away
 void drawWave(SkCanvas* c, float x, float y, float w, float h, double from, double perPx, SkColor col, bool crisp) {
   SkPathBuilder b;
   const int n = (int)w;
+  if (crisp && sharp.detail) {  // a column a pixel with hard sides, its top and bottom where the sound really is
+    b.moveTo(x, y + h / 2);
+    for (int i = 0; i < n; ++i) { const float v = y + h / 2 - h / 2 * loud(from + i * perPx); b.lineTo(x + i, v); b.lineTo(x + i + 1, v); }
+    for (int i = n - 1; i >= 0; --i) { const float v = y + h / 2 + h / 2 * loud(from + i * perPx); b.lineTo(x + i + 1, v); b.lineTo(x + i, v); }
+    b.close();
+    c->drawPath(b.detach(), paintOf(col, true));
+    return;
+  }
   for (int i = 0; i <= n; ++i) { const SkPoint p{x + i, y + h / 2 - h / 2 * loud(from + i * perPx)}; i ? b.lineTo(p) : b.moveTo(p); }
   for (int i = n; i >= 0; --i) b.lineTo({x + i, y + h / 2 + h / 2 * loud(from + i * perPx)});
   b.close();
@@ -157,7 +165,7 @@ void example(SkCanvas* c, const std::string& q, const Look& l, float k, float W,
       c->drawArc(box, 135, a - 135, false, p);
       drawHand(c, hub, a, 4 * k, 8.5f * k, w, kInk, kBack, rest >= 1);
     }
-  } else {  // MV
+  } else {  // MX
     const float shift = float(std::fmod(t * 9 * k, 45.2 * 40 * k)), at = l.s.scroll ? std::round(shift) : shift;
     grid(at, 0.14f);
     const float y = std::round(H * 0.18f), h = std::round(H * 0.64f);
@@ -499,6 +507,7 @@ void applyScalePicks(const Prefs& p) { sharp = picked(p).s; }
 
 void openScaleLab(AppFrame& f, Host& host, Window& w) {
   for (View* v : w.layers()) if (v->winId == "scalelab") return;
+  if (f.labs) f.labs->note("scalelab", "opened");
   w.openLayer(std::make_unique<ScaleLab>(f, host, w), {std::max(8.f, w.size().width() - 776), std::max(8.f, w.size().height() * 0.42f)}, false, false);
 }
 

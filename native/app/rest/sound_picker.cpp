@@ -968,6 +968,7 @@ void openPicker(AppCore& app, bool newest) {
   if (!songOf(app) && !(app.arrangement() && app.arrangement()->song())) { needSong(app); return; }
   auto v = std::make_unique<Picker>(app, newest);
   Picker* p = v.get();
+  if (auto& labs = app.frame().labs) labs->note("sound lab", "opened");
   v->fitTo(app.ui().size());
   app.ui().openLayer(std::move(v), {0, 0}, true, false);
   p->focus();
