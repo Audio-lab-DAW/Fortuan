@@ -106,12 +106,12 @@ struct Looper : Processor {
     bool rolls() const { return RenderContext::performedRolling() && sync > 0; }
     double edge(double b) const {   // the next beat or bar from b on
         if (sync == 1) return std::ceil(b - 1e-6);
-        if (const Bars* bars = RenderContext::bars()) { const auto q = bars->at(b); return b - q.start < 1e-6 ? q.start : q.start + q.n * 4. / q.d; }
+        if (const Bars* bars = RenderContext::performedBars()) { const auto q = bars->at(b); return b - q.start < 1e-6 ? q.start : q.start + q.n * 4. / q.d; }
         return std::ceil(b / 4 - 1e-6) * 4;
     }
     double last(double b) const {   // the one before it
         if (sync == 1) return std::floor(b + 1e-6);
-        if (const Bars* bars = RenderContext::bars()) return bars->at(b).start;
+        if (const Bars* bars = RenderContext::performedBars()) return bars->at(b).start;
         return std::floor(b / 4 + 1e-6) * 4;
     }
     void presses(double b) {
@@ -213,7 +213,10 @@ struct Looper : Processor {
             if (t.st != t.next && (!roll || b + db * .5 >= t.at)) {
                 if (t.st == Waiting) { t.st = t.next = Recording; t.made = 0; t.len = 0; t.startBeat = roll ? (t.at > -1e17 ? t.at : b) : NAN; }
                 else if (t.st == Recording) {
-                    const double e = roll && t.at > -1e17 ? t.at : b; const int full = roll && !std::isnan(t.startBeat) ? (int)std::lround((e - t.startBeat) / db) : t.made;
+                    const double e = roll && t.at > -1e17 ? t.at : b;
+                    // The tape has the actual elapsed frames, even if the performed tempo changed during recording.
+                    const int late = roll && !std::isnan(t.startBeat) ? (int)std::lround(std::clamp((b - e) / db, 0., (double)t.made)) : 0;
+                    const int full = t.made - late;
                     const int over = t.made - full; std::pair<double, double> ends{t.startBeat, e};
                     close(full, ends.first, ends.second); t.pos = over > 0 ? over : 0;
                     if (over > 0) {   // pressed late: the end is behind already, and its tail is on the tape

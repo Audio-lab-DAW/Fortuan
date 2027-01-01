@@ -109,35 +109,48 @@ struct RenderContext {
     bool tempoMapped() const { return bpm.on(); }
     // Transport state stays available to devices that play project material (such as ARA).
     // Tempo-synced effects can use the clock of the current render even while the transport stands.
-    static const PerformedClock*& performedClock() {
-        static thread_local const PerformedClock* c = nullptr;
+    struct ClockScope;
+    static const ClockScope*& clockScope() {
+        static thread_local const ClockScope* c = nullptr;
         return c;
     }
     static bool performedRolling() {
-        const auto* c = performedClock();
-        return c ? c->rolling : rolling();
+        const auto* scope = clockScope();
+        return scope ? scope->clock.rolling : rolling();
+    }
+    static const PerformedClock* padClock() {
+        const auto* scope = clockScope();
+        return scope && scope->pads ? &scope->clock : nullptr;
+    }
+    static const Bars* performedBars() { return padClock() ? nullptr : bars(); }
+    double beatAtCurrentFrame() const { return beat0 + currentFrame * ((double)bpm / 60 / sampleRate); }
+    struct ProjectTempo { double bpm, beat0; bool mapped; };
+    ProjectTempo projectTempo() const {
+        const auto* scope = clockScope();
+        if (scope && scope->pads && scope->ctx.bpm.me() == bpm.me()) return scope->project;
+        return {bpm, beat0, tempoMapped()};
     }
     struct ClockScope {
         const PerformedClock clock;
         RenderContext& ctx;
-        const PerformedClock* previous = performedClock();
+        const ClockScope* previous = clockScope();
         const bool pads;
-        const bool mapped;
-        const double mappedBpm, mappedBeat0;
+        const ProjectTempo project;
 
         ClockScope(RenderContext& ctx, const PerformedClock* padClock, int64_t renderNs = 0)
             : clock(padClock ? *padClock : PerformedClock{
-                  ctx.beat0 + ctx.currentFrame * ((double)ctx.bpm / 60 / ctx.sampleRate),
+                  ctx.beatAtCurrentFrame(),
                   ctx.bpm, renderNs ? renderNs : PerformedClock::nowNs(), rolling()}),
-              ctx(ctx), pads(padClock != nullptr), mapped(pads && ctx.tempoMapped()),
-              mappedBpm(mapped ? (double)ctx.bpm : 0), mappedBeat0(mapped ? (double)ctx.beat0 : 0) {
-            performedClock() = &clock;
+              ctx(ctx), pads(padClock != nullptr), project{ctx.bpm, ctx.beat0, ctx.tempoMapped()} {
+            clockScope() = this;
             if (pads) ctx.tempoHere(clock.bpm, clock.beat - ctx.currentFrame * (clock.bpm / 60 / ctx.sampleRate));
         }
         ~ClockScope() {
-            if (mapped) ctx.tempoHere(mappedBpm, mappedBeat0);
-            else if (pads) ctx.tempoOff();
-            performedClock() = previous;
+            if (pads) {
+                if (project.mapped) ctx.tempoHere(project.bpm, project.beat0);
+                else ctx.tempoOff();
+            }
+            clockScope() = previous;
         }
         ClockScope(const ClockScope&) = delete;
         ClockScope& operator=(const ClockScope&) = delete;
