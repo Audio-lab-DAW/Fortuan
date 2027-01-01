@@ -2567,9 +2567,10 @@ void AppCore::key(const KeyEvent& ev) {
 void AppCore::pickerMods(uint32_t mods) { if (fPicker) fPicker->mods(mods); }
 
 void AppCore::keysLost() {
-  if (fKeys) fKeys->sayKeys(false);
+  if (fKeys) fKeys->keysLost();
   if (fPicker) fPicker->lost();
   fUi.keysLost();  // the press in the hand first: it ends with the tool it began with
+  if (fArr && fArr->pianoRoll()) fArr->pianoRoll()->releaseKeys();
   if (heldLost) heldLost();
   if (std::exchange(fFillKey, false) && fArr) fArr->setFill(false);
 }

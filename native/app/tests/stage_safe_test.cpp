@@ -29,6 +29,7 @@
 #include "include/core/SkColorSpace.h"
 #include "include/core/SkSurface.h"
 #include "platform/fontmgr.h"
+#include "rest/hardware_notes.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -195,6 +196,25 @@ struct Other {
 }  // namespace
 
 int main(int argc, char** argv) {
+  {
+    rest::HardwareDelivery delivery;
+    rest::HardwarePorts ports;
+    std::vector<std::vector<unsigned char>> received;
+    const rest::HardwarePort port{[&](const unsigned char* bytes, int n) { received.emplace_back(bytes, bytes + n); }};
+    const int64_t now = 1000000000;
+    std::vector<song::Engine::HardwareNote> wait{{now, "Desk", {0x92, 60, 90}}};
+    ports["Desk"] = port;
+    delivery.send(wait, ports, now);
+    ports.clear();
+    wait = {{now, "Desk", {0x82, 60, 20}}, {now, "Desk", {0x92, 60, 0}}, {now, "Desk", {0x92, 61, 90}}};
+    delivery.send(wait, ports, now);
+    check(wait.empty() && received.size() == 1, "an unplugged MIDI output keeps the release without sending to another output");
+    ports["Desk"] = port;
+    wait = {{now, "Desk", {0x92, 60, 80}}};
+    delivery.send(wait, ports, now);
+    check(received == std::vector<std::vector<unsigned char>>{{0x92, 60, 90}, {0x82, 60, 0}, {0x92, 60, 80}},
+          "the reconnected output gets one release before it plays the key again");
+  }
   std::string only, out = "stage-safe-out", record;
   bool saved = false;
   for (int i = 1; i + 1 < argc; i += 2) {

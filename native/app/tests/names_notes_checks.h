@@ -191,7 +191,16 @@ void testScreens(Rig& R) {
   press(R, Key::Num3, kAlt);
   R.settle(.5);
   check(A->pianoRoll()->isOpen() && R.app->devicesDock()->browserOpen() && R.app->devicesDock()->browser()->tab() == dev::BrowserDrawer::Presets, "with the note editor and the Browser's tab");
-  press(R, Key::Num1, kAlt);
+  const auto* canvas = A->pianoRoll()->canvas();
+  const SkRect box = canvas->winRect();
+  const float x = box.left() + canvas->KEYW * .65f, y = box.top() + canvas->yOf(60) + canvas->rowH * .5f;
+  const int ons = A->engine().notesOn, offs = A->engine().notesOff;
+  R.at(PointerEvent::Move, x, y);
+  R.at(PointerEvent::Down, x, y);
+  check(A->engine().notesOn == ons + 1, "pressing a piano-roll key with the pointer starts a preview");
+  R.app->frame().cmds.run("view.screen1");
+  check(A->engine().notesOff == offs + 1, "switching screens releases the pointer's note before closing its editor");
+  R.at(PointerEvent::Up, x, y);
   R.settle(.5);
   check(!A->pianoRoll()->isOpen() && !R.app->devicesDock()->browserOpen(), "and a screen without them closes them");
   const float ppb = (float)A->view().ppb;

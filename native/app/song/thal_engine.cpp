@@ -50,14 +50,23 @@ class ThalEngine : public Engine {
     fThread = std::thread([this] { run(); });
   }
   ~ThalEngine() override {
-    thal::command("{\"cmd\":\"bouncecancel\"}");  // a running export ends at once (stage 16)
-    for (auto& t : fAsk) if (t.joinable()) t.join();
-    post([] { thal::stop(true); });
-    { std::lock_guard<std::mutex> g(fQM); fQuit = true; }
-    fQC.notify_all();
-    if (fThread.joinable()) fThread.join();
-    thal::command("{\"cmd\":\"quit\"}");
-    thal::shutdown();
+    std::atomic<bool> done{false};
+    std::thread closing([&] {
+      thal::command("{\"cmd\":\"bouncecancel\"}");
+      for (auto& t : fAsk) if (t.joinable()) t.join();
+      post([] { thal::stop(true); });
+      { std::lock_guard<std::mutex> g(fQM); fQuit = true; }
+      fQC.notify_all();
+      if (fThread.joinable()) fThread.join();
+      // A bounce may have started while quitting, after the first cancel.
+      thal::command("{\"cmd\":\"bouncecancel\"}");
+      thal::command("{\"cmd\":\"quit\"}");
+      thal::shutdown();
+      done.store(true, std::memory_order_release);
+    });
+    // Both the command thread and the engine's own workers can be waiting for plug-in UI calls.
+    while (!done.load(std::memory_order_acquire)) thal::pumpWindows(2);
+    closing.join();
   }
   std::string name() const override { return "421Thalamus"; }
   bool hasSound() const override { return true; }

@@ -315,7 +315,7 @@ public:
     }
 
     bool process(const float* const* in, int inCh, float** out, int outCh, int frames, const NoteEvent* notes, int noteCount, const ProcessContext& c) override {
-        if (!active_ || refused_ || frames > block_ || frames < 1) return false;
+        if (!active_ || refused_ || frames > block_ || frames < 1 || noteCount > kMaxPluginNotes) return false;
         if (!procM_.try_lock()) return false;   // its settings are being handed over right now
         std::lock_guard<std::mutex> g(procM_, std::adopt_lock);
         AudioMark mark;
@@ -325,7 +325,7 @@ public:
         }
         events_.clear();
         takeSet();
-        for (int i = 0; i < noteCount && events_.n < Events::kMax - 1; i++) note(notes[i], frames);
+        for (int i = 0; i < noteCount; i++) note(notes[i], frames);
         for (size_t p = 0; p < in_.size(); p++) for (int ch = 0; ch < in_[p].channels; ch++) {
             float* d = in_[p].ptr[(size_t)ch];
             if (p == 0 && inCh > 0) memcpy(d, in[ch < inCh ? ch : inCh - 1], sizeof(float) * (size_t)frames);
@@ -452,6 +452,18 @@ public:
 
     void pulse() {   // main thread
         if (callback_.exchange(false)) plug->on_main_thread(plug);
+        if (const auto flags = rescans_.exchange(0)) {
+            std::unique_lock<std::mutex> g(procM_, std::try_to_lock);
+            if (g.owns_lock()) {
+                if (flags & ~(clap_param_rescan_flags)(CLAP_PARAM_RESCAN_VALUES | CLAP_PARAM_RESCAN_TEXT)) readParams();
+                g.unlock();
+                restarts_++;
+                if (sink_) sink_(evRestart, flags);
+            } else {
+                rescans_.fetch_or(flags);
+                Pulse::get().wake();
+            }
+        }
         if (timer_ && !timers_.empty()) {
             const int64_t now = (int64_t)nowNs();
             std::vector<clap_id> due;   // (a timer may be taken away or added while one is called)
@@ -469,11 +481,12 @@ private:
     struct Timer { clap_id id; int64_t every, next; };
     union Any { clap_event_header_t h; clap_event_note_t note; clap_event_param_value_t param; clap_event_midi_t midi; clap_event_note_expression_t expr; };
     struct Events {
-        static const int kMax = 2048;
+        static constexpr int kParams = 1024;
+        static constexpr int kMax = kParams + 4 * kMaxPluginNotes;   // a finger's note-on may emit three expressions
         std::vector<Any> v = std::vector<Any>((size_t)kMax);
         int n = 0;
         void clear() { n = 0; }
-        bool room() const { return n < kMax - 1; }
+        bool room() const { return n < kMax; }
         clap_input_events_t list() {
             return {this, [](const clap_input_events_t* l) { return (uint32_t)((Events*)l->ctx)->n; },
                     [](const clap_input_events_t* l, uint32_t i) -> const clap_event_header_t* { return &((Events*)l->ctx)->v[i].h; }};
@@ -539,12 +552,12 @@ private:
         e.param.note_id = -1; e.param.port_index = -1; e.param.channel = -1; e.param.key = -1; e.param.value = plain;
     }
     void takeSet() {   // the values set by the app, into this block (audio thread: never waits)
-        for (int i = 0; i < autoN_ && events_.n < Events::kMax / 2; i++)
+        for (int i = 0; i < autoN_ && events_.n < Events::kParams; i++)
             if (const auto r = range_.find(auto_[i].id); r != range_.end()) putValue(auto_[i].id, r->second.cookie, r->second.plain(auto_[i].v));
         autoN_ = 0;
         if (!setM_.try_lock()) return;
         size_t k = 0;
-        for (; k < set_.size() && events_.n < Events::kMax / 2; k++) {
+        for (; k < set_.size() && events_.n < Events::kParams; k++) {
             const auto r = range_.find(set_[k].id);
             putValue(set_[k].id, r == range_.end() ? nullptr : r->second.cookie, set_[k].v);
         }
@@ -655,8 +668,9 @@ private:
         static const clap_host_params_t params = {
             [](const clap_host_t* h, clap_param_rescan_flags f) {
                 Instance* s = self(h);
-                if (f & ~(clap_param_rescan_flags)(CLAP_PARAM_RESCAN_VALUES | CLAP_PARAM_RESCAN_TEXT)) { std::lock_guard<std::mutex> g(s->procM_); s->readParams(); }
-                s->restarts_++; if (s->sink_) s->sink_(evRestart, f);
+                // A plug-in can ask from inside a locked call such as an inactive parameter flush.
+                s->rescans_.fetch_or(f);
+                Pulse::get().wake();
             },
             [](const clap_host_t*, clap_id, clap_param_clear_flags) {},
             [](const clap_host_t* h) { self(h)->flushAsked_ = true; Pulse::get().wake(); }};
@@ -736,6 +750,7 @@ private:
     std::set<uint32_t> touched_;
     Ev ring_[kRing];
     std::atomic<uint32_t> rd_{0}, wr_{0};
+    std::atomic<clap_param_rescan_flags> rescans_{0};
     std::atomic<bool> callback_{false}, flushAsked_{false}, reload_{false}, latChanged_{false}, active_{false}, processing_{false}, refused_{false};
     std::atomic<int> edits_{0}, begins_{0}, ends_{0}, restarts_{0}, latency_{0};
     std::atomic<uint64_t> blocks_{0};
