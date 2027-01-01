@@ -44,7 +44,6 @@ struct Cards {
     struct Want { std::string uid; double ms = 0, db = 0; };
     static constexpr int BUS = follow::Feed::MORE;                 // channels beside left and right: four pairs, one for each bus (stage 2, np_buses.h)
     struct Speaker { std::string id, uid; int ch = 0; double l = 1, r = 1, db = 0, ms = 0, bus[BUS] = {}; int card = -1; std::string error; };   // bus: its share of each bus's left and right   // card: 0 the leader, 1.. cards[card - 1], -1 it does not play (error says why)
-    struct Slot { std::atomic<int> card{-1}, ch{0}, turn{-1}; std::atomic<float> l{0}, r{0}, gain{0}, bus[BUS] = {}; std::atomic<double> ms{0}; };   // what the cards' threads read; turn: its place while lining up
     struct SpeakerKey {
         std::string id, uid;
         int ch = -1;
@@ -60,6 +59,7 @@ struct Cards {
     struct Change { int64_t time; std::string reason; std::vector<std::string> ids; };
     std::vector<Change> changes;
     std::atomic<bool> calibrating{false};
+    std::atomic<bool> songStopped{false}, sweeping{false};
     std::atomic<uint64_t> layout{0};   // odd while slots are being reassigned
     SpeakerKey key(const Speaker& s) const { return {s.id, s.card == 0 ? leaderUid : s.uid, s.ch}; }
     int speakersOn(int card, int channel) const {
@@ -90,11 +90,28 @@ struct Cards {
     }
     // one card's outputs, on its own thread: each speaker of this card reads the card's sound `ms` earlier and takes its share
     struct Stage {
-        SpeakerEq<OUTS> eq;
+        using Eq = SpeakerEq<OUTS>;
+        struct Mix {
+            int ch = -1;
+            double ms = 0;
+            float gain = 0;
+            std::array<float, 2 + BUS> share{};
+        };
+        struct Plan {
+            uint64_t layout = 0;
+            int count = 0;
+            std::array<Mix, SPEAKERS> mix;
+            Eq::Plan correction;
+        };
+        // Routing and correction must reach the callback together. A published slot is owned by neither side.
+        void publish(const Plan& plan) {
+            plans[writer] = plan;
+            writer = next.exchange(writer | Dirty, std::memory_order_acq_rel) & ~Dirty;
+        }
         std::atomic<bool> ready{false};
         void make(bool ring) {                                     // the command thread, before the first speaker; never taken away again
             if (ready.load()) return;
-            buf.assign((size_t)(OUTS + 1) * CAP, 0.f);             // the last row stays silent
+            buf.assign((size_t)(OUTS + 2) * CAP, 0.f);             // after the outputs: silence, then the destination's bass input
             if (ring) { hl.assign((size_t)RING, 0.f); hr.assign((size_t)RING, 0.f); hw.assign((size_t)RING, -1); wh.assign((size_t)CAP, -1); }
             ready.store(true, std::memory_order_release);
         }
@@ -123,18 +140,27 @@ struct Cards {
         template <class Read> void run(const Cards& A, int me, int n, double rate, double base, int nx, Read&& read, bool leaderSweep = false) {
             frames = n; fresh = false; if (!ready.load(std::memory_order_acquire) || n > CAP) return;
             for (int c = 0; c < chans; c++) std::memset(row(c), 0, sizeof(float) * (size_t)n);
-            const uint64_t layout = A.layout.load(std::memory_order_acquire);
-            const bool sweeping = me == 0 ? leaderSweep : A.calibrating.load(std::memory_order_acquire);
+            if (next.load(std::memory_order_acquire) & Dirty)
+                reader = next.exchange(reader, std::memory_order_acq_rel) & ~Dirty;
+            const Plan& p = plans[reader];
+            const bool sweeping = me == 0 ? leaderSweep : A.sweeping.load(std::memory_order_acquire);
             const uint64_t mode = sweeping ? A.sweepMode.load(std::memory_order_acquire) : 0;
             const int measured = (int)(mode & 255) - 1;
             const int64_t first = sweeping && mode == A.sweepStarted.load(std::memory_order_acquire) ? A.sweepFirst.load(std::memory_order_relaxed) : -1;
             const int64_t probeEnd = A.sweepEnd.load(std::memory_order_acquire);
-            const int N = std::min((int)SPEAKERS, A.spN.load(std::memory_order_relaxed)); const bool line = A.lineSp.load(std::memory_order_relaxed);
+            const bool line = A.lineSp.load(std::memory_order_relaxed);
             const int found = clock() < A.findUntil.load(std::memory_order_relaxed) ? A.findWho.load(std::memory_order_relaxed) : -1; const float tone = A.findLevel.load(std::memory_order_relaxed);
             const float ease = (float)std::min(1.0, 700 / rate); const double fadeStep = 1 / (.02 * rate); const int64_t period = (int64_t)(.4 * rate), sounds = (int64_t)(.12 * rate);
-            for (int k = 0; k < N; k++) {
-                const Slot& s = A.spk[k]; Tap& t = tap[k]; const int ch = s.ch.load(std::memory_order_relaxed);
-                if (s.card.load(std::memory_order_relaxed) != me || ch < 0 || ch >= OUTS) { t.ch = -1; continue; }
+            const bool hardBypass = sweeping || line || p.correction.rate != rate;
+            const bool bypass = found >= 0 || A.dry.load(std::memory_order_relaxed);
+            const auto route = eq.prepare(p.correction, rate, hardBypass, bypass);
+            const Mix* source = nullptr;
+            if (route.from >= 0) for (int k = 0; k < p.count; ++k)
+                if (p.mix[(size_t)k].ch == route.from) source = &p.mix[(size_t)k];
+            float* aligned = source ? row(OUTS + 1) : nullptr;
+            for (int k = 0; k < SPEAKERS; ++k) {
+                const Mix& s = p.mix[(size_t)k]; Tap& t = tap[k]; const int ch = s.ch;
+                if (ch < 0) { t.ch = -1; continue; }
                 if (sweeping) {
                     if (k == measured && first >= 0) {
                         float* out = row(ch); float v[2];
@@ -145,44 +171,66 @@ struct Cards {
                     }
                     continue;
                 }
-                const double D = std::round(base + s.ms.load(std::memory_order_relaxed) * rate / 1000);
+                const double D = std::round(base + s.ms * rate / 1000);
                 if (t.ch != ch) { t.ch = ch; t.from = t.to = D; t.mix = 0; t.g = 0; t.beat = 0; }
                 if (std::fabs(D - t.to) > .5 && t.mix <= 0) { t.from = t.to; t.to = D; t.mix = 1; }   // another delay: 20 ms from one into the other
-                const float l = s.l.load(std::memory_order_relaxed), r = s.r.load(std::memory_order_relaxed), want = found >= 0 ? 0.f : s.gain.load(std::memory_order_relaxed);
-                const int turn = s.turn.load(std::memory_order_relaxed); float* o = row(ch);
-                float share[2 + BUS] = {l, r}, in[2 + BUS]; int more = 0;   // more: up to which bus channel this speaker takes anything
-                for (int c = 0; c < nx; c++) if ((share[2 + c] = s.bus[c].load(std::memory_order_relaxed)) != 0) more = c + 1;
-                auto mixOf = [&](int64_t p) {
-                    if (p >= 0 && p < probeEnd) return 0.f;  // leave the already queued probe out of resumed playback
-                    if (line) return A.heard(p, turn) ? in[0] : 0.f;
+                const float want = found >= 0 ? 0.f : s.gain;
+                const int turn = line ? A.turn[k].load(std::memory_order_relaxed) : -1;
+                float* o = row(ch);
+                const bool receivesBass = aligned && ch == route.to;
+                float in[2 + BUS]; int more = 0;
+                for (int c = 0; c < nx; ++c)
+                    if (s.share[2 + c] != 0 || (receivesBass && source->share[2 + c] != 0)) more = c + 1;
+                auto mixOf = [&](const Mix& settings) {
                     float v = 0;
-                    for (int c = 0; c < 2 + more; c++) v += share[c] * in[c];
+                    for (int c = 0; c < 2 + more; c++) v += settings.share[(size_t)c] * in[c];
                     return v;
                 };
+                auto readMix = [&](int i, double back, float& bassIn) {
+                    const int64_t pos = read(i, (int64_t)back, in, more);
+                    if (pos >= 0 && pos < probeEnd) return 0.f;  // leave the queued probe out of resumed playback
+                    if (line) return A.heard(pos, turn) ? in[0] : 0.f;
+                    if (receivesBass) bassIn = mixOf(*source);
+                    return mixOf(s);
+                };
                 for (int i = 0; i < n; i++) {
-                    float v = mixOf(read(i, (int64_t)t.to, in, more));
-                    if (t.mix > 0) { const float u = mixOf(read(i, (int64_t)t.from, in, more)); v += (u - v) * (float)t.mix; t.mix -= fadeStep; }
-                    t.g += (want - t.g) * ease; if (std::fabs(want - t.g) < 1e-6f) t.g = want; v *= t.g;   // (no numbers too small to count with)
-                    if (found == k) {                              // "which one is this": soft bursts of noise, easy to point at
-                        t.rnd = t.rnd * 1664525u + 1013904223u; t.lp += ((float)((t.rnd >> 8) & 0xffff) / 32768.f - 1 - t.lp) * .25f;
-                        const int64_t q = t.beat++ % period; if (q < sounds) { const float e = std::sin(3.14159265f * (float)q / (float)sounds); v += t.lp * e * e * tone * 3; }
-                    } else t.beat = 0;
-                    o[i] += v;
+                    float bassIn = 0, oldBass = 0;
+                    float v = readMix(i, t.to, bassIn);
+                    if (t.mix > 0) {
+                        const float u = readMix(i, t.from, oldBass), m = (float)t.mix;
+                        v += (u - v) * m;
+                        if (receivesBass) bassIn += (oldBass - bassIn) * m;
+                        t.mix -= fadeStep;
+                    }
+                    t.g += (want - t.g) * ease; if (std::fabs(want - t.g) < 1e-6f) t.g = want;
+                    o[i] += v * t.g;
+                    if (receivesBass) aligned[i] = bassIn * t.g;  // source share at this output's delay and gain
                 }
+                if (found != k) t.beat = 0;
             }
-            if (sweeping && (layout != A.layout.load(std::memory_order_acquire) ||
-                             layout != A.sweepLayout.load(std::memory_order_relaxed) ||
+            if (sweeping && (p.layout != A.layout.load(std::memory_order_acquire) ||
+                             p.layout != A.sweepLayout.load(std::memory_order_relaxed) ||
                              mode != A.sweepMode.load(std::memory_order_acquire))) {
                 for (int c = 0; c < chans; ++c) std::fill_n(row(c), n, 0.f);
             }
-            eq.process([&](int c) { return row(c); }, n, rate, layout,
-                       sweeping || line || found >= 0 || (layout & 1) ||
-                       layout != A.layout.load(std::memory_order_acquire) || A.dry.load(std::memory_order_relaxed),
-                       A.ceiling.load(std::memory_order_relaxed));
+            if (!hardBypass)
+                eq.process(p.correction, [&](int c) { return row(c); }, aligned, n, bypass, A.ceiling.load(std::memory_order_relaxed));
+            if (!sweeping && found >= 0 && found < p.count && p.mix[(size_t)found].ch >= 0) {
+                Tap& t = tap[found]; float* o = row(p.mix[(size_t)found].ch);
+                for (int i = 0; i < n; ++i) {                     // the locator stays on its output, outside correction
+                    t.rnd = t.rnd * 1664525u + 1013904223u; t.lp += ((float)((t.rnd >> 8) & 0xffff) / 32768.f - 1 - t.lp) * .25f;
+                    const int64_t q = t.beat++ % period; if (q < sounds) { const float e = std::sin(3.14159265f * (float)q / (float)sounds); o[i] += t.lp * e * e * tone * 3; }
+                }
+            }
             fresh = true;
         }
         std::vector<int64_t> wh; int64_t at = RING; bool fresh = false;   // wh: which sample of the content each sample of this block is
     private:
+        Eq eq;
+        static constexpr int Dirty = 4;
+        std::array<Plan, 3> plans;
+        std::atomic<int> next{1};
+        int writer = 2, reader = 0;
         float* row(int c) { return buf.data() + (size_t)c * CAP; }
         struct Tap { double from = 0, to = 0, mix = 0; float g = 0, lp = 0; int ch = -1; uint32_t rnd = 22222; int64_t beat = 0; } tap[SPEAKERS];
         std::vector<float> buf, hl, hr, hx[BUS], xb; std::vector<int64_t> hw; int frames = 0, chans = OUTS;
@@ -286,23 +334,31 @@ private:
             }
             if (s.card >= 0 && s.ch >= std::min(outs, (int)OUTS)) { s.card = -1; s.error = "its card has no such output"; }
         }
-        for (size_t k = 0; k < (size_t)SPEAKERS; k++) {
-            Slot& o = spk[k]; const bool is = k < speakers.size(); const Speaker s = is ? speakers[k] : Speaker();
-            o.card.store(is ? s.card : -1); o.ch.store(s.ch); o.l.store((float)s.l); o.r.store((float)s.r); o.gain.store((float)std::pow(10.0, s.db / 20)); o.ms.store(s.ms);
-            for (int c = 0; c < BUS; c++) o.bus[c].store((float)s.bus[c]);
-        }
         // a bus none of whose speakers plays goes back into left and right: what was sent there is still heard
         for (int b = 0; b < BUS / 2; b++) { bool any = false; for (const Speaker& s : speakers) any = any || (s.card >= 0 && (s.bus[2 * b] != 0 || s.bus[2 * b + 1] != 0)); home[b].store(any, std::memory_order_relaxed); }
+        const uint64_t version = layout.load(std::memory_order_relaxed) + 1;
+        publishCorrection(version);
         spN.store((int)std::min(speakers.size(), (size_t)SPEAKERS), std::memory_order_release);
-        publishCorrection(layout.fetch_add(1, std::memory_order_release) + 1);
+        layout.store(version, std::memory_order_release);
     }
     void publishCorrection(uint64_t version) {
         auto publish = [&](Stage& stage, int card, double rate) {
-            SpeakerEq<OUTS>::Plan plan;
-            plan.layout = version;
+            Stage::Plan setup;
+            setup.layout = version;
+            setup.count = (int)std::min(speakers.size(), (size_t)SPEAKERS);
+            auto& plan = setup.correction;
             plan.rate = rate;
-            for (const Speaker& s : speakers) {
-                if (s.card != card || speakersOn(card, s.ch) != 1) continue;
+            for (int k = 0; k < setup.count; ++k) {
+                const Speaker& s = speakers[(size_t)k];
+                if (s.card != card) continue;
+                auto& mix = setup.mix[(size_t)k];
+                mix.ch = s.ch;
+                mix.ms = s.ms;
+                mix.gain = (float)std::pow(10.0, s.db / 20);
+                mix.share[0] = (float)s.l;
+                mix.share[1] = (float)s.r;
+                for (int c = 0; c < BUS; ++c) mix.share[2 + c] = (float)s.bus[c];
+                if (speakersOn(card, s.ch) != 1) continue;
                 const SpeakerKey target = key(s);
                 auto& out = plan.out[(size_t)s.ch];
                 out.owner = (uint64_t)(std::hash<std::string>{}(target.id) ^ (std::hash<std::string>{}(target.uid) << 1)) | 1;
@@ -325,7 +381,7 @@ private:
                     plan.low = dsp::Biquad::lowpass(bass.hz, 0.70710678, rate);
                 } else plan.from = plan.to = -1;
             }
-            stage.eq.publish(plan);
+            stage.publish(setup);
         };
         publish(lead, 0, leaderRate);
         for (auto& c : cards) publish(c->stage, c->index + 1, c->rate);
@@ -380,7 +436,7 @@ public:
     // ---- lining up. arm() on the command thread with the streams open; in() on the input's
     void arm(double outRate, double inRate, int inCh, double level) { armFor((int)cards.size() + 1, outRate, inRate, inCh, level, false); }
     int armSpeakers(double outRate, double inRate, int inCh, double level) {   // every speaker that plays, in the list's order; how many
-        int n = 0; { std::lock_guard<std::mutex> g(m); for (size_t k = 0; k < (size_t)SPEAKERS; k++) spk[k].turn.store(k < speakers.size() && speakers[k].card >= 0 ? n++ : -1); }
+        int n = 0; { std::lock_guard<std::mutex> g(m); for (size_t k = 0; k < (size_t)SPEAKERS; k++) turn[k].store(k < speakers.size() && speakers[k].card >= 0 ? n++ : -1); }
         if (n > 0) armFor(n, outRate, inRate, inCh, level, true);
         return n;
     }
@@ -416,7 +472,8 @@ private:
     std::atomic<bool> dry{false};
     std::atomic<float> ceiling{1.f};
     follow::Feed feed; Stage lead;
-    Slot spk[SPEAKERS]; std::atomic<bool> home[BUS / 2] = {}; std::atomic<int> spN{0}, findWho{-1}; std::atomic<bool> lineSp{false}; std::atomic<double> findUntil{0}; std::atomic<float> findLevel{.1f};
+    std::atomic<int> turn[SPEAKERS] = {};
+    std::atomic<bool> home[BUS / 2] = {}; std::atomic<int> spN{0}, findWho{-1}; std::atomic<bool> lineSp{false}; std::atomic<double> findUntil{0}; std::atomic<float> findLevel{.1f};
     std::atomic<bool> on{false}, line{false}, listen{false}, begun{false}, finished{false}, busy{false}; std::atomic<double> delay{0}, extra{0};
     std::atomic<int64_t> baseOut{-1};
     bool was = false; double from = 0, to = 0, cur = 0, mixed = 0; int64_t base = -1;   // the leader's thread

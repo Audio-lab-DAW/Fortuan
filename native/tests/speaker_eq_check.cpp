@@ -64,25 +64,29 @@ int main() {
     using Eq = np::SpeakerEq<3>;
     Eq eq;
     Eq::Plan plan;
-    plan.layout = 2;
     plan.rate = rate;
     plan.cuts = true;
     plan.out[1].owner = 1;
     plan.out[1].revision = 1;
     plan.out[1].count = 1;
     plan.out[1].bell[0] = dsp::Biquad::trueBell(400, 1, -3, rate);
-    eq.publish(plan);
     constexpr int blockSize = 400;
     std::array<std::array<float, blockSize>, 3> buffer;
+    std::array<float, blockSize> aligned;
     auto row = [&](int c) { return buffer[(size_t)c].data(); };
-    auto play = [&](int block, double hz, bool bypass = false, double sr = 16000, uint64_t version = 2) {
+    auto play = [&](int block, double hz, bool bypass = false, double sr = 16000,
+                    bool hard = false, bool adjust = false) {
         for (size_t j = 0; j < buffer[0].size(); ++j) {
-            const float sample = (float)(0.2 * std::sin(2 * pi * hz * (block * blockSize + j) / sr));
+            const double t = (block * blockSize + (double)j) / sr;
+            const float sample = (float)(0.2 * std::sin(2 * pi * hz * t));
             buffer[0][j] = sample;
             buffer[1][j] = sample;
             buffer[2][j] = 0;
+            aligned[j] = (float)(0.1 * std::sin(2 * pi * hz * (t - 0.003)));
         }
-        eq.process(row, blockSize, sr, version, bypass, 0.9f);
+        eq.prepare(plan, sr, hard, bypass);
+        if (!hard && plan.rate == sr)
+            eq.process(plan, row, adjust ? aligned.data() : nullptr, blockSize, bypass, 0.9f);
     };
     const auto energy = [&](size_t c) {
         double sum = 0;
@@ -95,11 +99,23 @@ int main() {
     check(std::fabs(energy(1) / energy(0) - std::pow(10.0, -0.3)) < 0.02 &&
           energy(2) == 0, "processing changes only the intended physical output");
     play(30, 400, true);
-    check(buffer[0] == buffer[1], "the recording bypass is sample-identical");
-    play(31, 400, false, 48000);
+    check(energy(1) / energy(0) < 0.6, "temporary bypass starts with the existing cut");
+    for (int i = 31; i < 44; ++i) play(i, 400, true);
+    check(buffer[0] == buffer[1], "temporary bypass settles to sample-identical dry audio");
+    for (int i = 44; i < 58; ++i) play(i, 400);
+    play(58, 400, false, 48000);
     check(buffer[0] == buffer[1], "a rate mismatch bypasses coefficients for the old rate");
-    play(32, 400, false, rate, 4);
-    check(buffer[0] == buffer[1], "an obsolete layout bypasses the old output mapping");
+    for (int i = 59; i < 73; ++i) play(i, 400);
+    plan.out[1] = {};
+    play(73, 400);
+    check(buffer[0] == buffer[1], "a new output owner never inherits the previous owner's cut");
+    plan.out[1].owner = 2;
+    plan.out[1].revision = 1;
+    plan.out[1].count = 1;
+    plan.out[1].bell[0] = dsp::Biquad::trueBell(400, 1, -3, rate);
+    for (int i = 74; i < 88; ++i) play(i, 400);
+    play(88, 400, false, rate, true);
+    check(buffer[0] == buffer[1], "a probe bypasses the cut immediately");
 
     plan.cuts = false;
     plan.out[1] = {};
@@ -107,17 +123,29 @@ int main() {
     plan.to = 2;
     plan.hz = 100;
     plan.low = dsp::Biquad::lowpass(100, 0.70710678, rate);
-    eq.publish(plan);
     for (int i = 0; i < 30; ++i) play(i, 40);
     bool conserved = true;
     for (size_t i = 0; i < buffer[0].size(); ++i)
         conserved = conserved && std::fabs(buffer[0][i] - buffer[1][i] - buffer[2][i]) < 1e-6;
     check(conserved && energy(2) > 0.18 * energy(0), "bass is moved to the larger output without duplicating it");
+    auto reference = plan.low;
+    bool matched = true;
+    for (int i = 0; i < 30; ++i) {
+        play(i, 100, false, rate, false, true);
+        for (size_t j = 0; j < aligned.size(); ++j) {
+            const double expected = reference.run(aligned[j]) * 0.5;
+            if (i == 29) matched = matched && std::fabs(buffer[2][j] - expected) < 1e-6;
+        }
+    }
+    check(matched, "transferred bass follows the destination's delay and gain");
+    play(30, 100, true, rate, false, true);
+    check(energy(2) > 0, "temporary bypass also fades the bass transfer");
+    for (int i = 31; i < 44; ++i) play(i, 100, true, rate, false, true);
+    check(buffer[0] == buffer[1] && energy(2) == 0, "temporary bypass finishes with the bass dry");
     for (int i = 0; i < 30; ++i) play(i, 1000);
     check(energy(2) < 0.001 * energy(0), "the larger speaker receives bass only");
     plan.from = plan.to = -1;
     plan.hz = 0;
-    eq.publish(plan);
     for (int i = 0; i < 30; ++i) play(i, 40);
     check(buffer[0] == buffer[1] && energy(2) == 0, "clearing the transfer restores the dry outputs");
     return failures != 0;

@@ -470,7 +470,11 @@ static void renderBlock(float** out, int frames) {
     SPT.mix(out[0], out[1], frames, E.rate.load(std::memory_order_relaxed));   // the Stage's test sound, at the same point (a relaxed load when it is off)
     {   // the sound card page (np_sound.h): each a relaxed load when it is off
         const double rate = E.rate.load(std::memory_order_relaxed);
-        const bool speakerSweep = NPK.calibrating.load(std::memory_order_acquire);
+        const bool speakerSweep = NPK.sweeping.load(std::memory_order_acquire);
+        if (!speakerSweep && NPK.calibrating.load(std::memory_order_relaxed) &&
+            !E.playing.load(std::memory_order_relaxed) && !E.stopReq.load(std::memory_order_relaxed) &&
+            (src != 4 || E.fade == 0))
+            NPK.songStopped.store(true, std::memory_order_release);
         if (speakerSweep) {
             for (int c = 0; c < 2; ++c) std::fill_n(out[c], frames, 0.f);
             if (!NPK.cancel.load(std::memory_order_relaxed) && !E.bouncing.load(std::memory_order_relaxed) &&

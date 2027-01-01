@@ -5,7 +5,6 @@
 #include "../../dsp/al_biquad.h"
 #include "../../dsp/al_roomsolve.h"
 #include <array>
-#include <atomic>
 
 namespace al::np {
 
@@ -53,7 +52,6 @@ public:
     };
     struct Plan {
         double rate = 0;
-        uint64_t layout = 0;
         bool cuts = false;
         std::array<Curve, Outputs> out;
         int from = -1, to = -1;
@@ -61,40 +59,53 @@ public:
         dsp::Biquad low;
     };
 
-    // One writer and one reader. A published slot belongs to neither until an exchange.
-    void publish(const Plan& plan) {
-        plans[write] = plan;
-        write = pending.exchange(write | Dirty, std::memory_order_acq_rel) & ~Dirty;
+    struct Route { int from = -1, to = -1; };
+
+    Route prepare(const Plan& p, double rate, bool hardBypass, bool bypass) {
+        if (rate != stateRate || hardBypass || p.rate != rate) {
+            reset();
+            stateRate = rate;
+        }
+        if (hardBypass || p.rate != rate || rate <= 0) return {};
+        if (bass.route.from >= 0 &&
+            (bass.source != p.out[(size_t)bass.route.from].owner ||
+             bass.destination != p.out[(size_t)bass.route.to].owner)) bass = {};
+        const bool same = bass.route.from == p.from && bass.route.to == p.to && bass.hz == p.hz;
+        retiring = bypass || !same;
+        if (!same && bass.mix == 0) {
+            bass = {};
+            if (!bypass && p.from >= 0) {
+                bass.route = {p.from, p.to};
+                bass.source = p.out[(size_t)p.from].owner;
+                bass.destination = p.out[(size_t)p.to].owner;
+                bass.hz = p.hz;
+                bass.lowFrom = bass.lowTo = p.low;
+                retiring = false;
+            }
+        }
+        return bass.route;
     }
 
-    template <class Row> void process(Row row, int n, double rate, uint64_t layout, bool bypass, float ceiling) {
-        if (pending.load(std::memory_order_acquire) & Dirty)
-            read = pending.exchange(read, std::memory_order_acq_rel) & ~Dirty;
-        const Plan& p = plans[read];
-        if (bypass || p.rate != rate || p.layout != layout) {
-            if (running) { for (auto& f : filters) f = {}; bass = {}; running = false; }
-            return;
-        }
-        if (!running && !p.cuts && p.from < 0) return;
-        if (rate != stateRate) { for (auto& f : filters) f = {}; bass = {}; stateRate = rate; }
+    template <class Row> void process(const Plan& p, Row row, const float* aligned, int n, bool bypass, float ceiling) {
+        if (!running && (bypass || (!p.cuts && bass.route.from < 0))) return;
         running = false;
-        const float step = (float)(1 / (0.25 * rate));
-        if (bass.layout != layout) bass = {};
-        const bool sameBass = bass.from == p.from && bass.to == p.to && bass.hz == p.hz;
-        const bool retiring = !sameBass && bass.mix > 0;
-        if (!sameBass && !retiring) bass = {p.from, p.to, p.hz, layout, 0, p.low};
-        if (bass.from >= 0) {
+        const float step = (float)(1 / (0.25 * p.rate));
+        if (bass.route.from >= 0) {
             running = true;
-            float* from = row(bass.from);
-            float* to = row(bass.to);
+            float* from = row(bass.route.from);
+            float* to = row(bass.route.to);
             for (int i = 0; i < n; ++i) {
                 bass.mix = std::clamp(bass.mix + (retiring ? -step : step), 0.f, 1.f);
-                const float low = (float)bass.low.run(from[i]) * bass.mix * 0.5f;
-                from[i] -= low;
-                to[i] += low;
+                const double lowFrom = bass.lowFrom.run(from[i]);
+                const double lowTo = bass.lowTo.run(aligned ? aligned[i] : from[i]);
+                from[i] -= (float)(lowFrom * bass.mix * 0.5);
+                to[i] += (float)(lowTo * bass.mix * 0.5);
             }
-            bass.low.flushState();
+            bass.lowFrom.flushState();
+            bass.lowTo.flushState();
         }
+        const float delta = bypass ? -step : step;
+        const float nextMix = std::clamp(mix + n * delta, 0.f, 1.f);
         for (size_t c = 0; c < Outputs; ++c) {
             Filter& f = filters[c];
             const Curve& curve = p.out[c];
@@ -103,35 +114,48 @@ public:
                 if (f.now.count || curve.count) { f.old = f.now; f.fade = 1; }
                 f.now = curve;
             }
-            const bool transfer = (int)c == bass.from || (int)c == bass.to;
+            const bool transfer = (int)c == bass.route.from || (int)c == bass.route.to;
             if (!f.now.count && !f.fade && !transfer) continue;
             running = true;
             float* x = row((int)c);
             for (int i = 0; i < n; ++i) {
                 const double dry = x[i], wet = apply(f.now, dry);
                 const double y = f.fade > 0 ? wet + (apply(f.old, dry) - wet) * f.fade : wet;
-                x[i] = std::clamp((float)y, -ceiling, ceiling);
+                const float w = mix == 1 && nextMix == 1 ? 1.f : std::clamp(mix + (i + 1) * delta, 0.f, 1.f);
+                const float cut = std::clamp((float)y, -ceiling, ceiling);
+                x[i] = w == 1 ? cut : (float)(dry + (cut - dry) * w);
                 f.fade = std::max(0.f, f.fade - step);
             }
             for (int i = 0; i < f.now.count; ++i) f.now.bell[(size_t)i].flushState();
             for (int i = 0; f.fade && i < f.old.count; ++i) f.old.bell[(size_t)i].flushState();
         }
+        mix = nextMix;
+        if (bypass && mix == 0 && bass.mix == 0) reset();
     }
 
 private:
+    void reset() {
+        if (running) for (auto& f : filters) f = {};
+        bass = {};
+        running = false;
+        mix = 1;
+    }
     static double apply(Curve& curve, double x) {
         for (int i = 0; i < curve.count; ++i) x = curve.bell[(size_t)i].run(x);
         return x;
     }
     struct Filter { Curve now, old; float fade = 0; };
-    struct Bass { int from = -1, to = -1; double hz = 0; uint64_t layout = 0; float mix = 0; dsp::Biquad low; };
-    static constexpr int Dirty = 4;
-    std::array<Plan, 3> plans;
-    std::atomic<int> pending{1};
-    int write = 2, read = 0;
+    struct Bass {
+        Route route;
+        uint64_t source = 0, destination = 0;
+        double hz = 0;
+        float mix = 0;
+        dsp::Biquad lowFrom, lowTo;
+    };
     std::array<Filter, Outputs> filters;
     Bass bass;
-    bool running = false;
+    bool running = false, retiring = false;
+    float mix = 1;
     double stateRate = 0;
 };
 

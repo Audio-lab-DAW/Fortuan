@@ -49,15 +49,22 @@ static std::string speakerRoomMeasure(const Msg& m) {
     const std::string id = m.str("id");
     uint64_t layout;
     const double outRate = E.rate.load();
+    if (!(outRate >= 8000 && outRate <= 192000))
+        return "\"ok\":false,\"error\":\"choose an output with a rate from 8 to 192 kHz\"";
+    const double lead = (NPQ.leadFrames() + E.cbFrames.load()) / outRate;
+    double settle = 0.5;
     {
         std::lock_guard<std::mutex> g(NPK.m);
         if (NPK.frozen) return "\"ok\":false,\"error\":\"speaker curves are frozen\"";
         layout = NPK.layout.load();
         for (size_t i = 0; i < NPK.speakers.size(); ++i) {
             const auto& p = NPK.speakers[i];
-            if ((!id.empty() && p.id != id) || p.card < 0) continue;
-            if (NPK.speakersOn(p.card, p.ch) != 1) return "\"ok\":false,\"error\":\"give each measured speaker its own output\"";
+            if (p.card < 0) continue;
             const auto* card = p.card == 0 ? nullptr : NPK.cards[(size_t)p.card - 1].get();
+            const double delay = card ? card->follow.lag.load() + card->block : NPK.leadFrames() / outRate;
+            settle = std::max(settle, lead + p.ms / 1000 + delay + 0.02);
+            if (!id.empty() && p.id != id) continue;
+            if (NPK.speakersOn(p.card, p.ch) != 1) return "\"ok\":false,\"error\":\"give each measured speaker its own output\"";
             if (card && card->follow.state.load() != al::follow::Follower::inStep)
                 return "\"ok\":false,\"error\":\"wait for the speaker card to find the clock\"";
             targets.push_back({(int)i, NPK.key(p), card ? card->rate : outRate});
@@ -73,7 +80,7 @@ static std::string speakerRoomMeasure(const Msg& m) {
     if (!err.empty()) return err;
     const double inRate = E.input.rate, channel = m.num("ch", 0);
     if (!inCard() || !(channel >= 0 && channel < E.input.channels && std::floor(channel) == channel) ||
-        !(inRate >= 8000 && inRate <= 192000 && outRate >= 8000 && outRate <= 192000)) {
+        !(inRate >= 8000 && inRate <= 192000)) {
         if (gRoomOpened.exchange(false)) inputIdle();
         return "\"ok\":false,\"error\":\"choose a microphone channel with a rate from 8 to 192 kHz\"";
     }
@@ -85,18 +92,25 @@ static std::string speakerRoomMeasure(const Msg& m) {
     NPK.working = true;
     NPK.sweepLayout = layout;
     NPK.sweep(-1);
+    NPK.songStopped = false;
     NPK.calibrating = true;
-    gRoomThread = std::thread([targets, plan, db, layout, inRate, outRate, inputEpoch, ch] {
+    gRoomThread = std::thread([targets, plan, db, layout, inRate, outRate, inputEpoch, ch, settle] {
         auto held = [&] {
             return NPK.cancel.load() || NPK.layout.load() != layout || E.rate.load() != outRate ||
                 !E.isOpen.load() || !E.inOn.load() || gInputEpoch.load() != inputEpoch || E.recArmed.load() || E.recRun.load() || E.bouncing.load();
         };
         const auto pause = [] { std::this_thread::sleep_for(std::chrono::milliseconds(10)); };
-        for (int i = 0; i < 50 && !held(); ++i) pause();  // fade and let live input settle
+        for (int i = 0; i < 50 && !held() && !NPK.songStopped.load(std::memory_order_acquire); ++i) pause();
+        const bool stopped = NPK.songStopped.load(std::memory_order_acquire) && !E.playing.load();
+        if (stopped) {
+            // Let the stopped song drain through the speaker delays before selecting the probe path.
+            for (int i = 0; i < (int)std::ceil(settle * 100) && !held() && !E.playing.load(); ++i) pause();
+            if (!held() && !E.playing.load()) NPK.sweeping = true;
+        }
         std::vector<Cards::Profile> profiles;
         std::string reason, failed;
         for (const Target& target : targets) {
-            if (held() || E.playing.load()) break;
+            if (!NPK.sweeping.load() || held() || E.playing.load()) break;
             failed = target.key.id;
             auto probe = plan;
             probe.top = al::room::topHz(target.rate);
@@ -138,13 +152,14 @@ static std::string speakerRoomMeasure(const Msg& m) {
             if (gRoomOpened.exchange(false)) inputIdle();
             break;
         }
+        NPK.sweeping = false;
         NPK.calibrating = false;
         NPK.working = false;
         if (!gRoomQuit.load()) say(std::string("{\"ev\":\"speakerroom\",\"ok\":") + tf(applied) +
             ",\"id\":" + jstr(applied ? "" : failed) + ",\"reason\":" +
             jstr(applied ? "coherent microphone sweep" : reason.empty() ? "calibration held" : reason) + "}");
     });
-    return "\"ok\":true,\"seconds\":" + jnum(targets.size() * plan.length() + 0.5);
+    return "\"ok\":true,\"seconds\":" + jnum(targets.size() * plan.length() + settle);
 }
 
 static std::string speakerRoomCmd(const Msg& m) {
@@ -172,20 +187,21 @@ static std::string speakerRoomCmd(const Msg& m) {
                 if (!NPK.canUndo) return "\"ok\":false,\"error\":\"no correction change to undo\"";
                 NPK.undo();
             } else if (action == "clear") {
-                std::vector<std::string> ids;
-                for (const auto& p : NPK.correction.profiles) ids.push_back(p.key.id);
-                if (NPK.correction.bass.hz > 0) {
-                    ids.push_back(NPK.correction.bass.from.id);
-                    ids.push_back(NPK.correction.bass.to.id);
+                if (!NPK.correction.profiles.empty() || NPK.correction.bass.hz > 0) {
+                    std::vector<std::string> ids;
+                    for (const auto& p : NPK.correction.profiles) ids.push_back(p.key.id);
+                    if (NPK.correction.bass.hz > 0) {
+                        ids.push_back(NPK.correction.bass.from.id);
+                        ids.push_back(NPK.correction.bass.to.id);
+                    }
+                    std::sort(ids.begin(), ids.end());
+                    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+                    NPK.apply({}, "clear speaker correction", ids);
                 }
-                std::sort(ids.begin(), ids.end());
-                ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
-                NPK.apply({}, "clear speaker correction", ids);
             } else if (action == "bass") {
                 const double hz = m.num("hz", 0);
                 if (!(hz == 0 || (hz >= 40 && hz <= 150))) return "\"ok\":false,\"error\":\"bass crossover is 40 to 150 Hz, or 0 to clear\"";
-                auto next = NPK.correction;
-                next.bass = {};
+                al::np::Cards::BassRoute bass;
                 if (hz > 0) {
                     const al::np::Cards::Speaker* from = nullptr;
                     const al::np::Cards::Speaker* to = nullptr;
@@ -197,11 +213,15 @@ static std::string speakerRoomCmd(const Msg& m) {
                     if (!from || !to || from->card < 0 || from->card != to->card || from->ch == to->ch ||
                         NPK.speakersOn(from->card, from->ch) != 1 || NPK.speakersOn(to->card, to->ch) != 1)
                         return "\"ok\":false,\"error\":\"choose two separate outputs on one playing card\"";
-                    next.bass = {NPK.key(*from), NPK.key(*to), hz};
+                    bass = {NPK.key(*from), NPK.key(*to), hz};
                 }
-                std::vector<std::string> ids = hz > 0 ? std::vector<std::string>{next.bass.from.id, next.bass.to.id} :
-                    std::vector<std::string>{NPK.correction.bass.from.id, NPK.correction.bass.to.id};
-                NPK.apply(std::move(next), hz > 0 ? "route bass to larger speaker" : "clear bass routing", ids);
+                if (hz > 0 || NPK.correction.bass.hz > 0) {
+                    const auto& changed = hz > 0 ? bass : NPK.correction.bass;
+                    const std::vector<std::string> ids{changed.from.id, changed.to.id};
+                    auto next = NPK.correction;
+                    next.bass = std::move(bass);
+                    NPK.apply(std::move(next), hz > 0 ? "route bass to larger speaker" : "clear bass routing", ids);
+                }
             } else return "\"ok\":false,\"error\":\"unknown speaker room action\"";
         }
     }
