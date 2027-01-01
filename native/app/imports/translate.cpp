@@ -312,8 +312,7 @@ void spectrum(const FDevice& d, Ctx& c) {
 }
 
 // ---------------------------------------------------------------- Ableton's instruments
-int gSound = 0;
-std::string mark() { ++gSound; return "snd" + fm::edits::newId() + fm::edits::newId(); }  // one word of letters and digits (trackpresets::reId swaps whole words)
+std::string mark() { return "snd" + fm::edits::newId() + fm::edits::newId(); }  // one word of letters and digits (trackpresets::reId swaps whole words)
 
 // Simpler / Sampler -> Sampler. Carried: the sound (several: as zones with their keys and velocities), start and end,
 // reverse, transpose, level, attack / decay / sustain / release, one-shot or classic, loop.

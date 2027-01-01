@@ -99,6 +99,7 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
         }
         if (any) clipEnvSort(*cenv); else cenv->clear();
     }
+    size_t pair = 0;
     for (auto& c : clips.a) {
         const double cs = c["s"].num(0), cl = c["l"].num(1e9), off = c["off"].num(0);
         // the page's rule: a clip with its own pitch bend or mod wheel lane (pb, 1, 77, 73, 72) keeps it and ignores the slide
@@ -124,6 +125,12 @@ inline void sceneClipNotes(const JValue& clips, double fpb, bool npOk, std::vect
             if (ns < off || ns >= off + cl) continue;
             const double endBeat = std::min(cs + ns - off + nl, cs + cl);   // cut at the clip's end
             NoteEv on; on.frame = std::lround((cs + ns - off) * fpb); on.on = 1; on.pitch = (int)nt["p"].num(60); on.vel = nt["v"].num(0.8);
+            const auto& take = nt["kmPlayed"].a;
+            if (take.size() == 2 && take[0].num(-1) == on.pitch) {
+                const double heard = take[1].num(-1);
+                if (heard >= 0 && heard <= 127 && heard == (int)heard) on.takePitch = (int)heard;
+            }
+            on.pair = ++pair;
             noteChance(nt, on.luck);
             NoteEv offE = on; offE.on = 0; offE.frame = std::max(on.frame + 1, std::lround(endBeat * fpb));
             on.len = offE.frame - on.frame;
@@ -323,16 +330,18 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
     if (const JValue& w = s["panLaw"]; w.a.size() >= 2) { g.law.kind = (PanLaw::Kind)std::max(0, std::min(5, (int)w.a[0].num(0))); g.law.k = std::max(1.0, std::min(4.0, w.a[1].num(1))); g.law.mid = w.a.size() > 2 ? std::max(0.5, std::min(2.0, w.a[2].num(1))) : 1; }
     g.ctx.sampleRate = g.sr; g.ctx.quantum = g.quantum; g.ctx.taps = opt.taps;   // task NB FX run 47
     g.ctx.bpm = s["bpm"].num(120); g.ctx.beat0 = s["beat0"].num(0);   // the song's tempo (task NB-N3g)
-    // task NB tempo: the song's tempo map on the engine's line, [[line beat, song beat, bpm], ...] (w rising); not an array or
-    // not usable: no map (the song plays at the line's tempo, as before)
+    g.readHarmony(s["harmony"]);
+    // task NB tempo: [[line beat, song beat, bpm], ...]. Line beats rise; song beats may repeat at a jump.
+    // An unusable map leaves the song at the line's tempo.
     g.tmW.clear(); g.tmB.clear(); g.tmT.clear();
     if (s["tmap"].t == JValue::Array && s["tmap"].a.size() <= 200000) {
-        bool good = true; double lw = -1e300;
+        bool good = true; double lw = -1e300, lastBeat = -std::numeric_limits<double>::infinity();
         for (const JValue& r : s["tmap"].a) {
             if (r.t != JValue::Array || r.a.size() < 3) { good = false; break; }
             const double w = r.a[0].num(NAN), b = r.a[1].num(NAN), t = r.a[2].num(NAN);
-            if (!std::isfinite(w) || !std::isfinite(b) || !(t >= 1 && t <= 2000) || !(w > lw)) { good = false; break; }
+            if (!std::isfinite(w) || !std::isfinite(b) || !(t >= 1 && t <= 2000) || !(w > lw) || b < lastBeat) { good = false; break; }
             g.tmW.push_back(w); g.tmB.push_back(b); g.tmT.push_back(t); lw = w;
+            lastBeat = b;
         }
         if (!good) { g.tmW.clear(); g.tmB.clear(); g.tmT.clear(); if (opt.skipped) opt.skipped->push_back("tmap (not usable: the song plays at its first tempo)"); }
     }
@@ -481,6 +490,8 @@ inline bool loadScene(const SceneDoc& doc, BusGraph& g, size_t& frames, std::vec
         const int koi = kg ? kg->find(n["id"].str()) : -1; const BusNode* ko = koi >= 0 && kg->nodes[(size_t)koi].kind == n["kind"].str("audio") ? &kg->nodes[(size_t)koi] : nullptr;   // task W2-C: this track as it plays
         const bool koDirty = ko && (size_t)koi < opt.keep->dirty.size() && opt.keep->dirty[(size_t)koi];
         BusNode b; b.src = doc.nodes[nodeAt]; b.id = n["id"].str(); b.kind = n["kind"].str("audio");
+        b.kmag.read(n["kmag"]);
+        b.magnetPitched = n["magnetPitched"].b || n["kmag"].t == JValue::Object;
         b.vol = (float)n["vol"].num(1); b.pan = (float)n["pan"].num(0); b.panL = b.panLNow = BusGraph::splitAt(n["panl"].num(-1)); b.panR = b.panRNow = BusGraph::splitAt(n["panr"].num(1)); b.delay = (int)n["delay"].num(0); b.volNow = b.vol; b.panNow = b.pan; b.hush = n["hush"].t == JValue::Bool && n["hush"].b;
         // task NB H29: the timing nudge comes in microseconds (the page's plan at 1 MHz), turned into samples at this rate
         if (n["nudgeUs"].t == JValue::Number) b.nudge = std::max(0, std::min((int)(g.sr * 0.99), (int)std::lround(n["nudgeUs"].num(0) * g.sr / 1e6)));
