@@ -527,6 +527,7 @@ class MacWindow : public fn::Host {
     fn::WindowTop t;
     NSArray<NSButton*>* b = buttons();
     if (full || !b.count) return t;
+    t.corner = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? 16 : 10;
     if (buttonStep <= 0) buttonStep = std::max(18.0, std::fabs(b[1].frame.origin.x - b[0].frame.origin.x));
     t.left = kButtonsX + 2 * buttonStep + b[2].frame.size.width + 8;
     return t;
@@ -1372,6 +1373,17 @@ static SEL editInSheet(fn::Command c) {
 }
 
 @implementation FNAppDelegate
+- (void)openPlaceEvent:(NSAppleEventDescriptor*)event reply:(NSAppleEventDescriptor*)reply {
+  if (!_main || !_main->core || !_main->installed) return;
+  NSString* url = [event paramDescriptorForKeyword:keyDirectObject].stringValue;
+  const char* text = url.UTF8String;
+  _main->core->openPlaceLink(text ? std::string_view(text, [url lengthOfBytesUsingEncoding:NSUTF8StringEncoding])
+                                 : std::string_view{});
+  [NSApp activateIgnoringOtherApps:YES];
+  if (_main->window.miniaturized) [_main->window deminiaturize:nil];
+  [_main->window makeKeyAndOrderFront:nil];
+}
+
 // While such a window is open, the menus and their keys belong to its name field, not to the song behind it
 // (hands-on test of 1.844: Cmd+A in the save window selected every clip).
 - (BOOL)sheetOpen { return _main && _main->window.attachedSheet != nil; }
@@ -1713,6 +1725,11 @@ int main(int argc, const char* argv[]) {
     mw.settingsDir();  // make the folder
     if (!bench.empty()) mw.core->bench().start(bench, benchTrace, benchQuit);
     del.main = &mw;
+#ifndef FN_PREVIEW
+    // Install before AppKit consumes the launch event. Keep Finder's openFiles delegate method for songs.
+    [NSAppleEventManager.sharedAppleEventManager setEventHandler:del andSelector:@selector(openPlaceEvent:reply:)
+                                                  forEventClass:kInternetEventClass andEventID:kAEGetURL];
+#endif
     mw.rebuildMenu = [del] { NSApp.mainMenu = buildMenuBar(del, del.main->core->menusNow()); };
     mw.menusChanged();  // own keys
     // Reduce motion or Dim flashing lights switched in the Mac's settings while the app runs

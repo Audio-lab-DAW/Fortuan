@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/ui/widgets.h"
@@ -48,6 +49,7 @@ std::vector<std::pair<const SettingTab*, const SettingRow*>> searchSettings(cons
 // `run` executes an Action row's command id.
 ui::View* openSettings(ui::Window& w, Prefs& p, std::function<void(const std::string&)> run = {},
                        const std::string& tab = "", const std::string& search = "");
+bool revealSetting(ui::Window& w, Prefs& p, std::function<void(const std::string&)> run, std::string_view id);
 // One page of a tab in the shape of Mixer channels (settings_visual.cpp): every section a strip of small pictures with its
 // rows beside it, short sections side by side. `sub` = which page of the tab (settingSubPages), addRow puts one compact row
 // into a section and returns it.

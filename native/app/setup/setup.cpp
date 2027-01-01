@@ -99,6 +99,16 @@ class Veil : public View {
   Setup* fS;
 };
 
+// the card tells the setup after every layout what it measures now (a layer's own laidOut() is not called)
+class Card : public Box {
+ public:
+  explicit Card(Setup* s) : Box(Box::Panel2, kWindowCorner, true), fS(s) {}
+  void laidOut() override { fS->cardLaid(); }
+
+ private:
+  Setup* fS;
+};
+
 // a question and the box around it: where the pointer is, the line to the button that changes it later starts there
 class Block : public Box {
  public:
@@ -462,7 +472,7 @@ Setup::Setup(AppCore& app, bool first) : fApp(app), fFirst(first), fStep(first ?
   outset = 0;
   winId = "setup";
   add<Veil>(this);
-  fCard = add<Box>(Box::Panel2, kWindowCorner, true);
+  fCard = add<Card>(this);
   fCard->width(kCard).padding(kPad).gap(9);
   YGNodeStyleSetPositionType(fCard->node(), YGPositionTypeAbsolute);
   fCard->alpha = 0;  // until it has its place
@@ -740,6 +750,8 @@ void Setup::build() {
   title->add<Label>(ask ? now().ask : fStep == kAgain ? "Keep your settings?" : "Ready", 4, Label::Ink, 600)->oneLine();
   if (fStep == kAgain) fCard->add<Label>("These differ from standard", 2, Label::Lab)->oneLine();
   fScroll = fCard->add<ScrollView>();
+  fScroll->shrink(1);
+  YGNodeStyleSetMinHeight(fScroll->node(), 0);
   fScroll->content()->gap(8);
   if (fByHand) {  // where the hand left it, but wholly on the screen
     const SkSize W = window()->size();
@@ -853,6 +865,9 @@ void Setup::stand() {
   // scrolls on a screen that is too small for all of it
   const SkSize W = window()->size();
   const float k = fCard->fitScale();
+  // The card is never taller than the window: the layout itself takes what is over from the questions, which scroll, so Back
+  // and Next are on the screen whatever a question grows to, at once and without this being run
+  if (const float most = std::floor((W.height() - 24) / k); most != fMost) { fMost = most; YGNodeStyleSetMaxHeight(fCard->node(), most); fCard->relayout(); fFresh = window()->now(); return; }
   const float chrome = fCard->frame().height() / k - fScroll->frame().height(), want = fScroll->content()->frame().height();
   const float wide = fCard->frame().width() / k;
   if (want <= 0 || wide < 10) return;
@@ -866,8 +881,8 @@ void Setup::stand() {
   }
   const float to = std::max(kLeastBig, std::min({big, tall, availW / wide}));
   if (std::fabs(to - k) > .005f) { fCard->drawAt(to); fFresh = window()->now(); return; }
-  const float high = std::min(want, std::max(80.f, availH / k - chrome));
-  if (std::fabs(fScroll->frame().height() - high) > .5f) { fScroll->height(high); fFresh = window()->now(); return; }
+  const float high = std::min(want, std::max(80.f, fMost - chrome));  // fMost, or the layout would take off a fraction and this never rests
+  if (std::fabs(fScroll->frame().height() - high) > 1.5f) { fScroll->height(high); fFresh = window()->now(); return; }
   const float w = fCard->frame().width(), h = fCard->frame().height();
   if (w < 10 || h < 10) return;
   const SkRect p = part(), top = coverRect(Middle);
@@ -916,6 +931,8 @@ void Setup::stand() {
   else { fMoveX.aim(r.left(), .45); fMoveY.aim(r.top(), .45); }
   const bool moving = fMoveX.step(now) | fMoveY.step(now);
   if (moving) { r = SkRect::MakeXYWH(std::round(fMoveX.at(now)), std::round(fMoveY.at(now)), w, h); fFresh = now; invalidate(); }
+  // on its way too the foot stays on the screen: a card that just grew must not glide with Next below the edge
+  if (moving && !fDrag) r.offsetTo(fByHand ? r.left() : inX(r.left()), std::clamp(r.top(), 4.f, std::max(4.f, W.height() - h - 4)));
   if (r == fStands && fCard->alpha > 0) return;
   fStands = r;
   YGNodeStyleSetPosition(fCard->node(), YGEdgeLeft, r.left());
@@ -924,7 +941,14 @@ void Setup::stand() {
   fCard->relayout();
   invalidate();
 }
-void Setup::laidOut() { if (window() && window()->size() != SkSize{fSeen.width(), fSeen.height()}) { fSeen = SkRect::MakeWH(window()->size().width(), window()->size().height()); wakeAt(window()->now()); } }
+// after every layout: a window of another size, or a card that grew or shrank by itself (devices that came), is stood anew
+void Setup::cardLaid() {
+  if (!window() || !fCard) return;
+  const SkSize W = window()->size(), card{fCard->frame().width(), fCard->frame().height()};
+  if (W == SkSize{fSeen.width(), fSeen.height()} && (fStands.isEmpty() || (std::fabs(card.width() - fStands.width()) < 1 && std::fabs(card.height() - fStands.height()) < 1))) return;
+  fSeen = SkRect::MakeWH(W.width(), W.height());
+  wakeAt(window()->now());
+}
 
 // the card is dragged by any part of it that is not a choice or a button
 bool Setup::pointer(const PointerEvent& e, SkPoint p) {

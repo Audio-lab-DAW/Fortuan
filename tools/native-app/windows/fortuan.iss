@@ -72,6 +72,10 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#Exe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#Exe}"; Check: WantDesktop
 
 [Registry]
+; Register links for this user, independently of the song association.
+Root: HKCU; Subkey: "Software\Classes\fortuan"; ValueType: string; ValueName: ""; ValueData: "URL:Fortuan link"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\fortuan"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\fortuan\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#Exe}"" --open-link ""%1"""
 ; a song opens with a double-click and shows Fortuan's icon; removed again with the program
 Root: HKA; Subkey: "Software\Classes\.421\OpenWithProgids"; ValueType: string; ValueName: "{#Song}"; ValueData: ""; Flags: uninsdeletevalue; Check: WantSongs
 Root: HKA; Subkey: "Software\Classes\{#Song}"; ValueType: string; ValueName: ""; ValueData: "Fortuan song"; Flags: uninsdeletekey; Check: WantSongs

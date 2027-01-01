@@ -72,7 +72,7 @@ class Setup : public ui::View {
   void paint(SkCanvas* c, const ui::Ctx& x) override;
   bool tick(double now) override;
   void wake(double now) override;
-  void laidOut() override;
+  void cardLaid();  // after every layout of the card
   std::string describe() const override { return "Setup"; }
 
  private:
@@ -110,6 +110,7 @@ class Setup : public ui::View {
   ui::Glide fMoveX, fMoveY, fCue;  // the card gliding to its place; the pointer line: 1 = new, 0 = quiet
   double fFresh = 0, fCueAt = 0;  // when the bright line starts to fade
   int fCued = -9;
+  float fMost = -1;  // the tallest the card may be: the window less its margins, in its own units
   int fReached = 0;
   ui::View* fFlow = nullptr;  // whose children stand in the columns
   float fFlowPad = 0;
