@@ -272,7 +272,7 @@ public:
         if (r == range_.end()) return 0;
         {   // set a moment ago: the plug-in hears of it with its next block
             std::lock_guard<std::mutex> g(setM_);
-            for (auto it = set_.rbegin(); it != set_.rend(); ++it) if (it->id == id) return r->second.norm(it->v);
+            for (auto it = set_.rbegin(); it != set_.rend(); ++it) if (it->id == id) return r->second.norm(r->second.plain(it->v));
         }
         double v = r->second.def;
         if (!params_ || !params_->get_value(plug, id, &v)) return r->second.norm(r->second.def);
@@ -284,13 +284,12 @@ public:
         if (autoN_ < kAuto) auto_[autoN_++] = {id, value};
     }
     static constexpr int kAuto = 256;
-    struct AutoVal { uint32_t id; double v; } auto_[kAuto];
+    struct ParamValue { uint32_t id; double v; } auto_[kAuto];   // normalized until sent
     int autoN_ = 0;
     void setParam(uint32_t id, double value) override {
-        const auto r = range_.find(id);
-        if (r == range_.end()) return;
+        if (!paramInfoDirty_.load() && range_.find(id) == range_.end()) return;
         touch(id);
-        { std::lock_guard<std::mutex> g(setM_); if (set_.size() < 8192) set_.push_back({0, id, r->second.plain(value)}); }
+        { std::lock_guard<std::mutex> g(setM_); if (set_.size() < 8192) set_.push_back({id, value}); }
         const int64_t now = (int64_t)nowNs();
         if (!active_ || now - lastNs_.load() > 100000000) flush();   // no block comes by itself (nothing plays)
     }
@@ -307,6 +306,7 @@ public:
         deactivate();
         readPorts();
         if (render_ && (offline || wasOffline_)) { render_->set(plug, offline ? CLAP_RENDER_OFFLINE : CLAP_RENDER_REALTIME); wasOffline_ = offline; }
+        { std::lock_guard<std::mutex> g(procM_); refreshParams(); }
         why_ = "being set up";
         if (!plug->activate(plug, sr, 1, (uint32_t)block)) { err = why_ = "the plug-in refused to be switched on"; return false; }
         active_ = true; block_ = block; why_.clear(); processing_ = false; refused_ = false;
@@ -460,15 +460,15 @@ public:
 
     void pulse() {   // main thread
         if (callback_.exchange(false)) plug->on_main_thread(plug);
-        if (const auto flags = rescans_.exchange(0)) {
+        if (rescans_.load()) {
             std::unique_lock<std::mutex> g(procM_, std::try_to_lock);
             if (g.owns_lock()) {
-                if (flags & ~(clap_param_rescan_flags)(CLAP_PARAM_RESCAN_VALUES | CLAP_PARAM_RESCAN_TEXT)) readParams();
+                const auto flags = rescans_.exchange(0);
+                refreshParams();
                 g.unlock();
                 restarts_++;
                 if (sink_) sink_(evRestart, flags);
             } else {
-                rescans_.fetch_or(flags);
                 Pulse::get().wake();
             }
         }
@@ -535,6 +535,9 @@ private:
             }
         }
     }
+    void refreshParams() {   // main thread, with procM_ held
+        if (paramInfoDirty_.exchange(false)) readParams();
+    }
     void readParams() {
         shown_.clear(); range_.clear();
         const uint32_t n = params_ ? std::min<uint32_t>(params_->count(plug), 65536) : 0;
@@ -560,14 +563,14 @@ private:
         e.param.note_id = -1; e.param.port_index = -1; e.param.channel = -1; e.param.key = -1; e.param.value = plain;
     }
     void takeSet() {   // the values set by the app, into this block (audio thread: never waits)
+        if (paramInfoDirty_.load()) return;   // keep the values until the main thread has fresh ranges and cookies
         for (int i = 0; i < autoN_ && events_.n < Events::kParams; i++)
             if (const auto r = range_.find(auto_[i].id); r != range_.end()) putValue(auto_[i].id, r->second.cookie, r->second.plain(auto_[i].v));
         autoN_ = 0;
         if (!setM_.try_lock()) return;
         size_t k = 0;
         for (; k < set_.size() && events_.n < Events::kParams; k++) {
-            const auto r = range_.find(set_[k].id);
-            putValue(set_[k].id, r == range_.end() ? nullptr : r->second.cookie, set_[k].v);
+            if (const auto r = range_.find(set_[k].id); r != range_.end()) putValue(set_[k].id, r->second.cookie, r->second.plain(set_[k].v));
         }
         set_.erase(set_.begin(), set_.begin() + (std::ptrdiff_t)k);   // (keeps its memory)
         setM_.unlock();
@@ -653,6 +656,7 @@ private:
     void flush() {   // main thread, while no block runs
         if (!params_) return;
         std::lock_guard<std::mutex> g(procM_);
+        refreshParams();
         events_.clear(); takeSet();
         const clap_input_events_t ie = events_.list(); const clap_output_events_t oe = outEvents();
         if (active_) { AudioMark m; params_->flush(plug, &ie, &oe); }
@@ -677,6 +681,7 @@ private:
             [](const clap_host_t* h, clap_param_rescan_flags f) {
                 Instance* s = self(h);
                 // A plug-in can ask from inside a locked call such as an inactive parameter flush.
+                if (f & (CLAP_PARAM_RESCAN_INFO | CLAP_PARAM_RESCAN_ALL)) s->paramInfoDirty_ = true;
                 s->rescans_.fetch_or(f);
                 Pulse::get().wake();
             },
@@ -753,12 +758,13 @@ private:
     Events events_;
     std::mutex procM_;             // a block, or the settings handed over outside one
     mutable std::mutex setM_;
-    std::vector<Ev> set_;
+    std::vector<ParamValue> set_;
     std::mutex touchM_;
     std::set<uint32_t> touched_;
     Ev ring_[kRing];
     std::atomic<uint32_t> rd_{0}, wr_{0};
     std::atomic<clap_param_rescan_flags> rescans_{0};
+    std::atomic<bool> paramInfoDirty_{false};
     std::atomic<bool> callback_{false}, flushAsked_{false}, reload_{false}, latChanged_{false}, active_{false}, processing_{false}, refused_{false};
     std::atomic<int> edits_{0}, begins_{0}, ends_{0}, restarts_{0}, latency_{0};
     std::atomic<uint64_t> blocks_{0};

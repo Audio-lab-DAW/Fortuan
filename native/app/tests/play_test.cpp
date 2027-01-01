@@ -1159,11 +1159,17 @@ static int pluginNoteCapacity(const std::string& self, const std::string& folder
           posted->jobs.push_back(std::move(job));
         });
         alarm(20);
-        setenv("FORTUAN_TEST_RESCAN", "1", 1);
-        plugin->setParam(7, 0.5);
-        std::vector<uint8_t> state;
-        const bool got = plugin->getState(state);   // flushes on the main thread while the plug-in is inactive
-        unsetenv("FORTUAN_TEST_RESCAN");
+        const auto rescan = [](al::PluginInstance& p) {
+          setenv("FORTUAN_TEST_RESCAN", "1", 1);
+          p.setParam(7, 0.5);   // an inactive flush changes the level range and cookie
+          unsetenv("FORTUAN_TEST_RESCAN");
+        };
+        const auto updated = [](al::PluginInstance& p) {
+          return p.paramText(7, 0.25) == "-90.0 dB" && p.getParam(7) == 0.25;
+        };
+        rescan(*plugin);
+        plugin->setParam(7, 0.25);   // flush again before running any Pulse jobs
+        const bool flushed = updated(*plugin);
         const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (!plugin->editStats().restarts && std::chrono::steady_clock::now() < until) {
           std::vector<std::function<void()>> jobs;
@@ -1171,12 +1177,26 @@ static int pluginNoteCapacity(const std::string& self, const std::string& folder
           for (auto& job : jobs) job();
           std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
-        const bool finished = got && plugin->editStats().restarts > 0;
+        const bool notified = plugin->editStats().restarts > 0;
+        plugin.reset();
+        plugin = format.create(info, err);
+        bool processed = false;
+        if (plugin) {
+          rescan(*plugin);
+          if (plugin->prepare(48000, 128, false, err)) {
+            float left[128]{}, right[128]{};
+            float* out[] = {left, right};
+            plugin->automate(7, 0.25);
+            processed = plugin->process(nullptr, 0, out, 2, 128, nullptr, 0, al::ProcessContext{}) && updated(*plugin);
+          }
+        }
         plugin.reset();
         al::setPluginMainPost({});
-        std::printf("%s CLAP rescans after a parameter flush and a discarded UI post\n", finished ? "ok" : "FAIL");
+        std::printf("%s CLAP uses refreshed parameters on the next inactive flush\n", flushed ? "ok" : "FAIL");
+        std::printf("%s CLAP reports a rescan after a discarded UI post\n", notified ? "ok" : "FAIL");
+        std::printf("%s CLAP uses refreshed parameters when processing starts\n", processed ? "ok" : "FAIL");
         alarm(0);
-        return finished ? 0 : 1;
+        return flushed && notified && processed ? 0 : 1;
       }
 #endif
       if (!plugin || !plugin->prepare(48000, 128, false, err)) {

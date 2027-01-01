@@ -25,6 +25,8 @@ struct P {
     const clap_host_t* host = nullptr;
     bool tone = false;
     std::atomic<double> level{-12}, steps{2};
+    bool rescanned = false;
+    char levelCookies[2]{};
     double sr = 48000, phase = 0; int key = -1; bool started = false;
     bool pedal = false, released = false;
     std::atomic<int> called{0}, ticks{0};
@@ -46,7 +48,11 @@ void hear(P* p, const clap_event_transport_t* t) {
 
 void event(P* p, const clap_event_header_t* h) {
     if (h->space_id != CLAP_CORE_EVENT_SPACE_ID) return;
-    if (h->type == CLAP_EVENT_PARAM_VALUE) { auto* v = (const clap_event_param_value_t*)h; (v->param_id == 7 ? p->level : p->steps) = v->value; }
+    if (h->type == CLAP_EVENT_PARAM_VALUE) {
+        auto* v = (const clap_event_param_value_t*)h;
+        if (v->param_id == 7 && v->cookie && v->cookie != &p->levelCookies[p->rescanned]) return;
+        (v->param_id == 7 ? p->level : p->steps) = v->value;
+    }
     if (const char* f = std::getenv("FORTUAN_TEST_FINGERS"))   // what the host says about notes, a line each (mpe_plug_check.py)
         if (FILE* o = std::fopen(f, "a")) {
             auto* n = (const clap_event_note_t*)h; auto* e = (const clap_event_note_expression_t*)h;
@@ -81,18 +87,24 @@ const clap_plugin_note_ports_t notes = {
     }};
 const clap_plugin_params_t params = {
     [](const clap_plugin_t*) -> uint32_t { return 2; },
-    [](const clap_plugin_t*, uint32_t k, clap_param_info_t* i) {
+    [](const clap_plugin_t* p, uint32_t k, clap_param_info_t* i) {
+        P* x = me(p);
         *i = {}; i->id = k ? 9 : 7; i->flags = CLAP_PARAM_IS_AUTOMATABLE | (k ? CLAP_PARAM_IS_STEPPED : 0);
-        std::snprintf(i->name, sizeof i->name, k ? "Steps" : "Level"); i->min_value = k ? 0 : -60; i->max_value = k ? 4 : 0; i->default_value = k ? 2 : -12; return true; },
+        if (!k) i->cookie = &x->levelCookies[x->rescanned];
+        std::snprintf(i->name, sizeof i->name, k ? "Steps" : "Level");
+        i->min_value = k ? 0 : (x->rescanned ? -120 : -60); i->max_value = k ? 4 : 0; i->default_value = k ? 2 : -12; return true; },
     [](const clap_plugin_t* p, clap_id id, double* v) { *v = id == 7 ? me(p)->level.load() : me(p)->steps.load(); return true; },
     [](const clap_plugin_t*, clap_id id, double v, char* b, uint32_t n) { std::snprintf(b, n, id == 7 ? "%.1f dB" : "%.0f", v); return true; },
     [](const clap_plugin_t*, clap_id, const char*, double*) { return false; },
     [](const clap_plugin_t* p, const clap_input_events_t* in, const clap_output_events_t*) {
         P* x = me(p);
         for (uint32_t i = 0; i < in->size(in); i++) event(x, in->get(in, i));
-        if (std::getenv("FORTUAN_TEST_RESCAN"))
-            if (auto* h = (const clap_host_params_t*)x->host->get_extension(x->host, CLAP_EXT_PARAMS))
-                h->rescan(x->host, CLAP_PARAM_RESCAN_INFO);
+        if (!x->rescanned && std::getenv("FORTUAN_TEST_RESCAN")) {
+            if (auto* h = (const clap_host_params_t*)x->host->get_extension(x->host, CLAP_EXT_PARAMS)) {
+                x->rescanned = true;
+                h->rescan(x->host, CLAP_PARAM_RESCAN_ALL);
+            }
+        }
     }};
 const clap_plugin_state_t state = {   // written and read a few bytes at a time, as a host has to allow
     [](const clap_plugin_t* p, const clap_ostream_t* s) { double v[2] = {me(p)->level, me(p)->steps}; for (size_t i = 0; i < sizeof v; i += 4) if (s->write(s, (char*)v + i, 4) != 4) return false; return true; },
