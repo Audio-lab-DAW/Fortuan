@@ -1,3 +1,4 @@
+v1.873 [better Sound] Howl guard. A ringing microphone on the speakers is warned and cut. Settings, Audio.
 v1.873 [fixed Look] No more tiny size on 4K. Default gives the size made for your screen, and sizes go up to 300 %.
 v1.873 [better Look] Size changes as you drag. Settings keeps still until you let go, and shows the size keys.
 v1.873 [better Tracks] Smooth zoom into overview. Keep zooming out and the whole song comes in, in one movement.
