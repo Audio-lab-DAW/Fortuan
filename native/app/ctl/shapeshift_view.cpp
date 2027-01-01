@@ -517,7 +517,7 @@ ShapeshiftView::ShapeshiftView(Controllers& c) : ui::Box(ui::Box::Panel, 10, tru
   mix->height(23).row().alignItems(1).gap(8);
   auto* through = mix->add<ui::Toggle>(c.hub().padsThroughMix(), [this](bool on) { fC.hub().padsThroughMix(on); });
   through->tip = "Send pads through master effects and Capture";
-  mix->add<ui::Label>("Pads through the mix", 2, ui::Label::Lab)->oneLine();
+  mix->add<ui::Label>("Pads through mix", 2, ui::Label::Lab)->oneLine();
   auto* delay = mix->add<ui::Label>("", 2, ui::Label::Mut);
   delay->oneLine();
   c.hub().pushPaint[this] = [this, delay] {
