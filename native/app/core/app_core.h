@@ -146,6 +146,7 @@ class AppCore {
   // the platform's quit button or menu: true = close now (nothing is asked: the song comes back at the next start)
   bool closeAsked(bool system = false) { return mayQuit(system); }  // system: the computer logs off or shuts down, so nothing is asked
   void takesBack(bool start);  // recordings a crash or a power cut left behind go back into their songs
+  void noteEditsNow() { noteEdits(); }  // (tests)
   bool reopenLast();  // the song as it was at the last quit, never-saved work included; false = there is none
   // the same in steps, for the splash: the file is read on another thread while the window goes on drawing.
   // 0 = still reading (call again on a later frame), 1 = the song is back, -1 = there is none
@@ -312,6 +313,8 @@ class AppCore {
   double fKeepDue = -1;       // when the autosave looks again by itself (steady clock, timeUp), -1 = not asked for
   void keepLater(double s);
   void keepTimeUp();
+  void noteEdits();
+  void editsBack(std::vector<files::EditSafe::Back> songs, bool opens = true);  // opens: the tabs are read after this
   void songTick(bool leaving);  // autosave and the Time Machine's own snapshots; runs on edits and when the app goes back
   int backupSongs(bool& ok);     // a copy of every open song now, where the backups of its saves are; how many
   bool keepSong(song::Song& s);  // an unsaved song goes into the autosave folder; false = it could not be written

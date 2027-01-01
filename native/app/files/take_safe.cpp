@@ -12,19 +12,12 @@
 #include <filesystem>
 #include <fstream>
 
+#include "files/run_lock.h"
 #include "../../common/wav64.h"
 #include "frame/store.h"
 #include "json.h"
 #include "pf421.h"
 #include "song/song.h"
-
-#ifdef _WIN32
-#include <windows.h>
-#elif !defined(__EMSCRIPTEN__)
-#include <fcntl.h>
-#include <sys/file.h>
-#include <unistd.h>
-#endif
 
 namespace fn::files {
 namespace fs = std::filesystem;
@@ -101,26 +94,7 @@ double LostTakes::seconds() const {
   return s;
 }
 
-// held as long as this exists and the app runs; programs started by the app do not get it
-struct TakeSafe::Lock {
-#ifdef _WIN32
-  HANDLE h = INVALID_HANDLE_VALUE;
-  bool take(const fs::path& f) {
-    h = CreateFileW(f.wstring().c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-    return h != INVALID_HANDLE_VALUE;
-  }
-  ~Lock() { if (h != INVALID_HANDLE_VALUE) CloseHandle(h); }
-#elif defined(__EMSCRIPTEN__)
-  bool take(const fs::path&) { return true; }
-#else
-  int fd = -1;
-  bool take(const fs::path& f) {
-    fd = ::open(f.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-    return fd >= 0 && ::flock(fd, LOCK_EX | LOCK_NB) == 0;
-  }
-  ~Lock() { if (fd >= 0) ::close(fd); }
-#endif
-};
+struct TakeSafe::Lock : RunLock {};
 
 TakeSafe::TakeSafe() = default;
 
@@ -180,6 +154,7 @@ std::string TakeSafe::folder(const song::Song& s) {
 
 void TakeSafe::ended() {
   for (auto& m : fMine) m.over = true;
+  if (onEnded) onEnded();
 }
 
 void TakeSafe::onDisk(const song::Song& s) {
@@ -189,6 +164,20 @@ void TakeSafe::onDisk(const song::Song& s) {
     fs::remove_all(u8(it->dir), ec);
     it = fMine.erase(it);
   }
+}
+
+std::vector<std::string> TakeSafe::inSong(const song::Song& s) const {
+  std::vector<std::string> v;
+  for (auto& m : fMine) if (m.song == &s && m.over) v.push_back(m.dir);
+  return v;
+}
+
+void TakeSafe::forget(const std::string& dir) {
+  std::error_code ec;
+  const auto it = std::find_if(fLost.begin(), fLost.end(), [&](const LostTakes& l) { return l.dir == dir; });
+  if (it == fLost.end()) return;  // only what lies here from before, never a folder a file names
+  fs::remove_all(u8(dir), ec);
+  fLost.erase(it);
 }
 
 void TakeSafe::tried(LostTakes& l) {
