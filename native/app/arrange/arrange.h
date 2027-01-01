@@ -738,7 +738,7 @@ class ArrangeScreen : public View, public ClipsHost {
   int selTrack = 0;                   // the track paste and new things go to
   void select(const std::vector<std::string>& ids, bool add);
   std::vector<std::string> selected() const { return {sel.begin(), sel.end()}; }
-  void edited(bool reload = true);    // the song changed: rows, drawing, engine
+  void edited(bool reload = true, bool fresh = false);  // the song changed; fresh also reloads the engine's ARA documents
   void sendAgain() { reloadEngine(); }  // the song did not change, but what the engine should make of it did
   void liveEdited();                  // a drag step changed the song: the timeline only
   void backToAutomation();            // every lane that is off plays again, one undo step

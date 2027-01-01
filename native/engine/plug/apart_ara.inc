@@ -126,7 +126,12 @@ public:
 };
 std::vector<std::shared_ptr<Proc>> farProcs() {   // gFarM
     std::vector<std::shared_ptr<Proc>> v;
-    for (FarLink* l : gFarLinks) { auto p = l->r->ln()->proc; if (!p->dead.load() && std::find(v.begin(), v.end(), p) == v.end()) v.push_back(std::move(p)); }
+    const long generation = araEpoch();
+    for (FarLink* l : gFarLinks) {
+        if (l->r->araGeneration != generation) continue;
+        auto p = l->r->ln()->proc;
+        if (!p->dead.load() && std::find(v.begin(), v.end(), p) == v.end()) v.push_back(std::move(p));
+    }
     return v;
 }
 
@@ -178,7 +183,7 @@ bool Child::ara(const Head& h, In& in, sys::Gift gift) {
             const int num = in.v<int>(), den = in.v<int>(); if (!in.bad) araSetContext(t, num, den);
             break;
         }
-        case opAraEdits: { std::vector<AraArchive> a; for (uint32_t n = in.v<uint32_t>(); n-- && !in.bad;) a.push_back(getEdits(in)); araSetArchives(std::move(a)); break; }
+        case opAraEdits: { std::vector<AraArchive> a; for (uint32_t n = in.v<uint32_t>(); n-- && !in.bad;) a.push_back(getEdits(in)); araSetArchives(std::move(a), false); break; }
         case opAraStore: { const auto a = araStoreArchives(); o.v((uint32_t)a.size()); for (auto& x : a) putEdits(o, x); break; }
         case opAraStatus: { const std::string s = araStatusJson(); o.s(s.substr(8, s.size() - 9)); break; }   // (what is between the brackets of "docs":[])
         default:

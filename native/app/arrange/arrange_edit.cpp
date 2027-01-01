@@ -195,8 +195,9 @@ void ArrangeScreen::refreshButtons() {
   frameStateChanged();
 }
 
-void ArrangeScreen::edited(bool reload) {
+void ArrangeScreen::edited(bool reload, bool fresh) {
   if (!fSong) return;
+  fOtherSong |= fresh;
   if (const auto& u = fSong->history().undoSteps(); !u.empty()) {
     crash::step("edit: " + u.back().label);
     if (use::on()) use::edited(u.back().label, u.back().time, fSong->canRedo(), u.back().ops);

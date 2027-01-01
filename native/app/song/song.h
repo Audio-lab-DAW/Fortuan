@@ -511,7 +511,8 @@ class Song {
   static bool undoInFile;  // Settings > Project: the undo history goes into the song file, this many steps of it
   static int undoKeep;
   bool saveCopy(const std::string& path, std::string& err, bool history = true) const;  // the same file, but the song stays where and as it is (autosave)
-  bool saveCopyOf(const fm::Value& song, const std::string& path, std::string& err, bool history = false) const;  // another state of this song, with its sounds
+  bool saveCopyOf(const fm::Value& song, const std::string& path, std::string& err, bool history = false,
+                  const fm::Value& ara = {}) const;  // another state of this song, optionally with its own ARA view data
   // ---- one song, several people (app/together): what came from the others, laid into the song and all its undo steps. f gets each
   // state with the song's own clips on the tracks (a Live page that is shown comes back after it) and gives it back changed
   void layIn(const std::function<fm::Value(const fm::Value&)>& f);

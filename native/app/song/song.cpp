@@ -492,7 +492,7 @@ void Song::setViewValue(const char* key, Value v, bool unsaved) {
 bool Song::nothing() const { return tracks.empty() && path.empty() && !(value().get("arch").isArr() && value().get("arch").size()); }
 
 bool Song::saveCopy(const std::string& p, std::string& err, bool history) const { return saveCopyOf(value(), p, err, history); }
-bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bool history) const {
+bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bool history, const Value& ara) const {
   if (beforeWrite) beforeWrite(*this);
   fm::pf::SaveInfo info;
   fm::pf::History hist;
@@ -509,7 +509,8 @@ bool Song::saveCopyOf(const Value& v, const std::string& p, std::string& err, bo
   sealForSave(info);
   addCover(info.parts);
   const fm::pf::Song* old = !fFile.bytes.empty() && !fFile.isAudiolab ? &fFile : nullptr;
-  return fm::pf::save(p, v, fFile.view, old, info, fPieces, err, 0);
+  const Value view = ara.isObj() ? fm::objWith(fFile.view.isObj() ? fFile.view : fm::emptyObj(), fm::key("ara"), ara) : fFile.view;
+  return fm::pf::save(p, v, view, old, info, fPieces, err, 0);
 }
 
 bool Song::save(const std::string& to, std::string& err) {

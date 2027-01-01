@@ -11,6 +11,7 @@
 //   - the plug-in says when its content changed: read a moment later (the owner's clock), and right before a file is made.
 // Nothing runs for a song without an ARA plug-in.
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -27,6 +28,8 @@ class AraHost {
   ~AraHost();
   // `s` is about to be loaded into the engine and is not the song it plays (null: no song). alive: is this song still open?
   void open(song::Song* s);
+  // The song already has the restored archive. Discard reads from the old document until the scene takes it.
+  void restoring() { fRestoring = true; ++fLoad; }
   std::function<bool(const song::Song*)> alive;
   // an ARA plug-in works in the open song (it reported, or the song came with saved edits)
   bool live() const { return fLive || (fCur && (!alive || alive(fCur)) && has(*fCur)); }
@@ -51,7 +54,8 @@ class AraHost {
  private:
   PluginHost& fH;
   song::Song* fCur = nullptr;
-  bool fLive = false;
+  uint64_t fLoad = 0;
+  bool fLive = false, fRestoring = false;
   int fAsking = 0;
   void event(const Json& e);
   bool store(song::Song& s, const Json& answer);
