@@ -21,10 +21,14 @@ Ilja's picks, 28 Dec 2026: a short card beside the part of the app each question
 
 ## The questions
 
-Four, in three groups: You (from which program, look), Song (tracks; tools and notes), Sound (speakers and microphone).
-"More" opens the other settings of a question's chapters. Every option is a setting the app has anyway (`Option::writes`),
-so an answer and a change in Settings are the same thing. Picking takes effect at once. Under the pointer an option's drawing
-slides in over the current one.
+Four, in three groups: You (what was used before, theme), Song (track controls and layout; tools and where notes are
+written), Sound (speakers and microphone). Each shows its main choices only. "More choices" adds the rest under its own
+heading, one group at a time. Every option is a setting the app has anyway (`Option::writes`), so an answer and a change in
+Settings are the same thing. Picking takes effect at once.
+
+On top of a question stands a large moving picture with its parts named (`setup/stage.cpp`). The pointer on an option plays
+it there; the app itself changes only on a click (Ilja, 31 Dec 2026: hovering must not move big parts around). The card
+glides only a little between pages, and the line to its part is bright on a new page and then quiet.
 
 ## Sound
 
@@ -39,9 +43,19 @@ Beside Test: two level meters, Out (the tone as it leaves, engine status `tonePe
 
 ## Set up again
 
-The same card, without the example song and the covers. Its first page has each group with what differs from a new app, as
-pictures: "Keep mine" or "Default" per group. Before anything goes back, a settings backup is made ("before Set up again"); if
-it cannot be saved, nothing is reset. Then the four questions.
+The same card, without the example song and the covers. Its first page, "Keep your settings?", lists by name each setting
+that differs from a new app, with two choices: Yours (picked from the start) and Standard, each with its drawing and word.
+Before anything goes back, a settings backup is made ("before Set up again"); if it cannot be saved, nothing is reset.
+Nothing differs: the questions come at once.
+
+Asked for (Help menu, Settings): Next leads to the four questions. Opened by itself for an app already in use
+(`seeSetupOnce`): one button, Done; with nothing differing it does not open.
+
+## Size and place (Ilja, 31 Dec 2026)
+
+Everything of a page is seen at once: the card is drawn larger on a large screen and takes up to three columns before it
+scrolls. Only the middle scrolls; the buttons at the foot are always on the screen. The card can be dragged by any empty
+part; a new page brings it wholly back on the screen. `setup_test` (testAllAtOnce) holds this at six screen sizes.
 
 ## Adding a question
 
