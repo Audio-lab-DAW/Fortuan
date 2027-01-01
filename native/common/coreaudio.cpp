@@ -304,6 +304,7 @@ static OSStatus overloadListener(AudioObjectID, UInt32, const AudioObjectPropert
 }
 
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
+    stop();   // never two callbacks on one stream: each one moves the song on
     dev = device; fn = f; user = u; nextSample = -1;
     scratch[0].assign(65536, 0.f); scratch[1].assign(65536, 0.f);   // an 8x card may ask for 8 buffers' worth
     {   // which format does the system hand us for this device?

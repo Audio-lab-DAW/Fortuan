@@ -80,6 +80,8 @@ jobs:
         run: python3 tools/native-lab/clap_pool_check.py build/engine-lab/alengine "build/CLAP/Fortuan Test.clap"
       - name: App icon files
         run: python3 tools/native-app/check_icon.py
+      - name: No vague errors, no disabled button that reacts (docs/design/clear-controls.md)
+        run: python3 tools/native-app/check_clear.py
       - name: No new literal colours (a colour comes from the theme)
         run: python3 tools/native-app/check_colours.py
       - name: Headless checks (widget gallery script, dirty areas, idle = no frames, screenshots vs golden)
@@ -214,6 +216,7 @@ jobs:
           build/fortuan_native_files_test --out nui-out/files --engine | tee files.txt
           build/fortuan_native_sound_test --out nui-out/sound | tee sound.txt
           build/fortuan_native_stage_safe_test --out nui-out/stage-safe | tee stage-safe.txt
+          build/fortuan_native_edit_safe_test --out nui-out/edit-safe | tee edit-safe.txt
           build/fortuan_native_sound_test --out nui-out/sound-bt --bluetooth 1 | tee sound-bt.txt
           { echo "### Linux files and export"; echo; echo '```'; grep -v '^ok' files.txt; tail -1 files.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Controller checks (MIDI hub, MIDI learn, Push 1 byte for byte, Push window)
@@ -841,6 +844,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           build/Release/fortuan_native_stage_safe_test.exe --out nui-out/stage-safe
+          build/Release/fortuan_native_edit_safe_test.exe --out nui-out/edit-safe
       - name: Controller checks
         if: ${{ !cancelled() }}
         run: |
@@ -997,6 +1001,7 @@ jobs:
           run pianoroll --song tools/test-songs/Fractals_remake.audiolab
           ( set -o pipefail; $TB/fortuan_native_files_test --out nui-out/files | tail -3 )
           $TB/fortuan_native_stage_safe_test --out nui-out/stage-safe   # a pulled-out card, a recording after a power cut
+          $TB/fortuan_native_edit_safe_test --out nui-out/edit-safe     # killed while it plays: every edit comes back
           $TB/fortuan_native_play_test tools/test-songs/Fractals_remake.audiolab 2 | cut -c1-400 || echo "::warning title=Mac play test::no sound device on this machine?"
       - name: GPU check (Metal offscreen, Apple Silicon slice)
         run: |

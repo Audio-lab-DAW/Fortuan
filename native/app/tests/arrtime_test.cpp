@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
 #include <set>
 #include <string>
 
@@ -19,19 +20,23 @@
 #include "arrange/sections.h"
 #include "arrange/silence.h"
 #include "arrange/swatches.h"
+#include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "core/live_parts.h"
+#include "engine/mix/harmony.h"
 #include "frame/frame.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "json.h"
+#include "model/scene.h"
 #include "platform/fontmgr.h"
 #include "song/arrange_range.h"
 #include "song/arrange_time.h"
 #include "song/shape.h"
 #include "song/song.h"
+#include "tests/key_magnet_checks.h"
 
 namespace fs = std::filesystem;
 using namespace fn;
@@ -44,6 +49,90 @@ void check(bool ok, const std::string& what) {
   if (!ok) ++gFails;
 }
 bool eq(double a, double b, double t = 1e-6) { return std::fabs(a - b) < t; }
+
+al::magnet::Harmony harmonyOf(const fm::Value& root) {
+  const fm::Value settings = fm::scene::build(root).get("harmony");
+  al::JValue h;
+  std::string err;
+  check(al::parseJson(fm::json::toText(settings), h, err), "song harmony reads back");
+  al::magnet::Harmony table;
+  table.read(h);
+  return table;
+}
+
+void harmonyChecks() {
+  using namespace al::magnet;
+  fm::Value song;
+  std::string err;
+  check(fm::json::read(R"({"prKey":{"root":0,"scale":"major"},"chords":[
+    {"b":4,"l":1,"r":1,"q":"maj"},{"b":0,"l":4,"r":0,"q":"maj7"},
+    {"b":6,"l":1,"r":0,"q":"7b9"},{"b":7,"l":1,"r":0,"q":"sus4"},
+    {"b":8,"l":1,"r":0,"q":"6"},{"b":9,"l":1,"r":9,"q":"min7"}]})", song, err), "harmony example reads");
+  const auto table = harmonyOf(song);
+  const auto early = table.at(3.75, 120), gap = table.at(5, 120);
+  check(early.now.notes == 0x891 && early.now.colours == 0x204 && early.next == 0x122 && early.untilMs == 125 &&
+        table.at(4, 120).now.root == 1, "Cmaj7, ninth and thirteenth, then D flat at beat four");
+  check(!gap.now.notes && gap.key.notes == 0xAB5 && !table.at(-1, 120).now.notes && !table.at(10, 120).now.notes &&
+        decide(66, gap, {Mode::Chord, Strength::Strict}, {}) == 65, "key before the lane, in a gap and at its end");
+  check((table.at(6, 120).now.notes & 2) && table.at(7, 120).now.notes == 0x0A1, "written flat ninth and suspended fourth");
+  check(table.at(8, 120).now.root == 0 && table.at(9, 120).now.root == 9, "C6 and Am7 share notes but change root");
+  check(fm::json::read(R"({"prKey":{"root":2,"scale":"major"},"tracks":[{"id":"a","inst":{"preset":"saw"},
+    "clips":[{"start":0,"len":4,"notes":[{"p":60,"s":0,"l":4}]}]}]})", song, err), "key-only song reads");
+  const auto key = harmonyOf(song).at(0, 120);
+  check(!key.now.notes && key.key.root == 2 && decide(60, key, {Mode::Root}, {}) == 62, "no lane uses the key without guessing chords from clips");
+
+  std::vector<fm::Value> chords;
+  for (int i = 0; i <= al::SongNotes::kMax; ++i) {
+    fm::ObjBuilder b;
+    b.set(fm::key("b"), fm::Value::num(i));
+    b.set(fm::key("l"), fm::Value::num(1));
+    b.set(fm::key("r"), fm::Value::num(i % 2));
+    b.set(fm::key("q"), fm::Value::str("maj"));
+    chords.push_back(b.build());
+  }
+  const auto longSong = harmonyOf(fm::objWith(fm::emptyObj(), fm::key("chords"), fm::makeArr(std::move(chords))));
+  const double end = al::SongNotes::kMax;
+  const auto before = longSong.at(end - 0.25, 120);
+  check(before.now.root == 1 && before.next == 0x091 && before.untilMs == 125 && longSong.at(end, 120).now.root == 0 &&
+        !longSong.at(end + 1, 120).now.notes && !longSong.at(end + 1, 120).key.notes, "anticipate across a full SongNotes page and end on time without a key");
+}
+void magnetTrackChecks(AppCore& app, const std::string& out) {
+  auto oldSong = std::make_unique<song::Song>();
+  fm::Value old;
+  std::string err;
+  const bool opened = fm::json::read(R"({"tracks":[{"id":"old","kind":"inst","inst":{"preset":"keys"}}]})", old, err) &&
+      oldSong->openValue(old, "Old keys") && app.openInNewTab(std::move(oldSong));
+  check(opened, "an old pitched song opens");
+  if (!opened) return;
+  song::Song& s = *app.arrangement()->song();
+  check(s.trackValue(0).get("kmag").isNull(), "an old pitched track still opens with Key Magnet off");
+  const auto copies = s.duplicateTracks({0});
+  check(copies.size() == 1 && s.trackValue(0).get("kmag").isNull() && s.trackValue(1).get("kmag").isNull(),
+        "duplicating an old pitched track preserves its Key Magnet setting");
+
+  const int keys = cmds::addInstrumentTrackAtEnd(app, "keys");
+  const int kit = cmds::addInstrumentTrack(app, "drums");
+  const fm::Value settings = s.trackValue(keys).get("kmag");
+  check(keys >= 0 && kit >= 0 && settings.get("on").boolean() && settings.get("strength").str() == "auto" &&
+        s.trackValue(kit).get("kmag").isNull(), "fresh keys default to Gentle via Auto and drums bypass Key Magnet");
+  check(!fm::scene::magnetPitched(fm::objWith(s.trackValue(keys).get("inst"), fm::key("preset"), fm::Value::str("vst3"))),
+        "a plug-in with unknown keyswitches is left alone");
+  fm::Value cast, slice;
+  check(fm::json::read(R"({"preset":"venom","acn":7})", cast, err) &&
+        fm::json::read(R"({"preset":"sampler","zones":[{"name":"Slice 1","lo":60,"hi":60}]})", slice, err) &&
+        !fm::scene::magnetPitched(cast) && !fm::scene::magnetPitched(slice), "a cast and a slice cannot be remapped");
+  const auto off = fm::objWith(settings, fm::key("on"), fm::Value::boolean(false));
+  check(keys >= 0 && s.setTrackDevices(keys, "kmag", off, false) && s.undo() && s.trackValue(keys).get("kmag").get("on").boolean(),
+        "undo restores the track's Key Magnet setting");
+  const std::string path = out + "/key-magnet.421";
+  song::Song reopened;
+  check(s.saveCopy(path, err, false) && reopened.open(path, err) &&
+        reopened.trackValue(keys).get("kmag").get("on").boolean() && reopened.trackValue(0).get("kmag").isNull(),
+        "a 421 file keeps Key Magnet settings and the distinction from old tracks");
+  const size_t count = s.tracks.size();
+  check(app.placeTracks(path, {"old"}, 0) && s.tracks.size() == count + 1 &&
+        s.trackValue(0).get("kmag").isNull(), "adding an old pitched track from another song keeps Key Magnet off");
+}
 struct TestHost : Host {
   std::string dir;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
@@ -99,6 +188,8 @@ int main(int argc, char** argv) {
   fm::Value V;
   std::string perr;
   check(fm::json::read(kSong, V, perr), "the test song reads " + perr);
+  al::magnet::test::rules(check);
+  harmonyChecks();
   {  // songs of the old app say 1 where this one says true (Fractals v9's Bass)
     fm::Value O;
     std::string text = kSong;
@@ -130,10 +221,19 @@ int main(int argc, char** argv) {
     check(s.undo() && heard(s) == h0 && names(s) == names(o) && eq(lane(s, 40), lane(o, 40)), "one undo step brings all of it back");
     // moved to the right: A behind C
     check(s.moveBlock(0, 16, 48, false) && names(s) == "B:0+16 C:16+16 A:32+16 " && heard(s).count({33000, 60}), "A moves behind C (" + names(s) + ")");
+    const auto moved = harmonyOf(s.value());
+    check(moved.at(0, 120).now.root == 5 && moved.at(32, 120).now.root == 0, "A takes its C major chord to beat 32");
     s.undo();
     check(!s.moveBlock(16, 32, 20, false) && !s.moveBlock(16, 32, 32, false), "a drop inside itself or at its own edge changes nothing");
     // a copy
     check(s.moveBlock(0, 16, 32, true) && names(s) == "A:0+16 B:16+16 A:32+16 C:48+16 ", "Alt: a copy of A before C (" + names(s) + ")");
+    const auto copied = harmonyOf(s.value());
+    check(copied.at(0, 120).now.root == 0 && copied.at(16, 120).now.root == 5 &&
+          copied.at(32, 120).now.root == 0 && copied.at(48, 120).now.root == 5, "the copied section carries its own chord between the two F minors");
+    const al::magnet::Settings locked{al::magnet::Mode::Chord, al::magnet::Strength::Strict};
+    check(al::magnet::decide(64, copied.at(33, 120), locked, {}) == 64 &&
+          al::magnet::decide(64, copied.at(49, 120), locked, {}) == 65,
+          "note input uses the copied progression at its new section position");
     std::set<std::string> ids;
     size_t n = 0;
     for (auto& t : s.tracks) for (auto& c : t.clips) { ids.insert(c.id); ++n; }
@@ -1335,6 +1435,7 @@ int main(int argc, char** argv) {
   check(A->mode() == ui::ArrangeScreen::Mode::Arrangement && A->song()->sections.size() == secs + laid, "the scenes laid out: the arrangement shows it");
   shot("7-scenes");
 
+  magnetTrackChecks(app, out);
   std::printf("%d of %d checks passed\n", gChecks - gFails, gChecks);
   return gFails ? 1 : 0;
 }

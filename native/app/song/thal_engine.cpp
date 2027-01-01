@@ -179,7 +179,8 @@ class ThalEngine : public Engine {
   LiveSink liveSink() override { return &ThalEngine::toEngine; }
   static void toEngine(const std::string& track, const LiveEvent& e) {
     static constexpr thal::Live kinds[] = {thal::Live::On, thal::Live::Off, thal::Live::Cc, thal::Live::Bend, thal::Live::Press,
-                                           thal::Live::FingerOn, thal::Live::FingerOff, thal::Live::FingerBend, thal::Live::FingerPress, thal::Live::FingerSlide};
+                                           thal::Live::FingerOn, thal::Live::FingerOff, thal::Live::FingerBend, thal::Live::FingerPress, thal::Live::FingerSlide,
+                                           thal::Live::MagnetBypass};
     const int64_t at = e.in > 0 ? (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + (int64_t)(e.in * 1e9) : 0;
     thal::live(track, kinds[e.kind], e.a, e.v, e.ch, at);
   }
@@ -202,6 +203,7 @@ class ThalEngine : public Engine {
   bool previewing() override { return thal::previewPlaying(); }
   void referencePlay(Samples L, Samples R, double rate, double at) override { Engine::referencePlay(L, R, rate, at); thal::referencePlay(L, R, rate, at); }
   void referenceLevel(bool on, float gain) override { Engine::referenceLevel(on, gain); thal::referenceLevel(on, gain); }
+  void mixTrim(float gain) override { Engine::mixTrim(gain); thal::mixTrim(gain); }
   void stopPreviews() override { thal::previewStop(); }
   // the Stage's test sound: on the command thread (a sound's loop is made the first time it is asked for, a few milliseconds)
   void sendRoomTest(const RoomTest& t) override {
@@ -211,13 +213,28 @@ class ThalEngine : public Engine {
     post([r] { thal::roomTest(r); });
   }
   bool roomTestWhere(double& x, double& y, double& z) override { return thal::roomTestWhere(x, y, z); }
-  void syncOut(bool on, bool clock, bool mtc, double fps) override { thal::syncOut(on, clock, mtc, fps); }
+  void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc) override { thal::syncOut(on, clock, mtc, fps, mmc); }
   size_t syncDrain(std::vector<SyncMsg>& out) override {
     std::vector<thal::SyncEvent> ev;
     const size_t n = thal::syncDrain(ev);
     for (auto& e : ev) out.push_back({e.ns, std::move(e.bytes)});
     return n;
   }
+  void ltcSet(const LtcWant& w) override {
+    thal::LtcWant t;
+    t.send = w.send; t.out = w.out; t.rate = w.rate; t.levelDb = w.levelDb; t.startSec = w.startSec; t.sendLateMs = w.sendLateMs;
+    t.followLateMs = w.followLateMs; t.follow = w.follow; t.inUid = w.inUid; t.in = w.in; t.freewheelMs = w.freewheelMs;
+    post([this, t] { const std::string why = thal::ltcSet(t); std::lock_guard<std::mutex> g(ltcWhyM); ltcWhy = why; });
+  }
+  LtcNow ltcNow() override {
+    const thal::LtcNow n = thal::ltcNow();
+    LtcNow r;
+    r.sending = n.sending; r.following = n.following; r.locked = n.locked; r.inputOpen = n.inputOpen; r.sendSec = n.sendSec;
+    r.heardSec = n.heardSec; r.errMs = n.errMs; r.heardRate = n.heardRate; r.outChannels = n.outChannels; r.inChannels = n.inChannels; r.inPeak = n.inPeak;
+    { std::lock_guard<std::mutex> g(ltcWhyM); r.why = ltcWhy; }
+    return r;
+  }
+  std::mutex ltcWhyM; std::string ltcWhy;
   size_t hardwareDrain(std::vector<HardwareNote>& out) override {
     std::vector<thal::HardwareNote> v;
     thal::hardwareDrain(v);
@@ -375,7 +392,7 @@ class ThalEngine : public Engine {
   void playedNotes(std::vector<PlayedNote>& out) override {
     std::vector<thal::PlayedNote> n;
     thal::playedNotes(n);
-    for (const auto& e : n) out.push_back({e.pitch, e.vel, e.seconds});
+    for (const auto& e : n) out.push_back({e.pitch, e.vel, e.seconds, e.original, e.guide});
   }
   bool playing() const override { return thal::position().playing; }
   double beat(double now) override {
@@ -882,7 +899,7 @@ class ThalEngine : public Engine {
     });
   }
   std::string playedLine() const {
-    return "{\"cmd\":\"played\",\"ids\":\"" + listOf(liveIds) + "\",\"now\":\"" + listOf(liveArmed) + "\",\"on\":" + (lowMonitor ? "true}" : "false}");
+    return "{\"cmd\":\"played\",\"ids\":\"" + listOf(liveIds) + "\",\"now\":\"" + listOf(liveArmed) + "\",\"on\":" + (lowMonitor ? "true" : "false") + ",\"slow\":" + std::to_string((int)slowMs) + "}";
   }
   // the live tracks as the engine wants them: a JSON list inside a JSON string
   static std::string listOf(const std::vector<std::string>& ids) {

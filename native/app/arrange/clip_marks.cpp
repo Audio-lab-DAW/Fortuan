@@ -124,7 +124,7 @@ void ArrTimeline::turnTo(double d) {
       const song::RangeSel r = fS->rangeSel();
       S->splitRange(r);
       S->openTurn(inRange(r), fTurn);
-    } else S->openTurn(fStretchSel ? fS->selected() : std::vector<std::string>{fClipId}, fTurn);
+    } else S->openTurn(inHand(fClipId), fTurn);
   }
   const double s = fS->snapStep();
   fTurnBy = s > 0 ? std::round(d / s) * s : d;

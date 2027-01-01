@@ -527,7 +527,7 @@ void AppCore::wireSettings() {
     *busy = false;
   };
   p.observe([this, &p, mx, toMixer, busy](const std::string& id) {
-    if (id == "look.theme" && fFrame->prefs.flag("look.recolourTracks") && fArr->song() && [&] { const ui::SavedTheme* s = ui::builtInTheme(p.text(id)); return s && s->group == 1; }()) fFrame->cmds.run("track.lookColors");
+    if (id == "look.theme" && fFrame->prefs.flag("look.recolourTracks") && fFrame->prefs.text("look.trackHues") == "theme" && fArr->song() && [&] { const ui::SavedTheme* s = ui::builtInTheme(p.text(id)); return s && s->group == 1; }()) fFrame->cmds.run("track.lookColors");
     if (id == "loud.target") fArr->loud.setTarget(p.text("loud.target"));  // the loudness window and the Mixer share it
     if (id == "mixer.like") p.set("mixer.fader", frame::Json(std::to_string(ui::kMixLikes[ui::mixLikeOf(p.text(id))].fader)));  // its fader comes along
     if (*busy || (id.rfind("mixer.", 0) != 0 && id != "loud.target")) return;
@@ -805,6 +805,7 @@ void AppCore::wireSettings() {
   };
   headroom();
   fArr->engine().reducedLatency(p.flag("audio.lowMonitor"));
+  fArr->engine().skipSlow(std::atof(p.text("audio.skipSlow").c_str()));
   p.observe([this, wheel, undoFile, inputs, arming, headroom, apart](const std::string& id) {
     auto& p = fFrame->prefs;
     if (id == "plugins.apart" || id == "plugins.standby") { apart(); if (id == "plugins.standby") fStandby->changed(); }
@@ -815,6 +816,7 @@ void AppCore::wireSettings() {
       if (p.flag(id) && !fRoom->applied()) openRoomWindow(*this);  // nothing measured yet
     }
     if (id == "audio.lowMonitor") fArr->engine().reducedLatency(p.flag(id));
+    if (id == "audio.skipSlow") fArr->engine().skipSlow(std::atof(p.text(id).c_str()));
     if (id == "export.seedOn") song::fixedSeed = p.flag(id);
     if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.buffer" || id == "audio.direct") openAudioDevice(!fSound->switching());
     else if (id == "audio.upsample" || (id == "audio.upsampleFilter" && p.text("audio.upsample") != "off")) { openAudioDevice(false); fSound->sayUpsampling(); }

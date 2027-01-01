@@ -184,15 +184,28 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
         if (heard(p.oi)) stFades(o.chain.get(), n.chain.get(), p.slot, p.chain, ghost);
         if (p.inst) {
             std::swap(n.inst, o.inst); std::swap(n.npLv, o.npLv); n.npAge = o.npAge;
-            std::memcpy(n.sentBy, o.sentBy, sizeof n.sentBy); n.sentN = o.sentN; std::memcpy(n.npMainP, o.npMainP, sizeof n.npMainP); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); std::memcpy(n.pedKey, o.pedKey, sizeof n.pedKey); std::memcpy(n.pedMain, o.pedMain, sizeof n.pedMain); n.pedal = o.pedal; n.liveLast = o.liveLast;
+            std::memcpy(n.sentBy, o.sentBy, sizeof n.sentBy); n.sentN = o.sentN;
+            n.carryKeys(o);
+            n.kmag.present |= o.kmag.present;  // releases still belong to previous attacks after undo
+            if (n.kmag.present && !o.kmag.present && !n.inst->fingers()) {
+                for (int p : n.npMainP) if (p >= 0) ++n.fingerOwners[p];
+                for (int p = 0; p < 128; ++p) n.fingerOwners[p] += n.pedMain[p];
+            }
+            n.clipEpoch = o.clipEpoch;
+            n.clipOwners = o.clipOwners;
+            n.clipPhrase = o.clipPhrase;
+            if (n.kmag.present) for (const auto& e : n.notes) e.owned = 0;  // throw away the prepared graph's chase
             if (p.lanes) { std::swap(n.nx, o.nx); n.nxTick = o.nxTick; }
-            bool placed = false;
+            bool placed = false, reset = false;
             if (p.notes) { std::swap(n.chs, o.chs); std::swap(n.noteBus, o.noteBus); n.sgHeld = o.sgHeld; if (o.sgDrums) { n.sgDrums = true; std::memcpy(n.sgEnds, o.sgEnds, sizeof n.sgEnds); } n.sgBent = o.sgBent; n.sgH[0] = o.sgH[0]; n.sgH[1] = o.sgH[1]; n.fxCtl = o.fxCtl; }
-            else { bool held = o.chs.nq > 0; for (auto& h : o.chs.held) if (h.n) held = true; if (held) n.inst->allNotesOff(0); }   // another chain: the chord's notes cannot be followed
-            if (!p.notes && (n.noteBus || o.noteBus)) {   // a note device came, went or moved: what it played ends, held keys go through the new ones
+            else {
+                reset = n.noteBus || o.noteBus || o.chs.nq > 0;
+                for (auto& h : o.chs.held) reset |= h.n != 0;
+            }
+            if (reset) {   // a note device changed: its output ends, held keys go through the new chain
                 n.fxCtlEnd(o.fxCtl);   // what a Bend or a Note LFO held on the instrument
-                n.inst->allNotesOff(0); if (n.inst->chases() && E.playing.load()) { g->placeNode(n, (size_t)std::max(0L, at)); placed = true; }
-                for (int q = 0; q < 128; q++) if (n.liveHeld[q]) n.nOn(0, q, 0.8, -1, Q, g->sr);
+                n.inst->allNotesOff(0); n.clearClips(); if (n.inst->chases() && E.playing.load()) { g->placeNode(n, (size_t)std::max(0L, at)); placed = true; }
+                n.restoreLive(0, Q, g->sr);
             }
             // the instrument's knobs as the new scene has them (the numbers and on/off ones; the rest is the same, see instSig)
             JValue d = again ? JValue() : stInstDiff(o.instCfg(), n.instCfg(), all);
@@ -200,12 +213,10 @@ static StKept stCarry(BusGraph* old, BusGraph* g, const std::vector<StPlan>& pla
             // a note sounding now (from the old clips) that the new clips do not hold the same way ends here, so nothing hangs
             // (the launch's rule, BusGraph::swapClips); one they still hold sounds on and ends at its note off
             if (!n.instByp) {
-                const size_t e0 = BusGraph::firstAt(o.notes, at);
-                for (size_t i = 0; i < e0; i++) { const NoteEv& e = o.notes[i]; if (e.on != 1 || e.len <= 0 || e.frame + e.len < at) continue;
-                    if (!BusGraph::endsIn(n.notes, e, at, n) && !n.liveHeld[e.pitch & 127]) { n.nOff(0, e.pitch, Q); k.ended++; } }
+                if (!reset) k.ended += BusGraph::carryClips(n, o.notes, n.notes, at, Q, o.kmag.present);
                 if (n.inst->chases() && E.playing.load() && !placed) for (size_t i = 0; i < n.notePos; i++) { const NoteEv& e = n.notes[i];   // Psy Bass's roll: a note drawn or moved over this place plays from here
                     if (e.on == 1 && e.len > 0 && e.frame + e.len > at && !BusGraph::holds(o.notes, e, at) && !n.liveHeld[e.pitch & 127]) n.nOnE(0, e, e.frame + e.len - at, Q, g->sr); }
-            } else n.inst->allNotesOff(0);
+            } else { n.inst->allNotesOff(0); n.clearClips(); }
             k.insts++;
         }
         // the delay lines: what they hold is what this track just played. A line that was not there before starts from no delay
@@ -315,7 +326,9 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
         frzCarry(old, g.get(), E.doc, doc, E.playing.load());
     }
     if (old && !stOk) for (auto& n : g->nodes) if (n.inst && n.inst->shared())   // made anew while the song stands: a plug-in is the same one, and still holds its keys
-        if (const int oi = old->find(n.id); oi >= 0) { BusNode& o = old->nodes[(size_t)oi]; if (o.inst && o.inst->shared() == n.inst->shared()) { n.inst->takeHeld(*o.inst); std::memcpy(n.liveHeld, o.liveHeld, sizeof n.liveHeld); std::memcpy(n.pedKey, o.pedKey, sizeof n.pedKey); std::memcpy(n.pedMain, o.pedMain, sizeof n.pedMain); n.pedal = o.pedal; n.liveLast = o.liveLast; } }
+        if (const int oi = old->find(n.id); oi >= 0) { BusNode& o = old->nodes[(size_t)oi]; if (o.inst && o.inst->shared() == n.inst->shared()) { n.inst->takeHeld(*o.inst); n.carryKeys(o); } }
+    E.liveHeldN = 0;
+    for (const auto& n : g->nodes) if (n.inst) E.liveHeldN += n.heldKeys();
     {   // task W2-F: the MIDI clock follows the new song's tempo changes
         std::unique_ptr<al::sync::BeatMap> bm;
         if (g->tmW.size() > 1) { bm.reset(new al::sync::BeatMap()); bm->w = g->tmW; bm->b = g->tmB; bm->end = g->tmT.back() / g->ctx.lineBpm(); }
@@ -343,7 +356,7 @@ static std::string loadSwap(std::unique_ptr<BusGraph> g, const SceneDoc& doc, in
     vl.unlock();
     if (head) setJoin(*head);
     else if (!E.lvText.empty()) { std::string e; partsSet(E.lvText, e); partsTake(E.lvDevCfg); }   // Live with parts: the held tracks by their new numbers
-    E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; E.graph->lowWay = &E.lowWay; plResolve();   // reduced latency
+    E.graph->played = E.plFlag; E.graph->playedN = Eng::TBN; E.graph->lowWay = &E.lowWay; E.graph->lowSlow = &E.lowSlow; plResolve();   // reduced latency
     tbAlloc(); tbResolveDecl();   // task NB H26
     dfCarry();   // the device whose difference is listened to
     lvCarry();   // the track whose devices show their level

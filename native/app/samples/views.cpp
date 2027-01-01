@@ -5,6 +5,7 @@
 #include "samples/views.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <utility>
 #include <cstdio>
@@ -451,6 +452,39 @@ dev::BrowseItem SampleBrowser::itemOf(const Sample& s) const {
 }
 
 namespace {
+// how alike two names are spelled, 0..1: the pairs of letters they share, over each word of the name
+float nameNearness(const std::string& typed, const std::string& name) {
+  auto words = [](const std::string& s) {
+    std::vector<std::string> out(1);
+    for (const unsigned char ch : s)
+      if (std::isalnum(ch) || ch >= 128) out.back() += (char)std::tolower(ch);
+      else if (!out.back().empty()) out.emplace_back();
+    if (out.back().empty()) out.pop_back();
+    return out;
+  };
+  auto pairs = [](const std::string& w) {
+    std::multiset<std::string> p;
+    for (size_t i = 0; i + 1 < w.size(); ++i) p.insert(w.substr(i, 2));
+    return p;
+  };
+  const std::vector<std::string> a = words(typed), b = words(name);
+  if (a.empty() || b.empty()) return 0;
+  float sum = 0;
+  for (const std::string& t : a) {
+    float best = 0;
+    const auto pa = pairs(t);
+    for (const std::string& w : b) {
+      auto pb = pairs(w);
+      const float all = (float)(pa.size() + pb.size());
+      float same = 0;
+      for (const auto& g : pa)
+        if (auto it = pb.find(g); it != pb.end()) { pb.erase(it); ++same; }
+      if (all > 0) best = std::max(best, 2 * same / all);
+    }
+    sum += best;
+  }
+  return sum / (float)a.size();
+}
 std::string folderOf(const std::string& path) { const size_t e = path.find_last_of("/\\"); return e == std::string::npos ? "" : path.substr(0, e); }
 std::string lastOf(const std::string& dir) { const size_t e = dir.find_last_of("/\\"); return e == std::string::npos || e + 1 >= dir.size() ? dir : dir.substr(e + 1); }
 }  // namespace
@@ -678,7 +712,25 @@ void SampleBrowser::rebuildList() {
   footer();
   if (tree || own) {}
   else if (fRows.empty() && fLib.size() == 0) fList->add<Label>("Add a folder of samples with + Folder.", 2, Label::Mut);
-  else if (fRows.empty() && !waiting) fList->add<Label>("Nothing matches.", 2, Label::Mut);
+  else if (fRows.empty() && !waiting) {
+    fList->add<Label>("Nothing matches.", 2, Label::Mut);
+    if (!similarMode() && !fQuery.empty()) {  // names spelled like what was typed (Ilja's pick NR2, 31 Dec 2026)
+      Query q;
+      q.favOnly = fFav;
+      q.fitsOnly = fFits;
+      q.kind = fKind;
+      q.song = song;
+      q.limit = 1000000;
+      std::vector<std::pair<float, Sample>> near;
+      for (Sample& m : fLib.search(q))
+        if (const float n = nameNearness(fQuery, m.name); n >= 0.34f) near.push_back({n, std::move(m)});
+      std::stable_sort(near.begin(), near.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+      if (near.size() > 6) near.erase(near.begin() + 6, near.end());
+      if (!near.empty()) fList->add<Label>("Similar Names", 1, Label::Mut);
+      for (auto& [n, m] : near) fRows.push_back(fList->add<SampleRow>(m, this, -1, fits(m.a, song), fCompact));
+      for (auto* r : fRows) r->selected = r->sample().path == fSel;
+    }
+  }
   showViews();
   otherViews();
   showDetail();
