@@ -148,7 +148,8 @@ struct SyncGen {
 struct SyncFollow {
     // what changed since the last take(): bits
     // kPlay = Machine Control's Play (from where the playhead is), kLocate = its Locate (moves it even while playing)
-    enum { kStart = 1, kStop = 2, kContinue = 4, kPos = 8, kTempo = 16, kTime = 32, kPlay = 64, kLocate = 128 };
+    // kRewind = MIDI Start's position reset, which survives a Stop in the same poll.
+    enum { kStart = 1, kStop = 2, kContinue = 4, kPos = 8, kTempo = 16, kTime = 32, kPlay = 64, kLocate = 128, kRewind = 256 };
     int changed = 0;
     bool running = false;
     double bpm = 0, posBeats = 0, timeSec = -1; int fpsCode = 1;
@@ -193,14 +194,18 @@ struct SyncFollow {
                 if (running) posBeats += 1.0 / 24;
                 break;
             }
-            case 0xFA: running = true; posBeats = 0; changed |= kStart; break;
+            case 0xFA: running = true; posBeats = 0; changed |= kStart | kRewind; break;
             case 0xFB: running = true; changed |= kContinue; break;
             case 0xFC: stop(); break;
             default: break;
         }
     }
     void bytes(const uint8_t* b, int n, double t) {
-        if (n >= 3 && b[0] == 0xF2) { posBeats = ((b[1] & 127) | ((b[2] & 127) << 7)) / 4.0; changed |= kPos; return; }
+        if (n >= 3 && b[0] == 0xF2) {
+            posBeats = ((b[1] & 127) | ((b[2] & 127) << 7)) / 4.0;
+            changed = (changed & ~kRewind) | kPos;
+            return;
+        }
         if (n >= 2 && b[0] == 0xF1) { quarter(b[1], t); return; }
         for (int i = 0; i < n; i++) byte(b[i], t);
     }

@@ -17,12 +17,15 @@ class CollectTest(unittest.TestCase):
         self.now = 1000
         self.pipeline = "running"
         self.github_available = True
+        self.gitlab_jobs_available = True
 
     def reply(self, request, timeout):
         url = request.full_url
         if "/pipelines?" in url:
             data = [{"id": 1, "status": self.pipeline}]
         elif "/pipelines/1/jobs" in url:
+            if not self.gitlab_jobs_available:
+                raise URLError("unavailable")
             data = [{"name": "Linux build", "status": self.pipeline}]
         elif "/actions/runs?" in url:
             if not self.github_available:
@@ -59,6 +62,23 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(self.collect()["unreachable"], ["api.github.com"])
         self.now += 120
         self.github_available = True
+        self.assertEqual(self.collect()["unreachable"], [])
+
+    def test_completed_jobs_retry_promptly_after_failed_refresh(self):
+        self.pipeline = "success"
+        jobs = self.collect()["jobs"]
+        self.assertEqual(jobs[0]["state"], "success")
+
+        self.now += 86400
+        self.gitlab_jobs_available = False
+        status = self.collect()
+        self.assertEqual(status["jobs"], jobs)
+        self.assertEqual(status["unreachable"], ["gitlab.com"])
+
+        self.gitlab_jobs_available = True
+        self.now += 30
+        self.assertEqual(self.collect()["unreachable"], ["gitlab.com"])
+        self.now += 30
         self.assertEqual(self.collect()["unreachable"], [])
 
 

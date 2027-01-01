@@ -12,16 +12,22 @@ try:
 except Exception:
     cache = {}
 errors = []
+RETRY_SECONDS = 60
 
 def get(url, every, headers=None):
-    """cached GET: at most once per `every` seconds; on failure the last good answer stays"""
+    """Cache successful responses and serve the last good response during a failure."""
     c = cache.get(url)
-    # Finishing a pipeline must not extend the lifetime of a jobs response fetched while it was live.
     host = url.split("/")[2]
-    if c and time.time() - c["t"] < min(every, c.get("every", 0)):
-        if c.get("failed"):
-            errors.append(host)
-        return c["v"]
+    if c:
+        # Finishing a pipeline must not extend the lifetime of a jobs response fetched while it was live.
+        lifetime = min(every, c.get("every", 0))
+        failed = c.get("failed", False)
+        if failed:
+            lifetime = min(lifetime, RETRY_SECONDS)
+        if time.time() - c["t"] < lifetime:
+            if failed:
+                errors.append(host)
+            return c["v"]
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "builds-map", **(headers or {})})
         with urllib.request.urlopen(req, timeout=20) as response:
