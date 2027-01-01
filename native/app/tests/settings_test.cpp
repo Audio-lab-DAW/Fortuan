@@ -31,6 +31,7 @@
 #include "core/track_presets.h"
 #include "core/ui/anim.h"
 #include "core/ui/materials.h"
+#include "core/ui/win_tab.h"
 #include "files/audio.h"
 #include "files/files.h"
 #include "zip.h"
@@ -204,6 +205,12 @@ void testPlaceLinks(const std::string& out) {
     return nullptr;
   };
   auto send = [&](const char* url) { r.app->openPlaceLink(url); r.settle(0.25); };
+  auto fold = [](View* v) {
+    if (!v) return false;
+    if (v->foldTo == 0)
+      if (auto* tab = ui::winTabOf(v)) tab->putAway();
+    return v->foldTo > 0;
+  };
   send("fortuan://go/settings");
   check(r.findAny("Start in safe mode?") && !layer("settings"), "Cold link waits for the recovery answer");
   r.click(r.findAny("Start normally"));
@@ -211,16 +218,21 @@ void testPlaceLinks(const std::string& out) {
   r.settle(3);
   View* settings = layer("settings");
   check(settings != nullptr, "Cold Settings link opens after start-up");
+  check(fold(settings), "Settings can be folded before following its link");
   send("fortuan://go/settings");
-  check(settings && settings == layer("settings"), "Running Settings link keeps the window open");
+  check(settings && settings == layer("settings") && settings->foldTo == 0,
+        "Running Settings link unfolds the same window");
+  settings = layer("settings");
 
   const bool heat = findSetting("help.heatTest") != nullptr;
   const char* settingId = heat ? "help.heatTest" : "help.benchmark";
   const SettingRow* row = findSetting(settingId);
   r.fr().cmds.add({settingId, "Linked test action", "Help", "", Key::Unknown, 0, [&] { ++actions; }});
   const std::string url = std::string("fortuan://go/settings/") + settingId;
+  check(fold(settings), "Settings can be folded before following a row link");
   send(url.c_str());
   settings = layer("settings");
+  check(settings && settings->foldTo == 0, "Settings row link unfolds its window");
   View* marked = row && settings ? r.find(settings, row->label) : nullptr;
   bool visible = marked != nullptr;
   for (View* p = marked ? marked->parent() : nullptr; p; p = p->parent())
@@ -244,9 +256,18 @@ void testPlaceLinks(const std::string& out) {
 
   send("fortuan://go/help/performance");
   check(layer("performance") && actions == 0 && !r.app->bench().running(), "Performance link shows the report without running a test");
+  View* performance = layer("performance");
+  check(fold(performance), "Performance can be folded before following its link");
+  send("fortuan://go/help/performance");
+  check(performance && performance == layer("performance") && performance->foldTo == 0,
+        "Performance link unfolds the same window");
   r.closeAll();
   send("fortuan://go/push");
-  check(ctl::pushWindow(r.win()) != nullptr, "Push link shows the Push window");
+  auto* push = ctl::pushWindow(r.win());
+  check(push != nullptr, "Push link shows the Push window");
+  check(fold(push), "Push can be folded before following its link");
+  send("fortuan://go/push");
+  check(push && push == ctl::pushWindow(r.win()) && push->foldTo == 0, "Push link unfolds the same window");
   r.closeAll();
   send("fortuan://go/mixer");
   send("fortuan://go/mixer");

@@ -27,6 +27,7 @@
 #include "core/sound_cards.h"
 #include "core/sound_page.h"
 #include "ctl/focus_box.h"
+#include "ctl/push_view.h"
 #include "ctl/shapeshift_view.h"
 #include "ctl/song_pads.h"
 #include "core/library.h"
@@ -2298,7 +2299,7 @@ void AppCore::showPlaceLink() {
       if (!fFrame->showSettings(link.setting)) fUi.notify("Setting in link unavailable", 0);
       break;
     case LinkPlace::Performance: fFrame->showPerformance(); break;
-    case LinkPlace::Push: fCtl->openPush(); break;
+    case LinkPlace::Push: fUi.raise(fCtl->openPush(), true); break;
     case LinkPlace::Mixer:
       if (fNoSong || !fArr->song()) { fUi.notify("Open a song to show Mixer", 0); break; }
       showArrangement(true);

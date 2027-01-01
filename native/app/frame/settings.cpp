@@ -1158,7 +1158,7 @@ bool revealSetting(Window& w, Prefs& p, std::function<void(const std::string&)> 
       for (View* layer : w.layers()) {
         if (layer->winId != "settings") continue;
         settings = static_cast<SettingsView*>(layer);
-        w.raise(settings);
+        w.raise(settings, true);
         break;
       }
       if (!settings) settings = static_cast<SettingsView*>(openSettings(w, p, std::move(run)));

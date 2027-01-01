@@ -495,7 +495,7 @@ bool AppFrame::showSettings(std::string_view row) {
   if (!row.empty()) return revealSetting(fWin, prefs, run, row);
   for (View* layer : fWin.layers()) {
     if (layer->winId != "settings") continue;
-    fWin.raise(layer);
+    fWin.raise(layer, true);
     return true;
   }
   openSettings(fWin, prefs, run);
@@ -505,7 +505,7 @@ bool AppFrame::showSettings(std::string_view row) {
 void AppFrame::showPerformance() {
   for (View* layer : fWin.layers()) {
     if (layer->winId != "performance") continue;
-    fWin.raise(layer);
+    fWin.raise(layer, true);
     return;
   }
   openPerformance(fWin, perf, [this] { return reportHeader(); }, [this] { cmds.run("help.benchmark"); });
