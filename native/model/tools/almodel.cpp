@@ -360,6 +360,32 @@ static int cmdPfcheck() {
     { zip::Writer w; w.add("mimetype", pf::kMime, false); w.add("manifest.json", std::string(1000, ' '), true); w.finish(); std::string b = w.bytes();
       size_t cd = b.rfind(std::string("\x50\x4b\x01\x02", 4)); b[cd + 24] = 0; b[cd + 25] = 0; b[cd + 26] = 0; b[cd + 27] = 0x40;   // usize 1 GB
       pf::Song t; check(!pf::open421(b, t, err) && err.find("too big") != std::string::npos, "an oversized part is refused: " + err); }
+    // a damaged history state must not turn a single Undo or Redo into a jump across edits
+    {
+        auto state = [&](double bpm) { return pf::History::State{objWith(song, key("bpm"), Value::num(bpm)), "Tempo", 1}; };
+        pf::History history;
+        history.undo = {state(90), state(100), state(110)};
+        history.redo = {state(130), state(140), state(150)};
+        pf::SaveInfo withHistory = info;
+        withHistory.history = &history;
+        pf::PieceCache pieces;
+        std::string saved, missingUndo, missingRedo;
+        check(pf::pack(song, Value(), nullptr, withHistory, pieces, saved, err), "save both directions of undo history");
+        pieces.put(pieces.meta(history.undo[1].root), missingUndo);
+        pieces.put(pieces.meta(history.redo[1].root), missingRedo);
+        zip::Reader r;
+        check(r.open(saved, err), "open the history fixture");
+        zip::Writer w;
+        for (auto& en : r.entries())
+            if (en.name != "obj/" + missingUndo && en.name != "obj/" + missingRedo) w.addRaw(en, r.raw(en));
+        w.finish();
+        pf::Song t;
+        check(pf::open421(w.bytes(), t, err) && t.lost.empty(), "the song still opens when only history is damaged");
+        pf::History recovered;
+        check(pf::readHistory(t, recovered) && recovered.undo.size() == 1 && recovered.undo.front().root.get("bpm").num() == 110 &&
+              recovered.redo.size() == 1 && recovered.redo.front().root.get("bpm").num() == 130,
+              "only the uninterrupted steps next to the saved song can be undone or redone");
+    }
     // the safe swap: the old file goes to backups, the temp name never stays
     {
         std::string dir = "/tmp/almodel-pf-" + std::to_string((long)getpid());
@@ -367,6 +393,30 @@ static int cmdPfcheck() {
         std::string path = dir + "/Song.421";
         pf::PieceCache c2;
         for (int k = 0; k < 5; k++) { Value sg = objWith(song, key("seed"), Value::num(k)); check(pf::save(path, sg, Value(), nullptr, info, c2, err), "save " + err); }
+        {
+            pf::SaveInfo large = info;
+            large.name.assign(pf::kMaxManifest, 'x');
+            check(!pf::save(path, song, Value(), nullptr, large, c2, err), "a manifest larger than the reader accepts cannot replace a song");
+        }
+        {
+            const Value description = Value::str(std::string(pf::kMaxJson, 'x'));
+            const Value track = objWith(song.get("tracks").at(0), key("description"), description);
+            const Value large = objWith(song, key("tracks"), makeArr({track}));
+            pf::PieceCache scratch;
+            check(!pf::save(path, large, Value(), nullptr, info, scratch, err), "a track larger than the reader accepts cannot replace a song");
+        }
+        {
+            pf::History history;
+            history.undo.push_back({song, std::string(pf::kMaxHistory, 'x'), 1});
+            pf::SaveInfo large = info;
+            large.history = &history;
+            check(!pf::save(path, song, Value(), nullptr, large, c2, err), "an undo index larger than the reader accepts cannot replace a song");
+        }
+        {
+            pf::SaveInfo many = info;
+            for (size_t i = 0; i < zip::Reader::kMaxEntries; ++i) many.parts.push_back({"data/" + std::to_string(i), {}, {}});
+            check(!pf::save(path, song, Value(), nullptr, many, c2, err), "a file with more parts than the reader accepts cannot replace a song");
+        }
         pf::Song t; check(pf::open(path, t, err) && t.song.get("seed").num() == 4, "the newest save is in place");
         check(pf::exists(dir + "/Song backups/Song 1.421") && pf::exists(dir + "/Song backups/Song 3.421") && !pf::exists(dir + "/Song backups/Song 4.421"), "three backups kept");
         pf::Song b1; check(pf::open(dir + "/Song backups/Song 1.421", b1, err) && b1.song.get("seed").num() == 3, "backup 1 is the save before");
