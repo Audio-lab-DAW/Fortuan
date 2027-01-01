@@ -689,7 +689,7 @@ class Picker : public ui::View {
     c->drawCircle(fOutBtn.left() + 13, fOutBtn.centerY(), 4, fillP(d.state == 3 ? kRate[2] : d.state == 2 ? kRate[3] : kRate[0]));
     textAt(c, x, t, fOutBtn.left() + 24, fOutBtn.centerY() + 4, 12, x.th.ink);
     SkPath p = SkPathBuilder().moveTo(r - 15, fOutBtn.centerY() - 2).lineTo(r - 11, fOutBtn.centerY() + 2).lineTo(r - 7, fOutBtn.centerY() - 2).detach();
-    c->drawPath(p, lineP(x.th.mut, 1.4f));
+    c->drawPath(p, ui::curveP(x.th.mut, 1.4f));
     fHits.push_back({fOutBtn, [this] { outputMenu(); }});
   }
   void outputMenu() {
