@@ -49,12 +49,12 @@ void PianoRoll::writeLane(pr::Lane l, const char* label, double selectAt) {
   song::Song* S = fS->song();
   if (!S) return;
   fCommitting = true;
-  S->setChords(pr::laneNorm(std::move(l)), label);
+  const bool changed = S->setChords(pr::laneNorm(std::move(l)), label);
   fCommitting = false;
   lane = S->chords();
   chordSel = selectAt >= 0 ? pr::laneFind(lane, selectAt) : std::min(chordSel, (int)lane.size() - 1);
   fS->edited(true);
-  chordLaneChanged();
+  chordLaneChanged(changed);
 }
 void PianoRoll::setLaneChord(int i, const pr::LaneChord& c, const char* label) {
   const auto* S = fS->song();
@@ -257,7 +257,7 @@ void PianoRoll::newFollower(const std::string& m, const char* inst, const char* 
   Window* w = window() ? window() : fS->window();
   if (w && fS->song()->chords().empty()) w->notify("The new track plays as soon as the chord lane has chords.", 0);
   showChordRow(true);
-  chordLaneChanged();
+  chordLaneChanged(true);
   fS->edited(true);
   openFollow(t);
 }
@@ -667,8 +667,8 @@ void PianoRoll::openFollow(int ti) {
 void PianoRoll::setFollow(int ti, const pr::Follow& f, const char* label) {
   if (ti < 0 || !fS->song()) return;
   const Value v = pr::followValue(f);
-  fS->song()->editTrack(ti, label, [&](Value& t) { t = fm::objWith(t, fm::key("chf"), v); return true; });
-  followAll();
+  const bool changed = fS->song()->editTrack(ti, label, [&](Value& t) { t = fm::objWith(t, fm::key("chf"), v); return true; });
+  followAll(false, changed);
   fS->edited(true);
 }
 

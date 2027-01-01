@@ -131,7 +131,8 @@ void noteSelectChecks(T t) {
   check(is(R->notes[1].s, z + 1) && is(R->notes[3].l, .9), "undone");
   fresh(ns);
   pull(H::HLeft, 1.5f * 60, 0);
-  check(is(R->notes[0].s, z + 1.5) && is(R->notes[1].s, z + 2) && is(R->notes[0].l, .25), "the left side to half the time: the right side stays (" + times() + ")");
+  check(is(R->notes[0].s, z + 1.45) && is(R->notes[1].s, z + 1.95) && is(R->notes[0].l, .25) &&
+        is(R->notes[3].s + R->notes[3].l, z + 2.9), "left stretch keeps the actual right edge, even between grid lines (" + times() + ")");
   back();
   fresh(ns);
   pull(H::HRight, 20, 0, kShift);
