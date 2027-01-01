@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the see-through analyser (see analyser.h). Sizes, scales, colours and texts are the web app's.
+#include "mixer/blind.h"
 #include "arrange/analyser.h"
 #include "core/ui/materials.h"
 #include "core/ui/flat.h"
@@ -1456,6 +1457,7 @@ bool AnaMini::seen() const {
 }
 
 void AnaMini::paint(SkCanvas* c, const Ctx& x) {
+  if (mixHidden()) return;
   ++frames;
   const SkRect b = bounds(), r = b.makeInset(4, 5);
   const bool on = fA.isOpen(), hot = hovered();

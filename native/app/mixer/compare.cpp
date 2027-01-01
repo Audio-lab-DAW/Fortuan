@@ -424,23 +424,6 @@ class CompareBar : public View {
   Part fHover = None;
 };
 
-// What stands in the channels' place during a blind test.
-class BlindCover : public View {
- public:
-  explicit BlindCover(MixerPanel*) { grow(); }
-  std::string describe() const override { return "Blind test"; }
-  bool hitSelf(SkPoint) const override { return true; }
-  void paint(SkCanvas* c, const Ctx& x) override {
-    const SkRect b = bounds();
-    c->drawRect(b, fillP(pageC(kSlate)));
-    const SkColor ink = inkC(), lab = labC();
-    const float cy = b.centerY();
-    drawTxt(c, x, "Blind test", b.centerX(), cy - 16, 15, ink, b.width() - 20, true, false, true);
-    drawTxt(c, x, "1 and 2 on the pill are your two mixes, in random order.", b.centerX(), cy + 4, 11, lab, b.width() - 20, true);
-    drawTxt(c, x, "Listen, decide, then switch Blind test off: it tells you which was which.", b.centerX(), cy + 20, 11, lab, b.width() - 20, true);
-  }
-};
-
 // ---- the history's window: newest first, the line the mixer stands at is lit, later ones (undone) are pale
 class HistoryPop;
 class HistRow : public View {
@@ -502,7 +485,6 @@ bool HistRow::pointer(const PointerEvent& e, SkPoint) {
 }  // namespace
 
 std::unique_ptr<View> makeCompareBar(MixerPanel* p) { return std::make_unique<CompareBar>(p); }
-std::unique_ptr<View> makeBlindCover(MixerPanel* p) { return std::make_unique<BlindCover>(p); }
 
 // ============================================================================================ the two mixes
 
@@ -552,6 +534,7 @@ void MixerPanel::compareChanged() {
   if (fCmpBtn) fCmpBtn->invalidate();
   if (fCmpBar && fCmpOpen) fCmpBar->invalidate();
   settingsFollow();
+  syncBlindScore();
 }
 
 void MixerPanel::doSwitch(int to) {
@@ -579,17 +562,22 @@ void MixerPanel::doSwitch(int to) {
   if (window() && !fBlind) window()->notify(mixName(to) + " is on", 0);
 }
 
-void MixerPanel::switchMix(int to) { doSwitch(to); }
+void MixerPanel::switchMix(int to) {
+  fBlindXPlaying = false;
+  doSwitch(to);
+}
 
 void MixerPanel::pickMix(int pos) {
   song::Song* S = song();
   if (!S || pos < 0 || pos > 1) return;
+  const bool wasX = fBlindXPlaying;
+  fBlindXPlaying = false;
   const int to = fBlind ? blindMix(pos) : pos;
   if (to == mixAB()) {  // the one that is on: a switch that waits is called off
-    if (fWaitMix >= 0) { fWaitMix = -1; compareChanged(); }
+    if (fWaitMix >= 0 || wasX) { fWaitMix = -1; compareChanged(); }
     return;
   }
-  if (fOnBar && fS->playing()) {
+  if (fOnBar && fS->playing() && (fBlindAnswer < 0 || fBlindAnswered)) {
     fWaitMix = to;
     fWaitLast = fS->playBeat();
     fWaitBeat = S->sigs.barEnd(fWaitLast + 1e-3);
@@ -607,6 +595,7 @@ void MixerPanel::mixHeardLook() {
   const int cur = mixAB();
   bool changed = false;
   if (S != fMixSong) {  // another song: nothing of it was heard yet
+    if (fBlind) resetBlindScore();
     changed = fMixW[0] > 0 || fMixW[1] > 0;
     fMixSong = S;
     fMixPow[0] = fMixPow[1] = fMixW[0] = fMixW[1] = 0;
@@ -662,6 +651,13 @@ void MixerPanel::setMatch(bool on) {
 
 float MixerPanel::matchDb() const { return fMatchCan ? fMatchDb : 0; }
 
+void MixerPanel::refreshMatch() {
+  fMatchCan = true;  // sendListen reads matchDb() and checks whether the output can apply it
+  if (sendListen) fMatchCan = sendListen();
+  if (fCmpOpen && fCmpBar) fCmpBar->invalidate();
+  syncBlindScore(false);
+}
+
 void MixerPanel::setOnBar(bool on) {
   fOnBar = on;
   if (!on && fWaitMix >= 0) doSwitch(fWaitMix);  // what was waiting comes now
@@ -670,6 +666,7 @@ void MixerPanel::setOnBar(bool on) {
 
 void MixerPanel::setBlind(bool on) {
   if (on == fBlind) return;
+  resetBlindScore();
   if (on) {
     static std::mt19937 rng{std::random_device{}()};
     fBlindSwap = (rng() & 1) != 0;
@@ -677,7 +674,7 @@ void MixerPanel::setBlind(bool on) {
     fStage->close();  // the room's test sound stops, its picture is covered
     closeSettings();  // it names the mix that is on
     if (window() && fHistPop && window()->hasLayer(fHistPop)) window()->closeLayer(fHistPop);
-    if (window()) window()->notify("Blind test: 1 and 2 are your two mixes. Switch it off to see which was which.", 0);
+    if (window()) window()->notify("Play mixes 1 and 2, then match X by ear.", 0);
   } else {
     fBlind = false;
     if (window()) window()->notify("1 was " + mixName(blindMix(0)) + ", 2 was " + mixName(blindMix(1)) + ". " + mixName(mixAB()) + " is on.", 1);
@@ -692,7 +689,7 @@ void MixerPanel::setBlind(bool on) {
   if (onBlind) onBlind(fBlind);
   if (!fBlind) fS->mixerFadersSync();
   if (fBody) fBody->setHidden(fBlind);
-  if (fBlindView) fBlindView->setHidden(!fBlind);
+  showBlindCover(fBlind);
   placeAll();
   compareChanged();
   if (window()) window()->invalidateAll();
@@ -725,8 +722,9 @@ void MixerPanel::mixLoudnessIn(float ls, bool playing) {
   }
   if (std::fabs(want - fMatchDb) >= 0.05f) {
     fMatchDb = want;
-    fMatchCan = !sendListen || sendListen();
-    if (fCmpOpen && fCmpBar) fCmpBar->invalidate();
+    refreshMatch();
+  } else {
+    syncBlindScore(false);
   }
 }
 
@@ -783,6 +781,7 @@ void MixerPanel::refChanged() {
   const bool on = fS->refIsOn && fS->refIsOn();
   if (on == fRefShown) return;
   fRefShown = on;
+  syncBlindScore();
   if (fRefBtn) fRefBtn->invalidate();
   valuesChanged();
 }
