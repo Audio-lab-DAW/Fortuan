@@ -72,12 +72,18 @@ msix:
       $m = Invoke-RestMethod 'https://downloads.fortuan421.com/latest/fortuan-native-manifest.json'
       if ("$($m.version)" -notmatch '^[1-9][0-9]*\.[0-9]+$' -or "$($m.build)" -notmatch '^[1-9][0-9]*$') { throw 'Unexpected release' }
       if ($m.win.url -notmatch '^https://github\.com/[^/]+/[^/]+/releases/download/([^/]+/[^/]+)$') { throw 'Unexpected address' }
-      try { Invoke-WebRequest -UseBasicParsing "https://downloads.fortuan421.com/$($Matches[1])" -OutFile app.zip }
-      catch { Invoke-WebRequest -UseBasicParsing $m.win.url -OutFile app.zip }
-      if ((Get-FileHash app.zip).Hash -ne $m.win.sha256) { throw 'Wrong Windows zip' }
+      try {
+        Invoke-WebRequest -UseBasicParsing "https://downloads.fortuan421.com/$($Matches[1])" -OutFile app.zip
+        if ((Get-FileHash app.zip).Hash -ne $m.win.sha256) { throw 'Wrong Windows zip from mirror' }
+      } catch {
+        Invoke-WebRequest -UseBasicParsing $m.win.url -OutFile app.zip
+        if ((Get-FileHash app.zip).Hash -ne $m.win.sha256) { throw 'Wrong Windows zip' }
+      }
       Expand-Archive app.zip app
-      if (!(Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" -ErrorAction SilentlyContinue)) {
-        # no SDK on this machine: Microsoft's own package of its tools, used only if Microsoft's signature on them holds
+      $installedSdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" -File -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path -LiteralPath "$($_.DirectoryName)\makepri.exe" -PathType Leaf } | Select-Object -First 1
+      if (!$installedSdk) {
+        # no complete SDK on this machine: Microsoft's own package of its tools, used only if Microsoft's signature on them holds
         Invoke-WebRequest -UseBasicParsing 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.buildtools/10.0.26100.1742/microsoft.windows.sdk.buildtools.10.0.26100.1742.nupkg' -OutFile sdk.zip
         Expand-Archive sdk.zip 'sdk\Windows Kits\10'
         foreach ($t in Get-ChildItem 'sdk\Windows Kits\10\bin\10.*\x64\make*.exe') {

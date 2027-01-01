@@ -11,9 +11,10 @@ $DisplayName = 'Fortuan'   # must be the reserved name
 if ($Version -notmatch '^[1-9]\d*\.\d+$') { throw "version '$Version' is not like 1.837" }
 $full = "$Version.$Build.0"   # the Store wants 0 as the last number
 
-$sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" |
+$sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" -File -ErrorAction SilentlyContinue |
+  Where-Object { Test-Path -LiteralPath "$($_.DirectoryName)\makepri.exe" -PathType Leaf } |
   Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1 | ForEach-Object DirectoryName
-if (!$sdk) { throw 'The Windows SDK is not installed' }
+if (!$sdk) { throw 'No Windows SDK directory contains both makeappx.exe and makepri.exe' }
 function Run($exe) { & "$sdk\$exe" @args | Out-Host; if ($LASTEXITCODE) { throw "$exe failed ($LASTEXITCODE)" } }
 
 $dir = Join-Path ([IO.Path]::GetTempPath()) "fortuan-msix-$PID"
