@@ -27,6 +27,7 @@ class World:
         self.version = '1.871'
         self.history, self.job_list, self.models, self.changed, self.queued = {}, [], True, False, 0
         self.own = {}
+        self.notes = []
 
     def latest(self):
         return {'tag_name': 'fortuan-1.871-build9', 'published_at': iso(self.published),
@@ -46,6 +47,7 @@ class World:
     def main_version(self): return self.version, NOW - timedelta(hours=8)
     def workflows_changed(self, sha): return self.changed
     def waiting(self, tag, before): return self.queued
+    def job_messages(self, job): return self.notes
 
 
 class Tests(unittest.TestCase):
@@ -90,6 +92,16 @@ class Tests(unittest.TestCase):
         w.history['native-ui.yml'] = [run()]
         w.job_list = [{'name': 'linux', 'conclusion': 'failure', 'steps': [{}]}]
         self.assertIn('Linux test suite is red', watch.look(w).problems[0])
+
+    def test_billing_lock_is_not_retried(self):
+        w = World()
+        w.version = '1.872'
+        w.history['native-ui.yml'] = [run('failure', 2)]
+        w.job_list = [{'id': 1, 'name': 'mac', 'conclusion': 'failure', 'steps': []}]
+        w.notes = ['The job was not started because your account is locked due to a billing issue.']
+        r = watch.look(w)
+        self.assertEqual(r.actions, [])
+        self.assertIn('billing', r.problems[0])
 
     def test_wrong_zip(self):
         w = World()
