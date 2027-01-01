@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <chrono>
 #include <mutex>
 #include <atomic>
@@ -25,6 +26,7 @@
 #include "include/core/SkSurface.h"
 #include "include/encode/SkPngEncoder.h"
 #include "platform/fontmgr.h"
+#include "rest/rest_util.h"
 #include "frame/settings.h"
 #include "plugins/plugins.h"
 #include "plugins/os_bag.h"
@@ -133,6 +135,11 @@ class FakeEngine : public song::Engine {
     for (auto& d : q) if (d.first) d.first(d.second);  // send() may be given no callback
   }
   bool pluginWindows() const override { return true; }
+  std::function<void()> measureCpu;
+  std::string statusJson() override {
+    if (measureCpu) measureCpu();
+    return "{}";
+  }
   WindowPicture windowPicture() const override {
     return [](const std::string& path, const std::string&, const std::string& file, int, const std::function<bool()>& stopped) {
       if (path.find("Melo") != std::string::npos) return false;
@@ -561,6 +568,32 @@ int main(int argc, char** argv) {
 
   // ---- the app on the fake engine ---------------------------------------------------------------------------------------------
   song::setEngineFactory(&makeFake);
+  {
+    std::promise<void> measuring, closed, finished;
+    auto started = measuring.get_future();
+    auto closeReturned = closed.get_future();
+    auto measurementFinished = finished.get_future();
+    Rig r(out + "/state-cpu-close", out);
+    auto& engine = static_cast<FakeEngine&>(r.app->arrangement()->engine());
+    engine.measureCpu = [&] {
+      measuring.set_value();
+      // The old sheet returns from destruction while this call is still running.
+      // Bound the wait because the fixed sheet joins the worker during destruction.
+      closeReturned.wait_for(std::chrono::seconds(1));
+      finished.set_value();
+    };
+    r.app->frame().cmds.run("view.cpuPer");
+    auto* sheet = rest::findSheet("cpuPer");
+    const bool running = sheet && started.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+    check(running, "the CPU window starts a measurement");
+    if (sheet) {
+      sheet->close();
+      r.win().freeClosedLayers();
+      check(measurementFinished.wait_for(std::chrono::seconds(0)) == std::future_status::ready,
+            "destroying the CPU window waits for the measurement to finish");
+    }
+    closed.set_value();
+  }
   takeAlong(out);
   {
     Rig r(dir, out);

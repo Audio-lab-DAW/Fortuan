@@ -1021,9 +1021,16 @@ int main(int argc, char** argv) {
   check(!p->arp().on, "Repeat tap on its page: off");
 
   // ---- Volume = Mixer mode: pad meters, master meter
+  model.notes.clear();
+  m.inject("in:p1", {0x90, 36, 100});
+  check(model.notes.size() == 1 && model.notes.front().on, "a held Push pad plays a note before entering Mixer");
   m.inject("in:p1", {0xB0, p1::Volume, 127});
   advance(1);  // the page's picture has passed
   check(p->mode() == Push1::Mode::Mixer && model.mixer, "Volume: Mixer opens, pads show the Mixer");
+  m.inject("in:p1", {0x80, 36, 0});
+  check(model.notes.size() == 2 && !model.notes.back().on &&
+        model.notes.back().t == model.notes.front().t && model.notes.back().p == model.notes.front().p,
+        "letting go of the pad in Mixer releases the note on its original track");
   check(hueAt(p, 0) == 0x3d8bff && at(p, 0) >= 7, "column bottom = the track colour");
   check(at(p, 8 + 3) == 7 && at(p, 7 * 8 + 3) == 0 && at(p, 5 * 8 + 3) == 7, "track at -3 dB: greens and orange lit, red off" + grid(p));
   check(at(p, 3 * 8 + 4) == 0 && at(p, 2 * 8 + 4) == 10 && hueAt(p, 2 * 8 + 4) == 0xffffff && at(p, 8 + 4) == 1, "silent track: only where its fader stands");
