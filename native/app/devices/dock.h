@@ -45,6 +45,14 @@ class DevicesDock : public ui::View {
   std::string helpAt(SkPoint, SkRect*) const override;  // arrange/tutorial.cpp
   std::string trackId() const;
   std::function<void(const std::string&, bool)> magnetBypass;
+  struct MagnetLearned {
+    std::string player;
+    int strength = 1; // Gentle
+    bool canReset = false, canReject = false;
+  };
+  std::function<MagnetLearned(const std::string&)> magnetLearned;
+  std::function<void(const std::string&, bool reset)> magnetFeedback;
+  void refreshMagnetLearning();
   void endMagnetBypass();
   void magnetHeard(int played, int heard, uint16_t guide);
   void openBrowser(bool inst);
@@ -569,6 +577,9 @@ class DevicesDock : public ui::View {
   ui::FaceButton* fMagnetOn = nullptr;
   ui::FaceButton* fMagnetOptions = nullptr;
   ui::FaceButton* fMagnetBypass = nullptr;
+  ui::Dial* fMagnetStrength = nullptr;
+  ui::FaceButton *fMagnetReset = nullptr, *fMagnetReject = nullptr;
+  ui::Label* fMagnetPlayer = nullptr;
   ui::Label* fMagnetNotes = nullptr;
   std::string fMagnetTrack, fMagnetHeld;
   View* fMain = nullptr;

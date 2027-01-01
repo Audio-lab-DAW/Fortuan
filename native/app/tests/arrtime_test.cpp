@@ -25,6 +25,7 @@
 #include "core/live_parts.h"
 #include "engine/mix/harmony.h"
 #include "frame/frame.h"
+#include "frame/settings_backup.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
@@ -175,6 +176,39 @@ std::set<std::pair<long, int>> heard(const song::Song& s) {  // every note start
 }
 const song::Clip* clip(const song::Song& s, const std::string& id) { int t, c; return s.findClip(id, t, c) ? &s.tracks[t].clips[c] : nullptr; }
 std::string names(const song::Song& s) { std::string r; for (auto& x : s.sections) r += x.name + ":" + std::to_string((int)std::lround(x.start)) + "+" + std::to_string((int)std::lround(x.len)) + " "; return r; }
+void magnetLearningChecks() {
+  using Learning = song::MagnetLearning;
+  using S = Learning::Strength;
+  const auto left = song::playerId("in:left"), right = song::playerId("in:right");
+  const Learning::Key first{"keys", left}, second{"keys", right}, other{"bass", left};
+  Learning learn;
+  check(!learn.feedback(first, -1) && learn.score(first).strength() == S::Gentle, "Auto starts at its lower bound");
+  for (int i = 0; i < 10; ++i) learn.feedback(first, 1);
+  check(learn.score(first).strength() == S::Strict && learn.score(first).evidence == Learning::Score::limit &&
+        learn.score(second).strength() == S::Gentle && learn.score(other).strength() == S::Gentle,
+        "learning saturates and belongs to one track and one input");
+
+  song::MagnetInput input;
+  check(!input.observe(left, true, 0) && input.canReject && !input.observe(left, false, 0) && input.canReject,
+        "a correction stays available to reject through the next uncorrected note");
+  check(input.observe(left, false, 5) && !input.canReject && input.observe(right, false, 5) &&
+        !input.observe(left, false, 5) && !input.observe(right, false, 5) && input.observe(left, false, 6),
+        "bypass counts once per input and gesture, and uses the input that played");
+  const auto undo = song::magnetUndoDirection;
+  check(undo(true, "firm", true, "gentle", S::Gentle) == -1 && undo(true, "gentle", true, "firm", S::Gentle) == 1 &&
+        undo(true, "auto", false, "auto", S::Firm) == -1 && undo(true, "auto", true, "auto", S::Firm) == 0,
+        "undo gives feedback only if it changes the amount of pull");
+  learn.feedback(first, -1);
+  check(learn.score(first).strength() == S::Firm, "negative feedback backs off at the upper bound");
+  learn.feedback(second, 1);
+  Learning reopened;
+  reopened.read(frame::Json::parse(learn.write().dump()));
+  check(reopened.score(first).strength() == S::Firm && reopened.score(second).evidence == 1 &&
+        reopened.reset(first) && reopened.score(first).strength() == S::Gentle &&
+        reopened.score(second).evidence == 1, "local profiles round-trip and reset one input at a time");
+  frame::Prefs prefs("");
+  check(frame::ownData(prefs, "keyMagnet.learning"), "settings backups exclude learned Magnet profiles");
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -189,6 +223,7 @@ int main(int argc, char** argv) {
   std::string perr;
   check(fm::json::read(kSong, V, perr), "the test song reads " + perr);
   al::magnet::test::rules(check);
+  magnetLearningChecks();
   harmonyChecks();
   {  // songs of the old app say 1 where this one says true (Fractals v9's Bass)
     fm::Value O;

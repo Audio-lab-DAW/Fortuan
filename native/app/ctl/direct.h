@@ -52,12 +52,15 @@ class DirectNotes {
   struct Held { std::vector<std::string> tracks; std::vector<int> notes; bool pad = false; int voicing = 0; };
   struct Port : Fingers<std::string> {
     DirectNotes* all = nullptr;
+    uint32_t player = 0;
     DirectRoute r;
     std::map<int, Held> held;  // channel and key -> what it plays
     std::set<std::string> pedal;  // the tracks whose sustain pedal this one holds down
     void pedalUp() { for (auto& t : pedal) all->say(t, {song::LiveEvent::Cc, 64, 0}); pedal.clear(); }
     std::vector<std::string> targets() override { return r.tracks; }
-    void sound(const std::string& t, const song::LiveEvent& e) override { all->say(t, e); }
+    void sound(const std::string& t, const song::LiveEvent& e) override {
+      auto tagged = e; tagged.player = player; all->say(t, tagged);
+    }
     void switched() override { letHeldGo(); }
     void letHeldGo() { while (!held.empty()) all->lift(*this, held.begin()); }
   };

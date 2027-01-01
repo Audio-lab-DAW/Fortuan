@@ -315,11 +315,40 @@ static void magnetWired() {
     }
 }
 
+static void magnetLearning() {
+    const std::string chord = R"("harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,17371281]},)";
+    auto graph = load("", N(65, 0, .25), 128, chord, R"("kmag":{"on":true,"mode":"chord","strength":"auto"},)");
+    auto& node = graph->nodes[0];
+    using S = magnet::Strength;
+    const auto attack = [&](int p, double ms, uint32_t player, S preference) {
+        return node.liveAttack(p, 0, ms, false, 0, player, preference);
+    };
+    const int held = attack(60, 10, 1, S::Gentle);
+    node.strikeKey(60, held, 0, .8, graph->quantum, graph->sr);
+    ok(attack(65, 1500, 1, S::Strict) == 65 && attack(65, 1510, 2, S::Strict) == 64,
+       "Auto keeps a held player's strength and gives another input its own preference");
+    ok(node.releaseKey(60, 0, graph->quantum), "learning keeps the held attack's release mapping");
+    node.pedalDown = true;
+    ok(attack(65, 2600, 1, S::Strict) == 65, "sustain holds the learned strength through a gap");
+    node.pedalDown = false;
+    ok(attack(65, 3200, 1, S::Strict) == 65 && attack(65, 4300, 1, S::Strict) == 64,
+       "Auto takes the queued strength only after a gap with all keys and sustain up");
+    ok(attack(65, 4310, 1, S::Gentle) == 64, "reset waits for the next phrase too");
+    node.kmag.pull.strength = S::Gentle;
+    ok(attack(65, 4320, 1, S::Strict) == 65, "manual strength overrides learning");
+    node.kmag.pull.strength = S::Auto;
+    LOG.clear();
+    play(*graph, 0, 128);
+    const auto clips = ons(LOG);
+    ok(clips.size() == 1 && clips[0].p == 65, "clip playback uses the song's Auto default without a live input");
+}
+
 int main() {
     inst::instrumentRegistry()["nrec"] = [] { return std::unique_ptr<inst::Instrument>(new Rec()); };
     dir = (std::filesystem::temp_directory_path() / "alnotefx").string(); std::filesystem::create_directories(dir);
     magnetWired();
     magnetLeaderClips();
+    magnetLearning();
     const std::string chord = N(60, 0, 1) + "," + N(64, 0, 1) + "," + N(67, 0, 1), chords = N(60, 0, 2) + "," + N(64, 0, 2) + "," + N(67, 0, 2) + "," + N(57, 2, 2) + "," + N(60, 2, 2);
 
     // ---- Arpeggiator

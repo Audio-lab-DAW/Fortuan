@@ -235,6 +235,7 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
     if (e.kind == LV_MAGNET_BYPASS) {
         if (e.v >= .5f) g->frzThaw(ni, true, E.playing.load());
         g->nodes[ni].magnetBypass = e.v >= .5f;
+        g->nodes[ni].bypassGesture = e.v >= .5f ? e.a & magnet::bypassGestureMask : 0;
         return;
     }
     g->frzThaw(ni, true, E.playing.load());   // background freeze: a key
@@ -252,7 +253,7 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
             const long pos = position >= 0 ? position : (long)E.playFrame.load(std::memory_order_relaxed);
             long frame = rolling ? g->placeOf(ni, pos) + off : pos;
             if (rolling && nd.partOn && off < nd.cutN && nd.cutOld >= 0) frame = nd.cutOld + off;
-            return nd.liveAttack(played, std::max(0L, frame), e.ns * 1e-6, rolling, off);
+            return nd.liveAttack(played, std::max(0L, frame), e.ns * 1e-6, rolling, off, e.player, e.strength);
         };
         const auto leaderBefore = nd.leaderKeys.state();
         if (nd.magnetPitched) {
@@ -320,7 +321,7 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
 // task NB, live notes: the command thread's side ({"cmd":"live","n":"<track id>","t":"on"|"off"|"cc"|"bend"|"press"|"panic",
 // "p":pitch or controller number,"v":velocity or value}); answered only when it carries "req" (the page sends without)
 // into the live queue, from any thread; false: the queue is full. It never waits for a command.
-static bool pushLive(const std::string& id, int kind, int a, float v, int64_t at = 0) {
+static bool pushLive(const std::string& id, int kind, int a, float v, int64_t at = 0, uint32_t player = 0) {
     std::lock_guard<std::mutex> push(E.lvPushM);
     const uint64_t w = E.lvW.load(std::memory_order_relaxed);
     const bool release = kind == LV_OFF || kind == LV_MOFF || kind == LV_PANIC ||
@@ -334,6 +335,15 @@ static bool pushLive(const std::string& id, int kind, int a, float v, int64_t at
     }
     Eng::LiveEv& e = E.liveQ[w % Eng::LIVEN];
     std::memcpy(e.id, id.c_str(), id.size() + 1); e.kind = kind; e.a = a; e.v = v; e.at = at; e.ahead = at != 0;
+    e.player = player;
+    e.strength = magnet::Strength::Gentle;
+    if (player && (kind == LV_ON || kind == LV_MON)) {
+        const auto track = E.magnetPreferences.find(id);
+        if (track != E.magnetPreferences.end()) {
+            const auto preference = track->second.find(player);
+            if (preference != track->second.end()) e.strength = preference->second;
+        }
+    }
     e.ns = (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     E.liveLastNs.store(steadyNs(), std::memory_order_relaxed); E.lvW.store(w + 1, std::memory_order_release); E.liveIn++;
     return true;

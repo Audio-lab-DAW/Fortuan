@@ -163,8 +163,10 @@ class ThalEngine : public Engine {
   }
   void liveNote(const std::string& track, bool on, int p, float v) override { live(track, {on ? LiveEvent::On : LiveEvent::Off, p, v}); }
   // Straight into the engine's live queue. Only the notes of a track that the engine does not have yet wait, behind the scene that brings it.
-  void live(const std::string& track, const LiveEvent& e) override {
+  void live(const std::string& track, const LiveEvent& event) override {
+    LiveEvent e = event;
     if (const auto* s = ctl::midiSounded(); s && s->has(track, e)) return;  // the thread it came in on did it already
+    if (!e.player) e.player = livePlayer;
     {
       std::lock_guard<std::mutex> g(fQM);
       if (!fLiveWaits.count(track) && ((fQ.empty() && !fWorking) || thal::hasTrack(track))) { toEngine(track, e); return; }
@@ -182,7 +184,10 @@ class ThalEngine : public Engine {
                                            thal::Live::FingerOn, thal::Live::FingerOff, thal::Live::FingerBend, thal::Live::FingerPress, thal::Live::FingerSlide,
                                            thal::Live::MagnetBypass, thal::Live::On, thal::Live::Off};
     const int64_t at = e.in > 0 ? (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + (int64_t)(e.in * 1e9) : 0;
-    thal::live(track, kinds[e.kind], e.a, e.v, e.ch, at);
+    thal::live(track, kinds[e.kind], e.a, e.v, e.ch, at, e.player);
+  }
+  void magnetStrength(const std::string& track, uint32_t player, int strength) override {
+    thal::magnetStrength(track, player, strength);
   }
   // task NGP2: the preview voice (lock-free hand-over in the engine, never the command lock: straight from the UI thread)
   void playPreview(const std::vector<float>& L, const std::vector<float>& R, double rate, float gain) override { thal::previewPlay(L, R, rate, gain); }
@@ -392,7 +397,8 @@ class ThalEngine : public Engine {
   void playedNotes(std::vector<PlayedNote>& out) override {
     std::vector<thal::PlayedNote> n;
     thal::playedNotes(n);
-    for (const auto& e : n) out.push_back({e.pitch, e.vel, e.seconds, e.original, e.guide});
+    for (const auto& e : n) out.push_back({e.pitch, e.vel, e.seconds, e.original, e.guide,
+                                          e.player, e.corrected, e.bypassGesture});
   }
   bool playing() const override { return thal::position().playing; }
   double beat(double now) override {

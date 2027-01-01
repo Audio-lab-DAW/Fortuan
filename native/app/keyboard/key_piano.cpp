@@ -520,6 +520,7 @@ std::vector<std::string> KeyPiano::targets() const {
 
 void KeyPiano::press(int id, int pitch, float vel, bool chord) {
   release(id);
+  const song::PlayingFrom player(song::computerPlayer);
   Held h{id, {}, chord && keys() != 2 ? kp::chordNotes(cfg, std::clamp(pitch, 0, 127)) : std::vector<int>{std::clamp(pitch, 0, 127)}};
   PianoRoll* R = fA->pianoRoll();
   for (const std::string& t : targets())

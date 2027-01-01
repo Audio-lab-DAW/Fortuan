@@ -30,6 +30,7 @@ void DirectNotes::route(Routes r, song::LiveSink sink) {
   for (auto& [id, to] : r) {
     Port& p = fPorts[id];
     p.all = this;
+    p.player = song::playerId(id);
     const bool fingers = p.channels();
     p.mpe = to.mpe;
     p.r = std::move(to);
@@ -51,7 +52,7 @@ void DirectNotes::strike(Port& p, int key, Held h, float v) {
   for (int note : h.notes)
     for (auto& t : h.tracks) {
       if (h.pad && fPads[{t, note}]++ > 0) say(t, {E::Off, note, 0});
-      say(t, {E::On, note, v});
+      say(t, {E::On, note, v, 0, 0, p.player});
     }
   p.held[key] = std::move(h);
 }

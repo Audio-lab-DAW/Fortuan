@@ -23,16 +23,7 @@ struct TrackSettings {
         on = v["on"].t == JValue::Bool && v["on"].b;
         follow = followMode(v["source"].s);
         leader = v["leader"].s;
-        const auto& mode = v["mode"].s;
-        const auto& role = v["role"].s;
-        pull.mode = role == "bass" ? Mode::Root : role == "chords" ? Mode::Colour : Mode::Melody;
-        if (mode == "off") pull.mode = Mode::Off;
-        if (mode == "guide") pull.mode = Mode::Guide;
-        if (mode == "root") pull.mode = Mode::Root;
-        if (mode == "chord") pull.mode = Mode::Chord;
-        if (mode == "colour") pull.mode = Mode::Colour;
-        if (mode == "scale") pull.mode = Mode::Scale;
-        if (mode == "melody") pull.mode = Mode::Melody;
+        pull.mode = trackMode(v["mode"].s, v["role"].s);
         const auto& strength = v["strength"].s;
         pull.strength = strength == "gentle" ? Strength::Gentle : strength == "firm" ? Strength::Firm :
                         strength == "strict" ? Strength::Strict : Strength::Auto;

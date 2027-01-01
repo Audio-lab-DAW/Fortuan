@@ -833,6 +833,8 @@ void quickKeyChecks() {
   check(out == V{"a on 60", "a on 64"}, "a key sounds its chord once, however often it repeats");
   auto s = q.took(37, true);
   check(s && s->has("a", {song::LiveEvent::On, 64, .5f}) && !q.took(37, true), "the window's key hears that it sounded, once");
+  check(s && s->size() == 2 && (*s)[0].second.player == song::computerPlayer && (*s)[1].second.player == song::computerPlayer,
+        "all notes from a quick computer-key chord identify the same player");
   q.plays(route({62}), sink);
   out.clear();
   q.key(37, false);
@@ -897,6 +899,17 @@ static void pushLeaderChecks() {
   direct.route({}, sink);
   check(events.size() == 4 && events.back().second.kind == E::VoicingOff,
         "disconnect releases a held Push voicing");
+  events.clear();
+  route.tracks = {"keys"};
+  DirectRoute keyboard;
+  keyboard.tracks = route.tracks;
+  direct.route({{"push", route}, {"in:keyboard", keyboard}}, sink);
+  direct.play("push", on, sizeof on);
+  direct.play("in:keyboard", on, sizeof on);
+  check(events.size() == 5 && events[1].second.player == song::playerId("push") &&
+        events[4].second.player == song::playerId("in:keyboard") && events[1].second.player != events[4].second.player,
+        "Push and MIDI keyboard attacks identify separate players on the same track");
+  direct.route({}, {});
 }
 
 int main(int argc, char** argv) {

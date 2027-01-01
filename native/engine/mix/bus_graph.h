@@ -22,6 +22,7 @@
 #include "../../common/rt_check.h"
 #include "ears.h"   // sidechain keys and notes from other tracks
 #include "harmony.h"
+#include "../core/magnet_learning.h"
 #include "seam.h"
 #include "stand_in.h"
 #include "../../dsp/al_mix.h"
@@ -210,9 +211,11 @@ struct BusNode : Ears {
     std::array<bool, 128> leaderDown{};
     std::array<int, 16> leaderFingers{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
     magnet::History clipPhrase, livePhrase;
+    magnet::LiveStrength liveStrength;
     uint64_t clipEpoch = 1;
     magnet::Counts clipOwners{};
     bool magnetBypass = false;
+    uint16_t bypassGesture = 0;
     // ---- task NP 3 (lane V): per-note slides and pressure (FT-F14a, note.nex). A note with a slide (ps) or a pressure shape (pp)
     // plays on an expression lane: a second copy of the track's instrument (same settings and samples) that only plays such
     // notes, so its bend (Instrument::control kind 4, semitones) and its loudness (gp: frame -> gain, straight lines between
@@ -392,7 +395,9 @@ struct BusNode : Ears {
         for (auto& p : livePitch) { ended += p != 0; p = 0; }
         std::fill_n(liveHeld, 128, 0);
         livePhrase = {};
+        liveStrength = {};
         magnetBypass = false;
+        bypassGesture = 0;
         leaderKeys = {};
         leaderDown = {};
         leaderFingers.fill(-1);
@@ -409,7 +414,9 @@ struct BusNode : Ears {
         pedal = old.pedal;
         liveLast = old.liveLast;
         livePhrase = old.livePhrase;
+        liveStrength = old.liveStrength;
         magnetBypass = old.magnetBypass;
+        bypassGesture = old.bypassGesture;
         leaderKeys = old.leaderKeys;
         leaderDown = old.leaderDown;
         leaderFingers = old.leaderFingers;
@@ -649,11 +656,16 @@ struct BusNode : Ears {
     void push(long off, int pitch, double vel, long len, bool on) { midi::NoteEvt e; e.at = off; e.p = pitch; e.v = vel; e.len = len; e.on = on; noteBus->in.add(e); }
     void nOn(int off, int pitch, double vel, long len, int Q, double sr) { if (noteBus) push(off, pitch, vel, len, true); else rawOn(off, pitch, vel, len, Q, sr); }
     int magnetPitch(int p, double frame, double inputMs, bool rolling,
-                    magnet::History& phrase, const magnet::Counts* owners = nullptr, int sample = -1);
-    int liveAttack(int played, double frame, double inputMs, bool rolling, int sample = 0) {
+                    magnet::History& phrase, const magnet::Counts* owners = nullptr, int sample = -1,
+                    magnet::Strength automatic = magnet::Strength::Gentle);
+    int liveAttack(int played, double frame, double inputMs, bool rolling, int sample = 0,
+                   uint32_t player = 0, magnet::Strength preferred = magnet::Strength::Gentle) {
         if (!kmag.on) return played;
-        const int heard = magnetPitch(played, frame, inputMs, rolling, livePhrase, &clipOwners, sample);
-        NOTE_TAP.magnet(tapId, played, heard, magnetGuide(livePhrase));
+        const auto automatic = liveStrength.attack(player, preferred, inputMs, [&] { return pedalDown || heldKeys(); });
+        const int heard = magnetPitch(played, frame, inputMs, rolling, livePhrase, &clipOwners, sample, automatic);
+        const bool learns = kmag.pull.strength == magnet::Strength::Auto && magnet::learnsIn(kmag.pull.mode);
+        const bool corrected = learns && !livePhrase.settings.bypass && heard != livePhrase.played;
+        NOTE_TAP.magnet(tapId, played, heard, magnetGuide(livePhrase), player, corrected, learns ? bypassGesture : 0);
         return heard;
     }
     uint16_t magnetGuide(const magnet::History& phrase) const {
@@ -2272,7 +2284,8 @@ public:
 };
 
 inline int BusNode::magnetPitch(int p, double frame, double inputMs, bool rolling,
-                               magnet::History& phrase, const magnet::Counts* owners, int sample) {
+                               magnet::History& phrase, const magnet::Counts* owners, int sample,
+                               magnet::Strength automatic) {
     if (!kmag.on || !magnetGraph || p < 0 || p > 127) return p;
     double beat, bpm;
     magnetGraph->tempoAt(frame, beat, bpm);
@@ -2281,6 +2294,7 @@ inline int BusNode::magnetPitch(int p, double frame, double inputMs, bool rollin
     const double fromBeat = rolling ? std::min(std::abs(magnetGraph->magnetFrame(std::floor(beat)) - frame),
                                              std::abs(magnetGraph->magnetFrame(std::ceil(beat)) - frame)) * msPerFrame : -1;
     magnet::Settings settings = kmag.pull;
+    settings.automatic = automatic;
     settings.bypass = magnetBypass || source.leader == -2;
     // The white keys are degrees when requested. A recording keeps the same
     // original input, so it follows the chosen layout when played back.

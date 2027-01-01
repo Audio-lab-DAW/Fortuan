@@ -63,7 +63,10 @@ struct LiveSpectrum {
   float col[6] = {0, 0, 0, 0, 0, 0};  // lowest, highest sample of the time since the last report, in three parts
 };
 
-struct PlayedNote { int pitch = 0; float vel = 0, seconds = 0; int original = -1; uint16_t guide = 0; }; // original >= 0 is a Key Magnet report
+struct PlayedNote { // original >= 0 is a Key Magnet report
+  int pitch = 0; float vel = 0, seconds = 0; int original = -1; uint16_t guide = 0;
+  uint32_t player = 0; bool corrected = false; uint16_t bypassGesture = 0;
+};
 // Live with parts (song/live_play.h decides, native/engine/thalamus/parts/live.inc plays): what goes round, what takes over and
 // which tracks go on round their own part. Beats of the song. Numbers of parts only rise: a new one for every start of the
 // transport and for every waiting part; once the engine says that `next` has taken over, its number is the playing part's.
@@ -398,6 +401,7 @@ class Engine {
   // the notes the shown track's instrument gets (the song's and live ones), for its picture; "" = none
   virtual void watchNotes(const std::string& track) { (void)track; }
   virtual void playedNotes(std::vector<PlayedNote>& out) { (void)out; }
+  virtual void magnetStrength(const std::string&, uint32_t, int) {}
   // what that instrument last told of its own state (Instrument::drRead, up to 64 numbers); false: nothing new
   virtual bool playedReport(std::vector<float>& out) { (void)out; return false; }
   int notesOn = 0, notesOff = 0;

@@ -246,6 +246,40 @@ int main(int argc, char** argv) {
         applyLive(E.graph, E.graph->quantum);
         applyLiveDeferred(E.graph);
         check(E.lvLaterN == 0 && trackNow().heldKeys() == 0, "lost input clears both pending attacks and sounding keys");
+
+        auto& learned = E.graph->nodes[(size_t)E.graph->find("magnet")];
+        using S = magnet::Strength;
+        learned.kmag.on = true;
+        learned.kmag.pull.strength = S::Auto;
+        thal::magnetStrength("magnet", 11, (int)S::Strict);
+        thal::watchNotes("magnet");
+        const auto first = E.lvW.load();
+        thal::live("magnet", thal::Live::On, 65, .8f, 0, 0, 11);
+        thal::live("magnet", thal::Live::FingerOn, 65, .8f, 2, 0, 22);
+        const bool queued = E.lvW.load() == first + 2;
+        check(queued && E.liveQ[first % Eng::LIVEN].strength == S::Strict &&
+              E.liveQ[(first + 1) % Eng::LIVEN].strength == S::Gentle,
+              "plain and MPE attacks carry their own input's local Auto strength");
+        if (queued) {
+            const auto one = E.liveQ[first % Eng::LIVEN];
+            const auto two = E.liveQ[(first + 1) % Eng::LIVEN];
+            const int node = E.graph->find("magnet");
+            applyLiveOne(E.graph, node, one, one.ns, 0, 0);
+            event(LV_MAGNET_BYPASS, 19, 1);
+            applyLiveOne(E.graph, node, two, two.ns, 0, 0);
+            std::vector<thal::PlayedNote> notes;
+            thal::playedNotes(notes);
+            const auto correction = std::find_if(notes.begin(), notes.end(), [](const auto& n) { return n.player == 11; });
+            const auto bypass = std::find_if(notes.begin(), notes.end(), [](const auto& n) { return n.player == 22; });
+            check(correction != notes.end() && correction->original == 65 && correction->pitch == 64 && correction->corrected &&
+                  bypass != notes.end() && bypass->pitch == 65 && bypass->bypassGesture == 19 && !bypass->corrected,
+                  "note reports distinguish a correction and a bypassed note and retain the correct player");
+        }
+        thal::watchNotes("");
+        thal::magnetStrength("magnet", 11, 0);
+        E.lvLost = true;
+        applyLive(E.graph, E.graph->quantum); // clear the test attacks and release both voices
+        applyLiveDeferred(E.graph);
     }
     {
         stopNow(true);

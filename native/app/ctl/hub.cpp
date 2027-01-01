@@ -619,6 +619,7 @@ void Hub::message(const std::string& inId, const uint8_t* b, size_t n) {
       if (!touch && !done && learnInput(d->name, b, n)) return;
     }
     const bool was = d->s->fingers();
+    const song::PlayingFrom player(song::playerId(inId));
     d->s->message(b, n);
     if (std::exchange(fKeyMoved, false)) {  // the first key of another keyboard, or on another track
       routeKeys();

@@ -16,6 +16,16 @@ enum class Held { Hold, Glide, Restrike };
 enum class Kind { Pitched, Drum, Keyswitch, Cast, Slice };
 enum class Follow { Auto, Song, Track };
 inline constexpr char pushSource[] = "@push-chords";
+inline Mode trackMode(std::string_view mode, std::string_view role) {
+    if (mode == "off") return Mode::Off;
+    if (mode == "guide") return Mode::Guide;
+    if (mode == "root") return Mode::Root;
+    if (mode == "chord") return Mode::Chord;
+    if (mode == "colour") return Mode::Colour;
+    if (mode == "scale") return Mode::Scale;
+    if (mode == "melody") return Mode::Melody;
+    return role == "bass" ? Mode::Root : role == "chords" ? Mode::Colour : Mode::Melody;
+}
 inline Follow followMode(std::string_view mode) {
     return mode == "song" ? Follow::Song : mode == "track" ? Follow::Track : Follow::Auto;
 }

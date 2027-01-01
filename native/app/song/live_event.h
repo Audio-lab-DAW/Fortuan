@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 
 namespace fn::song {
 
@@ -18,7 +19,23 @@ struct LiveEvent {
   float v = 0;     // 0..1; Bend -1..1, FingerBend in semitones
   int ch = 0;
   double in = 0;   // seconds from now until it sounds (an arpeggiator knows its next note early)
+  uint32_t player = 0; // local MIDI input identity, zero for events with no player
 };
 using LiveSink = std::function<void(const std::string& track, const LiveEvent&)>;  // from any thread
+
+inline constexpr uint32_t playerId(std::string_view input) {
+  uint32_t id = 2166136261u;
+  for (unsigned char c : input) id = (id ^ c) * 16777619u;
+  return input.empty() ? 0 : id ? id : 1;
+}
+inline constexpr uint32_t computerPlayer = playerId("keys"); // QuickKeys' direct input
+
+// The UI fallback tags the same input as DirectNotes, including MPE and Push.
+inline thread_local uint32_t livePlayer = 0;
+struct PlayingFrom {
+  explicit PlayingFrom(uint32_t player) : before(livePlayer) { livePlayer = player; }
+  ~PlayingFrom() { livePlayer = before; }
+  uint32_t before;
+};
 
 }  // namespace fn::song
