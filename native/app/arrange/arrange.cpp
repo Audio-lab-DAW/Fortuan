@@ -2343,6 +2343,12 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
   std::snprintf(kb, sizeof kb, "|%.6f|%.6f|%u|%.9g|%d|%d|%d", c.len, c.off, (unsigned)ink, bpb, i0, i1, thin + 2 * crisp);
   WavePic& w = fWavePics[c.id];
   std::string key = c.buf + kb;
+  const bool steps = crisp && sharp.detail;  // hard sides on whole pixels, tops and bottoms at their exact height
+  const double perBeat = fS->fV.ppb * std::max(0.1f, pxPerPoint);  // screen pixels
+  if (steps) {
+    std::snprintf(kb, sizeof kb, "|s%.6f", perBeat);
+    key += kb;
+  }
   if (back) key += "|back";
   const bool fade = th.lk && th.flat && loud;  // quiet sound is fainter (Ilja's pick NT4, 28 Dec 2026)
   if (fade) key += "|fade";
@@ -2409,14 +2415,30 @@ sk_sp<SkPicture> ArrTimeline::wavePicture(int ti, int ci, const Theme& th, float
       const float m = 0.48f * loud[std::min(i, i1 - 1)] / 32767.f;
       return std::clamp(y(i, s), 0.5f - m, 0.5f + m);
     };
-    for (int i = i0; i <= i1; ++i) p.push_back({xs[(size_t)(i - i0)], cut(i, 1)});
-    for (int i = i1; i >= i0; --i) p.push_back({xs[(size_t)(i - i0)], cut(i, 0)});
+    if (steps) {  // a column for each screen pixel that has sound, as high as the highest in it; the clip starts on a whole pixel
+      struct Column { long px; float top, bottom; };
+      std::vector<Column> cols;
+      for (int i = i0; i < i1; ++i) {
+        const double at = xs[(size_t)(i - i0)];
+        const long px = std::lround((back ? c.len - at : at) * perBeat);
+        if (cols.empty() || cols.back().px != px) cols.push_back({px, cut(i, 1), cut(i, 0)});
+        else cols.back().top = std::min(cols.back().top, cut(i, 1)), cols.back().bottom = std::max(cols.back().bottom, cut(i, 0));
+      }
+      if (back) std::reverse(cols.begin(), cols.end());
+      auto side = [&](long px) { return float(back ? c.len - px / perBeat : px / perBeat); };
+      auto right = [&](size_t j) { return side(j + 1 < cols.size() ? cols[j + 1].px : cols[j].px + 1); };
+      for (size_t j = 0; j < cols.size(); ++j) p.push_back({side(cols[j].px), cols[j].top}), p.push_back({right(j), cols[j].top});
+      for (size_t j = cols.size(); j-- > 0;) p.push_back({right(j), cols[j].bottom}), p.push_back({side(cols[j].px), cols[j].bottom});
+    } else {
+      for (int i = i0; i <= i1; ++i) p.push_back({xs[(size_t)(i - i0)], cut(i, 1)});
+      for (int i = i1; i >= i0; --i) p.push_back({xs[(size_t)(i - i0)], cut(i, 0)});
+    }
     SkPath path;
     path.moveTo(p[0]);
     for (size_t i = 1; i < p.size(); ++i) path.lineTo(p[i]);
     path.close();
     SkPaint solid = fillP(ink);
-    solid.setAntiAlias(!crisp);  // Ilja's pick WV1 (30 Dec 2026): the wave ends on whole pixels
+    solid.setAntiAlias(!crisp || steps);  // Ilja's pick WV1 (30 Dec 2026): the wave ends on whole pixels
     if (fade) solid.setShader(loudShade(xs, loud, i0, i1));
     if (tints.empty()) pc->drawPath(path, solid);
     else for (const auto& [at, tint] : tints) {  // the warp view: each piece in the colour of how far it is stretched

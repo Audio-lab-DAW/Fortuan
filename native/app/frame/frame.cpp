@@ -122,6 +122,16 @@ void AppFrame::begin() {
   fNewcomer = !found && !prefs.changedCount();
   perf.setDisplayHz(fHost.displayHz());
   screens.begin();
+  labs = std::make_unique<LabRecord>(prefs, fHost.settingsDir(), LabRecord::usualDir());
+  if (labs->on())
+    fWin.onLayerPress = [this](const View& layer, const View& hit) {
+      // only presses inside a Lab's own window, by what was pressed
+      const std::string& id = layer.winId;
+      if (id != "scalelab" && id != "view.nameLab" && id != "sound lab") return;
+      std::string what;  // the nearest named thing under the pointer
+      for (const View* v = &hit; v && what.empty() && v != &layer; v = v->parent()) what = v->describe();
+      labs->note(id, "press " + what);
+    };
   if (fSafe) fWin.setTheme(Theme::kDefault);
   else applyLook();
   prefs.observe([this](const std::string& id) {
