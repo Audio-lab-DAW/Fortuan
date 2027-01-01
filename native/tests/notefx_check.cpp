@@ -342,7 +342,7 @@ int main() {
     }
     // ---- the Grid as a note effect (core/dev_grid_notes.h)
     {
-        struct Mo { const char* id; const char* ty; const char* p; };
+        struct Mo { std::string id; const char* ty; const char* p; };
         auto patch = [](const std::vector<Mo>& m, const std::vector<std::array<std::string, 4>>& c, const std::string& more = "") {
             std::string s = "\"g\":{\"mods\":[";
             for (size_t i = 0; i < m.size(); i++) s += std::string(i ? "," : "") + "{\"id\":\"" + m[i].id + "\",\"type\":\"" + m[i].ty + "\",\"p\":{" + m[i].p + "}}";
@@ -375,6 +375,20 @@ int main() {
             const auto feedback = run(patch(modules, loop), note, 5);
             ok(ons(feedback).size() > 1 && ons(feedback, 4).empty() && balanced(feedback),
                "grid notes: a delayed held repeat loop plays and then stops");
+
+            std::vector<Mo> chain = {{"i", "nin", ""}};
+            std::vector<std::array<std::string, 4>> links;
+            constexpr int transposesPerSide = 12;
+            for (int i = 0; i < 2 * transposesPerSide + 1; ++i) {
+                const std::string id = "m" + std::to_string(i);
+                links.push_back({chain.back().id, "0", id, "0"});
+                chain.push_back(i == transposesPerSide ? Mo{id, "nrepeat", held} : Mo{id, "ntrans", "\"semi\":1"});
+            }
+            links.push_back({chain.back().id, "0", "o", "0"});
+            chain.push_back({"o", "nout", ""});
+            const auto across = run(patch(chain, links), N(60, 0, 1), 2);
+            expect("grid notes: a held repeat connects two long chains of transpose modules", ons(across), "84@0.000 84@0.250 84@0.500 84@0.750");
+            ok(balanced(across), "grid notes: the long chain releases its output");
         }
         expect("grid notes: the song's key", ons(run(one("nkey", "", "\"kp\":2741"), two, 4)), "60@0.000 60@1.000");
         expect("grid notes: a key of its own", ons(run(one("nkey", "\"scale\":\"major\",\"root\":1"), two, 4)), "60@0.000 61@1.000");

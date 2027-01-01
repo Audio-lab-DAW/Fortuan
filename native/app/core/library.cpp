@@ -173,7 +173,8 @@ void keepSnapshot(AppCore& app, int track, const std::string& name) {
   if (!S->isCopy(track)) {
     const fm::Value spare = inst.get("spare");
     if (!dev::isCopy(spare.get("preset").str())) return;
-    instrument = fm::objWith(spare, fm::key("orig"), fm::objWithout(inst, fm::key("spare")));
+    const fm::Value original = S->withPlugStates(fm::objWithout(inst, fm::key("spare")));
+    instrument = fm::objWith(spare, fm::key("orig"), original);
   }
   const fs::path dir = u8(folder(app, Snapshots));
   std::error_code ec;
