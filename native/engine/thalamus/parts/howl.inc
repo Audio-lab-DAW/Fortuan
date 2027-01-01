@@ -1,0 +1,242 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+// Stage 1. Analyse on the meter thread. Only the device thread reads and
+// filters the live monitor copy; raw capture and offline graphs never see it.
+static struct HowlGuard {
+    enum Mode { Off, Watch, Freeze };
+    std::mutex control;
+    al::howl::Memory memory;
+    al::howl::Feed feed;
+    al::howl::Detector detector;
+    std::atomic<int> mode{Off};
+    std::atomic<uint32_t> epoch{0};
+    std::atomic<uint64_t> target{0};
+    std::atomic<bool> recording{false};
+    std::atomic<unsigned> inputGen{0};
+    std::atomic<bool> physicalInput{false};
+    uint32_t session = 0, reset = 0, seenReset = 0;
+    std::atomic<uint32_t> config{0};
+    uint32_t seenEpoch = 0, startEpoch = 0;
+    bool undo = false, deviceClosed = false;
+    std::atomic<bool> needsMeasure{false};
+
+    // Device callback state.
+    BusGraph* graph = nullptr;
+    uint64_t loads = 0;
+    unsigned mask = 0, inputSeen = 0, monitorSeen = 0, configSeen = 0;
+    double rate = 0;
+    uint64_t applied = 0;
+    al::howl::Notch notch;
+    int channel = -1;
+    bool guardedQuantum = false, guardedBlock = false;
+    std::array<float, 4096 * al::howl::inputs> filtered;
+
+    void disconnect() {
+        std::lock_guard<std::mutex> lock(control);
+        if (mode.exchange(Off) != Off) deviceClosed = true;
+        target = 0;
+        ++reset;
+        needsMeasure.store(true, std::memory_order_release);
+    }
+
+    void resetAudio() {
+        epoch.fetch_add(1, std::memory_order_release);
+        feed.reset();
+        notch = {};
+        channel = -1;
+        applied = 0;
+    }
+
+    void idle() {
+        if (!mask) return;
+        mask = 0;
+        resetAudio();
+    }
+
+    // Only the ordinary master speaker path. Auxiliary hardware, multi-card
+    // routes and network copies can have a different destination.
+    unsigned routes(BusGraph& g) {
+        if (!(g.master > 0) || g.nodes.size() > Eng::TBN || E.hwLive) return 0;
+        std::array<bool, Eng::TBN> heard{};
+        for (const auto& n : g.nodes) if (n.spk >= 0 || n.tap >= 0) return 0;
+        auto mark = [&](const auto& edges) {
+            for (const auto& c : edges) {
+                if (c.aux >= 0 || c.stage || !cbOwns(c.from)) continue;
+                const auto& from = g.nodes[c.from];
+                if (!from.hush && (c.pre || from.vol > 0) && (!c.send || c.level > 0))
+                    heard[c.from] = true;
+            }
+        };
+        mark(g.masterIn);
+        for (auto it = g.topo.rbegin(); it != g.topo.rend(); ++it)
+            if (heard[*it]) mark(g.nodes[*it].in);
+        unsigned result = 0;
+        for (int i = 0; i < E.monMapN; ++i) {
+            const int k = E.monMap[i];
+            if (k < 0 || !heard[k]) continue;
+            const auto& n = g.nodes[k];
+            if (!n.monOn || (n.monGain <= 0 && n.monAdd) || (n.inst && !n.monAdd)) continue;
+            if (n.monC0 < g.monCh) result |= 1u << n.monC0;
+            if (n.monC1 < g.monCh) result |= 1u << n.monC1;
+        }
+        return result;
+    }
+
+    // Called after the raw input has been gathered, before this quantum uses
+    // it. qL/qR hold the preceding master speaker quantum, so the two windows
+    // have a fixed displacement across callback sizes.
+    void monitor(BusGraph& g, bool continuous) {
+        static_assert(Eng::MONS == al::howl::inputs);
+        const int watching = mode.load(std::memory_order_acquire);
+        if (watching == Off || !g.monIn || !E.monPrimed ||
+            !physicalInput.load(std::memory_order_acquire) || !E.inOn.load() ||
+            recording.load(std::memory_order_relaxed) || E.recArmed.load() || E.recRun.load() || E.bouncing.load() ||
+            (NPR.from.load() == 0 && NPR.cur.load()) || RFT.on.load() ||
+            NPT.on.load() || NPT.live.load() || NPW.on() || NPX.working.load() || SPT.on.load() ||
+            PUL.on() || (LNK.s && LNK.s->sends()) || NPO.to.load() <= 0 ||
+            g.sr < 24000 || g.sr > 384000 || g.quantum > 4096) {
+            idle();
+            return;
+        }
+        const unsigned next = routes(g), in = inputGen.load(std::memory_order_acquire);
+        const uint32_t version = config.load(std::memory_order_acquire);
+        if (!next) { idle(); return; }
+        if (mask != next || graph != &g || loads != E.loads || rate != g.sr || inputSeen != in ||
+            monitorSeen != E.monSeen || configSeen != version || !continuous) {
+            resetAudio();
+            graph = &g; loads = E.loads; rate = g.sr; mask = next; inputSeen = in; monitorSeen = E.monSeen; configSeen = version;
+            return;  // the previous speaker quantum belongs to the old route
+        }
+
+        if (watching == Watch) feed.push(epoch.load(std::memory_order_relaxed), mask, rate, g.monIn,
+                                         E.qL.data(), E.qR.data(), g.quantum);
+        const uint64_t value = target.load(std::memory_order_acquire);
+        if (value != applied) {
+            applied = value;
+            al::howl::Setting cut;
+            if (value >> 32 == epoch.load(std::memory_order_relaxed)) {
+                cut = {static_cast<float>(value & 0x1ffff) / 10, int((value >> 17) & 15), -int((value >> 21) & 31)};
+                if (cut.db < 0 && (mask & (1u << cut.input))) {
+                    if (channel != cut.input) notch = {};
+                    channel = cut.input;
+                } else cut.hz = 0;
+            }
+            notch.set(cut, rate);
+        }
+        if (!notch.active() || channel < 0) return;
+        std::copy_n(g.monIn, g.quantum * al::howl::inputs, filtered.data());
+        for (int i = 0; i < g.quantum; ++i) {
+            float& x = filtered[i * al::howl::inputs + channel];
+            x = notch.tick(x);
+        }
+        g.monGuarded = filtered.data();
+        guardedQuantum = guardedBlock = true;
+    }
+
+    void publish(al::howl::Setting cut, uint64_t which) {
+        target.store(cut.db ? ((which << 32) | (uint64_t(-cut.db) << 21) |
+                     (uint64_t(cut.input) << 17) | uint64_t(std::lround(10 * cut.hz))) : 0,
+                     std::memory_order_release);
+    }
+
+    void report(const char* action, al::howl::Setting cut, const char* reason) const {
+        say("{\"ev\":\"howl\",\"session\":" + std::to_string(session) + ",\"action\":" + jstr(action) +
+            ",\"hz\":" + jnum(cut.hz) + ",\"input\":" + std::to_string(cut.input + 1) +
+            ",\"db\":" + std::to_string(cut.db) + ",\"reason\":" + jstr(reason) + "}");
+    }
+
+    // Meter thread, one window per tick. No watch is needed while bypassed.
+    void measure() {
+        if (mode.load(std::memory_order_acquire) == Off && !needsMeasure.load(std::memory_order_acquire)) return;
+        std::lock_guard<std::mutex> lock(control);
+        needsMeasure.store(false, std::memory_order_relaxed);
+        const uint32_t now = epoch.load(std::memory_order_acquire);
+        if (deviceClosed) { report("off", {}, "Output changed"); deviceClosed = false; }
+        if (seenReset != reset || seenEpoch != now) {
+            const auto cut = detector.setting();
+            if (cut.db) report(undo ? "release" : "clear", {cut.hz, cut.input, 0}, undo ? "Undo" : "Monitor path bypassed or changed");
+            publish({}, now);
+            detector.reset();
+            seenReset = reset; seenEpoch = now; undo = false;
+        }
+        feed.pop([&](const al::howl::Window& f) {
+            if (mode.load() != Watch || f.epoch != now || now == startEpoch) return;
+            detector.run(f, memory, [&](al::howl::Event event) {
+                using al::howl::Action;
+                if (epoch.load(std::memory_order_acquire) != now) return;
+                switch (event.action) {
+                    case Action::Warn: report("warn", event.cut, "Narrow tone is growing"); break;
+                    case Action::Cut:
+                        if (std::none_of(memory.hz.begin(), memory.hz.end(), [&](float hz) { return std::abs(hz - event.cut.hz) < 6; })) {
+                            std::rotate(memory.hz.begin(), memory.hz.begin() + 1, memory.hz.end());
+                            memory.hz.back() = event.cut.hz;
+                        }
+                        report("cut", event.cut, "Input and speaker tone grew together");
+                        break;
+                    case Action::Deepen: report("cut", event.cut, "Tone kept growing"); break;
+                    case Action::Release: report("release", event.cut, "Tone settled"); break;
+                    case Action::Return: report("cut", event.cut, "Tone returned. Holding longer"); break;
+                }
+            });
+            publish(detector.setting(), now);
+        });
+    }
+} HG;
+
+static std::string howlCommand(const Msg& m) {
+    const std::string action = m.str("action");
+    if (action == "recording") {
+        HG.recording.store(m.flag("on"), std::memory_order_release);
+        return "\"ok\":true";
+    }
+    if (action == "start") {
+        // Device changes take these locks in this order too.
+        std::lock_guard<std::mutex> device(E.devLock);
+        const std::string uid = m.str("output");
+        const uint32_t dev = E.dev.load();
+        const double session = m.num("session", 0), pair = m.num("pair", -1);
+        if (!E.isOpen || uid.empty() || !dev || !(session > 0 && session <= UINT32_MAX) ||
+            !(pair >= 0 && pair <= 31)) return "\"ok\":false,\"error\":\"Choose an open speaker output\"";
+        const DeviceInfo out = deviceInfo(dev);
+        if (out.uid != uid || al::outFirst(out.outChannels) != pair * 2)
+            return "\"ok\":false,\"error\":\"Speaker output changed\"";
+        al::howl::Memory memory;
+        JValue list; std::string err;
+        if (parseJson(m.str("frequencies"), list, err) && list.t == JValue::Array) {
+            for (size_t i = 0; i < std::min(list.a.size(), memory.hz.size()); ++i) {
+                const double hz = list.a[i].num(0);
+                if (hz >= 120 && hz <= 9000) memory.hz[i] = static_cast<float>(hz);
+            }
+        }
+        std::lock_guard<std::mutex> lock(HG.control);
+        HG.session = static_cast<uint32_t>(session);
+        HG.memory = memory;
+        HG.startEpoch = HG.epoch.load(std::memory_order_acquire);
+        HG.target = 0;
+        HG.detector.reset();
+        HG.deviceClosed = false;
+        ++HG.reset;
+        HG.config.fetch_add(1, std::memory_order_release);
+        HG.mode.store(HowlGuard::Watch, std::memory_order_release);
+        return "\"ok\":true";
+    }
+    std::lock_guard<std::mutex> lock(HG.control);
+    if (action == "stop") {
+        HG.mode = HowlGuard::Off;
+        HG.target = 0;
+        ++HG.reset;
+        HG.needsMeasure.store(true, std::memory_order_release);
+    } else if (HG.mode.load() == HowlGuard::Off) {
+        return "\"ok\":false,\"error\":\"Howl guard is off\"";
+    } else if (action == "freeze" || action == "resume") {
+        HG.mode = action == "freeze" ? HowlGuard::Freeze : HowlGuard::Watch;
+        HG.detector.forgetEvidence();
+    } else if (action == "undo") {
+        HG.mode = HowlGuard::Freeze;
+        HG.undo = true;
+        HG.target = 0;
+        ++HG.reset;
+    } else return "\"ok\":false,\"error\":\"Unknown howl guard action\"";
+    return "\"ok\":true";
+}

@@ -7,11 +7,13 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <initializer_list>
 #include <sstream>
 #include <utility>
 
 #include "arrange/arrange.h"
+#include "clips/clips.h"
 #include "frame/frame.h"
 #include "frame/settings.h"
 #include "json.h"
@@ -84,6 +86,13 @@ SoundPage::SoundPage(ui::ArrangeScreen& a, frame::AppFrame& f, ui::Window& w, st
     else asioGo();
   });
   command("audio.refresh", "Look for sound cards again", "device output input refresh", [this] { findDevices(true); });
+  command("audio.howlguard", "Howl guard", "feedback microphone speakers", [this] {
+    if (fHowlOn || fHowlStarting) stopHowl("Switched off");
+    else startHowl();
+  });
+  command("audio.howlFreeze", "Freeze howl guard", "hold feedback notch", [this] { howlAction(fHowlFrozen ? "resume" : "freeze"); });
+  command("audio.howlUndo", "Undo howl notch", "feedback cut restore", [this] { howlAction("undo"); });
+  command("audio.howlLog", "Howl guard change log", "feedback frequency input time", [this] { howlLog(); });
   command("audio.panic", "Stop all sound", "panic hanging note silence tail", [this] { panic(); });
   command("audio.restartEngine", "Restart audio engine", "sound reset crackle", [this] { restart(); });
   command("audio.tone", "Test tone on or off", "sine noise sweep speaker check", [this] { toneOn(!fTone); });
@@ -129,6 +138,153 @@ SoundPage::~SoundPage() {
   frame::settingsTop().erase("audio/1");
 }
 
+std::string SoundPage::howlState() const {
+  if (fHowlStarting) return "Checking speaker output";
+  if (!fHowlOn) return "Off. Enable for a speaker output";
+  const std::string status = fHowlRecording ? "Paused during recording" : fHowlFrozen ? "Frozen" : "Watching live inputs";
+  return status + " at " + fHowlPlace + (fHowlLast.empty() ? "" : ". " + fHowlLast);
+}
+
+void SoundPage::logHowl(const std::string& line) {
+  const std::time_t now = std::time(nullptr);
+  std::tm when{};
+#ifdef _WIN32
+  localtime_s(&when, &now);
+#else
+  localtime_r(&now, &when);
+#endif
+  char time[32];
+  std::strftime(time, sizeof time, "%d %b %H:%M:%S", &when);
+  fHowlLog.push_back(std::string(time) + "  " + fHowlPlace + "  " + line);
+}
+
+void SoundPage::howlLog(size_t offset) {
+  std::string body;
+  constexpr size_t page = 5;
+  for (size_t i = offset; i < std::min(fHowlLog.size(), offset + page); ++i) {
+    if (!body.empty()) body += "\n\n";
+    body += fHowlLog[fHowlLog.size() - i - 1];
+  }
+  std::vector<std::string> buttons = {"Newer", "Older", "Close"};
+  ui::openDialog(fUi, "Howl Guard Change Log", body.empty() ? "No changes yet" : body,
+                 std::move(buttons), [this, offset](int button) {
+    if (button == 0) howlLog(offset >= page ? offset - page : 0);
+    if (button == 1) howlLog(offset + page < fHowlLog.size() ? offset + page : offset);
+  });
+}
+
+void SoundPage::stopHowl(const std::string& reason) {
+  if (!fHowlOn && !fHowlStarting) return;
+  if (fHowlOn) logHowl("Off. " + reason + ". Any notch removed");
+  fHowlOn = fHowlFrozen = fHowlStarting = false;
+  fHowlLast.clear();
+  fUi.dropNote("howl");
+  ++fHowlSession;
+  fArr.engine().send("{\"cmd\":\"howlguard\",\"action\":\"stop\"}", nullptr);
+}
+
+void SoundPage::howlRecording(bool recording) {
+  if (fHowlRecording == recording) return;
+  fHowlRecording = recording;
+  if (fHowlOn) logHowl(recording ? "Paused for recording" : "Recording ended");
+  fArr.engine().send(std::string("{\"cmd\":\"howlguard\",\"action\":\"recording\",\"on\":") +
+                     (recording ? "true}" : "false}"), nullptr);
+}
+
+void SoundPage::startHowl() {
+  const std::string output = outputNow();
+  const std::string pair = fFrame.prefs.text("audio.outPair");
+  auto* song = fArr.song();
+  if (output.empty() || !song) { fUi.notify("Open a song and choose a speaker output", 1); return; }
+  ui::askText(fUi, "Name this place for howl guard", fHowlPlace, [this, song, output, pair](const std::string& name) {
+    if (name.empty() || song != fArr.song()) return;
+    ui::openDialog(fUi, "Use Howl Guard?", "Confirm speakers on " + nameOf(output, true) +
+                   ". Use a live mic monitored through Fortuan.", {"Cancel", "Enable for speakers"},
+                   [this, song, output, pair, name](int button) {
+      if (button != 1 || fHowlOn || fHowlStarting || song != fArr.song() ||
+          output != outputNow() || pair != fFrame.prefs.text("audio.outPair")) return;
+      using frame::Json;
+      const std::string place = name.substr(0, 120);
+      Json placeKey = Json::array();
+      placeKey.push(place); placeKey.push(output); placeKey.push(pair);
+      const std::string key = placeKey.dump();
+      const fm::Value known = song->viewValue("howlFrequencies").get(key);
+      Json hz = Json::array();
+      for (size_t i = 0; i < std::min<size_t>(16, known.size()); ++i) hz.push(known.at(i).num());
+      Json cmd = Json::object();
+      const unsigned session = ++fHowlSession;
+      cmd.set("cmd", "howlguard").set("action", "start").set("session", double(session))
+          .set("output", output).set("pair", std::atoi(pair.c_str())).set("frequencies", hz.dump());
+      fHowlStarting = true;
+      fArr.engine().send(cmd.dump(), [this, session, place, key](const std::string& answer) {
+        if (session != fHowlSession) return;
+        fHowlStarting = false;
+        const frame::Json result = frame::Json::parse(answer);
+        if (!result.find("ok") || !result.find("ok")->boolean()) {
+          fUi.notify(result.get("error", "Could not start howl guard"), 1);
+          return;
+        }
+        fHowlOn = true;
+        fHowlFrozen = false;
+        fHowlLast.clear();
+        fHowlPlace = place;
+        fHowlKey = key;
+        logHowl("On. Speaker output confirmed");
+        fUi.notify("Howl guard on at " + place, 0);
+      });
+    });
+  });
+}
+
+void SoundPage::howlAction(const std::string& action) {
+  if (!fHowlOn) { fUi.notify("Howl guard is off", 0); return; }
+  const unsigned session = fHowlSession;
+  fArr.engine().send("{\"cmd\":\"howlguard\",\"action\":" + quoted(action) + "}", [this, action, session](const std::string& answer) {
+    if (session != fHowlSession) return;
+    const frame::Json result = frame::Json::parse(answer);
+    if (!result.find("ok") || !result.find("ok")->boolean()) return;
+    fHowlFrozen = action != "resume";
+    if (action == "undo") fHowlLast = "Notch undone";
+    const std::string line = action == "undo" ? "Undo requested. Guard frozen" :
+                             fHowlFrozen ? "Frozen. Current notch held" : "Resumed. Watching live inputs";
+    logHowl(line);
+    fUi.notify(line, 0);
+  });
+}
+
+void SoundPage::howlEvent(const frame::Json& event) {
+  if ((!fHowlOn && !fHowlStarting) || event.getNum("session") != fHowlSession) return;
+  const std::string action = event.get("action"), reason = event.get("reason");
+  if (action == "off") { stopHowl(reason); return; }
+  const double hz = event.getNum("hz");
+  const int input = int(event.getNum("input")), db = int(event.getNum("db"));
+  const std::string where = num(hz, 0) + " Hz, input " + std::to_string(input);
+  const std::string change = action == "cut" ? "Notch " + std::to_string(db) + " dB" :
+                             action == "warn" ? "Ringing detected" :
+                             action == "release" ? "Notch releasing" : "Notch removed";
+  fHowlLast = change + " at " + where;
+  logHowl(fHowlLast + ". " + reason);
+  if (action == "warn" || action == "cut") {
+    fUi.notify("howl", fHowlLast + ". Turn mic away, move monitor or lower gain", 2,
+               {{"Freeze", [this] { howlAction("freeze"); }}, {"Undo", [this] { howlAction("undo"); }}}, 8);
+  }
+  if (action == "cut" && fArr.song() && hz >= 120 && hz <= 9000) {
+    auto* song = fArr.song();
+    const fm::Value all = song->viewValue("howlFrequencies");
+    const fm::Value list = all.get(fHowlKey);
+    std::vector<fm::Value> remembered;
+    for (size_t i = 0; i < std::min<size_t>(16, list.size()); ++i) {
+      const auto frequency = list.at(i);
+      if (std::abs(frequency.num() - hz) < 6) return;
+      remembered.push_back(frequency);
+    }
+    if (remembered.size() == 16) remembered.erase(remembered.begin());
+    remembered.push_back(fm::Value::num(hz));
+    song->setViewValue("howlFrequencies", fm::objWith(all.isObj() ? all : fm::emptyObj(),
+                       fm::key(fHowlKey), fm::makeArr(std::move(remembered))));
+  }
+}
+
 void SoundPage::command(const char* id, const char* title, const char* keywords, std::function<void()> run) {
   frame::CommandDef d;
   d.id = id; d.title = title; d.group = "Sound"; d.keywords = keywords; d.run = std::move(run);
@@ -162,6 +318,14 @@ void SoundPage::setLive() {
     return !fNow.open ? std::string("–") : (fNow.drops == 0 ? std::string("None since output opened") : std::to_string(fNow.drops) + " since the output opened" + (fDropWho.empty() ? "" : ", the last one with " + fDropWho)) + own;
   };
   live("audio.restartEngine").button = [] { return std::string("Restart"); };
+  frame::SettingLive& howl = live("audio.howlguard");
+  howl.button = [this] { return std::string(fHowlOn || fHowlStarting ? "Turn off" : "Set up"); };
+  howl.hint = [this] { return howlState(); };
+  frame::SettingLive& freeze = live("audio.howlFreeze");
+  freeze.button = [this] { return std::string(fHowlFrozen ? "Resume" : "Freeze"); };
+  freeze.hint = [this] { return std::string(fHowlFrozen ? "Watch live inputs again" : "Hold current notch and pause changes"); };
+  live("audio.howlUndo").button = [] { return std::string("Undo"); };
+  live("audio.howlLog").button = [] { return std::string("Open"); };
   live("audio.panic").button = [] { return std::string("Stop"); };
   live("audio.refresh").button = [] { return std::string("Look"); };
   frame::SettingLive& in = live("audio.testInput");
@@ -224,6 +388,7 @@ void SoundPage::changed(const std::string& id) {
   auto& p = fFrame.prefs;
   song::Engine& e = fArr.engine();
   if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.keepRate" || id == "audio.upsample") fLoose = false;
+  if (id == "audio.output" || id == "audio.outPair" || id == "audio.input") stopHowl("Audio route changed");
   const bool paused = fUpPaused;
   if (id == "audio.output" || id == "audio.sampleRate" || id == "audio.keepRate" || id == "audio.upsample") fUpPaused = false;
   if (id == "audio.upsample") fKeepT = -100;  // chosen anew: another program's change is set back once more
@@ -1012,6 +1177,7 @@ void SoundPage::toneOn(bool on) {
 }
 
 void SoundPage::panic() {
+  stopHowl("Sound stopped");
   if (fArr.playing()) fArr.stop();
   if (fTone) toneOn(false);
   fArr.engine().previewStop();
@@ -1073,7 +1239,9 @@ void SoundPage::event(const std::string& l) {
   frame::Json j = frame::Json::parse(l, &ok);
   if (!ok) return;
   const std::string ev = j.get("ev");
-  if (ev == "roomsweep" || ev == "roomlive") {
+  if (ev == "howl") {
+    howlEvent(j);
+  } else if (ev == "roomsweep" || ev == "roomlive") {
     if (onRoom) onRoom(j);
   } else if (ev == "cardline") {
     if (onCards) onCards(j);
@@ -1113,6 +1281,7 @@ void SoundPage::event(const std::string& l) {
       else if (here && chosen == fGone) cameBack();
     });
   } else if (ev == "default-output") {
+    if (fFrame.prefs.text("audio.output").empty()) stopHowl("Default output changed");
     findDevices(false, [this] {
       // Linux without a sound server: "default" keeps its name when it goes to another card, and has to be opened again
       if (!fFrame.prefs.text("audio.output").empty() || (outputNow() == fOn && fOn != "default")) return;

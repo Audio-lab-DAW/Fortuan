@@ -1,0 +1,153 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+#include "../engine/mix/howl_guard.h"
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+using namespace al::howl;
+
+static void check(bool good, const char* message) {
+    if (!good) { std::fprintf(stderr, "%s\n", message); std::exit(1); }
+}
+
+class Rig {
+public:
+    explicit Rig(double sampleRate) : rate(sampleRate), delay(static_cast<size_t>(std::lround(rate * (6. / hz)))) {}
+    static constexpr double hz = 1125;
+    const double rate;
+    float loopGain = 1.08f;
+    std::vector<Event> events;
+    Detector detector;
+    Notch notch;
+    void excite() { seedAt = frame; }
+
+    // A resonant acoustic path, propagation delay, mic, Fortuan monitor,
+    // speaker, then back through the same acoustic path. The synth is mixed
+    // beside the monitor after its notch.
+    void run(double seconds, float songLevel, float voiceLevel, bool monitored, bool returning) {
+        const double w = 2 * pi * hz / rate, alpha = std::sin(w) / 24;
+        const double b = alpha / (1 + alpha), a1 = -2 * std::cos(w) / (1 + alpha), a2 = (1 - alpha) / (1 + alpha);
+        for (int q = 0; q < int(seconds * rate / quantum); ++q) {
+            for (int i = 0; i < quantum; ++i, ++frame) {
+                const double t = frame / rate;
+                const double phase = 2 * pi * (218 * t + .17 * std::sin(2 * pi * 5 * t));
+                // Vibrato, strong harmonics and a rising sung-note envelope.
+                const float voice = voiceLevel * std::min(1., t) *
+                    (std::sin(phase) + .55 * std::sin(2 * phase) + .25 * std::sin(3 * phase));
+                const float seed = frame - seedAt < rate / 4 ? .00002 * std::sin(w * frame) : 0.;
+                const int k = frame % delay.size();
+                const double acoustic = returning ? delay[k] * loopGain + seed : 0;
+                const double band = b * acoustic + z1;
+                z1 = z2 - a1 * band; z2 = -b * acoustic - a2 * band;
+                const float mic = static_cast<float>(band) + voice;
+                const float synth = songLevel * std::sin(w * frame);
+                dry[i * inputs + 2] = mic;
+                const float speaker = (monitored ? notch.tick(mic) : 0.f) + synth;
+                delay[k] = std::clamp(speaker, -.3f, .3f);
+                out[i] = delay[k];
+            }
+            if (!monitored) continue;
+            feed.push(1, 1u << 2, rate, dry.data(), last.data(), last.data(), quantum);
+            last = out;
+            feed.pop([&](const Window& f) {
+                detector.run(f, {}, [&](Event e) { events.push_back(e); });
+                notch.set(detector.setting(), rate);
+            });
+        }
+    }
+
+private:
+    static constexpr int quantum = 128;
+    int frame = 0, seedAt = 0;
+    double z1 = 0, z2 = 0;
+    std::vector<float> delay;
+    std::array<float, quantum * inputs> dry{};
+    std::array<float, quantum> out{}, last{};
+    Feed feed;
+};
+
+static void loop(double rate) {
+    auto rig = std::make_unique<Rig>(rate);
+    rig->run(2.5, 0, 0, true, true);
+    check(rig->events.size() >= 2, "growing closed-loop howl was missed");
+    const auto warn = rig->events[0], cut = rig->events[1];
+    check(warn.action == Action::Warn && warn.cut.db == 0, "the warning must precede any cut");
+    check(cut.action == Action::Cut && cut.cut.db == -6, "first cut must be -6 dB");
+    check(cut.cut.input == 2 && std::abs(cut.cut.hz - Rig::hz) < 4, "wrong input or frequency");
+    rig->run(4, 0, 0, true, false);
+    check(std::any_of(rig->events.begin(), rig->events.end(), [](const Event& e) { return e.action == Action::Release; }),
+          "quiet monitor never released");
+    check(rig->detector.setting().db == 0, "notch depth did not return to zero");
+    rig->excite();
+    bool returned = false;
+    for (int i = 0; i < 20 && !returned; ++i) {
+        rig->run(.1, 0, 0, true, true);
+        returned = rig->events.back().action == Action::Return;
+    }
+    check(returned, "a returning howl did not restore the notch");
+    rig->run(1.8, 0, 0, true, false);
+    check(rig->detector.setting().db < 0, "a returning howl must hold the cut longer");
+}
+
+static void notes() {
+    auto rig = std::make_unique<Rig>(48000);
+    rig->run(4, .08f, 0, false, false);
+    check(rig->events.empty(), "an instrument alone must never trigger a cut");
+
+    rig = std::make_unique<Rig>(48000);
+    rig->loopGain = .65f;
+    rig->run(4, .08f, 0, true, true);
+    check(rig->events.empty(), "stable synth spill into a live mic triggered the guard");
+
+    rig = std::make_unique<Rig>(48000);
+    rig->run(4, 0, .08f, true, false);
+    check(rig->events.empty(), "a held sung note triggered the guard");
+}
+
+static void continuedGrowth(bool matched) {
+    Detector detector;
+    auto f = std::make_unique<Window>();
+    f->rate = 48000; f->size = 4096; f->mask = 1u;
+    int deepest = 0, cuts = 0;
+    for (int step = 0; step < 28; ++step) {
+        const double gain = std::min(.7, .001 * std::pow(1.31, step));
+        for (int i = 0; i < f->size; ++i) {
+            const double phase = 2 * pi * Rig::hz * (step * f->size + i) / f->rate;
+            f->samples[0][i] = static_cast<float>(gain * std::sin(phase));
+            f->samples[inputs][i] = f->samples[inputs + 1][i] =
+                static_cast<float>(gain * std::sin(phase + (matched ? .5 : step * 2.4)));
+        }
+        detector.run(*f, {}, [&](Event e) {
+            if (e.action == Action::Cut || e.action == Action::Deepen) ++cuts;
+            deepest = std::min(deepest, e.cut.db);
+        });
+    }
+    if (matched) check(deepest == -18 && cuts == 5, "a persistent howl must deepen in steps and stop at -18 dB");
+    else check(cuts == 0, "an incoherent input and speaker tone must never cut");
+}
+
+static void notch() {
+    Notch filter;
+    filter.set({1200, 0, -6}, 48000);
+    double at = 0, beside = 0;
+    for (int i = 0; i < 48000; ++i) {
+        const double phase = 2 * pi * i / 48000;
+        const float y = filter.tick(std::sin(1200 * phase) + std::sin(1800 * phase));
+        if (i >= 24000) { at += y * std::sin(1200 * phase); beside += y * std::sin(1800 * phase); }
+    }
+    check(std::abs(at / 12000 - std::pow(10., -.3)) < .01, "centre attenuation differs from -6 dB");
+    check(std::abs(beside / 12000 - 1) < .01, "the notch attenuated a nearby note");
+}
+
+int main() {
+    loop(48000);
+    loop(96000);
+    notes();
+    continuedGrowth(true);
+    continuedGrowth(false);
+    notch();
+    std::puts("Howl guard: warning, cut limits, release, recurrence, held notes and coherence passed");
+}
