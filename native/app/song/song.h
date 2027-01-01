@@ -523,6 +523,7 @@ class Song {
   void takePlugStates(const std::map<std::string, std::string>& byKey);   // settings that came: loaded plug-ins get them too
   std::string soundBytes(const std::string& id) const;                    // a sound as the file keeps it (FLAC or f32z), "" = not here
   void restore(const fm::Value& song, const std::string& label) { commitRoot(song, label.c_str()); }  // one undo step
+  static std::function<void(Song&)> atSave;  // the song is about to be saved: the last moment to change it (Gaia's "When saved")
   static std::function<void(const std::string& path)> beforeSave;  // the file is about to be written over (backups)
   static std::function<void(const Song&)> afterSave;
   // The Time Machine's versions in the song file: the app puts them into `h` (saving = the song's own file, not a copy).
@@ -893,7 +894,7 @@ class Song {
   bool removeLane(int track, const std::string& key, bool archive);
   // a lane's trim (song/auto_trim.h), with the line as it is without it
   AutoTrim trimOf(const std::string& pid) const;
-  bool setTrim(int track, const std::string& pid, const AutoTrim& t, const char* label);
+  bool setTrim(int track, const std::string& pid, const AutoTrim& t, const char* label, bool live = false);
   bool keepTrim(const std::string& pid);  // the line stays as it sounds, its trim is 0 again
   bool setWarp(const std::string& clipId, bool on, const std::vector<WarpPt>* pts, bool live);
   // ---- the warp bar (song/warp_group.cpp)

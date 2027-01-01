@@ -28,7 +28,7 @@ const std::vector<PushHelp>& pushHelp() {
       {"double", "Double", Double, "Makes the clip twice as long and repeats it", "", ""},
       {"quantize", "Quantize", Quantize, "Pulls notes onto grid", "Choose grid and how much", "The same with your settings"},
       {"fixed", "Fixed Length", Fixed, "A recording ends by itself after some bars", "Choose how many bars", ""},
-      {"auto", "Automation", Auto, "Shows automation of tracks", "", "Read, Write, Touch or Latch"},
+      {"auto", "Automation", Auto, "Shows automation of tracks", "", "Read, Write, Touch, Latch or Trim"},
       {"dup", "Duplicate", Dup, "One more of the chosen clip or track", "Choose how many", "Duplicates section", "How many copies"},
       {"new", "New", New, "A new instrument track", "", "A new audio track"},
       {"rec", "Record", Rec, "Records what you play", "", ""},

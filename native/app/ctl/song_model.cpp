@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <iterator>
 #include <set>
 
 #include "arrange/arrange.h"
@@ -978,25 +979,25 @@ std::vector<std::string> SongModel::masterParams() {
 void SongModel::showMaster(bool on) { if (fArr.song() && on != fArr.masterSelected()) fArr.selectMaster(on); }
 
 bool SongModel::autoRecording() { return fArr.autoRec != ui::ArrangeScreen::AutoRec::Off; }
-static constexpr struct { ui::ArrangeScreen::AutoRec mode; const char* name; } kAutoModes[] = {
-    {ui::ArrangeScreen::AutoRec::Off, "Read"}, {ui::ArrangeScreen::AutoRec::Write, "Write"}, {ui::ArrangeScreen::AutoRec::Touch, "Touch"}, {ui::ArrangeScreen::AutoRec::Latch, "Latch"}};
+using AutoRec = ui::ArrangeScreen::AutoRec;
+static constexpr AutoRec kAutoModes[] = {AutoRec::Off, AutoRec::Write, AutoRec::Touch, AutoRec::Latch, AutoRec::Trim};
 std::string SongModel::autoMode() {
-  for (auto& m : kAutoModes) if (m.mode == fArr.autoRec) return m.name;
-  return "Read";
+  return ui::ArrangeScreen::autoModeName(fArr.autoRec);
 }
 void SongModel::setAutoMode(const std::string& name) {
-  for (auto& m : kAutoModes) {
-    if (name != m.name) continue;
-    if (m.mode != ui::ArrangeScreen::AutoRec::Off) fArr.setAutoMode(m.mode);  // the settings keep it
-    fArr.setAutoRec(m.mode);
+  for (AutoRec mode : kAutoModes) {
+    if (name != ui::ArrangeScreen::autoModeName(mode)) continue;
+    if (mode != AutoRec::Off) fArr.setAutoMode(mode);  // the settings keep it
+    if (fArr.autoRec != mode) fArr.setAutoRec(mode);
+    return;
   }
 }
 std::string SongModel::nextAutoMode() {
-  const std::string now = autoMode();
-  size_t i = 0;
-  while (i < 3 && now != kAutoModes[i].name) ++i;
-  setAutoMode(kAutoModes[(i + 1) % 4].name);
-  return kAutoModes[(i + 1) % 4].name;
+  const auto* at = std::find(std::begin(kAutoModes), std::end(kAutoModes), fArr.autoRec);
+  const AutoRec next = at == std::end(kAutoModes) || at + 1 == std::end(kAutoModes) ? kAutoModes[0] : at[1];
+  const char* name = ui::ArrangeScreen::autoModeName(next);
+  setAutoMode(name);
+  return name;
 }
 
 midiwin::Hub* SongModel::chordMatch() { return &midiwin::hub(); }

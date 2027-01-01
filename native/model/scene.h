@@ -197,6 +197,8 @@ inline bool songNotesFx(std::string_view t) {
         "starl", "canvs",
         // Cicadas (31 Dec 2026)
         "cicad",
+        // Gaia: the note of its drone and bells
+        "gaia",
         // the two-part synth
         "meldo",
         // the unison of the wavetable synths in steps of the key
@@ -707,7 +709,7 @@ private:
         if (const std::string_view ty = f.get("type").str(); ty == "fila" || ty == "rmat" || ty == "latt") p = bodyKey(p, ty, true);   // Filament, Resonant Matter, Lattice: the song's key
         if (f.get("type").str() == "grfx" || f.get("type").str() == "grnt") p = gridInst(p);   // the Grid as an effect: its knobs' numbers beside the patch, as the instrument's
         if (f.get("type").str() == "kstone") p = keystoneKey(p);   // Keystone: the notes its tail keeps, and when they change
-        if (songNotesFx(f.get("type").str())) p = songNotes(p, track);   // the notes it may use, and when they change
+        if (songNotesFx(f.get("type").str())) { p = songNotes(p, track); if (f.get("type").str() == "gaia") if (const std::string tune = tuning::engineText(S_.get("tun")); !tune.empty()) p = objWith(p, key("tun"), Value::str(tune)); }   // the notes it may use, and when they change
         if (f.get("type").str() == "ech") p = objWith(p, key("ev"), echoLine(track, std::string(p.get("feed").str())));   // Echo: which notes echo, and which of them the next chord does not hold
         if (const auto ty = f.get("type").str(); ty == "ncan" || ty == "nans") p = objWith(p, key("cn"), canonNotes(p.get("from").str() == "track" ? idText(p.get("srcM")) : track));   // the melody it reads
         if (const std::string_view ty = f.get("type").str(); (ty == "tide" && p.get("src").str() != "even") || (ty == "ntide" && p.get("src").str() != "held" && p.get("src").str() != "off")) p = keystoneKey(objWith(p, key("kv"), Value::num(1)));   // Tide and Tide Notes: the notes their bands and their melody sit on, from the same three places
