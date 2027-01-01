@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker midiwin): the hub, settings and commands of Capture and Chord Match (see midiwin.h).
 #include "midiwin/midiwin.h"
 #include "arrange/bar_buttons.h"
@@ -46,6 +49,7 @@ void Hub::noteOn(const std::string& track, int p, float v, double age) {
   ring.noteOn(track, p, v, now() - age, b);
   played.on(p);
   changed();
+  if (heard) heard(track, p, v, true, b);
   if (onNote) onNote(track, p, v, true, b, pass);
 }
 void Hub::noteOff(const std::string& track, int p, double age) {
@@ -56,6 +60,7 @@ void Hub::noteOff(const std::string& track, int p, double age) {
   played.off(p);
   ring.prune(t);
   changed();
+  if (heard) heard(track, p, 0, false, b);
   if (onNote) onNote(track, p, 0, false, b, pass);
 }
 void Hub::control(const std::string& track, const std::string& label, int cc, double value) {

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Remove silence window (designed with Ilja, 24 and 25 Dec 2026: round three of the design page).
 //
 //   - What it does to the clips happens in the song at once, in front of the user: the parts are real clips while the window is
@@ -109,7 +112,7 @@ class Tile : public View {
     const Theme& th = x.th;
     const SkRect r = bounds();
     c->drawRRect(cornered(r, 3), fillP(fOn ? mix(th.accentFill, th.panel, 0.32f) : hovered() ? mix(th.ink, th.well, 0.08f) : wellGround(th.well)));
-    c->drawRRect(cornered(r.makeInset(0.5f, 0.5f), 3), lineP(fOn ? th.accent : boxEdge(th.line)));
+    ui::frameRR(c, cornered(r.makeInset(0.5f, 0.5f), 3), fOn ? th.accent : boxEdge(th.line));
     const SkColor ink = fOn ? th.ink : th.lab;
     const std::string n = kResult[fI].name;
     textAt(c, x, n, std::round(r.centerX() - textW(x, n, 10) / 2), r.bottom() - 6, 10, ink);

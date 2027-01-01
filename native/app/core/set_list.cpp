@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // See set_list.h.
 #include "core/set_list.h"
 
@@ -222,6 +225,7 @@ void SetList::add(const std::vector<std::string>& files, int at) {
     L.insert(L.begin() + at + n++, std::move(s));
   }
   if (!n) { if (!files.empty()) fA.fUi.notify("Only .421 songs go into a set list", 0); return; }
+  if (fPrep && fPrep->song >= at) fPrep->song += n;
   if (fNow >= at) fNow += n;
   if (fWant >= at) fWant += n;
   save();
@@ -242,6 +246,8 @@ void SetList::remove(int i) {
   std::vector<SetSong>& L = fSets[fSet].songs;
   if (i < 0 || i >= (int)L.size()) return;
   L.erase(L.begin() + i);
+  if (fPrep && fPrep->song == i) drop();
+  else if (fPrep && fPrep->song > i) --fPrep->song;
   if (fWant == i) { fWant = -1; fWantPart.clear(); fGo = false; fA.fArr->livePlay().cancel(); }
   else if (fWant > i) --fWant;
   if (fNow == i) fNow = -1; else if (fNow > i) --fNow;
@@ -258,15 +264,17 @@ void SetList::move(int from, int to) {
   for (int i = 0; i < n; ++i) if (i != from) order.push_back(i);
   order.insert(order.begin() + to, from);
   std::vector<SetSong> v;
-  int now = -1, want = -1;
+  int now = -1, want = -1, prep = -1;
   for (int i : order) {
     if (i == fNow) now = (int)v.size();
     if (i == fWant) want = (int)v.size();
+    if (fPrep && i == fPrep->song) prep = (int)v.size();
     v.push_back(std::move(L[(size_t)i]));
   }
   L = std::move(v);
   fNow = now;
   fWant = want;
+  if (fPrep) fPrep->song = prep;
   save();
   changed();
 }
@@ -409,7 +417,7 @@ std::string SetList::nextPart() const {
   return i >= 0 ? songs()[(size_t)i].from : "";
 }
 
-bool SetList::recording() const { return fA.fFiles2 && fA.fFiles2->recording(); }
+bool SetList::recording() const { return fA.fFiles2 && fA.fFiles2->taking(); }
 
 void SetList::play(int i, const std::string& part) {
   if (i < 0 || i >= (int)songs().size()) return;
@@ -503,6 +511,7 @@ void SetList::prepare(int i, const std::string& part) {
 
 // it is read: to the engine
 void SetList::sent() {
+  if (fPrep->song < 0 || fPrep->song >= (int)songs().size() || songs()[(size_t)fPrep->song].path != fPrep->path) { drop(); return; }  // the list changed meanwhile
   Prep& p = *fPrep;
   if (p.th.joinable()) p.th.join();
   p.sent = true;

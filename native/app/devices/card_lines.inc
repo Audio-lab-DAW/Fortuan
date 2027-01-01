@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The line under a device's name on its card in the Browser (Ilja's pick, 30 Dec 2026: "Plus one short line"). Two or three
 // words, 16 letters at most, so it stands whole on a small card. A new device gets one here (browser_test checks).
 // {instrument, type, words}
@@ -60,6 +63,7 @@
 {false, "nmet", "Map of rhythms"},
 {false, "nffl", "Swarm of notes"},
 {false, "nans", "Answers you"},
+{false, "grnt", "Own note effect"},
 {false, "tuner", "Tunes your sound"},
 {false, "util", "Gain, pan, width"},
 {false, "imager", "Width per band"},
@@ -88,6 +92,7 @@
 {false, "rmat", "Struck materials"},
 {false, "fila", "Plucked strings"},
 {false, "latt", "Ringing springs"},
+{false, "grfx", "Your own effect"},
 {false, "ftrack", "Side by side"},
 {false, "sdly", "Tiny time shift"},
 {false, "glue", "Glues a mix"},

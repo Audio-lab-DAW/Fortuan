@@ -1,9 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: clips tied together and locked clips (Ilja, 24 Dec 2026, numbers 9 and 24 of the advanced gestures).
 //   clip.tie = an id: the clips with the same one are picked, moved, copied, cut, deleted and muted together. The selection takes
 //     all of them (ArrangeScreen::select), so every command that works on it does. A copy is a group of its own.
 //   clip.lock = true: nothing moves, trims, cuts or deletes the clip, or changes its gain and fades. A clip tied to a locked one
 //     is held too. Its notes, name and colour can still be edited, and a copy of it is open.
-#include <map>
+// Which clips belong together is worked out in song/edit_group.cpp.
 #include <set>
 #include <string>
 #include <vector>
@@ -25,26 +28,6 @@ Value put(const Value& c, const char* k, const Value& v) {
 }
 fm::Path clipP(int t, int c) { return {Seg::key(fm::key("tracks")), Seg::idx((uint32_t)t), Seg::key(fm::key("clips")), Seg::idx((uint32_t)c)}; }
 }  // namespace
-
-void Song::holdFlags() {
-  struct Group { std::set<std::string> clips; bool lock = false; };  // a repeated clip counts once
-  std::map<std::string, Group> g;
-  for (const Track& t : tracks)
-    for (const Clip& c : t.clips) if (!c.tie.empty()) { Group& q = g[c.tie]; q.clips.insert(c.chain >= 0 ? "chain" + std::to_string(c.chain) : c.id); q.lock = q.lock || c.lock; }
-  if (g.empty()) return;
-  for (Track& t : tracks)
-    for (Clip& c : t.clips) if (!c.tie.empty()) if (const Group& q = g[c.tie]; q.clips.size() > 1) { c.tied = true; c.held = q.lock; }
-}
-
-std::vector<std::string> Song::tiedTo(const std::string& id) const {
-  int ti, ci;
-  if (!findClip(id, ti, ci)) return {};
-  const Clip& c = tracks[(size_t)ti].clips[(size_t)ci];
-  if (!c.tied) return chainOf(id);
-  std::vector<std::string> r;
-  for (const Track& t : tracks) for (const Clip& k : t.clips) if (k.tie == c.tie) r.push_back(k.id);
-  return r;
-}
 
 bool Song::tieClips(const std::vector<std::string>& ids) {
   std::set<std::string> in, ties, clips;

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Cortex on a live microphone: how much the input is turned up, when it counts as silence, and a guard against the loop from the
 // speakers back into the microphone. A microphone's level is anything from -60 dB (a quiet USB microphone, spoken into) to -10 dB;
 // the network was trained on loudness around -10 to -40 dB, so without this a quiet microphone plays nothing at all.

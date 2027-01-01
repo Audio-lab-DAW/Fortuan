@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: automation by hand, as in the web app (tasks TLA, PNP, UV H16, EVM, EVS of the old page).
 // Everything the pointer does on an automation lane, and how a lane is drawn:
 //   - freehand pencil on empty lane space (a few bent lines already while drawing), a click adds one dot
@@ -40,6 +43,7 @@ class LaneHand {
   const std::vector<std::string>& idsOf(const std::string& track);   // the track's parameter lanes with dots, in colour order
   // which: 0 = all lines, 1 = all but the one under the pointer, 2 = only that one (bright, the others are faint while there is one)
   void drawFolded(SkCanvas* c, int track, int clip, const SkRect& body, int which = 0);
+  std::string foldedAt(SkPoint p, const ArrHit& h);  // the key of the folded line at a point, "" = none: a click there opens its lane
   bool nearFolded(SkPoint p, const ArrHit& h);  // the folded line under the pointer; true = it changed (the track's row was invalidated)
   const std::string& nearKey() const { return fNearKey; }
   void draw(SkCanvas* c, const Ctx& x, int track, int lane, float y, float h, double b0, double b1);

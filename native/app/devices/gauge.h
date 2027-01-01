@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what a measuring device has measured (Loudness, Meter, Spectrum, Tuner), kept by the device's id, so that
 // the integrated loudness, the history and the highest values are still there after another track was looked at. The numbers
 // come from the sound engine (song/measure.h); the pictures that draw them are in fx_pics4.cpp.

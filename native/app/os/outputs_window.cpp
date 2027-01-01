@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native on Fortuan OS: the Outputs window (os/outputs.h; docs/native-ui/own-system-outputs.md). Ilja's picks, 27 Dec
 // 2026: channel strips with the Mixer's Column faders, points on a curve, a notch filter against feedback with one press, DIM
 // large and red, the other buttons for all outputs as pictures only, everything that explains behind the question mark.
@@ -99,7 +102,7 @@ class SwitchButton : public Button {  // a picture, a word and a small switch: o
     textAt(c, x, fText, b.left() + 29, b.centerY() + 4.3f, 12, fOn ? t.ink : t.lab);
     const SkRect s = SkRect::MakeXYWH(b.right() - 34, b.centerY() - 7, 26, 14);
     c->drawRRect(SkRRect::MakeRectXY(s, 7, 7), fillP(fOn ? t.accentFill : t.display));
-    if (!fOn) c->drawRRect(SkRRect::MakeRectXY(s.makeInset(.5f, .5f), 6.5f, 6.5f), lineP(t.mut));
+    if (!fOn) ui::frameRR(c, SkRRect::MakeRectXY(s.makeInset(.5f, .5f), 6.5f, 6.5f), t.mut);
     c->drawCircle(fOn ? s.right() - 7 : s.left() + 7, s.centerY(), fOn ? 5 : 4, fillP(fOn ? SK_ColorWHITE : t.lab));
   }
 

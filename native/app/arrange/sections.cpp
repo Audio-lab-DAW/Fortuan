@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task W1-C): sections and markers on screen (see sections.h) and their menus. The song's side is
 // song/arrange_time.cpp. A block drag only moves a line; the song changes once, on release.
 #include "arrange/sections.h"
@@ -11,6 +14,7 @@
 #include "arrange/arrange.h"
 #include "arrange/section_name.h"
 #include "arrange/draw_util.h"
+#include "arrange/live_signs.h"
 #include "arrange/live_row.h"
 #include "arrange/loop_hand.h"
 #include "arrange/swatches.h"
@@ -194,8 +198,11 @@ void ArrSectionRow::paintTab(SkCanvas* c, const Ctx& x, int i, SkRect r, bool he
   const float pad = kTabL + (go.isEmpty() ? 0 : kPlayW), most = r.right() - 8 - a;  // 8: a piece of the line and the tick
   const std::string name = most > pad + kTabR ? fitName(x, s.name, kTabFont, most - pad - kTabR) : "";
   fShown[(size_t)i] = name;
-  const float w = name.empty() ? std::min(4.f, r.right() - a) : pad + textW(x, name, kTabFont) + kTabR;
+  float w = name.empty() ? std::min(4.f, r.right() - a) : pad + textW(x, name, kTabFont) + kTabR;
   if (w <= 0) return;
+  // NX 1: the waiting part's mark blinks over the song
+  const bool blinks = stageLook.parts && fS->livePlay().waiting() == s.id && fS->stageBlink() > 0.5f;
+  if (blinks) c->drawRect(SkRect::MakeLTRB(r.left(), r.top(), r.right(), r.bottom()), fillP(withAlpha(s.color, 0.75f)));
   SkRRect tab;
   const SkVector corner[4] = {{0, 0}, {0, 0}, {2, 2}, {0, 0}};
   tab.setRectRadii(SkRect::MakeXYWH(a, r.top(), w, r.height()), corner);
@@ -283,7 +290,7 @@ void ArrSectionRow::paint(SkCanvas* c, const Ctx& x) {
         flag.close();
         c->drawPath(flag, fillP(held || (int)i == fHot ? th.ink : withAlpha(th.ink, 0.86f)));
       } else c->drawRRect(SkRRect::MakeRectXY(r, corner, corner), fillP(held ? face(0.75f, 1.45f) : (int)i == fHot ? face(0.6f, 1.22f) : face(0.44f, 1)));
-      if ((int)i == sel) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), corner, corner), lineP(withAlpha(th.light ? th.ink : SK_ColorWHITE, 0.6f)));
+      if ((int)i == sel) ui::frameRR(c, SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), corner, corner), withAlpha(th.light ? th.ink : SK_ColorWHITE, 0.6f));
       if (r.width() < 14) continue;
       c->save();
       c->clipRect(r.makeInset(2, 0));
@@ -774,7 +781,7 @@ void ArrangeScreen::layOutScenes(double bars) {
   double from = 0;
   const int n = fSong->layOutScenes(bars, &from);
   if (!n) { if (window()) window()->notify("No scene has a loop in it yet", 0); return; }
-  fLaunch.backAll(fBeat);  // every track plays the song again
+  fLaunch.backAll(edgeBeat());  // every track plays the song again
   needSectionRow();
   setMode(Mode::Arrangement);
   edited(true);

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the moves of the notes draw on them and take from the pointer: the number beside a note whose
 // velocity is dragged on the note itself, and the speed curve over the selected notes (moves_edit.h) with its dot.
 #include <algorithm>
@@ -108,7 +111,7 @@ void PrCanvas::drawCurve(SkCanvas* c, const Ctx& x, bool dark) {
   SkPathBuilder b;
   b.moveTo(r.left(), r.bottom());
   b.quadTo({r.left() + r.width() * float(w.x), r.bottom() - r.height() * float(w.y)}, {r.right(), r.top()});
-  c->drawPath(b.detach(), lineP(withAlpha(ink, 0.9f), 2));
+  c->drawPath(b.detach(), ui::curveP(withAlpha(ink, 0.9f), 2));
   const SkPoint d = curveDot();
   c->drawCircle(d, 7, fillP(ink));
   c->drawCircle(d, 5, fillP(x.th.accent));

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Pitch tool on the clip, as in the old web app (task CPT). An audio clip opened with it grows its track and
 // turns into a dark piano roll: keys on the left, the wave as a faint hint, every sung or played note as a blob with its pitch
 // line. Drag a note up or down to retune it, sideways to move it in time, its ends to stretch it; the pen draws the pitch line,

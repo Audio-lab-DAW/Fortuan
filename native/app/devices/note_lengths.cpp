@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: note lengths for every dial that counts ms, seconds or Hz (note_lengths.h).
 #include "devices/note_lengths.h"
 
@@ -161,6 +164,16 @@ std::string noteShort(double beats) {
     for (int k = 0; k < 3; ++k)
       if (std::fabs(beats / (lengthBeats(i) * kKind[k]) - 1) < 1e-6) return lengthName(i) + (k && i >= 9 ? " " : "") + kMark[k];
   return "";
+}
+
+double nearestNote(double beats, double lo, double hi) {
+  double best = std::clamp(beats, lo, hi), off = 1e9;
+  for (int i = 3; i <= 12; ++i)
+    for (int k = 0; k < 3; ++k) {
+      const double b = lengthBeats(i) * kKind[k], d = std::fabs(std::log(b / std::max(1e-6, beats)));
+      if (b >= lo - 1e-9 && b <= hi + 1e-9 && d < off) { off = d; best = b; }
+    }
+  return best;
 }
 
 std::string noteText(const DeviceState& s, const ParamDef& q, float t) {

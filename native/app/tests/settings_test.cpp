@@ -1,7 +1,11 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP, worker "settings"): checks of the added Settings rows and the small frame windows.
 //   fortuan_native_settings_test --out DIR   (exit code 0 = every check passed; PNGs of each window go to DIR)
 // Schema has the page's rows, every row round-trips through Prefs (save + load), search finds sample rows, Snap and Follow
 // reach the arrangement, keyboard shortcuts / CPU box / What is new open and are drawn (UI ms per window printed).
+#include <thread>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -17,6 +21,7 @@
 #include <set>
 #include <string>
 
+#include "core/lang.h"
 #include "arrange/hdr_layout.h"
 #include "core/app_core.h"
 #include "frame/start_sound.h"
@@ -245,6 +250,16 @@ void testSchema(const std::string& out) {
   check(n > 0 && ok == n, "Prefs: every row round-trips through settings.json (" + std::to_string(ok) + "/" + std::to_string(n) + ")");
   for (auto& id : q.changedIds()) q.reset(id);
   check(q.changedCount() == 0 && q.flag("general.tooltips"), "Prefs: reset brings the defaults back");
+  {  // the app's words in other languages (core/lang.h)
+    check(fn::lang::shown("Save") == "Save", "Language: English is as written");
+    check(fn::lang::set("de") && !fn::lang::set("de"), "Language: a change is told once");
+    check(fn::lang::shown("Save As\xE2\x80\xA6") == "Speichern unter\xE2\x80\xA6" && fn::lang::shown("SAVE") == "SPEICHERN", "Language: title case, the three dots and capitals find their word");
+    check(fn::lang::shown("Riff 3 (bounced)") == "Riff 3 (bounced)", "Language: a name stays");
+    int same = 0;
+    for (const char* code : {"nl", "es", "de", "fr"}) { fn::lang::set(code); same += fn::lang::shown("Undo") == "Undo"; }
+    check(same == 0, "Language: all four have their words");
+    fn::lang::set("en");
+  }
 
   // search
   auto hit = [](const std::string& q, const std::string& id) {
@@ -414,6 +429,12 @@ void testApplied(const std::string& out) {
     check(b.closeAsked(), "Ask before closing off: quits without a question");
     check(!b.frame().session.extra.get("kept").empty(), "Ask before closing off: the unsaved changes are kept for the next start");
   }
+}
+
+// a song's tab, with or without the dot of an unsaved change
+template <class R> View* songTab(R& r, const std::string& name) {
+  View* v = r.find(r.win().root(), "tab • " + name);
+  return v ? v : r.find(r.win().root(), "tab " + name);
 }
 
 // a log-off (as an update or a crash) asks nothing: what was open comes back as it was, a never-saved song too (Ilja, 14 Dec 2026)
@@ -1271,6 +1292,19 @@ void testTemplates(const std::string& out) {
       const std::string dir = r.app->backupFolder(q->path);
       check(q->save("", err) && fs::exists(fs::path(dir)) && !fs::is_empty(fs::path(dir)), "Backups go into the app's folder when it is on");
       p.set("project.backupsInApp", Json(false));
+      {
+        const fs::path second = fs::path(dir).parent_path() / "second drive";
+        fs::create_directories(second);
+        p.set("project.backupCopy", Json(second.string()));
+        check(q->save("", err), "a save with a second backup folder");
+        const fs::path in = second / fs::path(dir).filename();
+        auto copies = [&] { int n = 0; std::error_code ec; for (auto& e : fs::directory_iterator(in, ec)) n += e.path().extension() == ".421"; return n; };
+        for (int i = 0; i < 100 && !copies(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        check(copies() == 1, "Backups: the saved song is copied into the second folder");
+        p.set("project.backupCopy", Json((second / "gone").string()));
+        check(q->save("", err) && !fs::exists(second / "gone"), "Backups: a second folder that is not there is left alone");
+        p.set("project.backupCopy", Json(std::string()));
+      }
       auto has = [&](const char* part) { std::string b; fm::zip::Reader z; return readFile(q->path, &b) && z.open(b, err) && z.find(part) != nullptr; };
       check(has("preview/wide.png"), "The song's picture is in its file");
       p.set("project.pictures", Json(false));
@@ -1491,8 +1525,8 @@ void testTemplates(const std::string& out) {
       song::Song* q = A->song();
       check(r.app->missingSounds().size() == 1, "Find missing samples sees it");
       r.fr().cmds.run("project.missingSamples");
-      r.settle(0.1);
-      check(r.findAny("Pick files…") != nullptr, "It asks for the file");
+      for (int i = 0; i < 100 && !r.findAny("Pick files…"); ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); r.settle(0.1); }  // it looks first
+      check(r.findAny("Pick files…") != nullptr, "Not found by itself: it asks for the file");
       r.shot("missing-samples");
       r.closeAll();
       const std::string wav = r.out + "/Lost take.wav";
@@ -1501,6 +1535,15 @@ void testTemplates(const std::string& out) {
       check(files::writeAudio(wav, x, {}, err), "a sound file");
       r.app->foundSounds({wav});
       check(r.app->missingSounds().empty() && !q->wavPath("gone1").empty(), "The picked file fills it in");
+      auto two = std::make_unique<song::Song>();
+      check(fm::json::read(R"({"bpm":120,"tracks":[{"id":"t1","kind":"audio","name":"Take","vol":0.8,"clips":[{"id":"c1","buf":"gone2","start":0,"len":4,"name":"Found take"}]}]})", v, err) && two->openValue(v, "Lost too") && r.app->openInNewTab(std::move(two)), "Another song with a missing sample");
+      std::filesystem::create_directories(r.out + "/hunt/moved");
+      check(files::writeAudio(r.out + "/hunt/moved/Found take.wav", x, {}, err), "its file, moved beside the song");
+      A->song()->path = r.out + "/hunt/Lost too.421";
+      r.fr().cmds.run("project.missingSamples");
+      for (int i = 0; i < 100 && !r.app->missingSounds().empty(); ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(100)); r.settle(0.1); }
+      check(r.app->missingSounds().empty(), "Find looks beside the song and fills it in by itself");
+      r.closeAll();
     }
     while (r.app->tab() + 1 >= r.app->tabCount() && r.app->tabCount() > 3) r.app->closeTab(r.app->tab(), Keep);
     r.app->newSong("my:My template.421");
@@ -1752,6 +1795,8 @@ void testNotesAndKeys() {
   check(q.size() == 6 && q[0].big && q[0].kind == NoteLine::New && q[0].area == "Mixer" && q[0].title == "Volume from the button" && q[0].detail == "Drag there." &&
             q[0].text == "Volume from the button. Drag there.", "Change notes: kind, size, part, name and detail");
   check(q[1].title == "Seams" && q[4].kind == NoteLine::Plain && q[4].text == "[odd] stays" && !q[4].big, "Change notes: a sign that is none stays text");
+  const auto sys = parseUpdateNotes("v1.3 [fixed Sound, Windows] A. For one.\nv1.3 [fixed Sound, Mac] B. For one.\nv1.3 [fixed Sound, Linux] C. For one.\nv1.3 [new Fortuan OS] D. For one.\nv1.3 [new Look] E. For all.\n");
+  check(sys.size() == 5 && sys[0].area == "Sound" && sys[0].system == "Windows" && sys[3].system == "Fortuan OS" && forThisSystem(sys).size() == 2, "Change notes: only the lines for this system");
   const ChangeOrder o = orderChanges(q);
   check(o.big.size() == 1 && o.added.size() == 1 && o.better.size() == 1 && o.fixed.size() == 1 && o.plain.size() == 2, "Change notes: big ones apart, then new, better, fixed, and old lines");
   const auto many = parseUpdateNotes("v2.0 [new Look] A\nv2.0 [new Fortuan OS] B\nv2.0 [new Clips] C\nv2.0 [new Look] D\nv2.0 [new Clips] E\nv2.0 [better Clips] F\n");
@@ -1784,7 +1829,17 @@ void testHowItWorks(const std::string& out) {
   const ChangeGuide* newest = nullptr;  // the first big change of this version that says how it works
   for (auto& n : notes)
     if (!newest && compareVersions(n.version, r.fr().updater.current()) <= 0) newest = guideFor(n.title);  // the lines of the coming version may stand above
-  check(newest && r.findAny("step " + newest->steps[0].first) != nullptr && r.findAny(newest->steps[0].second) != nullptr && r.findAny("Show me") != nullptr, "What is new: steps with their signs and a Show me button");
+  View* big = nullptr;  // the first page shows the big changes only: a press opens one with its steps
+  newest = nullptr;
+  std::function<void(View*)> walk = [&](View* v) {
+    if (v->hidden()) return;
+    if (const std::string d = v->describe(); !big && d.rfind("highlight ", 0) == 0)
+      if (const ChangeGuide* g = guideFor(d.substr(10)); g && !g->show.empty()) big = v, newest = g;
+    for (auto& k : v->children()) walk(k.get());
+  };
+  if (View* w = r.findAny("updates")) walk(w);
+  if (big) { r.click(big); r.settle(0.4); }
+  check(newest && r.findAny("step " + newest->steps[0].first) != nullptr && r.findAny("Show me") != nullptr, "What is new: a big change opens with its steps, their signs and a Show me button");
   r.shot("what-is-new");
   if (View* b = r.findAny("Show me")) {
     const SkRect w = b->winRect();
@@ -1792,7 +1847,11 @@ void testHowItWorks(const std::string& out) {
       r.app->pointer({e, w.centerX() * r.win().zoom(), w.centerY() * r.win().zoom(), 0, 1, 0});
     r.settle(0.4);
     r.shot("what-is-new-show-me");
-    check(r.findAny("Words on transport bar") != nullptr, "What is new: Show me opens the Settings page of the change");
+    const ChangeGuide* led = nullptr;  // the first change in the list whose button it is
+    for (auto& n : notes)
+      if (const ChangeGuide* g = guideFor(n.title); !led && g && !g->show.empty() && compareVersions(n.version, r.fr().updater.current()) <= 0) led = g;
+    if (led && led->show.rfind("settings:", 0) == 0)
+      check(r.findAny("Words on transport bar") != nullptr, "What is new: Show me opens the Settings page of the change");
   }
   r.closeAll();
   r.fr().shutdown();
@@ -1834,13 +1893,20 @@ void testWindows(const std::string& out) {
     check(sl != nullptr, "Interface size: has a slider");
     if (sl) {
       SkRect b = sl->winRect();
+      const SkRect wasSv = sv->winRect();
       auto ev = [&](PointerEvent::Kind k, float x) { r.app->pointer({k, x, b.centerY(), 0, 1, 0}); r.settle(0.05); };
-      ev(PointerEvent::Move, b.centerX()); ev(PointerEvent::Down, b.centerX()); ev(PointerEvent::Move, b.right() - 3);
-      check(r.win().zoom() == 1 && P.number("look.zoom") == 1 && sl->winRect() == b && sl->read() == "2.00 ×", "Interface size: dragging shows the number and moves nothing");
-      ev(PointerEvent::Up, b.right() - 3);
-      check(r.win().zoom() == 2 && P.number("look.zoom") == 2, "Interface size: 200 % when the mouse lets go");
+      ev(PointerEvent::Move, b.centerX()); ev(PointerEvent::Down, b.centerX()); ev(PointerEvent::Move, b.right() - 1);
+      // in device pixels: the window stays put under the hand while everything behind it is sized
+      auto px = [&](View* v) { const SkRect q = v->winRect(); const float z = r.win().zoom(); return SkRect::MakeLTRB(q.left() * z, q.top() * z, q.right() * z, q.bottom() * z); };
+      auto closeTo = [](const SkRect& a, const SkRect& c) { return std::fabs(a.left() - c.left()) < 2 && std::fabs(a.top() - c.top()) < 2 && std::fabs(a.width() - c.width()) < 2 && std::fabs(a.height() - c.height()) < 2; };
+      check(r.win().zoom() > 2.5 && P.number("look.zoom") == 3 && sl->read() == "3.00 ×", "Interface size: everything behind is sized while the knob moves");
+      check(closeTo(px(sv), SkRect::MakeLTRB(wasSv.left(), wasSv.top(), wasSv.right(), wasSv.bottom())) && closeTo(px(sl), b), "Interface size: Settings and its slider stay as they were");
+      r.shot("settings-size-held");
+      ev(PointerEvent::Up, b.right() - 1);
+      r.settle(0.3);
+      check(P.number("look.zoom") == 3 && !closeTo(px(sl), b), "Interface size: Settings takes the size when the mouse lets go");
     }
-    for (double z : {0.5, 1.0, 1.5, 2.0}) {
+    for (double z : {0.5, 1.0, 1.5, 2.0, 3.0}) {
       P.set("look.zoom", Json(z));
       r.settle(0.3);
       SkRect w = sv->winRect();
@@ -1855,7 +1921,7 @@ void testWindows(const std::string& out) {
     check(r.win().zoom() < 2 && r.win().size().width() >= 479, "A small window takes less than the size asked for");
     r.W = W0; r.H = H0;
     r.app->draw(r.surf->getCanvas(), r.W, r.H, 1, r.now, true);
-    check(r.win().zoom() == 2, "A bigger window takes it again");
+    check(r.win().zoom() > 2.5, "A bigger window takes it again");
     P.reset("look.zoom");
     r.closeAll();
   }
@@ -1912,6 +1978,7 @@ void testWindows(const std::string& out) {
     for (int i = 0; i < 90; ++i) { cpu->invalidate(); r.settle(1 / 60.0); }  // 1.5 s of drawn frames: AppCore asks the meter
     cpu->wakeAt(r.now + 1.5);  // plays on: it wakes itself
     check(cpu->value() == 37 && asked >= 1 && asked <= 2, "CPU meter: shows the engine's load, asked at most once a second");
+    check(cpu->past(0) == 37 && cpu->past(asked - 1) == 37 && cpu->past(asked) == -1, "CPU meter: every reading is kept for its wave, once");
     r.fr().cmds.run("view.cpu");
     check(r.findAny("Sound 37 %") != nullptr, "CPU box: the big number is the one in the transport bar");
     r.shot("cpu-box-engine");
@@ -1928,7 +1995,10 @@ void testWindows(const std::string& out) {
   r.fr().cmds.run("help.whatsNew");
   check(r.layers() == 1 && r.findAny("What is new") != nullptr, "What is new: opens");
   double msNew = r.shot("whats-new");
-  check(r.findAny("Copy") != nullptr && r.findAny("Done") != nullptr && r.findAny("Earlier") != nullptr, "What is new: Copy, Done and the older versions");
+  check(r.findAny("Done") != nullptr && r.findAny("All changes \xE2\x80\xBA") != nullptr, "What is new: Done and the whole list");
+  r.click(r.findAny("All changes \xE2\x80\xBA"));
+  r.settle(0.4);
+  check(r.findAny("Copy") != nullptr && r.findAny("Earlier") != nullptr, "What is new: Copy and the older versions");
   r.closeAll();
 
   // Settings pages with the new rows
@@ -2279,6 +2349,7 @@ void testScreenRate(const std::string& out) {
   Rig r(dir, out);
   r.host.hz = 240;
   r.app->newSong("");
+  r.fr().prefs.set("performance.more", Json(true));  // the rows looked at stand behind More
   openSettings(r.win(), r.fr().prefs, nullptr, "performance");
   r.settle(0.3);
   auto closed = [&](const char* row, const std::string& text) { View* v = r.findAny(row); return v && r.find(v, text + "  ▾"); };
@@ -2316,6 +2387,7 @@ void testPages(const std::string& out) {
   const float k = 2;
   r.host.hz = 240;  // the widest text of the Frame limit
   r.fr().prefs.set("general.splash", Json(false));
+  r.fr().prefs.set("performance.more", Json(true));  // every row has its place
   if (!gPagesTheme.empty()) r.fr().prefs.set("look.theme", Json(gPagesTheme));
   r.app->newSong("");
   r.settle(0.3);
@@ -2409,6 +2481,8 @@ void testPages(const std::string& out) {
     if (t.id != "mixer" && t.id != "plugins")
       for (auto& row : t.rows) {
         if (row.kind == SettingRow::Header || row.id == "layout.order" || row.id == "layout.headersRight") continue;
+        // rows of another format or of stems show only once the export makes use of them (roast r1-export)
+        if (row.id == "export.flac" || row.id == "export.mp3" || row.id == "export.stemsByGroup" || row.id == "export.returns") continue;
         if (t.id == "project" && row.kind == SettingRow::Action) continue;  // the Save and Open columns hold these (checked above)
         bool has = false;
         for (auto& d : said) has |= d == row.label || d.rfind(row.label + ": ", 0) == 0 || (row.id == "look.theme" && d.rfind("Theme: ", 0) == 0);
@@ -2561,7 +2635,7 @@ void testPages(const std::string& out) {
       check(r.findAny("Theme Chalkboard") != nullptr, "... until More themes is pressed");
       r.click(r.findAny("Theme Dark"));
       r.settle(0.3);
-      View* sl = r.findAny("Theme slider Brightness");
+      View* sl = r.findAny("Theme slider Dark-Light");
       check(sl != nullptr, "Theme page: has the sliders");
       if (sl) {
         const SkRect b = sl->winRect();

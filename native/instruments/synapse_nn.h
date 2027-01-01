@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Synapse's network as a stream (task RV-E1, 19 Dec 2026): the causal autoencoder of tools/synapse-lab/snps_model.py, run
 // one input sample at a time with no look-ahead. Exact form: docs/synapse-dsp.md. Reuses Cortex's dot kernel and aligned
 // storage (crx_nn.h) and its .cortex container (cortex_model.h); nothing here allocates after load.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // Ableton Link on the device's thread: where mix/np_link.h meets the song that plays. The network's half is thalamus/link.cpp.
 static constexpr int LINK_MOST = 16;                 // samples more than asked for that a callback may make
@@ -33,6 +36,13 @@ static long long linkStart(BusGraph* g, long long sk) {
     }
     return to;
 }
+// a block of `frames` from `made` frames of the song: it gains or gives back a few samples without a click (Link, time code)
+static void slipRender(float** out, int frames, int made) {
+    if (E.monLive.load(std::memory_order_relaxed)) LNK.input += made - frames;   // what listens takes as much more, or less, of its input
+    renderProject(gSlip[2], gSlip[3], made); for (int c = 0; c < 2; c++) al::link::slip(gSlip[2 + c], made, out[c], frames);
+    NPB.slip(made, frames, gSlip[1]); LKB.slip(made, frames, gSlip[1]);
+    outb::hub().slipped([&](float* o) { al::link::slip(o, made, gSlip[1], frames); std::copy(gSlip[1], gSlip[1] + frames, o); });
+}
 static void linkRender(BusGraph* g, float** out, int frames) {
     const bool on = E.playing.load(), jump = E.seekReq.load() >= 0; int made = frames; bool again = false;
     if (on && !jump && E.waitFrames.load() > 0 && !E.lvHead) E.waitFrames = (long long)std::llround(LNK.waitOn((double)E.waitFrames.load()));
@@ -40,14 +50,12 @@ static void linkRender(BusGraph* g, float** out, int frames) {
         if (gLinkLoads != E.loads) LNK.moved(linkBeats((double)(E.playFrame.load() - (E.qFill - E.qRead))) - gLinkNext);   // a new tempo may move it
         const bool rec = E.recArmed.load() || E.recOn.load();
         const int k = LNK.slipFor(frames, E.fade == 0 && !E.stopReq.load() && frames >= 32 && frames <= 8192, linkMayJump() && !rec, again);
-        made += std::max(-frames / 4, std::min(k, LINK_MOST)); if (E.monLive.load(std::memory_order_relaxed)) LNK.input += made - frames;
+        made += std::max(-frames / 4, std::min(k, LINK_MOST));
         if (again) { const long long behind = E.qFill - E.qRead; E.seekReq = E.lvDev.loop ? E.lvDev.placeAgo(behind) : std::max(0LL, E.playFrame.load() - behind); }
     }
     const long long wait = std::max(0LL, E.waitFrames.load());
     if (made == frames) renderProject(out[0], out[1], frames);
-    else { renderProject(gSlip[2], gSlip[3], made); for (int c = 0; c < 2; c++) al::link::slip(gSlip[2 + c], made, out[c], frames); }
-    NPB.slip(made, frames, gSlip[1]); LKB.slip(made, frames, gSlip[1]);
-    if (made != frames) outb::hub().slipped([&](float* o) { al::link::slip(o, made, gSlip[1], frames); std::copy(gSlip[1], gSlip[1] + frames, o); });
+    else slipRender(out, frames, made);
     if (!g || !E.playing.load() || !E.madeN) return;
     const long long now = E.playFrame.load() - (E.qFill - E.qRead);                       // the next frame to hand out
     gLinkLoads = E.loads; gLinkNext = linkBeats((double)now);

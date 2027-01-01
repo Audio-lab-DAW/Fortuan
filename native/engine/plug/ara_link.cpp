@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // ARA host in 421Thalamus (task ARA): see ara_link.h and docs/ara-plan.md.
 #include "ara_link.h"
 #include "plug_ui.h"
@@ -22,7 +25,7 @@ namespace {
 const ARAAPIGeneration kHostGen = kARAAPIGeneration_2_0_Final;
 
 std::mutex gInitM;
-std::set<const ARAFactory*> gInited;   // initializeARAWithConfiguration once per factory for the life of the engine
+std::map<const ARAFactory*, std::shared_ptr<void>> gInited;   // initializeARAWithConfiguration once per factory for the life of the engine, and its code stays loaded until then (Windows unloads it with the last instance)
 
 std::string js(const std::string& s) {
     std::string o = "\"";
@@ -36,7 +39,8 @@ std::string js(const std::string& s) {
 std::string num(double v) { if (!std::isfinite(v)) return "0"; char b[40]; std::snprintf(b, sizeof b, "%.9g", v); return b; }
 
 struct Src {   // an audio source: one sound file at the graph's rate, and the plug-in's edit of it
-    std::shared_ptr<const std::vector<float>> L, R;
+    std::shared_ptr<const std::vector<float>> L, R; std::shared_ptr<AraSound> away;
+    const void* sound() const { return away ? (const void*)away.get() : (const void*)L.get(); }
     std::string id, modId;
     long frames = 0; double sr = 48000; int ch = 2;
     ARAAudioSourceRef ref = nullptr;
@@ -52,7 +56,8 @@ struct ArchIO { const std::vector<uint8_t>* in = nullptr; std::vector<uint8_t>* 
 struct SongCtx { std::vector<ARAContentTempoEntry> tempo; ARAContentBarSignature bar = {4, 4, 0.0}; long stamp = 0; } gCtx;
 std::map<std::string, AraArchive> gArch;   // by factory id
 long gArchEpoch = 0;
-std::mutex gEvM; std::vector<std::string> gEv;   // event lines for araPump (plug-ins may ask for Play from any call)
+std::mutex& gSongM = *new std::mutex;   // (never destroyed, as in apart.cpp) the three above: written by the main thread, read by a plug-in that comes back after a crash
+std::mutex& gEvM = *new std::mutex; std::vector<std::string>& gEv = *new std::vector<std::string>;   // (never destroyed: a process's reader may still say something while the app quits) event lines for araPump (plug-ins may ask for Play from any call)
 void ev(const std::string& fields) { std::lock_guard<std::mutex> g(gEvM); if (gEv.size() < 4096) gEv.push_back("{\"ev\":\"ara\"," + fields + "}"); }
 std::atomic<int> gDocCount{0};
 }  // namespace
@@ -100,6 +105,7 @@ struct AraDoc {
     static ARABool ARA_CALL readSamples(ARAAudioAccessControllerHostRef, ARAAudioReaderHostRef r, ARASamplePosition pos, ARASampleCount n, void* const bufs[]) {
         const Reader* rd = (const Reader*)r; const Src* s = rd->s;
         if (!s || n < 0) return kARAFalse;
+        if (s->away) return s->away->read(pos, n, bufs, rd->f64) ? kARATrue : kARAFalse;
         const std::vector<float>* ch[2] = {s->L.get(), s->R.get()};
         for (int c = 0; c < s->ch; c++) {
             const std::vector<float>& v = *ch[c < 2 ? c : 1];
@@ -261,7 +267,7 @@ void reap(bool keepEdits) {
         if (!d.idle()) { ++it; continue; }
         if (keepEdits && d.epoch == gArchEpoch && !d.srcs.empty()) {
             AraArchive a; a.factory = d.fid; a.name = d.name; a.archiveId = d.f->documentArchiveID ? d.f->documentArchiveID : "";
-            if (d.store(a.data) && !a.data.empty()) gArch[d.fid] = std::move(a);
+            if (d.store(a.data) && !a.data.empty()) { std::lock_guard<std::mutex> g(gSongM); gArch[d.fid] = std::move(a); }
         }
         it = gDocs.erase(it);
     }
@@ -269,6 +275,7 @@ void reap(bool keepEdits) {
 }  // namespace
 
 std::shared_ptr<AraLink> AraLink::make(std::shared_ptr<PluginInstance> p, const std::string& name, std::string& err) {
+    { bool is = false; auto l = araFarMake(p, name, err, is); if (is) return l; }
     const ARAFactory* f = p ? (const ARAFactory*)p->araFactory() : nullptr;
     if (!f) { err = "the plug-in offers no ARA"; return nullptr; }
     if (f->structSize < kARAFactoryMinSize) { err = "the plug-in's ARA factory is too old"; return nullptr; }
@@ -278,7 +285,7 @@ std::shared_ptr<AraLink> AraLink::make(std::shared_ptr<PluginInstance> p, const 
         if (!gInited.count(f)) {
             ARAInterfaceConfiguration cfg = {ARA_IMPLEMENTED_STRUCT_SIZE(ARAInterfaceConfiguration, assertFunctionAddress), kHostGen, nullptr};
             f->initializeARAWithConfiguration(&cfg);
-            gInited.insert(f);
+            gInited[f] = p->stayLoaded();
         }
     }
     std::shared_ptr<AraDoc> doc;
@@ -323,7 +330,7 @@ std::string AraLink::setClips(const std::vector<AraClip>& clips, double sr, doub
     if (!d.ext) return "";
     std::string sig = std::to_string(sr) + "|" + std::to_string(bpm) + "|" + std::to_string(gCtx.stamp) + "|" + std::to_string(gArchEpoch);
     for (const AraClip& c : clips)
-        sig += "|" + std::to_string((uintptr_t)c.L.get()) + ":" + std::to_string(c.at) + ":" + std::to_string(c.off) + ":" + std::to_string(c.len) + ":" + num(c.gain) + ":" +
+        sig += "|" + std::to_string((uintptr_t)c.sound()) + ":" + std::to_string(c.at) + ":" + std::to_string(c.off) + ":" + std::to_string(c.len) + ":" + num(c.gain) + ":" +
                std::to_string(c.fi) + ":" + std::to_string(c.fo) + ":" + num(c.ki) + ":" + num(c.ko) + (c.si ? "s" : "") + (c.so ? "S" : "") + ":" + c.id;
     if (sig == d.sig) return "";
     typedef Impl::Reg Reg;
@@ -331,8 +338,8 @@ std::string AraLink::setClips(const std::vector<AraClip>& clips, double sr, doub
     struct Want { const AraClip* c; std::string id; Src* s = nullptr; Reg* reuse = nullptr; };
     std::vector<Want> want;
     for (const AraClip& c : clips) {
-        if (!c.L || c.len <= 0) continue;
-        Want w; w.c = &c; w.id = c.src.empty() ? "buffer-" + std::to_string((uintptr_t)c.L.get()) : c.src;
+        if (!c.sound() || c.len <= 0) continue;
+        Want w; w.c = &c; w.id = c.src.empty() ? "buffer-" + std::to_string((uintptr_t)c.sound()) : c.src;
         auto it = D.srcs.find(w.id); if (it != D.srcs.end()) w.s = it->second.get();
         want.push_back(w);
     }
@@ -351,7 +358,7 @@ std::string AraLink::setClips(const std::vector<AraClip>& clips, double sr, doub
     for (auto& r : d.regs) if (!r->keep) setChanges = true;
     // a sound file whose samples changed under the same name (another rate, rendered again): the plug-in reads it again
     std::vector<std::pair<Src*, const AraClip*>> swapped;
-    for (const Want& w : want) if (w.s && (w.s->L.get() != w.c->L.get() || w.s->sr != sr)) {
+    for (const Want& w : want) if (w.s && (w.s->sound() != w.c->sound() || w.s->sr != sr)) {
         bool seen = false; for (auto& sw : swapped) if (sw.first == w.s) seen = true;
         if (!seen) swapped.push_back({w.s, w.c});
     }
@@ -371,6 +378,7 @@ std::string AraLink::setClips(const std::vector<AraClip>& clips, double sr, doub
                                         (ARASampleCount)s->frames, s->sr, (ARAChannelCount)s->ch, kARAFalse};
     };
     auto fillSrc = [&](Src* s, const AraClip& c) {
+        s->sr = sr; s->away = c.away; if (c.away) { s->L.reset(); s->R.reset(); s->frames = c.away->frames; s->ch = c.away->ch; return; }
         s->L = c.L; s->R = c.R ? c.R : c.L; s->frames = (long)c.L->size(); s->sr = sr; s->ch = (c.R && c.R.get() != c.L.get()) ? 2 : 1;
     };
     for (auto& sw : swapped) {
@@ -435,13 +443,7 @@ std::string AraLink::setClips(const std::vector<AraClip>& clips, double sr, doub
     if (setChanges) back = d.p->araSuspend(false);
     // the clips' own levels for the audio thread (the table before the last stays until the next change: a block that
     // still reads it ends long before)
-    {
-        Lv* t = new Lv();
-        for (const Want& w : want) if (w.s) { AraClip c = *w.c; c.L.reset(); c.R.reset(); c.src.clear(); if (!c.flat()) t->flat = false; t->c.push_back(c); }
-        std::stable_sort(t->c.begin(), t->c.end(), [](const AraClip& a, const AraClip& b) { return a.at < b.at; });
-        lv_.store(t);
-        delete lvOld_; lvOld_ = lvCur_; lvCur_ = t;
-    }
+    { std::vector<AraClip> has; for (const Want& w : want) if (w.s) has.push_back(*w.c); keepLevels(has); }
     d.sig = sig;
     std::set<const Src*> mine; for (auto& r : d.regs) mine.insert(r->s);
     nRegions_.store((int)d.regs.size()); nSources_.store((int)mine.size());
@@ -450,6 +452,14 @@ std::string AraLink::setClips(const std::vector<AraClip>& clips, double sr, doub
            (made ? ", " + std::to_string(made) + " new" : "") + (gone ? ", " + std::to_string(gone) + " removed" : "") + (moved ? ", " + std::to_string(moved) + " moved" : "") +
            (fresh.empty() ? "" : ", " + std::to_string(fresh.size()) + " new source(s)") + (asked ? ", saved edits read" : "") + note +
            (swapped.empty() ? "" : ", " + std::to_string(swapped.size()) + " source(s) read again") + (back ? "" : "; the plug-in did not switch back on");
+}
+
+void AraLink::keepLevels(const std::vector<AraClip>& clips) {
+    Lv* t = new Lv();
+    for (const AraClip& x : clips) { AraClip c = x; c.L.reset(); c.R.reset(); c.away.reset(); c.src.clear(); if (!c.flat()) t->flat = false; t->c.push_back(c); }
+    std::stable_sort(t->c.begin(), t->c.end(), [](const AraClip& a, const AraClip& b) { return a.at < b.at; });
+    lv_.store(t);
+    delete lvOld_; lvOld_ = lvCur_; lvCur_ = t;
 }
 
 void AraLink::levels(float* L, float* R, int n, long long frame) {
@@ -511,6 +521,8 @@ std::string AraLink::notesJson(const std::string& clip) {
     return s + "]";
 }
 
+bool AraLink::current() const { return d_ && d_->doc && d_->doc->epoch == gArchEpoch; }
+
 AraLink::~AraLink() {
     std::unique_ptr<Impl> own(d_);
     delete lvCur_; delete lvOld_;
@@ -543,20 +555,40 @@ void araSetContext(const std::vector<AraTempo>& tempo, int sigNum, int sigDen) {
     bool same = t.size() == gCtx.tempo.size() && bar.numerator == gCtx.bar.numerator && bar.denominator == gCtx.bar.denominator;
     for (size_t i = 0; same && i < t.size(); i++) same = t[i].timePosition == gCtx.tempo[i].timePosition && t[i].quarterPosition == gCtx.tempo[i].quarterPosition;
     if (same) return;
-    gCtx.tempo = std::move(t); gCtx.bar = bar; gCtx.stamp++;
+    { std::lock_guard<std::mutex> g(gSongM); gCtx.tempo = std::move(t); gCtx.bar = bar; gCtx.stamp++; }
     for (auto& kv : gDocs) {   // documents hear it now (a track whose clips did not change is not handed its clips again)
         AraDoc& D = *kv.second;
         D.dci->beginEditing(D.dc); D.context(0); D.dci->endEditing(D.dc);
     }
+    araFarSong();
 }
 
 void araSetArchives(std::vector<AraArchive> a) {
+    std::unique_lock<std::mutex> g(gSongM);
     gArch.clear();
     for (AraArchive& x : a) if (!x.factory.empty() && !x.data.empty()) { const std::string k = x.factory; gArch[k] = std::move(x); }
     gArchEpoch++;
+    g.unlock();
     reap(false);
     for (auto& kv : gDocs) kv.second->dropUnused();
+    araFarSong();
 }
+long araContext(std::vector<AraTempo>& tempo, int& num, int& den) {
+    std::lock_guard<std::mutex> g(gSongM);
+    tempo.clear(); for (const auto& e : gCtx.tempo) tempo.push_back({e.timePosition, e.quarterPosition});
+    num = gCtx.bar.numerator; den = gCtx.bar.denominator; return gCtx.stamp;
+}
+long araEpoch() { std::lock_guard<std::mutex> g(gSongM); return gArchEpoch; }
+bool araArchiveOf(const std::string& factory, AraArchive& a) {
+    std::lock_guard<std::mutex> g(gSongM);
+    const auto it = gArch.find(factory); if (it == gArch.end()) return false;
+    a = it->second; return true;
+}
+void araKeep(AraArchive a, long epoch) {
+    std::lock_guard<std::mutex> g(gSongM);
+    if (epoch == gArchEpoch && !a.factory.empty() && !a.data.empty()) { const std::string k = a.factory; gArch[k] = std::move(a); }
+}
+void araSay(std::string line) { std::lock_guard<std::mutex> g(gEvM); if (gEv.size() < 4096) gEv.push_back(std::move(line)); }
 
 std::vector<AraArchive> araStoreArchives() {
     reap(true);
@@ -570,6 +602,8 @@ std::vector<AraArchive> araStoreArchives() {
         D.changed = false;
         live.insert(a.factory); out.push_back(std::move(a));
     }
+    const size_t here = out.size(); araFarStore(out, gArchEpoch);
+    for (size_t i = here; i < out.size(); i++) live.insert(out[i].factory);
     for (auto& kv : gArch) if (!live.count(kv.first)) out.push_back(kv.second);
     return out;
 }
@@ -602,10 +636,11 @@ std::string araStatusJson() {
              ",\"sig\":[" + std::to_string(D.bar.numerator) + "," + std::to_string(D.bar.denominator) + "]}";
         first = false;
     }
+    if (const std::string f = araFarStatus(); !f.empty()) s += (first ? "" : ",") + f;
     return s + "]";
 }
 
-bool araAny() { return gDocCount.load() > 0; }
+bool araAny() { return gDocCount.load() > 0 || araFarAny(); }
 
 bool araHome() { return gDocs.empty() || gDocs.begin()->second->home == std::this_thread::get_id(); }
 
@@ -615,7 +650,7 @@ void araShutdown() {
     reap(false);
     std::lock_guard<std::mutex> g(gInitM);
     for (auto it = gInited.begin(); it != gInited.end();) {
-        const ARAFactory* f = *it;
+        const ARAFactory* f = it->first;
         bool used = false;
         for (auto& kv : gDocs) if (kv.second->f == f) used = true;
         if (used) { ++it; continue; }

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Psy Bass's roll (instruments/psybass.cpp) through the bus graph: a held note must sound exactly as the same steps written
 // as notes in the clip. Also: accents, octaves, triplets, the gate, a start in the middle, the loop's wrap, tempo changes,
 // block sizes, live switches, keys played while the transport stands, notes swapped while playing, and a note device before it.

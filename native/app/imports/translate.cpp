@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the rules that turn another app's devices into Fortuan's (see translate.h).
 // Every rule names what it carries. Where the two devices work differently the rule says Close and the report shows it,
 // so nobody thinks a sound is the same when it is not.
@@ -380,7 +383,7 @@ void simpler(const FDevice& d, Ctx& c) {
 
 const FDevice* firstInstrument(const std::vector<FDevice>& chain) {
   for (auto& d : chain) {
-    if (d.kind == "ableton:OriginalSimpler" || d.kind == "ableton:MultiSampler") return &d;
+    if (d.kind == "ableton:OriginalSimpler" || d.kind == "ableton:MultiSampler" || d.kind == "flstudio:Sampler") return &d;
     if (!d.chains.empty()) for (auto& ch : d.chains) if (const FDevice* x = firstInstrument(ch.devices)) return x;
     if (d.instrument) return &d;
   }
@@ -656,6 +659,7 @@ const std::unordered_map<std::string, Rule>& rules() {
       {"bitwig:plugin", bitwigPlugin},
       {"bitwig:Tool", bitwigTool},
       {"reaper:ReaEQ", reaEq},
+      {"flstudio:Sampler", simpler},
   };
   return r;
 }

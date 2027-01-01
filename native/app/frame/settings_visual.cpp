@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a Settings page in the shape of Mixer channels (Ilja, 23 Dec 2026: the tiles of the round before were
 // "too many squares" and took too much room; "like how a channel shows, how it has one visual on one side and then all
 // the toggles on the other side").
@@ -498,7 +501,8 @@ class Section : public View {
       bool hot = false;  // the picture wakes with its row
       for (const View* q = under; q && !hot; q = q->parent()) hot = q == v;
       // the picture stands at the height of the name, also where the row is taller than one line
-      const float y = name ? name->winRect().centerY() - winRect().top() : f.centerY();
+      // in my own units: a window drawn smaller as a whole (or held while the size changes) has winScale() below or above 1
+      const float y = name ? (name->winRect().centerY() - winRect().top()) / winScale() : f.centerY();
       const bool lit = r->kind != SettingRow::Toggle || fP.flag(r->id);
       const SkRect cell = SkRect::MakeLTRB(2, y - kRowH / 2, 2 + kStripW, y + kRowH / 2);
       if (hot) c->save();

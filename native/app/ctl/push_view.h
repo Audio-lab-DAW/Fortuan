@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Push window (Ilja, 25 Dec 2026: "an accommodating window that shows the appropriate information regarding the
 // Push", "help you navigate and see what you're doing", the tutorial and your own live setup inside it; docs/native-ui/push.md).
 // Top: where the Push is, what is switched on, and the sixteen pages to go to. Left: the Push as it stands now, every pad, light and
@@ -8,6 +11,7 @@
 #include <memory>
 #include <string>
 
+#include "ctl/push_light.h"
 #include "core/ui/widgets.h"
 #include "ctl/push_pics.h"
 
@@ -53,6 +57,7 @@ class PushView : public ui::Box {
   PushPicture* picture() const { return fPic; }
   PushLearn& lessons() { return *fLearn; }
   Hub& hub();
+  Push1* ready();                   // the Push that is on; without one the picture becomes one to practise on
   Controllers& controllers() { return fC; }
 
  private:
@@ -68,7 +73,6 @@ class PushView : public ui::Box {
   PushLearnPage* fLessons = nullptr;
   ui::Tabs* fTabs = nullptr;
   ui::View* fLive = nullptr;
-  ui::View* fNone = nullptr;        // no Push is on
   bool fStale = false;
   int fMine = 0;                    // a page was chosen in this window: looks left for the Mixer coming over it
   double fLearnAt = -1, fTouchT = -1;
@@ -76,7 +80,8 @@ class PushView : public ui::Box {
 
 // parts of the picture the Push editor shows too
 SkColor pushButtonColor(int cc, uint8_t v);
-void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* push, const ui::Ctx& x);
+void paintPadFrame(SkCanvas* c, const SkRect& pad, float corner, const PadFrame& f);  // a song on the pads
+void paintPushScreen(SkCanvas* c, const SkRect& lcd, const Push1* push, const ui::Ctx& x, const char* without = "No Push 1 connected");  // without: what it says when there is no Push
 
 // Opens the Push window as a floating layer (once); returns it.
 PushView* openPushWindow(Controllers& c);

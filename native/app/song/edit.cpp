@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 7): arrangement edits on the song (see song.h). Every edit is a transaction on the stage 2
 // store, so undo / redo are exact (a root swap) and the engine's scene, the drawing copy and a save all read the same value.
 // The edits keep the page's data shapes: clips in t.clips with start/len/off, repeats as clips that share c.rg (+ rgL),
@@ -792,13 +795,16 @@ int Song::splitClips(const std::vector<std::string>& all, double at) {
   // only what the cut goes through (a locked clip elsewhere is nothing to tell); of a repeated clip the repeat that lies there, or
   // the one that begins there: a cut on a seam parts the repeats
   std::vector<std::string> under;
+  std::set<std::string> groups;  // tracks edited together are cut together
+  auto take = [&](const Clip& c) {
+    const bool hit = (at > c.start + 0.01 && at < c.start + c.len - 0.01) || (c.chain >= 0 && c.repI > 0 && std::fabs(at - c.start) <= 0.01);
+    if (hit && std::find(under.begin(), under.end(), c.id) == under.end()) under.push_back(c.id);
+    return hit;
+  };
   for (const std::string& id : all)
-    for (const std::string& q : chainOf(id)) {
-      int a, b;
-      if (!findClip(q, a, b) || std::find(under.begin(), under.end(), q) != under.end()) continue;
-      const Clip& c = tracks[(size_t)a].clips[(size_t)b];
-      if ((at > c.start + 0.01 && at < c.start + c.len - 0.01) || (c.chain >= 0 && c.repI > 0 && std::fabs(at - c.start) <= 0.01)) under.push_back(q);
-    }
+    for (const std::string& q : chainOf(id))
+      if (int a, b; findClip(q, a, b) && take(tracks[(size_t)a].clips[(size_t)b]) && !tracks[(size_t)a].editIn.empty()) groups.insert(tracks[(size_t)a].editIn);
+  if (!groups.empty()) for (const Track& t : tracks) if (groups.count(t.editIn)) for (const Clip& c : t.clips) take(c);
   const std::vector<std::string> ids = freeOf(under);
   if (ids.empty()) return 0;
   fm::Tx t = fStore.begin("Split");
@@ -1286,28 +1292,34 @@ std::vector<std::string> Song::drawnLanes(int track) const {
   return out;
 }
 
-bool Song::setLanes(int track, const std::vector<std::string>& keys) {
-  if (track < 0 || track >= (int)tracks.size()) return false;
-  fm::Tx t = fStore.begin(keys.empty() ? "Hide lanes" : "Show lanes");
-  Value tr = t.root().get("tracks").at(track);
-  std::vector<Value> L;
-  for (const std::string& k : keys) L.push_back(Str(k));
-  if (tr.get("lanes").size()) tr = with(tr, "lanesPrev", tr.get("lanes"));
-  t.set(trackP(track), with(tr, "lanes", fm::makeArr(std::move(L))));
-  return t.commit();
+// Which lanes are open is how the song is looked at, not the music: no undo step and no unsaved dot (roast r2-undo)
+bool Song::showLaneSets(const std::map<std::string, std::vector<std::string>>& byId, bool keepPrev) {
+  auto same = [&](const Track& t, const std::vector<std::string>& keys) { return t.lanes.size() == keys.size() && [&] {
+    for (size_t k = 0; k < keys.size(); ++k) if (t.lanes[k].key != keys[k]) return false;
+    return true; }(); };
+  if (std::all_of(tracks.begin(), tracks.end(), [&](const Track& t) { auto it = byId.find(t.id); return it == byId.end() || same(t, it->second); })) return false;
+  const bool saved = !dirty();
+  fStore.view([&](fm::Tx& t) {
+    for (size_t i = 0; i < t.root().get("tracks").size(); ++i) {
+      Value tr = t.root().get("tracks").at(i);
+      auto it = byId.find(text(tr.get("id")));
+      if (it == byId.end()) continue;
+      std::vector<Value> L;
+      for (const std::string& k : it->second) L.push_back(Str(k));
+      if (keepPrev && tr.get("lanes").size()) tr = with(tr, "lanesPrev", tr.get("lanes"));
+      t.set(trackP((int)i), with(tr, "lanes", fm::makeArr(std::move(L))));
+    }
+  });
+  if (saved) fSavedSeq = fStore.seq(), fSavedRoot = fStore.root();
+  return true;
 }
 
-bool Song::setAllLanes(const std::map<std::string, std::vector<std::string>>& byId) {
-  fm::Tx t = fStore.begin("Automation lanes");
-  for (size_t i = 0; i < tracks.size(); ++i) {
-    auto it = byId.find(tracks[i].id);
-    if (it == byId.end()) continue;
-    std::vector<Value> L;
-    for (const std::string& k : it->second) L.push_back(Str(k));
-    t.set(trackP((int)i), with(t.root().get("tracks").at(i), "lanes", fm::makeArr(std::move(L))));
-  }
-  return t.commit();
+bool Song::setLanes(int track, const std::vector<std::string>& keys) {
+  if (track < 0 || track >= (int)tracks.size()) return false;
+  return showLaneSets({{tracks[(size_t)track].id, keys}}, true);
 }
+
+bool Song::setAllLanes(const std::map<std::string, std::vector<std::string>>& byId) { return showLaneSets(byId, false); }
 
 bool Song::toggleLanes(int track) {
   if (track < 0 || track >= (int)tracks.size()) return false;
@@ -1862,9 +1874,11 @@ std::string Song::levelParams(const std::vector<double>& was) const {
   const std::vector<char> on = heard();
   std::string l;
   for (size_t i = 0; i < now.size(); ++i) {
-    if (i < was.size() && now[i] == was[i]) continue;
+    const bool same = i < was.size() && now[i] == was[i];
+    if (same && (now[i] != 0 || tracks[i].sendPre.empty())) continue;  // (a fader all the way down says nothing of Mute: its sends may still sound)
     if (!tracks[i].sendPre.empty())  // Mute and Solo reach its sends before the fader too
       l += std::string(l.empty() ? "[" : ",") + "{\"n\":" + fm::json::toText(Value::str(tracks[i].id)) + ",\"k\":\"hush\",\"v\":" + (on[i] ? "0" : "1") + "}";
+    if (same) continue;
     l += l.empty() ? "[" : ",";
     l += "{\"n\":" + fm::json::toText(Value::str(tracks[i].id)) + ",\"k\":\"vol\",\"v\":";
     fm::json::writeNumber(l, std::isfinite(now[i]) ? std::round(now[i] * 1e9) / 1e9 : 0);  // as knobParam writes a fader in the hand
@@ -1909,13 +1923,13 @@ Value audioTrack(const std::string& name) {
   n.set(K("clips"), fm::emptyArr());
   return n.build();
 }
-Value audioClip(const std::string& id, const std::string& name, double beat, double lenB, const std::string& buf, double secs, bool recorded = false) {
+Value audioClip(const std::string& id, const std::string& name, double beat, double lenB, const std::string& buf, double secs, bool recorded = false, double off = 0) {
   fm::ObjBuilder c;
   c.set(K("id"), Str(id));
   c.set(K("name"), Str(name.empty() ? "Audio" : name));
   c.set(K("start"), N(std::max(0.0, beat)));
   c.set(K("len"), N(lenB));
-  c.set(K("off"), N(0));
+  c.set(K("off"), N(off));
   c.set(K("buf"), Str(buf));
   c.set(K("dur"), N(secs));
   if (Song::edgeFades) c.set(K("ef"), N(recorded ? 2 : 1));
@@ -1942,7 +1956,9 @@ bool Song::setEdgeFades(const std::vector<std::string>& clips, bool on) {
 std::string Song::addAudioClip(int track, const std::string& buf, double beat, const std::string& name, int* trackOut) {
   auto a = audio.find(buf);
   if (a == audio.end() || a->second.sr <= 0) return "";
-  const double secs = (double)a->second.len / a->second.sr, lenB = std::max(0.0625, beatsFor(std::max(0.0, beat), secs));
+  // what lies before the song's first beat (a take from beat 0, moved earlier by the sound card's delay) stays hidden left of the edge
+  const double secs = (double)a->second.len / a->second.sr, before = beat < 0 ? std::min(-beat, secs * bpm / 60) : 0;  // in beats of the first tempo
+  const double lenB = std::max(0.0625, beatsFor(std::max(0.0, beat), secs - before * 60 / bpm));
   fm::Tx t = tx(track < 0 ? "Add an audio track" : "Add audio", false);
   std::vector<Value> T = items(t.root().get("tracks"));
   int ti = track;
@@ -1955,7 +1971,7 @@ std::string Song::addAudioClip(int track, const std::string& buf, double beat, c
   }
   std::vector<Value> cl = items(T[ti].get("clips"));
   std::string id = rid();
-  cl.push_back(audioClip(id, name, beat, lenB, buf, secs, fRecorded.count(buf) > 0));
+  cl.push_back(audioClip(id, name, beat, lenB, buf, secs, fRecorded.count(buf) > 0, before));
   t.set(clipsP(ti), fm::makeArr(std::move(cl)));
   if (!done(t, false)) return "";
   if (trackOut) *trackOut = ti;

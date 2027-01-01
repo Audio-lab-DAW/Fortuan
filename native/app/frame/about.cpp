@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The About window (Ilja, 25 Dec 2026: "make it clean"; 31 Dec: "a picture each"). Left the wireframe axolotl, drawn live, swimming in
 // flat water. Right the name, the version and eight ideas, each with a small wire model (about_pics.cpp). "More features" turns the
 // whole window to the list with a line about each and the facts about this copy, "How it works" or a press on Shortest path turns it to
@@ -258,7 +261,7 @@ class AboutView : public View {
     const float base = 66 * u, lu = 34 * u * 0.727f / 390;
     constexpr float kLogoLeft = 133;  // the pill's left edge in the logo's units: it lines up with the writing below
     LogoLook logo = logoLook(x.th.panel);
-    logo.pill = logo.bar = x.th.ink;
+    logo.pill = x.th.ink;
     logo.unit = lu;
     const SkPoint mid{l + (logo.mid - kLogoLeft) * lu, base - 34 * u * 0.727f / 2};
     drawFortuanLogo(c, SkRect::MakeLTRB(mid.fX - 1, mid.fY - 1, mid.fX + 1, mid.fY + 1), logo);

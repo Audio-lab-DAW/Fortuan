@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Limiter's own listening keys (Ilja, 27 and 28 Dec 2026), in the strip along its foot: Match, and Dry with
 // its = joined to it by a line. For listening only: the engine hears of it as a live number (`ear`, engine/core/dev_limiter.h),
 // so neither the song, an export nor an undo step ever holds it.

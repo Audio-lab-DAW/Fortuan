@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the pointer means in the tracks where several things that can be grabbed lie on each other: the parts of
 // a clip, the playhead, and a marquee with its handles and edges (docs/native-ui/arrangement.md, "Where two grab zones meet").
 // The hover, the pointer's shape, the hint and the press all ask aimAt(), so what lights up is what a press takes.
@@ -5,6 +8,7 @@
 #include <cmath>
 
 #include "arrange/arrange.h"
+#include "arrange/lane_hand.h"
 #include "rest/clip_lanes.h"
 #include "arrange/notes_mark.h"
 #include "arrange/turn_mark.h"
@@ -79,7 +83,7 @@ ArrTimeline::Aim ArrTimeline::aimAt(SkPoint p) const {
   };
   // the playhead, where the tool has nothing else to do with a press
   float play = std::fabs(p.x() - xOf(fS->fBeat));
-  if (play >= kPlayReach + (fAim.what == Aim::Playhead ? kGrabHold : 0) || laneHas(a.hit, p) || a.hit.zone == ArrHit::Lane || tool == T::Marquee || tool == T::Lasso || (fS->moreLit() >= 0 && tool != T::Pointer)) play = 1e9f;
+  if (play >= kPlayReach + (fAim.what == Aim::Playhead ? kGrabHold : 0) || laneHas(a.hit, p) || a.hit.zone == ArrHit::Lane || (tool == T::Pointer && a.hit.zone == ArrHit::Body && !fHand->foldedAt(p, a.hit).empty()) || tool == T::Marquee || tool == T::Lasso || (fS->moreLit() >= 0 && tool != T::Pointer)) play = 1e9f;
 
   if (!own && (fS->range.on() || !fS->more.empty())) {
     const ArrangeScreen::Range* q = &fS->range;

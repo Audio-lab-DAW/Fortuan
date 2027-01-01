@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the screen under the window (Ilja, 30 Dec 2026; docs/native-ui/screens.md): finds out what it is, tells the
 // drawing (core/ui/screen_profile.h), and keeps what belongs to one screen: the interface size and its kind when picked by hand.
 #pragma once
@@ -27,7 +30,8 @@ class Screens {
   bool unknown() const { return !fInfo.id.empty() && fFound.sure != Sure::Yes && fPrefs.text("screen.kind") == "auto"; }
   bool asks() const { return !fInfo.id.empty() && fFound.sure != Sure::Yes; }  // the setup asks: the screen could not be recognised
   double normal() const;              // what a new screen gets, and "Normal" in the setup
-  double natural() const;             // the interface size that fits this screen (look.zoom), in a clean step
+  double natural() const;             // the size picked elsewhere made the same real size here, in a clean step
+  double smallest() const;            // below this nothing can be read here: no size goes under it
   double step(double zoom) const;     // the nearest size at which eight points are a whole number of pixels
   std::string line() const;           // what it is, in words, for Settings and reports
 

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RST-A): the layout of the track headers, as in the web app's Track controls (hcz*, ufGd*, lfHg*,
 // lfPt*): every part of a header (icon, name, level meter, faders, buttons) sits on a grid of 10 x 5 squares, the colour
 // strip on one side. One shared layout for all tracks, one more for small tracks (Compact), and a track's own moves in the
@@ -116,6 +119,7 @@ struct HdrState {
   bool split = false;             // split stereo pan: its two sides, and the one in the hand
   SplitPan::Sides sides;
   SplitPan::Part held = SplitPan::None;
+  bool tog = false;               // a group whose tracks are edited together: two rings before the name
   TrackSign sign;                 // before the name, where the layout has no picture
   int lanes = 0;
   bool used = false;              // R: the track has automation

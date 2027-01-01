@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "rest/clip_lanes.h"
 
 #include <algorithm>
@@ -309,7 +312,7 @@ void Lanes::paint(SkCanvas* c, const Ctx& x, const SkRect& r) {
     if (b.isEmpty()) continue;
     const bool on = i == VReverse && k->rev, held = fHeld == Foot && fValue == i;
     c->drawRRect(cornered(b, 3), fillP(on ? th.accentFill : held ? mix(th.ink, th.panel, .12f) : th.panel));
-    c->drawRRect(cornered(b.makeInset(.5f, .5f), 3), lineP(held ? th.accent : th.line));
+    ui::frameRR(c, cornered(b.makeInset(.5f, .5f), 3), held ? th.accent : th.line);
     const std::string t = valueText(i);
     const float y = b.centerY() + 3.5f;
     if (*kName[i]) {

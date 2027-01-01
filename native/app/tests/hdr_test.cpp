@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: HDR light (core/ui/hdr.h). The plan, that nothing changes where HDR is off or nothing shines, that lit
 // things really pass white in a float picture, and that Windows' linear picture gets the system's white. No window.
 #include <cmath>

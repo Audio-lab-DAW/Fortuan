@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NGP7 part C): DAWproject export / import, the send bundle with notes pinned to bars, signing the
 // files you save, a device from a file, the Sampler's zones and round robin, the warp tool.
 #include <algorithm>
@@ -10,6 +13,7 @@
 #include <random>
 
 #include "arrange/arrange.h"
+#include "copies/copies.h"
 #include "devices/catalog.h"
 #include "devices/song_link.h"
 #include "edits.h"
@@ -154,10 +158,15 @@ void fillBundle(AppCore& app, Sheet* sh) {
     song::Song* S = songOf(*ap);
     if (!S) return;
     if (S->path.empty() || S->dirty()) { ap->ui().notify("Save the song first: the bundle takes the saved file.", 2); return; }
-    ap->host().saveFileDialog(fs::path(S->path).stem().string() + " bundle.zip", [ap](std::string out) {
-      std::string err;
-      if (!out.empty() && !saveBundle(*ap, out, err)) ap->ui().notify("Bundle failed: " + err, 3);
-      else if (!out.empty()) ap->ui().notify("Bundle saved: " + fs::path(out).filename().string(), 1);
+    copies::leave(*ap, [ap](bool go) {
+      song::Song* S = songOf(*ap);
+      if (!go || !S) return;
+      if (S->dirty() && !ap->arrangement()->save()) return;  // copies were taken out
+      ap->host().saveFileDialog(fs::path(S->path).stem().string() + " bundle.zip", [ap](std::string out) {
+        std::string err;
+        if (!out.empty() && !saveBundle(*ap, out, err)) ap->ui().notify("Bundle failed: " + err, 3);
+        else if (!out.empty()) ap->ui().notify("Bundle saved: " + fs::path(out).filename().string(), 1);
+      });
     });
   });
   sh->note->setText("Notes are pinned to bars and saved in the song. The bundle is one ZIP: the song, its audio and the notes as text.");
@@ -368,6 +377,27 @@ void installC(AppCore& app, Reg& C) {
     ap->host().openFileDialog([ap](std::vector<std::string> paths) {
       if (paths.empty()) return;
       if (imports::foreignApp(paths[0]) != "REAPER") { ap->ui().notify("Not a REAPER project (.rpp)", 2); return; }
+      openOtherApp(*ap, paths[0]);
+    });
+  });
+  C("file.importFlStudio", "Open FL Studio project…", "File", "fl studio fruity loops project flp import open other app daw", [ap] {
+    ap->host().openFileDialog([ap](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      if (imports::foreignApp(paths[0]) != "FL Studio") { ap->ui().notify("Not an FL Studio project (.flp)", 2); return; }
+      openOtherApp(*ap, paths[0]);
+    });
+  });
+  C("file.importStudioOne", "Open Studio One song…", "File", "studio one presonus fender song import open other app daw", [ap] {
+    ap->host().openFileDialog([ap](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      if (imports::foreignApp(paths[0]) != "Studio One") { ap->ui().notify("Not a Studio One song (.song)", 2); return; }
+      openOtherApp(*ap, paths[0]);
+    });
+  });
+  C("file.importProTools", "Open Pro Tools session…", "File", "pro tools session ptx ptf avid import open other app daw", [ap] {
+    ap->host().openFileDialog([ap](std::vector<std::string> paths) {
+      if (paths.empty()) return;
+      if (imports::foreignApp(paths[0]) != "Pro Tools") { ap->ui().notify("Not a Pro Tools session (.ptx, .ptf)", 2); return; }
       openOtherApp(*ap, paths[0]);
     });
   });

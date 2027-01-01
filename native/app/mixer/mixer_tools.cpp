@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 8, part 2): the Mixer's tools. Cables dragged between strips, VCA faders, mix
 // snapshots, the routing map and the headroom guard. Same song data as the page: S.vca [{id,n,db,mute}] + t.vca,
 // S.snaps [{id,name,at,d:{tracks:{id:{vol,pan,mute,solo,sends,pre,fx:{fxid:{on,p}}}},master}}], S.hg {on,thr,tau,g}.
@@ -297,7 +300,7 @@ class VcaRow : public View {
     if (!v) return;
     View* h = add<View>();
     h->row().alignItems(1).gap(6);
-    h->add<Label>(v->name, 2, Label::Ink, 600)->width(120);
+    h->add<Label>(v->name, 2, Label::Ink, 600)->typed().width(120);
     fDb = h->add<Label>(dbStr(v->db), 1, Label::Lab);
     fDb->width(64);
     h->add<View>()->grow();
@@ -327,6 +330,7 @@ class VcaRow : public View {
         if (t.kind == "return" || t.vca == fId) continue;
         MenuItem it;
         it.label = t.name + (t.vca.empty() ? "" : " (moves from another VCA)");
+        it.typed = true;
         int ti = (int)i;
         it.run = [this, ti] { fP->song()->label("VCA member"); fP->song()->setTrackVca(ti, fId); fP->commit(true); fRefill(); };
         items.push_back(it);

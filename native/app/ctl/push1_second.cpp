@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Push 1's pads as a second screen, and the quick ways to things (Ilja's picks of 25 Dec 2026, docs/native-ui/push.md).
 // A View lies over what the pads play while a button is held: the map of pages (Select), the map of the song (Session), the bars of
 // the loop (Shift + Play), the clip's notes (Clip), what can be deleted (Delete), the history (Undo), how many copies (Duplicate),
@@ -9,6 +12,7 @@
 #include <cstdlib>
 
 #include "ctl/push1.h"
+#include "ctl/song_pads.h"
 #include "ctl/push_help.h"
 #include "frame/store.h"
 #include "midiwin/midiwin.h"
@@ -462,7 +466,6 @@ void Push1::wantViewScreen(Want& w) const {
       std::vector<std::string> n;
       for (int k = 0; k < pic::kPages; k++) n.push_back(pic::info((pic::Id)k).name);
       for (int r = 0; r < 4; r++) L[(size_t)r] = four(n, r * 4, pageNow());
-      w.wide = true;
       return;
     }
     case View::Song: {
@@ -470,7 +473,6 @@ void Push1::wantViewScreen(Want& w) const {
       int here = -1;
       for (auto& p : parts) { if (fM.beat() >= p.start && fM.beat() < p.start + p.len) here = (int)n.size(); n.push_back(p.name); }
       L = {cells4({"Song", bar, parts.empty() ? "No parts yet" : "Press a part", "Let go: back"}), "", four(n, 0, here), four(n, 4, here)};
-      w.wide = true;
       return;
     }
     case View::Loop: {
@@ -659,6 +661,7 @@ void Push1::teach(const std::string& line) {
 }
 
 std::string Push1::buttonText(int cc) const {
+  if (songOn()) return cc >= p1::Row1 && cc < p1::Row1 + 8 ? perform::macroName(perform::macroAt(cc - p1::Row1, 0)) : cc >= p1::Row2 && cc < p1::Row2 + 8 ? perform::macroName(perform::macroAt(cc - p1::Row2, 1)) : "";
   const auto ts = fM.tracks();
   if (cc >= p1::Row1 && cc < p1::Row1 + 8) {
     const int x = cc - p1::Row1;
@@ -683,6 +686,7 @@ void Push1::stripMsg(float v) {
   fStripV = v;
   if (onStrip && fStripDown) onStrip();
   if (fView == View::Help) { fHelpId = "strip"; return; }
+  if (songOn()) { if (fStripDown) fHub.songPads().follow(v + 1); return; }
   if (mode() == Mode::Chord && !setsOpen() && fM.chordMatch()->cm.harm() && fStripDown) {  // the strip strums the chord that is held
     const auto n = fM.chordMatch()->strumNotes();  // none = no chord is held: the strip bends
     if (!n.empty()) {
@@ -709,15 +713,22 @@ void Push1::stripLeft() {
   for (int t : playTracks()) fM.bend(t, 0);
 }
 void Push1::wantStrip(Want& w) const {
+  // a dial in the hand: the strip says its value, in the picture of its kind. A finger on the strip has it for itself
+  if (!fStripDown && fTurned.t >= 0 && fHub.now() - fTurned.t <= kTurnShow) {
+    if (const CParam p = fM.param(fTurned.id); p.valid()) {
+      const bool volume = fTurned.id.rfind("hd:", 0) == 0 || fTurned.id == "ms" || hasWord(p.name, {"volume", "level", "gain", "output"});
+      const auto kind = p.bipolar || fTurned.id.rfind("hp:", 0) == 0 || hasWord(p.name, {"pan"}) ? StripShows::Middle
+                        : volume ? StripShows::Level : hasWord(p.name, {"cutoff", "freq"}) ? StripShows::Dot : StripShows::Bar;
+      w.strip = stripPicture(kind, (float)p.norm);
+      return;
+    }
+  }
   if (playTracks().empty() && mode() != Mode::Chord) return;
   const float at = (fStripV + 1) / 2;
-  const bool strum = mode() == Mode::Chord && !setsOpen() && !fM.chordMatch()->strumNotes().empty();
-  for (int i = 0; i < 24; i++) {
-    uint8_t& l = w.strip[(size_t)i];
-    if (strum) l = i / 2 == fStripAt ? 3 : i % 2 ? 1 : 0;  // twelve strings
-    else if (fO.strip == 1) l = i < at * 24 - .01f ? 3 : 0;
-    else l = std::fabs(i - at * 23) < 1.1f ? 3 : std::fabs(i - 11.5f) < 1 ? 1 : 0;
-  }
+  if (mode() == Mode::Chord && !setsOpen() && !fM.chordMatch()->strumNotes().empty())
+    for (int i = 0; i < 24; i++) w.strip[(size_t)i] = i / 2 == fStripAt ? 3 : i % 2 ? 1 : 0;  // twelve strings
+  else
+    w.strip = stripPicture(fO.strip == 1 ? StripShows::Bar : StripShows::Dot, at);
 }
 
 }  // namespace fn::ctl

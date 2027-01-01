@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NTE): the old app's other half of the note editor's bar: Quantize, the Shape menu, the chord
 // Draw stamps, scale lock, the Quantize panel's button, and the Feel (groove pool, humanize, chords of the key), Chance and
 // Slide windows, Generate and Sing; in the docked window as a second row, in the clip as a second round bar. Also the

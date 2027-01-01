@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the theme maker (docs/native-ui/themes.md). Every colour of a theme is computed from five numbers, the
 // theme code that people share:
 //   FT-b.c.w.k.a    brightness 0..100 (over 54 a light theme), contrast 0..100, warmth -100 cool .. 100 warm,
@@ -30,7 +33,11 @@ std::string printThemeCode(const ThemeCode& c);
 struct ThemeFlags {
   bool safe = false;      // mute, solo, record and the levels stay apart for colour-blind eyes
   float accentHue = -1;   // the accent takes this hue (the selected track's); -1 = the theme's own
-  bool operator==(const ThemeFlags& o) const { return safe == o.safe && accentHue == o.accentHue; }
+  int shade = 0;          // Theme brightness: steps darker (-) or brighter (+). A dark theme stays dark, a light one light
+  bool fullTracks = false;  // track colours in full, whatever the theme's Colour says (the app's own default is on)
+  bool pure = false;      // track colours pure and bright (Live, live.clips): nothing pale
+  static constexpr int kShadeSteps = 2;  // each way
+  bool operator==(const ThemeFlags& o) const { return safe == o.safe && accentHue == o.accentHue && shade == o.shade && fullTracks == o.fullTracks && pure == o.pure; }
 };
 
 extern ThemeFlags themeFlags;  // the ones in use; Theme::load reads them, AppFrame::applyLook sets them

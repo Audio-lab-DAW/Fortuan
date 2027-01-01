@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 6): the arrangement's link to the sound engine.
 // The window apps link 421Thalamus in-process (libthalamus, thal_engine.cpp, CMake option FN_ENGINE); the headless tests
 // and the browser build use SimEngine, a clock with the same contract and no sound. The UI never waits on the engine:
@@ -13,12 +16,15 @@
 #include <unordered_map>
 #include <vector>
 
+#include "song/live_event.h"
 #include "song/measure.h"
 #include "song/tempo.h"
 
 namespace al::mm {
 struct Result;
 }
+namespace fn::perform { class Deck; }  // perform/deck.h
+
 namespace fn::song {
 
 struct Meter {
@@ -192,11 +198,14 @@ class Engine {
   virtual void playPull(std::function<void(float* left, float* right, int frames)> f) { (void)f; }
   std::function<void()> beforePlay;   // called just before the song is told to play (whoever holds the output gives it back)
   virtual bool playing() const = 0;
-  virtual double beat(double now) = 0;        // the beat heard now (now = the UI frame clock, seconds)
+  virtual double beat(double now) = 0;        // the beat the engine is at (now = the UI frame clock, seconds); it is heard late() later
+  // How long after that the ear hears it: the sound card, Bluetooth, what the song's effects hold back. The picture waits that long
+  // (ArrangeScreen::beatNow); the levels come that late by themselves. 0 where beat() is the heard one already (Live with parts).
+  virtual double late() { return 0; }
   virtual double bpm() const = 0;
   // The beat heard `age` seconds ago (the output's latency taken off): where a note played then belongs. NaN = not playing.
   // pass = how often the loop had come round by then (0 = the first time through) since playback started.
-  virtual double heardBeat(double age, int* pass = nullptr) { (void)age; if (pass) *pass = 0; return NAN; }
+  /* age < 0: what sounds soon */ virtual double heardBeat(double age, int* pass = nullptr) { (void)age; if (pass) *pass = 0; return NAN; }
   virtual uint32_t pass() { return 0; }       // which pass of the song plays (thal::pass), for dots with a random range
   virtual void refreshLatency() {}            // a recording starts: the output's latency is read again
   // Per track id, the meters since the last call; false when nothing new arrived. The master comes as id "@master".
@@ -228,7 +237,7 @@ class Engine {
     (void)seconds;
     return ready();
   }
-  // the sound card: {"ev":"devices"} (one came or went), "default-output", "rate", "buffer", "roundtrip" (the measured delay)
+  // the sound card: {"ev":"devices"} (one came or went), "default-output", "rate", "buffer", "roundtrip", "keydelay" (the measured delays)
   std::function<void(const std::string& line)> onDevice;
   // `ready` is called from an engine thread when something waits for poll() and nothing did before, so that the app can
   // sleep at rest and still hear about answers and events. It must only post a message to the UI thread.
@@ -244,7 +253,9 @@ class Engine {
   // the names of a plug-in's own presets, read into a file in such a process too (plugPresets there, the format of its lines)
   using PresetNames = WindowPicture;
   virtual PresetNames presetNames() const { return {}; }
-  virtual void setPluginsApart(bool) {}                 // Linux: each maker's plug-ins in a process of their own (engine/plug/apart.h)
+  virtual void setPluginsApart(bool) {}                 // plug-ins in processes of their own (engine/plug/apart.h)
+  virtual void setPluginRooms(const std::vector<std::string>& alone, const std::vector<std::string>& proven) { (void)alone; (void)proven; }  // "path|uid": each in one of its own; all together in one
+  virtual std::vector<unsigned long> pluginProcesses() const { return {}; }  // the pids of those processes
   virtual void setPluginsOff(bool) {}                   // safe mode: no plug-in loads from now on
   // the automation lanes the engine plays itself (its 'auto' command; Song::autoListJson)
   // Clip launching (the 'clips' command, switched on the frame, no reload): a track's clips replaced by nodeJson
@@ -317,7 +328,7 @@ class Engine {
   // the level at each device of the track whose devices are in sight ("" = none, "@master"): the engine measures only that one. peak:
   // of what comes out (0..1 and over), louder: how many dB the device makes the sound louder, over about a second (0 while it is
   // silent), in and out: how loud it is there (dB). "inst": what the instrument gives. The newest of each since the last call, by the devices' ids (false = none).
-  struct DeviceLevel { std::string id; float peak = 0, louder = 0, in = -120, out = -120; };
+  struct DeviceLevel { std::string id; float peak = 0, louder = 0, in = -120, out = -120; std::vector<float> sound = {}; };  // sound: what went in and came out (devices/sound_view.h)
   virtual void showLevels(const std::string& track) { levelsOf = track; }
   virtual bool deviceLevels(std::vector<DeviceLevel>& out) { (void)out; return false; }
   std::string levelsOf;
@@ -348,11 +359,15 @@ class Engine {
   // and the sound card's buffer is small meanwhile); the song itself stays in time
   void reducedLatency(bool on) { if (on != lowMonitor) { lowMonitor = on; sendLiveTracks(); } }
   bool lowMonitor = true;
+  // the setting audio.skipSlow: a track that is played or sung on leaves out its own effects that would delay it by more than
+  // this many milliseconds (0 = none are left out)
+  void skipSlow(double ms) { if (ms != slowMs) { slowMs = ms; sendLiveTracks(); } }
+  double slowMs = 0;
   int liveSent = 0;
   // how late everything is (the engine's {"cmd":"lat"}): asked when the pointer comes over a device, at most twice a second
   struct Latencies {
     double rate = 0;
-    struct Track { int inst = 0, all = 0; bool low = false; std::vector<int> fx; };
+    struct Track { int inst = 0, all = 0; bool low = false; std::vector<int> fx, skip; };  // skip: effects left out while the track is played
     std::map<std::string, Track> tracks;  // by track id, "@master"
   } latencies;
   void askLatencies();
@@ -444,11 +459,15 @@ class Engine {
   virtual void playScrub(std::shared_ptr<const std::vector<float>> L, std::shared_ptr<const std::vector<float>> R, double rate, double from) { (void)L; (void)R; (void)rate; (void)from; }
   virtual void moveScrub(double sec) { (void)sec; }
   virtual void endScrub() {}
+  virtual void padSong(std::shared_ptr<perform::Deck> d) { (void)d; }  // a song played from the pads sounds beside this one
   // the reference track (rest/references.cpp): from `at` seconds, past the meters and before the listening modes; L null = stop.
   // referenceLevel: true = the reference is heard and the mix runs on unheard
   using Samples = std::shared_ptr<const std::vector<float>>;
   virtual void referencePlay(Samples L, Samples R, double rate, double at) { (void)R; (void)rate; if (L) { ++refPlays; refAt = at; } else ++refStops; }
   virtual void referenceLevel(bool on, float gain) { refOn = on; refGain = gain; }
+  // the mix's listening level: the assistant's versions compared at one loudness. Heard only, never exported
+  virtual void mixTrim(float gain) { trimNow = gain; }
+  float trimNow = 1;
   int refPlays = 0, refStops = 0;
   double refAt = 0;
   bool refOn = false;
@@ -458,6 +477,11 @@ class Engine {
   struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
   virtual void syncOut(bool on, bool clock, bool mtc, double fps) { (void)on; (void)clock; (void)mtc; (void)fps; }
   virtual size_t syncDrain(std::vector<SyncMsg>& out) { (void)out; return 0; }
+  // audio time code, LTC (thalamus.h: LtcWant, LtcNow). Without a sound engine: tests read `ltcWant` and put what arrives into `ltcSim`
+  struct LtcWant { bool send = false; int out = 1, rate = 2; double levelDb = -12, startSec = 0, sendLateMs = 0, followLateMs = 0; bool follow = false; std::string inUid; int in = 0; double freewheelMs = 500; } ltcWant;
+  struct LtcNow { bool sending = false, following = false, locked = false, inputOpen = false; double sendSec = -1, heardSec = -1, errMs = 0; int heardRate = 2, outChannels = 0, inChannels = 0; float inPeak = 0; std::string why; } ltcSim;
+  virtual void ltcSet(const LtcWant& w) { ltcWant = w; }
+  virtual LtcNow ltcNow() { return ltcSim; }
   // the notes of the instrument Outboard for the synths on the desk: `port` the name of the MIDI output, ns 0 = at once. One thread
   struct HardwareNote { int64_t ns = 0; std::string port; unsigned char b[3] = {}; };
   virtual size_t hardwareDrain(std::vector<HardwareNote>& out) { (void)out; return 0; }
@@ -536,13 +560,10 @@ class Engine {
   // the takes as far as they are on the disk now, while the recording goes on: the same answer as recordStop's
   virtual void recordNow(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
   virtual void recordStop(std::function<void(bool, std::string)> done) { done(false, "not recording"); }
-  // A note played live by a controller (stage 12): kind "on" | "off" | "press" | "bend" | "cc"; the engine's live queue.
-  virtual void live(const std::string& trackId, const char* kind, int p, double v) { (void)trackId; (void)kind; (void)p; (void)v; }
-  // A way to sound a key from a MIDI system's own thread, before the app's thread hears of it; empty = there is none.
-  virtual std::function<void(const std::string&, bool, int, float)> directNotes() { return {}; }
-  // One finger of an MPE controller: channel 0..15, kind "on" | "off" | "bend" (semitones) | "press" (0..1). The finger's note
-  // moves alone on a track of Song::mpeTracks; on any other track it plays without the bend.
-  virtual void mpe(const std::string& trackId, const char* kind, int channel, int p, double v) { (void)trackId; (void)kind; (void)channel; (void)p; (void)v; }
+  // What is played live, the app's thread: a finger's note moves alone on a track of Song::mpeTracks, on any other it plays without the bend.
+  virtual void live(const std::string& trackId, const LiveEvent& e) { (void)trackId; (void)e; }
+  // The same from any thread, before the app's thread hears of it (a MIDI system's own); empty = there is none.
+  virtual LiveSink liveSink() { return {}; }
 
  protected:
   TempoMap fMap;

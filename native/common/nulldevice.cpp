@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The null device (task NB-R2): the same device layer as coreaudio.cpp, for machines without Core Audio (Linux
 // CI, a build machine with no sound card). Two pretend outputs that behave like the user's two DACs in the ways
 // the engine has to respect:
@@ -9,7 +12,7 @@
 // /path.wav.2.wav and so on.
 // nullExternal() changes a device as another program would (rate, volume, unplug, a new uid): the watcher then tells the
 // engine on its own thread, like a HAL listener. The engine's "null" command reaches it (Linux builds only).
-#ifndef __APPLE__
+#if !defined(__APPLE__) || defined(AL_NULL_CARD)   // AL_NULL_CARD: the Mac checks of a pulled-out card
 #include <cmath>
 #include "coreaudio.h"
 #include "json.h"
@@ -61,6 +64,7 @@ void post(const char* what, uint32_t dev) {
 }
 }  // namespace
 
+static std::atomic<double> gFast{1.0};   // "null" change "fast": the card asks this many times more often than its rate says
 static std::atomic<int> gClockJump{0};   // "null" change "clock-jump": frames the pretend device's clock leaves out once
 static uint32_t gDefault = 1;   // task NB N0: the system default output, changed by "null" change "default" (as the user in System Settings)
 uint32_t defaultOutputDevice() { std::lock_guard<std::mutex> g(gLock); return find(gDefault) ? gDefault : find(1) ? 1 : find(2) ? 2 : 0; }
@@ -125,6 +129,7 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     if (changed) post("buffer", dev);
     return true;
 }
+bool setCycleUsage(uint32_t dev, double use) { return getenv("AL_NULL_CYCLE") && deviceThere(dev) && use >= .1 && use <= 1; }   // tests: a card that can call later (the number alone; its calls stay as they are)
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); if (!d) { err = "no such device"; return false; }
     int me = (int)getpid();
@@ -304,6 +309,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             uint64_t ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
             self->callbacks++; self->framesTotal += made; self->sumNs += ns;
             if (ns > self->worstNs.load()) self->worstNs = ns;
+            if (ns > self->peakNs.load()) self->peakNs = ns;
             if (lateHoles && ns > (uint64_t)(n / rate * 1e9)) for (int c = 0; c < 2; c++) std::fill(out[c], out[c] + n, 0.f);
             if (made < self->minFrames.load()) self->minFrames = made;
             if (made > self->maxFrames.load()) self->maxFrames = made;
@@ -343,7 +349,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             if (r->recording && recAll) { r->rec.sr = (int)rate; r->rec.ch = all; for (uint32_t i = 0; i < n; i++) for (int c = 0; c < all; c++) r->rec.data.push_back(wide[(size_t)c][i]); }
             else if (r->recording) { r->rec.sr = (int)rate; for (uint32_t i = 0; i < n; i++) { r->rec.data.push_back(L[i]); r->rec.data.push_back(R[i]); } }
             static const double off2 = getenv("AL_NULL_PPM2") ? atof(getenv("AL_NULL_PPM2")) * 1e-6 : 0;   // tests: the second card's crystal is this much faster
-            next += std::chrono::nanoseconds((int64_t)(1e9 * n / (rate * (self->dev == 2 ? 1 + off2 : 1))));
+            next += std::chrono::nanoseconds((int64_t)(1e9 * n / (rate * gFast.load() * (self->dev == 2 ? 1 + off2 : 1))));
             auto now = clk::now();
             if (next < now - std::chrono::milliseconds(50)) { self->overloads++; next = now; }   // fell far behind: count it, as the HAL does
             std::this_thread::sleep_until(next);
@@ -372,6 +378,8 @@ std::string nullExternal(const std::string& what, double value, uint32_t dev) {
       NullDev* d = nullptr; for (auto& x : devs()) if (x.id == dev) d = &x;
       if (!d) return "no such device";
       if (what == "rate") { bool ok = false; for (double r : d->rates) if (r == value) ok = true; if (!ok) return "the device does not offer that rate"; if (d->rate == value) return ""; d->rate = value; d->buffer = std::min(d->buffer, nullMax(*d)); ev = "rate"; }
+      else if (what == "rate-quiet") { d->rate = value; return ""; }   // the rate changes and no notice comes
+      else if (what == "fast") { gFast = value > 0 ? value : 1.0; return ""; }
       else if (what == "volume") { if (!d->volume) return "this device has no volume"; d->vol = value; ev = "volume"; }
       else if (what == "unplug") { d->present = false; if (d->hogPid != -1) d->hogPid = -1; ev = "devices"; }
       else if (what == "plug") { d->present = true; ev = "devices"; }

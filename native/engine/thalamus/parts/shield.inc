@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, after render.inc.
 // The dropout shield (Ilja, 31 Dec 2026). A block that is not ready in time was a hole in the sound: an instrument too heavy for one
 // block, a plug-in that stops to think, memory that has to come back from the disk. Now the sound card's own thread does not
@@ -33,14 +36,14 @@ struct Shield {
     std::atomic<float> share{1.f};                                  // how much of a block's time the card leaves us (1 = all of it)
     // ---- the block on its way. posted belongs to the card's thread, done to the sound thread
     std::atomic<uint64_t> posted{0}, done{0}; struct Ask { int64_t ns = 0; int frames = 0; } ask[LATE];
-    std::vector<float> bL, bR; int bGap = -1; al::DueGate go, back; std::thread t; std::atomic<bool> run{false};
+    std::vector<float> bL, bR; int bGap = -1; LtcStamp bLtc; al::DueGate go, back; std::thread t; std::atomic<bool> run{false};
     // ---- what renderBlock says at its end (sideband of the block: the thread that has it)
     struct Side { bool fits = false, band = false; uint64_t runNo = 0; long long end = 0; int n = 0, quantum = 128; struct { int node, late; } in[Eng::TBN]; } side;
     // ---- the card's thread
     std::vector<float> hL, hR, xL, xR, pL, pR, cL, cR; uint64_t hN = 0, steady = 0;   // steady: frames since the sound last jumped (then the band is not in line with it)
     al::CarryOn carry; bool carrying = false, bandOn = false; float gL = 0, gR = 0; Side from; long long gone = 0; bool eased = false; int calm = 0; double often = 0;   // eased: the last block that was asked for is still to be heard
     std::atomic<int> peek{0};   // a look at the queue that is rendered ahead: quiesce() waits for it
-    std::atomic<uint64_t> shielded{0}, late{0}, gaps{0}, holes{0}, withBand{0}, easedN{0}, tookNs{0}; std::atomic<bool> easedNow{false};
+    std::atomic<uint64_t> shielded{0}, late{0}, gaps{0}, holes{0}, withBand{0}, easedN{0}, tookNs{0}, tookPeak{0}; std::atomic<bool> easedNow{false};
     int64_t due = 0; std::atomic<uint64_t> missed{0}, workNs{0};   // too late although the shield did its work in time: the card's own thread was woken late (nothing can cover that); and the longest it ever took to fill a hole
     std::atomic<int> stallUs{0}, swapUs{0}, stallEvery{0}; int stallN = 0;
     void make() { if (!hL.empty()) return; for (auto* v : {&hL, &hR}) v->assign(HIST, 0.f); for (auto* v : {&bL, &bR, &cL, &cR}) v->assign(MOST, 0.f); for (auto* v : {&xL, &xR, &pL, &pR}) v->assign(HIST, 0.f); carry.make(384000); }
@@ -48,6 +51,12 @@ struct Shield {
 static thread_local int64_t tlBlockNs = 0;
 // the moment the sound card asked for the block that is being rendered (a late one is rendered some ms after that)
 static int64_t blockNs() { return tlBlockNs ? tlBlockNs : steadyNs(); }
+// until when a plug-in of its own process may take in that block (0: as long as it likes): seven tenths of it, the rest is for what comes after
+static int64_t blockDue(int64_t askedNs, int frames) {
+    if (shieldPatient()) return 0;
+    const double period = frames / std::max(8000.0, E.rate.load(std::memory_order_relaxed)) * 1e9;
+    return askedNs + (int64_t)(period * (SHD.easedNow.load(std::memory_order_relaxed) ? 1.7 : 0.7));   // eased: a block more
+}
 static bool shieldBusy() { return SHD.done.load(std::memory_order_acquire) != SHD.posted.load(std::memory_order_acquire); }   // the sound thread has a block in hand
 static uint64_t shieldLate() { return SHD.holes.load(std::memory_order_relaxed); }
 
@@ -151,7 +160,7 @@ static void shieldThread() {
         }
         if (wj.joined && (d & 255) == 0 && workgroupCancelled(wj)) in = 0;   // (joined again when this block is out)
         const Shield::Ask a = H.ask[d % Shield::LATE]; float* out[2] = {H.bL.data(), H.bR.data()};
-        const int64_t t0 = steadyNs(); tlBlockNs = a.ns; shieldStall(); renderBlock(out, a.frames); tlBlockNs = 0; H.bGap = E.gapAt; H.tookNs.store((uint64_t)(steadyNs() - t0), std::memory_order_relaxed);
+        const int64_t t0 = steadyNs(); tlBlockNs = a.ns; shieldStall(); renderBlock(out, a.frames); tlBlockNs = 0; H.bGap = E.gapAt; H.bLtc = gLtcStamp; { const uint64_t took = (uint64_t)(steadyNs() - t0); H.tookNs.store(took, std::memory_order_relaxed); if (took > H.tookPeak.load(std::memory_order_relaxed)) H.tookPeak.store(took, std::memory_order_relaxed); }
         H.done.store(d + 1, std::memory_order_release); H.back.open();
     }
     if (wj.joined) leaveDeviceWorkgroup(wj);
@@ -160,30 +169,34 @@ static void shieldRun() { if (!SHIELD_HERE || SHD.run.load()) return; SHD.make()
 static void shieldEnd() { if (!SHD.run.load()) return; SHD.run = false; SHD.go.open(); if (SHD.t.joinable()) SHD.t.join(); }
 // the stream has stopped: a late block may still be on its way
 static void shieldIdle() { for (int i = 0; SHD.run.load() && SHD.done.load(std::memory_order_acquire) != SHD.posted.load(std::memory_order_acquire) && i < 40000; i++) std::this_thread::sleep_for(std::chrono::microseconds(50)); }
+// the card is gone and the song goes on without it (parts/standin.inc): what was heard last is no longer in line with the song, and a
+// block still kept for the next call is old. No stream runs, so the card's side is ours
+static void shieldForget() { if (!shieldBusy()) { SHD.eased = false; SHD.easedNow = false; SHD.carrying = false; SHD.bandOn = false; SHD.steady = 0; SHD.calm = 0; SHD.often = 0; } }
 static std::string shieldJson() {
     Shield& H = SHD;
     return "{\"on\":" + std::string(tf(H.on.load())) + ",\"active\":" + tf(H.ready.load() != 0 && H.ready.load() == H.want.load()) + ",\"blocks\":" + std::to_string(H.shielded.load()) + ",\"holes\":" + std::to_string(H.holes.load()) + ",\"late\":" + std::to_string(H.late.load()) +
            ",\"gaps\":" + std::to_string(H.gaps.load()) + ",\"withBand\":" + std::to_string(H.withBand.load()) + ",\"eased\":" + std::to_string(H.easedN.load()) + ",\"easedNow\":" + tf(H.easedNow.load()) + ",\"missed\":" + std::to_string(H.missed.load()) + ",\"workUs\":" + std::to_string(H.workNs.load() / 1000) + "}";
 }
 
-// what the sound card calls
-static void render(void*, float** out, int, int frames) {
+// what the sound card calls (render, below); ltc: the block it got, for the time code, when it came in time
+static void renderShielded(float** out, int frames, LtcStamp& ltc, bool& have) {
     Shield& H = SHD; const int64_t t0 = steadyNs();
+    auto direct = [&] { renderBlock(out, frames); ltc = gLtcStamp; have = true; };
     if (!H.run.load(std::memory_order_acquire) || frames > Shield::MOST) {   // no sound thread (the command line, the browser), or a block larger than any
         if (H.run.load() && H.done.load(std::memory_order_acquire) != H.posted.load(std::memory_order_relaxed)) { for (int c = 0; c < 2; c++) std::fill(out[c], out[c] + frames, 0.f); return; }
-        renderBlock(out, frames); return;
+        direct(); return;
     }
     const uint64_t p = H.posted.load(std::memory_order_relaxed); const bool idle = H.done.load(std::memory_order_acquire) == p;
     const double period = frames / std::max(8000.0, E.rate.load(std::memory_order_relaxed)) * 1e9;
     auto post = [&] { H.ask[p % Shield::LATE] = {t0, frames}; H.posted.store(p + 1, std::memory_order_release); H.go.open(); };
-    auto take = [&] { std::copy(H.bL.begin(), H.bL.begin() + frames, out[0]); std::copy(H.bR.begin(), H.bR.begin() + frames, out[1]); shieldTidy(out[0], out[1], frames, H.bGap, H.from); shieldTook(); };
+    auto take = [&] { std::copy(H.bL.begin(), H.bL.begin() + frames, out[0]); std::copy(H.bR.begin(), H.bR.begin() + frames, out[1]); shieldTidy(out[0], out[1], frames, H.bGap, H.from); shieldTook(); ltc = H.bLtc; have = true; };
     bool fits = true;
     if (idle) {
         fits = H.on.load(std::memory_order_relaxed) && H.side.fits && frames >= 16 && !LNK.on.load(std::memory_order_relaxed) && !LNK.s && !NPK.speaks();
         const int want = fits ? (int)E.dev.load(std::memory_order_relaxed) + 1 : 0;
         if (H.want.load(std::memory_order_relaxed) != want) { H.want.store(want, std::memory_order_release); H.go.open(); }
         fits = want && H.ready.load(std::memory_order_acquire) == want;
-        if (!fits && !H.eased) { const Shield::Side was = H.side; shieldStall(); renderBlock(out, frames); shieldTidy(out[0], out[1], frames, E.gapAt, was); shieldTook(); return; }
+        if (!fits && !H.eased) { const Shield::Side was = H.side; shieldStall(); direct(); shieldTidy(out[0], out[1], frames, E.gapAt, was); shieldTook(); return; }
     }
     H.shielded.fetch_add(1, std::memory_order_relaxed);
     if (H.eased && idle) {   // the block asked for last time is there
@@ -193,7 +206,7 @@ static void render(void*, float** out, int, int frames) {
         if (same) take(); else H.steady = 0;
         H.often = 0; if (on) { post(); return; }
         H.eased = false; H.easedNow = false; if (same) return;
-        if (!fits) { renderBlock(out, frames); shieldTidy(out[0], out[1], frames, E.gapAt, H.from); shieldTook(); return; }
+        if (!fits) { direct(); shieldTidy(out[0], out[1], frames, E.gapAt, H.from); shieldTook(); return; }
     }
     {
         // the card's thread needs a moment for its own work after this: a tenth of the block, more while it upsamples, and as long as
@@ -203,7 +216,7 @@ static void render(void*, float** out, int, int frames) {
         H.due = due;
         const uint64_t mine = H.eased ? p : p + 1; if (!H.eased) post();
         for (;;) {
-            if (H.done.load(std::memory_order_acquire) == mine) { if (!shieldPatient() && steadyNs() - t0 > period - 40000) H.missed.fetch_add(1, std::memory_order_relaxed); H.often *= std::exp(-period / 2e9); if (!H.eased) take(); else if (H.ask[(p - 1) % Shield::LATE].frames == frames) { take(); H.calm = 0; post(); } else break; return; }
+            if (H.done.load(std::memory_order_acquire) == mine) { if (!shieldPatient() && steadyNs() - t0 > H.share.load(std::memory_order_relaxed) * period - 40000) H.missed.fetch_add(1, std::memory_order_relaxed); H.often *= std::exp(-period / 2e9); if (!H.eased) take(); else if (H.ask[(p - 1) % Shield::LATE].frames == frames) { take(); H.calm = 0; post(); } else break; return; }
             const int64_t rest = due - steadyNs(); if (rest <= 0) break;
             if (rest > al::DueGate::SLACK) H.back.waitNs(rest - al::DueGate::SLACK); else al::cpuRelax();
         }
@@ -216,4 +229,9 @@ static void render(void*, float** out, int, int frames) {
     if (H.eased) { H.calm = 0; H.steady = 0; H.often = 0; }   // from here the song stands still through a hole
     const uint64_t work = (uint64_t)(steadyNs() - woke); if (work > H.workNs.load(std::memory_order_relaxed)) H.workNs.store(work, std::memory_order_relaxed);
     if (steadyNs() - t0 > period - 20000 && woke - H.due > 100000) H.missed.fetch_add(1, std::memory_order_relaxed);
+}
+static void render(void*, float** out, int, int frames) {
+    LtcStamp ltc; bool have = false;
+    renderShielded(out, frames, ltc, have);
+    ltcMake(have ? &ltc : nullptr, frames, E.rate.load(std::memory_order_relaxed), NPQ.leadFrames() + NPK.leadFrames());
 }

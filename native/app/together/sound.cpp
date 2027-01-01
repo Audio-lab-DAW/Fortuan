@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: finished sounds of a shared song (together.h). A track whose plug-in or device is not here plays the sound that
 // came with it, so does one that is set to it by hand, and an offer can be listened to. What the engine gets changes, the song
 // never does (song/finished.cpp). Nothing runs for it: it is looked at after a look, a Stop, an edit or a plug-in scan.

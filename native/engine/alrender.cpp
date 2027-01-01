@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // alrender: offline renders through the native engine core (task NB-N3a).
 //   alrender list                                   the device types the core has
 //   alrender latency <catalog.json>                 how late every effect of the app's list is with its first settings: what it

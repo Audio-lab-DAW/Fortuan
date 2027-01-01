@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the look of the note editor's canvas, in a clip and in the window alike (Ilja's picks of 23 Dec 2026,
 // boards F1 and F2 of the note editor redesign): outlined notes with their names, selected notes plain white that light only
 // the edges of the notes around them, a key column with every name and the key's rows lit, the ruler with chord names and the

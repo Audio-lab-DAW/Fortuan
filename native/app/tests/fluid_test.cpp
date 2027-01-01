@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what still moves after Stop moves as smoothly as while the song plays (Ilja, 26 Dec 2026: "when you
 // pause, a lot of the visuals lag"). Plays a benchmark song through the real 421Thalamus on the wall clock (null sound
 // device), stops it, and counts the pictures each moving part is given in every quarter second afterwards.

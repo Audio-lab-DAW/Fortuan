@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 15): analysis and AI, tied together for the app. AppCore makes one AiServices; it owns
 // the job threads, the network and key store, the model store (stems, ONNX Runtime, Cortex), the sample library, the
 // skills registry and the assistant, registers their commands in the ONE command registry and opens their screens:
@@ -70,6 +73,8 @@ struct SongBridge {
   // a render of `song` (a changed copy of the open one) to a WAV file, off the speakers: these tracks (none = all), beats
   std::function<void(const fm::Value& song, const std::vector<std::string>& tracks, double from, double to, double tail,
                      std::function<void(const std::string& wav)> done)> listen;  // "" = it did not work
+  std::function<std::pair<double, double>()> compareRange;             // the beats versions are measured over: the loop, else 8 bars from the playhead
+  std::function<void(float gain)> mixTrim;                              // the mix's listening level (1 = as it is)
   std::function<std::string()> openClip;                               // the clip in the piano roll ("" = closed)
   // the Generate window (generate_window.cpp)
   std::function<std::pair<int, int>()> noteKey;                        // the note editor's key: root, index in pr::scales() (0 = none)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: a picture of Fortuan's own window for the feedback (Ilja, 28 Dec 2026: "press on a button that's called
 // screenshot, and then you can draw a box, like a selection, like on Mac"). Only what Fortuan draws itself: the system is not
 // asked, so it needs no right to record the screen, and other programs and the windows of plug-ins are not in it.

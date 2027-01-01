@@ -1,9 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 16): files, export and recording checks.
 //   fortuan_native_files_test --out DIR [--song FILE]       (exit 0 = every check passed; PNGs and exported files in DIR)
 // Codecs (FLAC / WAV round trips, MP3 frames), loudness (BS.1770 on a sine), the export's post-processing, new audio in a
 // saved .421, the Export window driven with pointer clicks (test clock: the engine's bounce writes a tone), stems, Save
 // As, recording (test clock takes), the Electron hand-over folder. Builds with FN_ENGINE also render Fractals through
 // the linked 421Thalamus (--engine).
+#include "imports/unbuild.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -14,6 +18,7 @@
 #include <string>
 #include <thread>
 
+#include "../../common/wav64.h"
 #include "cmds/more_commands.h"
 #include "tests/sound_samples.h"
 #include "core/app_core.h"
@@ -25,6 +30,7 @@
 #include "devices/song_link.h"
 #include "core/ui/live_sign.h"
 #include "files/files.h"
+#include "files/take_safe.h"
 #include "files/voice_in.h"
 #include "json.h"
 #include "value.h"
@@ -273,6 +279,14 @@ int main(int argc, char** argv) {
     lim.ceiling = -1;
     files::PostReport r2 = files::postProcess(hot, lim);
     check(r2.after.truePeak <= -0.85 && r2.limitedDb < -3, "true-peak limiter: +3 dBFS comes out at or under -1 dBTP (" + fmt(r2.after.truePeak) + ", " + fmt(r2.limitedDb) + " dB)");
+    files::Pcm burst = sine(100, .5, 1.0);  // one loud hit: the limiter opens and closes without a step in its gain
+    for (size_t i = 24000; i < 24300; ++i) burst.L[i] = burst.R[i] = burst.L[i] + 1.2f * (float)std::sin(3.14159265358979 * (double)(i - 24000) / 300);
+    const std::vector<float> raw = burst.L;
+    lim.ceiling = -1;
+    files::postProcess(burst, lim);
+    double step = 0, was2 = 1;
+    for (size_t i = 23000; i < 26000; ++i) if (std::fabs(raw[i]) > .05) { const double g = burst.L[i] / raw[i]; if (std::fabs(raw[i - 1]) > .05) step = std::max(step, std::fabs(g - was2)); was2 = g; }
+    check(step < .03, "the limiter's gain moves without steps (" + fmt(step) + ")");
     files::Pcm held = sine(1000, .8995, 2.0);  // -0.92 dBFS: what a Limiter on the Master at -1 dB may leave
     const std::vector<float> was = held.L;
     lim.allow = .15;
@@ -285,6 +299,51 @@ int main(int argc, char** argv) {
     np.limiter = false;
     files::PostReport r3 = files::postProcess(n, np);
     check(std::fabs(r3.after.samplePeak + 0.1) < 0.02, "peak normalise to -0.1 dBFS (" + fmt(r3.after.samplePeak) + ")");
+  }
+
+  // ---- recordings over 4 GB (common/wav64.h). The big file is a hole, it takes no room on the disk
+  {
+    namespace w64 = al::wav64;
+    const std::string dir = out + "/long", run = dir + "/takes/1/1";
+    fs::remove_all(dir);
+    fs::create_directories(run);
+    auto take = [&](const std::string& name, uint64_t frames, uint64_t said, bool room) {
+      uint8_t h[w64::kRoom];
+      const size_t n = w64::head(h, 48000, 2, said, room);
+      const std::string f = run + "/" + name;
+      std::ofstream(f + ".wav", std::ios::binary).write((const char*)h, (std::streamsize)n);
+      std::error_code ec;
+      fs::resize_file(f + ".wav", n + frames * 8, ec);
+      std::ofstream(f + ".json") << "{\"id\":\"" << name << "\",\"name\":\"" << name << "\",\"take\":1,\"rate\":48000}";
+      return !ec;
+    };
+    const uint64_t four = 4ull * 3600 * 48000, two = 2 * 48000;  // four hours: 5.5 GB
+    check(take("a", four, four - 48000, true) && take("b", four, 1000, true) && take("c", two, 0, true) && take("d", two, 0, false) && take("e", four, 1000, false), "takes as a power cut leaves them");
+    files::WavInfo w;
+    check(files::wavInfo(run + "/a.wav", w) && std::fabs(w.secs - (4 * 3600 - 1)) < 0.01 && w.channels == 2, "a WAV of 5.5 GB says how long it is");
+    {
+      files::TakeSafe safe;
+      safe.open(dir);
+      double s[5] = {};
+      for (auto& l : safe.lost()) for (auto& t : l.takes) s[t.track[0] - 'a'] = t.seconds;
+      check(s[0] == 4 * 3600 && s[1] == 4 * 3600, "a recording of four hours comes back whole: " + fmt(s[0]) + ", " + fmt(s[1]));
+      check(s[2] == 2 && s[3] == 2, "a short one too, also one of an earlier version");
+      check(s[4] > 11000 && s[4] < 11200, "a long one of an earlier version: the first 4 GB");
+    }
+    char tag[5] = {};
+    std::ifstream(run + "/b.wav", std::ios::binary).read(tag, 4);
+    check(std::string(tag) == "RF64" && files::wavInfo(run + "/b.wav", w) && w.secs == 4 * 3600, "its file says so afterwards");
+    // the same header on a small file, read by everything that reads sound
+    uint8_t h[w64::kRoom];
+    w64::head(h, 48000, 2, 1ull << 30, true);
+    std::string b((const char*)h, sizeof h);
+    const float x[6] = {.5f, -.5f, .25f, -.25f, .125f, -.125f};
+    b.append((const char*)x, sizeof x);
+    files::Pcm p;
+    std::string err;
+    check(files::readAudioBytes(b, p, err) && p.L == std::vector<float>{.5f, .25f, .125f} && p.R == std::vector<float>{-.5f, -.25f, -.125f}, "an RF64 file is read, as far as it goes " + err);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
   }
 
   // ---- bugs other AIs claimed that proved real (30 Dec 2026)
@@ -1620,6 +1679,22 @@ int main(int argc, char** argv) {
     ok = x.start(es, out + "/Only stems.wav", 0, err);
     for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
     check(ok && x.ok() && !fs::exists(out + "/Only stems.wav") && x.written().size() > 1, "Stems alone: one file per track, no mix (" + std::to_string(x.written().size()) + " files)");
+    {
+      // Returns: in each stem (as before), separate stems, both
+      const size_t plain = x.written().size();
+      s.setSend(0, s.addReturn(fm::Value(), -1), 0.5);
+      auto stems = [&](const char* mode, const char* name) {
+        es.returnsMode = mode;
+        ok = x.start(es, out + "/" + name + ".wav", 0, err);
+        for (int i = 0; i < 6000 && x.busy(); ++i) { e->poll(); x.poll(); std::this_thread::sleep_for(std::chrono::milliseconds(5)); }
+        return ok && x.ok() ? x.written().size() : 0;
+      };
+      const size_t each = stems("each", "Each"), separate = stems("separate", "Separate"), both = stems("both", "Both");
+      const size_t returns = imports::returnsFor(s).size();
+      check(each == plain && returns > 0 && separate == plain + returns && both == plain + returns,
+            "Returns in each stem add no file; separate and both add one per return (" + std::to_string(plain) + ", " + std::to_string(each) + ", " + std::to_string(separate) + ", " + std::to_string(both) + ")");
+      es.returnsMode = "each";
+    }
 #ifndef _WIN32
     // Capture's sound buffer in the engine: what plays, at the beat it was heard; it stands still in silence; the input too
     {

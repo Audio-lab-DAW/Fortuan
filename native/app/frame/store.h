@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 14): the app's own files in its settings folder ("Fortuan Native", never the Electron
 // app's): settings.json (Prefs), session.json (what to restore), and the crash guard's marker.
 // All writes are atomic (temp file + rename) so a crash never leaves half a file.
@@ -32,6 +35,12 @@ class Prefs {
   bool isDefault(const std::string& id) const { return fVals.find(id) == fVals.end(); }
   void set(const std::string& id, Json v);  // equal to the default = removed (the file holds only changes)
   void reset(const std::string& id);
+  void resetsTo(const std::string& id, std::function<Json()> f) { fResets[id] = std::move(f); }  // a default that depends on the machine
+  Json resetValue(const std::string& id) const {
+    if (auto f = fResets.find(id); f != fResets.end()) return f->second();
+    const Json* d = defaultOf(id);
+    return d ? *d : Json();
+  }
   int changedCount() const { return (int)fVals.size(); }
   std::vector<std::string> changedIds() const;
   std::vector<std::string> definedIds() const;
@@ -40,7 +49,8 @@ class Prefs {
   int observe(std::function<void(const std::string&)> f);
   void unobserve(int token);
   bool save();   // writes settings.json when something changed since the last save
-  bool load();   // reads it; a damaged file is moved aside to settings.json.bad and defaults are used
+  bool load();   // reads it; a damaged file is moved aside to settings.json.bad and the last good copy (.good) is used, else defaults
+  bool recovered = false;  // load() had to use the last good copy
   bool dirty() const { return fDirty; }
   // view state of this run, never saved and gone with these settings (the Settings page looked at last)
   std::map<std::string, int> run;
@@ -48,6 +58,7 @@ class Prefs {
  private:
   std::string fDir;
   std::map<std::string, Json> fDefs, fVals;
+  std::map<std::string, std::function<Json()>> fResets;
   std::vector<std::pair<int, std::function<void(const std::string&)>>> fObs;
   int fNext = 1;
   bool fDirty = false;

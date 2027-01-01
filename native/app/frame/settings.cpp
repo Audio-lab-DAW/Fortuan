@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
+#include "core/lang.h"
 #include "frame/settings.h"
 #include "core/ui/win_tab.h"
 #include "frame/settings_backup.h"
@@ -43,6 +47,10 @@ std::map<std::string, std::function<std::string()>>& settingNotes() {
   return n;
 }
 std::map<std::string, SettingLive>& settingLive() { static std::map<std::string, SettingLive> m; return m; }
+std::function<std::string(const std::string&)>& settingKeys() {
+  static std::function<std::string(const std::string&)> f;
+  return f;
+}
 std::function<void()>& settingsClosed() { static std::function<void()> f; return f; }
 std::map<std::string, std::function<void(ui::View*)>>& settingsTop() { static std::map<std::string, std::function<void(ui::View*)>> m; return m; }
 std::map<std::string, std::function<void(ui::View*)>>& settingsExtra() { static std::map<std::string, std::function<void(ui::View*)>> m; return m; }
@@ -83,6 +91,7 @@ static std::string valueText(const SettingRow& r, const Json& v) {
       }
       return v.str();
     case SettingRow::Slider: case SettingRow::Number:
+      if (r.id == "performance.speed") return v.num() < 0.5 ? "Quiet" : v.num() < 1.5 ? "Steady" : "Fast";
       std::snprintf(b, sizeof b, std::fabs(r.step - std::round(r.step)) < 1e-9 ? "%.0f" : "%.2f", v.num());
       return std::string(b) + r.unit;
     default: return v.str();
@@ -152,7 +161,7 @@ std::vector<std::pair<std::string, std::string>> choices(const SettingRow& r) {
   for (auto& s : optionsOf(r)) {
     size_t bar = s.find('|');
     const std::string value = s.substr(0, bar);
-    o.push_back({value, optionText(value, bar == std::string::npos ? s : s.substr(bar + 1))});
+    o.push_back({value, lang::shown(optionText(value, bar == std::string::npos ? s : s.substr(bar + 1)))});
   }
   return o;
 }
@@ -226,6 +235,7 @@ class RowView : public View {
         fSlider->bipolar = r.lo < 0 && r.lo == -r.hi;  // 0 is the middle: it fills from there
         fSlider->setLook(Slider::Text);
         fSlider->quiet = true;
+        if (r.id == "comfort.nightLevel") fSlider->ramp = {0xffe9edf5, 0xffe8a850, 0xff5a2f18};  // colour: day, evening, night (Ilja's pick NS 2, 30 Dec 2026)
         // where a column is short of room the bar gives way, not the name: the name stays on one line and the bar still
         // begins in the column of the controls
         fSlider->shrink(1);
@@ -239,10 +249,16 @@ class RowView : public View {
         };
         fSlider->format = [this](float v) { return valueText(fRow, Json(sliderAt(v))); };  // what can be typed
         if (r.id == "look.zoom") {
+          // everything behind takes the size while the knob moves; this window only when the hand lets go (Ilja, 31 Dec 2026)
           fSlider->onRelease = true;
-          fSlider->onDrag = [this](float v) { fSlider->setRead(valueText(fRow, Json(sliderAt(v)))); };
+          fSlider->onDrag = [this](float v) {
+            if (fSlider->dragging() && window()) window()->holdSize(this, true);
+            fPrefs.set(fRow.id, Json(sliderAt(v)));
+            fSlider->setRead(valueText(fRow, fPrefs.get(fRow.id)));
+          };
+          fSlider->onLetGo = [this] { if (window()) window()->holdSize(this, false); };
         }
-        fSlider->defaultValue = (float)((r.def.num() - r.lo) / (r.hi - r.lo));
+        fSlider->defaultValue = (float)((fPrefs.resetValue(r.id).num() - r.lo) / (r.hi - r.lo));  // double-click
         break;
       case SettingRow::Number:
         fNumber = ctl->add<NumberField>(r.def.num(), r.lo, r.hi, r.unit, fabs(r.step - std::round(r.step)) < 1e-9 ? 0 : 2);
@@ -269,6 +285,7 @@ class RowView : public View {
         break;
       default: break;
     }
+    if (const std::string keys = settingKeys() ? settingKeys()(r.id) : std::string(); !keys.empty()) ctl->add<Label>(keys, 1, Label::Mut)->oneLine();
     if (told) {
       View* tail = add<View>();
       tail->grow().shrink(1);
@@ -320,10 +337,16 @@ class RowView : public View {
         };
         fSlider->format = [this](float v) { return valueText(fRow, Json(sliderAt(v))); };  // what can be typed
         if (r.id == "look.zoom") {  // Ilja 22 Dec 2026: sized live, the slider moves away under the mouse
+          // everything behind takes the size while the knob moves; this window only when the hand lets go (Ilja, 31 Dec 2026)
           fSlider->onRelease = true;
-          fSlider->onDrag = [this](float v) { fValue->setText(valueText(fRow, Json(sliderAt(v)))); };
+          fSlider->onDrag = [this](float v) {
+            if (fSlider->dragging() && window()) window()->holdSize(this, true);
+            fPrefs.set(fRow.id, Json(sliderAt(v)));
+            fValue->setText(valueText(fRow, fPrefs.get(fRow.id)));
+          };
+          fSlider->onLetGo = [this] { if (window()) window()->holdSize(this, false); };
         }
-        fSlider->defaultValue = (float)((r.def.num() - r.lo) / (r.hi - r.lo));
+        fSlider->defaultValue = (float)((fPrefs.resetValue(r.id).num() - r.lo) / (r.hi - r.lo));  // double-click
         fValue = ctl->add<Label>("", 2, Label::Unit);
         fValue->mono();
         fValue->width(92);
@@ -352,11 +375,42 @@ class RowView : public View {
     sync();
   }
   // the control shows the stored value (called after any change, also from outside)
+  // Settings > Performance: small rows stand behind More (in the pages only, search finds them always); the Energy
+  // saver's own rows are grey while it is off
+  bool small_() const {
+    static const char* const ids[] = {"performance.frameLimit", "performance.mixerRate", "performance.hud", "performance.hudStyle",
+        "performance.halfRes", "performance.lightest", "performance.backgroundRest", "energy.frames", "energy.meters",
+        "energy.look", "energy.motion", "energy.engineRest", "energy.jobs", "energy.lowBattery", "energy.sign"};
+    return std::any_of(std::begin(ids), std::end(ids), [&](const char* id) { return fRow.id == id; });
+  }
+  bool saverOff() const { return fRow.id.rfind("energy.", 0) == 0 && fRow.id != "energy.mode" && fPrefs.text("energy.mode") == "off"; }
+  // Export: a row that says nothing about the file being made is not there (FLAC and MP3 rows while WAV is picked)
+  bool noUse() const {
+    const std::string& id = fRow.id;
+    if (id.rfind("export.", 0) != 0) return false;
+    const std::string f = fPrefs.text("export.format");
+    if (id == "export.flac") return f != "flac";
+    if (id == "export.mp3") return f != "mp3";
+    if (id == "export.bitDepth") return f == "mp3";
+    if (id == "export.dither") return f == "mp3" || fPrefs.text("export.bitDepth") == "32";
+    if (id == "export.normalize") return fPrefs.text("export.loudness") != "off";
+    if (id == "export.ceiling") return !fPrefs.flag("export.truePeak") && fPrefs.text("export.loudness") == "off";
+    if (id == "export.seed") return !fPrefs.flag("export.seedOn");
+    if (id == "export.stemsByGroup" || id == "export.returns") return !fPrefs.flag("export.stems");
+    return false;
+  }
+  bool onlyUsed = false;  // the pages and the Export window; a search finds every row
   void sync() {
     Json v = fPrefs.get(fRow.id);
+    if (fCompact || onlyUsed) setHidden((fCompact && small_() && !fPrefs.flag("performance.more")) || noUse());
+    if (fRow.id.rfind("energy.", 0) == 0 && fRow.id != "energy.mode") {
+      alpha = saverOff() ? 0.4f : 1;
+      if (fToggle) fToggle->grey = saverOff();
+      invalidate();
+    }
     if (fNote && fHint) { const std::string n = fNote(); if (fHint->text() != n) fHint->setText(n); }
     if (fToggle && fToggle->on() != v.boolean()) fToggle->setOn(v.boolean(), false);
-    if (fToggle && fName) fName->setRole(v.boolean() ? Label::Ink : Label::Lab);  // compact: an off switch's name steps back
+    if (fToggle && fName) fName->setRole(v.boolean() && !saverOff() ? Label::Ink : Label::Lab);  // compact: an off switch's name steps back
     for (auto& s : fSegs) s.second->setOn(s.first == v.str());
     if (fSeg) fSeg->setValue(v.str());
     syncChoice(v);
@@ -387,9 +441,9 @@ class RowView : public View {
   }
   // "as fast as the screen" names the rate of the screen the window is on, and the window can go to another one
   bool ofScreen() const { return fChoice && fRow.kind == SettingRow::Choice && fRow.def.str() == "display"; }
-  bool live() const { return fLive || ofScreen(); }
+  bool live() const { return fLive || ofScreen() || (fChoice && ofSound()); }
   void syncLive() {
-    if (ofScreen()) syncChoice(fPrefs.get(fRow.id));
+    if (ofScreen() || (fChoice && ofSound())) syncChoice(fPrefs.get(fRow.id));  // the chosen card went or came back
     if (!fLive) return;
     auto put = [](Label* l, const std::string& s) { if (l && l->text() != s) l->setText(s); };
     if (fRow.kind == SettingRow::Info && fLive->value) put(fValue, fLive->value());
@@ -489,7 +543,27 @@ class RowView : public View {
     double x = fRow.lo + v * (fRow.hi - fRow.lo);
     return std::clamp(std::round(x / fRow.step) * fRow.step, fRow.lo, fRow.hi);
   }
+  // a sound card list can change while it is open (a card plugged in): it is filled again where it stands
+  bool ofSound() const { return fRow.id.rfind("audio.", 0) == 0 && settingChoices().count(fRow.id); }
   void openChoices() {
+    if (ofSound()) {
+      auto list = [prefs = &fPrefs, row = &fRow] {
+        std::vector<ui::MenuItem> items;
+        const std::string cur = prefs->get(row->id).str();
+        for (auto& c : choices(*row)) {
+          ui::MenuItem m;
+          m.label = c.second;
+          m.check = true;
+          m.checked = c.first == cur;
+          m.run = [prefs, id = row->id, v = c.first] { prefs->set(id, Json(v)); };
+          items.push_back(std::move(m));
+        }
+        return items;
+      };
+      const SkRect r = fChoice->winRect();
+      ui::liveMenu(openMenu(*window(), list(), {r.x(), r.bottom() + 2}), list);
+      return;
+    }
     std::vector<ui::MenuItem> items;
     std::string cur = fPrefs.get(fRow.id).str();
     for (auto& c : choices(fRow)) {
@@ -563,6 +637,8 @@ class TabItem : public View {
     fL = add<Label>(std::move(title), 3, Label::Lab);
     row().alignItems(1);
     fL->grow().shrink(1);
+    if (fId == "developer") fL->colorFn = [this](const Theme& t) { return ink(t); };
+    if (fL->colorFn) fL->setRole(Label::Custom);
     fN = add<Label>("", 1, Label::Accent);
     fN->setHidden(true);
     clips = false;
@@ -574,7 +650,7 @@ class TabItem : public View {
     fN->setHidden(!n);
     tip = n ? t + (n == 1 ? " setting on this page differs" : " settings on this page differ") + " from the default" : "";
   }
-  void setOn(bool on) { if (on != fOn) { fOn = on; fL->setRole(on ? Label::OnAccent : Label::Lab); fN->setRole(on ? Label::OnAccent : Label::Accent); invalidate(); } }
+  void setOn(bool on) { if (on != fOn) { fOn = on; if (fL->colorFn) fL->refresh(); else fL->setRole(on ? Label::OnAccent : Label::Lab); fN->setRole(on ? Label::OnAccent : Label::Accent); invalidate(); } }
   void paint(SkCanvas* c, const Ctx& x) override {
     if (fOn || hovered()) {
       SkPaint p;
@@ -582,7 +658,10 @@ class TabItem : public View {
       p.setColor(fOn ? x.th.accentFill : ui::faceBody(withAlpha(x.th.accentFill, 0.35f)));
       c->drawRRect(SkRRect::MakeRectXY(bounds(), ui::ctlCorner(x.th.radius), ui::ctlCorner(x.th.radius)), p);
     }
-    drawTabIcon(c, fId, SkRect::MakeXYWH(10, bounds().centerY() - 7.5f, 15, 15), fOn ? x.th.onAccent : tabColor(fId, x.th));
+    const bool quiet = fL->colorFn != nullptr;
+    if (quiet && hovered() != fLit) { fLit = hovered(); fL->refresh(); }
+    const SkColor icon = quiet ? ink(x.th) : fOn ? x.th.onAccent : tabColor(fId, x.th);
+    drawTabIcon(c, fId, SkRect::MakeXYWH(10, bounds().centerY() - 7.5f, 15, 15), icon);
   }
   bool pointer(const PointerEvent& e, SkPoint) override {
     if (e.kind == PointerEvent::Up && e.button == 0) { fClick(); return true; }
@@ -591,10 +670,21 @@ class TabItem : public View {
   std::string describe() const override { return fL->text(); }
 
  private:
+  // Developer sits almost in the background (Ilja, 1 Jan 2027: "barely readable, but still readable"): a grey worked
+  // out from each theme's own window colour, the plain label colour under the pointer, the usual one when open.
+  SkColor ink(const Theme& t) const {
+    if (fOn) return t.onAccent;
+    if (hovered()) return t.lab;
+    const SkColor ground = t.flat ? t.panel : t.panel2;  // what the Settings window is filled with
+    float share = 0.2f;
+    while (share < 1 && ui::contrast(ui::mix(t.lab, ground, share), ground) < 2.2f) share += 0.02f;
+    return ui::mix(t.lab, ground, share);
+  }
+
   std::function<void()> fClick;
   std::string fId;
   Label *fL, *fN;
-  bool fOn = false;
+  bool fOn = false, fLit = false;
 };
 
 // The foot of the window says in words what the row under the pointer does: its name and default at the left, the
@@ -808,7 +898,7 @@ class SettingsView : public Box {
     if (auto it = settingLive().find(r->id); it != settingLive().end() && it->second.hint) text = it->second.hint();
     if (!option.empty())
       for (auto& o : choices(*r)) if (o.first == option) name += ": " + o.second;
-    if (hasValue(*r)) sub = fPrefs.isDefault(r->id) ? "Default" : "↺ back to " + settingText(r->id, r->def);
+    if (hasValue(*r)) sub = fPrefs.isDefault(r->id) ? "Default" : "↺ back to " + settingText(r->id, fPrefs.resetValue(r->id));
     if (r->restart) sub += (sub.empty() ? "" : " · ") + std::string("from the next start");
     fInfo->set(std::move(name), std::move(sub), std::move(text));
   }
@@ -991,7 +1081,11 @@ class SettingsList : public View {
   SettingsList(Prefs& p, const std::vector<std::string>& ids, std::function<void(const std::string&)> run, bool withIds) : fPrefs(p) {
     gap(0);
     for (auto& id : ids)
-      if (const SettingRow* r = findSetting(id)) fRows.push_back(add<RowView>(*r, fPrefs, run, withIds ? id + " · default " + settingText(id, r->def) : ""));
+      if (const SettingRow* r = findSetting(id)) {
+        fRows.push_back(add<RowView>(*r, fPrefs, run, withIds ? id + " · default " + settingText(id, r->def) : ""));
+        fRows.back()->onlyUsed = !withIds;
+        fRows.back()->sync();
+      }
     fObs = fPrefs.observe([this](const std::string&) { for (RowView* r : fRows) r->sync(); });
   }
   ~SettingsList() override { fPrefs.unobserve(fObs); }

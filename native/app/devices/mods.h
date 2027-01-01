@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the Modulators tab, opened by a device's Map button.
 // A track's modulators are the page's t.mods = [{id, type: lfo|rnd|steps|env|side|vmap|sigil|tide|weather|web|morph, p:{...}, routes:[{pid, d}]}];
 // a route's pid names a knob: 'f:<track>:<fx id>:<key>' (an effect) or 'i:<track>:<key>' (the instrument).

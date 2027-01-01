@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the new Live, which plays the parts of the song (Ilja, 25 Dec 2026; docs/native-ui/live-engine.md). Its engine,
 // its song model, its commands and its screen (docs/native-ui/live-screen.md). While this is false no command, no key and no line in
 // a menu leads there, and a song's old scenes, Live pages and docked loops stay as they are. A test sets it first thing in main(), before the app is built (the commands read it once, while they are made).

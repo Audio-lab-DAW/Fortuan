@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "labs/labs.h"
 
 #include "core/app_core.h"
@@ -43,7 +46,16 @@ void open(AppCore& app, const char* id, const char* title, bool sound) {
       };
     }
     w.desk = std::make_shared<LabDesk>(dir, id, sound && s, std::move(out));
-    if (host.openLab(w)) return;
+    if (frame::LabRecord* r = app.frame().labs.get(); r && r->on()) {
+      w.desk->onPut = [ap = &app, id = w.id](const std::string& put) {
+        ap->frame().labs->note(id, "pick " + put);
+        ap->frame().labs->snapshot();
+      };
+    }
+    if (host.openLab(w)) {
+      if (auto& r = app.frame().labs) r->note(w.id, "opened");
+      return;
+    }
   }
   if (sound) app.frame().cmds.run("view.soundPicker");  // the app's own rounds, without the web's
   else app.ui().notify(here ? std::string(title) + " opens in Fortuan on a Mac only" : std::string(title) + " has not come over from web yet", 0);

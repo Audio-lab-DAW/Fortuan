@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: MIDI 2.0. Reads Universal MIDI Packets (words of 32 bits, as Core MIDI and ALSA hand them over) into the messages the
 // rest of the app knows: MIDI 1.0 bytes, so every controller, MIDI learn and the recorder work as before, with the fine value beside
 // them (MidiFine), and what MIDI 1.0 has no message for, one note's own bend, slide and pitch, as a MidiNoteMove.

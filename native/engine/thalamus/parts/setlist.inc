@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // 421Thalamus (libthalamus), part of thalamus/engine.cpp: included there in order, not compiled alone.
 // Live: the set list, one song after another without a gap (25 Dec 2026, docs/native-ui/set-list.md). The device's side: parts/bridge.inc.
 //
@@ -20,10 +23,13 @@ static void cbGone() { for (int i = 0; i < 4000 && E.inRender.load(); i++) std::
 static void headFree() { SongHead* h = BRG.on.load(); if (h && !h->g && BRG.left() <= 0) { BRG.on.store(nullptr); cbGone(); delete h; } }
 // a load or a second change of songs while the head still sounds: the graph stands still until it is over
 static void headWait() {
-    for (int i = 0; i < 4000 && E.playing.load() && E.isOpen.load() && (E.lvJoin || BRG.left() > 0) && BRG.on.load() && !BRG.on.load()->g; i++) std::this_thread::sleep_for(std::chrono::microseconds(500));
+    for (int i = 0; i < 4000 && E.playing.load() && (E.isOpen.load() || E.standing.load()) && (E.lvJoin || BRG.left() > 0) && BRG.on.load() && !BRG.on.load()->g; i++) std::this_thread::sleep_for(std::chrono::microseconds(500));
 }
 static void tailEnd() {   // the song before the one before stops ringing: 5 ms
-    if (SongBridge::Tail* t = BRG.tail.load()) { t->hush = true; for (int i = 0; i < 60 && t->g1.load() > 0 && t->who.load() != 2; i++) std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+    for (int i = 0; i < 60; i++) {   // its own thread may let go of it at any moment: looked up again each time
+        { std::lock_guard<std::mutex> l(BRG.tailM); SongBridge::Tail* t = BRG.tail.load(); if (!t || t->who.load() == 2) break; t->hush = true; if (t->g1.load() <= 0) break; }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     BRG.run = false; BRG.sem.post(); if (BRG.th.joinable()) BRG.th.join();
     if (SongBridge::Tail* t = BRG.tail.exchange(nullptr)) { cbGone(); delete t; }
 }
@@ -90,7 +96,7 @@ static void tailBegin(BusGraph* old) {   // both audio threads off the graph; BR
     std::unique_ptr<SongBridge::Tail> t(new SongBridge::Tail()); const size_t Q = (size_t)old->quantum;
     t->as = as; t->pn = E.lvDev; t->cfg = E.lvDevCfg; t->cfg.next.id = 0; t->cfg.holds = 0; t->pn.rest = true; t->pass = E.passDev; t->quanta = E.modQ;
     t->qL = std::move(E.qL); t->qR = std::move(E.qR); t->qL.resize(Q); t->qR.resize(Q);
-    old->played = nullptr; old->playedN = 0; old->lowWay = nullptr; old->timeCosts = false; old->monIn = nullptr; old->liveOnly = false;
+    old->played = nullptr; old->playedN = 0; old->lowWay = nullptr; old->lowSlow = nullptr; old->timeCosts = false; old->monIn = nullptr; old->liveOnly = false;
     for (auto& n : old->nodes) {   // it is no track of the song on the screen any more
         n.specR.reset(); n.tapId = 0; n.monOn = false; n.watchK = -1;
         if (n.inst) for (int k = 0; k < 128; k++) if (n.liveHeld[k]) { n.liveHeld[k] = 0; n.nOff(0, k, old->quantum); }

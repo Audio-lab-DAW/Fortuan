@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): the device browser drawer (see browser.h).
 #include "devices/browser.h"
 
@@ -52,7 +55,7 @@ constexpr size_t kRecents = 12;
 const auto& drawStar = drawBrowserStar;
 constexpr const char* kSay = " \xC2\xB7 ";
 constexpr SkColor kInstCol = 0xff7a8bff, kFxCol = 0xff4cc9f0, kPresetCol = 0xfff29bd4, kSoundCol = 0xff46a758, kFileCol = 0xffe0b25a;
-constexpr SkColor kLibCol = 0xffc9a2ff, kStashCol = 0xffff9f6b;  // colour: the tabs' signs, family colours as above
+constexpr SkColor kLibCol = 0xffc9a2ff, kStashCol = 0xffff9f6b, kSnapCol = 0xff6be0c4;  // colour: the tabs' signs, family colours as above
 constexpr float kHeadH = OverviewPlan::kHeadH, kGap = OverviewPlan::kGap;  // a group's heading, the space under a group
 
 void dockIcon(SkCanvas* c, SkRect r, SkColor ink, bool right) {  // a window with a panel at one side
@@ -269,6 +272,12 @@ BrowserDrawer::BrowserDrawer() {
   fBStash = bar->add<FaceButton>(FaceButton::Tab, "tab.stash", "Stash", [this] { showTab(Stash); }, kStashCol);  // shown once the app gives its page
   fBStash->tip = "Clips you keep out of the song, saved with it: drag one in here, or drag it back onto a track";
   fBStash->setHidden(true);
+  fSnapGap = gap();  // apart from the sources: they are your own
+  YGNodeStyleSetMargin(fSnapGap->node(), YGEdgeHorizontal, 2);
+  fBSnaps = bar->add<FaceButton>(FaceButton::Tab, "tab.snapshots", "Snapshots", [this] { showTab(Snapshots); }, kSnapCol);
+  fBSnaps->tip = "Instruments you froze to play anywhere, by plug-in: click or drag to add one as a new track";
+  fBSnaps->setHidden(true);
+  fSnapGap->setHidden(true);
   fLine = gap();
   fMarkRow = bar->add<View>();
   fMarkRow->row().alignItems(1).gap(5).shrink(1);
@@ -599,9 +608,10 @@ void BrowserDrawer::setSlimWidth(float w) {
 // the tabs' names. In the panel beside the song as many as it has room for (Ilja, 26 Dec 2026): the open tab's always,
 // then Instruments and Effects, then every tab's; what is left over goes between them. Everywhere else all of them
 void BrowserDrawer::slimTabs() {
-  constexpr float kPic = 23, kMost = 12;  // a picture alone; the most room a name gets on top of its least
+  constexpr float kWide = 23, kMost = 12;  // a picture alone; the most room a name gets on top of its least
+  float kPic = kWide;
   std::vector<FaceButton*> tabs;
-  for (FaceButton* b : {fBAll, fBInst, fBFx, fBPresets, fBLib, fBSamples, fBFiles, fBSplice, fBStash}) {
+  for (FaceButton* b : {fBAll, fBInst, fBFx, fBPresets, fBLib, fBSamples, fBFiles, fBSplice, fBStash, fBSnaps}) {
     if (!b->hidden()) tabs.push_back(b);
     else { b->setTight(0); b->setBrief(fBriefTabs, kPic); }
   }
@@ -609,14 +619,21 @@ void BrowserDrawer::slimTabs() {
     for (auto* b : tabs) { b->setTight(0); b->setBrief(fBriefTabs && !b->on(), 26); }  // (a narrow window: the open one's)
     return;
   }
+  // ten tabs in the panel: with Snapshots they stand closer, and the pictures get as narrow as that takes (16 at least)
+  const bool own = fBSnaps && !fBSnaps->hidden();
+  fBar->gap(own ? 2 : 6);
   const float room = fSlimW - 2 * kSlimPad;
-  int names = 0;  // 0 the open one's, 1 Instruments and Effects too, 2 all
-  auto named = [&](FaceButton* b, int n) { return n == 2 || b->on() || (n == 1 && (b == fBInst || b == fBFx)); };
-  auto need = [&](int n) { float w = 0; for (auto* b : tabs) w += named(b, n) ? b->tightWidth() : kPic; return w; };
-  for (int n : {1, 2}) if (need(n) <= room) names = n;
-  int shown = 0;
-  for (auto* b : tabs) shown += named(b, names);
-  const float more = shown ? std::clamp(std::floor((room - need(names)) / shown), 0.f, kMost) : 0;
+  int names = 0;  // 0 the open one's, 1 Instruments and Effects too, 2 all but Snapshots, 3 all
+  auto named = [&](FaceButton* b, int n) { return n == 3 || (n == 2 && b != fBSnaps) || b->on() || (n == 1 && (b == fBInst || b == fBFx)); };
+  const float between = own ? 36 : 0;  // the two lines and the gaps between them all
+  const float give = own ? 5 : 0;  // what each name's sides can give up to make room for one more tab
+  auto need = [&](int n) { float w = between; for (auto* b : tabs) w += named(b, n) ? b->tightWidth() - give : (own ? 16 : kWide); return w; };
+  for (int n : {1, 2, 3}) if (need(n) <= room) names = n;
+  int shown = 0, pictures = 0;
+  float words = 0;
+  for (auto* b : tabs) if (named(b, names)) { ++shown; words += b->tightWidth(); } else ++pictures;
+  if (own && pictures) kPic = std::clamp(std::floor((room - between - words) / pictures), 16.f, kWide);
+  const float more = shown ? std::clamp(std::floor((room - between - words - pictures * kPic) / shown), -give, kMost) : 0;
   for (auto* b : tabs) {
     const bool on = named(b, names);
     b->setTight(on ? b->tightWidth() + more : 0);
@@ -786,7 +803,7 @@ void BrowserDrawer::order(std::vector<BrowseItem>& v) const {
 void BrowserDrawer::placeTags() {
   auto wide = [](const std::string& s, int n) { return 38 + 6.9f * std::min<size_t>(s.size(), 18) + (n ? 5 + 7.5f * std::to_string(n).size() : 0); };
   const int stars = (int)(fFav.size() + fTags.favs().size()) + (sounds.count ? sounds.count(true, 0) : 0);
-  float need = fAskOn ? 200 + 30 + 150 + 330 : 478 + 8 * 5 + 218 + (fFiles ? 72 : 0) + (fSplice ? 76 : 0) + (fStash ? 74 : 0) + (fBLib && !fBLib->hidden() ? 86 : 0);  // measured: the tabs before them, the gaps, Add and the pill
+  float need = fAskOn ? 200 + 30 + 150 + 330 : 478 + 8 * 5 + 218 + (fFiles ? 72 : 0) + (fSplice ? 76 : 0) + (fStash ? 74 : 0) + (fBLib && !fBLib->hidden() ? 86 : 0) + (fBSnaps && !fBSnaps->hidden() ? 100 : 0);  // measured: the tabs before them, the gaps, Add and the pill
   need += wide("Favourites", stars);
   for (int i = 1; i <= kTags && !fAskOn; ++i) need += wide(fTags.name(i), fTags.count(i) + (sounds.count ? sounds.count(false, i) : 0));
   const bool two = fSlim || need > space().width();
@@ -798,7 +815,7 @@ void BrowserDrawer::placeTags() {
   // a window too narrow for all the names keeps the pictures, as the panel does
   const float w = space().width();
   const bool briefTools = fSlim || w < 1000;
-  fBriefTabs = fSlim || (!fAskOn && w < 580 + (fFiles ? 72 : 0) + (fSplice ? 76 : 0) + (fStash ? 74 : 0) + (fBLib->hidden() ? 0 : 86));
+  fBriefTabs = fSlim || (!fAskOn && w < 580 + (fFiles ? 72 : 0) + (fSplice ? 76 : 0) + (fStash ? 74 : 0) + (fBLib->hidden() ? 0 : 86) + (fBSnaps->hidden() ? 0 : 100));
   slimTabs();
   for (FaceButton* b : {fBRecent, fBPlug, fBKind[0], fBKind[1], fBKind[2], fBListen, fBSort}) b->setBrief(briefTools);
   fBGroups->setBrief(briefTools && !fSlim);
@@ -897,6 +914,15 @@ void BrowserDrawer::paint(SkCanvas* c, const Ctx& x) {
 void BrowserDrawer::setLibrary(BrowserLibrary l) {
   fLib = std::move(l);
   fBLib->setHidden(!fLib.list);
+  fBSnaps->setHidden(!fLib.list);
+  fSnapGap->setHidden(!fLib.list);
+}
+
+std::vector<BrowseItem> BrowserDrawer::snapshots() const {
+  std::vector<BrowseItem> v;
+  if (fLib.list) for (auto& it : fLib.list()) if (it.group == "Snapshots") v.push_back(it);
+  std::stable_sort(v.begin(), v.end(), [](const BrowseItem& a, const BrowseItem& b) { return a.maker < b.maker; });
+  return v;
 }
 
 void BrowserDrawer::showSaved(const std::string& key) {
@@ -1007,7 +1033,7 @@ void BrowserDrawer::dropSamplesView() {
 }
 
 void BrowserDrawer::showTab(Tab t, int tag) {
-  if ((t == Samples && !fSamples) || (t == Files && !fFiles) || (t == Splice && !fSplice) || (t == Stash && !fStash) || (t == Library && !fLib.list)) return;
+  if ((t == Samples && !fSamples) || (t == Files && !fFiles) || (t == Splice && !fSplice) || (t == Stash && !fStash) || ((t == Library || t == Snapshots) && !fLib.list)) return;
   if (t == Tagged && (tag < 1 || tag > kTags)) return;
   if (onHush && !deviceMode()) onHush();
   const bool same = t == fTab && tag == fTag;
@@ -1030,7 +1056,7 @@ void BrowserDrawer::showTab(Tab t, int tag) {
   fBRecent->setHidden(!dev);
   fBPlug->setHidden(!dev);
   kinds();
-  fSearch->setPlaceholder(dev ? "Search devices" : t == Presets ? "Search presets" : t == Everything ? "Search everything" : t == Library ? "Search your library" : "Search in here");
+  fSearch->setPlaceholder(dev ? "Search devices" : t == Presets ? "Search presets" : t == Everything ? "Search everything" : t == Library ? "Search your library" : t == Snapshots ? "Search snapshots" : "Search in here");
   fGroup.clear();
   fSel = nullptr;
   if (t == Samples) { if (sounds.shown) sounds.shown(); fSamples->focus(); }
@@ -1048,7 +1074,7 @@ void BrowserDrawer::showTab(Tab t, int tag) {
 void BrowserDrawer::setLastTab(const std::string& s) {
   int t = 0, tag = 0;
   std::istringstream(s) >> t >> tag;
-  if (t < Instruments || t > Stash || (t == Tagged && (tag < 1 || tag > kTags))) return;
+  if (t < Instruments || t > Snapshots || (t == Tagged && (tag < 1 || tag > kTags))) return;
   fLast = {(Tab)t, t == Tagged ? tag : 0};
 }
 
@@ -1074,6 +1100,8 @@ void BrowserDrawer::setChanging(const std::string& was) {
   fBLib->setHidden(!fLib.list || !was.empty());
   fBSplice->setHidden(!fSplice || !was.empty());
   fBStash->setHidden(!fStash || !was.empty());
+  fBSnaps->setHidden(!fLib.list || !was.empty());
+  fSnapGap->setHidden(!fLib.list || !was.empty());
   slimTabs();
   fBAll->setHidden(!was.empty());
   for (auto* c : fCardsV) {
@@ -1195,6 +1223,8 @@ void BrowserDrawer::setAsk(bool newTrack) {
   fBLib->setHidden(!fLib.list || newTrack);
   fBSplice->setHidden(!fSplice || newTrack);
   fBStash->setHidden(!fStash || newTrack);
+  fBSnaps->setHidden(!fLib.list || newTrack);
+  fSnapGap->setHidden(!fLib.list || newTrack);
   slimTabs();
   fBAll->setHidden(newTrack);
   for (auto* t : fTagTabs) t->setHidden(newTrack);  // (the question needs its room in a small window)
@@ -1458,6 +1488,18 @@ void BrowserDrawer::rebuild() {
       }
     }
   }
+  if (fInst && fGroup.empty() && fOnly == All && !fAskOn && !changing() && fQuery.empty()) {  // your snapshots are instruments too
+    const std::vector<BrowseItem> mine = snapshots();
+    if (!mine.empty()) {
+      fGrid->add<Label>("Snapshots", 2, Label::Ink, 600)->oneLine();
+      View* wrap = fGrid->add<View>();
+      wrap->row().wrap().gap(8).padding(0, 8);
+      for (const BrowseItem& it : mine) {
+        auto* x = wrap->add<FaceButton>(FaceButton::Choice, "tab.snapshots", it.name, [this, it] { if (fLib.add) fLib.add(it); });
+        x->tip = it.sub + " of " + it.maker + ": adds it as a new track";
+      }
+    }
+  }
   if (onHeight && !fSizing) onHeight(fLook.big() ? 0 : fListH);
   DeviceCard* again = nullptr;  // only the pictures' size is another: the same one stays picked, in the same place
   for (auto* c : fCardsV) if (fSizing && &c->def() == fSel) again = c;
@@ -1480,7 +1522,7 @@ void BrowserDrawer::foldGroup(const std::string& name, bool all) {
 
 // Instruments 38; and, when only a part of the tab is shown, Instruments > Synths
 std::string BrowserDrawer::title() const {
-  return fTab == Everything ? "All" : fTab == Instruments ? "Instruments" : fTab == Effects ? "Effects" : fTab == Presets ? "Presets" : fTab == Library ? "Library" : fTab == Favourites ? "Favourites" : fTab == Tagged ? fTags.name(fTag) : "Name";
+  return fTab == Everything ? "All" : fTab == Instruments ? "Instruments" : fTab == Effects ? "Effects" : fTab == Presets ? "Presets" : fTab == Library ? "Library" : fTab == Snapshots ? "Snapshots" : fTab == Favourites ? "Favourites" : fTab == Tagged ? fTags.name(fTag) : "Name";
 }
 
 void BrowserDrawer::heading() {
@@ -1559,6 +1601,7 @@ void BrowserDrawer::lightTabs() {
   fBLib->setOn(fTab == Library);
   fBSplice->setOn(fTab == Splice);
   fBStash->setOn(fTab == Stash);
+  fBSnaps->setOn(fTab == Snapshots);
   slimTabs();
   fFavTab->setOn(fTab == Favourites);
   fFavTab->set("Favourites", (int)(fFav.size() + fTags.favs().size()) + (sounds.count ? sounds.count(true, 0) : 0));
@@ -1823,6 +1866,10 @@ std::vector<BrowseList::Section> BrowserDrawer::deviceSections() {
     std::stable_sort(o.items.begin(), o.items.end(), [&](const BrowseItem& a, const BrowseItem& b) { return at(a) < at(b); });
     S.assign(1, std::move(o));
   }
+  if (fInst && fGroup.empty() && fOnly == All && !fAskOn && !changing()) {  // your snapshots are instruments too
+    BrowseList::Section o{"Snapshots", kSnapCol, snapshots()};
+    if (!o.items.empty()) S.push_back(std::move(o));
+  }
   return S;
 }
 
@@ -1976,12 +2023,19 @@ void BrowserDrawer::rebuildList() {
     fFacetHead[0]->set("Device", (int)fByDev->rows().size() - 1, fFacetHead[0]->open());
     fFacetHead[1]->set("Sound", (int)fByGroup->rows().size() - 1, fFacetHead[1]->open());
     none = "No preset fits. Try another word, or All on the left";
+  } else if (fTab == Snapshots) {
+    for (auto& it : snapshots()) {
+      if (!found(it)) continue;
+      if (S.empty() || S.back().name != it.maker) S.push_back({it.maker, kSnapCol, {}});
+      S.back().items.push_back(marked(it));
+    }
+    none = !fQuery.empty() ? "No snapshot with that name" : "No snapshots yet. Right-click a track, Freeze, Keep dials";
   } else if (fTab == Library) {
     // what the user made, by what it is: chains first, then presets, tracks and channels
     std::vector<BrowseItem> own = fLib.list ? fLib.list() : std::vector<BrowseItem>();
     const size_t saved = own.size();
     for (auto& p : fAll) if (p.preset.compare(0, kOwnPreset.size(), kOwnPreset) == 0) { own.push_back(p); own.back().group = "Device presets"; }
-    for (const auto& [name, col] : {std::pair<const char*, SkColor>{"Device chains", kPresetCol}, {"Device presets", kFxCol}, {"Tracks", kInstCol}, {"Channels", kSoundCol}}) {
+    for (const auto& [name, col] : {std::pair<const char*, SkColor>{"Device chains", kPresetCol}, {"Device presets", kFxCol}, {"Tracks", kInstCol}, {"Channels", kSoundCol}, {"Snapshots", kSnapCol}}) {
       BrowseList::Section k{name, col, {}};
       for (auto& it : own) if (it.group == name && found(it)) k.items.push_back(marked(it));
       if (!k.items.empty()) S.push_back(std::move(k));
@@ -2011,7 +2065,7 @@ void BrowserDrawer::rebuildList() {
                   : "Nothing has tag " + fTags.name(fTag) + " yet. Click the dot beside a star, or right-click a device, preset or sample";
   }
   if (!fGroups && !S.empty() && !(deviceMode() && (!fGroup.empty() || fOnly == Recents))) {
-    BrowseList::Section one{deviceMode() ? (fOnly == Plugins ? "All plug-ins" : fInst ? "All instruments" : "All effects") : fTab == Presets ? "All presets" : fTab == Everything ? "Everything" : fTab == Library ? "Your library" : fTab == Favourites ? "All favourites" : fTags.name(fTag),
+    BrowseList::Section one{deviceMode() ? (fOnly == Plugins ? "All plug-ins" : fInst ? "All instruments" : "All effects") : fTab == Presets ? "All presets" : fTab == Everything ? "Everything" : fTab == Library ? "Your library" : fTab == Snapshots ? "All snapshots" : fTab == Favourites ? "All favourites" : fTags.name(fTag),
                             fTab == Tagged ? (SkColor)kTagColors[fTag - 1] : fTab == Favourites ? (SkColor)0xffffd166 : (SkColor)0xff8a93a6, {}};
     for (auto& g : S) for (auto& it : g.items) one.items.push_back(std::move(it));
     S.assign(1, std::move(one));

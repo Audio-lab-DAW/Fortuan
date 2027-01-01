@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: grooves, headless (song/groove.h, rest/groove_window.h): reading one from notes and from audio, putting it
 // on notes and audio, taking it off, undo, saving, the right-click menu, the Groove window and the marks on the clips.
 //   fortuan_native_groove_test --out DIR [--engine]   (exit 0 = every check passed; PNGs go to DIR; --engine: 421Thalamus
@@ -28,6 +31,7 @@
 #include "rest/groove_window.h"
 #include "rest/rest.h"
 #include "rest/rest_util.h"
+#include "rest/seal.h"
 #include "song/engine.h"
 #include "song/song.h"
 
@@ -418,6 +422,41 @@ void windowAndMenu(Rig& R) {
   R.A->select({"bass", "loop", "hats"}, false);
   R.settle(.1);
   R.shot("6-three-clips");
+  {  // whole rows of grooves, and no clip selected: the selected track's
+    ui::View* list = nullptr;
+    std::vector<ui::View*> tiles;
+    bool one = false;
+    std::function<void(ui::View*)> each = [&](ui::View* v) {
+      if (v->describe() == "scroll" && !list) list = v;
+      if (std::fabs(v->winRect().height() - 48) < .5f && std::fabs(v->winRect().width() - 129) < .5f) tiles.push_back(v);
+      one |= v->describe() == "Bass: 2 clips";
+      for (auto& k : v->children()) each(k.get());
+    };
+    each(rest::findSheet("groove"));
+    bool whole = list && !tiles.empty();
+    if (list) for (ui::View* t : tiles) whole &= t->winRect().bottom() <= list->winRect().bottom() + .5f || t->winRect().top() >= list->winRect().bottom() - .5f;
+    check(whole, "the list shows whole rows (" + std::to_string(tiles.size()) + " grooves)");
+    R.A->select({}, false);
+    R.A->selectTrack(3);
+    R.settle(.1);
+    each(rest::findSheet("groove"));
+    R.shot("6b-a-track");
+    std::string text;
+    std::function<void(ui::View*)> words = [&](ui::View* v) { if (!v->hidden()) text += v->describe() + "\n"; for (auto& k : v->children()) words(k.get()); };
+    words(rest::findSheet("groove"));
+    check(one || text.find("Bass: 2 clips") != std::string::npos, "no clip selected: it takes the clips of the selected track");
+    check(R.click("Triplet shuffle") && R.clip("bass2")->groove && R.clip("bass")->groove, "and puts the groove on them");
+    R.S->undo();
+    R.A->edited(true);
+    R.A->selectNoTrack();
+    R.settle(.1);
+    R.shot("6c-nothing");
+    text.clear();
+    words(rest::findSheet("groove"));
+    check(text.find("No clip selected") == std::string::npos && text.find("Select the clips") == std::string::npos, "nothing selected: one sentence, in the picture");
+    R.A->select({"bass", "loop", "hats"}, false);
+    R.settle(.1);
+  }
   check(R.click("Take it off") && !R.clip("bass")->groove && !R.clip("loop")->groove, "Take it off, for all selected clips");
   R.S->undo();
   R.A->edited(true);
@@ -460,8 +499,8 @@ void windowAndMenu(Rig& R) {
   R.settle(1);
   R.shot("9-light");
   R.app->frame().cmds.run("view.lightMode");
-  // idle: nothing is drawn
-  R.settle(1);
+  // idle: nothing is drawn (the Sound seal looks once, some seconds after the last change)
+  R.settle(rest::Sealer::quietSec + 2);
   int drawn = 0;
   for (int i = 0; i < 60; ++i) { R.now += 1 / 60.0; if (R.app->needsFrame(R.now)) { ++drawn; R.app->draw(R.surf->getCanvas(), R.W, R.H, 1, R.now); R.app->frameDone({2, -1, 16}); } }
   check(drawn <= 2, "with the window open and nothing moving nothing is drawn (" + std::to_string(drawn) + " frames in a second)");

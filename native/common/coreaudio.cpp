@@ -1,7 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Core Audio (HAL) device list and output stream. Task NM1. Uses the HAL directly (AudioObject properties and
 // an IOProc on the device), the lowest public level: the same level that gives exclusive use, the device's
 // real formats and its own buffer size.
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(AL_NULL_CARD)
 #include "coreaudio.h"
 #include "json.h"
 #include "../engine/sample_convert.h"
@@ -224,6 +227,11 @@ bool setDeviceBuffer(uint32_t dev, uint32_t frames, uint32_t& now, std::string& 
     UInt32 g = 0; get(dev, a, g); now = g;
     return e == noErr && g == frames;
 }
+bool setCycleUsage(uint32_t dev, double use) {
+    AudioObjectPropertyAddress a = addr(kAudioDevicePropertyIOCycleUsage); Float32 u = (Float32)(use < .1 ? .1 : use > 1 ? 1 : use), now = 1;
+    if (!dev || !AudioObjectHasProperty(dev, &a) || AudioObjectSetPropertyData(dev, &a, 0, nullptr, sizeof u, &u) != noErr) return false;
+    return get(dev, a, now) && now > u - .01f && now < u + .01f;
+}
 bool setHog(uint32_t dev, bool take, int& ownerPid, std::string& err) {
     AudioObjectPropertyAddress a = addr(kAudioDevicePropertyHogMode);
     pid_t p = take ? getpid() : -1;
@@ -254,6 +262,7 @@ static OSStatus ioProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferLi
     uint64_t ns = dt * tb.numer / tb.denom;
     s->sumNs += ns;
     if (ns > s->worstNs) s->worstNs = ns;
+    if (ns > s->peakNs.load(std::memory_order_relaxed)) s->peakNs.store(ns, std::memory_order_relaxed);
     // the device's buffers: one interleaved buffer, or one buffer per channel / stream. Left and right go to
     // the chosen two channels (outPair), everything else is silence.
     const UInt32 c0 = (UInt32)outFirst((int)all);   // the chosen pair of outputs
@@ -295,6 +304,7 @@ static OSStatus overloadListener(AudioObjectID, UInt32, const AudioObjectPropert
 }
 
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
+    stop();   // never two callbacks on one stream: each one moves the song on
     dev = device; fn = f; user = u; nextSample = -1;
     scratch[0].assign(65536, 0.f); scratch[1].assign(65536, 0.f);   // an 8x card may ask for 8 buffers' worth
     {   // which format does the system hand us for this device?
@@ -701,6 +711,14 @@ static bool rtPolicy(double periodSec) {
     pol.period = (uint32_t)(ns * ticksPerNs); pol.computation = (uint32_t)(ns * 0.5 * ticksPerNs);
     pol.constraint = (uint32_t)(ns * ticksPerNs); pol.preemptible = 1;
     return thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&pol, THREAD_TIME_CONSTRAINT_POLICY_COUNT) == KERN_SUCCESS;
+}
+void* deviceWorkgroup(uint32_t dev) {
+    if (__builtin_available(macOS 11.0, *)) {
+        AudioObjectPropertyAddress a = addr(kAudioDevicePropertyIOThreadOSWorkgroup);
+        os_workgroup_t wg = nullptr; UInt32 sz = sizeof(wg);
+        if (dev && AudioObjectHasProperty(dev, &a) && AudioObjectGetPropertyData(dev, &a, 0, nullptr, &sz, &wg) == noErr) return (void*)wg;
+    }
+    return nullptr;
 }
 bool joinDeviceWorkgroup(uint32_t dev, double periodSec, WorkgroupJoin& j, std::string& why) {
     static_assert(sizeof(os_workgroup_join_token_s) <= sizeof(j.token), "token space");

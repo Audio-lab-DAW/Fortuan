@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 8): the Mixer (see mixer.h).
 #include "core/ui/type_value.h"
 #include "core/ui/glass_windows.h"
@@ -759,10 +762,10 @@ void MixerStrip::drawEq(SkCanvas* c, const Ctx& x) {
   if (!t && !master()) return;
   const uint32_t tint = t ? shownCol(t->color) : 0xffcfd3db;
   const fm::Value fx = t ? fP->song()->trackValue(fTrack).get("fx") : fP->song()->value().get("mfx");
-  if (!fEqPic || !fx.sameNode(fEqOf) || fEqRect != fPic || fEqTheme != x.th.id || fEqCol != tint) {
+  if (!fEqPic || !fx.sameNode(fEqOf) || fEqRect != fPic || fEqTheme != x.th.look || fEqCol != tint) {
     fEqOf = fx;
     fEqRect = fPic;
-    fEqTheme = x.th.id;
+    fEqTheme = x.th.look;
     fEqCol = tint;
     ++eqDrawn;
     std::vector<dev::Band> bands;  // every Pro EQ that is on, one after the other
@@ -1415,6 +1418,7 @@ std::vector<MenuItem> MixerStrip::routeItems() {
     const std::string id = S->tracks[(size_t)r].id;
     MenuItem m;
     m.label = S->tracks[(size_t)r].name;
+    m.typed = true;
     m.check = true;
     m.checked = sendLevel(*trk(), id) > 0;
     m.run = [P, tr, id, on = m.checked] {
@@ -1430,6 +1434,7 @@ std::vector<MenuItem> MixerStrip::routeItems() {
   for (int i : feeders()) {
     MenuItem m;
     m.label = S->tracks[(size_t)i].name;
+    m.typed = true;
     m.disabled = true;
     from.kids.push_back(m);
   }

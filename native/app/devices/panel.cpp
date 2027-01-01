@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): device panels (see panel.h).
 #include "rest/rest.h"
 #include "scene.h"
@@ -6,6 +9,7 @@
 #include "devices/pic_controls.h"
 #include "devices/note_lengths.h"
 #include "devices/panel.h"
+#include "devices/grid_front.h"
 #include "arrange/float_glass.h"
 #include "devices/add_sketch.h"
 #include "devices/cast.h"
@@ -34,6 +38,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <map>
 #include <set>
 #include <tuple>
@@ -156,6 +161,18 @@ void IconButton::paint(SkCanvas* c, const Ctx& x) {
       }
       SkPaint q = line(on ? x.th.onAccent : ink, 1.5f);
       q.setStrokeJoin(SkPaint::kRound_Join);
+      c->drawPath(a.detach(), q);
+      break;
+    }
+    case Sound: {  // a small filled wave; lit while the sound picture shows
+      static const float kH[] = {.1f, .45f, .25f, 1, .55f, .8f, .2f, .5f, .1f};
+      SkPathBuilder a;
+      a.moveTo(r.left(), r.centerY());
+      for (int i = 0; i < 9; ++i) a.lineTo(r.left() + r.width() * i / 8, r.centerY() - kH[i] * r.height() / 2);
+      for (int i = 8; i >= 0; --i) a.lineTo(r.left() + r.width() * i / 8, r.centerY() + kH[i] * r.height() / 2);
+      a.close();
+      SkPaint q = line(on ? x.th.accentFill : ink, 1);
+      q.setStyle(SkPaint::kStrokeAndFill_Style);
       c->drawPath(a.detach(), q);
       break;
     }
@@ -295,6 +312,9 @@ bool IconButton::pointer(const PointerEvent& e, SkPoint p) {
 }
 
 // ------------------------------------------------------------------------------------------------- PictureView
+namespace {
+std::set<std::string>& soundKept() { static std::set<std::string> ids; return ids; }  // the devices whose sound picture shows
+}  // namespace
 PictureView::PictureView(const DeviceDef& d, DeviceState& s, float w, float h) : fD(d), fS(s), fPair(touchPair(d)) {
   screen = true;
   width(w).height(h);
@@ -347,8 +367,35 @@ void PictureView::told(const std::vector<float>& report) {
   animate();
 }
 
+void PictureView::showSound(bool on) {
+  if (on == fSoundOn) return;
+  fSoundOn = on;
+  fSound.clear();
+  if (on) {
+    for (auto& k : children())
+      if (!k->hidden()) { fUnder.push_back(k.get()); k->setHidden(true); }
+  } else {
+    for (ui::View* k : fUnder) k->setHidden(false);
+    fUnder.clear();
+  }
+  View::invalidate();
+}
+
+void PictureView::soundTold(const std::vector<float>& report, float louder) {
+  if (!fSoundOn || !window()) return;
+  fLouder = louder;
+  if (fSound.feed(report) && Heard::motion) View::invalidate();
+}
+
 void PictureView::paint(SkCanvas* c, const Ctx& x) {
   PicArgs args{fD, fS, fD.color, x.th, false, voice ? voice() : nullptr, &x.text, fEq.get(), fDuck.get()};
+  if (fSoundOn) {
+    c->save();
+    c->clipRRect(x.th.flat ? SkRRect::MakeRect(bounds()) : SkRRect::MakeRectXY(bounds(), 6, 6), !x.th.flat);
+    fSound.paint(c, bounds(), args, fDelta, fLouder);
+    c->restore();
+    return;
+  }
   fUi.mic = args.voice && args.voice->on;
   args.from = from.c_str();
   if (fInst) {
@@ -361,22 +408,22 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
     if (fInst->live) {  // a measuring device: its scales stand still, the values move
       args.gauge = gauges().find(fS.id);
       args.under = true;
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.look, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       fInst->live(c, z, args, fUi);
       ++movePaints;
     } else if (fInst->over && fDuck && fDuck->live(now())) {
       args.under = true;
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.look, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       fInst->over(c, z, args, fUi);
       ++movePaints;
     } else if (fMove.on) {
       args.under = true;
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.look, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       args.heard = &fMove.notes;
       fInst->move(c, z, args, fUi);
       ++movePaints;
     } else if (fPlace >= 0) {  // the song's place moves over it
-      fStill.draw(c, z, x.th.id, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
+      fStill.draw(c, z, x.th.look, [&](SkCanvas* q) { q->drawColor(ground); fInst->paint(q, z, args, fUi); });
       fInst->head(c, z, args, fPlace);
       ++movePaints;
     } else {
@@ -391,7 +438,7 @@ void PictureView::paint(SkCanvas* c, const Ctx& x) {
     }
     return;
   }
-  if (fD.type == "grid" && fD.inst) return;  // the patch lies over it (GridView)
+  if (grid::isGrid(fD.type, fD.inst)) return;  // the patch lies over it (GridView)
   drawPicture(c, bounds(), args);
   if ((fDrag || hovered()) && (fPair.x || fPair.y)) {  // numbers while touching (the page's instrument touch engine)
     std::string t;
@@ -519,6 +566,7 @@ const char* PictureView::turnsAt(SkPoint p) const {
 }
 
 std::string PictureView::hintAt(SkPoint p) const {
+  if (fSoundOn) return "Sound at this device, newest at right";
   if (const char* t = slidesAt(p)) return t;
   if (fInst && fInst->says) { const char* t = fInst->says(fS, SkSize::Make(bounds().width(), bounds().height()), p); return t ? t : ""; }
   if (const char* t = fDrag ? nullptr : turnsAt(p)) return t;
@@ -661,6 +709,7 @@ bool PictureView::handlePointer(const PointerEvent& e, SkPoint p) {
 }
 
 bool PictureView::pointer(const PointerEvent& e, SkPoint p) {
+  if (fSoundOn) return false;
   if (fD.type == "arp" && fS.steps.size() == 16) {  // the lower half is drawn with the pointer, the grab points are the touch engine's
     const bool press = e.kind == PointerEvent::Down && e.button == 0;
     if (fStep >= 0 || (press && p.y() >= stepmap::inner(bounds()).top() && handleAt(handles(), p) < 0)) return stepPointer(e, p);
@@ -1247,16 +1296,28 @@ SkSize DevicePanel::bigEqWindow() { return {bigEq.width() + 2 * kPad + 26 + 10, 
 
 float DevicePanel::picWidth() const {
   if (fD.type == "eq") return fBig ? bigEq.width() : 440;
-  if (fD.type == "grid" && fD.inst) return 640;
+  if (isGrid()) return 640;
   const InstPic* ip = ownPic(fD.type, fD.inst);
   return ip ? ip->width : kPicW;
 }
 
 void DevicePanel::editGrid(const fm::Value& g, const std::string& key) {
   fS.nest["g"] = g;
-  if (!fS.preset.empty()) { fS.preset.clear(); sync(); }
+  if (!fS.preset.empty() && key != "gpos") { fS.preset.clear(); sync(); }
+  if (fFront) fFront->refresh();
+  if (fGrid) fGrid->invalidate();
+  if (fSteps && !fSteps->hidden()) fSteps->refresh();
   fPic->invalidate();
   emit(key);
+}
+
+void DevicePanel::frontShows() {
+  const bool front = fFront && !fFront->empty();
+  if (fFront) fFront->setHidden(!front);
+  const bool steps = !front && fGrid && fGrid->patch().steps(grid::makeOf(fD.type, fD.inst));
+  if (fGrid) fGrid->setHidden(front || steps);
+  if (fSteps) { fSteps->setHidden(!steps); if (steps) fSteps->refresh(); }
+  relayout();
 }
 
 void DevicePanel::editPlace(int place, const DeviceState& in, const std::string& key) {
@@ -1287,14 +1348,31 @@ void DevicePanel::buildGrid() {
   h.patch = [this] { auto it = fS.nest.find("g"); return it != fS.nest.end() ? it->second : fD.start.get("g"); };
   h.edit = [this](const fm::Value& g, const std::string& key) { editGrid(g, key); };
   h.hear = [this](int pitch, bool on) { if (fHost && fHost->hear) fHost->hear(pitch, on); };
-  h.bigEditor = [this] { if (fHost && fHost->gridEditor) fHost->gridEditor(); };
-  h.bigOpen = [this] { return fHost && fHost->gridOpen && fHost->gridOpen(); };
-  GridLook* kept = fHost && fHost->gridLook ? fHost->gridLook() : nullptr;
+  h.bigEditor = [this] { if (fHost && fHost->gridEditor) fHost->gridEditor(fS.id); };
+  h.bigOpen = [this] { return fHost && fHost->gridOpen && fHost->gridOpen(fS.id); };
+  h.make = grid::makeOf(fD.type, fD.inst);
+  if (fHost) { h.saveFile = fHost->saveDevice; h.openFile = fHost->openDevice; h.samples = fHost->samples; h.loadSample = fHost->loadSample; h.soundOut = fHost->soundOut; h.soundIn = fHost->soundIn; }
+  GridLook* kept = fHost && fHost->gridLook ? fHost->gridLook(fS.id) : nullptr;
   const bool open = h.bigOpen();
-  fGrid = fPic->add<GridView>(std::move(h), false, kept ? *kept : GridLook());
+  fGrid = fPic->add<GridView>(h, false, kept ? *kept : GridLook());
   fGrid->width(picWidth()).height(kPicH);
-  fGrid->frameOf = [this](SkRect& r) { return fHost && fHost->gridFrame && fHost->gridFrame(r); };
-  fGrid->onLook = [this] { if (GridLook* k = fHost && fHost->gridLook && !fHost->gridOpen() ? fHost->gridLook() : nullptr) *k = fGrid->look(); };
+  fGrid->frameOf = [this](SkRect& r) { return fHost && fHost->gridFrame && fHost->gridFrame(fS.id, r); };
+  fGrid->onLook = [this] { if (GridLook* k = fHost && fHost->gridLook && !fHost->gridOpen(fS.id) ? fHost->gridLook(fS.id) : nullptr) *k = fGrid->look(); };
+  fGrid->onEdited = [this] { if (fFront) fFront->refresh(); };
+  auto look = [this](const char* l) {
+    grid::Patch p = fGrid->patch();
+    p.look = l;
+    editGrid(p.write(), "gpos");
+    frontShows();
+  };
+  fGrid->onSteps = [look] { look("steps"); };
+  fSteps = fPic->add<StepsView>(h, false);
+  fSteps->width(picWidth()).height(kPicH);
+  fSteps->onCables = [look] { look("cables"); };
+  fFront = fPic->add<FrontView>(std::move(h), false);
+  fFront->width(picWidth()).height(kPicH);
+  fFront->onFrontChanged = [this] { frontShows(); };
+  frontShows();
   if (open) fGrid->bigChanged();
 }
 
@@ -2040,7 +2118,7 @@ void DevicePanel::build() {
   if (mirrored()) { YGNodeStyleSetFlexDirection(fBody->node(), YGFlexDirectionRowReverse); fBody->justify(2); }  // parameters | picture, both from the left edge on
   if (fBig) fBody->wrap().width(bigEq.width() + 2 * kPad);  // the graph takes the first line, the controls the second
   fPic = fBody->add<PictureView>(fD, fS, picWidth(), picHeight());
-  if (fD.type == "grid" && fD.inst) buildGrid();
+  if (isGrid()) buildGrid();
   fPic->onTouch = [this](const std::string& k) {
     if (k.rfind("menu:", 0) == 0) {
       const SkRect r = fPic->winRect();
@@ -2106,6 +2184,7 @@ void DevicePanel::build() {
   top->row().alignItems(1).gap(1).padding(1, 3);
   top->add<IconButton>(IconButton::Prev, [this] { stepPreset(-1); }, "Previous preset");
   auto* pb = top->add<PresetButton>(presetText());
+  pb->typed();
   pb->onStep = [this](int d) { stepPreset(d); };
   pb->onArrow = [this, pb](Key k) {
     openPresets(pb->winRect());
@@ -2150,6 +2229,15 @@ void DevicePanel::build() {
   }
   // the modulators (Map) at the card's top right, where the web device had its eye / pin buttons
   topRow->add<View>()->grow(1);  // pushes the rest to the right; the card is as wide as the row needs
+  // an effect's sound picture (sound_view.h): here and not on the rail, where it would take the name's room
+  if (fDiffBtn) {
+    fSoundBtn = topRow->add<IconButton>(IconButton::Sound, [this] { showSound(!fSoundBtn->on); },
+                                        "Sound: what goes in and comes out. Click again for device picture");
+    fSoundBtn->width(22).height(20);
+    fSoundBtn->on = soundKept().count(fS.id) > 0;
+    fPic->showSound(fSoundBtn->on);
+    fPic->soundDelta(fDiffBtn->on);
+  }
   // the pin, at the card's top right as in the web app
   if (fHost && fHost->floatDevice && fS.pad < 0) {
     const bool out = fHost->floating && fHost->floating(fS.id);
@@ -2358,6 +2446,20 @@ void DevicePanel::build() {
   }
   applyShown();
   if (fRcOpen) buildRemotes();
+  fCover = nullptr;  // (the last build's went with it)
+  showDown();
+}
+
+void DevicePanel::showDown() {
+  if (fD.family != Family::Plugin || !fHost || !fHost->pluginDown || !fBody) return;
+  if (fHost->pluginDown(fS).state == PlugDown::Fine) {
+    if (fCover) { fBody->removeChild(std::exchange(fCover, nullptr)); invalidate(); }
+    return;
+  }
+  if (fCover) return fCover->refresh();
+  fCover = fBody->add<PlugCover>(fD.name, [this] { return fHost->pluginDown(fS); }, [this] { if (fHost->pluginAgain) fHost->pluginAgain(fS); });
+  for (YGEdge e : {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom}) YGNodeStyleSetPosition(fCover->node(), e, 2);
+  relayout();
 }
 
 // ---- Sample Delay: the value to type, one step earlier or later, and back in time
@@ -3251,6 +3353,7 @@ void DevicePanel::applyShown() {
 
 void DevicePanel::sync() {
   fSyncing = true;
+  if (fFront) fFront->refresh();
   if (fCorner)
     for (CornerValue* v : {fCorner->gain(), fCorner->mix()})
       if (v && !v->held()) { auto it = fS.v.find(v->def().k); v->setReal(it == fS.v.end() ? v->def().def : it->second); }
@@ -3397,8 +3500,19 @@ void DevicePanel::sync() {
   if (fCtl) fCtl->changed();
 }
 
+void DevicePanel::showSound(bool on) {
+  if (!fSoundBtn || !fPic) return;
+  if (on) soundKept().insert(fS.id);
+  else soundKept().erase(fS.id);
+  fSoundBtn->on = on;
+  fSoundBtn->invalidate();
+  fPic->showSound(on);
+  if (on && !fShowVis) showVisual(true);
+}
+
 void DevicePanel::setDifference(bool on) {
   if (fDiffFoot) fDiffFoot->setOn(on);
+  if (fPic && fSoundBtn) fPic->soundDelta(on);
   if (!fDiffBtn || fDiffBtn->on == on) return;
   fDiffBtn->on = on;
   fDiffBtn->invalidate();
@@ -3447,6 +3561,7 @@ void DevicePanel::cornerBack() {
 
 void DevicePanel::setLevel(const LevelNow& l) {
   fLevelNow = l;
+  if (fPic && fSoundBtn && !fPic->hidden()) fPic->soundTold(l.sound, l.louder);
   if (fCorner && fShowPar && !fFolded) fCorner->setLevel(l);
 }
 
@@ -4675,7 +4790,7 @@ void DevicePanel::setLive(float l, float r) {
 
 void DevicePanel::heard(const std::vector<NoteIn>& in, float level, bool stopped, const std::vector<float>* report) {
   if (!wantsNotes()) return;
-  if (fGrid) { fGrid->heard(in, level, stopped); return; }
+  if (fGrid) { fGrid->heard(in, level, stopped); if (fFront && !fFront->hidden()) fFront->heard(in, level, stopped); return; }
   if (fS.pad < 0) { fPic->heard(in, level, stopped, report); return; }
   std::vector<NoteIn> mine;  // the Kick designer beside the Drum kit: its own pad
   for (const NoteIn& n : in) if (n.pitch == 36 + fS.pad) { mine.push_back(n); mine.back().pitch = 36; }

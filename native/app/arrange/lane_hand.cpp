@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: automation by hand. See lane_hand.h.
 #include "arrange/lane_hand.h"
 #include "arrange/range_box.h"
@@ -7,6 +10,7 @@
 
 #include "arrange/auto_editor.h"
 #include "arrange/draw_util.h"
+#include "arrange/live_signs.h"
 #include "include/core/SkPath.h"
 #include "include/core/SkRRect.h"
 #include "include/effects/SkDashPathEffect.h"
@@ -1400,9 +1404,9 @@ float LaneHand::foldY(const SkRect& body, double v) {  // on a low clip the line
   return body.top() + in + float(1 - v) * (body.height() - 2 * in);
 }
 
-bool LaneHand::nearFolded(SkPoint p, const ArrHit& h) {
+std::string LaneHand::foldedAt(SkPoint p, const ArrHit& h) {
   song::Song* S = fS->song();
-  std::string track, key;
+  std::string key;
   if (S && h.zone != ArrHit::None && h.zone != ArrHit::Lane && h.track >= 0 && h.track < (int)S->tracks.size() && h.clip >= 0 &&
       h.clip < (int)S->tracks[(size_t)h.track].clips.size() && S->tracks[(size_t)h.track].lanes.empty()) {
     const song::Track& t = S->tracks[(size_t)h.track];
@@ -1424,9 +1428,14 @@ bool LaneHand::nearFolded(SkPoint p, const ArrHit& h) {
         for (const std::string& id : idsOf(t.id))
           if (!S->laneOff(id)) see(S->pauto.at(id), 0, "p:" + id);
       }
-      if (!key.empty()) track = t.id;
     }
   }
+  return key;
+}
+
+bool LaneHand::nearFolded(SkPoint p, const ArrHit& h) {
+  song::Song* S = fS->song();
+  const std::string key = foldedAt(p, h), track = key.empty() ? std::string() : S->tracks[(size_t)h.track].id;
   if (track == fNearTrack && key == fNearKey) return false;
   auto row = [&](const std::string& id) {
     const int ti = id.empty() ? -1 : S->trackIndex(id);
@@ -1500,6 +1509,14 @@ void LaneHand::drawFolded(SkCanvas* c, int ti, int ci, const SkRect& body, int w
   if (lines.empty()) return;
   c->save();
   c->clipRect(body.makeInset(1, 0));
+  // filled curves (Ilja's pick AU2, 30 Dec 2026): the ground under each line, fainter the more lines share the clip
+  for (const Drawn& l : lines) {
+    SkPath under = l.path;
+    under.lineTo(xb, body.bottom());
+    under.lineTo(xa, body.bottom());
+    under.close();
+    c->drawPath(under, fillP(withAlpha(l.col, (pick && !l.hot ? 0.04f : 0.22f) / std::sqrt((float)lines.size()))));
+  }
   for (const Drawn& l : lines) if (!l.hot) hairPath(c, l.path, pick ? withAlpha(l.col, 0.28f) : l.col);
   for (const Drawn& l : lines) if (l.hot) hairPath(c, l.path, mix(l.col, 0xffffffff, 0.7f), 2);  // two device pixels, lighter, no glow
   c->restore();
@@ -1517,7 +1534,8 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
   const bool P = L.param;
   c->drawRect(SkRect::MakeLTRB(clipR.left(), y, clipR.right(), y + h), fillP(withAlpha(th.flat ? th.well : th.chrome, 0.55f)));  // flat: a well in its track
   const SkColor on = colour(t.id, L.key), col = L.off ? th.dis : on;
-  const float r = dotR(), a = h > 18 && dotA() >= 0.5f ? 1 : 0;  // the dots are there or not: a faint one looks like a glow on the line
+  const bool thick = stageLook.lines;  // on stage: a thick line with large dots (AL2)
+  const float r = dotR() + (thick ? 2.f : 0.f), a = h > 18 && (dotA() >= 0.5f || thick) ? 1 : 0;  // the dots are there or not: a faint one looks like a glow on the line
   auto Y = [&](double v) { return yOf(v, y, h, P); };
   // the line, a light fill under it, the dots and the bend diamonds of one list of dots
   drawTrim(c, x, ti, li, y, h);  // behind the line
@@ -1557,7 +1575,7 @@ void LaneHand::draw(SkCanvas* c, const Ctx& x, int ti, int li, float y, float h,
       f.close();
       c->drawPath(f, fillP(withAlpha(k, 0.10f)));
     }
-    hairPath(c, path, k);
+    hairPath(c, path, k, thick ? std::max(3, (int)std::lround(3 * c->getTotalMatrix().getScaleX())) : 1);
     const size_t j0 = lower(A - o - 1e-9);
     float px = -1e9f;
     if (a > 0)

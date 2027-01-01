@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task RECB): take lanes in the arrangement, as in the old app (tasks LT H22 R2, FT-F7a, FT-F7b): one row
 // per take under the track, newest on top. Drag across a lane to use that part, click it (or its header) to use all of it.
 // Drawn with the timeline from what updateRows' song holds; the rows are read again only when the track's takes change.
@@ -56,8 +59,26 @@ bool ArrangeScreen::useTake(int ti, int k, double beat, double a, double b) {
     if (d < best) { best = d; r = &q; }
   }
   if (!r) return false;
-  const std::string set = r->set;
-  if (!takes::use(*fSong, ti, set, k, a, b)) return false;
+  return useTakeSet(ti, std::string(r->set), k, a, b);
+}
+
+// take k of this set; on the tracks edited together with it the take of the same number, in one undo step
+bool ArrangeScreen::useTakeSet(int ti, const std::string& set, int k, double a, double b) {
+  const std::vector<pr::Takes> sets = takes::of(*fSong, ti);
+  const auto me = std::find_if(sets.begin(), sets.end(), [&](const pr::Takes& T) { return T.id == set; });
+  if (me == sets.end()) return false;
+  const size_t steps = fSong->history().undoSteps().size();
+  const int no = me->number(k);
+  bool ok = takes::use(*fSong, ti, set, k, a, b);
+  for (int t : fSong->editTracks(ti)) {
+    if (t == ti || no < 1) continue;
+    pr::Takes best;
+    double most = me->L / 2;  // the recording made with this one lies where it lies
+    for (const pr::Takes& T : takes::of(*fSong, t)) if (const double s = std::min(me->a + me->L, T.a + T.L) - std::max(me->a, T.a); s > most) { most = s; best = T; }
+    if ((int)best.P.size() >= no) ok = takes::use(*fSong, t, best.id, best.P[(size_t)no - 1].k, a, b) || ok;
+  }
+  if (!ok) return false;
+  if (fSong->history().undoSteps().size() > steps + 1) fSong->squashSince(steps, "Use take");
   edited();
   return true;
 }
@@ -127,7 +148,7 @@ void ArrangeScreen::takesMenu(int ti, std::vector<MenuItem>& out) {
       x.label = "Use take " + std::to_string(j + 1) + " (all of it)";
       x.check = true;
       x.checked = T.comp.size() == 1 && T.comp[0].k == T.P[j].k;
-      x.run = [this, ti, id = T.id, k = T.P[j].k] { if (takes::use(*fSong, ti, id, k)) edited(); };
+      x.run = [this, ti, id = T.id, k = T.P[j].k] { useTakeSet(ti, id, k, -1e9, 1e9); };
       tk.kids.push_back(x);
     }
     tk.kids.push_back({"-"});

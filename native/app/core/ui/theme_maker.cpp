@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: see theme_maker.h. The numbers were judged by eye on the try-it page (docs/native-ui/themes.md); the
 // default code gives the colours of docs/native-ui/design-language.md.
 #include "core/ui/theme_maker.h"
@@ -99,6 +102,9 @@ std::string printThemeCode(const ThemeCode& c) {
 Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
   Theme t;
   t.id = t.name = printThemeCode(code);
+  const int shade = std::clamp(flags.shade, -ThemeFlags::kShadeSteps, ThemeFlags::kShadeSteps);
+  t.look = t.id + (flags.fullTracks ? " full " : " own ") + std::to_string(shade) + (flags.pure ? " pure" : "");
+  const int colour = flags.fullTracks ? 100 : code.k;
   t.light = code.light();
   t.flat = t.lk = true;
   const bool light = t.light;
@@ -108,6 +114,10 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
   // so the slider eases up to the lightest dark ground and goes on from the darkest light one.
   const float b = (float)code.b;
   float L = b <= 38 ? 0.0092f * b : light ? 0.67f + 0.25f * (b - 55) / 45 : 0.3496f + 0.035f * (b - 38) / 16;
+
+  // Theme brightness: a few small steps of the ground only, never over to the other half. Writing and the steps between
+  // panels are worked out from the ground again below, so no step can leave the theme unreadable.
+  if (shade) L = std::clamp(L + 0.032f * (float)shade, light ? 0.64f : 0.f, light ? 0.97f : 0.4f);
 
   // the greys' faint colour: a hint of blue in the middle, more of it to the cool side, amber to the warm side
   const float w = (float)code.w / 100;
@@ -245,10 +255,10 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
   // the track colours: at 100 the song's own, below 70 all in one band of lightness and strength, between the two on the way
   t.toneL = 0.64f;
   t.toneC = 0.165f;
-  if (code.k < 100) {
+  if (colour < 100) {
     t.lkBandL = light ? 0.62f : 0.72f;
-    t.lkBandC = 0.025f + 0.15f * (float)code.k / 100;
-    t.lkBandMix = std::clamp((100 - (float)code.k) / 30, 0.f, 1.f);
+    t.lkBandC = 0.025f + 0.15f * (float)colour / 100;
+    t.lkBandMix = std::clamp((100 - (float)colour) / 30, 0.f, 1.f);
     t.toneC *= t.lkBandC / 0.175f;
   }
   static const std::vector<SkColor> pal = {0xff4874c7, 0xff45ab88, 0xffcdb107, 0xffe44165, 0xffca8a48, 0xffa17ffe, 0xff20c3e5, 0xfffe73c4};
@@ -261,7 +271,9 @@ Theme makeTheme(const ThemeCode& code, const ThemeFlags& flags) {
   if (light) {  // its small screens are dark, a touch darker than the Dark theme so that they read as screens on paper
     ThemeCode d = code;
     d.b = 20;
-    t.screen = std::make_shared<Theme>(makeTheme(d, flags));
+    ThemeFlags dark = flags;
+    dark.shade = 0;
+    t.screen = std::make_shared<Theme>(makeTheme(d, dark));
     t.display = t.screen->display;
   }
   return t;

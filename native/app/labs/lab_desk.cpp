@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "labs/lab_desk.h"
 
 #include <algorithm>
@@ -131,7 +134,11 @@ void LabDesk::message(const std::string& text) {
   bool ok = false;
   const Json m = Json::parse(text, &ok);
   if (!ok) return;
-  if (auto* p = m.find("put")) { fFolder.put(p->str()); return; }
+  if (auto* p = m.find("put")) {
+    fFolder.put(p->str());
+    if (onPut) onPut(p->str());
+    return;
+  }
   if (m.find("hello")) { fHello = true; fFolder.changed(); fTicks = -1; return; }
   if (!fSound) return;
   if (auto* o = m.find("open")) {

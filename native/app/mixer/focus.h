@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Mixer's Focus view (docs/native-ui/mixer.md, "The Focus view"). Every channel is one row
 // (mixer/row.cpp), and this panel under them shows the one that is selected (Ilja's picks, 25 Dec 2026): its name, where it
 // goes and its note, a picture with one button to choose it, its effects, the dials of the effect that was clicked, its
@@ -58,6 +61,7 @@ class SendBar : public Dial {
 class FocusPane : public View {
  public:
   static constexpr float kLeast = 900;  // its width while the window has room for it
+  static constexpr float kFolded = 34;  // folded away: only the line with its name (MixerOpts::focusFold)
   explicit FocusPane(MixerPanel* p);
   std::string describe() const override { return "Focus"; }
   void place(float w, float h);         // its size; then sync()
@@ -71,6 +75,8 @@ class FocusPane : public View {
   void step(int by);                    // the next or the last of the nine pictures
   void openFx(int i);                   // this effect shows its dials
   int openedFx() const;                 // which one does, -1 = none
+  void fold(bool on);                   // the lower half away or back, kept with the Mixer's settings
+  bool dialsBelow() const { return fBelow; }  // the devices panel under the Mixer shows this channel: its dials are there, not twice
   void setRival(const PicView::Rival& r, int fights);  // Clash: who sits in the same place, and the channel that fights this one (-1)
   int rival() const { return fRival; }
 
@@ -93,6 +99,7 @@ class FocusPane : public View {
     return i >= 0 && i < (int)fPick.size() ? fPick[(size_t)i] : SkRect::MakeEmpty(); }
   SkRect headRect(int fx) const { return fx >= 0 && fx < (int)fFx.size() ? fFx[(size_t)fx].head : SkRect::MakeEmpty(); }
   SkRect outRect() const { return fOutR; }
+  SkRect foldRect() const { return fFoldR; }
   SkRect noteRect() const { return fNote; }
   SkRect addRect() const { return fAdd; }
   int effects() const { return (int)fFx.size(); }
@@ -106,7 +113,7 @@ class FocusPane : public View {
 
  private:
   static constexpr int kMost = 6;  // dials an effect shows at most
-  enum What { Nothing, Pic, Pick, Out, FxDot, FxHead, AddFx, Note, AddReturn, Place };
+  enum What { Nothing, Pic, Pick, Out, FxDot, FxHead, AddFx, Note, AddReturn, Place, Fold };
   struct Hit { What what = Nothing; int i = -1; bool operator==(const Hit& o) const { return what == o.what && i == o.i; } };
   struct Knob { Dial* d = nullptr; song::Knob k; float w = 48; };
   struct Fx {
@@ -138,7 +145,7 @@ class FocusPane : public View {
   std::string fId, fMade, fOpenFx;  // the channel, plan() of the parts as they stand, the effect clicked last (its dials come first)
   float fW = 0, fH = 0;
   // the parts
-  SkRect fPic = SkRect::MakeEmpty(), fAdd = SkRect::MakeEmpty(), fNote = SkRect::MakeEmpty(), fAddRet = SkRect::MakeEmpty(), fOutR = SkRect::MakeEmpty();
+  SkRect fPic = SkRect::MakeEmpty(), fAdd = SkRect::MakeEmpty(), fNote = SkRect::MakeEmpty(), fAddRet = SkRect::MakeEmpty(), fOutR = SkRect::MakeEmpty(), fFoldR = SkRect::MakeEmpty();
   std::vector<SkRect> fPick;
   SkRect fPlace = SkRect::MakeEmpty();  // the stereo picture: drag it sideways for the pan, up and down for the width
   SkPoint fPlaceDown{0, 0};
@@ -157,6 +164,7 @@ class FocusPane : public View {
   PicView* fScope = nullptr;        // the small stereo picture over Pan and Width
   HistoryView* fHist = nullptr;
   bool fEqOn = false;
+  bool fBelow = false;              // see dialsBelow()
   sk_sp<SkPicture> fEqPic;
   fm::Value fFxOf;                  // the effects the bands were read from
   int fRival = -1, fHitGap = 0;

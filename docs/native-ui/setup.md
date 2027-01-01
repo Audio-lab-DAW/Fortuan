@@ -3,6 +3,9 @@
 Ilja's picks, 28 Dec 2026: a short card beside the part of the app each question is about. Code: `native/app/setup/`. Test:
 `fortuan_native_setup_test --out DIR` (with pictures). Command: `help.setup`, "Set up again…" (Help menu and Settings).
 
+The card is never taller than the window: the questions scroll, and Back and Next stay under them. A card that grows by
+itself is stood anew at once.
+
 ## When it opens
 
 - On the first start of a new settings folder only (`AppFrame::newcomer`). Whoever has the app already is not asked.
@@ -21,16 +24,27 @@ Ilja's picks, 28 Dec 2026: a short card beside the part of the app each question
 
 ## The questions
 
-Six, in three groups: You (from which program, look), Song (tracks, tools, notes), Sound (speakers and microphone).
+Four, in three groups: You (from which program, look), Song (tracks; tools and notes), Sound (speakers and microphone).
 "More" opens the other settings of a question's chapters. Every option is a setting the app has anyway (`Option::writes`),
 so an answer and a change in Settings are the same thing. Picking takes effect at once. Under the pointer an option's drawing
 slides in over the current one.
+
+## Sound
+
+The first start picks by itself (`SoundPage::autoPick`, `deviceScore` in `core/sound_rank.cpp`): an interface first, else
+what the computer plays through; never a Bluetooth microphone. It switches ranking on and ticks nothing that passes sound
+through other software. The card says what plays and records and why, so there is often only Next. Under it: the switch
+"Switch by itself, by rank" with both lists, or with it off the two rows of choices. Picked by hand twice over a higher
+ranked device, a device moves above it (`SoundPage::learnPick`). Whoever has the app already keeps their choices.
+Nothing about devices leaves the computer.
+
+Beside Test: two level meters, Out (the tone as it leaves, engine status `tonePeak`) and In (the microphone, opened with Test). They move only while the tone plays.
 
 ## Set up again
 
 The same card, without the example song and the covers. Its first page has each group with what differs from a new app, as
 pictures: "Keep mine" or "Default" per group. Before anything goes back, a settings backup is made ("before Set up again"); if
-it cannot be saved, nothing is reset. Then the six questions.
+it cannot be saved, nothing is reset. Then the four questions.
 
 ## Adding a question
 

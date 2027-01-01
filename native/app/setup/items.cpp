@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the questions of the setup and the settings they write (items.h).
 #include "setup/items.h"
 
@@ -18,6 +21,11 @@ namespace fn::setup {
 using frame::Json;
 
 namespace {
+#ifdef __APPLE__
+constexpr const char* kSizeKeys = "⌘+ and ⌘−";  // said beside Size: the keys do it too (Ilja, 31 Dec 2026)
+#else
+constexpr const char* kSizeKeys = "Ctrl+ and Ctrl−";
+#endif
 Option O(const char* value, const char* label, std::vector<std::pair<std::string, Json>> w = {}) { return {value, label, std::move(w)}; }
 // options that are the values of one setting
 std::vector<Option> of(const char* id, std::vector<std::pair<const char*, const char*>> v) {
@@ -56,7 +64,7 @@ std::vector<Item> make() {
   for (const std::string& id : ui::Theme::ids())
     if (id != "dark" && id != "bright-dark" && id != "light") themes.push_back({id, ui::Theme::load(id).name, {{"look.theme", Json(id)}}});
   add("theme", "Theme", themes, "dark", "View > Theme", "", "", 3);
-  add("zoom", "Size", numbers("look.zoom", {{.8, "Small"}, {1, "Normal"}, {1.25, "Large"}}), "1", "View > Larger Interface");
+  add("zoom", "Size", numbers("look.zoom", {{.8, "Small"}, {1, "Normal"}, {1.25, "Large"}, {1.5, "Larger"}}), "1", kSizeKeys);
   add("density", "Row height", of("look.density", {{"dense", "Dense"}, {"today", "Medium"}, {"roomy", "Roomy"}}), "dense", "Drag a track's lower edge");
   add("hdr", "Track controls", {O("min", "Few"), O("std", "Normal"), O("mix", "Mixing"), O("all", "All")}, "std", "Settings > Layout");
   add("layout", "Layout", rows({{"classic", "Classic", "arr,fx,tr,map"}, {"maptop", "Map on top", "map,arr,fx,tr"}, {"live", "Like Ableton", "tr,map,arr,fx"},
@@ -77,7 +85,7 @@ std::vector<Item> make() {
   add("islands", "Transport bar", {O("0", "One bar", {{"look.barIslands", kOff}}), O("1", "Three islands", {{"look.barIslands", kOn}})}, "0", "Settings > Layout");
   add("trackcol", "Track colour", of("look.trackColour", {{"pureLight", "Pure light"}, {"deep", "Deeper"}, {"full", "Full"}}), "pureLight", "Settings > Look");
   add("clipfill", "Clip colour", of("look.clipFill", {{"pure", "Pure light"}, {"head", "Strong header"}, {"full", "Full colour"}}), "pure", "Settings > Look");
-  add("grid", "Grid lines", numbers("look.gridBright", {{10, "Faint"}, {30, "Normal"}, {70, "Bright"}}), "30", "Settings > Look");
+  add("grid", "Grid lines", numbers("look.gridBright", {{10, "Faint"}, {18, "Normal"}, {60, "Bright"}}), "18", "Settings > Look");
   add("snap", "Snap", of("arrange.snap", {{"auto", "Smart"}, {"bar", "Bar"}, {"off", "Off"}}), "auto", "Grid button over tracks", "top.snap");
   add("screen", "Kind of screen", of("screen.kind", {{"lcd", "LCD"}, {"qdoled", "QD-OLED"}, {"lgoled", "LG OLED"}, {"auto", "Not sure"}}), "auto", "Settings > Look");
   add("scroll", "Zoom", of("arrange.zoomStyle", {{"picture", "Like a picture"}, {"wide", "Wider only"}}), "picture", "Settings > Arrange");
@@ -169,12 +177,10 @@ bool holds(const frame::Prefs& p, const Option& o) {
 
 const std::vector<Step>& steps() {
   static const std::vector<Step> v = {
-      {"from", "Coming from", "Which program do you know?", "you", {"keys"}, {}},
-      {"look", "Look", "How should it look?", "you", {"theme", "zoom", "screen"}, {"look"}},
+      {"you", "You", "Which program, and which look?", "you", {"keys", "theme", "zoom", "screen"}, {"look"}},
       {"tracks", "Tracks", "What do you want on a track?", "song", {"hdr", "density", "layout"}, {"layout", "tracks", "clips"}},
-      {"tools", "Tools", "How do you pick a tool?", "song", {"picker", "trigger"}, {"mouse"}},
-      {"notes", "Notes", "Where do notes open?", "song", {"noteplace"}, {"notes", "play"}},
-      {"sound", "Sound", "Where should sound go?", "sound", {"output", "input"}, {"rec", "sound", "files"}}};
+      {"tools", "Tools and notes", "Tools and notes", "song", {"picker", "trigger", "noteplace"}, {"mouse", "notes", "play"}},
+      {"sound", "Sound", "Is your sound right?", "sound", {"output", "input"}, {"rec", "sound", "files"}}};
   return v;
 }
 const std::vector<Group>& groups() {
@@ -276,6 +282,7 @@ void putBack(AppCore& app, const Item& i) {
   frame::Prefs& P = app.frame().prefs;
   if (i.id == "picker" || i.id == "trigger" || i.id == "labels") choose(app, i, i.def);
   else if (i.id == "hdr") P.reset(kHdr);
+  else if (i.id == "zoom") P.reset("look.zoom");  // this screen's usual size (Screens::begin), not 100 %
   else if (i.id == "browser") { P.reset(kPlace); P.reset(kFloat); }
   else for (auto& o : optionsOf(app, i)) for (auto& [id, j] : o.writes) P.reset(id);
 }

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task NUI stage 9): devices <-> the song value and the engine (song_link.h).
 #include "devices/limiter_song.h"
 #include "devices/song_link.h"
@@ -480,7 +483,7 @@ int sceneFxIndex(const Value& F, int slot, bool byp) {
 // a knob of a Grid module: its value lies in the patch
 static bool gridNumber(const DeviceState& s, const std::string& key, std::string& name, double& v) {
   auto it = s.nest.find("g");
-  return s.inst && s.type == "grid" && it != s.nest.end() && grid::liveNumber(it->second, key, name, v);
+  return grid::isGrid(s.type, s.inst) && it != s.nest.end() && grid::liveNumber(it->second, key, name, v);
 }
 
 bool liveText(const DeviceState& s, const std::string& key) {
@@ -518,8 +521,10 @@ std::string paramsEntry(const std::string& trackId, int sceneFx, const DeviceSta
     // a drum pad's dials and its Kick designer's: the kit's "p3.tune", "p3.k.start"
     std::string knob;
     double value;
-    if (gridNumber(s, key, knob, value) || melts::liveNumber(s, key, knob, value)) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{" + jstr(knob) + ":" + num(value) + "}}";
+    if ((s.inst && gridNumber(s, key, knob, value)) || melts::liveNumber(s, key, knob, value)) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{" + jstr(knob) + ":" + num(value) + "}}";
     if (key == "c:abd" && liveText(s, key)) return "{\"n\":" + jstr(trackId) + ",\"k\":\"inst\",\"p\":{\"abd\":" + (s.s.count("abd") && s.s.at("abd") == "1" ? "1" : "0") + "}}";
+    if (!s.inst && gridNumber(s, key, knob, value))   // a Grid FX knob: the effect's own entry
+      return sceneFx < 0 ? "" : "{\"n\":" + jstr(trackId) + ",\"k\":\"fx\",\"i\":" + std::to_string(sceneFx) + ",\"p\":{" + jstr(knob) + ":" + num(value) + "}}";
     std::string to = mouth::padKey(s, key) ? mouth::liveKey(s, key) : s.type == "drums" && pads::own(key) ? "p" + std::to_string(pads::selected(s)) + "." + key.substr(4)
                      : s.id == "kd" ? "p" + std::to_string(s.pad) + ".k." + key : key;
     if (it != s.v.end()) p = jstr(to) + ":" + num(it->second);

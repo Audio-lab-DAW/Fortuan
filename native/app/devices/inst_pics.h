@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the instruments' own pictures and their grab points, as in the web app (its task IVT touch engine).
 // Each picture says how wide it is, how it is drawn and where its handles sit. PictureView (panel.cpp) does the rest for
 // all of them: a handle lights up under the mouse with its number, a drag moves the same values as the dials. Both are pure
@@ -178,6 +181,7 @@ void setPicModel(std::function<std::string(const std::string& id)> name);
 std::string builtInTableName(bool venom, const std::string& id);  // Wavetable's by key ("basic"), Ballistic's by number ("3", "-2")
 // the song's own audio as low / high pairs (the Sampler's picture); null: no such audio
 void setPicSample(std::function<const std::vector<int16_t>*(const std::string& id)> f);
+std::vector<float> songWave(const std::string& id, int cols);  // that as one low / high pair a column, -1..1; 0: no such audio
 // the same audio itself, one channel; empty: no such audio
 double picSeconds(const std::string& id);  // how long a sample is, 0 = unknown
 void setPicAudio(std::function<std::vector<float>(const std::string& id, double& sr)> f);

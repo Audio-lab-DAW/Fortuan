@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Talavera's picture (25 Dec 2026), the same touch engine as the other effects' (fx_pics3.cpp).
 // A wall of 14 x 10 painted tiles: every tile is a place in the sound the wall was made of, dark sounds at the left, bright ones at
 // the right, loud ones on top. The tiles that sound light up, a line joins the last ones, the white dot is the sound that comes in

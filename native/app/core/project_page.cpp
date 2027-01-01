@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 #include "core/project_page.h"
 
 #include <algorithm>
@@ -101,7 +104,7 @@ class SongRow : public ui::View {
     ui::View* words = add<ui::View>();
     words->grow().shrink(1);
     words->add<ui::Label>(fName, 2, ui::Label::Ink, 600)->lines(1);
-    words->add<ui::Label>(u8(p.parent_path().filename()), 1, ui::Label::Mut)->lines(1);
+    words->add<ui::Label>(u8(p.parent_path().filename()), 1, ui::Label::Mut)->typed().lines(1);
   }
   void paint(SkCanvas* c, const ui::Ctx& x) override {
     if (!hovered()) return;

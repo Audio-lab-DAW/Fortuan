@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Settings > Shortcuts > Macro devices (Ilja, 25 Dec 2026: "if there is a Loupedeck connected, that you can add
 // things on that as well. And any other similar macro devices"). It works like the page of the mouse beside it: the connected device
 // is shown as it looks, with what is on its keys; press a key or turn a dial of the real one, or click it in the picture, and pick

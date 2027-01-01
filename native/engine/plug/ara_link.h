@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // ARA host in 421Thalamus (task ARA, docs/ara-plan.md). Only built with the VST 3 SDK (AL_WITH_VST3).
 //
 // ONE ARA DOCUMENT PER PLUG-IN (per ARA factory) for the whole song, shared by every track that carries that plug-in, as
@@ -12,6 +15,9 @@
 // shared vectors, so that is a plain copy. The audio thread enters through enter()/leave(): only while the SET of regions
 // of this instance changes (the plug-in must not render then) hold is set and process outputs silence. A clip that only
 // moves, is trimmed or changes its level keeps playing: the region's properties change inside an edit cycle.
+//
+// A plug-in kept apart (apart.h) has its document in its own process: this same file runs there, and the app holds a stand-in of the
+// link (FarLink, apart_ara.inc) that hands on the clips, the song's tempo and the saved edits. The app lays the clips' levels over it.
 #pragma once
 #include <atomic>
 #include <functional>
@@ -28,9 +34,9 @@ public:
     // binds p (made, not yet prepared) to the plug-in's ARA document (made when this is its first instance). null + err
     // when the plug-in has no usable ARA. The link keeps p alive (its regions leave the document before the plug-in goes)
     static std::shared_ptr<AraLink> make(std::shared_ptr<PluginInstance> p, const std::string& name, std::string& err);
-    ~AraLink();
+    virtual ~AraLink();
     // the track's clips (main thread). Nothing happens when they are the same as last time. Answers a log line or "".
-    std::string setClips(const std::vector<AraClip>& clips, double sr, double bpm);
+    virtual std::string setClips(const std::vector<AraClip>& clips, double sr, double bpm);
     // the audio thread: false = do not render now (regions changing), output silence; true = render, then leave()
     bool enter() { busy_.fetch_add(1); if (hold_.load()) { busy_.fetch_sub(1); return false; } return true; }
     void leave() { busy_.fetch_sub(1); }
@@ -46,11 +52,13 @@ public:
     // main thread. select: the clips (by their id in the song, AraClip::id) the user selected: the plug-in's editor shows
     // them. notesJson: the notes the plug-in found in that clip, as {"ok":true,"notes":[[start s, length s, pitch, volume, Hz],..]}
     // in seconds of the song; "pending":true while the plug-in still analyses (an "ara" event follows when it is done)
-    bool select(const std::vector<std::string>& clips);
-    std::string notesJson(const std::string& clip);
+    virtual bool select(const std::vector<std::string>& clips);
+    virtual std::string notesJson(const std::string& clip);
+    bool current() const;   // its document holds sounds of the song that is open now
     std::string factoryName, factoryId;
     struct Impl;
-private:
+protected:
+    void keepLevels(const std::vector<AraClip>& clips);   // for levels()
     AraLink() {}
     Impl* d_ = nullptr;   // owned (deleted in ~AraLink)
     std::atomic<int> busy_{0};
@@ -60,6 +68,20 @@ private:
     struct Lv; std::atomic<const Lv*> lv_{nullptr}; Lv* lvCur_ = nullptr; Lv* lvOld_ = nullptr;
     friend struct Impl;
 };
+
+// ---- for the documents in other processes (apart_ara.inc) ----
+std::shared_ptr<AraLink> araFarMake(std::shared_ptr<PluginInstance> p, const std::string& name, std::string& err, bool& is);   // is: p is kept apart
+void araFarSong();                              // the song's tempo or saved edits changed: tell them
+void araFarStore(std::vector<AraArchive>& out, long epoch);
+std::string araFarStatus();
+bool araFarAny();
+void araFarQuit(bool on);                       // the engine ends: nothing is kept of what is let go
+// ... and what they need of the song (any thread)
+long araContext(std::vector<AraTempo>& tempo, int& num, int& den);   // answers its number
+long araEpoch();                                // the number of the opened song
+bool araArchiveOf(const std::string& factory, AraArchive& a);
+void araKeep(AraArchive a, long epoch);         // the newest edits (main thread); dropped when another song is open since
+void araSay(std::string line);                  // an event line for araPump
 
 // ---- the whole engine's ARA side. All on the main thread (through plugUiSync), except araAny ----
 // the song's tempo map and bar signature, for every document (two tempo entries or more; none: the documents keep theirs)

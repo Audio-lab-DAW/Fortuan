@@ -1,5 +1,9 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // The devices the engine core has so far (task NB-N3a). Each line: the app's device type, the ported processor.
 #include <mutex>
+#include "dev_fcopy.h"
 #include "dev_comp.h"
 #include "dev_crush.h"
 #include "dev_dynamics.h"
@@ -49,6 +53,7 @@
 #include "dev_obsid.h"     // Crystal
 #include "dev_serp.h"      // Serpent
 #include "dev_latt.h"      // task LTC: Lattice as an effect
+#include "dev_grid_fx.h"   // the Grid as an effect (own effects)
 // ==== end task PHY2 ====
 #include "dev_gdb.h"
 #include "dev_strip.h"     // task GDB: Glue Compressor and Drum Bus
@@ -71,6 +76,7 @@
 #include "dev_tala.h"    // G3 spectrum: Talavera
 #include "dev_chim.h"    // G3 spectrum: Chimera
 #include "dev_dune.h"    // G3 spectrum: Dune
+#include "dev_grid_notes.h"   // the Grid as a note effect
 
 namespace al {
 template <class T> static ProcessorFactory mk() { return [](RenderContext& c) { return std::unique_ptr<Processor>(new T(c)); }; }
@@ -173,6 +179,7 @@ void registerCoreDevices() {
     deviceRegistry()["nbend"] = mk<midi::Bend>();
     deviceRegistry()["nlfo"] = mk<midi::NoteLfo>();
     deviceRegistry()["ncan"] = mk<midi::Canon>();   // dev_canon.h
+    deviceRegistry()["grnt"] = mk<midi::GridNotes>();   // the Grid as a note effect (dev_grid_notes.h)
     // they make their own notes (dev_notefx5.h)
     deviceRegistry()["colny"] = mk<midi::Colony>();
     deviceRegistry()["nhab"] = mk<midi::Habit>();
@@ -197,6 +204,7 @@ void registerCoreDevices() {
     deviceRegistry()["snps"] = mk<snpsdev::Synapse>();   // task RV-E1: Synapse, the RAVE-style neural effect (dev_synapse.h), built only in 421Thalamus
     deviceRegistry()["kstone"] = mk<kst::Keystone>();   // task KST: Keystone, the key-aware spectral reverb (dev_kstone.h)
     deviceRegistry()["latt"] = mk<lattdev::Lattice>();   // task LTC: Lattice as an effect (dev_latt.h; the instrument is native/instruments/latt.cpp)
+    deviceRegistry()["grfx"] = mk<gridfx::GridFxDevice>();   // the Grid as an effect (dev_grid_fx.h)
     deviceRegistry()["fila"] = mk<filadev::Filament>();   // Filament as an effect (dev_fila.h; the instrument is native/instruments/fila.cpp)
     deviceRegistry()["rmat"] = mk<filadev::Matter>();     // Resonant Matter as an effect (dev_fila.h; the instrument is native/instruments/rmat.cpp)
     // ---- creative devices, group Time ----
@@ -223,6 +231,7 @@ void registerCoreDevices() {
     deviceRegistry()["obsid"] = mk<obsid::Obsidian>();    // Crystal Forest, the glass that breaks when it is hit (dev_obsid.h)
     deviceRegistry()["serp"] = mk<serp::Serpent>();       // Serpent, a loop with effects inside it (dev_serp.h)
     // ---- creative devices, group G5 ----
+    deviceRegistry()["fcopy"] = mk<fcopy::Copy>();   // a copy of an effect that still turns
     deviceRegistry()["thrt"] = mk<thrtfx::Throat>();   // Throat as an effect (the instrument is native/instruments/thrt.cpp)
     // ---- end group G5 ----
     });

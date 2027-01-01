@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: Sound Lab in the whole app: a round, the four key systems, comparisons, what is kept.
 //   fortuan_native_soundpicker_test --out DIR [--engine]     (exit 0 = every check passed)
 // --engine (FN_ENGINE builds): with 421Thalamus: every sound of two rounds must be heard.
@@ -197,6 +200,52 @@ void run(const std::string& out) {
   check(st().end, "the last answer ends the round");
   key(a, Key::Enter);
   check(!st().end && st().at == 0, "Return starts the next");
+  // Low Row: Z is A better, X is B better
+  a.app->frame().prefs.set("picker.keys", frame::Json(4.0));
+  key(a, Key::Escape);
+  a.app->frame().cmds.run("view.soundPicker");
+  a.settle(.3);
+  while (!st().duel && !st().end) key(a, Key::Unknown, 38);
+  { const int at = st().at; key(a, Key::Unknown, 37); check(st().at == at + 1, "Low Row: Z answers a comparison"); }
+  singles(a, Key::C);
+  key(a, Key::D);
+  auto tune = [&] { return (int)a.app->frame().prefs.number("picker.melody"); };
+  check(a.app->frame().prefs.text("picker.badMelodies") == "0 " && tune() != 0, "D drops the melody and takes another");
+  {
+    const int first = tune();
+    key(a, Key::N); const int second = tune(); key(a, Key::N); const int third = tune();
+    check(second != first && third != second && third != first && third != 0, "N takes new ones, never the disliked");
+    key(a, Key::M); check(tune() == second, "M goes back to the one before");
+    key(a, Key::M); check(tune() == first, "and again, further back");
+    key(a, Key::Y); check(a.app->frame().prefs.text("picker.melodyTaste").find("m " + std::to_string(first) + "\t") != std::string::npos, "Y likes it");
+  }
+  { const std::string k = st().key; const int at = st().at; key(a, Key::U); key(a, Key::Left);
+    check(st().at == at && st().key == k && st().mark == "x", "U marks a broken sound"); }
+  check(!fs::is_empty(out + "/state/labs/sound/out"), "picks go to the Sound Lab's folder");
+  a.png("picker-low-row.png");
+  {
+    SkRect w = SkRect::MakeEmpty();
+    for (ui::View* v : a.app->ui().layers()) if (v->describe() == "sound lab") w = v->winRect();
+    a.click({w.left() + 60, w.bottom() - 50});
+    a.png("picker-melodies.png");
+    const int was = tune();
+    check(a.pick("Major Run") || a.pick("Written"), "the Melody drop-down opens");
+    if (tune() == was) a.pick("Major Run");
+    a.png("picker-melodies-2.png");
+    check(tune() == 1, "and a melody of it can be chosen");
+  }
+  // no menu leaves the window: opened far outside it, long, and above a button at its top
+  {
+    std::vector<ui::MenuItem> items(60);
+    for (size_t i = 0; i < items.size(); ++i) items[i].label = "Entry " + std::to_string(i);
+    ui::Window& w = a.app->ui();
+    const SkSize s = w.size();
+    auto inside = [&](ui::View* v) { a.settle(.3); const SkRect r = v->winRect(); return r.left() >= 0 && r.top() >= 0 && r.right() <= s.width() && r.bottom() <= s.height(); };
+    for (SkPoint at : {SkPoint{-500, -500}, SkPoint{s.width() + 500, -500}, SkPoint{-500, s.height() + 500}, SkPoint{s.width() + 500, s.height() + 500}})
+      check(inside(ui::openMenu(w, items, at)), "a long menu opened outside stays inside");
+    items.resize(5);
+    check(inside(ui::openMenuAbove(w, items, {40, 10})), "a menu above a button at the top stays inside");
+  }
 }
 
 #ifdef FN_ENGINE

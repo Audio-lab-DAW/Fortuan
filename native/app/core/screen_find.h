@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: which kind of screen this is, found without asking (Ilja, 30 Dec 2026; docs/native-ui/screens.md).
 // A screen tells its maker, model, size and colours (its EDID), not where its red, green and blue dots stand. So:
 // the list of known screens first, then what the screen says of its technology, then its colours. Nothing leaves the computer.
@@ -16,6 +19,7 @@ struct ScreenInfo {           // what the platform knows of the screen under the
   std::vector<uint8_t> edid;  // as the screen sent it; empty = the system keeps it
   double pxPerMm = 0;         // pixels Fortuan draws in a real millimetre
   float scale = 0;            // device pixels a point at 100 %
+  int high = 0;               // device pixels down the screen (its shorter side, so an upright screen counts the same), 0 = not said
   bool laptop = false;        // the computer's own screen
   bool lcd = false;           // the system is sure that it is an LCD
   bool resampled = false;     // the system enlarges or shrinks the finished picture

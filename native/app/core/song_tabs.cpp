@@ -1,9 +1,13 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: several songs open at once, one tab each, as in the web app (its #ptl, tabMenu, switchProject). The song
 // on screen belongs to the arrangement; the others wait here as they are, with their undo steps, place and zoom, and use no
 // CPU. After a start the waiting tabs are only names: each one is read from its file when you click it.
 // Closing a tab with unsaved work asks (save_ask.cpp) and never loses it (song_keep.cpp).
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <set>
@@ -11,11 +15,13 @@
 #include "clips/clips.h"
 #include "cloud/cloud.h"
 #include "core/app_core.h"
+#include "samples/install.h"
 #include "core/set_list.h"
 #include "core/templates.h"
 #include "together/together.h"
 #include "devices/dock.h"
 #include "files/audio.h"
+#include "rest/analysis.h"
 #include "json.h"
 #include "pf421.h"
 
@@ -90,7 +96,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
   settlePlugs();
   song::Song* cur = fArr->song();
   if (fTabs.empty()) { fTabs.emplace_back(); fTab = 0; }
-  if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop recording first (F9)", 2); return false; }
+  if (fFiles2 && fFiles2->taking()) { fUi.notify("Stop recording first (F9)", 2); return false; }
   const bool reuse = !cur || fNoSong || (fTabs[fTab].blank && !cur->dirty() && cur->path.empty());
   if (!reuse && fTabs.size() >= kMaxTabs) {
     fUi.notify("Seven songs are open, the most at once. Close a song tab first", 2);
@@ -113,6 +119,7 @@ bool AppCore::inNewTab(const std::function<bool()>& open, bool blank) {
     fTabs.emplace_back();
     fTab = (int)fTabs.size() - 1;
   } else {
+    songGone(std::move(old));
     fTabs[fTab] = SongTab();
   }
   fTabs[fTab].blank = blank;
@@ -156,7 +163,7 @@ bool AppCore::loadTab(const SongTab& t, std::string& err) {
 bool AppCore::switchTab(int i) {
   if (i == fTab) return true;
   if (i < 0 || i >= (int)fTabs.size()) return false;
-  if (fFiles2 && fFiles2->recording()) { fUi.notify("Stop recording first (F9)", 2); return false; }
+  if (fFiles2 && fFiles2->taking()) { fUi.notify("Stop recording first (F9)", 2); return false; }
   if (fDevices) fDevices->flush();  // a dial moved a moment ago belongs to the song on screen, not to the next one
   settlePlugs();
   if (fArr->playing()) fArr->stop();
@@ -221,6 +228,7 @@ void AppCore::leaveSetTab(int i) {
   const bool changed = t.song ? t.song->dirty() : t.dirty;
   if (t.song && changed) keepSong(*t.song);
   if (changed || !t.bySet) return;
+  songGone(std::move(t.song));
   fTabs.erase(fTabs.begin() + i);
   if (fTab > i) --fTab;
 }
@@ -258,7 +266,7 @@ bool AppCore::closeTab(int i, Close how) {
   song::Song* s = i == fTab ? fArr->song() : fTabs[i].song.get();
   const std::string name = s ? s->name : fTabs[i].name;
   const bool dirty = s ? s->dirty() : fTabs[i].dirty;
-  if (i == fTab && fFiles2 && fFiles2->recording()) { fUi.notify("Stop recording first (F9)", 2); return false; }
+  if (i == fTab && fFiles2 && fFiles2->taking()) { fUi.notify("Stop recording first (F9)", 2); return false; }
   if (i == fTab && how == Close::Ask && togetherHolds([this, uid = fTabs[i].uid] { closeTab(tabAt(uid)); })) return false;
   if (dirty && how == Close::Ask && asksToSave()) {
     const int uid = fTabs[i].uid;
@@ -275,6 +283,7 @@ bool AppCore::closeTab(int i, Close how) {
     fFrame->cmds.run("file.start");
   } else {
     if (i == fTab && !switchTab(i + 1 < (int)fTabs.size() ? i + 1 : i - 1)) return false;
+    songGone(std::move(fTabs[i].song));
     fTabs.erase(fTabs.begin() + i);
     if (fTab > i) --fTab;
     showTabs();
@@ -402,7 +411,7 @@ void AppCore::checkFile() {
     for (auto& e : z.entries()) {
       std::string out, why;
       ++parts;
-      if (z.get(e.name, (size_t)2 << 30, out, why)) total += out.size();
+      if (z.get(e.name, (size_t)-1, out, why)) total += out.size();
       else bad.push_back((e.name.rfind("audio/", 0) == 0 ? "a recording (" + e.name.substr(6) + ")" : e.name) + ": " + why);
     }
   if (bad.empty()) {
@@ -449,14 +458,91 @@ void AppCore::collectSamples() {
   else fUi.notify("Everything is inside the file, so you can send it (" + std::string(mb) + ")", 1);
 }
 
+// Find (Ilja's pick MF3, 31 Dec 2026): it looks by itself first, and where it can not find a file in a few seconds it asks
+// where to look, so the two find it together.
+namespace {
+using Wanted = std::set<std::string>;
+// the files with a wanted name (or a wanted stem) under these folders, within the time given
+std::vector<std::string> huntFiles(const std::vector<std::string>& roots, Wanted names, Wanted stems, double seconds) {
+  std::vector<std::string> found;
+  const auto until = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+  for (const std::string& root : roots) {
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(u8(root), fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+      if (names.empty() && stems.empty()) return found;
+      if (std::chrono::steady_clock::now() > until) return found;
+      const std::string n = str(it->path().filename());
+      std::error_code e2;
+      if (it->is_directory(e2)) {
+        if ((!n.empty() && n[0] == '.') || n == "Library" || n == "AppData" || n == "node_modules") it.disable_recursion_pending();
+        continue;
+      }
+      std::string ext = str(it->path().extension());
+      for (char& ch : ext) ch = (char)std::tolower((unsigned char)ch);
+      if (ext != ".wav" && ext != ".aif" && ext != ".aiff" && ext != ".flac" && ext != ".mp3" && ext != ".ogg" && ext != ".m4a") continue;
+      const bool byName = names.erase(n) > 0, byStem = stems.erase(str(it->path().stem())) > 0;
+      if (byName || byStem) found.push_back(str(it->path()));
+    }
+  }
+  return found;
+}
+void wantedOf(const std::vector<AppCore::Missing>& miss, Wanted& names, Wanted& stems) {
+  for (const auto& m : miss) {
+    if (!m.file.empty()) names.insert(m.file);
+    else if (!m.clip.empty()) { names.insert(m.clip); stems.insert(m.clip); }
+  }
+}
+}  // namespace
+
 void AppCore::findMissing() {
   const std::vector<Missing> miss = missingSounds();
   if (miss.empty()) { fUi.notify("Every sample of this song is found", 1); return; }
-  std::string t = "Pick the files on your computer. They go into the song.\n";
-  for (size_t i = 0; i < miss.size() && i < 8; ++i) t += "• " + (miss[i].file.empty() ? miss[i].clip : miss[i].file) + "\n";
-  if (miss.size() > 8) t += "• and " + std::to_string(miss.size() - 8) + " more\n";
-  ui::openDialog(fUi, std::to_string(miss.size()) + (miss.size() > 1 ? " samples are" : " sample is") + " not found", t, {"Cancel", "Pick files…"}, [this](int i) {
+  Wanted names, stems;
+  wantedOf(miss, names, stems);
+  // the samples Fortuan knows already, then the usual places beside the song and in your own folders
+  std::vector<std::string> known, roots;
+  if (fSamples)
+    for (const auto& f : fSamples->lib.files()) {
+      const fs::path p = u8(f.path);
+      if (names.count(str(p.filename())) || stems.count(str(p.stem()))) known.push_back(f.path);
+    }
+  const song::Song* s = fArr->song();
+  if (!s->path.empty()) roots.push_back(str(u8(s->path).parent_path()));
+  const char* home = std::getenv("HOME");
+  if (!home) home = std::getenv("USERPROFILE");
+  if (home)
+    for (const char* d : {"Music", "Downloads", "Desktop", "Documents"}) roots.push_back(str(u8(home) / d));
+  fUi.notify("Looking for " + std::to_string(miss.size()) + (miss.size() > 1 ? " samples\u2026" : " sample\u2026"), 0);
+  huntMissing(known, roots, 4);
+}
+
+void AppCore::huntMissing(std::vector<std::string> known, std::vector<std::string> roots, double seconds) {
+  const song::Song* s = fArr->song();
+  Wanted names, stems;
+  wantedOf(missingSounds(), names, stems);
+  rest::background(*this, [this, s, known, roots, names, stems, seconds]() -> std::function<void()> {
+    std::vector<std::string> found = known;
+    const std::vector<std::string> more = huntFiles(roots, names, stems, seconds);
+    found.insert(found.end(), more.begin(), more.end());
+    return [this, s, found] {
+      if (fArr->song() != s) return;  // another song is open now
+      if (!found.empty()) foundSounds(found);
+      askForMissing();
+    };
+  });
+}
+
+void AppCore::askForMissing() {
+  const std::vector<Missing> miss = missingSounds();
+  if (miss.empty()) return;
+  std::string t = "Where could they be? A folder is searched with everything in it.\n";
+  for (size_t i = 0; i < miss.size() && i < 8; ++i) t += "\u2022 " + (miss[i].file.empty() ? miss[i].clip : miss[i].file) + "\n";
+  if (miss.size() > 8) t += "\u2022 and " + std::to_string(miss.size() - 8) + " more\n";
+  ui::openDialog(fUi, std::to_string(miss.size()) + (miss.size() > 1 ? " samples are" : " sample is") + " not found", t, {"Cancel", "Pick files\u2026", "Pick folder\u2026"}, [this](int i) {
     if (i == 1) fHost.openFileDialog([this](std::vector<std::string> files) { foundSounds(files); });
+    if (i == 2 && fSamples) fSamples->sampleHost.pickFolder([this](const std::string& dir) {
+      if (!dir.empty()) huntMissing({}, {dir}, 20);
+    });
   });
 }
 
@@ -551,6 +637,13 @@ void AppCore::wireTabs() {
   };
   C("project.saveCopy", "Save a copy…", "file 421", [this] { saveACopy(); });
   C("project.openBackup", "Open a backup…", "earlier save file", [this] { openBackupMenu(); });
+  C("project.backupCopyPick", "Choose second backup folder…", "backup copy external disk drive", [this] {
+    fSamples->sampleHost.pickFolder([this](const std::string& dir) {
+      if (dir.empty()) return;
+      fFrame->prefs.set("project.backupCopy", frame::Json(dir));
+      fUi.notify("Each save is now copied there too", 1);
+    });
+  });
   C("project.checkFile", "Check file…", "damaged checksum repair", [this] { checkFile(); });
   C("project.songInfo", "Song info…", "title artist album key tags notes", [this] { openSongInfo(); });
   C("project.collectSamples", "Collect all samples", "embed inside file send", [this] { collectSamples(); });

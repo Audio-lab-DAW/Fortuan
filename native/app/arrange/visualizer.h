@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: the Visualizer (the web app's #vizp): the master's spectrogram and spectrum on one frequency axis, the
 // scrolling waveform with bars and clipping, and the levels, in its own window. Beside or under the tracks stands the Map
 // (map_docks.cpp; Ilja, 26 Dec 2026).

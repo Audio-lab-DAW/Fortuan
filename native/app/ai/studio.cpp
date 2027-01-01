@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: what the assistant's production skills share (studio.h).
 #include "ai/studio.h"
 
@@ -7,6 +10,8 @@
 #include <cstdio>
 
 #include "ai/ai.h"
+#include "ai/audio.h"
+#include "ai/measure.h"
 #include "ai/rx.h"
 #include "frame/frame.h"
 #include "song/song.h"
@@ -196,10 +201,12 @@ std::string Studio::make(VariantSet s, const std::string& extra) {
   fSet.cur = 0;
   commit(fSet.v[0].song, fSet.title);
   fStamp = song()->value();
+  levelMatchSet();
   std::string out = fSet.title + ": ";
   for (size_t i = 0; i < fSet.v.size(); ++i)
     out += (i ? ", " : "") + (fSet.v.size() > 1 ? letter((int)i) + " " : "") + fSet.v[i].name + (fSet.v[i].note.empty() ? "" : " (" + fSet.v[i].note + ")");
   out += fSet.v.size() > 1 ? ". A is on: say “hear B” or “off” to compare, “keep B” to choose, or use the buttons below." : ". It is on.";
+  if (ai.bridge.listen && ai.bridge.mixTrim) out += " Once measured, all play at one loudness while you compare.";
   return out + (extra.empty() ? "" : " " + extra) + why();
 }
 
@@ -210,6 +217,7 @@ VariantSet* Studio::set() {
     const auto& steps = s->history().undoSteps();
     for (size_t i = steps.size(); i-- > 0;) if (steps[i].after.sameNode(fStamp)) return &fSet;
   }
+  untrim();
   fSet = {};  // another song, or the step was undone: the versions belong to a song that is not there any more
   return nullptr;
 }
@@ -238,6 +246,7 @@ std::string Studio::pick(int i) {
     fStamp = song()->value();
     s->cur = i;
   }
+  trim();
   return i < 0 ? s->title + ": off, the song as it was." : s->title + ": " + letter(i) + " " + s->v[(size_t)i].name + " is on.";
 }
 std::string Studio::keep(int i) {
@@ -247,6 +256,7 @@ std::string Studio::keep(int i) {
   if (i < 0 || i >= (int)s->v.size()) return "Say which one to keep, for example “keep A”.";
   pick(i);
   const std::string out = "Kept " + letter(i) + " " + fSet.v[(size_t)i].name + ".";
+  untrim();
   fSet = {};
   return out;
 }
@@ -255,8 +265,55 @@ std::string Studio::drop() {
   if (!s) return "There are no versions to remove right now.";
   const std::string t = s->title;
   pick(-1);
+  untrim();
   fSet = {};
   return t + ": removed.";
+}
+
+// ---- one loudness to compare at. Each version is rendered and measured over the same beats; the louder ones are then played
+// quieter. It is the listening level alone: the song keeps its own, an export is untouched, and any other edit ends it
+void Studio::levelMatchSet() {
+  untrim();
+  fLoud.clear();
+  ++fMeasure;
+  if (fSet.v.empty() || !ai.bridge.listen || !ai.bridge.mixTrim || !ai.bridge.compareRange) return;
+  const auto [from, to] = ai.bridge.compareRange();
+  if (to > from) measureNext(fMeasure, {}, from, to);
+}
+void Studio::measureNext(int run, std::vector<double> got, double from, double to) {
+  if (run != fMeasure || fSet.v.empty()) return;
+  if (got.size() > fSet.v.size()) {
+    fLoud = std::move(got);
+    if (song() && song()->value().sameNode(fStamp)) trim();
+    return;
+  }
+  const Value v = got.empty() ? fSet.off : fSet.v[got.size() - 1].song;
+  ai.bridge.listen(v, {}, from, to, 0, [this, run, got, from, to](const std::string& wav) mutable {
+    Audio a;
+    std::string err;
+    const bool read = !wav.empty() && readWav(wav, a, err);
+    if (!wav.empty()) std::remove(wav.c_str());
+    if (!read || run != fMeasure) return;
+    const Tone t = toneOf(a);
+    if (t.lufs < -60) return;  // nothing sounds there: nothing to match
+    got.push_back(t.lufs);
+    measureNext(run, std::move(got), from, to);
+  });
+}
+void Studio::trim() {
+  if (fSet.v.empty() || fLoud.size() != fSet.v.size() + 1 || !ai.bridge.mixTrim) return;
+  const double quietest = *std::min_element(fLoud.begin(), fLoud.end());
+  const double db = std::max(-12.0, quietest - fLoud[(size_t)(fSet.cur + 1)]);
+  ai.bridge.mixTrim((float)std::pow(10.0, db / 20));
+  fTrimmed = true;
+}
+void Studio::untrim() {
+  if (!fTrimmed) return;
+  fTrimmed = false;
+  if (ai.bridge.mixTrim) ai.bridge.mixTrim(1);
+}
+void Studio::songMoved() {
+  if (fTrimmed && (!song() || !song()->value().sameNode(fStamp))) untrim();
 }
 
 std::string Studio::compareRule(const std::string& text) {

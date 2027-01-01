@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native: when the buttons of the top row and the transport bar move (live_icons.h draws them). Ilja, 25 Dec 2026.
 #include <algorithm>
 #include <cmath>

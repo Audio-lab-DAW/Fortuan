@@ -1,9 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Ilja V. Jakovliev
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Credit must be kept: ADDITIONAL-TERMS.md (GPLv3 section 7).
 // Fortuan Native (task SOV): the song overview, as in the web app. The whole song over the arrangement: every track as one
 // row, the clips with their notes and waves faint, all automation as clear hairlines over each other, and the master's
 // loudness as a simple row at the very bottom. It opens by zooming out past the far end, or with Shift+O.
 //
 // The way in and out is one movement (Ilja, 23 Dec 2026). Over a stretch of the zoom (kBand) the picture goes from the
-// arrangement to the overview, as far as the zoom has gone; left halfway it settles to the nearer side. Shift+O, Esc and a
+// arrangement to the overview, as far as the zoom has gone; left halfway it settles on to where the zoom was heading. Shift+O, Esc and a
 // double-click play the same movement by time. The rows here are drawn by the arrangement's own code (ArrTimeline::drawClip, the
 // lanes, the grid) at the overview's scale and heights, so notes, waves and automation never change their place or look on the
 // way. Only what is around them fades over: the arrangement is drawn once and kept as a picture for that.
@@ -40,9 +43,9 @@ class SongOverview : public View {
   // the arrangement's zoom at its far end: how far out it goes. tall = the tracks get thinner with it: then it goes on until
   // they are at their lowest too
   double farEnd(bool tall = true) const;
-  // zoomed out by f past the far end; x, y in the timeline's points. The movement that got there (arrived) ends there: only a
-  // new one, and more than a touch of it, goes on into the overview (Ilja, 25 Dec 2026: it opened much too soon)
-  void pushed(double f, float x, float y, bool tall, bool arrived);
+  // zoomed out by f past the far end; x, y in the timeline's points. The same movement goes on into the overview
+  void pushed(double f, float x, float y, bool tall);
+  void gesture(const ScrollEvent& e);       // every wheel and pinch event over the arrangement: are the fingers still on it
   // the arrangement's wheel, pinch and Map zoom while this is open; x, y in the timeline's points
   void zoomBy(double f, float x, float y);
   void zoomAround(double f, double beat);
@@ -125,9 +128,9 @@ class SongOverview : public View {
   bool fTimed = false;                                  // on the way by time
   float fK = 0, fK0 = 0, fK1 = 0;
   double fT0 = -1;
-  double pastEnd(double f, bool arrived);               // what is left of a push at the far end; 1 = nothing, it stays there
-  double fEndPpb = 0, fEndT = 0, fEndLog = 0;           // the far end it stands at, the last push there and how much was pushed
-  bool fEndNew = false;                                 // ... by a movement that began there
+  bool fToOv = true;                                    // the last zoom step was on the way into the overview
+  bool fHeld = false;                                   // fingers are on the trackpad
+  double fHeldT = 0, fLetT = -1e9;                      // ... their last event, and when they lifted
   bool fGrab = false, fGrabbed = false;
   sk_sp<SkImage> fPic;
   SkRect fPicAt = SkRect::MakeEmpty();
