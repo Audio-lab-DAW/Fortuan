@@ -301,7 +301,8 @@ void Cloud::connect(const Setup& s, const std::string& key) {
     if (a && s.kind != "folder") if (auto k = keys(); !k || !k->set(kKey, key)) a = {Answer::Failed, "Key can't be kept on this computer"};
     return [this, s, p, a] {
       fTrying = false;
-      fSaid = a ? "" : words(a, "It does not answer");
+      // at the first sign-in "Sign in again" would not say what is wrong
+      fSaid = a ? "" : a.kind == Answer::Refused && s.kind == "dav" ? "Wrong name or password" : words(a, "It does not answer");
       if (a) {
         fLast = {};
         fCode.clear();

@@ -402,7 +402,7 @@ class RowView : public View {
   bool onlyUsed = false;  // the pages and the Export window; a search finds every row
   void sync() {
     Json v = fPrefs.get(fRow.id);
-    if (fCompact || onlyUsed) setHidden((fCompact && small_() && !fPrefs.flag("performance.more")) || noUse());
+    if (fCompact || onlyUsed) setHidden((fCompact && !linked && small_() && !fPrefs.flag("performance.more")) || noUse());
     if (fRow.id.rfind("energy.", 0) == 0 && fRow.id != "energy.mode") {
       alpha = saverOff() ? 0.4f : 1;
       if (fToggle) fToggle->grey = saverOff();
@@ -451,6 +451,7 @@ class RowView : public View {
     if (fAction && fLive->button) { std::string t = fLive->button(); if (t != fButton) fAction->setText(fButton = t); }
   }
   const SettingRow& setting() const { return fRow; }
+  bool linked = false;
   std::string describe() const override { return fRow.label; }
   // compact: what the foot of the window says about this row, and its option when the pointer is on one
   std::string hintAt(SkPoint) const override {
@@ -487,6 +488,10 @@ class RowView : public View {
     if (fCompact) {  // the row under the pointer, picture and all (as a part of the channel in Settings > Mixer)
       SkPaint p;
       p.setAntiAlias(true);
+      if (linked) {
+        p.setColor(x.th.accent);
+        c->drawRect(SkRect::MakeXYWH(1, 2, 3, bounds().height() - 4), p);
+      }
       if (fHot) {
         p.setColor(withAlpha(x.th.ink, 0.05f));  // a veil: the picture and a quiet button still show on it
         c->drawRect(bounds().makeInset(1, 0.5f), p);  // from line to line, all of the row
@@ -846,6 +851,33 @@ class SettingsView : public Box {
   }
   int sub() const { return fSub; }
   void setSearch(const std::string& q) { fSearch->setValue(q); fill(); }
+  bool reveal(int tab, const SettingRow& row) {
+    fTab = tab;
+    const SettingTab& page = settingsSchema()[tab];
+    fSub = settingSubPage(page.id, row.id);
+    fSearch->setValue("");
+    fill();
+    RowView* target = nullptr;
+    for (RowView* r : fRows) if (&r->setting() == &row) { target = r; break; }
+    if (!target) {  // Some custom pages display only part of the schema.
+      addStripSection(fScroll->content(), page.id, "", {row.id.c_str()}, fPrefs,
+                      [this, &target](View* to, const SettingRow& r) -> View* {
+        target = to->add<RowView>(r, fPrefs, fRun, PointFn([this](const SettingRow* setting, const std::string& option) { point(setting, option); }));
+        fRows.push_back(target);
+        return target;
+      });
+    }
+    if (!target) return false;
+    if (target->hidden()) revealInSettingSection(target);
+    target->linked = true;
+    target->sync();
+    if (target->hidden()) return false;
+    point(&row, "");
+    window()->layoutNow();
+    const float top = fScroll->content()->toLocal({target->winRect().left(), target->winRect().top()}).y();
+    fScroll->scrollTo(top - 8);
+    return true;
+  }
   bool key(const KeyEvent& e) override {
     if (fKeys && fKeys->key(e)) return true;  // a line of the Shortcuts page waits for its new keys, Esc too
     if (View* f = window()->focused(); f && f != this && window()->keyCapture && f->key(e)) return true;  // a field waits for a key (Tool Picker)
@@ -1116,6 +1148,25 @@ View* openSettings(Window& w, Prefs& p, std::function<void(const std::string&)> 
   View* l = w.openLayer(std::move(v), {0, 0}, true);
   l->wakeAt(w.now());  // the live rows start
   return l;
+}
+
+bool revealSetting(Window& w, Prefs& p, std::function<void(const std::string&)> run, std::string_view id) {
+  const auto& schema = settingsSchema();
+  for (size_t tab = 0; tab < schema.size(); ++tab) {
+    for (const SettingRow& row : schema[tab].rows) {
+      if (row.id != id || row.kind == SettingRow::Header) continue;
+      SettingsView* settings = nullptr;
+      for (View* layer : w.layers()) {
+        if (layer->winId != "settings") continue;
+        settings = static_cast<SettingsView*>(layer);
+        w.raise(settings, true);
+        break;
+      }
+      if (!settings) settings = static_cast<SettingsView*>(openSettings(w, p, std::move(run)));
+      return settings->reveal(static_cast<int>(tab), row);
+    }
+  }
+  return false;
 }
 
 }  // namespace fn::frame

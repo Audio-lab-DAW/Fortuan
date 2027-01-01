@@ -140,7 +140,16 @@ class CloudWindow : public rest::Sheet {
     window()->focus(fUrl);
   }
   void go() {
-    if (fC.busy() || fUrl->value().empty()) return;
+    if (fC.busy()) return;
+    // a press that does nothing says nothing: an empty field is named and gets the caret
+    auto need = [this](TextField* f, const char* say) {
+      if (!f || f->value().find_first_not_of(" \t") != std::string::npos) return false;
+      fC.fSaid = say;
+      window()->focus(f);
+      show();
+      return true;
+    };
+    if (need(fUrl, "Type address first") || (fForm == "own" && need(fKey, "Type code your server shows"))) return;
     if (fForm == "nextcloud") fC.signInNextcloud(fUrl->value());
     else if (fForm == "own") fC.joinOwn(fUrl->value(), fKey->value());
     else {

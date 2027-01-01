@@ -121,6 +121,7 @@ bool ltcParse(const std::string& s, int rate, double& seconds);   // "hh:mm:ss:f
 std::string ltcText(double seconds, int rate);
 void ltcFollowApply(AppCore& app, double nowSec);                 // one look at the time code (the window's clock does this)
 void syncShutdown();  // the clock sender thread stops (AppCore teardown: before the MIDI system and the engine go)
+void syncLockStep(AppCore& app, double nowSec);   // Stay locked: moves the playhead back to the followed device
 int syncFollowApply(AppCore& app);   // what the followed device did since the last call, applied (bits of SyncFollow)
 // Ableton Link (link_sync.cpp)
 void linkApply(AppCore& app);              // a link.* setting changed

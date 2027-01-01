@@ -132,10 +132,11 @@ void drawListArrow(SkCanvas* c, SkPoint centre, SkColor ink);  // the one arrow 
 void drawRightClickArrow(SkCanvas* c, SkPoint centre, SkColor ink);
 
 // a tick box, 0 = empty .. 1 = ticked (a Toggle's box; the Mixer's small channel draws its own)
-void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot);
+// live = false: it cannot be pressed now. Then it is grey, never the blue of a live one (docs/design/clear-controls.md)
+void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot, bool live = true);
 // a slide switch for what changes the sound (Ilja's picks KS8 and SW1, 30 Dec 2026): blue with its square at the right when on
 constexpr float kSwitchW = 24, kSwitchH = 13;
-void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot);
+void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot, bool live = true);
 // One option of a choice (Ilja's pick CH7, 28 Dec 2026): it lies in the dark well its row draws, with a short mark under it,
 // so a row reads as a switch and not as a screen. The chosen one is tinted in `col` and its mark is longer and in that
 // colour; the one under the pointer is a step lighter. Its words stand kChoiceLift points above the middle.
@@ -550,6 +551,7 @@ class Tabs : public View {
   int selected() const { return fSel; }
   std::function<void(int)> onSelect;
   int count() const { return (int)fPages.size(); }
+  std::string describe() const override { return "tabs"; }
 
  private:
   View *fBar, *fBody;

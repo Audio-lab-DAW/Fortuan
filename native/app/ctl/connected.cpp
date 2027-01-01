@@ -140,6 +140,7 @@ std::vector<Connected::Row> Connected::midiRows() {
   Hub& h = C->hub();
   for (auto& d : h.devices()) {
     const std::string name = d->name, profile = d->s ? d->s->profile() : "";
+    if (name == "Fortuan") continue;   // our own port for other programs, not a thing on the desk
     Row r;
     r.name = name;
     r.live = d->on && d->halt.empty() && !h.stopped();

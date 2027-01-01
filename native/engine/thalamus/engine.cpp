@@ -716,7 +716,7 @@ static std::atomic<double> gRecOffMs{0};   // Settings > Audio: takes land this 
 // the generator's settings arrive through atomics; its messages go to the app through a ring of 256 (dropped when full)
 struct SyncOutRing {
     struct Ev { int64_t ns; al::sync::Msg m; };
-    std::atomic<bool> on{false}, clock{true}, mtc{false}; std::atomic<double> fps{25}; std::atomic<int> gen{0};
+    std::atomic<bool> on{false}, clock{true}, mtc{false}, mmc{false}; std::atomic<double> fps{25}; std::atomic<int> gen{0};
     Ev ev[256]; std::atomic<uint64_t> w{0}, r{0}; std::atomic<uint64_t> sent{0}, dropped{0};
     al::sync::SyncGen g; int seen = -1;   // device's thread only
     // task W2-F: the playing song's tempo changes. The command thread puts the next map in `slot` (and frees the one that comes
@@ -1096,8 +1096,8 @@ double hearTake(std::vector<float>& mono, std::vector<HearBlock>& blocks) {
     gHear.r.store(r, std::memory_order_release); gHear.br.store(k, std::memory_order_release);
     return E.input.rate;
 }
-void syncOut(bool on, bool clock, bool mtc, double fps) {
-    NPS.clock = clock; NPS.mtc = mtc; NPS.fps = fps == 24 || fps == 25 || fps == 30 || std::fabs(fps - 29.97) < 0.01 ? fps : 25;
+void syncOut(bool on, bool clock, bool mtc, double fps, bool mmc) {
+    NPS.clock = clock; NPS.mtc = mtc; NPS.mmc = mmc; NPS.fps = fps == 24 || fps == 25 || fps == 30 || std::fabs(fps - 29.97) < 0.01 ? fps : 25;
     NPS.gen++; NPS.on = on;
 }
 std::string ltcSet(const LtcWant& w) {

@@ -337,10 +337,10 @@ void Toggle::paint(SkCanvas* c, const Ctx& x) {
   if (grey) {
     Theme t = x.th;
     t.accentFill = t.mut;
-    drawTick(c, t, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered());
+    drawTick(c, t, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered() && enabled(), enabled());
     return;
   }
-  drawTick(c, x.th, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered());
+  drawTick(c, x.th, bounds(), std::clamp(fKnob.at(x.now), 0.f, 1.f), hovered() && enabled(), enabled());
 }
 
 void drawChoiceCell(SkCanvas* c, const Theme& t, const SkRect& r, SkColor col, bool on, bool hot) {
@@ -351,10 +351,10 @@ void drawChoiceCell(SkCanvas* c, const Theme& t, const SkRect& r, SkColor col, b
   c->drawRect(SkRect::MakeLTRB(r.left() + in, r.bottom() - 1 - h, r.right() - in, r.bottom() - 1), fill(on ? col : withAlpha(t.ink, hot ? 0.42f : 0.26f)));
 }
 
-void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot) {
+void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot, bool live) {
   const float rad = std::min(t.radius, 3.f);  // the corner of marks
-  const SkColor off = fieldBg(t), offEdge = mix(t.lab, t.line, hot ? 0.75f : 0.4f);
-  const SkColor on = hot ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
+  const SkColor off = live ? fieldBg(t) : SK_ColorTRANSPARENT, offEdge = live ? mix(t.lab, t.line, hot ? 0.75f : 0.4f) : t.line;
+  const SkColor on = !live ? t.dis : hot ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
   c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(mix(on, off, k)));
   if (k < 1) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(withAlpha(offEdge, 1 - k), 1));
   if (k <= 0) return;
@@ -366,19 +366,19 @@ void drawTick(SkCanvas* c, const Theme& t, const SkRect& r, float k, bool hot) {
   pb.moveTo(a);
   if (go <= l1) pb.lineTo(a + (b - a) * (go / l1));
   else { pb.lineTo(b); pb.lineTo(b + (e - b) * ((go - l1) / l2)); }
-  SkPaint tick = stroke(t.onAccent, 1.8f);
+  SkPaint tick = stroke(live ? t.onAccent : fieldBg(t), 1.8f);
   tick.setStrokeCap(SkPaint::kRound_Cap);
   tick.setStrokeJoin(SkPaint::kRound_Join);
   c->drawPath(pb.detach(), tick);
 }
 
-void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot) {
+void drawSwitch(SkCanvas* c, const Theme& t, const SkRect& r, bool on, bool hot, bool live) {
   const float rad = std::min(t.radius, 2.f);
-  const SkColor lit = hot ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
-  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(on ? lit : fieldBg(t)));
-  if (!on) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(mix(t.lab, t.line, hot ? 0.85f : 0.6f), 1));
+  const SkColor lit = !live ? t.dis : hot ? mix(t.accentFill, SK_ColorWHITE, 0.88f) : t.accentFill;
+  c->drawRRect(SkRRect::MakeRectXY(r, rad, rad), fill(on ? lit : live ? fieldBg(t) : SK_ColorTRANSPARENT));
+  if (!on) c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.5f, 0.5f), rad, rad), stroke(live ? mix(t.lab, t.line, hot ? 0.85f : 0.6f) : t.line, 1));
   const float s = r.height() - 4, x = on ? r.right() - 2 - s : r.left() + 2;
-  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x, r.top() + 2, s, s), 1, 1), fill(on ? t.onAccent : hot ? t.ink : t.lab));
+  c->drawRRect(SkRRect::MakeRectXY(SkRect::MakeXYWH(x, r.top() + 2, s, s), 1, 1), fill(!live ? (on ? fieldBg(t) : t.dis) : on ? t.onAccent : hot ? t.ink : t.lab));
 }
 
 bool Toggle::pointer(const PointerEvent& e, SkPoint p) {
@@ -2400,7 +2400,7 @@ void MenuRow::paint(SkCanvas* c, const Ctx& x) {
   // on or off, and the one in use of a list of choices: a tick box at the right end, in every menu (Ilja's pick, 26 Dec 2026)
   if (fIt.onOff || fIt.check) {
     const float right = bounds().right() - (list() ? 26.f : 12.f);
-    drawTick(c, t, SkRect::MakeXYWH(right - Toggle::kSide, cy - Toggle::kSide / 2, Toggle::kSide, Toggle::kSide), fIt.checked ? 1.f : 0.f, active);
+    drawTick(c, t, SkRect::MakeXYWH(right - Toggle::kSide, cy - Toggle::kSide / 2, Toggle::kSide, Toggle::kSide), fIt.checked ? 1.f : 0.f, active && !fIt.disabled, !fIt.disabled);
   }
 }
 
