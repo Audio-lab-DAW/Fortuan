@@ -19,6 +19,7 @@
 #include <set>
 
 #include "core/app_core.h"
+#include "core/daily_run.h"
 #include "frame/start_sound.h"
 #include "core/ui/notice_heard.h"
 #include "devices/dock.h"
@@ -502,6 +503,7 @@ void AppCore::wireKeep() {
   fFrame->started = [this] {
     if (fFiles2->edits.lost()) editsBack(fFiles2->edits.back(song::Song::undoInFile, song::Song::undoKeep), false);  // safe mode, or no song was to come back
     takesBack(true);
+    reportDailyRun(*this);
   };
   fFrame->reopenLast = [this] { return reopenLast(); };
   fFrame->reopenStep = [this] { return reopenStep(); };

@@ -88,6 +88,7 @@ std::vector<SettingTab> build() {
     T("general.hints", "Show in the top bar what the thing under the mouse does", true),
     T("general.tourButton", "Help button in top bar", true, "The question mark. F1 works without it too", "guided tour help"),
     T("general.sendSearches", "Send searches without tutorial", false, "Words typed in search of the ? menu, when no tutorial fits. No name, no songs", "privacy help search wish tutorial"),
+    T("general.dailyRunCount", "Count this Fortuan anonymously", false, "One flag on the first launch each day. No account or computer ID", "privacy anonymous daily app count"),
     C("crash.reports", "Crash reports", "ask", {"ask|Ask after a crash", "always|Always send", "never|Never"}, "Where in the program and your last steps. Never your songs or their names", "privacy report bug fault problem crashed send"),
     C("trouble.reports", "Performance reports", "ask", {"ask|Ask each time", "always|Always", "never|Never"}, "When the sound had gaps or pictures came late. Fortuan says when it sends one", "privacy report performance dropout stutter lag"),
     C("share.how", "Share what Fortuan learns", "ask", {"ask|Ask now and then", "always|Automatically", "never|Never"}, "How you play: timing and touch. Never your music or name", "privacy learning neural lessons send"),

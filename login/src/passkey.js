@@ -3,11 +3,12 @@ import { bytes, unb64, b64, sha } from './util.js';
 
 const ALG = { '-7': [{ name: 'ECDSA', namedCurve: 'P-256' }, { name: 'ECDSA', hash: 'SHA-256' }], '-257': [{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, { name: 'RSASSA-PKCS1-v1_5' }] };
 
-async function check(cred, type, challenge, origin) {
+async function check(cred, type, challenge, origin, verifyUser = false) {
   const client = JSON.parse(new TextDecoder().decode(unb64(cred.client))), data = unb64(cred.data);
   if (client.type !== type || client.challenge !== challenge || client.origin !== origin) throw new Error('not for this sign-in');
   if (b64(data.slice(0, 32)) !== await sha(new URL(origin).hostname)) throw new Error('not for this address');
   if (data.length < 37 || !(data[32] & 1)) throw new Error('nobody there');
+  if (verifyUser && !(data[32] & 4)) throw new Error('user not verified');
   return data;
 }
 const load = (alg, key, use) => crypto.subtle.importKey('spki', unb64(key), ALG[alg][0], false, use);
@@ -31,8 +32,8 @@ function raw(der) {
   return out;
 }
 
-export async function used(cred, stored, challenge, origin) {
-  const data = await check(cred, 'webauthn.get', challenge, origin);
+export async function used(cred, stored, challenge, origin, { verifyUser = false } = {}) {
+  const data = await check(cred, 'webauthn.get', challenge, origin, verifyUser);
   const signed = new Uint8Array([...data, ...new Uint8Array(await crypto.subtle.digest('SHA-256', unb64(cred.client)))]);
   const sig = unb64(cred.signature);
   if (!await crypto.subtle.verify(ALG[stored.alg][1], await load(stored.alg, stored.key, ['verify']), stored.alg === -7 ? raw(sig) : sig, signed)) throw new Error('wrong signature');
