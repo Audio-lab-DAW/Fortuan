@@ -42,10 +42,76 @@ static void some() { for (int i = 0; i < 400; i++) block(); }
 static std::string num(double v) { char s[40]; snprintf(s, sizeof s, "%.3f", v); return s; }
 static bool near(double a, double b, double e = 1e-3) { return std::fabs(a - b) < e; }
 
+struct PedalProbe : inst::Instrument {
+    bool takesPedal = false, down = false;
+    const std::vector<inst::ParamInfo>& params() const override {
+        static const std::vector<inst::ParamInfo> none;
+        return none;
+    }
+    bool control(int kind, int num, double v) override {
+        if (!takesPedal || kind != 1 || num != 64) return false;
+        down = v >= .5;
+        return true;
+    }
+    void onNoteOn(int, double) override {}
+    void onNoteOff(int) override {}
+    void onAllOff() override {}
+    void renderSpan(float*, float*, int) override {}
+};
+
+static void livePedalOverflow() {
+    auto g = std::make_unique<BusGraph>();
+    g->nodes.resize(2);
+    auto& host = g->nodes[0];
+    auto& owned = g->nodes[1];
+    host.id = "host-pedal";
+    host.inst = std::make_unique<PedalProbe>();
+    owned.id = "instrument-pedal";
+    auto main = std::make_unique<PedalProbe>();
+    auto lane = std::make_unique<PedalProbe>();
+    main->takesPedal = lane->takesPedal = true;
+    const auto& mainProbe = *main;
+    const auto& laneProbe = *lane;
+    owned.inst = std::move(main);
+    owned.npLv.resize(1);
+    owned.npLv.front().inst = std::move(lane);
+
+    auto event = [&](int node, int kind, int a, float v) {
+        Eng::LiveEv e;
+        e.ns = steadyNs(); e.kind = kind; e.a = a; e.v = v;
+        applyLiveOne(g.get(), node, e, e.ns);
+    };
+    event(0, LV_CC, 64, 1);
+    event(1, LV_CC, 64, 1);
+    check(host.pedal && mainProbe.down && laneProbe.down && !host.heldKeys() && !owned.heldKeys(),
+          "both sustain paths are down with no held keys");
+    const bool queued = pushLive(host.id, LV_CC, 64, 0);
+    applyLive(g.get(), g->quantum);
+    check(queued && E.lvLaterN == 1, "pedal-up is waiting to sound");
+
+    const size_t ccLimit = Eng::LIVEN / 8 * 7;
+    for (size_t i = 0; i < ccLimit; ++i) pushLive("missing", LV_OFF, 60, 0);
+    const bool pedalDownFits = pushLive("missing", LV_CC, 64, .5f);
+    const bool pedalUpFits = pushLive("missing", LV_CC, 64, .49f);
+    check(!pedalDownFits && pedalUpFits, "only pedal-up can use the live queue's release reserve");
+    for (size_t i = ccLimit + pedalUpFits + pedalDownFits; i < Eng::LIVEN; ++i) pushLive("missing", LV_OFF, 60, 0);
+    const bool dropped = !pushLive(owned.id, LV_CC, 64, 0);
+    check(dropped && E.lvLost, "a pedal-up lost to a full queue requests recovery");
+    check(!pushLive("missing", LV_OFF, 60, 0) && E.lvLost,
+          "a lost note-off also requests recovery while the first pedal-up is waiting");
+    applyLive(g.get(), g->quantum);
+    check(E.lvLaterN == 0 && !host.pedal && !mainProbe.down && !laneProbe.down,
+          "overflow releases both kinds of sustain even when no keys are held");
+    event(0, LV_ON, 60, .8f);
+    event(0, LV_OFF, 60, 0);
+    check(host.heldKeys() == 0 && E.liveHeldN == 0, "a key played after the overflow releases normally");
+}
+
 int main(int argc, char** argv) {
     dir = argc > 1 ? argv[1] : "."; std::filesystem::create_directories(dir);
     thal::setSink([](const std::string&) {}, [] {});
     E.rate = 48000; SincTable::get();
+    livePedalOverflow();
     const std::vector<Tr> two = {{"a", .5, {{"x", 0}}}, {"b", 0}};
     take(scene(two), ++stamp, 1, false, true); some();
 

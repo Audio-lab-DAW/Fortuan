@@ -40,6 +40,13 @@ inline void rules(void (*check)(bool, const std::string&)) {
     slash.now.bass = 4;
     check(decide(60, slash, {Mode::Root}, {}) == 64 && decide(60, slash, strict, {}) == 60, "C/E keeps C as a member and E as bass");
     check(decide(61, db, strict, {}) == 61 && decide(61, db, {Mode::Scale}, {}) == 60, "explicit chord takes precedence except in Scale");
+    const Source dm{{0x224, 0, 2}, {major, 0}};
+    const Settings scale{Mode::Scale};
+    Settings scaleUp = scale;
+    scaleUp.preferUp = true;
+    check(decide(61, c, scale, {}) == 60 && decide(61, dm, scale, {}) == 60 &&
+          decide(61, c, scaleUp, {}) == 62 && decide(61, dm, scaleUp, {}) == 62,
+          "Scale breaks the C sharp tie by preference over both C major and D minor");
     check(decide(61, {}, strict, {}) == 61, "missing source passes the key");
     Settings range = strict;
     range.low = 63;
@@ -160,6 +167,15 @@ inline void rules(void (*check)(bool, const std::string&)) {
               phrase.off(approach.id).pitch == 63 && phrase.off(clash.id).pitch == 65,
               "a resolved chromatic approach and a held clash get different held-note treatment");
     }
+    Settings scaleRestrike = scale;
+    scaleRestrike.held = Held::Restrike;
+    Source dbKey = db;
+    dbKey.key = {0x56B, 1}; // D-flat major
+    const auto sharp = keys.on(61, dbKey, scaleRestrike, {});
+    const auto moved = keys.change(sharp.id, dm, scaleRestrike);
+    const auto released = keys.off(sharp.id);
+    check(sharp.pitch == 61 && moved.action == Held::Restrike && moved.from.pitch == 61 && moved.to == 60 &&
+          released.pitch == 60 && released.last, "Scale restrike pulls C sharp down in C major over D minor");
     Voices<3> pad;
     const auto root = pad.on(60, c, strict, {}), third = pad.on(64, c, strict, {}), fifth = pad.on(67, c, strict, {});
     check(pad.change(root.id, f, adapt).action == Held::Hold && pad.change(third.id, f, adapt).to == 65 &&

@@ -168,10 +168,10 @@ static void applyLive(BusGraph* g, int frames) {
     E.lvR.store(r, std::memory_order_release);
     if (lost) {
         // A release was lost. Pending attacks might already have lost their
-        // release too, so cancel them before ending the sounding keys.
+        // release too, so cancel them before ending the sounding keys and sustain.
         E.lvLaterN.store(0, std::memory_order_relaxed);
         E.tbDefN = 0;
-        if (g) for (auto& n : g->nodes) if (n.inst && (n.magnetBypass || n.heldKeys())) {
+        if (g) for (auto& n : g->nodes) if (n.inst && (n.pedalDown || n.magnetBypass || n.heldKeys())) {
             Eng::LiveEv e;
             const size_t len = std::min(sizeof e.id - 1, n.id.size());
             std::memcpy(e.id, n.id.data(), len); e.id[len] = 0;
@@ -250,8 +250,17 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
                 else if (nd.releaseKey(p, off, g->quantum)) --E.liveHeldN;
                 else if (!nd.kmag.present && !nd.liveHeld[p]) nd.nOff(off, p, g->quantum);
                 break;
-            case LV_CC: { const float v = std::max(0.f, std::min(1.f, e.v)); const bool own = I.ctl(1, p, v); for (auto& x : nd.npLv) x.inst->ctl(1, p, v);   // task NP 23: the live lanes take the mod wheel too
-                if (p == 64) { if (v >= .5f && !own) nd.pedal = true; else E.liveHeldN -= nd.pedalUp(off, g->quantum); } break; }
+            case LV_CC: {
+                const float v = std::max(0.f, std::min(1.f, e.v));
+                const bool own = I.ctl(1, p, v);
+                for (auto& x : nd.npLv) x.inst->ctl(1, p, v);   // task NP 23: the live lanes take the controllers too
+                if (p == 64) {
+                    nd.pedalDown = v >= .5f;
+                    if (nd.pedalDown && !own) nd.pedal = true;
+                    else E.liveHeldN -= nd.pedalUp(off, g->quantum);
+                }
+                break;
+            }
             // task NP 23: live MPE (e.a = pitch | channel << 8)
             case LV_MON: {
                 const int heard = attack(e.a & 127);
@@ -282,7 +291,8 @@ static void applyLiveOne(BusGraph* g, int ni, const Eng::LiveEv& e, int64_t now,
 static bool pushLive(const std::string& id, int kind, int a, float v, int64_t at = 0) {
     std::lock_guard<std::mutex> push(E.lvPushM);
     const uint64_t w = E.lvW.load(std::memory_order_relaxed);
-    const bool release = kind == LV_OFF || kind == LV_MOFF || kind == LV_PANIC || (kind == LV_MAGNET_BYPASS && v < .5f);
+    const bool release = kind == LV_OFF || kind == LV_MOFF || kind == LV_PANIC ||
+                         (kind == LV_CC && a == 64 && v < .5f) || (kind == LV_MAGNET_BYPASS && v < .5f);
     const bool key = kind == LV_ON || kind == LV_MON || release;
     const size_t room = kind == LV_ON || kind == LV_MON ? Eng::LIVEN / 16 * 15 : key ? Eng::LIVEN : Eng::LIVEN / 8 * 7;   // and strikes leave room for releases
     if (w - E.lvR.load(std::memory_order_acquire) >= room) { E.liveDropped++; if (release) E.lvLost = true; return false; }

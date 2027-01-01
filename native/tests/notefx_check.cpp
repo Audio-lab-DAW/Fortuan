@@ -178,9 +178,42 @@ static void magnetWired() {
         ok(n.liveAttack(61, .8 * FPB, 100, true) == 60 && n.liveAttack(61, .9 * FPB, 150, true) == 61,
            "the anticipation window uses elapsed time across a tempo change");
         n.kmag.layout = magnet::Layout::ChordSteps;
-        auto single = g->harmony.at(0, 120);
+        auto single = g->harmonyAt(0, 0);
         single.now.notes = 1;
         ok(n.kmag.key(127, single) == 120, "a white key mapped up several octaves stays in the MIDI range");
+    }
+    {
+        const int dm = (3 << 24) | (0x224 << 12) | 0x224;
+        const std::string song = R"("harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,)" + std::to_string(dm) + "]},";
+        const std::string scale = R"("kmag":{"on":true,"mode":"scale","strength":"strict"},)";
+        auto g = load("", N(61, 0, .125), 128, song, scale);
+        const int live = g->nodes[0].liveAttack(61, 0, 0, true);
+        LOG.clear();
+        play(*g, 0, 128);
+        ok(live == 60 && LOG.size() == 1 && LOG.front().on && LOG.front().p == 60,
+           "Scale breaks a C-sharp tie the same way for live keys and clips over D minor in C major");
+    }
+    {
+        const std::string song = R"("harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,17371281,4,34742562]},"tmap":)";
+        struct Jump { const char* map; double line; double bpm; int pitch; const char* label; };
+        // The chord at beat 4 comes 150 ms after both attacks. Using the tempo
+        // at the attack for the whole interval would give 100 ms and 200 ms.
+        for (const Jump& jump : {
+                 Jump{R"([[0,0,120],[3.899999,3.9,120],[3.9,3.9,60]])", 3.8, 120, 60,
+                      "a tempo drop puts the next chord outside the anticipation window"},
+                 Jump{R"([[0,0,120],[1.999999,1.999999,120],[2,2,60],[5.799998,3.9,60],[5.8,3.9,120]])", 5.6, 60, 61,
+                      "a tempo rise brings the next chord inside the anticipation window"}}) {
+            auto g = load("", N(61, jump.line, .125), 128, song + jump.map + ",", magnet);
+            const long frame = std::lround(jump.line * FPB);
+            double beat, bpm;
+            g->tempoAt(frame, beat, bpm);
+            const auto src = g->harmonyAt(beat, frame);
+            const int live = g->nodes[0].liveAttack(61, frame, 0, true);
+            LOG.clear();
+            play(*g, frame, frame + 128);
+            ok(bpm == jump.bpm && std::fabs(src.untilMs - 150) < 1e-6 && live == jump.pitch &&
+               LOG.size() == 1 && LOG.front().on && LOG.front().p == jump.pitch, jump.label);
+        }
     }
 }
 
@@ -518,7 +551,7 @@ int main() {
         const bool ready = parseJson(R"({"sr":48000,"quantum":128,"inputs":{"@master":[]},"harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,)"
             + std::to_string(major) + ",4,0]}}", *head, err)
             && loadScene(doc, *g, frames, {}, err);
-        const auto first = g->harmony.at(0, 120), gap = g->harmony.at(4, 120);
+        const auto first = g->harmonyAt(0, 0), gap = g->harmonyAt(4, 4 * FPB);
         ok(ready && first.now.notes == 0x091 && first.now.colours == 0x204 && first.now.root == 0 && !gap.now.notes && gap.key.notes == 0xAB5,
            "Key Magnet: the graph receives one chord table with the scene " + err);
     }

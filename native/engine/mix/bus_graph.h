@@ -259,16 +259,21 @@ struct BusNode : Ears {
     void npSlide(int ch, double v) { ch &= 15; if (npPlug(ch, FingerCtl::Slide, v)) return; for (auto& x : npLv) if (x.held && x.ch == ch) { x.sT = (float)std::max(0.0, std::min(1.0, v)); if (x.fresh) x.s = x.sT; return; } }
     int npClear() {   // the held keys that ended
         int k = 0;
-        for (auto& x : npLv) { if (x.held) k++; x.inst->allNotesOff(0); x.inst->ctl(4, 0, 0); x.held = x.up = false; x.ch = -1; x.gT = 1.f; }
+        for (auto& x : npLv) {
+            if (x.held) k++;
+            x.inst->allNotesOff(0); x.inst->ctl(4, 0, 0); x.inst->ctl(1, 64, 0);
+            x.held = x.up = false; x.ch = -1; x.gT = 1.f;
+        }
         for (auto& p : pedMain) { k += p; p = 0; }
         fingerOwners = {};
-        pedal = false; std::memset(pedKey, 0, sizeof pedKey);
+        pedalDown = pedal = false; std::memset(pedKey, 0, sizeof pedKey);
         for (auto& p : npMainP) if (p >= 0) { k++; p = -1; }
         return k;
     }
     // ---- end task NP 23 (lanes) ----
     // The sustain pedal, for an instrument that does not take it itself (Instrument::control): a key let go while it is down stays in
     // liveHeld and is marked here, so whatever keeps a held key sounding keeps this one, until the pedal comes up.
+    bool pedalDown = false;                // last live CC64, also for instruments that take it themselves
     bool pedal = false; uint8_t pedKey[128] = {};
     unsigned pedMain[128] = {};             // released fingers that found no lane (npOff)
     magnet::Counts fingerOwners{};
@@ -335,6 +340,7 @@ struct BusNode : Ears {
         std::copy_n(old.pedMain, 128, pedMain);
         std::copy_n(old.npMainP, 16, npMainP);
         fingerOwners = old.fingerOwners;
+        pedalDown = old.pedalDown;
         pedal = old.pedal;
         liveLast = old.liveLast;
         livePhrase = old.livePhrase;
@@ -660,7 +666,6 @@ struct BusGraph {
     float master = 1, masterNow = 1;         // masterNow: see BusNode::volNow
     std::vector<int> masterFxMap; std::vector<std::string> masterIds;   // masterIds: each slot's page id (as slotIds)
     RenderContext ctx;
-    magnet::Harmony harmony;
     std::vector<std::unique_ptr<AppRandom>> seeded;   // an export's own random numbers, one set per device (SceneOpts::seed)
     // task NB tempo (NP 7's 'NB needs'): the song's tempo map on the engine's line (scene 'tmap'); empty: none
     std::vector<double> tmW, tmB, tmT;
@@ -685,6 +690,7 @@ struct BusGraph {
         else if (i >= N) { t = tmT[N - 1]; b = tmB[N - 1] + (w - tmW[N - 1]) * t / lb; }
         else { const double f = (w - tmW[i - 1]) / (tmW[i] - tmW[i - 1]); t = tmT[i - 1] + f * (tmT[i] - tmT[i - 1]); b = tmB[i - 1] + f * (tmB[i] - tmB[i - 1]); }
     }
+    // Invert the prepared tempo map. At a repeated beat, use its last row.
     double magnetFrame(double beat) const {
         const double bpm = ctx.lineBpm();
         double line = beat;
@@ -695,6 +701,13 @@ struct BusGraph {
             else line = tmW[i - 1] + (beat - tmB[i - 1]) * (tmW[i] - tmW[i - 1]) / (tmB[i] - tmB[i - 1]);
         }
         return (line - ctx.beat0.base) * 60 * sr / bpm;
+    }
+private:
+    magnet::Harmony harmony;
+public:
+    void readHarmony(const JValue& h) { harmony.read(h); }
+    magnet::Source harmonyAt(double beat, double frame) const {
+        return harmony.atWithTiming(beat, [&](double next) { return (magnetFrame(next) - frame) * 1000 / sr; });
     }
     std::unique_ptr<Chain> masterChain;
     Ears masterEars;                         // what the Master's devices listen to
@@ -2089,11 +2102,10 @@ struct BusGraph {
 inline int BusNode::magnetPitch(int p, double frame, double inputMs, bool rolling,
                                magnet::History& phrase, const magnet::Counts* owners) {
     if (!kmag.on || !magnetGraph || p < 0 || p > 127) return p;
-    double beat, bpm, next = 0;
+    double beat, bpm;
     magnetGraph->tempoAt(frame, beat, bpm);
-    auto source = magnetGraph->harmony.at(beat, bpm, &next);
+    const auto source = magnetGraph->harmonyAt(beat, frame);
     const double msPerFrame = 1000 / magnetGraph->sr;
-    if (source.next) source.untilMs = (magnetGraph->magnetFrame(next) - frame) * msPerFrame;
     const double fromBeat = rolling ? std::min(std::abs(magnetGraph->magnetFrame(std::floor(beat)) - frame),
                                              std::abs(magnetGraph->magnetFrame(std::ceil(beat)) - frame)) * msPerFrame : -1;
     magnet::Settings settings = kmag.pull;
