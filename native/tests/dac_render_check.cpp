@@ -124,10 +124,11 @@ int main() {
     }
 
     const bool drop = peak < kDropPeak;
-    std::printf("%s: 352.8 kHz direct vs 44.1 kHz + 8x Reference, %zu stereo frames\n"
-                "Residual: %.6f dBFS peak, %.6f dBFS RMS (drop threshold: peak < -120 dBFS)\n%s\n",
-                drop ? "PASS" : "FAIL", frames, dbfs(peak), dbfs(std::sqrt(sumSquares / (frames * base.size()))),
-                drop ? "Drop the idea." : "This fixture did not meet the drop criterion.");
-    // Both measured verdicts are valid proof results. A failed measurement exits nonzero.
+    const double rms = std::sqrt(sumSquares / (frames * base.size()));
+    std::printf("352.8 kHz direct vs 44.1 kHz + 8x Reference, %zu stereo frames\n"
+                "Residual: %.6f dBFS peak, %.6f dBFS RMS (drop threshold: peak < -120 dBFS)\n"
+                "Drop threshold met: %s\n",
+                frames, dbfs(peak), dbfs(rms), drop ? "yes" : "no");
+    // Both threshold outcomes are valid measurements. Invalid or non-repeatable renders exit above.
     return 0;
 }
