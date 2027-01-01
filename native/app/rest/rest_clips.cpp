@@ -24,6 +24,7 @@
 #include "json.h"
 #include "labs/labs.h"
 #include "pianoroll/piano_roll.h"
+#include "rest/picks_page.h"
 #include "arrange/lane_hand.h"
 #include "rest/clip_menu.h"
 #include "rest/rest.h"
@@ -667,6 +668,7 @@ void install(AppCore& app) {
   installSongKey(app, C);
   installTuning(app, C);
   installPicker(app, C);
+  installPicks(app, C);
   installNames(app, C);
   labs::installLabs(app);
   installVoices(app, C);

@@ -730,6 +730,7 @@ const std::map<std::string, Entry>& table() {
       {"look.systemMotion", {"Computer's Reduce motion", [](const P& p) { p.box(-16, -11, 22, 15, p.face, 2.5f); p.line(-9, 8, -1, 8, p.lo, 1.6f); for (int i = 0; i < 3; ++i) p.line(10, -6 + i * 5, 18 - i * 2, -6 + i * 5, p.acc, 1.5f); }}},
       {"view.commandsTab", {"Macros, my toolbar", [](const P& p) { p.box(-18, -10, 36, 20, p.dsp, 3); p.poly({{-13, -4}, {-8, 0}, {-13, 4}}, p.ok, 1.6f); p.line(-4, 4, 6, 4, p.hi, 1.6f); }}},
       {"view.scaleLab", {"Scaling Lab…", [](const P& p) { p.box(-17, -6, 34, 12, p.face, 1.5f); for (int i = 0; i < 9; ++i) p.line(-14 + i * 3.5f, -6, -14 + i * 3.5f, i % 4 == 0 ? 2 : -2, i % 4 == 0 ? p.hi : p.lo, 1.3f); }}},
+      {"dev.picks", {"Picks…", [](const P& p) { p.box(-15, -12, 30, 24, p.face, 2.5f); for (int i = 0; i < 3; ++i) { const float y = -6.f + i * 6; p.line(-11, y, -8, y + 2.5f, p.acc, 1.4f); p.line(-8, y + 2.5f, -4, y - 2, p.acc, 1.4f); p.line(0, y, 11, y, p.lo, 1.6f); } }}},
       {"dev.soundLab", {"Sound Lab…", [](const P& p) { for (int s : {-1, 1}) { p.box(s * 10 - 8, -9, 16, 18, s < 0 ? p.dsp : p.face, 2.5f); p.noise(s * 10 - 5, s * 10 + 5, 0, 5, 3, s < 0 ? p.acc : p.lo); } }}},
       {"dev.sdk", {"Desktop SDK…", [](const P& p) { p.box(-18, -11, 36, 22, p.dsp, 3); p.pads(-14, -7, 3, 2, 7.5f, 2.2f, [&](int i, int j) { return i == 1 && j == 0 ? p.acc : p.dim(p.lo, 0.6f); }); }}},
       {"view.nameLab", {"Artist Name Lab…", [](const P& p) { p.box(-17, -8, 34, 16, p.face, 2.5f); p.text("DJ", 0, 4, 10, p.hi, true); }}},
