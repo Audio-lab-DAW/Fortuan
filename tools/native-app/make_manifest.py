@@ -4,6 +4,8 @@
   make_manifest.py --version 1.803 --build 290 --base https://github.com/<repo>/releases/download/<tag> \
       --mac Fortuan-Native-mac-universal.zip --win Fortuan-Native-windows-x64.zip [--linux Fortuan-Native-linux-x64.AppImage] --notes update-notes.txt --out fortuan-native-manifest.json
 
+With only --mac or only --win it writes that system's own list (publish_system.py); with both, the combined one.
+
 Size and SHA-256 are those of the files given here. The Mac zip is universal, so Apple Silicon (top level) and Intel
 (block macx64) name the same file. Block `linux` is the AppImage; without it Linux copies hear of nothing. An app only offers what is newer than itself, and refuses a file that differs."""
 import argparse, hashlib, json, os, re, sys
@@ -24,19 +26,26 @@ def entry(path, base):
 
 def main():
     a = argparse.ArgumentParser()
-    for k in ('version', 'build', 'base', 'mac', 'win', 'notes', 'out'):
+    for k in ('version', 'build', 'base', 'notes', 'out'):
         a.add_argument('--' + k, required=True)
     a.add_argument('--linux', default='')  # none when the Linux packages failed
+    a.add_argument('--mac')
+    a.add_argument('--win')
     a = a.parse_args()
+    if not a.mac and not a.win:
+        sys.exit('give --mac, --win or both')
     if not re.fullmatch(r'\d+(\.\d+)+', a.version):
         sys.exit(f'not a version: {a.version!r}')
     if not a.base.startswith('https://github.com/'):
         sys.exit('the app only takes downloads from https://github.com/')
     with open(a.notes, encoding='utf-8') as f:
         notes = [l.strip() for l in f if re.match(r'v\d+(\.\d+)+ ', l)][:40]  # newest first; the app shows those newer than itself
-    m = {'version': a.version, 'build': int(a.build), 'notes': '\n'.join(map(plain, notes)), 'changes': '\n'.join(notes), **entry(a.mac, a.base)}
-    m['macx64'] = entry(a.mac, a.base)
-    m['win'] = entry(a.win, a.base)
+    m = {'version': a.version, 'build': int(a.build), 'notes': '\n'.join(map(plain, notes)), 'changes': '\n'.join(notes)}
+    if a.mac:
+        m.update(entry(a.mac, a.base))
+        m['macx64'] = entry(a.mac, a.base)
+    if a.win:
+        m['win'] = entry(a.win, a.base)
     if a.linux:
         m['linux'] = entry(a.linux, a.base)
     with open(a.out, 'w', encoding='utf-8') as f:
