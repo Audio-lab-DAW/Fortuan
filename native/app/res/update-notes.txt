@@ -1,6 +1,7 @@
 v1.873 [better Help] Setup shows what each choice does. A large moving picture names the parts, with fewer choices first.
 v1.873 [fixed Help] Setup buttons always stay on screen. The window is larger, shows its choices side by side and can be dragged.
 v1.873 [better Help] Set up again reads at once. Each changed setting shows Yours beside Standard. When it opens by itself, Done closes it.
+v1.873 [better Tracks] Smooth zoom into overview. Keep zooming out and the whole song comes in, in one movement.
 v1.873 [better Automation] Click a line to open it. On a clip, the line that lights up opens its own lane, and only that one.
 v1.873 [better Controllers] Push screen draws your pad shapes. In Shapeshift, performing, each shape flashes with the song. The picked item has a triangle in front.
 v1.873 [new Files] Open FL Studio, Studio One, Pro Tools. Use File > Import. Check sounds by ear: not every device or setting comes along.

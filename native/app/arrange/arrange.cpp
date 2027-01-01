@@ -1293,7 +1293,7 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   if (std::fabs(std::log(r)) < (past < 1 ? 1e-5 : 1e-9)) {  // nothing to zoom: the view stays on its whole pixels
     fV.x0 = x0, fRestX = restX;
     fV.y0 = y0, fRestY = restY;
-    if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed, false);
+    if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed);
     return;
   }
   const float w = timelineWidth(), h = std::max(1.f, fTimeline->frame().height());
@@ -1308,7 +1308,7 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   else roam();
   if (tall && !collapsed) growRows(r, y, fy * h);
   viewChanged();
-  if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed, true);
+  if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed);
 }
 
 void ArrangeScreen::tallFrom(double ppb) {
@@ -2712,6 +2712,7 @@ void ArrTimeline::playheadTo(double beat) {
 }
 
 bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
+  fS->songOverview()->gesture(e);
   const ArrangeScreen::WheelKeys& w = fS->wheel;
   if (e.pinch && !w.pinch) return true;
   uint32_t m = e.mods;
@@ -3399,6 +3400,7 @@ void ArrRuler::playheadTo(double beat) {
 }
 
 bool ArrRuler::scroll(const ScrollEvent& e, SkPoint p) {
+  fS->songOverview()->gesture(e);
   // over the ruler the wheel zooms by itself (as in the page); the keys for the other style and the height work here too
   const auto z = fS->zoomBy(e);
   float d = std::fabs(e.dy) > std::fabs(e.dx) ? e.dy : 0;
