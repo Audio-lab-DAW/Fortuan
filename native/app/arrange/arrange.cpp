@@ -51,6 +51,7 @@
 #include "include/core/SkVertices.h"
 #include "include/core/SkRRect.h"
 #include "mixer/mixer.h"
+#include "mixer/cables.h"
 #include "mixer/blind.h"
 #include "yoga/Yoga.h"
 #include "core/safe_text.h"
@@ -184,7 +185,11 @@ ArrangeScreen::ArrangeScreen(std::unique_ptr<song::Engine> engine) : fHear(std::
   fLiveSpacer = left->add<Spacer>();  // beside the Live bar, which goes on behind it
   fLiveSpacer->height(LiveView::kH);
   fLiveSpacer->setHidden(true);
-  fHeaders = layered(left)->add<ArrHeaders>(this);
+  auto* headerRow = left->add<SeeThrough>();
+  headerRow->row().grow();
+  fTrackCables = headerRow->add<TrackCableRail>(this);
+  fTrackCables->setHidden(true);
+  fHeaders = layered(headerRow)->add<ArrHeaders>(this);
   fHeaders->grow();
   fHeaders->setGlass("tracks", true);
   analysers.left = docked->add<View>();
@@ -441,6 +446,7 @@ void ArrangeScreen::selectNoTrack() {
   setTrackSel({});
   if (View* w = hdrWindow()) w->invalidate();
   fHeaders->invalidate();
+  fTrackCables->invalidate();
   fTimeline->invalidate();
   if (!fMixer->hidden()) fMixer->valuesChanged();
   if (onTrackShown) onTrackShown();
@@ -903,6 +909,7 @@ bool ArrangeScreen::openSong(std::unique_ptr<song::Song> s, const Adopted* now) 
   fTone.reset();
   fToneTried.clear();
   fSong = std::move(s);
+  fTrackCables->newSong();
   fOtherSong = !now;
   ++fSongsOpened;
   fOvers.clear();
@@ -1064,6 +1071,7 @@ void ArrangeScreen::songChanged(bool reload) {
   if (onSettle) onSettle();
   viewChanged();
   fHeaders->invalidate();
+  fTrackCables->refresh();
   if (View* w = hdrWindow()) w->invalidate();
   if (onSongChanged) onSongChanged();
   if (onClipsChanged) onClipsChanged();  // task NGP clipfx
@@ -1185,6 +1193,7 @@ void ArrangeScreen::viewChanged() {
   fTimeline->invalidate();
   fRuler->invalidate();
   fHeaders->invalidate();
+  fTrackCables->moved();
   for (ArrOverview* o : fOverviews) o->invalidate();
   fHeaders->placeMeters();
   if (fPiano) fPiano->syncFromArrange();
@@ -1354,9 +1363,19 @@ void ArrangeScreen::setHeadWidth(float w) {
   w = std::round(std::clamp(w, TrackLook::kNarrow, TrackLook::kWide));
   if (w == fHeadW) return;
   fHeadW = w;
-  fLeftV->width(w + kHeadEdge);
+  fLeftV->width(w + kHeadEdge + (fTrackCables->hidden() ? 0 : TrackCableRail::kWidth));
   fLeftV->parent()->relayout();
   setFoot(fFootH);  // the arrangement goes on behind the tracks: as far as they reach now
+  invalidate();
+}
+
+void ArrangeScreen::showTrackCables(bool on) {
+  fTrackCables->setHidden(!on);
+  fTrackCableButton->setOn(on);
+  fLeftV->width(fHeadW + kHeadEdge + (on ? TrackCableRail::kWidth : 0));
+  fLeftV->parent()->relayout();
+  if (on) fTrackCables->refresh();
+  setFoot(fFootH);
   invalidate();
 }
 void ArrangeScreen::setDensity(const std::string& id) {
@@ -1418,6 +1437,18 @@ void ArrangeScreen::play(double beat) {
   phKick();
   wake();
   if (onPlace) onPlace();
+}
+void ArrangeScreen::engineStarted() {
+  if (!fSong) return;
+  fStarting = true;  // its first answer is on the way
+  fStartingAt = -1;
+  fFresh = false;
+  fLaunch.transport = fPartPlay.transport = true;
+  fPlayBtn->setOn(true);
+  fPlayBtn->setText("❚❚ Stop");
+  frameStateChanged();
+  phKick();
+  wake();
 }
 void ArrangeScreen::clipOnly() {
   if (!fSong || playing() || fLaunch.only()) return;
@@ -2074,7 +2105,7 @@ bool ArrangeScreen::key(const KeyEvent& e) {
     case Key::Backspace: deletePress(); return true;
     case Key::Escape:
       for (auto& d : fDocks) if (d->home) { dockMap(*d, false); d->armed = false; return true; }
-      if (fTimeline->cancelHand() || fHeaders->cancelDrag()) return true;
+      if (fTrackCables->cancel() || fTimeline->cancelHand() || fHeaders->cancelDrag()) return true;
       if (fSongOv->isOpen()) { fSongOv->leave(); return true; }
       if (autoEd) { autoEd->finish(true); return true; }
       if (clipWork) { clipWork->escape(); return true; }
@@ -2640,7 +2671,7 @@ void ArrTimeline::paint(SkCanvas* c, const Ctx& x) {
       const float cy = under + std::min(free / 2, 180.f);
       emptyPlus = SkRect::MakeXYWH(std::round(room.centerX() - 100), std::round(cy - 75), 200, 150);
       c->drawRRect(SkRRect::MakeRectXY(emptyPlus, 3, 3), fillP(th.panel));
-      c->drawRRect(SkRRect::MakeRectXY(emptyPlus.makeInset(0.5f, 0.5f), 3, 3), lineP(th.line));
+      ui::frameRR(c, SkRRect::MakeRectXY(emptyPlus.makeInset(0.5f, 0.5f), 3, 3), th.line);
       const float px = emptyPlus.centerX(), py = emptyPlus.top() + 58;
       c->drawRect(SkRect::MakeLTRB(px - 26, py - 2, px + 26, py + 2), fillP(th.ink));
       c->drawRect(SkRect::MakeLTRB(px - 2, py - 26, px + 2, py + 26), fillP(th.ink));
@@ -3298,7 +3329,7 @@ void ArrHeaders::paintPeak(SkCanvas* c, const Ctx& x) {
   if (fPeakShown.empty() || !fS->rowShown(fPeakAt)) return;
   const SkRect r = peakBox(fPeakAt);
   c->drawRRect(SkRRect::MakeRectXY(r, markCorner(3), markCorner(3)), fillP(x.th.flat ? x.th.well : pageC(0xff0b0c0e)));
-  c->drawRRect(SkRRect::MakeRectXY(r.makeInset(0.25f, 0.25f), markCorner(3), markCorner(3)), lineP(withAlpha(x.th.ink, 0.35f), 0.5f));  // apart from the box it stands over
+  ui::frameRR(c, SkRRect::MakeRectXY(r.makeInset(0.25f, 0.25f), markCorner(3), markCorner(3)), withAlpha(x.th.ink, 0.35f), 0.5f);  // apart from the box it stands over
   textAt(c, x, fPeakShown, r.centerX() - textW(x, fPeakShown, 11.5f) / 2, r.centerY() + 4, 11.5f, fPeakShown[0] == '+' ? x.th.meter[3] : x.th.ink);
 }
 

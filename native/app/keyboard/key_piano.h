@@ -72,6 +72,7 @@ class KeyPiano : public View {
   void setAway(bool v);    // no song is open: neither, until the next song
   void capsLock(bool on);  // Caps Lock switches both on too, for as long as it is lit
   bool active() const { return !fAway && (play || fCapsPlay); }      // the keys play
+  std::vector<std::string> targets() const;
   bool visible() const { return !fAway && (shown || fCapsWin); }     // the window shows
   void hide();
   std::function<SkRect()> buttonRect;  // where the window hides to: its button in the transport bar, in window points; empty = it is not shown
@@ -131,7 +132,6 @@ class KeyPiano : public View {
  private:
   SkSize fSizedFor = {0, 0};
   struct Held { int id; std::vector<std::pair<std::string, int>> notes; std::vector<int> pitches; };
-  std::vector<std::string> targets() const;
   bool plainKey(const KeyEvent& e, int pos);
   std::vector<std::string> fSaidTracks;
   std::vector<std::vector<int>> fSaidPads;
