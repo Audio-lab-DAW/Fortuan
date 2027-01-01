@@ -84,6 +84,7 @@ SkColor litColor(const Theme& t, SkColor own);
 // level amber, a time blue, a frequency or pitch violet, any other amount grey. None = the control's own colour (a lead).
 enum class ValueKind : unsigned char { None, Level, Time, Freq, Amount };
 SkColor kindColor(const Theme& t, ValueKind k);
+float contrast(SkColor a, SkColor b);         // how far apart two solid colours read, 1 to 21 (WCAG)
 SkColor inkOn(SkColor face);                  // white or black writing on a solid colour, whichever can be read there
 
 // The bars draw in colours taken from the page, which was made for Orbit night. pageC() is that colour in the theme in use:
