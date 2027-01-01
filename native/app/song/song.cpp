@@ -413,20 +413,11 @@ Value Song::silentAudio(const Value& v) {
 void Song::settleKinds(fm::Tx& tx) const {
   const Value T = tx.root().get("tracks"), was = fStore.root().get("tracks");
   if (T.sameNode(was)) return;
-  std::optional<std::set<std::string>> existing;
   for (size_t i = 0; i < T.size(); ++i) {
     const Value t = T.at(i);
-    if ((i < was.size() && t.sameNode(was.at(i))) || !t.get("inst").isObj()) continue;
-    const auto kind = t.get("kind").str();
-    const fm::Path path{fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i)};
-    if (kind == "audio") tx.set(fm::edits::child(path, fm::key("kind")), Value::str("inst"));
-    if ((kind != "inst" && kind != "audio") || t.find("kmag") ||
-        t.get("id").str() == was.at(i).get("id").str() || !fm::scene::magnetPitched(t.get("inst"))) continue;
-    if (!existing) {
-      existing.emplace();
-      for (size_t k = 0; k < was.size(); ++k) existing->insert(text(was.at(k).get("id")));
-    }
-    if (!existing->count(text(t.get("id")))) tx.set(fm::edits::child(path, fm::key("kmag")), fm::scene::magnetDefaults());
+    if (i < was.size() && t.sameNode(was.at(i))) continue;
+    if (t.get("kind").str() == "audio" && t.get("inst").isObj())
+      tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
   }
 }
 

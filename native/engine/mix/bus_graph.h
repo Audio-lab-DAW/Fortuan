@@ -220,7 +220,11 @@ struct BusNode : Ears {
         for (size_t i = 0; i < npLv.size(); i++) if (!npLv[i].held && npLv[i].age < best) { best = npLv[i].age; k = (int)i; }
         if (k < 0) {
             npMainP[ch] = (int8_t)p;
-            if (!kmag.present || (++fingerOwners[p] == 1 && !clipOwners[p] && !liveHeld[p])) nOn(off, p, v, -1, Q, srr);
+            if (kmag.present) {
+                if (clipOwners[p] || liveSounds(p)) nOff(off, p, Q);
+                ++fingerOwners[p];
+            }
+            nOn(off, p, v, -1, Q, srr);
             return !was;
         }
         NpLv& x = npLv[k];
@@ -303,8 +307,10 @@ struct BusNode : Ears {
     uint8_t livePitch[128] = {};             // sounding pitch + 1 by original key, zero if released
     int strikeKey(int p, int q, int off, double v, int Q, double sr) {
         const bool replaced = releaseKey(p, off, Q);
+        if (clipOwners[q] || liveSounds(q)) nOff(off, q, Q);
         livePitch[p] = (uint8_t)(q + 1);
-        if (++liveHeld[q] == 1 && !clipOwners[q] && !fingerOwners[q]) nOn(off, q, v, -1, Q, sr);
+        ++liveHeld[q];
+        nOn(off, q, v, -1, Q, sr);
         return replaced ? 0 : 1;
     }
     bool releaseKey(int p, int off, int Q) {
@@ -576,12 +582,14 @@ struct BusNode : Ears {
         return kmag.pull.mode == magnet::Mode::Guide && !magnetBypass ?
                magnet::allowed({phrase.chord, phrase.key}, magnet::Mode::Guide) : 0;
     }
-    int clipAttack(const NoteEv& e, uint64_t epoch, magnet::Counts& owners, magnet::History& phrase, bool main);
+    int clipAttack(const NoteEv& e, uint64_t epoch, magnet::Counts& owners, magnet::History& phrase, bool main, bool& retrigger);
     int clipRelease(const NoteEv& attack, uint64_t epoch, magnet::Counts& owners, bool main);
     void nOnE(int off, const NoteEv& e, long len, int Q, double sr, bool show = true) {
-        const int p = clipAttack(e, clipEpoch, clipOwners, clipPhrase, true);
+        bool retrigger = false;
+        const int p = clipAttack(e, clipEpoch, clipOwners, clipPhrase, true, retrigger);
         if (show && kmag.on) NOTE_TAP.magnet(tapId, e.pitch, e.heard, magnetGuide(clipPhrase));
         if (p < 0) return;
+        if (retrigger) nOff(off, p, Q);
         if (e.finger && inst) inst->ctl(FingerCtl::of(e.finger - 1, FingerCtl::On), 0, p);
         nOn(off, p, e.vel, len, Q, sr);
     }
@@ -592,9 +600,14 @@ struct BusNode : Ears {
         nOff(off, p, Q);
     }
     void nxOn(NxLane& x, int off, const NoteEv& e, long len, double sr) {
-        const int p = clipAttack(e, x.epoch, x.owners, x.phrase, false);
+        bool retrigger = false;
+        const int p = clipAttack(e, x.epoch, x.owners, x.phrase, false, retrigger);
         if (kmag.on) NOTE_TAP.magnet(tapId, e.pitch, e.heard, magnetGuide(x.phrase));
         if (p < 0) return;
+        if (retrigger) {
+            x.inst->noteOff(off, p);
+            NOTE_TAP.put(tapId, p, 0, 0);
+        }
         x.inst->noteOn(off, p, e.vel, len);
         NOTE_TAP.put(tapId, p, e.vel, len > 0 ? len / sr : 0);
     }
@@ -2093,21 +2106,25 @@ inline int BusNode::magnetPitch(int p, double frame, double inputMs, bool rollin
     return target;
 }
 
-inline int BusNode::clipAttack(const NoteEv& e, uint64_t epoch, magnet::Counts& owners, magnet::History& phrase, bool main) {
-    if (!kmag.present || !magnetGraph || !e.pair || e.pitch < 0 || e.pitch > 127) return e.pitch;
-    if (e.owned == epoch) return -1;
-    const int p = magnetPitch(e.pitch, e.frame, e.frame * 1000 / magnetGraph->sr, true, phrase, &owners);
+inline int BusNode::clipAttack(const NoteEv& e, uint64_t epoch, magnet::Counts& owners, magnet::History& phrase, bool main, bool& retrigger) {
+    // Kept expression lanes carry their notes across scene edits, including the first time Key Magnet is enabled.
+    if ((main && !kmag.present) || !e.pair || e.pitch < 0 || e.pitch > 127) return e.pitch;
+    if (e.owned == epoch) return kmag.present ? -1 : e.pitch;
+    const int p = kmag.on && magnetGraph ? magnetPitch(e.pitch, e.frame, e.frame * 1000 / magnetGraph->sr, true, phrase, &owners) : e.pitch;
     e.heard = p;
     e.owned = epoch;
-    return ++owners[p] == 1 && (!main || (!liveHeld[p] && !fingerOwners[p])) ? p : -1;
+    const bool held = owners[p]++ != 0;
+    retrigger = kmag.present && (held || (main && liveSounds(p)));
+    return p;
 }
 
 inline int BusNode::clipRelease(const NoteEv& attack, uint64_t epoch, magnet::Counts& owners, bool main) {
-    if (!kmag.present || !attack.pair || attack.pitch < 0 || attack.pitch > 127) return attack.pitch;
-    if (attack.owned != epoch) return -1;
+    if ((main && !kmag.present) || !attack.pair || attack.pitch < 0 || attack.pitch > 127) return attack.pitch;
+    if (attack.owned != epoch) return kmag.present ? -1 : attack.pitch;
     attack.owned = 0;
     const int p = attack.heard;
-    return --owners[p] == 0 && (!main || (!liveHeld[p] && !fingerOwners[p])) ? p : -1;
+    const bool last = --owners[p] == 0;
+    return (!kmag.present || (last && (!main || !liveSounds(p)))) ? p : -1;
 }
 
 }  // namespace al

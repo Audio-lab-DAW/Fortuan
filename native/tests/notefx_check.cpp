@@ -17,6 +17,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <utility>
 
 using namespace al;
 static int fails = 0, oks = 0;
@@ -51,7 +52,13 @@ static std::unique_ptr<BusGraph> load(const std::string& fx, const std::string& 
 }
 static void play(BusGraph& g, long from, long to) {
     std::vector<float> l((size_t)g.quantum), r((size_t)g.quantum);
-    for (long f = from; f < to; f += g.quantum) { static_cast<Rec*>(g.nodes[0].inst.get())->at = 0; CLK = f; g.renderQuantum((size_t)f, l.data(), r.data()); }
+    auto& n = g.nodes[0];
+    for (long f = from; f < to; f += g.quantum) {
+        static_cast<Rec*>(n.inst.get())->at = 0;
+        for (auto& x : n.nx) static_cast<Rec*>(x.inst.get())->at = 0;
+        CLK = f;
+        g.renderQuantum((size_t)f, l.data(), r.data());
+    }
 }
 static const double FPB = 24000;   // 120 bpm at 48 kHz
 static std::vector<Got> run(const std::string& fx, const std::string& notes, double beats, double from = 0, int Q = 128) {
@@ -76,15 +83,17 @@ static void magnetWired() {
     const std::string harmony = R"("harmony":{"src":"bass","kp":2741,"kr":0,"tl":[0,17371281,1,34742562]},)";
     const std::string magnet = R"("kmag":{"on":true,"mode":"chord","strength":"strict","role":"melody"},)";
     const std::string raw = N(61, 0, .5) + "," + N(60, .25, 1.25) + "," + N(61, 2, .5);
+    const std::string expressive = R"({"p":61,"s":0,"l":1.5,"nex":{"pp":[[0,0.5],[1,1]]}})";
     {
         auto g = load("", raw, 128, harmony, magnet);
         LOG.clear();
         play(*g, 0, 3 * FPB);
         auto& n = g->nodes[0];
-        expect("Key Magnet corrects clip notes at their attack and keeps the raw notes", ons(LOG), "60@0.000 61@2.000");
-        ok(LOG.size() == 4 && !LOG[1].on && LOG[1].p == 60 && LOG[1].f == 36000 &&
-           !LOG[3].on && LOG[3].p == 61 && n.notes.front().pitch == 61,
-           "clip collisions release the pitch of the attack after the last owner, across a chord change");
+        expect("Key Magnet corrects clip notes at their attack and keeps the raw notes", ons(LOG), "60@0.000 60@0.250 61@2.000");
+        ok(LOG.size() == 6 && balanced(LOG) && !LOG[1].on && LOG[1].p == 60 && LOG[1].f == 6000 &&
+           !LOG[3].on && LOG[3].p == 60 && LOG[3].f == 36000 &&
+           !LOG[5].on && LOG[5].p == 61 && n.notes.front().pitch == 61,
+           "clip collisions retrigger and release after the last owner, across a chord change");
     }
     {
         auto g = load("", raw, 128, harmony);
@@ -93,11 +102,21 @@ static void magnetWired() {
         expect("a scene from an old song plays its original pitches", ons(LOG), "61@0.000 60@0.250 61@2.000");
     }
     {
-        auto g = load("", R"({"p":61,"s":0,"l":1.5,"nex":{"pp":[[0,0.5],[1,1]]}})", 128, harmony, magnet);
+        auto g = load("", expressive, 128, harmony, magnet);
         LOG.clear();
         play(*g, 0, 2 * FPB);
         ok(g->nodes[0].nx.size() == 1 && LOG.size() == 2 && LOG[0].on && LOG[0].p == 60 &&
            !LOG[1].on && LOG[1].p == 60, "an expression lane releases its own corrected pitch across a chord change");
+    }
+    {
+        auto old = load("", expressive, 128, harmony);
+        auto next = load("", expressive, 128, harmony, magnet);
+        LOG.clear();
+        play(*old, 0, 128);
+        std::swap(next->nodes[0].nx, old->nodes[0].nx);  // the scene edit keeps the playing lane and its cursor
+        play(*next, 128, 2 * FPB);
+        ok(LOG.size() == 2 && LOG[0].on && LOG[0].p == 61 && !LOG[1].on && LOG[1].p == 61 &&
+           LOG[1].f == 36000, "enabling Key Magnet mid-note releases the expression lane at its original pitch");
     }
     {
         auto g = load("", N(61, 0, 2), 128, harmony, magnet);
@@ -127,8 +146,29 @@ static void magnetWired() {
            n.pedalUp(3, 128) == 1 && n.heldKeys() == 0,
            "bypass only affects new live attacks and the pedal holds the original release mapping");
         play(*g, 0, 128);
-        ok(LOG.size() == 2 && LOG[0].on && LOG[0].p == 60 && !LOG[1].on && LOG[1].p == 60,
-           "the live destination gets one attack and one release for a shared pitch");
+        ok(LOG.size() == 4 && balanced(LOG) && LOG[0].on && LOG[0].p == 60 && LOG[0].f == 0 &&
+           !LOG[1].on && LOG[1].p == 60 && LOG[1].f == 1 && LOG[2].on && LOG[2].p == 60 && LOG[2].f == 1 &&
+           !LOG[3].on && LOG[3].p == 60 && LOG[3].f == 3,
+           "live keys retrigger a shared pitch and the pedal releases the last owner");
+    }
+    for (const bool on : {true, false}) {
+        const std::string settings = on ? magnet : R"("kmag":{"on":false},)";
+        auto g = load("", N(60, 0, .5) + "," + N(60, .625, .125) + "," + N(60, .875, .125), 128, harmony, settings);
+        auto& n = g->nodes[0];
+        LOG.clear();
+        play(*g, 0, 128);
+        n.strikeKey(60, 60, 7, .8, 128, g->sr);
+        n.npOn(2, 60, .7, 128, g->sr, 15);   // falls back to the main instrument
+        n.npOff(2, 128, 20);
+        play(*g, 128, 28672);
+        n.releaseKey(60, 9, 128);
+        play(*g, 28672, 28800);
+        const std::vector<std::pair<long, bool>> want{{0, true}, {135, false}, {135, true}, {143, false}, {143, true},
+            {15000, false}, {15000, true}, {21000, false}, {21000, true}, {28681, false}};
+        std::vector<std::pair<long, bool>> got;
+        for (const Got& e : LOG) if (e.p == 60) got.emplace_back(e.f, e.on);
+        ok(got == want && got.size() == LOG.size(), on ? "live keys and clips retrigger each other with Key Magnet on" :
+                                                       "live keys and clips retrigger each other with Key Magnet off");
     }
     {
         const std::string tempo = R"("tmap":[[0,0,120],[0.999,0.999,120],[1,1,240]],

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
 #include <set>
 #include <string>
 
@@ -19,6 +20,7 @@
 #include "arrange/sections.h"
 #include "arrange/silence.h"
 #include "arrange/swatches.h"
+#include "cmds/more_commands.h"
 #include "core/app_core.h"
 #include "core/live_parts.h"
 #include "engine/mix/harmony.h"
@@ -94,6 +96,43 @@ void harmonyChecks() {
   check(before.now.root == 1 && before.next == 0x091 && before.untilMs == 125 && longSong.at(end, 120).now.root == 0 &&
         !longSong.at(end + 1, 120).now.notes && !longSong.at(end + 1, 120).key.notes, "anticipate across a full SongNotes page and end on time without a key");
 }
+void magnetTrackChecks(AppCore& app, const std::string& out) {
+  auto oldSong = std::make_unique<song::Song>();
+  fm::Value old;
+  std::string err;
+  const bool opened = fm::json::read(R"({"tracks":[{"id":"old","kind":"inst","inst":{"preset":"keys"}}]})", old, err) &&
+      oldSong->openValue(old, "Old keys") && app.openInNewTab(std::move(oldSong));
+  check(opened, "an old pitched song opens");
+  if (!opened) return;
+  song::Song& s = *app.arrangement()->song();
+  check(s.trackValue(0).get("kmag").isNull(), "an old pitched track still opens with Key Magnet off");
+  const auto copies = s.duplicateTracks({0});
+  check(copies.size() == 1 && s.trackValue(0).get("kmag").isNull() && s.trackValue(1).get("kmag").isNull(),
+        "duplicating an old pitched track preserves its Key Magnet setting");
+
+  const int keys = cmds::addInstrumentTrackAtEnd(app, "keys");
+  const int kit = cmds::addInstrumentTrack(app, "drums");
+  const fm::Value settings = s.trackValue(keys).get("kmag");
+  check(keys >= 0 && kit >= 0 && settings.get("on").boolean() && settings.get("strength").str() == "auto" &&
+        s.trackValue(kit).get("kmag").isNull(), "fresh keys default to Gentle via Auto and drums bypass Key Magnet");
+  check(!fm::scene::magnetPitched(fm::objWith(s.trackValue(keys).get("inst"), fm::key("preset"), fm::Value::str("vst3"))),
+        "a plug-in with unknown keyswitches is left alone");
+  fm::Value cast, slice;
+  check(fm::json::read(R"({"preset":"venom","acn":7})", cast, err) &&
+        fm::json::read(R"({"preset":"sampler","zones":[{"name":"Slice 1","lo":60,"hi":60}]})", slice, err) &&
+        !fm::scene::magnetPitched(cast) && !fm::scene::magnetPitched(slice), "a cast and a slice cannot be remapped");
+  const auto off = fm::objWith(settings, fm::key("on"), fm::Value::boolean(false));
+  check(keys >= 0 && s.setTrackDevices(keys, "kmag", off, false) && s.undo() && s.trackValue(keys).get("kmag").get("on").boolean(),
+        "undo restores the track's Key Magnet setting");
+  const std::string path = out + "/key-magnet.421";
+  song::Song reopened;
+  check(s.saveCopy(path, err, false) && reopened.open(path, err) &&
+        reopened.trackValue(keys).get("kmag").get("on").boolean() && reopened.trackValue(0).get("kmag").isNull(),
+        "a 421 file keeps Key Magnet settings and the distinction from old tracks");
+  const size_t count = s.tracks.size();
+  check(app.placeTracks(path, {"old"}, 0) && s.tracks.size() == count + 1 &&
+        s.trackValue(0).get("kmag").isNull(), "adding an old pitched track from another song keeps Key Magnet off");
+}
 struct TestHost : Host {
   std::string dir;
   sk_sp<SkFontMgr> fm = makeSystemFontMgr();
@@ -151,34 +190,6 @@ int main(int argc, char** argv) {
   check(fm::json::read(kSong, V, perr), "the test song reads " + perr);
   al::magnet::test::rules(check);
   harmonyChecks();
-  {
-    song::Song s;
-    fm::Value old, keys, kit;
-    std::string err;
-    check(fm::json::read(R"({"tracks":[{"id":"old","kind":"inst","inst":{"preset":"keys"}}]})", old, err) &&
-          s.openValue(old, "Old keys") && s.trackValue(0).get("kmag").isNull(), "an old pitched track still opens with Key Magnet off");
-    check(fm::json::read(R"({"id":"new","kind":"inst","inst":{"preset":"keys"}})", keys, err) &&
-          fm::json::read(R"({"id":"kit","kind":"inst","inst":{"preset":"drums"}})", kit, err), "new track fixtures read");
-    auto tx = s.store().begin("Add tracks");
-    tx.set({fm::Seg::key(fm::key("tracks"))}, fm::makeArr({s.trackValue(0), keys, kit}));
-    check(tx.commit() && s.trackValue(0).get("kmag").isNull() && s.trackValue(1).get("kmag").get("on").boolean() &&
-          s.trackValue(1).get("kmag").get("strength").str() == "auto" && s.trackValue(2).get("kmag").isNull(),
-          "a new pitched track defaults to Gentle via Auto and drums bypass Key Magnet");
-    check(!fm::scene::magnetPitched(fm::objWith(keys.get("inst"), fm::key("preset"), fm::Value::str("vst3"))),
-          "a plug-in with unknown keyswitches is left alone");
-    fm::Value cast, slice;
-    check(fm::json::read(R"({"preset":"venom","acn":7})", cast, err) &&
-          fm::json::read(R"({"preset":"sampler","zones":[{"name":"Slice 1","lo":60,"hi":60}]})", slice, err) &&
-          !fm::scene::magnetPitched(cast) && !fm::scene::magnetPitched(slice), "a cast and a slice cannot be remapped");
-    auto off = fm::objWith(s.trackValue(1).get("kmag"), fm::key("on"), fm::Value::boolean(false));
-    check(s.setTrackDevices(1, "kmag", off, false) && s.undo() && s.trackValue(1).get("kmag").get("on").boolean(),
-          "undo restores the track's Key Magnet setting");
-    const std::string path = out + "/key-magnet.421";
-    song::Song reopened;
-    check(s.saveCopy(path, err, false) && reopened.open(path, err) &&
-          reopened.trackValue(1).get("kmag").get("on").boolean() && reopened.trackValue(0).get("kmag").isNull(),
-          "a 421 file keeps Key Magnet settings and the distinction from old tracks");
-  }
   {  // songs of the old app say 1 where this one says true (Fractals v9's Bass)
     fm::Value O;
     std::string text = kSong;
@@ -1424,6 +1435,7 @@ int main(int argc, char** argv) {
   check(A->mode() == ui::ArrangeScreen::Mode::Arrangement && A->song()->sections.size() == secs + laid, "the scenes laid out: the arrangement shows it");
   shot("7-scenes");
 
+  magnetTrackChecks(app, out);
   std::printf("%d of %d checks passed\n", gChecks - gFails, gChecks);
   return gFails ? 1 : 0;
 }
