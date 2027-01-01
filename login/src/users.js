@@ -131,7 +131,10 @@ async function overview(env) {
     return { ...a, flags, pending: pending.get(a.email)?.request, joined_by: method(a.joined_by) };
   });
   const prospects = [...latest.values()].filter(a => !addressBook.has(a.email) && (a.state === 'bounced' || now - a.at >= 15 * MIN))
-    .map(a => ({ id: a.request, email: a.email, flags: a.state === 'bounced' ? ['Bounced', 'Never got in'] : ['Never got in'], pending: pending.get(a.email)?.request, attempt: true }));
+    .map(a => {
+      const request = pending.get(a.email)?.request;
+      return { id: request || a.request, email: a.email, flags: a.state === 'bounced' ? ['Bounced', 'Never got in'] : ['Never got in'], pending: request, attempt: true };
+    });
   return {
     rows, help: [...rows.filter(a => a.flags.length), ...prospects],
     recent: recent.results.map(a => ({ ...a, method: method(a.method) })),

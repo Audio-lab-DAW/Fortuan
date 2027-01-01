@@ -23,6 +23,13 @@ SELECT account, at, computer FROM sessions WHERE at >= CAST(strftime('%s','now')
 
 CREATE TABLE signin_mail (request TEXT PRIMARY KEY, email TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX signin_mail_email ON signin_mail(email, at DESC);
+-- Keep the latest code's recipient for sign-ins already waiting when the service updates.
+INSERT INTO signin_mail (request, email, at)
+SELECT r.id, t.email, t.until - 900000 FROM requests r JOIN tickets t ON t.key = (
+  SELECT key FROM tickets WHERE request = r.id AND kind = 'code' AND email IS NOT NULL
+  AND until > CAST(strftime('%s','now') AS INTEGER)*1000 ORDER BY until DESC, rowid DESC LIMIT 1
+)
+WHERE r.approved IS NULL AND r.until > CAST(strftime('%s','now') AS INTEGER)*1000;
 
 CREATE TABLE owner_proofs (key TEXT PRIMARY KEY, email TEXT NOT NULL, challenge TEXT, code TEXT, tries INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL);
 CREATE TABLE owner_sessions (key TEXT PRIMARY KEY, email TEXT NOT NULL, until INTEGER NOT NULL);

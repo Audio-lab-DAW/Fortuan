@@ -101,7 +101,8 @@ async function waiting(env, req) {
     sql(env, `INSERT INTO signins (account, at, method, computer)
       SELECT s.account, s.at, r.method, s.computer FROM sessions s JOIN requests r ON r.id = ?1 WHERE s.key = ?2`, r.id, hash),
     noteDetails(env, { account: r.approved, key: hash }, now, [r.country, r.version, r.system], true),
-    sql(env, `DELETE FROM signin_mail WHERE request = ?1 AND EXISTS (SELECT 1 FROM sessions WHERE key = ?2)`, r.id, hash),
+    sql(env, `DELETE FROM signin_mail WHERE request = ?1 AND EXISTS (
+      SELECT 1 FROM requests WHERE id = ?1 AND until > ?2 AND approved IS NOT NULL)`, r.id, now),
     sql(env, 'DELETE FROM requests WHERE id = ? AND until > ? RETURNING approved', r.id, now)
   ]);
   if (!took.results.length) return json({ state: 'gone' }, 410);
@@ -341,9 +342,10 @@ async function letIn(env, req, s) {
   const { results } = await sql(env, 'SELECT * FROM requests WHERE number = ? AND until > ? AND approved IS NULL AND adding IS NULL LIMIT 2', number, Date.now()).all();
   if (results.length !== 1) return json({ error: 'No computer shows that number.' }, 404);
   if (b.yes !== true) return json({ computer: results[0].computer });
-  await sql(env, `UPDATE requests SET approved = ?1, method = 'computer' WHERE id = ?2 AND approved IS NULL
-    AND EXISTS (SELECT 1 FROM sessions WHERE key = ?3 AND account = ?1)`, s.account, results[0].id, s.key).run();
-  return json({ ok: true });
+  const approval = await sql(env, `UPDATE requests SET approved = ?1, method = 'computer'
+    WHERE id = ?2 AND approved IS NULL AND until > ?4
+    AND EXISTS (SELECT 1 FROM sessions WHERE key = ?3 AND account = ?1)`, s.account, results[0].id, s.key, Date.now()).run();
+  return approval.meta.changes ? json({ ok: true }) : json({ error: 'Sign-in changed. Check both computers and try again.' }, 409);
 }
 
 async function me(env, s) {

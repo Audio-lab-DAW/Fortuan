@@ -152,6 +152,27 @@ test('a signed-in computer lets a new one in, without mail', async () => {
   // No link was mailed; only the notice of a new computer.
   assert.equal(mails.length, sent + 1); assert(mails.at(-1).body.includes('New sign-in'));
 });
+test('computer approval reports a conflict when the request is approved during confirmation', async () => {
+  const first = await signIn(), second = await signIn('second@example.test'), pending = await start();
+  const competing = await q('SELECT id FROM accounts WHERE email = ?', 'second@example.test').first();
+  const env = { ...ENV, DB: {
+    batch: statements => DB.batch(statements),
+    prepare(sql) {
+      if (!sql.startsWith('SELECT * FROM requests WHERE number =')) return DB.prepare(sql);
+      return { bind: (...args) => ({ async all() {
+        const found = await q(sql, ...args).all();
+        await q("UPDATE requests SET approved = ?, method = 'computer' WHERE id = ?", competing.id, found.results[0].id).run();
+        return found;
+      } }) };
+    }
+  } };
+  const response = await worker.fetch(new Request('https://id.test/api/letin', {
+    method: 'POST', headers: { ...bearer(first.key), 'content-type': 'application/json' },
+    body: JSON.stringify({ number: pending.number, yes: true })
+  }), env);
+  assert.equal(response.status, 409);
+  assert.equal((await wait(pending)).email, second.email);
+});
 test('a passkey is made after a link and then signs in without mail', async () => {
   for (const [type, alg, options] of [['ec', -7, { namedCurve: 'P-256' }], ['rsa', -257, { modulusLength: 2048 }]]) {
     const pair = generateKeyPairSync(type, options), hash = v => createHash('sha256').update(v).digest(), id = Buffer.from('credential-' + type + '-0123456789').toString('base64url');
@@ -460,6 +481,38 @@ test('owner resend is tied to a live attempt, and export, sign-out and delete ar
   assert.equal(await q('SELECT target FROM owner_actions WHERE target IS NOT NULL').first(), null);
 });
 
+test('Users can resend an earlier live attempt after the latest attempt expires', async () => {
+  const owner = await ownerBrowser();
+  await ask(await start(), MEMBER);
+  const { request } = await q('SELECT request FROM signin_mail WHERE email = ?', MEMBER).first();
+  await q('UPDATE signin_mail SET at = at - 1000 WHERE request = ?', request).run();
+  await ask(await start(), MEMBER);
+  await q('UPDATE requests SET until = 0 WHERE id <> ?', request).run();
+  await q("UPDATE sends SET state = 'bounced' WHERE request <> ?", request).run();
+
+  const list = await (await browser('GET', '/users', null, owner)).text();
+  const path = /href="(\/users\?person=[\w-]+)#actions"[^>]*>member@example\.test/.exec(list)?.[1];
+  assert(path);
+  const panel = await (await browser('GET', path, null, owner)).text();
+  const form = /name="action" value="resend"><input type="hidden" name="id" value="([\w-]+)"><input type="hidden" name="request" value="([\w-]+)"/.exec(panel);
+  assert(form);
+  assert.equal(form[2], request);
+  const before = mails.length;
+  assert.equal((await browser('POST', '/users/action', { action: 'resend', id: form[1], request: form[2] }, owner)).status, 200);
+  assert.equal(mails.length, before + 1);
+});
+
+test('a completed email addition clears its sign-in attempt', async () => {
+  const member = await signIn(MEMBER);
+  const add = await start(member.key);
+  const other = 'other@example.test';
+  assert.equal((await ask(add, other)).status, 200);
+  assert.equal((await enter(add)).status, 200);
+  assert.equal((await wait(add)).state, 'added');
+  assert(await q("SELECT account FROM ways WHERE provider = 'mail' AND subject = ?", other).first());
+  assert.equal(await q('SELECT request FROM signin_mail WHERE email = ?', other).first(), null);
+});
+
 test('news is opt-in, can only be sent with consent, and an unsubscribe link works', async () => {
   const owner = await ownerBrowser();
   const r = await start();
@@ -496,7 +549,7 @@ test('the opt-in daily endpoint only keeps a day and total and rejects identifyi
   assert.deepEqual({ ...await q('SELECT * FROM daily_runs').first() }, { day: new Date().toISOString().slice(0, 10), total: 2 });
 });
 
-test('Users migration keeps old accounts and sign-in times and drops the former IP field', async () => {
+test('Users migration keeps accounts, sign-in times and pending mail and drops the former IP field', async () => {
   const { DatabaseSync } = await import('node:sqlite');
   const old = new DatabaseSync(':memory:');
   try {
@@ -507,11 +560,16 @@ test('Users migration keeps old accounts and sign-in times and drops the former 
     const now = Date.now();
     old.prepare("INSERT INTO accounts VALUES ('legacy', 'legacy@example.test', ?)").run(now - 200);
     old.prepare("INSERT INTO sessions VALUES ('key', 'legacy', 'Test computer', ?, ?)").run(now - 100, now);
-    old.prepare("INSERT INTO requests (id,wait,number,computer,until,ip) VALUES ('old','wait','123456','Test computer',?,'192.0.2.1')").run(now + 100);
+    old.prepare("INSERT INTO requests (id,wait,number,computer,until,ip) VALUES ('old','wait','123456','Test computer',?,'192.0.2.1')").run(now + 600000);
+    const code = old.prepare("INSERT INTO tickets (key, request, kind, subject, email, until) VALUES (?, 'old', 'code', ?, ?, ?)");
+    code.run('older', 'first@example.test', 'first@example.test', now + 660000);
+    code.run('latest', 'legacy@example.test', 'legacy@example.test', now + 720000);
     old.exec(readFileSync(new URL(migration, dir), 'utf8'));
     assert.equal(old.prepare("SELECT last_seen FROM accounts WHERE id = 'legacy'").get().last_seen, now);
     assert.deepEqual({ ...old.prepare('SELECT * FROM signins').get() },
       { account: 'legacy', at: now - 100, method: null, computer: 'Test computer' });
     assert(!('ip' in old.prepare('SELECT * FROM requests').get()));
+    assert.deepEqual({ ...old.prepare('SELECT request, email, at FROM signin_mail').get() },
+      { request: 'old', email: 'legacy@example.test', at: now - 180000 });
   } finally { old.close(); }
 });
