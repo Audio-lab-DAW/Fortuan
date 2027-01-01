@@ -33,6 +33,7 @@ To take a bad build back, upload the previous list to `update-lists` again as we
 
 ## Traps already met
 
+- Never re-run a native-ui run from before 1 Jan 2027: its release clean-up deletes `update-lists`.
 - A merge that changes `.github/workflows` while a publishing run goes makes `gh release create` fail with 403.
 - GitHub's Macs are sometimes not to be had; the Mac mini build goes through `tools/mac-gate`.
 

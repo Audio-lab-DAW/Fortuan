@@ -1407,9 +1407,9 @@ jobs:
       tag: ${{ steps.release.outputs.tag }}
 
   publish-linux:
-    # the Linux packages, when they are ready: on this build's release, or on the Latest one when there is none from this build
+    # the Linux packages, when they are ready: only on this build's own release
     needs: [linux-packages, publish]
-    if: ${{ !cancelled() && needs.linux-packages.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
+    if: ${{ !cancelled() && needs.linux-packages.result == 'success' && needs.publish.result == 'success' && needs.publish.outputs.tag != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -1438,14 +1438,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NEW: ${{ needs.publish.outputs.tag }}
+          T: ${{ needs.publish.outputs.tag }}
         run: |
-          T=${NEW:-$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)}
-          if [ "${T##*build}" -gt "${{ github.run_number }}" ]; then echo "::warning title=Linux packages::$T is newer: left as it is"; exit 0; fi
           gh release upload "$T" dist/Fortuan-Native-linux-x64.* --clobber
           echo "Linux packages of build ${{ github.run_number }} are on $T" >> "$GITHUB_STEP_SUMMARY"
           # short names, install.sh's checksums and the page's text again
           gh workflow run downloads.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$T" || echo "::warning title=Downloads::not started. Start it by hand: Actions, Downloads, Run workflow"
           # Fortuan OS with this version in it, onto the same release once its checks passed (own-system.yml, about 15 minutes);
           # installed copies then find it under "Update Fortuan"
-          [ -z "$NEW" ] || gh workflow run own-system.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_tag="$T" -f app_run="${{ github.run_id }}" || echo "::warning title=Fortuan OS::not started. Start it by hand: Actions, Own system, Run workflow, release_tag $T"
+          gh workflow run own-system.yml --repo "$GITHUB_REPOSITORY" --ref main -f release_tag="$T" -f app_run="${{ github.run_id }}" || echo "::warning title=Fortuan OS::not started. Start it by hand: Actions, Own system, Run workflow, release_tag $T"
