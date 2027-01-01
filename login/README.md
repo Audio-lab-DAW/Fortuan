@@ -37,6 +37,8 @@ Also: `/api/me`, `/api/signout`, `/api/signout-all`, `DELETE /api/account`, `/ap
 - With `PASS_KEY` (an Ed25519 private key as JWK) the app gets a signed pass it can check by itself.
 - A new computer on an account that has others: a mail with "sign it out".
 - The same code runs on any machine with Node 22 and SQLite: `npm run node` (`src/sqlite.js`, `node.js`).
+  Behind an HTTPS proxy that adds `X-Forwarded-For`; it counts 20 writes a minute for each caller. It listens on
+  127.0.0.1 only (`HOST`, and `PROXY` for a proxy on another machine).
 - Not built: copying accounts to a second server, a second address in the app, daily encrypted copies, a guard
   that tries a sign-in. A backup without a disk (Amazon Lambda) would need another store than SQLite.
   Until then, while Cloudflare is down, nobody new can sign in.

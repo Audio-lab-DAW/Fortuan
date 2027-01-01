@@ -477,6 +477,11 @@ class Engine {
   struct SyncMsg { int64_t ns = 0; std::vector<unsigned char> bytes; };
   virtual void syncOut(bool on, bool clock, bool mtc, double fps) { (void)on; (void)clock; (void)mtc; (void)fps; }
   virtual size_t syncDrain(std::vector<SyncMsg>& out) { (void)out; return 0; }
+  // audio time code, LTC (thalamus.h: LtcWant, LtcNow). Without a sound engine: tests read `ltcWant` and put what arrives into `ltcSim`
+  struct LtcWant { bool send = false; int out = 1, rate = 2; double levelDb = -12, startSec = 0, sendLateMs = 0, followLateMs = 0; bool follow = false; std::string inUid; int in = 0; double freewheelMs = 500; } ltcWant;
+  struct LtcNow { bool sending = false, following = false, locked = false, inputOpen = false; double sendSec = -1, heardSec = -1, errMs = 0; int heardRate = 2, outChannels = 0, inChannels = 0; float inPeak = 0; std::string why; } ltcSim;
+  virtual void ltcSet(const LtcWant& w) { ltcWant = w; }
+  virtual LtcNow ltcNow() { return ltcSim; }
   // the notes of the instrument Outboard for the synths on the desk: `port` the name of the MIDI output, ns 0 = at once. One thread
   struct HardwareNote { int64_t ns = 0; std::string port; unsigned char b[3] = {}; };
   virtual size_t hardwareDrain(std::vector<HardwareNote>& out) { (void)out; return 0; }

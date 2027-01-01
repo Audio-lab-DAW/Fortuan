@@ -668,8 +668,41 @@ void Window::fitTree(View* v, bool reset, bool& again) {
   for (auto& k : v->fKids) fitTree(k.get(), reset, again);
 }
 
+void Window::holdSize(View* v, bool on) {
+  while (v && v->fParent) v = v->fParent;
+  for (auto& l : fLayers)
+    if (l.v.get() == v) {
+      if (on && v->fHeldZoom == 0) v->fHeldZoom = v->fZoomSeen = fTheme.zoom;
+      else if (!on && v->fHeldZoom != 0) {
+        // from where it stood, in the new size
+        const float k = v->fHeldZoom / fTheme.zoom;
+        l.at = {v->fFrame.x(), v->fFrame.y()};
+        if (l.centred || (l.modal && !l.moved)) l.at = {v->fFrame.centerX() - v->fFrame.width() / k / 2, v->fFrame.y()};
+        v->fHeldZoom = 0;
+        layoutDirty();
+      }
+      return;
+    }
+}
+
 void Window::layoutLayer(Layer& l) {
   View* v = l.v.get();
+  if (v->fHeldZoom > 0 && !v->fFrame.isEmpty()) {
+    // the same device pixels as when it was taken hold of: its frame and scale follow the zoom backwards
+    const float k = v->fHeldZoom / fTheme.zoom;
+    if (v->fZoomSeen != fTheme.zoom) {
+      const float was = v->fZoomSeen > 0 ? v->fZoomSeen / fTheme.zoom : k;
+      v->fScale *= was;
+      v->fFrame = SkRect::MakeXYWH(v->fFrame.x() * was, v->fFrame.y() * was, v->fFrame.width() * was, v->fFrame.height() * was);
+      v->fZoomSeen = fTheme.zoom;
+    }
+    YGNodeStyleSetPosition(v->fNode, YGEdgeLeft, v->fFrame.x());
+    YGNodeStyleSetPosition(v->fNode, YGEdgeTop, v->fFrame.y());
+    YGNodeCalculateLayout(v->fNode, YGUndefined, YGUndefined, YGDirectionLTR);
+    for (auto& c : v->fKids) collectMoved(c.get(), v->fFrame.x() + v->scrollOff.x() * v->fScale, v->fFrame.y() + v->scrollOff.y() * v->fScale, v->fScale, 0, 0);
+    v->fLastWin = v->fFrame;
+    return;
+  }
   const SkRect fill = v->filled ? fillRoom ? fillRoom() : SkRect::MakeSize(fSize) : SkRect::MakeEmpty();
   if (v->filled) v->width(fill.width()).height(fill.height());
   else if (l.modal || v->floats || v->ownSize) v->fitTo(fSize);
@@ -2002,6 +2035,7 @@ void Window::route(const PointerEvent& in) {
     if (layer) raiseLayer(layer);
     else if (inOver(h)) raiseOver();
     bool grab = layer && layer->movable && !layer->filled && e.button == 0;  // nobody takes the press: it moves the window
+    if (onLayerPress && layer && h && e.button == 0) onLayerPress(*layer, *h);
     for (View* v = h; v; v = v->fParent) {
       if (!v->fEnabled || !v->dragsLayer(v->toLocal(p))) grab = false;
       fPressed = v;

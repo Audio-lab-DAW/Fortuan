@@ -37,3 +37,6 @@
 
 ## The framework map (Ilja, 29 Dec 2026)
 - A change that adds, removes or rewires a part of the app, or builds something planned, updates `docs/framework-map/map.json` in the same pull request; then rebuild and republish the map (docs/framework-map/README.md).
+
+## A claimed bug needs proof before it is fixed (Ilja, 1 Jan 2027)
+- From a person's report, another AI or a review: fix it only with the file and line **and** a way to reproduce it (a check or steps that fail on the code as it is). Without both, change nothing and add one line to docs/bugs/check-later.md.
