@@ -261,6 +261,7 @@ class ArrangeScreen : public View, public ClipsHost {
   void togglePlay();
   void play(double beat);
   void stop();
+  void engineStarted();  // the engine started by itself (the DAW Fortuan sits in did): Play shows as pressed
   void home();       // Go to start: the playhead and the view
   void stopPress();  // the Stop button and its key: stops; stopped already, twice quickly: back to the start
   void toggleLoop();

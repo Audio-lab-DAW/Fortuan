@@ -410,6 +410,8 @@ if(FN_ENGINE)
   # task W2-C: a song edited while it plays, only the changed part goes to the engine
   add_executable(fortuan_native_edits_test tests/edits_test.cpp)
   target_link_libraries(fortuan_native_edits_test PRIVATE fn_engine_check)
+  add_executable(fortuan_native_daw_app_test tests/daw_app_test.cpp)  # Fortuan Bridge: the app inside another DAW
+  target_link_libraries(fortuan_native_daw_app_test PRIVATE fn_engine_check)
 endif()
 # dsp/al_same.h: the same maths on every computer, used by the shared DSP headers (without the engine: a copy of our own)
 if(NOT TARGET al_fdlibm)
@@ -442,6 +444,7 @@ target_sources(fn_core PRIVATE arrange/bar_versions.cpp)  # what the parts of th
 target_sources(fn_core PRIVATE singer/singer_files.cpp singer/download_window.cpp singer/soulx_score.cpp singer/lines.cpp singer/pitch.cpp singer/shape.cpp singer/sung_file.cpp singer/keeper.cpp singer/network_soulx.cpp)  # singing networks: download and its window
 target_sources(fn_core PRIVATE arrange/smart_snap.cpp)  # Smart snap, the sums
 target_sources(fn_core PRIVATE rest/link_sync.cpp)  # Ableton Link
+target_sources(fn_core PRIVATE rest/daw_bridge.cpp rest/daw_install.cpp)  # Fortuan Bridge: inside another DAW
 target_sources(fn_core PRIVATE song/section_mix.cpp song/limiter_sections.cpp song/limiter_measure.cpp arrange/section_mixes.cpp)  # a mix of its own for a section
 target_sources(fn_core PRIVATE song/part_macros.cpp arrange/part_hands.cpp arrange/part_map.cpp arrange/live_stage.cpp)  # Live's Stage window: macros, XY pad and Fill of the parts
 # music and sound to picture: the video's frames, strip, cuts and sound (docs/native-ui/video.md)
@@ -1293,6 +1296,24 @@ if(FN_ENGINE AND TARGET fortuan_native)
   target_link_libraries(fortuan_native PRIVATE fn_engine)
 endif()
 
+# Fortuan Bridge, the plug-in for other DAWs, ships inside the window app (rest/daw_install.cpp puts it where DAWs look)
+if(TARGET fortuan-bridge AND TARGET fortuan_native)
+  add_dependencies(fortuan_native fortuan-bridge)
+  if(APPLE)
+    set(_bridge "$<TARGET_BUNDLE_CONTENT_DIR:fortuan_native>/Resources/daw-bridge")
+    add_custom_command(TARGET fortuan_native POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_BUNDLE_DIR:fortuan-bridge-clap>" "${_bridge}/Fortuan Bridge.clap")
+  else()
+    set(_bridge "$<TARGET_FILE_DIR:fortuan_native>/daw-bridge")
+    add_custom_command(TARGET fortuan_native POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${_bridge}"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:fortuan-bridge-clap>" "${_bridge}/Fortuan Bridge.clap")
+  endif()
+  if(TARGET FortuanBridge)
+    add_custom_command(TARGET fortuan_native POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_FILE_DIR:FortuanBridge>/../.." "${_bridge}/FortuanBridge.vst3")
+  endif()
+endif()
 # task NBM: the benchmark B1 songs ship with the window app (Mac: Contents/Resources/bench, Windows: bench\ next to the exe)
 if(TARGET fortuan_native AND NOT EMSCRIPTEN)
   file(GLOB _b1 "${CMAKE_CURRENT_SOURCE_DIR}/bench/b1/*.421")

@@ -62,7 +62,7 @@ static void tbWorker() {
         }
         const auto busy0 = std::chrono::steady_clock::now();
         AL_RT_SCOPE;   // to the end of this turn
-        const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
+        const long long la = gDawRolls ? -1 : E.loopA.load(std::memory_order_relaxed), lb = gDawRolls ? -1 : E.loopB.load(std::memory_order_relaxed);
         partsTake(E.lvTbCfg); pn.pos = pos; partClock(pn, E.lvTbCfg, Q, la, lb);   // Live with parts, or the loop
         pos = pn.pos; if (pn.cut >= 0) pass = ++E.passGen;
         for (size_t k = 0; k < N; k++) want[k] = (uint8_t)(E.tbDecl[k].load(std::memory_order_relaxed) | E.tbDyn[k].load(std::memory_order_relaxed));

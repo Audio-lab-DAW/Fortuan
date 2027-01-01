@@ -268,7 +268,7 @@ static void renderProject(float* L, float* R, int frames) {
         // task NB H26: from here the playback thread renders the playback nodes ahead (the device's thread has just set every
         // node to the jump, so both start from the same place). Live: the page's tracks, armed or listening ones, and keys
         // played in the last 4 s; the rest goes (back) to the playback path.
-        E.tbRearm = false; E.tbPrimeSpin = false; hvoArm(g, sk, frames);   // task HVO: the arming is shared with the re-arm after a reload
+        E.tbRearm = false; E.tbPrimeSpin = std::exchange(gDawSpin, false) && !E.lvHead; hvoArm(g, sk, frames);   // task HVO: the arming is shared with the re-arm after a reload
     }
     else if (on && E.tbRearm.load(std::memory_order_acquire) && E.fade == 0 && (E.lvHead || E.waitFrames.load(std::memory_order_relaxed) == 0) && !E.tbDrain.load(std::memory_order_acquire)) {
         E.tbRearm = false;   // task HVO: after a reload while playing, the playback path takes its nodes back from the frame the sound stands on
@@ -345,7 +345,7 @@ static void renderProject(float* L, float* R, int frames) {
         }
         if (E.qRead >= E.qFill) {
             long long pf = E.playFrame.load(std::memory_order_relaxed);
-            const long long la = E.loopA.load(std::memory_order_relaxed), lb = E.loopB.load(std::memory_order_relaxed);
+            const long long la = gDawRolls ? -1 : E.loopA.load(std::memory_order_relaxed), lb = gDawRolls ? -1 : E.loopB.load(std::memory_order_relaxed);
             partsTake(E.lvDevCfg); E.lvDev.pos = pf; partClock(E.lvDev, E.lvDevCfg, g->quantum, la, lb);   // Live with parts, or the loop
             pf = E.lvDev.pos; if (E.lvDev.cut >= 0) E.passDev = ++E.passGen;
             g->loopHere(E.lvDev); if (E.lvDev.seams()) partsNodes(g, E.lvDev, E.lvDevCfg, nullptr, 0);

@@ -31,5 +31,11 @@ lipo -create "build-arm64/Fortuan Native.app/$S" "build-x64/Fortuan Native.app/$
 lipo -info "$OUT/Fortuan Native.app/$S"
 lipo -info "$OUT/Fortuan Native.app/$S" | grep x86_64 | grep -q arm64
 codesign --force --sign - "$OUT/Fortuan Native.app/$S"
+# Fortuan Bridge, the plug-ins for other DAWs inside the app: universal too, signed before the bundle that holds them
+for P in "Contents/Resources/daw-bridge/Fortuan Bridge.clap/Contents/MacOS/Fortuan Bridge" "Contents/Resources/daw-bridge/FortuanBridge.vst3/Contents/MacOS/FortuanBridge"; do
+  [ -f "build-x64/Fortuan Native.app/$P" ] || continue
+  lipo -create "build-arm64/Fortuan Native.app/$P" "build-x64/Fortuan Native.app/$P" -output "$OUT/Fortuan Native.app/$P"
+  codesign --force --sign - "$OUT/Fortuan Native.app/${P%/Contents/MacOS/*}"
+done
 codesign --force --deep --sign - "$OUT/Fortuan Native.app"
 codesign --verify --deep --strict "$OUT/Fortuan Native.app" && echo "signature valid (ad hoc)"

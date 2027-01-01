@@ -214,10 +214,11 @@ void AppCore::openAudioDevice(bool say, bool again) {
   fOutDue = -1;
   const int turn = ++fOutTurn;
   if (fSound) fSound->opening();  // a new or returning device comes in softly
-  fArr->engine().outputUpsample = fSound ? fSound->wantedUpsample() : 0;
-  fArr->engine().outputDirect = fSound ? fSound->wantedDirect() : 0;
+  const bool daw = fArr->engine().dawNow().there;  // Fortuan sits in another DAW: that is the output, the chosen one is kept
+  fArr->engine().outputUpsample = fSound && !daw ? fSound->wantedUpsample() : 0;
+  fArr->engine().outputDirect = fSound && !daw ? fSound->wantedDirect() : 0;
   fArr->engine().outputUpsampleFilter = p.text("audio.upsampleFilter");
-  fArr->engine().setOutput(p.text("audio.output"), fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
+  fArr->engine().setOutput(daw ? std::string(fArr->engine().dawUid()) : p.text("audio.output"), daw ? 0 : fSound ? fSound->wantedRate() : std::atof(p.text("audio.sampleRate").c_str()), std::atoi(p.text("audio.buffer").c_str()),
                            [this, say, turn](bool ok, std::string) {
     if (turn != fOutTurn) return;  // another open is on its way
     const bool plays = fArr->engine().outputPlays;

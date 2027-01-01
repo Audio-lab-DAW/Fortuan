@@ -15,6 +15,7 @@
 #if !defined(__APPLE__) || defined(AL_NULL_CARD)   // AL_NULL_CARD: the Mac checks of a pulled-out card
 #include <cmath>
 #include "coreaudio.h"
+#include "daw_bridge_dev.h"
 #include "json.h"
 #include "nulldevice.h"
 #include "wav.h"
@@ -84,13 +85,24 @@ static DeviceInfo infoOf(const NullDev& d) {
     i.isDefaultOutput = find(gDefault) ? d.id == gDefault : (d.id == 1 || !find(1));
     return i;
 }
-std::vector<DeviceInfo> listDevices() { deviceScans()++; std::lock_guard<std::mutex> g(gLock); std::vector<DeviceInfo> v; for (auto& d : devs()) if (d.present) v.push_back(infoOf(d)); return v; }
-DeviceInfo deviceInfo(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? infoOf(*d) : DeviceInfo(); }
-double deviceRate(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->rate : 0; }
-uint32_t deviceBuffer(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->buffer : 0; }
+static std::vector<DeviceInfo> listCards();
+std::vector<DeviceInfo> listDevices() {
+    std::vector<DeviceInfo> v = listCards();
+    if (daw::listed()) v.push_back(daw::info());
+    return v;
+}
+static std::vector<DeviceInfo> listCards() { deviceScans()++; std::lock_guard<std::mutex> g(gLock); std::vector<DeviceInfo> v; for (auto& d : devs()) if (d.present) v.push_back(infoOf(d)); return v; }
+DeviceInfo deviceInfo(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info(); std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? infoOf(*d) : DeviceInfo(); }
+double deviceRate(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info().rate; std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->rate : 0; }
+uint32_t deviceBuffer(uint32_t dev) {
+    if (daw::owns(dev)) return daw::info().buffer; std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->buffer : 0; }
 int deviceOwner(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(dev); return d ? d->hogPid : -1; }
-bool deviceThere(uint32_t dev) { std::lock_guard<std::mutex> g(gLock); return find(dev) != nullptr; }
-uint32_t deviceByUid(const std::string& uid) { std::lock_guard<std::mutex> g(gLock); for (auto& d : devs()) if (d.present && d.uid == uid) return d.id; return 0; }
+bool deviceThere(uint32_t dev) {
+    if (daw::owns(dev)) return true; std::lock_guard<std::mutex> g(gLock); return find(dev) != nullptr; }
+uint32_t deviceByUid(const std::string& uid) {
+    if (uid == daw::UID) return daw::DEVICE; std::lock_guard<std::mutex> g(gLock); for (auto& d : devs()) if (d.present && d.uid == uid) return d.id; return 0; }
 
 std::string deviceJson(const DeviceInfo& d) {
     std::string s = "{";
@@ -179,6 +191,7 @@ std::string virtualFormatText(uint32_t dev) { std::lock_guard<std::mutex> g(gLoc
 bool recordInput(uint32_t, double, std::vector<float>&, double&, std::string& err) { err = "the null device has no inputs"; return false; }
 
 void Watcher::start(WatchFn f, void* u) {
+    daw::watch(f, u);
     fn = f; user = u; system = true;
     std::lock_guard<std::mutex> g(gEv.m);
     if (gEv.run) return;
@@ -220,6 +233,8 @@ struct NullTap { std::mutex m; InputStream* in = nullptr; std::vector<float> dl[
 int micAccess(bool) { return 1; }
 uint32_t defaultInputDevice() { return defaultOutputDevice(); }
 bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
+    if (daw::owns(device)) { stop(); dev = device; fn = f; user = u; return daw::startIn(this, err); }
+    if (daw::owns(dev)) stop();
     stop();
     if (device == kComputerAudioDevice) device = defaultOutputDevice();   // task NGP8: the computer's sound = what the output plays
     uint32_t buf = 256; double r = 48000;
@@ -239,6 +254,7 @@ bool InputStream::start(uint32_t device, InputFn f, void* u, std::string& err) {
     return true;
 }
 void InputStream::stop() {
+    if (daw::owns(dev)) { daw::stopIn(this); return; }
     std::lock_guard<std::mutex> g(gTap.m);
     if (gTap.in == this) gTap.in = nullptr;
     running = false;
@@ -276,6 +292,8 @@ static void nullLoop(uint32_t dev, const float* L, const float* R, uint32_t n) {
 }
 
 bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err) {
+    if (daw::owns(device)) { stop(); dev = device; fn = f; user = u; return daw::startOut(this, err); }
+    if (daw::owns(dev)) stop();
     stop();
     { std::lock_guard<std::mutex> g(gLock); NullDev* d = find(device); if (!d) { err = "no such device"; return false; }
       if (d->busy > 0) { d->busy--; err = "another program is using this sound card"; return false; } }
@@ -359,6 +377,7 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
     return true;
 }
 void OutputStream::stop() {
+    if (daw::owns(dev)) { daw::stopOut(this); return; }
     StreamRun* r;
     { std::lock_guard<std::mutex> g(gStreamLock); r = runOf(this); }
     if (!r || !r->run.load()) { running = false; return; }

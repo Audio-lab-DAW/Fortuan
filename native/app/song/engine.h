@@ -496,6 +496,13 @@ class Engine {
   virtual void linkFollowed(double bpm) { (void)bpm; }                    // before the song gets the session's tempo
   virtual void linkFresh() {}                                             // another song was opened
   virtual void linkJoinStart() { ++linkJoins; }                           // before a Play that somebody else pressed
+  // Fortuan Bridge (common/daw_bridge_dev.h): another DAW that Fortuan sits in. Tests put what it does into `dawSim`
+  struct DawNow { bool there = false, playing = false; double bpm = 0; } dawSim;
+  virtual DawNow dawNow() { return dawSim; }
+  virtual const char* dawUid() { return "fortuan-bridge"; }                // the output that is the DAW
+  virtual void dawListen(void (*wake)(void*), void* user) { (void)wake; (void)user; }  // called on a thread of the bridge
+  virtual void dawHear(void (*heard)(void*, const uint8_t*, int), void* user) { (void)heard; (void)user; }  // its MIDI, on the sound thread
+  virtual void dawSend(const uint8_t* b, int n) { (void)b; (void)n; }      // MIDI to it
   virtual void linkTempo(double bpm) { if (linkSim.on) linkSim.bpm = bpm; }  // the song's tempo, to the others
   // sound over the network with it (native/engine/mix/np_link_audio.h): the mix and copies of tracks go out, others' channels are the input
   // "link", a stereo pair for each of `from`
