@@ -2129,6 +2129,10 @@ bool ArrangeScreen::key(const KeyEvent& e) {
 // notes and waves in a clip (task WLP5d: the page's ink, shade(col, .42))
 SkColor ArrTimeline::clipInk(SkColor color, const Theme& th, bool mute) {
   if (mute) return withAlpha(th.lab, 0.55f);
+  if (th.pure) {  // Live: notes and waves are white or near black, whichever reads on that pure colour
+    const SkColor body = th.tone(color, -0.1f);
+    return inkOn(body) == SK_ColorWHITE ? mix(SK_ColorWHITE, body, 0.85f) : mix(SK_ColorBLACK, body, 0.75f);
+  }
   if (pureLook(th)) return th.tone(color, 0.9f - th.toneL);  // a very light step of the track colour
   if (clipFull && th.flat && !th.lkDarkInk) return shade(th.clipCol(color), 0.85f);  // on the full colour
   return th.lk ? shade(th.clipCol(color), th.lkDarkInk ? -0.74f : 0.42f) : mix(color, pageC(0xffffffff), 0.58f);

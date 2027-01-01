@@ -527,6 +527,7 @@ class MacWindow : public fn::Host {
     fn::WindowTop t;
     NSArray<NSButton*>* b = buttons();
     if (full || !b.count) return t;
+    t.corner = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? 16 : 10;
     if (buttonStep <= 0) buttonStep = std::max(18.0, std::fabs(b[1].frame.origin.x - b[0].frame.origin.x));
     t.left = kButtonsX + 2 * buttonStep + b[2].frame.size.width + 8;
     return t;
