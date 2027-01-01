@@ -214,10 +214,10 @@ class Model {
   virtual void clipDone() {}
   virtual std::vector<std::string> masterParams() { return {"ms"}; }  // the Master's volume, then its effects' knobs in chain order
   virtual void showMaster(bool on) {}                        // the Master is the one selected in the app
-  virtual std::string nextAutoMode() { return {}; }          // Read, Write, Touch, Latch: the next one, by name
+  virtual std::string nextAutoMode() { return {}; }          // Read, Write, Touch, Latch, Trim: the next one, by name
   virtual std::string autoMode() { return "Read"; }           // the one it is in
   virtual void setAutoMode(const std::string& name) {}
-  virtual bool autoRecording() { return false; }             // one of the three that write is on
+  virtual bool autoRecording() { return false; }             // a mode that writes is on
   virtual int fixedBars(bool* on = nullptr) { if (on) *on = false; return 4; }  // recordings end by themselves after so many bars
   virtual void setFixedBars(int bars, bool on) {}
 

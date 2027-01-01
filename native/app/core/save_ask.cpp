@@ -42,6 +42,7 @@ int AppCore::tabAt(int uid) const {
 std::vector<int> AppCore::unsavedTabs() {
   std::vector<int> out;
   if (fNoSong) return out;
+  fArr->finishAutoTrim();
   noteTab();
   for (size_t i = 0; i < fTabs.size(); ++i) {
     const song::Song* s = (int)i == fTab ? fArr->song() : fTabs[i].song.get();
