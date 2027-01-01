@@ -141,7 +141,7 @@ struct Cards {
             c.stage.fresh = false;
             c.follow.pull(A.feed, out[0], out[1], n, clock(), c.rate, [&](int64_t p) { return !line.active || A.heard(p, c.index + 1); });
         }
-        static const float* channel(void* u, int ch, int chans, int n) { Card& c = *(Card*)u; return c.all->spN.load(std::memory_order_relaxed) > 0 ? c.stage.channel(ch, chans, n) : nullptr; }
+        static OutputSource channel(void* u, int ch, int chans, int n) { Card& c = *(Card*)u; return {c.all->spN.load(std::memory_order_relaxed) > 0 ? c.stage.channel(ch, chans, n) : nullptr}; }
     };
     static double clock() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
     static double latencyOf(const DeviceInfo& d) { return d.rate > 0 ? d.way() / d.rate : 0; }

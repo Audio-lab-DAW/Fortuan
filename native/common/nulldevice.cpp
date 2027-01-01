@@ -318,13 +318,15 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
             const float ceiling = self->outputCeiling();
             Dither dth; dth.s = self->ditherState;
             for (int c = 0; c < all; c++) {
-                const float* x = hole ? nullptr : self->outputSource(ups, out, c, all, (int)n, first);
+                const OutputSource source = hole ? OutputSource{} : self->outputSource(ups, out, c, all, (int)n, first);
+                const float* x = source.samples;
+                const float cap = source.ceiling(ceiling);
                 float* dst = wide[(size_t)c].data();
                 if (!x) std::fill(dst, dst + n, 0.f);
                 else if (sf.isFloat) {
-                    for (uint32_t i = 0; i < n; i++) dst[i] = outputSample(x[i], ceiling);
+                    for (uint32_t i = 0; i < n; i++) dst[i] = outputSample(x[i], cap);
                 } else {   // record the samples the DAC would decode
-                    writeChannel(x, (int)n, bytes.data(), sf.bytes, sf, (sf.bits <= 16 && (self->dither16 || ups)) ? &dth : nullptr, ceiling);
+                    writeChannel(x, (int)n, bytes.data(), sf.bytes, sf, (sf.bits <= 16 && (self->dither16 || ups)) ? &dth : nullptr, cap);
                     const int shift = sf.bytes * 8 - sf.bits;
                     const int64_t sign = int64_t{1} << (sf.bits - 1);
                     for (uint32_t i = 0; i < n; i++) {

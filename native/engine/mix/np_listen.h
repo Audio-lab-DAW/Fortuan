@@ -20,7 +20,7 @@
 // ever passes it. No look-ahead: playing live stays as quick as before, and a kick's start came out cleaner than with 1 ms of it.
 // (Until alengine 1.95 a tanh curve bent everything above 82 % of the ceiling: with the usual -0.3 dB every master louder than
 // -2 dB had up to 2.5 % distortion here that its export did not have.) A lower ceiling takes effect at once. Raising it glides
-// there (5 ms; off = +12 dB). The physical outputs also enforce the selected ceiling after routing and resampling.
+// there (5 ms; off = +12 dB). The monitor outputs also enforce the selected ceiling after routing and resampling.
 //
 // Mixer part 3 (24 Dec 2026, Match loudness in the compare bar): "trim":dB in -24..0 with 'listen' plays everything that many
 // dB quieter, after the listening limiter and behind the master's effects and meters. This turns the louder mix down while you compare.
@@ -69,7 +69,7 @@ inline bool trimParse(bool has, const std::string& t, double& out) {
 struct Listen {
     std::atomic<uint32_t> want{kListenPlain};
     std::atomic<int> ceilWant{kCeilOff};
-    std::atomic<float> outCeiling{1.f};                // shared by all physical outputs, including follower cards
+    std::atomic<float> outCeiling{1.f};                // shared by monitor outputs, including follower cards
     void setCeiling(int hundredths) {
         const double level = hundredths == kCeilOff ? 1.0 : std::pow(10.0, hundredths / 2000.0);
         const float rounded = (float)level;

@@ -263,8 +263,7 @@ static OSStatus ioProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferLi
     s->sumNs += ns;
     if (ns > s->worstNs) s->worstNs = ns;
     if (ns > s->peakNs.load(std::memory_order_relaxed)) s->peakNs.store(ns, std::memory_order_relaxed);
-    // the device's buffers: one interleaved buffer, or one buffer per channel / stream. Left and right go to
-    // the chosen two channels (outPair), everything else is silence.
+    // The device's buffers: one interleaved buffer, or one buffer per channel / stream.
     const float ceiling = s->outputCeiling();
     const int first = outFirst((int)all);
     auto sound = [&](UInt32 c) { return s->outputSource(ups, ch, (int)c, (int)all, (int)frames, first); };
@@ -282,13 +281,16 @@ static OSStatus ioProc(AudioObjectID, const AudioTimeStamp*, const AudioBufferLi
             UInt32 fri = b.mDataByteSize / (UInt32)stride;
             memset(b.mData, 0, b.mDataByteSize);
             for (UInt32 c = 0; c < nch; c++, chanIndex++) {
-                if (const float* src = sound(chanIndex)) writeChannel(src, (int)(fri < frames ? fri : frames), (uint8_t*)b.mData + c * sf.bytes, stride, sf, (sf.bits <= 16 && (s->dither16 || ups)) ? &dth : nullptr, ceiling);
+                const OutputSource source = sound(chanIndex);
+                if (source.samples) writeChannel(source.samples, (int)(fri < frames ? fri : frames), (uint8_t*)b.mData + c * sf.bytes, stride, sf, (sf.bits <= 16 && (s->dither16 || ups)) ? &dth : nullptr, source.ceiling(ceiling));
             }
             s->ditherState = dth.s;
             continue;
         }
         for (UInt32 c = 0; c < nch; c++, chanIndex++) {
-            if (const float* src = sound(chanIndex)) { for (UInt32 k = 0; k < fr; k++) d[k * nch + c] = k < frames ? outputSample(src[k], ceiling) : 0.f; }
+            const OutputSource source = sound(chanIndex);
+            const float cap = source.ceiling(ceiling);
+            if (source.samples) { for (UInt32 k = 0; k < fr; k++) d[k * nch + c] = k < frames ? outputSample(source.samples[k], cap) : 0.f; }
             else for (UInt32 k = 0; k < fr; k++) d[k * nch + c] = 0.f;
         }
     }

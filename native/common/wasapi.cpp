@@ -653,14 +653,13 @@ bool OutputStream::start(uint32_t device, RenderFn f, void* u, std::string& err)
                 if (ns > self->worstNs.load()) self->worstNs = ns;
                 if (made < self->minFrames.load()) self->minFrames = made;
                 if (made > self->maxFrames.load()) self->maxFrames = made;
-                // left and right on the first two channels, the others silent; a mono device gets the left
                 memset(buf, 0, (size_t)n * fm.block);
                 dth.s = self->ditherState;
                 const float ceiling = self->outputCeiling();
                 const int first = outFirst(fm.channels);
                 for (int k = 0; k < fm.channels; k++) {
-                    const float* src = self->outputSource(ups, ch, k, fm.channels, (int)n, first);
-                    if (src) writeChannel(src, (int)n, buf + (size_t)k * fm.bytes, fm.block, sf, (!fm.isFloat && fm.bits <= 16 && (self->dither16 || ups)) ? &dth : nullptr, ceiling);
+                    const OutputSource source = self->outputSource(ups, ch, k, fm.channels, (int)n, first);
+                    if (source.samples) writeChannel(source.samples, (int)n, buf + (size_t)k * fm.bytes, fm.block, sf, (!fm.isFloat && fm.bits <= 16 && (self->dither16 || ups)) ? &dth : nullptr, source.ceiling(ceiling));
                 }
                 self->ditherState = dth.s;
                 rc->ReleaseBuffer(n, 0);

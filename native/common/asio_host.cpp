@@ -216,9 +216,9 @@ void block(int half, const ASIOTime* t) {
         const int first = outFirst(S.nOut);
         Dither d; d.s = s->ditherState;
         for (int k = 0; k < S.nOut; k++) {
-            const float* src = s->outputSource(ups, ch, k, S.nOut, n, first);
+            const OutputSource source = s->outputSource(ups, ch, k, S.nOut, n, first);
             const Fmt& f = S.fmt[(size_t)(S.nIn + k)]; void* to = S.buf[(size_t)(S.nIn + k)].buffers[half];
-            if (src) toDriver(src, n, to, f, !f.f.isFloat && f.f.bits <= 16 && (s->dither16 || ups) ? &d : nullptr, ceiling);
+            if (source.samples) toDriver(source.samples, n, to, f, !f.f.isFloat && f.f.bits <= 16 && (s->dither16 || ups) ? &d : nullptr, source.ceiling(ceiling));
             else memset(to, 0, (size_t)n * (size_t)f.f.bytes);
         }
         s->ditherState = d.s;
