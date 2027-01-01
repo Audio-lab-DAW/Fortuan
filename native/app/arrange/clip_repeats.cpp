@@ -53,21 +53,40 @@ void ArrTimeline::groupPulled(double by, bool left) {
 
 void ArrTimeline::pullEnd(double d, bool left, bool loose) {
   song::Song* S = fS->fSong.get();
-  const double to = pulledTo(fRep, d, left, loose);
+  double to = pulledTo(fRep, d, left, loose);
+  if (!fRepMates.empty()) {  // edited together: all stop where the first of them has to
+    double by = to - (left ? fRep.a : fRep.b);
+    auto stop = [&](const song::Song::Repeats& m) { by = left ? std::max(by, std::min(0.0, m.lo - m.a)) : std::min(by, std::max(0.0, m.hi - m.b)); };
+    stop(fRep);
+    for (const song::Song::Repeats& m : fRepMates) stop(m);
+    to = (left ? fRep.a : fRep.b) + by;
+  }
   if (fGroupOn) groupPulled(to - (left ? fRep.a : fRep.b), left);
   else {
     S->layRepeats(fRep, left ? to : fRep.a, left ? fRep.b : to, true);
     pullSel(fRep);
+    const double by = to - (left ? fRep.a : fRep.b);
+    for (song::Song::Repeats& m : fRepMates) { S->layRepeats(m, left ? m.a + by : m.a, left ? m.b : m.b + by, true); pullSel(m); }
   }
   fS->liveEdited();
+}
+
+void ArrTimeline::mateRepeats(int edge) {
+  fRepMates.clear();
+  if (fRep.ids.empty()) return;
+  for (const std::string& id : fS->fSong->editMates(fClipId, edge))
+    if (song::Song::Repeats r; std::find(fRep.ids.begin(), fRep.ids.end(), id) == fRep.ids.end() && fS->fSong->openRepeats(id, r)) fRepMates.push_back(std::move(r));
+  fRepMates0 = fRepMates;
 }
 
 void ArrTimeline::pullSeam(double d, bool loose) {
   const double step = loose ? 0 : fS->snapStep(), least = std::max(step, 1 / 16.0), hand = fRep0.l + d;
   const double line = step > 0 ? std::round(hand / step) * step : hand, len = nearNotes(hand, line, fRep0.o, fRep.ids.front(), loose);
   // at least one step of the first repeat stays in sight, also when it is cut (the end of the notes may lie before a wide step)
-  fS->fSong->seamRepeats(fRep0, fRep, std::max(len, fRep0.a - fRep0.unit() + (len == line ? least : 1 / 16.0)), true);
+  const double l = std::max(len, fRep0.a - fRep0.unit() + (len == line ? least : 1 / 16.0));
+  fS->fSong->seamRepeats(fRep0, fRep, l, true);
   pullSel(fRep);
+  for (size_t i = 0; i < fRepMates.size(); ++i) if (fRepMates[i].n > 1 && std::fabs(fRepMates0[i].l - fRep0.l) < 1e-3) { fS->fSong->seamRepeats(fRepMates0[i], fRepMates[i], l, true); pullSel(fRepMates[i]); }
   fS->liveEdited();
 }
 
@@ -79,7 +98,13 @@ bool ArrTimeline::closeEnd(const ArrHit& h) {
   if (!S->openRepeats(h.clipId, r)) return true;  // locked: the user has heard why
   const double now = left ? r.a : r.b, to = r.wholeEnd(now, left);
   if (std::isnan(to) || std::fabs(to - now) < 1e-6) return true;
-  if (S->layRepeats(r, left ? to : r.a, left ? r.b : to, false, "Close with a whole repeat")) {
+  std::vector<song::Song::Repeats> all{r};
+  for (const std::string& id : S->editMates(h.clipId, left ? 0 : 1))
+    if (song::Song::Repeats m; id != h.clipId && S->openRepeats(id, m)) all.push_back(m);
+  bool ok = false;
+  for (song::Song::Repeats& m : all) ok = S->layRepeats(m, left ? m.a + to - now : m.a, left ? m.b : m.b + to - now, true, "Close with a whole repeat") || ok;
+  S->endGesture();
+  if (ok) {
     fS->select({r.ids.front()}, false);
     fS->edited();
   }

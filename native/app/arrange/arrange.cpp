@@ -861,8 +861,13 @@ std::vector<std::string> ArrangeScreen::warpRun(const std::string& lead, int* le
 }
 
 bool ArrangeScreen::linkPicked(const std::string& lead) {
-  int left = 0;
-  const std::vector<std::string> run = warpRun(lead, &left);
+  int left = 0, t = -1, i = -1;
+  std::vector<std::string> run = warpRun(lead, &left);
+  if (fSong && fSong->findClip(lead, t, i) && !fSong->tracks[(size_t)t].editIn.empty() && !fSong->tracks[(size_t)t].clips[(size_t)i].midi) {  // edited together: all of them, also more than five
+    run = fSong->editMates(lead);
+    std::erase_if(run, [&](const std::string& id) { int a, b; return !fSong->findClip(id, a, b) || fSong->tracks[(size_t)a].clips[(size_t)b].midi; });
+    left = 0;
+  }
   if (left > 0 && window()) window()->notify("Up to five clips right above each other warp together; " + std::to_string(left) + (left == 1 ? " picked clip is" : " picked clips are") + " not among them", 1);
   if (run.size() < 2) return false;
   if (fWarpBar) fWarpBar->keep(run);  // Reset goes back to before
@@ -1034,6 +1039,7 @@ void ArrangeScreen::takeTones() {
 }
 
 void ArrangeScreen::songChanged(bool reload) {
+  if (songHook) songHook();
   if (fMixHeld == "ms") fMixHeld.clear();
   fMixPush = false;
   measureTones();
@@ -1287,7 +1293,7 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   if (std::fabs(std::log(r)) < (past < 1 ? 1e-5 : 1e-9)) {  // nothing to zoom: the view stays on its whole pixels
     fV.x0 = x0, fRestX = restX;
     fV.y0 = y0, fRestY = restY;
-    if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed, false);
+    if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed);
     return;
   }
   const float w = timelineWidth(), h = std::max(1.f, fTimeline->frame().height());
@@ -1302,7 +1308,7 @@ void ArrangeScreen::zoomTo(double f, double beat, float y, bool tall) {
   else roam();
   if (tall && !collapsed) growRows(r, y, fy * h);
   viewChanged();
-  if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed, true);
+  if (past < 1) fSongOv->pushed(past, inX, inY, tall && !collapsed);
 }
 
 void ArrangeScreen::tallFrom(double ppb) {
@@ -2706,6 +2712,7 @@ void ArrTimeline::playheadTo(double beat) {
 }
 
 bool ArrTimeline::scroll(const ScrollEvent& e, SkPoint p) {
+  fS->songOverview()->gesture(e);
   const ArrangeScreen::WheelKeys& w = fS->wheel;
   if (e.pinch && !w.pinch) return true;
   uint32_t m = e.mods;
@@ -3393,6 +3400,7 @@ void ArrRuler::playheadTo(double beat) {
 }
 
 bool ArrRuler::scroll(const ScrollEvent& e, SkPoint p) {
+  fS->songOverview()->gesture(e);
   // over the ruler the wheel zooms by itself (as in the page); the keys for the other style and the height work here too
   const auto z = fS->zoomBy(e);
   float d = std::fabs(e.dy) > std::fabs(e.dx) ? e.dy : 0;

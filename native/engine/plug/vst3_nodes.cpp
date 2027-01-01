@@ -156,7 +156,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
         plugUiSync([&] {
             // whoever lets go of it last (a track of the graph before, on the engine's own thread), the plug-in itself always
             // ends on the main thread: Melodyne crashed when it was ended elsewhere while it still analysed
-            // in the process of its maker's plug-ins, where that is switched on; ARA shares memory with the host and stays inside
+            // in a process of its own, where that is switched on (apart.h)
             std::unique_ptr<PluginInstance> made; std::string fellBack;
             if (there) {
                 made = apartCreate(info, spec["maker"].str(), err);
@@ -165,7 +165,7 @@ std::shared_ptr<PluginInstance> obtain(const JValue& spec, double sr, bool instr
                     sayOut("{\"ev\":\"plug\",\"key\":" + jstr(key) + ",\"k\":\"here\",\"why\":" + jstr(fellBack) + "}");
                 }
             }
-            if (!made) made = apartOn() && !wantAra ? apartCreate(info, spec["maker"].str(), err) : F->create(info, err);
+            if (!made) made = apartOn() ? apartCreate(info, spec["maker"].str(), err, wantAra) : F->create(info, err);
             if (made) p = std::shared_ptr<PluginInstance>(made.release(), plugUiDelete<PluginInstance>);
             // task ARA stage 2: bound to its ARA document before it is switched on (ARA's rule); refused: a plain VST3 effect
             if (p && wantAra) { link = AraLink::make(p, plugLabel(spec), araWhy); }
@@ -374,7 +374,7 @@ public:
         const bool ok = p_->process(in, 2, out, 2, n, nullptr, 0, c) && plugSane(out, 2, n);
         if (!ok) { std::memcpy(oL, L, sizeof(float) * n); std::memcpy(oR, in[1], sizeof(float) * n); }
         seam_.run(oL, oR, n, ok);
-        if (link_) { link_->levels(oL, oR, n, c.samplePos); link_->leave(); }   // task ARA: the clips' own gain and fades
+        if (link_) { if (ok) link_->levels(oL, oR, n, c.samplePos); link_->leave(); }   // task ARA: the clips' own gain and fades
         pos_ += n;
     }
     double sr = 48000;
@@ -485,7 +485,7 @@ void vst3AraShutdown() {
             it = gCache.erase(it);
         }
     }
-    plugUiSync([&] { for (auto& kv : gone) winClose(kv.first); goneL.clear(); gone.clear(); araShutdown(); });
+    plugUiSync([&] { for (auto& kv : gone) winClose(kv.first); araFarQuit(true); goneL.clear(); gone.clear(); araShutdown(); araFarQuit(false); });
 }
 // ---- end task ARA ----
 
