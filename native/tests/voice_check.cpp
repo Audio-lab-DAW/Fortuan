@@ -151,6 +151,37 @@ int main() {
         run(VP({{"ch", "\"woman\""}, {"amt", "0"}}), L, R, v, 128);
         { const double f = strongest(L, 210, 245, b0, b1); check("new voice at 0: the singer's own pitch (Hz)", std::fabs(f - 227) < 1.5, f); }
     }
+    {
+        const auto input = sung(227, 4, .2);
+        const auto settings = jv(VP({{"corr", "100"}, {"spd", "0"}, {"live", "true"}, {"part", "\"8,4,57;12,4,59\""}}));
+        auto render = [&](bool pads, bool transport) {
+            RenderContext c;
+            c.sampleRate = SR; c.bpm = transport ? 90 : 120; c.beat0 = transport ? 8 : 0;
+            vox::Voice d(c); d.set(settings);
+            std::vector<float> left(input.size()), right(input.size());
+            RenderContext::rolling() = transport;
+            for (size_t i = 0; i < input.size(); i += 128) {
+                c.currentFrame = transport ? (double)i : 0;
+                const PerformedClock clock{8 + (double)i / SR * 1.5, 90, 1000000000, true};
+                const RenderContext::ClockScope block(c, pads ? &clock : nullptr);
+                d.process(input.data() + i, input.data() + i, left.data() + i, right.data() + i,
+                          (int)std::min<size_t>(128, input.size() - i));
+            }
+            RenderContext::rolling() = true;
+            return left;
+        };
+        const auto played = render(true, false);
+        const auto stopped = render(false, false);
+        const auto song = render(false, true);
+        const double first = strongest(played, 205, 260, (size_t)(1.8 * SR), (size_t)(2.2 * SR));
+        const double second = strongest(played, 205, 260, (size_t)(3.2 * SR), (size_t)(3.8 * SR));
+        const double fallback = strongest(stopped, 205, 260, b0, b1);
+        const double songSecond = strongest(song, 205, 260, (size_t)(3.2 * SR), (size_t)(3.8 * SR));
+        check("Sing it once: the first pad-led note guides a stopped transport (Hz)", std::fabs(first - 220) < 2, first);
+        check("Sing it once: the second pad-led note starts at the performed tempo (Hz)", std::fabs(second - 246.94) < 2.5, second);
+        check("Sing it once: when the pad clock stops, correction returns to the scale (Hz)", std::fabs(fallback - 233.08) < 2, fallback);
+        check("Sing it once: the song still guides the learned note with pads off (Hz)", std::fabs(songSecond - 246.94) < 2.5, songSecond);
+    }
     {   // ---- low delay (live) ----
         const auto q = VP({{"corr", "100"}, {"spd", "0"}, {"live", "true"}});
         for (double hz : {90.0, 227.0, 600.0}) {

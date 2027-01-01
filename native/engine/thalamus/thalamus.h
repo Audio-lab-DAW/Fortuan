@@ -16,6 +16,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "../../common/performed_clock.h"
 
 namespace al { struct SceneDoc; struct JValue; }
 namespace thal {
@@ -169,6 +170,7 @@ void scrubStop();
 struct LiveSource {
     virtual ~LiveSource() = default;
     virtual bool active() const = 0;
+    virtual al::PerformedClock beginBlock(double, int64_t) { return {}; }
     virtual void mix(float* l, float* r, int frames, double rate, int64_t ns) = 0;
 };
 void liveSource(std::shared_ptr<LiveSource> s);

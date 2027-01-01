@@ -474,6 +474,35 @@ int main() {
         check("the middle of a lane is the listener, its bottom the floor", stage::laneToMetres(0, 0.5) == 0 && stage::laneToMetres(1, 0.5) == 0 && std::fabs(stage::laneToMetres(2, 0) + stage::kEar) < 1e-12, stage::laneToMetres(2, 0));
     }
 
+    // ---- the clock given to a graph quantum ----
+    {
+        BusGraph g;
+        g.ctx.bpm = 120;
+        g.ctx.beat0 = 1;
+        const PerformedClock pads{8, 90, 1000000000, true};
+        const auto offset = pads.atFrame(240, g.sr);
+        const long frame = 48000;
+        {
+            const auto block = g.renderAt(frame, &offset);
+            check("clock: rolling transport wins over the pads", block.clock.rolling &&
+                  block.clock.bpm == 120 && block.clock.beat == 3 && block.clock.ns > 0, block.clock.beat);
+        }
+        g.liveOnly = true;
+        {
+            const auto block = g.renderAt(frame, &offset);
+            const double beat = g.ctx.beat0 + g.ctx.currentFrame * ((double)g.ctx.bpm / 60 / g.sr);
+            check("clock: devices see the pad tempo and beat at the quantum offset while transport stands",
+                  RenderContext::performedRolling() && !RenderContext::rolling() && g.ctx.bpm == 90 &&
+                  std::fabs(beat - 8.0075) < 1e-10 && block.clock.ns == 1005000000, beat);
+        }
+        {
+            const auto block = g.renderAt(frame);
+            check("clock: a stopped deck leaves the old stopped render context",
+                  !RenderContext::performedRolling() && !g.ctx.tempoMapped() && g.ctx.bpm == 120 &&
+                  g.ctx.beat0 == 1 && g.ctx.currentFrame == frame, block.clock.beat);
+        }
+    }
+
     // ---- through the bus graph ----
     {
         namespace fs = std::filesystem;

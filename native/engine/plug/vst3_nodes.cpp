@@ -351,9 +351,12 @@ public:
         float* out[2] = {oL, oR};
         ProcessContext c; c.sampleRate = sr; c.samplePos = pos_; c.offline = npsg::quiet();
         if (const double b = double(ctx_.bpm); b > 1) c.tempo = b;   // the song's own tempo at this block
-        c.playing = RenderContext::rolling();
-        if (c.playing) { const double f = ctx_.currentFrame; c.samplePos = (int64_t)std::llround(f); c.beat = double(ctx_.beat0) + f * c.tempo / 60 / sr; }
+        const bool transport = RenderContext::rolling();
+        c.playing = transport || (!link_ && RenderContext::performedRolling());
+        if (transport) { const double f = ctx_.currentFrame; c.samplePos = (int64_t)std::llround(f); c.beat = double(ctx_.beat0) + f * c.tempo / 60 / sr; }
+        else if (c.playing) c.beat = RenderContext::performedClock()->beat;
         barsOf(c);
+        if (c.playing && !transport) c.loopA = c.loopB = -1;   // the arrangement loop is not the pads' clock
         if (link_) {   // task ARA stage 2: the plug-in plays the song's clips: it needs the song's frame and whether it plays
             if (!link_->enter()) { std::memset(oL, 0, sizeof(float) * n); std::memset(oR, 0, sizeof(float) * n); pos_ += n; return; }
             c.samplePos = (int64_t)std::llround((double)RenderContext::ThreadFrame());

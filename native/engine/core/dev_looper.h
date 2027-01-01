@@ -103,7 +103,7 @@ struct Looper : Processor {
     // ---- where the song is
     double perFrame() const { const double b = c.bpm; return (b > 1 ? b : 120) / 60 / sr; }
     double beatNow() const { return (double)c.beat0 + ((double)c.currentFrame + winOff) * perFrame(); }
-    bool rolls() const { return RenderContext::rolling() && sync > 0; }
+    bool rolls() const { return RenderContext::performedRolling() && sync > 0; }
     double edge(double b) const {   // the next beat or bar from b on
         if (sync == 1) return std::ceil(b - 1e-6);
         if (const Bars* bars = RenderContext::bars()) { const auto q = bars->at(b); return b - q.start < 1e-6 ? q.start : q.start + q.n * 4. / q.d; }
