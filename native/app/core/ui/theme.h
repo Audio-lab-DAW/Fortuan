@@ -47,6 +47,7 @@ struct Theme {
   SkColor fill = 0, box = 0;     // onTrack, calm colours: a silent track's volume, from its left end to the handle (white: its own colours, 0 = no fill); a grey box
   bool flat = false;             // the flat design language: true in every theme but Classic
   bool safe = false;             // Settings > Look > Theme: colours that stay apart for colour-blind eyes (litColor too)
+  bool pure = false;             // Live: a track's colour is shown pure and bright (ThemeFlags::pure)
   std::vector<SkColor> palette;  // colours for new tracks, empty = the usual ones
   SkColor meter[4] = {0xff1d7a45, 0xff2fd06a, 0xfff2c94c, 0xffef4b4b};  // level colours: bottom, 70 %, 90 %, top
   SkColor clipCol(SkColor c) const;  // a track's colour as this look shows it on its header, clips and notes: the tone
