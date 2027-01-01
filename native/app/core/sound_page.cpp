@@ -372,6 +372,11 @@ std::string SoundPage::nameOf(const std::string& uid, bool out) const {
   return d ? d->name : std::string(out ? "an output" : "an input") + " that is not connected";
 }
 
+bool SoundPage::outputHere() const {
+  const std::string u = fFrame.prefs.text("audio.output");
+  return u.empty() || device(u, true);
+}
+
 std::string SoundPage::outputNow() const {
   const std::string want = fFrame.prefs.text("audio.output");
   const Device* d = device(want, true);
@@ -1121,7 +1126,9 @@ void SoundPage::event(const std::string& l) {
   } else if (ev == "default-output") {
     findDevices(false, [this] {
       // Linux without a sound server: "default" keeps its name when it goes to another card, and has to be opened again
-      if (!fFrame.prefs.text("audio.output").empty() || (outputNow() == fOn && fOn != "default")) return;
+      // (its rank, or a pick from the list, can have chosen "default" by name)
+      const std::string chosen = fFrame.prefs.text("audio.output");
+      if ((!chosen.empty() && chosen != "default") || (outputNow() == fOn && fOn != "default")) return;
       fUpPaused = false;
       fOpen(false);  // "System default" follows the computer
       if (!fQuiet) fUi.notify("Fortuan plays through " + nameOf(fOn, true) + " now", 0);
