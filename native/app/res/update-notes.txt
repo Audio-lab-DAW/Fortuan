@@ -1,6 +1,8 @@
 v1.873 [new Instruments] Gaia, the Earth. Instrument and effect on a turning globe, and a dial that retunes the song from 440 to a tone of the Earth.
 v1.873 [new Instruments] Ceremony in Gaia. A cathedral, temple, cave or desert around your sound, with drones, bells, counted rounds, a drum and voices.
 v1.873 [new Instruments] Real planets in Gaia. The globe can be the Moon, the Sun, any planet, Pluto or ʻOumuamua, each with its tone.
+v1.873 [fixed Look] No more tiny size on 4K. Default gives the size made for your screen, and sizes go up to 300 %.
+v1.873 [better Look] Size changes as you drag. Settings keeps still until you let go, and shows the size keys.
 v1.873 [better Tracks] Smooth zoom into overview. Keep zooming out and the whole song comes in, in one movement.
 v1.873 [better Automation] Click a line to open it. On a clip, the line that lights up opens its own lane, and only that one.
 v1.873 [better Controllers] Push screen draws your pad shapes. In Shapeshift, performing, each shape flashes with the song. The picked item has a triangle in front.
