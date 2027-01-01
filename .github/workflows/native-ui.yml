@@ -1206,7 +1206,7 @@ jobs:
     timeout-minutes: 15
     concurrency:
       group: native-publish-mac
-      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       actions: read
@@ -1256,7 +1256,7 @@ jobs:
     timeout-minutes: 15
     concurrency:
       group: native-publish-win
-      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       actions: read
@@ -1306,7 +1306,7 @@ jobs:
     timeout-minutes: 15
     concurrency:
       group: native-publish-release
-      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       actions: write   # to start the workflow Downloads for the new release
