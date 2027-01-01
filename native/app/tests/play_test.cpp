@@ -1156,6 +1156,9 @@ int main(int argc, char** argv) {
       L.back(tid, now());
       run(3, [&] { return !L.state(tid); });
       need(!L.state(tid), "the track goes back to the song");
+      need(e->launch(tid, "{}", now()), "the app sends an unsupported clip swap to the engine");
+      need(e->waitFor([&] { return e->takeReload(); }, 2) && num("\"refused\":") == refused + 1,
+           "the refused swap asks the app to reload the scene");
       // an audio slot: a tone, whose own clip lies far behind the playhead
       std::vector<float> tone(48000);
       for (size_t i = 0; i < tone.size(); ++i) tone[i] = 0.4f * std::sin(float(i) * 0.0576f);

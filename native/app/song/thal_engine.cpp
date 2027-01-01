@@ -139,13 +139,18 @@ class ThalEngine : public Engine {
   void playPull(std::function<void(float*, float*, int)> f) override { if (f) thal::pullPlay(std::move(f)); else thal::pullStop(); }
   bool loading() const override { return fLoading; }
   bool launch(const std::string& track, const std::string& node, double at) override {
-    char a[48];
-    std::snprintf(a, sizeof a, "%.6f", fMap.line(at));
-    std::string q = "{\"cmd\":\"clips\",\"n\":\"" + esc(track) + "\",\"node\":\"" + esc(lineNode(node, fMap)) + "\",\"at\":" + a + "}";
     if (fShown != fPlays) return true;
     // through the engine thread (the UI thread never enters the engine lock, task NUI13). It refuses what it cannot swap while playing (a
     // track with slides, a first audio clip): then the whole scene has to be sent again
-    send(q, [this](const std::string& a) { if (a.find("\"reload\":true") != std::string::npos) fWantsReload = true; });
+    const double beat = std::nearbyint(fMap.line(at) * 1e6) / 1e6;  // keep six decimals as in the launch command
+    post([this, track, node, beat, map = fMap] {
+      al::JValue clips;
+      if (!playbackValue(node, map, lineNodeValue, clips)) clips = {};
+      if (!thal::launchClips(track, clips, beat).error.empty()) {
+        std::lock_guard<std::mutex> g(fM);
+        toUi([this] { fWantsReload = true; });
+      }
+    });
     return true;
   }
   bool takeReload() override { return fWantsReload.exchange(false); }
@@ -154,8 +159,9 @@ class ThalEngine : public Engine {
     const uint64_t stamp = ++gStamp;
     std::vector<al::JValue> p;
     if (!params.empty()) p = valuesOf(params);
-    postOf([list = lineAuto(list, fMap), p = std::move(p), stamp, song = fSong] {  // in this order: a lane that is gone does not write over the knob
-      thal::setAuto(list, stamp);
+    postOf([list, map = fMap, p = std::move(p), stamp, song = fSong] {  // in this order: a lane that is gone does not write over the knob
+      al::JValue lanes;
+      if (playbackValue(list, map, lineAutoValue, lanes)) thal::setAuto(std::move(lanes), stamp);
       if (!p.empty()) thal::setValues(p, stamp, song);
     });
   }
@@ -955,6 +961,17 @@ class ThalEngine : public Engine {
     else if (v.isObj()) { o.t = al::JValue::Object; o.o.reserve(v.obj()->size()); for (uint32_t i = 0; i < v.obj()->size(); ++i) o.o.emplace_back(fm::keyText(v.obj()->keyAt(i)), jOf(v.obj()->valAt(i))); }
     else o.t = al::JValue::Null;
     return o;
+  }
+  static bool playbackValue(const std::string& text, const TempoMap& map,
+                            fm::Value (*onLine)(const fm::Value&, const TempoMap&), al::JValue& value) {
+    if (text.empty()) return true;
+    std::string err;
+    fm::Value model;
+    if (map.on() && fm::json::read(text, model, err)) {
+      value = jOf(onLine(model, map));
+      return true;
+    }
+    return al::parseJson(text, value, err);
   }
   al::SceneDoc docOf(const fm::Value& scene, const std::string& dir, const TempoMap& map, bool fresh) {
     if (fresh || map != fDocMap) fDocNodes.clear();

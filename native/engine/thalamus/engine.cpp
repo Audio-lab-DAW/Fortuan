@@ -1052,7 +1052,15 @@ int setValues(const std::vector<al::JValue>& list, uint64_t stamp, uint32_t song
 void setBase(const al::JValue& e, uint64_t stamp, uint32_t song, bool places) { RestPoke rp; valBase(e, stamp, song, places); }
 std::string setAuto(const std::string& list, uint64_t upto) {
     std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
-    return ::setAuto(list, upto);
+    return setAutoText(list, upto);
+}
+std::string setAuto(al::JValue list, uint64_t upto) {
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
+    return installAuto(std::move(list), upto);
+}
+ClipLaunch launchClips(const std::string& track, const al::JValue& node, std::optional<double> beat) {
+    std::lock_guard<std::mutex> l(E.cmdM); RestPoke rp;
+    return swapTrackClips(track, node, beat);
 }
 uint64_t previewPlay(std::vector<float> L, std::vector<float> R, double rate, float gain) {
     std::lock_guard<std::mutex> l(gPreviewLock);

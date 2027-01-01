@@ -43,13 +43,14 @@ static void setDrop() {   // command lock held
 #endif
 }
 // the thread: "" = the head is made
-static std::string headMake(SongHead& h, uint64_t gen) {
+static std::string headMake(SongHead& h, uint64_t gen, const std::string& autoText) {
     const auto t0 = std::chrono::steady_clock::now(); al::npsg::quiet() = true; lvApart = true;
     h.g.reset(new BusGraph()); std::string err, miss; size_t frames = 0;
     SceneOpts o; o.lenient = true; o.sr = h.sr; o.quantum = 128; o.skipped = &h.skipped; o.cache = &h.files; o.taps = true;
     if (!loadScene(h.doc, *h.g, frames, {}, err, o)) return err.empty() ? "it could not be loaded" : err;
     BusGraph* g = h.g.get();
-    h.as = resolveAuto(h.autoText, g, miss, err, nullptr); if (!h.as) return "auto: " + err;
+    if (!readAuto(autoText, h.autoList, err)) return "auto: " + err;
+    h.as = resolveAuto(h.autoList, g, miss, err, nullptr); if (!h.as) return "auto: " + err;
     if (!partsParse(h.partsText, err, h.cfg, g, g->sr * 60.0 / g->ctx.lineBpm()) || !h.cfg.on) return "parts: " + err;
     const int Q = g->quantum, lat = g->sourceDelay(); const long long out = (long long)(kHeadSec * g->sr), all = (out + lat + Q - 1) / Q * Q;
     h.L.reserve((size_t)all); h.R.reserve((size_t)all); std::vector<float> l((size_t)Q), r((size_t)Q);
@@ -69,17 +70,17 @@ static std::string headMake(SongHead& h, uint64_t gen) {
 static void setPrepare(const SceneDoc& doc, const std::string& autoText, const std::string& parts, uint32_t id) {   // command lock held
     setDrop(); headFree(); const uint64_t gen = gSetGen.load();
     auto h = std::make_shared<std::unique_ptr<SongHead>>(new SongHead()); SongHead& H = **h;
-    H.id = id; H.sr = E.rate.load() > 0 ? E.rate.load() : 48000; H.doc = doc; H.autoText = autoText; H.partsText = parts; H.files = E.audioCache;
+    H.id = id; H.sr = E.rate.load() > 0 ? E.rate.load() : 48000; H.doc = doc; H.partsText = parts; H.files = E.audioCache;
     { std::lock_guard<std::mutex> l(gSet.m); gSet.state = SET_LOADING; gSet.id = id; gSet.why.clear(); gSet.clash = false; gSet.ms = 0; gSetRate = H.sr; }
     auto before = std::make_shared<std::thread>(std::move(gSetThread));   // one at a time: two loads would share the plug-ins' list
-    gSetThread = std::thread([h, before, gen] {
+    gSetThread = std::thread([h, before, gen, autoText] {
         if (before->joinable()) before->join();
         al::aj::lowPriority(); std::string why; bool clash = false;
         if (gSetGen.load() != gen) return;
 #ifdef AL_WITH_VST3
         vst3Ahead(true);
 #endif
-        why = headMake(**h, gen);
+        why = headMake(**h, gen, autoText);
 #ifdef AL_WITH_VST3
         clash = vst3AheadClash(); vst3Ahead(false);
 #endif

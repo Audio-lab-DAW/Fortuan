@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -149,6 +150,14 @@ std::string setValues(const std::string& list);
 int setValues(const std::vector<al::JValue>& list, uint64_t stamp, uint32_t song, bool places = true);
 void setBase(const al::JValue& e, uint64_t stamp, uint32_t song, bool places = true);   // the 'autobase' command: the hand on a knob that modulators move
 std::string setAuto(const std::string& list, uint64_t upto);   // the 'auto' command's list; upto: the newest value from the hand that is in it
+std::string setAuto(al::JValue list, uint64_t upto);           // the same lanes as values
+
+struct ClipLaunch {
+    std::string error;   // empty when queued; otherwise the app must send the whole scene again
+    size_t notes = 0, audioClips = 0;
+};
+// Replace a track's clip lists on the engine's timeline. No beat means as soon as the track can take them.
+ClipLaunch launchClips(const std::string& track, const al::JValue& node, std::optional<double> beat);
 
 // task NGP2: a one-shot sound outside the song (the Sample browser's preview, the spectral editor's Hear): mono when R is
 // empty, at its own rate (the engine resamples), mixed past every meter whether the song plays or not; up to 8 at once.

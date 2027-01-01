@@ -16,10 +16,12 @@ static void mgLink(ModGraph::Lane& L, ParamTable* T) {
     }
 }
 // the lanes against a graph (command thread, or loadProject before its swap); what does not resolve is named
-static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std::string& miss, std::string& err, ParamTable* T) {
-    JValue a;
-    if (list.empty()) { Eng::AutoSet* S = new Eng::AutoSet(); S->seal(); return S; }
-    if (!parseJson(list, a, err) || a.t != JValue::Array) { if (err.empty()) err = "not a list"; return nullptr; }
+static bool readAuto(const std::string& text, JValue& list, std::string& err) {
+    return text.empty() || parseJson(text, list, err);
+}
+static Eng::AutoSet* resolveAuto(const JValue& a, const BusGraph* g, std::string& miss, std::string& err, ParamTable* T) {
+    if (a.t == JValue::Undefined) { Eng::AutoSet* S = new Eng::AutoSet(); S->seal(); return S; }
+    if (a.t != JValue::Array) { err = "not a list"; return nullptr; }
     std::unique_ptr<Eng::AutoSet> S(new Eng::AutoSet()); S->g = g; S->tab = (T && T->graph == g) ? T : nullptr; S->gen = S->tab ? S->tab->gen : 0;
     std::vector<double> bases;
     auto bad = [&](const std::string& w) { miss += (miss.empty() ? "" : ",") + jstr(w); };
@@ -529,13 +531,19 @@ static std::string autoBase(const Msg& m) {
     if (L.node >= 0 && (L.kind == PK_FX || L.kind == PK_INST)) frzSend(L.node, FZ_NOW);
     S->ls[(size_t)i].hand.store(std::max(0.0, std::min(1.0, b))); return "\"ok\":true";
 }
-static std::string setAuto(const std::string& list, uint64_t upto = UINT64_MAX) {
+static std::string installAuto(JValue list, uint64_t upto) {
     std::string miss, err;
     Eng::AutoSet* S = resolveAuto(list, E.graph, miss, err, E.pvTab.load(std::memory_order_acquire));
     if (!S) return "\"ok\":false,\"error\":" + jstr("auto: " + err);
-    E.autoText = list; E.pgOn = false; const size_t n = S->lanes.size();
+    E.autoList = std::move(list); E.pgOn = false; const size_t n = S->lanes.size();
     mgInstall(S, upto); frzAutoNew(); dtlNow();
     return "\"ok\":true,\"lanes\":" + std::to_string(n) + ",\"missing\":[" + miss + "]";
+}
+static std::string setAutoText(const std::string& text, uint64_t upto = UINT64_MAX) {
+    JValue list;
+    std::string err;
+    if (!readAuto(text, list, err)) return "\"ok\":false,\"error\":" + jstr("auto: " + err);
+    return installAuto(std::move(list), upto);
 }
 // {"cmd":"pgraph","gen":G,"g":"{...}"} (task VE7): replaces the project's lanes and modulation (see resolveGraph). Answered.
 static std::string pgraphCmd(const Msg& m) {
@@ -545,7 +553,7 @@ static std::string pgraphCmd(const Msg& m) {
     std::string miss, err; const std::string text = m.str("g");
     Eng::AutoSet* S = resolveGraph(text, E.graph, T, miss, err);
     if (!S) return "\"ok\":false,\"error\":" + jstr("pgraph: " + err);
-    E.pgText = text; E.pgOn = true; E.autoText.clear(); E.pgSets++;
+    E.pgText = text; E.pgOn = true; E.autoList = {}; E.pgSets++;
     const std::string r = "\"ok\":true,\"gen\":" + std::to_string(T->gen) + ",\"targets\":" + std::to_string(S->lanes.size()) + ",\"lanes\":" + std::to_string(S->lanesWithPts) + ",\"sources\":" + std::to_string(S->src.size()) +
                           ",\"routes\":" + std::to_string(S->routesN) + ",\"controls\":" + std::to_string(S->ctlN) + ",\"idle\":" + (S->idle ? "true" : "false") + ",\"missing\":[" + miss + "]";
     mgInstall(S, 0); frzAutoNew(); dtlNow();

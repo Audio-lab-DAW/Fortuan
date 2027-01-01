@@ -35,7 +35,6 @@ static bool frzRandom(const JValue& lanes, const std::string& id, const JValue& 
         for (auto& kv : c["env"].o) for (auto& q : kv.second.a) if (q.a.size() > 3) return true;
     return false;
 }
-static JValue frzAutoList() { JValue a; std::string err; if (!E.autoText.empty()) parseJson(E.autoText, a, err); return a; }
 static void frzFiles(const JValue& v, const std::string& dir, std::string& o) {   // the sound files a track names: their size and date
     if (v.t == JValue::Object) for (auto& kv : v.o) frzFiles(kv.second, dir, o);
     else if (v.t == JValue::Array) { if (!v.a.empty() && v.a[0].t == JValue::Number) return; for (auto& x : v.a) frzFiles(x, dir, o); }
@@ -111,7 +110,7 @@ static void frzDeclared() { BusGraph* g = E.graph; if (!g || E.frzTakes.empty())
 static void frzMonitored() { BusGraph* g = E.graph; if (!g || E.frzTakes.empty()) return; const int b = (int)(E.monGen.load() & 1);
     for (int i = 0; i < E.monCnt[b]; i++) if (E.monCfg[b][i].armed || E.monCfg[b][i].mode == 1) { const int k = g->find(E.monCfg[b][i].id); if (k >= 0) frzSend(k, FZ_NOW); } }
 static void frzAutoNew() {   // other lanes than the ones in the recording
-    BusGraph* g = E.graph; if (!g || E.frzTakes.empty()) return; const JValue a = E.pgOn ? JValue() : frzAutoList();
+    BusGraph* g = E.graph; if (!g || E.frzTakes.empty()) return; const JValue& a = E.autoList;
     for (auto& kv : E.frzTakes) { const int k = g->find(kv.first); bool mods = false; if (k >= 0 && (frzLanes(a, kv.first, &mods) != kv.second->autoSig || mods || E.pgOn)) frzSend(k, FZ_NOW); }
 }
 // the swap to a new graph (both graphs off the audio threads): what the edit left alone plays on from its recording
@@ -211,7 +210,7 @@ static int frzCount() { BusGraph* g = E.graph; int n = 0; if (g) for (size_t i =
 static size_t frzBytes(const std::string& but = "") { size_t n = 0; for (auto& kv : E.frzTakes) if (kv.first != but) n += kv.second->bytes(); return n; }
 static std::string freezeState() {
     BusGraph* g = E.graph; std::string o = "\"ok\":true,\"frozen\":" + std::to_string(frzCount()) + ",\"MB\":" + jnum(std::round(frzBytes() / 1048576.0 * 10) / 10) + ",\"tracks\":[";
-    if (g && E.doc.nodes.size() == g->nodes.size()) { frzCosts(); const JValue lanes = frzAutoList();
+    if (g && E.doc.nodes.size() == g->nodes.size()) { frzCosts(); const JValue& lanes = E.autoList;
         for (size_t i = 0; i < g->nodes.size(); i++) { const auto c = E.frzCost.find(g->nodes[i].id);
             o += std::string(i ? "," : "") + "{\"id\":" + jstr(g->nodes[i].id) + ",\"state\":" + std::to_string(frzNow((int)i)) + ",\"share\":" + jnum(c == E.frzCost.end() ? -1 : std::round(c->second * 1e5) / 1e5) + ",\"why\":" + jstr(frzWhy((int)i, lanes)) + "}"; } }
     return o + "]";
@@ -231,7 +230,7 @@ static std::string freezeCmd(const Msg& m, const std::string& re) {
     if (E.playing.load() || E.recRun.load() || E.bouncing.load() || steadyNs() - E.liveLastNs.load() < 3000000000LL || E.frzAck.load() != E.frzSent) return busy;
     const double least = m.num("min", 0.03), maxMB = m.num("maxMB", 768), diskMB = m.num("diskMB", 4096);
     long la = (long)E.loopA.load(), lb = (long)E.loopB.load(); if (la < 0 || lb <= la) la = lb = -1;
-    frzCosts(); const JValue lanes = frzAutoList();
+    frzCosts(); const JValue& lanes = E.autoList;
     std::pair<std::string, std::shared_ptr<FrzTake>> got; { std::lock_guard<std::mutex> l(E.frzM); std::swap(got, E.frzDone); for (auto& x : E.frzNew) E.frzNo.insert(x); E.frzNew.clear(); }
     if (got.second) E.frzTakes[got.first] = got.second;   // whether it still fits is asked below, by its signature
     std::vector<std::pair<double, int>> order; bool dirty = false; int on = 0; std::set<std::string> here;
@@ -269,7 +268,7 @@ static std::string freezeCmd(const Msg& m, const std::string& re) {
         auto G = std::make_shared<BusGraph>(); size_t frames = 0; std::string err, miss; std::vector<std::string> skipped;
         SceneOpts o; o.lenient = true; o.sr = g->sr; o.quantum = g->quantum; o.skipped = &skipped; o.cache = &E.audioCache;
         if (!loadScene(d, *G, frames, {}, err, o) || G->nodes.size() != 1) { E.frzNo.insert(S.sig); continue; }
-        std::shared_ptr<Eng::AutoSet> AS(resolveAuto(E.autoText, G.get(), miss, err, nullptr)); if (!AS) { E.frzNo.insert(S.sig); continue; }
+        std::shared_ptr<Eng::AutoSet> AS(resolveAuto(E.autoList, G.get(), miss, err, nullptr)); if (!AS) { E.frzNo.insert(S.sig); continue; }
         long end = 0; for (auto& e : G->nodes[0].notes) end = std::max(end, e.frame + std::max(0L, e.len)); for (auto& c : G->nodes[0].aclips) end = std::max(end, c.at + c.len);
         if ((size_t)end > room) { E.frzNo.insert(S.sig); continue; }
         if (E.bounceThread.joinable()) E.bounceThread.join();

@@ -30,6 +30,7 @@ static void applyClips(BusGraph* g, long long P, int mode, const uint8_t* live) 
 }
 // the command: read the track's clips (command thread), queue them; done and dropped swaps are freed here
 static void bounceYield();   // parts/bounce.inc
+static void memStays();      // parts/twobuf.inc
 // a track's new clips for the swap, from a scene's node; not empty: why it cannot be swapped (the graph has to be made again)
 static std::string clipsRead(BusGraph* g, int k, const JValue& v, const std::string& dir, Eng::ClipSwap& c) {
     const BusNode& nd = g->nodes[(size_t)k]; std::string err; c.node = k;
@@ -73,17 +74,23 @@ static void clipsQueue(std::unique_ptr<Eng::ClipSwap> c) {
     int pend = 0; for (auto& o : E.clipQ) if (o->state == 0) pend++;
     E.clipPend.store(pend, std::memory_order_release);
 }
-static std::string clipsCmd(const Msg& m) {
+static thal::ClipLaunch swapTrackClips(const std::string& track, const JValue& v, std::optional<double> beat,
+                                      const std::string& nodeError = {}) {
     BusGraph* g = E.graph;
-    auto refuse = [](const std::string& why) { E.clipRefused++; return "\"ok\":false,\"reload\":true,\"error\":" + jstr(why); };
+    auto refuse = [](const std::string& why) { E.clipRefused++; return thal::ClipLaunch{why}; };
     if (!g || E.source.load() != 4) return refuse("no project");
     bounceYield();   // task W1-E
     if (exportInWay()) return refuse("exporting");
-    const int k = g->find(m.str("n")); if (k < 0) return refuse("no track " + m.str("n"));
-    JValue v; std::string err; if (!parseJson(m.str("node"), v, err)) return refuse("node: " + err);
+    const int k = g->find(track); if (k < 0) return refuse("no track " + track);
+    if (!nodeError.empty()) return refuse("node: " + nodeError);
     std::unique_ptr<Eng::ClipSwap> c(new Eng::ClipSwap());
-    const std::string why = clipsRead(g, k, v, E.doc.dir, *c); if (!why.empty()) return refuse(why);
-    c->at = m.has("at") ? (long long)std::llround(m.num("at") * g->sr * 60.0 / g->ctx.lineBpm()) : -1;
+    const size_t cached = E.audioCache.size();
+    const std::string why = clipsRead(g, k, v, E.doc.dir, *c);
+    if (!why.empty()) {
+        if (E.audioCache.size() != cached) memStays();
+        return refuse(why);
+    }
+    c->at = beat ? std::llround(*beat * g->sr * 60.0 / g->ctx.lineBpm()) : -1;
     const size_t notes = c->notes.size(), ac = c->ac.size();
     if ((size_t)k < E.doc.nodes.size()) {   // task W2-C: the scene that plays has them from now on, so the next edit leaves this launch alone
         auto n = std::make_shared<JValue>(); n->t = JValue::Object;
@@ -94,7 +101,16 @@ static std::string clipsCmd(const Msg& m) {
     }
     clipsQueue(std::move(c));
     E.clipIn++;
-    return "\"ok\":true,\"notes\":" + std::to_string(notes) + ",\"audioClips\":" + std::to_string(ac);
+    if (E.audioCache.size() != cached) memStays();
+    return {"", notes, ac};
+}
+static std::string clipsCmd(const Msg& m) {
+    JValue node;
+    std::string err;
+    parseJson(m.str("node"), node, err);
+    const auto r = swapTrackClips(m.str("n"), node, m.has("at") ? std::optional<double>(m.num("at")) : std::nullopt, err);
+    if (!r.error.empty()) return "\"ok\":false,\"reload\":true,\"error\":" + jstr(r.error);
+    return "\"ok\":true,\"notes\":" + std::to_string(r.notes) + ",\"audioClips\":" + std::to_string(r.audioClips);
 }
 static std::string clipsStatus() {
     return ",\"launch\":{\"in\":" + std::to_string(E.clipIn.load()) + ",\"applied\":" + std::to_string(E.clipApplied.load()) + ",\"waiting\":" + std::to_string(E.clipPend.load()) +

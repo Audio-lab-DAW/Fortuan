@@ -70,6 +70,19 @@ void maps() {
   m.set(120, false, {pt(8, 60), pt(4, 240)});
   check(about(m.secOf(4), 2) && about(m.secOf(8), 3) && about(m.secOf(10), 5), "jumps: 4 beats at 120, 4 at 240, then 60");
   check(about(m.line(8), 6) && about(m.unline(6), 8), "beat 8 is beat 6 on the engine's line, and back");
+  {
+    const std::string text = R"([{"n":"a","k":"vol","pts":[4,0.2,0.5,8,0.8,-0.5],"sp":[6,10,6,4,3]}])";
+    fm::Value lanes;
+    std::string err;
+    check(fm::json::read(text, lanes, err), "read the automation fixture");
+    const auto mapped = song::lineAutoValue(lanes, m);
+    const auto p = mapped.at(0).get("pts"), s = mapped.at(0).get("sp");
+    check(about(p.at(0).num(), 4) && about(p.at(3).num(), 6) && about(p.at(4).num(), 0.8) && about(p.at(5).num(), -0.5),
+          "automation points follow the tempo map and keep their values and curves");
+    check(about(s.at(0).num(), 5) && about(s.at(1).num(), 10) && about(s.at(2).num(), 5) &&
+          about(s.at(3).num(), 5) && about(s.at(4).num(), 3), "modulator spans follow the tempo map and keep their round");
+    check(fm::json::toText(mapped) == song::lineAuto(text, m), "plain calls and the line protocol use the same tempo mapping");
+  }
   song::TempoMap r;
   r.set(120, true, {pt(8, 240)});
   bool back = true;

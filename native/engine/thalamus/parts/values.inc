@@ -104,7 +104,7 @@ static std::unique_ptr<ParamTable> pmapBuild(const std::string& list, uint64_t g
     T->index();
     return T;
 }
-static Eng::AutoSet* resolveAuto(const std::string& list, const BusGraph* g, std::string& miss, std::string& err, ParamTable* T = nullptr);
+static Eng::AutoSet* resolveAuto(const JValue& list, const BusGraph* g, std::string& miss, std::string& err, ParamTable* T = nullptr);
 static void mgInstall(Eng::AutoSet* S, uint64_t upto);
 static std::string pmapCmd(const Msg& m) {
     BusGraph* g = E.graph;
@@ -118,7 +118,7 @@ static std::string pmapCmd(const Msg& m) {
     // graph that came by 'pgraph' names handles of its own generation: it plays on against the table it was made for until the
     // editor sends the new generation's 'pgraph'.
     Eng::AutoSet* relink = nullptr;
-    if (!E.pgOn && !E.autoText.empty() && E.autoText != "[]") { std::string am, ae; relink = resolveAuto(E.autoText, g, am, ae, T.get()); }
+    if (!E.pgOn && !E.autoList.a.empty()) { std::string am, ae; relink = resolveAuto(E.autoList, g, am, ae, T.get()); }
     E.pmapText = m.str("list"); E.pmapGen = gen;
     ParamTable* old = E.pvTab.exchange(T.release(), std::memory_order_acq_rel);
     if (old) E.pvOld.emplace_back(old);   // an audio thread may still be in it: freed at the next project load
