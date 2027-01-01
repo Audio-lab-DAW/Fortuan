@@ -308,9 +308,13 @@ void PianoRoll::write(const char* label, bool live) {
   notes = ns;
   sel = ss;
   if (!fQuant.busy()) fQuant.stale();
+  const pr::Sing* voice = sing();
+  const bool taking = voice && voice->taking();
+  const fm::Value before = taking ? S->clipValue(clipId).get("notes") : fm::Value{};
   fCommitting = true;
   bool ok = several() ? writeParts(label, live) : S->setClipNotes(clipId, notes, live, label);
   if (ok) {
+    if (taking) singNotesWritten(*S, before);
     ++stats.commits;
     fS->timeline()->dropPictures();
     fS->edited(!slotClip);  // a slot's notes go to the engine as the launcher's clips, without loading the song again
@@ -391,7 +395,14 @@ void PianoRoll::duplicateSel() {
   for (int i : s) { a = std::min(a, notes[i].s); b = std::max(b, notes[i].s + notes[i].l); }
   double d = std::max(snapStep(), std::ceil((b - a) / snapStep() - 1e-9) * snapStep());
   sel.assign(notes.size(), 0);
-  for (int i : s) { pr::Note n = notes[i]; n.s += d; n.qo = n.ql = 0; notes.push_back(n); sel.push_back(1); }
+  for (int i : s) {
+    pr::Note n = notes[i];
+    n.s += d;
+    n.qo = n.ql = 0;
+    n.singPreview = false;
+    notes.push_back(n);
+    sel.push_back(1);
+  }
   commit("Duplicate notes");
 }
 
@@ -421,6 +432,7 @@ void PianoRoll::paste() {
   for (pr::Note n : fClip) {
     n.part = mixed ? std::clamp(n.part, 0, (int)parts.size() - 1) : into;
     n.s = std::max(n.s + at, partAt(n.part).shift);
+    n.singPreview = false;
     if (n.raw.get("gr").isArr()) n.raw = fm::objWithout(n.raw, fm::key("gr"));
     notes.push_back(n);
     sel.push_back(1);

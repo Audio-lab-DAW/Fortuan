@@ -112,9 +112,9 @@ void auditOpsChecks() {
         "trimming a glued note keeps the pitch jump at the join");
 
   const std::string header("MThd\0\0\0\x06\0\0\0\x01\x01\xe0", 14);
-  auto readTrack = [&](const std::string& data) {
+  auto readTrack = [&](const std::string& data, size_t missing = 0) {
     std::string track("MTrk\0\0\0", 7);
-    track += char(data.size());
+    track += char(data.size() + missing);
     return pr::readMidi(header + track + data);
   };
   const std::string sysex("\0\xf0\x05\x7e\x7f\x09\x01\xf7"
@@ -123,6 +123,9 @@ void auditOpsChecks() {
   const auto midi = readTrack(sysex + notes);
   check(midi.size() == 1 && midi[0].p == 60 && midi[0].v == 80 && approx(midi[0].len, 1),
         "MIDI import skips both forms of SysEx and reads the note after them");
+  const auto truncated = readTrack(notes.substr(0, notes.size() - 2), 2);
+  check(truncated.size() == 1 && truncated[0].p == 60 && truncated[0].v == 80 && approx(truncated[0].len, 1),
+        "MIDI import keeps a complete note before a truncated end-of-track event");
   const auto zero = readTrack(std::string("\0\x90\x3c\x50\0\x80\x3c\0", 8));
   check(zero.size() == 1 && zero[0].len > 0, "MIDI notes with coincident on and off have a positive length");
 }
@@ -2039,6 +2042,19 @@ int main(int argc, char** argv) {
         frame();
         check(R->notes.size() == before.size() + 1, "an unrelated edit keeps the old note and the sung note at the same beat");
         press1("■ Stop");
+        put({before[0], mk(z + 1, .25, 50)});
+        press1("● Record");
+        R->sing()->notes = {before[0]};
+        frame();
+        check(R->notes.size() == 3 && R->notes[1].p == 50, "the take shows both occurrences before editing the clip");
+        R->selectIdx({1}, false);
+        R->transposeSel(12);
+        frame();
+        check(R->notes.size() == 3, "editing the clip while singing keeps exactly one preview of the take");
+        press1("■ Stop");
+        v = now2();
+        check(v.size() == 3 && v[0].p == 40 && v[1].p == 40 && v[2].p == 62,
+              "stopping keeps the edited note and both matching occurrences");
         // Replace, the end of the clip stops it, closing the window mid-take keeps the take
         R->sing()->o.replace = true;
         press1("● Record");

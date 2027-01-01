@@ -160,8 +160,7 @@ std::vector<MidiNote> readMidi(const std::string& b, double* bpm, MidiTime* time
   for (int tr = 0; tr < ntr && p + 8 <= b.size(); ++tr) {
     uint32_t len = uint32_t(u8(p + 4)) << 24 | u8(p + 5) << 16 | u8(p + 6) << 8 | u8(p + 7);
     size_t q = p + 8;
-    if (len > b.size() - q) break;
-    const size_t end = q + len;
+    const size_t end = q + std::min<size_t>(len, b.size() - q);
     auto readVlq = [&](uint32_t& v) {
       v = 0;
       for (int i = 0; i < 4 && q < end; ++i) {

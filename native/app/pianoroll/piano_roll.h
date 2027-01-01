@@ -571,6 +571,7 @@ class PianoRoll : public View {
   float fPlacedH = 0;  // the clip's height at the last place() (task WLP5c)
   StepGrid* fSteps = nullptr;
   void write(const char* label, bool live);
+  void singNotesWritten(song::Song& song, const fm::Value& before);
   struct WavePeaks {
     std::vector<float> pk, lin;  // 192 a beat from clip beat `off`; lin = straight, pk = with a gentle curve
     std::string key, clip;

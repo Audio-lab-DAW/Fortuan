@@ -180,7 +180,6 @@ class SingWindow : public Box {
         if (S->store().seq() != fSeq) {
           fSeq = S->store().seq();
           fStored = S->clipValue(fClip).get("notes");
-          fCommitted = song::Song::notesValue(fSing.notes);
           fWrote = true;
         }
       }
@@ -231,6 +230,16 @@ class SingWindow : public Box {
     }
   }
   pr::Sing& sing() { return fSing; }
+  // A note edit can save the preview between loop wraps, after applying its own changes.
+  void notesWritten(song::Song& S, const fm::Value& before) {
+    if (&S != fTakeSong || fR->clipId != fClip || fm::equal(S.clipValue(fClip).get("notes"), before)) return;
+    std::vector<pr::Note> take;
+    for (const pr::Note& n : fR->notes) if (n.part == 0 && n.singPreview) {
+      take.push_back(n);
+      take.back().s -= fR->partAt(0).shift;
+    }
+    fCommitted = song::Song::notesValue(take);
+  }
 
  private:
   struct Row {
@@ -443,8 +452,11 @@ class SingWindow : public Box {
   void show() {
     if (fR->clipId != fClip) return;
     const size_t other = (size_t)std::count_if(fR->notes.begin(), fR->notes.end(), [](const pr::Note& n) { return n.part != 0; });
-    if (fBase.size() + fSing.notes.size() + other != fR->notes.size() || !fSing.notes.empty())
-      showNotes(combined(fSing.notes));
+    if (fBase.size() + fSing.notes.size() + other != fR->notes.size() || !fSing.notes.empty()) {
+      auto all = combined(fSing.notes);
+      for (size_t i = fBase.size(); i < all.size(); ++i) all[i].singPreview = true;
+      showNotes(std::move(all));
+    }
   }
   // An unrelated edit leaves the stored notes alone. If this clip changed, remove
   // only the occurrences of notes that this take already put into the song.
@@ -471,7 +483,7 @@ class SingWindow : public Box {
     const auto take = fSing.endTake();
     if (song::Song* S = song(); S && S == fTakeSong) {
       if (S->store().seq() != fSeq) rebase();
-      const bool write = fWrote || fTakingReplace || !take.empty();
+      const bool write = fWrote || fCommitted.size() != 0 || fTakingReplace || !take.empty();
       if (fR->clipId == fClip) {
         showNotes(combined(take));
         if (write) fR->commitLive("Sing to notes", true);
@@ -518,5 +530,8 @@ void PianoRoll::openSing() {
 }
 void PianoRoll::closeSing() { if (fWin[WSing]) static_cast<SingWindow*>(fWin[WSing])->close(); }
 pr::Sing* PianoRoll::sing() const { return fWin[WSing] ? &static_cast<SingWindow*>(fWin[WSing])->sing() : nullptr; }
+void PianoRoll::singNotesWritten(song::Song& song, const fm::Value& before) {
+  if (fWin[WSing]) static_cast<SingWindow*>(fWin[WSing])->notesWritten(song, before);
+}
 
 }  // namespace fn::ui
