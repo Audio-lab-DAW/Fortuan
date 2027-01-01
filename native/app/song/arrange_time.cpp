@@ -120,12 +120,17 @@ double lastBeat(const Value& root) {
 }  // namespace
 
 // one track's clips. Uncut clips keep everything; a chain of repeats stays a chain inside each piece, also when it is cut
-std::vector<Value> relayClips(const std::vector<Value>& in, const std::vector<TimeSeg>& segs, const TempoMap* tempo) {
+static std::vector<Value> relayClipsInto(const std::vector<Value>& in, const std::vector<TimeSeg>& segs, const TempoMap* tempo,
+                                        const std::vector<Value>& existing) {
   static const TempoMap even;
   const TempoMap& map = tempo ? *tempo : even;
   auto part = [&](const Value& c, double at, Value& l, Value& r) { cutRepeatBy(c, at, l, r, map); };
   std::vector<Value> out;
   std::set<std::string> used, chains;
+  for (const Value& clip : existing) {
+    used.insert(text(clip.get("id")));
+    chains.insert(text(clip.get("rg")));
+  }
   std::vector<TimeSeg> order = segs;
   std::stable_sort(order.begin(), order.end(), [](const TimeSeg& x, const TimeSeg& y) { return x.copy < y.copy; });
   for (const TimeSeg& g : order) {
@@ -163,6 +168,10 @@ std::vector<Value> relayClips(const std::vector<Value>& in, const std::vector<Ti
     }
   }
   return out;
+}
+
+std::vector<Value> relayClips(const std::vector<Value>& in, const std::vector<TimeSeg>& segs, const TempoMap* tempo) {
+  return relayClipsInto(in, segs, tempo, {});
 }
 
 const std::vector<SkColor>& sectionColors() {
@@ -508,7 +517,7 @@ bool Song::pasteTime(const std::vector<RangeData>& ranges, const TimeMarks& mark
     Value version = t.root().get("tracks").at(track).get("tv").get("list").at(index);
     if (saved.clips.size()) {
       auto clips = items(version.get("clips"));
-      auto pasted = relayClips(items(saved.clips), {{0, marks.len, at, true}});
+      auto pasted = relayClipsInto(items(saved.clips), {{0, marks.len, at, true}}, nullptr, clips);
       clips.insert(clips.end(), pasted.begin(), pasted.end());
       std::stable_sort(clips.begin(), clips.end(), [](const Value& x, const Value& y) { return num(x.get("start")) < num(y.get("start")); });
       version = with(version, "clips", fm::makeArr(std::move(clips)));

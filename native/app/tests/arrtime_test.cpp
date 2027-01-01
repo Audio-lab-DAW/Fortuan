@@ -1373,6 +1373,16 @@ int main(int argc, char** argv) {
           "keep the recording and automation in an inactive version");
     settle();
     song::Song& song = *A->song();
+    A->copyTime(8, 24);
+    check(A->pasteTime(24), "copy time beside the original in an inactive version");
+    check(song.useVersion(1, 0), "open the copied inactive version");
+    const auto copied = song.trackValue(1).get("clips");
+    std::set<std::string> ids;
+    for (size_t i = 0; i < copied.size(); ++i) ids.emplace(copied.at(i).get("id").str());
+    check(heard(song).count({8000, 50}) && heard(song).count({24000, 50}) && ids.size() == copied.size(),
+          "the original and copied clips in an inactive version have distinct IDs");
+    A->undo();  // switch back to the alternate
+    A->undo();  // remove the copy
     A->setRange({8, 24, "t1|", "t1|"});
     app.frame().cmds.run("time.cut");
     app.frame().cmds.run("time.paste");
