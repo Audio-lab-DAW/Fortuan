@@ -119,6 +119,9 @@ class AppFrame {
   // Looks for a new version after the start and when the app comes to the front, at most every 4 hours; no timer.
   void checkUpdatesQuietly();
   bool starting() const { return fStarting; }
+  bool startupComplete() const { return fStartupComplete; }
+  bool showSettings(std::string_view row = {});
+  void showPerformance();
   // After an update the update window opens once with what is new, at the first quiet moment. swapped = Fortuan replaced itself.
   void lookForNews(bool swapped);
   bool hasNews() const { return fNews; }
@@ -144,6 +147,7 @@ class AppFrame {
   bool showNews(bool overStart = false);
   bool fStarting = false;       // the splash is up: no look for updates yet
   bool fStarted = false;        // the last song is back (or a fresh one is there)
+  bool fStartupComplete = false;
   std::vector<std::string> fOpenFirst;  // openFromSystem before that
   bool fOffer = false;          // a new version was found at a bad moment: its window is still to come
   ui::View* fClock = nullptr;
