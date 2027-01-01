@@ -313,6 +313,7 @@ void AppFrame::showStartup() {
       if (i == 0) { fSafe = true; notices.post("Safe mode: default look, plug-ins off", 2, Notices::Loud); }
       else { fSafe = false; applyLook(); }
       if (!fSafe) showStartup();  // the normal start continues
+      else fStartupComplete = true;
     };
     if (!askCrash || !askCrash(body, go)) openDialog(fWin, "Start in safe mode?", body, {"Safe mode", "Start normally"}, go);
     fCrashed = false;  // asked once
@@ -353,6 +354,7 @@ void AppFrame::showStartup() {
     showNews(true);
     checkUpdatesQuietly();
     if (sendWaiting) sendWaiting();
+    fStartupComplete = true;
   };
   // task SPN: the splash is the loading screen: it shows first, the project opens under it, the start screen follows it
   if (!fSplashShown && prefs.flag("general.splash")) {
@@ -488,6 +490,27 @@ void AppFrame::runFromSettings(const std::string& id) {
   if (!cmds.run(id) && noSong && noSong()) notices.post("Make or open a project first", 0, Notices::Loud);
 }
 
+bool AppFrame::showSettings(std::string_view row) {
+  auto run = [this](const std::string& id) { runFromSettings(id); };
+  if (!row.empty()) return revealSetting(fWin, prefs, run, row);
+  for (View* layer : fWin.layers()) {
+    if (layer->winId != "settings") continue;
+    fWin.raise(layer, true);
+    return true;
+  }
+  openSettings(fWin, prefs, run);
+  return true;
+}
+
+void AppFrame::showPerformance() {
+  for (View* layer : fWin.layers()) {
+    if (layer->winId != "performance") continue;
+    fWin.raise(layer, true);
+    return;
+  }
+  openPerformance(fWin, perf, [this] { return reportHeader(); }, [this] { cmds.run("help.benchmark"); });
+}
+
 void AppFrame::registerCommands() {
   auto C = [this](const char* id, const char* title, const char* group, std::function<void()> run, Key key = Key::Unknown,
                   uint32_t mods = 0, const char* kw = "") -> CommandDef& {
@@ -610,8 +633,7 @@ void AppFrame::registerCommands() {
   C("view.closeWindows", "Close all floating windows", "View", [this] {
       for (View* l : fWin.layers()) fWin.closeLayer(l);
     });
-  C("view.performance", "Performance…", "View", [this] {
-      openPerformance(fWin, perf, [this] { return reportHeader(); }, [this] { cmds.run("help.benchmark"); }); }, Key::Unknown, 0, "cpu gpu fps report");
+  C("view.performance", "Performance…", "View", [this] { showPerformance(); }, Key::Unknown, 0, "cpu gpu fps report");
   C("view.hud", "Frame-rate read-out", "View", [this] { prefs.set("performance.hud", Json(!prefs.flag("performance.hud"))); }, Key::H, kPrimary | kShift)
       .checked = [this] { return prefs.flag("performance.hud"); };
   addScaleLab(*this, fHost, fWin);  // the ruler, sizes in whole pixels, how sharp things are drawn

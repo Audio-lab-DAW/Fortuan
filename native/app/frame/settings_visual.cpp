@@ -485,6 +485,11 @@ class Section : public View {
   }
   void shareNames(std::shared_ptr<NameGroup> g) { fNames = std::move(g); }  // before its rows: the column of names of the whole page
   bool empty() const { return fRows.empty(); }
+  void reveal() {
+    if (!fHead || open()) return;
+    fRevealed = true;
+    showRows(true);
+  }
   static bool folds(const std::string& title) { return title == "Details" || title == "More"; }
   std::string describe() const override { return fTitle.empty() ? std::string("Settings section") : "Section " + fTitle + (fMore ? ", more" : ""); }
   bool hitSelf(SkPoint) const override { return false; }
@@ -516,10 +521,17 @@ class Section : public View {
   }
 
  private:
-  bool open() const { const auto it = fP.run.find("settings.open." + fTitle); return it != fP.run.end() && it->second; }
+  bool open() const {
+    const auto it = fP.run.find("settings.open." + fTitle);
+    return fRevealed || (it != fP.run.end() && it->second);
+  }
   void label() { fHead->setText((open() ? "\xe2\x96\xbe " : "\xe2\x96\xb8 ") + fTitle + " (" + std::to_string(fRows.size()) + ")"); }
   void setOpen(bool on) {
+    fRevealed = false;
     fP.run["settings.open." + fTitle] = on;
+    showRows(on);
+  }
+  void showRows(bool on) {
     for (auto& r : fRows) r.view->setHidden(!on);
     label();
     relayout();
@@ -528,6 +540,7 @@ class Section : public View {
   std::string fTitle;
   Prefs& fP;
   bool fMore;
+  bool fRevealed = false;
   struct Row { View* view; const SettingRow* row; NameLabel* name; };
   std::vector<Row> fRows;
   std::shared_ptr<NameGroup> fNames;
@@ -741,6 +754,10 @@ int settingSubPage(const std::string& tab, const std::string& rowId) {
 }
 
 View* addThemeDrop(View* to, Prefs& p) { return to->add<ThemeDrop>(p); }
+
+void revealInSettingSection(View* row) {
+  if (View* section = row->parent(); Section::live().count(section)) static_cast<Section*>(section)->reveal();
+}
 
 View* addStripSection(View* to, const std::string&, const std::string& title, const std::vector<const char*>& ids, Prefs& p,
                       const std::function<View*(View*, const SettingRow&)>& addRow) {

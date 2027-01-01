@@ -1,13 +1,13 @@
 # Fortuan sign-in server
 
 An account is never needed to use Fortuan. It is for later: settings, presets and shared pages.
-This version keeps the address, the ways in and the computers. Nothing else. No password.
+Account and support fields are listed in [PRIVACY.md](../PRIVACY.md). No password is kept.
 
 A Cloudflare Worker with a D1 database, on the free plan. `npm install && npm test` runs it on a local database;
 `npm run dev` serves it. Ways in and mail services show up only when their keys are set, so it runs with none.
 
 ## One way in for everything
-1. App: `POST /api/start {computer}` gives `id`, `wait`, a six-digit `number`, and `open`, the page for the browser.
+1. App: `POST /api/start {computer,country,version,system}` gives `id`, `wait`, a six-digit `number`, and `open`, the page for the browser.
 2. Email: the mail has one button and, in its own strip under it, a six-digit code.
    Button: `GET /o/T` sends that computer's browser to `http://127.0.0.1:PORT/signin?t=T` (the app gave `port` at
    start and listens there). The app answers it and calls `POST /api/open {t}` with its wait key. Both keys must be of
@@ -21,6 +21,27 @@ A Cloudflare Worker with a D1 database, on the free plan. `npm install && npm te
 
 A signed-in computer can let a new one in by its number (`POST /api/letin`), and add ways in (start with its key).
 Also: `/api/me`, `/api/signout`, `/api/signout-all`, `DELETE /api/account`, `/api/ways`, `/api/health`.
+
+## Users Page Draft
+
+Target URL: `https://login.fortuan421.com/users`. Set `ORIGIN` to that HTTPS origin without a trailing slash and set
+`OWNER_EMAIL`. The owner can use a code sent to that fixed address or a passkey already enrolled on the account with
+that verified address. Native account keys and `OWNER_KEY` do not open Users. Owner activity has a separate browser
+session. Set `CURRENT_VERSION` to the current released version (for example `1.873`) to show the Old version flag.
+
+Signed-in apps can send the same three optional fields with their bearer key to `POST /api/presence` at most once per
+24 hours. Old clients can omit them. Send uppercase two-letter country from the operating system's configured region,
+Fortuan's numeric release version, and one of `macOS`, `Windows`, `Linux` or `Fortuan OS`. Omit unknown fields.
+`GET /api/me` shows the saved news choice. `POST /api/news` accepts `{"news": true}` or `{"news": false}` with the same
+key. The browser sign-in confirmation also offers the choice where an email is available. The Account client is
+still in PR #1993. It needs to supply these fields and can use this API for its own news preference.
+
+The opt-in native count calls `POST /api/daily-run` with `Content-Type: text/plain` and body `1`. The server uses
+its UTC day. `DAILY_COUNT=1` enables the receiver after checking that request, edge and proxy logs cannot retain
+the source address for that route. Worker observability is disabled in this draft. Leave the receiver off for
+normal testing. Keep all test addresses under reserved test domains and use fake transports.
+
+More on the design, law and PR overlap in [Users page notes](USERS-PAGE-NOTES.md).
 
 ## What keeps it working
 - Amazon SES sends (main; paid per mail, `SES_DAY` caps a day, 1,000 unless set). Behind it, taking turns between two
@@ -68,4 +89,4 @@ add `--takeover` to break the earlier services on purpose and see each backup ta
 
 ## Before it goes online
 Set ORIGIN (passkeys are tied to it). SPF, DKIM and DMARC for each mail service before the first mail.
-A privacy row in PRIVACY.md with the app's window. One real run of each way in.
+Review PRIVACY.md against the chosen host and processors. Verify each way in on a test environment.
