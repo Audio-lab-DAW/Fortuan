@@ -548,17 +548,49 @@ int main() {
             c.currentFrame = 0;
             loopr::Looper tape(c);
             tape.T = std::make_shared<loopr::Tape>(c.sampleRate);
-            tape.T->st = loopr::Recording;
-            tape.T->next = loopr::Playing;
-            tape.T->startBeat = 0;
-            tape.T->at = 2;
-            tape.T->made = 1000 + late;   // two beats took one second before the tempo fell to 90
-            const PerformedClock padEnd{2 + late * 90. / (60 * c.sampleRate), 90, 1000000000, true};
-            const RenderContext::ClockScope block(c, &padEnd);
-            float in = 0, l = 0, r = 0;
-            tape.process(&in, &in, &l, &r, 1);
+            tape.init(jv(R"({"sync":"beat"})"));
+            tape.ready();
+            Buf in(1000), l(1000), r(1000);
+            const auto render = [&](double beat, double bpm, int n) {
+                const PerformedClock pads{beat, bpm, 1000000000, true};
+                const RenderContext::ClockScope block(c, &pads);
+                tape.process(in.data(), in.data(), l.data(), r.data(), n);
+            };
+            tape.set(jv(R"({"go":1})"));
+            render(0, 120, 1000);
+            if (late) render(2, 90, late);
+            tape.set(jv(R"({"go":0.5})"));
+            render(2 + late * 90. / (60 * c.sampleRate), 90, 1);
             check("clock: Looper closes at the actual tape length after a pad tempo change",
                   tape.T->st == loopr::Playing && tape.T->len == 1000 && tape.T->beats == 2, tape.T->len);
+        }
+        for (const bool fromPads : {false, true}) {
+            BusGraph graph;
+            graph.sr = graph.ctx.sampleRate = 1000;
+            graph.ctx.beat0 = 12;
+            graph.liveOnly = fromPads;
+            loopr::Looper tape(graph.ctx);
+            tape.T = std::make_shared<loopr::Tape>(graph.sr);
+            tape.init(jv("{}"));
+            tape.ready();
+            Buf in(1500), l(1500), r(1500);
+            const auto render = [&](long frame, int n, const PerformedClock* pads) {
+                const auto block = graph.renderAt(frame, pads);
+                tape.process(in.data(), in.data(), l.data(), r.data(), n);
+            };
+            const PerformedClock start{12, 120, 1000000000, true};
+            const auto press = start.atFrame(1500, graph.sr);
+            tape.set(jv(R"({"go":1})"));
+            render(0, 1500, &start);
+            tape.set(jv(R"({"go":0.5})"));
+            render(1500, 100, &press);
+            check("clock: Looper stop waits for beat 16", tape.T->st == loopr::Recording &&
+                  tape.T->next == loopr::Playing && tape.T->at == 16 && tape.T->made == 1600, tape.T->made);
+            graph.liveOnly = false;
+            render(8500, 1, nullptr);
+            check(fromPads ? "clock: a pad-to-transport handoff keeps the whole take" :
+                             "clock: a seek past the pending stop keeps the whole take",
+                  tape.T->st == loopr::Playing && tape.T->len == 1600 && tape.T->pos == 1, tape.T->len);
         }
     }
 
