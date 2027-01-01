@@ -17,6 +17,8 @@ namespace fn::account {
 // where the sign-in server stands; FORTUAN_LOGIN names another one (tests: a server on this computer)
 std::string serverAddress();
 std::string computerName();
+std::string region();  // the country of the computer's region setting ("BE"), "" = not said
+std::string systemName();  // macOS, Windows, Linux or Fortuan OS
 
 struct Setup {
   std::function<std::unique_ptr<ai::Http>()> http;
@@ -24,6 +26,7 @@ struct Setup {
   std::function<bool(const std::string&)> openUrl;
   std::function<void()> wake;  // from any thread: ask for a pump()
   std::string server, computer;
+  std::string version, system, country;  // told to the server at sign-in, then at most once a day
   double every = 2;            // seconds between two questions while waiting
 };
 

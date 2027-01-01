@@ -52,7 +52,8 @@ const std::string kButton(43, 'b'), kSession(43, 's');
 struct Server {
   std::mutex m;
   bool away = false, approved = false, revoked = false;
-  int mails = 0, signouts = 0;
+  int mails = 0, signouts = 0, presences = 0;
+  std::string about;  // version, system and country as last told
   std::string to, computer, auth;
   int port = 0;
 } gS;
@@ -67,6 +68,8 @@ struct FakeHttp : ai::Http {
     for (auto& h : r.headers) if (h.first == "Authorization") key = h.second;
     auto ok = [](const std::string& body, int status = 200) { return ai::HttpResponse{status, body, "", {}}; };
     if (path == "/api/health") return ok(R"({"ok":true,"mail":true})");
+    if (path == "/api/start" || path == "/api/presence") gS.about = b.get("version") + " " + b.get("system") + " " + b.get("country");
+    if (path == "/api/presence") { ++gS.presences; return ok(R"({"ok":true})"); }
     if (path == "/api/start") {
       gS.computer = b.get("computer");
       gS.port = (int)b.getNum("port");
@@ -120,6 +123,9 @@ account::Setup setup(std::vector<std::string>* opened = nullptr) {
   s.server = "http://127.0.0.1:9";
   s.computer = "Studio";
   s.every = 0.1;
+  s.version = "1.872";
+  s.system = "Linux";
+  s.country = "BE";
   return s;
 }
 
@@ -157,6 +163,13 @@ void clients() {
     Client c(setup());
     c.look(true);
     check(until(c, [&] { return c.state() == Client::In; }) && c.email() == "me@example.com" && gS.auth == "Bearer " + kSession, "still signed in after a restart");
+    check(gS.about == "1.872 Linux BE" && gS.presences == 0, "version, system and country go with the sign-in");
+    SharedKeys::all().set("fortuan.told", "1");  // another day
+    c.look();
+    check(until(c, [&] { return SharedKeys::all().get("fortuan.told") != "1"; }) && gS.presences == 1, "on another day they are told again");
+    c.look();
+    until(c, [] { return false; }, 0.3);
+    check(gS.presences == 1, "and at most once a day");
     gS.away = true;
     c.look();
     check(until(c, [&] { return c.server() == Client::Away; }) && c.state() == Client::In, "a server that is away signs nobody out");

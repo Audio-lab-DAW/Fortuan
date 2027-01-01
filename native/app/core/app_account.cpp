@@ -4,6 +4,7 @@
 #include "account/page.h"
 #include "arrange/arrange.h"
 #include "core/app_core.h"
+#include "fn_version.h"
 #include "frame/frame.h"
 #include "frame/settings.h"
 
@@ -17,6 +18,9 @@ void AppCore::wireAccount() {
   s.wake = [this] { fHost.wakeFromThread(); };
   s.server = account::serverAddress();
   s.computer = account::computerName();
+  s.version = FN_DAW_VERSION;
+  s.system = account::systemName();
+  s.country = account::region();
   fAccount = std::make_shared<account::Client>(std::move(s));
   frame::settingsExtra()["account"] = [c = fAccount](ui::View* page) { page->add<account::Page>(c); };
   fArr->onAccount = [this] { fFrame->cmds.run("settings.account"); };

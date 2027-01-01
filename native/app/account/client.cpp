@@ -26,6 +26,9 @@ using frame::Json;
 namespace {
 constexpr const char* kKey = "fortuan.session";
 constexpr const char* kMail = "fortuan.email";
+constexpr const char* kTold = "fortuan.told";  // the day the server last heard version, system and country
+
+std::string today() { return std::to_string(std::chrono::duration_cast<std::chrono::hours>(std::chrono::system_clock::now().time_since_epoch()).count() / 24); }
 constexpr const char* kAway = "Cannot reach sign-in server";
 
 // the server's answer: status 0 = none. A key only ever goes to https, or to a server on this computer (tests)
@@ -54,6 +57,13 @@ Json one(const char* k, const std::string& v) {
   Json j = Json::object();
   j.set(k, Json(v));
   return j;
+}
+
+Json about(const std::string& version, const std::string& system, const std::string& country) {
+  Json b = one("version", version);
+  b.set("system", Json(system));
+  b.set("country", Json(country));
+  return b;
 }
 bool token(const std::string& t) {
   if (t.size() != 43) return false;
@@ -104,15 +114,20 @@ void Client::post(const std::shared_ptr<Attempt>& a, std::function<void()> ui) {
 
 void Client::look(bool quiet) {
   if (!available()) return;
-  fJobs.run([this, http = fHttp, keys = fKeys, server = fS.server, quiet](ai::Jobs::Cancel) -> std::function<void()> {
+  fJobs.run([this, http = fHttp, keys = fKeys, server = fS.server, version = fS.version, system = fS.system, country = fS.country, quiet](ai::Jobs::Cancel) -> std::function<void()> {
     const std::string key = keys ? keys->get(kKey) : "", mail = key.empty() ? "" : keys->get(kMail);
     if (quiet && key.empty()) return {};
     const Answer a = key.empty() ? ask(*http, server, "GET", "/api/health") : ask(*http, server, "GET", "/api/me", nullptr, key);
+    // signed in: which Fortuan runs where, at most once a day (PRIVACY.md)
+    if (a.ok() && !key.empty() && keys->get(kTold) != today()) {
+      Json b = about(version, system, country);
+      if (ask(*http, server, "POST", "/api/presence", &b, key).ok()) keys->set(kTold, today());
+    }
     return [this, a, key, mail] {
       fServer = a.status != 0 && a.status < 500 ? There : Away;
       if (fState == In || (fState == Out && !key.empty())) {
         if (a.status == 401) {  // signed out elsewhere: only then is the key dropped
-          if (fKeys) { fKeys->remove(kKey); fKeys->remove(kMail); }
+          if (fKeys) { fKeys->remove(kKey); fKeys->remove(kMail); fKeys->remove(kTold); }
           fState = Out;
           fEmail.clear();
           fNote = "Signed out from another computer";
@@ -172,11 +187,12 @@ void Client::begin(const std::string& email, bool browser) {
   fEmail = email;
   fNote.clear();
   changed();
-  fJobs.run([this, a, http = fHttp, server = fS.server, computer = fS.computer, every = fS.every, email, browser](ai::Jobs::Cancel quit) -> std::function<void()> {
+  fJobs.run([this, a, http = fHttp, server = fS.server, computer = fS.computer, every = fS.every, version = fS.version, system = fS.system, country = fS.country, email, browser](ai::Jobs::Cancel quit) -> std::function<void()> {
     auto stop = [&] { return a->stop || quit || http->stop; };
     auto fail = [&](std::string why) { post(a, [this, why] { fState = Out; fNote = why; changed(); }); };
     splice::Loopback back;
-    Json b = one("computer", computer);
+    Json b = about(version, system, country);
+    b.set("computer", Json(computer));
     if (back.port()) b.set("port", Json((double)back.port()));
     const Answer s = ask(*http, server, "POST", "/api/start", &b);
     const std::string id = s.body.get("id"), wait = s.body.get("wait");
@@ -222,6 +238,7 @@ void Client::begin(const std::string& email, bool browser) {
         if (key.empty()) continue;
         post(a, [this, key, mail] {
           if (fKeys && !(fKeys->set(kKey, key) && fKeys->set(kMail, mail))) fNote = "Not kept: sign in again after restart";
+          if (fKeys) fKeys->set(kTold, today());  // /api/start already carried them
           else fNote.clear();
           fState = In;
           fEmail = mail;
