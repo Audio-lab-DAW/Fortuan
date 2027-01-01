@@ -105,7 +105,7 @@ inline void headEars(double sr, double x, double y, double z, EarPair& out) {
     }
     // the far ear hears it later
     const double th = std::asin(std::max(-1.0, std::min(1.0, x))), itd = eardata::kHeadRadius / kSpeed * (std::fabs(th) + std::sin(std::fabs(th)));
-    const int d = (int)std::lround(itd * sr);
+    const float d = (float)(itd * sr);      // not a whole number: the Placer rounds it for a sound that stands
     out.delay[0] = x > 0 ? d : 0; out.delay[1] = x < 0 ? d : 0;
 }
 
