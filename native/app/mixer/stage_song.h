@@ -56,7 +56,7 @@ bool spaceSwitch(song::Song& S, bool on);                      // the first time
 // "Fader moves it": a sound's volume and its distance go together (6 dB for twice as far). On until it is switched off.
 bool follows(const song::Song& S, int track);
 double nearFar(double metres, double gainFrom, double gainTo);  // where a sound at this distance goes when its volume changes
-double louder(double gain, double from, double to);             // and its volume when it is taken nearer or further
+double louder(double gain, double from, double to);             // and its volume when it is taken nearer or further (never raised past 0 dB)
 
 // ---- a move through the song
 struct Move { double beat = 0, x = 0, y = 0, z = 0; };
