@@ -102,6 +102,14 @@ void trouble(const PluginInfo& info, bool all) {
     for (int i = 0; i < 200 && !p->dead(); i++) rest(5);
     need(!took && p->dead(), "broken settings end its process alone");
     plugUiSync([&] { need(!p->revive(std::vector<uint8_t>(poison.begin(), poison.end()), err), "and with them it does not come back (" + err + ")"); });
+    const std::vector<uint8_t> refused{'A', 'L', 'C', 'P', 'n', 'o', 'p', 'e'};   // the CLAP stream is too short for the test plug-in
+    bool back = false;
+    plugUiSync([&] { back = p->revive(refused, err); });
+    need(!back && p->dead() && err.find("refused") != std::string::npos, "refused settings leave the plug-in down (" + err + ")");
+    need(!s.block(*p, kN), "no sound from a replacement with default settings");
+    plugUiSync([&] { back = p->revive(quiet, err); });
+    s.block(*p, kN);
+    need(back && !p->dead() && s.block(*p, kN) && std::fabs(s.a[5] - .125f) < 1e-4f, "a retry with valid settings restores its saved level");
     plugUiSync([&] { p.reset(); other.reset(); });
     need(apartJson() == "[]", "no process is left");
     {   // taken away while they call the app without a break: once a call came to one that was half gone (31 Dec 2026)

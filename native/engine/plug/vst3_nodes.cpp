@@ -599,8 +599,10 @@ std::string vst3Renew(const std::string& key) {
         p = it->second.p; sr = it->second.sr;
     }
     if (p->dead()) {   // it ran in a process that ended: loaded again
-        const auto said = vst3Revive(key); const bool back = !p->dead();
-        return std::string("\"ok\":") + (back ? "true" : "false") + ",\"key\":" + jstr(key) + (back ? "" : ",\"error\":" + jstr(p->runState().why));
+        std::string err;
+        vst3Revive(key, &err);
+        const bool back = !p->dead();
+        return std::string("\"ok\":") + (back ? "true" : "false") + ",\"key\":" + jstr(key) + (back ? "" : ",\"error\":" + jstr(err.empty() ? p->runState().why : err));
     }
     std::string err; bool ok = false;
     { BusyMark bm; plugUiSync([&] { ok = p->prepare(sr, kMaxBlockPlug, false, err); }); }
@@ -611,7 +613,7 @@ std::string vst3Renew(const std::string& key) {
 
 // Plug-ins kept apart: the ones whose process ended come back by themselves, in place, while the song plays (no lock is held while
 // they load). One that ends again within half a minute waits for a hand (plugrenew).
-std::vector<std::string> vst3Revive(const std::string& key) {
+std::vector<std::string> vst3Revive(const std::string& key, std::string* error) {
     struct D { std::string key, name; std::shared_ptr<PluginInstance> p; std::vector<uint8_t> state; };
     std::vector<D> all; std::vector<std::string> say, off;
     {
@@ -634,6 +636,7 @@ std::vector<std::string> vst3Revive(const std::string& key) {
         if (shown) vpwSayClosed(d.key, true);
         const std::string why = d.p->runState().why; const bool mine = d.p->runState().mine;
         const bool ok = d.p->revive(d.state, err);
+        if (!ok && error) *error = err;
         std::lock_guard<std::mutex> g(gM);
         gLog.push_back(d.name + " (" + d.key + ") " + why + (ok ? ", loaded again" : ", could not be loaded again: " + err));
         const auto e = gCache.find(d.key);
