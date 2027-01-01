@@ -134,8 +134,9 @@ int main() {
             fx += "{\"id\":\"eq" + std::to_string(i) + "\",\"type\":\"eq\",\"on\":true,\"p\":{\"lin\":true}}";
         }
         auto g = load("", note(0, 1, 33), 128, fx, "", true);
-        ok(g->nodes.size() == 2 && g->target == latency
-           && g->nodes[0].ownLat == latency && g->nodes[1].delay == latency,
+        // the instrument has a latency of its own on both tracks: the dry one waits for the chain's
+        ok(g->nodes.size() == 2 && g->target == g->nodes[0].ownLat
+           && g->nodes[0].ownLat - g->nodes[1].ownLat == latency && g->nodes[1].delay == latency,
            "the parallel dry track compensates the full 61440-frame effect chain");
     }
     {   // a tempo change inside the note, 90 bpm from the third beat: the steps stay on the song's beats

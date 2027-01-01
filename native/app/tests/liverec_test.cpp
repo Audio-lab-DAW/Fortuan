@@ -504,8 +504,11 @@ void retryLiveTake(const std::string& dir) {
   fs::rename(held, autosave);
   if (!closed) return;
   const int takeTab = r.app->tabCount() - 1;
-  check(r.app->tabName(takeTab) == name && r.app->switchTab(takeTab)
-        && r.A()->song()->clipValue("c2").isObj(), "the pending Live take reopens after its source tab is closed");
+  const bool reopened = r.app->tabName(takeTab) == name && r.app->switchTab(takeTab);
+  bool played = false;  // a pasted clip gets an id of its own: look for its note
+  if (reopened)
+    for (auto& t : r.A()->song()->tracks) for (auto& k : t.clips) for (auto& q : k.notes) played = played || q.p == 67;
+  check(reopened && played, "the pending Live take reopens after its source tab is closed");
 }
 
 // layers split by play style (task PS1): a run, a chord, a pad and a slow note, each where it belongs
