@@ -21,6 +21,7 @@
 #include "arrange/bar_parts.h"
 #include "arrange/warp_bar.h"
 #include "core/app_core.h"
+#include "core/safe_text.h"
 #include "core/ui/anim.h"
 #include "frame/keyboard_pic.h"
 #include "keyboard/quick_keys.h"
@@ -220,6 +221,32 @@ void opsChecks10b() {
   check(pr::stepsNotes(st, 4).size() == 4 && pr::stepsNotes(st, 8).size() == 8, "a step pattern writes its notes (ratchet = 2 hits), repeated over the clip");
   pr::Steps back = pr::stepsFrom(pr::stepsValue(st));
   check(back.at(7, 4) && back.at(0, 8) && back.at(0, 8)->rt == 2 && back.at(0, 8)->ac && !back.at(1, 1), "the step pattern survives writing and reading (c.steps)");
+  st.n = 32;
+  st.fit();
+  check(st.at(7, 16) && approx(st.at(7, 16)->lv, a.lv), "expanding repeats earlier steps");
+  pr::Step accent = a;
+  accent.ac = true;
+  st.set(7, 16, &accent);
+  check(st.at(7, 0) && !st.at(7, 0)->ac && st.at(7, 16) && st.at(7, 16)->ac,
+        "an expanded step can change independently of its source");
+  st.set(7, 16, nullptr);
+  check(st.at(7, 0) && !st.at(7, 16), "clearing a repeated step leaves its source");
+  st.n = -1;
+  st.fit();
+  check(st.n == 1 && st.at(7, 0), "negative step count is bounded before resizing");
+
+  pr::CcPts cc{{0, .1}, {2, .4}, {50002, .7}};
+  const auto from = cc[1];
+  pr::ccDraw(cc, 50001, .8, false, &from);
+  check(cc.size() <= 4098 && cc.front() == std::make_pair(0.0, .1) &&
+        cc[1] == from && cc[cc.size() - 2].first == 50001.0 && approx(cc[cc.size() - 2].second, .8) &&
+        cc.back() == std::make_pair(50002.0, .7), "a long controller stroke keeps both ends and nearby points");
+  const auto right = std::make_pair(3.0, 1.0);
+  cc = {{1, .2}, right, {4, .4}};
+  pr::ccDraw(cc, 2.875, 0, false, &right);
+  check(cc.size() == 7 && approx(cc[2].first, 2.90625) && approx(cc[2].second, .25) && cc.back().first == 4,
+        "a reverse controller stroke preserves the grid and adjacent points");
+
   std::vector<pr::LaneChord> lane = {{0, 4, 0, "maj"}, {4, 4, 9, "min"}};
   pr::Follow f;
   check(pr::followNotes(lane, f, 0).size() == 6, "follow: chords mode holds each chord's three notes");
@@ -228,6 +255,23 @@ void opsChecks10b() {
   check(bass.size() == 8 && bass[0].p % 12 == 0 && bass[4].p % 12 == 9, "follow: bass plays the roots on the beats");
   f.m = "arp"; f.r = 0;
   check(pr::followNotes(lane, f, 0).size() == 16, "follow: arpeggio in eighths");
+  f.m = "chords";
+  const auto held = pr::followNotes(lane, f, 2);
+  check(held.size() == 6 && approx(held.front().s, 0) && approx(held.front().l, 1.92),
+        "chord followers keep the sounding tail when starting inside a chord");
+  f.rh = "hold";
+  const auto patterned = pr::followNotes(lane, f, 2);
+  check(patterned.size() == 6 && approx(patterned.front().s, 0) && approx(patterned.front().l, 1.84),
+        "held chord patterns keep the sounding tail");
+  f.rh.clear();
+  f.m = "arp";
+  f.r = .5;
+  const auto clipped = pr::followNotes({{0, .6, 0, "maj"}}, f, 0);
+  check(clipped.size() == 2 && approx(clipped.back().s + clipped.back().l, .6), "the last arp hit stops at the chord end");
+  f.r = 1e-7;
+  const auto tiny = pr::followNotes({{0, .0625, 0, "maj"}}, f, 0);
+  check(tiny.size() == 4, "a damaged follower rhythm cannot generate hundreds of thousands of hits");
+
   pr::Takes T;
   T.P = pr::loopPasses(17, 4, 1);
   T.comp = {{0, 4, 3}};
@@ -353,6 +397,67 @@ void singChecks() {
     n = s.endTake();
     check(!w0 && w1 && n.size() == 2 && n[0].p == 60 && approx(n[0].s, 0) && n[1].p == 67 && approx(n[1].s, 2), "Sing: the song loops back, both rounds are kept: " + text(n));
   }
+  {
+    pr::Sing s;
+    s.clipLen = 12;
+    s.start(48000);
+    s.beginTake();
+    Voice a, b;
+    a.sing(60, .45, .35);
+    b.sr = 44100;
+    b.sing(67, .45, .35);
+    run(s, a.x, 0);
+    s.start(44100);
+    run(s, b.x, 4, 44100);
+    n = s.endTake();
+    check(n.size() == 2 && n[0].p == 60 && approx(n[0].s, 0) && n[1].p == 67 && approx(n[1].s, 4),
+          "Sing: changing the microphone rate keeps the positions on both sides: " + text(n));
+  }
+  {
+    std::vector<pr::SingFrame> frames(80);
+    for (size_t i = 0; i < frames.size(); ++i)
+      frames[i] = {i * .004, i < 40 ? 60.0 : 40000.0, -20, 0, 0, true};
+    const auto decoded = pr::singTake(frames, -48, .03, {});
+    check(decoded.size() == 1 && decoded.front().p == 60, "Sing: out-of-range tracker frames are ignored");
+  }
+  {
+    pr::Sing s;
+    s.start(48000);
+    s.beginTake();
+    Voice melody, drums;
+    melody.sing(60, .45, .35);
+    drums.rest(.1);
+    drums.kick();
+    run(s, melody.x, 0);
+    s.o.mode = 2;
+    run(s, drums.x, 2);
+    n = s.endTake();
+    check(n.size() == 2 && n[0].p == 60 && n[1].p == 36, "Sing: a take keeps both melody and beatbox notes: " + text(n));
+  }
+  {
+    pr::Sing s;
+    s.clipLen = 2.500001;
+    s.o.mode = 2;
+    s.start(48000);
+    s.beginTake();
+    Voice drums;
+    drums.rest(.1);
+    drums.kick();
+    run(s, drums.x, 2.3);
+    n = s.endTake();
+    check(n.empty(), "Sing: a drum hit too close to the clip edge is skipped");
+  }
+  {
+    pr::Sing s;
+    s.clipLen = .500004;
+    s.start(48000);
+    s.beginTake();
+    Voice melody;
+    melody.sing(60, .45, .35);
+    run(s, melody.x, .5);
+    n = s.endTake();
+    check(n.empty(), "Sing: a decoded note too close to the clip edge is skipped");
+  }
   {  // beatbox, Teach, Measure
     pr::Sing s; s.o.mode = 2; s.clipLen = 8; s.start(48000);
     Voice w; w.rest(.1); for (int i = 0; i < 4; ++i) { w.kick(); w.hat(); }
@@ -401,10 +506,30 @@ int main(int argc, char** argv) {
   singChecks();
   laneChecks();
 
+  {
+    ui::ArrangeScreen empty(song::makeSimEngine());
+    auto* roll = empty.pianoRoll();
+    double a = 0, b = 0;
+    roll->fillRange(6, a, b);
+    roll->setLaneChord(0, {}, "Change chord");
+    roll->deleteChord(0);
+    roll->splitChord(0);
+    roll->duplicateChord(0);
+    roll->fillProgression(0, 8, {{0, 4, 0, "maj"}}, "Chords");
+    check(roll->addChord(0) == -1 && roll->laneItems({0, 0}, 0).empty() && approx(a, 4) && approx(b, 36),
+          "chord actions without a song are safe");
+    check(roll->canvas()->rowStep(60, 1) == 60 && !roll->canvas()->stepSel(1),
+          "pad stepping without computed rows is safe");
+  }
   TestHost host;
   host.dir = out + "/state";
   const int W = 1440, H = 900;
   AppCore app(host, 0, false);
+  {
+    const SkFont font = app.ui().text().inter(600, 7);
+    const float room = utf8::width(font, "é…");
+    check(utf8::ellipsize(font, "éabcdef", room) == "é…", "pad labels keep the whole accented letter when shortened");
+  }
   auto surf = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(W, H, SkColorSpace::MakeSRGB()));
   double now = 0;
   using clk = std::chrono::steady_clock;
@@ -1767,6 +1892,17 @@ int main(int argc, char** argv) {
       R->openSlide();
       frame();
       shot("slide");
+      auto shaped = mk(z + 1, 1, P);
+      pr::setSlideShape(shaped, "up", 2);
+      pr::setPressShape(shaped, "in", .7);
+      put({shaped});
+      R->selectAll();
+      press1("Reset notes");
+      check(pr::slideShapeOf(now2()[0], nullptr).empty() && pr::pressShapeOf(now2()[0], nullptr).empty(), "Reset notes clears both shapes");
+      A->undo();
+      frame();
+      check(!pr::slideShapeOf(now2()[0], nullptr).empty() && !pr::pressShapeOf(now2()[0], nullptr).empty(), "one undo restores both note shapes");
+
       R->openSlide();
       frame();
       // Live quantize: halfway, and back to the played timing at 0
@@ -1871,6 +2007,16 @@ int main(int argc, char** argv) {
       shot("lane-pitch-bend");
       drag(w.left() + C->xOf(z + 0.9), ly, w.left() + C->xOf(z + 3.1), ly, 1);
       check(!S->clipValue(cid).get("cc").isObj(), "a right-drag erases the points");
+      const double ccLeft = C->beatAt(C->KEYW);
+      const double ccRight = C->beatAt(C->bounds().width());
+      for (int i = 2048; i > 0; --i) R->ccPts.emplace_back(ccLeft - i, 0);
+      R->ccPts.emplace_back((ccLeft + ccRight) / 2, .5);
+      for (int i = 1; i <= 2048; ++i) R->ccPts.emplace_back(ccRight + i, 1);
+      C->invalidate();
+      frame();
+      check(C->ccPointsDrawn == 1, "the CC path takes only visible points plus its interpolated edges");
+      R->ccPts.clear();
+      C->invalidate();
       size_t l1 = popups();
       const SkRect lb = C->viewBtn();
       click(w.left() + lb.centerX(), w.top() + lb.centerY());
@@ -2887,6 +3033,11 @@ int main(int argc, char** argv) {
       hit(W, "Fill");
       check(str() == "Cmaj7@0+4 G7@4+4 Am7@8+4 Fmaj7@12+4 ", "Fill writes sevenths over 4 bars from bar 1: " + str());
       shot("chords-window");
+      const int validProg = R->chordOpts.prog;
+      R->chordOpts.prog = -1;
+      hit(W, "Fill");
+      check(str() == "Cmaj7@0+4 G7@4+4 Am7@8+4 Fmaj7@12+4 ", "Fill uses the displayed progression for an out-of-range index");
+      R->chordOpts.prog = validProg;
       const size_t nt = S->tracks.size();
       hit(W, "New chord track");
       check(S->tracks.size() == nt + 1 && A->selTrack >= 0 && S->tracks[(size_t)A->selTrack].name == "Chords" && S->clipNotes(S->tracks[(size_t)A->selTrack].clips[0].id).size() == 16, "New chord track: 4 chords of 4 notes");
