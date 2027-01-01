@@ -61,7 +61,7 @@ struct GridNotes : NoteFx {
         int wave = 0, scale = 0; bool held = false; Formula f;
     };
     struct Pk { int p; double v; long d, len; bool held; };   // d: frames after the moment it is worked out; held: until its key is up, d later
-    struct Gen { int m, k; Pk x; double next, end; long shift; };  // "held" repeats of one key
+    struct Gen { int m, k, deep; Pk x; double next, end; long shift; };  // end is -1 while waiting for key-up
     std::vector<Mod> M; Gen g[kGens]; int ng = 0, budget = 0; uint16_t songKey = 0xFFF;
 
     void parse() override {}
@@ -153,7 +153,14 @@ struct GridNotes : NoteFx {
             case Repeat: {
                 const long step = frames(m.p[0]), len = std::max(1L, (long)(step * .8));
                 if (m.held) {
-                    if (ng < kGens) { Gen& q = g[ng++]; q.m = j; q.k = k; q.x = x; q.x.d = 0; q.next = (double)at; q.end = -1; q.shift = x.d; }
+                    if (ng < kGens) {
+                        Gen& q = g[ng++];
+                        q.m = j; q.k = k; q.deep = deep;
+                        q.x = x; q.x.d = 0;
+                        q.next = (double)at;
+                        q.end = x.held ? -1 : (double)at + std::max(1L, x.len);
+                        q.shift = x.d;
+                    }
                     return;
                 }
                 const Pk first = x;
@@ -207,7 +214,7 @@ struct GridNotes : NoteFx {
                 q.next += std::max(1.0, m.p[0] / c.bpf);
                 q.x.p += (int)std::lround(m.p[3]); q.x.v *= 1 - m.p[2] / 100;
                 if (x.v < .02 || x.p < 0 || x.p > 127) { q = g[--ng]; continue; }
-                out(m, 0, t, q.k, x, 0);
+                out(m, 0, t, q.k, x, q.deep);
             }
             i++;
         }

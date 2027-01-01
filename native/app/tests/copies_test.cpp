@@ -24,6 +24,7 @@
 #include "copies/copies.h"
 #include "core/track_presets.h"
 #include "core/app_core.h"
+#include "core/library.h"
 #include "core/ui/widgets.h"
 #include "devices/copy_def.h"
 #include "devices/browser.h"
@@ -734,6 +735,18 @@ int main(int argc, char** argv) {
     O.editTracks({0}, "Plug-in", [&](Value& t) { t = fm::objWith(t, fm::key("inst"), I.build()); });
     a.app->arrangement()->edited(true);
     check(O.keepSpare(0, copy, {{"p1", .4}, {"p2", .5}, {"p9", .1}}) && O.hasSpare(0) && !O.isCopy(0) && !O.spareOld(0), "a copy rests beside the plug-in");
+    library::keepSnapshot(*a.app, 0, "Portable Omnisphere");
+    const auto snapshots = a.app->devicesDock()->browser()->snapshots();
+    const auto portable = std::find_if(snapshots.begin(), snapshots.end(), [](const dev::BrowseItem& item) {
+      return item.name == "Portable Omnisphere";
+    });
+    song::Song snapshot;
+    std::string snapshotErr;
+    check(portable != snapshots.end() && portable->maker == f.name &&
+          snapshot.open(portable->path, snapshotErr) && snapshot.isCopy(0) &&
+          snapshot.trackValue(0).get("inst").get("preset").str() == copy.get("preset").str(),
+          "the library opens the recorded instrument directly, even when it is a spare in the song");
+    check(O.hasSpare(0) && !O.isCopy(0), "keeping the library snapshot leaves the plug-in playing in the song");
     O.followSpare(0, {{"p1", .8}, {"p2", .5}, {"p9", .1}});
     check(!O.spareOld(0), "a kept dial moves it along");
     O.followSpare(0, {{"p1", .8}, {"p2", .5}, {"p9", .3}});
