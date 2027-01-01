@@ -6,6 +6,8 @@
 // belong to (native/engine/mix/np_sync.h); a small thread here hands them to the chosen MIDI outputs
 // (rest/midi_due.h), with the time they are due (the engine's time plus the offset in the window, for the output's own delay).
 // Follow: what a MIDI input sends (clock, Start, Continue, Stop, Song Position, time code) moves the song's tempo and transport.
+// Machine Control goes out and is followed too (midi.sync.mmc; followed whenever Follow is on). Stay locked (midi.sync.lock):
+// while following, drift is corrected (np_sync.h DriftLock). On the Mac our own port "Fortuan" needs no setup in either program.
 // MIDI ports: the controllers' MIDI system (ctl/midi.h, Core MIDI / Windows MIDI) gives the outputs and inputs; its onSync hands
 // incoming clock and time code to syncInput(). syncPorts() holds extra outputs (tests: a virtual port). An output
 // that keeps the time itself gets its messages early; for the others they wait in the send thread until their time comes. Prefs: midi.sync.out, .clock, .mtc, .fps, .port, .offsetMs,
@@ -41,6 +43,7 @@ std::vector<SyncPort>& syncPorts() { static std::vector<SyncPort> p; return p; }
 namespace {
 std::mutex gFollowM;
 al::sync::SyncFollow gFollow;
+al::sync::DriftLock gLock;   // UI thread only
 std::atomic<bool> gFollowOn{false};
 std::string gFollowPort;   // "" = any input
 
@@ -95,6 +98,7 @@ class FollowPump : public View {
   void wake(double now) override {
     if (!gFollowOn) return;
     syncFollowApply(fApp);
+    syncLockStep(fApp, (double)nowNs() * 1e-9);
     wakeAt(now + 0.02);
   }
   bool hitSelf(SkPoint) const override { return false; }
@@ -135,7 +139,7 @@ void apply(AppCore& app) {
   ui::ArrangeScreen* A = app.arrangement();
   if (!A) return;
   const bool out = P.flag("midi.sync.out");
-  A->engine().syncOut(out, P.flag("midi.sync.clock"), P.flag("midi.sync.mtc"), P.number("midi.sync.fps"));
+  A->engine().syncOut(out, P.flag("midi.sync.clock"), P.flag("midi.sync.mtc"), P.number("midi.sync.fps"), P.flag("midi.sync.mmc"));
   sender().offsetNs = (int64_t)(P.number("midi.sync.offsetMs") * 1e6);
   // outputs: the picked one, or every one but the controllers ("All")
   const std::string pick = P.text("midi.sync.port");
@@ -160,10 +164,15 @@ void apply(AppCore& app) {
     if (follow) {
       std::vector<std::pair<std::string, std::string>> names;  // id -> name
       for (auto& p : M->ports())
-        if (p.input && (inPick.empty() ? !p.isVirtual || p.name == inPick : p.name == inPick)) {
+        if (p.input && (inPick.empty() ? !p.isVirtual || p.name == "Fortuan" : p.name == inPick)) {
           M->open(p.id);
           names.push_back({p.id, p.name});
         }
+      M->onMmc = [names](const std::string& id, const uint8_t* b, size_t n) {
+        for (auto& [i, nm] : names)
+          if (i == id) { syncInput(nm, b, (int)n, (double)nowNs() * 1e-9); return true; }
+        return false;
+      };
       M->onSync = [names](const std::string& id, const uint8_t* b, size_t n) {
         std::string name = id;
         for (auto& [i, nm] : names) if (i == id) name = nm;
@@ -171,12 +180,14 @@ void apply(AppCore& app) {
       };
     } else {
       M->onSync = nullptr;
+      M->onMmc = nullptr;
     }
   }
   if (!gPump || gPump->window() != &app.ui()) gPump = app.ui().root()->add<FollowPump>(app);   // owns the send thread's life
   if (out) sender().start(&A->engine()); else sender().stop();
   gFollowOn = P.flag("midi.sync.follow");
   { std::lock_guard<std::mutex> g(gFollowM); gFollowPort = P.text("midi.sync.inPort"); gFollow = al::sync::SyncFollow(); }
+  gLock.reset();
   if (gFollowOn) gPump->wakeAt(0);
 }
 
@@ -194,6 +205,7 @@ void fillSync(AppCore& app, Sheet* sh) {
   toggle("midi.sync.out", "Send MIDI clock and time code");
   toggle("midi.sync.clock", "Clock, Start / Stop and Song Position");
   toggle("midi.sync.mtc", "MIDI Time Code");
+  toggle("midi.sync.mmc", "MIDI Machine Control (Pro Tools, recorders)");
   {
     View* r = sh->body->add<View>();
     r->row().alignItems(1).gap(6);
@@ -226,6 +238,7 @@ void fillSync(AppCore& app, Sheet* sh) {
     }
   }
   toggle("midi.sync.follow", "Follow another device (its clock, Start / Stop, Song Position, time code)");
+  toggle("midi.sync.lock", "Stay locked: correct drift while following");
   {
     View* r = sh->body->add<View>();
     r->row().alignItems(1).gap(6);
@@ -267,9 +280,35 @@ int syncFollowApply(AppCore& app) {
   if (c & al::sync::SyncFollow::kPos) A->locate(pos);
   if ((c & al::sync::SyncFollow::kTime) && !(c & (al::sync::SyncFollow::kStart | al::sync::SyncFollow::kContinue)) && !A->playing() && tsec >= 0)
     A->locate(S->tempo.beatOf(tsec));
+  if ((c & al::sync::SyncFollow::kLocate) && tsec >= 0) {   // Machine Control's Locate, also while playing
+    const double to = S->tempo.beatOf(tsec);
+    if (std::fabs(to - A->playBeat()) * 60 / S->bpm > 0.1) { A->locate(to); gLock.reset(); }
+  }
   if (c & al::sync::SyncFollow::kStart) A->play(0);
   else if (c & al::sync::SyncFollow::kContinue) A->play(pos);
+  else if ((c & al::sync::SyncFollow::kPlay) && !A->playing()) A->play(A->playBeat());
+  if (c & (al::sync::SyncFollow::kStart | al::sync::SyncFollow::kContinue | al::sync::SyncFollow::kStop | al::sync::SyncFollow::kPos)) gLock.reset();
   return c;
+}
+
+void syncLockStep(AppCore& app, double now) {
+  ui::ArrangeScreen* A = app.arrangement();
+  song::Song* S = songOf(app);
+  // never while recording (a jump would cut the take), nor when a loop of ours takes the playhead back
+  if (!A || !S || !A->playing() || A->recording() || S->loopOn || !app.frame().prefs.flag("midi.sync.lock")) { gLock.reset(); return; }
+  double theirs = 0, ours = 0;
+  bool beats = false, secs = false;
+  {
+    std::lock_guard<std::mutex> g(gFollowM);
+    beats = gFollow.beatsNow(now, theirs);
+    if (!beats) secs = gFollow.secondsNow(now, theirs);
+  }
+  if (!beats && !secs) { gLock.reset(); return; }
+  ours = A->playBeat();
+  const double spb = 60 / S->bpm;
+  const double diff = beats ? (ours - theirs) * spb : (S->tempo.on() ? S->tempo.secOf(ours) : ours * spb) - theirs;
+  const double move = gLock.check(diff, now);
+  if (move != 0) A->locate(std::max(0.0, ours + move / spb));
 }
 
 void installSync(AppCore& app, Reg& C) {
@@ -278,6 +317,8 @@ void installSync(AppCore& app, Reg& C) {
   P.define("midi.sync.out", Json(false));
   P.define("midi.sync.clock", Json(true));
   P.define("midi.sync.mtc", Json(false));
+  P.define("midi.sync.mmc", Json(false));
+  P.define("midi.sync.lock", Json(true));
   P.define("midi.sync.fps", Json(25.0));
   P.define("midi.sync.offsetMs", Json(0.0));
   P.define("midi.sync.port", Json(std::string()));

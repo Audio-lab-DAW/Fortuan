@@ -33,6 +33,7 @@
 #include "devices/add_sketch.h"
 #include "devices/cast.h"
 #include "devices/note_lengths.h"
+#include "edits.h"
 #include "json.h"
 #include "pf421.h"
 #include "scene.h"
@@ -269,9 +270,15 @@ class Edges {
 }  // namespace
 std::vector<Pt> pointsOf(const Value& a) { return readPts(a); }
 
-Song::Song() {
+Song::Song() : magnetSession(fm::pf::uuid()) {
   fStore.listen([this](fm::Store::Cause, const Value&, const Value&, const std::vector<fm::Op>& ops) { if (!onlyFlags(ops)) rebuild(); });
   fStore.prepare([this](fm::Tx& tx) { settlePlugs(tx); settleParts(tx); keepAutoColours(tx, fStore.root()); markSwitched(tx); settleKinds(tx); dev::followTempo(tx, fStore.root()); dev::dressSong(tx, fStore.root()); });
+}
+
+std::string Song::magnetProject() const {
+  if (path.empty()) return "unsaved:" + magnetSession;
+  const auto file = std::filesystem::u8path(path).lexically_normal().generic_u8string();
+  return "file:" + std::string(fFile.manifest.get("fileId").str()) + ":" + std::string(file.begin(), file.end());
 }
 
 bool Song::open(const std::string& p, std::string& err) {
@@ -414,8 +421,9 @@ void Song::settleKinds(fm::Tx& tx) const {
   if (T.sameNode(was)) return;
   for (size_t i = 0; i < T.size(); ++i) {
     const Value t = T.at(i);
-    if ((i < was.size() && t.sameNode(was.at(i))) || !t.get("inst").isObj() || t.get("kind").str() != "audio") continue;
-    tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
+    if (i < was.size() && t.sameNode(was.at(i))) continue;
+    if (t.get("kind").str() == "audio" && t.get("inst").isObj())
+      tx.set({fm::Seg::key(fm::key("tracks")), fm::Seg::idx((uint32_t)i), fm::Seg::key(fm::key("kind"))}, Value::str("inst"));
   }
 }
 

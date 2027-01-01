@@ -546,7 +546,10 @@ void ArrangeScreen::updateHdrNumbers() {
 }
 
 bool ArrangeScreen::undo() {
-  if (!fSong || !fSong->undo()) return false;
+  if (!fSong) return false;
+  const auto before = fSong->value();
+  if (!fSong->undo()) return false;
+  if (onSongUndo) onSongUndo(before, fSong->value());
   fTimeline->dropPictures();
   edited(true);
   return true;
